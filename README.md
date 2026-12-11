@@ -12,9 +12,9 @@ No build step and no dependencies. You need Node 22 or later.
 npm start          # http://localhost:5173, with the chat live if ANTHROPIC_API_KEY is set
 npm start -- --replay gateway/replay   # the chat replays the recorded live run: no key, no network
 node scripts/chat-run.mjs "request" ...   # chat requests headlessly through the gateway; prints every tool call
-npm test           # 186 unit tests (node:test)
+npm test           # 192 unit tests (node:test)
 npm run validate   # vocabulary checks
-npm run eval       # 91 geometric eval cases (evals/geometric.json)
+npm run eval       # 101 geometric eval cases (evals/geometric.json)
 npm run check      # all three
 ```
 
@@ -27,7 +27,7 @@ In the page, `window.stemma` exposes the agent surface: `await stemma.tools.find
 ```
 src/
   core/        model (plain data), geometry, registry, schema checks, compose, checks, SVG path data
-  ops/         37 L0 operations in seven namespaces: node, handle, segment, path, treatment, glyph, metrics
+  ops/         40 L0 operations in eight namespaces: node, handle, segment, path, treatment, glyph, metrics, shape
   pathops/     path booleans and curve fitting behind one interface (pure JS backend), and the ink outline
   treatments/  L2 treatments (inkTrap), live outlines and baking
   vocab/       15 SKOS-style JSON schemes + the term resolver, taxonomy and glossary
@@ -50,7 +50,7 @@ gateway/       the model gateway (Node): holds the API key, adds the model, syst
 - **Keyed redraws.** The canvas keeps one SVG element per contour, handle line and point, keyed by id, and writes an attribute only when its value changed. Screen layers sit under one pan transform. On a 500-node glyph in headless Chromium, a 20-node drag preview renders in about 1.6 ms (142 DOM writes) and a pan in about 1.5 ms (5 writes), down from 7 to 9 ms.
 - **Masters.** Structural edits always run in every master. Moves stay in the current master unless the **All masters** toggle is on (`masters all` in the CLI, `--all-masters` on one edit).
 - **Font settings.** `font.settings` follows the `.stemma` project folder draft: `font.rounding {enabled, grid}` (on, grid 1: committed coordinates are rounded), `font.sharpCornerTurn` (85), `font.moveInAllMasters` (off), `agent.reviewThreshold.glyphs` (20) and `agent.alwaysPropose` (`removeOverlap` and `export`; delete and decompose stay direct with undo).
-- **Evals.** `evals/geometric.json` holds 91 requests, each with the reference calls that carry it out and assertions on the result and on the font afterwards. The assertions check geometry, not call text, so an agent's own translation of a request can be graded against the same case. A negative-control test confirms wrong calls fail them.
+- **Evals.** `evals/geometric.json` holds 101 requests, each with the reference calls that carry it out and assertions on the result and on the font afterwards. The assertions check geometry, not call text, so an agent's own translation of a request can be graded against the same case. A negative-control test confirms wrong calls fail them.
 
 ## Creating glyphs
 
@@ -60,7 +60,14 @@ gateway/       the model gateway (Node): holds the API key, adds the model, syst
 - **Metrics.** `setWidth` sets the advance width; `setSidebearings` sets the left, the right or both, measured on the outline's exact bounding box (curve extremes count, handles do not). Setting the left moves the outline and keeps the right; setting the right changes the width. Both edit one master, like moves. `context` reports the width and sidebearings of the glyph in view, per master.
 - **Create and draw in one edit.** An edit step may name its `glyph` and `master`. A step with no glyph runs on the glyph the same edit created last, else the glyph in view: `edit [{"op":"createGlyph","args":{"char":"I"}},{"op":"addPath","master":"Light","args":{...}},{"op":"setSidebearings","master":"Light","args":{"left":60,"right":60}}]`. On the command line, `--glyph K` names the glyph for a one-step edit.
 
-Shapes, strokes, components and a `draw` tool that builds a letter from a skeleton and the font's own measurements come next; the design is in [glyph creation](docs/design/glyph-creation.md).
+- **Shapes and strokes.** `addRectangle`, `addEllipse` and `addStroke` add closed paths in every master. Any number can be one value or one per master (`"width": {"Light": 40, "Bold": 110}`), so one call draws compatible outlines with different weights; if a shape cannot be drawn in one master, it is drawn in none.
+- **addStroke** expands a skeleton (points as in `addPath`, lines and curves) to a width, or to one width per skeleton node for contrast. Caps: `butt`, `square`, `round`, and `horizontal` or `vertical`, which cut the end along the y or x of the end point, so a diagonal sits on the baseline. Joins: `miter` (a bevel past 4 widths), `bevel` or `round`. Offset curves keep their ends exact and their tangents, with handle lengths solved so the midpoint is exact too: a circle stroked at 160 units stays within 0.1 unit of the true offset. The joins and caps are chosen once in the master being edited and reused in the others. Strokes overlap where they cross, like drawn strokes; the direction check reads a stroke that starts inside another as a counter.
+
+```sh
+edit addStroke points=[[100,0],[100,750]] width={"Light":40,"Bold":110} cap=horizontal -- Stem
+```
+
+Components and a `draw` tool that builds a letter from a skeleton and the font's own measurements come next; the design is in [glyph creation](docs/design/glyph-creation.md).
 
 ## Ink traps and the ink outline
 

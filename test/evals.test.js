@@ -28,6 +28,8 @@ test('eval assertions fail when the calls do the wrong thing', async () => {
     { ...byId['glyph-rename-keeps-order'], calls: ['edit [{"op":"deleteGlyph","args":{"name":"o"}},{"op":"createGlyph","args":{"name":"o.alt","unicodes":[111]}}] -- Rename o'] },
     { ...byId['metrics-set-both-sidebearings'], calls: ['edit setSidebearings left=60 -- Space n'] },
     { ...byId['glyph-create-and-draw'], calls: [byId['glyph-create-and-draw'].calls[0].replace('"master":"Bold",', '"master":"Light",')] },
+    { ...byId['stroke-diagonal-sits-on-baseline'], calls: [byId['stroke-diagonal-sits-on-baseline'].calls[0].replace('"cap":"horizontal"', '"cap":"butt"')] },
+    { ...byId['shape-rectangle-per-master'], calls: [byId['shape-rectangle-per-master'].calls[0].replace('{"Light":40,"Bold":110}', '40')] },
     { ...byId['model-bad-call-teaches'], calls: [{ tool: 'edit', input: { steps: [{ op: 'insertNode', args: { segment: 's7', at: { t: 0.9 } } }], why: 'Add a point' } }] },
   ];
   for (const c of wrong) assert.equal((await runCase(c)).pass, false, `${c.id} should fail with the wrong calls`);
