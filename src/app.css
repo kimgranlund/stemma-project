@@ -12,7 +12,7 @@
   --selection: #2f5bd3;
   --selection-fill: rgba(47, 91, 211, 0.08);
   --agent: #b04ad8;
-  --warn: #d9480f;
+  --warn: #c2410c; /* 5.2:1 on the panel; #d9480f was 4.3:1 under the chat's error lines */
   --outline-fill: rgba(27, 27, 31, 0.08);
   --outline-stroke: #1b1b1f;
   --metric: #c9c6be;
@@ -20,6 +20,8 @@
   --node-stroke: #1b1b1f;
   --handle: #8a8a93;
   --highlight: #f08c00;
+  /* Problems: a count on the bell and the Problems tab. #c2410c under white is 5.2:1. */
+  --alert: #c2410c; --alert-ink: #ffffff;
   /* Native controls (checkboxes, scrollbars, select popups, the textarea's
      default text colour) follow the theme only if the page declares both. */
   color-scheme: light dark;
@@ -38,6 +40,7 @@
     /* #2f5bd3 is 3.0:1 on the dark canvas; this is 6.6:1. --accent stays, so
        the Send button's white text keeps 5.9:1 (it would drop to 2.7:1). */
     --selection: #6b9bff; --selection-fill: rgba(107, 155, 255, 0.12);
+    --alert: #f76b3c; --alert-ink: #17171a; /* 6.4:1 */
   }
 }
 * { box-sizing: border-box; }
@@ -130,6 +133,11 @@ select { border: 1px solid var(--line); background: var(--panel); border-radius:
 .keys { padding-left: 16px; margin: 0; color: var(--muted); }
 .info-grid { display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; align-items: center; }
 .info-grid input { width: 90px; border: 1px solid var(--line); border-radius: 4px; padding: 1px 4px; background: var(--bg); font-variant-numeric: tabular-nums; }
+.smart-head { font-weight: 400; margin: 8px 0 4px; }
+.smart-grid { grid-template-columns: auto minmax(0, 1fr); }
+.smart-slider { display: flex; align-items: center; gap: 8px; }
+.info-grid .smart-slider input { width: auto; flex: 1; min-width: 0; padding: 0; border: 0; background: none; }
+.smart-slider output { min-width: 4ch; text-align: right; font-variant-numeric: tabular-nums; }
 .proposal { border: 1px solid var(--line); border-radius: 8px; padding: 8px; margin-bottom: 6px; }
 .proposal .why { font-weight: 600; }
 .proposal .actions { display: flex; gap: 6px; margin-top: 6px; }
@@ -141,6 +149,7 @@ select { border: 1px solid var(--line); background: var(--panel); border-radius:
 .msg.user { background: var(--bg); align-self: flex-end; max-width: 90%; }
 .msg.tool, .msg.step { color: var(--muted); font: 11.5px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; padding: 0 8px; }
 .msg.tool.cut { cursor: pointer; }
+.msg.attached { align-self: flex-end; color: var(--muted); font-size: 11.5px; padding: 0 8px; margin-top: -2px; }
 .msg.failed, .msg.error { color: var(--warn); }
 
 /* Decision cards in the chat (src/ui/decisionCards.js): full when they arrive, a one-line link once the talk moves on. */
@@ -154,6 +163,8 @@ select { border: 1px solid var(--line); background: var(--panel); border-radius:
 .decision.link .decision-line { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .decision.link:not(.open) { border-left-color: var(--line); }
 .decision.link:not(.open) .decision-line { color: var(--muted); }
+.skill-text { margin-top: 4px; }
+.skill-text pre { max-height: 220px; overflow: auto; margin: 4px 0 0; padding: 6px; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; font: 11.5px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; }
 .open-chips { display: flex; gap: 6px; margin-top: 6px; }
 .open-chips:empty { display: none; }
 .chip { border-radius: 12px; padding: 1px 10px; font-size: 12px; border-color: var(--accent); color: var(--accent-text); }
@@ -162,6 +173,14 @@ select { border: 1px solid var(--line); background: var(--panel); border-radius:
 .composer { margin-top: 6px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); padding: 6px 6px 6px 8px; }
 .composer:focus-within { border-color: var(--accent-text); }
 .chat .composer textarea { font: inherit; width: 100%; border: 0; padding: 2px 0; background: transparent; resize: vertical; outline: none; }
+/* The selection chip: what the next message carries as context ("16 points selected · n / Light"). */
+.composer-context { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 4px; }
+.composer-context[hidden] { display: none; }
+.context-chip { display: inline-flex; align-items: center; gap: 2px; max-width: 100%; border: 1px solid var(--accent-text); border-radius: 12px; padding: 0 2px 0 9px; font-size: 12px; line-height: 24px; color: var(--accent-text); background: var(--panel); }
+.context-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.context-remove { inline-size: 24px; block-size: 24px; padding: 0; border: 0; border-radius: 12px; background: transparent; color: var(--ink); font-size: 15px; line-height: 1; cursor: pointer; }
+.context-remove:hover { background: var(--bg); }
+.context-remove:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 0; }
 .composer-row { display: flex; gap: 6px; align-items: center; margin-top: 2px; }
 .pickers { display: inline-flex; align-items: center; min-width: 0; }
 .pickers[hidden] { display: none; }
@@ -219,3 +238,51 @@ select { border: 1px solid var(--line); background: var(--panel); border-radius:
 .save-state::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--muted); }
 .save-state[data-state="saved"]::before { background: #2f9e44; }
 .save-state[data-state="unsaved"]::before, .save-state[data-state="new"]::before { background: var(--warn); }
+
+/* Problems (src/ui/problems.js, docs/design/problems-and-diagnostics.md) */
+.badge.alert { background: var(--alert); color: var(--alert-ink); font-weight: 600; }
+.bell { position: relative; color: var(--muted); display: inline-grid; place-items: center; }
+.bell:hover { color: var(--ink); }
+.bell .badge { position: absolute; top: -5px; right: -7px; font-size: 10px; line-height: 16px; min-width: 16px; padding: 0 4px; }
+.problem-notice { position: absolute; left: 50%; bottom: 64px; transform: translateX(-50%); z-index: 5; display: flex; align-items: center; gap: 6px;
+  max-width: calc(100% - 32px); padding: 6px 6px 6px 12px; border-radius: 8px; background: var(--ink); color: var(--bg); box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25); white-space: nowrap; }
+.problem-notice[hidden] { display: none; }
+.problem-notice [data-text] { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.problem-notice button { border: 0; background: none; color: inherit; font-weight: 600; padding: 3px 8px; }
+.problem-notice button:hover { background: color-mix(in srgb, var(--bg) 18%, transparent); }
+.problem-notice .warn-mark { font-weight: 700; }
+.tab-panel.problems { display: flex; flex-direction: column; padding: 0; }
+.tab-panel.problems[hidden] { display: none; }
+.problems-list { list-style: none; margin: 0; padding: 0 12px; flex: 1; overflow: auto; }
+.problems-list .empty { padding: 12px 0; }
+.problem { border-bottom: 1px solid var(--line); padding: 4px 0 6px; }
+.problem-row { display: grid; grid-template-columns: auto auto 1fr auto; gap: 8px; align-items: baseline; width: 100%; text-align: start; border: 0; background: none; padding: 4px 0; border-radius: 4px; }
+.problem-row:disabled { cursor: default; opacity: 1; }
+.problem-row .when { color: var(--muted); font: 11px ui-monospace, SFMono-Regular, Menlo, monospace; font-variant-numeric: tabular-nums; }
+.problem-row .source { color: var(--muted); font: 10.5px ui-monospace, SFMono-Regular, Menlo, monospace; border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
+.problem.error .message { color: var(--alert); }
+.problem-row .repeats { color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.problem .trace { margin: 4px 0; background: var(--bg); border-radius: 6px; padding: 6px 8px; font: 11px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; word-break: break-word; color: var(--muted); }
+.problem .link-btn { margin-left: 2px; }
+#problems-hidden { padding: 0 12px; }
+#problems-hidden:empty { display: none; }
+.problems-foot { display: flex; gap: 6px; padding: 8px 12px; border-top: 1px solid var(--line); }
+.problems-foot .spacer { flex: 1; }
+.report-dialog { width: min(820px, calc(100vw - 32px)); max-height: calc(100vh - 48px); padding: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--ink); box-shadow: 0 16px 48px rgba(0, 0, 0, 0.35); }
+.report-dialog::backdrop { background: rgba(0, 0, 0, 0.4); }
+.report-dialog form { display: grid; grid-template-rows: auto 1fr auto; max-height: calc(100vh - 50px); }
+.report-dialog header, .report-dialog footer { display: flex; align-items: center; gap: 8px; padding: 10px 14px; }
+.report-dialog header { justify-content: space-between; border-bottom: 1px solid var(--line); }
+.report-dialog header h2 { font-size: 14px; margin: 0; }
+.report-dialog footer { border-top: 1px solid var(--line); justify-content: flex-end; flex-wrap: wrap; }
+.report-dialog footer .muted { margin-right: auto; }
+.report-body { display: grid; grid-template-columns: minmax(0, 300px) minmax(0, 1fr); min-height: 0; overflow: hidden; }
+.report-fields { padding: 12px 14px; display: grid; gap: 10px; align-content: start; border-right: 1px solid var(--line); overflow: auto; }
+.report-fields > label { display: grid; gap: 3px; color: var(--muted); }
+.report-fields input:not([type]), .report-fields textarea { width: 100%; border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; background: var(--bg); color: var(--ink); resize: vertical; }
+.report-fields fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: 4px; }
+.report-fields legend { color: var(--muted); padding: 0; margin-bottom: 2px; }
+.report-fields fieldset label { display: flex; gap: 8px; align-items: center; }
+.report-preview { padding: 10px 12px; display: grid; grid-template-rows: auto 1fr; gap: 8px; min-height: 0; }
+.report-preview .out { max-height: none; height: min(52vh, 460px); margin: 0; }
+@media (max-width: 720px) { .report-body { grid-template-columns: 1fr; overflow: auto; } .report-fields { border-right: 0; } }

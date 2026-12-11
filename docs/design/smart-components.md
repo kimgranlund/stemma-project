@@ -103,7 +103,10 @@ Open questions for Kim. Work goes ahead on the recommendation until you say othe
 - **11 December 2026: UFO export draws smart placements out** (open question 1, on the recommendation). The project keeps them live; the UFO zip for fontmake and other tools gets outlines, and the export notes say how many glyph layers were drawn out.
 - **11 December 2026: smart layers are stored as extra UFO layers** `com.stemma.smart.1` … in each master's UFO, one per smart layer of any part, so each smart layer is an ordinary `.glif` that UFO tools can read and that Stemma's ids reach.
 - **11 December 2026: interpolation follows glyphsLib.** `src/core/variation.js` is a port of fontTools' `VariationModel`, `supportScalar` and `normalizeValue`, tested against values fontTools 4.69.1 computes. Drawing a placement follows `builder/smart_components.py`, so Stemma's outlines and glyphsLib's agree.
-- Open questions 2 to 4 (values per master, layers between poles, sliders) wait for part 2 and go ahead on the recommendation.
+- **11 December 2026: open questions 2 to 4 go ahead on the recommendation.** Placement values are per master, with all masters as an opt-in; smart layers may sit between the poles; the info panel shows a slider per axis.
+- **11 December 2026: sliders show for every smart component in the glyph while no point is selected,** because components cannot be selected on the canvas yet. Releasing a slider runs `setComponentValues` in the master in view, as one undo step.
+- **11 December 2026: structural edits to a part glyph run in its smart layers too** (insert or delete a node, add a path …), the same way they run in every master, so smart layers stay compatible. Geometry edits with "all masters" do not reach smart layers; a smart layer is edited through its address.
+- **11 December 2026: values outside an axis's range are allowed and extrapolate,** as glyphsLib does, with an `outsideAxis` warning. `setGlyphAxis` clamps placement values to a new range, and refuses a range that would leave a smart layer outside it.
 
 ## Built so far
 
@@ -115,5 +118,13 @@ Part 1:
 - UFO zip export draws placements out.
 - Checked: h, m and n of GlyphsUnitTestSans (Glyphs 2 and 3) drawn live in every master match glyphsLib 6.17.2's `to_ufos` within 10⁻⁶, and so do they after a `.glyphs` round trip and after a UFO export opened again. glyphsLib reads Stemma's `.glyphs` export and draws the same h, m and n. A negative control (the part's axes removed) fails the comparison.
 
-Not built yet (part 2): the seven operations, smart-layer addressing, selectors, vocabulary, sliders and eval cases; glyphsLib's `NestedSmartComponent` and `SmartComponentMissingPoles` files and a flipped, scaled placement fixture as tests.
+Part 2:
+
+- The seven operations in `src/ops/smart.js`, through the one registry, so the canvas, the agent and the CLI make the same edits.
+- Smart-layer addressing: a layer target `Bold~s1`, so `_part.stem/Bold~s1/p1/n4` names a point in smart layer s1 of Bold and every point operation works there (`src/core/compose.js`, `resolveTarget` in `src/core/model.js`).
+- Vocabulary: `glyph axis`, `smart component` and `smart layer`, with Glyphs' `smart property` and `pole layer` as alternative labels, and the seven operations.
+- Sliders in the info panel.
+- Eval cases `smart-*` in `evals/geometric.json`, checked on the drawn bounds of the placement; tests in `test/smart-ops.test.js`.
+
+Not built yet: the selectors `component[smart]` and `component[base=…]` (selectors do not reach components yet), selecting a component on the canvas, drawing a smart layer on the canvas, and glyphsLib's `NestedSmartComponent` and `SmartComponentMissingPoles` files and a flipped, scaled placement fixture as tests.
 

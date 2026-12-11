@@ -8,7 +8,7 @@
 //   await files.list();                          projects saved in this browser
 //   await files.open({ project: 'Atlas' });      by name or id; refuses unsaved changes unless discard: true
 //   await files.export({ format: 'glyphs' });    a proposal when alwaysPropose lists export, else the file
-//   await files.accept('$p3');                   the person accepts an export: the file is written
+//   await files.accept('$p3');                   the person accepts an export (the file is written) or a skill (saved to skills/)
 //   await files.checkpoint({ name: 'before serifs' });   save, and snapshot every glyph
 //   await files.checkpoints();  await files.restore({ checkpoint: 'before serifs' });
 //
@@ -24,6 +24,7 @@ import { makeCheckpoint, planRestore, proposalRecord, proposalPath, snapshotGlyp
 import { ulid } from './paths.js';
 import { isSmart } from '../core/smart.js';
 import { exportTargets } from '../export/sources.js';
+import { textHash } from '../skills/hash.js';
 
 export const EXPORT_FORMATS = Object.freeze({
   zip: { label: '.stemma.zip', summary: 'the whole project folder as one file (cache left out); opens in Stemma' },
@@ -71,6 +72,8 @@ export function createFileService({ store, session, download = () => {}, now = (
   /** Save to the browser store, then sync the linked folder. extra: { extraFiles, removeFiles } from parts B and C. */
   async function save({ extraFiles = {}, removeFiles = [] } = {}) {
     ensureGlyphIds(session.font);
+    // The revision being written: an edit that lands while the save awaits stays unsaved.
+    const rev = session.font.rev;
     const pending = pendingHistory();
     sessionId ??= newSessionId();
     const extra = { extraFiles: { ...extraFiles }, removeFiles: [...removeFiles] };
@@ -80,7 +83,7 @@ export function createFileService({ store, session, download = () => {}, now = (
     words?.markSaved(r.unknownWords);
     for (const p of pending) savedEntries.add(p.entry);
     session.setProject({ ...(session.font.project ?? {}), dir: r.root, manifest: r.manifest });
-    savedRev = session.font.rev;
+    savedRev = rev;
     const out = { saved: r.root, projectId: r.projectId, filesChanged: r.written.length, history: pending.length };
     if (linked) {
       const s = await store.syncLinked({ projectId: r.projectId, handle: linked.handle });
@@ -102,9 +105,9 @@ export function createFileService({ store, session, download = () => {}, now = (
   }
 
   /** Load an opened project into the session. Returns a summary with the open report. */
-  async function opened({ font, report, unknownWords = null, projectId: id }, how, { linkedTo = null } = {}) {
+  async function opened({ font, report, unknownWords = null, skills = [], projectId: id }, how, { linkedTo = null } = {}) {
     ensureGlyphIds(font);
-    session.loadFont(font, { unknownWords });
+    session.loadFont(font, { unknownWords, skills });
     savedRev = session.font.rev;
     linked = linkedTo;
     sessionId = null;
@@ -112,7 +115,11 @@ export function createFileService({ store, session, download = () => {}, now = (
     if (report.recovered) notes.push(`an interrupted save was ${report.recovered}`);
     if (report.assignedIds) notes.push(`${report.assignedIds} point ids assigned`);
     if (report.readOnly) notes.push('read-only');
-    const out = { opened: font.familyName, projectId: id, from: how, glyphs: Object.keys(font.glyphs).length, masters: font.masters.map((m) => m.name), notes, problems: report.problems };
+    const set = session.skills;
+    const own = set?.list().filter((k) => k.source === 'project').map((k) => k.name) ?? [];
+    if (own.length) notes.push(`${own.length} project skill${own.length === 1 ? '' : 's'}: ${own.join(', ')}`);
+    const problems = [...report.problems, ...(set ? [...set.problems, ...set.warnings].map((p) => ({ file: p.split(':')[0], problem: p })) : [])];
+    const out = { opened: font.familyName, projectId: id, from: how, glyphs: Object.keys(font.glyphs).length, masters: font.masters.map((m) => m.name), notes, problems };
     for (const fn of hooks.afterOpen) await fn(out, { font, report, projectId: id });
     return out;
   }
@@ -205,10 +212,40 @@ export function createFileService({ store, session, download = () => {}, now = (
     return { ...summary, ...(await writeExport(format, options)) };
   }
 
-  /** The person accepts an export proposal: the file is written. */
+  /**
+   * The person accepts a skill proposal: the skill file is written to the project's
+   * skills/ folder (or removed) in the same journaled save as the font, and the
+   * session's skill set is rebuilt. Refused when the file changed since the proposal.
+   * The proposal stays open if the save fails.
+   */
+  async function acceptSkill(p) {
+    const files = session.state.projectSkills;
+    const current = files.find((f) => f.path.replace(/^.*\//, '') === `${p.name}.md`) ?? null;
+    if (textHash(current?.text ?? null) !== p.baseHash) {
+      throw new Error(`${p.id} is stale: the skill ${p.name} ${current ? 'changed' : 'was removed'} since it was proposed. Reject it and ask for it again.`);
+    }
+    if (session.font.project?.readOnly) throw new Error('This project is open read-only, so its skills cannot be saved.');
+    const r = await save(p.text == null ? { removeFiles: [p.path] } : { extraFiles: { [p.path]: p.text } });
+    session.state.exports.delete(p.id);
+    const next = files.filter((f) => f !== current);
+    if (p.text != null) next.push({ path: current?.path ?? p.path, text: p.text });
+    session.setProjectSkills(next.sort((a, b) => a.path.localeCompare(b.path)));
+    session.state.log.push({ tool: 'commit', proposal: p.id, accepted: [p.path] });
+    session.notify('commit');
+    const conflicts = (r.conflicts ?? []).filter((c) => c === p.path || c.endsWith(`/${p.path}`));
+    return {
+      accepted: p.id, skill: p.name, action: p.action, file: p.path, saved: r.saved,
+      ...(r.linked ? { linked: r.linked } : {}),
+      ...(conflicts.length ? { conflicts, note: `${p.path} changed in the linked folder since the last sync, so it was not written there. The browser copy has the new text.` } : {}),
+      ...(p.action === 'delete' && session.skills.get(p.name)?.source === 'built-in' ? { note: `The built-in ${p.name} is back.` } : {}),
+    };
+  }
+
+  /** The person accepts an export proposal (the file is written) or a skill proposal (the skill is saved). */
   async function accept(id) {
     const p = session.state.exports.get(id);
-    if (!p) throw new Error(`No open export ${id}`);
+    if (!p) throw new Error(`No open export or skill proposal ${id}`);
+    if (p.kind === 'skill') return acceptSkill(p);
     session.state.exports.delete(id);
     const r = await writeExport(p.format, p.options ?? {});
     session.state.log.push({ tool: 'commit', proposal: id, accepted: [r.exported] });

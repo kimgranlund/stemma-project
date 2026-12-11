@@ -40,7 +40,7 @@ const CASE_KEYS = new Set(['id', 'category', 'glyph', 'master', 'turns', 'follow
 // Ids and selector syntax have no place in a designer's words.
 const NOT_PLAIN = /\b[nhsp]\d+\b|>>|\$c\d|\[[a-zA-Z]+[<>=]/;
 // Assertions that read state the agent's words or calls can't fake.
-const STATE_ONLY = ['anyOf', 'ink', 'point', 'nodeNear', 'same', 'handleCount', 'nodeCount', 'pathCount', 'path', 'measure', 'metrics', 'glyph', 'compatible', 'treatment', 'queued', 'onlyChanged', 'undoDepth', 'openProposals', 'reply'];
+const STATE_ONLY = ['anyOf', 'ink', 'point', 'nodeNear', 'same', 'handleCount', 'nodeCount', 'pathCount', 'path', 'measure', 'metrics', 'glyph', 'compatible', 'treatment', 'queued', 'onlyChanged', 'undoDepth', 'openProposals', 'reply', 'skillProposal', 'skill'];
 
 export function loadAgentCases(file = here('./agent.json')) {
   return JSON.parse(readFileSync(file, 'utf8')).cases;
@@ -137,7 +137,8 @@ async function runLive(c, { url }) {
   const send = async (text) => {
     reply = '';
     rec.turnsSent++;
-    const ok = await chat.send(text);
+    // The selection goes with the message as the composer's chip sends it.
+    const ok = await chat.send(text, { context: session.selectionContext()?.note ?? null });
     rec.replies.push(reply.trim());
     return ok;
   };

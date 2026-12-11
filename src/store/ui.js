@@ -15,7 +15,8 @@
 import { createStoreClient, readDirectoryHandle, readFileList } from './client.js';
 import { createFileService } from './files.js';
 
-export function mountFileControls({ session, el, storageScope = null, onStatus = () => {}, onOpened = () => {} }) {
+/** extraItems: [{ label, act, run }] added at the foot of the menu (the Problems commands); run is called on click. */
+export function mountFileControls({ session, el, storageScope = null, onStatus = () => {}, onOpened = () => {}, extraItems = [] }) {
   const store = createStoreClient({ scope: storageScope });
   const canLink = typeof window.showDirectoryPicker === 'function';
   const files = createFileService({ store, session, download });
@@ -35,6 +36,7 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
         <hr>
         <div class="menu-label muted small">Export</div>
         <div data-act="formats" class="menu-group"></div>
+        ${extraItems.length ? `<hr>${extraItems.map((it) => `<button type="button" role="menuitem" data-extra="${esc(it.act)}">${esc(it.label)}</button>`).join('')}` : ''}
       </div>
     </details>
     <span class="save-state muted small" data-act="save-state" aria-live="polite"></span>
@@ -46,7 +48,7 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
   const status = (msg) => onStatus(msg);
 
   function download(bytes, fileName) {
-    const url = URL.createObjectURL(new Blob([bytes], { type: fileName.endsWith('.zip') ? 'application/zip' : 'application/octet-stream' }));
+    const url = URL.createObjectURL(new Blob([bytes], { type: fileName.endsWith('.zip') ? 'application/zip' : fileName.endsWith('.json') ? 'application/json' : 'application/octet-stream' }));
     const a = Object.assign(document.createElement('a'), { href: url, download: fileName });
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 10_000);
@@ -93,6 +95,8 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
     console.info('[stemma] open report', r);
     return `Opened ${r.opened} from ${r.from}${notes.length ? ` · ${notes.join(' · ')}` : ''}`;
   };
+
+  for (const it of extraItems) el.querySelector(`[data-extra="${CSS.escape(it.act)}"]`).onclick = () => { closeMenus(); it.run(); };
 
   const save = () => run(() => files.save(), savedMsg);
   q('save').onclick = save;
@@ -146,7 +150,7 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
   fillFormats();
   refreshProjects();
   showState();
-  return { store, files, save, refreshFormats: fillFormats, get linked() { return files.linked; } };
+  return { store, files, save, download, refreshFormats: fillFormats, get linked() { return files.linked; } };
 }
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));

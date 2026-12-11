@@ -9,6 +9,7 @@
 //     history/index.jsonl         one line per change, kept
 //     history/sessions/*.jsonl    full detail per session, dropped after keepSessionsDays
 //     vocab/unknown.json          words the vocabulary did not know, with their requests
+//     skills/*.md                 the project's own chat skills; read on open; a save writes one only for an accepted skill proposal
 //     cache/                      disposable; holds the save journal; never zipped or committed
 //     .gitignore                  cache/ and vocab/
 //
@@ -61,14 +62,16 @@ export function findSources(paths) {
 /**
  * Open a project from an fs. Works on a .stemma folder, or on a folder that
  * only holds a designspace or UFOs (which then becomes a new project on save).
- * Returns { font, report, unknownWords } with report = { assignedIds, recovered, problems, readOnly, imported };
- * unknownWords is vocab/unknown.json ({ version, words }) or null.
+ * Returns { font, report, unknownWords, skills } with report = { assignedIds, recovered, problems, readOnly, imported };
+ * unknownWords is vocab/unknown.json ({ version, words }) or null; skills is [{ path, text }]
+ * for each skills/*.md (checked later, by the session's skill set).
  */
 export async function loadProject(fs) {
   const paths = await fs.list();
   const root = findProjectRoot(paths);
   const report = { assignedIds: 0, recovered: null, problems: [], readOnly: false, imported: root == null };
   let manifest = null, dsPath, unknownWords = null;
+  const skills = [];
 
   if (root != null) {
     report.recovered = await recoverJournal(fs, root);
@@ -104,6 +107,9 @@ export async function loadProject(fs) {
     const treatmentDefaults = (await read('settings/treatments.json')) ?? {};
     font.settings = { font: { ...((await read('settings/font.json')) ?? {}), ...(Object.keys(treatmentDefaults).length ? { treatments: treatmentDefaults } : {}) }, agent: (await read('settings/agent.json')) ?? {} };
     unknownWords = (await read('vocab/unknown.json')) ?? null;
+    for (const p of paths.filter((x) => x.startsWith(join(root, 'skills') + '/') && /^[^/]+\.md$/i.test(x.slice(join(root, 'skills').length + 1))).sort()) {
+      skills.push({ path: p.slice(root ? root.length + 1 : 0), text: toText(await fs.read(p)) ?? '' });
+    }
     font.project = { dir: root, manifest, readOnly: report.readOnly };
     if (!manifest.name) font.project.manifest = { ...manifest, name: font.familyName };
   } else {
@@ -116,7 +122,7 @@ export async function loadProject(fs) {
     ensureGlyphIds(font);
     report.problems.push({ problem: `${missing} glyph${missing === 1 ? '' : 's'} had no Stemma glyph id`, fix: 'Ids were assigned and are written on the next save.' });
   }
-  return { font, report, unknownWords };
+  return { font, report, unknownWords, skills };
 }
 
 /** Give every glyph a stable id (a ULID). Mutates and returns the font; returns the number assigned. */

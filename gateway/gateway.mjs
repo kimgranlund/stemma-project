@@ -63,9 +63,12 @@ export function loadConfig(path = join(HERE, 'config.json')) {
 /**
  * The page's pickers choose from cfg.choices: models [{ id, label, request? }] and
  * efforts. A model's request holds the settings it needs instead of the shared
- * ones (a null value leaves the key out). The defaults, cfg.model and
+ * ones (a null value leaves the key out); it may set only MODEL_REQUEST_KEYS. The defaults, cfg.model and
  * request.output_config.effort, must be on the lists.
  */
+/** What one model may set instead of the shared request: how it thinks and whether it falls back. */
+export const MODEL_REQUEST_KEYS = ['thinking', 'fallbacks'];
+
 function checkChoices(cfg, need) {
   const ch = cfg.choices;
   if (!ch || typeof ch !== 'object') return need(false, 'choices must list models and efforts');
@@ -75,7 +78,7 @@ function checkChoices(cfg, need) {
     need(m && typeof m.id === 'string' && /^claude-[a-z0-9-]+$/.test(m.id), `choices.models[${i}].id must be a Claude model id`);
     need(typeof m?.label === 'string' && m.label, `choices.models[${i}].label must be a string`);
     need(m?.request === undefined || (typeof m.request === 'object' && m.request && !Array.isArray(m.request)), `choices.models[${i}].request must be an object`);
-    for (const k of ['model', 'messages', 'system', 'tools', 'stream', 'temperature', 'top_p', 'top_k', 'output_config']) need(!(k in (m?.request ?? {})), `choices.models[${i}].request may not set ${k}`);
+    for (const k of Object.keys(m?.request ?? {})) need(MODEL_REQUEST_KEYS.includes(k), `choices.models[${i}].request may set only ${MODEL_REQUEST_KEYS.join(' and ')}, not ${k}`);
   }
   need(new Set(models.map((m) => m?.id)).size === models.length, 'choices.models has a model twice');
   need(models.some((m) => m?.id === cfg.model), `the default model ${cfg.model} must be in choices.models`);

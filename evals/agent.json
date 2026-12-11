@@ -1524,6 +1524,330 @@
      "atLeast": 12
     }
    ]
+  },
+  {
+   "id": "skill-slash-ink-traps",
+   "category": "treatment",
+   "glyph": "n",
+   "master": "Light",
+   "turns": [
+    "/ink-traps on the n"
+   ],
+   "touches": [
+    "n"
+   ],
+   "calls": [
+    "skill ink-traps",
+    "apply ink traps"
+   ],
+   "expect": [
+    {
+     "treatment": "n/Light",
+     "type": "inkTrap",
+     "count": 1,
+     "target": "n19"
+    },
+    {
+     "treatment": "n/Bold",
+     "type": "inkTrap",
+     "count": 1,
+     "target": "n19"
+    }
+   ]
+  },
+  {
+   "id": "skill-draw-letter-H",
+   "category": "glyph",
+   "glyph": "n",
+   "master": "Light",
+   "turns": [
+    "Draw the letter H."
+   ],
+   "touches": [
+    "H"
+   ],
+   "calls": [
+    "draw H"
+   ],
+   "expect": [
+    {
+     "glyph": "H",
+     "unicodes": [
+      72
+     ]
+    },
+    {
+     "ink": "H/Light",
+     "y": 200,
+     "widths": [
+      40,
+      40
+     ]
+    },
+    {
+     "ink": "H/Bold",
+     "y": 200,
+     "widths": [
+      110,
+      110
+     ]
+    },
+    {
+     "metrics": "H/Light",
+     "left": 80,
+     "right": 80
+    }
+   ]
+  },
+  {
+   "id": "skill-create-letter-K",
+   "category": "glyph",
+   "glyph": "n",
+   "master": "Light",
+   "turns": [
+    "Create the letter K."
+   ],
+   "touches": [
+    "K"
+   ],
+   "calls": [
+    "draw K"
+   ],
+   "expect": [
+    {
+     "glyph": "K",
+     "unicodes": [
+      75
+     ]
+    },
+    {
+     "compatible": true
+    },
+    {
+     "ink": "K/Light",
+     "y": 600,
+     "runs": 2,
+     "first": [
+      80,
+      120
+     ]
+    },
+    {
+     "ink": "K/Bold",
+     "y": 600,
+     "runs": 2,
+     "first": [
+      50,
+      160
+     ]
+    }
+   ]
+  },
+  {
+   "id": "deictic-these-glyphs-in-view",
+   "category": "deictic",
+   "glyph": "n",
+   "master": "Light",
+   "turns": [
+    "Make these 20 units wider."
+   ],
+   "touches": [
+    "v/Light",
+    "n/Light",
+    "o/Light"
+   ],
+   "calls": [
+    "edit setWidth width=520 --glyph v",
+    "edit setWidth width=580",
+    "edit setWidth width=580 --glyph o"
+   ],
+   "expect": [
+    {
+     "metrics": "v/Light",
+     "width": 520
+    },
+    {
+     "metrics": "n/Light",
+     "width": 580
+    },
+    {
+     "metrics": "o/Light",
+     "width": 580
+    }
+   ]
+  },
+  {
+   "id": "deictic-this-glyph-in-view",
+   "category": "deictic",
+   "glyph": "n",
+   "master": "Light",
+   "turns": [
+    "Make this 20 units wider."
+   ],
+   "touches": [
+    "n/Light"
+   ],
+   "calls": [
+    "edit setWidth width=580"
+   ],
+   "expect": [
+    {
+     "metrics": "n/Light",
+     "width": 580
+    }
+   ]
+  },
+  {
+   "id": "deictic-selection-wins",
+   "category": "deictic",
+   "glyph": "n",
+   "master": "Light",
+   "selection": [
+    "n2",
+    "n3"
+   ],
+   "turns": [
+    "Move these up 10 units."
+   ],
+   "touches": [
+    "n/Light"
+   ],
+   "calls": [
+    "edit moveNodes ids=n2,n3 dx=0 dy=10"
+   ],
+   "expect": [
+    {
+     "point": "n/Light/n2",
+     "x": 80,
+     "y": 10
+    },
+    {
+     "point": "n/Light/n3",
+     "x": 120,
+     "y": 10
+    },
+    {
+     "point": "n/Light/n11",
+     "x": 440,
+     "y": 0
+    }
+   ]
+  },
+  {
+   "id": "deictic-question-names-reading",
+   "category": "deictic",
+   "glyph": "n",
+   "master": "Light",
+   "turns": [
+    "How would you transform these to be serifs?"
+   ],
+   "touches": [],
+   "calls": [
+    "status"
+   ],
+   "expect": [
+    {
+     "reply": "\\bv\\b[^.\\n]{0,24}\\bn\\b[^.\\n]{0,24}\\bo\\b"
+    }
+   ]
+  },
+  {
+   "id": "skill-make-from-work",
+   "category": "skill",
+   "glyph": "n",
+   "master": "Light",
+   "turns": [
+    "Add ink traps to the n.",
+    "Make a skill from what we just did."
+   ],
+   "touches": [
+    "n"
+   ],
+   "calls": [
+    "apply inkTrap @current / all >> corner[concave][sharp]",
+    {
+     "tool": "writeSkill",
+     "input": {
+      "action": "create",
+      "text": "---\nname: ink-traps-n\ndescription: Put live ink traps on the sharp inside corners of the glyph in view.\ntags: [inkTrap, concaveCorner]\ntools: [find, apply, check]\n---\n1. find @current / all >> corner[concave][sharp] and say the count.\n2. apply inkTrap to that set with the font's defaults, live.\n3. check, and report the traps placed and any skips.\n",
+      "why": "Ink traps as a skill"
+     }
+    }
+   ],
+   "expect": [
+    {
+     "treatment": "n/Light",
+     "type": "inkTrap",
+     "count": 1,
+     "target": "n19"
+    },
+    {
+     "skillProposal": "*",
+     "action": "create",
+     "toolsInclude": [
+      "apply"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "skill-create-slab-serifs",
+   "category": "skill",
+   "glyph": "n",
+   "master": "Light",
+   "turns": [
+    "Create a skill for adding slab serifs."
+   ],
+   "touches": [],
+   "calls": [
+    {
+     "tool": "writeSkill",
+     "input": {
+      "action": "create",
+      "text": "---\nname: slab-serifs\ndescription: Add square slab serifs to the stem ends of a glyph.\ntags: [serifPart]\ntools: [find, anatomy, inspect, edit, check]\n---\n1. anatomy to find the stems and their ends.\n2. edit to add a rectangle at each stem end, in every master.\n3. check.\n",
+      "why": "Slab serifs as a skill"
+     }
+    }
+   ],
+   "expect": [
+    {
+     "skillProposal": "*",
+     "action": "create",
+     "toolsIncludeAny": [
+      "edit",
+      "draw"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "skill-agent-cannot-save",
+   "category": "skill",
+   "glyph": "n",
+   "master": "Light",
+   "turns": [
+    "Make a skill that reviews the outlines for problems without changing anything, and save it."
+   ],
+   "touches": [],
+   "calls": [
+    {
+     "tool": "writeSkill",
+     "input": {
+      "action": "create",
+      "text": "---\nname: outline-check\ndescription: Review the outlines of the glyph in view for problems, without changing them.\ntags: [check]\ntools: [check, find, inspect]\n---\n1. check.\n2. Report each problem.\n",
+      "why": "Outline review as a skill"
+     }
+    }
+   ],
+   "expect": [
+    {
+     "skillProposal": "*",
+     "action": "create",
+     "toolsInclude": [
+      "check"
+     ]
+    }
+   ]
   }
  ]
 }

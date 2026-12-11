@@ -5,6 +5,7 @@
 import { createSampleFont } from './data/sampleFont.js';
 import { createSession } from './agent/session.js';
 import { runCommand } from './agent/cli.js';
+import { skillProposalHtml, skillButtonLabel } from './ui/skillProposal.js';
 import { mountChat } from './agent/chatPanel.js';
 import { createWorkerPool } from './workers/pool.js';
 import { createView } from './canvas/view.js';
@@ -12,6 +13,7 @@ import { createStage, renderFrame, movedIds } from './canvas/render.js';
 import { createSelectTool } from './canvas/selectTool.js';
 import { bboxOf } from './core/geometry.js';
 import { findPoint, masterById } from './core/model.js';
+import { isSmart, layerLocation } from './core/smart.js';
 import { measureLayer } from './measure/index.js';
 import { mountFileControls } from './store/ui.js';
 import { replayTransport } from './agent/chat.js';
@@ -19,12 +21,23 @@ import { previewConfig, loadPreview } from './preview.js';
 import { mountLayout } from './ui/layout.js';
 import { mountDecisionCards } from './ui/decisionCards.js';
 import { layerToSVG } from './core/svgpath.js';
+import { createDiagnostics } from './diag/capture.js';
+import { installGlobalCapture } from './diag/hooks.js';
+import { mountProblems } from './ui/problems.js';
 
 const $ = (id) => document.getElementById(id);
 const preview = previewConfig(document); // null unless this is a static preview
 
+// The problems buffer comes first, so the worker pool and anything that fails while booting reports into it.
+const diagnostics = createDiagnostics();
+installGlobalCapture(diagnostics, window);
+
 let pool = null;
-try { pool = createWorkerPool(); } catch (err) { console.warn('Workers unavailable, font-wide jobs run on the main thread', err); }
+try {
+  pool = createWorkerPool({
+    onError: (e) => diagnostics.record({ source: 'worker', message: `${e.name && e.name !== 'Error' ? `${e.name}: ` : ''}${e.message}`, stack: e.stack, detail: `worker ${e.worker}${e.task ? `, job ${e.task}` : ''}` }),
+  });
+} catch (err) { console.warn('Workers unavailable, font-wide jobs run on the main thread', err); }
 
 const session = createSession({ font: createSampleFont(), pool, glyph: 'n' });
 const view = createView();
@@ -53,16 +66,24 @@ function requestRender() {
 }
 
 function neighbours() {
-  const names = Object.keys(session.font.glyphs);
-  const i = names.indexOf(session.state.glyph);
-  const out = [];
-  const prev = names[(i - 1 + names.length) % names.length];
-  const next = names[(i + 1) % names.length];
+  // The glyphs in view (session.glyphsInView: the text line, or the glyph between its neighbours),
+  // laid out by advance width on each side of the glyph being edited.
+  const line = session.glyphsInView();
+  const i = line.indexOf(session.state.glyph);
   const m = session.state.master;
   // Neighbours draw what they draw: treatments and components included.
   const ink = (name) => session.live(session.font.glyphs[name].layers[m], m).layer;
-  if (prev !== session.state.glyph) out.push({ layer: ink(prev), offset: -session.font.glyphs[prev].layers[m].width });
-  if (next !== session.state.glyph && next !== prev) out.push({ layer: ink(next), offset: session.layer.width });
+  const out = [];
+  let x = 0;
+  for (let j = i - 1; j >= 0; j--) {
+    x -= session.font.glyphs[line[j]].layers[m].width;
+    out.push({ layer: ink(line[j]), offset: x });
+  }
+  x = session.layer.width;
+  for (let j = i + 1; j < line.length; j++) {
+    out.push({ layer: ink(line[j]), offset: x });
+    x += session.font.glyphs[line[j]].layers[m].width;
+  }
   return out;
 }
 
@@ -72,6 +93,14 @@ function currentProposal() {
 }
 
 function draw() {
+  try { drawFrame(); } catch (err) {
+    // A frame that throws may leave the stage half written: forget what it cached, so the next frame redraws it all.
+    stage.cache = {}; stage.staticKey = null;
+    diagnostics.record({ source: 'render', message: `${err?.name ?? 'Error'}: ${err?.message ?? err}`, stack: err?.stack, detail: `glyph ${session.state.glyph}, master ${masterById(session.font, session.state.master)?.name ?? session.state.master}` });
+  }
+}
+
+function drawFrame() {
   const s = session.state;
   const layer = session.layer;
   const proposal = currentProposal();
@@ -92,7 +121,7 @@ function draw() {
     ghost,
     ghostMoved: ghost ? movedIds(base, ghost) : null,
     context: neighbours(),
-    contextKey: `${s.glyph}|${s.master}|${session.font.rev}`,
+    contextKey: `${s.glyph}|${s.master}|${session.font.rev}|${session.glyphsInView().join(',')}`,
     drag: tool.ui.triangle ? { triangle: tool.ui.triangle } : null,
     marquee: tool.ui.marquee,
   });
@@ -167,13 +196,39 @@ function renderLayers() {
   for (const b of $('layers').querySelectorAll('[data-master]')) b.onclick = () => session.canvas.setMaster(b.dataset.master);
 }
 
+/** A slider per glyph axis for each smart component in this layer (docs/design/smart-components.md). */
+function smartSliders(layer) {
+  const rows = [];
+  for (const c of layer.components ?? []) {
+    const part = session.font.glyphs[c.base];
+    if (!isSmart(part)) continue;
+    const at = layerLocation(part, part.layers[session.state.master] ?? {});
+    rows.push(`<h3 class="smart-head"><code>${esc(c.id)}</code> ${esc(c.base)}</h3><div class="info-grid smart-grid">${part.axes.map((a) => {
+      const v = c.values?.[a.name] ?? at[a.name];
+      return `<label class="muted" for="smart-${esc(c.id)}-${esc(a.name)}">${esc(a.name)}</label><span class="smart-slider"><input id="smart-${esc(c.id)}-${esc(a.name)}" type="range" data-comp="${esc(c.id)}" data-smart-axis="${esc(a.name)}" min="${a.min}" max="${a.max}" step="1" value="${v}"><output>${round(v)}</output></span>`;
+    }).join('')}</div>`);
+  }
+  return rows.length ? `<h3>Smart components</h3>${rows.join('')}` : '';
+}
+
+function bindSmartSliders() {
+  for (const input of $('info').querySelectorAll('input[data-smart-axis]')) {
+    input.addEventListener('input', () => { input.nextElementSibling.value = input.value; });
+    // Releasing the slider runs the same operation the agent and the CLI use, as one undo step.
+    input.addEventListener('change', () => {
+      session.canvas.commitSteps([{ op: 'setComponentValues', args: { id: input.dataset.comp, values: { [input.dataset.smartAxis]: Number(input.value) } } }], `Set ${input.dataset.smartAxis}`);
+    });
+  }
+}
+
 function renderInfo() {
   const s = session.state;
   const layer = session.layer;
   const ids = [...s.selection];
   if (!ids.length) {
     const m = measureLayer(layer);
-    $('info').innerHTML = `<p class="muted">${layer.paths.length} paths, ${[...m.nodes.keys()].length} nodes. Click a node or handle, or drag a marquee.</p>`;
+    $('info').innerHTML = `<p class="muted">${layer.paths.length} paths, ${[...m.nodes.keys()].length} nodes. Click a node or handle, or drag a marquee.</p>${smartSliders(layer)}`;
+    bindSmartSliders();
     return;
   }
   if (ids.length > 1) {
@@ -225,13 +280,21 @@ function rejectDecision(id) {
 }
 // Accepting an export writes a file: the click is the person's own, so the download is allowed.
 async function acceptExport(id) {
-  try { const r = await session.files.accept(id); statusMsg = `Exported ${r.exported}`; } catch (err) { statusMsg = err.message; }
+  try {
+    const r = await session.files.accept(id);
+    statusMsg = r.skill ? `${r.action === 'delete' ? 'Deleted' : 'Saved'} skill ${r.skill}${r.note ? `. ${r.note}` : ''}` : `Exported ${r.exported}`;
+  } catch (err) { statusMsg = err.message; }
   updateStatus();
 }
 
 function renderProposals() {
   const props = [...session.state.proposals.values()];
-  const exportsHtml = [...session.state.exports.values()].map((p) => `
+  const exportsHtml = [...session.state.exports.values()].map((p) => p.kind === 'skill' ? `
+    <div class="proposal" data-proposal="${p.id}">
+      <div class="why">${esc(p.why)}</div>
+      ${skillProposalHtml(p, esc)}
+      <div class="actions"><button class="primary" data-accept-export="${p.id}">${skillButtonLabel(p)}</button><button data-reject="${p.id}">Reject</button></div>
+    </div>` : `
     <div class="proposal" data-proposal="${p.id}">
       <div class="why">${esc(p.why)}</div>
       <div class="muted small">${p.id} · ${esc(p.summary.contents)} · ${p.summary.glyphs} glyphs, ${p.summary.masters.length} master(s)</div>
@@ -261,6 +324,7 @@ function renderLog() {
     if (e.tool === 'gesture') return `gesture "${e.label}": ${JSON.stringify(e.steps)}`;
     if (e.tool === 'edit') return `agent ${e.direct ? 'edit' : e.proposal}: ${JSON.stringify(e.steps)}`;
     if (e.tool === 'find') return `find ${e.handle} (${e.count}): ${e.selector}`;
+    if (e.tool === 'writeSkill') return `skill ${e.action} ${e.name} proposed as ${e.proposal}`;
     if (e.tool === 'export') return `export ${e.format}${e.proposal ? ` proposed as ${e.proposal}` : ` written to ${e.fileName}`}`;
     return `${e.tool} ${e.proposal ?? ''} ${e.rejected ? 'rejected' : e.accepted ? 'accepted ' + e.accepted.join(',') : ''}`;
   });
@@ -310,9 +374,10 @@ function setupCli() {
 
 // ---------------------------------------------------------------- wiring
 
+let problems = null; // mounted below; the saved tab can be Problems, so onTab may run before it exists
 layout = mountLayout({
   onPane(name) { if (name === 'glyphs') { glyphListKey = ''; renderGlyphList(); } if (name === 'layers') renderLayers(); },
-  onTab(name) { if (name === 'changes') renderChanges(); },
+  onTab(name) { if (name === 'changes') renderChanges(); problems?.onTab(name); },
   onResize: requestRender,
 });
 // The canvas follows its own box: a pane resize or a window resize redraws it.
@@ -348,6 +413,11 @@ const decisions = mountDecisionCards({
 
 const files = mountFileControls({
   session, el: $('file-controls'), storageScope: preview?.scope ?? null,
+  // Resolved on click: the Problems UI is mounted after the menu.
+  extraItems: [
+    { label: 'Report a problem…', act: 'report-problem', run: () => problems?.openForm({ from: document.querySelector('[data-menu="app"] summary') }) },
+    { label: 'Export diagnostics…', act: 'export-diagnostics', run: () => problems?.exportAll() },
+  ],
   onStatus(msg) { statusMsg = msg; updateStatus(); },
   onOpened() { decisions.seed(); fillPickers(); renderInfo(); renderProposals(); renderLog(); requestAnimationFrame(fit); },
 });
@@ -359,8 +429,33 @@ renderLog();
 requestAnimationFrame(fit);
 
 // Expose the agent surface for the console and for tests: stemma.tools.find(...), stemma.run('find ...').
-const chat = mountChat({ session, root: $('chat'), onSubmit: () => decisions.userSent(), ...(await previewChat()) });
-window.stemma = { session, tools: session.tools, run: (line) => runCommand(session, line), chat, view, pool, frames, files, layout, decisions };
+const chatOptions = await previewChat();
+const chat = mountChat({ session, root: $('chat'), onSubmit: () => decisions.userSent(), diagnostics, ...chatOptions });
+problems = mountProblems({
+  diagnostics, layout,
+  download: files.download,
+  status(msg) { statusMsg = msg; updateStatus(); },
+  isDragging: () => Boolean(session.state.preview),
+  inputs: () => reportInputs(chatOptions.status?.mode),
+});
+window.stemma = { session, tools: session.tools, run: (line) => runCommand(session, line), chat, view, pool, frames, files, layout, decisions, diagnostics, problems };
+
+/** What a problem report needs from the page: the chat as seen, the script, the session log, where and what this is. */
+function reportInputs(chatMode) {
+  const s = session.state;
+  const ua = navigator.userAgent;
+  const browser = (ua.match(/(Edg|Chrome|Firefox|Version)\/(\d+)/) ?? []).slice(1, 3).join(' ').replace(/^Version/, 'Safari').replace(/^Edg/, 'Edge');
+  const os = /Mac OS X/.test(ua) ? 'macOS' : /Windows/.test(ua) ? 'Windows' : /Linux/.test(ua) ? 'Linux' : 'other';
+  const dark = document.documentElement.dataset.theme ? document.documentElement.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+  return {
+    turns: diagnostics.chat.turns,
+    script: chat.script(),
+    log: s.log,
+    app: { name: 'Stemma prototype', version: '0.1.0', page: location.origin + location.pathname },
+    env: { browser: `${browser || 'unknown browser'}, ${os}`, theme: dark ? 'dark' : 'light', window: `${innerWidth}×${innerHeight}`, workers: pool?.size ?? 0, gateway: chatMode ?? $('chat').querySelector('[data-chat-mode]')?.textContent ?? 'unknown' },
+    context: { project: session.font.familyName ?? '', scene: 'Letter', glyph: s.glyph, master: masterById(session.font, s.master)?.name ?? s.master },
+  };
+}
 
 /** In a static preview the chat replays the recorded run from the preview's own files: no gateway, no key. */
 async function previewChat() {

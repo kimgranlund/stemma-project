@@ -278,6 +278,31 @@
       ]
     },
     {
+      "id": "smartComponent",
+      "prefLabel": "smart component",
+      "altLabel": [
+        "smart part"
+      ],
+      "definition": "A component whose base glyph has glyph axes, so each placement sets values on them and is drawn interpolated between the base glyph's layers.",
+      "exactMatch": [
+        "glyphs:smart component"
+      ]
+    },
+    {
+      "id": "glyphAxis",
+      "prefLabel": "glyph axis",
+      "altLabel": [
+        "smart property",
+        "part axis",
+        "smart axis"
+      ],
+      "definition": "An axis that belongs to one glyph, with a name and a range, along which its smart layers sit.",
+      "excludes": "font axes (designspace axes)",
+      "exactMatch": [
+        "glyphs:partsSettings"
+      ]
+    },
+    {
       "id": "anchor",
       "prefLabel": "anchor",
       "altLabel": [
@@ -344,6 +369,15 @@
       "id": "check",
       "prefLabel": "check",
       "definition": "A rule that returns warnings and never edits."
+    },
+    {
+      "id": "skill",
+      "prefLabel": "skill",
+      "altLabel": [
+        "chat skill",
+        "how-to guide"
+      ],
+      "definition": "A short Markdown guide for one kind of request, which the chat loads before it acts: steps, rules and the tools it may call. Built in, or kept in the project's .stemma/skills folder."
     }
   ]
 }

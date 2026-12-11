@@ -106,7 +106,7 @@ The model sees 14 tools. Four read, four write through proposals, and four manag
 
 | Tool | Does | Effect | CLI spelling |
 |---|---|---|---|
-| `context` | Current font, glyph, master, selection, view and open proposals | read-only | `stemma status` |
+| `context` | Current font, glyph, master, selection, glyphs in view (`inView`), what "this" and "these" point at (`referents`) and open proposals | read-only | `stemma status` |
 | `metrics` | Advance width, sidebearings and outline bounds of any glyphs, per master | read-only | `stemma metrics o,v --master Bold` |
 | `find` | Runs a selector; returns a handle, count, per-glyph breakdown, the parsed reading; highlights matches on the canvas | read-only | `stemma find '<selector>'` |
 | `inspect` | Details for ids or a handle: coordinates, types, angles, tensions, AnatomyPart tags | read-only | `stemma inspect $traps --full` |
@@ -120,6 +120,8 @@ The model sees 14 tools. Four read, four write through proposals, and four manag
 | `commit` | Accept a proposal whole or by glyph or master, or reject it | changes the font | `stemma accept $p1 --glyphs n,m` |
 | `history` | Undo, redo, list, named checkpoints, restore | changes the font | `stemma undo`, `stemma checkpoint before-traps` |
 | `describe` | Searches and documents operations, treatments, selectors, saved recipes | read-only | `stemma help inkTrap` |
+| `skill` | Loads a skill (a short how-to guide) and makes it active for the request, limiting the tools to the ones it lists; or lists and matches skills. Added 11 December 2026; see [skills](skills.md) | read-only | `stemma skill ink-traps`, `stemma skills ink trap` |
+| `writeSkill` | Drafts, checks and proposes a project skill (create, update, delete). Writes are always a proposal only the person saves; `commit` refuses them. Added 11 December 2026; see [skills](skills.md) | proposes a project change | `stemma writeskill draft`, `stemma writeskill {"action":"delete","name":"slab-serifs","why":"..."}` |
 
 `commit` and `history` are the only tools that change the font, and the harness can require the person's click for `commit` while letting the agent call everything else freely.
 
@@ -196,7 +198,7 @@ Errors teach. A bad call returns what was wrong, the valid range and a corrected
 The agent turns a request into a small plan before it calls any write tool: a target selector, a treatment or step list, params with units, and a scope. Selectors make the plan checkable, because the agent can count and show what it is about to change before it changes it.
 
 1. **Ground the words.** Map the person's terms to lexicon terms. "Ink-bleed wells" is an alt label of inkTrap; "sharp" means a small cornerAngle; "the bowl" is an AnatomyPart tag.
-1. **Read the context.** `context` gives the current glyph, master and selection. "This curve" means the selected segment; with no selection it means the glyph in view.
+1. **Read the context.** `context` gives the current glyph, master, selection and the glyphs in view, and `referents` resolves "this" and "these" in a fixed order: the selection; the highlighted result of the last `find`; then the glyphs in view for "these" and the glyph in view for "this" or "it"; then something named earlier in the conversation. A noun in the request wins ("these letters" means glyphs even with points selected). The agent says the reading it took ("Taking 'these' as v, n and o") and goes on; an empty selection is never a reason to stop. A selection sent from the composer arrives as a note at the head of the message, listed by address.
 1. **Write and run the selector.** `find` returns a count, a per-glyph breakdown and the plain-English reading, and highlights matches on the canvas.
 1. **Ask only when readings disagree.** If two readings select different sets, the agent asks once and shows the count for each reading. If they select the same set, it goes ahead and states the reading it used.
 1. **Choose params from measurements.** Depth and radius come from `measure` (for example 0.6 of the local stem), not from guesses, and can differ per master.
@@ -291,5 +293,9 @@ Added on 11 December 2026, fixing what the agent evals found (plan reviewed by a
 - **`metrics` is its own read-only tool.** Spacing numbers of any glyph and master, so a question about a glyph off screen needs no change of view. Width means the advance width.
 - **20 model calls per request,** with a note in the tool results two calls before the limit. The note stays in the history (editing an earlier message would break the thinking blocks bound to it), and says "for this request".
 - **`describe` knows the tools** (`describe("draw")`) and the skeleton format (`describe("skeleton")`).
+
+- **2026-12-11. "This" and "these" fall back to what is in view.** With nothing selected, "these" means the glyphs in view and "this" the glyph in view, after the selection and a highlighted find result; the agent states its reading and proceeds. Kim asked for it after the agent stopped on "how would you transform these to be serifs?" with v n o in view. A live run at medium effort passed 4 of 4 new cases twice; main passed 2 of 4 (`evals/runs/2026-12-11-deictic-*.json`).
+- **2026-12-11. The selection is chat context, and the designer can take it off.** The note goes in the user message itself (after the skill catalog, before the request), so the history stays append-only and replays as sent; a message without a note was sent with nothing attached.
+- **2026-12-11. Endings are inferred, not tagged.** `anatomy` reports square endings with `confirmed: false`. Tagging them (Kim confirms once per glyph) and the add-serif treatment are separate work.
 
 Next step: prototype `find`, `apply('inkTrap')` and the proposal grid on a two-master test font, and run the ink-trap request end to end.

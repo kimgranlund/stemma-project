@@ -43,6 +43,7 @@ Atlas.stemma/
 ├── proposals/*.json            open propose-then-accept changes
 ├── objects/                    content-addressed .glif snapshots for checkpoints
 ├── vocab/unknown.json          words the vocabulary did not know, with their requests
+├── skills/*.md                 the project's own chat skills; replace built-ins of the same name; the chat proposes, the designer saves
 ├── eval/cases/, eval/runs/
 ├── cache/                      disposable, never committed
 └── .gitignore                  written by Stemma: cache/ and vocab/
@@ -55,6 +56,7 @@ Atlas.stemma/
 | `history/`, `objects/` | the agent | yes, by default | loses undo past this session, and the audit trail |
 | `proposals/` | the agent | yes | drops open proposals |
 | `vocab/` | the designer and the agent | yes | forgets words waiting for review |
+| `skills/` | the designer (the agent proposes, the designer saves) | yes | falls back to the built-in skills |
 | `eval/` | the team | yes | loses the eval set |
 | `cache/` | Stemma | no | yes |
 
@@ -239,6 +241,9 @@ Decided on 11 December 2026 while building OTF and TTF export (Kim approved addi
 - **A master's weight and width class come from its location** when its font info does not set them, so masters exported side by side do not all claim to be Regular. This differs from fontmake.
 - **One export builds every master and instance**, zipped; `--only` builds one.
 - **11 December 2026: an unmapped `wght` axis gives the weight class only when its values read as weight classes.** A Glyphs file with no Axis Location parameter imports with design values such as 17, 90 and 220, and writing those as `usWeightClass` gives values OpenType does not expect (Windows mishandles values under 250). Such fonts take the class from their style name, and the export notes say so. Instances in a `.glyphs` file are not imported yet, so their `weightClass` cannot be used; an axis map or the font info's weight class overrides the style name.
+
+- **Project skills live in `skills/` (11 December 2026).** One Markdown file per chat skill, read when the project opens and never written by a save; a project skill replaces a built-in of the same name. See [skills](skills.md).
+- **A save writes `skills/` only for an accepted skill proposal (11 December 2026).** The chat agent can propose a skill file (`writeSkill`); when the person saves it, the file is written or removed in the same journaled save as the font and synced to a linked folder like any other file. Ordinary saves still leave `skills/` alone.
 
 ## Built so far
 

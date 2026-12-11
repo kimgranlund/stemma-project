@@ -12,11 +12,11 @@ No build step and no dependencies. You need Node 22 or later.
 npm start          # http://localhost:5173, with the chat live if ANTHROPIC_API_KEY is set
 npm start -- --replay gateway/replay   # the chat replays the recorded live run: no key, no network
 node scripts/chat-run.mjs "request" ...   # chat requests headlessly through the gateway; prints every tool call
-npm test           # 453 unit tests (node:test)
-npm run validate   # vocabulary checks
-npm run eval       # 129 geometric eval cases (evals/geometric.json)
+npm test           # 518 unit tests (node:test)
+npm run validate   # vocabulary and skill checks
+npm run eval       # 145 geometric eval cases (evals/geometric.json)
 node evals/agent-run.mjs --reference   # the agent request set: every case solvable, none vacuous (no key)
-npm run eval:agent -- --effort medium  # score the live agent on 52 plain-language requests (needs a key)
+npm run eval:agent -- --effort medium  # score the live agent on 58 plain-language requests (needs a key)
 npm run eval:agent -- --cases evals/agent-hard.json  # 12 multi-step requests, built to separate effort levels
 npm run check      # all of the above that need no key
 npm run kb-coverage   # which operations link to the prototype's sourced ontology, both ways
@@ -30,9 +30,13 @@ npm run kb-coverage   # which operations link to the prototype's sourced ontolog
 
 ![Stemma's screen: the rail and the Glyphs pane on the left, the n on the canvas with the master axis below it, and the chat on the right with a decision card](docs/screen.png)
 
-The layout Kim chose in the screens exploration (11 December 2026). The **header** carries the file menu under the Stemma name (Save, Open, Export), the font's name, a Saved dot, and Undo and Redo. The **rail** on the left opens one pane at a time: Glyphs, Layers (masters, paths, live treatments), Selection (the keys) and Find (the command line). The selection's numbers are pinned at the foot of that pane, with the same point in the other masters; type a coordinate to move it. The **master axis** floats at the bottom of the canvas. The **right pane** has three tabs: Chat, Decisions (open proposals and exports, with a count) and Changes (the undo steps, the chat's tool calls as a script, and the step log). Both panes resize from their inner edge, and the layout is remembered.
+The layout Kim chose in the screens exploration (11 December 2026). The **header** carries the file menu under the Stemma name (Save, Open, Export), the font's name, a Saved dot, the Problems bell, and Undo and Redo. The **rail** on the left opens one pane at a time: Glyphs, Layers (masters, paths, live treatments), Selection (the keys) and Find (the command line). The selection's numbers are pinned at the foot of that pane, with the same point in the other masters; type a coordinate to move it. The **master axis** floats at the bottom of the canvas. The **right pane** has four tabs: Chat, Decisions (open proposals and exports, with a count), Changes (the undo steps, the chat's tool calls as a script, and the step log) and Problems (below). Both panes resize from their inner edge, and the layout is remembered.
 
 A decision (a proposal or an export) arrives in the chat as a full card. Once you send anything else it shrinks to a one-line link, with an "1 open" chip above the input, and once answered it reads "Decided: …" with Undo. Scenes, split view, ⌘K, canvas threads and agent annotations come next; the spec, what is built and what is not are in [screen layout](docs/design/screen-layout.md).
+
+## Problems and diagnostics
+
+Every error lands in one place. A notice at the foot of the canvas says something failed, a bell in the header counts what you haven't seen, and the **Problems** tab lists every error from the page, the workers, the chat, the gateway and the canvas, with repeats merged (×38) and traces folded. **Report…** (also in the Stemma menu, and as "Report just this" on a row) opens a form with what you expected, what to include and a live JSON or issue-text preview, then copies the JSON or opens a prefilled GitHub issue. **Export all** saves the whole session as `stemma-diagnostics-….json` and copies it. That file is what to paste back to Claude. No report holds the API key or paths on your disk, and outline points become counts unless you tick **Include outlines (for exact replay)**, which keeps them in the JSON and the export but never in the GitHub issue. The report format is `stemma.report/1` (`src/diag/reportSchema.js`), and the details are in [problems and diagnostics](docs/design/problems-and-diagnostics.md). `scripts/problems-smoke.cjs` checks it all in Chromium in both themes.
 
 In the page, `window.stemma` exposes the agent surface: `await stemma.tools.find('all / all >> corner[concave][turnAngle>=80]')`, or `await stemma.run('edit insertNode segment=s7 at.arc=0.5')`.
 
@@ -49,7 +53,9 @@ src/
   draw/        letter skeletons, font measurement and the skeleton compiler behind draw
   select/      the selector language: parse, read back in plain English, evaluate
   workers/     snapshot (typed arrays, transferable), pool, worker entry, font-wide jobs
-  agent/       session (the 14 tools, direct edits, proposals, history), the CLI, the model's tool list and the chat loop
+  diag/        problems: the buffer, redaction, the stemma.report/1 report and its schema, page hooks
+  skills/      chat skills: the built-in Markdown files, their generated registry, the parser and checker
+  agent/       session (the 17 tools, direct edits, proposals, history), the CLI, the model's tool list and the chat loop
   canvas/      view, render layers, hit testing, Select tool
   store/       save and load: UFO 3 + designspace, the .stemma project folder, zip, OPFS store worker
   export/      font binaries: OTF (CFF) and TTF per master and instance, the OpenType tables, cu2qu, the variation model
@@ -67,7 +73,7 @@ gateway/       the model gateway (Node): holds the API key, adds the model, syst
 - **Keyed redraws.** The canvas keeps one SVG element per contour, handle line and point, keyed by id, and writes an attribute only when its value changed. Screen layers sit under one pan transform. On a 500-node glyph in headless Chromium, a 20-node drag preview renders in about 1.6 ms (142 DOM writes) and a pan in about 1.5 ms (5 writes), down from 7 to 9 ms.
 - **Masters.** Structural edits always run in every master. Moves stay in the current master unless the **All masters** toggle is on (`masters all` in the CLI, `--all-masters` on one edit).
 - **Font settings.** `font.settings` follows the `.stemma` project folder draft: `font.rounding {enabled, grid}` (on, grid 1: committed coordinates are rounded, but only the points an edit moved or added, so off-grid points it did not touch stay put; a point moved by whole grid steps keeps its offset, and setting the left sidebearing shifts the outline by whole grid steps), `font.sharpCornerTurn` (85), `font.moveInAllMasters` (off), `agent.reviewThreshold.glyphs` (20) and `agent.alwaysPropose` (`removeOverlap` and `export`; delete and decompose stay direct with undo).
-- **Evals.** `evals/geometric.json` holds 129 requests, each with the reference calls that carry it out and assertions on the result and on the font afterwards. The assertions check geometry, not call text, so an agent's own translation of a request can be graded against the same case. A negative-control test confirms wrong calls fail them.
+- **Evals.** `evals/geometric.json` holds 136 requests, each with the reference calls that carry it out and assertions on the result and on the font afterwards. The assertions check geometry, not call text, so an agent's own translation of a request can be graded against the same case. A negative-control test confirms wrong calls fail them.
 
 ## Creating glyphs
 
@@ -85,6 +91,7 @@ edit addStroke points=[[100,0],[100,750]] width={"Light":40,"Bold":110} cap=hori
 ```
 
 - **Components.** `addComponent` places another glyph by reference, offset by `x` and `y` (one value or one per master), scaled, or with a full UFO transform; `useWidth: true` also takes the base's advance width. `moveComponent` and `setComponentTransform` edit one master; `removeComponent` and `decomposeComponents` (nested components included) run in every master. A base that does not exist, or one that would make a loop, is refused. Renaming a glyph updates the components that place it; deleting a glyph other glyphs place is refused until they are decomposed. The canvas, `render`, sidebearings and neighbouring glyphs include components, and `context` lists the components of the glyph in view. Component offsets are rounded on commit by the same rule as points: only offsets an edit set or moved by part of a unit. Decomposing a mirrored component reverses its paths, so outer contours stay counter-clockwise; nested components count, and two mirrors cancel. Components are read from and written to UFO `<component>` elements with their identifiers (`c1`, `c2` ...).
+- **Smart components.** A part glyph has glyph axes (`addGlyphAxis`, `setGlyphAxis`, `removeGlyphAxis`) and, in every master, smart layers at locations on them (`addSmartLayer`, `setSmartLayerLocation`, `removeSmartLayer`); a placement sets values on them (`setComponentValues`, this master or all masters) and is drawn interpolated, live. A smart layer's points are addressed with a tilde after the master, `_part.stem/Bold~s1/p1/n4`, so every point operation works there, and structural edits to a part run in its smart layers too. With nothing selected, the info panel shows a slider per axis for each smart component in the glyph. Design and decisions: `docs/design/smart-components.md`.
 
 ```sh
 edit [{"op":"createGlyph","args":{"name":"nacute","unicodes":["U+0144"]}},{"op":"addComponent","args":{"base":"n","useWidth":true}},{"op":"addComponent","args":{"base":"acutecomb","x":280}}] -- Build nacute
@@ -138,6 +145,7 @@ Atlas.stemma/
   objects/ab/cdef….glif       content-addressed layer snapshots the checkpoints point at
   proposals/*.json            open proposals, saved as their steps
   vocab/unknown.json          words the vocabulary did not know, with the requests they came from
+  skills/*.md                 the project's own chat skills (read on open; written only when you save a skill proposal)
   cache/                      disposable: save journal, linked-folder hashes; never zipped or committed
   .gitignore                  cache/ and vocab/ (the designer's own requests stay out of git)
 ```
@@ -160,22 +168,36 @@ Atlas.stemma/
 
 ![The chat replaying a turn: the agent adds a point in the middle of the n's shoulder with one edit call](docs/chat.png)
 
-The **Chat** tab in the right pane talks to Claude. A line that starts with `/` or `>` runs as a command instead, so the chat box is also the command line.
+The **Chat** tab in the right pane talks to Claude. A line that starts with `>` runs as a command instead, so the chat box is also the command line; a line that starts with `/` runs a command when it names one (`/undo`) and otherwise calls a skill (`/ink-traps on the n`, see [Skills](#skills)).
 
 - **The page runs the tools; the gateway holds the key.** `npm start` also serves a model gateway at `/api/messages`. The page sends the conversation and the model and effort picked in the chat composer; the gateway accepts only picks on the allow-list in `gateway/config.json` (Opus 5.5, Sonnet 5.5 or Haiku 5.5; low, medium or high), and the default stays Opus 5.5 at medium. The pick is kept in this browser and named in the chat header. The gateway (`gateway/`) adds the system prompt (`gateway/system.md`), the tool list and the request settings (`gateway/config.json`), and streams the answer back. Each tool call runs in the page against the same session the canvas uses, so a chat edit is the same registry operation as a drag, with the same undo.
 - **Fourteen tools, from the registry.** The model sees `context`, `metrics`, `find`, `inspect`, `measure`, `anatomy`, `edit`, `draw`, `apply`, `check`, `commit`, `history`, `describe` and `project` (`src/agent/modelTools.js`). `edit`'s operation list is the registry's, so a new operation reaches the model with no extra code. A bad call comes back as a teaching error the model can fix.
+- **"This" and "these" always mean something.** `context` returns `inView`, the glyphs the canvas shows (the text line; for now the glyph in view between its neighbours in font order, such as v n o), and `referents`, what "these" and "this" point at: the selection; else the result of the last `find` while it is highlighted; else the glyphs in view for "these" and the glyph in view for "this" or "it". The agent states its reading in a few words ("Taking 'these' as v, n and o") and carries on, instead of stopping because nothing is selected.
+- **The selection goes with the message.** When points, segments or components are selected, the composer shows a chip such as "16 points selected · n / Light" that follows the selection as it changes. Sending puts a note listing the selection by address ahead of the message, and the log shows "with 16 points selected · n / Light" under it. The chip's × leaves the selection out (the agent then reads "these" as the glyphs in view) until the selection changes.
+- **Endings from the outline.** `anatomy` also lists square stroke endings it infers from geometry (the flat end of a stem, where the outline turns back), marked `confirmed: false`. `find ... >> ending` matches only endings tagged by the designer, and nothing tags them yet; the add-serif treatment is not built either.
 - **A transcript is a script.** Every tool call is logged as its CLI line (`stemma.chat.script()`), and a test replays each line through `runCommand` to the same font. A named result set has a spelling too: `find n / all >> corner[concave] --as $traps`.
 - **The key.** Put `ANTHROPIC_API_KEY` in the environment or in the repo's `.env` (git-ignored; add `ANTHROPIC_WORKSPACE_ID` for a key not scoped to a workspace). In a Claude Code cloud environment, which passes `ANTHROPIC_API_KEY` on empty, use `STEMMA_ANTHROPIC_API_KEY` and `STEMMA_ANTHROPIC_WORKSPACE_ID` instead; the standard names win when both are set. It never reaches the page, a log or a recording. With no key, the chat says how to add one and commands still work.
 - **Local only.** The dev server binds to 127.0.0.1, answers only to its own Host, refuses a POST from another Origin, and never serves dotfiles or `gateway/`.
 - **Replay and record.** `--replay DIR` serves recorded upstream streams in order with no key and no network; `--record DIR` saves each live stream. `gateway/replay/` holds the first live run, recorded on 11 December 2026: 16 model calls over four requests (add a point in the middle of the n's shoulder, which half, add an ink trap where the shoulder joins the stem, which corner). The replay serves the calls in order whatever you type, so type those four requests to see it as recorded.
 - **Unknown words are queued, not guessed.** When the agent looks up a word the vocabulary doesn't know (through `describe`, a selector or `apply`) and the word is in the designer's request, it goes into the session's queue with that request. Save keeps the queue in `vocab/unknown.json`, which the project's `.gitignore` keeps out of git, Open brings it back, and `words` lists it.
-- **Scored on plain language.** `evals/agent.json` holds 52 requests in a designer's words (no ids, no selector syntax), each with a reference solution and assertions on the font afterwards, plus a check that nothing the request didn't name changed. `evals/agent-run.mjs` sends them through the real chat loop and gateway and reports the pass rate by category, how often the agent asked first, tokens, time and cost; `--effort` compares effort levels, and `--cases evals/agent-hard.json` runs 12 harder multi-step requests. Results and what they found are in [agent evals](docs/design/agent-evals.md).
+- **Scored on plain language.** `evals/agent.json` holds 58 requests in a designer's words (no ids, no selector syntax), each with a reference solution and assertions on the font afterwards, plus a check that nothing the request didn't name changed. `evals/agent-run.mjs` sends them through the real chat loop and gateway and reports the pass rate by category, how often the agent asked first, tokens, time and cost; `--effort` compares effort levels, and `--cases evals/agent-hard.json` runs 12 harder multi-step requests. Results and what they found are in [agent evals](docs/design/agent-evals.md).
 - **History.** The chat history is append-only and only a completed turn is added to it. A refusal, a cut-off tool call or a stream error keeps nothing in the chat; edits the tools already made stay in the font as undo steps.
 - **A budget of 20 model calls per request.** Two calls before the end, the tool results carry a note that says how many are left, so a long request ends with a report instead of being cut off. A request that still reaches the limit is kept in the chat, closed with a note naming the edits it made (they are already in the font and in undo).
 - **Any glyph's metrics.** `metrics o,v --master Bold` (CLI) or the `metrics` tool reads advance width, sidebearings and outline bounds of any glyph in any master, so "How wide is the Bold o?" doesn't need the o on screen. Width means the advance width, as in Glyphs. `measure` also takes full addresses of another glyph (`measure tension o/Bold/p1/s5`).
 - **Long tool lines are cut.** A tool line longer than 140 characters (a skeleton, a long edit) shows its start and its error; a click shows the whole line.
 
 The design and its open questions are in [the model gateway](docs/design/model-gateway.md).
+
+## Skills
+
+A skill is a short how-to guide for a common request, one Markdown file with frontmatter: `name`, `description`, `tags` from the vocabulary, `triggers`, the `tools` it may call and optionally the `ops` its edits may use. The chat model sees only the names and descriptions, in a block at the start of the conversation, and loads a skill's full text with the `skill` tool when a request matches; the designer can call one with `/name`. While a skill is active, the model can call only the tools it lists (and `skill`, `context` and `describe`); undo and the propose rules apply as always.
+
+- **Built-ins** are `src/skills/builtin/*.md`: `ink-traps`, `draw-letter`, `spacing-from-sides`, `outline-review` and `make-skill`. `npm run skills` regenerates `src/skills/registry.json` from them, and `npm run validate` fails when a skill breaks a rule (an unknown tag, tool or operation, a name that is a command) or the registry is stale.
+- **Project skills** are `skills/*.md` in the `.stemma` folder, read when the project opens. One with a built-in's name replaces it. A broken one is reported, not loaded, and a tag the vocabulary does not know is queued as an unknown word.
+- **The chat writes skills too.** Ask "make a skill from what we just did" or "create a skill for adding slab serifs", or ask it to change or delete one. It loads `make-skill`, drafts the file with the `writeSkill` tool (whose `draft` gives the format, the tools and operations, and a record of the work since the project opened), checks it against the same rules, and proposes it. The proposal card shows the description, tools and tags, with the file or the diff one click away; only **Save skill** (or `accept $p4`) writes `skills/<name>.md`, with the font. The agent cannot accept it, and a tag the vocabulary does not know is refused and queued.
+- **Commands:** `skills`, `skills ink trap` (match), `skill ink-traps` (print), `writeskill draft [name]`, `writeskill {"action":"create","text":"...","why":"..."}` (a proposal).
+
+The file format, the limits and how they differ from Claude Code's skills are in [skills](docs/design/skills.md). `scripts/skills-smoke.cjs` checks the chat side in Chromium.
 
 ## Previews
 
@@ -200,7 +222,7 @@ A preview is the same app with no gateway and no key: the chat replays the recor
 
 ## Design docs
 
-The nine design documents behind this prototype are in `docs/design/`, each with its dated decisions: the [Glyphs study](docs/design/glyphs-study.md), the [Bezier editor spec](docs/design/bezier-editor-spec.md), the [lexicon, taxonomy and ontology](docs/design/lexicon-taxonomy-ontology.md), the [agent tool API](docs/design/agent-tool-api.md), [the .stemma project folder](docs/design/stemma-project-folder.md), [the model gateway](docs/design/model-gateway.md), [glyph creation](docs/design/glyph-creation.md), [agent evals](docs/design/agent-evals.md) and the [screen layout](docs/design/screen-layout.md).
+The ten design documents behind this prototype are in `docs/design/`, each with its dated decisions: the [Glyphs study](docs/design/glyphs-study.md), the [Bezier editor spec](docs/design/bezier-editor-spec.md), the [lexicon, taxonomy and ontology](docs/design/lexicon-taxonomy-ontology.md), the [agent tool API](docs/design/agent-tool-api.md), [the .stemma project folder](docs/design/stemma-project-folder.md), [the model gateway](docs/design/model-gateway.md), [glyph creation](docs/design/glyph-creation.md), [agent evals](docs/design/agent-evals.md), the [screen layout](docs/design/screen-layout.md) and [skills](docs/design/skills.md).
 
 ## Not in this prototype yet
 

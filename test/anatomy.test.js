@@ -89,3 +89,17 @@ test('anatomyOf caches per layer and options', () => {
   assert.equal(anatomyOf(layer), anatomyOf(layer));
   assert.notEqual(anatomyOf(layer), anatomyOf(layer, { horizontal: true }));
 });
+
+test('endings: square stroke ends are inferred from geometry, not from tags', async () => {
+  const { createSampleFont } = await import('../src/data/sampleFont.js');
+  const { createSession } = await import('../src/agent/session.js');
+  const s = createSession({ font: createSampleFont(), glyph: 'n' });
+  const n = s.tools.anatomy('n').perMaster;
+  // The foot of each stem and the top of the first stem, in both masters.
+  assert.deepEqual(n.Light.endings.map((e) => e.segment), ['n/Light/p1/s3', 'n/Light/p1/s12', 'n/Light/p1/s21']);
+  assert.deepEqual(n.Bold.endings.map((e) => e.length), [110, 110, 110]);
+  assert.ok(n.Light.endings.every((e) => e.confirmed === false && e.direction === 'horizontal'));
+  // An o has no endings; the v's vertex at the baseline is not one (its sides converge), its two tops are.
+  assert.deepEqual(s.tools.anatomy('o').perMaster.Light.endings, []);
+  assert.deepEqual(s.tools.anatomy('v').perMaster.Light.endings.map((e) => e.segment), ['v/Light/p1/s5', 'v/Light/p1/s8']);
+});

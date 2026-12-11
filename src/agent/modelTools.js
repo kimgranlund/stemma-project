@@ -2,7 +2,7 @@
 // registry, and the dispatcher that runs a model tool call against a session.
 //
 // The model sees the same tools the CLI spells (context, find, inspect, measure, anatomy, draw,
-// edit, apply, check, commit, history, describe, project). Each tool here declares:
+// edit, apply, check, commit, history, describe, project, skill, writeSkill). Each tool here declares:
 //   - its Messages API definition (name, description, input_schema),
 //   - its effect (read-only, edits, changes the font), stated in the description,
 //   - run(session, input): the call into session.tools,
@@ -34,7 +34,7 @@ function specs(registry) {
     {
       name: 'context',
       effect: 'read-only',
-      description: 'The current font, its masters and glyphs, the glyph and master in view (with its metrics), the selection, named result sets and open proposals. Call it first to ground words like "this curve" or "here".',
+      description: 'The current font, its masters and glyphs, the glyph and master in view (with its metrics), the glyphs in view (inView: the text line the canvas shows), the selection, named result sets and open proposals. referents says what "these" and "this"/"it" point at now: the selection, else the highlighted find result, else the glyphs in view (these) or the glyph in view (this). Call it first to ground words like "these", "this curve" or "here".',
       input_schema: { type: 'object', properties: {}, additionalProperties: false },
       run: (s) => s.tools.context(),
       cli: () => 'status',
@@ -92,7 +92,7 @@ function specs(registry) {
     {
       name: 'anatomy',
       effect: 'read-only',
-      description: 'Counters and stems of a glyph in every master, found from its geometry: each closed counter with the path around it and its area, each straight stem with its direction (vertical, horizontal or diagonal), width, and its two sides as node addresses, and every segment sorted by the white space it faces: counterSide (a counter, open as in n or closed as in o) or outerSide. Curved stems (an o) are not found. horizontal also returns crossbars.',
+      description: 'Counters and stems of a glyph in every master, found from its geometry: each closed counter with the path around it and its area, each straight stem with its direction (vertical, horizontal or diagonal), width, and its two sides as node addresses, and every segment sorted by the white space it faces: counterSide (a counter, open as in n or closed as in o) or outerSide. Also endings: square stroke ends (the short flat segment where the outline turns back, such as the foot of a stem), inferred from geometry and marked confirmed: false; they are not the ending tags find reads, so confirm them with the designer before relying on them. Curved stems (an o) and round or angled endings are not found. horizontal also returns crossbars.',
       input_schema: {
         type: 'object',
         properties: { glyph: str('A glyph name; the glyph in view by default.'), horizontal: { type: 'boolean', description: 'Also return horizontal pairs such as crossbars.' } },
@@ -104,7 +104,7 @@ function specs(registry) {
     {
       name: 'edit',
       effect: 'edits',
-      description: 'Run L0 operations as one undo step labelled with why. Edits apply directly unless they touch more than 20 glyphs, use an operation that always asks for review, or propose is true; then they return a proposal ($p1) for commit. Address points by stable id (n7, s3, p1, or a/Bold/p0/n7), never by index. Create a glyph with createGlyph { char: "K" } (it gets a layer in every master and the canvas shows it), then draw in it in the same edit; set spacing with setWidth and setSidebearings. Call describe(<op>) for an operation\'s arguments and an example.',
+      description: 'Run L0 operations as one undo step labelled with why. Edits apply directly unless they touch more than 20 glyphs, use an operation that always asks for review, or propose is true; then they return a proposal ($p1) for commit. Address points by stable id (n7, s3, p1, or a/Bold/p0/n7), never by index; a smart component part\'s smart layer is the master name, a tilde and its id (_part.stem/Bold~s1/p1/n4). Reshape a smart component with setComponentValues. Create a glyph with createGlyph { char: "K" } (it gets a layer in every master and the canvas shows it), then draw in it in the same edit; set spacing with setWidth and setSidebearings. Call describe(<op>) for an operation\'s arguments and an example.',
       input_schema: {
         type: 'object',
         properties: {
@@ -261,6 +261,39 @@ function specs(registry) {
           default: return i.action;
         }
       },
+    },
+    {
+      // Last, so adding it left the earlier tool definitions (and their cache prefix) as they were.
+      name: 'skill',
+      effect: 'read-only',
+      description: 'Skills are short how-to guides for common requests, listed in a <skills> block in the conversation. With name, returns the skill\'s steps and rules and makes it active for the rest of this request: while it is active, only the tools it lists (and skill, context and describe) can be called. With query, lists the skills that match the words. With neither, lists every skill.',
+      input_schema: {
+        type: 'object',
+        properties: { name: str('The skill to load, such as ink-traps.'), query: str('Words to match against skill tags and triggers.') },
+        additionalProperties: false,
+      },
+      run: (s, i) => s.tools.skill(i.name, i.query ? { query: i.query } : {}),
+      cli: (i) => (i.name ? `skill ${i.name}` : `skills${i.query ? ` ${i.query}` : ''}`),
+    },
+    {
+      // After skill, so the earlier definitions keep their cache prefix.
+      name: 'writeSkill',
+      effect: 'proposes a project change',
+      description: 'Make, change or delete a project skill (.stemma/skills/<name>.md). draft returns the file format, the tools and operations a skill may list, the skills there are, and a record of what was done in this project since it opened (with name, also that skill\'s current text): call it first. check validates a skill file exactly as saving would, and holds nothing. create, update and delete always come back as a proposal ($p4) that only the designer can save, with a button or "accept $p4"; commit cannot. Tags must be vocabulary concept ids (describe finds them). update on a built-in skill makes a project copy that replaces it; delete works on project skills only. The make-skill skill has the steps.',
+      input_schema: {
+        type: 'object',
+        properties: {
+          action: { type: 'string', enum: ['draft', 'check', 'create', 'update', 'delete'] },
+          text: { type: 'string', maxLength: 12000, description: 'check, create, update: the whole skill file, frontmatter and body.' },
+          name: str('draft: a skill whose current text to include. delete: the project skill to delete.'),
+          why: str("create, update, delete: one line in the designer's words; it labels the proposal."),
+        },
+        required: ['action'],
+        additionalProperties: false,
+      },
+      run: (s, i) => s.tools.writeSkill(i.action, { text: i.text, name: i.name, why: i.why }),
+      // One JSON object, so a skill body that quotes "edit ... -- why" never splits the line.
+      cli: (i) => (i.action === 'draft' ? `writeskill draft${i.name ? ` ${i.name}` : ''}` : `writeskill ${JSON.stringify(i)}`),
     },
   ];
 }

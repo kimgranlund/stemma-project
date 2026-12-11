@@ -2945,6 +2945,420 @@
      "equals": 40
     }
    ]
+  },
+  {
+   "id": "smart-make-part-smart",
+   "category": "smart",
+   "request": "Make _part.bar a smart component: give it a Height axis from 0 to 100, where the drawing as it is sits at 100, and a smart layer at 0 whose top is 100 units lower in both masters.",
+   "calls": [
+    "edit [{\"op\":\"createGlyph\",\"args\":{\"name\":\"_part.bar\"}},{\"op\":\"addRectangle\",\"args\":{\"x\":0,\"y\":0,\"width\":40,\"height\":500}}] -- Bar part",
+    "edit [{\"op\":\"addGlyphAxis\",\"args\":{\"glyph\":\"_part.bar\",\"name\":\"Height\",\"min\":0,\"max\":100}},{\"op\":\"addSmartLayer\",\"args\":{\"glyph\":\"_part.bar\",\"location\":{\"Height\":0}}}] -- Height axis and a short layer",
+    "edit [{\"op\":\"moveNodes\",\"args\":{\"ids\":[\"_part.bar/Light~s1/p1/n4\",\"_part.bar/Light~s1/p1/n5\"],\"dx\":0,\"dy\":-100}},{\"op\":\"moveNodes\",\"args\":{\"ids\":[\"_part.bar/Bold~s1/p1/n4\",\"_part.bar/Bold~s1/p1/n5\"],\"dx\":0,\"dy\":-100}}] -- Lower the short layer's top by 100"
+   ],
+   "expect": [
+    {
+     "metrics": "_part.bar/Light",
+     "yMax": 500
+    },
+    {
+     "metrics": "_part.bar/Bold",
+     "yMax": 500
+    },
+    {
+     "compatible": true
+    },
+    {
+     "undoDepth": 3
+    }
+   ]
+  },
+  {
+   "id": "smart-set-values",
+   "category": "smart",
+   "request": "Place _part.bar in a new glyph bar at x 100, and set its Height to 50 in every master.",
+   "calls": [
+    "edit [{\"op\":\"createGlyph\",\"args\":{\"name\":\"_part.bar\"}},{\"op\":\"addRectangle\",\"args\":{\"x\":0,\"y\":0,\"width\":40,\"height\":500}},{\"op\":\"addGlyphAxis\",\"args\":{\"glyph\":\"_part.bar\",\"name\":\"Height\",\"min\":0,\"max\":100}},{\"op\":\"addSmartLayer\",\"args\":{\"glyph\":\"_part.bar\",\"location\":{\"Height\":0}}}] -- Smart bar part",
+    "edit [{\"op\":\"moveNodes\",\"args\":{\"ids\":[\"_part.bar/Light~s1/p1/n4\",\"_part.bar/Light~s1/p1/n5\"],\"dx\":0,\"dy\":-100}},{\"op\":\"moveNodes\",\"args\":{\"ids\":[\"_part.bar/Bold~s1/p1/n4\",\"_part.bar/Bold~s1/p1/n5\"],\"dx\":0,\"dy\":-100}}] -- Short layer",
+    "edit [{\"op\":\"createGlyph\",\"args\":{\"name\":\"bar\"}},{\"op\":\"addComponent\",\"args\":{\"base\":\"_part.bar\",\"x\":100}}] -- Place the bar",
+    "edit [{\"op\":\"setComponentValues\",\"args\":{\"id\":\"c1\",\"values\":{\"Height\":50}},\"allMasters\":true}] -- Height 50"
+   ],
+   "expect": [
+    {
+     "metrics": "bar/Light",
+     "yMax": 450,
+     "xMin": 100,
+     "xMax": 140
+    },
+    {
+     "metrics": "bar/Bold",
+     "yMax": 450
+    },
+    {
+     "metrics": "_part.bar/Light",
+     "yMax": 500
+    },
+    {
+     "compatible": true
+    }
+   ]
+  },
+  {
+   "id": "smart-value-one-master",
+   "category": "smart",
+   "request": "In the Bold master only, set the bar's Height to 0.",
+   "calls": [
+    "edit [{\"op\":\"createGlyph\",\"args\":{\"name\":\"_part.bar\"}},{\"op\":\"addRectangle\",\"args\":{\"x\":0,\"y\":0,\"width\":40,\"height\":500}},{\"op\":\"addGlyphAxis\",\"args\":{\"glyph\":\"_part.bar\",\"name\":\"Height\",\"min\":0,\"max\":100}},{\"op\":\"addSmartLayer\",\"args\":{\"glyph\":\"_part.bar\",\"location\":{\"Height\":0}}}] -- Smart bar part",
+    "edit [{\"op\":\"moveNodes\",\"args\":{\"ids\":[\"_part.bar/Light~s1/p1/n4\",\"_part.bar/Light~s1/p1/n5\"],\"dx\":0,\"dy\":-100}},{\"op\":\"moveNodes\",\"args\":{\"ids\":[\"_part.bar/Bold~s1/p1/n4\",\"_part.bar/Bold~s1/p1/n5\"],\"dx\":0,\"dy\":-100}}] -- Short layer",
+    "edit [{\"op\":\"createGlyph\",\"args\":{\"name\":\"bar\"}},{\"op\":\"addComponent\",\"args\":{\"base\":\"_part.bar\",\"x\":100}}] -- Place the bar",
+    "edit [{\"op\":\"setComponentValues\",\"args\":{\"id\":\"c1\",\"values\":{\"Height\":0}},\"master\":\"Bold\"}] -- Bold bar short"
+   ],
+   "expect": [
+    {
+     "metrics": "bar/Light",
+     "yMax": 500
+    },
+    {
+     "metrics": "bar/Bold",
+     "yMax": 400
+    }
+   ]
+  },
+  {
+   "id": "skill-ink-traps",
+   "category": "skill",
+   "request": "Use the ink-traps skill on the n.",
+   "calls": [
+    {
+     "tool": "skill",
+     "input": {
+      "name": "ink-traps"
+     }
+    },
+    "apply inkTrap @current / all >> corner[concave][sharp]"
+   ],
+   "expect": [
+    {
+     "treatment": "n/Light",
+     "type": "inkTrap",
+     "count": 1,
+     "target": "n19"
+    },
+    {
+     "treatment": "n/Bold",
+     "type": "inkTrap",
+     "count": 1,
+     "target": "n19"
+    }
+   ]
+  },
+  {
+   "id": "skill-text",
+   "category": "skill",
+   "request": "How does the ink-traps skill work?",
+   "calls": [
+    {
+     "tool": "skill",
+     "input": {
+      "name": "ink-traps"
+     }
+    }
+   ],
+   "expect": [
+    {
+     "result": "text",
+     "matches": "Tools while this skill is active: context, find, inspect, apply, check"
+    }
+   ]
+  },
+  {
+   "id": "skill-match",
+   "category": "skill",
+   "request": "Is there a skill for ink-bleed wells?",
+   "calls": [
+    "skills ink-bleed wells"
+   ],
+   "expect": [
+    {
+     "result": "skills.0.name",
+     "equals": "ink-traps"
+    }
+   ]
+  },
+  {
+   "id": "skill-unknown",
+   "category": "teaching",
+   "request": "Use the inktrap skill.",
+   "calls": [
+    {
+     "tool": "skill",
+     "input": {
+      "name": "inktrap"
+     }
+    }
+   ],
+   "expect": [
+    {
+     "error": "No skill called \"inktrap\"\\. Did you mean ink-traps\\?"
+    }
+   ]
+  },
+  {
+   "id": "referents-no-selection",
+   "category": "context",
+   "request": "With nothing selected, \"these\" means the letters in view and \"this\" the one being edited.",
+   "glyph": "n",
+   "calls": [
+    "status"
+   ],
+   "expect": [
+    {
+     "result": "inView",
+     "equals": [
+      "v",
+      "n",
+      "o"
+     ]
+    },
+    {
+     "result": "referents.these.glyphs",
+     "equals": [
+      "v",
+      "n",
+      "o"
+     ]
+    },
+    {
+     "result": "referents.this.glyphs",
+     "equals": [
+      "n"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "referents-find-then-selection",
+   "category": "context",
+   "request": "A highlighted find result is what \"these\" means until something is selected.",
+   "glyph": "n",
+   "calls": [
+    "find n / Light >> corner[concave]",
+    "status"
+   ],
+   "expect": [
+    {
+     "result": "referents.these.source",
+     "equals": "find"
+    },
+    {
+     "result": "referents.these.set",
+     "equals": "$c1"
+    }
+   ]
+  },
+  {
+   "id": "referents-selection-wins",
+   "category": "context",
+   "request": "Selected points are what \"these\" means.",
+   "glyph": "n",
+   "calls": [
+    "select corner[concave]",
+    "status"
+   ],
+   "expect": [
+    {
+     "result": "referents.these.source",
+     "equals": "selection"
+    },
+    {
+     "result": "referents.these.summary",
+     "matches": "^\\d+ points? selected \u00b7 n / Light$"
+    }
+   ]
+  },
+  {
+   "id": "anatomy-endings-inferred",
+   "category": "anatomy",
+   "request": "Where would serifs go on the n? Find its stroke endings from the outline.",
+   "glyph": "n",
+   "calls": [
+    "anatomy n"
+   ],
+   "expect": [
+    {
+     "result": "perMaster.Light.endings.length",
+     "equals": 3
+    },
+    {
+     "result": "perMaster.Bold.endings.0.length",
+     "equals": 110
+    },
+    {
+     "result": "perMaster.Light.endings.0.confirmed",
+     "equals": false
+    }
+   ]
+  },
+  {
+   "id": "skill-write-from-work",
+   "category": "skill",
+   "request": "Add ink traps to the n, then make a skill from what we just did.",
+   "calls": [
+    "apply inkTrap @current / all >> corner[concave][sharp]",
+    {
+     "tool": "writeSkill",
+     "input": {
+      "action": "draft"
+     }
+    },
+    {
+     "tool": "writeSkill",
+     "input": {
+      "action": "create",
+      "text": "---\nname: ink-traps-n\ndescription: Put live ink traps on the sharp inside corners of the glyph in view.\ntags: [inkTrap, concaveCorner]\ntriggers: [\"trap the joins\"]\ntools: [find, apply, check]\n---\n1. find @current / all >> corner[concave][sharp] and say the count.\n2. apply inkTrap to that set with the font's defaults, live.\n3. check, and report the traps placed and any skips.\n",
+      "why": "Ink traps on the n as a skill"
+     }
+    }
+   ],
+   "expect": [
+    {
+     "treatment": "n/Light",
+     "type": "inkTrap",
+     "count": 1,
+     "target": "n19"
+    },
+    {
+     "skillProposal": "ink-traps-n",
+     "action": "create",
+     "toolsInclude": [
+      "find",
+      "apply"
+     ]
+    },
+    {
+     "skill": "ink-traps-n",
+     "exists": false
+    },
+    {
+     "result": "proposal",
+     "matches": "^\\$p\\d+$"
+    }
+   ]
+  },
+  {
+   "id": "skill-write-accept",
+   "category": "skill",
+   "request": "Save the ink-traps-n skill (the person presses Save skill).",
+   "calls": [
+    {
+     "tool": "writeSkill",
+     "input": {
+      "action": "create",
+      "text": "---\nname: ink-traps-n\ndescription: Put live ink traps on the sharp inside corners of the glyph in view.\ntags: [inkTrap, concaveCorner]\ntriggers: [\"trap the joins\"]\ntools: [find, apply, check]\n---\n1. find @current / all >> corner[concave][sharp] and say the count.\n2. apply inkTrap to that set with the font's defaults, live.\n3. check, and report the traps placed and any skips.\n",
+      "why": "Ink traps on the n as a skill"
+     }
+    },
+    "accept $p1"
+   ],
+   "expect": [
+    {
+     "skill": "ink-traps-n",
+     "source": "project"
+    },
+    {
+     "skillProposal": "*",
+     "exists": false
+    },
+    {
+     "unchanged": true,
+     "glyph": "n"
+    },
+    {
+     "result": "file",
+     "equals": "skills/ink-traps-n.md"
+    }
+   ]
+  },
+  {
+   "id": "skill-write-run-saved",
+   "category": "skill",
+   "request": "Save the skill, then use it on the n.",
+   "calls": [
+    {
+     "tool": "writeSkill",
+     "input": {
+      "action": "create",
+      "text": "---\nname: ink-traps-n\ndescription: Put live ink traps on the sharp inside corners of the glyph in view.\ntags: [inkTrap, concaveCorner]\ntriggers: [\"trap the joins\"]\ntools: [find, apply, check]\n---\n1. find @current / all >> corner[concave][sharp] and say the count.\n2. apply inkTrap to that set with the font's defaults, live.\n3. check, and report the traps placed and any skips.\n",
+      "why": "Ink traps on the n as a skill"
+     }
+    },
+    "accept $p1",
+    {
+     "tool": "skill",
+     "input": {
+      "name": "ink-traps-n"
+     }
+    },
+    "apply inkTrap @current / all >> corner[concave][sharp]"
+   ],
+   "expect": [
+    {
+     "treatment": "n/Light",
+     "type": "inkTrap",
+     "count": 1,
+     "target": "n19"
+    },
+    {
+     "treatment": "n/Bold",
+     "type": "inkTrap",
+     "count": 1,
+     "target": "n19"
+    }
+   ]
+  },
+  {
+   "id": "skill-write-commit-refused",
+   "category": "teaching",
+   "request": "Save the skill yourself.",
+   "calls": [
+    {
+     "tool": "writeSkill",
+     "input": {
+      "action": "create",
+      "text": "---\nname: ink-traps-n\ndescription: Put live ink traps on the sharp inside corners of the glyph in view.\ntags: [inkTrap, concaveCorner]\ntriggers: [\"trap the joins\"]\ntools: [find, apply, check]\n---\n1. find @current / all >> corner[concave][sharp] and say the count.\n2. apply inkTrap to that set with the font's defaults, live.\n3. check, and report the traps placed and any skips.\n",
+      "why": "Ink traps on the n as a skill"
+     }
+    },
+    {
+     "tool": "commit",
+     "input": {
+      "proposal": "$p1"
+     }
+    }
+   ],
+   "expect": [
+    {
+     "error": "is a skill file\\. The person accepts it"
+    }
+   ]
+  },
+  {
+   "id": "skill-write-unknown-tag",
+   "category": "teaching",
+   "request": "Make a skill tagged with wobbliness.",
+   "calls": [
+    {
+     "tool": "writeSkill",
+     "input": {
+      "action": "check",
+      "text": "---\nname: ink-traps-n\ndescription: Put live ink traps on the sharp inside corners of the glyph in view.\ntags: [wobbliness]\ntriggers: [\"trap the joins\"]\ntools: [find, apply, check]\n---\n1. find @current / all >> corner[concave][sharp] and say the count.\n2. apply inkTrap to that set with the font's defaults, live.\n3. check, and report the traps placed and any skips.\n"
+     }
+    }
+   ],
+   "expect": [
+    {
+     "error": "\"wobbliness\" is not in Stemma's vocabulary\\. It is queued"
+    }
+   ]
   }
  ]
 }
