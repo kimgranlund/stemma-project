@@ -9,7 +9,7 @@ export const PANES = {
   right: { min: 280, max: 480, start: 360 },
 };
 export const RAIL_ITEMS = ['glyphs', 'layers', 'selection', 'find'];
-export const TABS = ['chat', 'decisions', 'changes'];
+export const TABS = ['chat', 'decisions', 'changes', 'problems'];
 const KEY = 'stemma.layout.v1';
 
 /** A pane width kept inside its range; anything not a number gives the start width. */
@@ -107,7 +107,7 @@ export function mountLayout({ root = document, storage = globalThis.localStorage
   }
 
   // ---------------------------------------------------------------- tabs
-  const tabs = [...root.querySelectorAll('[role="tab"]')];
+  const tabs = [...root.querySelectorAll('.tabs [role="tab"]')];
   function selectTab(name, { focus = false } = {}) {
     state.tab = name;
     for (const t of tabs) {

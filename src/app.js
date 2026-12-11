@@ -20,12 +20,23 @@ import { previewConfig, loadPreview } from './preview.js';
 import { mountLayout } from './ui/layout.js';
 import { mountDecisionCards } from './ui/decisionCards.js';
 import { layerToSVG } from './core/svgpath.js';
+import { createDiagnostics } from './diag/capture.js';
+import { installGlobalCapture } from './diag/hooks.js';
+import { mountProblems } from './ui/problems.js';
 
 const $ = (id) => document.getElementById(id);
 const preview = previewConfig(document); // null unless this is a static preview
 
+// The problems buffer comes first, so the worker pool and anything that fails while booting reports into it.
+const diagnostics = createDiagnostics();
+installGlobalCapture(diagnostics, window);
+
 let pool = null;
-try { pool = createWorkerPool(); } catch (err) { console.warn('Workers unavailable, font-wide jobs run on the main thread', err); }
+try {
+  pool = createWorkerPool({
+    onError: (e) => diagnostics.record({ source: 'worker', message: `${e.name && e.name !== 'Error' ? `${e.name}: ` : ''}${e.message}`, stack: e.stack, detail: `worker ${e.worker}${e.task ? `, job ${e.task}` : ''}` }),
+  });
+} catch (err) { console.warn('Workers unavailable, font-wide jobs run on the main thread', err); }
 
 const session = createSession({ font: createSampleFont(), pool, glyph: 'n' });
 const view = createView();
@@ -81,6 +92,14 @@ function currentProposal() {
 }
 
 function draw() {
+  try { drawFrame(); } catch (err) {
+    // A frame that throws may leave the stage half written: forget what it cached, so the next frame redraws it all.
+    stage.cache = {}; stage.staticKey = null;
+    diagnostics.record({ source: 'render', message: `${err?.name ?? 'Error'}: ${err?.message ?? err}`, stack: err?.stack, detail: `glyph ${session.state.glyph}, master ${masterById(session.font, session.state.master)?.name ?? session.state.master}` });
+  }
+}
+
+function drawFrame() {
   const s = session.state;
   const layer = session.layer;
   const proposal = currentProposal();
@@ -345,9 +364,10 @@ function setupCli() {
 
 // ---------------------------------------------------------------- wiring
 
+let problems = null; // mounted below; the saved tab can be Problems, so onTab may run before it exists
 layout = mountLayout({
   onPane(name) { if (name === 'glyphs') { glyphListKey = ''; renderGlyphList(); } if (name === 'layers') renderLayers(); },
-  onTab(name) { if (name === 'changes') renderChanges(); },
+  onTab(name) { if (name === 'changes') renderChanges(); problems?.onTab(name); },
   onResize: requestRender,
 });
 // The canvas follows its own box: a pane resize or a window resize redraws it.
@@ -383,6 +403,11 @@ const decisions = mountDecisionCards({
 
 const files = mountFileControls({
   session, el: $('file-controls'), storageScope: preview?.scope ?? null,
+  // Resolved on click: the Problems UI is mounted after the menu.
+  extraItems: [
+    { label: 'Report a problem…', act: 'report-problem', run: () => problems?.openForm({ from: document.querySelector('[data-menu="app"] summary') }) },
+    { label: 'Export diagnostics…', act: 'export-diagnostics', run: () => problems?.exportAll() },
+  ],
   onStatus(msg) { statusMsg = msg; updateStatus(); },
   onOpened() { decisions.seed(); fillPickers(); renderInfo(); renderProposals(); renderLog(); requestAnimationFrame(fit); },
 });
@@ -394,8 +419,33 @@ renderLog();
 requestAnimationFrame(fit);
 
 // Expose the agent surface for the console and for tests: stemma.tools.find(...), stemma.run('find ...').
-const chat = mountChat({ session, root: $('chat'), onSubmit: () => decisions.userSent(), ...(await previewChat()) });
-window.stemma = { session, tools: session.tools, run: (line) => runCommand(session, line), chat, view, pool, frames, files, layout, decisions };
+const chatOptions = await previewChat();
+const chat = mountChat({ session, root: $('chat'), onSubmit: () => decisions.userSent(), diagnostics, ...chatOptions });
+problems = mountProblems({
+  diagnostics, layout,
+  download: files.download,
+  status(msg) { statusMsg = msg; updateStatus(); },
+  isDragging: () => Boolean(session.state.preview),
+  inputs: () => reportInputs(chatOptions.status?.mode),
+});
+window.stemma = { session, tools: session.tools, run: (line) => runCommand(session, line), chat, view, pool, frames, files, layout, decisions, diagnostics, problems };
+
+/** What a problem report needs from the page: the chat as seen, the script, the session log, where and what this is. */
+function reportInputs(chatMode) {
+  const s = session.state;
+  const ua = navigator.userAgent;
+  const browser = (ua.match(/(Edg|Chrome|Firefox|Version)\/(\d+)/) ?? []).slice(1, 3).join(' ').replace(/^Version/, 'Safari').replace(/^Edg/, 'Edge');
+  const os = /Mac OS X/.test(ua) ? 'macOS' : /Windows/.test(ua) ? 'Windows' : /Linux/.test(ua) ? 'Linux' : 'other';
+  const dark = document.documentElement.dataset.theme ? document.documentElement.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+  return {
+    turns: diagnostics.chat.turns,
+    script: chat.script(),
+    log: s.log,
+    app: { name: 'Stemma prototype', version: '0.1.0', page: location.origin + location.pathname },
+    env: { browser: `${browser || 'unknown browser'}, ${os}`, theme: dark ? 'dark' : 'light', window: `${innerWidth}×${innerHeight}`, workers: pool?.size ?? 0, gateway: chatMode ?? $('chat').querySelector('[data-chat-mode]')?.textContent ?? 'unknown' },
+    context: { project: session.font.familyName ?? '', scene: 'Letter', glyph: s.glyph, master: masterById(session.font, s.master)?.name ?? s.master },
+  };
+}
 
 /** In a static preview the chat replays the recorded run from the preview's own files: no gateway, no key. */
 async function previewChat() {
