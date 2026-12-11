@@ -96,7 +96,9 @@ function draw() {
 
 function updateStatus() {
   const p = pointer ? `x ${Math.round(pointer.x)}  y ${Math.round(pointer.y)}` : '';
-  $('status').textContent = [statusMsg, p, `zoom ${Math.round(view.zoom * 100)}%`, `render ${frameMs.toFixed(1)} ms`, pool ? `${pool.size} workers` : 'no workers'].filter(Boolean).join('   ');
+  const el = $('status');
+  el.textContent = [statusMsg, p, `zoom ${Math.round(view.zoom * 100)}%`, `render ${frameMs.toFixed(1)} ms`, pool ? `${pool.size} workers` : 'no workers'].filter(Boolean).join('   ');
+  el.title = el.textContent;
 }
 
 function fit() {

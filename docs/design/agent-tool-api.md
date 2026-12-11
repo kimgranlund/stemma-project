@@ -251,14 +251,16 @@ The person sees the grid, scrubs a few glyphs, and accepts all but "W": `commit(
 
 ## Sources
 
-- [Writing effective tools for agents](https://anthropic.com/engineering/writing-tools-for-agents), Anthropic: consolidation, namespacing, concise responses, actionable errors, evaluation.
-- [Advanced tool use](https://anthropic.com/engineering/advanced-tool-use), Anthropic: tool search with deferred loading, programmatic tool calling, tool use examples.
-- [Code execution with MCP](https://www.anthropic.com/engineering/code-execution-with-mcp), Anthropic: tools as a code API, filtering data before it reaches the model.
-- [Tool annotations](https://blog.modelcontextprotocol.io/posts/2026-03-16-tool-annotations/), Model Context Protocol blog: readOnly, destructive, idempotent and openWorld hints and how far to trust them.
-- [Corner components](https://handbook.glyphsapp.com/components/corner/), Glyphs Handbook: parametric serifs and ink traps attached to nodes, alignment modes, extra nodes at intersections.
-- [Contour object](https://fontparts.robotools.dev/en/stable/objectref/objects/contour.html), fontParts: the scripting object model shared by RoboFont and other editors.
-- [Ink traps and pals](https://tosche.net/blog/ink-traps-and-pals), Toshi Omagari: where ink traps go and how deep they can be before strokes break.
-- [Stemma Bezier path editor spec](https://claude.ai/artifact/1c6GzSCCxvzPB7x8k9L4Ss), [Glyphs study for Stemma](https://claude.ai/artifact/6V18yvyABXMcUy8xxdH4er) and [Stemma lexicon](https://claude.ai/artifact/NkyTa6VNcfjKBbiSDQLD4S): the project's own model, operations and terms.
+Each source was opened again on 11 December 2026. "Checked" means the page loaded and still says what this doc takes from it; "not rechecked" means the page could not be opened from Stemma's build environment that day, so the note keeps its earlier reading and should be checked again.
+
+- [Writing effective tools for agents](https://anthropic.com/engineering/writing-tools-for-agents), Anthropic: consolidation, namespacing, concise responses (a `response_format` of concise or detailed), actionable errors, evaluation. Checked 11 December 2026.
+- [Advanced tool use](https://anthropic.com/engineering/advanced-tool-use), Anthropic: tool search with deferred loading (`defer_loading`, about 77K tokens of tool context down to about 8.7K in its example), programmatic tool calling, tool use examples. Checked 11 December 2026.
+- [Code execution with MCP](https://www.anthropic.com/engineering/code-execution-with-mcp), Anthropic: tools as a code API, filtering data before it reaches the model. Checked 11 December 2026.
+- [Tool annotations](https://blog.modelcontextprotocol.io/posts/2026-03-16-tool-annotations/), Model Context Protocol blog: readOnly, destructive, idempotent and openWorld hints, their defaults, and that a hint from an untrusted server should not be acted on. Checked 11 December 2026.
+- [Contour object](https://fontparts.robotools.dev/en/stable/objectref/objects/contour.html), fontParts: the scripting object model shared by RoboFont and other editors. The published page could not be opened; its source, [contour.rst in robotools/fontParts](https://github.com/robotools/fontParts/blob/master/documentation/source/objectref/objects/contour.rst), was read instead. Checked 11 December 2026.
+- [Corner components](https://handbook.glyphsapp.com/components/corner/), Glyphs Handbook: parametric serifs and ink traps attached to nodes, alignment modes, extra nodes at intersections. Not rechecked on 11 December 2026 (handbook.glyphsapp.com is not reachable from the build environment); the [Glyphs study](glyphs-study.md) lists it among sources checked on 11 December 2026.
+- [Ink traps and pals](https://tosche.net/blog/ink-traps-and-pals), Toshi Omagari: where ink traps go and how deep they can be before strokes break. Not rechecked on 11 December 2026 (tosche.net is not reachable from the build environment).
+- [Stemma Bezier path editor spec](https://claude.ai/artifact/1c6GzSCCxvzPB7x8k9L4Ss), [Glyphs study for Stemma](https://claude.ai/artifact/6V18yvyABXMcUy8xxdH4er) and [Stemma lexicon](https://claude.ai/artifact/NkyTa6VNcfjKBbiSDQLD4S): the project's own model, operations and terms; their repo copies are [bezier-editor-spec.md](bezier-editor-spec.md), [glyphs-study.md](glyphs-study.md) and [lexicon-taxonomy-ontology.md](lexicon-taxonomy-ontology.md). All three live docs were found on 11 December 2026.
 
 ## Decisions
 

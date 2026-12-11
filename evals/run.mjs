@@ -168,6 +168,13 @@ function assertOne(a, ctx) {
 export async function runCase(c) {
   const font = createSampleFont();
   if (c.settings) font.settings = { ...font.settings, ...c.settings };
+  // offGrid: { glyph, by } moves every point of a glyph off the grid in every
+  // master, as an imported outline can be, before the calls run.
+  if (c.offGrid) {
+    for (const layer of Object.values(font.glyphs[c.offGrid.glyph].layers)) {
+      for (const path of layer.paths) for (const p of path.points) { p.x += c.offGrid.by; p.y += c.offGrid.by; }
+    }
+  }
   const session = createSession({ font, glyph: c.glyph ?? 'n' });
   if (c.master) session.canvas.setMaster(masterById(font, c.master).id);
   const startFont = session.font;
