@@ -1,0 +1,5030 @@
+{
+ "glyphsLib": "6.17.2",
+ "source": "GlyphsUnitTestSans3.glyphs",
+ "default": "Regular",
+ "locations": {
+  "Light": {
+   "Weight": 17
+  },
+  "Regular": {
+   "Weight": 90
+  },
+  "Bold": {
+   "Weight": 220
+  }
+ },
+ "masters": {
+  "Light": {
+   "info": {
+    "familyName": "Glyphs Unit Test Sans",
+    "styleName": "Light",
+    "unitsPerEm": 1000,
+    "ascender": 800,
+    "descender": -200,
+    "xHeight": 470,
+    "capHeight": 700
+   },
+   "order": [
+    "A",
+    "Adieresis",
+    "a",
+    "adieresis",
+    "h",
+    "m",
+    "n",
+    "a.sc",
+    "dieresis",
+    "_part.shoulder",
+    "_part.stem"
+   ],
+   "skipExport": [
+    "_part.shoulder",
+    "_part.stem"
+   ],
+   "kerning": {
+    "public.kern1.A|public.kern2.J": -30,
+    "public.kern1.A|public.kern2.O": -20,
+    "public.kern1.A|public.kern2.T": -100,
+    "public.kern1.A|public.kern2.U": -20,
+    "public.kern1.A|public.kern2.V": -10,
+    "public.kern1.A|public.kern2.Y": -40,
+    "public.kern1.A|public.kern2.o": -10,
+    "public.kern1.A|public.kern2.quote": -60,
+    "public.kern1.A|public.kern2.quoteright": -60,
+    "public.kern1.A|public.kern2.t": -30,
+    "public.kern1.A|public.kern2.u": -20,
+    "public.kern1.A|public.kern2.v": -20,
+    "public.kern1.A|public.kern2.w": -20,
+    "public.kern1.A|public.kern2.y": -20,
+    "public.kern1.B|public.kern2.T": -50,
+    "public.kern1.B|public.kern2.V": -30,
+    "public.kern1.B|public.kern2.Y": -40,
+    "public.kern1.B|public.kern2.v": -10,
+    "public.kern1.C|public.kern2.O": -20,
+    "public.kern1.C|public.kern2.o": -10,
+    "public.kern1.E|public.kern2.O": -20,
+    "public.kern1.E|public.kern2.V": -20,
+    "public.kern1.E|public.kern2.Y": -20,
+    "public.kern1.F|public.kern2.A": -60,
+    "public.kern1.F|public.kern2.O": -30,
+    "public.kern1.F|public.kern2.a": -50,
+    "public.kern1.F|public.kern2.o": -50,
+    "public.kern1.K|public.kern2.O": -30,
+    "public.kern1.K|public.kern2.a": -30,
+    "public.kern1.K|public.kern2.o": -30,
+    "public.kern1.K|public.kern2.v": -30,
+    "public.kern1.K|public.kern2.y": -20,
+    "public.kern1.L|public.kern2.O": -70,
+    "public.kern1.L|public.kern2.T": -110,
+    "public.kern1.L|public.kern2.U": -20,
+    "public.kern1.L|public.kern2.V": -90,
+    "public.kern1.L|public.kern2.Y": -110,
+    "public.kern1.L|public.kern2.a": -20,
+    "public.kern1.L|public.kern2.o": -20,
+    "public.kern1.L|public.kern2.quote": -80,
+    "public.kern1.L|public.kern2.quoteright": -80,
+    "public.kern1.L|public.kern2.t": -40,
+    "public.kern1.L|public.kern2.u": -20,
+    "public.kern1.L|public.kern2.v": -70,
+    "public.kern1.M|public.kern2.O": -20,
+    "public.kern1.M|public.kern2.T": -40,
+    "public.kern1.M|public.kern2.V": -20,
+    "public.kern1.M|public.kern2.Y": -30,
+    "public.kern1.M|public.kern2.o": -10,
+    "public.kern1.M|public.kern2.v": -20,
+    "public.kern1.O|public.kern2.A": -20,
+    "public.kern1.O|public.kern2.J": -30,
+    "public.kern1.O|public.kern2.M": -20,
+    "public.kern1.O|public.kern2.T": -60,
+    "public.kern1.O|public.kern2.V": -10,
+    "public.kern1.O|public.kern2.X": -30,
+    "public.kern1.O|public.kern2.Y": -20,
+    "public.kern1.O|public.kern2.Z": -40,
+    "public.kern1.O|public.kern2.quoteright": -20,
+    "public.kern1.P|public.kern2.A": -40,
+    "public.kern1.P|public.kern2.V": -10,
+    "public.kern1.P|public.kern2.Y": -20,
+    "public.kern1.P|public.kern2.a": -20,
+    "public.kern1.P|public.kern2.o": -20,
+    "public.kern1.P|public.kern2.s": -10,
+    "public.kern1.R|public.kern2.O": -20,
+    "public.kern1.R|public.kern2.T": -30,
+    "public.kern1.R|public.kern2.V": -20,
+    "public.kern1.R|public.kern2.Y": -30,
+    "public.kern1.R|public.kern2.a": -30,
+    "public.kern1.R|public.kern2.o": -30,
+    "public.kern1.R|public.kern2.u": -10,
+    "public.kern1.R|public.kern2.v": -20,
+    "public.kern1.R|public.kern2.y": -20,
+    "public.kern1.S|public.kern2.T": -20,
+    "public.kern1.S|public.kern2.V": -20,
+    "public.kern1.T|public.kern2.A": -100,
+    "public.kern1.T|public.kern2.M": -50,
+    "public.kern1.T|public.kern2.O": -60,
+    "public.kern1.T|public.kern2.S": -40,
+    "public.kern1.T|public.kern2.a": -130,
+    "public.kern1.T|public.kern2.h": -70,
+    "public.kern1.T|public.kern2.n": -80,
+    "public.kern1.T|public.kern2.o": -140,
+    "public.kern1.T|public.kern2.s": -120,
+    "public.kern1.T|public.kern2.v": -100,
+    "public.kern1.T|public.kern2.w": -100,
+    "public.kern1.T|public.kern2.y": -90,
+    "public.kern1.U|public.kern2.A": -20,
+    "public.kern1.V|public.kern2.A": -10,
+    "public.kern1.V|public.kern2.M": -20,
+    "public.kern1.V|public.kern2.O": -10,
+    "public.kern1.V|public.kern2.S": -20,
+    "public.kern1.V|public.kern2.a": -60,
+    "public.kern1.V|public.kern2.o": -60,
+    "public.kern1.W|public.kern2.o": -50,
+    "public.kern1.X|public.kern2.O": -30,
+    "public.kern1.X|public.kern2.o": -30,
+    "public.kern1.Y|public.kern2.A": -40,
+    "public.kern1.Y|public.kern2.M": -30,
+    "public.kern1.Y|public.kern2.O": -20,
+    "public.kern1.Y|public.kern2.a": -90,
+    "public.kern1.Y|public.kern2.o": -80,
+    "public.kern1.Z|public.kern2.O": -30,
+    "public.kern1.Z|public.kern2.a": -50,
+    "public.kern1.Z|public.kern2.o": -50,
+    "public.kern1.Z|public.kern2.u": -30,
+    "public.kern1.a|public.kern2.T": -120,
+    "public.kern1.a|public.kern2.V": -50,
+    "public.kern1.a|public.kern2.Y": -70,
+    "public.kern1.a|public.kern2.Z": -20,
+    "public.kern1.c|public.kern2.o": -10,
+    "public.kern1.comma|public.kern2.four": -70,
+    "public.kern1.comma|public.kern2.seven": -100,
+    "public.kern1.comma|public.kern2.six": -30,
+    "public.kern1.comma|public.kern2.space": -50,
+    "public.kern1.comma|public.kern2.y": 30,
+    "public.kern1.comma|public.kern2.zero": -70,
+    "public.kern1.e|public.kern2.T": -140,
+    "public.kern1.e|public.kern2.V": -60,
+    "public.kern1.e|public.kern2.W": -50,
+    "public.kern1.e|public.kern2.X": -10,
+    "public.kern1.e|public.kern2.Y": -80,
+    "public.kern1.e|public.kern2.Z": -20,
+    "public.kern1.e|public.kern2.a": -15,
+    "public.kern1.e|public.kern2.f": -10,
+    "public.kern1.e|public.kern2.quoteright": -20,
+    "public.kern1.e|public.kern2.t": -10,
+    "public.kern1.e|public.kern2.v": -10,
+    "public.kern1.e|public.kern2.y": -10,
+    "public.kern1.e|public.kern2.z": 0,
+    "public.kern1.eight|public.kern2.quote": -10,
+    "public.kern1.f|public.kern2.a": -30,
+    "public.kern1.f|public.kern2.g": -40,
+    "public.kern1.f|public.kern2.o": -30,
+    "public.kern1.f|public.kern2.quote": 110,
+    "public.kern1.f|public.kern2.quoteright": 80,
+    "public.kern1.five|public.kern2.quote": -20,
+    "public.kern1.five|public.kern2.seven": -30,
+    "public.kern1.four|public.kern2.comma": -60,
+    "public.kern1.four|public.kern2.five": -20,
+    "public.kern1.four|public.kern2.nine": -20,
+    "public.kern1.four|public.kern2.one": -20,
+    "public.kern1.four|public.kern2.quote": -60,
+    "public.kern1.four|public.kern2.seven": -50,
+    "public.kern1.four|public.kern2.two": -20,
+    "public.kern1.g|public.kern2.quote": 30,
+    "public.kern1.g|public.kern2.quoteright": 40,
+    "public.kern1.i|public.kern2.quoteright": 30,
+    "public.kern1.j|public.kern2.quoteright": 30,
+    "public.kern1.k|public.kern2.a": -10,
+    "public.kern1.k|public.kern2.quoteright": 10,
+    "public.kern1.n|public.kern2.T": -90,
+    "public.kern1.n|public.kern2.quote": -30,
+    "public.kern1.n|public.kern2.v": -10,
+    "public.kern1.nine|public.kern2.comma": -70,
+    "public.kern1.nine|public.kern2.two": -30,
+    "public.kern1.o|public.kern2.A": -10,
+    "public.kern1.o|public.kern2.J": -20,
+    "public.kern1.o|public.kern2.T": -140,
+    "public.kern1.o|public.kern2.V": -60,
+    "public.kern1.o|public.kern2.W": -50,
+    "public.kern1.o|public.kern2.X": -30,
+    "public.kern1.o|public.kern2.Y": -80,
+    "public.kern1.o|public.kern2.Z": -40,
+    "public.kern1.o|public.kern2.f": -10,
+    "public.kern1.o|public.kern2.j": -15,
+    "public.kern1.o|public.kern2.quote": -20,
+    "public.kern1.o|public.kern2.quoteright": -20,
+    "public.kern1.o|public.kern2.t": -10,
+    "public.kern1.o|public.kern2.v": -20,
+    "public.kern1.o|public.kern2.x": -20,
+    "public.kern1.o|public.kern2.y": -10,
+    "public.kern1.o|public.kern2.z": -10,
+    "public.kern1.one|public.kern2.quote": -40,
+    "public.kern1.one|public.kern2.seven": -30,
+    "public.kern1.one|public.kern2.six": -20,
+    "public.kern1.one|public.kern2.zero": -20,
+    "public.kern1.quote|public.kern2.A": -60,
+    "public.kern1.quote|public.kern2.eight": -20,
+    "public.kern1.quote|public.kern2.f": 60,
+    "public.kern1.quote|public.kern2.four": -80,
+    "public.kern1.quote|public.kern2.g": -60,
+    "public.kern1.quote|public.kern2.o": -20,
+    "public.kern1.quote|public.kern2.s": -40,
+    "public.kern1.quote|public.kern2.seven": 20,
+    "public.kern1.quote|public.kern2.six": -20,
+    "public.kern1.quote|public.kern2.t": 60,
+    "public.kern1.quote|public.kern2.zero": -20,
+    "public.kern1.quoteright|public.kern2.A": -60,
+    "public.kern1.quoteright|public.kern2.O": -30,
+    "public.kern1.quoteright|public.kern2.f": 20,
+    "public.kern1.quoteright|public.kern2.g": -60,
+    "public.kern1.quoteright|public.kern2.i": 30,
+    "public.kern1.quoteright|public.kern2.j": 30,
+    "public.kern1.quoteright|public.kern2.o": -40,
+    "public.kern1.quoteright|public.kern2.s": -70,
+    "public.kern1.quoteright|public.kern2.t": 40,
+    "public.kern1.r|public.kern2.a": -20,
+    "public.kern1.r|public.kern2.g": -30,
+    "public.kern1.r|public.kern2.o": -20,
+    "public.kern1.r|public.kern2.quote": 50,
+    "public.kern1.r|public.kern2.quoteright": 30,
+    "public.kern1.r|public.kern2.s": -10,
+    "public.kern1.s|public.kern2.T": -120,
+    "public.kern1.s|public.kern2.quoteright": 0,
+    "public.kern1.s|public.kern2.v": -10,
+    "public.kern1.seven|public.kern2.comma": -90,
+    "public.kern1.seven|public.kern2.four": -30,
+    "public.kern1.seven|public.kern2.one": 30,
+    "public.kern1.seven|public.kern2.quote": 20,
+    "public.kern1.seven|public.kern2.six": -20,
+    "public.kern1.seven|public.kern2.zero": -20,
+    "public.kern1.six|public.kern2.nine": -20,
+    "public.kern1.six|public.kern2.quote": -20,
+    "public.kern1.six|public.kern2.seven": -20,
+    "public.kern1.t|public.kern2.a": -20,
+    "public.kern1.t|public.kern2.o": -20,
+    "public.kern1.t|public.kern2.quote": 20,
+    "public.kern1.t|public.kern2.quoteright": 30,
+    "public.kern1.three|public.kern2.seven": -20,
+    "public.kern1.two|public.kern2.four": -20,
+    "public.kern1.two|public.kern2.seven": -10,
+    "public.kern1.v|public.kern2.A": -20,
+    "public.kern1.v|public.kern2.T": -100,
+    "public.kern1.v|public.kern2.a": -20,
+    "public.kern1.v|public.kern2.g": -30,
+    "public.kern1.v|public.kern2.o": -20,
+    "public.kern1.v|public.kern2.s": -25,
+    "public.kern1.w|public.kern2.A": -20,
+    "public.kern1.w|public.kern2.T": -100,
+    "public.kern1.x|public.kern2.o": -20,
+    "public.kern1.y|public.kern2.A": -10,
+    "public.kern1.y|public.kern2.T": -90,
+    "public.kern1.y|public.kern2.a": -15,
+    "public.kern1.y|public.kern2.comma": -50,
+    "public.kern1.y|public.kern2.g": -20,
+    "public.kern1.y|public.kern2.o": -10,
+    "public.kern1.z|public.kern2.o": -10,
+    "public.kern1.zero|public.kern2.comma": -60,
+    "public.kern1.zero|public.kern2.quote": -20
+   },
+   "groups": {
+    "public.kern1.A": [
+     "A"
+    ],
+    "public.kern1.A.sc": [
+     "a.sc"
+    ],
+    "public.kern1.a": [
+     "a"
+    ],
+    "public.kern1.n": [
+     "n"
+    ],
+    "public.kern2.A": [
+     "A"
+    ],
+    "public.kern2.A.sc": [
+     "a.sc"
+    ],
+    "public.kern2.a": [
+     "a"
+    ],
+    "public.kern2.n": [
+     "n"
+    ]
+   },
+   "glyphs": {
+    "A": {
+     "width": 593,
+     "unicodes": [
+      65
+     ],
+     "contours": [
+      [
+       [
+        548,
+        0,
+        "line",
+        false
+       ],
+       [
+        321,
+        700,
+        "line",
+        false
+       ],
+       [
+        275,
+        700,
+        "line",
+        false
+       ],
+       [
+        45,
+        0,
+        "line",
+        false
+       ],
+       [
+        65,
+        0,
+        "line",
+        false
+       ],
+       [
+        289,
+        679,
+        "line",
+        false
+       ],
+       [
+        307,
+        679,
+        "line",
+        false
+       ],
+       [
+        527,
+        0,
+        "line",
+        false
+       ]
+      ],
+      [
+       [
+        467,
+        225,
+        "line",
+        false
+       ],
+       [
+        128,
+        225,
+        "line",
+        false
+       ],
+       [
+        123,
+        207,
+        "line",
+        false
+       ],
+       [
+        472,
+        207,
+        "line",
+        false
+       ]
+      ]
+     ],
+     "components": [],
+     "anchors": [
+      [
+       "bottom",
+       297,
+       0
+      ],
+      [
+       "ogonek",
+       548,
+       0
+      ],
+      [
+       "top",
+       297,
+       700
+      ]
+     ]
+    },
+    "Adieresis": {
+     "width": 593,
+     "unicodes": [
+      196
+     ],
+     "contours": [],
+     "components": [
+      [
+       "A",
+       [
+        1,
+        0,
+        0,
+        1,
+        0,
+        0
+       ]
+      ],
+      [
+       "dieresis",
+       [
+        1,
+        0,
+        0,
+        1,
+        110,
+        230
+       ]
+      ]
+     ],
+     "anchors": []
+    },
+    "_part.shoulder": {
+     "width": 501,
+     "unicodes": [],
+     "contours": [
+      [
+       [
+        102,
+        384,
+        "line",
+        false
+       ],
+       [
+        117,
+        266,
+        "line",
+        false
+       ],
+       [
+        117,
+        410,
+        null,
+        false
+       ],
+       [
+        173,
+        463,
+        null,
+        false
+       ],
+       [
+        262,
+        463,
+        "curve",
+        true
+       ],
+       [
+        322,
+        463,
+        null,
+        false
+       ],
+       [
+        365,
+        437,
+        null,
+        false
+       ],
+       [
+        394,
+        408,
+        "curve",
+        false
+       ],
+       [
+        394,
+        0,
+        "line",
+        false
+       ],
+       [
+        411,
+        0,
+        "line",
+        false
+       ],
+       [
+        411,
+        414,
+        "line",
+        false
+       ],
+       [
+        377,
+        450,
+        null,
+        false
+       ],
+       [
+        333,
+        479,
+        null,
+        false
+       ],
+       [
+        262,
+        479,
+        "curve",
+        true
+       ],
+       [
+        169,
+        479,
+        null,
+        false
+       ],
+       [
+        132,
+        429,
+        null,
+        false
+       ],
+       [
+        121,
+        384,
+        "curve",
+        false
+       ]
+      ]
+     ],
+     "components": [],
+     "anchors": [
+      [
+       "_connect",
+       117,
+       0
+      ],
+      [
+       "connect",
+       411,
+       0
+      ]
+     ]
+    },
+    "_part.stem": {
+     "width": 600,
+     "unicodes": [],
+     "contours": [
+      [
+       [
+        117,
+        306,
+        "line",
+        false
+       ],
+       [
+        119,
+        368,
+        "line",
+        false
+       ],
+       [
+        115,
+        470,
+        "line",
+        false
+       ],
+       [
+        100,
+        470,
+        "line",
+        false
+       ],
+       [
+        100,
+        0,
+        "line",
+        false
+       ],
+       [
+        117,
+        0,
+        "line",
+        false
+       ]
+      ]
+     ],
+     "components": [],
+     "anchors": [
+      [
+       "connect",
+       117,
+       0
+      ]
+     ]
+    },
+    "a": {
+     "width": 456,
+     "unicodes": [
+      97
+     ],
+     "contours": [
+      [
+       [
+        352,
+        429,
+        "line",
+        false
+       ],
+       [
+        352,
+        147,
+        "line",
+        true
+       ],
+       [
+        352,
+        68,
+        null,
+        false
+       ],
+       [
+        314,
+        7,
+        null,
+        false
+       ],
+       [
+        212,
+        7,
+        "curve",
+        true
+       ],
+       [
+        132,
+        7,
+        null,
+        false
+       ],
+       [
+        97,
+        47,
+        null,
+        false
+       ],
+       [
+        97,
+        105,
+        "curve",
+        true
+       ],
+       [
+        97,
+        136,
+        null,
+        false
+       ],
+       [
+        107,
+        160,
+        null,
+        false
+       ],
+       [
+        125,
+        178,
+        "curve",
+        true
+       ],
+       [
+        166,
+        219,
+        null,
+        false
+       ],
+       [
+        249,
+        224,
+        null,
+        false
+       ],
+       [
+        355,
+        224,
+        "curve",
+        false
+       ],
+       [
+        355,
+        241,
+        "line",
+        false
+       ],
+       [
+        245,
+        241,
+        null,
+        false
+       ],
+       [
+        158,
+        233,
+        null,
+        false
+       ],
+       [
+        113,
+        190,
+        "curve",
+        true
+       ],
+       [
+        92,
+        169,
+        null,
+        false
+       ],
+       [
+        80,
+        141,
+        null,
+        false
+       ],
+       [
+        80,
+        105,
+        "curve",
+        true
+       ],
+       [
+        80,
+        39,
+        null,
+        false
+       ],
+       [
+        119,
+        -10,
+        null,
+        false
+       ],
+       [
+        212,
+        -10,
+        "curve",
+        true
+       ],
+       [
+        283,
+        -10,
+        null,
+        false
+       ],
+       [
+        334,
+        18,
+        null,
+        false
+       ],
+       [
+        349,
+        68,
+        "curve",
+        false
+       ],
+       [
+        352,
+        68,
+        "line",
+        false
+       ],
+       [
+        354,
+        0,
+        "line",
+        false
+       ],
+       [
+        369,
+        0,
+        "line",
+        false
+       ],
+       [
+        369,
+        428,
+        "line",
+        false
+       ],
+       [
+        333,
+        460,
+        null,
+        false
+       ],
+       [
+        291,
+        480,
+        null,
+        false
+       ],
+       [
+        224,
+        480,
+        "curve",
+        true
+       ],
+       [
+        163,
+        480,
+        null,
+        false
+       ],
+       [
+        116,
+        462,
+        null,
+        false
+       ],
+       [
+        82,
+        438,
+        "curve",
+        false
+       ],
+       [
+        87,
+        423,
+        "line",
+        false
+       ],
+       [
+        123,
+        448,
+        null,
+        false
+       ],
+       [
+        167,
+        463,
+        null,
+        false
+       ],
+       [
+        224,
+        463,
+        "curve",
+        true
+       ],
+       [
+        284,
+        463,
+        null,
+        false
+       ],
+       [
+        323,
+        445,
+        null,
+        false
+       ],
+       [
+        355,
+        417,
+        "curve",
+        false
+       ]
+      ]
+     ],
+     "components": [],
+     "anchors": [
+      [
+       "bottom",
+       218,
+       0
+      ],
+      [
+       "ogonek",
+       369,
+       0
+      ],
+      [
+       "top",
+       226,
+       471
+      ]
+     ]
+    },
+    "a.sc": {
+     "width": 478,
+     "unicodes": [],
+     "contours": [
+      [
+       [
+        445,
+        0,
+        "line",
+        false
+       ],
+       [
+        252,
+        528,
+        "line",
+        false
+       ],
+       [
+        228,
+        528,
+        "line",
+        false
+       ],
+       [
+        33,
+        0,
+        "line",
+        false
+       ],
+       [
+        41,
+        0,
+        "line",
+        false
+       ],
+       [
+        234,
+        519,
+        "line",
+        false
+       ],
+       [
+        247,
+        519,
+        "line",
+        false
+       ],
+       [
+        437,
+        0,
+        "line",
+        false
+       ]
+      ],
+      [
+       [
+        380,
+        167,
+        "line",
+        false
+       ],
+       [
+        99,
+        167,
+        "line",
+        false
+       ],
+       [
+        95,
+        159,
+        "line",
+        false
+       ],
+       [
+        384,
+        159,
+        "line",
+        false
+       ]
+      ]
+     ],
+     "components": [],
+     "anchors": [
+      [
+       "bottom",
+       240,
+       0
+      ],
+      [
+       "ogonek",
+       445,
+       0
+      ],
+      [
+       "top",
+       240,
+       528
+      ]
+     ]
+    },
+    "adieresis": {
+     "width": 456,
+     "unicodes": [
+      228
+     ],
+     "contours": [],
+     "components": [
+      [
+       "a",
+       [
+        1,
+        0,
+        0,
+        1,
+        0,
+        0
+       ]
+      ],
+      [
+       "dieresis",
+       [
+        1,
+        0,
+        0,
+        1,
+        39,
+        1
+       ]
+      ]
+     ],
+     "anchors": []
+    },
+    "dieresis": {
+     "width": 600,
+     "unicodes": [
+      168
+     ],
+     "contours": [
+      [
+       [
+        289,
+        650,
+        "line",
+        false
+       ],
+       [
+        261,
+        650,
+        "line",
+        false
+       ],
+       [
+        261,
+        621,
+        "line",
+        false
+       ],
+       [
+        289,
+        621,
+        "line",
+        false
+       ]
+      ],
+      [
+       [
+        116,
+        650,
+        "line",
+        false
+       ],
+       [
+        88,
+        650,
+        "line",
+        false
+       ],
+       [
+        88,
+        621,
+        "line",
+        false
+       ],
+       [
+        116,
+        621,
+        "line",
+        false
+       ]
+      ]
+     ],
+     "components": [],
+     "anchors": [
+      [
+       "_top",
+       187,
+       470
+      ],
+      [
+       "top",
+       188,
+       650
+      ]
+     ]
+    },
+    "h": {
+     "width": 511,
+     "unicodes": [
+      104
+     ],
+     "contours": [
+      [
+       [
+        117,
+        306,
+        "line",
+        false
+       ],
+       [
+        117,
+        368,
+        "line",
+        false
+       ],
+       [
+        117,
+        800,
+        "line",
+        false
+       ],
+       [
+        100,
+        800,
+        "line",
+        false
+       ],
+       [
+        100,
+        0,
+        "line",
+        false
+       ],
+       [
+        117,
+        0,
+        "line",
+        false
+       ]
+      ],
+      [
+       [
+        102,
+        359.939709,
+        "line",
+        false
+       ],
+       [
+        117,
+        241.93970900000002,
+        "line",
+        false
+       ],
+       [
+        117,
+        410,
+        null,
+        false
+       ],
+       [
+        173,
+        463,
+        null,
+        false
+       ],
+       [
+        262,
+        463,
+        "curve",
+        true
+       ],
+       [
+        322,
+        463,
+        null,
+        false
+       ],
+       [
+        365,
+        437,
+        null,
+        false
+       ],
+       [
+        394,
+        408,
+        "curve",
+        false
+       ],
+       [
+        394,
+        0,
+        "line",
+        false
+       ],
+       [
+        411,
+        0,
+        "line",
+        false
+       ],
+       [
+        411,
+        414,
+        "line",
+        false
+       ],
+       [
+        377,
+        450,
+        null,
+        false
+       ],
+       [
+        333,
+        479,
+        null,
+        false
+       ],
+       [
+        262,
+        479,
+        "curve",
+        true
+       ],
+       [
+        169,
+        479,
+        null,
+        false
+       ],
+       [
+        132,
+        429,
+        null,
+        false
+       ],
+       [
+        121,
+        359.939709,
+        "curve",
+        false
+       ]
+      ]
+     ],
+     "components": [],
+     "anchors": []
+    },
+    "m": {
+     "width": 745,
+     "unicodes": [
+      109
+     ],
+     "contours": [
+      [
+       [
+        117,
+        306,
+        "line",
+        false
+       ],
+       [
+        119,
+        368,
+        "line",
+        false
+       ],
+       [
+        115,
+        470,
+        "line",
+        false
+       ],
+       [
+        100,
+        470,
+        "line",
+        false
+       ],
+       [
+        100,
+        0,
+        "line",
+        false
+       ],
+       [
+        117,
+        0,
+        "line",
+        false
+       ]
+      ],
+      [
+       [
+        102,
+        384,
+        "line",
+        false
+       ],
+       [
+        117,
+        266,
+        "line",
+        false
+       ],
+       [
+        117,
+        410,
+        null,
+        false
+       ],
+       [
+        173,
+        463,
+        null,
+        false
+       ],
+       [
+        252,
+        463,
+        "curve",
+        true
+       ],
+       [
+        292,
+        463,
+        null,
+        false
+       ],
+       [
+        335,
+        437,
+        null,
+        false
+       ],
+       [
+        364,
+        408,
+        "curve",
+        false
+       ],
+       [
+        364,
+        0,
+        "line",
+        false
+       ],
+       [
+        381,
+        0,
+        "line",
+        false
+       ],
+       [
+        381,
+        414,
+        "line",
+        false
+       ],
+       [
+        347,
+        450,
+        null,
+        false
+       ],
+       [
+        303,
+        479,
+        null,
+        false
+       ],
+       [
+        252,
+        479,
+        "curve",
+        true
+       ],
+       [
+        169,
+        479,
+        null,
+        false
+       ],
+       [
+        132,
+        429,
+        null,
+        false
+       ],
+       [
+        121,
+        384,
+        "curve",
+        false
+       ]
+      ],
+      [
+       [
+        366,
+        384,
+        "line",
+        false
+       ],
+       [
+        381,
+        266,
+        "line",
+        false
+       ],
+       [
+        381,
+        410,
+        null,
+        false
+       ],
+       [
+        437,
+        463,
+        null,
+        false
+       ],
+       [
+        516,
+        463,
+        "curve",
+        true
+       ],
+       [
+        556,
+        463,
+        null,
+        false
+       ],
+       [
+        599,
+        437,
+        null,
+        false
+       ],
+       [
+        628,
+        408,
+        "curve",
+        false
+       ],
+       [
+        628,
+        0,
+        "line",
+        false
+       ],
+       [
+        645,
+        0,
+        "line",
+        false
+       ],
+       [
+        645,
+        414,
+        "line",
+        false
+       ],
+       [
+        611,
+        450,
+        null,
+        false
+       ],
+       [
+        567,
+        479,
+        null,
+        false
+       ],
+       [
+        516,
+        479,
+        "curve",
+        true
+       ],
+       [
+        433,
+        479,
+        null,
+        false
+       ],
+       [
+        396,
+        429,
+        null,
+        false
+       ],
+       [
+        385,
+        384,
+        "curve",
+        false
+       ]
+      ]
+     ],
+     "components": [],
+     "anchors": []
+    },
+    "n": {
+     "width": 501,
+     "unicodes": [
+      110
+     ],
+     "contours": [
+      [
+       [
+        102,
+        384,
+        "line",
+        false
+       ],
+       [
+        117,
+        266,
+        "line",
+        false
+       ],
+       [
+        117,
+        410,
+        null,
+        false
+       ],
+       [
+        173,
+        463,
+        null,
+        false
+       ],
+       [
+        262,
+        463,
+        "curve",
+        true
+       ],
+       [
+        322,
+        463,
+        null,
+        false
+       ],
+       [
+        365,
+        437,
+        null,
+        false
+       ],
+       [
+        394,
+        408,
+        "curve",
+        false
+       ],
+       [
+        394,
+        0,
+        "line",
+        false
+       ],
+       [
+        411,
+        0,
+        "line",
+        false
+       ],
+       [
+        411,
+        414,
+        "line",
+        false
+       ],
+       [
+        377,
+        450,
+        null,
+        false
+       ],
+       [
+        333,
+        479,
+        null,
+        false
+       ],
+       [
+        262,
+        479,
+        "curve",
+        true
+       ],
+       [
+        169,
+        479,
+        null,
+        false
+       ],
+       [
+        132,
+        429,
+        null,
+        false
+       ],
+       [
+        121,
+        384,
+        "curve",
+        false
+       ]
+      ],
+      [
+       [
+        117,
+        306,
+        "line",
+        false
+       ],
+       [
+        119,
+        368,
+        "line",
+        false
+       ],
+       [
+        115,
+        470,
+        "line",
+        false
+       ],
+       [
+        100,
+        470,
+        "line",
+        false
+       ],
+       [
+        100,
+        0,
+        "line",
+        false
+       ],
+       [
+        117,
+        0,
+        "line",
+        false
+       ]
+      ]
+     ],
+     "components": [],
+     "anchors": []
+    }
+   }
+  },
+  "Regular": {
+   "info": {
+    "familyName": "Glyphs Unit Test Sans",
+    "styleName": "Regular",
+    "unitsPerEm": 1000,
+    "ascender": 800,
+    "descender": -200,
+    "xHeight": 480,
+    "capHeight": 700
+   },
+   "order": [
+    "A",
+    "Adieresis",
+    "a",
+    "adieresis",
+    "h",
+    "m",
+    "n",
+    "a.sc",
+    "dieresis",
+    "_part.shoulder",
+    "_part.stem"
+   ],
+   "skipExport": [
+    "_part.shoulder",
+    "_part.stem"
+   ],
+   "kerning": {
+    "public.kern1.A|public.kern2.J": -20,
+    "public.kern1.A|public.kern2.O": -30,
+    "public.kern1.A|public.kern2.T": -80,
+    "public.kern1.A|public.kern2.U": -20,
+    "public.kern1.A|public.kern2.V": -50,
+    "public.kern1.A|public.kern2.Y": -70,
+    "public.kern1.A|public.kern2.o": -20,
+    "public.kern1.A|public.kern2.quote": -60,
+    "public.kern1.A|public.kern2.quoteright": -60,
+    "public.kern1.A|public.kern2.t": -30,
+    "public.kern1.A|public.kern2.u": -20,
+    "public.kern1.A|public.kern2.v": -40,
+    "public.kern1.A|public.kern2.w": -30,
+    "public.kern1.A|public.kern2.y": -30,
+    "public.kern1.B|public.kern2.T": -30,
+    "public.kern1.B|public.kern2.V": -20,
+    "public.kern1.B|public.kern2.Y": -50,
+    "public.kern1.B|public.kern2.v": -10,
+    "public.kern1.C|public.kern2.O": -30,
+    "public.kern1.C|public.kern2.o": -10,
+    "public.kern1.C|public.kern2.quoteright": 20,
+    "public.kern1.E|public.kern2.O": -10,
+    "public.kern1.E|public.kern2.V": -20,
+    "public.kern1.E|public.kern2.Y": -20,
+    "public.kern1.F|public.kern2.A": -40,
+    "public.kern1.F|public.kern2.O": -20,
+    "public.kern1.F|public.kern2.a": -50,
+    "public.kern1.F|public.kern2.o": -40,
+    "public.kern1.K|public.kern2.O": -40,
+    "public.kern1.K|public.kern2.a": -40,
+    "public.kern1.K|public.kern2.o": -45,
+    "public.kern1.K|public.kern2.v": -40,
+    "public.kern1.K|public.kern2.y": -30,
+    "public.kern1.L|public.kern2.O": -40,
+    "public.kern1.L|public.kern2.T": -130,
+    "public.kern1.L|public.kern2.U": -30,
+    "public.kern1.L|public.kern2.V": -80,
+    "public.kern1.L|public.kern2.Y": -120,
+    "public.kern1.L|public.kern2.a": -20,
+    "public.kern1.L|public.kern2.o": -20,
+    "public.kern1.L|public.kern2.quote": -100,
+    "public.kern1.L|public.kern2.quoteright": -120,
+    "public.kern1.L|public.kern2.t": -30,
+    "public.kern1.L|public.kern2.u": -20,
+    "public.kern1.L|public.kern2.v": -60,
+    "public.kern1.M|public.kern2.O": -20,
+    "public.kern1.M|public.kern2.T": -30,
+    "public.kern1.M|public.kern2.V": -20,
+    "public.kern1.M|public.kern2.Y": -30,
+    "public.kern1.M|public.kern2.o": -20,
+    "public.kern1.M|public.kern2.t": -20,
+    "public.kern1.M|public.kern2.v": -20,
+    "public.kern1.O|public.kern2.A": -40,
+    "public.kern1.O|public.kern2.J": -20,
+    "public.kern1.O|public.kern2.M": -20,
+    "public.kern1.O|public.kern2.T": -50,
+    "public.kern1.O|public.kern2.V": -20,
+    "public.kern1.O|public.kern2.X": -40,
+    "public.kern1.O|public.kern2.Y": -40,
+    "public.kern1.O|public.kern2.Z": -30,
+    "public.kern1.O|public.kern2.quoteright": -20,
+    "public.kern1.P|public.kern2.A": -50,
+    "public.kern1.P|public.kern2.V": -10,
+    "public.kern1.P|public.kern2.Y": -20,
+    "public.kern1.P|public.kern2.a": -20,
+    "public.kern1.P|public.kern2.o": -30,
+    "public.kern1.R|public.kern2.O": -20,
+    "public.kern1.R|public.kern2.T": -30,
+    "public.kern1.R|public.kern2.U": -10,
+    "public.kern1.R|public.kern2.V": -30,
+    "public.kern1.R|public.kern2.Y": -40,
+    "public.kern1.R|public.kern2.a": -30,
+    "public.kern1.R|public.kern2.o": -30,
+    "public.kern1.R|public.kern2.u": -10,
+    "public.kern1.R|public.kern2.v": -20,
+    "public.kern1.R|public.kern2.y": -20,
+    "public.kern1.S|public.kern2.V": -20,
+    "public.kern1.T|public.kern2.A": -80,
+    "public.kern1.T|public.kern2.M": -30,
+    "public.kern1.T|public.kern2.O": -50,
+    "public.kern1.T|public.kern2.S": -30,
+    "public.kern1.T|public.kern2.a": -120,
+    "public.kern1.T|public.kern2.h": -40,
+    "public.kern1.T|public.kern2.n": -90,
+    "public.kern1.T|public.kern2.o": -130,
+    "public.kern1.T|public.kern2.quote": 40,
+    "public.kern1.T|public.kern2.quoteright": 40,
+    "public.kern1.T|public.kern2.s": -130,
+    "public.kern1.T|public.kern2.v": -70,
+    "public.kern1.T|public.kern2.w": -70,
+    "public.kern1.T|public.kern2.y": -70,
+    "public.kern1.U|public.kern2.A": -20,
+    "public.kern1.V|public.kern2.A": -50,
+    "public.kern1.V|public.kern2.M": -20,
+    "public.kern1.V|public.kern2.O": -20,
+    "public.kern1.V|public.kern2.S": -30,
+    "public.kern1.V|public.kern2.a": -80,
+    "public.kern1.V|public.kern2.o": -70,
+    "public.kern1.W|public.kern2.a": -30,
+    "public.kern1.W|public.kern2.o": -50,
+    "public.kern1.X|public.kern2.O": -40,
+    "public.kern1.X|public.kern2.a": -40,
+    "public.kern1.X|public.kern2.o": -50,
+    "public.kern1.Y|public.kern2.A": -70,
+    "public.kern1.Y|public.kern2.M": -30,
+    "public.kern1.Y|public.kern2.O": -40,
+    "public.kern1.Y|public.kern2.a": -100,
+    "public.kern1.Y|public.kern2.o": -110,
+    "public.kern1.Z|public.kern2.O": -30,
+    "public.kern1.Z|public.kern2.a": -50,
+    "public.kern1.Z|public.kern2.o": -50,
+    "public.kern1.Z|public.kern2.u": -30,
+    "public.kern1.a|public.kern2.T": -120,
+    "public.kern1.a|public.kern2.V": -70,
+    "public.kern1.a|public.kern2.W": -30,
+    "public.kern1.a|public.kern2.X": -20,
+    "public.kern1.a|public.kern2.Y": -110,
+    "public.kern1.a|public.kern2.Z": -20,
+    "public.kern1.a|public.kern2.quote": -30,
+    "public.kern1.c|public.kern2.o": -20,
+    "public.kern1.comma|public.kern2.four": -20,
+    "public.kern1.comma|public.kern2.seven": -100,
+    "public.kern1.comma|public.kern2.space": -40,
+    "public.kern1.comma|public.kern2.y": 30,
+    "public.kern1.comma|public.kern2.zero": -50,
+    "public.kern1.e|public.kern2.T": -130,
+    "public.kern1.e|public.kern2.V": -70,
+    "public.kern1.e|public.kern2.W": -40,
+    "public.kern1.e|public.kern2.X": -50,
+    "public.kern1.e|public.kern2.Y": -110,
+    "public.kern1.e|public.kern2.Z": -30,
+    "public.kern1.e|public.kern2.a": -10,
+    "public.kern1.e|public.kern2.f": -10,
+    "public.kern1.e|public.kern2.quote": -30,
+    "public.kern1.e|public.kern2.quoteright": -30,
+    "public.kern1.e|public.kern2.v": -10,
+    "public.kern1.e|public.kern2.x": -20,
+    "public.kern1.e|public.kern2.z": -6,
+    "public.kern1.eight|public.kern2.quote": -20,
+    "public.kern1.eight|public.kern2.seven": -10,
+    "public.kern1.f|public.kern2.a": -20,
+    "public.kern1.f|public.kern2.g": -30,
+    "public.kern1.f|public.kern2.o": -25,
+    "public.kern1.f|public.kern2.quote": 70,
+    "public.kern1.f|public.kern2.quoteright": 70,
+    "public.kern1.five|public.kern2.quote": 10,
+    "public.kern1.four|public.kern2.one": -10,
+    "public.kern1.four|public.kern2.quote": -50,
+    "public.kern1.four|public.kern2.seven": -50,
+    "public.kern1.four|public.kern2.three": -10,
+    "public.kern1.four|public.kern2.two": -10,
+    "public.kern1.g|public.kern2.a": -20,
+    "public.kern1.g|public.kern2.quoteright": 30,
+    "public.kern1.g|public.kern2.y": 20,
+    "public.kern1.i|public.kern2.quoteright": 30,
+    "public.kern1.j|public.kern2.quoteright": 30,
+    "public.kern1.k|public.kern2.a": -20,
+    "public.kern1.k|public.kern2.o": -10,
+    "public.kern1.k|public.kern2.quote": 20,
+    "public.kern1.k|public.kern2.quoteright": 20,
+    "public.kern1.k|public.kern2.v": -10,
+    "public.kern1.l|public.kern2.quoteright": -40,
+    "public.kern1.n|public.kern2.T": -80,
+    "public.kern1.n|public.kern2.quote": -20,
+    "public.kern1.n|public.kern2.v": -15,
+    "public.kern1.nine|public.kern2.comma": -50,
+    "public.kern1.nine|public.kern2.two": -20,
+    "public.kern1.o|public.kern2.A": -20,
+    "public.kern1.o|public.kern2.J": -20,
+    "public.kern1.o|public.kern2.M": -20,
+    "public.kern1.o|public.kern2.T": -130,
+    "public.kern1.o|public.kern2.V": -70,
+    "public.kern1.o|public.kern2.W": -40,
+    "public.kern1.o|public.kern2.X": -50,
+    "public.kern1.o|public.kern2.Y": -110,
+    "public.kern1.o|public.kern2.Z": -20,
+    "public.kern1.o|public.kern2.f": -10,
+    "public.kern1.o|public.kern2.j": -15,
+    "public.kern1.o|public.kern2.quote": -40,
+    "public.kern1.o|public.kern2.quoteright": -20,
+    "public.kern1.o|public.kern2.v": -20,
+    "public.kern1.o|public.kern2.x": -30,
+    "public.kern1.o|public.kern2.y": -25,
+    "public.kern1.o|public.kern2.z": -10,
+    "public.kern1.one|public.kern2.four": -20,
+    "public.kern1.one|public.kern2.quote": -60,
+    "public.kern1.one|public.kern2.seven": -20,
+    "public.kern1.one|public.kern2.six": -20,
+    "public.kern1.one|public.kern2.zero": -20,
+    "public.kern1.quote|public.kern2.A": -60,
+    "public.kern1.quote|public.kern2.J": -20,
+    "public.kern1.quote|public.kern2.T": 40,
+    "public.kern1.quote|public.kern2.a": -20,
+    "public.kern1.quote|public.kern2.eight": -20,
+    "public.kern1.quote|public.kern2.f": 30,
+    "public.kern1.quote|public.kern2.five": 20,
+    "public.kern1.quote|public.kern2.four": -80,
+    "public.kern1.quote|public.kern2.g": -60,
+    "public.kern1.quote|public.kern2.h": 20,
+    "public.kern1.quote|public.kern2.o": -40,
+    "public.kern1.quote|public.kern2.s": -40,
+    "public.kern1.quote|public.kern2.seven": 20,
+    "public.kern1.quote|public.kern2.t": 40,
+    "public.kern1.quote|public.kern2.v": 20,
+    "public.kern1.quote|public.kern2.w": 20,
+    "public.kern1.quote|public.kern2.y": 20,
+    "public.kern1.quote|public.kern2.zero": -20,
+    "public.kern1.quoteright|public.kern2.A": -60,
+    "public.kern1.quoteright|public.kern2.O": -20,
+    "public.kern1.quoteright|public.kern2.T": 40,
+    "public.kern1.quoteright|public.kern2.a": -10,
+    "public.kern1.quoteright|public.kern2.f": 20,
+    "public.kern1.quoteright|public.kern2.g": -50,
+    "public.kern1.quoteright|public.kern2.i": 30,
+    "public.kern1.quoteright|public.kern2.j": 30,
+    "public.kern1.quoteright|public.kern2.o": -40,
+    "public.kern1.quoteright|public.kern2.s": -40,
+    "public.kern1.quoteright|public.kern2.t": 50,
+    "public.kern1.r|public.kern2.a": -30,
+    "public.kern1.r|public.kern2.g": -25,
+    "public.kern1.r|public.kern2.o": -20,
+    "public.kern1.r|public.kern2.quote": 20,
+    "public.kern1.r|public.kern2.quoteright": 20,
+    "public.kern1.r|public.kern2.s": -10,
+    "public.kern1.s|public.kern2.T": -110,
+    "public.kern1.s|public.kern2.quoteright": 0,
+    "public.kern1.s|public.kern2.v": -10,
+    "public.kern1.seven|public.kern2.comma": -80,
+    "public.kern1.seven|public.kern2.four": -40,
+    "public.kern1.seven|public.kern2.one": 20,
+    "public.kern1.seven|public.kern2.quote": 20,
+    "public.kern1.seven|public.kern2.three": 10,
+    "public.kern1.seven|public.kern2.zero": -20,
+    "public.kern1.six|public.kern2.quote": -20,
+    "public.kern1.t|public.kern2.a": -10,
+    "public.kern1.t|public.kern2.quote": 40,
+    "public.kern1.t|public.kern2.quoteright": 30,
+    "public.kern1.three|public.kern2.seven": -20,
+    "public.kern1.two|public.kern2.seven": -20,
+    "public.kern1.v|public.kern2.A": -30,
+    "public.kern1.v|public.kern2.M": -20,
+    "public.kern1.v|public.kern2.T": -70,
+    "public.kern1.v|public.kern2.a": -20,
+    "public.kern1.v|public.kern2.g": -40,
+    "public.kern1.v|public.kern2.o": -20,
+    "public.kern1.v|public.kern2.quote": 20,
+    "public.kern1.v|public.kern2.s": -20,
+    "public.kern1.w|public.kern2.A": -30,
+    "public.kern1.w|public.kern2.T": -70,
+    "public.kern1.w|public.kern2.quote": 20,
+    "public.kern1.x|public.kern2.o": -30,
+    "public.kern1.y|public.kern2.A": -40,
+    "public.kern1.y|public.kern2.T": -60,
+    "public.kern1.y|public.kern2.a": -20,
+    "public.kern1.y|public.kern2.comma": -60,
+    "public.kern1.y|public.kern2.g": -30,
+    "public.kern1.y|public.kern2.o": -10,
+    "public.kern1.y|public.kern2.quote": 20,
+    "public.kern1.z|public.kern2.o": -10,
+    "public.kern1.zero|public.kern2.comma": -30,
+    "public.kern1.zero|public.kern2.quote": -20
+   },
+   "groups": {
+    "public.kern1.A": [
+     "A"
+    ],
+    "public.kern1.A.sc": [
+     "a.sc"
+    ],
+    "public.kern1.a": [
+     "a"
+    ],
+    "public.kern1.n": [
+     "n"
+    ],
+    "public.kern2.A": [
+     "A"
+    ],
+    "public.kern2.A.sc": [
+     "a.sc"
+    ],
+    "public.kern2.a": [
+     "a"
+    ],
+    "public.kern2.n": [
+     "n"
+    ]
+   },
+   "glyphs": {
+    "A": {
+     "width": 657,
+     "unicodes": [
+      65
+     ],
+     "contours": [
+      [
+       [
+        617,
+        0,
+        "line",
+        false
+       ],
+       [
+        412,
+        700,
+        "line",
+        false
+       ],
+       [
+        248,
+        700,
+        "line",
+        false
+       ],
+       [
+        40,
+        0,
+        "line",
+        false
+       ],
+       [
+        134,
+        0,
+        "line",
+        false
+       ],
+       [
+        313,
+        610,
+        "line",
+        false
+       ],
+       [
+        342,
+        610,
+        "line",
+        false
+       ],
+       [
+        521,
+        0,
+        "line",
+        false
+       ]
+      ],
+      [
+       [
+        514,
+        269,
+        "line",
+        false
+       ],
+       [
+        150,
+        269,
+        "line",
+        false
+       ],
+       [
+        148,
+        178,
+        "line",
+        false
+       ],
+       [
+        510,
+        178,
+        "line",
+        false
+       ]
+      ]
+     ],
+     "components": [],
+     "anchors": [
+      [
+       "bottom",
+       329,
+       0
+      ],
+      [
+       "ogonek",
+       591,
+       10
+      ],
+      [
+       "top",
+       329,
+       700
+      ]
+     ]
+    },
+    "Adieresis": {
+     "width": 657,
+     "unicodes": [
+      196
+     ],
+     "contours": [],
+     "components": [
+      [
+       "A",
+       [
+        1,
+        0,
+        0,
+        1,
+        0,
+        0
+       ]
+      ],
+      [
+       "dieresis",
+       [
+        1,
+        0,
+        0,
+        1,
+        128,
+        220
+       ]
+      ]
+     ],
+     "anchors": []
+    },
+    "_part.shoulder": {
+     "width": 528,
+     "unicodes": [],
+     "contours": [
+      [
+       [
+        131,
+        409,
+        "line",
+        false
+       ],
+       [
+        167,
+        246,
+        "line",
+        false
+       ],
+       [
+        167,
+        355,
+        null,
+        false
+       ],
+       [
+        203,
+        402,
+        null,
+        false
+       ],
+       [
+        277,
+        402,
+        "curve",
+        true
+       ],
+       [
+        315,
+        402,
+        null,
+        false
+       ],
+       [
+        345,
+        390,
+        null,
+        false
+       ],
+       [
+        365,
+        370,
+        "curve",
+        false
+       ],
+       [
+        365,
+        0,
+        "line",
+        false
+       ],
+       [
+        455,
+        0,
+        "line",
+        false
+       ],
+       [
+        455,
+        423,
+        "line",
+        false
+       ],
+       [
+        425,
+        452,
+        null,
+        false
+       ],
+       [
+        380,
+        490,
+        null,
+        false
+       ],
+       [
+        294,
+        490,
+        "curve",
+        true
+       ],
+       [
+        205,
+        490,
+        null,
+        false
+       ],
+       [
+        170,
+        452,
+        null,
+        false
+       ],
+       [
+        155,
+        409,
+        "curve",
+        false
+       ]
+      ]
+     ],
+     "components": [],
+     "anchors": [
+      [
+       "_connect",
+       167,
+       0
+      ],
+      [
+       "connect",
+       455,
+       0
+      ]
+     ]
+    },
+    "_part.stem": {
+     "width": 600,
+     "unicodes": [],
+     "contours": [
+      [
+       [
+        167,
+        286,
+        "line",
+        false
+       ],
+       [
+        149,
+        393,
+        "line",
+        false
+       ],
+       [
+        139,
+        480,
+        "line",
+        false
+       ],
+       [
+        77,
+        480,
+        "line",
+        false
+       ],
+       [
+        77,
+        0,
+        "line",
+        false
+       ],
+       [
+        167,
+        0,
+        "line",
+        false
+       ]
+      ]
+     ],
+     "components": [],
+     "anchors": [
+      [
+       "connect",
+       167,
+       0
+      ]
+     ]
+    },
+    "a": {
+     "width": 496,
+     "unicodes": [
+      97
+     ],
+     "contours": [
+      [
+       [
+        333,
+        454,
+        "line",
+        false
+       ],
+       [
+        333,
+        176,
+        "line",
+        true
+       ],
+       [
+        333,
+        119,
+        null,
+        false
+       ],
+       [
+        309,
+        69,
+        null,
+        false
+       ],
+       [
+        231,
+        69,
+        "curve",
+        true
+       ],
+       [
+        170,
+        69,
+        null,
+        false
+       ],
+       [
+        153,
+        99,
+        null,
+        false
+       ],
+       [
+        153,
+        127,
+        "curve",
+        true
+       ],
+       [
+        153,
+        152,
+        null,
+        false
+       ],
+       [
+        166,
+        169,
+        null,
+        false
+       ],
+       [
+        183,
+        179,
+        "curve",
+        true
+       ],
+       [
+        219,
+        200,
+        null,
+        false
+       ],
+       [
+        284,
+        204,
+        null,
+        false
+       ],
+       [
+        338,
+        204,
+        "curve",
+        false
+       ],
+       [
+        338,
+        282,
+        "line",
+        false
+       ],
+       [
+        249,
+        282,
+        null,
+        false
+       ],
+       [
+        193,
+        276,
+        null,
+        false
+       ],
+       [
+        142,
+        251,
+        "curve",
+        true
+       ],
+       [
+        94,
+        227,
+        null,
+        false
+       ],
+       [
+        65,
+        185,
+        null,
+        false
+       ],
+       [
+        65,
+        125,
+        "curve",
+        true
+       ],
+       [
+        65,
+        42,
+        null,
+        false
+       ],
+       [
+        119,
+        -11,
+        null,
+        false
+       ],
+       [
+        215,
+        -11,
+        "curve",
+        true
+       ],
+       [
+        277,
+        -11,
+        null,
+        false
+       ],
+       [
+        310,
+        11,
+        null,
+        false
+       ],
+       [
+        330,
+        41,
+        "curve",
+        false
+       ],
+       [
+        338,
+        41,
+        "line",
+        false
+       ],
+       [
+        346,
+        0,
+        "line",
+        false
+       ],
+       [
+        423,
+        0,
+        "line",
+        false
+       ],
+       [
+        423,
+        435,
+        "line",
+        false
+       ],
+       [
+        383,
+        468,
+        null,
+        false
+       ],
+       [
+        316,
+        492,
+        null,
+        false
+       ],
+       [
+        232,
+        492,
+        "curve",
+        true
+       ],
+       [
+        171,
+        492,
+        null,
+        false
+       ],
+       [
+        116,
+        479,
+        null,
+        false
+       ],
+       [
+        72,
+        460,
+        "curve",
+        false
+       ],
+       [
+        86,
+        371,
+        "line",
+        false
+       ],
+       [
+        122,
+        388,
+        null,
+        false
+       ],
+       [
+        166,
+        400,
+        null,
+        false
+       ],
+       [
+        225,
+        400,
+        "curve",
+        true
+       ],
+       [
+        262,
+        400,
+        null,
+        false
+       ],
+       [
+        312,
+        395,
+        null,
+        false
+       ],
+       [
+        353,
+        361,
+        "curve",
+        false
+       ]
+      ]
+     ],
+     "components": [],
+     "anchors": [
+      [
+       "bottom",
+       218,
+       0
+      ],
+      [
+       "ogonek",
+       423,
+       0
+      ],
+      [
+       "top",
+       248,
+       480
+      ]
+     ]
+    },
+    "a.sc": {
+     "width": 535,
+     "unicodes": [],
+     "contours": [
+      [
+       [
+        511,
+        0,
+        "line",
+        false
+       ],
+       [
+        357,
+        540,
+        "line",
+        false
+       ],
+       [
+        191,
+        540,
+        "line",
+        false
+       ],
+       [
+        24,
+        0,
+        "line",
+        false
+       ],
+       [
+        119,
+        0,
+        "line",
+        false
+       ],
+       [
+        255,
+        448,
+        "line",
+        false
+       ],
+       [
+        277,
+        448,
+        "line",
+        false
+       ],
+       [
+        414,
+        0,
+        "line",
+        false
+       ]
+      ],
+      [
+       [
+        427,
+        208,
+        "line",
+        false
+       ],
+       [
+        114,
+        208,
+        "line",
+        false
+       ],
+       [
+        111,
+        125,
+        "line",
+        false
+       ],
+       [
+        424,
+        125,
+        "line",
+        false
+       ]
+      ]
+     ],
+     "components": [],
+     "anchors": [
+      [
+       "bottom",
+       268,
+       0
+      ],
+      [
+       "ogonek",
+       511,
+       0
+      ],
+      [
+       "top",
+       268,
+       540
+      ]
+     ]
+    },
+    "adieresis": {
+     "width": 496,
+     "unicodes": [
+      228
+     ],
+     "contours": [],
+     "components": [
+      [
+       "a",
+       [
+        1,
+        0,
+        0,
+        1,
+        0,
+        0
+       ]
+      ],
+      [
+       "dieresis",
+       [
+        1,
+        0,
+        0,
+        1,
+        47,
+        0
+       ]
+      ]
+     ],
+     "anchors": []
+    },
+    "dieresis": {
+     "width": 600,
+     "unicodes": [
+      168
+     ],
+     "contours": [
+      [
+       [
+        349,
+        700,
+        "line",
+        false
+       ],
+       [
+        252,
+        700,
+        "line",
+        false
+       ],
+       [
+        252,
+        601,
+        "line",
+        false
+       ],
+       [
+        349,
+        601,
+        "line",
+        false
+       ]
+      ],
+      [
+       [
+        149,
+        700,
+        "line",
+        false
+       ],
+       [
+        52,
+        700,
+        "line",
+        false
+       ],
+       [
+        52,
+        601,
+        "line",
+        false
+       ],
+       [
+        149,
+        601,
+        "line",
+        false
+       ]
+      ]
+     ],
+     "components": [],
+     "anchors": [
+      [
+       "_top",
+       201,
+       480
+      ],
+      [
+       "top",
+       201,
+       700
+      ]
+     ]
+    },
+    "h": {
+     "width": 532,
+     "unicodes": [
+      104
+     ],
+     "contours": [
+      [
+       [
+        167,
+        286,
+        "line",
+        false
+       ],
+       [
+        167,
+        393,
+        "line",
+        false
+       ],
+       [
+        167,
+        800,
+        "line",
+        false
+       ],
+       [
+        77,
+        800,
+        "line",
+        false
+       ],
+       [
+        77,
+        0,
+        "line",
+        false
+       ],
+       [
+        167,
+        0,
+        "line",
+        false
+       ]
+      ],
+      [
+       [
+        131,
+        384.939709,
+        "line",
+        false
+       ],
+       [
+        167,
+        221.939709,
+        "line",
+        false
+       ],
+       [
+        167,
+        330.939709,
+        null,
+        false
+       ],
+       [
+        203,
+        402,
+        null,
+        false
+       ],
+       [
+        277,
+        402,
+        "curve",
+        true
+       ],
+       [
+        315,
+        402,
+        null,
+        false
+       ],
+       [
+        345,
+        390,
+        null,
+        false
+       ],
+       [
+        365,
+        370,
+        "curve",
+        false
+       ],
+       [
+        365,
+        0,
+        "line",
+        false
+       ],
+       [
+        455,
+        0,
+        "line",
+        false
+       ],
+       [
+        455,
+        423,
+        "line",
+        false
+       ],
+       [
+        425,
+        452,
+        null,
+        false
+       ],
+       [
+        380,
+        490,
+        null,
+        false
+       ],
+       [
+        294,
+        490,
+        "curve",
+        true
+       ],
+       [
+        205,
+        490,
+        null,
+        false
+       ],
+       [
+        170,
+        452,
+        null,
+        false
+       ],
+       [
+        155,
+        384.939709,
+        "curve",
+        false
+       ]
+      ]
+     ],
+     "components": [],
+     "anchors": []
+    },
+    "m": {
+     "width": 760,
+     "unicodes": [
+      109
+     ],
+     "contours": [
+      [
+       [
+        167,
+        286,
+        "line",
+        false
+       ],
+       [
+        149,
+        393,
+        "line",
+        false
+       ],
+       [
+        139,
+        480,
+        "line",
+        false
+       ],
+       [
+        77,
+        480,
+        "line",
+        false
+       ],
+       [
+        77,
+        0,
+        "line",
+        false
+       ],
+       [
+        167,
+        0,
+        "line",
+        false
+       ]
+      ],
+      [
+       [
+        131,
+        409,
+        "line",
+        false
+       ],
+       [
+        167,
+        246,
+        "line",
+        false
+       ],
+       [
+        167,
+        355,
+        null,
+        false
+       ],
+       [
+        203,
+        402,
+        null,
+        false
+       ],
+       [
+        257,
+        402,
+        "curve",
+        true
+       ],
+       [
+        285,
+        402,
+        null,
+        false
+       ],
+       [
+        315,
+        390,
+        null,
+        false
+       ],
+       [
+        335,
+        370,
+        "curve",
+        false
+       ],
+       [
+        335,
+        0,
+        "line",
+        false
+       ],
+       [
+        425,
+        0,
+        "line",
+        false
+       ],
+       [
+        425,
+        423,
+        "line",
+        false
+       ],
+       [
+        395,
+        452,
+        null,
+        false
+       ],
+       [
+        350,
+        490,
+        null,
+        false
+       ],
+       [
+        274,
+        490,
+        "curve",
+        true
+       ],
+       [
+        205,
+        490,
+        null,
+        false
+       ],
+       [
+        170,
+        452,
+        null,
+        false
+       ],
+       [
+        155,
+        409,
+        "curve",
+        false
+       ]
+      ],
+      [
+       [
+        389,
+        409,
+        "line",
+        false
+       ],
+       [
+        425,
+        246,
+        "line",
+        false
+       ],
+       [
+        425,
+        355,
+        null,
+        false
+       ],
+       [
+        461,
+        402,
+        null,
+        false
+       ],
+       [
+        515,
+        402,
+        "curve",
+        true
+       ],
+       [
+        543,
+        402,
+        null,
+        false
+       ],
+       [
+        573,
+        390,
+        null,
+        false
+       ],
+       [
+        593,
+        370,
+        "curve",
+        false
+       ],
+       [
+        593,
+        0,
+        "line",
+        false
+       ],
+       [
+        683,
+        0,
+        "line",
+        false
+       ],
+       [
+        683,
+        423,
+        "line",
+        false
+       ],
+       [
+        653,
+        452,
+        null,
+        false
+       ],
+       [
+        608,
+        490,
+        null,
+        false
+       ],
+       [
+        532,
+        490,
+        "curve",
+        true
+       ],
+       [
+        463,
+        490,
+        null,
+        false
+       ],
+       [
+        428,
+        452,
+        null,
+        false
+       ],
+       [
+        413,
+        409,
+        "curve",
+        false
+       ]
+      ]
+     ],
+     "components": [],
+     "anchors": []
+    },
+    "n": {
+     "width": 528,
+     "unicodes": [
+      110
+     ],
+     "contours": [
+      [
+       [
+        131,
+        409,
+        "line",
+        false
+       ],
+       [
+        167,
+        246,
+        "line",
+        false
+       ],
+       [
+        167,
+        355,
+        null,
+        false
+       ],
+       [
+        203,
+        402,
+        null,
+        false
+       ],
+       [
+        277,
+        402,
+        "curve",
+        true
+       ],
+       [
+        315,
+        402,
+        null,
+        false
+       ],
+       [
+        345,
+        390,
+        null,
+        false
+       ],
+       [
+        365,
+        370,
+        "curve",
+        false
+       ],
+       [
+        365,
+        0,
+        "line",
+        false
+       ],
+       [
+        455,
+        0,
+        "line",
+        false
+       ],
+       [
+        455,
+        423,
+        "line",
+        false
+       ],
+       [
+        425,
+        452,
+        null,
+        false
+       ],
+       [
+        380,
+        490,
+        null,
+        false
+       ],
+       [
+        294,
+        490,
+        "curve",
+        true
+       ],
+       [
+        205,
+        490,
+        null,
+        false
+       ],
+       [
+        170,
+        452,
+        null,
+        false
+       ],
+       [
+        155,
+        409,
+        "curve",
+        false
+       ]
+      ],
+      [
+       [
+        167,
+        286,
+        "line",
+        false
+       ],
+       [
+        149,
+        393,
+        "line",
+        false
+       ],
+       [
+        139,
+        480,
+        "line",
+        false
+       ],
+       [
+        77,
+        480,
+        "line",
+        false
+       ],
+       [
+        77,
+        0,
+        "line",
+        false
+       ],
+       [
+        167,
+        0,
+        "line",
+        false
+       ]
+      ]
+     ],
+     "components": [],
+     "anchors": []
+    }
+   }
+  },
+  "Bold": {
+   "info": {
+    "familyName": "Glyphs Unit Test Sans",
+    "styleName": "Bold",
+    "unitsPerEm": 1000,
+    "ascender": 800,
+    "descender": -200,
+    "xHeight": 490,
+    "capHeight": 700
+   },
+   "order": [
+    "A",
+    "Adieresis",
+    "a",
+    "adieresis",
+    "h",
+    "m",
+    "n",
+    "a.sc",
+    "dieresis",
+    "_part.shoulder",
+    "_part.stem"
+   ],
+   "skipExport": [
+    "_part.shoulder",
+    "_part.stem"
+   ],
+   "kerning": {
+    "public.kern1.A|public.kern2.J": -10,
+    "public.kern1.A|public.kern2.O": -40,
+    "public.kern1.A|public.kern2.T": -80,
+    "public.kern1.A|public.kern2.U": -40,
+    "public.kern1.A|public.kern2.V": -70,
+    "public.kern1.A|public.kern2.Y": -100,
+    "public.kern1.A|public.kern2.o": -30,
+    "public.kern1.A|public.kern2.quote": -60,
+    "public.kern1.A|public.kern2.quoteright": -50,
+    "public.kern1.A|public.kern2.t": -60,
+    "public.kern1.A|public.kern2.u": -30,
+    "public.kern1.A|public.kern2.v": -50,
+    "public.kern1.A|public.kern2.w": -40,
+    "public.kern1.A|public.kern2.y": -40,
+    "public.kern1.B|public.kern2.T": -20,
+    "public.kern1.B|public.kern2.V": -30,
+    "public.kern1.B|public.kern2.Y": -50,
+    "public.kern1.B|public.kern2.v": -10,
+    "public.kern1.B|public.kern2.y": -10,
+    "public.kern1.C|public.kern2.O": -30,
+    "public.kern1.C|public.kern2.o": -10,
+    "public.kern1.C|public.kern2.quoteright": 10,
+    "public.kern1.E|public.kern2.O": -10,
+    "public.kern1.E|public.kern2.V": -10,
+    "public.kern1.E|public.kern2.Y": -20,
+    "public.kern1.F|public.kern2.A": -50,
+    "public.kern1.F|public.kern2.O": -10,
+    "public.kern1.F|public.kern2.a": -20,
+    "public.kern1.F|public.kern2.o": -15,
+    "public.kern1.K|public.kern2.O": -40,
+    "public.kern1.K|public.kern2.a": -20,
+    "public.kern1.K|public.kern2.o": -50,
+    "public.kern1.K|public.kern2.v": -60,
+    "public.kern1.K|public.kern2.y": -50,
+    "public.kern1.L|public.kern2.O": -20,
+    "public.kern1.L|public.kern2.T": -110,
+    "public.kern1.L|public.kern2.U": -20,
+    "public.kern1.L|public.kern2.V": -80,
+    "public.kern1.L|public.kern2.Y": -140,
+    "public.kern1.L|public.kern2.quote": -70,
+    "public.kern1.L|public.kern2.quoteright": -70,
+    "public.kern1.L|public.kern2.t": -20,
+    "public.kern1.L|public.kern2.v": -40,
+    "public.kern1.M|public.kern2.O": -30,
+    "public.kern1.M|public.kern2.T": -50,
+    "public.kern1.M|public.kern2.V": -50,
+    "public.kern1.M|public.kern2.Y": -70,
+    "public.kern1.M|public.kern2.o": -30,
+    "public.kern1.M|public.kern2.t": -40,
+    "public.kern1.M|public.kern2.v": -40,
+    "public.kern1.M|public.kern2.y": -40,
+    "public.kern1.O|public.kern2.A": -40,
+    "public.kern1.O|public.kern2.J": -20,
+    "public.kern1.O|public.kern2.M": -30,
+    "public.kern1.O|public.kern2.T": -40,
+    "public.kern1.O|public.kern2.V": -50,
+    "public.kern1.O|public.kern2.X": -50,
+    "public.kern1.O|public.kern2.Y": -70,
+    "public.kern1.O|public.kern2.Z": -20,
+    "public.kern1.P|public.kern2.A": -50,
+    "public.kern1.P|public.kern2.V": -20,
+    "public.kern1.P|public.kern2.Y": -50,
+    "public.kern1.P|public.kern2.a": -20,
+    "public.kern1.P|public.kern2.o": -20,
+    "public.kern1.R|public.kern2.O": -20,
+    "public.kern1.R|public.kern2.T": -20,
+    "public.kern1.R|public.kern2.U": -10,
+    "public.kern1.R|public.kern2.V": -30,
+    "public.kern1.R|public.kern2.Y": -50,
+    "public.kern1.R|public.kern2.a": -20,
+    "public.kern1.R|public.kern2.o": -20,
+    "public.kern1.R|public.kern2.v": -20,
+    "public.kern1.R|public.kern2.y": -20,
+    "public.kern1.T|public.kern2.A": -80,
+    "public.kern1.T|public.kern2.M": -50,
+    "public.kern1.T|public.kern2.O": -40,
+    "public.kern1.T|public.kern2.S": -20,
+    "public.kern1.T|public.kern2.a": -60,
+    "public.kern1.T|public.kern2.h": -10,
+    "public.kern1.T|public.kern2.n": -20,
+    "public.kern1.T|public.kern2.o": -100,
+    "public.kern1.T|public.kern2.quote": 30,
+    "public.kern1.T|public.kern2.s": -60,
+    "public.kern1.T|public.kern2.v": -20,
+    "public.kern1.T|public.kern2.w": -20,
+    "public.kern1.U|public.kern2.A": -40,
+    "public.kern1.V|public.kern2.A": -70,
+    "public.kern1.V|public.kern2.M": -50,
+    "public.kern1.V|public.kern2.O": -40,
+    "public.kern1.V|public.kern2.S": -20,
+    "public.kern1.V|public.kern2.a": -60,
+    "public.kern1.V|public.kern2.o": -70,
+    "public.kern1.V|public.kern2.quote": 20,
+    "public.kern1.W|public.kern2.o": -40,
+    "public.kern1.W|public.kern2.quote": 20,
+    "public.kern1.X|public.kern2.O": -50,
+    "public.kern1.X|public.kern2.a": -30,
+    "public.kern1.X|public.kern2.o": -50,
+    "public.kern1.Y|public.kern2.A": -100,
+    "public.kern1.Y|public.kern2.M": -70,
+    "public.kern1.Y|public.kern2.O": -70,
+    "public.kern1.Y|public.kern2.a": -100,
+    "public.kern1.Y|public.kern2.o": -120,
+    "public.kern1.Z|public.kern2.O": -20,
+    "public.kern1.Z|public.kern2.a": -10,
+    "public.kern1.Z|public.kern2.o": -20,
+    "public.kern1.Z|public.kern2.u": -20,
+    "public.kern1.a|public.kern2.T": -40,
+    "public.kern1.a|public.kern2.V": -60,
+    "public.kern1.a|public.kern2.X": -20,
+    "public.kern1.a|public.kern2.Y": -120,
+    "public.kern1.a|public.kern2.t": -10,
+    "public.kern1.a|public.kern2.v": -10,
+    "public.kern1.a|public.kern2.y": -10,
+    "public.kern1.c|public.kern2.o": -15,
+    "public.kern1.comma|public.kern2.seven": -110,
+    "public.kern1.comma|public.kern2.space": -30,
+    "public.kern1.comma|public.kern2.zero": -20,
+    "public.kern1.e|public.kern2.T": -100,
+    "public.kern1.e|public.kern2.V": -70,
+    "public.kern1.e|public.kern2.W": -40,
+    "public.kern1.e|public.kern2.X": -30,
+    "public.kern1.e|public.kern2.Y": -120,
+    "public.kern1.e|public.kern2.a": -15,
+    "public.kern1.e|public.kern2.f": -10,
+    "public.kern1.e|public.kern2.quote": 0,
+    "public.kern1.e|public.kern2.v": -20,
+    "public.kern1.e|public.kern2.x": -20,
+    "public.kern1.e|public.kern2.y": -20,
+    "public.kern1.eight|public.kern2.quote": -10,
+    "public.kern1.eight|public.kern2.seven": -20,
+    "public.kern1.f|public.kern2.a": -10,
+    "public.kern1.f|public.kern2.g": -20,
+    "public.kern1.f|public.kern2.o": -10,
+    "public.kern1.f|public.kern2.quote": 40,
+    "public.kern1.f|public.kern2.quoteright": 70,
+    "public.kern1.five|public.kern2.nine": -10,
+    "public.kern1.five|public.kern2.seven": -10,
+    "public.kern1.four|public.kern2.quote": -20,
+    "public.kern1.four|public.kern2.seven": -30,
+    "public.kern1.g|public.kern2.a": -10,
+    "public.kern1.g|public.kern2.o": -10,
+    "public.kern1.g|public.kern2.quote": 20,
+    "public.kern1.g|public.kern2.quoteright": 30,
+    "public.kern1.g|public.kern2.y": 10,
+    "public.kern1.i|public.kern2.quoteright": 60,
+    "public.kern1.j|public.kern2.quoteright": 40,
+    "public.kern1.k|public.kern2.a": -15,
+    "public.kern1.k|public.kern2.o": -25,
+    "public.kern1.k|public.kern2.quoteright": 20,
+    "public.kern1.l|public.kern2.quoteright": 20,
+    "public.kern1.n|public.kern2.T": -30,
+    "public.kern1.n|public.kern2.quote": -20,
+    "public.kern1.n|public.kern2.v": -10,
+    "public.kern1.nine|public.kern2.comma": -20,
+    "public.kern1.nine|public.kern2.seven": -10,
+    "public.kern1.o|public.kern2.A": -30,
+    "public.kern1.o|public.kern2.J": -20,
+    "public.kern1.o|public.kern2.M": -30,
+    "public.kern1.o|public.kern2.T": -100,
+    "public.kern1.o|public.kern2.V": -70,
+    "public.kern1.o|public.kern2.W": -40,
+    "public.kern1.o|public.kern2.X": -50,
+    "public.kern1.o|public.kern2.Y": -120,
+    "public.kern1.o|public.kern2.Z": -10,
+    "public.kern1.o|public.kern2.f": -10,
+    "public.kern1.o|public.kern2.j": -20,
+    "public.kern1.o|public.kern2.quote": -20,
+    "public.kern1.o|public.kern2.quoteright": 0,
+    "public.kern1.o|public.kern2.t": -10,
+    "public.kern1.o|public.kern2.v": -30,
+    "public.kern1.o|public.kern2.x": -35,
+    "public.kern1.o|public.kern2.y": -20,
+    "public.kern1.o|public.kern2.z": -10,
+    "public.kern1.one|public.kern2.quote": -50,
+    "public.kern1.one|public.kern2.seven": -40,
+    "public.kern1.one|public.kern2.zero": -20,
+    "public.kern1.quote|public.kern2.A": -70,
+    "public.kern1.quote|public.kern2.T": 30,
+    "public.kern1.quote|public.kern2.V": 20,
+    "public.kern1.quote|public.kern2.W": 20,
+    "public.kern1.quote|public.kern2.eight": -10,
+    "public.kern1.quote|public.kern2.f": 20,
+    "public.kern1.quote|public.kern2.four": -20,
+    "public.kern1.quote|public.kern2.g": -20,
+    "public.kern1.quote|public.kern2.h": 10,
+    "public.kern1.quote|public.kern2.o": -20,
+    "public.kern1.quote|public.kern2.seven": 20,
+    "public.kern1.quote|public.kern2.six": -20,
+    "public.kern1.quote|public.kern2.t": 20,
+    "public.kern1.quote|public.kern2.zero": -20,
+    "public.kern1.quoteright|public.kern2.A": -70,
+    "public.kern1.quoteright|public.kern2.O": -30,
+    "public.kern1.quoteright|public.kern2.a": -20,
+    "public.kern1.quoteright|public.kern2.g": -40,
+    "public.kern1.quoteright|public.kern2.h": 20,
+    "public.kern1.quoteright|public.kern2.i": 30,
+    "public.kern1.quoteright|public.kern2.j": 20,
+    "public.kern1.quoteright|public.kern2.o": -50,
+    "public.kern1.quoteright|public.kern2.s": -30,
+    "public.kern1.quoteright|public.kern2.t": 10,
+    "public.kern1.r|public.kern2.a": -10,
+    "public.kern1.r|public.kern2.g": -10,
+    "public.kern1.r|public.kern2.o": -5,
+    "public.kern1.r|public.kern2.quoteright": 20,
+    "public.kern1.r|public.kern2.s": -10,
+    "public.kern1.seven|public.kern2.comma": -60,
+    "public.kern1.seven|public.kern2.four": -30,
+    "public.kern1.seven|public.kern2.one": 20,
+    "public.kern1.seven|public.kern2.quote": 20,
+    "public.kern1.seven|public.kern2.six": -20,
+    "public.kern1.six|public.kern2.nine": -20,
+    "public.kern1.six|public.kern2.quote": -20,
+    "public.kern1.six|public.kern2.seven": -20,
+    "public.kern1.t|public.kern2.a": -10,
+    "public.kern1.t|public.kern2.o": -5,
+    "public.kern1.t|public.kern2.quote": 20,
+    "public.kern1.t|public.kern2.quoteright": 30,
+    "public.kern1.three|public.kern2.seven": -30,
+    "public.kern1.two|public.kern2.seven": -20,
+    "public.kern1.v|public.kern2.A": -50,
+    "public.kern1.v|public.kern2.M": -40,
+    "public.kern1.v|public.kern2.T": -20,
+    "public.kern1.v|public.kern2.g": -35,
+    "public.kern1.v|public.kern2.o": -30,
+    "public.kern1.v|public.kern2.s": -25,
+    "public.kern1.w|public.kern2.A": -40,
+    "public.kern1.w|public.kern2.T": -20,
+    "public.kern1.x|public.kern2.o": -35,
+    "public.kern1.y|public.kern2.A": -60,
+    "public.kern1.y|public.kern2.M": -40,
+    "public.kern1.y|public.kern2.comma": -40,
+    "public.kern1.y|public.kern2.g": -30,
+    "public.kern1.y|public.kern2.o": 0,
+    "public.kern1.z|public.kern2.o": -10,
+    "public.kern1.zero|public.kern2.comma": -20,
+    "public.kern1.zero|public.kern2.quote": -20,
+    "public.kern1.zero|public.kern2.two": -10
+   },
+   "groups": {
+    "public.kern1.A": [
+     "A"
+    ],
+    "public.kern1.A.sc": [
+     "a.sc"
+    ],
+    "public.kern1.a": [
+     "a"
+    ],
+    "public.kern1.n": [
+     "n"
+    ],
+    "public.kern2.A": [
+     "A"
+    ],
+    "public.kern2.A.sc": [
+     "a.sc"
+    ],
+    "public.kern2.a": [
+     "a"
+    ],
+    "public.kern2.n": [
+     "n"
+    ]
+   },
+   "glyphs": {
+    "A": {
+     "width": 753,
+     "unicodes": [
+      65
+     ],
+     "contours": [
+      [
+       [
+        733,
+        0,
+        "line",
+        false
+       ],
+       [
+        555,
+        700,
+        "line",
+        false
+       ],
+       [
+        205,
+        700,
+        "line",
+        false
+       ],
+       [
+        20,
+        0,
+        "line",
+        false
+       ],
+       [
+        253,
+        0,
+        "line",
+        false
+       ],
+       [
+        356,
+        470,
+        "line",
+        false
+       ],
+       [
+        385,
+        470,
+        "line",
+        false
+       ],
+       [
+        491,
+        0,
+        "line",
+        false
+       ]
+      ],
+      [
+       [
+        600,
+        268,
+        "line",
+        false
+       ],
+       [
+        162,
+        268,
+        "line",
+        false
+       ],
+       [
+        154,
+        103,
+        "line",
+        false
+       ],
+       [
+        596,
+        103,
+        "line",
+        false
+       ]
+      ]
+     ],
+     "components": [],
+     "anchors": [
+      [
+       "bottom",
+       377,
+       0
+      ],
+      [
+       "ogonek",
+       678,
+       10
+      ],
+      [
+       "top",
+       377,
+       700
+      ]
+     ]
+    },
+    "Adieresis": {
+     "width": 753,
+     "unicodes": [
+      196
+     ],
+     "contours": [],
+     "components": [
+      [
+       "A",
+       [
+        1,
+        0,
+        0,
+        1,
+        0,
+        0
+       ]
+      ],
+      [
+       "dieresis",
+       [
+        1,
+        0,
+        0,
+        1,
+        110,
+        210
+       ]
+      ]
+     ],
+     "anchors": []
+    },
+    "_part.shoulder": {
+     "width": 560,
+     "unicodes": [],
+     "contours": [
+      [
+       [
+        162,
+        401,
+        "line",
+        false
+       ],
+       [
+        250,
+        229,
+        "line",
+        false
+       ],
+       [
+        250,
+        268,
+        null,
+        false
+       ],
+       [
+        259,
+        283,
+        null,
+        false
+       ],
+       [
+        284,
+        283,
+        "curve",
+        true
+       ],
+       [
+        295,
+        283,
+        null,
+        false
+       ],
+       [
+        304,
+        280,
+        null,
+        false
+       ],
+       [
+        310,
+        276,
+        "curve",
+        false
+       ],
+       [
+        310,
+        0,
+        "line",
+        false
+       ],
+       [
+        530,
+        0,
+        "line",
+        false
+       ],
+       [
+        530,
+        448,
+        "line",
+        false
+       ],
+       [
+        490,
+        478,
+        null,
+        false
+       ],
+       [
+        430,
+        501,
+        null,
+        false
+       ],
+       [
+        357,
+        501,
+        "curve",
+        true
+       ],
+       [
+        259,
+        501,
+        null,
+        false
+       ],
+       [
+        209,
+        461,
+        null,
+        false
+       ],
+       [
+        188,
+        401,
+        "curve",
+        false
+       ]
+      ]
+     ],
+     "components": [],
+     "anchors": [
+      [
+       "_connect",
+       250,
+       0
+      ],
+      [
+       "connect",
+       530,
+       0
+      ]
+     ]
+    },
+    "_part.stem": {
+     "width": 600,
+     "unicodes": [],
+     "contours": [
+      [
+       [
+        250,
+        256,
+        "line",
+        false
+       ],
+       [
+        181,
+        385,
+        "line",
+        false
+       ],
+       [
+        162,
+        490,
+        "line",
+        false
+       ],
+       [
+        30,
+        490,
+        "line",
+        false
+       ],
+       [
+        30,
+        0,
+        "line",
+        false
+       ],
+       [
+        250,
+        0,
+        "line",
+        false
+       ]
+      ]
+     ],
+     "components": [],
+     "anchors": [
+      [
+       "connect",
+       250,
+       0
+      ]
+     ]
+    },
+    "a": {
+     "width": 518,
+     "unicodes": [
+      97
+     ],
+     "contours": [
+      [
+       [
+        268,
+        392,
+        "line",
+        false
+       ],
+       [
+        268,
+        153,
+        "line",
+        true
+       ],
+       [
+        268,
+        123,
+        null,
+        false
+       ],
+       [
+        254,
+        113,
+        null,
+        false
+       ],
+       [
+        236,
+        113,
+        "curve",
+        true
+       ],
+       [
+        214,
+        113,
+        null,
+        false
+       ],
+       [
+        205,
+        127,
+        null,
+        false
+       ],
+       [
+        205,
+        143,
+        "curve",
+        true
+       ],
+       [
+        205,
+        155,
+        null,
+        false
+       ],
+       [
+        210,
+        164,
+        null,
+        false
+       ],
+       [
+        218,
+        170,
+        "curve",
+        true
+       ],
+       [
+        233,
+        181,
+        null,
+        false
+       ],
+       [
+        254,
+        182,
+        null,
+        false
+       ],
+       [
+        275,
+        182,
+        "curve",
+        false
+       ],
+       [
+        295,
+        289,
+        "line",
+        false
+       ],
+       [
+        203,
+        289,
+        null,
+        false
+       ],
+       [
+        123,
+        277,
+        null,
+        false
+       ],
+       [
+        72,
+        240,
+        "curve",
+        true
+       ],
+       [
+        40,
+        216,
+        null,
+        false
+       ],
+       [
+        21,
+        182,
+        null,
+        false
+       ],
+       [
+        21,
+        133,
+        "curve",
+        true
+       ],
+       [
+        21,
+        49,
+        null,
+        false
+       ],
+       [
+        75,
+        -8,
+        null,
+        false
+       ],
+       [
+        184,
+        -8,
+        "curve",
+        true
+       ],
+       [
+        250,
+        -8,
+        null,
+        false
+       ],
+       [
+        288,
+        12,
+        null,
+        false
+       ],
+       [
+        310,
+        44,
+        "curve",
+        false
+       ],
+       [
+        320,
+        44,
+        "line",
+        false
+       ],
+       [
+        336,
+        0,
+        "line",
+        false
+       ],
+       [
+        488,
+        0,
+        "line",
+        false
+       ],
+       [
+        488,
+        454,
+        "line",
+        false
+       ],
+       [
+        437,
+        484,
+        null,
+        false
+       ],
+       [
+        354,
+        505,
+        null,
+        false
+       ],
+       [
+        255,
+        505,
+        "curve",
+        true
+       ],
+       [
+        167,
+        505,
+        null,
+        false
+       ],
+       [
+        86,
+        489,
+        null,
+        false
+       ],
+       [
+        25,
+        461,
+        "curve",
+        false
+       ],
+       [
+        56,
+        298,
+        "line",
+        false
+       ],
+       [
+        90,
+        311,
+        null,
+        false
+       ],
+       [
+        134,
+        322,
+        null,
+        false
+       ],
+       [
+        194,
+        322,
+        "curve",
+        true
+       ],
+       [
+        225,
+        322,
+        null,
+        false
+       ],
+       [
+        270,
+        319,
+        null,
+        false
+       ],
+       [
+        308,
+        305,
+        "curve",
+        false
+       ]
+      ]
+     ],
+     "components": [],
+     "anchors": [
+      [
+       "bottom",
+       184,
+       0
+      ],
+      [
+       "ogonek",
+       488,
+       0
+      ],
+      [
+       "top",
+       258,
+       490
+      ]
+     ]
+    },
+    "a.sc": {
+     "width": 613,
+     "unicodes": [],
+     "contours": [
+      [
+       [
+        608,
+        0,
+        "line",
+        false
+       ],
+       [
+        461,
+        552,
+        "line",
+        false
+       ],
+       [
+        158,
+        552,
+        "line",
+        false
+       ],
+       [
+        5,
+        0,
+        "line",
+        false
+       ],
+       [
+        208,
+        0,
+        "line",
+        false
+       ],
+       [
+        289,
+        351,
+        "line",
+        false
+       ],
+       [
+        312,
+        351,
+        "line",
+        false
+       ],
+       [
+        395,
+        0,
+        "line",
+        false
+       ]
+      ],
+      [
+       [
+        498,
+        234,
+        "line",
+        false
+       ],
+       [
+        122,
+        234,
+        "line",
+        false
+       ],
+       [
+        115,
+        65,
+        "line",
+        false
+       ],
+       [
+        495,
+        65,
+        "line",
+        false
+       ]
+      ]
+     ],
+     "components": [],
+     "anchors": [
+      [
+       "bottom",
+       307,
+       0
+      ],
+      [
+       "ogonek",
+       608,
+       0
+      ],
+      [
+       "top",
+       307,
+       552
+      ]
+     ]
+    },
+    "adieresis": {
+     "width": 518,
+     "unicodes": [
+      228
+     ],
+     "contours": [],
+     "components": [
+      [
+       "a",
+       [
+        1,
+        0,
+        0,
+        1,
+        0,
+        0
+       ]
+      ],
+      [
+       "dieresis",
+       [
+        1,
+        0,
+        0,
+        1,
+        -9,
+        0
+       ]
+      ]
+     ],
+     "anchors": []
+    },
+    "dieresis": {
+     "width": 600,
+     "unicodes": [
+      168
+     ],
+     "contours": [
+      [
+       [
+        482,
+        735,
+        "line",
+        false
+       ],
+       [
+        298,
+        735,
+        "line",
+        false
+       ],
+       [
+        298,
+        547,
+        "line",
+        false
+       ],
+       [
+        482,
+        547,
+        "line",
+        false
+       ]
+      ],
+      [
+       [
+        232,
+        735,
+        "line",
+        false
+       ],
+       [
+        48,
+        735,
+        "line",
+        false
+       ],
+       [
+        48,
+        547,
+        "line",
+        false
+       ],
+       [
+        232,
+        547,
+        "line",
+        false
+       ]
+      ]
+     ],
+     "components": [],
+     "anchors": [
+      [
+       "_top",
+       267,
+       490
+      ],
+      [
+       "top",
+       267,
+       740
+      ]
+     ]
+    },
+    "h": {
+     "width": 560,
+     "unicodes": [
+      104
+     ],
+     "contours": [
+      [
+       [
+        250,
+        256,
+        "line",
+        false
+       ],
+       [
+        250,
+        385,
+        "line",
+        false
+       ],
+       [
+        250,
+        800,
+        "line",
+        false
+       ],
+       [
+        30,
+        800,
+        "line",
+        false
+       ],
+       [
+        30,
+        0,
+        "line",
+        false
+       ],
+       [
+        250,
+        0,
+        "line",
+        false
+       ]
+      ],
+      [
+       [
+        162,
+        376.939709,
+        "line",
+        false
+       ],
+       [
+        250,
+        204.939709,
+        "line",
+        false
+       ],
+       [
+        250,
+        254.3658351,
+        null,
+        false
+       ],
+       [
+        259,
+        283,
+        null,
+        false
+       ],
+       [
+        284,
+        283,
+        "curve",
+        true
+       ],
+       [
+        295,
+        283,
+        null,
+        false
+       ],
+       [
+        304,
+        280,
+        null,
+        false
+       ],
+       [
+        310,
+        276,
+        "curve",
+        false
+       ],
+       [
+        310,
+        0,
+        "line",
+        false
+       ],
+       [
+        530,
+        0,
+        "line",
+        false
+       ],
+       [
+        530,
+        448,
+        "line",
+        false
+       ],
+       [
+        490,
+        478,
+        null,
+        false
+       ],
+       [
+        430,
+        501,
+        null,
+        false
+       ],
+       [
+        357,
+        501,
+        "curve",
+        true
+       ],
+       [
+        259,
+        501,
+        null,
+        false
+       ],
+       [
+        209,
+        461,
+        null,
+        false
+       ],
+       [
+        188,
+        376.939709,
+        "curve",
+        false
+       ]
+      ]
+     ],
+     "components": [],
+     "anchors": []
+    },
+    "m": {
+     "width": 820,
+     "unicodes": [
+      109
+     ],
+     "contours": [
+      [
+       [
+        250,
+        256,
+        "line",
+        false
+       ],
+       [
+        181,
+        385,
+        "line",
+        false
+       ],
+       [
+        162,
+        490,
+        "line",
+        false
+       ],
+       [
+        30,
+        490,
+        "line",
+        false
+       ],
+       [
+        30,
+        0,
+        "line",
+        false
+       ],
+       [
+        250,
+        0,
+        "line",
+        false
+       ]
+      ],
+      [
+       [
+        162,
+        401,
+        "line",
+        false
+       ],
+       [
+        250,
+        229,
+        "line",
+        false
+       ],
+       [
+        250,
+        268,
+        null,
+        false
+       ],
+       [
+        259,
+        283,
+        null,
+        false
+       ],
+       [
+        274,
+        283,
+        "curve",
+        true
+       ],
+       [
+        285,
+        283,
+        null,
+        false
+       ],
+       [
+        294,
+        280,
+        null,
+        false
+       ],
+       [
+        300,
+        276,
+        "curve",
+        false
+       ],
+       [
+        300,
+        0,
+        "line",
+        false
+       ],
+       [
+        520,
+        0,
+        "line",
+        false
+       ],
+       [
+        520,
+        448,
+        "line",
+        false
+       ],
+       [
+        480,
+        478,
+        null,
+        false
+       ],
+       [
+        420,
+        501,
+        null,
+        false
+       ],
+       [
+        347,
+        501,
+        "curve",
+        true
+       ],
+       [
+        259,
+        501,
+        null,
+        false
+       ],
+       [
+        209,
+        461,
+        null,
+        false
+       ],
+       [
+        188,
+        401,
+        "curve",
+        false
+       ]
+      ],
+      [
+       [
+        432,
+        401,
+        "line",
+        false
+       ],
+       [
+        520,
+        229,
+        "line",
+        false
+       ],
+       [
+        520,
+        268,
+        null,
+        false
+       ],
+       [
+        529,
+        283,
+        null,
+        false
+       ],
+       [
+        544,
+        283,
+        "curve",
+        true
+       ],
+       [
+        555,
+        283,
+        null,
+        false
+       ],
+       [
+        564,
+        280,
+        null,
+        false
+       ],
+       [
+        570,
+        276,
+        "curve",
+        false
+       ],
+       [
+        570,
+        0,
+        "line",
+        false
+       ],
+       [
+        790,
+        0,
+        "line",
+        false
+       ],
+       [
+        790,
+        448,
+        "line",
+        false
+       ],
+       [
+        750,
+        478,
+        null,
+        false
+       ],
+       [
+        690,
+        501,
+        null,
+        false
+       ],
+       [
+        617,
+        501,
+        "curve",
+        true
+       ],
+       [
+        529,
+        501,
+        null,
+        false
+       ],
+       [
+        479,
+        461,
+        null,
+        false
+       ],
+       [
+        458,
+        401,
+        "curve",
+        false
+       ]
+      ]
+     ],
+     "components": [],
+     "anchors": []
+    },
+    "n": {
+     "width": 560,
+     "unicodes": [
+      110
+     ],
+     "contours": [
+      [
+       [
+        162,
+        401,
+        "line",
+        false
+       ],
+       [
+        250,
+        229,
+        "line",
+        false
+       ],
+       [
+        250,
+        268,
+        null,
+        false
+       ],
+       [
+        259,
+        283,
+        null,
+        false
+       ],
+       [
+        284,
+        283,
+        "curve",
+        true
+       ],
+       [
+        295,
+        283,
+        null,
+        false
+       ],
+       [
+        304,
+        280,
+        null,
+        false
+       ],
+       [
+        310,
+        276,
+        "curve",
+        false
+       ],
+       [
+        310,
+        0,
+        "line",
+        false
+       ],
+       [
+        530,
+        0,
+        "line",
+        false
+       ],
+       [
+        530,
+        448,
+        "line",
+        false
+       ],
+       [
+        490,
+        478,
+        null,
+        false
+       ],
+       [
+        430,
+        501,
+        null,
+        false
+       ],
+       [
+        357,
+        501,
+        "curve",
+        true
+       ],
+       [
+        259,
+        501,
+        null,
+        false
+       ],
+       [
+        209,
+        461,
+        null,
+        false
+       ],
+       [
+        188,
+        401,
+        "curve",
+        false
+       ]
+      ],
+      [
+       [
+        250,
+        256,
+        "line",
+        false
+       ],
+       [
+        181,
+        385,
+        "line",
+        false
+       ],
+       [
+        162,
+        490,
+        "line",
+        false
+       ],
+       [
+        30,
+        490,
+        "line",
+        false
+       ],
+       [
+        30,
+        0,
+        "line",
+        false
+       ],
+       [
+        250,
+        0,
+        "line",
+        false
+       ]
+      ]
+     ],
+     "components": [],
+     "anchors": []
+    }
+   }
+  }
+ }
+}
