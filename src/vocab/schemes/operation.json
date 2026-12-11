@@ -441,7 +441,7 @@
         "generate fonts",
         "export fonts"
       ],
-      "definition": "Write the font's instances as font files. Always proposed first (alwaysPropose).",
+      "definition": "Write the font as a file for another tool. Built as the project command export (not an L0 operation) for .stemma.zip, UFO zip and Glyphs 3 .glyphs; font binaries (OTF, TTF) are planned. Always proposed first (alwaysPropose).",
       "status": "planned",
       "namespace": "font",
       "effects": {
