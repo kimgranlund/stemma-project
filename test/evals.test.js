@@ -23,6 +23,8 @@ test('eval assertions fail when the calls do the wrong thing', async () => {
     { ...byId['rounding-on'], settings: { font: { rounding: { enabled: false } } } },
     { ...byId['node-move-alone'], calls: ['edit moveNodes ids=n7 dx=0 dy=10'] },
     { ...byId['error-unknown-op'], calls: ['edit nudge ids=n2 dx=1 dy=0'] },
+    { ...byId['model-edit-middle'], calls: [{ tool: 'edit', input: { steps: [{ op: 'insertNode', args: { segment: 's7', at: { t: 0.5 } } }], why: 'Add a point' } }] },
+    { ...byId['model-bad-call-teaches'], calls: [{ tool: 'edit', input: { steps: [{ op: 'insertNode', args: { segment: 's7', at: { t: 0.9 } } }], why: 'Add a point' } }] },
   ];
   for (const c of wrong) assert.equal((await runCase(c)).pass, false, `${c.id} should fail with the wrong calls`);
 });

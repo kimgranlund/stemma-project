@@ -99,7 +99,7 @@ export async function runCommand(session, line) {
       return { selected: r.count, reading: r.reading };
     }
     case 'inspect':
-      return t.inspect(rest || '@selection', { full: /--full/.test(rest) });
+      return t.inspect(rest.replace(/(^|\s)--full(?=\s|$)/, '').trim() || '@selection', { full: /(^|\s)--full(\s|$)/.test(rest) });
     case 'measure': {
       const [prop, ref] = tokenize(rest);
       return t.measure(prop, ref ?? '@selection');

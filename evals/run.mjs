@@ -1,5 +1,6 @@
 // Geometric eval runner. Each case is a plain-English request, the reference
-// calls that carry it out (CLI lines, the same tools the agent uses), and
+// calls that carry it out (CLI lines, or model tool calls { tool, input }, the
+// same tools the agent uses), and
 // assertions on the result and on the font afterwards. The assertions check
 // geometry, not call text, so an agent's own translation of the request can be
 // graded against the same case later.
@@ -13,11 +14,26 @@ import { fileURLToPath } from 'node:url';
 import { createSampleFont } from '../src/data/sampleFont.js';
 import { createSession } from '../src/agent/session.js';
 import { runCommand } from '../src/agent/cli.js';
+import { registry } from '../src/ops/index.js';
+import { createModelTools } from '../src/agent/modelTools.js';
 import { checkGlyph } from '../src/core/checks.js';
 import { findPoint, findPath, masterById, pathDirection } from '../src/core/model.js';
 import { measures } from '../src/measure/index.js';
 
 const here = (p) => fileURLToPath(new URL(p, import.meta.url));
+const modelTools = createModelTools(registry);
+
+/**
+ * One call: a CLI line, or a model tool call { tool, input } run through the
+ * same dispatcher the chat agent uses (src/agent/modelTools.js). A tool error
+ * fails the call the way a thrown CLI error does.
+ */
+async function runCall(session, call) {
+  if (typeof call === 'string') return runCommand(session, call);
+  const r = await modelTools.dispatch(session, call.tool, call.input ?? {});
+  if (r.isError) throw new Error(r.content);
+  return JSON.parse(r.content);
+}
 
 export function loadCases(file = here('./geometric.json')) {
   return JSON.parse(readFileSync(file, 'utf8')).cases;
@@ -129,7 +145,7 @@ export async function runCase(c) {
   const startFont = session.font;
   let last = null, error = null;
   for (const line of c.calls) {
-    try { last = await runCommand(session, line); }
+    try { last = await runCall(session, line); }
     catch (err) { error = err; break; }
   }
   const failures = [];

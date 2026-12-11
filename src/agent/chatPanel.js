@@ -1,0 +1,60 @@
+// The chat card: a message log and an input wired to createChat. A line that
+// starts with / or > runs as a CLI command instead of going to the model, so
+// the chat box is also the command line. Every tool call the agent makes shows
+// as its CLI line, so the log reads as a replayable script.
+
+import { createChat } from './chat.js';
+import { runCommand } from './cli.js';
+
+export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl = globalThis.fetch }) {
+  const log = root.querySelector('[data-chat-log]');
+  const form = root.querySelector('form');
+  const input = root.querySelector('textarea');
+  const stopBtn = root.querySelector('[data-chat-stop]');
+  const mode = root.querySelector('[data-chat-mode]');
+  let reply = null;
+
+  function line(cls, text) {
+    const el = document.createElement('div');
+    el.className = `msg ${cls}`;
+    el.textContent = text;
+    log.append(el);
+    log.scrollTop = log.scrollHeight;
+    return el;
+  }
+
+  const chat = createChat({
+    session,
+    onEvent(ev) {
+      if (ev.type === 'delta') { reply ??= line('assistant', ''); reply.textContent += ev.text; }
+      else if (ev.type === 'tool') { reply = null; line(`tool${ev.isError ? ' failed' : ''}`, `> ${ev.cli ?? ev.name}${ev.isError ? `\n${ev.result}` : ''}`); }
+      else if (ev.type === 'step') { reply = null; line(`step${ev.status === 'failed' ? ' failed' : ''}`, ev.label); }
+      else if (ev.type === 'refusal' || ev.type === 'error') { reply = null; line('error', ev.message); }
+      else if (ev.type === 'complete') reply = null;
+    },
+  });
+
+  async function submit() {
+    const text = input.value.trim();
+    if (!text || chat.busy) return;
+    input.value = '';
+    line('user', text);
+    if (/^[/>]/.test(text)) {
+      try { const r = await runCommand(session, text); line('tool', JSON.stringify(r, null, 2)); }
+      catch (err) { line('error', err.message); }
+      return;
+    }
+    root.classList.add('busy');
+    try { await chat.send(text); } finally { root.classList.remove('busy'); reply = null; }
+  }
+
+  form.addEventListener('submit', (e) => { e.preventDefault(); submit(); });
+  input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); } });
+  stopBtn.addEventListener('click', () => chat.stop());
+
+  fetchImpl(statusUrl).then((r) => r.json()).then((s) => {
+    mode.textContent = { live: s.model, replay: `replay · ${s.model}`, 'no-key': 'no API key: commands only' }[s.mode] ?? s.mode;
+  }).catch(() => { mode.textContent = 'gateway offline: commands only'; });
+
+  return chat;
+}

@@ -1,5 +1,5 @@
 {
- "description": "Geometric eval set for the Stemma prototype. Each case is a request, the reference calls (CLI lines) that carry it out, and assertions on the result and the font afterwards. Run with: node evals/run.mjs",
+ "description": "Geometric eval set for the Stemma prototype. Each case is a request, the reference calls (CLI lines, or model tool calls { tool, input } as the chat agent makes them) that carry it out, and assertions on the result and the font afterwards. Run with: node evals/run.mjs",
  "font": "createSampleFont() from src/data/sampleFont.js (n, o, v in Light and Bold)",
  "defaults": {
   "glyph": "n",
@@ -1363,6 +1363,118 @@
     },
     {
      "unchanged": true
+    }
+   ]
+  },
+  {
+   "id": "model-edit-middle",
+   "category": "model",
+   "request": "Add a point in the middle of n's shoulder (as the chat agent's edit tool call).",
+   "calls": [
+    {
+     "tool": "edit",
+     "input": {
+      "steps": [
+       {
+        "op": "insertNode",
+        "args": {
+         "segment": "s7",
+         "at": {
+          "arc": 0.5
+         }
+        }
+       }
+      ],
+      "why": "Add a point in the middle of the shoulder"
+     }
+    }
+   ],
+   "expect": [
+    {
+     "result": "applied",
+     "equals": true
+    },
+    {
+     "nodeCount": "n/Light",
+     "equals": 13
+    },
+    {
+     "nodeCount": "n/Bold",
+     "equals": 13
+    },
+    {
+     "point": "n/Light/n22",
+     "x": 189,
+     "y": 449,
+     "tolerance": 1
+    },
+    {
+     "compatible": true
+    },
+    {
+     "measure": "continuity",
+     "at": "n/Light/n22",
+     "equals": "G1"
+    },
+    {
+     "undo": "Add a point in the middle of the shoulder"
+    }
+   ]
+  },
+  {
+   "id": "model-find-then-inspect",
+   "category": "model",
+   "request": "Find the sharp inside corners, then read them back by their handle (as the chat agent's tool calls).",
+   "calls": [
+    {
+     "tool": "find",
+     "input": {
+      "selector": "all / all >> corner[concave][turnAngle>=80]"
+     }
+    },
+    {
+     "tool": "inspect",
+     "input": {
+      "target": "$c1"
+     }
+    }
+   ],
+   "expect": [
+    {
+     "result": "count",
+     "equals": 4
+    },
+    {
+     "unchanged": true
+    }
+   ]
+  },
+  {
+   "id": "model-bad-call-teaches",
+   "category": "model",
+   "request": "A model call with an argument out of range gets an error that names the range, and nothing changes.",
+   "calls": [
+    {
+     "tool": "edit",
+     "input": {
+      "steps": [
+       {
+        "op": "insertNode",
+        "args": {
+         "segment": "s7",
+         "at": {
+          "t": 1.2
+         }
+        }
+       }
+      ],
+      "why": "Add a point"
+     }
+    }
+   ],
+   "expect": [
+    {
+     "error": "above the maximum 1"
     }
    ]
   }

@@ -24,6 +24,14 @@
       <svg id="stage" xmlns="http://www.w3.org/2000/svg" role="application" aria-label="Glyph editing canvas"></svg>
     </section>
     <aside class="panel">
+      <section class="card chat" id="chat">
+        <h2>Chat <span class="muted small" data-chat-mode></span></h2>
+        <div class="chat-log" data-chat-log aria-live="polite"></div>
+        <form>
+          <textarea rows="2" spellcheck="true" placeholder="Ask the agent, or type / for a command"></textarea>
+          <div class="actions"><button class="primary" type="submit">Send</button><button type="button" data-chat-stop>Stop</button></div>
+        </form>
+      </section>
       <section class="card">
         <h2>Info</h2>
         <div id="info"></div>
