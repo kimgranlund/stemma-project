@@ -6,8 +6,13 @@
 #
 # Needs Settings > Pages > Build and deployment > Source: GitHub Actions.
 #
-# Safety: this workflow runs from main (pull_request_target), so it never runs
-# code from a pull request. It extracts each PR's files with git archive and
+# Pull request events reach it through the Preview request workflow
+# (preview-request.yml, no permissions) and workflow_run, which runs this file
+# from main. pull_request_target is not used: GitHub's default event policy
+# blocks it in public repositories since 2 December 2026.
+#
+# Safety: this workflow runs from main, so it never runs code from a pull
+# request. It extracts each PR's files with git archive and
 # copies them with main's scripts/build-preview.mjs, which refuses symlinks and
 # anything that looks like a key. PR-controlled text reaches the shell only
 # through env variables. Pull requests from forks get no preview.
@@ -17,8 +22,9 @@ name: Previews
 on:
   push:
     branches: [main]
-  pull_request_target:
-    types: [opened, synchronize, reopened, closed]
+  workflow_run:
+    workflows: [Preview request]
+    types: [completed]
   workflow_dispatch:
 
 permissions: {}
@@ -30,7 +36,7 @@ concurrency:
 
 jobs:
   publish:
-    if: github.event_name != 'pull_request_target' || github.event.pull_request.head.repo.full_name == github.repository
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.head_repository.full_name == github.repository
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -103,17 +109,14 @@ jobs:
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
 
       - name: Post or update each pull request's preview comment
-        env:
-          CLOSED_PR: ${{ github.event_name == 'pull_request_target' && github.event.action == 'closed' && github.event.pull_request.number || '' }}
         run: |
           set -euo pipefail
           marker='<!-- stemma-preview -->'
-          upsert() { # number body [update-only]
+          upsert() { # number body
             local id old
             id=$(gh api "repos/$REPO/issues/$1/comments?per_page=100" \
               --jq "[.[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$marker\")))][0].id // empty")
             if [[ -z "$id" ]]; then
-              [[ -n "${3:-}" ]] && return 0
               gh api "repos/$REPO/issues/$1/comments" -f body="$2" > /dev/null
             else
               old=$(gh api "repos/$REPO/issues/comments/$id" --jq .body)
@@ -135,7 +138,3 @@ jobs:
             fi
             upsert "$number" "$body"
           done < results.jsonl
-          if [[ -n "$CLOSED_PR" ]]; then
-            upsert "$CLOSED_PR" "$marker
-          The preview for this pull request was removed when it closed." update-only
-          fi
