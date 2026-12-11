@@ -137,7 +137,8 @@ async function runLive(c, { url }) {
   const send = async (text) => {
     reply = '';
     rec.turnsSent++;
-    const ok = await chat.send(text);
+    // The selection goes with the message as the composer's chip sends it.
+    const ok = await chat.send(text, { context: session.selectionContext()?.note ?? null });
     rec.replies.push(reply.trim());
     return ok;
   };

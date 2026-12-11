@@ -7,6 +7,8 @@
 //   await chat.send('add a point in the middle of the shoulder');
 //
 // Page events (onEvent): { type: 'step' | 'delta' | 'tool' | 'usage' | 'refusal' | 'complete' | 'error', ... }.
+// An error carries a code: stopped (the person pressed Stop), limit, malformed, cut, stream (the gateway or
+// the recording) or failed (anything else); the Problems tab records all but stopped.
 // 'usage' comes once per model call: { model, stopReason, usage }.
 // The history is append-only and changes only when a turn completes: a turn that
 // fails, is refused or is stopped keeps nothing, so the next request is the last
@@ -222,8 +224,12 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
     return last?.startsWith(tag) ? [] : [{ type: 'text', text: text.replace('<skills>', tag) }];
   }
 
-  /** One user turn: call the model, run its tools, repeat until it answers. */
-  async function send(text) {
+  /**
+   * One user turn: call the model, run its tools, repeat until it answers.
+   * context: a note sent just ahead of the request in the same user message, such as the canvas
+   * selection when the message was sent (session.selectionContext()). It stays in the history.
+   */
+  async function send(text, { context = null } = {}) {
     if (typeof text !== 'string' || !text.trim()) throw new Error('The message is empty.');
     // "/ink-traps on the n": the skill's text goes with the request, and the skill is active from the start.
     const slash = readSlash(text, session.skills);
@@ -241,6 +247,7 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
       chat.transcript.push({ tool: 'skill', input: { name: slash.skill.name }, cli: `skill ${slash.skill.name}`, isError: false });
       activate(slash.skill);
     }
+    if (typeof context === 'string' && context.trim()) blocks.push({ type: 'text', text: context });
     if (request) blocks.push({ type: 'text', text: request });
     else blocks.push({ type: 'text', text: `Use the ${slash.skill.name} skill on what is in view.` });
     // A plain request with no blocks stays a string, as before skills.
@@ -257,7 +264,7 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
           const done = labels.length ? `${labels.length} edit${labels.length === 1 ? '' : 's'} applied and kept in undo: ${labels.join('; ')}.` : 'No edits were applied.';
           const note = `${why} ${done}`;
           chat.messages = [...pending, { role: 'assistant', content: [{ type: 'text', text: `(${note})` }] }];
-          emit({ type: 'error', message: note });
+          emit({ type: 'error', code: 'limit', message: note });
           return false;
         };
         if (rounds >= lim.maxRounds) return stopWith(`Stopped after ${lim.maxRounds} model calls without a final answer.`);
@@ -265,7 +272,7 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
           return stopWith(`Stopped: the model asked ${refusals} times in a row for tools the skill ${[...chat.active.keys()].join(' and ')} does not allow.`);
         }
         if (repairs > lim.maxRepairs) {
-          emit({ type: 'error', message: `Stopped after ${repairs} malformed tool calls in a row. Nothing was kept in the chat.` });
+          emit({ type: 'error', code: 'malformed', message: `Stopped after ${repairs} malformed tool calls in a row. Nothing was kept in the chat.` });
           return false;
         }
         rounds++;
@@ -280,7 +287,7 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
           return false;
         }
         if (turn.stopReason === 'max_tokens' && calls.length) {
-          emit({ type: 'error', message: 'The answer was cut off in the middle of a tool call. Nothing was kept in the chat.' });
+          emit({ type: 'error', code: 'cut', message: 'The answer was cut off in the middle of a tool call. Nothing was kept in the chat.' });
           return false;
         }
         if (turn.stopReason === 'pause_turn') {
@@ -312,8 +319,8 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
         return true;
       }
     } catch (err) {
-      if (err?.name === 'AbortError') emit({ type: 'error', message: 'Stopped. Nothing was kept in the chat.' });
-      else emit({ type: 'error', message: String(err?.message ?? err) });
+      if (err?.name === 'AbortError') emit({ type: 'error', code: 'stopped', message: 'Stopped. Nothing was kept in the chat.' });
+      else emit({ type: 'error', code: err instanceof StreamError ? 'stream' : 'failed', message: String(err?.message ?? err), stack: err?.stack });
       return false;
     } finally {
       session.words?.note(null);

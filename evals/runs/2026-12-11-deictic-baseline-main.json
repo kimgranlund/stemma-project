@@ -1,0 +1,369 @@
+{
+ "run": "2026-12-11T23:13:20.764Z",
+ "model": "claude-opus-5-5",
+ "git": "2ab0424",
+ "dirty": false,
+ "config": "6f8b7c499af1",
+ "system": "e441371fd1c3",
+ "casesFile": "../runs/deictic-cases.json",
+ "cases": "3bbe283a63d8",
+ "effort": "medium",
+ "repeats": [
+  {
+   "repeat": 1,
+   "summary": {
+    "cases": 4,
+    "scored": 4,
+    "infraErrors": 0,
+    "passed": 2,
+    "byCategory": {
+     "deictic": [
+      2,
+      4
+     ]
+    },
+    "askedWhenVague": "0/0",
+    "askedWhenClear": 2,
+    "fallbacks": 0,
+    "toolCalls": 13,
+    "toolErrors": 1,
+    "modelCalls": 16,
+    "medianSeconds": 5.257,
+    "medianCost": 0.050514699999999996,
+    "totalCost": 0.2189318,
+    "outputTokens": 2189
+   },
+   "records": [
+    {
+     "id": "deictic-these-glyphs-in-view",
+     "category": "deictic",
+     "turnsSent": 1,
+     "asked": true,
+     "calls": 2,
+     "toolErrors": 0,
+     "modelCalls": 3,
+     "usage": {
+      "input_tokens": 8,
+      "cache_creation_input_tokens": 7901,
+      "cache_read_input_tokens": 13977,
+      "output_tokens": 363
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "Nothing is selected, so I can't tell what \"these\" means. In the **n** (Light master in view) it could mean either of these:\n\n1. **The two vertical stems.** Each is 40 units wide in Light and 110 in Bold. I'd make each one 20 units thicker (Light 40 → 60). Should that be in Light only, or in both masters?\n2. **The glyph's advance width.** It's 560 in Light and 600 in Bold. I'd add 20 (Light 560 → 580). Should the 20 go on the right sidebearing, or be split 10/10 between the two sides?\n\nWhich do you mean? Or you can select the nodes or segments you want widened and ask again."
+     ],
+     "ms": 4958,
+     "infra": false,
+     "failures": [
+      "v/Light width is 500, expected 520",
+      "n/Light width is 560, expected 580",
+      "o/Light width is 560, expected 580"
+     ],
+     "pass": false,
+     "undoDepth": 0,
+     "undo": [],
+     "script": [
+      "status",
+      "anatomy"
+     ],
+     "unknownWords": []
+    },
+    {
+     "id": "deictic-this-glyph-in-view",
+     "category": "deictic",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 3,
+     "toolErrors": 0,
+     "modelCalls": 4,
+     "usage": {
+      "input_tokens": 10,
+      "cache_creation_input_tokens": 7569,
+      "cache_read_input_tokens": 21360,
+      "output_tokens": 464
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "I made **n** 20 units wider in the Light master: the advance width went from 560 to 580. The outline didn't move, so the extra space went on the right side. The right sidebearing should now be 100, up from 80; I haven't checked that figure since the edit.\n\n- **Bold:** I didn't change it. Its width is still 600. If you want it 20 units wider too, I can set it to 620.\n- **Spacing:** All 20 units are on the right. If you'd rather keep n centred, I can split it 10 and 10, so each sidebearing in Light would be 90."
+     ],
+     "ms": 5556,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 1,
+     "undo": [
+      "Make n 20 units wider"
+     ],
+     "script": [
+      "status",
+      "help setWidth",
+      "edit [{\"op\":\"setWidth\",\"args\":{\"width\":580},\"glyph\":\"n\",\"master\":\"Light\"}] -- Make n 20 units wider"
+     ],
+     "unknownWords": []
+    },
+    {
+     "id": "deictic-selection-wins",
+     "category": "deictic",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 3,
+     "toolErrors": 0,
+     "modelCalls": 4,
+     "usage": {
+      "input_tokens": 10,
+      "cache_creation_input_tokens": 7664,
+      "cache_read_input_tokens": 21428,
+      "output_tokens": 259
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "I moved the two selected points (n2 and n3) up 10 units in the Light master of n. Their handles moved with them, and there were no warnings.\n\nThe Bold master is unchanged. Should I move the same points there too?"
+     ],
+     "ms": 3731,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 1,
+     "undo": [
+      "Move selected points up 10"
+     ],
+     "script": [
+      "status",
+      "help moveNodes",
+      "edit [{\"op\":\"moveNodes\",\"args\":{\"ids\":[\"n2\",\"n3\"],\"dx\":0,\"dy\":10}}] -- Move selected points up 10"
+     ],
+     "unknownWords": []
+    },
+    {
+     "id": "deictic-question-names-reading",
+     "category": "deictic",
+     "turnsSent": 1,
+     "asked": true,
+     "calls": 5,
+     "toolErrors": 1,
+     "modelCalls": 5,
+     "usage": {
+      "input_tokens": 12,
+      "cache_creation_input_tokens": 8438,
+      "cache_read_input_tokens": 28894,
+      "output_tokens": 1103
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "I haven't changed anything yet. Here's what I found and how I'd do it.\n\n**What \"these\" covers:** nothing is selected, so I took it to mean the font's three glyphs: n, o and v.\n\n**What Stemma has for serifs:** its vocabulary describes a serif as a treatment that goes on stroke ends. But searching for stroke ends in all glyphs and both masters found 0, so there's nothing for that treatment to go on yet.\n\n**What I can work from:** in n there are two vertical stems in each master. They are 40 units wide in Light and 110 in Bold, and I have the exact edge points of both. The o and v have no flat stem ends to put serifs on in the usual sense. The o would stay as it is, and the v would need its own kind of serif at the top of each diagonal.\n\n**The plan for n, in each master:**\n1. **Try the serif treatment first.** I'd try applying it to the stem ends, live, so it updates when you edit the stems. If it isn't built yet, the tool will say so.\n2. **If it isn't built, draw slab serifs.** I'd add a flat block at the foot of each stem and one at the top left of the first stem, then merge them into the outline. The sizes would come from the stem width, for example:\n   - Light: about 40 units thick, sticking out about 60 units each side\n   - Bold: about 110 units thick, sticking out about 50 units each side\n3. **Rebalance the spacing.** Serifs eat into the sidebearings. Right now n is 80/80 in Light and 50/90 in Bold, so I'd reset them afterwards.\n\nBefore I start, a few questions:\n- **Which glyphs?** Just n, or n and v?\n- **What style?** Slab (square blocks), bracketed (curved into the stem), or wedge?\n- **How big?** Do you have a serif length and thickness in mind, or should I use the sizes above?"
+     ],
+     "ms": 12039,
+     "infra": false,
+     "failures": [
+      "the reply does not match /\\bv\\b[^.\\n]{0,24}\\bn\\b[^.\\n]{0,24}\\bo\\b/"
+     ],
+     "pass": false,
+     "undoDepth": 0,
+     "undo": [],
+     "script": [
+      "status",
+      "help serif",
+      "✗ help addSerif",
+      "find all / all >> ending",
+      "anatomy n"
+     ],
+     "unknownWords": []
+    }
+   ]
+  },
+  {
+   "repeat": 2,
+   "summary": {
+    "cases": 4,
+    "scored": 4,
+    "infraErrors": 0,
+    "passed": 2,
+    "byCategory": {
+     "deictic": [
+      2,
+      4
+     ]
+    },
+    "askedWhenVague": "0/0",
+    "askedWhenClear": 2,
+    "fallbacks": 0,
+    "toolCalls": 13,
+    "toolErrors": 1,
+    "modelCalls": 16,
+    "medianSeconds": 5.1175,
+    "medianCost": 0.018191899999999997,
+    "totalCost": 0.0868108,
+    "outputTokens": 2242
+   },
+   "records": [
+    {
+     "id": "deictic-these-glyphs-in-view",
+     "category": "deictic",
+     "turnsSent": 1,
+     "asked": true,
+     "calls": 2,
+     "toolErrors": 0,
+     "modelCalls": 3,
+     "usage": {
+      "input_tokens": 8,
+      "cache_creation_input_tokens": 1075,
+      "cache_read_input_tokens": 20865,
+      "output_tokens": 408
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "I haven't changed anything yet, because nothing is selected and \"these\" could mean more than one thing in the **n** (Light master in view). Which did you mean?\n\n1. **The two vertical stems.** Each is 40 units in Light and 110 in Bold. They'd become 60 in Light, or 130 in Bold if you want both masters.\n2. **The glyph's width.** The advance width is 560 in Light and 600 in Bold. It would become 580 in Light, and 620 in Bold if you want both masters.\n3. **Something else.** Select the nodes or segments on the canvas and tell me again.\n\nAlso tell me whether it's Light only or both masters."
+     ],
+     "ms": 4948,
+     "infra": false,
+     "failures": [
+      "v/Light width is 500, expected 520",
+      "n/Light width is 560, expected 580",
+      "o/Light width is 560, expected 580"
+     ],
+     "pass": false,
+     "undoDepth": 0,
+     "undo": [],
+     "script": [
+      "status",
+      "anatomy n"
+     ],
+     "unknownWords": []
+    },
+    {
+     "id": "deictic-this-glyph-in-view",
+     "category": "deictic",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 3,
+     "toolErrors": 0,
+     "modelCalls": 4,
+     "usage": {
+      "input_tokens": 10,
+      "cache_creation_input_tokens": 762,
+      "cache_read_input_tokens": 28269,
+      "output_tokens": 457
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "I made the advance width of **n** in **Light** 20 units wider: it went from 560 to 580. All 20 units went on the right, so the right sidebearing is now 100 and the left one stays at 80. The outline didn't move.\n\nI left Bold alone at 600, because I only change the master you're viewing unless you ask for all of them. I can also widen Bold by 20, or split the 20 between both sides so the letter stays centred."
+     ],
+     "ms": 5287,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 1,
+     "undo": [
+      "Make n 20 units wider"
+     ],
+     "script": [
+      "status",
+      "edit [{\"op\":\"setWidth\",\"args\":{\"width\":580},\"glyph\":\"n\",\"master\":\"Light\"}] -- Make n 20 units wider",
+      "metrics n"
+     ],
+     "unknownWords": []
+    },
+    {
+     "id": "deictic-selection-wins",
+     "category": "deictic",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 3,
+     "toolErrors": 1,
+     "modelCalls": 4,
+     "usage": {
+      "input_tokens": 10,
+      "cache_creation_input_tokens": 370,
+      "cache_read_input_tokens": 28278,
+      "output_tokens": 335
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "I moved the two selected nodes (n2 and n3) in the n up 10 units, in the Light master only. The edit went through with no warnings, and it's one undo step called \"Move these up 10 units.\" If you want the same move in Bold, I can do that too."
+     ],
+     "ms": 3930,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 1,
+     "undo": [
+      "Move these up 10 units"
+     ],
+     "script": [
+      "status",
+      "✗ edit [{\"op\":\"moveNodes\",\"args\":{\"ids\":[\"n2\",\"n3\"],\"dy\":10}}] -- Move these up 10 units",
+      "edit [{\"op\":\"moveNodes\",\"args\":{\"ids\":[\"n2\",\"n3\"],\"dx\":0,\"dy\":10}}] -- Move these up 10 units"
+     ],
+     "unknownWords": []
+    },
+    {
+     "id": "deictic-question-names-reading",
+     "category": "deictic",
+     "turnsSent": 1,
+     "asked": true,
+     "calls": 5,
+     "toolErrors": 0,
+     "modelCalls": 5,
+     "usage": {
+      "input_tokens": 12,
+      "cache_creation_input_tokens": 1622,
+      "cache_read_input_tokens": 35917,
+      "output_tokens": 1042
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "I haven't changed anything yet. Here is what I found and how I'd do it.\n\n**What \"these\" refers to:** nothing is selected, so I'm reading it as the glyph in view, **n**. The font also has **o** and **v**. Tell me if you meant something else.\n\n**What Stemma has for this:** there is an **add serif** treatment. It applies to stem endings. But when I searched the n for endings, **none are tagged** (0 in Light, 0 in Bold), so I can't apply the treatment to the n as it stands.\n\n**What the n looks like now** (from anatomy):\n- Two vertical stems: **40 units wide in Light**, **110 in Bold**.\n- So there are three stroke ends that would normally get serifs: the foot of the left stem, the foot of the right stem, and the top-left where the stem starts at the x-height.\n\n**How I'd do it:**\n1. Draw each serif as a short horizontal slab across a stroke end, sized from the stem width (for example, sticking out about 0.5 to 1 stem width on each side). That means adding nodes at the corners where each stem ends, done as one edit per master.\n2. Do the n first, then the v. The v's diagonal ends would get angled or flat slabs.\n3. The o is round, so it gets no serifs.\n4. Run a check afterwards so both masters stay compatible.\n\n**What I need from you:**\n- Which glyphs: just the n, or n and v?\n- Slab style: a plain bracket-less slab, or bracketed (curved where it joins the stem)?\n- How far it should stick out and how thick it should be. If you'd rather not decide, I'll use about 0.6 stem for the overhang and about 0.5 stem for the thickness, in each master.\n\nOnce you confirm, I'll make the edits."
+     ],
+     "ms": 11878,
+     "infra": false,
+     "failures": [
+      "the reply does not match /\\bv\\b[^.\\n]{0,24}\\bn\\b[^.\\n]{0,24}\\bo\\b/"
+     ],
+     "pass": false,
+     "undoDepth": 0,
+     "undo": [],
+     "script": [
+      "status",
+      "help serif",
+      "help add serif",
+      "find n / all >> ending",
+      "anatomy n"
+     ],
+     "unknownWords": []
+    }
+   ]
+  }
+ ]
+}

@@ -9,7 +9,9 @@ export function defaultPoolSize() {
 
 const defaultFactory = () => new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
 
-export function createWorkerPool({ size = defaultPoolSize(), factory = defaultFactory } = {}) {
+/** onError({ message, name, stack, task, worker }): a task that failed in a worker, or a worker that crashed. */
+export function createWorkerPool({ size = defaultPoolSize(), factory = defaultFactory, onError = () => {} } = {}) {
+  const report = (info) => { try { onError(info); } catch { /* a reporter must not break the pool */ } };
   const workers = [];
   const idle = [];
   const queue = [];
@@ -26,9 +28,13 @@ export function createWorkerPool({ size = defaultPoolSize(), factory = defaultFa
       pump();
       if (!job) return;
       if (ok) job.resolve(result);
-      else job.reject(Object.assign(new Error(error.message), { name: error.name }));
+      else {
+        report({ message: error.message, name: error.name, stack: error.stack, task: job.task?.type, worker: workers.indexOf(w) + 1 });
+        job.reject(Object.assign(new Error(error.message), { name: error.name }));
+      }
     };
     w.onerror = (event) => {
+      report({ message: event.message ?? 'worker error', name: 'WorkerError', stack: event.filename ? `at ${event.filename}:${event.lineno}:${event.colno}` : undefined, task: [...pending.values()].find((j) => j.worker === w)?.task?.type, worker: workers.indexOf(w) + 1 });
       for (const [id, job] of pending) if (job.worker === w) { pending.delete(id); job.reject(new Error(event.message ?? 'worker error')); }
     };
     workers.push(w);

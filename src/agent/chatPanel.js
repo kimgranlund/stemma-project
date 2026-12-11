@@ -18,12 +18,14 @@ export const TOOL_LINE_CHARS = 140;
  * storage: where the model and effort pick is kept (default: this page's localStorage).
  */
 /** onSubmit(text): the person sent a message or a command (the decision cards shrink to links then). */
-export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl = globalThis.fetch, transport, status, storage, onSubmit = () => {} }) {
+/** diagnostics: the problems buffer (src/diag/capture.js); failed calls, chat errors and an unreachable gateway go there. */
+export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl = globalThis.fetch, transport, status, storage, onSubmit = () => {}, diagnostics = null }) {
   const log = root.querySelector('[data-chat-log]');
   const form = root.querySelector('form');
   const input = root.querySelector('textarea');
   const stopBtn = root.querySelector('[data-chat-stop]');
   const mode = root.querySelector('[data-chat-mode]');
+  const contextRow = root.querySelector('[data-chat-context]');
   let reply = null;
   // The pick is read once per message, so every model call of one turn uses the same model.
   const settings = createChatSettings({ ...(storage !== undefined ? { storage } : {}), onChange: () => showMode(settings.status) });
@@ -68,10 +70,20 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
         reply.raw += ev.text;
         renderInto(reply, reply.raw);
       }
-      else if (ev.type === 'tool') { reply = null; toolLine(ev); }
+      else if (ev.type === 'tool') {
+        reply = null; toolLine(ev);
+        const at = diagnostics?.chat.tool(ev);
+        if (ev.isError) diagnostics?.record({ source: 'tool', message: ev.result, cli: ev.cli ?? ev.name, ...at });
+      }
       else if (ev.type === 'step') { reply = null; line(`step${ev.status === 'failed' ? ' failed' : ''}`, ev.label); }
-      else if (ev.type === 'refusal' || ev.type === 'error') { reply = null; line('error', ev.message); }
-      else if (ev.type === 'complete') reply = null;
+      else if (ev.type === 'refusal' || ev.type === 'error') {
+        reply = null; line('error', ev.message);
+        diagnostics?.chat.error(ev.message);
+        // Stop is the person's own act, and a refusal is the model's answer: neither is a fault.
+        if (ev.type === 'refusal') diagnostics?.record({ source: 'gateway', level: 'warn', message: ev.message });
+        else if (ev.code !== 'stopped') diagnostics?.record({ source: 'gateway', message: ev.message, stack: ev.stack });
+      }
+      else if (ev.type === 'complete') { if (reply) diagnostics?.chat.reply(reply.raw); reply = null; }
     },
   });
 
@@ -81,18 +93,62 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
     input.value = '';
     onSubmit(text);
     line('user', text);
+    diagnostics?.chat.user(text);
     const word = text.match(/^\/([A-Za-z][\w-]*)/)?.[1]?.toLowerCase();
     if (text.startsWith('>') || (text.startsWith('/') && (!word || COMMANDS.includes(word)))) {
-      try { const r = await runCommand(session, text); line('tool', JSON.stringify(r, null, 2)); }
-      catch (err) { line('error', err.message); }
+      const cli = text.replace(/^[/>]\s*/, '');
+      try {
+        const r = await runCommand(session, text);
+        line('tool', JSON.stringify(r, null, 2));
+        diagnostics?.chat.tool({ cli, isError: false });
+      } catch (err) {
+        line('error', err.message);
+        const at = diagnostics?.chat.tool({ cli, isError: true, result: err.message });
+        diagnostics?.record({ source: 'tool', message: err.message, cli, ...at });
+      }
       return;
     }
     turnPick = settings.pick();
     root.classList.add('busy');
-    try { await chat.send(text); }
+    const attached = session.selectionContext?.() ?? null;
+    // The log says what went with the message, under it.
+    if (attached) line('attached', `with ${attached.label}`);
+    const context = attached?.note ?? null;
+    try { await chat.send(text, { context }); }
     catch (err) { line('error', err.message); }
     finally { root.classList.remove('busy'); reply = null; }
   }
+
+  // The selection as a chip in the composer: it goes with the next message, updates as the
+  // selection changes, and its remove button leaves it out until the selection changes again.
+  let chipKey = null;
+  function showContext() {
+    if (!contextRow) return;
+    const c = session.selectionContext?.() ?? null;
+    const key = c?.label ?? '';
+    if (key === chipKey) return;
+    chipKey = key;
+    contextRow.replaceChildren();
+    contextRow.hidden = !c;
+    if (!c) return;
+    const chip = document.createElement('span');
+    chip.className = 'context-chip';
+    const label = document.createElement('span');
+    label.className = 'context-label';
+    label.textContent = c.label;
+    label.title = 'Sent with your next message';
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'context-remove';
+    remove.setAttribute('aria-label', `Remove "${c.label}" from the message`);
+    remove.title = 'Leave the selection out of the message';
+    remove.textContent = '×';
+    remove.addEventListener('click', () => { session.canvas.setSelectionInChat(false); input.focus(); });
+    chip.append(label, remove);
+    contextRow.append(chip);
+  }
+  if (session.subscribe) session.subscribe((why) => { if (why !== 'preview') showContext(); });
+  showContext();
 
   form.addEventListener('submit', (e) => { e.preventDefault(); submit(); });
   input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); } });
@@ -112,7 +168,10 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
     showMode(s);
   }
   if (status) useStatus(status);
-  else fetchImpl(statusUrl).then((r) => r.json()).then(useStatus).catch(() => { mode.textContent = 'gateway offline: commands only'; });
+  else fetchImpl(statusUrl).then((r) => r.json()).then(useStatus).catch((err) => {
+    mode.textContent = 'gateway offline: commands only';
+    diagnostics?.record({ source: 'gateway', level: 'warn', message: `The model gateway is not reachable (${err?.message ?? err}): the chat runs commands only.` });
+  });
 
   return chat;
 }
