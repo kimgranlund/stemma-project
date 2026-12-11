@@ -12,7 +12,8 @@ import { renderInto } from './markdown.js';
  * status: a known { mode, model, label } instead of asking the gateway, as the
  * static previews do (they have no gateway).
  */
-export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl = globalThis.fetch, transport, status }) {
+/** onSubmit(text): the person sent a message or a command (the decision cards shrink to links then). */
+export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl = globalThis.fetch, transport, status, onSubmit = () => {} }) {
   const log = root.querySelector('[data-chat-log]');
   const form = root.querySelector('form');
   const input = root.querySelector('textarea');
@@ -51,6 +52,7 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
     const text = input.value.trim();
     if (!text || chat.busy) return;
     input.value = '';
+    onSubmit(text);
     line('user', text);
     if (/^[/>]/.test(text)) {
       try { const r = await runCommand(session, text); line('tool', JSON.stringify(r, null, 2)); }

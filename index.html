@@ -8,61 +8,97 @@
 <link rel="stylesheet" href="src/app.css">
 </head>
 <body>
+  <!-- The screen layout Kim chose on 11 December 2026 (docs/design/screen-layout.md):
+       a 44 px header over three columns, the rail and its pane, the canvas, and the right pane. -->
   <header class="bar">
     <span id="file-controls" class="file-controls"></span>
-    <label>Glyph <select id="glyph-picker"></select></label>
-    <label>Master <select id="master-picker"></select></label>
-    <label class="toggle" title="Opt-in: drags, nudges and node edits apply to every master at once"><input id="all-masters" type="checkbox"> All masters</label>
-    <button id="fit" type="button" title="Fit the glyph in the window">Fit</button>
-    <button id="undo" type="button" title="Undo (Cmd-Z)">Undo</button>
-    <button id="redo" type="button" title="Redo (Cmd-Shift-Z)">Redo</button>
+    <span id="project-name" class="project-name" title="The open font"></span>
     <span class="spacer"></span>
-    <span id="status" class="status" aria-live="polite"></span>
+    <button id="undo" type="button" class="icon-btn" title="Undo (Cmd-Z)" aria-label="Undo">↶</button>
+    <button id="redo" type="button" class="icon-btn" title="Redo (Cmd-Shift-Z)" aria-label="Redo">↷</button>
   </header>
-  <main class="layout">
-    <section class="canvas-wrap">
-      <svg id="stage" xmlns="http://www.w3.org/2000/svg" role="application" aria-label="Glyph editing canvas"></svg>
-    </section>
-    <aside class="panel">
-      <section class="card chat" id="chat">
-        <h2>Chat <span class="muted small" data-chat-mode></span></h2>
-        <div class="chat-log" data-chat-log aria-live="polite"></div>
-        <form>
-          <textarea rows="2" spellcheck="true" placeholder="Ask the agent, or type / for a command"></textarea>
-          <div class="actions"><button class="primary" type="submit">Send</button><button type="button" data-chat-stop>Stop</button></div>
-        </form>
-      </section>
-      <section class="card">
-        <h2>Info</h2>
+  <main class="layout" id="layout">
+    <nav class="rail" aria-label="Panes">
+      <button type="button" data-rail="glyphs" aria-controls="left-pane" aria-expanded="false" title="Glyphs"><span aria-hidden="true">Aa</span><span class="rail-label">Glyphs</span></button>
+      <button type="button" data-rail="layers" aria-controls="left-pane" aria-expanded="false" title="Layers: masters, paths and live treatments"><span aria-hidden="true">≡</span><span class="rail-label">Layers</span></button>
+      <button type="button" data-rail="selection" aria-controls="left-pane" aria-expanded="false" title="Selection: how to select and edit"><span aria-hidden="true">◇</span><span class="rail-label">Selection</span></button>
+      <button type="button" data-rail="find" aria-controls="left-pane" aria-expanded="false" title="Find: selectors and commands"><span aria-hidden="true">⌕</span><span class="rail-label">Find</span></button>
+    </nav>
+    <aside class="left-pane" id="left-pane" aria-label="Left pane" hidden>
+      <div class="pane-body">
+        <section class="pane" data-pane="glyphs" aria-label="Glyphs" hidden>
+          <h2>Glyphs</h2>
+          <div id="glyph-list" class="glyph-list"></div>
+        </section>
+        <section class="pane" data-pane="layers" aria-label="Layers" hidden>
+          <h2>Layers</h2>
+          <div id="layers"></div>
+        </section>
+        <section class="pane" data-pane="selection" aria-label="Selection" hidden>
+          <h2>Selection</h2>
+          <p class="muted small">The selection's numbers are pinned at the foot of this pane. Type a coordinate to move the point.</p>
+          <ul class="keys small">
+            <li>Drag a node: move it with its handles. Option: handles stay. Shift: 0/45/90°.</li>
+            <li>Drag a handle: smooth nodes keep the opposite handle collinear. Option: length only. Ctrl-Option: mirror.</li>
+            <li>Option-drag a curve: change fullness. Option-click a line: make it a curve.</li>
+            <li>Double-click a node: corner/smooth. Shift-double-click: super-smooth (G2).</li>
+            <li>Arrows nudge 1, Shift 10, Cmd 100. Tab: next node. Delete: delete and refit.</li>
+            <li>Cmd-Z undo. Cmd-Shift-R correct direction. Opt-Cmd-P balance handles. Ctrl- or Cmd-scroll zooms, scroll pans, Space-drag pans.</li>
+          </ul>
+        </section>
+        <section class="pane" data-pane="find" aria-label="Find" hidden>
+          <h2>Find</h2>
+          <form id="cli">
+            <input id="cli-input" autocomplete="off" spellcheck="false" aria-label="Command" placeholder="find all / all &gt;&gt; corner[concave][turnAngle&gt;=80]">
+          </form>
+          <div class="examples" id="examples"></div>
+          <pre id="cli-out" class="out"></pre>
+        </section>
+      </div>
+      <section class="pane-foot" aria-label="Selection numbers">
         <div id="info"></div>
       </section>
-      <section class="card">
-        <h2>Command</h2>
-        <form id="cli">
-          <input id="cli-input" autocomplete="off" spellcheck="false" placeholder="find all / all &gt;&gt; corner[concave][turnAngle&gt;=80]">
-        </form>
-        <div class="examples" id="examples"></div>
-        <pre id="cli-out" class="out"></pre>
+      <div class="resizer" data-resize="left" role="separator" tabindex="0" aria-label="Resize the left pane" aria-orientation="vertical"></div>
+    </aside>
+    <section class="canvas-wrap" id="canvas-wrap">
+      <svg id="stage" xmlns="http://www.w3.org/2000/svg" role="application" aria-label="Glyph editing canvas"></svg>
+      <div id="status" class="status" aria-live="polite"></div>
+      <div class="axis-bar" role="toolbar" aria-label="Masters">
+        <span id="master-axis" class="segmented" role="group" aria-label="Master"></span>
+        <label class="toggle" title="Opt-in: drags, nudges and node edits apply to every master at once"><input id="all-masters" type="checkbox"> All masters</label>
+        <button id="fit" type="button" title="Fit the glyph in the window">Fit</button>
+      </div>
+    </section>
+    <aside class="right-pane" id="right-pane" aria-label="Agent">
+      <div class="resizer" data-resize="right" role="separator" tabindex="0" aria-label="Resize the right pane" aria-orientation="vertical"></div>
+      <div class="tabs" role="tablist" aria-label="Agent">
+        <button type="button" role="tab" id="tab-chat" data-tab="chat" aria-controls="panel-chat" aria-selected="true">Chat <span class="badge dot" data-badge="chat" hidden></span></button>
+        <button type="button" role="tab" id="tab-decisions" data-tab="decisions" aria-controls="panel-decisions" aria-selected="false" tabindex="-1">Decisions <span class="badge" data-badge="decisions" hidden></span></button>
+        <button type="button" role="tab" id="tab-changes" data-tab="changes" aria-controls="panel-changes" aria-selected="false" tabindex="-1">Changes</button>
+      </div>
+      <section class="tab-panel chat" id="panel-chat" role="tabpanel" aria-labelledby="tab-chat">
+        <div id="chat" class="chat-card">
+          <div class="chat-head muted small" data-chat-mode></div>
+          <div class="chat-log" data-chat-log aria-live="polite"></div>
+          <div class="open-chips" data-open-chips></div>
+          <form>
+            <textarea rows="2" spellcheck="true" aria-label="Message the agent" placeholder="Ask the agent, or type / for a command"></textarea>
+            <div class="actions"><button class="primary" type="submit">Send</button><button type="button" data-chat-stop>Stop</button></div>
+          </form>
+        </div>
       </section>
-      <section class="card">
-        <h2>Proposals</h2>
-        <div id="proposals"><p class="muted">None open. Edits apply directly with undo; edits over 20 glyphs, or with --propose, wait here for Accept.</p></div>
+      <section class="tab-panel" id="panel-decisions" role="tabpanel" aria-labelledby="tab-decisions" hidden>
+        <div id="proposals"></div>
       </section>
-      <section class="card">
+      <section class="tab-panel" id="panel-changes" role="tabpanel" aria-labelledby="tab-changes" hidden>
+        <h2>Undo steps</h2>
+        <ol id="undo-list" class="undo-list small" reversed></ol>
+        <h2>Script</h2>
+        <p class="muted small">The agent's tool calls as commands: a chat replays as a script.</p>
+        <pre id="script" class="out small"></pre>
         <h2>Step log</h2>
         <p class="muted small">Canvas gestures and agent edits produce the same { op, args } steps.</p>
         <pre id="log" class="out small"></pre>
-      </section>
-      <section class="card">
-        <h2>Keys</h2>
-        <ul class="keys small">
-          <li>Drag a node: move it with its handles. Option: handles stay. Shift: 0/45/90°.</li>
-          <li>Drag a handle: smooth nodes keep the opposite handle collinear. Option: length only. Ctrl-Option: mirror.</li>
-          <li>Option-drag a curve: change fullness. Option-click a line: make it a curve.</li>
-          <li>Double-click a node: corner/smooth. Shift-double-click: super-smooth (G2).</li>
-          <li>Arrows nudge 1, Shift 10, Cmd 100. Tab: next node. Delete: delete and refit.</li>
-          <li>Cmd-Z undo. Cmd-Shift-R correct direction. Opt-Cmd-P balance handles. Ctrl- or Cmd-scroll zooms, scroll pans, Space-drag pans.</li>
-        </ul>
       </section>
     </aside>
   </main>
