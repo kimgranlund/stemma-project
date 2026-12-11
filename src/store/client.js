@@ -59,6 +59,7 @@ export function createStoreClient({ factory = () => new Worker(new URL('./storeW
     exportFile: (args) => call('exportFile', args),
     readFiles: (args) => call('readFiles', args),
     importZip: (args) => call('importZip', args),
+    importGlyphs: (args) => call('importGlyphs', args),
     importFiles: (args) => call('importFiles', args),
     syncLinked: (args) => call('syncLinked', args),
     /** true once the browser agreed to keep the data; false means it may be evicted. */

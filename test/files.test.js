@@ -3,8 +3,6 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { createMemoryFS } from '../src/store/fs.js';
-import { createProjectStore } from '../src/store/store.js';
-import { createFileService } from '../src/store/files.js';
 import { unzipTree } from '../src/store/zip.js';
 import { ensureGlyphIds } from '../src/store/project.js';
 import { createSampleFont } from '../src/data/sampleFont.js';
@@ -12,15 +10,7 @@ import { createSession } from '../src/agent/session.js';
 import { runCommand } from '../src/agent/cli.js';
 import { createModelTools } from '../src/agent/modelTools.js';
 import { registry } from '../src/ops/index.js';
-
-export function setup({ rootFS = createMemoryFS(), clock = 1765465200000 } = {}) {
-  const store = createProjectStore(rootFS);
-  const session = createSession({ font: createSampleFont(), glyph: 'n' });
-  const downloads = [];
-  let t = clock;
-  const files = createFileService({ store, session, download: (bytes, fileName) => downloads.push({ bytes, fileName }), now: () => (t += 1000), newSessionId: () => 'test0001' });
-  return { store, session, files, downloads, rootFS, run: (line) => runCommand(session, line) };
-}
+import { setup } from './support/files.js';
 
 const geometry = (font) => JSON.stringify(Object.fromEntries(Object.entries(font.glyphs).map(([n, g]) => [n, Object.fromEntries(Object.entries(g.layers).map(([m, l]) => [m, { w: l.width, paths: l.paths }]))])));
 

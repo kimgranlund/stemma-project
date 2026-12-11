@@ -5,7 +5,7 @@
 // use, so a header Save and a typed "save" share their history.
 //
 //   Save            to this browser (OPFS); also syncs the linked folder. Cmd-S.
-//   Open            projects saved in this browser, a folder, a .stemma.zip, (Chromium) link a folder
+//   Open            projects saved in this browser, a folder, a .stemma.zip, a .glyphs file, (Chromium) link a folder
 //   Export          .stemma.zip, UFO zip, .glyphs; a click here is the person's own act, so it downloads now
 //
 // The markup hangs off data-act hooks, so the header can be restyled or moved
@@ -29,6 +29,7 @@ export function mountFileControls({ session, el, onStatus = () => {}, onOpened =
         <div data-act="projects" class="menu-group"></div>
         <button type="button" role="menuitem" data-act="open-folder" title="Open a .stemma folder, a designspace folder or UFOs">Open folder…</button>
         <button type="button" role="menuitem" data-act="open-zip" title="Open a .stemma.zip">Open .stemma.zip…</button>
+        <button type="button" role="menuitem" data-act="open-glyphs" title="Import a Glyphs 3 .glyphs file as a new project">Import .glyphs…</button>
         ${canLink ? '<button type="button" role="menuitem" data-act="link" title="Keep a copy of the project in a folder on disk; every save updates it">Link a folder for saving…</button>' : ''}
         <hr>
         <div class="menu-label muted small">Export</div>
@@ -37,6 +38,7 @@ export function mountFileControls({ session, el, onStatus = () => {}, onOpened =
     </details>
     <span class="save-state muted small" data-act="save-state" aria-live="polite"></span>
     <input type="file" data-act="zip-input" accept=".zip,application/zip" hidden>
+    <input type="file" data-act="glyphs-input" accept=".glyphs" hidden>
     <input type="file" data-act="dir-input" webkitdirectory multiple hidden>`;
   const q = (act) => el.querySelector(`[data-act="${act}"]`);
   const closeMenus = () => { for (const d of el.querySelectorAll('details.menu')) d.open = false; };
@@ -117,6 +119,12 @@ export function mountFileControls({ session, el, onStatus = () => {}, onOpened =
   q('zip-input').onchange = async (e) => {
     const f = e.target.files[0];
     if (f) await run(async () => files.openZip({ bytes: new Uint8Array(await f.arrayBuffer()), name: f.name, discard: true }), openedMsg);
+    e.target.value = '';
+  };
+  q('open-glyphs').onclick = () => { closeMenus(); if (confirmDiscard()) q('glyphs-input').click(); };
+  q('glyphs-input').onchange = async (e) => {
+    const f = e.target.files[0];
+    if (f) await run(async () => files.openGlyphs({ bytes: new Uint8Array(await f.arrayBuffer()), name: f.name, discard: true }), openedMsg);
     e.target.value = '';
   };
   if (canLink) q('link').onclick = () => run(async () => files.link(await window.showDirectoryPicker({ id: 'stemma', mode: 'readwrite' })), savedMsg);

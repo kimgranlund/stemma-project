@@ -26,6 +26,7 @@ import { ulid } from './paths.js';
 export const EXPORT_FORMATS = Object.freeze({
   zip: { label: '.stemma.zip', summary: 'the whole project folder as one file (cache left out); opens in Stemma' },
   ufo: { label: 'UFO zip', summary: 'the designspace and one UFO 3 per master, for fontmake, RoboFont, FontLab or Glyphs (via glyphsLib)' },
+  glyphs: { label: '.glyphs (Glyphs 3)', summary: 'one Glyphs 3 file with every master; live treatments are drawn in; Stemma ids, anatomy tags and background layers stay behind' },
 });
 
 export function createFileService({ store, session, download = () => {}, now = () => Date.now(), newSessionId = () => globalThis.crypto.randomUUID().slice(0, 8) }) {
@@ -124,6 +125,13 @@ export function createFileService({ store, session, download = () => {}, now = (
     return opened(r, `${name ?? 'a folder'}${linkedTo ? ' (linked)' : ' (copied into a new project)'}`, { linkedTo });
   }
 
+  /** A Glyphs 3 .glyphs file, converted into a new project. */
+  async function openGlyphs({ bytes, name = 'Font.glyphs', discard = false }) {
+    refuseUnsaved(discard, 'open');
+    const r = await opened(await store.importGlyphs({ bytes, fileName: name }), name);
+    return r;
+  }
+
   async function openZip({ bytes, name = 'a zip', discard = false }) {
     refuseUnsaved(discard, 'open');
     return opened(await store.importZip({ bytes }), name);
@@ -153,10 +161,10 @@ export function createFileService({ store, session, download = () => {}, now = (
   /** Save if needed, build the file, hand it to the person. */
   async function writeExport(format) {
     if (!projectId() || dirty()) await save();
-    const { bytes, fileName, files } = await store.exportFile({ projectId: projectId(), format });
+    const { bytes, fileName, files, notes } = await store.exportFile({ projectId: projectId(), format });
     await download(bytes, fileName);
     session.state.log.push({ tool: 'export', format, fileName });
-    return { exported: fileName, format, bytes: bytes.length, ...(files != null ? { files } : {}) };
+    return { exported: fileName, format, bytes: bytes.length, ...(files != null ? { files } : {}), ...(notes?.length ? { written: notes } : {}) };
   }
 
   /**
@@ -282,7 +290,7 @@ export function createFileService({ store, session, download = () => {}, now = (
   }
 
   const api = {
-    save, list, open, checkpoint, checkpoints, restore, openFiles, openZip, link, export: exportFont, accept, dirty, pendingHistory, formats, hooks,
+    save, list, open, checkpoint, checkpoints, restore, openFiles, openZip, openGlyphs, link, export: exportFont, accept, dirty, pendingHistory, formats, hooks,
     get linked() { return linked; },
     get projectId() { return projectId(); },
     /** Mark the current revision as saved (a font loaded from elsewhere). */
