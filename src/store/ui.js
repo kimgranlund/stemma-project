@@ -100,6 +100,8 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
   const showState = () => {
     const where = files.linked ? ` · linked to ${files.linked.name}` : '';
     q('save-state').textContent = files.projectId ? (files.dirty() ? `Unsaved changes${where}` : `Saved${where}`) : (files.dirty() ? 'Not saved yet' : '');
+    // The dot beside the word: saved, unsaved or never saved (styled in app.css).
+    q('save-state').dataset.state = files.projectId ? (files.dirty() ? 'unsaved' : 'saved') : (files.dirty() ? 'new' : 'none');
   };
   session.subscribe((why) => { if (why !== 'preview') showState(); });
   q('open-folder').onclick = async () => {

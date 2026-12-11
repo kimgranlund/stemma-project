@@ -12,7 +12,7 @@ No build step and no dependencies. You need Node 22 or later.
 npm start          # http://localhost:5173, with the chat live if ANTHROPIC_API_KEY is set
 npm start -- --replay gateway/replay   # the chat replays the recorded live run: no key, no network
 node scripts/chat-run.mjs "request" ...   # chat requests headlessly through the gateway; prints every tool call
-npm test           # 390 unit tests (node:test)
+npm test           # 399 unit tests (node:test)
 npm run validate   # vocabulary checks
 npm run eval       # 124 geometric eval cases (evals/geometric.json)
 node evals/agent-run.mjs --reference   # the agent request set: every case solvable, none vacuous (no key)
@@ -22,6 +22,16 @@ npm run kb-coverage   # which operations link to the prototype's sourced ontolog
 ```
 
 `scripts/browser-smoke.cjs` drives the page in Chromium with Playwright (not a dependency), runs a find in real workers, drags a node and a handle, and times a 500-node glyph against the 4 ms frame budget. The drag is a real mouse drag of 20 selected nodes, and each frame counts the whole main-thread cost: the pointermove handler (build the step, run `moveNodes` through the registry, hand over the preview) plus the render. It fails when the median drag frame or the median pan render goes over 4 ms, or when the drag does not commit as one undo step. On the cloud test machine a drag frame takes about 3 ms (0.7 ms pointermove, 2.2 ms render) and a pan 0.1 ms.
+
+`scripts/layout-smoke.cjs` checks the screen layout in the light and the dark theme: the rail and its pane, the pane resizers by pointer and keyboard, canvas sizes at four window widths, a decision card from arrival to Undo, and 4.5:1 contrast for every visible piece of text.
+
+## The screen
+
+![Stemma's screen: the rail and the Glyphs pane on the left, the n on the canvas with the master axis below it, and the chat on the right with a decision card](docs/screen.png)
+
+The layout Kim chose in the screens exploration (11 December 2026). The **header** carries the file menu under the Stemma name (Save, Open, Export), the font's name, a Saved dot, and Undo and Redo. The **rail** on the left opens one pane at a time: Glyphs, Layers (masters, paths, live treatments), Selection (the keys) and Find (the command line). The selection's numbers are pinned at the foot of that pane, with the same point in the other masters; type a coordinate to move it. The **master axis** floats at the bottom of the canvas. The **right pane** has three tabs: Chat, Decisions (open proposals and exports, with a count) and Changes (the undo steps, the chat's tool calls as a script, and the step log). Both panes resize from their inner edge, and the layout is remembered.
+
+A decision (a proposal or an export) arrives in the chat as a full card. Once you send anything else it shrinks to a one-line link, with an "1 open" chip above the input, and once answered it reads "Decided: …" with Undo. Scenes, split view, ⌘K, canvas threads and agent annotations come next; the spec, what is built and what is not are in [screen layout](docs/design/screen-layout.md).
 
 In the page, `window.stemma` exposes the agent surface: `await stemma.tools.find('all / all >> corner[concave][turnAngle>=80]')`, or `await stemma.run('edit insertNode segment=s7 at.arc=0.5')`.
 
@@ -146,7 +156,7 @@ Atlas.stemma/
 
 ![The chat replaying a turn: the agent adds a point in the middle of the n's shoulder with one edit call](docs/chat.png)
 
-The **Chat** card at the top of the panel talks to Claude. A line that starts with `/` or `>` runs as a command instead, so the chat box is also the command line.
+The **Chat** tab in the right pane talks to Claude. A line that starts with `/` or `>` runs as a command instead, so the chat box is also the command line.
 
 - **The page runs the tools; the gateway holds the key.** `npm start` also serves a model gateway at `/api/messages`. The page sends only the conversation. The gateway (`gateway/`) adds the model (`claude-opus-5-5`), the system prompt (`gateway/system.md`), the tool list and the request settings (`gateway/config.json`), and streams the answer back. Each tool call runs in the page against the same session the canvas uses, so a chat edit is the same registry operation as a drag, with the same undo.
 - **Thirteen tools, from the registry.** The model sees `context`, `find`, `inspect`, `measure`, `anatomy`, `edit`, `draw`, `apply`, `check`, `commit`, `history`, `describe` and `project` (`src/agent/modelTools.js`). `edit`'s operation list is the registry's, so a new operation reaches the model with no extra code. A bad call comes back as a teaching error the model can fix.
@@ -182,7 +192,7 @@ A preview is the same app with no gateway and no key: the chat replays the recor
 
 ## Design docs
 
-The eight design documents behind this prototype are in `docs/design/`, each with its dated decisions: the [Glyphs study](docs/design/glyphs-study.md), the [Bezier editor spec](docs/design/bezier-editor-spec.md), the [lexicon, taxonomy and ontology](docs/design/lexicon-taxonomy-ontology.md), the [agent tool API](docs/design/agent-tool-api.md), [the .stemma project folder](docs/design/stemma-project-folder.md), [the model gateway](docs/design/model-gateway.md), [glyph creation](docs/design/glyph-creation.md) and [agent evals](docs/design/agent-evals.md).
+The nine design documents behind this prototype are in `docs/design/`, each with its dated decisions: the [Glyphs study](docs/design/glyphs-study.md), the [Bezier editor spec](docs/design/bezier-editor-spec.md), the [lexicon, taxonomy and ontology](docs/design/lexicon-taxonomy-ontology.md), the [agent tool API](docs/design/agent-tool-api.md), [the .stemma project folder](docs/design/stemma-project-folder.md), [the model gateway](docs/design/model-gateway.md), [glyph creation](docs/design/glyph-creation.md), [agent evals](docs/design/agent-evals.md) and the [screen layout](docs/design/screen-layout.md).
 
 ## Not in this prototype yet
 
