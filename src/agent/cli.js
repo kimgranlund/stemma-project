@@ -11,6 +11,7 @@
 //   accept            reject            accept $p2 --glyphs n,o
 //   masters all       masters current   (gestures move every master, or only the current one)
 //   undo  redo  history  status  check  help [name]  define <word>  select <selector>
+//   words             words all         (the unknown-word queue)
 //   apply inkTrap $c1 --depth 0.5stem --shape round      apply inkTrap 'all / all >> corner[concave][sharp]'
 //   apply inkTrap $c1 depth=30 aperture=20 --bake --propose
 //   save              projects          open Atlas [--discard]          (the browser's project store)
@@ -209,7 +210,12 @@ export async function runCommand(session, line) {
       const propose = toks.includes('--propose');
       return files(session).export({ format: toks.find((x) => !x.startsWith('--')) ?? 'zip', propose });
     }
+    case 'words': {
+      // The unknown-word queue: open words by default, every word with "words all".
+      const list = rest.trim() === 'all' ? session.words.all() : session.words.open();
+      return { count: list.length, words: list.map(({ term, count, status, requests }) => ({ term, count, status, lastRequest: requests.at(-1) ?? null })) };
+    }
     default:
-      throw new Error(`Unknown command "${cmd}". Commands: status, find, select, inspect, measure, anatomy, edit, propose, masters, accept, reject, undo, redo, history, check, render, help, define, apply, draw, save, projects, open, export, checkpoint, checkpoints, restore.`);
+      throw new Error(`Unknown command "${cmd}". Commands: status, find, select, inspect, measure, anatomy, edit, propose, masters, accept, reject, undo, redo, history, check, render, help, define, apply, draw, save, projects, open, export, checkpoint, checkpoints, restore, words.`);
   }
 }

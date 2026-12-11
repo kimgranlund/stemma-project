@@ -31,6 +31,9 @@ const BLOCK_TYPES = {
 };
 const LIMIT_KEYS = ['maxRequestBytes', 'maxMessages', 'maxMessageChars', 'connectTimeoutMs', 'idleTimeoutMs', 'totalTimeoutMs', 'retries'];
 
+/** Effort levels the Messages API takes in output_config.effort. */
+export const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
+
 export class Refused extends Error {
   constructor(status, message) { super(message); this.status = status; }
 }
@@ -78,7 +81,7 @@ export function checkMessages(messages, limits) {
 }
 
 export function createGateway(cfg, {
-  key = null, workspace = null, replay = null, record = null,
+  key = null, workspace = null, replay = null, record = null, effort = null,
   endpoint = upstream.ENDPOINT, fetchImpl = globalThis.fetch, sleep, log = (m) => console.error(m),
 } = {}) {
   const tools = createModelTools(registry).definitions();
@@ -87,12 +90,16 @@ export function createGateway(cfg, {
   let replayed = 0, calls = 0;
   const mode = replayFiles ? 'replay' : key ? 'live' : 'no-key';
 
+  // An in-process override of output_config.effort (the eval runner compares efforts); the page can't set it.
+  if (effort != null && !EFFORTS.includes(effort)) throw new Error(`effort is one of ${EFFORTS.join(', ')}, not ${JSON.stringify(effort)}`);
+  const request = effort == null ? cfg.request : { ...cfg.request, output_config: { ...(cfg.request.output_config ?? {}), effort } };
+
   function body(messages) {
-    return { model: cfg.model, stream: true, system: cfg.system, tools, tool_choice: { type: 'auto' }, messages, ...cfg.request };
+    return { model: cfg.model, stream: true, system: cfg.system, tools, tool_choice: { type: 'auto' }, messages, ...request };
   }
 
   function status() {
-    return { mode, model: cfg.model, tools: tools.map((t) => t.name), ...(replayFiles ? { turnsLeft: replayFiles.length - replayed } : {}) };
+    return { mode, model: cfg.model, effort: request.output_config?.effort ?? null, tools: tools.map((t) => t.name), ...(replayFiles ? { turnsLeft: replayFiles.length - replayed } : {}) };
   }
 
   /**

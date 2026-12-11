@@ -12,7 +12,8 @@
     "test": "node --test \"test/**/*.test.js\"",
     "validate": "node scripts/validate-vocab.mjs",
     "eval": "node evals/run.mjs",
-    "check": "npm run validate && npm test && npm run eval",
+    "check": "npm run validate && npm test && npm run eval && node evals/agent-run.mjs --reference",
+    "eval:agent": "node evals/agent-run.mjs",
     "kb-coverage": "node scripts/kb-coverage.mjs"
   }
 }

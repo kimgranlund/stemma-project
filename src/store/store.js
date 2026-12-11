@@ -36,8 +36,8 @@ export function createProjectStore(rootFS) {
       if (await exists(id)) await trash(id);
       const fs = projectFS(id);
       for (const [p, d] of tree) await fs.write(p, d);
-      const { font, report } = await loadProject(fs);
-      return { projectId: id, font, report };
+      const { font, report, unknownWords } = await loadProject(fs);
+      return { projectId: id, font, report, unknownWords };
     }
     if (!findSources(paths)) {
       if (paths.some((p) => /\.glyphspackage(\/|$)/i.test(p) || /(^|\/)order\.plist$/.test(p))) throw new Error('This is a .glyphspackage folder. Stemma imports single .glyphs files for now: in Glyphs 3, use File > Save As and pick the .glyphs format, then import that file.');
@@ -84,14 +84,14 @@ export function createProjectStore(rootFS) {
     },
 
     /** Save a font. A font with no project id becomes a new project. */
-    async save({ font, history = [], sessionId = null, now = Date.now(), extraFiles, removeFiles }) {
+    async save({ font, history = [], sessionId = null, now = Date.now(), extraFiles, removeFiles, unknownWords = null, unknownWordsBase = null }) {
       let id = font.project?.manifest?.id;
       if (!id) {
         id = ulid();
         font = { ...font, project: { ...(font.project ?? {}), dir: null, manifest: { ...(font.project?.manifest ?? {}), id } } };
       }
-      const r = await saveProject(projectFS(id), font, { history, sessionId, now, extraFiles, removeFiles });
-      return { projectId: id, root: r.root, written: r.written, removed: r.removed, unchanged: r.unchanged, manifest: r.manifest, glyphIds: r.glyphIds };
+      const r = await saveProject(projectFS(id), font, { history, sessionId, now, extraFiles, removeFiles, unknownWords, unknownWordsBase });
+      return { projectId: id, root: r.root, written: r.written, removed: r.removed, unchanged: r.unchanged, manifest: r.manifest, glyphIds: r.glyphIds, unknownWords: r.unknownWords };
     },
 
     async load({ projectId }) {

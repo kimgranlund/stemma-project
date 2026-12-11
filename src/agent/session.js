@@ -27,6 +27,7 @@ import { measureLayer, measures } from '../measure/index.js';
 import { anatomyOf } from '../measure/anatomy.js';
 import { layerToSVG } from '../core/svgpath.js';
 import { vocab } from '../vocab/index.js';
+import { createWordQueue } from '../vocab/queue.js';
 import { findInPool } from '../workers/jobs.js';
 import { validate } from '../core/schema.js';
 import { inkOutline } from '../pathops/index.js';
@@ -34,7 +35,7 @@ import { treatments, liveLayer, treatmentEnv, treatmentDefaults, targetId } from
 import { compileSkeleton, SKELETONS } from '../draw/index.js';
 import { glyphNameFor, codePointForName } from '../core/unicode.js';
 
-export function createSession({ font, pool = null, glyph, master } = {}) {
+export function createSession({ font, pool = null, glyph, master, unknownWords = null } = {}) {
   const s = {
     font,
     pool,
@@ -51,6 +52,8 @@ export function createSession({ font, pool = null, glyph, master } = {}) {
     preview: null, // { glyph: name, data: glyph } while a drag is in progress
     highlight: null, // ids from the last find, drawn on the canvas
     allMasters: settingsOf(font).font.moveInAllMasters, // opt-in mode: canvas gestures edit every master at once
+    // Words the vocabulary did not know, with the request each came from. Kept in .stemma/vocab/unknown.json.
+    words: unknownWords && typeof unknownWords.add === 'function' ? unknownWords : createWordQueue(unknownWords, { vocab }),
   };
   let setCounter = 0, proposalCounter = 0;
   const listeners = new Set();
@@ -59,6 +62,18 @@ export function createSession({ font, pool = null, glyph, master } = {}) {
   // ---------------------------------------------------------------- helpers
 
   const currentGlyph = () => s.font.glyphs[s.glyph];
+
+  /** Parse a selector; a word the vocabulary does not know is queued before the error goes back. */
+  function parseQueued(selector, source) {
+    try { return parseSelector(selector, selectorOptions(s.font)); }
+    catch (err) {
+      if (err?.unknownWord) {
+        const { leftover } = vocab.scan(err.unknownWord);
+        for (const w of leftover.length ? leftover : [err.unknownWord]) s.words.add(w, { source });
+      }
+      throw err;
+    }
+  }
   const masterName = (id) => masterById(s.font, id)?.name ?? id;
 
   /** Apply the font's rounding setting to a glyph about to be committed. */
@@ -186,7 +201,7 @@ export function createSession({ font, pool = null, glyph, master } = {}) {
     /** Run a selector; store the matches as a named set; highlight them. Read-only. */
     async find(selector, { name, inPool = true } = {}) {
       const ctx = { glyph: s.glyph, master: s.master };
-      const sel = parseSelector(selector, selectorOptions(s.font));
+      const sel = parseQueued(selector, 'find');
       const fontWide = !sel.glyphs.current;
       const result = fontWide && inPool && s.pool ? await findInPool(s.pool, s.font, sel, ctx) : findSync(s.font, sel, ctx);
       const handle = name ?? `$c${++setCounter}`;
@@ -316,6 +331,7 @@ export function createSession({ font, pool = null, glyph, master } = {}) {
       const T = treatments[type];
       if (!T) {
         const c = vocab.get(type);
+        if (!c) s.words.add(treatment, { source: 'apply' });
         throw new Error(`apply: ${c ? `${c.prefLabel} (${type})` : treatment} is not built yet. Treatments: ${Object.keys(treatments).join(', ')}. Use find and edit with L0 steps meanwhile.`);
       }
       if (masters !== 'all') throw new Error(`apply: ${type} adds nodes, so it runs in every master to keep them compatible. Leave masters as 'all'.`);
@@ -579,6 +595,7 @@ export function createSession({ font, pool = null, glyph, master } = {}) {
       }
       const senses = vocab.senses(name);
       if (senses.length) return { ambiguous: name, senses: senses.map((x) => vocab.describe(x.id)) };
+      s.words.add(name, { source: 'describe' });
       throw new Error(`Nothing called "${name}". Try describe() for the list.`);
     },
   };
@@ -629,7 +646,7 @@ export function createSession({ font, pool = null, glyph, master } = {}) {
       return { byGlyph, selector: null };
     }
     // A selector: run it on the ink outline of every layer in scope.
-    const sel = parseSelector(target, selectorOptions(s.font));
+    const sel = parseQueued(target, 'apply');
     const ctx = { glyph: s.glyph, master: s.master };
     const inkFont = { ...s.font, glyphs: Object.fromEntries(Object.entries(s.font.glyphs).map(([name, g]) => [name, {
       ...g, layers: Object.fromEntries(Object.entries(g.layers).map(([mid, layer]) => [mid, inkOutline(layer).layer])),
@@ -694,9 +711,10 @@ export function createSession({ font, pool = null, glyph, master } = {}) {
     /** The live outline (treatments applied) of a layer, the current one by default. */
     live(layer = (s.preview?.data ?? currentGlyph()).layers[s.master], masterId = s.master) { return inkOf(layer, masterId); },
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
-    /** Replace the font with one opened from a file. Clears undo, proposals, sets and selection. */
-    loadFont(font, { glyph } = {}) {
+    /** Replace the font with one opened from a file. Clears undo, proposals, sets and selection; the unknown-word queue becomes the project's. */
+    loadFont(font, { glyph, unknownWords = null } = {}) {
       s.font = font;
+      s.words = createWordQueue(unknownWords, { vocab });
       s.glyph = glyph && font.glyphs[glyph] ? glyph : Object.keys(font.glyphs)[0];
       s.master = font.masters[0].id;
       s.selection.clear(); s.sets.clear(); s.proposals.clear(); s.exports.clear();
@@ -705,6 +723,8 @@ export function createSession({ font, pool = null, glyph, master } = {}) {
       s.log.push({ tool: 'open', font: font.familyName });
       emit('font');
     },
+    /** The unknown-word queue (src/vocab/queue.js): note(request), add(word), open(), toJSON(). */
+    get words() { return s.words; },
     /** Hold an export for the person to accept; returns its $p id (shared with edit proposals). */
     holdExport(data) {
       const id = `$p${++proposalCounter}`;

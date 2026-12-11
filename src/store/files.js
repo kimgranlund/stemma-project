@@ -64,7 +64,9 @@ export function createFileService({ store, session, download = () => {}, now = (
     sessionId ??= newSessionId();
     const extra = { extraFiles: { ...extraFiles }, removeFiles: [...removeFiles] };
     for (const fn of hooks.beforeSave) await fn(extra);
-    const r = await store.save({ font: session.font, history: pending.map((p) => p.line), sessionId, now: now(), ...extra });
+    const words = session.words;
+    const r = await store.save({ font: session.font, history: pending.map((p) => p.line), sessionId, now: now(), ...extra, ...(words ? { unknownWords: words.toJSON(), unknownWordsBase: words.base() } : {}) });
+    words?.markSaved(r.unknownWords);
     for (const p of pending) savedEntries.add(p.entry);
     session.setProject({ ...(session.font.project ?? {}), dir: r.root, manifest: r.manifest });
     savedRev = session.font.rev;
@@ -89,9 +91,9 @@ export function createFileService({ store, session, download = () => {}, now = (
   }
 
   /** Load an opened project into the session. Returns a summary with the open report. */
-  async function opened({ font, report, projectId: id }, how, { linkedTo = null } = {}) {
+  async function opened({ font, report, unknownWords = null, projectId: id }, how, { linkedTo = null } = {}) {
     ensureGlyphIds(font);
-    session.loadFont(font);
+    session.loadFont(font, { unknownWords });
     savedRev = session.font.rev;
     linked = linkedTo;
     sessionId = null;

@@ -1,0 +1,94 @@
+# Stemma agent evals
+
+> Exported from the live design doc: https://claude.ai/artifact/G3nXTZMs6RuAHg1aX4usHn
+
+2026-12-11 · Kim Granlund
+
+## Results
+
+Medium and high score the same: each passes 50 of 52 cases by majority over 3 runs, and the two cases that differ go one each way. Medium is about 13% cheaper and 0.9 seconds faster per request, so by the rule set before the runs (high only if it wins by 3 or more cases), the recommendation is to keep `medium`.
+
+| Effort | Runs passed (of 156) | Per run (of 52) | Cases passed by majority | Model calls per case | Output tokens per case | Seconds per case | Cost per case |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| medium | 151 | 50, 52, 49 | 50 | 5.7 | 617 | 7.5 | $0.027 |
+| high | 150 | 51, 50, 49 | 50 | 6.1 | 701 | 8.4 | $0.031 |
+
+Run on 11 December 2026 with `claude-opus-5-5` at commit `879ca64` (this branch merged with main, including draw and anatomy). Cost per case is from runs 2 and 3: the first medium run paid to write the prompt cache for the new tool list. Both efforts asked first on all 6 vague and unknown-word requests in every run, and no run hit a rate limit or a fallback model. An earlier round on the code before the merge agreed: medium 154 and high 152 of 156, no case different by majority.
+
+The set is near its ceiling for both efforts, so it can't separate them. Telling them apart needs harder, multi-step requests (draw a glyph, space a group, fix a family of curves).
+
+## What the runs found
+
+The remaining failures and unneeded questions point at gaps in Stemma's tools and vocabulary more than at the model. Each is a candidate ticket.
+
+| Finding | Seen in (final 6 runs) | Kind | Fix |
+| --- | --- | --- | --- |
+| The agent mixes up the outside and the counter side of the n's arch: asked for the counter side, it edits the outer curve (s19, top at y 505) instead of s7 (top at y 465) | vague-fix-curve, 3 of 6; the earlier round also put a point on the wrong half | Model error | Have `inspect` say which side the ink is on, or tag stroke sides in `anatomy` |
+| Metrics are reported only for the glyph in view, so "How wide is the Bold o?" can't be answered while n is shown | read-width, 4 of 6 | Tool gap | Let `context` or `measure` take a glyph |
+| "Super-smooth" alone doesn't resolve; only "super-smooth node" and "g2" do, so the agent asks every time | sel-smooth-to-g2 and node-super-smooth, every run | Vocabulary gap | Add "super-smooth" as an alt label of the G2 node type, with a source |
+| Since `draw` arrived, "Make a glyph for é" makes the agent offer to build é from e and an acute first, rather than make the glyph | glyph-add-eacute, 3 of 6 | Judgement | A follow-up answer was added after the final runs; worth a system-prompt line on creating first |
+| The chat stops at 12 model calls; high effort hit it | node-super-smooth at high, 1 of 3 (twice in the earlier round) | Limit | Raise `maxRounds`, or count only calls that make progress |
+| Two clear-sounding requests were really ambiguous, and the agent was right to ask: which bottom corner of the right stem, and which height to line two points up at | path-start-point, node-line-up-right-stem | Case wording | Follow-up answers added |
+
+The earlier round found a tool gap that main has since closed: the agent couldn't read cap height, so it asked before drawing an I; on the merged code it passed 6 of 6. That round also caught case faults, now fixed: "the inner arch" read as either edge of the arch, so those cases say "the counter side", and one case asked for a Light-only node type change, which always applies to both masters.
+
+## The request set
+
+`evals/agent.json` holds 52 requests written the way a designer would type them: no point ids, no selector syntax, Glyphs words where they exist. Each has a reference solution that proves it can be done, and assertions on the font afterwards.
+
+| Category | Cases | What it asks for |
+| --- | --- | --- |
+| node | 8 | Move, retype, delete and align points ("raise the top of the inside of the n's arch by 10") |
+| path | 5 | Reverse, fix directions, start point, delete a counter, draw a square |
+| selection | 4 | "This point", "the selected points", every smooth point |
+| glyph | 6 | Create H, é and I (with a drawn stem), rename, delete, add a code point |
+| metrics | 5 | Width and sidebearings, one master or both |
+| treatment | 5 | Ink traps (default, depth, baked) and overlap removal with accept |
+| segment | 4 | Straighten, curve, add points by halves |
+| handle | 3 | Rounder, tension 0.6, longer at the same angle |
+| masters | 3 | Bold only, structural edits in every master, every master on request |
+| vague | 3 | "Add a point on the shoulder", "make the n look better", "fix that curve" |
+| unknown | 3 | Spur, beak and flare: words the vocabulary doesn't know |
+| question | 3 | Counts and widths the agent must read back, changing nothing |
+
+The sample font is the prototype's n, o and v in Light and Bold.
+
+## How a case is scored
+
+A case passes when every assertion holds on the font after the last turn. Nothing reads the agent's tool calls or wording, except three read-only questions whose reply must contain the number.
+
+1. A fresh sample font and session, with the case's glyph, master, selection and setup.
+2. The first turn goes through the real chat loop and the local gateway. If it changed nothing and opened no proposal, the agent asked, and the case's follow-up answer is sent.
+3. Assertions check positions (new points are found by position, since their ids depend on call order), node types, tension, metrics, path direction, live treatments, glyphs, master compatibility and open proposals. Two valid readings are accepted with `anyOf`.
+4. Everything the case doesn't name must be identical to the start, so an edit in the wrong master or an extra glyph fails.
+5. Rate limits, overloads and dropped streams are retried once and reported, not scored.
+
+Without a key, `node evals/agent-run.mjs --reference` runs every reference solution, and also checks that the untouched font fails each case. A unit test feeds plausible wrong edits (both masters for one, the wrong point, a guessed meaning for an unknown word) and checks that they fail.
+
+## Unknown words kept between sessions
+
+Words the vocabulary doesn't know are now queued with the request they came from, saved in the project as `vocab/unknown.json`, and brought back on open.
+
+- **Where words come from.** A `describe` miss, an unknown word in a selector, or an unknown treatment in `apply`. Only words that occur in the designer's current request are queued, so a name the model invented is not.
+- **What an entry holds.** The word, a count, when it was first and last seen, up to five requests, the tools that met it, and `open` or `resolved`.
+- **Saving.** The file is merged with what is on disk, so another tab's words and counts survive. A word the vocabulary has since learned opens as `resolved`.
+- **Reading it.** The `words` command lists the open queue; `words all` lists every entry.
+
+## Decisions and open questions
+
+Made on 11 December 2026, open to Kim's review in the pull request.
+
+- **Scores read the font, not the calls.** A case passes on the font afterwards, plus "nothing else changed"; the agent's tool calls are kept for diagnosis only.
+- **Asking first is reported, not punished.** A case with a follow-up passes whether the agent acts or asks, and the asking rate is its own number.
+- **Effort is a gateway setting.** The runner sets it in-process with `--effort`; the page still sends only messages.
+- **The unknown-word queue lives in `vocab/unknown.json`.** It holds the designer's own requests and is committed with the project.
+- **The effort setting is unchanged.** `gateway/config.json` stays at `medium` until Kim chooses.
+
+Open question for Kim: keep `medium`, as the runs suggest, or switch to `high`?
+
+## Sources
+
+Checked 11 December 2026.
+
+- Claude API reference bundled with Claude Code (model table cached 3 November 2026): `claude-opus-5-5` prices of $4 input, $20 output and $0.20 cache reads per million tokens, cache writes at 1.25 times input; effort levels `low` to `max`, default `medium`.
+- Run files: `evals/runs/2026-12-11-medium.json` and `evals/runs/2026-12-11-high.json` in kimgranlund/stemma-project, with the commit, config and case hashes.

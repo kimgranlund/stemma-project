@@ -379,7 +379,7 @@ Added 11 December 2026, bringing in the prototype's knowledge:
 1. Agree the operation names with the tool API thread so the `operation` scheme and the API share ids.
 1. Write the first vocabulary files for the schemes above and a validator, once committing to the repo is approved.
 1. Test the resolver on 50 real requests and record every word it couldn't map. `vocab.scan(sentence)` now finds the known phrases in a request and returns the leftover words, which is the tool for this.
-1. Persist the unknown-word queue with the request it came from (it lives in memory today).
+1. ~~Persist the unknown-word queue with the request it came from.~~ Done (11 December 2026): each session keeps a queue (`src/vocab/queue.js`) fed by `describe`, `find` and `apply` misses, holding only words that occur in the designer's request, and it is saved in the project as `vocab/unknown.json`. The CLI lists it with `words`. The agent eval set found the first real gap: "super-smooth" (Glyphs' plain word for a G2 node) is not a label of `g2`.
 1. Add `script`, `glyphSubcategory` and `gdefClass`, generated from Glyphs glyph data, and replace match strings with structured targets when the UFO importer starts.
 
 ## Sources

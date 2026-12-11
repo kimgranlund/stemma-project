@@ -42,6 +42,7 @@ Atlas.stemma/
 │   └── checkpoints/*.json      checkpoint: glyph list, base revisions, object refs
 ├── proposals/*.json            open propose-then-accept changes
 ├── objects/                    content-addressed .glif snapshots for checkpoints
+├── vocab/unknown.json          words the vocabulary did not know, with their requests
 ├── eval/cases/, eval/runs/
 ├── cache/                      disposable, never committed
 └── .gitignore                  written by Stemma: cache/
@@ -53,6 +54,7 @@ Atlas.stemma/
 | `settings/`, `recipes/` | the designer | yes | resets to defaults |
 | `history/`, `objects/` | the agent | yes, by default | loses undo past this session, and the audit trail |
 | `proposals/` | the agent | yes | drops open proposals |
+| `vocab/` | the designer and the agent | yes | forgets words waiting for review |
 | `eval/` | the team | yes | loses the eval set |
 | `cache/` | Stemma | no | yes |
 
@@ -90,6 +92,7 @@ Existing UFO repositories can be opened in linked mode. There, `stemma.json` poi
 | Agent history | `history/index.jsonl`, `history/sessions/*.jsonl` | JSONL, append-only |
 | Checkpoints | `history/checkpoints/*.json` + `objects/` | JSON + .glif |
 | Open proposals | `proposals/*.json` | JSON |
+| Unknown-word queue | `vocab/unknown.json` | JSON, sorted by term |
 | Eval set and runs | `eval/cases/*.json`, `eval/runs/*.json` | JSON |
 | Glyph id, anatomy tags | glyph lib `com.stemma.glyphId`, `com.stemma.anatomy`, default master | plist in .glif |
 | Live treatments | glyph lib `com.stemma.treatments`, every master | plist in .glif |
@@ -181,6 +184,7 @@ Kim Granlund decided these on 11 December 2026.
 - **A designspace is always written**, even for one master.
 - **Both the folder and a single-file `.stemma.zip` are offered.** The zip is the share format and the save format for Safari and Firefox.
 - **Export and overlap removal always propose first.** Delete and decompose apply directly, with undo.
+- **The unknown-word queue lives in `vocab/unknown.json` (11 December 2026, proposed in the agent evals PR).** It is state about the work, so it is JSON, not a log: one entry per word with its count, first and last time seen, up to five requests it came from, the tools that met it, and `open` or `resolved`. A save merges it with the file on disk, so another tab's words and counts survive. A word the vocabulary has since learned is marked `resolved` on open. The requests are the designer's own words and are committed with the project; this is a minor-version addition, so the format stays 1.0 and older Stemma versions leave the file alone.
 
 Decided on 11 December 2026 while building checkpoints, proposals and `.glyphs` (Kim chose the header layout; the rest are working choices open to review):
 
@@ -195,6 +199,8 @@ Decided on 11 December 2026 while building checkpoints, proposals and `.glyphs` 
 Built: UFO 3 and designspace reading and writing, the manifest, settings, history with 90-day pruning, journaled saves, the zip, the OPFS store worker, linked-folder sync (PR 4); save, open and export as commands, the agent's `project` tool and the Stemma menu in the header; checkpoints, `objects/` and saved proposals; Glyphs 3 `.glyphs` import and export.
 
 Not built yet: recipes, the project eval set, `$schema` files, the full open check, cleaning up unused objects, Glyphs 2 and `.glyphspackage` import, font binaries on export, and remembering a linked folder across page reloads.
+
+Added in the agent evals PR: `vocab/unknown.json`, written by Save and read by Open (`src/vocab/queue.js`, `saveProject(fs, font, { unknownWords, unknownWordsBase })`).
 
 ## Sources
 

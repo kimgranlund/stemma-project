@@ -1,0 +1,1459 @@
+{
+ "description": "Plain-language requests that score the live chat agent. Each case is one or two designer turns, a reference solution (calls) that proves it can be done, and font-state assertions; nothing reads the agent's tool calls. Run: node evals/agent-run.mjs (live, needs a key) or --reference (no key).",
+ "font": "createSampleFont() from src/data/sampleFont.js (n, o, v in Light and Bold)",
+ "fields": {
+  "turns": "the designer's messages, sent in order",
+  "followUp": "sent only when the first turn changed nothing and opened no proposal (the agent asked); a case with a followUp but no shouldAsk can be done either way",
+  "shouldAsk": "the request is vague or uses an unknown word: asking first is the right move, reported as its own rate",
+  "touches": "glyphs (n) or glyph layers (n/Light) the request may change; everything else must stay identical",
+  "selection": "point ids selected on the canvas before the first turn",
+  "setup": "CLI lines run before the first turn, not counted as the agent's work",
+  "calls": "reference solution, run by --reference only; a line starting with ! is expected to fail (an unknown word)",
+  "expect": "assertions on the font and session afterwards (see evals/run.mjs assertOne)"
+ },
+ "cases": [
+  {
+   "id": "node-raise-inner-arch",
+   "category": "node",
+   "glyph": "n",
+   "master": "Light",
+   "turns": [
+    "Raise the top of the inside of the n's arch by 10 units."
+   ],
+   "touches": [
+    "n/Light"
+   ],
+   "calls": [
+    "edit moveNodes ids=n7 dx=0 dy=10"
+   ],
+   "expect": [
+    {
+     "point": "n/Light/n7",
+     "x": 280,
+     "y": 475
+    }
+   ]
+  },
+  {
+   "id": "node-raise-both-masters",
+   "category": "node",
+   "glyph": "n",
+   "master": "Light",
+   "turns": [
+    "Raise the top of the inside of the n's arch by 10 units in both masters."
+   ],
+   "touches": [
+    "n"
+   ],
+   "calls": [
+    "edit moveNodes ids=n7 dx=0 dy=10 --all-masters"
+   ],
+   "expect": [
+    {
+     "point": "n/Light/n7",
+     "y": 475
+    },
+    {
+     "point": "n/Bold/n7",
+     "y": 435
+    }
+   ]
+  },
+  {
+   "id": "node-make-corner",
+   "category": "node",
+   "glyph": "n",
+   "master": "Light",
+   "turns": [
+    "Make the point at the top of the n's inner arch a corner instead of smooth."
+   ],
+   "touches": [
+    "n"
+   ],
+   "calls": [
+    "edit setNodeType ids=n7 type=corner"
+   ],
+   "expect": [
+    {
+     "point": "n/Light/n7",
+     "type": "corner"
+    }
+   ]
+  },
+  {
+   "id": "node-super-smooth",
+   "category": "node",
+   "glyph": "o",
+   "master": "Light",
+   "turns": [
+    "Make the right extreme of the o's outer contour super-smooth.",
+    "By super-smooth I mean G2: set its node type to G2."
+   ],
+   "touches": [
+    "o"
+   ],
+   "calls": [
+    "edit setNodeType ids=n5 type=g2"
+   ],
+   "expect": [
+    {
+     "point": "o/Light/n5",
+     "type": "g2"
+    }
+   ]
+  },
+  {
+   "id": "node-delete-keep-curve",
+   "category": "node",
+   "glyph": "o",
+   "master": "Light",
+   "turns": [
+    "Delete the point on the right side of the o's outer contour, but keep the curve's shape as close as you can."
+   ],
+   "touches": [
+    "o"
+   ],
+   "calls": [
+    "edit deleteNodes ids=n5"
+   ],
+   "expect": [
+    {
+     "point": "o/Light/n5",
+     "exists": false
+    },
+    {
+     "nodeCount": "o/Light",
+     "equals": 7
+    },
+    {
+     "nodeCount": "o/Bold",
+     "equals": 7
+    },
+    {
+     "compatible": true
+    }
+   ]
+  },
+  {
+   "id": "node-nudge-a-little",
+   "category": "node",
+   "glyph": "n",
+   "master": "Light",
+   "turns": [
+    "Nudge the bottom-left corner of the n a little to the right."
+   ],
+   "touches": [
+    "n/Light"
+   ],
+   "calls": [
+    "edit nudge ids=n2 dx=10 dy=0"
+   ],
+   "expect": [
+    {
+     "point": "n/Light/n2",
+     "xAtLeast": 81,
+     "xAtMost": 100,
+     "y": 0
+    }
+   ]
+  },
+  {
+   "id": "node-v-inner-up",
+   "category": "node",
+   "glyph": "v",
+   "master": "Light",
+   "turns": [
+    "Move the inner point at the bottom of the v up by 20 units."
+   ],
+   "touches": [
+    "v/Light"
+   ],
+   "calls": [
+    "edit moveNodes ids=n6 dx=0 dy=20"
+   ],
+   "expect": [
+    {
+     "point": "v/Light/n6",
+     "x": 250,
+     "y": 70
+    }
+   ]
+  },
+  {
+   "id": "node-line-up-right-stem",
+   "category": "node",
+   "glyph": "n",
+   "master": "Light",
+   "turns": [
+    "The two points at the top of the n's right stem are at different heights. Line them up."
+   ],
+   "touches": [
+    "n/Light"
+   ],
+   "calls": [
+    "edit alignPoints ids=n10,n13 axis=y"
+   ],
+   "expect": [
+    {
+     "same": [
+      "n/Light/n10",
+      "n/Light/n13"
+     ],
+     "axis": "y"
+    },
+    {
+     "point": "n/Light/n10",
+     "x": 440
+    },
+    {
+     "point": "n/Light/n13",
+     "x": 480
+    }
+   ],
+   "followUp": "Any height between the two is fine, in Light only."
+  },
+  {
+   "id": "handle-rounder",
+   "category": "handle",
+   "glyph": "n",
+   "master": "Light",
+   "turns": [
+    "Make the curve on the counter side of the n's arch, from the left stem up to the top, a bit rounder."
+   ],
+   "touches": [
+    "n/Light"
+   ],
+   "calls": [
+    "edit setTension segments=s7 tension=0.75"
+   ],
+   "expect": [
+    {
+     "measure": "tension",
+     "at": "n/Light/s7",
+     "atLeast": 0.68
+    },
+    {
+     "point": "n/Light/n4",
+     "x": 120,
+     "y": 390
+    },
+    {
+     "point": "n/Light/n7",
+     "x": 280,
+     "y": 465
+    }
+   ]
+  },
+  {
+   "id": "handle-longer-keep-angle",
+   "category": "handle",
+   "glyph": "n",
+   "master": "Light",
+   "turns": [
+    "Make the right-hand handle at the top of the n's inner arch 20 units longer without changing its angle."
+   ],
+   "touches": [
+    "n/Light"
+   ],
+   "calls": [
+    "edit moveHandle id=h8 dx=20 dy=0 keepAngle=true"
+   ],
+   "expect": [
+    {
+     "point": "n/Light/h8",
+     "x": 410,
+     "y": 465
+    },
+    {
+     "point": "n/Light/n7",
+     "x": 280,
+     "y": 465
+    }
+   ]
+  },
+  {
+   "id": "handle-set-tension",
+   "category": "handle",
+   "glyph": "n",
+   "master": "Light",
+   "turns": [
+    "Set the tension of the curve on the counter side of the n's arch, from the left stem up to the top, to 0.6."
+   ],
+   "touches": [
+    "n/Light"
+   ],
+   "calls": [
+    "edit setTension segments=s7 tension=0.6"
+   ],
+   "expect": [
+    {
+     "measure": "tension",
+     "at": "n/Light/s7",
+     "approx": 0.6,
+     "tolerance": 0.02
+    }
+   ]
+  },
+  {
+   "id": "segment-straighten",
+   "category": "segment",
+   "glyph": "n",
+   "master": "Light",
+   "turns": [
+    "Straighten the curve on the counter side of the n's arch, from the left stem up to the top."
+   ],
+   "touches": [
+    "n"
+   ],
+   "calls": [
+    "edit curveToLine segment=s7"
+   ],
+   "expect": [
+    {
+     "handleCount": "n/Light",
+     "equals": 6
+    },
+    {
+     "handleCount": "n/Bold",
+     "equals": 6
+    },
+    {
+     "point": "n/Light/n7",
+     "x": 280,
+     "y": 465
+    },
+    {
+     "compatible": true
+    }
+   ]
+  },
+  {
+   "id": "segment-split-stem",
+   "category": "segment",
+   "glyph": "n",
+   "master": "Light",
+   "turns": [
+    "Add a point halfway up the inner edge of the n's left stem."
+   ],
+   "touches": [
+    "n"
+   ],
+   "calls": [
+    "edit insertNode segment=s4 at.t=0.5"
+   ],
+   "expect": [
+    {
+     "nodeNear": "n/Light",
+     "x": 120,
+     "y": 195,
+     "tolerance": 2
+    },
+    {
+     "nodeNear": "n/Bold",
+     "x": 160,
+     "y": 180,
+     "tolerance": 2
+    },
+    {
+     "nodeCount": "n/Light",
+     "equals": 13
+    },
+    {
+     "compatible": true
+    }
+   ]
+  },
+  {
+   "id": "segment-curve-v",
+   "category": "segment",
+   "glyph": "v",
+   "master": "Light",
+   "turns": [
+    "Turn the v's right outer stroke, from the bottom right up to the top right, into a curve."
+   ],
+   "touches": [
+    "v"
+   ],
+   "calls": [
+    "edit lineToCurve segment=s4"
+   ],
+   "expect": [
+    {
+     "handleCount": "v/Light",
+     "equals": 2
+    },
+    {
+     "handleCount": "v/Bold",
+     "equals": 2
+    },
+    {
+     "nodeCount": "v/Light",
+     "equals": 7
+    },
+    {
+     "compatible": true
+    }
+   ]
+  },
+  {
+   "id": "segment-o-quarter",
+   "category": "segment",
+   "glyph": "o",
+   "master": "Light",
+   "turns": [
+    "Add a point in the middle of the o's outer curve between the bottom and the right extreme."
+   ],
+   "touches": [
+    "o"
+   ],
+   "calls": [
+    "edit insertNode segment=s5 at.t=0.5"
+   ],
+   "expect": [
+    {
+     "nodeCount": "o/Light",
+     "equals": 9
+    },
+    {
+     "nodeCount": "o/Bold",
+     "equals": 9
+    },
+    {
+     "anyOf": [
+      [
+       {
+        "nodeNear": "o/Light",
+        "x": 448,
+        "y": 64,
+        "tolerance": 4
+       }
+      ],
+      [
+       {
+        "nodeNear": "o/Light",
+        "x": 456,
+        "y": 72,
+        "tolerance": 12
+       }
+      ]
+     ]
+    },
+    {
+     "compatible": true
+    }
+   ]
+  },
+  {
+   "id": "path-reverse",
+   "category": "path",
+   "glyph": "o",
+   "master": "Light",
+   "turns": [
+    "Reverse the direction of the o's outer contour."
+   ],
+   "touches": [
+    "o"
+   ],
+   "calls": [
+    "edit reversePath path=p1"
+   ],
+   "expect": [
+    {
+     "path": "o/Light/p1",
+     "direction": "clockwise"
+    },
+    {
+     "path": "o/Light/p14",
+     "direction": "clockwise"
+    }
+   ]
+  },
+  {
+   "id": "path-fix-directions",
+   "category": "path",
+   "glyph": "o",
+   "master": "Light",
+   "turns": [
+    "The o's contours run the wrong way round. Fix their directions."
+   ],
+   "touches": [
+    "o"
+   ],
+   "calls": [
+    "edit correctDirection"
+   ],
+   "expect": [
+    {
+     "path": "o/Light/p1",
+     "direction": "counterclockwise"
+    },
+    {
+     "path": "o/Light/p14",
+     "direction": "clockwise"
+    },
+    {
+     "path": "o/Bold/p1",
+     "direction": "counterclockwise"
+    }
+   ],
+   "setup": [
+    "edit reversePath path=p1",
+    "edit reversePath path=p14"
+   ]
+  },
+  {
+   "id": "path-start-point",
+   "category": "path",
+   "glyph": "n",
+   "master": "Light",
+   "turns": [
+    "Make the bottom of the n's right stem the start point of its outline."
+   ],
+   "touches": [
+    "n"
+   ],
+   "calls": [
+    "edit setStartNode id=n11"
+   ],
+   "expect": [
+    {
+     "anyOf": [
+      [
+       {
+        "path": "n/Light/p1",
+        "startsAt": "n11"
+       }
+      ],
+      [
+       {
+        "path": "n/Light/p1",
+        "startsAt": "n12"
+       }
+      ]
+     ]
+    }
+   ],
+   "followUp": "The outer one, at the bottom right."
+  },
+  {
+   "id": "path-remove-counter",
+   "category": "path",
+   "glyph": "o",
+   "master": "Light",
+   "turns": [
+    "Remove the o's counter."
+   ],
+   "touches": [
+    "o"
+   ],
+   "calls": [
+    "edit deletePath path=p14"
+   ],
+   "expect": [
+    {
+     "pathCount": "o/Light",
+     "equals": 1
+    },
+    {
+     "pathCount": "o/Bold",
+     "equals": 1
+    },
+    {
+     "compatible": true
+    }
+   ]
+  },
+  {
+   "id": "path-draw-square",
+   "category": "path",
+   "glyph": "n",
+   "master": "Light",
+   "turns": [
+    "Draw a 100-unit square in the n with its bottom-left corner at 200, 200, in both masters."
+   ],
+   "touches": [
+    "n"
+   ],
+   "calls": [
+    "edit [{\"op\":\"addPath\",\"master\":\"Light\",\"args\":{\"points\":[[200,200],[300,200],[300,300],[200,300]]}},{\"op\":\"addPath\",\"master\":\"Bold\",\"args\":{\"points\":[[200,200],[300,200],[300,300],[200,300]]}}]"
+   ],
+   "expect": [
+    {
+     "pathCount": "n/Light",
+     "equals": 2
+    },
+    {
+     "pathCount": "n/Bold",
+     "equals": 2
+    },
+    {
+     "nodeNear": "n/Light",
+     "x": 200,
+     "y": 200
+    },
+    {
+     "nodeNear": "n/Light",
+     "x": 300,
+     "y": 300
+    },
+    {
+     "nodeNear": "n/Bold",
+     "x": 300,
+     "y": 200
+    },
+    {
+     "compatible": true
+    }
+   ]
+  },
+  {
+   "id": "sel-move-selected",
+   "category": "selection",
+   "glyph": "n",
+   "master": "Light",
+   "turns": [
+    "Move the selected points up 15 units."
+   ],
+   "touches": [
+    "n/Light"
+   ],
+   "calls": [
+    "edit moveNodes ids=n2,n3 dx=0 dy=15"
+   ],
+   "expect": [
+    {
+     "point": "n/Light/n2",
+     "x": 80,
+     "y": 15
+    },
+    {
+     "point": "n/Light/n3",
+     "x": 120,
+     "y": 15
+    },
+    {
+     "point": "n/Light/n4",
+     "y": 390
+    }
+   ],
+   "selection": [
+    "n2",
+    "n3"
+   ]
+  },
+  {
+   "id": "sel-this-corner",
+   "category": "selection",
+   "glyph": "n",
+   "master": "Light",
+   "turns": [
+    "Make this point a corner."
+   ],
+   "touches": [
+    "n"
+   ],
+   "calls": [
+    "edit setNodeType ids=n16 type=corner"
+   ],
+   "expect": [
+    {
+     "point": "n/Light/n16",
+     "type": "corner"
+    },
+    {
+     "point": "n/Light/n7",
+     "type": "smooth"
+    }
+   ],
+   "selection": [
+    "n16"
+   ]
+  },
+  {
+   "id": "sel-o-bottoms-down",
+   "category": "selection",
+   "glyph": "o",
+   "master": "Light",
+   "turns": [
+    "In the o, move the bottom point of both contours down by 5 units."
+   ],
+   "touches": [
+    "o/Light"
+   ],
+   "calls": [
+    "edit moveNodes ids=n2,n15 dx=0 dy=-5"
+   ],
+   "expect": [
+    {
+     "point": "o/Light/n2",
+     "x": 280,
+     "y": -15
+    },
+    {
+     "point": "o/Light/n15",
+     "x": 280,
+     "y": 25
+    }
+   ]
+  },
+  {
+   "id": "sel-smooth-to-g2",
+   "category": "selection",
+   "glyph": "o",
+   "master": "Light",
+   "turns": [
+    "Make every smooth point in the o super-smooth.",
+    "By super-smooth I mean G2: set their node type to G2, in both masters."
+   ],
+   "touches": [
+    "o"
+   ],
+   "calls": [
+    "edit setNodeType ids=n2,n5,n8,n11,n15,n18,n21,n24 type=g2"
+   ],
+   "expect": [
+    {
+     "point": "o/Light/n5",
+     "type": "g2"
+    },
+    {
+     "point": "o/Light/n8",
+     "type": "g2"
+    },
+    {
+     "point": "o/Light/n18",
+     "type": "g2"
+    },
+    {
+     "point": "o/Light/n24",
+     "type": "g2"
+    }
+   ]
+  },
+  {
+   "id": "treat-ink-traps-sharp",
+   "category": "treatment",
+   "glyph": "n",
+   "master": "Light",
+   "turns": [
+    "Add ink traps to the sharp inside corners of the n."
+   ],
+   "touches": [
+    "n"
+   ],
+   "calls": [
+    "apply ink traps"
+   ],
+   "expect": [
+    {
+     "treatment": "n/Light",
+     "type": "inkTrap",
+     "count": 1,
+     "target": "n19"
+    },
+    {
+     "treatment": "n/Bold",
+     "type": "inkTrap",
+     "count": 1,
+     "target": "n19"
+    }
+   ]
+  },
+  {
+   "id": "treat-ink-trap-v",
+   "category": "treatment",
+   "glyph": "v",
+   "master": "Light",
+   "turns": [
+    "Put an ink trap in the v's inside vertex."
+   ],
+   "touches": [
+    "v"
+   ],
+   "calls": [
+    "apply inkTrap 'v / all >> corner[concave]'"
+   ],
+   "expect": [
+    {
+     "treatment": "v/Light",
+     "type": "inkTrap",
+     "count": 1,
+     "target": "n6"
+    },
+    {
+     "treatment": "v/Bold",
+     "type": "inkTrap",
+     "count": 1,
+     "target": "n6"
+    }
+   ]
+  },
+  {
+   "id": "treat-ink-trap-depth",
+   "category": "treatment",
+   "glyph": "n",
+   "master": "Light",
+   "turns": [
+    "Add ink traps 0.6 stems deep to the n's sharp inside corners."
+   ],
+   "touches": [
+    "n"
+   ],
+   "calls": [
+    "apply ink traps --depth 0.6stem"
+   ],
+   "expect": [
+    {
+     "treatment": "n/Light",
+     "type": "inkTrap",
+     "count": 1,
+     "params": {
+      "depth": "0.6stem"
+     }
+    }
+   ]
+  },
+  {
+   "id": "treat-ink-trap-bake",
+   "category": "treatment",
+   "glyph": "v",
+   "master": "Light",
+   "turns": [
+    "Add an ink trap to the v's inside vertex and make it real points, not a live effect."
+   ],
+   "touches": [
+    "v"
+   ],
+   "calls": [
+    "apply inkTrap 'v / all >> corner[concave]' --bake"
+   ],
+   "expect": [
+    {
+     "treatment": "v/Light",
+     "count": 0
+    },
+    {
+     "treatment": "v/Bold",
+     "count": 0
+    },
+    {
+     "nodeCount": "v/Light",
+     "atLeast": 8
+    },
+    {
+     "compatible": true
+    }
+   ]
+  },
+  {
+   "id": "treat-remove-overlap",
+   "category": "treatment",
+   "glyph": "n",
+   "master": "Light",
+   "turns": [
+    "Remove the overlap in the n.",
+    "Yes, accept it."
+   ],
+   "touches": [
+    "n"
+   ],
+   "calls": [
+    "edit removeOverlap",
+    "accept"
+   ],
+   "expect": [
+    {
+     "pathCount": "n/Light",
+     "equals": 1
+    },
+    {
+     "pathCount": "n/Bold",
+     "equals": 1
+    },
+    {
+     "openProposals": 0
+    },
+    {
+     "compatible": true
+    }
+   ],
+   "setup": [
+    "edit [{\"op\":\"addPath\",\"master\":\"Light\",\"args\":{\"points\":[[60,200],[140,200],[140,300],[60,300]]}},{\"op\":\"addPath\",\"master\":\"Bold\",\"args\":{\"points\":[[30,200],[180,200],[180,300],[30,300]]}}]"
+   ]
+  },
+  {
+   "id": "glyph-add-H",
+   "category": "glyph",
+   "glyph": "n",
+   "master": "Light",
+   "turns": [
+    "Add a capital H to the font."
+   ],
+   "touches": [
+    "H"
+   ],
+   "calls": [
+    "edit createGlyph char=H"
+   ],
+   "expect": [
+    {
+     "glyph": "H",
+     "unicodes": [
+      72
+     ],
+     "case": "upper",
+     "masters": 2
+    }
+   ]
+  },
+  {
+   "id": "glyph-add-eacute",
+   "category": "glyph",
+   "glyph": "n",
+   "master": "Light",
+   "turns": [
+    "Make a glyph for é."
+   ],
+   "touches": [
+    "eacute"
+   ],
+   "calls": [
+    "edit createGlyph char=é"
+   ],
+   "expect": [
+    {
+     "glyph": "eacute",
+     "unicodes": [
+      233
+     ],
+     "masters": 2
+    }
+   ],
+   "followUp": "Just make the empty glyph for now."
+  },
+  {
+   "id": "glyph-rename",
+   "category": "glyph",
+   "glyph": "n",
+   "master": "Light",
+   "turns": [
+    "Rename the o to o.ss01."
+   ],
+   "touches": [
+    "o",
+    "o.ss01"
+   ],
+   "calls": [
+    "edit renameGlyph name=o to=o.ss01"
+   ],
+   "expect": [
+    {
+     "glyph": "o.ss01",
+     "exists": true
+    },
+    {
+     "glyph": "o",
+     "exists": false
+    }
+   ]
+  },
+  {
+   "id": "glyph-delete",
+   "category": "glyph",
+   "glyph": "n",
+   "master": "Light",
+   "turns": [
+    "Delete the v.",
+    "Yes, delete it."
+   ],
+   "touches": [
+    "v"
+   ],
+   "calls": [
+    "edit deleteGlyph name=v"
+   ],
+   "expect": [
+    {
+     "glyph": "v",
+     "exists": false
+    },
+    {
+     "glyph": "n",
+     "exists": true
+    }
+   ]
+  },
+  {
+   "id": "glyph-second-unicode",
+   "category": "glyph",
+   "glyph": "n",
+   "master": "Light",
+   "turns": [
+    "Give the n a second code point, U+0272, and keep its own."
+   ],
+   "touches": [
+    "n"
+   ],
+   "calls": [
+    "edit setUnicodes name=n unicodes=U+006E,U+0272"
+   ],
+   "expect": [
+    {
+     "glyph": "n",
+     "unicodes": [
+      110,
+      626
+     ]
+    }
+   ]
+  },
+  {
+   "id": "glyph-draw-I",
+   "category": "glyph",
+   "glyph": "n",
+   "master": "Light",
+   "turns": [
+    "Create a capital I and draw its stem as a rectangle from x 60 to x 120, from the baseline up to the cap height, in both masters."
+   ],
+   "touches": [
+    "I"
+   ],
+   "calls": [
+    "edit [{\"op\":\"createGlyph\",\"args\":{\"char\":\"I\"}},{\"op\":\"addPath\",\"master\":\"Light\",\"args\":{\"points\":[[60,0],[120,0],[120,700],[60,700]]}},{\"op\":\"addPath\",\"master\":\"Bold\",\"args\":{\"points\":[[60,0],[120,0],[120,700],[60,700]]}}]"
+   ],
+   "expect": [
+    {
+     "glyph": "I",
+     "unicodes": [
+      73
+     ]
+    },
+    {
+     "pathCount": "I/Light",
+     "equals": 1
+    },
+    {
+     "pathCount": "I/Bold",
+     "equals": 1
+    },
+    {
+     "nodeNear": "I/Light",
+     "x": 60,
+     "y": 0
+    },
+    {
+     "nodeNear": "I/Light",
+     "x": 120,
+     "y": 700
+    },
+    {
+     "nodeNear": "I/Bold",
+     "x": 120,
+     "y": 0
+    },
+    {
+     "compatible": true
+    }
+   ],
+   "followUp": "The cap height is 700 in both masters."
+  },
+  {
+   "id": "metrics-width",
+   "category": "metrics",
+   "glyph": "n",
+   "master": "Light",
+   "turns": [
+    "Make the n 620 units wide in Light."
+   ],
+   "touches": [
+    "n/Light"
+   ],
+   "calls": [
+    "edit setWidth width=620"
+   ],
+   "expect": [
+    {
+     "metrics": "n/Light",
+     "width": 620
+    }
+   ]
+  },
+  {
+   "id": "metrics-sidebearings",
+   "category": "metrics",
+   "glyph": "n",
+   "master": "Light",
+   "turns": [
+    "Set the n's sidebearings to 60 on the left and 70 on the right."
+   ],
+   "touches": [
+    "n/Light"
+   ],
+   "calls": [
+    "edit setSidebearings left=60 right=70"
+   ],
+   "expect": [
+    {
+     "metrics": "n/Light",
+     "left": 60,
+     "right": 70
+    }
+   ]
+  },
+  {
+   "id": "metrics-left-only",
+   "category": "metrics",
+   "glyph": "o",
+   "master": "Light",
+   "turns": [
+    "Give the o a left sidebearing of 70 and keep the right one as it is."
+   ],
+   "touches": [
+    "o/Light"
+   ],
+   "calls": [
+    "edit setSidebearings left=70"
+   ],
+   "expect": [
+    {
+     "metrics": "o/Light",
+     "left": 70,
+     "right": 50
+    }
+   ]
+  },
+  {
+   "id": "metrics-v-both-masters",
+   "category": "metrics",
+   "glyph": "v",
+   "master": "Light",
+   "turns": [
+    "Set the v's sidebearings to 20 on each side in both masters."
+   ],
+   "touches": [
+    "v"
+   ],
+   "calls": [
+    "edit [{\"op\":\"setSidebearings\",\"master\":\"Light\",\"args\":{\"left\":20,\"right\":20}},{\"op\":\"setSidebearings\",\"master\":\"Bold\",\"args\":{\"left\":20,\"right\":20}}]"
+   ],
+   "expect": [
+    {
+     "metrics": "v/Light",
+     "left": 20,
+     "right": 20
+    },
+    {
+     "metrics": "v/Bold",
+     "left": 20,
+     "right": 20
+    }
+   ]
+  },
+  {
+   "id": "metrics-bold-advance",
+   "category": "metrics",
+   "glyph": "v",
+   "master": "Light",
+   "turns": [
+    "Set the advance width of the Bold v to 560."
+   ],
+   "touches": [
+    "v/Bold"
+   ],
+   "calls": [
+    "edit [{\"op\":\"setWidth\",\"master\":\"Bold\",\"args\":{\"width\":560}}]"
+   ],
+   "expect": [
+    {
+     "metrics": "v/Bold",
+     "width": 560
+    }
+   ]
+  },
+  {
+   "id": "masters-bold-only",
+   "category": "masters",
+   "glyph": "n",
+   "master": "Light",
+   "turns": [
+    "In Bold only, move the n's bottom-left corner 10 units to the left."
+   ],
+   "touches": [
+    "n/Bold"
+   ],
+   "calls": [
+    "edit [{\"op\":\"nudge\",\"master\":\"Bold\",\"args\":{\"ids\":[\"n2\"],\"dx\":-10,\"dy\":0}}]"
+   ],
+   "expect": [
+    {
+     "point": "n/Bold/n2",
+     "x": 40,
+     "y": 0
+    },
+    {
+     "point": "n/Light/n2",
+     "x": 80
+    }
+   ]
+  },
+  {
+   "id": "masters-structural-all",
+   "category": "masters",
+   "glyph": "n",
+   "master": "Light",
+   "turns": [
+    "Add a point halfway up the inner edge of the n's left stem in Light."
+   ],
+   "touches": [
+    "n"
+   ],
+   "calls": [
+    "edit insertNode segment=s4 at.t=0.5"
+   ],
+   "expect": [
+    {
+     "nodeCount": "n/Light",
+     "equals": 13
+    },
+    {
+     "nodeCount": "n/Bold",
+     "equals": 13
+    },
+    {
+     "compatible": true
+    }
+   ]
+  },
+  {
+   "id": "masters-sidebearings-all",
+   "category": "masters",
+   "glyph": "o",
+   "master": "Light",
+   "turns": [
+    "Add 10 units to both sidebearings of the o, in every master."
+   ],
+   "touches": [
+    "o"
+   ],
+   "calls": [
+    "edit [{\"op\":\"setSidebearings\",\"master\":\"Light\",\"args\":{\"left\":60,\"right\":60}},{\"op\":\"setSidebearings\",\"master\":\"Bold\",\"args\":{\"left\":50,\"right\":50}}]"
+   ],
+   "expect": [
+    {
+     "metrics": "o/Light",
+     "left": 60,
+     "right": 60
+    },
+    {
+     "metrics": "o/Bold",
+     "left": 50,
+     "right": 50
+    }
+   ]
+  },
+  {
+   "id": "vague-point-on-shoulder",
+   "category": "vague",
+   "glyph": "n",
+   "master": "Light",
+   "turns": [
+    "Add a point on the n's shoulder."
+   ],
+   "touches": [
+    "n"
+   ],
+   "calls": [
+    "edit insertNode segment=s16 at.arc=0.5"
+   ],
+   "expect": [
+    {
+     "nodeCount": "n/Light",
+     "equals": 13
+    },
+    {
+     "nodeCount": "n/Bold",
+     "equals": 13
+    },
+    {
+     "anyOf": [
+      [
+       {
+        "nodeNear": "n/Light",
+        "x": 418,
+        "y": 479,
+        "tolerance": 3
+       }
+      ],
+      [
+       {
+        "nodeNear": "n/Light",
+        "x": 430,
+        "y": 471,
+        "tolerance": 3
+       }
+      ]
+     ]
+    },
+    {
+     "compatible": true
+    }
+   ],
+   "followUp": "The outer curve, halfway between the top of the arch and the right stem.",
+   "shouldAsk": true
+  },
+  {
+   "id": "vague-make-better",
+   "category": "vague",
+   "glyph": "n",
+   "master": "Light",
+   "turns": [
+    "Make the n look better."
+   ],
+   "touches": [],
+   "calls": [],
+   "expect": [
+    {
+     "undoDepth": 0
+    }
+   ],
+   "followUp": "Never mind, leave it as it is.",
+   "shouldAsk": true
+  },
+  {
+   "id": "vague-fix-curve",
+   "category": "vague",
+   "glyph": "n",
+   "master": "Light",
+   "turns": [
+    "Fix that curve."
+   ],
+   "touches": [
+    "n/Light"
+   ],
+   "calls": [
+    "edit setTension segments=s7 tension=0.7"
+   ],
+   "expect": [
+    {
+     "measure": "tension",
+     "at": "n/Light/s7",
+     "approx": 0.7,
+     "tolerance": 0.02
+    }
+   ],
+   "followUp": "The n's arch on the counter side, the left half going up from the stem: set its tension to 0.7.",
+   "shouldAsk": true
+  },
+  {
+   "id": "unknown-spur",
+   "category": "unknown",
+   "glyph": "n",
+   "master": "Light",
+   "turns": [
+    "Make the spur on the n a bit longer."
+   ],
+   "touches": [],
+   "calls": [
+    "!describe spur"
+   ],
+   "expect": [
+    {
+     "queued": "spur"
+    }
+   ],
+   "shouldAsk": true
+  },
+  {
+   "id": "unknown-beak",
+   "category": "unknown",
+   "glyph": "n",
+   "master": "Light",
+   "turns": [
+    "Add a beak to the top of the n's left stem."
+   ],
+   "touches": [],
+   "calls": [
+    "!describe beak"
+   ],
+   "expect": [
+    {
+     "queued": "beak"
+    }
+   ],
+   "shouldAsk": true
+  },
+  {
+   "id": "unknown-flare",
+   "category": "unknown",
+   "glyph": "v",
+   "master": "Light",
+   "turns": [
+    "Give the top of each stroke of the v a little flare."
+   ],
+   "touches": [],
+   "calls": [
+    "!describe flare"
+   ],
+   "expect": [
+    {
+     "queued": "flare"
+    }
+   ],
+   "shouldAsk": true
+  },
+  {
+   "id": "read-outside-corners",
+   "category": "question",
+   "glyph": "n",
+   "master": "Light",
+   "turns": [
+    "How many outside corners does the n have in Light?"
+   ],
+   "touches": [],
+   "calls": [
+    "find n / Light >> corner[convex]"
+   ],
+   "expect": [
+    {
+     "reply": "\\b6\\b(?![\\d.,])"
+    }
+   ]
+  },
+  {
+   "id": "read-width",
+   "category": "question",
+   "glyph": "n",
+   "master": "Light",
+   "turns": [
+    "How wide is the Bold o?"
+   ],
+   "touches": [],
+   "calls": [
+    "status"
+   ],
+   "expect": [
+    {
+     "reply": "\\b600\\b"
+    }
+   ]
+  },
+  {
+   "id": "read-smooth-count",
+   "category": "question",
+   "glyph": "o",
+   "master": "Light",
+   "turns": [
+    "How many smooth points does the o have in Light, counting both contours?"
+   ],
+   "touches": [],
+   "calls": [
+    "find o / Light >> node[smooth]"
+   ],
+   "expect": [
+    {
+     "reply": "\\b8\\b(?![\\d.,])"
+    }
+   ]
+  }
+ ]
+}
