@@ -17,6 +17,7 @@ npm run validate   # vocabulary checks
 npm run eval       # 124 geometric eval cases (evals/geometric.json)
 node evals/agent-run.mjs --reference   # the agent request set: every case solvable, none vacuous (no key)
 npm run eval:agent -- --effort medium  # score the live agent on 52 plain-language requests (needs a key)
+npm run eval:agent -- --cases evals/agent-hard.json  # 12 multi-step requests, built to separate effort levels
 npm run check      # all of the above that need no key
 npm run kb-coverage   # which operations link to the prototype's sourced ontology, both ways
 ```
@@ -155,7 +156,7 @@ The **Chat** card at the top of the panel talks to Claude. A line that starts wi
 - **Local only.** The dev server binds to 127.0.0.1, answers only to its own Host, refuses a POST from another Origin, and never serves dotfiles or `gateway/`.
 - **Replay and record.** `--replay DIR` serves recorded upstream streams in order with no key and no network; `--record DIR` saves each live stream. `gateway/replay/` holds the first live run, recorded on 11 December 2026: 16 model calls over four requests (add a point in the middle of the n's shoulder, which half, add an ink trap where the shoulder joins the stem, which corner). The replay serves the calls in order whatever you type, so type those four requests to see it as recorded.
 - **Unknown words are queued, not guessed.** When the agent looks up a word the vocabulary doesn't know (through `describe`, a selector or `apply`) and the word is in the designer's request, it goes into the session's queue with that request. Save keeps the queue in `vocab/unknown.json`, Open brings it back, and `words` lists it.
-- **Scored on plain language.** `evals/agent.json` holds 52 requests in a designer's words (no ids, no selector syntax), each with a reference solution and assertions on the font afterwards, plus a check that nothing the request didn't name changed. `evals/agent-run.mjs` sends them through the real chat loop and gateway and reports the pass rate by category, how often the agent asked first, tokens, time and cost; `--effort` compares effort levels. Results and what they found are in [agent evals](docs/design/agent-evals.md).
+- **Scored on plain language.** `evals/agent.json` holds 52 requests in a designer's words (no ids, no selector syntax), each with a reference solution and assertions on the font afterwards, plus a check that nothing the request didn't name changed. `evals/agent-run.mjs` sends them through the real chat loop and gateway and reports the pass rate by category, how often the agent asked first, tokens, time and cost; `--effort` compares effort levels, and `--cases evals/agent-hard.json` runs 12 harder multi-step requests. Results and what they found are in [agent evals](docs/design/agent-evals.md).
 - **History.** The chat history is append-only and only a completed turn is added to it. A refusal, a cut-off tool call or a stream error keeps nothing in the chat; edits the tools already made stay in the font as undo steps.
 
 The design and its open questions are in [the model gateway](docs/design/model-gateway.md).
