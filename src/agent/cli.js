@@ -16,6 +16,7 @@
 //   save              projects          open Atlas [--discard]          (the browser's project store)
 //   checkpoint "before serifs" -- why      checkpoints      restore "before serifs"
 //   export zip|ufo|glyphs [--propose]   (a proposal while alwaysPropose lists export; accept $p3 writes the file)
+//   draw K            draw K --replace          draw Q --skeleton '{"case":"upper",...}' -- Draw Q
 
 import { registry } from '../ops/index.js';
 import { vocab } from '../vocab/index.js';
@@ -171,6 +172,20 @@ export async function runCommand(session, line) {
       return t.describe(rest);
     case 'apply':
       return t.apply(...parseApply(rest));
+    case 'draw': {
+      // draw K [--replace] [--propose] [--skeleton '{...}'] [-- why]
+      let [body, why] = rest.split(/\s+--\s+/);
+      const opts = why ? { why } : {};
+      const toks = tokenize(body ?? '');
+      let target;
+      for (let i = 0; i < toks.length; i++) {
+        if (toks[i] === '--replace') opts.replace = true;
+        else if (toks[i] === '--propose') opts.propose = true;
+        else if (toks[i] === '--skeleton') opts.skeleton = toks[++i];
+        else target ??= toks[i];
+      }
+      return t.draw(target, opts);
+    }
     case 'save':
       return files(session).save();
     case 'projects':
@@ -194,6 +209,6 @@ export async function runCommand(session, line) {
       return files(session).export({ format: toks.find((x) => !x.startsWith('--')) ?? 'zip', propose });
     }
     default:
-      throw new Error(`Unknown command "${cmd}". Commands: status, find, select, inspect, measure, anatomy, edit, propose, masters, accept, reject, undo, redo, history, check, render, help, define, apply, save, projects, open, export, checkpoint, checkpoints, restore.`);
+      throw new Error(`Unknown command "${cmd}". Commands: status, find, select, inspect, measure, anatomy, edit, propose, masters, accept, reject, undo, redo, history, check, render, help, define, apply, draw, save, projects, open, export, checkpoint, checkpoints, restore.`);
   }
 }
