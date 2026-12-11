@@ -15,7 +15,20 @@ Medium and high score the same: each passes 50 of 52 cases by majority over 3 ru
 
 Run on 11 December 2026 with `claude-opus-5-5` at commit `879ca64` (this branch merged with main, including draw and anatomy). Cost per case is from runs 2 and 3: the first medium run paid to write the prompt cache for the new tool list. Both efforts asked first on all 6 vague and unknown-word requests in every run, and no run hit a rate limit or a fallback model. An earlier round on the code before the merge agreed: medium 154 and high 152 of 156, no case different by majority.
 
-The set is near its ceiling for both efforts, so it can't separate them. Telling them apart needs harder, multi-step requests (draw a glyph, space a group, fix a family of curves).
+The set is near its ceiling for both efforts, so it can't separate them. A second set of harder, multi-step requests was built for that.
+
+## Results on multi-step requests
+
+The harder set doesn't separate the two levels either. Medium and high each passed 28 of 36 runs, and the same 10 of 12 cases by majority. High made more model calls and hit the 12-call limit more often, for no gain, so the recommendation stays `medium`.
+
+| Effort | Runs passed (of 36) | Per run (of 12) | Cases passed by majority | Model calls per case | Seconds per case | Cost, 36 runs | Runs stopped at 12 calls |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| medium | 28 | 9, 9, 10 | 10 | 8.0 | 11.6 | $1.96 | 2 |
+| high | 28 | 10, 8, 10 | 10 | 8.9 | 12.8 | $2.02 | 3 |
+
+The set is `evals/agent-hard.json`: 12 requests that each need several edits (thicken a stem and keep its sidebearing), a reading of one glyph or master before writing another (give the v the o's sidebearings), or a second turn that builds on the first (set a width, then centre the outline). Run on 11 December 2026 with `claude-opus-5-5` at commit `427e4e0`, 3 runs per level.
+
+Both levels failed the same two cases in every run, giving the v the o's sidebearings and making the v as wide as the o, because the tools report metrics only for the glyph in view. Both levels saw the agent read the o's outline correctly and then ask for the o's advance width. The other misses were runs stopped by the 12-call limit, mostly on widening the o's counter: medium passed it 1 of 3 times and high 2 of 3, and high missed adding points on both stems once. Fixing the metrics gap and the call limit would lift both levels, so the set should be run again after those fixes.
 
 ## What the runs found
 
@@ -83,8 +96,9 @@ Made on 11 December 2026, open to Kim's review in the pull request.
 - **Effort is a gateway setting.** The runner sets it in-process with `--effort`; the page still sends only messages.
 - **The unknown-word queue lives in `vocab/unknown.json`.** It holds the designer's own requests and is committed with the project.
 - **The effort setting is unchanged.** `gateway/config.json` stays at `medium` until Kim chooses.
+- **A second, multi-step set (11 December 2026).** Kim chose to decide effort after harder evals, so `evals/agent-hard.json` holds 12 multi-step requests, run with `--cases`. It is kept apart from the 52 so earlier scores stay comparable.
 
-Open question for Kim: keep `medium`, as the runs suggest, or switch to `high`?
+On 11 December 2026 Kim chose to decide the effort level after harder evals. The multi-step set scored medium and high the same (28 of 36 runs each), so the recommendation is still to keep `medium`. The question stays open until Kim decides.
 
 ## Sources
 

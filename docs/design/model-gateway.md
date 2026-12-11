@@ -103,7 +103,7 @@ Made on 11 December 2026 for this first version, open to Kim's review in the pul
 ## Open questions
 
 - Where should the API key live for the installable offline app: this local gateway, a key the designer pastes into the browser, or a hosted proxy?
-- Effort: keep `medium`, or use `high` for multi-step edits at the cost of more tokens per turn? [Agent evals](agent-evals.md) scored both on 52 plain-language requests, 3 runs each, on 11 December 2026: medium passed 151 of 156 runs and high 150, each passed 50 of 52 cases by majority, and medium cost about 13% less. They recommend keeping `medium`; Kim decides.
+- Effort: keep `medium`, or use `high` for multi-step edits at the cost of more tokens per turn? [Agent evals](agent-evals.md) scored both on 52 plain-language requests, 3 runs each, on 11 December 2026: medium passed 151 of 156 runs and high 150, each passed 50 of 52 cases by majority, and medium cost about 13% less. They recommend keeping `medium`. On 11 December 2026 Kim chose to decide after harder evals: 12 multi-step requests, 3 runs each, scored medium and high the same (28 of 36 runs each), so the recommendation is unchanged.
 
 ## Sources
 
