@@ -100,9 +100,10 @@ export function mountFileControls({ session, el, onStatus = () => {}, onOpened =
     try {
       const handle = await window.showDirectoryPicker({ id: 'stemma', mode: 'readwrite' });
       const files = await readDirectoryHandle(handle);
-      const r = await store.importFiles({ files });
       // A .stemma folder stays linked: saves go back to it. A plain UFO folder is copied, never written.
-      linked = files.some(([p]) => p === 'stemma.json') ? { handle, name: handle.name } : null;
+      const isProject = files.some(([p]) => p === 'stemma.json');
+      const r = await store.importFiles({ files, linked: isProject });
+      linked = isProject ? { handle, name: handle.name } : null;
       opened(r, handle.name + (linked ? ' (linked)' : ' (copied into a new project)'));
     } catch (err) { if (err.name !== 'AbortError') status(`Open failed: ${err.message}`); }
   };

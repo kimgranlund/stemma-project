@@ -350,3 +350,50 @@ test('ulid: 26 Crockford characters, time first', () => {
   assert.equal(ulid(1469918176385).slice(0, 10), '01ARYZ6S41');
   assert.match(ulid(), /^[0-9A-HJKMNP-TV-Z]{26}$/);
 });
+
+test('store: a .stemma folder opened linked takes saves back; only files changed on disk since are held', async () => {
+  // Make a project on "disk".
+  const disk = createMemoryFS();
+  await saveProject(disk, createSampleFont());
+  const picked = [...disk.files].filter(([p]) => p.startsWith('StemmaTest.stemma/')).map(([p, d]) => [p.slice('StemmaTest.stemma/'.length), d]);
+  const pickedFS = createMemoryFS(picked);
+
+  const store = createProjectStore(createMemoryFS());
+  const { projectId, font } = await store.importFiles({ files: picked, linked: true });
+  font.glyphs.n.layers['m-light'].paths[0].points[0].x += 3;
+  await store.save({ font });
+  const first = await store.syncLinked({ projectId, linkedFS: pickedFS });
+  assert.deepEqual(first.conflicts, []);
+  assert.ok(first.written.includes('sources/StemmaTest-Light.ufo/glyphs/n.glif'));
+  assert.match(text(pickedFS, 'sources/StemmaTest-Light.ufo/glyphs/n.glif'), /x="83" y="0"/);
+
+  // Another editor changes o.glif on disk; Stemma changes o and v. Only o is held back.
+  const o = 'sources/StemmaTest-Light.ufo/glyphs/o.glif';
+  pickedFS.files.set(o, new TextEncoder().encode(text(pickedFS, o).replace('width="560"', 'width="565"')));
+  const { font: f2 } = await store.load({ projectId });
+  f2.glyphs.o.layers['m-light'].width = 570;
+  f2.glyphs.v.layers['m-light'].width = 570;
+  await store.save({ font: f2 });
+  const second = await store.syncLinked({ projectId, linkedFS: pickedFS });
+  assert.deepEqual(second.conflicts, [o]);
+  assert.ok(second.written.includes('sources/StemmaTest-Light.ufo/glyphs/v.glif'));
+  assert.match(text(pickedFS, o), /width="565"/);
+});
+
+test('glif: a smooth first node of an open path keeps its type', () => {
+  const layer = { glyph: 'x', masterId: 'm', width: 10, seq: 3, paths: [{ id: 'p1', closed: false, points: [{ id: 'n2', x: 0, y: 0, kind: 'node', nodeType: 'smooth' }, { id: 'n3', x: 5, y: 5, kind: 'node', nodeType: 'corner' }] }] };
+  const xml = writeGlif({ name: 'x', unicodes: [] }, layer);
+  assert.match(xml, /type="move" smooth="yes"/);
+  assert.deepEqual(readGlif(xml, 'm').layer.paths, layer.paths);
+});
+
+test('designspace: other children of a source element are kept', async () => {
+  const fs = createMemoryFS();
+  await saveProject(fs, createSampleFont());
+  const p = 'StemmaTest.stemma/sources/StemmaTest.designspace';
+  fs.files.set(p, new TextEncoder().encode(text(fs, p).replace('</location>\n    </source>', '</location>\n      <lib><dict><key>org.example.src</key><string>x</string></dict></lib>\n    </source>')));
+  const { font } = await loadProject(fs);
+  font.glyphs.n.layers['m-light'].width = 561;
+  await saveProject(fs, font);
+  assert.match(text(fs, p), /<lib><dict><key>org\.example\.src<\/key><string>x<\/string><\/dict><\/lib>\s*<\/source>/);
+});

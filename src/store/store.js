@@ -105,8 +105,25 @@ export function createProjectStore(rootFS) {
 
     async importZip({ bytes }) { return importTree(await unzipTree(bytes)); },
 
-    /** Files from a folder the person picked (webkitdirectory or a directory handle read on the main thread). */
-    async importFiles({ files }) { return importTree(new Map(files)); },
+    /**
+     * Files from a folder the person picked (webkitdirectory or a directory handle read on the main thread).
+     * With linked: true the folder stays linked, so the files as read become the sync baseline:
+     * the next syncLinked writes what Stemma changed and only reports files changed on disk since.
+     */
+    async importFiles({ files, linked = false }) {
+      const r = await importTree(new Map(files));
+      if (linked) {
+        const pickedRoot = findProjectRoot(files.map(([p]) => p)) ?? '';
+        const baseline = {};
+        for (const [p, d] of files) {
+          if (pickedRoot && !p.startsWith(pickedRoot + '/')) continue;
+          if (/(^|\/)cache\//.test(p)) continue;
+          baseline[pickedRoot ? p.slice(pickedRoot.length + 1) : p] = hashBytes(d);
+        }
+        await projectFS(r.projectId).write(join(r.font.project.dir, 'cache/linked.json'), JSON.stringify(baseline));
+      }
+      return r;
+    },
 
     /**
      * Sync the project to a linked folder: the .stemma folder on disk, as an fs

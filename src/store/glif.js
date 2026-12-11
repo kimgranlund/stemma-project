@@ -131,7 +131,7 @@ export function writeGlif(glyph, layer, { isDefault = true } = {}) {
         handlesBefore = 0;
         if (p.nodeType === 'tangent' || p.nodeType === 'g2') nodeTypes[p.id] = p.nodeType;
       }
-      const smooth = p.kind === 'node' && p.nodeType && p.nodeType !== 'corner' && type !== 'move' ? 'yes' : undefined;
+      const smooth = p.kind === 'node' && p.nodeType && p.nodeType !== 'corner' ? 'yes' : undefined; // allowed on every on-curve type, move included
       contours.push(`\t\t\t<point${attrString({ x: formatNumber(p.x), y: formatNumber(p.y), type, smooth, name: p.name, identifier: p.id })}/>`);
     });
     contours.push('\t\t</contour>');

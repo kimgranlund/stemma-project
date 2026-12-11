@@ -7,7 +7,7 @@
 // Model fields this module adds, all plain data and all optional:
 //   font.defaultMaster   id of the master at the designspace default
 //   font.designspace     { file, axes: [{ tag, name, minimum, maximum, default, inner }], extra: [xml] }
-//   master.ufo           { dir, fontinfo, lib, layers: [[name, dir]], contents: { glyph: file } }
+//   master.ufo           { dir, fontinfo, lib, layers: [[name, dir]], contents: { glyph: file }, sourceExtra: [xml] }
 // fontinfo and lib hold the keys Stemma does not model; layers holds the
 // non-default UFO layers (backgrounds), whose folders are kept as they are.
 
@@ -101,6 +101,7 @@ function writeDesignspace(font, ufoDirs) {
     out.push('      <location>');
     for (const a of axes) out.push(`        <dimension${attrString({ name: a.name, xvalue: formatNumber(m.location?.[a.tag] ?? a.default) })}/>`);
     out.push('      </location>');
+    for (const raw of m.ufo?.sourceExtra ?? []) out.push('      ' + raw);
     out.push('    </source>');
   }
   for (const raw of font.designspace?.extraSources ?? []) out.push('    ' + raw);
@@ -141,7 +142,9 @@ export function readSources(tree, designspacePath) {
     const location = {};
     const loc = firstElement(el, 'location');
     for (const d of loc ? elements(loc, 'dimension') : []) location[tagOf.get(d.attrs.name) ?? d.attrs.name] = Number(d.attrs.xvalue ?? d.attrs.uservalue ?? 0);
-    sources.push({ filename: el.attrs.filename, name: el.attrs.name, styleName: el.attrs.stylename, location });
+    // Other children (familyname, and the deprecated lib, info, features, kerning, glyph) are kept as written.
+    const extra = elements(el).filter((c) => c.name !== 'location').map((c) => sourceOf(text, c));
+    sources.push({ filename: el.attrs.filename, name: el.attrs.name, styleName: el.attrs.stylename, location, extra });
   }
   if (!sources.length) throw new Error(`${designspacePath} names no sources.`);
   for (const a of axes) for (const s of sources) if (s.location[a.tag] == null) s.location[a.tag] = a.designDefault;
@@ -164,7 +167,7 @@ export function readSources(tree, designspacePath) {
     if (unitsPerEm != null) font.unitsPerEm = num(unitsPerEm);
     const master = {
       id, name: s.styleName ?? styleName ?? s.name ?? id, location: s.location, metrics,
-      ufo: { dir: s.filename, fontinfo: infoRest, lib: libRest, layers: r.layers, contents: r.contents },
+      ufo: { dir: s.filename, fontinfo: infoRest, lib: libRest, layers: r.layers, contents: r.contents, ...(s.extra.length ? { sourceExtra: s.extra } : {}) },
     };
     font.masters.push(master);
     perMaster.push({ master, order: order ?? [], glyphs: r.glyphs });
