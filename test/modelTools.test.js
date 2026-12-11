@@ -57,6 +57,8 @@ test('every model call has a CLI line that replays to the same font', async () =
     ['find', { selector: 'all / all >> corner[concave][turnAngle>=80]' }],
     ['inspect', { target: '$c1' }],
     ['inspect', { target: '$c1', full: true }],
+    ['find', { selector: 'n / all >> corner[concave]', name: '$traps' }],
+    ['inspect', { target: '$traps' }],
     ['measure', { measure: 'turnAngle', target: 'n7' }],
     ['edit', { steps: [{ op: 'insertNode', args: { segment: 's7', at: { arc: 0.5 } } }], why: 'Add a point in the middle of the shoulder' }],
     ['edit', { steps: [{ op: 'nudge', args: { ids: ['n2'], dx: 4, dy: 0 } }], why: 'Nudge the start right', propose: true }],

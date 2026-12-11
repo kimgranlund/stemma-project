@@ -36,7 +36,7 @@ The model sees `context`, `find`, `inspect`, `measure`, `edit`, `apply`, `check`
 
 The key never reaches the page, a log, a recording or the repository.
 
-- **Key from two places only.** `ANTHROPIC_API_KEY`, and `ANTHROPIC_WORKSPACE_ID` for a key not scoped to a workspace, from the environment or one line of the repo's `.env`. `.env` is git-ignored and no other name is read.
+- **Key from two places only.** `ANTHROPIC_API_KEY`, and `ANTHROPIC_WORKSPACE_ID` for a key not scoped to a workspace, from the environment or the repo's `.env`. Each has one fallback name, `STEMMA_ANTHROPIC_API_KEY` and `STEMMA_ANTHROPIC_WORKSPACE_ID`, for a Claude Code cloud environment, which reserves `ANTHROPIC_API_KEY` and passes it on empty. The environment is read before `.env`, the standard name before the fallback, and an empty value counts as unset. `.env` is git-ignored and no other name is read.
 - **Loopback only.** The dev server binds to 127.0.0.1 (it bound to every interface before) and answers only to Host `127.0.0.1:PORT` or `localhost:PORT`, which blocks DNS rebinding. A POST with any other Origin is refused, so another site open in the browser can't spend the key.
 - **No dotfiles.** The static server never serves a path with a segment starting with `.` (`.env`, `.git`) or the `gateway/` folder.
 - **The page sends only messages.** Roles are user and assistant, the first and last message are the user's, and blocks are limited to text, tool results, thinking, tool use and fallback. Model, system, tools and every request setting come from the gateway. Requests are capped at 2 MB and 400 messages.
@@ -51,17 +51,26 @@ The gateway runs live, replays recorded streams with no key, or records live str
 
 | Mode | Command | Needs |
 |---|---|---|
-| Live | `npm start` | `ANTHROPIC_API_KEY` |
+| Live | `npm start` | `ANTHROPIC_API_KEY` or `STEMMA_ANTHROPIC_API_KEY` |
 | Replay | `npm start -- --replay gateway/replay` | Nothing; serves the `.sse` files in order |
 | Record | `npm start -- --record gateway/recordings` | A key; saves each upstream stream (git-ignored) |
 | Off | `npm start` with no key | Chat answers with how to add a key; `/` commands still work |
 
-The two committed replay turns in `gateway/replay/` are hand-written in the live event format, not recorded from the API; they say so in their first line. No live call has been made from this repository yet.
+`gateway/replay/` holds the first live run from this repository, recorded on 11 December 2026 with `node scripts/chat-run.mjs --record`: 16 calls to `claude-opus-5-5` over four requests. Each file's first line says so. It replaced the two hand-written turns. The run, request by request:
 
-- `test/gateway.test.js`: config checks, the upstream body, Host, Origin and dotfile refusals, retries, redaction, redirects, and a full chat turn over HTTP in replay mode.
+1. "Add a point in the middle of the shoulder": the agent looked up the word, found no `shoulder` tag, read the arch's segments and saw a node already at the top of each side, so it asked which half. Nothing changed.
+2. "The outer side, on the right half going down to the stem": one `insertNode` on s16 at arc 0.5, in both masters (12 to 13 nodes), one undo step labelled "Add a point in the middle of the outer shoulder, right half".
+3. "Now add an ink trap where the shoulder joins the stem": it found two concave corners on the left stem in each master (n4, 31° in Light; n19, 139.4°) and asked which. Nothing changed.
+4. "n19, with the default values": `find` with a set it named `$trap`, then `apply inkTrap $trap` as one live treatment in both masters, one undo step labelled "Ink trap where the outer shoulder joins the stem".
+
+Every tool call ran through the registry dispatcher, no call returned an error, and the 16 CLI lines replay to the same font and history. The run found one bug: `find` with a name had no CLI spelling, so `apply inkTrap $trap` failed on replay. `find SELECTOR --as $name` now carries the name.
+
+`node scripts/chat-run.mjs` runs requests headlessly through the same gateway and chat loop and prints the progress notes, each tool call as its CLI line, the reply and the undo steps; `--replay` and `--record` work as for the server.
+
+- `test/gateway.test.js`: config checks, the upstream body, Host, Origin and dotfile refusals, retries, redaction, redirects, the key's fallback names, and the recorded four-request run over HTTP in replay mode, including that its transcript replays as a script.
 - `test/chat.test.js`: the tool loop, append-only history, refusal, cut-off tool calls, malformed input repair, tool errors, pause_turn, stream errors and fallback echo.
 - `test/modelTools.test.js`: the tool list matches the registry, inputs are validated, and every model call's CLI line replays to the same font.
-- `evals/geometric.json`: three `model` cases run tool calls `{ tool, input }` through the same dispatcher and check the geometry, including the arc-length midpoint at (189, 449) in Light.
+- `evals/geometric.json`: four `model` cases run tool calls `{ tool, input }` through the same dispatcher and check the geometry, including the arc-length midpoint at (189, 449) in Light and the live run's named-set ink trap.
 
 ## Decisions
 
@@ -71,13 +80,14 @@ Made on 11 December 2026 for this first version, open to Kim's review in the pul
 - **Raw HTTP, no SDK.** The repo takes no runtime dependencies without Kim's approval, so the gateway uses Node's built-in `fetch` and the page parses the event stream itself.
 - **The page runs the loop.** The tools need the live font, which lives in the page, so the gateway is stateless and holds no conversation.
 - **Model and settings** follow the prototype's verified live run of 10 December 2026: `claude-opus-5-5`, API version `2026-10-21`, adaptive thinking shown as progress updates, effort `medium`, `fallbacks: "default"`. Prompt caching is on, with the tool list in a fixed order.
+- **Fallback key names (11 December 2026).** The gateway also reads `STEMMA_ANTHROPIC_API_KEY` and `STEMMA_ANTHROPIC_WORKSPACE_ID`, because a Claude Code cloud environment passes `ANTHROPIC_API_KEY` on empty.
+- **The replay is a real recording (11 December 2026).** The first live run replaced the hand-written turns, answering the open question of whether it should.
 - **Chat edits follow the autonomy decision**: they apply directly with undo, and propose above 20 glyphs or for `alwaysPropose` operations.
 
 ## Open questions
 
 - Where should the API key live for the installable offline app: this local gateway, a key the designer pastes into the browser, or a hosted proxy?
 - Effort: keep `medium`, or use `high` for multi-step edits at the cost of more tokens per turn?
-- Should the first live run be recorded into `gateway/replay/` to replace the hand-written turns?
 
 ## Sources
 
