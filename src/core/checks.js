@@ -42,7 +42,8 @@ export function checkDirection(layer) {
     if (!path.closed) return;
     const dir = pathDirection(path);
     const want = roles[i] === 'outer' ? 'counterclockwise' : 'clockwise';
-    if (dir !== want) out.push({ code: 'wrongDirection', message: `${path.id} is ${roles[i]} but runs ${dir}`, ids: [path.id] });
+    if (dir === 'undefined') out.push({ code: 'zeroArea', message: `${path.id} is closed but encloses no area`, ids: [path.id] });
+    else if (dir !== want) out.push({ code: 'wrongDirection', message: `${path.id} is ${roles[i]} but runs ${dir}`, ids: [path.id] });
   });
   return out;
 }
