@@ -292,13 +292,37 @@ export function settingsOf(font) {
   };
 }
 
-/** A copy of a layer with every point on the grid. Returns the same layer if nothing moves. */
-export function roundLayer(layer, grid = 1) {
+/**
+ * A copy of a layer with its points on the grid. Returns the same layer if nothing moves.
+ *
+ * With no `before`, every point is snapped. With `before` (the layer as it was
+ * before the edit), only what the edit moved is rounded, so off-grid points the
+ * edit did not touch, such as imported ones, stay exactly where they were:
+ *   - a point whose id is new is snapped;
+ *   - a point that moved by a fraction of the grid is snapped;
+ *   - a point that moved by whole grid steps on both axes keeps its offset from
+ *     the grid (a whole-outline shift does not reshape an off-grid outline);
+ *   - a point that did not move is left alone.
+ * The width is rounded to whole units only when the edit changed it.
+ */
+export function roundLayer(layer, grid = 1, before = null) {
   const snap = (v) => Math.round(v / grid) * grid;
+  const whole = (d) => Math.abs(d / grid - Math.round(d / grid)) < 1e-9;
+  let old = null;
+  if (before) {
+    old = new Map();
+    for (const path of before.paths ?? []) for (const pt of path.points) old.set(pt.id, pt);
+  }
   let changed = false;
   const paths = layer.paths.map((path) => {
     let pc = false;
     const points = path.points.map((pt) => {
+      const o = old?.get(pt.id);
+      if (o) {
+        const dx = pt.x - o.x, dy = pt.y - o.y;
+        if (dx === 0 && dy === 0) return pt;
+        if (whole(dx) && whole(dy)) return pt;
+      }
       const x = snap(pt.x), y = snap(pt.y);
       if (x === pt.x && y === pt.y) return pt;
       pc = true;
@@ -308,17 +332,22 @@ export function roundLayer(layer, grid = 1) {
     changed = true;
     return { ...path, points };
   });
-  const width = Math.round(layer.width);
+  const width = before && layer.width === before.width ? layer.width : Math.round(layer.width);
   if (!changed && width === layer.width) return layer;
   return { ...layer, paths, width };
 }
 
-/** Round the layers of `after` that differ from `before`; untouched layers keep their identity. */
+/**
+ * Round the layers of `after` that differ from `before`, moving only the points
+ * the edit moved or added (see roundLayer). Untouched layers keep their identity;
+ * a layer with no counterpart in `before` is rounded whole.
+ */
 export function roundChangedLayers(before, after, grid = 1) {
   let changed = false;
   const layers = {};
   for (const [mid, layer] of Object.entries(after.layers)) {
-    const r = before?.layers?.[mid] === layer ? layer : roundLayer(layer, grid);
+    const prev = before?.layers?.[mid];
+    const r = prev === layer ? layer : roundLayer(layer, grid, prev ?? null);
     if (r !== layer) changed = true;
     layers[mid] = r;
   }

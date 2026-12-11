@@ -1,5 +1,5 @@
 {
- "description": "Geometric eval set for the Stemma prototype. Each case is a request, the reference calls (CLI lines, or model tool calls { tool, input } as the chat agent makes them) that carry it out, and assertions on the result and the font afterwards. Run with: node evals/run.mjs",
+ "description": "Geometric eval set for the Stemma prototype. Each case is a request, the reference calls (CLI lines, or model tool calls { tool, input } as the chat agent makes them) that carry it out, and assertions on the result and the font afterwards. Run with: node evals/run.mjs A case may set `settings` (merged into the font's settings) and `offGrid: { glyph, by }` (every point of that glyph moved off the grid by `by` units, as an imported outline can be).",
  "font": "createSampleFont() from src/data/sampleFont.js (n, o, v in Light and Bold)",
  "defaults": {
   "glyph": "n",
@@ -1101,6 +1101,38 @@
      "measure": "continuity",
      "at": "n/Light/n22",
      "equals": "G1"
+    }
+   ]
+  },
+  {
+   "id": "rounding-only-moved-points",
+   "category": "rounding",
+   "request": "Nudge one node of an imported glyph whose points sit off the grid; only that node is rounded.",
+   "offGrid": {
+    "glyph": "n",
+    "by": 0.37
+   },
+   "calls": [
+    "edit nudge ids=n3 dx=2.6 dy=0"
+   ],
+   "expect": [
+    {
+     "point": "n/Light/n3",
+     "x": 123,
+     "y": 0,
+     "tolerance": 0
+    },
+    {
+     "point": "n/Light/n2",
+     "x": 80.37,
+     "y": 0.37,
+     "tolerance": 0.001
+    },
+    {
+     "point": "n/Light/h5",
+     "x": 150.37,
+     "y": 440.37,
+     "tolerance": 0.001
     }
    ]
   },

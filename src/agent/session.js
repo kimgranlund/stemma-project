@@ -14,7 +14,8 @@
 // more glyphs than the agent's reviewThreshold (20), uses an operation listed in
 // alwaysPropose, or the caller asks to propose. A proposal shows on the canvas
 // as a ghost until commit accepts it. Committed coordinates are rounded to the
-// font's rounding grid when rounding is on.
+// font's rounding grid when rounding is on; only points the edit moved or added
+// are rounded, so off-grid points it did not touch stay where they were.
 // Canvas drags go through the same operations via preview() and commitSteps().
 
 import { registry } from '../ops/index.js';
@@ -407,11 +408,13 @@ export function createSession({ font, pool = null, glyph, master } = {}) {
       }
       const entry = { label: p.why, glyphs: {} };
       const changes = {};
+      // A renamed glyph is rounded against the glyph it was before the rename.
+      const renamedFrom = Object.fromEntries(Object.entries(p.renamed ?? {}).map(([from, to]) => [to, from]));
       for (const name of names) {
         const now = s.font.glyphs[name];
         let next = name in after ? after[name] : now;
         if (next === now) continue;
-        if (next) next = finish(now, next);
+        if (next) next = finish(now ?? s.font.glyphs[renamedFrom[name]], next);
         entry.glyphs[name] = { before: now, after: next };
         changes[name] = next;
       }
@@ -544,7 +547,7 @@ export function createSession({ font, pool = null, glyph, master } = {}) {
     /** Run steps from the canvas as one undo step (a gesture). Same operations, same log. */
     commitSteps(steps, label, { allMasters = s.allMasters || undefined } = {}) {
       const g = currentGlyph();
-      const r = runStepsOnGlyph(registry, g, s.master, steps, { allMasters });
+      const r = runStepsOnGlyph(registry, g, s.master, steps, { allMasters, env: { font: s.font } });
       const next = finish(g, r.glyph);
       s.preview = null;
       replaceGlyph(s.glyph, next);
