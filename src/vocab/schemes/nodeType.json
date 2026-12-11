@@ -1,0 +1,20 @@
+{
+  "id": "nodeType",
+  "prefLabel": "node type",
+  "definition": "The continuity constraint on the handles either side of an on-curve node. A constraint, not a property of the curve.",
+  "kind": "controlledVocabulary",
+  "concepts": [
+    { "id": "cornerNode", "notation": "corner", "prefLabel": "corner node", "altLabel": ["corner point", "sharp node", "cusp"],
+      "definition": "Handles move independently at any angle (G0).", "excludes": "corner (the geometric view of a node) and corner component",
+      "exactMatch": ["glyphs:node without smooth flag", "ufo:point smooth=no"] },
+    { "id": "smoothNode", "notation": "smooth", "prefLabel": "smooth node", "altLabel": ["smooth point", "curve point", "G1 node", "G1"],
+      "definition": "Both handles stay collinear through the node (G1).", "excludes": "SVG S, which reflects a handle but stores no constraint",
+      "exactMatch": ["glyphs:smooth flag", "ufo:smooth=yes"] },
+    { "id": "tangentNode", "notation": "tangent", "prefLabel": "tangent node", "altLabel": ["tangent point"],
+      "definition": "Smooth where one side is a line: the handle stays on the line's extension.", "broader": ["smoothNode"],
+      "closeMatch": ["glyphs:smooth flag between line and curve"] },
+    { "id": "superSmoothNode", "notation": "g2", "prefLabel": "super-smooth node", "altLabel": ["G2", "G2 node", "star node", "curvature continuous node"],
+      "definition": "The node slides along its tangent so curvature matches on both sides (G2).", "broader": ["smoothNode"],
+      "exactMatch": ["glyphs:G2 node"] }
+  ]
+}

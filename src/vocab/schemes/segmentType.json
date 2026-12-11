@@ -1,0 +1,56 @@
+{
+  "id": "segmentType",
+  "prefLabel": "segment type",
+  "definition": "The kind of curve between two consecutive nodes, derived from how many handles lie between them.",
+  "kind": "controlledVocabulary",
+  "concepts": [
+    {
+      "id": "lineSegment",
+      "notation": "line",
+      "prefLabel": "line",
+      "altLabel": [
+        "straight segment",
+        "straight",
+        "line segment"
+      ],
+      "definition": "A segment with no handles.",
+      "exactMatch": [
+        "glyphs:l",
+        "ufo:line",
+        "svg:L"
+      ]
+    },
+    {
+      "id": "cubicSegment",
+      "notation": "cubic",
+      "prefLabel": "cubic curve",
+      "altLabel": [
+        "cubic",
+        "bezier curve",
+        "curve segment"
+      ],
+      "definition": "A segment with exactly two handles.",
+      "exactMatch": [
+        "glyphs:c",
+        "ufo:curve",
+        "svg:C"
+      ]
+    },
+    {
+      "id": "quadraticSegment",
+      "notation": "quadratic",
+      "prefLabel": "quadratic curve",
+      "altLabel": [
+        "quadratic",
+        "qcurve",
+        "TrueType curve"
+      ],
+      "definition": "A segment with one handle. Read and preserved, not editable in v1.",
+      "exactMatch": [
+        "glyphs:q",
+        "ufo:qcurve",
+        "svg:Q"
+      ]
+    }
+  ]
+}

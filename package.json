@@ -1,0 +1,16 @@
+{
+  "name": "stemma",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Stemma: an agentic type design editor that runs in the browser. Tools are composable JS functions, heavy work runs in Web Workers, and SVG is the live rendering surface.",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node scripts/serve.mjs",
+    "test": "node --test \"test/**/*.test.js\"",
+    "validate": "node scripts/validate-vocab.mjs",
+    "check": "npm run validate && npm test"
+  }
+}

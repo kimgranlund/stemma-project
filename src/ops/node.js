@@ -1,0 +1,310 @@
+// node namespace: insertNode, insertNodeAtExtremum, deleteNodes, moveNodes, nudge, setNodeType, alignPoints
+
+import { S } from '../core/schema.js';
+import { segmentsOf, segmentsAtNode, segmentCubic, findPoint, pointIndex } from '../core/model.js';
+import { sub, add, scale, len, norm, dist, cubicAt, cubicExtrema, fitTwoCubics, angleOf, signedTurn } from '../core/geometry.js';
+import {
+  mustPoint, mustSegment, nodeSides, enforceNode, resolveT, splitSegmentAt, replaceBetween, solveG2,
+} from './util.js';
+
+export function register(registry) {
+  registry.define({
+    name: 'insertNode',
+    namespace: 'node',
+    summary: 'Insert a node on a segment without changing its shape. at defaults to the arc-length midpoint.',
+    args: { type: 'object', properties: { segment: S.segment, at: S.at }, required: ['segment'], additionalProperties: false },
+    effects: { structural: true },
+    masters: 'all',
+    example: { segment: 's7', at: { arc: 0.5 } },
+    // In all masters, the node goes in at the same t as in the master the person is editing.
+    resolveArgs(layer, args) {
+      const { path, seg } = segmentLookup(layer, args.segment);
+      if (!seg) return args;
+      const t = resolveT(segmentCubic(path, seg), args.at, seg.type === 'line');
+      return t == null ? args : { ...args, at: { t } };
+    },
+    run(layer, { segment, at }, ctx) {
+      const { path, seg } = mustSegment(layer, segment, ctx);
+      if (seg.type === 'quadratic') ctx.fail('quadratic segments are read and preserved but not editable in v1');
+      const t = resolveT(segmentCubic(path, seg), at, seg.type === 'line');
+      if (t == null) ctx.fail(`segment ${segment} has no extremum on that axis`);
+      if (t <= 0 || t >= 1) ctx.fail(`t=${t} is outside 0..1 (exclusive). To place a node halfway along its length use { at: { arc: 0.5 } }`);
+      const node = splitSegmentAt(layer, path, seg, t);
+      return { created: [node.id], t };
+    },
+  });
+
+  registry.define({
+    name: 'insertNodeAtExtremum',
+    namespace: 'node',
+    summary: 'Insert a node at the first horizontal or vertical extremum inside a curve segment.',
+    args: { type: 'object', properties: { segment: S.segment, axis: { enum: ['x', 'y', 'any'] } }, required: ['segment'], additionalProperties: false },
+    effects: { structural: true },
+    masters: 'all',
+    example: { segment: 's7', axis: 'any' },
+    run(layer, { segment, axis = 'any' }, ctx) {
+      const { path, seg } = mustSegment(layer, segment, ctx);
+      if (seg.type !== 'cubic') ctx.fail(`segment ${segment} is a ${seg.type}; only curves have interior extrema`);
+      const c = segmentCubic(path, seg);
+      const ts = (axis === 'any' ? [...cubicExtrema(c, 'x'), ...cubicExtrema(c, 'y')] : cubicExtrema(c, axis)).sort((a, b) => a - b);
+      if (!ts.length) {
+        ctx.warn('noExtremum', `segment ${segment} has no extremum inside it`, [segment]);
+        return { created: [] };
+      }
+      const node = splitSegmentAt(layer, path, seg, ts[0]);
+      return { created: [node.id], t: ts[0] };
+    },
+  });
+
+  registry.define({
+    name: 'deleteNodes',
+    namespace: 'node',
+    summary: 'Delete nodes, keep the path closed and refit one curve through the removed span (least squares on 32 samples).',
+    args: { type: 'object', properties: { ids: S.ids }, required: ['ids'], additionalProperties: false },
+    effects: { structural: true, destructive: true },
+    masters: 'all',
+    example: { ids: ['n9'] },
+    run(layer, { ids }, ctx) {
+      const removed = [];
+      for (const id of ids) {
+        const hit = findPoint(layer, id);
+        if (!hit) { ctx.warn('missing', `no point ${id}`, [id]); continue; }
+        if (hit.point.kind === 'handle') { ctx.warn('notANode', `${id} is a handle; use retract to remove handles`, [id]); continue; }
+        deleteOneNode(layer, hit, ctx);
+        removed.push(id);
+      }
+      return { removed };
+    },
+  });
+
+  const moveArgs = {
+    type: 'object',
+    properties: {
+      ids: S.ids,
+      dx: S.number,
+      dy: S.number,
+      keepHandles: { type: 'boolean', description: 'Adjacent handles move with their node (default true). Option-drag sets false.' },
+      preserveCurvature: { type: 'boolean', description: 'Scale nearby unselected handles in proportion (Ctrl-Opt drag).' },
+    },
+    required: ['ids', 'dx', 'dy'],
+    additionalProperties: false,
+  };
+
+  const moveRun = (layer, { ids, dx, dy, keepHandles = true, preserveCurvature = false }) => {
+    const selected = new Set(ids);
+    const moved = new Set();
+    const touchedNodes = new Set();
+    const before = preserveCurvature ? structuredClone(layer) : null;
+    for (const path of layer.paths) {
+      const P = path.points;
+      P.forEach((p, i) => {
+        if (!selected.has(p.id)) return;
+        if (!moved.has(p.id)) { p.x += dx; p.y += dy; moved.add(p.id); }
+        if (p.kind === 'node') {
+          touchedNodes.add(p.id);
+          if (keepHandles) {
+            const s = nodeSides(path, i);
+            for (const side of [s.in, s.out]) {
+              if (side?.handle === undefined) continue;
+              const h = P[side.handle];
+              if (!moved.has(h.id)) { h.x += dx; h.y += dy; moved.add(h.id); }
+            }
+          }
+        }
+      });
+    }
+    if (preserveCurvature) scaleNearbyHandles(layer, before, selected);
+    // Re-apply continuity at smooth nodes next to moved points (tangent nodes follow their lines).
+    for (const path of layer.paths) {
+      path.points.forEach((p, i) => {
+        if (p.kind !== 'node' || p.nodeType === 'corner') return;
+        const s = nodeSides(path, i);
+        const near = [s.in?.line, s.out?.line].filter((x) => x !== undefined).some((j) => moved.has(path.points[j].id)) || moved.has(p.id);
+        if (near) enforceNode(path, i, 'in');
+      });
+    }
+    return { moved: [...moved] };
+  };
+
+  registry.define({
+    name: 'moveNodes',
+    namespace: 'node',
+    summary: 'Move points by dx, dy. Nodes carry their handles unless keepHandles is false; a selected handle moves once.',
+    args: moveArgs,
+    effects: {},
+    masters: 'local',
+    example: { ids: ['n3'], dx: 0, dy: 8, keepHandles: true },
+    run: (layer, args) => moveRun(layer, args),
+  });
+
+  registry.define({
+    name: 'nudge',
+    namespace: 'node',
+    summary: 'Nudge points with the arrow keys: 1 unit, Shift 10, Cmd 100.',
+    args: {
+      type: 'object',
+      properties: { ids: S.ids, dx: S.number, dy: S.number, preserveCurvature: S.bool },
+      required: ['ids', 'dx', 'dy'],
+      additionalProperties: false,
+    },
+    effects: {},
+    masters: 'local',
+    example: { ids: ['n3'], dx: 10, dy: 0 },
+    run: (layer, args) => moveRun(layer, { ...args, keepHandles: true }),
+  });
+
+  registry.define({
+    name: 'setNodeType',
+    namespace: 'node',
+    summary: 'Set nodes to corner, smooth or g2 (super-smooth). Smooth snaps both handles to their length-weighted mean angle; keepShape only marks nodes that are already within 0.5 degrees.',
+    args: {
+      type: 'object',
+      properties: { ids: S.ids, type: { enum: ['corner', 'smooth', 'g2', 'toggle'] }, keepShape: S.bool },
+      required: ['ids', 'type'],
+      additionalProperties: false,
+    },
+    effects: { structural: true, idempotent: true },
+    masters: 'all',
+    example: { ids: ['n4'], type: 'smooth' },
+    run(layer, { ids, type, keepShape = false }, ctx) {
+      const changed = [];
+      for (const id of ids) {
+        const hit = findPoint(layer, id);
+        if (!hit || hit.point.kind !== 'node') { ctx.warn('notANode', `${id} is not a node`, [id]); continue; }
+        const { path, index: i, point: node } = hit;
+        let want = type;
+        if (type === 'toggle') want = node.nodeType === 'corner' ? 'smooth' : 'corner';
+        if (want === 'corner') { node.nodeType = 'corner'; changed.push(id); continue; }
+        const s = nodeSides(path, i);
+        const hasIn = s.in?.handle !== undefined, hasOut = s.out?.handle !== undefined;
+        if (!hasIn && !hasOut) {
+          ctx.warn('cannotSmooth', `${id} sits between two lines, so it stays a corner`, [id]);
+          continue;
+        }
+        if (!hasIn || !hasOut) {
+          // Tangent: one side is a line.
+          node.nodeType = want === 'g2' ? 'g2' : 'tangent';
+          if (!keepShape) enforceNode(path, i, s.in?.line !== undefined ? 'in' : 'out');
+          changed.push(id);
+          continue;
+        }
+        const P = path.points;
+        const hin = P[s.in.handle], hout = P[s.out.handle];
+        const vin = sub(node, hin), vout = sub(hout, node);
+        const lin = len(vin), lout = len(vout);
+        if (keepShape) {
+          const off = Math.abs(signedTurn(vin, vout));
+          if (off > 0.5) { ctx.warn('notCollinear', `${id} handles are ${off.toFixed(1)}° from collinear, kept as corner`, [id]); continue; }
+          node.nodeType = want;
+          changed.push(id);
+          continue;
+        }
+        const mean = norm(add(scale(norm(vin), lin), scale(norm(vout), lout)));
+        if (len(mean) > 0) {
+          Object.assign(hin, sub(node, scale(mean, lin)));
+          Object.assign(hout, add(node, scale(mean, lout)));
+        }
+        node.nodeType = want;
+        if (want === 'g2' && !solveG2(path, i)) ctx.warn('g2NoSolution', `${id}: no position between its handles matches curvature; kept smooth`, [id]);
+        changed.push(id);
+      }
+      return { changed };
+    },
+  });
+
+  registry.define({
+    name: 'alignPoints',
+    namespace: 'node',
+    summary: 'Align points on one axis to their mean position.',
+    args: { type: 'object', properties: { ids: S.ids, axis: { enum: ['x', 'y'] } }, required: ['ids', 'axis'], additionalProperties: false },
+    effects: {},
+    masters: 'local',
+    example: { ids: ['n3', 'n7'], axis: 'y' },
+    run(layer, { ids, axis }, ctx) {
+      const idx = pointIndex(layer);
+      const pts = ids.map((id) => idx.get(id)).filter(Boolean).map(([pi, i]) => layer.paths[pi].points[i]);
+      if (pts.length < 2) ctx.fail('needs at least two existing points');
+      const mean = pts.reduce((s, p) => s + p[axis], 0) / pts.length;
+      for (const p of pts) p[axis] = mean;
+      return { value: mean };
+    },
+  });
+}
+
+function segmentLookup(layer, segId) {
+  for (const path of layer.paths) {
+    const seg = segmentsOf(path).find((s) => 's' + path.points[s.end].id.slice(1) === segId);
+    if (seg) return { path, seg };
+  }
+  return {};
+}
+
+/** Remove one node, refitting the curve over its two segments. */
+function deleteOneNode(layer, hit, ctx) {
+  const { path, index: i } = hit;
+  const P = path.points;
+  const { incoming, outgoing } = segmentsAtNode(path, i);
+  if (!path.closed && (!incoming || !outgoing)) {
+    // End of an open path: drop the node and the handles of its one segment.
+    const seg = incoming ?? outgoing;
+    const drop = new Set([i, ...(seg ? seg.handles : [])]);
+    path.points = P.filter((_, k) => !drop.has(k));
+    if (path.points.filter((p) => p.kind === 'node').length < 2) removePath(layer, path, ctx);
+    return;
+  }
+  if (!incoming || !outgoing) return;
+  const nodesLeft = P.filter((p) => p.kind === 'node').length - 1;
+  if (nodesLeft < 2) { removePath(layer, path, ctx); return; }
+  const a = incoming.start, b = outgoing.end;
+  if (incoming.type === 'line' && outgoing.type === 'line') {
+    replaceBetween(path, a, b, []);
+    return;
+  }
+  const fit = fitTwoCubics(segmentCubic(path, incoming), segmentCubic(path, outgoing));
+  const h0 = incoming.type === 'cubic' ? P[incoming.handles[0]] : { id: newHandleId(layer), kind: 'handle' };
+  const h1 = outgoing.type === 'cubic' ? P[outgoing.handles[1]] : { id: newHandleId(layer), kind: 'handle' };
+  Object.assign(h0, { x: fit[1].x, y: fit[1].y });
+  Object.assign(h1, { x: fit[2].x, y: fit[2].y });
+  replaceBetween(path, a, b, [h0, h1]);
+}
+
+function newHandleId(layer) {
+  layer.seq = (layer.seq ?? 0) + 1;
+  return `h${layer.seq}`;
+}
+
+function removePath(layer, path, ctx) {
+  layer.paths = layer.paths.filter((p) => p !== path);
+  ctx.warn('pathRemoved', `${path.id} had fewer than two nodes left and was removed`, [path.id]);
+}
+
+/**
+ * Ctrl-Opt drag: handles of unselected neighbouring segments scale with the
+ * change of their segment's chord, so the curve keeps its fullness.
+ */
+function scaleNearbyHandles(layer, before, selected) {
+  layer.paths.forEach((path, pi) => {
+    const old = before.paths[pi];
+    if (!old || old.points.length !== path.points.length) return;
+    for (const seg of segmentsOf(path)) {
+      if (seg.type !== 'cubic') continue;
+      const P = path.points, O = old.points;
+      const [s, e] = [seg.start, seg.end];
+      const sMoved = selected.has(P[s].id), eMoved = selected.has(P[e].id);
+      if (sMoved === eMoved) continue;
+      const oldChord = sub(O[e], O[s]), newChord = sub(P[e], P[s]);
+      const ol = len(oldChord);
+      if (ol < 1e-6) continue;
+      const ratio = len(newChord) / ol;
+      const rot = (angleOf(newChord) - angleOf(oldChord)) * Math.PI / 180;
+      for (const [hk, nk] of [[seg.handles[0], s], [seg.handles[1], e]]) {
+        if (selected.has(P[hk].id)) continue;
+        const v = sub(O[hk], O[nk]);
+        const r = { x: (v.x * Math.cos(rot) - v.y * Math.sin(rot)) * ratio, y: (v.x * Math.sin(rot) + v.y * Math.cos(rot)) * ratio };
+        Object.assign(P[hk], add(P[nk], r));
+      }
+    }
+  });
+}
+
+export { dist };

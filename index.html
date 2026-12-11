@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stemma prototype</title>
+<link rel="stylesheet" href="src/app.css">
+</head>
+<body>
+  <header class="bar">
+    <strong class="brand">Stemma</strong>
+    <label>Glyph <select id="glyph-picker"></select></label>
+    <label>Master <select id="master-picker"></select></label>
+    <button id="fit" type="button" title="Fit the glyph in the window">Fit</button>
+    <button id="undo" type="button" title="Undo (Cmd-Z)">Undo</button>
+    <button id="redo" type="button" title="Redo (Cmd-Shift-Z)">Redo</button>
+    <span class="spacer"></span>
+    <span id="status" class="status" aria-live="polite"></span>
+  </header>
+  <main class="layout">
+    <section class="canvas-wrap">
+      <svg id="stage" xmlns="http://www.w3.org/2000/svg" role="application" aria-label="Glyph editing canvas"></svg>
+    </section>
+    <aside class="panel">
+      <section class="card">
+        <h2>Info</h2>
+        <div id="info"></div>
+      </section>
+      <section class="card">
+        <h2>Command</h2>
+        <form id="cli">
+          <input id="cli-input" autocomplete="off" spellcheck="false" placeholder="find all / all &gt;&gt; corner[concave][turnAngle&gt;=80]">
+        </form>
+        <div class="examples" id="examples"></div>
+        <pre id="cli-out" class="out"></pre>
+      </section>
+      <section class="card">
+        <h2>Proposals</h2>
+        <div id="proposals"><p class="muted">None open. Agent and command edits wait here for Accept.</p></div>
+      </section>
+      <section class="card">
+        <h2>Step log</h2>
+        <p class="muted small">Canvas gestures and agent edits produce the same { op, args } steps.</p>
+        <pre id="log" class="out small"></pre>
+      </section>
+      <section class="card">
+        <h2>Keys</h2>
+        <ul class="keys small">
+          <li>Drag a node: move it with its handles. Option: handles stay. Shift: 0/45/90°.</li>
+          <li>Drag a handle: smooth nodes keep the opposite handle collinear. Option: length only. Ctrl-Option: mirror.</li>
+          <li>Option-drag a curve: change fullness. Option-click a line: make it a curve.</li>
+          <li>Double-click a node: corner/smooth. Shift-double-click: super-smooth (G2).</li>
+          <li>Arrows nudge 1, Shift 10, Cmd 100. Tab: next node. Delete: delete and refit.</li>
+          <li>Cmd-Z undo. Cmd-Shift-R correct direction. Opt-Cmd-P balance handles. Ctrl- or Cmd-scroll zooms, scroll pans, Space-drag pans.</li>
+        </ul>
+      </section>
+    </aside>
+  </main>
+  <script type="module" src="src/app.js"></script>
+</body>
+</html>

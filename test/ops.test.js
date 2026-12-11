@@ -1,0 +1,200 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { registry } from '../src/ops/index.js';
+import { segmentsOf, segmentCubic, pathDirection, findPoint } from '../src/core/model.js';
+import { cubicAt, cubicNearest, dist, signedTurn, sub } from '../src/core/geometry.js';
+import { ovalLayer, squareLayer, pt, near } from './helpers.js';
+
+const apply = (layer, op, args) => registry.apply(layer, { op, args });
+const shape = (layer, n = 32) => layer.paths.flatMap((p) => segmentsOf(p).flatMap((s) => {
+  const c = segmentCubic(p, s);
+  return Array.from({ length: n }, (_, i) => cubicAt(c, i / n));
+}));
+/** Max distance from each sample of a to the outline of b. */
+function deviation(a, b) {
+  const curves = b.paths.flatMap((p) => segmentsOf(p).map((s) => segmentCubic(p, s)));
+  return Math.max(...shape(a).map((p) => Math.min(...curves.map((c) => cubicNearest(c, p, 32).distance))));
+}
+
+test('insertNode keeps the shape and adds a smooth node at the arc midpoint', () => {
+  const L = ovalLayer();
+  const r = apply(L, 'insertNode', { segment: 's5', at: { arc: 0.5 } });
+  const id = r.info.created[0];
+  assert.equal(findPoint(r.layer, id).point.nodeType, 'smooth');
+  assert.equal(r.layer.paths[0].points.length, L.paths[0].points.length + 3);
+  assert.ok(deviation(r.layer, L) < 0.5);
+});
+
+test('insertNode on a line adds a corner node at the middle', () => {
+  const r = apply(squareLayer(), 'insertNode', { segment: 's3' });
+  const n = findPoint(r.layer, r.info.created[0]).point;
+  assert.deepEqual([n.x, n.y, n.nodeType], [50, 0, 'corner']);
+});
+
+test('deleteNodes refits the curve so the shape barely changes', () => {
+  const L = ovalLayer();
+  const ins = apply(L, 'insertNode', { segment: 's5', at: { t: 0.4 } });
+  const del = apply(ins.layer, 'deleteNodes', { ids: ins.info.created });
+  for (const id of ['h3', 'h4']) assert.ok(dist(pt(del.layer, id), pt(L, id)) < 0.05, id);
+  assert.ok(del.layer.paths[0].closed);
+});
+
+test('moveNodes carries handles; keepHandles false leaves them', () => {
+  const L = ovalLayer();
+  const a = apply(L, 'moveNodes', { ids: ['n5'], dx: 10, dy: 0 });
+  assert.equal(pt(a.layer, 'h4').x, 510);
+  assert.equal(pt(a.layer, 'h6').x, 510);
+  const b = apply(L, 'moveNodes', { ids: ['n5'], dx: 10, dy: 0, keepHandles: false });
+  assert.equal(pt(b.layer, 'h4').x, 500);
+});
+
+test('moveNodes moves a selected handle once, not twice', () => {
+  const r = apply(ovalLayer(), 'moveNodes', { ids: ['n5', 'h4'], dx: 10, dy: 0 });
+  assert.equal(pt(r.layer, 'h4').x, 510);
+});
+
+test('moveHandle on a smooth node keeps the opposite handle collinear and its length', () => {
+  const L = ovalLayer();
+  const r = apply(L, 'moveHandle', { id: 'h4', x: 470, y: 120 });
+  const n = pt(r.layer, 'n5'), a = pt(r.layer, 'h4'), b = pt(r.layer, 'h6');
+  assert.ok(Math.abs(signedTurn(sub(n, a), sub(b, n))) < 1e-6);
+  assert.ok(near(dist(n, b), dist(pt(L, 'n5'), pt(L, 'h6'))));
+});
+
+test('moveHandle keepAngle changes only the length; mirror mirrors', () => {
+  const L = ovalLayer();
+  const k = apply(L, 'moveHandle', { id: 'h4', dx: 30, dy: -20, keepAngle: true });
+  assert.equal(pt(k.layer, 'h4').x, 500);
+  assert.equal(pt(k.layer, 'h4').y, 80);
+  const m = apply(L, 'moveHandle', { id: 'h4', x: 480, y: 150, mirror: true });
+  assert.deepEqual([pt(m.layer, 'h6').x, pt(m.layer, 'h6').y], [520, 350]);
+});
+
+test('moveHandle on a corner leaves the opposite handle alone', () => {
+  const L = ovalLayer();
+  const c = apply(L, 'setNodeType', { ids: ['n5'], type: 'corner' }).layer;
+  const r = apply(c, 'moveHandle', { id: 'h4', x: 470, y: 120 });
+  assert.deepEqual([pt(r.layer, 'h6').x, pt(r.layer, 'h6').y], [500, 400]);
+});
+
+test('setNodeType smooth snaps handles to their length-weighted mean angle', () => {
+  const L = apply(ovalLayer(), 'setNodeType', { ids: ['n5'], type: 'corner' }).layer;
+  const bent = apply(L, 'moveHandle', { id: 'h4', x: 460, y: 140 }).layer;
+  const r = apply(bent, 'setNodeType', { ids: ['n5'], type: 'smooth' });
+  const n = pt(r.layer, 'n5');
+  assert.ok(Math.abs(signedTurn(sub(n, pt(r.layer, 'h4')), sub(pt(r.layer, 'h6'), n))) < 1e-6);
+});
+
+test('setNodeType keepShape only marks nodes already within 0.5 degrees', () => {
+  const L = apply(ovalLayer(), 'setNodeType', { ids: ['n5'], type: 'corner' }).layer;
+  const bent = apply(L, 'moveHandle', { id: 'h4', x: 460, y: 140 }).layer;
+  const r = apply(bent, 'setNodeType', { ids: ['n5'], type: 'smooth', keepShape: true });
+  assert.equal(pt(r.layer, 'n5').nodeType, 'corner');
+  assert.equal(r.warnings[0].code, 'notCollinear');
+});
+
+test('setNodeType g2 slides the node until curvature matches', async () => {
+  const { measureLayer } = await import('../src/measure/index.js');
+  const L = apply(ovalLayer(), 'moveHandle', { id: 'h4', x: 500, y: 40 }).layer;
+  const r = apply(L, 'setNodeType', { ids: ['n5'], type: 'g2' });
+  assert.equal(r.warnings.length, 0);
+  assert.equal(measureLayer(r.layer).nodes.get('n5').continuity, 'G2');
+});
+
+test('lineToCurve keeps the shape; curveToLine removes the handles', () => {
+  const L = squareLayer();
+  const c = apply(L, 'lineToCurve', { segment: 's3' });
+  const h = c.layer.paths[0].points.filter((p) => p.kind === 'handle').map((p) => [Math.round(p.x * 100) / 100, p.y]);
+  assert.deepEqual(h, [[33.33, 0], [66.67, 0]]);
+  const back = apply(c.layer, 'curveToLine', { segment: 's3' });
+  assert.equal(back.layer.paths[0].points.length, 4);
+});
+
+test('retract both handles of a curve makes it a line', () => {
+  const c = apply(squareLayer(), 'lineToCurve', { segment: 's3' }).layer;
+  const ids = c.paths[0].points.filter((p) => p.kind === 'handle').map((p) => p.id);
+  const one = apply(c, 'retract', { handleIds: [ids[0]] });
+  assert.equal(one.layer.paths[0].points.length, 6);
+  const both = apply(c, 'retract', { handleIds: ids });
+  assert.equal(both.layer.paths[0].points.length, 4);
+});
+
+test('reversePath keeps the start node and flips direction; correctDirection fixes it back', () => {
+  const L = squareLayer();
+  const r = apply(L, 'reversePath', { path: 'p1' });
+  assert.equal(r.layer.paths[0].points[0].id, 'n2');
+  assert.equal(pathDirection(r.layer.paths[0]), 'clockwise');
+  const fixed = apply(r.layer, 'correctDirection', {});
+  assert.equal(pathDirection(fixed.layer.paths[0]), 'counterclockwise');
+});
+
+test('breakAt opens a closed path; closePath closes it again', () => {
+  const b = apply(squareLayer(), 'breakAt', { id: 'n3' });
+  const path = b.layer.paths[0];
+  assert.equal(path.closed, false);
+  assert.equal(path.points[0].id, 'n3');
+  assert.equal(path.points.length, 5);
+  const c = apply(b.layer, 'closePath', { path: 'p1' });
+  assert.equal(c.layer.paths[0].closed, true);
+  assert.equal(c.layer.paths[0].points.length, 4);
+});
+
+test('split inserts a node and breaks the path there', () => {
+  const r = apply(squareLayer(), 'split', { segment: 's3', at: { t: 0.5 } });
+  assert.equal(r.layer.paths[0].closed, false);
+  assert.deepEqual([r.layer.paths[0].points[0].x, r.layer.paths[0].points[0].y], [50, 0]);
+});
+
+test('setStartNode rotates the path', () => {
+  const r = apply(squareLayer(), 'setStartNode', { id: 'n4' });
+  assert.equal(r.layer.paths[0].points[0].id, 'n4');
+});
+
+test('addExtremes inserts nodes at interior extrema', () => {
+  const L = registry.apply(ovalLayer(), { op: 'setStartNode', args: { id: 'n2' } }).layer;
+  const tilted = apply(L, 'moveHandle', { id: 'h3', x: 420, y: -40 }).layer;
+  const r = apply(tilted, 'addExtremes', {});
+  assert.ok(r.info.created.length >= 1);
+  assert.ok(deviation(r.layer, tilted) < 0.5);
+});
+
+test('tidy removes duplicate and collinear nodes', () => {
+  const L = apply(squareLayer(), 'insertNode', { segment: 's3' }).layer;
+  const r = apply(L, 'tidy', {});
+  assert.equal(r.layer.paths[0].points.length, 4);
+});
+
+test('balanceHandles equalises tensions', async () => {
+  const { tension } = await import('../src/measure/index.js');
+  const L = apply(ovalLayer(), 'moveHandle', { id: 'h3', x: 460, y: 0 }).layer;
+  const r = apply(L, 'balanceHandles', { segments: ['s5'] });
+  const [a, b] = tension(r.layer, 's5');
+  assert.ok(Math.abs(a - b) < 1e-6);
+});
+
+test('addPath, deletePath, transform, alignPoints', () => {
+  const a = apply(squareLayer(), 'addPath', { points: [[200, 0], [300, 0], [300, 100]], closed: true });
+  assert.equal(a.layer.paths.length, 2);
+  const d = apply(a.layer, 'deletePath', { path: a.info.created[0] });
+  assert.equal(d.layer.paths.length, 1);
+  const t = apply(squareLayer(), 'transform', { matrix: [2, 0, 0, 2, 0, 0] });
+  assert.equal(pt(t.layer, 'n4').x, 200);
+  const al = apply(squareLayer(), 'alignPoints', { ids: ['n2', 'n4'], axis: 'y' });
+  assert.equal(pt(al.layer, 'n2').y, 50);
+});
+
+test('pullOut turns a line into a curve with one pulled handle', () => {
+  const r = apply(squareLayer(), 'pullOut', { nodeId: 'n2', side: 'out', x: 30, y: -20 });
+  const h = findPoint(r.layer, r.info.handle).point;
+  assert.deepEqual([h.x, h.y], [30, -20]);
+  assert.equal(r.layer.paths[0].points.length, 6);
+});
+
+test('connectEnds joins two open paths', () => {
+  let L = apply(squareLayer(), 'addPath', { points: [[300, 0], [400, 0]], closed: false }).layer;
+  L = apply(L, 'addPath', { points: [[400, 10], [500, 10]], closed: false }).layer;
+  const [p2, p3] = L.paths.slice(1);
+  const r = apply(L, 'connectEnds', { a: p2.points[1].id, b: p3.points[0].id });
+  assert.equal(r.layer.paths.length, 2);
+  assert.equal(r.layer.paths[1].points.length, 4);
+});

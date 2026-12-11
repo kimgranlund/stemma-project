@@ -1,0 +1,15 @@
+{
+  "id": "check",
+  "prefLabel": "check",
+  "definition": "Rules that return warnings. Warning codes are these ids.",
+  "kind": "controlledVocabulary",
+  "concepts": [
+    { "id": "incompatible", "prefLabel": "incompatible masters", "altLabel": ["incompatibility", "not compatible"], "definition": "Masters differ in paths, point counts, kinds, node types or start nodes." },
+    { "id": "wrongDirection", "prefLabel": "wrong direction", "altLabel": ["path direction"], "definition": "An outer contour runs clockwise or a counter runs counterclockwise." },
+    { "id": "openPathCheck", "notation": "openPath", "prefLabel": "open path warning", "definition": "A path is open and will be dropped at export." },
+    { "id": "zeroHandle", "prefLabel": "zero-length handle", "altLabel": ["retracted handle on a curve"], "definition": "A curve handle sits on its node." },
+    { "id": "handleTriangle", "prefLabel": "handle triangle", "altLabel": ["triangle rule"], "definition": "A handle reaches past the point where the two handle extensions cross." },
+    { "id": "missingExtremum", "prefLabel": "missing extremum", "altLabel": ["missing extremes", "no extremes"], "definition": "A curve has a horizontal or vertical extreme inside it with no node there." },
+    { "id": "tensionRange", "prefLabel": "uneven tension", "definition": "Handle tension outside 0.55 to 0.75, or two tensions differing by more than 0.15." }
+  ]
+}

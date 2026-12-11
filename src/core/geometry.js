@@ -1,0 +1,289 @@
+// Pure Bezier and vector math. No model knowledge: points are {x, y}.
+// Font units, y up. Angles in degrees, counterclockwise from +x.
+
+export const EPS = 1e-9;
+
+export const sub = (a, b) => ({ x: a.x - b.x, y: a.y - b.y });
+export const add = (a, b) => ({ x: a.x + b.x, y: a.y + b.y });
+export const scale = (a, s) => ({ x: a.x * s, y: a.y * s });
+export const dot = (a, b) => a.x * b.x + a.y * b.y;
+export const cross = (a, b) => a.x * b.y - a.y * b.x;
+export const len = (a) => Math.hypot(a.x, a.y);
+export const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+export const lerp = (a, b, t) => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+export const norm = (a) => {
+  const l = len(a);
+  return l < EPS ? { x: 0, y: 0 } : { x: a.x / l, y: a.y / l };
+};
+export const deg = (rad) => (rad * 180) / Math.PI;
+export const rad = (d) => (d * Math.PI) / 180;
+export const angleOf = (v) => deg(Math.atan2(v.y, v.x));
+
+/** Signed angle from direction a to direction b, -180..180, positive = counterclockwise (left) turn. */
+export function signedTurn(a, b) {
+  return deg(Math.atan2(cross(a, b), dot(a, b)));
+}
+
+// ---- cubic segments: [p0, p1, p2, p3] ----
+
+export function cubicAt([p0, p1, p2, p3], t) {
+  const mt = 1 - t;
+  const a = mt * mt * mt, b = 3 * mt * mt * t, c = 3 * mt * t * t, d = t * t * t;
+  return { x: a * p0.x + b * p1.x + c * p2.x + d * p3.x, y: a * p0.y + b * p1.y + c * p2.y + d * p3.y };
+}
+
+export function cubicDerivative([p0, p1, p2, p3], t) {
+  const mt = 1 - t;
+  const a = 3 * mt * mt, b = 6 * mt * t, c = 3 * t * t;
+  return {
+    x: a * (p1.x - p0.x) + b * (p2.x - p1.x) + c * (p3.x - p2.x),
+    y: a * (p1.y - p0.y) + b * (p2.y - p1.y) + c * (p3.y - p2.y),
+  };
+}
+
+export function cubicSecondDerivative([p0, p1, p2, p3], t) {
+  const mt = 1 - t;
+  return {
+    x: 6 * mt * (p2.x - 2 * p1.x + p0.x) + 6 * t * (p3.x - 2 * p2.x + p1.x),
+    y: 6 * mt * (p2.y - 2 * p1.y + p0.y) + 6 * t * (p3.y - 2 * p2.y + p1.y),
+  };
+}
+
+/** Curvature (signed) of a cubic at t. */
+export function cubicCurvature(c, t) {
+  const d1 = cubicDerivative(c, t);
+  const d2 = cubicSecondDerivative(c, t);
+  const l = len(d1);
+  return l < EPS ? 0 : cross(d1, d2) / (l * l * l);
+}
+
+/** de Casteljau split of a cubic at t: returns [left, right], each 4 points. */
+export function splitCubic([p0, p1, p2, p3], t) {
+  const a = lerp(p0, p1, t), b = lerp(p1, p2, t), c = lerp(p2, p3, t);
+  const d = lerp(a, b, t), e = lerp(b, c, t);
+  const f = lerp(d, e, t);
+  return [[p0, a, d, f], [f, e, c, p3]];
+}
+
+/** Arc length by Gauss-Legendre over n subintervals. */
+const GL_X = [-0.906179845938664, -0.538469310105683, 0, 0.538469310105683, 0.906179845938664];
+const GL_W = [0.236926885056189, 0.478628670499366, 0.568888888888889, 0.478628670499366, 0.236926885056189];
+export function cubicLength(c, t0 = 0, t1 = 1, n = 4) {
+  let total = 0;
+  const h = (t1 - t0) / n;
+  for (let i = 0; i < n; i++) {
+    const a = t0 + i * h;
+    for (let k = 0; k < 5; k++) {
+      const t = a + (h / 2) * (GL_X[k] + 1);
+      total += GL_W[k] * len(cubicDerivative(c, t)) * (h / 2);
+    }
+  }
+  return total;
+}
+
+/** t at which the arc length from 0 equals `fraction` of the whole. Bisection to ~1e-6 in t. */
+export function cubicTAtArc(c, fraction) {
+  const target = cubicLength(c) * fraction;
+  let lo = 0, hi = 1;
+  for (let i = 0; i < 40; i++) {
+    const mid = (lo + hi) / 2;
+    if (cubicLength(c, 0, mid) < target) lo = mid; else hi = mid;
+  }
+  return (lo + hi) / 2;
+}
+
+/** Roots of a t^2 + b t + c in (0, 1). */
+function quadRoots(a, b, c) {
+  const out = [];
+  if (Math.abs(a) < EPS) {
+    if (Math.abs(b) > EPS) out.push(-c / b);
+  } else {
+    const disc = b * b - 4 * a * c;
+    if (disc >= 0) {
+      const s = Math.sqrt(disc);
+      out.push((-b + s) / (2 * a), (-b - s) / (2 * a));
+    }
+  }
+  return out.filter((t) => t > 1e-6 && t < 1 - 1e-6);
+}
+
+/** t values in (0, 1) where the cubic has a horizontal ('y') or vertical ('x') extremum. */
+export function cubicExtrema([p0, p1, p2, p3], axis) {
+  const k = axis;
+  const a = 3 * (-p0[k] + 3 * p1[k] - 3 * p2[k] + p3[k]);
+  const b = 6 * (p0[k] - 2 * p1[k] + p2[k]);
+  const c = 3 * (p1[k] - p0[k]);
+  return quadRoots(a, b, c).sort((x, y) => x - y);
+}
+
+/** t values in (0, 1) where curvature changes sign. */
+export function cubicInflections([p0, p1, p2, p3]) {
+  // cross(B', B'') = 0 is a quadratic in t.
+  const a = sub(p1, p0), b = sub(sub(p2, p1), a), c = sub(sub(sub(p3, p2), sub(p2, p1)), b);
+  // B' = 3(a + 2bt + ct^2), B'' = 6(b + ct)
+  const qa = cross(b, c), qb = cross(a, c), qc = cross(a, b);
+  return quadRoots(qa, qb, qc).sort((x, y) => x - y);
+}
+
+export function cubicBBox(c) {
+  const pts = [c[0], c[3]];
+  for (const axis of ['x', 'y']) for (const t of cubicExtrema(c, axis)) pts.push(cubicAt(c, t));
+  return bboxOf(pts);
+}
+
+export function bboxOf(pts) {
+  let xMin = Infinity, yMin = Infinity, xMax = -Infinity, yMax = -Infinity;
+  for (const p of pts) {
+    if (p.x < xMin) xMin = p.x;
+    if (p.y < yMin) yMin = p.y;
+    if (p.x > xMax) xMax = p.x;
+    if (p.y > yMax) yMax = p.y;
+  }
+  return { xMin, yMin, xMax, yMax };
+}
+
+/** Nearest point on a cubic to p: coarse samples then Newton refinement. */
+export function cubicNearest(c, p, samples = 8) {
+  let bestT = 0, bestD = Infinity;
+  for (let i = 0; i <= samples; i++) {
+    const t = i / samples;
+    const d = dist(cubicAt(c, t), p);
+    if (d < bestD) { bestD = d; bestT = t; }
+  }
+  let t = bestT;
+  for (let i = 0; i < 6; i++) {
+    const q = sub(cubicAt(c, t), p);
+    const d1 = cubicDerivative(c, t);
+    const d2 = cubicSecondDerivative(c, t);
+    const num = dot(q, d1);
+    const den = dot(d1, d1) + dot(q, d2);
+    if (Math.abs(den) < EPS) break;
+    t = Math.min(1, Math.max(0, t - num / den));
+  }
+  const pt = cubicAt(c, t);
+  const d = dist(pt, p);
+  return d < bestD ? { t, point: pt, distance: d } : { t: bestT, point: cubicAt(c, bestT), distance: bestD };
+}
+
+export function lineNearest(a, b, p) {
+  const ab = sub(b, a);
+  const l2 = dot(ab, ab);
+  const t = l2 < EPS ? 0 : Math.min(1, Math.max(0, dot(sub(p, a), ab) / l2));
+  const point = lerp(a, b, t);
+  return { t, point, distance: dist(point, p) };
+}
+
+/** Intersection of lines (a + s*da) and (b + u*db). Null when parallel. */
+export function lineIntersection(a, da, b, db) {
+  const den = cross(da, db);
+  if (Math.abs(den) < EPS) return null;
+  const s = cross(sub(b, a), db) / den;
+  const u = cross(sub(b, a), da) / den;
+  return { point: add(a, scale(da, s)), s, u };
+}
+
+/** Signed area of a polygon (shoelace). Positive = counterclockwise with y up. */
+export function polygonArea(pts) {
+  let a = 0;
+  for (let i = 0, n = pts.length; i < n; i++) {
+    const p = pts[i], q = pts[(i + 1) % n];
+    a += p.x * q.y - q.x * p.y;
+  }
+  return a / 2;
+}
+
+export function pointInPolygon(p, pts) {
+  // Nonzero winding.
+  let w = 0;
+  for (let i = 0, n = pts.length; i < n; i++) {
+    const a = pts[i], b = pts[(i + 1) % n];
+    if (a.y <= p.y) {
+      if (b.y > p.y && cross(sub(b, a), sub(p, a)) > 0) w++;
+    } else if (b.y <= p.y && cross(sub(b, a), sub(p, a)) < 0) w--;
+  }
+  return w !== 0;
+}
+
+/**
+ * Least-squares fit of one cubic with fixed end points and fixed end tangent
+ * directions to sample points (Schneider-style, chord-length parameters).
+ * Returns [p0, p1, p2, p3].
+ */
+export function fitCubic(samples, t0dir, t1dir, iterations = 4) {
+  const u = [0];
+  for (let i = 1; i < samples.length; i++) u.push(u[i - 1] + dist(samples[i], samples[i - 1]));
+  const total = u[u.length - 1] || 1;
+  for (let i = 0; i < u.length; i++) u[i] /= total;
+  let c = fitWithParams(samples, u, t0dir, t1dir);
+  // Reparameterise: move each sample's t to the nearest point on the fit, then refit.
+  for (let k = 0; k < iterations; k++) {
+    for (let i = 1; i < u.length - 1; i++) {
+      const t = u[i];
+      const q = sub(cubicAt(c, t), samples[i]);
+      const d1 = cubicDerivative(c, t), d2 = cubicSecondDerivative(c, t);
+      const den = dot(d1, d1) + dot(q, d2);
+      if (Math.abs(den) > EPS) u[i] = Math.min(1, Math.max(0, t - dot(q, d1) / den));
+    }
+    c = fitWithParams(samples, u, t0dir, t1dir);
+  }
+  return c;
+}
+
+function fitWithParams(samples, u, t0dir, t1dir) {
+  const p0 = samples[0], p3 = samples[samples.length - 1];
+  const t1 = norm(t0dir), t2 = norm(t1dir); // t2 points backwards from p3
+  let c00 = 0, c01 = 0, c11 = 0, x0 = 0, x1 = 0;
+  for (let i = 0; i < samples.length; i++) {
+    const t = u[i], mt = 1 - t;
+    const b0 = mt * mt * mt, b1 = 3 * mt * mt * t, b2 = 3 * mt * t * t, b3 = t * t * t;
+    const a1 = scale(t1, b1), a2 = scale(t2, b2);
+    c00 += dot(a1, a1); c01 += dot(a1, a2); c11 += dot(a2, a2);
+    const tmp = sub(samples[i], add(scale(p0, b0 + b1), scale(p3, b2 + b3)));
+    x0 += dot(a1, tmp); x1 += dot(a2, tmp);
+  }
+  const det = c00 * c11 - c01 * c01;
+  let alpha1, alpha2;
+  const chord = dist(p0, p3);
+  if (Math.abs(det) < EPS) {
+    alpha1 = alpha2 = chord / 3;
+  } else {
+    alpha1 = (x0 * c11 - x1 * c01) / det;
+    alpha2 = (c00 * x1 - c01 * x0) / det;
+  }
+  if (!(alpha1 > chord * 1e-3) || !(alpha2 > chord * 1e-3)) alpha1 = alpha2 = chord / 3;
+  return [p0, add(p0, scale(t1, alpha1)), add(p3, scale(t2, alpha2)), p3];
+}
+
+export function round2(n) {
+  return Math.round(n * 100) / 100;
+}
+
+/**
+ * Fit one cubic to two consecutive cubics a and b (as when the node between
+ * them is deleted). Samples keep their own parameter on each piece, mapped to
+ * [0, tau] and [tau, 1]; tau is found by golden-section search on the squared
+ * error. Recovers the original curve exactly when a and b came from a split.
+ */
+export function fitTwoCubics(a, b, samplesEach = 16) {
+  const samples = [], local = [];
+  for (let k = 0; k <= samplesEach; k++) { samples.push(cubicAt(a, k / samplesEach)); local.push([0, k / samplesEach]); }
+  for (let k = 1; k <= samplesEach; k++) { samples.push(cubicAt(b, k / samplesEach)); local.push([1, k / samplesEach]); }
+  const dirOf = (c, from, order) => { for (const k of order) { const v = sub(c[k], c[from]); if (len(v) > 1e-6) return v; } return { x: 1, y: 0 }; };
+  const t0 = dirOf(a, 0, [1, 2, 3]), t1 = dirOf(b, 3, [2, 1, 0]);
+  const params = (tau) => local.map(([piece, t]) => (piece === 0 ? tau * t : tau + (1 - tau) * t));
+  const err = (tau) => {
+    const u = params(tau);
+    const c = fitWithParams(samples, u, t0, t1);
+    let e = 0;
+    for (let i = 0; i < samples.length; i++) { const d = sub(cubicAt(c, u[i]), samples[i]); e += dot(d, d); }
+    return e;
+  };
+  const g = (Math.sqrt(5) - 1) / 2;
+  let lo = 0.02, hi = 0.98;
+  let x1 = hi - g * (hi - lo), x2 = lo + g * (hi - lo), f1 = err(x1), f2 = err(x2);
+  for (let i = 0; i < 40; i++) {
+    if (f1 < f2) { hi = x2; x2 = x1; f2 = f1; x1 = hi - g * (hi - lo); f1 = err(x1); }
+    else { lo = x1; x1 = x2; f1 = f2; x2 = lo + g * (hi - lo); f2 = err(x2); }
+  }
+  return fitWithParams(samples, params((lo + hi) / 2), t0, t1);
+}

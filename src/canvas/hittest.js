@@ -1,0 +1,69 @@
+// Hit testing in model space. The SVG controls ignore the pointer; one
+// transparent rect takes all input and asks this module what is under it.
+// Priority: selected point, node, handle, segment. Ties go to the nearest.
+
+import { segmentsOf, segmentCubic, segIdFor } from '../core/model.js';
+import { dist, cubicNearest, lineNearest } from '../core/geometry.js';
+import { handleOwner } from '../ops/util.js';
+
+/**
+ * Which handles can be grabbed: with no selection, all of them; otherwise
+ * handles of selected nodes and every handle on a path that holds a selected point.
+ */
+export function activeHandles(layer, selection) {
+  const out = new Set();
+  for (const path of layer.paths) {
+    const focused = selection.size === 0 || path.points.some((p) => selection.has(p.id));
+    path.points.forEach((p, i) => {
+      if (p.kind !== 'handle') return;
+      if (focused) { out.add(p.id); return; }
+      const own = handleOwner(path, i);
+      if (own && selection.has(path.points[own.nodeIndex].id)) out.add(p.id);
+    });
+  }
+  return out;
+}
+
+/**
+ * pt: model point. r: point radius in font units, rs: segment radius in font units.
+ * Returns { kind: 'node'|'handle'|'segment', id, segment, path, t, distance } or null.
+ */
+export function hitTest(layer, pt, { r, rs, selection = new Set() }) {
+  const handles = activeHandles(layer, selection);
+  let best = null;
+  const rank = (p) => (selection.has(p.id) ? 0 : p.kind === 'node' ? 1 : 2);
+  for (const path of layer.paths) {
+    for (const p of path.points) {
+      if (p.kind === 'handle' && !handles.has(p.id)) continue;
+      const d = dist(p, pt);
+      if (d > r) continue;
+      const cand = { kind: p.kind, id: p.id, path: path.id, distance: d, rank: rank(p) };
+      if (!best || cand.rank < best.rank || (cand.rank === best.rank && d < best.distance)) best = cand;
+    }
+  }
+  if (best) return best;
+  for (const path of layer.paths) {
+    for (const seg of segmentsOf(path)) {
+      const c = segmentCubic(path, seg);
+      const hit = seg.type === 'line' ? lineNearest(c[0], c[3], pt) : cubicNearest(c, pt, 8);
+      if (hit.distance > rs) continue;
+      if (!best || hit.distance < best.distance) {
+        best = { kind: 'segment', id: segIdFor(path.points[seg.end].id), path: path.id, t: hit.t, distance: hit.distance, segType: seg.type,
+          nodes: [path.points[seg.start].id, path.points[seg.end].id] };
+      }
+    }
+  }
+  return best;
+}
+
+/** Points inside a model-space rectangle; onlyNodes for Option-marquee. */
+export function pointsInRect(layer, a, b, { onlyNodes = false, selection = new Set() } = {}) {
+  const xMin = Math.min(a.x, b.x), xMax = Math.max(a.x, b.x), yMin = Math.min(a.y, b.y), yMax = Math.max(a.y, b.y);
+  const handles = activeHandles(layer, selection);
+  const out = [];
+  for (const path of layer.paths) for (const p of path.points) {
+    if (p.kind === 'handle' && (onlyNodes || !handles.has(p.id))) continue;
+    if (p.x >= xMin && p.x <= xMax && p.y >= yMin && p.y <= yMax) out.push(p.id);
+  }
+  return out;
+}

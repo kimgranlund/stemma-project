@@ -1,0 +1,33 @@
+{
+  "id": "anatomy",
+  "prefLabel": "letterform anatomy",
+  "definition": "Roles of points and segments in a letterform. Stored as tags because they cannot be computed reliably; the agent proposes them and a person confirms.",
+  "kind": "taxonomy",
+  "concepts": [
+    { "id": "anatomyPart", "prefLabel": "anatomy part", "altLabel": ["part", "letter part"], "definition": "Any named part of a letterform." },
+    { "id": "stroke", "prefLabel": "stroke", "broader": ["anatomyPart"], "definition": "A drawn stroke of the letter.", "excludes": "an open path drawn with a stroke style" },
+    { "id": "stem", "prefLabel": "stem", "altLabel": ["stems", "vertical stroke"], "broader": ["stroke"], "definition": "A main vertical or near-vertical stroke." },
+    { "id": "bar", "prefLabel": "bar", "altLabel": ["crossbar", "cross stroke"], "broader": ["stroke"], "definition": "A horizontal stroke, as in A, H, e." },
+    { "id": "arm", "prefLabel": "arm", "broader": ["stroke"], "definition": "A stroke free at one end, as in E or K." },
+    { "id": "leg", "prefLabel": "leg", "broader": ["stroke"], "definition": "A lower diagonal stroke, as in K or R." },
+    { "id": "diagonal", "prefLabel": "diagonal", "broader": ["stroke"], "definition": "A slanted stroke, as in V or W." },
+    { "id": "hairline", "prefLabel": "hairline", "broader": ["stroke"], "definition": "The thinnest stroke." },
+    { "id": "spine", "prefLabel": "spine", "broader": ["stroke"], "definition": "The central curve of S." },
+    { "id": "shoulder", "prefLabel": "shoulder", "altLabel": ["arch"], "broader": ["stroke"], "definition": "The curved stroke leaving a stem, as in n, h, m." },
+    { "id": "enclosure", "prefLabel": "enclosure", "broader": ["anatomyPart"], "definition": "A part that encloses space." },
+    { "id": "bowl", "prefLabel": "bowl", "altLabel": ["bowls"], "broader": ["enclosure"], "definition": "A curved stroke enclosing a counter, as in b, d, o." },
+    { "id": "counter", "prefLabel": "counter", "altLabel": ["counters", "counterform"], "broader": ["enclosure"], "definition": "Enclosed white space inside a letter.",
+      "excludes": "counter contour (the clockwise path that draws it)" },
+    { "id": "aperture", "prefLabel": "aperture", "altLabel": ["open counter"], "broader": ["enclosure"], "definition": "The opening of a partly enclosed counter, as in c, e, a." },
+    { "id": "ending", "prefLabel": "ending", "broader": ["anatomyPart"], "definition": "How a stroke ends." },
+    { "id": "terminal", "prefLabel": "terminal", "altLabel": ["terminals", "stroke end"], "broader": ["ending"], "definition": "The end of a stroke without a serif." },
+    { "id": "serifPart", "notation": "serif", "prefLabel": "serif", "altLabel": ["serifs"], "broader": ["ending"], "definition": "A finishing stroke at the end of a main stroke.",
+      "excludes": "serif treatment (adding one)" },
+    { "id": "meeting", "prefLabel": "meeting", "broader": ["anatomyPart"], "definition": "Where strokes meet." },
+    { "id": "junction", "prefLabel": "junction", "altLabel": ["joint", "stroke junction", "join"], "broader": ["meeting"], "definition": "Where two strokes meet; ink traps go here." },
+    { "id": "apex", "prefLabel": "apex", "broader": ["meeting"], "definition": "The top meeting point, as in A." },
+    { "id": "vertex", "prefLabel": "vertex", "broader": ["meeting"], "definition": "The bottom meeting point, as in V." },
+    { "id": "crotch", "prefLabel": "crotch", "broader": ["meeting"], "definition": "The inside angle where two strokes meet, as in v." },
+    { "id": "overshoot", "prefLabel": "overshoot", "altLabel": ["overshoots"], "broader": ["anatomyPart"], "definition": "How far round shapes pass a vertical metric." }
+  ]
+}

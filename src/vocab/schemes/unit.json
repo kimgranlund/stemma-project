@@ -1,0 +1,76 @@
+{
+  "id": "unit",
+  "prefLabel": "unit",
+  "definition": "Units and conventions for every quantity.",
+  "kind": "controlledVocabulary",
+  "concepts": [
+    {
+      "id": "fontUnit",
+      "notation": "u",
+      "prefLabel": "font unit",
+      "altLabel": [
+        "units",
+        "unit",
+        "em units"
+      ],
+      "definition": "Font units, y up, relative to unitsPerEm (usually 1000)."
+    },
+    {
+      "id": "squareFontUnit",
+      "notation": "u2",
+      "prefLabel": "square font unit",
+      "definition": "Area in font units squared."
+    },
+    {
+      "id": "degree",
+      "notation": "deg",
+      "prefLabel": "degree",
+      "altLabel": [
+        "degrees",
+        "deg",
+        "°"
+      ],
+      "definition": "Degrees, counterclockwise from the positive x axis, like UFO guidelines."
+    },
+    {
+      "id": "ratio",
+      "notation": "ratio",
+      "prefLabel": "ratio",
+      "definition": "A unitless ratio from 0 to 1."
+    },
+    {
+      "id": "segmentParameter",
+      "notation": "t",
+      "prefLabel": "segment parameter",
+      "altLabel": [
+        "t",
+        "path time"
+      ],
+      "definition": "0 to 1 along a segment. \"Middle\" means the arc-length midpoint unless t is given."
+    },
+    {
+      "id": "count",
+      "notation": "count",
+      "prefLabel": "count",
+      "definition": "A whole number."
+    },
+    {
+      "id": "stemRelative",
+      "notation": "stem",
+      "prefLabel": "stem-relative",
+      "definition": "A multiple of the local stem width, such as 0.6stem; resolved by measure."
+    },
+    {
+      "id": "boolean",
+      "notation": "bool",
+      "prefLabel": "boolean",
+      "definition": "true or false."
+    },
+    {
+      "id": "enum",
+      "notation": "enum",
+      "prefLabel": "enumerated value",
+      "definition": "One value from a closed set."
+    }
+  ]
+}

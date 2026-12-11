@@ -1,0 +1,27 @@
+{
+  "id": "property",
+  "prefLabel": "property",
+  "definition": "Stored and derived properties the agent can read and select by. Units are fixed per property so a number in a tool call never needs guessing.",
+  "kind": "controlledVocabulary",
+  "concepts": [
+    { "id": "x", "prefLabel": "x", "altLabel": ["x position", "horizontal position"], "definition": "Horizontal position.", "unit": "fontUnit", "stored": true, "of": ["point"] },
+    { "id": "y", "prefLabel": "y", "altLabel": ["y position", "height", "vertical position"], "definition": "Vertical position, y up.", "unit": "fontUnit", "stored": true, "of": ["point"] },
+    { "id": "type", "prefLabel": "type", "definition": "Node type for nodes, segment type for segments.", "unit": "enum", "stored": true, "of": ["node", "segment"] },
+    { "id": "turnAngle", "prefLabel": "turn angle", "altLabel": ["turn", "turning angle", "direction change"],
+      "definition": "How far the direction changes at a node, signed from -180 to 180 degrees; positive bends toward the ink (convex) on a correctly directed contour.",
+      "scopeNote": "In selectors, turnAngle>=80 compares the size of the turn (its absolute value); use [convex] or [concave] for the side. \"Sharp corners 80 deg or more\" reads as a turn of at least 80, which is a cornerAngle of at most 100.",
+      "unit": "degree", "stored": false, "of": ["corner"] },
+    { "id": "cornerAngle", "prefLabel": "corner angle", "altLabel": ["opening", "opening angle", "interior angle"],
+      "definition": "The opening a person sees: 180 minus the absolute turn, from 0 to 180 degrees. Smaller is sharper.", "unit": "degree", "stored": false, "of": ["corner"] },
+    { "id": "side", "prefLabel": "side", "definition": "convex (outside corner) or concave (inside corner).", "unit": "enum", "values": ["convex", "concave"], "stored": false, "of": ["corner"] },
+    { "id": "continuity", "prefLabel": "continuity", "definition": "G0, G1 or G2 at a node, as measured from geometry.", "unit": "enum", "values": ["G0", "G1", "G2"], "stored": false, "of": ["node"] },
+    { "id": "isExtremum", "prefLabel": "is extremum", "definition": "Whether a node sits at a horizontal or vertical extreme of its neighbouring curves.", "unit": "boolean", "stored": false, "of": ["node"] },
+    { "id": "tension", "prefLabel": "tension", "altLabel": ["handle tension", "Tunni ratio", "fullness"], "definition": "Handle length divided by the distance from its node to the Tunni point.",
+      "unit": "ratio", "stored": false, "of": ["handle", "segment"] },
+    { "id": "length", "prefLabel": "length", "altLabel": ["arc length", "handle length"], "definition": "Arc length of a segment, or the length of a handle from its node.", "unit": "fontUnit", "stored": false, "of": ["segment", "handle"] },
+    { "id": "direction", "prefLabel": "direction", "definition": "counterclockwise or clockwise, from signed area.", "unit": "enum", "values": ["counterclockwise", "clockwise"], "stored": false, "of": ["path"] },
+    { "id": "role", "notation": "on", "prefLabel": "path role", "altLabel": ["on"], "definition": "outer or counter, by nesting depth; for points, the role of their path.", "unit": "enum", "values": ["outer", "counter", "open"], "stored": false, "of": ["path", "point", "corner"] },
+    { "id": "area", "prefLabel": "area", "definition": "Signed area of a path.", "unit": "squareFontUnit", "stored": false, "of": ["path"] },
+    { "id": "nodeCount", "prefLabel": "node count", "definition": "Number of nodes on a path.", "unit": "count", "stored": false, "of": ["path"] }
+  ]
+}

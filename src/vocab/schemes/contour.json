@@ -1,0 +1,57 @@
+{
+  "id": "contour",
+  "prefLabel": "contour",
+  "definition": "Kinds of path by closure and role.",
+  "kind": "taxonomy",
+  "concepts": [
+    {
+      "id": "closedPath",
+      "notation": "closed",
+      "prefLabel": "closed path",
+      "broader": [
+        "path"
+      ],
+      "definition": "A path whose last segment returns to its start node."
+    },
+    {
+      "id": "outerContour",
+      "notation": "outer",
+      "prefLabel": "outer contour",
+      "altLabel": [
+        "outer",
+        "outside contour"
+      ],
+      "broader": [
+        "closedPath"
+      ],
+      "definition": "A closed path at even nesting depth; runs counterclockwise."
+    },
+    {
+      "id": "counterContour",
+      "notation": "counter",
+      "prefLabel": "counter contour",
+      "altLabel": [
+        "inner contour",
+        "hole"
+      ],
+      "broader": [
+        "closedPath"
+      ],
+      "definition": "A closed path at odd nesting depth that draws a counter; runs clockwise.",
+      "excludes": "counter (the enclosed white space, an anatomy part)"
+    },
+    {
+      "id": "openPath",
+      "notation": "open",
+      "prefLabel": "open path",
+      "altLabel": [
+        "open contour",
+        "stroke path"
+      ],
+      "broader": [
+        "path"
+      ],
+      "definition": "A path whose ends do not meet. Dropped at export."
+    }
+  ]
+}

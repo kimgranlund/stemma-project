@@ -1,0 +1,434 @@
+{
+  "id": "operation",
+  "prefLabel": "operation",
+  "kind": "controlledVocabulary",
+  "definition": "L0 operations: the only code that changes geometry. Owned jointly with the agent tool API; the validator checks this scheme against the operation registry.",
+  "concepts": [
+    {
+      "id": "insertNode",
+      "prefLabel": "insert node",
+      "definition": "Insert a node on a segment without changing its shape. at defaults to the arc-length midpoint.",
+      "namespace": "node",
+      "effects": {
+        "structural": true,
+        "readOnly": false,
+        "destructive": false,
+        "idempotent": false
+      },
+      "masters": "all",
+      "altLabel": [
+        "add a point",
+        "add point",
+        "add a node",
+        "add node",
+        "insert point"
+      ]
+    },
+    {
+      "id": "insertNodeAtExtremum",
+      "prefLabel": "insert node at extremum",
+      "definition": "Insert a node at the first horizontal or vertical extremum inside a curve segment.",
+      "namespace": "node",
+      "effects": {
+        "structural": true,
+        "readOnly": false,
+        "destructive": false,
+        "idempotent": false
+      },
+      "masters": "all"
+    },
+    {
+      "id": "deleteNodes",
+      "prefLabel": "delete nodes",
+      "definition": "Delete nodes, keep the path closed and refit one curve through the removed span (least squares on 32 samples).",
+      "namespace": "node",
+      "effects": {
+        "structural": true,
+        "readOnly": false,
+        "destructive": true,
+        "idempotent": false
+      },
+      "masters": "all",
+      "altLabel": [
+        "delete node",
+        "remove point",
+        "delete point",
+        "remove node"
+      ]
+    },
+    {
+      "id": "moveNodes",
+      "prefLabel": "move nodes",
+      "definition": "Move points by dx, dy. Nodes carry their handles unless keepHandles is false; a selected handle moves once.",
+      "namespace": "node",
+      "effects": {
+        "structural": false,
+        "readOnly": false,
+        "destructive": false,
+        "idempotent": false
+      },
+      "masters": "local",
+      "altLabel": [
+        "move",
+        "move node",
+        "move point",
+        "drag"
+      ]
+    },
+    {
+      "id": "nudge",
+      "prefLabel": "nudge",
+      "definition": "Nudge points with the arrow keys: 1 unit, Shift 10, Cmd 100.",
+      "namespace": "node",
+      "effects": {
+        "structural": false,
+        "readOnly": false,
+        "destructive": false,
+        "idempotent": false
+      },
+      "masters": "local"
+    },
+    {
+      "id": "setNodeType",
+      "prefLabel": "set node type",
+      "definition": "Set nodes to corner, smooth or g2 (super-smooth). Smooth snaps both handles to their length-weighted mean angle; keepShape only marks nodes that are already within 0.5 degrees.",
+      "namespace": "node",
+      "effects": {
+        "structural": true,
+        "readOnly": false,
+        "destructive": false,
+        "idempotent": true
+      },
+      "masters": "all",
+      "altLabel": [
+        "make smooth",
+        "make corner",
+        "toggle smooth"
+      ]
+    },
+    {
+      "id": "alignPoints",
+      "prefLabel": "align points",
+      "definition": "Align points on one axis to their mean position.",
+      "namespace": "node",
+      "effects": {
+        "structural": false,
+        "readOnly": false,
+        "destructive": false,
+        "idempotent": false
+      },
+      "masters": "local",
+      "altLabel": [
+        "align"
+      ]
+    },
+    {
+      "id": "moveHandle",
+      "prefLabel": "move handle",
+      "definition": "Move a handle to x, y (or by dx, dy). The node constraint then fixes the opposite handle: smooth rotates it to stay collinear, keeping its length.",
+      "namespace": "handle",
+      "effects": {
+        "structural": false,
+        "readOnly": false,
+        "destructive": false,
+        "idempotent": false
+      },
+      "masters": "local"
+    },
+    {
+      "id": "balanceHandles",
+      "prefLabel": "balance handles",
+      "definition": "Set both handle tensions of each curve segment to their mean, without moving nodes (Opt-Cmd-P).",
+      "namespace": "handle",
+      "effects": {
+        "structural": false,
+        "readOnly": false,
+        "destructive": false,
+        "idempotent": true
+      },
+      "masters": "local",
+      "altLabel": [
+        "balance",
+        "harmonize handles",
+        "even out tension"
+      ]
+    },
+    {
+      "id": "setTension",
+      "prefLabel": "set tension",
+      "definition": "Set the handle tension (Tunni ratio) of curve segments, keeping nodes and handle angles. \"Rounder\" raises it toward 0.75, \"flatter\" lowers it toward 0.55.",
+      "namespace": "handle",
+      "effects": {
+        "structural": false,
+        "readOnly": false,
+        "destructive": false,
+        "idempotent": true
+      },
+      "masters": "local",
+      "altLabel": [
+        "set tension",
+        "change fullness"
+      ]
+    },
+    {
+      "id": "retract",
+      "prefLabel": "retract",
+      "definition": "Retract handles onto their nodes. A curve whose two handles are both retracted becomes a line.",
+      "namespace": "handle",
+      "effects": {
+        "structural": true,
+        "readOnly": false,
+        "destructive": false,
+        "idempotent": false
+      },
+      "masters": "all"
+    },
+    {
+      "id": "pullOut",
+      "prefLabel": "pull out",
+      "definition": "Pull a handle out of a node on one side. On a line, this turns the line into a curve first.",
+      "namespace": "handle",
+      "effects": {
+        "structural": true,
+        "readOnly": false,
+        "destructive": false,
+        "idempotent": false
+      },
+      "masters": "all"
+    },
+    {
+      "id": "lineToCurve",
+      "prefLabel": "line to curve",
+      "definition": "Turn a line into a curve by inserting handles at one third and two thirds, so the shape does not change (Option-click a line).",
+      "namespace": "segment",
+      "effects": {
+        "structural": true,
+        "readOnly": false,
+        "destructive": false,
+        "idempotent": false
+      },
+      "masters": "all",
+      "altLabel": [
+        "make curve",
+        "convert to curve"
+      ]
+    },
+    {
+      "id": "curveToLine",
+      "prefLabel": "curve to line",
+      "definition": "Remove both handles of a curve, making it a line.",
+      "namespace": "segment",
+      "effects": {
+        "structural": true,
+        "readOnly": false,
+        "destructive": true,
+        "idempotent": false
+      },
+      "masters": "all",
+      "altLabel": [
+        "make straight",
+        "convert to line",
+        "straighten"
+      ]
+    },
+    {
+      "id": "reshapeSegment",
+      "prefLabel": "reshape segment",
+      "definition": "Drag a curve segment. With keepAngles (Option), handle lengths change and angles stay (fullness); without it both handles move by the drag.",
+      "namespace": "segment",
+      "effects": {
+        "structural": false,
+        "readOnly": false,
+        "destructive": false,
+        "idempotent": false
+      },
+      "masters": "local"
+    },
+    {
+      "id": "split",
+      "prefLabel": "split",
+      "definition": "Insert a node on a segment and break the path there (Knife click on one segment).",
+      "namespace": "segment",
+      "effects": {
+        "structural": true,
+        "readOnly": false,
+        "destructive": false,
+        "idempotent": false
+      },
+      "masters": "all",
+      "altLabel": [
+        "knife",
+        "cut at"
+      ]
+    },
+    {
+      "id": "breakAt",
+      "prefLabel": "break at",
+      "definition": "Open a closed path at a node, or split an open path in two there (Shift-Delete).",
+      "namespace": "path",
+      "effects": {
+        "structural": true,
+        "readOnly": false,
+        "destructive": false,
+        "idempotent": false
+      },
+      "masters": "all",
+      "altLabel": [
+        "open the path",
+        "break path"
+      ]
+    },
+    {
+      "id": "closePath",
+      "prefLabel": "close path",
+      "definition": "Close an open path with a line from its last node to its first; coincident end nodes merge.",
+      "namespace": "path",
+      "effects": {
+        "structural": true,
+        "readOnly": false,
+        "destructive": false,
+        "idempotent": false
+      },
+      "masters": "all"
+    },
+    {
+      "id": "connectEnds",
+      "prefLabel": "connect ends",
+      "definition": "Connect two end nodes of open paths with a line, joining the paths (or closing one path).",
+      "namespace": "path",
+      "effects": {
+        "structural": true,
+        "readOnly": false,
+        "destructive": false,
+        "idempotent": false
+      },
+      "masters": "all"
+    },
+    {
+      "id": "setStartNode",
+      "prefLabel": "set start node",
+      "definition": "Make a node the start node of its closed path.",
+      "namespace": "path",
+      "effects": {
+        "structural": true,
+        "readOnly": false,
+        "destructive": false,
+        "idempotent": true
+      },
+      "masters": "all"
+    },
+    {
+      "id": "reversePath",
+      "prefLabel": "reverse path",
+      "definition": "Reverse the direction of a path, keeping its start node.",
+      "namespace": "path",
+      "effects": {
+        "structural": true,
+        "readOnly": false,
+        "destructive": false,
+        "idempotent": false
+      },
+      "masters": "all",
+      "altLabel": [
+        "reverse",
+        "reverse direction"
+      ]
+    },
+    {
+      "id": "correctDirection",
+      "prefLabel": "correct direction",
+      "definition": "Make outer contours run counterclockwise and counters clockwise (Cmd-Shift-R).",
+      "namespace": "path",
+      "effects": {
+        "structural": true,
+        "readOnly": false,
+        "destructive": false,
+        "idempotent": true
+      },
+      "masters": "all",
+      "altLabel": [
+        "correct path direction",
+        "fix direction"
+      ]
+    },
+    {
+      "id": "addExtremes",
+      "prefLabel": "add extremes",
+      "definition": "Insert nodes at every horizontal and vertical extremum inside curve segments.",
+      "namespace": "path",
+      "effects": {
+        "structural": true,
+        "readOnly": false,
+        "destructive": false,
+        "idempotent": false
+      },
+      "masters": "all",
+      "altLabel": [
+        "add extremes",
+        "add extreme points"
+      ]
+    },
+    {
+      "id": "tidy",
+      "prefLabel": "tidy",
+      "definition": "Remove duplicate nodes and redundant nodes in the middle of straight lines (Cmd-Shift-T).",
+      "namespace": "path",
+      "effects": {
+        "structural": true,
+        "readOnly": false,
+        "destructive": true,
+        "idempotent": false
+      },
+      "masters": "all",
+      "altLabel": [
+        "tidy up",
+        "clean up paths",
+        "remove redundant nodes"
+      ]
+    },
+    {
+      "id": "addPath",
+      "prefLabel": "add path",
+      "definition": "Add a path from a list of [x, y, type] points, where type is corner, smooth, tangent, g2, or o for a handle.",
+      "namespace": "path",
+      "effects": {
+        "structural": true,
+        "readOnly": false,
+        "destructive": false,
+        "idempotent": false
+      },
+      "masters": "local"
+    },
+    {
+      "id": "deletePath",
+      "prefLabel": "delete path",
+      "definition": "Delete a whole path.",
+      "namespace": "path",
+      "effects": {
+        "structural": true,
+        "readOnly": false,
+        "destructive": true,
+        "idempotent": false
+      },
+      "masters": "all"
+    },
+    {
+      "id": "transform",
+      "prefLabel": "transform",
+      "definition": "Apply an affine matrix [a, b, c, d, e, f] (x' = a x + c y + e, y' = b x + d y + f) to points, or to the whole layer.",
+      "namespace": "path",
+      "effects": {
+        "structural": false,
+        "readOnly": false,
+        "destructive": false,
+        "idempotent": false
+      },
+      "masters": "local",
+      "altLabel": [
+        "scale",
+        "rotate",
+        "skew"
+      ]
+    }
+  ]
+}

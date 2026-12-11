@@ -1,0 +1,258 @@
+// The Select tool. A tool only maps pointer and key events to operation calls:
+// it holds drag state but never edits geometry itself. Every gesture becomes a
+// step { op, args } from the registry, previewed each frame and committed as
+// one undo step on release. Modifiers are read on every pointer move, so
+// pressing or releasing one mid-drag switches the constraint without
+// restarting the drag. On Windows and Linux, Cmd is Ctrl.
+
+import { runOnGlyph } from '../core/compose.js';
+import { findPoint, segmentsOf, segmentById, segmentCubic, nodeIndices } from '../core/model.js';
+import { handleOwner } from '../ops/util.js';
+import { hitTest, pointsInRect } from './hittest.js';
+
+const IS_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
+const cmdKey = (e) => (IS_MAC ? e.metaKey : e.ctrlKey);
+
+export function createSelectTool({ session, view, input, requestRender, onStatus }) {
+  let drag = null; // { kind, start, startGlyph, hit, step, moved, ... }
+  let spaceDown = false;
+  let lastClick = { time: 0, id: null };
+  const ui = { marquee: null, triangle: null };
+
+  const layer = () => session.layer;
+  const sel = () => session.state.selection;
+
+  function modelPoint(e) {
+    const r = input.ownerSVGElement.getBoundingClientRect();
+    return view.toModel(e.clientX - r.left, e.clientY - r.top);
+  }
+
+  function constrain(dx, dy, e) {
+    if (!e.shiftKey) return { dx, dy };
+    // Shift: 0, 45 or 90 degrees.
+    const a = Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) * (Math.PI / 4);
+    const l = Math.hypot(dx, dy);
+    return { dx: Math.round(Math.cos(a) * l * 100) / 100, dy: Math.round(Math.sin(a) * l * 100) / 100 };
+  }
+
+  /** Build the step for the current drag state and modifiers. */
+  function stepFor(e, p) {
+    // Drag frames keep two decimals; integer rounding is a commit-time setting.
+    const r2 = (n) => Math.round(n * 100) / 100;
+    const d = constrain(r2(p.x - drag.start.x), r2(p.y - drag.start.y), e);
+    const alt = e.altKey, ctrlAlt = e.ctrlKey && e.altKey;
+    if (drag.kind === 'handle') {
+      const h = drag.origin;
+      return { op: 'moveHandle', args: { id: drag.hit.id, x: r2(h.x + d.dx), y: r2(h.y + d.dy), keepAngle: alt && !ctrlAlt, mirror: ctrlAlt, snap: e.shiftKey } };
+    }
+    if (drag.kind === 'segment' && alt && drag.hit.segType === 'cubic') {
+      return { op: 'reshapeSegment', args: { segment: drag.hit.id, dx: d.dx, dy: d.dy, keepAngles: true } };
+    }
+    return { op: 'moveNodes', args: { ids: [...sel()], dx: d.dx, dy: d.dy, keepHandles: !alt || ctrlAlt, preserveCurvature: ctrlAlt } };
+  }
+
+  function labelFor(step) {
+    return { moveHandle: 'Move handle', moveNodes: 'Move', reshapeSegment: 'Reshape curve' }[step.op] ?? step.op;
+  }
+
+  function onPointerDown(e) {
+    input.setPointerCapture(e.pointerId);
+    const p = modelPoint(e);
+    if (spaceDown || e.button === 1) { drag = { kind: 'pan', last: { x: e.clientX, y: e.clientY } }; return; }
+    const hit = hitTest(layer(), p, { r: view.units(6), rs: view.units(4), selection: sel() });
+    const now = performance.now();
+    const isDouble = hit && lastClick.id === hit.id && now - lastClick.time < 350;
+    lastClick = { time: now, id: hit?.id ?? null };
+
+    if (isDouble) return onDoubleClick(hit, e);
+
+    if (!hit) {
+      if (!e.shiftKey) session.canvas.setSelection([]);
+      drag = { kind: 'marquee', start: p, base: e.shiftKey ? new Set(sel()) : new Set() };
+      ui.marquee = { a: p, b: p };
+      return;
+    }
+
+    if (hit.kind === 'segment') {
+      if (e.altKey && hit.segType === 'line') {
+        session.canvas.commitSteps([{ op: 'lineToCurve', args: { segment: hit.id } }], 'Line to curve');
+        return;
+      }
+      const ids = hit.nodes;
+      if (e.shiftKey) session.canvas.setSelection(toggle(sel(), ids));
+      else if (!ids.every((id) => sel().has(id))) session.canvas.setSelection(ids);
+    } else if (e.shiftKey) {
+      session.canvas.setSelection(toggle(sel(), [hit.id]));
+    } else if (!sel().has(hit.id)) {
+      session.canvas.setSelection([hit.id]);
+    }
+
+    const pt = hit.kind !== 'segment' ? findPoint(layer(), hit.id)?.point : null;
+    const kind = hit.kind === 'handle' && sel().size === 1 ? 'handle' : hit.kind === 'segment' ? 'segment' : 'points';
+    drag = { kind, start: p, hit, origin: pt ? { x: pt.x, y: pt.y } : null, startGlyph: session.glyph, moved: false };
+    if (kind === 'handle') {
+      const f = findPoint(layer(), hit.id);
+      const own = handleOwner(f.path, f.index);
+      drag.segId = own ? 's' + f.path.points[own.seg.end].id.slice(1) : null;
+    }
+  }
+
+  function onPointerMove(e) {
+    const p = modelPoint(e);
+    onStatus?.({ pointer: p });
+    if (!drag) return;
+    if (drag.kind === 'pan') {
+      view.pan(e.clientX - drag.last.x, e.clientY - drag.last.y);
+      drag.last = { x: e.clientX, y: e.clientY };
+      requestRender();
+      return;
+    }
+    if (drag.kind === 'marquee') {
+      ui.marquee = { a: drag.start, b: p };
+      const ids = pointsInRect(layer(), drag.start, p, { onlyNodes: e.altKey });
+      session.canvas.setSelection([...new Set([...drag.base, ...ids])]);
+      return;
+    }
+    if (!drag.moved && Math.hypot(p.x - drag.start.x, p.y - drag.start.y) < view.units(2)) return;
+    drag.moved = true;
+    drag.step = stepFor(e, p);
+    try {
+      const r = runOnGlyph(session.registry, drag.startGlyph, session.state.master, drag.step);
+      session.canvas.preview(r.glyph);
+      if (drag.kind === 'handle' && drag.segId) {
+        const s = segmentById(r.glyph.layers[session.state.master], drag.segId);
+        ui.triangle = s && s.seg.type === 'cubic' ? segmentCubic(s.path, s.seg) : null;
+      }
+    } catch (err) {
+      onStatus?.({ error: err.message });
+    }
+  }
+
+  function onPointerUp(e) {
+    if (!drag) return;
+    const d = drag;
+    drag = null;
+    ui.marquee = null;
+    ui.triangle = null;
+    if (d.kind === 'pan' || d.kind === 'marquee') { requestRender(); return; }
+    if (d.moved && d.step) {
+      const r = session.canvas.commitSteps([d.step], labelFor(d.step));
+      onStatus?.({ warnings: r.warnings });
+    } else {
+      session.canvas.preview(null);
+    }
+    void e;
+  }
+
+  function onDoubleClick(hit, e) {
+    if (hit.kind === 'segment') {
+      // Double-click a segment: select the whole path.
+      const path = layer().paths.find((p) => p.id === hit.path);
+      session.canvas.setSelection(path.points.map((q) => q.id));
+      return;
+    }
+    if (hit.kind === 'node') {
+      const type = e.shiftKey ? 'g2' : 'toggle';
+      session.canvas.commitSteps([{ op: 'setNodeType', args: { ids: [hit.id], type } }], e.shiftKey ? 'Make super-smooth' : 'Toggle smooth');
+    }
+  }
+
+  function nudge(dx, dy, e) {
+    if (!sel().size) return;
+    const step = e.ctrlKey && e.altKey
+      ? { op: 'nudge', args: { ids: [...sel()], dx, dy, preserveCurvature: true } }
+      : { op: 'nudge', args: { ids: [...sel()], dx, dy } };
+    session.canvas.commitSteps([step], 'Nudge');
+  }
+
+  function nextNode(dir) {
+    const l = layer();
+    const nodes = l.paths.flatMap((path) => nodeIndices(path).map((i) => ({ path, id: path.points[i].id })));
+    if (!nodes.length) return;
+    const cur = [...sel()].find((id) => nodes.some((n) => n.id === id));
+    let k = cur ? nodes.findIndex((n) => n.id === cur) : -1;
+    if (k < 0) k = dir > 0 ? -1 : 0;
+    // Stay on the same path, wrapping.
+    const path = cur ? nodes[k].path : nodes[0].path;
+    const onPath = nodes.filter((n) => n.path === path);
+    const j = onPath.findIndex((n) => n.id === cur);
+    const next = onPath[((j < 0 ? 0 : j + dir) % onPath.length + onPath.length) % onPath.length];
+    session.canvas.setSelection([next.id]);
+  }
+
+  function onKeyDown(e) {
+    if (e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
+    if (e.key === ' ') { spaceDown = true; e.preventDefault(); return; }
+    if (e.key === 'Escape') {
+      if (drag && drag.kind !== 'pan') { drag = null; ui.marquee = null; ui.triangle = null; session.canvas.preview(null); return; }
+      session.canvas.setSelection([]);
+      session.canvas.clearHighlight();
+      return;
+    }
+    const step = e.shiftKey ? 10 : 1;
+    const big = cmdKey(e) && !e.altKey ? 100 : step;
+    const arrows = { ArrowLeft: [-big, 0], ArrowRight: [big, 0], ArrowUp: [0, big], ArrowDown: [0, -big] };
+    if (arrows[e.key]) { e.preventDefault(); nudge(...arrows[e.key], e); return; }
+    if (e.key === 'Tab') { e.preventDefault(); nextNode(e.shiftKey ? -1 : 1); return; }
+    if (cmdKey(e) && e.key.toLowerCase() === 'a') { e.preventDefault(); session.canvas.setSelection(layer().paths.flatMap((p) => p.points.map((q) => q.id))); return; }
+    if (cmdKey(e) && e.key.toLowerCase() === 'z') { e.preventDefault(); session.tools.history(e.shiftKey ? 'redo' : 'undo'); return; }
+    if (cmdKey(e) && e.shiftKey && e.key.toLowerCase() === 'r') { e.preventDefault(); session.canvas.commitSteps([{ op: 'correctDirection', args: {} }], 'Correct path direction'); return; }
+    if (cmdKey(e) && e.shiftKey && e.key.toLowerCase() === 't') { e.preventDefault(); session.canvas.commitSteps([{ op: 'tidy', args: {} }], 'Tidy up paths'); return; }
+    if (cmdKey(e) && e.altKey && e.key.toLowerCase() === 'p') {
+      e.preventDefault();
+      const segs = selectedCurveSegments();
+      if (segs.length) session.canvas.commitSteps([{ op: 'balanceHandles', args: { segments: segs } }], 'Balance handles');
+      return;
+    }
+    if (e.key === 'Enter' && sel().size) {
+      const ids = [...sel()].filter((id) => findPoint(layer(), id)?.point.kind === 'node');
+      if (ids.length) session.canvas.commitSteps([{ op: 'setNodeType', args: { ids, type: e.shiftKey && e.altKey ? 'g2' : 'toggle' } }], 'Toggle smooth');
+      return;
+    }
+    if ((e.key === 'Backspace' || e.key === 'Delete') && sel().size) {
+      e.preventDefault();
+      const nodes = [...sel()].filter((id) => findPoint(layer(), id)?.point.kind === 'node');
+      const handles = [...sel()].filter((id) => findPoint(layer(), id)?.point.kind === 'handle');
+      if (e.shiftKey && nodes.length === 1) session.canvas.commitSteps([{ op: 'breakAt', args: { id: nodes[0] } }], 'Break path');
+      else if (cmdKey(e) && handles.length) session.canvas.commitSteps([{ op: 'retract', args: { handleIds: handles } }], 'Retract handles');
+      else if (nodes.length) session.canvas.commitSteps([{ op: 'deleteNodes', args: { ids: nodes } }], 'Delete nodes');
+    }
+  }
+
+  function onKeyUp(e) {
+    if (e.key === ' ') spaceDown = false;
+  }
+
+  function selectedCurveSegments() {
+    const l = layer();
+    const out = [];
+    for (const path of l.paths) for (const seg of segmentsOf(path)) {
+      if (seg.type === 'cubic' && sel().has(path.points[seg.start].id) && sel().has(path.points[seg.end].id)) out.push('s' + path.points[seg.end].id.slice(1));
+    }
+    return out;
+  }
+
+  function onWheel(e) {
+    e.preventDefault();
+    const r = input.ownerSVGElement.getBoundingClientRect();
+    if (e.ctrlKey || e.metaKey) view.zoomAt(Math.exp(-e.deltaY * 0.01), e.clientX - r.left, e.clientY - r.top);
+    else view.pan(-e.deltaX, -e.deltaY);
+    requestRender();
+  }
+
+  input.addEventListener('pointerdown', onPointerDown);
+  input.addEventListener('pointermove', onPointerMove);
+  input.addEventListener('pointerup', onPointerUp);
+  input.addEventListener('pointercancel', onPointerUp);
+  input.addEventListener('wheel', onWheel, { passive: false });
+  window.addEventListener('keydown', onKeyDown);
+  window.addEventListener('keyup', onKeyUp);
+
+  return { ui, get dragging() { return !!drag; } };
+}
+
+function toggle(set, ids) {
+  const out = new Set(set);
+  for (const id of ids) (out.has(id) ? out.delete(id) : out.add(id));
+  return [...out];
+}

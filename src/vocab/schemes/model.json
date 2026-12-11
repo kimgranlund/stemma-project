@@ -1,0 +1,368 @@
+{
+  "id": "model",
+  "prefLabel": "model classes",
+  "definition": "The ontology: classes of the font model, their stored properties with units, and the relations between them. Class names here are the names used in code and in tool schemas.",
+  "kind": "ontology",
+  "concepts": [
+    {
+      "id": "font",
+      "prefLabel": "font",
+      "altLabel": [
+        "typeface",
+        "family",
+        "project"
+      ],
+      "definition": "The whole design: axes, masters, instances and glyphs.",
+      "exactMatch": [
+        "glyphs:GSFont",
+        "ufo:font"
+      ],
+      "properties": [
+        "familyName",
+        "unitsPerEm"
+      ],
+      "relations": [
+        {
+          "id": "hasAxis",
+          "to": "axis",
+          "count": "0..*"
+        },
+        {
+          "id": "hasMaster",
+          "to": "master",
+          "count": "1..*"
+        },
+        {
+          "id": "hasGlyph",
+          "to": "glyph",
+          "count": "0..*"
+        }
+      ]
+    },
+    {
+      "id": "axis",
+      "prefLabel": "axis",
+      "altLabel": [
+        "dimension",
+        "variation axis"
+      ],
+      "definition": "A dimension masters and instances are placed on.",
+      "exactMatch": [
+        "designspace:axis",
+        "opentype:fvar axis"
+      ],
+      "properties": [
+        "tag",
+        "minimum",
+        "default",
+        "maximum"
+      ]
+    },
+    {
+      "id": "master",
+      "prefLabel": "master",
+      "altLabel": [
+        "source",
+        "drawn style",
+        "master style"
+      ],
+      "definition": "A drawn style at a design-space location.",
+      "excludes": "source file or citation",
+      "exactMatch": [
+        "glyphs:GSFontMaster",
+        "designspace:source"
+      ],
+      "properties": [
+        "name",
+        "location",
+        "metrics"
+      ],
+      "relations": [
+        {
+          "id": "locatedAt",
+          "to": "axis",
+          "count": "one value per axis"
+        }
+      ]
+    },
+    {
+      "id": "instance",
+      "prefLabel": "instance",
+      "altLabel": [
+        "style",
+        "export",
+        "exported style",
+        "named instance"
+      ],
+      "definition": "An exported style at an axis location.",
+      "excludes": "an object instance in code",
+      "exactMatch": [
+        "glyphs:GSInstance",
+        "designspace:instance"
+      ]
+    },
+    {
+      "id": "glyph",
+      "prefLabel": "glyph",
+      "altLabel": [
+        "glyphs"
+      ],
+      "hiddenLabel": [
+        "character",
+        "char"
+      ],
+      "definition": "One drawable unit of the font, with a layer per master.",
+      "exactMatch": [
+        "glyphs:GSGlyph",
+        "ufo:glif",
+        "svg:symbol"
+      ],
+      "properties": [
+        "name",
+        "unicodes",
+        "category",
+        "case"
+      ],
+      "relations": [
+        {
+          "id": "hasLayer",
+          "to": "layer",
+          "count": "one per master, plus extra layers"
+        },
+        {
+          "id": "memberOf",
+          "to": "kerningGroup",
+          "count": "0..*"
+        }
+      ]
+    },
+    {
+      "id": "layer",
+      "prefLabel": "layer",
+      "altLabel": [
+        "glyph layer"
+      ],
+      "definition": "The drawing of one glyph for one master.",
+      "excludes": "SVG render groups such as #outline (render layers)",
+      "exactMatch": [
+        "glyphs:GSLayer"
+      ],
+      "properties": [
+        "masterId",
+        "width",
+        "paths"
+      ],
+      "relations": [
+        {
+          "id": "drawnFor",
+          "to": "master",
+          "count": "1"
+        },
+        {
+          "id": "hasShape",
+          "to": "path",
+          "count": "ordered"
+        }
+      ]
+    },
+    {
+      "id": "path",
+      "prefLabel": "path",
+      "altLabel": [
+        "paths",
+        "contour",
+        "contours",
+        "outline"
+      ],
+      "hiddenLabel": [
+        "shape",
+        "subpath"
+      ],
+      "definition": "An ordered list of points, cyclic when closed.",
+      "exactMatch": [
+        "glyphs:GSPath",
+        "ufo:contour",
+        "svg:subpath"
+      ],
+      "properties": [
+        "closed",
+        "points"
+      ],
+      "relations": [
+        {
+          "id": "hasPoint",
+          "to": "point",
+          "count": "ordered, cyclic if closed"
+        }
+      ]
+    },
+    {
+      "id": "point",
+      "prefLabel": "point",
+      "altLabel": [
+        "points"
+      ],
+      "definition": "Either a node or a handle.",
+      "scopeNote": "Use node or handle when the difference matters.",
+      "properties": [
+        "x",
+        "y",
+        "kind"
+      ]
+    },
+    {
+      "id": "node",
+      "prefLabel": "node",
+      "altLabel": [
+        "nodes",
+        "on-curve point",
+        "on-curve",
+        "anchor point"
+      ],
+      "broader": [
+        "point"
+      ],
+      "definition": "An on-curve point.",
+      "exactMatch": [
+        "glyphs:GSNode type l c q",
+        "ufo:point type line curve qcurve move",
+        "svg:endpoint of M L C Q"
+      ],
+      "properties": [
+        "nodeType"
+      ],
+      "relations": [
+        {
+          "id": "boundsSegment",
+          "to": "segment",
+          "count": "2 per segment"
+        },
+        {
+          "id": "correspondsTo",
+          "to": "node",
+          "count": "1 to 1 in each other master"
+        }
+      ]
+    },
+    {
+      "id": "handle",
+      "prefLabel": "handle",
+      "altLabel": [
+        "handles",
+        "BCP",
+        "BCPs",
+        "off-curve",
+        "off-curve point",
+        "control point",
+        "control points"
+      ],
+      "broader": [
+        "point"
+      ],
+      "definition": "An off-curve control point of a curve segment.",
+      "exactMatch": [
+        "glyphs:GSNode type o",
+        "ufo:offcurve",
+        "svg:control point"
+      ]
+    },
+    {
+      "id": "segment",
+      "prefLabel": "segment",
+      "altLabel": [
+        "segments",
+        "curve",
+        "curves"
+      ],
+      "definition": "The run between two consecutive nodes; derived, never stored.",
+      "scopeNote": "Addressed by the id of the node that ends it: s7 ends at n7.",
+      "properties": [
+        "segmentType"
+      ]
+    },
+    {
+      "id": "component",
+      "prefLabel": "component",
+      "altLabel": [
+        "reference",
+        "composite"
+      ],
+      "definition": "A glyph placed by reference in another glyph.",
+      "excludes": "GDEF class 4 and UI components",
+      "exactMatch": [
+        "glyphs:GSComponent",
+        "ufo:component",
+        "svg:use"
+      ]
+    },
+    {
+      "id": "anchor",
+      "prefLabel": "anchor",
+      "altLabel": [
+        "attachment point"
+      ],
+      "definition": "A named point marks and bases attach by.",
+      "exactMatch": [
+        "glyphs:GSAnchor",
+        "ufo:anchor"
+      ]
+    },
+    {
+      "id": "guide",
+      "prefLabel": "guide",
+      "altLabel": [
+        "guideline",
+        "guidelines"
+      ],
+      "definition": "A line for alignment.",
+      "exactMatch": [
+        "glyphs:GSGuide",
+        "ufo:guideline"
+      ]
+    },
+    {
+      "id": "kerningGroup",
+      "prefLabel": "kerning group",
+      "altLabel": [
+        "kerning class",
+        "kern class"
+      ],
+      "definition": "Glyphs that kern alike on one side."
+    },
+    {
+      "id": "openTypeFeature",
+      "prefLabel": "OpenType feature",
+      "altLabel": [
+        "feature",
+        "OT feature",
+        "feature code"
+      ],
+      "definition": "An OpenType feature such as liga, kern or smcp.",
+      "excludes": "shape parts (anatomy) and added geometry (treatments)"
+    },
+    {
+      "id": "selection",
+      "prefLabel": "selection",
+      "definition": "A set of point ids on one layer."
+    },
+    {
+      "id": "operation",
+      "prefLabel": "operation",
+      "altLabel": [
+        "op",
+        "step"
+      ],
+      "definition": "A named pure function from one layer state to the next."
+    },
+    {
+      "id": "proposal",
+      "prefLabel": "proposal",
+      "definition": "A list of steps waiting for the person to accept or reject."
+    },
+    {
+      "id": "check",
+      "prefLabel": "check",
+      "definition": "A rule that returns warnings and never edits."
+    }
+  ]
+}

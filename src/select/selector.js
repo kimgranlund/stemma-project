@@ -1,0 +1,430 @@
+// The selector language: where words meet geometry.
+//
+//   glyphs(all) / masters(all) >> corner[concave][turnAngle>=80]
+//   n,o,v / Bold >> handle[tension<0.55]
+//   corner[convex][cornerAngle<=90]                       (current glyph and master)
+//   glyphs(case=lower).masters(all).corners(side=concave, turnAngle>=80)   (lexicon spelling)
+//
+// Every word goes through the vocabulary resolver, so "inside corners", "BCPs"
+// or "opening" work, and a word the vocabulary does not know is an error that
+// names it, rather than a guess. A selector compiles to plain functions:
+// scope picks layers, the element enumerates ids, predicates filter them.
+
+import { vocab, normalizeLabel } from '../vocab/index.js';
+import { measureLayer, measures } from '../measure/index.js';
+import { segmentsOf, segmentCubic, segIdFor, masterById } from '../core/model.js';
+import { cubicInflections } from '../core/geometry.js';
+
+export class SelectorError extends Error {
+  constructor(message, hint) {
+    super(hint ? `${message}\n${hint}` : message);
+    this.name = 'SelectorError';
+  }
+}
+
+/** Element kinds: concept id -> what to enumerate and which measures apply. */
+export const ELEMENTS = {
+  point: { kind: 'point', label: 'points' },
+  node: { kind: 'node', label: 'nodes' },
+  handle: { kind: 'handle', label: 'handles' },
+  segment: { kind: 'segment', label: 'segments' },
+  path: { kind: 'path', label: 'paths' },
+  corner: { kind: 'corner', label: 'corners' },
+  extremum: { kind: 'extremum', label: 'extremum nodes' },
+  inflection: { kind: 'inflection', label: 'segments with an inflection' },
+};
+
+// Which measures can be used as predicates on each element kind.
+const KIND_OF = { point: ['point'], node: ['node', 'point', 'corner'], handle: ['handle', 'point'], segment: ['segment'], path: ['path'], corner: ['corner', 'node', 'point'], extremum: ['node', 'point', 'corner'], inflection: ['segment'] };
+
+const OPS = ['>=', '<=', '!=', '=', '>', '<'];
+
+// ---------------------------------------------------------------- parsing
+
+function splitTop(s, sep) {
+  const out = [];
+  let depth = 0, cur = '';
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
+    if (ch === '(' || ch === '[') depth++;
+    if (ch === ')' || ch === ']') depth--;
+    if (depth === 0 && s.startsWith(sep, i)) { out.push(cur); cur = ''; i += sep.length - 1; continue; }
+    cur += ch;
+  }
+  out.push(cur);
+  return out.map((x) => x.trim());
+}
+
+function parseValue(raw) {
+  const v = raw.trim().replace(/^['"]|['"]$/g, '');
+  const m = v.match(/^(-?\d+(?:\.\d+)?)\s*(u|units?|deg|degrees?|°)?$/i);
+  if (m) return Number(m[1]);
+  if (v === 'true') return true;
+  if (v === 'false') return false;
+  return v;
+}
+
+/** Parse one predicate body like "turnAngle>=80", "concave" or "side=concave". */
+export function parsePredicate(body, element) {
+  const text = body.trim();
+  for (const op of OPS) {
+    const i = text.indexOf(op);
+    if (i > 0) {
+      const name = text.slice(0, i).trim();
+      const value = parseValue(text.slice(i + op.length));
+      return resolvePredicate({ name, op, value });
+    }
+  }
+  return resolveBareWord(text, element);
+}
+
+function resolvePredicate({ name, op, value }) {
+  const id = vocab.resolve(name, { log: false }) ?? (measures[name] ? name : null);
+  if (!id || !measures[id]) {
+    throw new SelectorError(`Unknown property "${name}".`, `Properties you can select by: ${Object.keys(measures).join(', ')}.`);
+  }
+  // Enumerated values resolve through the vocabulary too: [side=inside] -> concave.
+  if (typeof value === 'string') value = normalizeEnumValue(id, value);
+  return { prop: id, op, value };
+}
+
+function normalizeEnumValue(prop, value) {
+  const concept = vocab.resolve(value, { log: false });
+  if (prop === 'side' && concept === 'concaveCorner') return 'concave';
+  if (prop === 'side' && concept === 'convexCorner') return 'convex';
+  if (prop === 'type' && concept) {
+    const c = vocab.get(concept);
+    if (c.scheme === 'nodeType' || c.scheme === 'segmentType') return c.notation ?? c.id;
+  }
+  if (prop === 'role' && concept) {
+    const c = vocab.get(concept);
+    if (c.scheme === 'contour') return c.notation;
+  }
+  return value;
+}
+
+/** A bare word in brackets: [concave], [smooth], [outer], [extremum], [acute corner]. */
+function resolveBareWord(word, element) {
+  // On paths, contour roles win: [counter] means a counter contour, not the anatomy part.
+  if (element === 'path') {
+    const role = vocab.schemes.find((x) => x.id === 'contour').concepts.find((c) => c.notation === normalizeLabel(word) || normalizeLabel(c.prefLabel) === normalizeLabel(word));
+    if (role && role.notation !== 'closed') return { prop: 'role', op: '=', value: role.notation };
+  }
+  const id = vocab.resolve(word, { log: false });
+  if (!id) throw new SelectorError(`Unknown word "${word}" in a predicate.`, 'Try [concave], [convex], [smooth], [corner], [outer], [counter] or a comparison such as [turnAngle>=80].');
+  const c = vocab.get(id);
+  if (id === 'concaveCorner') return { prop: 'side', op: '=', value: 'concave' };
+  if (id === 'convexCorner') return { prop: 'side', op: '=', value: 'convex' };
+  if (id === 'extremum') return { prop: 'isExtremum', op: '=', value: true };
+  if (c.test) return { all: c.test.split(',').map(parsePredicate) };
+  if (c.scheme === 'nodeType' || c.scheme === 'segmentType') return { prop: 'type', op: '=', value: c.notation };
+  if (c.scheme === 'contour' && c.notation !== 'closed') return { prop: 'role', op: '=', value: c.notation };
+  if (c.scheme === 'anatomy') return { tag: id };
+  throw new SelectorError(`"${word}" is a ${c.scheme} term (${c.prefLabel}), which can't filter elements.`);
+}
+
+/** Resolve an element word ("corners", "BCPs", "inside corners") to { element, implied predicates }. */
+function resolveElement(word) {
+  const id = vocab.resolve(word, { log: false });
+  if (!id) throw new SelectorError(`Unknown element "${word}".`, `Elements: ${Object.keys(ELEMENTS).join(', ')}, a kind of corner such as "inside corner", or an anatomy part such as bowl.`);
+  if (ELEMENTS[id]) return { element: id, preds: [] };
+  if (vocab.isA(id, 'corner')) return { element: 'corner', preds: [resolveBareWord(word)] };
+  if (vocab.get(id).scheme === 'anatomy') return { element: 'point', preds: [{ tag: id }] };
+  if (vocab.get(id).scheme === 'contour') return { element: 'path', preds: [resolveBareWord(word)] };
+  throw new SelectorError(`"${word}" (${vocab.get(id).prefLabel}) is not something a selector can enumerate.`);
+}
+
+function parseElementExpr(text) {
+  const m = text.match(/^\s*([A-Za-z][\w\- ]*?)\s*(?=\[|:|$)/);
+  if (!m) throw new SelectorError(`Expected an element such as corner, node or handle, got "${text}".`);
+  const { element, preds } = resolveElement(m[1]);
+  let rest = text.slice(m[0].length);
+  const not = [];
+  while (rest.length) {
+    rest = rest.trimStart();
+    if (rest.startsWith('[')) {
+      const end = rest.indexOf(']');
+      if (end < 0) throw new SelectorError(`Missing ] in "${text}".`);
+      preds.push(parsePredicate(rest.slice(1, end), element));
+      rest = rest.slice(end + 1);
+    } else if (rest.startsWith(':')) {
+      const pm = rest.match(/^:(not|at|within)\(([^)]*)\)/);
+      if (!pm) throw new SelectorError(`Unknown pseudo-class in "${rest}".`, 'Supported: :not([...]), :at(part), :within(part).');
+      if (pm[1] === 'not') {
+        for (const inner of pm[2].match(/\[[^\]]*\]/g) ?? [`[${pm[2]}]`]) not.push(parsePredicate(inner.slice(1, -1), element));
+      } else {
+        const tag = vocab.resolve(pm[2], { log: false });
+        if (!tag || vocab.get(tag).scheme !== 'anatomy') throw new SelectorError(`:${pm[1]}(${pm[2]}) needs an anatomy part such as junction or bowl.`);
+        preds.push({ tag });
+      }
+      rest = rest.slice(pm[0].length);
+    } else {
+      throw new SelectorError(`Unexpected "${rest}" in "${text}".`);
+    }
+  }
+  return { element, preds, not };
+}
+
+function parseGlyphScope(text) {
+  let t = text.trim();
+  const m = t.match(/^glyphs\((.*)\)$/i);
+  if (m) t = m[1].trim();
+  if (!t || t === 'all' || t === '*') return { all: true };
+  if (t === '@current' || t === '@selection') return { current: true };
+  if (t === 'letters') return { filter: { category: 'Letter' } };
+  const kv = t.match(/^(\w+)\s*=\s*(.+)$/);
+  if (kv) {
+    const filter = {};
+    for (const part of splitTop(t, ',')) {
+      const [k, v] = part.split('=').map((x) => x.trim());
+      filter[k] = v;
+    }
+    return { filter };
+  }
+  const names = [];
+  for (const part of splitTop(t, ',')) {
+    const r = part.match(/^([A-Za-z])-([A-Za-z])$/);
+    if (r) for (let c = r[1].charCodeAt(0); c <= r[2].charCodeAt(0); c++) names.push(String.fromCharCode(c));
+    else names.push(part);
+  }
+  return { names };
+}
+
+function parseMasterScope(text) {
+  let t = (text ?? '').trim();
+  const m = t.match(/^masters\((.*)\)$/i);
+  if (m) t = m[1].trim();
+  if (!t || t === '@current') return { current: true };
+  if (t === 'all' || t === '*') return { all: true };
+  return { names: splitTop(t, ',') };
+}
+
+/** Parse a selector string (or pass through an already-parsed object). */
+export function parseSelector(input) {
+  if (typeof input === 'object' && input) return input;
+  const src = String(input).trim();
+  // Lexicon spelling: glyphs(...).masters(...).corners(a, b)
+  if (/^glyphs\(/i.test(src) && !src.includes('>>')) {
+    const parts = splitTop(src, '.');
+    const glyphs = parseGlyphScope(parts[0]);
+    let masters = { current: true };
+    let elementPart = parts[1];
+    if (/^masters\(/i.test(parts[1] ?? '')) { masters = parseMasterScope(parts[1]); elementPart = parts[2]; }
+    if (!elementPart) return { source: src, glyphs, masters, element: 'node', preds: [], not: [] };
+    const em = elementPart.match(/^([\w ]+)\((.*)\)$/);
+    const base = em ? em[1] : elementPart;
+    const args = em && em[2].trim() ? splitTop(em[2], ',').map((a) => `[${a}]`).join('') : '';
+    return { source: src, glyphs, masters, ...parseElementExpr(base + args) };
+  }
+  const [scope, expr] = src.includes('>>') ? splitTop(src, '>>') : [null, src];
+  let glyphs = { current: true }, masters = { current: true };
+  if (scope) {
+    const [g, m] = splitTop(scope, '/');
+    glyphs = parseGlyphScope(g);
+    masters = parseMasterScope(m ?? 'all');
+  }
+  return { source: src, glyphs, masters, ...parseElementExpr(expr) };
+}
+
+// ---------------------------------------------------------------- reading
+
+const fmt = (n) => (Number.isInteger(n) ? String(n) : n.toFixed(2).replace(/0+$/, '').replace(/\.$/, ''));
+
+/** A plain-English reading of a parsed selector, so a wrong reading is caught before anything changes. */
+export function readSelector(sel) {
+  const flat = sel.preds.flatMap((p) => (p.all ? p.all : [p]));
+  const sideP = flat.find((p) => p.prop === 'side');
+  const label = ELEMENTS[sel.element].label;
+  let noun = label;
+  if (sideP) noun = `${sideP.value === 'concave' ? 'inside' : 'outside'} ${label}`;
+  const typeP = flat.find((p) => p.prop === 'type' && p.op === '=');
+  if (typeP) noun = `${typeP.value} ${noun}`;
+  const roleP = flat.find((p) => p.prop === 'role' && p.op === '=');
+  if (roleP) noun = `${noun} on ${roleP.value} contours`;
+  const clauses = [];
+  for (const p of flat) {
+    if (p === sideP || p === typeP || p === roleP) continue;
+    if (p.tag) { clauses.push(`tagged ${vocab.get(p.tag).prefLabel}`); continue; }
+    if (p.prop === 'turnAngle' && typeof p.value === 'number') {
+      const words = { '>=': 'or more', '>': 'more than', '<=': 'or less', '<': 'less than', '=': 'exactly', '!=': 'other than' }[p.op];
+      const opening = { '>=': '<=', '>': '<', '<=': '>=', '<': '>', '=': '=', '!=': '!=' }[p.op];
+      const ow = { '<=': 'or less', '<': 'less than', '>=': 'or more', '>': 'more than', '=': 'exactly', '!=': 'other than' }[opening];
+      const turn = p.op === '>' || p.op === '<' || p.op === '!=' || p.op === '=' ? `${words} ${fmt(p.value)}°` : `${fmt(p.value)}° ${words}`;
+      const open = opening === '>' || opening === '<' || opening === '!=' || opening === '=' ? `${ow} ${fmt(180 - p.value)}°` : `${fmt(180 - p.value)}° ${ow}`;
+      clauses.push(`where the outline turns ${turn} (an opening of ${open})`);
+      continue;
+    }
+    if (p.prop === 'cornerAngle' && typeof p.value === 'number') {
+      const w = { '>=': 'or more', '<=': 'or less', '>': '', '<': '', '=': '', '!=': '' }[p.op];
+      const lead = { '>': 'more than ', '<': 'less than ', '=': 'exactly ', '!=': 'other than ' }[p.op] ?? '';
+      clauses.push(`with an opening of ${lead}${fmt(p.value)}°${w ? ' ' + w : ''}`);
+      continue;
+    }
+    if (p.prop === 'isExtremum') { clauses.push(p.value ? 'at an extremum' : 'not at an extremum'); continue; }
+    const c = vocab.get(p.prop);
+    clauses.push(`with ${c?.prefLabel ?? p.prop} ${p.op} ${typeof p.value === 'number' ? fmt(p.value) : p.value}`);
+  }
+  for (const p of sel.not) clauses.push(`except ${readSelector({ ...sel, preds: [p], not: [] }).replace(/ in [^,]*, [^,]*$/, '')}`);
+  const g = sel.glyphs.all ? 'all glyphs' : sel.glyphs.current ? 'the current glyph' : sel.glyphs.names ? `glyphs ${sel.glyphs.names.join(', ')}` : `glyphs where ${Object.entries(sel.glyphs.filter).map(([k, v]) => `${k} is ${v}`).join(' and ')}`;
+  const m = sel.masters.all ? 'every master' : sel.masters.current ? 'the current master' : `masters ${sel.masters.names.join(', ')}`;
+  return `${noun}${clauses.length ? ' ' + clauses.join(', ') : ''} in ${g}, ${m}`;
+}
+
+// ---------------------------------------------------------------- evaluation
+
+function compare(actual, op, value, prop) {
+  if (actual == null) return false;
+  if (Array.isArray(actual)) return actual.some((a) => compare(a, op, value, prop));
+  // turnAngle compares the size of the turn; side carries the sign.
+  const a = prop === 'turnAngle' && typeof value === 'number' ? Math.abs(actual) : actual;
+  switch (op) {
+    case '>=': return a >= value;
+    case '<=': return a <= value;
+    case '>': return a > value;
+    case '<': return a < value;
+    case '=': return typeof a === 'string' && typeof value === 'string' ? normalizeLabel(a) === normalizeLabel(value) : a === value;
+    case '!=': return a !== value;
+    default: return false;
+  }
+}
+
+function enumerate(layer, element) {
+  const m = measureLayer(layer);
+  switch (element) {
+    case 'node': return [...m.nodes.keys()];
+    case 'handle': return [...m.handles.keys()];
+    case 'point': return layer.paths.flatMap((p) => p.points.map((q) => q.id));
+    case 'segment': return [...m.segments.keys()];
+    case 'path': return [...m.paths.keys()];
+    case 'corner': return [...m.nodes.values()].filter((n) => n.isCorner).map((n) => n.id);
+    case 'extremum': return [...m.nodes.values()].filter((n) => n.isExtremum).map((n) => n.id);
+    case 'inflection': {
+      const out = [];
+      for (const path of layer.paths) for (const seg of segmentsOf(path)) {
+        if (seg.type === 'cubic' && cubicInflections(segmentCubic(path, seg)).length) out.push(segIdFor(path.points[seg.end].id));
+      }
+      return out;
+    }
+    default: return [];
+  }
+}
+
+function pointTags(layer) {
+  const tags = new Map();
+  for (const path of layer.paths) for (const p of path.points) if (p.tags?.length) tags.set(p.id, p.tags);
+  return tags;
+}
+
+function testPred(layer, element, id, pred, tags) {
+  if (pred.all) return pred.all.every((p) => testPred(layer, element, id, p, tags));
+  if (pred.tag) {
+    const t = tags.get(id) ?? [];
+    return t.some((x) => vocab.isA(x, pred.tag));
+  }
+  const m = measures[pred.prop];
+  if (!m.of.some((k) => KIND_OF[element].includes(k))) {
+    throw new SelectorError(`${pred.prop} does not apply to ${ELEMENTS[element].label}.`, `${pred.prop} applies to: ${m.of.join(', ')}.`);
+  }
+  return compare(m.fn(layer, id), pred.op, pred.value, pred.prop);
+}
+
+/** Run a parsed selector's element part over one layer. Returns local ids. */
+export function selectInLayer(sel, layer) {
+  const s = parseSelector(sel);
+  const tags = pointTags(layer);
+  return enumerate(layer, s.element).filter((id) =>
+    s.preds.every((p) => testPred(layer, s.element, id, p, tags)) && !s.not.some((p) => testPred(layer, s.element, id, p, tags)));
+}
+
+/** Which glyph names a scope covers. */
+export function scopeGlyphs(font, scope, ctx = {}) {
+  const all = Object.keys(font.glyphs);
+  if (scope.all) return all;
+  if (scope.current) return ctx.glyph ? [ctx.glyph] : all.slice(0, 1);
+  if (scope.names) {
+    const missing = scope.names.filter((n) => !font.glyphs[n]);
+    if (missing.length === scope.names.length) throw new SelectorError(`No glyphs named ${missing.join(', ')} in this font.`);
+    return scope.names.filter((n) => font.glyphs[n]);
+  }
+  return all.filter((name) => {
+    const g = font.glyphs[name];
+    return Object.entries(scope.filter).every(([k, v]) => {
+      if (k === 'case') {
+        const c = vocab.resolve(v, { log: false });
+        const want = c ? vocab.get(c).notation : v;
+        return g.case === want;
+      }
+      if (k === 'category') {
+        const c = vocab.resolve(v, { log: false });
+        const want = c ? vocab.get(c).notation : v;
+        return g.category === want || g.subCategory === want;
+      }
+      return String(g[k] ?? '').toLowerCase() === String(v).toLowerCase();
+    });
+  });
+}
+
+export function scopeMasters(font, scope, ctx = {}) {
+  if (scope.all) return font.masters.map((m) => m.id);
+  if (scope.current) return [ctx.master ?? font.masters[0].id];
+  return scope.names.map((n) => {
+    const m = masterById(font, n);
+    if (!m) throw new SelectorError(`No master named ${n}.`, `Masters: ${font.masters.map((x) => x.name).join(', ')}.`);
+    return m.id;
+  });
+}
+
+/**
+ * Run a selector over a font. Returns a concise result: count, a per-glyph
+ * breakdown, the parsed form, the plain-English reading and the matched addresses.
+ */
+export function find(font, selector, ctx = {}) {
+  const sel = parseSelector(selector);
+  const glyphs = scopeGlyphs(font, sel.glyphs, ctx);
+  const masters = scopeMasters(font, sel.masters, ctx);
+  const entries = [];
+  for (const g of glyphs) for (const mid of masters) {
+    const layer = font.glyphs[g].layers[mid];
+    if (layer) entries.push({ glyph: g, master: mid, layer });
+  }
+  return summarize(font, sel, entries.map((e) => ({ ...e, ids: selectInLayer(sel, e.layer) })));
+}
+
+/** Build the result record from per-layer matches (shared with the worker path). */
+export function summarize(font, sel, perLayer) {
+  const ids = [];
+  const byGlyph = {}, byMaster = {};
+  const sets = {};
+  for (const { glyph, master, ids: local, layer } of perLayer) {
+    const mName = masterById(font, master)?.name ?? master;
+    const pathOf = layer ? idToPath(layer) : new Map();
+    for (const id of local) ids.push(`${glyph}/${mName}/${pathOf.get(id) ?? '?'}/${id}`);
+    if (local.length) byGlyph[glyph] = (byGlyph[glyph] ?? 0) + local.length;
+    byMaster[mName] = (byMaster[mName] ?? 0) + local.length;
+    (sets[glyph] ??= []).push(local.slice().sort().join(','));
+  }
+  const sameInAllMasters = Object.values(sets).every((s) => s.every((x) => x === s[0]));
+  return {
+    selector: sel.source ?? null,
+    parsed: { glyphs: sel.glyphs, masters: sel.masters, element: sel.element, preds: sel.preds, not: sel.not },
+    reading: readSelector(sel),
+    count: ids.length,
+    glyphCount: Object.keys(byGlyph).length,
+    byGlyph,
+    byMaster,
+    sameInAllMasters,
+    ids,
+  };
+}
+
+function idToPath(layer) {
+  const m = new Map();
+  for (const path of layer.paths) {
+    m.set(path.id, path.id);
+    for (const p of path.points) {
+      m.set(p.id, path.id);
+      if (p.kind === 'node') m.set('s' + p.id.slice(1), path.id);
+    }
+  }
+  return m;
+}
