@@ -90,7 +90,7 @@ test('the page picks a model and an effort only from the allow-list in the confi
   assert.deepEqual(sonnet.output_config, { effort: 'high' });
   assert.equal(sonnet.fallbacks, 'default');
   const haiku = gw.body(hi, { model: 'claude-haiku-5-5', effort: 'low' });
-  assert.deepEqual(haiku.thinking, { type: 'adaptive' }, 'Haiku 5.5 gets its own thinking settings');
+  assert.deepEqual(haiku.thinking, { type: 'adaptive', block_binding: { prefix_mismatch_behavior: 'error' } }, 'Haiku 5.5 shows no progress updates but keeps block binding');
   assert.ok(!('fallbacks' in haiku), 'Haiku 5.5 has no server-side fallback');
   assert.equal(haiku.max_tokens, cfg.request.max_tokens);
   assert.equal(gw.body(hi).fallbacks, 'default', 'one model\'s settings do not leak into the shared ones');
@@ -130,7 +130,9 @@ test('the config refuses choices that leave out the defaults or reach past the r
   assert.throws(() => loadConfig(write({ choices: { ...cfg.choices, efforts: ['low', 'high'] } })), /default effort medium must be in choices.efforts/);
   assert.throws(() => loadConfig(write({ choices: { ...cfg.choices, efforts: ['medium', 'turbo'] } })), /choices.efforts must list some of/);
   assert.throws(() => loadConfig(write({ choices: { ...cfg.choices, models: [...cfg.choices.models, { id: 'gpt-x', label: 'X' }] } })), /must be a Claude model id/);
-  assert.throws(() => loadConfig(write({ choices: { ...cfg.choices, models: [{ id: 'claude-opus-5-5', label: 'O', request: { system: 'x' } }] } })), /request may not set system/);
+  for (const k of ['system', 'tool_choice', 'max_tokens', 'output_config', 'cache_control']) {
+    assert.throws(() => loadConfig(write({ choices: { ...cfg.choices, models: [{ id: 'claude-opus-5-5', label: 'O', request: { [k]: 'x' } }] } })), new RegExp(`request may set only thinking and fallbacks, not ${k}`), k);
+  }
   assert.throws(() => loadConfig(write({ choices: undefined })), /choices must list models and efforts/);
 });
 
