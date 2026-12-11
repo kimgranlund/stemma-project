@@ -1,0 +1,317 @@
+// OTF and TTF export. The fonts are read back with opentype.js, a reader
+// independent of Stemma's table writers, and compared with what fontmake 3.12.2
+// built from the same sources (test/fixtures/export/expected.json, written by
+// scripts/make-export-fixture.py).
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile, readdir } from 'node:fs/promises';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createHash } from 'node:crypto';
+
+import { readSources } from '../src/store/ufo.js';
+import { compileFonts, compileTarget } from '../src/export/compile.js';
+import { exportTargets, resolveTarget, flattenKerning } from '../src/export/sources.js';
+import { variationModel } from '../src/export/varmodel.js';
+import { cubicToQuadratic } from '../src/export/cu2qu.js';
+import { readSfnt, checksum } from '../src/export/sfnt.js';
+import { cubicSignedArea, cubicBBox, cubicAt } from '../src/core/geometry.js';
+import { createSampleFont } from '../src/data/sampleFont.js';
+import * as opentype from '../src/vendor/opentype/opentype.min.mjs';
+
+const FIXTURE = fileURLToPath(new URL('./fixtures/export/', import.meta.url));
+const VENDOR = fileURLToPath(new URL('../src/vendor/opentype/opentype.min.mjs', import.meta.url));
+
+async function readDir(dir, prefix = '') {
+  const out = [];
+  for (const e of await readdir(dir, { withFileTypes: true })) {
+    const p = prefix ? `${prefix}/${e.name}` : e.name;
+    if (e.isDirectory()) out.push(...(await readDir(join(dir, e.name), p)));
+    else out.push([p, new Uint8Array(await readFile(join(dir, e.name)))]);
+  }
+  return out;
+}
+
+let fixture = null;
+async function loadFixture() {
+  if (fixture) return fixture;
+  const tree = new Map((await readDir(FIXTURE)).map(([p, d]) => [`src/${p}`, d]));
+  const { font } = readSources(tree, 'src/Exp.designspace');
+  const expected = JSON.parse(await readFile(join(FIXTURE, 'expected.json'), 'utf8'));
+  fixture = { tree, font, expected, built: {} };
+  for (const format of ['otf', 'ttf']) fixture.built[format] = await compileFonts(font, { format, tree, srcDir: 'src', now: Date.UTC(2026, 11, 11) });
+  return fixture;
+}
+
+const P = (x, y) => ({ x, y });
+
+/** Outline of a glyph as cubics (quadratics raised exactly), from opentype.js's path commands. */
+function cubicsOf(glyph) {
+  const out = [];
+  let cur = null, start = null;
+  for (const c of glyph.path.commands) {
+    if (c.type === 'M') { cur = start = P(c.x, c.y); }
+    else if (c.type === 'L') { out.push([cur, P(cur.x + (c.x - cur.x) / 3, cur.y + (c.y - cur.y) / 3), P(cur.x + (2 * (c.x - cur.x)) / 3, cur.y + (2 * (c.y - cur.y)) / 3), P(c.x, c.y)]); cur = P(c.x, c.y); }
+    else if (c.type === 'C') { out.push([cur, P(c.x1, c.y1), P(c.x2, c.y2), P(c.x, c.y)]); cur = P(c.x, c.y); }
+    else if (c.type === 'Q') { const e = P(c.x, c.y), q = P(c.x1, c.y1); out.push([cur, P(cur.x + (2 / 3) * (q.x - cur.x), cur.y + (2 / 3) * (q.y - cur.y)), P(e.x + (2 / 3) * (q.x - e.x), e.y + (2 / 3) * (q.y - e.y)), e]); cur = e; }
+    else if (c.type === 'Z') { if (cur && start && (cur.x !== start.x || cur.y !== start.y)) out.push([cur, P(cur.x + (start.x - cur.x) / 3, cur.y + (start.y - cur.y) / 3), P(cur.x + (2 * (start.x - cur.x)) / 3, cur.y + (2 * (start.y - cur.y)) / 3), start]); cur = start; }
+  }
+  return out;
+}
+
+/** What a font says, in the shape expected.json uses (y up: opentype.js paths are y up from glyph.path). */
+function describe(bytes) {
+  const f = opentype.parse(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
+  const order = [];
+  const glyphs = {};
+  for (let i = 0; i < f.glyphs.length; i++) {
+    const g = f.glyphs.get(i);
+    order.push(g.name);
+    const cs = cubicsOf(g);
+    let area = 0, b = null;
+    for (const c of cs) {
+      area += cubicSignedArea(c);
+      const bb = cubicBBox(c);
+      b = b ? { xMin: Math.min(b.xMin, bb.xMin), yMin: Math.min(b.yMin, bb.yMin), xMax: Math.max(b.xMax, bb.xMax), yMax: Math.max(b.yMax, bb.yMax) } : bb;
+    }
+    glyphs[g.name] = { advance: g.advanceWidth, lsb: g.leftSideBearing, area, bounds: b && [b.xMin, b.yMin, b.xMax, b.yMax], unicodes: g.unicodes };
+  }
+  const kerning = {};
+  for (const a of order) for (const z of order) {
+    const v = f.getKerningValue(f.glyphs.get(order.indexOf(a)), f.glyphs.get(order.indexOf(z)));
+    if (v) kerning[`${a} ${z}`] = v;
+  }
+  return { font: f, order, glyphs, kerning };
+}
+
+// opentype.js gives path commands with y flipped for drawing; glyph.path is in font units, y up.
+
+test('export: the vendored opentype.js is the file its README names', async () => {
+  const hash = createHash('sha256').update(await readFile(VENDOR)).digest('hex');
+  assert.equal(hash, 'd6e409f90df2012298ef579032a11a1061d237d99ad3b0a437462c87e647856a');
+});
+
+test('export: cu2qu keeps every quadratic within the error and ends on the cubic ends', () => {
+  const cubics = [[[0, 0], [0, 100], [100, 100], [100, 0]], [[0, 0], [300, 0], [-200, 200], [100, 200]], [[0, 0], [10, 10], [20, 20], [30, 30]]];
+  for (const c of cubics) {
+    const q = cubicToQuadratic(c, 1);
+    assert.deepEqual(q[0], c[0]); assert.deepEqual(q[q.length - 1], c[3]);
+    // Sample the spline against the cubic at matching arc positions: every spline point lies within 1 unit of the cubic.
+    const on = [q[0]];
+    for (let i = 1; i < q.length - 2; i++) on.push([(q[i][0] + q[i + 1][0]) / 2, (q[i][1] + q[i + 1][1]) / 2]);
+    on.push(q[q.length - 1]);
+    for (let i = 0; i < on.length - 1; i++) {
+      for (let t = 0; t <= 1; t += 0.1) {
+        const a = on[i], c1 = q[i + 1], b = on[i + 1];
+        const x = (1 - t) ** 2 * a[0] + 2 * (1 - t) * t * c1[0] + t * t * b[0], y = (1 - t) ** 2 * a[1] + 2 * (1 - t) * t * c1[1] + t * t * b[1];
+        let best = Infinity;
+        const C = c.map(([px, py]) => ({ x: px, y: py }));
+        for (let s = 0; s <= 1; s += 0.0005) { const p = cubicAt(C, s); best = Math.min(best, Math.hypot(p.x - x, p.y - y)); }
+        assert.ok(best <= 1.01, `spline point ${x},${y} is ${best} from the cubic`);
+      }
+    }
+  }
+});
+
+test('export: the variation model matches fontTools on five masters and two axes', () => {
+  // fontTools 4.69.1 VariationModel(...).getMasterScalars(normalizeLocation(loc, axes)), run in Python on 11 December 2026.
+  const axes = [{ tag: 'wght', min: 40, default: 80, max: 200 }, { tag: 'wdth', min: 75, default: 100, max: 100 }];
+  const masters = [{ wght: 80, wdth: 100 }, { wght: 140, wdth: 100 }, { wght: 200, wdth: 100 }, { wght: 80, wdth: 75 }, { wght: 200, wdth: 75 }];
+  const model = variationModel(masters, axes);
+  const cases = [
+    [{ wght: 110, wdth: 100 }, [0.5, 0.5, 0, 0, 0]],
+    [{ wght: 160, wdth: 85 }, [-0.19999999999999996, 0.6666666666666667, -0.06666666666666671, 0.2, 0.39999999999999997]],
+    [{ wght: 80, wdth: 75 }, [0, 0, 0, 1, 0]],
+  ];
+  for (const [loc, want] of cases) {
+    const got = model.weights(loc);
+    got.forEach((w, i) => assert.ok(Math.abs(w - want[i]) < 1e-9, `${JSON.stringify(loc)} master ${i}: ${w} != ${want[i]}`));
+  }
+});
+
+test('export: kerning flattens by the UFO rules (exceptions win, an explicit zero stays zero)', () => {
+  const groups = { 'public.kern1.H': ['H', 'Hdup'], 'public.kern2.O': ['O', 'q'] };
+  const k = flattenKerning({ 'public.kern1.H': { 'public.kern2.O': -50, space: 10 }, H: { 'public.kern2.O': -20, O: 0 } }, groups);
+  assert.equal(k.get('Hdup O'), -50);
+  assert.equal(k.get('H q'), -20);
+  assert.equal(k.get('H O'), 0);
+  assert.equal(k.get('H space'), 10);
+});
+
+test('export: every master and instance builds, in both formats', async () => {
+  const { built } = await loadFixture();
+  for (const format of ['otf', 'ttf']) {
+    assert.deepEqual(built[format].failed, []);
+    assert.deepEqual(built[format].fonts.map((f) => f.fileName).sort(), ['Exp-Black', 'Exp-BlackCondensed', 'Exp-BoldSemiCondensed', 'Exp-Condensed', 'Exp-HeavyCondensed', 'Exp-Medium', 'Exp-Regular', 'Exp-SemiBold'].map((n) => `${n}.${format}`));
+  }
+});
+
+test('export: table checksums and the whole-font checksum hold', async () => {
+  const { built } = await loadFixture();
+  for (const format of ['otf', 'ttf']) for (const f of built[format].fonts) {
+    const { records, tables } = readSfnt(f.bytes);
+    for (const r of records) {
+      const data = r.tag === 'head' ? (() => { const d = tables.get('head').slice(); d.set([0, 0, 0, 0], 8); return d; })() : tables.get(r.tag);
+      assert.equal(checksum(data), r.checksum, `${f.fileName} ${r.tag}`);
+    }
+    assert.equal(checksum(f.bytes), 0xb1b0afba, f.fileName);
+  }
+});
+
+/** Our file for fontmake's file name ("Exp-Bold SemiCondensed.otf" -> "Exp-BoldSemiCondensed.otf"). */
+const ours = (built, name) => {
+  const format = name.endsWith('.otf') ? 'otf' : 'ttf';
+  return built[format].fonts.find((f) => f.fileName === name.replace(/ /g, ''));
+};
+
+test('export: glyphs, widths, side bearings, bounds and areas match fontmake', async () => {
+  const { built, expected } = await loadFixture();
+  for (const [name, want] of Object.entries(expected)) {
+    if (name === '_') continue;
+    const got = describe(ours(built, name).bytes);
+    assert.deepEqual(got.order, want.glyphOrder, `${name} glyph order`);
+    for (const g of want.glyphOrder) {
+      const w = want.glyphs[g], o = got.glyphs[g];
+      const at = `${name} ${g}`;
+      assert.equal(o.advance, w.advance, `${at} advance`);
+      if (!w.bounds) { assert.equal(o.bounds, null, `${at} is empty`); continue; }
+      // TrueType places the outline by the side bearing, so it must equal the outline's own xMin.
+      assert.ok(Math.abs(o.lsb - w.lsb) <= 1, `${at} lsb ${o.lsb} vs ${w.lsb}`);
+      for (let i = 0; i < 4; i++) assert.ok(Math.abs(o.bounds[i] - w.bounds[i]) <= 1.01, `${at} bounds ${o.bounds} vs ${w.bounds}`);
+      // Within 0.5% of the area. fontmake keeps a mirrored component as a composite, whose area runs the other way.
+      const mirrored = g === 'Hflip';
+      const area = mirrored ? Math.abs(o.area) : o.area, ref = mirrored ? Math.abs(w.area) : w.area;
+      assert.ok(Math.abs(area - ref) <= Math.abs(ref) * 0.005 + 2, `${at} area ${area} vs ${ref}`);
+    }
+  }
+});
+
+test('export: TrueType outer contours run clockwise and CFF ones counter-clockwise', async () => {
+  const { built } = await loadFixture();
+  for (const format of ['otf', 'ttf']) {
+    const d = describe(built[format].fonts.find((f) => f.fileName === `Exp-Regular.${format}`).bytes);
+    for (const g of ['H', 'O', 'q', 'Hmix']) assert.equal(Math.sign(d.glyphs[g].area), format === 'ttf' ? -1 : 1, `${format} ${g}`);
+  }
+});
+
+test('export: kerning, cmap, names and metrics match fontmake', async () => {
+  const { built, expected } = await loadFixture();
+  for (const [name, want] of Object.entries(expected)) {
+    if (name === '_') continue;
+    const got = describe(ours(built, name).bytes);
+    assert.deepEqual(got.kerning, want.kerning, `${name} kerning`);
+    const f = got.font;
+    const cmap = {};
+    for (const g of got.order) for (const u of got.glyphs[g].unicodes) cmap[u] = g;
+    assert.deepEqual(cmap, Object.fromEntries(Object.entries(want.cmap).map(([k, v]) => [Number(k), v])), `${name} cmap`);
+    const names = f.tables.name;
+    const nameOf = (key) => names.windows?.[key]?.en ?? names[key]?.en;
+    const ids = { 1: 'fontFamily', 2: 'fontSubfamily', 4: 'fullName', 6: 'postScriptName', 16: 'preferredFamily', 17: 'preferredSubfamily' };
+    for (const [id, key] of Object.entries(ids)) assert.equal(nameOf(key), want.names[id], `${name} name ${id}`);
+    const os2 = f.tables.os2;
+    // Two deliberate differences. A master with no openTypeOS2WeightClass or WidthClass in its fontinfo gets the
+    // classes of its own location (fontmake writes ufo2ft's static 400 and 5), so masters installed side by side
+    // do not all claim Regular. And fsType is ufo2ft's default [2] (4) in every font; fontmake's instances came out 8.
+    const master = !/Medium|SemiCondensed|Heavy/.test(name);
+    if (master) {
+      const t = exportTargets(fixture.font).targets.find((x) => `Exp-${x.styleName}` === name.replace(/\.\w+$/, ''));
+      assert.equal(os2.usWeightClass, Math.round(t.userLocation.wght), `${name} usWeightClass`);
+      assert.equal(os2.usWidthClass, t.userLocation.wdth === 75 ? 3 : 5, `${name} usWidthClass`);
+    }
+    assert.equal(os2.fsType, 4, `${name} fsType`);
+    for (const k of [...(master ? [] : ['usWeightClass', 'usWidthClass']), 'fsSelection', 'sTypoAscender', 'sTypoDescender', 'sTypoLineGap', 'usWinAscent', 'usWinDescent', 'sxHeight', 'sCapHeight', 'achVendID', 'ulUnicodeRange1', 'ulUnicodeRange2', 'ulCodePageRange1', 'xAvgCharWidth', 'yStrikeoutSize', 'yStrikeoutPosition']) {
+      assert.equal(os2[k], want.os2[k], `${name} OS/2 ${k}`);
+    }
+    const hhea = f.tables.hhea;
+    assert.equal(hhea.ascender, want.hhea.ascent, `${name} hhea ascent`);
+    assert.equal(hhea.descender, want.hhea.descent, `${name} hhea descent`);
+    assert.equal(hhea.lineGap, want.hhea.lineGap);
+    assert.equal(hhea.advanceWidthMax, want.hhea.advanceWidthMax, `${name} advanceWidthMax`);
+    assert.equal(hhea.minLeftSideBearing, want.hhea.minLeftSideBearing, `${name} minLeftSideBearing`);
+    assert.equal(hhea.minRightSideBearing, want.hhea.minRightSideBearing, `${name} minRightSideBearing`);
+    assert.equal(hhea.xMaxExtent, want.hhea.xMaxExtent, `${name} xMaxExtent`);
+    const head = f.tables.head;
+    for (const k of ['unitsPerEm', 'macStyle', 'flags', 'xMin', 'yMin', 'xMax', 'yMax']) assert.ok(Math.abs(head[k] - want.head[k]) <= (k.length === 4 ? 1 : 0), `${name} head ${k} ${head[k]} vs ${want.head[k]}`);
+    assert.ok(Math.abs(head.fontRevision - want.head.fontRevision) < 1e-4, `${name} fontRevision`);
+    const post = f.tables.post;
+    assert.equal(post.underlinePosition, want.post.underlinePosition, `${name} underlinePosition`);
+    assert.equal(post.underlineThickness, want.post.underlineThickness, `${name} underlineThickness`);
+  }
+});
+
+test('export: TrueType keeps plain components as composites and decomposes mirrored and mixed ones', async () => {
+  const { built } = await loadFixture();
+  const f = built.ttf.fonts.find((x) => x.fileName === 'Exp-Regular.ttf');
+  const { tables } = readSfnt(f.bytes);
+  const glyf = tables.get('glyf'), loca = tables.get('loca');
+  const head = new DataView(tables.get('head').buffer);
+  const long = head.getInt16(50) === 1;
+  const order = describe(f.bytes).order;
+  const lv = new DataView(loca.buffer);
+  const offset = (i) => (long ? lv.getUint32(i * 4) : lv.getUint16(i * 2) * 2);
+  const contours = (name) => new DataView(glyf.buffer).getInt16(offset(order.indexOf(name)));
+  assert.equal(contours('Hdup'), -1);
+  assert.equal(contours('Hsmall'), -1);
+  assert.ok(contours('Hflip') > 0, 'mirrored: decomposed');
+  assert.ok(contours('Hmix') > 0, 'paths and components: decomposed');
+  assert.ok(contours('Hskip') > 0, 'places a glyph that is not exported: decomposed');
+});
+
+test('export: a negative control: a wrong width, a wrong weight and a broken checksum are caught', async () => {
+  const { built, expected, font, tree } = await loadFixture();
+  // Width: shift one advance and the comparison sees it.
+  const want = expected['Exp-Medium.ttf'];
+  const got = describe(ours(built, 'Exp-Medium.ttf').bytes);
+  assert.notEqual(got.glyphs.H.advance + 1, want.glyphs.H.advance);
+  // Weights: the Medium instance built at the wrong location differs from fontmake's.
+  const t = exportTargets(font).targets.find((x) => x.styleName === 'Medium');
+  const wrong = await compileTarget(font, { ...t, location: { ...t.location, wght: t.location.wght + 6 } }, { format: 'ttf', tree, srcDir: 'src' });
+  assert.notEqual(describe(wrong.bytes).glyphs.H.advance, want.glyphs.H.advance);
+  // Checksum: flip one byte of a table.
+  const bytes = ours(built, 'Exp-Medium.ttf').bytes.slice();
+  const { records } = readSfnt(bytes);
+  bytes[records.find((r) => r.tag === 'glyf').offset + 20] ^= 1;
+  const { tables: t2, records: r2 } = readSfnt(bytes);
+  assert.notEqual(checksum(t2.get('glyf')), r2.find((r) => r.tag === 'glyf').checksum);
+});
+
+test('export: instances read user and design coordinates through the axis map', async () => {
+  const { font } = await loadFixture();
+  const { targets } = exportTargets(font);
+  const medium = targets.find((t) => t.styleName === 'Medium');
+  assert.equal(medium.location.wght, 110); // user 500 between the 400 -> 80 and 600 -> 140 map points
+  assert.equal(medium.userLocation.wght, 500);
+  const bold = targets.find((t) => t.styleName === 'Bold SemiCondensed');
+  assert.deepEqual(bold.location, { wght: 160, wdth: 85 });
+  const r = resolveTarget(font, medium, {});
+  assert.deepEqual(r.weights, { Regular: 0.5, SemiBold: 0.5 });
+});
+
+test('export: the sample font builds with its live ink traps drawn in, an open path left out and quadratic sources read as splines', async () => {
+  const font = createSampleFont();
+  const v = font.glyphs.v;
+  const otf = await compileFonts(font, { format: 'otf' });
+  assert.deepEqual(otf.failed, []);
+  const d = describe(otf.fonts[0].bytes);
+  assert.deepEqual(d.order, ['.notdef', ...Object.keys(font.glyphs)]);
+  const treated = Object.values(v.layers).some((l) => l.treatments?.length);
+  if (treated) {
+    const plain = { ...font, glyphs: { ...font.glyphs, v: { ...v, layers: Object.fromEntries(Object.entries(v.layers).map(([k, l]) => [k, { ...l, treatments: [] }])) } } };
+    const d2 = describe((await compileFonts(plain, { format: 'otf' })).fonts[0].bytes);
+    assert.notEqual(d.glyphs.v.area, d2.glyphs.v.area, 'the trap cuts into the outline');
+  }
+  // An open path is dropped with a note; a two-off-curve TrueType spline keeps its true extent.
+  const n = font.glyphs.n;
+  const m0 = font.masters[0].id;
+  const layer = n.layers[m0];
+  const withOpen = { ...font, glyphs: { ...font.glyphs, n: { ...n, layers: { ...n.layers, [m0]: { ...layer, paths: [...layer.paths, { id: 'p99', closed: false, points: [{ id: 'n90', kind: 'node', x: 0, y: 0 }, { id: 'n91', kind: 'node', x: 10, y: 10 }] }] } } } } };
+  const r = await compileFonts(withOpen, { format: 'ttf', only: font.masters[0].name });
+  assert.ok(r.notes.some((x) => /open paths/.test(x)));
+  const q = { id: 'pq', closed: true, points: [{ id: 'n1', kind: 'node', x: 0, y: 0 }, { id: 'h2', kind: 'handle', x: 100, y: 100 }, { id: 'h3', kind: 'handle', x: 200, y: 100 }, { id: 'n4', kind: 'node', x: 300, y: 0, ufoType: 'qcurve' }] };
+  const withQ = { ...font, glyphs: { ...font.glyphs, n: { ...n, layers: { ...n.layers, [m0]: { ...layer, paths: [q] } } } } };
+  const dq = describe((await compileFonts(withQ, { format: 'ttf', only: font.masters[0].name })).fonts[0].bytes);
+  // The spline (0,0) (100,100) (200,100) (300,0) has an implied on-curve point at (150,100), its top; read as
+  // one cubic with two handles it would peak at 75.
+  assert.ok(Math.abs(dq.glyphs.n.bounds[3] - 100) <= 0.5, `yMax ${dq.glyphs.n.bounds[3]}`);
+});

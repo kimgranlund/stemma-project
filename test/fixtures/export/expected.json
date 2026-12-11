@@ -1,0 +1,3215 @@
+{
+ "Exp-Black.otf": {
+  "cmap": {
+   "113": "q",
+   "128512": "smile",
+   "32": "space",
+   "72": "H",
+   "79": "O"
+  },
+  "glyphOrder": [
+   ".notdef",
+   "H",
+   "O",
+   "q",
+   "Hdup",
+   "Hflip",
+   "Hmix",
+   "Hsmall",
+   "Hskip",
+   "space",
+   "smile"
+  ],
+  "glyphs": {
+   ".notdef": {
+    "advance": 500,
+    "area": 294000.0,
+    "bounds": [
+     40,
+     0,
+     460,
+     700
+    ],
+    "lsb": 40
+   },
+   "H": {
+    "advance": 648,
+    "area": 298800.0,
+    "bounds": [
+     30,
+     0,
+     618,
+     700
+    ],
+    "lsb": 30
+   },
+   "Hdup": {
+    "advance": 748,
+    "area": 298800.0,
+    "bounds": [
+     80,
+     0,
+     668,
+     700
+    ],
+    "lsb": 80
+   },
+   "Hflip": {
+    "advance": 648,
+    "area": 298800.0,
+    "bounds": [
+     30,
+     0,
+     618,
+     700
+    ],
+    "lsb": 30
+   },
+   "Hmix": {
+    "advance": 648,
+    "area": 331200.0,
+    "bounds": [
+     0,
+     -200,
+     648,
+     700
+    ],
+    "lsb": 0
+   },
+   "Hskip": {
+    "advance": 648,
+    "area": 318800.0,
+    "bounds": [
+     30,
+     0,
+     618,
+     800
+    ],
+    "lsb": 30
+   },
+   "Hsmall": {
+    "advance": 324,
+    "area": 74700.0,
+    "bounds": [
+     15,
+     0,
+     309,
+     350
+    ],
+    "lsb": 15
+   },
+   "O": {
+    "advance": 648,
+    "area": 276193.2,
+    "bounds": [
+     40,
+     -10,
+     608,
+     710
+    ],
+    "lsb": 40
+   },
+   "q": {
+    "advance": 500,
+    "area": 149990.8,
+    "bounds": [
+     40,
+     0,
+     390.03,
+     520
+    ],
+    "lsb": 40
+   },
+   "smile": {
+    "advance": 648,
+    "area": 89600.0,
+    "bounds": [
+     100,
+     100,
+     548,
+     300
+    ],
+    "lsb": 100
+   },
+   "space": {
+    "advance": 300,
+    "area": 0,
+    "bounds": null,
+    "lsb": 0
+   }
+  },
+  "head": {
+   "flags": 3,
+   "fontRevision": 2.0050048828125,
+   "macStyle": 0,
+   "unitsPerEm": 1000,
+   "xMax": 668,
+   "xMin": 0,
+   "yMax": 800,
+   "yMin": -200
+  },
+  "hhea": {
+   "advanceWidthMax": 748,
+   "ascent": 960,
+   "descent": -240,
+   "lineGap": 0,
+   "minLeftSideBearing": 0,
+   "minRightSideBearing": 0,
+   "xMaxExtent": 668
+  },
+  "kerning": {
+   "H q": -60,
+   "H space": 30,
+   "Hdup O": -150,
+   "Hdup q": -150,
+   "Hdup space": 30,
+   "O H": -45,
+   "O q": 5
+  },
+  "names": {
+   "1": "Exp Black",
+   "16": "Exp",
+   "17": "Black",
+   "2": "Regular",
+   "4": "Exp Black",
+   "6": "Exp-Black"
+  },
+  "os2": {
+   "achVendID": "STMA",
+   "fsSelection": 64,
+   "fsType": 4,
+   "sCapHeight": 700,
+   "sTypoAscender": 760,
+   "sTypoDescender": -240,
+   "sTypoLineGap": 200,
+   "sxHeight": 500,
+   "ulCodePageRange1": 1,
+   "ulUnicodeRange1": 1,
+   "ulUnicodeRange2": 33554432,
+   "usWeightClass": 400,
+   "usWidthClass": 5,
+   "usWinAscent": 960,
+   "usWinDescent": 240,
+   "xAvgCharWidth": 569,
+   "yStrikeoutPosition": 300,
+   "yStrikeoutSize": 60
+  },
+  "post": {
+   "italicAngle": 0.0,
+   "underlinePosition": -100,
+   "underlineThickness": 60
+  }
+ },
+ "Exp-Black.ttf": {
+  "cmap": {
+   "113": "q",
+   "128512": "smile",
+   "32": "space",
+   "72": "H",
+   "79": "O"
+  },
+  "glyphOrder": [
+   ".notdef",
+   "H",
+   "O",
+   "q",
+   "Hdup",
+   "Hflip",
+   "Hmix",
+   "Hsmall",
+   "Hskip",
+   "space",
+   "smile"
+  ],
+  "glyphs": {
+   ".notdef": {
+    "advance": 500,
+    "area": -294000.0,
+    "bounds": [
+     40,
+     0,
+     460,
+     700
+    ],
+    "lsb": 40
+   },
+   "H": {
+    "advance": 648,
+    "area": -298800.0,
+    "bounds": [
+     30,
+     0,
+     618,
+     700
+    ],
+    "lsb": 30
+   },
+   "Hdup": {
+    "advance": 748,
+    "area": -298800.0,
+    "bounds": [
+     80,
+     0,
+     668,
+     700
+    ],
+    "lsb": 80
+   },
+   "Hflip": {
+    "advance": 648,
+    "area": 298800.0,
+    "bounds": [
+     30.0,
+     0.0,
+     618.0,
+     700.0
+    ],
+    "lsb": 30
+   },
+   "Hmix": {
+    "advance": 648,
+    "area": -331200.0,
+    "bounds": [
+     0,
+     -200,
+     648,
+     700
+    ],
+    "lsb": 0
+   },
+   "Hskip": {
+    "advance": 648,
+    "area": -318800.0,
+    "bounds": [
+     30,
+     0,
+     618,
+     800
+    ],
+    "lsb": 30
+   },
+   "Hsmall": {
+    "advance": 324,
+    "area": -74700.0,
+    "bounds": [
+     15.0,
+     0.0,
+     309.0,
+     350.0
+    ],
+    "lsb": 15
+   },
+   "O": {
+    "advance": 648,
+    "area": -276513.7,
+    "bounds": [
+     40,
+     -10,
+     608,
+     710
+    ],
+    "lsb": 40
+   },
+   "q": {
+    "advance": 500,
+    "area": -150019.3,
+    "bounds": [
+     40,
+     0,
+     390.12,
+     520
+    ],
+    "lsb": 40
+   },
+   "smile": {
+    "advance": 648,
+    "area": -89600.0,
+    "bounds": [
+     100,
+     100,
+     548,
+     300
+    ],
+    "lsb": 100
+   },
+   "space": {
+    "advance": 300,
+    "area": 0,
+    "bounds": null,
+    "lsb": 0
+   }
+  },
+  "head": {
+   "flags": 3,
+   "fontRevision": 2.0050048828125,
+   "macStyle": 0,
+   "unitsPerEm": 1000,
+   "xMax": 668,
+   "xMin": 0,
+   "yMax": 800,
+   "yMin": -200
+  },
+  "hhea": {
+   "advanceWidthMax": 748,
+   "ascent": 960,
+   "descent": -240,
+   "lineGap": 0,
+   "minLeftSideBearing": 0,
+   "minRightSideBearing": 0,
+   "xMaxExtent": 668
+  },
+  "kerning": {
+   "H q": -60,
+   "H space": 30,
+   "Hdup O": -150,
+   "Hdup q": -150,
+   "Hdup space": 30,
+   "O H": -45,
+   "O q": 5
+  },
+  "names": {
+   "1": "Exp Black",
+   "16": "Exp",
+   "17": "Black",
+   "2": "Regular",
+   "4": "Exp Black",
+   "6": "Exp-Black"
+  },
+  "os2": {
+   "achVendID": "STMA",
+   "fsSelection": 64,
+   "fsType": 4,
+   "sCapHeight": 700,
+   "sTypoAscender": 760,
+   "sTypoDescender": -240,
+   "sTypoLineGap": 200,
+   "sxHeight": 500,
+   "ulCodePageRange1": 1,
+   "ulUnicodeRange1": 1,
+   "ulUnicodeRange2": 33554432,
+   "usWeightClass": 400,
+   "usWidthClass": 5,
+   "usWinAscent": 960,
+   "usWinDescent": 240,
+   "xAvgCharWidth": 569,
+   "yStrikeoutPosition": 300,
+   "yStrikeoutSize": 60
+  },
+  "post": {
+   "italicAngle": 0.0,
+   "underlinePosition": -100,
+   "underlineThickness": 60
+  }
+ },
+ "Exp-BlackCondensed.otf": {
+  "cmap": {
+   "113": "q",
+   "128512": "smile",
+   "32": "space",
+   "72": "H",
+   "79": "O"
+  },
+  "glyphOrder": [
+   ".notdef",
+   "H",
+   "O",
+   "q",
+   "Hdup",
+   "Hflip",
+   "Hmix",
+   "Hsmall",
+   "Hskip",
+   "space",
+   "smile"
+  ],
+  "glyphs": {
+   ".notdef": {
+    "advance": 500,
+    "area": 294000.0,
+    "bounds": [
+     40,
+     0,
+     460,
+     700
+    ],
+    "lsb": 40
+   },
+   "H": {
+    "advance": 516,
+    "area": 247860.0,
+    "bounds": [
+     30,
+     0,
+     486,
+     700
+    ],
+    "lsb": 30
+   },
+   "Hdup": {
+    "advance": 616,
+    "area": 247860.0,
+    "bounds": [
+     80,
+     0,
+     536,
+     700
+    ],
+    "lsb": 80
+   },
+   "Hflip": {
+    "advance": 516,
+    "area": 247860.0,
+    "bounds": [
+     30,
+     0,
+     486,
+     700
+    ],
+    "lsb": 30
+   },
+   "Hmix": {
+    "advance": 516,
+    "area": 273660.0,
+    "bounds": [
+     0,
+     -200,
+     516,
+     700
+    ],
+    "lsb": 0
+   },
+   "Hskip": {
+    "advance": 516,
+    "area": 267860.0,
+    "bounds": [
+     30,
+     0,
+     486,
+     800
+    ],
+    "lsb": 30
+   },
+   "Hsmall": {
+    "advance": 258,
+    "area": 61994.0,
+    "bounds": [
+     15,
+     0,
+     243,
+     350
+    ],
+    "lsb": 15
+   },
+   "O": {
+    "advance": 516,
+    "area": 218555.2,
+    "bounds": [
+     40,
+     -10,
+     476,
+     710
+    ],
+    "lsb": 40
+   },
+   "q": {
+    "advance": 500,
+    "area": 146675.6,
+    "bounds": [
+     40,
+     0,
+     389.9,
+     520
+    ],
+    "lsb": 40
+   },
+   "smile": {
+    "advance": 516,
+    "area": 53720.0,
+    "bounds": [
+     100,
+     100,
+     416,
+     270
+    ],
+    "lsb": 100
+   },
+   "space": {
+    "advance": 292,
+    "area": 0,
+    "bounds": null,
+    "lsb": 0
+   }
+  },
+  "head": {
+   "flags": 3,
+   "fontRevision": 2.0050048828125,
+   "macStyle": 0,
+   "unitsPerEm": 1000,
+   "xMax": 536,
+   "xMin": 0,
+   "yMax": 800,
+   "yMin": -200
+  },
+  "hhea": {
+   "advanceWidthMax": 616,
+   "ascent": 960,
+   "descent": -240,
+   "lineGap": 0,
+   "minLeftSideBearing": 0,
+   "minRightSideBearing": 0,
+   "xMaxExtent": 536
+  },
+  "kerning": {
+   "H q": -40,
+   "H space": 20,
+   "Hdup O": -100,
+   "Hdup q": -100,
+   "Hdup space": 20,
+   "O H": -30,
+   "O q": 5
+  },
+  "names": {
+   "1": "Exp BlackCondensed",
+   "16": "Exp",
+   "17": "BlackCondensed",
+   "2": "Regular",
+   "4": "Exp BlackCondensed",
+   "6": "Exp-BlackCondensed"
+  },
+  "os2": {
+   "achVendID": "STMA",
+   "fsSelection": 64,
+   "fsType": 4,
+   "sCapHeight": 700,
+   "sTypoAscender": 760,
+   "sTypoDescender": -240,
+   "sTypoLineGap": 200,
+   "sxHeight": 500,
+   "ulCodePageRange1": 1,
+   "ulUnicodeRange1": 1,
+   "ulUnicodeRange2": 33554432,
+   "usWeightClass": 400,
+   "usWidthClass": 5,
+   "usWinAscent": 960,
+   "usWinDescent": 240,
+   "xAvgCharWidth": 478,
+   "yStrikeoutPosition": 300,
+   "yStrikeoutSize": 57
+  },
+  "post": {
+   "italicAngle": 0.0,
+   "underlinePosition": -100,
+   "underlineThickness": 57
+  }
+ },
+ "Exp-BlackCondensed.ttf": {
+  "cmap": {
+   "113": "q",
+   "128512": "smile",
+   "32": "space",
+   "72": "H",
+   "79": "O"
+  },
+  "glyphOrder": [
+   ".notdef",
+   "H",
+   "O",
+   "q",
+   "Hdup",
+   "Hflip",
+   "Hmix",
+   "Hsmall",
+   "Hskip",
+   "space",
+   "smile"
+  ],
+  "glyphs": {
+   ".notdef": {
+    "advance": 500,
+    "area": -294000.0,
+    "bounds": [
+     40,
+     0,
+     460,
+     700
+    ],
+    "lsb": 40
+   },
+   "H": {
+    "advance": 516,
+    "area": -247860.0,
+    "bounds": [
+     30,
+     0,
+     486,
+     700
+    ],
+    "lsb": 30
+   },
+   "Hdup": {
+    "advance": 616,
+    "area": -247860.0,
+    "bounds": [
+     80,
+     0,
+     536,
+     700
+    ],
+    "lsb": 80
+   },
+   "Hflip": {
+    "advance": 516,
+    "area": 247860.0,
+    "bounds": [
+     30.0,
+     0.0,
+     486.0,
+     700.0
+    ],
+    "lsb": 30
+   },
+   "Hmix": {
+    "advance": 516,
+    "area": -273660.0,
+    "bounds": [
+     0,
+     -200,
+     516,
+     700
+    ],
+    "lsb": 0
+   },
+   "Hskip": {
+    "advance": 516,
+    "area": -267860.0,
+    "bounds": [
+     30,
+     0,
+     486,
+     800
+    ],
+    "lsb": 30
+   },
+   "Hsmall": {
+    "advance": 258,
+    "area": -61965.0,
+    "bounds": [
+     15.0,
+     0.0,
+     243.0,
+     350.0
+    ],
+    "lsb": 15
+   },
+   "O": {
+    "advance": 516,
+    "area": -218909.5,
+    "bounds": [
+     40,
+     -10,
+     476,
+     710
+    ],
+    "lsb": 40
+   },
+   "q": {
+    "advance": 500,
+    "area": -146690.0,
+    "bounds": [
+     40,
+     0,
+     389.9,
+     520
+    ],
+    "lsb": 40
+   },
+   "smile": {
+    "advance": 516,
+    "area": -53720.0,
+    "bounds": [
+     100,
+     100,
+     416,
+     270
+    ],
+    "lsb": 100
+   },
+   "space": {
+    "advance": 292,
+    "area": 0,
+    "bounds": null,
+    "lsb": 0
+   }
+  },
+  "head": {
+   "flags": 3,
+   "fontRevision": 2.0050048828125,
+   "macStyle": 0,
+   "unitsPerEm": 1000,
+   "xMax": 536,
+   "xMin": 0,
+   "yMax": 800,
+   "yMin": -200
+  },
+  "hhea": {
+   "advanceWidthMax": 616,
+   "ascent": 960,
+   "descent": -240,
+   "lineGap": 0,
+   "minLeftSideBearing": 0,
+   "minRightSideBearing": 0,
+   "xMaxExtent": 536
+  },
+  "kerning": {
+   "H q": -40,
+   "H space": 20,
+   "Hdup O": -100,
+   "Hdup q": -100,
+   "Hdup space": 20,
+   "O H": -30,
+   "O q": 5
+  },
+  "names": {
+   "1": "Exp BlackCondensed",
+   "16": "Exp",
+   "17": "BlackCondensed",
+   "2": "Regular",
+   "4": "Exp BlackCondensed",
+   "6": "Exp-BlackCondensed"
+  },
+  "os2": {
+   "achVendID": "STMA",
+   "fsSelection": 64,
+   "fsType": 4,
+   "sCapHeight": 700,
+   "sTypoAscender": 760,
+   "sTypoDescender": -240,
+   "sTypoLineGap": 200,
+   "sxHeight": 500,
+   "ulCodePageRange1": 1,
+   "ulUnicodeRange1": 1,
+   "ulUnicodeRange2": 33554432,
+   "usWeightClass": 400,
+   "usWidthClass": 5,
+   "usWinAscent": 960,
+   "usWinDescent": 240,
+   "xAvgCharWidth": 478,
+   "yStrikeoutPosition": 300,
+   "yStrikeoutSize": 57
+  },
+  "post": {
+   "italicAngle": 0.0,
+   "underlinePosition": -100,
+   "underlineThickness": 57
+  }
+ },
+ "Exp-Bold SemiCondensed.otf": {
+  "cmap": {
+   "113": "q",
+   "128512": "smile",
+   "32": "space",
+   "72": "H",
+   "79": "O"
+  },
+  "glyphOrder": [
+   ".notdef",
+   "H",
+   "O",
+   "q",
+   "Hdup",
+   "Hflip",
+   "Hmix",
+   "Hsmall",
+   "Hskip",
+   "space",
+   "smile"
+  ],
+  "glyphs": {
+   ".notdef": {
+    "advance": 500,
+    "area": 294000.0,
+    "bounds": [
+     40,
+     0,
+     460,
+     700
+    ],
+    "lsb": 40
+   },
+   "H": {
+    "advance": 551,
+    "area": 209510.0,
+    "bounds": [
+     30,
+     0,
+     521,
+     700
+    ],
+    "lsb": 30
+   },
+   "Hdup": {
+    "advance": 651,
+    "area": 209510.0,
+    "bounds": [
+     80,
+     0,
+     571,
+     700
+    ],
+    "lsb": 80
+   },
+   "Hflip": {
+    "advance": 551,
+    "area": 209510.0,
+    "bounds": [
+     30,
+     0,
+     521,
+     700
+    ],
+    "lsb": 30
+   },
+   "Hmix": {
+    "advance": 551,
+    "area": 237060.0,
+    "bounds": [
+     0,
+     -200,
+     551,
+     700
+    ],
+    "lsb": 0
+   },
+   "Hskip": {
+    "advance": 551,
+    "area": 229510.0,
+    "bounds": [
+     30,
+     0,
+     521,
+     800
+    ],
+    "lsb": 30
+   },
+   "Hsmall": {
+    "advance": 276,
+    "area": 52710.0,
+    "bounds": [
+     15,
+     0,
+     261,
+     350
+    ],
+    "lsb": 15
+   },
+   "O": {
+    "advance": 551,
+    "area": 196629.1,
+    "bounds": [
+     40,
+     -10,
+     511,
+     710
+    ],
+    "lsb": 40
+   },
+   "q": {
+    "advance": 500,
+    "area": 143279.5,
+    "bounds": [
+     40,
+     0,
+     389.82,
+     520
+    ],
+    "lsb": 40
+   },
+   "smile": {
+    "advance": 551,
+    "area": 48789.0,
+    "bounds": [
+     100,
+     100,
+     451,
+     239
+    ],
+    "lsb": 100
+   },
+   "space": {
+    "advance": 284,
+    "area": 0,
+    "bounds": null,
+    "lsb": 0
+   }
+  },
+  "head": {
+   "flags": 3,
+   "fontRevision": 2.0050048828125,
+   "macStyle": 0,
+   "unitsPerEm": 1000,
+   "xMax": 571,
+   "xMin": 0,
+   "yMax": 800,
+   "yMin": -200
+  },
+  "hhea": {
+   "advanceWidthMax": 651,
+   "ascent": 960,
+   "descent": -240,
+   "lineGap": 0,
+   "minLeftSideBearing": 0,
+   "minRightSideBearing": 0,
+   "xMaxExtent": 571
+  },
+  "kerning": {
+   "H q": -39,
+   "H space": 19,
+   "Hdup O": -97,
+   "Hdup q": -97,
+   "Hdup space": 19,
+   "O H": -29,
+   "O q": 5
+  },
+  "names": {
+   "1": "Exp Bold SemiCondensed",
+   "16": "Exp",
+   "17": "Bold SemiCondensed",
+   "2": "Regular",
+   "4": "Exp Bold SemiCondensed",
+   "6": "Exp-BoldSemiCondensed"
+  },
+  "os2": {
+   "achVendID": "STMA",
+   "fsSelection": 64,
+   "fsType": 8,
+   "sCapHeight": 700,
+   "sTypoAscender": 760,
+   "sTypoDescender": -240,
+   "sTypoLineGap": 200,
+   "sxHeight": 500,
+   "ulCodePageRange1": 1,
+   "ulUnicodeRange1": 1,
+   "ulUnicodeRange2": 33554432,
+   "usWeightClass": 700,
+   "usWidthClass": 4,
+   "usWinAscent": 960,
+   "usWinDescent": 240,
+   "xAvgCharWidth": 502,
+   "yStrikeoutPosition": 300,
+   "yStrikeoutSize": 54
+  },
+  "post": {
+   "italicAngle": 0.0,
+   "underlinePosition": -100,
+   "underlineThickness": 54
+  }
+ },
+ "Exp-Bold SemiCondensed.ttf": {
+  "cmap": {
+   "113": "q",
+   "128512": "smile",
+   "32": "space",
+   "72": "H",
+   "79": "O"
+  },
+  "glyphOrder": [
+   ".notdef",
+   "H",
+   "O",
+   "q",
+   "Hdup",
+   "Hflip",
+   "Hmix",
+   "Hsmall",
+   "Hskip",
+   "space",
+   "smile"
+  ],
+  "glyphs": {
+   ".notdef": {
+    "advance": 500,
+    "area": -294000.0,
+    "bounds": [
+     40,
+     0,
+     460,
+     700
+    ],
+    "lsb": 40
+   },
+   "H": {
+    "advance": 551,
+    "area": -209510.0,
+    "bounds": [
+     30,
+     0,
+     521,
+     700
+    ],
+    "lsb": 30
+   },
+   "Hdup": {
+    "advance": 651,
+    "area": -209510.0,
+    "bounds": [
+     80,
+     0,
+     571,
+     700
+    ],
+    "lsb": 80
+   },
+   "Hflip": {
+    "advance": 551,
+    "area": 209510.0,
+    "bounds": [
+     30.0,
+     0.0,
+     521.0,
+     700.0
+    ],
+    "lsb": 30
+   },
+   "Hmix": {
+    "advance": 551,
+    "area": -237060.0,
+    "bounds": [
+     0,
+     -200,
+     551,
+     700
+    ],
+    "lsb": 0
+   },
+   "Hskip": {
+    "advance": 551,
+    "area": -229510.0,
+    "bounds": [
+     30,
+     0,
+     521,
+     800
+    ],
+    "lsb": 30
+   },
+   "Hsmall": {
+    "advance": 276,
+    "area": -52377.5,
+    "bounds": [
+     15.0,
+     0.0,
+     260.5,
+     350.0
+    ],
+    "lsb": 15
+   },
+   "O": {
+    "advance": 551,
+    "area": -196855.5,
+    "bounds": [
+     40,
+     -10,
+     511,
+     710
+    ],
+    "lsb": 40
+   },
+   "q": {
+    "advance": 500,
+    "area": -143247.3,
+    "bounds": [
+     40,
+     0,
+     389.71,
+     520
+    ],
+    "lsb": 40
+   },
+   "smile": {
+    "advance": 551,
+    "area": -48789.0,
+    "bounds": [
+     100,
+     100,
+     451,
+     239
+    ],
+    "lsb": 100
+   },
+   "space": {
+    "advance": 284,
+    "area": 0,
+    "bounds": null,
+    "lsb": 0
+   }
+  },
+  "head": {
+   "flags": 3,
+   "fontRevision": 2.0050048828125,
+   "macStyle": 0,
+   "unitsPerEm": 1000,
+   "xMax": 571,
+   "xMin": 0,
+   "yMax": 800,
+   "yMin": -200
+  },
+  "hhea": {
+   "advanceWidthMax": 651,
+   "ascent": 960,
+   "descent": -240,
+   "lineGap": 0,
+   "minLeftSideBearing": 0,
+   "minRightSideBearing": 0,
+   "xMaxExtent": 571
+  },
+  "kerning": {
+   "H q": -39,
+   "H space": 19,
+   "Hdup O": -97,
+   "Hdup q": -97,
+   "Hdup space": 19,
+   "O H": -29,
+   "O q": 5
+  },
+  "names": {
+   "1": "Exp Bold SemiCondensed",
+   "16": "Exp",
+   "17": "Bold SemiCondensed",
+   "2": "Regular",
+   "4": "Exp Bold SemiCondensed",
+   "6": "Exp-BoldSemiCondensed"
+  },
+  "os2": {
+   "achVendID": "STMA",
+   "fsSelection": 64,
+   "fsType": 8,
+   "sCapHeight": 700,
+   "sTypoAscender": 760,
+   "sTypoDescender": -240,
+   "sTypoLineGap": 200,
+   "sxHeight": 500,
+   "ulCodePageRange1": 1,
+   "ulUnicodeRange1": 1,
+   "ulUnicodeRange2": 33554432,
+   "usWeightClass": 700,
+   "usWidthClass": 4,
+   "usWinAscent": 960,
+   "usWinDescent": 240,
+   "xAvgCharWidth": 502,
+   "yStrikeoutPosition": 300,
+   "yStrikeoutSize": 54
+  },
+  "post": {
+   "italicAngle": 0.0,
+   "underlinePosition": -100,
+   "underlineThickness": 54
+  }
+ },
+ "Exp-Condensed.otf": {
+  "cmap": {
+   "113": "q",
+   "128512": "smile",
+   "32": "space",
+   "72": "H",
+   "79": "O"
+  },
+  "glyphOrder": [
+   ".notdef",
+   "H",
+   "O",
+   "q",
+   "Hdup",
+   "Hflip",
+   "Hmix",
+   "Hsmall",
+   "Hskip",
+   "space",
+   "smile"
+  ],
+  "glyphs": {
+   ".notdef": {
+    "advance": 500,
+    "area": 294000.0,
+    "bounds": [
+     40,
+     0,
+     460,
+     700
+    ],
+    "lsb": 40
+   },
+   "H": {
+    "advance": 480,
+    "area": 107800.0,
+    "bounds": [
+     30,
+     0,
+     450,
+     700
+    ],
+    "lsb": 30
+   },
+   "Hdup": {
+    "advance": 580,
+    "area": 107800.0,
+    "bounds": [
+     80,
+     0,
+     500,
+     700
+    ],
+    "lsb": 80
+   },
+   "Hflip": {
+    "advance": 480,
+    "area": 107800.0,
+    "bounds": [
+     30,
+     0,
+     450,
+     700
+    ],
+    "lsb": 30
+   },
+   "Hmix": {
+    "advance": 480,
+    "area": 131800.0,
+    "bounds": [
+     0,
+     -200,
+     480,
+     700
+    ],
+    "lsb": 0
+   },
+   "Hskip": {
+    "advance": 480,
+    "area": 127800.0,
+    "bounds": [
+     30,
+     0,
+     450,
+     800
+    ],
+    "lsb": 30
+   },
+   "Hsmall": {
+    "advance": 240,
+    "area": 27020.0,
+    "bounds": [
+     15,
+     0,
+     225,
+     350
+    ],
+    "lsb": 15
+   },
+   "O": {
+    "advance": 480,
+    "area": 105245.0,
+    "bounds": [
+     40,
+     -10,
+     440,
+     710
+    ],
+    "lsb": 40
+   },
+   "q": {
+    "advance": 500,
+    "area": 135705.0,
+    "bounds": [
+     40,
+     0,
+     390.0,
+     520
+    ],
+    "lsb": 40
+   },
+   "smile": {
+    "advance": 480,
+    "area": 19600.0,
+    "bounds": [
+     100,
+     100,
+     380,
+     170
+    ],
+    "lsb": 100
+   },
+   "space": {
+    "advance": 267,
+    "area": 0,
+    "bounds": null,
+    "lsb": 0
+   }
+  },
+  "head": {
+   "flags": 3,
+   "fontRevision": 2.0050048828125,
+   "macStyle": 0,
+   "unitsPerEm": 1000,
+   "xMax": 500,
+   "xMin": 0,
+   "yMax": 800,
+   "yMin": -200
+  },
+  "hhea": {
+   "advanceWidthMax": 580,
+   "ascent": 960,
+   "descent": -240,
+   "lineGap": 0,
+   "minLeftSideBearing": 0,
+   "minRightSideBearing": 0,
+   "xMaxExtent": 500
+  },
+  "kerning": {
+   "H q": -20,
+   "H space": 10,
+   "Hdup O": -50,
+   "Hdup q": -50,
+   "Hdup space": 10,
+   "O H": -15,
+   "O q": 5
+  },
+  "names": {
+   "1": "Exp Condensed",
+   "16": "Exp",
+   "17": "Condensed",
+   "2": "Regular",
+   "4": "Exp Condensed",
+   "6": "Exp-Condensed"
+  },
+  "os2": {
+   "achVendID": "STMA",
+   "fsSelection": 64,
+   "fsType": 4,
+   "sCapHeight": 700,
+   "sTypoAscender": 760,
+   "sTypoDescender": -240,
+   "sTypoLineGap": 200,
+   "sxHeight": 500,
+   "ulCodePageRange1": 1,
+   "ulUnicodeRange1": 1,
+   "ulUnicodeRange2": 33554432,
+   "usWeightClass": 400,
+   "usWidthClass": 5,
+   "usWinAscent": 960,
+   "usWinDescent": 240,
+   "xAvgCharWidth": 452,
+   "yStrikeoutPosition": 300,
+   "yStrikeoutSize": 47
+  },
+  "post": {
+   "italicAngle": 0.0,
+   "underlinePosition": -100,
+   "underlineThickness": 47
+  }
+ },
+ "Exp-Condensed.ttf": {
+  "cmap": {
+   "113": "q",
+   "128512": "smile",
+   "32": "space",
+   "72": "H",
+   "79": "O"
+  },
+  "glyphOrder": [
+   ".notdef",
+   "H",
+   "O",
+   "q",
+   "Hdup",
+   "Hflip",
+   "Hmix",
+   "Hsmall",
+   "Hskip",
+   "space",
+   "smile"
+  ],
+  "glyphs": {
+   ".notdef": {
+    "advance": 500,
+    "area": -294000.0,
+    "bounds": [
+     40,
+     0,
+     460,
+     700
+    ],
+    "lsb": 40
+   },
+   "H": {
+    "advance": 480,
+    "area": -107800.0,
+    "bounds": [
+     30,
+     0,
+     450,
+     700
+    ],
+    "lsb": 30
+   },
+   "Hdup": {
+    "advance": 580,
+    "area": -107800.0,
+    "bounds": [
+     80,
+     0,
+     500,
+     700
+    ],
+    "lsb": 80
+   },
+   "Hflip": {
+    "advance": 480,
+    "area": 107800.0,
+    "bounds": [
+     30.0,
+     0.0,
+     450.0,
+     700.0
+    ],
+    "lsb": 30
+   },
+   "Hmix": {
+    "advance": 480,
+    "area": -131800.0,
+    "bounds": [
+     0,
+     -200,
+     480,
+     700
+    ],
+    "lsb": 0
+   },
+   "Hskip": {
+    "advance": 480,
+    "area": -127800.0,
+    "bounds": [
+     30,
+     0,
+     450,
+     800
+    ],
+    "lsb": 30
+   },
+   "Hsmall": {
+    "advance": 240,
+    "area": -26950.0,
+    "bounds": [
+     15.0,
+     0.0,
+     225.0,
+     350.0
+    ],
+    "lsb": 15
+   },
+   "O": {
+    "advance": 480,
+    "area": -105429.0,
+    "bounds": [
+     40,
+     -10,
+     440,
+     710
+    ],
+    "lsb": 40
+   },
+   "q": {
+    "advance": 500,
+    "area": -135700.0,
+    "bounds": [
+     40,
+     0,
+     390.0,
+     520
+    ],
+    "lsb": 40
+   },
+   "smile": {
+    "advance": 480,
+    "area": -19600.0,
+    "bounds": [
+     100,
+     100,
+     380,
+     170
+    ],
+    "lsb": 100
+   },
+   "space": {
+    "advance": 267,
+    "area": 0,
+    "bounds": null,
+    "lsb": 0
+   }
+  },
+  "head": {
+   "flags": 3,
+   "fontRevision": 2.0050048828125,
+   "macStyle": 0,
+   "unitsPerEm": 1000,
+   "xMax": 500,
+   "xMin": 0,
+   "yMax": 800,
+   "yMin": -200
+  },
+  "hhea": {
+   "advanceWidthMax": 580,
+   "ascent": 960,
+   "descent": -240,
+   "lineGap": 0,
+   "minLeftSideBearing": 0,
+   "minRightSideBearing": 0,
+   "xMaxExtent": 500
+  },
+  "kerning": {
+   "H q": -20,
+   "H space": 10,
+   "Hdup O": -50,
+   "Hdup q": -50,
+   "Hdup space": 10,
+   "O H": -15,
+   "O q": 5
+  },
+  "names": {
+   "1": "Exp Condensed",
+   "16": "Exp",
+   "17": "Condensed",
+   "2": "Regular",
+   "4": "Exp Condensed",
+   "6": "Exp-Condensed"
+  },
+  "os2": {
+   "achVendID": "STMA",
+   "fsSelection": 64,
+   "fsType": 4,
+   "sCapHeight": 700,
+   "sTypoAscender": 760,
+   "sTypoDescender": -240,
+   "sTypoLineGap": 200,
+   "sxHeight": 500,
+   "ulCodePageRange1": 1,
+   "ulUnicodeRange1": 1,
+   "ulUnicodeRange2": 33554432,
+   "usWeightClass": 400,
+   "usWidthClass": 5,
+   "usWinAscent": 960,
+   "usWinDescent": 240,
+   "xAvgCharWidth": 452,
+   "yStrikeoutPosition": 300,
+   "yStrikeoutSize": 47
+  },
+  "post": {
+   "italicAngle": 0.0,
+   "underlinePosition": -100,
+   "underlineThickness": 47
+  }
+ },
+ "Exp-Heavy Condensed.otf": {
+  "cmap": {
+   "113": "q",
+   "128512": "smile",
+   "32": "space",
+   "72": "H",
+   "79": "O"
+  },
+  "glyphOrder": [
+   ".notdef",
+   "H",
+   "O",
+   "q",
+   "Hdup",
+   "Hflip",
+   "Hmix",
+   "Hsmall",
+   "Hskip",
+   "space",
+   "smile"
+  ],
+  "glyphs": {
+   ".notdef": {
+    "advance": 500,
+    "area": 294000.0,
+    "bounds": [
+     40,
+     0,
+     460,
+     700
+    ],
+    "lsb": 40
+   },
+   "H": {
+    "advance": 508,
+    "area": 221100.0,
+    "bounds": [
+     30,
+     0,
+     478,
+     700
+    ],
+    "lsb": 30
+   },
+   "Hdup": {
+    "advance": 608,
+    "area": 221100.0,
+    "bounds": [
+     80,
+     0,
+     528,
+     700
+    ],
+    "lsb": 80
+   },
+   "Hflip": {
+    "advance": 508,
+    "area": 221100.0,
+    "bounds": [
+     30,
+     0,
+     478,
+     700
+    ],
+    "lsb": 30
+   },
+   "Hmix": {
+    "advance": 508,
+    "area": 246500.0,
+    "bounds": [
+     0,
+     -200,
+     508,
+     700
+    ],
+    "lsb": 0
+   },
+   "Hskip": {
+    "advance": 508,
+    "area": 241100.0,
+    "bounds": [
+     30,
+     0,
+     478,
+     800
+    ],
+    "lsb": 30
+   },
+   "Hsmall": {
+    "advance": 254,
+    "area": 55312.0,
+    "bounds": [
+     15,
+     0,
+     239,
+     350
+    ],
+    "lsb": 15
+   },
+   "O": {
+    "advance": 508,
+    "area": 199297.8,
+    "bounds": [
+     40,
+     -10,
+     468,
+     710
+    ],
+    "lsb": 40
+   },
+   "q": {
+    "advance": 500,
+    "area": 144463.6,
+    "bounds": [
+     40,
+     0,
+     390.01,
+     520
+    ],
+    "lsb": 40
+   },
+   "smile": {
+    "advance": 508,
+    "area": 46200.0,
+    "bounds": [
+     100,
+     100,
+     408,
+     250
+    ],
+    "lsb": 100
+   },
+   "space": {
+    "advance": 287,
+    "area": 0,
+    "bounds": null,
+    "lsb": 0
+   }
+  },
+  "head": {
+   "flags": 3,
+   "fontRevision": 2.0050048828125,
+   "macStyle": 0,
+   "unitsPerEm": 1000,
+   "xMax": 528,
+   "xMin": 0,
+   "yMax": 800,
+   "yMin": -200
+  },
+  "hhea": {
+   "advanceWidthMax": 608,
+   "ascent": 960,
+   "descent": -240,
+   "lineGap": 0,
+   "minLeftSideBearing": 0,
+   "minRightSideBearing": 0,
+   "xMaxExtent": 528
+  },
+  "kerning": {
+   "H q": -37,
+   "H space": 18,
+   "Hdup O": -92,
+   "Hdup q": -92,
+   "Hdup space": 18,
+   "O H": -27,
+   "O q": 5
+  },
+  "names": {
+   "1": "Exp Heavy Condensed",
+   "16": "Exp",
+   "17": "Heavy Condensed",
+   "2": "Regular",
+   "4": "Exp Heavy Condensed",
+   "6": "Exp-HeavyCondensed"
+  },
+  "os2": {
+   "achVendID": "STMA",
+   "fsSelection": 64,
+   "fsType": 8,
+   "sCapHeight": 700,
+   "sTypoAscender": 760,
+   "sTypoDescender": -240,
+   "sTypoLineGap": 200,
+   "sxHeight": 500,
+   "ulCodePageRange1": 1,
+   "ulUnicodeRange1": 1,
+   "ulUnicodeRange2": 33554432,
+   "usWeightClass": 800,
+   "usWidthClass": 3,
+   "usWinAscent": 960,
+   "usWinDescent": 240,
+   "xAvgCharWidth": 472,
+   "yStrikeoutPosition": 300,
+   "yStrikeoutSize": 55
+  },
+  "post": {
+   "italicAngle": 0.0,
+   "underlinePosition": -100,
+   "underlineThickness": 55
+  }
+ },
+ "Exp-Heavy Condensed.ttf": {
+  "cmap": {
+   "113": "q",
+   "128512": "smile",
+   "32": "space",
+   "72": "H",
+   "79": "O"
+  },
+  "glyphOrder": [
+   ".notdef",
+   "H",
+   "O",
+   "q",
+   "Hdup",
+   "Hflip",
+   "Hmix",
+   "Hsmall",
+   "Hskip",
+   "space",
+   "smile"
+  ],
+  "glyphs": {
+   ".notdef": {
+    "advance": 500,
+    "area": -294000.0,
+    "bounds": [
+     40,
+     0,
+     460,
+     700
+    ],
+    "lsb": 40
+   },
+   "H": {
+    "advance": 508,
+    "area": -221100.0,
+    "bounds": [
+     30,
+     0,
+     478,
+     700
+    ],
+    "lsb": 30
+   },
+   "Hdup": {
+    "advance": 608,
+    "area": -221100.0,
+    "bounds": [
+     80,
+     0,
+     528,
+     700
+    ],
+    "lsb": 80
+   },
+   "Hflip": {
+    "advance": 508,
+    "area": 221100.0,
+    "bounds": [
+     30.0,
+     0.0,
+     478.0,
+     700.0
+    ],
+    "lsb": 30
+   },
+   "Hmix": {
+    "advance": 508,
+    "area": -246500.0,
+    "bounds": [
+     0,
+     -200,
+     508,
+     700
+    ],
+    "lsb": 0
+   },
+   "Hskip": {
+    "advance": 508,
+    "area": -241100.0,
+    "bounds": [
+     30,
+     0,
+     478,
+     800
+    ],
+    "lsb": 30
+   },
+   "Hsmall": {
+    "advance": 254,
+    "area": -55275.0,
+    "bounds": [
+     15.0,
+     0.0,
+     239.0,
+     350.0
+    ],
+    "lsb": 15
+   },
+   "O": {
+    "advance": 508,
+    "area": -199576.3,
+    "bounds": [
+     40,
+     -10,
+     468,
+     710
+    ],
+    "lsb": 40
+   },
+   "q": {
+    "advance": 500,
+    "area": -144500.7,
+    "bounds": [
+     40,
+     0,
+     390.04,
+     520
+    ],
+    "lsb": 40
+   },
+   "smile": {
+    "advance": 508,
+    "area": -46200.0,
+    "bounds": [
+     100,
+     100,
+     408,
+     250
+    ],
+    "lsb": 100
+   },
+   "space": {
+    "advance": 287,
+    "area": 0,
+    "bounds": null,
+    "lsb": 0
+   }
+  },
+  "head": {
+   "flags": 3,
+   "fontRevision": 2.0050048828125,
+   "macStyle": 0,
+   "unitsPerEm": 1000,
+   "xMax": 528,
+   "xMin": 0,
+   "yMax": 800,
+   "yMin": -200
+  },
+  "hhea": {
+   "advanceWidthMax": 608,
+   "ascent": 960,
+   "descent": -240,
+   "lineGap": 0,
+   "minLeftSideBearing": 0,
+   "minRightSideBearing": 0,
+   "xMaxExtent": 528
+  },
+  "kerning": {
+   "H q": -37,
+   "H space": 18,
+   "Hdup O": -92,
+   "Hdup q": -92,
+   "Hdup space": 18,
+   "O H": -27,
+   "O q": 5
+  },
+  "names": {
+   "1": "Exp Heavy Condensed",
+   "16": "Exp",
+   "17": "Heavy Condensed",
+   "2": "Regular",
+   "4": "Exp Heavy Condensed",
+   "6": "Exp-HeavyCondensed"
+  },
+  "os2": {
+   "achVendID": "STMA",
+   "fsSelection": 64,
+   "fsType": 8,
+   "sCapHeight": 700,
+   "sTypoAscender": 760,
+   "sTypoDescender": -240,
+   "sTypoLineGap": 200,
+   "sxHeight": 500,
+   "ulCodePageRange1": 1,
+   "ulUnicodeRange1": 1,
+   "ulUnicodeRange2": 33554432,
+   "usWeightClass": 800,
+   "usWidthClass": 3,
+   "usWinAscent": 960,
+   "usWinDescent": 240,
+   "xAvgCharWidth": 472,
+   "yStrikeoutPosition": 300,
+   "yStrikeoutSize": 55
+  },
+  "post": {
+   "italicAngle": 0.0,
+   "underlinePosition": -100,
+   "underlineThickness": 55
+  }
+ },
+ "Exp-Medium.otf": {
+  "cmap": {
+   "113": "q",
+   "128512": "smile",
+   "32": "space",
+   "72": "H",
+   "79": "O"
+  },
+  "glyphOrder": [
+   ".notdef",
+   "H",
+   "O",
+   "q",
+   "Hdup",
+   "Hflip",
+   "Hmix",
+   "Hsmall",
+   "Hskip",
+   "space",
+   "smile"
+  ],
+  "glyphs": {
+   ".notdef": {
+    "advance": 500,
+    "area": 294000.0,
+    "bounds": [
+     40,
+     0,
+     460,
+     700
+    ],
+    "lsb": 40
+   },
+   "H": {
+    "advance": 609,
+    "area": 164967.0,
+    "bounds": [
+     30,
+     0,
+     579,
+     700
+    ],
+    "lsb": 30
+   },
+   "Hdup": {
+    "advance": 709,
+    "area": 164967.0,
+    "bounds": [
+     80,
+     0,
+     629,
+     700
+    ],
+    "lsb": 80
+   },
+   "Hflip": {
+    "advance": 609,
+    "area": 164967.0,
+    "bounds": [
+     30,
+     0,
+     579,
+     700
+    ],
+    "lsb": 30
+   },
+   "Hmix": {
+    "advance": 609,
+    "area": 195417.0,
+    "bounds": [
+     0,
+     -200,
+     609,
+     700
+    ],
+    "lsb": 0
+   },
+   "Hskip": {
+    "advance": 609,
+    "area": 184967.0,
+    "bounds": [
+     30,
+     0,
+     579,
+     800
+    ],
+    "lsb": 30
+   },
+   "Hsmall": {
+    "advance": 305,
+    "area": 41494.0,
+    "bounds": [
+     15,
+     0,
+     290,
+     350
+    ],
+    "lsb": 15
+   },
+   "O": {
+    "advance": 609,
+    "area": 166152.0,
+    "bounds": [
+     40,
+     -10,
+     569,
+     710
+    ],
+    "lsb": 40
+   },
+   "q": {
+    "advance": 500,
+    "area": 139502.5,
+    "bounds": [
+     40,
+     0,
+     390.0,
+     520
+    ],
+    "lsb": 40
+   },
+   "smile": {
+    "advance": 609,
+    "area": 42945.0,
+    "bounds": [
+     100,
+     100,
+     509,
+     205
+    ],
+    "lsb": 100
+   },
+   "space": {
+    "advance": 276,
+    "area": 0,
+    "bounds": null,
+    "lsb": 0
+   }
+  },
+  "head": {
+   "flags": 3,
+   "fontRevision": 2.0050048828125,
+   "macStyle": 0,
+   "unitsPerEm": 1000,
+   "xMax": 629,
+   "xMin": 0,
+   "yMax": 800,
+   "yMin": -200
+  },
+  "hhea": {
+   "advanceWidthMax": 709,
+   "ascent": 960,
+   "descent": -240,
+   "lineGap": 0,
+   "minLeftSideBearing": 0,
+   "minRightSideBearing": 0,
+   "xMaxExtent": 629
+  },
+  "kerning": {
+   "H q": -30,
+   "H space": 15,
+   "Hdup O": -75,
+   "Hdup q": -75,
+   "Hdup space": 15,
+   "O H": -22,
+   "O q": 5
+  },
+  "names": {
+   "1": "Exp Medium",
+   "16": "Exp",
+   "17": "Medium",
+   "2": "Regular",
+   "4": "Exp Medium",
+   "6": "Exp-Medium"
+  },
+  "os2": {
+   "achVendID": "STMA",
+   "fsSelection": 64,
+   "fsType": 8,
+   "sCapHeight": 700,
+   "sTypoAscender": 760,
+   "sTypoDescender": -240,
+   "sTypoLineGap": 200,
+   "sxHeight": 500,
+   "ulCodePageRange1": 1,
+   "ulUnicodeRange1": 1,
+   "ulUnicodeRange2": 33554432,
+   "usWeightClass": 500,
+   "usWidthClass": 5,
+   "usWinAscent": 960,
+   "usWinDescent": 240,
+   "xAvgCharWidth": 540,
+   "yStrikeoutPosition": 300,
+   "yStrikeoutSize": 51
+  },
+  "post": {
+   "italicAngle": 0.0,
+   "underlinePosition": -100,
+   "underlineThickness": 51
+  }
+ },
+ "Exp-Medium.ttf": {
+  "cmap": {
+   "113": "q",
+   "128512": "smile",
+   "32": "space",
+   "72": "H",
+   "79": "O"
+  },
+  "glyphOrder": [
+   ".notdef",
+   "H",
+   "O",
+   "q",
+   "Hdup",
+   "Hflip",
+   "Hmix",
+   "Hsmall",
+   "Hskip",
+   "space",
+   "smile"
+  ],
+  "glyphs": {
+   ".notdef": {
+    "advance": 500,
+    "area": -294000.0,
+    "bounds": [
+     40,
+     0,
+     460,
+     700
+    ],
+    "lsb": 40
+   },
+   "H": {
+    "advance": 609,
+    "area": -164967.0,
+    "bounds": [
+     30,
+     0,
+     579,
+     700
+    ],
+    "lsb": 30
+   },
+   "Hdup": {
+    "advance": 709,
+    "area": -164967.0,
+    "bounds": [
+     80,
+     0,
+     629,
+     700
+    ],
+    "lsb": 80
+   },
+   "Hflip": {
+    "advance": 609,
+    "area": 164967.0,
+    "bounds": [
+     30.0,
+     0.0,
+     579.0,
+     700.0
+    ],
+    "lsb": 30
+   },
+   "Hmix": {
+    "advance": 609,
+    "area": -195417.0,
+    "bounds": [
+     0,
+     -200,
+     609,
+     700
+    ],
+    "lsb": 0
+   },
+   "Hskip": {
+    "advance": 609,
+    "area": -184967.0,
+    "bounds": [
+     30,
+     0,
+     579,
+     800
+    ],
+    "lsb": 30
+   },
+   "Hsmall": {
+    "advance": 305,
+    "area": -41241.8,
+    "bounds": [
+     15.0,
+     0.0,
+     289.5,
+     350.0
+    ],
+    "lsb": 15
+   },
+   "O": {
+    "advance": 609,
+    "area": -166413.2,
+    "bounds": [
+     40,
+     -10,
+     569,
+     710
+    ],
+    "lsb": 40
+   },
+   "q": {
+    "advance": 500,
+    "area": -139550.0,
+    "bounds": [
+     40,
+     0,
+     390.0,
+     520
+    ],
+    "lsb": 40
+   },
+   "smile": {
+    "advance": 609,
+    "area": -42945.0,
+    "bounds": [
+     100,
+     100,
+     509,
+     205
+    ],
+    "lsb": 100
+   },
+   "space": {
+    "advance": 276,
+    "area": 0,
+    "bounds": null,
+    "lsb": 0
+   }
+  },
+  "head": {
+   "flags": 3,
+   "fontRevision": 2.0050048828125,
+   "macStyle": 0,
+   "unitsPerEm": 1000,
+   "xMax": 629,
+   "xMin": 0,
+   "yMax": 800,
+   "yMin": -200
+  },
+  "hhea": {
+   "advanceWidthMax": 709,
+   "ascent": 960,
+   "descent": -240,
+   "lineGap": 0,
+   "minLeftSideBearing": 0,
+   "minRightSideBearing": 0,
+   "xMaxExtent": 629
+  },
+  "kerning": {
+   "H q": -30,
+   "H space": 15,
+   "Hdup O": -75,
+   "Hdup q": -75,
+   "Hdup space": 15,
+   "O H": -22,
+   "O q": 5
+  },
+  "names": {
+   "1": "Exp Medium",
+   "16": "Exp",
+   "17": "Medium",
+   "2": "Regular",
+   "4": "Exp Medium",
+   "6": "Exp-Medium"
+  },
+  "os2": {
+   "achVendID": "STMA",
+   "fsSelection": 64,
+   "fsType": 8,
+   "sCapHeight": 700,
+   "sTypoAscender": 760,
+   "sTypoDescender": -240,
+   "sTypoLineGap": 200,
+   "sxHeight": 500,
+   "ulCodePageRange1": 1,
+   "ulUnicodeRange1": 1,
+   "ulUnicodeRange2": 33554432,
+   "usWeightClass": 500,
+   "usWidthClass": 5,
+   "usWinAscent": 960,
+   "usWinDescent": 240,
+   "xAvgCharWidth": 540,
+   "yStrikeoutPosition": 300,
+   "yStrikeoutSize": 51
+  },
+  "post": {
+   "italicAngle": 0.0,
+   "underlinePosition": -100,
+   "underlineThickness": 51
+  }
+ },
+ "Exp-Regular.otf": {
+  "cmap": {
+   "113": "q",
+   "128512": "smile",
+   "32": "space",
+   "72": "H",
+   "79": "O"
+  },
+  "glyphOrder": [
+   ".notdef",
+   "H",
+   "O",
+   "q",
+   "Hdup",
+   "Hflip",
+   "Hmix",
+   "Hsmall",
+   "Hskip",
+   "space",
+   "smile"
+  ],
+  "glyphs": {
+   ".notdef": {
+    "advance": 500,
+    "area": 294000.0,
+    "bounds": [
+     40,
+     0,
+     460,
+     700
+    ],
+    "lsb": 40
+   },
+   "H": {
+    "advance": 600,
+    "area": 127200.0,
+    "bounds": [
+     30,
+     0,
+     570,
+     700
+    ],
+    "lsb": 30
+   },
+   "Hdup": {
+    "advance": 700,
+    "area": 127200.0,
+    "bounds": [
+     80,
+     0,
+     620,
+     700
+    ],
+    "lsb": 80
+   },
+   "Hflip": {
+    "advance": 600,
+    "area": 127200.0,
+    "bounds": [
+     30,
+     0,
+     570,
+     700
+    ],
+    "lsb": 30
+   },
+   "Hmix": {
+    "advance": 600,
+    "area": 157200.0,
+    "bounds": [
+     0,
+     -200,
+     600,
+     700
+    ],
+    "lsb": 0
+   },
+   "Hskip": {
+    "advance": 600,
+    "area": 147200.0,
+    "bounds": [
+     30,
+     0,
+     570,
+     800
+    ],
+    "lsb": 30
+   },
+   "Hsmall": {
+    "advance": 300,
+    "area": 31800.0,
+    "bounds": [
+     15,
+     0,
+     285,
+     350
+    ],
+    "lsb": 15
+   },
+   "O": {
+    "advance": 600,
+    "area": 130920.0,
+    "bounds": [
+     40,
+     -10,
+     560,
+     710
+    ],
+    "lsb": 40
+   },
+   "q": {
+    "advance": 500,
+    "area": 136778.0,
+    "bounds": [
+     40,
+     0,
+     390.0,
+     520
+    ],
+    "lsb": 40
+   },
+   "smile": {
+    "advance": 600,
+    "area": 32000.0,
+    "bounds": [
+     100,
+     100,
+     500,
+     180
+    ],
+    "lsb": 100
+   },
+   "space": {
+    "advance": 270,
+    "area": 0,
+    "bounds": null,
+    "lsb": 0
+   }
+  },
+  "head": {
+   "flags": 3,
+   "fontRevision": 2.0050048828125,
+   "macStyle": 0,
+   "unitsPerEm": 1000,
+   "xMax": 620,
+   "xMin": 0,
+   "yMax": 800,
+   "yMin": -200
+  },
+  "hhea": {
+   "advanceWidthMax": 700,
+   "ascent": 960,
+   "descent": -240,
+   "lineGap": 0,
+   "minLeftSideBearing": 0,
+   "minRightSideBearing": 0,
+   "xMaxExtent": 620
+  },
+  "kerning": {
+   "H q": -20,
+   "H space": 10,
+   "Hdup O": -50,
+   "Hdup q": -50,
+   "Hdup space": 10,
+   "O H": -15,
+   "O q": 5
+  },
+  "names": {
+   "1": "Exp",
+   "2": "Regular",
+   "4": "Exp Regular",
+   "6": "Exp-Regular"
+  },
+  "os2": {
+   "achVendID": "STMA",
+   "fsSelection": 64,
+   "fsType": 4,
+   "sCapHeight": 700,
+   "sTypoAscender": 760,
+   "sTypoDescender": -240,
+   "sTypoLineGap": 200,
+   "sxHeight": 500,
+   "ulCodePageRange1": 1,
+   "ulUnicodeRange1": 1,
+   "ulUnicodeRange2": 33554432,
+   "usWeightClass": 400,
+   "usWidthClass": 5,
+   "usWinAscent": 960,
+   "usWinDescent": 240,
+   "xAvgCharWidth": 534,
+   "yStrikeoutPosition": 300,
+   "yStrikeoutSize": 48
+  },
+  "post": {
+   "italicAngle": 0.0,
+   "underlinePosition": -100,
+   "underlineThickness": 48
+  }
+ },
+ "Exp-Regular.ttf": {
+  "cmap": {
+   "113": "q",
+   "128512": "smile",
+   "32": "space",
+   "72": "H",
+   "79": "O"
+  },
+  "glyphOrder": [
+   ".notdef",
+   "H",
+   "O",
+   "q",
+   "Hdup",
+   "Hflip",
+   "Hmix",
+   "Hsmall",
+   "Hskip",
+   "space",
+   "smile"
+  ],
+  "glyphs": {
+   ".notdef": {
+    "advance": 500,
+    "area": -294000.0,
+    "bounds": [
+     40,
+     0,
+     460,
+     700
+    ],
+    "lsb": 40
+   },
+   "H": {
+    "advance": 600,
+    "area": -127200.0,
+    "bounds": [
+     30,
+     0,
+     570,
+     700
+    ],
+    "lsb": 30
+   },
+   "Hdup": {
+    "advance": 700,
+    "area": -127200.0,
+    "bounds": [
+     80,
+     0,
+     620,
+     700
+    ],
+    "lsb": 80
+   },
+   "Hflip": {
+    "advance": 600,
+    "area": 127200.0,
+    "bounds": [
+     30.0,
+     0.0,
+     570.0,
+     700.0
+    ],
+    "lsb": 30
+   },
+   "Hmix": {
+    "advance": 600,
+    "area": -157200.0,
+    "bounds": [
+     0,
+     -200,
+     600,
+     700
+    ],
+    "lsb": 0
+   },
+   "Hskip": {
+    "advance": 600,
+    "area": -147200.0,
+    "bounds": [
+     30,
+     0,
+     570,
+     800
+    ],
+    "lsb": 30
+   },
+   "Hsmall": {
+    "advance": 300,
+    "area": -31800.0,
+    "bounds": [
+     15.0,
+     0.0,
+     285.0,
+     350.0
+    ],
+    "lsb": 15
+   },
+   "O": {
+    "advance": 600,
+    "area": -131392.4,
+    "bounds": [
+     40,
+     -10,
+     560,
+     710
+    ],
+    "lsb": 40
+   },
+   "q": {
+    "advance": 500,
+    "area": -136800.0,
+    "bounds": [
+     40,
+     0,
+     390.0,
+     520
+    ],
+    "lsb": 40
+   },
+   "smile": {
+    "advance": 600,
+    "area": -32000.0,
+    "bounds": [
+     100,
+     100,
+     500,
+     180
+    ],
+    "lsb": 100
+   },
+   "space": {
+    "advance": 270,
+    "area": 0,
+    "bounds": null,
+    "lsb": 0
+   }
+  },
+  "head": {
+   "flags": 3,
+   "fontRevision": 2.0050048828125,
+   "macStyle": 0,
+   "unitsPerEm": 1000,
+   "xMax": 620,
+   "xMin": 0,
+   "yMax": 800,
+   "yMin": -200
+  },
+  "hhea": {
+   "advanceWidthMax": 700,
+   "ascent": 960,
+   "descent": -240,
+   "lineGap": 0,
+   "minLeftSideBearing": 0,
+   "minRightSideBearing": 0,
+   "xMaxExtent": 620
+  },
+  "kerning": {
+   "H q": -20,
+   "H space": 10,
+   "Hdup O": -50,
+   "Hdup q": -50,
+   "Hdup space": 10,
+   "O H": -15,
+   "O q": 5
+  },
+  "names": {
+   "1": "Exp",
+   "2": "Regular",
+   "4": "Exp Regular",
+   "6": "Exp-Regular"
+  },
+  "os2": {
+   "achVendID": "STMA",
+   "fsSelection": 64,
+   "fsType": 4,
+   "sCapHeight": 700,
+   "sTypoAscender": 760,
+   "sTypoDescender": -240,
+   "sTypoLineGap": 200,
+   "sxHeight": 500,
+   "ulCodePageRange1": 1,
+   "ulUnicodeRange1": 1,
+   "ulUnicodeRange2": 33554432,
+   "usWeightClass": 400,
+   "usWidthClass": 5,
+   "usWinAscent": 960,
+   "usWinDescent": 240,
+   "xAvgCharWidth": 534,
+   "yStrikeoutPosition": 300,
+   "yStrikeoutSize": 48
+  },
+  "post": {
+   "italicAngle": 0.0,
+   "underlinePosition": -100,
+   "underlineThickness": 48
+  }
+ },
+ "Exp-SemiBold.otf": {
+  "cmap": {
+   "113": "q",
+   "128512": "smile",
+   "32": "space",
+   "72": "H",
+   "79": "O"
+  },
+  "glyphOrder": [
+   ".notdef",
+   "H",
+   "O",
+   "q",
+   "Hdup",
+   "Hflip",
+   "Hmix",
+   "Hsmall",
+   "Hskip",
+   "space",
+   "smile"
+  ],
+  "glyphs": {
+   ".notdef": {
+    "advance": 500,
+    "area": 294000.0,
+    "bounds": [
+     40,
+     0,
+     460,
+     700
+    ],
+    "lsb": 40
+   },
+   "H": {
+    "advance": 618,
+    "area": 201370.0,
+    "bounds": [
+     30,
+     0,
+     588,
+     700
+    ],
+    "lsb": 30
+   },
+   "Hdup": {
+    "advance": 718,
+    "area": 201370.0,
+    "bounds": [
+     80,
+     0,
+     638,
+     700
+    ],
+    "lsb": 80
+   },
+   "Hflip": {
+    "advance": 618,
+    "area": 201370.0,
+    "bounds": [
+     30,
+     0,
+     588,
+     700
+    ],
+    "lsb": 30
+   },
+   "Hmix": {
+    "advance": 618,
+    "area": 232270.0,
+    "bounds": [
+     0,
+     -200,
+     618,
+     700
+    ],
+    "lsb": 0
+   },
+   "Hskip": {
+    "advance": 618,
+    "area": 221370.0,
+    "bounds": [
+     30,
+     0,
+     588,
+     800
+    ],
+    "lsb": 30
+   },
+   "Hsmall": {
+    "advance": 309,
+    "area": 50417.0,
+    "bounds": [
+     15,
+     0,
+     294,
+     350
+    ],
+    "lsb": 15
+   },
+   "O": {
+    "advance": 618,
+    "area": 198644.0,
+    "bounds": [
+     40,
+     -10,
+     578,
+     710
+    ],
+    "lsb": 40
+   },
+   "q": {
+    "advance": 500,
+    "area": 142311.0,
+    "bounds": [
+     40,
+     0,
+     390.0,
+     520
+    ],
+    "lsb": 40
+   },
+   "smile": {
+    "advance": 618,
+    "area": 54340.0,
+    "bounds": [
+     100,
+     100,
+     518,
+     230
+    ],
+    "lsb": 100
+   },
+   "space": {
+    "advance": 282,
+    "area": 0,
+    "bounds": null,
+    "lsb": 0
+   }
+  },
+  "head": {
+   "flags": 3,
+   "fontRevision": 2.0050048828125,
+   "macStyle": 0,
+   "unitsPerEm": 1000,
+   "xMax": 638,
+   "xMin": 0,
+   "yMax": 800,
+   "yMin": -200
+  },
+  "hhea": {
+   "advanceWidthMax": 718,
+   "ascent": 960,
+   "descent": -240,
+   "lineGap": 0,
+   "minLeftSideBearing": 0,
+   "minRightSideBearing": 0,
+   "xMaxExtent": 638
+  },
+  "kerning": {
+   "H q": -40,
+   "H space": 20,
+   "Hdup O": -100,
+   "Hdup q": -100,
+   "Hdup space": 20,
+   "O H": -30,
+   "O q": 5
+  },
+  "names": {
+   "1": "Exp SemiBold",
+   "16": "Exp",
+   "17": "SemiBold",
+   "2": "Regular",
+   "4": "Exp SemiBold",
+   "6": "Exp-SemiBold"
+  },
+  "os2": {
+   "achVendID": "STMA",
+   "fsSelection": 64,
+   "fsType": 4,
+   "sCapHeight": 700,
+   "sTypoAscender": 760,
+   "sTypoDescender": -240,
+   "sTypoLineGap": 200,
+   "sxHeight": 500,
+   "ulCodePageRange1": 1,
+   "ulUnicodeRange1": 1,
+   "ulUnicodeRange2": 33554432,
+   "usWeightClass": 400,
+   "usWidthClass": 5,
+   "usWinAscent": 960,
+   "usWinDescent": 240,
+   "xAvgCharWidth": 547,
+   "yStrikeoutPosition": 300,
+   "yStrikeoutSize": 53
+  },
+  "post": {
+   "italicAngle": 0.0,
+   "underlinePosition": -100,
+   "underlineThickness": 53
+  }
+ },
+ "Exp-SemiBold.ttf": {
+  "cmap": {
+   "113": "q",
+   "128512": "smile",
+   "32": "space",
+   "72": "H",
+   "79": "O"
+  },
+  "glyphOrder": [
+   ".notdef",
+   "H",
+   "O",
+   "q",
+   "Hdup",
+   "Hflip",
+   "Hmix",
+   "Hsmall",
+   "Hskip",
+   "space",
+   "smile"
+  ],
+  "glyphs": {
+   ".notdef": {
+    "advance": 500,
+    "area": -294000.0,
+    "bounds": [
+     40,
+     0,
+     460,
+     700
+    ],
+    "lsb": 40
+   },
+   "H": {
+    "advance": 618,
+    "area": -201370.0,
+    "bounds": [
+     30,
+     0,
+     588,
+     700
+    ],
+    "lsb": 30
+   },
+   "Hdup": {
+    "advance": 718,
+    "area": -201370.0,
+    "bounds": [
+     80,
+     0,
+     638,
+     700
+    ],
+    "lsb": 80
+   },
+   "Hflip": {
+    "advance": 618,
+    "area": 201370.0,
+    "bounds": [
+     30.0,
+     0.0,
+     588.0,
+     700.0
+    ],
+    "lsb": 30
+   },
+   "Hmix": {
+    "advance": 618,
+    "area": -232270.0,
+    "bounds": [
+     0,
+     -200,
+     618,
+     700
+    ],
+    "lsb": 0
+   },
+   "Hskip": {
+    "advance": 618,
+    "area": -221370.0,
+    "bounds": [
+     30,
+     0,
+     588,
+     800
+    ],
+    "lsb": 30
+   },
+   "Hsmall": {
+    "advance": 309,
+    "area": -50342.5,
+    "bounds": [
+     15.0,
+     0.0,
+     294.0,
+     350.0
+    ],
+    "lsb": 15
+   },
+   "O": {
+    "advance": 618,
+    "area": -198902.3,
+    "bounds": [
+     40,
+     -10,
+     578,
+     710
+    ],
+    "lsb": 40
+   },
+   "q": {
+    "advance": 500,
+    "area": -142300.0,
+    "bounds": [
+     40,
+     0,
+     390.0,
+     520
+    ],
+    "lsb": 40
+   },
+   "smile": {
+    "advance": 618,
+    "area": -54340.0,
+    "bounds": [
+     100,
+     100,
+     518,
+     230
+    ],
+    "lsb": 100
+   },
+   "space": {
+    "advance": 282,
+    "area": 0,
+    "bounds": null,
+    "lsb": 0
+   }
+  },
+  "head": {
+   "flags": 3,
+   "fontRevision": 2.0050048828125,
+   "macStyle": 0,
+   "unitsPerEm": 1000,
+   "xMax": 638,
+   "xMin": 0,
+   "yMax": 800,
+   "yMin": -200
+  },
+  "hhea": {
+   "advanceWidthMax": 718,
+   "ascent": 960,
+   "descent": -240,
+   "lineGap": 0,
+   "minLeftSideBearing": 0,
+   "minRightSideBearing": 0,
+   "xMaxExtent": 638
+  },
+  "kerning": {
+   "H q": -40,
+   "H space": 20,
+   "Hdup O": -100,
+   "Hdup q": -100,
+   "Hdup space": 20,
+   "O H": -30,
+   "O q": 5
+  },
+  "names": {
+   "1": "Exp SemiBold",
+   "16": "Exp",
+   "17": "SemiBold",
+   "2": "Regular",
+   "4": "Exp SemiBold",
+   "6": "Exp-SemiBold"
+  },
+  "os2": {
+   "achVendID": "STMA",
+   "fsSelection": 64,
+   "fsType": 4,
+   "sCapHeight": 700,
+   "sTypoAscender": 760,
+   "sTypoDescender": -240,
+   "sTypoLineGap": 200,
+   "sxHeight": 500,
+   "ulCodePageRange1": 1,
+   "ulUnicodeRange1": 1,
+   "ulUnicodeRange2": 33554432,
+   "usWeightClass": 400,
+   "usWidthClass": 5,
+   "usWinAscent": 960,
+   "usWinDescent": 240,
+   "xAvgCharWidth": 547,
+   "yStrikeoutPosition": 300,
+   "yStrikeoutSize": 53
+  },
+  "post": {
+   "italicAngle": 0.0,
+   "underlinePosition": -100,
+   "underlineThickness": 53
+  }
+ },
+ "_": "Generated by scripts/make-export-fixture.py from fontmake 3.12.2; do not edit."
+}

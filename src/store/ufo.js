@@ -230,7 +230,7 @@ function checkCompatibility(font, report) {
 }
 
 /** A user-space axis value in design coordinates, through the axis's <map> elements (piecewise linear). */
-function mapToDesign(axis, value) {
+export function mapToDesign(axis, value) {
   const maps = [...axis.inner.matchAll(/<map\s+input="([^"]+)"\s+output="([^"]+)"/g)].map((m) => [Number(m[1]), Number(m[2])]).sort((p, q) => p[0] - q[0]);
   if (!maps.length) return value;
   if (value <= maps[0][0]) return maps[0][1];

@@ -1,0 +1,291 @@
+// Build static OpenType fonts (CFF-flavoured .otf, TrueType .ttf) from a
+// Stemma font: one per master and one per designspace instance.
+//
+//   const { fonts, notes, problems } = await compileFonts(font, { format: 'otf' | 'ttf', tree, srcDir, only, masters, keepOverlaps, now })
+//   fonts: [{ fileName, bytes, target, glyphs }]
+//
+// Every table but CFF is written by src/export/tables.js. The CFF table is
+// built by opentype.js (src/vendor/opentype), loaded on first use.
+
+import { exportTargets, resolveTarget, exportAxes, skipExportGlyphs } from './sources.js';
+import { glyphOutline } from './outlines.js';
+import { makeHead, makeHhea, makeHmtx, makeMaxp, makeOS2, makeCmap, makeName, makePost, makeGlyfLoca, makeGPOS, otRound } from './tables.js';
+import { writeSfnt, readSfnt } from './sfnt.js';
+import { num } from '../store/plist.js';
+import { defaultMasterOf } from '../store/ufo.js';
+
+let opentype = null;
+async function loadOpentype() {
+  opentype ??= await import('../vendor/opentype/opentype.min.mjs');
+  return opentype;
+}
+
+const WIDTH_CLASSES = [[50, 1], [62.5, 2], [75, 3], [87.5, 4], [100, 5], [112.5, 6], [125, 7], [150, 8], [200, 9]];
+function widthClassOf(wdth) {
+  const v = Math.min(Math.max(wdth, 50), 200);
+  for (let i = 1; i < WIDTH_CLASSES.length; i++) {
+    const [x0, c0] = WIDTH_CLASSES[i - 1], [x1, c1] = WIDTH_CLASSES[i];
+    if (v <= x1) return otRound(c0 + ((v - x0) / (x1 - x0)) * (c1 - c0));
+  }
+  return 9;
+}
+
+const STYLE_MAP = ['regular', 'bold', 'italic', 'bold italic'];
+const titleCase = (s) => s.replace(/\b\w/g, (c) => c.toUpperCase());
+
+/** PostScript name: printable ASCII without spaces or []{}()<>/%, at most 63 characters. */
+export function postscriptName(s) {
+  return s.normalize('NFKD').replace(/[^\x21-\x7e]|[[\](){}<>/%]/g, '').slice(0, 63);
+}
+
+/** Font info resolved with ufo2ft's fallbacks (fontInfoData.py). */
+export function resolveInfo(font, target, resolved) {
+  const info = resolved.info;
+  const v = (k, fallback) => { const x = num(info[k]); return x == null ? fallback : x; };
+  const upm = font.unitsPerEm ?? 1000;
+  const m = resolved.metrics;
+  const ascender = m.ascender ?? otRound(upm * 0.8);
+  const descender = m.descender ?? -otRound(upm * 0.2);
+  const familyName = target.familyName ?? font.familyName ?? 'New Font';
+  const styleName = target.styleName ?? 'Regular';
+  const prefFamily = info.openTypeNamePreferredFamilyName ?? familyName;
+  const prefSub = info.openTypeNamePreferredSubfamilyName ?? styleName;
+  const styleMapStyle = (target.styleMapStyleName ?? (STYLE_MAP.includes(prefSub.trim().toLowerCase()) ? prefSub.trim().toLowerCase() : 'regular'));
+  const styleMapFamily = target.styleMapFamilyName ?? (STYLE_MAP.includes(prefSub.trim().toLowerCase()) ? prefFamily : `${prefFamily} ${prefSub}`).trim();
+  const typoLineGap = otRound(v('openTypeOS2TypoLineGap', Math.max(Math.trunc(upm * 1.2) - ascender + descender, 0)));
+  const versionMajor = v('versionMajor', 0), versionMinor = v('versionMinor', 0);
+  const psName = target.postscriptFontName ?? postscriptName(`${prefFamily}-${prefSub}`);
+  const version = `Version ${versionMajor}.${String(versionMinor).padStart(3, '0')}`;
+  const vendorID = String(info.openTypeOS2VendorID ?? '    ').padEnd(4, ' ').slice(0, 4);
+  const italicAngle = v('italicAngle', 0);
+  const xHeight = m.xHeight ?? otRound(upm * 0.5);
+  const underlineThickness = otRound(v('postscriptUnderlineThickness', upm * 0.05));
+  const tan = (deg) => Math.tan((-deg * Math.PI) / 180);
+  const subY = otRound(v('openTypeOS2SubscriptYOffset', upm * 0.075));
+  const supY = otRound(v('openTypeOS2SuperscriptYOffset', upm * 0.35));
+  const subX = otRound(v('openTypeOS2SubscriptXSize', upm * 0.65));
+  const subYS = otRound(v('openTypeOS2SubscriptYSize', upm * 0.6));
+  // Weight: the UFO's openTypeOS2WeightClass, else the user-space wght of this target, else 400.
+  const wght = target.userLocation?.wght;
+  const weightClass = target.kind === 'master' && info.openTypeOS2WeightClass != null ? v('openTypeOS2WeightClass')
+    : wght != null ? Math.max(1, Math.min(1000, otRound(wght))) : v('openTypeOS2WeightClass', 400);
+  // Width: the UFO's openTypeOS2WidthClass, else the user-space wdth mapped to the OS/2 classes
+  // (ufo2ft instantiator width_class_from_wdth_value: piecewise linear over the class percentages, rounded).
+  const wdth = target.userLocation?.wdth;
+  const widthClass = target.kind === 'master' && info.openTypeOS2WidthClass != null ? v('openTypeOS2WidthClass')
+    : wdth != null ? widthClassOf(wdth) : v('openTypeOS2WidthClass', 5);
+  const bit = (list) => (list ?? []).reduce((s, b) => s | (1 << b), 0);
+  let fsSelection = bit(info.openTypeOS2Selection);
+  fsSelection |= { regular: 1 << 6, bold: 1 << 5, italic: 1, 'bold italic': (1 << 5) | 1 }[styleMapStyle];
+  const macStyle = { regular: 0, bold: 1, italic: 2, 'bold italic': 3 }[styleMapStyle];
+  const fullName = `${prefFamily} ${prefSub}`;
+  const created = Date.parse(String(info.openTypeHeadCreated ?? '').replace(/^(\d+)\/(\d+)\/(\d+) /, '$1-$2-$3T') + 'Z');
+  return {
+    upm, familyName, styleName, psName, fullName, version,
+    fontRevision: Number(`${versionMajor}.${String(versionMinor).padStart(3, '0')}`),
+    flags: bit(info.openTypeHeadFlags ?? [0, 1]), lowestRecPPEM: v('openTypeHeadLowestRecPPEM', 6), macStyle,
+    created: Number.isFinite(created) ? created : null,
+    hheaAscender: otRound(v('openTypeHheaAscender', ascender + typoLineGap)),
+    hheaDescender: otRound(v('openTypeHheaDescender', descender)),
+    hheaLineGap: otRound(v('openTypeHheaLineGap', 0)),
+    caretSlopeRise: italicAngle ? otRound(1000) : 1, caretSlopeRun: italicAngle ? otRound(1000 * tan(italicAngle)) : 0,
+    weightClass, widthClass, fsType: bit(info.openTypeOS2Type ?? [2]),
+    subXSize: subX, subYSize: subYS, subYOffset: subY, subXOffset: otRound(v('openTypeOS2SubscriptXOffset', italicAngle ? -subY * tan(italicAngle) : 0)),
+    supXSize: otRound(v('openTypeOS2SuperscriptXSize', subX)), supYSize: otRound(v('openTypeOS2SuperscriptYSize', subYS)), supYOffset: supY,
+    supXOffset: otRound(v('openTypeOS2SuperscriptXOffset', italicAngle ? supY * tan(italicAngle) : 0)),
+    strikeoutSize: otRound(v('openTypeOS2StrikeoutSize', underlineThickness)),
+    strikeoutPosition: otRound(v('openTypeOS2StrikeoutPosition', xHeight ? xHeight * 0.6 : upm * 0.22)),
+    familyClass: ((info.openTypeOS2FamilyClass?.[0] ?? 0) << 8) + (info.openTypeOS2FamilyClass?.[1] ?? 0),
+    panose: (info.openTypeOS2Panose ?? [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]).map(Number),
+    unicodeRanges: info.openTypeOS2UnicodeRanges ? new Set(info.openTypeOS2UnicodeRanges) : null,
+    codePageRanges: info.openTypeOS2CodePageRanges ? new Set(info.openTypeOS2CodePageRanges) : null,
+    vendorID, fsSelection,
+    typoAscender: otRound(v('openTypeOS2TypoAscender', ascender)), typoDescender: otRound(v('openTypeOS2TypoDescender', descender)), typoLineGap,
+    winAscent: otRound(v('openTypeOS2WinAscent', ascender + typoLineGap)), winDescent: otRound(v('openTypeOS2WinDescent', Math.abs(descender))),
+    xHeight: otRound(xHeight), capHeight: otRound(m.capHeight ?? upm * 0.7),
+    italicAngle, underlinePosition: otRound(v('postscriptUnderlinePosition', upm * -0.075)), underlineThickness,
+    isFixedPitch: !!info.postscriptIsFixedPitch,
+    names: {
+      0: info.copyright, 1: styleMapFamily, 2: titleCase(styleMapStyle), 3: info.openTypeNameUniqueID ?? `${version.replace('Version ', '')};${vendorID};${psName}`,
+      4: fullName, 5: info.openTypeNameVersion ?? version, 6: psName, 7: info.trademark, 8: info.openTypeNameManufacturer, 9: info.openTypeNameDesigner,
+      10: info.openTypeNameDescription, 11: info.openTypeNameManufacturerURL, 12: info.openTypeNameDesignerURL, 13: info.openTypeNameLicense, 14: info.openTypeNameLicenseURL,
+      ...(prefFamily !== styleMapFamily ? { 16: prefFamily } : {}),
+      ...(prefSub !== titleCase(styleMapStyle) ? { 17: prefSub } : {}),
+    },
+  };
+}
+
+/** The .notdef ufo2ft draws when a UFO has none: a box as wide as half the em, 5% of the em thick. */
+function notdefLayer(upm, ascender, descender) {
+  const width = otRound(upm * 0.5), s = otRound(upm * 0.05);
+  const rect = (x0, y0, x1, y1, ccw) => {
+    const pts = ccw ? [[x0, y0], [x1, y0], [x1, y1], [x0, y1]] : [[x0, y0], [x0, y1], [x1, y1], [x1, y0]];
+    return { id: ccw ? 'po' : 'pi', closed: true, points: pts.map(([x, y], i) => ({ id: `n${ccw ? i : i + 4}`, kind: 'node', x, y })) };
+  };
+  return { glyph: '.notdef', masterId: 'export', width, paths: [rect(s, descender, width - s, ascender, true), rect(2 * s, descender + s, width - 2 * s, ascender - s, false)] };
+}
+
+/** One font's glyph list: .notdef first, skipped glyphs left out, outlines built for the flavour. */
+function buildGlyphs(font, resolved, flavor, { keepOverlaps, maxErr }, notes) {
+  const skip = skipExportGlyphs(font);
+  const order = Object.keys(font.glyphs).filter((n) => resolved.layers[n] && !skip.has(n));
+  const flat = { glyphs: Object.fromEntries(Object.entries(resolved.layers).map(([n, l]) => [n, { layers: { export: l } }])) };
+  if (!order.includes('.notdef')) {
+    const m = resolved.metrics, upm = font.unitsPerEm ?? 1000;
+    flat.glyphs['.notdef'] = { layers: { export: notdefLayer(upm, otRound(m.ascender ?? upm * 0.8), otRound(m.descender ?? -upm * 0.2)) } };
+    notes.add('A .notdef glyph (an empty box) was added, as fontmake does for a UFO without one.');
+  }
+  const names = ['.notdef', ...order.filter((n) => n !== '.notdef')];
+  const exported = new Set(names);
+  const gidOf = new Map(names.map((n, i) => [n, i]));
+  let open = 0, decomposedCount = 0;
+  const glyphs = names.map((name) => {
+    const layer = flat.glyphs[name].layers.export;
+    const o = glyphOutline(flat, name, { flavor, keepOverlaps, exported, maxErr });
+    if (layer.paths?.some((p) => !p.closed)) open++;
+    if (o.decomposed) decomposedCount++;
+    return { name, unicodes: name === '.notdef' ? [] : [...(font.glyphs[name]?.unicodes ?? [])], advance: Math.max(0, otRound(layer.width ?? 0)), ...o };
+  });
+  // TrueType composites: glyph ids, their bounds and maxp counts from the glyphs they place.
+  if (flavor === 'ttf') {
+    const byName = new Map(glyphs.map((g) => [g.name, g]));
+    const stats = (g, seen = new Set()) => {
+      if (g.stats) return g.stats;
+      if (!g.components) return (g.stats = { points: g.contours.reduce((s, c) => s + c.length, 0), contours: g.contours.length, depth: 0, pts: g.contours.flat() });
+      if (seen.has(g.name)) throw new Error(`Component loop at ${g.name}`);
+      seen.add(g.name);
+      const acc = { points: 0, contours: 0, depth: 0, pts: [] };
+      for (const c of g.components) {
+        const s = stats(byName.get(c.base), seen);
+        const [a, b, cc, d, dx, dy] = c.transform;
+        acc.points += s.points; acc.contours += s.contours; acc.depth = Math.max(acc.depth, s.depth + 1);
+        for (const p of s.pts) acc.pts.push({ x: otRound(a * p.x + cc * p.y + dx), y: otRound(b * p.x + d * p.y + dy) });
+      }
+      return (g.stats = acc);
+    };
+    for (const g of glyphs) {
+      const s = stats(g);
+      g.points = s.points; g.contourCount = s.contours; g.depth = s.depth;
+      if (g.components) {
+        g.components = g.components.map((c) => ({ gid: gidOf.get(c.base), transform: c.transform }));
+        g.bounds = s.pts.length ? s.pts.reduce((b, p) => ({ xMin: Math.min(b.xMin, p.x), yMin: Math.min(b.yMin, p.y), xMax: Math.max(b.xMax, p.x), yMax: Math.max(b.yMax, p.y) }), { xMin: Infinity, yMin: Infinity, xMax: -Infinity, yMax: -Infinity }) : null;
+      }
+    }
+  }
+  if (open) notes.add(`${open} glyph${open === 1 ? ' has' : 's have'} open paths, which are left out: fonts hold closed outlines only.`);
+  if (decomposedCount && flavor === 'cff') notes.add('Components are decomposed: CFF outlines have no components.');
+  if (skip.size) notes.add(`${[...skip].filter((n) => font.glyphs[n]).length} glyph${skip.size === 1 ? ' is' : 's are'} left out as public.skipExportGlyphs asks.`);
+  return { glyphs, gidOf };
+}
+
+async function cffTable(glyphs, info) {
+  const ot = await loadOpentype();
+  const otGlyphs = glyphs.map((g) => {
+    const path = new ot.Path();
+    for (const c of g.cubic ?? []) {
+      if (!c.length) continue;
+      path.moveTo(c[0].pts[0].x, c[0].pts[0].y);
+      for (const s of c) {
+        if (s.type === 'line') path.lineTo(s.pts[1].x, s.pts[1].y);
+        else path.curveTo(s.pts[1].x, s.pts[1].y, s.pts[2].x, s.pts[2].y, s.pts[3].x, s.pts[3].y);
+      }
+      path.close();
+    }
+    return new ot.Glyph({ name: g.name, unicodes: g.unicodes, unicode: g.unicodes[0], advanceWidth: g.advance, path });
+  });
+  const f = new ot.Font({
+    familyName: info.names[1], styleName: info.names[2], fullName: info.fullName, postScriptName: info.psName,
+    unitsPerEm: info.upm, ascender: info.typoAscender, descender: info.typoDescender, glyphs: otGlyphs,
+    version: info.names[5], copyright: info.names[0], trademark: info.names[7],
+  });
+  const { tables } = readSfnt(new Uint8Array(f.toArrayBuffer()));
+  return tables.get('CFF ');
+}
+
+function fontBBox(glyphs) {
+  const b = glyphs.filter((g) => g.bounds).map((g) => g.bounds);
+  if (!b.length) return { xMin: 0, yMin: 0, xMax: 0, yMax: 0 };
+  return { xMin: Math.min(...b.map((x) => x.xMin)), yMin: Math.min(...b.map((x) => x.yMin)), xMax: Math.max(...b.map((x) => x.xMax)), yMax: Math.max(...b.map((x) => x.yMax)) };
+}
+
+/** Kerning pairs by glyph id; zero pairs left out. */
+function kerningPairs(kerning, gidOf) {
+  const pairs = new Map();
+  let n = 0;
+  for (const [k, v] of kerning) {
+    const [a, b] = k.split(' ');
+    const val = otRound(v);
+    if (!val || !gidOf.has(a) || !gidOf.has(b)) continue;
+    const ga = gidOf.get(a);
+    if (!pairs.has(ga)) pairs.set(ga, new Map());
+    pairs.get(ga).set(gidOf.get(b), val);
+    n++;
+  }
+  return { pairs, n };
+}
+
+/** One font file for one target. */
+export async function compileTarget(font, target, { format, tree = null, srcDir = '', keepOverlaps = false, now = Date.now(), axes = exportAxes(font) } = {}) {
+  const flavor = format === 'otf' ? 'cff' : 'ttf';
+  const resolved = resolveTarget(font, target, { tree, srcDir, axes });
+  if (resolved.problems.length) {
+    const list = resolved.problems.slice(0, 5).map((p) => `${p.glyph} (${p.problem})`).join(', ');
+    throw new Error(`${target.styleName}: ${resolved.problems.length} glyph${resolved.problems.length === 1 ? ' is' : 's are'} not compatible between the masters it interpolates: ${list}${resolved.problems.length > 5 ? ' ...' : ''}`);
+  }
+  const notes = new Set();
+  const info = resolveInfo(font, target, resolved);
+  const maxErr = (font.unitsPerEm ?? 1000) / 1000;
+  const { glyphs, gidOf } = buildGlyphs(font, resolved, flavor, { keepOverlaps, maxErr }, notes);
+  const { pairs, n: kernPairs } = kerningPairs(resolved.kerning, gidOf);
+  const gpos = makeGPOS(pairs);
+  const headInfo = { ...info, created: info.created ?? now, modified: now };
+  const tables = {
+    'OS/2': makeOS2(info, glyphs, { maxContext: gpos ? 2 : 0 }),
+    cmap: makeCmap(glyphs),
+    hhea: makeHhea(info, glyphs),
+    hmtx: makeHmtx(glyphs),
+    maxp: makeMaxp(glyphs, flavor === 'ttf'),
+    name: makeName(info.names),
+    post: makePost(info, glyphs, flavor === 'ttf'),
+    ...(gpos ? { GPOS: gpos } : {}),
+  };
+  const bbox = fontBBox(glyphs);
+  if (flavor === 'cff') {
+    tables['CFF '] = await cffTable(glyphs, info);
+    tables.head = makeHead(headInfo, bbox, false);
+  } else {
+    const { glyf, loca, long } = makeGlyfLoca(glyphs, { overlaps: keepOverlaps });
+    Object.assign(tables, { glyf, loca, head: makeHead(headInfo, bbox, long) });
+  }
+  const bytes = writeSfnt(tables, flavor === 'cff' ? 'OTTO' : 'ttf');
+  return { fileName: `${info.psName}.${format}`, bytes, target: { kind: target.kind, styleName: target.styleName }, glyphs: glyphs.length, kernPairs, notes: [...notes] };
+}
+
+/**
+ * Fonts for every master and instance (or `only` one, by style name), with
+ * notes and the targets that could not be built.
+ */
+export async function compileFonts(font, { format, tree = null, srcDir = '', only = null, masters = false, keepOverlaps = false, now = Date.now() } = {}) {
+  if (format !== 'otf' && format !== 'ttf') throw new Error(`compileFonts: format is otf or ttf, not ${format}`);
+  const { axes, targets, problems } = exportTargets(font);
+  let chosen = masters ? targets.filter((t) => t.kind === 'master') : targets;
+  if (only) {
+    chosen = targets.filter((t) => t.styleName.toLowerCase() === String(only).toLowerCase());
+    if (!chosen.length) throw new Error(`export: no master or instance named "${only}". Fonts: ${targets.map((t) => t.styleName).join(', ')}`);
+  }
+  const fonts = [], failed = [], notes = new Set(problems);
+  for (const t of chosen) {
+    try {
+      const f = await compileTarget(font, t, { format, tree, srcDir, keepOverlaps, now, axes });
+      f.notes.forEach((n) => notes.add(n));
+      fonts.push(f);
+    } catch (err) {
+      failed.push({ font: t.styleName, reason: err.message });
+    }
+  }
+  notes.add(keepOverlaps ? 'Overlapping contours are kept.' : 'Overlapping contours are merged (overlap removal), as fontmake does for static fonts.');
+  notes.add('features.fea is not compiled: kerning is built from kerning.plist and groups.plist; other OpenType features are left out.');
+  if (format === 'ttf') notes.add('Curves are converted to quadratics within 0.001 em (1 unit at 1000 units per em), and the fonts carry no hinting.');
+  const def = defaultMasterOf(font);
+  return { fonts, failed, notes: [...notes], defaultMaster: def?.name };
+}
