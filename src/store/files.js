@@ -102,9 +102,9 @@ export function createFileService({ store, session, download = () => {}, now = (
   }
 
   /** Load an opened project into the session. Returns a summary with the open report. */
-  async function opened({ font, report, unknownWords = null, projectId: id }, how, { linkedTo = null } = {}) {
+  async function opened({ font, report, unknownWords = null, skills = [], projectId: id }, how, { linkedTo = null } = {}) {
     ensureGlyphIds(font);
-    session.loadFont(font, { unknownWords });
+    session.loadFont(font, { unknownWords, skills });
     savedRev = session.font.rev;
     linked = linkedTo;
     sessionId = null;
@@ -112,7 +112,11 @@ export function createFileService({ store, session, download = () => {}, now = (
     if (report.recovered) notes.push(`an interrupted save was ${report.recovered}`);
     if (report.assignedIds) notes.push(`${report.assignedIds} point ids assigned`);
     if (report.readOnly) notes.push('read-only');
-    const out = { opened: font.familyName, projectId: id, from: how, glyphs: Object.keys(font.glyphs).length, masters: font.masters.map((m) => m.name), notes, problems: report.problems };
+    const set = session.skills;
+    const own = set?.list().filter((k) => k.source === 'project').map((k) => k.name) ?? [];
+    if (own.length) notes.push(`${own.length} project skill${own.length === 1 ? '' : 's'}: ${own.join(', ')}`);
+    const problems = [...report.problems, ...(set ? [...set.problems, ...set.warnings].map((p) => ({ file: p.split(':')[0], problem: p })) : [])];
+    const out = { opened: font.familyName, projectId: id, from: how, glyphs: Object.keys(font.glyphs).length, masters: font.masters.map((m) => m.name), notes, problems };
     for (const fn of hooks.afterOpen) await fn(out, { font, report, projectId: id });
     return out;
   }

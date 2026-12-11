@@ -41,7 +41,8 @@ async function runCall(session, call) {
   if (typeof call === 'string') return runCommand(session, call);
   const r = await modelTools.dispatch(session, call.tool, call.input ?? {});
   if (r.isError) throw new Error(r.content);
-  return JSON.parse(r.content);
+  // Most tools return JSON; the skill tool returns its text as is.
+  try { return JSON.parse(r.content); } catch { return { text: r.content }; }
 }
 
 export { locate, runCall };

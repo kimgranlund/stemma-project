@@ -35,8 +35,9 @@ import { treatments, liveLayer, treatmentEnv, treatmentDefaults, targetId } from
 import { compileSkeleton, SKELETONS, SKELETON_FORMAT } from '../draw/index.js';
 import { createModelTools } from './modelTools.js';
 import { glyphNameFor, codePointForName } from '../core/unicode.js';
+import { skillsFor, skillText } from '../skills/index.js';
 
-export function createSession({ font, pool = null, glyph, master, unknownWords = null } = {}) {
+export function createSession({ font, pool = null, glyph, master, unknownWords = null, skills = [] } = {}) {
   const s = {
     font,
     pool,
@@ -58,7 +59,9 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
     allMasters: settingsOf(font).font.moveInAllMasters, // opt-in mode: canvas gestures edit every master at once
     // Words the vocabulary did not know, with the request each came from. Kept in .stemma/vocab/unknown.json.
     words: unknownWords && typeof unknownWords.add === 'function' ? unknownWords : createWordQueue(unknownWords, { vocab }),
+    skills: null, // the built-in skills with the project's own (.stemma/skills/*.md) over them; set below
   };
+  s.skills = skillsFor({ project: skills, words: s.words });
   let setCounter = 0, proposalCounter = 0;
   const listeners = new Set();
   const emit = (why) => { for (const fn of listeners) fn(why); };
@@ -701,6 +704,27 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
       }
     },
 
+    /**
+     * Skills (src/skills): with a name, the skill's text (steps, rules, the tools it allows);
+     * with a query, the skills that match it; with neither, every skill. Read-only. The chat
+     * makes a loaded skill active for the rest of the request (src/agent/chat.js).
+     */
+    skill(name, { query } = {}) {
+      const set = s.skills;
+      if (name) {
+        const k = set.get(name);
+        if (!k) {
+          const near = set.match(String(name).replace(/-/g, ' ')).slice(0, 3).map((x) => x.name);
+          throw new Error(`No skill called "${name}".${near.length ? ` Did you mean ${near.join(', ')}?` : ''} Skills: ${set.list().map((x) => x.name).join(', ') || 'none'}.`);
+        }
+        return skillText(k);
+      }
+      const list = query ? set.match(query) : set.list();
+      const out = { count: list.length, skills: list.map(({ name: n, description, tags, triggers, tools: tl, ops, effect, source, overrides }) => ({ name: n, description, tags, triggers, tools: tl, ...(ops.length ? { ops } : {}), effect, source, ...(overrides ? { overrides } : {}) })) };
+      if (!query && (set.problems.length || set.warnings.length)) out.problems = [...set.problems, ...set.warnings];
+      return out;
+    },
+
     /** Operations, vocabulary terms and the glossary. Read-only. */
     describe(name) {
       if (!name) return { operations: registry.list().map((o) => `${o.namespace}.${o.name}: ${o.summary}`), tools: modelToolDocs().map((d) => d.name), more: 'describe(<tool>) explains a tool; describe("skeleton") the format draw takes.' };
@@ -878,9 +902,10 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
       return { label, note, count: c.total };
     },
     /** Replace the font with one opened from a file. Clears undo, proposals, sets and selection; the unknown-word queue becomes the project's. */
-    loadFont(font, { glyph, unknownWords = null } = {}) {
+    loadFont(font, { glyph, unknownWords = null, skills = [] } = {}) {
       s.font = font;
       s.words = createWordQueue(unknownWords, { vocab });
+      s.skills = skillsFor({ project: skills, words: s.words });
       s.glyph = glyph && font.glyphs[glyph] ? glyph : Object.keys(font.glyphs)[0];
       s.master = font.masters[0].id;
       s.selection.clear(); s.sets.clear(); s.proposals.clear(); s.exports.clear();
@@ -891,6 +916,8 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
     },
     /** The unknown-word queue (src/vocab/queue.js): note(request), add(word), open(), toJSON(). */
     get words() { return s.words; },
+    /** The skill set (src/skills/skill.js): list(), get(name), catalog(), match(text), problems. */
+    get skills() { return s.skills; },
     /** Hold an export for the person to accept; returns its $p id (shared with edit proposals). */
     holdExport(data) {
       const id = `$p${++proposalCounter}`;

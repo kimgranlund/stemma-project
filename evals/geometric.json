@@ -3024,6 +3024,85 @@
    ]
   },
   {
+   "id": "skill-ink-traps",
+   "category": "skill",
+   "request": "Use the ink-traps skill on the n.",
+   "calls": [
+    {
+     "tool": "skill",
+     "input": {
+      "name": "ink-traps"
+     }
+    },
+    "apply inkTrap @current / all >> corner[concave][sharp]"
+   ],
+   "expect": [
+    {
+     "treatment": "n/Light",
+     "type": "inkTrap",
+     "count": 1,
+     "target": "n19"
+    },
+    {
+     "treatment": "n/Bold",
+     "type": "inkTrap",
+     "count": 1,
+     "target": "n19"
+    }
+   ]
+  },
+  {
+   "id": "skill-text",
+   "category": "skill",
+   "request": "How does the ink-traps skill work?",
+   "calls": [
+    {
+     "tool": "skill",
+     "input": {
+      "name": "ink-traps"
+     }
+    }
+   ],
+   "expect": [
+    {
+     "result": "text",
+     "matches": "Tools while this skill is active: context, find, inspect, apply, check"
+    }
+   ]
+  },
+  {
+   "id": "skill-match",
+   "category": "skill",
+   "request": "Is there a skill for ink-bleed wells?",
+   "calls": [
+    "skills ink-bleed wells"
+   ],
+   "expect": [
+    {
+     "result": "skills.0.name",
+     "equals": "ink-traps"
+    }
+   ]
+  },
+  {
+   "id": "skill-unknown",
+   "category": "teaching",
+   "request": "Use the inktrap skill.",
+   "calls": [
+    {
+     "tool": "skill",
+     "input": {
+      "name": "inktrap"
+     }
+    }
+   ],
+   "expect": [
+    {
+     "error": "No skill called \"inktrap\"\\. Did you mean ink-traps\\?"
+    }
+   ]
+  },
+  {
    "id": "referents-no-selection",
    "category": "context",
    "request": "With nothing selected, \"these\" means the letters in view and \"this\" the one being edited.",
