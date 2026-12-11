@@ -11,6 +11,8 @@ import { subFS, createMemoryFS } from './fs.js';
 import { loadProject, saveProject, exportTree, findProjectRoot, findSources, ensureGlyphIds } from './project.js';
 import { zipTree, unzipTree } from './zip.js';
 import { join, dirname, hashBytes, toText, ulid, safeName } from './paths.js';
+import { glyphsToUFO } from './glyphs/toUFO.js';
+import { fontToGlyphs } from './glyphs/toGlyphs.js';
 
 export function createProjectStore(rootFS) {
   const projectFS = (id) => subFS(rootFS, `projects/${id}`);
@@ -37,7 +39,10 @@ export function createProjectStore(rootFS) {
       const { font, report } = await loadProject(fs);
       return { projectId: id, font, report };
     }
-    if (!findSources(paths)) throw new Error('No stemma.json, designspace or UFO found.');
+    if (!findSources(paths)) {
+      if (paths.some((p) => /\.glyphspackage(\/|$)/i.test(p) || /(^|\/)order\.plist$/.test(p))) throw new Error('This is a .glyphspackage folder. Stemma imports single .glyphs files for now: in Glyphs 3, use File > Save As and pick the .glyphs format, then import that file.');
+      throw new Error('No stemma.json, designspace or UFO found.');
+    }
     // Plain UFO sources: copy the sources folder into Name.stemma/sources/ as it is (so
     // background layers and other files come along), then save the project around it.
     const { font, report } = await loadProject(createMemoryFS(tree));
@@ -79,19 +84,35 @@ export function createProjectStore(rootFS) {
     },
 
     /** Save a font. A font with no project id becomes a new project. */
-    async save({ font, history = [], sessionId = null }) {
+    async save({ font, history = [], sessionId = null, now = Date.now(), extraFiles, removeFiles }) {
       let id = font.project?.manifest?.id;
       if (!id) {
         id = ulid();
         font = { ...font, project: { ...(font.project ?? {}), dir: null, manifest: { ...(font.project?.manifest ?? {}), id } } };
       }
-      const r = await saveProject(projectFS(id), font, { history, sessionId });
+      const r = await saveProject(projectFS(id), font, { history, sessionId, now, extraFiles, removeFiles });
       return { projectId: id, root: r.root, written: r.written, removed: r.removed, unchanged: r.unchanged, manifest: r.manifest, glyphIds: r.glyphIds };
     },
 
     async load({ projectId }) {
       if (!(await exists(projectId))) throw new Error(`No project ${projectId} in this browser.`);
       return { projectId, ...(await loadProject(projectFS(projectId))) };
+    },
+
+    /**
+     * Text files of a saved project, by folder or by path, relative to the project
+     * folder: readFiles({ projectId, prefix: 'history/checkpoints/' }) or
+     * readFiles({ projectId, paths: ['objects/ab/cd….glif'] }). Returns [[path, text]].
+     */
+    async readFiles({ projectId, prefix = null, paths = null }) {
+      const fs = projectFS(projectId);
+      const all = await fs.list();
+      const root = findProjectRoot(all);
+      const strip = (p) => (root ? p.slice(root.length + 1) : p);
+      const wanted = paths ? paths.map((p) => join(root, p)) : all.filter((p) => strip(p).startsWith(prefix ?? ''));
+      const out = [];
+      for (const p of wanted) { const t = toText(await fs.read(p)); if (t != null) out.push([strip(p), t]); }
+      return out;
     },
 
     async remove({ projectId }) { await trash(projectId); return { trashed: projectId }; },
@@ -104,6 +125,45 @@ export function createProjectStore(rootFS) {
     },
 
     async importZip({ bytes }) { return importTree(await unzipTree(bytes)); },
+
+    /** A Glyphs 3 .glyphs file becomes a new project: converted to UFOs, then opened like a UFO folder. */
+    async importGlyphs({ bytes, fileName = 'Font.glyphs' }) {
+      const { tree, report } = glyphsToUFO(toText(bytes), { fileName });
+      const r = await importTree(new Map([...tree].map(([p, t]) => [join('sources', p), t])));
+      const skipped = Object.entries(report.notImported);
+      if (skipped.length) r.report.problems.push({ file: fileName, problem: `not imported from Glyphs: ${skipped.map(([k, n]) => `${k}${n > 1 ? ` (${n})` : ''}`).join(', ')}`, fix: 'Keep the .glyphs file for these; Stemma does not read them yet.' });
+      r.report.notImported = report.notImported;
+      return r;
+    },
+
+    /**
+     * A file to hand to the person, built from the saved project:
+     *   zip     the .stemma folder as a .stemma.zip (cache/ left out)
+     *   ufo     the designspace and its UFOs only, as Family-ufo.zip, for fontmake and other UFO tools
+     *   glyphs  a Glyphs 3 .glyphs file (src/store/glyphs/toGlyphs.js)
+     * Returns { bytes, fileName, files }.
+     */
+    async exportFile({ projectId, format = 'zip' }) {
+      if (format === 'zip') { const r = await this.exportZip({ projectId }); return { ...r, files: null }; }
+      const fs = projectFS(projectId);
+      const tree = await exportTree(fs);
+      const root = findProjectRoot([...tree.keys()]);
+      const manifest = JSON.parse(toText(tree.get(join(root, 'stemma.json'))));
+      const dsPath = join(root, manifest.sources.designspace);
+      const srcDir = dirname(dsPath);
+      const name = (root ?? projectId).replace(/\.stemma$/, '');
+      if (format === 'ufo') {
+        const out = new Map();
+        for (const [p, d] of tree) if (p.startsWith(srcDir + '/')) out.set(join(`${name}-ufo`, p.slice(srcDir.length + 1)), d);
+        return { bytes: await zipTree(out), fileName: `${name}-ufo.zip`, files: out.size };
+      }
+      if (format === 'glyphs') {
+        const { font } = await loadProject(fs);
+        const { text, notes } = fontToGlyphs(font, tree, srcDir);
+        return { bytes: new TextEncoder().encode(text), fileName: `${name}.glyphs`, files: null, notes };
+      }
+      throw new Error(`export: unknown format ${format}. Formats: zip, ufo, glyphs`);
+    },
 
     /**
      * Files from a folder the person picked (webkitdirectory or a directory handle read on the main thread).
@@ -150,8 +210,17 @@ export function createProjectStore(rootFS) {
         conflicts.push(p);
         if (last[p]) next[p] = last[p];
       }
+      // Files Stemma removed since the last sync (a closed proposal, a deleted glyph) go from disk too,
+      // unless they changed there since.
+      const removed = [];
+      for (const [p, h] of Object.entries(last)) {
+        if (p in next || tree.has(root ? join(root, p) : p)) continue;
+        const disk = await linkedFS.read(p);
+        if (disk == null) continue;
+        if (hashBytes(disk) === h) { await linkedFS.remove(p); removed.push(p); } else { conflicts.push(p); next[p] = h; }
+      }
       await fs.write(stateFile, JSON.stringify(next));
-      return { written, conflicts, skipped };
+      return { written, conflicts, skipped, removed };
     },
 
     ensureGlyphIds,

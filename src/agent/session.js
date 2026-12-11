@@ -44,6 +44,7 @@ export function createSession({ font, pool = null, glyph, master } = {}) {
     agentSelection: false,
     sets: new Map(),
     proposals: new Map(),
+    exports: new Map(), // export proposals ($p ids too): files the person accepts; see src/store/files.js
     undoStack: [],
     redoStack: [],
     log: [],
@@ -174,7 +175,10 @@ export function createSession({ font, pool = null, glyph, master } = {}) {
         master: masterName(s.master),
         selection: [...s.selection],
         sets: Object.fromEntries([...s.sets].map(([k, v]) => [k, v.count])),
-        proposals: [...s.proposals.values()].map((p) => ({ id: p.id, why: p.why, glyphs: Object.keys(p.after) })),
+        proposals: [
+          ...[...s.proposals.values()].map((p) => ({ id: p.id, why: p.why, glyphs: Object.keys(p.after) })),
+          ...[...s.exports.values()].map((p) => ({ id: p.id, why: p.why, export: p.format })),
+        ],
         canUndo: s.undoStack.length > 0,
       };
     },
@@ -271,6 +275,8 @@ export function createSession({ font, pool = null, glyph, master } = {}) {
       const proposal = {
         id, why: why || describeSteps(steps), steps: normalized, master: m, allMasters, defaultGlyph,
         hasFontOps: normalized.some((st) => registry.get(st.op).scope === 'font'),
+        // A restore puts back stored coordinates as they were: rounding would change them.
+        exact: normalized.every((st) => st.op === 'restoreGlyphs'),
         before, after, order: Object.keys(r.font.glyphs), created: r.created, renamed: r.renamed,
         warnings: summarizeWarnings(warnings), fontRev: s.font.rev,
       };
@@ -450,6 +456,13 @@ export function createSession({ font, pool = null, glyph, master } = {}) {
 
     /** Accept a proposal (whole or by glyph), or reject it. Changes the font. */
     commit(id, { reject = false, glyphs, exceptGlyphs } = {}) {
+      if (id && s.exports.has(id)) {
+        if (!reject) throw new Error(`${id} is an export. The person accepts it with the Accept button or the command "accept ${id}"; commit cannot write files.`);
+        s.exports.delete(id);
+        s.log.push({ tool: 'commit', proposal: id, rejected: true });
+        emit('commit');
+        return { rejected: id };
+      }
       const p = s.proposals.get(id ?? [...s.proposals.keys()].pop());
       if (!p) throw new Error(`No open proposal ${id ?? ''}`.trim());
       s.proposals.delete(p.id);
@@ -483,7 +496,7 @@ export function createSession({ font, pool = null, glyph, master } = {}) {
         const now = s.font.glyphs[name];
         let next = name in after ? after[name] : now;
         if (next === now) continue;
-        if (next) next = finish(now ?? s.font.glyphs[renamedFrom[name]], next);
+        if (next && !p.exact) next = finish(now ?? s.font.glyphs[renamedFrom[name]], next);
         entry.glyphs[name] = { before: now, after: next };
         changes[name] = next;
       }
@@ -525,6 +538,28 @@ export function createSession({ font, pool = null, glyph, master } = {}) {
         return { [action]: entry.label };
       }
       return { undo: s.undoStack.map((e) => e.label), redo: s.redoStack.map((e) => e.label) };
+    },
+
+    /**
+     * The project's files, through the files service the page or a test attached:
+     * { action: save | list | open | export | checkpoint | checkpoints | restore, ... }.
+     * An export from here is always a proposal; only the person accepts it.
+     */
+    async project({ action, project, discard, format = 'zip', name, why } = {}) {
+      const f = api.files;
+      if (!f) throw new Error('project: no project store is attached to this session.');
+      // Dropping unsaved changes cannot be undone, so it is the person's step, like accepting an export.
+      if (discard) throw new Error(`project: the agent cannot drop unsaved changes. Save first (action save), or ask the person to run "open ${project ?? 'NAME'} --discard".`);
+      switch (action) {
+        case 'save': return f.save();
+        case 'list': return f.list();
+        case 'open': return f.open({ project });
+        case 'export': return f.export({ format, propose: true });
+        case 'checkpoint': return f.checkpoint({ name, why });
+        case 'checkpoints': return f.checkpoints();
+        case 'restore': return f.restore({ checkpoint: name });
+        default: throw new Error(`project: action is save, list, open, export, checkpoint, checkpoints or restore, not ${action}`);
+      }
     },
 
     /** Operations, vocabulary terms and the glossary. Read-only. */
@@ -647,7 +682,7 @@ export function createSession({ font, pool = null, glyph, master } = {}) {
     setAllMasters(on) { s.allMasters = !!on; emit('mode'); },
   };
 
-  return {
+  const api = {
     state: s,
     tools,
     canvas,
@@ -664,15 +699,28 @@ export function createSession({ font, pool = null, glyph, master } = {}) {
       s.font = font;
       s.glyph = glyph && font.glyphs[glyph] ? glyph : Object.keys(font.glyphs)[0];
       s.master = font.masters[0].id;
-      s.selection.clear(); s.sets.clear(); s.proposals.clear();
+      s.selection.clear(); s.sets.clear(); s.proposals.clear(); s.exports.clear();
       s.undoStack = []; s.redoStack = []; s.preview = null; s.highlight = null;
       s.allMasters = settingsOf(font).font.moveInAllMasters;
       s.log.push({ tool: 'open', font: font.familyName });
       emit('font');
     },
+    /** Hold an export for the person to accept; returns its $p id (shared with edit proposals). */
+    holdExport(data) {
+      const id = `$p${++proposalCounter}`;
+      s.exports.set(id, { id, kind: 'export', ...data });
+      s.log.push({ tool: 'export', proposal: id, format: data.format });
+      emit('proposal');
+      return id;
+    },
+    /** Tell listeners something changed outside the tools (an export was written). */
+    notify(why) { emit(why); },
+    /** The files service (save, open, export), attached by the page or a test. */
+    files: null,
     /** Record where the font is saved (project id and folder) without touching history. */
     setProject(project) { s.font = { ...s.font, project }; },
   };
+  return api;
 }
 
 function fmtLength(v) {

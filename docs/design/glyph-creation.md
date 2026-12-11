@@ -97,6 +97,8 @@ The starter set is H I L T E F K V A X Y Z N O and l i v x z k o n h. For any ot
 - **Skeletons are data, and their arithmetic is parsed, never run (11 December 2026).** The agent can pass a skeleton for any letter without being able to run code.
 - **A path is a counter only when all of it lies inside another (11 December 2026).** Strokes overlap where they meet, so a K's leg starts inside its arm; reading that as a counter flagged a wrong direction on every overlapping stroke.
 - **Decomposing a mirrored component reverses its paths (11 December 2026)**, keeping each start node, so outer contours stay counter-clockwise. Component offsets are rounded on commit by the same rule as points.
+- **A letter's width comes from n or H only (11 December 2026).** The width factor was read from the first stem letter found, so with l or i drawn and n being redrawn, a new n came out as narrow as a stem. It is now read from n, h or u (H or N for capitals), else borrowed from the other case and reported. Found in review of PR 17.
+- **Mirroring is judged on the composed transform (11 December 2026).** A component path is reversed on decompose when an odd number of the transforms that place it mirror it, so a mirrored component nested in an unmirrored one comes out counter-clockwise, and two mirrors cancel.
 - **Names outside ASCII and Latin-1 are `uniXXXX` (11 December 2026).** `createGlyph` with ń names the glyph `uni0144`, not `nacute`, because the name table covers only what was checked against AGLFN. Pass `name` to choose another.
 - **Shapes are all or nothing across masters (11 December 2026).** Other structural operations skip a master where they fail, with a warning; a shape that skipped a master would leave the masters incompatible, so it fails instead.
 

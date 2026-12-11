@@ -1,0 +1,301 @@
+// The files service: save, open and export, shared by the header, the CLI and
+// the agent. It owns the save state (which undo steps are already in
+// history/index.jsonl, the session id, the revision last saved, the linked
+// folder), so a CLI "save" and a header Save never write the same history twice.
+//
+//   const files = createFileService({ store, session, download });
+//   await files.save();                          save to this browser (and the linked folder)
+//   await files.list();                          projects saved in this browser
+//   await files.open({ project: 'Atlas' });      by name or id; refuses unsaved changes unless discard: true
+//   await files.export({ format: 'glyphs' });    a proposal when alwaysPropose lists export, else the file
+//   await files.accept('$p3');                   the person accepts an export: the file is written
+//   await files.checkpoint({ name: 'before serifs' });   save, and snapshot every glyph
+//   await files.checkpoints();  await files.restore({ checkpoint: 'before serifs' });
+//
+// Open edit proposals are saved in proposals/ and rebuilt from their steps on open.
+//
+// `store` is a project store (createProjectStore) or the page's store client;
+// both take and return plain data. `download(bytes, fileName)` hands a file to
+// the person: a browser download in the page, a callback in tests.
+
+import { settingsOf } from '../core/model.js';
+import { ensureGlyphIds } from './project.js';
+import { makeCheckpoint, planRestore, proposalRecord, proposalPath, snapshotGlyph } from './checkpoints.js';
+import { ulid } from './paths.js';
+
+export const EXPORT_FORMATS = Object.freeze({
+  zip: { label: '.stemma.zip', summary: 'the whole project folder as one file (cache left out); opens in Stemma' },
+  ufo: { label: 'UFO zip', summary: 'the designspace and one UFO 3 per master, for fontmake, RoboFont, FontLab or Glyphs (via glyphsLib)' },
+  glyphs: { label: '.glyphs (Glyphs 3)', summary: 'one Glyphs 3 file with every master; live treatments are drawn in; Stemma ids, anatomy tags and background layers stay behind' },
+});
+
+export function createFileService({ store, session, download = () => {}, now = () => Date.now(), newSessionId = () => globalThis.crypto.randomUUID().slice(0, 8) }) {
+  const savedEntries = new WeakSet(); // undo entries already written to history
+  let sessionId = null;
+  let savedRev = null;
+  let linked = null; // { handle, name }
+  const hooks = { beforeSave: [], afterOpen: [] }; // parts B and C extend save and open
+
+  const projectId = () => session.font.project?.manifest?.id ?? null;
+
+  /** Changes since the last save or open. */
+  function dirty() {
+    return savedRev === null ? session.state.undoStack.length > 0 : session.font.rev !== savedRev;
+  }
+
+  /** Undo entries not yet in history/index.jsonl, as history lines. */
+  function pendingHistory() {
+    const out = [];
+    for (const e of session.state.undoStack) {
+      if (savedEntries.has(e)) continue;
+      const masters = new Set();
+      for (const { before, after } of Object.values(e.glyphs)) {
+        for (const m of Object.keys(after?.layers ?? before?.layers ?? {})) if (before?.layers[m] !== after?.layers[m]) masters.add(m);
+      }
+      out.push({ entry: e, line: { why: e.label, glyphs: Object.keys(e.glyphs), masters: [...masters], outcome: 'applied' } });
+    }
+    return out;
+  }
+
+  /** Save to the browser store, then sync the linked folder. extra: { extraFiles, removeFiles } from parts B and C. */
+  async function save({ extraFiles = {}, removeFiles = [] } = {}) {
+    ensureGlyphIds(session.font);
+    const pending = pendingHistory();
+    sessionId ??= newSessionId();
+    const extra = { extraFiles: { ...extraFiles }, removeFiles: [...removeFiles] };
+    for (const fn of hooks.beforeSave) await fn(extra);
+    const r = await store.save({ font: session.font, history: pending.map((p) => p.line), sessionId, now: now(), ...extra });
+    for (const p of pending) savedEntries.add(p.entry);
+    session.setProject({ ...(session.font.project ?? {}), dir: r.root, manifest: r.manifest });
+    savedRev = session.font.rev;
+    const out = { saved: r.root, projectId: r.projectId, filesChanged: r.written.length, history: pending.length };
+    if (linked) {
+      const s = await store.syncLinked({ projectId: r.projectId, handle: linked.handle });
+      out.linked = linked.name;
+      out.synced = s.written.length;
+      if (s.conflicts.length) out.conflicts = s.conflicts;
+    }
+    if (store.persisted && !(await store.persisted())) out.notice = 'The browser has not agreed to keep this data; download a zip to be safe.';
+    return out;
+  }
+
+  /** Projects saved in this browser: [{ id, name, current }]. */
+  async function list() {
+    return (await store.list()).map((p) => ({ id: p.id, name: p.name, current: p.id === projectId() }));
+  }
+
+  function refuseUnsaved(discard, what) {
+    if (dirty() && !discard) throw new Error(`There are unsaved changes. Save first (save), or ${what} with --discard to drop them.`);
+  }
+
+  /** Load an opened project into the session. Returns a summary with the open report. */
+  async function opened({ font, report, projectId: id }, how, { linkedTo = null } = {}) {
+    ensureGlyphIds(font);
+    session.loadFont(font);
+    savedRev = session.font.rev;
+    linked = linkedTo;
+    sessionId = null;
+    const notes = [];
+    if (report.recovered) notes.push(`an interrupted save was ${report.recovered}`);
+    if (report.assignedIds) notes.push(`${report.assignedIds} point ids assigned`);
+    if (report.readOnly) notes.push('read-only');
+    const out = { opened: font.familyName, projectId: id, from: how, glyphs: Object.keys(font.glyphs).length, masters: font.masters.map((m) => m.name), notes, problems: report.problems };
+    for (const fn of hooks.afterOpen) await fn(out, { font, report, projectId: id });
+    return out;
+  }
+
+  /** Open a project saved in this browser, by id or name. */
+  async function open({ project, discard = false } = {}) {
+    const all = await store.list();
+    if (!project) throw new Error(`open: name a project. Saved here: ${all.map((p) => `${p.name} (${p.id})`).join(', ') || 'none'}`);
+    let hits = all.filter((p) => p.id === project);
+    if (!hits.length) hits = all.filter((p) => p.name.toLowerCase() === String(project).toLowerCase());
+    if (!hits.length) throw new Error(`open: no project "${project}" in this browser. Saved here: ${all.map((p) => `${p.name} (${p.id})`).join(', ') || 'none'}`);
+    if (hits.length > 1) throw new Error(`open: ${hits.length} projects are called "${project}"; give the id: ${hits.map((p) => p.id).join(', ')}`);
+    refuseUnsaved(discard, `open ${project}`);
+    return opened(await store.load({ projectId: hits[0].id }), 'this browser');
+  }
+
+  /** Files from a picked folder. A picked .stemma folder with a handle stays linked. */
+  async function openFiles({ files, handle = null, name = null, discard = false }) {
+    refuseUnsaved(discard, 'open');
+    const isProject = !!handle && files.some(([p]) => p === 'stemma.json');
+    const r = await store.importFiles({ files, linked: isProject });
+    const linkedTo = isProject ? { handle, name: name ?? handle.name } : null;
+    return opened(r, `${name ?? 'a folder'}${linkedTo ? ' (linked)' : ' (copied into a new project)'}`, { linkedTo });
+  }
+
+  /** A Glyphs 3 .glyphs file, converted into a new project. */
+  async function openGlyphs({ bytes, name = 'Font.glyphs', discard = false }) {
+    refuseUnsaved(discard, 'open');
+    const r = await opened(await store.importGlyphs({ bytes, fileName: name }), name);
+    return r;
+  }
+
+  async function openZip({ bytes, name = 'a zip', discard = false }) {
+    refuseUnsaved(discard, 'open');
+    return opened(await store.importZip({ bytes }), name);
+  }
+
+  /** Keep a folder on disk in sync on every save (Chromium). */
+  async function link(handle, name = handle.name) {
+    linked = { handle, name };
+    return save();
+  }
+
+  // ---------------------------------------------------------------- export
+
+  const formats = { ...EXPORT_FORMATS };
+
+  function exportSummary(format) {
+    const f = formats[format];
+    if (!f) throw new Error(`export: unknown format "${format}". Formats: ${Object.keys(formats).join(', ')}. Font binaries (OTF, TTF) are not built yet.`);
+    const font = session.font;
+    const notes = [];
+    const live = Object.values(font.glyphs).filter((g) => Object.values(g.layers).some((l) => l.treatments?.length)).length;
+    if (live && format === 'ufo') notes.push(`${live} glyph${live === 1 ? ' has' : 's have'} live treatments; the UFOs keep the base outline and the treatment stack in com.stemma.treatments, so other tools do not draw them. Bake them first to export the treated outline.`);
+    if (f.notes) notes.push(...f.notes(font));
+    return { format, label: f.label, contents: f.summary, glyphs: Object.keys(font.glyphs).length, masters: font.masters.map((m) => m.name), notes };
+  }
+
+  /** Save if needed, build the file, hand it to the person. */
+  async function writeExport(format) {
+    if (!projectId() || dirty()) await save();
+    const { bytes, fileName, files, notes } = await store.exportFile({ projectId: projectId(), format });
+    await download(bytes, fileName);
+    session.state.log.push({ tool: 'export', format, fileName });
+    return { exported: fileName, format, bytes: bytes.length, ...(files != null ? { files } : {}), ...(notes?.length ? { written: notes } : {}) };
+  }
+
+  /**
+   * Export the font. When the font's alwaysPropose lists export (the default),
+   * or propose is set, nothing is written: an export proposal is held for the
+   * person to accept. direct: true is the person's own click in the header.
+   */
+  async function exportFont({ format = 'zip', propose = false, direct = false } = {}) {
+    const summary = exportSummary(format);
+    const always = settingsOf(session.font).agent.alwaysPropose.includes('export');
+    if (!direct && (propose || always)) {
+      const id = session.holdExport({ format, summary, why: `Export ${summary.label}` });
+      return { proposal: id, reason: always ? 'export always asks for review' : 'asked to propose', ...summary, accept: `The person accepts it: accept ${id}` };
+    }
+    return { ...summary, ...(await writeExport(format)) };
+  }
+
+  /** The person accepts an export proposal: the file is written. */
+  async function accept(id) {
+    const p = session.state.exports.get(id);
+    if (!p) throw new Error(`No open export ${id}`);
+    session.state.exports.delete(id);
+    const r = await writeExport(p.format);
+    session.state.log.push({ tool: 'commit', proposal: id, accepted: [r.exported] });
+    session.notify('commit');
+    return { accepted: id, ...r };
+  }
+
+  // ---------------------------------------------------------------- saved proposals
+
+  const knownProposalFiles = new Set(); // proposal files this session wrote or opened
+
+  hooks.beforeSave.push(async (extra) => {
+    const open = new Set();
+    for (const p of session.state.proposals.values()) {
+      p.fileId ??= ulid(now());
+      p.createdAt ??= new Date(now()).toISOString().replace(/\.\d+Z$/, 'Z');
+      open.add(p.fileId);
+      extra.extraFiles[proposalPath(p.fileId)] = JSON.stringify(await proposalRecord(session.font, p, { now: now() }), null, 2) + '\n';
+    }
+    // Only files of proposals this session closed are removed; one that failed to open stays on disk.
+    for (const id of knownProposalFiles) if (!open.has(id)) extra.removeFiles.push(proposalPath(id));
+    for (const id of open) knownProposalFiles.add(id);
+  });
+
+  hooks.afterOpen.push(async (out, { projectId: id }) => {
+    knownProposalFiles.clear();
+    if (!id || !store.readFiles) return;
+    const saved = await store.readFiles({ projectId: id, prefix: 'proposals/' });
+    const reopened = [];
+    for (const [path, text] of saved.filter(([p]) => p.endsWith('.json')).sort()) {
+      let rec;
+      try { rec = JSON.parse(text); } catch { out.problems.push({ file: path, problem: 'not valid JSON', fix: 'Fix or delete the file.' }); continue; }
+      try {
+        const r = session.tools.edit(rec.steps, { why: rec.why, propose: true, proposeReason: 'saved proposal', master: rec.master, allMasters: rec.allMasters, glyph: rec.defaultGlyph });
+        const p = session.state.proposals.get(r.proposal);
+        p.fileId = rec.id; p.createdAt = rec.created;
+        knownProposalFiles.add(rec.id);
+        // A glyph that changed since the proposal was made: accept rebases it by stable id.
+        const changedSince = [];
+        for (const { name, glyphId } of rec.glyphs ?? []) {
+          const g = glyphId && Object.values(session.font.glyphs).find((x) => x.id === glyphId);
+          if (!g || !rec.base?.[glyphId]) continue;
+          const snap = await snapshotGlyph(session.font, g);
+          if (Object.entries(rec.base[glyphId]).some(([m, h]) => snap[m] && snap[m].hash !== h)) changedSince.push(name);
+        }
+        reopened.push({ proposal: r.proposal, why: rec.why, glyphs: r.glyphs, ...(changedSince.length ? { changedSince } : {}) });
+      } catch (err) {
+        out.problems.push({ file: path, problem: `the saved proposal "${rec.why}" no longer applies: ${err.message}`, fix: 'It is left on disk; delete the file to drop it.' });
+      }
+    }
+    if (reopened.length) out.proposals = reopened;
+  });
+
+  // ---------------------------------------------------------------- checkpoints
+
+  const requireStore = (what) => { if (!store.readFiles) throw new Error(`${what}: this store cannot read project files.`); };
+
+  async function readCheckpoints() {
+    requireStore('checkpoints');
+    if (!projectId()) return [];
+    const files = await store.readFiles({ projectId: projectId(), prefix: 'history/checkpoints/' });
+    return files.filter(([p]) => p.endsWith('.json')).map(([, t]) => JSON.parse(t)).sort((a, b) => (a.t < b.t ? -1 : a.t > b.t ? 1 : a.id < b.id ? -1 : 1));
+  }
+
+  /** Save, and snapshot every glyph under a name, in the same journaled write. */
+  async function checkpoint({ name, why = '' } = {}) {
+    requireStore('checkpoint');
+    ensureGlyphIds(session.font);
+    const { checkpoint: c, files } = await makeCheckpoint(session.font, { name, why, now: now(), id: ulid(now()) });
+    const r = await save({ extraFiles: files });
+    session.state.log.push({ tool: 'checkpoint', name: c.name });
+    return { checkpoint: c.name, id: c.id, glyphs: Object.keys(c.glyphs).length, saved: r.saved };
+  }
+
+  /** The project's checkpoints, oldest first. */
+  async function checkpoints() {
+    return (await readCheckpoints()).map((c) => ({ id: c.id, name: c.name, t: c.t, why: c.why, glyphs: Object.keys(c.glyphs).length }));
+  }
+
+  /**
+   * Put the glyphs back as they were at a checkpoint (by name, the newest with
+   * that name, or by id), as one edit: restoreGlyphs. A "Before restore"
+   * checkpoint is taken first, so the restore can be undone after a reload too.
+   * Over the review threshold the edit is a proposal, like any edit.
+   */
+  async function restore({ checkpoint: ref } = {}) {
+    const all = await readCheckpoints();
+    if (!ref) throw new Error(`restore: name a checkpoint. Checkpoints: ${all.map((c) => c.name).join(', ') || 'none yet'}`);
+    const c = all.find((x) => x.id === ref) ?? all.filter((x) => x.name.toLowerCase() === String(ref).toLowerCase()).pop();
+    if (!c) throw new Error(`restore: no checkpoint "${ref}". Checkpoints: ${all.map((x) => x.name).join(', ') || 'none yet'}`);
+    const plan = await planRestore(session.font, c, async (paths) => new Map(await store.readFiles({ projectId: projectId(), paths })));
+    if (!Object.keys(plan.args.glyphs).length && Object.keys(session.font.glyphs).join('\n') === c.order.filter((n) => session.font.glyphs[n]).join('\n')) {
+      return { restored: c.name, unchanged: true, note: 'Every glyph is already as it was at this checkpoint.' };
+    }
+    const before = await checkpoint({ name: `Before restore ${c.name}`, why: `Taken automatically before restoring ${c.name}` });
+    const r = session.tools.edit([{ op: 'restoreGlyphs', args: plan.args }], { why: `Restore ${c.name}` });
+    return {
+      restored: c.name, ...(r.proposal ? { proposal: r.proposal, reason: r.reason } : { applied: true, undoLabel: r.undoLabel }),
+      changed: plan.changed, created: plan.created, deleted: plan.deleted, ...(Object.keys(plan.renamed).length ? { renamed: plan.renamed } : {}),
+      safety: before.checkpoint, notes: plan.notes, warnings: r.warnings,
+    };
+  }
+
+  const api = {
+    save, list, open, checkpoint, checkpoints, restore, openFiles, openZip, openGlyphs, link, export: exportFont, accept, dirty, pendingHistory, formats, hooks,
+    get linked() { return linked; },
+    get projectId() { return projectId(); },
+    /** Mark the current revision as saved (a font loaded from elsewhere). */
+    markSaved() { savedRev = session.font.rev; },
+  };
+  session.files = api;
+  return api;
+}

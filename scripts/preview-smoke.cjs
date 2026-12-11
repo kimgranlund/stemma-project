@@ -61,8 +61,7 @@ const server = http.createServer((req, res) => {
     if (!tools.some((t) => /^> (edit|apply)/.test(t))) fail(`no edit replayed: ${tools.join(' | ')}`); else console.log(`ok replayed ${tools.length} tool calls, edits: ${tools.filter((t) => /^> (edit|apply)/.test(t)).join(' | ')}`);
     if (after === before) fail('the n did not change'); else console.log('ok the replayed edits changed the n');
 
-    await page.keyboard.press('Escape');
-    await page.click('[data-act="save"]');
+    await page.evaluate(() => stemma.run('save')); // the CLI save goes through the page's own (scoped) store
     const saved = await page.waitForFunction(async (scope) => {
       const root = await navigator.storage.getDirectory();
       const names = async (d) => { const out = []; for await (const [n] of d.entries()) out.push(n); return out; };
