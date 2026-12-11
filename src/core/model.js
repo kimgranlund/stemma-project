@@ -234,7 +234,10 @@ export const DEFAULT_SETTINGS = Object.freeze({
   agent: Object.freeze({
     autonomy: 'direct-with-undo',
     reviewThreshold: Object.freeze({ glyphs: 20 }), // edits touching more glyphs than this become proposals
-    alwaysPropose: Object.freeze([]), // operation names that always become proposals
+    // Operation names that always become proposals. Kim decided export and overlap
+    // removal propose first; delete and decompose stay direct with undo. Neither
+    // operation exists in the registry yet.
+    alwaysPropose: Object.freeze(['removeOverlap', 'export']),
   }),
 });
 

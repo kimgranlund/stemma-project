@@ -73,7 +73,7 @@ const DRAWINGS = {
 };
 
 export function createSampleFont() {
-  const font = { familyName: 'Stemma Test', unitsPerEm: 1000, masters: structuredClone(MASTERS), glyphs: {}, settings: { font: { rounding: { enabled: true, grid: 1 }, sharpCornerTurn: 85, moveInAllMasters: false }, agent: { autonomy: 'direct-with-undo', reviewThreshold: { glyphs: 20 }, alwaysPropose: [] } }, rev: 0 };
+  const font = { familyName: 'Stemma Test', unitsPerEm: 1000, masters: structuredClone(MASTERS), glyphs: {}, settings: { font: { rounding: { enabled: true, grid: 1 }, sharpCornerTurn: 85, moveInAllMasters: false }, agent: { autonomy: 'direct-with-undo', reviewThreshold: { glyphs: 20 }, alwaysPropose: ['removeOverlap', 'export'] } }, rev: 0 };
   for (const [name, d] of Object.entries(DRAWINGS)) {
     const layers = {};
     for (const m of MASTERS) layers[m.id] = makeLayer(name, m.id, d[m.id].width, d[m.id].paths);
