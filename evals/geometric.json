@@ -1,5 +1,5 @@
 {
- "description": "Geometric eval set for the Stemma prototype. Each case is a request, the reference calls (CLI lines, or model tool calls { tool, input } as the chat agent makes them) that carry it out, and assertions on the result and the font afterwards. Run with: node evals/run.mjs",
+ "description": "Geometric eval set for the Stemma prototype. Each case is a request, the reference calls (CLI lines, or model tool calls { tool, input } as the chat agent makes them) that carry it out, and assertions on the result and the font afterwards. Run with: node evals/run.mjs A case may set `settings` (merged into the font's settings) and `offGrid: { glyph, by }` (every point of that glyph moved off the grid by `by` units, as an imported outline can be).",
  "font": "createSampleFont() from src/data/sampleFont.js (n, o, v in Light and Bold)",
  "defaults": {
   "glyph": "n",
@@ -1266,6 +1266,38 @@
    ]
   },
   {
+   "id": "rounding-only-moved-points",
+   "category": "rounding",
+   "request": "Nudge one node of an imported glyph whose points sit off the grid; only that node is rounded.",
+   "offGrid": {
+    "glyph": "n",
+    "by": 0.37
+   },
+   "calls": [
+    "edit nudge ids=n3 dx=2.6 dy=0"
+   ],
+   "expect": [
+    {
+     "point": "n/Light/n3",
+     "x": 123,
+     "y": 0,
+     "tolerance": 0
+    },
+    {
+     "point": "n/Light/n2",
+     "x": 80.37,
+     "y": 0.37,
+     "tolerance": 0.001
+    },
+    {
+     "point": "n/Light/h5",
+     "x": 150.37,
+     "y": 440.37,
+     "tolerance": 0.001
+    }
+   ]
+  },
+  {
    "id": "error-unknown-op",
    "category": "teaching",
    "request": "Make it nice.",
@@ -2029,6 +2061,431 @@
     {
      "result": "scope",
      "equals": "font"
+    }
+   ]
+  },
+  {
+   "id": "shape-rectangle-per-master",
+   "category": "shape",
+   "request": "Create an I and draw its stem as a rectangle, 40 wide in Light and 110 in Bold.",
+   "calls": [
+    "edit [{\"op\":\"createGlyph\",\"args\":{\"char\":\"I\"}},{\"op\":\"addRectangle\",\"args\":{\"x\":60,\"y\":0,\"width\":{\"Light\":40,\"Bold\":110},\"height\":700}}] -- I stem"
+   ],
+   "expect": [
+    {
+     "metrics": "I/Light",
+     "left": 60,
+     "right": 500,
+     "yMax": 700
+    },
+    {
+     "metrics": "I/Bold",
+     "left": 60,
+     "right": 430
+    },
+    {
+     "path": "I/Light/p1",
+     "direction": "counterclockwise",
+     "closed": true
+    },
+    {
+     "compatible": true
+    },
+    {
+     "undoDepth": 1
+    }
+   ]
+  },
+  {
+   "id": "shape-ellipse",
+   "category": "shape",
+   "request": "Add a dot: a circle 60 across centred at (300, 650) in the n.",
+   "calls": [
+    "edit addEllipse cx=300 cy=650 rx=30 ry=30 -- Dot"
+   ],
+   "expect": [
+    {
+     "pathCount": "n/Light",
+     "equals": 2
+    },
+    {
+     "pathCount": "n/Bold",
+     "equals": 2
+    },
+    {
+     "metrics": "n/Light",
+     "yMax": 680
+    },
+    {
+     "compatible": true
+    }
+   ]
+  },
+  {
+   "id": "stroke-stem-horizontal-cap",
+   "category": "shape",
+   "request": "Create an l whose stem is a stroke from the baseline to the ascender, as thick as the n's stem in each master.",
+   "calls": [
+    "edit [{\"op\":\"createGlyph\",\"args\":{\"char\":\"l\"}},{\"op\":\"addStroke\",\"args\":{\"points\":[[100,0],[100,750]],\"width\":{\"Light\":40,\"Bold\":110},\"cap\":\"horizontal\"}}] -- Stem of l"
+   ],
+   "expect": [
+    {
+     "metrics": "l/Light",
+     "xMin": 80,
+     "xMax": 120,
+     "yMin": 0,
+     "yMax": 750
+    },
+    {
+     "metrics": "l/Bold",
+     "xMin": 45,
+     "xMax": 155
+    },
+    {
+     "nodeCount": "l/Light",
+     "equals": 4
+    },
+    {
+     "compatible": true
+    }
+   ]
+  },
+  {
+   "id": "stroke-diagonal-sits-on-baseline",
+   "category": "shape",
+   "request": "A diagonal stroke from the baseline to the cap height, cut flat at both ends.",
+   "calls": [
+    "edit [{\"op\":\"createGlyph\",\"args\":{\"name\":\"diag\"}},{\"op\":\"addStroke\",\"args\":{\"points\":[[100,0],[400,700]],\"width\":{\"Light\":40,\"Bold\":100},\"cap\":\"horizontal\"}}] -- Diagonal"
+   ],
+   "expect": [
+    {
+     "metrics": "diag/Light",
+     "yMin": 0,
+     "yMax": 700
+    },
+    {
+     "metrics": "diag/Bold",
+     "yMin": 0,
+     "yMax": 700
+    },
+    {
+     "nodeCount": "diag/Bold",
+     "equals": 4
+    },
+    {
+     "compatible": true
+    }
+   ]
+  },
+  {
+   "id": "stroke-butt-cap-pokes-through",
+   "category": "shape",
+   "request": "The same diagonal with butt caps ends square to the stroke, so it reaches below the baseline.",
+   "calls": [
+    "edit [{\"op\":\"createGlyph\",\"args\":{\"name\":\"diag\"}},{\"op\":\"addStroke\",\"args\":{\"points\":[[100,0],[400,700]],\"width\":40,\"cap\":\"butt\"}}] -- Diagonal"
+   ],
+   "expect": [
+    {
+     "metrics": "diag/Light",
+     "yMin": -7.9,
+     "tolerance": 0.2
+    }
+   ]
+  },
+  {
+   "id": "stroke-closed-contrast",
+   "category": "shape",
+   "request": "Draw an O as one closed stroke: thin at top and bottom, thick at the sides.",
+   "calls": [
+    "edit [{\"op\":\"createGlyph\",\"args\":{\"char\":\"O\"}},{\"op\":\"addStroke\",\"args\":{\"closed\":true,\"points\":[[350,10,\"smooth\"],[488.07500000000005,10,\"o\"],[600,162.218,\"o\"],[600,350,\"smooth\"],[600,537.782,\"o\"],[488.07500000000005,690,\"o\"],[350,690,\"smooth\"],[211.92499999999998,690,\"o\"],[100,537.782,\"o\"],[100,350,\"smooth\"],[100,162.218,\"o\"],[211.92499999999998,10,\"o\"]],\"widths\":[{\"Light\":30,\"Bold\":90},{\"Light\":44,\"Bold\":130},{\"Light\":30,\"Bold\":90},{\"Light\":44,\"Bold\":130}]}}] -- O"
+   ],
+   "expect": [
+    {
+     "pathCount": "O/Light",
+     "equals": 2
+    },
+    {
+     "metrics": "O/Light",
+     "yMin": -5,
+     "yMax": 705,
+     "xMin": 78,
+     "xMax": 622
+    },
+    {
+     "metrics": "O/Bold",
+     "yMin": -35,
+     "xMin": 35
+    },
+    {
+     "compatible": true
+    },
+    {
+     "glyph": "O",
+     "inView": true
+    }
+   ]
+  },
+  {
+   "id": "stroke-joins-same-in-every-master",
+   "category": "shape",
+   "request": "A zigzag stroke whose turns differ between masters keeps the same structure in both.",
+   "calls": [
+    "edit [{\"op\":\"createGlyph\",\"args\":{\"name\":\"zigzag\"}},{\"op\":\"addStroke\",\"args\":{\"points\":[[50,100],[{\"Light\":150,\"Bold\":130},600],[250,100],[{\"Light\":350,\"Bold\":400},600]],\"width\":{\"Light\":30,\"Bold\":90},\"cap\":\"round\"}}] -- Zigzag"
+   ],
+   "expect": [
+    {
+     "compatible": true
+    },
+    {
+     "pathCount": "zigzag/Bold",
+     "equals": 1
+    }
+   ]
+  },
+  {
+   "id": "stroke-needs-width",
+   "category": "teaching",
+   "request": "A stroke with no width.",
+   "calls": [
+    "edit addStroke points=[[0,0],[0,100]]"
+   ],
+   "expect": [
+    {
+     "error": "give width"
+    }
+   ]
+  },
+  {
+   "id": "stroke-missing-master-value",
+   "category": "teaching",
+   "request": "A width given for Light only.",
+   "calls": [
+    "edit addStroke points=[[0,0],[0,100]] width={\"Light\":40}"
+   ],
+   "expect": [
+    {
+     "error": "no value for master Bold"
+    }
+   ]
+  },
+  {
+   "id": "model-add-stroke",
+   "category": "model",
+   "request": "Put a crossbar across the n at the x-height's middle, 30 thick.",
+   "calls": [
+    {
+     "tool": "edit",
+     "input": {
+      "steps": [
+       {
+        "op": "addStroke",
+        "args": {
+         "points": [
+          [
+           60,
+           250
+          ],
+          [
+           500,
+           250
+          ]
+         ],
+         "width": 30
+        }
+       }
+      ],
+      "why": "Crossbar"
+     }
+    }
+   ],
+   "expect": [
+    {
+     "pathCount": "n/Bold",
+     "equals": 2
+    },
+    {
+     "compatible": true
+    },
+    {
+     "undo": "Crossbar"
+    }
+   ]
+  },
+  {
+   "id": "component-build-accented",
+   "category": "component",
+   "request": "Build \u0144 from the n and an acute accent placed over its middle.",
+   "calls": [
+    "edit [{\"op\":\"createGlyph\",\"args\":{\"name\":\"acutecomb\",\"unicodes\":[\"U+0301\"],\"width\":0}},{\"op\":\"addStroke\",\"args\":{\"points\":[[-40,560],[40,680]],\"width\":{\"Light\":30,\"Bold\":80},\"cap\":\"round\"}}] -- Acute accent",
+    "edit [{\"op\":\"createGlyph\",\"args\":{\"name\":\"nacute\",\"unicodes\":[\"U+0144\"]}},{\"op\":\"addComponent\",\"args\":{\"base\":\"n\",\"useWidth\":true}},{\"op\":\"addComponent\",\"args\":{\"base\":\"acutecomb\",\"x\":{\"Light\":280,\"Bold\":300}}}] -- Build nacute"
+   ],
+   "expect": [
+    {
+     "glyph": "nacute",
+     "unicodes": [
+      324
+     ],
+     "case": "lower",
+     "inView": true
+    },
+    {
+     "metrics": "nacute/Light",
+     "width": 560,
+     "left": 80,
+     "right": 80,
+     "yMin": 0
+    },
+    {
+     "metrics": "nacute/Bold",
+     "width": 600,
+     "left": 50
+    },
+    {
+     "pathCount": "nacute/Light",
+     "equals": 0
+    },
+    {
+     "compatible": true
+    },
+    {
+     "undoDepth": 2
+    }
+   ]
+  },
+  {
+   "id": "component-follows-base",
+   "category": "component",
+   "request": "A glyph that places o changes when the o is respaced.",
+   "calls": [
+    "edit [{\"op\":\"createGlyph\",\"args\":{\"name\":\"o.copy\"}},{\"op\":\"addComponent\",\"args\":{\"base\":\"o\",\"useWidth\":true}}] -- o by reference",
+    "edit setSidebearings left=100 --glyph o -- Respace o"
+   ],
+   "expect": [
+    {
+     "metrics": "o.copy/Light",
+     "xMin": 100,
+     "width": 560
+    },
+    {
+     "metrics": "o/Light",
+     "left": 100
+    }
+   ]
+  },
+  {
+   "id": "component-no-loop",
+   "category": "teaching",
+   "request": "Place the n inside itself.",
+   "calls": [
+    "edit addComponent base=n"
+   ],
+   "expect": [
+    {
+     "error": "loop"
+    }
+   ]
+  },
+  {
+   "id": "component-base-cannot-be-deleted",
+   "category": "teaching",
+   "request": "Delete the n while \u0144 uses it.",
+   "calls": [
+    "edit [{\"op\":\"createGlyph\",\"args\":{\"name\":\"nacute\"}},{\"op\":\"addComponent\",\"args\":{\"base\":\"n\"}}] -- nacute",
+    "edit deleteGlyph name=n"
+   ],
+   "expect": [
+    {
+     "error": "nacute uses n as a component; decompose it first"
+    }
+   ]
+  },
+  {
+   "id": "component-rename-base",
+   "category": "component",
+   "request": "Rename the o to o.ss01; the glyph that places it follows.",
+   "calls": [
+    "edit [{\"op\":\"createGlyph\",\"args\":{\"name\":\"o.copy\"}},{\"op\":\"addComponent\",\"args\":{\"base\":\"o\",\"useWidth\":true}}] -- o by reference",
+    "edit renameGlyph name=o to=o.ss01 -- Rename o"
+   ],
+   "expect": [
+    {
+     "metrics": "o.copy/Light",
+     "left": 50,
+     "right": 50
+    },
+    {
+     "glyph": "o",
+     "exists": false
+    },
+    {
+     "undo": "Rename o"
+    }
+   ]
+  },
+  {
+   "id": "component-decompose",
+   "category": "component",
+   "request": "Decompose the components of a glyph that places o.",
+   "calls": [
+    "edit [{\"op\":\"createGlyph\",\"args\":{\"name\":\"o.copy\"}},{\"op\":\"addComponent\",\"args\":{\"base\":\"o\",\"x\":20,\"useWidth\":true}}] -- o by reference",
+    "edit decomposeComponents -- Decompose"
+   ],
+   "expect": [
+    {
+     "pathCount": "o.copy/Light",
+     "equals": 2
+    },
+    {
+     "pathCount": "o.copy/Bold",
+     "equals": 2
+    },
+    {
+     "metrics": "o.copy/Light",
+     "left": 70
+    },
+    {
+     "compatible": true
+    }
+   ]
+  },
+  {
+   "id": "model-add-component",
+   "category": "model",
+   "request": "Put the v inside a new glyph, 30 units to the right.",
+   "calls": [
+    {
+     "tool": "edit",
+     "input": {
+      "steps": [
+       {
+        "op": "createGlyph",
+        "args": {
+         "name": "v.shift"
+        }
+       },
+       {
+        "op": "addComponent",
+        "args": {
+         "base": "v",
+         "x": 30
+        }
+       }
+      ],
+      "why": "v placed by reference"
+     }
+    }
+   ],
+   "expect": [
+    {
+     "metrics": "v.shift/Light",
+     "left": 30
+    },
+    {
+     "metrics": "v.shift/Bold",
+     "left": 30
+    },
+    {
+     "compatible": true
     }
    ]
   }

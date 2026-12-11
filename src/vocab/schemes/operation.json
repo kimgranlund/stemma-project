@@ -601,7 +601,7 @@
     {
       "id": "deleteGlyph",
       "prefLabel": "delete glyph",
-      "definition": "Delete a glyph and its layers in every master.",
+      "definition": "Delete a glyph and its layers in every master. A glyph other glyphs use as a component cannot be deleted until they are decomposed.",
       "namespace": "glyph",
       "effects": {
         "structural": true,
@@ -618,7 +618,7 @@
     {
       "id": "renameGlyph",
       "prefLabel": "rename glyph",
-      "definition": "Rename a glyph, keeping its place in the glyph order. Its unicodes stay as they are.",
+      "definition": "Rename a glyph, keeping its place in the glyph order. Its unicodes stay as they are; components that place it follow the new name.",
       "namespace": "glyph",
       "effects": {
         "structural": true,
@@ -685,6 +685,159 @@
       ],
       "kb": [
         "operation:set-sidebearing"
+      ]
+    },
+    {
+      "id": "addRectangle",
+      "prefLabel": "add rectangle",
+      "definition": "Add a rectangle: one closed path of 4 corner nodes, counterclockwise, from its bottom-left corner (x, y), width and height.",
+      "namespace": "shape",
+      "effects": {
+        "structural": true,
+        "readOnly": false,
+        "destructive": false,
+        "idempotent": false
+      },
+      "masters": "all",
+      "altLabel": [
+        "rectangle",
+        "add a rectangle",
+        "draw a rectangle"
+      ],
+      "kb": [
+        "operation:draw-contour"
+      ]
+    },
+    {
+      "id": "addEllipse",
+      "prefLabel": "add ellipse",
+      "definition": "Add an ellipse: one closed path of 4 smooth nodes at its extremes, counterclockwise from the bottom. squareness sets the handle length (0.552 is a circle; larger is squarer).",
+      "namespace": "shape",
+      "effects": {
+        "structural": true,
+        "readOnly": false,
+        "destructive": false,
+        "idempotent": false
+      },
+      "masters": "all",
+      "altLabel": [
+        "ellipse",
+        "circle",
+        "add a circle",
+        "draw a circle"
+      ],
+      "kb": [
+        "operation:draw-contour"
+      ]
+    },
+    {
+      "id": "addStroke",
+      "prefLabel": "add stroke",
+      "definition": "Add the outline of a stroke: a skeleton of [x, y, type] points (o for a handle, as in addPath) expanded to a width. width is one number or one per master; widths gives one per skeleton node, for contrast. cap: butt, square, round, horizontal or vertical (cut along y or x at the end), or [start, end]. join: miter (default), bevel or round. A closed skeleton gives an outer and an inner path.",
+      "namespace": "shape",
+      "effects": {
+        "structural": true,
+        "readOnly": false,
+        "destructive": false,
+        "idempotent": false
+      },
+      "masters": "all",
+      "altLabel": [
+        "stroke",
+        "expand stroke",
+        "draw a stroke",
+        "skeleton stroke"
+      ]
+    },
+    {
+      "id": "addComponent",
+      "prefLabel": "add component",
+      "definition": "Place another glyph (base) in this one by reference, offset by x and y (one value or one per master), optionally scaled, or with a full transform. useWidth: true also takes the base's advance width.",
+      "namespace": "component",
+      "effects": {
+        "structural": true,
+        "readOnly": false,
+        "destructive": false,
+        "idempotent": false
+      },
+      "masters": "all",
+      "altLabel": [
+        "add a component",
+        "place a component",
+        "insert component"
+      ],
+      "kb": [
+        "operation:add-component"
+      ]
+    },
+    {
+      "id": "moveComponent",
+      "prefLabel": "move component",
+      "definition": "Move a component by dx and dy.",
+      "namespace": "component",
+      "effects": {
+        "structural": false,
+        "readOnly": false,
+        "destructive": false,
+        "idempotent": false
+      },
+      "masters": "local",
+      "altLabel": [
+        "move a component"
+      ]
+    },
+    {
+      "id": "setComponentTransform",
+      "prefLabel": "set component transform",
+      "definition": "Set a component's whole transform [xScale, xyScale, yxScale, yScale, xOffset, yOffset].",
+      "namespace": "component",
+      "effects": {
+        "structural": false,
+        "readOnly": false,
+        "destructive": false,
+        "idempotent": true
+      },
+      "masters": "local",
+      "altLabel": [
+        "component transform"
+      ]
+    },
+    {
+      "id": "removeComponent",
+      "prefLabel": "remove component",
+      "definition": "Remove a component.",
+      "namespace": "component",
+      "effects": {
+        "structural": true,
+        "readOnly": false,
+        "destructive": true,
+        "idempotent": false
+      },
+      "masters": "all",
+      "altLabel": [
+        "delete component",
+        "remove a component"
+      ]
+    },
+    {
+      "id": "decomposeComponents",
+      "prefLabel": "decompose components",
+      "definition": "Turn components into ordinary paths (nested components included), all of them or the ids given.",
+      "namespace": "component",
+      "effects": {
+        "structural": true,
+        "readOnly": false,
+        "destructive": false,
+        "idempotent": false
+      },
+      "masters": "all",
+      "altLabel": [
+        "decompose",
+        "decompose components",
+        "unlink components"
+      ],
+      "kb": [
+        "operation:decompose-component"
       ]
     }
   ]

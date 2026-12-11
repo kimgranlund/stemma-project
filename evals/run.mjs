@@ -131,12 +131,15 @@ function assertOne(a, ctx) {
     return null;
   }
   if ('metrics' in a) {
-    // { metrics: 'K/Light', width, left, right }: advance width and sidebearings of one layer
+    // { metrics: 'K/Light', width, left, right, xMin, yMin, xMax, yMax }: advance width, sidebearings and bounds of one layer
     const { layer } = locate(font, a.metrics + '/');
-    const m = layerMetrics(layer);
+    const m = layerMetrics(layer, font);
     for (const k of ['width', 'left', 'right']) {
       if (!(k in a)) continue;
       if (a[k] === null ? m[k] !== null : !(m[k] !== null && close(m[k], a[k], tol))) return `${a.metrics} ${k} is ${m[k]}, expected ${a[k]}`;
+    }
+    for (const k of ['xMin', 'yMin', 'xMax', 'yMax']) {
+      if (k in a && !(m.bounds && close(m.bounds[k], a[k], tol))) return `${a.metrics} ${k} is ${m.bounds?.[k]}, expected ${a[k]}`;
     }
     return null;
   }
@@ -182,6 +185,13 @@ function assertOne(a, ctx) {
 export async function runCase(c) {
   const font = createSampleFont();
   if (c.settings) font.settings = { ...font.settings, ...c.settings };
+  // offGrid: { glyph, by } moves every point of a glyph off the grid in every
+  // master, as an imported outline can be, before the calls run.
+  if (c.offGrid) {
+    for (const layer of Object.values(font.glyphs[c.offGrid.glyph].layers)) {
+      for (const path of layer.paths) for (const p of path.points) { p.x += c.offGrid.by; p.y += c.offGrid.by; }
+    }
+  }
   const session = createSession({ font, glyph: c.glyph ?? 'n' });
   if (c.master) session.canvas.setMaster(masterById(font, c.master).id);
   const startFont = session.font;

@@ -193,6 +193,16 @@ const TABLE = [
     cases: (l, r) => [{ points: starSpec(r, { cx: 200, cy: 200, r0: 40, r1: 80 }).points, closed: true }],
   },
   {
+    op: 'addRectangle', kb: 'operation:draw-contour', must: ['contour-count', 'point-count'],
+    readings: { 'point-positions': { points: 'existing' } },
+    cases: (l, r) => [{ x: r.int(0, 300), y: r.int(0, 300), width: r.int(20, 200), height: r.int(20, 400) }],
+  },
+  {
+    op: 'addEllipse', kb: 'operation:draw-contour', must: ['contour-count', 'point-count'],
+    readings: { 'point-positions': { points: 'existing' } },
+    cases: (l, r) => [{ cx: r.int(100, 400), cy: r.int(100, 400), rx: r.int(20, 200), ry: r.int(20, 200), squareness: 0.3 + r() * 0.7 }],
+  },
+  {
     // boolean-operation preserves nothing unconditionally; the effect is checked.
     op: 'removeOverlap', kb: 'operation:boolean-operation', must: ['contour-count'], from: () => S(12).map(overlapping),
     cases: () => [{}],
@@ -207,6 +217,15 @@ const TABLE = [
 
 /** Real differences between our operation and the linked contract. Empty: none found. */
 const DEVIATIONS = {};
+
+/**
+ * Links the table cannot test yet, with the reason. The checkers read paths only, so a
+ * contract about components needs the font to resolve them.
+ */
+const UNTESTED = {
+  'addComponent operation:add-component': 'its invariants (own contours, base glyph) are not checkable, and its shape effect needs components resolved against the font',
+  'decomposeComponents operation:decompose-component': 'its shape invariant compares a component before with paths after, which needs components resolved against the font',
+};
 
 // ------------------------------------------------------------------ the segment-types reading
 
@@ -238,7 +257,7 @@ test('every registered operation with an operation kb link is in the table', () 
     if (c.status === 'planned') continue;
     for (const k of c.kb ?? []) {
       if (!k.startsWith('operation:') || !contracts.get(k)) continue;
-      assert.ok(TABLE.some((row) => row.op === c.id && row.kb === k) || DEVIATIONS[`${c.id} ${k}`], `${c.id} -> ${k} has no row`);
+      assert.ok(TABLE.some((row) => row.op === c.id && row.kb === k) || UNTESTED[`${c.id} ${k}`], `${c.id} -> ${k} has no row`);
     }
   }
 });

@@ -84,7 +84,9 @@ test('glif: components, anchors, guidelines, qcurves and unknown lib keys surviv
   const out = writeGlif({ name: 'q', unicodes: [] }, r.layer);
   assert.match(out, /<guideline x="10" name="g"\/>/);
   assert.match(out, /<anchor x="1" y="2" name="top"\/>/);
-  assert.match(out, /<component base="a" xOffset="5"\/>/);
+  assert.match(out, /<component base="a" xOffset="5" identifier="c\d+"\/>/);
+  assert.deepEqual(readGlif(out, 'm').layer.components, r.layer.components);
+  assert.deepEqual(r.layer.components.map((c) => [c.base, c.transform]), [['a', [1, 0, 0, 1, 5, 0]]]);
   assert.match(out, /type="qcurve"/);
   assert.match(out, /<key>org\.example<\/key>\s*<integer>7<\/integer>/);
   assert.deepEqual(readGlif(out, 'm').layer.paths, r.layer.paths);

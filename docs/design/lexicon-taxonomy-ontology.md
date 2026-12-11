@@ -371,7 +371,7 @@ Added 11 December 2026, from the vocabulary review:
 
 Added 11 December 2026, bringing in the prototype's knowledge:
 
-- **kb on an operation means the same job or a narrower one.** The linked concept's contract then applies to the operation and is tested. A loose resemblance is not a kb link: `connectEnds`, `correctDirection` and `attachTreatment` have none. `transform` links both `operation:move-points` and `operation:transform-points`, since it does both. On other schemes `kb` keeps its looser meaning, a related sourced concept.
+- **kb on an operation means the same job or a narrower one.** The linked concept's contract then applies to the operation and is tested. A loose resemblance is not a kb link: `connectEnds`, `correctDirection`, `attachTreatment` and `addStroke` have none. The two component links (`addComponent`, `decomposeComponents`) are not contract-tested yet, because the checkers read paths only. `transform` links both `operation:move-points` and `operation:transform-points`, since it does both. On other schemes `kb` keeps its looser meaning, a related sourced concept.
 - **kb ids are checked against a snapshot.** `test/fixtures/prototype/kb-ids.json` lists every concept id at one prototype commit; `npm run validate` fails on a kb id it does not hold, and `npm run kb-coverage` reports coverage both ways.
 
 ### Next steps

@@ -5,7 +5,7 @@
 // (xMax) to the advance width. The box is exact: curve extrema count, handles
 // that stick out do not.
 
-import { layerBounds } from '../core/model.js';
+import { layerBounds, settingsOf } from '../core/model.js';
 
 /** Move everything a layer draws sideways: points, and later components and anchors. */
 export function shiftLayer(layer, dx, ctx) {
@@ -55,7 +55,11 @@ export function register(registry) {
       const before = { left: box.xMin, right: layer.width - box.xMax };
       let rsb = before.right;
       if (left !== undefined) {
-        const dx = left - box.xMin;
+        // With rounding on, the outline moves by whole grid steps, so an
+        // off-grid outline keeps its shape when it is committed.
+        const { rounding } = settingsOf(ctx.env?.font).font;
+        const raw = left - box.xMin;
+        const dx = rounding.enabled ? Math.round(raw / rounding.grid) * rounding.grid : raw;
         shiftLayer(layer, dx, ctx);
         box.xMin += dx; box.xMax += dx;
         layer.width += dx; // keeps the right sidebearing
