@@ -10,9 +10,9 @@ No build step and no dependencies. You need Node 22 or later.
 
 ```sh
 npm start          # http://localhost:5173
-npm test           # 142 unit tests (node:test)
+npm test           # 148 unit tests (node:test)
 npm run validate   # vocabulary checks
-npm run eval       # 69 geometric eval cases (evals/geometric.json)
+npm run eval       # 72 geometric eval cases (evals/geometric.json)
 npm run check      # all three
 ```
 
@@ -47,7 +47,7 @@ src/
 - **Keyed redraws.** The canvas keeps one SVG element per contour, handle line and point, keyed by id, and writes an attribute only when its value changed. Screen layers sit under one pan transform. On a 500-node glyph in headless Chromium, a 20-node drag preview renders in about 1.6 ms (142 DOM writes) and a pan in about 1.5 ms (5 writes), down from 7 to 9 ms.
 - **Masters.** Structural edits always run in every master. Moves stay in the current master unless the **All masters** toggle is on (`masters all` in the CLI, `--all-masters` on one edit).
 - **Font settings.** `font.settings` follows the `.stemma` project folder draft: `font.rounding {enabled, grid}` (on, grid 1: committed coordinates are rounded), `font.sharpCornerTurn` (85), `font.moveInAllMasters` (off), `agent.reviewThreshold.glyphs` (20) and `agent.alwaysPropose` (`removeOverlap` and `export`; delete and decompose stay direct with undo).
-- **Evals.** `evals/geometric.json` holds 69 requests, each with the reference calls that carry it out and assertions on the result and on the font afterwards. The assertions check geometry, not call text, so an agent's own translation of a request can be graded against the same case. A negative-control test confirms wrong calls fail them.
+- **Evals.** `evals/geometric.json` holds 72 requests, each with the reference calls that carry it out and assertions on the result and on the font afterwards. The assertions check geometry, not call text, so an agent's own translation of a request can be graded against the same case. A negative-control test confirms wrong calls fail them.
 
 ## Ink traps and the ink outline
 
