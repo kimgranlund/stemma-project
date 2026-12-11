@@ -3,7 +3,7 @@
 // sets ($c1), open proposals ($p1), the undo history and a log of every step.
 //
 // Tools (the agent's surface; each has a CLI spelling in cli.js):
-//   context  find  inspect  measure  edit  apply  script  render  check  commit  history  describe
+//   context  find  inspect  measure  anatomy  edit  apply  script  render  check  commit  history  describe
 //
 // apply attaches an L2 treatment (inkTrap) as live data on each layer; the
 // canvas, render and check read the live outline (session.live). Treatments
@@ -24,6 +24,7 @@ import { parseAddress, masterById, findPoint, settingsOf, roundChangedLayers, la
 import { checkGlyph } from '../core/checks.js';
 import { find as findSync, parseSelector, selectorOptions } from '../select/selector.js';
 import { measureLayer, measures } from '../measure/index.js';
+import { anatomyOf } from '../measure/anatomy.js';
 import { layerToSVG } from '../core/svgpath.js';
 import { vocab } from '../vocab/index.js';
 import { findInPool } from '../workers/jobs.js';
@@ -219,6 +220,32 @@ export function createSession({ font, pool = null, glyph, master } = {}) {
         per[masterName(mid)] = Object.fromEntries(ids.map((id) => [id, round(m.fn(currentGlyph().layers[mid], id))]));
       }
       return { measure: prop, unit: m.unit, perMaster: per };
+    },
+
+    /**
+     * Counters and stems of a glyph in every master, found from its geometry (L1, read-only).
+     * Sides and paths come back as stable addresses. horizontal: true also returns horizontal
+     * pairs such as crossbars. Overlapping strokes are read as drawn, not merged.
+     */
+    anatomy(glyphName = s.glyph, { horizontal = false } = {}) {
+      const g = s.font.glyphs[glyphName];
+      if (!g) throw new Error(`No glyph ${glyphName}`);
+      const perMaster = {};
+      for (const [mid, layer] of Object.entries(g.layers)) {
+        const mname = masterName(mid);
+        const at = (path, id) => `${g.name}/${mname}/${path}${id ? `/${id}` : ''}`;
+        const italicAngle = masterById(s.font, mid)?.metrics?.italicAngle ?? 0;
+        const a = anatomyOf(layer, { upm: s.font.unitsPerEm ?? 1000, italicAngle, horizontal });
+        perMaster[mname] = {
+          counters: a.counters.found.map((c) => ({ path: at(c.path), enclosing: at(c.enclosing), area: round(c.area) })),
+          stems: a.stems.map((st) => ({
+            direction: st.direction, width: round(st.width), overlap: round(st.overlap), pieces: st.pieces,
+            sides: [st.a, st.b].map((sd) => [at(sd.path, sd.from), at(sd.path, sd.to)]),
+          })),
+          reports: a.counters.reports.map((r) => ({ path: at(r.path), reason: r.reason })),
+        };
+      }
+      return { glyph: g.name, unit: 'fontUnit', perMaster };
     },
 
     /**

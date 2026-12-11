@@ -12,10 +12,11 @@ No build step and no dependencies. You need Node 22 or later.
 npm start          # http://localhost:5173, with the chat live if ANTHROPIC_API_KEY is set
 npm start -- --replay gateway/replay   # the chat replays the recorded live run: no key, no network
 node scripts/chat-run.mjs "request" ...   # chat requests headlessly through the gateway; prints every tool call
-npm test           # 211 unit tests (node:test)
+npm test           # 345 unit tests (node:test)
 npm run validate   # vocabulary checks
-npm run eval       # 109 geometric eval cases (evals/geometric.json)
+npm run eval       # 114 geometric eval cases (evals/geometric.json)
 npm run check      # all three
+npm run kb-coverage   # which operations link to the prototype's sourced ontology, both ways
 ```
 
 `scripts/browser-smoke.cjs` drives the page in Chromium with Playwright (not a dependency), runs a find in real workers, drags a node and a handle, and times a 500-node glyph against the 4 ms frame budget. The drag is a real mouse drag of 20 selected nodes, and each frame counts the whole main-thread cost: the pointermove handler (build the step, run `moveNodes` through the registry, hand over the preview) plus the render. It fails when the median drag frame or the median pan render goes over 4 ms, or when the drag does not commit as one undo step. On the cloud test machine a drag frame takes about 3 ms (0.7 ms pointermove, 2.2 ms render) and a pan 0.1 ms.
@@ -35,7 +36,7 @@ src/
   draw/        letter skeletons, font measurement and the skeleton compiler behind draw
   select/      the selector language: parse, read back in plain English, evaluate
   workers/     snapshot (typed arrays, transferable), pool, worker entry, font-wide jobs
-  agent/       session (the 13 tools, direct edits, proposals, history), the CLI, the model's tool list and the chat loop
+  agent/       session (the 14 tools, direct edits, proposals, history), the CLI, the model's tool list and the chat loop
   canvas/      view, render layers, hit testing, Select tool
   store/       save and load: UFO 3 + designspace, the .stemma project folder, zip, OPFS store worker
   data/        a two-master test font (n, o, v in Light and Bold)
@@ -51,7 +52,7 @@ gateway/       the model gateway (Node): holds the API key, adds the model, syst
 - **Keyed redraws.** The canvas keeps one SVG element per contour, handle line and point, keyed by id, and writes an attribute only when its value changed. Screen layers sit under one pan transform. On a 500-node glyph in headless Chromium, a 20-node drag preview renders in about 1.6 ms (142 DOM writes) and a pan in about 1.5 ms (5 writes), down from 7 to 9 ms.
 - **Masters.** Structural edits always run in every master. Moves stay in the current master unless the **All masters** toggle is on (`masters all` in the CLI, `--all-masters` on one edit).
 - **Font settings.** `font.settings` follows the `.stemma` project folder draft: `font.rounding {enabled, grid}` (on, grid 1: committed coordinates are rounded, but only the points an edit moved or added, so off-grid points it did not touch stay put; a point moved by whole grid steps keeps its offset, and setting the left sidebearing shifts the outline by whole grid steps), `font.sharpCornerTurn` (85), `font.moveInAllMasters` (off), `agent.reviewThreshold.glyphs` (20) and `agent.alwaysPropose` (`removeOverlap` and `export`; delete and decompose stay direct with undo).
-- **Evals.** `evals/geometric.json` holds 117 requests, each with the reference calls that carry it out and assertions on the result and on the font afterwards. The assertions check geometry, not call text, so an agent's own translation of a request can be graded against the same case. A negative-control test confirms wrong calls fail them.
+- **Evals.** `evals/geometric.json` holds 122 requests, each with the reference calls that carry it out and assertions on the result and on the font afterwards. The assertions check geometry, not call text, so an agent's own translation of a request can be graded against the same case. A negative-control test confirms wrong calls fail them.
 
 ## Creating glyphs
 
@@ -136,7 +137,7 @@ Atlas.stemma/
 The **Chat** card at the top of the panel talks to Claude. A line that starts with `/` or `>` runs as a command instead, so the chat box is also the command line.
 
 - **The page runs the tools; the gateway holds the key.** `npm start` also serves a model gateway at `/api/messages`. The page sends only the conversation. The gateway (`gateway/`) adds the model (`claude-opus-5-5`), the system prompt (`gateway/system.md`), the tool list and the request settings (`gateway/config.json`), and streams the answer back. Each tool call runs in the page against the same session the canvas uses, so a chat edit is the same registry operation as a drag, with the same undo.
-- **Ten tools, from the registry.** The model sees `context`, `find`, `inspect`, `measure`, `edit`, `apply`, `check`, `commit`, `history` and `describe` (`src/agent/modelTools.js`). `edit`'s operation list is the registry's, so a new operation reaches the model with no extra code. A bad call comes back as a teaching error the model can fix.
+- **Twelve tools, from the registry.** The model sees `context`, `find`, `inspect`, `measure`, `anatomy`, `edit`, `draw`, `apply`, `check`, `commit`, `history` and `describe` (`src/agent/modelTools.js`). `edit`'s operation list is the registry's, so a new operation reaches the model with no extra code. A bad call comes back as a teaching error the model can fix.
 - **A transcript is a script.** Every tool call is logged as its CLI line (`stemma.chat.script()`), and a test replays each line through `runCommand` to the same font. A named result set has a spelling too: `find n / all >> corner[concave] --as $traps`.
 - **The key.** Put `ANTHROPIC_API_KEY` in the environment or in the repo's `.env` (git-ignored; add `ANTHROPIC_WORKSPACE_ID` for a key not scoped to a workspace). In a Claude Code cloud environment, which passes `ANTHROPIC_API_KEY` on empty, use `STEMMA_ANTHROPIC_API_KEY` and `STEMMA_ANTHROPIC_WORKSPACE_ID` instead; the standard names win when both are set. It never reaches the page, a log or a recording. With no key, the chat says how to add one and commands still work.
 - **Local only.** The dev server binds to 127.0.0.1, answers only to its own Host, refuses a POST from another Origin, and never serves dotfiles or `gateway/`.
@@ -148,6 +149,16 @@ The design and its open questions are in [the model gateway](docs/design/model-g
 ## Corner angles
 
 `turnAngle` is the size of the turn (0 to 180°), `signedTurn` keeps its sign (-180 to 180°, positive bends toward the ink) and `cornerAngle` is the opening (180 minus the turn). `[concave]` or `[convex]` carries the side. "Sharp corners 80° or more" means corners turning at least 80°: a number in the request is a parameter, never a fixed value. With no number, `[sharp]` and "sharp corners" use the font's `sharpCornerTurn`, which defaults to a turn of 85°. `[acute corner]` is the strict geometric term, an opening under 85°; acute, right-angle (85° to 95°) and obtuse corners do not overlap.
+
+## The prototype's knowledge
+
+[stemma-prototype](https://github.com/kimgranlund/stemma-prototype) is the sourced knowledge base: a registry of FontLab, Glyphs and RoboFont features, a tool-neutral ontology with operation contracts, and reference geometry in Python. This repo tests against it without running Python or needing the prototype:
+
+- **Snapshots.** `test/fixtures/prototype/` holds JSON exported from one prototype commit (505cec7, 11 December 2026): the operation concepts with their contracts, every concept id, `geom.py` outputs on fixed curves and contours, and the counter and stem detectors' outputs on test shapes and the prototype's letters. Regenerate with `python3 scripts/export-prototype-fixtures.py ../stemma-prototype`; it refuses a dirty checkout and stamps the commit, so the same commit gives the same bytes.
+- **Crosswalk.** An operation's `kb` field names the prototype concept it implements, the same job or a narrower one (`moveNodes` is `operation:move-points`). `npm run validate` checks every `kb` id against the snapshot, and `npm run kb-coverage` lists 25 of our operations linked and the 48 prototype operations not built yet.
+- **Contracts.** `test/contracts.test.js` runs each linked operation on 24 seeded random layers and the sample font, with arguments that plant its precondition, and checks every unconditional invariant the contract says is preserved (point count, order, start point, segment types, direction, shape, positions, sidebearings, tangent continuity) and the effects that must happen. Evals can assert a contract too: `{ "contract": "operation:insert-point", "layer": "n/Light" }`.
+- **Geometry.** `test/geometry-parity.test.js` checks `src/core/geometry.js` against `geom.py` function by function, with the tolerance and the deliberate differences written in the test. Contour area is now exact (Green's theorem on the curves, not a flattened polygon), a closed path with no area has no direction (`zeroArea` in check), and containment casts a ray against the curves from a point inside the longest segment.
+- **Anatomy.** `anatomy n` (CLI) or the `anatomy` model tool returns the counters and stems of a glyph in every master, with stem widths and their sides as node addresses. The detectors are ports of the prototype's, matched to its outputs: they find straight stems (vertical, horizontal with `--horizontal`, diagonal) and closed counters, not curved stems or open counters, and they read overlapping strokes as drawn.
 
 ## Design docs
 

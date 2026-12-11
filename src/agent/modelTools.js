@@ -1,7 +1,7 @@
 // The model's tool list, built from the session's tools and the operation
 // registry, and the dispatcher that runs a model tool call against a session.
 //
-// The model sees the same tools the CLI spells (context, find, inspect, measure, draw,
+// The model sees the same tools the CLI spells (context, find, inspect, measure, anatomy, draw,
 // edit, apply, check, commit, history, describe). Each tool here declares:
 //   - its Messages API definition (name, description, input_schema),
 //   - its effect (read-only, edits, changes the font), stated in the description,
@@ -75,6 +75,18 @@ function specs(registry) {
       },
       run: (s, i) => s.tools.measure(i.measure, target(i.target)),
       cli: (i) => `measure ${quote(i.measure)} ${target(i.target)}`,
+    },
+    {
+      name: 'anatomy',
+      effect: 'read-only',
+      description: 'Counters and stems of a glyph in every master, found from its geometry: each counter with the path around it and its area, each stem with its direction (vertical, horizontal or diagonal), width, and its two sides as node addresses. Curved stems (an o) and open counters (c, u) are not found. horizontal also returns crossbars.',
+      input_schema: {
+        type: 'object',
+        properties: { glyph: str('A glyph name; the glyph in view by default.'), horizontal: { type: 'boolean', description: 'Also return horizontal pairs such as crossbars.' } },
+        additionalProperties: false,
+      },
+      run: (s, i) => s.tools.anatomy(i.glyph, { horizontal: !!i.horizontal }),
+      cli: (i) => `anatomy${i.glyph ? ` ${quote(i.glyph)}` : ''}${i.horizontal ? ' --horizontal' : ''}`,
     },
     {
       name: 'edit',

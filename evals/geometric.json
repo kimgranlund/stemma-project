@@ -398,6 +398,10 @@
     {
      "point": "n/Light/h8",
      "y": 475
+    },
+    {
+     "contract": "operation:move-points",
+     "layer": "n/Light"
     }
    ]
   },
@@ -541,6 +545,24 @@
      "point": "n/Light/n13",
      "y": 365,
      "tolerance": 5
+    },
+    {
+     "contract": "operation:align-points",
+     "layer": "n/Light",
+     "args": {
+      "ids": [
+       "n10",
+       "n13"
+      ]
+     },
+     "include": {
+      "points outside the selection": true
+     },
+     "readings": {
+      "point-positions": {
+       "points": "unselected"
+      }
+     }
     }
    ]
   },
@@ -759,6 +781,15 @@
     {
      "path": "o/Bold/p1",
      "direction": "clockwise"
+    },
+    {
+     "contract": "operation:reverse-contour-direction",
+     "layer": "n/Light",
+     "readings": {
+      "segment-types": {
+       "segments": "multiset"
+      }
+     }
     }
    ],
    "glyph": "o"
@@ -781,6 +812,10 @@
     },
     {
      "compatible": true
+    },
+    {
+     "contract": "operation:set-start-point",
+     "layer": "n/Light"
     }
    ]
   },
@@ -839,6 +874,10 @@
     {
      "point": "n/Light/n3",
      "x": 130
+    },
+    {
+     "contract": "operation:move-points",
+     "layer": "n/Light"
     }
    ]
   },
@@ -856,6 +895,128 @@
     },
     {
      "compatible": true
+    }
+   ]
+  },
+  {
+   "id": "node-insert-keeps-shape",
+   "category": "node",
+   "request": "Add a point in the middle of the n's shoulder curve without changing its shape.",
+   "calls": [
+    "edit insertNode segment=s7 at.arc=0.5"
+   ],
+   "expect": [
+    {
+     "nodeCount": "n/Light",
+     "equals": 13
+    },
+    {
+     "contract": "operation:insert-point",
+     "layer": "n/Light",
+     "readings": {
+      "shape": {
+       "tolerance": 1
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "path-counter-area-exact",
+   "category": "path",
+   "glyph": "o",
+   "master": "Light",
+   "request": "How big is the o's counter in Light?",
+   "calls": [
+    "measure area p14"
+   ],
+   "expect": [
+    {
+     "result": "perMaster.Light.p14",
+     "equals": -135560
+    }
+   ]
+  },
+  {
+   "id": "anatomy-stem-widths",
+   "category": "anatomy",
+   "request": "How wide are the n's stems in Light and in Bold?",
+   "calls": [
+    {
+     "tool": "anatomy",
+     "input": {
+      "glyph": "n"
+     }
+    }
+   ],
+   "expect": [
+    {
+     "result": "perMaster.Light.stems.length",
+     "equals": 2
+    },
+    {
+     "result": "perMaster.Light.stems.0.direction",
+     "equals": "vertical"
+    },
+    {
+     "result": "perMaster.Light.stems.0.width",
+     "equals": 40
+    },
+    {
+     "result": "perMaster.Light.stems.1.width",
+     "equals": 40
+    },
+    {
+     "result": "perMaster.Bold.stems.0.width",
+     "equals": 110
+    },
+    {
+     "result": "perMaster.Bold.stems.1.width",
+     "equals": 110
+    }
+   ]
+  },
+  {
+   "id": "anatomy-counters",
+   "category": "anatomy",
+   "request": "How many counters does the o have, and which path is it?",
+   "calls": [
+    "anatomy o"
+   ],
+   "expect": [
+    {
+     "result": "perMaster.Light.counters.length",
+     "equals": 1
+    },
+    {
+     "result": "perMaster.Light.counters.0.path",
+     "equals": "o/Light/p14"
+    },
+    {
+     "result": "perMaster.Light.counters.0.enclosing",
+     "equals": "o/Light/p1"
+    },
+    {
+     "result": "perMaster.Bold.counters.length",
+     "equals": 1
+    }
+   ]
+  },
+  {
+   "id": "anatomy-no-stems-in-o",
+   "category": "anatomy",
+   "request": "Does the o have straight stems?",
+   "calls": [
+    "anatomy o"
+   ],
+   "expect": [
+    {
+     "result": "perMaster.Light.stems.length",
+     "equals": 0
+    },
+    {
+     "result": "perMaster.Bold.stems.length",
+     "equals": 0
     }
    ]
   },
@@ -1826,6 +1987,15 @@
      "metrics": "n/Bold",
      "left": 50,
      "right": 90
+    },
+    {
+     "contract": "operation:set-sidebearing",
+     "layer": "n/Light",
+     "readings": {
+      "shape": {
+       "modulo": "x-translation"
+      }
+     }
     }
    ]
   },
