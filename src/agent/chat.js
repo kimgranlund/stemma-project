@@ -180,7 +180,7 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
     const names = list.map((k) => k.name).join(' and ');
     const allowed = [...new Set([...list.flatMap((k) => k.tools), ...ALWAYS_ALLOWED])];
     if (!allowed.includes(b.name)) {
-      return `${b.name} is not allowed while the skill ${names} is active. Allowed: ${allowed.join(', ')}. Finish with these tools, or tell the designer what else is needed; they can ask for it in their next message.`;
+      return `${b.name} is not allowed while the skill ${names} is active. Allowed: ${allowed.join(', ')}. Finish with these tools, load another skill that lists ${b.name} (that widens the list), or tell the designer what else is needed; they can ask for it in their next message.`;
     }
     const editors = list.filter((k) => k.tools.includes('edit'));
     if (b.name === 'edit' && editors.every((k) => k.ops.length) && Array.isArray(b.input?.steps)) {
@@ -212,8 +212,14 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
     const { text } = set.catalog();
     if (!text) return [];
     const tag = `<skills set="${hash(set.signature)}">`;
-    const seen = chat.messages.some((m) => m.role === 'user' && Array.isArray(m.content) && m.content.some((c) => c.type === 'text' && c.text.startsWith(tag)));
-    return seen ? [] : [{ type: 'text', text: text.replace('<skills>', tag) }];
+    // Compare with the newest catalog sent, not any: a set that changes and changes back
+    // (a skill created, then deleted) must be listed again, as the newest block is out of date.
+    let last = null;
+    for (const m of chat.messages) {
+      if (m.role !== 'user' || !Array.isArray(m.content)) continue;
+      for (const c of m.content) if (c.type === 'text' && c.text.startsWith('<skills set="')) last = c.text;
+    }
+    return last?.startsWith(tag) ? [] : [{ type: 'text', text: text.replace('<skills>', tag) }];
   }
 
   /** One user turn: call the model, run its tools, repeat until it answers. */

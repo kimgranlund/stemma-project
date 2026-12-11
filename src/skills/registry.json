@@ -53,6 +53,30 @@
       "body": "# Ink traps\n\nAn ink trap is a notch cut into an inside corner, so ink that spreads in print or on screen fills the notch instead of\nrounding the corner shut. Stemma draws traps as a live treatment: each one follows its corner while the designer edits,\nand it is only turned into ordinary nodes when someone asks to bake it.\n\n## Steps\n\n1. Call `context` to learn the glyph in view, its masters and the selection. \"These corners\" means the selection;\n   with no selection, work on the glyph in view.\n2. Find the targets before changing anything:\n   `find` with `@current / all >> corner[concave][sharp]` (sharp means a turn of 85 degrees or more, the font's\n   `sharpCornerTurn`). If the designer gave an angle, use it as `turnAngle>=N`. Tell the designer the count and the\n   reading `find` returned. If nothing matches, say so and stop.\n3. In a font drawn with overlapping strokes, the join where a shoulder meets a stem is only a corner of the ink\n   outline. `apply` already looks at the ink outline, so pass the same selector to `apply` rather than a node id.\n4. `apply` with treatment `inkTrap`, the `$c` handle from step 2 as target, and only the parameters the designer\n   named. Depth and aperture take units (`30`), stems (`0.5stem`) or em (`4%em`); shape is `notch` or `round`.\n   Leave the rest to the font's defaults (`describe inkTrap` shows them). Keep the mode `live` unless the designer\n   asked to bake.\n5. Read the result: how many traps were placed per master, and every skipped corner with its reason (outside corner,\n   smooth point, a trap that would cut through the stroke). A target that fails in one master is skipped in all of\n   them, so masters stay compatible.\n6. Call `check` and report anything new it found.\n\n## Rules\n\n- Treatments run in every master; never place traps master by master.\n- Baking a trap at an overlap removes overlap, so it comes back as a proposal: say so and let the designer accept it.\n- Report the count, the depth and aperture used, and the skips in two or three sentences."
     },
     {
+      "name": "make-skill",
+      "description": "Write, change or delete a project skill, from what was just done or from a description; it is saved only when the designer accepts the proposal.",
+      "tags": [
+        "skill"
+      ],
+      "triggers": [
+        "make a skill",
+        "create a skill",
+        "save this as a skill",
+        "turn this into a skill",
+        "change the skill",
+        "delete the skill"
+      ],
+      "tools": [
+        "writeSkill",
+        "find",
+        "inspect"
+      ],
+      "ops": [],
+      "scope": null,
+      "effect": "proposes",
+      "body": "# Make a skill\n\nA skill is a short guide the chat loads before it acts. This one writes a project skill (`.stemma/skills/<name>.md`)\nwith `writeSkill`. Every create, update or delete comes back as a proposal that only the designer can save; nothing\nyou write is active until they click Save skill.\n\n## Steps\n\n1. Work out what the skill is for from the designer's words: one kind of request, in their terms (\"add slab\n   serifs\", \"the ink traps we just did\"). If the goal or the scope is unclear, ask once before drafting.\n2. Call `writeSkill` with action `draft`. It returns the file format, the tools and operations a skill may list, the\n   skills there are, and the record of what was done since the project opened. To change a skill, pass its name\n   too, to get its current text.\n3. Write the steps.\n   - **From what was just done:** turn the record into general steps. Keep the order and the tools; replace ids and\n     point indexes with the selector or measure that found them (`find` lines show them); a number that was the\n     designer's choice becomes a stated default (\"depth 0.5stem unless the designer gives one\"). Leave out steps that\n     were undone, rejected or only looked around.\n   - **From a description:** say how to find the targets (a selector), which tool changes them, and how to check\n     the result. You may run `find` to make sure a selector you name matches what you mean, and say the count.\n   - Steps that edit name the operations; list them under `ops` so `edit` is held to them.\n4. Fill in the frontmatter: a lower-case `name`, a one-sentence `description` of what it does and when to use it,\n   `tags` that are vocabulary concept ids (look each word up with `describe`; never invent an id; if a word is not\n   in the vocabulary, leave it out and tell the designer), a few `triggers` in the designer's words, and `tools`:\n   only the tools the steps call.\n5. Call `writeSkill` with action `check` and the whole text. Fix every problem it names and check again.\n6. Call `writeSkill` with `create` (or `update`, or `delete` with the name) and a `why` in the designer's words.\n7. Tell the designer, in two or three sentences: the skill's name and what it does, its tools, that it is a\n   proposal they save with the Save skill button (or `accept $pN`), and that once saved they can run it with\n   `/name`.\n\n## Rules\n\n- Never accept or commit the proposal yourself, even when the designer says yes in the chat: the click is theirs.\n- To rename a skill, delete the old one and create the new one: two proposals.\n- Updating a built-in skill makes a project copy that replaces it in this project; deleting that copy brings the\n  built-in back.\n- A skill is advice plus tool limits, not a script: write steps a designer could read and follow too."
+    },
+    {
       "name": "outline-review",
       "description": "Review a glyph's outlines without changing them - direction, compatibility, open paths, handles and missing extremes.",
       "tags": [

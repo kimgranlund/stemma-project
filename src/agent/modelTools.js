@@ -2,7 +2,7 @@
 // registry, and the dispatcher that runs a model tool call against a session.
 //
 // The model sees the same tools the CLI spells (context, find, inspect, measure, anatomy, draw,
-// edit, apply, check, commit, history, describe, project). Each tool here declares:
+// edit, apply, check, commit, history, describe, project, skill, writeSkill). Each tool here declares:
 //   - its Messages API definition (name, description, input_schema),
 //   - its effect (read-only, edits, changes the font), stated in the description,
 //   - run(session, input): the call into session.tools,
@@ -274,6 +274,26 @@ function specs(registry) {
       },
       run: (s, i) => s.tools.skill(i.name, i.query ? { query: i.query } : {}),
       cli: (i) => (i.name ? `skill ${i.name}` : `skills${i.query ? ` ${i.query}` : ''}`),
+    },
+    {
+      // After skill, so the earlier definitions keep their cache prefix.
+      name: 'writeSkill',
+      effect: 'proposes a project change',
+      description: 'Make, change or delete a project skill (.stemma/skills/<name>.md). draft returns the file format, the tools and operations a skill may list, the skills there are, and a record of what was done in this project since it opened (with name, also that skill\'s current text): call it first. check validates a skill file exactly as saving would, and holds nothing. create, update and delete always come back as a proposal ($p4) that only the designer can save, with a button or "accept $p4"; commit cannot. Tags must be vocabulary concept ids (describe finds them). update on a built-in skill makes a project copy that replaces it; delete works on project skills only. The make-skill skill has the steps.',
+      input_schema: {
+        type: 'object',
+        properties: {
+          action: { type: 'string', enum: ['draft', 'check', 'create', 'update', 'delete'] },
+          text: { type: 'string', maxLength: 12000, description: 'check, create, update: the whole skill file, frontmatter and body.' },
+          name: str('draft: a skill whose current text to include. delete: the project skill to delete.'),
+          why: str("create, update, delete: one line in the designer's words; it labels the proposal."),
+        },
+        required: ['action'],
+        additionalProperties: false,
+      },
+      run: (s, i) => s.tools.writeSkill(i.action, { text: i.text, name: i.name, why: i.why }),
+      // One JSON object, so a skill body that quotes "edit ... -- why" never splits the line.
+      cli: (i) => (i.action === 'draft' ? `writeskill draft${i.name ? ` ${i.name}` : ''}` : `writeskill ${JSON.stringify(i)}`),
     },
   ];
 }

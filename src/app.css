@@ -159,6 +159,8 @@ select { border: 1px solid var(--line); background: var(--panel); border-radius:
 .decision.link .decision-line { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .decision.link:not(.open) { border-left-color: var(--line); }
 .decision.link:not(.open) .decision-line { color: var(--muted); }
+.skill-text { margin-top: 4px; }
+.skill-text pre { max-height: 220px; overflow: auto; margin: 4px 0 0; padding: 6px; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; font: 11.5px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; }
 .open-chips { display: flex; gap: 6px; margin-top: 6px; }
 .open-chips:empty { display: none; }
 .chip { border-radius: 12px; padding: 1px 10px; font-size: 12px; border-color: var(--accent); color: var(--accent-text); }

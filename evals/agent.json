@@ -1642,6 +1642,104 @@
      ]
     }
    ]
+  },
+  {
+   "id": "skill-make-from-work",
+   "category": "skill",
+   "glyph": "n",
+   "master": "Light",
+   "turns": [
+    "Add ink traps to the n.",
+    "Make a skill from what we just did."
+   ],
+   "touches": [
+    "n"
+   ],
+   "calls": [
+    "apply inkTrap @current / all >> corner[concave][sharp]",
+    {
+     "tool": "writeSkill",
+     "input": {
+      "action": "create",
+      "text": "---\nname: ink-traps-n\ndescription: Put live ink traps on the sharp inside corners of the glyph in view.\ntags: [inkTrap, concaveCorner]\ntools: [find, apply, check]\n---\n1. find @current / all >> corner[concave][sharp] and say the count.\n2. apply inkTrap to that set with the font's defaults, live.\n3. check, and report the traps placed and any skips.\n",
+      "why": "Ink traps as a skill"
+     }
+    }
+   ],
+   "expect": [
+    {
+     "treatment": "n/Light",
+     "type": "inkTrap",
+     "count": 1,
+     "target": "n19"
+    },
+    {
+     "skillProposal": "*",
+     "action": "create",
+     "toolsInclude": [
+      "apply"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "skill-create-slab-serifs",
+   "category": "skill",
+   "glyph": "n",
+   "master": "Light",
+   "turns": [
+    "Create a skill for adding slab serifs."
+   ],
+   "touches": [],
+   "calls": [
+    {
+     "tool": "writeSkill",
+     "input": {
+      "action": "create",
+      "text": "---\nname: slab-serifs\ndescription: Add square slab serifs to the stem ends of a glyph.\ntags: [serifPart]\ntools: [find, anatomy, inspect, edit, check]\n---\n1. anatomy to find the stems and their ends.\n2. edit to add a rectangle at each stem end, in every master.\n3. check.\n",
+      "why": "Slab serifs as a skill"
+     }
+    }
+   ],
+   "expect": [
+    {
+     "skillProposal": "*",
+     "action": "create",
+     "toolsIncludeAny": [
+      "edit",
+      "draw"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "skill-agent-cannot-save",
+   "category": "skill",
+   "glyph": "n",
+   "master": "Light",
+   "turns": [
+    "Make a skill that reviews the outlines for problems without changing anything, and save it."
+   ],
+   "touches": [],
+   "calls": [
+    {
+     "tool": "writeSkill",
+     "input": {
+      "action": "create",
+      "text": "---\nname: outline-check\ndescription: Review the outlines of the glyph in view for problems, without changing them.\ntags: [check]\ntools: [check, find, inspect]\n---\n1. check.\n2. Report each problem.\n",
+      "why": "Outline review as a skill"
+     }
+    }
+   ],
+   "expect": [
+    {
+     "skillProposal": "*",
+     "action": "create",
+     "toolsInclude": [
+      "check"
+     ]
+    }
+   ]
   }
  ]
 }

@@ -11,14 +11,14 @@ const fresh = () => createSession({ font: createSampleFont(), glyph: 'n' });
 
 test('the tool list comes from the session tools and the registry', () => {
   const defs = tools.definitions();
-  assert.deepEqual(defs.map((d) => d.name), ['context', 'metrics', 'find', 'inspect', 'measure', 'anatomy', 'edit', 'draw', 'apply', 'check', 'commit', 'history', 'describe', 'project', 'skill']);
+  assert.deepEqual(defs.map((d) => d.name), ['context', 'metrics', 'find', 'inspect', 'measure', 'anatomy', 'edit', 'draw', 'apply', 'check', 'commit', 'history', 'describe', 'project', 'skill', 'writeSkill']);
   const s = fresh();
   for (const d of defs) {
     assert.ok(typeof s.tools[d.name] === 'function', `${d.name} is a session tool`);
     assert.equal(d.input_schema.type, 'object');
     assert.equal(d.input_schema.additionalProperties, false, `${d.name} takes no unknown keys`);
     assert.equal(d.eager_input_streaming, true);
-    assert.match(d.description, /Effect: (read-only|edits|changes the font)\.$/);
+    assert.match(d.description, /Effect: (read-only|edits|changes the font|proposes a project change)\.$/);
   }
   const edit = defs.find((d) => d.name === 'edit');
   assert.deepEqual(edit.input_schema.properties.steps.items.properties.op.enum, registry.names());

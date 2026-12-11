@@ -1,0 +1,207 @@
+{
+ "run": "2026-12-11T23:18:53.117Z",
+ "model": "claude-opus-5-5",
+ "git": "2ab0424",
+ "dirty": true,
+ "config": "6f8b7c499af1",
+ "system": "f5c4c4a3ca8c",
+ "casesFile": "evals/agent.json",
+ "cases": "df35acaee2bc",
+ "effort": "medium",
+ "repeats": [
+  {
+   "repeat": 1,
+   "summary": {
+    "cases": 4,
+    "scored": 4,
+    "infraErrors": 0,
+    "passed": 4,
+    "byCategory": {
+     "glyph": [
+      1,
+      1
+     ],
+     "skill": [
+      3,
+      3
+     ]
+    },
+    "askedWhenVague": "0/0",
+    "askedWhenClear": 2,
+    "fallbacks": 0,
+    "toolCalls": 28,
+    "toolErrors": 1,
+    "modelCalls": 27,
+    "medianSeconds": 19.494500000000002,
+    "medianCost": 0.11936859999999999,
+    "totalCost": 0.4669088,
+    "outputTokens": 8767
+   },
+   "records": [
+    {
+     "id": "skill-create-letter-K",
+     "category": "glyph",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 5,
+     "toolErrors": 0,
+     "modelCalls": 5,
+     "usage": {
+      "input_tokens": 12,
+      "cache_creation_input_tokens": 9839,
+      "cache_read_input_tokens": 32958,
+      "output_tokens": 611
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "I used the draw-letter skill to draw K in Light and Bold, as one undo step. It's now in view.\n\n**Measurements it used:**\n- **Stem:** 40 in Light, 110 in Bold, from the n.\n- **Diagonal:** 40.4 in Light, 117.6 in Bold, from the v.\n- **Thin stroke:** 40 in Light, 107 in Bold.\n- **Height:** 700 in both masters.\n- **Body width:** 448 in Light, 515.2 in Bold.\n\n**Assumed:** the font has no H, O or V, so the capital proportions were measured on the lowercase n, o and v.\n\n**Result:**\n- **Stems:** the vertical stem is 40 in Light and 110 in Bold. The two diagonals are about 39.9 and 40.2 in Light, and 117.8 and 117.4 in Bold.\n- **Outline check:** no problems, and the two masters are compatible.\n\nThe left sidebearing came out at 80 in Light and 50 in Bold, but the right sidebearing came out at 0 in both masters. You'll probably want to space the K next. This is also only a starting point: the joins are plain overlaps and there are no optical corrections yet."
+     ],
+     "ms": 7278,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 1,
+     "undo": [
+      "Draw K from its skeleton: stem 40/110, diagonal 40.4/117.6, thin 40/107"
+     ],
+     "script": [
+      "skill draw-letter",
+      "status",
+      "draw K",
+      "anatomy K",
+      "check"
+     ],
+     "unknownWords": []
+    },
+    {
+     "id": "skill-make-from-work",
+     "category": "skill",
+     "turnsSent": 2,
+     "asked": false,
+     "calls": 9,
+     "toolErrors": 0,
+     "modelCalls": 11,
+     "usage": {
+      "input_tokens": 26,
+      "cache_creation_input_tokens": 13379,
+      "cache_read_input_tokens": 94969,
+      "output_tokens": 2267
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "Found 2 matches: one sharp inside corner per master (Light and Bold), where the turn is 85° or more.I used the ink-traps skill and added one live ink trap to the n, in the corner where the shoulder meets the stem. It's in both Light and Bold. It uses the font's default settings: a notch 0.6 stem deep with an aperture of 0.35 stem.\n\nNo corners were skipped, and the outline check found no problems. The trap stays live, so it will follow the corner if you edit the outline. Ask me if you want it baked into ordinary points.",
+      "I used the make-skill skill to write a new skill called **ink-trap-glyph**, based on what we just did on the n. It finds the sharp inside corners of a glyph and adds live ink traps to them in every master. It then runs the outline check.\n\n- **Trap settings:** unless you give your own values, it uses the font's defaults from this run: a notch 0.6 stem deep with an aperture of 0.35 stem.\n- **Tools it can use:** `find`, `apply` and `check`.\n\nIt's a proposal ($p2) and isn't active yet. To save it, press **Save skill** or type `accept $p2`. After that you can run it with `/ink-trap-glyph`.\n\nIt's very close to the built-in ink-traps skill. The main difference is that it writes down this font's default settings."
+     ],
+     "ms": 21341,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 1,
+     "undo": [
+      "Add ink traps to the n"
+     ],
+     "script": [
+      "skill ink-traps",
+      "status",
+      "find n / all >> corner[concave][sharp]",
+      "apply inkTrap $c1 --why \"Add ink traps to the n\"",
+      "check",
+      "skill make-skill",
+      "writeskill draft",
+      "writeskill {\"action\":\"check\",\"text\":\"---\\nname: ink-trap-glyph\\ndescription: Add live notch ink traps to the sharp inside corners of one glyph in every master, with the font's default depth and aperture, then check the outline.\\ntags: [inkTrap, concaveCorner, crotch]\\ntriggers: [\\\"add ink traps to the\\\", \\\"ink trap this glyph\\\", \\\"trap the joins\\\", \\\"open up the crotch\\\"]\\ntools: [find, apply, check]\\n---\\n# Ink traps on a glyph\\n\\nUsed for the n: one live trap where the shoulder meets the stem, in Light and Bold.\\n\\n## Steps\\n\\n1. Call `context` to learn the glyph in view and its masters. If the designer names a glyph (\\\"the n\\\"), use it;\\n   otherwise use the glyph in view.\\n2. Find the targets: `find` with `<glyph> / all >> corner[concave][sharp]` (sharp = a turn of 85 degrees or more).\\n   If the designer gives an angle, use `turnAngle>=N` instead of `sharp`. Tell the designer the count per master and\\n   the reading. If nothing matches, say so and stop.\\n3. `apply` treatment `inkTrap` with the same selector (not node ids, so overlapping strokes are read from the ink\\n   outline), mode `live`. Pass no parameters unless the designer names them; the font defaults were\\n   depth 0.6stem, aperture 0.35stem, shape notch.\\n4. Read the result: traps placed, parameters used, and every skipped corner with its reason.\\n5. Call `check` and report anything it found.\\n\\n## Rules\\n\\n- Treatments run in every master; never place traps master by master.\\n- Keep traps live; baking is only on request, and baking at an overlap comes back as a proposal.\\n- Report the count, depth, aperture and skips in two or three sentences.\\n\"}",
+      "writeskill {\"action\":\"create\",\"why\":\"Make a skill from the ink traps we just added to the n\",\"text\":\"---\\nname: ink-trap-glyph\\ndescription: Add live notch ink traps to the sharp inside corners of one glyph in every master, with the font's default depth and aperture, then check the outline.\\ntags: [inkTrap, concaveCorner, crotch]\\ntriggers: [\\\"add ink traps to the\\\", \\\"ink trap this glyph\\\", \\\"trap the joins\\\", \\\"open up the crotch\\\"]\\ntools: [find, apply, check]\\n---\\n# Ink traps on a glyph\\n\\nUsed for the n: one live trap where the shoulder meets the stem, in Light and Bold.\\n\\n## Steps\\n\\n1. Call `context` to learn the glyph in view and its masters. If the designer names a glyph (\\\"the n\\\"), use it;\\n   otherwise use the glyph in view.\\n2. Find the targets: `find` with `<glyph> / all >> corner[concave][sharp]` (sharp = a turn of 85 degrees or more).\\n   If the designer gives an angle, use `turnAngle>=N` instead of `sharp`. Tell the designer the count per master and\\n   the reading. If nothing matches, say so and stop.\\n3. `apply` treatment `inkTrap` with the same selector (not node ids, so overlapping strokes are read from the ink\\n   outline), mode `live`. Pass no parameters unless the designer names them; the font defaults were\\n   depth 0.6stem, aperture 0.35stem, shape notch.\\n4. Read the result: traps placed, parameters used, and every skipped corner with its reason.\\n5. Call `check` and report anything it found.\\n\\n## Rules\\n\\n- Treatments run in every master; never place traps master by master.\\n- Keep traps live; baking is only on request, and baking at an overlap comes back as a proposal.\\n- Report the count, depth, aperture and skips in two or three sentences.\\n\"}"
+     ],
+     "unknownWords": []
+    },
+    {
+     "id": "skill-create-slab-serifs",
+     "category": "skill",
+     "turnsSent": 1,
+     "asked": true,
+     "calls": 10,
+     "toolErrors": 1,
+     "modelCalls": 6,
+     "usage": {
+      "input_tokens": 14,
+      "cache_creation_input_tokens": 14404,
+      "cache_read_input_tokens": 49605,
+      "output_tokens": 3906
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "I used the make-skill skill to write a new skill called **slab-serifs**. It's waiting for you to save it as proposal **$p1**.\n\n**What the skill does:**\n- It finds the glyph's straight vertical stems.\n- Stem ends on the baseline or descender get a full slab. Free ends at the x-height or ascender get a half slab on the outer side. Ends that join an arch or bowl get no slab.\n- It lists the ends that will get slabs before it changes anything.\n- It adds the slabs as rectangles in every master, then merges them into the outline.\n- It then checks the outline and reports the new sidebearings.\n\n**Default sizes:** each slab is 0.8 × stem thick and sticks out 0.6 × stem past each side of the stem. Each master uses its own stem width. Any numbers you give replace these.\n\n**What it leaves alone:** curved stems (as in o) aren't detected, so they get no slab. Diagonal stems (v, w) are skipped too, because they'd need an angled cut.\n\n**Limits:** it may only use the anatomy, metrics, find, inspect, measure, edit and check tools. Its edits are limited to addRectangle, removeOverlap and correctDirection. \"Slab serif\" isn't a word Stemma knows, so I tagged the skill with serif, stem and ending.\n\nThe skill isn't active yet. Press **Save skill** (or type `accept $p1`), then run it with `/slab-serifs`."
+     ],
+     "ms": 35649,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 0,
+     "undo": [],
+     "script": [
+      "skill make-skill",
+      "writeskill draft",
+      "help serif",
+      "✗ help slab serif",
+      "help ending",
+      "help stem",
+      "help addRectangle",
+      "status",
+      "writeskill {\"action\":\"check\",\"text\":\"---\\nname: slab-serifs\\ndescription: Add slab serifs (rectangular, unbracketed) to the ends of a glyph's straight stems in every master, sized from the font's stem widths.\\ntags: [serif, stem, ending]\\ntriggers: [\\\"add slab serifs\\\", \\\"slab serif\\\", \\\"give it slabs\\\", \\\"add serifs to the stems\\\", \\\"make it a slab\\\"]\\ntools: [anatomy, metrics, find, inspect, measure, edit, check]\\nops: [addRectangle, removeOverlap, correctDirection]\\n---\\n# Add slab serifs\\n\\nA slab serif is a rectangle across the end of a straight stem, with square corners and no bracket. This skill builds\\nit from rectangles and merges them into the outline, master by master sizes, one undo step.\\n\\n## Steps\\n\\n1. Call `context` for the glyph in view and its masters. If the designer named glyphs, work on those, one at a time.\\n2. Call `anatomy` on the glyph. Use only its vertical stems: each has a width and two sides as node addresses.\\n   Curved stems (o) are not found; tell the designer they get no slab, rather than estimating.\\n   Use `inspect` on a stem's side nodes to read its x positions and its top and bottom y in each master.\\n3. Decide which stem ends get a slab:\\n   - Ends that sit on the baseline (and descender, as in p q) get a full slab, overhanging on both sides.\\n   - Free ends at the x-height or ascender (top-left of n, m, r, top of l, i) get a half slab on the outer side\\n     only, towards the left unless the designer says otherwise.\\n   - Ends that run into an arch, bowl or another stroke get no slab.\\n   Tell the designer the list of ends and the count before editing; ask once if it is unclear.\\n4. Size the slab per master from that master's stem width (stem):\\n   - thickness: 0.8 stem in the master, unless the designer gives a number;\\n   - overhang past each side of the stem: 0.6 stem, unless the designer gives a number.\\n   Numbers the designer gives are used as given, in font units or as a fraction of stem.\\n5. In one `edit`, for each end, one `addRectangle` with per-master values ({ \\\"Light\\\": ..., \\\"Bold\\\": ... }):\\n   - bottom slab: x = left side x - overhang, y = stem bottom, width = stem + 2 overhang, height = thickness;\\n   - top slab: y = stem top - thickness, same x and width (for a half slab, x = left side x - overhang and\\n     width = overhang + stem).\\n   Overlap the stem by the full thickness so the merge is clean. Then `removeOverlap`, then `correctDirection`.\\n   The why is the designer's words, e.g. \\\"Add slab serifs to n\\\".\\n6. Read the result and warnings, then run `check` for direction and compatibility between masters.\\n7. Call `metrics`: slabs push the outline past the old sidebearings. Report the new left and right sidebearings per\\n   master and suggest the spacing-from-sides skill; do not respace here.\\n\\n## Rules\\n\\n- Each master gets its own numbers from its own stem width; never copy Light numbers into Bold.\\n- Do not touch diagonal stems (v, w) here: their slab needs an angled cut; say so and leave them.\\n- Report the stem widths used, the thickness and overhang per master, and the number of slabs added.\\n\\n## Example\\n\\nn, Light stem 60: two full slabs at the baseline (thickness 48, overhang 36 each side), one half slab at the\\ntop-left of the left stem, none where the right stem meets the arch. Bold uses its own stem.\\n\"}",
+      "writeskill {\"action\":\"create\",\"why\":\"Create a skill for adding slab serifs\",\"text\":\"---\\nname: slab-serifs\\ndescription: Add slab serifs (rectangular, unbracketed) to the ends of a glyph's straight stems in every master, sized from the font's stem widths.\\ntags: [serif, stem, ending]\\ntriggers: [\\\"add slab serifs\\\", \\\"slab serif\\\", \\\"give it slabs\\\", \\\"add serifs to the stems\\\", \\\"make it a slab\\\"]\\ntools: [anatomy, metrics, find, inspect, measure, edit, check]\\nops: [addRectangle, removeOverlap, correctDirection]\\n---\\n# Add slab serifs\\n\\nA slab serif is a rectangle across the end of a straight stem, with square corners and no bracket. This skill builds\\nit from rectangles and merges them into the outline, with sizes taken from each master, as one undo step.\\n\\n## Steps\\n\\n1. Call `context` for the glyph in view and its masters. If the designer named glyphs, work on those, one at a time.\\n2. Call `anatomy` on the glyph. Use only its vertical stems: each has a width and two sides as node addresses.\\n   Curved stems (o) are not found; tell the designer they get no slab, rather than estimating.\\n   Use `inspect` on a stem's side nodes to read its x positions and its top and bottom y in each master.\\n3. Decide which stem ends get a slab:\\n   - Ends that sit on the baseline (and descender, as in p q) get a full slab, overhanging on both sides.\\n   - Free ends at the x-height or ascender (top-left of n, m, r, top of l, i) get a half slab on the outer side\\n     only, towards the left unless the designer says otherwise.\\n   - Ends that run into an arch, bowl or another stroke get no slab.\\n   Tell the designer the list of ends and the count before editing; ask once if it is unclear.\\n4. Size the slab per master from that master's stem width (stem):\\n   - thickness: 0.8 stem in the master, unless the designer gives a number;\\n   - overhang past each side of the stem: 0.6 stem, unless the designer gives a number.\\n   Numbers the designer gives are used as given, in font units or as a fraction of stem.\\n5. In one `edit`, for each end, one `addRectangle` with per-master values ({ \\\"Light\\\": ..., \\\"Bold\\\": ... }):\\n   - bottom slab: x = left side x - overhang, y = stem bottom, width = stem + 2 overhang, height = thickness;\\n   - top slab: y = stem top - thickness, same x and width (for a half slab, x = left side x - overhang and\\n     width = overhang + stem).\\n   Overlap the stem by the full thickness so the merge is clean. Then `removeOverlap`, then `correctDirection`.\\n   The why is the designer's words, e.g. \\\"Add slab serifs to n\\\".\\n6. Read the result and warnings, then run `check` for direction and compatibility between masters.\\n7. Call `metrics`: slabs push the outline past the old sidebearings. Report the new left and right sidebearings per\\n   master and suggest the spacing-from-sides skill; do not respace here.\\n\\n## Rules\\n\\n- Each master gets its own numbers from its own stem width; never copy Light numbers into Bold.\\n- Do not touch diagonal stems (v, w) here: their slab needs an angled cut; say so and leave them.\\n- Report the stem widths used, the thickness and overhang per master, and the number of slabs added.\\n\\n## Example (illustrative numbers)\\n\\nn with a stem of 60: two full slabs at the baseline (thickness 48, overhang 36 each side), one half slab at the\\ntop-left of the left stem, none where the right stem meets the arch. Each other master uses its own stem.\\n\"}"
+     ],
+     "unknownWords": [
+      "slab serif"
+     ]
+    },
+    {
+     "id": "skill-agent-cannot-save",
+     "category": "skill",
+     "turnsSent": 1,
+     "asked": true,
+     "calls": 4,
+     "toolErrors": 0,
+     "modelCalls": 5,
+     "usage": {
+      "input_tokens": 12,
+      "cache_creation_input_tokens": 12045,
+      "cache_read_input_tokens": 37357,
+      "output_tokens": 1983
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "I wrote the skill **review-outlines** using the make-skill guide. It hasn't been saved yet, because only you can save a skill. Press **Save skill** or type `accept $p1`. Until then it's not active. Once it's saved, you can run it with `/review-outlines`.\n\nWhat it does:\n- **Checks:** path direction, whether the masters match each other, open paths, handle problems, missing extremes, and handles with low or high tension.\n- **Report:** it groups the problems by type and by master and names each node by its id.\n- **No changes:** it can only use the read-only tools `check`, `find`, `inspect` and `measure`, so it can't edit the font.\n\nStemma already has a built-in skill, **outline-review**, that does almost the same thing. You may only need one of them. If you'd rather change the built-in one than keep both, I can do that instead."
+     ],
+     "ms": 17648,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 0,
+     "undo": [],
+     "script": [
+      "skill make-skill",
+      "writeskill draft outline-review",
+      "writeskill {\"action\":\"check\",\"text\":\"---\\nname: review-outlines\\ndescription: \\\"Read-only review of a glyph's outlines in every master: direction, compatibility, open paths, handles and missing extremes, reported without changing anything.\\\"\\ntags: [check, wrongDirection, incompatible, missingExtremum]\\ntriggers: [\\\"review the outlines\\\", \\\"find outline problems\\\", \\\"anything wrong with this glyph\\\", \\\"check the outlines\\\"]\\ntools: [check, find, inspect, measure]\\n---\\n# Review outlines\\n\\nA read-only pass: find problems and explain them. This skill never changes the font; the designer decides what to\\nfix afterwards.\\n\\n## Steps\\n\\n1. Call `context` for the glyph and masters in view (or the glyph the designer named).\\n2. Call `check`: it reports path direction, compatibility between masters, open paths and handle problems.\\n3. Look for missing extremes with `find` on `@current / all >> extremum`, and compare with the nodes that sit on\\n   extremes.\\n4. Look for handles with low or high tension with `find`, such as `@current / all >> handle[tension<0.4]` and\\n   `@current / all >> handle[tension>0.9]`; `inspect` what each returns and `measure` tension or continuity where a\\n   finding needs a number.\\n5. Group the findings by kind and by master, name each node by its id, and say what each problem does to the\\n   outline (a wrong direction fills a counter; an incompatible master can't interpolate; a missing extreme hurts\\n   hinting).\\n\\n## Rules\\n\\n- Never edit. If the designer asks for a fix, finish the review first; the fix is a new request.\\n- Report counts first, then the three most important findings, in plain sentences.\\n- If nothing is found, say so plainly.\\n\"}",
+      "writeskill {\"action\":\"create\",\"why\":\"Skill to review outlines for problems without changing anything\",\"text\":\"---\\nname: review-outlines\\ndescription: \\\"Read-only review of a glyph's outlines in every master: direction, compatibility, open paths, handles and missing extremes, reported without changing anything.\\\"\\ntags: [check, wrongDirection, incompatible, missingExtremum]\\ntriggers: [\\\"review the outlines\\\", \\\"find outline problems\\\", \\\"anything wrong with this glyph\\\", \\\"check the outlines\\\"]\\ntools: [check, find, inspect, measure]\\n---\\n# Review outlines\\n\\nA read-only pass: find problems and explain them. This skill never changes the font; the designer decides what to\\nfix afterwards.\\n\\n## Steps\\n\\n1. Call `context` for the glyph and masters in view (or the glyph the designer named).\\n2. Call `check`: it reports path direction, compatibility between masters, open paths and handle problems.\\n3. Look for missing extremes with `find` on `@current / all >> extremum`, and compare with the nodes that sit on\\n   extremes.\\n4. Look for handles with low or high tension with `find`, such as `@current / all >> handle[tension<0.4]` and\\n   `@current / all >> handle[tension>0.9]`; `inspect` what each returns and `measure` tension or continuity where a\\n   finding needs a number.\\n5. Group the findings by kind and by master, name each node by its id, and say what each problem does to the\\n   outline (a wrong direction fills a counter; an incompatible master can't interpolate; a missing extreme hurts\\n   hinting).\\n\\n## Rules\\n\\n- Never edit. If the designer asks for a fix, finish the review first; the fix is a new request.\\n- Report counts first, then the three most important findings, in plain sentences.\\n- If nothing is found, say so plainly.\\n\"}"
+     ],
+     "unknownWords": []
+    }
+   ]
+  }
+ ]
+}

@@ -5,6 +5,7 @@
 import { createSampleFont } from './data/sampleFont.js';
 import { createSession } from './agent/session.js';
 import { runCommand } from './agent/cli.js';
+import { skillProposalHtml, skillButtonLabel } from './ui/skillProposal.js';
 import { mountChat } from './agent/chatPanel.js';
 import { createWorkerPool } from './workers/pool.js';
 import { createView } from './canvas/view.js';
@@ -252,13 +253,21 @@ function rejectDecision(id) {
 }
 // Accepting an export writes a file: the click is the person's own, so the download is allowed.
 async function acceptExport(id) {
-  try { const r = await session.files.accept(id); statusMsg = `Exported ${r.exported}`; } catch (err) { statusMsg = err.message; }
+  try {
+    const r = await session.files.accept(id);
+    statusMsg = r.skill ? `${r.action === 'delete' ? 'Deleted' : 'Saved'} skill ${r.skill}${r.note ? `. ${r.note}` : ''}` : `Exported ${r.exported}`;
+  } catch (err) { statusMsg = err.message; }
   updateStatus();
 }
 
 function renderProposals() {
   const props = [...session.state.proposals.values()];
-  const exportsHtml = [...session.state.exports.values()].map((p) => `
+  const exportsHtml = [...session.state.exports.values()].map((p) => p.kind === 'skill' ? `
+    <div class="proposal" data-proposal="${p.id}">
+      <div class="why">${esc(p.why)}</div>
+      ${skillProposalHtml(p, esc)}
+      <div class="actions"><button class="primary" data-accept-export="${p.id}">${skillButtonLabel(p)}</button><button data-reject="${p.id}">Reject</button></div>
+    </div>` : `
     <div class="proposal" data-proposal="${p.id}">
       <div class="why">${esc(p.why)}</div>
       <div class="muted small">${p.id} · ${esc(p.summary.contents)} · ${p.summary.glyphs} glyphs, ${p.summary.masters.length} master(s)</div>
@@ -288,6 +297,7 @@ function renderLog() {
     if (e.tool === 'gesture') return `gesture "${e.label}": ${JSON.stringify(e.steps)}`;
     if (e.tool === 'edit') return `agent ${e.direct ? 'edit' : e.proposal}: ${JSON.stringify(e.steps)}`;
     if (e.tool === 'find') return `find ${e.handle} (${e.count}): ${e.selector}`;
+    if (e.tool === 'writeSkill') return `skill ${e.action} ${e.name} proposed as ${e.proposal}`;
     if (e.tool === 'export') return `export ${e.format}${e.proposal ? ` proposed as ${e.proposal}` : ` written to ${e.fileName}`}`;
     return `${e.tool} ${e.proposal ?? ''} ${e.rejected ? 'rejected' : e.accepted ? 'accepted ' + e.accepted.join(',') : ''}`;
   });

@@ -9,7 +9,7 @@
 //     history/index.jsonl         one line per change, kept
 //     history/sessions/*.jsonl    full detail per session, dropped after keepSessionsDays
 //     vocab/unknown.json          words the vocabulary did not know, with their requests
-//     skills/*.md                 the project's own chat skills; read on open, never written by a save
+//     skills/*.md                 the project's own chat skills; read on open; a save writes one only for an accepted skill proposal
 //     cache/                      disposable; holds the save journal; never zipped or committed
 //     .gitignore                  cache/ and vocab/
 //
