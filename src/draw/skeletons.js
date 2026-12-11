@@ -64,14 +64,16 @@ function arch(top) {
 
 /**
  * An arch from a stem at xl over to a stem at xr that runs down to the baseline: the n's
- * arch over any span, for the two arches of an m. Same proportions as arch() over the span.
+ * arch over any span, for the two arches of an m and the bowl of a u. Its first handle is lower than
+ * arch()'s (H*0.8, not H*0.86), so the narrower spans stroke cleanly in a heavy master: no handle
+ * leaves its triangle and no extremum falls inside a curve.
  */
 function archSpan(xl, xr) {
   const y = 'H + os - thin/2';
   const S = `(${xr} - (${xl}))`;
   return {
     points: [
-      [xl, 'H*0.6'], [`${xl} + stem*0.25`, 'H*0.86', 'o'], [`${xl} + ${S}*0.26`, y, 'o'],
+      [xl, 'H*0.6'], [`${xl} + stem*0.25`, 'H*0.8', 'o'], [`${xl} + ${S}*0.32`, y, 'o'],
       [`${xl} + ${S}*0.55`, y, 'smooth'], [`${xl} + ${S}*0.55 + ${S}*0.45*0.58`, y, 'o'], [xr, `H*0.6 + (${y} - H*0.6)*0.42`, 'o'],
       [xr, 'H*0.6', 'smooth'], [xr, 0],
     ],
@@ -92,7 +94,7 @@ function arr() {
   return [
     stemAt('stem/2'),
     {
-      points: [['stem/2', 'H*0.6'], ['stem*0.75', 'H*0.86', 'o'], ['W*0.34', y, 'o'], ['W*0.62', y, 'smooth'], ['W', y]],
+      points: [['stem/2', 'H*0.6'], ['stem*0.75', 'H*0.8', 'o'], ['W*0.42', y, 'o'], ['W*0.7', y, 'smooth'], ['W', y]],
       widths: ['thin*0.7', 'thin', 'thin'],
       cap: ['butt', 'butt'],
     },
@@ -148,6 +150,6 @@ export const SKELETONS = {
   n: { case: 'lower', width: 0.82, sides: ['straight', 'straight'], strokes: arch('H') },
   h: { case: 'lower', top: 'asc', width: 0.82, sides: ['straight', 'straight'], strokes: arch('asc') },
   m: { case: 'lower', width: 1.3, sides: ['straight', 'straight'], strokes: [stemAt('stem/2'), archSpan('stem/2', 'W/2'), archSpan('W/2', 'W - stem/2')] },
-  u: { case: 'lower', width: 0.82, sides: ['straight', 'straight'], strokes: arch('H').map(turned) },
+  u: { case: 'lower', width: 0.82, sides: ['straight', 'straight'], strokes: [stemAt('stem/2'), archSpan('stem/2', 'W - stem/2')].map(turned) },
   r: { case: 'lower', width: 0.52, sides: ['straight', 'round'], strokes: arr() },
 };

@@ -125,10 +125,18 @@ test('drawing every letter keeps lowercase widths from n, not from l or i', asyn
   const s = createSession({ font: createSampleFont(), glyph: 'n' });
   const { skeletons } = await runCommand(s, 'draw');
   for (const ch of skeletons) await runCommand(s, `draw ${ch} --replace`);
-  for (const ch of ['n', 'h']) {
+  for (const ch of ['n', 'h', 'm', 'u', 'r']) {
     const w = layerOf(s.font, ch, 'Bold');
-    assert.ok(w.width > 400, `${ch} Bold is ${w.width} wide`);
+    assert.ok(w.width > (ch === 'r' ? 250 : 400), `${ch} Bold is ${w.width} wide`);
     assert.deepEqual(checkGlyph(s.font.glyphs[ch]).map((x) => x.code), [], `${ch} has no check findings`);
+  }
+});
+
+test('m, u and r drawn on the sample font pass check in both masters', async () => {
+  for (const ch of ['m', 'u', 'r']) {
+    const s = createSession({ font: createSampleFont(), glyph: 'n' });
+    await runCommand(s, `draw ${ch}`);
+    assert.deepEqual(checkGlyph(s.font.glyphs[ch]).map((x) => `${x.code} ${x.master}`), [], `${ch} has no check findings`);
   }
 });
 
