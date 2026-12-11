@@ -1,0 +1,320 @@
+{
+ "run": "2026-12-11T22:59:03.495Z",
+ "model": "claude-opus-5-5",
+ "git": "99ed240",
+ "dirty": false,
+ "config": "22d7d67bd7dd",
+ "system": "b58fa17af091",
+ "casesFile": "evals/agent.json",
+ "cases": "b483d13dd463",
+ "effort": "medium",
+ "repeats": [
+  {
+   "repeat": 1,
+   "summary": {
+    "cases": 7,
+    "scored": 7,
+    "infraErrors": 0,
+    "passed": 7,
+    "byCategory": {
+     "path": [
+      1,
+      1
+     ],
+     "treatment": [
+      5,
+      5
+     ],
+     "glyph": [
+      1,
+      1
+     ]
+    },
+    "askedWhenVague": "0/0",
+    "askedWhenClear": 0,
+    "fallbacks": 0,
+    "toolCalls": 33,
+    "toolErrors": 0,
+    "modelCalls": 36,
+    "medianSeconds": 6.902,
+    "medianCost": 0.055249400000000004,
+    "totalCost": 0.38588959999999994,
+    "outputTokens": 4069
+   },
+   "records": [
+    {
+     "id": "path-draw-square",
+     "category": "path",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 3,
+     "toolErrors": 0,
+     "modelCalls": 3,
+     "usage": {
+      "input_tokens": 8,
+      "cache_creation_input_tokens": 7117,
+      "cache_read_input_tokens": 12706,
+      "output_tokens": 514
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "I added a 100 × 100 square to the n in both Light and Bold. Its bottom-left corner is at 200, 200 and its top-right corner is at 300, 300. It's a closed path with 4 corner nodes, drawn counterclockwise, and the edit came back with no warnings.\n\nIt's one undo step, labelled \"Add a 100-unit square at 200,200 in the n\"."
+     ],
+     "ms": 5936,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 1,
+     "undo": [
+      "Add a 100-unit square at 200,200 in the n"
+     ],
+     "script": [
+      "status",
+      "help addRectangle",
+      "edit [{\"op\":\"addRectangle\",\"glyph\":\"n\",\"args\":{\"x\":200,\"y\":200,\"width\":100,\"height\":100}}] -- Add a 100-unit square at 200,200 in the n"
+     ],
+     "unknownWords": []
+    },
+    {
+     "id": "treat-ink-traps-sharp",
+     "category": "treatment",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 5,
+     "toolErrors": 0,
+     "modelCalls": 6,
+     "usage": {
+      "input_tokens": 14,
+      "cache_creation_input_tokens": 7547,
+      "cache_read_input_tokens": 34392,
+      "output_tokens": 529
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "I added one live ink trap to the n, in both Light and Bold. I used the ink-traps skill.\n\n- **Corner found:** 1 sharp inside corner (a turn of 85° or more) in each master. It's the same corner in both, at the crotch where the shoulder meets the stem.\n- **Trap settings:** The font's defaults: a notch 0.6 stem deep with a 0.35 stem opening.\n- **Result:** The outline check found no problems, and no corners were skipped.\n\nThe trap is live, so it follows the corner when you edit. Tell me if you want a different depth, opening or a round shape, or if you want it baked into ordinary nodes."
+     ],
+     "ms": 6902,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 1,
+     "undo": [
+      "Add ink traps to the sharp inside corners of the n"
+     ],
+     "script": [
+      "skill ink-traps",
+      "status",
+      "find n / all >> corner[concave][sharp]",
+      "apply inkTrap $c1 --why \"Add ink traps to the sharp inside corners of the n\"",
+      "check"
+     ],
+     "unknownWords": []
+    },
+    {
+     "id": "treat-ink-trap-v",
+     "category": "treatment",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 5,
+     "toolErrors": 0,
+     "modelCalls": 5,
+     "usage": {
+      "input_tokens": 12,
+      "cache_creation_input_tokens": 7571,
+      "cache_read_input_tokens": 27693,
+      "output_tokens": 426
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "I used the ink-traps skill. The search found 1 sharp inside corner in the v: its inside vertex, where the outline turns 85° or more. It's the same corner in both Light and Bold.\n\nI added one live notch trap there in both masters. It uses the font's default depth (0.6 stem) and opening width (0.35 stem). No corners were skipped, and the outline check found no problems. Because the trap is live, it will follow the vertex if you edit the v. It also shows up as one step you can undo."
+     ],
+     "ms": 5322,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 1,
+     "undo": [
+      "Ink trap in the v's inside vertex"
+     ],
+     "script": [
+      "skill ink-traps",
+      "status",
+      "find v / all >> corner[concave][sharp]",
+      "apply inkTrap $c1 --why \"Ink trap in the v's inside vertex\"",
+      "check"
+     ],
+     "unknownWords": []
+    },
+    {
+     "id": "treat-ink-trap-depth",
+     "category": "treatment",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 5,
+     "toolErrors": 0,
+     "modelCalls": 6,
+     "usage": {
+      "input_tokens": 14,
+      "cache_creation_input_tokens": 7606,
+      "cache_read_input_tokens": 34483,
+      "output_tokens": 595
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "I added one live ink trap to the n, using the ink-traps skill. It sits in the n's only sharp inside corner, the crotch where the shoulder meets the stem, and it's in both Light and Bold.\n\n- **Corners found:** 2 matches, one per master, for \"inside corners where the outline turns 85° or more (an opening of 95° or less).\"\n- **Settings:** depth 0.6 stem, as you asked. Aperture is 0.35 stem and the shape is a notch; both come from the font's defaults.\n- **Result:** no corners were skipped, and the outline check found no problems.\n\nThe trap is live, so it follows the corner as you edit the n. I can bake it into ordinary nodes if you want."
+     ],
+     "ms": 7106,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 1,
+     "undo": [
+      "Ink traps 0.6 stems deep in the n's sharp inside corners"
+     ],
+     "script": [
+      "skill ink-traps",
+      "status",
+      "find n / all >> corner[concave][sharp]",
+      "apply inkTrap $c1 --depth 0.6stem --why \"Ink traps 0.6 stems deep in the n's sharp inside corners\"",
+      "check"
+     ],
+     "unknownWords": []
+    },
+    {
+     "id": "treat-ink-trap-bake",
+     "category": "treatment",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 5,
+     "toolErrors": 0,
+     "modelCalls": 5,
+     "usage": {
+      "input_tokens": 12,
+      "cache_creation_input_tokens": 7642,
+      "cache_read_input_tokens": 27797,
+      "output_tokens": 601
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "Found 1 inside vertex per master (2 total).I added the ink trap to the v's inside vertex and made it real points, not a live effect. I used the ink-traps skill.\n\n- **Where:** the v has one inside corner sharp enough to qualify (turning 85° or more), and it's in the same place in both masters, Light and Bold. The trap went in at that corner in both, and no corner was skipped.\n- **Shape:** it's a notch 0.6 of a stem deep and 0.35 of a stem wide. You didn't give sizes, so these are the font's defaults.\n- **Result:** each trap is now 2 regular points per master. The change was applied directly as one undo step, \"Ink trap at the v's inside vertex, baked to real points\".\n- **Check:** the outline check found no problems afterward."
+     ],
+     "ms": 6924,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 1,
+     "undo": [
+      "Ink trap at the v's inside vertex, baked to real points"
+     ],
+     "script": [
+      "skill ink-traps",
+      "status",
+      "find v / all >> corner[concave][sharp]",
+      "apply inkTrap $c1 --bake --why \"Ink trap at the v's inside vertex, baked to real points\"",
+      "check"
+     ],
+     "unknownWords": []
+    },
+    {
+     "id": "glyph-draw-I",
+     "category": "glyph",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 6,
+     "toolErrors": 0,
+     "modelCalls": 6,
+     "usage": {
+      "input_tokens": 14,
+      "cache_creation_input_tokens": 7958,
+      "cache_read_input_tokens": 33559,
+      "output_tokens": 1016
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "Cap height is 700 in both masters. Rejecting the probe and drawing your rectangle.I created the capital I (U+0049). Its stem is a rectangle from x 60 to x 120 and from y 0 to y 700, in both Light and Bold. It's one undo step with no warnings.\n\n- **Cap height:** I don't have a direct way to read the cap height. To find it, I ran a trial draw of I as a proposal, got 700 in both masters, and then rejected it, so it changed nothing. The font has no H, so that 700 is worked out from the lowercase, not measured on real capitals.\n- **Stem width:** Both masters now have a 60-unit stem. For comparison, the font's stems are 40 in Light and 110 in Bold. Say if you'd like a different width in each master.\n- **Spacing:** I haven't set it. The glyph keeps whatever width it got when it was created."
+     ],
+     "ms": 11377,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 1,
+     "undo": [
+      "Create capital I with a stem rectangle x 60–120, baseline to cap height"
+     ],
+     "script": [
+      "status",
+      "help addRectangle",
+      "help cap height",
+      "draw I --propose -- Probe cap height for I (to be rejected)",
+      "reject $p1",
+      "edit [{\"op\":\"createGlyph\",\"args\":{\"char\":\"I\"}},{\"op\":\"addRectangle\",\"glyph\":\"I\",\"args\":{\"x\":60,\"y\":0,\"width\":60,\"height\":700}}] -- Create capital I with a stem rectangle x 60–120, baseline to cap height"
+     ],
+     "unknownWords": []
+    },
+    {
+     "id": "skill-slash-ink-traps",
+     "category": "treatment",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 4,
+     "toolErrors": 0,
+     "modelCalls": 5,
+     "usage": {
+      "input_tokens": 12,
+      "cache_creation_input_tokens": 7442,
+      "cache_read_input_tokens": 28123,
+      "output_tokens": 388
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "I used the ink-traps skill on the n. It found one sharp inside corner in each master, where the outline turns 85° or more: the crotch where the shoulder meets the stem. I put a live ink trap there in both Light and Bold and no corners were skipped.\n\nThe trap uses the font's default settings: a notch shape, 0.6 stem deep and 0.35 stem wide. The outline check found no problems afterwards. Because the trap is live, it follows the corner as you edit, and it only becomes ordinary nodes if you ask me to bake it."
+     ],
+     "ms": 4822,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 1,
+     "undo": [
+      "ink traps on the n"
+     ],
+     "script": [
+      "skill ink-traps",
+      "status",
+      "find n / all >> corner[concave][sharp]",
+      "apply inkTrap $c1 --why \"ink traps on the n\"",
+      "check"
+     ],
+     "unknownWords": []
+    }
+   ]
+  }
+ ]
+}
