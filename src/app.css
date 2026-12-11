@@ -14,6 +14,10 @@
   --node-stroke: #1b1b1f;
   --handle: #8a8a93;
   --highlight: #f08c00;
+  /* Native controls (checkboxes, scrollbars, select popups, the textarea's
+     default text colour) follow the theme only if the page declares both. */
+  color-scheme: light dark;
+  accent-color: var(--accent);
   font: 13px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
   color: var(--ink);
   background: var(--bg);
@@ -23,6 +27,7 @@
     --bg: #17171a; --panel: #212126; --ink: #ececef; --muted: #9a9aa3; --line: #34343b;
     --outline-fill: rgba(236, 236, 239, 0.08); --outline-stroke: #ececef; --metric: #45454d;
     --node: #212126; --node-stroke: #ececef; --handle: #8a8a93;
+    --warn: #f76b3c; /* #d9480f is 3.7:1 on the dark panel; this is 5.4:1 */
   }
 }
 * { box-sizing: border-box; }
@@ -37,7 +42,10 @@ body { margin: 0; height: 100vh; display: flex; flex-direction: column; }
 .bar > * { flex-shrink: 0; white-space: nowrap; }
 .bar > .spacer { flex-shrink: 1; min-width: 0; }
 .bar > .status { flex-shrink: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--muted); font-variant-numeric: tabular-nums; }
-button, select, input { font: inherit; color: inherit; }
+/* Form controls don't inherit colour by default: without textarea here its text
+   stays the UA's black, unreadable on the dark field. */
+button, select, input, textarea { font: inherit; color: inherit; }
+::placeholder { color: var(--muted); opacity: 1; }
 button { border: 1px solid var(--line); background: var(--panel); border-radius: 6px; padding: 3px 10px; cursor: pointer; }
 button:hover { border-color: var(--muted); }
 button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
