@@ -1,0 +1,25 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+  <dict>
+    <key>public.glyphOrder</key>
+    <array>
+      <string>H</string>
+      <string>O</string>
+      <string>q</string>
+      <string>.notdef</string>
+      <string>Hdup</string>
+      <string>Hflip</string>
+      <string>Hmix</string>
+      <string>Hsmall</string>
+      <string>skipme</string>
+      <string>Hskip</string>
+      <string>space</string>
+      <string>smile</string>
+    </array>
+    <key>public.skipExportGlyphs</key>
+    <array>
+      <string>skipme</string>
+    </array>
+  </dict>
+</plist>

@@ -12,6 +12,7 @@ import { createStage, renderFrame, movedIds } from './canvas/render.js';
 import { createSelectTool } from './canvas/selectTool.js';
 import { bboxOf } from './core/geometry.js';
 import { findPoint, masterById } from './core/model.js';
+import { isSmart, layerLocation } from './core/smart.js';
 import { measureLayer } from './measure/index.js';
 import { mountFileControls } from './store/ui.js';
 import { replayTransport } from './agent/chat.js';
@@ -186,13 +187,39 @@ function renderLayers() {
   for (const b of $('layers').querySelectorAll('[data-master]')) b.onclick = () => session.canvas.setMaster(b.dataset.master);
 }
 
+/** A slider per glyph axis for each smart component in this layer (docs/design/smart-components.md). */
+function smartSliders(layer) {
+  const rows = [];
+  for (const c of layer.components ?? []) {
+    const part = session.font.glyphs[c.base];
+    if (!isSmart(part)) continue;
+    const at = layerLocation(part, part.layers[session.state.master] ?? {});
+    rows.push(`<h3 class="smart-head"><code>${esc(c.id)}</code> ${esc(c.base)}</h3><div class="info-grid smart-grid">${part.axes.map((a) => {
+      const v = c.values?.[a.name] ?? at[a.name];
+      return `<label class="muted" for="smart-${esc(c.id)}-${esc(a.name)}">${esc(a.name)}</label><span class="smart-slider"><input id="smart-${esc(c.id)}-${esc(a.name)}" type="range" data-comp="${esc(c.id)}" data-smart-axis="${esc(a.name)}" min="${a.min}" max="${a.max}" step="1" value="${v}"><output>${round(v)}</output></span>`;
+    }).join('')}</div>`);
+  }
+  return rows.length ? `<h3>Smart components</h3>${rows.join('')}` : '';
+}
+
+function bindSmartSliders() {
+  for (const input of $('info').querySelectorAll('input[data-smart-axis]')) {
+    input.addEventListener('input', () => { input.nextElementSibling.value = input.value; });
+    // Releasing the slider runs the same operation the agent and the CLI use, as one undo step.
+    input.addEventListener('change', () => {
+      session.canvas.commitSteps([{ op: 'setComponentValues', args: { id: input.dataset.comp, values: { [input.dataset.smartAxis]: Number(input.value) } } }], `Set ${input.dataset.smartAxis}`);
+    });
+  }
+}
+
 function renderInfo() {
   const s = session.state;
   const layer = session.layer;
   const ids = [...s.selection];
   if (!ids.length) {
     const m = measureLayer(layer);
-    $('info').innerHTML = `<p class="muted">${layer.paths.length} paths, ${[...m.nodes.keys()].length} nodes. Click a node or handle, or drag a marquee.</p>`;
+    $('info').innerHTML = `<p class="muted">${layer.paths.length} paths, ${[...m.nodes.keys()].length} nodes. Click a node or handle, or drag a marquee.</p>${smartSliders(layer)}`;
+    bindSmartSliders();
     return;
   }
   if (ids.length > 1) {

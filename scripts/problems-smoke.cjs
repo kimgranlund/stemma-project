@@ -40,7 +40,7 @@ async function run(browser, scheme, schemaCheck) {
   // One of each source.
   await page.evaluate(() => { setTimeout(() => { throw new Error('smoke: injected page error'); }); Promise.reject(new Error('smoke: injected rejection')); });
   await page.evaluate(() => stemma.pool?.run({ type: 'nope' }).catch(() => {}));
-  await page.fill('#chat textarea', '/bogus');
+  await page.fill('#chat textarea', '>bogus');
   await page.press('#chat textarea', 'Enter');
   await page.route('**/api/messages', (r) => r.abort());
   await page.fill('#chat textarea', 'hello');

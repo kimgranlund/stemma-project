@@ -20,7 +20,7 @@
 
 import { registry } from '../ops/index.js';
 import { runStepsOnGlyph, runStepsOnFont, localizeArgs } from '../core/compose.js';
-import { parseAddress, masterById, findPoint, settingsOf, roundChangedLayers, layerMetrics, componentPaths } from '../core/model.js';
+import { parseAddress, masterById, resolveTarget, findPoint, settingsOf, roundChangedLayers, layerMetrics, componentPaths } from '../core/model.js';
 import { checkGlyph } from '../core/checks.js';
 import { find as findSync, parseSelector, selectorOptions } from '../select/selector.js';
 import { measureLayer, measures } from '../measure/index.js';
@@ -35,8 +35,9 @@ import { treatments, liveLayer, treatmentEnv, treatmentDefaults, targetId } from
 import { compileSkeleton, SKELETONS, SKELETON_FORMAT } from '../draw/index.js';
 import { createModelTools } from './modelTools.js';
 import { glyphNameFor, codePointForName } from '../core/unicode.js';
+import { skillsFor, skillText } from '../skills/index.js';
 
-export function createSession({ font, pool = null, glyph, master, unknownWords = null } = {}) {
+export function createSession({ font, pool = null, glyph, master, unknownWords = null, skills = [] } = {}) {
   const s = {
     font,
     pool,
@@ -55,7 +56,9 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
     allMasters: settingsOf(font).font.moveInAllMasters, // opt-in mode: canvas gestures edit every master at once
     // Words the vocabulary did not know, with the request each came from. Kept in .stemma/vocab/unknown.json.
     words: unknownWords && typeof unknownWords.add === 'function' ? unknownWords : createWordQueue(unknownWords, { vocab }),
+    skills: null, // the built-in skills with the project's own (.stemma/skills/*.md) over them; set below
   };
+  s.skills = skillsFor({ project: skills, words: s.words });
   let setCounter = 0, proposalCounter = 0;
   const listeners = new Set();
   const emit = (why) => { for (const fn of listeners) fn(why); };
@@ -115,8 +118,8 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
         .find((x) => typeof x === 'string' && x.includes('/'));
       const addr = first ? parseAddress(first) : null;
       const glyph = step.glyph ?? addr?.glyph ?? undefined;
-      let master = step.master ? masterById(s.font, step.master)?.id ?? step.master : undefined;
-      if (!master && addr?.master && addr.master !== '*') master = masterById(s.font, addr.master)?.id;
+      let master = step.master ? resolveTarget(s.font, step.master) ?? step.master : undefined;
+      if (!master && addr?.master && addr.master !== '*') master = resolveTarget(s.font, addr.master) ?? undefined;
       const allMasters = step.allMasters ?? (addr?.master === '*' ? true : undefined);
       const out = { op: step.op, args: registry.has(step.op) && registry.get(step.op).scope === 'font' ? args : localizeArgs(args) };
       if (glyph !== undefined) out.glyph = glyph;
@@ -336,7 +339,7 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
       const normalized = normalizeSteps(steps);
       const defaultGlyph = glyph ?? s.glyph;
       if (!s.font.glyphs[defaultGlyph] && !normalized.some((st) => registry.get(st.op).scope === 'font')) throw new Error(`No glyph ${defaultGlyph}`);
-      const m = master ? masterById(s.font, master)?.id ?? master : s.master;
+      const m = master ? resolveTarget(s.font, master) ?? master : s.master;
       const r = runStepsOnFont(registry, s.font, m, normalized, { allMasters, defaultGlyph });
       const { before, after } = diffGlyphs(s.font, r.font);
       // Compatibility is judged on the result, not between steps: a glyph drawn one master at a time is incompatible halfway.
@@ -617,7 +620,7 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
      * { action: save | list | open | export | checkpoint | checkpoints | restore, ... }.
      * An export from here is always a proposal; only the person accepts it.
      */
-    async project({ action, project, discard, format = 'zip', name, why } = {}) {
+    async project({ action, project, discard, format = 'zip', name, why, only, keepOverlaps } = {}) {
       const f = api.files;
       if (!f) throw new Error('project: no project store is attached to this session.');
       // Dropping unsaved changes cannot be undone, so it is the person's step, like accepting an export.
@@ -626,12 +629,33 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
         case 'save': return f.save();
         case 'list': return f.list();
         case 'open': return f.open({ project });
-        case 'export': return f.export({ format, propose: true });
+        case 'export': return f.export({ format, propose: true, only, keepOverlaps });
         case 'checkpoint': return f.checkpoint({ name, why });
         case 'checkpoints': return f.checkpoints();
         case 'restore': return f.restore({ checkpoint: name });
         default: throw new Error(`project: action is save, list, open, export, checkpoint, checkpoints or restore, not ${action}`);
       }
+    },
+
+    /**
+     * Skills (src/skills): with a name, the skill's text (steps, rules, the tools it allows);
+     * with a query, the skills that match it; with neither, every skill. Read-only. The chat
+     * makes a loaded skill active for the rest of the request (src/agent/chat.js).
+     */
+    skill(name, { query } = {}) {
+      const set = s.skills;
+      if (name) {
+        const k = set.get(name);
+        if (!k) {
+          const near = set.match(String(name).replace(/-/g, ' ')).slice(0, 3).map((x) => x.name);
+          throw new Error(`No skill called "${name}".${near.length ? ` Did you mean ${near.join(', ')}?` : ''} Skills: ${set.list().map((x) => x.name).join(', ') || 'none'}.`);
+        }
+        return skillText(k);
+      }
+      const list = query ? set.match(query) : set.list();
+      const out = { count: list.length, skills: list.map(({ name: n, description, tags, triggers, tools: tl, ops, effect, source, overrides }) => ({ name: n, description, tags, triggers, tools: tl, ...(ops.length ? { ops } : {}), effect, source, ...(overrides ? { overrides } : {}) })) };
+      if (!query && (set.problems.length || set.warnings.length)) out.problems = [...set.problems, ...set.warnings];
+      return out;
     },
 
     /** Operations, vocabulary terms and the glossary. Read-only. */
@@ -789,9 +813,10 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
     live(layer = (s.preview?.data ?? currentGlyph()).layers[s.master], masterId = s.master) { return inkOf(layer, masterId); },
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     /** Replace the font with one opened from a file. Clears undo, proposals, sets and selection; the unknown-word queue becomes the project's. */
-    loadFont(font, { glyph, unknownWords = null } = {}) {
+    loadFont(font, { glyph, unknownWords = null, skills = [] } = {}) {
       s.font = font;
       s.words = createWordQueue(unknownWords, { vocab });
+      s.skills = skillsFor({ project: skills, words: s.words });
       s.glyph = glyph && font.glyphs[glyph] ? glyph : Object.keys(font.glyphs)[0];
       s.master = font.masters[0].id;
       s.selection.clear(); s.sets.clear(); s.proposals.clear(); s.exports.clear();
@@ -802,6 +827,8 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
     },
     /** The unknown-word queue (src/vocab/queue.js): note(request), add(word), open(), toJSON(). */
     get words() { return s.words; },
+    /** The skill set (src/skills/skill.js): list(), get(name), catalog(), match(text), problems. */
+    get skills() { return s.skills; },
     /** Hold an export for the person to accept; returns its $p id (shared with edit proposals). */
     holdExport(data) {
       const id = `$p${++proposalCounter}`;

@@ -23,13 +23,22 @@ import { ensureGlyphIds } from './project.js';
 import { makeCheckpoint, planRestore, proposalRecord, proposalPath, snapshotGlyph } from './checkpoints.js';
 import { ulid } from './paths.js';
 import { isSmart } from '../core/smart.js';
+import { exportTargets } from '../export/sources.js';
 
 export const EXPORT_FORMATS = Object.freeze({
   zip: { label: '.stemma.zip', summary: 'the whole project folder as one file (cache left out); opens in Stemma' },
   ufo: { label: 'UFO zip', summary: 'the designspace and one UFO 3 per master, for fontmake, RoboFont, FontLab or Glyphs (via glyphsLib)' },
   glyphs: { label: '.glyphs (Glyphs 3)', summary: 'one Glyphs 3 file with every master; live treatments are drawn in; Stemma ids, anatomy tags and background layers stay behind' },
   glyphspackage: { label: '.glyphspackage (Glyphs 3)', summary: 'the same as a Glyphs 3 package folder (one file per glyph, kinder to version control), zipped; unzip it and open the folder in Glyphs 3' },
+  otf: { label: 'OpenType (.otf)', summary: 'one CFF font per master and instance, zipped when there is more than one; live treatments drawn in, overlaps removed, kerning from kerning.plist', fonts: true },
+  ttf: { label: 'TrueType (.ttf)', summary: 'one TrueType font per master and instance, zipped when there is more than one; curves converted to quadratics, live treatments drawn in, overlaps removed, kerning from kerning.plist', fonts: true },
 });
+
+/** The font binaries an otf or ttf export builds, by style name. */
+function fontNames(font, { only, masters }) {
+  const { targets } = exportTargets(font);
+  return targets.filter((t) => (only ? t.styleName.toLowerCase() === String(only).toLowerCase() : !masters || t.kind === 'master')).map((t) => t.styleName);
+}
 
 export function createFileService({ store, session, download = () => {}, now = () => Date.now(), newSessionId = () => globalThis.crypto.randomUUID().slice(0, 8) }) {
   const savedEntries = new WeakSet(); // undo entries already written to history
@@ -93,9 +102,9 @@ export function createFileService({ store, session, download = () => {}, now = (
   }
 
   /** Load an opened project into the session. Returns a summary with the open report. */
-  async function opened({ font, report, unknownWords = null, projectId: id }, how, { linkedTo = null } = {}) {
+  async function opened({ font, report, unknownWords = null, skills = [], projectId: id }, how, { linkedTo = null } = {}) {
     ensureGlyphIds(font);
-    session.loadFont(font, { unknownWords });
+    session.loadFont(font, { unknownWords, skills });
     savedRev = session.font.rev;
     linked = linkedTo;
     sessionId = null;
@@ -103,7 +112,11 @@ export function createFileService({ store, session, download = () => {}, now = (
     if (report.recovered) notes.push(`an interrupted save was ${report.recovered}`);
     if (report.assignedIds) notes.push(`${report.assignedIds} point ids assigned`);
     if (report.readOnly) notes.push('read-only');
-    const out = { opened: font.familyName, projectId: id, from: how, glyphs: Object.keys(font.glyphs).length, masters: font.masters.map((m) => m.name), notes, problems: report.problems };
+    const set = session.skills;
+    const own = set?.list().filter((k) => k.source === 'project').map((k) => k.name) ?? [];
+    if (own.length) notes.push(`${own.length} project skill${own.length === 1 ? '' : 's'}: ${own.join(', ')}`);
+    const problems = [...report.problems, ...(set ? [...set.problems, ...set.warnings].map((p) => ({ file: p.split(':')[0], problem: p })) : [])];
+    const out = { opened: font.familyName, projectId: id, from: how, glyphs: Object.keys(font.glyphs).length, masters: font.masters.map((m) => m.name), notes, problems };
     for (const fn of hooks.afterOpen) await fn(out, { font, report, projectId: id });
     return out;
   }
@@ -151,9 +164,9 @@ export function createFileService({ store, session, download = () => {}, now = (
 
   const formats = { ...EXPORT_FORMATS };
 
-  function exportSummary(format) {
+  function exportSummary(format, options = {}) {
     const f = formats[format];
-    if (!f) throw new Error(`export: unknown format "${format}". Formats: ${Object.keys(formats).join(', ')}. Font binaries (OTF, TTF) are not built yet.`);
+    if (!f) throw new Error(`export: unknown format "${format}". Formats: ${Object.keys(formats).join(', ')}.`);
     const font = session.font;
     const notes = [];
     const live = Object.values(font.glyphs).filter((g) => Object.values(g.layers).some((l) => l.treatments?.length)).length;
@@ -161,16 +174,22 @@ export function createFileService({ store, session, download = () => {}, now = (
     const smart = Object.values(font.glyphs).filter((g) => Object.values(g.layers).some((l) => l.components?.some((c) => isSmart(font.glyphs[c.base])))).length;
     if (smart && format === 'ufo') notes.push(`${smart} glyph${smart === 1 ? ' uses' : 's use'} smart components; the UFOs get them drawn out into outlines, while the project keeps them live.`);
     if (f.notes) notes.push(...f.notes(font));
-    return { format, label: f.label, contents: f.summary, glyphs: Object.keys(font.glyphs).length, masters: font.masters.map((m) => m.name), notes };
+    const out = { format, label: f.label, contents: f.summary, glyphs: Object.keys(font.glyphs).length, masters: font.masters.map((m) => m.name), notes };
+    if (f.fonts) {
+      out.fonts = fontNames(font, options);
+      if (!out.fonts.length) throw new Error(`export: no master or instance named "${options.only}". Fonts: ${fontNames(font, {}).join(', ')}`);
+      if (options.keepOverlaps) out.keepOverlaps = true;
+    }
+    return out;
   }
 
   /** Save if needed, build the file, hand it to the person. */
-  async function writeExport(format) {
+  async function writeExport(format, options = {}) {
     if (!projectId() || dirty()) await save();
-    const { bytes, fileName, files, notes } = await store.exportFile({ projectId: projectId(), format });
+    const { bytes, fileName, files, notes, fonts, failed } = await store.exportFile({ projectId: projectId(), format, options });
     await download(bytes, fileName);
     session.state.log.push({ tool: 'export', format, fileName });
-    return { exported: fileName, format, bytes: bytes.length, ...(files != null ? { files } : {}), ...(notes?.length ? { written: notes } : {}) };
+    return { exported: fileName, format, bytes: bytes.length, ...(files != null ? { files } : {}), ...(fonts ? { fonts } : {}), ...(failed?.length ? { failed } : {}), ...(notes?.length ? { written: notes } : {}) };
   }
 
   /**
@@ -178,14 +197,16 @@ export function createFileService({ store, session, download = () => {}, now = (
    * or propose is set, nothing is written: an export proposal is held for the
    * person to accept. direct: true is the person's own click in the header.
    */
-  async function exportFont({ format = 'zip', propose = false, direct = false } = {}) {
-    const summary = exportSummary(format);
+  async function exportFont({ format = 'zip', propose = false, direct = false, only = null, masters = false, keepOverlaps = false } = {}) {
+    const options = formats[format]?.fonts ? { ...(only ? { only } : {}), ...(masters ? { masters: true } : {}), ...(keepOverlaps ? { keepOverlaps: true } : {}) } : {};
+    const summary = exportSummary(format, options);
     const always = settingsOf(session.font).agent.alwaysPropose.includes('export');
     if (!direct && (propose || always)) {
-      const id = session.holdExport({ format, summary, why: `Export ${summary.label}` });
+      // The options travel with the proposal, so accepting it builds what was proposed.
+      const id = session.holdExport({ format, options, summary, why: `Export ${summary.label}${summary.fonts ? `: ${summary.fonts.join(', ')}` : ''}` });
       return { proposal: id, reason: always ? 'export always asks for review' : 'asked to propose', ...summary, accept: `The person accepts it: accept ${id}` };
     }
-    return { ...summary, ...(await writeExport(format)) };
+    return { ...summary, ...(await writeExport(format, options)) };
   }
 
   /** The person accepts an export proposal: the file is written. */
@@ -193,7 +214,7 @@ export function createFileService({ store, session, download = () => {}, now = (
     const p = session.state.exports.get(id);
     if (!p) throw new Error(`No open export ${id}`);
     session.state.exports.delete(id);
-    const r = await writeExport(p.format);
+    const r = await writeExport(p.format, p.options ?? {});
     session.state.log.push({ tool: 'commit', proposal: id, accepted: [r.exported] });
     session.notify('commit');
     return { accepted: id, ...r };

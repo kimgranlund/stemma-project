@@ -379,6 +379,16 @@ export function masterById(font, id) {
   return font.masters.find((m) => m.id === id || m.name === id) ?? null;
 }
 
+/**
+ * A layer target from a master name or id, or 'Bold~s2' for a part glyph's
+ * smart layer s2 in Bold: the master id, with '~s2' kept. null when no such master.
+ */
+export function resolveTarget(font, spec) {
+  const [name, smart] = String(spec).split('~');
+  const m = masterById(font, name);
+  return m ? (smart ? `${m.id}~${smart}` : m.id) : null;
+}
+
 // ------------------------------------------------------------ font settings
 
 // Per-font settings and their defaults (decided 11 December 2026). The shape

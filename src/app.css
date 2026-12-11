@@ -133,6 +133,11 @@ select { border: 1px solid var(--line); background: var(--panel); border-radius:
 .keys { padding-left: 16px; margin: 0; color: var(--muted); }
 .info-grid { display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; align-items: center; }
 .info-grid input { width: 90px; border: 1px solid var(--line); border-radius: 4px; padding: 1px 4px; background: var(--bg); font-variant-numeric: tabular-nums; }
+.smart-head { font-weight: 400; margin: 8px 0 4px; }
+.smart-grid { grid-template-columns: auto minmax(0, 1fr); }
+.smart-slider { display: flex; align-items: center; gap: 8px; }
+.info-grid .smart-slider input { width: auto; flex: 1; min-width: 0; padding: 0; border: 0; background: none; }
+.smart-slider output { min-width: 4ch; text-align: right; font-variant-numeric: tabular-nums; }
 .proposal { border: 1px solid var(--line); border-radius: 8px; padding: 8px; margin-bottom: 6px; }
 .proposal .why { font-weight: 600; }
 .proposal .actions { display: flex; gap: 6px; margin-top: 6px; }
@@ -160,8 +165,20 @@ select { border: 1px solid var(--line); background: var(--panel); border-radius:
 .open-chips { display: flex; gap: 6px; margin-top: 6px; }
 .open-chips:empty { display: none; }
 .chip { border-radius: 12px; padding: 1px 10px; font-size: 12px; border-color: var(--accent); color: var(--accent-text); }
-.chat textarea { font: inherit; width: 100%; margin-top: 6px; border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; background: var(--bg); resize: vertical; }
-.chat .actions { display: flex; gap: 6px; margin-top: 4px; }
+/* The composer: one rounded box, the message on top and a row under it with the
+   model and effort pickers and Send at the bottom right. */
+.composer { margin-top: 6px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); padding: 6px 6px 6px 8px; }
+.composer:focus-within { border-color: var(--accent-text); }
+.chat .composer textarea { font: inherit; width: 100%; border: 0; padding: 2px 0; background: transparent; resize: vertical; outline: none; }
+.composer-row { display: flex; gap: 6px; align-items: center; margin-top: 2px; }
+.pickers { display: inline-flex; align-items: center; min-width: 0; }
+.pickers[hidden] { display: none; }
+.pickers select { border: 1px solid transparent; background: transparent; border-radius: 6px; padding: 2px 4px; cursor: pointer; max-width: 9em; text-overflow: ellipsis; field-sizing: content; }
+.pickers select:hover { border-color: var(--line); }
+.pickers select:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 0; }
+.pickers [data-chat-model] { color: var(--ink); }
+.pickers [data-chat-effort] { color: var(--muted); }
+.pickers option { color: var(--ink); background: var(--panel); }
 .chat [data-chat-stop] { display: none; }
 #chat.busy [data-chat-stop] { display: inline-block; }
 
