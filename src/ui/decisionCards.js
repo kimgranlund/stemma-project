@@ -4,6 +4,7 @@
 // to the same session calls the Decisions tab and the CLI use.
 
 import { createDecisionTracker } from './decisions.js';
+import { skillProposalHtml, skillButtonLabel } from './skillProposal.js';
 
 export function mountDecisionCards({ session, chatRoot, accept, reject, showInDecisions = () => {}, onChange = () => {} }) {
   const tracker = createDecisionTracker(session);
@@ -41,7 +42,17 @@ export function mountDecisionCards({ session, chatRoot, accept, reject, showInDe
     const v = tracker.view(id);
     const hadFocus = el.contains(document.activeElement);
     el.className = `decision ${v.size} ${v.status}`;
-    if (v.size === 'full') {
+    if (v.size === 'full' && v.kind === 'skill') {
+      el.innerHTML = `
+        <div class="decision-kicker muted small">Decision</div>
+        <div class="why">${esc(v.why)}</div>
+        ${skillProposalHtml(v.skill, esc)}
+        <div class="actions">
+          <button type="button" class="primary" data-act="accept">${skillButtonLabel(v.skill)}</button>
+          <button type="button" data-act="reject">Reject</button>
+          <button type="button" class="link-btn" data-act="show">In Decisions</button>
+        </div>`;
+    } else if (v.size === 'full') {
       const meta = v.kind === 'export'
         ? `${id} · ${esc(v.summary?.contents ?? v.format)}`
         : `${id} · ${esc(v.glyphs.join(', '))} · ${v.steps} step${v.steps === 1 ? '' : 's'}`;

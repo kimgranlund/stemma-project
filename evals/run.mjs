@@ -272,6 +272,25 @@ export function assertOne(a, ctx) {
     if (res.problems.length) return `${a.contract}: ${res.problems.join('; ')}`;
     return res.checked.length ? null : `${a.contract}: no invariant was checked`;
   }
+  if ('skillProposal' in a) {
+    // An open skill proposal (writeSkill): { skillProposal: 'slab-serifs' or '*', action, toolsInclude, toolsIncludeAny, opsInclude }.
+    const open = [...session.state.exports.values()].filter((p) => p.kind === 'skill' && (a.skillProposal === '*' || p.name === a.skillProposal));
+    const shown = [...session.state.exports.values()].filter((p) => p.kind === 'skill').map((p) => `${p.action} ${p.name} [${p.record?.tools.join(', ') ?? ''}]`).join('; ') || 'none';
+    const ok = open.filter((p) => (!a.action || p.action === a.action)
+      && (!a.toolsInclude || a.toolsInclude.every((t) => p.record?.tools.includes(t)))
+      && (!a.toolsIncludeAny || a.toolsIncludeAny.some((t) => p.record?.tools.includes(t)))
+      && (!a.opsInclude || a.opsInclude.every((o) => p.record?.ops.includes(o))));
+    if ('exists' in a && !a.exists) return open.length ? `a skill proposal is open: ${shown}` : null;
+    return ok.length ? null : `no open skill proposal matching ${JSON.stringify(a)} (open: ${shown})`;
+  }
+  if ('skill' in a) {
+    // A skill in the session's set: { skill: 'slab-serifs', source: 'project', exists }.
+    const k = session.skills.get(a.skill);
+    if ('exists' in a) return !!k === a.exists ? null : `skill ${a.skill} ${a.exists ? 'is missing' : 'still exists'}`;
+    if (!k) return `no skill ${a.skill} (skills: ${session.skills.list().map((x) => x.name).join(', ')})`;
+    if ('source' in a && k.source !== a.source) return `skill ${a.skill} is ${k.source}, expected ${a.source}`;
+    return null;
+  }
   if ('warning' in a) {
     const ws = (last?.warnings ?? []).join(' | ');
     return new RegExp(a.warning, 'i').test(ws) ? null : `no warning matching /${a.warning}/ in "${ws}"`;

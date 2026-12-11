@@ -20,6 +20,7 @@
 //   export zip|ufo|glyphs|glyphspackage|otf|ttf [--propose]   (a proposal while alwaysPropose lists export; accept $p3 writes the file)
 //     otf and ttf: [--only STYLE] one master or instance, [--masters] no instances, [--keep-overlaps]
 //   skills [words]    skill ink-traps     (list or match skills; print one)
+//   writeskill draft [name]    writeskill {"action":"create","text":"---...","why":"..."}   (a project skill: always a proposal; accept $p4 saves it)
 //   draw K            draw K --replace          draw Q --skeleton '{"case":"upper",...}' -- Draw Q
 
 import { registry } from '../ops/index.js';
@@ -237,6 +238,15 @@ export async function runCommand(session, line) {
       return t.skill(tokenize(rest)[0]);
     case 'skills':
       return t.skill(undefined, rest ? { query: rest } : {});
+    case 'writeskill': {
+      // writeskill draft [name] | writeskill {"action":"create","text":"...","why":"..."}: always a proposal.
+      const r = rest.trim();
+      if (!r || r.startsWith('draft')) return t.writeSkill('draft', { name: r.slice(5).trim() || undefined });
+      let i;
+      try { i = JSON.parse(r); } catch { throw new Error('writeskill: give draft [name], or one JSON object such as {"action":"delete","name":"slab-serifs","why":"Not needed"}'); }
+      if (!i || typeof i !== 'object') throw new Error('writeskill: the argument must be a JSON object');
+      return t.writeSkill(i.action, { text: i.text, name: i.name, why: i.why });
+    }
     default: {
       const k = session.skills?.get(cmd);
       if (k) throw new Error(`"${cmd}" is a skill, not a command. Send /${cmd} in the chat to use it, or run "skill ${cmd}" to read it.`);

@@ -5,7 +5,7 @@ skill's name and description; it loads a skill's full text with the `skill` tool
 designer can call one directly with `/name`. Built-in skills ship with the app; a project's own skills live in its
 `.stemma` folder and replace a built-in of the same name.
 
-Status: built on 11 December 2026 (this pull request). The plan was reviewed by a separate agent before it was built;
+Status: built on 11 December 2026 (PR 35); the chat writing skills added the same day. The plan was reviewed by a separate agent before it was built;
 its findings are folded in below.
 
 ## A skill file
@@ -39,7 +39,7 @@ Steps, rules and examples in plain Markdown.
 The frontmatter is a small YAML subset, parsed by hand with no dependency: `key: value`, quoted strings, `[inline,
 lists]`, `- item` lists and `#` comments. Anything else is an error that names the line.
 
-A skill's effect (`read-only` or `edits`) comes from its tools' effects, so the catalog says which skills can change
+A skill's effect (`read-only`, `proposes` or `edits`) comes from its tools' effects, so the catalog says which skills can change
 the font without a separate tag.
 
 ## The registry
@@ -52,9 +52,10 @@ the font without a separate tag.
   project's skills over them.
 - **Project skills** are `.stemma/skills/*.md`. They are read when a project opens and checked leniently: a skill with a
   problem is left out and the problem shows in the open report and in `skills`; a tag the vocabulary does not know is
-  dropped and queued in the unknown-word queue (source `skill <name>`), never guessed. A save never writes or deletes
-  `skills/`, and exports carry it as it is. To change a project skill, edit the file and open the project again; a
-  skill edited in a linked folder is not re-read while the project is open.
+  dropped and queued in the unknown-word queue (source `skill <name>`), never guessed. A save writes or deletes a file
+  in `skills/` only for a skill proposal the person accepted (see "Skills the chat writes"), and exports carry it as it
+  is. To change a project skill, ask the chat, or edit the file and open the project again; a skill edited in a linked
+  folder is not re-read while the project is open.
 
 ## In the chat
 
@@ -87,6 +88,45 @@ tools directly and are not limited.
 | `draw-letter` | Draws a whole letter from the font's measurements and reports what was measured or assumed. | context, draw, anatomy, check |
 | `spacing-from-sides` | Sets sidebearings from straight and round control glyphs, one master at a time. | context, anatomy, inspect, measure, edit (setSidebearings, setWidth), check |
 | `outline-review` | A read-only review: direction, compatibility, open paths, handles, extremes. | context, check, find, inspect, measure |
+| `make-skill` | Writes, changes or deletes a project skill, from what was just done or from a description, as a proposal. | writeSkill, find, inspect |
+
+## Skills the chat writes
+
+Added 11 December 2026, after Kim asked that "the chat should know how to make skills too". The designer asks in their
+own words ("make a skill from what we just did", "create a skill for adding slab serifs", "change my ink-trap skill",
+"delete the slab-serifs skill"); the model loads `make-skill` and uses one more tool, `writeSkill`.
+
+| Action | Effect | What it does |
+|---|---|---|
+| `draft [name]` | read-only | Plain text: the file format, the tools and operations a skill may list, the skills there are, and a record of the work since the project opened, built from the session log (finds with their selectors and counts, edits, applies with their parameters, draws, canvas gestures, accepts), with the undo labels and the steps undone since. The last 40 entries, at most 6,000 characters, so it is never cut. With a name, that skill's current text (a built-in is rebuilt from its record). |
+| `check { text }` | read-only | Validates the file as saving would and returns the normalised record. Holds nothing. |
+| `create { text, why }` | proposes | A new project skill. Refused if a project skill has the name ("use update") or a built-in does. |
+| `update { text, why }` | proposes | Replaces a project skill, or makes a project copy over a built-in. |
+| `delete { name, why }` | proposes | Removes a project skill; deleting a copy over a built-in brings the built-in back. Rename is delete plus create. |
+
+**Checks.** The same rules as a project skill, stricter in two ways: a tag the vocabulary does not know is a problem,
+not a dropped tag (the word is still queued, never guessed), and no field may contain a `<skill>` or `<skills>` tag,
+since the chat frames skills with them. A person's own hand-written file keeps the lenient load.
+
+**Always a proposal, saved only by the person.** A skill becomes instructions the model follows later, so the agent
+never makes one active itself: every write is held as a `$p` proposal, whatever `alwaysPropose` says. The decision
+card and the Decisions tab show the description, tools, operations, effect and tags in full, with the file (or, for
+an update, a line diff, open by default) one click away. **Save skill** or `accept $p4` saves it; `commit` refuses,
+in the chat and in a replayed script, as it does for exports. Accepting:
+
+1. refuses if the file changed since the proposal (a hash of the old text travels with it), so two proposals for one
+   name cannot overwrite each other;
+2. writes or removes `skills/<name>.md` in the same journaled save as the font (a project that was never saved
+   becomes one; a read-only project refuses); the proposal stays open if the save fails;
+3. syncs a linked folder through the usual sync, and reports a conflict if the file changed on disk;
+4. rebuilds the skill set, so the next chat message carries a fresh catalog and `/name` works at once.
+
+Skill proposals live with export proposals (one map of decisions the person accepts), so opening another project
+closes them and one never lands in the wrong project. They are not saved across a reload.
+
+**CLI.** `writeskill draft [name]` and `writeskill {"action":"create","text":"...","why":"..."}`: one JSON object, so a
+skill body that quotes `edit ... -- why` never splits the line. A replayed script makes the proposal again and never
+writes a file; replaying a create after the skill was saved is refused with "use update".
 
 ## Commands
 
@@ -94,6 +134,8 @@ tools directly and are not limited.
 skills                list every skill, with problems in project skills
 skills ink trap       skills that match the words (vocabulary terms and triggers)
 skill ink-traps       print a skill's text
+writeskill draft      the format, tools, operations and the record of the work, for a new skill
+writeskill {"action":"update","text":"---...","why":"House depth"}   a proposal; accept $p4 saves it
 /ink-traps on the n   (chat box) send the request with the skill loaded
 ```
 
@@ -127,10 +169,23 @@ Made on 11 December 2026, open to Kim's review in the pull request.
   generated file with a freshness check.
 - **Skill names may not be command or tool names**, so `/name` is never ambiguous; commands win.
 
+- **The agent writes skills only as proposals the person saves (11 December 2026).** Not tied to `alwaysPropose`:
+  a skill is future instructions, so this is a fixed rule like the safety line. The model cannot `commit` one.
+- **Agent-written skills must use known tags (11 December 2026).** An unknown tag is refused and queued; the person's
+  own files keep the lenient load.
+- **The work record comes from the session log, not the chat transcript (11 December 2026).** The log covers the
+  canvas, the CLI and every chat, survives a chat reset, and leaves out refused or failed calls; the chat's own tool
+  calls are in the model's context anyway.
+- **The catalog is resent when it differs from the newest one sent (11 December 2026)**, not from any earlier one, so a
+  set that changes and changes back is listed again.
+- **A `skill` concept joins the model scheme (11 December 2026)** so `make-skill` has a tag of its own; the nearest
+  existing concepts (`proposal`, `check`) would have offered it for unrelated requests.
+- **A skill's effect can be `proposes`**: its tools only hold proposals (as `make-skill`'s do).
+
 ## Not built yet
 
-- Writing or editing a project skill from the app (today: edit the file and reopen the project), and re-reading skills
-  from a linked folder while a project is open.
+- Re-reading skills from a linked folder while a project is open (an update proposal diffs against the text as last
+  read). Skill proposals are not kept across a reload.
 - A `/` autocomplete in the chat box.
 - Enforcing `scope`.
 - Live agent evals with skills: one reference case (`skill-slash-ink-traps`) is in `evals/agent.json`, but no live run

@@ -369,6 +369,15 @@
       "id": "check",
       "prefLabel": "check",
       "definition": "A rule that returns warnings and never edits."
+    },
+    {
+      "id": "skill",
+      "prefLabel": "skill",
+      "altLabel": [
+        "chat skill",
+        "how-to guide"
+      ],
+      "definition": "A short Markdown guide for one kind of request, which the chat loads before it acts: steps, rules and the tools it may call. Built in, or kept in the project's .stemma/skills folder."
     }
   ]
 }

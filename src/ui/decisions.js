@@ -40,6 +40,7 @@ export function createDecisionTracker(session) {
     const p = s().proposals.get(id);
     if (p) return { kind: 'edit', why: p.why, glyphs: Object.keys(p.after), steps: p.steps.length, warnings: p.warnings.map((w) => `${w.code}: ${w.message}`) };
     const x = s().exports.get(id);
+    if (x.kind === 'skill') return { kind: 'skill', why: x.why, action: x.action, name: x.name, glyphs: [], skill: x, warnings: x.notes ?? [] };
     return { kind: 'export', why: x.why, format: x.format, glyphs: [], summary: x.summary, warnings: x.summary?.notes ?? [] };
   }
 
@@ -68,6 +69,7 @@ export function createDecisionTracker(session) {
       if (!c || c.status !== 'open') continue;
       if (e.rejected) c.status = 'rejected';
       else if (c.kind === 'export') { c.status = 'exported'; c.file = e.accepted?.[0] ?? null; }
+      else if (c.kind === 'skill') { c.status = 'saved'; c.file = e.accepted?.[0] ?? null; }
       else {
         c.accepted = e.accepted ?? [];
         c.left = c.glyphs.filter((g) => !c.accepted.includes(g));
@@ -123,6 +125,7 @@ export function createDecisionTracker(session) {
       case 'stale': return `Not applied: ${c.why} (the glyphs changed since)`;
       case 'rejected': return `Rejected: ${c.why}`;
       case 'exported': return `Exported${c.file ? ` ${c.file}` : ''}: ${c.why}`;
+      case 'saved': return `${c.action === 'delete' ? 'Deleted' : 'Saved'} skill ${c.name}: ${c.why}`;
       case 'undone': return `Undone: ${c.why}`;
       case 'closed': return `Closed when another project opened: ${c.why}`;
       default: return c.why;

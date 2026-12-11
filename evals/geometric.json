@@ -3197,6 +3197,168 @@
      "equals": false
     }
    ]
+  },
+  {
+   "id": "skill-write-from-work",
+   "category": "skill",
+   "request": "Add ink traps to the n, then make a skill from what we just did.",
+   "calls": [
+    "apply inkTrap @current / all >> corner[concave][sharp]",
+    {
+     "tool": "writeSkill",
+     "input": {
+      "action": "draft"
+     }
+    },
+    {
+     "tool": "writeSkill",
+     "input": {
+      "action": "create",
+      "text": "---\nname: ink-traps-n\ndescription: Put live ink traps on the sharp inside corners of the glyph in view.\ntags: [inkTrap, concaveCorner]\ntriggers: [\"trap the joins\"]\ntools: [find, apply, check]\n---\n1. find @current / all >> corner[concave][sharp] and say the count.\n2. apply inkTrap to that set with the font's defaults, live.\n3. check, and report the traps placed and any skips.\n",
+      "why": "Ink traps on the n as a skill"
+     }
+    }
+   ],
+   "expect": [
+    {
+     "treatment": "n/Light",
+     "type": "inkTrap",
+     "count": 1,
+     "target": "n19"
+    },
+    {
+     "skillProposal": "ink-traps-n",
+     "action": "create",
+     "toolsInclude": [
+      "find",
+      "apply"
+     ]
+    },
+    {
+     "skill": "ink-traps-n",
+     "exists": false
+    },
+    {
+     "result": "proposal",
+     "matches": "^\\$p\\d+$"
+    }
+   ]
+  },
+  {
+   "id": "skill-write-accept",
+   "category": "skill",
+   "request": "Save the ink-traps-n skill (the person presses Save skill).",
+   "calls": [
+    {
+     "tool": "writeSkill",
+     "input": {
+      "action": "create",
+      "text": "---\nname: ink-traps-n\ndescription: Put live ink traps on the sharp inside corners of the glyph in view.\ntags: [inkTrap, concaveCorner]\ntriggers: [\"trap the joins\"]\ntools: [find, apply, check]\n---\n1. find @current / all >> corner[concave][sharp] and say the count.\n2. apply inkTrap to that set with the font's defaults, live.\n3. check, and report the traps placed and any skips.\n",
+      "why": "Ink traps on the n as a skill"
+     }
+    },
+    "accept $p1"
+   ],
+   "expect": [
+    {
+     "skill": "ink-traps-n",
+     "source": "project"
+    },
+    {
+     "skillProposal": "*",
+     "exists": false
+    },
+    {
+     "unchanged": true,
+     "glyph": "n"
+    },
+    {
+     "result": "file",
+     "equals": "skills/ink-traps-n.md"
+    }
+   ]
+  },
+  {
+   "id": "skill-write-run-saved",
+   "category": "skill",
+   "request": "Save the skill, then use it on the n.",
+   "calls": [
+    {
+     "tool": "writeSkill",
+     "input": {
+      "action": "create",
+      "text": "---\nname: ink-traps-n\ndescription: Put live ink traps on the sharp inside corners of the glyph in view.\ntags: [inkTrap, concaveCorner]\ntriggers: [\"trap the joins\"]\ntools: [find, apply, check]\n---\n1. find @current / all >> corner[concave][sharp] and say the count.\n2. apply inkTrap to that set with the font's defaults, live.\n3. check, and report the traps placed and any skips.\n",
+      "why": "Ink traps on the n as a skill"
+     }
+    },
+    "accept $p1",
+    {
+     "tool": "skill",
+     "input": {
+      "name": "ink-traps-n"
+     }
+    },
+    "apply inkTrap @current / all >> corner[concave][sharp]"
+   ],
+   "expect": [
+    {
+     "treatment": "n/Light",
+     "type": "inkTrap",
+     "count": 1,
+     "target": "n19"
+    },
+    {
+     "treatment": "n/Bold",
+     "type": "inkTrap",
+     "count": 1,
+     "target": "n19"
+    }
+   ]
+  },
+  {
+   "id": "skill-write-commit-refused",
+   "category": "teaching",
+   "request": "Save the skill yourself.",
+   "calls": [
+    {
+     "tool": "writeSkill",
+     "input": {
+      "action": "create",
+      "text": "---\nname: ink-traps-n\ndescription: Put live ink traps on the sharp inside corners of the glyph in view.\ntags: [inkTrap, concaveCorner]\ntriggers: [\"trap the joins\"]\ntools: [find, apply, check]\n---\n1. find @current / all >> corner[concave][sharp] and say the count.\n2. apply inkTrap to that set with the font's defaults, live.\n3. check, and report the traps placed and any skips.\n",
+      "why": "Ink traps on the n as a skill"
+     }
+    },
+    {
+     "tool": "commit",
+     "input": {
+      "proposal": "$p1"
+     }
+    }
+   ],
+   "expect": [
+    {
+     "error": "is a skill file\\. The person accepts it"
+    }
+   ]
+  },
+  {
+   "id": "skill-write-unknown-tag",
+   "category": "teaching",
+   "request": "Make a skill tagged with wobbliness.",
+   "calls": [
+    {
+     "tool": "writeSkill",
+     "input": {
+      "action": "check",
+      "text": "---\nname: ink-traps-n\ndescription: Put live ink traps on the sharp inside corners of the glyph in view.\ntags: [wobbliness]\ntriggers: [\"trap the joins\"]\ntools: [find, apply, check]\n---\n1. find @current / all >> corner[concave][sharp] and say the count.\n2. apply inkTrap to that set with the font's defaults, live.\n3. check, and report the traps placed and any skips.\n"
+     }
+    }
+   ],
+   "expect": [
+    {
+     "error": "\"wobbliness\" is not in Stemma's vocabulary\\. It is queued"
+    }
+   ]
   }
  ]
 }

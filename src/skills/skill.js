@@ -22,6 +22,7 @@ import { vocab as defaultVocab, normalizeLabel } from '../vocab/index.js';
 import { createModelTools } from '../agent/modelTools.js';
 import { COMMANDS } from '../agent/commands.js';
 import { parseSelector } from '../select/selector.js';
+export { textHash } from './hash.js';
 
 export const LIMITS = { name: 40, description: 250, body: 10000, triggers: 12, trigger: 60, catalog: 8000, skills: 100 };
 const KEYS = new Set(['name', 'description', 'tags', 'triggers', 'tools', 'ops', 'scope']);
@@ -176,7 +177,9 @@ export function checkSkill({ meta, body }, { path = 'skill.md', strict = true, v
   if (!body) say('the body is empty: write the steps after the frontmatter');
   else if (body.length > LIMITS.body) say(`the body is ${body.length} characters; the limit is ${LIMITS.body}`);
 
-  const effect = tools.some((t) => modelTools.effect(t) && modelTools.effect(t) !== 'read-only') ? 'edits' : 'read-only';
+  // edits: a tool can change the font. proposes: it only holds proposals the person saves (writeSkill).
+  const effects = tools.map((t) => modelTools.effect(t)).filter(Boolean);
+  const effect = effects.some((e) => e !== 'read-only' && e !== 'proposes a project change') ? 'edits' : effects.includes('proposes a project change') ? 'proposes' : 'read-only';
   const record = { name, description, tags, triggers, tools: [...new Set(tools)], ops: [...new Set(ops)], scope, effect, body };
   return { record, problems, warnings, unknownTags };
 }
@@ -274,4 +277,63 @@ export function skillText(s) {
     s.body,
     '</skill>',
   ].join('\n');
+}
+
+// ---------------------------------------------------------------- skills the agent writes
+
+/** Markers that would let a skill's text close or open the chat's own skill blocks. */
+const MARKERS = /<\/?skills?\b/i;
+
+/**
+ * Check a skill file the agent wrote, as a save would read it, but stricter:
+ * a tag the vocabulary does not know, or one with several senses, is a problem
+ * rather than a dropped tag (the unknown word is queued, never guessed), and no
+ * field may contain a <skill> or <skills> marker. A person's hand-written file
+ * keeps the lenient load. Returns { record, problems, warnings, unknownTags }.
+ */
+export function checkWrittenSkill(text, { vocab = defaultVocab, words = null } = {}) {
+  let parsed;
+  try { parsed = parseSkillText(text, 'skill.md'); }
+  catch (err) {
+    if (!(err instanceof SkillError)) throw err;
+    return { record: null, problems: [err.message], warnings: [], unknownTags: [] };
+  }
+  const name = typeof parsed.meta.name === 'string' && NAME.test(parsed.meta.name) ? parsed.meta.name : 'skill';
+  const path = `skills/${name}.md`;
+  const r = checkSkill(parsed, { path, strict: false, vocab });
+  for (const t of r.unknownTags) words?.add?.(t, { source: `skill ${name}`, request: null });
+  const problems = [...r.problems];
+  for (const w of r.warnings) {
+    if (!/Dropped/.test(w)) continue;
+    problems.push(w.replace(' Dropped and queued as an unknown word.', ' It is queued as an unknown word: use a concept id that describe(<word>) finds, or leave the tag out.').replace(' Dropped.', ''));
+  }
+  const fields = [parsed.body, ...Object.values(parsed.meta).flat().map(String)];
+  if (fields.some((f) => MARKERS.test(f))) problems.push(`${path}: the text may not contain <skill> or <skills> tags; the chat uses them to frame skills`);
+  return { record: problems.length ? null : { ...r.record, path }, problems, warnings: r.warnings.filter((w) => !/Dropped/.test(w)), unknownTags: r.unknownTags };
+}
+
+/** Lines added and removed between two texts (a multiset count, enough for a card's summary). */
+export function lineChanges(before, after) {
+  const count = (t) => { const m = new Map(); for (const l of String(t ?? '').split('\n')) m.set(l, (m.get(l) ?? 0) + 1); return m; };
+  const a = count(before), b = count(after);
+  let added = 0, removed = 0;
+  for (const [l, n] of b) added += Math.max(0, n - (a.get(l) ?? 0));
+  for (const [l, n] of a) removed += Math.max(0, n - (b.get(l) ?? 0));
+  return { added: before == null ? String(after).split('\n').length : added, removed };
+}
+
+/** A line diff for a card: unchanged lines kept, removed lines with "-", added with "+" (LCS; skills are short). */
+export function lineDiff(before, after) {
+  const a = String(before ?? '').split('\n'), b = String(after ?? '').split('\n');
+  const n = a.length, m = b.length;
+  const L = Array.from({ length: n + 1 }, () => new Uint16Array(m + 1));
+  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) L[i][j] = a[i] === b[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+  const out = [];
+  let i = 0, j = 0;
+  while (i < n || j < m) {
+    if (i < n && j < m && a[i] === b[j]) { out.push(`  ${a[i]}`); i++; j++; }
+    else if (j < m && (i >= n || L[i][j + 1] >= L[i + 1][j])) out.push(`+ ${b[j++]}`);
+    else out.push(`- ${a[i++]}`);
+  }
+  return out.join('\n');
 }

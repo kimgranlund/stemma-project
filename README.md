@@ -145,7 +145,7 @@ Atlas.stemma/
   objects/ab/cdef….glif       content-addressed layer snapshots the checkpoints point at
   proposals/*.json            open proposals, saved as their steps
   vocab/unknown.json          words the vocabulary did not know, with the requests they came from
-  skills/*.md                 the project's own chat skills (read on open, never written by a save)
+  skills/*.md                 the project's own chat skills (read on open; written only when you save a skill proposal)
   cache/                      disposable: save journal, linked-folder hashes; never zipped or committed
   .gitignore                  cache/ and vocab/ (the designer's own requests stay out of git)
 ```
@@ -192,9 +192,10 @@ The design and its open questions are in [the model gateway](docs/design/model-g
 
 A skill is a short how-to guide for a common request, one Markdown file with frontmatter: `name`, `description`, `tags` from the vocabulary, `triggers`, the `tools` it may call and optionally the `ops` its edits may use. The chat model sees only the names and descriptions, in a block at the start of the conversation, and loads a skill's full text with the `skill` tool when a request matches; the designer can call one with `/name`. While a skill is active, the model can call only the tools it lists (and `skill`, `context` and `describe`); undo and the propose rules apply as always.
 
-- **Built-ins** are `src/skills/builtin/*.md`: `ink-traps`, `draw-letter`, `spacing-from-sides` and `outline-review`. `npm run skills` regenerates `src/skills/registry.json` from them, and `npm run validate` fails when a skill breaks a rule (an unknown tag, tool or operation, a name that is a command) or the registry is stale.
+- **Built-ins** are `src/skills/builtin/*.md`: `ink-traps`, `draw-letter`, `spacing-from-sides`, `outline-review` and `make-skill`. `npm run skills` regenerates `src/skills/registry.json` from them, and `npm run validate` fails when a skill breaks a rule (an unknown tag, tool or operation, a name that is a command) or the registry is stale.
 - **Project skills** are `skills/*.md` in the `.stemma` folder, read when the project opens. One with a built-in's name replaces it. A broken one is reported, not loaded, and a tag the vocabulary does not know is queued as an unknown word.
-- **Commands:** `skills`, `skills ink trap` (match), `skill ink-traps` (print).
+- **The chat writes skills too.** Ask "make a skill from what we just did" or "create a skill for adding slab serifs", or ask it to change or delete one. It loads `make-skill`, drafts the file with the `writeSkill` tool (whose `draft` gives the format, the tools and operations, and a record of the work since the project opened), checks it against the same rules, and proposes it. The proposal card shows the description, tools and tags, with the file or the diff one click away; only **Save skill** (or `accept $p4`) writes `skills/<name>.md`, with the font. The agent cannot accept it, and a tag the vocabulary does not know is refused and queued.
+- **Commands:** `skills`, `skills ink trap` (match), `skill ink-traps` (print), `writeskill draft [name]`, `writeskill {"action":"create","text":"...","why":"..."}` (a proposal).
 
 The file format, the limits and how they differ from Claude Code's skills are in [skills](docs/design/skills.md). `scripts/skills-smoke.cjs` checks the chat side in Chromium.
 

@@ -35,7 +35,7 @@ import { treatments, liveLayer, treatmentEnv, treatmentDefaults, targetId } from
 import { compileSkeleton, SKELETONS, SKELETON_FORMAT } from '../draw/index.js';
 import { createModelTools } from './modelTools.js';
 import { glyphNameFor, codePointForName } from '../core/unicode.js';
-import { skillsFor, skillText } from '../skills/index.js';
+import { skillsFor, skillText, checkWrittenSkill, textHash, lineChanges, lineDiff, LIMITS as SKILL_LIMITS, ALWAYS_ALLOWED } from '../skills/index.js';
 
 export function createSession({ font, pool = null, glyph, master, unknownWords = null, skills = [] } = {}) {
   const s = {
@@ -60,8 +60,10 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
     // Words the vocabulary did not know, with the request each came from. Kept in .stemma/vocab/unknown.json.
     words: unknownWords && typeof unknownWords.add === 'function' ? unknownWords : createWordQueue(unknownWords, { vocab }),
     skills: null, // the built-in skills with the project's own (.stemma/skills/*.md) over them; set below
+    projectSkills: [], // the project's skill files as read or last saved: [{ path, text }]
   };
-  s.skills = skillsFor({ project: skills, words: s.words });
+  s.projectSkills = [...(skills ?? [])];
+  s.skills = skillsFor({ project: s.projectSkills, words: s.words });
   let setCounter = 0, proposalCounter = 0;
   const listeners = new Set();
   const emit = (why) => { for (const fn of listeners) fn(why); };
@@ -260,7 +262,7 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
         sets: Object.fromEntries([...s.sets].map(([k, v]) => [k, v.count])),
         proposals: [
           ...[...s.proposals.values()].map((p) => ({ id: p.id, why: p.why, glyphs: Object.keys(p.after) })),
-          ...[...s.exports.values()].map((p) => ({ id: p.id, why: p.why, export: p.format })),
+          ...[...s.exports.values()].map((p) => (p.kind === 'skill' ? { id: p.id, why: p.why, skill: p.name, action: p.action } : { id: p.id, why: p.why, export: p.format })),
         ],
         canUndo: s.undoStack.length > 0,
       };
@@ -432,12 +434,12 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
       if (Object.keys(r.renamed).length) extra.renamed = r.renamed;
       if (!propose && glyphCount <= limit) {
         s.proposals.set(id, proposal);
-        s.log.push({ tool: 'edit', proposal: id, steps, direct: true });
+        s.log.push({ tool: 'edit', proposal: id, steps, why: proposal.why, direct: true });
         const c = tools.commit(id);
         return { applied: true, why: proposal.why, glyphs: c.accepted, ...extra, stale: c.stale, steps: steps.length, undoLabel: c.undoLabel, glyphInView: s.glyph, warnings: warningText };
       }
       s.proposals.set(id, proposal);
-      s.log.push({ tool: 'edit', proposal: id, steps });
+      s.log.push({ tool: 'edit', proposal: id, steps, why: proposal.why });
       emit('proposal');
       const reason = listed ? `${listed.op} always asks for review` : proposeReason ?? (propose ? 'asked to propose' : `touches ${glyphCount} glyphs, more than ${limit}`);
       return { proposal: id, reason, why: proposal.why, glyphs: Object.keys(after), ...extra, steps: steps.length, warnings: warningText };
@@ -526,7 +528,7 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
         propose: propose || bakeJunctions,
         proposeReason: bakeJunctions ? 'baking traps at junctions removes overlap, which always asks for review' : undefined,
       });
-      s.log.push({ tool: 'apply', treatment: type, traps: count, mode, result: r.proposal ?? 'applied' });
+      s.log.push({ tool: 'apply', treatment: type, selector: typeof selector === 'string' ? selector : (typeof target === 'string' ? target : undefined), params: effective, traps: count, mode, result: r.proposal ?? 'applied' });
       // Re-applying to a corner that already has a trap replaces its params; say so once.
       const replaced = r.warnings.filter((w) => w.startsWith('treatmentReplaced')).length;
       return { ...summary, ...r, replaced, warnings: r.warnings.filter((w) => !w.startsWith('treatmentReplaced')) };
@@ -599,7 +601,8 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
     /** Accept a proposal (whole or by glyph), or reject it. Changes the font. */
     commit(id, { reject = false, glyphs, exceptGlyphs } = {}) {
       if (id && s.exports.has(id)) {
-        if (!reject) throw new Error(`${id} is an export. The person accepts it with the Accept button or the command "accept ${id}"; commit cannot write files.`);
+        const what = s.exports.get(id).kind === 'skill' ? 'a skill file' : 'an export';
+        if (!reject) throw new Error(`${id} is ${what}. The person accepts it with the button or the command "accept ${id}"; commit cannot write files.`);
         s.exports.delete(id);
         s.log.push({ tool: 'commit', proposal: id, rejected: true });
         emit('commit');
@@ -723,6 +726,69 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
       const out = { count: list.length, skills: list.map(({ name: n, description, tags, triggers, tools: tl, ops, effect, source, overrides }) => ({ name: n, description, tags, triggers, tools: tl, ...(ops.length ? { ops } : {}), effect, source, ...(overrides ? { overrides } : {}) })) };
       if (!query && (set.problems.length || set.warnings.length)) out.problems = [...set.problems, ...set.warnings];
       return out;
+    },
+
+    /**
+     * Write a project skill (.stemma/skills/<name>.md), always as a proposal the
+     * person accepts (files.accept): the agent never makes its own instructions
+     * active. draft and check are read-only.
+     *   draft [name]          the format, the tools and operations, the skills, and the record of
+     *                          this session's work; with a name, that skill's current text
+     *   check { text }        validate a draft as a save would
+     *   create|update { text, why }   delete { name, why }   hold a proposal ($pN)
+     */
+    writeSkill(action, { text, name, why } = {}) {
+      const set = s.skills;
+      const projectFile = (n) => s.projectSkills.find((f) => f.path.replace(/^.*\//, '') === `${n}.md`) ?? null;
+      if (action === 'draft') return skillDraft(name);
+      if (action === 'check') {
+        if (typeof text !== 'string' || !text.trim()) throw new Error('writeSkill check: give text, the whole skill file (frontmatter and body).');
+        const r = checkWrittenSkill(text, { words: s.words });
+        if (r.problems.length) throw new Error(`The skill has ${r.problems.length} problem${r.problems.length === 1 ? '' : 's'}:\n- ${r.problems.join('\n- ')}`);
+        const { body, ...rec } = r.record;
+        return { ok: true, ...rec, bodyChars: body.length, existing: set.get(rec.name)?.source ?? null, warnings: r.warnings };
+      }
+      if (!['create', 'update', 'delete'].includes(action)) throw new Error(`writeSkill: action is draft, check, create, update or delete, not ${action}`);
+      if (!why || !String(why).trim()) throw new Error(`writeSkill ${action}: give why, one line in the designer's words; it labels the proposal.`);
+      let rec = null, skillName = name;
+      if (action !== 'delete') {
+        if (typeof text !== 'string' || !text.trim()) throw new Error(`writeSkill ${action}: give text, the whole skill file (frontmatter and body).`);
+        const r = checkWrittenSkill(text, { words: s.words });
+        if (r.problems.length) throw new Error(`Nothing was proposed. The skill has ${r.problems.length} problem${r.problems.length === 1 ? '' : 's'}:\n- ${r.problems.join('\n- ')}`);
+        rec = r.record;
+        skillName = rec.name;
+      } else if (!skillName) throw new Error('writeSkill delete: give name, the project skill to delete.');
+      const file = projectFile(skillName);
+      const builtIn = set.get(skillName)?.source === 'built-in' || set.get(skillName)?.overrides === 'built-in';
+      if (action === 'create' && file) throw new Error(`There is already a project skill called ${skillName}. Use update to change it, or pick another name.`);
+      if (action === 'create' && builtIn) throw new Error(`${skillName} is a built-in skill. Use update to replace it with a project copy, or pick another name.`);
+      if (action === 'update' && !file && !builtIn) throw new Error(`No skill called ${skillName} to update. Use create. Skills: ${set.list().map((k) => k.name).join(', ')}.`);
+      if (action === 'delete' && !file) throw new Error(builtIn ? `${skillName} is a built-in skill; only project skills can be deleted. Update it to replace it with a project copy.` : `No project skill called ${skillName}. Project skills: ${s.projectSkills.map((f) => f.path.replace(/^.*\//, '').replace(/\.md$/, '')).join(', ') || 'none'}.`);
+      const other = [...s.exports.values()].find((p) => p.kind === 'skill' && p.name === skillName);
+      const before = file?.text ?? (action === 'update' ? builtinText(skillName) : null);
+      const newText = action === 'delete' ? null : (text.endsWith('\n') ? text : `${text}\n`);
+      const replaces = file ? 'project' : builtIn ? 'built-in' : null;
+      const id = `$p${++proposalCounter}`;
+      const p = {
+        id, kind: 'skill', action, name: skillName, path: `skills/${skillName}.md`, why: String(why).trim(),
+        text: newText, before, baseHash: textHash(file?.text ?? null), replaces,
+        record: rec ? { description: rec.description, tags: rec.tags, tools: rec.tools, ops: rec.ops, effect: rec.effect, scope: rec.scope, triggers: rec.triggers } : null,
+        lines: lineChanges(before, newText ?? ''),
+        diff: action === 'update' ? lineDiff(before, newText) : null,
+        notes: [
+          ...(other ? [`${other.id} also changes ${skillName}; accepting one makes the other stale.`] : []),
+          ...(action === 'delete' && builtIn ? [`Deleting this project copy brings back the built-in ${skillName}.`] : []),
+          ...(action === 'update' && !file ? [`This project copy will replace the built-in ${skillName} in this project.`] : []),
+        ],
+      };
+      s.exports.set(id, p);
+      s.log.push({ tool: 'writeSkill', proposal: id, action, name: skillName });
+      emit('proposal');
+      return {
+        proposal: id, action, name: skillName, why: p.why, replaces, ...(p.record ?? {}), lines: p.lines,
+        ...(p.notes.length ? { notes: p.notes } : {}),
+        accept: `Only the designer can save it: the Save skill button, or accept ${id}. It is not active until then.`,
+      };
     },
 
     /** Operations, vocabulary terms and the glossary. Read-only. */
@@ -872,6 +938,79 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
     setAllMasters(on) { s.allMasters = !!on; emit('mode'); },
   };
 
+  /** The built-in text of a skill, rebuilt from its record, for an update's diff. */
+  function builtinText(name) {
+    const k = skillsFor({ project: [] }).get(name);
+    if (!k) return null;
+    const list = (xs) => `[${xs.map((x) => (/[,\s"']/.test(x) ? JSON.stringify(x) : x)).join(', ')}]`;
+    return ['---', `name: ${k.name}`, `description: ${JSON.stringify(k.description)}`, `tags: ${list(k.tags)}`,
+      ...(k.triggers.length ? [`triggers: ${list(k.triggers)}`] : []), `tools: ${list(k.tools)}`,
+      ...(k.ops.length ? [`ops: ${list(k.ops)}`] : []), ...(k.scope ? [`scope: ${k.scope}`] : []), '---', k.body, ''].join('\n');
+  }
+
+  /** One line of the session's record for a skill draft, or null for entries that are not work. */
+  function recordLine(e) {
+    const json = (x) => JSON.stringify(x);
+    switch (e.tool) {
+      case 'find': return `find ${e.selector}    (${e.count} matches, ${e.handle})`;
+      case 'edit': return `edit ${json(e.steps)}${e.direct ? '' : ' --propose'} -- ${e.why ?? ''}`;
+      case 'gesture': return `(canvas) ${e.label}: ${json(e.steps)}`;
+      case 'apply': return e.traps ? `apply ${e.treatment}${e.selector ? ` '${e.selector}'` : ''} ${Object.entries(e.params ?? {}).map(([k, v]) => `--${k} ${typeof v === 'string' ? v : json(v)}`).join(' ')}    (${e.traps} placed, ${e.result})` : `apply ${e.treatment}    (nothing placed)`;
+      case 'draw': return `draw ${e.glyph}${e.skeleton === 'given' ? ' --skeleton ...' : ''}`;
+      case 'commit': return e.rejected ? `reject ${e.proposal}` : `accept ${e.proposal}`;
+      case 'checkpoint': return `checkpoint ${json(e.name)}`;
+      default: return null;
+    }
+  }
+
+  /** What writeSkill draft returns: plain text, so nothing is escaped, and capped well under the result limit. */
+  function skillDraft(name) {
+    const mt = createModelTools(registry);
+    const since = s.log.map((e) => e.tool).lastIndexOf('open') + 1;
+    const direct = new Set(s.log.filter((e) => e.tool === 'edit' && e.direct).map((e) => e.proposal));
+    // A direct edit commits its own proposal at once: that commit is not a step of its own.
+    const lines = s.log.slice(since).filter((e) => !(e.tool === 'commit' && direct.has(e.proposal))).map(recordLine).filter(Boolean);
+    const shown = [];
+    let chars = 0;
+    for (const l of lines.reverse()) {
+      const cut = l.length > 400 ? `${l.slice(0, 400)}...` : l;
+      if (shown.length >= 40 || chars + cut.length > 6000) break;
+      shown.unshift(cut); chars += cut.length;
+    }
+    const left = lines.length - shown.length;
+    const out = [
+      '<skill-draft>',
+      'A skill is one Markdown file: frontmatter between --- lines, then the steps.',
+      '---',
+      'name: lower-case-words      (the file name; not a command or tool name; at most 40 characters)',
+      'description: One sentence on what it does and when to use it (at most 250 characters).',
+      'tags: [conceptId, ...]      (vocabulary concept ids; describe(<word>) finds them; never invent one)',
+      'triggers: ["phrase a designer says", ...]   (optional, up to 12)',
+      `tools: [...]                (the tools its steps call; ${ALWAYS_ALLOWED.join(', ')} are always allowed)`,
+      'ops: [...]                  (optional: the operations edit may use; needs edit in tools)',
+      'scope: case=lower           (optional glyph filter, advice only)',
+      '---',
+      `Body: numbered steps, rules and an example, at most ${SKILL_LIMITS.body} characters. Address things by selector`,
+      'or measure, never by point id or index; a number the designer gave once is a default the skill states or asks for.',
+      '',
+      `Tools: ${mt.names().filter((n) => !ALWAYS_ALLOWED.includes(n) && n !== 'writeSkill').map((n) => `${n} (${mt.effect(n)})`).join(', ')}.`,
+      `Operations for ops: ${registry.names().join(', ')}.`,
+      `Skills now: ${s.skills.list().map((k) => `${k.name} (${k.source})`).join(', ') || 'none'}.`,
+      '',
+      `What was done since the project opened (${lines.length ? `${shown.length} of ${lines.length} entries, oldest first${left ? `; ${left} earlier ones left out` : ''}` : 'nothing yet'}):`,
+      ...shown,
+      ...(s.undoStack.length || s.redoStack.length ? ['', `Undo steps: ${s.undoStack.map((e) => e.label).join('; ') || 'none'}.`, ...(s.redoStack.length ? [`Undone since (left out of the skill unless asked): ${s.redoStack.map((e) => e.label).join('; ')}.`] : [])] : []),
+    ];
+    if (name) {
+      const k = s.skills.get(name);
+      const file = s.projectSkills.find((f) => f.path.replace(/^.*\//, '') === `${name}.md`);
+      if (!k && !file) out.push('', `No skill called ${name} yet.`);
+      else out.push('', `Current text of ${name} (${file ? 'project' : 'built-in'}):`, file ? file.text.trimEnd() : builtinText(name).trimEnd());
+    }
+    out.push('', 'Next: writeSkill check with the text, fix each problem, then writeSkill create (or update) with a why. It comes back as a proposal only the designer can save.', '</skill-draft>');
+    return out.join('\n');
+  }
+
   const api = {
     state: s,
     tools,
@@ -905,7 +1044,8 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
     loadFont(font, { glyph, unknownWords = null, skills = [] } = {}) {
       s.font = font;
       s.words = createWordQueue(unknownWords, { vocab });
-      s.skills = skillsFor({ project: skills, words: s.words });
+      s.projectSkills = [...(skills ?? [])];
+      s.skills = skillsFor({ project: s.projectSkills, words: s.words });
       s.glyph = glyph && font.glyphs[glyph] ? glyph : Object.keys(font.glyphs)[0];
       s.master = font.masters[0].id;
       s.selection.clear(); s.sets.clear(); s.proposals.clear(); s.exports.clear();
@@ -925,6 +1065,15 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
       s.log.push({ tool: 'export', proposal: id, format: data.format });
       emit('proposal');
       return id;
+    },
+    /**
+     * The project's skill files changed (an accepted skill proposal was saved): rebuild the
+     * skill set. The chat sees a new signature and sends a fresh catalog with the next message.
+     */
+    setProjectSkills(files) {
+      s.projectSkills = [...files];
+      s.skills = skillsFor({ project: s.projectSkills, words: s.words });
+      emit('skills');
     },
     /** Tell listeners something changed outside the tools (an export was written). */
     notify(why) { emit(why); },
