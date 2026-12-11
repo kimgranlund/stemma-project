@@ -224,18 +224,24 @@ export function composeTransforms(outer, inner) {
  * with the layer's own. A missing base or a loop draws nothing.
  */
 export function componentPaths(layer, font, depth = 0, prefix = '') {
+  // Each path carries mirrored: true when the transforms that place it, composed, mirror it.
   const out = [];
   if (!layer.components?.length || depth > 16) return out;
   for (const comp of layer.components) {
     const base = font.glyphs[comp.base]?.layers[layer.masterId];
     if (!base) continue;
     const pre = `${prefix}${comp.id}:`;
+    // A transform with a negative determinant mirrors, which reverses a path's direction.
+    const [a, b, c, d] = comp.transform;
+    const flips = a * d - b * c < 0;
     const own = base.paths.map((path) => ({
       ...path, id: pre + path.id,
       points: path.points.map((pt) => ({ ...pt, id: pre + pt.id, ...transformPoint(comp.transform, pt) })),
+      ...(flips ? { mirrored: true } : {}),
     }));
-    const nested = componentPaths(base, font, depth + 1, pre).map((path) => ({
+    const nested = componentPaths(base, font, depth + 1, pre).map(({ mirrored, ...path }) => ({
       ...path, points: path.points.map((pt) => ({ ...pt, ...transformPoint(comp.transform, pt) })),
+      ...(!!mirrored !== flips ? { mirrored: true } : {}),
     }));
     out.push(...own, ...nested);
   }

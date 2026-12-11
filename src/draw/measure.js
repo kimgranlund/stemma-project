@@ -7,7 +7,7 @@
 //   os         how far o (O) reaches below the baseline
 //   diag       two rays through the left stroke of v (V), turned into a width square to the stroke
 //   sb         sidebearings of straight (n, H), round (o, O) and diagonal (v, V) sides
-//   factor     how wide the font runs: n's (H's) body width over its height, against a reference
+//   factor     how wide the font runs: n's (H's) body width over its height (n, h or u; H or N), against a reference
 // Anything the font cannot show falls back to a ratio of the em, or to the other
 // case, and is listed in `assumed` with the reason.
 
@@ -15,8 +15,8 @@ import { layerBounds, masterById } from '../core/model.js';
 import { inkRuns } from '../measure/ink.js';
 
 const SOURCES = {
-  lower: { stem: ['n', 'm', 'h', 'u', 'l', 'i'], round: ['o'], diag: ['v', 'w', 'y'], straightSb: ['n', 'h', 'm'] },
-  upper: { stem: ['H', 'I', 'L', 'E', 'N'], round: ['O'], diag: ['V', 'W'], straightSb: ['H', 'I', 'N'] },
+  lower: { stem: ['n', 'm', 'h', 'u', 'l', 'i'], round: ['o'], diag: ['v', 'w', 'y'], straightSb: ['n', 'h', 'm'], width: ['n', 'h', 'u'] },
+  upper: { stem: ['H', 'I', 'L', 'E', 'N'], round: ['O'], diag: ['V', 'W'], straightSb: ['H', 'I', 'N'], width: ['H', 'N'] },
 };
 // A regular n's body is about 0.8 of the x-height wide; an H's about 0.72 of the cap height.
 const REFERENCE_BODY = { lower: 0.8, upper: 0.72 };
@@ -39,11 +39,13 @@ function measureCase(font, masterId, kase, out) {
     const runs = inkRuns(layerOf(stemGlyph), { y: H * 0.25 }, font);
     if (runs.length) { r.stem = runs[0][1] - runs[0][0]; out.from[`${kase} stem`] = stemGlyph; }
     const b = layerBounds(layerOf(stemGlyph), font);
-    if (b) {
-      r.factor = (b.xMax - b.xMin) / H / REFERENCE_BODY[kase];
-      if (src.straightSb.includes(stemGlyph)) r.sbStraight = b.xMin;
-    }
+    if (b && src.straightSb.includes(stemGlyph)) r.sbStraight = b.xMin;
   }
+  // The width comes only from letters with a regular body (n, H), never from a
+  // narrow stem letter such as l or I, which would make every letter as narrow.
+  const widthGlyph = first(font, src.width);
+  const wb = widthGlyph && layerBounds(layerOf(widthGlyph), font);
+  if (wb) r.factor = (wb.xMax - wb.xMin) / H / REFERENCE_BODY[kase];
   const roundGlyph = first(font, src.round);
   if (roundGlyph) {
     const layer = layerOf(roundGlyph);
