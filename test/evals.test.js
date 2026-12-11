@@ -32,6 +32,12 @@ test('eval assertions fail when the calls do the wrong thing', async () => {
     { ...byId['shape-rectangle-per-master'], calls: [byId['shape-rectangle-per-master'].calls[0].replace('{"Light":40,"Bold":110}', '40')] },
     { ...byId['component-follows-base'], calls: [byId['component-follows-base'].calls[0], 'edit decomposeComponents --glyph o.copy -- Decompose', byId['component-follows-base'].calls[1]] },
     { ...byId['component-build-accented'], calls: [byId['component-build-accented'].calls[0], byId['component-build-accented'].calls[1].replace(',"useWidth":true', '')] },
+    { ...byId['draw-letter-K'], calls: ['draw H'] },
+    { ...byId['draw-round-O'], calls: ['draw O --skeleton \'{"case":"upper","width":0.9,"sides":["round","round"],"strokes":[{"points":[["stem/2",0],["stem/2","H"]],"width":"stem","cap":"butt"}]}\''] },
+    { ...byId['draw-H-crossbar'], calls: ['draw H --skeleton \'{"case":"upper","width":0.8,"sides":["straight","straight"],"strokes":[{"points":[["stem/2",0],["stem/2","H"]],"width":"stem","cap":"horizontal"},{"points":[["W-stem/2",0],["W-stem/2","H"]],"width":"stem","cap":"horizontal"}]}\''] },
+    { ...byId['draw-existing-needs-replace'], calls: ['draw o --replace'] },
+    { ...byId['draw-replace-existing'], calls: ['draw o'] },
+    { ...byId['model-draw-letter'], calls: [{ tool: 'draw', input: { glyph: 'l', why: 'Create the letter k' } }] },
     { ...byId['model-bad-call-teaches'], calls: [{ tool: 'edit', input: { steps: [{ op: 'insertNode', args: { segment: 's7', at: { t: 0.9 } } }], why: 'Add a point' } }] },
   ];
   for (const c of wrong) assert.equal((await runCase(c)).pass, false, `${c.id} should fail with the wrong calls`);

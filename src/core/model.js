@@ -13,7 +13,7 @@
 // Segments are derived from the point list and never stored. A segment is
 // addressed by the id of the node that ends it: segment 's7' ends at node 'n7'.
 
-import { cubicAt, lerp, polygonArea, pointInPolygon, cubicBBox } from './geometry.js';
+import { cubicAt, lerp, cubicBBox, cubicSignedArea, windingNumber, dist } from './geometry.js';
 
 /**
  * Deep copy of model data. The model is plain JSON-shaped data, so a plain
@@ -269,27 +269,69 @@ export function layerMetrics(layer, font, bounds = layerBounds(layer, font)) {
   return { width: layer.width, left: bounds.xMin, right: layer.width - bounds.xMax, bounds };
 }
 
-export function pathArea(path) {
-  return polygonArea(flattenPath(path));
-}
-
-/** 'counterclockwise' or 'clockwise' from signed area (y up). */
-export function pathDirection(path) {
-  return pathArea(path) >= 0 ? 'counterclockwise' : 'clockwise';
+/** The segments of a path as cubics (lines and quadratics as exactly equivalent cubics). */
+export function pathCubics(path) {
+  return segmentsOf(path).map((seg) => segmentCubic(path, seg));
 }
 
 /**
- * Role of each path: 'outer' or 'counter', by nesting depth parity.
- * Returns an array aligned with layer.paths.
+ * Exact signed area of a closed path (Green's theorem on its cubics), positive when it runs
+ * counterclockwise with y up. Open paths have no area here: callers check path.closed.
+ */
+export function pathArea(path) {
+  return pathCubics(path).reduce((sum, c) => sum + cubicSignedArea(c), 0);
+}
+
+/** Below this area (square font units) a closed path has no direction. */
+export const ZERO_AREA = 1e-9;
+
+/**
+ * 'counterclockwise', 'clockwise' (y up) or 'undefined' when the path encloses no area,
+ * as geom.contour_direction in the prototype does.
+ */
+export function pathDirection(path) {
+  const a = pathArea(path);
+  if (Math.abs(a) <= ZERO_AREA) return 'undefined';
+  return a > 0 ? 'counterclockwise' : 'clockwise';
+}
+
+/**
+ * A point on a path to test its containment by: inside its longest segment (t = 0.37),
+ * not at a node, where a ray can slip through the floating-point gap between two
+ * segments that should meet exactly. The prototype's geom._inside_point.
+ */
+export function pathProbe(path) {
+  let best = null, bestLen = -1;
+  for (const c of pathCubics(path)) {
+    const l = dist(c[0], c[3]);
+    if (l > bestLen) { best = c; bestLen = l; }
+  }
+  return best ? cubicAt(best, 0.37) : null;
+}
+
+/**
+ * Role of each path: 'outer' or 'counter' by nesting depth parity, where a path's depth
+ * is the number of other closed paths whose exact outline contains all of it (nonzero winding).
+ * "All of it" is tested at a probe inside every segment, not at nodes, where a ray can slip
+ * between segments: a stroke drawn overlapping another (a K's leg starting inside its arm)
+ * is partly inside and stays an outer contour. 'open' for open or empty paths. Returns an array aligned with layer.paths.
  */
 export function pathRoles(layer) {
-  const polys = layer.paths.map((p) => flattenPath(p));
+  const cubics = layer.paths.map((p) => (p.closed ? pathCubics(p) : []));
+  // Control-point boxes contain the curves, so a probe outside one needs no ray cast.
+  const boxes = cubics.map((cs) => {
+    let xMin = Infinity, yMin = Infinity, xMax = -Infinity, yMax = -Infinity;
+    for (const c of cs) for (const p of c) { xMin = Math.min(xMin, p.x); yMin = Math.min(yMin, p.y); xMax = Math.max(xMax, p.x); yMax = Math.max(yMax, p.y); }
+    return { xMin, yMin, xMax, yMax };
+  });
   return layer.paths.map((path, i) => {
-    if (!path.closed || polys[i].length === 0) return 'open';
-    const probe = polys[i][0];
+    if (!path.closed || cubics[i].length === 0) return 'open';
+    const probes = cubics[i].map((c) => cubicAt(c, 0.37));
     let depth = 0;
-    polys.forEach((poly, j) => {
-      if (j !== i && layer.paths[j].closed && poly.length > 2 && pointInPolygon(probe, poly)) depth++;
+    cubics.forEach((cs, j) => {
+      const b = boxes[j];
+      if (j === i || cs.length < 2) return;
+      if (probes.every((q) => q.x >= b.xMin && q.x <= b.xMax && q.y >= b.yMin && q.y <= b.yMax && windingNumber(cs, q) !== 0)) depth++;
     });
     return depth % 2 === 0 ? 'outer' : 'counter';
   });
@@ -398,8 +440,24 @@ export function roundLayer(layer, grid = 1, before = null) {
     return { ...path, points };
   });
   const width = before && layer.width === before.width ? layer.width : Math.round(layer.width);
+  // Component offsets go on the grid by the same rule as points; their scale stays as it is.
+  const oldComp = new Map((before?.components ?? []).map((c) => [c.id, c]));
+  let components = layer.components;
+  if (components?.length) {
+    let cc = false;
+    const next = components.map((c) => {
+      const o = oldComp.get(c.id);
+      const [dx, dy] = o ? [c.transform[4] - o.transform[4], c.transform[5] - o.transform[5]] : [NaN, NaN];
+      if (o && ((dx === 0 && dy === 0) || (whole(dx) && whole(dy)))) return c;
+      const x = snap(c.transform[4]), y = snap(c.transform[5]);
+      if (x === c.transform[4] && y === c.transform[5]) return c;
+      cc = true;
+      return { ...c, transform: [...c.transform.slice(0, 4), x, y] };
+    });
+    if (cc) { components = next; changed = true; }
+  }
   if (!changed && width === layer.width) return layer;
-  return { ...layer, paths, width };
+  return components ? { ...layer, paths, width, components } : { ...layer, paths, width };
 }
 
 /**

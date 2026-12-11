@@ -149,7 +149,8 @@ export function register(registry) {
       layer.paths.forEach((path, i) => {
         if (!path.closed) return;
         const want = roles[i] === 'outer' ? 'counterclockwise' : 'clockwise';
-        if (pathDirection(path) !== want) { reversePoints(path); reversed.push(path.id); }
+        const dir = pathDirection(path);
+        if (dir !== 'undefined' && dir !== want) { reversePoints(path); reversed.push(path.id); }
       });
       return { reversed };
     },

@@ -19,6 +19,12 @@ import { createModelTools } from '../src/agent/modelTools.js';
 import { checkGlyph } from '../src/core/checks.js';
 import { findPoint, findPath, masterById, pathDirection, layerMetrics } from '../src/core/model.js';
 import { measures } from '../src/measure/index.js';
+import { inkRuns } from '../src/measure/ink.js';
+import { checkContract } from '../test/support/contracts.js';
+
+// Operation contracts from the prototype's sourced ontology, as snapshotted in
+// test/fixtures/prototype/operations.json (scripts/export-prototype-fixtures.py).
+const CONTRACTS = new Map(JSON.parse(readFileSync(new URL('../test/fixtures/prototype/operations.json', import.meta.url), 'utf8')).operations.map((o) => [o.id, o.contract]));
 
 const here = (p) => fileURLToPath(new URL(p, import.meta.url));
 const modelTools = createModelTools(registry);
@@ -138,6 +144,21 @@ function assertOne(a, ctx) {
     }
     return null;
   }
+  if ('ink' in a) {
+    // { ink: 'K/Light', y: 350 (or x), runs: 2, widths: [40, 40], first: [80, 120] }: the runs of ink a
+    // horizontal or vertical line crosses, by nonzero winding, so stem widths and stroke joins are graded.
+    const { layer } = locate(font, a.ink + '/');
+    const line = 'y' in a ? { y: a.y } : { x: a.x };
+    const runs = inkRuns(layer, line, font);
+    const at = 'y' in a ? `y=${a.y}` : `x=${a.x}`;
+    const shown = JSON.stringify(runs.map(([p, q]) => [Math.round(p * 10) / 10, Math.round(q * 10) / 10]));
+    if ('runs' in a && runs.length !== a.runs) return `${a.ink} at ${at} has ${runs.length} runs of ink ${shown}, expected ${a.runs}`;
+    if ('widths' in a) {
+      if (runs.length !== a.widths.length || runs.some(([p, q], i) => !close(q - p, a.widths[i], tol))) return `${a.ink} at ${at} has runs ${shown}, expected widths ${JSON.stringify(a.widths)}`;
+    }
+    if ('first' in a && !(runs[0] && close(runs[0][0], a.first[0], tol) && close(runs[0][1], a.first[1], tol))) return `${a.ink} at ${at}: first run is ${shown}, expected ${JSON.stringify(a.first)}`;
+    return null;
+  }
   if ('compatible' in a) {
     const bad = Object.values(font.glyphs).flatMap((g) => checkGlyph(g).filter((w) => w.code === 'incompatible').map((w) => `${g.name}: ${w.message}`));
     return (bad.length === 0) === a.compatible ? null : `compatibility: ${bad.join('; ') || 'compatible'}`;
@@ -157,6 +178,18 @@ function assertOne(a, ctx) {
   if ('openProposals' in a) {
     const n = session.state.proposals.size;
     return n === a.openProposals ? null : `${n} open proposals, expected ${a.openProposals}`;
+  }
+  if ('contract' in a) {
+    // { contract: 'operation:move-points', layer: 'n/Light', args, readings, include }: every
+    // unconditional preserved invariant of that contract holds between the start and the end
+    // of the case, read as test/contracts.test.js reads it. Rounding on commit can move a new
+    // point by up to half a unit, so a shape reading may set its own tolerance.
+    const contract = CONTRACTS.get(a.contract);
+    if (!contract) return `no contract ${a.contract} in the prototype snapshot`;
+    const before = locate(startFont, a.layer + '/').layer, after = locate(font, a.layer + '/').layer;
+    const res = checkContract(contract, before, after, { args: a.args, readings: a.readings, include: a.include });
+    if (res.problems.length) return `${a.contract}: ${res.problems.join('; ')}`;
+    return res.checked.length ? null : `${a.contract}: no invariant was checked`;
   }
   if ('warning' in a) {
     const ws = (last?.warnings ?? []).join(' | ');

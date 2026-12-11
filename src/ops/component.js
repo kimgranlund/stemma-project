@@ -127,11 +127,18 @@ export function register(registry) {
       const chosen = all.filter((c) => !ids || ids.includes(c.id));
       if (!chosen.length) { ctx.warn('noComponents', 'this layer has no components to decompose'); return { created: [] }; }
       const created = [];
-      for (const path of componentPaths({ ...layer, components: chosen }, font)) {
-        const spec = { closed: path.closed, points: path.points.map((p) => [p.x, p.y, p.kind === 'handle' ? 'o' : p.nodeType ?? 'corner']) };
-        const made = normalizeStart(makePath(layer, spec));
-        layer.paths.push(made);
-        created.push(made.id);
+      for (const comp of chosen) {
+        // A mirrored component (negative determinant) reverses its paths; turn them back.
+        const [a, b, c, d] = comp.transform;
+        const mirrored = a * d - b * c < 0;
+        for (const path of componentPaths({ ...layer, components: [comp] }, font)) {
+          let pts = path.points.map((p) => [p.x, p.y, p.kind === 'handle' ? 'o' : p.nodeType ?? 'corner']);
+          if (mirrored) pts = path.closed ? [pts[0], ...pts.slice(1).reverse()] : pts.reverse();
+          const spec = { closed: path.closed, points: pts };
+          const made = normalizeStart(makePath(layer, spec));
+          layer.paths.push(made);
+          created.push(made.id);
+        }
       }
       layer.components = all.filter((c) => !chosen.includes(c));
       if (!layer.components.length) delete layer.components;

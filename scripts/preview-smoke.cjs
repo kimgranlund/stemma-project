@@ -71,7 +71,7 @@ const server = http.createServer((req, res) => {
         const inside = await names(own);
         return inside.length ? { inside, top: await names(root) } : false;
       } catch { return false; }
-    }, scope, { timeout: 10000 }).then((h) => h.jsonValue()).catch(() => null);
+    }, scope, { timeout: 30000, polling: 250 }).then((h) => h.jsonValue()).catch(() => null);
     if (!saved) fail(`nothing saved under previews/${scope}`);
     else if (saved.top.some((n) => n !== 'previews')) fail(`the save also wrote to the shared root: ${saved.top}`);
     else console.log(`ok saved under previews/${scope}/ (${saved.inside.join(', ')})`);

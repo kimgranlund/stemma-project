@@ -99,7 +99,9 @@ function quadRoots(a, b, c) {
     if (Math.abs(b) > EPS) out.push(-c / b);
   } else {
     const disc = b * b - 4 * a * c;
-    if (disc >= 0) {
+    // A double root (disc 0) touches zero without crossing it: not an extremum or an
+    // inflection. Matches geom.cubic_extrema in the prototype (test/geometry-parity.test.js).
+    if (disc > 1e-12) {
       const s = Math.sqrt(disc);
       out.push((-b + s) / (2 * a), (-b - s) / (2 * a));
     }
@@ -123,6 +125,52 @@ export function cubicInflections([p0, p1, p2, p3]) {
   // B' = 3(a + 2bt + ct^2), B'' = 6(b + ct)
   const qa = cross(b, c), qb = cross(a, c), qc = cross(a, b);
   return quadRoots(qa, qb, qc).sort((x, y) => x - y);
+}
+
+const GAUSS3 = [[-Math.sqrt(3 / 5), 5 / 9], [0, 8 / 9], [Math.sqrt(3 / 5), 5 / 9]];
+
+/**
+ * Exact signed area under a cubic by Green's theorem: 0.5 * integral of (x dy - y dx).
+ * The integrand is a degree-5 polynomial, so 3-point Gauss-Legendre is exact. Summed over
+ * a closed contour's segments it is the contour's signed area: positive is counterclockwise
+ * with y up. Ported from geom.signed_area in the prototype.
+ */
+export function cubicSignedArea(c) {
+  let total = 0;
+  for (const [xi, w] of GAUSS3) {
+    const t = 0.5 * (xi + 1);
+    const p = cubicAt(c, t), d = cubicDerivative(c, t);
+    total += 0.5 * w * (p.x * d.y - p.y * d.x);
+  }
+  return 0.5 * total;
+}
+
+/**
+ * Winding number of a closed contour, given as cubics, around point q: a ray cast toward +x.
+ * Each cubic is cut at its y-extrema into y-monotonic pieces and each crossing is found by
+ * bisection, so curves count exactly, not as their control polygon. Counterclockwise (y up)
+ * gives +1. A point exactly on the outline is undefined. Ported from geom.winding_number.
+ */
+export function windingNumber(cubics, q) {
+  let w = 0;
+  for (const c of cubics) {
+    const ts = [0, ...cubicExtrema(c, 'y'), 1];
+    for (let i = 0; i + 1 < ts.length; i++) {
+      const t0 = ts[i], t1 = ts[i + 1];
+      const y0 = cubicAt(c, t0).y, y1 = cubicAt(c, t1).y;
+      if (y0 === y1) continue;
+      const up = y1 > y0;
+      const lo = up ? y0 : y1, hi = up ? y1 : y0;
+      if (!(lo <= q.y && q.y < hi)) continue; // half-open: a crossing at a shared end counts once
+      let a = t0, b = t1;
+      for (let k = 0; k < 60; k++) {
+        const m = 0.5 * (a + b);
+        if ((cubicAt(c, m).y < q.y) === up) a = m; else b = m;
+      }
+      if (cubicAt(c, 0.5 * (a + b)).x > q.x) w += up ? 1 : -1;
+    }
+  }
+  return w;
 }
 
 export function cubicBBox(c) {

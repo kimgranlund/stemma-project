@@ -12,10 +12,11 @@ No build step and no dependencies. You need Node 22 or later.
 npm start          # http://localhost:5173, with the chat live if ANTHROPIC_API_KEY is set
 npm start -- --replay gateway/replay   # the chat replays the recorded live run: no key, no network
 node scripts/chat-run.mjs "request" ...   # chat requests headlessly through the gateway; prints every tool call
-npm test           # 219 unit tests (node:test)
+npm test           # 362 unit tests (node:test)
 npm run validate   # vocabulary checks
-npm run eval       # 109 geometric eval cases (evals/geometric.json)
+npm run eval       # 114 geometric eval cases (evals/geometric.json)
 npm run check      # all three
+npm run kb-coverage   # which operations link to the prototype's sourced ontology, both ways
 ```
 
 `scripts/browser-smoke.cjs` drives the page in Chromium with Playwright (not a dependency), runs a find in real workers, drags a node and a handle, and times a 500-node glyph against the 4 ms frame budget. The drag is a real mouse drag of 20 selected nodes, and each frame counts the whole main-thread cost: the pointermove handler (build the step, run `moveNodes` through the registry, hand over the preview) plus the render. It fails when the median drag frame or the median pan render goes over 4 ms, or when the drag does not commit as one undo step. On the cloud test machine a drag frame takes about 3 ms (0.7 ms pointermove, 2.2 ms render) and a pan 0.1 ms.
@@ -31,10 +32,11 @@ src/
   pathops/     path booleans and curve fitting behind one interface (pure JS backend), and the ink outline
   treatments/  L2 treatments (inkTrap), live outlines and baking
   vocab/       15 SKOS-style JSON schemes + the term resolver, taxonomy and glossary
-  measure/     L1 measures (turnAngle, cornerAngle, side, continuity, tension ...) as pure functions
+  measure/     L1 measures (turnAngle, cornerAngle, side, continuity, tension ...) as pure functions, and ink runs along a line
+  draw/        letter skeletons, font measurement and the skeleton compiler behind draw
   select/      the selector language: parse, read back in plain English, evaluate
   workers/     snapshot (typed arrays, transferable), pool, worker entry, font-wide jobs
-  agent/       session (the 12 tools, direct edits, proposals, history), the CLI, the model's tool list and the chat loop
+  agent/       session (the 14 tools, direct edits, proposals, history), the CLI, the model's tool list and the chat loop
   canvas/      view, render layers, hit testing, Select tool
   store/       save and load: UFO 3 + designspace, the .stemma project folder, zip, OPFS store worker
   data/        a two-master test font (n, o, v in Light and Bold)
@@ -50,7 +52,7 @@ gateway/       the model gateway (Node): holds the API key, adds the model, syst
 - **Keyed redraws.** The canvas keeps one SVG element per contour, handle line and point, keyed by id, and writes an attribute only when its value changed. Screen layers sit under one pan transform. On a 500-node glyph in headless Chromium, a 20-node drag preview renders in about 1.6 ms (142 DOM writes) and a pan in about 1.5 ms (5 writes), down from 7 to 9 ms.
 - **Masters.** Structural edits always run in every master. Moves stay in the current master unless the **All masters** toggle is on (`masters all` in the CLI, `--all-masters` on one edit).
 - **Font settings.** `font.settings` follows the `.stemma` project folder draft: `font.rounding {enabled, grid}` (on, grid 1: committed coordinates are rounded, but only the points an edit moved or added, so off-grid points it did not touch stay put; a point moved by whole grid steps keeps its offset, and setting the left sidebearing shifts the outline by whole grid steps), `font.sharpCornerTurn` (85), `font.moveInAllMasters` (off), `agent.reviewThreshold.glyphs` (20) and `agent.alwaysPropose` (`removeOverlap` and `export`; delete and decompose stay direct with undo).
-- **Evals.** `evals/geometric.json` holds 109 requests, each with the reference calls that carry it out and assertions on the result and on the font afterwards. The assertions check geometry, not call text, so an agent's own translation of a request can be graded against the same case. A negative-control test confirms wrong calls fail them.
+- **Evals.** `evals/geometric.json` holds 122 requests, each with the reference calls that carry it out and assertions on the result and on the font afterwards. The assertions check geometry, not call text, so an agent's own translation of a request can be graded against the same case. A negative-control test confirms wrong calls fail them.
 
 ## Creating glyphs
 
@@ -61,19 +63,35 @@ gateway/       the model gateway (Node): holds the API key, adds the model, syst
 - **Create and draw in one edit.** An edit step may name its `glyph` and `master`. A step with no glyph runs on the glyph the same edit created last, else the glyph in view: `edit [{"op":"createGlyph","args":{"char":"I"}},{"op":"addPath","master":"Light","args":{...}},{"op":"setSidebearings","master":"Light","args":{"left":60,"right":60}}]`. On the command line, `--glyph K` names the glyph for a one-step edit.
 
 - **Shapes and strokes.** `addRectangle`, `addEllipse` and `addStroke` add closed paths in every master. Any number can be one value or one per master (`"width": {"Light": 40, "Bold": 110}`), so one call draws compatible outlines with different weights; if a shape cannot be drawn in one master, it is drawn in none.
-- **addStroke** expands a skeleton (points as in `addPath`, lines and curves) to a width, or to one width per skeleton node for contrast. Caps: `butt`, `square`, `round`, and `horizontal` or `vertical`, which cut the end along the y or x of the end point, so a diagonal sits on the baseline. Joins: `miter` (a bevel past 4 widths), `bevel` or `round`. Offset curves keep their ends exact and their tangents, with handle lengths solved so the midpoint is exact too: a circle stroked at 160 units stays within 0.1 unit of the true offset. The joins and caps are chosen once in the master being edited and reused in the others. Strokes overlap where they cross, like drawn strokes; the direction check reads a stroke that starts inside another as a counter.
+- **addStroke** expands a skeleton (points as in `addPath`, lines and curves) to a width, or to one width per skeleton node for contrast. Caps: `butt`, `square`, `round`, and `horizontal` or `vertical`, which cut the end along the y or x of the end point, so a diagonal sits on the baseline. Joins: `miter` (a bevel past 4 widths), `bevel` or `round`. Offset curves keep their ends exact and their tangents, with handle lengths solved so the midpoint is exact too: a circle stroked at 160 units stays within 0.1 unit of the true offset. The joins and caps are chosen once in the master being edited and reused in the others. Strokes overlap where they cross, like drawn strokes. The direction check counts a path as a counter only when all of it lies inside another path, so a stroke that starts inside another stays an outer contour.
 
 ```sh
 edit addStroke points=[[100,0],[100,750]] width={"Light":40,"Bold":110} cap=horizontal -- Stem
 ```
 
-- **Components.** `addComponent` places another glyph by reference, offset by `x` and `y` (one value or one per master), scaled, or with a full UFO transform; `useWidth: true` also takes the base's advance width. `moveComponent` and `setComponentTransform` edit one master; `removeComponent` and `decomposeComponents` (nested components included) run in every master. A base that does not exist, or one that would make a loop, is refused. Renaming a glyph updates the components that place it; deleting a glyph other glyphs place is refused until they are decomposed. The canvas, `render`, sidebearings and neighbouring glyphs include components, and `context` lists the components of the glyph in view. Components are read from and written to UFO `<component>` elements with their identifiers (`c1`, `c2` ...).
+- **Components.** `addComponent` places another glyph by reference, offset by `x` and `y` (one value or one per master), scaled, or with a full UFO transform; `useWidth: true` also takes the base's advance width. `moveComponent` and `setComponentTransform` edit one master; `removeComponent` and `decomposeComponents` (nested components included) run in every master. A base that does not exist, or one that would make a loop, is refused. Renaming a glyph updates the components that place it; deleting a glyph other glyphs place is refused until they are decomposed. The canvas, `render`, sidebearings and neighbouring glyphs include components, and `context` lists the components of the glyph in view. Component offsets are rounded on commit by the same rule as points: only offsets an edit set or moved by part of a unit. Decomposing a mirrored component reverses its paths, so outer contours stay counter-clockwise. Components are read from and written to UFO `<component>` elements with their identifiers (`c1`, `c2` ...).
 
 ```sh
 edit [{"op":"createGlyph","args":{"name":"nacute","unicodes":["U+0144"]}},{"op":"addComponent","args":{"base":"n","useWidth":true}},{"op":"addComponent","args":{"base":"acutecomb","x":280}}] -- Build nacute
 ```
 
-A `draw` tool that builds a letter from a skeleton and the font's own measurements comes next; the design is in [glyph creation](docs/design/glyph-creation.md).
+### Draw a letter
+
+`draw K` (the model calls `draw { glyph: "K" }`) creates K if it is missing and draws it in every master as one undo step. It works in three stages:
+
+1. **Measure.** It measures the font first, per master: straight, round and diagonal stem widths, thin strokes, x-height, cap height, ascender, overshoot, and the sidebearings of straight, round and diagonal sides. The measurements are taken on H, O and V for capitals and n, o and v for lowercase. A value the font cannot give is borrowed from the other case or from the em, and the result lists each value it had to assume.
+2. **Skeleton.** A skeleton is data: the centre lines of the letter's strokes, with coordinates and widths written as expressions in `W`, `H`, `stem`, `roundStem`, `thin`, `diag`, `os`, `xh`, `cap` and `asc`. The expressions are parsed by hand and never run as code.
+3. **Compile.** The skeleton compiles to `createGlyph`, one `addStroke` per stroke with one value per master, and `setSidebearings` per master. These are the same L0 operations an edit uses.
+
+Skeletons are built in for H I L T E F K V A X Y Z N O and l i v x z k o n h. Any other letter needs a skeleton passed in. A glyph that already has an outline is redrawn only with `--replace`.
+
+```sh
+draw K
+draw o --replace -- Redraw o from the font's measurements
+draw J --skeleton '{"case":"upper","width":"stem","sides":["straight","straight"],"strokes":[{"points":[["stem/2",0],["stem/2","H"]],"width":"stem","cap":"horizontal"}]}'
+```
+
+The result reports the measurements used in each master and anything assumed. In the two-master test font, for example, the capitals are measured on the lowercase because the font has no H, O or V. The evals grade a drawn letter by the runs of ink a horizontal line crosses, which gives its stem widths in each master, not by the calls it made. A drawn letter is a starting point built from straight and oval strokes. Its joins are plain overlaps, and its curves follow the skeleton rather than optical corrections.
 
 ## Ink traps and the ink outline
 
@@ -119,7 +137,7 @@ Atlas.stemma/
 The **Chat** card at the top of the panel talks to Claude. A line that starts with `/` or `>` runs as a command instead, so the chat box is also the command line.
 
 - **The page runs the tools; the gateway holds the key.** `npm start` also serves a model gateway at `/api/messages`. The page sends only the conversation. The gateway (`gateway/`) adds the model (`claude-opus-5-5`), the system prompt (`gateway/system.md`), the tool list and the request settings (`gateway/config.json`), and streams the answer back. Each tool call runs in the page against the same session the canvas uses, so a chat edit is the same registry operation as a drag, with the same undo.
-- **Ten tools, from the registry.** The model sees `context`, `find`, `inspect`, `measure`, `edit`, `apply`, `check`, `commit`, `history` and `describe` (`src/agent/modelTools.js`). `edit`'s operation list is the registry's, so a new operation reaches the model with no extra code. A bad call comes back as a teaching error the model can fix.
+- **Twelve tools, from the registry.** The model sees `context`, `find`, `inspect`, `measure`, `anatomy`, `edit`, `draw`, `apply`, `check`, `commit`, `history` and `describe` (`src/agent/modelTools.js`). `edit`'s operation list is the registry's, so a new operation reaches the model with no extra code. A bad call comes back as a teaching error the model can fix.
 - **A transcript is a script.** Every tool call is logged as its CLI line (`stemma.chat.script()`), and a test replays each line through `runCommand` to the same font. A named result set has a spelling too: `find n / all >> corner[concave] --as $traps`.
 - **The key.** Put `ANTHROPIC_API_KEY` in the environment or in the repo's `.env` (git-ignored; add `ANTHROPIC_WORKSPACE_ID` for a key not scoped to a workspace). In a Claude Code cloud environment, which passes `ANTHROPIC_API_KEY` on empty, use `STEMMA_ANTHROPIC_API_KEY` and `STEMMA_ANTHROPIC_WORKSPACE_ID` instead; the standard names win when both are set. It never reaches the page, a log or a recording. With no key, the chat says how to add one and commands still work.
 - **Local only.** The dev server binds to 127.0.0.1, answers only to its own Host, refuses a POST from another Origin, and never serves dotfiles or `gateway/`.
@@ -138,6 +156,16 @@ A preview is the same app with no gateway and no key: the chat replays the recor
 
 `turnAngle` is the size of the turn (0 to 180°), `signedTurn` keeps its sign (-180 to 180°, positive bends toward the ink) and `cornerAngle` is the opening (180 minus the turn). `[concave]` or `[convex]` carries the side. "Sharp corners 80° or more" means corners turning at least 80°: a number in the request is a parameter, never a fixed value. With no number, `[sharp]` and "sharp corners" use the font's `sharpCornerTurn`, which defaults to a turn of 85°. `[acute corner]` is the strict geometric term, an opening under 85°; acute, right-angle (85° to 95°) and obtuse corners do not overlap.
 
+## The prototype's knowledge
+
+[stemma-prototype](https://github.com/kimgranlund/stemma-prototype) is the sourced knowledge base: a registry of FontLab, Glyphs and RoboFont features, a tool-neutral ontology with operation contracts, and reference geometry in Python. This repo tests against it without running Python or needing the prototype:
+
+- **Snapshots.** `test/fixtures/prototype/` holds JSON exported from one prototype commit (505cec7, 11 December 2026): the operation concepts with their contracts, every concept id, `geom.py` outputs on fixed curves and contours, and the counter and stem detectors' outputs on test shapes and the prototype's letters. Regenerate with `python3 scripts/export-prototype-fixtures.py ../stemma-prototype`; it refuses a dirty checkout and stamps the commit, so the same commit gives the same bytes.
+- **Crosswalk.** An operation's `kb` field names the prototype concept it implements, the same job or a narrower one (`moveNodes` is `operation:move-points`). `npm run validate` checks every `kb` id against the snapshot, and `npm run kb-coverage` lists 25 of our operations linked and the 48 prototype operations not built yet.
+- **Contracts.** `test/contracts.test.js` runs each linked operation on 24 seeded random layers and the sample font, with arguments that plant its precondition, and checks every unconditional invariant the contract says is preserved (point count, order, start point, segment types, direction, shape, positions, sidebearings, tangent continuity) and the effects that must happen. Evals can assert a contract too: `{ "contract": "operation:insert-point", "layer": "n/Light" }`.
+- **Geometry.** `test/geometry-parity.test.js` checks `src/core/geometry.js` against `geom.py` function by function, with the tolerance and the deliberate differences written in the test. Contour area is now exact (Green's theorem on the curves, not a flattened polygon), a closed path with no area has no direction (`zeroArea` in check), and containment casts a ray against the curves from a point inside the longest segment.
+- **Anatomy.** `anatomy n` (CLI) or the `anatomy` model tool returns the counters and stems of a glyph in every master, with stem widths and their sides as node addresses. The detectors are ports of the prototype's, matched to its outputs: they find straight stems (vertical, horizontal with `--horizontal`, diagonal) and closed counters, not curved stems or open counters, and they read overlapping strokes as drawn.
+
 ## Design docs
 
 The seven design documents behind this prototype are in `docs/design/`, each with its dated decisions: the [Glyphs study](docs/design/glyphs-study.md), the [Bezier editor spec](docs/design/bezier-editor-spec.md), the [lexicon, taxonomy and ontology](docs/design/lexicon-taxonomy-ontology.md), the [agent tool API](docs/design/agent-tool-api.md), [the .stemma project folder](docs/design/stemma-project-folder.md), [the model gateway](docs/design/model-gateway.md) and [glyph creation](docs/design/glyph-creation.md).
@@ -148,4 +176,5 @@ The seven design documents behind this prototype are in `docs/design/`, each wit
 - The ink-outline worker job (`inkOutlineInPool`) exists but `apply` still computes ink outlines on the main thread.
 - The knife `cut` operation, and editing anchors and kerning (they are kept when a UFO is opened and saved, not edited or drawn). Components cannot be selected or dragged on the canvas yet; edit them with `edit` steps.
 - In the `.stemma` folder: checkpoints and `objects/`, saved proposals, recipes, the project eval set, JSON Schemas (`$schema`), the full open check, and remembering a linked folder across page reloads (the folder is picked again after a reload). `.glyphs` import and export. Save and open have no CLI command yet.
+- `draw` skeletons for letters other than the 23 built in (a, b, c, e, g, s, S, R, B, P, D, G, Q and the rest), overlap removal after drawing, and optical corrections such as thinning stems where they join.
 - The boolean and curve-fitting interface, and multiple masters beyond the two-master test font. These are decided and come next.

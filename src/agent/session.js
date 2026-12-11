@@ -3,7 +3,7 @@
 // sets ($c1), open proposals ($p1), the undo history and a log of every step.
 //
 // Tools (the agent's surface; each has a CLI spelling in cli.js):
-//   context  find  inspect  measure  edit  apply  script  render  check  commit  history  describe
+//   context  find  inspect  measure  anatomy  edit  apply  script  render  check  commit  history  describe
 //
 // apply attaches an L2 treatment (inkTrap) as live data on each layer; the
 // canvas, render and check read the live outline (session.live). Treatments
@@ -24,12 +24,15 @@ import { parseAddress, masterById, findPoint, settingsOf, roundChangedLayers, la
 import { checkGlyph } from '../core/checks.js';
 import { find as findSync, parseSelector, selectorOptions } from '../select/selector.js';
 import { measureLayer, measures } from '../measure/index.js';
+import { anatomyOf } from '../measure/anatomy.js';
 import { layerToSVG } from '../core/svgpath.js';
 import { vocab } from '../vocab/index.js';
 import { findInPool } from '../workers/jobs.js';
 import { validate } from '../core/schema.js';
 import { inkOutline } from '../pathops/index.js';
 import { treatments, liveLayer, treatmentEnv, treatmentDefaults, targetId } from '../treatments/index.js';
+import { compileSkeleton, SKELETONS } from '../draw/index.js';
+import { glyphNameFor, codePointForName } from '../core/unicode.js';
 
 export function createSession({ font, pool = null, glyph, master } = {}) {
   const s = {
@@ -220,6 +223,32 @@ export function createSession({ font, pool = null, glyph, master } = {}) {
     },
 
     /**
+     * Counters and stems of a glyph in every master, found from its geometry (L1, read-only).
+     * Sides and paths come back as stable addresses. horizontal: true also returns horizontal
+     * pairs such as crossbars. Overlapping strokes are read as drawn, not merged.
+     */
+    anatomy(glyphName = s.glyph, { horizontal = false } = {}) {
+      const g = s.font.glyphs[glyphName];
+      if (!g) throw new Error(`No glyph ${glyphName}`);
+      const perMaster = {};
+      for (const [mid, layer] of Object.entries(g.layers)) {
+        const mname = masterName(mid);
+        const at = (path, id) => `${g.name}/${mname}/${path}${id ? `/${id}` : ''}`;
+        const italicAngle = masterById(s.font, mid)?.metrics?.italicAngle ?? 0;
+        const a = anatomyOf(layer, { upm: s.font.unitsPerEm ?? 1000, italicAngle, horizontal });
+        perMaster[mname] = {
+          counters: a.counters.found.map((c) => ({ path: at(c.path), enclosing: at(c.enclosing), area: round(c.area) })),
+          stems: a.stems.map((st) => ({
+            direction: st.direction, width: round(st.width), overlap: round(st.overlap), pieces: st.pieces,
+            sides: [st.a, st.b].map((sd) => [at(sd.path, sd.from), at(sd.path, sd.to)]),
+          })),
+          reports: a.counters.reports.map((r) => ({ path: at(r.path), reason: r.reason })),
+        };
+      }
+      return { glyph: g.name, unit: 'fontUnit', perMaster };
+    },
+
+    /**
      * A list of L0 steps on ids. Applies directly as one undo step when it touches
      * reviewThreshold glyphs or fewer; otherwise, or with propose: true, it returns a
      * proposal and nothing changes until commit.
@@ -353,6 +382,45 @@ export function createSession({ font, pool = null, glyph, master } = {}) {
       // Re-applying to a corner that already has a trap replaces its params; say so once.
       const replaced = r.warnings.filter((w) => w.startsWith('treatmentReplaced')).length;
       return { ...summary, ...r, replaced, warnings: r.warnings.filter((w) => !w.startsWith('treatmentReplaced')) };
+    },
+
+    /**
+     * Draw a letter from a skeleton and the font's own measurements, in every master,
+     * as one edit (one undo step). target: a character ("K") or a glyph name. With no
+     * skeleton the built-in one for that letter is used. A glyph that already has an
+     * outline is drawn over only with replace: true.
+     */
+    draw(target, { skeleton, replace = false, why, propose = false } = {}) {
+      if (!target) return { skeletons: Object.keys(SKELETONS), note: 'draw <letter> uses one of these, or pass your own skeleton' };
+      const chars = [...String(target)];
+      const name = chars.length === 1 ? glyphNameFor(chars[0].codePointAt(0)) : String(target);
+      if (typeof skeleton === 'string') {
+        try { skeleton = JSON.parse(skeleton); } catch (err) { throw new Error(`draw: the skeleton is not valid JSON: ${err.message}`); }
+      }
+      const sk = skeleton ?? SKELETONS[name];
+      if (!sk) throw new Error(`draw: there is no built-in skeleton for ${name}. Built in: ${Object.keys(SKELETONS).join(' ')}. Pass one as skeleton: { case: "upper", width: 0.7, sides: ["straight", "round"], strokes: [{ points: [["stem/2", 0], ["stem/2", "H"]], width: "stem", cap: "horizontal" }] } (expressions use W, H, stem, roundStem, thin, diag, os, xh, cap, asc).`);
+      const steps = [];
+      const g = s.font.glyphs[name];
+      if (!g) {
+        const cp = chars.length === 1 ? chars[0].codePointAt(0) : codePointForName(name);
+        steps.push({ op: 'createGlyph', args: { name, ...(cp != null ? { unicodes: [cp] } : {}) } });
+      } else {
+        const ink = Object.values(g.layers).some((l) => l.paths.length || l.components?.length);
+        if (ink && !replace) throw new Error(`draw: ${name} already has an outline. Draw over it with replace: true (CLI: draw ${target} --replace), or edit it instead.`);
+        const first = g.layers[s.master] ?? Object.values(g.layers)[0];
+        for (const p of first.paths) steps.push({ op: 'deletePath', glyph: name, args: { path: p.id }, allMasters: true });
+        for (const c of first.components ?? []) steps.push({ op: 'removeComponent', glyph: name, args: { id: c.id } });
+      }
+      // Measure the font without the glyph being drawn, so a redrawn H does not measure its old self.
+      const { [name]: _self, ...others } = s.font.glyphs;
+      const font = { ...s.font, glyphs: others };
+      const compiled = compileSkeleton(font, sk, { glyph: name });
+      steps.push(...compiled.steps);
+      const list = (k) => s.font.masters.map((m) => compiled.report[m.name][k]).join('/');
+      const label = why ?? `Draw ${name} from ${skeleton ? 'a given' : 'its'} skeleton: stem ${list('stem')}, diagonal ${list('diagonal')}, thin ${list('thin')}`;
+      const r = tools.edit(steps, { why: label, glyph: name, propose });
+      s.log.push({ tool: 'draw', glyph: name, skeleton: skeleton ? 'given' : 'built-in' });
+      return { ...r, glyph: name, skeleton: skeleton ? 'given' : 'built-in', measurements: compiled.report, measuredOn: compiled.from, assumed: compiled.assumed };
     },
 
     /** Code mode runs in a fresh worker; not in this prototype yet. */
