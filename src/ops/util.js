@@ -47,15 +47,34 @@ export function nodeSides(path, i) {
 }
 
 /**
+ * nodeSides for every node of a path at once, from one pass over its segments.
+ * Returns an array indexed by point index; handles have no entry. Use it when
+ * an operation visits many nodes: nodeSides derives the segments again on each
+ * call, which makes a loop over all nodes quadratic in the path length.
+ */
+export function nodeSidesTable(path) {
+  const table = new Array(path.points.length);
+  const at = (i) => (table[i] ??= { in: null, out: null });
+  for (const seg of segmentsOf(path)) {
+    const tail = at(seg.start), head = at(seg.end);
+    if (seg.type === 'cubic') { tail.out = { seg, handle: seg.handles[0] }; head.in = { seg, handle: seg.handles[1] }; }
+    else if (seg.type === 'line') { tail.out = { seg, line: seg.end }; head.in = { seg, line: seg.start }; }
+    else { tail.out = { seg }; head.in = { seg }; }
+  }
+  path.points.forEach((p, i) => { if (p.kind === 'node') at(i); });
+  return table;
+}
+
+/**
  * Enforce a node's continuity constraint. `keep` names the side that must not
  * move ('in' or 'out'); the other side's handle rotates to stay collinear and
  * keeps its own length. A line side is always kept.
  */
-export function enforceNode(path, i, keep = 'in') {
+export function enforceNode(path, i, keep = 'in', sides = null) {
   const P = path.points;
   const node = P[i];
   if (node.kind !== 'node' || node.nodeType === 'corner' || !node.nodeType) return;
-  const s = nodeSides(path, i);
+  const s = sides ?? nodeSides(path, i);
   if (!s.in || !s.out) return;
   // Tangent: one side is a line, the handle on the other side follows the line's extension.
   if (s.in.line !== undefined && s.out.handle !== undefined) {

@@ -6,8 +6,9 @@
 // Workers, a node drag and a handle drag commit one step each, the All
 // masters toggle moves a node in every master, agent edits apply directly
 // while proposals wait for Accept, live ink traps draw and follow a dragged
-// corner, and a
-// 500-node glyph previews a drag and pans inside the 4 ms frame budget.
+// corner, and on a 500-node glyph a real mouse drag of 20 nodes (pointermove
+// handler plus render) and a pan each fit the 4 ms frame budget, the drag
+// committing as one undo step.
 
 const { chromium } = require('playwright');
 
@@ -87,9 +88,11 @@ const { chromium } = require('playwright');
   else console.log('ok the trap follows its corner during a drag');
   await page.evaluate(() => stemma.session.canvas.setGlyph('n'));
 
-  // Frame budget on a 500-node glyph.
-  const bench = await page.evaluate(async () => {
-    const { runOnGlyph } = await import('./src/core/compose.js');
+  // Frame budget on a 500-node glyph. A real mouse drag of 20 selected nodes:
+  // each frame's main-thread work is the pointermove handler (build the step,
+  // run moveNodes through the registry, hand the preview over) plus the render
+  // in the next animation frame. Both together must fit the 4 ms budget.
+  const benchSetup = await page.evaluate(async () => {
     const { makeLayer } = await import('./src/core/model.js');
     const s = stemma.session;
     const pts = [];
@@ -105,37 +108,57 @@ const { chromium } = require('playwright');
     for (const m of s.font.masters) layers[m.id] = makeLayer('bench', m.id, 800, [{ closed: true, points: pts }]);
     s.state.font = { ...s.font, glyphs: { ...s.font.glyphs, bench: { name: 'bench', unicodes: [], category: 'Other', layers } } };
     s.canvas.setGlyph('bench');
+    const nodes = layers[s.state.master].paths[0].points.filter((p) => p.kind === 'node').slice(0, 20);
+    s.canvas.setSelection(nodes.map((p) => p.id));
+    // Time each pointermove handler: a capture listener on window runs before the
+    // tool's listener, and one added to the input now runs after it.
+    const input = document.getElementById('input');
+    window.__moves = [];
+    let t0 = 0;
+    window.addEventListener('pointermove', () => { t0 = performance.now(); }, { capture: true });
+    input.addEventListener('pointermove', () => window.__moves.push(performance.now() - t0));
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-    const g = s.font.glyphs.bench;
-    const nodeIds = layers[s.state.master].paths[0].points.filter((p) => p.kind === 'node').slice(0, 20).map((p) => p.id);
+    return { node: { x: nodes[0].x, y: nodes[0].y }, ids: nodes.map((p) => p.id), undoDepth: stemma.tools.history().undo.length };
+  });
+  const start = await at(benchSetup.node.x, benchSetup.node.y);
+  await page.mouse.move(start.x, start.y);
+  await page.mouse.down();
+  const frameOf = () => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  await page.evaluate(() => { stemma.frames.length = 0; window.__moves.length = 0; });
+  const work = [];
+  for (let i = 1; i <= 40; i++) {
+    await page.mouse.move(start.x + i * 3, start.y - i);
+    await frameOf();
+    const f = await page.evaluate(() => ({ move: window.__moves.at(-1), render: stemma.frames.at(-1)?.ms }));
+    if (f.move != null && f.render != null) work.push(f);
+  }
+  await page.mouse.up();
+  const ended = await page.evaluate(() => ({ log: stemma.session.state.log.at(-1), undoDepth: stemma.tools.history().undo.length }));
+  const median = (a) => { const b = [...a].sort((x, y) => x - y); return b[b.length >> 1]; };
+  const steady = work.slice(5);
+  const bench = {
+    move: median(steady.map((f) => f.move)),
+    render: median(steady.map((f) => f.render)),
+    frame: median(steady.map((f) => f.move + f.render)),
+    worst: Math.max(...steady.map((f) => f.move + f.render)),
+  };
+  // Pan: no model change.
+  const pan = await page.evaluate(async () => {
+    const s = stemma.session;
     const nextFrame = () => new Promise((res) => requestAnimationFrame(res));
-    const median = (a) => { const b = [...a].sort((x, y) => x - y); return b[b.length >> 1]; };
-    // Drag preview: 20 of 500 nodes move each frame.
-    stemma.frames.length = 0;
-    const totals = [];
-    for (let i = 0; i < 40; i++) {
-      const t0 = performance.now();
-      const r = runOnGlyph(s.registry, g, s.state.master, { op: 'moveNodes', args: { ids: nodeIds, dx: i, dy: 0 } });
-      s.canvas.preview(r.glyph);
-      await nextFrame();
-      totals.push(performance.now() - t0);
-    }
-    const drag = stemma.frames.slice(5);
-    // Pan: no model change.
     stemma.frames.length = 0;
     for (let i = 0; i < 30; i++) { stemma.view.pan(1, 0); s.canvas.preview(null); await nextFrame(); }
-    const pan = stemma.frames.slice(5);
-    s.canvas.preview(null);
-    return {
-      nodes: N,
-      dragRender: median(drag.map((f) => f.ms)), dragWrites: median(drag.map((f) => f.writes)), dragTotal: median(totals.slice(5)),
-      panRender: median(pan.map((f) => f.ms)), panWrites: median(pan.map((f) => f.writes)),
-    };
+    const median = (a) => { const b = [...a].sort((x, y) => x - y); return b[b.length >> 1]; };
+    const f = stemma.frames.slice(5);
+    return { render: median(f.map((x) => x.ms)), writes: median(f.map((x) => x.writes)) };
   });
-  console.log(`500-node glyph, drag preview of 20 nodes: render median ${bench.dragRender.toFixed(2)} ms, ${bench.dragWrites} DOM writes, op + render + frame ${bench.dragTotal.toFixed(1)} ms (budget 4 ms for render)`);
-  console.log(`500-node glyph, pan: render median ${bench.panRender.toFixed(2)} ms, ${bench.panWrites} DOM writes`);
-  if (bench.dragRender > 4) fail(`drag render ${bench.dragRender.toFixed(2)} ms is over the 4 ms budget`);
-  if (bench.panRender > 4) fail(`pan render ${bench.panRender.toFixed(2)} ms is over the 4 ms budget`);
+  const gestureOk = ended.log?.tool === 'gesture' && ended.log.steps.length === 1 && ended.log.steps[0].op === 'moveNodes'
+    && ended.log.steps[0].args.ids.length === 20 && ended.undoDepth === benchSetup.undoDepth + 1;
+  if (!gestureOk || steady.length < 20) fail(`500-node drag: ${JSON.stringify({ log: ended.log, undo: [benchSetup.undoDepth, ended.undoDepth], frames: steady.length })}`);
+  console.log(`500-node glyph, drag of 20 nodes over ${steady.length} frames: pointermove (op + preview) median ${bench.move.toFixed(2)} ms, render median ${bench.render.toFixed(2)} ms, frame work median ${bench.frame.toFixed(2)} ms, worst ${bench.worst.toFixed(2)} ms (budget 4 ms); committed as one undo step`);
+  console.log(`500-node glyph, pan: render median ${pan.render.toFixed(2)} ms, ${pan.writes} DOM writes`);
+  if (bench.frame > 4) fail(`drag frame work ${bench.frame.toFixed(2)} ms (pointermove ${bench.move.toFixed(2)} + render ${bench.render.toFixed(2)}) is over the 4 ms budget`);
+  if (pan.render > 4) fail(`pan render ${pan.render.toFixed(2)} ms is over the 4 ms budget`);
 
   if (errors.length) fail(`page errors: ${errors.join(' | ')}`);
   await browser.close();

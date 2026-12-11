@@ -32,6 +32,16 @@ export function createKeyed(group) {
       r.gen = gen;
       return r;
     },
+    /**
+     * Keep the element for key alive this frame without touching its attributes.
+     * Returns false when there is no element for key with that tag.
+     */
+    keep(key, tag) {
+      const r = map.get(key);
+      if (!r || r.tag !== tag) return false;
+      r.gen = gen;
+      return true;
+    },
     /** Write an attribute if it changed. */
     set(r, name, value) {
       if (r.attrs[name] === value) return;

@@ -52,3 +52,16 @@ test('keyed pool removes elements not asked for and replaces an element whose ta
   assert.deepEqual(g.children[0].attrs, { cx: '0', cy: '0' });
   assert.equal(K.size, 1);
 });
+
+test('keyed pool keep() holds an element through a frame without writing it', () => {
+  const g = fakeGroup();
+  const K = createKeyed(g);
+  frame(K, [{ id: 'a', x: 0, y: 0 }, { id: 'b', x: 1, y: 1 }]);
+  K.begin();
+  assert.equal(K.keep('a', 'circle'), true);
+  assert.equal(K.keep('b', 'rect'), false, 'a different tag is not kept');
+  assert.equal(K.keep('zz', 'circle'), false);
+  assert.equal(K.end(), 1, 'b was not asked for and is removed');
+  assert.equal(g.children.length, 1);
+  assert.equal(g.children[0].attrs.cx, '0');
+});
