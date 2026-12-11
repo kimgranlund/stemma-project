@@ -128,9 +128,10 @@ jobs:
 
           The chat replays the recorded model run: type the four requests listed in the README under \"Replay and record\". Commands work as usual. Projects saved here stay in this preview's own browser storage. After a push, Pages can serve the previous version for up to ten minutes; reload if the commit in the chat header is not \`$short\`."
             else
-              reason=$(jq -r .reason <<< "$line")
+              # The reason can quote a path from the PR's tree: keep it inert in a code span.
+              reason=$(jq -r .reason <<< "$line" | tr -d '`\r\n' | cut -c1-300)
               body="$marker
-          **No preview for commit \`$short\`:** ${reason}"
+          **No preview for commit \`$short\`:** \`${reason}\`"
             fi
             upsert "$number" "$body"
           done < results.jsonl

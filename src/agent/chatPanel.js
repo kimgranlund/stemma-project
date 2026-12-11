@@ -5,6 +5,7 @@
 
 import { createChat } from './chat.js';
 import { runCommand } from './cli.js';
+import { renderInto } from './markdown.js';
 
 /**
  * transport: how the model is reached (default: the local gateway).
@@ -32,7 +33,13 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
     session,
     ...(transport ? { transport } : {}),
     onEvent(ev) {
-      if (ev.type === 'delta') { reply ??= line('assistant', ''); reply.textContent += ev.text; }
+      if (ev.type === 'delta') {
+        // Keep the raw text and render it again on each piece, so ** that
+        // arrives split across pieces still becomes bold.
+        reply ??= Object.assign(line('assistant', ''), { raw: '' });
+        reply.raw += ev.text;
+        renderInto(reply, reply.raw);
+      }
       else if (ev.type === 'tool') { reply = null; line(`tool${ev.isError ? ' failed' : ''}`, `> ${ev.cli ?? ev.name}${ev.isError ? `\n${ev.result}` : ''}`); }
       else if (ev.type === 'step') { reply = null; line(`step${ev.status === 'failed' ? ' failed' : ''}`, ev.label); }
       else if (ev.type === 'refusal' || ev.type === 'error') { reply = null; line('error', ev.message); }
