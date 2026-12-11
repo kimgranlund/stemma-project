@@ -4,7 +4,7 @@
 // whose glyphs map is new, and they always cover every master. A glyph object
 // is replaced, never changed in place, so undo keeps the old one.
 
-import { makeLayer } from '../core/model.js';
+import { makeLayer, componentUsers } from '../core/model.js';
 import { glyphNameFor, codePointForName, parseCodePoint, guessCategory, glyphNameProblem } from '../core/unicode.js';
 
 const unicodeList = {
@@ -97,7 +97,7 @@ export function register(registry) {
     name: 'deleteGlyph',
     namespace: 'glyph',
     scope: 'font',
-    summary: 'Delete a glyph and its layers in every master.',
+    summary: 'Delete a glyph and its layers in every master. A glyph other glyphs use as a component cannot be deleted until they are decomposed.',
     args: { type: 'object', properties: { name: glyphName }, required: ['name'], additionalProperties: false },
     effects: { structural: true, destructive: true },
     masters: 'all',
@@ -105,6 +105,8 @@ export function register(registry) {
     run(font, { name }, ctx) {
       mustGlyph(font, name, ctx);
       if (Object.keys(font.glyphs).length === 1) ctx.fail('a font keeps at least one glyph');
+      const users = componentUsers(font, name).filter((u) => u !== name);
+      if (users.length) ctx.fail(`${users.join(', ')} use${users.length === 1 ? 's' : ''} ${name} as a component; decompose ${users.length === 1 ? 'it' : 'them'} first (decomposeComponents), then delete ${name}`);
       delete font.glyphs[name];
       return { deleted: [name] };
     },
@@ -114,7 +116,7 @@ export function register(registry) {
     name: 'renameGlyph',
     namespace: 'glyph',
     scope: 'font',
-    summary: 'Rename a glyph, keeping its place in the glyph order. Its unicodes stay as they are.',
+    summary: 'Rename a glyph, keeping its place in the glyph order. Its unicodes stay as they are; components that place it follow the new name.',
     args: { type: 'object', properties: { name: glyphName, to: glyphName }, required: ['name', 'to'], additionalProperties: false },
     effects: { structural: true },
     masters: 'all',
@@ -127,7 +129,16 @@ export function register(registry) {
       if (font.glyphs[to]) ctx.fail(`${to} already exists`);
       const layers = Object.fromEntries(Object.entries(g.layers).map(([mid, l]) => [mid, { ...l, glyph: to }]));
       font.glyphs = renameKey(font.glyphs, name, to, { ...g, name: to, layers });
-      return { renamed: { [name]: to } };
+      // Components that place this glyph follow the new name.
+      const updated = [];
+      for (const user of componentUsers(font, name)) {
+        const ug = font.glyphs[user];
+        const ul = Object.fromEntries(Object.entries(ug.layers).map(([mid, l]) => [mid, l.components?.some((c) => c.base === name)
+          ? { ...l, components: l.components.map((c) => (c.base === name ? { ...c, base: to } : c)) } : l]));
+        font.glyphs[user] = { ...ug, layers: ul };
+        updated.push(user);
+      }
+      return { renamed: { [name]: to }, componentsUpdated: updated };
     },
   });
 

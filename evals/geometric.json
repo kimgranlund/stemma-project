@@ -2108,6 +2108,184 @@
      "undo": "Crossbar"
     }
    ]
+  },
+  {
+   "id": "component-build-accented",
+   "category": "component",
+   "request": "Build \u0144 from the n and an acute accent placed over its middle.",
+   "calls": [
+    "edit [{\"op\":\"createGlyph\",\"args\":{\"name\":\"acutecomb\",\"unicodes\":[\"U+0301\"],\"width\":0}},{\"op\":\"addStroke\",\"args\":{\"points\":[[-40,560],[40,680]],\"width\":{\"Light\":30,\"Bold\":80},\"cap\":\"round\"}}] -- Acute accent",
+    "edit [{\"op\":\"createGlyph\",\"args\":{\"name\":\"nacute\",\"unicodes\":[\"U+0144\"]}},{\"op\":\"addComponent\",\"args\":{\"base\":\"n\",\"useWidth\":true}},{\"op\":\"addComponent\",\"args\":{\"base\":\"acutecomb\",\"x\":{\"Light\":280,\"Bold\":300}}}] -- Build nacute"
+   ],
+   "expect": [
+    {
+     "glyph": "nacute",
+     "unicodes": [
+      324
+     ],
+     "case": "lower",
+     "inView": true
+    },
+    {
+     "metrics": "nacute/Light",
+     "width": 560,
+     "left": 80,
+     "right": 80,
+     "yMin": 0
+    },
+    {
+     "metrics": "nacute/Bold",
+     "width": 600,
+     "left": 50
+    },
+    {
+     "pathCount": "nacute/Light",
+     "equals": 0
+    },
+    {
+     "compatible": true
+    },
+    {
+     "undoDepth": 2
+    }
+   ]
+  },
+  {
+   "id": "component-follows-base",
+   "category": "component",
+   "request": "A glyph that places o changes when the o is respaced.",
+   "calls": [
+    "edit [{\"op\":\"createGlyph\",\"args\":{\"name\":\"o.copy\"}},{\"op\":\"addComponent\",\"args\":{\"base\":\"o\",\"useWidth\":true}}] -- o by reference",
+    "edit setSidebearings left=100 --glyph o -- Respace o"
+   ],
+   "expect": [
+    {
+     "metrics": "o.copy/Light",
+     "xMin": 100,
+     "width": 560
+    },
+    {
+     "metrics": "o/Light",
+     "left": 100
+    }
+   ]
+  },
+  {
+   "id": "component-no-loop",
+   "category": "teaching",
+   "request": "Place the n inside itself.",
+   "calls": [
+    "edit addComponent base=n"
+   ],
+   "expect": [
+    {
+     "error": "loop"
+    }
+   ]
+  },
+  {
+   "id": "component-base-cannot-be-deleted",
+   "category": "teaching",
+   "request": "Delete the n while \u0144 uses it.",
+   "calls": [
+    "edit [{\"op\":\"createGlyph\",\"args\":{\"name\":\"nacute\"}},{\"op\":\"addComponent\",\"args\":{\"base\":\"n\"}}] -- nacute",
+    "edit deleteGlyph name=n"
+   ],
+   "expect": [
+    {
+     "error": "nacute uses n as a component; decompose it first"
+    }
+   ]
+  },
+  {
+   "id": "component-rename-base",
+   "category": "component",
+   "request": "Rename the o to o.ss01; the glyph that places it follows.",
+   "calls": [
+    "edit [{\"op\":\"createGlyph\",\"args\":{\"name\":\"o.copy\"}},{\"op\":\"addComponent\",\"args\":{\"base\":\"o\",\"useWidth\":true}}] -- o by reference",
+    "edit renameGlyph name=o to=o.ss01 -- Rename o"
+   ],
+   "expect": [
+    {
+     "metrics": "o.copy/Light",
+     "left": 50,
+     "right": 50
+    },
+    {
+     "glyph": "o",
+     "exists": false
+    },
+    {
+     "undo": "Rename o"
+    }
+   ]
+  },
+  {
+   "id": "component-decompose",
+   "category": "component",
+   "request": "Decompose the components of a glyph that places o.",
+   "calls": [
+    "edit [{\"op\":\"createGlyph\",\"args\":{\"name\":\"o.copy\"}},{\"op\":\"addComponent\",\"args\":{\"base\":\"o\",\"x\":20,\"useWidth\":true}}] -- o by reference",
+    "edit decomposeComponents -- Decompose"
+   ],
+   "expect": [
+    {
+     "pathCount": "o.copy/Light",
+     "equals": 2
+    },
+    {
+     "pathCount": "o.copy/Bold",
+     "equals": 2
+    },
+    {
+     "metrics": "o.copy/Light",
+     "left": 70
+    },
+    {
+     "compatible": true
+    }
+   ]
+  },
+  {
+   "id": "model-add-component",
+   "category": "model",
+   "request": "Put the v inside a new glyph, 30 units to the right.",
+   "calls": [
+    {
+     "tool": "edit",
+     "input": {
+      "steps": [
+       {
+        "op": "createGlyph",
+        "args": {
+         "name": "v.shift"
+        }
+       },
+       {
+        "op": "addComponent",
+        "args": {
+         "base": "v",
+         "x": 30
+        }
+       }
+      ],
+      "why": "v placed by reference"
+     }
+    }
+   ],
+   "expect": [
+    {
+     "metrics": "v.shift/Light",
+     "left": 30
+    },
+    {
+     "metrics": "v.shift/Bold",
+     "left": 30
+    },
+    {
+     "compatible": true
+    }
+   ]
   }
  ]
 }

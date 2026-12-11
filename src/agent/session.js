@@ -19,7 +19,7 @@
 
 import { registry } from '../ops/index.js';
 import { runStepsOnGlyph, runStepsOnFont, localizeArgs } from '../core/compose.js';
-import { parseAddress, masterById, findPoint, settingsOf, roundChangedLayers, layerMetrics } from '../core/model.js';
+import { parseAddress, masterById, findPoint, settingsOf, roundChangedLayers, layerMetrics, componentPaths } from '../core/model.js';
 import { checkGlyph } from '../core/checks.js';
 import { find as findSync, parseSelector, selectorOptions } from '../select/selector.js';
 import { measureLayer, measures } from '../measure/index.js';
@@ -163,9 +163,10 @@ export function createSession({ font, pool = null, glyph, master } = {}) {
         glyph: s.glyph,
         unicodes: (currentGlyph().unicodes ?? []).map((u) => `U+${u.toString(16).toUpperCase().padStart(4, '0')}`),
         metrics: Object.fromEntries(Object.entries(currentGlyph().layers).map(([mid, layer]) => {
-          const mm = layerMetrics(layer);
+          const mm = layerMetrics(layer, s.font);
           return [masterName(mid), { width: mm.width, left: round(mm.left), right: round(mm.right) }];
         })),
+        components: (currentGlyph().layers[s.master].components ?? []).map((c) => ({ id: c.id, base: c.base, transform: c.transform })),
         master: masterName(s.master),
         selection: [...s.selection],
         sets: Object.fromEntries([...s.sets].map(([k, v]) => [k, v.count])),
@@ -363,7 +364,7 @@ export function createSession({ font, pool = null, glyph, master } = {}) {
       const p = typeof ref === 'string' && s.proposals.get(ref);
       const g = p ? Object.values(p.after).find(Boolean) ?? currentGlyph() : currentGlyph();
       const m = masterById(s.font, s.master);
-      return layerToSVG(liveOf(g.layers[s.master], s.master).layer, { metrics: m.metrics });
+      return layerToSVG(inkOf(g.layers[s.master], s.master).layer, { metrics: m.metrics });
     },
 
     /** Checks on the current glyph or a proposal. Read-only. */
@@ -481,6 +482,13 @@ export function createSession({ font, pool = null, glyph, master } = {}) {
     return liveLayer(layer, treatmentEnv(s.font, masterId));
   }
 
+  /** What a layer draws: its live outline plus its components, flattened (ids prefixed c3:...). */
+  function inkOf(layer, masterId = s.master) {
+    const live = liveOf(layer, masterId);
+    if (!layer.components?.length) return live;
+    return { ...live, layer: { ...live.layer, paths: [...live.layer.paths, ...componentPaths(layer, s.font)] } };
+  }
+
   function bakeEnv() {
     const e = treatmentEnv(s.font, s.master);
     return { unitsPerEm: e.unitsPerEm, defaults: e.defaults, masters: Object.fromEntries(s.font.masters.map((m) => [m.id, { id: m.id, name: m.name }])) };
@@ -578,7 +586,7 @@ export function createSession({ font, pool = null, glyph, master } = {}) {
     get glyph() { return s.preview?.data ?? currentGlyph(); },
     get layer() { return (s.preview?.data ?? currentGlyph()).layers[s.master]; },
     /** The live outline (treatments applied) of a layer, the current one by default. */
-    live(layer = (s.preview?.data ?? currentGlyph()).layers[s.master], masterId = s.master) { return liveOf(layer, masterId); },
+    live(layer = (s.preview?.data ?? currentGlyph()).layers[s.master], masterId = s.master) { return inkOf(layer, masterId); },
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     /** Replace the font with one opened from a file. Clears undo, proposals, sets and selection. */
     loadFont(font, { glyph } = {}) {
