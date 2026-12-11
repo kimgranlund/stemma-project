@@ -35,15 +35,19 @@ async function* readEvents(res) {
   for (const ev of parser.end()) yield ev.data;
 }
 
-/** POST the conversation to the gateway and yield the upstream stream's events. */
-export function httpTransport(url = '/api/messages', fetchImpl = globalThis.fetch) {
+/**
+ * POST the conversation to the gateway and yield the upstream stream's events.
+ * pick() gives the chat's { model, effort } for each call (the gateway checks both
+ * against its allow-list); an undefined value leaves the gateway's default.
+ */
+export function httpTransport(url = '/api/messages', fetchImpl = globalThis.fetch, pick = () => ({})) {
   return async function* transport(messages, { signal } = {}) {
     let res;
     try {
       res = await fetchImpl(url, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ messages }),
+        body: JSON.stringify({ ...pick(), messages }),
         signal,
       });
     } catch (err) {
