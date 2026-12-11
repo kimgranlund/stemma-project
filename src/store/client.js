@@ -7,10 +7,17 @@
 //   const { font, report } = await store.load({ projectId });
 //   const { bytes, fileName } = await store.exportZip({ projectId });
 
-import { createDirectoryFS } from './fs.js';
+import { createDirectoryFS, opfsRoot } from './fs.js';
 import { createProjectStore } from './store.js';
 
-export function createStoreClient({ factory = () => new Worker(new URL('./storeWorker.js', import.meta.url), { type: 'module' }) } = {}) {
+/** The store worker's URL; a storage scope (see opfsRoot) rides along as ?scope=. */
+export function storeWorkerUrl(scope = null, base = import.meta.url) {
+  const url = new URL('./storeWorker.js', base);
+  if (scope) url.searchParams.set('scope', scope);
+  return url;
+}
+
+export function createStoreClient({ scope = null, factory = () => new Worker(storeWorkerUrl(scope), { type: 'module' }) } = {}) {
   let worker = null;
   try { worker = factory(); } catch { worker = null; }
   const pending = new Map();
@@ -37,7 +44,7 @@ export function createStoreClient({ factory = () => new Worker(new URL('./storeW
         worker.postMessage({ id, method, args });
       });
     }
-    local ??= navigator.storage.getDirectory().then((root) => createProjectStore(createDirectoryFS(root)));
+    local ??= opfsRoot(scope).then((root) => createProjectStore(createDirectoryFS(root)));
     const s = await local;
     if (args.handle) args = { ...args, linkedFS: createDirectoryFS(args.handle) };
     return s[method](args);

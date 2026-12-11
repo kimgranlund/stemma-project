@@ -1,0 +1,140 @@
+# Browser previews: main at https://<owner>.github.io/<repo>/ and each open pull
+# request at .../pr/<number>/, rebuilt together on every push to main and every
+# pull request event. The chat in a preview replays the recorded model run
+# (gateway/replay); there is no gateway and no key. Design and limits:
+# docs/design/model-gateway.md, "Static previews".
+#
+# Needs Settings > Pages > Build and deployment > Source: GitHub Actions.
+#
+# Pull request events reach it through the Preview request workflow
+# (preview-request.yml, no permissions) and workflow_run, which runs this file
+# from main. pull_request_target is not used: GitHub's default event policy
+# blocks it in public repositories since 2 December 2026.
+#
+# Safety: this workflow runs from main, so it never runs code from a pull
+# request. It extracts each PR's files with git archive and
+# copies them with main's scripts/build-preview.mjs, which refuses symlinks and
+# anything that looks like a key. PR-controlled text reaches the shell only
+# through env variables. Pull requests from forks get no preview.
+
+name: Previews
+
+on:
+  push:
+    branches: [main]
+  workflow_run:
+    workflows: [Preview request]
+    types: [completed]
+  workflow_dispatch:
+
+permissions: {}
+
+# One Pages deployment at a time; a newer pending run replaces an older pending one.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+      pull-requests: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      OWNER: ${{ github.repository_owner }}
+      REPO_NAME: ${{ github.event.repository.name }}
+    steps:
+      - name: Check out main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+
+      - name: Build main and every open pull request
+        run: |
+          set -euo pipefail
+          site_url="https://${OWNER,,}.github.io/${REPO_NAME}/"
+          echo "SITE_URL=$site_url" >> "$GITHUB_ENV"
+          mkdir -p _site trees
+          : > results.jsonl
+
+          main_sha=$(git rev-parse HEAD)
+          mkdir trees/main
+          git archive HEAD | tar -x -C trees/main
+          node scripts/build-preview.mjs --src trees/main --out _site --scope main \
+            --label "main · ${main_sha:0:7}" --href "https://github.com/$REPO/commit/$main_sha" --ref main --sha "$main_sha"
+
+          gh api "repos/$REPO/pulls?state=open&per_page=100" \
+            --jq ".[] | select(.head.repo.full_name == \"$REPO\") | [.number, .head.sha, .head.ref] | @tsv" > prs.tsv
+          while IFS=$'\t' read -r number sha ref; do
+            [[ "$number" =~ ^[0-9]+$ && "$sha" =~ ^[0-9a-f]{40}$ ]] || continue
+            tree="trees/pr-$number"
+            mkdir -p "$tree"
+            reason=""
+            if ! git fetch --quiet --no-tags --depth=1 origin "$sha" 2> fetch.log; then
+              reason="could not fetch $sha"
+            elif ! git archive "$sha" | tar -x -C "$tree"; then
+              reason="could not extract $sha"
+            elif ! node scripts/build-preview.mjs --src "$tree" --out "_site/pr/$number" --scope "pr-$number" \
+                --label "PR #$number · ${sha:0:7}" --href "https://github.com/$REPO/pull/$number" --ref "$ref" --sha "$sha" 2> build.log; then
+              reason=$(tail -n 1 build.log)
+              rm -rf "_site/pr/$number"
+            fi
+            jq -nc --argjson number "$number" --arg sha "$sha" --arg reason "$reason" \
+              '{number: $number, sha: $sha, ok: ($reason == ""), reason: $reason}' >> results.jsonl
+            echo "PR #$number ${sha:0:7}: ${reason:-built}"
+          done < prs.tsv
+          rm -rf trees
+
+      - name: Upload the site
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: _site
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+
+      - name: Post or update each pull request's preview comment
+        run: |
+          set -euo pipefail
+          marker='<!-- stemma-preview -->'
+          upsert() { # number body
+            local id old
+            id=$(gh api "repos/$REPO/issues/$1/comments?per_page=100" \
+              --jq "[.[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$marker\")))][0].id // empty")
+            if [[ -z "$id" ]]; then
+              gh api "repos/$REPO/issues/$1/comments" -f body="$2" > /dev/null
+            else
+              old=$(gh api "repos/$REPO/issues/comments/$id" --jq .body)
+              [[ "$old" == "$2" ]] || gh api -X PATCH "repos/$REPO/issues/comments/$id" -f body="$2" > /dev/null
+            fi
+          }
+          while read -r line; do
+            number=$(jq -r .number <<< "$line"); sha=$(jq -r .sha <<< "$line"); short=${sha:0:7}
+            if [[ $(jq -r .ok <<< "$line") == true ]]; then
+              body="$marker
+          **Preview:** ${SITE_URL}pr/$number/ (commit \`$short\`)
+
+          The chat replays the recorded model run: type the four requests listed in the README under \"Replay and record\". Commands work as usual. Projects saved here stay in this preview's own browser storage. After a push, Pages can serve the previous version for up to ten minutes; reload if the commit in the chat header is not \`$short\`."
+            else
+              # The reason can quote a path from the PR's tree: keep it inert in a code span.
+              reason=$(jq -r .reason <<< "$line" | tr -d '`\r\n' | cut -c1-300)
+              body="$marker
+          **No preview for commit \`$short\`:** \`${reason}\`"
+            fi
+            upsert "$number" "$body"
+          done < results.jsonl

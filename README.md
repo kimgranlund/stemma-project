@@ -12,7 +12,7 @@ No build step and no dependencies. You need Node 22 or later.
 npm start          # http://localhost:5173, with the chat live if ANTHROPIC_API_KEY is set
 npm start -- --replay gateway/replay   # the chat replays the recorded live run: no key, no network
 node scripts/chat-run.mjs "request" ...   # chat requests headlessly through the gateway; prints every tool call
-npm test           # 382 unit tests (node:test)
+npm test           # 390 unit tests (node:test)
 npm run validate   # vocabulary checks
 npm run eval       # 124 geometric eval cases (evals/geometric.json)
 node evals/agent-run.mjs --reference   # the agent request set: every case solvable, none vacuous (no key)
@@ -159,6 +159,12 @@ The **Chat** card at the top of the panel talks to Claude. A line that starts wi
 - **History.** The chat history is append-only and only a completed turn is added to it. A refusal, a cut-off tool call or a stream error keeps nothing in the chat; edits the tools already made stay in the font as undo steps.
 
 The design and its open questions are in [the model gateway](docs/design/model-gateway.md).
+
+## Previews
+
+Every pull request gets a link to try it in the browser, posted as a comment on the pull request, and main is always at https://kimgranlund.github.io/stemma-project/ (pull request N at `.../pr/N/`). `.github/workflows/previews.yml` rebuilds them on every push to main and, through `preview-request.yml`, every pull request event, and publishes them with GitHub Pages; it needs Settings > Pages > Source set to **GitHub Actions**.
+
+A preview is the same app with no gateway and no key: the chat replays the recorded run (the four requests above), commands work as usual, and projects saved in a preview stay in that preview's own browser storage. `node scripts/build-preview.mjs --src . --out /tmp/site --scope main` builds one locally and `node scripts/preview-smoke.cjs /tmp/site` checks it in Chromium. Details and limits are in [the model gateway](docs/design/model-gateway.md#static-previews). A pull request from a fork gets no preview, and one branched before 11 December 2026 needs a rebase on main for its chat to replay.
 
 ## Corner angles
 
