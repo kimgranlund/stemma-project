@@ -128,12 +128,11 @@ export function register(registry) {
       if (!chosen.length) { ctx.warn('noComponents', 'this layer has no components to decompose'); return { created: [] }; }
       const created = [];
       for (const comp of chosen) {
-        // A mirrored component (negative determinant) reverses its paths; turn them back.
-        const [a, b, c, d] = comp.transform;
-        const mirrored = a * d - b * c < 0;
+        // A mirrored path (an odd number of mirroring transforms, nested ones included)
+        // runs the other way; turn it back.
         for (const path of componentPaths({ ...layer, components: [comp] }, font)) {
           let pts = path.points.map((p) => [p.x, p.y, p.kind === 'handle' ? 'o' : p.nodeType ?? 'corner']);
-          if (mirrored) pts = path.closed ? [pts[0], ...pts.slice(1).reverse()] : pts.reverse();
+          if (path.mirrored) pts = path.closed ? [pts[0], ...pts.slice(1).reverse()] : pts.reverse();
           const spec = { closed: path.closed, points: pts };
           const made = normalizeStart(makePath(layer, spec));
           layer.paths.push(made);

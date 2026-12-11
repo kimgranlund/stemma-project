@@ -36,7 +36,7 @@ export function evaluate(src, vars) {
     if (t === '(') { const v = expr(); if (toks[i++] !== ')') fail('missing )'); return v; }
     if (/^\d*\.?\d+/.test(t)) return Number(t);
     if (/^[A-Za-z_]/.test(t)) {
-      if (!(t in vars)) fail(`unknown name ${t} (known: ${Object.keys(vars).join(', ')})`);
+      if (!Object.hasOwn(vars, t)) fail(`unknown name ${t} (known: ${Object.keys(vars).join(', ')})`);
       return vars[t];
     }
     fail(`unexpected ${t}`);
