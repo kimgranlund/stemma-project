@@ -102,15 +102,16 @@ Ink traps go where strokes meet, and in an overlapping-stroke design those junct
 
 ## Tool catalog
 
-The model sees 12 tools. Four read, four write through proposals, and four manage the session and its history. Operation and treatment names are arguments, listed by `describe` and loaded on demand.
+The model sees 14 tools. Four read, four write through proposals, and four manage the session and its history. Operation and treatment names are arguments, listed by `describe` and loaded on demand.
 
 | Tool | Does | Effect | CLI spelling |
 |---|---|---|---|
 | `context` | Current font, glyph, master, selection, view and open proposals | read-only | `stemma status` |
+| `metrics` | Advance width, sidebearings and outline bounds of any glyphs, per master | read-only | `stemma metrics o,v --master Bold` |
 | `find` | Runs a selector; returns a handle, count, per-glyph breakdown, the parsed reading; highlights matches on the canvas | read-only | `stemma find '<selector>'` |
 | `inspect` | Details for ids or a handle: coordinates, types, angles, tensions, AnatomyPart tags | read-only | `stemma inspect $traps --full` |
 | `measure` | Stem widths, distances, overshoots, curvature, metrics, per master | read-only | `stemma measure stems n,o` |
-| `anatomy` | Counters and straight stems of a glyph, per master, with widths and sides as addresses | read-only | `stemma anatomy n --horizontal` |
+| `anatomy` | Counters and straight stems of a glyph, per master, with widths and sides as addresses, and every segment as counter side or outer side | read-only | `stemma anatomy n --horizontal` |
 | `edit` | A list of L0 steps on ids, in one proposal | proposes | `stemma edit insertNode a/Bold/p0/s3 --arc 0.5` |
 | `apply` | An L2 treatment on a handle or selector, with params, scope and live or bake mode | proposes | `stemma apply inkTrap $traps --depth 0.6stem` |
 | `script` | JavaScript against the SDK in a sandboxed Web Worker; can only emit steps into a proposal | proposes | `stemma run traps.``j``s --dry-run` |
@@ -139,7 +140,7 @@ Namespaces keep 60+ operations findable. The `path` and `node` names are exactly
 
 ### L1 measures
 
-Measures return numbers with units and the master they came from: `cornerAngle`, `turnAngle`, `side` (convex or concave), `stemWidth` (by ray casting across the AnatomyPart), `curvature` at a point, `tension` per handle (Tunni ratio), `overshoot` against zones, `arcLength`, `bbox`, `area` and `direction`. Measures can be predicates in selectors, so anything the agent can measure it can also select by.
+Measures return numbers with units and the master they came from: `cornerAngle`, `turnAngle`, `side` (convex or concave), `faces` (whether a segment looks onto a counter or the outside), `stemWidth` (by ray casting across the AnatomyPart), `curvature` at a point, `tension` per handle (Tunni ratio), `overshoot` against zones, `arcLength`, `bbox`, `area` and `direction`. Measures can be predicates in selectors, so anything the agent can measure it can also select by.
 
 ### L2 treatments
 
@@ -283,5 +284,12 @@ Added on 11 December 2026, bringing in the prototype's knowledge (plan reviewed 
 
 - **Anatomy is its own read-only tool.** Stems and counters are lists, not one number per id, so they come from `anatomy` rather than `measure`. `stemWidth` stays planned until a `stem` selector element exists. The detectors are ports of `geom.counters` and `geom.stems` in stemma-prototype (`docs/guides/anatomy-detectors.md`, commit 505cec7, read 11 December 2026), and take the italic angle in UFO's sign, the opposite of `geom.py`'s.
 - **Contracts are tests.** An operation with a `kb` link to a prototype operation concept must keep that concept's unconditional invariants; `test/contracts.test.js` checks them and lists any real difference in a deviations table with its reason. None was found.
+
+Added on 11 December 2026, fixing what the agent evals found (plan reviewed by a second model before building):
+
+- **`faces` reads which side of a stroke is the counter side.** The n is one contour, so contour roles can't tell the curve under its arch from the curve over it. `faces` is computed from the glyph's white space: cells of the bounding box with ink on at least three of their four sides join into regions, and a region of at least 4% of the box and 15% of the largest region is a counter. Two sides of ink (the white over an h's arch, between ascender and shoulder) or a small notch (where the n's arch meets its stem) stay outside. A segment with ink on both sides faces nothing. It is lazy and cached per layer, never computed on every edit.
+- **`metrics` is its own read-only tool.** Spacing numbers of any glyph and master, so a question about a glyph off screen needs no change of view. Width means the advance width.
+- **20 model calls per request,** with a note in the tool results two calls before the limit. The note stays in the history (editing an earlier message would break the thinking blocks bound to it), and says "for this request".
+- **`describe` knows the tools** (`describe("draw")`) and the skeleton format (`describe("skeleton")`).
 
 Next step: prototype `find`, `apply('inkTrap')` and the proposal grid on a two-master test font, and run the ink-trap request end to end.
