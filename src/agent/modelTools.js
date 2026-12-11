@@ -1,7 +1,7 @@
 // The model's tool list, built from the session's tools and the operation
 // registry, and the dispatcher that runs a model tool call against a session.
 //
-// The model sees the same tools the CLI spells (context, find, inspect, measure, anatomy,
+// The model sees the same tools the CLI spells (context, find, inspect, measure, anatomy, draw,
 // edit, apply, check, commit, history, describe). Each tool here declares:
 //   - its Messages API definition (name, description, input_schema),
 //   - its effect (read-only, edits, changes the font), stated in the description,
@@ -119,6 +119,30 @@ function specs(registry) {
       },
       run: (s, i) => s.tools.edit(i.steps, { why: i.why, propose: !!i.propose }),
       cli: (i) => `edit ${JSON.stringify(i.steps)}${i.propose ? ' --propose' : ''} -- ${i.why}`,
+    },
+    {
+      name: 'draw',
+      effect: 'edits',
+      description: 'Draw a whole letter from a skeleton, in every master, as one undo step. It measures the font first (stem widths, round and diagonal stems, x-height, cap height, overshoot, sidebearings) and builds the letter from those numbers, so "Create the letter K" is draw { glyph: "K" }. It creates the glyph if it is missing; a glyph that already has an outline needs replace: true. Built-in skeletons: H I L T E F K V A X Y Z N O l i v x z k o n h. For any other letter pass a skeleton: { case, width, sides, strokes: [{ points, width, cap }], ellipses } with expressions in W, H, stem, roundStem, thin, diag, os, xh, cap, asc. The result lists the measurements used and anything it had to assume. With no glyph, lists the skeletons.',
+      input_schema: {
+        type: 'object',
+        properties: {
+          glyph: str('The letter or glyph name, such as K or a.'),
+          skeleton: { type: 'object', description: 'A skeleton for a letter that has no built-in one, or to override it.' },
+          replace: { type: 'boolean', description: 'Remove the outline and components the glyph has first.' },
+          why: str('One line for the undo label. Default: what was drawn and with which measurements.'),
+          propose: { type: 'boolean', description: 'Return a proposal instead of applying.' },
+        },
+        additionalProperties: false,
+      },
+      run: (s, i) => s.tools.draw(i.glyph, {
+        ...(i.skeleton ? { skeleton: i.skeleton } : {}), ...(i.replace ? { replace: true } : {}),
+        ...(i.why ? { why: i.why } : {}), ...(i.propose ? { propose: true } : {}),
+      }),
+      cli: (i) => [
+        'draw', i.glyph ?? '', i.replace ? '--replace' : '', i.propose ? '--propose' : '',
+        i.skeleton ? `--skeleton '${JSON.stringify(i.skeleton)}'` : '', i.why ? `-- ${i.why}` : '',
+      ].filter(Boolean).join(' '),
     },
     {
       name: 'apply',

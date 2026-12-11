@@ -2488,6 +2488,284 @@
      "compatible": true
     }
    ]
+  },
+  {
+   "id": "draw-letter-K",
+   "category": "draw",
+   "request": "Create the letter K.",
+   "calls": [
+    "draw K"
+   ],
+   "expect": [
+    {
+     "glyph": "K",
+     "unicodes": [
+      75
+     ],
+     "case": "upper",
+     "masters": 2,
+     "inView": true
+    },
+    {
+     "compatible": true
+    },
+    {
+     "metrics": "K/Light",
+     "yMin": 0,
+     "yMax": 700,
+     "left": 80
+    },
+    {
+     "metrics": "K/Bold",
+     "yMin": 0,
+     "yMax": 700,
+     "left": 50
+    },
+    {
+     "ink": "K/Light",
+     "y": 600,
+     "runs": 2,
+     "first": [
+      80,
+      120
+     ]
+    },
+    {
+     "ink": "K/Bold",
+     "y": 600,
+     "runs": 2,
+     "first": [
+      50,
+      160
+     ]
+    },
+    {
+     "undoDepth": 1
+    },
+    {
+     "result": "assumed.0",
+     "matches": "measured on the lowercase"
+    }
+   ]
+  },
+  {
+   "id": "draw-round-O",
+   "category": "draw",
+   "request": "Draw an O.",
+   "calls": [
+    "draw O"
+   ],
+   "expect": [
+    {
+     "glyph": "O",
+     "unicodes": [
+      79
+     ]
+    },
+    {
+     "compatible": true
+    },
+    {
+     "ink": "O/Light",
+     "y": 350,
+     "widths": [
+      40,
+      40
+     ],
+     "tolerance": 1
+    },
+    {
+     "ink": "O/Bold",
+     "y": 350,
+     "widths": [
+      120,
+      120
+     ],
+     "tolerance": 1
+    },
+    {
+     "metrics": "O/Light",
+     "yMin": -10,
+     "yMax": 710,
+     "left": 50,
+     "right": 50
+    },
+    {
+     "metrics": "O/Bold",
+     "yMin": -12,
+     "yMax": 712
+    }
+   ]
+  },
+  {
+   "id": "draw-H-crossbar",
+   "category": "draw",
+   "request": "Make an H.",
+   "calls": [
+    "draw H"
+   ],
+   "expect": [
+    {
+     "ink": "H/Light",
+     "y": 200,
+     "widths": [
+      40,
+      40
+     ]
+    },
+    {
+     "ink": "H/Bold",
+     "y": 200,
+     "widths": [
+      110,
+      110
+     ]
+    },
+    {
+     "ink": "H/Light",
+     "y": 350,
+     "runs": 1
+    },
+    {
+     "metrics": "H/Light",
+     "left": 80,
+     "right": 80
+    },
+    {
+     "metrics": "H/Bold",
+     "left": 50,
+     "right": 50
+    }
+   ]
+  },
+  {
+   "id": "draw-custom-skeleton",
+   "category": "draw",
+   "request": "Draw a J as a plain stem for now.",
+   "calls": [
+    "draw J --skeleton '{\"case\":\"upper\",\"width\":\"stem\",\"sides\":[\"straight\",\"straight\"],\"strokes\":[{\"points\":[[\"stem/2\",0],[\"stem/2\",\"H\"]],\"width\":\"stem\",\"cap\":\"horizontal\"}]}' -- Draw a plain J"
+   ],
+   "expect": [
+    {
+     "glyph": "J",
+     "unicodes": [
+      74
+     ]
+    },
+    {
+     "ink": "J/Bold",
+     "y": 300,
+     "widths": [
+      110
+     ]
+    },
+    {
+     "undo": "Draw a plain J"
+    }
+   ]
+  },
+  {
+   "id": "draw-unknown-letter-teaches",
+   "category": "draw",
+   "request": "Draw a Q.",
+   "calls": [
+    "draw Q"
+   ],
+   "expect": [
+    {
+     "error": "no built-in skeleton for Q.*skeleton"
+    }
+   ]
+  },
+  {
+   "id": "draw-existing-needs-replace",
+   "category": "draw",
+   "request": "Draw an o.",
+   "calls": [
+    "draw o"
+   ],
+   "expect": [
+    {
+     "error": "already has an outline.*replace"
+    }
+   ]
+  },
+  {
+   "id": "draw-replace-existing",
+   "category": "draw",
+   "request": "Redraw the o from the font's measurements.",
+   "calls": [
+    "draw o --replace"
+   ],
+   "expect": [
+    {
+     "compatible": true
+    },
+    {
+     "ink": "o/Light",
+     "y": 250,
+     "widths": [
+      42,
+      42
+     ],
+     "tolerance": 1
+    },
+    {
+     "ink": "o/Bold",
+     "y": 250,
+     "widths": [
+      116,
+      116
+     ],
+     "tolerance": 1
+    },
+    {
+     "undoDepth": 1
+    }
+   ]
+  },
+  {
+   "id": "model-draw-letter",
+   "category": "model",
+   "request": "Create the letter k.",
+   "calls": [
+    {
+     "tool": "draw",
+     "input": {
+      "glyph": "k",
+      "why": "Create the letter k"
+     }
+    }
+   ],
+   "expect": [
+    {
+     "glyph": "k",
+     "unicodes": [
+      107
+     ],
+     "inView": true
+    },
+    {
+     "compatible": true
+    },
+    {
+     "metrics": "k/Light",
+     "yMin": 0,
+     "yMax": 750
+    },
+    {
+     "ink": "k/Bold",
+     "y": 100,
+     "runs": 2,
+     "first": [
+      50,
+      160
+     ]
+    },
+    {
+     "undo": "Create the letter k"
+    }
+   ]
   }
  ]
 }

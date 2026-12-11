@@ -31,6 +31,8 @@ import { findInPool } from '../workers/jobs.js';
 import { validate } from '../core/schema.js';
 import { inkOutline } from '../pathops/index.js';
 import { treatments, liveLayer, treatmentEnv, treatmentDefaults, targetId } from '../treatments/index.js';
+import { compileSkeleton, SKELETONS } from '../draw/index.js';
+import { glyphNameFor, codePointForName } from '../core/unicode.js';
 
 export function createSession({ font, pool = null, glyph, master } = {}) {
   const s = {
@@ -380,6 +382,45 @@ export function createSession({ font, pool = null, glyph, master } = {}) {
       // Re-applying to a corner that already has a trap replaces its params; say so once.
       const replaced = r.warnings.filter((w) => w.startsWith('treatmentReplaced')).length;
       return { ...summary, ...r, replaced, warnings: r.warnings.filter((w) => !w.startsWith('treatmentReplaced')) };
+    },
+
+    /**
+     * Draw a letter from a skeleton and the font's own measurements, in every master,
+     * as one edit (one undo step). target: a character ("K") or a glyph name. With no
+     * skeleton the built-in one for that letter is used. A glyph that already has an
+     * outline is drawn over only with replace: true.
+     */
+    draw(target, { skeleton, replace = false, why, propose = false } = {}) {
+      if (!target) return { skeletons: Object.keys(SKELETONS), note: 'draw <letter> uses one of these, or pass your own skeleton' };
+      const chars = [...String(target)];
+      const name = chars.length === 1 ? glyphNameFor(chars[0].codePointAt(0)) : String(target);
+      if (typeof skeleton === 'string') {
+        try { skeleton = JSON.parse(skeleton); } catch (err) { throw new Error(`draw: the skeleton is not valid JSON: ${err.message}`); }
+      }
+      const sk = skeleton ?? SKELETONS[name];
+      if (!sk) throw new Error(`draw: there is no built-in skeleton for ${name}. Built in: ${Object.keys(SKELETONS).join(' ')}. Pass one as skeleton: { case: "upper", width: 0.7, sides: ["straight", "round"], strokes: [{ points: [["stem/2", 0], ["stem/2", "H"]], width: "stem", cap: "horizontal" }] } (expressions use W, H, stem, roundStem, thin, diag, os, xh, cap, asc).`);
+      const steps = [];
+      const g = s.font.glyphs[name];
+      if (!g) {
+        const cp = chars.length === 1 ? chars[0].codePointAt(0) : codePointForName(name);
+        steps.push({ op: 'createGlyph', args: { name, ...(cp != null ? { unicodes: [cp] } : {}) } });
+      } else {
+        const ink = Object.values(g.layers).some((l) => l.paths.length || l.components?.length);
+        if (ink && !replace) throw new Error(`draw: ${name} already has an outline. Draw over it with replace: true (CLI: draw ${target} --replace), or edit it instead.`);
+        const first = g.layers[s.master] ?? Object.values(g.layers)[0];
+        for (const p of first.paths) steps.push({ op: 'deletePath', glyph: name, args: { path: p.id }, allMasters: true });
+        for (const c of first.components ?? []) steps.push({ op: 'removeComponent', glyph: name, args: { id: c.id } });
+      }
+      // Measure the font without the glyph being drawn, so a redrawn H does not measure its old self.
+      const { [name]: _self, ...others } = s.font.glyphs;
+      const font = { ...s.font, glyphs: others };
+      const compiled = compileSkeleton(font, sk, { glyph: name });
+      steps.push(...compiled.steps);
+      const list = (k) => s.font.masters.map((m) => compiled.report[m.name][k]).join('/');
+      const label = why ?? `Draw ${name} from ${skeleton ? 'a given' : 'its'} skeleton: stem ${list('stem')}, diagonal ${list('diagonal')}, thin ${list('thin')}`;
+      const r = tools.edit(steps, { why: label, glyph: name, propose });
+      s.log.push({ tool: 'draw', glyph: name, skeleton: skeleton ? 'given' : 'built-in' });
+      return { ...r, glyph: name, skeleton: skeleton ? 'given' : 'built-in', measurements: compiled.report, measuredOn: compiled.from, assumed: compiled.assumed };
     },
 
     /** Code mode runs in a fresh worker; not in this prototype yet. */

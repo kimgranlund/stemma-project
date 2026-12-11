@@ -277,6 +277,7 @@ Kim Granlund decided these on 11 December 2026.
 Added on 11 December 2026, with Kim's approval of the glyph creation plan ([glyph creation](glyph-creation.md)):
 
 - **Font operations:** glyph operations are registry operations with `scope: 'font'`. They run on the font, always in every master, and an edit can mix them with layer operations as one undo step. A step with no glyph runs on the glyph its edit created last.
+- **A `draw` tool:** the model gains one tool, `draw`, which measures the font and draws a whole letter from a skeleton in every master. It compiles to L0 steps run as one `edit`, so it adds a verb, not a new kind of change.
 
 Added on 11 December 2026, bringing in the prototype's knowledge (plan reviewed by a second model before building):
 
