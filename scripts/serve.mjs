@@ -36,7 +36,9 @@ export function servable(rootDir, urlPath) {
   if (decoded.includes('\0')) return null;
   const segments = decoded.split(/[\\/]+/).filter(Boolean);
   if (segments.some((s) => s.startsWith('.'))) return null;
-  if (segments[0] === 'gateway') return null;
+  // Case-insensitive, and without trailing dots or spaces, because macOS and
+  // Windows file systems treat /Gateway/ and /gateway./ as the gateway folder.
+  if (segments[0]?.toLowerCase().replace(/[. ]+$/, '') === 'gateway') return null;
   const path = normalize(join(rootDir, decoded));
   if (path !== rootDir && !path.startsWith(rootDir + sep)) return null;
   return path;

@@ -102,14 +102,17 @@ test('the server answers only to its own Host and Origin, and never serves dotfi
     assert.equal((await call(app, { path: '/api/status', headers: { host: `attacker.example:${app.port}` } })).status, 403);
     const foreign = await call(app, { method: 'POST', path: '/api/messages', headers: { origin: 'https://evil.example' }, body: { messages: hi } });
     assert.equal(foreign.status, 403);
-    for (const p of ['/.env', '/.git/config', '/gateway/config.json', '/gateway/upstream.mjs', '/src/../.env', '/%2e%65nv']) {
+    for (const p of ['/.env', '/.git/config', '/gateway/config.json', '/gateway/upstream.mjs', '/Gateway/config.json', '/GATEWAY/system.md', '/gateway./config.json', '/%47ateway/config.json', '/src/../.env', '/%2e%65nv']) {
       assert.equal((await call(app, { path: p })).status, 404, p);
     }
     assert.equal((await call(app, { method: 'POST', path: '/api/messages', headers: { 'content-type': 'text/plain' }, body: 'x' })).status, 415);
   } finally { app.server.close(); }
   assert.equal(servable('/r', '/.env'), null);
   assert.equal(servable('/r', '/a/../../etc/passwd'), null);
+  assert.equal(servable('/r', '/Gateway/config.json'), null);
+  assert.equal(servable('/r', '/gateway%20/config.json'), null);
   assert.equal(servable('/r', '/src/app.js'), '/r/src/app.js');
+  assert.equal(servable('/r', '/docs/gateway-notes.md'), '/r/docs/gateway-notes.md');
 });
 
 test('with no key the gateway says how to add one', async () => {
