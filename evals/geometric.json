@@ -1166,6 +1166,159 @@
      "matches": "incompatible"
     }
    ]
+  },
+  {
+   "id": "treat-ink-traps-80",
+   "category": "treatment",
+   "request": "Add ink-bleed wells to all sharp corners 80 deg or more.",
+   "calls": [
+    "apply inkTrap 'all / all >> corner[concave][turnAngle>=80]' --depth 0.6stem"
+   ],
+   "expect": [
+    {
+     "result": "treatment",
+     "equals": "inkTrap"
+    },
+    {
+     "result": "traps",
+     "equals": 2
+    },
+    {
+     "result": "glyphs",
+     "equals": [
+      "n",
+      "v"
+     ]
+    },
+    {
+     "result": "mode",
+     "equals": "live"
+    },
+    {
+     "undo": "Ink traps at 0.6 stem deep on 2 inside corners"
+    },
+    {
+     "nodeCount": "v/Light",
+     "equals": 7
+    }
+   ]
+  },
+  {
+   "id": "treat-ink-traps-default-sharp",
+   "category": "treatment",
+   "request": "Put ink traps on the sharp inside corners of this glyph.",
+   "glyph": "v",
+   "calls": [
+    "apply ink traps"
+   ],
+   "expect": [
+    {
+     "result": "traps",
+     "equals": 1
+    },
+    {
+     "result": "params.depth",
+     "equals": "0.6stem"
+    },
+    {
+     "result": "fromFontDefaults",
+     "equals": [
+      "depth",
+      "aperture",
+      "shape"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "treat-ink-traps-bake",
+   "category": "treatment",
+   "request": "Add ink traps to the inside corners turning 80 degrees or more and make them real nodes.",
+   "calls": [
+    "apply inkTrap 'all / all >> corner[concave][turnAngle>=80]' --depth 0.4stem --bake"
+   ],
+   "expect": [
+    {
+     "result": "applied",
+     "equals": true
+    },
+    {
+     "nodeCount": "v/Bold",
+     "equals": 9
+    },
+    {
+     "nodeCount": "n/Light",
+     "equals": 14
+    },
+    {
+     "compatible": true
+    },
+    {
+     "point": "v/Light/n6",
+     "integer": true
+    }
+   ]
+  },
+  {
+   "id": "treat-ink-traps-outside-skipped",
+   "category": "treatment",
+   "request": "Ink traps on the outside corners of v.",
+   "glyph": "v",
+   "calls": [
+    "apply inkTrap 'v / all >> corner[convex]'"
+   ],
+   "expect": [
+    {
+     "result": "traps",
+     "equals": 0
+    },
+    {
+     "result": "skipped.0.reason",
+     "matches": "outside corner; ink traps go on inside corners"
+    },
+    {
+     "unchanged": true
+    }
+   ]
+  },
+  {
+   "id": "treat-ink-traps-too-deep",
+   "category": "treatment",
+   "request": "Very deep ink traps, 3 stems, on v.",
+   "glyph": "v",
+   "calls": [
+    "apply inkTrap 'v / all >> corner[concave]' --depth 3stem"
+   ],
+   "expect": [
+    {
+     "result": "traps",
+     "equals": 0
+    },
+    {
+     "result": "skipped.0.reason",
+     "matches": "would cut through the stroke"
+    }
+   ]
+  },
+  {
+   "id": "treat-remove-overlap-proposes",
+   "category": "treatment",
+   "request": "Remove overlap in n.",
+   "calls": [
+    "edit removeOverlap -- Remove overlap"
+   ],
+   "expect": [
+    {
+     "result": "reason",
+     "matches": "removeOverlap always asks for review"
+    },
+    {
+     "openProposals": 1
+    },
+    {
+     "unchanged": true
+    }
+   ]
   }
  ]
 }

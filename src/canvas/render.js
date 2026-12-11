@@ -3,7 +3,8 @@
 //
 //   #metrics     font units  baseline, x-height, cap height, ascender, descender, sidebearings
 //   #context     font units  neighbouring glyphs in the line
-//   #outline     font units  the active layer, one <path> per contour, fill-rule nonzero
+//   #outline     font units  the active layer, one <path> per contour, fill-rule nonzero;
+//                            with live treatments, the treated outline filled under the source line
 //   #handles     screen      node-to-handle lines, handle triangle while dragging
 //   #nodes       screen      node glyphs by type, start arrows
 //   #selection   screen      selected points, find highlights, marquee
@@ -70,7 +71,7 @@ function nodeGlyph(p, s, cls) {
 
 /**
  * Render one frame.
- * st: { view, layer, metrics, selection:Set, agentSelection, highlight:Set, ghost: layer|null,
+ * st: { view, layer, live: treated layer|null, metrics, selection:Set, agentSelection, highlight:Set, ghost: layer|null,
  *       ghostMoved:Set, context: [{ layer, offset }], drag: { segment points for the triangle } | null,
  *       marquee: { a, b } | null, width }
  */
@@ -98,8 +99,13 @@ export function renderFrame(stage, st) {
       .map(({ layer: l, offset }) => `<path class="context" transform="translate(${offset} 0)" d="${l.paths.map(pathToD).join('')}"/>`).join('');
   }
 
-  // #outline
-  g.outline.innerHTML = layer.paths.map((p) => `<path class="outline${p.closed ? '' : ' open'}" data-path="${p.id}" fill-rule="nonzero" vector-effect="non-scaling-stroke" d="${pathToD(p)}"/>`).join('');
+  // #outline: with live treatments, the treated outline is filled and the
+  // editable source outline is drawn over it as a thin line.
+  const live = st.live && st.live !== layer ? st.live : null;
+  g.outline.innerHTML = live
+    ? live.paths.map((p) => `<path class="outline live${p.closed ? '' : ' open'}" fill-rule="nonzero" vector-effect="non-scaling-stroke" d="${pathToD(p)}"/>`).join('') +
+      layer.paths.map((p) => `<path class="outline source" data-path="${p.id}" vector-effect="non-scaling-stroke" d="${pathToD(p)}"/>`).join('')
+    : layer.paths.map((p) => `<path class="outline${p.closed ? '' : ' open'}" data-path="${p.id}" fill-rule="nonzero" vector-effect="non-scaling-stroke" d="${pathToD(p)}"/>`).join('');
 
   // #handles and #nodes
   const sel = st.selection ?? new Set();

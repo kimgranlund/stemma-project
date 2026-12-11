@@ -63,7 +63,8 @@ function draw() {
   const s = session.state;
   const layer = session.layer;
   const proposal = currentProposal();
-  const ghost = proposal ? proposal.after[s.glyph].layers[s.master] : null;
+  // The ghost shows the proposal's live outline, so an attached treatment shows as its shape.
+  const ghost = proposal ? session.live(proposal.after[s.glyph].layers[s.master]).layer : null;
   const base = session.font.glyphs[s.glyph].layers[s.master];
   const mName = masterById(session.font, s.master).name;
   const highlight = new Set((s.highlight ?? [])
@@ -71,6 +72,7 @@ function draw() {
     .map((a) => a.split('/').pop()));
   frameMs = renderFrame(stage, {
     view, layer,
+    live: session.live(layer).layer,
     metrics: masterById(session.font, s.master).metrics,
     selection: s.selection,
     agentSelection: s.agentSelection,

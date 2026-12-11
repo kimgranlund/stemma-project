@@ -1,0 +1,129 @@
+// treatment namespace: attachTreatment, detachTreatment, bakeTreatments, removeOverlap
+//
+// Treatments are stored on the layer and drawn live; these operations add,
+// remove and bake them, so a treatment goes through the same proposals, undo
+// and master scope as every other edit. removeOverlap is the path boolean
+// union; it always becomes a proposal (settings.agent.alwaysPropose).
+
+import { S } from '../core/schema.js';
+import { localId } from '../core/model.js';
+import { pathOps } from '../pathops/index.js';
+import { treatments, bakeLayer, targetId } from '../treatments/index.js';
+
+const target = {
+  description: "What the treatment is attached to: { node: 'n18' } for a corner node, or { junction: 'nx7x22' } for the corner where two overlapping outlines cross",
+  anyOf: [
+    { type: 'object', properties: { node: { type: 'string' } }, required: ['node'], additionalProperties: false },
+    { type: 'object', properties: { junction: { type: 'string' } }, required: ['junction'], additionalProperties: false },
+  ],
+};
+
+const env = {
+  type: 'object',
+  description: 'Font context for lengths: { unitsPerEm, master: { id, name }, defaults: { inkTrap: {...} } }. The session fills it in.',
+};
+
+function localTarget(t) {
+  return t.node != null ? { node: localId(t.node) } : { junction: localId(t.junction) };
+}
+
+export function register(registry) {
+  registry.define({
+    name: 'attachTreatment',
+    namespace: 'treatment',
+    summary: 'Attach a live treatment (such as inkTrap) to a corner or junction. The outline is not changed; the treatment is drawn and re-applied on every edit until it is baked.',
+    args: {
+      type: 'object',
+      properties: {
+        id: { type: 'string', description: 'Treatment id such as t3; allocated when omitted' },
+        type: { type: 'string', enum: Object.keys(treatments) },
+        target,
+        params: { type: 'object', description: 'Only the params this request sets; the rest come from the font defaults' },
+      },
+      required: ['type', 'target'],
+      additionalProperties: false,
+    },
+    effects: { structural: false, idempotent: true },
+    masters: 'all',
+    example: { type: 'inkTrap', target: { node: 'n19' }, params: { depth: '0.5stem' } },
+    run(layer, { id, type, target: tg, params = {} }, ctx) {
+      const tgt = localTarget(tg);
+      const list = layer.treatments ?? [];
+      const same = list.find((t) => t.type === type && targetId(t.target) === targetId(tgt));
+      if (same) {
+        same.params = { ...params };
+        ctx.warn('treatmentReplaced', `${targetId(tgt)} already had ${type} ${same.id}; its params were replaced`, [same.id]);
+        layer.treatments = list;
+        return { id: same.id, replaced: true };
+      }
+      if (!id) {
+        const used = new Set(list.map((t) => t.id));
+        let k = list.length + 1;
+        while (used.has(`t${k}`)) k++;
+        id = `t${k}`;
+      } else if (list.some((t) => t.id === id)) ctx.fail(`treatment id ${id} is already used on this layer`);
+      layer.treatments = [...list, { id, type, target: tgt, params: { ...params } }];
+      return { id };
+    },
+  });
+
+  registry.define({
+    name: 'detachTreatment',
+    namespace: 'treatment',
+    summary: 'Remove live treatments by id. The outline goes back to its untreated shape.',
+    args: { type: 'object', properties: { ids: S.ids }, required: ['ids'], additionalProperties: false },
+    effects: { structural: false, idempotent: true },
+    masters: 'all',
+    example: { ids: ['t1'] },
+    run(layer, { ids }, ctx) {
+      const list = layer.treatments ?? [];
+      const missing = ids.filter((id) => !list.some((t) => t.id === id));
+      if (missing.length === ids.length) ctx.fail(`no treatment ${missing.join(', ')} on this layer. Treatments: ${list.map((t) => t.id).join(', ') || 'none'}`);
+      if (missing.length) ctx.warn('missingTreatment', `no treatment ${missing.join(', ')}`, missing);
+      layer.treatments = list.filter((t) => !ids.includes(t.id));
+      if (!layer.treatments.length) delete layer.treatments;
+      return { removed: ids.filter((id) => !missing.includes(id)) };
+    },
+  });
+
+  registry.define({
+    name: 'bakeTreatments',
+    namespace: 'treatment',
+    summary: 'Turn live treatments into ordinary nodes (all of them, or ids). Baking a junction treatment removes overlap first. Export always bakes.',
+    args: { type: 'object', properties: { ids: S.ids, env }, additionalProperties: false },
+    effects: { structural: true },
+    masters: 'all',
+    example: { ids: ['t1', 't2'] },
+    run(layer, { ids, env: e = {} }, ctx) {
+      if (!layer.treatments?.length) { ctx.warn('noTreatments', 'this layer has no live treatments to bake'); return { baked: [] }; }
+      const r = bakeLayer(layer, e, ids);
+      for (const s of r.skipped) ctx.warn('treatmentSkipped', `${s.id} at ${s.target}: ${s.reason}`, [s.id]);
+      for (const k of Object.keys(layer)) delete layer[k];
+      Object.assign(layer, r.layer);
+      return { baked: r.applied.map((a) => a.id), added: r.applied.flatMap((a) => a.added), skipped: r.skipped, removedOverlap: r.inked };
+    },
+  });
+
+  registry.define({
+    name: 'removeOverlap',
+    namespace: 'path',
+    summary: 'Merge overlapping closed paths into one outline (path union, nonzero). Curves stay exact; new nodes appear where outlines cross. Always proposed first.',
+    args: { type: 'object', properties: { paths: { type: 'array', items: S.pathId, minItems: 1, description: 'Only these paths (default all closed paths)' } }, additionalProperties: false },
+    effects: { structural: true, destructive: true },
+    masters: 'all',
+    example: {},
+    run(layer, { paths }, ctx) {
+      const pick = (p) => p.closed && (!paths || paths.includes(p.id));
+      const chosen = layer.paths.filter(pick);
+      if (paths) for (const id of paths) if (!layer.paths.some((p) => p.id === id)) ctx.fail(`no path ${id} on this layer`);
+      const r = pathOps.union(chosen);
+      if (!r.changed) { ctx.warn('noOverlap', 'no overlapping paths; nothing changed'); return { junctions: [] }; }
+      const at = layer.paths.findIndex(pick);
+      const rest = layer.paths.filter((p) => !pick(p));
+      rest.splice(Math.max(0, Math.min(at, rest.length)), 0, ...r.paths);
+      layer.paths = rest;
+      const junctions = [...r.source].filter(([, s]) => s.junction).map(([id]) => id);
+      return { junctions, paths: r.paths.map((p) => p.id) };
+    },
+  });
+}

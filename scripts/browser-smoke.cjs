@@ -5,7 +5,8 @@
 // Checks: the page loads without errors, a font-wide find runs in real Web
 // Workers, a node drag and a handle drag commit one step each, the All
 // masters toggle moves a node in every master, agent edits apply directly
-// while proposals wait for Accept, and a
+// while proposals wait for Accept, live ink traps draw and follow a dragged
+// corner, and a
 // 500-node glyph renders and previews a drag inside the 4 ms frame budget.
 
 const { chromium } = require('playwright');
@@ -63,6 +64,28 @@ const { chromium } = require('playwright');
   const shown = await page.locator('#proposals [data-accept]').count();
   if (!direct.applied || !prop.proposal || shown !== 1) fail(`edit modes: ${JSON.stringify({ direct, prop, shown })}`);
   else { await page.click('#proposals [data-accept]'); console.log('ok direct edit applied; proposal accepted from the panel'); }
+
+  // Live ink traps: apply draws the treated outline under the source line, and
+  // the trap follows the corner when it is dragged.
+  const traps = await page.evaluate(async () => {
+    stemma.session.canvas.setGlyph('v');
+    const r = await stemma.run("apply inkTrap 'all / all >> corner[concave][sharp]' --depth 0.5stem");
+    await new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(res)));
+    return { traps: r.traps, live: document.querySelectorAll('#outline path.outline.live').length, source: document.querySelectorAll('#outline path.outline.source').length };
+  });
+  if (traps.traps !== 2 || traps.live !== 1 || traps.source !== 1) fail(`ink traps: ${JSON.stringify(traps)}`);
+  else console.log(`ok ${traps.traps} live ink traps drawn under the source outline`);
+  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
+  const tipBefore = await page.evaluate(() => stemma.session.live().layer.paths[0].points.find((p) => p.id === 'n6').y);
+  const c = await at(250, 50);
+  await page.mouse.move(c.x, c.y);
+  await page.mouse.down();
+  await page.mouse.move(c.x, c.y - 30, { steps: 4 });
+  await page.mouse.up();
+  const tipAfter = await page.evaluate(() => stemma.session.live().layer.paths[0].points.find((p) => p.id === 'n6').y);
+  if (!(tipAfter > tipBefore + 5)) fail(`trap did not follow the corner: ${tipBefore} -> ${tipAfter}`);
+  else console.log('ok the trap follows its corner during a drag');
+  await page.evaluate(() => stemma.session.canvas.setGlyph('n'));
 
   // Frame budget on a 500-node glyph.
   const bench = await page.evaluate(async () => {

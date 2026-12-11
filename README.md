@@ -10,7 +10,7 @@ No build step and no dependencies. You need Node 22 or later.
 
 ```sh
 npm start          # http://localhost:5173
-npm test           # 85 unit tests (node:test)
+npm test           # 112 unit tests (node:test)
 npm run validate   # vocabulary checks
 npm run eval       # 63 geometric eval cases (evals/geometric.json)
 npm run check      # all three
@@ -25,7 +25,9 @@ In the page, `window.stemma` exposes the agent surface: `await stemma.tools.find
 ```
 src/
   core/        model (plain data), geometry, registry, schema checks, compose, checks, SVG path data
-  ops/         27 L0 operations in four namespaces: node, handle, segment, path
+  ops/         31 L0 operations in five namespaces: node, handle, segment, path, treatment
+  pathops/     path booleans and curve fitting behind one interface (pure JS backend), and the ink outline
+  treatments/  L2 treatments (inkTrap), live outlines and baking
   vocab/       15 SKOS-style JSON schemes + the term resolver, taxonomy and glossary
   measure/     L1 measures (turnAngle, cornerAngle, side, continuity, tension ...) as pure functions
   select/      the selector language: parse, read back in plain English, evaluate
@@ -45,6 +47,20 @@ src/
 - **Font settings.** `font.settings` follows the `.stemma` project folder draft: `font.rounding {enabled, grid}` (on, grid 1: committed coordinates are rounded), `font.sharpCornerTurn` (85), `font.moveInAllMasters` (off), `agent.reviewThreshold.glyphs` (20) and `agent.alwaysPropose` (`removeOverlap` and `export`; delete and decompose stay direct with undo).
 - **Evals.** `evals/geometric.json` holds 63 requests, each with the reference calls that carry it out and assertions on the result and on the font afterwards. The assertions check geometry, not call text, so an agent's own translation of a request can be graded against the same case. A negative-control test confirms wrong calls fail them.
 
+## Ink traps and the ink outline
+
+`apply('inkTrap', target, params, { mode })` puts ink traps on inside corners. With no target it uses the sharp inside corners of the current glyph (a turn of 85° or more, the font's `sharpCornerTurn`).
+
+![Live ink traps on the v, Bold master](docs/ink-traps.png)
+
+- **Live by default.** A trap is stored on each master's layer as `{ id, type, target, params }` and redrawn on every edit, so it follows its corner while you drag. The canvas fills the treated outline under the editable source line. `--bake` (or the `bakeTreatments` operation) turns traps into ordinary nodes, compatibly in every master.
+- **Defaults per font, overrides per request.** `params` keeps only what the request set; depth, aperture and shape fall back to `settings.font.treatments.inkTrap`, then to the vocabulary (0.6 stem deep, 0.35 stem wide, notch). Lengths take units (`30`), stems (`'0.5stem'`, measured at each corner), em (`'4%em'`) or one value per master.
+- **Inside corners only.** Outside corners, smooth points and traps that would cut through the stroke are skipped with a reason. A target that fails in any master is skipped in all of them, so masters stay compatible.
+- **The ink outline.** Selectors given to `apply` run on the union of each layer's paths, so in a font drawn with overlapping strokes the crotch where a shoulder crosses a stem is a corner (`nx4x7`, named after the two segments that cross) and can carry a trap. Baking such a trap removes overlap, so it is proposed first, like `removeOverlap`.
+- **Path booleans** (`src/pathops`): union, intersection, difference and xor under nonzero winding, plus curve fitting, behind `pathOps`. The pure-JS backend keeps curves exact (it splits the source curves at the crossings instead of refitting) and maps every output node back to its source. `pathOps.use(backend)` swaps in another implementation; `node scripts/bench-ink-outline.mjs` times the 200-glyph, 2-master ink-outline pass for that comparison (about 0.25 s in pure JS in a cloud container).
+
+CLI: `apply inkTrap $c1 --depth 0.5stem --shape round`, `apply ink traps`, `apply inkTrap 'all / all >> corner[concave][turnAngle>=80]' --bake`.
+
 ## Corner angles
 
 `turnAngle` is signed (-180 to 180°, positive bends toward the ink) and `cornerAngle` is the opening (180 minus the absolute turn). In selectors, `turnAngle>=80` compares the size of the turn, and `[concave]` or `[convex]` carries the side. "Sharp corners 80° or more" means corners turning at least 80°: a number in the request is a parameter, never a fixed value. With no number, `[sharp]` and "sharp corners" use the font's `sharpCornerTurn`, which defaults to a turn of 85°. `[acute corner]` is the strict geometric term, an opening under 90°.
@@ -55,7 +71,8 @@ The four design documents behind this prototype are in `docs/design/`, each with
 
 ## Not in this prototype yet
 
-- L2 treatments (`apply inkTrap ...`) and code mode (`script`) return an error that says so.
+- L2 treatments other than inkTrap (roundCorner, chamfer, serif) and code mode (`script`) return an error that says so.
+- The ink-outline worker job (`inkOutlineInPool`) exists but `apply` still computes ink outlines on the main thread.
 - The knife `cut` operation, components, anchors and kerning.
 - UFO and `.stemma` project files, offline storage in OPFS, the boolean and curve-fitting interface, live treatments, and multiple masters beyond the two-master test font. These are decided and come next.
 - The canvas re-renders every control each frame. A 500-node glyph measured about 6 ms per frame in headless Chromium in a cloud container, over the 4 ms budget. Updating only the touched elements is the next step.

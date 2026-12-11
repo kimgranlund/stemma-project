@@ -429,6 +429,76 @@
         "rotate",
         "skew"
       ]
+    },
+    {
+      "id": "attachTreatment",
+      "prefLabel": "attach treatment",
+      "definition": "Attach a live treatment, such as an ink trap, to a corner or junction. It is drawn and re-applied on every edit until baked.",
+      "namespace": "treatment",
+      "effects": {
+        "structural": false,
+        "readOnly": false,
+        "destructive": false,
+        "idempotent": true
+      },
+      "masters": "all",
+      "altLabel": [
+        "add treatment",
+        "attach ink trap"
+      ]
+    },
+    {
+      "id": "detachTreatment",
+      "prefLabel": "detach treatment",
+      "definition": "Remove live treatments by id.",
+      "namespace": "treatment",
+      "effects": {
+        "structural": false,
+        "readOnly": false,
+        "destructive": false,
+        "idempotent": true
+      },
+      "masters": "all",
+      "altLabel": [
+        "remove treatment"
+      ]
+    },
+    {
+      "id": "bakeTreatments",
+      "prefLabel": "bake treatments",
+      "definition": "Turn live treatments into ordinary nodes. Baking a junction treatment removes overlap first.",
+      "namespace": "treatment",
+      "effects": {
+        "structural": true,
+        "readOnly": false,
+        "destructive": false,
+        "idempotent": false
+      },
+      "masters": "all",
+      "altLabel": [
+        "bake",
+        "flatten treatments",
+        "apply treatments"
+      ]
+    },
+    {
+      "id": "removeOverlap",
+      "prefLabel": "remove overlap",
+      "definition": "Merge overlapping closed paths into one outline (path union under nonzero winding). Always proposed first.",
+      "namespace": "path",
+      "effects": {
+        "structural": true,
+        "readOnly": false,
+        "destructive": true,
+        "idempotent": false
+      },
+      "masters": "all",
+      "altLabel": [
+        "remove overlaps",
+        "merge paths",
+        "union",
+        "overlap removal"
+      ]
     }
   ]
 }
