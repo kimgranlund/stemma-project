@@ -9,8 +9,8 @@
 import { createStoreClient, readDirectoryHandle, readFileList } from './client.js';
 import { ensureGlyphIds } from './project.js';
 
-export function mountFileControls({ session, el, onStatus = () => {}, onOpened = () => {} }) {
-  const store = createStoreClient();
+export function mountFileControls({ session, el, storageScope = null, onStatus = () => {}, onOpened = () => {} }) {
+  const store = createStoreClient({ scope: storageScope });
   const canLink = typeof window.showDirectoryPicker === 'function';
   const savedEntries = new WeakSet(); // undo entries already written to history
   let linked = null; // { handle, name }

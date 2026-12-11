@@ -14,8 +14,11 @@ import { bboxOf } from './core/geometry.js';
 import { findPoint, masterById } from './core/model.js';
 import { measureLayer } from './measure/index.js';
 import { mountFileControls } from './store/ui.js';
+import { replayTransport } from './agent/chat.js';
+import { previewConfig, loadPreview } from './preview.js';
 
 const $ = (id) => document.getElementById(id);
+const preview = previewConfig(document); // null unless this is a static preview
 
 let pool = null;
 try { pool = createWorkerPool(); } catch (err) { console.warn('Workers unavailable, font-wide jobs run on the main thread', err); }
@@ -232,7 +235,7 @@ $('redo').onclick = () => session.tools.history('redo');
 window.addEventListener('resize', requestRender);
 
 const files = mountFileControls({
-  session, el: $('file-controls'),
+  session, el: $('file-controls'), storageScope: preview?.scope ?? null,
   onStatus(msg) { statusMsg = msg; updateStatus(); },
   onOpened() { fillPickers(); renderInfo(); renderProposals(); renderLog(); requestAnimationFrame(fit); },
 });
@@ -244,8 +247,21 @@ renderLog();
 requestAnimationFrame(fit);
 
 // Expose the agent surface for the console and for tests: stemma.tools.find(...), stemma.run('find ...').
-const chat = mountChat({ session, root: $('chat') });
+const chat = mountChat({ session, root: $('chat'), ...(await previewChat()) });
 window.stemma = { session, tools: session.tools, run: (line) => runCommand(session, line), chat, view, pool, frames, files };
+
+/** In a static preview the chat replays the recorded run from the preview's own files: no gateway, no key. */
+async function previewChat() {
+  if (!preview) return {};
+  try {
+    const m = await loadPreview(preview);
+    if (m.label) document.title = `${m.label} · ${document.title}`;
+    return { transport: replayTransport(m.turns), status: { mode: 'replay', model: m.model ?? 'recorded', label: m.label } };
+  } catch (err) {
+    console.warn(err);
+    return { transport: replayTransport([]), status: { mode: 'preview: recording unavailable, commands only' } };
+  }
+}
 
 function round(n) { return Math.round(n * 100) / 100; }
 function esc(s) { return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }

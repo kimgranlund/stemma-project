@@ -6,7 +6,12 @@
 import { createChat } from './chat.js';
 import { runCommand } from './cli.js';
 
-export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl = globalThis.fetch }) {
+/**
+ * transport: how the model is reached (default: the local gateway).
+ * status: a known { mode, model, label } instead of asking the gateway, as the
+ * static previews do (they have no gateway).
+ */
+export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl = globalThis.fetch, transport, status }) {
   const log = root.querySelector('[data-chat-log]');
   const form = root.querySelector('form');
   const input = root.querySelector('textarea');
@@ -25,6 +30,7 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
 
   const chat = createChat({
     session,
+    ...(transport ? { transport } : {}),
     onEvent(ev) {
       if (ev.type === 'delta') { reply ??= line('assistant', ''); reply.textContent += ev.text; }
       else if (ev.type === 'tool') { reply = null; line(`tool${ev.isError ? ' failed' : ''}`, `> ${ev.cli ?? ev.name}${ev.isError ? `\n${ev.result}` : ''}`); }
@@ -52,9 +58,12 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
   input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); } });
   stopBtn.addEventListener('click', () => chat.stop());
 
-  fetchImpl(statusUrl).then((r) => r.json()).then((s) => {
-    mode.textContent = { live: s.model, replay: `replay · ${s.model}`, 'no-key': 'no API key: commands only' }[s.mode] ?? s.mode;
-  }).catch(() => { mode.textContent = 'gateway offline: commands only'; });
+  const showMode = (s) => {
+    const text = { live: s.model, replay: `replay · ${s.model}`, 'no-key': 'no API key: commands only' }[s.mode] ?? s.mode;
+    mode.textContent = s.label ? `${s.label} · ${text}` : text;
+  };
+  if (status) showMode(status);
+  else fetchImpl(statusUrl).then((r) => r.json()).then(showMode).catch(() => { mode.textContent = 'gateway offline: commands only'; });
 
   return chat;
 }

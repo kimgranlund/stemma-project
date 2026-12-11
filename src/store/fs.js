@@ -127,3 +127,17 @@ export function subFS(fs, base) {
     rename: (a, c) => fs.rename(at(a), at(c)),
   };
 }
+
+/**
+ * The OPFS folder a store keeps its projects in. With no scope it is the OPFS
+ * root, as always. A static preview passes its own scope (such as pr-12), so
+ * previews that share one web origin never read or write each other's projects:
+ * they live under previews/<scope>/.
+ */
+export async function opfsRoot(scope = null, storage = navigator.storage) {
+  const root = await storage.getDirectory();
+  if (!scope) return root;
+  if (!/^[a-z0-9][a-z0-9-]{0,63}$/.test(scope)) throw new Error(`Bad storage scope ${JSON.stringify(scope)}: use lower-case letters, digits and hyphens.`);
+  const previews = await root.getDirectoryHandle('previews', { create: true });
+  return previews.getDirectoryHandle(scope, { create: true });
+}

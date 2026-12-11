@@ -7,11 +7,13 @@
 // A FileSystemDirectoryHandle passed as args.handle (a linked folder) is
 // wrapped as linkedFS here.
 
-import { createDirectoryFS } from './fs.js';
+import { createDirectoryFS, opfsRoot } from './fs.js';
 import { createProjectStore } from './store.js';
 
 let storePromise = null;
-const store = () => (storePromise ??= navigator.storage.getDirectory().then((root) => createProjectStore(createDirectoryFS(root, { syncAccess: true }))));
+// A static preview's storage scope comes in the worker URL (?scope=pr-12); see opfsRoot.
+const scope = new URL(self.location.href).searchParams.get('scope');
+const store = () => (storePromise ??= opfsRoot(scope).then((root) => createProjectStore(createDirectoryFS(root, { syncAccess: true }))));
 
 let queue = Promise.resolve();
 self.onmessage = (event) => {

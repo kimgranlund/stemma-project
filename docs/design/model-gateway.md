@@ -72,6 +72,18 @@ Every tool call ran through the registry dispatcher, no call returned an error, 
 - `test/modelTools.test.js`: the tool list matches the registry, inputs are validated, and every model call's CLI line replays to the same font.
 - `evals/geometric.json`: four `model` cases run tool calls `{ tool, input }` through the same dispatcher and check the geometry, including the arc-length midpoint at (189, 449) in Light and the live run's named-set ink trap.
 
+## Static previews
+
+Main and every open pull request are published as browser previews on GitHub Pages: main at `https://kimgranlund.github.io/stemma-project/`, pull request N at `.../pr/N/`. A preview has no gateway and never a key. Its chat runs the gateway's replay mode in the page instead.
+
+- **Build.** `scripts/build-preview.mjs` copies a tree's `index.html` and `src/` and the recordings in `gateway/replay/` (to `replay/`), writes `preview.json` (label, link, branch, commit, model, turn files) and adds two meta tags to `index.html`: `stemma-preview` names the manifest and `stemma-storage-scope` names the preview's storage folder. It copies regular files only, refusing symlinks, and fails if any output file holds something shaped like an Anthropic key (`sk-ant-`). Gateway code, `gateway/config.json`, dotfiles and tests are never copied.
+- **In the page.** `src/preview.js` reads the meta tags. With them, `app.js` loads the manifest and hands the chat `replayTransport` (`src/agent/chat.js`), which serves the recorded streams in order whatever is typed, as `--replay` does. Like the gateway, each model call uses up one recording, even one that fails or is stopped, and an exhausted recording says to reload. The chat header shows the preview's label and commit and never asks `/api/status`. Without the meta tags (`npm start`) nothing changes.
+- **Storage.** Every preview shares one origin, so each keeps its projects in its own OPFS folder, `previews/<scope>/` (`opfsRoot` in `src/store/fs.js`; the store worker gets the scope as `?scope=`). A pull request that changes the store format can't touch projects saved from main.
+- **Workflow.** `.github/workflows/previews.yml` runs on a push to main, on pull request events (`pull_request_target`) and by hand. Each run rebuilds the whole site, main plus every open same-repository pull request, and deploys it with `actions/deploy-pages`, so a closed pull request drops off on the next run. It runs from main and never runs a pull request's code: it extracts each head commit with `git archive` and copies files with main's build script. A pull request that fails to build is left out and told why in its comment; main and the other previews still deploy. It keeps one comment per pull request with the link and the commit shown.
+- **Check.** `test/preview.test.js` covers the transport, the manifest, the storage folder and the build's refusals. `node scripts/preview-smoke.cjs DIR` serves a built preview from a sub-path in Chromium and plays all four recorded requests, checks the edits land, that no request goes to `/api/` and that a save stays in the preview's own folder.
+
+Limits: a pull request branched before previews existed builds, but its page has no replay or storage scope until it is rebased on main. Pull requests from forks get no preview. Pages caches files for about ten minutes, so right after a push a preview can briefly serve the previous commit.
+
 ## Decisions
 
 Made on 11 December 2026 for this first version, open to Kim's review in the pull request.
@@ -82,6 +94,7 @@ Made on 11 December 2026 for this first version, open to Kim's review in the pul
 - **Model and settings** follow the prototype's verified live run of 10 December 2026: `claude-opus-5-5`, API version `2026-10-21`, adaptive thinking shown as progress updates, effort `medium`, `fallbacks: "default"`. Prompt caching is on, with the tool list in a fixed order.
 - **Fallback key names (11 December 2026).** The gateway also reads `STEMMA_ANTHROPIC_API_KEY` and `STEMMA_ANTHROPIC_WORKSPACE_ID`, because a Claude Code cloud environment passes `ANTHROPIC_API_KEY` on empty.
 - **The replay is a real recording (11 December 2026).** The first live run replaced the hand-written turns, answering the open question of whether it should.
+- **Previews on GitHub Pages, deployed by Actions (11 December 2026).** One Pages site holds main and every open pull request, rebuilt on each event. Pushing previews to a `gh-pages` branch was rejected: GitHub documents that commits pushed with the workflow's `GITHUB_TOKEN` do not trigger a Pages build, so it would need a personal token or rely on undocumented behaviour, and it needs `contents: write`. The workflow uses `pull_request_target` so that it runs from main, which the `github-pages` environment's default-branch rule accepts, and so that no pull request code runs with its token. Actions are pinned to commit SHAs.
 - **Chat edits follow the autonomy decision**: they apply directly with undo, and propose above 20 glyphs or for `alwaysPropose` operations.
 
 ## Open questions
@@ -97,4 +110,5 @@ Checked 11 December 2026.
 - [Migrating to API version 2026-10-21](https://platform.claude.com/docs/en/api/migration-2026-10-21), Claude docs: the `anthropic-version` header for raw HTTP, and `temperature`, `top_p` and `top_k` rejected.
 - Claude API reference bundled with Claude Code (model table cached 3 November 2026): `claude-opus-5-5` as the default model, its `medium` default effort, adaptive thinking only, forced tool choice rejected, server-side fallbacks, eager input streaming with client-side validation.
 - stemma-prototype `editor/` gateway, `gateway.json` and its live run with `claude-opus-5-5` on 10 December 2026.
+- GitHub docs source (`github/docs` repository, read through raw.githubusercontent.com on 11 December 2026, since docs.github.com is not reachable from the build machine): `data/reusables/actions/actions-do-not-trigger-pages-rebuilds.md` ("Commits pushed by a GitHub Actions workflow that uses the `GITHUB_TOKEN` do not trigger a GitHub Pages build"), `content/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site.md` (the GitHub Actions source and the `github-pages` environment) and `events-that-trigger-workflows.md` (`pull_request_target` runs with `GITHUB_REF` set to the default branch).
 - [Stemma agent tool API](https://claude.ai/artifact/NPSKJowryk3L8mejaX6ccL): the tool catalog, CLI spellings and the runtime model.
