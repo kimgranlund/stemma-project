@@ -10,10 +10,11 @@ No build step and no dependencies. You need Node 22 or later.
 
 ```sh
 npm start          # http://localhost:5173, with the chat live if ANTHROPIC_API_KEY is set
-npm start -- --replay gateway/replay   # the chat replays recorded turns: no key, no network
-npm test           # 175 unit tests (node:test)
+npm start -- --replay gateway/replay   # the chat replays the recorded live run: no key, no network
+node scripts/chat-run.mjs "request" ...   # chat requests headlessly through the gateway; prints every tool call
+npm test           # 176 unit tests (node:test)
 npm run validate   # vocabulary checks
-npm run eval       # 75 geometric eval cases (evals/geometric.json)
+npm run eval       # 76 geometric eval cases (evals/geometric.json)
 npm run check      # all three
 ```
 
@@ -96,10 +97,10 @@ The **Chat** card at the top of the panel talks to Claude. A line that starts wi
 
 - **The page runs the tools; the gateway holds the key.** `npm start` also serves a model gateway at `/api/messages`. The page sends only the conversation. The gateway (`gateway/`) adds the model (`claude-opus-5-5`), the system prompt (`gateway/system.md`), the tool list and the request settings (`gateway/config.json`), and streams the answer back. Each tool call runs in the page against the same session the canvas uses, so a chat edit is the same registry operation as a drag, with the same undo.
 - **Ten tools, from the registry.** The model sees `context`, `find`, `inspect`, `measure`, `edit`, `apply`, `check`, `commit`, `history` and `describe` (`src/agent/modelTools.js`). `edit`'s operation list is the registry's, so a new operation reaches the model with no extra code. A bad call comes back as a teaching error the model can fix.
-- **A transcript is a script.** Every tool call is logged as its CLI line (`stemma.chat.script()`), and a test replays each line through `runCommand` to the same font.
-- **The key.** Put `ANTHROPIC_API_KEY` in the environment or in the repo's `.env` (git-ignored; add `ANTHROPIC_WORKSPACE_ID` for a key not scoped to a workspace). It never reaches the page, a log or a recording. With no key, the chat says how to add one and commands still work.
+- **A transcript is a script.** Every tool call is logged as its CLI line (`stemma.chat.script()`), and a test replays each line through `runCommand` to the same font. A named result set has a spelling too: `find n / all >> corner[concave] --as $traps`.
+- **The key.** Put `ANTHROPIC_API_KEY` in the environment or in the repo's `.env` (git-ignored; add `ANTHROPIC_WORKSPACE_ID` for a key not scoped to a workspace). In a Claude Code cloud environment, which passes `ANTHROPIC_API_KEY` on empty, use `STEMMA_ANTHROPIC_API_KEY` and `STEMMA_ANTHROPIC_WORKSPACE_ID` instead; the standard names win when both are set. It never reaches the page, a log or a recording. With no key, the chat says how to add one and commands still work.
 - **Local only.** The dev server binds to 127.0.0.1, answers only to its own Host, refuses a POST from another Origin, and never serves dotfiles or `gateway/`.
-- **Replay and record.** `--replay DIR` serves recorded upstream streams in order with no key and no network; `--record DIR` saves each live stream. The two turns in `gateway/replay/` are hand-written in the live event format, not recorded.
+- **Replay and record.** `--replay DIR` serves recorded upstream streams in order with no key and no network; `--record DIR` saves each live stream. `gateway/replay/` holds the first live run, recorded on 11 December 2026: 16 model calls over four requests (add a point in the middle of the n's shoulder, which half, add an ink trap where the shoulder joins the stem, which corner). The replay serves the calls in order whatever you type, so type those four requests to see it as recorded.
 - **History.** The chat history is append-only and only a completed turn is added to it. A refusal, a cut-off tool call or a stream error keeps nothing in the chat; edits the tools already made stay in the font as undo steps.
 
 The design and its open questions are in [the model gateway](docs/design/model-gateway.md).

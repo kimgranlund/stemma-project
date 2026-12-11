@@ -1,0 +1,56 @@
+: Recorded live from the Messages API (claude-opus-5-5) on 2026-12-11 with scripts/chat-run.mjs; turn 006 of 16.
+
+event: message_start
+data: {"type":"message_start","message":{"model":"claude-opus-5-5","id":"msg_011ChvRzFrMwLStcWZuXzKcd","type":"message","role":"assistant","content":[],"container":null,"stop_reason":null,"stop_sequence":null,"stop_details":null,"usage":{"input_tokens":2,"cache_creation_input_tokens":872,"cache_read_input_tokens":4395,"cache_creation":{"ephemeral_5m_input_tokens":872,"ephemeral_1h_input_tokens":0},"output_tokens":8,"service_tier":"standard","inference_geo":"global","speed":"standard"},"input_transformations":[],"diagnostics":null} }
+
+event: content_block_start
+data: {"type":"content_block_start","index":0,"content_block":{"type":"thinking","thinking":"","signature":""}   }
+
+event: ping
+data: {"type": "ping"}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":""}   }
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":0,"delta":{"type":"signature_delta","signature":"CAQSpggKEAgUGAI4AUIIdGhpbmtpbmcSDMetDwLvv9i6aJTn9RoMd0r1ljUmkHx1IqJDIjCKogTntHQD/SSDb5kuRs4QJncLPJEo50IwJOB0uoOsDOjSU8EchN9kYDlowX20JUcqwwdLa3FU6W7mrNwANS6CuQh01Jw9bQluYw2QJxnpK51+gltWHL5u5jMors0Uw/M1XSZCcX5bk9DgAcfBYPNr8Jwr1tZ/pvgfI/7CqN4lvmfO9LD5TNrS7UKE8KRnG4FFsqA2XPW95lEZLA8eBC+WXG6ydyCkxcdWxL771maoIOyyQiF0ehhvivVRebDhtF2H3AGGh6Cz6jE1kB+wjmX90dGKxRXa0IVIqsAjGrnNQVEMqfxklknz2PUYiwz/xZ0UQXZjgUgd/pAFdp+W52JylwweO6G8/7XFDgo+IyAJE0wrnO1IASswA3Bi0RqxILcD4vSVdmcao2knfnWfuWgsEx1v5RyRhp5B+XohDIRKMMzhUs/UG6ssyNSTqvKBL7cXRjXgz4UUzOSYrewUkg9DaUI2hyQLpRFW+rHQOXH3I9LBcCpl52uaoHdEiV7BsOOGbl85kcsH4q89wCzlD93zGhcDbMhew85I4HR5Fiih4NmG223sR0FuqB49Y4vfTFgDI36Ghzcb3MuDbeQxmTi+U4sFfB9CZQxD/lNofq9GxK/eDD8rMhAnSzTdgBFZNJTIX4szKZsd0+ZzsmeadSmrygcuuCNDIjjiNWWt+TcPKrlHdNXP20gGEZ8UBUNLwtRJw3jiTz4V71iVqswLm1BKx1AbgOPV3g2zJG+NEPpxJ64bz1Qtv7srQF11eQ20qVHeShmg5pw5N8B8SE8TQNArd9uIrSsGIQip6DrNe8SR3tU7qVsEwhUQL/9Xyk+b7AsO4OriIgC4DVRoQ4R6bcdKT7sFmni+kCEKBoGIKMngjZk5xIw/GvYoz0qeCXlP9zizVARyYWyzKgSZgZ/mSIKh7sShlJVNOYpP1OgTLneMIQtTVHpP3ZBPbxaedYtn8H3fHyrrZHw//DXsZ1dTl99sq7tTwL8/socx/eoBuTShW3u6ZlfjCOvVj6tVokKFt/cEx1dCJI16j0eOfDNoYhc6gTVk7U9RUMXq4SDodEbnXykjkb00eaZA5FMx6v9e8dg/3uGyggti3VgCMN9LaxOpyBdKFp3SYfyJb8zoJeUkPhjMFE/FrifEYEOzhjxbP6MJvBPXSIMevINF7n7mGOTPvoDxT95EWk6NwlvWVu8Epg13zwTo5QnuPiz2Plks6qPEbzD+UlYRl91zbdK7pypXw7Hw1XbcOL6VnjnaPzirg/WEaCOri42MhpjM3PzZ23Rjqny/dWkgUHQPJaFBRU3X7t13QUAZPAkhjSjNssnKOLjigERxV/Ujlrq4M9tQFkejszHobToYAQ=="}          }
+
+event: content_block_stop
+data: {"type":"content_block_stop","index":0               }
+
+event: content_block_start
+data: {"type":"content_block_start","index":1,"content_block":{"type":"tool_use","id":"toolu_015VuZXuSVRNbinPQdvaiVhJ","name":"inspect","input":{},"caller":{"type":"direct"}}            }
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":""}              }
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":"{\"target\": \"n7"}  }
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":"\"}"}               }
+
+event: content_block_stop
+data: {"type":"content_block_stop","index":1              }
+
+event: content_block_start
+data: {"type":"content_block_start","index":2,"content_block":{"type":"tool_use","id":"toolu_013WEqAnhtwkYs99RTuf5rxz","name":"inspect","input":{},"caller":{"type":"direct"}} }
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":2,"delta":{"type":"input_json_delta","partial_json":""}               }
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":2,"delta":{"type":"input_json_delta","partial_json":"{\"target\": \"n16"}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":2,"delta":{"type":"input_json_delta","partial_json":"\"}"}       }
+
+event: content_block_stop
+data: {"type":"content_block_stop","index":2}
+
+event: message_delta
+data: {"type":"message_delta","delta":{"stop_reason":"tool_use","stop_sequence":null,"stop_details":null,"container":null},"usage":{"input_tokens":2,"cache_creation_input_tokens":872,"cache_read_input_tokens":4395,"output_tokens":236,"output_tokens_details":{"thinking_tokens":142},"iterations":[{"input_tokens":2,"output_tokens":236,"cache_read_input_tokens":4395,"cache_creation_input_tokens":872,"cache_creation":{"ephemeral_5m_input_tokens":872,"ephemeral_1h_input_tokens":0},"type":"message","model":null}]}         }
+
+event: message_stop
+data: {"type":"message_stop"            }
+

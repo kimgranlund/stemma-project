@@ -10,6 +10,7 @@ import { readKey, open } from '../gateway/upstream.mjs';
 import { createSampleFont } from '../src/data/sampleFont.js';
 import { createSession } from '../src/agent/session.js';
 import { createChat, httpTransport } from '../src/agent/chat.js';
+import { runCommand } from '../src/agent/cli.js';
 import { turnEvents, toSSE } from './support/sse.js';
 
 const KEY = 'sk-ant-test-0123456789';
@@ -94,6 +95,20 @@ test('the key is read from the environment, then from one line of .env, and no o
   assert.throws(() => readKey(env, {}, 'OTHER'), /does not read OTHER/);
 });
 
+test('the STEMMA_ names are read after the standard ones, environment first, and an empty value counts as unset', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'env-'));
+  const env = join(dir, '.env');
+  // A Claude Code cloud environment passes ANTHROPIC_API_KEY on empty.
+  assert.equal(readKey(env, { ANTHROPIC_API_KEY: '', STEMMA_ANTHROPIC_API_KEY: 'sk-stemma' }), 'sk-stemma');
+  assert.equal(readKey(env, { ANTHROPIC_API_KEY: 'sk-std', STEMMA_ANTHROPIC_API_KEY: 'sk-stemma' }), 'sk-std');
+  assert.equal(readKey(env, { STEMMA_ANTHROPIC_WORKSPACE_ID: 'wrk_s' }, 'ANTHROPIC_WORKSPACE_ID'), 'wrk_s');
+  writeFileSync(env, 'STEMMA_ANTHROPIC_API_KEY=sk-file-stemma\nANTHROPIC_API_KEY=\n');
+  assert.equal(readKey(env, { STEMMA_ANTHROPIC_API_KEY: 'sk-env-stemma' }), 'sk-env-stemma', 'the environment wins over .env');
+  assert.equal(readKey(env, {}), 'sk-file-stemma');
+  writeFileSync(env, 'STEMMA_ANTHROPIC_API_KEY=sk-file-stemma\nANTHROPIC_API_KEY=sk-file-std\n');
+  assert.equal(readKey(env, {}), 'sk-file-std', 'the standard name wins inside .env');
+});
+
 test('the server answers only to its own Host and Origin, and never serves dotfiles or the gateway', async () => {
   const app = await start({});
   try {
@@ -176,16 +191,43 @@ test('live: retryable statuses are retried before the stream starts; errors neve
   await assert.rejects(open({}, KEY, { version: 'v', fetchImpl: async () => new Response('', { status: 307, headers: { location: 'https://evil.example' } }) }), /does not follow redirects/);
 });
 
-test('replay: the committed recording drives a real chat turn with no key and no network', async () => {
+test('replay: the live recording of 11 December 2026 drives the real chat loop with no key and no network', async () => {
   const app = await start({ replay: 'gateway/replay' });
+  const nodes = (s) => ['m-light', 'm-bold'].map((m) => s.font.glyphs.n.layers[m].paths[0].points.filter((p) => p.kind === 'node').length);
   try {
     const session = createSession({ font: createSampleFont(), glyph: 'n' });
     const events = [];
     const chat = createChat({ session, transport: httpTransport(`http://127.0.0.1:${app.port}/api/messages`), onEvent: (e) => events.push(e) });
+    const undo = () => session.tools.history().undo;
+
+    // 1. The agent grounds "shoulder", finds the node at the top already there, and asks which half.
     assert.equal(await chat.send('Add a point in the middle of the shoulder'), true, JSON.stringify(events.at(-1)));
-    for (const m of ['m-light', 'm-bold']) assert.equal(session.font.glyphs.n.layers[m].paths[0].points.filter((p) => p.kind === 'node').length, 13);
-    assert.deepEqual(session.tools.history().undo, ['Add a point in the middle of the shoulder']);
+    assert.deepEqual(nodes(session), [12, 12]);
+    assert.deepEqual(undo(), []);
+    // 2. Answered: one insertNode in every master, one undo step labelled with its why.
+    assert.equal(await chat.send('The outer side, on the right half going down to the stem'), true);
+    assert.deepEqual(nodes(session), [13, 13]);
+    assert.deepEqual(undo(), ['Add a point in the middle of the outer shoulder, right half']);
+    // 3. Two readings of "where the shoulder joins the stem": it asks again and changes nothing.
+    assert.equal(await chat.send('Now add an ink trap where the shoulder joins the stem'), true);
+    assert.equal(undo().length, 1);
+    // 4. Answered: a live ink trap on n19 in both masters, one more undo step.
+    assert.equal(await chat.send('n19, with the default values'), true);
+    assert.deepEqual(undo(), ['Add a point in the middle of the outer shoulder, right half', 'Ink trap where the outer shoulder joins the stem']);
+    for (const m of ['m-light', 'm-bold']) {
+      const traps = session.font.glyphs.n.layers[m].treatments ?? [];
+      assert.deepEqual(traps.map((t) => [t.type, t.target?.node]), [['inkTrap', 'n19']], m);
+    }
+    assert.deepEqual(nodes(session), [13, 13], 'a live treatment leaves the stored outline alone');
     assert.equal(events.at(-1).type, 'complete');
+    assert.ok(events.filter((e) => e.type === 'tool').every((e) => !e.isError));
+
+    // The transcript replays as a script to the same font and the same history.
+    const script = createSession({ font: createSampleFont(), glyph: 'n' });
+    for (const t of chat.transcript) await runCommand(script, t.cli);
+    assert.equal(JSON.stringify(script.font.glyphs), JSON.stringify(session.font.glyphs));
+    assert.deepEqual(script.tools.history().undo, undo());
+
     const more = await call(app, { method: 'POST', path: '/api/messages', body: { messages: hi } });
     assert.equal(more.status, 409);
   } finally { app.server.close(); }

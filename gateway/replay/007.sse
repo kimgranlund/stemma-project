@@ -1,0 +1,176 @@
+: Recorded live from the Messages API (claude-opus-5-5) on 2026-12-11 with scripts/chat-run.mjs; turn 007 of 16.
+
+event: message_start
+data: {"type":"message_start","message":{"model":"claude-opus-5-5","id":"msg_011ChvRzSa2jgskQiMUvVmQP","type":"message","role":"assistant","content":[],"container":null,"stop_reason":null,"stop_sequence":null,"stop_details":null,"usage":{"input_tokens":2,"cache_creation_input_tokens":544,"cache_read_input_tokens":5267,"cache_creation":{"ephemeral_5m_input_tokens":544,"ephemeral_1h_input_tokens":0},"output_tokens":8,"service_tier":"standard","inference_geo":"global","speed":"standard"},"input_transformations":[],"diagnostics":null}     }
+
+event: content_block_start
+data: {"type":"content_block_start","index":0,"content_block":{"type":"thinking","thinking":"","signature":""}   }
+
+event: ping
+data: {"type": "ping"}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":""}               }
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":0,"delta":{"type":"signature_delta","signature":"CAQSmQgKEAgUGAI4AUIIdGhpbmtpbmcSDER4P7SK2h/OA/FGJBoM9UotfeWORbC5M5YDIjCBZrN30yFaUkurauvL+5DCnf4ZJpX+OuT9g82KuO0D01KiQInCquCKiOF2C8jQfDAqtgcIYNDyfGDkYnQkuI2F7B1ecNoC/FHetFbTPj6+qIpw0+2TfJ/NnLnol/1E3So22Xq4QAyh9AnQMd29obMNQ2zkTT6/K49+7sn1YoLbZUJ/oMgK8IiOMgRYZY1kKPdTIOKfQFQa55IgVygC3gcdlANvkMNlSP41UO8ObMWSuTpXg/8JbV56nFC6oOj5uzLW2nVrkbB4uyH6FJrXpHOVQ9xT8RSjfMqHJzsuJ60nOYt0zt4EOyXt07IeGfGAL5eZt0ZbKvkWS64NePLe4ibutZwtmAwE/L56Dx1HsuKaC8UclqL8S74SNt5fS+eCvG2/OtB+y9YZ7+YTKLWiBlMji99dQVL1zVAcGdSG7qzDAvPTYuBHRf3Vh2AyqaY08HQqF64JgEjbpvv4hxjFCidXCWByHwbHCLPBI16nau7O4DU/C/H4l8ySbCmSeDDNCuF1mR/FiNr9Fvw5ZUatk28BW/hZ1+OeMK0DLcegD0RiIFYO0l4MXumOhyTVgov4qSgrOwsvPG/+e/fKajJuv+gGwHF/v8xswltO+3J1TSwmYA2fiUhHwacRKd5IKaybgWwSMMUjCfsQn0A9XmeJQHhEBxEDbqWs/G1OsFPNk2csdpAG8+4qI4AZAFsG2yiDg+N6zuBo90p0/ONqt0eVTCvjKIRLsf7vXhWzdvNffV8930v90eOVqI58gP8Ppi2I7UJdZDARbvrjyPlbUFkrTVjNXGbcL0pe0/ITOl66rnUauWlhVEWOiN2boO4+MW4XIJIRI+5tpmJcLhmp/kcNaKIVuDda4Mr3+EBuWoVD9IzgYfuvc3lMVB8BfpzW3FZa0QeAXt3bUuWpqn6Ju6dc1qNulak3Jvw/drSPmdai2w/1CNvDcJlCWuVzboDtrGOWuTQK6jyBoFMrslW6vfFYDyHSfRgSCMGhDxI8h+vvojW0X5jno8mgKrQYlITrKAOcupYRQ7MHueeUqwj5Fkw1OzQmpg534KzfocRuvWV3q7h1g3Hfaw1UAg1tOHpwlDFFPQYA99mac6Kn8gne7LXl9FVj0Xnocgbr77xezd2gwJp3tmu0H29YzWHBW8ZaDOHcEX75MPE3RLgVNoQbiBexmxIE9YVglRAEEhQ65lkwRPmhiQmwevXDq+FqIkqSxkYZmESflCqclV2mFpmEwRAJ3vylZhOZ+DToR9YKTkMrz5hlhz5/u4ICnrObg0+fNFJ4JhaJ392S9/TlBQnLU8knDZrwRLrmIEDSic+s116IOvQODdF9tTIlpAzT6RgB"}      }
+
+event: content_block_stop
+data: {"type":"content_block_stop","index":0             }
+
+event: content_block_start
+data: {"type":"content_block_start","index":1,"content_block":{"type":"text","text":""}               }
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":"The shoulder"}      }
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":" of **"}             }
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":"n** already"}               }
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":" has a node at its midd"}   }
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":"le."}       }
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":" Both of"}   }
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":" its curves have a smooth"}          }
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":" node at the top extremum:"}       }
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":"\n\n- **"}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":"Outer arch:** n"}    }
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":"16 at (290, 505"}  }
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":"), between"}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":" seg"}   }
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":"ments s16 (length 263"}              }
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":".97) and s19 ("}           }
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":"length"}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":" 188.06).\n- **"} }
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":"Inner arch:** n"}     }
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":"7 at (280, 465"}    }
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":"), between segments s7 ("} }
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":"length 185.3) and s"}     }
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":"10 (length 217.54"}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":").\n\nEach"}           }
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":" curve is two"}       }
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":" seg"}             }
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":"ments, so a new point would go"}  }
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":" halfway along"}      }
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":" one of them. Where do you"}               }
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":" want it?\n\n1. Hal"}          }
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":"fway along one seg"}  }
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":"ment,"}          }
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":" for example s16,"}              }
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":" the long"}           }
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":" r"}       }
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":"ising part of the outer arch"}              }
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":".\n2. On"}    }
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":" both curves:"}    }
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":" s"}              }
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":"16 on"}           }
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":" the outer arch and s7"}        }
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":" on the inner arch."}            }
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":"\n3. All"}            }
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":" four shoulder segments."}     }
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":"\n\nAdding n"}     }
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":"odes changes the outline's"}           }
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":" structure, so it will happ"}            }
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":"en in both Light and B"}    }
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":"old."}       }
+
+event: content_block_stop
+data: {"type":"content_block_stop","index":1              }
+
+event: message_delta
+data: {"type":"message_delta","delta":{"stop_reason":"end_turn","stop_sequence":null,"stop_details":null,"container":null},"usage":{"input_tokens":2,"cache_creation_input_tokens":544,"cache_read_input_tokens":5267,"output_tokens":369,"output_tokens_details":{"thinking_tokens":112},"iterations":[{"input_tokens":2,"output_tokens":369,"cache_read_input_tokens":5267,"cache_creation_input_tokens":544,"cache_creation":{"ephemeral_5m_input_tokens":544,"ephemeral_1h_input_tokens":0},"type":"message","model":null}]}         }
+
+event: message_stop
+data: {"type":"message_stop"     }
+

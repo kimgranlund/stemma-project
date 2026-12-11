@@ -1,0 +1,59 @@
+: Recorded live from the Messages API (claude-opus-5-5) on 2026-12-11 with scripts/chat-run.mjs; turn 011 of 16.
+
+event: message_start
+data: {"type":"message_start","message":{"model":"claude-opus-5-5","id":"msg_011ChvS172pDWWH1JpEGughU","type":"message","role":"assistant","content":[],"container":null,"stop_reason":null,"stop_sequence":null,"stop_details":null,"usage":{"input_tokens":4,"cache_creation_input_tokens":195,"cache_read_input_tokens":6892,"cache_creation":{"ephemeral_5m_input_tokens":195,"ephemeral_1h_input_tokens":0},"output_tokens":2,"service_tier":"standard","inference_geo":"global","speed":"standard"},"input_transformations":[],"diagnostics":null}     }
+
+event: content_block_start
+data: {"type":"content_block_start","index":0,"content_block":{"type":"thinking","thinking":"","signature":""}   }
+
+event: ping
+data: {"type": "ping"}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":""}       }
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":0,"delta":{"type":"signature_delta","signature":"CAQS8AkKEAgUGAI4AUIIdGhpbmtpbmcSDA3B3qxwrTac6BDfgRoMpqmsKWMjf1vrWm4WIjBvWL0KryR/bBAAeURQCeLhC/+ZfN60HoLA1jUbKYR8ee6Y2ytxo2WQmd3u3BPztscqjQmlSKcKsILPUOoCJ8GcDIqMrUZy8s5SPtrFWevYhsW7qAoDRyMFePmXn6LvZ2d7bI1AX/MQv472taHsdYQ4+5waprTcPEiE0lzsosiIsd5K1k+UJ4FeiZJOjR/3fzr6I61oZBdqqyp6m6rPADf2/zufIXRv3cc1kkd2zVwmBwYk/R7i7QwLL/qigJDW2lzxYdsit6acz3EOH8Rzh7OJa252WdF3mMuHbUhATfHhqw19SynwEffCaFQQMSVL1xqFa3j5KFMwwYK/w6D9r1FSzPYKNPcc110yoB4hlPr+ZCI0RkN6S5B7payYL0fqVuRYsMPysgq5y1YYLmScPPTIdJIuCo/fndi37qq1Vv6RxGR35yLsone8k0lP8pc3gct/+yeH5PszeTh6wToUU3cqg0iOZJkv75TpWmxfDM7OElSc4kyzCDT64b2DN2Vkpb2WYZGr1lpaR0lTE13A0tm5TMWVHjA0Ao4dkLFOCSb2wIydLRHtqx7EMVlE3tnBEw9trUepNXa39br19ib0N20XDzkjLlqn88l61acT19fANka5XEqOzR0OXNfAsfowj6Ool3rN5qXr0jR7N66mCPXUF4ZEcG3sRjAQZ8dHHrNJxuAwLp9drztVmdZMKUsZzcy4HpEZzqoP7Ztt17xyNqW9s6X4YWo4txiogixlnP+K3c6+E3l3XV2ImlxHWxQkaK9Eov+fthZDMzmcAFLThJMSzwEZy+OSUuHRrd657e0Opwnc0z5x+NfrjOg60T7ueeLgCwzlw0Z+bCotOYKeu/Ez78J3f8GMAW/+qe4fvw/Cn6x+5fM6ms0sESm9je8YI7DL4K43kLuKhlqLNr1dDdrd+tNmEE8ksyZEsxR2jeGkvBh0p7bFNKPF2IQREKPhN8csXajY5gP23x+Nky9qa+/SdFzA53eluSBL3eAZVXOycfT2P9qxr8utdFfjjpB9WKcjSO9awEOsYQ4D97MXxMfbzARdDyTgpyI6IMDBH9idb0XOaDQBF0gASMO6odhCyzLdZa3ZLFqyRyHC6ox6CskhDJizy4hnRt3TghYZGZ3c78rnbWKXkBNn2ALaWj1ZtsZCpah5aY5V6P3hGAPsPFc40xgcMxes/Hhgah5MGXMV0kGh5/++2igk8/IvvCe9iI3478aeXkDjIZ0zPTytZP3d9pCG7UBqlAUypmmZwHiOiStXdKZ7PisTTdJjhh9MfoYIGpeh6ynBoeQKr/byOg/UCm4aUVhExPrBiEAyZkbDdquCnsruhnfNy1BZ+x70wIbN8iJdGXf4Uby6Y5VJWWSLrNphmW9lKHA6I8x2E6VvOJVBRSIOMQXCLv3cbO1Nd75owIzfxBpJoTHnJMWw42kuY2IUkXYru5rDuKKA384M7FXHYQXZuxd5XFqc51pKW48S0/CdGoXR6HQF5HOpMRUYdoR+MFiVc2EdjmF255tkyglElqN2rBZCq9lzjUDYJndxg9Yw795XUD0+tgqMncfbGzbwTcyCgni0uB+95mJ/5mrbtD75Gzfg/tPsWrK+XQxZEE0KP2WTALRHMDHqrWCXGAE="}           }
+
+event: content_block_stop
+data: {"type":"content_block_stop","index":0 }
+
+event: content_block_start
+data: {"type":"content_block_start","index":1,"content_block":{"type":"tool_use","id":"toolu_011Puk3sifbqE2L8TF8sNc6j","name":"find","input":{},"caller":{"type":"direct"}}         }
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":""}      }
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":"{\"selector\": \"n / all >> corner"}              }
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":"[concave]"} }
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":"\"}"}            }
+
+event: content_block_stop
+data: {"type":"content_block_stop","index":1         }
+
+event: content_block_start
+data: {"type":"content_block_start","index":2,"content_block":{"type":"tool_use","id":"toolu_01W8VtkUF9Sgif8PGqaEH8Te","name":"describe","input":{},"caller":{"type":"direct"}} }
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":2,"delta":{"type":"input_json_delta","partial_json":""}               }
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":2,"delta":{"type":"input_json_delta","partial_json":"{\"name\": \"inkTrap"}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":2,"delta":{"type":"input_json_delta","partial_json":"\"}"}         }
+
+event: content_block_stop
+data: {"type":"content_block_stop","index":2       }
+
+event: message_delta
+data: {"type":"message_delta","delta":{"stop_reason":"tool_use","stop_sequence":null,"stop_details":null,"container":null},"usage":{"input_tokens":4,"cache_creation_input_tokens":195,"cache_read_input_tokens":6892,"output_tokens":291,"output_tokens_details":{"thinking_tokens":187},"iterations":[{"input_tokens":4,"output_tokens":291,"cache_read_input_tokens":6892,"cache_creation_input_tokens":195,"cache_creation":{"ephemeral_5m_input_tokens":195,"ephemeral_1h_input_tokens":0},"type":"message","model":null}]}}
+
+event: message_stop
+data: {"type":"message_stop"              }
+

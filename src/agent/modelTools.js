@@ -49,7 +49,7 @@ function specs(registry) {
         additionalProperties: false,
       },
       run: (s, i) => s.tools.find(i.selector, i.name ? { name: i.name } : {}),
-      cli: (i) => `find ${i.selector}`,
+      cli: (i) => `find ${i.selector}${i.name ? ` --as ${i.name}` : ''}`,
     },
     {
       name: 'inspect',

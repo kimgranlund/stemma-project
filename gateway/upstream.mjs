@@ -12,6 +12,13 @@ import { readFileSync } from 'node:fs';
 export const ENDPOINT = 'https://api.anthropic.com/v1/messages';
 export const KEY_NAME = 'ANTHROPIC_API_KEY';
 export const WORKSPACE_NAME = 'ANTHROPIC_WORKSPACE_ID'; // sent as anthropic-workspace-id; a key not scoped to a workspace needs it
+// Fallback names, read after the standard one. A Claude Code cloud environment
+// reserves ANTHROPIC_API_KEY for itself and passes it on empty, so a Stemma key
+// set there has to live under its own name.
+export const ALIASES = {
+  [KEY_NAME]: ['STEMMA_ANTHROPIC_API_KEY'],
+  [WORKSPACE_NAME]: ['STEMMA_ANTHROPIC_WORKSPACE_ID'],
+};
 export const RETRYABLE = new Set([408, 429, 500, 502, 503, 504, 529]);
 
 export class UpstreamError extends Error {
@@ -24,23 +31,29 @@ export class UpstreamError extends Error {
 }
 
 /**
- * One allowed name (ANTHROPIC_API_KEY or ANTHROPIC_WORKSPACE_ID) from the
- * environment, else from that one line of the .env file. No other name is read.
+ * One allowed value (the key or the workspace id) from the environment, else
+ * from the repo's .env file. Each is looked up under its standard name, then
+ * its STEMMA_ alias: environment first for both names, then .env for both.
+ * An empty value counts as unset. No other name is read.
  */
 export function readKey(envPath, env, name = KEY_NAME) {
   if (name !== KEY_NAME && name !== WORKSPACE_NAME) throw new Error(`the gateway does not read ${name}`);
-  if (env[name]) return env[name];
+  const names = [name, ...ALIASES[name]];
+  for (const n of names) if (env[n]) return env[n];
   let text;
   try { text = readFileSync(envPath, 'utf8'); } catch { return null; }
+  const found = {};
   for (const raw of text.split(/\r?\n/)) {
     let s = raw.trim();
     if (s.startsWith('export ')) s = s.slice(7).trimStart();
     const eq = s.indexOf('=');
-    if (eq < 0 || s.slice(0, eq).trim() !== name) continue;
+    const n = eq < 0 ? null : s.slice(0, eq).trim();
+    if (!names.includes(n) || n in found) continue;
     let v = s.slice(eq + 1).trim();
     if (v.length >= 2 && v[0] === v.at(-1) && `'"`.includes(v[0])) v = v.slice(1, -1);
-    return v || null;
+    found[n] = v;
   }
+  for (const n of names) if (found[n]) return found[n];
   return null;
 }
 
@@ -51,7 +64,7 @@ export function redact(text, secrets) {
 }
 
 function errorText(status, payload, secrets) {
-  if (status === 401) return 'The API refused the key (401). Check ANTHROPIC_API_KEY.';
+  if (status === 401) return 'The API refused the key (401). Check ANTHROPIC_API_KEY (or STEMMA_ANTHROPIC_API_KEY).';
   let text;
   try {
     const err = JSON.parse(payload).error ?? {};

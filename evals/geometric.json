@@ -1477,6 +1477,49 @@
      "error": "above the maximum 1"
     }
    ]
+  },
+  {
+   "id": "model-named-set-ink-trap",
+   "category": "model",
+   "request": "From the first live run (11 December 2026): find the outer shoulder notch under a name the model chose, then put the default ink trap on that set.",
+   "calls": [
+    {
+     "tool": "find",
+     "input": {
+      "selector": "n / all >> corner[concave][turnAngle>=100]",
+      "name": "$trap"
+     }
+    },
+    {
+     "tool": "apply",
+     "input": {
+      "treatment": "inkTrap",
+      "target": "$trap",
+      "why": "Ink trap where the outer shoulder joins the stem"
+     }
+    }
+   ],
+   "expect": [
+    {
+     "result": "treatment",
+     "equals": "inkTrap"
+    },
+    {
+     "result": "traps",
+     "equals": 1
+    },
+    {
+     "result": "mode",
+     "equals": "live"
+    },
+    {
+     "nodeCount": "n/Light",
+     "equals": 12
+    },
+    {
+     "undo": "Ink trap where the outer shoulder joins the stem"
+    }
+   ]
   }
  ]
 }

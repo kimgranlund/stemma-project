@@ -2,6 +2,7 @@
 // uses. Every tool has a spelling here, so a transcript is a replayable script.
 //
 //   find glyphs(all) / masters(all) >> corner[concave][turnAngle>=80]
+//   find n / all >> corner[concave] --as $traps      (names the result set)
 //   inspect $c1
 //   edit insertNode segment=s7 at.arc=0.5 -- Add a point in the middle
 //   edit [{"op":"moveNodes","args":{"ids":["n4"],"dx":0,"dy":8}}]
@@ -90,8 +91,11 @@ export async function runCommand(session, line) {
     case 'status':
     case 'context':
       return t.context();
-    case 'find':
-      return t.find(rest);
+    case 'find': {
+      // find <selector> --as $name stores the set under that name, as the model's find({ name }) does.
+      const m = rest.match(/^(.*?)\s+--as\s+(\S+)$/);
+      return m ? t.find(m[1], { name: m[2] }) : t.find(rest);
+    }
     case 'select': {
       const r = await t.find(rest.includes('>>') ? rest : `@current / @current >> ${rest}`, { inPool: false });
       const set = session.state.sets.get(r.handle);
