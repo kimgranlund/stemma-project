@@ -159,7 +159,7 @@ The design and its open questions are in [the model gateway](docs/design/model-g
 
 Every pull request gets a link to try it in the browser, posted as a comment on the pull request, and main is always at https://kimgranlund.github.io/stemma-project/ (pull request N at `.../pr/N/`). `.github/workflows/previews.yml` rebuilds them on every push to main and every pull request event and publishes them with GitHub Pages; it needs Settings > Pages > Source set to **GitHub Actions**.
 
-A preview is the same app with no gateway and no key: the chat replays the recorded run (the four requests above), commands work as usual, and projects saved in a preview stay in that preview's own browser storage. `node scripts/build-preview.mjs --src . --out /tmp/site --scope main` builds one locally and `node scripts/preview-smoke.cjs /tmp/site` checks it in Chromium. Details and limits are in [the model gateway](docs/design/model-gateway.md#static-previews).
+A preview is the same app with no gateway and no key: the chat replays the recorded run (the four requests above), commands work as usual, and projects saved in a preview stay in that preview's own browser storage. `node scripts/build-preview.mjs --src . --out /tmp/site --scope main` builds one locally and `node scripts/preview-smoke.cjs /tmp/site` checks it in Chromium. Details and limits are in [the model gateway](docs/design/model-gateway.md#static-previews). A pull request from a fork gets no preview, and one branched before 11 December 2026 needs a rebase on main for its chat to replay.
 
 ## Corner angles
 
