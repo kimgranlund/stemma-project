@@ -81,11 +81,13 @@ test('send puts the context note ahead of the text in one user message, and keep
   const chat = createChat({ session: s, transport: async function* (m) { requests.push(structuredClone(m)); yield* turns.shift(); } });
   s.canvas.setSelection(['n1', 'n2']);
   assert.equal(await chat.send('move these up', { context: s.selectionContext().note }), true);
-  assert.deepEqual(requests[0][0].content.map((b) => b.type), ['text', 'text']);
-  assert.match(requests[0][0].content[0].text, /^\[Selection when this message was sent\] 2 points in n \/ Light: n\/Light\/n1 n\/Light\/n2\./);
-  assert.equal(requests[0][0].content[1].text, 'move these up');
+  // The note goes just ahead of the request (after the skill catalog, when there is one).
+  const blocks = requests[0][0].content;
+  assert.ok(blocks.every((b) => b.type === 'text'));
+  assert.match(blocks.at(-2).text, /^\[Selection when this message was sent\] 2 points in n \/ Light: n\/Light\/n1 n\/Light\/n2\./);
+  assert.equal(blocks.at(-1).text, 'move these up');
   // Without context the message is plain text, and the earlier note stays as it was sent.
   assert.equal(await chat.send('thanks'), true);
   assert.deepEqual(requests[1][0], requests[0][0]);
-  assert.equal(requests[1][2].content, 'thanks');
+  assert.equal(requests[1][2].content, 'thanks'); // no note: plain text
 });

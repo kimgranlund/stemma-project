@@ -90,7 +90,10 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
     }
     turnPick = settings.pick();
     root.classList.add('busy');
-    const context = session.selectionContext?.()?.note ?? null;
+    const attached = session.selectionContext?.() ?? null;
+    // The log says what went with the message, under it.
+    if (attached) line('attached', `with ${attached.label}`);
+    const context = attached?.note ?? null;
     try { await chat.send(text, { context }); }
     catch (err) { line('error', err.message); }
     finally { root.classList.remove('busy'); reply = null; }

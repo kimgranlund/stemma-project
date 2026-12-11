@@ -23,6 +23,7 @@ The widths, the open rail item and the tab are kept in `localStorage` (`stemma.l
 - **Selection** holds the keys for selecting and editing.
 - **Find** is the command line with its examples and output.
 - **Decisions** lists open proposals and exports with Accept and Reject, and shows their count on the tab.
+- **The composer** holds the message, and above it a chip for the canvas selection ("16 points selected · n / Light") that follows the selection live and goes with the next message; its × leaves the selection out until it changes. Under a sent message the log notes what went with it. The model and effort pickers and Send sit along the bottom.
 - **Changes** lists the session's undo steps, newest first, the chat's tool calls as a script (`chat.script()`), and the step log.
 
 ## Decision cards
@@ -69,3 +70,4 @@ These are in the spec and come in later pull requests:
 - **2026-12-11.** Undo on a decided card undoes only that decision's step, and only while it is the newest undo step. Undoing it from under later edits would undo the wrong thing.
 - **2026-12-11.** The status line (pointer, zoom, render time, messages) moves from the header into the canvas's top-left corner, since the header now holds only the file basics.
 - **2026-12-11.** The left pane opens on Glyphs by default; the glyph and master pickers left the header for the Glyphs pane and the master axis.
+- **2026-12-11.** The canvas selection shows as a removable chip in the composer and is sent with the message, so "these" in a message means what was selected when it was sent (Kim, from the chat screenshot of 11 December).
