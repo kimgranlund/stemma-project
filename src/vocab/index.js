@@ -39,10 +39,32 @@ function singular(s) {
   return s;
 }
 
+// How a label reached a concept. Lower ranks win when a word has several senses.
+const RANK = { id: 0, pref: 1, alt: 2, hidden: 3 };
+const STOP = new Set(['a', 'an', 'the', 'to', 'of', 'in', 'on', 'at', 'and', 'or', 'with', 'for', 'by', 'from', 'please', 'me', 'my', 'it', 'its']);
+
+/** The fields an agent plans calls with, in one compact clause for the glossary. */
+function structured(c) {
+  const parts = [];
+  if (c.status) parts.push(`status ${c.status}`);
+  if (c.unit && c.scheme === 'property') parts.push(`unit ${c.unit}${c.values ? ` (${c.values.join(' | ')})` : ''}`);
+  if (c.of?.length && c.scheme === 'property') parts.push(`of ${c.of.join(', ')}`);
+  if (c.test) parts.push(`test [${c.test}]`);
+  if (c.default && typeof c.default === 'object') {
+    const d = c.default;
+    parts.push(`default ${d.property ?? ''}${d.op ?? ''}${typeof d.value === 'string' ? d.value : d.value}${d.unit ? ' ' + d.unit : ''}${d.setting ? ` (setting ${d.setting})` : ''}`.replace('default  ', 'default '));
+  }
+  if (c.appliesTo?.length) parts.push(`applies to ${c.appliesTo.join(', ')}`);
+  if (c.params) parts.push(`params ${Object.entries(c.params).map(([k, v]) => `${k}=${v.default}`).join(', ')}`);
+  return parts.length ? ` [${parts.join('; ')}]` : '';
+}
+
 /** Build a vocabulary object from scheme records. Exported so tests and the validator can build from other inputs. */
 export function buildVocabulary(schemeList) {
   const concepts = new Map();
-  const labels = new Map(); // normalised label -> concept id
+  // normalised label -> senses [{ id, scheme, via }]. A word may have one sense per scheme:
+  // "serif" is the serif treatment (by id) and the serif anatomy part (by label).
+  const labels = new Map();
   const collisions = [];
   for (const scheme of schemeList) {
     for (const c of scheme.concepts) {
@@ -50,20 +72,24 @@ export function buildVocabulary(schemeList) {
       concepts.set(c.id, { broader: [], related: [], altLabel: [], hiddenLabel: [], ...c, scheme: scheme.id });
     }
   }
-  const addLabel = (label, id, kind) => {
+  const addLabel = (label, c, via) => {
     const key = normalizeLabel(label);
     if (!key) return;
-    const prev = labels.get(key);
-    if (prev && prev !== id) collisions.push({ kind: 'duplicateLabel', label, ids: [prev, id], labelKind: kind });
-    else labels.set(key, id);
+    if (!labels.has(key)) labels.set(key, []);
+    const senses = labels.get(key);
+    const same = senses.find((x) => x.id === c.id);
+    if (same) { if (RANK[via] < RANK[same.via]) same.via = via; return; }
+    // Within one scheme a word has one meaning; across schemes it may have several.
+    const clash = senses.find((x) => x.scheme === c.scheme && x.via !== 'id' && via !== 'id');
+    if (clash) collisions.push({ kind: 'duplicateLabel', label, ids: [clash.id, c.id], scheme: c.scheme, labelKind: via });
+    senses.push({ id: c.id, scheme: c.scheme, via });
   };
   for (const c of concepts.values()) {
-    addLabel(c.prefLabel, c.id, 'pref');
-    for (const l of c.altLabel) addLabel(l, c.id, 'alt');
-    for (const l of c.hiddenLabel) addLabel(l, c.id, 'hidden');
+    addLabel(c.id, c, 'id'); // ids always resolve to themselves, ahead of any label
+    addLabel(c.prefLabel, c, 'pref');
+    for (const l of c.altLabel) addLabel(l, c, 'alt');
+    for (const l of c.hiddenLabel) addLabel(l, c, 'hidden');
   }
-  // Ids resolve to themselves too (camelCase ids are what tools and code use).
-  for (const id of concepts.keys()) if (!labels.has(normalizeLabel(id))) labels.set(normalizeLabel(id), id);
 
   const narrower = new Map();
   for (const c of concepts.values()) for (const b of c.broader) {
@@ -72,20 +98,107 @@ export function buildVocabulary(schemeList) {
   }
 
   const unknown = [];
+  const ambiguous = [];
+
+  const isA = (id, ancestor) => {
+    const seen = new Set();
+    const up = (x) => {
+      if (x === ancestor) return true;
+      if (seen.has(x)) return false;
+      seen.add(x);
+      return (concepts.get(x)?.broader ?? []).some(up);
+    };
+    return up(id);
+  };
+
+  /** The senses stored under a key, trying the word as given, then singular forms. */
+  const lookup = (key) => labels.get(key) ?? labels.get(singular(key)) ?? labels.get(key.split(' ').map(singular).join(' ')) ?? [];
+
+  /**
+   * Rank the senses of a word. `expect` narrows them: a scheme id, a concept id
+   * (its branch), or a list of either in order of preference.
+   */
+  const rankSenses = (term, expect) => {
+    let senses = lookup(normalizeLabel(term));
+    const wants = expect == null ? null : [expect].flat();
+    const fit = (s) => wants.findIndex((w) => s.scheme === w || isA(s.id, w));
+    if (wants) senses = senses.filter((s) => fit(s) >= 0);
+    return senses
+      .map((s) => ({ ...s, rank: RANK[s.via], pref: wants ? fit(s) : 0, prefLabel: concepts.get(s.id).prefLabel }))
+      .sort((a, b) => a.rank - b.rank || a.pref - b.pref);
+  };
 
   const vocab = {
     concepts,
     collisions,
     unknown,
+    ambiguous,
     get: (id) => concepts.get(id) ?? null,
 
-    /** Resolve a word or phrase to a concept id, or null (and queue it for review). */
-    resolve(term, { log = true } = {}) {
-      const key = normalizeLabel(term);
-      const hit = labels.get(key) ?? labels.get(singular(key)) ?? labels.get(key.split(' ').map(singular).join(' '));
-      if (hit) return hit;
-      if (log && !unknown.includes(term)) unknown.push(term);
-      return null;
+    /**
+     * Resolve a word or phrase to a concept id, or null. Unknown words are queued
+     * for review; a word with two equally good senses is never guessed: it returns
+     * null and is recorded in `ambiguous`, and `senses()` lists the candidates.
+     * opts.expect picks the sense: resolve('serif', { expect: 'anatomy' }).
+     */
+    resolve(term, { log = true, expect } = {}) {
+      const ranked = rankSenses(term, expect);
+      if (!ranked.length) {
+        if (log && expect == null && !unknown.includes(term)) unknown.push(term);
+        return null;
+      }
+      const [best, next] = ranked;
+      if (next && next.rank === best.rank && next.pref === best.pref) {
+        if (log && !ambiguous.some((a) => a.term === term)) ambiguous.push({ term, candidates: ranked.map((s) => s.id) });
+        return null;
+      }
+      return best.id;
+    },
+
+    /** Every sense of a word, best first: [{ id, scheme, via, prefLabel }]. */
+    senses(term, { expect } = {}) {
+      return rankSenses(term, expect).map(({ id, scheme, via, prefLabel }) => ({ id, scheme, via, prefLabel }));
+    },
+
+    /**
+     * Find the known terms in a sentence, longest phrase first: "add ink-bleed wells
+     * to sharp inside corners" -> inkTrap, sharp, concaveCorner. Words that match
+     * nothing come back in `leftover` (common function words are dropped).
+     */
+    scan(text, { expect, maxWords = 5 } = {}) {
+      const words = String(text).split(/\s+/).map(normalizeLabel).filter(Boolean);
+      const terms = [], leftover = [];
+      for (let i = 0; i < words.length;) {
+        let hit = null;
+        for (let k = Math.min(maxWords, words.length - i); k >= 1 && !hit; k--) {
+          const phrase = words.slice(i, i + k).join(' ');
+          if (k === 1 && STOP.has(phrase)) break;
+          const ranked = rankSenses(phrase, expect);
+          if (!ranked.length) continue;
+          const tie = ranked[1] && ranked[1].rank === ranked[0].rank && ranked[1].pref === ranked[0].pref;
+          hit = { text: phrase, id: tie ? null : ranked[0].id, scheme: tie ? null : ranked[0].scheme, start: i, end: i + k };
+          if (tie) hit.candidates = ranked.map((s) => s.id);
+        }
+        if (hit) { terms.push(hit); i = hit.end; continue; }
+        if (!STOP.has(words[i])) leftover.push(words[i]);
+        i++;
+      }
+      return { terms, leftover };
+    },
+
+    /** The structured record an agent needs to plan a call: labels, definition and every declared field. */
+    describe(id) {
+      const c = concepts.get(id);
+      if (!c) return null;
+      const out = { id, scheme: c.scheme };
+      for (const k of ['prefLabel', 'altLabel', 'notation', 'definition', 'scopeNote', 'excludes', 'broader', 'appliesTo', 'params', 'test', 'default', 'override', 'unit', 'values', 'of', 'stored', 'status', 'kb']) {
+        const v = c[k];
+        if (v == null || (Array.isArray(v) && !v.length)) continue;
+        out[k] = v;
+      }
+      const n = narrower.get(id);
+      if (n?.length) out.narrower = n;
+      return out;
     },
 
     /** Every concept in the branch under id, including id. */
@@ -97,16 +210,7 @@ export function buildVocabulary(schemeList) {
     },
 
     /** Is `id` the concept `ancestor` or under it? */
-    isA(id, ancestor) {
-      const seen = new Set();
-      const up = (x) => {
-        if (x === ancestor) return true;
-        if (seen.has(x)) return false;
-        seen.add(x);
-        return (concepts.get(x)?.broader ?? []).some(up);
-      };
-      return up(id);
-    },
+    isA,
 
     /** The enum values of a scheme: notation where given, else id. */
     enumOf(schemeId) {
@@ -131,7 +235,7 @@ export function buildVocabulary(schemeList) {
           const alts = c.altLabel?.length ? ` (also: ${c.altLabel.join(', ')})` : '';
           const ex = c.excludes ? ` Not: ${c.excludes}.` : '';
           const note = c.scopeNote ? ` ${c.scopeNote}` : '';
-          lines.push(`- ${c.id}: ${c.prefLabel}${alts}. ${c.definition ?? ''}${note}${ex}`.replace(/\.\./g, '.'));
+          lines.push(`- ${c.id}: ${c.prefLabel}${alts}. ${c.definition ?? ''}${note}${ex}${structured(c)}`.replace(/\.\./g, '.'));
         }
       }
       return lines.join('\n');

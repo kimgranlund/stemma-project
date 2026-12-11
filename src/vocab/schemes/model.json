@@ -90,7 +90,6 @@
       "prefLabel": "instance",
       "altLabel": [
         "style",
-        "export",
         "exported style",
         "named instance"
       ],
@@ -104,9 +103,6 @@
     {
       "id": "glyph",
       "prefLabel": "glyph",
-      "altLabel": [
-        "glyphs"
-      ],
       "hiddenLabel": [
         "character",
         "char"
@@ -169,9 +165,7 @@
       "id": "path",
       "prefLabel": "path",
       "altLabel": [
-        "paths",
         "contour",
-        "contours",
         "outline"
       ],
       "hiddenLabel": [
@@ -199,9 +193,6 @@
     {
       "id": "point",
       "prefLabel": "point",
-      "altLabel": [
-        "points"
-      ],
       "definition": "Either a node or a handle.",
       "scopeNote": "Use node or handle when the difference matters.",
       "properties": [
@@ -214,7 +205,6 @@
       "id": "node",
       "prefLabel": "node",
       "altLabel": [
-        "nodes",
         "on-curve point",
         "on-curve",
         "anchor point"
@@ -248,13 +238,10 @@
       "id": "handle",
       "prefLabel": "handle",
       "altLabel": [
-        "handles",
         "BCP",
-        "BCPs",
         "off-curve",
         "off-curve point",
-        "control point",
-        "control points"
+        "control point"
       ],
       "broader": [
         "point"
@@ -269,11 +256,6 @@
     {
       "id": "segment",
       "prefLabel": "segment",
-      "altLabel": [
-        "segments",
-        "curve",
-        "curves"
-      ],
       "definition": "The run between two consecutive nodes; derived, never stored.",
       "scopeNote": "Addressed by the id of the node that ends it: s7 ends at n7.",
       "properties": [
@@ -311,8 +293,7 @@
       "id": "guide",
       "prefLabel": "guide",
       "altLabel": [
-        "guideline",
-        "guidelines"
+        "guideline"
       ],
       "definition": "A line for alignment.",
       "exactMatch": [

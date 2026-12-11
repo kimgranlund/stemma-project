@@ -149,7 +149,6 @@
       "masters": "local",
       "altLabel": [
         "balance",
-        "harmonize handles",
         "even out tension"
       ]
     },
@@ -387,6 +386,27 @@
       ]
     },
     {
+      "id": "export",
+      "prefLabel": "export",
+      "altLabel": [
+        "generate fonts",
+        "export fonts"
+      ],
+      "definition": "Write the font's instances as font files. Always proposed first (alwaysPropose).",
+      "status": "planned",
+      "namespace": "font",
+      "effects": {
+        "structural": false,
+        "readOnly": true,
+        "destructive": false,
+        "idempotent": true
+      },
+      "masters": "all",
+      "kb": [
+        "operation:export-static-font"
+      ]
+    },
+    {
       "id": "addPath",
       "prefLabel": "add path",
       "definition": "Add a path from a list of [x, y, type] points, where type is corner, smooth, tangent, g2, or o for a handle.",
@@ -494,7 +514,6 @@
       },
       "masters": "all",
       "altLabel": [
-        "remove overlaps",
         "merge paths",
         "union",
         "overlap removal"

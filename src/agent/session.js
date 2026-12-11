@@ -161,7 +161,7 @@ export function createSession({ font, pool = null, glyph, master } = {}) {
 
     /** Measures with units, per master. Read-only. */
     measure(prop, ref = '@selection') {
-      const m = measures[vocab.resolve(prop) ?? prop];
+      const m = measures[vocab.resolve(prop, { expect: 'property' }) ?? prop];
       if (!m) throw new Error(`Unknown measure ${prop}. Measures: ${Object.keys(measures).join(', ')}`);
       const ids = resolveIds(ref);
       const per = {};
@@ -377,12 +377,16 @@ export function createSession({ font, pool = null, glyph, master } = {}) {
       const id = vocab.resolve(name);
       if (id) {
         const c = vocab.get(id);
-        if (c.scheme === 'operation') return registry.describe(id);
+        if (c.scheme === 'operation' && registry.has(id)) return registry.describe(id);
+        const other = vocab.senses(name).filter((x) => x.id !== id).map((x) => `${x.id} (${x.scheme})`);
+        const more = other.length ? { otherSenses: other } : {};
         if (treatments[id]) {
-          return { id, scheme: c.scheme, prefLabel: c.prefLabel, altLabel: c.altLabel, definition: c.definition, scopeNote: c.scopeNote, appliesTo: treatments[id].appliesTo, params: treatments[id].params, defaults: treatmentDefaults(s.font, id), modes: ['live (default)', 'bake'], example: `apply('${id}', '$c1', { depth: '0.5stem', shape: 'notch' })` };
+          return { ...vocab.describe(id), appliesTo: treatments[id].appliesTo, params: treatments[id].params, defaults: treatmentDefaults(s.font, id), modes: ['live (default)', 'bake'], example: `apply('${id}', '$c1', { depth: '0.5stem', shape: 'notch' })`, ...more };
         }
-        return { id, scheme: c.scheme, prefLabel: c.prefLabel, altLabel: c.altLabel, definition: c.definition, scopeNote: c.scopeNote, excludes: c.excludes, broader: c.broader };
+        return { ...vocab.describe(id), ...more };
       }
+      const senses = vocab.senses(name);
+      if (senses.length) return { ambiguous: name, senses: senses.map((x) => vocab.describe(x.id)) };
       throw new Error(`Nothing called "${name}". Try describe() for the list.`);
     },
   };

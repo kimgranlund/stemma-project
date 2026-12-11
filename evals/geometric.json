@@ -39,6 +39,52 @@
    ]
   },
   {
+   "id": "select-words-in-element",
+   "category": "select",
+   "request": "Find the sharp inside corners in every glyph and master, written as plain words.",
+   "calls": [
+    "find all / all >> sharp inside corners"
+   ],
+   "expect": [
+    {
+     "result": "count",
+     "equals": 4
+    },
+    {
+     "result": "reading",
+     "matches": "inside corners where the outline turns 85"
+    }
+   ]
+  },
+  {
+   "id": "select-signed-turn",
+   "category": "select",
+   "request": "Find every corner that bends away from the ink, by the sign of its turn.",
+   "calls": [
+    "find all / all >> corner[signedTurn<0]"
+   ],
+   "expect": [
+    {
+     "result": "count",
+     "equals": 6
+    }
+   ]
+  },
+  {
+   "id": "select-turn-is-unsigned",
+   "category": "select",
+   "request": "turnAngle is the size of the turn, so no corner turns less than 0 degrees.",
+   "calls": [
+    "find all / all >> corner[turnAngle<0]"
+   ],
+   "expect": [
+    {
+     "result": "count",
+     "equals": 0
+    }
+   ]
+  },
+  {
    "id": "select-outside-corners-n",
    "category": "select",
    "request": "How many outside corners does n have in Light?",
