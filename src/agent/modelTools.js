@@ -13,6 +13,7 @@
 // tool list it sends upstream, and the page imports it to run the calls.
 
 import { validate } from '../core/schema.js';
+import { EXPORT_FORMATS } from '../store/files.js';
 
 const MAX_RESULT_CHARS = 16000;
 
@@ -234,13 +235,15 @@ function specs(registry) {
     {
       name: 'project',
       effect: 'changes the font',
-      description: 'The project and its files. save: save to the browser (and the linked folder). list: projects saved in this browser. open: open one by name or id (refused when there are unsaved changes: save first, or the person runs open NAME --discard). export: a .stemma.zip, a UFO zip, a .glyphs file or a zipped .glyphspackage; this is always a proposal the person accepts, never written by you. checkpoint: save and snapshot every glyph under a name. checkpoints: list them. restore: put the glyphs back as they were at a checkpoint, as one undo step (a proposal over the review threshold).',
+      description: 'The project and its files. save: save to the browser (and the linked folder). list: projects saved in this browser. open: open one by name or id (refused when there are unsaved changes: save first, or the person runs open NAME --discard). export: a .stemma.zip, a UFO zip, a .glyphs file, a zipped .glyphspackage, or font binaries (otf, ttf: one font per master and instance); this is always a proposal the person accepts, never written by you. checkpoint: save and snapshot every glyph under a name. checkpoints: list them. restore: put the glyphs back as they were at a checkpoint, as one undo step (a proposal over the review threshold).',
       input_schema: {
         type: 'object',
         properties: {
           action: { enum: ['save', 'list', 'open', 'export', 'checkpoint', 'checkpoints', 'restore'] },
           project: str('open: the project name or id.'),
-          format: { enum: ['zip', 'ufo', 'glyphs', 'glyphspackage'], description: 'export: zip (.stemma.zip, default), ufo (designspace and UFOs), glyphs (Glyphs 3 file) or glyphspackage (Glyphs 3 package folder, zipped).' },
+          format: { enum: Object.keys(EXPORT_FORMATS), description: 'export: zip (.stemma.zip, default), ufo (designspace and UFOs), glyphs (Glyphs 3 file), glyphspackage (Glyphs 3 package folder, zipped), otf (CFF fonts) or ttf (TrueType fonts).' },
+          only: str('export otf or ttf: build only this master or instance, by its style name (e.g. "Bold").'),
+          keepOverlaps: { type: 'boolean', description: 'export otf or ttf: keep overlapping contours instead of merging them (default false).' },
           name: str('checkpoint: a name for it. restore: the checkpoint name or id.'),
           why: str('checkpoint: what it marks.'),
         },
@@ -252,7 +255,7 @@ function specs(registry) {
         switch (i.action) {
           case 'list': return 'projects';
           case 'open': return `open ${quote(i.project ?? '')}`.trim();
-          case 'export': return `export ${i.format ?? 'zip'} --propose`;
+          case 'export': return `export ${i.format ?? 'zip'}${i.only ? ` --only ${quote(i.only)}` : ''}${i.keepOverlaps ? ' --keep-overlaps' : ''} --propose`;
           case 'checkpoint': return `checkpoint${i.name ? ` ${quote(i.name)}` : ''}${i.why ? ` -- ${i.why}` : ''}`;
           case 'restore': return `restore ${quote(i.name ?? '')}`.trim();
           default: return i.action;

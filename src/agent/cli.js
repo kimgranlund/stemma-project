@@ -17,7 +17,8 @@
 //   apply inkTrap $c1 depth=30 aperture=20 --bake --propose
 //   save              projects          open Atlas [--discard]          (the browser's project store)
 //   checkpoint "before serifs" -- why      checkpoints      restore "before serifs"
-//   export zip|ufo|glyphs|glyphspackage [--propose]   (a proposal while alwaysPropose lists export; accept $p3 writes the file)
+//   export zip|ufo|glyphs|glyphspackage|otf|ttf [--propose]   (a proposal while alwaysPropose lists export; accept $p3 writes the file)
+//     otf and ttf: [--only STYLE] one master or instance, [--masters] no instances, [--keep-overlaps]
 //   draw K            draw K --replace          draw Q --skeleton '{"case":"upper",...}' -- Draw Q
 
 import { registry } from '../ops/index.js';
@@ -215,7 +216,11 @@ export async function runCommand(session, line) {
     case 'export': {
       const toks = tokenize(rest);
       const propose = toks.includes('--propose');
-      return files(session).export({ format: toks.find((x) => !x.startsWith('--')) ?? 'zip', propose });
+      const at = toks.indexOf('--only');
+      const only = at >= 0 ? toks[at + 1] : null;
+      if (at >= 0 && (!only || only.startsWith('--'))) throw new Error('export: --only needs a master or instance name, as in: export otf --only Bold');
+      const format = toks.find((x, i) => !x.startsWith('--') && (at < 0 || i !== at + 1)) ?? 'zip';
+      return files(session).export({ format, propose, only, masters: toks.includes('--masters'), keepOverlaps: toks.includes('--keep-overlaps') });
     }
     case 'words': {
       // The unknown-word queue: open words by default, every word with "words all".

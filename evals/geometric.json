@@ -2855,6 +2855,38 @@
    ]
   },
   {
+   "id": "project-export-otf-proposes",
+   "category": "project",
+   "request": "Make OpenType fonts of the Bold master.",
+   "calls": [
+    {
+     "tool": "project",
+     "input": {
+      "action": "export",
+      "format": "otf",
+      "only": "Bold"
+     }
+    }
+   ],
+   "expect": [
+    {
+     "result": "proposal",
+     "matches": "^\\$p\\d+$"
+    },
+    {
+     "result": "reason",
+     "equals": "export always asks for review"
+    },
+    {
+     "result": "format",
+     "equals": "otf"
+    },
+    {
+     "unchanged": true
+    }
+   ]
+  },
+  {
    "id": "select-counter-side-of-arch",
    "category": "select",
    "glyph": "n",

@@ -62,7 +62,50 @@ test('export is a proposal while alwaysPropose lists it; accept writes the file'
   await run(`reject ${z.proposal}`);
   assert.equal(session.state.exports.size, 0);
   assert.equal(downloads.length, 1);
-  await assert.rejects(run('export otf'), /unknown format "otf"/);
+  await assert.rejects(run('export woff2'), /unknown format "woff2"/);
+});
+
+test('font binaries: export otf and ttf propose the fonts they will build; accept writes them, with the options proposed', async () => {
+  const { session, run, downloads } = setup();
+  const p = await run('export otf');
+  assert.match(p.proposal, /^\$p\d+$/);
+  assert.deepEqual(p.fonts, ['Light', 'Bold']);
+  assert.equal(downloads.length, 0, 'nothing is written by proposing');
+  assert.throws(() => session.tools.commit(p.proposal), /person accepts it/);
+  const a = await run(`accept ${p.proposal}`);
+  assert.match(a.exported, /-otf\.zip$/);
+  assert.equal(a.fonts.length, 2);
+  const tree = await unzipTree(downloads[0].bytes);
+  const names = [...tree.keys()].map((n) => n.split('/').pop()).sort();
+  assert.deepEqual(names, ['StemmaTest-Bold.otf', 'StemmaTest-Light.otf']);
+  for (const [, bytes] of tree) assert.equal(new DataView(bytes.buffer, bytes.byteOffset).getUint32(0), 0x4f54544f, 'OTTO');
+
+  // --only travels with the proposal: accepting it builds the one font, unzipped.
+  const q = await run('export ttf --only bold --keep-overlaps');
+  assert.deepEqual(q.fonts, ['Bold']);
+  assert.equal(q.keepOverlaps, true);
+  const b = await run(`accept ${q.proposal}`);
+  assert.equal(b.exported, 'StemmaTest-Bold.ttf');
+  const bytes = downloads[1].bytes;
+  assert.equal(new DataView(bytes.buffer, bytes.byteOffset).getUint32(0), 0x00010000);
+  assert.ok(b.written.some((n) => /kept/.test(n)), 'the overlap note says they were kept');
+  await assert.rejects(run('export otf --only Heavy'), /no master or instance named "Heavy"/);
+  await assert.rejects(run('export otf --only'), /--only needs/);
+});
+
+test('font binaries: the agent project tool proposes an otf export and its CLI line replays to the same proposal', async () => {
+  const { session, run, downloads } = setup();
+  const tools = createModelTools(registry);
+  const project = tools.definitions().find((t) => t.name === 'project');
+  assert.ok(project.input_schema.properties.format.enum.includes('otf'));
+  assert.ok(project.input_schema.properties.format.enum.includes('ttf'));
+  const r = JSON.parse((await tools.dispatch(session, 'project', { action: 'export', format: 'otf', only: 'Light' })).content);
+  assert.deepEqual(r.fonts, ['Light']);
+  assert.equal(downloads.length, 0);
+  const line = tools.cliLine('project', { action: 'export', format: 'otf', only: 'Light' });
+  assert.equal(line, 'export otf --only Light --propose');
+  const again = await run(line);
+  assert.deepEqual(again.fonts, r.fonts);
 });
 
 test('export writes directly when export is taken off alwaysPropose, or from the header', async () => {
