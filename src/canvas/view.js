@@ -6,6 +6,8 @@ export function createView({ zoom = 0.6, tx = 100, ty = 600 } = {}) {
   const v = { zoom, tx, ty };
   return {
     get zoom() { return v.zoom; },
+    get tx() { return v.tx; },
+    get ty() { return v.ty; },
     get matrix() { return `matrix(${v.zoom}, 0, 0, ${-v.zoom}, ${v.tx}, ${v.ty})`; },
     toScreen(x, y) { return { x: x * v.zoom + v.tx, y: -y * v.zoom + v.ty }; },
     toModel(sx, sy) { return { x: (sx - v.tx) / v.zoom, y: -(sy - v.ty) / v.zoom }; },
