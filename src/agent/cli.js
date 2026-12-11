@@ -146,8 +146,9 @@ export async function runCommand(session, line) {
     case 'commit': {
       const tokens = tokenize(rest);
       const id = tokens[0]?.startsWith('$') ? tokens.shift() : undefined;
-      // An export is accepted by the person, here or with the Accept button: the file is written.
-      if (id && session.state.exports.has(id)) return files(session).accept(id);
+      // An export is accepted by the person, here ("accept", never the model's "commit" spelling) or with the
+      // Accept button: the file is written. "commit $p3" on an export is refused, so a replayed transcript never exports.
+      if (cmd === 'accept' && id && session.state.exports.has(id)) return files(session).accept(id);
       const flags = tokens;
       const opts = {};
       for (let i = 0; i < flags.length; i++) if (flags[i] === '--glyphs') opts.glyphs = flags[++i].split(',');

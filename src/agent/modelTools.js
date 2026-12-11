@@ -196,7 +196,7 @@ function specs(registry) {
         ...(i.reject ? { reject: true } : {}), ...(i.glyphs ? { glyphs: i.glyphs } : {}), ...(i.exceptGlyphs ? { exceptGlyphs: i.exceptGlyphs } : {}),
       }),
       cli: (i) => i.reject ? `reject${i.proposal ? ` ${i.proposal}` : ''}`
-        : ['accept', i.proposal ?? '', i.glyphs ? `--glyphs ${i.glyphs.join(',')}` : '', i.exceptGlyphs ? `--except ${i.exceptGlyphs.join(',')}` : ''].filter(Boolean).join(' '),
+        : ['commit', i.proposal ?? '', i.glyphs ? `--glyphs ${i.glyphs.join(',')}` : '', i.exceptGlyphs ? `--except ${i.exceptGlyphs.join(',')}` : ''].filter(Boolean).join(' '),
     },
     {
       name: 'history',
@@ -222,13 +222,12 @@ function specs(registry) {
     {
       name: 'project',
       effect: 'changes the font',
-      description: 'The project and its files. save: save to the browser (and the linked folder). list: projects saved in this browser. open: open one by name or id (refused with unsaved changes unless discard is true). export: a .stemma.zip, a UFO zip or a .glyphs file; this is always a proposal the person accepts, never written by you. checkpoint: save and snapshot every glyph under a name. checkpoints: list them. restore: put the glyphs back as they were at a checkpoint, as one undo step (a proposal over the review threshold).',
+      description: 'The project and its files. save: save to the browser (and the linked folder). list: projects saved in this browser. open: open one by name or id (refused when there are unsaved changes: save first, or the person runs open NAME --discard). export: a .stemma.zip, a UFO zip or a .glyphs file; this is always a proposal the person accepts, never written by you. checkpoint: save and snapshot every glyph under a name. checkpoints: list them. restore: put the glyphs back as they were at a checkpoint, as one undo step (a proposal over the review threshold).',
       input_schema: {
         type: 'object',
         properties: {
           action: { enum: ['save', 'list', 'open', 'export', 'checkpoint', 'checkpoints', 'restore'] },
           project: str('open: the project name or id.'),
-          discard: { type: 'boolean', description: 'open: drop unsaved changes. Only when the person said so.' },
           format: { enum: ['zip', 'ufo', 'glyphs'], description: 'export: zip (.stemma.zip, default), ufo (designspace and UFOs) or glyphs (Glyphs 3).' },
           name: str('checkpoint: a name for it. restore: the checkpoint name or id.'),
           why: str('checkpoint: what it marks.'),
@@ -240,7 +239,7 @@ function specs(registry) {
       cli: (i) => {
         switch (i.action) {
           case 'list': return 'projects';
-          case 'open': return `open ${quote(i.project ?? '')}${i.discard ? ' --discard' : ''}`.trim();
+          case 'open': return `open ${quote(i.project ?? '')}`.trim();
           case 'export': return `export ${i.format ?? 'zip'} --propose`;
           case 'checkpoint': return `checkpoint${i.name ? ` ${quote(i.name)}` : ''}${i.why ? ` -- ${i.why}` : ''}`;
           case 'restore': return `restore ${quote(i.name ?? '')}`.trim();

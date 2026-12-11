@@ -81,11 +81,28 @@ test('the model tool spells every project action as a CLI line', async () => {
   const tools = createModelTools(registry);
   assert.equal(tools.cliLine('project', { action: 'save' }), 'save');
   assert.equal(tools.cliLine('project', { action: 'list' }), 'projects');
-  assert.equal(tools.cliLine('project', { action: 'open', project: 'My Font', discard: true }), 'open "My Font" --discard');
+  assert.equal(tools.cliLine('project', { action: 'open', project: 'My Font' }), 'open "My Font"');
+  assert.equal(tools.cliLine('commit', { proposal: '$p3' }), 'commit $p3');
   assert.equal(tools.cliLine('project', { action: 'export', format: 'glyphs' }), 'export glyphs --propose');
   const { session, downloads } = setup();
   const r = JSON.parse((await tools.dispatch(session, 'project', { action: 'export', format: 'zip' })).content);
   assert.ok(r.proposal, 'a model export is always a proposal');
+  assert.equal(downloads.length, 0);
+  // Dropping unsaved changes is the person's step: the model cannot pass discard.
+  await runCommand(session, 'save');
+  await runCommand(session, 'edit moveNodes ids=n2 dx=5 dy=0');
+  const name = (await runCommand(session, 'projects'))[0].name;
+  const d = await tools.dispatch(session, 'project', { action: 'open', project: name, discard: true });
+  assert.equal(d.isError, true, 'discard is not in the tool schema');
+  await assert.rejects(session.tools.project({ action: 'open', project: name, discard: true }), /ask the person to run "open .* --discard"/);
+  const o = await tools.dispatch(session, 'project', { action: 'open', project: name });
+  assert.match(o.content, /unsaved changes/);
+  assert.equal(session.state.undoStack.length, 1, 'nothing was dropped');
+  // The model's commit of an export is spelled "commit", which never writes a file, so a replay cannot export.
+  const ex = JSON.parse((await tools.dispatch(session, 'project', { action: 'export', format: 'zip' })).content);
+  const c = await tools.dispatch(session, 'commit', { proposal: ex.proposal });
+  assert.equal(c.isError, true);
+  await assert.rejects(runCommand(session, c.cli), /person accepts it/);
   assert.equal(downloads.length, 0);
   const noFiles = createSession({ font: createSampleFont() });
   const e = await tools.dispatch(noFiles, 'project', { action: 'save' });
