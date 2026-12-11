@@ -15,6 +15,7 @@ import { parseXML, elements, firstElement, sourceOf, attrString, formatNumber } 
 import { parsePlist, writePlist, num } from './plist.js';
 import { readGlif, writeGlif, glyphFileName } from './glif.js';
 import { join, dirname, basename, safeName, toText } from './paths.js';
+import { guessCategory } from '../core/unicode.js';
 
 export const MASTER_ID_KEY = 'com.stemma.masterId';
 const AXIS_NAMES = { wght: 'Weight', wdth: 'Width', opsz: 'Optical size', ital: 'Italic', slnt: 'Slant' };
@@ -238,17 +239,6 @@ function mapToDesign(axis, value) {
     if (value <= x1) return y0 + ((value - x0) / (x1 - x0)) * (y1 - y0);
   }
   return maps[maps.length - 1][1];
-}
-
-function guessCategory(unicodes) {
-  const ch = unicodes?.length ? String.fromCodePoint(unicodes[0]) : '';
-  if (/\p{Lu}/u.test(ch)) return { category: 'Letter', case: 'upper' };
-  if (/\p{Ll}/u.test(ch)) return { category: 'Letter', case: 'lower' };
-  if (/\p{L}/u.test(ch)) return { category: 'Letter' };
-  if (/\p{N}/u.test(ch)) return { category: 'Number' };
-  if (/\p{P}/u.test(ch)) return { category: 'Punctuation' };
-  if (/\p{S}/u.test(ch)) return { category: 'Symbol' };
-  return {};
 }
 
 const pick = (o, keys) => Object.fromEntries(keys.filter((k) => o[k] != null).map((k) => [k, o[k]]));

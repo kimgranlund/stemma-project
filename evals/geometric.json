@@ -1520,6 +1520,347 @@
      "undo": "Ink trap where the outer shoulder joins the stem"
     }
    ]
+  },
+  {
+   "id": "glyph-create-letter",
+   "category": "glyph",
+   "request": "Create the letter K.",
+   "calls": [
+    "edit createGlyph char=K -- Create the letter K"
+   ],
+   "expect": [
+    {
+     "glyph": "K",
+     "unicodes": [
+      75
+     ],
+     "category": "Letter",
+     "case": "upper",
+     "masters": 2,
+     "inView": true
+    },
+    {
+     "metrics": "K/Light",
+     "width": 600,
+     "left": null
+    },
+    {
+     "metrics": "K/Bold",
+     "width": 600
+    },
+    {
+     "undo": "Create the letter K"
+    },
+    {
+     "result": "created",
+     "equals": [
+      "K"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "model-create-accented",
+   "category": "model",
+   "request": "Make a glyph for \u00c1.",
+   "calls": [
+    {
+     "tool": "edit",
+     "input": {
+      "steps": [
+       {
+        "op": "createGlyph",
+        "args": {
+         "char": "\u00c1"
+        }
+       }
+      ],
+      "why": "New Aacute"
+     }
+    }
+   ],
+   "expect": [
+    {
+     "glyph": "Aacute",
+     "unicodes": [
+      193
+     ],
+     "case": "upper"
+    },
+    {
+     "result": "created",
+     "equals": [
+      "Aacute"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "glyph-create-and-draw",
+   "category": "glyph",
+   "request": "Create an I and draw its stem in both masters, 60 units from each side, in one step.",
+   "calls": [
+    "edit [{\"op\":\"createGlyph\",\"args\":{\"char\":\"I\"}},{\"op\":\"addPath\",\"master\":\"Light\",\"args\":{\"points\":[[0,0],[40,0],[40,700],[0,700]]}},{\"op\":\"addPath\",\"master\":\"Bold\",\"args\":{\"points\":[[0,0],[110,0],[110,700],[0,700]]}},{\"op\":\"setSidebearings\",\"master\":\"Light\",\"args\":{\"left\":60,\"right\":60}},{\"op\":\"setSidebearings\",\"master\":\"Bold\",\"args\":{\"left\":60,\"right\":60}}] -- Draw I"
+   ],
+   "expect": [
+    {
+     "glyph": "I",
+     "unicodes": [
+      73
+     ],
+     "inView": true
+    },
+    {
+     "pathCount": "I/Light",
+     "equals": 1
+    },
+    {
+     "metrics": "I/Light",
+     "width": 160,
+     "left": 60,
+     "right": 60
+    },
+    {
+     "metrics": "I/Bold",
+     "width": 230,
+     "left": 60,
+     "right": 60
+    },
+    {
+     "compatible": true
+    },
+    {
+     "undoDepth": 1
+    }
+   ]
+  },
+  {
+   "id": "glyph-rename-keeps-order",
+   "category": "glyph",
+   "request": "Rename o to o.alt.",
+   "calls": [
+    "edit renameGlyph name=o to=o.alt -- Rename o"
+   ],
+   "expect": [
+    {
+     "glyph": "o",
+     "exists": false
+    },
+    {
+     "glyph": "o.alt",
+     "unicodes": [
+      111
+     ],
+     "before": "v"
+    },
+    {
+     "result": "renamed.o",
+     "equals": "o.alt"
+    }
+   ]
+  },
+  {
+   "id": "glyph-delete",
+   "category": "glyph",
+   "request": "Delete the v.",
+   "calls": [
+    "edit deleteGlyph name=v -- Delete v"
+   ],
+   "expect": [
+    {
+     "glyph": "v",
+     "exists": false
+    },
+    {
+     "undo": "Delete v"
+    }
+   ]
+  },
+  {
+   "id": "glyph-delete-undo",
+   "category": "glyph",
+   "request": "Delete the v, then undo.",
+   "calls": [
+    "edit deleteGlyph name=v -- Delete v",
+    "undo"
+   ],
+   "expect": [
+    {
+     "glyph": "v",
+     "exists": true
+    },
+    {
+     "glyph": "o",
+     "before": "v"
+    },
+    {
+     "unchanged": true,
+     "glyph": "v"
+    }
+   ]
+  },
+  {
+   "id": "glyph-undo-create",
+   "category": "glyph",
+   "request": "Create K, then undo it.",
+   "calls": [
+    "edit createGlyph char=K -- New K",
+    "undo"
+   ],
+   "expect": [
+    {
+     "glyph": "K",
+     "exists": false
+    },
+    {
+     "glyph": "n",
+     "inView": true
+    }
+   ]
+  },
+  {
+   "id": "glyph-set-unicodes",
+   "category": "glyph",
+   "request": "Give the n the code points U+006E and U+0272.",
+   "calls": [
+    "edit setUnicodes name=n unicodes=U+006E,U+0272 -- Unicodes for n"
+   ],
+   "expect": [
+    {
+     "glyph": "n",
+     "unicodes": [
+      110,
+      626
+     ]
+    }
+   ]
+  },
+  {
+   "id": "glyph-create-exists",
+   "category": "teaching",
+   "request": "Create an n (there already is one).",
+   "calls": [
+    "edit createGlyph char=n"
+   ],
+   "expect": [
+    {
+     "error": "n already exists"
+    }
+   ]
+  },
+  {
+   "id": "metrics-set-width",
+   "category": "metrics",
+   "request": "Make the n 620 wide in Light.",
+   "calls": [
+    "edit setWidth width=620 -- Wider n"
+   ],
+   "expect": [
+    {
+     "metrics": "n/Light",
+     "width": 620,
+     "left": 80,
+     "right": 140
+    },
+    {
+     "metrics": "n/Bold",
+     "width": 600
+    },
+    {
+     "undo": "Wider n"
+    }
+   ]
+  },
+  {
+   "id": "metrics-set-both-sidebearings",
+   "category": "metrics",
+   "request": "Set the n's sidebearings to 60 and 70 in Light.",
+   "calls": [
+    "edit setSidebearings left=60 right=70 -- Space n"
+   ],
+   "expect": [
+    {
+     "metrics": "n/Light",
+     "width": 530,
+     "left": 60,
+     "right": 70
+    },
+    {
+     "point": "n/Light/n2",
+     "x": 60,
+     "y": 0
+    },
+    {
+     "metrics": "n/Bold",
+     "left": 50,
+     "right": 90
+    }
+   ]
+  },
+  {
+   "id": "metrics-left-keeps-right",
+   "category": "metrics",
+   "request": "Left sidebearing of the o to 70; keep the right one.",
+   "glyph": "o",
+   "calls": [
+    "edit setSidebearings left=70 -- Looser left side"
+   ],
+   "expect": [
+    {
+     "metrics": "o/Light",
+     "left": 70,
+     "right": 50,
+     "width": 580
+    }
+   ]
+  },
+  {
+   "id": "metrics-curve-extrema",
+   "category": "metrics",
+   "request": "The o's sidebearings count its curve extremes, not its handles.",
+   "glyph": "o",
+   "calls": [
+    "status"
+   ],
+   "expect": [
+    {
+     "metrics": "o/Bold",
+     "left": 40,
+     "right": 40,
+     "width": 600
+    }
+   ]
+  },
+  {
+   "id": "metrics-empty-glyph",
+   "category": "teaching",
+   "request": "Create K and set its sidebearings before drawing anything.",
+   "calls": [
+    "edit [{\"op\":\"createGlyph\",\"args\":{\"char\":\"K\"}},{\"op\":\"setSidebearings\",\"args\":{\"left\":50}}]"
+   ],
+   "expect": [
+    {
+     "error": "draws nothing"
+    }
+   ]
+  },
+  {
+   "id": "vocab-new-glyph",
+   "category": "vocab",
+   "request": "What does 'add a glyph' do?",
+   "calls": [
+    "help add a glyph"
+   ],
+   "expect": [
+    {
+     "result": "name",
+     "equals": "createGlyph"
+    },
+    {
+     "result": "scope",
+     "equals": "font"
+    }
+   ]
   }
  ]
 }

@@ -24,6 +24,10 @@ test('eval assertions fail when the calls do the wrong thing', async () => {
     { ...byId['node-move-alone'], calls: ['edit moveNodes ids=n7 dx=0 dy=10'] },
     { ...byId['error-unknown-op'], calls: ['edit nudge ids=n2 dx=1 dy=0'] },
     { ...byId['model-edit-middle'], calls: [{ tool: 'edit', input: { steps: [{ op: 'insertNode', args: { segment: 's7', at: { t: 0.5 } } }], why: 'Add a point' } }] },
+    { ...byId['glyph-create-letter'], calls: ['edit createGlyph char=k -- Create the letter K'] },
+    { ...byId['glyph-rename-keeps-order'], calls: ['edit [{"op":"deleteGlyph","args":{"name":"o"}},{"op":"createGlyph","args":{"name":"o.alt","unicodes":[111]}}] -- Rename o'] },
+    { ...byId['metrics-set-both-sidebearings'], calls: ['edit setSidebearings left=60 -- Space n'] },
+    { ...byId['glyph-create-and-draw'], calls: [byId['glyph-create-and-draw'].calls[0].replace('"master":"Bold",', '"master":"Light",')] },
     { ...byId['model-bad-call-teaches'], calls: [{ tool: 'edit', input: { steps: [{ op: 'insertNode', args: { segment: 's7', at: { t: 0.9 } } }], why: 'Add a point' } }] },
   ];
   for (const c of wrong) assert.equal((await runCase(c)).pass, false, `${c.id} should fail with the wrong calls`);

@@ -7,6 +7,8 @@ import { register as handle } from './handle.js';
 import { register as segment } from './segment.js';
 import { register as path } from './path.js';
 import { register as treatment } from './treatment.js';
+import { register as glyph } from './glyph.js';
+import { register as metrics } from './metrics.js';
 
 export function registerAll(reg) {
   node(reg);
@@ -14,6 +16,8 @@ export function registerAll(reg) {
   segment(reg);
   path(reg);
   treatment(reg);
+  glyph(reg);
+  metrics(reg);
   return reg;
 }
 

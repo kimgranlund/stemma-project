@@ -30,6 +30,8 @@ export class OperationError extends Error {
  *     args: JSON Schema,
  *     effects: { structural, readOnly, destructive, idempotent },
  *     masters: 'all' | 'local'      // default master scope when masters exist
+ *     scope: 'layer' | 'font'        // a font operation adds, renames or removes glyphs
+
  *     example: { ...args },
  *     run(draft, args, ctx)          // mutates a draft copy of the layer; ctx.warn(code, message, ids)
  *   }
@@ -46,22 +48,41 @@ export function createRegistry() {
       args: { type: 'object', properties: {} },
       effects: { structural: false, readOnly: false, destructive: false, idempotent: false },
       masters: 'local',
+      scope: 'layer',
       ...def,
     };
     full.effects = { structural: false, readOnly: false, destructive: false, idempotent: false, ...def.effects };
-    // The callable operation: (layer, args) => result.
-    full.fn = (layer, args = {}) => {
+    const check = (args) => {
       const problems = validate(full.args, args);
       if (problems.length) throw new OperationError(full.name, problems, full.example);
-      const draft = clone(layer);
-      const warnings = [];
-      const ctx = {
-        warn(code, message, ids = []) { warnings.push({ code, message, ids, op: full.name }); },
-        fail(message) { throw new OperationError(full.name, [message], full.example); },
-      };
-      const info = full.run(draft, args, ctx) ?? {};
-      return { layer: draft, undo: { op: full.name, args, before: layer }, warnings, info };
     };
+    const makeCtx = (warnings, env) => ({
+      env: env ?? {},
+      warn(code, message, ids = []) { warnings.push({ code, message, ids, op: full.name }); },
+      fail(message) { throw new OperationError(full.name, [message], full.example); },
+    });
+    if (full.scope === 'font') {
+      // A font operation: (font, args, env) => { font, undo, warnings, info }. It runs on a
+      // copy whose glyphs map is new, so it may add, replace or remove glyphs; it must
+      // replace a glyph object rather than change it in place.
+      full.fn = (font, args = {}, env) => {
+        check(args);
+        const draft = { ...font, glyphs: { ...font.glyphs } };
+        const warnings = [];
+        const info = full.run(draft, args, makeCtx(warnings, env)) ?? {};
+        return { font: draft, undo: { op: full.name, args, before: font }, warnings, info };
+      };
+    } else {
+      // The callable operation: (layer, args, env) => result. env carries read-only
+      // context such as the font, for operations that need other glyphs.
+      full.fn = (layer, args = {}, env) => {
+        check(args);
+        const draft = clone(layer);
+        const warnings = [];
+        const info = full.run(draft, args, makeCtx(warnings, env)) ?? {};
+        return { layer: draft, undo: { op: full.name, args, before: layer }, warnings, info };
+      };
+    }
     defs.set(def.name, full);
     return full.fn;
   }
@@ -78,19 +99,19 @@ export function createRegistry() {
     return def;
   }
 
-  /** Apply one step { op, args } to a layer. */
-  function apply(layer, step) {
-    return get(step.op).fn(layer, step.args ?? {});
+  /** Apply one step { op, args } to a layer (or, for a font operation, to a font). */
+  function apply(target, step, env) {
+    return get(step.op).fn(target, step.args ?? {}, env);
   }
 
   function list() {
-    return [...defs.values()].map(({ name, namespace, summary, effects, masters }) => ({ name, namespace, summary, effects, masters }));
+    return [...defs.values()].map(({ name, namespace, summary, effects, masters, scope }) => ({ name, namespace, summary, effects, masters, scope }));
   }
 
   /** Tool-style description for the agent: name, summary, JSON Schema, effects, example. */
   function describe(name) {
     const d = get(name);
-    return { name: d.name, namespace: d.namespace, summary: d.summary, args: d.args, effects: d.effects, masters: d.masters, example: d.example };
+    return { name: d.name, namespace: d.namespace, scope: d.scope, summary: d.summary, args: d.args, effects: d.effects, masters: d.masters, example: d.example };
   }
 
   return { define, apply, list, describe, get, has: (n) => defs.has(n), names: () => [...defs.keys()] };

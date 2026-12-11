@@ -216,6 +216,7 @@ function setupCli() {
 
 session.subscribe((why) => {
   if (why === 'glyph' || why === 'master') fillPickers();
+  if (why === 'glyph') requestAnimationFrame(fit); // a glyph the agent created, renamed or deleted
   if (why === 'mode') $('all-masters').checked = session.state.allMasters;
   if (why !== 'preview') { renderInfo(); renderProposals(); renderLog(); }
   if (why === 'preview' && session.state.selection.size === 1) renderInfo();

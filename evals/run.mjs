@@ -17,7 +17,7 @@ import { runCommand } from '../src/agent/cli.js';
 import { registry } from '../src/ops/index.js';
 import { createModelTools } from '../src/agent/modelTools.js';
 import { checkGlyph } from '../src/core/checks.js';
-import { findPoint, findPath, masterById, pathDirection } from '../src/core/model.js';
+import { findPoint, findPath, masterById, pathDirection, layerMetrics } from '../src/core/model.js';
 import { measures } from '../src/measure/index.js';
 
 const here = (p) => fileURLToPath(new URL(p, import.meta.url));
@@ -108,6 +108,31 @@ function assertOne(a, ctx) {
     if ('closed' in a && p.closed !== a.closed) return `${a.path} closed=${p.closed}, expected ${a.closed}`;
     if ('direction' in a && pathDirection(p) !== a.direction) return `${a.path} runs ${pathDirection(p)}, expected ${a.direction}`;
     if ('startsAt' in a && p.points[0].id !== a.startsAt) return `${a.path} starts at ${p.points[0].id}, expected ${a.startsAt}`;
+    return null;
+  }
+  if ('glyph' in a) {
+    // { glyph: 'K', exists, unicodes: [75], category, case, inView, before: 'L' (its place in the glyph order) }
+    const g = font.glyphs[a.glyph];
+    if ('exists' in a && !!g !== a.exists) return `glyph ${a.glyph} ${a.exists ? 'is missing' : 'still exists'}`;
+    if (!g) return 'exists' in a ? null : `glyph ${a.glyph} does not exist`;
+    if ('unicodes' in a && JSON.stringify(g.unicodes) !== JSON.stringify(a.unicodes)) return `${a.glyph} has unicodes ${JSON.stringify(g.unicodes)}, expected ${JSON.stringify(a.unicodes)}`;
+    for (const k of ['category', 'case']) if (k in a && g[k] !== a[k]) return `${a.glyph}.${k} is ${g[k]}, expected ${a[k]}`;
+    if ('masters' in a && Object.keys(g.layers).length !== a.masters) return `${a.glyph} has ${Object.keys(g.layers).length} layers, expected ${a.masters}`;
+    if ('inView' in a && (session.state.glyph === a.glyph) !== a.inView) return `glyph in view is ${session.state.glyph}`;
+    if ('before' in a) {
+      const order = Object.keys(font.glyphs);
+      if (order.indexOf(a.glyph) + 1 !== order.indexOf(a.before)) return `glyph order is ${order.join(', ')}; expected ${a.glyph} just before ${a.before}`;
+    }
+    return null;
+  }
+  if ('metrics' in a) {
+    // { metrics: 'K/Light', width, left, right }: advance width and sidebearings of one layer
+    const { layer } = locate(font, a.metrics + '/');
+    const m = layerMetrics(layer);
+    for (const k of ['width', 'left', 'right']) {
+      if (!(k in a)) continue;
+      if (a[k] === null ? m[k] !== null : !(m[k] !== null && close(m[k], a[k], tol))) return `${a.metrics} ${k} is ${m[k]}, expected ${a[k]}`;
+    }
     return null;
   }
   if ('compatible' in a) {

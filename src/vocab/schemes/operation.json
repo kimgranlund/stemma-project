@@ -518,6 +518,112 @@
         "union",
         "overlap removal"
       ]
+    },
+    {
+      "id": "createGlyph",
+      "prefLabel": "create glyph",
+      "definition": "Create a glyph with an empty layer in every master. Give char (such as \"K\") to fill in the name, unicode, category and case, or give name and unicodes.",
+      "namespace": "glyph",
+      "effects": {
+        "structural": true,
+        "readOnly": false,
+        "destructive": false,
+        "idempotent": false
+      },
+      "masters": "all",
+      "altLabel": [
+        "new glyph",
+        "add glyph",
+        "add a glyph",
+        "create a glyph",
+        "make a glyph"
+      ]
+    },
+    {
+      "id": "deleteGlyph",
+      "prefLabel": "delete glyph",
+      "definition": "Delete a glyph and its layers in every master.",
+      "namespace": "glyph",
+      "effects": {
+        "structural": true,
+        "readOnly": false,
+        "destructive": true,
+        "idempotent": false
+      },
+      "masters": "all",
+      "altLabel": [
+        "remove glyph",
+        "delete a glyph"
+      ]
+    },
+    {
+      "id": "renameGlyph",
+      "prefLabel": "rename glyph",
+      "definition": "Rename a glyph, keeping its place in the glyph order. Its unicodes stay as they are.",
+      "namespace": "glyph",
+      "effects": {
+        "structural": true,
+        "readOnly": false,
+        "destructive": false,
+        "idempotent": false
+      },
+      "masters": "all",
+      "altLabel": [
+        "rename a glyph"
+      ]
+    },
+    {
+      "id": "setUnicodes",
+      "prefLabel": "set unicodes",
+      "definition": "Set the code points of a glyph. The first is its primary unicode; an empty list removes them.",
+      "namespace": "glyph",
+      "effects": {
+        "structural": false,
+        "readOnly": false,
+        "destructive": false,
+        "idempotent": true
+      },
+      "masters": "all",
+      "altLabel": [
+        "set the unicode",
+        "assign unicode"
+      ]
+    },
+    {
+      "id": "setWidth",
+      "prefLabel": "set width",
+      "definition": "Set the advance width. The outline stays where it is, so the right sidebearing changes.",
+      "namespace": "metrics",
+      "effects": {
+        "structural": false,
+        "readOnly": false,
+        "destructive": false,
+        "idempotent": true
+      },
+      "masters": "local",
+      "altLabel": [
+        "set the width",
+        "set advance width"
+      ]
+    },
+    {
+      "id": "setSidebearings",
+      "prefLabel": "set sidebearings",
+      "definition": "Set the left sidebearing, the right one, or both. Setting the left moves the outline and keeps the right; setting the right changes the width.",
+      "namespace": "metrics",
+      "effects": {
+        "structural": false,
+        "readOnly": false,
+        "destructive": false,
+        "idempotent": true
+      },
+      "masters": "local",
+      "altLabel": [
+        "set side bearings",
+        "set sidebearing",
+        "set spacing",
+        "set the sidebearing"
+      ]
     }
   ]
 }

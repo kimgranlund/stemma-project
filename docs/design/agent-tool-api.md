@@ -131,9 +131,9 @@ Namespaces keep 60+ operations findable. The `path` and `node` names are exactly
 | `handle` | moveHandle, balanceHandles, retract, pullOut |
 | `segment` | lineToCurve, curveToLine, reshapeSegment, split |
 | `path` | breakAt, connectEnds, closePath, setStartNode, reversePath, correctDirection, addExtremes, tidy, cut, addPath, deletePath, transform |
-| `glyph` | create, rename, setUnicode, duplicate, setCategory, decompose |
+| `glyph` | createGlyph, deleteGlyph, renameGlyph, setUnicodes (built, as font operations); duplicate, setCategory, decompose |
 | `component`, `anchor` | add, move, remove, setAlignment; add, move, rename, remove |
-| `metrics` | setSidebearings, setWidth, setZones, setGuide |
+| `metrics` | setSidebearings, setWidth (built); setZones, setGuide |
 | `master`, `kern`, `feature` | add, setAxis; setPair, setGroup; editCode (feature means OpenType features only) |
 
 ### L1 measures
@@ -270,5 +270,9 @@ Kim Granlund decided these on 11 December 2026.
 - **Anatomy tags:** the agent infers them from geometry, and the person confirms them once per glyph.
 - **Review threshold:** 20 glyphs to start, tuned later.
 - **Test set:** about 50 requests across the five layers, each with a geometric check. It is built with the prototype and runs on every API change.
+
+Added on 11 December 2026, with Kim's approval of the glyph creation plan ([glyph creation](glyph-creation.md)):
+
+- **Font operations:** glyph operations are registry operations with `scope: 'font'`. They run on the font, always in every master, and an edit can mix them with layer operations as one undo step. A step with no glyph runs on the glyph its edit created last.
 
 Next step: prototype `find`, `apply('inkTrap')` and the proposal grid on a two-master test font, and run the ink-trap request end to end.

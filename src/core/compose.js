@@ -5,6 +5,7 @@
 //   withConstraint(fn, extra)              a modifier key: fixed extra arguments
 //   forAllMasters(registry, op)            lift a layer op to a glyph op, then check compatibility once
 //   runOnGlyph(registry, glyph, masterId, step, { allMasters })  pick the scope from the op's declaration
+//   runStepsOnFont(registry, font, masterId, steps, opts)        steps that may create, rename or delete glyphs
 
 import { checkCompatibility } from './checks.js';
 import { localId } from './model.js';
@@ -42,7 +43,7 @@ export function withConstraint(fn, extra) {
  */
 export function forAllMasters(registry, opName) {
   const def = registry.get(opName);
-  return (glyph, args = {}, { masters, primary } = {}) => {
+  return (glyph, args = {}, { masters, primary, env } = {}) => {
     const next = { ...glyph, layers: { ...glyph.layers } };
     const warnings = [];
     const infos = {};
@@ -50,12 +51,12 @@ export function forAllMasters(registry, opName) {
     // Some operations resolve their arguments once, in the master being edited
     // (insertNode turns an arc-length position into t), then run that same t everywhere.
     const primaryLayer = glyph.layers[primary] ?? glyph.layers[ids[0]];
-    if (def.resolveArgs && primaryLayer) args = def.resolveArgs(primaryLayer, localizeArgs(args));
+    if (def.resolveArgs && primaryLayer) args = def.resolveArgs(primaryLayer, localizeArgs(args), env);
     for (const mid of ids) {
       const layer = glyph.layers[mid];
       if (!layer) continue;
       try {
-        const r = def.fn(layer, localizeArgs(args));
+        const r = def.fn(layer, localizeArgs(args), env);
         next.layers[mid] = r.layer;
         infos[mid] = r.info;
         warnings.push(...r.warnings.map((w) => ({ ...w, master: mid })));
@@ -77,13 +78,14 @@ export function forAllMasters(registry, opName) {
  * run in every master by default (the person can ask for this master only);
  * geometry edits stay in the current master unless allMasters is set.
  */
-export function runOnGlyph(registry, glyph, masterId, step, { allMasters } = {}) {
+export function runOnGlyph(registry, glyph, masterId, step, { allMasters, env } = {}) {
   const def = registry.get(step.op);
+  if (def.scope === 'font') throw new Error(`${step.op} works on the font, not one glyph; run it with runStepsOnFont`);
   const all = allMasters ?? (def.masters === 'all' && Object.keys(glyph.layers).length > 1);
-  if (all) return forAllMasters(registry, step.op)(glyph, step.args, { primary: masterId });
+  if (all) return forAllMasters(registry, step.op)(glyph, step.args, { primary: masterId, env });
   const layer = glyph.layers[masterId];
   if (!layer) throw new Error(`Glyph ${glyph.name} has no layer for master ${masterId}`);
-  const r = def.fn(layer, localizeArgs(step.args));
+  const r = def.fn(layer, localizeArgs(step.args), env);
   const next = { ...glyph, layers: { ...glyph.layers, [masterId]: r.layer } };
   const warnings = r.warnings.map((w) => ({ ...w, master: masterId }));
   if (def.effects.structural) warnings.push(...checkCompatibility(next.layers));
@@ -95,9 +97,47 @@ export function runStepsOnGlyph(registry, glyph, masterId, steps, opts = {}) {
   let current = glyph;
   const warnings = [];
   for (const step of steps) {
-    const r = runOnGlyph(registry, current, step.master ?? masterId, step, { allMasters: step.allMasters ?? opts.allMasters });
+    const r = runOnGlyph(registry, current, step.master ?? masterId, step, { allMasters: step.allMasters ?? opts.allMasters, env: opts.env });
     current = r.glyph;
     warnings.push(...r.warnings);
   }
   return { glyph: current, undo: { op: 'pipe', args: { steps }, before: glyph }, warnings };
+}
+
+/**
+ * Run a list of steps on a font, in order, as one unit. A font operation
+ * (scope 'font': createGlyph, renameGlyph ...) runs on the font; any other step
+ * runs on the glyph it names (step.glyph), else on the glyph this run created
+ * most recently, else on opts.defaultGlyph. Layer operations get { font } in
+ * their env, so they can read other glyphs. Returns the new font, the warnings
+ * (each with its glyph) and the names created and renamed.
+ */
+export function runStepsOnFont(registry, font, masterId, steps, opts = {}) {
+  let current = font;
+  const warnings = [];
+  const created = [];
+  const renamed = {};
+  let lastCreated = null;
+  for (const step of steps) {
+    const def = registry.get(step.op);
+    if (def.scope === 'font') {
+      const r = def.fn(current, step.args ?? {}, { font: current, masterId });
+      current = r.font;
+      warnings.push(...r.warnings);
+      for (const name of r.info.created ?? []) { created.push(name); lastCreated = name; }
+      for (const [from, to] of Object.entries(r.info.renamed ?? {})) {
+        renamed[from] = to;
+        if (lastCreated === from) lastCreated = to;
+        if (opts.defaultGlyph === from) opts = { ...opts, defaultGlyph: to };
+      }
+      continue;
+    }
+    const name = step.glyph ?? lastCreated ?? opts.defaultGlyph;
+    const g = current.glyphs[name];
+    if (!g) throw new Error(`No glyph ${name}. Create it first with createGlyph, or name an existing glyph.`);
+    const r = runOnGlyph(registry, g, step.master ?? masterId, step, { allMasters: step.allMasters ?? opts.allMasters, env: { font: current, masterId } });
+    current = { ...current, glyphs: { ...current.glyphs, [name]: r.glyph } };
+    warnings.push(...r.warnings.map((w) => ({ ...w, glyph: name })));
+  }
+  return { font: current, warnings, created, renamed };
 }

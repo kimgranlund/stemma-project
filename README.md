@@ -12,9 +12,9 @@ No build step and no dependencies. You need Node 22 or later.
 npm start          # http://localhost:5173, with the chat live if ANTHROPIC_API_KEY is set
 npm start -- --replay gateway/replay   # the chat replays the recorded live run: no key, no network
 node scripts/chat-run.mjs "request" ...   # chat requests headlessly through the gateway; prints every tool call
-npm test           # 176 unit tests (node:test)
+npm test           # 186 unit tests (node:test)
 npm run validate   # vocabulary checks
-npm run eval       # 76 geometric eval cases (evals/geometric.json)
+npm run eval       # 91 geometric eval cases (evals/geometric.json)
 npm run check      # all three
 ```
 
@@ -27,7 +27,7 @@ In the page, `window.stemma` exposes the agent surface: `await stemma.tools.find
 ```
 src/
   core/        model (plain data), geometry, registry, schema checks, compose, checks, SVG path data
-  ops/         31 L0 operations in five namespaces: node, handle, segment, path, treatment
+  ops/         37 L0 operations in seven namespaces: node, handle, segment, path, treatment, glyph, metrics
   pathops/     path booleans and curve fitting behind one interface (pure JS backend), and the ink outline
   treatments/  L2 treatments (inkTrap), live outlines and baking
   vocab/       15 SKOS-style JSON schemes + the term resolver, taxonomy and glossary
@@ -50,7 +50,17 @@ gateway/       the model gateway (Node): holds the API key, adds the model, syst
 - **Keyed redraws.** The canvas keeps one SVG element per contour, handle line and point, keyed by id, and writes an attribute only when its value changed. Screen layers sit under one pan transform. On a 500-node glyph in headless Chromium, a 20-node drag preview renders in about 1.6 ms (142 DOM writes) and a pan in about 1.5 ms (5 writes), down from 7 to 9 ms.
 - **Masters.** Structural edits always run in every master. Moves stay in the current master unless the **All masters** toggle is on (`masters all` in the CLI, `--all-masters` on one edit).
 - **Font settings.** `font.settings` follows the `.stemma` project folder draft: `font.rounding {enabled, grid}` (on, grid 1: committed coordinates are rounded), `font.sharpCornerTurn` (85), `font.moveInAllMasters` (off), `agent.reviewThreshold.glyphs` (20) and `agent.alwaysPropose` (`removeOverlap` and `export`; delete and decompose stay direct with undo).
-- **Evals.** `evals/geometric.json` holds 72 requests, each with the reference calls that carry it out and assertions on the result and on the font afterwards. The assertions check geometry, not call text, so an agent's own translation of a request can be graded against the same case. A negative-control test confirms wrong calls fail them.
+- **Evals.** `evals/geometric.json` holds 91 requests, each with the reference calls that carry it out and assertions on the result and on the font afterwards. The assertions check geometry, not call text, so an agent's own translation of a request can be graded against the same case. A negative-control test confirms wrong calls fail them.
+
+## Creating glyphs
+
+"Create the letter K" is one edit: `edit createGlyph char=K -- New K`. The glyph gets its name, unicode, category and case from the character (Adobe Glyph List names such as `zero` and `Aacute` for ASCII and Latin-1, `uniXXXX` otherwise) and an empty layer in every master, 60% of the em wide, and the canvas switches to it.
+
+- **Glyph operations work on the font.** `createGlyph`, `deleteGlyph`, `renameGlyph` and `setUnicodes` are registry operations with `scope: 'font'`: they run on a copy of the font and may add, replace or remove glyphs, always in every master. Undo restores the glyph and its place in the glyph order. A rename keeps the glyph's place.
+- **Metrics.** `setWidth` sets the advance width; `setSidebearings` sets the left, the right or both, measured on the outline's exact bounding box (curve extremes count, handles do not). Setting the left moves the outline and keeps the right; setting the right changes the width. Both edit one master, like moves. `context` reports the width and sidebearings of the glyph in view, per master.
+- **Create and draw in one edit.** An edit step may name its `glyph` and `master`. A step with no glyph runs on the glyph the same edit created last, else the glyph in view: `edit [{"op":"createGlyph","args":{"char":"I"}},{"op":"addPath","master":"Light","args":{...}},{"op":"setSidebearings","master":"Light","args":{"left":60,"right":60}}]`. On the command line, `--glyph K` names the glyph for a one-step edit.
+
+Shapes, strokes, components and a `draw` tool that builds a letter from a skeleton and the font's own measurements come next; the design is in [glyph creation](docs/design/glyph-creation.md).
 
 ## Ink traps and the ink outline
 
@@ -111,7 +121,7 @@ The design and its open questions are in [the model gateway](docs/design/model-g
 
 ## Design docs
 
-The six design documents behind this prototype are in `docs/design/`, each with its dated decisions: the [Glyphs study](docs/design/glyphs-study.md), the [Bezier editor spec](docs/design/bezier-editor-spec.md), the [lexicon, taxonomy and ontology](docs/design/lexicon-taxonomy-ontology.md), the [agent tool API](docs/design/agent-tool-api.md), [the .stemma project folder](docs/design/stemma-project-folder.md) and [the model gateway](docs/design/model-gateway.md).
+The seven design documents behind this prototype are in `docs/design/`, each with its dated decisions: the [Glyphs study](docs/design/glyphs-study.md), the [Bezier editor spec](docs/design/bezier-editor-spec.md), the [lexicon, taxonomy and ontology](docs/design/lexicon-taxonomy-ontology.md), the [agent tool API](docs/design/agent-tool-api.md), [the .stemma project folder](docs/design/stemma-project-folder.md), [the model gateway](docs/design/model-gateway.md) and [glyph creation](docs/design/glyph-creation.md).
 
 ## Not in this prototype yet
 
