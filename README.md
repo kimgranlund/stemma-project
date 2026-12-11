@@ -16,7 +16,7 @@ npm run eval       # 63 geometric eval cases (evals/geometric.json)
 npm run check      # all three
 ```
 
-`scripts/browser-smoke.cjs` drives the page in Chromium with Playwright (not a dependency), runs a find in real workers, drags a node and a handle, and times a 500-node glyph against the 4 ms frame budget.
+`scripts/browser-smoke.cjs` drives the page in Chromium with Playwright (not a dependency), runs a find in real workers, drags a node and a handle, and times a 500-node glyph against the 4 ms frame budget, for a drag preview and for a pan. It fails when either median goes over.
 
 In the page, `window.stemma` exposes the agent surface: `await stemma.tools.find('all / all >> corner[concave][turnAngle>=80]')`, or `await stemma.run('edit insertNode segment=s7 at.arc=0.5')`.
 
@@ -41,6 +41,7 @@ src/
 - **Selectors.** `glyphs(all) / masters(all) >> corner[concave][turnAngle>=80]` reads back as "inside corners where the outline turns 80° or more (an opening of 100° or less) in all glyphs, every master". The lexicon spelling `glyphs(case=lower).masters(all).corners(side=concave, turnAngle>=80)` parses to the same thing.
 - **Workers.** A font-wide find splits glyphs across `hardwareConcurrency - 1` workers (at most 4). Layers go as transferable typed arrays; workers send back ids, never a model.
 - **Direct edits, with undo.** An agent `edit` applies directly as one undo step labelled with its why. It becomes a proposal instead when it touches more glyphs than the review threshold (20), when its operation is listed in `alwaysPropose`, or when the caller asks (`propose ...` or `--propose`). The canvas draws a proposal as a dashed ghost. An accepted proposal is one undo step, partial accept works by glyph, and a proposal rebases by stable id if the glyph changed while it was open.
+- **Keyed redraws.** The canvas keeps one SVG element per contour, handle line and point, keyed by id, and writes an attribute only when its value changed. Screen layers sit under one pan transform. On a 500-node glyph in headless Chromium, a 20-node drag preview renders in about 1.6 ms (142 DOM writes) and a pan in about 1.5 ms (5 writes), down from 7 to 9 ms.
 - **Masters.** Structural edits always run in every master. Moves stay in the current master unless the **All masters** toggle is on (`masters all` in the CLI, `--all-masters` on one edit).
 - **Font settings.** `font.settings` follows the `.stemma` project folder draft: `font.rounding {enabled, grid}` (on, grid 1: committed coordinates are rounded), `font.sharpCornerTurn` (85), `font.moveInAllMasters` (off), `agent.reviewThreshold.glyphs` (20) and `agent.alwaysPropose` (`removeOverlap` and `export`; delete and decompose stay direct with undo).
 - **Evals.** `evals/geometric.json` holds 63 requests, each with the reference calls that carry it out and assertions on the result and on the font afterwards. The assertions check geometry, not call text, so an agent's own translation of a request can be graded against the same case. A negative-control test confirms wrong calls fail them.
@@ -58,4 +59,4 @@ The four design documents behind this prototype are in `docs/design/`, each with
 - L2 treatments (`apply inkTrap ...`) and code mode (`script`) return an error that says so.
 - The knife `cut` operation, components, anchors and kerning.
 - UFO and `.stemma` project files, offline storage in OPFS, the boolean and curve-fitting interface, live treatments, and multiple masters beyond the two-master test font. These are decided and come next.
-- The canvas re-renders every control each frame. A 500-node glyph measured about 6 ms per frame in headless Chromium in a cloud container, over the 4 ms budget. Updating only the touched elements is the next step.
+- Dragging 20 nodes of a 500-node glyph spends about 23 ms in the `moveNodes` operation, so the drag misses 60 fps even though the canvas render takes under 2 ms. The operation is the next thing to speed up.
