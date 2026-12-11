@@ -70,7 +70,8 @@ test('the CLI spells every tool', async () => {
   assert.equal((await runCommand(s, 'masters all')).allMasters, true);
   assert.equal((await runCommand(s, 'define light trap')).id, 'inkTrap');
   assert.equal((await runCommand(s, 'help moveHandle')).name, 'moveHandle');
-  await assert.rejects(runCommand(s, 'apply inkTrap $c1'), /not implemented in this prototype yet/);
+  assert.equal((await runCommand(s, 'apply inkTrap $c1')).treatment, 'inkTrap');
+  await assert.rejects(runCommand(s, 'apply roundCorner $c1'), /is not built yet/);
   assert.match((await runCommand(s, 'render')).svg, /^<svg/);
 });
 

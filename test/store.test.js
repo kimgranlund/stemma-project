@@ -182,13 +182,15 @@ test('settings and unknown manifest keys round trip', async () => {
   const fs = createMemoryFS();
   const font = createSampleFont();
   font.settings.font.sharpCornerTurn = 70;
-  font.settings.treatments = { inkTrap: { depth: 18 } };
+  font.settings.font.treatments = { inkTrap: { depth: 18 } };
   await saveProject(fs, font);
   const m = JSON.parse(text(fs, 'StemmaTest.stemma/stemma.json'));
   fs.files.set('StemmaTest.stemma/stemma.json', new TextEncoder().encode(JSON.stringify({ ...m, formatVersion: '1.3', futureKey: 1 })));
   const { font: back } = await loadProject(fs);
   assert.equal(back.settings.font.sharpCornerTurn, 70);
-  assert.deepEqual(back.settings.treatments, { inkTrap: { depth: 18 } });
+  assert.deepEqual(back.settings.font.treatments, { inkTrap: { depth: 18 } });
+  assert.deepEqual(JSON.parse(text(fs, 'StemmaTest.stemma/settings/treatments.json')), { inkTrap: { depth: 18 } });
+  assert.equal(JSON.parse(text(fs, 'StemmaTest.stemma/settings/font.json')).treatments, undefined);
   await saveProject(fs, back);
   const m2 = JSON.parse(text(fs, 'StemmaTest.stemma/stemma.json'));
   assert.equal(m2.futureKey, 1);
@@ -396,4 +398,22 @@ test('designspace: other children of a source element are kept', async () => {
   font.glyphs.n.layers['m-light'].width = 561;
   await saveProject(fs, font);
   assert.match(text(fs, p), /<lib><dict><key>org\.example\.src<\/key><string>x<\/string><\/dict><\/lib>\s*<\/source>/);
+});
+
+test('live treatments save per layer and come back live', async () => {
+  const s = createSession({ font: createSampleFont(), glyph: 'v' });
+  await s.tools.apply('inkTrap', ['n6'], { depth: 15, aperture: 12 });
+  const before = s.font.glyphs.v;
+  assert.ok(before.layers['m-light'].treatments?.length && before.layers['m-bold'].treatments?.length, 'ink traps attached in both masters');
+  const fs = createMemoryFS();
+  await saveProject(fs, s.font);
+  for (const m of ['Light', 'Bold']) assert.match(text(fs, `StemmaTest.stemma/sources/StemmaTest-${m}.ufo/glyphs/v.glif`), /<key>com\.stemma\.treatments<\/key>/);
+  const { font } = await loadProject(fs);
+  for (const mid of ['m-light', 'm-bold']) assert.deepEqual(font.glyphs.v.layers[mid].treatments, before.layers[mid].treatments);
+  const s2 = createSession({ font, glyph: 'v' });
+  for (const mid of ['m-light', 'm-bold']) {
+    const a = s.live(before.layers[mid], mid), b = s2.live(font.glyphs.v.layers[mid], mid);
+    assert.equal(b.applied.length, 1);
+    assert.deepEqual(b.layer.paths, a.layer.paths);
+  }
 });

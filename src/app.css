@@ -65,6 +65,8 @@ select { border: 1px solid var(--line); background: var(--panel); border-radius:
 .context { fill: var(--ink); opacity: 0.18; }
 .outline { fill: var(--outline-fill); stroke: var(--outline-stroke); stroke-width: 1; }
 .outline.open { fill: none; }
+.outline.live { stroke: none; fill: var(--outline-stroke); fill-opacity: 0.18; }
+.outline.source { fill: none; stroke: var(--outline-stroke); stroke-width: 1; }
 .handle-line { stroke: var(--handle); stroke-width: 1; }
 .handle-line.faint, .handle.faint { opacity: 0.25; }
 .handle { fill: var(--node); stroke: var(--handle); stroke-width: 1.2; }

@@ -20,13 +20,13 @@ import { fromElement, toPlistLines } from './plist.js';
 export const LIB = {
   glyphId: 'com.stemma.glyphId',
   anatomy: 'com.stemma.anatomy',
-  treatments: 'com.stemma.treatments',
+  treatments: 'com.stemma.treatments', // per layer: the live treatment stack, [{ id, type, target, params }]
   category: 'com.stemma.category',
   subCategory: 'com.stemma.subCategory',
   case: 'com.stemma.case',
   nodeTypes: 'com.stemma.nodeTypes', // per layer: { n7: 'tangent' } for node types UFO's smooth flag cannot say
 };
-const GLYPH_KEYS = { [LIB.glyphId]: 'id', [LIB.anatomy]: 'anatomy', [LIB.treatments]: 'treatments', [LIB.category]: 'category', [LIB.subCategory]: 'subCategory', [LIB.case]: 'case' };
+const GLYPH_KEYS = { [LIB.glyphId]: 'id', [LIB.anatomy]: 'anatomy', [LIB.category]: 'category', [LIB.subCategory]: 'subCategory', [LIB.case]: 'case' };
 
 const NODE_TYPES = new Set(['move', 'line', 'curve', 'qcurve']);
 const ID_RE = { node: /^n(\d+)$/, handle: /^h(\d+)$/, path: /^p(\d+)$/ };
@@ -47,9 +47,11 @@ export function readGlif(text, masterId) {
   const glyphFields = {};
   const extraLib = {};
   let nodeTypes = {};
+  let treatmentStack = null;
   for (const [k, v] of Object.entries(lib)) {
     if (k in GLYPH_KEYS) glyphFields[GLYPH_KEYS[k]] = v;
     else if (k === LIB.nodeTypes) nodeTypes = v;
+    else if (k === LIB.treatments) treatmentStack = v;
     else extraLib[k] = v;
   }
 
@@ -102,6 +104,7 @@ export function readGlif(text, masterId) {
   layer.seq = max;
   for (const path of layer.paths) rotateToNode(path);
 
+  if (Array.isArray(treatmentStack) && treatmentStack.length) layer.treatments = treatmentStack;
   if (Object.keys(extraLib).length) layer.lib = extraLib;
   if (extra.top.length || extra.outline.length) layer.ufoExtra = extra;
   return { name, unicodes, glyphFields, layer, assignedIds: pending.length };
@@ -144,6 +147,7 @@ export function writeGlif(glyph, layer, { isDefault = true } = {}) {
     for (const [key, field] of Object.entries(GLYPH_KEYS)) if (glyph[field] !== undefined && glyph[field] !== null) lib[key] = glyph[field];
   }
   if (Object.keys(nodeTypes).length) lib[LIB.nodeTypes] = nodeTypes;
+  if (layer.treatments?.length) lib[LIB.treatments] = layer.treatments;
   if (Object.keys(lib).length) out.push('\t<lib>', ...toPlistLines(sortKeys(lib), 2), '\t</lib>');
   out.push('</glyph>', '');
   return out.join('\n');

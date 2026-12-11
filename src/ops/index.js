@@ -6,12 +6,14 @@ import { register as node } from './node.js';
 import { register as handle } from './handle.js';
 import { register as segment } from './segment.js';
 import { register as path } from './path.js';
+import { register as treatment } from './treatment.js';
 
 export function registerAll(reg) {
   node(reg);
   handle(reg);
   segment(reg);
   path(reg);
+  treatment(reg);
   return reg;
 }
 

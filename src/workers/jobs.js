@@ -24,3 +24,19 @@ export async function findInPool(pool, font, selector, ctx = {}) {
   const perLayer = results.flat().map((r) => ({ ...r, layer: font.glyphs[r.glyph].layers[r.master] }));
   return summarize(font, { ...sel }, perLayer);
 }
+
+/** The ink-outline pass over many glyphs in the pool: junctions per layer. */
+export async function inkOutlineInPool(pool, font, glyphs = Object.keys(font.glyphs), masters = font.masters.map((m) => m.id)) {
+  const chunks = Array.from({ length: Math.max(1, pool.size) }, () => []);
+  glyphs.forEach((g, i) => {
+    for (const mid of masters) {
+      const layer = font.glyphs[g]?.layers[mid];
+      if (layer) chunks[i % chunks.length].push({ glyph: g, master: mid, layer });
+    }
+  });
+  const results = await Promise.all(chunks.filter((c) => c.length).map((entries) => {
+    const { data, transfer } = encodeLayers(entries);
+    return pool.run({ type: 'inkOutline', layers: data }, transfer);
+  }));
+  return results.flat();
+}

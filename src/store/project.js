@@ -97,7 +97,8 @@ export async function loadProject(fs) {
 
   if (root != null) {
     const read = async (p) => { const t = toText(await fs.read(join(root, p))); return t == null ? undefined : JSON.parse(t); };
-    font.settings = { font: (await read('settings/font.json')) ?? {}, agent: (await read('settings/agent.json')) ?? {}, treatments: (await read('settings/treatments.json')) ?? {} };
+    const treatmentDefaults = (await read('settings/treatments.json')) ?? {};
+    font.settings = { font: { ...((await read('settings/font.json')) ?? {}), ...(Object.keys(treatmentDefaults).length ? { treatments: treatmentDefaults } : {}) }, agent: (await read('settings/agent.json')) ?? {} };
     font.project = { dir: root, manifest, readOnly: report.readOnly };
     if (!manifest.name) font.project.manifest = { ...manifest, name: font.familyName };
   } else {
@@ -161,9 +162,11 @@ export async function saveProject(fs, font, { history = [], sessionId = null, no
   files.set(join(root, 'stemma.json'), json(manifest));
 
   const settings = settingsOf(font);
-  files.set(join(root, 'settings/font.json'), json(settings.font));
+  // Treatment defaults live in font.settings.font.treatments in the model and in settings/treatments.json on disk.
+  const { treatments: treatmentDefaults, ...fontSettings } = settings.font;
+  files.set(join(root, 'settings/font.json'), json(fontSettings));
   files.set(join(root, 'settings/agent.json'), json({ ...settings.agent, autoAccept: settings.agent.autoAccept ?? [] }));
-  files.set(join(root, 'settings/treatments.json'), json(font.settings?.treatments ?? {}));
+  files.set(join(root, 'settings/treatments.json'), json(treatmentDefaults ?? {}));
   if (!existing.has(join(root, '.gitignore'))) files.set(join(root, '.gitignore'), manifest.history.commit ? 'cache/\n' : 'cache/\nhistory/\nobjects/\n');
 
   // History: one index line per change, full detail in the session file.

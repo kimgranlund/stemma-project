@@ -54,13 +54,13 @@ export function toPlistLines(v, depth = 0) {
   }
   if (Array.isArray(v)) {
     if (!v.length) return [`${t}<array/>`];
-    return [`${t}<array>`, ...v.flatMap((x) => toPlistLines(x, depth + 1)), `${t}</array>`];
+    return [`${t}<array>`, ...v.filter((x) => x != null).flatMap((x) => toPlistLines(x, depth + 1)), `${t}</array>`];
   }
   if (v && typeof v === 'object') {
     if ('$real' in v) return [`${t}<real>${formatReal(v.$real)}</real>`];
     if ('$date' in v) return [`${t}<date>${escapeText(v.$date)}</date>`];
     if ('$data' in v) return [`${t}<data>${v.$data}</data>`];
-    const entries = Object.entries(v).filter(([, x]) => x !== undefined);
+    const entries = Object.entries(v).filter(([, x]) => x !== undefined && x !== null); // plist has no null
     if (!entries.length) return [`${t}<dict/>`];
     return [`${t}<dict>`, ...entries.flatMap(([k, x]) => [`${t}\t<key>${escapeText(k)}</key>`, ...toPlistLines(x, depth + 1)]), `${t}</dict>`];
   }
