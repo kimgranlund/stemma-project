@@ -5,6 +5,11 @@
   --muted: #6b6b73;
   --line: #e2e0da;
   --accent: #2f5bd3;
+  /* Canvas selection (selected points, marquee, handle triangle). The same blue
+     as --accent in light mode; dark mode lightens it without touching --accent,
+     which the Send button keeps under white text. */
+  --selection: #2f5bd3;
+  --selection-fill: rgba(47, 91, 211, 0.08);
   --agent: #b04ad8;
   --warn: #d9480f;
   --outline-fill: rgba(27, 27, 31, 0.08);
@@ -28,6 +33,9 @@
     --outline-fill: rgba(236, 236, 239, 0.08); --outline-stroke: #ececef; --metric: #45454d;
     --node: #212126; --node-stroke: #ececef; --handle: #8a8a93;
     --warn: #f76b3c; /* #d9480f is 3.7:1 on the dark panel; this is 5.4:1 */
+    /* #2f5bd3 is 3.0:1 on the dark canvas; this is 6.6:1. --accent stays, so
+       the Send button's white text keeps 5.9:1 (it would drop to 2.7:1). */
+    --selection: #6b9bff; --selection-fill: rgba(107, 155, 255, 0.12);
   }
 }
 * { box-sizing: border-box; }
@@ -98,13 +106,13 @@ select { border: 1px solid var(--line); background: var(--panel); border-radius:
 .handle { fill: var(--node); stroke: var(--handle); stroke-width: 1.2; }
 .node { fill: var(--node); stroke: var(--node-stroke); stroke-width: 1.3; }
 .node.tangent-half { fill: var(--node-stroke); stroke: none; }
-.node.selected, .handle.selected { fill: var(--accent); stroke: var(--accent); }
+.node.selected, .handle.selected { fill: var(--selection); stroke: var(--selection); }
 .node.selected.agent, .handle.selected.agent { fill: var(--agent); stroke: var(--agent); }
 .start-arrow { fill: none; stroke: var(--node-stroke); stroke-width: 1.3; }
-.triangle { fill: none; stroke: var(--accent); stroke-dasharray: 3 3; }
+.triangle { fill: none; stroke: var(--selection); stroke-dasharray: 3 3; }
 .triangle.warn { stroke: var(--warn); }
 .highlight { fill: none; stroke: var(--highlight); stroke-width: 2; }
-.marquee { fill: rgba(47, 91, 211, 0.08); stroke: var(--accent); stroke-dasharray: 4 3; }
+.marquee { fill: var(--selection-fill); stroke: var(--selection); stroke-dasharray: 4 3; }
 .ghost { fill: none; stroke: var(--agent); stroke-width: 1.5; stroke-dasharray: 6 4; }
 .ghost-point { fill: none; stroke: var(--agent); stroke-width: 1.5; }
 
