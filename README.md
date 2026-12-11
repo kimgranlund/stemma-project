@@ -12,7 +12,7 @@ No build step and no dependencies. You need Node 22 or later.
 npm start          # http://localhost:5173, with the chat live if ANTHROPIC_API_KEY is set
 npm start -- --replay gateway/replay   # the chat replays the recorded live run: no key, no network
 node scripts/chat-run.mjs "request" ...   # chat requests headlessly through the gateway; prints every tool call
-npm test           # 391 unit tests (node:test)
+npm test           # 392 unit tests (node:test)
 npm run validate   # vocabulary checks
 npm run eval       # 124 geometric eval cases (evals/geometric.json)
 node evals/agent-run.mjs --reference   # the agent request set: every case solvable, none vacuous (no key)
@@ -127,7 +127,7 @@ Atlas.stemma/
   proposals/*.json            open proposals, saved as their steps
   vocab/unknown.json          words the vocabulary did not know, with the requests they came from
   cache/                      disposable: save journal, linked-folder hashes; never zipped or committed
-  .gitignore                  cache/
+  .gitignore                  cache/ and vocab/ (the designer's own requests stay out of git)
 ```
 
 - **The UFO stays clean.** Point, contour and component identifiers are the stable ids (`p1`, `n7`, `h5`, `c2`); Stemma adds only `com.stemma.*` glyph lib keys: `glyphId`, `category`, `case` and `anatomy` in the default master, and in every master `treatments` (that layer's live treatment stack, so ink traps stay live after a reload) and `nodeTypes` (tangent and G2 nodes, which UFO's smooth flag cannot say) and `com.stemma.masterId` in each UFO's lib. Anchors, guidelines, background layers, quadratic curves, axis maps, instances and every lib or fontinfo key Stemma does not model are kept and written back unchanged. A UFO opened without identifiers gets them in point order, so compatible masters match.
@@ -155,7 +155,7 @@ The **Chat** card at the top of the panel talks to Claude. A line that starts wi
 - **The key.** Put `ANTHROPIC_API_KEY` in the environment or in the repo's `.env` (git-ignored; add `ANTHROPIC_WORKSPACE_ID` for a key not scoped to a workspace). In a Claude Code cloud environment, which passes `ANTHROPIC_API_KEY` on empty, use `STEMMA_ANTHROPIC_API_KEY` and `STEMMA_ANTHROPIC_WORKSPACE_ID` instead; the standard names win when both are set. It never reaches the page, a log or a recording. With no key, the chat says how to add one and commands still work.
 - **Local only.** The dev server binds to 127.0.0.1, answers only to its own Host, refuses a POST from another Origin, and never serves dotfiles or `gateway/`.
 - **Replay and record.** `--replay DIR` serves recorded upstream streams in order with no key and no network; `--record DIR` saves each live stream. `gateway/replay/` holds the first live run, recorded on 11 December 2026: 16 model calls over four requests (add a point in the middle of the n's shoulder, which half, add an ink trap where the shoulder joins the stem, which corner). The replay serves the calls in order whatever you type, so type those four requests to see it as recorded.
-- **Unknown words are queued, not guessed.** When the agent looks up a word the vocabulary doesn't know (through `describe`, a selector or `apply`) and the word is in the designer's request, it goes into the session's queue with that request. Save keeps the queue in `vocab/unknown.json`, Open brings it back, and `words` lists it.
+- **Unknown words are queued, not guessed.** When the agent looks up a word the vocabulary doesn't know (through `describe`, a selector or `apply`) and the word is in the designer's request, it goes into the session's queue with that request. Save keeps the queue in `vocab/unknown.json`, which the project's `.gitignore` keeps out of git, Open brings it back, and `words` lists it.
 - **Scored on plain language.** `evals/agent.json` holds 52 requests in a designer's words (no ids, no selector syntax), each with a reference solution and assertions on the font afterwards, plus a check that nothing the request didn't name changed. `evals/agent-run.mjs` sends them through the real chat loop and gateway and reports the pass rate by category, how often the agent asked first, tokens, time and cost; `--effort` compares effort levels, and `--cases evals/agent-hard.json` runs 12 harder multi-step requests. Results and what they found are in [agent evals](docs/design/agent-evals.md).
 - **History.** The chat history is append-only and only a completed turn is added to it. A refusal, a cut-off tool call or a stream error keeps nothing in the chat; edits the tools already made stay in the font as undo steps.
 

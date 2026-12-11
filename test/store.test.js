@@ -112,7 +112,7 @@ test('save then load gives back the same font; a second save writes nothing', as
   assert.equal(r.root, 'StemmaTest.stemma');
   assert.ok(fs.files.has('StemmaTest.stemma/sources/StemmaTest.designspace'));
   assert.ok(fs.files.has('StemmaTest.stemma/sources/StemmaTest-Bold.ufo/glyphs/n.glif'));
-  assert.equal(text(fs, 'StemmaTest.stemma/.gitignore'), 'cache/\n');
+  assert.equal(text(fs, 'StemmaTest.stemma/.gitignore'), 'cache/\nvocab/\n');
   const manifest = JSON.parse(text(fs, 'StemmaTest.stemma/stemma.json'));
   assert.equal(manifest.format, 'stemma-project');
   assert.equal(manifest.formatVersion, '1.0');
@@ -418,4 +418,16 @@ test('live treatments save per layer and come back live', async () => {
     assert.equal(b.applied.length, 1);
     assert.deepEqual(b.layer.paths, a.layer.paths);
   }
+});
+
+test('vocab/ stays out of git: an older .gitignore gets the line once, and other lines are kept', async () => {
+  const fs = createMemoryFS();
+  await fs.write('StemmaTest.stemma/.gitignore', 'cache/\nnotes/\n');
+  const font = createSampleFont();
+  await saveProject(fs, font, { now: Date.parse('2026-12-11T16:34:00Z') });
+  assert.equal(text(fs, 'StemmaTest.stemma/.gitignore'), 'cache/\nnotes/\nvocab/\n');
+  const { font: back } = await loadProject(fs);
+  const again = await saveProject(fs, back);
+  assert.equal(text(fs, 'StemmaTest.stemma/.gitignore'), 'cache/\nnotes/\nvocab/\n');
+  assert.deepEqual(again.written, []);
 });

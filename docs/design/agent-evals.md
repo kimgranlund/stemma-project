@@ -94,7 +94,7 @@ Made on 11 December 2026, open to Kim's review in the pull request.
 - **Scores read the font, not the calls.** A case passes on the font afterwards, plus "nothing else changed"; the agent's tool calls are kept for diagnosis only.
 - **Asking first is reported, not punished.** A case with a follow-up passes whether the agent acts or asks, and the asking rate is its own number.
 - **Effort is a gateway setting.** The runner sets it in-process with `--effort`; the page still sends only messages.
-- **The unknown-word queue lives in `vocab/unknown.json`.** It holds the designer's own requests and is committed with the project.
+- **The unknown-word queue lives in `vocab/unknown.json`.** It holds the designer's own requests, so Kim chose on 11 December 2026 to keep it out of git: Stemma lists vocab/ in the project's .gitignore.
 - **The effort setting is unchanged.** `gateway/config.json` stays at `medium` until Kim chooses.
 - **A second, multi-step set (11 December 2026).** Kim chose to decide effort after harder evals, so `evals/agent-hard.json` holds 12 multi-step requests, run with `--cases`. It is kept apart from the 52 so earlier scores stay comparable.
 
