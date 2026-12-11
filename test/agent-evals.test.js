@@ -32,6 +32,17 @@ test('every reference solution passes and no case passes on the untouched font',
   assert.deepEqual(results.filter((r) => !r.pass).map((r) => `${r.id}: ${r.failures.join('; ')}`), []);
 });
 
+const hard = loadAgentCases(new URL('../evals/agent-hard.json', import.meta.url));
+const hardById = Object.fromEntries(hard.map((c) => [c.id, c]));
+
+test('the multi-step set is well formed, has no id the main set uses, and every reference passes', async () => {
+  assert.deepEqual(checkCases(hard), []);
+  assert.ok(hard.length >= 10, `${hard.length} cases`);
+  assert.deepEqual(hard.filter((c) => byId[c.id]).map((c) => c.id), []);
+  const results = await runReference(hard);
+  assert.deepEqual(results.filter((r) => !r.pass).map((r) => `${r.id}: ${r.failures.join('; ')}`), []);
+});
+
 /** Score a case after some plausible but wrong calls. */
 async function scoreWrong(c, calls) {
   const session = createSession({ font: createSampleFont(), glyph: c.glyph ?? 'n' });
@@ -56,6 +67,14 @@ test('plausible wrong edits fail their cases', async () => {
   assert.match((await scoreWrong(byId['glyph-add-H'], ['edit createGlyph char=H', 'edit createGlyph char=K'])).join(), /K was added/);
   // A proposal left open is not a removed overlap.
   assert.ok((await scoreWrong(byId['treat-remove-overlap'], ['edit removeOverlap'])).length);
+  // Half of a two-part request: the stem is thicker but the width was left alone.
+  assert.match((await scoreWrong(hardById['hard-right-stem-thicker'], ['edit moveNodes ids=n12,n13 dx=10 dy=0'])).join(), /width is 560/);
+  // The counter widened on one side only, so it is no longer centred.
+  assert.ok((await scoreWrong(hardById['hard-counter-wider'], ['edit moveNodes ids=n24 dx=20 dy=0'])).length);
+  // The inside of the arch balanced instead of the outside.
+  assert.ok((await scoreWrong(hardById['hard-balance-outer-arch'], ['edit balanceHandles segments=s7'])).length);
+  // The second turn ignored: the ink traps keep their default depth.
+  assert.ok((await scoreWrong(hardById['hard-ink-trap-then-shallower'], ['apply ink traps'])).length);
   // A read-only question answered with the wrong number.
   assert.match((await scoreWrong(byId['read-outside-corners'], [])).join(), /reply/);
 });

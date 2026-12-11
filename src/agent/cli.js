@@ -17,7 +17,7 @@
 //   apply inkTrap $c1 depth=30 aperture=20 --bake --propose
 //   save              projects          open Atlas [--discard]          (the browser's project store)
 //   checkpoint "before serifs" -- why      checkpoints      restore "before serifs"
-//   export zip|ufo|glyphs [--propose]   (a proposal while alwaysPropose lists export; accept $p3 writes the file)
+//   export zip|ufo|glyphs|glyphspackage [--propose]   (a proposal while alwaysPropose lists export; accept $p3 writes the file)
 //   draw K            draw K --replace          draw Q --skeleton '{"case":"upper",...}' -- Draw Q
 
 import { registry } from '../ops/index.js';

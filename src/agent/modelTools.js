@@ -234,13 +234,13 @@ function specs(registry) {
     {
       name: 'project',
       effect: 'changes the font',
-      description: 'The project and its files. save: save to the browser (and the linked folder). list: projects saved in this browser. open: open one by name or id (refused when there are unsaved changes: save first, or the person runs open NAME --discard). export: a .stemma.zip, a UFO zip or a .glyphs file; this is always a proposal the person accepts, never written by you. checkpoint: save and snapshot every glyph under a name. checkpoints: list them. restore: put the glyphs back as they were at a checkpoint, as one undo step (a proposal over the review threshold).',
+      description: 'The project and its files. save: save to the browser (and the linked folder). list: projects saved in this browser. open: open one by name or id (refused when there are unsaved changes: save first, or the person runs open NAME --discard). export: a .stemma.zip, a UFO zip, a .glyphs file or a zipped .glyphspackage; this is always a proposal the person accepts, never written by you. checkpoint: save and snapshot every glyph under a name. checkpoints: list them. restore: put the glyphs back as they were at a checkpoint, as one undo step (a proposal over the review threshold).',
       input_schema: {
         type: 'object',
         properties: {
           action: { enum: ['save', 'list', 'open', 'export', 'checkpoint', 'checkpoints', 'restore'] },
           project: str('open: the project name or id.'),
-          format: { enum: ['zip', 'ufo', 'glyphs'], description: 'export: zip (.stemma.zip, default), ufo (designspace and UFOs) or glyphs (Glyphs 3).' },
+          format: { enum: ['zip', 'ufo', 'glyphs', 'glyphspackage'], description: 'export: zip (.stemma.zip, default), ufo (designspace and UFOs), glyphs (Glyphs 3 file) or glyphspackage (Glyphs 3 package folder, zipped).' },
           name: str('checkpoint: a name for it. restore: the checkpoint name or id.'),
           why: str('checkpoint: what it marks.'),
         },

@@ -1,0 +1,443 @@
+{
+ "description": "Multi-step plain-language requests, built to separate effort levels: each needs several edits, a reading of one glyph or master before writing another, or a second turn that builds on the first. Same fields and assertions as evals/agent.json. Run: node evals/agent-run.mjs --cases evals/agent-hard.json (add --reference to check the set with no key).",
+ "font": "createSampleFont() from src/data/sampleFont.js (n, o, v in Light and Bold)",
+ "fields": "see evals/agent.json",
+ "cases": [
+  {
+   "id": "hard-right-stem-thicker",
+   "category": "multistep",
+   "glyph": "n",
+   "master": "Light",
+   "turns": [
+    "In Light, make the n's right stem 10 units thicker by moving its outer edge out, and widen the glyph so the right sidebearing stays as it is."
+   ],
+   "touches": [
+    "n/Light"
+   ],
+   "calls": [
+    "edit moveNodes ids=n12,n13 dx=10 dy=0",
+    "edit setWidth width=570"
+   ],
+   "expect": [
+    {
+     "ink": "n/Light",
+     "y": 200,
+     "widths": [
+      40,
+      50
+     ]
+    },
+    {
+     "metrics": "n/Light",
+     "width": 570,
+     "left": 80,
+     "right": 80
+    },
+    {
+     "point": "n/Light/n11",
+     "x": 440
+    }
+   ]
+  },
+  {
+   "id": "hard-counter-wider",
+   "category": "multistep",
+   "glyph": "o",
+   "master": "Light",
+   "turns": [
+    "Make the o's counter 20 units wider in Light and keep it centred."
+   ],
+   "touches": [
+    "o/Light"
+   ],
+   "calls": [
+    "edit moveNodes ids=n18 dx=-10 dy=0",
+    "edit moveNodes ids=n24 dx=10 dy=0"
+   ],
+   "expect": [
+    {
+     "ink": "o/Light",
+     "y": 250,
+     "widths": [
+      30,
+      30
+     ]
+    },
+    {
+     "point": "o/Light/n15",
+     "x": 280,
+     "y": 30
+    },
+    {
+     "point": "o/Light/n21",
+     "x": 280,
+     "y": 470
+    }
+   ]
+  },
+  {
+   "id": "hard-overshoot",
+   "category": "multistep",
+   "glyph": "o",
+   "master": "Light",
+   "turns": [
+    "Increase the o's overshoot by 5 units at the top and the bottom, in both masters."
+   ],
+   "touches": [
+    "o"
+   ],
+   "calls": [
+    "edit moveNodes ids=n2 dx=0 dy=-5 --all-masters",
+    "edit moveNodes ids=n8 dx=0 dy=5 --all-masters"
+   ],
+   "expect": [
+    {
+     "point": "o/Light/n2",
+     "y": -15
+    },
+    {
+     "point": "o/Light/n8",
+     "y": 515
+    },
+    {
+     "point": "o/Bold/n2",
+     "y": -17
+    },
+    {
+     "point": "o/Bold/n8",
+     "y": 517
+    },
+    {
+     "point": "o/Light/n15",
+     "y": 30
+    },
+    {
+     "point": "o/Light/n21",
+     "y": 470
+    },
+    {
+     "compatible": true
+    }
+   ]
+  },
+  {
+   "id": "hard-lower-arch",
+   "category": "multistep",
+   "glyph": "n",
+   "master": "Light",
+   "turns": [
+    "In Light, lower the top of the n's arch by 20 units, inside and outside, and leave the stems where they are."
+   ],
+   "touches": [
+    "n/Light"
+   ],
+   "calls": [
+    "edit moveNodes ids=n7,n16 dx=0 dy=-20"
+   ],
+   "expect": [
+    {
+     "point": "n/Light/n7",
+     "x": 280,
+     "y": 445
+    },
+    {
+     "point": "n/Light/n16",
+     "x": 290,
+     "y": 485
+    },
+    {
+     "point": "n/Light/n4",
+     "y": 390
+    },
+    {
+     "point": "n/Light/n19",
+     "y": 440
+    },
+    {
+     "point": "n/Light/n10",
+     "y": 360
+    },
+    {
+     "point": "n/Light/n13",
+     "y": 370
+    }
+   ]
+  },
+  {
+   "id": "hard-points-on-both-stems",
+   "category": "multistep",
+   "glyph": "n",
+   "master": "Light",
+   "turns": [
+    "Add a point halfway up the inner edge of each of the n's stems, then move both new points 10 units in towards the counter, in Light only."
+   ],
+   "touches": [
+    "n"
+   ],
+   "calls": [
+    "edit insertNode segment=s4 at.t=0.5",
+    "edit insertNode segment=s11 at.t=0.5",
+    "edit [{\"op\":\"moveNodes\",\"args\":{\"ids\":[\"n22\"],\"dx\":10,\"dy\":0}},{\"op\":\"moveNodes\",\"args\":{\"ids\":[\"n23\"],\"dx\":-10,\"dy\":0}}]"
+   ],
+   "expect": [
+    {
+     "nodeCount": "n/Light",
+     "equals": 14
+    },
+    {
+     "nodeCount": "n/Bold",
+     "equals": 14
+    },
+    {
+     "nodeNear": "n/Light",
+     "x": 130,
+     "y": 195,
+     "tolerance": 3
+    },
+    {
+     "nodeNear": "n/Light",
+     "x": 430,
+     "y": 180,
+     "tolerance": 3
+    },
+    {
+     "nodeNear": "n/Bold",
+     "x": 160,
+     "y": 180,
+     "tolerance": 3
+    },
+    {
+     "nodeNear": "n/Bold",
+     "x": 400,
+     "y": 170,
+     "tolerance": 3
+    },
+    {
+     "compatible": true
+    }
+   ]
+  },
+  {
+   "id": "hard-copy-sidebearings",
+   "category": "multistep",
+   "glyph": "n",
+   "master": "Light",
+   "turns": [
+    "Give the Bold n the same sidebearings as the Light n."
+   ],
+   "touches": [
+    "n/Bold"
+   ],
+   "calls": [
+    "edit [{\"op\": \"setSidebearings\", \"master\": \"Bold\", \"args\": {\"left\": 80, \"right\": 80}}]"
+   ],
+   "expect": [
+    {
+     "metrics": "n/Bold",
+     "left": 80,
+     "right": 80
+    },
+    {
+     "metrics": "n/Light",
+     "width": 560,
+     "left": 80,
+     "right": 80
+    }
+   ]
+  },
+  {
+   "id": "hard-space-v-like-o",
+   "category": "multistep",
+   "glyph": "v",
+   "master": "Light",
+   "turns": [
+    "Give the v the same sidebearings as the o, master by master."
+   ],
+   "touches": [
+    "v"
+   ],
+   "calls": [
+    "edit [{\"op\": \"setSidebearings\", \"master\": \"Light\", \"args\": {\"left\": 50, \"right\": 50}}, {\"op\": \"setSidebearings\", \"master\": \"Bold\", \"args\": {\"left\": 40, \"right\": 40}}]"
+   ],
+   "expect": [
+    {
+     "metrics": "v/Light",
+     "left": 50,
+     "right": 50
+    },
+    {
+     "metrics": "v/Bold",
+     "left": 40,
+     "right": 40
+    }
+   ]
+  },
+  {
+   "id": "hard-v-as-wide-as-o",
+   "category": "multistep",
+   "glyph": "v",
+   "master": "Light",
+   "turns": [
+    "Make the v as wide as the o in each master, with the v's outline centred in its width."
+   ],
+   "touches": [
+    "v"
+   ],
+   "calls": [
+    "edit [{\"op\": \"setSidebearings\", \"master\": \"Light\", \"args\": {\"left\": 30, \"right\": 30}}, {\"op\": \"setSidebearings\", \"master\": \"Bold\", \"args\": {\"left\": 30, \"right\": 30}}]"
+   ],
+   "expect": [
+    {
+     "metrics": "v/Light",
+     "width": 560,
+     "left": 30,
+     "right": 30
+    },
+    {
+     "metrics": "v/Bold",
+     "width": 600,
+     "left": 30,
+     "right": 30
+    }
+   ]
+  },
+  {
+   "id": "hard-width-then-centre",
+   "category": "multistep",
+   "glyph": "n",
+   "master": "Light",
+   "turns": [
+    "Make the n 600 units wide in Light.",
+    "Now centre its outline in that width."
+   ],
+   "touches": [
+    "n/Light"
+   ],
+   "calls": [
+    "edit setWidth width=600",
+    "edit setSidebearings left=100 right=100"
+   ],
+   "expect": [
+    {
+     "metrics": "n/Light",
+     "width": 600,
+     "left": 100,
+     "right": 100
+    },
+    {
+     "point": "n/Light/n2",
+     "x": 100,
+     "y": 0
+    }
+   ]
+  },
+  {
+   "id": "hard-ink-trap-then-shallower",
+   "category": "multistep",
+   "glyph": "n",
+   "master": "Light",
+   "turns": [
+    "Add ink traps to the n's sharp inside corners.",
+    "Make them shallower: 0.3 stems deep."
+   ],
+   "touches": [
+    "n"
+   ],
+   "calls": [
+    "apply ink traps --depth 0.3stem"
+   ],
+   "expect": [
+    {
+     "treatment": "n/Light",
+     "type": "inkTrap",
+     "count": 1,
+     "target": "n19",
+     "params": {
+      "depth": "0.3stem"
+     }
+    },
+    {
+     "treatment": "n/Bold",
+     "type": "inkTrap",
+     "count": 1,
+     "target": "n19"
+    }
+   ]
+  },
+  {
+   "id": "hard-balance-outer-arch",
+   "category": "multistep",
+   "glyph": "n",
+   "master": "Light",
+   "turns": [
+    "In Light, balance the handles on the outside of the n's arch, on the half between the top and the left stem."
+   ],
+   "touches": [
+    "n/Light"
+   ],
+   "calls": [
+    "edit balanceHandles segments=s19"
+   ],
+   "expect": [
+    {
+     "measure": "tension",
+     "at": "n/Light/s19",
+     "approx": 0.663,
+     "tolerance": 0.01
+    },
+    {
+     "point": "n/Light/n16",
+     "x": 290,
+     "y": 505
+    },
+    {
+     "point": "n/Light/n19",
+     "x": 120,
+     "y": 440
+    }
+   ]
+  },
+  {
+   "id": "hard-g2-counter-only",
+   "category": "multistep",
+   "glyph": "o",
+   "master": "Light",
+   "turns": [
+    "Make the smooth points on the o's counter super-smooth, and leave the outer contour as it is.",
+    "By super-smooth I mean G2."
+   ],
+   "touches": [
+    "o"
+   ],
+   "calls": [
+    "edit setNodeType ids=n15,n18,n21,n24 type=g2"
+   ],
+   "expect": [
+    {
+     "point": "o/Light/n15",
+     "type": "g2"
+    },
+    {
+     "point": "o/Light/n18",
+     "type": "g2"
+    },
+    {
+     "point": "o/Light/n21",
+     "type": "g2"
+    },
+    {
+     "point": "o/Light/n24",
+     "type": "g2"
+    },
+    {
+     "point": "o/Light/n2",
+     "type": "smooth"
+    },
+    {
+     "point": "o/Light/n5",
+     "type": "smooth"
+    }
+   ]
+  }
+ ]
+}
