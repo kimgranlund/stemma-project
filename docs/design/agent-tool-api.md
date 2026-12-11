@@ -92,7 +92,9 @@ glyphs(letters, case=lower) / masters(all) >> corner[concave][turnAngle>=80]:at(
 | Predicates | `[type=smooth]`, `[turnAngle>=80]`, `[cornerAngle<=100]`, `[concave]`, `[on=outer or counter]`, `[length<20]`, `[tension<0.55]`, `[near=baseline+-10]` | Units default to font units; `0.6stem`, `5%em` also parse |
 | Relations | `>>` contains, `~` adjacent, `:at(junction)`, `:within(bowl)`, `:not(...)` | `:within` uses AnatomyPart tags, inferred then confirmed |
 
-Angle terms follow the lexicon: `turnAngle` is signed from -180 to 180 degrees, positive for convex, and `cornerAngle` is 180 minus its absolute value, the opening a person sees. "Sharp" means a small cornerAngle.
+Angle terms follow the lexicon: `turnAngle` is the size of the turn from 0 to 180 degrees, `signedTurn` is the same turn signed from -180 to 180 (positive for convex), and `cornerAngle` is 180 minus the turn, the opening a person sees. "Sharp" means a turn of 85° or more, the font's `sharpCornerTurn`.
+
+Words in an element or predicate resolve in the sense that slot allows: `:at(serif)` is the anatomy part, while `describe serif` is the serif treatment and lists the other sense. Several words in the element slot combine, so `sharp inside corners` reads as `corner[sharp][inside]`.
 
 ### The ink outline
 

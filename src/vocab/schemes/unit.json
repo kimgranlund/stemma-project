@@ -9,7 +9,6 @@
       "notation": "u",
       "prefLabel": "font unit",
       "altLabel": [
-        "units",
         "unit",
         "em units"
       ],
@@ -26,7 +25,6 @@
       "notation": "deg",
       "prefLabel": "degree",
       "altLabel": [
-        "degrees",
         "deg",
         "°"
       ],

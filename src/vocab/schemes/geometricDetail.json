@@ -8,9 +8,6 @@
       "id": "corner",
       "prefLabel": "corner",
       "altLabel": [
-        "corners",
-        "angle",
-        "angles",
         "kink"
       ],
       "definition": "A node seen with its in and out tangents, where the direction changes by more than 0.5 degrees.",
@@ -26,13 +23,12 @@
         "convex corner",
         "convex",
         "outer corner",
-        "outside corners",
         "outside"
       ],
       "broader": [
         "corner"
       ],
-      "definition": "A corner that bends toward the ink; turnAngle is positive."
+      "definition": "A corner that bends toward the ink; signedTurn is positive."
     },
     {
       "id": "concaveCorner",
@@ -42,13 +38,12 @@
         "concave",
         "inner corner",
         "crotch corner",
-        "inside corners",
         "inside"
       ],
       "broader": [
         "corner"
       ],
-      "definition": "A corner that bends away from the ink, such as the crotch where the arms of v meet; turnAngle is negative."
+      "definition": "A corner that bends away from the ink, such as the crotch where the arms of v meet; signedTurn is negative."
     },
     {
       "id": "acuteCorner",
@@ -56,8 +51,8 @@
       "broader": [
         "corner"
       ],
-      "definition": "cornerAngle under 90 degrees, the strict geometric term. For \"sharp\", see the vague word sharp (a turn of 85 degrees or more).",
-      "test": "cornerAngle<90"
+      "definition": "cornerAngle under 85 degrees, the strict geometric term. Acute, right-angle and obtuse corners do not overlap. For \"sharp\", see the vague word sharp (a turn of 85 degrees or more).",
+      "test": "cornerAngle<85"
     },
     {
       "id": "rightCorner",
@@ -69,7 +64,7 @@
       "broader": [
         "corner"
       ],
-      "definition": "cornerAngle 85 to 95 degrees.",
+      "definition": "cornerAngle from 85 to 95 degrees.",
       "test": "cornerAngle>=85,cornerAngle<=95"
     },
     {
@@ -90,7 +85,6 @@
       "prefLabel": "extremum",
       "altLabel": [
         "extreme",
-        "extremes",
         "extreme point",
         "extrema"
       ],
@@ -100,7 +94,6 @@
       "id": "inflection",
       "prefLabel": "inflection",
       "altLabel": [
-        "inflections",
         "inflection point"
       ],
       "definition": "A point where curvature changes sign."
@@ -114,7 +107,6 @@
       "id": "overlap",
       "prefLabel": "overlap",
       "altLabel": [
-        "overlaps",
         "overlapping contours"
       ],
       "definition": "Two contours that intersect."

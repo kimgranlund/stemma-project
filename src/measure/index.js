@@ -63,13 +63,14 @@ export function measureLayer(layer) {
     path.points.forEach((p, i) => {
       if (p.kind !== 'node') return;
       const { incoming, outgoing } = segmentsAtNode(path, i);
-      const rec = { id: p.id, path: path.id, x: p.x, y: p.y, type: p.nodeType, role, turnAngle: 0, cornerAngle: 180, side: null, continuity: 'G0', isExtremum: false, isCorner: false };
+      const rec = { id: p.id, path: path.id, x: p.x, y: p.y, type: p.nodeType, role, turnAngle: 0, signedTurn: 0, cornerAngle: 180, side: null, continuity: 'G0', isExtremum: false, isCorner: false };
       if (incoming && outgoing) {
         const ci = segmentCubic(path, incoming), co = segmentCubic(path, outgoing);
         const a = dirIn(ci), b = dirOut(co);
         if (a && b) {
           const turn = signedTurn(a, b) * flip;
-          rec.turnAngle = turn;
+          rec.turnAngle = Math.abs(turn); // the size of the turn, 0 to 180
+          rec.signedTurn = turn; // the same turn with its side: positive is convex
           rec.cornerAngle = 180 - Math.abs(turn);
           rec.isCorner = Math.abs(turn) > CORNER_TOLERANCE;
           rec.side = rec.isCorner ? (turn > 0 ? 'convex' : 'concave') : null;
@@ -105,6 +106,7 @@ export const measures = {
   y: { of: ['point'], unit: 'fontUnit', fn: (layer, id) => lookupPoint(layer, id)?.y ?? null },
   type: { of: ['node', 'segment'], unit: 'enum', fn: (layer, id) => (id[0] === 's' ? measureLayer(layer).segments.get(id)?.type : measureLayer(layer).nodes.get(id)?.type) ?? null },
   turnAngle: { of: ['corner'], unit: 'degree', fn: nodeMeasure('turnAngle') },
+  signedTurn: { of: ['corner'], unit: 'degree', fn: nodeMeasure('signedTurn') },
   cornerAngle: { of: ['corner'], unit: 'degree', fn: nodeMeasure('cornerAngle') },
   side: { of: ['corner'], unit: 'enum', fn: nodeMeasure('side') },
   continuity: { of: ['node'], unit: 'enum', fn: nodeMeasure('continuity') },

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createSampleFont } from '../src/data/sampleFont.js';
-import { measureLayer, cornerAngle, turnAngle, side } from '../src/measure/index.js';
+import { measureLayer, measures, cornerAngle, turnAngle, side } from '../src/measure/index.js';
 import { find, parseSelector, readSelector, selectInLayer, SelectorError } from '../src/select/selector.js';
 import { registry } from '../src/ops/index.js';
 import { squareLayer } from './helpers.js';
@@ -20,7 +20,8 @@ test('a square has four convex 90 degree corners', () => {
 
 test('the crotch of v is a concave corner turning about 131 degrees', () => {
   assert.equal(side(vLight, 'n6'), 'concave');
-  assert.equal(Math.round(turnAngle(vLight, 'n6')), -131);
+  assert.equal(Math.round(turnAngle(vLight, 'n6')), 131); // the size of the turn
+  assert.equal(Math.round(measures.signedTurn.fn(vLight, 'n6')), -131); // negative: away from the ink
   assert.equal(Math.round(cornerAngle(vLight, 'n6')), 49);
 });
 

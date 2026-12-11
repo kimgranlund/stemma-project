@@ -27,7 +27,8 @@
       "altLabel": [
         "cubic",
         "bezier curve",
-        "curve segment"
+        "curve segment",
+        "curve"
       ],
       "definition": "A segment with exactly two handles.",
       "exactMatch": [

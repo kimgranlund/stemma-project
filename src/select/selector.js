@@ -79,7 +79,7 @@ export function parsePredicate(body, element) {
 }
 
 function resolvePredicate({ name, op, value }) {
-  const id = vocab.resolve(name, { log: false }) ?? (measures[name] ? name : null);
+  const id = vocab.resolve(name, { log: false, expect: 'property' }) ?? (measures[name] ? name : null);
   if (!id || !measures[id]) {
     throw new SelectorError(`Unknown property "${name}".`, `Properties you can select by: ${Object.keys(measures).join(', ')}.`);
   }
@@ -88,8 +88,10 @@ function resolvePredicate({ name, op, value }) {
   return { prop: id, op, value };
 }
 
+const ENUM_SCHEMES = { side: 'geometricDetail', type: ['nodeType', 'segmentType'], role: 'contour' };
+
 function normalizeEnumValue(prop, value) {
-  const concept = vocab.resolve(value, { log: false });
+  const concept = ENUM_SCHEMES[prop] ? vocab.resolve(value, { log: false, expect: ENUM_SCHEMES[prop] }) : null;
   if (prop === 'side' && concept === 'concaveCorner') return 'concave';
   if (prop === 'side' && concept === 'convexCorner') return 'convex';
   if (prop === 'type' && concept) {
@@ -118,16 +120,18 @@ function resolveBareWord(word, element) {
   } else if (element === 'segment') {
     const n = w === 'curve' ? 'cubic' : w;
     if (vocab.enumOf('segmentType').includes(n)) return { prop: 'type', op: '=', value: n };
-  } else if (vocab.enumOf('nodeType').includes(w) && !vocab.resolve(word, { log: false })) {
+  } else if (vocab.enumOf('nodeType').includes(w) && !vocab.resolve(word, { log: false, expect: BARE_SCHEMES })) {
     return { prop: 'type', op: '=', value: w };
   }
-  const id = vocab.resolve(word, { log: false });
+  const id = vocab.resolve(word, { log: false, expect: BARE_SCHEMES });
   if (!id) throw new SelectorError(`Unknown word "${word}" in a predicate.`, 'Try [concave], [convex], [smooth], [corner], [outer], [counter] or a comparison such as [turnAngle>=80].');
   const c = vocab.get(id);
   if (id === 'concaveCorner') return { prop: 'side', op: '=', value: 'concave' };
   if (id === 'convexCorner') return { prop: 'side', op: '=', value: 'convex' };
   if (id === 'extremum') return { prop: 'isExtremum', op: '=', value: true };
-  if (id === 'sharp' && readings.sharpCornerTurn != null) return { all: [parsePredicate(`turnAngle>=${readings.sharpCornerTurn}`)] };
+  // A vague word whose default names a font setting reads that setting: [sharp] uses sharpCornerTurn.
+  const d = c.default;
+  if (d?.setting && d.property && readings[d.setting] != null) return { all: [parsePredicate(`${d.property}${d.op}${readings[d.setting]}`)] };
   if (c.test) return { all: c.test.split(',').map(parsePredicate) };
   if (c.scheme === 'nodeType' || c.scheme === 'segmentType') return { prop: 'type', op: '=', value: c.notation };
   if (c.scheme === 'contour' && c.notation !== 'closed') return { prop: 'role', op: '=', value: c.notation };
@@ -135,18 +139,39 @@ function resolveBareWord(word, element) {
   throw new SelectorError(`"${word}" is a ${c.scheme} term (${c.prefLabel}), which can't filter elements.`);
 }
 
-/** Resolve an element word ("corners", "BCPs", "inside corners") to { element, implied predicates }. */
-function resolveElement(word) {
-  const id = vocab.resolve(word, { log: false });
-  if (!id) throw new SelectorError(`Unknown element "${word}".`, `Elements: ${Object.keys(ELEMENTS).join(', ')}, a kind of corner such as "inside corner", or an anatomy part such as bowl.`);
+// Which senses a word may take in each slot of a selector. A word can mean
+// different things in different schemes ("serif" the treatment, "serif" the
+// anatomy part); the slot decides.
+const ELEMENT_SCHEMES = ['model', 'geometricDetail', 'vague', 'anatomy', 'contour', 'nodeType', 'segmentType'];
+const BARE_SCHEMES = ['geometricDetail', 'vague', 'nodeType', 'segmentType', 'contour', 'anatomy'];
+
+/** The element a concept enumerates, with the predicates it implies. */
+function elementFor(id, word) {
   if (ELEMENTS[id]) return { element: id, preds: [] };
+  const c = vocab.get(id);
   if (vocab.isA(id, 'corner')) return { element: 'corner', preds: [resolveBareWord(word)] };
   // Vague words with a default test, such as "sharp corners" (turnAngle>=85).
-  const c = vocab.get(id);
   if (c.scheme === 'vague' && c.test && c.appliesTo?.length) return { element: c.appliesTo[0], preds: [resolveBareWord(word)] };
-  if (vocab.get(id).scheme === 'anatomy') return { element: 'point', preds: [{ tag: id }] };
-  if (vocab.get(id).scheme === 'contour') return { element: 'path', preds: [resolveBareWord(word)] };
-  throw new SelectorError(`"${word}" (${vocab.get(id).prefLabel}) is not something a selector can enumerate.`);
+  if (c.scheme === 'nodeType') return { element: 'node', preds: [{ prop: 'type', op: '=', value: c.notation }] };
+  if (c.scheme === 'segmentType') return { element: 'segment', preds: [{ prop: 'type', op: '=', value: c.notation }] };
+  if (c.scheme === 'anatomy') return { element: 'point', preds: [{ tag: id }] };
+  if (c.scheme === 'contour') return { element: 'path', preds: [resolveBareWord(word, 'path')] };
+  throw new SelectorError(`"${word}" (${c.prefLabel}) is not something a selector can enumerate.`);
+}
+
+/** Resolve an element word ("corners", "BCPs", "sharp inside corners") to { element, implied predicates }. */
+function resolveElement(word) {
+  const id = vocab.resolve(word, { log: false, expect: ELEMENT_SCHEMES });
+  if (id) return elementFor(id, word);
+  // Several known words: the last names the element and the others narrow it,
+  // so "sharp inside corners" reads as corner[sharp][inside].
+  const { terms, leftover } = vocab.scan(word, { expect: ELEMENT_SCHEMES });
+  if (terms.length > 1 && !leftover.length && terms.every((t) => t.id)) {
+    const head = terms.at(-1);
+    const { element, preds } = elementFor(head.id, head.text);
+    return { element, preds: [...terms.slice(0, -1).map((t) => resolveBareWord(t.text, element)), ...preds] };
+  }
+  throw new SelectorError(`Unknown element "${word}".`, `Elements: ${Object.keys(ELEMENTS).join(', ')}, a kind of corner such as "inside corner", or an anatomy part such as bowl.`);
 }
 
 function parseElementExpr(text) {
@@ -168,7 +193,7 @@ function parseElementExpr(text) {
       if (pm[1] === 'not') {
         for (const inner of pm[2].match(/\[[^\]]*\]/g) ?? [`[${pm[2]}]`]) not.push(parsePredicate(inner.slice(1, -1), element));
       } else {
-        const tag = vocab.resolve(pm[2], { log: false });
+        const tag = vocab.resolve(pm[2], { log: false, expect: 'anatomy' });
         if (!tag || vocab.get(tag).scheme !== 'anatomy') throw new SelectorError(`:${pm[1]}(${pm[2]}) needs an anatomy part such as junction or bowl.`);
         preds.push({ tag });
       }
@@ -306,8 +331,7 @@ export function readSelector(sel) {
 function compare(actual, op, value, prop) {
   if (actual == null) return false;
   if (Array.isArray(actual)) return actual.some((a) => compare(a, op, value, prop));
-  // turnAngle compares the size of the turn; side carries the sign.
-  const a = prop === 'turnAngle' && typeof value === 'number' ? Math.abs(actual) : actual;
+  const a = actual;
   switch (op) {
     case '>=': return a >= value;
     case '<=': return a <= value;
@@ -381,12 +405,12 @@ export function scopeGlyphs(font, scope, ctx = {}) {
     const g = font.glyphs[name];
     return Object.entries(scope.filter).every(([k, v]) => {
       if (k === 'case') {
-        const c = vocab.resolve(v, { log: false });
+        const c = vocab.resolve(v, { log: false, expect: 'case' });
         const want = c ? vocab.get(c).notation : v;
         return g.case === want;
       }
       if (k === 'category') {
-        const c = vocab.resolve(v, { log: false });
+        const c = vocab.resolve(v, { log: false, expect: 'glyphCategory' });
         const want = c ? vocab.get(c).notation : v;
         return g.category === want || g.subCategory === want;
       }

@@ -106,7 +106,7 @@ Every property is either stored (written to the file) or derived (computed from 
 | Element | Derived properties |
 |---|---|
 | Segment | type (line, cubic, quadratic), arc length, bounding box, extrema t-values, inflection t-values, curvature at ends, handle tensions, Tunni point |
-| Node (as corner) | turnAngle (signed, -180 to 180, positive bends toward the ink), cornerAngle (180 minus the absolute turn, the opening a person sees), side (convex or concave), continuity (G0, G1, G2), isExtremum |
+| Node (as corner) | turnAngle (the size of the turn, 0 to 180), signedTurn (-180 to 180, positive bends toward the ink), cornerAngle (180 minus the absolute turn, the opening a person sees), side (convex or concave), continuity (G0, G1, G2), isExtremum |
 | Path | direction (counterclockwise or clockwise), role (outer or counter), area, bounding box, nodeCount, isCompatible |
 | Layer | bounds, left and right sidebearings (LSB, RSB), stem widths found, overlaps, warnings |
 | Glyph | compatibility across masters, component depth, used-by list (who references it) |
@@ -162,7 +162,7 @@ Stemma needs seven hierarchies. Glyph classification is faceted (several indepen
 
 - corner
     - convex corner (outside corner, bends toward the ink)
-        - acute, right, obtuse (by cornerAngle under 85, 85 to 95, over 95 degrees)
+        - acute, right, obtuse (by cornerAngle under 85, 85 to 95, over 95 degrees; the three do not overlap)
     - concave corner (inside corner; the crotch of a junction)
 - extremum (horizontal or vertical extreme point)
 - inflection
@@ -204,7 +204,7 @@ Stemma's preferred terms follow Glyphs where Glyphs is clear, because most type 
 | font | GSFont | font (UFO package) | font file | — | typeface, family, project |
 | axis | axis | — | `<axis>`; fvar axis | — | dimension, variation axis |
 | master | GSFontMaster | one UFO, or a UFO layer | `<source>` | — | source, drawn style |
-| instance | GSInstance | — | `<instance>`; named instance | — | style, export, exported style |
+| instance | GSInstance | — | `<instance>`; named instance | — | style, exported style |
 | glyph | GSGlyph | glyph (.glif) | glyph | `<symbol>` | character (loose), letter (loose) |
 | layer | GSLayer | glyph in a layer set | sparse source | — | master drawing |
 | intermediate layer | brace layer `{90}` | sparse layer | sparse source | — | brace, intermediate master |
@@ -221,14 +221,14 @@ Stemma's preferred terms follow Glyphs where Glyphs is clear, because most type 
 | anchor | GSAnchor | `<anchor>` | mark/base anchor in GPOS | — | attachment point |
 | guide | GSGuide | `<guideline>` | — | — | guideline |
 | advance width | width | `<advance width>` | hmtx advanceWidth | — | width, set width |
-| sidebearing | LSB, RSB | derived | hmtx lsb | — | spacing |
+| sidebearing | LSB, RSB | derived | hmtx lsb | — | side bearing, bearing (spacing is the broader concept) |
 | kerning group | left/right kerning group | `public.kern1.` / `kern2.` group | kern class | — | kerning class |
 | OpenType feature | GSFeature | features.fea | feature tag | — | OT feature, feature code |
-| ink trap | corner component (one use) | — | — | — | ink-bleed well, light trap, notch |
+| ink trap | corner component (one use) | — | — | — | ink-bleed well, light trap (notch is one of its shapes, not a label) |
 
 ### Terms that collide
 
-These words mean different things in different sources or in casual speech. Each gets one preferred meaning and an `excludes` note so the agent knows which reading to take.
+These words mean different things in different sources or in casual speech. Within one scheme a word has one meaning, with an `excludes` note. Across schemes a word may have one sense per scheme, and the context picks it: `resolve('serif', { expect: 'anatomy' })` is the serif part, while the bare word is the serif treatment, because a concept id always resolves to itself first. With two equally good senses and no context, the resolver returns nothing and lists the candidates instead of guessing.
 
 | Word | Stemma meaning | Not to be confused with |
 |---|---|---|
@@ -243,6 +243,9 @@ These words mean different things in different sources or in casual speech. Each
 | class | An OpenType glyph class in feature code | Kerning group, glyph category |
 | instance | An exported style at an axis location | An object instance in code |
 | counter | Enclosed white space inside a letter | Counter contour (the clockwise path that draws it) |
+| serif | The serif treatment (by id); the serif anatomy part in selectors | Context decides: `:at(serif)` and `point[serif]` read the anatomy part |
+| export | The export operation | Instance (an exported style) |
+| tight | Not resolved yet | Not sharp; "tighten" and "tighter" are the spacing words |
 
 ## Selectors and derived concepts
 
@@ -261,7 +264,8 @@ Written out, a selector reads like `glyphs(case=lower).masters(all).corners(side
 
 Angles on corners are the most error-prone part of the vocabulary, because people say "80 degrees" meaning either the turn or the opening. Stemma stores both and fixes their meaning.
 
-- **turnAngle** is how far the direction changes at the node, signed from -180 to 180 degrees. On a correctly directed contour, positive means the corner bends toward the ink (convex).
+- **turnAngle** is how far the direction changes at the node, from 0 to 180 degrees, whichever way it turns. Selectors and the definition agree: `turnAngle>=80` matches turns of 80° or more on either side.
+- **signedTurn** is the same turn with its sign, from -180 to 180 degrees. On a correctly directed contour, positive means the corner bends toward the ink (convex).
 - **cornerAngle** is the opening a person sees, 180 minus the absolute turn, from 0 to 180 degrees. A smaller cornerAngle is a sharper corner.
 - **side** is convex (an outside corner) or concave (an inside corner, such as the crotch where the arms of v meet).
 
@@ -271,15 +275,17 @@ When a request pairs "sharp" with "N degrees or more", the agent reads it as tur
 
 | Word | Default reading | Parameter that overrides it |
 |---|---|---|
-| sharp | cornerAngle under 85° (an acute corner) | cornerAngle or turnAngle threshold |
+| sharp | A turn of 85° or more (`turnAngle>=85`, the font's `sharpCornerTurn`) | turnAngle or cornerAngle threshold |
 | middle of a curve | Arc-length midpoint of the segment | `t` |
 | all | Every master, and every glyph in scope | `masters`, scope |
 | this, here | The current selection, else the current glyph and master | explicit ids |
 | rounder | Raise handle tension toward 0.75, keeping nodes | tension target |
 | flatter | Lower handle tension toward 0.55 | tension target |
 | a bit, slightly | 10 units, or 5% of a tension or angle range | explicit amount |
+| tighter, tighten | Both sidebearings 10 units smaller | explicit amount |
+| looser, loosen | Both sidebearings 10 units larger | explicit amount |
 
-Defaults live in the vocabulary next to the concept, not in the agent's prompt, so they can be tuned per project and shown to the person.
+Defaults live in the vocabulary next to the concept, not in the agent's prompt, so they can be tuned per project and shown to the person. Each `default` has one typed shape, `{ property, op, value, unit, setting }`. When it names a font setting, as sharp names `sharpCornerTurn`, the selector reads the setting and the validator checks that the two values agree.
 
 ## How the agent and tool API use it
 
@@ -323,7 +329,7 @@ The vocabulary should live in the repo as one JSON file per scheme, with a valid
   "id": "inkTrap",
   "scheme": "treatment",
   "prefLabel": "ink trap",
-  "altLabel": ["ink-bleed well", "light trap", "notch"],
+  "altLabel": ["ink-bleed well", "light trap"],
   "definition": "A notch cut into a concave corner where strokes meet, so ink or light spread fills it instead of closing the join.",
   "scopeNote": "Applies to concave corners at junctions. Excludes rounding of convex corners.",
   "broader": ["cornerTreatment"],
@@ -340,8 +346,10 @@ The vocabulary should live in the repo as one JSON file per scheme, with a valid
 - **Ids never change.** Labels can be renamed; old labels move to `hiddenLabel` so old chats and files still resolve.
 - **A concept needs evidence.** A file-format field, a user request or a disputed term. No speculative terms.
 - **Unknown words are logged.** When the resolver can't map a word, it is queued for review, and the answer becomes an alt label or a new concept.
+- **Plurals are not labels.** The resolver finds "corners" from "corner", so a hand-stored plural fails validation.
 - **Schemes start with:** `model` (ontology classes), `nodeType`, `segmentType`, `layerKind`, `glyphCategory`, `glyphSubcategory`, `case`, `script`, `gdefClass`, `geometricDetail`, `anatomy`, `treatment`, `unit`, `operation` (owned with the tool API thread).
-- **One check per rule.** The validator fails on duplicate labels, dangling links, cycles in `broader`, and enums in tool schemas that are not concept ids.
+- **One check per rule.** The validator fails on unknown or malformed record keys, labels shared by two concepts in one scheme, ids that do not resolve to themselves, dangling links, cycles in `broader`, `test` strings that do not parse, untyped `default` and `params`, treatments without `appliesTo`, match strings without a known prefix, operations whose effects or master scope differ from the registry, and enums in tool schemas that are not concept ids. Operations named before they exist carry `"status": "planned"`.
+- **Sourced terms point at the knowledge base.** A `kb` field lists the matching concept ids in the sourced ontology in `kimgranlund/stemma-prototype` (for example `metrics:advance-width`), which holds the citations.
 
 ### Decisions
 
@@ -353,11 +361,20 @@ Kim Granlund decided these on 11 December 2026.
 - **Languages:** labels are English only for now, and the structure is ready for more languages.
 - **Treatment defaults:** they are stored per font, and each request can override them.
 
+Added 11 December 2026, from the vocabulary review:
+
+- **Word senses are per scheme.** A word may name one concept per scheme; context (`expect`) chooses, ids win without context, and a tie is never guessed.
+- **turnAngle is unsigned.** It is the size of the turn, 0 to 180°, in the definition, the measure and selectors alike; `signedTurn` keeps the sign and `side` names it. This removes a definition that said signed while selectors compared the absolute value.
+- **Corner classes do not overlap.** Acute is an opening under 85°, right-angle 85° to 95°, obtuse over 95°, as this doc already said.
+- **Misleading labels removed.** "export" (instance), "tight" (sharp), "angle" (corner), "height" (y), "notch" (ink trap), "harmonize handles" (balance handles); "curve" now means a cubic segment.
+- **Spacing and metrics terms added** as property concepts with `kb` links: spacing, sidebearing, LSB, RSB, advance width, kerning, units per em, baseline, x-height, cap height, ascender, descender, italic angle and stem width (planned until a measure exists), plus the vague words tighter and looser.
 ### Next steps
 
 1. Agree the operation names with the tool API thread so the `operation` scheme and the API share ids.
 1. Write the first vocabulary files for the schemes above and a validator, once committing to the repo is approved.
-1. Test the resolver on 50 real requests and record every word it couldn't map.
+1. Test the resolver on 50 real requests and record every word it couldn't map. `vocab.scan(sentence)` now finds the known phrases in a request and returns the leftover words, which is the tool for this.
+1. Persist the unknown-word queue with the request it came from (it lives in memory today).
+1. Add `script`, `glyphSubcategory` and `gdefClass`, generated from Glyphs glyph data, and replace match strings with structured targets when the UFO importer starts.
 
 ## Sources
 
