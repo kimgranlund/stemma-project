@@ -22,6 +22,9 @@
         "add a node",
         "add node",
         "insert point"
+      ],
+      "kb": [
+        "operation:insert-point"
       ]
     },
     {
@@ -35,7 +38,10 @@
         "destructive": false,
         "idempotent": false
       },
-      "masters": "all"
+      "masters": "all",
+      "kb": [
+        "operation:insert-point"
+      ]
     },
     {
       "id": "deleteNodes",
@@ -54,6 +60,9 @@
         "remove point",
         "delete point",
         "remove node"
+      ],
+      "kb": [
+        "operation:simplify-contour"
       ]
     },
     {
@@ -73,6 +82,9 @@
         "move node",
         "move point",
         "drag"
+      ],
+      "kb": [
+        "operation:move-points"
       ]
     },
     {
@@ -86,7 +98,10 @@
         "destructive": false,
         "idempotent": false
       },
-      "masters": "local"
+      "masters": "local",
+      "kb": [
+        "operation:move-points"
+      ]
     },
     {
       "id": "setNodeType",
@@ -104,6 +119,10 @@
         "make smooth",
         "make corner",
         "toggle smooth"
+      ],
+      "kb": [
+        "operation:set-point-smoothness",
+        "operation:make-join-curvature-continuous"
       ]
     },
     {
@@ -120,6 +139,9 @@
       "masters": "local",
       "altLabel": [
         "align"
+      ],
+      "kb": [
+        "operation:align-points"
       ]
     },
     {
@@ -133,7 +155,10 @@
         "destructive": false,
         "idempotent": false
       },
-      "masters": "local"
+      "masters": "local",
+      "kb": [
+        "operation:move-points"
+      ]
     },
     {
       "id": "balanceHandles",
@@ -150,6 +175,9 @@
       "altLabel": [
         "balance",
         "even out tension"
+      ],
+      "kb": [
+        "operation:balance-handles"
       ]
     },
     {
@@ -258,6 +286,9 @@
       "altLabel": [
         "knife",
         "cut at"
+      ],
+      "kb": [
+        "operation:cut-contour"
       ]
     },
     {
@@ -275,6 +306,9 @@
       "altLabel": [
         "open the path",
         "break path"
+      ],
+      "kb": [
+        "operation:cut-contour"
       ]
     },
     {
@@ -288,7 +322,10 @@
         "destructive": false,
         "idempotent": false
       },
-      "masters": "all"
+      "masters": "all",
+      "kb": [
+        "operation:close-contour"
+      ]
     },
     {
       "id": "connectEnds",
@@ -314,7 +351,10 @@
         "destructive": false,
         "idempotent": true
       },
-      "masters": "all"
+      "masters": "all",
+      "kb": [
+        "operation:set-start-point"
+      ]
     },
     {
       "id": "reversePath",
@@ -331,6 +371,9 @@
       "altLabel": [
         "reverse",
         "reverse direction"
+      ],
+      "kb": [
+        "operation:reverse-contour-direction"
       ]
     },
     {
@@ -365,6 +408,9 @@
       "altLabel": [
         "add extremes",
         "add extreme points"
+      ],
+      "kb": [
+        "operation:insert-point"
       ]
     },
     {
@@ -383,6 +429,9 @@
         "tidy up",
         "clean up paths",
         "remove redundant nodes"
+      ],
+      "kb": [
+        "operation:remove-redundant-points"
       ]
     },
     {
@@ -417,7 +466,10 @@
         "destructive": false,
         "idempotent": false
       },
-      "masters": "local"
+      "masters": "local",
+      "kb": [
+        "operation:draw-contour"
+      ]
     },
     {
       "id": "deletePath",
@@ -448,6 +500,10 @@
         "scale",
         "rotate",
         "skew"
+      ],
+      "kb": [
+        "operation:move-points",
+        "operation:transform-points"
       ]
     },
     {
@@ -517,6 +573,9 @@
         "merge paths",
         "union",
         "overlap removal"
+      ],
+      "kb": [
+        "operation:boolean-operation"
       ]
     },
     {
@@ -623,6 +682,9 @@
         "set sidebearing",
         "set spacing",
         "set the sidebearing"
+      ],
+      "kb": [
+        "operation:set-sidebearing"
       ]
     }
   ]

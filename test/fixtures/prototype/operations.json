@@ -1,0 +1,5717 @@
+{
+ "operations": [
+  {
+   "contract": {
+    "check": {
+     "function": "geom.contour_direction",
+     "text": "compare point lists; geom.contour_direction for direction."
+    },
+    "effect": [
+     {
+      "kinds": [
+       "point-positions",
+       "shape"
+      ],
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "text": "positions change, so segment shapes change"
+     }
+    ],
+    "invariants": [
+     {
+      "kinds": [
+       "point-count",
+       "point-order",
+       "contour-count",
+       "start-point",
+       "segment-types"
+      ],
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "preserved": true,
+      "text": "point count, point order, contour count, start point and segment types"
+     },
+     {
+      "condition": "if points cross the outline",
+      "kinds": [
+       "direction"
+      ],
+      "origins": [
+       {
+        "type": "assumed"
+       }
+      ],
+      "preserved": false,
+      "text": "direction can flip if points cross the outline"
+     }
+    ],
+    "pre": [
+     {
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "text": "points selected"
+     }
+    ],
+    "revised": "0162",
+    "scope": [
+     {
+      "origins": [
+       {
+        "features": [
+         "power-nudge",
+         "glyphs/move-nodes-and-handles"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "some editors also move nearby unselected points or handles in proportion"
+     }
+    ],
+    "ticket": "0029"
+   },
+   "definition": "Translate selected on-curve and off-curve points by a displacement the user chooses (a drag, arrow-key steps or a numeric offset), without adding, removing or reordering points. Other affine maps are operation:transform-points.",
+   "id": "operation:move-points",
+   "prefLabel": "Move points"
+  },
+  {
+   "contract": {
+    "check": {
+     "function": "geom.join_continuity",
+     "text": "geom.join_continuity reports G1 or better."
+    },
+    "effect": [
+     {
+      "kinds": [
+       "geometric-continuity"
+      ],
+      "origins": [
+       {
+        "features": [
+         "node-types"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "smooth or tangent makes the join G1, handles collinear"
+     },
+     {
+      "origins": [
+       {
+        "features": [
+         "node-types"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "corner frees the handles"
+     },
+     {
+      "origins": [
+       {
+        "type": "assumed"
+       }
+      ],
+      "text": "where an adjoining segment is a line, smoothness needs a handle on that side, or, if the other side is a curve, the point becomes a tangent point"
+     }
+    ],
+    "invariants": [
+     {
+      "kinds": [
+       "on-curve-point-count",
+       "point-order"
+      ],
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "preserved": true,
+      "text": "on-curve point count and order"
+     },
+     {
+      "kinds": [
+       "off-curve-point-count",
+       "shape"
+      ],
+      "origins": [
+       {
+        "app": "Glyphs",
+        "source": "glyphs4-handbook",
+        "type": "claim"
+       }
+      ],
+      "preserved": false,
+      "text": "neither the off-curve point count nor the shape is invariant: converting a corner to smooth can add handles on either side and distort the outline, unless a modifier keeps the current outline"
+     },
+     {
+      "kinds": [
+       "geometric-continuity"
+      ],
+      "origins": [
+       {
+        "features": [
+         "node-types"
+        ],
+        "type": "claim"
+       }
+      ],
+      "preserved": false,
+      "text": "a smooth point does not by itself give G2"
+     }
+    ],
+    "pre": [
+     {
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "text": "an on-curve point"
+     }
+    ],
+    "revised": "0062",
+    "ticket": "0029"
+   },
+   "definition": "Change an on-curve point between corner, smooth (handles collinear through the point) and tangent (curve handle aligned with the adjoining straight segment).",
+   "id": "operation:set-point-smoothness",
+   "prefLabel": "Set point smoothness"
+  },
+  {
+   "contract": {
+    "check": {
+     "function": "geom.join_continuity",
+     "text": "geom.join_continuity reports G2."
+    },
+    "effect": [
+     {
+      "kinds": [
+       "geometric-continuity"
+      ],
+      "origins": [
+       {
+        "features": [
+         "genius-nodes",
+         "harmonize"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "curvature equal on both sides of the join"
+     },
+     {
+      "kinds": [
+       "point-positions"
+      ],
+      "origins": [
+       {
+        "features": [
+         "genius-nodes"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "the on-curve point may move"
+     }
+    ],
+    "invariants": [
+     {
+      "condition": "at a line-to-curve join, in the stored source contour",
+      "kinds": [
+       "point-count"
+      ],
+      "origins": [
+       {
+        "features": [
+         "genius-nodes"
+        ],
+        "type": "claim"
+       }
+      ],
+      "preserved": true,
+      "text": "at a line-to-curve join the stored source contour keeps its points and the transition is computed in the resulting outline"
+     },
+     {
+      "condition": "at a line-to-curve join, in the resulting outline",
+      "kinds": [
+       "point-count"
+      ],
+      "origins": [
+       {
+        "app": "Glyphs",
+        "source": "glyphs4-handbook",
+        "type": "claim"
+       }
+      ],
+      "preserved": false,
+      "text": "the resulting outline can therefore gain points, as Glyphs creates extra points on export for a line-to-curve super-smooth node"
+     },
+     {
+      "condition": "at a curve-to-curve join",
+      "kinds": [
+       "point-count",
+       "point-order"
+      ],
+      "origins": [
+       {
+        "note": "no claim says points are never added",
+        "type": "assumed"
+       }
+      ],
+      "preserved": true,
+      "text": "at a curve-to-curve join, point count and order"
+     }
+    ],
+    "pre": [
+     {
+      "origins": [
+       {
+        "features": [
+         "genius-nodes"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "a smooth curve-to-curve join, or an eligible line-to-curve join"
+     }
+    ],
+    "revised": "0062",
+    "ticket": "0029"
+   },
+   "definition": "Adjust a join's handles, or the on-curve point's position, so that curvature matches on both sides (G2) while keeping the tangent.",
+   "id": "operation:make-join-curvature-continuous",
+   "prefLabel": "Make join curvature-continuous"
+  },
+  {
+   "contract": {
+    "check": {
+     "function": "geom.contour_direction",
+     "text": "geom.contour_direction before and after; geom.signed_area changes sign."
+    },
+    "effect": [
+     {
+      "kinds": [
+       "direction",
+       "point-order"
+      ],
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "text": "direction flips and point order reverses"
+     }
+    ],
+    "invariants": [
+     {
+      "kinds": [
+       "point-positions",
+       "point-count",
+       "segment-types",
+       "shape"
+      ],
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "preserved": true,
+      "text": "point positions, point count and segment shapes"
+     },
+     {
+      "condition": "when the contour is nested",
+      "kinds": [
+       "filled-shape"
+      ],
+      "origins": [
+       {
+        "features": [
+         "contour-direction"
+        ],
+        "type": "claim"
+       }
+      ],
+      "preserved": false,
+      "text": "the filled shape changes when the contour is nested, because counters come from opposite directions"
+     }
+    ],
+    "pre": [
+     {
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "text": "a contour"
+     }
+    ],
+    "ticket": "0029"
+   },
+   "definition": "Reverse the order of a contour's points so it runs the other way round, keeping every point's position.",
+   "id": "operation:reverse-contour-direction",
+   "prefLabel": "Reverse contour direction"
+  },
+  {
+   "contract": {
+    "check": {
+     "function": null,
+     "text": "compare the cyclic point sequence."
+    },
+    "effect": [
+     {
+      "kinds": [
+       "start-point",
+       "point-order"
+      ],
+      "origins": [
+       {
+        "features": [
+         "contour-direction"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "stored point order rotates"
+     },
+     {
+      "origins": [
+       {
+        "features": [
+         "contour-direction"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "this matters for interpolation and TrueType hinting"
+     }
+    ],
+    "invariants": [
+     {
+      "kinds": [
+       "shape"
+      ],
+      "origins": [
+       {
+        "features": [
+         "contour-direction"
+        ],
+        "type": "claim"
+       }
+      ],
+      "preserved": true,
+      "text": "shape"
+     },
+     {
+      "kinds": [
+       "point-count",
+       "direction"
+      ],
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "preserved": true,
+      "text": "point count and direction"
+     }
+    ],
+    "pre": [
+     {
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "text": "a closed contour and one of its on-curve points"
+     }
+    ],
+    "ticket": "0029"
+   },
+   "definition": "Make a chosen on-curve point the first point of a closed contour, rotating the stored point order without changing the shape.",
+   "id": "operation:set-start-point",
+   "prefLabel": "Set start point"
+  },
+  {
+   "contract": {
+    "check": {
+     "function": "geom.outline_distance",
+     "text": "geom.outline_distance before and after; max should be about 0 before rounding, and within the rounding step after it."
+    },
+    "effect": [
+     {
+      "kinds": [
+       "segment-types"
+      ],
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "text": "segments become cubic"
+     },
+     {
+      "kinds": [
+       "off-curve-point-count"
+      ],
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "text": "each off-curve point becomes two, so point count changes"
+     }
+    ],
+    "invariants": [
+     {
+      "condition": "before simplification and rounding",
+      "kinds": [
+       "shape"
+      ],
+      "origins": [
+       {
+        "features": [
+         "curve-type-conversion"
+        ],
+        "type": "claim"
+       }
+      ],
+      "preserved": true,
+      "text": "shape exactly, though simplification and rounding can still change the result"
+     }
+    ],
+    "pre": [
+     {
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "text": "quadratic segments"
+     }
+    ],
+    "ticket": "0029"
+   },
+   "definition": "Replace quadratic segments with cubic segments that draw the same curve.",
+   "id": "operation:convert-to-cubic",
+   "prefLabel": "Convert to cubic"
+  },
+  {
+   "contract": {
+    "check": {
+     "function": "geom.outlines_match",
+     "text": "geom.outlines_match before and after, with the tolerance stated; the conversion is approximate."
+    },
+    "effect": [
+     {
+      "kinds": [
+       "segment-types"
+      ],
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "text": "segments become quadratic chains"
+     }
+    ],
+    "invariants": [
+     {
+      "kinds": [
+       "shape",
+       "point-count"
+      ],
+      "origins": [
+       {
+        "features": [
+         "curve-type-conversion"
+        ],
+        "type": "claim"
+       }
+      ],
+      "preserved": false,
+      "text": "none exact; the shape is approximated and point counts can change, with the accuracy/point-count trade-off a setting"
+     },
+     {
+      "condition": "when the implementation's first attempt keeps the structure",
+      "kinds": [
+       "point-count"
+      ],
+      "origins": [
+       {
+        "app": "RoboFont",
+        "source": "robofont-doc-howto-converting-from-cubic-to-quadratic",
+        "type": "claim"
+       }
+      ],
+      "preserved": true,
+      "text": "an implementation may first try to keep the point structure (two on-curve and two off-curve points) and fall back to a structure-changing algorithm when the result is not satisfactory"
+     }
+    ],
+    "pre": [
+     {
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "text": "cubic segments"
+     }
+    ],
+    "revised": "0062",
+    "ticket": "0029"
+   },
+   "definition": "Approximate cubic segments with one or more quadratic segments.",
+   "id": "operation:convert-to-quadratic",
+   "prefLabel": "Convert to quadratic"
+  },
+  {
+   "contract": {
+    "check": {
+     "function": "geom.signed_area",
+     "text": "geom.signed_area of the result (overlap handling is ticket 0046)."
+    },
+    "effect": [
+     {
+      "kinds": [
+       "contour-count",
+       "filled-shape"
+      ],
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "text": "the input contours are replaced by the result's"
+     }
+    ],
+    "invariants": [
+     {
+      "kinds": [
+       "point-count",
+       "point-order",
+       "start-point",
+       "master-compatibility"
+      ],
+      "origins": [
+       {
+        "type": "assumed"
+       }
+      ],
+      "preserved": false,
+      "text": "none structural; point count, order, start points and master compatibility are not kept"
+     }
+    ],
+    "pre": [
+     {
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "text": "closed contours"
+     },
+     {
+      "origins": [
+       {
+        "type": "assumed"
+       }
+      ],
+      "text": "consistent direction"
+     }
+    ],
+    "ticket": "0029"
+   },
+   "definition": "Combine filled contour areas by a set operation, replacing the input contours with the contours of the result.",
+   "id": "operation:boolean-operation",
+   "prefLabel": "Boolean operation"
+  },
+  {
+   "contract": {
+    "effect": [
+     {
+      "kinds": [
+       "filled-shape"
+      ],
+      "origins": [
+       {
+        "features": [
+         "overlap-subtract-intersect"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "the front area is removed from the back"
+     }
+    ],
+    "invariants": [
+     {
+      "kinds": [
+       "point-count",
+       "point-order",
+       "start-point",
+       "master-compatibility"
+      ],
+      "origins": [
+       {
+        "type": "assumed"
+       }
+      ],
+      "preserved": false,
+      "text": "as for boolean-operation"
+     }
+    ],
+    "pre": [
+     {
+      "origins": [
+       {
+        "features": [
+         "overlap-subtract-intersect"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "two overlapping closed contours, one in front"
+     }
+    ],
+    "ticket": "0029"
+   },
+   "definition": "Remove the area of the front contour from the back contour.",
+   "id": "operation:subtract-contours",
+   "prefLabel": "Subtract contours"
+  },
+  {
+   "contract": {
+    "effect": [
+     {
+      "kinds": [
+       "filled-shape"
+      ],
+      "origins": [
+       {
+        "features": [
+         "overlap-subtract-intersect"
+        ],
+        "note": "the reverse of Remove Overlap",
+        "type": "claim"
+       }
+      ],
+      "text": "only the shared area remains"
+     }
+    ],
+    "invariants": [
+     {
+      "kinds": [
+       "point-count",
+       "point-order",
+       "start-point",
+       "master-compatibility"
+      ],
+      "origins": [
+       {
+        "type": "assumed"
+       }
+      ],
+      "preserved": false,
+      "text": "as for boolean-operation"
+     }
+    ],
+    "pre": [
+     {
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "text": "overlapping closed contours"
+     }
+    ],
+    "ticket": "0029"
+   },
+   "definition": "Keep only the area where contours overlap.",
+   "id": "operation:intersect-contours",
+   "prefLabel": "Intersect contours"
+  },
+  {
+   "contract": {
+    "effect": [
+     {
+      "kinds": [
+       "filled-shape"
+      ],
+      "origins": [
+       {
+        "features": [
+         "cleaner-tool"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "the outline area under the region is removed"
+     }
+    ],
+    "invariants": [
+     {
+      "kinds": [
+       "point-count",
+       "point-order",
+       "start-point",
+       "master-compatibility"
+      ],
+      "origins": [
+       {
+        "type": "assumed"
+       }
+      ],
+      "preserved": false,
+      "text": "as for boolean-operation"
+     }
+    ],
+    "pre": [
+     {
+      "origins": [
+       {
+        "features": [
+         "cleaner-tool"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "a region overlapping the outline"
+     }
+    ],
+    "ticket": "0029"
+   },
+   "definition": "Remove the outline area inside a drawn region (such as a rectangle) in one step.",
+   "id": "operation:erase-region",
+   "prefLabel": "Erase region"
+  },
+  {
+   "contract": {
+    "effect": [
+     {
+      "kinds": [
+       "contour-count",
+       "point-count"
+      ],
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "text": "contour count or openness changes, with new points at the cuts"
+     }
+    ],
+    "invariants": [
+     {
+      "kinds": [
+       "contour-count",
+       "point-count"
+      ],
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "preserved": false,
+      "text": "none structural"
+     },
+     {
+      "condition": "only if the same cut is made in every master",
+      "kinds": [
+       "master-compatibility"
+      ],
+      "origins": [
+       {
+        "type": "assumed"
+       }
+      ],
+      "preserved": true,
+      "text": "master compatibility kept only if the same cut is made in every master"
+     }
+    ],
+    "pre": [
+     {
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "text": "a cut crossing one or more contours"
+     }
+    ],
+    "scope": [
+     {
+      "origins": [
+       {
+        "features": [
+         "knife-tool"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "FontLab can apply cuts across masters and checks Match Edits conversion first"
+     }
+    ],
+    "ticket": "0029"
+   },
+   "definition": "Split contours along a cut line or at points, producing open or separate contours.",
+   "id": "operation:cut-contour",
+   "prefLabel": "Cut contour"
+  },
+  {
+   "contract": {
+    "check": {
+     "function": "geom.outline_distance",
+     "text": "geom.outline_distance before and after; max should be about 0, since splitting is exact."
+    },
+    "effect": [
+     {
+      "kinds": [
+       "point-count"
+      ],
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "text": "point count +1 on-curve, plus +1 off-curve for a cubic split"
+     }
+    ],
+    "invariants": [
+     {
+      "kinds": [
+       "shape"
+      ],
+      "origins": [
+       {
+        "note": "splitting a Bézier at a parameter is exact",
+        "type": "def"
+       }
+      ],
+      "preserved": true,
+      "text": "shape"
+     },
+     {
+      "kinds": [
+       "contour-count",
+       "direction"
+      ],
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "preserved": true,
+      "text": "contour count and direction"
+     },
+     {
+      "condition": "unless the point is inserted in every master",
+      "kinds": [
+       "master-compatibility"
+      ],
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "preserved": false,
+      "text": "master compatibility is lost unless the point is inserted in every master"
+     }
+    ],
+    "pre": [
+     {
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "text": "a segment"
+     }
+    ],
+    "ticket": "0029"
+   },
+   "definition": "Add an on-curve point on an existing segment, splitting it in two without changing the outline's shape.",
+   "id": "operation:insert-point",
+   "prefLabel": "Insert point"
+  },
+  {
+   "contract": {
+    "check": {
+     "function": "geom.join_continuity",
+     "text": "geom.join_continuity on the new joins."
+    },
+    "effect": [
+     {
+      "kinds": [
+       "shape"
+      ],
+      "origins": [
+       {
+        "features": [
+         "smart-corners"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "the corner becomes a rounded transition"
+     },
+     {
+      "origins": [
+       {
+        "features": [
+         "smart-corners"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "a smooth variant can match adjoining curvature (G2)"
+     }
+    ],
+    "invariants": [
+     {
+      "condition": "once committed",
+      "kinds": [
+       "point-count"
+      ],
+      "origins": [
+       {
+        "features": [
+         "smart-corners"
+        ],
+        "type": "claim"
+       }
+      ],
+      "preserved": false,
+      "text": "once committed, point count usually changes, and expansion does not always give two nodes"
+     },
+     {
+      "kinds": [
+       "master-compatibility"
+      ],
+      "origins": [
+       {
+        "features": [
+         "smart-corners"
+        ],
+        "type": "claim"
+       }
+      ],
+      "preserved": false,
+      "text": "master compatibility is not guaranteed even with matched settings"
+     }
+    ],
+    "pre": [
+     {
+      "origins": [
+       {
+        "features": [
+         "smart-corners"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "a corner point"
+     }
+    ],
+    "ticket": "0029"
+   },
+   "definition": "Replace a sharp corner with a rounded transition of a given radius (and tension), applied live or committed to the outline.",
+   "id": "operation:round-corner",
+   "prefLabel": "Round corner"
+  },
+  {
+   "contract": {
+    "check": {
+     "function": null,
+     "text": "none in geom.py."
+    },
+    "effect": [
+     {
+      "kinds": [
+       "shape"
+      ],
+      "origins": [
+       {
+        "features": [
+         "ink-trap-controls"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "a notch is cut into the outline"
+     }
+    ],
+    "invariants": [
+     {
+      "condition": "applied live, including at zero width or depth",
+      "kinds": [
+       "master-compatibility"
+      ],
+      "origins": [
+       {
+        "features": [
+         "ink-trap-controls"
+        ],
+        "type": "claim"
+       }
+      ],
+      "preserved": true,
+      "text": "applied live with zero width or depth, nodes stay matched across masters"
+     },
+     {
+      "condition": "once committed: the nodes no longer follow setting changes",
+      "kinds": [
+       "other"
+      ],
+      "origins": [
+       {
+        "features": [
+         "ink-trap-controls"
+        ],
+        "type": "claim"
+       }
+      ],
+      "preserved": false,
+      "text": "a committed cut gives ordinary nodes that do not follow later setting changes"
+     }
+    ],
+    "pre": [
+     {
+      "origins": [
+       {
+        "features": [
+         "ink-trap-controls"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "a corner"
+     },
+     {
+      "origins": [
+       {
+        "type": "assumed"
+       }
+      ],
+      "text": "typically a crotch"
+     }
+    ],
+    "ticket": "0029"
+   },
+   "definition": "Cut a notch of negative space into a corner where strokes join, with depth, width and angle settings.",
+   "id": "operation:add-ink-trap",
+   "prefLabel": "Add ink trap"
+  },
+  {
+   "contract": {
+    "check": {
+     "function": null,
+     "text": "none in geom.py."
+    },
+    "effect": [
+     {
+      "kinds": [
+       "shape",
+       "point-count"
+      ],
+      "origins": [
+       {
+        "features": [
+         "scissors-tool"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "a loop is added at the corner"
+     }
+    ],
+    "invariants": [
+     {
+      "kinds": [
+       "point-count",
+       "master-compatibility"
+      ],
+      "origins": [
+       {
+        "features": [
+         "scissors-tool"
+        ],
+        "type": "claim"
+       }
+      ],
+      "preserved": false,
+      "text": "point structure changes and affects interpolation"
+     },
+     {
+      "condition": "export depends on settings",
+      "kinds": [
+       "other"
+      ],
+      "origins": [
+       {
+        "features": [
+         "scissors-tool"
+        ],
+        "type": "claim"
+       }
+      ],
+      "preserved": false,
+      "text": "export depends on settings"
+     }
+    ],
+    "pre": [
+     {
+      "origins": [
+       {
+        "features": [
+         "scissors-tool"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "a corner point"
+     }
+    ],
+    "ticket": "0029"
+   },
+   "definition": "Replace a corner with a small overlapping loop of the contour.",
+   "id": "operation:loop-corner",
+   "prefLabel": "Loop corner"
+  },
+  {
+   "contract": {
+    "check": {
+     "function": "geom.stems",
+     "text": "geom.stems before and after: the stem keeps its width and direction, and its sides move by the same distance across the stem."
+    },
+    "effect": [
+     {
+      "kinds": [
+       "point-positions"
+      ],
+      "origins": [
+       {
+        "features": [
+         "stem-tool"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "both sides move together across the stem's direction"
+     }
+    ],
+    "invariants": [
+     {
+      "kinds": [
+       "stem-thickness"
+      ],
+      "origins": [
+       {
+        "features": [
+         "stem-tool"
+        ],
+        "type": "claim"
+       }
+      ],
+      "preserved": true,
+      "text": "stem thickness"
+     },
+     {
+      "condition": "only with the keep option",
+      "kinds": [
+       "sidebearings"
+      ],
+      "origins": [
+       {
+        "features": [
+         "stem-tool"
+        ],
+        "type": "claim"
+       }
+      ],
+      "preserved": true,
+      "text": "sidebearings only with the keep option"
+     }
+    ],
+    "pre": [
+     {
+      "origins": [
+       {
+        "features": [
+         "stem-tool"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "a detected stem"
+     }
+    ],
+    "ticket": "0029"
+   },
+   "definition": "Shift a detected stem across its direction, keeping its thickness, with joins updated.",
+   "id": "operation:move-stem",
+   "prefLabel": "Move stem"
+  },
+  {
+   "contract": {
+    "check": {
+     "function": "geom.stems",
+     "text": "geom.stems after the edit: the stem's width equals the target value."
+    },
+    "effect": [
+     {
+      "kinds": [
+       "stem-thickness"
+      ],
+      "origins": [
+       {
+        "features": [
+         "stem-tool"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "the distance between the stem's sides becomes the target value"
+     }
+    ],
+    "invariants": [
+     {
+      "kinds": [
+       "sidebearings"
+      ],
+      "origins": [
+       {
+        "features": [
+         "stem-tool"
+        ],
+        "type": "claim"
+       }
+      ],
+      "preserved": false,
+      "text": "none stated for sidebearings, because the keep option does not apply to numeric thickness"
+     }
+    ],
+    "pre": [
+     {
+      "origins": [
+       {
+        "features": [
+         "stem-tool"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "a detected stem; the resulting thickness must stay positive"
+     }
+    ],
+    "scope": [
+     {
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "text": "A change to one stem is not a change of font weight"
+     }
+    ],
+    "ticket": "0029"
+   },
+   "definition": "Change the distance between a stem's two sides, to a value or by a delta, with joins updated.",
+   "id": "operation:set-stem-thickness",
+   "prefLabel": "Set stem thickness"
+  },
+  {
+   "contract": {
+    "check": {
+     "function": "geom.stems",
+     "text": "geom.stems before and after: the stem keeps its width, and the angle of its sides changes by the rotation."
+    },
+    "effect": [
+     {
+      "kinds": [
+       "point-positions"
+      ],
+      "origins": [
+       {
+        "features": [
+         "stem-tool"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "the stem turns about one end"
+     }
+    ],
+    "invariants": [
+     {
+      "kinds": [
+       "stem-thickness"
+      ],
+      "origins": [
+       {
+        "type": "assumed"
+       }
+      ],
+      "preserved": true,
+      "text": "thickness"
+     }
+    ],
+    "pre": [
+     {
+      "origins": [
+       {
+        "features": [
+         "stem-tool"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "a detected stem"
+     }
+    ],
+    "ticket": "0029"
+   },
+   "definition": "Turn a stem about one end, with joins updated.",
+   "id": "operation:rotate-stem",
+   "prefLabel": "Rotate stem"
+  },
+  {
+   "contract": {
+    "check": {
+     "function": "geom.outline_distance",
+     "text": "geom.outline_distance per master, before and after; the shape invariant itself is still [assumed]."
+    },
+    "effect": [
+     {
+      "kinds": [
+       "contour-order",
+       "start-point",
+       "direction",
+       "master-compatibility"
+      ],
+      "origins": [
+       {
+        "features": [
+         "matchmaker"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "contours sorted, starts relocated, directions reconciled and supported segment differences corrected"
+     }
+    ],
+    "invariants": [
+     {
+      "kinds": [
+       "shape"
+      ],
+      "origins": [
+       {
+        "type": "assumed"
+       }
+      ],
+      "preserved": true,
+      "text": "shapes meant to stay the same"
+     },
+     {
+      "condition": "when section matching is used",
+      "kinds": [
+       "point-count"
+      ],
+      "origins": [
+       {
+        "features": [
+         "matchmaker"
+        ],
+        "type": "claim"
+       }
+      ],
+      "preserved": false,
+      "text": "section matching can add or remove nodes, so the result must be inspected"
+     }
+    ],
+    "pre": [
+     {
+      "origins": [
+       {
+        "features": [
+         "matchmaker"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "masters with the same design content; matching cannot add missing contours, and sorting cannot fix differing on-curve counts"
+     }
+    ],
+    "ticket": "0029"
+   },
+   "definition": "Repair correspondence between masters by reordering contours, relocating start points, reconciling directions and correcting supported segment differences.",
+   "id": "operation:make-masters-compatible",
+   "prefLabel": "Make masters compatible"
+  },
+  {
+   "contract": {
+    "check": {
+     "function": null,
+     "text": "compare contour sets ignoring order."
+    },
+    "effect": [
+     {
+      "kinds": [
+       "contour-order"
+      ],
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "text": "contour order changes"
+     },
+     {
+      "origins": [
+       {
+        "features": [
+         "matchmaker"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "matching uses this to repair correspondence"
+     }
+    ],
+    "invariants": [
+     {
+      "kinds": [
+       "point-positions",
+       "direction",
+       "filled-shape"
+      ],
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "preserved": true,
+      "text": "every contour's points and direction, and the filled shape"
+     },
+     {
+      "condition": "outside Pre, where an editor gives contour order a meaning",
+      "kinds": [
+       "filled-shape"
+      ],
+      "origins": [
+       {
+        "app": "Glyphs",
+        "source": "glyphs4-handbook",
+        "type": "claim"
+       }
+      ],
+      "preserved": false,
+      "text": "Outside this Pre, where an editor gives order meaning, reordering changes the fill: a Glyphs mask path affects only the shapes below it"
+     }
+    ],
+    "pre": [
+     {
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "text": "two or more contours, filled by a winding rule (geometry:nonzero-winding-rule) with no order-dependent attribute such as a mask"
+     }
+    ],
+    "revised": "0062",
+    "ticket": "0029"
+   },
+   "definition": "Change the stored order of contours in a glyph without changing any contour.",
+   "id": "operation:reorder-contours",
+   "prefLabel": "Reorder contours"
+  },
+  {
+   "contract": {
+    "effect": [
+     {
+      "kinds": [
+       "point-positions"
+      ],
+      "origins": [
+       {
+        "features": [
+         "match-moves"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "node moves are carried to matching masters"
+     }
+    ],
+    "invariants": [
+     {
+      "kinds": [
+       "master-compatibility",
+       "point-count",
+       "point-order"
+      ],
+      "origins": [
+       {
+        "note": "moves only",
+        "type": "def"
+       }
+      ],
+      "preserved": true,
+      "text": "master compatibility and point structure"
+     }
+    ],
+    "pre": [
+     {
+      "origins": [
+       {
+        "features": [
+         "match-moves"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "corresponding geometry in the target masters; it does not repair incompatible masters"
+     }
+    ],
+    "ticket": "0029"
+   },
+   "definition": "Apply a point move in one master to the corresponding points in other matching masters.",
+   "id": "operation:move-points-across-masters",
+   "prefLabel": "Move points across masters"
+  },
+  {
+   "contract": {
+    "check": {
+     "function": null,
+     "text": "none in geom.py."
+    },
+    "effect": [
+     {
+      "kinds": [
+       "shape"
+      ],
+      "origins": [
+       {
+        "features": [
+         "sigma-tool"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "intermediate instances follow the chosen trajectory"
+     }
+    ],
+    "invariants": [
+     {
+      "kinds": [
+       "source-masters",
+       "segment-types"
+      ],
+      "origins": [
+       {
+        "features": [
+         "sigma-tool"
+        ],
+        "type": "claim"
+       }
+      ],
+      "preserved": true,
+      "text": "source masters unchanged and the outline's own curve type unchanged"
+     },
+     {
+      "condition": "at instances",
+      "kinds": [
+       "shape"
+      ],
+      "origins": [
+       {
+        "features": [
+         "sigma-tool"
+        ],
+        "type": "claim"
+       }
+      ],
+      "preserved": false,
+      "text": "thickness or curvature at instances can change relative to neighbours"
+     }
+    ],
+    "pre": [
+     {
+      "origins": [
+       {
+        "features": [
+         "sigma-tool"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "compatible masters"
+     }
+    ],
+    "ticket": "0029"
+   },
+   "definition": "Give a point a non-linear (quadratic or cubic) path between two masters along an axis, without changing the masters.",
+   "id": "operation:set-interpolation-trajectory",
+   "prefLabel": "Set interpolation trajectory"
+  },
+  {
+   "contract": {
+    "effect": [
+     {
+      "kinds": [
+       "kerning-groups"
+      ],
+      "origins": [
+       {
+        "features": [
+         "kerning-class-sync"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "kerning groups match the main master's"
+     }
+    ],
+    "invariants": [
+     {
+      "kinds": [
+       "kerning-values"
+      ],
+      "origins": [
+       {
+        "features": [
+         "kerning-class-sync"
+        ],
+        "type": "claim"
+       }
+      ],
+      "preserved": true,
+      "text": "kerning values stay separate per master"
+     }
+    ],
+    "pre": [
+     {
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "text": "more than one master"
+     }
+    ],
+    "ticket": "0029"
+   },
+   "definition": "Make kerning group membership the same in every master, taken from a main master, while kerning values stay per master.",
+   "id": "operation:sync-kerning-groups",
+   "prefLabel": "Sync kerning groups"
+  },
+  {
+   "contract": {
+    "effect": [
+     {
+      "origins": [
+       {
+        "features": [
+         "bracket-layers"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "a substitute construction takes over at the condition's boundary"
+     }
+    ],
+    "invariants": [
+     {
+      "condition": "across the break; required only within each range",
+      "kinds": [
+       "master-compatibility"
+      ],
+      "origins": [
+       {
+        "features": [
+         "bracket-layers"
+        ],
+        "type": "claim"
+       }
+      ],
+      "preserved": false,
+      "text": "masters need be compatible only within each range, not across the break"
+     }
+    ],
+    "pre": [
+     {
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "text": "a design space with at least one axis"
+     }
+    ],
+    "ticket": "0029"
+   },
+   "definition": "Make a glyph use a different construction in part of the design space, each range interpolating its own design.",
+   "id": "operation:switch-construction-by-location",
+   "prefLabel": "Switch construction by location"
+  },
+  {
+   "contract": {
+    "check": {
+     "function": null,
+     "text": "none."
+    },
+    "effect": [
+     {
+      "kinds": [
+       "kerning-values"
+      ],
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "text": "the pair's stored value becomes the given value, or the pair is removed"
+     },
+     {
+      "origins": [
+       {
+        "app": "Glyphs",
+        "source": "glyphs4-handbook",
+        "type": "claim"
+       }
+      ],
+      "text": "in Glyphs, clearing the value removes the pair, and a glyph pair whose glyphs belong to a kerned group pair is an exception that overrides the group value without changing other members"
+     },
+     {
+      "origins": [
+       {
+        "features": [
+         "superkerning"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "FontLab distinguishes a stored zero from no stored value"
+     }
+    ],
+    "invariants": [
+     {
+      "kinds": [
+       "kerning-groups",
+       "kerning-values",
+       "shape",
+       "sidebearings"
+      ],
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "preserved": true,
+      "text": "kerning-group membership, other pairs, outlines and sidebearings"
+     }
+    ],
+    "pre": [
+     {
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "text": "a pair of glyphs or groups on one side each, in one master"
+     }
+    ],
+    "ticket": "0029"
+   },
+   "definition": "Set the stored kerning value of one pair, whose sides are glyphs or kerning groups, or remove the pair, without changing which glyphs belong to which group.",
+   "id": "operation:set-kerning-value",
+   "prefLabel": "Set kerning value"
+  },
+  {
+   "contract": {
+    "check": {
+     "function": null,
+     "text": "compare the outline's horizontal bounds with the stored width."
+    },
+    "effect": [
+     {
+      "kinds": [
+       "sidebearings",
+       "point-positions"
+      ],
+      "origins": [
+       {
+        "note": "since a sidebearing is the distance from the outline's horizontal extreme to the origin or the advance edge",
+        "type": "def"
+       }
+      ],
+      "text": "changing the left sidebearing by d moves every point of the outline horizontally by d and widens the advance width by d, so the right sidebearing is kept; changing the right sidebearing by d widens the advance width by d and moves no point"
+     }
+    ],
+    "invariants": [
+     {
+      "kinds": [
+       "shape",
+       "point-count",
+       "point-order",
+       "contour-count"
+      ],
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "preserved": true,
+      "text": "outline shape, point count, point order, contour count"
+     }
+    ],
+    "pre": [
+     {
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "text": "a glyph layer with an outline"
+     }
+    ],
+    "scope": [
+     {
+      "origins": [
+       {
+        "app": "Glyphs",
+        "source": "glyphs4-handbook",
+        "type": "claim"
+       }
+      ],
+      "text": "Glyphs also offers a separate shortcut that shifts the outline inside a fixed width, which is not this operation"
+     },
+     {
+      "origins": [
+       {
+        "features": [
+         "metric-expressions"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "Typing a number into a linked field replaces the link"
+     }
+    ],
+    "ticket": "0029"
+   },
+   "definition": "Set a glyph's left or right sidebearing to a value or by a delta, so that the space between its outline and the edge of its advance width changes.",
+   "id": "operation:set-sidebearing",
+   "prefLabel": "Set sidebearing"
+  },
+  {
+   "contract": {
+    "check": {
+     "function": null,
+     "text": "resolve the expression and compare it with the stored metric."
+    },
+    "effect": [
+     {
+      "kinds": [
+       "sidebearings"
+      ],
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "text": "the glyph stores a reference or expression for the metric, and its value is the expression's result once updated"
+     },
+     {
+      "origins": [
+       {
+        "app": "Glyphs",
+        "source": "glyphs4-handbook",
+        "type": "claim"
+       }
+      ],
+      "text": "When the value updates differs: Glyphs does not sync keys automatically and marks out-of-sync keys until Update Metrics runs"
+     },
+     {
+      "origins": [
+       {
+        "features": [
+         "metric-expressions"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "FontLab updates them live when Live Metrics is on"
+     }
+    ],
+    "invariants": [
+     {
+      "kinds": [
+       "shape"
+      ],
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "preserved": true,
+      "text": "the outline's shape"
+     },
+     {
+      "condition": "when a resolved left-sidebearing value is applied, as set-sidebearing",
+      "kinds": [
+       "point-positions"
+      ],
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "preserved": false,
+      "text": "applying a resolved left-sidebearing value moves the outline as set-sidebearing does"
+     }
+    ],
+    "pre": [
+     {
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "text": "the referenced glyphs exist"
+     },
+     {
+      "origins": [
+       {
+        "features": [
+         "metric-expressions"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "links that form a cycle cannot resolve"
+     }
+    ],
+    "ticket": "0029"
+   },
+   "definition": "Make a glyph's sidebearing or advance width follow another glyph's metric, by name or by an expression over other glyphs' metrics, instead of storing a number of its own.",
+   "id": "operation:link-metrics",
+   "prefLabel": "Link metrics"
+  },
+  {
+   "contract": {
+    "check": {
+     "function": null,
+     "text": "none."
+    },
+    "effect": [
+     {
+      "kinds": [
+       "shape"
+      ],
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "text": "the glyph's drawn outline gains the base glyph's outline, transformed"
+     },
+     {
+      "origins": [
+       {
+        "app": "RoboFont",
+        "source": "robofont-doc-reference-workspace-glyph-editor-components",
+        "type": "claim"
+       }
+      ],
+      "text": "edits to the base glyph update the composite"
+     }
+    ],
+    "invariants": [
+     {
+      "kinds": [
+       "own-contours",
+       "base-glyph"
+      ],
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "preserved": true,
+      "text": "the glyph's own contours and the base glyph"
+     }
+    ],
+    "pre": [
+     {
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "text": "the base glyph is chosen by the user and exists, and adding it makes no reference cycle"
+     },
+     {
+      "origins": [
+       {
+        "app": "RoboFont",
+        "source": "robofont-doc-reference-workspace-glyph-editor-components",
+        "type": "claim"
+       }
+      ],
+      "text": "RoboFont components reference glyphs in the same layer"
+     }
+    ],
+    "ticket": "0029"
+   },
+   "definition": "Add to a glyph a component that references a chosen base glyph, optionally with a position or transformation, so the base glyph's outline appears in this one and follows its edits.",
+   "id": "operation:add-component",
+   "prefLabel": "Add component"
+  },
+  {
+   "contract": {
+    "check": {
+     "function": null,
+     "text": "compare the glyph's drawn outline before and after."
+    },
+    "effect": [
+     {
+      "kinds": [
+       "contour-count"
+      ],
+      "origins": [
+       {
+        "type": "def"
+       },
+       {
+        "app": "RoboFont",
+        "source": "robofont-doc-reference-workspace-glyph-editor-components",
+        "type": "claim"
+       }
+      ],
+      "text": "each component becomes plain contours and later edits to the base glyph no longer reach this glyph"
+     },
+     {
+      "origins": [
+       {
+        "app": "Glyphs",
+        "source": "glyphs4-handbook",
+        "type": "claim"
+       }
+      ],
+      "text": "Nested components: Glyphs' Decompose Glyph decomposes them too, while decomposing selected components leaves their nested components intact"
+     },
+     {
+      "origins": [
+       {
+        "app": "Glyphs",
+        "source": "glyphs4-handbook",
+        "type": "claim"
+       }
+      ],
+      "text": "Glyphs also carries anchors across"
+     }
+    ],
+    "invariants": [
+     {
+      "kinds": [
+       "shape"
+      ],
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "preserved": true,
+      "text": "the drawn outline's shape"
+     },
+     {
+      "kinds": [
+       "contour-count"
+      ],
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "preserved": false,
+      "text": "contour count rises by the base glyph's contour count"
+     }
+    ],
+    "pre": [
+     {
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "text": "one or more components selected, or all of a glyph's"
+     }
+    ],
+    "ticket": "0029"
+   },
+   "definition": "Replace a component with contours copied from its base glyph's outline, transformed as the component was, ending the link to the base glyph.",
+   "id": "operation:decompose-component",
+   "prefLabel": "Decompose component"
+  },
+  {
+   "contract": {
+    "check": {
+     "function": null,
+     "text": "none."
+    },
+    "effect": [
+     {
+      "kinds": [
+       "contour-count",
+       "segment-types"
+      ],
+      "origins": [
+       {
+        "type": "assumed"
+       }
+      ],
+      "text": "the contour is closed; a segment joins the end point to the start point unless they coincide, in which case they merge"
+     }
+    ],
+    "invariants": [
+     {
+      "condition": "for all points other than the joined ends",
+      "kinds": [
+       "contour-count",
+       "point-positions"
+      ],
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "preserved": true,
+      "text": "contour count, and the positions of all other points"
+     },
+     {
+      "kinds": [
+       "point-order"
+      ],
+      "origins": [
+       {
+        "type": "assumed"
+       }
+      ],
+      "preserved": true,
+      "text": "point order"
+     }
+    ],
+    "pre": [
+     {
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "text": "an open contour with two end points"
+     }
+    ],
+    "scope": [
+     {
+      "origins": [
+       {
+        "app": "RoboFont",
+        "source": "robofont-doc-reference-workspace-glyph-editor-contours",
+        "type": "claim"
+       }
+      ],
+      "text": "RoboFont's command also connects the ends of two different open contours when the selection asks for it, preferring the two ends of one contour"
+     }
+    ],
+    "ticket": "0029"
+   },
+   "definition": "Join the two ends of one open contour so that it becomes a closed contour.",
+   "id": "operation:close-contour",
+   "prefLabel": "Close contour"
+  },
+  {
+   "contract": {
+    "check": {
+     "function": null,
+     "text": "none."
+    },
+    "effect": [
+     {
+      "kinds": [
+       "kerning-groups"
+      ],
+      "origins": [
+       {
+        "features": [
+         "glyphs/kerning-in-edit-view",
+         "glyphs/glyph-inspector",
+         "robofont/groups-editor"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "the glyph belongs to the chosen kerning group on that side"
+     },
+     {
+      "kinds": [
+       "kerning-groups"
+      ],
+      "origins": [
+       {
+        "note": "UFO groups.plist allows a glyph in only one kerning group per side",
+        "type": "assumed"
+       }
+      ],
+      "text": "the glyph leaves any other kerning group on the same side"
+     },
+     {
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "text": "the kerning applied to the glyph can change, because group pairs now apply to it"
+     }
+    ],
+    "invariants": [
+     {
+      "kinds": [
+       "shape",
+       "sidebearings"
+      ],
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "preserved": true,
+      "text": "the glyph's outline and metrics"
+     },
+     {
+      "kinds": [
+       "kerning-values"
+      ],
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "preserved": true,
+      "text": "stored pair values"
+     }
+    ],
+    "pre": [
+     {
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "text": "a glyph and a side (first or second) are chosen"
+     }
+    ],
+    "ticket": "0153"
+   },
+   "definition": "Put a glyph into a kerning group for its left or right side, so pairs stored for that group apply to the glyph.",
+   "id": "operation:assign-kerning-group",
+   "prefLabel": "Assign kerning group"
+  },
+  {
+   "contract": {
+    "check": {
+     "function": null,
+     "text": "none."
+    },
+    "effect": [
+     {
+      "kinds": [
+       "other"
+      ],
+      "origins": [
+       {
+        "features": [
+         "robofont/anchors",
+         "glyphs/anchors",
+         "glyphs/api-components-and-anchors"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "the layer gains one anchor with that name and position"
+     }
+    ],
+    "invariants": [
+     {
+      "kinds": [
+       "own-contours",
+       "point-positions",
+       "point-count"
+      ],
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "preserved": true,
+      "text": "the layer's own contours and points"
+     },
+     {
+      "condition": "in other glyphs, where anchors align components",
+      "kinds": [
+       "shape"
+      ],
+      "origins": [
+       {
+        "note": "the Glyphs handbook says anchors align components and place marks in auto-aligned composites (Edit View > Anchors; Components > Automatic Alignment), but does not state what adding an anchor does",
+        "type": "assumed"
+       }
+      ],
+      "preserved": false,
+      "text": "composites that align a component to an anchor of this name can move"
+     }
+    ],
+    "pre": [
+     {
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "text": "a glyph layer, a name and a position are given"
+     }
+    ],
+    "ticket": "0153"
+   },
+   "definition": "Add a named anchor at a chosen position in a glyph layer.",
+   "id": "operation:add-anchor",
+   "prefLabel": "Add anchor"
+  },
+  {
+   "contract": {
+    "check": {
+     "function": null,
+     "text": "none: geom.py cannot draw a stroke from its path and settings, so there is nothing independent to compare the expanded contours with."
+    },
+    "effect": [
+     {
+      "kinds": [
+       "contour-count",
+       "point-count"
+      ],
+      "origins": [
+       {
+        "features": [
+         "glyphs/strokes",
+         "power-stroke"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "the stroke becomes ordinary contours"
+     }
+    ],
+    "invariants": [
+     {
+      "kinds": [
+       "filled-shape"
+      ],
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "preserved": true,
+      "text": "the drawn appearance"
+     },
+     {
+      "kinds": [
+       "other"
+      ],
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "preserved": false,
+      "text": "the stroke's width, joins, caps and pen points are no longer editable as settings"
+     }
+    ],
+    "pre": [
+     {
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "text": "the glyph holds a stroke"
+     }
+    ],
+    "ticket": "0153"
+   },
+   "definition": "Replace a stroke (a path with a width and settings) with the ordinary filled contours that draw it.",
+   "id": "operation:expand-stroke",
+   "prefLabel": "Expand stroke"
+  },
+  {
+   "contract": {
+    "check": {
+     "function": null,
+     "text": "none: no geom function evaluates kerning; compare the value applied to every glyph pair before and after."
+    },
+    "effect": [
+     {
+      "kinds": [
+       "kerning-values"
+      ],
+      "origins": [
+       {
+        "features": [
+         "glyphs/kerning-window",
+         "kerning-panel"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "glyph pairs are replaced by group pairs where possible; glyph pairs that differ from their group pair stay as exceptions"
+     }
+    ],
+    "invariants": [
+     {
+      "kinds": [
+       "kerning-values"
+      ],
+      "origins": [
+       {
+        "note": "Glyphs says Compress keeps real exceptions and FontLab that it consolidates conservatively; neither states that every applied value is unchanged",
+        "type": "assumed"
+       }
+      ],
+      "preserved": true,
+      "text": "the kerning value that applies to each glyph pair"
+     },
+     {
+      "kinds": [
+       "kerning-values"
+      ],
+      "origins": [
+       {
+        "features": [
+         "kerning-panel"
+        ],
+        "type": "claim"
+       }
+      ],
+      "preserved": false,
+      "text": "the names, order and number of stored entries"
+     },
+     {
+      "kinds": [
+       "kerning-groups",
+       "shape",
+       "sidebearings"
+      ],
+      "origins": [
+       {
+        "note": "no claim says Compress creates or changes groups",
+        "type": "assumed"
+       }
+      ],
+      "preserved": true,
+      "text": "kerning-group membership, outlines and sidebearings"
+     }
+    ],
+    "pre": [
+     {
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "text": "kerning groups are defined, and one master's stored kerning is chosen"
+     }
+    ],
+    "scope": [
+     {
+      "origins": [
+       {
+        "features": [
+         "kerning-panel"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "FontLab's Flatten Class Kerning expands class pairs into glyph pairs, the reverse job; it is not this operation"
+     }
+    ],
+    "ticket": "0162"
+   },
+   "definition": "Replace stored glyph pairs with pairs of the kerning groups their glyphs belong to wherever the group pair gives the same kerning, keeping as exceptions the glyph pairs that differ.",
+   "id": "operation:compress-kerning",
+   "prefLabel": "Compress kerning"
+  },
+  {
+   "contract": {
+    "check": {
+     "function": null,
+     "text": "none: compare the copied pairs' values in source and targets."
+    },
+    "effect": [
+     {
+      "kinds": [
+       "kerning-values"
+      ],
+      "origins": [
+       {
+        "features": [
+         "glyphs/kerning-window",
+         "kerning-export-transfer",
+         "match-kerning"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "the target masters store the source master's values for the copied pairs"
+     }
+    ],
+    "invariants": [
+     {
+      "kinds": [
+       "kerning-values"
+      ],
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "preserved": true,
+      "text": "the source master's kerning"
+     },
+     {
+      "kinds": [
+       "shape",
+       "sidebearings"
+      ],
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "preserved": true,
+      "text": "outlines and sidebearings"
+     },
+     {
+      "condition": "pairs outside the copied set",
+      "kinds": [
+       "kerning-values"
+      ],
+      "origins": [
+       {
+        "note": "FontLab's Match Kerning reconciles pair coverage first (match-kerning claim 0), so there every pair is copied",
+        "type": "assumed"
+       }
+      ],
+      "preserved": true,
+      "text": "the target masters' pairs that are not copied"
+     },
+     {
+      "condition": "when the masters' kerning groups differ",
+      "kinds": [
+       "kerning-groups"
+      ],
+      "origins": [
+       {
+        "features": [
+         "classes-panel"
+        ],
+        "note": "FontLab kerning classes are master-related (classes-panel claim 8), so a copied class pair applies to the target master's members",
+        "type": "claim"
+       }
+      ],
+      "preserved": false,
+      "text": "which glyphs a copied group pair applies to"
+     }
+    ],
+    "pre": [
+     {
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "text": "a source master, one or more target masters, and the pairs to copy (all or a selection)"
+     }
+    ],
+    "scope": [
+     {
+      "origins": [
+       {
+        "features": [
+         "match-kerning"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "FontLab's Match Kerning also flattens class pairs, synchronizes classes, reconciles coverage and compresses back into classes, and copies values only with Kerning classes in main master on"
+     },
+     {
+      "origins": [
+       {
+        "features": [
+         "glyphs/color-font-workflow"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "a standing link that keeps masters' kerning and metrics in sync (Glyphs' Link Metrics With Master parameters) is not this operation"
+     }
+    ],
+    "ticket": "0162"
+   },
+   "definition": "Copy stored kerning pairs and their values from one master into one or more other masters, once, so the targets hold the same values for those pairs.",
+   "id": "operation:copy-kerning-between-masters",
+   "prefLabel": "Copy kerning between masters"
+  },
+  {
+   "contract": {
+    "check": {
+     "function": null,
+     "text": "none."
+    },
+    "effect": [
+     {
+      "kinds": [
+       "other"
+      ],
+      "origins": [
+       {
+        "features": [
+         "robofont/anchors",
+         "glyphs/api-components-and-anchors"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "the anchor is at the new position"
+     }
+    ],
+    "invariants": [
+     {
+      "kinds": [
+       "other",
+       "own-contours",
+       "point-positions"
+      ],
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "preserved": true,
+      "text": "the anchor's name, and the layer's own contours and points"
+     },
+     {
+      "condition": "in other glyphs that attach to this anchor live",
+      "kinds": [
+       "shape"
+      ],
+      "origins": [
+       {
+        "features": [
+         "anchors-pins-panel"
+        ],
+        "type": "claim"
+       }
+      ],
+      "preserved": false,
+      "text": "composites whose components follow this anchor live (FontLab Anchored components, recipe auto layers) move with it"
+     },
+     {
+      "condition": "in manual composites placed by a one-time anchor placement",
+      "kinds": [
+       "shape"
+      ],
+      "origins": [
+       {
+        "features": [
+         "anchors-pins-panel"
+        ],
+        "type": "claim"
+       }
+      ],
+      "preserved": true,
+      "text": "composites placed once by this anchor keep their fixed offset and do not follow"
+     },
+     {
+      "kinds": [
+       "other"
+      ],
+      "origins": [
+       {
+        "features": [
+         "mark-attachment"
+        ],
+        "type": "claim"
+       }
+      ],
+      "preserved": true,
+      "text": "hand-written mark and mkmk feature code is not rewritten"
+     }
+    ],
+    "pre": [
+     {
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "text": "an anchor in a glyph layer and a new position are given"
+     }
+    ],
+    "ticket": "0162"
+   },
+   "definition": "Give an existing anchor in a glyph layer a new chosen position, keeping its name.",
+   "id": "operation:move-anchor",
+   "prefLabel": "Move anchor"
+  },
+  {
+   "contract": {
+    "check": {
+     "function": null,
+     "text": "none."
+    },
+    "effect": [
+     {
+      "kinds": [
+       "other"
+      ],
+      "origins": [
+       {
+        "features": [
+         "robofont/anchors",
+         "glyphs/api-components-and-anchors",
+         "glyphs/anchors"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "the anchor has the new name"
+     },
+     {
+      "kinds": [
+       "other"
+      ],
+      "origins": [
+       {
+        "features": [
+         "glyphs/anchors"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "Glyphs renames the anchor in all layers when layer edits are kept in sync"
+     }
+    ],
+    "invariants": [
+     {
+      "kinds": [
+       "other",
+       "own-contours",
+       "point-positions"
+      ],
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "preserved": true,
+      "text": "the anchor's position, and the layer's own contours and points"
+     },
+     {
+      "kinds": [
+       "other"
+      ],
+      "origins": [
+       {
+        "features": [
+         "glyphs/anchors",
+         "mark-attachment"
+        ],
+        "type": "claim"
+       }
+      ],
+      "preserved": false,
+      "text": "which marks and components attach to the anchor, since attachment pairs anchors by name (top with _top)"
+     },
+     {
+      "kinds": [
+       "other"
+      ],
+      "origins": [
+       {
+        "features": [
+         "mark-attachment"
+        ],
+        "type": "claim"
+       }
+      ],
+      "preserved": true,
+      "text": "hand-written mark and mkmk feature code is not rewritten"
+     }
+    ],
+    "pre": [
+     {
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "text": "an anchor in a glyph layer and a new name are given"
+     }
+    ],
+    "ticket": "0162"
+   },
+   "definition": "Give an existing anchor in a glyph layer a new name, keeping its position.",
+   "id": "operation:rename-anchor",
+   "prefLabel": "Rename anchor"
+  },
+  {
+   "contract": {
+    "check": {
+     "function": "geom.contour_direction",
+     "text": "apply o + M(p - o) to the original point list and compare positions; geom.contour_direction confirms direction flips exactly when det(M) < 0."
+    },
+    "effect": [
+     {
+      "kinds": [
+       "point-positions",
+       "shape"
+      ],
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "text": "every selected point p moves to o + M(p - o) for the chosen matrix M and origin o"
+     },
+     {
+      "kinds": [
+       "point-positions",
+       "shape"
+      ],
+      "origins": [
+       {
+        "features": [
+         "glyphs/transformations-palette",
+         "glyphs/rotate-and-scale-tools",
+         "glyphs/transformations-filter",
+         "robofont/transform-mode",
+         "robofont/inspector-transform"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "editors scale, rotate, slant and mirror the selection about a chosen origin"
+     }
+    ],
+    "invariants": [
+     {
+      "kinds": [
+       "point-count",
+       "point-order",
+       "contour-count",
+       "start-point",
+       "segment-types"
+      ],
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "preserved": true,
+      "text": "point count, point order, contour count, start point and segment types"
+     },
+     {
+      "condition": "when the map mirrors (negative determinant)",
+      "kinds": [
+       "direction"
+      ],
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "preserved": false,
+      "text": "contour direction reverses"
+     },
+     {
+      "condition": "for G1; curvature values change unless the map is a rotation or uniform scale",
+      "kinds": [
+       "geometric-continuity"
+      ],
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "preserved": true,
+      "text": "G1 joins stay G1, because an affine map keeps collinear points collinear and in order"
+     }
+    ],
+    "pre": [
+     {
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "text": "points or a whole layer selected, an origin, and the map's parameters (scale factors, angle, slant angle or mirror axis)"
+     }
+    ],
+    "scope": [
+     {
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "text": "a plain translation is operation:move-points"
+     },
+     {
+      "origins": [
+       {
+        "features": [
+         "glyphs/transformations-filter",
+         "glyphs/slanter-filter",
+         "oblique-action"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "an optically corrected slant (Glyphs Cursivy, the Slanter filter, FontLab Make oblique) is not an affine map and is not this operation"
+     },
+     {
+      "origins": [
+       {
+        "features": [
+         "robofont/inspector-transform"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "RoboFont's Inspector limits which parts (contours, metrics, components, anchors, image) are transformed"
+     }
+    ],
+    "ticket": "0162"
+   },
+   "definition": "Apply one affine map other than a plain translation (scale, rotation, slant or mirror, about a chosen origin) to selected points or a whole layer, without adding, removing or reordering points.",
+   "id": "operation:transform-points",
+   "prefLabel": "Transform points"
+  },
+  {
+   "contract": {
+    "check": {
+     "function": null,
+     "text": "none."
+    },
+    "effect": [
+     {
+      "kinds": [
+       "other"
+      ],
+      "origins": [
+       {
+        "features": [
+         "glyphs/features-tab",
+         "glyphs/automatic-feature-generation",
+         "feature-code-editor"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "feature code for the recognised features is generated from glyph names"
+     }
+    ],
+    "invariants": [
+     {
+      "condition": "in FontLab, outside #> / #< delimiters",
+      "kinds": [
+       "other"
+      ],
+      "origins": [
+       {
+        "features": [
+         "feature-code-editor"
+        ],
+        "type": "claim"
+       }
+      ],
+      "preserved": true,
+      "text": "code outside FontLab's managed blocks"
+     },
+     {
+      "condition": "in FontLab",
+      "kinds": [
+       "other"
+      ],
+      "origins": [
+       {
+        "features": [
+         "feature-code-editor"
+        ],
+        "type": "claim"
+       }
+      ],
+      "preserved": false,
+      "text": "manual code inside a generated feature can be replaced, and a deliberate whole-feature autogeneration can replace a frozen or manual definition"
+     },
+     {
+      "condition": "in Glyphs",
+      "kinds": [
+       "other"
+      ],
+      "origins": [
+       {
+        "features": [
+         "glyphs/features-tab"
+        ],
+        "type": "claim"
+       }
+      ],
+      "preserved": true,
+      "text": "features whose automatic generation is turned off"
+     },
+     {
+      "kinds": [
+       "shape",
+       "sidebearings",
+       "kerning-values"
+      ],
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "preserved": true,
+      "text": "outlines, metrics, kerning and glyph names"
+     }
+    ],
+    "pre": [
+     {
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "text": "a font whose glyph names follow the editor's naming conventions"
+     }
+    ],
+    "scope": [
+     {
+      "origins": [
+       {
+        "features": [
+         "glyphs/features-tab"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "Glyphs builds kern, mark, mkmk and related positioning features at export from kerning and anchors without showing them in the Features tab; that export step is not this operation"
+     }
+    ],
+    "ticket": "0162"
+   },
+   "definition": "Write or refresh OpenType feature code for features that can be derived from the font's glyph names, such as small caps from .sc or .smcp suffixes and ligatures from underscore-joined names.",
+   "id": "operation:generate-feature-code",
+   "prefLabel": "Generate feature code"
+  },
+  {
+   "contract": {
+    "check": {
+     "function": "geom.contour_structure",
+     "text": "the layer has one more contour and every earlier contour's structure and points are unchanged."
+    },
+    "effect": [
+     {
+      "kinds": [
+       "contour-count",
+       "point-count"
+      ],
+      "origins": [
+       {
+        "features": [
+         "glyphs/draw-tool",
+         "robofont/bezier-tool",
+         "rapid-tool"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "the layer gains one contour whose nodes are placed by clicks"
+     },
+     {
+      "kinds": [
+       "segment-types"
+      ],
+      "origins": [
+       {
+        "features": [
+         "glyphs/draw-tool",
+         "robofont/bezier-tool"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "a click gives a line segment, and a drag pulls out handles for a curve segment"
+     },
+     {
+      "kinds": [
+       "other"
+      ],
+      "origins": [
+       {
+        "features": [
+         "glyphs/draw-tool",
+         "robofont/bezier-tool"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "the contour is closed by clicking its first node (Glyphs) or by double-click (RoboFont), and otherwise stays open"
+     }
+    ],
+    "invariants": [
+     {
+      "kinds": [
+       "own-contours",
+       "point-positions"
+      ],
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "preserved": true,
+      "text": "the layer's existing contours and points"
+     },
+     {
+      "kinds": [
+       "master-compatibility"
+      ],
+      "origins": [
+       {
+        "features": [
+         "edit-across-layers"
+        ],
+        "type": "claim"
+       }
+      ],
+      "preserved": false,
+      "text": "the contour is added only in the current layer, so other masters do not gain it"
+     },
+     {
+      "kinds": [
+       "direction"
+      ],
+      "origins": [
+       {
+        "type": "assumed"
+       }
+      ],
+      "preserved": false,
+      "text": "the new contour's direction follows the order the points were placed in"
+     }
+    ],
+    "pre": [
+     {
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "text": "a glyph layer, and on-curve positions chosen one after another"
+     }
+    ],
+    "scope": [
+     {
+      "origins": [
+       {
+        "features": [
+         "glyphs/open-and-close-paths"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "Glyphs' Draw tool opens an existing path when one of its nodes is clicked; that is operation:cut-contour"
+     },
+     {
+      "origins": [
+       {
+        "features": [
+         "brush-pencil-tools"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "freehand drawing, where nodes are computed from a gesture (Pencil, Brush), is not this operation"
+     },
+     {
+      "origins": [
+       {
+        "features": [
+         "glyphs/draw-tool"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "new segments become quadratic in Glyphs when the glyph already has TrueType curves"
+     }
+    ],
+    "ticket": "0162"
+   },
+   "definition": "Create a new contour by placing its on-curve points one at a time at chosen positions, each joined to the previous one by a line or a curve, and leave it open or close it.",
+   "id": "operation:draw-contour",
+   "prefLabel": "Draw contour"
+  },
+  {
+   "contract": {
+    "check": {
+     "function": "geom.outline_distance",
+     "text": "outline_distance(before, after)['max'] gives the deviation, to compare with the tolerance."
+    },
+    "effect": [
+     {
+      "kinds": [
+       "point-count",
+       "point-positions",
+       "shape"
+      ],
+      "origins": [
+       {
+        "features": [
+         "simplify-cleanup",
+         "glyphs/simplify-filter",
+         "trowel-tool",
+         "eraser-tool"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "the chosen part is redrawn with fewer points or longer segments"
+     },
+     {
+      "kinds": [
+       "point-count",
+       "segment-types"
+      ],
+      "origins": [
+       {
+        "features": [
+         "simplify-cleanup"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "FontLab's Simplify can insert extrema and change TrueType curves to PostScript ones"
+     }
+    ],
+    "invariants": [
+     {
+      "kinds": [
+       "shape"
+      ],
+      "origins": [
+       {
+        "features": [
+         "simplify-cleanup",
+         "glyphs/simplify-filter"
+        ],
+        "type": "claim"
+       }
+      ],
+      "preserved": false,
+      "text": "the exact shape; the result approximates it"
+     },
+     {
+      "condition": "when a section between two nodes is chosen",
+      "kinds": [
+       "point-positions"
+      ],
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "preserved": true,
+      "text": "points outside the chosen section"
+     },
+     {
+      "kinds": [
+       "master-compatibility"
+      ],
+      "origins": [
+       {
+        "note": "the point structure changes in one master",
+        "type": "assumed"
+       }
+      ],
+      "preserved": false,
+      "text": "compatibility with other masters"
+     }
+    ],
+    "pre": [
+     {
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "text": "a contour, or a section between two nodes of one contour, and the editor's tolerance settings"
+     }
+    ],
+    "scope": [
+     {
+      "origins": [
+       {
+        "features": [
+         "simplify-cleanup"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "removing only points that are technically unnecessary, without adding any, is operation:remove-redundant-points"
+     }
+    ],
+    "ticket": "0162"
+   },
+   "definition": "Redraw a contour, or the part between two chosen nodes, with a new and usually smaller set of points that approximates the original shape.",
+   "id": "operation:simplify-contour",
+   "prefLabel": "Simplify contour"
+  },
+  {
+   "contract": {
+    "check": {
+     "function": "geom.outline_distance",
+     "text": "outline_distance(before, after)['max'] should be near zero."
+    },
+    "effect": [
+     {
+      "kinds": [
+       "point-count"
+      ],
+      "origins": [
+       {
+        "features": [
+         "simplify-cleanup",
+         "glyphs/tidy-up-paths"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "unnecessary points are removed"
+     },
+     {
+      "kinds": [
+       "other"
+      ],
+      "origins": [
+       {
+        "features": [
+         "glyphs/tidy-up-paths"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "Glyphs also sets node types heuristically"
+     },
+     {
+      "kinds": [
+       "segment-types"
+      ],
+      "origins": [
+       {
+        "features": [
+         "glyphs/tidy-up-paths"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "Glyphs removes handles on a straight segment, so that curve becomes a line"
+     },
+     {
+      "kinds": [
+       "contour-count"
+      ],
+      "origins": [
+       {
+        "features": [
+         "glyphs/tidy-up-paths"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "Glyphs, run for all masters, also removes empty paths"
+     }
+    ],
+    "invariants": [
+     {
+      "condition": "the count can only fall",
+      "kinds": [
+       "point-count"
+      ],
+      "origins": [
+       {
+        "features": [
+         "simplify-cleanup"
+        ],
+        "type": "claim"
+       }
+      ],
+      "preserved": true,
+      "text": "no points are added"
+     },
+     {
+      "kinds": [
+       "shape"
+      ],
+      "origins": [
+       {
+        "note": "FontLab calls the points 'technically unnecessary' and Glyphs 'superfluous'; neither states the shape is exactly kept",
+        "type": "assumed"
+       }
+      ],
+      "preserved": true,
+      "text": "the shape"
+     },
+     {
+      "kinds": [
+       "master-compatibility"
+      ],
+      "origins": [
+       {
+        "features": [
+         "glyphs/tidy-up-paths"
+        ],
+        "type": "claim"
+       }
+      ],
+      "preserved": false,
+      "text": "compatibility with other masters, which may need the removed points"
+     }
+    ],
+    "pre": [
+     {
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "text": "one or more contours"
+     }
+    ],
+    "revised": "0181",
+    "ticket": "0162"
+   },
+   "definition": "Remove points that are not needed to draw a contour's shape, such as handles lying on a straight segment, without adding points.",
+   "id": "operation:remove-redundant-points",
+   "prefLabel": "Remove redundant points"
+  },
+  {
+   "contract": {
+    "check": {
+     "function": "geom.handle_tensions",
+     "text": "the two values returned for the segment are equal after the operation."
+    },
+    "effect": [
+     {
+      "kinds": [
+       "point-positions"
+      ],
+      "origins": [
+       {
+        "features": [
+         "balance",
+         "glyphs/fit-curve",
+         "glyphs/api-paths-and-nodes"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "the two handles get the same tension (FontLab) or the same relative length (Glyphs)"
+     }
+    ],
+    "invariants": [
+     {
+      "kinds": [
+       "point-positions",
+       "point-count",
+       "segment-types"
+      ],
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "preserved": true,
+      "text": "the segment's on-curve points, point count and segment types"
+     },
+     {
+      "kinds": [
+       "geometric-continuity"
+      ],
+      "origins": [
+       {
+        "note": "FontLab measures tension along the handle directions; no claim states the directions are kept",
+        "type": "assumed"
+       }
+      ],
+      "preserved": true,
+      "text": "each handle's direction"
+     },
+     {
+      "kinds": [
+       "shape"
+      ],
+      "origins": [
+       {
+        "features": [
+         "glyphs/fit-curve",
+         "glyphs/api-paths-and-nodes"
+        ],
+        "type": "claim"
+       }
+      ],
+      "preserved": false,
+      "text": "the exact shape; Glyphs keeps the apparent shape"
+     },
+     {
+      "kinds": [
+       "other"
+      ],
+      "origins": [
+       {
+        "features": [
+         "balance"
+        ],
+        "type": "claim"
+       }
+      ],
+      "preserved": false,
+      "text": "handle lengths need not become equal"
+     }
+    ],
+    "pre": [
+     {
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "text": "a cubic segment whose handle directions meet (a Tunni point exists)"
+     }
+    ],
+    "scope": [
+     {
+      "origins": [
+       {
+        "features": [
+         "balance"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "FontLab's Equalize gives the two handles at a smooth node equal lengths, keeping their combined length; that is not this operation"
+     }
+    ],
+    "ticket": "0162"
+   },
+   "definition": "Make the two handles of one cubic segment equal in tension, each measured against the distance from its node to the point where the handle directions meet, keeping the nodes in place.",
+   "id": "operation:balance-handles",
+   "prefLabel": "Balance handles"
+  },
+  {
+   "contract": {
+    "check": {
+     "function": "geom.outline_distance",
+     "text": "outline_distance(before, after)['max'] should be close to the offset for a small uniform offset; corners and detail the offset removes make it larger."
+    },
+    "effect": [
+     {
+      "kinds": [
+       "point-positions",
+       "shape"
+      ],
+      "origins": [
+       {
+        "features": [
+         "glyphs/offset-curve",
+         "parallel-expand-contour"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "the outline's edges move outward by the distances (inward for negative ones): sideways by the horizontal one, up and down by the vertical one"
+     },
+     {
+      "kinds": [
+       "contour-count"
+      ],
+      "origins": [
+       {
+        "features": [
+         "parallel-expand-contour"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "FontLab can keep the original beside the new contour instead of replacing it"
+     }
+    ],
+    "invariants": [
+     {
+      "kinds": [
+       "shape"
+      ],
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "preserved": false,
+      "text": "the shape; the result is a new shape at the given distance"
+     },
+     {
+      "condition": "unless the editor keeps the structure, as Glyphs' Keep Compatible does at some cost in accuracy",
+      "kinds": [
+       "point-count",
+       "master-compatibility"
+      ],
+      "origins": [
+       {
+        "features": [
+         "glyphs/offset-curve"
+        ],
+        "type": "claim"
+       }
+      ],
+      "preserved": false,
+      "text": "point count and master compatibility"
+     }
+    ],
+    "pre": [
+     {
+      "origins": [
+       {
+        "features": [
+         "glyphs/offset-curve",
+         "parallel-expand-contour"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "contours, or the whole outline, and a horizontal and a vertical distance (negative contracts)"
+     },
+     {
+      "origins": [
+       {
+        "features": [
+         "parallel-expand-contour"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "contour directions that agree with the fill, since which side is outside follows contour direction"
+     }
+    ],
+    "scope": [
+     {
+      "origins": [
+       {
+        "features": [
+         "parallel-expand-contour"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "turning a path into a filled band of a given total width, closed at its ends, is operation:expand-stroke"
+     }
+    ],
+    "ticket": "0181"
+   },
+   "definition": "Draw a contour parallel to an outline at chosen horizontal and vertical distances, outward or inward, in place of the original or beside it.",
+   "id": "operation:offset-outline",
+   "prefLabel": "Offset outline"
+  },
+  {
+   "contract": {
+    "check": {
+     "function": "geom.outline_distance",
+     "text": "outline_distance(before, after)['max'] should stay within about the larger limit plus the chord error of the straight segments; there is no exact target, because the moves are random."
+    },
+    "effect": [
+     {
+      "kinds": [
+       "segment-types",
+       "point-count"
+      ],
+      "origins": [
+       {
+        "features": [
+         "glyphs/roughen-filter"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "every contour is split into straight segments of about the set length"
+     },
+     {
+      "kinds": [
+       "point-positions",
+       "shape"
+      ],
+      "origins": [
+       {
+        "features": [
+         "glyphs/roughen-filter"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "every node moves at random within the horizontal and vertical limits"
+     }
+    ],
+    "invariants": [
+     {
+      "kinds": [
+       "shape",
+       "segment-types"
+      ],
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "preserved": false,
+      "text": "the shape and the segment types"
+     },
+     {
+      "kinds": [
+       "master-compatibility"
+      ],
+      "origins": [
+       {
+        "note": "the cited claim does not discuss masters; the point structure follows each master's own shape",
+        "type": "assumed"
+       }
+      ],
+      "preserved": false,
+      "text": "master compatibility"
+     }
+    ],
+    "pre": [
+     {
+      "origins": [
+       {
+        "features": [
+         "glyphs/roughen-filter"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "contours, a segment length and horizontal and vertical limits"
+     }
+    ],
+    "ticket": "0181"
+   },
+   "definition": "Redraw an outline as straight segments of about a set length and move every node at random within set horizontal and vertical limits.",
+   "id": "operation:roughen-outline",
+   "prefLabel": "Roughen outline"
+  },
+  {
+   "contract": {
+    "check": {
+     "function": "geom.glyph_winding",
+     "text": "every sampled point of every hatch line should have a nonzero glyph_winding in the original outline."
+    },
+    "effect": [
+     {
+      "kinds": [
+       "contour-count",
+       "point-count",
+       "filled-shape"
+      ],
+      "origins": [
+       {
+        "features": [
+         "glyphs/hatch-outline-filter"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "the outline is replaced by parallel lines across its filled area"
+     },
+     {
+      "kinds": [
+       "other"
+      ],
+      "origins": [
+       {
+        "features": [
+         "glyphs/hatch-outline-filter"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "with a thickness the lines become filled strokes; without one they stay open paths"
+     }
+    ],
+    "invariants": [
+     {
+      "kinds": [
+       "filled-shape"
+      ],
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "preserved": false,
+      "text": "the filled shape, which becomes hatching"
+     },
+     {
+      "kinds": [
+       "point-count",
+       "contour-count",
+       "master-compatibility"
+      ],
+      "origins": [
+       {
+        "note": "the cited claim does not discuss masters; the point structure follows each master's own shape",
+        "type": "assumed"
+       }
+      ],
+      "preserved": false,
+      "text": "point structure and master compatibility"
+     }
+    ],
+    "pre": [
+     {
+      "origins": [
+       {
+        "features": [
+         "glyphs/hatch-outline-filter"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "closed contours, a spacing (step), an angle and an origin"
+     }
+    ],
+    "ticket": "0181"
+   },
+   "definition": "Replace a filled outline with parallel lines at a set spacing and angle through a chosen origin, kept inside the filled area, left as open paths or given a thickness.",
+   "id": "operation:hatch-outline",
+   "prefLabel": "Hatch outline"
+  },
+  {
+   "contract": {
+    "check": {
+     "function": "geom.glyph_winding",
+     "text": "a point inside the original should be unfilled in the result when the original is subtracted and filled otherwise; that point moved by the offset along the angle should be filled when it lands outside the original."
+    },
+    "effect": [
+     {
+      "kinds": [
+       "filled-shape",
+       "contour-count"
+      ],
+      "origins": [
+       {
+        "features": [
+         "glyphs/extrude-filter"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "the outline becomes the solid area it sweeps when moved the offset along the angle"
+     },
+     {
+      "kinds": [
+       "filled-shape"
+      ],
+      "origins": [
+       {
+        "features": [
+         "glyphs/extrude-filter"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "the original shape is subtracted from that area unless that is turned off"
+     }
+    ],
+    "invariants": [
+     {
+      "kinds": [
+       "filled-shape"
+      ],
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "preserved": false,
+      "text": "the filled shape"
+     },
+     {
+      "condition": "when the original is not subtracted",
+      "kinds": [
+       "filled-shape"
+      ],
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "preserved": true,
+      "text": "the original's filled area stays filled"
+     },
+     {
+      "kinds": [
+       "point-count",
+       "contour-count",
+       "master-compatibility"
+      ],
+      "origins": [
+       {
+        "note": "the cited claim does not discuss masters; the point structure follows each master's own shape",
+        "type": "assumed"
+       }
+      ],
+      "preserved": false,
+      "text": "point structure and master compatibility"
+     }
+    ],
+    "pre": [
+     {
+      "origins": [
+       {
+        "features": [
+         "glyphs/extrude-filter"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "closed contours, an offset in font units and an angle counterclockwise from horizontal"
+     }
+    ],
+    "ticket": "0181"
+   },
+   "definition": "Sweep a filled outline a set distance at a set angle into a solid shadow, with the original shape subtracted from it unless that is turned off.",
+   "id": "operation:extrude-outline",
+   "prefLabel": "Extrude outline"
+  },
+  {
+   "contract": {
+    "check": {
+     "function": null,
+     "text": "none: geom.py does not fit a part to a node or segment."
+    },
+    "effect": [
+     {
+      "kinds": [
+       "shape",
+       "point-count"
+      ],
+      "origins": [
+       {
+        "features": [
+         "skin-filter",
+         "glyphs/api-components-and-anchors"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "the part's drawing is applied at the chosen place, attached as its name's prefix sets"
+     },
+     {
+      "kinds": [
+       "other"
+      ],
+      "origins": [
+       {
+        "features": [
+         "glyphs/corner-components",
+         "glyphs/cap-components",
+         "glyphs/segment-components",
+         "glyphs/brushes"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "decomposing turns an applied part into ordinary outline"
+     }
+    ],
+    "invariants": [
+     {
+      "condition": "once the part is committed to the outline",
+      "kinds": [
+       "other"
+      ],
+      "origins": [
+       {
+        "features": [
+         "skin-filter"
+        ],
+        "type": "claim"
+       }
+      ],
+      "preserved": false,
+      "text": "later edits to the part glyph reach this use"
+     },
+     {
+      "condition": "when every master applies the same part and the part's layers are compatible",
+      "kinds": [
+       "master-compatibility"
+      ],
+      "origins": [
+       {
+        "note": "the claims are about live parts; the editor applies a part once, and nothing states compatibility of the committed outline",
+        "type": "assumed"
+       }
+      ],
+      "preserved": true,
+      "text": "master compatibility"
+     }
+    ],
+    "pre": [
+     {
+      "origins": [
+       {
+        "features": [
+         "skin-filter",
+         "glyphs/api-components-and-anchors"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "a part glyph whose name prefix gives its kind, and a node, two adjacent nodes or a segment of a path"
+     }
+    ],
+    "scope": [
+     {
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "text": "a part on one node is operation:apply-corner-part, on two adjacent nodes operation:apply-cap-part, on one segment operation:apply-segment-part, and a closed part along a path operation:apply-brush"
+     }
+    ],
+    "ticket": "0181"
+   },
+   "definition": "Fit the drawing of a separately kept part glyph onto a chosen node, pair of adjacent nodes or segment of a path, with how it attaches set by the part glyph's name, kept live or committed to the outline.",
+   "id": "operation:apply-path-part",
+   "prefLabel": "Apply path part"
+  },
+  {
+   "contract": {
+    "check": {
+     "function": null,
+     "text": "none: geom.py does not fit a part to a corner."
+    },
+    "effect": [
+     {
+      "kinds": [
+       "shape",
+       "point-count"
+      ],
+      "origins": [
+       {
+        "features": [
+         "glyphs/corner-components",
+         "skin-filter"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "the corner takes the part's shape"
+     },
+     {
+      "kinds": [
+       "shape"
+      ],
+      "origins": [
+       {
+        "features": [
+         "glyphs/corner-components"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "alignment can fit the part's start or end to a diagonal stem, and resizing stretches it"
+     }
+    ],
+    "invariants": [
+     {
+      "kinds": [
+       "point-count",
+       "on-curve-point-count"
+      ],
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "preserved": false,
+      "text": "point count"
+     },
+     {
+      "condition": "away from the corner and its two segments",
+      "kinds": [
+       "point-positions"
+      ],
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "preserved": true,
+      "text": "other points of the layer"
+     },
+     {
+      "condition": "when every master applies the same part and the part's layers are compatible",
+      "kinds": [
+       "master-compatibility"
+      ],
+      "origins": [
+       {
+        "features": [
+         "glyphs/corner-components"
+        ],
+        "type": "claim"
+       },
+       {
+        "note": "the claims are about live parts; the editor applies a part once, and nothing states compatibility of the committed outline",
+        "type": "assumed"
+       }
+      ],
+      "preserved": true,
+      "text": "master compatibility"
+     }
+    ],
+    "pre": [
+     {
+      "origins": [
+       {
+        "features": [
+         "glyphs/corner-components"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "a corner node, and a corner glyph holding one open path beside the origin (or an origin anchor), whose direction decides which way the corner extends"
+     }
+    ],
+    "scope": [
+     {
+      "origins": [
+       {
+        "features": [
+         "glyphs/cap-components"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "a part on two adjacent nodes is operation:apply-cap-part"
+     }
+    ],
+    "ticket": "0181"
+   },
+   "definition": "Attach a corner part, an open path drawn beside the origin, to one node of a path so that it replaces the corner there, for a serif, an ink trap or a transition where paths cross.",
+   "id": "operation:apply-corner-part",
+   "prefLabel": "Apply corner part"
+  },
+  {
+   "contract": {
+    "check": {
+     "function": null,
+     "text": "none: geom.py does not fit a cap to a segment."
+    },
+    "effect": [
+     {
+      "kinds": [
+       "shape",
+       "point-count"
+      ],
+      "origins": [
+       {
+        "features": [
+         "glyphs/cap-components",
+         "skin-filter"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "the stroke ending between the two nodes takes the cap's shape, for spurs, terminals and flag serifs"
+     },
+     {
+      "kinds": [
+       "shape"
+      ],
+      "origins": [
+       {
+        "features": [
+         "glyphs/cap-components"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "with node1 and node2 anchors the cap is scaled to the stroke's width"
+     }
+    ],
+    "invariants": [
+     {
+      "kinds": [
+       "point-count"
+      ],
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "preserved": false,
+      "text": "point count"
+     },
+     {
+      "condition": "away from the two nodes and the segments that meet them",
+      "kinds": [
+       "point-positions"
+      ],
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "preserved": true,
+      "text": "other points of the layer"
+     },
+     {
+      "condition": "when every master applies the same part and the part's layers are compatible",
+      "kinds": [
+       "master-compatibility"
+      ],
+      "origins": [
+       {
+        "note": "the claims are about live parts; the editor applies a part once, and nothing states compatibility of the committed outline",
+        "type": "assumed"
+       }
+      ],
+      "preserved": true,
+      "text": "master compatibility"
+     }
+    ],
+    "pre": [
+     {
+      "origins": [
+       {
+        "features": [
+         "glyphs/cap-components"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "two adjacent nodes of one path, and a cap glyph positioned by an origin anchor at the first stem node or by node1 and node2 anchors"
+     }
+    ],
+    "ticket": "0181"
+   },
+   "definition": "Attach a cap part to two adjacent nodes of a path so that it replaces the stroke ending between them, positioned by an origin anchor or by two anchors that also scale it to the stroke's width.",
+   "id": "operation:apply-cap-part",
+   "prefLabel": "Apply cap part"
+  },
+  {
+   "contract": {
+    "check": {
+     "function": null,
+     "text": "none: geom.py does not bend a path along a segment."
+    },
+    "effect": [
+     {
+      "kinds": [
+       "shape",
+       "point-count"
+      ],
+      "origins": [
+       {
+        "features": [
+         "glyphs/segment-components",
+         "skin-filter"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "the segment takes the part's shape, bent along it"
+     }
+    ],
+    "invariants": [
+     {
+      "condition": "on a curved segment",
+      "kinds": [
+       "shape"
+      ],
+      "origins": [
+       {
+        "features": [
+         "glyphs/segment-components"
+        ],
+        "type": "claim"
+       }
+      ],
+      "preserved": false,
+      "text": "no nodes are added in bending, so the part follows a curved segment less exactly"
+     },
+     {
+      "condition": "when every master applies the same part and the part's layers are compatible",
+      "kinds": [
+       "master-compatibility"
+      ],
+      "origins": [
+       {
+        "features": [
+         "glyphs/segment-components"
+        ],
+        "type": "claim"
+       }
+      ],
+      "preserved": true,
+      "text": "node counts stay equal across masters, so the result still interpolates"
+     },
+     {
+      "condition": "away from the replaced segment",
+      "kinds": [
+       "point-positions"
+      ],
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "preserved": true,
+      "text": "other points of the layer"
+     }
+    ],
+    "pre": [
+     {
+      "origins": [
+       {
+        "features": [
+         "glyphs/segment-components"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "one segment, and a segment glyph holding an open path along the baseline with start and end anchors on its end nodes"
+     }
+    ],
+    "ticket": "0181"
+   },
+   "definition": "Bend a segment part, an open path along the baseline with start and end anchors, along one straight or curved segment of a path in place of that segment.",
+   "id": "operation:apply-segment-part",
+   "prefLabel": "Apply segment part"
+  },
+  {
+   "contract": {
+    "check": {
+     "function": null,
+     "text": "none: geom.py does not bend a path along another."
+    },
+    "effect": [
+     {
+      "kinds": [
+       "shape",
+       "point-count",
+       "other"
+      ],
+      "origins": [
+       {
+        "features": [
+         "glyphs/brushes"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "the path is drawn as the brush's closed outline, stretched and bent between the anchors"
+     }
+    ],
+    "invariants": [
+     {
+      "kinds": [
+       "point-positions",
+       "point-count"
+      ],
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "preserved": false,
+      "text": "the original path's points"
+     },
+     {
+      "condition": "when every master applies the same brush and the brush's layers are compatible",
+      "kinds": [
+       "master-compatibility"
+      ],
+      "origins": [
+       {
+        "note": "the claims are about live parts; the editor applies a part once, and nothing states compatibility of the committed outline",
+        "type": "assumed"
+       }
+      ],
+      "preserved": true,
+      "text": "master compatibility"
+     }
+    ],
+    "pre": [
+     {
+      "origins": [
+       {
+        "features": [
+         "glyphs/brushes"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "a path, usually open, and a brush glyph holding one closed path with start and end anchors"
+     }
+    ],
+    "scope": [
+     {
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "text": "a stroke drawn from a width and caps rather than a drawn part is operation:expand-stroke"
+     }
+    ],
+    "ticket": "0181"
+   },
+   "definition": "Expand a path, usually an open one, with a brush part's single closed path: the part between its start and end anchors stretches and bends along the path, and the parts outside them do not stretch.",
+   "id": "operation:apply-brush",
+   "prefLabel": "Apply brush"
+  },
+  {
+   "contract": {
+    "check": {
+     "function": null,
+     "text": "none."
+    },
+    "effect": [
+     {
+      "kinds": [
+       "other"
+      ],
+      "origins": [
+       {
+        "features": [
+         "glyphs/api-glyphs-and-layers",
+         "glyphs/layers-palette",
+         "bracket-layers"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "the glyph gains a layer"
+     },
+     {
+      "kinds": [
+       "other"
+      ],
+      "origins": [
+       {
+        "features": [
+         "glyphs/intermediate-layers"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "an intermediate layer adds a correction at a designspace location for one glyph without adding a master, starting from a master layer"
+     },
+     {
+      "kinds": [
+       "other"
+      ],
+      "origins": [
+       {
+        "features": [
+         "bracket-layers"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "an alternate (bracket) layer is an independent copy that takes over within its axis ranges"
+     },
+     {
+      "kinds": [
+       "other"
+      ],
+      "origins": [
+       {
+        "features": [
+         "glyphs/colr-cpal-fonts"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "a colour palette layer draws in one palette colour, and a glyph may have any number"
+     },
+     {
+      "kinds": [
+       "other"
+      ],
+      "origins": [
+       {
+        "features": [
+         "glyphs/smart-components"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "smart layers hold a smart glyph's variants"
+     }
+    ],
+    "invariants": [
+     {
+      "kinds": [
+       "source-masters",
+       "own-contours",
+       "point-positions"
+      ],
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "preserved": true,
+      "text": "the master layers and the glyph's other layers"
+     },
+     {
+      "condition": "for an intermediate layer, at and around its location, since it holds a master's drawing rather than the interpolation there",
+      "kinds": [
+       "shape"
+      ],
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "preserved": false,
+      "text": "the glyph's interpolated design"
+     },
+     {
+      "condition": "for a smart layer",
+      "kinds": [
+       "master-compatibility"
+      ],
+      "origins": [
+       {
+        "features": [
+         "glyphs/smart-components"
+        ],
+        "type": "claim"
+       }
+      ],
+      "preserved": true,
+      "text": "the new layer must stay compatible with the master layer"
+     },
+     {
+      "condition": "for an intermediate layer",
+      "kinds": [
+       "master-compatibility"
+      ],
+      "origins": [
+       {
+        "note": "the intermediate-layer claims do not state it; an intermediate layer is interpolated with the masters",
+        "type": "assumed"
+       }
+      ],
+      "preserved": true,
+      "text": "the new layer must stay compatible with the master layers"
+     },
+     {
+      "condition": "across the break",
+      "kinds": [
+       "master-compatibility"
+      ],
+      "origins": [
+       {
+        "features": [
+         "bracket-layers"
+        ],
+        "type": "claim"
+       }
+      ],
+      "preserved": false,
+      "text": "an alternate layer needs compatibility only within its range, not across the break"
+     }
+    ],
+    "pre": [
+     {
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "text": "a glyph, the master layer to copy, and the new layer's role: a location, axis rules, a palette index or a position on the glyph's own axes"
+     }
+    ],
+    "scope": [
+     {
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "text": "making the glyph use another construction in part of the design space, by whatever means, is operation:switch-construction-by-location"
+     }
+    ],
+    "ticket": "0181"
+   },
+   "definition": "Add a layer to one glyph, usually a copy of a master's layer, that the glyph uses at a designspace location (intermediate), within axis ranges (alternate), as one colour of a colour glyph, or at a position on the glyph's own axes (smart).",
+   "id": "operation:add-glyph-layer",
+   "prefLabel": "Add glyph layer"
+  },
+  {
+   "contract": {
+    "check": {
+     "function": null,
+     "text": "none."
+    },
+    "effect": [
+     {
+      "kinds": [
+       "other"
+      ],
+      "origins": [
+       {
+        "features": [
+         "glyphs/api-interpolation"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "an intermediate layer's coordinates or an alternate layer's axis rules change"
+     },
+     {
+      "kinds": [
+       "other"
+      ],
+      "origins": [
+       {
+        "note": "no registry claim states renaming a glyph's layer",
+        "type": "assumed"
+       }
+      ],
+      "text": "the layer is renamed"
+     }
+    ],
+    "invariants": [
+     {
+      "kinds": [
+       "own-contours",
+       "point-positions",
+       "source-masters"
+      ],
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "preserved": true,
+      "text": "the layer's own outline and the master layers"
+     },
+     {
+      "condition": "where the layer's location or range moves",
+      "kinds": [
+       "shape"
+      ],
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "preserved": false,
+      "text": "the glyph's design where the layer applies"
+     }
+    ],
+    "pre": [
+     {
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "text": "an intermediate or alternate layer of a glyph, and its new coordinates, axis rules or name"
+     }
+    ],
+    "ticket": "0181"
+   },
+   "definition": "Change where a glyph's non-master layer applies: an intermediate layer's designspace coordinates or an alternate layer's axis rules, or its name.",
+   "id": "operation:set-glyph-layer",
+   "prefLabel": "Set glyph layer"
+  },
+  {
+   "contract": {
+    "check": {
+     "function": null,
+     "text": "none."
+    },
+    "effect": [
+     {
+      "kinds": [
+       "other"
+      ],
+      "origins": [
+       {
+        "features": [
+         "glyphs/api-glyphs-and-layers"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "the layer is deleted"
+     }
+    ],
+    "invariants": [
+     {
+      "kinds": [
+       "source-masters",
+       "own-contours",
+       "point-positions"
+      ],
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "preserved": true,
+      "text": "the master layers and the glyph's other layers"
+     },
+     {
+      "condition": "where the layer applied; the remaining layers' interpolation takes over",
+      "kinds": [
+       "shape"
+      ],
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "preserved": false,
+      "text": "the glyph's design where the removed layer applied"
+     }
+    ],
+    "pre": [
+     {
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "text": "an intermediate or alternate layer of a glyph"
+     },
+     {
+      "origins": [
+       {
+        "features": [
+         "glyphs/layers-palette"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "master layers belong to the font's masters and are not removed this way"
+     }
+    ],
+    "ticket": "0181"
+   },
+   "definition": "Delete a non-master layer of a glyph, such as an intermediate or alternate layer, so the glyph no longer uses it.",
+   "id": "operation:remove-glyph-layer",
+   "prefLabel": "Remove glyph layer"
+  },
+  {
+   "contract": {
+    "check": {
+     "function": null,
+     "text": "compare the layer's contours before and after; they should be identical."
+    },
+    "effect": [
+     {
+      "kinds": [
+       "other"
+      ],
+      "origins": [
+       {
+        "features": [
+         "glyphs/annotation-tool",
+         "glyphs/api-glyphs-and-layers",
+         "element-stickers"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "the layer gains a note: text, an arrow, a circle, or a plus or minus mark"
+     }
+    ],
+    "invariants": [
+     {
+      "kinds": [
+       "own-contours",
+       "point-positions",
+       "point-count",
+       "sidebearings"
+      ],
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "preserved": true,
+      "text": "the layer's outline, anchors and metrics"
+     },
+     {
+      "kinds": [
+       "other"
+      ],
+      "origins": [
+       {
+        "features": [
+         "element-stickers"
+        ],
+        "type": "claim"
+       }
+      ],
+      "preserved": true,
+      "text": "exported fonts, which leave notes out"
+     }
+    ],
+    "pre": [
+     {
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "text": "a glyph layer, and the note's kind, position and content"
+     }
+    ],
+    "ticket": "0181"
+   },
+   "definition": "Add a note to a glyph layer for designers to read, such as text, an arrow, a circle or a plus or minus mark, which is not part of the outline.",
+   "id": "operation:add-annotation",
+   "prefLabel": "Add annotation"
+  },
+  {
+   "contract": {
+    "check": {
+     "function": null,
+     "text": "compare the layer's contours before and after; they should be identical."
+    },
+    "effect": [
+     {
+      "kinds": [
+       "other"
+      ],
+      "origins": [
+       {
+        "features": [
+         "glyphs/annotation-tool",
+         "element-stickers"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "the note moves, or its text, box width, arrow angle or circle size changes"
+     }
+    ],
+    "invariants": [
+     {
+      "kinds": [
+       "own-contours",
+       "point-positions",
+       "point-count",
+       "sidebearings"
+      ],
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "preserved": true,
+      "text": "the layer's outline, anchors and metrics"
+     },
+     {
+      "kinds": [
+       "other"
+      ],
+      "origins": [
+       {
+        "features": [
+         "element-stickers"
+        ],
+        "type": "claim"
+       }
+      ],
+      "preserved": true,
+      "text": "exported fonts, which leave notes out"
+     }
+    ],
+    "pre": [
+     {
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "text": "a note on a glyph layer, and its new position, text, box width, angle or size"
+     }
+    ],
+    "ticket": "0181"
+   },
+   "definition": "Change a note on a glyph layer: move it, change its text or box width, turn an arrow, or resize a circle.",
+   "id": "operation:edit-annotation",
+   "prefLabel": "Edit annotation"
+  },
+  {
+   "contract": {
+    "check": {
+     "function": null,
+     "text": "compare the layer's contours before and after; they should be identical."
+    },
+    "effect": [
+     {
+      "kinds": [
+       "other"
+      ],
+      "origins": [
+       {
+        "features": [
+         "glyphs/annotation-tool"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "the notes are deleted"
+     }
+    ],
+    "invariants": [
+     {
+      "kinds": [
+       "own-contours",
+       "point-positions",
+       "point-count",
+       "sidebearings"
+      ],
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "preserved": true,
+      "text": "the layer's outline, anchors and metrics"
+     }
+    ],
+    "pre": [
+     {
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "text": "notes on a glyph layer"
+     }
+    ],
+    "ticket": "0181"
+   },
+   "definition": "Delete notes from a glyph layer.",
+   "id": "operation:remove-annotation",
+   "prefLabel": "Remove annotation"
+  },
+  {
+   "contract": {
+    "check": {
+     "function": "geom.outline_distance",
+     "text": "outline_distance(before, after)['max'] on the stored paths should be zero, since only the flag changes; geom.glyph_winding cannot show the cut, because it ignores the flag."
+    },
+    "effect": [
+     {
+      "kinds": [
+       "filled-shape"
+      ],
+      "origins": [
+       {
+        "features": [
+         "glyphs/masking"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "the path is subtracted from every shape below it in shape order"
+     }
+    ],
+    "invariants": [
+     {
+      "kinds": [
+       "point-positions",
+       "point-count",
+       "contour-count"
+      ],
+      "origins": [
+       {
+        "features": [
+         "glyphs/masking"
+        ],
+        "type": "claim"
+       }
+      ],
+      "preserved": true,
+      "text": "every path's points, the mask's included: it stays an editable path"
+     },
+     {
+      "condition": "where the mask overlaps shapes below it",
+      "kinds": [
+       "filled-shape"
+      ],
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "preserved": false,
+      "text": "the filled shape"
+     }
+    ],
+    "pre": [
+     {
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "text": "a closed path, and its place in the layer's shape order"
+     }
+    ],
+    "scope": [
+     {
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "text": "subtracting destructively, which replaces the contours with the result, is operation:subtract-contours"
+     },
+     {
+      "origins": [
+       {
+        "features": [
+         "glyphs/masking"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "because a mask cuts only shapes below it, reordering contours changes what it cuts (operation:reorder-contours)"
+     }
+    ],
+    "ticket": "0181"
+   },
+   "definition": "Mark a path as a mask, so that it is subtracted from the shapes below it in shape order without being destroyed, or unmark it so it fills again as a plain path.",
+   "id": "operation:set-path-mask",
+   "prefLabel": "Set path mask"
+  },
+  {
+   "contract": {
+    "check": {
+     "function": null,
+     "text": "none."
+    },
+    "effect": [
+     {
+      "kinds": [
+       "other"
+      ],
+      "origins": [
+       {
+        "features": [
+         "glyphs/colr-cpal-fonts"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "the font's palettes are those given"
+     }
+    ],
+    "invariants": [
+     {
+      "kinds": [
+       "own-contours",
+       "point-positions",
+       "source-masters"
+      ],
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "preserved": true,
+      "text": "every outline and layer"
+     },
+     {
+      "condition": "where the entry at its index changes",
+      "kinds": [
+       "other"
+      ],
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "preserved": false,
+      "text": "the colour a colour layer is drawn in"
+     }
+    ],
+    "pre": [
+     {
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "text": "a list of palettes, each a list of colours, all of the same length as data-model:color-palette requires"
+     }
+    ],
+    "ticket": "0181"
+   },
+   "definition": "Set a font's colour palettes: one or more lists of colours indexed from 0, which colour layers name by index.",
+   "id": "operation:set-color-palettes",
+   "prefLabel": "Set colour palettes"
+  },
+  {
+   "contract": {
+    "check": {
+     "function": null,
+     "text": "none."
+    },
+    "effect": [
+     {
+      "kinds": [
+       "other"
+      ],
+      "origins": [
+       {
+        "features": [
+         "glyphs/smart-components",
+         "glyphs/api-components-and-anchors",
+         "variable-components"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "the glyph has these axes, separate from the font's"
+     }
+    ],
+    "invariants": [
+     {
+      "kinds": [
+       "own-contours",
+       "point-positions",
+       "source-masters"
+      ],
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "preserved": true,
+      "text": "the glyph's layers and outlines, and the font-wide axes"
+     },
+     {
+      "kinds": [
+       "master-compatibility"
+      ],
+      "origins": [
+       {
+        "features": [
+         "glyphs/smart-components"
+        ],
+        "type": "claim"
+       }
+      ],
+      "preserved": true,
+      "text": "the glyph's layers at other positions must stay compatible with its master layer"
+     }
+    ],
+    "pre": [
+     {
+      "origins": [
+       {
+        "features": [
+         "glyphs/smart-components"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "a glyph, and axes each with a name, a minimum and a maximum"
+     }
+    ],
+    "ticket": "0181"
+   },
+   "definition": "Give a glyph its own axes, each with a name and a range, that are not font-wide axes, so that each component of it can be set to its own position on them.",
+   "id": "operation:define-glyph-axes",
+   "prefLabel": "Define glyph axes"
+  },
+  {
+   "contract": {
+    "check": {
+     "function": null,
+     "text": "none: geom.interpolate_contour blends two contours, but nothing in geom.py interpolates a component over several layers."
+    },
+    "effect": [
+     {
+      "kinds": [
+       "shape"
+      ],
+      "origins": [
+       {
+        "features": [
+         "glyphs/smart-components",
+         "glyphs/api-components-and-anchors",
+         "variable-components"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "the component is drawn interpolated at those values"
+     },
+     {
+      "kinds": [
+       "shape"
+      ],
+      "origins": [
+       {
+        "features": [
+         "glyphs/smart-components"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "values beyond an axis's minimum and maximum extrapolate"
+     },
+     {
+      "kinds": [
+       "shape"
+      ],
+      "origins": [
+       {
+        "features": [
+         "glyphs/smart-components"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "a position with no layer is inferred from the layers at each single axis's extreme"
+     }
+    ],
+    "invariants": [
+     {
+      "kinds": [
+       "base-glyph"
+      ],
+      "origins": [
+       {
+        "features": [
+         "variable-components"
+        ],
+        "type": "claim"
+       }
+      ],
+      "preserved": true,
+      "text": "the base glyph and other placements of it, which keep their own values"
+     },
+     {
+      "kinds": [
+       "own-contours",
+       "point-positions"
+      ],
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "preserved": true,
+      "text": "the host glyph's own contours"
+     }
+    ],
+    "pre": [
+     {
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "text": "a placed component whose base glyph has its own axes, and a value for each"
+     }
+    ],
+    "ticket": "0181"
+   },
+   "definition": "Set one placed component's values on its base glyph's own axes, so that it is drawn interpolated at that position.",
+   "id": "operation:set-component-axis-values",
+   "prefLabel": "Set component axis values"
+  },
+  {
+   "contract": {
+    "check": {
+     "function": null,
+     "text": "none."
+    },
+    "effect": [
+     {
+      "kinds": [
+       "other"
+      ],
+      "origins": [
+       {
+        "features": [
+         "glyphs/contextual-anchors"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "the anchor overrides its unprefixed counterpart where the glyph is in that context"
+     }
+    ],
+    "invariants": [
+     {
+      "kinds": [
+       "other",
+       "own-contours",
+       "point-positions"
+      ],
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "preserved": true,
+      "text": "the anchor's name and position, and the layer's outline"
+     }
+    ],
+    "pre": [
+     {
+      "origins": [
+       {
+        "features": [
+         "glyphs/contextual-anchors"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "an anchor whose name starts with *, and a context in feature code where * stands for the base and & for the mark, optionally with lookup flags"
+     }
+    ],
+    "ticket": "0181"
+   },
+   "definition": "Give a contextual anchor, one whose name starts with *, the context, written in feature code, in which it overrides its unprefixed counterpart.",
+   "id": "operation:set-anchor-context",
+   "prefLabel": "Set anchor context"
+  },
+  {
+   "contract": {
+    "check": {
+     "function": "geom.outline_distance",
+     "text": "outline_distance(source outline, outline read back from the file)['max'] gives the quadratic approximation error, to compare with the tolerance."
+    },
+    "effect": [
+     {
+      "kinds": [
+       "other"
+      ],
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "text": "a font file is written; the source is not edited"
+     },
+     {
+      "kinds": [
+       "segment-types"
+      ],
+      "origins": [
+       {
+        "features": [
+         "glyphs/opentype-export",
+         "outline-export",
+         "robofont/generate-font"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "for TrueType output, cubic drawings are approximated by quadratics in the file"
+     },
+     {
+      "kinds": [
+       "other"
+      ],
+      "origins": [
+       {
+        "features": [
+         "outline-export"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "live constructions such as auto layers, filters and strokes are written as resolved outlines"
+     }
+    ],
+    "invariants": [
+     {
+      "kinds": [
+       "source-masters",
+       "own-contours",
+       "point-positions",
+       "point-count"
+      ],
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "preserved": true,
+      "text": "the source document"
+     },
+     {
+      "condition": "for TrueType output from cubic drawings, which may differ minutely",
+      "kinds": [
+       "shape"
+      ],
+      "origins": [
+       {
+        "features": [
+         "glyphs/opentype-export",
+         "outline-export"
+        ],
+        "type": "claim"
+       }
+      ],
+      "preserved": false,
+      "text": "the exact shape in the file"
+     },
+     {
+      "condition": "in TrueType output, where the exporter keeps them",
+      "kinds": [
+       "base-glyph"
+      ],
+      "origins": [
+       {
+        "features": [
+         "glyphs/opentype-export",
+         "outline-export"
+        ],
+        "type": "claim"
+       }
+      ],
+      "preserved": true,
+      "text": "components, which TrueType output can keep as composites"
+     },
+     {
+      "condition": "when decomposing is chosen at export",
+      "kinds": [
+       "base-glyph"
+      ],
+      "origins": [
+       {
+        "features": [
+         "robofont/generate-font"
+        ],
+        "type": "claim"
+       }
+      ],
+      "preserved": false,
+      "text": "components, which are decomposed in the file"
+     }
+    ],
+    "pre": [
+     {
+      "origins": [
+       {
+        "features": [
+         "glyphs/opentype-export",
+         "robofont/generate-font"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "a master or instance, an output format and a destination"
+     }
+    ],
+    "ticket": "0181"
+   },
+   "definition": "Write one master or instance of a design as a static font file, with its outlines resolved to the format's curve type: cubic for CFF, quadratic for TrueType glyf.",
+   "id": "operation:export-static-font",
+   "prefLabel": "Export static font"
+  },
+  {
+   "contract": {
+    "effect": [
+     {
+      "kinds": [
+       "point-positions",
+       "shape"
+      ],
+      "origins": [
+       {
+        "features": [
+         "align-collapse-points",
+         "glyphs/align-selection",
+         "robofont/inspector-transform"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "the selected points move to one shared x or y coordinate, so the segments they belong to change shape"
+     }
+    ],
+    "invariants": [
+     {
+      "kinds": [
+       "point-count",
+       "point-order",
+       "contour-count",
+       "start-point",
+       "segment-types"
+      ],
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "preserved": true,
+      "text": "point count, point order, contour count, start point and segment types"
+     },
+     {
+      "condition": "points outside the selection",
+      "kinds": [
+       "point-positions"
+      ],
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "preserved": true,
+      "text": "unselected points"
+     }
+    ],
+    "pre": [
+     {
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "text": "two or more points selected, and an axis (horizontal or vertical)"
+     }
+    ],
+    "ticket": "0059"
+   },
+   "definition": "Move selected points (and, in some editors, anchors or components) so that they share one horizontal or one vertical coordinate, taken from the selection or a transformation origin, without adding, removing or reordering points.",
+   "id": "operation:align-points",
+   "prefLabel": "Align points"
+  },
+  {
+   "contract": {
+    "effect": [
+     {
+      "kinds": [
+       "point-positions",
+       "shape"
+      ],
+      "origins": [
+       {
+        "features": [
+         "align-collapse-points"
+        ],
+        "type": "claim"
+       }
+      ],
+      "text": "the selected nodes move to the centre of the selection and the affected handles shrink to zero length"
+     }
+    ],
+    "invariants": [
+     {
+      "kinds": [
+       "point-count",
+       "point-order"
+      ],
+      "origins": [
+       {
+        "features": [
+         "align-collapse-points"
+        ],
+        "type": "claim"
+       }
+      ],
+      "preserved": true,
+      "text": "point count and order: nothing is removed"
+     },
+     {
+      "kinds": [
+       "master-compatibility"
+      ],
+      "origins": [
+       {
+        "features": [
+         "align-collapse-points"
+        ],
+        "type": "claim"
+       }
+      ],
+      "preserved": true,
+      "text": "compatibility with other masters, which is why FontLab suggests it where one master has fewer details"
+     }
+    ],
+    "pre": [
+     {
+      "origins": [
+       {
+        "type": "def"
+       }
+      ],
+      "text": "nodes selected"
+     }
+    ],
+    "ticket": "0059"
+   },
+   "definition": "Move the selected nodes to the centre of the selection and shorten their handles to zero, so a detail shrinks to a point while every point is kept.",
+   "id": "operation:collapse-points",
+   "prefLabel": "Collapse points"
+  }
+ ],
+ "source": {
+  "commit": "505cec768efadf2d05d2a25b42475764942987a1",
+  "commitDate": "2026-12-11T10:30:13-08:00",
+  "generator": "scripts/export-prototype-fixtures.py",
+  "repository": "kimgranlund/stemma-prototype"
+ }
+}
