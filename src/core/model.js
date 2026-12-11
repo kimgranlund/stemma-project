@@ -251,12 +251,20 @@ export function pathProbe(path) {
  */
 export function pathRoles(layer) {
   const cubics = layer.paths.map((p) => (p.closed ? pathCubics(p) : []));
+  // Control-point boxes contain the curves, so a probe outside one needs no ray cast.
+  const boxes = cubics.map((cs) => {
+    let xMin = Infinity, yMin = Infinity, xMax = -Infinity, yMax = -Infinity;
+    for (const c of cs) for (const p of c) { xMin = Math.min(xMin, p.x); yMin = Math.min(yMin, p.y); xMax = Math.max(xMax, p.x); yMax = Math.max(yMax, p.y); }
+    return { xMin, yMin, xMax, yMax };
+  });
   return layer.paths.map((path, i) => {
     if (!path.closed || cubics[i].length === 0) return 'open';
     const probe = pathProbe(path);
     let depth = 0;
     cubics.forEach((cs, j) => {
-      if (j !== i && cs.length > 1 && windingNumber(cs, probe) !== 0) depth++;
+      const b = boxes[j];
+      if (j === i || cs.length < 2 || probe.x < b.xMin || probe.x > b.xMax || probe.y < b.yMin || probe.y > b.yMax) return;
+      if (windingNumber(cs, probe) !== 0) depth++;
     });
     return depth % 2 === 0 ? 'outer' : 'counter';
   });

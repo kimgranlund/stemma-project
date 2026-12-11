@@ -938,6 +938,89 @@
    ]
   },
   {
+   "id": "anatomy-stem-widths",
+   "category": "anatomy",
+   "request": "How wide are the n's stems in Light and in Bold?",
+   "calls": [
+    {
+     "tool": "anatomy",
+     "input": {
+      "glyph": "n"
+     }
+    }
+   ],
+   "expect": [
+    {
+     "result": "perMaster.Light.stems.length",
+     "equals": 2
+    },
+    {
+     "result": "perMaster.Light.stems.0.direction",
+     "equals": "vertical"
+    },
+    {
+     "result": "perMaster.Light.stems.0.width",
+     "equals": 40
+    },
+    {
+     "result": "perMaster.Light.stems.1.width",
+     "equals": 40
+    },
+    {
+     "result": "perMaster.Bold.stems.0.width",
+     "equals": 110
+    },
+    {
+     "result": "perMaster.Bold.stems.1.width",
+     "equals": 110
+    }
+   ]
+  },
+  {
+   "id": "anatomy-counters",
+   "category": "anatomy",
+   "request": "How many counters does the o have, and which path is it?",
+   "calls": [
+    "anatomy o"
+   ],
+   "expect": [
+    {
+     "result": "perMaster.Light.counters.length",
+     "equals": 1
+    },
+    {
+     "result": "perMaster.Light.counters.0.path",
+     "equals": "o/Light/p14"
+    },
+    {
+     "result": "perMaster.Light.counters.0.enclosing",
+     "equals": "o/Light/p1"
+    },
+    {
+     "result": "perMaster.Bold.counters.length",
+     "equals": 1
+    }
+   ]
+  },
+  {
+   "id": "anatomy-no-stems-in-o",
+   "category": "anatomy",
+   "request": "Does the o have straight stems?",
+   "calls": [
+    "anatomy o"
+   ],
+   "expect": [
+    {
+     "result": "perMaster.Light.stems.length",
+     "equals": 0
+    },
+    {
+     "result": "perMaster.Bold.stems.length",
+     "equals": 0
+    }
+   ]
+  },
+  {
    "id": "masters-local-by-default",
    "category": "masters",
    "request": "Nudge the bottom-left corner in Light only.",
