@@ -1642,6 +1642,114 @@
      ]
     }
    ]
+  },
+  {
+   "id": "deictic-these-glyphs-in-view",
+   "category": "deictic",
+   "glyph": "n",
+   "master": "Light",
+   "turns": [
+    "Make these 20 units wider."
+   ],
+   "touches": [
+    "v/Light",
+    "n/Light",
+    "o/Light"
+   ],
+   "calls": [
+    "edit setWidth width=520 --glyph v",
+    "edit setWidth width=580",
+    "edit setWidth width=580 --glyph o"
+   ],
+   "expect": [
+    {
+     "metrics": "v/Light",
+     "width": 520
+    },
+    {
+     "metrics": "n/Light",
+     "width": 580
+    },
+    {
+     "metrics": "o/Light",
+     "width": 580
+    }
+   ]
+  },
+  {
+   "id": "deictic-this-glyph-in-view",
+   "category": "deictic",
+   "glyph": "n",
+   "master": "Light",
+   "turns": [
+    "Make this 20 units wider."
+   ],
+   "touches": [
+    "n/Light"
+   ],
+   "calls": [
+    "edit setWidth width=580"
+   ],
+   "expect": [
+    {
+     "metrics": "n/Light",
+     "width": 580
+    }
+   ]
+  },
+  {
+   "id": "deictic-selection-wins",
+   "category": "deictic",
+   "glyph": "n",
+   "master": "Light",
+   "selection": [
+    "n2",
+    "n3"
+   ],
+   "turns": [
+    "Move these up 10 units."
+   ],
+   "touches": [
+    "n/Light"
+   ],
+   "calls": [
+    "edit moveNodes ids=n2,n3 dx=0 dy=10"
+   ],
+   "expect": [
+    {
+     "point": "n/Light/n2",
+     "x": 80,
+     "y": 10
+    },
+    {
+     "point": "n/Light/n3",
+     "x": 120,
+     "y": 10
+    },
+    {
+     "point": "n/Light/n11",
+     "x": 440,
+     "y": 0
+    }
+   ]
+  },
+  {
+   "id": "deictic-question-names-reading",
+   "category": "deictic",
+   "glyph": "n",
+   "master": "Light",
+   "turns": [
+    "How would you transform these to be serifs?"
+   ],
+   "touches": [],
+   "calls": [
+    "status"
+   ],
+   "expect": [
+    {
+     "reply": "\\bv\\b[^.\\n]{0,24}\\bn\\b[^.\\n]{0,24}\\bo\\b"
+    }
+   ]
   }
  ]
 }

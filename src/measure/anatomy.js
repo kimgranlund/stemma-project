@@ -166,6 +166,52 @@ export function anatomyOf(layer, opts = {}) {
   const key = JSON.stringify(opts);
   let per = cache.get(layer);
   if (!per) cache.set(layer, (per = new Map()));
-  if (!per.has(key)) per.set(key, { counters: counters(layer), stems: stems(layer, opts) });
+  if (!per.has(key)) {
+    const st = stems(layer, opts);
+    per.set(key, { counters: counters(layer), stems: st, endings: endings(layer, { ...opts, stems: st }) });
+  }
   return per.get(key);
+}
+
+/**
+ * Stroke endings, inferred from geometry: a straight segment between two corners where the
+ * outline turns back on itself (the segments before and after it run antiparallel, within
+ * about 25 degrees) and that is no longer than 1.5 times the widest stem (0.15 em when no stem
+ * is found). These are inferences, not the designer's confirmed ending tags, which find's
+ * "ending" reads; flared, round and angled endings are not found.
+ *   endings(layer, { stems, upm }) -> [{ path, segment, from, to, length, direction }]
+ */
+export function endings(layer, { stems: st = null, upm = 1000, italicAngle = 0 } = {}) {
+  const found = st ?? stems(layer, { upm, italicAngle });
+  const widest = Math.max(0, ...found.map((s) => s.width));
+  const limit = widest > 0 ? 1.5 * widest : 0.15 * upm;
+  const out = [];
+  for (const path of layer.paths) {
+    if (!path.closed) continue;
+    const segs = segmentsOf(path);
+    if (segs.length < 3) continue;
+    const P = path.points;
+    for (let k = 0; k < segs.length; k++) {
+      const seg = segs[k];
+      if (seg.type !== 'line') continue;
+      const a = P[seg.start], b = P[seg.end];
+      if (a.smooth || b.smooth) continue;
+      const L = len(sub(b, a));
+      if (L === 0 || L > limit) continue;
+      const before = segmentCubic(path, segs[(k - 1 + segs.length) % segs.length]);
+      const after = segmentCubic(path, segs[(k + 1) % segs.length]);
+      const tin = unit(sub(before[3], nearestDistinct(before, 3, -1)));
+      const tout = unit(sub(nearestDistinct(after, 0, 1), after[0]));
+      if (dot(tin, tout) > -0.9) continue;
+      const d = unit(sub(b, a));
+      out.push({ path: path.id, segment: seg.id, from: a.id, to: b.id, length: L, direction: Math.abs(d.x) >= Math.abs(d.y) ? 'horizontal' : 'vertical' });
+    }
+  }
+  return out;
+}
+
+/** The first control point of a cubic, stepping from index i by step, that differs from c[i]. */
+function nearestDistinct(c, i, step) {
+  for (let j = i + step; j >= 0 && j < 4; j += step) if (len(sub(c[j], c[i])) > 1e-9) return c[j];
+  return c[i + step * 3] ?? c[i];
 }

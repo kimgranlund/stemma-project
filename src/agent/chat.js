@@ -218,8 +218,12 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
     return seen ? [] : [{ type: 'text', text: text.replace('<skills>', tag) }];
   }
 
-  /** One user turn: call the model, run its tools, repeat until it answers. */
-  async function send(text) {
+  /**
+   * One user turn: call the model, run its tools, repeat until it answers.
+   * context: a note sent just ahead of the request in the same user message, such as the canvas
+   * selection when the message was sent (session.selectionContext()). It stays in the history.
+   */
+  async function send(text, { context = null } = {}) {
     if (typeof text !== 'string' || !text.trim()) throw new Error('The message is empty.');
     // "/ink-traps on the n": the skill's text goes with the request, and the skill is active from the start.
     const slash = readSlash(text, session.skills);
@@ -237,6 +241,7 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
       chat.transcript.push({ tool: 'skill', input: { name: slash.skill.name }, cli: `skill ${slash.skill.name}`, isError: false });
       activate(slash.skill);
     }
+    if (typeof context === 'string' && context.trim()) blocks.push({ type: 'text', text: context });
     if (request) blocks.push({ type: 'text', text: request });
     else blocks.push({ type: 'text', text: `Use the ${slash.skill.name} skill on what is in view.` });
     // A plain request with no blocks stays a string, as before skills.

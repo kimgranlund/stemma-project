@@ -3101,6 +3101,102 @@
      "error": "No skill called \"inktrap\"\\. Did you mean ink-traps\\?"
     }
    ]
+  },
+  {
+   "id": "referents-no-selection",
+   "category": "context",
+   "request": "With nothing selected, \"these\" means the letters in view and \"this\" the one being edited.",
+   "glyph": "n",
+   "calls": [
+    "status"
+   ],
+   "expect": [
+    {
+     "result": "inView",
+     "equals": [
+      "v",
+      "n",
+      "o"
+     ]
+    },
+    {
+     "result": "referents.these.glyphs",
+     "equals": [
+      "v",
+      "n",
+      "o"
+     ]
+    },
+    {
+     "result": "referents.this.glyphs",
+     "equals": [
+      "n"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "referents-find-then-selection",
+   "category": "context",
+   "request": "A highlighted find result is what \"these\" means until something is selected.",
+   "glyph": "n",
+   "calls": [
+    "find n / Light >> corner[concave]",
+    "status"
+   ],
+   "expect": [
+    {
+     "result": "referents.these.source",
+     "equals": "find"
+    },
+    {
+     "result": "referents.these.set",
+     "equals": "$c1"
+    }
+   ]
+  },
+  {
+   "id": "referents-selection-wins",
+   "category": "context",
+   "request": "Selected points are what \"these\" means.",
+   "glyph": "n",
+   "calls": [
+    "select corner[concave]",
+    "status"
+   ],
+   "expect": [
+    {
+     "result": "referents.these.source",
+     "equals": "selection"
+    },
+    {
+     "result": "referents.these.summary",
+     "matches": "^\\d+ points? selected \u00b7 n / Light$"
+    }
+   ]
+  },
+  {
+   "id": "anatomy-endings-inferred",
+   "category": "anatomy",
+   "request": "Where would serifs go on the n? Find its stroke endings from the outline.",
+   "glyph": "n",
+   "calls": [
+    "anatomy n"
+   ],
+   "expect": [
+    {
+     "result": "perMaster.Light.endings.length",
+     "equals": 3
+    },
+    {
+     "result": "perMaster.Bold.endings.0.length",
+     "equals": 110
+    },
+    {
+     "result": "perMaster.Light.endings.0.confirmed",
+     "equals": false
+    }
+   ]
   }
  ]
 }

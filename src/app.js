@@ -65,16 +65,24 @@ function requestRender() {
 }
 
 function neighbours() {
-  const names = Object.keys(session.font.glyphs);
-  const i = names.indexOf(session.state.glyph);
-  const out = [];
-  const prev = names[(i - 1 + names.length) % names.length];
-  const next = names[(i + 1) % names.length];
+  // The glyphs in view (session.glyphsInView: the text line, or the glyph between its neighbours),
+  // laid out by advance width on each side of the glyph being edited.
+  const line = session.glyphsInView();
+  const i = line.indexOf(session.state.glyph);
   const m = session.state.master;
   // Neighbours draw what they draw: treatments and components included.
   const ink = (name) => session.live(session.font.glyphs[name].layers[m], m).layer;
-  if (prev !== session.state.glyph) out.push({ layer: ink(prev), offset: -session.font.glyphs[prev].layers[m].width });
-  if (next !== session.state.glyph && next !== prev) out.push({ layer: ink(next), offset: session.layer.width });
+  const out = [];
+  let x = 0;
+  for (let j = i - 1; j >= 0; j--) {
+    x -= session.font.glyphs[line[j]].layers[m].width;
+    out.push({ layer: ink(line[j]), offset: x });
+  }
+  x = session.layer.width;
+  for (let j = i + 1; j < line.length; j++) {
+    out.push({ layer: ink(line[j]), offset: x });
+    x += session.font.glyphs[line[j]].layers[m].width;
+  }
   return out;
 }
 
@@ -112,7 +120,7 @@ function drawFrame() {
     ghost,
     ghostMoved: ghost ? movedIds(base, ghost) : null,
     context: neighbours(),
-    contextKey: `${s.glyph}|${s.master}|${session.font.rev}`,
+    contextKey: `${s.glyph}|${s.master}|${session.font.rev}|${session.glyphsInView().join(',')}`,
     drag: tool.ui.triangle ? { triangle: tool.ui.triangle } : null,
     marquee: tool.ui.marquee,
   });
