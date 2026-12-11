@@ -11,6 +11,7 @@
     "start": "node scripts/serve.mjs",
     "test": "node --test \"test/**/*.test.js\"",
     "validate": "node scripts/validate-vocab.mjs",
-    "check": "npm run validate && npm test"
+    "eval": "node evals/run.mjs",
+    "check": "npm run validate && npm test && npm run eval"
   }
 }

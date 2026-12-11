@@ -1,0 +1,1171 @@
+{
+ "description": "Geometric eval set for the Stemma prototype. Each case is a request, the reference calls (CLI lines) that carry it out, and assertions on the result and the font afterwards. Run with: node evals/run.mjs",
+ "font": "createSampleFont() from src/data/sampleFont.js (n, o, v in Light and Bold)",
+ "defaults": {
+  "glyph": "n",
+  "master": "Light"
+ },
+ "cases": [
+  {
+   "id": "select-inside-corners-80",
+   "category": "select",
+   "request": "Find every inside corner that turns 80\u00b0 or more, in every glyph and master.",
+   "calls": [
+    "find all / all >> corner[concave][turnAngle>=80]"
+   ],
+   "expect": [
+    {
+     "result": "count",
+     "equals": 4
+    },
+    {
+     "result": "reading",
+     "matches": "inside corners"
+    }
+   ]
+  },
+  {
+   "id": "select-lexicon-spelling",
+   "category": "select",
+   "request": "Same search, written the lexicon way.",
+   "calls": [
+    "find glyphs(all).masters(all).corners(side=concave, turnAngle>=80)"
+   ],
+   "expect": [
+    {
+     "result": "count",
+     "equals": 4
+    }
+   ]
+  },
+  {
+   "id": "select-outside-corners-n",
+   "category": "select",
+   "request": "How many outside corners does n have in Light?",
+   "calls": [
+    "find n / Light >> corner[convex]"
+   ],
+   "expect": [
+    {
+     "result": "count",
+     "equals": 6
+    }
+   ]
+  },
+  {
+   "id": "select-all-nodes",
+   "category": "select",
+   "request": "Count the on-curve points in the whole font.",
+   "calls": [
+    "find all / all >> node"
+   ],
+   "expect": [
+    {
+     "result": "count",
+     "equals": 54
+    },
+    {
+     "result": "sameInAllMasters",
+     "equals": true
+    }
+   ]
+  },
+  {
+   "id": "select-counters",
+   "category": "select",
+   "request": "Which contours are counters?",
+   "calls": [
+    "find all / all >> path[counter]"
+   ],
+   "expect": [
+    {
+     "result": "count",
+     "equals": 2
+    },
+    {
+     "result": "byGlyph",
+     "equals": {
+      "o": 2
+     }
+    }
+   ]
+  },
+  {
+   "id": "select-line-segments",
+   "category": "select",
+   "request": "Find all straight segments.",
+   "calls": [
+    "find all / all >> segment[line]"
+   ],
+   "expect": [
+    {
+     "result": "count",
+     "equals": 30
+    }
+   ]
+  },
+  {
+   "id": "select-curves-n",
+   "category": "select",
+   "request": "Show me the curves in n, Light.",
+   "calls": [
+    "find n / Light >> segment[curve]"
+   ],
+   "expect": [
+    {
+     "result": "count",
+     "equals": 4
+    }
+   ]
+  },
+  {
+   "id": "select-smooth-nodes",
+   "category": "select",
+   "request": "Which nodes of o are smooth?",
+   "calls": [
+    "find o / Light >> node[smooth]"
+   ],
+   "expect": [
+    {
+     "result": "count",
+     "equals": 8
+    }
+   ]
+  },
+  {
+   "id": "select-tangent-nodes",
+   "category": "select",
+   "request": "Find the tangent nodes in n.",
+   "calls": [
+    "find n / Light >> node[tangent]"
+   ],
+   "expect": [
+    {
+     "result": "count",
+     "equals": 2
+    }
+   ]
+  },
+  {
+   "id": "select-not-convex",
+   "category": "select",
+   "request": "Corners of n that are not outside corners.",
+   "calls": [
+    "find n / Light >> corner:not([convex])"
+   ],
+   "expect": [
+    {
+     "result": "count",
+     "equals": 2
+    }
+   ]
+  },
+  {
+   "id": "select-low-tension",
+   "category": "select",
+   "request": "Which handles in o are slack, under 0.55 tension?",
+   "calls": [
+    "find o / all >> handle[tension<0.55]"
+   ],
+   "expect": [
+    {
+     "result": "count",
+     "equals": 4
+    },
+    {
+     "result": "byMaster",
+     "equals": {
+      "Light": 0,
+      "Bold": 4
+     }
+    },
+    {
+     "result": "sameInAllMasters",
+     "equals": false
+    }
+   ]
+  },
+  {
+   "id": "select-bcps",
+   "category": "select",
+   "request": "Select the BCPs of o.",
+   "calls": [
+    "find o / Light >> BCPs"
+   ],
+   "expect": [
+    {
+     "result": "count",
+     "equals": 16
+    },
+    {
+     "result": "reading",
+     "matches": "^handles"
+    }
+   ]
+  },
+  {
+   "id": "select-inside-corners-current",
+   "category": "select",
+   "request": "Select the inside corners here.",
+   "calls": [
+    "select inside corners"
+   ],
+   "expect": [
+    {
+     "result": "selected",
+     "equals": 2
+    }
+   ]
+  },
+  {
+   "id": "vague-sharp",
+   "category": "vague",
+   "request": "Find the sharp corners.",
+   "calls": [
+    "find all / all >> corner[sharp]"
+   ],
+   "expect": [
+    {
+     "result": "count",
+     "equals": 20
+    },
+    {
+     "result": "reading",
+     "matches": "turns 85\u00b0 or more"
+    }
+   ]
+  },
+  {
+   "id": "vague-sharp-corners-phrase",
+   "category": "vague",
+   "request": "Find sharp corners in every glyph and master.",
+   "calls": [
+    "find glyphs(all).masters(all).sharp corners"
+   ],
+   "expect": [
+    {
+     "result": "count",
+     "equals": 20
+    }
+   ]
+  },
+  {
+   "id": "vague-sharp-threshold",
+   "category": "vague",
+   "request": "Find corners sharper than 120\u00b0.",
+   "calls": [
+    "find all / all >> corner[turnAngle>=120]"
+   ],
+   "expect": [
+    {
+     "result": "count",
+     "equals": 4
+    },
+    {
+     "result": "byGlyph",
+     "equals": {
+      "n": 2,
+      "v": 2
+     }
+    }
+   ]
+  },
+  {
+   "id": "vague-sharp-font-setting",
+   "category": "vague",
+   "request": "With this font's sharp set to 120\u00b0, find the sharp corners.",
+   "calls": [
+    "find all / all >> corner[sharp]"
+   ],
+   "expect": [
+    {
+     "result": "count",
+     "equals": 4
+    }
+   ],
+   "settings": {
+    "font": {
+     "sharpCornerTurn": 120
+    }
+   }
+  },
+  {
+   "id": "vague-middle",
+   "category": "vague",
+   "request": "Add a point in the middle of n's shoulder.",
+   "calls": [
+    "edit insertNode segment=s7 at.arc=0.5 -- Add a point in the middle of the shoulder"
+   ],
+   "expect": [
+    {
+     "result": "applied",
+     "equals": true
+    },
+    {
+     "nodeCount": "n/Light",
+     "equals": 13
+    },
+    {
+     "nodeCount": "n/Bold",
+     "equals": 13
+    },
+    {
+     "compatible": true
+    }
+   ]
+  },
+  {
+   "id": "vague-a-bit",
+   "category": "vague",
+   "request": "Nudge the bottom-left corner of n right a bit.",
+   "calls": [
+    "edit nudge ids=n2 dx=10 dy=0"
+   ],
+   "expect": [
+    {
+     "point": "n/Light/n2",
+     "x": 90,
+     "y": 0
+    },
+    {
+     "point": "n/Bold/n2",
+     "x": 50
+    }
+   ]
+  },
+  {
+   "id": "node-move-with-handles",
+   "category": "node",
+   "request": "Raise the top of n's shoulder by 10.",
+   "calls": [
+    "edit moveNodes ids=n7 dx=0 dy=10"
+   ],
+   "expect": [
+    {
+     "point": "n/Light/n7",
+     "y": 475
+    },
+    {
+     "point": "n/Light/h6",
+     "y": 475
+    },
+    {
+     "point": "n/Light/h8",
+     "y": 475
+    }
+   ]
+  },
+  {
+   "id": "node-move-alone",
+   "category": "node",
+   "request": "Raise that node by 10 but leave its handles where they are.",
+   "calls": [
+    "edit moveNodes ids=n7 dx=0 dy=10 keepHandles=false"
+   ],
+   "expect": [
+    {
+     "point": "n/Light/n7",
+     "y": 475
+    },
+    {
+     "point": "n/Light/h6",
+     "y": 465
+    },
+    {
+     "point": "n/Light/h8",
+     "y": 465
+    }
+   ]
+  },
+  {
+   "id": "node-delete-refit",
+   "category": "node",
+   "request": "Delete o's right extreme and keep the curve.",
+   "calls": [
+    "edit deleteNodes ids=n5"
+   ],
+   "expect": [
+    {
+     "nodeCount": "o/Light",
+     "equals": 7
+    },
+    {
+     "nodeCount": "o/Bold",
+     "equals": 7
+    },
+    {
+     "point": "o/Light/n5",
+     "exists": false
+    },
+    {
+     "compatible": true
+    }
+   ],
+   "glyph": "o"
+  },
+  {
+   "id": "node-delete-then-extremes",
+   "category": "node",
+   "request": "Delete o's right extreme, then put the extremes back.",
+   "calls": [
+    "edit deleteNodes ids=n5",
+    "edit addExtremes"
+   ],
+   "expect": [
+    {
+     "nodeCount": "o/Light",
+     "equals": 8
+    },
+    {
+     "compatible": true
+    }
+   ],
+   "glyph": "o"
+  },
+  {
+   "id": "node-make-corner",
+   "category": "node",
+   "request": "Make the top of the shoulder a corner.",
+   "calls": [
+    "edit setNodeType ids=n7 type=corner"
+   ],
+   "expect": [
+    {
+     "point": "n/Light/n7",
+     "type": "corner"
+    },
+    {
+     "point": "n/Bold/n7",
+     "type": "corner"
+    }
+   ]
+  },
+  {
+   "id": "node-make-smooth",
+   "category": "node",
+   "request": "Make o's top node smooth again after cornering it.",
+   "calls": [
+    "edit setNodeType ids=n8 type=corner",
+    "edit setNodeType ids=n8 type=smooth"
+   ],
+   "expect": [
+    {
+     "point": "o/Light/n8",
+     "type": "smooth"
+    },
+    {
+     "undoDepth": 2
+    }
+   ],
+   "glyph": "o"
+  },
+  {
+   "id": "node-g2",
+   "category": "node",
+   "request": "Make o's right extreme super-smooth.",
+   "calls": [
+    "edit setNodeType ids=n5 type=g2"
+   ],
+   "expect": [
+    {
+     "point": "o/Light/n5",
+     "type": "g2"
+    },
+    {
+     "point": "o/Bold/n5",
+     "type": "g2"
+    }
+   ],
+   "glyph": "o"
+  },
+  {
+   "id": "node-align-y",
+   "category": "node",
+   "request": "Line up the tops of the two right-stem nodes.",
+   "calls": [
+    "edit alignPoints ids=n10,n13 axis=y"
+   ],
+   "expect": [
+    {
+     "point": "n/Light/n10",
+     "y": 365,
+     "tolerance": 5
+    },
+    {
+     "point": "n/Light/n13",
+     "y": 365,
+     "tolerance": 5
+    }
+   ]
+  },
+  {
+   "id": "handle-keep-angle",
+   "category": "handle",
+   "request": "Lengthen the shoulder's right handle by 20 without changing its angle.",
+   "calls": [
+    "edit moveHandle id=h8 dx=20 dy=5 keepAngle=true"
+   ],
+   "expect": [
+    {
+     "point": "n/Light/h8",
+     "y": 465
+    },
+    {
+     "point": "n/Light/n7",
+     "x": 280,
+     "y": 465
+    }
+   ]
+  },
+  {
+   "id": "handle-smooth-collinear",
+   "category": "handle",
+   "request": "Tilt the shoulder's right handle down; keep the node smooth.",
+   "calls": [
+    "edit moveHandle id=h8 dx=0 dy=-20"
+   ],
+   "expect": [
+    {
+     "measure": "continuity",
+     "at": "n/Light/n7",
+     "equals": "G1"
+    },
+    {
+     "point": "n/Light/n7",
+     "x": 280,
+     "y": 465
+    }
+   ]
+  },
+  {
+   "id": "handle-retract",
+   "category": "handle",
+   "request": "Retract both handles of the shoulder's left segment.",
+   "calls": [
+    "edit retract handleIds=h5,h6"
+   ],
+   "expect": [
+    {
+     "nodeCount": "n/Light",
+     "equals": 12
+    },
+    {
+     "compatible": true
+    }
+   ]
+  },
+  {
+   "id": "handle-tension-rounder",
+   "category": "handle",
+   "request": "Make the shoulder curve rounder.",
+   "calls": [
+    "edit setTension segments=s7 tension=0.75"
+   ],
+   "expect": [
+    {
+     "measure": "tension",
+     "at": "n/Light/s7",
+     "approx": 0.75,
+     "tolerance": 0.03
+    }
+   ]
+  },
+  {
+   "id": "handle-balance",
+   "category": "handle",
+   "request": "Balance the handles on n's shoulder.",
+   "calls": [
+    "edit balanceHandles segments=s10"
+   ],
+   "expect": [
+    {
+     "point": "n/Light/n7",
+     "x": 280,
+     "y": 465
+    },
+    {
+     "point": "n/Light/n10",
+     "x": 440,
+     "y": 360
+    }
+   ]
+  },
+  {
+   "id": "segment-line-to-curve",
+   "category": "segment",
+   "request": "Turn the left stem's top-left line into a curve.",
+   "calls": [
+    "edit lineToCurve segment=s20",
+    "find n / Light >> segment[curve]"
+   ],
+   "expect": [
+    {
+     "result": "count",
+     "equals": 5
+    },
+    {
+     "compatible": true
+    }
+   ]
+  },
+  {
+   "id": "segment-curve-to-line",
+   "category": "segment",
+   "request": "Straighten the shoulder's left curve.",
+   "calls": [
+    "edit curveToLine segment=s7",
+    "find n / Light >> segment[line]"
+   ],
+   "expect": [
+    {
+     "result": "count",
+     "equals": 9
+    },
+    {
+     "compatible": true
+    }
+   ]
+  },
+  {
+   "id": "segment-split",
+   "category": "segment",
+   "request": "Cut the left stem's inner edge in half.",
+   "calls": [
+    "edit split segment=s4 at.t=0.5"
+   ],
+   "expect": [
+    {
+     "nodeCount": "n/Light",
+     "equals": 14
+    },
+    {
+     "nodeCount": "n/Bold",
+     "equals": 14
+    },
+    {
+     "path": "n/Light/p1",
+     "closed": false
+    },
+    {
+     "compatible": true
+    }
+   ]
+  },
+  {
+   "id": "segment-reshape-keeps-nodes",
+   "category": "segment",
+   "request": "Make the shoulder fuller by pulling its curve out by 10.",
+   "calls": [
+    "edit reshapeSegment segment=s7 dx=10 dy=10"
+   ],
+   "expect": [
+    {
+     "point": "n/Light/n4",
+     "x": 120,
+     "y": 390
+    },
+    {
+     "point": "n/Light/n7",
+     "x": 280,
+     "y": 465
+    },
+    {
+     "unchanged": false,
+     "glyph": "n"
+    }
+   ]
+  },
+  {
+   "id": "path-reverse-then-correct",
+   "category": "path",
+   "request": "Reverse o's outer contour, then fix the directions.",
+   "calls": [
+    "edit reversePath path=p1",
+    "edit correctDirection"
+   ],
+   "expect": [
+    {
+     "path": "o/Light/p1",
+     "direction": "counterclockwise"
+    },
+    {
+     "path": "o/Light/p14",
+     "direction": "clockwise"
+    },
+    {
+     "undoDepth": 2
+    }
+   ],
+   "glyph": "o"
+  },
+  {
+   "id": "path-reverse",
+   "category": "path",
+   "request": "Reverse o's outer contour.",
+   "calls": [
+    "edit reversePath path=p1"
+   ],
+   "expect": [
+    {
+     "path": "o/Light/p1",
+     "direction": "clockwise"
+    },
+    {
+     "path": "o/Bold/p1",
+     "direction": "clockwise"
+    }
+   ],
+   "glyph": "o"
+  },
+  {
+   "id": "path-start-node",
+   "category": "path",
+   "request": "Start n's outline at the bottom of the right stem.",
+   "calls": [
+    "edit setStartNode id=n11"
+   ],
+   "expect": [
+    {
+     "path": "n/Light/p1",
+     "startsAt": "n11"
+    },
+    {
+     "path": "n/Bold/p1",
+     "startsAt": "n11"
+    },
+    {
+     "compatible": true
+    }
+   ]
+  },
+  {
+   "id": "path-break",
+   "category": "path",
+   "request": "Open n's outline at the top of the shoulder.",
+   "calls": [
+    "edit breakAt id=n7"
+   ],
+   "expect": [
+    {
+     "path": "n/Light/p1",
+     "closed": false
+    },
+    {
+     "path": "n/Bold/p1",
+     "closed": false
+    },
+    {
+     "compatible": true
+    }
+   ]
+  },
+  {
+   "id": "path-delete-counter",
+   "category": "path",
+   "request": "Remove o's counter.",
+   "calls": [
+    "edit deletePath path=p14"
+   ],
+   "expect": [
+    {
+     "pathCount": "o/Light",
+     "equals": 1
+    },
+    {
+     "pathCount": "o/Bold",
+     "equals": 1
+    }
+   ],
+   "glyph": "o"
+  },
+  {
+   "id": "path-transform",
+   "category": "path",
+   "request": "Shift the left stem's bottom nodes right by 10.",
+   "calls": [
+    "edit transform ids=n2,n3 matrix=1,0,0,1,10,0"
+   ],
+   "expect": [
+    {
+     "point": "n/Light/n2",
+     "x": 90
+    },
+    {
+     "point": "n/Light/n3",
+     "x": 130
+    }
+   ]
+  },
+  {
+   "id": "path-tidy-noop",
+   "category": "path",
+   "request": "Tidy up n's paths.",
+   "calls": [
+    "edit tidy"
+   ],
+   "expect": [
+    {
+     "nodeCount": "n/Light",
+     "equals": 12
+    },
+    {
+     "compatible": true
+    }
+   ]
+  },
+  {
+   "id": "masters-local-by-default",
+   "category": "masters",
+   "request": "Nudge the bottom-left corner in Light only.",
+   "calls": [
+    "edit nudge ids=n2 dx=10 dy=0"
+   ],
+   "expect": [
+    {
+     "point": "n/Light/n2",
+     "x": 90
+    },
+    {
+     "point": "n/Bold/n2",
+     "x": 50
+    }
+   ]
+  },
+  {
+   "id": "masters-all",
+   "category": "masters",
+   "request": "Nudge the bottom-left corner in all masters.",
+   "calls": [
+    "edit nudge ids=n2 dx=10 dy=0 --all-masters"
+   ],
+   "expect": [
+    {
+     "point": "n/Light/n2",
+     "x": 90
+    },
+    {
+     "point": "n/Bold/n2",
+     "x": 60
+    }
+   ]
+  },
+  {
+   "id": "masters-structural-always-all",
+   "category": "masters",
+   "request": "Add a point in the middle of the shoulder in Bold.",
+   "calls": [
+    "edit insertNode segment=s7 at.arc=0.5"
+   ],
+   "expect": [
+    {
+     "nodeCount": "n/Light",
+     "equals": 13
+    },
+    {
+     "nodeCount": "n/Bold",
+     "equals": 13
+    },
+    {
+     "compatible": true
+    }
+   ],
+   "master": "Bold"
+  },
+  {
+   "id": "masters-mode-toggle",
+   "category": "masters",
+   "request": "Turn on move in all masters.",
+   "calls": [
+    "masters all"
+   ],
+   "expect": [
+    {
+     "result": "allMasters",
+     "equals": true
+    }
+   ]
+  },
+  {
+   "id": "autonomy-direct",
+   "category": "autonomy",
+   "request": "Nudge n2 up by 5.",
+   "calls": [
+    "edit nudge ids=n2 dx=0 dy=5 -- Nudge up"
+   ],
+   "expect": [
+    {
+     "result": "applied",
+     "equals": true
+    },
+    {
+     "undo": "Nudge up"
+    },
+    {
+     "openProposals": 0
+    }
+   ]
+  },
+  {
+   "id": "autonomy-propose-explicit",
+   "category": "autonomy",
+   "request": "Show me a proposal for nudging n2 up by 5.",
+   "calls": [
+    "propose nudge ids=n2 dx=0 dy=5"
+   ],
+   "expect": [
+    {
+     "result": "proposal",
+     "exists": true
+    },
+    {
+     "openProposals": 1
+    },
+    {
+     "unchanged": true
+    }
+   ]
+  },
+  {
+   "id": "autonomy-over-threshold",
+   "category": "autonomy",
+   "request": "Nudge the first node of n, o and v (review threshold 2).",
+   "calls": [
+    "edit [{\"op\":\"nudge\",\"args\":{\"ids\":[\"n/Light/p1/n2\"],\"dx\":1,\"dy\":0}},{\"op\":\"nudge\",\"args\":{\"ids\":[\"o/Light/p1/n2\"],\"dx\":1,\"dy\":0}},{\"op\":\"nudge\",\"args\":{\"ids\":[\"v/Light/p1/n2\"],\"dx\":1,\"dy\":0}}]"
+   ],
+   "expect": [
+    {
+     "result": "proposal",
+     "exists": true
+    },
+    {
+     "result": "reason",
+     "matches": "3 glyphs, more than 2"
+    },
+    {
+     "unchanged": true
+    }
+   ],
+   "settings": {
+    "agent": {
+     "reviewThreshold": {
+      "glyphs": 2
+     }
+    }
+   }
+  },
+  {
+   "id": "autonomy-partial-accept",
+   "category": "autonomy",
+   "request": "Propose nudging n and v, then accept only n.",
+   "calls": [
+    "propose [{\"op\":\"nudge\",\"args\":{\"ids\":[\"n/Light/p1/n2\"],\"dx\":5,\"dy\":0}},{\"op\":\"nudge\",\"args\":{\"ids\":[\"v/Light/p1/n2\"],\"dx\":5,\"dy\":0}}]",
+    "accept --except v"
+   ],
+   "expect": [
+    {
+     "result": "accepted",
+     "equals": [
+      "n"
+     ]
+    },
+    {
+     "unchanged": true,
+     "glyph": "v"
+    },
+    {
+     "point": "n/Light/n2",
+     "x": 85
+    }
+   ]
+  },
+  {
+   "id": "autonomy-undo",
+   "category": "autonomy",
+   "request": "Nudge n2, then undo it.",
+   "calls": [
+    "edit nudge ids=n2 dx=10 dy=0",
+    "undo"
+   ],
+   "expect": [
+    {
+     "unchanged": true,
+     "glyph": "n"
+    }
+   ]
+  },
+  {
+   "id": "rounding-on",
+   "category": "rounding",
+   "request": "Nudge n2 by a fraction; it lands on whole units.",
+   "calls": [
+    "edit nudge ids=n2 dx=0.4 dy=2.6"
+   ],
+   "expect": [
+    {
+     "point": "n/Light/n2",
+     "x": 80,
+     "y": 3,
+     "tolerance": 0
+    },
+    {
+     "point": "n/Light/n2",
+     "integer": true
+    }
+   ]
+  },
+  {
+   "id": "rounding-off",
+   "category": "rounding",
+   "request": "With rounding off, fractions stay.",
+   "calls": [
+    "edit nudge ids=n2 dx=0 dy=2.6"
+   ],
+   "expect": [
+    {
+     "point": "n/Light/n2",
+     "y": 2.6,
+     "tolerance": 0.001
+    }
+   ],
+   "settings": {
+    "font": {
+     "rounding": {
+      "enabled": false
+     }
+    }
+   }
+  },
+  {
+   "id": "rounding-middle-point",
+   "category": "rounding",
+   "request": "A new midpoint on the shoulder is on whole units.",
+   "calls": [
+    "edit insertNode segment=s7 at.arc=0.5"
+   ],
+   "expect": [
+    {
+     "point": "n/Light/n22",
+     "integer": true
+    },
+    {
+     "point": "n/Bold/n22",
+     "integer": true
+    },
+    {
+     "measure": "continuity",
+     "at": "n/Light/n22",
+     "equals": "G1"
+    }
+   ]
+  },
+  {
+   "id": "error-unknown-op",
+   "category": "teaching",
+   "request": "Make it nice.",
+   "calls": [
+    "edit makeItNice"
+   ],
+   "expect": [
+    {
+     "error": "unknown operation"
+    }
+   ]
+  },
+  {
+   "id": "error-t-out-of-range",
+   "category": "teaching",
+   "request": "Insert at t=1.2.",
+   "calls": [
+    "edit insertNode segment=s7 at.t=1.2"
+   ],
+   "expect": [
+    {
+     "error": "above the maximum 1"
+    }
+   ]
+  },
+  {
+   "id": "error-missing-segment",
+   "category": "teaching",
+   "request": "Insert on a segment that does not exist.",
+   "calls": [
+    "edit insertNode segment=s99"
+   ],
+   "expect": [
+    {
+     "error": "no segment s99.*s7 for the segment ending at n7"
+    }
+   ]
+  },
+  {
+   "id": "error-unknown-word",
+   "category": "teaching",
+   "request": "Find the spiky corners.",
+   "calls": [
+    "find n / Light >> corner[spiky]"
+   ],
+   "expect": [
+    {
+     "error": "Unknown word \"spiky\""
+    }
+   ]
+  },
+  {
+   "id": "vocab-define",
+   "category": "vocab",
+   "request": "What is a light trap?",
+   "calls": [
+    "define light trap"
+   ],
+   "expect": [
+    {
+     "result": "id",
+     "equals": "inkTrap"
+    }
+   ]
+  },
+  {
+   "id": "vocab-help-op",
+   "category": "vocab",
+   "request": "How do I move a handle?",
+   "calls": [
+    "help moveHandle"
+   ],
+   "expect": [
+    {
+     "result": "name",
+     "equals": "moveHandle"
+    }
+   ]
+  },
+  {
+   "id": "check-clean",
+   "category": "check",
+   "request": "Check the n.",
+   "calls": [
+    "check"
+   ],
+   "expect": [
+    {
+     "result": "length",
+     "equals": 0
+    }
+   ]
+  },
+  {
+   "id": "check-after-local-add-path",
+   "category": "check",
+   "request": "Draw a square in Light only, then check.",
+   "calls": [
+    "edit addPath points=[[200,200],[300,200],[300,300],[200,300]]",
+    "check"
+   ],
+   "expect": [
+    {
+     "result": "0.code",
+     "matches": "incompatible"
+    }
+   ]
+  }
+ ]
+}

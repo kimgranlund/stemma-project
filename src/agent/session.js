@@ -5,15 +5,18 @@
 // Tools (the agent's surface; each has a CLI spelling in cli.js):
 //   context  find  inspect  measure  edit  apply  script  render  check  commit  history  describe
 //
-// Only commit and history change the font. edit returns a proposal; the canvas
-// shows it as a ghost; commit accepts it as one undo step labelled with its why.
+// edit applies directly as one undo step labelled with its why, unless it touches
+// more glyphs than the agent's reviewThreshold (20), uses an operation listed in
+// alwaysPropose, or the caller asks to propose. A proposal shows on the canvas
+// as a ghost until commit accepts it. Committed coordinates are rounded to the
+// font's rounding grid when rounding is on.
 // Canvas drags go through the same operations via preview() and commitSteps().
 
 import { registry } from '../ops/index.js';
 import { runStepsOnGlyph, localizeArgs } from '../core/compose.js';
-import { parseAddress, masterById, findPoint } from '../core/model.js';
+import { parseAddress, masterById, findPoint, settingsOf, roundChangedLayers } from '../core/model.js';
 import { checkGlyph } from '../core/checks.js';
-import { find as findSync, parseSelector } from '../select/selector.js';
+import { find as findSync, parseSelector, selectorOptions } from '../select/selector.js';
 import { measureLayer, measures } from '../measure/index.js';
 import { layerToSVG } from '../core/svgpath.js';
 import { vocab } from '../vocab/index.js';
@@ -34,6 +37,7 @@ export function createSession({ font, pool = null, glyph, master } = {}) {
     log: [],
     preview: null, // { glyph: name, data: glyph } while a drag is in progress
     highlight: null, // ids from the last find, drawn on the canvas
+    allMasters: settingsOf(font).font.moveInAllMasters, // opt-in mode: canvas gestures edit every master at once
   };
   let setCounter = 0, proposalCounter = 0;
   const listeners = new Set();
@@ -43,6 +47,12 @@ export function createSession({ font, pool = null, glyph, master } = {}) {
 
   const currentGlyph = () => s.font.glyphs[s.glyph];
   const masterName = (id) => masterById(s.font, id)?.name ?? id;
+
+  /** Apply the font's rounding setting to a glyph about to be committed. */
+  function finish(before, after) {
+    const { rounding } = settingsOf(s.font).font;
+    return rounding.enabled ? roundChangedLayers(before, after, rounding.grid) : after;
+  }
 
   function replaceGlyph(name, data) {
     s.font = { ...s.font, glyphs: { ...s.font.glyphs, [name]: data }, rev: (s.font.rev ?? 0) + 1 };
@@ -55,8 +65,8 @@ export function createSession({ font, pool = null, glyph, master } = {}) {
       if (!set) throw new Error(`No result set ${ref}. Sets: ${[...s.sets.keys()].join(', ') || 'none yet'}`);
       ref = set.ids;
     }
-    if (typeof ref === 'string') ref = [ref];
     if (ref === undefined || ref === '@selection') return [...s.selection];
+    if (typeof ref === 'string') ref = [ref];
     const mName = masterName(masterId);
     return ref
       .map(parseAddress)
@@ -113,7 +123,7 @@ export function createSession({ font, pool = null, glyph, master } = {}) {
     /** Run a selector; store the matches as a named set; highlight them. Read-only. */
     async find(selector, { name, inPool = true } = {}) {
       const ctx = { glyph: s.glyph, master: s.master };
-      const sel = parseSelector(selector);
+      const sel = parseSelector(selector, selectorOptions(s.font));
       const fontWide = !sel.glyphs.current;
       const result = fontWide && inPool && s.pool ? await findInPool(s.pool, s.font, sel, ctx) : findSync(s.font, sel, ctx);
       const handle = name ?? `$c${++setCounter}`;
@@ -153,8 +163,12 @@ export function createSession({ font, pool = null, glyph, master } = {}) {
       return { measure: prop, unit: m.unit, perMaster: per };
     },
 
-    /** A list of L0 steps on ids, as one proposal. Nothing changes until commit. */
-    edit(steps, { why = '', glyph, master, allMasters } = {}) {
+    /**
+     * A list of L0 steps on ids. Applies directly as one undo step when it touches
+     * reviewThreshold glyphs or fewer; otherwise, or with propose: true, it returns a
+     * proposal and nothing changes until commit.
+     */
+    edit(steps, { why = '', glyph, master, allMasters, propose = false } = {}) {
       if (!Array.isArray(steps)) steps = [steps];
       const groups = groupStepsByGlyph(steps, glyph ?? s.glyph);
       const before = {}, after = {}, warnings = [];
@@ -168,10 +182,23 @@ export function createSession({ font, pool = null, glyph, master } = {}) {
       for (const [name, g] of Object.entries(after)) warnings.push(...checkGlyph(g).filter((w) => w.code === 'incompatible').map((w) => ({ ...w, glyph: name })));
       const id = `$p${++proposalCounter}`;
       const proposal = { id, why: why || describeSteps(steps), steps, groups: [...groups].map(([g, st]) => ({ glyph: g, steps: st })), master: master ?? s.master, allMasters, before, after, warnings: summarizeWarnings(warnings), fontRev: s.font.rev };
+      const agent = settingsOf(s.font).agent;
+      const limit = agent.reviewThreshold.glyphs;
+      const glyphCount = Object.keys(after).length;
+      const listed = steps.find((st) => agent.alwaysPropose.includes(st.op));
+      if (listed) propose = true;
+      const warningText = proposal.warnings.map((w) => `${w.code}: ${w.message}`);
+      if (!propose && glyphCount <= limit) {
+        s.proposals.set(id, proposal);
+        s.log.push({ tool: 'edit', proposal: id, steps, direct: true });
+        const c = tools.commit(id);
+        return { applied: true, why: proposal.why, glyphs: c.accepted, stale: c.stale, steps: steps.length, undoLabel: c.undoLabel, warnings: warningText };
+      }
       s.proposals.set(id, proposal);
       s.log.push({ tool: 'edit', proposal: id, steps });
       emit('proposal');
-      return { proposal: id, why: proposal.why, glyphs: Object.keys(after), steps: steps.length, warnings: proposal.warnings.map((w) => `${w.code}: ${w.message}`) };
+      const reason = listed ? `${listed.op} always asks for review` : propose ? 'asked to propose' : `touches ${glyphCount} glyphs, more than ${limit}`;
+      return { proposal: id, reason, why: proposal.why, glyphs: Object.keys(after), steps: steps.length, warnings: warningText };
     },
 
     /** L2 treatments (inkTrap, roundCorner...) are the next milestone. */
@@ -219,6 +246,7 @@ export function createSession({ font, pool = null, glyph, master } = {}) {
           try { next = runStepsOnGlyph(registry, now, p.master, steps, { allMasters: p.allMasters }).glyph; }
           catch { stale.push(name); continue; }
         }
+        next = finish(now, next);
         entry.glyphs[name] = { before: now, after: next };
         replaceGlyph(name, next);
         accepted.push(name);
@@ -274,12 +302,14 @@ export function createSession({ font, pool = null, glyph, master } = {}) {
       emit('preview');
     },
     /** Run steps from the canvas as one undo step (a gesture). Same operations, same log. */
-    commitSteps(steps, label, { allMasters } = {}) {
+    commitSteps(steps, label, { allMasters = s.allMasters || undefined } = {}) {
       const g = currentGlyph();
       const r = runStepsOnGlyph(registry, g, s.master, steps, { allMasters });
+      const next = finish(g, r.glyph);
       s.preview = null;
-      replaceGlyph(s.glyph, r.glyph);
-      s.undoStack.push({ label, glyphs: { [s.glyph]: { before: g, after: r.glyph } } });
+      replaceGlyph(s.glyph, next);
+      if (allMasters && registry.get(steps[0]?.op)?.masters !== 'all') label = `${label} (all masters)`;
+      s.undoStack.push({ label, glyphs: { [s.glyph]: { before: g, after: next } } });
       s.redoStack = [];
       pruneSelection();
       s.log.push({ tool: 'gesture', label, steps });
@@ -294,6 +324,8 @@ export function createSession({ font, pool = null, glyph, master } = {}) {
     setGlyph(name) { if (s.font.glyphs[name]) { s.glyph = name; s.selection.clear(); s.highlight = null; emit('glyph'); } },
     setMaster(id) { if (masterById(s.font, id)) { s.master = masterById(s.font, id).id; s.selection.clear(); emit('master'); } },
     clearHighlight() { s.highlight = null; emit('highlight'); },
+    /** The opt-in "move in all masters" mode for gestures. */
+    setAllMasters(on) { s.allMasters = !!on; emit('mode'); },
   };
 
   return {

@@ -1,0 +1,164 @@
+// Geometric eval runner. Each case is a plain-English request, the reference
+// calls that carry it out (CLI lines, the same tools the agent uses), and
+// assertions on the result and on the font afterwards. The assertions check
+// geometry, not call text, so an agent's own translation of the request can be
+// graded against the same case later.
+//
+//   node evals/run.mjs                 run every case
+//   node evals/run.mjs --filter sharp  run cases whose id or category matches
+//   node evals/run.mjs --json          print one JSON record per case
+
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { createSampleFont } from '../src/data/sampleFont.js';
+import { createSession } from '../src/agent/session.js';
+import { runCommand } from '../src/agent/cli.js';
+import { checkGlyph } from '../src/core/checks.js';
+import { findPoint, findPath, masterById, pathDirection } from '../src/core/model.js';
+import { measures } from '../src/measure/index.js';
+
+const here = (p) => fileURLToPath(new URL(p, import.meta.url));
+
+export function loadCases(file = here('./geometric.json')) {
+  return JSON.parse(readFileSync(file, 'utf8')).cases;
+}
+
+function dig(obj, path) {
+  return path.split('.').reduce((o, k) => (o == null ? undefined : o[k]), obj);
+}
+
+/** "n/Light/n2" or "n/Light/p1" -> { layer, id } in the session's font. */
+function locate(font, address) {
+  const [glyph, master, id] = address.split('/');
+  const g = font.glyphs[glyph];
+  if (!g) throw new Error(`no glyph ${glyph}`);
+  const m = masterById(font, master);
+  if (!m) throw new Error(`no master ${master}`);
+  return { layer: g.layers[m.id], id, glyph: g };
+}
+
+const close = (a, b, tol) => Math.abs(a - b) <= tol;
+
+function assertOne(a, ctx) {
+  const { font, last, error, startFont, session } = ctx;
+  const tol = a.tolerance ?? 0.5;
+  if ('error' in a) {
+    if (!error) return `expected an error matching /${a.error}/, but the calls succeeded`;
+    return new RegExp(a.error, 'i').test(error.message) ? null : `error "${error.message}" does not match /${a.error}/`;
+  }
+  if (error) return `call failed: ${error.message}`;
+  if ('result' in a) {
+    const v = dig(last, a.result);
+    if ('equals' in a && JSON.stringify(v) !== JSON.stringify(a.equals)) return `result.${a.result} is ${JSON.stringify(v)}, expected ${JSON.stringify(a.equals)}`;
+    if ('matches' in a && !new RegExp(a.matches, 'i').test(String(v))) return `result.${a.result} "${v}" does not match /${a.matches}/`;
+    if ('atLeast' in a && !(v >= a.atLeast)) return `result.${a.result} is ${v}, expected at least ${a.atLeast}`;
+    if ('exists' in a && (v !== undefined) !== a.exists) return `result.${a.result} ${a.exists ? 'is missing' : 'should be absent'}`;
+    return null;
+  }
+  if ('point' in a) {
+    const { layer, id } = locate(font, a.point);
+    const p = findPoint(layer, id)?.point;
+    if ('exists' in a) return !!p === a.exists ? null : `${a.point} ${a.exists ? 'is missing' : 'still exists'}`;
+    if (!p) return `${a.point} does not exist`;
+    if ('x' in a && !close(p.x, a.x, tol)) return `${a.point}.x is ${p.x}, expected ${a.x}`;
+    if ('y' in a && !close(p.y, a.y, tol)) return `${a.point}.y is ${p.y}, expected ${a.y}`;
+    if ('type' in a && p.nodeType !== a.type) return `${a.point} is ${p.nodeType}, expected ${a.type}`;
+    if ('integer' in a && !(Number.isInteger(p.x) && Number.isInteger(p.y))) return `${a.point} is not on whole units (${p.x}, ${p.y})`;
+    return null;
+  }
+  if ('measure' in a) {
+    const { layer, id } = locate(font, a.at);
+    const v = measures[a.measure].fn(layer, id);
+    if ('equals' in a && v !== a.equals) return `${a.measure}(${a.at}) is ${v}, expected ${a.equals}`;
+    // Segment measures such as tension give one value per handle; each must match.
+    if ('approx' in a && ![v].flat().every((x) => close(x, a.approx, a.tolerance ?? 1))) return `${a.measure}(${a.at}) is ${v}, expected about ${a.approx}`;
+    if ('atLeast' in a && !(v >= a.atLeast)) return `${a.measure}(${a.at}) is ${v}, expected at least ${a.atLeast}`;
+    if ('atMost' in a && !(v <= a.atMost)) return `${a.measure}(${a.at}) is ${v}, expected at most ${a.atMost}`;
+    return null;
+  }
+  if ('nodeCount' in a) {
+    const { layer } = locate(font, a.nodeCount + '/');
+    const n = layer.paths.reduce((k, p) => k + p.points.filter((q) => q.kind === 'node').length, 0);
+    return n === a.equals ? null : `${a.nodeCount} has ${n} nodes, expected ${a.equals}`;
+  }
+  if ('pathCount' in a) {
+    const { layer } = locate(font, a.pathCount + '/');
+    return layer.paths.length === a.equals ? null : `${a.pathCount} has ${layer.paths.length} paths, expected ${a.equals}`;
+  }
+  if ('path' in a) {
+    const { layer, id } = locate(font, a.path);
+    const p = findPath(layer, id)?.path;
+    if (!p) return `${a.path} does not exist`;
+    if ('closed' in a && p.closed !== a.closed) return `${a.path} closed=${p.closed}, expected ${a.closed}`;
+    if ('direction' in a && pathDirection(p) !== a.direction) return `${a.path} runs ${pathDirection(p)}, expected ${a.direction}`;
+    if ('startsAt' in a && p.points[0].id !== a.startsAt) return `${a.path} starts at ${p.points[0].id}, expected ${a.startsAt}`;
+    return null;
+  }
+  if ('compatible' in a) {
+    const bad = Object.values(font.glyphs).flatMap((g) => checkGlyph(g).filter((w) => w.code === 'incompatible').map((w) => `${g.name}: ${w.message}`));
+    return (bad.length === 0) === a.compatible ? null : `compatibility: ${bad.join('; ') || 'compatible'}`;
+  }
+  if ('unchanged' in a) {
+    const same = a.glyph ? font.glyphs[a.glyph] === startFont.glyphs[a.glyph] : font === startFont;
+    return same === a.unchanged ? null : `${a.glyph ?? 'font'} ${a.unchanged ? 'changed' : 'did not change'}`;
+  }
+  if ('undo' in a) {
+    const top = session.tools.history().undo.at(-1) ?? null;
+    return top === a.undo ? null : `top undo step is ${JSON.stringify(top)}, expected ${JSON.stringify(a.undo)}`;
+  }
+  if ('undoDepth' in a) {
+    const n = session.tools.history().undo.length;
+    return n === a.undoDepth ? null : `undo depth ${n}, expected ${a.undoDepth}`;
+  }
+  if ('openProposals' in a) {
+    const n = session.state.proposals.size;
+    return n === a.openProposals ? null : `${n} open proposals, expected ${a.openProposals}`;
+  }
+  if ('warning' in a) {
+    const ws = (last?.warnings ?? []).join(' | ');
+    return new RegExp(a.warning, 'i').test(ws) ? null : `no warning matching /${a.warning}/ in "${ws}"`;
+  }
+  return `unknown assertion ${JSON.stringify(a)}`;
+}
+
+export async function runCase(c) {
+  const font = createSampleFont();
+  if (c.settings) font.settings = { ...font.settings, ...c.settings };
+  const session = createSession({ font, glyph: c.glyph ?? 'n' });
+  if (c.master) session.canvas.setMaster(masterById(font, c.master).id);
+  const startFont = session.font;
+  let last = null, error = null;
+  for (const line of c.calls) {
+    try { last = await runCommand(session, line); }
+    catch (err) { error = err; break; }
+  }
+  const failures = [];
+  for (const a of c.expect) {
+    let msg;
+    try { msg = assertOne(a, { font: session.font, last, error, startFont, session }); }
+    catch (err) { msg = `assertion threw: ${err.message}`; }
+    if (msg) failures.push(msg);
+  }
+  return { id: c.id, category: c.category, pass: failures.length === 0, failures };
+}
+
+async function main() {
+  const args = process.argv.slice(2);
+  const fi = args.indexOf('--filter');
+  const filter = fi >= 0 ? new RegExp(args[fi + 1], 'i') : null;
+  const cases = loadCases().filter((c) => !filter || filter.test(c.id) || filter.test(c.category));
+  const results = [];
+  for (const c of cases) results.push(await runCase(c));
+  if (args.includes('--json')) { for (const r of results) console.log(JSON.stringify(r)); }
+  else {
+    for (const r of results) if (!r.pass) console.log(`FAIL ${r.id}\n  ${r.failures.join('\n  ')}`);
+    const byCat = {};
+    for (const r of results) { const k = r.category; byCat[k] ??= [0, 0]; byCat[k][0] += r.pass; byCat[k][1]++; }
+    console.log(Object.entries(byCat).map(([k, [p, n]]) => `${k} ${p}/${n}`).join(' · '));
+  }
+  const passed = results.filter((r) => r.pass).length;
+  console.log(`Evals: ${passed}/${results.length} pass`);
+  if (passed !== results.length) process.exitCode = 1;
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) main();

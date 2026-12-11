@@ -152,7 +152,7 @@ function renderInfo() {
 function renderProposals() {
   const props = [...session.state.proposals.values()];
   if (!props.length) {
-    $('proposals').innerHTML = '<p class="muted">None open. Agent and command edits wait here for Accept.</p>';
+    $('proposals').innerHTML = '<p class="muted">None open. Edits apply directly with undo; edits over 20 glyphs, or with --propose, wait here for Accept.</p>';
     return;
   }
   $('proposals').innerHTML = props.map((p) => `
@@ -169,7 +169,7 @@ function renderProposals() {
 function renderLog() {
   const lines = session.state.log.slice(-12).map((e) => {
     if (e.tool === 'gesture') return `gesture "${e.label}": ${JSON.stringify(e.steps)}`;
-    if (e.tool === 'edit') return `agent ${e.proposal}: ${JSON.stringify(e.steps)}`;
+    if (e.tool === 'edit') return `agent ${e.direct ? 'edit' : e.proposal}: ${JSON.stringify(e.steps)}`;
     if (e.tool === 'find') return `find ${e.handle} (${e.count}): ${e.selector}`;
     return `${e.tool} ${e.proposal ?? ''} ${e.rejected ? 'rejected' : e.accepted ? 'accepted ' + e.accepted.join(',') : ''}`;
   });
@@ -183,6 +183,8 @@ const EXAMPLES = [
   'find o / all >> handle[tension<0.55]',
   'edit insertNode segment=s7 at.arc=0.5 -- Add a point in the middle of the shoulder',
   'edit setNodeType ids=n19 type=smooth',
+  'propose nudge ids=n2 dx=10 dy=0 -- Widen the stem',
+  'find all / all >> corner[sharp]',
   'define ink-bleed well',
   'help moveHandle',
   'check',
@@ -207,6 +209,7 @@ function setupCli() {
 
 session.subscribe((why) => {
   if (why === 'glyph' || why === 'master') fillPickers();
+  if (why === 'mode') $('all-masters').checked = session.state.allMasters;
   if (why !== 'preview') { renderInfo(); renderProposals(); renderLog(); }
   if (why === 'preview' && session.state.selection.size === 1) renderInfo();
   requestRender();
@@ -215,6 +218,7 @@ session.subscribe((why) => {
 $('glyph-picker').onchange = (e) => { session.canvas.setGlyph(e.target.value); fit(); };
 $('master-picker').onchange = (e) => session.canvas.setMaster(e.target.value);
 $('fit').onclick = fit;
+$('all-masters').onchange = (e) => session.canvas.setAllMasters(e.target.checked);
 $('undo').onclick = () => session.tools.history('undo');
 $('redo').onclick = () => session.tools.history('redo');
 window.addEventListener('resize', requestRender);

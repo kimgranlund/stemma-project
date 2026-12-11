@@ -12,7 +12,7 @@
 
 import { vocab, normalizeLabel } from '../vocab/index.js';
 import { measureLayer, measures } from '../measure/index.js';
-import { segmentsOf, segmentCubic, segIdFor, masterById } from '../core/model.js';
+import { segmentsOf, segmentCubic, segIdFor, masterById, settingsOf } from '../core/model.js';
 import { cubicInflections } from '../core/geometry.js';
 
 export class SelectorError extends Error {
@@ -110,12 +110,24 @@ function resolveBareWord(word, element) {
     const role = vocab.schemes.find((x) => x.id === 'contour').concepts.find((c) => c.notation === normalizeLabel(word) || normalizeLabel(c.prefLabel) === normalizeLabel(word));
     if (role && role.notation !== 'closed') return { prop: 'role', op: '=', value: role.notation };
   }
+  // Type notations work as bare words on their element: node[smooth], node[corner],
+  // segment[cubic], segment[curve]. Elsewhere [corner] keeps its geometric sense.
+  const w = normalizeLabel(word);
+  if (element === 'node' || element === 'point') {
+    if (vocab.enumOf('nodeType').includes(w)) return { prop: 'type', op: '=', value: w };
+  } else if (element === 'segment') {
+    const n = w === 'curve' ? 'cubic' : w;
+    if (vocab.enumOf('segmentType').includes(n)) return { prop: 'type', op: '=', value: n };
+  } else if (vocab.enumOf('nodeType').includes(w) && !vocab.resolve(word, { log: false })) {
+    return { prop: 'type', op: '=', value: w };
+  }
   const id = vocab.resolve(word, { log: false });
   if (!id) throw new SelectorError(`Unknown word "${word}" in a predicate.`, 'Try [concave], [convex], [smooth], [corner], [outer], [counter] or a comparison such as [turnAngle>=80].');
   const c = vocab.get(id);
   if (id === 'concaveCorner') return { prop: 'side', op: '=', value: 'concave' };
   if (id === 'convexCorner') return { prop: 'side', op: '=', value: 'convex' };
   if (id === 'extremum') return { prop: 'isExtremum', op: '=', value: true };
+  if (id === 'sharp' && readings.sharpCornerTurn != null) return { all: [parsePredicate(`turnAngle>=${readings.sharpCornerTurn}`)] };
   if (c.test) return { all: c.test.split(',').map(parsePredicate) };
   if (c.scheme === 'nodeType' || c.scheme === 'segmentType') return { prop: 'type', op: '=', value: c.notation };
   if (c.scheme === 'contour' && c.notation !== 'closed') return { prop: 'role', op: '=', value: c.notation };
@@ -129,6 +141,9 @@ function resolveElement(word) {
   if (!id) throw new SelectorError(`Unknown element "${word}".`, `Elements: ${Object.keys(ELEMENTS).join(', ')}, a kind of corner such as "inside corner", or an anatomy part such as bowl.`);
   if (ELEMENTS[id]) return { element: id, preds: [] };
   if (vocab.isA(id, 'corner')) return { element: 'corner', preds: [resolveBareWord(word)] };
+  // Vague words with a default test, such as "sharp corners" (turnAngle>=85).
+  const c = vocab.get(id);
+  if (c.scheme === 'vague' && c.test && c.appliesTo?.length) return { element: c.appliesTo[0], preds: [resolveBareWord(word)] };
   if (vocab.get(id).scheme === 'anatomy') return { element: 'point', preds: [{ tag: id }] };
   if (vocab.get(id).scheme === 'contour') return { element: 'path', preds: [resolveBareWord(word)] };
   throw new SelectorError(`"${word}" (${vocab.get(id).prefLabel}) is not something a selector can enumerate.`);
@@ -199,10 +214,26 @@ function parseMasterScope(text) {
   return { names: splitTop(t, ',') };
 }
 
-/** Parse a selector string (or pass through an already-parsed object). */
-export function parseSelector(input) {
+// Per-font readings of vague words, set for the duration of one parse.
+let readings = {};
+
+/**
+ * Parse a selector string (or pass through an already-parsed object).
+ * opts.sharpCornerTurn sets what [sharp] means for this font (default 85).
+ */
+export function parseSelector(input, opts = {}) {
   if (typeof input === 'object' && input) return input;
-  const src = String(input).trim();
+  readings = opts;
+  try { return parseSelectorText(String(input).trim()); }
+  finally { readings = {}; }
+}
+
+/** Selector options that come from a font's settings. */
+export function selectorOptions(font) {
+  return { sharpCornerTurn: settingsOf(font).font.sharpCornerTurn };
+}
+
+function parseSelectorText(src) {
   // Lexicon spelling: glyphs(...).masters(...).corners(a, b)
   if (/^glyphs\(/i.test(src) && !src.includes('>>')) {
     const parts = splitTop(src, '.');
@@ -379,7 +410,7 @@ export function scopeMasters(font, scope, ctx = {}) {
  * breakdown, the parsed form, the plain-English reading and the matched addresses.
  */
 export function find(font, selector, ctx = {}) {
-  const sel = parseSelector(selector);
+  const sel = parseSelector(selector, selectorOptions(font));
   const glyphs = scopeGlyphs(font, sel.glyphs, ctx);
   const masters = scopeMasters(font, sel.masters, ctx);
   const entries = [];

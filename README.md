@@ -10,8 +10,10 @@ No build step and no dependencies. You need Node 22 or later.
 
 ```sh
 npm start          # http://localhost:5173
-npm test           # 74 unit tests (node:test)
+npm test           # 85 unit tests (node:test)
 npm run validate   # vocabulary checks
+npm run eval       # 63 geometric eval cases (evals/geometric.json)
+npm run check      # all three
 ```
 
 `scripts/browser-smoke.cjs` drives the page in Chromium with Playwright (not a dependency), runs a find in real workers, drags a node and a handle, and times a 500-node glyph against the 4 ms frame budget.
@@ -28,7 +30,7 @@ src/
   measure/     L1 measures (turnAngle, cornerAngle, side, continuity, tension ...) as pure functions
   select/      the selector language: parse, read back in plain English, evaluate
   workers/     snapshot (typed arrays, transferable), pool, worker entry, font-wide jobs
-  agent/       session (the 12 tools, proposals, history) and the CLI
+  agent/       session (the 12 tools, direct edits, proposals, history) and the CLI
   canvas/      view, render layers, hit testing, Select tool
   data/        a two-master test font (n, o, v in Light and Bold)
 ```
@@ -38,14 +40,22 @@ src/
 - **Vocabulary as data.** Each scheme is a JSON module the app imports at startup. Tool enums come from scheme notations, and selector words resolve through the lexicon ("BCPs", "inside corners", "ink-bleed well"). Unknown words are queued, not guessed. `npm run validate` fails on duplicate labels, dangling links, cycles, and any mismatch between `operation.json` and the registry.
 - **Selectors.** `glyphs(all) / masters(all) >> corner[concave][turnAngle>=80]` reads back as "inside corners where the outline turns 80° or more (an opening of 100° or less) in all glyphs, every master". The lexicon spelling `glyphs(case=lower).masters(all).corners(side=concave, turnAngle>=80)` parses to the same thing.
 - **Workers.** A font-wide find splits glyphs across `hardwareConcurrency - 1` workers (at most 4). Layers go as transferable typed arrays; workers send back ids, never a model.
-- **Proposals.** `edit` returns a proposal that the canvas draws as a dashed ghost. Only `commit` and `history` change the font. An accepted proposal is one undo step labelled with its why, partial accept works by glyph, and a proposal rebases by stable id if the glyph changed while it was open.
+- **Direct edits, with undo.** An agent `edit` applies directly as one undo step labelled with its why. It becomes a proposal instead when it touches more glyphs than the review threshold (20), when its operation is listed in `alwaysPropose`, or when the caller asks (`propose ...` or `--propose`). The canvas draws a proposal as a dashed ghost. An accepted proposal is one undo step, partial accept works by glyph, and a proposal rebases by stable id if the glyph changed while it was open.
+- **Masters.** Structural edits always run in every master. Moves stay in the current master unless the **All masters** toggle is on (`masters all` in the CLI, `--all-masters` on one edit).
+- **Font settings.** `font.settings` follows the `.stemma` project folder draft: `font.rounding {enabled, grid}` (on, grid 1: committed coordinates are rounded), `font.sharpCornerTurn` (85), `font.moveInAllMasters` (off), `agent.reviewThreshold.glyphs` (20) and `agent.alwaysPropose` ([]).
+- **Evals.** `evals/geometric.json` holds 63 requests, each with the reference calls that carry it out and assertions on the result and on the font afterwards. The assertions check geometry, not call text, so an agent's own translation of a request can be graded against the same case. A negative-control test confirms wrong calls fail them.
 
 ## Corner angles
 
-`turnAngle` is signed (-180 to 180°, positive bends toward the ink) and `cornerAngle` is the opening (180 minus the absolute turn). In selectors, `turnAngle>=80` compares the size of the turn, and `[concave]` or `[convex]` carries the side. "Sharp corners 80° or more" means corners turning at least 80°. The 80 is a parameter from the request, never a fixed value.
+`turnAngle` is signed (-180 to 180°, positive bends toward the ink) and `cornerAngle` is the opening (180 minus the absolute turn). In selectors, `turnAngle>=80` compares the size of the turn, and `[concave]` or `[convex]` carries the side. "Sharp corners 80° or more" means corners turning at least 80°: a number in the request is a parameter, never a fixed value. With no number, `[sharp]` and "sharp corners" use the font's `sharpCornerTurn`, which defaults to a turn of 85°. `[acute corner]` is the strict geometric term, an opening under 90°.
+
+## Design docs
+
+The four design documents behind this prototype are in `docs/design/`, each with the decisions Kim made on 11 December 2026: the [Glyphs study](docs/design/glyphs-study.md), the [Bezier editor spec](docs/design/bezier-editor-spec.md), the [lexicon, taxonomy and ontology](docs/design/lexicon-taxonomy-ontology.md) and the [agent tool API](docs/design/agent-tool-api.md).
 
 ## Not in this prototype yet
 
 - L2 treatments (`apply inkTrap ...`) and code mode (`script`) return an error that says so.
-- The knife `cut` operation, components, anchors, kerning and file import or export.
+- The knife `cut` operation, components, anchors and kerning.
+- UFO and `.stemma` project files, offline storage in OPFS, the boolean and curve-fitting interface, live treatments, and multiple masters beyond the two-master test font. These are decided and come next.
 - The canvas re-renders every control each frame. A 500-node glyph measured about 6 ms per frame in headless Chromium in a cloud container, over the 4 ms budget. Updating only the touched elements is the next step.
