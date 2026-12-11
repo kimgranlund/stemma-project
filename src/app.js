@@ -55,8 +55,10 @@ function neighbours() {
   const prev = names[(i - 1 + names.length) % names.length];
   const next = names[(i + 1) % names.length];
   const m = session.state.master;
-  if (prev !== session.state.glyph) out.push({ layer: session.font.glyphs[prev].layers[m], offset: -session.font.glyphs[prev].layers[m].width });
-  if (next !== session.state.glyph && next !== prev) out.push({ layer: session.font.glyphs[next].layers[m], offset: session.layer.width });
+  // Neighbours draw what they draw: treatments and components included.
+  const ink = (name) => session.live(session.font.glyphs[name].layers[m], m).layer;
+  if (prev !== session.state.glyph) out.push({ layer: ink(prev), offset: -session.font.glyphs[prev].layers[m].width });
+  if (next !== session.state.glyph && next !== prev) out.push({ layer: ink(next), offset: session.layer.width });
   return out;
 }
 
