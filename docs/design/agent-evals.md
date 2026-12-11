@@ -6,31 +6,31 @@
 
 ## Results
 
-Both efforts pass all 52 cases by majority over 3 runs, and no case passes at one effort and fails at the other, so the set gives no reason to pay for `high`. Medium is about 12% cheaper and 1 second faster per request. By the rule set before the runs (high only if it wins by 3 or more cases), the recommendation is to keep `medium`.
+Medium and high score the same: each passes 50 of 52 cases by majority over 3 runs, and the two cases that differ go one each way. Medium is about 13% cheaper and 0.9 seconds faster per request, so by the rule set before the runs (high only if it wins by 3 or more cases), the recommendation is to keep `medium`.
 
-| Effort | Runs passed (of 156) | Per run (of 52) | Model calls per case | Output tokens per case | Seconds per case | Cost per case | Cost of 3 runs |
+| Effort | Runs passed (of 156) | Per run (of 52) | Cases passed by majority | Model calls per case | Output tokens per case | Seconds per case | Cost per case |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| medium | 154 | 51, 52, 51 | 5.9 | 703 | 8.1 | $0.028 | $4.34 |
-| high | 152 | 52, 51, 49 | 6.3 | 797 | 9.2 | $0.032 | $4.94 |
+| medium | 151 | 50, 52, 49 | 50 | 5.7 | 617 | 7.5 | $0.027 |
+| high | 150 | 51, 50, 49 | 50 | 6.1 | 701 | 8.4 | $0.031 |
 
-Both efforts asked first on all 6 vague and unknown-word requests in every run. No run hit a rate limit or a fallback model. Model `claude-opus-5-5`, run 11 December 2026 at commit `b3cfc90`; costs use the published per-token prices.
+Run on 11 December 2026 with `claude-opus-5-5` at commit `879ca64` (this branch merged with main, including draw and anatomy). Cost per case is from runs 2 and 3: the first medium run paid to write the prompt cache for the new tool list. Both efforts asked first on all 6 vague and unknown-word requests in every run, and no run hit a rate limit or a fallback model. An earlier round on the code before the merge agreed: medium 154 and high 152 of 156, no case different by majority.
 
-The set is near its ceiling for both efforts, so it can't separate them. Telling them apart needs harder, multi-step requests (draw a glyph, space a group, fix a family of curves), which should come with the glyph creation work.
+The set is near its ceiling for both efforts, so it can't separate them. Telling them apart needs harder, multi-step requests (draw a glyph, space a group, fix a family of curves).
 
 ## What the runs found
 
 The remaining failures and unneeded questions point at gaps in Stemma's tools and vocabulary more than at the model. Each is a candidate ticket.
 
-| Finding | Seen in | Kind | Fix |
+| Finding | Seen in (final 6 runs) | Kind | Fix |
 | --- | --- | --- | --- |
-| The agent can't read cap height or other master metrics, so it asks before drawing an I to cap height | glyph-draw-I, every run at both efforts | Tool gap | Add master metrics to `context` |
-| Metrics are reported only for the glyph in view, so "How wide is the Bold o?" can't be answered while n is shown | read-width, 1 of 6 runs at high (and 2 of 6 in an earlier round) | Tool gap | Let `context` or `measure` take a glyph |
-| "Super-smooth" alone doesn't resolve; only "super-smooth node" and "g2" do | node-super-smooth, sel-smooth-to-g2 | Vocabulary gap | Add "super-smooth" as an alt label of the G2 node type, with a source |
-| The chat stops at 12 model calls; high effort hit it twice | segment-split-stem, glyph-add-eacute at high | Limit | Raise `maxRounds`, or count only calls that make progress |
-| The agent misread which way a segment runs (it said s19 runs down the right side; it runs down the left) and put the point on the wrong half | vague-point-on-shoulder, 1 of 6 runs at medium | Model error | Have `inspect` say where each segment starts and ends |
+| The agent mixes up the outside and the counter side of the n's arch: asked for the counter side, it edits the outer curve (s19, top at y 505) instead of s7 (top at y 465) | vague-fix-curve, 3 of 6; the earlier round also put a point on the wrong half | Model error | Have `inspect` say which side the ink is on, or tag stroke sides in `anatomy` |
+| Metrics are reported only for the glyph in view, so "How wide is the Bold o?" can't be answered while n is shown | read-width, 4 of 6 | Tool gap | Let `context` or `measure` take a glyph |
+| "Super-smooth" alone doesn't resolve; only "super-smooth node" and "g2" do, so the agent asks every time | sel-smooth-to-g2 and node-super-smooth, every run | Vocabulary gap | Add "super-smooth" as an alt label of the G2 node type, with a source |
+| Since `draw` arrived, "Make a glyph for é" makes the agent offer to build é from e and an acute first, rather than make the glyph | glyph-add-eacute, 3 of 6 | Judgement | A follow-up answer was added after the final runs; worth a system-prompt line on creating first |
+| The chat stops at 12 model calls; high effort hit it | node-super-smooth at high, 1 of 3 (twice in the earlier round) | Limit | Raise `maxRounds`, or count only calls that make progress |
 | Two clear-sounding requests were really ambiguous, and the agent was right to ask: which bottom corner of the right stem, and which height to line two points up at | path-start-point, node-line-up-right-stem | Case wording | Follow-up answers added |
 
-The runs also caught case faults, now fixed: "the inner arch" read as either edge of the n's arch, so those cases now say "the counter side". One case asked for a Light-only node type change, which always applies to both masters; the agent rightly asked, so the case changed after the final runs and was re-run alone (3 of 3 pass at each effort).
+The earlier round found a tool gap that main has since closed: the agent couldn't read cap height, so it asked before drawing an I; on the merged code it passed 6 of 6. That round also caught case faults, now fixed: "the inner arch" read as either edge of the arch, so those cases say "the counter side", and one case asked for a Light-only node type change, which always applies to both masters.
 
 ## The request set
 

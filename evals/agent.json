@@ -928,7 +928,8 @@
      ],
      "masters": 2
     }
-   ]
+   ],
+   "followUp": "Just make the empty glyph for now."
   },
   {
    "id": "glyph-rename",
