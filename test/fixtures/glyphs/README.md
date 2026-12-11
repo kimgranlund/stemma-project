@@ -1,6 +1,6 @@
 # .glyphs fixtures
 
-Copied unchanged from glyphsLib 6.17.2, `tests/data/`, in the sdist on PyPI (https://pypi.org/project/glyphsLib/6.17.2/). glyphsLib is distributed under the Apache License 2.0 (its `LICENSE` file and the package metadata), which allows copying and redistributing these files with that notice. Checked on 11 December 2026.
+Copied unchanged from glyphsLib 6.17.2, `tests/data/`, in the sdist on PyPI (https://pypi.org/project/glyphsLib/6.17.2/). glyphsLib is distributed under the Apache License 2.0 (its `LICENSE` file and the package metadata), which allows copying and redistributing these files with that notice; a copy of glyphsLib's licence is in `LICENSE-glyphsLib.txt`. Checked on 11 December 2026.
 
 | File | What it is |
 |---|---|

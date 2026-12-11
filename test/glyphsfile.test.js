@@ -20,7 +20,10 @@ import { createSession } from '../src/agent/session.js';
 import { setup } from './support/files.js';
 
 const FIX = (name) => fileURLToPath(new URL(`./fixtures/glyphs/${name}`, import.meta.url));
-const geometry = (font) => JSON.stringify(Object.fromEntries(Object.entries(font.glyphs).map(([n, g]) => [n, { u: g.unicodes, layers: Object.values(g.layers).map((l) => ({ w: l.width, paths: l.paths.map((p) => ({ closed: p.closed, pts: p.points.map((q) => [q.x, q.y, q.kind, q.nodeType ?? null]) })) })) }])));
+const r5 = (v) => Math.round(v * 1e5) / 1e5;
+const geometry = (font) => JSON.stringify(Object.fromEntries(Object.entries(font.glyphs).map(([n, g]) => [n, { u: g.unicodes, layers: Object.values(g.layers).map((l) => ({ w: l.width, paths: l.paths.map((p) => ({ closed: p.closed, pts: p.points.map((q) => [q.x, q.y, q.kind, q.nodeType ?? null]) })), components: (l.components ?? []).map((c) => [c.base, c.transform.map(r5)]) })) }])));
+/** How many components a font places, over every glyph and master: a round trip that drops them fails on this. */
+const componentCount = (font) => Object.values(font.glyphs).reduce((k, g) => k + Object.values(g.layers).reduce((j, l) => j + (l.components?.length ?? 0), 0), 0);
 
 test('openstep: strings stay strings, escapes, data, nesting; write reads back', () => {
   const v = parse('{\n.formatVersion = 3;\nname = "a \\"b\\" \\\\ \\012c";\nlist = (1,(2,-3.5,l),"",x.sc);\nd = <4142>;\n"@MMK_L_A" = {B = -30;};\n}');
@@ -200,6 +203,8 @@ test('package: export as a zipped .glyphspackage, then open the zip: same outlin
   assert.equal(info['.formatVersion'], '3');
   assert.equal(info.glyphs, undefined, 'glyphs live in their own files');
   const again = await store.importZip({ bytes: e.bytes });
+  assert.ok(componentCount(r.font) >= 15);
+  assert.equal(componentCount(again.font), componentCount(r.font), 'every component comes back');
   assert.equal(geometry(again.font), geometry(r.font));
   assert.deepEqual(Object.keys(again.font.glyphs), Object.keys(r.font.glyphs), 'glyph order from order.plist');
   assert.deepEqual(again.font.masters.map((m) => [m.name, m.location, m.metrics]), r.font.masters.map((m) => [m.name, m.location, m.metrics]));
@@ -257,6 +262,9 @@ test('import opens as a project; export and import again keep the outlines', asy
   const e = await store.exportFile({ projectId: r.projectId, format: 'glyphs' });
   assert.equal(e.fileName, 'GlyphsUnitTestSans.glyphs');
   const again = await store.importGlyphs({ bytes: e.bytes, fileName: e.fileName });
+  assert.ok(componentCount(r.font) >= 15, 'the fixture places components (Adieresis, adieresis, h, m, n in three masters)');
+  assert.equal(componentCount(again.font), componentCount(r.font), 'every component comes back');
+  assert.ok((new TextDecoder().decode(e.bytes).match(/\bref = /g) ?? []).length >= componentCount(r.font), 'the exported text has a ref per component');
   assert.equal(geometry(again.font), geometry(r.font));
   assert.deepEqual(again.font.masters.map((m) => [m.id, m.name, m.location, m.metrics]), r.font.masters.map((m) => [m.id, m.name, m.location, m.metrics]));
   assert.equal(defaultMasterOf(again.font).name, 'Regular');

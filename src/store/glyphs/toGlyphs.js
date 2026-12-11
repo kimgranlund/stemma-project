@@ -127,6 +127,11 @@ export function fontToGlyphs(font, tree, sourcesDir, { now = Date.now() } = {}) 
 
 function glyphsLayer(masterId, layer, base, notes) {
   const shapes = layer.paths.map((p) => pathShape(p));
+  // Components are in the model (glif.js reads them into layer.components); treatments do not touch them.
+  for (const c of base.components ?? []) {
+    const [xScale, xyScale, yxScale, yScale, xOffset, yOffset] = c.transform;
+    shapes.push(componentShape({ base: c.base, xScale, xyScale, yxScale, yScale, xOffset, yOffset }, notes));
+  }
   const anchors = [];
   for (const raw of [...(base.ufoExtra?.top ?? []), ...(base.ufoExtra?.outline ?? [])]) {
     let el;
