@@ -19,6 +19,11 @@ import { createModelTools } from '../src/agent/modelTools.js';
 import { checkGlyph } from '../src/core/checks.js';
 import { findPoint, findPath, masterById, pathDirection, layerMetrics } from '../src/core/model.js';
 import { measures } from '../src/measure/index.js';
+import { checkContract } from '../test/support/contracts.js';
+
+// Operation contracts from the prototype's sourced ontology, as snapshotted in
+// test/fixtures/prototype/operations.json (scripts/export-prototype-fixtures.py).
+const CONTRACTS = new Map(JSON.parse(readFileSync(new URL('../test/fixtures/prototype/operations.json', import.meta.url), 'utf8')).operations.map((o) => [o.id, o.contract]));
 
 const here = (p) => fileURLToPath(new URL(p, import.meta.url));
 const modelTools = createModelTools(registry);
@@ -157,6 +162,18 @@ function assertOne(a, ctx) {
   if ('openProposals' in a) {
     const n = session.state.proposals.size;
     return n === a.openProposals ? null : `${n} open proposals, expected ${a.openProposals}`;
+  }
+  if ('contract' in a) {
+    // { contract: 'operation:move-points', layer: 'n/Light', args, readings, include }: every
+    // unconditional preserved invariant of that contract holds between the start and the end
+    // of the case, read as test/contracts.test.js reads it. Rounding on commit can move a new
+    // point by up to half a unit, so a shape reading may set its own tolerance.
+    const contract = CONTRACTS.get(a.contract);
+    if (!contract) return `no contract ${a.contract} in the prototype snapshot`;
+    const before = locate(startFont, a.layer + '/').layer, after = locate(font, a.layer + '/').layer;
+    const res = checkContract(contract, before, after, { args: a.args, readings: a.readings, include: a.include });
+    if (res.problems.length) return `${a.contract}: ${res.problems.join('; ')}`;
+    return res.checked.length ? null : `${a.contract}: no invariant was checked`;
   }
   if ('warning' in a) {
     const ws = (last?.warnings ?? []).join(' | ');

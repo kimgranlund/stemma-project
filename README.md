@@ -12,10 +12,11 @@ No build step and no dependencies. You need Node 22 or later.
 npm start          # http://localhost:5173, with the chat live if ANTHROPIC_API_KEY is set
 npm start -- --replay gateway/replay   # the chat replays the recorded live run: no key, no network
 node scripts/chat-run.mjs "request" ...   # chat requests headlessly through the gateway; prints every tool call
-npm test           # 211 unit tests (node:test)
+npm test           # 345 unit tests (node:test)
 npm run validate   # vocabulary checks
-npm run eval       # 109 geometric eval cases (evals/geometric.json)
+npm run eval       # 114 geometric eval cases (evals/geometric.json)
 npm run check      # all three
+npm run kb-coverage   # which operations link to the prototype's sourced ontology, both ways
 ```
 
 `scripts/browser-smoke.cjs` drives the page in Chromium with Playwright (not a dependency), runs a find in real workers, drags a node and a handle, and times a 500-node glyph against the 4 ms frame budget. The drag is a real mouse drag of 20 selected nodes, and each frame counts the whole main-thread cost: the pointermove handler (build the step, run `moveNodes` through the registry, hand over the preview) plus the render. It fails when the median drag frame or the median pan render goes over 4 ms, or when the drag does not commit as one undo step. On the cloud test machine a drag frame takes about 3 ms (0.7 ms pointermove, 2.2 ms render) and a pan 0.1 ms.
@@ -131,6 +132,16 @@ The design and its open questions are in [the model gateway](docs/design/model-g
 ## Corner angles
 
 `turnAngle` is the size of the turn (0 to 180°), `signedTurn` keeps its sign (-180 to 180°, positive bends toward the ink) and `cornerAngle` is the opening (180 minus the turn). `[concave]` or `[convex]` carries the side. "Sharp corners 80° or more" means corners turning at least 80°: a number in the request is a parameter, never a fixed value. With no number, `[sharp]` and "sharp corners" use the font's `sharpCornerTurn`, which defaults to a turn of 85°. `[acute corner]` is the strict geometric term, an opening under 85°; acute, right-angle (85° to 95°) and obtuse corners do not overlap.
+
+## The prototype's knowledge
+
+[stemma-prototype](https://github.com/kimgranlund/stemma-prototype) is the sourced knowledge base: a registry of FontLab, Glyphs and RoboFont features, a tool-neutral ontology with operation contracts, and reference geometry in Python. This repo tests against it without running Python or needing the prototype:
+
+- **Snapshots.** `test/fixtures/prototype/` holds JSON exported from one prototype commit (505cec7, 11 December 2026): the operation concepts with their contracts, every concept id, `geom.py` outputs on fixed curves and contours, and the counter and stem detectors' outputs on test shapes and the prototype's letters. Regenerate with `python3 scripts/export-prototype-fixtures.py ../stemma-prototype`; it refuses a dirty checkout and stamps the commit, so the same commit gives the same bytes.
+- **Crosswalk.** An operation's `kb` field names the prototype concept it implements, the same job or a narrower one (`moveNodes` is `operation:move-points`). `npm run validate` checks every `kb` id against the snapshot, and `npm run kb-coverage` lists 25 of our operations linked and the 48 prototype operations not built yet.
+- **Contracts.** `test/contracts.test.js` runs each linked operation on 24 seeded random layers and the sample font, with arguments that plant its precondition, and checks every unconditional invariant the contract says is preserved (point count, order, start point, segment types, direction, shape, positions, sidebearings, tangent continuity) and the effects that must happen. Evals can assert a contract too: `{ "contract": "operation:insert-point", "layer": "n/Light" }`.
+- **Geometry.** `test/geometry-parity.test.js` checks `src/core/geometry.js` against `geom.py` function by function, with the tolerance and the deliberate differences written in the test. Contour area is now exact (Green's theorem on the curves, not a flattened polygon), a closed path with no area has no direction (`zeroArea` in check), and containment casts a ray against the curves from a point inside the longest segment.
+- **Anatomy.** `anatomy n` (CLI) or the `anatomy` model tool returns the counters and stems of a glyph in every master, with stem widths and their sides as node addresses. The detectors are ports of the prototype's, matched to its outputs: they find straight stems (vertical, horizontal with `--horizontal`, diagonal) and closed counters, not curved stems or open counters, and they read overlapping strokes as drawn.
 
 ## Design docs
 
