@@ -2826,6 +2826,33 @@
      "unchanged": true
     }
    ]
+  },
+  {
+   "id": "project-export-glyphspackage-proposes",
+   "category": "project",
+   "request": "Export the font as a Glyphs package.",
+   "calls": [
+    {
+     "tool": "project",
+     "input": {
+      "action": "export",
+      "format": "glyphspackage"
+     }
+    }
+   ],
+   "expect": [
+    {
+     "result": "proposal",
+     "matches": "^\\$p\\d+$"
+    },
+    {
+     "result": "reason",
+     "equals": "export always asks for review"
+    },
+    {
+     "unchanged": true
+    }
+   ]
   }
  ]
 }

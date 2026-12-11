@@ -6,6 +6,7 @@
 //   layers       -> the live outline (treatments drawn, as on the canvas), components and anchors
 //   kerning.plist -> kerningLTR per master; public.kern1. -> @MMK_L_, public.kern2. -> @MMK_R_
 //   features.fea -> one feature prefix, written as it is
+//   default master -> the Variable Font Origin custom parameter (its id)
 // What does not go: Stemma's own lib data (glyph ids, anatomy, node types,
 // the treatment stack), background layers, guidelines, images, and UFO lib
 // and fontinfo keys with no Glyphs field. The summary lists them.
@@ -21,7 +22,7 @@ const r5 = (v) => Math.round(v * 1e5) / 1e5;
 
 /**
  * font: from loadProject. tree: Map(path -> bytes) of the project. sourcesDir:
- * the folder the designspace is in. Returns { text, notes }.
+ * the folder the designspace is in. Returns { text, doc, notes }: doc is the data, for a package.
  */
 export function fontToGlyphs(font, tree, sourcesDir, { now = Date.now() } = {}) {
   const notes = new Set();
@@ -105,6 +106,8 @@ export function fontToGlyphs(font, tree, sourcesDir, { now = Date.now() } = {}) 
     '.formatVersion': 3,
     axes: axes.length ? axes.map((a) => ({ name: a.name, tag: a.tag })) : undefined,
     classes: classes.length ? classes : undefined,
+    // The default master by id, so a reader need not guess it from the names (glyphsLib's get_regular_master reads this first).
+    customParameters: [{ name: 'Variable Font Origin', value: def.id }],
     date,
     familyName: font.familyName,
     featurePrefixes: fea && fea.trim() ? [{ code: fea, name: 'features.fea' }] : undefined,
@@ -119,7 +122,7 @@ export function fontToGlyphs(font, tree, sourcesDir, { now = Date.now() } = {}) 
   };
   if (fea && fea.trim()) notes.add('Features go in as one prefix (features.fea, as written); Glyphs shows them as code, not as separate classes and features.');
   if (font.masters.some((m) => m.ufo?.layers?.length)) notes.add('Background and other UFO layers are not exported.');
-  return { text: write(doc), notes: [...notes] };
+  return { text: write(doc), doc, notes: [...notes] };
 }
 
 function glyphsLayer(masterId, layer, base, notes) {

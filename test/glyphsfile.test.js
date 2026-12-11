@@ -1,14 +1,19 @@
-// .glyphs import and export, checked against glyphsLib 6.17.2's reading of the same file.
+// .glyphs and .glyphspackage import and export (Glyphs 2 and 3), checked against glyphsLib 6.17.2's reading of the same files.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { readFile, readdir } from 'node:fs/promises';
+import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { parse, write } from '../src/store/glyphs/openstep.js';
-import { glyphsToUFO } from '../src/store/glyphs/toUFO.js';
+import { glyphsToUFO, glyphsDataToUFO, regularMaster } from '../src/store/glyphs/toUFO.js';
+import { legacyNode } from '../src/store/glyphs/glyphs2.js';
+import { findPackage, readPackage } from '../src/store/glyphs/package.js';
 import { createMemoryFS } from '../src/store/fs.js';
 import { createProjectStore } from '../src/store/store.js';
 import { parsePlist } from '../src/store/plist.js';
+import { unzipTree } from '../src/store/zip.js';
+import { defaultMasterOf } from '../src/store/ufo.js';
 import { parseXML, elements, firstElement } from '../src/store/xml.js';
 import { createSampleFont } from '../src/data/sampleFont.js';
 import { createSession } from '../src/agent/session.js';
@@ -29,49 +34,218 @@ test('openstep: strings stay strings, escapes, data, nesting; write reads back',
   assert.throws(() => parse('{ a = 1 '), /line 1/);
 });
 
-test('import: a Glyphs 3 file gives the UFOs glyphsLib gives', async () => {
-  const ref = JSON.parse(await readFile(FIX('glyphslib-ufos.json'), 'utf8'));
-  const { tree, report } = glyphsToUFO(await readFile(FIX('GlyphsUnitTestSans3.glyphs'), 'utf8'), { fileName: 'GlyphsUnitTestSans3.glyphs' });
-  // Smart components are not imported as such (reported); glyphsLib draws them out. Those glyphs are left out of the comparison.
-  assert.ok(report.notImported['smart component settings'] > 0);
-  const smart = new Set(['h', 'm', 'n']);
+// What glyphsLib makes of each fixture (scripts/make-glyphs-fixture.py), and the
+// tree of files that holds it: a .glyphs file, or a package folder read from disk.
+async function fixtureTree(name) {
+  const root = FIX(name);
+  const tree = new Map();
+  if (name.endsWith('.glyphspackage')) {
+    for (const e of await readdir(root, { recursive: true, withFileTypes: true })) {
+      if (!e.isFile()) continue;
+      const full = join(e.parentPath ?? e.path, e.name);
+      tree.set(`${name}/${relative(root, full).split(sep).join('/')}`, await readFile(full));
+    }
+  }
+  return tree;
+}
+const reference = async (name) => JSON.parse(await readFile(FIX(`${name}.glyphslib.json`), 'utf8'));
+
+/** Glyphs that place a smart component (a glyph with partsSettings): glyphsLib draws those out, Stemma does not yet. */
+function smartUsers(doc) {
+  const parts = new Set((doc.glyphs ?? []).filter((g) => g.partsSettings).map((g) => String(g.glyphname)));
+  const out = new Set();
+  for (const g of doc.glyphs ?? []) for (const l of g.layers ?? []) for (const c of [...(l.shapes ?? []), ...(l.components ?? [])]) if (parts.has(String(c.ref ?? c.name))) out.add(String(g.glyphname));
+  return out;
+}
+
+const close = (a, b) => Math.abs(a - b) < 1e-6;
+/** Glyph data equal to glyphsLib's: coordinates and transforms within 1e-6, the rest exactly. */
+function assertGlyph(got, want, where) {
+  assert.equal(got.width, want.width, `${where} width`);
+  assert.deepEqual(got.unicodes, want.unicodes, `${where} unicodes`);
+  assert.equal(got.contours.length, want.contours.length, `${where} contours`);
+  got.contours.forEach((c, i) => {
+    assert.deepEqual(c.map((p) => [p[2], p[3]]), want.contours[i].map((p) => [p[2], p[3]]), `${where} contour ${i} types`);
+    c.forEach((p, k) => assert.ok(close(p[0], want.contours[i][k][0]) && close(p[1], want.contours[i][k][1]), `${where} contour ${i} point ${k}: ${p} vs ${want.contours[i][k]}`));
+  });
+  assert.deepEqual(got.components.map((c) => c[0]), want.components.map((c) => c[0]), `${where} components`);
+  got.components.forEach((c, i) => c[1].forEach((v, k) => assert.ok(close(v, want.components[i][1][k]), `${where} component ${i} transform`)));
+  assert.deepEqual(got.anchors, want.anchors, `${where} anchors`);
+}
+
+/** Compare a converted tree against glyphsLib's reference; returns the number of glyphs compared. */
+function compareWithGlyphsLib(tree, ref, skip, { ignore = null } = {}) {
+  // ignore: glyphs glyphsLib makes from layers Stemma does not import yet (bracket layers -> name.BRACKET.x).
+  const keep = (n) => !ignore?.test(n);
   const dirs = [...new Set([...tree.keys()].filter((p) => p.includes('.ufo/')).map((p) => p.split('/')[0]))];
-  assert.equal(dirs.length, 3);
+  assert.equal(dirs.length, Object.keys(ref.masters).length, 'one UFO per master');
+  const ds = parseXML([...tree].find(([p]) => p.endsWith('.designspace'))[1]);
+  const sources = elements(firstElement(ds, 'sources'), 'source');
+  const axisNames = elements(firstElement(ds, 'axes'), 'axis').map((a) => a.attrs.name);
+  const defaults = Object.fromEntries(elements(firstElement(ds, 'axes'), 'axis').map((a) => [a.attrs.name, Number(a.attrs.default)]));
+  const at = (src) => Object.fromEntries(elements(firstElement(src, 'location'), 'dimension').map((d) => [d.attrs.name, Number(d.attrs.xvalue)]));
+  const isDefault = sources.filter((src) => axisNames.every((n) => at(src)[n] === defaults[n]));
+  assert.deepEqual(isDefault.map((src) => src.attrs.stylename), [ref.default], 'the default master');
+  for (const src of sources) assert.deepEqual(at(src), ref.locations[src.attrs.stylename], `${src.attrs.stylename} location`);
   let compared = 0;
   for (const d of dirs) {
     const info = parsePlist(tree.get(`${d}/fontinfo.plist`));
     const r = ref.masters[info.styleName];
+    assert.ok(r, `${d}: glyphsLib has a master ${info.styleName}`);
     for (const k of ['familyName', 'unitsPerEm', 'ascender', 'descender', 'xHeight', 'capHeight']) assert.equal(info[k], r.info[k], `${d} ${k}`);
     const lib = parsePlist(tree.get(`${d}/lib.plist`));
-    assert.deepEqual(lib['public.glyphOrder'], r.order);
-    assert.deepEqual(lib['public.skipExportGlyphs'], r.skipExport);
-    const kern = parsePlist(tree.get(`${d}/kerning.plist`));
+    assert.deepEqual(lib['public.glyphOrder'], r.order.filter(keep));
+    assert.deepEqual(lib['public.skipExportGlyphs'], r.skipExport?.filter(keep));
+    const kern = tree.has(`${d}/kerning.plist`) ? parsePlist(tree.get(`${d}/kerning.plist`)) : {};
     const flat = {};
     for (const [a, row] of Object.entries(kern)) for (const [b, v] of Object.entries(row)) flat[`${a}|${b}`] = v;
     assert.deepEqual(Object.entries(flat).sort(), Object.entries(r.kerning).sort(), `${d} kerning`);
-    assert.deepEqual(Object.entries(parsePlist(tree.get(`${d}/groups.plist`))).sort(), Object.entries(r.groups).sort(), `${d} groups`);
+    const groups = tree.has(`${d}/groups.plist`) ? parsePlist(tree.get(`${d}/groups.plist`)) : {};
+    assert.deepEqual(Object.entries(groups).sort(), Object.entries(r.groups).sort(), `${d} groups`);
     const contents = parsePlist(tree.get(`${d}/glyphs/contents.plist`));
     for (const [name, want] of Object.entries(r.glyphs)) {
-      if (smart.has(name)) continue;
+      if (skip.has(name) || !keep(name)) continue;
       const g = parseXML(tree.get(`${d}/glyphs/${contents[name]}`));
       const outline = firstElement(g, 'outline');
-      const got = {
+      assertGlyph({
         width: Number(firstElement(g, 'advance').attrs.width),
         unicodes: elements(g, 'unicode').map((e) => parseInt(e.attrs.hex, 16)),
         contours: outline ? elements(outline, 'contour').map((c) => elements(c, 'point').map((p) => [Number(p.attrs.x), Number(p.attrs.y), p.attrs.type ?? null, p.attrs.smooth === 'yes'])) : [],
         components: outline ? elements(outline, 'component').map((c) => [c.attrs.base, ['xScale', 'xyScale', 'yxScale', 'yScale', 'xOffset', 'yOffset'].map((k, i) => Number(c.attrs[k] ?? (i === 0 || i === 3 ? 1 : 0)))]) : [],
         anchors: elements(g, 'anchor').map((a) => [a.attrs.name, Number(a.attrs.x), Number(a.attrs.y)]).sort(),
-      };
-      assert.deepEqual(got, want, `${d} ${name}`);
+      }, want, `${d} ${name}`);
       compared++;
     }
   }
-  assert.equal(compared, 24);
+  return compared;
+}
+
+test('import: a Glyphs 3 file gives the UFOs glyphsLib gives', async () => {
+  const text = await readFile(FIX('GlyphsUnitTestSans3.glyphs'), 'utf8');
+  const { tree, report, formatVersion } = glyphsToUFO(text, { fileName: 'GlyphsUnitTestSans3.glyphs' });
+  assert.equal(formatVersion, 3);
+  // Smart components are not imported as such (reported); glyphsLib draws them out. Those glyphs are left out of the comparison.
+  assert.ok(report.notImported['smart component settings'] > 0);
+  const skip = smartUsers(parse(text));
+  assert.deepEqual([...skip].sort(), ['h', 'm', 'n']);
+  assert.equal(compareWithGlyphsLib(tree, await reference('GlyphsUnitTestSans3.glyphs'), skip), 3 * 8);
 });
 
-test('import refuses Glyphs 2 and says what to do', () => {
-  assert.throws(() => glyphsToUFO('{ familyName = X; fontMaster = ({id = m1;}); glyphs = (); }', { fileName: 'Old.glyphs' }), /Glyphs 2 file.*Glyphs 3/);
+test('import: a Glyphs 2 file gives the UFOs glyphsLib gives', async () => {
+  const text = await readFile(FIX('GlyphsUnitTestSans.glyphs'), 'utf8');
+  const doc = parse(text);
+  assert.equal(doc['.formatVersion'], undefined, 'the fixture is a Glyphs 2 file');
+  const { tree, formatVersion, report } = glyphsToUFO(text, { fileName: 'GlyphsUnitTestSans.glyphs' });
+  assert.equal(formatVersion, 2);
+  const skip = smartUsers(doc);
+  assert.deepEqual([...skip].sort(), ['h', 'm', 'n']);
+  // 12 glyphs (I has two unicodes, 0049 and 0069), 3 smart users left out, 3 masters.
+  assert.equal(compareWithGlyphsLib(tree, await reference('GlyphsUnitTestSans.glyphs'), skip), 3 * 9);
+  const I = parseXML(tree.get(`${[...tree.keys()].find((p) => p.endsWith('/glyphs/I_.glif'))}`));
+  assert.deepEqual(elements(I, 'unicode').map((e) => e.attrs.hex), ['0049', '0069']);
+  assert.ok(!Object.keys(report.notImported).some((k) => /^font (copyright|designer|manufacturer|kerning)/.test(k)), 'Glyphs 2 font keys are read, not reported');
+});
+
+test('import: .glyphspackage folders give the UFOs glyphsLib gives', async () => {
+  for (const [name, smart, count, ignore] of [['GlyphsUnitTestSans3.glyphspackage', ['h', 'm', 'n'], 3 * 8], ['Playfair-dollar.glyphspackage', [], 8 * 3, /\.BRACKET\./]]) {
+    const tree = await fixtureTree(name);
+    assert.equal(findPackage([...tree.keys()]), name);
+    const doc = readPackage(tree);
+    assert.deepEqual([...smartUsers(doc)].sort(), smart);
+    const r = glyphsDataToUFO(doc, { fileName: name });
+    assert.equal(compareWithGlyphsLib(r.tree, await reference(name), smartUsers(doc), { ignore }), count, name);
+    if (ignore) assert.ok(r.report.notImported['brace or bracket layers'] > 0, 'bracket layers are reported');
+  }
+  const playfair = await fixtureTree('Playfair-dollar.glyphspackage');
+  assert.ok(![...playfair.keys()].some((p) => p.endsWith('UIState.plist')), 'Playfair has no UIState.plist');
+});
+
+test('package: found at the root or inside, order.plist first then by name, two packages refused', () => {
+  const g = (name) => `{\nglyphname = ${name};\nlayers = ();\n}\n`;
+  const files = new Map([['fontinfo.plist', '{\nfamilyName = X;\nfontMaster = ({id = m;});\n}'], ['order.plist', '(b, a)'], ['UIState.plist', '{displayStrings = (ab);}'], ['glyphs/a.glyph', g('a')], ['glyphs/b.glyph', g('b')], ['glyphs/Z_.glyph', g('Z')], ['glyphs/c.glyph', g('c')]]);
+  assert.equal(findPackage([...files.keys()]), '');
+  const doc = readPackage(files);
+  assert.deepEqual(doc.glyphs.map((x) => x.glyphname), ['b', 'a', 'Z', 'c']);
+  assert.deepEqual(doc.DisplayStrings, ['ab']);
+  const nested = new Map([...files].map(([p, d]) => [`X.glyphspackage/${p}`, d]));
+  assert.equal(findPackage([...nested.keys()]), 'X.glyphspackage');
+  const two = new Map([...nested, ...[...files].map(([p, d]) => [`Y.glyphspackage/${p}`, d])]);
+  assert.throws(() => findPackage([...two.keys()]), /2 \.glyphspackage folders/);
+  assert.equal(findPackage(['a/glyphs/x.glyph']), null, 'no fontinfo.plist: not a package');
+});
+
+test('package: a package gives the same font as the single file', async () => {
+  const store = createProjectStore(createMemoryFS());
+  const file = await store.importGlyphs({ bytes: await readFile(FIX('GlyphsUnitTestSans3.glyphs')), fileName: 'GlyphsUnitTestSans3.glyphs' });
+  const pkg = await store.importFiles({ files: [...await fixtureTree('GlyphsUnitTestSans3.glyphspackage')] });
+  assert.equal(pkg.report.glyphsFormat, 3);
+  assert.deepEqual(Object.keys(pkg.font.glyphs), Object.keys(file.font.glyphs));
+  assert.equal(geometry(pkg.font), geometry(file.font));
+  assert.deepEqual(pkg.font.masters.map((m) => [m.name, m.location, m.metrics]), file.font.masters.map((m) => [m.name, m.location, m.metrics]));
+});
+
+test('package: export as a zipped .glyphspackage, then open the zip: same outlines, masters and kerning', async () => {
+  const store = createProjectStore(createMemoryFS());
+  const r = await store.importGlyphs({ bytes: await readFile(FIX('GlyphsUnitTestSans.glyphs')), fileName: 'GlyphsUnitTestSans.glyphs' });
+  assert.equal(r.report.glyphsFormat, 2);
+  const e = await store.exportFile({ projectId: r.projectId, format: 'glyphspackage' });
+  assert.equal(e.fileName, 'GlyphsUnitTestSans.glyphspackage.zip');
+  const files = await unzipTree(e.bytes);
+  const paths = [...files.keys()].sort();
+  assert.ok(paths.includes('GlyphsUnitTestSans.glyphspackage/fontinfo.plist'));
+  assert.ok(paths.includes('GlyphsUnitTestSans.glyphspackage/order.plist'));
+  assert.ok(paths.includes('GlyphsUnitTestSans.glyphspackage/glyphs/A_dieresis.glyph'), 'capitals get an underscore, as Glyphs writes them');
+  assert.equal(paths.filter((p) => p.endsWith('.glyph')).length, Object.keys(r.font.glyphs).length);
+  const info = parse(new TextDecoder().decode(files.get('GlyphsUnitTestSans.glyphspackage/fontinfo.plist')));
+  assert.equal(info['.formatVersion'], '3');
+  assert.equal(info.glyphs, undefined, 'glyphs live in their own files');
+  const again = await store.importZip({ bytes: e.bytes });
+  assert.equal(geometry(again.font), geometry(r.font));
+  assert.deepEqual(Object.keys(again.font.glyphs), Object.keys(r.font.glyphs), 'glyph order from order.plist');
+  assert.deepEqual(again.font.masters.map((m) => [m.name, m.location, m.metrics]), r.font.masters.map((m) => [m.name, m.location, m.metrics]));
+  const kern = async (x) => (await store.readFiles({ projectId: x.projectId, prefix: 'sources/' })).filter(([p]) => p.endsWith('kerning.plist')).map(([, t]) => parsePlist(t));
+  assert.deepEqual(await kern(again), await kern(r));
+  assert.ok((await kern(r)).length === 3);
+});
+
+test('glyphs 2: node strings, transforms, axes, master names and the default master', () => {
+  assert.deepEqual(legacyNode('10 -20.5 CURVE SMOOTH {name = "hr00";}'), [10, -20.5, 'cs', { name: 'hr00' }]);
+  assert.deepEqual(legacyNode('1 2 OFFCURVE'), [1, 2, 'o']);
+  assert.deepEqual(legacyNode('1e2 2 LINE'), [100, 2, 'l']);
+  assert.throws(() => legacyNode('1 2 MOVE'), /cannot read the node/);
+  const font = (masters, params = '') => `{\n.appVersion = "1114";\n${params}familyName = T;\nunitsPerEm = 1000;\nfontMaster = (${masters});\nglyphs = (\n{\nglyphname = A;\nunicode = 0041;\nleftKerningGroup = L;\nrightKerningGroup = R;\nlayers = (\n{\nlayerId = a;\nwidth = 500;\ncomponents = ({name = B; transform = "{-1, 0, 0.2, 1, 500, 0}";});\nanchors = ({name = top; position = "{250, 700}";});\n}\n);\n},\n{\nglyphname = B;\nlayers = ({layerId = a; width = 400;});\n}\n);\n}`;
+  // No Axes parameter: Weight kept (the masters differ), Width and Custom dropped; names from weight/width; Bold Italic from italicAngle.
+  let r = glyphsToUFO(font('{id = a; weight = Light; weightValue = 30;},{id = b; weight = Bold; weightValue = 200; italicAngle = 10;}'));
+  let ds = parseXML(r.tree.get('T.designspace'));
+  assert.deepEqual(elements(firstElement(ds, 'axes'), 'axis').map((a) => [a.attrs.tag, a.attrs.minimum, a.attrs.maximum, a.attrs.default]), [['wght', '30', '200', '30']]);
+  assert.deepEqual(elements(firstElement(ds, 'sources'), 'source').map((s) => s.attrs.stylename), ['Light', 'Bold Italic']);
+  const a = parseXML(r.tree.get('T-Light.ufo/glyphs/A_.glif'));
+  assert.deepEqual(firstElement(firstElement(a, 'outline'), 'component').attrs, { base: 'B', xScale: '-1', yxScale: '0.2', xOffset: '500' });
+  assert.deepEqual(elements(a, 'anchor').map((x) => x.attrs), [{ x: '250', y: '700', name: 'top' }]);
+  assert.deepEqual(parsePlist(r.tree.get('T-Light.ufo/groups.plist')), { 'public.kern1.R': ['A'], 'public.kern2.L': ['A'] });
+  // Masters that agree everywhere still get an axis (glyphsLib's last resort: Weight).
+  r = glyphsToUFO(font('{id = a;}'));
+  assert.match(r.tree.get('T.designspace'), /tag="wght"/);
+  assert.ok(r.tree.has('T-Regular.ufo/fontinfo.plist'), 'a master with no names is Regular');
+  // An Axes parameter: values by index (weightValue, widthValue, customValue), every named axis kept; Master Name wins.
+  r = glyphsToUFO(font('{id = a; weightValue = 5; widthValue = 100; customValue = 3; customParameters = ({name = "Master Name"; value = Tiny;});},{id = b; weightValue = 9; widthValue = 100; customValue = 3; name = Big;}', 'customParameters = ({name = Axes; value = ({Name = Optical; Tag = opsz;},{Name = Width; Tag = wdth;},{Name = Grade; Tag = GRAD;});},{name = "Variation Font Origin"; value = Big;});\n'));
+  ds = parseXML(r.tree.get('T.designspace'));
+  assert.deepEqual(elements(firstElement(ds, 'axes'), 'axis').map((x) => [x.attrs.tag, x.attrs.minimum, x.attrs.maximum, x.attrs.default]), [['opsz', '5', '9', '9'], ['wdth', '100', '100', '100'], ['GRAD', '3', '3', '3']]);
+  assert.deepEqual(elements(firstElement(ds, 'sources'), 'source').map((s) => s.attrs.stylename), ['Tiny', 'Big']);
+});
+
+test('default master follows glyphsLib: origin id, old origin name, shared style, first', () => {
+  const ms = [{ id: 'l', name: 'Light' }, { id: 'r', name: 'Regular' }, { id: 'b', name: 'Bold' }];
+  assert.equal(regularMaster([{ name: 'Variable Font Origin', value: 'b' }], ms).id, 'b');
+  assert.equal(regularMaster([{ name: 'Variation Font Origin', value: 'Light' }], ms).id, 'l');
+  assert.equal(regularMaster([], ms).id, 'r');
+  assert.equal(regularMaster([], [{ id: 'a', name: 'Condensed Light' }, { id: 'b', name: 'Condensed' }, { id: 'c', name: 'Condensed Bold' }]).id, 'b');
+  assert.equal(regularMaster([], [{ id: 'a', name: 'Thin' }, { id: 'b', name: 'Black' }]).id, 'a');
+});
+
+test('import refuses what is not a Glyphs file, or a format it does not know', () => {
   assert.throws(() => glyphsToUFO('{ a = 1; }'), /not a \.glyphs file/);
+  assert.throws(() => glyphsToUFO('{ .formatVersion = 4; fontMaster = ({id = m;}); glyphs = (); }', { fileName: 'New.glyphs' }), /format 4.*2 and 3/);
 });
 
 test('import opens as a project; export and import again keep the outlines', async () => {
@@ -85,6 +259,8 @@ test('import opens as a project; export and import again keep the outlines', asy
   const again = await store.importGlyphs({ bytes: e.bytes, fileName: e.fileName });
   assert.equal(geometry(again.font), geometry(r.font));
   assert.deepEqual(again.font.masters.map((m) => [m.id, m.name, m.location, m.metrics]), r.font.masters.map((m) => [m.id, m.name, m.location, m.metrics]));
+  assert.equal(defaultMasterOf(again.font).name, 'Regular');
+  assert.equal(defaultMasterOf(again.font).id, defaultMasterOf(r.font).id, 'the default master survives the round trip');
 });
 
 test('export of the sample font: masters, kerning sides, live treatments drawn in, and it reads back', async () => {
@@ -114,4 +290,9 @@ test('open a .glyphs file and export .glyphs through the files service', async (
   const a = await run(`accept ${p.proposal}`);
   assert.equal(a.exported, 'GlyphsUnitTestSans.glyphs');
   assert.equal(downloads.length, 1);
+  const p2 = await run('export glyphspackage');
+  const a2 = await run(`accept ${p2.proposal}`);
+  assert.equal(a2.exported, 'GlyphsUnitTestSans.glyphspackage.zip');
+  const z = await files.openZip({ bytes: downloads[1].bytes, name: a2.exported, discard: true });
+  assert.equal(z.opened, 'Glyphs Unit Test Sans');
 });

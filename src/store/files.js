@@ -27,6 +27,7 @@ export const EXPORT_FORMATS = Object.freeze({
   zip: { label: '.stemma.zip', summary: 'the whole project folder as one file (cache left out); opens in Stemma' },
   ufo: { label: 'UFO zip', summary: 'the designspace and one UFO 3 per master, for fontmake, RoboFont, FontLab or Glyphs (via glyphsLib)' },
   glyphs: { label: '.glyphs (Glyphs 3)', summary: 'one Glyphs 3 file with every master; live treatments are drawn in; Stemma ids, anatomy tags and background layers stay behind' },
+  glyphspackage: { label: '.glyphspackage (Glyphs 3)', summary: 'the same as a Glyphs 3 package folder (one file per glyph, kinder to version control), zipped; unzip it and open the folder in Glyphs 3' },
 });
 
 export function createFileService({ store, session, download = () => {}, now = () => Date.now(), newSessionId = () => globalThis.crypto.randomUUID().slice(0, 8) }) {
@@ -127,7 +128,7 @@ export function createFileService({ store, session, download = () => {}, now = (
     return opened(r, `${name ?? 'a folder'}${linkedTo ? ' (linked)' : ' (copied into a new project)'}`, { linkedTo });
   }
 
-  /** A Glyphs 3 .glyphs file, converted into a new project. */
+  /** A Glyphs 2 or 3 .glyphs file, converted into a new project. A .glyphspackage comes in as a folder (openFiles) or a zip (openZip). */
   async function openGlyphs({ bytes, name = 'Font.glyphs', discard = false }) {
     refuseUnsaved(discard, 'open');
     const r = await opened(await store.importGlyphs({ bytes, fileName: name }), name);
