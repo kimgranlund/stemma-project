@@ -81,9 +81,17 @@
           <div class="chat-head muted small" data-chat-mode></div>
           <div class="chat-log" data-chat-log aria-live="polite"></div>
           <div class="open-chips" data-open-chips></div>
-          <form>
+          <form class="composer">
             <textarea rows="2" spellcheck="true" aria-label="Message the agent" placeholder="Ask the agent, or type / for a command"></textarea>
-            <div class="actions"><button class="primary" type="submit">Send</button><button type="button" data-chat-stop>Stop</button></div>
+            <div class="composer-row">
+              <span class="spacer"></span>
+              <span class="pickers" data-chat-pickers hidden>
+                <select data-chat-model aria-label="Model"></select>
+                <select data-chat-effort aria-label="Effort"></select>
+              </span>
+              <button type="button" data-chat-stop>Stop</button>
+              <button class="primary" type="submit">Send</button>
+            </div>
           </form>
         </div>
       </section>

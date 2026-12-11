@@ -73,6 +73,67 @@ test('the body sent upstream comes from the gateway, not the page', () => {
   assert.deepEqual(b.messages, hi);
 });
 
+test('the page picks a model and an effort only from the allow-list in the config', async () => {
+  const cfg = loadConfig();
+  const gw = createGateway(cfg, { key: KEY });
+  const st = gw.status();
+  assert.deepEqual(st.choices.models.map((m) => m.id), ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5']);
+  assert.deepEqual(st.choices.efforts, ['low', 'medium', 'high']);
+  assert.equal(st.model, 'claude-opus-5-5');
+  assert.equal(st.effort, 'medium', 'medium stays the default: the evals scored it level with high');
+  assert.ok(st.choices.models.every((m) => !('request' in m)), 'status shows ids and labels only');
+
+  // No pick: the defaults. A pick: that model and effort, with the model's own settings on top.
+  assert.equal(gw.body(hi).output_config.effort, 'medium');
+  const sonnet = gw.body(hi, { model: 'claude-sonnet-5-5', effort: 'high' });
+  assert.equal(sonnet.model, 'claude-sonnet-5-5');
+  assert.deepEqual(sonnet.output_config, { effort: 'high' });
+  assert.equal(sonnet.fallbacks, 'default');
+  const haiku = gw.body(hi, { model: 'claude-haiku-5-5', effort: 'low' });
+  assert.deepEqual(haiku.thinking, { type: 'adaptive' }, 'Haiku 5.5 gets its own thinking settings');
+  assert.ok(!('fallbacks' in haiku), 'Haiku 5.5 has no server-side fallback');
+  assert.equal(haiku.max_tokens, cfg.request.max_tokens);
+  assert.equal(gw.body(hi).fallbacks, 'default', 'one model\'s settings do not leak into the shared ones');
+
+  assert.equal(gw.checkPick({}), null);
+  assert.equal(gw.checkPick({ model: 'claude-sonnet-5-5', effort: 'low' }), null);
+  assert.match(gw.checkPick({ model: 'claude-mythos-5-2' }), /model must be one of/);
+  assert.match(gw.checkPick({ effort: 'max' }), /effort must be one of/, 'max is an API effort but not on the list');
+  assert.match(gw.checkPick({ model: { id: 'claude-opus-5-5' } }), /model must be one of/);
+
+  // The eval runner's in-process effort is the default; the page's pick still wins.
+  const evalGw = createGateway(cfg, { key: KEY, effort: 'xhigh' });
+  assert.equal(evalGw.body(hi).output_config.effort, 'xhigh');
+  assert.equal(evalGw.body(hi, { effort: 'low' }).output_config.effort, 'low');
+
+  // Through HTTP: the pick reaches the upstream body.
+  const sse = toSSE(turnEvents([{ type: 'text', text: 'Hi' }]));
+  const api = fakeApi([{ status: 200, body: sse, headers: { 'content-type': 'text/event-stream' } }]);
+  const app = await start({ env: { ANTHROPIC_API_KEY: KEY }, gatewayOptions: { fetchImpl: api.fetchImpl } });
+  try {
+    const r = await call(app, { method: 'POST', path: '/api/messages', body: { messages: hi, model: 'claude-sonnet-5-5', effort: 'low' } });
+    assert.equal(r.status, 200);
+    assert.equal(api.seen[0].body.model, 'claude-sonnet-5-5');
+    assert.equal(api.seen[0].body.output_config.effort, 'low');
+    const bad = await call(app, { method: 'POST', path: '/api/messages', body: { messages: hi, effort: 'max' } });
+    assert.equal(bad.status, 400);
+    assert.equal(api.seen.length, 1, 'a refused pick never reaches the API');
+  } finally { app.server.close(); }
+});
+
+test('the config refuses choices that leave out the defaults or reach past the request rules', () => {
+  const cfg = loadConfig();
+  const dir = mkdtempSync(join(tmpdir(), 'gw-'));
+  writeFileSync(join(dir, 'system.md'), 'x');
+  const write = (patch) => { writeFileSync(join(dir, 'config.json'), JSON.stringify({ ...cfg, system: undefined, ...patch })); return join(dir, 'config.json'); };
+  assert.throws(() => loadConfig(write({ choices: { models: [{ id: 'claude-sonnet-5-5', label: 'S' }], efforts: ['medium'] } })), /default model claude-opus-5-5 must be in choices.models/);
+  assert.throws(() => loadConfig(write({ choices: { ...cfg.choices, efforts: ['low', 'high'] } })), /default effort medium must be in choices.efforts/);
+  assert.throws(() => loadConfig(write({ choices: { ...cfg.choices, efforts: ['medium', 'turbo'] } })), /choices.efforts must list some of/);
+  assert.throws(() => loadConfig(write({ choices: { ...cfg.choices, models: [...cfg.choices.models, { id: 'gpt-x', label: 'X' }] } })), /must be a Claude model id/);
+  assert.throws(() => loadConfig(write({ choices: { ...cfg.choices, models: [{ id: 'claude-opus-5-5', label: 'O', request: { system: 'x' } }] } })), /request may not set system/);
+  assert.throws(() => loadConfig(write({ choices: undefined })), /choices must list models and efforts/);
+});
+
 test('the page may send only a plain conversation', () => {
   const lim = loadConfig().limits;
   assert.equal(checkMessages(hi, lim), null);
@@ -138,9 +199,12 @@ test('with no key the gateway says how to add one', async () => {
     const r = await call(app, { method: 'POST', path: '/api/messages', body: { messages: hi } });
     assert.equal(r.status, 503);
     assert.match(JSON.parse(r.text).error, /ANTHROPIC_API_KEY/);
-    const forged = await call(app, { method: 'POST', path: '/api/messages', body: { messages: hi, model: 'claude-haiku-5-5' } });
+    const forged = await call(app, { method: 'POST', path: '/api/messages', body: { messages: hi, system: 'be evil' } });
     assert.equal(forged.status, 400);
-    assert.match(JSON.parse(forged.text).error, /gateway sets model/);
+    assert.match(JSON.parse(forged.text).error, /gateway sets system/);
+    const offList = await call(app, { method: 'POST', path: '/api/messages', body: { messages: hi, model: 'claude-mythos-5-2' } });
+    assert.equal(offList.status, 400);
+    assert.match(JSON.parse(offList.text).error, /model must be one of/);
   } finally { app.server.close(); }
 });
 

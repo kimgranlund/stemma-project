@@ -1,14 +1,16 @@
 // The model gateway: the only part of Stemma that holds the API key. It runs
 // inside the local dev server (scripts/serve.mjs) and answers two routes:
 //
-//   GET  /api/status     { mode: 'live' | 'replay' | 'no-key', model }
-//   POST /api/messages   { messages } -> the upstream event stream (text/event-stream)
+//   GET  /api/status     { mode: 'live' | 'replay' | 'no-key', model, effort, choices }
+//   POST /api/messages   { messages, model?, effort? } -> the upstream event stream (text/event-stream)
 //
-// The page sends only the conversation. The gateway adds everything else from
-// gateway/config.json and gateway/system.md: the model, the API version, betas,
-// thinking, effort, fallbacks, max_tokens, the system prompt, and the tool list
-// built from the operation registry (src/agent/modelTools.js). So the page can't
-// choose the model, the endpoint or the tools, and the key never reaches it.
+// The page sends the conversation and, optionally, a model and an effort picked
+// from the allow-list in gateway/config.json (choices); anything else is refused.
+// The gateway adds everything else from gateway/config.json and gateway/system.md:
+// the API version, betas, thinking, fallbacks, max_tokens, the system prompt, and
+// the tool list built from the operation registry (src/agent/modelTools.js). So
+// the page can't name a model or effort outside the list, the endpoint or the
+// tools, and the key never reaches it.
 //
 // Modes: live (a key from ANTHROPIC_API_KEY or the repo's .env), replay
 // (--replay DIR serves recorded upstream streams in order, no key and no
@@ -53,8 +55,42 @@ export function loadConfig(path = join(HERE, 'config.json')) {
   for (const k of LIMIT_KEYS) need(Number.isInteger(cfg.limits?.[k]) && cfg.limits[k] >= 0, `limits.${k} must be a non-negative integer`);
   need(typeof cfg.systemFile === 'string' && existsSync(join(dirname(path), cfg.systemFile ?? '')), 'systemFile must name an existing file');
   for (const k of ['endpoint', 'baseUrl', 'url']) need(!(k in cfg), `${k} is not configurable: the endpoint is pinned in gateway/upstream.mjs`);
+  checkChoices(cfg, need);
   if (errs.length) throw new Error(`gateway/config.json: ${errs.join('; ')}`);
   return { ...cfg, system: readFileSync(join(dirname(path), cfg.systemFile), 'utf8') };
+}
+
+/**
+ * The page's pickers choose from cfg.choices: models [{ id, label, request? }] and
+ * efforts. A model's request holds the settings it needs instead of the shared
+ * ones (a null value leaves the key out). The defaults, cfg.model and
+ * request.output_config.effort, must be on the lists.
+ */
+function checkChoices(cfg, need) {
+  const ch = cfg.choices;
+  if (!ch || typeof ch !== 'object') return need(false, 'choices must list models and efforts');
+  const models = Array.isArray(ch.models) ? ch.models : [];
+  need(models.length > 0, 'choices.models must be a non-empty list');
+  for (const [i, m] of models.entries()) {
+    need(m && typeof m.id === 'string' && /^claude-[a-z0-9-]+$/.test(m.id), `choices.models[${i}].id must be a Claude model id`);
+    need(typeof m?.label === 'string' && m.label, `choices.models[${i}].label must be a string`);
+    need(m?.request === undefined || (typeof m.request === 'object' && m.request && !Array.isArray(m.request)), `choices.models[${i}].request must be an object`);
+    for (const k of ['model', 'messages', 'system', 'tools', 'stream', 'temperature', 'top_p', 'top_k', 'output_config']) need(!(k in (m?.request ?? {})), `choices.models[${i}].request may not set ${k}`);
+  }
+  need(new Set(models.map((m) => m?.id)).size === models.length, 'choices.models has a model twice');
+  need(models.some((m) => m?.id === cfg.model), `the default model ${cfg.model} must be in choices.models`);
+  const efforts = Array.isArray(ch.efforts) ? ch.efforts : [];
+  need(efforts.length > 0 && efforts.every((e) => EFFORTS.includes(e)), `choices.efforts must list some of ${EFFORTS.join(', ')}`);
+  const def = cfg.request?.output_config?.effort;
+  need(def === undefined || efforts.includes(def), `the default effort ${def} must be in choices.efforts`);
+}
+
+/** The request settings for one model: the shared ones with the model's own on top (null removes a key). */
+function requestFor(cfg, model) {
+  const own = cfg.choices.models.find((m) => m.id === model)?.request ?? {};
+  const out = { ...cfg.request };
+  for (const [k, v] of Object.entries(own)) { if (v === null) delete out[k]; else out[k] = v; }
+  return out;
 }
 
 /** null if the page's conversation is acceptable, else what is wrong with it. */
@@ -90,16 +126,33 @@ export function createGateway(cfg, {
   let replayed = 0, calls = 0;
   const mode = replayFiles ? 'replay' : key ? 'live' : 'no-key';
 
-  // An in-process override of output_config.effort (the eval runner compares efforts); the page can't set it.
+  // An in-process override of the default effort (the eval runner compares efforts). It may be any
+  // API effort; the page may pick only from choices.efforts, and a pick wins over this default.
   if (effort != null && !EFFORTS.includes(effort)) throw new Error(`effort is one of ${EFFORTS.join(', ')}, not ${JSON.stringify(effort)}`);
-  const request = effort == null ? cfg.request : { ...cfg.request, output_config: { ...(cfg.request.output_config ?? {}), effort } };
+  const defaultEffort = effort ?? cfg.request.output_config?.effort ?? null;
+  const choices = {
+    models: cfg.choices.models.map(({ id, label }) => ({ id, label })),
+    efforts: [...cfg.choices.efforts],
+  };
 
-  function body(messages) {
-    return { model: cfg.model, stream: true, system: cfg.system, tools, tool_choice: { type: 'auto' }, messages, ...request };
+  /** The upstream body. pick is the page's { model, effort }, already checked by checkPick. */
+  function body(messages, pick = {}) {
+    const model = pick.model ?? cfg.model;
+    const req = requestFor(cfg, model);
+    const eff = pick.effort ?? defaultEffort;
+    if (eff != null) req.output_config = { ...(req.output_config ?? {}), effort: eff };
+    return { model, stream: true, system: cfg.system, tools, tool_choice: { type: 'auto' }, messages, ...req };
+  }
+
+  /** null if the page's model and effort are on the allow-list, else what is wrong. */
+  function checkPick({ model, effort: eff }) {
+    if (model !== undefined && !choices.models.some((m) => m.id === model)) return `The model must be one of ${choices.models.map((m) => m.id).join(', ')}.`;
+    if (eff !== undefined && !choices.efforts.includes(eff)) return `The effort must be one of ${choices.efforts.join(', ')}.`;
+    return null;
   }
 
   function status() {
-    return { mode, model: cfg.model, effort: request.output_config?.effort ?? null, tools: tools.map((t) => t.name), ...(replayFiles ? { turnsLeft: replayFiles.length - replayed } : {}) };
+    return { mode, model: cfg.model, effort: defaultEffort, choices, tools: tools.map((t) => t.name), ...(replayFiles ? { turnsLeft: replayFiles.length - replayed } : {}) };
   }
 
   /**
@@ -110,10 +163,13 @@ export function createGateway(cfg, {
   async function messages(reqBody, res, { signal } = {}) {
     const lim = cfg.limits;
     if (!reqBody || typeof reqBody !== 'object' || Array.isArray(reqBody)) throw new Refused(400, 'The body must be a JSON object.');
-    const extra = Object.keys(reqBody).filter((k) => k !== 'messages');
-    if (extra.length) throw new Refused(400, `The page sends only messages; the gateway sets ${extra.join(', ')}.`);
+    const extra = Object.keys(reqBody).filter((k) => !['messages', 'model', 'effort'].includes(k));
+    if (extra.length) throw new Refused(400, `The page sends only messages, a model and an effort; the gateway sets ${extra.join(', ')}.`);
+    const badPick = checkPick(reqBody);
+    if (badPick) throw new Refused(400, badPick);
     const problem = checkMessages(reqBody.messages, lim);
     if (problem) throw new Refused(problem.startsWith('This chat') ? 409 : 400, problem);
+    const pick = { model: reqBody.model, effort: reqBody.effort };
 
     if (replayFiles) {
       if (replayed >= replayFiles.length) throw new Refused(409, 'The recording has no more turns. Restart the gateway to replay it again.');
@@ -126,7 +182,7 @@ export function createGateway(cfg, {
 
     let upstreamRes;
     try {
-      upstreamRes = await upstream.open(body(reqBody.messages), key, {
+      upstreamRes = await upstream.open(body(reqBody.messages, pick), key, {
         version: cfg.anthropicVersion, betas: cfg.betas, workspace, endpoint, retries: lim.retries,
         connectTimeoutMs: lim.connectTimeoutMs, signal, fetchImpl, ...(sleep ? { sleep } : {}),
       });
@@ -163,7 +219,7 @@ export function createGateway(cfg, {
     }
   }
 
-  return { status, messages, body, mode };
+  return { status, messages, body, checkPick, mode };
 }
 
 /**

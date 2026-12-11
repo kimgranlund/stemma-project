@@ -45,14 +45,18 @@ function kay(top, armStart) {
   ];
 }
 
-/** An n or h: stem, and an arch from the stem over to the right stem. */
+/**
+ * An n or h: stem, and an arch from the stem over to the right stem. The first handle sits at
+ * H*0.8 so the arch strokes cleanly in a heavy master, even drawn on its own (H*0.86 left a
+ * handle outside its triangle in the sample font's Bold n).
+ */
 function arch(top) {
   const y = 'H + os - thin/2';
   return [
     stemAt('stem/2', top),
     {
       points: [
-        ['stem/2', 'H*0.6'], ['stem*0.75', 'H*0.86', 'o'], ['W*0.3', y, 'o'],
+        ['stem/2', 'H*0.6'], ['stem*0.75', 'H*0.8', 'o'], ['W*0.3', y, 'o'],
         ['W*0.55', y, 'smooth'], ['W*0.55 + (W*0.45 - stem/2)*0.58', y, 'o'], ['W - stem/2', `H*0.6 + (${y} - H*0.6)*0.42`, 'o'],
         ['W - stem/2', 'H*0.6', 'smooth'], ['W - stem/2', 0],
       ],
@@ -64,9 +68,9 @@ function arch(top) {
 
 /**
  * An arch from a stem at xl over to a stem at xr that runs down to the baseline: the n's
- * arch over any span, for the two arches of an m and the bowl of a u. Its first handle is lower than
- * arch()'s (H*0.8, not H*0.86), so the narrower spans stroke cleanly in a heavy master: no handle
- * leaves its triangle and no extremum falls inside a curve.
+ * arch over any span, for the two arches of an m and the bowl of a u. Its first handle sits at H*0.8,
+ * as in arch(), so the narrower spans stroke cleanly in a heavy master: no handle leaves its
+ * triangle and no extremum falls inside a curve.
  */
 function archSpan(xl, xr) {
   const y = 'H + os - thin/2';

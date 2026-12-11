@@ -43,7 +43,7 @@ The remaining failures and unneeded questions point at gaps in Stemma's tools an
 | The chat stops at 12 model calls; high effort hit it | node-super-smooth at high, 1 of 3 (twice in the earlier round) | Limit | **Fixed:** 20 calls, a note two calls before the end, and a stopped turn keeps its edits in the chat |
 | Two clear-sounding requests were really ambiguous, and the agent was right to ask: which bottom corner of the right stem, and which height to line two points up at | path-start-point, node-line-up-right-stem | Case wording | Follow-up answers added |
 
-**After the fixes** (11 December 2026, medium effort, the branch that added `faces`, `metrics` and the call budget): 55 of 55 cases passed in one full run (`evals/runs/2026-12-11-fixes-medium.json`), with the 3 new cases. vague-fix-curve, which failed 3 of 6 before, passed 11 of 11 (5 at medium and 5 at high on their own, 1 in the full run). read-width passed 4 of 4 with one `metrics` call. node-super-smooth used 15 model calls in one run, which the old limit of 12 would have stopped.
+**After the fixes** (11 December 2026, medium effort, the branch that added `faces`, `metrics` and the call budget): 55 of 55 cases passed in one full run (`evals/runs/2026-12-11-fixes-medium.json`), with the 3 new cases. vague-fix-curve, which failed 3 of 6 before, passed 11 of 11 (5 at medium and 5 at high on their own, 1 in the full run). read-width passed 4 of 4 with one `metrics` call. node-super-smooth used 15 model calls in one run, which the old limit of 12 would have stopped. On the multi-step set (`evals/agent-hard.json`), the same branch passed 12 of 12 at medium (`evals/runs/2026-12-11-fixes-hard-medium.json`): hard-space-v-like-o and hard-v-as-wide-as-o, 0 of 6 before, now read the o's metrics with one call, and hard-counter-wider finished in 15 model calls.
 
 The earlier round found a tool gap that main has since closed: the agent couldn't read cap height, so it asked before drawing an I; on the merged code it passed 6 of 6. That round also caught case faults, now fixed: "the inner arch" read as either edge of the arch, so those cases say "the counter side", and one case asked for a Light-only node type change, which always applies to both masters.
 
@@ -95,7 +95,7 @@ Made on 11 December 2026, open to Kim's review in the pull request.
 
 - **Scores read the font, not the calls.** A case passes on the font afterwards, plus "nothing else changed"; the agent's tool calls are kept for diagnosis only.
 - **Asking first is reported, not punished.** A case with a follow-up passes whether the agent acts or asks, and the asking rate is its own number.
-- **Effort is a gateway setting.** The runner sets it in-process with `--effort`; the page still sends only messages.
+- **Effort is a gateway setting.** The runner sets it in-process with `--effort`. The runner's requests carry no pick, so `--effort` decides; the chat's effort picker only affects the page.
 - **The unknown-word queue lives in `vocab/unknown.json`.** It holds the designer's own requests, so Kim chose on 11 December 2026 to keep it out of git: Stemma lists vocab/ in the project's .gitignore.
 - **The effort setting is unchanged.** `gateway/config.json` stays at `medium` until Kim chooses.
 - **A second, multi-step set (11 December 2026).** Kim chose to decide effort after harder evals, so `evals/agent-hard.json` holds 12 multi-step requests, run with `--cases`. It is kept apart from the 52 so earlier scores stay comparable.
