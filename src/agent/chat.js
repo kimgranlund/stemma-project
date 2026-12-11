@@ -7,6 +7,8 @@
 //   await chat.send('add a point in the middle of the shoulder');
 //
 // Page events (onEvent): { type: 'step' | 'delta' | 'tool' | 'usage' | 'refusal' | 'complete' | 'error', ... }.
+// An error carries a code: stopped (the person pressed Stop), limit, malformed, cut, stream (the gateway or
+// the recording) or failed (anything else); the Problems tab records all but stopped.
 // 'usage' comes once per model call: { model, stopReason, usage }.
 // The history is append-only and changes only when a turn completes: a turn that
 // fails, is refused or is stopped keeps nothing, so the next request is the last
@@ -166,11 +168,11 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
           const done = labels.length ? `${labels.length} edit${labels.length === 1 ? '' : 's'} applied and kept in undo: ${labels.join('; ')}.` : 'No edits were applied.';
           const note = `Stopped after ${lim.maxRounds} model calls without a final answer. ${done}`;
           chat.messages = [...pending, { role: 'assistant', content: [{ type: 'text', text: `(${note})` }] }];
-          emit({ type: 'error', message: note });
+          emit({ type: 'error', code: 'limit', message: note });
           return false;
         }
         if (repairs > lim.maxRepairs) {
-          emit({ type: 'error', message: `Stopped after ${repairs} malformed tool calls in a row. Nothing was kept in the chat.` });
+          emit({ type: 'error', code: 'malformed', message: `Stopped after ${repairs} malformed tool calls in a row. Nothing was kept in the chat.` });
           return false;
         }
         rounds++;
@@ -185,7 +187,7 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
           return false;
         }
         if (turn.stopReason === 'max_tokens' && calls.length) {
-          emit({ type: 'error', message: 'The answer was cut off in the middle of a tool call. Nothing was kept in the chat.' });
+          emit({ type: 'error', code: 'cut', message: 'The answer was cut off in the middle of a tool call. Nothing was kept in the chat.' });
           return false;
         }
         if (turn.stopReason === 'pause_turn') {
@@ -213,8 +215,8 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
         return true;
       }
     } catch (err) {
-      if (err?.name === 'AbortError') emit({ type: 'error', message: 'Stopped. Nothing was kept in the chat.' });
-      else emit({ type: 'error', message: String(err?.message ?? err) });
+      if (err?.name === 'AbortError') emit({ type: 'error', code: 'stopped', message: 'Stopped. Nothing was kept in the chat.' });
+      else emit({ type: 'error', code: err instanceof StreamError ? 'stream' : 'failed', message: String(err?.message ?? err), stack: err?.stack });
       return false;
     } finally {
       session.words?.note(null);

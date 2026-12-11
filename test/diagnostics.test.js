@@ -1,0 +1,262 @@
+// Problems and diagnostics (docs/design/problems-and-diagnostics.md): the
+// buffer, redaction, the report and its schema, the GitHub link, the capture
+// hooks and the worker pool's error reports. The fixture cases are numbered
+// as in the spec's "Fixture as test cases".
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createDiagnostics } from '../src/diag/capture.js';
+import { redactText, redactResult, redactValue } from '../src/diag/redact.js';
+import { buildReport, issueText, issueUrl, exportFileName, noticeText, logLine, defaultTitle, MAX_URL } from '../src/diag/report.js';
+import { reportSchema } from '../src/diag/reportSchema.js';
+import { installGlobalCapture } from '../src/diag/hooks.js';
+import { validate } from '../src/core/schema.js';
+import { createSession } from '../src/agent/session.js';
+import { runCommand } from '../src/agent/cli.js';
+import { createSampleFont } from '../src/data/sampleFont.js';
+import { createWorkerPool } from '../src/workers/pool.js';
+import { handleTask } from '../src/workers/tasks.js';
+import { TABS } from '../src/ui/layout.js';
+
+const clock = (t = Date.UTC(2026, 11, 11, 22, 14, 0)) => { const c = () => t; c.tick = (ms) => { t += ms; }; return c; };
+const KEY = 'sk-ant-api03-AbCdEf1234567890_xyz';
+const tick = () => new Promise((r) => setTimeout(r, 0));
+
+// ---------------------------------------------------------------- the buffer
+
+test('repeats merge inside the window and start a new entry after it', () => {
+  const now = clock();
+  const d = createDiagnostics({ now });
+  d.record({ source: 'render', message: 'NaN in path data' });
+  now.tick(59_900);
+  d.record({ source: 'render', message: 'NaN in path data' });
+  assert.equal(d.all().length, 1);
+  assert.equal(d.all()[0].count, 2);
+  now.tick(60_100);
+  d.record({ source: 'render', message: 'NaN in path data' });
+  assert.equal(d.all().length, 2, 'a repeat after 60 s is a new entry');
+  // Same message, other source or level: not merged.
+  d.record({ source: 'page', message: 'NaN in path data' });
+  d.record({ source: 'page', level: 'warn', message: 'NaN in path data' });
+  assert.equal(d.all().length, 4);
+});
+
+test('case 4: a storm of 38 repeats is one entry counting 38, and the bell counts every one', () => {
+  const now = clock();
+  const d = createDiagnostics({ now });
+  for (let i = 0; i < 38; i++) { d.record({ source: 'render', message: 'render: NaN in path data at n/Bold/p2/n14' }); now.tick(250); }
+  d.record({ source: 'page', message: 'RangeError: Maximum call stack size exceeded' });
+  assert.equal(d.all().length, 2);
+  assert.equal(d.all()[0].count, 38);
+  assert.equal(d.unseen(), 39);
+  assert.equal(noticeText(39, { seconds: 10 }), '39 errors in 10 s');
+  assert.equal(noticeText(1, { latest: 'Only one\nsecond line' }), 'Only one');
+});
+
+test('the ring keeps the newest 200, warnings never count as unseen, and Clear list keeps everything for Export all', () => {
+  const now = clock();
+  const d = createDiagnostics({ now });
+  for (let i = 0; i < 205; i++) { d.record({ source: 'page', message: `error ${i}` }); now.tick(1); }
+  assert.equal(d.all().length, 200);
+  assert.equal(d.all()[0].message, 'error 5');
+  d.markSeen();
+  d.record({ source: 'gateway', level: 'warn', message: 'commands only' });
+  assert.equal(d.unseen(), 0, 'a warning does not ring the bell');
+  now.tick(5);
+  d.clearView();
+  assert.equal(d.view().length, 0);
+  assert.equal(d.hidden(), 200);
+  assert.equal(d.all().length, 200, 'a clear leaves the buffer as it was');
+  now.tick(5);
+  d.record({ source: 'page', message: 'error 204' }); // a repeat after the clear shows again
+  assert.equal(d.view().length, 1);
+  assert.equal(d.view()[0].count, 2);
+});
+
+test('subscribers hear once per burst of records', async () => {
+  const d = createDiagnostics({ now: clock() });
+  let calls = 0;
+  d.subscribe(() => calls++);
+  for (let i = 0; i < 10; i++) d.record({ message: 'x' });
+  await tick();
+  assert.equal(calls, 1);
+});
+
+// ---------------------------------------------------------------- redaction
+
+test('redaction removes the key, disk paths and outline coordinates, and leaves ordinary text alone', () => {
+  assert.equal(redactText(`key ${KEY} here`), 'key [key removed] here');
+  assert.equal(redactText('x-api-key: abc123def'), 'x-api-key: [key removed]');
+  assert.equal(redactText('ANTHROPIC_API_KEY=abc123'), 'ANTHROPIC_API_KEY=[key removed]');
+  assert.equal(redactText('at /Users/kim/fonts/Test.ufo/glyphs/n.glif'), 'at [path]');
+  assert.equal(redactText('C:\\Users\\kim\\font.glyphs'), '[path]');
+  assert.equal(redactText('file:///home/kim/x.json'), '[path]');
+  // Negative control: app URLs, ids and short numbers stay.
+  const plain = 'at draw (http://localhost:5173/src/agent/session.js:423:13) n/Bold/p2/n14 moved [12, 3]';
+  assert.equal(redactText(plain), plain);
+  assert.equal(redactResult(plain), plain);
+  // Tool results are JSON text (modelTools serialize()): parsed and walked.
+  const inspect = JSON.stringify({ glyph: 'n', paths: [{ id: 'p1', points: [{ id: 'n2', x: 60, y: 0 }, { id: 'n3', x: 160, y: 0 }, { id: 'n4', x: 160, y: 500 }] }], widths: [560, 600] });
+  const out = JSON.parse(redactResult(inspect));
+  assert.equal(out.paths[0].points, '[3 points]');
+  assert.deepEqual(out.widths, [560, 600], 'one pair of numbers is not an outline');
+  assert.equal(redactValue({ pts: [[1, 2], [3, 4]] }).pts, '[2 points]');
+  // Cut JSON (serialize() cuts long results) falls back to patterns.
+  const cut = `${inspect.slice(0, 70)}{"id":"n9","x":1,"y":2},{"id":"n10","x":3,"y":4}… [[1,2],[3,4],[5,6]] [cut at 6000]`;
+  const r = redactResult(cut);
+  assert.ok(!/"x":1/.test(r) && !/\[5,6\]/.test(r), r);
+});
+
+test('case 5: no report holds the key, a coordinate from a tool result, or a disk path, whichever group it came in', () => {
+  const now = clock();
+  const d = createDiagnostics({ now });
+  const pointsJSON = JSON.stringify({ points: [{ x: 11.5, y: 22.5 }, { x: 33.5, y: 44.5 }] });
+  d.record({ source: 'tool', message: `inspect failed for ${KEY}`, detail: pointsJSON, stack: 'at /Users/kim/stemma/src/x.js:1' });
+  d.chat.user(`use my key ${KEY}`);
+  d.chat.tool({ cli: 'inspect --full', isError: false });
+  d.chat.tool({ cli: 'measure x', isError: true, result: pointsJSON });
+  const report = buildReport({
+    entries: d.all(), turns: d.chat.turns, script: `edit [] -- ${KEY}`,
+    log: [{ tool: 'find', selector: `/home/kim/${KEY}` }],
+    env: { browser: 'Chrome 143, macOS', theme: 'dark', window: '1280×800', workers: 3, gateway: KEY },
+    context: { project: '/Users/kim/Test', glyph: 'n', master: 'Bold' }, now: now(),
+  });
+  const json = JSON.stringify(report);
+  assert.ok(!json.includes('sk-ant-'), 'no key');
+  assert.ok(!/11\.5|44\.5/.test(json), 'no coordinates');
+  assert.ok(!/\/Users\/|\/home\//.test(json), 'no disk paths');
+  assert.ok(json.includes('[key removed]') && json.includes('[2 points]') && json.includes('[path]'), 'and each was replaced, not dropped');
+});
+
+// ---------------------------------------------------------------- the report
+
+test('case 1: the draw `kim` turn, with the real messages, becomes a report that passes the schema', async () => {
+  const now = clock();
+  const d = createDiagnostics({ now });
+  const session = createSession({ font: createSampleFont() });
+  const lines = ['draw k', 'draw i', 'help draw',
+    `draw m --skeleton '{"case":"lower","width":"W*1.5","strokes":[{"points":[["stem/2",0],["stem/2","xh"]],"width":"stem","cap":"butt"}]}'`,
+    'bogus'];
+  d.chat.user('draw `kim`');
+  // As the chat panel does for each call: note the call in the turn, and record a failure.
+  for (const line of lines) {
+    now.tick(1000);
+    try { await runCommand(session, line); d.chat.tool({ cli: line, isError: false }); }
+    catch (err) { const at = d.chat.tool({ cli: line, isError: true, result: err.message }); d.record({ source: 'tool', message: err.message, cli: line, ...at }); }
+  }
+  assert.equal(d.all().length, 2);
+  assert.match(d.all()[0].message, /^draw: skeleton\.width defines W/);
+  assert.deepEqual([d.all()[0].turn, d.all()[0].call], [1, 4]);
+  const r = buildReport({ entries: d.all(), turns: d.chat.turns, script: lines.join('\n'), log: session.state.log, now: now(),
+    env: { browser: 'Chrome 143, macOS', theme: 'dark', window: '1280×800', workers: 3, gateway: 'replay' },
+    context: { project: 'Stemma Test', scene: 'Letter', glyph: 'n', master: 'Bold' }, app: { name: 'Stemma prototype', version: '0.1.0', page: 'http://localhost:5173/' } });
+  assert.deepEqual(validate(reportSchema, r, 'report'), []);
+  assert.equal(r.chat.turns[0].calls.length, 5);
+  assert.equal(r.chat.turns[0].calls.filter((c) => !c.ok).length, 2);
+  assert.equal(r.script.split('\n').length, 5);
+  assert.ok(r.ops.some((l) => l.startsWith('draw k')), 'the session log reads as commands');
+  assert.equal(r.title, defaultTitle(d.all()));
+  // Include toggles drop whole groups; only keeps the picked errors.
+  const slim = buildReport({ entries: d.all(), turns: d.chat.turns, include: { chat: false, ops: false, env: false }, only: [d.all()[1].id], now: now() });
+  assert.deepEqual(Object.keys(slim), ['schema', 'kind', 'createdAt', 'title', 'errors', 'redacted']);
+  assert.equal(slim.errors.length, 1);
+  assert.deepEqual(validate(reportSchema, slim, 'report'), []);
+});
+
+test('the schema uses only keywords the validator checks, and refuses a report that breaks it', () => {
+  const CHECKED = new Set(['type', 'enum', 'const', 'required', 'properties', 'additionalProperties', 'items', 'minimum', 'maximum', 'minItems', 'anyOf', 'description', 'examples']);
+  const walk = (s, path) => {
+    for (const [k, v] of Object.entries(s)) {
+      assert.ok(CHECKED.has(k), `${path}.${k} is a keyword src/core/schema.js ignores`);
+      if (k === 'properties') for (const [p, sub] of Object.entries(v)) walk(sub, `${path}.${p}`);
+      if (k === 'items') walk(v, `${path}[]`);
+      if (k === 'anyOf') v.forEach((sub, i) => walk(sub, `${path}|${i}`));
+    }
+  };
+  walk(reportSchema, 'schema');
+  // Negative controls: each of these must fail.
+  const ok = buildReport({ entries: [], now: 0 });
+  assert.deepEqual(validate(reportSchema, ok, 'report'), []);
+  assert.notDeepEqual(validate(reportSchema, { ...ok, schema: 'stemma.report/2' }, 'report'), []);
+  const { title, ...noTitle } = ok;
+  assert.notDeepEqual(validate(reportSchema, noTitle, 'report'), []);
+  assert.notDeepEqual(validate(reportSchema, { ...ok, errors: [{ id: 'd1', at: 'x', source: 'elsewhere', level: 'error', message: 'm' }] }, 'report'), []);
+  assert.notDeepEqual(validate(reportSchema, { ...ok, extra: 1 }, 'report'), []);
+});
+
+test('case 7: the GitHub link stays under the limit, even for a full buffer and a very long expectation', () => {
+  const now = clock();
+  const d = createDiagnostics({ now });
+  for (let i = 0; i < 200; i++) { d.record({ source: 'page', message: `TypeError: something ${i} went wrong in a long place`, stack: 'at f (http://localhost:5173/src/app.js:1:1)' }); now.tick(1); }
+  const r = buildReport({ entries: d.all(), script: 'draw k\n'.repeat(400), expected: 'line\n'.repeat(2000), now: now() });
+  const url = issueUrl(r);
+  assert.ok(url.length <= MAX_URL, `${url.length}`);
+  const q = new URL(url).searchParams;
+  assert.equal(q.get('labels'), 'report');
+  assert.ok(q.get('title').length > 0);
+  assert.ok(q.get('body').includes('Paste the JSON'));
+  // A small report keeps everything.
+  const small = buildReport({ entries: d.all().slice(-2), script: 'draw k', expected: 'k drawn', now: now() });
+  const body = new URL(issueUrl(small)).searchParams.get('body');
+  assert.equal(body, issueText(small));
+  assert.match(body, /### Expected\nk drawn/);
+});
+
+test('log entries read as commands, and the export file is named by the local time', () => {
+  assert.equal(logLine({ tool: 'gesture', label: 'Move', steps: [{ op: 'moveNodes', args: { ids: ['n2'], dx: 1, dy: 0 } }] }), 'edit [{"op":"moveNodes","args":{"ids":["n2"],"dx":1,"dy":0}}] -- Move');
+  assert.equal(logLine({ tool: 'find', selector: 'all / all >> corner' }), 'find all / all >> corner');
+  assert.equal(logLine({ tool: 'draw', glyph: 'm', skeleton: 'given' }), "draw m --skeleton '…'");
+  assert.equal(exportFileName(new Date(2026, 11, 11, 14, 5)), 'stemma-diagnostics-2026-12-11-1405.json');
+});
+
+// ---------------------------------------------------------------- capture hooks
+
+test('page errors and unhandled rejections are recorded; resource load errors are not', () => {
+  const handlers = {};
+  const win = { addEventListener: (t, f) => { handlers[t] = f; }, removeEventListener: (t) => { delete handlers[t]; } };
+  const d = createDiagnostics({ now: clock() });
+  const off = installGlobalCapture(d, win);
+  handlers.error({ message: 'Uncaught TypeError: x is undefined', error: Object.assign(new TypeError('x is undefined'), { stack: 'TypeError: x is undefined\n at f (http://localhost:5173/src/a.js:1:2)' }) });
+  handlers.unhandledrejection({ reason: new Error('nope') });
+  handlers.error({}); // an <img> that failed to load: no message, no error
+  assert.deepEqual(d.all().map((e) => [e.source, e.message]), [['page', 'TypeError: x is undefined'], ['page', 'Unhandled rejection: nope']]);
+  assert.ok(d.all()[0].stack.length >= 1);
+  off();
+  assert.deepEqual(Object.keys(handlers), []);
+});
+
+test('case 2: the worker pool reports a failed task and a crashed worker, and the other tasks still finish', async () => {
+  const reports = [];
+  let crash = null;
+  const factory = () => {
+    const w = {
+      postMessage(msg) {
+        const data = structuredClone(msg);
+        setTimeout(() => {
+          if (data.task.type === 'crash') { crash = w; w.onerror({ message: 'Uncaught RangeError: boom', filename: 'worker.js', lineno: 3, colno: 4 }); return; }
+          try { w.onmessage({ data: { id: data.id, ok: true, result: handleTask(data.task) } }); }
+          catch (e) { w.onmessage({ data: { id: data.id, ok: false, error: { message: e.message, name: e.name, stack: e.stack } } }); }
+        });
+      },
+      terminate() {},
+    };
+    return w;
+  };
+  const pool = createWorkerPool({ size: 2, factory, onError: (e) => reports.push(e) });
+  const results = await Promise.allSettled([pool.run({ type: 'ping' }), pool.run({ type: 'nope' }), pool.run({ type: 'crash' }), pool.run({ type: 'ping' })]);
+  assert.deepEqual(results.map((r) => r.status), ['fulfilled', 'rejected', 'rejected', 'fulfilled']);
+  assert.equal(reports.length, 2);
+  assert.match(reports[0].message, /Unknown worker task nope/);
+  assert.equal(reports[0].task, 'nope');
+  assert.ok(reports[0].worker >= 1);
+  assert.equal(reports[1].message, 'Uncaught RangeError: boom');
+  assert.equal(reports[1].task, 'crash');
+  assert.ok(crash);
+  // A throwing reporter does not break the pool.
+  const quiet = createWorkerPool({ size: 1, factory, onError: () => { throw new Error('reporter'); } });
+  await assert.rejects(quiet.run({ type: 'nope' }), /Unknown worker task/);
+});
+
+test('the right pane has four tabs, Problems last', () => {
+  assert.deepEqual(TABS, ['chat', 'decisions', 'changes', 'problems']);
+});

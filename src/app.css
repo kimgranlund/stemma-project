@@ -12,7 +12,7 @@
   --selection: #2f5bd3;
   --selection-fill: rgba(47, 91, 211, 0.08);
   --agent: #b04ad8;
-  --warn: #d9480f;
+  --warn: #c2410c; /* 5.2:1 on the panel; #d9480f was 4.3:1 under the chat's error lines */
   --outline-fill: rgba(27, 27, 31, 0.08);
   --outline-stroke: #1b1b1f;
   --metric: #c9c6be;
@@ -20,6 +20,8 @@
   --node-stroke: #1b1b1f;
   --handle: #8a8a93;
   --highlight: #f08c00;
+  /* Problems: a count on the bell and the Problems tab. #c2410c under white is 5.2:1. */
+  --alert: #c2410c; --alert-ink: #ffffff;
   /* Native controls (checkboxes, scrollbars, select popups, the textarea's
      default text colour) follow the theme only if the page declares both. */
   color-scheme: light dark;
@@ -38,6 +40,7 @@
     /* #2f5bd3 is 3.0:1 on the dark canvas; this is 6.6:1. --accent stays, so
        the Send button's white text keeps 5.9:1 (it would drop to 2.7:1). */
     --selection: #6b9bff; --selection-fill: rgba(107, 155, 255, 0.12);
+    --alert: #f76b3c; --alert-ink: #17171a; /* 6.4:1 */
   }
 }
 * { box-sizing: border-box; }
@@ -207,3 +210,51 @@ select { border: 1px solid var(--line); background: var(--panel); border-radius:
 .save-state::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--muted); }
 .save-state[data-state="saved"]::before { background: #2f9e44; }
 .save-state[data-state="unsaved"]::before, .save-state[data-state="new"]::before { background: var(--warn); }
+
+/* Problems (src/ui/problems.js, docs/design/problems-and-diagnostics.md) */
+.badge.alert { background: var(--alert); color: var(--alert-ink); font-weight: 600; }
+.bell { position: relative; color: var(--muted); display: inline-grid; place-items: center; }
+.bell:hover { color: var(--ink); }
+.bell .badge { position: absolute; top: -5px; right: -7px; font-size: 10px; line-height: 16px; min-width: 16px; padding: 0 4px; }
+.problem-notice { position: absolute; left: 50%; bottom: 64px; transform: translateX(-50%); z-index: 5; display: flex; align-items: center; gap: 6px;
+  max-width: calc(100% - 32px); padding: 6px 6px 6px 12px; border-radius: 8px; background: var(--ink); color: var(--bg); box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25); white-space: nowrap; }
+.problem-notice[hidden] { display: none; }
+.problem-notice [data-text] { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.problem-notice button { border: 0; background: none; color: inherit; font-weight: 600; padding: 3px 8px; }
+.problem-notice button:hover { background: color-mix(in srgb, var(--bg) 18%, transparent); }
+.problem-notice .warn-mark { font-weight: 700; }
+.tab-panel.problems { display: flex; flex-direction: column; padding: 0; }
+.tab-panel.problems[hidden] { display: none; }
+.problems-list { list-style: none; margin: 0; padding: 0 12px; flex: 1; overflow: auto; }
+.problems-list .empty { padding: 12px 0; }
+.problem { border-bottom: 1px solid var(--line); padding: 4px 0 6px; }
+.problem-row { display: grid; grid-template-columns: auto auto 1fr auto; gap: 8px; align-items: baseline; width: 100%; text-align: start; border: 0; background: none; padding: 4px 0; border-radius: 4px; }
+.problem-row:disabled { cursor: default; opacity: 1; }
+.problem-row .when { color: var(--muted); font: 11px ui-monospace, SFMono-Regular, Menlo, monospace; font-variant-numeric: tabular-nums; }
+.problem-row .source { color: var(--muted); font: 10.5px ui-monospace, SFMono-Regular, Menlo, monospace; border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
+.problem.error .message { color: var(--alert); }
+.problem-row .repeats { color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.problem .trace { margin: 4px 0; background: var(--bg); border-radius: 6px; padding: 6px 8px; font: 11px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; word-break: break-word; color: var(--muted); }
+.problem .link-btn { margin-left: 2px; }
+#problems-hidden { padding: 0 12px; }
+#problems-hidden:empty { display: none; }
+.problems-foot { display: flex; gap: 6px; padding: 8px 12px; border-top: 1px solid var(--line); }
+.problems-foot .spacer { flex: 1; }
+.report-dialog { width: min(820px, calc(100vw - 32px)); max-height: calc(100vh - 48px); padding: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--ink); box-shadow: 0 16px 48px rgba(0, 0, 0, 0.35); }
+.report-dialog::backdrop { background: rgba(0, 0, 0, 0.4); }
+.report-dialog form { display: grid; grid-template-rows: auto 1fr auto; max-height: calc(100vh - 50px); }
+.report-dialog header, .report-dialog footer { display: flex; align-items: center; gap: 8px; padding: 10px 14px; }
+.report-dialog header { justify-content: space-between; border-bottom: 1px solid var(--line); }
+.report-dialog header h2 { font-size: 14px; margin: 0; }
+.report-dialog footer { border-top: 1px solid var(--line); justify-content: flex-end; flex-wrap: wrap; }
+.report-dialog footer .muted { margin-right: auto; }
+.report-body { display: grid; grid-template-columns: minmax(0, 300px) minmax(0, 1fr); min-height: 0; overflow: hidden; }
+.report-fields { padding: 12px 14px; display: grid; gap: 10px; align-content: start; border-right: 1px solid var(--line); overflow: auto; }
+.report-fields > label { display: grid; gap: 3px; color: var(--muted); }
+.report-fields input:not([type]), .report-fields textarea { width: 100%; border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; background: var(--bg); color: var(--ink); resize: vertical; }
+.report-fields fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: 4px; }
+.report-fields legend { color: var(--muted); padding: 0; margin-bottom: 2px; }
+.report-fields fieldset label { display: flex; gap: 8px; align-items: center; }
+.report-preview { padding: 10px 12px; display: grid; grid-template-rows: auto 1fr; gap: 8px; min-height: 0; }
+.report-preview .out { max-height: none; height: min(52vh, 460px); margin: 0; }
+@media (max-width: 720px) { .report-body { grid-template-columns: 1fr; overflow: auto; } .report-fields { border-right: 0; } }

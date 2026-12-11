@@ -8,6 +8,6 @@ self.onmessage = (event) => {
   try {
     self.postMessage({ id, ok: true, result: handleTask(task) });
   } catch (err) {
-    self.postMessage({ id, ok: false, error: { message: err.message, name: err.name } });
+    self.postMessage({ id, ok: false, error: { message: err.message, name: err.name, stack: err.stack } });
   }
 };

@@ -16,7 +16,8 @@ export const TOOL_LINE_CHARS = 140;
  * static previews do (they have no gateway).
  */
 /** onSubmit(text): the person sent a message or a command (the decision cards shrink to links then). */
-export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl = globalThis.fetch, transport, status, onSubmit = () => {} }) {
+/** diagnostics: the problems buffer (src/diag/capture.js); failed calls, chat errors and an unreachable gateway go there. */
+export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl = globalThis.fetch, transport, status, onSubmit = () => {}, diagnostics = null }) {
   const log = root.querySelector('[data-chat-log]');
   const form = root.querySelector('form');
   const input = root.querySelector('textarea');
@@ -63,10 +64,20 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
         reply.raw += ev.text;
         renderInto(reply, reply.raw);
       }
-      else if (ev.type === 'tool') { reply = null; toolLine(ev); }
+      else if (ev.type === 'tool') {
+        reply = null; toolLine(ev);
+        const at = diagnostics?.chat.tool(ev);
+        if (ev.isError) diagnostics?.record({ source: 'tool', message: ev.result, cli: ev.cli ?? ev.name, ...at });
+      }
       else if (ev.type === 'step') { reply = null; line(`step${ev.status === 'failed' ? ' failed' : ''}`, ev.label); }
-      else if (ev.type === 'refusal' || ev.type === 'error') { reply = null; line('error', ev.message); }
-      else if (ev.type === 'complete') reply = null;
+      else if (ev.type === 'refusal' || ev.type === 'error') {
+        reply = null; line('error', ev.message);
+        diagnostics?.chat.error(ev.message);
+        // Stop is the person's own act, and a refusal is the model's answer: neither is a fault.
+        if (ev.type === 'refusal') diagnostics?.record({ source: 'gateway', level: 'warn', message: ev.message });
+        else if (ev.code !== 'stopped') diagnostics?.record({ source: 'gateway', message: ev.message, stack: ev.stack });
+      }
+      else if (ev.type === 'complete') { if (reply) diagnostics?.chat.reply(reply.raw); reply = null; }
     },
   });
 
@@ -76,9 +87,18 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
     input.value = '';
     onSubmit(text);
     line('user', text);
+    diagnostics?.chat.user(text);
     if (/^[/>]/.test(text)) {
-      try { const r = await runCommand(session, text); line('tool', JSON.stringify(r, null, 2)); }
-      catch (err) { line('error', err.message); }
+      const cli = text.replace(/^[/>]\s*/, '');
+      try {
+        const r = await runCommand(session, text);
+        line('tool', JSON.stringify(r, null, 2));
+        diagnostics?.chat.tool({ cli, isError: false });
+      } catch (err) {
+        line('error', err.message);
+        const at = diagnostics?.chat.tool({ cli, isError: true, result: err.message });
+        diagnostics?.record({ source: 'tool', message: err.message, cli, ...at });
+      }
       return;
     }
     root.classList.add('busy');
@@ -94,7 +114,10 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
     mode.textContent = s.label ? `${s.label} · ${text}` : text;
   };
   if (status) showMode(status);
-  else fetchImpl(statusUrl).then((r) => r.json()).then(showMode).catch(() => { mode.textContent = 'gateway offline: commands only'; });
+  else fetchImpl(statusUrl).then((r) => r.json()).then(showMode).catch((err) => {
+    mode.textContent = 'gateway offline: commands only';
+    diagnostics?.record({ source: 'gateway', level: 'warn', message: `The model gateway is not reachable (${err?.message ?? err}): the chat runs commands only.` });
+  });
 
   return chat;
 }
