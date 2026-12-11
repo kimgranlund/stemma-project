@@ -1,0 +1,126 @@
+// The problem report, stemma.report/1 (docs/design/problems-and-diagnostics.md):
+// what the report form previews and copies, what Export all saves, and what
+// the GitHub link carries. Pure: the page passes in what it knows.
+
+import { redactOutline, redactResult, redactText, redactValue } from './redact.js';
+
+export const SCHEMA_ID = 'stemma.report/1';
+export const ISSUE_REPO = 'kimgranlund/stemma-project';
+export const MAX_URL = 8000; // GitHub answers 414 to an over-long URL; the limit is not documented, so this is a safe guess
+export const MAX_OPS = 50;
+export const GROUPS = ['chat', 'ops', 'errors', 'env'];
+
+const iso = (t) => new Date(t).toISOString();
+
+/** A title from the errors: the newest error's message, with the count of the rest. */
+export function defaultTitle(entries) {
+  const errs = entries.filter((e) => e.level === 'error');
+  if (!errs.length) return entries.length ? 'Warnings in Stemma' : 'A problem in Stemma';
+  const top = errs[errs.length - 1];
+  const total = errs.reduce((n, e) => n + e.count, 0);
+  const msg = top.message.split('\n')[0].slice(0, 90);
+  return total > 1 ? `${msg} (and ${total - 1} more)` : msg;
+}
+
+/**
+ * One session log entry (session.state.log) as a command line. Gestures and
+ * edits replay through "edit [steps] -- why"; the others keep what the log has.
+ */
+export function logLine(e) {
+  const cut = (s) => (s.length > 2000 ? `${s.slice(0, 2000)}…[cut]` : s);
+  switch (e.tool) {
+    case 'gesture': return cut(`edit ${JSON.stringify(e.steps)} -- ${e.label ?? 'gesture'}`);
+    case 'edit': return cut(`${e.direct ? 'edit' : 'propose'} ${JSON.stringify(e.steps)}${e.why ? ` -- ${e.why}` : ''}`);
+    case 'find': return `find ${e.selector}`;
+    case 'draw': return `draw ${e.glyph}${e.skeleton === 'given' ? " --skeleton '…'" : ''}`;
+    case 'apply': return `apply ${e.treatment}`;
+    case 'export': return `export ${e.format}`;
+    default: return `# ${e.tool}${e.proposal ? ` ${e.proposal}` : ''}${e.rejected ? ' rejected' : e.accepted ? ' accepted' : ''}`;
+  }
+}
+
+/**
+ * Build a report. include: which groups ({ chat, ops, errors, env }, all on by
+ * default); only: entry ids to keep (Report just this). Every group is redacted
+ * here as well as at capture: the chat and the ops never pass through record().
+ * outlines: keep point data in edit inputs (the chat's calls, the script, the
+ * ops) so the script replays exactly; off by default. Never in the issue text.
+ */
+export function buildReport({ entries = [], turns = [], script = '', log = [], env = null, context = null, app = null,
+  include = {}, only = null, title, expected = '', now = Date.now(), kind = 'report', outlines = false } = {}) {
+  const inc = Object.fromEntries(GROUPS.map((g) => [g, include[g] !== false]));
+  const cmd = outlines ? redactText : redactOutline;
+  const picked = only ? entries.filter((e) => only.includes(e.id)) : entries;
+  const r = { schema: SCHEMA_ID, kind, createdAt: iso(now), title: redactText(title || defaultTitle(picked)) };
+  if (expected) r.expected = redactText(expected);
+  if (inc.env) {
+    if (app) r.app = redactValue(app);
+    if (env) r.env = redactValue(env);
+    if (context) r.context = redactValue(context);
+  }
+  if (inc.chat) {
+    r.chat = { turns: turns.map((t) => ({
+      at: iso(t.at), user: redactText(t.user ?? ''),
+      calls: (t.calls ?? []).map((c) => (c.ok ? { cli: cmd(c.cli), ok: true } : { cli: cmd(c.cli), ok: false, error: redactResult(c.error ?? '') })),
+      ...(t.reply ? { reply: redactText(t.reply) } : {}), ...(t.error ? { error: redactText(t.error) } : {}),
+    })) };
+    r.script = cmd(script);
+  }
+  if (inc.ops) r.ops = log.slice(-MAX_OPS).map((e) => cmd(logLine(e)));
+  if (inc.errors) r.errors = picked.map((e) => ({
+    id: e.id, at: iso(e.first), ...(e.count > 1 ? { last: iso(e.last), repeats: e.count } : {}),
+    source: e.source, level: e.level, message: redactResult(e.message),
+    ...(e.cli ? { cli: cmd(e.cli) } : {}), ...(e.turn != null ? { turn: e.turn, call: e.call } : {}),
+    ...(e.stack ? { stack: e.stack.map(redactText) } : {}), ...(e.detail ? { detail: redactResult(e.detail) } : {}),
+  }));
+  r.redacted = ['API key', 'outline coordinates in tool results and errors', 'file paths on disk'];
+  if (!outlines) r.redacted.push('outline coordinates in edit inputs (the script does not replay exactly)');
+  return r;
+}
+
+/** The report as the body of a GitHub issue, in Markdown. Outline points are always reduced here: an issue can be public. */
+export function issueText(r, { maxErrors = Infinity, withScript = true, maxExpected = Infinity } = {}) {
+  const L = [];
+  L.push('### What happened', redactOutline(r.title), '');
+  if (r.expected) L.push('### Expected', redactOutline(r.expected.length > maxExpected ? `${r.expected.slice(0, maxExpected)}…` : r.expected), '');
+  if (withScript && r.script) L.push('### Steps (the chat\'s tool calls; points reduced to counts)', '```', redactOutline(r.script), '```', '');
+  if (r.errors?.length) {
+    const shown = r.errors.slice(-maxErrors);
+    L.push('### Errors', ...shown.map((e) => `- ${e.at.slice(11, 19)} \`${e.source}\` ${redactOutline(e.message.split('\n')[0])}${e.repeats ? ` (×${e.repeats})` : ''}`));
+    if (shown.length < r.errors.length) L.push(`- …and ${r.errors.length - shown.length} earlier`);
+    L.push('');
+  }
+  if (r.env) L.push('### Environment', [r.app?.version && `Stemma ${r.app.version}`, r.env.browser, r.env.theme, r.env.window, r.context && `${r.context.glyph}/${r.context.master}`].filter(Boolean).join(' · '), '');
+  L.push('<details><summary>stemma.report JSON</summary>', '', 'Paste the JSON copied from Stemma here.', '', '</details>');
+  return L.join('\n');
+}
+
+/**
+ * A prefilled github.com new-issue link, no token needed. The body shrinks
+ * (older errors, then the script, then what was expected) until the whole URL
+ * fits under max; the full JSON is pasted by hand.
+ */
+export function issueUrl(r, { repo = ISSUE_REPO, max = MAX_URL, labels = 'report' } = {}) {
+  const make = (body) => `https://github.com/${repo}/issues/new?${new URLSearchParams({ title: redactOutline(r.title).slice(0, 200), labels, body })}`;
+  const tries = [{}];
+  for (const n of [20, 10, 5, 2, 0]) tries.push({ maxErrors: n });
+  tries.push({ maxErrors: 0, withScript: false });
+  for (const n of [2000, 500, 100, 0]) tries.push({ maxErrors: 0, withScript: false, maxExpected: n });
+  for (const opts of tries) {
+    const url = make(issueText(r, opts));
+    if (url.length <= max) return url;
+  }
+  return make('The report is too long for a link. Paste the JSON copied from Stemma here.');
+}
+
+/** stemma-diagnostics-YYYY-MM-DD-HHMM.json, in local time. */
+export function exportFileName(date = new Date()) {
+  const p = (n) => String(n).padStart(2, '0');
+  return `stemma-diagnostics-${date.getFullYear()}-${p(date.getMonth() + 1)}-${p(date.getDate())}-${p(date.getHours())}${p(date.getMinutes())}.json`;
+}
+
+/** The notice's one line for a run of new errors. */
+export function noticeText(newErrors, { latest, seconds } = {}) {
+  if (newErrors <= 1) return latest ? latest.split('\n')[0].slice(0, 120) : 'Something failed';
+  return seconds ? `${newErrors} errors in ${seconds} s` : `${newErrors} errors`;
+}

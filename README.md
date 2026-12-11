@@ -30,9 +30,13 @@ npm run kb-coverage   # which operations link to the prototype's sourced ontolog
 
 ![Stemma's screen: the rail and the Glyphs pane on the left, the n on the canvas with the master axis below it, and the chat on the right with a decision card](docs/screen.png)
 
-The layout Kim chose in the screens exploration (11 December 2026). The **header** carries the file menu under the Stemma name (Save, Open, Export), the font's name, a Saved dot, and Undo and Redo. The **rail** on the left opens one pane at a time: Glyphs, Layers (masters, paths, live treatments), Selection (the keys) and Find (the command line). The selection's numbers are pinned at the foot of that pane, with the same point in the other masters; type a coordinate to move it. The **master axis** floats at the bottom of the canvas. The **right pane** has three tabs: Chat, Decisions (open proposals and exports, with a count) and Changes (the undo steps, the chat's tool calls as a script, and the step log). Both panes resize from their inner edge, and the layout is remembered.
+The layout Kim chose in the screens exploration (11 December 2026). The **header** carries the file menu under the Stemma name (Save, Open, Export), the font's name, a Saved dot, the Problems bell, and Undo and Redo. The **rail** on the left opens one pane at a time: Glyphs, Layers (masters, paths, live treatments), Selection (the keys) and Find (the command line). The selection's numbers are pinned at the foot of that pane, with the same point in the other masters; type a coordinate to move it. The **master axis** floats at the bottom of the canvas. The **right pane** has four tabs: Chat, Decisions (open proposals and exports, with a count), Changes (the undo steps, the chat's tool calls as a script, and the step log) and Problems (below). Both panes resize from their inner edge, and the layout is remembered.
 
 A decision (a proposal or an export) arrives in the chat as a full card. Once you send anything else it shrinks to a one-line link, with an "1 open" chip above the input, and once answered it reads "Decided: …" with Undo. Scenes, split view, ⌘K, canvas threads and agent annotations come next; the spec, what is built and what is not are in [screen layout](docs/design/screen-layout.md).
+
+## Problems and diagnostics
+
+Every error lands in one place. A notice at the foot of the canvas says something failed, a bell in the header counts what you haven't seen, and the **Problems** tab lists every error from the page, the workers, the chat, the gateway and the canvas, with repeats merged (×38) and traces folded. **Report…** (also in the Stemma menu, and as "Report just this" on a row) opens a form with what you expected, what to include and a live JSON or issue-text preview, then copies the JSON or opens a prefilled GitHub issue. **Export all** saves the whole session as `stemma-diagnostics-….json` and copies it. That file is what to paste back to Claude. No report holds the API key or paths on your disk, and outline points become counts unless you tick **Include outlines (for exact replay)**, which keeps them in the JSON and the export but never in the GitHub issue. The report format is `stemma.report/1` (`src/diag/reportSchema.js`), and the details are in [problems and diagnostics](docs/design/problems-and-diagnostics.md). `scripts/problems-smoke.cjs` checks it all in Chromium in both themes.
 
 In the page, `window.stemma` exposes the agent surface: `await stemma.tools.find('all / all >> corner[concave][turnAngle>=80]')`, or `await stemma.run('edit insertNode segment=s7 at.arc=0.5')`.
 
@@ -49,6 +53,7 @@ src/
   draw/        letter skeletons, font measurement and the skeleton compiler behind draw
   select/      the selector language: parse, read back in plain English, evaluate
   workers/     snapshot (typed arrays, transferable), pool, worker entry, font-wide jobs
+  diag/        problems: the buffer, redaction, the stemma.report/1 report and its schema, page hooks
   skills/      chat skills: the built-in Markdown files, their generated registry, the parser and checker
   agent/       session (the 17 tools, direct edits, proposals, history), the CLI, the model's tool list and the chat loop
   canvas/      view, render layers, hit testing, Select tool

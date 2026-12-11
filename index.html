@@ -14,6 +14,10 @@
     <span id="file-controls" class="file-controls"></span>
     <span id="project-name" class="project-name" title="The open font"></span>
     <span class="spacer"></span>
+    <button id="problems-bell" type="button" class="icon-btn bell" title="Problems: errors from the page, the workers, the chat and the canvas" aria-label="Problems" aria-controls="panel-problems">
+      <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M8 1.5a1 1 0 0 1 1 1v.6a4.5 4.5 0 0 1 3.5 4.4v3l1.2 1.6a.5.5 0 0 1-.4.8H2.7a.5.5 0 0 1-.4-.8L3.5 10.5v-3A4.5 4.5 0 0 1 7 3.1v-.6a1 1 0 0 1 1-1zM6.3 14h3.4a1.7 1.7 0 0 1-3.4 0z" fill="currentColor"/></svg>
+      <span class="badge alert" hidden></span>
+    </button>
     <button id="undo" type="button" class="icon-btn" title="Undo (Cmd-Z)" aria-label="Undo">↶</button>
     <button id="redo" type="button" class="icon-btn" title="Redo (Cmd-Shift-Z)" aria-label="Redo">↷</button>
   </header>
@@ -63,6 +67,10 @@
     <section class="canvas-wrap" id="canvas-wrap">
       <svg id="stage" xmlns="http://www.w3.org/2000/svg" role="application" aria-label="Glyph editing canvas"></svg>
       <div id="status" class="status" aria-live="polite"></div>
+      <div id="problem-notice" class="problem-notice" role="status" hidden>
+        <span class="warn-mark" aria-hidden="true">⚠</span><span data-text></span>
+        <button type="button" data-act="view">View</button><button type="button" data-act="report">Report…</button><button type="button" data-act="dismiss" aria-label="Dismiss">✕</button>
+      </div>
       <div class="axis-bar" role="toolbar" aria-label="Masters">
         <span id="master-axis" class="segmented" role="group" aria-label="Master"></span>
         <label class="toggle" title="Opt-in: drags, nudges and node edits apply to every master at once"><input id="all-masters" type="checkbox"> All masters</label>
@@ -75,6 +83,7 @@
         <button type="button" role="tab" id="tab-chat" data-tab="chat" aria-controls="panel-chat" aria-selected="true">Chat <span class="badge dot" data-badge="chat" hidden></span></button>
         <button type="button" role="tab" id="tab-decisions" data-tab="decisions" aria-controls="panel-decisions" aria-selected="false" tabindex="-1">Decisions <span class="badge" data-badge="decisions" hidden></span></button>
         <button type="button" role="tab" id="tab-changes" data-tab="changes" aria-controls="panel-changes" aria-selected="false" tabindex="-1">Changes</button>
+        <button type="button" role="tab" id="tab-problems" data-tab="problems" aria-controls="panel-problems" aria-selected="false" tabindex="-1">Problems <span class="badge alert" data-badge="problems" hidden></span></button>
       </div>
       <section class="tab-panel chat" id="panel-chat" role="tabpanel" aria-labelledby="tab-chat">
         <div id="chat" class="chat-card">
@@ -108,8 +117,51 @@
         <p class="muted small">Canvas gestures and agent edits produce the same { op, args } steps.</p>
         <pre id="log" class="out small"></pre>
       </section>
+      <section class="tab-panel problems" id="panel-problems" role="tabpanel" aria-labelledby="tab-problems" hidden>
+        <ol id="problems-list" class="problems-list" reversed></ol>
+        <p id="problems-hidden" class="muted small"></p>
+        <div class="problems-foot">
+          <button type="button" class="primary" data-act="report">Report…</button>
+          <button type="button" data-act="export" title="Save the whole session as one JSON file, and copy it">Export all</button>
+          <span class="spacer"></span>
+          <button type="button" data-act="clear" title="Hide these from the list; Export all still has them">Clear list</button>
+        </div>
+      </section>
     </aside>
   </main>
+  <dialog id="report-dialog" class="report-dialog" aria-labelledby="report-title">
+    <form method="dialog">
+      <header><h2 id="report-title">Report a problem</h2><button type="button" class="icon-btn" data-act="close" aria-label="Close">✕</button></header>
+      <div class="report-body">
+        <div class="report-fields">
+          <label>Title <input name="title" autocomplete="off"></label>
+          <label>What did you expect? <textarea name="expected" rows="3" placeholder="For example: k, i and m drawn side by side"></textarea></label>
+          <fieldset>
+            <legend>Include</legend>
+            <label><input type="checkbox" name="inc-chat" checked> Chat transcript and script</label>
+            <label><input type="checkbox" name="inc-ops" checked> Last 50 operations</label>
+            <label><input type="checkbox" name="inc-errors" checked> Errors and traces <span class="muted" data-errors-count></span></label>
+            <label><input type="checkbox" name="inc-env" checked> Environment</label>
+            <label><input type="checkbox" name="inc-outlines"> Include outlines (for exact replay) <span class="muted">in the JSON and Export all, never in the GitHub issue</span></label>
+          </fieldset>
+          <p class="muted small" data-only-note hidden>Only the problem you picked is included.</p>
+          <p class="muted small">The API key and file paths on your disk are never included. Outline points become counts unless you include outlines.</p>
+        </div>
+        <div class="report-preview">
+          <div class="segmented" role="group" aria-label="Preview as">
+            <button type="button" data-view="json" aria-pressed="true">JSON</button><button type="button" data-view="issue" aria-pressed="false">Issue text</button>
+          </div>
+          <pre data-preview class="out" tabindex="0" aria-label="Report preview"></pre>
+        </div>
+      </div>
+      <footer>
+        <span class="muted small">Open GitHub issue fills in the issue and copies the full JSON to paste in. No token needed.</span>
+        <button type="button" data-act="copy-json">Copy JSON</button>
+        <button type="button" data-act="copy-issue">Copy issue text</button>
+        <button type="button" class="primary" data-act="issue">Open GitHub issue</button>
+      </footer>
+    </form>
+  </dialog>
   <script type="module" src="src/app.js"></script>
 </body>
 </html>
