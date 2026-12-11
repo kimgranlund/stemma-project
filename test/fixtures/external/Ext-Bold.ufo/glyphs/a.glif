@@ -1,0 +1,27 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<glyph name="a" format="2">
+  <advance width="540"/>
+  <unicode hex="0061"/>
+  <guideline x="10" name="g"/>
+  <anchor x="250" y="500" name="top"/>
+  <outline>
+    <contour>
+      <point x="100" y="0" type="line"/>
+      <point x="240" y="0" type="line"/>
+      <point x="290" y="100"/>
+      <point x="290" y="200"/>
+      <point x="240" y="300" type="curve"/>
+      <point x="100" y="300" type="line"/>
+    </contour>
+    <contour>
+      <point x="50" y="400" type="move"/>
+      <point x="60" y="420" type="line"/>
+    </contour>
+  </outline>
+  <lib>
+    <dict>
+      <key>org.example.glyph</key>
+      <integer>7</integer>
+    </dict>
+  </lib>
+</glyph>

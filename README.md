@@ -10,9 +10,9 @@ No build step and no dependencies. You need Node 22 or later.
 
 ```sh
 npm start          # http://localhost:5173
-npm test           # 118 unit tests (node:test)
+npm test           # 148 unit tests (node:test)
 npm run validate   # vocabulary checks
-npm run eval       # 69 geometric eval cases (evals/geometric.json)
+npm run eval       # 72 geometric eval cases (evals/geometric.json)
 npm run check      # all three
 ```
 
@@ -34,6 +34,7 @@ src/
   workers/     snapshot (typed arrays, transferable), pool, worker entry, font-wide jobs
   agent/       session (the 12 tools, direct edits, proposals, history) and the CLI
   canvas/      view, render layers, hit testing, Select tool
+  store/       save and load: UFO 3 + designspace, the .stemma project folder, zip, OPFS store worker
   data/        a two-master test font (n, o, v in Light and Bold)
 ```
 
@@ -46,7 +47,7 @@ src/
 - **Keyed redraws.** The canvas keeps one SVG element per contour, handle line and point, keyed by id, and writes an attribute only when its value changed. Screen layers sit under one pan transform. On a 500-node glyph in headless Chromium, a 20-node drag preview renders in about 1.6 ms (142 DOM writes) and a pan in about 1.5 ms (5 writes), down from 7 to 9 ms.
 - **Masters.** Structural edits always run in every master. Moves stay in the current master unless the **All masters** toggle is on (`masters all` in the CLI, `--all-masters` on one edit).
 - **Font settings.** `font.settings` follows the `.stemma` project folder draft: `font.rounding {enabled, grid}` (on, grid 1: committed coordinates are rounded), `font.sharpCornerTurn` (85), `font.moveInAllMasters` (off), `agent.reviewThreshold.glyphs` (20) and `agent.alwaysPropose` (`removeOverlap` and `export`; delete and decompose stay direct with undo).
-- **Evals.** `evals/geometric.json` holds 69 requests, each with the reference calls that carry it out and assertions on the result and on the font afterwards. The assertions check geometry, not call text, so an agent's own translation of a request can be graded against the same case. A negative-control test confirms wrong calls fail them.
+- **Evals.** `evals/geometric.json` holds 72 requests, each with the reference calls that carry it out and assertions on the result and on the font afterwards. The assertions check geometry, not call text, so an agent's own translation of a request can be graded against the same case. A negative-control test confirms wrong calls fail them.
 
 ## Ink traps and the ink outline
 
@@ -62,17 +63,41 @@ src/
 
 CLI: `apply inkTrap $c1 --depth 0.5stem --shape round`, `apply ink traps`, `apply inkTrap 'all / all >> corner[concave][turnAngle>=80]' --bake`.
 
+## Saving and opening
+
+A project is a `.stemma` folder with the UFO masters inside it, laid out as [the .stemma project folder](docs/design/stemma-project-folder.md) design describes:
+
+```
+Atlas.stemma/
+  stemma.json                 manifest: format 1.0, project id (ULID), where the designspace is
+  sources/Atlas.designspace   always written, even for one master
+  sources/Atlas-Light.ufo/    one UFO 3 per master; builds with fontmake on its own
+  settings/font.json, agent.json, treatments.json
+  history/index.jsonl         one line per change (committed to git)
+  history/sessions/*.jsonl    full detail per session, dropped after 90 days
+  cache/                      disposable: save journal, linked-folder hashes; never zipped or committed
+  .gitignore                  cache/
+```
+
+- **The UFO stays clean.** Point and contour identifiers are the stable ids (`p1`, `n7`, `h5`); Stemma adds only `com.stemma.*` glyph lib keys: `glyphId`, `category`, `case` and `anatomy` in the default master, and in every master `treatments` (that layer's live treatment stack, so ink traps stay live after a reload) and `nodeTypes` (tangent and G2 nodes, which UFO's smooth flag cannot say) and `com.stemma.masterId` in each UFO's lib. Components, anchors, guidelines, background layers, quadratic curves, axis maps, instances and every lib or fontinfo key Stemma does not model are kept and written back unchanged. A UFO opened without identifiers gets them in point order, so compatible masters match.
+- **Offline first.** Every project's working copy lives in the browser's Origin Private File System, written only by the store worker (`src/store/storeWorker.js`) with `createSyncAccessHandle()`. A save writes each changed file as a temp file and renames it, with `cache/journal.jsonl` recording the batch; an interrupted save is finished or rolled back on the next open. Unchanged files are not rewritten, so git diffs stay small.
+- **In the page.** **Save** (Cmd-S) saves to the browser. **Projects** lists what is saved there. **Open folder** opens a `.stemma` folder, a designspace folder or loose UFOs (a plain UFO folder is copied into a new project). **Open zip** and **Download zip** move a project as one `.stemma.zip`. In Chrome and Edge, **Link folder** (or opening a `.stemma` folder) keeps a folder on disk in sync on every save; a file changed on disk since the last sync is never overwritten and is reported instead.
+- `window.stemma.files.store` exposes the store: `save`, `load`, `list`, `exportZip`, `importZip`, `importFiles`, `syncLinked`.
+
+`test/fixtures/external` holds UFOs written by fontTools (`scripts/make-ufo-fixture.py`) that the tests open and save back. To check output with fontTools by hand: save the sample font, download the zip, unzip it, and run `fontmake -m sources/*.designspace -o variable`.
+
 ## Corner angles
 
 `turnAngle` is the size of the turn (0 to 180°), `signedTurn` keeps its sign (-180 to 180°, positive bends toward the ink) and `cornerAngle` is the opening (180 minus the turn). `[concave]` or `[convex]` carries the side. "Sharp corners 80° or more" means corners turning at least 80°: a number in the request is a parameter, never a fixed value. With no number, `[sharp]` and "sharp corners" use the font's `sharpCornerTurn`, which defaults to a turn of 85°. `[acute corner]` is the strict geometric term, an opening under 85°; acute, right-angle (85° to 95°) and obtuse corners do not overlap.
 
 ## Design docs
 
-The four design documents behind this prototype are in `docs/design/`, each with the decisions Kim made on 11 December 2026: the [Glyphs study](docs/design/glyphs-study.md), the [Bezier editor spec](docs/design/bezier-editor-spec.md), the [lexicon, taxonomy and ontology](docs/design/lexicon-taxonomy-ontology.md) and the [agent tool API](docs/design/agent-tool-api.md).
+The five design documents behind this prototype are in `docs/design/`, each with the decisions Kim made on 11 December 2026: the [Glyphs study](docs/design/glyphs-study.md), the [Bezier editor spec](docs/design/bezier-editor-spec.md), the [lexicon, taxonomy and ontology](docs/design/lexicon-taxonomy-ontology.md), the [agent tool API](docs/design/agent-tool-api.md) and [the .stemma project folder](docs/design/stemma-project-folder.md).
 
 ## Not in this prototype yet
 
 - L2 treatments other than inkTrap (roundCorner, chamfer, serif) and code mode (`script`) return an error that says so.
 - The ink-outline worker job (`inkOutlineInPool`) exists but `apply` still computes ink outlines on the main thread.
-- The knife `cut` operation, components, anchors and kerning.
-- UFO and `.stemma` project files, offline storage in OPFS, the boolean and curve-fitting interface, live treatments, and multiple masters beyond the two-master test font. These are decided and come next.
+- The knife `cut` operation, and editing components, anchors and kerning (they are kept when a UFO is opened and saved, not edited or drawn).
+- In the `.stemma` folder: checkpoints and `objects/`, saved proposals, recipes, the project eval set, JSON Schemas (`$schema`), the full open check, and remembering a linked folder across page reloads (the folder is picked again after a reload). `.glyphs` import and export. Save and open have no CLI command yet.
+- The boolean and curve-fitting interface, and multiple masters beyond the two-master test font. These are decided and come next.

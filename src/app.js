@@ -12,6 +12,7 @@ import { createSelectTool } from './canvas/selectTool.js';
 import { bboxOf } from './core/geometry.js';
 import { findPoint, masterById } from './core/model.js';
 import { measureLayer } from './measure/index.js';
+import { mountFileControls } from './store/ui.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -228,6 +229,12 @@ $('undo').onclick = () => session.tools.history('undo');
 $('redo').onclick = () => session.tools.history('redo');
 window.addEventListener('resize', requestRender);
 
+const files = mountFileControls({
+  session, el: $('file-controls'),
+  onStatus(msg) { statusMsg = msg; updateStatus(); },
+  onOpened() { fillPickers(); renderInfo(); renderProposals(); renderLog(); requestAnimationFrame(fit); },
+});
+
 fillPickers();
 setupCli();
 renderInfo();
@@ -235,7 +242,7 @@ renderLog();
 requestAnimationFrame(fit);
 
 // Expose the agent surface for the console and for tests: stemma.tools.find(...), stemma.run('find ...').
-window.stemma = { session, tools: session.tools, run: (line) => runCommand(session, line), view, pool, frames };
+window.stemma = { session, tools: session.tools, run: (line) => runCommand(session, line), view, pool, frames, files };
 
 function round(n) { return Math.round(n * 100) / 100; }
 function esc(s) { return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }

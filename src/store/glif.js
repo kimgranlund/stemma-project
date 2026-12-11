@@ -1,0 +1,207 @@
+// .glif (UFO 3 glyph format 2) <-> one Stemma layer.
+//
+// Mapping:
+//   <contour identifier="p1">        Path { id: 'p1', closed }
+//   <point type="line|curve|qcurve"> node; nodeType from smooth="yes" or the com.stemma.nodeTypes lib map
+//   <point> with no type (offcurve)   handle
+//   type="move"                       first node of an open path
+// Point and contour identifiers are the Bezier spec's stable ids (n7, h5, p1).
+// A glif read without them, or with ids from another tool, gets new ones in
+// point order, so compatible masters get matching ids.
+//
+// Anything the model does not hold yet (components, anchors, guidelines,
+// image, note, unknown lib keys) is kept as source text or plain data on the
+// layer and written back unchanged.
+
+import { parseXML, elements, firstElement, sourceOf, attrString, formatNumber } from './xml.js';
+import { fromElement, toPlistLines } from './plist.js';
+
+/** Glyph lib keys Stemma owns. Glyph-level keys are written to the default master's .glif only. */
+export const LIB = {
+  glyphId: 'com.stemma.glyphId',
+  anatomy: 'com.stemma.anatomy',
+  treatments: 'com.stemma.treatments', // per layer: the live treatment stack, [{ id, type, target, params }]
+  category: 'com.stemma.category',
+  subCategory: 'com.stemma.subCategory',
+  case: 'com.stemma.case',
+  nodeTypes: 'com.stemma.nodeTypes', // per layer: { n7: 'tangent' } for node types UFO's smooth flag cannot say
+};
+const GLYPH_KEYS = { [LIB.glyphId]: 'id', [LIB.anatomy]: 'anatomy', [LIB.category]: 'category', [LIB.subCategory]: 'subCategory', [LIB.case]: 'case' };
+
+const NODE_TYPES = new Set(['move', 'line', 'curve', 'qcurve']);
+const ID_RE = { node: /^n(\d+)$/, handle: /^h(\d+)$/, path: /^p(\d+)$/ };
+
+/**
+ * Parse a .glif. Returns { name, unicodes, glyphFields, layer } where glyphFields
+ * holds the glyph-level values found in this glif's lib (id, anatomy, ...).
+ */
+export function readGlif(text, masterId) {
+  const root = parseXML(text);
+  if (root.name !== 'glyph') throw new Error(`glif: root is <${root.name}>, expected <glyph>`);
+  const name = root.attrs.name;
+  const advance = firstElement(root, 'advance');
+  const unicodes = elements(root, 'unicode').map((u) => parseInt(u.attrs.hex, 16));
+  const libEl = firstElement(root, 'lib');
+  const lib = libEl && elements(libEl)[0] ? fromElement(elements(libEl)[0]) : {};
+
+  const glyphFields = {};
+  const extraLib = {};
+  let nodeTypes = {};
+  let treatmentStack = null;
+  for (const [k, v] of Object.entries(lib)) {
+    if (k in GLYPH_KEYS) glyphFields[GLYPH_KEYS[k]] = v;
+    else if (k === LIB.nodeTypes) nodeTypes = v;
+    else if (k === LIB.treatments) treatmentStack = v;
+    else extraLib[k] = v;
+  }
+
+  const layer = { glyph: name, masterId, width: Number(advance?.attrs.width ?? 0), paths: [], seq: 0 };
+  if (advance?.attrs.height != null) layer.height = Number(advance.attrs.height);
+  const extra = { top: [], outline: [] };
+  for (const el of elements(root)) {
+    if (['advance', 'unicode', 'outline', 'lib'].includes(el.name)) continue;
+    extra.top.push(sourceOf(text, el));
+  }
+
+  // First pass: read contours, keep ids that already follow the spec, remember which need one.
+  const pending = [];
+  const used = new Set();
+  let max = 0;
+  const claim = (id, kind) => {
+    const m = id && ID_RE[kind].exec(id);
+    if (!m || used.has(id)) return null;
+    used.add(id);
+    max = Math.max(max, Number(m[1]));
+    return id;
+  };
+  const outline = firstElement(root, 'outline');
+  for (const el of outline ? elements(outline) : []) {
+    if (el.name !== 'contour') { extra.outline.push(sourceOf(text, el)); continue; }
+    const pts = elements(el, 'point');
+    const path = { id: claim(el.attrs.identifier, 'path'), closed: !(pts[0]?.attrs.type === 'move'), points: [] };
+    if (!path.id) pending.push([path, 'p']);
+    for (const pe of pts) {
+      const type = pe.attrs.type;
+      const isNode = NODE_TYPES.has(type);
+      const kind = isNode ? 'node' : 'handle';
+      const p = { id: claim(pe.attrs.identifier, kind), x: Number(pe.attrs.x), y: Number(pe.attrs.y), kind };
+      if (isNode) {
+        const id = p.id;
+        p.nodeType = (id && nodeTypes[id]) || (pe.attrs.smooth === 'yes' ? 'smooth' : 'corner');
+        if (type === 'qcurve') p.ufoType = 'qcurve';
+      }
+      if (pe.attrs.name != null) p.name = pe.attrs.name;
+      if (!p.id) pending.push([p, isNode ? 'n' : 'h']);
+      path.points.push(p);
+    }
+    layer.paths.push(path);
+  }
+  // Second pass: new ids in document order, after the highest id already used.
+  for (const [obj, prefix] of pending) {
+    obj.id = `${prefix}${++max}`;
+    if (prefix === 'n' && obj.nodeType === undefined) obj.nodeType = 'corner';
+  }
+  layer.seq = max;
+  for (const path of layer.paths) rotateToNode(path);
+
+  if (Array.isArray(treatmentStack) && treatmentStack.length) layer.treatments = treatmentStack;
+  if (Object.keys(extraLib).length) layer.lib = extraLib;
+  if (extra.top.length || extra.outline.length) layer.ufoExtra = extra;
+  return { name, unicodes, glyphFields, layer, assignedIds: pending.length };
+}
+
+/** Write one layer as a .glif. Glyph-level fields go in when isDefault is true. */
+export function writeGlif(glyph, layer, { isDefault = true } = {}) {
+  const out = ['<?xml version="1.0" encoding="UTF-8"?>', `<glyph${attrString({ name: glyph.name, format: '2' })}>`];
+  out.push(`\t<advance${attrString({ width: formatNumber(layer.width ?? 0), height: layer.height != null ? formatNumber(layer.height) : undefined })}/>`);
+  for (const u of glyph.unicodes ?? []) out.push(`\t<unicode hex="${u.toString(16).toUpperCase().padStart(4, '0')}"/>`);
+  for (const raw of layer.ufoExtra?.top ?? []) out.push('\t' + raw);
+
+  const contours = [];
+  const nodeTypes = {};
+  for (const path of layer.paths) {
+    contours.push(`\t\t<contour${attrString({ identifier: path.id })}>`);
+    const firstNode = path.points.findIndex((p) => p.kind === 'node');
+    let handlesBefore = 0;
+    path.points.forEach((p, i) => {
+      let type;
+      if (p.kind === 'handle') handlesBefore++;
+      else {
+        if (!path.closed && i === firstNode) type = 'move';
+        else if (p.ufoType === 'qcurve') type = 'qcurve';
+        else if (path.closed && i === firstNode) type = closingType(path, p);
+        else type = handlesBefore === 0 ? 'line' : handlesBefore === 1 ? 'qcurve' : 'curve';
+        handlesBefore = 0;
+        if (p.nodeType === 'tangent' || p.nodeType === 'g2') nodeTypes[p.id] = p.nodeType;
+      }
+      const smooth = p.kind === 'node' && p.nodeType && p.nodeType !== 'corner' ? 'yes' : undefined; // allowed on every on-curve type, move included
+      contours.push(`\t\t\t<point${attrString({ x: formatNumber(p.x), y: formatNumber(p.y), type, smooth, name: p.name, identifier: p.id })}/>`);
+    });
+    contours.push('\t\t</contour>');
+  }
+  const outlineExtra = layer.ufoExtra?.outline ?? [];
+  if (contours.length || outlineExtra.length) out.push('\t<outline>', ...contours, ...outlineExtra.map((r) => '\t\t' + r), '\t</outline>');
+
+  const lib = { ...(layer.lib ?? {}) };
+  if (isDefault) {
+    for (const [key, field] of Object.entries(GLYPH_KEYS)) if (glyph[field] !== undefined && glyph[field] !== null) lib[key] = glyph[field];
+  }
+  if (Object.keys(nodeTypes).length) lib[LIB.nodeTypes] = nodeTypes;
+  if (layer.treatments?.length) lib[LIB.treatments] = layer.treatments;
+  if (Object.keys(lib).length) out.push('\t<lib>', ...toPlistLines(sortKeys(lib), 2), '\t</lib>');
+  out.push('</glyph>', '');
+  return out.join('\n');
+}
+
+/** The UFO type of a closed path's first node: set by the handles at the end of the point list. */
+function closingType(path, node) {
+  let k = 0;
+  for (let j = path.points.length - 1; j >= 0 && path.points[j].kind === 'handle'; j--) k++;
+  if (node.ufoType === 'qcurve') return 'qcurve';
+  return k === 0 ? 'line' : k === 1 ? 'qcurve' : 'curve';
+}
+
+/** Rotate a closed path so it starts at a node; the leading off-curve points move to the end. */
+function rotateToNode(path) {
+  if (!path.closed || !path.points.length || path.points[0].kind === 'node') return;
+  const i = path.points.findIndex((p) => p.kind === 'node');
+  if (i > 0) path.points = path.points.slice(i).concat(path.points.slice(0, i));
+}
+
+function sortKeys(o) {
+  return Object.fromEntries(Object.keys(o).sort().map((k) => [k, o[k]]));
+}
+
+// ---------------------------------------------------------------- file names
+
+const ILLEGAL = new Set('"*+/:<>?[\\]|'.split(''));
+const RESERVED = new Set(['CON', 'PRN', 'AUX', 'CLOCK$', 'NUL', 'COM1', 'COM2', 'COM3', 'COM4', 'COM5', 'COM6', 'COM7', 'COM8', 'COM9', 'LPT1', 'LPT2', 'LPT3', 'LPT4', 'LPT5', 'LPT6', 'LPT7', 'LPT8', 'LPT9']);
+
+/**
+ * UFO 3's user name to file name convention: illegal characters become _,
+ * capitals get _ after them, a leading period becomes _, reserved names get a
+ * leading _, and a clash (compared lower case) gets a 15-digit counter.
+ * `taken` is a Set of lower-cased names already in use.
+ */
+export function glyphFileName(name, taken = new Set(), suffix = '.glif') {
+  let s = '';
+  for (const ch of name) {
+    if (ch.codePointAt(0) < 0x20 || ch.codePointAt(0) === 0x7f || ILLEGAL.has(ch)) s += '_';
+    else if (ch !== ch.toLowerCase()) s += ch + '_';
+    else s += ch;
+  }
+  if (s.startsWith('.')) s = '_' + s.slice(1);
+  s = s.split('.').map((part) => (RESERVED.has(part.toUpperCase()) ? '_' + part : part)).join('.');
+  const max = 255 - suffix.length;
+  s = s.slice(0, max);
+  let full = s + suffix;
+  if (taken.has(full.toLowerCase())) {
+    const base = s.slice(0, max - 15);
+    for (let k = 1; ; k++) {
+      full = base + String(k).padStart(15, '0') + suffix;
+      if (!taken.has(full.toLowerCase())) break;
+    }
+  }
+  taken.add(full.toLowerCase());
+  return full;
+}
