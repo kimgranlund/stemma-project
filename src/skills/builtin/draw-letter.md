@@ -26,6 +26,8 @@ overshoot and sidebearings, per master), then compiles a skeleton of centre line
 
 ## Rules
 
+- Use this skill only when the letter should come from the font's measurements. When the designer gives the shape
+  itself ("a rectangle from x 60 to 120"), the numbers are parameters: don't load this skill, use `edit` instead.
 - A drawn letter is a starting point built from straight and oval strokes: its joins are plain overlaps and it has no
   optical corrections. Say so if the designer asks how finished it is.
 - State only numbers the tools returned.

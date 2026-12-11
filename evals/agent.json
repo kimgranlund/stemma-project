@@ -1484,6 +1484,94 @@
      "target": "n19"
     }
    ]
+  },
+  {
+   "id": "skill-draw-letter-H",
+   "category": "glyph",
+   "glyph": "n",
+   "master": "Light",
+   "turns": [
+    "Draw the letter H."
+   ],
+   "touches": [
+    "H"
+   ],
+   "calls": [
+    "draw H"
+   ],
+   "expect": [
+    {
+     "glyph": "H",
+     "unicodes": [
+      72
+     ]
+    },
+    {
+     "ink": "H/Light",
+     "y": 200,
+     "widths": [
+      40,
+      40
+     ]
+    },
+    {
+     "ink": "H/Bold",
+     "y": 200,
+     "widths": [
+      110,
+      110
+     ]
+    },
+    {
+     "metrics": "H/Light",
+     "left": 80,
+     "right": 80
+    }
+   ]
+  },
+  {
+   "id": "skill-create-letter-K",
+   "category": "glyph",
+   "glyph": "n",
+   "master": "Light",
+   "turns": [
+    "Create the letter K."
+   ],
+   "touches": [
+    "K"
+   ],
+   "calls": [
+    "draw K"
+   ],
+   "expect": [
+    {
+     "glyph": "K",
+     "unicodes": [
+      75
+     ]
+    },
+    {
+     "compatible": true
+    },
+    {
+     "ink": "K/Light",
+     "y": 600,
+     "runs": 2,
+     "first": [
+      80,
+      120
+     ]
+    },
+    {
+     "ink": "K/Bold",
+     "y": 600,
+     "runs": 2,
+     "first": [
+      50,
+      160
+     ]
+    }
+   ]
   }
  ]
 }

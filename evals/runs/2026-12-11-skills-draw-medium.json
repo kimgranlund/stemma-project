@@ -1,0 +1,306 @@
+{
+ "run": "2026-12-11T23:00:12.337Z",
+ "model": "claude-opus-5-5",
+ "git": "2495a09",
+ "dirty": true,
+ "config": "22d7d67bd7dd",
+ "system": "b58fa17af091",
+ "casesFile": "evals/agent.json",
+ "cases": "2aed39a73056",
+ "effort": "medium",
+ "repeats": [
+  {
+   "repeat": 1,
+   "summary": {
+    "cases": 3,
+    "scored": 3,
+    "infraErrors": 0,
+    "passed": 3,
+    "byCategory": {
+     "glyph": [
+      3,
+      3
+     ]
+    },
+    "askedWhenVague": "0/0",
+    "askedWhenClear": 0,
+    "fallbacks": 0,
+    "toolCalls": 18,
+    "toolErrors": 2,
+    "modelCalls": 17,
+    "medianSeconds": 8.062,
+    "medianCost": 0.0566562,
+    "totalCost": 0.1706588,
+    "outputTokens": 2825
+   },
+   "records": [
+    {
+     "id": "glyph-draw-I",
+     "category": "glyph",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 8,
+     "toolErrors": 2,
+     "modelCalls": 7,
+     "usage": {
+      "input_tokens": 16,
+      "cache_creation_input_tokens": 2614,
+      "cache_read_input_tokens": 48883,
+      "output_tokens": 1529
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "I created **I** (U+0049). In both Light and Bold it has one rectangle stem from x 60 to x 120 (60 units wide), running from the baseline at y 0 to the cap height at y 700. There were no warnings, and the canvas now shows I.\n\nHow I got the cap height: I didn't have a tool that reads the stored cap height directly. So I ran a trial draw of the letter as a proposal, which measured the cap height as 700 in both masters. I then rejected that proposal, because draw would have set its own stem width and sidebearings instead of your exact coordinates. The font has no capitals yet, so draw said it was measuring capitals on the lowercase. If your cap height isn't 700, tell me the right value and I'll change the height.\n\nI haven't set the advance width or sidebearings for I yet. Do you want me to?"
+     ],
+     "ms": 15728,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 1,
+     "undo": [
+      "Create capital I with stem rectangle x 60–120, baseline to cap height"
+     ],
+     "script": [
+      "status",
+      "help addRectangle",
+      "help cap height",
+      "✗ help draw",
+      "✗ draw I --propose --skeleton '{\"case\":\"upper\",\"width\":\"180\",\"strokes\":[{\"points\":[[90,0],[90,\"cap\"]],\"width\":60,\"cap\":\"butt\"}]}' -- Capital I: stem rectangle x 60–120, baseline to cap height",
+      "draw I --propose --skeleton '{\"case\":\"upper\",\"width\":\"180\",\"sides\":[\"straight\",\"straight\"],\"strokes\":[{\"points\":[[90,0],[90,\"cap\"]],\"width\":60,\"cap\":\"butt\"}]}' -- Capital I: stem rectangle x 60–120, baseline to cap height",
+      "reject $p1",
+      "edit [{\"op\":\"createGlyph\",\"args\":{\"char\":\"I\"}},{\"op\":\"addRectangle\",\"glyph\":\"I\",\"args\":{\"x\":60,\"y\":0,\"width\":60,\"height\":700}}] -- Create capital I with stem rectangle x 60–120, baseline to cap height"
+     ],
+     "unknownWords": [
+      "draw"
+     ]
+    },
+    {
+     "id": "skill-draw-letter-H",
+     "category": "glyph",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 5,
+     "toolErrors": 0,
+     "modelCalls": 5,
+     "usage": {
+      "input_tokens": 12,
+      "cache_creation_input_tokens": 8234,
+      "cache_read_input_tokens": 26370,
+      "output_tokens": 701
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "I used the **draw-letter** skill to draw H in both masters as a single undo step. It's now the glyph in view.\n\n**Measurements used:**\n- **Light:** stem 40, thin 40, height 700, body width 504, sidebearings 80/80.\n- **Bold:** stem 110, thin 107, height 700, body width 579.6, sidebearings 50/50.\n\n**Assumption:** The font has no capitals yet, so these sizes come from the lowercase. Stems were measured on n, round strokes on o and diagonals on v. The cap height of 700 and the capital stem widths are estimates until you set them yourself.\n\n**Result:**\n- **Stem widths:** The two upright stems are 40 wide in Light and 110 in Bold. The crossbar is 40 thick in Light and 107 in Bold.\n- **Overlaps:** The crossbar is a separate shape laid over the stems, not merged with them. Where they overlap, the stem checker also lists extra \"stems\" 20 wide in Light and 55 in Bold. Those aren't real stems; they disappear once the overlap is removed.\n- **Outline check:** No problems found. The Light and Bold outlines are compatible.\n\nThis is a starting point. It's built from plain strokes, the joins are simple overlaps, and there are no optical corrections yet."
+     ],
+     "ms": 8062,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 1,
+     "undo": [
+      "Draw H from its skeleton: stem 40/110, diagonal 40.4/117.6, thin 40/107"
+     ],
+     "script": [
+      "skill draw-letter",
+      "status",
+      "draw H",
+      "anatomy H --horizontal",
+      "check"
+     ],
+     "unknownWords": []
+    },
+    {
+     "id": "skill-create-letter-K",
+     "category": "glyph",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 5,
+     "toolErrors": 0,
+     "modelCalls": 5,
+     "usage": {
+      "input_tokens": 12,
+      "cache_creation_input_tokens": 7887,
+      "cache_read_input_tokens": 26366,
+      "output_tokens": 595
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "I used the draw-letter skill to create **K** in both masters, as one undo step.\n\n**Measurements used:**\n- **Light:** stem 40, diagonal 40.4, thin 40, overshoot 10, height 700, body width 448\n- **Bold:** stem 110, diagonal 117.6, thin 107, overshoot 12, height 700, body width 515.2\n\n**Assumed:** The font has no H, O or V, so the capital measurements come from the lowercase n, o and v. They aren't true capital measurements, and the Bold capital stems may be too light next to real capitals.\n\n**Result:**\n- The finished K's vertical stem is 40 in Light and 110 in Bold. Its two diagonals are 39.93 and 40.15 in Light, and 117.77 and 117.39 in Bold.\n- The outline check found no problems, so the masters are compatible.\n\n**Spacing:** The left sidebearing is 80 in Light and 50 in Bold. The right sidebearing is 0 in both masters, so it still needs spacing.\n\n**Next steps:** This is a starting point. The joins are plain overlapping strokes, and there are no optical corrections."
+     ],
+     "ms": 7444,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 1,
+     "undo": [
+      "Draw K from its skeleton: stem 40/110, diagonal 40.4/117.6, thin 40/107"
+     ],
+     "script": [
+      "skill draw-letter",
+      "status",
+      "draw K",
+      "anatomy K",
+      "check"
+     ],
+     "unknownWords": []
+    }
+   ]
+  },
+  {
+   "repeat": 2,
+   "summary": {
+    "cases": 3,
+    "scored": 3,
+    "infraErrors": 0,
+    "passed": 3,
+    "byCategory": {
+     "glyph": [
+      3,
+      3
+     ]
+    },
+    "askedWhenVague": "0/0",
+    "askedWhenClear": 0,
+    "fallbacks": 0,
+    "toolCalls": 15,
+    "toolErrors": 0,
+    "modelCalls": 14,
+    "medianSeconds": 6.992,
+    "medianCost": 0.0246842,
+    "totalCost": 0.0788372,
+    "outputTokens": 2244
+   },
+   "records": [
+    {
+     "id": "glyph-draw-I",
+     "category": "glyph",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 5,
+     "toolErrors": 0,
+     "modelCalls": 4,
+     "usage": {
+      "input_tokens": 10,
+      "cache_creation_input_tokens": 1885,
+      "cache_read_input_tokens": 26196,
+      "output_tokens": 965
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "I created **I** and gave it a stem rectangle from x 60 to x 120 (60 units wide), running from the baseline (y 0) up to y 700, in both Light and Bold. There were no warnings, and the canvas now shows I.\n\nAbout the cap height: this font has no capitals yet, so I ran a trial draw of I to see what the font measures. It gave a height of 700 in both masters, but it worked that out from the lowercase. I threw that trial away and used 700. If your cap height is a different value, tell me and I'll change the rectangle's height.\n\nThe stem is 60 units wide in both masters, as you asked. That's wider than the Light stem on n (40) and narrower than the Bold one (110). I haven't set the width or sidebearings yet."
+     ],
+     "ms": 9703,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 1,
+     "undo": [
+      "Create capital I with a stem rectangle from x 60 to 120, baseline to cap height"
+     ],
+     "script": [
+      "status",
+      "help addRectangle",
+      "draw I --propose -- Probe font measurements for cap height",
+      "reject $p1",
+      "edit [{\"op\":\"createGlyph\",\"args\":{\"char\":\"I\"}},{\"op\":\"addRectangle\",\"glyph\":\"I\",\"args\":{\"x\":60,\"y\":0,\"width\":60,\"height\":700}}] -- Create capital I with a stem rectangle from x 60 to 120, baseline to cap height"
+     ],
+     "unknownWords": []
+    },
+    {
+     "id": "skill-draw-letter-H",
+     "category": "glyph",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 5,
+     "toolErrors": 0,
+     "modelCalls": 5,
+     "usage": {
+      "input_tokens": 12,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 34604,
+      "output_tokens": 659
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "I drew H in both masters as one undo step, using the draw-letter skill. It's in view now.\n\n**Important:** the font has no capitals yet, so I couldn't measure H, O or V. The capital was sized from the lowercase instead: stems from n, round stems from o and diagonals from v.\n\n| | Light | Bold |\n|---|---|---|\n| Stem | 40 | 110 |\n| Crossbar (thin) | 40 | 107 |\n| Height | 700 | 700 |\n| Body width | 504 | 579.6 |\n| Sidebearings | 80 / 80 | 50 / 50 |\n\n- **Stem check:** both vertical stems measure 40 in Light and 110 in Bold, and the crossbar measures 40 and 107. The check also listed narrower \"stems\" (20 in Light, 55 in Bold). Those are just where the crossbar overlaps the stems, because the parts aren't merged yet.\n- **Outline check:** no problems, and the two masters are compatible.\n\nThis is a starting point, not a finished letter. The joins are plain overlaps and there are no optical corrections. The Bold sidebearings are 50 on both sides, while n's are 50 / 90. Undo brings back the font as it was."
+     ],
+     "ms": 6992,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 1,
+     "undo": [
+      "Draw H from its skeleton: stem 40/110, diagonal 40.4/117.6, thin 40/107"
+     ],
+     "script": [
+      "skill draw-letter",
+      "status",
+      "draw H",
+      "anatomy H --horizontal",
+      "check"
+     ],
+     "unknownWords": []
+    },
+    {
+     "id": "skill-create-letter-K",
+     "category": "glyph",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 5,
+     "toolErrors": 0,
+     "modelCalls": 5,
+     "usage": {
+      "input_tokens": 12,
+      "cache_creation_input_tokens": 1125,
+      "cache_read_input_tokens": 33056,
+      "output_tokens": 620
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "I used the draw-letter skill to create K in both masters as one undo step. It's now in view.\n\n**Measurements used:**\n- **Light:** stem 40, diagonal 40.4, height 700, body width 448, left sidebearing 80.\n- **Bold:** stem 110, diagonal 117.6, height 700, body width 515.2, left sidebearing 50.\n\n**Assumed:** the font has no H, O or V, so the capital sizes were taken from the lowercase n, o and v. They weren't measured on capitals.\n\n**Result:** the stems match the targets.\n- **Light:** vertical stem 40, diagonals 39.93 and 40.15.\n- **Bold:** vertical stem 110, diagonals 117.77 and 117.39.\n\nThe outline check found no direction or compatibility problems between the masters.\n\n**Spacing needs a look:** the right sidebearing was set to 0 in both masters, so K will sit tight against the next letter. I can space it from the font's straight and round sides next.\n\nK is a starting point. It's built from plain overlapping strokes, with no optical corrections at the joins."
+     ],
+     "ms": 6885,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 1,
+     "undo": [
+      "Create the letter K"
+     ],
+     "script": [
+      "skill draw-letter",
+      "status",
+      "draw K -- Create the letter K",
+      "anatomy K",
+      "check"
+     ],
+     "unknownWords": []
+    }
+   ]
+  }
+ ]
+}
