@@ -11,6 +11,7 @@ import { register as glyph } from './glyph.js';
 import { register as metrics } from './metrics.js';
 import { register as shape } from './shape.js';
 import { register as component } from './component.js';
+import { register as smart } from './smart.js';
 
 export function registerAll(reg) {
   node(reg);
@@ -22,6 +23,7 @@ export function registerAll(reg) {
   metrics(reg);
   shape(reg);
   component(reg);
+  smart(reg);
   return reg;
 }
 

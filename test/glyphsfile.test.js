@@ -14,6 +14,7 @@ import { createProjectStore } from '../src/store/store.js';
 import { parsePlist } from '../src/store/plist.js';
 import { unzipTree } from '../src/store/zip.js';
 import { defaultMasterOf } from '../src/store/ufo.js';
+import { componentPaths } from '../src/core/model.js';
 import { parseXML, elements, firstElement } from '../src/store/xml.js';
 import { createSampleFont } from '../src/data/sampleFont.js';
 import { createSession } from '../src/agent/session.js';
@@ -53,7 +54,7 @@ async function fixtureTree(name) {
 }
 const reference = async (name) => JSON.parse(await readFile(FIX(`${name}.glyphslib.json`), 'utf8'));
 
-/** Glyphs that place a smart component (a glyph with partsSettings): glyphsLib draws those out, Stemma does not yet. */
+/** Glyphs that place a smart component (a glyph with partsSettings): glyphsLib's UFOs have them drawn out, Stemma's keep the component. */
 function smartUsers(doc) {
   const parts = new Set((doc.glyphs ?? []).filter((g) => g.partsSettings).map((g) => String(g.glyphname)));
   const out = new Set();
@@ -127,8 +128,8 @@ test('import: a Glyphs 3 file gives the UFOs glyphsLib gives', async () => {
   const text = await readFile(FIX('GlyphsUnitTestSans3.glyphs'), 'utf8');
   const { tree, report, formatVersion } = glyphsToUFO(text, { fileName: 'GlyphsUnitTestSans3.glyphs' });
   assert.equal(formatVersion, 3);
-  // Smart components are not imported as such (reported); glyphsLib draws them out. Those glyphs are left out of the comparison.
-  assert.ok(report.notImported['smart component settings'] > 0);
+  // Smart placements stay components in the UFOs (Stemma draws them live; see the smart components test). glyphsLib draws them out, so those glyphs are compared there.
+  assert.equal(report.notImported['smart component settings'], undefined);
   const skip = smartUsers(parse(text));
   assert.deepEqual([...skip].sort(), ['h', 'm', 'n']);
   assert.equal(compareWithGlyphsLib(tree, await reference('GlyphsUnitTestSans3.glyphs'), skip), 3 * 8);
@@ -225,7 +226,7 @@ test('glyphs 2: node strings, transforms, axes, master names and the default mas
   assert.deepEqual(elements(firstElement(ds, 'axes'), 'axis').map((a) => [a.attrs.tag, a.attrs.minimum, a.attrs.maximum, a.attrs.default]), [['wght', '30', '200', '30']]);
   assert.deepEqual(elements(firstElement(ds, 'sources'), 'source').map((s) => s.attrs.stylename), ['Light', 'Bold Italic']);
   const a = parseXML(r.tree.get('T-Light.ufo/glyphs/A_.glif'));
-  assert.deepEqual(firstElement(firstElement(a, 'outline'), 'component').attrs, { base: 'B', xScale: '-1', yxScale: '0.2', xOffset: '500' });
+  assert.deepEqual(firstElement(firstElement(a, 'outline'), 'component').attrs, { base: 'B', xScale: '-1', yxScale: '0.2', xOffset: '500', identifier: 'c1' });
   assert.deepEqual(elements(a, 'anchor').map((x) => x.attrs), [{ x: '250', y: '700', name: 'top' }]);
   assert.deepEqual(parsePlist(r.tree.get('T-Light.ufo/groups.plist')), { 'public.kern1.R': ['A'], 'public.kern2.L': ['A'] });
   // Masters that agree everywhere still get an axis (glyphsLib's last resort: Weight).
@@ -303,4 +304,98 @@ test('open a .glyphs file and export .glyphs through the files service', async (
   assert.equal(a2.exported, 'GlyphsUnitTestSans.glyphspackage.zip');
   const z = await files.openZip({ bytes: downloads[1].bytes, name: a2.exported, discard: true });
   assert.equal(z.opened, 'Glyphs Unit Test Sans');
+});
+
+// ---------------------------------------------------------------- smart components
+
+/** A glyph as the canvas draws it in one master: own paths, then every component's (smart parts interpolated). */
+const drawn = (font, name, masterId) => { const l = font.glyphs[name].layers[masterId]; return [...l.paths, ...componentPaths(l, font)]; };
+
+/** Contours equal to glyphsLib's within 1e-6, in the same order; a closed contour may start at another node. */
+function assertContours(got, want, where) {
+  assert.equal(got.length, want.length, `${where}: contour count`);
+  got.forEach((path, i) => {
+    const w = want[i];
+    const pts = path.points.map((q) => [q.x, q.y, q.kind === 'node']);
+    assert.equal(pts.length, w.length, `${where} contour ${i}: point count`);
+    const fits = (k) => pts.every((p, j) => { const q = w[(j + k) % w.length]; return close(p[0], q[0]) && close(p[1], q[1]) && p[2] === (q[2] !== null); });
+    assert.ok([...w.keys()].some(fits), `${where} contour ${i}: ${JSON.stringify(pts.slice(0, 4))} vs ${JSON.stringify(w.slice(0, 4))}`);
+  });
+}
+
+test('smart components: placements draw live, and match glyphsLib\'s drawn-out outlines (Glyphs 2 and 3)', async () => {
+  for (const name of ['GlyphsUnitTestSans3.glyphs', 'GlyphsUnitTestSans.glyphs']) {
+    const store = createProjectStore(createMemoryFS());
+    const r = await store.importGlyphs({ bytes: await readFile(FIX(name)), fileName: name });
+    const ref = await reference(name);
+    const part = r.font.glyphs['_part.shoulder'];
+    assert.deepEqual(part.axes, [{ name: 'crotchDepth', min: -100, max: 0 }, { name: 'shoulderWidth', min: 0, max: 100 }]);
+    assert.equal(Object.keys(part.smartLayers).length, 3, 'smart layers in every master');
+    let compared = 0;
+    for (const m of r.font.masters) for (const g of ['h', 'm', 'n']) {
+      assert.ok(r.font.glyphs[g].layers[m.id].components.length > 0, `${g} keeps its components`);
+      assertContours(drawn(r.font, g, m.id), ref.masters[m.name].glyphs[g].contours, `${name} ${m.name} ${g}`);
+      compared++;
+    }
+    assert.equal(compared, 9);
+    // Negative control: drawn at the part's master shape (no interpolation), h does not match glyphsLib.
+    const flat = { ...r.font, glyphs: { ...r.font.glyphs, '_part.shoulder': { ...part, axes: [] } } };
+    const m0 = r.font.masters[0];
+    assert.throws(() => assertContours(drawn(flat, 'h', m0.id), ref.masters[m0.name].glyphs.h.contours, 'flat'), /contour/);
+  }
+});
+
+test('smart components survive save and open, .glyphs export and import, and glyphsLib reads the export', async () => {
+  const store = createProjectStore(createMemoryFS());
+  const r = await store.importGlyphs({ bytes: await readFile(FIX('GlyphsUnitTestSans3.glyphs')), fileName: 'GlyphsUnitTestSans3.glyphs' });
+  const reopened = await store.load({ projectId: r.projectId });
+  const smartState = (font) => JSON.stringify(['_part.shoulder', '_part.stem', 'h', 'm', 'n'].map((n) => {
+    const g = font.glyphs[n];
+    return [g.axes ?? null, Object.fromEntries(font.masters.map((m) => [m.name, {
+      location: g.layers[m.id].location ?? null,
+      values: (g.layers[m.id].components ?? []).map((c) => c.values ?? null),
+      smart: (g.smartLayers?.[m.id] ?? []).map((l) => [l.smartId, l.location, l.paths.map((p) => p.points.map((q) => [q.id, q.x, q.y]))]),
+    }]))];
+  }));
+  assert.equal(smartState(reopened.font), smartState(r.font), 'save and open');
+  const e = await store.exportFile({ projectId: r.projectId, format: 'glyphs' });
+  const doc = parse(new TextDecoder().decode(e.bytes));
+  const shoulder = doc.glyphs.find((g) => g.glyphname === '_part.shoulder');
+  assert.deepEqual(shoulder.partsSettings.map((a) => [a.name, a.bottomValue, a.topValue]), [['crotchDepth', '-100', '0'], ['shoulderWidth', '0', '100']]);
+  assert.equal(shoulder.layers.filter((l) => l.associatedMasterId && l.partSelection).length, 6, 'two smart layers in each of three masters');
+  assert.deepEqual(doc.glyphs.find((g) => g.glyphname === 'h').layers[0].shapes.map((sh) => [sh.ref, sh.piece]), [['_part.stem', { height: '100' }], ['_part.shoulder', { crotchDepth: '-80.20097' }]]);
+  const again = await store.importGlyphs({ bytes: e.bytes, fileName: e.fileName });
+  assert.equal(smartState(again.font).replace(/"s\d+"/g, 'S'), smartState(r.font).replace(/"s\d+"/g, 'S'), '.glyphs round trip');
+  for (const m of again.font.masters) for (const g of ['h', 'm', 'n']) assertContours(drawn(again.font, g, m.id), (await reference('GlyphsUnitTestSans3.glyphs')).masters[m.name].glyphs[g].contours, `again ${m.name} ${g}`);
+});
+
+test('smart components: UFO export draws placements out, so other UFO tools draw what Stemma shows', async () => {
+  const store = createProjectStore(createMemoryFS());
+  const r = await store.importGlyphs({ bytes: await readFile(FIX('GlyphsUnitTestSans3.glyphs')), fileName: 'GlyphsUnitTestSans3.glyphs' });
+  const e = await store.exportFile({ projectId: r.projectId, format: 'ufo' });
+  assert.match(e.notes.join(' '), /9 glyph layers have smart components drawn out/);
+  const back = await store.importZip({ bytes: e.bytes });
+  const ref = await reference('GlyphsUnitTestSans3.glyphs');
+  for (const m of back.font.masters) for (const g of ['h', 'm', 'n']) {
+    const layer = back.font.glyphs[g].layers[m.id];
+    assert.ok(!(layer.components ?? []).some((c) => c.base.startsWith('_part.')), `${m.name} ${g}: no smart placements left`);
+    assertContours(drawn(back.font, g, m.id), ref.masters[m.name].glyphs[g].contours, `ufo ${m.name} ${g}`);
+  }
+  // The project itself keeps its live placements.
+  const kept = await store.load({ projectId: r.projectId });
+  assert.ok(kept.font.glyphs.h.layers[kept.font.masters[0].id].components.some((c) => c.base === '_part.shoulder'));
+});
+
+test('smart components: an incompatible smart layer is reported on open and the placement draws the master shape', async () => {
+  const store = createProjectStore(createMemoryFS());
+  const r = await store.importGlyphs({ bytes: await readFile(FIX('GlyphsUnitTestSans3.glyphs')), fileName: 'GlyphsUnitTestSans3.glyphs' });
+  assert.ok(!r.report.problems.some((p) => p.glyph), 'the fixture is compatible');
+  const font = r.font, m = font.masters[0], part = font.glyphs['_part.shoulder'];
+  const [s1, ...rest] = part.smartLayers[m.id];
+  const broken = { ...s1, paths: s1.paths.map((p, i) => (i ? p : { ...p, points: p.points.slice(1) })) };
+  const bad = { ...font, glyphs: { ...font.glyphs, '_part.shoulder': { ...part, smartLayers: { ...part.smartLayers, [m.id]: [broken, ...rest] } } } };
+  const { smartProblems, smartBase } = await import('../src/core/smart.js');
+  assert.deepEqual(smartProblems(bad).map((p) => p.glyph), ['_part.shoulder']);
+  assert.match(smartProblems(bad)[0].problem, new RegExp(`not compatible.*${m.name}`));
+  assert.deepEqual(smartBase(bad, '_part.shoulder', m.id, { crotchDepth: -50 }).paths, part.layers[m.id].paths);
 });

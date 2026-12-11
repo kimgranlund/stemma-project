@@ -23,6 +23,7 @@
 // next open.
 
 import { readSources, writeSources } from './ufo.js';
+import { smartProblems } from '../core/smart.js';
 import { mergeQueues } from '../vocab/queue.js';
 import { settingsOf } from '../core/model.js';
 import { join, dirname, basename, normalize, relative, safeName, toText, toBytes, ulid } from './paths.js';
@@ -98,7 +99,7 @@ export async function loadProject(fs) {
   const tree = await readTree(fs, paths.filter((p) => p === dsPath || p.startsWith(dirname(dsPath) ? dirname(dsPath) + '/' : '')));
   const { font, report: r } = readSources(tree, dsPath);
   report.assignedIds = r.assignedIds;
-  report.problems.push(...r.problems);
+  report.problems.push(...r.problems, ...smartProblems(font));
   if (dsPath === '__stemma__.designspace') delete font.designspace.file;
 
   if (root != null) {
@@ -225,9 +226,9 @@ export async function saveProject(fs, font, { history = [], sessionId = null, un
   }
   for (const [p, data] of Object.entries(extraFiles ?? {})) files.set(join(root, p), data);
   for (const p of removeFiles ?? []) if (existing.has(join(root, p)) && !files.has(join(root, p))) removals.push(join(root, p));
-  // Glyph files that are no longer in a UFO's contents.
+  // Glyph files that are no longer in a UFO's contents, and smart layers (com.stemma.smart.N) no longer used.
   for (const p of existing) {
-    if (p.startsWith(sourcesDir + '/') && /\.ufo\/glyphs\/[^/]+\.glif$/.test(p) && !files.has(p)) {
+    if (p.startsWith(sourcesDir + '/') && (/\.ufo\/glyphs\/[^/]+\.glif$/.test(p) || /\.ufo\/glyphs\.com\.stemma\.smart\.\d+\/[^/]+\.(glif|plist)$/.test(p)) && !files.has(p)) {
       const ufoDir = p.slice(0, p.indexOf('.ufo/') + 4);
       if ([...files.keys()].some((f) => f.startsWith(ufoDir + '/'))) removals.push(p);
     }

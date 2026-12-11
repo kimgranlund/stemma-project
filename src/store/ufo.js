@@ -18,6 +18,8 @@ import { join, dirname, basename, safeName, toText } from './paths.js';
 import { guessCategory } from '../core/unicode.js';
 
 export const MASTER_ID_KEY = 'com.stemma.masterId';
+/** UFO layer names that hold smart layers: com.stemma.smart.1, .2 ... */
+export const SMART_LAYER = 'com.stemma.smart.';
 const AXIS_NAMES = { wght: 'Weight', wdth: 'Width', opsz: 'Optical size', ital: 'Italic', slnt: 'Slant' };
 const METRIC_KEYS = ['ascender', 'descender', 'xHeight', 'capHeight'];
 
@@ -53,8 +55,22 @@ export function writeSources(font, dir) {
     files.set(join(ufo, 'fontinfo.plist'), writePlist(sortKeys(info)));
     const lib = { ...(m.ufo?.lib ?? {}), 'public.glyphOrder': order, [MASTER_ID_KEY]: m.id };
     files.set(join(ufo, 'lib.plist'), writePlist(sortKeys(lib)));
-    const layers = [['public.default', 'glyphs'], ...(m.ufo?.layers ?? [])];
+    // Smart layers of part glyphs (src/core/smart.js): the k-th smart layer of every glyph in UFO layer com.stemma.smart.k.
+    const smartCount = Math.max(0, ...order.map((n) => font.glyphs[n].smartLayers?.[m.id]?.length ?? 0));
+    const smartLayers = Array.from({ length: smartCount }, (_, i) => [`${SMART_LAYER}${i + 1}`, `glyphs.${SMART_LAYER}${i + 1}`]);
+    const layers = [['public.default', 'glyphs'], ...smartLayers, ...(m.ufo?.layers ?? [])];
     files.set(join(ufo, 'layercontents.plist'), writePlist(layers));
+    smartLayers.forEach(([, folder], i) => {
+      const used = new Set();
+      const c = {};
+      for (const name of order) {
+        const sl = font.glyphs[name].smartLayers?.[m.id]?.[i];
+        if (!sl) continue;
+        c[name] = glyphFileName(name, used);
+        files.set(join(ufo, folder, c[name]), writeGlif(font.glyphs[name], sl, { isDefault: false }));
+      }
+      files.set(join(ufo, folder, 'contents.plist'), writePlist(sortKeys(c)));
+    });
 
     // Keep the file names a glyph was read with, so a save does not rename files.
     const known = m.ufo?.contents ?? {};
@@ -171,7 +187,7 @@ export function readSources(tree, designspacePath) {
       ufo: { dir: s.filename, fontinfo: infoRest, lib: libRest, layers: r.layers, contents: r.contents, ...(s.extra.length ? { sourceExtra: s.extra } : {}) },
     };
     font.masters.push(master);
-    perMaster.push({ master, order: order ?? [], glyphs: r.glyphs });
+    perMaster.push({ master, order: order ?? [], glyphs: r.glyphs, smart: r.smart });
     if (axes.every((a) => s.location[a.tag] === a.designDefault)) defaultId ??= id;
   }
   font.defaultMaster = defaultId ?? font.masters[0].id;
@@ -189,6 +205,8 @@ export function readSources(tree, designspacePath) {
     for (const p of perMaster) {
       const g = p.glyphs.get(name);
       if (g) glyph.layers[p.master.id] = { ...g.layer, masterId: p.master.id };
+      const smart = p.smart.get(name);
+      if (smart?.length) (glyph.smartLayers ??= {})[p.master.id] = smart.map((l, k) => ({ ...l, smartId: l.smartId ?? `s${k + 1}`, masterId: p.master.id }));
     }
     font.glyphs[name] = glyph;
   }
@@ -205,7 +223,18 @@ function readUFO(tree, ufo, report) {
   const lib = plist('lib.plist', {});
   const layerList = plist('layercontents.plist', [['public.default', 'glyphs']]);
   const defaultLayer = layerList.find(([n]) => n === 'public.default') ?? layerList[0];
-  const layers = layerList.filter((l) => l !== defaultLayer);
+  const isSmartLayer = ([n]) => n.startsWith(SMART_LAYER) && /^\d+$/.test(n.slice(SMART_LAYER.length));
+  const layers = layerList.filter((l) => l !== defaultLayer && !isSmartLayer(l));
+  // Smart layers, in layer order: glyph name -> [layer].
+  const smart = new Map();
+  for (const [n, dir] of layerList.filter(isSmartLayer).sort((a, b) => Number(a[0].slice(SMART_LAYER.length)) - Number(b[0].slice(SMART_LAYER.length)))) {
+    for (const [name, file] of Object.entries(plist(join(dir, 'contents.plist'), {}))) {
+      const t = toText(tree.get(join(ufo, dir, file)));
+      if (t == null) { report.problems.push({ file: join(ufo, dir, file), problem: `smart layer ${n} of ${name} is listed but the file is missing`, fix: 'Restore the file or remove it from that layer\'s contents.plist.' }); continue; }
+      const g = readGlif(t, null);
+      (smart.get(name) ?? smart.set(name, []).get(name)).push(g.layer);
+    }
+  }
   const glyphDir = join(ufo, defaultLayer[1]);
   const contents = plist(join(defaultLayer[1], 'contents.plist'), {});
   const glyphs = new Map();
@@ -216,7 +245,7 @@ function readUFO(tree, ufo, report) {
     report.assignedIds += g.assignedIds;
     glyphs.set(name, g);
   }
-  return { info, lib, layers, contents, glyphs };
+  return { info, lib, layers, contents, glyphs, smart };
 }
 
 /** Compatible masters must carry the same path and point ids in the same order. */
@@ -230,7 +259,7 @@ function checkCompatibility(font, report) {
 }
 
 /** A user-space axis value in design coordinates, through the axis's <map> elements (piecewise linear). */
-function mapToDesign(axis, value) {
+export function mapToDesign(axis, value) {
   const maps = [...axis.inner.matchAll(/<map\s+input="([^"]+)"\s+output="([^"]+)"/g)].map((m) => [Number(m[1]), Number(m[2])]).sort((p, q) => p[0] - q[0]);
   if (!maps.length) return value;
   if (value <= maps[0][0]) return maps[0][1];

@@ -12,9 +12,12 @@ import { loadProject, saveProject, exportTree, findProjectRoot, findSources, ens
 import { zipTree, unzipTree } from './zip.js';
 import { join, dirname, basename, hashBytes, toText, ulid, safeName } from './paths.js';
 import { glyphsDataToUFO } from './glyphs/toUFO.js';
+import { drawOutSmart } from '../core/smart.js';
+import { writeGlif } from './glif.js';
 import { fontToGlyphs } from './glyphs/toGlyphs.js';
 import { findPackage, readPackage, writePackage } from './glyphs/package.js';
 import { parse as parseGlyphs } from './glyphs/openstep.js';
+import { compileFonts } from '../export/compile.js';
 
 export function createProjectStore(rootFS) {
   const projectFS = (id) => subFS(rootFS, `projects/${id}`);
@@ -156,7 +159,7 @@ export function createProjectStore(rootFS) {
      *   glyphspackage  the same as a Glyphs 3 package folder, Name.glyphspackage, in a zip
      * Returns { bytes, fileName, files }.
      */
-    async exportFile({ projectId, format = 'zip' }) {
+    async exportFile({ projectId, format = 'zip', options = {} }) {
       if (format === 'zip') { const r = await this.exportZip({ projectId }); return { ...r, files: null }; }
       const fs = projectFS(projectId);
       const tree = await exportTree(fs);
@@ -168,7 +171,18 @@ export function createProjectStore(rootFS) {
       if (format === 'ufo') {
         const out = new Map();
         for (const [p, d] of tree) if (p.startsWith(srcDir + '/')) out.set(join(`${name}-ufo`, p.slice(srcDir.length + 1)), d);
-        return { bytes: await zipTree(out), fileName: `${name}-ufo.zip`, files: out.size };
+        // Smart placements are drawn out, as glyphsLib does, because no other UFO tool reads Stemma's smart keys.
+        const { font } = await loadProject(fs);
+        let drawnOut = 0;
+        for (const m of font.masters) for (const g of Object.values(font.glyphs)) {
+          const layer = g.layers[m.id];
+          const flat = layer && drawOutSmart(font, layer);
+          if (!flat || flat === layer) continue;
+          out.set(join(`${name}-ufo`, m.ufo.dir, 'glyphs', m.ufo.contents[g.name]), writeGlif(g, flat, { isDefault: m.id === font.defaultMaster }));
+          drawnOut++;
+        }
+        const notes = drawnOut ? [`${drawnOut} glyph layer${drawnOut === 1 ? ' has' : 's have'} smart components drawn out into outlines, so fontmake and other UFO tools draw what Stemma shows.`] : [];
+        return { bytes: await zipTree(out), fileName: `${name}-ufo.zip`, files: out.size, notes };
       }
       if (format === 'glyphs' || format === 'glyphspackage') {
         const { font } = await loadProject(fs);
@@ -177,7 +191,17 @@ export function createProjectStore(rootFS) {
         const out = new Map([...writePackage(doc)].map(([p, t]) => [join(`${name}.glyphspackage`, p), t]));
         return { bytes: await zipTree(out), fileName: `${name}.glyphspackage.zip`, files: out.size, notes };
       }
-      throw new Error(`export: unknown format ${format}. Formats: zip, ufo, glyphs, glyphspackage`);
+      if (format === 'otf' || format === 'ttf') {
+        const { font } = await loadProject(fs);
+        const r = await compileFonts(font, { format, tree, srcDir, only: options.only ?? null, masters: !!options.masters, keepOverlaps: !!options.keepOverlaps });
+        if (!r.fonts.length) throw new Error(`export: no font was built. ${r.failed.map((f) => `${f.font}: ${f.reason}`).join(' ')}`);
+        const notes = [...r.failed.map((f) => `Not built: ${f.font}: ${f.reason}`), ...r.notes];
+        const fonts = r.fonts.map((f) => f.fileName);
+        if (r.fonts.length === 1) return { bytes: r.fonts[0].bytes, fileName: r.fonts[0].fileName, files: null, fonts, failed: r.failed, notes };
+        const out = new Map(r.fonts.map((f) => [join(`${name}-${format}`, f.fileName), f.bytes]));
+        return { bytes: await zipTree(out), fileName: `${name}-${format}.zip`, files: out.size, fonts, failed: r.failed, notes };
+      }
+      throw new Error(`export: unknown format ${format}. Formats: zip, ufo, glyphs, glyphspackage, otf, ttf`);
     },
 
     /**

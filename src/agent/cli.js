@@ -10,13 +10,15 @@
 //   edit createGlyph char=K -- New K            edit setSidebearings left=60 right=60 --glyph K
 //   accept            reject            accept $p2 --glyphs n,o
 //   masters all       masters current   (gestures move every master, or only the current one)
+//   metrics o,n --master Bold      (advance width, sidebearings and bounds of any glyph)
 //   undo  redo  history  status  check  help [name]  define <word>  select <selector>
 //   words             words all         (the unknown-word queue)
 //   apply inkTrap $c1 --depth 0.5stem --shape round      apply inkTrap 'all / all >> corner[concave][sharp]'
 //   apply inkTrap $c1 depth=30 aperture=20 --bake --propose
 //   save              projects          open Atlas [--discard]          (the browser's project store)
 //   checkpoint "before serifs" -- why      checkpoints      restore "before serifs"
-//   export zip|ufo|glyphs|glyphspackage [--propose]   (a proposal while alwaysPropose lists export; accept $p3 writes the file)
+//   export zip|ufo|glyphs|glyphspackage|otf|ttf [--propose]   (a proposal while alwaysPropose lists export; accept $p3 writes the file)
+//     otf and ttf: [--only STYLE] one master or instance, [--masters] no instances, [--keep-overlaps]
 //   skills [words]    skill ink-traps     (list or match skills; print one)
 //   draw K            draw K --replace          draw Q --skeleton '{"case":"upper",...}' -- Draw Q
 
@@ -123,6 +125,12 @@ export async function runCommand(session, line) {
       const [prop, ref] = tokenize(rest);
       return t.measure(prop, ref ?? '@selection');
     }
+    case 'metrics': {
+      // metrics [o,n|all] [--master Bold]: advance width, sidebearings and bounds of any glyph
+      const m = rest.match(/(^|\s)--master\s+(\S+)/);
+      const names = rest.replace(/(^|\s)--master\s+\S+/, '').trim();
+      return t.metrics(names || undefined, m ? { master: m[2] } : {});
+    }
     case 'anatomy': {
       // anatomy [glyph] [--horizontal]: counters and stems in every master
       const horizontal = /(^|\s)--horizontal(\s|$)/.test(rest);
@@ -212,7 +220,11 @@ export async function runCommand(session, line) {
     case 'export': {
       const toks = tokenize(rest);
       const propose = toks.includes('--propose');
-      return files(session).export({ format: toks.find((x) => !x.startsWith('--')) ?? 'zip', propose });
+      const at = toks.indexOf('--only');
+      const only = at >= 0 ? toks[at + 1] : null;
+      if (at >= 0 && (!only || only.startsWith('--'))) throw new Error('export: --only needs a master or instance name, as in: export otf --only Bold');
+      const format = toks.find((x, i) => !x.startsWith('--') && (at < 0 || i !== at + 1)) ?? 'zip';
+      return files(session).export({ format, propose, only, masters: toks.includes('--masters'), keepOverlaps: toks.includes('--keep-overlaps') });
     }
     case 'words': {
       // The unknown-word queue: open words by default, every word with "words all".

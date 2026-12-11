@@ -71,7 +71,7 @@ the font without a separate tag.
 4. **Tool limits.** While skills are active, a call to a tool none of them lists is refused with a teaching error that
    names the skill and its tools. If every active skill that lists `edit` also lists `ops`, an `edit` step whose
    operation is not in them is refused too. A refused call changes nothing and has no CLI line, so a replayed script
-   never runs it. Refusals have their own limit (3 rounds in a row) and their own message, apart from malformed calls.
+   never runs it. Refusals have their own limit (3 rounds in a row) and their own message, apart from malformed calls. Refused rounds still count against the request's 20-call budget, and both stops keep the turn, closed with a note naming the edits already made.
 
 The limits are a guard rail that keeps the model on the skill's steps, not a security boundary: loading another skill
 widens them, and a project skill may list any tool. The safety line is unchanged and applies to every call, with or

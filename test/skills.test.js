@@ -264,7 +264,19 @@ test('refusals have their own limit and message, and are not counted as malforme
   const del = (id) => call(id, 'edit', { steps: [{ op: 'deleteNodes', args: { ids: ['n7'] } }], why: 'x' });
   const { chat, events } = chatWith([call('t0', 'skill', { name: 'outline-review' }), del('a'), del('b'), del('c'), del('d'), answer()]);
   assert.equal(await chat.send('review the n'), false);
-  assert.match(events.at(-1).message, /asked 4 times in a row for tools the skill outline-review does not allow/);
+  assert.match(events.at(-1).message, /asked 4 times in a row for tools the skill outline-review does not allow\. No edits were applied/);
+  // Like the call budget's stop, the turn is kept, closed with the note.
+  assert.equal(chat.messages.at(-1).role, 'assistant');
+  assert.match(chat.messages.at(-1).content[0].text, /does not allow/);
+});
+
+test('refused rounds count against the call budget, and the budget note still arrives', async () => {
+  const del = (id) => call(id, 'edit', { steps: [{ op: 'deleteNodes', args: { ids: ['n7'] } }], why: 'x' });
+  const { transport, requests } = scripted([call('t0', 'skill', { name: 'outline-review' }), del('a'), del('b'), answer()]);
+  const chat = createChat({ session: fresh(), transport, limits: { maxRounds: 4, warnRounds: 2 } });
+  assert.equal(await chat.send('review the n'), true);
+  assert.match(requests[3].at(-1).content.at(-1).text, /\[Stemma budget\] This is the last model call/);
+  assert.equal(requests[3].at(-1).content[0].is_error, true);
 });
 
 // ---------------------------------------------------------------- the .stemma folder
@@ -294,4 +306,11 @@ test('opening a project reports its skills and their problems', async () => {
   const o = await a.files.open({ project: saved.projectId });
   assert.ok(o.notes.includes('1 project skill: tidy-n'), JSON.stringify(o.notes));
   assert.ok(o.problems.some((p) => /bad\.md: a skill starts with a --- line/.test(p.problem)));
+});
+
+test('COMMANDS lists every command the CLI answers, so no skill can take a command name', async () => {
+  const { COMMANDS } = await import('../src/agent/commands.js');
+  const src = readFileSync(repo('src/agent/cli.js'), 'utf8');
+  const cases = [...src.matchAll(/^ {4}case '([a-z-]+)':/gm)].map((m) => m[1]);
+  assert.deepEqual([...new Set(cases)].sort(), [...COMMANDS].sort());
 });

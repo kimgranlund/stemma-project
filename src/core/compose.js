@@ -10,6 +10,26 @@
 import { checkCompatibility } from './checks.js';
 import { localId, masterById } from './model.js';
 
+/**
+ * A layer target: a master id, or `${masterId}~${smartId}` for one of a part
+ * glyph's smart layers in that master (addressed as glyph/Bold~s2/p1/n4).
+ */
+export function splitTarget(target) {
+  const i = String(target).indexOf('~');
+  return i < 0 ? [target, null] : [target.slice(0, i), target.slice(i + 1)];
+}
+
+export function targetLayer(glyph, target) {
+  const [mid, sid] = splitTarget(target);
+  return sid ? glyph.smartLayers?.[mid]?.find((l) => l.smartId === sid) : glyph.layers[mid];
+}
+
+function withTargetLayer(glyph, target, layer) {
+  const [mid, sid] = splitTarget(target);
+  if (!sid) return { ...glyph, layers: { ...glyph.layers, [mid]: layer } };
+  return { ...glyph, smartLayers: { ...glyph.smartLayers, [mid]: glyph.smartLayers[mid].map((l) => (l.smartId === sid ? layer : l)) } };
+}
+
 /** Strip full addresses down to local ids in the usual id-bearing arguments. */
 export function localizeArgs(args = {}) {
   const out = { ...args };
@@ -66,6 +86,21 @@ export function forAllMasters(registry, opName) {
         warnings.push({ code: 'skippedMaster', message: `${opName} did not run in ${mid}: ${err.message}`, ids: [], master: mid });
       }
     }
+    // A structural edit to a part glyph runs in its smart layers too, so they stay compatible with their masters.
+    if (def.effects.structural && glyph.smartLayers && !masters) {
+      next.smartLayers = {};
+      for (const [mid, ls] of Object.entries(glyph.smartLayers)) {
+        next.smartLayers[mid] = ls.map((l) => {
+          try {
+            const r = def.fn(l, localizeArgs(args), env);
+            warnings.push(...r.warnings.map((w) => ({ ...w, master: `${mid}~${l.smartId}` })));
+            return r.layer;
+          } catch (err) {
+            throw new Error(`${err.message} (in smart layer ${l.smartId} of master ${env?.font ? masterById(env.font, mid)?.name ?? mid : mid})`);
+          }
+        });
+      }
+    }
     if (Object.keys(infos).length === 0 && ids.length) {
       // Nothing ran anywhere: that is an error in the call, not a warning.
       throw new Error(warnings[0]?.message.replace(/^.*?did not run in [^:]+: /, '') ?? `${opName} did not run`);
@@ -83,12 +118,13 @@ export function forAllMasters(registry, opName) {
 export function runOnGlyph(registry, glyph, masterId, step, { allMasters, env } = {}) {
   const def = registry.get(step.op);
   if (def.scope === 'font') throw new Error(`${step.op} works on the font, not one glyph; run it with runStepsOnFont`);
-  const all = allMasters ?? (def.masters === 'all' && Object.keys(glyph.layers).length > 1);
-  if (all) return forAllMasters(registry, step.op)(glyph, step.args, { primary: masterId, env });
-  const layer = glyph.layers[masterId];
-  if (!layer) throw new Error(`Glyph ${glyph.name} has no layer for master ${masterId}`);
+  const [mid, sid] = splitTarget(masterId);
+  const all = allMasters ?? (def.masters === 'all' && (Object.keys(glyph.layers).length > 1 || !!glyph.smartLayers));
+  if (all) return forAllMasters(registry, step.op)(glyph, step.args, { primary: mid, env });
+  const layer = targetLayer(glyph, masterId);
+  if (!layer) throw new Error(sid ? `Glyph ${glyph.name} has no smart layer ${sid} in master ${mid}` : `Glyph ${glyph.name} has no layer for master ${masterId}`);
   const r = def.fn(layer, localizeArgs(step.args), env);
-  const next = { ...glyph, layers: { ...glyph.layers, [masterId]: r.layer } };
+  const next = withTargetLayer(glyph, masterId, r.layer);
   const warnings = r.warnings.map((w) => ({ ...w, master: masterId }));
   if (def.effects.structural) warnings.push(...checkCompatibility(next.layers));
   return { glyph: next, undo: { op: step.op, args: step.args, before: glyph }, warnings, info: { [masterId]: r.info } };

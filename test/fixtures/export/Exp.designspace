@@ -1,0 +1,72 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<designspace format="5.0">
+  <axes>
+    <axis tag="wght" name="Weight" minimum="100" maximum="900" default="400">
+      <map input="100" output="40"/>
+      <map input="400" output="80"/>
+      <map input="600" output="140"/>
+      <map input="900" output="200"/>
+    </axis>
+    <axis tag="wdth" name="Width" minimum="75" maximum="100" default="100"/>
+  </axes>
+  <sources>
+    <source filename="Exp-Regular.ufo" name="master.Regular" familyname="Exp" stylename="Regular">
+      <location>
+        <dimension name="Weight" xvalue="80"/>
+        <dimension name="Width" xvalue="100"/>
+      </location>
+    </source>
+    <source filename="Exp-SemiBold.ufo" name="master.SemiBold" familyname="Exp" stylename="SemiBold">
+      <location>
+        <dimension name="Weight" xvalue="140"/>
+        <dimension name="Width" xvalue="100"/>
+      </location>
+    </source>
+    <source filename="Exp-Black.ufo" name="master.Black" familyname="Exp" stylename="Black">
+      <location>
+        <dimension name="Weight" xvalue="200"/>
+        <dimension name="Width" xvalue="100"/>
+      </location>
+    </source>
+    <source filename="Exp-Condensed.ufo" name="master.Condensed" familyname="Exp" stylename="Condensed">
+      <location>
+        <dimension name="Weight" xvalue="80"/>
+        <dimension name="Width" xvalue="75"/>
+      </location>
+    </source>
+    <source filename="Exp-BlackCondensed.ufo" name="master.BlackCondensed" familyname="Exp" stylename="BlackCondensed">
+      <location>
+        <dimension name="Weight" xvalue="200"/>
+        <dimension name="Width" xvalue="75"/>
+      </location>
+    </source>
+  </sources>
+  <instances>
+    <instance familyname="Exp" stylename="Medium">
+      <location>
+        <dimension name="Weight" uservalue="500"/>
+        <dimension name="Width" uservalue="100"/>
+      </location>
+    </instance>
+    <instance familyname="Exp" stylename="Bold SemiCondensed">
+      <location>
+        <dimension name="Weight" xvalue="160"/>
+        <dimension name="Width" xvalue="85"/>
+      </location>
+    </instance>
+    <instance familyname="Exp" stylename="Heavy Condensed">
+      <location>
+        <dimension name="Weight" uservalue="800"/>
+        <dimension name="Width" uservalue="75"/>
+      </location>
+    </instance>
+  </instances>
+  <lib>
+    <dict>
+      <key>public.skipExportGlyphs</key>
+      <array>
+        <string>skipme</string>
+      </array>
+    </dict>
+  </lib>
+</designspace>

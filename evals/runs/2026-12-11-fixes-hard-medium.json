@@ -1,0 +1,557 @@
+{
+ "run": "2026-12-11T22:48:50.610Z",
+ "model": "claude-opus-5-5",
+ "git": "1cf5c81",
+ "dirty": false,
+ "config": "22d7d67bd7dd",
+ "system": "3f168041e5c7",
+ "casesFile": "evals/agent-hard.json",
+ "cases": "6a3c7af4c634",
+ "effort": "medium",
+ "repeats": [
+  {
+   "repeat": 1,
+   "summary": {
+    "cases": 12,
+    "scored": 12,
+    "infraErrors": 0,
+    "passed": 12,
+    "byCategory": {
+     "multistep": [
+      12,
+      12
+     ]
+    },
+    "askedWhenVague": "0/0",
+    "askedWhenClear": 0,
+    "fallbacks": 0,
+    "toolCalls": 101,
+    "toolErrors": 8,
+    "modelCalls": 92,
+    "medianSeconds": 10.142,
+    "medianCost": 0.06816,
+    "totalCost": 0.9009308000000001,
+    "outputTokens": 11747
+   },
+   "records": [
+    {
+     "id": "hard-right-stem-thicker",
+     "category": "multistep",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 10,
+     "toolErrors": 1,
+     "modelCalls": 7,
+     "usage": {
+      "input_tokens": 16,
+      "cache_creation_input_tokens": 9517,
+      "cache_read_input_tokens": 44966,
+      "output_tokens": 1089
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "I made the n's right stem in Light 10 units thicker and widened the glyph to keep the right sidebearing.\n\n- **Stem:** I moved its outer edge (nodes n12 and n13) from x=480 to x=490. The stem is now 50 units thick instead of 40. The inner edge facing the counter didn't move.\n- **Width:** the advance width is now 570 instead of 560. Both sidebearings are still 80.\n\nBold is unchanged, so its right stem is still 110. This is one undo step: \"Thicken n right stem by 10 from outer edge, keep RSB\"."
+     ],
+     "ms": 11232,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 1,
+     "undo": [
+      "Thicken n right stem by 10 from outer edge, keep RSB"
+     ],
+     "script": [
+      "status",
+      "anatomy n",
+      "metrics n --master Light",
+      "inspect n/Light/p1/n10",
+      "find n / Light >> node[x>=470]",
+      "inspect $c1",
+      "✗ edit [{\"op\":\"moveNodes\",\"master\":\"Light\",\"glyph\":\"n\",\"args\":{\"nodes\":[\"n12\",\"n13\"],\"dx\":10,\"dy\":0}},{\"op\":\"setWidth\",\"master\":\"Light\",\"glyph\":\"n\",\"args\":{\"width\":570}}] -- Thicken n right stem by 10 from outer edge, keep RSB",
+      "edit [{\"op\":\"moveNodes\",\"master\":\"Light\",\"glyph\":\"n\",\"args\":{\"ids\":[\"n12\",\"n13\"],\"dx\":10,\"dy\":0}},{\"op\":\"setWidth\",\"master\":\"Light\",\"glyph\":\"n\",\"args\":{\"width\":570}}] -- Thicken n right stem by 10 from outer edge, keep RSB",
+      "metrics n --master Light",
+      "anatomy n"
+     ],
+     "unknownWords": []
+    },
+    {
+     "id": "hard-counter-wider",
+     "category": "multistep",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 18,
+     "toolErrors": 1,
+     "modelCalls": 15,
+     "usage": {
+      "input_tokens": 32,
+      "cache_creation_input_tokens": 12730,
+      "cache_read_input_tokens": 123878,
+      "output_tokens": 2014
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "In Light, the o's counter is now 400 units wide instead of 380. It runs from x 80 to 480 and is still centred on x 280.\n\n- **What I moved:** the counter's left point (n18) moved 10 units left and its right point (n24) moved 10 right, with their handles. The top and bottom points didn't move, all four points are still smooth, and the outline check found no problems.\n- **What didn't change:** the outer contour, the advance width (560) and Bold.\n- **Side effect:** the outer contour still runs from 50 to 510, so the side stems are now 30 units thick instead of 40. If you want to keep 40, I can widen the outer contour by 20 too and add 20 to the width.\n\nI made one attempt that didn't work along the way and undid it. One undo, labelled \"Widen o counter by 20 in Light, centred\", reverses the change."
+     ],
+     "ms": 21237,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 1,
+     "undo": [
+      "Widen o counter by 20 in Light, centred"
+     ],
+     "script": [
+      "status",
+      "anatomy o",
+      "inspect o/Light/p14 --full",
+      "✗ find o / Light >> node[path=p14]",
+      "find o / Light >> node",
+      "inspect $c1 --full",
+      "help transform",
+      "edit [{\"op\":\"transform\",\"master\":\"Light\",\"glyph\":\"o\",\"args\":{\"ids\":[\"p14\"],\"matrix\":[1.0526315789,0,0,1,-14.7368421,0]}}] -- Widen o counter by 20 in Light, centred",
+      "inspect $c1 --full",
+      "undo",
+      "help moveNodes",
+      "edit [{\"op\":\"moveNodes\",\"master\":\"Light\",\"glyph\":\"o\",\"args\":{\"ids\":[\"n18\"],\"dx\":-10,\"dy\":0,\"preserveCurvature\":true}},{\"op\":\"moveNodes\",\"master\":\"Light\",\"glyph\":\"o\",\"args\":{\"ids\":[\"n24\"],\"dx\":10,\"dy\":0,\"preserveCurvature\":true}}] -- Widen o counter by 20 in Light, centred",
+      "inspect $c1 --full",
+      "undo",
+      "edit [{\"op\":\"moveNodes\",\"master\":\"Light\",\"glyph\":\"o\",\"args\":{\"ids\":[\"n18\"],\"dx\":-10,\"dy\":0}},{\"op\":\"moveNodes\",\"master\":\"Light\",\"glyph\":\"o\",\"args\":{\"ids\":[\"n24\"],\"dx\":10,\"dy\":0}}] -- Widen o counter by 20 in Light, centred",
+      "find o / Light >> node[role=counter]",
+      "check",
+      "inspect $c2"
+     ],
+     "unknownWords": []
+    },
+    {
+     "id": "hard-overshoot",
+     "category": "multistep",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 5,
+     "toolErrors": 0,
+     "modelCalls": 6,
+     "usage": {
+      "input_tokens": 14,
+      "cache_creation_input_tokens": 8878,
+      "cache_read_input_tokens": 34627,
+      "output_tokens": 697
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "I moved the o's outer top and bottom points out by 5 units in both masters, and their handles moved with them. The inner counter is unchanged.\n\n| Master | Top | Bottom |\n|---|---|---|\n| Light | 510 → 515 | −10 → −15 |\n| Bold | 512 → 517 | −12 → −17 |\n\nThe edit raised no warnings, and it's one undo step: \"Increase o overshoot by 5 at top and bottom\"."
+     ],
+     "ms": 7390,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 1,
+     "undo": [
+      "Increase o overshoot by 5 at top and bottom"
+     ],
+     "script": [
+      "status",
+      "find o / all >> node",
+      "inspect $c1",
+      "help moveNodes",
+      "edit [{\"op\":\"moveNodes\",\"master\":\"Light\",\"args\":{\"ids\":[\"n8\"],\"dx\":0,\"dy\":5}},{\"op\":\"moveNodes\",\"master\":\"Light\",\"args\":{\"ids\":[\"n2\"],\"dx\":0,\"dy\":-5}},{\"op\":\"moveNodes\",\"master\":\"Bold\",\"args\":{\"ids\":[\"n8\"],\"dx\":0,\"dy\":5}},{\"op\":\"moveNodes\",\"master\":\"Bold\",\"args\":{\"ids\":[\"n2\"],\"dx\":0,\"dy\":-5}}] -- Increase o overshoot by 5 at top and bottom"
+     ],
+     "unknownWords": []
+    },
+    {
+     "id": "hard-lower-arch",
+     "category": "multistep",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 7,
+     "toolErrors": 1,
+     "modelCalls": 7,
+     "usage": {
+      "input_tokens": 16,
+      "cache_creation_input_tokens": 10400,
+      "cache_read_input_tokens": 45945,
+      "output_tokens": 949
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "Let me look at the nodes of the outline.Arch tops are n7 (inside, y 465) and n16 (outside, y 505); the stem nodes stay put.I lowered the top of the n's arch by 20 units in Light.\n\n- **Inside of the arch (n7):** y went from 465 to 445.\n- **Outside of the arch (n16):** y went from 505 to 485.\n\nTheir handles moved with them. Both points are still smooth and still the highest points of their curves, so the arch is still 40 units thick at the top.\n\nThe stems didn't move: no stem point changed, so they're still 40 units wide. This includes where the curves join the stems at the left stem's corners (y 390 and 440) and the right stem's tops (y 360 and 370).\n\nBold is unchanged, and this is one undo step: \"Lower n arch top by 20 in Light, inside and outside\"."
+     ],
+     "ms": 10627,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 1,
+     "undo": [
+      "Lower n arch top by 20 in Light, inside and outside"
+     ],
+     "script": [
+      "status",
+      "anatomy n",
+      "find n / Light >> node",
+      "inspect $c1 --full",
+      "✗ edit [{\"op\":\"moveNodes\",\"args\":{\"ids\":[\"n7\",\"n16\"],\"dy\":-20},\"master\":\"Light\"}] -- Lower n arch top by 20 in Light, inside and outside",
+      "edit [{\"op\":\"moveNodes\",\"args\":{\"ids\":[\"n7\",\"n16\"],\"dx\":0,\"dy\":-20},\"master\":\"Light\"}] -- Lower n arch top by 20 in Light, inside and outside",
+      "inspect $c1 --full"
+     ],
+     "unknownWords": []
+    },
+    {
+     "id": "hard-points-on-both-stems",
+     "category": "multistep",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 17,
+     "toolErrors": 0,
+     "modelCalls": 10,
+     "usage": {
+      "input_tokens": 22,
+      "cache_creation_input_tokens": 10869,
+      "cache_read_input_tokens": 76630,
+      "output_tokens": 1544
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "I added a point halfway up the inner edge of each stem, then moved both 10 units in towards the counter in Light. No warnings came back.\n\n- **Left stem:** the inner edge runs from y 0 to 390 at x 120. The new point n22 went in at (120, 195) and is now at (130, 195).\n- **Right stem:** the inner edge runs from y 0 to 360 at x 440. The new point n23 went in at (440, 180) and is now at (430, 180).\n\nAdding points always applies to every master, so Bold has the two new points as well. In Bold they're still sitting on its straight inner edges, unmoved, so Bold's shape hasn't changed. In Light, each inner edge now bends in by 10 units at the middle."
+     ],
+     "ms": 15863,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 2,
+     "undo": [
+      "Add points halfway up the inner edges of the n's stems",
+      "Push the mid-stem points 10 units into the counter (Light)"
+     ],
+     "script": [
+      "status",
+      "anatomy n",
+      "inspect n/Light/p1/s4",
+      "find n / Light >> segment[faces=counter]",
+      "inspect $c1",
+      "inspect n3",
+      "inspect n4",
+      "inspect n10",
+      "inspect n11",
+      "help insertNode",
+      "edit [{\"op\":\"insertNode\",\"args\":{\"segment\":\"s4\",\"at\":{\"arc\":0.5}}},{\"op\":\"insertNode\",\"args\":{\"segment\":\"s11\",\"at\":{\"arc\":0.5}}}] -- Add points halfway up the inner edges of the n's stems",
+      "find n / Light >> node[x=120][y=195]",
+      "find n / Light >> node[x=440][y=180]",
+      "inspect $c2",
+      "inspect $c3",
+      "help moveNodes",
+      "edit [{\"op\":\"moveNodes\",\"master\":\"Light\",\"args\":{\"ids\":[\"n22\"],\"dx\":10,\"dy\":0}},{\"op\":\"moveNodes\",\"master\":\"Light\",\"args\":{\"ids\":[\"n23\"],\"dx\":-10,\"dy\":0}}] -- Push the mid-stem points 10 units into the counter (Light)"
+     ],
+     "unknownWords": []
+    },
+    {
+     "id": "hard-copy-sidebearings",
+     "category": "multistep",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 3,
+     "toolErrors": 0,
+     "modelCalls": 4,
+     "usage": {
+      "input_tokens": 10,
+      "cache_creation_input_tokens": 6537,
+      "cache_read_input_tokens": 18249,
+      "output_tokens": 329
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "I set the Bold n's sidebearings to 80 on both sides, the same as the Light n. They were 50 on the left and 90 on the right. The outline is still 460 units wide, so the Bold advance width went from 600 to 620."
+     ],
+     "ms": 5219,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 1,
+     "undo": [
+      "Match Bold n sidebearings to Light n"
+     ],
+     "script": [
+      "metrics n",
+      "edit [{\"op\":\"setSidebearings\",\"glyph\":\"n\",\"master\":\"Bold\",\"args\":{\"left\":80,\"right\":80}}] -- Match Bold n sidebearings to Light n",
+      "metrics n --master Bold"
+     ],
+     "unknownWords": []
+    },
+    {
+     "id": "hard-space-v-like-o",
+     "category": "multistep",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 4,
+     "toolErrors": 0,
+     "modelCalls": 5,
+     "usage": {
+      "input_tokens": 12,
+      "cache_creation_input_tokens": 7040,
+      "cache_read_input_tokens": 25368,
+      "output_tokens": 497
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "The v now has the same sidebearings as the o in both masters:\n- **Light:** left and right are 50. The advance width went from 500 to 600.\n- **Bold:** left and right are 40. The advance width went from 540 to 620.\n\nBefore this, the v had 0 on both sides. The outline itself didn't change. It's one undo step, labelled \"Match v sidebearings to o, per master\".\n\nThe o's sidebearings are for a round shape, and a v's diagonal sides usually need less space. Check the v in text; you'll probably want to tighten it."
+     ],
+     "ms": 5900,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 1,
+     "undo": [
+      "Match v sidebearings to o, per master"
+     ],
+     "script": [
+      "metrics o,v",
+      "help setSidebearings",
+      "edit [{\"op\":\"setSidebearings\",\"glyph\":\"v\",\"master\":\"Light\",\"args\":{\"left\":50,\"right\":50}},{\"op\":\"setSidebearings\",\"glyph\":\"v\",\"master\":\"Bold\",\"args\":{\"left\":40,\"right\":40}}] -- Match v sidebearings to o, per master",
+      "metrics v"
+     ],
+     "unknownWords": []
+    },
+    {
+     "id": "hard-v-as-wide-as-o",
+     "category": "multistep",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 3,
+     "toolErrors": 0,
+     "modelCalls": 4,
+     "usage": {
+      "input_tokens": 10,
+      "cache_creation_input_tokens": 6806,
+      "cache_read_input_tokens": 18629,
+      "output_tokens": 531
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "The v is now as wide as the o in both masters, with its outline centred:\n\n| Master | Width (was) | Sidebearings (left / right) | o's width |\n|---|---|---|---|\n| Light | 560 (500) | 30 / 30 | 560 |\n| Bold | 600 (540) | 30 / 30 | 600 |\n\nThe v's outline didn't change (500 wide in Light, 540 in Bold). It was only moved 30 units to the right.\n\nThe v's sidebearings (30) are tighter than the o's (50 in Light, 40 in Bold), because the v's outline is wider. This is one undo step, labelled \"Match v width to o, outline centred\"."
+     ],
+     "ms": 5075,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 1,
+     "undo": [
+      "Match v width to o, outline centred"
+     ],
+     "script": [
+      "metrics v,o",
+      "edit [{\"op\":\"setSidebearings\",\"glyph\":\"v\",\"master\":\"Light\",\"args\":{\"left\":30,\"right\":30}},{\"op\":\"setSidebearings\",\"glyph\":\"v\",\"master\":\"Bold\",\"args\":{\"left\":30,\"right\":30}}] -- Match v width to o, outline centred",
+      "metrics v"
+     ],
+     "unknownWords": []
+    },
+    {
+     "id": "hard-width-then-centre",
+     "category": "multistep",
+     "turnsSent": 2,
+     "asked": false,
+     "calls": 5,
+     "toolErrors": 0,
+     "modelCalls": 6,
+     "usage": {
+      "input_tokens": 16,
+      "cache_creation_input_tokens": 7120,
+      "cache_read_input_tokens": 32277,
+      "output_tokens": 656
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "The n in Light is now 600 units wide. Before it was 560. I didn't move the outline, so the left sidebearing is still 80 and the right sidebearing went from 80 to 120.\n\nIf you'd like the n centred, I can set both sidebearings to 100 and keep the 600 width.",
+      "The n's outline is now centred in Light, with both sidebearings at 100. The outline moved 20 units to the right and now runs from x 100 to 500. The width is still 600."
+     ],
+     "ms": 7139,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 2,
+     "undo": [
+      "Make the n 600 units wide in Light",
+      "Centre the n outline in its 600 width in Light"
+     ],
+     "script": [
+      "metrics n --master Light",
+      "help setWidth",
+      "edit [{\"op\":\"setWidth\",\"glyph\":\"n\",\"master\":\"Light\",\"args\":{\"width\":600}}] -- Make the n 600 units wide in Light",
+      "edit [{\"op\":\"setSidebearings\",\"glyph\":\"n\",\"master\":\"Light\",\"args\":{\"left\":100,\"right\":100}}] -- Centre the n outline in its 600 width in Light",
+      "metrics n --master Light"
+     ],
+     "unknownWords": []
+    },
+    {
+     "id": "hard-ink-trap-then-shallower",
+     "category": "multistep",
+     "turnsSent": 2,
+     "asked": false,
+     "calls": 5,
+     "toolErrors": 0,
+     "modelCalls": 7,
+     "usage": {
+      "input_tokens": 18,
+      "cache_creation_input_tokens": 7910,
+      "cache_read_input_tokens": 39525,
+      "output_tokens": 880
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "I added an ink trap to the n's one sharp inside corner, in both Light and Bold. The search found 2 matches: the same corner (where the outline turns 85° or more) once in each master.\n\n- **Settings:** I used the font's default ink-trap settings: a V-shaped notch with a depth of 0.6 × the stem width and an opening 0.35 × the stem width across. Each trap adds 2 nodes.\n- **Live:** The trap stays linked, so it redraws if you edit the corner. Nothing was skipped and there were no warnings.\n- **Undo:** It's one undo step, labelled \"Add ink traps to the n's sharp inside corners\".\n\nI can make the traps deeper or shallower, change their shape to rounded or flat-bottomed, or turn them into ordinary nodes.",
+      "The ink trap in the n is now 0.3 × the stem width deep, half of the 0.6 it had before, in both Light and Bold. The new trap replaced the old one, so there's still only one at that corner. Its opening is still 0.35 × the stem width across and it's still a V-shaped notch. It stays linked to the corner, and there were no warnings."
+     ],
+     "ms": 9657,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 2,
+     "undo": [
+      "Add ink traps to the n's sharp inside corners",
+      "Make the n's ink traps shallower: 0.3 stem deep"
+     ],
+     "script": [
+      "status",
+      "find n / all >> corner[concave][turnAngle>=85] --as $traps",
+      "help inkTrap",
+      "apply inkTrap $traps --why \"Add ink traps to the n's sharp inside corners\"",
+      "apply inkTrap $traps --depth 0.3stem --why \"Make the n's ink traps shallower: 0.3 stem deep\""
+     ],
+     "unknownWords": []
+    },
+    {
+     "id": "hard-balance-outer-arch",
+     "category": "multistep",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 9,
+     "toolErrors": 0,
+     "modelCalls": 8,
+     "usage": {
+      "input_tokens": 18,
+      "cache_creation_input_tokens": 8834,
+      "cache_read_input_tokens": 52733,
+      "output_tokens": 811
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "Need to see outer segments geometry.s19 runs from the top (290,505) to the left stem join (120,440). Balancing it.I balanced the handles on s19 in Light. That's the outer curve of the arch running from the top (290, 505) down to where it meets the left stem (120, 440). Its handle tensions went from 0.79 / 0.54 to 0.67 / 0.66. Both are now set to the average of the old values, and the small difference is rounding. The nodes didn't move, and Bold is unchanged (0.70 / 0.54)."
+     ],
+     "ms": 12401,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 1,
+     "undo": [
+      "Balance handles on outer arch, top to left stem (Light)"
+     ],
+     "script": [
+      "status",
+      "anatomy n",
+      "find n / Light >> segment[faces=outside]",
+      "inspect $c1",
+      "inspect n16",
+      "inspect n19",
+      "help balanceHandles",
+      "edit [{\"op\":\"balanceHandles\",\"args\":{\"segments\":[\"s19\"]},\"master\":\"Light\"}] -- Balance handles on outer arch, top to left stem (Light)",
+      "measure tension n/Light/p1/s19"
+     ],
+     "unknownWords": []
+    },
+    {
+     "id": "hard-g2-counter-only",
+     "category": "multistep",
+     "turnsSent": 2,
+     "asked": false,
+     "calls": 15,
+     "toolErrors": 5,
+     "modelCalls": 13,
+     "usage": {
+      "input_tokens": 30,
+      "cache_creation_input_tokens": 11909,
+      "cache_read_input_tokens": 99097,
+      "output_tokens": 1750
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "Counter is path p14 in both masters. Let me select its smooth nodes.I set the 4 smooth points on the o's counter to super-smooth (G2) in both Light and Bold, as one undo step.\n\n- **Which points changed:** The counter is path p14. Its smooth points are n15, n18, n21 and n24, 4 per master and 8 in total. I selected them with `node[smooth][role=counter]`.\n- **Shape:** It didn't change. Every point kept its position, for example Light n15 is still at (280, 30) and Bold n15 at (300, 95). They already had matching curvature (G2) on both sides before the change, so they didn't need to move.\n- **Outer contour:** The 4 smooth points on the outer path (p1) are still regular smooth points.\n\nThere were no warnings.",
+      "That's what you got. In Stemma, \"super-smooth\" means a G2 point: the point can slide along its tangent so the curvature matches on both sides. I set the counter's 4 smooth points (n15, n18, n21, n24) to that type in Light and Bold, and they now show as `g2` with G2 continuity.\n\nTheir positions didn't change because the curvature already matched on both sides. The outer contour's points are still regular smooth points."
+     ],
+     "ms": 18526,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 1,
+     "undo": [
+      "Make the o's counter smooth points super-smooth"
+     ],
+     "script": [
+      "status",
+      "✗ help super-smooth",
+      "✗ help supersmooth",
+      "help smooth",
+      "help superSmoothNode",
+      "✗ find o / all >> node[smooth][faces=counter] --as $counterSmooth",
+      "anatomy o",
+      "✗ find o / all >> p14 node[smooth] --as $counterSmooth",
+      "✗ find o / all >> node[smooth][path=p14] --as $counterSmooth",
+      "find o / all >> node[smooth] --as $smooth",
+      "inspect $smooth --full",
+      "find o / all >> node[smooth][role=counter] --as $counterSmooth",
+      "help setNodeType",
+      "edit [{\"op\":\"setNodeType\",\"glyph\":\"o\",\"args\":{\"ids\":[\"n15\",\"n18\",\"n21\",\"n24\"],\"type\":\"g2\"}}] -- Make the o's counter smooth points super-smooth",
+      "inspect $counterSmooth --full"
+     ],
+     "unknownWords": [
+      "super smooth"
+     ]
+    }
+   ]
+  }
+ ]
+}

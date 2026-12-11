@@ -13,6 +13,7 @@
 // tool list it sends upstream, and the page imports it to run the calls.
 
 import { validate } from '../core/schema.js';
+import { EXPORT_FORMATS } from '../store/files.js';
 
 const MAX_RESULT_CHARS = 16000;
 
@@ -33,10 +34,22 @@ function specs(registry) {
     {
       name: 'context',
       effect: 'read-only',
-      description: 'The current font, its masters and glyphs, the glyph and master in view, the selection, named result sets and open proposals. Call it first to ground words like "this curve" or "here".',
+      description: 'The current font, its masters and glyphs, the glyph and master in view (with its metrics), the selection, named result sets and open proposals. Call it first to ground words like "this curve" or "here".',
       input_schema: { type: 'object', properties: {}, additionalProperties: false },
       run: (s) => s.tools.context(),
       cli: () => 'status',
+    },
+    {
+      name: 'metrics',
+      effect: 'read-only',
+      description: 'Spacing metrics of any glyphs, not only the one in view: advance width (what "width" means), left and right sidebearings, and the outline bounds, per master. Use it for "How wide is the Bold o?" or to match one glyph\'s spacing to another\'s.',
+      input_schema: {
+        type: 'object',
+        properties: { glyphs: strList('Glyph names, or ["all"]. Default: the glyph in view.'), master: str('One master by name. Default: every master.') },
+        additionalProperties: false,
+      },
+      run: (s, i) => s.tools.metrics(i.glyphs, i.master ? { master: i.master } : {}),
+      cli: (i) => `metrics${i.glyphs?.length ? ` ${i.glyphs.join(',')}` : ''}${i.master ? ` --master ${quote(i.master)}` : ''}`,
     },
     {
       name: 'find',
@@ -66,10 +79,10 @@ function specs(registry) {
     {
       name: 'measure',
       effect: 'read-only',
-      description: 'One measure, with its unit, for ids or the selection in every master of the glyph in view: turnAngle, cornerAngle, side, continuity, tension, length and the rest (describe() lists them).',
+      description: 'One measure, with its unit, for ids or the selection in every master: turnAngle, cornerAngle, side, continuity, tension, length, faces and the rest (describe() lists them). Ids alone mean the glyph in view; a full address (o/Bold/p1/s5) or a $set from find can name another glyph. For widths and sidebearings use metrics.',
       input_schema: {
         type: 'object',
-        properties: { measure: str('The measure name or a lexicon word for it.'), target: str('A stable id, or @selection (the default).') },
+        properties: { measure: str('The measure name or a lexicon word for it.'), target: str('A stable id or address, a $set handle, or @selection (the default).') },
         required: ['measure'],
         additionalProperties: false,
       },
@@ -79,7 +92,7 @@ function specs(registry) {
     {
       name: 'anatomy',
       effect: 'read-only',
-      description: 'Counters and stems of a glyph in every master, found from its geometry: each counter with the path around it and its area, each stem with its direction (vertical, horizontal or diagonal), width, and its two sides as node addresses. Curved stems (an o) and open counters (c, u) are not found. horizontal also returns crossbars.',
+      description: 'Counters and stems of a glyph in every master, found from its geometry: each closed counter with the path around it and its area, each straight stem with its direction (vertical, horizontal or diagonal), width, and its two sides as node addresses, and every segment sorted by the white space it faces: counterSide (a counter, open as in n or closed as in o) or outerSide. Curved stems (an o) are not found. horizontal also returns crossbars.',
       input_schema: {
         type: 'object',
         properties: { glyph: str('A glyph name; the glyph in view by default.'), horizontal: { type: 'boolean', description: 'Also return horizontal pairs such as crossbars.' } },
@@ -91,7 +104,7 @@ function specs(registry) {
     {
       name: 'edit',
       effect: 'edits',
-      description: 'Run L0 operations as one undo step labelled with why. Edits apply directly unless they touch more than 20 glyphs, use an operation that always asks for review, or propose is true; then they return a proposal ($p1) for commit. Address points by stable id (n7, s3, p1, or a/Bold/p0/n7), never by index. Create a glyph with createGlyph { char: "K" } (it gets a layer in every master and the canvas shows it), then draw in it in the same edit; set spacing with setWidth and setSidebearings. Call describe(<op>) for an operation\'s arguments and an example.',
+      description: 'Run L0 operations as one undo step labelled with why. Edits apply directly unless they touch more than 20 glyphs, use an operation that always asks for review, or propose is true; then they return a proposal ($p1) for commit. Address points by stable id (n7, s3, p1, or a/Bold/p0/n7), never by index; a smart component part\'s smart layer is the master name, a tilde and its id (_part.stem/Bold~s1/p1/n4). Reshape a smart component with setComponentValues. Create a glyph with createGlyph { char: "K" } (it gets a layer in every master and the canvas shows it), then draw in it in the same edit; set spacing with setWidth and setSidebearings. Call describe(<op>) for an operation\'s arguments and an example.',
       input_schema: {
         type: 'object',
         properties: {
@@ -123,7 +136,7 @@ function specs(registry) {
     {
       name: 'draw',
       effect: 'edits',
-      description: 'Draw a whole letter from a skeleton, in every master, as one undo step. It measures the font first (stem widths, round and diagonal stems, x-height, cap height, overshoot, sidebearings) and builds the letter from those numbers, so "Create the letter K" is draw { glyph: "K" }. It creates the glyph if it is missing; a glyph that already has an outline needs replace: true. Built-in skeletons: H I L T E F K V A X Y Z N O l i v x z k o n h. For any other letter pass a skeleton: { case, width, sides, strokes: [{ points, width, cap }], ellipses } with expressions in W, H, stem, roundStem, thin, diag, os, xh, cap, asc. The result lists the measurements used and anything it had to assume. With no glyph, lists the skeletons.',
+      description: 'Draw a whole letter from a skeleton, in every master, as one undo step. It measures the font first (stem widths, round and diagonal stems, x-height, cap height, overshoot, sidebearings) and builds the letter from those numbers, so "Create the letter K" is draw { glyph: "K" }. It creates the glyph if it is missing; a glyph that already has an outline needs replace: true. Built-in skeletons: H I L T E F K V A X Y Z N O l i v x z k o n h m u r. For any other letter pass a skeleton: { case, width, sides, strokes: [{ points, width, cap }], ellipses } with expressions in W, H, stem, roundStem, thin, diag, os, xh, cap, asc. The result lists the measurements used and anything it had to assume. With no glyph, lists the skeletons.',
       input_schema: {
         type: 'object',
         properties: {
@@ -222,13 +235,15 @@ function specs(registry) {
     {
       name: 'project',
       effect: 'changes the font',
-      description: 'The project and its files. save: save to the browser (and the linked folder). list: projects saved in this browser. open: open one by name or id (refused when there are unsaved changes: save first, or the person runs open NAME --discard). export: a .stemma.zip, a UFO zip, a .glyphs file or a zipped .glyphspackage; this is always a proposal the person accepts, never written by you. checkpoint: save and snapshot every glyph under a name. checkpoints: list them. restore: put the glyphs back as they were at a checkpoint, as one undo step (a proposal over the review threshold).',
+      description: 'The project and its files. save: save to the browser (and the linked folder). list: projects saved in this browser. open: open one by name or id (refused when there are unsaved changes: save first, or the person runs open NAME --discard). export: a .stemma.zip, a UFO zip, a .glyphs file, a zipped .glyphspackage, or font binaries (otf, ttf: one font per master and instance); this is always a proposal the person accepts, never written by you. checkpoint: save and snapshot every glyph under a name. checkpoints: list them. restore: put the glyphs back as they were at a checkpoint, as one undo step (a proposal over the review threshold).',
       input_schema: {
         type: 'object',
         properties: {
           action: { enum: ['save', 'list', 'open', 'export', 'checkpoint', 'checkpoints', 'restore'] },
           project: str('open: the project name or id.'),
-          format: { enum: ['zip', 'ufo', 'glyphs', 'glyphspackage'], description: 'export: zip (.stemma.zip, default), ufo (designspace and UFOs), glyphs (Glyphs 3 file) or glyphspackage (Glyphs 3 package folder, zipped).' },
+          format: { enum: Object.keys(EXPORT_FORMATS), description: 'export: zip (.stemma.zip, default), ufo (designspace and UFOs), glyphs (Glyphs 3 file), glyphspackage (Glyphs 3 package folder, zipped), otf (CFF fonts) or ttf (TrueType fonts).' },
+          only: str('export otf or ttf: build only this master or instance, by its style name (e.g. "Bold").'),
+          keepOverlaps: { type: 'boolean', description: 'export otf or ttf: keep overlapping contours instead of merging them (default false).' },
           name: str('checkpoint: a name for it. restore: the checkpoint name or id.'),
           why: str('checkpoint: what it marks.'),
         },
@@ -240,7 +255,7 @@ function specs(registry) {
         switch (i.action) {
           case 'list': return 'projects';
           case 'open': return `open ${quote(i.project ?? '')}`.trim();
-          case 'export': return `export ${i.format ?? 'zip'} --propose`;
+          case 'export': return `export ${i.format ?? 'zip'}${i.only ? ` --only ${quote(i.only)}` : ''}${i.keepOverlaps ? ' --keep-overlaps' : ''} --propose`;
           case 'checkpoint': return `checkpoint${i.name ? ` ${quote(i.name)}` : ''}${i.why ? ` -- ${i.why}` : ''}`;
           case 'restore': return `restore ${quote(i.name ?? '')}`.trim();
           default: return i.action;

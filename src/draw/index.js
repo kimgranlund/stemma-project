@@ -8,9 +8,9 @@
 
 import { evaluate } from './expr.js';
 import { measureFont } from './measure.js';
-import { SKELETONS } from './skeletons.js';
+import { SKELETONS, SKELETON_FORMAT } from './skeletons.js';
 
-export { SKELETONS };
+export { SKELETONS, SKELETON_FORMAT };
 
 const SIDES = ['straight', 'round', 'diagonal'];
 
@@ -19,6 +19,7 @@ export function skeletonProblem(sk) {
   if (!sk || typeof sk !== 'object') return 'a skeleton is an object: { case, width, sides, strokes }';
   if (!['upper', 'lower'].includes(sk.case)) return 'skeleton.case must be "upper" or "lower"';
   if (typeof sk.width !== 'number' && typeof sk.width !== 'string') return 'skeleton.width must be a ratio of the height (0.7) or an expression ("stem")';
+  if (typeof sk.width === 'string' && /\bW\b/.test(sk.width)) return 'skeleton.width defines W, so it can\'t use W: give a ratio of the height (1.3 for an m) or an expression in stem, H and the rest'
   if (!Array.isArray(sk.sides) || sk.sides.length !== 2 || !sk.sides.every((x) => SIDES.includes(x))) return `skeleton.sides must be [left, right], each one of ${SIDES.join(', ')}`;
   if (!Array.isArray(sk.strokes) || !sk.strokes.length) return 'skeleton.strokes must list at least one stroke';
   for (const [i, st] of sk.strokes.entries()) {

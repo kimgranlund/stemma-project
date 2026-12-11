@@ -1456,6 +1456,76 @@
    ]
   },
   {
+   "id": "read-width-two-glyphs",
+   "category": "question",
+   "glyph": "n",
+   "master": "Light",
+   "turns": [
+    "What are the advance widths of the Light o and the Bold v?"
+   ],
+   "touches": [],
+   "calls": [
+    "metrics o --master Light",
+    "metrics v --master Bold"
+   ],
+   "expect": [
+    {
+     "reply": "(?=[\\s\\S]*\\b560\\b)(?=[\\s\\S]*\\b540\\b)"
+    }
+   ]
+  },
+  {
+   "id": "handle-outer-arch-tension",
+   "category": "handle",
+   "glyph": "n",
+   "master": "Light",
+   "turns": [
+    "Set the tension of the outer curve of the n's arch, from the top down to the left stem, to 0.6."
+   ],
+   "touches": [
+    "n/Light"
+   ],
+   "calls": [
+    "edit setTension segments=s19 tension=0.6"
+   ],
+   "expect": [
+    {
+     "measure": "tension",
+     "at": "n/Light/s19",
+     "approx": 0.6,
+     "tolerance": 0.02
+    }
+   ]
+  },
+  {
+   "id": "glyph-draw-m",
+   "category": "glyph",
+   "glyph": "n",
+   "master": "Light",
+   "turns": [
+    "Draw the letter m."
+   ],
+   "touches": [
+    "m"
+   ],
+   "calls": [
+    "draw m"
+   ],
+   "expect": [
+    {
+     "glyph": "m",
+     "unicodes": [
+      109
+     ],
+     "masters": 2
+    },
+    {
+     "nodeCount": "m/Light",
+     "atLeast": 12
+    }
+   ]
+  },
+  {
    "id": "skill-slash-ink-traps",
    "category": "treatment",
    "glyph": "n",

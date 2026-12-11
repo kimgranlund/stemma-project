@@ -5,6 +5,8 @@
   "kind": "taxonomy",
   "concepts": [
     { "id": "masterLayer", "notation": "master", "prefLabel": "master layer", "altLabel": ["master drawing"], "definition": "One per master per glyph; the drawing interpolation uses." },
+    { "id": "smartLayer", "notation": "smart", "prefLabel": "smart layer", "altLabel": ["pole layer", "part layer"],
+      "definition": "A layer of a part glyph at a location on its glyph axes, for one master; placements interpolate between it and the master layer.", "exactMatch": ["glyphs:partSelection layer"] },
     { "id": "intermediateLayer", "notation": "intermediate", "prefLabel": "intermediate layer", "altLabel": ["brace layer", "brace", "intermediate master", "sparse layer"],
       "definition": "A sparse source at a design-space point.", "exactMatch": ["glyphs:brace layer", "designspace:sparse source"] },
     { "id": "alternateLayer", "notation": "alternate", "prefLabel": "alternate layer", "altLabel": ["bracket layer", "bracket", "switching shapes"],

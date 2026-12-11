@@ -11,7 +11,7 @@ const fresh = () => createSession({ font: createSampleFont(), glyph: 'n' });
 
 test('the tool list comes from the session tools and the registry', () => {
   const defs = tools.definitions();
-  assert.deepEqual(defs.map((d) => d.name), ['context', 'find', 'inspect', 'measure', 'anatomy', 'edit', 'draw', 'apply', 'check', 'commit', 'history', 'describe', 'project', 'skill']);
+  assert.deepEqual(defs.map((d) => d.name), ['context', 'metrics', 'find', 'inspect', 'measure', 'anatomy', 'edit', 'draw', 'apply', 'check', 'commit', 'history', 'describe', 'project', 'skill']);
   const s = fresh();
   for (const d of defs) {
     assert.ok(typeof s.tools[d.name] === 'function', `${d.name} is a session tool`);
@@ -30,7 +30,7 @@ test('dispatch validates input and returns teaching errors instead of throwing',
   const s = fresh();
   const unknown = await tools.dispatch(s, 'delete_everything', {});
   assert.equal(unknown.isError, true);
-  assert.match(unknown.content, /Unknown tool .*Tools: context, find/);
+  assert.match(unknown.content, /Unknown tool .*Tools: context, metrics, find/);
   const missing = await tools.dispatch(s, 'edit', { steps: [{ op: 'insertNode', args: {} }] });
   assert.equal(missing.isError, true);
   assert.match(missing.content, /input\.why is required/);
@@ -60,6 +60,12 @@ test('every model call has a CLI line that replays to the same font', async () =
     ['find', { selector: 'n / all >> corner[concave]', name: '$traps' }],
     ['inspect', { target: '$traps' }],
     ['measure', { measure: 'turnAngle', target: 'n7' }],
+    ['measure', { measure: 'tension', target: 'o/Bold/p1/s5' }],
+    ['measure', { measure: 'faces', target: 's7' }],
+    ['metrics', {}],
+    ['metrics', { glyphs: ['o', 'v'], master: 'Bold' }],
+    ['describe', { name: 'draw' }],
+    ['describe', { name: 'skeleton' }],
     ['anatomy', {}],
     ['anatomy', { glyph: 'o', horizontal: true }],
     ['edit', { steps: [{ op: 'insertNode', args: { segment: 's7', at: { arc: 0.5 } } }], why: 'Add a point in the middle of the shoulder' }],

@@ -13,6 +13,7 @@
 // Segments are derived from the point list and never stored. A segment is
 // addressed by the id of the node that ends it: segment 's7' ends at node 'n7'.
 
+import { isSmart, smartBase } from './smart.js';
 import { cubicAt, lerp, cubicBBox, cubicSignedArea, windingNumber, dist } from './geometry.js';
 
 /**
@@ -228,7 +229,9 @@ export function componentPaths(layer, font, depth = 0, prefix = '') {
   const out = [];
   if (!layer.components?.length || depth > 16) return out;
   for (const comp of layer.components) {
-    const base = font.glyphs[comp.base]?.layers[layer.masterId];
+    // A smart part is drawn at this placement's values (src/core/smart.js).
+    const g = font.glyphs[comp.base];
+    const base = isSmart(g) ? smartBase(font, comp.base, layer.masterId, comp.values) : g?.layers[layer.masterId];
     if (!base) continue;
     const pre = `${prefix}${comp.id}:`;
     // A transform with a negative determinant mirrors, which reverses a path's direction.
@@ -374,6 +377,16 @@ export function normalizeStart(path) {
 
 export function masterById(font, id) {
   return font.masters.find((m) => m.id === id || m.name === id) ?? null;
+}
+
+/**
+ * A layer target from a master name or id, or 'Bold~s2' for a part glyph's
+ * smart layer s2 in Bold: the master id, with '~s2' kept. null when no such master.
+ */
+export function resolveTarget(font, spec) {
+  const [name, smart] = String(spec).split('~');
+  const m = masterById(font, name);
+  return m ? (smart ? `${m.id}~${smart}` : m.id) : null;
 }
 
 // ------------------------------------------------------------ font settings

@@ -11,7 +11,9 @@
 // The history is append-only and changes only when a turn completes: a turn that
 // fails, is refused or is stopped keeps nothing, so the next request is the last
 // good history plus the new message. Edits the tools already made stay in the
-// font and in undo, labelled with their why.
+// font and in undo, labelled with their why. The one exception is a turn that
+// reaches the model-call limit: it is kept, closed with a note naming the edits it
+// made, because those edits are already in the font.
 //
 // Each tool call is also logged as its CLI line (chat.script()), so a chat
 // transcript replays as a script through runCommand.
@@ -22,7 +24,20 @@ import { SSEParser, StreamError, Turn, echo } from './stream.js';
 import { COMMANDS } from './commands.js';
 import { ALWAYS_ALLOWED, skillText } from '../skills/skill.js';
 
-export const DEFAULT_LIMITS = { maxRounds: 12, maxRepairs: 2, maxRefusals: 3, maxMessageChars: 20000 };
+// maxRounds: model calls per request. warnRounds: how many calls before that limit the model is
+// told how many it has left, so a long request ends with an answer instead of being cut off.
+export const DEFAULT_LIMITS = { maxRounds: 20, warnRounds: 2, maxMessageChars: 20000, maxRepairs: 2, maxRefusals: 3 };
+
+// The budget note rides on a tool-result message and stays in the history as sent: editing an
+// earlier message would break the thinking blocks bound to it (prefix_mismatch_behavior: error).
+// It says "for this request", so a later request doesn't read it as its own budget.
+const BUDGET_TAG = '[Stemma budget]';
+const budgetNote = (left) => ({
+  type: 'text',
+  text: left > 1
+    ? `${BUDGET_TAG} ${left} model calls are left for this request. Finish now: make the last edit if one is needed, then report what changed and what is left, or ask.`
+    : `${BUDGET_TAG} This is the last model call for this request. Answer now without tools: report what changed and what is left, or ask.`,
+});
 
 /** A short stable hash (FNV-1a), so the catalog block says which skill set it lists. */
 function hash(text) {
@@ -59,15 +74,19 @@ async function* readEvents(res) {
   for (const ev of parser.end()) yield ev.data;
 }
 
-/** POST the conversation to the gateway and yield the upstream stream's events. */
-export function httpTransport(url = '/api/messages', fetchImpl = globalThis.fetch) {
+/**
+ * POST the conversation to the gateway and yield the upstream stream's events.
+ * pick() gives the chat's { model, effort } for each call (the gateway checks both
+ * against its allow-list); an undefined value leaves the gateway's default.
+ */
+export function httpTransport(url = '/api/messages', fetchImpl = globalThis.fetch, pick = () => ({})) {
   return async function* transport(messages, { signal } = {}) {
     let res;
     try {
       res = await fetchImpl(url, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ messages }),
+        body: JSON.stringify({ ...pick(), messages }),
         signal,
       });
     } catch (err) {
@@ -222,15 +241,22 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
     const content = blocks.length === 1 && !slash ? request : blocks;
     let pending = [...chat.messages, { role: 'user', content }];
     let rounds = 0, repairs = 0, refusals = 0;
+    const undoAtStart = session.state?.undoStack?.length ?? 0;
     try {
       for (;;) {
-        if (rounds >= lim.maxRounds) {
-          emit({ type: 'error', message: `Stopped after ${lim.maxRounds} model calls without a final answer. Nothing was kept in the chat.` });
+        // Both stops keep the turn, closed with a note, as the edits already made stay in the font
+        // and in undo: the next request then knows what happened.
+        const stopWith = (why) => {
+          const labels = (session.state?.undoStack ?? []).slice(undoAtStart).map((e) => e.label);
+          const done = labels.length ? `${labels.length} edit${labels.length === 1 ? '' : 's'} applied and kept in undo: ${labels.join('; ')}.` : 'No edits were applied.';
+          const note = `${why} ${done}`;
+          chat.messages = [...pending, { role: 'assistant', content: [{ type: 'text', text: `(${note})` }] }];
+          emit({ type: 'error', message: note });
           return false;
-        }
+        };
+        if (rounds >= lim.maxRounds) return stopWith(`Stopped after ${lim.maxRounds} model calls without a final answer.`);
         if (refusals > lim.maxRefusals) {
-          emit({ type: 'error', message: `Stopped: the model asked ${refusals} times in a row for tools the skill ${[...chat.active.keys()].join(' and ')} does not allow. Edits already made stay, with undo. Nothing was kept in the chat.` });
-          return false;
+          return stopWith(`Stopped: the model asked ${refusals} times in a row for tools the skill ${[...chat.active.keys()].join(' and ')} does not allow.`);
         }
         if (repairs > lim.maxRepairs) {
           emit({ type: 'error', message: `Stopped after ${repairs} malformed tool calls in a row. Nothing was kept in the chat.` });
@@ -269,7 +295,9 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
           refusals = real.length ? 0 : refusals + 1;
           repairs = real.length && real.every((r) => r.is_error) ? repairs + 1 : (real.length ? 0 : repairs);
           const sent = results.map(({ refused, ...r }) => r);
-          pending = [...pending, { role: 'assistant', content }, { role: 'user', content: sent }];
+          const left = lim.maxRounds - rounds;
+          const userContent = left > 0 && left <= lim.warnRounds ? [...sent, budgetNote(left)] : sent;
+          pending = [...pending, { role: 'assistant', content }, { role: 'user', content: userContent }];
           continue;
         }
         pending = [...pending, { role: 'assistant', content }];
