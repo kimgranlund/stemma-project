@@ -53,15 +53,11 @@
     {
       "id": "acuteCorner",
       "prefLabel": "acute corner",
-      "altLabel": [
-        "sharp corner",
-        "sharp corners"
-      ],
       "broader": [
         "corner"
       ],
-      "definition": "cornerAngle under 85 degrees.",
-      "test": "cornerAngle<85"
+      "definition": "cornerAngle under 90 degrees, the strict geometric term. For \"sharp\", see the vague word sharp (a turn of 85 degrees or more).",
+      "test": "cornerAngle<90"
     },
     {
       "id": "rightCorner",

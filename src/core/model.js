@@ -219,3 +219,65 @@ export function normalizeStart(path) {
 export function masterById(font, id) {
   return font.masters.find((m) => m.id === id || m.name === id) ?? null;
 }
+
+// ------------------------------------------------------------ font settings
+
+// Per-font settings and their defaults (decided 11 December 2026). The shape
+// follows the .stemma project folder draft: settings/font.json holds the font
+// keys and settings/agent.json the agent keys.
+export const DEFAULT_SETTINGS = Object.freeze({
+  font: Object.freeze({
+    rounding: Object.freeze({ enabled: true, grid: 1 }), // round committed coordinates to the grid
+    sharpCornerTurn: 85, // "sharp" means the path turns at least this many degrees
+    moveInAllMasters: false, // the opt-in all-masters mode for gestures starts off
+  }),
+  agent: Object.freeze({
+    autonomy: 'direct-with-undo',
+    reviewThreshold: Object.freeze({ glyphs: 20 }), // edits touching more glyphs than this become proposals
+    // Operation names that always become proposals. Kim decided export and overlap
+    // removal propose first; delete and decompose stay direct with undo. Neither
+    // operation exists in the registry yet.
+    alwaysPropose: Object.freeze(['removeOverlap', 'export']),
+  }),
+});
+
+export function settingsOf(font) {
+  const f = font?.settings?.font ?? {}, a = font?.settings?.agent ?? {};
+  return {
+    font: { ...DEFAULT_SETTINGS.font, ...f, rounding: { ...DEFAULT_SETTINGS.font.rounding, ...(f.rounding ?? {}) } },
+    agent: { ...DEFAULT_SETTINGS.agent, ...a, reviewThreshold: { ...DEFAULT_SETTINGS.agent.reviewThreshold, ...(a.reviewThreshold ?? {}) } },
+  };
+}
+
+/** A copy of a layer with every point on the grid. Returns the same layer if nothing moves. */
+export function roundLayer(layer, grid = 1) {
+  const snap = (v) => Math.round(v / grid) * grid;
+  let changed = false;
+  const paths = layer.paths.map((path) => {
+    let pc = false;
+    const points = path.points.map((pt) => {
+      const x = snap(pt.x), y = snap(pt.y);
+      if (x === pt.x && y === pt.y) return pt;
+      pc = true;
+      return { ...pt, x, y };
+    });
+    if (!pc) return path;
+    changed = true;
+    return { ...path, points };
+  });
+  const width = Math.round(layer.width);
+  if (!changed && width === layer.width) return layer;
+  return { ...layer, paths, width };
+}
+
+/** Round the layers of `after` that differ from `before`; untouched layers keep their identity. */
+export function roundChangedLayers(before, after, grid = 1) {
+  let changed = false;
+  const layers = {};
+  for (const [mid, layer] of Object.entries(after.layers)) {
+    const r = before?.layers?.[mid] === layer ? layer : roundLayer(layer, grid);
+    if (r !== layer) changed = true;
+    layers[mid] = r;
+  }
+  return changed ? { ...after, layers } : after;
+}

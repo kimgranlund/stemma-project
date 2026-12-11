@@ -96,3 +96,19 @@ test('unknown words and misapplied properties teach', () => {
 test('readSelector states the reading in plain words', () => {
   assert.equal(readSelector(parseSelector('o / all >> handle[tension<0.55]')), 'handles with tension < 0.55 in glyphs o, every master');
 });
+
+test('"sharp" means a turn of 85 degrees or more, by default', () => {
+  const a = find(font, 'glyphs(all)/masters(all) >> corner[sharp]');
+  const b = find(font, 'glyphs(all)/masters(all) >> corner[turnAngle>=85]');
+  assert.equal(a.count, b.count);
+  assert.ok(a.count > 0);
+  assert.equal(find(font, 'glyphs(all).masters(all).sharp corners').count, a.count);
+  assert.match(a.reading, /turns 85° or more/);
+});
+
+test('a font can set what "sharp" means', () => {
+  const f = createSampleFont();
+  f.settings.font.sharpCornerTurn = 120;
+  assert.equal(find(f, 'glyphs(all)/masters(all) >> corner[sharp]').count, find(f, 'glyphs(all)/masters(all) >> corner[turnAngle>=120]').count);
+  assert.notEqual(find(f, 'glyphs(all)/masters(all) >> corner[sharp]').count, find(font, 'glyphs(all)/masters(all) >> corner[sharp]').count);
+});

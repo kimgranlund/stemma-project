@@ -3,7 +3,9 @@
 // (not a dependency of this repo). Start the server first: npm start
 //   node scripts/browser-smoke.cjs [url]
 // Checks: the page loads without errors, a font-wide find runs in real Web
-// Workers, a node drag and a handle drag commit one step each, and a
+// Workers, a node drag and a handle drag commit one step each, the All
+// masters toggle moves a node in every master, agent edits apply directly
+// while proposals wait for Accept, and a
 // 500-node glyph renders and previews a drag inside the 4 ms frame budget.
 
 const { chromium } = require('playwright');
@@ -44,6 +46,23 @@ const { chromium } = require('playwright');
   log = await page.evaluate(() => stemma.session.state.log.at(-1));
   if (log.steps?.[0].op !== 'moveHandle') fail(`handle drag: ${JSON.stringify(log)}`);
   else console.log('ok handle drag ->', JSON.stringify(log.steps[0]));
+
+  // The All masters toggle: a node drag then moves the node in both masters.
+  await page.check('#all-masters');
+  const before = await page.evaluate(() => Object.fromEntries(Object.entries(stemma.session.font.glyphs.n.layers).map(([m, l]) => [m, l.paths[0].points.find((p) => p.id === 'n21').x])));
+  await drag(await at(80, 500), 20, 0);
+  const after = await page.evaluate(() => Object.fromEntries(Object.entries(stemma.session.font.glyphs.n.layers).map(([m, l]) => [m, l.paths[0].points.find((p) => p.id === 'n21').x])));
+  const label = await page.evaluate(() => stemma.tools.history().undo.at(-1));
+  if (!Object.keys(before).every((m) => after[m] > before[m]) || !/all masters/.test(label)) fail(`all masters drag: ${JSON.stringify({ before, after, label })}`);
+  else console.log('ok all-masters drag moved n21 in', Object.keys(after).length, 'masters:', label);
+  await page.uncheck('#all-masters');
+
+  // An agent edit applies directly; a propose waits in the panel for Accept.
+  const direct = await page.evaluate(() => stemma.run('edit nudge ids=n2 dx=4 dy=0 -- Nudge from the agent'));
+  const prop = await page.evaluate(() => stemma.run('propose nudge ids=n3 dx=4 dy=0 -- Widen the stem'));
+  const shown = await page.locator('#proposals [data-accept]').count();
+  if (!direct.applied || !prop.proposal || shown !== 1) fail(`edit modes: ${JSON.stringify({ direct, prop, shown })}`);
+  else { await page.click('#proposals [data-accept]'); console.log('ok direct edit applied; proposal accepted from the panel'); }
 
   // Frame budget on a 500-node glyph.
   const bench = await page.evaluate(async () => {

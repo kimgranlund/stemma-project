@@ -11,6 +11,7 @@
     <strong class="brand">Stemma</strong>
     <label>Glyph <select id="glyph-picker"></select></label>
     <label>Master <select id="master-picker"></select></label>
+    <label class="toggle" title="Opt-in: drags, nudges and node edits apply to every master at once"><input id="all-masters" type="checkbox"> All masters</label>
     <button id="fit" type="button" title="Fit the glyph in the window">Fit</button>
     <button id="undo" type="button" title="Undo (Cmd-Z)">Undo</button>
     <button id="redo" type="button" title="Redo (Cmd-Shift-Z)">Redo</button>
@@ -36,7 +37,7 @@
       </section>
       <section class="card">
         <h2>Proposals</h2>
-        <div id="proposals"><p class="muted">None open. Agent and command edits wait here for Accept.</p></div>
+        <div id="proposals"><p class="muted">None open. Edits apply directly with undo; edits over 20 glyphs, or with --propose, wait here for Accept.</p></div>
       </section>
       <section class="card">
         <h2>Step log</h2>

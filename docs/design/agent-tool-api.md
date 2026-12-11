@@ -1,0 +1,272 @@
+# Stemma agent tool API
+
+> Exported from the live design doc: https://claude.ai/artifact/NPSKJowryk3L8mejaX6ccL
+
+2026-12-11 · Kim Granlund
+
+## Summary
+
+Stemma's agent should drive type design through about a dozen consolidated tools that sit on one shared operation kernel, one selector language and one proposal-based transaction model. The same kernel serves the canvas, the chat and a CLI, so a drag, a typed command and an agent step are the same operation with the same name.
+
+- **Five layers, one kernel.** L0 operations (insert a node, move a handle) and L1 measurements are the only code that touches geometry. L2 treatments (ink trap, round corner, chamfer), L3 font-wide jobs and L4 language intent all compile down to L0 operations.
+- **Selectors are the bridge from language to geometry.** "Sharp corners 80 degrees or more" becomes `corner[concave][turn``Angle``>=80]`, a query the agent runs, counts and highlights before it changes anything.
+- **Nothing lands without a proposal.** Every edit tool returns a proposal: a diff, a ghost preview on the canvas, check warnings and a one-line why. Accepting is one undo step, and accepting a subset (per glyph, per master) is allowed.
+- **Code mode for composition.** When no treatment fits, the agent writes a short JavaScript script against the same SDK, run in a sandboxed Web Worker. The script can only emit operations into a proposal, so it gets the same preview, checks and undo as anything else.
+- **Recipes are saved intent.** A plan that worked ("ink traps at 0.6 stem on concave corners turning 80 degrees or more") is saved as a named, parameterised recipe that can run live, like a Glyphs corner component, or be baked into the outline.
+
+The ink-trap request in Kim's message is the reference case and is traced end to end in the language section.
+
+Nouns follow the [Stemma lexicon](https://claude.ai/artifact/NkyTa6VNcfjKBbiSDQLD4S): Font, Glyph, Layer, Master, Path, Point, Segment, Corner, Junction, AnatomyPart (stem, bowl, serif) and Treatment (inkTrap, roundCorner). "Feature" is kept for OpenType features only.
+
+## Design principles
+
+Eight rules shape the API. The first five come from current guidance on tools for language-model agents; the last three come from how font editors already expose their models to scripts.
+
+| Principle | What it means for Stemma | Source |
+|---|---|---|
+| Few tools, many operations | Expose about 12 tools to the model. The 60+ kernel operations are arguments to `edit`, not separate tools, so the model picks a verb once and an operation name inside it. | [Writing effective tools for agents](https://anthropic.com/engineering/writing-tools-for-agents) |
+| Load tool detail on demand | Treatment and operation docs are listed by name and loaded only when the agent searches for them. Deferred loading cut tool context from about 77K to 8.7K tokens in Anthropic's tests. | [Advanced tool use](https://anthropic.com/engineering/advanced-tool-use) |
+| Return high-signal, concise results | `find` returns a count, a per-glyph breakdown and a handle, not 400 coordinates. A `detail: 'concise' or 'full'` flag asks for more. | [Writing effective tools for agents](https://anthropic.com/engineering/writing-tools-for-agents) |
+| Code for composition | Loops over glyphs and conditional logic run as a JavaScript script in a sandboxed Web Worker, so intermediate geometry never passes through the model's context. | [Code execution with MCP](https://www.anthropic.com/engineering/code-execution-with-mcp) |
+| Errors that teach | An error names the bad argument, the valid range and a corrected example call. | [Writing effective tools for agents](https://anthropic.com/engineering/writing-tools-for-agents) |
+| Declare effects | Every tool carries MCP-style hints: read-only, destructive, idempotent. Stemma's own client trusts them because Stemma wrote them; third-party tools get the pessimistic defaults. | [MCP tool annotations](https://blog.modelcontextprotocol.io/posts/2026-03-16-tool-annotations/) |
+| One object model for every caller | Glyphs and RoboFont give scripts the same font, glyph, layer, path and node objects the UI uses. Stemma does the same for the agent, the canvas and the CLI. | [fontParts contour API](https://fontparts.robotools.dev/en/stable/objectref/objects/contour.html) |
+| Parametric treatments over baked edits | Glyphs corner components keep an ink trap or serif attached to a node and re-apply it when the outline changes. Stemma treatments can run the same way. | [Glyphs corner components](https://handbook.glyphsapp.com/components/corner/) |
+
+Two rules are Stemma's own. Every edit is a proposal the person sees before it lands, as set out in the [Bezier path editor spec](https://claude.ai/artifact/1c6GzSCCxvzPB7x8k9L4Ss). And every tool has a CLI spelling, so a chat transcript is also a replayable script.
+
+## Architecture: chat as a CLI plus harness
+
+The chat is a shell and the agent is its operator. The harness holds session state the way a shell does: the current font, glyph, master and selection, named result sets (`$traps`, like shell variables) and a history log that replays as a script. The agent reads that state, calls tools, and every call has a typed CLI twin the person can also type, such as `stemma find 'corner[concave][turnAngle>=80]' --glyphs letters --masters all`.
+
+_Diagram: Stemma agent architecture · 3 callers, 5 layers, 1 transaction path (see the live doc)._
+
+Higher layers never touch geometry directly; each compiles to the layer below, and only L0 changes the model. Agent and CLI edits pass through a proposal before they land. Canvas drags call L0 directly and commit one undo step on release, as the Bezier spec already defines.
+
+| Layer | Answers | Examples | Exposed to the model as |
+|---|---|---|---|
+| L0 Operations | "Change exactly this" | insertNode, moveHandle, setNodeType, reversePath | `edit` with a list of steps |
+| L1 Query and measure | "Which ones, and how big" | corners by angle, junctions, stem widths, extremes, curvature | `find`, `inspect`, `measure` |
+| L2 Treatments | "Apply this design move here" | inkTrap, roundCorner, chamfer, serif, addExtremes, balanceHandles | `apply` with a treatment name and params |
+| L3 Font jobs | "Do it everywhere, safely" | run a treatment on 200 glyphs in 4 masters, sync metrics, rebuild composites | `apply` and `script` with glyph and master scope |
+| L4 Intent | "What did the person mean" | resolve "ink-bleed wells" to inkTrap, pick the angle reading, choose params | the model itself, with `ask` and the lexicon |
+
+### Runtime: everything runs in the browser
+
+Every tool is a JavaScript function in the app's own runtime. When the model calls a tool, the harness dispatches it in-process to the same SDK the canvas uses, so the only network hop is the model call itself.
+
+| Where | Runs | Why there |
+|---|---|---|
+| Main thread | Font model, stable ids, proposals, history, SVG rendering, L0 steps and `find` on the glyph in view | Must stay inside the 4 ms frame budget from the Bezier spec, and these are small |
+| Worker pool | Font-wide `find` and `measure`, the ink outline (path union), treatments across many glyphs, `render` grids on OffscreenCanvas | Heavy geometry that would drop frames; workers return steps and numbers, never a new model |
+| One fresh worker per `script` run | Code mode | Isolation: no DOM, no network, a time and memory limit, and only the `stemma` SDK in scope |
+
+- **Data to workers.** A worker gets a snapshot of the glyphs in scope as typed arrays of coordinates plus their ids, sent as transferables. It sends back L0 steps keyed by id, and the main thread turns them into a proposal. The model on the main thread is the only one that changes.
+- **One registry.** Each tool and operation is declared once: a JS function, a JSON Schema for its arguments, and its effect hints. That registry builds the model's tool list, the CLI parser and `describe`'s docs, so the three cannot drift apart.
+- **CLI in the chat box.** The command line is the chat input with a prefix (`/` or `>`), parsed by the same registry. It needs no shell.
+- **Libraries.** Path booleans and curve fitting can use a pure-JS or WebAssembly library run inside a worker. They sit behind one interface: pure JS first, with WebAssembly benchmarked on the ink-outline pass.
+
+## Addressing and selectors
+
+The agent names things two ways: by stable id when it knows exactly what it means, and by selector when it means "every thing that matches". Selectors are the most important part of the API, because they are where language meets geometry.
+
+### Ids and positions
+
+- **Stable ids as paths.** `a/Bold/p2/n14` is node 14's stable id on path 2 of the Bold layer of glyph a. Ids survive edits (Bezier spec), so a selection or a proposal stays valid while the person keeps drawing. Master-independent ids (`a/*/p2/n14`) address the same point in every master.
+- **Positions on a segment.** A point on a curve is `segment + at`. `at` takes `{t: 0.5}` (Bezier parameter, what Glyphs calls path time), `{arc: 0.5}` (half the arc length, which is what a person means by "the middle"), `{extremum: 'x' | 'y'}`, `{inflection: 0}` or `{nearest: [x, y]}`. On a curved segment t 0.5 and arc 0.5 are usually different points, so "middle" defaults to arc and the proposal says so.
+- **Handles, not lists.** `find` stores its result as a named set (`$traps`) in the session and returns the handle with a count. Later calls pass the handle, so 300 ids never pass through the model's context.
+
+### Selector language
+
+A selector has three parts: which glyphs, which masters, and which elements with which predicates. The CSS-like string is what people read and type; the tool also accepts the same thing as JSON, and always echoes back the parsed form plus a plain-English reading.
+
+```
+glyphs(letters, case=lower) / masters(all) >> corner[concave][turnAngle>=80]:at(junction)
+```
+
+| Part | Values | Notes |
+|---|---|---|
+| Glyph scope | `a,n,o` · `A-Z` · `letters` · `category=Letter` · `script=latin` · `@selection` · `@current` | Glyph sets from the font's categories, plus saved sets |
+| Master scope | `all` · `Bold` · `@current` | Structural edits default to all masters |
+| Elements | `node`, `handle`, `segment`, `path`, `corner`, `junction`, `extremum`, `inflection`, `anchor`, `component`, AnatomyPart tags (`stem`, `bowl`, `counter`, `serif`, `terminal`) | Corners, junctions and extrema are derived, not stored |
+| Predicates | `[type=smooth]`, `[turnAngle>=80]`, `[cornerAngle<=100]`, `[concave]`, `[on=outer or counter]`, `[length<20]`, `[tension<0.55]`, `[near=baseline+-10]` | Units default to font units; `0.6stem`, `5%em` also parse |
+| Relations | `>>` contains, `~` adjacent, `:at(junction)`, `:within(bowl)`, `:not(...)` | `:within` uses AnatomyPart tags, inferred then confirmed |
+
+Angle terms follow the lexicon: `turnAngle` is signed from -180 to 180 degrees, positive for convex, and `cornerAngle` is 180 minus its absolute value, the opening a person sees. "Sharp" means a small cornerAngle.
+
+### The ink outline
+
+Ink traps go where strokes meet, and in an overlapping-stroke design those junctions only exist after overlaps are removed. So L1 keeps a derived **ink outline**: the union of the layer's paths, computed in memory, never saved. Every corner on it maps back to a source segment and t, so a treatment found on the ink outline can be applied to the real paths, or attached as a live treatment at the intersection, as Glyphs does with corner components on extra nodes.
+
+## Tool catalog
+
+The model sees 12 tools. Four read, four write through proposals, and four manage the session and its history. Operation and treatment names are arguments, listed by `describe` and loaded on demand.
+
+| Tool | Does | Effect | CLI spelling |
+|---|---|---|---|
+| `context` | Current font, glyph, master, selection, view and open proposals | read-only | `stemma status` |
+| `find` | Runs a selector; returns a handle, count, per-glyph breakdown, the parsed reading; highlights matches on the canvas | read-only | `stemma find '<selector>'` |
+| `inspect` | Details for ids or a handle: coordinates, types, angles, tensions, AnatomyPart tags | read-only | `stemma inspect $traps --full` |
+| `measure` | Stem widths, distances, overshoots, curvature, metrics, per master | read-only | `stemma measure stems n,o` |
+| `edit` | A list of L0 steps on ids, in one proposal | proposes | `stemma edit insertNode a/Bold/p0/s3 --arc 0.5` |
+| `apply` | An L2 treatment on a handle or selector, with params, scope and live or bake mode | proposes | `stemma apply inkTrap $traps --depth 0.6stem` |
+| `script` | JavaScript against the SDK in a sandboxed Web Worker; can only emit steps into a proposal | proposes | `stemma run traps.``j``s --dry-run` |
+| `render` | PNG or SVG of a glyph, a proposal's before and after, or a grid of glyphs, for the model to look at | read-only | `stemma render $p1 --grid` |
+| `check` | Compatibility, direction, extremes, handle triangle, tension, open paths, on ids or a proposal | read-only | `stemma check $p1` |
+| `commit` | Accept a proposal whole or by glyph or master, or reject it | changes the font | `stemma accept $p1 --glyphs n,m` |
+| `history` | Undo, redo, list, named checkpoints, restore | changes the font | `stemma undo`, `stemma checkpoint before-traps` |
+| `describe` | Searches and documents operations, treatments, selectors, saved recipes | read-only | `stemma help inkTrap` |
+
+`commit` and `history` are the only tools that change the font, and the harness can require the person's click for `commit` while letting the agent call everything else freely.
+
+### L0 operations, by namespace
+
+Namespaces keep 60+ operations findable. The `path` and `node` names are exactly the 22 operations in the Bezier spec, so a gesture log replays as agent steps.
+
+| Namespace | Operations |
+|---|---|
+| `node` | insertNode, insertNodeAtExtremum, deleteNodes, moveNodes, nudge, setNodeType, alignPoints |
+| `handle` | moveHandle, balanceHandles, retract, pullOut |
+| `segment` | lineToCurve, curveToLine, reshapeSegment, split |
+| `path` | breakAt, connectEnds, closePath, setStartNode, reversePath, correctDirection, addExtremes, tidy, cut, addPath, deletePath, transform |
+| `glyph` | create, rename, setUnicode, duplicate, setCategory, decompose |
+| `component`, `anchor` | add, move, remove, setAlignment; add, move, rename, remove |
+| `metrics` | setSidebearings, setWidth, setZones, setGuide |
+| `master`, `kern`, `feature` | add, setAxis; setPair, setGroup; editCode (feature means OpenType features only) |
+
+### L1 measures
+
+Measures return numbers with units and the master they came from: `cornerAngle`, `turnAngle`, `side` (convex or concave), `stemWidth` (by ray casting across the AnatomyPart), `curvature` at a point, `tension` per handle (Tunni ratio), `overshoot` against zones, `arcLength`, `bbox`, `area` and `direction`. Measures can be predicates in selectors, so anything the agent can measure it can also select by.
+
+### L2 treatments
+
+A treatment is a named, parametric design move with declared parameters, preconditions and a guarantee about master compatibility. Each one compiles to L0 steps, or attaches as a live treatment that re-runs when the outline changes.
+
+| Treatment | Applies to | Key params |
+|---|---|---|
+| `inkTrap` | concave corners, junctions | depth, aperture, shape (notch, round, slot), bias |
+| `roundCorner` | corners | radius, mode (circular or superellipse), visual compensation |
+| `chamfer` | corners | length or angle |
+| `serif` | corners or terminals | corner component name, alignment, scale |
+| `addExtremes`, `harmonize`, `balanceHandles` | paths, segments | tolerance, target tension |
+| `offset` | paths | distance, join, keep compatibility |
+
+A treatment's signature, as `describe inkTrap` returns it:
+
+```ts
+inkTrap(target: Handle | Selector, params: {
+  depth: Length;            // 40 | '0.6stem' | '4%em'; per master if an object
+  aperture?: Length;        // opening width at the corner, default '0.35stem'
+  shape?: 'notch' | 'round' | 'slot';   // default 'notch'
+  bias?: number;            // -1..1, leans the trap toward the thinner stroke
+  minCornerAngle?: number;  // skip corners more open than this
+  mode?: 'live' | 'bake';   // default 'live'
+}, scope?: { masters?: 'all' | MasterId[] }) => Proposal
+```
+
+## Transactions, preview and undo
+
+Every write tool returns a proposal, and only `commit` changes the font. This extends the Bezier spec's `propose`, `accept` and `reject` from one glyph to whole-font jobs.
+
+A proposal carries:
+
+- **Steps.** The L0 steps it will run, grouped by glyph and master, plus the treatment and params that produced them, so it can be re-run or saved as a recipe.
+- **A summary for the model.** Counts by glyph and master, skipped targets with the reason ("corner too open", "would cross another path"), and warnings from `check`. This is what returns to the model by default, not the steps.
+- **A preview for the person.** The ghost outline in the canvas `#agent` layer with a before and after scrub, and for many glyphs a grid of changed glyphs, worst warnings first.
+- **A base revision.** If the person edits a glyph while a proposal is open, the proposal rebases by stable id when it can and marks that glyph stale when it can't.
+- **A why.** One line in the person's words, used as the undo label.
+
+Rules:
+
+1. **Partial accept.** `commit` takes the whole proposal or a subset by glyph, master or step, so "yes, but not the a" needs no new proposal.
+1. **One undo step per accept.** Undo is labelled with the why. A font job on 200 glyphs is still one undo step, and `history` can also undo it glyph by glyph.
+1. **Checkpoints before big jobs.** The harness creates a named checkpoint before any proposal that touches more than 20 glyphs, so the person can restore the whole font in one move.
+1. **Compatibility is part of the proposal.** A structural treatment either runs in every master with the same node structure or reports which masters it would break before accept, never after.
+1. **Live or baked.** A live treatment is stored on the corner id with its params and re-applied on each change, like a Glyphs corner component; baking turns it into ordinary nodes. Export always bakes.
+1. **Auto-accept is narrow.** Only steps that keep geometry and are fully reversible, such as `correctDirection` and `setStartNode`, may skip the click, and only when the person turns that on. Delete, decompose, overlap removal, export and anything over the checkpoint threshold always wait.
+
+Errors teach. A bad call returns what was wrong, the valid range and a corrected example, for instance: `insertNode: t=1.2 is outside 0..1. Segment a/Bold/p0/s3 runs from n7 to n9. To place a node halfway along its length use { at: { arc: 0.5 } }.`
+
+## From language to tools
+
+The agent turns a request into a small plan before it calls any write tool: a target selector, a treatment or step list, params with units, and a scope. Selectors make the plan checkable, because the agent can count and show what it is about to change before it changes it.
+
+1. **Ground the words.** Map the person's terms to lexicon terms. "Ink-bleed wells" is an alt label of inkTrap; "sharp" means a small cornerAngle; "the bowl" is an AnatomyPart tag.
+1. **Read the context.** `context` gives the current glyph, master and selection. "This curve" means the selected segment; with no selection it means the glyph in view.
+1. **Write and run the selector.** `find` returns a count, a per-glyph breakdown and the plain-English reading, and highlights matches on the canvas.
+1. **Ask only when readings disagree.** If two readings select different sets, the agent asks once and shows the count for each reading. If they select the same set, it goes ahead and states the reading it used.
+1. **Choose params from measurements.** Depth and radius come from `measure` (for example 0.6 of the local stem), not from guesses, and can differ per master.
+1. **Propose and look.** `apply` or `edit` returns a proposal; the agent runs `check` and `render` and reads the result before showing it, fixing obvious misses first.
+1. **Hand over.** The person sees the ghost preview, the counts, the skipped list and the why, and accepts all or part.
+1. **Offer to keep it.** A plan that worked can be saved as a named recipe, re-runnable on new glyphs, or left attached as a live treatment.
+
+### Worked example: ink traps on sharp corners
+
+Request: "add ink-bleed wells to all sharp corners 80 deg or more". The font and every count below are illustrative.
+
+```
+> context()
+  font: Stemma Grotesk · masters: Light, Bold · glyph in view: n · selection: none
+
+> find("glyphs(all) / masters(all) >> corner[concave][turnAngle>=80]")
+  $traps · 92 corners in 41 glyphs · 2 masters, same set in both
+  reading: inside corners where the outline turns 80° or more (opening of 100° or less)
+  most: M 6, W 6, N 4, k 4, v 2, n 2 ...
+
+> find("glyphs(all) / masters(all) >> corner[concave][cornerAngle>=80]")
+  132 corners in 58 glyphs   (the other reading: an opening of 80° or more)
+```
+
+The two readings select different sets, so the agent asks one question with both counts: "Sharp corners 80° or more: corners that turn at least 80° (92 corners in 41 glyphs), or corners whose opening is at least 80° (132 in 58)?" The first is recommended, because ink traps belong at tight inside corners and the lexicon reads "sharp" that way.
+
+```
+> measure("stems", $traps, { per: "master" })
+  local stem at traps: Light 38–44u · Bold 112–126u
+
+> apply("inkTrap", $traps, { depth: "0.6stem", aperture: "0.35stem", shape: "notch", mode: "live" }, { masters: "all" })
+  $p1 · 92 traps in 41 glyphs · +4 nodes per trap in every master (compatible)
+  skipped 3: "v" bottom in Light, trap would cut through the stroke (stem 38u, depth 23u, crotch 18u)
+  warnings: 2 handle-triangle in "W"
+
+> render($p1, { grid: true, worst: 12 })      // the agent looks before showing
+> check($p1)
+```
+
+The person sees the grid, scrubs a few glyphs, and accepts all but "W": `commit($p1, { exceptGlyphs: ["W"] })`. That is one undo step labelled "Ink traps at 0.6 stem on inside corners turning 80° or more". The agent then offers to save it as the recipe `inkTraps.sharpInside` and to fix the "W" triangles.
+
+### Across the range of abstraction
+
+| Request | Layer | Calls |
+|---|---|---|
+| "Add a point here" (with a click) | L0 | `edit([{ op: 'insertNode', segment: <hit>, at: { nearest: [x, y] } }])` |
+| "Add a point in the middle of this curve" | L0 | `edit([{ op: 'insertNode', segment: @selection, at: { arc: 0.5 } }])`; states that arc-length middle was used, not t 0.5 |
+| "Make that corner smooth" | L0 | `edit([{ op: 'setNodeType', ids: @selection, type: 'smooth' }])`, all masters |
+| "Which handles are too slack in the o?" | L1 | `find("o / all >> handle[tension<0.55]")`, highlighted, no edit |
+| "Round all outside corners by 8 units" | L2 | `find` convex corners, `apply('roundCorner', $c, { radius: 8 })` |
+| "Add ink-bleed wells to all sharp corners 80 deg or more" | L2 and L3 | the trace above |
+| "Make the Bold stems 4 units heavier, but keep the counters" | L3 | `measure` stems, `script` offsets stems by AnatomyPart and checks counter widths, one proposal |
+| "Make it feel more like a newspaper face" | L4 | no edit yet: the agent asks what to change, or proposes a short plan of treatments (ink traps, lower contrast, wider apertures) for the person to pick from |
+
+## Sources
+
+- [Writing effective tools for agents](https://anthropic.com/engineering/writing-tools-for-agents), Anthropic: consolidation, namespacing, concise responses, actionable errors, evaluation.
+- [Advanced tool use](https://anthropic.com/engineering/advanced-tool-use), Anthropic: tool search with deferred loading, programmatic tool calling, tool use examples.
+- [Code execution with MCP](https://www.anthropic.com/engineering/code-execution-with-mcp), Anthropic: tools as a code API, filtering data before it reaches the model.
+- [Tool annotations](https://blog.modelcontextprotocol.io/posts/2026-03-16-tool-annotations/), Model Context Protocol blog: readOnly, destructive, idempotent and openWorld hints and how far to trust them.
+- [Corner components](https://handbook.glyphsapp.com/components/corner/), Glyphs Handbook: parametric serifs and ink traps attached to nodes, alignment modes, extra nodes at intersections.
+- [Contour object](https://fontparts.robotools.dev/en/stable/objectref/objects/contour.html), fontParts: the scripting object model shared by RoboFont and other editors.
+- [Ink traps and pals](https://tosche.net/blog/ink-traps-and-pals), Toshi Omagari: where ink traps go and how deep they can be before strokes break.
+- [Stemma Bezier path editor spec](https://claude.ai/artifact/1c6GzSCCxvzPB7x8k9L4Ss), [Glyphs study for Stemma](https://claude.ai/artifact/6V18yvyABXMcUy8xxdH4er) and [Stemma lexicon](https://claude.ai/artifact/NkyTa6VNcfjKBbiSDQLD4S): the project's own model, operations and terms.
+
+## Decisions
+
+Kim Granlund decided these on 11 December 2026.
+
+- **Path booleans:** they sit behind one interface. Start with a pure JS library, then benchmark WebAssembly on the 200-glyph ink-outline pass.
+- **Autonomy:** the agent edits directly, with undo. Above the review threshold it proposes changes for you to accept.
+- **Treatments:** they are live by default.
+- **Anatomy tags:** the agent infers them from geometry, and the person confirms them once per glyph.
+- **Review threshold:** 20 glyphs to start, tuned later.
+- **Test set:** about 50 requests across the five layers, each with a geometric check. It is built with the prototype and runs on every API change.
+
+Next step: prototype `find`, `apply('inkTrap')` and the proposal grid on a two-master test font, and run the ink-trap request end to end.

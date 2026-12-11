@@ -118,6 +118,8 @@ export function register(registry) {
     for (const path of layer.paths) {
       path.points.forEach((p, i) => {
         if (p.kind !== 'node' || p.nodeType === 'corner') return;
+        // Option-drag: the spec keeps this node's handles exactly where they were.
+        if (!keepHandles && selected.has(p.id)) return;
         const s = nodeSides(path, i);
         const near = [s.in?.line, s.out?.line].filter((x) => x !== undefined).some((j) => moved.has(path.points[j].id)) || moved.has(p.id);
         if (near) enforceNode(path, i, 'in');

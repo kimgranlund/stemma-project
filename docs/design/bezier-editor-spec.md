@@ -1,0 +1,286 @@
+# Stemma Bezier path editor spec
+
+> Exported from the live design doc: https://claude.ai/artifact/1c6GzSCCxvzPB7x8k9L4Ss
+
+2026-12-11 · Kim Granlund
+
+## Overview
+
+The path editor is one model, one set of typed operations, and one SVG view. A person's drag and the agent's command call the same operation, and the SVG canvas only ever draws the model. Stemma is a browser app: operations are plain JavaScript functions that compose, and heavy work runs in Web Workers. This spec covers node types, handle behavior, curve continuity, selection, modifier gestures, path operations and SVG rendering. It builds on the Glyphs study for Stemma and follows Glyphs' editing grammar where that grammar is proven.
+
+In scope: cubic Bezier contours on one layer, editing across all masters, and the SVG canvas. Out of scope for this spec: components, smart and corner components, strokes, spacing and kerning, and file I/O beyond what the model needs.
+
+Principles:
+
+- **The model is the source of truth.** SVG is rebuilt from it and never read back.
+- **Every gesture is a named operation.** Each operation is a pure function from one layer state to the next, with an undo record and an `allMasters` flag.
+- **Modifiers change the constraint, not the tool.** Holding a key mid-drag switches between keeping position, length, angle or curvature.
+- **Compatibility is never broken silently.** An edit that would change node count, order or types in one master either runs in all masters or warns before it lands.
+- **Direct manipulation has a numeric twin.** Every drag result can also be typed into the Info panel or sent as an agent command.
+
+## Runtime architecture
+
+Stemma runs in the browser, and every tool is runtime code built from one library of pure functions. The canvas, the agent and the Web Workers import the same ES modules, so an operation behaves the same wherever it runs.
+
+- **Operations are functions over plain data.** Each has the signature `(layer, args) => { layer, undo, warnings }`. Layers are JSON-shaped objects with no classes or DOM references, so they can be structured-cloned to a worker and back.
+- **Operations compose.** `pipe(layer, steps)` runs a list of operations as one, and its undo records merge into one. An agent proposal is a pipe. A modifier key is a wrapper such as `withConstraint(moveHandle, { keepAngle: true })`.
+- **All masters is a lift, not a variant.** `forAllMasters(op)` turns a layer operation into a glyph operation by running it on each master's layer, then runs the compatibility check once.
+- **Tools are thin.** A tool (Select, Draw, Knife) only maps pointer and key events to operation calls. It holds drag state but never edits geometry itself.
+
+| Work | Runs on | Why |
+|---|---|---|
+| Font model, stable ids, proposals, history, hit testing, SVG render | Main thread | The model has one owner, and input must land in the same frame, under 4 ms |
+| L0 operations on the glyph in view, including all-masters runs and `deleteNodes` refits | Main thread | A few layers of one glyph fit well inside a frame |
+| Font-wide find, measure and check | Worker pool | Can exceed a frame and must not block input |
+| The ink outline (path union) and treatments across many glyphs | Worker pool | Heavy geometry that would drop frames |
+| Agent scripts (code mode) | One fresh worker per run | Isolation: no DOM, no network, a time and memory limit |
+| Reading and writing `.glyphs`, UFO and designspace files | Worker | Parsing a large font takes seconds |
+
+Worker protocol:
+
+- **Workers never return a model.** A worker gets a snapshot of the glyphs in scope as typed arrays of coordinates plus their ids, sent as transferables. It sends back L0 steps keyed by id, plus measurements and warnings. The model on the main thread is the only one that changes.
+- **A step is a record.** A step is `{ op, args }`, where `op` is an operation name from the shared registry. Applying a step means calling that operation function, so a worker's output, a gesture log and an agent plan are the same data.
+- **Steps become a proposal.** The main thread wraps returned steps in a proposal with a base revision. If the person edits a glyph while it is open, the proposal rebases by stable id or marks that glyph stale.
+- **One registry.** Each operation is declared once: a JS function, a JSON Schema for its arguments and its effect hints. The canvas, the agent's tool list and the CLI are all built from it.
+- **Pool size.** `navigator.hardwareConcurrency - 1` workers, at most 4.
+- **Input.** Pointer Events with pointer capture, so mouse, pen and touch share one code path.
+
+## Path data model
+
+A layer holds an ordered list of paths, and a path is an ordered, cyclic list of points. Points come in two kinds: on-curve nodes and off-curve handles. Segments are derived from the point list, never stored.
+
+```
+Path    { id, closed: boolean, points: Point[] }        // ordered, cyclic if closed
+Point   { id, x, y, kind: 'node' | 'handle',
+          nodeType?: 'corner' | 'smooth' | 'tangent' | 'g2',   // nodes only
+          name?, tags?: AnatomyTag[] }
+Segment (derived) { type: 'line' | 'cubic' | 'quadratic', from, handles, to }
+```
+
+- **Names.** Class, property and enum names are the concept ids in the Stemma lexicon: `kind` is node or handle, and `nodeType` is the controlled vocabulary corner, smooth, tangent, g2.
+- **Units.** Coordinates are font units, y up, stored as numbers. Rounding to integers is a setting applied on commit, not on every drag frame.
+- **Segments.** A segment is derived from the point list. A node with no handles before it ends a line segment; a node with exactly two handles before it ends a cubic segment. Handles belong to the segment, not to a node, matching Glyphs.
+- **Closed paths.** The point list wraps: the segment ending at point 0 starts at the last node. The first node is the start node and carries the start arrow.
+- **Open paths.** The first and last points must be nodes. Open paths are kept while drawing and dropped at export.
+- **Direction.** Outer contours run counterclockwise and counter contours clockwise, computed from signed area. Direction is checked, not enforced, during editing.
+- **Stable ids.** Every point has an id that survives edits, so selection, undo, agent references and cross-master matching all point at the same thing. The tool API writes them as paths such as `a/Bold/p2/n14`, and `a/*/p2/n14` for the same point in every master.
+- **Masters.** Each master has its own layer for a glyph. Point _i_ of path _j_ in one master corresponds to point _i_ of path _j_ in every other master. That index match is what compatibility means.
+- **Format mapping.** A node ending a line maps to `.glyphs` code `l`, a node ending a cubic to `c`, a handle to `o`, and smooth, tangent and g2 to the smooth flag (g2 is kept in the node's attributes). Quadratic (`q`) is read and preserved but not editable in v1.
+
+## Node types
+
+Node type is a constraint on the handles either side of a node, not a property of the curve. Stemma has four on-curve types and one off-curve type.
+
+| Type | Model | Constraint | Glyph on canvas | Set it by |
+|---|---|---|---|---|
+| Corner | `nodeType: 'corner'` | Handles move independently, any angle | Square | Double-click or Return toggles corner and smooth |
+| Smooth | `nodeType: 'smooth'` | Both handles stay collinear through the node (G1) | Circle | Same toggle; Option keeps the outline unchanged |
+| Tangent | `nodeType: 'tangent'` | Smooth where one side is a line: the handle stays on the line's extension | Circle, half-filled | Set automatically when a smooth node joins a line and a curve |
+| Super-smooth | `nodeType: 'g2'` | Node slides along its tangent so curvature matches on both sides | Star (curve to curve), raindrop (curve to line) | Shift-double-click, or Opt-Shift-Return |
+| Handle | `kind: 'handle'` | Control point of a cubic segment | Small circle on a gray line | Opt-click a line segment to make it a curve |
+
+Rules:
+
+- Toggling corner to smooth snaps both handles onto their mean angle, weighted by length. With Option held, the node keeps its handles and is marked smooth only if they are already within 0.5 degrees of collinear.
+- A smooth node with zero-length handles on both sides is allowed but flagged by the checks.
+- Converting a line segment to a curve inserts two handles at one third and two thirds along the line, so the shape does not change.
+- Retracting a handle (dragging it onto its node, or Cmd-Delete on a selected handle) turns a curve segment into a line only when both of its handles are retracted. This is the retract operation.
+
+## Handle behavior
+
+A handle drag always solves for the dragged handle first, then applies the node's constraint to the opposite handle. The opposite handle never changes length unless a mirror mode asks for it.
+
+| Situation | Dragged handle | Opposite handle |
+|---|---|---|
+| Corner node | Moves freely | Unchanged |
+| Smooth node | Moves freely | Rotates to stay collinear, keeps its own length |
+| Tangent node | Slides along the line's extension only | The line, unchanged |
+| G2 node | Moves freely | Rotates to stay collinear; on release the node slides along the tangent to the G2 position |
+| Option held | Keeps its angle, changes only length | Unchanged |
+| Ctrl-Opt held (smooth) | Moves freely | Mirrors length and angle |
+| Shift held | Snaps to 0, 45 or 90 degrees from its node | Follows the node constraint |
+
+Other rules:
+
+- **Moving a node carries its handles.** Both adjacent handles move with the node by the same delta, selected or not. Option-drag moves the node alone.
+- **Selected handles move as points.** If a node and one of its handles are both selected, the handle moves by the same delta as the node, once.
+- **Pulling a handle out of a node.** Option-drag from a node with a retracted handle pulls a new handle out of it on the segment side the pointer moves toward. This is the pullOut operation.
+- **Length lock.** The Info panel can lock a handle's length or angle; locked values hold during drags and nudges.
+- **Handle triangle.** While dragging, the canvas draws the triangle formed by the segment's two nodes and the point where its handle extensions cross. A handle that leaves the triangle turns the warning colour.
+
+## Curve continuity
+
+Stemma guarantees G0 everywhere, G1 at smooth and tangent nodes, and G2 at super-smooth nodes. Continuity is enforced by the operations, not by the renderer, so the stored geometry is always correct.
+
+| Level | Meaning | Where it holds | How it is kept |
+|---|---|---|---|
+| G0 | Segments meet | Every node | Structural: segments share their node |
+| G1 | Tangent direction matches | Smooth and tangent nodes | Opposite handle rotates to stay collinear |
+| G2 | Curvature matches | Super-smooth nodes | Node slides along its tangent after each edit |
+
+Curvature at the start of a cubic segment, with d1 = P1 − P0 and d2 = P2 − P1:
+
+```latex
+\kappa(0) = \frac{2}{3} \cdot \frac{\lvert d_1 \times d_2 \rvert}{\lvert d_1 \rvert^{3}}
+```
+
+To place a G2 node, Stemma solves for the position on the line between its two handles where the curvatures of both segments are equal. This is a one-variable root find, done with bisection to 0.01 units.
+
+**Handle balance (Tunni).** For each curve segment, the Tunni point is where the two handle extensions cross. Each handle's tension is its length divided by the distance from its node to that point. The checks flag tensions outside 0.55 to 0.75 and segments whose two tensions differ by more than 0.15, because uneven tension interpolates badly. Dragging the Tunni line (the line between the two handle tips) changes both tensions together; Option-drag on it equalises them. Balance handles (Opt-Cmd-P) sets both to their mean without moving the nodes.
+
+## Selection model
+
+A selection is a set of point ids on one layer. Segments and paths are never selected as objects: selecting a segment selects its two nodes, and selecting a path selects all its points. This keeps every operation working on one kind of input.
+
+| Action | Result |
+|---|---|
+| Click a node or handle | Selects that point only |
+| Click a segment | Selects its two end nodes (handles follow them when moved) |
+| Double-click a segment | Selects the whole path |
+| Drag on empty canvas | Rectangle marquee; selects every point inside |
+| Option-marquee | Selects on-curve nodes only |
+| Shift-V, then drag | Lasso marquee |
+| Shift-click or Shift-marquee | Toggles points in or out of the selection |
+| Tab, Shift-Tab | Moves the selection to the next or previous on-curve node along the path |
+| Cmd-A | Selects all points on the layer |
+| Escape | Clears the selection |
+
+Rules:
+
+- **Hit priority.** When several targets are within the hit radius, the order is: selected point, on-curve node, handle, segment, path fill. Ties go to the nearest in model space.
+- **Hit radius.** 6 screen pixels for points and 4 for segments, converted to font units at the current zoom.
+- **Hidden handles.** Handles of unselected nodes outside the focused path are drawn faint and can't be hit, which stops accidental grabs in dense glyphs.
+- **Selection survives edits.** Ids are stable, so a selection stays valid across undo, redo and agent operations. Points an operation deletes drop out of the selection.
+- **Agent selection.** The agent can read and set the selection by point id. An agent-set selection is drawn in its own colour until the person touches the canvas.
+
+## Modifier gestures
+
+Every gesture below maps to one operation, named in the last column. Modifiers are read on every pointer move, so pressing or releasing one mid-drag switches the constraint without restarting the drag. Mac keys are listed; on Windows and Linux, Cmd is Ctrl and Ctrl-Opt is Ctrl-Alt. Shortcuts the browser keeps for itself, such as Cmd-W, Cmd-T and Cmd-N, are never bound.
+
+| Gesture | Effect | Operation |
+|---|---|---|
+| Drag a node | Node and its handles move | `moveNodes({ keepHandles: true })` |
+| Option-drag a node | Node moves, handles stay put | `moveNodes({ keepHandles: false })` |
+| Ctrl-Opt drag a node | Nearby unselected handles scale in proportion, keeping curvature | `moveNodes({ preserveCurvature: true })` |
+| Drag a handle | Per the handle behavior table | `moveHandle()` |
+| Option-drag a handle | Length changes, angle kept | `moveHandle({ keepAngle: true })` |
+| Ctrl-Opt drag a handle on a smooth node | Opposite handle mirrors | `moveHandle({ mirror: true })` |
+| Drag a segment | Both nodes and their handles move | `moveNodes()` on the segment's nodes |
+| Option-drag a curve segment | Handle lengths change, angles kept (fullness) | `reshapeSegment({ keepAngles: true })` |
+| Option-click a line segment | Line becomes a curve | `lineToCurve()` |
+| Shift during any drag | Constrains to 0, 45 or 90 degrees | modifier on the active operation |
+| Double-click a node | Toggle corner and smooth | `setNodeType()` |
+| Shift-double-click a node | Make super-smooth (G2) | `setNodeType({ g2: true })` |
+| Arrow keys | Nudge 1 unit; Shift 10; Cmd 100 | `nudge(dx, dy)` |
+| Ctrl-Opt arrow keys | Nudge, keeping curvature | `nudge(dx, dy, { preserveCurvature: true })` |
+| Space during a drag | Pans the canvas without ending the drag | view only |
+
+A drag commits one undo step on release. Frames during the drag are previews: they update the model in a transient state and re-render, but nothing reaches the undo stack or other masters until release. Escape during a drag cancels it and restores the start state.
+
+With the Draw tool (P): click places a corner node; drag pulls out a smooth node's handles; Option while dragging moves only the outgoing handle; Cmd changes only its length; Space moves the node; clicking the first node closes the path.
+
+## Path operations
+
+v1 ships 22 operations, the path, node, handle and segment namespaces of the agent tool API. Each is a pure function `(layerState, args) -> { layerState, undo, warnings }`. The compatibility column says what happens when other masters exist.
+
+| Operation | Shortcut | Changes structure? | Across masters |
+|---|---|---|---|
+| `insertNode(segment, at)` | Option-click a segment with Draw | Yes | Runs in all masters at the matching t; at defaults to the arc-length midpoint |
+| `insertNodeAtExtremum(segment)` | Shift-click with Draw | Yes | Runs in all masters; warns if an extremum is missing in one |
+| `deleteNodes(ids)` (keeps path closed, refits the curve) | Delete | Yes | Opt-Delete runs in all masters |
+| `breakAt(id)` | Shift-Delete | Yes | Opt-Shift-Delete runs in all masters |
+| `split(segment, at)` (insert a node and break the path there) | Knife click on one segment | Yes | Runs in all masters at the matching t |
+| `connectEnds(a, b)` / `closePath(path)` | Context menu | Yes | Runs in all masters |
+| `setStartNode(id)` | Context menu | Yes (order) | Runs in all masters |
+| `reversePath(path)` | Context menu | Yes (order) | Runs in all masters |
+| `correctDirection(layer)` | Cmd-Shift-R | Yes (order) | Cmd-Opt-Shift-R runs in all masters |
+| `addExtremes(paths)` | Path menu | Yes | Warns; offers to run in all masters |
+| `tidy(paths)` (remove duplicate and redundant nodes) | Cmd-Shift-T | Yes | Cmd-Opt-Shift-T runs in all masters |
+| `setNodeType(ids, type)` | Double-click, Return | Yes (types) | Runs in all masters |
+| `lineToCurve(segment)` / `curveToLine(segment)` | Option-click / retract both handles | Yes | Runs in all masters |
+| `retract(handleIds)` | Drag a handle onto its node, Cmd-Delete | Yes, once both handles of a segment are retracted | Runs in all masters |
+| `pullOut(nodeId, side)` | Option-drag from a node with no handle | Yes | Runs in all masters |
+| `addPath(points)` | Draw, Primitives | Yes | Warns; this master only unless drawn in all |
+| `deletePath(path)` | Select the path, Delete | Yes | Runs in all masters |
+| `transform(ids, matrix)` (move, scale, rotate, skew) | Rotate, Scale tools, Info panel | No | This master only, or all with a flag |
+| `moveNodes`, `moveHandle`, `nudge`, `reshapeSegment` | Drag, arrow keys | No | This master only |
+| `alignPoints(ids, axis)` | Cmd-Shift-A | No | This master only |
+| `balanceHandles(segments)` | Opt-Cmd-P | No | This master only, or all with a flag |
+| `cut(line)` | Knife (E) drag | Yes | Warns; this master only |
+
+Rules:
+
+- **Structural edits are all-masters by default when masters exist.** An operation that changes node count, order or types runs in every master unless the person picks "this master only", which then shows an incompatibility badge on the glyph.
+- **Geometry edits stay local.** Moves never propagate between masters.
+- **Delete refits.** Deleting a node between two curves fits one cubic through the removed span by least squares on 32 samples, so the shape changes as little as possible.
+- **Overlap removal and boolean ops** (union, subtract, intersect) are export-time and explicit-command operations, not live ones. They are planned for v2 and always warn because they break compatibility.
+- **Every operation returns warnings** from the checks: triangle rule, missing extremes, inflections, zero-length handles, open paths and incompatibility.
+
+## SVG rendering
+
+One SVG document draws the whole editor: glyph outlines, controls and overlays. The model is rendered into it on every change and SVG is never read back. Pointer input goes to a hit tester that works in model space, which calls an operation, which produces a new model, which is rendered.
+
+_Diagram: editor pipeline · input to SVG (see the live doc)._
+
+The agent's proposal is rendered as a preview first and only becomes an operation on accept.
+
+| Render layer, bottom to top | Space | Contents | Elements |
+|---|---|---|---|
+| `#metrics` | Font units | Baseline, x-height, cap height, ascender, descender, alignment zones, sidebearings | `<line>`, tinted `<rect>` |
+| `#background` | Font units | Background layer, reference outlines | Gray `<path>` |
+| `#context` | Font units | Neighbouring glyphs in the line | `<use>` of one `<symbol>` per glyph |
+| `#outline` | Font units | The active layer: fill and stroke | One `<path>` per contour, `fill-rule="nonzero"` |
+| `#handles` | Screen | Node-to-handle lines, Tunni lines, handle triangles | `<line>` |
+| `#nodes` | Screen | Node glyphs by type, start arrows, open-path end bars | `<rect>`, `<circle>`, `<path>` |
+| `#selection` | Screen | Selected points, marquee, lasso, guides, measurements, warnings | Mixed |
+| `#agent` | Screen | Agent proposals: ghost outline and diff markers | `<path>` with dashed stroke |
+
+**Coordinates.** Font-unit layers sit in one group with `transform="matrix(z, 0, 0, -z, tx, ty)"`, which flips y and applies zoom and pan. Screen layers are plain pixels, and each control is placed at `toScreen(x, y)`. A node is therefore 7 px at every zoom, and outline strokes use `vector-effect="non-scaling-stroke"` for a 1 px line.
+
+**Path strings.** Each contour becomes one `d` string: `M` at the start node, `L` for a line node, `C` with the two preceding off-curves for a curve node, and `Z` if closed. Numbers are written with up to two decimals. Smooth and G2 are editor constraints and leave no trace in SVG.
+
+**Update cost.** Zoom and pan change one transform attribute and re-place the screen layers. A drag rewrites the `d` of the contours it touches and the controls of their points, nothing else. Rendering runs on the main thread once per animation frame, coalescing pointer events, with a budget of 4 ms per frame for a 500-node glyph.
+
+**Hit testing.** Controls set `pointer-events="none"`; one transparent rect over the canvas receives all input. The hit tester converts the pointer to font units and searches the active layer: points by distance, segments by nearest point on the curve (Newton iteration from 8 samples). A spatial grid keeps this under 1 ms for 5,000 points.
+
+**Theming.** Colours come from CSS custom properties on the root SVG, so light, dark and high-contrast themes need no re-render. Node shapes differ by type as well as colour, so type is readable without colour.
+
+## Agent interface
+
+The agent edits through the same operations as the canvas, addressed by point id, and its edits arrive as a proposal the person accepts or rejects. Nothing the agent does bypasses the checks or the undo stack. The full tool set, selectors and proposal rules are in the Stemma agent tool API; this section shows only how path editing appears in it.
+
+```
+// Read: what exists and what matches
+context()                                         // font, glyph, master, selection, open proposals
+find('a / all >> handle[tension<0.55]')           // -> $slack, count, per-glyph breakdown
+inspect($slack)
+
+// Write: steps become a proposal, never a direct edit
+edit([
+  { op: 'balanceHandles', args: { segments: ['b/*/p1/s3', 'b/*/p1/s7'] } },
+  { op: 'moveNodes', args: { ids: ['b/Bold/p1/n12'], dx: 0, dy: 8, keepHandles: true } }
+], { why: 'Rounder bowl: even out tension and raise the top by 8 units' })
+                                                  // -> $p1, summary, warnings
+
+// Decide
+commit($p1)                                       // whole, or { glyphs, masters } for part
+commit($p1, { reject: true })
+```
+
+- **Preview.** A proposal renders into `#agent` as a dashed ghost outline over the current one, with moved points marked. The person can scrub between before and after.
+- **One undo step.** An accepted proposal is one undo step, labelled with its `why`.
+- **Warnings block nothing but are shown.** A proposal that breaks compatibility or adds a check warning lists it before accept.
+- **Same names everywhere.** Operation names and arguments in the agent API are the ones in the Path operations and Modifier gestures tables, so a gesture log can be replayed as agent steps and the other way round. Only correctDirection and setStartNode may skip the accept click, and only when the person turns that on.
+
+## Decisions
+
+Kim Granlund decided these on 11 December 2026.
+
+- **Offline:** Stemma is an installable web app that works offline from v1, storing fonts in the browser's Origin Private File System.
+- **Masters:** each master is edited on its own by default, with an opt-in "move in all masters" mode.
+- **Quadratics:** v1 edits cubic curves only. Quadratics are read and preserved, and Hobby curves come later.
+- **Rounding:** rounding to whole units on commit is a per-font setting that defaults to on.
+- **Path booleans and curve fitting:** they sit behind one interface. Start with a pure JS library, then benchmark WebAssembly on the 200-glyph ink-outline pass.
+- **File format:** UFO is the native format, with a `.stemma` project folder alongside it, similar to Glyphs, for other project properties.
+
+Next step: prototype the model, the 22 operations, one worker and the SVG canvas in the browser for one glyph with two masters, and test the 4 ms frame budget on a 500-node glyph.

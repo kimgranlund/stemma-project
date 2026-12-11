@@ -5,7 +5,9 @@
 //   inspect $c1
 //   edit insertNode segment=s7 at.arc=0.5 -- Add a point in the middle
 //   edit [{"op":"moveNodes","args":{"ids":["n4"],"dx":0,"dy":8}}]
+//   edit ... --propose        propose ...     (a proposal instead of a direct edit)
 //   accept            reject            accept $p2 --glyphs n,o
+//   masters all       masters current   (gestures move every master, or only the current one)
 //   undo  redo  history  status  check  help [name]  define <word>  select <selector>
 
 import { registry } from '../ops/index.js';
@@ -68,21 +70,32 @@ export async function runCommand(session, line) {
       const [prop, ref] = tokenize(rest);
       return t.measure(prop, ref ?? '@selection');
     }
-    case 'edit': {
-      const [body, why] = rest.split(/\s+--\s+/);
-      if (body.trim().startsWith('[') || body.trim().startsWith('{')) return t.edit(JSON.parse(body), { why });
+    case 'edit':
+    case 'propose': {
+      let [body, why] = rest.split(/\s+--\s+/);
+      const opts = { why, propose: cmd === 'propose' };
+      body = body.replace(/(^|\s)--propose(?=\s|$)/, () => { opts.propose = true; return ' '; });
+      body = body.replace(/(^|\s)--all-masters(?=\s|$)/, () => { opts.allMasters = true; return ' '; }).trim();
+      if (body.startsWith('[') || body.startsWith('{')) return t.edit(JSON.parse(body), opts);
       const [op, ...tokens] = tokenize(body);
       const args = parseArgs(op, tokens);
       if (args.ids === undefined && registry.get(op).args.properties?.ids && registry.get(op).args.required?.includes('ids')) args.ids = [...session.state.selection];
-      return t.edit([{ op, args }], { why });
+      return t.edit([{ op, args }], opts);
+    }
+    case 'masters': {
+      // masters all | masters current: the opt-in "move in all masters" mode for gestures.
+      if (rest === 'all' || rest === 'current') session.canvas.setAllMasters(rest === 'all');
+      return { allMasters: session.state.allMasters };
     }
     case 'accept':
     case 'commit': {
-      const [id, ...flags] = tokenize(rest);
+      const tokens = tokenize(rest);
+      const id = tokens[0]?.startsWith('$') ? tokens.shift() : undefined;
+      const flags = tokens;
       const opts = {};
       for (let i = 0; i < flags.length; i++) if (flags[i] === '--glyphs') opts.glyphs = flags[++i].split(',');
       else if (flags[i] === '--except') opts.exceptGlyphs = flags[++i].split(',');
-      return t.commit(id?.startsWith('$') ? id : undefined, opts);
+      return t.commit(id, opts);
     }
     case 'reject':
       return t.commit(rest || undefined, { reject: true });
@@ -103,6 +116,6 @@ export async function runCommand(session, line) {
     case 'apply':
       return t.apply(tokenize(rest)[0]);
     default:
-      throw new Error(`Unknown command "${cmd}". Commands: status, find, select, inspect, measure, edit, accept, reject, undo, redo, history, check, render, help, define, apply.`);
+      throw new Error(`Unknown command "${cmd}". Commands: status, find, select, inspect, measure, edit, propose, masters, accept, reject, undo, redo, history, check, render, help, define, apply.`);
   }
 }

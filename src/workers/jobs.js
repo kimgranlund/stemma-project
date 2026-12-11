@@ -2,11 +2,11 @@
 // the layers in scope, sends snapshots, and merges the answers.
 
 import { encodeLayers } from './snapshot.js';
-import { parseSelector, scopeGlyphs, scopeMasters, summarize } from '../select/selector.js';
+import { parseSelector, selectorOptions, scopeGlyphs, scopeMasters, summarize } from '../select/selector.js';
 
 /** Run a selector over the font in the pool. Same result shape as selector.find. */
 export async function findInPool(pool, font, selector, ctx = {}) {
-  const sel = parseSelector(selector);
+  const sel = parseSelector(selector, selectorOptions(font));
   const glyphs = scopeGlyphs(font, sel.glyphs, ctx);
   const masters = scopeMasters(font, sel.masters, ctx);
   const chunks = Array.from({ length: Math.max(1, pool.size) }, () => []);

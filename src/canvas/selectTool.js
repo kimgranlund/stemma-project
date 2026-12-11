@@ -117,7 +117,7 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
     drag.moved = true;
     drag.step = stepFor(e, p);
     try {
-      const r = runOnGlyph(session.registry, drag.startGlyph, session.state.master, drag.step);
+      const r = runOnGlyph(session.registry, drag.startGlyph, session.state.master, drag.step, { allMasters: session.state.allMasters || undefined });
       session.canvas.preview(r.glyph);
       if (drag.kind === 'handle' && drag.segId) {
         const s = segmentById(r.glyph.layers[session.state.master], drag.segId);

@@ -4,8 +4,8 @@
   "definition": "Everyday words with a default reading. Defaults live here, next to the concept, so they can be tuned per project and shown to the person.",
   "kind": "thesaurus",
   "concepts": [
-    { "id": "sharp", "prefLabel": "sharp", "altLabel": ["pointy", "tight"], "definition": "A corner with a small opening.",
-      "default": "cornerAngle<85", "override": "cornerAngle or turnAngle threshold", "related": ["acuteCorner"],
+    { "id": "sharp", "prefLabel": "sharp", "altLabel": ["pointy", "tight", "sharp corner", "sharp corners"], "definition": "A corner where the path turns at least 85 degrees (decided 11 December 2026).",
+      "default": "turnAngle>=85", "test": "turnAngle>=85", "appliesTo": ["corner"], "override": "cornerAngle or turnAngle threshold", "related": ["acuteCorner"],
       "scopeNote": "\"Sharp, N degrees or more\" reads as turnAngle>=N (cornerAngle<=180-N). Thresholds are parameters from the request, never fixed values." },
     { "id": "middle", "prefLabel": "middle", "altLabel": ["center", "centre", "halfway", "midpoint"], "definition": "The arc-length midpoint of a segment.", "default": "arc:0.5", "override": "t" },
     { "id": "all", "prefLabel": "all", "altLabel": ["every", "everywhere", "each"], "definition": "Every master, and every glyph in scope.", "default": "glyphs(all) / masters(all)", "override": "masters, scope" },
