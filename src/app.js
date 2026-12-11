@@ -5,6 +5,7 @@
 import { createSampleFont } from './data/sampleFont.js';
 import { createSession } from './agent/session.js';
 import { runCommand } from './agent/cli.js';
+import { mountChat } from './agent/chatPanel.js';
 import { createWorkerPool } from './workers/pool.js';
 import { createView } from './canvas/view.js';
 import { createStage, renderFrame, movedIds } from './canvas/render.js';
@@ -242,7 +243,8 @@ renderLog();
 requestAnimationFrame(fit);
 
 // Expose the agent surface for the console and for tests: stemma.tools.find(...), stemma.run('find ...').
-window.stemma = { session, tools: session.tools, run: (line) => runCommand(session, line), view, pool, frames, files };
+const chat = mountChat({ session, root: $('chat') });
+window.stemma = { session, tools: session.tools, run: (line) => runCommand(session, line), chat, view, pool, frames, files };
 
 function round(n) { return Math.round(n * 100) / 100; }
 function esc(s) { return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }

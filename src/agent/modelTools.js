@@ -1,0 +1,240 @@
+// The model's tool list, built from the session's tools and the operation
+// registry, and the dispatcher that runs a model tool call against a session.
+//
+// The model sees the same tools the CLI spells (context, find, inspect, measure,
+// edit, apply, check, commit, history, describe). Each tool here declares:
+//   - its Messages API definition (name, description, input_schema),
+//   - its effect (read-only, edits, changes the font), stated in the description,
+//   - run(session, input): the call into session.tools,
+//   - cli(input): the command line that does the same thing, so a chat
+//     transcript replays as a script through runCommand.
+//
+// No DOM and no network: the gateway imports this file in Node to build the
+// tool list it sends upstream, and the page imports it to run the calls.
+
+import { validate } from '../core/schema.js';
+
+const MAX_RESULT_CHARS = 16000;
+
+const str = (description) => ({ type: 'string', description });
+const strList = (description) => ({ type: 'array', items: { type: 'string' }, description });
+
+/** One spelling for a target: a $set handle, a stable id or address, or @selection. */
+function target(t) {
+  return t === undefined || t === null || t === '' ? '@selection' : String(t);
+}
+
+function quote(s) {
+  return /\s/.test(s) ? `"${s}"` : s;
+}
+
+function specs(registry) {
+  return [
+    {
+      name: 'context',
+      effect: 'read-only',
+      description: 'The current font, its masters and glyphs, the glyph and master in view, the selection, named result sets and open proposals. Call it first to ground words like "this curve" or "here".',
+      input_schema: { type: 'object', properties: {}, additionalProperties: false },
+      run: (s) => s.tools.context(),
+      cli: () => 'status',
+    },
+    {
+      name: 'find',
+      effect: 'read-only',
+      description: 'Run a selector and store the matches as a named set ($c1, $c2...). Returns the handle, a count, a per-glyph breakdown and a plain-English reading; the canvas highlights the matches. Selector: "<glyphs> / <masters> >> <element>[predicates]", for example "all / all >> corner[concave][turnAngle>=80]" (inside corners turning 80 degrees or more) or "o / all >> handle[tension<0.55]". Use describe(<word>) to look up a term.',
+      input_schema: {
+        type: 'object',
+        properties: { selector: str('The selector to run.'), name: str('Optional name for the result set, such as $traps.') },
+        required: ['selector'],
+        additionalProperties: false,
+      },
+      run: (s, i) => s.tools.find(i.selector, i.name ? { name: i.name } : {}),
+      cli: (i) => `find ${i.selector}`,
+    },
+    {
+      name: 'inspect',
+      effect: 'read-only',
+      description: 'Details for a result set, ids or the selection: coordinates, node types, turn and corner angles, handle lengths and tensions. At most 20 items unless full is true.',
+      input_schema: {
+        type: 'object',
+        properties: { target: str('A $set handle, a stable id such as n7, or @selection (the default).'), full: { type: 'boolean', description: 'Up to 500 items.' } },
+        additionalProperties: false,
+      },
+      run: (s, i) => s.tools.inspect(target(i.target), { full: !!i.full }),
+      cli: (i) => `inspect ${target(i.target)}${i.full ? ' --full' : ''}`,
+    },
+    {
+      name: 'measure',
+      effect: 'read-only',
+      description: 'One measure, with its unit, for ids or the selection in every master of the glyph in view: turnAngle, cornerAngle, side, continuity, tension, length and the rest (describe() lists them).',
+      input_schema: {
+        type: 'object',
+        properties: { measure: str('The measure name or a lexicon word for it.'), target: str('A stable id, or @selection (the default).') },
+        required: ['measure'],
+        additionalProperties: false,
+      },
+      run: (s, i) => s.tools.measure(i.measure, target(i.target)),
+      cli: (i) => `measure ${quote(i.measure)} ${target(i.target)}`,
+    },
+    {
+      name: 'edit',
+      effect: 'edits',
+      description: 'Run L0 operations as one undo step labelled with why. Edits apply directly unless they touch more than 20 glyphs, use an operation that always asks for review, or propose is true; then they return a proposal ($p1) for commit. Address points by stable id (n7, s3, p1, or a/Bold/p0/n7), never by index. Call describe(<op>) for an operation\'s arguments and an example.',
+      input_schema: {
+        type: 'object',
+        properties: {
+          steps: {
+            type: 'array',
+            minItems: 1,
+            description: 'The steps, in order.',
+            items: {
+              type: 'object',
+              properties: {
+                op: { type: 'string', enum: registry.names(), description: 'The operation.' },
+                args: { type: 'object', description: "The operation's arguments, as describe(op) shows them." },
+              },
+              required: ['op', 'args'],
+              additionalProperties: false,
+            },
+          },
+          why: str("One line in the designer's words; it becomes the undo label."),
+          propose: { type: 'boolean', description: 'Return a proposal instead of applying.' },
+        },
+        required: ['steps', 'why'],
+        additionalProperties: false,
+      },
+      run: (s, i) => s.tools.edit(i.steps, { why: i.why, propose: !!i.propose }),
+      cli: (i) => `edit ${JSON.stringify(i.steps)}${i.propose ? ' --propose' : ''} -- ${i.why}`,
+    },
+    {
+      name: 'apply',
+      effect: 'edits',
+      description: 'Apply an L2 treatment (such as inkTrap) to a result set or selector, with parameters in font units or relative units like 0.6stem. Treatments run in every master. If a treatment is not built yet the error says so; use find and edit meanwhile.',
+      input_schema: {
+        type: 'object',
+        properties: {
+          treatment: str('The treatment name or a lexicon word for it, such as inkTrap or "ink-bleed well".'),
+          target: str('A $set handle or a selector.'),
+          params: { type: 'object', description: "The treatment's parameters, as describe(treatment) shows them." },
+          mode: { type: 'string', enum: ['live', 'bake'], description: 'live (default) stays attached and re-applies on edits; bake makes ordinary nodes.' },
+          why: str('One line for the undo label.'),
+          propose: { type: 'boolean', description: 'Return a proposal instead of applying.' },
+        },
+        required: ['treatment'],
+        additionalProperties: false,
+      },
+      run: (s, i) => s.tools.apply(i.treatment, i.target, i.params ?? {}, {
+        ...(i.mode ? { mode: i.mode } : {}), ...(i.why ? { why: i.why } : {}), ...(i.propose ? { propose: true } : {}),
+      }),
+      cli: (i) => [
+        'apply', quote(i.treatment), i.target ?? '',
+        ...Object.entries(i.params ?? {}).map(([k, v]) => `--${k} ${quote(typeof v === 'string' ? v : JSON.stringify(v))}`),
+        i.mode ? `--${i.mode}` : '', i.propose ? '--propose' : '', i.why ? `--why ${JSON.stringify(i.why)}` : '',
+      ].filter(Boolean).join(' '),
+    },
+    {
+      name: 'check',
+      effect: 'read-only',
+      description: 'Outline checks (direction, compatibility between masters, open paths, handle problems) on the glyph in view or on an open proposal.',
+      input_schema: { type: 'object', properties: { proposal: str('A proposal handle such as $p1.') }, additionalProperties: false },
+      run: (s, i) => s.tools.check(i.proposal),
+      cli: (i) => `check${i.proposal ? ` ${i.proposal}` : ''}`,
+    },
+    {
+      name: 'commit',
+      effect: 'changes the font',
+      description: 'Accept an open proposal, whole or by glyph, as one undo step; or reject it. Defaults to the newest proposal.',
+      input_schema: {
+        type: 'object',
+        properties: {
+          proposal: str('The proposal handle, such as $p1.'),
+          reject: { type: 'boolean', description: 'Reject instead of accepting.' },
+          glyphs: strList('Accept only these glyphs.'),
+          exceptGlyphs: strList('Accept every glyph but these.'),
+        },
+        additionalProperties: false,
+      },
+      run: (s, i) => s.tools.commit(i.proposal, {
+        ...(i.reject ? { reject: true } : {}), ...(i.glyphs ? { glyphs: i.glyphs } : {}), ...(i.exceptGlyphs ? { exceptGlyphs: i.exceptGlyphs } : {}),
+      }),
+      cli: (i) => i.reject ? `reject${i.proposal ? ` ${i.proposal}` : ''}`
+        : ['accept', i.proposal ?? '', i.glyphs ? `--glyphs ${i.glyphs.join(',')}` : '', i.exceptGlyphs ? `--except ${i.exceptGlyphs.join(',')}` : ''].filter(Boolean).join(' '),
+    },
+    {
+      name: 'history',
+      effect: 'changes the font',
+      description: 'Undo or redo one step, or list the undo and redo labels.',
+      input_schema: {
+        type: 'object',
+        properties: { action: { type: 'string', enum: ['undo', 'redo', 'list'] } },
+        required: ['action'],
+        additionalProperties: false,
+      },
+      run: (s, i) => s.tools.history(i.action),
+      cli: (i) => (i.action === 'list' ? 'history' : i.action),
+    },
+    {
+      name: 'describe',
+      effect: 'read-only',
+      description: "Look up an operation (its arguments, effects and an example), a treatment, or a word in Stemma's vocabulary (definition and synonyms). With no name, lists every operation. Words the vocabulary does not know are reported, never guessed.",
+      input_schema: { type: 'object', properties: { name: str('An operation, treatment or word.') }, additionalProperties: false },
+      run: (s, i) => s.tools.describe(i.name || undefined),
+      cli: (i) => `help${i.name ? ` ${i.name}` : ''}`,
+    },
+  ];
+}
+
+/** The tool table for a registry: definitions, runners and CLI spellings, by name. */
+export function createModelTools(registry) {
+  const list = specs(registry);
+  const byName = new Map(list.map((t) => [t.name, t]));
+
+  /** Tool definitions for the Messages API request. Order is fixed, so the prompt cache prefix stays stable. */
+  function definitions({ eagerInputStreaming = true } = {}) {
+    return list.map((t) => ({
+      name: t.name,
+      description: `${t.description} Effect: ${t.effect}.`,
+      input_schema: t.input_schema,
+      ...(eagerInputStreaming ? { eager_input_streaming: true } : {}),
+    }));
+  }
+
+  /** null if the input is well formed for the tool, else a message that says what is wrong. */
+  function checkInput(name, input) {
+    const t = byName.get(name);
+    if (!t) return `Unknown tool ${JSON.stringify(name)}. Tools: ${[...byName.keys()].join(', ')}.`;
+    if (input === null || typeof input !== 'object' || Array.isArray(input)) return `${name}: input must be a JSON object.`;
+    const problems = validate(t.input_schema, input, 'input');
+    return problems.length ? `${name}: ${problems.join('; ')}` : null;
+  }
+
+  /** The CLI line for a call, or null for a tool with no spelling. */
+  function cliLine(name, input) {
+    const t = byName.get(name);
+    return t ? t.cli(input ?? {}) : null;
+  }
+
+  /**
+   * Run one tool call. Never throws: a bad input or a failing tool comes back as
+   * { isError: true, content } so the model reads the teaching error and retries.
+   */
+  async function dispatch(session, name, input) {
+    const problem = checkInput(name, input);
+    if (problem) return { isError: true, content: problem, cli: null };
+    const cli = cliLine(name, input);
+    try {
+      const result = await byName.get(name).run(session, input);
+      return { isError: false, content: serialize(result), cli };
+    } catch (err) {
+      return { isError: true, content: String(err?.message ?? err), cli };
+    }
+  }
+
+  return { names: () => [...byName.keys()], definitions, checkInput, cliLine, dispatch, effect: (n) => byName.get(n)?.effect };
+}
+
+function serialize(result) {
+  const text = typeof result === 'string' ? result : JSON.stringify(result ?? null);
+  if (text.length <= MAX_RESULT_CHARS) return text;
+  return `${text.slice(0, MAX_RESULT_CHARS)}\n[cut at ${MAX_RESULT_CHARS} of ${text.length} characters; ask for less, such as a $set handle or inspect without full]`;
+}

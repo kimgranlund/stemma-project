@@ -58,6 +58,18 @@ select { border: 1px solid var(--line); background: var(--panel); border-radius:
 .proposal .actions { display: flex; gap: 6px; margin-top: 6px; }
 .proposal .warn { color: var(--warn); }
 
+.chat-log { max-height: 320px; overflow: auto; display: flex; flex-direction: column; gap: 4px; }
+.chat-log:empty { display: none; }
+.msg { white-space: pre-wrap; word-break: break-word; border-radius: 6px; padding: 4px 8px; }
+.msg.user { background: var(--bg); align-self: flex-end; max-width: 90%; }
+.msg.tool, .msg.step { color: var(--muted); font: 11.5px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; padding: 0 8px; }
+.msg.failed, .msg.error { color: var(--warn); }
+.chat h2 span { text-transform: none; letter-spacing: 0; margin-left: 6px; }
+.chat textarea { font: inherit; width: 100%; margin-top: 6px; border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; background: var(--bg); resize: vertical; }
+.chat .actions { display: flex; gap: 6px; margin-top: 4px; }
+.chat [data-chat-stop] { display: none; }
+.chat.busy [data-chat-stop] { display: inline-block; }
+
 /* SVG render layers */
 .metric { stroke: var(--metric); stroke-width: 1; }
 .metric.baseline { stroke: var(--muted); }

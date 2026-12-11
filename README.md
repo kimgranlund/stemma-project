@@ -9,10 +9,11 @@ Stemma is an agentic type design editor that runs in the web browser. This is th
 No build step and no dependencies. You need Node 22 or later.
 
 ```sh
-npm start          # http://localhost:5173
-npm test           # 148 unit tests (node:test)
+npm start          # http://localhost:5173, with the chat live if ANTHROPIC_API_KEY is set
+npm start -- --replay gateway/replay   # the chat replays recorded turns: no key, no network
+npm test           # 175 unit tests (node:test)
 npm run validate   # vocabulary checks
-npm run eval       # 72 geometric eval cases (evals/geometric.json)
+npm run eval       # 75 geometric eval cases (evals/geometric.json)
 npm run check      # all three
 ```
 
@@ -32,10 +33,11 @@ src/
   measure/     L1 measures (turnAngle, cornerAngle, side, continuity, tension ...) as pure functions
   select/      the selector language: parse, read back in plain English, evaluate
   workers/     snapshot (typed arrays, transferable), pool, worker entry, font-wide jobs
-  agent/       session (the 12 tools, direct edits, proposals, history) and the CLI
+  agent/       session (the 12 tools, direct edits, proposals, history), the CLI, the model's tool list and the chat loop
   canvas/      view, render layers, hit testing, Select tool
   store/       save and load: UFO 3 + designspace, the .stemma project folder, zip, OPFS store worker
   data/        a two-master test font (n, o, v in Light and Bold)
+gateway/       the model gateway (Node): holds the API key, adds the model, system prompt and tools, streams the Messages API
 ```
 
 - **One registry.** Each operation is declared once: a pure function, a JSON Schema for its arguments, effect hints and its default master scope. `registry.apply(layer, { op, args })` returns `{ layer, undo, warnings, info }` and never mutates its input. A canvas drag, a CLI command, an agent step and a worker result are all the same `{ op, args }` data, and the step log in the page shows that.
@@ -86,13 +88,29 @@ Atlas.stemma/
 
 `test/fixtures/external` holds UFOs written by fontTools (`scripts/make-ufo-fixture.py`) that the tests open and save back. To check output with fontTools by hand: save the sample font, download the zip, unzip it, and run `fontmake -m sources/*.designspace -o variable`.
 
+## Talk to the agent
+
+![The chat replaying a turn: the agent adds a point in the middle of the n's shoulder with one edit call](docs/chat.png)
+
+The **Chat** card at the top of the panel talks to Claude. A line that starts with `/` or `>` runs as a command instead, so the chat box is also the command line.
+
+- **The page runs the tools; the gateway holds the key.** `npm start` also serves a model gateway at `/api/messages`. The page sends only the conversation. The gateway (`gateway/`) adds the model (`claude-opus-5-5`), the system prompt (`gateway/system.md`), the tool list and the request settings (`gateway/config.json`), and streams the answer back. Each tool call runs in the page against the same session the canvas uses, so a chat edit is the same registry operation as a drag, with the same undo.
+- **Ten tools, from the registry.** The model sees `context`, `find`, `inspect`, `measure`, `edit`, `apply`, `check`, `commit`, `history` and `describe` (`src/agent/modelTools.js`). `edit`'s operation list is the registry's, so a new operation reaches the model with no extra code. A bad call comes back as a teaching error the model can fix.
+- **A transcript is a script.** Every tool call is logged as its CLI line (`stemma.chat.script()`), and a test replays each line through `runCommand` to the same font.
+- **The key.** Put `ANTHROPIC_API_KEY` in the environment or in the repo's `.env` (git-ignored; add `ANTHROPIC_WORKSPACE_ID` for a key not scoped to a workspace). It never reaches the page, a log or a recording. With no key, the chat says how to add one and commands still work.
+- **Local only.** The dev server binds to 127.0.0.1, answers only to its own Host, refuses a POST from another Origin, and never serves dotfiles or `gateway/`.
+- **Replay and record.** `--replay DIR` serves recorded upstream streams in order with no key and no network; `--record DIR` saves each live stream. The two turns in `gateway/replay/` are hand-written in the live event format, not recorded.
+- **History.** The chat history is append-only and only a completed turn is added to it. A refusal, a cut-off tool call or a stream error keeps nothing in the chat; edits the tools already made stay in the font as undo steps.
+
+The design and its open questions are in [the model gateway](docs/design/model-gateway.md).
+
 ## Corner angles
 
 `turnAngle` is the size of the turn (0 to 180°), `signedTurn` keeps its sign (-180 to 180°, positive bends toward the ink) and `cornerAngle` is the opening (180 minus the turn). `[concave]` or `[convex]` carries the side. "Sharp corners 80° or more" means corners turning at least 80°: a number in the request is a parameter, never a fixed value. With no number, `[sharp]` and "sharp corners" use the font's `sharpCornerTurn`, which defaults to a turn of 85°. `[acute corner]` is the strict geometric term, an opening under 85°; acute, right-angle (85° to 95°) and obtuse corners do not overlap.
 
 ## Design docs
 
-The five design documents behind this prototype are in `docs/design/`, each with the decisions Kim made on 11 December 2026: the [Glyphs study](docs/design/glyphs-study.md), the [Bezier editor spec](docs/design/bezier-editor-spec.md), the [lexicon, taxonomy and ontology](docs/design/lexicon-taxonomy-ontology.md), the [agent tool API](docs/design/agent-tool-api.md) and [the .stemma project folder](docs/design/stemma-project-folder.md).
+The six design documents behind this prototype are in `docs/design/`, each with its dated decisions: the [Glyphs study](docs/design/glyphs-study.md), the [Bezier editor spec](docs/design/bezier-editor-spec.md), the [lexicon, taxonomy and ontology](docs/design/lexicon-taxonomy-ontology.md), the [agent tool API](docs/design/agent-tool-api.md), [the .stemma project folder](docs/design/stemma-project-folder.md) and [the model gateway](docs/design/model-gateway.md).
 
 ## Not in this prototype yet
 

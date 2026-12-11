@@ -1,0 +1,97 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createSampleFont } from '../src/data/sampleFont.js';
+import { createSession } from '../src/agent/session.js';
+import { runCommand } from '../src/agent/cli.js';
+import { registry } from '../src/ops/index.js';
+import { createModelTools } from '../src/agent/modelTools.js';
+
+const tools = createModelTools(registry);
+const fresh = () => createSession({ font: createSampleFont(), glyph: 'n' });
+
+test('the tool list comes from the session tools and the registry', () => {
+  const defs = tools.definitions();
+  assert.deepEqual(defs.map((d) => d.name), ['context', 'find', 'inspect', 'measure', 'edit', 'apply', 'check', 'commit', 'history', 'describe']);
+  const s = fresh();
+  for (const d of defs) {
+    assert.ok(typeof s.tools[d.name] === 'function', `${d.name} is a session tool`);
+    assert.equal(d.input_schema.type, 'object');
+    assert.equal(d.input_schema.additionalProperties, false, `${d.name} takes no unknown keys`);
+    assert.equal(d.eager_input_streaming, true);
+    assert.match(d.description, /Effect: (read-only|edits|changes the font)\.$/);
+  }
+  const edit = defs.find((d) => d.name === 'edit');
+  assert.deepEqual(edit.input_schema.properties.steps.items.properties.op.enum, registry.names());
+  // A fixed order and fixed text keep the prompt-cache prefix stable.
+  assert.equal(JSON.stringify(tools.definitions()), JSON.stringify(defs));
+});
+
+test('dispatch validates input and returns teaching errors instead of throwing', async () => {
+  const s = fresh();
+  const unknown = await tools.dispatch(s, 'delete_everything', {});
+  assert.equal(unknown.isError, true);
+  assert.match(unknown.content, /Unknown tool .*Tools: context, find/);
+  const missing = await tools.dispatch(s, 'edit', { steps: [{ op: 'insertNode', args: {} }] });
+  assert.equal(missing.isError, true);
+  assert.match(missing.content, /input\.why is required/);
+  const badOp = await tools.dispatch(s, 'edit', { steps: [{ op: 'explode', args: {} }], why: 'x' });
+  assert.match(badOp.content, /must be one of/);
+  const opError = await tools.dispatch(s, 'edit', { steps: [{ op: 'insertNode', args: { segment: 's7', at: { t: 1.2 } } }], why: 'x' });
+  assert.equal(opError.isError, true);
+  assert.match(opError.content, /above the maximum 1/);
+  assert.equal(JSON.stringify(s.font.glyphs), JSON.stringify(fresh().font.glyphs), 'failed calls change nothing');
+});
+
+test('a model edit changes the geometry as one undo step labelled with its why', async () => {
+  const s = fresh();
+  const r = await tools.dispatch(s, 'edit', { steps: [{ op: 'insertNode', args: { segment: 's7', at: { arc: 0.5 } } }], why: 'Add a point in the middle of the shoulder' });
+  assert.equal(r.isError, false);
+  assert.equal(JSON.parse(r.content).applied, true);
+  for (const m of ['m-light', 'm-bold']) assert.equal(s.font.glyphs.n.layers[m].paths[0].points.filter((p) => p.kind === 'node').length, 13);
+  assert.deepEqual(s.tools.history().undo, ['Add a point in the middle of the shoulder']);
+});
+
+test('every model call has a CLI line that replays to the same font', async () => {
+  const calls = [
+    ['context', {}],
+    ['find', { selector: 'all / all >> corner[concave][turnAngle>=80]' }],
+    ['inspect', { target: '$c1' }],
+    ['inspect', { target: '$c1', full: true }],
+    ['measure', { measure: 'turnAngle', target: 'n7' }],
+    ['edit', { steps: [{ op: 'insertNode', args: { segment: 's7', at: { arc: 0.5 } } }], why: 'Add a point in the middle of the shoulder' }],
+    ['edit', { steps: [{ op: 'nudge', args: { ids: ['n2'], dx: 4, dy: 0 } }], why: 'Nudge the start right', propose: true }],
+    ['check', { proposal: '$p2' }],
+    ['commit', { proposal: '$p2' }],
+    ['history', { action: 'undo' }],
+    ['history', { action: 'redo' }],
+    ['describe', { name: 'insertNode' }],
+    ['describe', {}],
+  ];
+  const a = fresh(), b = fresh();
+  for (const [name, input] of calls) {
+    const r = await tools.dispatch(a, name, input);
+    assert.equal(r.isError, false, `${name}: ${r.content}`);
+    const replayed = await runCommand(b, r.cli);
+    assert.equal(JSON.stringify(replayed), r.content, `${r.cli} gives the same result`);
+  }
+  assert.deepEqual(JSON.stringify(a.font.glyphs), JSON.stringify(b.font.glyphs));
+  assert.deepEqual(a.tools.history(), b.tools.history());
+});
+
+test('apply has a CLI spelling that parses back to the same call', async () => {
+  const line = tools.cliLine('apply', { treatment: 'inkTrap', target: 'all / all >> corner[concave][turnAngle>=80]', params: { depth: '0.5stem', shape: 'notch' }, mode: 'bake', why: 'Traps on the sharp inside corners' });
+  const a = fresh(), b = fresh();
+  const r = await tools.dispatch(a, 'apply', { treatment: 'inkTrap', target: 'all / all >> corner[concave][turnAngle>=80]', params: { depth: '0.5stem', shape: 'notch' }, mode: 'bake', why: 'Traps on the sharp inside corners' });
+  assert.equal(r.isError, false, r.content);
+  const replayed = await runCommand(b, line).then((x) => JSON.stringify(x), (e) => e.message);
+  assert.equal(replayed, r.content, line);
+  assert.deepEqual(JSON.stringify(a.font.glyphs), JSON.stringify(b.font.glyphs));
+});
+
+test('long results are cut with a note', async () => {
+  const s = fresh();
+  await tools.dispatch(s, 'find', { selector: 'all / all >> node' });
+  const r = await tools.dispatch(s, 'inspect', { target: '$c1', full: true });
+  assert.ok(r.content.length <= 16200);
+  if (r.content.length > 16000) assert.match(r.content, /cut at 16000/);
+});
