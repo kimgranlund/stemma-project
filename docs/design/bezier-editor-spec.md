@@ -58,14 +58,14 @@ Segment (derived) { type: 'line' | 'cubic' | 'quadratic', from, handles, to }
 ```
 
 - **Names.** Class, property and enum names are the concept ids in the Stemma lexicon: `kind` is node or handle, and `nodeType` is the controlled vocabulary corner, smooth, tangent, g2.
-- **Units.** Coordinates are font units, y up, stored as numbers. Rounding to integers is a setting applied on commit, not on every drag frame.
+- **Units.** Coordinates are font units, y up, stored as numbers. Rounding to the grid is a setting applied on commit, not on every drag frame, and it rounds only what the edit moved: a new point, or a point that moved by a fraction of the grid, snaps; a point that did not move, or moved by whole grid steps, keeps its coordinates, so an imported off-grid outline is never reshaped by an edit elsewhere in it.
 - **Segments.** A segment is derived from the point list. A node with no handles before it ends a line segment; a node with exactly two handles before it ends a cubic segment. Handles belong to the segment, not to a node, matching Glyphs.
 - **Closed paths.** The point list wraps: the segment ending at point 0 starts at the last node. The first node is the start node and carries the start arrow.
 - **Open paths.** The first and last points must be nodes. Open paths are kept while drawing and dropped at export.
-- **Direction.** Outer contours run counterclockwise and counter contours clockwise, computed from signed area. Direction is checked, not enforced, during editing.
+- **Direction.** Outer contours run counterclockwise and counter contours clockwise, computed from the exact signed area of the curves (Green's theorem). A closed path with no area has no direction and is reported, not guessed. Direction is checked, not enforced, during editing.
 - **Stable ids.** Every point has an id that survives edits, so selection, undo, agent references and cross-master matching all point at the same thing. The tool API writes them as paths such as `a/Bold/p2/n14`, and `a/*/p2/n14` for the same point in every master.
 - **Masters.** Each master has its own layer for a glyph. Point _i_ of path _j_ in one master corresponds to point _i_ of path _j_ in every other master. That index match is what compatibility means.
-- **Format mapping.** A node ending a line maps to `.glyphs` code `l`, a node ending a cubic to `c`, a handle to `o`, and smooth, tangent and g2 to the smooth flag (g2 is kept in the node's attributes). Quadratic (`q`) is read and preserved but not editable in v1.
+- **Format mapping.** In `.glyphs`, a node ending a line maps to code `l`, a node ending a cubic to `c` and a handle to `o`; smooth adds `s`, and tangent adds `t` in format 4 (format 3 has only `s`, so tangent is written as smooth there). g2 is written as smooth and kept in the node's attributes. In a UFO glif, the same points are `type="line"`, `"curve"` and `"offcurve"`, and smooth, tangent and g2 nodes carry `smooth="yes"`, and tangent and g2, which that flag cannot tell apart, are kept in the glyph lib under `com.stemma.nodeTypes`. Quadratic (`q`, glif `qcurve`) is read and preserved but not editable in v1.
 
 ## Node types
 
@@ -272,6 +272,19 @@ commit($p1, { reject: true })
 - **Warnings block nothing but are shown.** A proposal that breaks compatibility or adds a check warning lists it before accept.
 - **Same names everywhere.** Operation names and arguments in the agent API are the ones in the Path operations and Modifier gestures tables, so a gesture log can be replayed as agent steps and the other way round. Only correctDirection and setStartNode may skip the accept click, and only when the person turns that on.
 
+## Sources
+
+Each source below was read on 11 December 2026, and each line says what the spec takes from it. Where the published page could not be opened from Stemma's build environment, the source file it is built from was read instead, and that file is the one linked.
+
+- **Glyphs file format.** [Glyphs File Format, Version 3](https://github.com/schriftgestalt/GlyphsSDK/blob/Glyphs3/GlyphsFileFormat/GlyphsFileFormatv3.md) and [Version 4](https://github.com/schriftgestalt/GlyphsSDK/blob/Glyphs4/GlyphsFileFormat/GlyphsFileFormatv4.md), schriftgestalt/GlyphsSDK: node codes `l`, `c`, `q`, `o` and the `s` smooth connection; format 4 adds `t` for tangent and new curve types (`u`, `h`, `r`). Used in Path data model, Format mapping. Checked 11 December 2026.
+- **UFO glif.** [GLIF format, UFO 3](https://github.com/unified-font-object/ufo-spec/blob/gh-pages/versions/ufo3/glyphs/glif.md), unified-font-object/ufo-spec: point types `move`, `line`, `curve`, `qcurve`, `offcurve`, the `smooth` attribute (on-curve points only) and `identifier`. Used in Format mapping and stable ids. Checked 11 December 2026.
+- **Curvature.** [Curvature of a curve](https://github.com/Pomax/BezierInfo-2/blob/master/docs/chapters/curvature/content.en-GB.md), A Primer on Bézier Curves (Pomax/BezierInfo-2): κ(t) = (x′y″ − x″y′) / (x′² + y′²)^(3/2). The spec's κ(0) for a cubic follows from it with B′(0) = 3·d1 and B″(0) = 6·(d2 − d1), which gives 18/27 = 2/3. Used in Curve continuity. Checked 11 December 2026.
+- **SVG rendering.** MDN, read as source on [mdn/content](https://github.com/mdn/content): [vector-effect](https://github.com/mdn/content/blob/main/files/en-us/web/svg/reference/attribute/vector-effect/index.md) (`non-scaling-stroke`), [fill-rule](https://github.com/mdn/content/blob/main/files/en-us/web/svg/reference/attribute/fill-rule/index.md) (`nonzero`) and [pointer-events](https://github.com/mdn/content/blob/main/files/en-us/web/svg/reference/attribute/pointer-events/index.md) (`none`). Used in SVG rendering. Checked 11 December 2026.
+- **Browser APIs.** MDN on mdn/content: [Element.setPointerCapture()](https://github.com/mdn/content/blob/main/files/en-us/web/api/element/setpointercapture/index.md) (pointer capture), [Navigator.hardwareConcurrency](https://github.com/mdn/content/blob/main/files/en-us/web/api/navigator/hardwareconcurrency/index.md) (logical processors, used for the pool size), [Transferable objects](https://github.com/mdn/content/blob/main/files/en-us/web/api/web_workers_api/transferable_objects/index.md) (worker snapshots) and [Origin private file system](https://github.com/mdn/content/blob/main/files/en-us/web/api/file_system_api/origin_private_file_system/index.md) (offline storage, synchronous access in workers only). Used in Runtime architecture and Decisions. Checked 11 December 2026.
+- **Glyphs editing behaviour.** Node types, handle behaviour, modifier gestures, keyboard shortcuts, Tunni lines and path operations follow Glyphs as described in the Glyphs Handbook ([Editing Paths](https://handbook.glyphsapp.com/editing-paths/), [Drawing Paths](https://handbook.glyphsapp.com/drawing-paths/), [Edit View](https://handbook.glyphsapp.com/edit-view/)), which the [Glyphs study](glyphs-study.md) lists among its sources checked on 11 December 2026. **Not rechecked for this spec:** handbook.glyphsapp.com was not reachable from the build environment on 11 December 2026, so the shortcut and modifier tables are unverified against the Handbook until someone reads those pages against them.
+
+Stemma's own choices, with no outside source: the tension band of 0.55 to 0.75 and the 0.15 difference that the checks flag, the 0.5° tolerance for marking a node smooth, the 6 and 4 px hit radii, the 32-sample least-squares refit, bisection to 0.01 units for G2, the 4 ms frame budget, the pool limit of 4 workers, and rounding only the points an edit moved.
+
 ## Decisions
 
 Kim Granlund decided these on 11 December 2026.
@@ -280,7 +293,13 @@ Kim Granlund decided these on 11 December 2026.
 - **Masters:** each master is edited on its own by default, with an opt-in "move in all masters" mode.
 - **Quadratics:** v1 edits cubic curves only. Quadratics are read and preserved, and Hobby curves come later.
 - **Rounding:** rounding to whole units on commit is a per-font setting that defaults to on.
+- **Rounding touches only edited points (11 December 2026):** commit rounds the points an edit added or moved by a fraction of the grid, and leaves every other point, and an unchanged width, exactly as it was.
 - **Path booleans and curve fitting:** they sit behind one interface. Start with a pure JS library, then benchmark WebAssembly on the 200-glyph ink-outline pass.
 - **File format:** UFO is the native format, with a `.stemma` project folder alongside it, similar to Glyphs, for other project properties.
+
+Added on 11 December 2026, from the geometry parity tests against stemma-prototype's `geom.py`:
+
+- **Exact area and containment.** Contour area is exact on the curves, not a flattened polygon (the o's counter in Light is 135,560 square units, not 134,695). Whether a path is outer or a counter is decided by a ray cast against the curves from a point inside its longest segment, not from a node, where a ray can slip between two segments. A closed path with zero area has direction `undefined` and check reports `zeroArea`.
+- **Extrema.** A double root of the derivative (a curve that touches level without turning) is not an extremum, as in `geom.py`.
 
 Next step: prototype the model, the 22 operations, one worker and the SVG canvas in the browser for one glyph with two masters, and test the 4 ms frame budget on a 500-node glyph.

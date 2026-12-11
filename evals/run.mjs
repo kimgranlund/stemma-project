@@ -22,6 +22,11 @@ import { measures } from '../src/measure/index.js';
 import { createMemoryFS } from '../src/store/fs.js';
 import { createProjectStore } from '../src/store/store.js';
 import { createFileService } from '../src/store/files.js';
+import { checkContract } from '../test/support/contracts.js';
+
+// Operation contracts from the prototype's sourced ontology, as snapshotted in
+// test/fixtures/prototype/operations.json (scripts/export-prototype-fixtures.py).
+const CONTRACTS = new Map(JSON.parse(readFileSync(new URL('../test/fixtures/prototype/operations.json', import.meta.url), 'utf8')).operations.map((o) => [o.id, o.contract]));
 
 const here = (p) => fileURLToPath(new URL(p, import.meta.url));
 const modelTools = createModelTools(registry);
@@ -129,12 +134,15 @@ function assertOne(a, ctx) {
     return null;
   }
   if ('metrics' in a) {
-    // { metrics: 'K/Light', width, left, right }: advance width and sidebearings of one layer
+    // { metrics: 'K/Light', width, left, right, xMin, yMin, xMax, yMax }: advance width, sidebearings and bounds of one layer
     const { layer } = locate(font, a.metrics + '/');
-    const m = layerMetrics(layer);
+    const m = layerMetrics(layer, font);
     for (const k of ['width', 'left', 'right']) {
       if (!(k in a)) continue;
       if (a[k] === null ? m[k] !== null : !(m[k] !== null && close(m[k], a[k], tol))) return `${a.metrics} ${k} is ${m[k]}, expected ${a[k]}`;
+    }
+    for (const k of ['xMin', 'yMin', 'xMax', 'yMax']) {
+      if (k in a && !(m.bounds && close(m.bounds[k], a[k], tol))) return `${a.metrics} ${k} is ${m.bounds?.[k]}, expected ${a[k]}`;
     }
     return null;
   }
@@ -158,6 +166,18 @@ function assertOne(a, ctx) {
     const n = session.state.proposals.size;
     return n === a.openProposals ? null : `${n} open proposals, expected ${a.openProposals}`;
   }
+  if ('contract' in a) {
+    // { contract: 'operation:move-points', layer: 'n/Light', args, readings, include }: every
+    // unconditional preserved invariant of that contract holds between the start and the end
+    // of the case, read as test/contracts.test.js reads it. Rounding on commit can move a new
+    // point by up to half a unit, so a shape reading may set its own tolerance.
+    const contract = CONTRACTS.get(a.contract);
+    if (!contract) return `no contract ${a.contract} in the prototype snapshot`;
+    const before = locate(startFont, a.layer + '/').layer, after = locate(font, a.layer + '/').layer;
+    const res = checkContract(contract, before, after, { args: a.args, readings: a.readings, include: a.include });
+    if (res.problems.length) return `${a.contract}: ${res.problems.join('; ')}`;
+    return res.checked.length ? null : `${a.contract}: no invariant was checked`;
+  }
   if ('warning' in a) {
     const ws = (last?.warnings ?? []).join(' | ');
     return new RegExp(a.warning, 'i').test(ws) ? null : `no warning matching /${a.warning}/ in "${ws}"`;
@@ -168,6 +188,13 @@ function assertOne(a, ctx) {
 export async function runCase(c) {
   const font = createSampleFont();
   if (c.settings) font.settings = { ...font.settings, ...c.settings };
+  // offGrid: { glyph, by } moves every point of a glyph off the grid in every
+  // master, as an imported outline can be, before the calls run.
+  if (c.offGrid) {
+    for (const layer of Object.values(font.glyphs[c.offGrid.glyph].layers)) {
+      for (const path of layer.paths) for (const p of path.points) { p.x += c.offGrid.by; p.y += c.offGrid.by; }
+    }
+  }
   const session = createSession({ font, glyph: c.glyph ?? 'n' });
   // Save, checkpoint, restore and export run on a project store in memory; exported files are dropped.
   createFileService({ store: createProjectStore(createMemoryFS()), session, download: () => {} });

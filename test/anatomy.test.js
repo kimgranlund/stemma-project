@@ -1,0 +1,91 @@
+// The counter and stem detectors (src/measure/anatomy.js) against the prototype's
+// geom.counters and geom.stems, through test/fixtures/prototype/detectors.json: the
+// prototype's test shapes and its editor letters H O n o. Then on our own sample font.
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { counters, stems, anatomyOf } from '../src/measure/anatomy.js';
+import { pathRoles } from '../src/core/model.js';
+import { createSampleFont } from '../src/data/sampleFont.js';
+import { loadFixture, layerFromContours } from './support/prototype.js';
+
+const { cases, source } = loadFixture('detectors');
+const close = (a, b, tol = 1e-6) => Math.abs(a - b) <= tol;
+/** geom.py options -> ours. italic_angle is positive leaning right there, negative in UFO. */
+const ours = (o) => ({ ...(o.horizontal ? { horizontal: true } : {}), ...('italic_angle' in o ? { italicAngle: -o.italic_angle } : {}) });
+const key = (s) => `${s.direction} ${s.width.toFixed(6)} ${s.pieces} ${s.overlap.toFixed(6)}`;
+const ends = (side) => [side.a, side.b].map((p) => `${(+p.x).toFixed(6)},${(+p.y).toFixed(6)}`).join(' ');
+const refEnds = (side) => side.map((p) => `${p[0].toFixed(6)},${p[1].toFixed(6)}`).join(' ');
+
+test(`the detector snapshot comes from the prototype (${source.commit.slice(0, 7)})`, () => {
+  assert.ok(cases.length >= 15);
+});
+
+for (const c of cases) {
+  const layer = layerFromContours(c.contours, c.name);
+  const id = (i) => layer.paths[i].id;
+
+  test(`${c.name}: counters match geom.counters`, () => {
+    const got = counters(layer);
+    assert.deepEqual(got.found.map((f) => [f.path, f.enclosing]), c.counters.found.map((f) => [id(f.contour), id(f.enclosing)]));
+    got.found.forEach((f, k) => assert.ok(close(f.area, c.counters.found[k].area, 1e-3), `area ${f.area} vs ${c.counters.found[k].area}`));
+    // The reasons name contours by index there and paths by id here.
+    const reason = (r) => r.reason.replace(/(?:contour |counter )(\d+)/g, (m, n) => m.replace(n, id(+n)).replace('contour ', ''));
+    assert.deepEqual(got.reports.map((r) => [r.path, r.reason]), c.counters.reports.map((r) => [id(r.contour), reason(r)]));
+  });
+
+  for (const run of c.stems) {
+    test(`${c.name}: stems ${JSON.stringify(run.options)} match geom.stems`, () => {
+      const got = stems(layer, ours(run.options));
+      assert.deepEqual(got.map(key).sort(), run.stems.map(key).sort());
+      // Same sides: compare the end points of both sides of each stem.
+      const g = got.map((s) => `${s.direction} ${ends(s.a)} | ${ends(s.b)}`).sort();
+      const r = run.stems.map((s) => `${s.direction} ${refEnds(s.a)} | ${refEnds(s.b)}`).sort();
+      assert.deepEqual(g, r);
+    });
+  }
+}
+
+test('pathRoles agrees with the counter detector on the prototype letters', () => {
+  for (const c of cases.filter((x) => x.name.startsWith('letter-') || x.name === 'o')) {
+    const layer = layerFromContours(c.contours);
+    const roles = pathRoles(layer);
+    const found = new Set(counters(layer).found.map((f) => f.path));
+    layer.paths.forEach((p, i) => assert.equal(roles[i] === 'counter', found.has(p.id), `${c.name} ${p.id}`));
+  }
+});
+
+test('stems name their sides by stable node ids', () => {
+  const H = cases.find((x) => x.name === 'H');
+  const layer = layerFromContours(H.contours);
+  const ids = new Set(layer.paths.flatMap((p) => p.points.map((q) => q.id)));
+  for (const s of stems(layer)) for (const side of [s.a, s.b]) {
+    assert.ok(ids.has(side.from) && ids.has(side.to), JSON.stringify(side));
+    assert.equal(side.path, layer.paths[0].id);
+  }
+});
+
+test('the sample font: n has two vertical stems per master, o one counter, v diagonal stems', () => {
+  const font = createSampleFont();
+  for (const [mid, layer] of Object.entries(font.glyphs.n.layers)) {
+    const st = stems(layer, { upm: font.unitsPerEm }).filter((s) => s.direction === 'vertical');
+    assert.equal(st.length, 2, `n ${mid}: ${JSON.stringify(st.map((s) => s.width))}`);
+    assert.ok(close(st[0].width, st[1].width, 1), `n ${mid} stems differ: ${st[0].width} ${st[1].width}`);
+  }
+  const light = font.glyphs.n.layers['m-light'], bold = font.glyphs.n.layers['m-bold'];
+  assert.ok(stems(bold)[0].width > stems(light)[0].width, 'Bold stems are wider than Light');
+  for (const layer of Object.values(font.glyphs.o.layers)) {
+    const { found } = counters(layer);
+    assert.equal(found.length, 1);
+    assert.ok(found[0].area < 0, 'our counters run clockwise, so their area is negative');
+  }
+  for (const layer of Object.values(font.glyphs.v.layers)) {
+    assert.ok(stems(layer).some((s) => s.direction === 'diagonal'), 'v has diagonal strokes');
+  }
+});
+
+test('anatomyOf caches per layer and options', () => {
+  const layer = createSampleFont().glyphs.n.layers['m-light'];
+  assert.equal(anatomyOf(layer), anatomyOf(layer));
+  assert.notEqual(anatomyOf(layer), anatomyOf(layer, { horizontal: true }));
+});

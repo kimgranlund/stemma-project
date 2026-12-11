@@ -6,6 +6,7 @@
   "concepts": [
     { "id": "incompatible", "prefLabel": "incompatible masters", "altLabel": ["incompatibility", "not compatible"], "definition": "Masters differ in paths, point counts, kinds, node types or start nodes." },
     { "id": "wrongDirection", "prefLabel": "wrong direction", "altLabel": ["path direction"], "definition": "An outer contour runs clockwise or a counter runs counterclockwise." },
+    { "id": "zeroArea", "prefLabel": "zero-area path", "altLabel": ["flat path", "path with no area"], "definition": "A closed path encloses no area, so it has no direction and is neither outer nor counter." },
     { "id": "openPathCheck", "notation": "openPath", "prefLabel": "open path warning", "definition": "A path is open and will be dropped at export." },
     { "id": "zeroHandle", "prefLabel": "zero-length handle", "altLabel": ["retracted handle on a curve"], "definition": "A curve handle sits on its node." },
     { "id": "handleTriangle", "prefLabel": "handle triangle", "altLabel": ["triangle rule"], "definition": "A handle reaches past the point where the two handle extensions cross." },

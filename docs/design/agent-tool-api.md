@@ -110,6 +110,7 @@ The model sees 12 tools. Four read, four write through proposals, and four manag
 | `find` | Runs a selector; returns a handle, count, per-glyph breakdown, the parsed reading; highlights matches on the canvas | read-only | `stemma find '<selector>'` |
 | `inspect` | Details for ids or a handle: coordinates, types, angles, tensions, AnatomyPart tags | read-only | `stemma inspect $traps --full` |
 | `measure` | Stem widths, distances, overshoots, curvature, metrics, per master | read-only | `stemma measure stems n,o` |
+| `anatomy` | Counters and straight stems of a glyph, per master, with widths and sides as addresses | read-only | `stemma anatomy n --horizontal` |
 | `edit` | A list of L0 steps on ids, in one proposal | proposes | `stemma edit insertNode a/Bold/p0/s3 --arc 0.5` |
 | `apply` | An L2 treatment on a handle or selector, with params, scope and live or bake mode | proposes | `stemma apply inkTrap $traps --depth 0.6stem` |
 | `script` | JavaScript against the SDK in a sandboxed Web Worker; can only emit steps into a proposal | proposes | `stemma run traps.``j``s --dry-run` |
@@ -251,14 +252,16 @@ The person sees the grid, scrubs a few glyphs, and accepts all but "W": `commit(
 
 ## Sources
 
-- [Writing effective tools for agents](https://anthropic.com/engineering/writing-tools-for-agents), Anthropic: consolidation, namespacing, concise responses, actionable errors, evaluation.
-- [Advanced tool use](https://anthropic.com/engineering/advanced-tool-use), Anthropic: tool search with deferred loading, programmatic tool calling, tool use examples.
-- [Code execution with MCP](https://www.anthropic.com/engineering/code-execution-with-mcp), Anthropic: tools as a code API, filtering data before it reaches the model.
-- [Tool annotations](https://blog.modelcontextprotocol.io/posts/2026-03-16-tool-annotations/), Model Context Protocol blog: readOnly, destructive, idempotent and openWorld hints and how far to trust them.
-- [Corner components](https://handbook.glyphsapp.com/components/corner/), Glyphs Handbook: parametric serifs and ink traps attached to nodes, alignment modes, extra nodes at intersections.
-- [Contour object](https://fontparts.robotools.dev/en/stable/objectref/objects/contour.html), fontParts: the scripting object model shared by RoboFont and other editors.
-- [Ink traps and pals](https://tosche.net/blog/ink-traps-and-pals), Toshi Omagari: where ink traps go and how deep they can be before strokes break.
-- [Stemma Bezier path editor spec](https://claude.ai/artifact/1c6GzSCCxvzPB7x8k9L4Ss), [Glyphs study for Stemma](https://claude.ai/artifact/6V18yvyABXMcUy8xxdH4er) and [Stemma lexicon](https://claude.ai/artifact/NkyTa6VNcfjKBbiSDQLD4S): the project's own model, operations and terms.
+Each source was opened again on 11 December 2026. "Checked" means the page loaded and still says what this doc takes from it; "not rechecked" means the page could not be opened from Stemma's build environment that day, so the note keeps its earlier reading and should be checked again.
+
+- [Writing effective tools for agents](https://anthropic.com/engineering/writing-tools-for-agents), Anthropic: consolidation, namespacing, concise responses (a `response_format` of concise or detailed), actionable errors, evaluation. Checked 11 December 2026.
+- [Advanced tool use](https://anthropic.com/engineering/advanced-tool-use), Anthropic: tool search with deferred loading (`defer_loading`, about 77K tokens of tool context down to about 8.7K in its example), programmatic tool calling, tool use examples. Checked 11 December 2026.
+- [Code execution with MCP](https://www.anthropic.com/engineering/code-execution-with-mcp), Anthropic: tools as a code API, filtering data before it reaches the model. Checked 11 December 2026.
+- [Tool annotations](https://blog.modelcontextprotocol.io/posts/2026-03-16-tool-annotations/), Model Context Protocol blog: readOnly, destructive, idempotent and openWorld hints, their defaults, and that a hint from an untrusted server should not be acted on. Checked 11 December 2026.
+- [Contour object](https://fontparts.robotools.dev/en/stable/objectref/objects/contour.html), fontParts: the scripting object model shared by RoboFont and other editors. The published page could not be opened; its source, [contour.rst in robotools/fontParts](https://github.com/robotools/fontParts/blob/master/documentation/source/objectref/objects/contour.rst), was read instead. Checked 11 December 2026.
+- [Corner components](https://handbook.glyphsapp.com/components/corner/), Glyphs Handbook: parametric serifs and ink traps attached to nodes, alignment modes, extra nodes at intersections. Not rechecked on 11 December 2026 (handbook.glyphsapp.com is not reachable from the build environment); the [Glyphs study](glyphs-study.md) lists it among sources checked on 11 December 2026.
+- [Ink traps and pals](https://tosche.net/blog/ink-traps-and-pals), Toshi Omagari: where ink traps go and how deep they can be before strokes break. Not rechecked on 11 December 2026 (tosche.net is not reachable from the build environment).
+- [Stemma Bezier path editor spec](https://claude.ai/artifact/1c6GzSCCxvzPB7x8k9L4Ss), [Glyphs study for Stemma](https://claude.ai/artifact/6V18yvyABXMcUy8xxdH4er) and [Stemma lexicon](https://claude.ai/artifact/NkyTa6VNcfjKBbiSDQLD4S): the project's own model, operations and terms; their repo copies are [bezier-editor-spec.md](bezier-editor-spec.md), [glyphs-study.md](glyphs-study.md) and [lexicon-taxonomy-ontology.md](lexicon-taxonomy-ontology.md). All three live docs were found on 11 December 2026.
 
 ## Decisions
 
@@ -274,5 +277,10 @@ Kim Granlund decided these on 11 December 2026.
 Added on 11 December 2026, with Kim's approval of the glyph creation plan ([glyph creation](glyph-creation.md)):
 
 - **Font operations:** glyph operations are registry operations with `scope: 'font'`. They run on the font, always in every master, and an edit can mix them with layer operations as one undo step. A step with no glyph runs on the glyph its edit created last.
+
+Added on 11 December 2026, bringing in the prototype's knowledge (plan reviewed by a second model before building):
+
+- **Anatomy is its own read-only tool.** Stems and counters are lists, not one number per id, so they come from `anatomy` rather than `measure`. `stemWidth` stays planned until a `stem` selector element exists. The detectors are ports of `geom.counters` and `geom.stems` in stemma-prototype (`docs/guides/anatomy-detectors.md`, commit 505cec7, read 11 December 2026), and take the italic angle in UFO's sign, the opposite of `geom.py`'s.
+- **Contracts are tests.** An operation with a `kb` link to a prototype operation concept must keep that concept's unconditional invariants; `test/contracts.test.js` checks them and lists any real difference in a deviations table with its reason. None was found.
 
 Next step: prototype `find`, `apply('inkTrap')` and the proposal grid on a two-master test font, and run the ink-trap request end to end.

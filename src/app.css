@@ -31,7 +31,12 @@ body { margin: 0; height: 100vh; display: flex; flex-direction: column; }
 .bar label { display: flex; gap: 6px; align-items: center; color: var(--muted); }
 .brand { font-size: 15px; letter-spacing: 0.02em; }
 .spacer { flex: 1; }
-.status { color: var(--muted); font-variant-numeric: tabular-nums; }
+/* The bar stays one line at any width: only the status shrinks, cut with an
+   ellipsis (its full text is in its title). If the status wrapped, the bar
+   would grow and the canvas would jump under the pointer as the text changed. */
+.bar > * { flex-shrink: 0; white-space: nowrap; }
+.bar > .spacer { flex-shrink: 1; min-width: 0; }
+.bar > .status { flex-shrink: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--muted); font-variant-numeric: tabular-nums; }
 button, select, input { font: inherit; color: inherit; }
 button { border: 1px solid var(--line); background: var(--panel); border-radius: 6px; padding: 3px 10px; cursor: pointer; }
 button:hover { border-color: var(--muted); }
@@ -61,6 +66,7 @@ select { border: 1px solid var(--line); background: var(--panel); border-radius:
 .chat-log { max-height: 320px; overflow: auto; display: flex; flex-direction: column; gap: 4px; }
 .chat-log:empty { display: none; }
 .msg { white-space: pre-wrap; word-break: break-word; border-radius: 6px; padding: 4px 8px; }
+.msg code { font: 11.5px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--bg); border-radius: 3px; padding: 0 3px; }
 .msg.user { background: var(--bg); align-self: flex-end; max-width: 90%; }
 .msg.tool, .msg.step { color: var(--muted); font: 11.5px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; padding: 0 8px; }
 .msg.failed, .msg.error { color: var(--warn); }

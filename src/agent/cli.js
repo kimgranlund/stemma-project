@@ -117,6 +117,12 @@ export async function runCommand(session, line) {
       const [prop, ref] = tokenize(rest);
       return t.measure(prop, ref ?? '@selection');
     }
+    case 'anatomy': {
+      // anatomy [glyph] [--horizontal]: counters and stems in every master
+      const horizontal = /(^|\s)--horizontal(\s|$)/.test(rest);
+      const [glyph] = tokenize(rest.replace(/(^|\s)--horizontal(?=\s|$)/, '').trim());
+      return t.anatomy(glyph ?? undefined, { horizontal });
+    }
     case 'edit':
     case 'propose': {
       let [body, why] = rest.split(/\s+--\s+/);
@@ -188,6 +194,6 @@ export async function runCommand(session, line) {
       return files(session).export({ format: toks.find((x) => !x.startsWith('--')) ?? 'zip', propose });
     }
     default:
-      throw new Error(`Unknown command "${cmd}". Commands: status, find, select, inspect, measure, edit, propose, masters, accept, reject, undo, redo, history, check, render, help, define, apply, save, projects, open, export, checkpoint, checkpoints, restore.`);
+      throw new Error(`Unknown command "${cmd}". Commands: status, find, select, inspect, measure, anatomy, edit, propose, masters, accept, reject, undo, redo, history, check, render, help, define, apply, save, projects, open, export, checkpoint, checkpoints, restore.`);
   }
 }

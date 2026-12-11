@@ -1,0 +1,171 @@
+// L1 anatomy detectors: counters and stems of one glyph layer, read from its geometry.
+// Read-only; nothing here changes a layer.
+//
+//   counters(layer) -> { found: [{ path, enclosing, area }], reports: [{ path, reason }] }
+//   stems(layer, { italicAngle, upm, horizontal }) -> [{ a, b, direction, width, overlap, pieces }]
+//
+// Ported from geom.counters and geom.stems in kimgranlund/stemma-prototype (tools/svg/geom.py,
+// specified in docs/guides/anatomy-detectors.md, commit 505cec7 of 11 December 2026), and
+// checked against its outputs in test/anatomy.test.js. Results name paths and nodes by stable id,
+// never by index. The input is a decomposed layer in font units with y up.
+//
+// Counters: a closed path is a counter when an odd number of other paths contain it and it
+// runs opposite to the smallest of them. Open counters (c, u), crossing overlaps and
+// components are not handled. Stems: pairs of straight, antiparallel sides whose gap is
+// filled (nonzero rule), at least as long as they are wide. Curved and tapered stems are
+// not found.
+
+import { segmentsOf, segmentCubic, pathCubics, pathDirection, pathArea, pathProbe, layerBounds } from '../core/model.js';
+import { sub, add, scale, dot, cross, len, lerp, windingNumber, rad } from '../core/geometry.js';
+
+const unit = (v) => { const l = len(v); return l === 0 ? { x: 0, y: 0 } : { x: v.x / l, y: v.y / l }; };
+const leftNormal = (v) => { const u = unit(v); return { x: -u.y, y: u.x }; };
+
+/** Largest distance of a segment's control points from its chord (0 for a line). */
+export function flatness(c) {
+  const ch = sub(c[3], c[0]), L = len(ch);
+  if (L === 0) return Math.max(...c.map((p) => len(sub(p, c[0]))));
+  return Math.max(Math.abs(cross(ch, sub(c[1], c[0]))) / L, Math.abs(cross(ch, sub(c[2], c[0]))) / L);
+}
+
+/** Total winding of point q over every closed path of a layer; nonzero means filled. */
+export function glyphWinding(layer, q) {
+  let w = 0;
+  for (const path of layer.paths) if (path.closed) w += windingNumber(pathCubics(path), q);
+  return w;
+}
+
+const boxOf = (path) => layerBounds({ paths: [path] });
+const inside = (bi, bj) => bj.xMin <= bi.xMin && bj.yMin <= bi.yMin && bi.xMax <= bj.xMax && bi.yMax <= bj.yMax;
+
+/** Closed counters of a layer, by nesting depth and direction (anatomy:counter). */
+export function counters(layer) {
+  const info = new Map(), reports = [];
+  for (const path of layer.paths) {
+    if (!path.closed) { reports.push({ path: path.id, reason: 'open contour' }); continue; }
+    const dir = pathDirection(path);
+    if (dir === 'undefined') { reports.push({ path: path.id, reason: 'zero area' }); continue; }
+    info.set(path.id, { path, dir, area: pathArea(path), box: boxOf(path), cubics: pathCubics(path) });
+  }
+  const found = [];
+  for (const [id, me] of info) {
+    const q = pathProbe(me.path);
+    const outers = [];
+    for (const [oid, o] of info) {
+      if (oid === id || !inside(me.box, o.box)) continue;
+      if (windingNumber(o.cubics, q) !== 0) outers.push(o);
+    }
+    if (!outers.length) continue;
+    const smallest = outers.reduce((a, b) => (Math.abs(b.area) < Math.abs(a.area) ? b : a));
+    const opposite = me.dir !== smallest.dir;
+    if (outers.length % 2 === 1 && opposite) found.push({ path: id, enclosing: smallest.path.id, area: me.area });
+    else if (outers.length % 2 === 1) reports.push({ path: id, reason: `inside ${smallest.path.id} with the same direction: overlap or wrong direction` });
+    else if (!opposite) reports.push({ path: id, reason: `filled shape with the same direction as the counter ${smallest.path.id} around it` });
+    // else: a filled shape inside a counter, directions alternating correctly
+  }
+  return { found, reports };
+}
+
+/**
+ * Straight sides per closed path, collinear neighbours merged (serifs and split edges).
+ * Each side is { path, from, to, a, b }: node ids and points at its two ends.
+ */
+function sides(layer, flatTol, mergeDeg) {
+  const cosMerge = Math.cos(rad(mergeDeg));
+  const joins = (s, t) => {
+    const u = unit(sub(s.b, s.a)), v = unit(sub(t.b, t.a));
+    return len(sub(s.b, t.a)) < 1e-6 && dot(u, v) >= cosMerge && Math.abs(cross(u, sub(t.b, s.a))) <= flatTol;
+  };
+  const out = [];
+  for (const path of layer.paths) {
+    if (!path.closed) continue;
+    const merged = [];
+    for (const seg of segmentsOf(path)) {
+      const c = segmentCubic(path, seg);
+      if (len(sub(c[3], c[0])) === 0 || flatness(c) > flatTol) continue;
+      const side = { path: path.id, from: path.points[seg.start].id, to: path.points[seg.end].id, a: { x: c[0].x, y: c[0].y }, b: { x: c[3].x, y: c[3].y } };
+      const last = merged.at(-1);
+      if (last && joins(last, side)) { last.b = side.b; last.to = side.to; continue; }
+      merged.push(side);
+    }
+    if (merged.length > 1 && joins(merged.at(-1), merged[0])) {
+      const last = merged.pop();
+      merged[0] = { ...merged[0], a: last.a, from: last.from };
+    }
+    out.push(...merged);
+  }
+  return out;
+}
+
+export const STEM_DEFAULTS = Object.freeze({ widthRange: [0.02, 0.5], angleTol: 2, minOverlap: 0.5, flatTol: 1, minAspect: 1, horizontal: false });
+
+/**
+ * Stems of a layer (anatomy:stem). Options: italicAngle in UFO's sign (negative leans
+ * right; default 0), upm (default 1000), horizontal (also return horizontal pairs, such as
+ * crossbars), widthRange as fractions of upm, angleTol in degrees, minOverlap, flatTol in
+ * font units, minAspect. Each stem: { a, b } sides ({ path, from, to } node ids and points),
+ * direction ('vertical', 'horizontal' or 'diagonal'), width, overlap, and pieces (more than
+ * 1 when one side pairs with several collinear parts of the other, as an H stem cut by its
+ * crossbar). For each side the narrowest pair is kept.
+ */
+export function stems(layer, opts = {}) {
+  const o = { ...STEM_DEFAULTS, upm: 1000, italicAngle: 0, ...opts };
+  const all = sides(layer, o.flatTol, o.angleTol);
+  const lo = o.widthRange[0] * o.upm, hi = o.widthRange[1] * o.upm;
+  // geom.py measures the slant as positive leaning right; UFO's italicAngle is the opposite.
+  const slant = -o.italicAngle;
+  const vert = unit({ x: Math.tan(rad(slant)), y: 1 });
+  const cosTol = Math.cos(rad(o.angleTol)), sinTol = Math.sin(rad(o.angleTol));
+  const cands = [];
+  for (let i = 0; i < all.length; i++) {
+    for (let j = i + 1; j < all.length; j++) {
+      const A = all[i], B = all[j];
+      const u = unit(sub(A.b, A.a)), v = unit(sub(B.b, B.a));
+      if (dot(u, v) > -cosTol) continue; // antiparallel only
+      const width = Math.abs(cross(u, sub(lerp(B.a, B.b, 0.5), A.a)));
+      if (!(lo <= width && width <= hi)) continue;
+      const ta = [0, dot(sub(A.b, A.a), u)].sort((x, y) => x - y);
+      const tb = [dot(sub(B.a, A.a), u), dot(sub(B.b, A.a), u)].sort((x, y) => x - y);
+      const ov = Math.min(ta[1], tb[1]) - Math.max(ta[0], tb[0]);
+      if (ov < o.minOverlap * Math.min(ta[1] - ta[0], tb[1] - tb[0]) || ov <= 0) continue;
+      if (ov < o.minAspect * width) continue; // wider than long: a stroke seen end-on
+      const midT = 0.5 * (Math.max(ta[0], tb[0]) + Math.min(ta[1], tb[1]));
+      const pa = add(A.a, scale(u, midT));
+      let n = leftNormal(u);
+      if (dot(n, sub(B.a, A.a)) < 0) n = scale(n, -1);
+      if (glyphWinding(layer, add(pa, scale(n, width / 2))) === 0) continue;
+      let direction;
+      if (Math.abs(dot(u, vert)) >= cosTol) direction = 'vertical';
+      else if (Math.abs(u.y) <= sinTol) direction = 'horizontal';
+      else direction = 'diagonal';
+      if (direction === 'horizontal' && !o.horizontal) continue;
+      cands.push({ i, j, A, B, direction, width, overlap: ov });
+    }
+  }
+  const best = new Map();
+  for (const c of cands) for (const k of [c.i, c.j]) if (!best.has(k) || c.width < best.get(k).width) best.set(k, c);
+  const kept = cands.filter((c) => best.get(c.i) === c || best.get(c.j) === c);
+  // One stem split into pieces (an H stem cut by its crossbar) shares a side and a width.
+  const groups = [];
+  for (const c of kept) {
+    const g = groups.find((gr) => gr[0].direction === c.direction && Math.abs(gr[0].width - c.width) <= 1e-6
+      && gr.some((x) => [x.i, x.j].some((k) => k === c.i || k === c.j)));
+    if (g) g.push(c); else groups.push([c]);
+  }
+  const side = (s) => ({ path: s.path, from: s.from, to: s.to, a: s.a, b: s.b });
+  return groups.map((g) => {
+    const c = g.reduce((x, y) => (y.overlap > x.overlap ? y : x));
+    return { a: side(c.A), b: side(c.B), direction: c.direction, width: c.width, overlap: g.reduce((s, x) => s + x.overlap, 0), pieces: g.length };
+  });
+}
+
+const cache = new WeakMap();
+
+/** Counters and stems of a layer, cached per layer object (layers are immutable). */
+export function anatomyOf(layer, opts = {}) {
+  const key = JSON.stringify(opts);
+  let per = cache.get(layer);
+  if (!per) cache.set(layer, (per = new Map()));
+  if (!per.has(key)) per.set(key, { counters: counters(layer), stems: stems(layer, opts) });
+  return per.get(key);
+}

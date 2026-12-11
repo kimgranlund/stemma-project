@@ -4,7 +4,8 @@
 //   Font   { familyName, unitsPerEm, masters: [Master], glyphs: { [name]: Glyph }, rev }
 //   Master { id, name, location: { [axisTag]: number }, metrics: { ascender, capHeight, xHeight, baseline, descender } }
 //   Glyph  { name, unicodes: [number], category, subCategory, case, layers: { [masterId]: Layer } }
-//   Layer  { glyph, masterId, width, paths: [Path], seq }
+//   Layer  { glyph, masterId, width, paths: [Path], components?: [Component], seq }
+//   Component { id, base, transform: [xScale, xyScale, yxScale, yScale, xOffset, yOffset] }   (UFO's order)
 //   Path   { id, closed, points: [Point] }           points are ordered, cyclic when closed
 //   Point  { id, x, y, kind: 'node'|'handle', nodeType?: 'corner'|'smooth'|'tangent'|'g2' }
 //
@@ -12,7 +13,7 @@
 // Segments are derived from the point list and never stored. A segment is
 // addressed by the id of the node that ends it: segment 's7' ends at node 'n7'.
 
-import { cubicAt, lerp, polygonArea, pointInPolygon, cubicBBox } from './geometry.js';
+import { cubicAt, lerp, cubicBBox, cubicSignedArea, windingNumber, dist } from './geometry.js';
 
 /**
  * Deep copy of model data. The model is plain JSON-shaped data, so a plain
@@ -184,7 +185,7 @@ export function flattenPath(path, steps = 8) {
  * Exact bounding box of a layer's outline (curve extrema included), or null when
  * the layer draws nothing. Lone nodes of an open path count.
  */
-export function layerBounds(layer) {
+export function layerBounds(layer, font) {
   let box = null;
   const grow = (b) => {
     if (!box) { box = { ...b }; return; }
@@ -195,36 +196,140 @@ export function layerBounds(layer) {
     for (const p of path.points) if (p.kind === 'node') grow({ xMin: p.x, yMin: p.y, xMax: p.x, yMax: p.y });
     for (const seg of segmentsOf(path)) if (seg.type !== 'line') grow(cubicBBox(segmentCubic(path, seg)));
   }
+  if (font && layer.components?.length) {
+    for (const path of componentPaths(layer, font)) {
+      const b = layerBounds({ paths: [path] });
+      if (b) grow(b);
+    }
+  }
   return box;
 }
 
+/** Apply a UFO transform [xx, xy, yx, yy, dx, dy] to a point. */
+export function transformPoint(t, p) {
+  const [a, b, c, d, e, f] = t;
+  return { x: a * p.x + c * p.y + e, y: b * p.x + d * p.y + f };
+}
+
+/** Compose two UFO transforms: outer after inner. */
+export function composeTransforms(outer, inner) {
+  const [a, b, c, d, e, f] = outer, [A, B, C, D, E, F] = inner;
+  return [a * A + c * B, b * A + d * B, a * C + c * D, b * C + d * D, a * E + c * F + e, b * E + d * F + f];
+}
+
+/**
+ * The outlines a layer's components draw, flattened: copies of each base glyph's
+ * paths in the same master, transformed, nested components included. Path and
+ * point ids are prefixed with the component id ('c3:p1'), so they never clash
+ * with the layer's own. A missing base or a loop draws nothing.
+ */
+export function componentPaths(layer, font, depth = 0, prefix = '') {
+  const out = [];
+  if (!layer.components?.length || depth > 16) return out;
+  for (const comp of layer.components) {
+    const base = font.glyphs[comp.base]?.layers[layer.masterId];
+    if (!base) continue;
+    const pre = `${prefix}${comp.id}:`;
+    const own = base.paths.map((path) => ({
+      ...path, id: pre + path.id,
+      points: path.points.map((pt) => ({ ...pt, id: pre + pt.id, ...transformPoint(comp.transform, pt) })),
+    }));
+    const nested = componentPaths(base, font, depth + 1, pre).map((path) => ({
+      ...path, points: path.points.map((pt) => ({ ...pt, ...transformPoint(comp.transform, pt) })),
+    }));
+    out.push(...own, ...nested);
+  }
+  return out;
+}
+
+/** The glyph names a glyph reaches through its components, in every master (itself excluded unless it loops). */
+export function componentClosure(font, name, seen = new Set()) {
+  const g = font.glyphs[name];
+  if (!g) return seen;
+  for (const layer of Object.values(g.layers)) {
+    for (const c of layer.components ?? []) {
+      if (seen.has(c.base)) continue;
+      seen.add(c.base);
+      componentClosure(font, c.base, seen);
+    }
+  }
+  return seen;
+}
+
+/** Glyphs that use `name` as a component directly. */
+export function componentUsers(font, name) {
+  return Object.values(font.glyphs)
+    .filter((g) => Object.values(g.layers).some((l) => l.components?.some((c) => c.base === name)))
+    .map((g) => g.name);
+}
+
 /** Width and sidebearings of a layer: { width, left, right, bounds } (left and right null when empty). */
-export function layerMetrics(layer, bounds = layerBounds(layer)) {
+export function layerMetrics(layer, font, bounds = layerBounds(layer, font)) {
   if (!bounds) return { width: layer.width, left: null, right: null, bounds: null };
   return { width: layer.width, left: bounds.xMin, right: layer.width - bounds.xMax, bounds };
 }
 
-export function pathArea(path) {
-  return polygonArea(flattenPath(path));
-}
-
-/** 'counterclockwise' or 'clockwise' from signed area (y up). */
-export function pathDirection(path) {
-  return pathArea(path) >= 0 ? 'counterclockwise' : 'clockwise';
+/** The segments of a path as cubics (lines and quadratics as exactly equivalent cubics). */
+export function pathCubics(path) {
+  return segmentsOf(path).map((seg) => segmentCubic(path, seg));
 }
 
 /**
- * Role of each path: 'outer' or 'counter', by nesting depth parity.
- * Returns an array aligned with layer.paths.
+ * Exact signed area of a closed path (Green's theorem on its cubics), positive when it runs
+ * counterclockwise with y up. Open paths have no area here: callers check path.closed.
+ */
+export function pathArea(path) {
+  return pathCubics(path).reduce((sum, c) => sum + cubicSignedArea(c), 0);
+}
+
+/** Below this area (square font units) a closed path has no direction. */
+export const ZERO_AREA = 1e-9;
+
+/**
+ * 'counterclockwise', 'clockwise' (y up) or 'undefined' when the path encloses no area,
+ * as geom.contour_direction in the prototype does.
+ */
+export function pathDirection(path) {
+  const a = pathArea(path);
+  if (Math.abs(a) <= ZERO_AREA) return 'undefined';
+  return a > 0 ? 'counterclockwise' : 'clockwise';
+}
+
+/**
+ * A point on a path to test its containment by: inside its longest segment (t = 0.37),
+ * not at a node, where a ray can slip through the floating-point gap between two
+ * segments that should meet exactly. The prototype's geom._inside_point.
+ */
+export function pathProbe(path) {
+  let best = null, bestLen = -1;
+  for (const c of pathCubics(path)) {
+    const l = dist(c[0], c[3]);
+    if (l > bestLen) { best = c; bestLen = l; }
+  }
+  return best ? cubicAt(best, 0.37) : null;
+}
+
+/**
+ * Role of each path: 'outer' or 'counter' by nesting depth parity, where a path's depth
+ * is the number of other closed paths whose exact outline contains its probe point
+ * (nonzero winding). 'open' for open or empty paths. Returns an array aligned with layer.paths.
  */
 export function pathRoles(layer) {
-  const polys = layer.paths.map((p) => flattenPath(p));
+  const cubics = layer.paths.map((p) => (p.closed ? pathCubics(p) : []));
+  // Control-point boxes contain the curves, so a probe outside one needs no ray cast.
+  const boxes = cubics.map((cs) => {
+    let xMin = Infinity, yMin = Infinity, xMax = -Infinity, yMax = -Infinity;
+    for (const c of cs) for (const p of c) { xMin = Math.min(xMin, p.x); yMin = Math.min(yMin, p.y); xMax = Math.max(xMax, p.x); yMax = Math.max(yMax, p.y); }
+    return { xMin, yMin, xMax, yMax };
+  });
   return layer.paths.map((path, i) => {
-    if (!path.closed || polys[i].length === 0) return 'open';
-    const probe = polys[i][0];
+    if (!path.closed || cubics[i].length === 0) return 'open';
+    const probe = pathProbe(path);
     let depth = 0;
-    polys.forEach((poly, j) => {
-      if (j !== i && layer.paths[j].closed && poly.length > 2 && pointInPolygon(probe, poly)) depth++;
+    cubics.forEach((cs, j) => {
+      const b = boxes[j];
+      if (j === i || cs.length < 2 || probe.x < b.xMin || probe.x > b.xMax || probe.y < b.yMin || probe.y > b.yMax) return;
+      if (windingNumber(cs, probe) !== 0) depth++;
     });
     return depth % 2 === 0 ? 'outer' : 'counter';
   });
@@ -292,13 +397,37 @@ export function settingsOf(font) {
   };
 }
 
-/** A copy of a layer with every point on the grid. Returns the same layer if nothing moves. */
-export function roundLayer(layer, grid = 1) {
+/**
+ * A copy of a layer with its points on the grid. Returns the same layer if nothing moves.
+ *
+ * With no `before`, every point is snapped. With `before` (the layer as it was
+ * before the edit), only what the edit moved is rounded, so off-grid points the
+ * edit did not touch, such as imported ones, stay exactly where they were:
+ *   - a point whose id is new is snapped;
+ *   - a point that moved by a fraction of the grid is snapped;
+ *   - a point that moved by whole grid steps on both axes keeps its offset from
+ *     the grid (a whole-outline shift does not reshape an off-grid outline);
+ *   - a point that did not move is left alone.
+ * The width is rounded to whole units only when the edit changed it.
+ */
+export function roundLayer(layer, grid = 1, before = null) {
   const snap = (v) => Math.round(v / grid) * grid;
+  const whole = (d) => Math.abs(d / grid - Math.round(d / grid)) < 1e-9;
+  let old = null;
+  if (before) {
+    old = new Map();
+    for (const path of before.paths ?? []) for (const pt of path.points) old.set(pt.id, pt);
+  }
   let changed = false;
   const paths = layer.paths.map((path) => {
     let pc = false;
     const points = path.points.map((pt) => {
+      const o = old?.get(pt.id);
+      if (o) {
+        const dx = pt.x - o.x, dy = pt.y - o.y;
+        if (dx === 0 && dy === 0) return pt;
+        if (whole(dx) && whole(dy)) return pt;
+      }
       const x = snap(pt.x), y = snap(pt.y);
       if (x === pt.x && y === pt.y) return pt;
       pc = true;
@@ -308,17 +437,22 @@ export function roundLayer(layer, grid = 1) {
     changed = true;
     return { ...path, points };
   });
-  const width = Math.round(layer.width);
+  const width = before && layer.width === before.width ? layer.width : Math.round(layer.width);
   if (!changed && width === layer.width) return layer;
   return { ...layer, paths, width };
 }
 
-/** Round the layers of `after` that differ from `before`; untouched layers keep their identity. */
+/**
+ * Round the layers of `after` that differ from `before`, moving only the points
+ * the edit moved or added (see roundLayer). Untouched layers keep their identity;
+ * a layer with no counterpart in `before` is rounded whole.
+ */
 export function roundChangedLayers(before, after, grid = 1) {
   let changed = false;
   const layers = {};
   for (const [mid, layer] of Object.entries(after.layers)) {
-    const r = before?.layers?.[mid] === layer ? layer : roundLayer(layer, grid);
+    const prev = before?.layers?.[mid];
+    const r = prev === layer ? layer : roundLayer(layer, grid, prev ?? null);
     if (r !== layer) changed = true;
     layers[mid] = r;
   }

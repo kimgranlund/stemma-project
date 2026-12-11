@@ -9,6 +9,8 @@ import { register as path } from './path.js';
 import { register as treatment } from './treatment.js';
 import { register as glyph } from './glyph.js';
 import { register as metrics } from './metrics.js';
+import { register as shape } from './shape.js';
+import { register as component } from './component.js';
 
 export function registerAll(reg) {
   node(reg);
@@ -18,6 +20,8 @@ export function registerAll(reg) {
   treatment(reg);
   glyph(reg);
   metrics(reg);
+  shape(reg);
+  component(reg);
   return reg;
 }
 
