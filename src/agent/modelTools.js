@@ -247,6 +247,19 @@ function specs(registry) {
         }
       },
     },
+    {
+      // Last, so adding it left the earlier tool definitions (and their cache prefix) as they were.
+      name: 'skill',
+      effect: 'read-only',
+      description: 'Skills are short how-to guides for common requests, listed in a <skills> block in the conversation. With name, returns the skill\'s steps and rules and makes it active for the rest of this request: while it is active, only the tools it lists (and skill, context and describe) can be called. With query, lists the skills that match the words. With neither, lists every skill.',
+      input_schema: {
+        type: 'object',
+        properties: { name: str('The skill to load, such as ink-traps.'), query: str('Words to match against skill tags and triggers.') },
+        additionalProperties: false,
+      },
+      run: (s, i) => s.tools.skill(i.name, i.query ? { query: i.query } : {}),
+      cli: (i) => (i.name ? `skill ${i.name}` : `skills${i.query ? ` ${i.query}` : ''}`),
+    },
   ];
 }
 

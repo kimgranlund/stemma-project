@@ -43,6 +43,7 @@ Atlas.stemma/
 ├── proposals/*.json            open propose-then-accept changes
 ├── objects/                    content-addressed .glif snapshots for checkpoints
 ├── vocab/unknown.json          words the vocabulary did not know, with their requests
+├── skills/*.md                 the project's own chat skills; replace built-ins of the same name
 ├── eval/cases/, eval/runs/
 ├── cache/                      disposable, never committed
 └── .gitignore                  written by Stemma: cache/ and vocab/
@@ -55,6 +56,7 @@ Atlas.stemma/
 | `history/`, `objects/` | the agent | yes, by default | loses undo past this session, and the audit trail |
 | `proposals/` | the agent | yes | drops open proposals |
 | `vocab/` | the designer and the agent | yes | forgets words waiting for review |
+| `skills/` | the designer | yes | falls back to the built-in skills |
 | `eval/` | the team | yes | loses the eval set |
 | `cache/` | Stemma | no | yes |
 
@@ -208,6 +210,8 @@ Decided on 11 December 2026 while adding Glyphs 2 and `.glyphspackage` (working 
 - **Packages export as a zip.** A browser cannot hand over a folder, so `Name.glyphspackage.zip` unzips to the package.
 - **Glyphs 2 is read, not written.** Export writes Glyphs 3 only.
 - **Smart components will be live (Kim's choice).** They will be built as a Stemma feature (glyph axes, pole layers, placements that interpolate) with a design doc first, rather than drawn out into outlines on import.
+
+- **Project skills live in `skills/` (11 December 2026).** One Markdown file per chat skill, read when the project opens and never written by a save; a project skill replaces a built-in of the same name. See [skills](skills.md).
 
 ## Built so far
 

@@ -17,10 +17,14 @@
 //   save              projects          open Atlas [--discard]          (the browser's project store)
 //   checkpoint "before serifs" -- why      checkpoints      restore "before serifs"
 //   export zip|ufo|glyphs|glyphspackage [--propose]   (a proposal while alwaysPropose lists export; accept $p3 writes the file)
+//   skills [words]    skill ink-traps     (list or match skills; print one)
 //   draw K            draw K --replace          draw Q --skeleton '{"case":"upper",...}' -- Draw Q
 
 import { registry } from '../ops/index.js';
 import { vocab } from '../vocab/index.js';
+import { COMMANDS } from './commands.js';
+
+export { COMMANDS };
 
 function coerce(v) {
   if (v === 'true') return true;
@@ -215,7 +219,16 @@ export async function runCommand(session, line) {
       const list = rest.trim() === 'all' ? session.words.all() : session.words.open();
       return { count: list.length, words: list.map(({ term, count, status, requests }) => ({ term, count, status, lastRequest: requests.at(-1) ?? null })) };
     }
-    default:
-      throw new Error(`Unknown command "${cmd}". Commands: status, find, select, inspect, measure, anatomy, edit, propose, masters, accept, reject, undo, redo, history, check, render, help, define, apply, draw, save, projects, open, export, checkpoint, checkpoints, restore, words.`);
+    case 'skill':
+      // skill NAME: the skill's text. The chat also makes it active for the request; the CLI only prints it.
+      if (!rest) return t.skill();
+      return t.skill(tokenize(rest)[0]);
+    case 'skills':
+      return t.skill(undefined, rest ? { query: rest } : {});
+    default: {
+      const k = session.skills?.get(cmd);
+      if (k) throw new Error(`"${cmd}" is a skill, not a command. Send /${cmd} in the chat to use it, or run "skill ${cmd}" to read it.`);
+      throw new Error(`Unknown command "${cmd}". Commands: ${COMMANDS.join(', ')}.`);
+    }
   }
 }

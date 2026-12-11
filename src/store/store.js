@@ -38,8 +38,8 @@ export function createProjectStore(rootFS) {
       if (await exists(id)) await trash(id);
       const fs = projectFS(id);
       for (const [p, d] of tree) await fs.write(p, d);
-      const { font, report, unknownWords } = await loadProject(fs);
-      return { projectId: id, font, report, unknownWords };
+      const { font, report, unknownWords, skills } = await loadProject(fs);
+      return { projectId: id, font, report, unknownWords, skills };
     }
     if (!findSources(paths)) {
       const pkg = findPackage(paths);

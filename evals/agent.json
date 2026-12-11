@@ -1454,6 +1454,36 @@
      "reply": "\\b8\\b(?![\\d.,])"
     }
    ]
+  },
+  {
+   "id": "skill-slash-ink-traps",
+   "category": "treatment",
+   "glyph": "n",
+   "master": "Light",
+   "turns": [
+    "/ink-traps on the n"
+   ],
+   "touches": [
+    "n"
+   ],
+   "calls": [
+    "skill ink-traps",
+    "apply ink traps"
+   ],
+   "expect": [
+    {
+     "treatment": "n/Light",
+     "type": "inkTrap",
+     "count": 1,
+     "target": "n19"
+    },
+    {
+     "treatment": "n/Bold",
+     "type": "inkTrap",
+     "count": 1,
+     "target": "n19"
+    }
+   ]
   }
  ]
 }

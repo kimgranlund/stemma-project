@@ -4,7 +4,7 @@
 // as its CLI line, so the log reads as a replayable script.
 
 import { createChat } from './chat.js';
-import { runCommand } from './cli.js';
+import { runCommand, COMMANDS } from './cli.js';
 import { renderInto } from './markdown.js';
 
 /**
@@ -54,13 +54,16 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
     input.value = '';
     onSubmit(text);
     line('user', text);
-    if (/^[/>]/.test(text)) {
+    const word = text.match(/^\/([A-Za-z][\w-]*)/)?.[1]?.toLowerCase();
+    if (text.startsWith('>') || (text.startsWith('/') && (!word || COMMANDS.includes(word)))) {
       try { const r = await runCommand(session, text); line('tool', JSON.stringify(r, null, 2)); }
       catch (err) { line('error', err.message); }
       return;
     }
     root.classList.add('busy');
-    try { await chat.send(text); } finally { root.classList.remove('busy'); reply = null; }
+    try { await chat.send(text); }
+    catch (err) { line('error', err.message); }
+    finally { root.classList.remove('busy'); reply = null; }
   }
 
   form.addEventListener('submit', (e) => { e.preventDefault(); submit(); });
