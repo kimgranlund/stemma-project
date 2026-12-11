@@ -167,6 +167,14 @@ select { border: 1px solid var(--line); background: var(--panel); border-radius:
 .composer { margin-top: 6px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); padding: 6px 6px 6px 8px; }
 .composer:focus-within { border-color: var(--accent-text); }
 .chat .composer textarea { font: inherit; width: 100%; border: 0; padding: 2px 0; background: transparent; resize: vertical; outline: none; }
+/* The selection chip: what the next message carries as context ("16 points selected · n / Light"). */
+.composer-context { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 4px; }
+.composer-context[hidden] { display: none; }
+.context-chip { display: inline-flex; align-items: center; gap: 2px; max-width: 100%; border: 1px solid var(--accent-text); border-radius: 12px; padding: 0 2px 0 9px; font-size: 12px; line-height: 22px; color: var(--accent-text); background: var(--panel); }
+.context-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.context-remove { inline-size: 24px; block-size: 22px; padding: 0; border: 0; border-radius: 11px; background: transparent; color: var(--ink); font-size: 15px; line-height: 1; cursor: pointer; }
+.context-remove:hover { background: var(--bg); }
+.context-remove:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 0; }
 .composer-row { display: flex; gap: 6px; align-items: center; margin-top: 2px; }
 .pickers { display: inline-flex; align-items: center; min-width: 0; }
 .pickers[hidden] { display: none; }

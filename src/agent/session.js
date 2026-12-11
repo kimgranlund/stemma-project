@@ -52,6 +52,9 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
     log: [],
     preview: null, // { glyph: name, data: glyph } while a drag is in progress
     highlight: null, // ids from the last find, drawn on the canvas
+    lastFind: null, // { handle, glyphs, count } of the last find, while its highlight shows
+    line: null, // glyph names in the edit view's text line; null means the glyph in view and its neighbours in font order
+    selectionInChat: true, // false after the person removes the selection chip from the composer, until the selection changes
     allMasters: settingsOf(font).font.moveInAllMasters, // opt-in mode: canvas gestures edit every master at once
     // Words the vocabulary did not know, with the request each came from. Kept in .stemma/vocab/unknown.json.
     words: unknownWords && typeof unknownWords.add === 'function' ? unknownWords : createWordQueue(unknownWords, { vocab }),
@@ -63,6 +66,64 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
   // ---------------------------------------------------------------- helpers
 
   const currentGlyph = () => s.font.glyphs[s.glyph];
+
+  /**
+   * The glyphs the edit view shows, in order: the text line when one is set, else the glyph
+   * in view between its neighbours in font order (what the canvas draws).
+   */
+  function glyphsInView() {
+    const line = (s.line ?? []).filter((n) => s.font.glyphs[n]);
+    if (line.length) return line.includes(s.glyph) ? line : [...line, s.glyph];
+    const names = Object.keys(s.font.glyphs);
+    const i = names.indexOf(s.glyph);
+    const prev = names[(i - 1 + names.length) % names.length];
+    const next = names[(i + 1) % names.length];
+    return [...new Set([prev, s.glyph, next])];
+  }
+
+  /**
+   * What "these" and "this"/"it" point at, by precedence: the selection (unless the person took it
+   * off the message), then the result of the last find while it is highlighted, then the glyphs in
+   * view ("these") or the glyph in view ("this", "it"). Something named earlier in the
+   * conversation comes last; only the agent can see that.
+   */
+  function referents() {
+    const mName = masterName(s.master);
+    const order = ['selection', 'highlighted find result', 'glyphs in view (these) or glyph in view (this, it)', 'something named earlier in the conversation'];
+    if (s.selection.size && s.selectionInChat) {
+      const targets = [...s.selection].map((id) => `${s.glyph}/${mName}/${id}`);
+      const r = { source: 'selection', targets, summary: selectionSummary() };
+      return { these: r, this: r, order };
+    }
+    if (s.highlight?.length && s.lastFind) {
+      const r = { source: 'find', set: s.lastFind.handle, count: s.lastFind.count, glyphs: s.lastFind.glyphs };
+      return { these: r, this: r, order };
+    }
+    return {
+      these: { source: 'glyphs in view', glyphs: glyphsInView(), master: mName },
+      this: { source: 'glyph in view', glyphs: [s.glyph], master: mName },
+      order,
+    };
+  }
+
+  /** The selection counted by kind: { points, handles, segments, components, paths, total }. */
+  function selectionCounts() {
+    const c = { nodes: 0, handles: 0, segments: 0, components: 0, paths: 0, other: 0 };
+    for (const id of s.selection) {
+      const k = { n: 'nodes', h: 'handles', s: 'segments', c: 'components', p: 'paths' }[String(id)[0]] ?? 'other';
+      c[k]++;
+    }
+    return { points: c.nodes + c.handles, ...c, total: s.selection.size };
+  }
+
+  /** "16 points selected · n / Light", or null with nothing selected. */
+  function selectionSummary() {
+    if (!s.selection.size) return null;
+    const c = selectionCounts();
+    const n = (k, one, many) => (c[k] ? [`${c[k]} ${c[k] === 1 ? one : many}`] : []);
+    const parts = [...n('points', 'point', 'points'), ...n('segments', 'segment', 'segments'), ...n('components', 'component', 'components'), ...n('paths', 'path', 'paths'), ...n('other', 'item', 'items')];
+    return `${parts.join(', ')} selected · ${s.glyph} / ${masterName(s.master)}`;
+  }
 
   /** Parse a selector; a word the vocabulary does not know is queued before the error goes back. */
   function parseQueued(selector, source) {
@@ -189,7 +250,10 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
         })),
         components: (currentGlyph().layers[s.master].components ?? []).map((c) => ({ id: c.id, base: c.base, transform: c.transform })),
         master: masterName(s.master),
+        inView: glyphsInView(),
         selection: [...s.selection],
+        ...(s.selection.size && !s.selectionInChat ? { selectionLeftOutOfChat: true } : {}),
+        referents: referents(),
         sets: Object.fromEntries([...s.sets].map(([k, v]) => [k, v.count])),
         proposals: [
           ...[...s.proposals.values()].map((p) => ({ id: p.id, why: p.why, glyphs: Object.keys(p.after) })),
@@ -208,6 +272,7 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
       const handle = name ?? `$c${++setCounter}`;
       s.sets.set(handle, result);
       s.highlight = result.ids;
+      s.lastFind = { handle, count: result.count, glyphs: [...new Set(result.ids.map((a) => parseAddress(a).glyph).filter(Boolean))] };
       s.log.push({ tool: 'find', selector: String(selector), handle, count: result.count });
       emit('find');
       const { ids, parsed, ...concise } = result;
@@ -316,6 +381,8 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
             sides: [st.a, st.b].map((sd) => [at(sd.path, sd.from), at(sd.path, sd.to)]),
           })),
           reports: a.counters.reports.map((r) => ({ path: at(r.path), reason: r.reason })),
+          // Inferred from geometry, not the designer's ending tags (find ">> ending" reads only those).
+          endings: a.endings.map((e) => ({ segment: at(e.path, e.segment), nodes: [at(e.path, e.from), at(e.path, e.to)], length: round(e.length), direction: e.direction, confirmed: false })),
           // Each segment by the white space it faces: counter (open or closed) or outside.
           ...sidesOf(layer, (path, id) => at(path, id)),
         };
@@ -767,11 +834,16 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
     setSelection(ids, { byAgent = false } = {}) {
       s.selection = new Set(ids);
       s.agentSelection = byAgent;
+      s.selectionInChat = true;
       emit('selection');
     },
+    /** The composer's selection chip: false leaves the selection out of the chat until it changes. */
+    setSelectionInChat(on) { s.selectionInChat = !!on; emit('chat-context'); },
+    /** The edit view's text line (glyph names); null goes back to the glyph in view and its neighbours. */
+    setLine(names) { s.line = Array.isArray(names) && names.length ? [...names] : null; emit('glyph'); },
     setGlyph(name) { if (s.font.glyphs[name]) { s.glyph = name; s.selection.clear(); s.highlight = null; emit('glyph'); } },
     setMaster(id) { if (masterById(s.font, id)) { s.master = masterById(s.font, id).id; s.selection.clear(); emit('master'); } },
-    clearHighlight() { s.highlight = null; emit('highlight'); },
+    clearHighlight() { s.highlight = null; s.lastFind = null; emit('highlight'); },
     /** The opt-in "move in all masters" mode for gestures. */
     setAllMasters(on) { s.allMasters = !!on; emit('mode'); },
   };
@@ -788,6 +860,23 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
     /** The live outline (treatments applied) of a layer, the current one by default. */
     live(layer = (s.preview?.data ?? currentGlyph()).layers[s.master], masterId = s.master) { return inkOf(layer, masterId); },
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
+    /** The glyph names the edit view shows, in order. */
+    glyphsInView,
+    /**
+     * The selection as chat context for one message: { label, note, count }, or null when nothing
+     * is selected or the person took the chip off.
+     */
+    selectionContext() {
+      if (!s.selection.size || !s.selectionInChat) return null;
+      const label = selectionSummary();
+      const c = selectionCounts();
+      const mName = masterName(s.master);
+      const ids = [...s.selection];
+      const shown = ids.slice(0, 40).map((id) => `${s.glyph}/${mName}/${id}`);
+      const more = ids.length > shown.length ? ` and ${ids.length - shown.length} more (context lists them all)` : '';
+      const note = `[Selection when this message was sent] ${label.replace(' selected · ', ' in ')}: ${shown.join(' ')}${more}. "This" and "these" in this message mean this selection. A message with no such note was sent with nothing attached.`;
+      return { label, note, count: c.total };
+    },
     /** Replace the font with one opened from a file. Clears undo, proposals, sets and selection; the unknown-word queue becomes the project's. */
     loadFont(font, { glyph, unknownWords = null } = {}) {
       s.font = font;
@@ -795,7 +884,7 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
       s.glyph = glyph && font.glyphs[glyph] ? glyph : Object.keys(font.glyphs)[0];
       s.master = font.masters[0].id;
       s.selection.clear(); s.sets.clear(); s.proposals.clear(); s.exports.clear();
-      s.undoStack = []; s.redoStack = []; s.preview = null; s.highlight = null;
+      s.undoStack = []; s.redoStack = []; s.preview = null; s.highlight = null; s.lastFind = null; s.line = null; s.selectionInChat = true;
       s.allMasters = settingsOf(font).font.moveInAllMasters;
       s.log.push({ tool: 'open', font: font.familyName });
       emit('font');

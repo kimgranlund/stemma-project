@@ -24,6 +24,7 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
   const input = root.querySelector('textarea');
   const stopBtn = root.querySelector('[data-chat-stop]');
   const mode = root.querySelector('[data-chat-mode]');
+  const contextRow = root.querySelector('[data-chat-context]');
   let reply = null;
   // The pick is read once per message, so every model call of one turn uses the same model.
   const settings = createChatSettings({ ...(storage !== undefined ? { storage } : {}), onChange: () => showMode(settings.status) });
@@ -88,8 +89,40 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
     }
     turnPick = settings.pick();
     root.classList.add('busy');
-    try { await chat.send(text); } finally { root.classList.remove('busy'); reply = null; }
+    const context = session.selectionContext?.()?.note ?? null;
+    try { await chat.send(text, { context }); } finally { root.classList.remove('busy'); reply = null; }
   }
+
+  // The selection as a chip in the composer: it goes with the next message, updates as the
+  // selection changes, and its remove button leaves it out until the selection changes again.
+  let chipKey = null;
+  function showContext() {
+    if (!contextRow) return;
+    const c = session.selectionContext?.() ?? null;
+    const key = c?.label ?? '';
+    if (key === chipKey) return;
+    chipKey = key;
+    contextRow.replaceChildren();
+    contextRow.hidden = !c;
+    if (!c) return;
+    const chip = document.createElement('span');
+    chip.className = 'context-chip';
+    const label = document.createElement('span');
+    label.className = 'context-label';
+    label.textContent = c.label;
+    label.title = 'Sent with your next message';
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'context-remove';
+    remove.setAttribute('aria-label', `Remove "${c.label}" from the message`);
+    remove.title = 'Leave the selection out of the message';
+    remove.textContent = '×';
+    remove.addEventListener('click', () => { session.canvas.setSelectionInChat(false); input.focus(); });
+    chip.append(label, remove);
+    contextRow.append(chip);
+  }
+  if (session.subscribe) session.subscribe((why) => { if (why !== 'preview') showContext(); });
+  showContext();
 
   form.addEventListener('submit', (e) => { e.preventDefault(); submit(); });
   input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); } });

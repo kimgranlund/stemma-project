@@ -149,8 +149,12 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
     return results;
   }
 
-  /** One user turn: call the model, run its tools, repeat until it answers. */
-  async function send(text) {
+  /**
+   * One user turn: call the model, run its tools, repeat until it answers.
+   * context: a note sent ahead of the text in the same user message, such as the canvas
+   * selection when the message was sent (session.selectionContext()). It stays in the history.
+   */
+  async function send(text, { context = null } = {}) {
     if (typeof text !== 'string' || !text.trim()) throw new Error('The message is empty.');
     if (text.length > lim.maxMessageChars) throw new Error(`The message is ${text.length} characters; the limit is ${lim.maxMessageChars}.`);
     if (chat.busy) throw new Error('The agent is still answering. Wait for it, or stop it.');
@@ -158,7 +162,8 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
     chat.controller = new AbortController();
     // Words the vocabulary doesn't know are queued with the request they came from.
     session.words?.note(text);
-    let pending = [...chat.messages, { role: 'user', content: text }];
+    const content = typeof context === 'string' && context.trim() ? [{ type: 'text', text: context }, { type: 'text', text }] : text;
+    let pending = [...chat.messages, { role: 'user', content }];
     let rounds = 0, repairs = 0;
     const undoAtStart = session.state?.undoStack?.length ?? 0;
     try {
