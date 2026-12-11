@@ -12,7 +12,7 @@ No build step and no dependencies. You need Node 22 or later.
 npm start          # http://localhost:5173, with the chat live if ANTHROPIC_API_KEY is set
 npm start -- --replay gateway/replay   # the chat replays the recorded live run: no key, no network
 node scripts/chat-run.mjs "request" ...   # chat requests headlessly through the gateway; prints every tool call
-npm test           # 186 unit tests (node:test)
+npm test           # 196 unit tests (node:test)
 npm run validate   # vocabulary checks
 npm run eval       # 91 geometric eval cases (evals/geometric.json)
 node evals/agent-run.mjs --reference   # the agent request set: every case solvable, none vacuous (no key)
@@ -126,7 +126,7 @@ The design and its open questions are in [the model gateway](docs/design/model-g
 
 ## Design docs
 
-The seven design documents behind this prototype are in `docs/design/`, each with its dated decisions: the [Glyphs study](docs/design/glyphs-study.md), the [Bezier editor spec](docs/design/bezier-editor-spec.md), the [lexicon, taxonomy and ontology](docs/design/lexicon-taxonomy-ontology.md), the [agent tool API](docs/design/agent-tool-api.md), [the .stemma project folder](docs/design/stemma-project-folder.md), [the model gateway](docs/design/model-gateway.md) and [glyph creation](docs/design/glyph-creation.md).
+The eight design documents behind this prototype are in `docs/design/`, each with its dated decisions: the [Glyphs study](docs/design/glyphs-study.md), the [Bezier editor spec](docs/design/bezier-editor-spec.md), the [lexicon, taxonomy and ontology](docs/design/lexicon-taxonomy-ontology.md), the [agent tool API](docs/design/agent-tool-api.md), [the .stemma project folder](docs/design/stemma-project-folder.md), [the model gateway](docs/design/model-gateway.md), [glyph creation](docs/design/glyph-creation.md) and [agent evals](docs/design/agent-evals.md).
 
 ## Not in this prototype yet
 

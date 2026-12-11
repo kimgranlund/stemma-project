@@ -82,12 +82,14 @@ Made on 11 December 2026 for this first version, open to Kim's review in the pul
 - **Model and settings** follow the prototype's verified live run of 10 December 2026: `claude-opus-5-5`, API version `2026-10-21`, adaptive thinking shown as progress updates, effort `medium`, `fallbacks: "default"`. Prompt caching is on, with the tool list in a fixed order.
 - **Fallback key names (11 December 2026).** The gateway also reads `STEMMA_ANTHROPIC_API_KEY` and `STEMMA_ANTHROPIC_WORKSPACE_ID`, because a Claude Code cloud environment passes `ANTHROPIC_API_KEY` on empty.
 - **The replay is a real recording (11 December 2026).** The first live run replaced the hand-written turns, answering the open question of whether it should.
+- **Effort can be set per gateway (11 December 2026).** `createGateway(cfg, { effort })` overrides `output_config.effort` in-process, for the eval runner's comparison. The page still can't set it.
+- **Each model call reports its usage (11 December 2026).** The chat emits a `usage` event per call, so a turn's cost is the sum of its rounds.
 - **Chat edits follow the autonomy decision**: they apply directly with undo, and propose above 20 glyphs or for `alwaysPropose` operations.
 
 ## Open questions
 
 - Where should the API key live for the installable offline app: this local gateway, a key the designer pastes into the browser, or a hosted proxy?
-- Effort: keep `medium`, or use `high` for multi-step edits at the cost of more tokens per turn?
+- Effort: keep `medium`, or use `high` for multi-step edits at the cost of more tokens per turn? [Agent evals](agent-evals.md) scored both on 52 plain-language requests, 3 runs each, on 11 December 2026: medium passed 154 of 156 runs and high 152, with no case flipping between them, and medium cost about 12% less. They recommend keeping `medium`; Kim decides.
 
 ## Sources
 

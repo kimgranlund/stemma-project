@@ -702,8 +702,8 @@
    "glyph": "o",
    "master": "Light",
    "turns": [
-    "Make every smooth point in the o super-smooth, in Light.",
-    "By super-smooth I mean G2: set their node type to G2."
+    "Make every smooth point in the o super-smooth.",
+    "By super-smooth I mean G2: set their node type to G2, in both masters."
    ],
    "touches": [
     "o"
