@@ -21,6 +21,7 @@ try { pool = createWorkerPool(); } catch (err) { console.warn('Workers unavailab
 const session = createSession({ font: createSampleFont(), pool, glyph: 'n' });
 const view = createView();
 const stage = createStage($('stage'));
+const frames = []; // { ms, writes } of recent frames, for the benchmark
 let frameMs = 0, statusMsg = '', pointer = null;
 
 const tool = createSelectTool({
@@ -84,6 +85,8 @@ function draw() {
     drag: tool.ui.triangle ? { triangle: tool.ui.triangle } : null,
     marquee: tool.ui.marquee,
   });
+  frames.push({ ms: frameMs, writes: stage.writes ?? 0 });
+  if (frames.length > 120) frames.shift();
   updateStatus();
 }
 
@@ -232,7 +235,7 @@ renderLog();
 requestAnimationFrame(fit);
 
 // Expose the agent surface for the console and for tests: stemma.tools.find(...), stemma.run('find ...').
-window.stemma = { session, tools: session.tools, run: (line) => runCommand(session, line), view, pool };
+window.stemma = { session, tools: session.tools, run: (line) => runCommand(session, line), view, pool, frames };
 
 function round(n) { return Math.round(n * 100) / 100; }
 function esc(s) { return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }

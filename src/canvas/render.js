@@ -1,14 +1,17 @@
 // One SVG document draws the editor. The model is rendered into it on every
-// change and SVG is never read back. Render layers, bottom to top:
+// change and SVG is never read back. Each frame writes only the elements
+// whose attributes changed (see keyed.js). Render layers, bottom to top:
 //
 //   #metrics     font units  baseline, x-height, cap height, ascender, descender, sidebearings
 //   #context     font units  neighbouring glyphs in the line
 //   #outline     font units  the active layer, one <path> per contour, fill-rule nonzero;
 //                            with live treatments, the treated outline filled under the source line
-//   #handles     screen      node-to-handle lines, handle triangle while dragging
-//   #nodes       screen      node glyphs by type, start arrows
-//   #selection   screen      selected points, find highlights, marquee
-//   #agent       mixed       proposal ghost outline (dashed) and moved-point markers
+//   #handles     screen*     node-to-handle lines, handle triangle while dragging
+//   #nodes       screen*     node glyphs by type, start arrows
+//   #selection   screen*     selected points, find highlights, marquee
+//   #agent       screen*     proposal ghost outline (dashed) and moved-point markers
+//
+// * Screen layers draw at zoom scale under one translate(tx ty) for the pan.
 //
 // Colours come from CSS custom properties, so themes need no re-render.
 // Node shapes differ by type as well as colour.
@@ -17,6 +20,7 @@ import { pathToD } from '../core/svgpath.js';
 import { segmentsOf, segmentCubic } from '../core/model.js';
 import { sub, norm, lineIntersection } from '../core/geometry.js';
 import { activeHandles } from './hittest.js';
+import { createKeyed } from './keyed.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const LAYERS = ['metrics', 'context', 'outline'];
@@ -48,38 +52,85 @@ export function createStage(svg) {
   input.setAttribute('height', '100%');
   input.setAttribute('fill', 'transparent');
   svg.appendChild(input);
-  return { svg, fontSpace, groups, input };
+  // The live (treated) outline has its own group, first in #outline, so it always paints under the source line.
+  const liveGroup = document.createElementNS(NS, 'g');
+  groups.outline.appendChild(liveGroup);
+  const keyed = { live: createKeyed(liveGroup), outline: createKeyed(groups.outline), handles: createKeyed(groups.handles), nodes: createKeyed(groups.nodes) };
+  return { svg, fontSpace, groups, input, keyed, cache: {}, writes: 0 };
 }
 
 const f1 = (n) => Math.round(n * 10) / 10;
 
-function nodeGlyph(p, s, cls) {
+/** Write a node glyph by type into the keyed #nodes pool. Shapes differ by type as well as colour. */
+function nodeGlyph(K, p, s, cls) {
   const x = f1(s.x), y = f1(s.y);
   switch (p.nodeType) {
     case 'smooth':
-      return `<circle class="${cls} smooth" cx="${x}" cy="${y}" r="3.6"/>`;
-    case 'tangent':
-      return `<circle class="${cls} tangent" cx="${x}" cy="${y}" r="3.6"/><path class="${cls} tangent-half" d="M${x - 3.6} ${y}A3.6 3.6 0 0 0 ${x + 3.6} ${y}Z"/>`;
+    case 'tangent': {
+      const r = K.get(p.id, 'circle');
+      K.set(r, 'class', `${cls} ${p.nodeType}`);
+      K.set(r, 'cx', x); K.set(r, 'cy', y); K.set(r, 'r', 3.6);
+      if (p.nodeType === 'tangent') {
+        const h = K.get(p.id + ':half', 'path');
+        K.set(h, 'class', `${cls} tangent-half`);
+        K.set(h, 'd', `M${f1(x - 3.6)} ${y}A3.6 3.6 0 0 0 ${f1(x + 3.6)} ${y}Z`);
+      }
+      return;
+    }
     case 'g2': {
       const r = 5, q = 1.8;
-      return `<path class="${cls} g2" d="M${x} ${y - r}L${x + q} ${y - q}L${x + r} ${y}L${x + q} ${y + q}L${x} ${y + r}L${x - q} ${y + q}L${x - r} ${y}L${x - q} ${y - q}Z"/>`;
+      const e = K.get(p.id, 'path');
+      K.set(e, 'class', `${cls} g2`);
+      K.set(e, 'd', `M${x} ${f1(y - r)}L${f1(x + q)} ${f1(y - q)}L${f1(x + r)} ${y}L${f1(x + q)} ${f1(y + q)}L${x} ${f1(y + r)}L${f1(x - q)} ${f1(y + q)}L${f1(x - r)} ${y}L${f1(x - q)} ${f1(y - q)}Z`);
+      return;
     }
-    default:
-      return `<rect class="${cls} corner" x="${x - 3.5}" y="${y - 3.5}" width="7" height="7"/>`;
+    default: {
+      const e = K.get(p.id, 'rect');
+      K.set(e, 'class', `${cls} corner`);
+      K.set(e, 'x', f1(x - 3.5)); K.set(e, 'y', f1(y - 3.5)); K.set(e, 'width', 7); K.set(e, 'height', 7);
+    }
   }
 }
 
+/** Set innerHTML only when the markup changed. */
+function setHTML(stage, id, html) {
+  if (stage.cache[id] === html) return;
+  stage.cache[id] = html;
+  stage.groups[id].innerHTML = html;
+  stage.writes++;
+}
+
 /**
- * Render one frame.
+ * Render one frame. Only elements whose attributes changed are written:
+ * #outline, #handles and #nodes keep one element per path, handle line or
+ * point, keyed by id, and the other layers are rewritten only when their
+ * markup changes.
+ *
+ * Screen layers draw in zoom-scaled coordinates under one translate(tx ty),
+ * so a pan rewrites four transforms and nothing else.
+ *
  * st: { view, layer, live: treated layer|null, metrics, selection:Set, agentSelection, highlight:Set, ghost: layer|null,
  *       ghostMoved:Set, context: [{ layer, offset }], drag: { segment points for the triangle } | null,
  *       marquee: { a, b } | null, width }
+ * Returns the time spent in ms; stage.writes holds the DOM writes of the frame.
  */
 export function renderFrame(stage, st) {
   const t0 = performance.now();
   const { view, layer } = st;
-  stage.fontSpace.setAttribute('transform', view.matrix);
   const g = stage.groups;
+  stage.writes = 0;
+  const z = view.zoom;
+  // Model point to screen offset from the pan origin.
+  const local = (x, y) => ({ x: x * z, y: -y * z });
+
+  const matrix = view.matrix;
+  if (stage.cache.matrix !== matrix) {
+    stage.cache.matrix = matrix;
+    stage.fontSpace.setAttribute('transform', matrix);
+    const pan = `translate(${view.tx} ${view.ty})`;
+    for (const id of SCREEN) g[id].setAttribute('transform', pan);
+    stage.writes += 1 + SCREEN.length;
+  }
 
   // #metrics and #context change only with the glyph, master or width, not during a drag.
   const m = st.metrics ?? {};
@@ -97,95 +148,129 @@ export function renderFrame(stage, st) {
     // #context
     g.context.innerHTML = (st.context ?? [])
       .map(({ layer: l, offset }) => `<path class="context" transform="translate(${offset} 0)" d="${l.paths.map(pathToD).join('')}"/>`).join('');
+    stage.writes += 2;
   }
 
-  // #outline: with live treatments, the treated outline is filled and the
-  // editable source outline is drawn over it as a thin line.
+  // #outline: one <path> per contour, keyed by path id. With live treatments,
+  // the treated outline is filled and the editable source outline is drawn
+  // over it as a thin line.
   const live = st.live && st.live !== layer ? st.live : null;
-  g.outline.innerHTML = live
-    ? live.paths.map((p) => `<path class="outline live${p.closed ? '' : ' open'}" fill-rule="nonzero" vector-effect="non-scaling-stroke" d="${pathToD(p)}"/>`).join('') +
-      layer.paths.map((p) => `<path class="outline source" data-path="${p.id}" vector-effect="non-scaling-stroke" d="${pathToD(p)}"/>`).join('')
-    : layer.paths.map((p) => `<path class="outline${p.closed ? '' : ' open'}" data-path="${p.id}" fill-rule="nonzero" vector-effect="non-scaling-stroke" d="${pathToD(p)}"/>`).join('');
+  const KL = stage.keyed.live;
+  KL.begin();
+  if (live) for (const p of live.paths) {
+    const r = KL.get(p.id, 'path');
+    KL.set(r, 'class', p.closed ? 'outline live' : 'outline live open');
+    KL.set(r, 'fill-rule', 'nonzero');
+    KL.set(r, 'vector-effect', 'non-scaling-stroke');
+    KL.set(r, 'd', pathToD(p));
+  }
+  stage.writes += KL.end();
+  const KO = stage.keyed.outline;
+  KO.begin();
+  for (const p of layer.paths) {
+    const r = KO.get(p.id, 'path');
+    KO.set(r, 'class', live ? 'outline source' : p.closed ? 'outline' : 'outline open');
+    KO.set(r, 'data-path', p.id);
+    KO.set(r, 'fill-rule', 'nonzero');
+    KO.set(r, 'vector-effect', 'non-scaling-stroke');
+    KO.set(r, 'd', pathToD(p));
+  }
+  stage.writes += KO.end();
 
-  // #handles and #nodes
+  // #handles and #nodes, keyed by point id.
+  const KH = stage.keyed.handles, KN = stage.keyed.nodes;
+  KH.begin(); KN.begin();
   const sel = st.selection ?? new Set();
   const active = activeHandles(layer, sel);
-  const hl = [], nl = [];
   for (const path of layer.paths) {
     const P = path.points;
     for (const seg of segmentsOf(path)) {
       if (seg.type !== 'cubic') continue;
       const [p0, a, b, p3] = segmentCubic(path, seg);
       for (const [n, h] of [[p0, a], [p3, b]]) {
-        const s1 = view.toScreen(n.x, n.y), s2 = view.toScreen(h.x, h.y);
-        hl.push(`<line class="handle-line${active.has(h.id) ? '' : ' faint'}" x1="${f1(s1.x)}" y1="${f1(s1.y)}" x2="${f1(s2.x)}" y2="${f1(s2.y)}"/>`);
+        const s1 = local(n.x, n.y), s2 = local(h.x, h.y);
+        const r = KH.get(`${n.id}>${h.id}`, 'line');
+        KH.set(r, 'class', active.has(h.id) ? 'handle-line' : 'handle-line faint');
+        KH.set(r, 'x1', f1(s1.x)); KH.set(r, 'y1', f1(s1.y));
+        KH.set(r, 'x2', f1(s2.x)); KH.set(r, 'y2', f1(s2.y));
       }
     }
-    P.forEach((p, i) => {
-      const s = view.toScreen(p.x, p.y);
+    for (let i = 0; i < P.length; i++) {
+      const p = P[i];
+      const s = local(p.x, p.y);
       const selCls = sel.has(p.id) ? (st.agentSelection ? ' selected agent' : ' selected') : '';
       if (p.kind === 'handle') {
-        nl.push(`<circle class="handle${active.has(p.id) ? '' : ' faint'}${selCls}" cx="${f1(s.x)}" cy="${f1(s.y)}" r="2.8"/>`);
+        const r = KN.get(p.id, 'circle');
+        KN.set(r, 'class', `handle${active.has(p.id) ? '' : ' faint'}${selCls}`);
+        KN.set(r, 'cx', f1(s.x)); KN.set(r, 'cy', f1(s.y)); KN.set(r, 'r', 2.8);
       } else {
-        nl.push(nodeGlyph(p, s, `node${selCls}`));
-        if (i === 0 && path.closed) nl.push(startArrow(path, view));
+        nodeGlyph(KN, p, s, `node${selCls}`);
+        if (i === 0 && path.closed) {
+          const d = startArrow(path, local);
+          if (d) {
+            const r = KN.get(path.id + ':start', 'path');
+            KN.set(r, 'class', 'start-arrow');
+            KN.set(r, 'd', d);
+          }
+        }
       }
-    });
+    }
   }
   // Handle triangle while dragging a handle: warning colour when a handle leaves it.
   if (st.drag?.triangle) {
     const [p0, a, b, p3] = st.drag.triangle;
     const hit = lineIntersection(p0, sub(a, p0), p3, sub(b, p3));
     if (hit && hit.s > 0 && hit.u > 0) {
-      const pts = [p0, hit.point, p3].map((p) => view.toScreen(p.x, p.y));
+      const pts = [p0, hit.point, p3].map((p) => local(p.x, p.y));
       const bad = hit.s < 1 || hit.u < 1;
-      hl.push(`<path class="triangle${bad ? ' warn' : ''}" d="M${pts.map((p) => `${f1(p.x)} ${f1(p.y)}`).join('L')}Z"/>`);
+      const r = KH.get(':triangle', 'path');
+      KH.set(r, 'class', bad ? 'triangle warn' : 'triangle');
+      KH.set(r, 'd', `M${pts.map((p) => `${f1(p.x)} ${f1(p.y)}`).join('L')}Z`);
     }
   }
-  g.handles.innerHTML = hl.join('');
-  g.nodes.innerHTML = nl.join('');
+  stage.writes += KH.end() + KN.end();
 
   // #selection: find highlights and the marquee
   const sl = [];
   if (st.highlight?.size) {
     for (const path of layer.paths) for (const p of path.points) {
       if (!st.highlight.has(p.id)) continue;
-      const s = view.toScreen(p.x, p.y);
+      const s = local(p.x, p.y);
       sl.push(`<circle class="highlight" cx="${f1(s.x)}" cy="${f1(s.y)}" r="10"/>`);
     }
   }
   if (st.marquee) {
-    const a = view.toScreen(st.marquee.a.x, st.marquee.a.y), b = view.toScreen(st.marquee.b.x, st.marquee.b.y);
+    const a = local(st.marquee.a.x, st.marquee.a.y), b = local(st.marquee.b.x, st.marquee.b.y);
     sl.push(`<rect class="marquee" x="${f1(Math.min(a.x, b.x))}" y="${f1(Math.min(a.y, b.y))}" width="${f1(Math.abs(a.x - b.x))}" height="${f1(Math.abs(a.y - b.y))}"/>`);
   }
-  g.selection.innerHTML = sl.join('');
+  setHTML(stage, 'selection', sl.join(''));
 
   // #agent: proposal ghost and moved points
   const al = [];
   if (st.ghost) {
-    al.push(`<path class="ghost" transform="${view.matrix}" vector-effect="non-scaling-stroke" d="${st.ghost.paths.map(pathToD).join('')}"/>`);
+    al.push(`<path class="ghost" transform="matrix(${z}, 0, 0, ${-z}, 0, 0)" vector-effect="non-scaling-stroke" d="${st.ghost.paths.map(pathToD).join('')}"/>`);
     for (const path of st.ghost.paths) for (const p of path.points) {
       if (!st.ghostMoved?.has(p.id)) continue;
-      const s = view.toScreen(p.x, p.y);
+      const s = local(p.x, p.y);
       al.push(`<circle class="ghost-point" cx="${f1(s.x)}" cy="${f1(s.y)}" r="4"/>`);
     }
   }
-  g.agent.innerHTML = al.join('');
+  setHTML(stage, 'agent', al.join(''));
   return performance.now() - t0;
 }
 
-function startArrow(path, view) {
+function startArrow(path, local) {
   const segs = segmentsOf(path);
   const first = segs.find((s) => s.start === 0);
   if (!first) return '';
   const c = segmentCubic(path, first);
   const d = norm(sub(c[1].x === c[0].x && c[1].y === c[0].y ? c[3] : c[1], c[0]));
-  const s = view.toScreen(c[0].x, c[0].y);
+  const s = local(c[0].x, c[0].y);
   const dx = d.x, dy = -d.y; // screen y is down
   const tip = { x: s.x + dx * 16, y: s.y + dy * 16 };
   const l = { x: s.x + dx * 9 - dy * 4, y: s.y + dy * 9 + dx * 4 };
   const r = { x: s.x + dx * 9 + dy * 4, y: s.y + dy * 9 - dx * 4 };
-  return `<path class="start-arrow" d="M${f1(l.x)} ${f1(l.y)}L${f1(tip.x)} ${f1(tip.y)}L${f1(r.x)} ${f1(r.y)}"/>`;
+  return `M${f1(l.x)} ${f1(l.y)}L${f1(tip.x)} ${f1(tip.y)}L${f1(r.x)} ${f1(r.y)}`;
 }
 
 /** Ids whose position differs between two layers (for ghost markers). */
