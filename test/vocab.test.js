@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { vocab } from '../src/vocab/index.js';
+import { vocab, buildVocabulary } from '../src/vocab/index.js';
 
 test('the vocabulary validates', () => {
   const out = execFileSync(process.execPath, ['scripts/validate-vocab.mjs'], { encoding: 'utf8' });
@@ -10,7 +10,7 @@ test('the vocabulary validates', () => {
 });
 
 test('the lexicon resolves alternative labels to one concept', () => {
-  for (const w of ['ink-bleed well', 'Ink trap', 'light traps', 'notch']) assert.equal(vocab.resolve(w), 'inkTrap', w);
+  for (const w of ['ink-bleed well', 'Ink trap', 'light traps', 'ink-bleed wells']) assert.equal(vocab.resolve(w), 'inkTrap', w);
   assert.equal(vocab.resolve('BCPs'), 'handle');
   assert.equal(vocab.resolve('off-curve'), 'handle');
   assert.equal(vocab.resolve('inside corners'), 'concaveCorner');
@@ -38,8 +38,70 @@ test('controlled vocabularies give the enums tool schemas use', () => {
 test('the corner angle convention is recorded with the turnAngle concept', () => {
   const c = vocab.get('turnAngle');
   assert.equal(c.unit, 'degree');
-  assert.match(c.scopeNote, /turn of at least 80/);
+  assert.match(c.definition, /from 0 to 180/);
+  assert.match(vocab.get('signedTurn').definition, /-180 to 180/);
   assert.match(vocab.get('sharp').scopeNote, /parameters from the request/);
+  assert.deepEqual(vocab.get('sharp').default, { property: 'turnAngle', op: '>=', value: 85, unit: 'degree', setting: 'sharpCornerTurn' });
+});
+
+test('misleading labels are gone: these words no longer resolve to the wrong concept', () => {
+  assert.equal(vocab.resolve('export', { log: false }), 'export'); // the operation, not instance
+  assert.equal(vocab.resolve('tight', { log: false }), null); // not sharp
+  assert.equal(vocab.resolve('angle', { log: false }), null); // not corner
+  assert.equal(vocab.resolve('height', { log: false }), null); // not y
+  assert.equal(vocab.resolve('notch', { log: false }), null); // a shape of ink trap, not the treatment
+  assert.equal(vocab.resolve('curve'), 'cubicSegment'); // not any segment
+  assert.equal(vocab.resolve('harmonize handles', { log: false }), null); // not balanceHandles
+  assert.equal(vocab.resolve('smooth'), 'smoothNode');
+  assert.equal(vocab.resolve('tangent'), 'tangentNode');
+});
+
+test('a word has one sense per scheme and context picks it; ids always resolve to themselves', () => {
+  assert.equal(vocab.resolve('serif'), 'serif'); // the treatment id wins without context
+  assert.equal(vocab.resolve('serif', { expect: 'anatomy' }), 'serifPart');
+  assert.equal(vocab.resolve('serif', { expect: 'treatment' }), 'serif');
+  assert.deepEqual(vocab.senses('serif').map((x) => x.id), ['serif', 'serifPart']);
+  for (const c of vocab.concepts.values()) assert.equal(vocab.resolve(c.id), c.id, c.id);
+  // Without a sense in the expected scheme, nothing is guessed.
+  assert.equal(vocab.resolve('serif', { expect: 'unit' }), null);
+});
+
+test('two equally good senses are never guessed', () => {
+  const v = buildVocabulary([
+    { id: 'a', prefLabel: 'a', concepts: [{ id: 'x1', prefLabel: 'thing', definition: 'd' }] },
+    { id: 'b', prefLabel: 'b', concepts: [{ id: 'x2', prefLabel: 'thing', definition: 'd' }] },
+  ]);
+  assert.equal(v.collisions.length, 0); // allowed: different schemes
+  assert.equal(v.resolve('thing'), null);
+  assert.deepEqual(v.ambiguous[0], { term: 'thing', candidates: ['x1', 'x2'] });
+  assert.equal(v.resolve('thing', { expect: 'b' }), 'x2');
+  // Within one scheme, the same label on two concepts is a collision.
+  const w = buildVocabulary([{ id: 'a', prefLabel: 'a', concepts: [{ id: 'x1', prefLabel: 'thing', definition: 'd' }, { id: 'x2', prefLabel: 'other', altLabel: ['thing'], definition: 'd' }] }]);
+  assert.equal(w.collisions.length, 1);
+});
+
+test('scan finds the terms in a sentence, longest phrase first', () => {
+  const r = vocab.scan('Add ink-bleed wells to all sharp inside corners');
+  assert.deepEqual(r.terms.map((t) => t.id), ['inkTrap', 'all', 'sharp', 'concaveCorner']);
+  assert.deepEqual(r.leftover, ['add']);
+  const t = vocab.scan('tighten the spacing of round lowercase');
+  assert.deepEqual(t.terms.map((x) => x.id), ['tighter', 'spacing', 'lowerCase']);
+  assert.deepEqual(t.leftover, ['round']);
+  assert.equal(vocab.scan('a bit rounder').terms[0].id, 'aBit');
+});
+
+test('spacing and metrics terms resolve', () => {
+  const want = { LSB: 'leftSideBearing', RSB: 'rightSideBearing', sidebearings: 'sidebearing', 'advance width': 'advanceWidth', width: 'advanceWidth', kern: 'kerning', UPM: 'unitsPerEm', 'x-height': 'xHeight', 'cap height': 'capHeight', 'italic angle': 'italicAngle', 'stem width': 'stemWidth', looser: 'looser' };
+  for (const [w, id] of Object.entries(want)) assert.equal(vocab.resolve(w), id, w);
+  assert.ok(vocab.isA('leftSideBearing', 'spacing'));
+});
+
+test('describe returns the fields an agent plans with', () => {
+  const d = vocab.describe('inkTrap');
+  assert.deepEqual(d.appliesTo, ['concaveCorner']);
+  assert.equal(d.params.depth.default, '0.6stem');
+  assert.equal(vocab.describe('sharp').test, 'turnAngle>=85');
+  assert.ok(vocab.glossary().includes('applies to concaveCorner'));
 });
 
 test('the glossary is compact enough to load every session', () => {

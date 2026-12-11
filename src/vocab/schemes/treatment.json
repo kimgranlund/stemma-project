@@ -7,7 +7,10 @@
     {
       "id": "cornerTreatment",
       "prefLabel": "corner treatment",
-      "definition": "A treatment applied at a corner."
+      "definition": "A treatment applied at a corner.",
+      "appliesTo": [
+        "corner"
+      ]
     },
     {
       "id": "inkTrap",
@@ -15,11 +18,7 @@
       "altLabel": [
         "ink-bleed well",
         "ink bleed well",
-        "ink-bleed wells",
-        "ink traps",
-        "light trap",
-        "light traps",
-        "notch"
+        "light trap"
       ],
       "broader": [
         "cornerTreatment"
@@ -102,12 +101,18 @@
       "excludes": "corner and corner node",
       "exactMatch": [
         "glyphs:_corner. glyph"
+      ],
+      "appliesTo": [
+        "corner"
       ]
     },
     {
       "id": "endingTreatment",
       "prefLabel": "ending treatment",
-      "definition": "A treatment applied at a stroke ending."
+      "definition": "A treatment applied at a stroke ending.",
+      "appliesTo": [
+        "ending"
+      ]
     },
     {
       "id": "serif",
@@ -119,7 +124,10 @@
         "endingTreatment"
       ],
       "definition": "A serif applied as a corner or segment component.",
-      "excludes": "serif as an anatomy part"
+      "excludes": "serif as an anatomy part",
+      "appliesTo": [
+        "ending"
+      ]
     },
     {
       "id": "capComponent",
@@ -130,12 +138,18 @@
       "broader": [
         "endingTreatment"
       ],
-      "definition": "A Glyphs _cap. part on an open-path end."
+      "definition": "A Glyphs _cap. part on an open-path end.",
+      "appliesTo": [
+        "openPath"
+      ]
     },
     {
       "id": "contourTreatment",
       "prefLabel": "contour treatment",
-      "definition": "A treatment applied to whole contours."
+      "definition": "A treatment applied to whole contours.",
+      "appliesTo": [
+        "path"
+      ]
     },
     {
       "id": "offset",
@@ -149,7 +163,10 @@
       "broader": [
         "contourTreatment"
       ],
-      "definition": "Moves a contour outward or inward."
+      "definition": "Moves a contour outward or inward.",
+      "appliesTo": [
+        "path"
+      ]
     },
     {
       "id": "roughen",
@@ -157,7 +174,10 @@
       "broader": [
         "contourTreatment"
       ],
-      "definition": "Adds irregularity to a contour."
+      "definition": "Adds irregularity to a contour.",
+      "appliesTo": [
+        "path"
+      ]
     },
     {
       "id": "simplify",
@@ -165,7 +185,10 @@
       "broader": [
         "contourTreatment"
       ],
-      "definition": "Refits a contour with fewer nodes."
+      "definition": "Refits a contour with fewer nodes.",
+      "appliesTo": [
+        "path"
+      ]
     }
   ]
 }
