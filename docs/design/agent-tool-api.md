@@ -110,6 +110,7 @@ The model sees 12 tools. Four read, four write through proposals, and four manag
 | `find` | Runs a selector; returns a handle, count, per-glyph breakdown, the parsed reading; highlights matches on the canvas | read-only | `stemma find '<selector>'` |
 | `inspect` | Details for ids or a handle: coordinates, types, angles, tensions, AnatomyPart tags | read-only | `stemma inspect $traps --full` |
 | `measure` | Stem widths, distances, overshoots, curvature, metrics, per master | read-only | `stemma measure stems n,o` |
+| `anatomy` | Counters and straight stems of a glyph, per master, with widths and sides as addresses | read-only | `stemma anatomy n --horizontal` |
 | `edit` | A list of L0 steps on ids, in one proposal | proposes | `stemma edit insertNode a/Bold/p0/s3 --arc 0.5` |
 | `apply` | An L2 treatment on a handle or selector, with params, scope and live or bake mode | proposes | `stemma apply inkTrap $traps --depth 0.6stem` |
 | `script` | JavaScript against the SDK in a sandboxed Web Worker; can only emit steps into a proposal | proposes | `stemma run traps.``j``s --dry-run` |
@@ -274,5 +275,10 @@ Kim Granlund decided these on 11 December 2026.
 Added on 11 December 2026, with Kim's approval of the glyph creation plan ([glyph creation](glyph-creation.md)):
 
 - **Font operations:** glyph operations are registry operations with `scope: 'font'`. They run on the font, always in every master, and an edit can mix them with layer operations as one undo step. A step with no glyph runs on the glyph its edit created last.
+
+Added on 11 December 2026, bringing in the prototype's knowledge (plan reviewed by a second model before building):
+
+- **Anatomy is its own read-only tool.** Stems and counters are lists, not one number per id, so they come from `anatomy` rather than `measure`. `stemWidth` stays planned until a `stem` selector element exists. The detectors are ports of `geom.counters` and `geom.stems` in stemma-prototype (`docs/guides/anatomy-detectors.md`, commit 505cec7, read 11 December 2026), and take the italic angle in UFO's sign, the opposite of `geom.py`'s.
+- **Contracts are tests.** An operation with a `kb` link to a prototype operation concept must keep that concept's unconditional invariants; `test/contracts.test.js` checks them and lists any real difference in a deviations table with its reason. None was found.
 
 Next step: prototype `find`, `apply('inkTrap')` and the proposal grid on a two-master test font, and run the ink-trap request end to end.

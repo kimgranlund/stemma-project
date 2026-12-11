@@ -62,7 +62,7 @@ Segment (derived) { type: 'line' | 'cubic' | 'quadratic', from, handles, to }
 - **Segments.** A segment is derived from the point list. A node with no handles before it ends a line segment; a node with exactly two handles before it ends a cubic segment. Handles belong to the segment, not to a node, matching Glyphs.
 - **Closed paths.** The point list wraps: the segment ending at point 0 starts at the last node. The first node is the start node and carries the start arrow.
 - **Open paths.** The first and last points must be nodes. Open paths are kept while drawing and dropped at export.
-- **Direction.** Outer contours run counterclockwise and counter contours clockwise, computed from signed area. Direction is checked, not enforced, during editing.
+- **Direction.** Outer contours run counterclockwise and counter contours clockwise, computed from the exact signed area of the curves (Green's theorem). A closed path with no area has no direction and is reported, not guessed. Direction is checked, not enforced, during editing.
 - **Stable ids.** Every point has an id that survives edits, so selection, undo, agent references and cross-master matching all point at the same thing. The tool API writes them as paths such as `a/Bold/p2/n14`, and `a/*/p2/n14` for the same point in every master.
 - **Masters.** Each master has its own layer for a glyph. Point _i_ of path _j_ in one master corresponds to point _i_ of path _j_ in every other master. That index match is what compatibility means.
 - **Format mapping.** A node ending a line maps to `.glyphs` code `l`, a node ending a cubic to `c`, a handle to `o`, and smooth, tangent and g2 to the smooth flag (g2 is kept in the node's attributes). Quadratic (`q`) is read and preserved but not editable in v1.
@@ -282,5 +282,10 @@ Kim Granlund decided these on 11 December 2026.
 - **Rounding:** rounding to whole units on commit is a per-font setting that defaults to on.
 - **Path booleans and curve fitting:** they sit behind one interface. Start with a pure JS library, then benchmark WebAssembly on the 200-glyph ink-outline pass.
 - **File format:** UFO is the native format, with a `.stemma` project folder alongside it, similar to Glyphs, for other project properties.
+
+Added on 11 December 2026, from the geometry parity tests against stemma-prototype's `geom.py`:
+
+- **Exact area and containment.** Contour area is exact on the curves, not a flattened polygon (the o's counter in Light is 135,560 square units, not 134,695). Whether a path is outer or a counter is decided by a ray cast against the curves from a point inside its longest segment, not from a node, where a ray can slip between two segments. A closed path with zero area has direction `undefined` and check reports `zeroArea`.
+- **Extrema.** A double root of the derivative (a curve that touches level without turning) is not an extremum, as in `geom.py`.
 
 Next step: prototype the model, the 22 operations, one worker and the SVG canvas in the browser for one glyph with two masters, and test the 4 ms frame budget on a 500-node glyph.

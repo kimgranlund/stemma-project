@@ -368,6 +368,12 @@ Added 11 December 2026, from the vocabulary review:
 - **Corner classes do not overlap.** Acute is an opening under 85°, right-angle 85° to 95°, obtuse over 95°, as this doc already said.
 - **Misleading labels removed.** "export" (instance), "tight" (sharp), "angle" (corner), "height" (y), "notch" (ink trap), "harmonize handles" (balance handles); "curve" now means a cubic segment.
 - **Spacing and metrics terms added** as property concepts with `kb` links: spacing, sidebearing, LSB, RSB, advance width, kerning, units per em, baseline, x-height, cap height, ascender, descender, italic angle and stem width (planned until a measure exists), plus the vague words tighter and looser.
+
+Added 11 December 2026, bringing in the prototype's knowledge:
+
+- **kb on an operation means the same job or a narrower one.** The linked concept's contract then applies to the operation and is tested. A loose resemblance is not a kb link: `connectEnds`, `correctDirection` and `attachTreatment` have none. `transform` links both `operation:move-points` and `operation:transform-points`, since it does both. On other schemes `kb` keeps its looser meaning, a related sourced concept.
+- **kb ids are checked against a snapshot.** `test/fixtures/prototype/kb-ids.json` lists every concept id at one prototype commit; `npm run validate` fails on a kb id it does not hold, and `npm run kb-coverage` reports coverage both ways.
+
 ### Next steps
 
 1. Agree the operation names with the tool API thread so the `operation` scheme and the API share ids.
