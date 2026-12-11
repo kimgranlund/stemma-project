@@ -1,13 +1,15 @@
-// File controls in the top bar: Save, Open and Export. Everything here calls
+// File controls in the top bar: one menu under the Stemma name (Kim's pick in
+// the round 3 screens exploration) holding Save, Open and Export, and the save
+// state beside it. Everything here calls
 // the files service (src/store/files.js), the same one the CLI and the agent
 // use, so a header Save and a typed "save" share their history.
 //
 //   Save            to this browser (OPFS); also syncs the linked folder. Cmd-S.
-//   Open ▾          projects saved in this browser, a folder, a .stemma.zip, (Chromium) link a folder
-//   Export ▾        .stemma.zip, UFO zip, .glyphs; a click here is the person's own act, so it downloads now
+//   Open            projects saved in this browser, a folder, a .stemma.zip, (Chromium) link a folder
+//   Export          .stemma.zip, UFO zip, .glyphs; a click here is the person's own act, so it downloads now
 //
-// The markup is three plain controls with data-act hooks and no layout of its
-// own, so the header can be restyled or moved without touching this file.
+// The markup hangs off data-act hooks, so the header can be restyled or moved
+// without changing the behaviour here.
 
 import { createStoreClient, readDirectoryHandle, readFileList } from './client.js';
 import { createFileService } from './files.js';
@@ -18,22 +20,22 @@ export function mountFileControls({ session, el, onStatus = () => {}, onOpened =
   const files = createFileService({ store, session, download });
 
   el.innerHTML = `
-    <button type="button" data-act="save" title="Save to this browser (Cmd-S); also writes to the linked folder">Save</button>
-    <details class="menu" data-menu="open">
-      <summary title="Open a project">Open</summary>
+    <details class="menu app-menu" data-menu="app">
+      <summary class="brand" title="File: save, open and export (Cmd-S saves)">Stemma</summary>
       <div class="menu-items" role="menu">
-        <div class="menu-label muted small">Saved in this browser</div>
-        <div data-act="projects" class="menu-group"></div>
+        <button type="button" role="menuitem" data-act="save" title="Save to this browser; also writes to the linked folder">Save <kbd>⌘S</kbd></button>
         <hr>
-        <button type="button" role="menuitem" data-act="open-folder" title="Open a .stemma folder, a designspace folder or UFOs">Folder…</button>
-        <button type="button" role="menuitem" data-act="open-zip" title="Open a .stemma.zip">.stemma.zip…</button>
+        <div class="menu-label muted small">Open, saved in this browser</div>
+        <div data-act="projects" class="menu-group"></div>
+        <button type="button" role="menuitem" data-act="open-folder" title="Open a .stemma folder, a designspace folder or UFOs">Open folder…</button>
+        <button type="button" role="menuitem" data-act="open-zip" title="Open a .stemma.zip">Open .stemma.zip…</button>
         ${canLink ? '<button type="button" role="menuitem" data-act="link" title="Keep a copy of the project in a folder on disk; every save updates it">Link a folder for saving…</button>' : ''}
+        <hr>
+        <div class="menu-label muted small">Export</div>
+        <div data-act="formats" class="menu-group"></div>
       </div>
     </details>
-    <details class="menu" data-menu="export">
-      <summary title="Download the font as a file">Export</summary>
-      <div class="menu-items" role="menu" data-act="formats"></div>
-    </details>
+    <span class="save-state muted small" data-act="save-state" aria-live="polite"></span>
     <input type="file" data-act="zip-input" accept=".zip,application/zip" hidden>
     <input type="file" data-act="dir-input" webkitdirectory multiple hidden>`;
   const q = (act) => el.querySelector(`[data-act="${act}"]`);
@@ -70,6 +72,7 @@ export function mountFileControls({ session, el, onStatus = () => {}, onOpened =
       if (r) status(msg(r));
       if (r?.opened) onOpened(session.font);
       refreshProjects();
+      showState();
       return r;
     } catch (err) {
       if (err.name !== 'AbortError') status(err.message);
@@ -90,7 +93,13 @@ export function mountFileControls({ session, el, onStatus = () => {}, onOpened =
 
   const save = () => run(() => files.save(), savedMsg);
   q('save').onclick = save;
-  el.querySelector('[data-menu="open"]').addEventListener('toggle', (e) => { if (e.target.open) refreshProjects(); });
+  el.querySelector('[data-menu="app"]').addEventListener('toggle', (e) => { if (e.target.open) refreshProjects(); });
+  // The save state stays on show beside the menu.
+  const showState = () => {
+    const where = files.linked ? ` · linked to ${files.linked.name}` : '';
+    q('save-state').textContent = files.projectId ? (files.dirty() ? `Unsaved changes${where}` : `Saved${where}`) : (files.dirty() ? 'Not saved yet' : '');
+  };
+  session.subscribe((why) => { if (why !== 'preview') showState(); });
   q('open-folder').onclick = async () => {
     if (!confirmDiscard()) return;
     if (!canLink) { closeMenus(); q('dir-input').click(); return; }
@@ -123,6 +132,7 @@ export function mountFileControls({ session, el, onStatus = () => {}, onOpened =
 
   fillFormats();
   refreshProjects();
+  showState();
   return { store, files, save, refreshFormats: fillFormats, get linked() { return files.linked; } };
 }
 

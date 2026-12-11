@@ -107,4 +107,7 @@ select { border: 1px solid var(--line); background: var(--panel); border-radius:
 .menu-items button[aria-current] { font-weight: 600; }
 .menu-items hr { border: 0; border-top: 1px solid var(--line); margin: 4px 0; width: 100%; }
 .menu-group { display: flex; flex-direction: column; gap: 2px; }
-.menu-label { padding: 2px 8px; }
+.menu-label, .menu-group > span { padding: 2px 8px; }
+.app-menu > summary.brand { border-color: transparent; font-weight: 700; padding-left: 4px; }
+.menu-items kbd { float: right; color: var(--muted); font: inherit; font-size: 0.85em; }
+.save-state { min-width: 8ch; }
