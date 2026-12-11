@@ -13,40 +13,49 @@
 //   kernRight / kernLeft  -> public.kern1.<group> / public.kern2.<group> (builder/groups.py)
 //   kerningLTR[master]    -> that UFO's kerning.plist; @MMK_L_ -> public.kern1., @MMK_R_ -> public.kern2.
 //   classes, featurePrefixes, features -> features.fea
+//   default master        -> glyphsLib's get_regular_master (builder/axes.py): "Variable Font Origin"
+//                            (a master id), the old "Variation Font Origin" (a master name), the master
+//                            named by the style all masters share ("Regular" when none), else the first
 // Everything else (brace, bracket and colour layers, backgrounds, hints, guides,
 // instances, custom parameters, RTL kerning, user data) is listed in the
-// report as not imported. Glyphs 2 files and .glyphspackage folders are refused.
+// report as not imported. Glyphs 2 files come in through glyphs2.js and
+// .glyphspackage folders through package.js, both as Glyphs 3-shaped data.
 
 import { parse } from './openstep.js';
+import { isGlyphs2, upgradeGlyphs2 } from './glyphs2.js';
 import { writePlist, toPlistLines } from '../plist.js';
 import { escapeAttr, formatNumber } from '../xml.js';
 import { glyphFileName } from '../glif.js';
 import { safeName } from '../paths.js';
-import { MASTER_ID_KEY } from '../ufo.js';
+import { MASTER_ID_KEY, SMART_LAYER } from '../ufo.js';
 
 const METRIC_KEYS = { ascender: 'ascender', 'cap height': 'capHeight', 'x-height': 'xHeight', descender: 'descender' };
 const NODE_TYPES = { l: 'line', c: 'curve', q: 'qcurve', o: null };
 const PROPERTY_KEYS = { copyrights: 'copyright', designers: 'openTypeNameDesigner', designer: 'openTypeNameDesigner', manufacturers: 'openTypeNameManufacturer', manufacturer: 'openTypeNameManufacturer', designerURL: 'openTypeNameDesignerURL', manufacturerURL: 'openTypeNameManufacturerURL', licenses: 'openTypeNameLicense', licenseURL: 'openTypeNameLicenseURL', trademarks: 'trademark', descriptions: 'openTypeNameDescription' };
-const KNOWN_FONT_KEYS = new Set(['.appVersion', '.formatVersion', 'axes', 'classes', 'date', 'familyName', 'featurePrefixes', 'features', 'fontMaster', 'glyphs', 'kerningLTR', 'metrics', 'properties', 'unitsPerEm', 'versionMajor', 'versionMinor', 'DisplayStrings', 'customParameters']);
-const KNOWN_GLYPH_KEYS = new Set(['glyphname', 'unicode', 'category', 'subCategory', 'export', 'kernLeft', 'kernRight', 'layers', 'lastChange', 'color', 'case', 'script', 'production']);
-const KNOWN_LAYER_KEYS = new Set(['layerId', 'associatedMasterId', 'width', 'shapes', 'anchors', 'name']);
+const KNOWN_FONT_KEYS = new Set(['.appVersion', '.formatVersion', '.upgradedFrom', 'kerningRTL', 'kerningVertical', 'axes', 'classes', 'date', 'familyName', 'featurePrefixes', 'features', 'fontMaster', 'glyphs', 'kerningLTR', 'metrics', 'properties', 'unitsPerEm', 'versionMajor', 'versionMinor', 'DisplayStrings', 'customParameters']);
+const KNOWN_GLYPH_KEYS = new Set(['glyphname', 'unicode', 'category', 'subCategory', 'export', 'kernLeft', 'kernRight', 'layers', 'lastChange', 'color', 'case', 'script', 'production', 'partsSettings']);
+const KNOWN_LAYER_KEYS = new Set(['layerId', 'associatedMasterId', 'width', 'shapes', 'anchors', 'name', 'partSelection']);
 
 const n = (v, fallback = 0) => (v === undefined || v === null || v === '' ? fallback : Number(v));
 
 /**
- * Convert .glyphs text. Returns { tree: Map(path -> text), designspace: path,
- * report: { problems: [...], notImported: { what: count } } }.
+ * Convert .glyphs text (Glyphs 2 or 3). Returns { tree: Map(path -> text), designspace: path,
+ * formatVersion: 2 | 3, report: { problems: [...], notImported: { what: count } } }.
  */
 export function glyphsToUFO(text, { fileName = 'Font.glyphs' } = {}) {
-  const src = parse(text);
-  if (!src || typeof src !== 'object' || !Array.isArray(src.fontMaster)) throw new Error(`${fileName} is not a .glyphs file.`);
-  if (String(src['.formatVersion'] ?? '') !== '3') {
-    throw new Error(`${fileName} is a Glyphs 2 file. Stemma imports Glyphs 3 files for now: open it in Glyphs 3, save it, and import it again.`);
-  }
+  return glyphsDataToUFO(parse(text), { fileName });
+}
+
+/** The same, from parsed data (a .glyphs file, or a .glyphspackage put together by package.js). */
+export function glyphsDataToUFO(doc, { fileName = 'Font.glyphs' } = {}) {
+  if (!doc || typeof doc !== 'object' || !Array.isArray(doc.fontMaster) || !doc.fontMaster.length) throw new Error(`${fileName} is not a .glyphs file.`);
+  const formatVersion = isGlyphs2(doc) ? 2 : Number(doc['.formatVersion']);
+  if (formatVersion !== 2 && formatVersion !== 3) throw new Error(`${fileName} is in Glyphs file format ${doc['.formatVersion']}; Stemma reads formats 2 and 3.`);
+  const src = formatVersion === 2 ? upgradeGlyphs2(doc) : doc;
   const notImported = {};
   const skip = (what, k = 1) => { notImported[what] = (notImported[what] ?? 0) + k; };
   for (const k of Object.keys(src)) if (!KNOWN_FONT_KEYS.has(k)) skip(`font ${k}`);
-  for (const p of src.customParameters ?? []) skip(`font custom parameter ${p.name}`);
+  for (const p of src.customParameters ?? []) if (p.name !== 'Variable Font Origin') skip(`font custom parameter ${p.name}`);
   if (src.kerningRTL) skip('right-to-left kerning');
   if (src.kerningVertical) skip('vertical kerning');
 
@@ -56,7 +65,6 @@ export function glyphsToUFO(text, { fileName = 'Font.glyphs' } = {}) {
   // The first metric of each type, as glyphsLib's GSFontMaster._get_metric takes it (a filter does not count).
   const seenTypes = new Set();
   const metricTypes = (src.metrics ?? []).map((m) => { const k = METRIC_KEYS[m.type]; if (!k || seenTypes.has(k)) return null; seenTypes.add(k); return k; });
-  const origin = (src.customParameters ?? []).find((p) => p.name === 'Variable Font Origin')?.value;
 
   // Font info shared by every master.
   const info = { familyName: family, unitsPerEm: n(src.unitsPerEm, 1000) };
@@ -79,14 +87,17 @@ export function glyphsToUFO(text, { fileName = 'Font.glyphs' } = {}) {
   });
   const taken = new Set();
   for (const m of masters) { while (taken.has(m.dir.toLowerCase())) m.dir = m.dir.replace(/\.ufo$/, '-2.ufo'); taken.add(m.dir.toLowerCase()); }
-  const defaultMaster = masters.find((m) => m.id === origin) ?? masters[0];
+  const defaultMaster = regularMaster(src.customParameters, masters);
 
   // Glyphs, kerning groups and the glyph order.
   const order = [];
   const skipExport = [];
   const groups = {};
   const glifs = new Map(masters.map((m) => [m.id, new Map()]));
+  const smartGlifs = new Map(masters.map((m) => [m.id, []])); // master id -> [Map(name -> glif)] by smart layer index
   const masterIds = new Set(masters.map((m) => m.id));
+  // Smart parts (partsSettings) whose placements Stemma draws live: src/core/smart.js.
+  const parts = new Set((src.glyphs ?? []).filter((g) => g.partsSettings?.length).map((g) => String(g.glyphname)));
   for (const g of src.glyphs ?? []) {
     const name = String(g.glyphname);
     order.push(name);
@@ -98,11 +109,27 @@ export function glyphsToUFO(text, { fileName = 'Font.glyphs' } = {}) {
     const glyphLib = {};
     if (g.category) glyphLib['com.stemma.category'] = g.category;
     if (g.subCategory) glyphLib['com.stemma.subCategory'] = g.subCategory;
+    const axes = (g.partsSettings ?? []).map((a) => ({ name: String(a.name), min: n(a.bottomValue), max: n(a.topValue) }));
+    if (axes.length) glyphLib['com.stemma.glyphAxes'] = axes;
+    // Glyphs poles (1 = bottom, 2 = top) -> values on the axes.
+    const location = (sel) => Object.fromEntries(axes.filter((a) => sel?.[a.name] !== undefined).map((a) => [a.name, String(sel[a.name]) === '1' ? a.min : a.max]));
+    const smartCount = new Map();
     for (const layer of g.layers ?? []) {
       const lid = String(layer.layerId);
+      const owner = String(layer.associatedMasterId ?? '');
+      if (axes.length && layer.partSelection && masterIds.has(owner) && !masterIds.has(lid)) {
+        const k = smartCount.get(owner) ?? 0;
+        smartCount.set(owner, k + 1);
+        const list = smartGlifs.get(owner);
+        list[k] ??= new Map();
+        list[k].set(name, layerGlif(name, unicodes, layer, { 'com.stemma.glyphLocation': location(layer.partSelection), 'com.stemma.smartLayerId': `s${k + 1}` }, skip, parts));
+        continue;
+      }
       if (layer.associatedMasterId || !masterIds.has(lid)) { skip(layer.attr?.coordinates || /[[{]/.test(layer.name ?? '') ? 'brace or bracket layers' : 'other layers (alternates, colour layers)'); continue; }
       for (const k of Object.keys(layer)) if (!KNOWN_LAYER_KEYS.has(k)) skip(`layer ${k}`);
-      glifs.get(lid).set(name, layerGlif(name, unicodes, layer, lid === defaultMaster.id ? glyphLib : {}, skip));
+      const lib = lid === defaultMaster.id ? { ...glyphLib } : {};
+      if (axes.length && layer.partSelection) lib['com.stemma.glyphLocation'] = location(layer.partSelection);
+      glifs.get(lid).set(name, layerGlif(name, unicodes, layer, lib, skip, parts));
     }
   }
 
@@ -127,7 +154,19 @@ export function glyphsToUFO(text, { fileName = 'Font.glyphs' } = {}) {
     const lib = { 'public.glyphOrder': order, [MASTER_ID_KEY]: m.id };
     if (skipExport.length) lib['public.skipExportGlyphs'] = skipExport;
     tree.set(`${ufo}/lib.plist`, writePlist(lib));
-    tree.set(`${ufo}/layercontents.plist`, writePlist([['public.default', 'glyphs']]));
+    const smart = smartGlifs.get(m.id);
+    tree.set(`${ufo}/layercontents.plist`, writePlist([['public.default', 'glyphs'], ...smart.map((_, i) => [`${SMART_LAYER}${i + 1}`, `glyphs.${SMART_LAYER}${i + 1}`])]));
+    smart.forEach((glyphsAt, i) => {
+      const folder = `${ufo}/glyphs.${SMART_LAYER}${i + 1}`;
+      const c = {};
+      const used = new Set();
+      for (const name of order) {
+        if (!glyphsAt.has(name)) continue;
+        c[name] = glyphFileName(name, used);
+        tree.set(`${folder}/${c[name]}`, glyphsAt.get(name));
+      }
+      tree.set(`${folder}/contents.plist`, writePlist(c));
+    });
     if (Object.keys(groups).length) tree.set(`${ufo}/groups.plist`, writePlist(groups));
     const kern = convertKerning(src.kerningLTR?.[m.id]);
     if (kern) tree.set(`${ufo}/kerning.plist`, writePlist(kern));
@@ -142,7 +181,21 @@ export function glyphsToUFO(text, { fileName = 'Font.glyphs' } = {}) {
     }
     tree.set(`${ufo}/glyphs/contents.plist`, writePlist(contents));
   }
-  return { tree, designspace: dsPath, report: { problems: [], notImported } };
+  return { tree, designspace: dsPath, formatVersion, report: { problems: [], notImported } };
+}
+
+/** glyphsLib's get_regular_master (builder/axes.py), on { id, name } masters. */
+export function regularMaster(params, masters) {
+  const p = (name) => (params ?? []).find((x) => x.name === name);
+  const origin = p('Variable Font Origin');
+  if (origin) { const m = origin.value && masters.find((x) => x.id === String(origin.value)); if (m) return m; }
+  else if (p('Variation Font Origin')) { const v = p('Variation Font Origin').value; const m = v && masters.find((x) => x.name === String(v)); if (m) return m; }
+  let base = (masters[0].name ?? '').split(' ').filter(Boolean);
+  for (const m of masters) { const style = (m.name ?? '').split(' '); base = style.filter((s) => base.includes(s)); }
+  const baseStyle = base.join(' ') || 'Regular';
+  return masters.find((m) => m.name === baseStyle)
+    ?? masters.find((m) => m.name.split(' ').filter((s) => s !== 'Regular').join(' ') === baseStyle)
+    ?? masters[0];
 }
 
 const commentIf = (disabled, code) => (String(disabled) === '1' ? code.split('\n').map((l) => `# ${l}`).join('\n') : code);
@@ -179,8 +232,8 @@ function designspace(axes, masters, def) {
   return lines.join('\n');
 }
 
-/** One master layer as .glif text (no point identifiers: Stemma assigns them in point order on open). */
-function layerGlif(name, unicodes, layer, glyphLib, skip) {
+/** One layer as .glif text, with Stemma's ids (p1, n2 ... c7) in shape order, so a part's master and smart layers match. */
+function layerGlif(name, unicodes, layer, glyphLib, skip, parts = new Set()) {
   const out = ['<?xml version="1.0" encoding="UTF-8"?>', `<glyph name="${escapeAttr(name)}" format="2">`, `\t<advance width="${formatNumber(n(layer.width, 600))}"/>`];
   for (const u of unicodes) out.push(`\t<unicode hex="${u.toString(16).toUpperCase().padStart(4, '0')}"/>`);
   for (const a of layer.anchors ?? []) {
@@ -189,13 +242,21 @@ function layerGlif(name, unicodes, layer, glyphLib, skip) {
   }
   const outline = [];
   const ids = { k: 0, nodeTypes: {} };
+  const values = {};
   for (const s of layer.shapes ?? []) {
-    if (s.ref !== undefined) { outline.push(component(s, skip)); continue; }
+    if (s.ref !== undefined) {
+      const id = `c${++ids.k}`;
+      if (parts.has(String(s.ref))) { const v = Object.fromEntries(Object.entries(s.piece ?? {}).map(([k, x]) => [k, n(x)])); if (Object.keys(v).length) values[id] = v; }
+      else if (s.piece || s.smartComponentValues) skip('smart component settings on a glyph that is not a smart part');
+      outline.push(component(s, skip, id));
+      continue;
+    }
     if (!s.nodes) { skip('shapes that are neither paths nor components'); continue; }
     outline.push(contour(s, ids));
   }
   if (outline.length) out.push('\t<outline>', ...outline, '\t</outline>');
   if (Object.keys(ids.nodeTypes).length) glyphLib = { ...glyphLib, 'com.stemma.nodeTypes': ids.nodeTypes };
+  if (Object.keys(values).length) glyphLib = { ...glyphLib, 'com.stemma.componentValues': values };
   if (Object.keys(glyphLib).length) out.push('\t<lib>', ...toPlistLines(glyphLib, 2), '\t</lib>');
   out.push('</glyph>', '');
   return out.join('\n');
@@ -236,14 +297,20 @@ function contour(path, ids) {
   return [`\t\t<contour identifier="${cid}">`, ...pts, '\t\t</contour>'].join('\n');
 }
 
-function component(c, skip) {
-  const [dx, dy] = (c.pos ?? [0, 0]).map((v) => n(v));
-  const [sx, sy] = (c.scale ?? [1, 1]).map((v) => n(v, 1));
-  const a = (n(c.angle) * Math.PI) / 180;
-  const cos = Math.cos(a), sin = Math.sin(a);
-  if (c.slant) skip('slanted components (imported without the slant)');
-  if (c.piece || c.smartComponentValues) skip('smart component settings');
-  const m = { xScale: sx * cos, xyScale: sx * sin, yxScale: -sy * sin, yScale: sy * cos, xOffset: dx, yOffset: dy };
+function component(c, skip, id) {
+  let m;
+  if (c.transform) {
+    // Glyphs 2: the full matrix (m11, m12, m21, m22, tX, tY), as UFO's xScale, xyScale, yxScale, yScale, xOffset, yOffset.
+    const [xx = 1, xy = 0, yx = 0, yy = 1, dx = 0, dy = 0] = c.transform.map((v) => n(v));
+    m = { xScale: xx, xyScale: xy, yxScale: yx, yScale: yy, xOffset: dx, yOffset: dy };
+  } else {
+    const [dx, dy] = (c.pos ?? [0, 0]).map((v) => n(v));
+    const [sx, sy] = (c.scale ?? [1, 1]).map((v) => n(v, 1));
+    const a = (n(c.angle) * Math.PI) / 180;
+    const cos = Math.cos(a), sin = Math.sin(a);
+    if (c.slant) skip('slanted components (imported without the slant)');
+    m = { xScale: sx * cos, xyScale: sx * sin, yxScale: -sy * sin, yScale: sy * cos, xOffset: dx, yOffset: dy };
+  }
   const attrs = Object.entries(m).filter(([k, v]) => (k === 'xScale' || k === 'yScale' ? Math.abs(v - 1) > 1e-9 : Math.abs(v) > 1e-9)).map(([k, v]) => ` ${k}="${formatNumber(Math.round(v * 1e6) / 1e6)}"`).join('');
-  return `\t\t<component base="${escapeAttr(String(c.ref))}"${attrs}/>`;
+  return `\t\t<component base="${escapeAttr(String(c.ref))}"${attrs} identifier="${id}"/>`;
 }

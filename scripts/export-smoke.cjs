@@ -43,6 +43,8 @@ const { join } = require('node:path');
   await page.waitForTimeout(300);
   if (!/^\$p\d+$/.test(p.proposal) || downloaded) fail(`proposal: ${JSON.stringify(p)} downloaded=${downloaded}`);
   else console.log(`ok export ttf --only Bold held as ${p.proposal}: ${p.fonts.join(', ')}`);
+  // The held export waits in the Decisions tab.
+  await page.click('#tab-decisions');
   const [dl2] = await Promise.all([page.waitForEvent('download'), page.click(`[data-accept-export="${p.proposal}"]`)]);
   await dl2.saveAs(join(out, dl2.suggestedFilename()));
   console.log(`ok Accept and download: ${dl2.suggestedFilename()}`);

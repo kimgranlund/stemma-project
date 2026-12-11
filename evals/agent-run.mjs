@@ -9,6 +9,7 @@
 //   node evals/agent-run.mjs --effort medium          live: every case once at effort medium
 //   node evals/agent-run.mjs --effort high --repeat 3 --json evals/runs/high.json
 //   node evals/agent-run.mjs --filter metrics --max-cases 5     a cheap pilot
+//   node evals/agent-run.mjs --cases evals/agent-hard.json      the multi-step set, built to separate effort levels
 //
 // Live flags: --effort low|medium|high|xhigh|max (gateway-side; default: gateway/config.json),
 // --repeat N, --concurrency K (default 4; recording and replay force 1), --filter RE,
@@ -17,7 +18,7 @@
 // The key is read only by the gateway (STEMMA_ANTHROPIC_API_KEY or ANTHROPIC_API_KEY) and is never printed.
 
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { dirname, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { createHash } from 'node:crypto';
@@ -39,7 +40,7 @@ const CASE_KEYS = new Set(['id', 'category', 'glyph', 'master', 'turns', 'follow
 // Ids and selector syntax have no place in a designer's words.
 const NOT_PLAIN = /\b[nhsp]\d+\b|>>|\$c\d|\[[a-zA-Z]+[<>=]/;
 // Assertions that read state the agent's words or calls can't fake.
-const STATE_ONLY = ['anyOf', 'point', 'nodeNear', 'same', 'handleCount', 'nodeCount', 'pathCount', 'path', 'measure', 'metrics', 'glyph', 'compatible', 'treatment', 'queued', 'onlyChanged', 'undoDepth', 'openProposals', 'reply'];
+const STATE_ONLY = ['anyOf', 'ink', 'point', 'nodeNear', 'same', 'handleCount', 'nodeCount', 'pathCount', 'path', 'measure', 'metrics', 'glyph', 'compatible', 'treatment', 'queued', 'onlyChanged', 'undoDepth', 'openProposals', 'reply'];
 
 export function loadAgentCases(file = here('./agent.json')) {
   return JSON.parse(readFileSync(file, 'utf8')).cases;
@@ -203,23 +204,24 @@ async function pool(items, k, fn) {
   return out;
 }
 
-function provenance(effort) {
+function provenance(effort, casesFile) {
   const sh = (...a) => { try { return execFileSync('git', a, { cwd: here('..'), encoding: 'utf8' }).trim(); } catch { return null; } };
   const cfg = readFileSync(here('../gateway/config.json'));
   const sys = readFileSync(here('../gateway/system.md'));
-  const cases = readFileSync(here('./agent.json'));
+  const cases = readFileSync(casesFile);
   const h = (b) => createHash('sha256').update(b).digest('hex').slice(0, 12);
-  return { git: sh('rev-parse', '--short', 'HEAD'), dirty: !!sh('status', '--porcelain'), config: h(cfg), system: h(sys), cases: h(cases), effort: effort ?? JSON.parse(cfg).request.output_config.effort };
+  return { git: sh('rev-parse', '--short', 'HEAD'), dirty: !!sh('status', '--porcelain'), config: h(cfg), system: h(sys), casesFile: relative(here('..'), casesFile), cases: h(cases), effort: effort ?? JSON.parse(cfg).request.output_config.effort };
 }
 
 async function main() {
   const { values } = parseArgs({ options: {
-    reference: { type: 'boolean' }, effort: { type: 'string' }, repeat: { type: 'string', default: '1' }, concurrency: { type: 'string', default: '4' },
+    reference: { type: 'boolean' }, cases: { type: 'string' }, effort: { type: 'string' }, repeat: { type: 'string', default: '1' }, concurrency: { type: 'string', default: '4' },
     filter: { type: 'string' }, 'max-cases': { type: 'string' }, 'max-calls': { type: 'string' }, record: { type: 'string' }, replay: { type: 'string' }, json: { type: 'string' },
   } });
-  const all = loadAgentCases();
+  const casesFile = values.cases ? resolve(values.cases) : here('./agent.json');
+  const all = loadAgentCases(casesFile);
   const problems = checkCases(all);
-  if (problems.length) { console.error(`evals/agent.json:\n  ${problems.join('\n  ')}`); process.exitCode = 1; return; }
+  if (problems.length) { console.error(`${relative(process.cwd(), casesFile)}:\n  ${problems.join('\n  ')}`); process.exitCode = 1; return; }
   const filter = values.filter ? new RegExp(values.filter, 'i') : null;
   let cases = all.filter((c) => !filter || filter.test(c.id) || filter.test(c.category));
   if (values['max-cases']) cases = cases.slice(0, Number(values['max-cases']));
@@ -264,7 +266,7 @@ async function main() {
   }
   if (values.json) {
     mkdirSync(dirname(values.json), { recursive: true });
-    writeFileSync(values.json, JSON.stringify({ run: new Date().toISOString(), model: app.gateway.status().model, ...provenance(values.effort), repeats: runs }, null, 1) + '\n');
+    writeFileSync(values.json, JSON.stringify({ run: new Date().toISOString(), model: app.gateway.status().model, ...provenance(values.effort, casesFile), repeats: runs }, null, 1) + '\n');
   }
 }
 

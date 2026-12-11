@@ -15,7 +15,20 @@ Medium and high score the same: each passes 50 of 52 cases by majority over 3 ru
 
 Run on 11 December 2026 with `claude-opus-5-5` at commit `879ca64` (this branch merged with main, including draw and anatomy). Cost per case is from runs 2 and 3: the first medium run paid to write the prompt cache for the new tool list. Both efforts asked first on all 6 vague and unknown-word requests in every run, and no run hit a rate limit or a fallback model. An earlier round on the code before the merge agreed: medium 154 and high 152 of 156, no case different by majority.
 
-The set is near its ceiling for both efforts, so it can't separate them. Telling them apart needs harder, multi-step requests (draw a glyph, space a group, fix a family of curves).
+The set is near its ceiling for both efforts, so it can't separate them. A second set of harder, multi-step requests was built for that.
+
+## Results on multi-step requests
+
+The harder set doesn't separate the two levels either. Medium and high each passed 28 of 36 runs, and the same 10 of 12 cases by majority. High made more model calls and hit the 12-call limit more often, for no gain, so the recommendation stays `medium`.
+
+| Effort | Runs passed (of 36) | Per run (of 12) | Cases passed by majority | Model calls per case | Seconds per case | Cost, 36 runs | Runs stopped at 12 calls |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| medium | 28 | 9, 9, 10 | 10 | 8.0 | 11.6 | $1.96 | 2 |
+| high | 28 | 10, 8, 10 | 10 | 8.9 | 12.8 | $2.02 | 3 |
+
+The set is `evals/agent-hard.json`: 12 requests that each need several edits (thicken a stem and keep its sidebearing), a reading of one glyph or master before writing another (give the v the o's sidebearings), or a second turn that builds on the first (set a width, then centre the outline). Run on 11 December 2026 with `claude-opus-5-5` at commit `427e4e0`, 3 runs per level.
+
+Both levels failed the same two cases in every run, giving the v the o's sidebearings and making the v as wide as the o, because the tools report metrics only for the glyph in view. Both levels saw the agent read the o's outline correctly and then ask for the o's advance width. The other misses were runs stopped by the 12-call limit, mostly on widening the o's counter: medium passed it 1 of 3 times and high 2 of 3, and high missed adding points on both stems once. Fixing the metrics gap and the call limit would lift both levels, so the set should be run again after those fixes.
 
 ## What the runs found
 
@@ -23,12 +36,14 @@ The remaining failures and unneeded questions point at gaps in Stemma's tools an
 
 | Finding | Seen in (final 6 runs) | Kind | Fix |
 | --- | --- | --- | --- |
-| The agent mixes up the outside and the counter side of the n's arch: asked for the counter side, it edits the outer curve (s19, top at y 505) instead of s7 (top at y 465) | vague-fix-curve, 3 of 6; the earlier round also put a point on the wrong half | Model error | Have `inspect` say which side the ink is on, or tag stroke sides in `anatomy` |
-| Metrics are reported only for the glyph in view, so "How wide is the Bold o?" can't be answered while n is shown | read-width, 4 of 6 | Tool gap | Let `context` or `measure` take a glyph |
+| The agent mixes up the outside and the counter side of the n's arch: asked for the counter side, it edits the outer curve (s19, top at y 505) instead of s7 (top at y 465) | vague-fix-curve, 3 of 6; the earlier round also put a point on the wrong half | Model error | **Fixed:** a `faces` measure; `anatomy` lists counter-side and outer-side segments, `inspect` shows `faces` |
+| Metrics are reported only for the glyph in view, so "How wide is the Bold o?" can't be answered while n is shown | read-width, 4 of 6 | Tool gap | **Fixed:** a `metrics` tool for any glyph and master; `measure` takes full addresses |
 | "Super-smooth" alone doesn't resolve; only "super-smooth node" and "g2" do, so the agent asks every time | sel-smooth-to-g2 and node-super-smooth, every run | Vocabulary gap | Add "super-smooth" as an alt label of the G2 node type, with a source |
 | Since `draw` arrived, "Make a glyph for é" makes the agent offer to build é from e and an acute first, rather than make the glyph | glyph-add-eacute, 3 of 6 | Judgement | A follow-up answer was added after the final runs; worth a system-prompt line on creating first |
-| The chat stops at 12 model calls; high effort hit it | node-super-smooth at high, 1 of 3 (twice in the earlier round) | Limit | Raise `maxRounds`, or count only calls that make progress |
+| The chat stops at 12 model calls; high effort hit it | node-super-smooth at high, 1 of 3 (twice in the earlier round) | Limit | **Fixed:** 20 calls, a note two calls before the end, and a stopped turn keeps its edits in the chat |
 | Two clear-sounding requests were really ambiguous, and the agent was right to ask: which bottom corner of the right stem, and which height to line two points up at | path-start-point, node-line-up-right-stem | Case wording | Follow-up answers added |
+
+**After the fixes** (11 December 2026, medium effort, the branch that added `faces`, `metrics` and the call budget): 55 of 55 cases passed in one full run (`evals/runs/2026-12-11-fixes-medium.json`), with the 3 new cases. vague-fix-curve, which failed 3 of 6 before, passed 11 of 11 (5 at medium and 5 at high on their own, 1 in the full run). read-width passed 4 of 4 with one `metrics` call. node-super-smooth used 15 model calls in one run, which the old limit of 12 would have stopped. On the multi-step set (`evals/agent-hard.json`), the same branch passed 12 of 12 at medium (`evals/runs/2026-12-11-fixes-hard-medium.json`): hard-space-v-like-o and hard-v-as-wide-as-o, 0 of 6 before, now read the o's metrics with one call, and hard-counter-wider finished in 15 model calls.
 
 The earlier round found a tool gap that main has since closed: the agent couldn't read cap height, so it asked before drawing an I; on the merged code it passed 6 of 6. That round also caught case faults, now fixed: "the inner arch" read as either edge of the arch, so those cases say "the counter side", and one case asked for a Light-only node type change, which always applies to both masters.
 
@@ -81,10 +96,11 @@ Made on 11 December 2026, open to Kim's review in the pull request.
 - **Scores read the font, not the calls.** A case passes on the font afterwards, plus "nothing else changed"; the agent's tool calls are kept for diagnosis only.
 - **Asking first is reported, not punished.** A case with a follow-up passes whether the agent acts or asks, and the asking rate is its own number.
 - **Effort is a gateway setting.** The runner sets it in-process with `--effort`; the page still sends only messages.
-- **The unknown-word queue lives in `vocab/unknown.json`.** It holds the designer's own requests and is committed with the project.
+- **The unknown-word queue lives in `vocab/unknown.json`.** It holds the designer's own requests, so Kim chose on 11 December 2026 to keep it out of git: Stemma lists vocab/ in the project's .gitignore.
 - **The effort setting is unchanged.** `gateway/config.json` stays at `medium` until Kim chooses.
+- **A second, multi-step set (11 December 2026).** Kim chose to decide effort after harder evals, so `evals/agent-hard.json` holds 12 multi-step requests, run with `--cases`. It is kept apart from the 52 so earlier scores stay comparable.
 
-Open question for Kim: keep `medium`, as the runs suggest, or switch to `high`?
+On 11 December 2026 Kim chose to decide the effort level after harder evals. The multi-step set scored medium and high the same (28 of 36 runs each), so the recommendation is still to keep `medium`. The question stays open until Kim decides.
 
 ## Sources
 

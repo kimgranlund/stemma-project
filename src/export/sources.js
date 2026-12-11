@@ -17,6 +17,7 @@ import { parsePlist, num } from '../store/plist.js';
 import { join, toText } from '../store/paths.js';
 import { defaultMasterOf, mapToDesign } from '../store/ufo.js';
 import { liveLayer, treatmentEnv } from '../treatments/index.js';
+import { drawOutSmart } from '../core/smart.js';
 import { variationModel } from './varmodel.js';
 
 /** Design-space value -> user-space value, inverting the axis map (piecewise linear). */
@@ -147,8 +148,10 @@ export function skipExportGlyphs(font) {
 const INFO_NUMBERS = ['italicAngle', 'postscriptUnderlinePosition', 'postscriptUnderlineThickness', 'openTypeOS2TypoAscender', 'openTypeOS2TypoDescender', 'openTypeOS2TypoLineGap', 'openTypeOS2WinAscent', 'openTypeOS2WinDescent', 'openTypeHheaAscender', 'openTypeHheaDescender', 'openTypeHheaLineGap', 'openTypeOS2StrikeoutPosition', 'openTypeOS2StrikeoutSize'];
 const METRICS = ['ascender', 'descender', 'xHeight', 'capHeight'];
 
+/** A layer as the font binary draws it: live treatments drawn in, then smart placements drawn out at their values. */
 function drawn(font, layer, masterId) {
-  return layer.treatments?.length ? liveLayer(layer, treatmentEnv(font, masterId)).layer : layer;
+  const treated = layer.treatments?.length ? liveLayer(layer, treatmentEnv(font, masterId)).layer : layer;
+  return drawOutSmart(font, { ...treated, masterId });
 }
 
 /** Interpolate layers that share their structure; null and a reason when they do not. */

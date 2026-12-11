@@ -6,6 +6,7 @@
 //   layers       -> the live outline (treatments drawn, as on the canvas), components and anchors
 //   kerning.plist -> kerningLTR per master; public.kern1. -> @MMK_L_, public.kern2. -> @MMK_R_
 //   features.fea -> one feature prefix, written as it is
+//   default master -> the Variable Font Origin custom parameter (its id)
 // What does not go: Stemma's own lib data (glyph ids, anatomy, node types,
 // the treatment stack), background layers, guidelines, images, and UFO lib
 // and fontinfo keys with no Glyphs field. The summary lists them.
@@ -21,7 +22,7 @@ const r5 = (v) => Math.round(v * 1e5) / 1e5;
 
 /**
  * font: from loadProject. tree: Map(path -> bytes) of the project. sourcesDir:
- * the folder the designspace is in. Returns { text, notes }.
+ * the folder the designspace is in. Returns { text, doc, notes }: doc is the data, for a package.
  */
 export function fontToGlyphs(font, tree, sourcesDir, { now = Date.now() } = {}) {
   const notes = new Set();
@@ -62,7 +63,13 @@ export function fontToGlyphs(font, tree, sourcesDir, { now = Date.now() } = {}) 
       if (!base) continue;
       if (base.treatments?.length) anyTreated = true;
       const layer = base.treatments?.length ? liveLayer(base, treatmentEnv(font, m.id)).layer : base;
-      layers.push(glyphsLayer(m.id, layer, base, notes));
+      const gl = glyphsLayer(m.id, layer, base, notes);
+      if (g.axes?.length) Object.assign(gl, { partSelection: poles(g, base, notes) });
+      layers.push(gl);
+      // Smart layers: layers of the master, at their poles (src/core/smart.js).
+      (g.smartLayers?.[m.id] ?? []).forEach((sl) => {
+        layers.push({ ...glyphsLayer(m.id, sl, sl, notes), associatedMasterId: m.id, layerId: `${m.id}.${sl.smartId}`, name: smartLayerName(g, sl), partSelection: poles(g, sl, notes) });
+      });
     }
     if (anyTreated) treated++;
     const exportFlag = skipExport.has(g.name) || g.layers[def.id]?.lib?.['com.schriftgestaltung.Glyphs.Export'] === false ? 0 : undefined;
@@ -74,6 +81,7 @@ export function fontToGlyphs(font, tree, sourcesDir, { now = Date.now() } = {}) 
       kernLeft: kernSide[g.name]?.kernLeft,
       kernRight: kernSide[g.name]?.kernRight,
       layers,
+      partsSettings: g.axes?.length ? g.axes.map((a) => ({ name: a.name, bottomValue: a.min, topValue: a.max })) : undefined,
       subCategory: g.subCategory || undefined,
       unicode: u.length === 0 ? undefined : u.length === 1 ? u[0] : u,
     });
@@ -105,6 +113,8 @@ export function fontToGlyphs(font, tree, sourcesDir, { now = Date.now() } = {}) 
     '.formatVersion': 3,
     axes: axes.length ? axes.map((a) => ({ name: a.name, tag: a.tag })) : undefined,
     classes: classes.length ? classes : undefined,
+    // The default master by id, so a reader need not guess it from the names (glyphsLib's get_regular_master reads this first).
+    customParameters: [{ name: 'Variable Font Origin', value: def.id }],
     date,
     familyName: font.familyName,
     featurePrefixes: fea && fea.trim() ? [{ code: fea, name: 'features.fea' }] : undefined,
@@ -119,11 +129,33 @@ export function fontToGlyphs(font, tree, sourcesDir, { now = Date.now() } = {}) 
   };
   if (fea && fea.trim()) notes.add('Features go in as one prefix (features.fea, as written); Glyphs shows them as code, not as separate classes and features.');
   if (font.masters.some((m) => m.ufo?.layers?.length)) notes.add('Background and other UFO layers are not exported.');
-  return { text: write(doc), notes: [...notes] };
+  return { text: write(doc), doc, notes: [...notes] };
 }
+
+/** A layer's place on a part's axes as Glyphs poles: 1 at the bottom value, 2 at the top; an axis in between has no pole. */
+function poles(g, layer, notes) {
+  const out = {};
+  for (const a of g.axes) {
+    const v = layer.location?.[a.name];
+    if (v === undefined) continue;
+    if (v === a.min) out[a.name] = 1;
+    else if (v === a.max) out[a.name] = 2;
+    else notes.add(`${g.name}: a smart layer sits between the ends of ${a.name}; Glyphs 3 files can only say bottom or top, so it is written with no pole on that axis.`);
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+
+const smartLayerName = (g, sl) => g.axes.filter((a) => sl.location?.[a.name] !== undefined).map((a) => `${a.name} ${sl.location[a.name] === a.min ? 'bottom' : sl.location[a.name] === a.max ? 'top' : sl.location[a.name]}`).join(', ') || sl.smartId;
 
 function glyphsLayer(masterId, layer, base, notes) {
   const shapes = layer.paths.map((p) => pathShape(p));
+  // Components are in the model (glif.js reads them into layer.components); treatments do not touch them.
+  for (const c of base.components ?? []) {
+    const [xScale, xyScale, yxScale, yScale, xOffset, yOffset] = c.transform;
+    const shape = componentShape({ base: c.base, xScale, xyScale, yxScale, yScale, xOffset, yOffset }, notes);
+    if (c.values && Object.keys(c.values).length) shape.piece = c.values;
+    shapes.push(shape);
+  }
   const anchors = [];
   for (const raw of [...(base.ufoExtra?.top ?? []), ...(base.ufoExtra?.outline ?? [])]) {
     let el;

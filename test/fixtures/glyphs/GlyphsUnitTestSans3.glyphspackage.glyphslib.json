@@ -1,6 +1,18 @@
 {
  "glyphsLib": "6.17.2",
- "source": "GlyphsUnitTestSans3.glyphs",
+ "source": "GlyphsUnitTestSans3.glyphspackage",
+ "default": "Regular",
+ "locations": {
+  "Light": {
+   "Weight": 17
+  },
+  "Regular": {
+   "Weight": 90
+  },
+  "Bold": {
+   "Weight": 220
+  }
+ },
  "masters": {
   "Light": {
    "info": {

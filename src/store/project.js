@@ -10,7 +10,7 @@
 //     history/sessions/*.jsonl    full detail per session, dropped after keepSessionsDays
 //     vocab/unknown.json          words the vocabulary did not know, with their requests
 //     cache/                      disposable; holds the save journal; never zipped or committed
-//     .gitignore
+//     .gitignore                  cache/ and vocab/
 //
 // "If it describes the glyph, it lives in the UFO; if it describes the work,
 // it lives in .stemma." Files Stemma does not write are left alone, so other
@@ -22,6 +22,7 @@
 // next open.
 
 import { readSources, writeSources } from './ufo.js';
+import { smartProblems } from '../core/smart.js';
 import { mergeQueues } from '../vocab/queue.js';
 import { settingsOf } from '../core/model.js';
 import { join, dirname, basename, normalize, relative, safeName, toText, toBytes, ulid } from './paths.js';
@@ -95,7 +96,7 @@ export async function loadProject(fs) {
   const tree = await readTree(fs, paths.filter((p) => p === dsPath || p.startsWith(dirname(dsPath) ? dirname(dsPath) + '/' : '')));
   const { font, report: r } = readSources(tree, dsPath);
   report.assignedIds = r.assignedIds;
-  report.problems.push(...r.problems);
+  report.problems.push(...r.problems, ...smartProblems(font));
   if (dsPath === '__stemma__.designspace') delete font.designspace.file;
 
   if (root != null) {
@@ -185,7 +186,14 @@ export async function saveProject(fs, font, { history = [], sessionId = null, un
     mergedWords = mergeQueues(disk, unknownWords, unknownWordsBase);
     if (mergedWords.words.length) files.set(qPath, json(mergedWords));
   }
-  if (!existing.has(join(root, '.gitignore'))) files.set(join(root, '.gitignore'), manifest.history.commit ? 'cache/\n' : 'cache/\nhistory/\nobjects/\nproposals/\n');
+  // vocab/ holds the designer's own requests (unknown words), so it stays out of git (Kim, 11 December 2026).
+  // A project saved before that gets the line added to its .gitignore; other lines are left alone.
+  const ignorePath = join(root, '.gitignore');
+  if (!existing.has(ignorePath)) files.set(ignorePath, manifest.history.commit ? 'cache/\nvocab/\n' : 'cache/\nvocab/\nhistory/\nobjects/\nproposals/\n');
+  else {
+    const ignore = toText(await fs.read(ignorePath)) ?? '';
+    if (!ignore.split('\n').some((l) => /^\/?vocab\/?$/.test(l.trim()))) files.set(ignorePath, `${ignore}${ignore && !ignore.endsWith('\n') ? '\n' : ''}vocab/\n`);
+  }
 
   // History: one index line per change, full detail in the session file.
   const removals = [];
@@ -212,9 +220,9 @@ export async function saveProject(fs, font, { history = [], sessionId = null, un
   }
   for (const [p, data] of Object.entries(extraFiles ?? {})) files.set(join(root, p), data);
   for (const p of removeFiles ?? []) if (existing.has(join(root, p)) && !files.has(join(root, p))) removals.push(join(root, p));
-  // Glyph files that are no longer in a UFO's contents.
+  // Glyph files that are no longer in a UFO's contents, and smart layers (com.stemma.smart.N) no longer used.
   for (const p of existing) {
-    if (p.startsWith(sourcesDir + '/') && /\.ufo\/glyphs\/[^/]+\.glif$/.test(p) && !files.has(p)) {
+    if (p.startsWith(sourcesDir + '/') && (/\.ufo\/glyphs\/[^/]+\.glif$/.test(p) || /\.ufo\/glyphs\.com\.stemma\.smart\.\d+\/[^/]+\.(glif|plist)$/.test(p)) && !files.has(p)) {
       const ufoDir = p.slice(0, p.indexOf('.ufo/') + 4);
       if ([...files.keys()].some((f) => f.startsWith(ufoDir + '/'))) removals.push(p);
     }

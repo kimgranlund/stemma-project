@@ -7,12 +7,16 @@ import { createChat } from './chat.js';
 import { runCommand } from './cli.js';
 import { renderInto } from './markdown.js';
 
+// Tool lines longer than this show their start only, until clicked.
+export const TOOL_LINE_CHARS = 140;
+
 /**
  * transport: how the model is reached (default: the local gateway).
  * status: a known { mode, model, label } instead of asking the gateway, as the
  * static previews do (they have no gateway).
  */
-export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl = globalThis.fetch, transport, status }) {
+/** onSubmit(text): the person sent a message or a command (the decision cards shrink to links then). */
+export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl = globalThis.fetch, transport, status, onSubmit = () => {} }) {
   const log = root.querySelector('[data-chat-log]');
   const form = root.querySelector('form');
   const input = root.querySelector('textarea');
@@ -29,6 +33,25 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
     return el;
   }
 
+  /**
+   * A tool call as its CLI line. A long line (a skeleton, a long edit) is cut to its start,
+   * with the error, if any, right under it; a click shows the whole line.
+   */
+  function toolLine(ev) {
+    const cli = `> ${ev.cli ?? ev.name}`;
+    const short = cli.length > TOOL_LINE_CHARS ? `${cli.slice(0, TOOL_LINE_CHARS)}…` : cli;
+    const tail = ev.isError ? `\n${ev.result}` : '';
+    const el = line(`tool${ev.isError ? ' failed' : ''}`, short + tail);
+    if (short !== cli) {
+      el.classList.add('cut');
+      el.title = 'Click to show the whole command';
+      el.addEventListener('click', () => {
+        const open = el.classList.toggle('open');
+        el.textContent = (open ? cli : short) + tail;
+      });
+    }
+  }
+
   const chat = createChat({
     session,
     ...(transport ? { transport } : {}),
@@ -40,7 +63,7 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
         reply.raw += ev.text;
         renderInto(reply, reply.raw);
       }
-      else if (ev.type === 'tool') { reply = null; line(`tool${ev.isError ? ' failed' : ''}`, `> ${ev.cli ?? ev.name}${ev.isError ? `\n${ev.result}` : ''}`); }
+      else if (ev.type === 'tool') { reply = null; toolLine(ev); }
       else if (ev.type === 'step') { reply = null; line(`step${ev.status === 'failed' ? ' failed' : ''}`, ev.label); }
       else if (ev.type === 'refusal' || ev.type === 'error') { reply = null; line('error', ev.message); }
       else if (ev.type === 'complete') reply = null;
@@ -51,6 +74,7 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
     const text = input.value.trim();
     if (!text || chat.busy) return;
     input.value = '';
+    onSubmit(text);
     line('user', text);
     if (/^[/>]/.test(text)) {
       try { const r = await runCommand(session, text); line('tool', JSON.stringify(r, null, 2)); }

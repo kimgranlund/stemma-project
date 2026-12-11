@@ -13,6 +13,7 @@ import {
 } from '../core/model.js';
 import { sub, len, signedTurn, cubicLength, cubicCurvature, dist } from '../core/geometry.js';
 import { tunni } from '../ops/util.js';
+import { faces as facesOf } from './whitespace.js';
 
 export const CORNER_TOLERANCE = 0.5; // degrees of turn below which a node is not a corner
 
@@ -122,6 +123,8 @@ export const measures = {
   direction: { of: ['path'], unit: 'enum', fn: (layer, id) => measureLayer(layer).paths.get(id)?.direction ?? null },
   role: { of: ['path', 'point', 'corner'], unit: 'enum', fn: (layer, id) => { const m = measureLayer(layer); return (m.paths.get(id) ?? m.nodes.get(id) ?? m.handles.get(id))?.role ?? null; } },
   area: { of: ['path'], unit: 'squareFontUnit', fn: (layer, id) => measureLayer(layer).paths.get(id)?.area ?? null },
+  // Lazy: computed on first use and cached per layer, never on every edit.
+  faces: { of: ['segment'], unit: 'enum', fn: (layer, id) => facesOf(layer, id) },
   nodeCount: { of: ['path'], unit: 'count', fn: (layer, id) => measureLayer(layer).paths.get(id)?.nodeCount ?? null },
 };
 

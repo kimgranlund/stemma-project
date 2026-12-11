@@ -45,7 +45,7 @@ Atlas.stemma/
 ├── vocab/unknown.json          words the vocabulary did not know, with their requests
 ├── eval/cases/, eval/runs/
 ├── cache/                      disposable, never committed
-└── .gitignore                  written by Stemma: cache/
+└── .gitignore                  written by Stemma: cache/ and vocab/
 ```
 
 | Folder | Owner | Committed to git | Safe to delete |
@@ -96,6 +96,7 @@ Existing UFO repositories can be opened in linked mode. There, `stemma.json` poi
 | Eval set and runs | `eval/cases/*.json`, `eval/runs/*.json` | JSON |
 | Glyph id, anatomy tags | glyph lib `com.stemma.glyphId`, `com.stemma.anatomy`, default master | plist in .glif |
 | Live treatments | glyph lib `com.stemma.treatments`, every master | plist in .glif |
+| Smart components | glyph lib `com.stemma.glyphAxes` (default master), `com.stemma.glyphLocation`, `com.stemma.componentValues`; smart layers in UFO layers `com.stemma.smart.N` | plist in .glif |
 
 `settings/font.json` holds `rounding`, `sharpCornerTurn` (85) and `moveInAllMasters` (off). `settings/agent.json` holds `autonomy`, `reviewThreshold.glyphs` (20), `autoAccept` and `alwaysPropose` (`removeOverlap`, `export`). In the model, the two files are read as `font.settings = { font, agent }`, and the treatment defaults as `font.settings.font.treatments`.
 
@@ -150,22 +151,28 @@ A checkpoint is one JSON file plus the layer snapshots it points at:
 
 ## .glyphs import and export
 
-Built for Glyphs 3 `.glyphs` files. Import converts the file into a designspace and one UFO per master on glyphsLib's mapping, then opens it through the same path as a UFO folder, as a new project. Export writes a Glyphs 3 file from the saved project.
+Import reads Glyphs 3 and Glyphs 2 `.glyphs` files and `.glyphspackage` folders. It converts them into a designspace and one UFO per master on glyphsLib's mapping, then opens them through the same path as a UFO folder, as a new project. Export writes a Glyphs 3 file, or the same data as a Glyphs 3 package folder in a zip, from the saved project.
+
+There is one mapping, from Glyphs 3 data to UFO (`src/store/glyphs/toUFO.js`). The other readers reshape into it:
+
+- **Glyphs 2** (`glyphs2.js`): a file with no `.formatVersion`. Copyright, designer, manufacturer and their URLs become `properties`; `kerning` becomes `kerningLTR`; feature `name` becomes `tag`. Masters take their axis values from `weightValue`, `widthValue`, `customValue` and `customValue1` to `3` in order, on the axes the font's `Axes` custom parameter names. With no `Axes` parameter, glyphsLib's defaults are used: Weight (`wght`, 100), Width (`wdth`, 100) and Custom (`XXXX`, 0). An axis is kept when the masters differ on it or sit off its default, and Weight is kept when nothing else is. A master's name is its `Master Name` custom parameter, then `name`, then width, weight and custom name with "Regular" dropped, and "Italic" added when it has an italic angle. Metrics come from `ascender`, `capHeight`, `xHeight` and `descender`. Glyphs take `unicode` as comma-separated hex, and `leftKerningGroup` / `rightKerningGroup` as Glyphs 3's `kernLeft` / `kernRight`. Layers take `paths` and then `components`, node strings (`"x y CURVE SMOOTH {userData}"`), anchor `position` strings, the full component `transform` matrix (so skew comes through), and `userData.PartSelection`.
+- **`.glyphspackage`** (`package.js`): `fontinfo.plist` is the font without glyphs. Each `glyphs/*.glyph` file is a glyph, in `order.plist` order, then any others by name. `UIState.plist` holds the display strings. `order.plist` and `UIState.plist` may be missing. The package is found by its `fontinfo.plist` beside a `glyphs` folder of `.glyph` files, whether the person picked the package folder itself, the folder holding it, or a zip of it. Two packages in one pick are refused. On macOS, Finder shows a package as one file, so a zip of it, or a folder picker that can enter packages, is the dependable route.
+- **The default master** follows glyphsLib's `get_regular_master` for both versions: the `Variable Font Origin` custom parameter (a master id), then the older `Variation Font Origin` (a master name), then the master named by the style all masters share ("Regular" when they share none), then the first master. Export writes `Variable Font Origin`, so the default survives a round trip.
 
 | Glyphs | UFO and Stemma |
 |---|---|
 | `fontMaster`, `axesValues` | one UFO per master, its designspace location; the master id is kept in `com.stemma.masterId` |
 | `metrics` + `metricValues` | ascender, capHeight, xHeight, descender: the first metric of each type, as glyphsLib takes it |
 | `glyphname`, `unicode` (decimal), `category`, `subCategory`, `export = 0` | glyph name, unicodes, `com.stemma.category` and `subCategory`, `public.skipExportGlyphs` |
-| master layer `width`, `shapes`, `anchors` | advance, contours, components (`ref`, `pos`, `scale`, `angle`), anchors |
+| master layer `width`, `shapes`, `anchors` | advance, contours, components (`ref`, `pos`, `scale`, `angle`; Glyphs 2 `transform`), anchors |
 | node `(x,y,l\|c\|q\|o[s])`; closed path start node last | point types and `smooth`; the start node moves to the front. A smooth node with a line on one side is a tangent node; G2 goes in the node's user data |
 | `kernRight` / `kernLeft` | `public.kern1.<group>` / `public.kern2.<group>` |
 | `kerningLTR` per master | each UFO's `kerning.plist`; `@MMK_L_` to `public.kern1.`, `@MMK_R_` to `public.kern2.` |
 | `classes`, `featurePrefixes`, `features` | `features.fea`; export writes it back as one prefix |
 
-Not imported, and listed in the open report: brace, bracket and colour layers, backgrounds, hints, guides, annotations, instances, custom parameters, smart-component settings, right-to-left and vertical kerning, user data. Export writes live treatments drawn into the outline and leaves behind Stemma's own lib data, background layers, guidelines and images; the export summary says so. Glyphs 2 files and `.glyphspackage` folders are refused with a message.
+Not imported, and listed in the open report: brace, bracket and colour layers, backgrounds, hints, guides, annotations, instances, custom parameters, right-to-left and vertical kerning, user data. Smart components stay live: glyph axes, smart layers and placement values are imported and exported (see `smart-components.md`). Export writes live treatments drawn into the outline and leaves behind Stemma's own lib data, background layers, guidelines and images; the export summary says so. A package export is a zip holding `Name.glyphspackage/` with `fontinfo.plist`, `order.plist` and one `glyphs/<name>.glyph` per glyph, named as UFO names glyph files (`A_.glyph`).
 
-Checked by running: on GlyphsUnitTestSans3 (glyphsLib's test file), Stemma's import gives the same metrics, glyph order, export flags, kerning, groups, outlines, components and anchors as glyphsLib 6.17.2's `to_ufos(minimal=True, propagate_anchors=False)` for every glyph that does not use smart components. Exporting that font again and reading it with glyphsLib gives the same UFOs. The sample font's `.glyphs` export opens in glyphsLib with the same outlines as its UFO export, except the ink-trapped v, whose traps are drawn in.
+Checked by running, against glyphsLib 6.17.2's `to_designspace(minimal=True, propagate_anchors=False)` on four of its own test files (GlyphsUnitTestSans3 and GlyphsUnitTestSans, Glyphs 3 and 2; the GlyphsUnitTestSans3 and Playfair-dollar packages). For each one, Stemma's import gives the same default master, master locations, metrics, glyph order, export flags, kerning, groups, outlines, components and anchors, coordinates within 10⁻⁶. The only glyphs left out are the ones glyphsLib makes from bracket layers; glyphs that use smart components are compared as drawn, against glyphsLib's drawn-out outlines. Exporting GlyphsUnitTestSans3 again and reading it with glyphsLib gives the same outlines, components and widths in every master, for every glyph that does not use smart components. The tests also count components through both round trips, since an earlier export wrote none. A package exported from the Glyphs 2 file opens again with the same outlines, masters, glyph order and kerning, and glyphsLib reads it as 12 glyphs in three masters with Regular as the default. The sample font's `.glyphs` export opens in glyphsLib with the same outlines as its UFO export, except the ink-trapped v, whose traps are drawn in.
 
 ## Font binaries: OTF and TTF
 
@@ -173,7 +180,7 @@ Checked by running: on GlyphsUnitTestSans3 (glyphsLib's test file), Stemma's imp
 
 | Step | What happens | Matches |
 |---|---|---|
-| Layers | Live treatments are drawn in, as the canvas shows them | the `.glyphs` export |
+| Layers | Live treatments are drawn in, as the canvas shows them, then smart component placements are drawn out at their values (`drawOutSmart`), in each master before an instance is interpolated | the `.glyphs` and UFO exports |
 | Instances | Each `<instance>` location is read in design coordinates (`xvalue`, or `uservalue` through the axis `<map>`), and each glyph is interpolated with fontTools' VariationModel, ported (`varmodel.js`). Widths, component transforms, vertical metrics, the numeric font info and kerning interpolate too | fontmake's instancer |
 | Components | CFF decomposes every component. TrueType keeps a glyph made only of components as a composite, unless a component mirrors, uses a glyph left out of the export, or does not fit the 2.14 scale; a glyph that mixes paths and components is decomposed | ufo2ft |
 | Quadratic sources | A UFO `qcurve` segment is read as a TrueType spline with implied on-curve points, so quadratic UFOs export at their true shape | the UFO spec |
@@ -185,7 +192,7 @@ Checked by running: on GlyphsUnitTestSans3 (glyphsLib's test file), Stemma's imp
 
 Not done yet, and said in the export notes: `features.fea` is not compiled (there is no feature compiler in JS here), so only kerning reaches the font; there is no hinting, no variable font, no WOFF2, and no `<instance location="label">`. Group kerning is flattened to pairs, which is correct but larger than fontmake's class kerning.
 
-**Checked against fontmake.** `test/fixtures/export` is a five-master, two-axis font written by fontTools that has each case above in it: overlaps, a ring, a multi-point TrueType spline, plain, scaled, mirrored and mixed components, a component of a skipped glyph, an empty glyph, a `.notdef` out of place, a code point past the BMP, kerning with groups, exceptions and an explicit zero, an axis map, an intermediate master, and instances in user and design coordinates. `scripts/make-export-fixture.py` builds it with fontmake 3.12.2 and stores what fontmake made in `expected.json`. `test/export.test.js` builds the same 16 fonts in Stemma, reads them back with opentype.js (not Stemma's own reader), and requires the same glyph order, advance widths, side bearings (within 1 unit), bounds (within 1 unit), outline areas (within 0.5%), kerning, cmap, names 1, 2, 4, 6, 16 and 17, OS/2 metrics, `hhea`, `head` and `post` values. Two differences are deliberate: a master with no weight or width class in its font info takes them from its location (fontmake writes 400 and 5 for every master), and `fsType` is ufo2ft's default 4 in every font (fontmake's instances came out 8). `scripts/check-fonts.py` runs OTS, the sanitiser Chrome and Firefox use, and fontTools over exported files: every table decompiles, checksums hold, and side bearings, `maxp`, `hhea` and the OS/2 average width equal fontTools' recalculation. `scripts/export-smoke.cjs` exports from the header menu and through an accepted proposal in Chromium, and loads each font with `FontFace`.
+**Checked against fontmake.** `test/fixtures/export` is a five-master, two-axis font written by fontTools that has each case above in it: overlaps, a ring, a multi-point TrueType spline, plain, scaled, mirrored and mixed components, a component of a skipped glyph, an empty glyph, a `.notdef` out of place, a code point past the BMP, kerning with groups, exceptions and an explicit zero, an axis map, an intermediate master, and instances in user and design coordinates. `scripts/make-export-fixture.py` builds it with fontmake 3.12.2 and stores what fontmake made in `expected.json`. `test/export.test.js` builds the same 16 fonts in Stemma, reads them back with opentype.js (not Stemma's own reader), and requires the same glyph order, advance widths, side bearings (within 1 unit), bounds (within 1 unit), outline areas (within 0.5%), kerning, cmap, names 1, 2, 4, 6, 16 and 17, OS/2 metrics, `hhea`, `head` and `post` values. Two differences are deliberate: a master with no weight or width class in its font info takes them from its location (fontmake writes 400 and 5 for every master), and `fsType` is ufo2ft's default 4 in every font (fontmake's instances came out 8). `scripts/check-fonts.py` runs OTS, the sanitiser Chrome and Firefox use, and fontTools over exported files: every table decompiles, checksums hold, and side bearings, `maxp`, `hhea` and the OS/2 average width equal fontTools' recalculation. `test/export.test.js` also builds OTF and TTF from GlyphsUnitTestSans3 and checks that the smart h, m and n have glyphsLib's drawn-out outlines (area within 0.5%, bounds within 1 unit) and not the part's master shape. `scripts/export-smoke.cjs` exports from the header menu and through an accepted proposal in Chromium, and loads each font with `FontFace`.
 
 ## Versioning and integrity
 
@@ -204,7 +211,8 @@ Kim Granlund decided these on 11 December 2026.
 - **A designspace is always written**, even for one master.
 - **Both the folder and a single-file `.stemma.zip` are offered.** The zip is the share format and the save format for Safari and Firefox.
 - **Export and overlap removal always propose first.** Delete and decompose apply directly, with undo.
-- **The unknown-word queue lives in `vocab/unknown.json` (11 December 2026, proposed in the agent evals PR).** It is state about the work, so it is JSON, not a log: one entry per word with its count, first and last time seen, up to five requests it came from, the tools that met it, and `open` or `resolved`. A save merges it with the file on disk, so another tab's words and counts survive. A word the vocabulary has since learned is marked `resolved` on open. The requests are the designer's own words and are committed with the project; this is a minor-version addition, so the format stays 1.0 and older Stemma versions leave the file alone.
+- **The unknown-word queue lives in `vocab/unknown.json` (11 December 2026, proposed in the agent evals PR).** It is state about the work, so it is JSON, not a log: one entry per word with its count, first and last time seen, up to five requests it came from, the tools that met it, and `open` or `resolved`. A save merges it with the file on disk, so another tab's words and counts survive. A word the vocabulary has since learned is marked `resolved` on open. The requests are the designer's own words; the next decision keeps them out of git. This is a minor-version addition, so the format stays 1.0 and older Stemma versions leave the file alone.
+- **`vocab/` is ignored by git (Kim, 11 December 2026).** The unknown-word queue holds the designer's own requests, so it stays on their machine. Stemma writes `vocab/` into a new project's `.gitignore`, and adds the line once to an existing `.gitignore` that lacks it, leaving its other lines alone. The file is still saved, opened and zipped with the project.
 
 Decided on 11 December 2026 while building checkpoints, proposals and `.glyphs` (Kim chose the header layout; the rest are working choices open to review):
 
@@ -212,7 +220,16 @@ Decided on 11 December 2026 while building checkpoints, proposals and `.glyphs` 
 - **An export the agent asks for is a proposal only the person accepts.** An export from the header menu is the person's own act and downloads at once.
 - **Restore is an edit.** It is one `restoreGlyphs` step, exact (no rounding), undoable, and a proposal over the review threshold. An automatic checkpoint is taken before it.
 - **Proposals are saved as their steps**, not their results, and rebuilt on open.
-- **`.glyphs` goes through UFO.** Import converts to UFOs on glyphsLib's mapping and opens them; export reads the saved project. Glyphs 3 only for now.
+- **`.glyphs` goes through UFO.** Import converts to UFOs on glyphsLib's mapping and opens them; export reads the saved project.
+
+Decided on 11 December 2026 while adding Glyphs 2 and `.glyphspackage` (working choices open to review, except where marked as Kim's):
+
+- **One mapping to UFO.** Glyphs 2 files and packages are reshaped into Glyphs 3 data first, so there is one mapping to keep right.
+- **The default master follows glyphsLib for Glyphs 3 files too.** Before this, a Glyphs 3 file without `Variable Font Origin` took its first master. Now the shared-style rule applies, so GlyphsUnitTestSans3 opens with Regular as the default, as glyphsLib and fontmake read it.
+- **Packages export as a zip.** A browser cannot hand over a folder, so `Name.glyphspackage.zip` unzips to the package.
+- **Glyphs 2 is read, not written.** Export writes Glyphs 3 only.
+- **Smart components are live (Kim's choice).** They are a Stemma feature (glyph axes, smart layers, placements that interpolate), designed in `smart-components.md`, rather than drawn out into outlines on import.
+- **11 December 2026: smart layers live in extra UFO layers** `com.stemma.smart.N`, and glyph axes, layer locations and placement values in the glyph lib under `com.stemma.glyphAxes`, `com.stemma.glyphLocation` and `com.stemma.componentValues`. The UFO zip export draws placements out.
 
 Decided on 11 December 2026 while building OTF and TTF export (Kim approved adding a font-compiling library; the rest are working choices open to review):
 
@@ -223,9 +240,9 @@ Decided on 11 December 2026 while building OTF and TTF export (Kim approved addi
 
 ## Built so far
 
-Built: UFO 3 and designspace reading and writing, the manifest, settings, history with 90-day pruning, journaled saves, the zip, the OPFS store worker, linked-folder sync (PR 4); save, open and export as commands, the agent's `project` tool and the Stemma menu in the header; checkpoints, `objects/` and saved proposals; Glyphs 3 `.glyphs` import and export.
+Built: UFO 3 and designspace reading and writing, the manifest, settings, history with 90-day pruning, journaled saves, the zip, the OPFS store worker, linked-folder sync (PR 4); save, open and export as commands, the agent's `project` tool and the Stemma menu in the header; checkpoints, `objects/` and saved proposals; Glyphs 3 `.glyphs` import and export; Glyphs 2 `.glyphs` import and `.glyphspackage` import and export.
 
-Not built yet: recipes, the project eval set, `$schema` files, the full open check, cleaning up unused objects, Glyphs 2 and `.glyphspackage` import, OpenType features beyond kerning in font binaries, variable fonts and WOFF2, and remembering a linked folder across page reloads.
+Not built yet: recipes, the project eval set, `$schema` files, the full open check, cleaning up unused objects, editing smart components, OpenType features beyond kerning in font binaries, variable fonts and WOFF2, and remembering a linked folder across page reloads.
 
 Added in the font export PR: static OTF and TTF export of masters and instances (`src/export/`).
 
@@ -241,6 +258,8 @@ All checked on 11 December 2026.
 - [designspaceLib document XML structure](https://fonttools.readthedocs.io/en/latest/designspaceLib/xml.html), fontTools: axis `minimum`, `maximum` and `default` are user-space values, and `<dimension xvalue>` is a design-space value. `<map input output>` maps user space to design space. A source's `<lib>`, `<info>` and `<features>` are deprecated in 5.0 but still read, so Stemma keeps them.
 - [createSyncAccessHandle()](https://developer.mozilla.org/en-US/docs/Web/API/FileSystemFileHandle/createSyncAccessHandle), MDN: it works only inside dedicated Web Workers, and only for files in the origin private file system.
 - [Origin private file system](https://developer.mozilla.org/en-US/docs/Web/API/File_System_API/Origin_private_file_system), MDN: OPFS is private to the origin, invisible to the user, and subject to storage quotas. Clearing site data deletes it.
+- [Glyphs file format, versions 2 and 3](https://github.com/schriftgestalt/GlyphsSDK/tree/Glyphs3/GlyphsFileFormat), Glyphs SDK: `GlyphsFileFormatv2.md` (the format Glyphs 2 writes, called version 1 there) for the Glyphs 2 keys above, and `GlyphsFileFormatv3.md` for packages (`fontinfo.plist`, `order.plist`, `UIState.plist`, `glyphs/*.glyph`; shown as one file in Finder).
+- [glyphsLib 6.17.2](https://pypi.org/project/glyphsLib/6.17.2/), Apache License 2.0: `parser.py` `load_glyphspackage`, `classes.py` (`GSNode.read`, `GSFontMaster.name`, `smartComponentPoleMapping`), `builder/axes.py` (default axes, `get_regular_master`). Its test files are the fixtures in `test/fixtures/glyphs`.
 - [FileSystemHandle.move()](https://caniuse.com/mdn-api_filesystemhandle_move), caniuse: full support in Firefox 111+ and Safari 15.2+, and partial support in Chrome and Edge 102+. Stemma removes the target first and falls back to copying, so a rename works either way.
 - [File System Access](https://web-platform-dx.github.io/web-features-explorer/features/file-system-access), web-features: supported in Chrome and Edge 86+. Firefox's standards position is negative, and Safari opposes it on security grounds, so linked folders are a Chromium extra.
 - [Directory selection from file input](https://caniuse.com/input-file-directory), caniuse: `webkitdirectory` works in Chrome, Edge, Firefox and Safari on desktop.

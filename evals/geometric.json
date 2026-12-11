@@ -2828,6 +2828,33 @@
    ]
   },
   {
+   "id": "project-export-glyphspackage-proposes",
+   "category": "project",
+   "request": "Export the font as a Glyphs package.",
+   "calls": [
+    {
+     "tool": "project",
+     "input": {
+      "action": "export",
+      "format": "glyphspackage"
+     }
+    }
+   ],
+   "expect": [
+    {
+     "result": "proposal",
+     "matches": "^\\$p\\d+$"
+    },
+    {
+     "result": "reason",
+     "equals": "export always asks for review"
+    },
+    {
+     "unchanged": true
+    }
+   ]
+  },
+  {
    "id": "project-export-otf-proposes",
    "category": "project",
    "request": "Make OpenType fonts of the Bold master.",
@@ -2856,6 +2883,66 @@
     },
     {
      "unchanged": true
+    }
+   ]
+  },
+  {
+   "id": "select-counter-side-of-arch",
+   "category": "select",
+   "glyph": "n",
+   "master": "Light",
+   "request": "Find the curves on the counter side of the n's arch, not the outer curves.",
+   "calls": [
+    "find n / Light >> segment[counter side][curve]"
+   ],
+   "expect": [
+    {
+     "result": "count",
+     "equals": 2
+    },
+    {
+     "result": "reading",
+     "matches": "faces a counter"
+    }
+   ]
+  },
+  {
+   "id": "measure-faces-outer-arch",
+   "category": "measure",
+   "glyph": "n",
+   "master": "Light",
+   "request": "Which side does the curve from the top of the n's arch down to the left stem face?",
+   "calls": [
+    "measure faces s19"
+   ],
+   "expect": [
+    {
+     "result": "perMaster.Light.s19",
+     "equals": "outside"
+    },
+    {
+     "result": "perMaster.Bold.s19",
+     "equals": "outside"
+    }
+   ]
+  },
+  {
+   "id": "metrics-other-glyph",
+   "category": "metrics",
+   "glyph": "n",
+   "master": "Light",
+   "request": "How wide is the Bold o, while the n is in view?",
+   "calls": [
+    "metrics o --master Bold"
+   ],
+   "expect": [
+    {
+     "result": "glyphs.o.Bold.width",
+     "equals": 600
+    },
+    {
+     "result": "glyphs.o.Bold.left",
+     "equals": 40
     }
    ]
   }

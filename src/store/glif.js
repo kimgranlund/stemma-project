@@ -26,8 +26,13 @@ export const LIB = {
   subCategory: 'com.stemma.subCategory',
   case: 'com.stemma.case',
   nodeTypes: 'com.stemma.nodeTypes', // per layer: { n7: 'tangent' } for node types UFO's smooth flag cannot say
+  glyphAxes: 'com.stemma.glyphAxes', // per glyph: a smart part's axes, [{ name, min, max }] (src/core/smart.js)
+  glyphLocation: 'com.stemma.glyphLocation', // per layer: where a part's master or smart layer sits, { Height: 100 }
+  componentValues: 'com.stemma.componentValues', // per layer: smart placements' values by component id, { c3: { Height: 80 } }
+  smartLayerId: 'com.stemma.smartLayerId', // per smart layer: its id (s1, s2 ...)
 };
-const GLYPH_KEYS = { [LIB.glyphId]: 'id', [LIB.anatomy]: 'anatomy', [LIB.category]: 'category', [LIB.subCategory]: 'subCategory', [LIB.case]: 'case' };
+const GLYPH_KEYS = { [LIB.glyphId]: 'id', [LIB.anatomy]: 'anatomy', [LIB.category]: 'category', [LIB.subCategory]: 'subCategory', [LIB.case]: 'case', [LIB.glyphAxes]: 'axes' };
+const LAYER_KEYS = { [LIB.glyphLocation]: 'location', [LIB.smartLayerId]: 'smartId' };
 
 const NODE_TYPES = new Set(['move', 'line', 'curve', 'qcurve']);
 const ID_RE = { node: /^n(\d+)$/, handle: /^h(\d+)$/, path: /^p(\d+)$/, component: /^c(\d+)$/ };
@@ -51,8 +56,12 @@ export function readGlif(text, masterId) {
   const extraLib = {};
   let nodeTypes = {};
   let treatmentStack = null;
+  let componentValues = null;
+  const layerFields = {};
   for (const [k, v] of Object.entries(lib)) {
     if (k in GLYPH_KEYS) glyphFields[GLYPH_KEYS[k]] = v;
+    else if (k in LAYER_KEYS) layerFields[LAYER_KEYS[k]] = v;
+    else if (k === LIB.componentValues) componentValues = v;
     else if (k === LIB.nodeTypes) nodeTypes = v;
     else if (k === LIB.treatments) treatmentStack = v;
     else extraLib[k] = v;
@@ -118,6 +127,8 @@ export function readGlif(text, masterId) {
   for (const path of layer.paths) rotateToNode(path);
 
   if (Array.isArray(treatmentStack) && treatmentStack.length) layer.treatments = treatmentStack;
+  Object.assign(layer, layerFields);
+  if (componentValues) for (const c of layer.components ?? []) if (componentValues[c.id]) c.values = componentValues[c.id];
   if (Object.keys(extraLib).length) layer.lib = extraLib;
   if (extra.top.length || extra.outline.length) layer.ufoExtra = extra;
   return { name, unicodes, glyphFields, layer, assignedIds: pending.length };
@@ -167,6 +178,9 @@ export function writeGlif(glyph, layer, { isDefault = true } = {}) {
   }
   if (Object.keys(nodeTypes).length) lib[LIB.nodeTypes] = nodeTypes;
   if (layer.treatments?.length) lib[LIB.treatments] = layer.treatments;
+  for (const [key, field] of Object.entries(LAYER_KEYS)) if (layer[field] != null) lib[key] = layer[field];
+  const values = Object.fromEntries((layer.components ?? []).filter((c) => c.values && Object.keys(c.values).length).map((c) => [c.id, c.values]));
+  if (Object.keys(values).length) lib[LIB.componentValues] = values;
   if (Object.keys(lib).length) out.push('\t<lib>', ...toPlistLines(sortKeys(lib), 2), '\t</lib>');
   out.push('</glyph>', '');
   return out.join('\n');

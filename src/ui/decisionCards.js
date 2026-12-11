@@ -1,0 +1,100 @@
+// Decision cards in the chat log: a full card when a decision arrives, a
+// one-line link once the talk moves on, and "Decided … Undo" once answered.
+// The state is src/ui/decisions.js; this file only draws it and routes clicks
+// to the same session calls the Decisions tab and the CLI use.
+
+import { createDecisionTracker } from './decisions.js';
+
+export function mountDecisionCards({ session, chatRoot, accept, reject, showInDecisions = () => {}, onChange = () => {} }) {
+  const tracker = createDecisionTracker(session);
+  const log = chatRoot.querySelector('[data-chat-log]');
+  const chips = chatRoot.querySelector('[data-open-chips]');
+  const els = new Map();
+  let queued = false;
+
+  tracker.seed();
+
+  // Sync after the current task: a proposal reopened from a saved project gets
+  // its file id right after it is made, and is then known not to be news.
+  session.subscribe((why) => {
+    if (why === 'preview' || queued) return;
+    queued = true;
+    queueMicrotask(() => { queued = false; refresh(); });
+  });
+
+  function refresh() {
+    for (const id of tracker.sync()) {
+      const el = document.createElement('div');
+      el.className = 'decision';
+      el.dataset.decision = id;
+      log.append(el);
+      els.set(id, el);
+      log.scrollTop = log.scrollHeight;
+    }
+    for (const id of els.keys()) draw(id);
+    drawChips();
+    onChange(tracker.open.length);
+  }
+
+  function draw(id) {
+    const el = els.get(id);
+    const v = tracker.view(id);
+    const hadFocus = el.contains(document.activeElement);
+    el.className = `decision ${v.size} ${v.status}`;
+    if (v.size === 'full') {
+      const meta = v.kind === 'export'
+        ? `${id} · ${esc(v.summary?.contents ?? v.format)}`
+        : `${id} · ${esc(v.glyphs.join(', '))} · ${v.steps} step${v.steps === 1 ? '' : 's'}`;
+      el.innerHTML = `
+        <div class="decision-kicker muted small">Decision</div>
+        <div class="why">${esc(v.why)}</div>
+        <div class="muted small">${meta}</div>
+        ${v.warnings.map((w) => `<div class="warn small">${esc(w)}</div>`).join('')}
+        <div class="actions">
+          <button type="button" class="primary" data-act="accept">${v.kind === 'export' ? 'Accept and download' : 'Apply'}</button>
+          <button type="button" data-act="reject">Reject</button>
+          <button type="button" class="link-btn" data-act="show">In Decisions</button>
+        </div>`;
+    } else {
+      const action = v.status === 'open'
+        ? '<button type="button" class="link-btn" data-act="open">Open</button>'
+        : v.canUndo ? '<button type="button" class="link-btn" data-act="undo">Undo</button>'
+          : v.undoNote ? `<span class="muted small" title="${esc(v.undoNote)}">Undo: later edits first</span>` : '';
+      el.innerHTML = `<span class="decision-line">${esc(v.text)}</span>${action}`;
+    }
+    const on = (act, fn) => { const b = el.querySelector(`[data-act="${act}"]`); if (b) b.onclick = fn; };
+    on('accept', () => accept(id));
+    on('reject', () => reject(id));
+    on('show', () => showInDecisions(id));
+    on('open', () => { tracker.expand(id); draw(id); drawChips(); el.querySelector('[data-act="accept"]')?.focus(); });
+    on('undo', () => { try { tracker.undo(id); } catch (err) { console.warn(err.message); } });
+    // A card that shrank or closed under the keyboard keeps focus on what replaced it.
+    if (hadFocus && !el.contains(document.activeElement)) (el.querySelector('button') ?? el).focus?.();
+  }
+
+  function drawChips() {
+    const open = tracker.open;
+    const shrunk = open.filter((id) => tracker.view(id).size === 'link');
+    chips.innerHTML = shrunk.length ? `<button type="button" class="chip" title="Show the newest open decision">${open.length} open</button>` : '';
+    const b = chips.querySelector('button');
+    if (b) b.onclick = () => {
+      const id = shrunk.at(-1);
+      tracker.expand(id);
+      draw(id);
+      drawChips();
+      const el = els.get(id);
+      el.scrollIntoView({ block: 'nearest' });
+      el.querySelector('[data-act="accept"]')?.focus();
+    };
+  }
+
+  return {
+    tracker,
+    /** The person sent a message: open cards shrink to links. */
+    userSent() { tracker.userSent(); for (const id of els.keys()) draw(id); drawChips(); },
+    refresh,
+    seed() { tracker.seed(); },
+  };
+}
+
+function esc(s) { return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }

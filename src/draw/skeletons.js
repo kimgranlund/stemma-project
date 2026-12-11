@@ -45,14 +45,18 @@ function kay(top, armStart) {
   ];
 }
 
-/** An n or h: stem, and an arch from the stem over to the right stem. */
+/**
+ * An n or h: stem, and an arch from the stem over to the right stem. The first handle sits at
+ * H*0.8 so the arch strokes cleanly in a heavy master, even drawn on its own (H*0.86 left a
+ * handle outside its triangle in the sample font's Bold n).
+ */
 function arch(top) {
   const y = 'H + os - thin/2';
   return [
     stemAt('stem/2', top),
     {
       points: [
-        ['stem/2', 'H*0.6'], ['stem*0.75', 'H*0.86', 'o'], ['W*0.3', y, 'o'],
+        ['stem/2', 'H*0.6'], ['stem*0.75', 'H*0.8', 'o'], ['W*0.3', y, 'o'],
         ['W*0.55', y, 'smooth'], ['W*0.55 + (W*0.45 - stem/2)*0.58', y, 'o'], ['W - stem/2', `H*0.6 + (${y} - H*0.6)*0.42`, 'o'],
         ['W - stem/2', 'H*0.6', 'smooth'], ['W - stem/2', 0],
       ],
@@ -62,9 +66,59 @@ function arch(top) {
   ];
 }
 
+/**
+ * An arch from a stem at xl over to a stem at xr that runs down to the baseline: the n's
+ * arch over any span, for the two arches of an m and the bowl of a u. Its first handle sits at H*0.8,
+ * as in arch(), so the narrower spans stroke cleanly in a heavy master: no handle leaves its
+ * triangle and no extremum falls inside a curve.
+ */
+function archSpan(xl, xr) {
+  const y = 'H + os - thin/2';
+  const S = `(${xr} - (${xl}))`;
+  return {
+    points: [
+      [xl, 'H*0.6'], [`${xl} + stem*0.25`, 'H*0.8', 'o'], [`${xl} + ${S}*0.32`, y, 'o'],
+      [`${xl} + ${S}*0.55`, y, 'smooth'], [`${xl} + ${S}*0.55 + ${S}*0.45*0.58`, y, 'o'], [xr, `H*0.6 + (${y} - H*0.6)*0.42`, 'o'],
+      [xr, 'H*0.6', 'smooth'], [xr, 0],
+    ],
+    widths: ['thin*0.7', 'thin', 'stem', 'stem'],
+    cap: ['butt', 'horizontal'],
+  };
+}
+
+/** A stroke turned half a turn inside the box (x -> W - x, y -> H - y): the n's arch becomes the u's bowl. */
+function turned(stroke) {
+  const cap = Array.isArray(stroke.cap) ? [...stroke.cap].reverse() : stroke.cap;
+  return { ...stroke, points: stroke.points.map(([x, y, k]) => [`W - (${x})`, `H - (${y})`, ...(k ? [k] : [])]), ...(cap ? { cap } : {}) };
+}
+
+/** An r: stem, and the start of an arch that runs out flat to a cut terminal at the right side. */
+function arr() {
+  const y = 'H + os - thin/2';
+  return [
+    stemAt('stem/2'),
+    {
+      points: [['stem/2', 'H*0.6'], ['stem*0.75', 'H*0.8', 'o'], ['W*0.42', y, 'o'], ['W*0.7', y, 'smooth'], ['W', y]],
+      widths: ['thin*0.7', 'thin', 'thin'],
+      cap: ['butt', 'butt'],
+    },
+  ];
+}
+
 const V = (H = 'H') => [diagonal(IN, H, 'W/2', 0), diagonal(`W - ${IN}`, H, 'W/2', 0)];
 const X = () => [diagonal(IN, 0, `W - ${IN}`, 'H'), diagonal(IN, 'H', `W - ${IN}`, 0)];
 const Z = () => [bar('H - thin/2', 0, 'W'), bar('thin/2', 0, 'W'), diagonal(`W - 0.5*diag`, 'H - thin', '0.5*diag', 'thin')];
+
+/** The skeleton format in words, for describe('skeleton'). */
+export const SKELETON_FORMAT = {
+  shape: '{ case, width, sides, top?, strokes }',
+  case: "'upper' or 'lower': which measurements and which height H to use",
+  width: "the body width W: a ratio of H (0.82), or an expression that does not use W (\"stem\")",
+  sides: "[left, right], each straight, round or diagonal: how the sidebearings are set",
+  top: "'asc' for letters that reach the ascender (l, h, k)",
+  strokes: "[{ points: [[x, y], [x, y, 'o'] for a handle, [x, y, 'smooth']], width or widths (one per on-curve point), cap ('butt', 'horizontal' or one per end), closed? }] or { ellipse: { cx, cy, rx, ry } } for a dot",
+  expressions: 'numbers, or expressions in W, H, stem, roundStem, thin, diag, os, xh, cap, asc with + - * / and parentheses. The box runs from x = 0 to W, y = 0 is the baseline.',
+};
 
 export const SKELETONS = {
   H: { case: 'upper', width: 0.72, sides: ['straight', 'straight'], strokes: [stemAt('stem/2'), stemAt('W - stem/2'), bar('H*0.52', 'stem/2', 'W - stem/2')] },
@@ -99,4 +153,7 @@ export const SKELETONS = {
   o: { case: 'lower', width: 0.92, sides: ['round', 'round'], strokes: [oval(0.56)] },
   n: { case: 'lower', width: 0.82, sides: ['straight', 'straight'], strokes: arch('H') },
   h: { case: 'lower', top: 'asc', width: 0.82, sides: ['straight', 'straight'], strokes: arch('asc') },
+  m: { case: 'lower', width: 1.3, sides: ['straight', 'straight'], strokes: [stemAt('stem/2'), archSpan('stem/2', 'W/2'), archSpan('W/2', 'W - stem/2')] },
+  u: { case: 'lower', width: 0.82, sides: ['straight', 'straight'], strokes: [stemAt('stem/2'), archSpan('stem/2', 'W - stem/2')].map(turned) },
+  r: { case: 'lower', width: 0.52, sides: ['straight', 'round'], strokes: arr() },
 };

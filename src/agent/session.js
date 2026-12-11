@@ -32,7 +32,8 @@ import { findInPool } from '../workers/jobs.js';
 import { validate } from '../core/schema.js';
 import { inkOutline } from '../pathops/index.js';
 import { treatments, liveLayer, treatmentEnv, treatmentDefaults, targetId } from '../treatments/index.js';
-import { compileSkeleton, SKELETONS } from '../draw/index.js';
+import { compileSkeleton, SKELETONS, SKELETON_FORMAT } from '../draw/index.js';
+import { createModelTools } from './modelTools.js';
 import { glyphNameFor, codePointForName } from '../core/unicode.js';
 
 export function createSession({ font, pool = null, glyph, master, unknownWords = null } = {}) {
@@ -223,22 +224,75 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
         const mid = masterById(s.font, a.master)?.id ?? s.master;
         const layer = g.layers[mid];
         const m = measureLayer(layer);
-        const rec = m.nodes.get(a.id) ?? m.handles.get(a.id) ?? m.segments.get(a.id) ?? m.paths.get(a.id);
+        let rec = m.nodes.get(a.id) ?? m.handles.get(a.id) ?? m.segments.get(a.id) ?? m.paths.get(a.id);
+        // Segments say which white space they face, so "the counter side" is read, not guessed from coordinates.
+        if (m.segments.has(a.id)) rec = { ...rec, faces: measures.faces.fn(layer, a.id) };
         out.push({ address: `${g.name}/${masterName(mid)}/${rec?.path ?? ''}/${a.id}`, ...round(rec) });
       }
       return { count: items.length, shown: out.length, items: out };
     },
 
-    /** Measures with units, per master. Read-only. */
+    /**
+     * Measures with units, per master. Read-only. Full addresses (o/Bold/p1/s5) or a $set
+     * from find can name another glyph than the one in view; ids alone mean the glyph in view.
+     */
     measure(prop, ref = '@selection') {
       const m = measures[vocab.resolve(prop, { expect: 'property' }) ?? prop];
       if (!m) throw new Error(`Unknown measure ${prop}. Measures: ${Object.keys(measures).join(', ')}`);
-      const ids = resolveIds(ref);
-      const per = {};
-      for (const mid of Object.keys(currentGlyph().layers)) {
-        per[masterName(mid)] = Object.fromEntries(ids.map((id) => [id, round(m.fn(currentGlyph().layers[mid], id))]));
+      let list = ref;
+      if (typeof list === 'string' && list.startsWith('$')) {
+        const set = s.sets.get(list);
+        if (!set) throw new Error(`No result set ${list}. Sets: ${[...s.sets.keys()].join(', ') || 'none yet'}`);
+        list = set.ids;
       }
-      return { measure: prop, unit: m.unit, perMaster: per };
+      if (list === undefined || list === '@selection') list = [...s.selection];
+      if (typeof list === 'string') list = [list];
+      const addrs = list.map(parseAddress);
+      const glyphs = [...new Set(addrs.map((a) => a.glyph ?? s.glyph))];
+      if (glyphs.length > 1) throw new Error(`measure: one glyph at a time; these name ${glyphs.join(', ')}. Measure each glyph's ids separately.`);
+      const glyphName = glyphs[0] ?? s.glyph;
+      const g = s.font.glyphs[glyphName];
+      if (!g) throw new Error(`No glyph ${glyphName}. Glyphs: ${Object.keys(s.font.glyphs).join(', ')}`);
+      const ids = [...new Set(addrs.map((a) => a.id ?? a.path))];
+      const per = {};
+      for (const mid of Object.keys(g.layers)) {
+        per[masterName(mid)] = Object.fromEntries(ids.map((id) => [id, round(m.fn(g.layers[mid], id))]));
+      }
+      return { measure: prop, unit: m.unit, glyph: glyphName, perMaster: per };
+    },
+
+    /**
+     * Spacing metrics of any glyphs, per master (read-only): advance width, left and right
+     * sidebearings and the outline's bounds. glyphs: names, "all", or none for the glyph in view.
+     */
+    metrics(glyphs, { master } = {}) {
+      let names = typeof glyphs === 'string' ? glyphs.split(',').map((x) => x.trim()).filter(Boolean) : glyphs ?? [];
+      if (!names.length) names = [s.glyph];
+      if (names.includes('all')) names = Object.keys(s.font.glyphs);
+      const missing = names.filter((n) => !s.font.glyphs[n]);
+      if (missing.length) throw new Error(`No glyph ${missing.join(', ')}. Glyphs: ${Object.keys(s.font.glyphs).join(', ')}`);
+      let mids = s.font.masters.map((mm) => mm.id);
+      if (master) {
+        const mm = masterById(s.font, master);
+        if (!mm) throw new Error(`No master ${master}. Masters: ${s.font.masters.map((x) => x.name).join(', ')}`);
+        mids = [mm.id];
+      }
+      const out = {};
+      for (const name of names) {
+        const g = s.font.glyphs[name];
+        out[name] = {};
+        for (const mid of mids) {
+          const layer = g.layers[mid];
+          if (!layer) continue;
+          const mm = layerMetrics(layer, s.font);
+          const b = mm.bounds;
+          out[name][masterName(mid)] = {
+            width: mm.width, left: round(mm.left), right: round(mm.right),
+            bounds: b ? { xMin: round(b.xMin), xMax: round(b.xMax), yMin: round(b.yMin), yMax: round(b.yMax), outlineWidth: round(b.xMax - b.xMin) } : null,
+          };
+        }
+      }
+      return { unit: 'fontUnit', note: 'width is the advance width (what "how wide" means in Glyphs); left and right are the sidebearings; bounds is the outline box.', glyphs: out };
     },
 
     /**
@@ -262,6 +316,8 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
             sides: [st.a, st.b].map((sd) => [at(sd.path, sd.from), at(sd.path, sd.to)]),
           })),
           reports: a.counters.reports.map((r) => ({ path: at(r.path), reason: r.reason })),
+          // Each segment by the white space it faces: counter (open or closed) or outside.
+          ...sidesOf(layer, (path, id) => at(path, id)),
         };
       }
       return { glyph: g.name, unit: 'fontUnit', perMaster };
@@ -580,8 +636,12 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
 
     /** Operations, vocabulary terms and the glossary. Read-only. */
     describe(name) {
-      if (!name) return { operations: registry.list().map((o) => `${o.namespace}.${o.name}: ${o.summary}`), tools: Object.keys(tools) };
+      if (!name) return { operations: registry.list().map((o) => `${o.namespace}.${o.name}: ${o.summary}`), tools: modelToolDocs().map((d) => d.name), more: 'describe(<tool>) explains a tool; describe("skeleton") the format draw takes.' };
       if (registry.has(name)) return registry.describe(name);
+      // The agent's own tools (draw, find, metrics ...) and the skeleton format that draw takes.
+      const tool = modelToolDocs().find((d) => d.name === name || (name === 'help' && d.name === 'describe') || (name === 'status' && d.name === 'context'));
+      if (tool) return { tool: tool.name, description: tool.description, input: tool.input_schema.properties ?? {}, ...(tool.name === 'draw' ? { skeletons: Object.keys(SKELETONS), skeletonFormat: SKELETON_FORMAT } : {}) };
+      if (/^skeletons?$/i.test(name)) return { skeletonFormat: SKELETON_FORMAT, builtIn: Object.keys(SKELETONS), example: { glyph: 'n', skeleton: SKELETONS.n } };
       const id = vocab.resolve(name);
       if (id) {
         const c = vocab.get(id);
@@ -599,6 +659,23 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
       throw new Error(`Nothing called "${name}". Try describe() for the list.`);
     },
   };
+
+  let toolDocs = null;
+  /** The model's tool definitions, for describe(<tool>). */
+  function modelToolDocs() {
+    toolDocs ??= createModelTools(registry).definitions({ eagerInputStreaming: false });
+    return toolDocs;
+  }
+
+  /** Segments of a layer grouped by the side they face: { counterSide: [...], outerSide: [...] } as addresses. */
+  function sidesOf(layer, at) {
+    const out = { counterSide: [], outerSide: [] };
+    for (const seg of measureLayer(layer).segments.values()) {
+      const f = measures.faces.fn(layer, seg.id);
+      if (f) out[f === 'counter' ? 'counterSide' : 'outerSide'].push(at(seg.path, seg.id));
+    }
+    return out;
+  }
 
   /** The live outline of a layer: its treatments applied. Cached per layer. */
   function liveOf(layer, masterId = s.master) {

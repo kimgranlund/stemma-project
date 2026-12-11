@@ -315,3 +315,64 @@ test('export: the sample font builds with its live ink traps drawn in, an open p
   // one cubic with two handles it would peak at 75.
   assert.ok(Math.abs(dq.glyphs.n.bounds[3] - 100) <= 0.5, `yMax ${dq.glyphs.n.bounds[3]}`);
 });
+
+// ---------------------------------------------------------------- smart components
+
+/** Signed area and bounds of glyphsLib's drawn-out contours ([x, y, 'line'|'curve'|'qcurve'|null] points). */
+function refShape(contours) {
+  let area = 0, b = null;
+  for (const c of contours) {
+    const start = c.findIndex((p) => p[2] !== null);
+    const pts = [...c.slice(start), ...c.slice(0, start)];
+    let off = [];
+    for (let i = 1; i <= pts.length; i++) {
+      const p = pts[i % pts.length];
+      if (p[2] === null) { off.push(p); continue; }
+      const a = pts[(i - 1 - off.length + pts.length) % pts.length];
+      const P0 = P(a[0], a[1]), P3 = P(p[0], p[1]);
+      const cub = off.length === 2 ? [P0, P(off[0][0], off[0][1]), P(off[1][0], off[1][1]), P3] : [P0, P(P0.x + (P3.x - P0.x) / 3, P0.y + (P3.y - P0.y) / 3), P(P0.x + (2 * (P3.x - P0.x)) / 3, P0.y + (2 * (P3.y - P0.y)) / 3), P3];
+      area += cubicSignedArea(cub);
+      const bb = cubicBBox(cub);
+      b = b ? { xMin: Math.min(b.xMin, bb.xMin), yMin: Math.min(b.yMin, bb.yMin), xMax: Math.max(b.xMax, bb.xMax), yMax: Math.max(b.yMax, bb.yMax) } : bb;
+      off = [];
+    }
+  }
+  return { area, bounds: b && [b.xMin, b.yMin, b.xMax, b.yMax] };
+}
+
+test('export: OTF and TTF draw smart components out at each placement\'s values (GlyphsUnitTestSans3 h, m, n)', async () => {
+  const { createProjectStore } = await import('../src/store/store.js');
+  const { createMemoryFS } = await import('../src/store/fs.js');
+  const GLYPHS = fileURLToPath(new URL('./fixtures/glyphs/', import.meta.url));
+  const store = createProjectStore(createMemoryFS());
+  const r = await store.importGlyphs({ bytes: await readFile(join(GLYPHS, 'GlyphsUnitTestSans3.glyphs')), fileName: 'GlyphsUnitTestSans3.glyphs' });
+  const ref = JSON.parse(await readFile(join(GLYPHS, 'GlyphsUnitTestSans3.glyphs.glyphslib.json'), 'utf8'));
+  const font = r.font;
+  const part = font.glyphs['_part.shoulder'];
+  const flat = { ...font, glyphs: { ...font.glyphs, '_part.shoulder': { ...part, axes: [] } } };
+  let compared = 0;
+  for (const format of ['otf', 'ttf']) {
+    // Overlaps kept, so the area is the sum of glyphsLib's contours.
+    const built = await compileFonts(font, { format, masters: true, keepOverlaps: true });
+    const plain = await compileFonts(flat, { format, masters: true, keepOverlaps: true });
+    assert.deepEqual(built.failed, []);
+    for (const m of font.masters) {
+      const f = built.fonts.find((x) => x.target.styleName === m.name);
+      const d = describe(f.bytes), dFlat = describe(plain.fonts.find((x) => x.target.styleName === m.name).bytes);
+      for (const g of ['h', 'm', 'n']) {
+        const want = refShape(ref.masters[m.name].glyphs[g].contours);
+        const got = d.glyphs[g];
+        const at = `${format} ${m.name} ${g}`;
+        assert.ok(got.bounds, `${at} is not empty`);
+        const area = format === 'ttf' ? -got.area : got.area;
+        assert.ok(Math.abs(area - want.area) <= Math.abs(want.area) * 0.005 + 2, `${at} area ${area} vs glyphsLib ${want.area}`);
+        for (let i = 0; i < 4; i++) assert.ok(Math.abs(got.bounds[i] - want.bounds[i]) <= 1.01, `${at} bounds ${got.bounds} vs ${want.bounds}`);
+        // Negative control: the part's master shape, not interpolated, is a different outline.
+        const fa = format === 'ttf' ? -dFlat.glyphs[g].area : dFlat.glyphs[g].area;
+        if (g === 'h') assert.ok(Math.abs(fa - want.area) > 2 || dFlat.glyphs[g].bounds.some((v, i) => Math.abs(v - want.bounds[i]) > 1.01), `${at}: the master shape should not match`);
+        compared++;
+      }
+    }
+  }
+  assert.equal(compared, 18);
+});

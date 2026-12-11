@@ -243,7 +243,7 @@ The agent's proposal is rendered as a preview first and only becomes an operatio
 
 **Hit testing.** Controls set `pointer-events="none"`; one transparent rect over the canvas receives all input. The hit tester converts the pointer to font units and searches the active layer: points by distance, segments by nearest point on the curve (Newton iteration from 8 samples). A spatial grid keeps this under 1 ms for 5,000 points.
 
-**Theming.** Colours come from CSS custom properties on the root SVG, so light, dark and high-contrast themes need no re-render. Node shapes differ by type as well as colour, so type is readable without colour.
+**Theming.** Colours come from CSS custom properties on the root SVG, so light, dark and high-contrast themes need no re-render. Node shapes differ by type as well as colour, so type is readable without colour. Selection on the canvas (selected points, the marquee, the handle triangle) has its own `--selection` colour, separate from the UI's `--accent`, so each theme can tune it against the canvas without changing buttons.
 
 ## Agent interface
 
@@ -295,6 +295,7 @@ Kim Granlund decided these on 11 December 2026.
 - **Rounding:** rounding to whole units on commit is a per-font setting that defaults to on.
 - **Rounding touches only edited points (11 December 2026):** commit rounds the points an edit added or moved by a fraction of the grid, and leaves every other point, and an unchanged width, exactly as it was.
 - **Path booleans and curve fitting:** they sit behind one interface. Start with a pure JS library, then benchmark WebAssembly on the 200-glyph ink-outline pass.
+- **Dark mode selection colour (11 December 2026):** selected points use `--selection`, #6b9bff in dark mode (6.6:1 on the canvas, up from 3.0:1) and the accent #2f5bd3 in light mode. `--accent` is unchanged, so the Send button keeps white text at 5.9:1. WCAG 2.2 asks 3:1 for graphics a user needs to see (SC 1.4.11 Non-text Contrast, https://www.w3.org/TR/WCAG22/#non-text-contrast; text read from w3c/wcag `guidelines/sc/21/non-text-contrast.html` on 11 December 2026).
 - **File format:** UFO is the native format, with a `.stemma` project folder alongside it, similar to Glyphs, for other project properties.
 
 Added on 11 December 2026, from the geometry parity tests against stemma-prototype's `geom.py`:
