@@ -1,0 +1,26 @@
+# Asks for the previews to be rebuilt when a pull request opens, changes,
+# reopens or closes. It does nothing itself and has no permissions: the
+# Previews workflow (previews.yml) runs from main when this one completes
+# (workflow_run), rebuilds every preview and posts the links.
+#
+# Previews do not use pull_request_target: since 2 December 2026 GitHub's
+# default event policy blocks it in public repositories, and the run ends in
+# startup_failure. See docs/design/model-gateway.md, "Static previews".
+
+name: Preview request
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, closed]
+
+permissions: {}
+
+jobs:
+  request:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ask for the previews to be rebuilt
+        env:
+          NUMBER: ${{ github.event.pull_request.number }}
+          ACTION: ${{ github.event.action }}
+        run: echo "Pull request #$NUMBER $ACTION; the Previews workflow rebuilds the site from main."
