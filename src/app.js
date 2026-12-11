@@ -125,7 +125,7 @@ function fit() {
 
 function fillPickers() {
   // The master axis: one button per master, Light to Bold.
-  $('master-axis').innerHTML = session.font.masters.map((m) => `<button type="button" data-master="${m.id}" aria-pressed="${m.id === session.state.master}">${esc(m.name)}</button>`).join('');
+  $('master-axis').innerHTML = session.font.masters.map((m) => `<button type="button" data-master="${esc(m.id)}" aria-pressed="${m.id === session.state.master}">${esc(m.name)}</button>`).join('');
   for (const b of $('master-axis').querySelectorAll('[data-master]')) b.onclick = () => session.canvas.setMaster(b.dataset.master);
   $('project-name').textContent = session.font.familyName ?? '';
   renderGlyphList();
@@ -156,7 +156,7 @@ function renderLayers() {
   if (layout?.state.rail !== 'layers') return;
   const s = session.state;
   const layer = session.font.glyphs[s.glyph].layers[s.master];
-  const masters = session.font.masters.map((m) => `<li><button type="button" class="link-btn" data-master="${m.id}" aria-pressed="${m.id === s.master}">${esc(m.name)}</button></li>`).join('');
+  const masters = session.font.masters.map((m) => `<li><button type="button" class="link-btn" data-master="${esc(m.id)}" aria-pressed="${m.id === s.master}">${esc(m.name)}</button></li>`).join('');
   const paths = layer.paths.map((p) => `<li><code>${esc(p.id)}</code> ${p.points.filter((q) => q.kind === 'node').length} nodes${p.closed ? '' : ', open'}</li>`).join('') || '<li class="muted">No paths</li>';
   const comps = (layer.components ?? []).map((c) => `<li><code>${esc(c.id)}</code> component of ${esc(c.base)}</li>`).join('');
   const live = (layer.treatments ?? []).map((tr) => `<li><code>${esc(tr.id ?? tr.type)}</code> ${esc(tr.type)} at ${esc(typeof tr.target === 'string' ? tr.target : JSON.stringify(tr.target))}</li>`).join('') || '<li class="muted">None</li>';
@@ -186,12 +186,12 @@ function renderInfo() {
   const m = measureLayer(layer);
   const rec = p.kind === 'node' ? m.nodes.get(p.id) : m.handles.get(p.id);
   const rows = [
-    ['id', `${s.glyph}/${masterById(session.font, s.master).name}/${hit.path.id}/${p.id}`],
+    ['id', esc(`${s.glyph}/${masterById(session.font, s.master).name}/${hit.path.id}/${p.id}`)],
     ['x', `<input data-axis="x" type="number" step="1" value="${round(p.x)}">`],
     ['y', `<input data-axis="y" type="number" step="1" value="${round(p.y)}">`],
   ];
   if (p.kind === 'node') {
-    rows.push(['type', p.nodeType]);
+    rows.push(['type', esc(p.nodeType)]);
     if (rec?.isCorner) rows.push(['turn', `${round(rec.turnAngle)}° (${rec.side})`], ['opening', `${round(rec.cornerAngle)}°`]);
     else rows.push(['continuity', rec?.continuity ?? '']);
   } else if (rec) {
@@ -246,7 +246,7 @@ function renderProposals() {
   $('proposals').innerHTML = exportsHtml + props.map((p) => `
     <div class="proposal" data-proposal="${p.id}">
       <div class="why">${esc(p.why)}</div>
-      <div class="muted small">${p.id} · ${Object.keys(p.after).join(', ')} · ${p.steps.length} step(s)</div>
+      <div class="muted small">${p.id} · ${esc(Object.keys(p.after).join(', '))} · ${p.steps.length} step(s)</div>
       ${p.warnings.map((w) => `<div class="warn small">${esc(w.code)}: ${esc(w.message)}</div>`).join('')}
       <div class="actions"><button class="primary" data-accept="${p.id}">Accept</button><button data-reject="${p.id}">Reject</button></div>
     </div>`).join('');
