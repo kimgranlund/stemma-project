@@ -376,3 +376,32 @@ test('export: OTF and TTF draw smart components out at each placement\'s values 
   }
   assert.equal(compared, 18);
 });
+
+test('export: usWeightClass for a wght axis with no map (GlyphsUnitTestSans3: masters at 17, 90, 220)', async () => {
+  const { createProjectStore } = await import('../src/store/store.js');
+  const { createMemoryFS } = await import('../src/store/fs.js');
+  const { weightRule, weightClassFromName } = await import('../src/export/compile.js');
+  const GLYPHS = fileURLToPath(new URL('./fixtures/glyphs/', import.meta.url));
+  const store = createProjectStore(createMemoryFS());
+  const r = await store.importGlyphs({ bytes: await readFile(join(GLYPHS, 'GlyphsUnitTestSans3.glyphs')), fileName: 'GlyphsUnitTestSans3.glyphs' });
+  const font = r.font;
+  const weightOf = (f) => new DataView(readSfnt(f.bytes).tables.get('OS/2').buffer).getUint16(4);
+  const want = { Light: 300, Regular: 400, Bold: 700 };
+  for (const format of ['otf', 'ttf']) {
+    const built = await compileFonts(font, { format, masters: true });
+    assert.deepEqual(built.failed, []);
+    for (const f of built.fonts) {
+      const w = weightOf(f);
+      assert.equal(w, want[f.target.styleName], `${format} ${f.target.styleName} usWeightClass`);
+      // Negative control: the master's design wght (17, 90, 220) is not what was written.
+      assert.notEqual(w, font.masters.find((m) => m.name === f.target.styleName).location.wght);
+    }
+    assert.ok(built.notes.some((n) => /weight class comes from each style name/.test(n) && /17 to 220/.test(n)), 'the notes say which rule applied');
+  }
+  // The other two rules: a map gives user values; unmapped values that read as weight classes are kept.
+  assert.equal(weightRule([{ tag: 'wght', inner: '<map input="400" output="90"/>', min: 17, max: 220, default: 90 }]).kind, 'map');
+  assert.equal(weightRule([{ tag: 'wght', inner: '', min: 100, max: 900, default: 400 }]).kind, 'values');
+  assert.equal(weightRule([{ tag: 'wght', inner: '', min: 100, max: 900, default: 120 }]).kind, 'names');
+  assert.equal(weightRule([{ tag: 'wdth', inner: '', min: 75, max: 100, default: 100 }]).kind, 'none');
+  assert.deepEqual(['Extra Light', 'SemiBold', 'Bold Italic', 'Black', 'Web'].map(weightClassFromName), [200, 600, 700, 900, 400]);
+});
