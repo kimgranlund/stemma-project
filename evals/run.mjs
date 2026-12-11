@@ -128,7 +128,7 @@ function assertOne(a, ctx) {
   if ('metrics' in a) {
     // { metrics: 'K/Light', width, left, right, xMin, yMin, xMax, yMax }: advance width, sidebearings and bounds of one layer
     const { layer } = locate(font, a.metrics + '/');
-    const m = layerMetrics(layer);
+    const m = layerMetrics(layer, font);
     for (const k of ['width', 'left', 'right']) {
       if (!(k in a)) continue;
       if (a[k] === null ? m[k] !== null : !(m[k] !== null && close(m[k], a[k], tol))) return `${a.metrics} ${k} is ${m[k]}, expected ${a[k]}`;

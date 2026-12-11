@@ -4,7 +4,8 @@
 //   Font   { familyName, unitsPerEm, masters: [Master], glyphs: { [name]: Glyph }, rev }
 //   Master { id, name, location: { [axisTag]: number }, metrics: { ascender, capHeight, xHeight, baseline, descender } }
 //   Glyph  { name, unicodes: [number], category, subCategory, case, layers: { [masterId]: Layer } }
-//   Layer  { glyph, masterId, width, paths: [Path], seq }
+//   Layer  { glyph, masterId, width, paths: [Path], components?: [Component], seq }
+//   Component { id, base, transform: [xScale, xyScale, yxScale, yScale, xOffset, yOffset] }   (UFO's order)
 //   Path   { id, closed, points: [Point] }           points are ordered, cyclic when closed
 //   Point  { id, x, y, kind: 'node'|'handle', nodeType?: 'corner'|'smooth'|'tangent'|'g2' }
 //
@@ -184,7 +185,7 @@ export function flattenPath(path, steps = 8) {
  * Exact bounding box of a layer's outline (curve extrema included), or null when
  * the layer draws nothing. Lone nodes of an open path count.
  */
-export function layerBounds(layer) {
+export function layerBounds(layer, font) {
   let box = null;
   const grow = (b) => {
     if (!box) { box = { ...b }; return; }
@@ -195,11 +196,75 @@ export function layerBounds(layer) {
     for (const p of path.points) if (p.kind === 'node') grow({ xMin: p.x, yMin: p.y, xMax: p.x, yMax: p.y });
     for (const seg of segmentsOf(path)) if (seg.type !== 'line') grow(cubicBBox(segmentCubic(path, seg)));
   }
+  if (font && layer.components?.length) {
+    for (const path of componentPaths(layer, font)) {
+      const b = layerBounds({ paths: [path] });
+      if (b) grow(b);
+    }
+  }
   return box;
 }
 
+/** Apply a UFO transform [xx, xy, yx, yy, dx, dy] to a point. */
+export function transformPoint(t, p) {
+  const [a, b, c, d, e, f] = t;
+  return { x: a * p.x + c * p.y + e, y: b * p.x + d * p.y + f };
+}
+
+/** Compose two UFO transforms: outer after inner. */
+export function composeTransforms(outer, inner) {
+  const [a, b, c, d, e, f] = outer, [A, B, C, D, E, F] = inner;
+  return [a * A + c * B, b * A + d * B, a * C + c * D, b * C + d * D, a * E + c * F + e, b * E + d * F + f];
+}
+
+/**
+ * The outlines a layer's components draw, flattened: copies of each base glyph's
+ * paths in the same master, transformed, nested components included. Path and
+ * point ids are prefixed with the component id ('c3:p1'), so they never clash
+ * with the layer's own. A missing base or a loop draws nothing.
+ */
+export function componentPaths(layer, font, depth = 0, prefix = '') {
+  const out = [];
+  if (!layer.components?.length || depth > 16) return out;
+  for (const comp of layer.components) {
+    const base = font.glyphs[comp.base]?.layers[layer.masterId];
+    if (!base) continue;
+    const pre = `${prefix}${comp.id}:`;
+    const own = base.paths.map((path) => ({
+      ...path, id: pre + path.id,
+      points: path.points.map((pt) => ({ ...pt, id: pre + pt.id, ...transformPoint(comp.transform, pt) })),
+    }));
+    const nested = componentPaths(base, font, depth + 1, pre).map((path) => ({
+      ...path, points: path.points.map((pt) => ({ ...pt, ...transformPoint(comp.transform, pt) })),
+    }));
+    out.push(...own, ...nested);
+  }
+  return out;
+}
+
+/** The glyph names a glyph reaches through its components, in every master (itself excluded unless it loops). */
+export function componentClosure(font, name, seen = new Set()) {
+  const g = font.glyphs[name];
+  if (!g) return seen;
+  for (const layer of Object.values(g.layers)) {
+    for (const c of layer.components ?? []) {
+      if (seen.has(c.base)) continue;
+      seen.add(c.base);
+      componentClosure(font, c.base, seen);
+    }
+  }
+  return seen;
+}
+
+/** Glyphs that use `name` as a component directly. */
+export function componentUsers(font, name) {
+  return Object.values(font.glyphs)
+    .filter((g) => Object.values(g.layers).some((l) => l.components?.some((c) => c.base === name)))
+    .map((g) => g.name);
+}
+
 /** Width and sidebearings of a layer: { width, left, right, bounds } (left and right null when empty). */
-export function layerMetrics(layer, bounds = layerBounds(layer)) {
+export function layerMetrics(layer, font, bounds = layerBounds(layer, font)) {
   if (!bounds) return { width: layer.width, left: null, right: null, bounds: null };
   return { width: layer.width, left: bounds.xMin, right: layer.width - bounds.xMax, bounds };
 }

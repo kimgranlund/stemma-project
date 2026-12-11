@@ -12,9 +12,9 @@ No build step and no dependencies. You need Node 22 or later.
 npm start          # http://localhost:5173, with the chat live if ANTHROPIC_API_KEY is set
 npm start -- --replay gateway/replay   # the chat replays the recorded live run: no key, no network
 node scripts/chat-run.mjs "request" ...   # chat requests headlessly through the gateway; prints every tool call
-npm test           # 192 unit tests (node:test)
+npm test           # 199 unit tests (node:test)
 npm run validate   # vocabulary checks
-npm run eval       # 101 geometric eval cases (evals/geometric.json)
+npm run eval       # 108 geometric eval cases (evals/geometric.json)
 npm run check      # all three
 ```
 
@@ -27,7 +27,7 @@ In the page, `window.stemma` exposes the agent surface: `await stemma.tools.find
 ```
 src/
   core/        model (plain data), geometry, registry, schema checks, compose, checks, SVG path data
-  ops/         40 L0 operations in eight namespaces: node, handle, segment, path, treatment, glyph, metrics, shape
+  ops/         45 L0 operations in nine namespaces: node, handle, segment, path, treatment, glyph, metrics, shape, component
   pathops/     path booleans and curve fitting behind one interface (pure JS backend), and the ink outline
   treatments/  L2 treatments (inkTrap), live outlines and baking
   vocab/       15 SKOS-style JSON schemes + the term resolver, taxonomy and glossary
@@ -50,7 +50,7 @@ gateway/       the model gateway (Node): holds the API key, adds the model, syst
 - **Keyed redraws.** The canvas keeps one SVG element per contour, handle line and point, keyed by id, and writes an attribute only when its value changed. Screen layers sit under one pan transform. On a 500-node glyph in headless Chromium, a 20-node drag preview renders in about 1.6 ms (142 DOM writes) and a pan in about 1.5 ms (5 writes), down from 7 to 9 ms.
 - **Masters.** Structural edits always run in every master. Moves stay in the current master unless the **All masters** toggle is on (`masters all` in the CLI, `--all-masters` on one edit).
 - **Font settings.** `font.settings` follows the `.stemma` project folder draft: `font.rounding {enabled, grid}` (on, grid 1: committed coordinates are rounded), `font.sharpCornerTurn` (85), `font.moveInAllMasters` (off), `agent.reviewThreshold.glyphs` (20) and `agent.alwaysPropose` (`removeOverlap` and `export`; delete and decompose stay direct with undo).
-- **Evals.** `evals/geometric.json` holds 101 requests, each with the reference calls that carry it out and assertions on the result and on the font afterwards. The assertions check geometry, not call text, so an agent's own translation of a request can be graded against the same case. A negative-control test confirms wrong calls fail them.
+- **Evals.** `evals/geometric.json` holds 108 requests, each with the reference calls that carry it out and assertions on the result and on the font afterwards. The assertions check geometry, not call text, so an agent's own translation of a request can be graded against the same case. A negative-control test confirms wrong calls fail them.
 
 ## Creating glyphs
 
@@ -67,7 +67,13 @@ gateway/       the model gateway (Node): holds the API key, adds the model, syst
 edit addStroke points=[[100,0],[100,750]] width={"Light":40,"Bold":110} cap=horizontal -- Stem
 ```
 
-Components and a `draw` tool that builds a letter from a skeleton and the font's own measurements come next; the design is in [glyph creation](docs/design/glyph-creation.md).
+- **Components.** `addComponent` places another glyph by reference, offset by `x` and `y` (one value or one per master), scaled, or with a full UFO transform; `useWidth: true` also takes the base's advance width. `moveComponent` and `setComponentTransform` edit one master; `removeComponent` and `decomposeComponents` (nested components included) run in every master. A base that does not exist, or one that would make a loop, is refused. Renaming a glyph updates the components that place it; deleting a glyph other glyphs place is refused until they are decomposed. The canvas, `render`, sidebearings and neighbouring glyphs include components, and `context` lists the components of the glyph in view. Components are read from and written to UFO `<component>` elements with their identifiers (`c1`, `c2` ...).
+
+```sh
+edit [{"op":"createGlyph","args":{"name":"nacute","unicodes":["U+0144"]}},{"op":"addComponent","args":{"base":"n","useWidth":true}},{"op":"addComponent","args":{"base":"acutecomb","x":280}}] -- Build nacute
+```
+
+A `draw` tool that builds a letter from a skeleton and the font's own measurements comes next; the design is in [glyph creation](docs/design/glyph-creation.md).
 
 ## Ink traps and the ink outline
 
@@ -99,7 +105,7 @@ Atlas.stemma/
   .gitignore                  cache/
 ```
 
-- **The UFO stays clean.** Point and contour identifiers are the stable ids (`p1`, `n7`, `h5`); Stemma adds only `com.stemma.*` glyph lib keys: `glyphId`, `category`, `case` and `anatomy` in the default master, and in every master `treatments` (that layer's live treatment stack, so ink traps stay live after a reload) and `nodeTypes` (tangent and G2 nodes, which UFO's smooth flag cannot say) and `com.stemma.masterId` in each UFO's lib. Components, anchors, guidelines, background layers, quadratic curves, axis maps, instances and every lib or fontinfo key Stemma does not model are kept and written back unchanged. A UFO opened without identifiers gets them in point order, so compatible masters match.
+- **The UFO stays clean.** Point, contour and component identifiers are the stable ids (`p1`, `n7`, `h5`, `c2`); Stemma adds only `com.stemma.*` glyph lib keys: `glyphId`, `category`, `case` and `anatomy` in the default master, and in every master `treatments` (that layer's live treatment stack, so ink traps stay live after a reload) and `nodeTypes` (tangent and G2 nodes, which UFO's smooth flag cannot say) and `com.stemma.masterId` in each UFO's lib. Anchors, guidelines, background layers, quadratic curves, axis maps, instances and every lib or fontinfo key Stemma does not model are kept and written back unchanged. A UFO opened without identifiers gets them in point order, so compatible masters match.
 - **Offline first.** Every project's working copy lives in the browser's Origin Private File System, written only by the store worker (`src/store/storeWorker.js`) with `createSyncAccessHandle()`. A save writes each changed file as a temp file and renames it, with `cache/journal.jsonl` recording the batch; an interrupted save is finished or rolled back on the next open. Unchanged files are not rewritten, so git diffs stay small.
 - **In the page.** **Save** (Cmd-S) saves to the browser. **Projects** lists what is saved there. **Open folder** opens a `.stemma` folder, a designspace folder or loose UFOs (a plain UFO folder is copied into a new project). **Open zip** and **Download zip** move a project as one `.stemma.zip`. In Chrome and Edge, **Link folder** (or opening a `.stemma` folder) keeps a folder on disk in sync on every save; a file changed on disk since the last sync is never overwritten and is reported instead.
 - `window.stemma.files.store` exposes the store: `save`, `load`, `list`, `exportZip`, `importZip`, `importFiles`, `syncLinked`.
@@ -134,6 +140,6 @@ The seven design documents behind this prototype are in `docs/design/`, each wit
 
 - L2 treatments other than inkTrap (roundCorner, chamfer, serif) and code mode (`script`) return an error that says so.
 - The ink-outline worker job (`inkOutlineInPool`) exists but `apply` still computes ink outlines on the main thread.
-- The knife `cut` operation, and editing components, anchors and kerning (they are kept when a UFO is opened and saved, not edited or drawn).
+- The knife `cut` operation, and editing anchors and kerning (they are kept when a UFO is opened and saved, not edited or drawn). Components cannot be selected or dragged on the canvas yet; edit them with `edit` steps.
 - In the `.stemma` folder: checkpoints and `objects/`, saved proposals, recipes, the project eval set, JSON Schemas (`$schema`), the full open check, and remembering a linked folder across page reloads (the folder is picked again after a reload). `.glyphs` import and export. Save and open have no CLI command yet.
 - The boolean and curve-fitting interface, and multiple masters beyond the two-master test font. These are decided and come next.

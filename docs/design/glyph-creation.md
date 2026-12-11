@@ -12,7 +12,7 @@ The work lands in four PRs, each usable on its own and each with eval cases that
 
 1. **Glyphs and metrics** (built). Create, delete and rename glyphs and set their unicodes, in every master at once. Set the advance width and the sidebearings. The kernel learns font-level operations, and one edit can create a glyph and draw in it.
 2. **Shapes and strokes** (built). Rectangle, ellipse, and a stroke: a skeleton of lines and curves expanded to a weight, with caps and joins. Numbers can be given per master, so one call draws compatible outlines in every master.
-3. **Components.** A glyph placed in another by reference, with a transform: add, move, remove and decompose. Read from and written to UFO as `<component>`.
+3. **Components** (built). A glyph placed in another by reference, with a transform: add, move, remove and decompose. Read from and written to UFO as `<component>`.
 4. **Draw letter.** `draw K` measures the font (stems, thin strokes, diagonals, x-height, cap height, overshoot, sidebearings), fills a letter skeleton with those numbers and compiles it to L0 steps in every master. A starter set of letters ships; the agent can pass its own skeleton for any other letter.
 
 ## Glyph and metrics operations
@@ -57,7 +57,7 @@ A component is stored on the layer as `{ id, base, transform }`, with the transf
 
 | Operation | Arguments | Masters |
 | --- | --- | --- |
-| addComponent | base, x, y, scale or transform | all |
+| addComponent | base, x, y, scale or transform, useWidth | all |
 | moveComponent | id, dx, dy | local |
 | setComponentTransform | id, transform | local |
 | removeComponent | id | all |
@@ -66,6 +66,8 @@ A component is stored on the layer as `{ id, base, transform }`, with the transf
 - Operations get the font through their context, so `addComponent` refuses a base that does not exist or that would make a loop (a glyph that ends up containing itself).
 - Deleting a glyph that other glyphs use as a component is refused, and the error names those glyphs and says to decompose first. Renaming one updates every component that uses it.
 - The canvas fills components as part of the glyph's ink, under the editable paths; they are not editable as points. Compatibility checks add components: same count and the same bases in every master.
+- `useWidth: true` sets the layer's advance width to the base's, master by master, so a glyph built from n and an accent spaces like n.
+- Adding, removing and decomposing components are all or nothing across masters, like shapes.
 - UFO: `<component>` elements are read into the model and written back with their `identifier`, in place of being kept as raw XML. Anchors stay as they are (kept, not edited); placing marks by anchor is a later step.
 
 ## Draw letter
@@ -84,6 +86,7 @@ The starter set is H I L T E F K V A X Y Z N O and l i v x z k o n h. For any ot
 - **The plan (11 December 2026).** Kim approved building glyph creation in this order: glyph operations, metrics, shapes and strokes, components, then a draw-letter tool that reads the font's own measurements and works across masters.
 - **Font operations share the one registry (11 December 2026).** They are declared like layer operations, with `scope: 'font'`, so `describe`, the CLI, the model's `edit` tool and the vocabulary check see them with no extra code.
 - **A step with no glyph runs on the glyph its edit created (11 December 2026)**, so one edit can create a glyph and draw in it.
+- **A component takes its base's width only when asked (11 December 2026)**, with `useWidth: true`. Glyphs' automatic alignment of the first component could not be checked from the build session, so Stemma does not copy it silently.
 - **Shapes are all or nothing across masters (11 December 2026).** Other structural operations skip a master where they fail, with a warning; a shape that skipped a master would leave the masters incompatible, so it fails instead.
 
 ## Open questions for Kim

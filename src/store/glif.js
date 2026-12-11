@@ -5,11 +5,12 @@
 //   <point type="line|curve|qcurve"> node; nodeType from smooth="yes" or the com.stemma.nodeTypes lib map
 //   <point> with no type (offcurve)   handle
 //   type="move"                       first node of an open path
+//   <component base identifier="c3">  Component { id: 'c3', base, transform: [xScale, xyScale, yxScale, yScale, xOffset, yOffset] }
 // Point and contour identifiers are the Bezier spec's stable ids (n7, h5, p1).
 // A glif read without them, or with ids from another tool, gets new ones in
 // point order, so compatible masters get matching ids.
 //
-// Anything the model does not hold yet (components, anchors, guidelines,
+// Anything the model does not hold yet (anchors, guidelines,
 // image, note, unknown lib keys) is kept as source text or plain data on the
 // layer and written back unchanged.
 
@@ -29,7 +30,9 @@ export const LIB = {
 const GLYPH_KEYS = { [LIB.glyphId]: 'id', [LIB.anatomy]: 'anatomy', [LIB.category]: 'category', [LIB.subCategory]: 'subCategory', [LIB.case]: 'case' };
 
 const NODE_TYPES = new Set(['move', 'line', 'curve', 'qcurve']);
-const ID_RE = { node: /^n(\d+)$/, handle: /^h(\d+)$/, path: /^p(\d+)$/ };
+const ID_RE = { node: /^n(\d+)$/, handle: /^h(\d+)$/, path: /^p(\d+)$/, component: /^c(\d+)$/ };
+const TRANSFORM_KEYS = ['xScale', 'xyScale', 'yxScale', 'yScale', 'xOffset', 'yOffset'];
+const TRANSFORM_DEFAULTS = [1, 0, 0, 1, 0, 0];
 
 /**
  * Parse a .glif. Returns { name, unicodes, glyphFields, layer } where glyphFields
@@ -76,6 +79,16 @@ export function readGlif(text, masterId) {
   };
   const outline = firstElement(root, 'outline');
   for (const el of outline ? elements(outline) : []) {
+    if (el.name === 'component') {
+      const comp = {
+        id: claim(el.attrs.identifier, 'component'),
+        base: el.attrs.base,
+        transform: TRANSFORM_KEYS.map((k, i) => (el.attrs[k] != null ? Number(el.attrs[k]) : TRANSFORM_DEFAULTS[i])),
+      };
+      if (!comp.id) pending.push([comp, 'c']);
+      (layer.components ??= []).push(comp);
+      continue;
+    }
     if (el.name !== 'contour') { extra.outline.push(sourceOf(text, el)); continue; }
     const pts = elements(el, 'point');
     const path = { id: claim(el.attrs.identifier, 'path'), closed: !(pts[0]?.attrs.type === 'move'), points: [] };
@@ -138,6 +151,12 @@ export function writeGlif(glyph, layer, { isDefault = true } = {}) {
       contours.push(`\t\t\t<point${attrString({ x: formatNumber(p.x), y: formatNumber(p.y), type, smooth, name: p.name, identifier: p.id })}/>`);
     });
     contours.push('\t\t</contour>');
+  }
+  for (const c of layer.components ?? []) {
+    const attrs = { base: c.base };
+    TRANSFORM_KEYS.forEach((k, i) => { if (c.transform[i] !== TRANSFORM_DEFAULTS[i]) attrs[k] = formatNumber(c.transform[i]); });
+    attrs.identifier = c.id;
+    contours.push(`\t\t<component${attrString(attrs)}/>`);
   }
   const outlineExtra = layer.ufoExtra?.outline ?? [];
   if (contours.length || outlineExtra.length) out.push('\t<outline>', ...contours, ...outlineExtra.map((r) => '\t\t' + r), '\t</outline>');
