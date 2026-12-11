@@ -6,7 +6,7 @@
 // Workers, a node drag and a handle drag commit one step each, the All
 // masters toggle moves a node in every master, agent edits apply directly
 // while proposals wait for Accept, and a
-// 500-node glyph renders and previews a drag inside the 4 ms frame budget.
+// 500-node glyph previews a drag and pans inside the 4 ms frame budget.
 
 const { chromium } = require('playwright');
 
@@ -85,20 +85,34 @@ const { chromium } = require('playwright');
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
     const g = s.font.glyphs.bench;
     const nodeIds = layers[s.state.master].paths[0].points.filter((p) => p.kind === 'node').slice(0, 20).map((p) => p.id);
-    const times = [];
-    for (let i = 0; i < 30; i++) {
+    const nextFrame = () => new Promise((res) => requestAnimationFrame(res));
+    const median = (a) => { const b = [...a].sort((x, y) => x - y); return b[b.length >> 1]; };
+    // Drag preview: 20 of 500 nodes move each frame.
+    stemma.frames.length = 0;
+    const totals = [];
+    for (let i = 0; i < 40; i++) {
       const t0 = performance.now();
       const r = runOnGlyph(s.registry, g, s.state.master, { op: 'moveNodes', args: { ids: nodeIds, dx: i, dy: 0 } });
       s.canvas.preview(r.glyph);
-      await new Promise((res) => requestAnimationFrame(res));
-      times.push({ op: 0, total: performance.now() - t0 });
+      await nextFrame();
+      totals.push(performance.now() - t0);
     }
-    const status = document.getElementById('status').textContent;
+    const drag = stemma.frames.slice(5);
+    // Pan: no model change.
+    stemma.frames.length = 0;
+    for (let i = 0; i < 30; i++) { stemma.view.pan(1, 0); s.canvas.preview(null); await nextFrame(); }
+    const pan = stemma.frames.slice(5);
     s.canvas.preview(null);
-    return { nodes: N, renderStatus: status.match(/render ([\d.]+) ms/)?.[1] };
+    return {
+      nodes: N,
+      dragRender: median(drag.map((f) => f.ms)), dragWrites: median(drag.map((f) => f.writes)), dragTotal: median(totals.slice(5)),
+      panRender: median(pan.map((f) => f.ms)), panWrites: median(pan.map((f) => f.writes)),
+    };
   });
-  console.log(`500-node glyph: last render ${bench.renderStatus} ms (budget 4 ms)`);
-  if (Number(bench.renderStatus) > 4) console.warn('WARN render above the 4 ms budget on this machine');
+  console.log(`500-node glyph, drag preview of 20 nodes: render median ${bench.dragRender.toFixed(2)} ms, ${bench.dragWrites} DOM writes, op + render + frame ${bench.dragTotal.toFixed(1)} ms (budget 4 ms for render)`);
+  console.log(`500-node glyph, pan: render median ${bench.panRender.toFixed(2)} ms, ${bench.panWrites} DOM writes`);
+  if (bench.dragRender > 4) fail(`drag render ${bench.dragRender.toFixed(2)} ms is over the 4 ms budget`);
+  if (bench.panRender > 4) fail(`pan render ${bench.panRender.toFixed(2)} ms is over the 4 ms budget`);
 
   if (errors.length) fail(`page errors: ${errors.join(' | ')}`);
   await browser.close();
