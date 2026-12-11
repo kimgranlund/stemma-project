@@ -57,7 +57,8 @@ export function mountFileControls({ session, el, onStatus = () => {}, onOpened =
     sessionId ??= crypto.randomUUID().slice(0, 8);
     status('Saving…');
     try {
-      const r = await store.save({ font: session.font, history: pending.map((p) => p.line), sessionId });
+      const r = await store.save({ font: session.font, history: pending.map((p) => p.line), sessionId, unknownWords: session.words.toJSON(), unknownWordsBase: session.words.base() });
+      session.words.markSaved(r.unknownWords);
       for (const p of pending) savedEntries.add(p.entry);
       session.setProject({ ...(session.font.project ?? {}), dir: r.root, manifest: r.manifest });
       dirtyRev = session.font.rev;
@@ -72,9 +73,9 @@ export function mountFileControls({ session, el, onStatus = () => {}, onOpened =
     } catch (err) { status(`Save failed: ${err.message}`); }
   }
 
-  function opened({ font, report, projectId: id }, how) {
+  function opened({ font, report, unknownWords = null, projectId: id }, how) {
     ensureGlyphIds(font);
-    session.loadFont(font);
+    session.loadFont(font, { unknownWords });
     dirtyRev = font.rev;
     const notes = [];
     if (report.recovered) notes.push(`an interrupted save was ${report.recovered}`);

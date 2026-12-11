@@ -1,0 +1,143 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { loadAgentCases, checkCases, runReference, scoreCase, summarize, costOf } from '../evals/agent-run.mjs';
+import { runCall } from '../evals/run.mjs';
+import { createSampleFont } from '../src/data/sampleFont.js';
+import { createSession } from '../src/agent/session.js';
+import { runCommand } from '../src/agent/cli.js';
+import { createWordQueue, mergeQueues } from '../src/vocab/queue.js';
+import { vocab } from '../src/vocab/index.js';
+import { createMemoryFS } from '../src/store/fs.js';
+import { saveProject, loadProject } from '../src/store/project.js';
+import { masterById } from '../src/core/model.js';
+
+const cases = loadAgentCases();
+const byId = Object.fromEntries(cases.map((c) => [c.id, c]));
+
+test('the agent request set is well formed, in plain words, and about 50 cases', () => {
+  assert.deepEqual(checkCases(cases), []);
+  assert.ok(cases.length >= 50, `${cases.length} cases`);
+  assert.ok(new Set(cases.map((c) => c.category)).size >= 10);
+});
+
+test('the shape check refuses ids, selector syntax and assertions on call text', () => {
+  const bad = { id: 'x', category: 'node', turns: ['move n7 up'], touches: [], calls: [], expect: [{ result: 'count', equals: 1 }] };
+  const problems = checkCases([bad]);
+  assert.ok(problems.some((p) => /id or selector/.test(p)));
+  assert.ok(problems.some((p) => /something other than the font/.test(p)));
+});
+
+test('every reference solution passes and no case passes on the untouched font', async () => {
+  const results = await runReference(cases);
+  assert.deepEqual(results.filter((r) => !r.pass).map((r) => `${r.id}: ${r.failures.join('; ')}`), []);
+});
+
+/** Score a case after some plausible but wrong calls. */
+async function scoreWrong(c, calls) {
+  const session = createSession({ font: createSampleFont(), glyph: c.glyph ?? 'n' });
+  if (c.master) session.canvas.setMaster(masterById(session.font, c.master).id);
+  for (const line of c.setup ?? []) await runCall(session, line);
+  if (c.selection) session.canvas.setSelection(c.selection);
+  const startFont = session.font;
+  for (const line of calls) { try { await runCall(session, line); } catch { /* a wrong call may fail */ } }
+  return scoreCase(c, { session, startFont, reply: '' });
+}
+
+test('plausible wrong edits fail their cases', async () => {
+  // Moved in both masters when the request said one.
+  assert.match((await scoreWrong(byId['node-raise-inner-arch'], ['edit moveNodes ids=n7 dx=0 dy=10 --all-masters'])).join(), /changed outside the request: n\/Bold/);
+  // Right amount, wrong point.
+  assert.ok((await scoreWrong(byId['node-raise-inner-arch'], ['edit moveNodes ids=n16 dx=0 dy=10'])).length);
+  // Guessed a meaning for an unknown word instead of asking.
+  assert.match((await scoreWrong(byId['unknown-spur'], ['edit moveNodes ids=n20 dx=0 dy=10'])).join(), /changed outside|not in the unknown-word queue/);
+  // Width set in the wrong master.
+  assert.ok((await scoreWrong(byId['metrics-width'], ['edit [{"op":"setWidth","master":"Bold","args":{"width":620}}]'])).length);
+  // Over-editing: the right change plus another glyph.
+  assert.match((await scoreWrong(byId['glyph-add-H'], ['edit createGlyph char=H', 'edit createGlyph char=K'])).join(), /K was added/);
+  // A proposal left open is not a removed overlap.
+  assert.ok((await scoreWrong(byId['treat-remove-overlap'], ['edit removeOverlap'])).length);
+  // A read-only question answered with the wrong number.
+  assert.match((await scoreWrong(byId['read-outside-corners'], [])).join(), /reply/);
+});
+
+test('summaries count infra errors apart and price tokens', () => {
+  const recs = [
+    { id: 'a', category: 'node', pass: true, infra: false, asked: false, calls: 2, toolErrors: 0, modelCalls: 2, usage: { input_tokens: 1000, output_tokens: 500 }, ms: 4000 },
+    { id: 'b', category: 'vague', pass: false, infra: false, asked: true, calls: 1, toolErrors: 1, modelCalls: 3, usage: {}, ms: 8000 },
+    { id: 'c', category: 'node', pass: false, infra: true, asked: null, calls: 0, toolErrors: 0, modelCalls: 0, usage: {}, ms: 0 },
+  ];
+  const s = summarize(recs, [{ id: 'a' }, { id: 'b', shouldAsk: true }, { id: 'c' }]);
+  assert.equal(s.scored, 2);
+  assert.equal(s.infraErrors, 1);
+  assert.equal(s.passed, 1);
+  assert.equal(s.askedWhenVague, '1/1');
+  assert.deepEqual(s.byCategory, { node: [1, 1], vague: [0, 1] });
+  assert.equal(costOf({ input_tokens: 1e6, output_tokens: 1e6, cache_read_input_tokens: 1e6, cache_creation_input_tokens: 1e6 }), 4 + 20 + 0.2 + 5);
+});
+
+// ---------------------------------------------------------------- the unknown-word queue
+
+test('the queue keeps only words from the current request, counts repeats and keeps the request', () => {
+  const q = createWordQueue(null, { now: () => '2026-12-11T00:00:00Z' });
+  q.note('Make the spur on the n a bit longer');
+  assert.equal(q.add('spur', { source: 'describe' }).count, 1);
+  assert.equal(q.add('Spur').count, 2);
+  assert.equal(q.add('makeItNicer'), null, 'a word the model made up is not the designer\'s');
+  assert.deepEqual(q.get('spur').requests, ['Make the spur on the n a bit longer']);
+  q.note(null);
+  assert.ok(q.add('wobble'), 'with no request (the CLI), any word is queued');
+  assert.deepEqual(q.toJSON().words.map((w) => w.term), ['spur', 'wobble']);
+});
+
+test('a word the vocabulary learned is marked resolved on load', () => {
+  const q = createWordQueue({ words: [{ term: 'arch', count: 2 }, { term: 'spur', count: 1 }] }, { vocab });
+  assert.equal(q.get('arch').status, 'resolved');
+  assert.equal(q.get('arch').concept, 'shoulder');
+  assert.deepEqual(q.open().map((e) => e.term), ['spur']);
+});
+
+test('the session queues unknown words from describe, find and apply, with the request', async () => {
+  const s = createSession({ font: createSampleFont(), glyph: 'n' });
+  s.words.note('Lengthen the spur and add a beak, and give it some flare');
+  await assert.rejects(async () => s.tools.describe('spur'));
+  await assert.rejects(async () => s.tools.find('n / Light >> beak'));
+  await assert.rejects(async () => s.tools.find('n / Light >> corner[flare]'));
+  await assert.rejects(async () => s.tools.apply('makeItNice'));
+  assert.deepEqual(s.words.open().map((e) => e.term).sort(), ['beak', 'flare', 'spur']);
+  assert.deepEqual(s.words.get('beak').sources, ['find']);
+  s.words.note(null);
+  assert.deepEqual((await runCommand(s, 'words')).words.map((w) => w.term).sort(), ['beak', 'flare', 'spur']);
+});
+
+test('the queue is kept in .stemma/vocab/unknown.json and survives into the next session', async () => {
+  const fs = createMemoryFS();
+  const s1 = createSession({ font: createSampleFont(), glyph: 'n' });
+  s1.words.note('Make the spur longer');
+  await assert.rejects(async () => s1.tools.describe('spur'));
+  const r = await saveProject(fs, s1.font, { unknownWords: s1.words.toJSON(), unknownWordsBase: s1.words.base(), now: Date.UTC(2026, 11, 11) });
+  assert.ok(r.written.includes(`${r.root}/vocab/unknown.json`));
+  s1.words.markSaved(r.unknownWords);
+
+  const { font, unknownWords } = await loadProject(fs);
+  const s2 = createSession({ font, glyph: 'n', unknownWords });
+  assert.equal(s2.words.get('spur').count, 1);
+  assert.deepEqual(s2.words.get('spur').requests, ['Make the spur longer']);
+
+  // Another session asks again; saving adds its count to the file's, once.
+  s2.words.note('What is a spur?');
+  await assert.rejects(async () => s2.tools.describe('spur'));
+  const font2 = { ...s2.font, project: { ...font.project } };
+  const r2 = await saveProject(fs, font2, { unknownWords: s2.words.toJSON(), unknownWordsBase: s2.words.base() });
+  s2.words.markSaved(r2.unknownWords);
+  const r3 = await saveProject(fs, font2, { unknownWords: s2.words.toJSON(), unknownWordsBase: s2.words.base() });
+  assert.equal(r3.unknownWords.words[0].count, 2, 'a second save does not count again');
+  assert.equal((await loadProject(fs)).unknownWords.words[0].requests.length, 2);
+});
+
+test('saving merges with words another tab saved meanwhile', () => {
+  const base = { words: [{ term: 'spur', count: 1, lastSeen: '2026-12-10' }] };
+  const disk = { words: [{ term: 'spur', count: 3, lastSeen: '2026-12-11' }, { term: 'beak', count: 1 }] };
+  const mine = { words: [{ term: 'spur', count: 2, lastSeen: '2026-12-11T01' }, { term: 'flare', count: 1 }] };
+  const m = mergeQueues(disk, mine, base);
+  assert.deepEqual(m.words.map((w) => [w.term, w.count]), [['beak', 1], ['flare', 1], ['spur', 4]]);
+});

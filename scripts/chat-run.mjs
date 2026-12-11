@@ -52,7 +52,7 @@ try {
         turn.events.push(e.type === 'tool' ? { type: 'tool', name: e.name, cli: e.cli, isError: e.isError } : e);
         if (e.type === 'step') console.log(`  · ${e.label.replace(/\s+/g, ' ').slice(0, 160)}`);
         else if (e.type === 'tool') console.log(`  ${e.isError ? '✗' : '→'} ${e.cli ?? `${e.name} ${JSON.stringify(e.input)}`}`);
-        else if (e.type !== 'complete') console.log(`  [${e.type}] ${e.message ?? ''}`);
+        else if (e.type !== 'complete' && e.type !== 'usage') console.log(`  [${e.type}] ${e.message ?? ''}`);
       },
     });
     turn.ok = await chat.send(text);

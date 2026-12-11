@@ -34,8 +34,8 @@ export function createProjectStore(rootFS) {
       if (await exists(id)) await trash(id);
       const fs = projectFS(id);
       for (const [p, d] of tree) await fs.write(p, d);
-      const { font, report } = await loadProject(fs);
-      return { projectId: id, font, report };
+      const { font, report, unknownWords } = await loadProject(fs);
+      return { projectId: id, font, report, unknownWords };
     }
     if (!findSources(paths)) throw new Error('No stemma.json, designspace or UFO found.');
     // Plain UFO sources: copy the sources folder into Name.stemma/sources/ as it is (so
@@ -79,14 +79,14 @@ export function createProjectStore(rootFS) {
     },
 
     /** Save a font. A font with no project id becomes a new project. */
-    async save({ font, history = [], sessionId = null }) {
+    async save({ font, history = [], sessionId = null, unknownWords = null, unknownWordsBase = null }) {
       let id = font.project?.manifest?.id;
       if (!id) {
         id = ulid();
         font = { ...font, project: { ...(font.project ?? {}), dir: null, manifest: { ...(font.project?.manifest ?? {}), id } } };
       }
-      const r = await saveProject(projectFS(id), font, { history, sessionId });
-      return { projectId: id, root: r.root, written: r.written, removed: r.removed, unchanged: r.unchanged, manifest: r.manifest, glyphIds: r.glyphIds };
+      const r = await saveProject(projectFS(id), font, { history, sessionId, unknownWords, unknownWordsBase });
+      return { projectId: id, root: r.root, written: r.written, removed: r.removed, unchanged: r.unchanged, manifest: r.manifest, glyphIds: r.glyphIds, unknownWords: r.unknownWords };
     },
 
     async load({ projectId }) {

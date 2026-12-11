@@ -16,9 +16,11 @@ import { segmentsOf, segmentCubic, segIdFor, masterById, settingsOf } from '../c
 import { cubicInflections } from '../core/geometry.js';
 
 export class SelectorError extends Error {
-  constructor(message, hint) {
+  constructor(message, hint, { unknownWord = null } = {}) {
     super(hint ? `${message}\n${hint}` : message);
     this.name = 'SelectorError';
+    // The designer's word the vocabulary did not know, for the unknown-word queue.
+    if (unknownWord) this.unknownWord = unknownWord;
   }
 }
 
@@ -124,7 +126,7 @@ function resolveBareWord(word, element) {
     return { prop: 'type', op: '=', value: w };
   }
   const id = vocab.resolve(word, { log: false, expect: BARE_SCHEMES });
-  if (!id) throw new SelectorError(`Unknown word "${word}" in a predicate.`, 'Try [concave], [convex], [smooth], [corner], [outer], [counter] or a comparison such as [turnAngle>=80].');
+  if (!id) throw new SelectorError(`Unknown word "${word}" in a predicate.`, 'Try [concave], [convex], [smooth], [corner], [outer], [counter] or a comparison such as [turnAngle>=80].', { unknownWord: word });
   const c = vocab.get(id);
   if (id === 'concaveCorner') return { prop: 'side', op: '=', value: 'concave' };
   if (id === 'convexCorner') return { prop: 'side', op: '=', value: 'convex' };
@@ -171,7 +173,7 @@ function resolveElement(word) {
     const { element, preds } = elementFor(head.id, head.text);
     return { element, preds: [...terms.slice(0, -1).map((t) => resolveBareWord(t.text, element)), ...preds] };
   }
-  throw new SelectorError(`Unknown element "${word}".`, `Elements: ${Object.keys(ELEMENTS).join(', ')}, a kind of corner such as "inside corner", or an anatomy part such as bowl.`);
+  throw new SelectorError(`Unknown element "${word}".`, `Elements: ${Object.keys(ELEMENTS).join(', ')}, a kind of corner such as "inside corner", or an anatomy part such as bowl.`, { unknownWord: word });
 }
 
 function parseElementExpr(text) {

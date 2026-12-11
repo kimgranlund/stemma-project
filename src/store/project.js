@@ -8,6 +8,7 @@
 //     settings/font.json, agent.json, treatments.json
 //     history/index.jsonl         one line per change, kept
 //     history/sessions/*.jsonl    full detail per session, dropped after keepSessionsDays
+//     vocab/unknown.json          words the vocabulary did not know, with their requests
 //     cache/                      disposable; holds the save journal; never zipped or committed
 //     .gitignore
 //
@@ -21,6 +22,7 @@
 // next open.
 
 import { readSources, writeSources } from './ufo.js';
+import { mergeQueues } from '../vocab/queue.js';
 import { settingsOf } from '../core/model.js';
 import { join, dirname, basename, normalize, relative, safeName, toText, toBytes, ulid } from './paths.js';
 
@@ -58,13 +60,14 @@ export function findSources(paths) {
 /**
  * Open a project from an fs. Works on a .stemma folder, or on a folder that
  * only holds a designspace or UFOs (which then becomes a new project on save).
- * Returns { font, report } with report = { assignedIds, recovered, problems, readOnly, imported }.
+ * Returns { font, report, unknownWords } with report = { assignedIds, recovered, problems, readOnly, imported };
+ * unknownWords is vocab/unknown.json ({ version, words }) or null.
  */
 export async function loadProject(fs) {
   const paths = await fs.list();
   const root = findProjectRoot(paths);
   const report = { assignedIds: 0, recovered: null, problems: [], readOnly: false, imported: root == null };
-  let manifest = null, dsPath;
+  let manifest = null, dsPath, unknownWords = null;
 
   if (root != null) {
     report.recovered = await recoverJournal(fs, root);
@@ -99,6 +102,7 @@ export async function loadProject(fs) {
     const read = async (p) => { const t = toText(await fs.read(join(root, p))); return t == null ? undefined : JSON.parse(t); };
     const treatmentDefaults = (await read('settings/treatments.json')) ?? {};
     font.settings = { font: { ...((await read('settings/font.json')) ?? {}), ...(Object.keys(treatmentDefaults).length ? { treatments: treatmentDefaults } : {}) }, agent: (await read('settings/agent.json')) ?? {} };
+    unknownWords = (await read('vocab/unknown.json')) ?? null;
     font.project = { dir: root, manifest, readOnly: report.readOnly };
     if (!manifest.name) font.project.manifest = { ...manifest, name: font.familyName };
   } else {
@@ -111,7 +115,7 @@ export async function loadProject(fs) {
     ensureGlyphIds(font);
     report.problems.push({ problem: `${missing} glyph${missing === 1 ? '' : 's'} had no Stemma glyph id`, fix: 'Ids were assigned and are written on the next save.' });
   }
-  return { font, report };
+  return { font, report, unknownWords };
 }
 
 /** Give every glyph a stable id (a ULID). Mutates and returns the font; returns the number assigned. */
@@ -127,9 +131,12 @@ export function ensureGlyphIds(font) {
  * Save a font as a .stemma project into fs.
  * opts.history: entries to append, [{ why, glyphs: [name], masters: [id], outcome, steps? }]
  * opts.sessionId: groups the detail lines in one session file
+ * opts.unknownWords: the session's unknown-word queue (queue.toJSON()); merged with vocab/unknown.json on disk
+ * opts.unknownWordsBase: the queue as last read or saved (queue.base()), so counts already on disk aren't added twice
+ * The result's unknownWords is the merged queue as written (pass it to queue.markSaved).
  * Returns { root, written: [path], unchanged, removed: [path], manifest }.
  */
-export async function saveProject(fs, font, { history = [], sessionId = null, now = Date.now() } = {}) {
+export async function saveProject(fs, font, { history = [], sessionId = null, unknownWords = null, unknownWordsBase = null, now = Date.now() } = {}) {
   if (font.project?.readOnly) throw new Error('This project was made by a newer Stemma and is open read-only.');
   const existing = new Set(await fs.list());
   const root = font.project?.dir ?? `${safeName(font.familyName, 'Untitled')}.stemma`;
@@ -167,6 +174,14 @@ export async function saveProject(fs, font, { history = [], sessionId = null, no
   files.set(join(root, 'settings/font.json'), json(fontSettings));
   files.set(join(root, 'settings/agent.json'), json({ ...settings.agent, autoAccept: settings.agent.autoAccept ?? [] }));
   files.set(join(root, 'settings/treatments.json'), json(treatmentDefaults ?? {}));
+  // The unknown-word queue: merged with the file on disk, so another tab's words and counts survive.
+  let mergedWords = null;
+  if (unknownWords?.words?.length || existing.has(join(root, 'vocab/unknown.json'))) {
+    const qPath = join(root, 'vocab/unknown.json');
+    const disk = existing.has(qPath) ? JSON.parse(toText(await fs.read(qPath))) : null;
+    mergedWords = mergeQueues(disk, unknownWords, unknownWordsBase);
+    if (mergedWords.words.length) files.set(qPath, json(mergedWords));
+  }
   if (!existing.has(join(root, '.gitignore'))) files.set(join(root, '.gitignore'), manifest.history.commit ? 'cache/\n' : 'cache/\nhistory/\nobjects/\n');
 
   // History: one index line per change, full detail in the session file.
@@ -209,7 +224,7 @@ export async function saveProject(fs, font, { history = [], sessionId = null, no
     changes.set(p, bytes);
   }
   await writeBatch(fs, root, changes, removals);
-  return { root, written: [...changes.keys()], unchanged, removed: removals, manifest, glyphIds: Object.fromEntries(Object.values(font.glyphs).map((g) => [g.name, g.id])) };
+  return { root, written: [...changes.keys()], unchanged, removed: removals, manifest, unknownWords: mergedWords, glyphIds: Object.fromEntries(Object.values(font.glyphs).map((g) => [g.name, g.id])) };
 }
 
 const sameBytes = (a, b) => a && a.length === b.length && a.every((v, i) => v === b[i]);

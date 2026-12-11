@@ -35,6 +35,8 @@ async function runCall(session, call) {
   return JSON.parse(r.content);
 }
 
+export { locate, runCall };
+
 export function loadCases(file = here('./geometric.json')) {
   return JSON.parse(readFileSync(file, 'utf8')).cases;
 }
@@ -54,9 +56,21 @@ function locate(font, address) {
 }
 
 const close = (a, b, tol) => Math.abs(a - b) <= tol;
+/** A layer without its id counter: an edit that was undone leaves seq raised but the outline the same. */
+const stripSeq = (l) => { if (!l) return l; const { seq, ...rest } = l; return rest; };
 
-function assertOne(a, ctx) {
+/**
+ * Check one assertion; null when it holds, else a sentence saying what is wrong.
+ * ctx: { font, last, error, startFont, session, reply }. Shared with evals/agent-run.mjs,
+ * which scores the live agent on the font-state assertions only.
+ */
+export function assertOne(a, ctx) {
   const { font, last, error, startFont, session } = ctx;
+  if ('anyOf' in a) {
+    // Two valid readings of one request: passes when every assertion of some group holds.
+    const groups = a.anyOf.map((g) => [g].flat().map((x) => assertOne(x, ctx)).filter(Boolean));
+    return groups.some((g) => !g.length) ? null : `none of the readings holds: ${groups.map((g) => g.join('; ')).join(' | ')}`;
+  }
   const tol = a.tolerance ?? 0.5;
   if ('error' in a) {
     if (!error) return `expected an error matching /${a.error}/, but the calls succeeded`;
@@ -80,7 +94,69 @@ function assertOne(a, ctx) {
     if ('y' in a && !close(p.y, a.y, tol)) return `${a.point}.y is ${p.y}, expected ${a.y}`;
     if ('type' in a && p.nodeType !== a.type) return `${a.point} is ${p.nodeType}, expected ${a.type}`;
     if ('integer' in a && !(Number.isInteger(p.x) && Number.isInteger(p.y))) return `${a.point} is not on whole units (${p.x}, ${p.y})`;
+    for (const k of ['x', 'y']) {
+      // A range, for a request with no number ("a little to the right").
+      if (`${k}AtLeast` in a && !(p[k] >= a[`${k}AtLeast`])) return `${a.point}.${k} is ${p[k]}, expected at least ${a[`${k}AtLeast`]}`;
+      if (`${k}AtMost` in a && !(p[k] <= a[`${k}AtMost`])) return `${a.point}.${k} is ${p[k]}, expected at most ${a[`${k}AtMost`]}`;
+    }
     return null;
+  }
+  if ('nodeNear' in a) {
+    // A node the edit created, found by position: new ids depend on the order of the agent's calls.
+    const { layer } = locate(font, a.nodeNear + '/');
+    const nodes = layer.paths.flatMap((p) => p.points.filter((q) => q.kind === 'node'));
+    const hit = nodes.find((q) => close(q.x, a.x, tol) && close(q.y, a.y, tol) && (!a.type || q.nodeType === a.type));
+    return hit ? null : `${a.nodeNear} has no ${a.type ? a.type + ' ' : ''}node within ${tol} of (${a.x}, ${a.y})`;
+  }
+  if ('same' in a) {
+    // Two points share a coordinate: { same: ['n/Light/n10', 'n/Light/n13'], axis: 'y' }.
+    const [p, q] = a.same.map((addr) => { const { layer, id } = locate(font, addr); return findPoint(layer, id)?.point; });
+    if (!p || !q) return `${a.same.join(' or ')} does not exist`;
+    return close(p[a.axis], q[a.axis], tol) ? null : `${a.same[0]}.${a.axis} is ${p[a.axis]} and ${a.same[1]}.${a.axis} is ${q[a.axis]}`;
+  }
+  if ('handleCount' in a) {
+    const { layer } = locate(font, a.handleCount + '/');
+    const n = layer.paths.reduce((k, p) => k + p.points.filter((q) => q.kind === 'handle').length, 0);
+    return n === a.equals ? null : `${a.handleCount} has ${n} handles, expected ${a.equals}`;
+  }
+  if ('treatment' in a) {
+    // Live treatments on a layer: { treatment: 'n/Light', type: 'inkTrap', count, target, params: { depth } }
+    const { layer } = locate(font, a.treatment + '/');
+    const list = (layer.treatments ?? []).filter((t) => !a.type || t.type === a.type);
+    if ('count' in a && list.length !== a.count) return `${a.treatment} has ${list.length} ${a.type ?? ''} treatments, expected ${a.count}`;
+    const tgt = (t) => (typeof t.target === 'string' ? t.target : t.target?.node ?? JSON.stringify(t.target)).split('/').at(-1);
+    if ('target' in a && !list.some((t) => tgt(t) === a.target)) return `${a.treatment}: no ${a.type ?? ''} treatment on ${a.target} (targets: ${list.map(tgt).join(', ') || 'none'})`;
+    if ('params' in a) {
+      const bad = list.filter((t) => Object.entries(a.params).some(([k, v]) => JSON.stringify(t.params?.[k]) !== JSON.stringify(v)));
+      if (!list.length || bad.length) return `${a.treatment}: params ${JSON.stringify(list.map((t) => t.params))}, expected ${JSON.stringify(a.params)}`;
+    }
+    return null;
+  }
+  if ('queued' in a) {
+    const e = session.words?.get(a.queued);
+    return e && e.status === 'open' ? null : `"${a.queued}" is not in the unknown-word queue (${session.words?.open().map((x) => x.term).join(', ') || 'empty'})`;
+  }
+  if ('onlyChanged' in a) {
+    // Everything the request did not name is identical to the start: catches over-editing.
+    // Entries are a glyph ('K') or a glyph in one master ('n/Light').
+    const allowed = new Set(a.onlyChanged);
+    const bad = [];
+    const names = new Set([...Object.keys(startFont.glyphs), ...Object.keys(font.glyphs)]);
+    for (const name of names) {
+      if (allowed.has(name)) continue;
+      const g0 = startFont.glyphs[name], g1 = font.glyphs[name];
+      if (!g0 || !g1) { bad.push(`${name} ${g1 ? 'was added' : 'was removed'}`); continue; }
+      const { layers: l0, ...meta0 } = g0, { layers: l1, ...meta1 } = g1;
+      if (JSON.stringify(meta0) !== JSON.stringify(meta1)) bad.push(`${name} (glyph info)`);
+      for (const m of font.masters) {
+        if (allowed.has(`${name}/${m.name}`)) continue;
+        if (JSON.stringify(stripSeq(l0[m.id])) !== JSON.stringify(stripSeq(l1[m.id]))) bad.push(`${name}/${m.name}`);
+      }
+    }
+    return bad.length ? `changed outside the request: ${bad.join(', ')}` : null;
+  }
+  if ('reply' in a) {
+    return new RegExp(a.reply, 'i').test(ctx.reply ?? '') ? null : `the reply does not match /${a.reply}/`;
   }
   if ('measure' in a) {
     const { layer, id } = locate(font, a.at);
@@ -88,13 +164,14 @@ function assertOne(a, ctx) {
     if ('equals' in a && v !== a.equals) return `${a.measure}(${a.at}) is ${v}, expected ${a.equals}`;
     // Segment measures such as tension give one value per handle; each must match.
     if ('approx' in a && ![v].flat().every((x) => close(x, a.approx, a.tolerance ?? 1))) return `${a.measure}(${a.at}) is ${v}, expected about ${a.approx}`;
-    if ('atLeast' in a && !(v >= a.atLeast)) return `${a.measure}(${a.at}) is ${v}, expected at least ${a.atLeast}`;
-    if ('atMost' in a && !(v <= a.atMost)) return `${a.measure}(${a.at}) is ${v}, expected at most ${a.atMost}`;
+    if ('atLeast' in a && ![v].flat().every((x) => x >= a.atLeast)) return `${a.measure}(${a.at}) is ${v}, expected at least ${a.atLeast}`;
+    if ('atMost' in a && ![v].flat().every((x) => x <= a.atMost)) return `${a.measure}(${a.at}) is ${v}, expected at most ${a.atMost}`;
     return null;
   }
   if ('nodeCount' in a) {
     const { layer } = locate(font, a.nodeCount + '/');
     const n = layer.paths.reduce((k, p) => k + p.points.filter((q) => q.kind === 'node').length, 0);
+    if ('atLeast' in a) return n >= a.atLeast ? null : `${a.nodeCount} has ${n} nodes, expected at least ${a.atLeast}`;
     return n === a.equals ? null : `${a.nodeCount} has ${n} nodes, expected ${a.equals}`;
   }
   if ('pathCount' in a) {

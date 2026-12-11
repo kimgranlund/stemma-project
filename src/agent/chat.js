@@ -6,7 +6,8 @@
 //   const chat = createChat({ session, onEvent });
 //   await chat.send('add a point in the middle of the shoulder');
 //
-// Page events (onEvent): { type: 'step' | 'delta' | 'tool' | 'refusal' | 'complete' | 'error', ... }.
+// Page events (onEvent): { type: 'step' | 'delta' | 'tool' | 'usage' | 'refusal' | 'complete' | 'error', ... }.
+// 'usage' comes once per model call: { model, stopReason, usage }.
 // The history is append-only and changes only when a turn completes: a turn that
 // fails, is refused or is stopped keeps nothing, so the next request is the last
 // good history plus the new message. Edits the tools already made stay in the
@@ -85,6 +86,8 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
       }
     }
     if (turn.stopReason === null) throw new StreamError('The answer ended before it was complete.');
+    // Every model call reports its own usage, so a turn's cost is the sum of its rounds, not the last one.
+    emit({ type: 'usage', model: turn.message.model ?? null, stopReason: turn.stopReason, usage: numbers(turn.usage) });
     return turn;
   }
 
@@ -106,6 +109,8 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
     if (chat.busy) throw new Error('The agent is still answering. Wait for it, or stop it.');
     chat.busy = true;
     chat.controller = new AbortController();
+    // Words the vocabulary doesn't know are queued with the request they came from.
+    session.words?.note(text);
     let pending = [...chat.messages, { role: 'user', content: text }];
     let rounds = 0, repairs = 0;
     try {
@@ -160,6 +165,7 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
       else emit({ type: 'error', message: String(err?.message ?? err) });
       return false;
     } finally {
+      session.words?.note(null);
       chat.busy = false;
       chat.controller = null;
     }
