@@ -338,6 +338,19 @@ export function createSession({ font, pool = null, glyph, master } = {}) {
     get glyph() { return s.preview?.data ?? currentGlyph(); },
     get layer() { return (s.preview?.data ?? currentGlyph()).layers[s.master]; },
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
+    /** Replace the font with one opened from a file. Clears undo, proposals, sets and selection. */
+    loadFont(font, { glyph } = {}) {
+      s.font = font;
+      s.glyph = glyph && font.glyphs[glyph] ? glyph : Object.keys(font.glyphs)[0];
+      s.master = font.masters[0].id;
+      s.selection.clear(); s.sets.clear(); s.proposals.clear();
+      s.undoStack = []; s.redoStack = []; s.preview = null; s.highlight = null;
+      s.allMasters = settingsOf(font).font.moveInAllMasters;
+      s.log.push({ tool: 'open', font: font.familyName });
+      emit('font');
+    },
+    /** Record where the font is saved (project id and folder) without touching history. */
+    setProject(project) { s.font = { ...s.font, project }; },
   };
 }
 

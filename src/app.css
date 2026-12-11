@@ -79,3 +79,4 @@ select { border: 1px solid var(--line); background: var(--panel); border-radius:
 .marquee { fill: rgba(47, 91, 211, 0.08); stroke: var(--accent); stroke-dasharray: 4 3; }
 .ghost { fill: none; stroke: var(--agent); stroke-width: 1.5; stroke-dasharray: 6 4; }
 .ghost-point { fill: none; stroke: var(--agent); stroke-width: 1.5; }
+.file-controls { display: flex; gap: 6px; align-items: center; }

@@ -1,0 +1,266 @@
+// The .stemma project folder: save and load a font with its settings and
+// history, on any adapter from fs.js.
+//
+//   Atlas.stemma/
+//     stemma.json                 manifest
+//     sources/Atlas.designspace   always written, even for one master
+//     sources/Atlas-Light.ufo/    one UFO 3 per master
+//     settings/font.json, agent.json, treatments.json
+//     history/index.jsonl         one line per change, kept
+//     history/sessions/*.jsonl    full detail per session, dropped after keepSessionsDays
+//     cache/                      disposable; holds the save journal; never zipped or committed
+//     .gitignore
+//
+// "If it describes the glyph, it lives in the UFO; if it describes the work,
+// it lives in .stemma." Files Stemma does not write are left alone, so other
+// tools' data in the folder survives a save.
+//
+// A save writes every changed file as <name>.stemma-tmp and then renames it,
+// with cache/journal.jsonl recording the batch. An interrupted save is
+// finished (all temp files written) or rolled back (not all written) on the
+// next open.
+
+import { readSources, writeSources } from './ufo.js';
+import { settingsOf } from '../core/model.js';
+import { join, dirname, basename, normalize, relative, safeName, toText, toBytes, ulid } from './paths.js';
+
+export const FORMAT = 'stemma-project';
+export const FORMAT_VERSION = '1.0';
+export const APP_VERSION = 'Stemma 0.1.0';
+const TMP = '.stemma-tmp';
+const DAY = 86400000;
+
+export const DEFAULT_MANIFEST = Object.freeze({
+  locale: 'en',
+  history: Object.freeze({ commit: true, keepSessionsDays: 90 }), // decided: commit history, keep session detail 90 days
+});
+
+const json = (v) => JSON.stringify(v, null, 2) + '\n';
+
+// ---------------------------------------------------------------- find
+
+/** The folder holding stemma.json (the shallowest one), or null. */
+export function findProjectRoot(paths) {
+  const hits = paths.filter((p) => basename(p) === 'stemma.json').sort((a, b) => a.split('/').length - b.split('/').length);
+  return hits.length ? dirname(hits[0]) : null;
+}
+
+/** For a folder with no manifest: its designspace, or its UFOs. */
+export function findSources(paths) {
+  const ds = paths.filter((p) => p.endsWith('.designspace') && !p.includes('.ufo/')).sort((a, b) => a.split('/').length - b.split('/').length);
+  if (ds.length) return { designspace: ds[0] };
+  const ufos = [...new Set(paths.map((p) => /^(.*?\.ufo)\//.exec(p)?.[1]).filter(Boolean))];
+  return ufos.length ? { ufos } : null;
+}
+
+// ---------------------------------------------------------------- load
+
+/**
+ * Open a project from an fs. Works on a .stemma folder, or on a folder that
+ * only holds a designspace or UFOs (which then becomes a new project on save).
+ * Returns { font, report } with report = { assignedIds, recovered, problems, readOnly, imported }.
+ */
+export async function loadProject(fs) {
+  const paths = await fs.list();
+  const root = findProjectRoot(paths);
+  const report = { assignedIds: 0, recovered: null, problems: [], readOnly: false, imported: root == null };
+  let manifest = null, dsPath;
+
+  if (root != null) {
+    report.recovered = await recoverJournal(fs, root);
+    manifest = JSON.parse(toText(await fs.read(join(root, 'stemma.json'))));
+    if (manifest.format !== FORMAT) report.problems.push({ file: 'stemma.json', problem: `format is "${manifest.format}"`, fix: `Expected "${FORMAT}".` });
+    const major = Number(String(manifest.formatVersion ?? '1.0').split('.')[0]);
+    if (major > Number(FORMAT_VERSION.split('.')[0])) {
+      report.readOnly = true;
+      report.problems.push({ file: 'stemma.json', problem: `made by a newer Stemma (format ${manifest.formatVersion})`, fix: 'Opened read-only. Update Stemma to edit it.' });
+    }
+    dsPath = join(root, manifest.sources?.designspace ?? '');
+  } else {
+    const found = findSources(paths);
+    if (!found) throw new Error('No stemma.json, designspace or UFO in this folder.');
+    dsPath = found.designspace ?? null;
+    if (!dsPath) {
+      // Plain UFOs with no designspace: read them as masters on no axes.
+      dsPath = '__stemma__.designspace';
+      const sources = found.ufos.map((u) => `<source filename="${u}" name="${basename(u).replace(/\.ufo$/, '')}"/>`).join('');
+      paths.push(dsPath);
+      fs = withExtraFile(fs, dsPath, `<?xml version="1.0"?><designspace format="5.0"><sources>${sources}</sources></designspace>`);
+    }
+  }
+
+  const tree = await readTree(fs, paths.filter((p) => p === dsPath || p.startsWith(dirname(dsPath) ? dirname(dsPath) + '/' : '')));
+  const { font, report: r } = readSources(tree, dsPath);
+  report.assignedIds = r.assignedIds;
+  report.problems.push(...r.problems);
+  if (dsPath === '__stemma__.designspace') delete font.designspace.file;
+
+  if (root != null) {
+    const read = async (p) => { const t = toText(await fs.read(join(root, p))); return t == null ? undefined : JSON.parse(t); };
+    font.settings = { font: (await read('settings/font.json')) ?? {}, agent: (await read('settings/agent.json')) ?? {}, treatments: (await read('settings/treatments.json')) ?? {} };
+    font.project = { dir: root, manifest, readOnly: report.readOnly };
+    if (!manifest.name) font.project.manifest = { ...manifest, name: font.familyName };
+  } else {
+    const dsDir = dirname(dsPath);
+    font.project = { dir: null, sourcesDir: dsPath === '__stemma__.designspace' ? '' : dsDir, imported: true };
+  }
+
+  const missing = Object.values(font.glyphs).filter((g) => !g.id).length;
+  if (missing) {
+    ensureGlyphIds(font);
+    report.problems.push({ problem: `${missing} glyph${missing === 1 ? '' : 's'} had no Stemma glyph id`, fix: 'Ids were assigned and are written on the next save.' });
+  }
+  return { font, report };
+}
+
+/** Give every glyph a stable id (a ULID). Mutates and returns the font; returns the number assigned. */
+export function ensureGlyphIds(font) {
+  let n = 0;
+  for (const g of Object.values(font.glyphs)) if (!g.id) { g.id = ulid(); n++; }
+  return n;
+}
+
+// ---------------------------------------------------------------- save
+
+/**
+ * Save a font as a .stemma project into fs.
+ * opts.history: entries to append, [{ why, glyphs: [name], masters: [id], outcome, steps? }]
+ * opts.sessionId: groups the detail lines in one session file
+ * Returns { root, written: [path], unchanged, removed: [path], manifest }.
+ */
+export async function saveProject(fs, font, { history = [], sessionId = null, now = Date.now() } = {}) {
+  if (font.project?.readOnly) throw new Error('This project was made by a newer Stemma and is open read-only.');
+  const existing = new Set(await fs.list());
+  const root = font.project?.dir ?? `${safeName(font.familyName, 'Untitled')}.stemma`;
+  if (font.project?.dir == null && existing.has(join(root, 'stemma.json')) && font.project?.manifest?.id == null) {
+    // Importing into a folder that already holds a different project: refuse rather than merge.
+    const other = JSON.parse(toText(await fs.read(join(root, 'stemma.json'))));
+    if (other.id) throw new Error(`${root} already holds a project (${other.id}).`);
+  }
+  const prev = font.project?.manifest ?? {};
+  const iso = new Date(now).toISOString().replace(/\.\d+Z$/, 'Z');
+  const sourcesDir = font.project?.dir != null && prev.sources?.designspace ? dirname(join(root, prev.sources.designspace)) : join(root, 'sources');
+
+  const missingIds = Object.values(font.glyphs).filter((g) => !g.id);
+  if (missingIds.length) font = { ...font, glyphs: Object.fromEntries(Object.entries(font.glyphs).map(([n, g]) => [n, g.id ? g : { ...g, id: ulid(now) }])) };
+
+  const { files, designspace } = writeSources(font, sourcesDir);
+  const manifest = {
+    format: FORMAT,
+    formatVersion: FORMAT_VERSION,
+    id: prev.id ?? ulid(now),
+    name: prev.name ?? font.familyName,
+    created: prev.created ?? iso,
+    createdWith: prev.createdWith ?? APP_VERSION,
+    ...prev,
+    sources: { ...(prev.sources ?? {}), designspace: relative(root, designspace) },
+    locale: prev.locale ?? DEFAULT_MANIFEST.locale,
+    history: { ...DEFAULT_MANIFEST.history, ...(prev.history ?? {}) },
+  };
+  manifest.formatVersion = FORMAT_VERSION;
+  files.set(join(root, 'stemma.json'), json(manifest));
+
+  const settings = settingsOf(font);
+  files.set(join(root, 'settings/font.json'), json(settings.font));
+  files.set(join(root, 'settings/agent.json'), json({ ...settings.agent, autoAccept: settings.agent.autoAccept ?? [] }));
+  files.set(join(root, 'settings/treatments.json'), json(font.settings?.treatments ?? {}));
+  if (!existing.has(join(root, '.gitignore'))) files.set(join(root, '.gitignore'), manifest.history.commit ? 'cache/\n' : 'cache/\nhistory/\nobjects/\n');
+
+  // History: one index line per change, full detail in the session file.
+  const removals = [];
+  if (history.length) {
+    const sid = sessionId ?? 'local';
+    const indexPath = join(root, 'history/index.jsonl');
+    const ids = (names) => names.map((n) => font.glyphs[n]?.id ?? n);
+    const masterName = (id) => font.masters.find((m) => m.id === id)?.name ?? id;
+    const entries = history.map((h) => ({ id: h.id ?? ulid(now), t: h.t ?? iso, ...h }));
+    const index = entries.map((h) => JSON.stringify({ id: h.id, t: h.t, session: sid, why: h.why, glyphs: h.glyphs?.length ?? 0, glyphIds: ids(h.glyphs ?? []), masters: (h.masters ?? []).map(masterName), outcome: h.outcome ?? 'applied' }) + '\n').join('');
+    files.set(indexPath, (toText(await fs.read(indexPath)) ?? '') + index);
+    const sessionsDir = join(root, 'history/sessions');
+    const sessionFile = [...existing].find((p) => p.startsWith(sessionsDir + '/') && p.endsWith(`_${sid}.jsonl`)) ?? join(sessionsDir, `${iso.replace(/[-:]/g, '').replace(/(\d{4})(\d{2})(\d{2})T(\d{4})\d{2}Z/, '$1-$2-$3T$4Z')}_${sid}.jsonl`);
+    const detail = entries.map((h) => JSON.stringify({ ...h, glyphIds: ids(h.glyphs ?? []) }) + '\n').join('');
+    files.set(sessionFile, (toText(await fs.read(sessionFile)) ?? '') + detail);
+  }
+  // Session detail past keepSessionsDays is dropped; index lines stay.
+  const keep = manifest.history.keepSessionsDays;
+  if (keep != null) {
+    for (const p of existing) {
+      const m = /history\/sessions\/(\d{4}-\d{2}-\d{2})T/.exec(p);
+      if (m && p.startsWith(root + '/') && now - Date.parse(m[1]) > keep * DAY && !files.has(p)) removals.push(p);
+    }
+  }
+  // Glyph files that are no longer in a UFO's contents.
+  for (const p of existing) {
+    if (p.startsWith(sourcesDir + '/') && /\.ufo\/glyphs\/[^/]+\.glif$/.test(p) && !files.has(p)) {
+      const ufoDir = p.slice(0, p.indexOf('.ufo/') + 4);
+      if ([...files.keys()].some((f) => f.startsWith(ufoDir + '/'))) removals.push(p);
+    }
+  }
+
+  // Skip files whose bytes did not change.
+  const changes = new Map();
+  let unchanged = 0;
+  for (const [p, data] of files) {
+    const bytes = toBytes(data);
+    if (existing.has(p) && sameBytes(await fs.read(p), bytes)) { unchanged++; continue; }
+    changes.set(p, bytes);
+  }
+  await writeBatch(fs, root, changes, removals);
+  return { root, written: [...changes.keys()], unchanged, removed: removals, manifest, glyphIds: Object.fromEntries(Object.values(font.glyphs).map((g) => [g.name, g.id])) };
+}
+
+const sameBytes = (a, b) => a && a.length === b.length && a.every((v, i) => v === b[i]);
+
+// ---------------------------------------------------------------- journal
+
+async function writeBatch(fs, root, changes, removals) {
+  if (!changes.size && !removals.length) return;
+  const journal = join(root, 'cache/journal.jsonl');
+  const files = [...changes.keys()];
+  await fs.write(journal, JSON.stringify({ begin: Date.now(), files, remove: removals }) + '\n');
+  for (const [p, bytes] of changes) await fs.write(p + TMP, bytes);
+  await fs.write(journal, JSON.stringify({ begin: Date.now(), files, remove: removals }) + '\n' + JSON.stringify({ ready: true }) + '\n');
+  for (const p of files) await fs.rename(p + TMP, p);
+  for (const p of removals) await fs.remove(p);
+  await fs.remove(journal);
+}
+
+/** Finish or roll back a save that was interrupted. Returns 'finished', 'rolled back' or null. */
+export async function recoverJournal(fs, root) {
+  const journal = join(root, 'cache/journal.jsonl');
+  const text = toText(await fs.read(journal));
+  if (text == null) return null;
+  const lines = text.trim().split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } });
+  const begin = lines.find((l) => l?.begin);
+  const ready = lines.some((l) => l?.ready);
+  if (!begin) { await fs.remove(journal); return null; }
+  for (const p of begin.files) {
+    const tmp = await fs.read(p + TMP);
+    if (tmp == null) continue;
+    if (ready) await fs.rename(p + TMP, p);
+    else await fs.remove(p + TMP);
+  }
+  if (ready) for (const p of begin.remove ?? []) await fs.remove(p);
+  await fs.remove(journal);
+  return ready ? 'finished' : 'rolled back';
+}
+
+// ---------------------------------------------------------------- trees
+
+/** Read files into a Map of path -> bytes. */
+export async function readTree(fs, paths) {
+  const tree = new Map();
+  for (const p of paths) { const d = await fs.read(p); if (d != null) tree.set(p, d); }
+  return tree;
+}
+
+/** Every file of the workspace except cache/ and temp files: what a zip or a linked folder gets. */
+export async function exportTree(fs) {
+  const paths = (await fs.list()).filter((p) => !/(^|\/)cache\//.test(p) && !p.endsWith(TMP));
+  return readTree(fs, paths);
+}
+
+function withExtraFile(fs, path, text) {
+  const bytes = toBytes(text);
+  return { ...fs, read: (p) => (normalize(p) === path ? Promise.resolve(bytes) : fs.read(p)) };
+}

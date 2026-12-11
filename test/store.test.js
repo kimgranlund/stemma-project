@@ -1,0 +1,352 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile, readdir } from 'node:fs/promises';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { parseXML, textOf } from '../src/store/xml.js';
+import { parsePlist, writePlist } from '../src/store/plist.js';
+import { readGlif, writeGlif, glyphFileName } from '../src/store/glif.js';
+import { createMemoryFS } from '../src/store/fs.js';
+import { saveProject, loadProject, recoverJournal } from '../src/store/project.js';
+import { createProjectStore } from '../src/store/store.js';
+import { zipTree, unzipTree } from '../src/store/zip.js';
+import { ulid } from '../src/store/paths.js';
+import { createSampleFont } from '../src/data/sampleFont.js';
+import { createSession } from '../src/agent/session.js';
+
+const text = (fs, p) => new TextDecoder().decode(fs.files.get(p));
+const geometry = (font) => JSON.stringify(Object.fromEntries(Object.entries(font.glyphs).map(([n, g]) => [n, Object.fromEntries(Object.entries(g.layers).map(([m, l]) => [m, { w: l.width, seq: l.seq, paths: l.paths }]))])));
+const FIXTURE = fileURLToPath(new URL('./fixtures/external/', import.meta.url));
+
+async function readDir(dir, prefix = '') {
+  const out = [];
+  for (const e of await readdir(dir, { withFileTypes: true })) {
+    const p = prefix ? `${prefix}/${e.name}` : e.name;
+    if (e.isDirectory()) out.push(...(await readDir(join(dir, e.name), p)));
+    else out.push([p, new Uint8Array(await readFile(join(dir, e.name)))]);
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------- xml and plist
+
+test('xml: entities, CDATA, comments and the doctype', () => {
+  const el = parseXML('<?xml version="1.0"?><!DOCTYPE x [<!ENTITY y "z">]><!-- c --><a b="1 &amp; 2"><![CDATA[<raw>]]>&lt;&#65;&#x42;</a>');
+  assert.equal(el.attrs.b, '1 & 2');
+  assert.equal(textOf(el), '<raw><AB');
+  assert.throws(() => parseXML('<a><b></a>'), /does not match/);
+});
+
+test('plist: round trip keeps types, whole reals, dates and data', () => {
+  const v = { s: 'a < b & "c"', i: 3, r: 2.5, whole: { $real: 3 }, t: true, f: false, arr: [1, [], {}], d: { $date: '2026-12-11T00:00:00Z' }, b: { $data: 'AAEC' } };
+  const back = parsePlist(writePlist(v));
+  assert.deepEqual(back, v);
+  assert.match(writePlist(v), /<real>3\.0<\/real>/);
+});
+
+// ---------------------------------------------------------------- glif
+
+test('glif: a layer round trips with ids, node types and open paths', () => {
+  const font = createSampleFont();
+  const g = font.glyphs.n, layer = g.layers['m-light'];
+  const xml = writeGlif({ ...g, id: 'G1' }, layer);
+  assert.match(xml, /<contour identifier="p1">/);
+  assert.match(xml, /identifier="n7"/);
+  const r = readGlif(xml, 'm-light');
+  assert.equal(r.assignedIds, 0);
+  assert.deepEqual(r.layer.paths, layer.paths);
+  assert.equal(r.layer.seq, layer.seq);
+  assert.equal(r.glyphFields.id, 'G1');
+  assert.equal(r.glyphFields.case, 'lower');
+
+  const open = { glyph: 'x', masterId: 'm', width: 10, seq: 3, paths: [{ id: 'p1', closed: false, points: [{ id: 'n2', x: 0, y: 0, kind: 'node', nodeType: 'corner' }, { id: 'n3', x: 5, y: 5, kind: 'node', nodeType: 'corner' }] }] };
+  const ox = writeGlif({ name: 'x', unicodes: [] }, open);
+  assert.match(ox, /type="move"/);
+  assert.deepEqual(readGlif(ox, 'm').layer.paths, open.paths);
+});
+
+test('glif: ids are assigned in point order, so compatible masters match; foreign ids are replaced', () => {
+  const g = (dx) => `<glyph name="a" format="2"><advance width="500"/><outline><contour identifier="xyz"><point x="${dx}" y="0" type="line" identifier="abc"/><point x="100" y="0" type="line"/><point x="150" y="50"/><point x="150" y="100"/><point x="100" y="150" type="curve" smooth="yes"/></contour></outline></glyph>`;
+  const a = readGlif(g(0), 'A').layer, b = readGlif(g(10), 'B').layer;
+  assert.deepEqual(a.paths[0].points.map((p) => p.id), ['n2', 'n3', 'h4', 'h5', 'n6']);
+  assert.equal(a.paths[0].id, 'p1');
+  assert.deepEqual(a.paths[0].points.map((p) => p.id), b.paths[0].points.map((p) => p.id));
+  assert.equal(a.seq, 6);
+  assert.equal(a.paths[0].points[4].nodeType, 'smooth');
+});
+
+test('glif: components, anchors, guidelines, qcurves and unknown lib keys survive', () => {
+  const src = `<glyph name="q" format="2"><advance width="300"/><guideline x="10" name="g"/><anchor x="1" y="2" name="top"/>
+<outline><contour><point x="0" y="0" type="line"/><point x="100" y="100"/><point x="200" y="100"/><point x="300" y="0" type="qcurve"/></contour><component base="a" xOffset="5"/></outline>
+<lib><dict><key>org.example</key><integer>7</integer></dict></lib></glyph>`;
+  const r = readGlif(src, 'm');
+  const out = writeGlif({ name: 'q', unicodes: [] }, r.layer);
+  assert.match(out, /<guideline x="10" name="g"\/>/);
+  assert.match(out, /<anchor x="1" y="2" name="top"\/>/);
+  assert.match(out, /<component base="a" xOffset="5"\/>/);
+  assert.match(out, /type="qcurve"/);
+  assert.match(out, /<key>org\.example<\/key>\s*<integer>7<\/integer>/);
+  assert.deepEqual(readGlif(out, 'm').layer.paths, r.layer.paths);
+});
+
+test('glyph file names follow the UFO 3 convention', () => {
+  const taken = new Set();
+  assert.equal(glyphFileName('a', taken), 'a.glif');
+  assert.equal(glyphFileName('A', taken), 'A_.glif');
+  assert.equal(glyphFileName('A.alt', taken), 'A_.alt.glif');
+  assert.equal(glyphFileName('con', taken), '_con.glif');
+  assert.equal(glyphFileName('.notdef', taken), '_notdef.glif');
+  assert.equal(glyphFileName('a/b', taken), 'a_b.glif');
+  assert.equal(glyphFileName('a_', taken), 'a_000000000000001.glif'); // clashes with A_.glif, compared lower case
+});
+
+// ---------------------------------------------------------------- project
+
+test('save then load gives back the same font; a second save writes nothing', async () => {
+  const fs = createMemoryFS();
+  const font = createSampleFont();
+  const r = await saveProject(fs, font, { now: Date.parse('2026-12-11T16:34:00Z') });
+  assert.equal(r.root, 'StemmaTest.stemma');
+  assert.ok(fs.files.has('StemmaTest.stemma/sources/StemmaTest.designspace'));
+  assert.ok(fs.files.has('StemmaTest.stemma/sources/StemmaTest-Bold.ufo/glyphs/n.glif'));
+  assert.equal(text(fs, 'StemmaTest.stemma/.gitignore'), 'cache/\n');
+  const manifest = JSON.parse(text(fs, 'StemmaTest.stemma/stemma.json'));
+  assert.equal(manifest.format, 'stemma-project');
+  assert.equal(manifest.formatVersion, '1.0');
+  assert.match(manifest.id, /^[0-9A-Z]{26}$/);
+  assert.equal(manifest.sources.designspace, 'sources/StemmaTest.designspace');
+  assert.deepEqual(manifest.history, { commit: true, keepSessionsDays: 90 });
+  assert.deepEqual(JSON.parse(text(fs, 'StemmaTest.stemma/settings/agent.json')).alwaysPropose, ['removeOverlap', 'export']);
+  assert.equal(JSON.parse(text(fs, 'StemmaTest.stemma/settings/font.json')).sharpCornerTurn, 85);
+
+  const { font: back, report } = await loadProject(fs);
+  assert.deepEqual(report.problems, []);
+  assert.equal(geometry(back), geometry(font));
+  assert.deepEqual(back.masters.map((m) => [m.id, m.name, m.location.wght]), [['m-light', 'Light', 300], ['m-bold', 'Bold', 700]]);
+  assert.deepEqual(back.masters[1].metrics, font.masters[1].metrics);
+  assert.equal(back.unitsPerEm, 1000);
+  assert.ok(Object.values(back.glyphs).every((g) => /^[0-9A-Z]{26}$/.test(g.id)));
+  assert.equal(back.glyphs.o.case, 'lower');
+  assert.equal(back.project.manifest.id, manifest.id);
+
+  const again = await saveProject(fs, back);
+  assert.deepEqual(again.written, []);
+  assert.deepEqual(again.removed, []);
+});
+
+test('a one-master font still gets a designspace', async () => {
+  const fs = createMemoryFS();
+  const font = createSampleFont();
+  font.masters = [{ ...font.masters[0], location: {} }];
+  for (const g of Object.values(font.glyphs)) delete g.layers['m-bold'];
+  await saveProject(fs, font);
+  assert.match(text(fs, 'StemmaTest.stemma/sources/StemmaTest.designspace'), /<source filename="StemmaTest-Light.ufo"/);
+  const { font: back } = await loadProject(fs);
+  assert.equal(back.masters.length, 1);
+});
+
+test('history: one index line per change, detail in the session file, old sessions dropped', async () => {
+  const fs = createMemoryFS([['F.stemma/history/sessions/2026-01-01T0000Z_old.jsonl', '{}\n']]);
+  const font = { ...createSampleFont(), familyName: 'F' };
+  const now = Date.parse('2026-12-11T16:34:00Z');
+  await saveProject(fs, font, { now, sessionId: 's1', history: [{ why: 'Add ink traps', glyphs: ['n', 'v'], masters: ['m-light', 'm-bold'], steps: [{ op: 'nudge' }] }] });
+  await saveProject(fs, (await loadProject(fs)).font, { now, sessionId: 's1', history: [{ why: 'Undo', glyphs: ['n'], outcome: 'undone' }] });
+  const index = text(fs, 'F.stemma/history/index.jsonl').trim().split('\n').map((l) => JSON.parse(l));
+  assert.equal(index.length, 2);
+  assert.equal(index[0].why, 'Add ink traps');
+  assert.equal(index[0].glyphs, 2);
+  assert.deepEqual(index[0].masters, ['Light', 'Bold']);
+  assert.match(index[0].glyphIds[0], /^[0-9A-Z]{26}$/);
+  assert.equal(index[1].outcome, 'undone');
+  const session = text(fs, 'F.stemma/history/sessions/2026-12-11T1634Z_s1.jsonl').trim().split('\n');
+  assert.equal(session.length, 2);
+  assert.deepEqual(JSON.parse(session[0]).steps, [{ op: 'nudge' }]);
+  assert.ok(!fs.files.has('F.stemma/history/sessions/2026-01-01T0000Z_old.jsonl'));
+});
+
+test('a deleted glyph loses its .glif; files Stemma does not own are kept', async () => {
+  const fs = createMemoryFS();
+  const font = createSampleFont();
+  await saveProject(fs, font);
+  fs.files.set('StemmaTest.stemma/notes.md', new TextEncoder().encode('mine'));
+  const { font: back } = await loadProject(fs);
+  delete back.glyphs.v;
+  const r = await saveProject(fs, back);
+  assert.ok(r.removed.includes('StemmaTest.stemma/sources/StemmaTest-Light.ufo/glyphs/v.glif'));
+  assert.ok(!fs.files.has('StemmaTest.stemma/sources/StemmaTest-Bold.ufo/glyphs/v.glif'));
+  assert.equal(text(fs, 'StemmaTest.stemma/notes.md'), 'mine');
+});
+
+test('settings and unknown manifest keys round trip', async () => {
+  const fs = createMemoryFS();
+  const font = createSampleFont();
+  font.settings.font.sharpCornerTurn = 70;
+  font.settings.treatments = { inkTrap: { depth: 18 } };
+  await saveProject(fs, font);
+  const m = JSON.parse(text(fs, 'StemmaTest.stemma/stemma.json'));
+  fs.files.set('StemmaTest.stemma/stemma.json', new TextEncoder().encode(JSON.stringify({ ...m, formatVersion: '1.3', futureKey: 1 })));
+  const { font: back } = await loadProject(fs);
+  assert.equal(back.settings.font.sharpCornerTurn, 70);
+  assert.deepEqual(back.settings.treatments, { inkTrap: { depth: 18 } });
+  await saveProject(fs, back);
+  const m2 = JSON.parse(text(fs, 'StemmaTest.stemma/stemma.json'));
+  assert.equal(m2.futureKey, 1);
+  assert.equal(m2.id, m.id);
+});
+
+test('a project from a newer major format opens read-only', async () => {
+  const fs = createMemoryFS();
+  await saveProject(fs, createSampleFont());
+  const m = JSON.parse(text(fs, 'StemmaTest.stemma/stemma.json'));
+  fs.files.set('StemmaTest.stemma/stemma.json', new TextEncoder().encode(JSON.stringify({ ...m, formatVersion: '2.0' })));
+  const { font, report } = await loadProject(fs);
+  assert.equal(report.readOnly, true);
+  await assert.rejects(saveProject(fs, font), /read-only/);
+});
+
+// ---------------------------------------------------------------- crash safety
+
+/** An fs that fails after `n` writes, to cut a save short. */
+function failingAfter(fs, n) {
+  let writes = 0, renames = 0;
+  return {
+    ...fs,
+    async write(p, d) { if (++writes > n) throw new Error('power cut'); return fs.write(p, d); },
+    async rename(a, b) { if (n === Infinity && ++renames > 1) throw new Error('power cut'); return fs.rename(a, b); },
+  };
+}
+
+test('an interrupted save rolls back when not every temp file was written', async () => {
+  const fs = createMemoryFS();
+  await saveProject(fs, createSampleFont());
+  const { font } = await loadProject(fs);
+  const before = text(fs, 'StemmaTest.stemma/sources/StemmaTest-Light.ufo/glyphs/n.glif');
+  font.glyphs.n.layers['m-light'].width = 999;
+  font.glyphs.o.layers['m-light'].width = 999;
+  await assert.rejects(saveProject(failingAfter(fs, 2), font), /power cut/);
+  assert.ok([...fs.files.keys()].some((k) => k.endsWith('.stemma-tmp')));
+  assert.equal(await recoverJournal(fs, 'StemmaTest.stemma'), 'rolled back');
+  assert.ok(![...fs.files.keys()].some((k) => k.endsWith('.stemma-tmp')));
+  assert.equal(text(fs, 'StemmaTest.stemma/sources/StemmaTest-Light.ufo/glyphs/n.glif'), before);
+});
+
+test('an interrupted save is finished on the next open once every temp file was written', async () => {
+  const fs = createMemoryFS();
+  await saveProject(fs, createSampleFont());
+  const { font } = await loadProject(fs);
+  for (const g of Object.values(font.glyphs)) g.layers['m-light'].width = 777;
+  await assert.rejects(saveProject(failingAfter(fs, Infinity), font), /power cut/);
+  const { font: back, report } = await loadProject(fs);
+  assert.equal(report.recovered, 'finished');
+  assert.ok(Object.values(back.glyphs).every((g) => g.layers['m-light'].width === 777));
+});
+
+// ---------------------------------------------------------------- UFOs from other tools
+
+test('UFOs written by fontTools open, keep what Stemma does not model, and save back in place', async () => {
+  const files = (await readDir(FIXTURE)).map(([p, d]) => [`Ext/${p}`, d]);
+  const root = createMemoryFS();
+  const store = createProjectStore(root);
+  const r = await store.importFiles({ files });
+  assert.equal(r.report.imported, true);
+  assert.ok(r.report.assignedIds > 0);
+  const font = r.font;
+  assert.deepEqual(Object.keys(font.glyphs), ['a', 'A', 'acomb', 'q']);
+  assert.equal(font.defaultMaster, 'master.Regular');
+  assert.deepEqual(font.masters.map((m) => m.location.wght), [80, 150]);
+  assert.equal(font.glyphs.A.case, 'upper');
+  assert.equal(font.glyphs.a.layers['master.Regular'].paths[1].closed, false);
+  // Ids match across masters because they were assigned in point order.
+  assert.deepEqual(font.glyphs.a.layers['master.Bold'].paths[0].points.map((p) => p.id), font.glyphs.a.layers['master.Regular'].paths[0].points.map((p) => p.id));
+
+  const proj = `projects/${r.projectId}/Ext.stemma`;
+  const t = (p) => new TextDecoder().decode(root.files.get(`${proj}/${p}`));
+  assert.match(t('sources/Ext-Regular.ufo/glyphs/acomb.glif'), /<component base="a"/);
+  assert.match(t('sources/Ext-Regular.ufo/glyphs/a.glif'), /<anchor x="250" y="500" name="top"\/>/);
+  assert.match(t('sources/Ext-Regular.ufo/glyphs/a.glif'), /org\.example\.glyph/);
+  assert.match(t('sources/Ext-Regular.ufo/glyphs/q.glif'), /type="qcurve"/);
+  assert.match(t('sources/Ext-Regular.ufo/fontinfo.plist'), /openTypeOS2WeightClass/);
+  assert.match(t('sources/Ext-Regular.ufo/layercontents.plist'), /public\.background/);
+  assert.ok(root.files.has(`${proj}/sources/Ext-Regular.ufo/glyphs.public.background/a.glif`));
+  const ds = t('sources/Ext.designspace');
+  assert.match(ds, /<map input="400" output="80"\/>/);
+  assert.match(ds, /minimum="400" maximum="700" default="400"/);
+  assert.match(ds, /<instance familyname="Ext" stylename="Medium">/);
+  assert.match(ds, /org\.example\.ds/);
+});
+
+// ---------------------------------------------------------------- zip and store
+
+test('zip: round trip, deterministic bytes, paths outside the project refused', async () => {
+  const tree = new Map([['A.stemma/stemma.json', '{"a":1}'], ['A.stemma/big.txt', 'x'.repeat(5000)], ['A.stemma/ü.txt', 'ü']]);
+  const z1 = await zipTree(tree), z2 = await zipTree(tree);
+  assert.deepEqual(z1, z2);
+  assert.ok(z1.length < 2000, 'compressed');
+  const back = await unzipTree(z1);
+  assert.equal(new TextDecoder().decode(back.get('A.stemma/big.txt')), 'x'.repeat(5000));
+  assert.equal(new TextDecoder().decode(back.get('A.stemma/ü.txt')), 'ü');
+  await assert.rejects(unzipTree(await zipTree(new Map([['../evil', 'x']]))), /outside the project/);
+});
+
+test('store: save, list, zip out, zip in, and the copy opens with the same id', async () => {
+  const store = createProjectStore(createMemoryFS());
+  const saved = await store.save({ font: createSampleFont() });
+  assert.deepEqual((await store.list()).map((p) => p.id), [saved.projectId]);
+  const { bytes, fileName } = await store.exportZip({ projectId: saved.projectId });
+  assert.equal(fileName, 'StemmaTest.stemma.zip');
+  const entries = [...(await unzipTree(bytes)).keys()];
+  assert.ok(entries.every((p) => p.startsWith('StemmaTest.stemma/') && !p.includes('/cache/')));
+
+  const other = createProjectStore(createMemoryFS());
+  const opened = await other.importZip({ bytes });
+  assert.equal(opened.projectId, saved.projectId);
+  assert.equal(geometry(opened.font), geometry((await store.load({ projectId: saved.projectId })).font));
+});
+
+test('store: a picked .stemma folder imports; linked sync skips files changed on disk', async () => {
+  const store = createProjectStore(createMemoryFS());
+  const { projectId } = await store.save({ font: createSampleFont() });
+  const disk = createMemoryFS();
+  const first = await store.syncLinked({ projectId, linkedFS: disk });
+  assert.ok(first.written.includes('stemma.json'));
+  assert.deepEqual(first.conflicts, []);
+
+  // Someone edits n.glif in another editor; Stemma changes it too.
+  const p = 'sources/StemmaTest-Light.ufo/glyphs/n.glif';
+  disk.files.set(p, new TextEncoder().encode(text(disk, p).replace('width="560"', 'width="561"')));
+  const { font } = await store.load({ projectId });
+  font.glyphs.n.layers['m-light'].width = 570;
+  font.glyphs.o.layers['m-light'].width = 570;
+  await store.save({ font });
+  const second = await store.syncLinked({ projectId, linkedFS: disk });
+  assert.deepEqual(second.conflicts, [p]);
+  assert.ok(second.written.includes('sources/StemmaTest-Light.ufo/glyphs/o.glif'));
+  assert.match(text(disk, p), /width="561"/);
+
+  // Opening the folder itself (no parent folder in the paths) gives a project inside Name.stemma/.
+  const fresh = createProjectStore(createMemoryFS());
+  const r = await fresh.importFiles({ files: [...disk.files] });
+  assert.equal(r.font.project.dir, 'StemmaTest.stemma');
+});
+
+test('session.loadFont swaps the font and clears undo; layer data from the UFO survives edits', async () => {
+  const files = (await readDir(FIXTURE)).map(([p, d]) => [`Ext/${p}`, d]);
+  const { font } = await createProjectStore(createMemoryFS()).importFiles({ files });
+  const s = createSession({ font: createSampleFont(), glyph: 'n' });
+  s.tools.edit([{ op: 'nudge', args: { ids: ['n/Light/p1/n2'], dx: 5, dy: 0 } }]);
+  s.loadFont(font, { glyph: 'a' });
+  assert.deepEqual(s.tools.history().undo, []);
+  assert.equal(s.state.glyph, 'a');
+  s.tools.edit([{ op: 'nudge', args: { ids: ['n3'], dx: 5, dy: 0 } }]);
+  const layer = s.font.glyphs.a.layers['master.Regular'];
+  assert.equal(layer.paths[0].points[1].x, 205);
+  assert.ok(layer.ufoExtra.top.some((x) => x.includes('<anchor')), 'anchors kept through an edit');
+  assert.equal(layer.lib['org.example.glyph'], 7);
+  assert.match(s.font.glyphs.a.id, /^[0-9A-Z]{26}$/);
+});
+
+test('ulid: 26 Crockford characters, time first', () => {
+  assert.equal(ulid(1469918176385).slice(0, 10), '01ARYZ6S41');
+  assert.match(ulid(), /^[0-9A-HJKMNP-TV-Z]{26}$/);
+});
