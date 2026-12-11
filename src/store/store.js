@@ -13,6 +13,7 @@ import { zipTree, unzipTree } from './zip.js';
 import { join, dirname, hashBytes, toText, ulid, safeName } from './paths.js';
 import { glyphsToUFO } from './glyphs/toUFO.js';
 import { fontToGlyphs } from './glyphs/toGlyphs.js';
+import { compileFonts } from '../export/compile.js';
 
 export function createProjectStore(rootFS) {
   const projectFS = (id) => subFS(rootFS, `projects/${id}`);
@@ -143,7 +144,7 @@ export function createProjectStore(rootFS) {
      *   glyphs  a Glyphs 3 .glyphs file (src/store/glyphs/toGlyphs.js)
      * Returns { bytes, fileName, files }.
      */
-    async exportFile({ projectId, format = 'zip' }) {
+    async exportFile({ projectId, format = 'zip', options = {} }) {
       if (format === 'zip') { const r = await this.exportZip({ projectId }); return { ...r, files: null }; }
       const fs = projectFS(projectId);
       const tree = await exportTree(fs);
@@ -162,7 +163,17 @@ export function createProjectStore(rootFS) {
         const { text, notes } = fontToGlyphs(font, tree, srcDir);
         return { bytes: new TextEncoder().encode(text), fileName: `${name}.glyphs`, files: null, notes };
       }
-      throw new Error(`export: unknown format ${format}. Formats: zip, ufo, glyphs`);
+      if (format === 'otf' || format === 'ttf') {
+        const { font } = await loadProject(fs);
+        const r = await compileFonts(font, { format, tree, srcDir, only: options.only ?? null, masters: !!options.masters, keepOverlaps: !!options.keepOverlaps });
+        if (!r.fonts.length) throw new Error(`export: no font was built. ${r.failed.map((f) => `${f.font}: ${f.reason}`).join(' ')}`);
+        const notes = [...r.failed.map((f) => `Not built: ${f.font}: ${f.reason}`), ...r.notes];
+        const fonts = r.fonts.map((f) => f.fileName);
+        if (r.fonts.length === 1) return { bytes: r.fonts[0].bytes, fileName: r.fonts[0].fileName, files: null, fonts, failed: r.failed, notes };
+        const out = new Map(r.fonts.map((f) => [join(`${name}-${format}`, f.fileName), f.bytes]));
+        return { bytes: await zipTree(out), fileName: `${name}-${format}.zip`, files: out.size, fonts, failed: r.failed, notes };
+      }
+      throw new Error(`export: unknown format ${format}. Formats: zip, ufo, glyphs, otf, ttf`);
     },
 
     /**

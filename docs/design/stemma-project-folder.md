@@ -167,6 +167,26 @@ Not imported, and listed in the open report: brace, bracket and colour layers, b
 
 Checked by running: on GlyphsUnitTestSans3 (glyphsLib's test file), Stemma's import gives the same metrics, glyph order, export flags, kerning, groups, outlines, components and anchors as glyphsLib 6.17.2's `to_ufos(minimal=True, propagate_anchors=False)` for every glyph that does not use smart components. Exporting that font again and reading it with glyphsLib gives the same UFOs. The sample font's `.glyphs` export opens in glyphsLib with the same outlines as its UFO export, except the ink-trapped v, whose traps are drawn in.
 
+## Font binaries: OTF and TTF
+
+`export otf` and `export ttf` build one static font per master and per designspace instance from the saved project, and zip them when there is more than one (`Family-otf.zip`). `--only Bold` builds one font, unzipped; `--masters` leaves the instances out; `--keep-overlaps` skips overlap removal. Like every export, the agent's request is a proposal that the person accepts, and the options travel with the proposal. The build runs in the store worker, in `src/export/`:
+
+| Step | What happens | Matches |
+|---|---|---|
+| Layers | Live treatments are drawn in, as the canvas shows them | the `.glyphs` export |
+| Instances | Each `<instance>` location is read in design coordinates (`xvalue`, or `uservalue` through the axis `<map>`), and each glyph is interpolated with fontTools' VariationModel, ported (`varmodel.js`). Widths, component transforms, vertical metrics, the numeric font info and kerning interpolate too | fontmake's instancer |
+| Components | CFF decomposes every component. TrueType keeps a glyph made only of components as a composite, unless a component mirrors, uses a glyph left out of the export, or does not fit the 2.14 scale; a glyph that mixes paths and components is decomposed | ufo2ft |
+| Quadratic sources | A UFO `qcurve` segment is read as a TrueType spline with implied on-curve points, so quadratic UFOs export at their true shape | the UFO spec |
+| Overlaps | Merged with the path-boolean backend (`pathOps.union`), then outer contours run counter-clockwise and counters clockwise | fontmake's default for static fonts |
+| TrueType curves | cu2qu, ported from fontTools, within 0.001 em; contours reversed to clockwise-outer | fontmake's defaults |
+| Tables | `head`, `hhea`, `maxp`, `OS/2` 4, `hmtx`, `cmap` 4 and 12, `name`, `post` (3.0 for CFF, 2.0 with names for TrueType), `glyf` and `loca`, and a `GPOS` `kern` lookup are written by `tables.js` with ufo2ft's fallbacks for every font-info key the UFO leaves out. The `CFF ` table comes from opentype.js | ufo2ft 3.11.0 |
+| Kerning | `kerning.plist` and `groups.plist` of each master, flattened to glyph pairs by the UFO lookup order (glyph-glyph, glyph-group, group-glyph, group-group), as PairPos format 1, split into 64 KB subtables, through Extension lookups when the lookup passes 64 KB | the UFO spec |
+| Left out | `public.skipExportGlyphs` glyphs (from the designspace `<lib>`, else the default master's lib), open paths. A `.notdef` box is added when the font has none, and `.notdef` is always glyph 0 | fontmake |
+
+Not done yet, and said in the export notes: `features.fea` is not compiled (there is no feature compiler in JS here), so only kerning reaches the font; there is no hinting, no variable font, no WOFF2, and no `<instance location="label">`. Group kerning is flattened to pairs, which is correct but larger than fontmake's class kerning.
+
+**Checked against fontmake.** `test/fixtures/export` is a five-master, two-axis font written by fontTools that has each case above in it: overlaps, a ring, a multi-point TrueType spline, plain, scaled, mirrored and mixed components, a component of a skipped glyph, an empty glyph, a `.notdef` out of place, a code point past the BMP, kerning with groups, exceptions and an explicit zero, an axis map, an intermediate master, and instances in user and design coordinates. `scripts/make-export-fixture.py` builds it with fontmake 3.12.2 and stores what fontmake made in `expected.json`. `test/export.test.js` builds the same 16 fonts in Stemma, reads them back with opentype.js (not Stemma's own reader), and requires the same glyph order, advance widths, side bearings (within 1 unit), bounds (within 1 unit), outline areas (within 0.5%), kerning, cmap, names 1, 2, 4, 6, 16 and 17, OS/2 metrics, `hhea`, `head` and `post` values. Two differences are deliberate: a master with no weight or width class in its font info takes them from its location (fontmake writes 400 and 5 for every master), and `fsType` is ufo2ft's default 4 in every font (fontmake's instances came out 8). `scripts/check-fonts.py` runs OTS, the sanitiser Chrome and Firefox use, and fontTools over exported files: every table decompiles, checksums hold, and side bearings, `maxp`, `hhea` and the OS/2 average width equal fontTools' recalculation. `scripts/export-smoke.cjs` exports from the header menu and through an accepted proposal in Chromium, and loads each font with `FontFace`.
+
 ## Versioning and integrity
 
 - **Minor versions add.** Older Stemma versions keep unknown keys and files untouched when they save.
@@ -194,11 +214,20 @@ Decided on 11 December 2026 while building checkpoints, proposals and `.glyphs` 
 - **Proposals are saved as their steps**, not their results, and rebuilt on open.
 - **`.glyphs` goes through UFO.** Import converts to UFOs on glyphsLib's mapping and opens them; export reads the saved project. Glyphs 3 only for now.
 
+Decided on 11 December 2026 while building OTF and TTF export (Kim approved adding a font-compiling library; the rest are working choices open to review):
+
+- **opentype.js 2.0.1 builds the CFF table, and Stemma writes the rest.** opentype.js (MIT, 245 KB, 68 KB gzipped) is vendored in `src/vendor/opentype/` with its licence and hash, and loaded only when an OTF export runs. It writes CFF but neither `glyf` nor `GPOS`, and its other tables do not fit TrueType (its `hmtx` side bearings are 0, its `head` revision is fixed at 1.0), so every other table is Stemma's. fonteditor-core writes TrueType but not CFF and needs a bundler; fontkit only reads; fontmake through Pyodide is over 10 MB.
+- **Exports follow fontmake's defaults**: overlaps merged, cu2qu at 0.001 em, ufo2ft's font-info fallbacks, `.notdef` first. A font built here and one built by fontmake from the same UFOs should agree, and the tests hold them to it.
+- **A master's weight and width class come from its location** when its font info does not set them, so masters exported side by side do not all claim to be Regular. This differs from fontmake.
+- **One export builds every master and instance**, zipped; `--only` builds one.
+
 ## Built so far
 
 Built: UFO 3 and designspace reading and writing, the manifest, settings, history with 90-day pruning, journaled saves, the zip, the OPFS store worker, linked-folder sync (PR 4); save, open and export as commands, the agent's `project` tool and the Stemma menu in the header; checkpoints, `objects/` and saved proposals; Glyphs 3 `.glyphs` import and export.
 
-Not built yet: recipes, the project eval set, `$schema` files, the full open check, cleaning up unused objects, Glyphs 2 and `.glyphspackage` import, font binaries on export, and remembering a linked folder across page reloads.
+Not built yet: recipes, the project eval set, `$schema` files, the full open check, cleaning up unused objects, Glyphs 2 and `.glyphspackage` import, OpenType features beyond kerning in font binaries, variable fonts and WOFF2, and remembering a linked folder across page reloads.
+
+Added in the font export PR: static OTF and TTF export of masters and instances (`src/export/`).
 
 Added in the agent evals PR: `vocab/unknown.json`, written by Save and read by Open (`src/vocab/queue.js`, `saveProject(fs, font, { unknownWords, unknownWordsBase })`).
 
@@ -218,3 +247,8 @@ All checked on 11 December 2026.
 - Checked by running: fontTools 4 reads the saved UFOs with validation on, `fontmake -m StemmaTest.designspace -o variable` builds the sample, and a UFO written by fontTools (`test/fixtures/external`) round-trips with no changes except the point a test moves.
 - [glyphsLib 6.17.2](https://pypi.org/project/glyphsLib/6.17.2/), checked on 11 December 2026 by reading its source and running it: `builder/paths.py` moves a closed path's last node to the front; `builder/groups.py` and `builder/kerning.py` map `rightKerningGroup` (Glyphs 3 `kernRight`) and `@MMK_L_` to `public.kern1.`; `classes.py` `GSFontMaster._get_metric` takes the first metric of a type, filter or not, and `GSLayer` defaults its width to 600; `builder/glyph.py` writes the export flag as `com.schriftgestaltung.Glyphs.Export` unless `write_skipexportglyphs` is set. Its test file GlyphsUnitTestSans3.glyphs (Apache License 2.0) is the import fixture.
 - Web Crypto SHA-256 (`crypto.subtle.digest`), checked by running on 11 December 2026: the tests run it in Node 22 and a browser run of save, checkpoint, restore and export ran it in Chromium on localhost.
+- [OpenType 1.9.1](https://learn.microsoft.com/en-us/typography/opentype/spec/), Microsoft, read on 11 December 2026 for the export: the table directory, table checksums and `checkSumAdjustment` (0xB1B0AFBA minus the font's sum); `head` (`indexToLocFormat`, `macStyle`), `hhea` (side-bearing extremes count only glyphs with contours), `maxp` 0.5 for CFF and 1.0 for TrueType, `OS/2` version 4, `hmtx`, `cmap` formats 4 and 12, `name`, `post` 2.0 and 3.0, `glyf` simple and composite glyphs (flags, `OVERLAP_SIMPLE`, F2Dot14 transforms) and `loca`, and `GPOS` PairPos format 1 (16-bit PairSet offsets) and Extension lookups (32-bit).
+- [ufo2ft 3.11.0](https://pypi.org/project/ufo2ft/3.11.0/), read on 11 December 2026: `fontInfoData.py` for the fallbacks (typo line gap `max(int(upm * 1.2) - ascender + descender, 0)`, hhea and win ascent `ascender + typoLineGap`, `fsType` [2], vendor four spaces, underline `upm * -0.075` and `upm * 0.05`, `.notdef` box), `outlineCompiler.py` for `head`, `OS/2` (sub- and superscript defaults from AFDKO, strikeout `xHeight * 0.6`) and `macStyle` from `styleMapStyleName`; `instantiator.py` for the width class from `wdth`.
+- [fontTools 4.69.1](https://pypi.org/project/fonttools/4.69.1/), read and run on 11 December 2026: `cu2qu/cu2qu.py` (ported), `varLib/models.py` VariationModel (ported, and checked against its master scalars on five masters), the OS/2 Unicode ranges and code page rules, and the 258 standard Macintosh glyph names (generated into `src/export/data.js`).
+- [opentype.js 2.0.1](https://www.npmjs.com/package/opentype.js/v/2.0.1), MIT, published 10 December 2026, read on 11 December 2026: `makeCFFTable` writes CFF; there is no `glyf` or `GPOS` writer; `makeHmtxTable` writes `leftSideBearing || 0`.
+- Checked by running, 11 December 2026: fontmake 3.12.2 with `--overlaps-backend pathops` on `test/fixtures/export` (16 fonts compared, above); OTS through opentype-sanitizer and fontTools on every exported font; Chromium's `FontFace` loads the sample font's OTF and TTF and lays out "nov" at the advance widths.
