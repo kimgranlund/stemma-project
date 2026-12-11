@@ -1,0 +1,20 @@
+// Registers every L0 operation on the shared registry. Import this module once
+// (the app, the agent and the workers all do) and the registry is complete.
+
+import { registry } from '../core/registry.js';
+import { register as node } from './node.js';
+import { register as handle } from './handle.js';
+import { register as segment } from './segment.js';
+import { register as path } from './path.js';
+
+export function registerAll(reg) {
+  node(reg);
+  handle(reg);
+  segment(reg);
+  path(reg);
+  return reg;
+}
+
+if (!registry.has('moveNodes')) registerAll(registry);
+
+export { registry };

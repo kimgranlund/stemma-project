@@ -1,0 +1,17 @@
+{
+  "id": "vague",
+  "prefLabel": "vague words",
+  "definition": "Everyday words with a default reading. Defaults live here, next to the concept, so they can be tuned per project and shown to the person.",
+  "kind": "thesaurus",
+  "concepts": [
+    { "id": "sharp", "prefLabel": "sharp", "altLabel": ["pointy", "tight"], "definition": "A corner with a small opening.",
+      "default": "cornerAngle<85", "override": "cornerAngle or turnAngle threshold", "related": ["acuteCorner"],
+      "scopeNote": "\"Sharp, N degrees or more\" reads as turnAngle>=N (cornerAngle<=180-N). Thresholds are parameters from the request, never fixed values." },
+    { "id": "middle", "prefLabel": "middle", "altLabel": ["center", "centre", "halfway", "midpoint"], "definition": "The arc-length midpoint of a segment.", "default": "arc:0.5", "override": "t" },
+    { "id": "all", "prefLabel": "all", "altLabel": ["every", "everywhere", "each"], "definition": "Every master, and every glyph in scope.", "default": "glyphs(all) / masters(all)", "override": "masters, scope" },
+    { "id": "this", "prefLabel": "this", "altLabel": ["here", "these", "that"], "definition": "The current selection, else the current glyph and master.", "default": "@selection", "override": "explicit ids" },
+    { "id": "rounder", "prefLabel": "rounder", "altLabel": ["fuller", "more round"], "definition": "Raise handle tension toward 0.75, keeping nodes.", "default": "tension:0.75", "override": "tension target" },
+    { "id": "flatter", "prefLabel": "flatter", "altLabel": ["less round", "squarer"], "definition": "Lower handle tension toward 0.55.", "default": "tension:0.55", "override": "tension target" },
+    { "id": "aBit", "prefLabel": "a bit", "altLabel": ["slightly", "a little", "a touch"], "definition": "10 units, or 5% of a tension or angle range.", "default": "10u", "override": "explicit amount" }
+  ]
+}

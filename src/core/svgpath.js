@@ -1,0 +1,42 @@
+// Model -> SVG path data. M at the start node, L for a line node, C with the
+// two preceding handles for a curve node, Z when closed. Up to two decimals.
+// Smooth and G2 are editor constraints and leave no trace in SVG.
+
+import { segmentsOf, segmentCubic } from './model.js';
+
+const n = (v) => String(Math.round(v * 100) / 100);
+
+export function pathToD(path) {
+  const segs = segmentsOf(path);
+  const P = path.points;
+  if (!P.length) return '';
+  const first = P.findIndex((p) => p.kind === 'node');
+  if (first < 0) return '';
+  let d = `M${n(P[first].x)} ${n(P[first].y)}`;
+  for (const seg of segs) {
+    const end = P[seg.end];
+    if (seg.type === 'line') {
+      // The closing line back to the start node is drawn by Z.
+      if (!(path.closed && seg.end === first)) d += `L${n(end.x)} ${n(end.y)}`;
+    }
+    else if (seg.type === 'quadratic' && seg.handles.length === 1) d += `Q${n(P[seg.handles[0]].x)} ${n(P[seg.handles[0]].y)} ${n(end.x)} ${n(end.y)}`;
+    else {
+      const [, a, b] = segmentCubic(path, seg);
+      d += `C${n(a.x)} ${n(a.y)} ${n(b.x)} ${n(b.y)} ${n(end.x)} ${n(end.y)}`;
+    }
+  }
+  if (path.closed) d += 'Z';
+  return d;
+}
+
+export function layerToD(layer) {
+  return layer.paths.map(pathToD).join('');
+}
+
+/** A standalone SVG of one layer, y flipped, for export or for the agent to look at. */
+export function layerToSVG(layer, { metrics, pad = 50, fill = '#111' } = {}) {
+  const top = (metrics?.ascender ?? 800) + pad, bottom = (metrics?.descender ?? -200) - pad;
+  const w = layer.width + 2 * pad, h = top - bottom;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${-pad} ${-top} ${w} ${h}" width="${w / 2}" height="${h / 2}">` +
+    `<path transform="scale(1,-1)" fill="${fill}" fill-rule="nonzero" d="${layerToD(layer)}"/></svg>`;
+}

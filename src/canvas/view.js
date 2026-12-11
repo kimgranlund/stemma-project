@@ -1,0 +1,30 @@
+// The viewport: zoom and pan. Font units (y up) <-> screen pixels (y down).
+// Font-unit render layers sit in one group with transform matrix(z, 0, 0, -z, tx, ty);
+// screen layers place each control at toScreen(x, y).
+
+export function createView({ zoom = 0.6, tx = 100, ty = 600 } = {}) {
+  const v = { zoom, tx, ty };
+  return {
+    get zoom() { return v.zoom; },
+    get matrix() { return `matrix(${v.zoom}, 0, 0, ${-v.zoom}, ${v.tx}, ${v.ty})`; },
+    toScreen(x, y) { return { x: x * v.zoom + v.tx, y: -y * v.zoom + v.ty }; },
+    toModel(sx, sy) { return { x: (sx - v.tx) / v.zoom, y: -(sy - v.ty) / v.zoom }; },
+    /** Screen pixels to font units at the current zoom. */
+    units(px) { return px / v.zoom; },
+    pan(dx, dy) { v.tx += dx; v.ty += dy; },
+    zoomAt(factor, sx, sy) {
+      const z = Math.min(20, Math.max(0.05, v.zoom * factor));
+      const f = z / v.zoom;
+      v.tx = sx - (sx - v.tx) * f;
+      v.ty = sy - (sy - v.ty) * f;
+      v.zoom = z;
+    },
+    /** Fit a box in font units into a w x h screen area. */
+    fit(box, w, h, margin = 60) {
+      const bw = box.xMax - box.xMin, bh = box.yMax - box.yMin;
+      v.zoom = Math.min((w - 2 * margin) / bw, (h - 2 * margin) / bh);
+      v.tx = (w - bw * v.zoom) / 2 - box.xMin * v.zoom;
+      v.ty = (h + bh * v.zoom) / 2 + box.yMin * v.zoom;
+    },
+  };
+}

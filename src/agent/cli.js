@@ -1,0 +1,108 @@
+// The CLI: the chat box with a prefix, parsed by the same registry the agent
+// uses. Every tool has a spelling here, so a transcript is a replayable script.
+//
+//   find glyphs(all) / masters(all) >> corner[concave][turnAngle>=80]
+//   inspect $c1
+//   edit insertNode segment=s7 at.arc=0.5 -- Add a point in the middle
+//   edit [{"op":"moveNodes","args":{"ids":["n4"],"dx":0,"dy":8}}]
+//   accept            reject            accept $p2 --glyphs n,o
+//   undo  redo  history  status  check  help [name]  define <word>  select <selector>
+
+import { registry } from '../ops/index.js';
+
+function coerce(v) {
+  if (v === 'true') return true;
+  if (v === 'false') return false;
+  if (/^-?\d+(\.\d+)?$/.test(v)) return Number(v);
+  if (v.startsWith('[') || v.startsWith('{')) { try { return JSON.parse(v); } catch { /* fall through */ } }
+  return v;
+}
+
+/** Parse "key=value key.sub=value" pairs, with comma lists for array arguments. */
+export function parseArgs(op, tokens) {
+  const def = registry.get(op);
+  const props = def.args.properties ?? {};
+  const args = {};
+  for (const tok of tokens) {
+    const eq = tok.indexOf('=');
+    if (eq < 0) throw new Error(`${op}: expected key=value, got "${tok}". Arguments: ${Object.keys(props).join(', ')}`);
+    const key = tok.slice(0, eq), raw = tok.slice(eq + 1);
+    const [head, ...rest] = key.split('.');
+    let value = coerce(raw);
+    if (props[head]?.type === 'array' && typeof value === 'string') value = value.split(',').map(coerce);
+    if (rest.length) {
+      args[head] ??= {};
+      args[head][rest.join('.')] = value;
+    } else args[head] = value;
+  }
+  return args;
+}
+
+function tokenize(s) {
+  return s.match(/"[^"]*"|'[^']*'|\S+/g)?.map((t) => t.replace(/^["']|["']$/g, '')) ?? [];
+}
+
+/** Run one command line against a session. Returns a result object. */
+export async function runCommand(session, line) {
+  const text = line.trim().replace(/^[/>]\s*/, '').replace(/^stemma\s+/, '');
+  if (!text) return null;
+  const sp = text.indexOf(' ');
+  const cmd = (sp < 0 ? text : text.slice(0, sp)).toLowerCase();
+  const rest = sp < 0 ? '' : text.slice(sp + 1).trim();
+  const t = session.tools;
+  switch (cmd) {
+    case 'status':
+    case 'context':
+      return t.context();
+    case 'find':
+      return t.find(rest);
+    case 'select': {
+      const r = await t.find(rest.includes('>>') ? rest : `@current / @current >> ${rest}`, { inPool: false });
+      const set = session.state.sets.get(r.handle);
+      session.canvas.setSelection(set.ids.map((a) => a.split('/').pop()), { byAgent: true });
+      return { selected: r.count, reading: r.reading };
+    }
+    case 'inspect':
+      return t.inspect(rest || '@selection', { full: /--full/.test(rest) });
+    case 'measure': {
+      const [prop, ref] = tokenize(rest);
+      return t.measure(prop, ref ?? '@selection');
+    }
+    case 'edit': {
+      const [body, why] = rest.split(/\s+--\s+/);
+      if (body.trim().startsWith('[') || body.trim().startsWith('{')) return t.edit(JSON.parse(body), { why });
+      const [op, ...tokens] = tokenize(body);
+      const args = parseArgs(op, tokens);
+      if (args.ids === undefined && registry.get(op).args.properties?.ids && registry.get(op).args.required?.includes('ids')) args.ids = [...session.state.selection];
+      return t.edit([{ op, args }], { why });
+    }
+    case 'accept':
+    case 'commit': {
+      const [id, ...flags] = tokenize(rest);
+      const opts = {};
+      for (let i = 0; i < flags.length; i++) if (flags[i] === '--glyphs') opts.glyphs = flags[++i].split(',');
+      else if (flags[i] === '--except') opts.exceptGlyphs = flags[++i].split(',');
+      return t.commit(id?.startsWith('$') ? id : undefined, opts);
+    }
+    case 'reject':
+      return t.commit(rest || undefined, { reject: true });
+    case 'undo':
+    case 'redo':
+      return t.history(cmd);
+    case 'history':
+      return t.history('list');
+    case 'check':
+      return t.check(rest || undefined);
+    case 'render':
+      return { svg: t.render(rest || undefined) };
+    case 'help':
+    case 'describe':
+      return t.describe(rest || undefined);
+    case 'define':
+      return t.describe(rest);
+    case 'apply':
+      return t.apply(tokenize(rest)[0]);
+    default:
+      throw new Error(`Unknown command "${cmd}". Commands: status, find, select, inspect, measure, edit, accept, reject, undo, redo, history, check, render, help, define, apply.`);
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "id": "glyphCategory",
+  "prefLabel": "glyph category",
+  "definition": "The category and subcategory facets of glyph classification, after Glyphs glyph data.",
+  "kind": "taxonomy",
+  "concepts": [
+    { "id": "letterCategory", "notation": "Letter", "prefLabel": "letter", "altLabel": ["letters", "alphabetic"], "definition": "Letters of any script." },
+    { "id": "markCategory", "notation": "Mark", "prefLabel": "mark", "altLabel": ["marks", "diacritic", "accent", "combining mark"], "definition": "Marks that attach to a base." },
+    { "id": "numberCategory", "notation": "Number", "prefLabel": "number", "altLabel": ["figure", "figures", "digit", "numeral"], "definition": "Figures and numbers." },
+    { "id": "punctuationCategory", "notation": "Punctuation", "prefLabel": "punctuation", "definition": "Punctuation marks." },
+    { "id": "symbolCategory", "notation": "Symbol", "prefLabel": "symbol", "altLabel": ["symbols"], "definition": "Currency, math, arrows and other symbols." },
+    { "id": "separatorCategory", "notation": "Separator", "prefLabel": "separator", "definition": "Separators such as the space characters." },
+    { "id": "otherCategory", "notation": "Other", "prefLabel": "other", "definition": "Anything not classified elsewhere." },
+    { "id": "ligatureSub", "notation": "Ligature", "prefLabel": "ligature", "altLabel": ["ligatures", "liga"], "broader": ["letterCategory"], "definition": "Two or more letters drawn as one glyph." },
+    { "id": "decimalDigitSub", "notation": "Decimal Digit", "prefLabel": "decimal digit", "broader": ["numberCategory"], "definition": "The figures 0 to 9." },
+    { "id": "fractionSub", "notation": "Fraction", "prefLabel": "fraction", "broader": ["numberCategory"], "definition": "Fractions such as onehalf." },
+    { "id": "currencySub", "notation": "Currency", "prefLabel": "currency", "broader": ["symbolCategory"], "definition": "Currency signs." },
+    { "id": "nonspacingSub", "notation": "Nonspacing", "prefLabel": "nonspacing mark", "broader": ["markCategory"], "definition": "Marks with zero advance width." }
+  ]
+}

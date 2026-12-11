@@ -1,0 +1,221 @@
+// The font model is plain data: JSON-shaped objects with no classes, methods
+// or DOM references, so any part of it can be structured-cloned to a worker.
+//
+//   Font   { familyName, unitsPerEm, masters: [Master], glyphs: { [name]: Glyph }, rev }
+//   Master { id, name, location: { [axisTag]: number }, metrics: { ascender, capHeight, xHeight, baseline, descender } }
+//   Glyph  { name, unicodes: [number], category, subCategory, case, layers: { [masterId]: Layer } }
+//   Layer  { glyph, masterId, width, paths: [Path], seq }
+//   Path   { id, closed, points: [Point] }           points are ordered, cyclic when closed
+//   Point  { id, x, y, kind: 'node'|'handle', nodeType?: 'corner'|'smooth'|'tangent'|'g2' }
+//
+// Names are concept ids from the Stemma vocabulary (src/vocab/schemes).
+// Segments are derived from the point list and never stored. A segment is
+// addressed by the id of the node that ends it: segment 's7' ends at node 'n7'.
+
+import { cubicAt, lerp, polygonArea, pointInPolygon } from './geometry.js';
+
+export const clone = (x) => structuredClone(x);
+
+// ---- ids and addresses ----
+
+/** Allocate a new point or path id on a layer. Layers edited in step keep equal seq, so ids match across masters. */
+export function newId(layer, prefix) {
+  layer.seq = (layer.seq ?? 0) + 1;
+  return `${prefix}${layer.seq}`;
+}
+
+export const segIdFor = (nodeId) => 's' + nodeId.slice(1);
+export const nodeIdForSeg = (segId) => 'n' + segId.slice(1);
+export const isSegId = (id) => typeof id === 'string' && id[0] === 's';
+
+/**
+ * Parse an address. Full form 'glyph/master/p2/n14' (master may be '*'), or a bare local id 'n14' / 's14' / 'p2'.
+ * Returns { glyph, master, path, id } with missing parts null.
+ */
+export function parseAddress(addr) {
+  const parts = String(addr).split('/');
+  if (parts.length === 1) return { glyph: null, master: null, path: null, id: parts[0] };
+  if (parts.length === 2) return { glyph: null, master: null, path: parts[0], id: parts[1] };
+  if (parts.length === 3) return { glyph: parts[0], master: parts[1], path: parts[2], id: null };
+  return { glyph: parts[0], master: parts[1], path: parts[2], id: parts.slice(3).join('/') };
+}
+
+export function formatAddress(glyph, masterName, pathId, id) {
+  return [glyph, masterName, pathId, id].filter((x) => x != null).join('/');
+}
+
+/** Local id of an address or id. */
+export const localId = (addr) => parseAddress(addr).id ?? parseAddress(addr).path;
+
+// ---- lookup ----
+
+/** Map from point id to [pathIndex, pointIndex]. */
+export function pointIndex(layer) {
+  const m = new Map();
+  layer.paths.forEach((path, pi) => path.points.forEach((p, i) => m.set(p.id, [pi, i])));
+  return m;
+}
+
+export function findPoint(layer, id) {
+  for (let pi = 0; pi < layer.paths.length; pi++) {
+    const path = layer.paths[pi];
+    const i = path.points.findIndex((p) => p.id === id);
+    if (i >= 0) return { path, pathIndex: pi, index: i, point: path.points[i] };
+  }
+  return null;
+}
+
+export function findPath(layer, pathId) {
+  const pathIndex = layer.paths.findIndex((p) => p.id === pathId);
+  return pathIndex < 0 ? null : { path: layer.paths[pathIndex], pathIndex };
+}
+
+/** Point at index i + step along a path, wrapping when closed; null past the ends of an open path. */
+export function stepIndex(path, i, step) {
+  const n = path.points.length;
+  const j = i + step;
+  if (path.closed) return ((j % n) + n) % n;
+  return j < 0 || j >= n ? null : j;
+}
+
+export function nodeIndices(path) {
+  const out = [];
+  path.points.forEach((p, i) => p.kind === 'node' && out.push(i));
+  return out;
+}
+
+// ---- segments ----
+
+/**
+ * Derive the segments of a path. Each segment:
+ *   { id, type: 'line'|'cubic'|'quadratic', start, end, handles: [indices] }
+ * where start and end are point indices of its two nodes.
+ */
+export function segmentsOf(path) {
+  const pts = path.points;
+  const n = pts.length;
+  const nodes = nodeIndices(path);
+  const out = [];
+  if (nodes.length === 0) return out;
+  for (let k = 0; k < nodes.length; k++) {
+    const end = nodes[k];
+    let start;
+    if (k > 0) start = nodes[k - 1];
+    else if (path.closed) start = nodes[nodes.length - 1];
+    else continue; // first node of an open path starts no segment
+    const handles = [];
+    let j = (start + 1) % n;
+    while (j !== end) { handles.push(j); j = (j + 1) % n; }
+    if (start === end && !path.closed) continue;
+    const type = handles.length === 0 ? 'line' : handles.length === 2 ? 'cubic' : 'quadratic';
+    out.push({ id: segIdFor(pts[end].id), type, start, end, handles });
+  }
+  // Order segments from the start node: the closing segment (ending at the start node) goes last.
+  if (path.closed && out.length > 1 && out[0].end === nodes[0]) out.push(out.shift());
+  return out;
+}
+
+export function segmentById(layer, segId) {
+  const nodeId = nodeIdForSeg(segId);
+  for (let pi = 0; pi < layer.paths.length; pi++) {
+    const path = layer.paths[pi];
+    const seg = segmentsOf(path).find((s) => path.points[s.end].id === nodeId);
+    if (seg) return { path, pathIndex: pi, seg };
+  }
+  return null;
+}
+
+/** Control polygon of a segment as a cubic [p0, p1, p2, p3]. Lines become degenerate cubics at 1/3 and 2/3. */
+export function segmentCubic(path, seg) {
+  const P = path.points;
+  const p0 = P[seg.start], p3 = P[seg.end];
+  if (seg.type === 'cubic') return [p0, P[seg.handles[0]], P[seg.handles[1]], p3];
+  if (seg.type === 'quadratic' && seg.handles.length === 1) {
+    const q = P[seg.handles[0]];
+    return [p0, lerp(p0, q, 2 / 3), lerp(p3, q, 2 / 3), p3];
+  }
+  return [p0, lerp(p0, p3, 1 / 3), lerp(p0, p3, 2 / 3), p3];
+}
+
+/** The segment ending at node index i, and the one starting there. */
+export function segmentsAtNode(path, i) {
+  const segs = segmentsOf(path);
+  return {
+    incoming: segs.find((s) => s.end === i) ?? null,
+    outgoing: segs.find((s) => s.start === i) ?? null,
+  };
+}
+
+/** Polyline approximation of a path, for area, direction and containment. */
+export function flattenPath(path, steps = 8) {
+  const out = [];
+  for (const seg of segmentsOf(path)) {
+    const c = segmentCubic(path, seg);
+    if (seg.type === 'line') out.push({ x: c[0].x, y: c[0].y });
+    else for (let i = 0; i < steps; i++) out.push(cubicAt(c, i / steps));
+  }
+  if (!path.closed && path.points.length) {
+    const last = path.points[path.points.length - 1];
+    out.push({ x: last.x, y: last.y });
+  }
+  return out;
+}
+
+export function pathArea(path) {
+  return polygonArea(flattenPath(path));
+}
+
+/** 'counterclockwise' or 'clockwise' from signed area (y up). */
+export function pathDirection(path) {
+  return pathArea(path) >= 0 ? 'counterclockwise' : 'clockwise';
+}
+
+/**
+ * Role of each path: 'outer' or 'counter', by nesting depth parity.
+ * Returns an array aligned with layer.paths.
+ */
+export function pathRoles(layer) {
+  const polys = layer.paths.map((p) => flattenPath(p));
+  return layer.paths.map((path, i) => {
+    if (!path.closed || polys[i].length === 0) return 'open';
+    const probe = polys[i][0];
+    let depth = 0;
+    polys.forEach((poly, j) => {
+      if (j !== i && layer.paths[j].closed && poly.length > 2 && pointInPolygon(probe, poly)) depth++;
+    });
+    return depth % 2 === 0 ? 'outer' : 'counter';
+  });
+}
+
+// ---- construction helpers ----
+
+/**
+ * Build a path from a compact spec, allocating ids on the layer.
+ * spec: { closed, points: [[x, y, 'corner'|'smooth'|'tangent'|'g2'|'o'], ...] } where 'o' marks a handle.
+ */
+export function makePath(layer, spec) {
+  const path = { id: newId(layer, 'p'), closed: spec.closed !== false, points: [] };
+  for (const [x, y, t = 'corner'] of spec.points) {
+    if (t === 'o') path.points.push({ id: newId(layer, 'h'), x, y, kind: 'handle' });
+    else path.points.push({ id: newId(layer, 'n'), x, y, kind: 'node', nodeType: t });
+  }
+  return path;
+}
+
+export function makeLayer(glyph, masterId, width, pathSpecs = []) {
+  const layer = { glyph, masterId, width, paths: [], seq: 0 };
+  for (const spec of pathSpecs) layer.paths.push(makePath(layer, spec));
+  return layer;
+}
+
+/** Rotate a closed path's point list so that it starts at a node (the start node). */
+export function normalizeStart(path) {
+  if (!path.closed || path.points.length === 0 || path.points[0].kind === 'node') return path;
+  const i = path.points.findIndex((p) => p.kind === 'node');
+  if (i > 0) path.points = path.points.slice(i).concat(path.points.slice(0, i));
+  return path;
+}
+
+export function masterById(font, id) {
+  return font.masters.find((m) => m.id === id || m.name === id) ?? null;
+}

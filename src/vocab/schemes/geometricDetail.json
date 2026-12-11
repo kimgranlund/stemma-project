@@ -1,0 +1,127 @@
+{
+  "id": "geometricDetail",
+  "prefLabel": "geometric detail",
+  "definition": "Details derived from points by measurement. Selectable, never stored.",
+  "kind": "taxonomy",
+  "concepts": [
+    {
+      "id": "corner",
+      "prefLabel": "corner",
+      "altLabel": [
+        "corners",
+        "angle",
+        "angles",
+        "kink"
+      ],
+      "definition": "A node seen with its in and out tangents, where the direction changes by more than 0.5 degrees.",
+      "excludes": "corner component (a part placed on a node) and the corner node type",
+      "related": [
+        "node"
+      ]
+    },
+    {
+      "id": "convexCorner",
+      "prefLabel": "outside corner",
+      "altLabel": [
+        "convex corner",
+        "convex",
+        "outer corner",
+        "outside corners",
+        "outside"
+      ],
+      "broader": [
+        "corner"
+      ],
+      "definition": "A corner that bends toward the ink; turnAngle is positive."
+    },
+    {
+      "id": "concaveCorner",
+      "prefLabel": "inside corner",
+      "altLabel": [
+        "concave corner",
+        "concave",
+        "inner corner",
+        "crotch corner",
+        "inside corners",
+        "inside"
+      ],
+      "broader": [
+        "corner"
+      ],
+      "definition": "A corner that bends away from the ink, such as the crotch where the arms of v meet; turnAngle is negative."
+    },
+    {
+      "id": "acuteCorner",
+      "prefLabel": "acute corner",
+      "altLabel": [
+        "sharp corner",
+        "sharp corners"
+      ],
+      "broader": [
+        "corner"
+      ],
+      "definition": "cornerAngle under 85 degrees.",
+      "test": "cornerAngle<85"
+    },
+    {
+      "id": "rightCorner",
+      "prefLabel": "right-angle corner",
+      "altLabel": [
+        "square corner",
+        "right angle"
+      ],
+      "broader": [
+        "corner"
+      ],
+      "definition": "cornerAngle 85 to 95 degrees.",
+      "test": "cornerAngle>=85,cornerAngle<=95"
+    },
+    {
+      "id": "obtuseCorner",
+      "prefLabel": "obtuse corner",
+      "altLabel": [
+        "open corner",
+        "blunt corner"
+      ],
+      "broader": [
+        "corner"
+      ],
+      "definition": "cornerAngle over 95 degrees.",
+      "test": "cornerAngle>95"
+    },
+    {
+      "id": "extremum",
+      "prefLabel": "extremum",
+      "altLabel": [
+        "extreme",
+        "extremes",
+        "extreme point",
+        "extrema"
+      ],
+      "definition": "A node at a horizontal or vertical extreme of its curve."
+    },
+    {
+      "id": "inflection",
+      "prefLabel": "inflection",
+      "altLabel": [
+        "inflections",
+        "inflection point"
+      ],
+      "definition": "A point where curvature changes sign."
+    },
+    {
+      "id": "straightRun",
+      "prefLabel": "straight run",
+      "definition": "A line segment, or a curve within tolerance of one."
+    },
+    {
+      "id": "overlap",
+      "prefLabel": "overlap",
+      "altLabel": [
+        "overlaps",
+        "overlapping contours"
+      ],
+      "definition": "Two contours that intersect."
+    }
+  ]
+}

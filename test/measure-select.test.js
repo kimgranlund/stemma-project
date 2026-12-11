@@ -1,0 +1,98 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createSampleFont } from '../src/data/sampleFont.js';
+import { measureLayer, cornerAngle, turnAngle, side } from '../src/measure/index.js';
+import { find, parseSelector, readSelector, selectInLayer, SelectorError } from '../src/select/selector.js';
+import { registry } from '../src/ops/index.js';
+import { squareLayer } from './helpers.js';
+
+const font = createSampleFont();
+const vLight = font.glyphs.v.layers['m-light'];
+
+test('a square has four convex 90 degree corners', () => {
+  const L = squareLayer();
+  for (const id of ['n2', 'n3', 'n4', 'n5']) {
+    assert.equal(Math.round(turnAngle(L, id)), 90);
+    assert.equal(Math.round(cornerAngle(L, id)), 90);
+    assert.equal(side(L, id), 'convex');
+  }
+});
+
+test('the crotch of v is a concave corner turning about 131 degrees', () => {
+  assert.equal(side(vLight, 'n6'), 'concave');
+  assert.equal(Math.round(turnAngle(vLight, 'n6')), -131);
+  assert.equal(Math.round(cornerAngle(vLight, 'n6')), 49);
+});
+
+test('side stays right when a path runs the wrong way', () => {
+  const reversed = registry.apply(vLight, { op: 'reversePath', args: { path: 'p1' } }).layer;
+  assert.equal(side(reversed, 'n6'), 'concave');
+});
+
+test('counter contours: their corners are concave in ink terms', () => {
+  const sq = registry.apply(squareLayer(), { op: 'addPath', args: { points: [[25, 25], [25, 75], [75, 75], [75, 25]] } }).layer;
+  const m = measureLayer(sq);
+  const inner = sq.paths[1].points.map((p) => m.nodes.get(p.id));
+  assert.ok(inner.every((n) => n.role === 'counter' && n.side === 'concave'));
+});
+
+test('smooth nodes are not corners and report continuity', () => {
+  const m = measureLayer(font.glyphs.o.layers['m-light']);
+  const smooth = [...m.nodes.values()];
+  assert.ok(smooth.every((n) => !n.isCorner && n.continuity !== 'G0'));
+  assert.ok(smooth.every((n) => n.isExtremum));
+});
+
+test('the ink trap request selects inside corners turning 80 degrees or more', () => {
+  const r = find(font, 'glyphs(all) / masters(all) >> corner[concave][turnAngle>=80]');
+  assert.equal(r.count, 4);
+  assert.deepEqual(r.byGlyph, { n: 2, v: 2 });
+  assert.equal(r.sameInAllMasters, true);
+  assert.equal(r.reading, 'inside corners where the outline turns 80° or more (an opening of 100° or less) in all glyphs, every master');
+  assert.ok(r.ids.includes('v/Light/p1/n6'));
+});
+
+test('the other reading selects a different set, so the agent would ask', () => {
+  const turn = find(font, 'all / all >> corner[concave][turnAngle>=80]');
+  const opening = find(font, 'all / all >> corner[concave][cornerAngle>=80]');
+  assert.notEqual(turn.count, opening.count);
+});
+
+test('the lexicon spelling parses to the same selector', () => {
+  const a = find(font, 'glyphs(case=lower).masters(all).corners(side=concave, turnAngle>=80)');
+  const b = find(font, 'glyphs(case=lower) / masters(all) >> corner[concave][turnAngle>=80]');
+  assert.deepEqual(a.ids, b.ids);
+});
+
+test('selector words go through the vocabulary', () => {
+  assert.equal(parseSelector('all/all >> inside corners').element, 'corner');
+  assert.equal(find(font, 'n / all >> BCPs').count, 16);
+  assert.equal(find(font, 'all / all >> path[counter]').count, 2);
+  assert.equal(find(font, 'v / Light >> corner[opening<=60]').count, 1);
+  assert.equal(find(font, 'v / Light >> corner[side=inside]').count, 1);
+});
+
+test('glyph scopes: names, ranges, categories and the current glyph', () => {
+  assert.deepEqual(Object.keys(find(font, 'n,o / all >> node').byGlyph), ['n', 'o']);
+  assert.equal(find(font, 'category=Letter / Bold >> path').count, 4);
+  assert.deepEqual(Object.keys(find(font, 'corner', { glyph: 'v', master: 'm-bold' }).byGlyph), ['v']);
+});
+
+test(':not excludes and handle tension predicates work', () => {
+  const all = find(font, 'v / Light >> corner').count;
+  const notConcave = find(font, 'v / Light >> corner:not([concave])').count;
+  assert.equal(all - notConcave, 1);
+  const slack = selectInLayer(parseSelector('handle[tension<0.55]'), font.glyphs.o.layers['m-bold']);
+  assert.ok(slack.length > 0);
+});
+
+test('unknown words and misapplied properties teach', () => {
+  assert.throws(() => find(font, 'all / all >> nodez'), SelectorError);
+  assert.throws(() => find(font, 'all / all >> corner[wobble>3]'), /Unknown property "wobble"/);
+  assert.throws(() => find(font, 'all / all >> path[tension<0.5]'), /does not apply to paths/);
+  assert.throws(() => find(font, 'all / Heavy >> node'), /No master named Heavy/);
+});
+
+test('readSelector states the reading in plain words', () => {
+  assert.equal(readSelector(parseSelector('o / all >> handle[tension<0.55]')), 'handles with tension < 0.55 in glyphs o, every master');
+});

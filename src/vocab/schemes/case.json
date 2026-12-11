@@ -1,0 +1,13 @@
+{
+  "id": "case",
+  "prefLabel": "case",
+  "definition": "The case facet of glyph classification.",
+  "kind": "controlledVocabulary",
+  "concepts": [
+    { "id": "upperCase", "notation": "upper", "prefLabel": "uppercase", "altLabel": ["capitals", "caps", "upper case", "majuscule"], "definition": "Capital letters." },
+    { "id": "lowerCase", "notation": "lower", "prefLabel": "lowercase", "altLabel": ["lower case", "minuscule", "small letters"], "definition": "Small letters." },
+    { "id": "smallCapsCase", "notation": "smallCaps", "prefLabel": "small caps", "altLabel": ["smallcaps", "smcp"], "definition": "Capitals drawn at about x-height." },
+    { "id": "minorCase", "notation": "minor", "prefLabel": "minor", "definition": "Glyphs case value for superior and inferior figures." },
+    { "id": "noCase", "notation": "none", "prefLabel": "no case", "altLabel": ["caseless"], "definition": "Glyphs with no case, such as figures and punctuation." }
+  ]
+}
