@@ -79,7 +79,7 @@ function specs(registry) {
     {
       name: 'edit',
       effect: 'edits',
-      description: 'Run L0 operations as one undo step labelled with why. Edits apply directly unless they touch more than 20 glyphs, use an operation that always asks for review, or propose is true; then they return a proposal ($p1) for commit. Address points by stable id (n7, s3, p1, or a/Bold/p0/n7), never by index. Call describe(<op>) for an operation\'s arguments and an example.',
+      description: 'Run L0 operations as one undo step labelled with why. Edits apply directly unless they touch more than 20 glyphs, use an operation that always asks for review, or propose is true; then they return a proposal ($p1) for commit. Address points by stable id (n7, s3, p1, or a/Bold/p0/n7), never by index. Create a glyph with createGlyph { char: "K" } (it gets a layer in every master and the canvas shows it), then draw in it in the same edit; set spacing with setWidth and setSidebearings. Call describe(<op>) for an operation\'s arguments and an example.',
       input_schema: {
         type: 'object',
         properties: {
@@ -92,6 +92,8 @@ function specs(registry) {
               properties: {
                 op: { type: 'string', enum: registry.names(), description: 'The operation.' },
                 args: { type: 'object', description: "The operation's arguments, as describe(op) shows them." },
+                glyph: { type: 'string', description: 'The glyph the step edits. Default: the glyph this edit created last, else the glyph in view. Glyph operations (createGlyph, renameGlyph ...) name their glyph in args instead.' },
+                master: { type: 'string', description: 'The master this step edits, by name, for operations that edit one master (moves, metrics). Default: the master in view.' },
               },
               required: ['op', 'args'],
               additionalProperties: false,

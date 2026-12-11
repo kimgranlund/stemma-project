@@ -12,7 +12,7 @@
 // Segments are derived from the point list and never stored. A segment is
 // addressed by the id of the node that ends it: segment 's7' ends at node 'n7'.
 
-import { cubicAt, lerp, polygonArea, pointInPolygon } from './geometry.js';
+import { cubicAt, lerp, polygonArea, pointInPolygon, cubicBBox } from './geometry.js';
 
 /**
  * Deep copy of model data. The model is plain JSON-shaped data, so a plain
@@ -178,6 +178,30 @@ export function flattenPath(path, steps = 8) {
     out.push({ x: last.x, y: last.y });
   }
   return out;
+}
+
+/**
+ * Exact bounding box of a layer's outline (curve extrema included), or null when
+ * the layer draws nothing. Lone nodes of an open path count.
+ */
+export function layerBounds(layer) {
+  let box = null;
+  const grow = (b) => {
+    if (!box) { box = { ...b }; return; }
+    box.xMin = Math.min(box.xMin, b.xMin); box.yMin = Math.min(box.yMin, b.yMin);
+    box.xMax = Math.max(box.xMax, b.xMax); box.yMax = Math.max(box.yMax, b.yMax);
+  };
+  for (const path of layer.paths) {
+    for (const p of path.points) if (p.kind === 'node') grow({ xMin: p.x, yMin: p.y, xMax: p.x, yMax: p.y });
+    for (const seg of segmentsOf(path)) if (seg.type !== 'line') grow(cubicBBox(segmentCubic(path, seg)));
+  }
+  return box;
+}
+
+/** Width and sidebearings of a layer: { width, left, right, bounds } (left and right null when empty). */
+export function layerMetrics(layer, bounds = layerBounds(layer)) {
+  if (!bounds) return { width: layer.width, left: null, right: null, bounds: null };
+  return { width: layer.width, left: bounds.xMin, right: layer.width - bounds.xMax, bounds };
 }
 
 export function pathArea(path) {

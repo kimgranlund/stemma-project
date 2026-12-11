@@ -1,0 +1,151 @@
+// glyph namespace: createGlyph, deleteGlyph, renameGlyph, setUnicodes.
+//
+// These are font operations (scope 'font'): they run on a copy of the font
+// whose glyphs map is new, and they always cover every master. A glyph object
+// is replaced, never changed in place, so undo keeps the old one.
+
+import { makeLayer } from '../core/model.js';
+import { glyphNameFor, codePointForName, parseCodePoint, guessCategory, glyphNameProblem } from '../core/unicode.js';
+
+const unicodeList = {
+  type: 'array',
+  items: { type: ['integer', 'string'] },
+  description: 'Code points, as numbers (75) or hex strings ("004B", "U+004B")',
+};
+const glyphName = { type: 'string', description: 'A glyph name, such as K, zero or Aacute' };
+
+function mustGlyph(font, name, ctx) {
+  const g = font.glyphs[name];
+  if (!g) ctx.fail(`no glyph ${name}. Glyphs: ${Object.keys(font.glyphs).slice(0, 30).join(', ')}`);
+  return g;
+}
+
+function parseUnicodes(list, ctx) {
+  return list.map((v) => {
+    const cp = parseCodePoint(v);
+    if (cp === null) ctx.fail(`${JSON.stringify(v)} is not a code point; use a number (75) or hex ("004B", "U+004B")`);
+    return cp;
+  });
+}
+
+/** Warn when another glyph already carries one of these code points. */
+function warnTaken(font, name, unicodes, ctx) {
+  for (const cp of unicodes) {
+    const other = Object.values(font.glyphs).find((g) => g.name !== name && g.unicodes?.includes(cp));
+    if (other) ctx.warn('unicodeTaken', `U+${cp.toString(16).toUpperCase().padStart(4, '0')} is also on ${other.name}`, []);
+  }
+}
+
+/** Replace the glyphs map keeping its order, with `from` renamed to `to`. */
+function renameKey(glyphs, from, to, value) {
+  const out = {};
+  for (const [k, v] of Object.entries(glyphs)) out[k === from ? to : k] = k === from ? value : v;
+  return out;
+}
+
+export function register(registry) {
+  registry.define({
+    name: 'createGlyph',
+    namespace: 'glyph',
+    scope: 'font',
+    summary: 'Create a glyph with an empty layer in every master. Give char (such as "K") to fill in the name, unicode, category and case, or give name and unicodes.',
+    args: {
+      type: 'object',
+      properties: {
+        name: glyphName,
+        char: { type: 'string', description: 'One character; the glyph name, unicode, category and case follow from it' },
+        unicodes: unicodeList,
+        category: { type: 'string', description: 'Letter, Number, Punctuation, Symbol, Mark, Separator ...' },
+        case: { enum: ['upper', 'lower', 'smallCaps', 'minor', 'other'] },
+        width: { type: 'number', minimum: 0, description: 'Advance width in every master; default 60% of the em' },
+      },
+      additionalProperties: false,
+    },
+    effects: { structural: true },
+    masters: 'all',
+    example: { char: 'K' },
+    run(font, args, ctx) {
+      let { name, unicodes } = args;
+      if (args.char !== undefined) {
+        const chars = [...args.char];
+        if (chars.length !== 1) ctx.fail(`char must be one character, got ${JSON.stringify(args.char)}`);
+        const cp = chars[0].codePointAt(0);
+        name ??= glyphNameFor(cp);
+        unicodes ??= [cp];
+      }
+      if (name === undefined) ctx.fail('give char (such as "K") or a name');
+      const problem = glyphNameProblem(name);
+      if (problem) ctx.fail(problem);
+      if (font.glyphs[name]) ctx.fail(`${name} already exists. Draw in it, or delete it first with deleteGlyph`);
+      const cps = unicodes !== undefined ? parseUnicodes(unicodes, ctx) : [codePointForName(name)].filter((x) => x !== null);
+      warnTaken(font, name, cps, ctx);
+      const guessed = guessCategory(cps);
+      const width = args.width ?? Math.round((font.unitsPerEm ?? 1000) * 0.6);
+      const layers = {};
+      for (const m of font.masters) layers[m.id] = makeLayer(name, m.id, width);
+      const glyph = { name, unicodes: cps, layers };
+      const category = args.category ?? guessed.category;
+      const kase = args.case ?? guessed.case;
+      if (category) glyph.category = category;
+      if (kase) glyph.case = kase;
+      font.glyphs[name] = glyph;
+      return { created: [name], unicodes: cps, width };
+    },
+  });
+
+  registry.define({
+    name: 'deleteGlyph',
+    namespace: 'glyph',
+    scope: 'font',
+    summary: 'Delete a glyph and its layers in every master.',
+    args: { type: 'object', properties: { name: glyphName }, required: ['name'], additionalProperties: false },
+    effects: { structural: true, destructive: true },
+    masters: 'all',
+    example: { name: 'K' },
+    run(font, { name }, ctx) {
+      mustGlyph(font, name, ctx);
+      if (Object.keys(font.glyphs).length === 1) ctx.fail('a font keeps at least one glyph');
+      delete font.glyphs[name];
+      return { deleted: [name] };
+    },
+  });
+
+  registry.define({
+    name: 'renameGlyph',
+    namespace: 'glyph',
+    scope: 'font',
+    summary: 'Rename a glyph, keeping its place in the glyph order. Its unicodes stay as they are.',
+    args: { type: 'object', properties: { name: glyphName, to: glyphName }, required: ['name', 'to'], additionalProperties: false },
+    effects: { structural: true },
+    masters: 'all',
+    example: { name: 'K', to: 'K.alt' },
+    run(font, { name, to }, ctx) {
+      const g = mustGlyph(font, name, ctx);
+      const problem = glyphNameProblem(to);
+      if (problem) ctx.fail(problem);
+      if (to === name) { ctx.warn('sameName', `${name} already has that name`); return {}; }
+      if (font.glyphs[to]) ctx.fail(`${to} already exists`);
+      const layers = Object.fromEntries(Object.entries(g.layers).map(([mid, l]) => [mid, { ...l, glyph: to }]));
+      font.glyphs = renameKey(font.glyphs, name, to, { ...g, name: to, layers });
+      return { renamed: { [name]: to } };
+    },
+  });
+
+  registry.define({
+    name: 'setUnicodes',
+    namespace: 'glyph',
+    scope: 'font',
+    summary: 'Set the code points of a glyph. The first is its primary unicode; an empty list removes them.',
+    args: { type: 'object', properties: { name: glyphName, unicodes: unicodeList }, required: ['name', 'unicodes'], additionalProperties: false },
+    effects: { idempotent: true },
+    masters: 'all',
+    example: { name: 'K', unicodes: ['004B'] },
+    run(font, { name, unicodes }, ctx) {
+      const g = mustGlyph(font, name, ctx);
+      const cps = parseUnicodes(unicodes, ctx);
+      warnTaken(font, name, cps, ctx);
+      font.glyphs[name] = { ...g, unicodes: cps };
+      return { unicodes: cps };
+    },
+  });
+}

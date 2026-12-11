@@ -7,6 +7,7 @@
 //   edit insertNode segment=s7 at.arc=0.5 -- Add a point in the middle
 //   edit [{"op":"moveNodes","args":{"ids":["n4"],"dx":0,"dy":8}}]
 //   edit ... --propose        propose ...     (a proposal instead of a direct edit)
+//   edit createGlyph char=K -- New K            edit setSidebearings left=60 right=60 --glyph K
 //   accept            reject            accept $p2 --glyphs n,o
 //   masters all       masters current   (gestures move every master, or only the current one)
 //   undo  redo  history  status  check  help [name]  define <word>  select <selector>
@@ -113,7 +114,8 @@ export async function runCommand(session, line) {
       let [body, why] = rest.split(/\s+--\s+/);
       const opts = { why, propose: cmd === 'propose' };
       body = body.replace(/(^|\s)--propose(?=\s|$)/, () => { opts.propose = true; return ' '; });
-      body = body.replace(/(^|\s)--all-masters(?=\s|$)/, () => { opts.allMasters = true; return ' '; }).trim();
+      body = body.replace(/(^|\s)--all-masters(?=\s|$)/, () => { opts.allMasters = true; return ' '; });
+      body = body.replace(/(^|\s)--glyph\s+(\S+)(?=\s|$)/, (_, pre, g) => { opts.glyph = g; return ' '; }).trim();
       if (body.startsWith('[') || body.startsWith('{')) return t.edit(JSON.parse(body), opts);
       const [op, ...tokens] = tokenize(body);
       const args = parseArgs(op, tokens);

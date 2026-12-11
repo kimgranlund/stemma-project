@@ -18,8 +18,8 @@
 // Canvas drags go through the same operations via preview() and commitSteps().
 
 import { registry } from '../ops/index.js';
-import { runStepsOnGlyph, localizeArgs } from '../core/compose.js';
-import { parseAddress, masterById, findPoint, settingsOf, roundChangedLayers } from '../core/model.js';
+import { runStepsOnGlyph, runStepsOnFont, localizeArgs } from '../core/compose.js';
+import { parseAddress, masterById, findPoint, settingsOf, roundChangedLayers, layerMetrics } from '../core/model.js';
 import { checkGlyph } from '../core/checks.js';
 import { find as findSync, parseSelector, selectorOptions } from '../select/selector.js';
 import { measureLayer, measures } from '../measure/index.js';
@@ -82,22 +82,63 @@ export function createSession({ font, pool = null, glyph, master } = {}) {
       .map((a) => a.id ?? a.path);
   }
 
-  function groupStepsByGlyph(steps, defaultGlyph) {
-    const groups = new Map();
-    for (const step of steps) {
+  /**
+   * Normalize edit steps: local ids in the arguments, and the glyph and master a
+   * full address names (n/Bold/p1/n4). A step with no glyph keeps none: it runs
+   * on the glyph the edit created last, else the edit's default glyph.
+   */
+  function normalizeSteps(steps) {
+    return steps.map((step) => {
       const args = step.args ?? {};
       const first = [args.ids?.[0], args.segments?.[0], args.handleIds?.[0], args.id, args.segment, args.nodeId, args.path]
         .find((x) => typeof x === 'string' && x.includes('/'));
       const addr = first ? parseAddress(first) : null;
-      const g = step.glyph ?? addr?.glyph ?? defaultGlyph;
-      let master = step.master;
+      const glyph = step.glyph ?? addr?.glyph ?? undefined;
+      let master = step.master ? masterById(s.font, step.master)?.id ?? step.master : undefined;
       if (!master && addr?.master && addr.master !== '*') master = masterById(s.font, addr.master)?.id;
       const allMasters = step.allMasters ?? (addr?.master === '*' ? true : undefined);
-      if (!s.font.glyphs[g]) throw new Error(`No glyph ${g}`);
-      if (!groups.has(g)) groups.set(g, []);
-      groups.get(g).push({ op: step.op, args: localizeArgs(args), master, allMasters });
+      const out = { op: step.op, args: registry.has(step.op) && registry.get(step.op).scope === 'font' ? args : localizeArgs(args) };
+      if (glyph !== undefined) out.glyph = glyph;
+      if (master !== undefined) out.master = master;
+      if (allMasters !== undefined) out.allMasters = allMasters;
+      return out;
+    });
+  }
+
+  /** The glyphs that differ between two fonts, by identity: { before, after } with undefined for absent. */
+  function diffGlyphs(a, b) {
+    const before = {}, after = {};
+    for (const name of new Set([...Object.keys(a.glyphs), ...Object.keys(b.glyphs)])) {
+      if (a.glyphs[name] === b.glyphs[name]) continue;
+      before[name] = a.glyphs[name];
+      after[name] = b.glyphs[name];
     }
-    return groups;
+    return { before, after };
+  }
+
+  /** Set, add or (with undefined) remove glyphs as one font revision; order sets the glyph order. */
+  function applyGlyphChanges(changes, order) {
+    const glyphs = { ...s.font.glyphs };
+    for (const [name, g] of Object.entries(changes)) {
+      if (g === undefined) delete glyphs[name];
+      else glyphs[name] = g;
+    }
+    let ordered = glyphs;
+    if (order) {
+      ordered = {};
+      for (const name of order) if (name in glyphs) ordered[name] = glyphs[name];
+      for (const name of Object.keys(glyphs)) if (!(name in ordered)) ordered[name] = glyphs[name];
+    }
+    s.font = { ...s.font, glyphs: ordered, rev: (s.font.rev ?? 0) + 1 };
+  }
+
+  /** Keep the view on a glyph that exists; returns true when the glyph in view changed. */
+  function ensureView(prefer) {
+    const before = s.glyph;
+    if (prefer && s.font.glyphs[prefer]) s.glyph = prefer;
+    if (!s.font.glyphs[s.glyph]) s.glyph = Object.keys(s.font.glyphs)[0];
+    if (s.glyph !== before) { s.selection.clear(); s.highlight = null; return true; }
+    return false;
   }
 
   function summarizeWarnings(warnings) {
@@ -120,6 +161,11 @@ export function createSession({ font, pool = null, glyph, master } = {}) {
         masters: s.font.masters.map((m) => m.name),
         glyphs: Object.keys(s.font.glyphs),
         glyph: s.glyph,
+        unicodes: (currentGlyph().unicodes ?? []).map((u) => `U+${u.toString(16).toUpperCase().padStart(4, '0')}`),
+        metrics: Object.fromEntries(Object.entries(currentGlyph().layers).map(([mid, layer]) => {
+          const mm = layerMetrics(layer);
+          return [masterName(mid), { width: mm.width, left: round(mm.left), right: round(mm.right) }];
+        })),
         master: masterName(s.master),
         selection: [...s.selection],
         sets: Object.fromEntries([...s.sets].map(([k, v]) => [k, v.count])),
@@ -180,35 +226,43 @@ export function createSession({ font, pool = null, glyph, master } = {}) {
       if (!Array.isArray(steps)) steps = [steps];
       // Baking needs the font's units per em, treatment defaults and master names.
       steps = steps.map((st) => (st.op === 'bakeTreatments' && !st.args?.env ? { ...st, args: { ...st.args, env: bakeEnv() } } : st));
-      const groups = groupStepsByGlyph(steps, glyph ?? s.glyph);
-      const before = {}, after = {}, warnings = [];
-      for (const [name, gsteps] of groups) {
-        const g = s.font.glyphs[name];
-        const r = runStepsOnGlyph(registry, g, master ?? s.master, gsteps, { allMasters });
-        before[name] = g;
-        after[name] = r.glyph;
-        warnings.push(...r.warnings.map((w) => ({ ...w, glyph: name })));
-      }
-      for (const [name, g] of Object.entries(after)) warnings.push(...checkGlyph(g).filter((w) => w.code === 'incompatible').map((w) => ({ ...w, glyph: name })));
+      for (const st of steps) registry.get(st.op); // an unknown operation fails before anything runs
+      const normalized = normalizeSteps(steps);
+      const defaultGlyph = glyph ?? s.glyph;
+      if (!s.font.glyphs[defaultGlyph] && !normalized.some((st) => registry.get(st.op).scope === 'font')) throw new Error(`No glyph ${defaultGlyph}`);
+      const m = master ? masterById(s.font, master)?.id ?? master : s.master;
+      const r = runStepsOnFont(registry, s.font, m, normalized, { allMasters, defaultGlyph });
+      const { before, after } = diffGlyphs(s.font, r.font);
+      // Compatibility is judged on the result, not between steps: a glyph drawn one master at a time is incompatible halfway.
+      const warnings = r.warnings.filter((w) => w.code !== 'incompatible').map((w) => ({ ...w, glyph: w.glyph ?? null }));
+      for (const [name, g] of Object.entries(after)) if (g) warnings.push(...checkGlyph(g).filter((w) => w.code === 'incompatible').map((w) => ({ ...w, glyph: name })));
       const id = `$p${++proposalCounter}`;
-      const proposal = { id, why: why || describeSteps(steps), steps, groups: [...groups].map(([g, st]) => ({ glyph: g, steps: st })), master: master ?? s.master, allMasters, before, after, warnings: summarizeWarnings(warnings), fontRev: s.font.rev };
+      const proposal = {
+        id, why: why || describeSteps(steps), steps: normalized, master: m, allMasters, defaultGlyph,
+        hasFontOps: normalized.some((st) => registry.get(st.op).scope === 'font'),
+        before, after, order: Object.keys(r.font.glyphs), created: r.created, renamed: r.renamed,
+        warnings: summarizeWarnings(warnings), fontRev: s.font.rev,
+      };
       const agent = settingsOf(s.font).agent;
       const limit = agent.reviewThreshold.glyphs;
       const glyphCount = Object.keys(after).length;
       const listed = steps.find((st) => agent.alwaysPropose.includes(st.op));
       if (listed) propose = true;
       const warningText = proposal.warnings.map((w) => `${w.code}: ${w.message}`);
+      const extra = {};
+      if (r.created.length) extra.created = r.created;
+      if (Object.keys(r.renamed).length) extra.renamed = r.renamed;
       if (!propose && glyphCount <= limit) {
         s.proposals.set(id, proposal);
         s.log.push({ tool: 'edit', proposal: id, steps, direct: true });
         const c = tools.commit(id);
-        return { applied: true, why: proposal.why, glyphs: c.accepted, stale: c.stale, steps: steps.length, undoLabel: c.undoLabel, warnings: warningText };
+        return { applied: true, why: proposal.why, glyphs: c.accepted, ...extra, stale: c.stale, steps: steps.length, undoLabel: c.undoLabel, glyphInView: s.glyph, warnings: warningText };
       }
       s.proposals.set(id, proposal);
       s.log.push({ tool: 'edit', proposal: id, steps });
       emit('proposal');
       const reason = listed ? `${listed.op} always asks for review` : proposeReason ?? (propose ? 'asked to propose' : `touches ${glyphCount} glyphs, more than ${limit}`);
-      return { proposal: id, reason, why: proposal.why, glyphs: Object.keys(after), steps: steps.length, warnings: warningText };
+      return { proposal: id, reason, why: proposal.why, glyphs: Object.keys(after), ...extra, steps: steps.length, warnings: warningText };
     },
 
     /**
@@ -307,7 +361,7 @@ export function createSession({ font, pool = null, glyph, master } = {}) {
     /** SVG of the current glyph or a proposal's after state, for the model to look at. Read-only. */
     render(ref) {
       const p = typeof ref === 'string' && s.proposals.get(ref);
-      const g = p ? Object.values(p.after)[0] : currentGlyph();
+      const g = p ? Object.values(p.after).find(Boolean) ?? currentGlyph() : currentGlyph();
       const m = masterById(s.font, s.master);
       return layerToSVG(liveOf(g.layers[s.master], s.master).layer, { metrics: m.metrics });
     },
@@ -315,7 +369,7 @@ export function createSession({ font, pool = null, glyph, master } = {}) {
     /** Checks on the current glyph or a proposal. Read-only. */
     check(ref) {
       const p = typeof ref === 'string' && s.proposals.get(ref);
-      const glyphs = p ? Object.values(p.after) : [currentGlyph()];
+      const glyphs = p ? Object.values(p.after).filter(Boolean) : [currentGlyph()];
       return glyphs.flatMap((g) => [
         ...checkGlyph(g).map((w) => ({ glyph: g.name, master: masterName(w.master), code: w.code, message: w.message })),
         ...Object.entries(g.layers).flatMap(([mid, layer]) => liveOf(layer, mid).skipped.map((sk) => ({
@@ -330,27 +384,52 @@ export function createSession({ font, pool = null, glyph, master } = {}) {
       if (!p) throw new Error(`No open proposal ${id ?? ''}`.trim());
       s.proposals.delete(p.id);
       if (reject) { s.log.push({ tool: 'commit', proposal: p.id, rejected: true }); emit('commit'); return { rejected: p.id }; }
-      const accepted = [], stale = [];
-      const entry = { label: p.why, glyphs: {} };
-      for (const { glyph: name, steps } of p.groups) {
-        if (glyphs && !glyphs.includes(name)) continue;
-        if (exceptGlyphs?.includes(name)) continue;
-        let next = p.after[name];
-        const now = s.font.glyphs[name];
-        if (now !== p.before[name]) {
-          // The person edited this glyph while the proposal was open: rebase by stable id.
-          try { next = runStepsOnGlyph(registry, now, p.master, steps, { allMasters: p.allMasters }).glyph; }
-          catch { stale.push(name); continue; }
+      let names = Object.keys(p.after).filter((name) => (!glyphs || glyphs.includes(name)) && !exceptGlyphs?.includes(name));
+      const stale = [];
+      let after = p.after, order = p.order;
+      const moved = names.filter((name) => s.font.glyphs[name] !== p.before[name]);
+      if (moved.length && p.hasFontOps) {
+        // The font changed while the proposal was open: run the whole edit again on it.
+        try {
+          const r = runStepsOnFont(registry, s.font, p.master, p.steps, { allMasters: p.allMasters, defaultGlyph: p.defaultGlyph });
+          after = diffGlyphs(s.font, r.font).after;
+          order = Object.keys(r.font.glyphs);
+        } catch { stale.push(...names); names = []; }
+      } else if (moved.length) {
+        // The person edited a glyph while the proposal was open: rebase that glyph by stable id.
+        after = { ...p.after };
+        for (const name of moved) {
+          const steps = p.steps.filter((st) => (st.glyph ?? p.defaultGlyph) === name);
+          try { after[name] = runStepsOnGlyph(registry, s.font.glyphs[name], p.master, steps, { allMasters: p.allMasters, env: { font: s.font } }).glyph; }
+          catch { stale.push(name); }
         }
-        next = finish(now, next);
-        entry.glyphs[name] = { before: now, after: next };
-        replaceGlyph(name, next);
-        accepted.push(name);
+        names = names.filter((n) => !stale.includes(n));
       }
-      if (accepted.length) { s.undoStack.push(entry); s.redoStack = []; }
+      const entry = { label: p.why, glyphs: {} };
+      const changes = {};
+      for (const name of names) {
+        const now = s.font.glyphs[name];
+        let next = name in after ? after[name] : now;
+        if (next === now) continue;
+        if (next) next = finish(now, next);
+        entry.glyphs[name] = { before: now, after: next };
+        changes[name] = next;
+      }
+      const accepted = Object.keys(changes);
+      if (accepted.length) {
+        const orderBefore = Object.keys(s.font.glyphs);
+        applyGlyphChanges(changes, order);
+        const orderAfter = Object.keys(s.font.glyphs);
+        if (orderBefore.join('\n') !== orderAfter.join('\n')) entry.order = { before: orderBefore, after: orderAfter };
+        s.undoStack.push(entry); s.redoStack = [];
+      }
+      // Show the glyph the edit created; follow a rename of the glyph in view.
+      const made = (p.created ?? []).filter((n) => s.font.glyphs[n]).pop();
+      const viewChanged = ensureView(made ?? p.renamed?.[s.glyph]);
       pruneSelection();
       s.log.push({ tool: 'commit', proposal: p.id, accepted });
       emit('commit');
+      if (viewChanged || entry.order) emit('glyph');
       return { accepted, stale, undoLabel: p.why };
     },
 
@@ -361,10 +440,16 @@ export function createSession({ font, pool = null, glyph, master } = {}) {
         const to = action === 'undo' ? s.redoStack : s.undoStack;
         const entry = from.pop();
         if (!entry) return { [action]: null };
-        for (const [name, { before, after }] of Object.entries(entry.glyphs)) replaceGlyph(name, action === 'undo' ? before : after);
+        const changes = Object.fromEntries(Object.entries(entry.glyphs).map(([name, { before, after }]) => [name, action === 'undo' ? before : after]));
+        const had = new Set(Object.keys(s.font.glyphs));
+        applyGlyphChanges(changes, entry.order?.[action === 'undo' ? 'before' : 'after']);
         to.push(entry);
+        // A glyph that reappears (undoing a rename or a delete, redoing a create) comes into view.
+        const appeared = Object.keys(changes).filter((n) => changes[n] && !had.has(n));
+        const viewChanged = ensureView(appeared.length === 1 && (!s.font.glyphs[s.glyph] || action === 'redo') ? appeared[0] : undefined);
         pruneSelection();
         emit('history');
+        if (viewChanged || entry.order) emit('glyph');
         return { [action]: entry.label };
       }
       return { undo: s.undoStack.map((e) => e.label), redo: s.redoStack.map((e) => e.label) };
