@@ -36,12 +36,14 @@ The remaining failures and unneeded questions point at gaps in Stemma's tools an
 
 | Finding | Seen in (final 6 runs) | Kind | Fix |
 | --- | --- | --- | --- |
-| The agent mixes up the outside and the counter side of the n's arch: asked for the counter side, it edits the outer curve (s19, top at y 505) instead of s7 (top at y 465) | vague-fix-curve, 3 of 6; the earlier round also put a point on the wrong half | Model error | Have `inspect` say which side the ink is on, or tag stroke sides in `anatomy` |
-| Metrics are reported only for the glyph in view, so "How wide is the Bold o?" can't be answered while n is shown | read-width, 4 of 6 | Tool gap | Let `context` or `measure` take a glyph |
+| The agent mixes up the outside and the counter side of the n's arch: asked for the counter side, it edits the outer curve (s19, top at y 505) instead of s7 (top at y 465) | vague-fix-curve, 3 of 6; the earlier round also put a point on the wrong half | Model error | **Fixed:** a `faces` measure; `anatomy` lists counter-side and outer-side segments, `inspect` shows `faces` |
+| Metrics are reported only for the glyph in view, so "How wide is the Bold o?" can't be answered while n is shown | read-width, 4 of 6 | Tool gap | **Fixed:** a `metrics` tool for any glyph and master; `measure` takes full addresses |
 | "Super-smooth" alone doesn't resolve; only "super-smooth node" and "g2" do, so the agent asks every time | sel-smooth-to-g2 and node-super-smooth, every run | Vocabulary gap | Add "super-smooth" as an alt label of the G2 node type, with a source |
 | Since `draw` arrived, "Make a glyph for é" makes the agent offer to build é from e and an acute first, rather than make the glyph | glyph-add-eacute, 3 of 6 | Judgement | A follow-up answer was added after the final runs; worth a system-prompt line on creating first |
-| The chat stops at 12 model calls; high effort hit it | node-super-smooth at high, 1 of 3 (twice in the earlier round) | Limit | Raise `maxRounds`, or count only calls that make progress |
+| The chat stops at 12 model calls; high effort hit it | node-super-smooth at high, 1 of 3 (twice in the earlier round) | Limit | **Fixed:** 20 calls, a note two calls before the end, and a stopped turn keeps its edits in the chat |
 | Two clear-sounding requests were really ambiguous, and the agent was right to ask: which bottom corner of the right stem, and which height to line two points up at | path-start-point, node-line-up-right-stem | Case wording | Follow-up answers added |
+
+**After the fixes** (11 December 2026, medium effort, the branch that added `faces`, `metrics` and the call budget): 55 of 55 cases passed in one full run (`evals/runs/2026-12-11-fixes-medium.json`), with the 3 new cases. vague-fix-curve, which failed 3 of 6 before, passed 11 of 11 (5 at medium and 5 at high on their own, 1 in the full run). read-width passed 4 of 4 with one `metrics` call. node-super-smooth used 15 model calls in one run, which the old limit of 12 would have stopped.
 
 The earlier round found a tool gap that main has since closed: the agent couldn't read cap height, so it asked before drawing an I; on the merged code it passed 6 of 6. That round also caught case faults, now fixed: "the inner arch" read as either edge of the arch, so those cases say "the counter side", and one case asked for a Light-only node type change, which always applies to both masters.
 
