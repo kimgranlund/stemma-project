@@ -8,6 +8,8 @@
 // A target is a node id, or a junction id ('nx7x22'): the corner where two
 // overlapping outlines cross, which exists only on the ink outline (the union
 // of the layer's paths). Junction targets make the live outline overlap-free.
+// A serif's target is an ending: { ending: 's3' }, the flat segment at the end
+// of a stroke (src/treatments/serif.js).
 //
 // params holds only what the request set. The rest comes from the font's
 // defaults (settings.font.treatments.inkTrap), then the vocabulary's, so a
@@ -21,8 +23,9 @@ import { inkOutline } from '../pathops/index.js';
 import { clone, settingsOf, masterById } from '../core/model.js';
 import { vocab } from '../vocab/index.js';
 import { inkTrap } from './inkTrap.js';
+import { serif } from './serif.js';
 
-export const treatments = { inkTrap };
+export const treatments = { inkTrap, serif };
 
 export function getTreatment(type) {
   const t = treatments[type];
@@ -57,7 +60,7 @@ export function treatmentEnv(font, masterId) {
 }
 
 export const isJunction = (target) => typeof target?.junction === 'string';
-export const targetId = (target) => target?.node ?? target?.junction ?? null;
+export const targetId = (target) => target?.node ?? target?.junction ?? target?.ending ?? null;
 
 /** Effective params for one stored treatment. */
 export function effectiveParams(t, env) {
@@ -93,7 +96,7 @@ export function liveLayer(layer, env = {}, { only } = {}) {
   for (const { t, id, r } of plans) {
     if (!r.ok) { skipped.push({ id: t.id, target: id, reason: r.reason }); continue; }
     const res = getTreatment(t.type).apply(draft, id, r);
-    if (res.ok) applied.push({ id: t.id, target: id, added: res.added, depth: r.depth, aperture: r.aperture, stem: r.stem });
+    if (res.ok) applied.push({ id: t.id, target: id, added: res.added, stem: r.stem, ...(t.type === 'serif' ? { extend: r.extend, thickness: r.thickness, bracket: r.bracket } : { depth: r.depth, aperture: r.aperture }) });
     else skipped.push({ id: t.id, target: id, reason: res.reason });
   }
   const result = { layer: draft, applied, skipped, inked };

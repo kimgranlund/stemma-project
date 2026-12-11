@@ -38,7 +38,7 @@ export function createDecisionTracker(session) {
 
   function describe(id) {
     const p = s().proposals.get(id);
-    if (p) return { kind: 'edit', why: p.why, glyphs: Object.keys(p.after), steps: p.steps.length, warnings: p.warnings.map((w) => `${w.code}: ${w.message}`) };
+    if (p) return { kind: 'edit', why: p.why, glyphs: Object.keys(p.after), steps: p.steps.length, confirm: !!p.personOnly, warnings: p.warnings.map((w) => `${w.code}: ${w.message}`) };
     const x = s().exports.get(id);
     if (x.kind === 'skill') return { kind: 'skill', why: x.why, action: x.action, name: x.name, glyphs: [], skill: x, warnings: x.notes ?? [] };
     return { kind: 'export', why: x.why, format: x.format, glyphs: [], summary: x.summary, warnings: x.summary?.notes ?? [] };

@@ -15,6 +15,8 @@
 //   words             words all         (the unknown-word queue)
 //   apply inkTrap $c1 --depth 0.5stem --shape round      apply inkTrap 'all / all >> corner[concave][sharp]'
 //   apply inkTrap $c1 depth=30 aperture=20 --bake --propose
+//   apply serif 'n,i / all >> ending' --extend 0.75stem --thickness 0.3stem --bracket 0.4stem --sides left
+//   anatomy n --tag    (propose the inferred stroke endings as n's tags; only the designer's accept confirms them)
 //   save              projects          open Atlas [--discard]          (the browser's project store)
 //   checkpoint "before serifs" -- why      checkpoints      restore "before serifs"
 //   export zip|ufo|glyphs|glyphspackage|otf|ttf [--propose]   (a proposal while alwaysPropose lists export; accept $p3 writes the file)
@@ -133,10 +135,13 @@ export async function runCommand(session, line) {
       return t.metrics(names || undefined, m ? { master: m[2] } : {});
     }
     case 'anatomy': {
-      // anatomy [glyph] [--horizontal]: counters and stems in every master
-      const horizontal = /(^|\s)--horizontal(\s|$)/.test(rest);
-      const [glyph] = tokenize(rest.replace(/(^|\s)--horizontal(?=\s|$)/, '').trim());
-      return t.anatomy(glyph ?? undefined, { horizontal });
+      // anatomy [glyph] [--horizontal]: counters, stems and endings in every master
+      // anatomy [glyph] --tag [-- why]: propose the inferred endings as the glyph's tags (the designer accepts)
+      let [body, why] = rest.split(/\s+--\s+/);
+      const flag = (f) => { const on = new RegExp(`(^|\\s)--${f}(\\s|$)`).test(body); body = body.replace(new RegExp(`(^|\\s)--${f}(?=\\s|$)`), ''); return on; };
+      const horizontal = flag('horizontal'), tag = flag('tag');
+      const [glyph] = tokenize(body.trim());
+      return t.anatomy(glyph ?? undefined, { horizontal, tag, ...(why ? { why } : {}) });
     }
     case 'edit':
     case 'propose': {
@@ -167,6 +172,9 @@ export async function runCommand(session, line) {
       const opts = {};
       for (let i = 0; i < flags.length; i++) if (flags[i] === '--glyphs') opts.glyphs = flags[++i].split(',');
       else if (flags[i] === '--except') opts.exceptGlyphs = flags[++i].split(',');
+      // "accept" is the person's spelling: it can confirm anatomy tags. The model's "commit" cannot,
+      // so a replayed transcript never confirms tags on the designer's behalf.
+      if (cmd === 'accept') opts.byPerson = true;
       return t.commit(id, opts);
     }
     case 'reject':

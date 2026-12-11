@@ -187,7 +187,7 @@ Anatomy can't be computed reliably, so it is stored as tags on points and segmen
     - chamfer (bevel)
     - cornerComponent (a Glyphs `_corner.` part placed on a node)
 - endingTreatment
-    - serif (applied as a corner or segment component)
+    - serif (built as a live slab or bracketed serif at a tagged ending; corner or segment components later)
     - capComponent (Glyphs `_cap.` parts on open-path ends)
 - contourTreatment
     - offset (expand or contract)

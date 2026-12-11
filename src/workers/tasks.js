@@ -13,7 +13,7 @@ export function handleTask(task) {
       return { pong: true };
     case 'find':
       // Returns local ids per layer; the main thread builds addresses and the summary.
-      return task.layers.map((rec) => ({ glyph: rec.glyph, master: rec.master, ids: selectInLayer(task.selector, decodeLayer(rec)) }));
+      return task.layers.map((rec) => ({ glyph: rec.glyph, master: rec.master, ids: selectInLayer(task.selector, decodeLayer(rec), task.anatomy?.[rec.glyph]) }));
     case 'measure':
       return task.layers.map((rec) => {
         const m = measureLayer(decodeLayer(rec));

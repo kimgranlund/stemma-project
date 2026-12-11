@@ -12,7 +12,9 @@
 //
 // edit applies directly as one undo step labelled with its why, unless it touches
 // more glyphs than the agent's reviewThreshold (20), uses an operation listed in
-// alwaysPropose, or the caller asks to propose. A proposal shows on the canvas
+// alwaysPropose, or the caller asks to propose. An edit that tags anatomy (tagEndings)
+// is always a proposal that only the person accepts: the agent infers tags and the
+// designer confirms them once per glyph. A proposal shows on the canvas
 // as a ghost until commit accepts it. Committed coordinates are rounded to the
 // font's rounding grid when rounding is on; only points the edit moved or added
 // are rounded, so off-grid points it did not touch stay where they were.
@@ -22,7 +24,7 @@ import { registry } from '../ops/index.js';
 import { runStepsOnGlyph, runStepsOnFont, localizeArgs } from '../core/compose.js';
 import { parseAddress, masterById, resolveTarget, findPoint, settingsOf, roundChangedLayers, layerMetrics, componentPaths } from '../core/model.js';
 import { checkGlyph } from '../core/checks.js';
-import { find as findSync, parseSelector, selectorOptions } from '../select/selector.js';
+import { find as findSync, parseSelector, selectorOptions, scopeGlyphs } from '../select/selector.js';
 import { measureLayer, measures } from '../measure/index.js';
 import { anatomyOf } from '../measure/anatomy.js';
 import { layerToSVG } from '../core/svgpath.js';
@@ -369,10 +371,23 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
      * Counters and stems of a glyph in every master, found from its geometry (L1, read-only).
      * Sides and paths come back as stable addresses. horizontal: true also returns horizontal
      * pairs such as crossbars. Overlapping strokes are read as drawn, not merged.
+     * Endings are inferred square stroke ends; endingTags are the designer's confirmed ones.
+     * tag: true proposes the inferred endings as the glyph's tags (tagEndings), which only the
+     * designer can accept; nothing else changes.
      */
-    anatomy(glyphName = s.glyph, { horizontal = false } = {}) {
+    anatomy(glyphName = s.glyph, { horizontal = false, tag = false, why } = {}) {
       const g = s.font.glyphs[glyphName];
       if (!g) throw new Error(`No glyph ${glyphName}`);
+      if (tag) {
+        const found = inferredEndings(g);
+        const r = tools.edit([{ op: 'tagEndings', args: { glyph: g.name, endings: found.map((e) => ({ segment: e.segment })) } }], {
+          why: why ?? (found.length
+            ? `Tag ${found.length} stroke ending${found.length === 1 ? '' : 's'} of ${g.name} (${found.map((e) => e.segment).join(', ')})`
+            : `Confirm that ${g.name} has no stroke endings`),
+        });
+        return { glyph: g.name, endings: found.map((e) => e.segment), ...r };
+      }
+      const tagged = new Set((g.anatomy?.endings ?? []).map((e) => e.segment));
       const perMaster = {};
       for (const [mid, layer] of Object.entries(g.layers)) {
         const mname = masterName(mid);
@@ -387,12 +402,17 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
           })),
           reports: a.counters.reports.map((r) => ({ path: at(r.path), reason: r.reason })),
           // Inferred from geometry, not the designer's ending tags (find ">> ending" reads only those).
-          endings: a.endings.map((e) => ({ segment: at(e.path, e.segment), nodes: [at(e.path, e.from), at(e.path, e.to)], length: round(e.length), direction: e.direction, confirmed: false })),
+          endings: a.endings.map((e) => ({ segment: at(e.path, e.segment), nodes: [at(e.path, e.from), at(e.path, e.to)], length: round(e.length), direction: e.direction, confirmed: tagged.has(e.segment) })),
           // Each segment by the white space it faces: counter (open or closed) or outside.
           ...sidesOf(layer, (path, id) => at(path, id)),
         };
       }
-      return { glyph: g.name, unit: 'fontUnit', perMaster };
+      const tags = g.anatomy?.endings;
+      return {
+        glyph: g.name, unit: 'fontUnit', perMaster,
+        // The designer's confirmed ending tags; null until they confirm (anatomy --tag proposes them).
+        endingTags: tags ? tags.map((e) => ({ segment: e.segment, nodes: e.nodes, part: e.part })) : null,
+      };
     },
 
     /**
@@ -428,6 +448,9 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
       const glyphCount = Object.keys(after).length;
       const listed = steps.find((st) => agent.alwaysPropose.includes(st.op));
       if (listed) propose = true;
+      // Anatomy tags are the designer's to confirm, once per glyph: never applied directly.
+      const tags = normalized.find((st) => registry.get(st.op).namespace === 'anatomy');
+      if (tags) { propose = true; proposal.personOnly = 'anatomy'; }
       const warningText = proposal.warnings.map((w) => `${w.code}: ${w.message}`);
       const extra = {};
       if (r.created.length) extra.created = r.created;
@@ -441,8 +464,12 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
       s.proposals.set(id, proposal);
       s.log.push({ tool: 'edit', proposal: id, steps, why: proposal.why });
       emit('proposal');
-      const reason = listed ? `${listed.op} always asks for review` : proposeReason ?? (propose ? 'asked to propose' : `touches ${glyphCount} glyphs, more than ${limit}`);
-      return { proposal: id, reason, why: proposal.why, glyphs: Object.keys(after), ...extra, steps: steps.length, warnings: warningText };
+      const reason = tags ? 'anatomy tags are confirmed by the designer, once per glyph'
+        : listed ? `${listed.op} always asks for review` : proposeReason ?? (propose ? 'asked to propose' : `touches ${glyphCount} glyphs, more than ${limit}`);
+      return {
+        proposal: id, reason, why: proposal.why, glyphs: Object.keys(after), ...extra, steps: steps.length, warnings: warningText,
+        ...(tags ? { accept: `Only the designer can confirm it: the Confirm button, or accept ${id}. Ask them to check the tagged endings.` } : {}),
+      };
     },
 
     /**
@@ -465,10 +492,12 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
       if (masters !== 'all') throw new Error(`apply: ${type} adds nodes, so it runs in every master to keep them compatible. Leave masters as 'all'.`);
       if (!['live', 'bake'].includes(mode)) throw new Error(`apply: mode is 'live' (default: attached and re-applied on every edit) or 'bake' (ordinary nodes), not ${mode}`);
       const problems = validate(T.params, params, 'params');
-      if (problems.length) throw new Error(`apply ${type}: ${problems.join('; ')}\nExample: apply('${type}', '$c1', { depth: '0.5stem', shape: 'notch' })`);
+      if (problems.length) throw new Error(`apply ${type}: ${problems.join('; ')}\nExample: ${EXAMPLES[type]}`);
 
-      const { byGlyph, selector } = await collectTargets(target);
-      const skipped = [];
+      const ending = T.targetKind === 'ending';
+      const collected = ending ? collectEndings(target) : await collectTargets(target);
+      const { byGlyph, selector } = collected;
+      const skipped = [...(collected.skipped ?? [])];
       const steps = [];
       let count = 0, inkedAny = false;
       const masterIds = s.font.masters.map((m) => m.id);
@@ -499,6 +528,8 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
         if (!fresh.length) continue;
         count += fresh.length;
         if (fresh.some((f) => f.target.junction)) inkedAny = true;
+        // Endings inferred for this glyph become its tags in the same edit, which the designer confirms.
+        if (collected.tags?.has(gname)) steps.push({ op: 'tagEndings', args: { glyph: gname, endings: collected.tags.get(gname).map((e) => ({ segment: e.segment })) } });
         for (const f of fresh) steps.push({ op: 'attachTreatment', glyph: gname, args: { id: f.id, type, target: f.target, params: f.params }, allMasters: true });
         if (mode === 'bake') steps.push({ op: 'bakeTreatments', glyph: gname, args: { ids: fresh.map((f) => f.id) }, allMasters: true });
       }
@@ -509,26 +540,30 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
         treatment: type,
         mode,
         selector,
-        traps: count,
-        glyphs: [...new Set(steps.map((st) => st.glyph))],
+        ...(ending ? { serifs: count } : { traps: count }),
+        glyphs: [...new Set(steps.map((st) => st.glyph).filter(Boolean))],
         params: effective,
         fromFontDefaults: Object.keys(defaults).filter((k) => !(k in params)),
-        nodesPerTrap: { notch: 2, round: 2, slot: 3 }[effective.shape] ?? 2,
+        ...(ending
+          ? { tagged: [...(collected.tags?.keys() ?? [])].filter((g) => steps.some((st) => st.glyph === g)) }
+          : { nodesPerTrap: { notch: 2, round: 2, slot: 3 }[effective.shape] ?? 2 }),
         skipped: skipped.slice(0, 20),
         skippedCount: skipped.length,
       };
       if (!steps.length) {
-        s.log.push({ tool: 'apply', treatment: type, traps: 0, skipped: skipped.length });
+        s.log.push({ tool: 'apply', treatment: type, placed: 0, skipped: skipped.length });
         return { ...summary, applied: false, note: skipped.length ? 'every target was skipped; see skipped for the reasons' : 'no targets matched' };
       }
-      const label = why ?? `${T.label ?? 'Ink traps'} at ${fmtLength(effective.depth)} deep on ${count} inside corner${count === 1 ? '' : 's'}`;
+      const label = why ?? (ending
+        ? `Serifs ${fmtLength(effective.thickness)} thick reaching ${fmtLength(effective.extend)}${effective.bracket ? `, bracket ${fmtLength(effective.bracket)}` : ''} on ${count} ending${count === 1 ? '' : 's'}`
+        : `${T.label ?? 'Ink traps'} at ${fmtLength(effective.depth)} deep on ${count} inside corner${count === 1 ? '' : 's'}`);
       const bakeJunctions = mode === 'bake' && inkedAny;
       const r = tools.edit(steps, {
         why: label,
         propose: propose || bakeJunctions,
         proposeReason: bakeJunctions ? 'baking traps at junctions removes overlap, which always asks for review' : undefined,
       });
-      s.log.push({ tool: 'apply', treatment: type, selector: typeof selector === 'string' ? selector : (typeof target === 'string' ? target : undefined), params: effective, traps: count, mode, result: r.proposal ?? 'applied' });
+      s.log.push({ tool: 'apply', treatment: type, selector: typeof selector === 'string' ? selector : (typeof target === 'string' ? target : undefined), params: effective, placed: count, mode, result: r.proposal ?? 'applied' });
       // Re-applying to a corner that already has a trap replaces its params; say so once.
       const replaced = r.warnings.filter((w) => w.startsWith('treatmentReplaced')).length;
       return { ...summary, ...r, replaced, warnings: r.warnings.filter((w) => !w.startsWith('treatmentReplaced')) };
@@ -598,8 +633,11 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
       ]);
     },
 
-    /** Accept a proposal (whole or by glyph), or reject it. Changes the font. */
-    commit(id, { reject = false, glyphs, exceptGlyphs } = {}) {
+    /**
+     * Accept a proposal (whole or by glyph), or reject it. Changes the font.
+     * byPerson: the person's own accept (a button or the CLI's accept), which anatomy tags need.
+     */
+    commit(id, { reject = false, glyphs, exceptGlyphs, byPerson = false } = {}) {
       if (id && s.exports.has(id)) {
         const what = s.exports.get(id).kind === 'skill' ? 'a skill file' : 'an export';
         if (!reject) throw new Error(`${id} is ${what}. The person accepts it with the button or the command "accept ${id}"; commit cannot write files.`);
@@ -610,6 +648,9 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
       }
       const p = s.proposals.get(id ?? [...s.proposals.keys()].pop());
       if (!p) throw new Error(`No open proposal ${id ?? ''}`.trim());
+      if (p.personOnly && !reject && !byPerson) {
+        throw new Error(`${p.id} tags stroke endings, which the designer confirms. They accept it with the Confirm button or the command "accept ${p.id}"; commit cannot. Ask them to check the tags.`);
+      }
       s.proposals.delete(p.id);
       if (reject) { s.log.push({ tool: 'commit', proposal: p.id, rejected: true }); emit('commit'); return { rejected: p.id }; }
       let names = Object.keys(p.after).filter((name) => (!glyphs || glyphs.includes(name)) && !exceptGlyphs?.includes(name));
@@ -806,7 +847,7 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
         const other = vocab.senses(name).filter((x) => x.id !== id).map((x) => `${x.id} (${x.scheme})`);
         const more = other.length ? { otherSenses: other } : {};
         if (treatments[id]) {
-          return { ...vocab.describe(id), appliesTo: treatments[id].appliesTo, params: treatments[id].params, defaults: treatmentDefaults(s.font, id), modes: ['live (default)', 'bake'], example: `apply('${id}', '$c1', { depth: '0.5stem', shape: 'notch' })`, ...more };
+          return { ...vocab.describe(id), appliesTo: treatments[id].appliesTo, params: treatments[id].params, defaults: treatmentDefaults(s.font, id), modes: ['live (default)', 'bake'], example: EXAMPLES[id], ...(id === 'serif' ? { targets: SERIF_TARGETS } : {}), ...more };
         }
         return { ...vocab.describe(id), ...more };
       }
@@ -852,6 +893,73 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
   }
 
   /** Targets for apply, grouped by glyph: Map(glyph -> Map(key -> { node } | { junction })). */
+  /**
+   * Endings inferred from a glyph's outline that every master agrees on, by segment id,
+   * in the default master's order: [{ segment, nodes, part: 'terminal' }].
+   */
+  function inferredEndings(g) {
+    const mids = s.font.masters.map((m) => m.id).filter((mid) => g.layers[mid]);
+    if (!mids.length) return [];
+    const per = mids.map((mid) => {
+      const italicAngle = masterById(s.font, mid)?.metrics?.italicAngle ?? 0;
+      return anatomyOf(g.layers[mid], { upm: s.font.unitsPerEm ?? 1000, italicAngle }).endings;
+    });
+    return per[0].filter((e) => per.every((list) => list.some((x) => x.segment === e.segment)))
+      .map((e) => ({ segment: e.segment, nodes: [e.from, e.to], part: 'terminal' }));
+  }
+
+  /**
+   * Targets for an ending treatment (serif). Endings the designer has tagged are used as they
+   * are; a glyph with no tags gets the endings inferred from its outline, and tags lists the
+   * glyphs whose tags must be confirmed with the edit. target: a selector (default: the
+   * endings of the glyph in view), a $set, or ids in the glyph in view (segments, or nodes of
+   * an ending).
+   */
+  function collectEndings(target) {
+    const byGlyph = new Map();
+    const tags = new Map();
+    const skipped = [];
+    const anatomyFor = (name) => {
+      const g = s.font.glyphs[name];
+      if (g.anatomy?.endings) return g.anatomy;
+      if (!tags.has(name)) tags.set(name, inferredEndings(g));
+      return { ...(g.anatomy ?? {}), endings: tags.get(name) };
+    };
+    const add = (gname, seg) => {
+      if (!byGlyph.has(gname)) byGlyph.set(gname, new Map());
+      byGlyph.get(gname).set(seg, { ending: seg });
+    };
+    const byId = (gname, id) => {
+      const list = anatomyFor(gname).endings;
+      const e = list.find((x) => x.segment === id || x.nodes?.includes(id));
+      if (e) add(gname, e.segment);
+      else skipped.push({ glyph: gname, target: id, reason: `${id} is not a stroke ending of ${gname}${s.font.glyphs[gname].anatomy?.endings ? ' (the confirmed tags are ' + (list.map((x) => x.segment).join(', ') || 'none') + ')' : ''}` });
+    };
+    if (target === undefined) target = '@current / all >> ending';
+    if (typeof target === 'string' && target.startsWith('$')) {
+      const set = s.sets.get(target);
+      if (!set) throw new Error(`No result set ${target}. Sets: ${[...s.sets.keys()].join(', ') || 'none yet'}`);
+      for (const a of set.ids.map(parseAddress)) byId(a.glyph ?? s.glyph, a.id ?? a.path);
+      return { byGlyph, tags, skipped, selector: set.selector ?? null };
+    }
+    if (Array.isArray(target)) {
+      for (const a of target.map(parseAddress)) byId(a.glyph ?? s.glyph, a.id);
+      return { byGlyph, tags, skipped, selector: null };
+    }
+    const sel = parseQueued(target, 'apply');
+    if (!sel.preds.some((p) => p.tag && vocab.isA(p.tag, 'ending'))) {
+      throw new Error(`apply serif: serifs go on stroke endings. Use a selector that ends in ">> ending", such as 'n,i / all >> ending', or segment ids. Got: ${target}`);
+    }
+    const ctx = { glyph: s.glyph, master: s.master };
+    const names = scopeGlyphs(s.font, sel.glyphs, ctx);
+    // Run the selector on the font as it would be with inferred tags on untagged glyphs.
+    const hypo = { ...s.font, glyphs: { ...s.font.glyphs } };
+    for (const name of names) hypo.glyphs[name] = { ...s.font.glyphs[name], anatomy: anatomyFor(name) };
+    const result = findSync(hypo, sel, ctx);
+    for (const a of result.ids.map(parseAddress)) byId(a.glyph, a.id);
+    return { byGlyph, tags, skipped, selector: String(target) };
+  }
+
   async function collectTargets(target) {
     const byGlyph = new Map();
     const add = (g, tg) => {
@@ -955,7 +1063,7 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
       case 'find': return `find ${e.selector}    (${e.count} matches, ${e.handle})`;
       case 'edit': return `edit ${json(e.steps)}${e.direct ? '' : ' --propose'} -- ${e.why ?? ''}`;
       case 'gesture': return `(canvas) ${e.label}: ${json(e.steps)}`;
-      case 'apply': return e.traps ? `apply ${e.treatment}${e.selector ? ` '${e.selector}'` : ''} ${Object.entries(e.params ?? {}).map(([k, v]) => `--${k} ${typeof v === 'string' ? v : json(v)}`).join(' ')}    (${e.traps} placed, ${e.result})` : `apply ${e.treatment}    (nothing placed)`;
+      case 'apply': return e.placed ? `apply ${e.treatment}${e.selector ? ` '${e.selector}'` : ''} ${Object.entries(e.params ?? {}).map(([k, v]) => `--${k} ${typeof v === 'string' ? v : json(v)}`).join(' ')}    (${e.placed} placed, ${e.result})` : `apply ${e.treatment}    (nothing placed)`;
       case 'draw': return `draw ${e.glyph}${e.skeleton === 'given' ? ' --skeleton ...' : ''}`;
       case 'commit': return e.rejected ? `reject ${e.proposal}` : `accept ${e.proposal}`;
       case 'checkpoint': return `checkpoint ${json(e.name)}`;
@@ -1084,6 +1192,12 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
   };
   return api;
 }
+
+const EXAMPLES = {
+  inkTrap: "apply('inkTrap', '$c1', { depth: '0.5stem', shape: 'notch' })",
+  serif: "apply('serif', 'n / all >> ending', { extend: '0.75stem', thickness: '0.3stem', bracket: '0.4stem' })",
+};
+const SERIF_TARGETS = 'Stroke endings: the designer\'s confirmed ending tags (endingTags in anatomy). A glyph with none gets the endings inferred from its outline, and the edit becomes a proposal that tags them too; only the designer can accept it (Confirm, or accept $pN). sides: left or right puts a serif on one side only, as on the top of an n\'s stem.';
 
 function fmtLength(v) {
   if (typeof v === 'number') return `${v} units`;
