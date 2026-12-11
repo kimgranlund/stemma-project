@@ -20,7 +20,7 @@
 
 import { registry } from '../ops/index.js';
 import { runStepsOnGlyph, runStepsOnFont, localizeArgs } from '../core/compose.js';
-import { parseAddress, masterById, findPoint, settingsOf, roundChangedLayers, layerMetrics, componentPaths } from '../core/model.js';
+import { parseAddress, masterById, resolveTarget, findPoint, settingsOf, roundChangedLayers, layerMetrics, componentPaths } from '../core/model.js';
 import { checkGlyph } from '../core/checks.js';
 import { find as findSync, parseSelector, selectorOptions } from '../select/selector.js';
 import { measureLayer, measures } from '../measure/index.js';
@@ -115,8 +115,8 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
         .find((x) => typeof x === 'string' && x.includes('/'));
       const addr = first ? parseAddress(first) : null;
       const glyph = step.glyph ?? addr?.glyph ?? undefined;
-      let master = step.master ? masterById(s.font, step.master)?.id ?? step.master : undefined;
-      if (!master && addr?.master && addr.master !== '*') master = masterById(s.font, addr.master)?.id;
+      let master = step.master ? resolveTarget(s.font, step.master) ?? step.master : undefined;
+      if (!master && addr?.master && addr.master !== '*') master = resolveTarget(s.font, addr.master) ?? undefined;
       const allMasters = step.allMasters ?? (addr?.master === '*' ? true : undefined);
       const out = { op: step.op, args: registry.has(step.op) && registry.get(step.op).scope === 'font' ? args : localizeArgs(args) };
       if (glyph !== undefined) out.glyph = glyph;
@@ -336,7 +336,7 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
       const normalized = normalizeSteps(steps);
       const defaultGlyph = glyph ?? s.glyph;
       if (!s.font.glyphs[defaultGlyph] && !normalized.some((st) => registry.get(st.op).scope === 'font')) throw new Error(`No glyph ${defaultGlyph}`);
-      const m = master ? masterById(s.font, master)?.id ?? master : s.master;
+      const m = master ? resolveTarget(s.font, master) ?? master : s.master;
       const r = runStepsOnFont(registry, s.font, m, normalized, { allMasters, defaultGlyph });
       const { before, after } = diffGlyphs(s.font, r.font);
       // Compatibility is judged on the result, not between steps: a glyph drawn one master at a time is incompatible halfway.

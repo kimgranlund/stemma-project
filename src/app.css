@@ -130,6 +130,11 @@ select { border: 1px solid var(--line); background: var(--panel); border-radius:
 .keys { padding-left: 16px; margin: 0; color: var(--muted); }
 .info-grid { display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; align-items: center; }
 .info-grid input { width: 90px; border: 1px solid var(--line); border-radius: 4px; padding: 1px 4px; background: var(--bg); font-variant-numeric: tabular-nums; }
+.smart-head { font-weight: 400; margin: 8px 0 4px; }
+.smart-grid { grid-template-columns: auto minmax(0, 1fr); }
+.smart-slider { display: flex; align-items: center; gap: 8px; }
+.info-grid .smart-slider input { width: auto; flex: 1; min-width: 0; padding: 0; border: 0; background: none; }
+.smart-slider output { min-width: 4ch; text-align: right; font-variant-numeric: tabular-nums; }
 .proposal { border: 1px solid var(--line); border-radius: 8px; padding: 8px; margin-bottom: 6px; }
 .proposal .why { font-weight: 600; }
 .proposal .actions { display: flex; gap: 6px; margin-top: 6px; }
