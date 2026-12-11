@@ -13,6 +13,7 @@
 //   undo  redo  history  status  check  help [name]  define <word>  select <selector>
 //   apply inkTrap $c1 --depth 0.5stem --shape round      apply inkTrap 'all / all >> corner[concave][sharp]'
 //   apply inkTrap $c1 depth=30 aperture=20 --bake --propose
+//   draw K            draw K --replace          draw Q --skeleton '{"case":"upper",...}' -- Draw Q
 
 import { registry } from '../ops/index.js';
 import { vocab } from '../vocab/index.js';
@@ -155,7 +156,21 @@ export async function runCommand(session, line) {
       return t.describe(rest);
     case 'apply':
       return t.apply(...parseApply(rest));
+    case 'draw': {
+      // draw K [--replace] [--propose] [--skeleton '{...}'] [-- why]
+      let [body, why] = rest.split(/\s+--\s+/);
+      const opts = why ? { why } : {};
+      const toks = tokenize(body ?? '');
+      let target;
+      for (let i = 0; i < toks.length; i++) {
+        if (toks[i] === '--replace') opts.replace = true;
+        else if (toks[i] === '--propose') opts.propose = true;
+        else if (toks[i] === '--skeleton') opts.skeleton = toks[++i];
+        else target ??= toks[i];
+      }
+      return t.draw(target, opts);
+    }
     default:
-      throw new Error(`Unknown command "${cmd}". Commands: status, find, select, inspect, measure, edit, propose, masters, accept, reject, undo, redo, history, check, render, help, define, apply.`);
+      throw new Error(`Unknown command "${cmd}". Commands: status, find, select, inspect, measure, edit, propose, masters, accept, reject, undo, redo, history, check, render, help, define, apply, draw.`);
   }
 }

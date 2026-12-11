@@ -19,6 +19,7 @@ import { createModelTools } from '../src/agent/modelTools.js';
 import { checkGlyph } from '../src/core/checks.js';
 import { findPoint, findPath, masterById, pathDirection, layerMetrics } from '../src/core/model.js';
 import { measures } from '../src/measure/index.js';
+import { inkRuns } from '../src/measure/ink.js';
 
 const here = (p) => fileURLToPath(new URL(p, import.meta.url));
 const modelTools = createModelTools(registry);
@@ -136,6 +137,21 @@ function assertOne(a, ctx) {
     for (const k of ['xMin', 'yMin', 'xMax', 'yMax']) {
       if (k in a && !(m.bounds && close(m.bounds[k], a[k], tol))) return `${a.metrics} ${k} is ${m.bounds?.[k]}, expected ${a[k]}`;
     }
+    return null;
+  }
+  if ('ink' in a) {
+    // { ink: 'K/Light', y: 350 (or x), runs: 2, widths: [40, 40], first: [80, 120] }: the runs of ink a
+    // horizontal or vertical line crosses, by nonzero winding, so stem widths and stroke joins are graded.
+    const { layer } = locate(font, a.ink + '/');
+    const line = 'y' in a ? { y: a.y } : { x: a.x };
+    const runs = inkRuns(layer, line, font);
+    const at = 'y' in a ? `y=${a.y}` : `x=${a.x}`;
+    const shown = JSON.stringify(runs.map(([p, q]) => [Math.round(p * 10) / 10, Math.round(q * 10) / 10]));
+    if ('runs' in a && runs.length !== a.runs) return `${a.ink} at ${at} has ${runs.length} runs of ink ${shown}, expected ${a.runs}`;
+    if ('widths' in a) {
+      if (runs.length !== a.widths.length || runs.some(([p, q], i) => !close(q - p, a.widths[i], tol))) return `${a.ink} at ${at} has runs ${shown}, expected widths ${JSON.stringify(a.widths)}`;
+    }
+    if ('first' in a && !(runs[0] && close(runs[0][0], a.first[0], tol) && close(runs[0][1], a.first[1], tol))) return `${a.ink} at ${at}: first run is ${shown}, expected ${JSON.stringify(a.first)}`;
     return null;
   }
   if ('compatible' in a) {

@@ -13,7 +13,7 @@ The work lands in four PRs, each usable on its own and each with eval cases that
 1. **Glyphs and metrics** (built). Create, delete and rename glyphs and set their unicodes, in every master at once. Set the advance width and the sidebearings. The kernel learns font-level operations, and one edit can create a glyph and draw in it.
 2. **Shapes and strokes** (built). Rectangle, ellipse, and a stroke: a skeleton of lines and curves expanded to a weight, with caps and joins. Numbers can be given per master, so one call draws compatible outlines in every master.
 3. **Components** (built). A glyph placed in another by reference, with a transform: add, move, remove and decompose. Read from and written to UFO as `<component>`.
-4. **Draw letter.** `draw K` measures the font (stems, thin strokes, diagonals, x-height, cap height, overshoot, sidebearings), fills a letter skeleton with those numbers and compiles it to L0 steps in every master. A starter set of letters ships; the agent can pass its own skeleton for any other letter.
+4. **Draw letter** (built). `draw K` measures the font (stems, thin strokes, diagonals, x-height, cap height, overshoot, sidebearings), fills a letter skeleton with those numbers and compiles it to L0 steps in every master. A starter set of letters ships; the agent can pass its own skeleton for any other letter.
 
 ## Glyph and metrics operations
 
@@ -75,9 +75,15 @@ A component is stored on the layer as `{ id, base, transform }`, with the transf
 `draw` is a session tool (L3 and L4) like `apply`: it changes nothing itself and emits one edit of L0 steps, so it lands as one undo step labelled with the numbers it used.
 
 1. **Measure the font, per master** (L1). Rays across the ink, counting overlaps by nonzero winding, give: the stem (a horizontal ray through n, l, i, H or I), the round stem and the thin stroke (rays through the middle of o or O), the diagonal (two rays through v or V, turned into a width square to the stroke), the overshoot (how far o or O goes past the baseline and x-height) and the sidebearings of straight, round and diagonal sides (n, o, v). Heights come from the master's metrics. Anything the font cannot show falls back to a ratio of the em and is reported as assumed.
-2. **Fill the skeleton.** A skeleton is data: strokes whose points are small arithmetic expressions in `W` (body width), `H` (cap height or x-height), `stem`, `thin`, `diag`, `os`, `xh`, `cap` and `asc`. `W` is the letter's width ratio times `H`, times the font's own width factor from n. Expressions are parsed, never run as code.
+2. **Fill the skeleton.** A skeleton is data: strokes whose points are small arithmetic expressions in `W` (body width), `H` (cap height or x-height), `stem`, `roundStem`, `thin`, `diag`, `os`, `xh`, `cap` and `asc`. `W` is the letter's width ratio times `H`, times the font's own width factor from n. Expressions are parsed, never run as code.
 3. **Compile to L0 steps.** `createGlyph` (unless the glyph exists and `replace` is set), one `addStroke` or `addEllipse` per stroke with one value per master, then `setSidebearings` per master from the kinds of side the skeleton names.
 4. **Report** the measurements used, which were assumed, and the undo label.
+
+The font is measured without the glyph being drawn, so redrawing o with `--replace` measures the font's other letters, not the old o. A glyph that already has an outline or components is drawn over only with `replace`; the edit then removes them first, in the same undo step.
+
+Evals grade a drawn letter by its ink. `inkRuns` (L1) casts a horizontal or vertical line through the layer and returns the runs of ink by nonzero winding, so the stems of K read as 40 and 110 units in Light and Bold whatever calls drew them.
+
+As built, a drawn letter is a starting point. Its joins are plain overlaps, and its curves are the skeleton's, with no optical corrections such as thinning a stem where an arch leaves it.
 
 The starter set is H I L T E F K V A X Y Z N O and l i v x z k o n h. For any other letter the agent writes a skeleton in the same format and passes it to `draw`. CLI: `draw K`, `draw K --replace`, `draw Q --skeleton '{...}'`.
 
@@ -87,6 +93,11 @@ The starter set is H I L T E F K V A X Y Z N O and l i v x z k o n h. For any ot
 - **Font operations share the one registry (11 December 2026).** They are declared like layer operations, with `scope: 'font'`, so `describe`, the CLI, the model's `edit` tool and the vocabulary check see them with no extra code.
 - **A step with no glyph runs on the glyph its edit created (11 December 2026)**, so one edit can create a glyph and draw in it.
 - **A component takes its base's width only when asked (11 December 2026)**, with `useWidth: true`. Glyphs' automatic alignment of the first component could not be checked from the build session, so Stemma does not copy it silently.
+- **`draw` is a session tool, not an operation (11 December 2026).** It plans and measures, then runs ordinary L0 steps as one edit, so the canvas, the CLI and the model see the same steps and undo restores everything at once.
+- **Skeletons are data, and their arithmetic is parsed, never run (11 December 2026).** The agent can pass a skeleton for any letter without being able to run code.
+- **A path is a counter only when all of it lies inside another (11 December 2026).** Strokes overlap where they meet, so a K's leg starts inside its arm; reading that as a counter flagged a wrong direction on every overlapping stroke.
+- **Decomposing a mirrored component reverses its paths (11 December 2026)**, keeping each start node, so outer contours stay counter-clockwise. Component offsets are rounded on commit by the same rule as points.
+- **Names outside ASCII and Latin-1 are `uniXXXX` (11 December 2026).** `createGlyph` with ń names the glyph `uni0144`, not `nacute`, because the name table covers only what was checked against AGLFN. Pass `name` to choose another.
 - **Shapes are all or nothing across masters (11 December 2026).** Other structural operations skip a master where they fail, with a warning; a shape that skipped a master would leave the masters incompatible, so it fails instead.
 
 ## Open questions for Kim

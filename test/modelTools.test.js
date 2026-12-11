@@ -11,7 +11,7 @@ const fresh = () => createSession({ font: createSampleFont(), glyph: 'n' });
 
 test('the tool list comes from the session tools and the registry', () => {
   const defs = tools.definitions();
-  assert.deepEqual(defs.map((d) => d.name), ['context', 'find', 'inspect', 'measure', 'edit', 'apply', 'check', 'commit', 'history', 'describe']);
+  assert.deepEqual(defs.map((d) => d.name), ['context', 'find', 'inspect', 'measure', 'edit', 'draw', 'apply', 'check', 'commit', 'history', 'describe']);
   const s = fresh();
   for (const d of defs) {
     assert.ok(typeof s.tools[d.name] === 'function', `${d.name} is a session tool`);
@@ -68,6 +68,10 @@ test('every model call has a CLI line that replays to the same font', async () =
     ['history', { action: 'redo' }],
     ['describe', { name: 'insertNode' }],
     ['describe', {}],
+    ['draw', { glyph: 'K', why: 'Create the letter K' }],
+    ['draw', { glyph: 'o', replace: true }],
+    ['draw', { glyph: 'J', skeleton: { case: 'upper', width: 'stem', sides: ['straight', 'straight'], strokes: [{ points: [['stem/2', 0], ['stem/2', 'H']], width: 'stem', cap: 'horizontal' }] }, propose: true }],
+    ['draw', {}],
   ];
   const a = fresh(), b = fresh();
   for (const [name, input] of calls) {

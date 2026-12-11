@@ -279,17 +279,19 @@ export function pathDirection(path) {
 }
 
 /**
- * Role of each path: 'outer' or 'counter', by nesting depth parity.
+ * Role of each path: 'outer' or 'counter', by nesting depth parity. A path is
+ * nested in another only when every point of it lies inside that other.
  * Returns an array aligned with layer.paths.
  */
 export function pathRoles(layer) {
   const polys = layer.paths.map((p) => flattenPath(p));
   return layer.paths.map((path, i) => {
     if (!path.closed || polys[i].length === 0) return 'open';
-    const probe = polys[i][0];
+    // A path counts as inside another only when all of it is: a stroke drawn
+    // overlapping another (a K's leg starting inside its arm) stays an outer contour.
     let depth = 0;
     polys.forEach((poly, j) => {
-      if (j !== i && layer.paths[j].closed && poly.length > 2 && pointInPolygon(probe, poly)) depth++;
+      if (j !== i && layer.paths[j].closed && poly.length > 2 && polys[i].every((pt) => pointInPolygon(pt, poly))) depth++;
     });
     return depth % 2 === 0 ? 'outer' : 'counter';
   });
@@ -398,8 +400,24 @@ export function roundLayer(layer, grid = 1, before = null) {
     return { ...path, points };
   });
   const width = before && layer.width === before.width ? layer.width : Math.round(layer.width);
+  // Component offsets go on the grid by the same rule as points; their scale stays as it is.
+  const oldComp = new Map((before?.components ?? []).map((c) => [c.id, c]));
+  let components = layer.components;
+  if (components?.length) {
+    let cc = false;
+    const next = components.map((c) => {
+      const o = oldComp.get(c.id);
+      const [dx, dy] = o ? [c.transform[4] - o.transform[4], c.transform[5] - o.transform[5]] : [NaN, NaN];
+      if (o && ((dx === 0 && dy === 0) || (whole(dx) && whole(dy)))) return c;
+      const x = snap(c.transform[4]), y = snap(c.transform[5]);
+      if (x === c.transform[4] && y === c.transform[5]) return c;
+      cc = true;
+      return { ...c, transform: [...c.transform.slice(0, 4), x, y] };
+    });
+    if (cc) { components = next; changed = true; }
+  }
   if (!changed && width === layer.width) return layer;
-  return { ...layer, paths, width };
+  return components ? { ...layer, paths, width, components } : { ...layer, paths, width };
 }
 
 /**
