@@ -85,7 +85,7 @@ Evals grade a drawn letter by its ink. `inkRuns` (L1) casts a horizontal or vert
 
 As built, a drawn letter is a starting point. Its joins are plain overlaps, and its curves are the skeleton's, with no optical corrections such as thinning a stem where an arch leaves it.
 
-The starter set is H I L T E F K V A X Y Z N O and l i v x z k o n h. For any other letter the agent writes a skeleton in the same format and passes it to `draw`. CLI: `draw K`, `draw K --replace`, `draw Q --skeleton '{...}'`.
+The starter set is H I L T E F K V A X Y Z N O and l i v x z k o n h m u r. For any other letter the agent writes a skeleton in the same format and passes it to `draw`. CLI: `draw K`, `draw K --replace`, `draw Q --skeleton '{...}'`.
 
 ## Decisions
 

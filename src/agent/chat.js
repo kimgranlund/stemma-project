@@ -11,7 +11,9 @@
 // The history is append-only and changes only when a turn completes: a turn that
 // fails, is refused or is stopped keeps nothing, so the next request is the last
 // good history plus the new message. Edits the tools already made stay in the
-// font and in undo, labelled with their why.
+// font and in undo, labelled with their why. The one exception is a turn that
+// reaches the model-call limit: it is kept, closed with a note naming the edits it
+// made, because those edits are already in the font.
 //
 // Each tool call is also logged as its CLI line (chat.script()), so a chat
 // transcript replays as a script through runCommand.
@@ -20,7 +22,20 @@ import { registry } from '../ops/index.js';
 import { createModelTools } from './modelTools.js';
 import { SSEParser, StreamError, Turn, echo } from './stream.js';
 
-export const DEFAULT_LIMITS = { maxRounds: 12, maxRepairs: 2, maxMessageChars: 20000 };
+// maxRounds: model calls per request. warnRounds: how many calls before that limit the model is
+// told how many it has left, so a long request ends with an answer instead of being cut off.
+export const DEFAULT_LIMITS = { maxRounds: 20, warnRounds: 2, maxMessageChars: 20000, maxRepairs: 2 };
+
+// The budget note rides on a tool-result message and stays in the history as sent: editing an
+// earlier message would break the thinking blocks bound to it (prefix_mismatch_behavior: error).
+// It says "for this request", so a later request doesn't read it as its own budget.
+const BUDGET_TAG = '[Stemma budget]';
+const budgetNote = (left) => ({
+  type: 'text',
+  text: left > 1
+    ? `${BUDGET_TAG} ${left} model calls are left for this request. Finish now: make the last edit if one is needed, then report what changed and what is left, or ask.`
+    : `${BUDGET_TAG} This is the last model call for this request. Answer now without tools: report what changed and what is left, or ask.`,
+});
 
 /** Yield the data of each server-sent event in a fetch Response body. */
 async function* readEvents(res) {
@@ -145,10 +160,17 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
     session.words?.note(text);
     let pending = [...chat.messages, { role: 'user', content: text }];
     let rounds = 0, repairs = 0;
+    const undoAtStart = session.state?.undoStack?.length ?? 0;
     try {
       for (;;) {
         if (rounds >= lim.maxRounds) {
-          emit({ type: 'error', message: `Stopped after ${lim.maxRounds} model calls without a final answer. Nothing was kept in the chat.` });
+          // The edits already made stay in the font and in undo; keep the turn too, closed
+          // with a note, so the next request knows what happened.
+          const labels = (session.state?.undoStack ?? []).slice(undoAtStart).map((e) => e.label);
+          const done = labels.length ? `${labels.length} edit${labels.length === 1 ? '' : 's'} applied and kept in undo: ${labels.join('; ')}.` : 'No edits were applied.';
+          const note = `Stopped after ${lim.maxRounds} model calls without a final answer. ${done}`;
+          chat.messages = [...pending, { role: 'assistant', content: [{ type: 'text', text: `(${note})` }] }];
+          emit({ type: 'error', message: note });
           return false;
         }
         if (repairs > lim.maxRepairs) {
@@ -184,7 +206,9 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
           }
           const results = await runTools(calls);
           repairs = results.every((r) => r.is_error) ? repairs + 1 : 0;
-          pending = [...pending, { role: 'assistant', content }, { role: 'user', content: results }];
+          const left = lim.maxRounds - rounds;
+          const userContent = left > 0 && left <= lim.warnRounds ? [...results, budgetNote(left)] : results;
+          pending = [...pending, { role: 'assistant', content }, { role: 'user', content: userContent }];
           continue;
         }
         pending = [...pending, { role: 'assistant', content }];

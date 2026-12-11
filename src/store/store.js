@@ -12,6 +12,8 @@ import { loadProject, saveProject, exportTree, findProjectRoot, findSources, ens
 import { zipTree, unzipTree } from './zip.js';
 import { join, dirname, basename, hashBytes, toText, ulid, safeName } from './paths.js';
 import { glyphsDataToUFO } from './glyphs/toUFO.js';
+import { drawOutSmart } from '../core/smart.js';
+import { writeGlif } from './glif.js';
 import { fontToGlyphs } from './glyphs/toGlyphs.js';
 import { findPackage, readPackage, writePackage } from './glyphs/package.js';
 import { parse as parseGlyphs } from './glyphs/openstep.js';
@@ -168,7 +170,18 @@ export function createProjectStore(rootFS) {
       if (format === 'ufo') {
         const out = new Map();
         for (const [p, d] of tree) if (p.startsWith(srcDir + '/')) out.set(join(`${name}-ufo`, p.slice(srcDir.length + 1)), d);
-        return { bytes: await zipTree(out), fileName: `${name}-ufo.zip`, files: out.size };
+        // Smart placements are drawn out, as glyphsLib does, because no other UFO tool reads Stemma's smart keys.
+        const { font } = await loadProject(fs);
+        let drawnOut = 0;
+        for (const m of font.masters) for (const g of Object.values(font.glyphs)) {
+          const layer = g.layers[m.id];
+          const flat = layer && drawOutSmart(font, layer);
+          if (!flat || flat === layer) continue;
+          out.set(join(`${name}-ufo`, m.ufo.dir, 'glyphs', m.ufo.contents[g.name]), writeGlif(g, flat, { isDefault: m.id === font.defaultMaster }));
+          drawnOut++;
+        }
+        const notes = drawnOut ? [`${drawnOut} glyph layer${drawnOut === 1 ? ' has' : 's have'} smart components drawn out into outlines, so fontmake and other UFO tools draw what Stemma shows.`] : [];
+        return { bytes: await zipTree(out), fileName: `${name}-ufo.zip`, files: out.size, notes };
       }
       if (format === 'glyphs' || format === 'glyphspackage') {
         const { font } = await loadProject(fs);

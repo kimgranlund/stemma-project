@@ -94,6 +94,9 @@ const ENUM_SCHEMES = { side: 'geometricDetail', type: ['nodeType', 'segmentType'
 
 function normalizeEnumValue(prop, value) {
   const concept = ENUM_SCHEMES[prop] ? vocab.resolve(value, { log: false, expect: ENUM_SCHEMES[prop] }) : null;
+  if (prop === 'side' && ['counter', 'outside', 'outer', 'inner'].includes(normalizeLabel(value))) {
+    throw new SelectorError(`[side=${value}]: side is a corner's side (concave or convex).`, 'For the edge of a stroke that faces a counter use segment[faces=counter]; for the outside edge, segment[faces=outside].');
+  }
   if (prop === 'side' && concept === 'concaveCorner') return 'concave';
   if (prop === 'side' && concept === 'convexCorner') return 'convex';
   if (prop === 'type' && concept) {
@@ -113,6 +116,14 @@ function resolveBareWord(word, element) {
   if (element === 'path') {
     const role = vocab.schemes.find((x) => x.id === 'contour').concepts.find((c) => c.notation === normalizeLabel(word) || normalizeLabel(c.prefLabel) === normalizeLabel(word));
     if (role && role.notation !== 'closed') return { prop: 'role', op: '=', value: role.notation };
+  }
+  // On segments, [counter] and [outer] would read as the contour's role, which can't tell the
+  // two sides of one stroke apart (the n is a single contour). Teach the measure instead.
+  if (element === 'segment') {
+    const role = vocab.schemes.find((x) => x.id === 'contour').concepts.find((c) => c.notation === normalizeLabel(word) || normalizeLabel(c.prefLabel) === normalizeLabel(word));
+    if (role && ['counter', 'outer'].includes(role.notation)) {
+      throw new SelectorError(`On segments, [${word}] is ambiguous.`, `For the edge of a stroke that faces a counter use [faces=counter] (or [counter side]); for the outside edge use [faces=outside] ([outer side]). For segments on a ${role.notation} contour use [role=${role.notation}].`);
+    }
   }
   // Type notations work as bare words on their element: node[smooth], node[corner],
   // segment[cubic], segment[curve]. Elsewhere [corner] keeps its geometric sense.
@@ -153,7 +164,7 @@ function elementFor(id, word) {
   const c = vocab.get(id);
   if (vocab.isA(id, 'corner')) return { element: 'corner', preds: [resolveBareWord(word)] };
   // Vague words with a default test, such as "sharp corners" (turnAngle>=85).
-  if (c.scheme === 'vague' && c.test && c.appliesTo?.length) return { element: c.appliesTo[0], preds: [resolveBareWord(word)] };
+  if ((c.scheme === 'vague' || c.scheme === 'geometricDetail') && c.test && c.appliesTo?.length) return { element: c.appliesTo[0], preds: [resolveBareWord(word)] };
   if (c.scheme === 'nodeType') return { element: 'node', preds: [{ prop: 'type', op: '=', value: c.notation }] };
   if (c.scheme === 'segmentType') return { element: 'segment', preds: [{ prop: 'type', op: '=', value: c.notation }] };
   if (c.scheme === 'anatomy') return { element: 'point', preds: [{ tag: id }] };
@@ -303,6 +314,7 @@ export function readSelector(sel) {
   for (const p of flat) {
     if (p === sideP || p === typeP || p === roleP) continue;
     if (p.tag) { clauses.push(`tagged ${vocab.get(p.tag).prefLabel}`); continue; }
+    if (p.prop === 'faces' && p.op === '=') { clauses.push(p.value === 'counter' ? 'on the side of the stroke that faces a counter' : 'on the side of the stroke that faces the outside'); continue; }
     if (p.prop === 'turnAngle' && typeof p.value === 'number') {
       const words = { '>=': 'or more', '>': 'more than', '<=': 'or less', '<': 'less than', '=': 'exactly', '!=': 'other than' }[p.op];
       const opening = { '>=': '<=', '>': '<', '<=': '>=', '<': '>', '=': '=', '!=': '!=' }[p.op];
