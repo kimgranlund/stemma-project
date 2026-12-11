@@ -2,7 +2,7 @@
 // registry, and the dispatcher that runs a model tool call against a session.
 //
 // The model sees the same tools the CLI spells (context, find, inspect, measure,
-// edit, apply, check, commit, history, describe). Each tool here declares:
+// edit, apply, check, commit, history, describe, project). Each tool here declares:
 //   - its Messages API definition (name, description, input_schema),
 //   - its effect (read-only, edits, changes the font), stated in the description,
 //   - run(session, input): the call into session.tools,
@@ -182,6 +182,35 @@ function specs(registry) {
       input_schema: { type: 'object', properties: { name: str('An operation, treatment or word.') }, additionalProperties: false },
       run: (s, i) => s.tools.describe(i.name || undefined),
       cli: (i) => `help${i.name ? ` ${i.name}` : ''}`,
+    },
+    {
+      name: 'project',
+      effect: 'changes the font',
+      description: 'The project and its files. save: save to the browser (and the linked folder). list: projects saved in this browser. open: open one by name or id (refused with unsaved changes unless discard is true). export: a .stemma.zip, a UFO zip or a .glyphs file; this is always a proposal the person accepts, never written by you. checkpoint: save and snapshot every glyph under a name. checkpoints: list them. restore: put the glyphs back as they were at a checkpoint, as one undo step (a proposal over the review threshold).',
+      input_schema: {
+        type: 'object',
+        properties: {
+          action: { enum: ['save', 'list', 'open', 'export', 'checkpoint', 'checkpoints', 'restore'] },
+          project: str('open: the project name or id.'),
+          discard: { type: 'boolean', description: 'open: drop unsaved changes. Only when the person said so.' },
+          format: { enum: ['zip', 'ufo', 'glyphs'], description: 'export: zip (.stemma.zip, default), ufo (designspace and UFOs) or glyphs (Glyphs 3).' },
+          name: str('checkpoint: a name for it. restore: the checkpoint name or id.'),
+          why: str('checkpoint: what it marks.'),
+        },
+        required: ['action'],
+        additionalProperties: false,
+      },
+      run: (s, i) => s.tools.project(i),
+      cli: (i) => {
+        switch (i.action) {
+          case 'list': return 'projects';
+          case 'open': return `open ${quote(i.project ?? '')}${i.discard ? ' --discard' : ''}`.trim();
+          case 'export': return `export ${i.format ?? 'zip'} --propose`;
+          case 'checkpoint': return `checkpoint${i.name ? ` ${quote(i.name)}` : ''}${i.why ? ` -- ${i.why}` : ''}`;
+          case 'restore': return `restore ${quote(i.name ?? '')}`.trim();
+          default: return i.action;
+        }
+      },
     },
   ];
 }

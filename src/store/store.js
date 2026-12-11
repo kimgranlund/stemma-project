@@ -79,13 +79,13 @@ export function createProjectStore(rootFS) {
     },
 
     /** Save a font. A font with no project id becomes a new project. */
-    async save({ font, history = [], sessionId = null }) {
+    async save({ font, history = [], sessionId = null, now = Date.now(), extraFiles, removeFiles }) {
       let id = font.project?.manifest?.id;
       if (!id) {
         id = ulid();
         font = { ...font, project: { ...(font.project ?? {}), dir: null, manifest: { ...(font.project?.manifest ?? {}), id } } };
       }
-      const r = await saveProject(projectFS(id), font, { history, sessionId });
+      const r = await saveProject(projectFS(id), font, { history, sessionId, now, extraFiles, removeFiles });
       return { projectId: id, root: r.root, written: r.written, removed: r.removed, unchanged: r.unchanged, manifest: r.manifest, glyphIds: r.glyphIds };
     },
 
@@ -104,6 +104,29 @@ export function createProjectStore(rootFS) {
     },
 
     async importZip({ bytes }) { return importTree(await unzipTree(bytes)); },
+
+    /**
+     * A file to hand to the person, built from the saved project:
+     *   zip     the .stemma folder as a .stemma.zip (cache/ left out)
+     *   ufo     the designspace and its UFOs only, as Family-ufo.zip, for fontmake and other UFO tools
+     * Returns { bytes, fileName, files }.
+     */
+    async exportFile({ projectId, format = 'zip' }) {
+      if (format === 'zip') { const r = await this.exportZip({ projectId }); return { ...r, files: null }; }
+      const fs = projectFS(projectId);
+      const tree = await exportTree(fs);
+      const root = findProjectRoot([...tree.keys()]);
+      const manifest = JSON.parse(toText(tree.get(join(root, 'stemma.json'))));
+      const dsPath = join(root, manifest.sources.designspace);
+      const srcDir = dirname(dsPath);
+      const name = (root ?? projectId).replace(/\.stemma$/, '');
+      if (format === 'ufo') {
+        const out = new Map();
+        for (const [p, d] of tree) if (p.startsWith(srcDir + '/')) out.set(join(`${name}-ufo`, p.slice(srcDir.length + 1)), d);
+        return { bytes: await zipTree(out), fileName: `${name}-ufo.zip`, files: out.size };
+      }
+      throw new Error(`export: unknown format ${format}. Formats: zip, ufo`);
+    },
 
     /**
      * Files from a folder the person picked (webkitdirectory or a directory handle read on the main thread).
@@ -150,8 +173,17 @@ export function createProjectStore(rootFS) {
         conflicts.push(p);
         if (last[p]) next[p] = last[p];
       }
+      // Files Stemma removed since the last sync (a closed proposal, a deleted glyph) go from disk too,
+      // unless they changed there since.
+      const removed = [];
+      for (const [p, h] of Object.entries(last)) {
+        if (p in next || tree.has(root ? join(root, p) : p)) continue;
+        const disk = await linkedFS.read(p);
+        if (disk == null) continue;
+        if (hashBytes(disk) === h) { await linkedFS.remove(p); removed.push(p); } else { conflicts.push(p); next[p] = h; }
+      }
       await fs.write(stateFile, JSON.stringify(next));
-      return { written, conflicts, skipped };
+      return { written, conflicts, skipped, removed };
     },
 
     ensureGlyphIds,

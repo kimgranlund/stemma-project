@@ -11,7 +11,7 @@ const fresh = () => createSession({ font: createSampleFont(), glyph: 'n' });
 
 test('the tool list comes from the session tools and the registry', () => {
   const defs = tools.definitions();
-  assert.deepEqual(defs.map((d) => d.name), ['context', 'find', 'inspect', 'measure', 'edit', 'apply', 'check', 'commit', 'history', 'describe']);
+  assert.deepEqual(defs.map((d) => d.name), ['context', 'find', 'inspect', 'measure', 'edit', 'apply', 'check', 'commit', 'history', 'describe', 'project']);
   const s = fresh();
   for (const d of defs) {
     assert.ok(typeof s.tools[d.name] === 'function', `${d.name} is a session tool`);

@@ -13,6 +13,8 @@
 //   undo  redo  history  status  check  help [name]  define <word>  select <selector>
 //   apply inkTrap $c1 --depth 0.5stem --shape round      apply inkTrap 'all / all >> corner[concave][sharp]'
 //   apply inkTrap $c1 depth=30 aperture=20 --bake --propose
+//   save              projects          open Atlas [--discard]          (the browser's project store)
+//   export zip|ufo|glyphs [--propose]   (a proposal while alwaysPropose lists export; accept $p3 writes the file)
 
 import { registry } from '../ops/index.js';
 import { vocab } from '../vocab/index.js';
@@ -80,6 +82,11 @@ export function parseApply(rest) {
   return [treatment, target.length ? target.join(' ') : undefined, params, options];
 }
 
+function files(session) {
+  if (!session.files) throw new Error('Saving and opening are not available here: no project store is attached to this session.');
+  return session.files;
+}
+
 /** Run one command line against a session. Returns a result object. */
 export async function runCommand(session, line) {
   const text = line.trim().replace(/^[/>]\s*/, '').replace(/^stemma\s+/, '');
@@ -131,6 +138,8 @@ export async function runCommand(session, line) {
     case 'commit': {
       const tokens = tokenize(rest);
       const id = tokens[0]?.startsWith('$') ? tokens.shift() : undefined;
+      // An export is accepted by the person, here or with the Accept button: the file is written.
+      if (id && session.state.exports.has(id)) return files(session).accept(id);
       const flags = tokens;
       const opts = {};
       for (let i = 0; i < flags.length; i++) if (flags[i] === '--glyphs') opts.glyphs = flags[++i].split(',');
@@ -155,7 +164,21 @@ export async function runCommand(session, line) {
       return t.describe(rest);
     case 'apply':
       return t.apply(...parseApply(rest));
+    case 'save':
+      return files(session).save();
+    case 'projects':
+      return files(session).list();
+    case 'open': {
+      const toks = tokenize(rest);
+      const discard = toks.includes('--discard');
+      return files(session).open({ project: toks.filter((x) => x !== '--discard').join(' ') || undefined, discard });
+    }
+    case 'export': {
+      const toks = tokenize(rest);
+      const propose = toks.includes('--propose');
+      return files(session).export({ format: toks.find((x) => !x.startsWith('--')) ?? 'zip', propose });
+    }
     default:
-      throw new Error(`Unknown command "${cmd}". Commands: status, find, select, inspect, measure, edit, propose, masters, accept, reject, undo, redo, history, check, render, help, define, apply.`);
+      throw new Error(`Unknown command "${cmd}". Commands: status, find, select, inspect, measure, edit, propose, masters, accept, reject, undo, redo, history, check, render, help, define, apply, save, projects, open, export.`);
   }
 }

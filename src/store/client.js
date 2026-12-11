@@ -56,6 +56,7 @@ export function createStoreClient({ factory = () => new Worker(new URL('./storeW
     load: (args) => call('load', args),
     remove: (args) => call('remove', args),
     exportZip: (args) => call('exportZip', args),
+    exportFile: (args) => call('exportFile', args),
     importZip: (args) => call('importZip', args),
     importFiles: (args) => call('importFiles', args),
     syncLinked: (args) => call('syncLinked', args),
