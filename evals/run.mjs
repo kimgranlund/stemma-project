@@ -19,6 +19,9 @@ import { createModelTools } from '../src/agent/modelTools.js';
 import { checkGlyph } from '../src/core/checks.js';
 import { findPoint, findPath, masterById, pathDirection, layerMetrics } from '../src/core/model.js';
 import { measures } from '../src/measure/index.js';
+import { createMemoryFS } from '../src/store/fs.js';
+import { createProjectStore } from '../src/store/store.js';
+import { createFileService } from '../src/store/files.js';
 
 const here = (p) => fileURLToPath(new URL(p, import.meta.url));
 const modelTools = createModelTools(registry);
@@ -166,6 +169,8 @@ export async function runCase(c) {
   const font = createSampleFont();
   if (c.settings) font.settings = { ...font.settings, ...c.settings };
   const session = createSession({ font, glyph: c.glyph ?? 'n' });
+  // Save, checkpoint, restore and export run on a project store in memory; exported files are dropped.
+  createFileService({ store: createProjectStore(createMemoryFS()), session, download: () => {} });
   if (c.master) session.canvas.setMaster(masterById(font, c.master).id);
   const startFont = session.font;
   let last = null, error = null;

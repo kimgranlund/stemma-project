@@ -244,6 +244,8 @@ export function createSession({ font, pool = null, glyph, master } = {}) {
       const proposal = {
         id, why: why || describeSteps(steps), steps: normalized, master: m, allMasters, defaultGlyph,
         hasFontOps: normalized.some((st) => registry.get(st.op).scope === 'font'),
+        // A restore puts back stored coordinates as they were: rounding would change them.
+        exact: normalized.every((st) => st.op === 'restoreGlyphs'),
         before, after, order: Object.keys(r.font.glyphs), created: r.created, renamed: r.renamed,
         warnings: summarizeWarnings(warnings), fontRev: s.font.rev,
       };
@@ -422,7 +424,7 @@ export function createSession({ font, pool = null, glyph, master } = {}) {
         const now = s.font.glyphs[name];
         let next = name in after ? after[name] : now;
         if (next === now) continue;
-        if (next) next = finish(now, next);
+        if (next && !p.exact) next = finish(now, next);
         entry.glyphs[name] = { before: now, after: next };
         changes[name] = next;
       }

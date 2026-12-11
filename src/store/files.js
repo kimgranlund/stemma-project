@@ -9,6 +9,10 @@
 //   await files.open({ project: 'Atlas' });      by name or id; refuses unsaved changes unless discard: true
 //   await files.export({ format: 'glyphs' });    a proposal when alwaysPropose lists export, else the file
 //   await files.accept('$p3');                   the person accepts an export: the file is written
+//   await files.checkpoint({ name: 'before serifs' });   save, and snapshot every glyph
+//   await files.checkpoints();  await files.restore({ checkpoint: 'before serifs' });
+//
+// Open edit proposals are saved in proposals/ and rebuilt from their steps on open.
 //
 // `store` is a project store (createProjectStore) or the page's store client;
 // both take and return plain data. `download(bytes, fileName)` hands a file to
@@ -16,6 +20,8 @@
 
 import { settingsOf } from '../core/model.js';
 import { ensureGlyphIds } from './project.js';
+import { makeCheckpoint, planRestore, proposalRecord, proposalPath, snapshotGlyph } from './checkpoints.js';
+import { ulid } from './paths.js';
 
 export const EXPORT_FORMATS = Object.freeze({
   zip: { label: '.stemma.zip', summary: 'the whole project folder as one file (cache left out); opens in Stemma' },
@@ -179,8 +185,104 @@ export function createFileService({ store, session, download = () => {}, now = (
     return { accepted: id, ...r };
   }
 
+  // ---------------------------------------------------------------- saved proposals
+
+  const knownProposalFiles = new Set(); // proposal files this session wrote or opened
+
+  hooks.beforeSave.push(async (extra) => {
+    const open = new Set();
+    for (const p of session.state.proposals.values()) {
+      p.fileId ??= ulid(now());
+      p.createdAt ??= new Date(now()).toISOString().replace(/\.\d+Z$/, 'Z');
+      open.add(p.fileId);
+      extra.extraFiles[proposalPath(p.fileId)] = JSON.stringify(await proposalRecord(session.font, p, { now: now() }), null, 2) + '\n';
+    }
+    // Only files of proposals this session closed are removed; one that failed to open stays on disk.
+    for (const id of knownProposalFiles) if (!open.has(id)) extra.removeFiles.push(proposalPath(id));
+    for (const id of open) knownProposalFiles.add(id);
+  });
+
+  hooks.afterOpen.push(async (out, { projectId: id }) => {
+    knownProposalFiles.clear();
+    if (!id || !store.readFiles) return;
+    const saved = await store.readFiles({ projectId: id, prefix: 'proposals/' });
+    const reopened = [];
+    for (const [path, text] of saved.filter(([p]) => p.endsWith('.json')).sort()) {
+      let rec;
+      try { rec = JSON.parse(text); } catch { out.problems.push({ file: path, problem: 'not valid JSON', fix: 'Fix or delete the file.' }); continue; }
+      try {
+        const r = session.tools.edit(rec.steps, { why: rec.why, propose: true, proposeReason: 'saved proposal', master: rec.master, allMasters: rec.allMasters, glyph: rec.defaultGlyph });
+        const p = session.state.proposals.get(r.proposal);
+        p.fileId = rec.id; p.createdAt = rec.created;
+        knownProposalFiles.add(rec.id);
+        // A glyph that changed since the proposal was made: accept rebases it by stable id.
+        const changedSince = [];
+        for (const { name, glyphId } of rec.glyphs ?? []) {
+          const g = glyphId && Object.values(session.font.glyphs).find((x) => x.id === glyphId);
+          if (!g || !rec.base?.[glyphId]) continue;
+          const snap = await snapshotGlyph(session.font, g);
+          if (Object.entries(rec.base[glyphId]).some(([m, h]) => snap[m] && snap[m].hash !== h)) changedSince.push(name);
+        }
+        reopened.push({ proposal: r.proposal, why: rec.why, glyphs: r.glyphs, ...(changedSince.length ? { changedSince } : {}) });
+      } catch (err) {
+        out.problems.push({ file: path, problem: `the saved proposal "${rec.why}" no longer applies: ${err.message}`, fix: 'It is left on disk; delete the file to drop it.' });
+      }
+    }
+    if (reopened.length) out.proposals = reopened;
+  });
+
+  // ---------------------------------------------------------------- checkpoints
+
+  const requireStore = (what) => { if (!store.readFiles) throw new Error(`${what}: this store cannot read project files.`); };
+
+  async function readCheckpoints() {
+    requireStore('checkpoints');
+    if (!projectId()) return [];
+    const files = await store.readFiles({ projectId: projectId(), prefix: 'history/checkpoints/' });
+    return files.filter(([p]) => p.endsWith('.json')).map(([, t]) => JSON.parse(t)).sort((a, b) => (a.t < b.t ? -1 : a.t > b.t ? 1 : a.id < b.id ? -1 : 1));
+  }
+
+  /** Save, and snapshot every glyph under a name, in the same journaled write. */
+  async function checkpoint({ name, why = '' } = {}) {
+    requireStore('checkpoint');
+    ensureGlyphIds(session.font);
+    const { checkpoint: c, files } = await makeCheckpoint(session.font, { name, why, now: now(), id: ulid(now()) });
+    const r = await save({ extraFiles: files });
+    session.state.log.push({ tool: 'checkpoint', name: c.name });
+    return { checkpoint: c.name, id: c.id, glyphs: Object.keys(c.glyphs).length, saved: r.saved };
+  }
+
+  /** The project's checkpoints, oldest first. */
+  async function checkpoints() {
+    return (await readCheckpoints()).map((c) => ({ id: c.id, name: c.name, t: c.t, why: c.why, glyphs: Object.keys(c.glyphs).length }));
+  }
+
+  /**
+   * Put the glyphs back as they were at a checkpoint (by name, the newest with
+   * that name, or by id), as one edit: restoreGlyphs. A "Before restore"
+   * checkpoint is taken first, so the restore can be undone after a reload too.
+   * Over the review threshold the edit is a proposal, like any edit.
+   */
+  async function restore({ checkpoint: ref } = {}) {
+    const all = await readCheckpoints();
+    if (!ref) throw new Error(`restore: name a checkpoint. Checkpoints: ${all.map((c) => c.name).join(', ') || 'none yet'}`);
+    const c = all.find((x) => x.id === ref) ?? all.filter((x) => x.name.toLowerCase() === String(ref).toLowerCase()).pop();
+    if (!c) throw new Error(`restore: no checkpoint "${ref}". Checkpoints: ${all.map((x) => x.name).join(', ') || 'none yet'}`);
+    const plan = await planRestore(session.font, c, async (paths) => new Map(await store.readFiles({ projectId: projectId(), paths })));
+    if (!Object.keys(plan.args.glyphs).length && Object.keys(session.font.glyphs).join('\n') === c.order.filter((n) => session.font.glyphs[n]).join('\n')) {
+      return { restored: c.name, unchanged: true, note: 'Every glyph is already as it was at this checkpoint.' };
+    }
+    const before = await checkpoint({ name: `Before restore ${c.name}`, why: `Taken automatically before restoring ${c.name}` });
+    const r = session.tools.edit([{ op: 'restoreGlyphs', args: plan.args }], { why: `Restore ${c.name}` });
+    return {
+      restored: c.name, ...(r.proposal ? { proposal: r.proposal, reason: r.reason } : { applied: true, undoLabel: r.undoLabel }),
+      changed: plan.changed, created: plan.created, deleted: plan.deleted, ...(Object.keys(plan.renamed).length ? { renamed: plan.renamed } : {}),
+      safety: before.checkpoint, notes: plan.notes, warnings: r.warnings,
+    };
+  }
+
   const api = {
-    save, list, open, openFiles, openZip, link, export: exportFont, accept, dirty, pendingHistory, formats, hooks,
+    save, list, open, checkpoint, checkpoints, restore, openFiles, openZip, link, export: exportFont, accept, dirty, pendingHistory, formats, hooks,
     get linked() { return linked; },
     get projectId() { return projectId(); },
     /** Mark the current revision as saved (a font loaded from elsewhere). */

@@ -14,6 +14,7 @@
 //   apply inkTrap $c1 --depth 0.5stem --shape round      apply inkTrap 'all / all >> corner[concave][sharp]'
 //   apply inkTrap $c1 depth=30 aperture=20 --bake --propose
 //   save              projects          open Atlas [--discard]          (the browser's project store)
+//   checkpoint "before serifs" -- why      checkpoints      restore "before serifs"
 //   export zip|ufo|glyphs [--propose]   (a proposal while alwaysPropose lists export; accept $p3 writes the file)
 
 import { registry } from '../ops/index.js';
@@ -173,12 +174,20 @@ export async function runCommand(session, line) {
       const discard = toks.includes('--discard');
       return files(session).open({ project: toks.filter((x) => x !== '--discard').join(' ') || undefined, discard });
     }
+    case 'checkpoint': {
+      const [name, why] = rest.split(/\s+--\s+|^--\s+/);
+      return files(session).checkpoint({ name: tokenize(name ?? '').join(' ') || undefined, why });
+    }
+    case 'checkpoints':
+      return files(session).checkpoints();
+    case 'restore':
+      return files(session).restore({ checkpoint: tokenize(rest).join(' ') || undefined });
     case 'export': {
       const toks = tokenize(rest);
       const propose = toks.includes('--propose');
       return files(session).export({ format: toks.find((x) => !x.startsWith('--')) ?? 'zip', propose });
     }
     default:
-      throw new Error(`Unknown command "${cmd}". Commands: status, find, select, inspect, measure, edit, propose, masters, accept, reject, undo, redo, history, check, render, help, define, apply, save, projects, open, export.`);
+      throw new Error(`Unknown command "${cmd}". Commands: status, find, select, inspect, measure, edit, propose, masters, accept, reject, undo, redo, history, check, render, help, define, apply, save, projects, open, export, checkpoint, checkpoints, restore.`);
   }
 }

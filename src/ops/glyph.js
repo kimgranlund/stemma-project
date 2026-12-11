@@ -1,4 +1,4 @@
-// glyph namespace: createGlyph, deleteGlyph, renameGlyph, setUnicodes.
+// glyph namespace: createGlyph, deleteGlyph, renameGlyph, setUnicodes, restoreGlyphs.
 //
 // These are font operations (scope 'font'): they run on a copy of the font
 // whose glyphs map is new, and they always cover every master. A glyph object
@@ -128,6 +128,56 @@ export function register(registry) {
       const layers = Object.fromEntries(Object.entries(g.layers).map(([mid, l]) => [mid, { ...l, glyph: to }]));
       font.glyphs = renameKey(font.glyphs, name, to, { ...g, name: to, layers });
       return { renamed: { [name]: to } };
+    },
+  });
+
+  registry.define({
+    name: 'restoreGlyphs',
+    namespace: 'glyph',
+    scope: 'font',
+    summary: 'Put glyphs back as given: each name maps to a whole glyph (every master\'s layer) or to null to delete it. order sets the glyph order. The restore command reads a checkpoint and makes this step; committed restores are exact (no rounding).',
+    args: {
+      type: 'object',
+      properties: {
+        glyphs: { type: 'object', description: 'Glyph name -> a glyph { name, unicodes, layers: { masterId: layer } }, or null to delete it' },
+        order: { type: 'array', items: { type: 'string' }, description: 'The glyph order afterwards; glyphs not listed keep their place after these' },
+      },
+      required: ['glyphs'],
+      additionalProperties: false,
+    },
+    effects: { structural: true, destructive: true },
+    masters: 'all',
+    example: { glyphs: { K: null } },
+    run(font, { glyphs, order }, ctx) {
+      const restored = [], deleted = [];
+      for (const [name, g] of Object.entries(glyphs)) {
+        if (g === null) {
+          if (font.glyphs[name]) { delete font.glyphs[name]; deleted.push(name); }
+          continue;
+        }
+        if (!g || typeof g !== 'object' || !g.layers) ctx.fail(`${name}: give a glyph with layers, or null`);
+        const now = font.glyphs[name];
+        const layers = {};
+        for (const m of font.masters) {
+          let layer = g.layers[m.id];
+          if (!layer) {
+            // A master added since: keep what it has, or start it empty, and say so.
+            layer = now?.layers[m.id] ?? makeLayer(name, m.id, Object.values(g.layers)[0]?.width ?? 0);
+            ctx.warn('masterNotInSource', `${name} has no ${m.name} layer to restore; that layer is ${now?.layers[m.id] ? 'kept as it is' : 'left empty'}`);
+          }
+          layers[m.id] = { ...layer, glyph: name, masterId: m.id };
+        }
+        font.glyphs[name] = { ...g, name, layers };
+        restored.push(name);
+      }
+      if (order) {
+        const out = {};
+        for (const n of order) if (font.glyphs[n]) out[n] = font.glyphs[n];
+        for (const [n, g] of Object.entries(font.glyphs)) if (!(n in out)) out[n] = g;
+        font.glyphs = out;
+      }
+      if (Object.keys(font.glyphs).length === 0) ctx.fail('a font keeps at least one glyph');
+      return { restored, deleted, exact: true };
     },
   });
 

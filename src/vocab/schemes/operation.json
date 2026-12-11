@@ -540,6 +540,25 @@
       ]
     },
     {
+      "id": "restoreGlyphs",
+      "prefLabel": "restore glyphs",
+      "definition": "Put glyphs back as they were at a checkpoint: each glyph is replaced whole in every master, glyphs made since are deleted and glyphs deleted since come back. Exact: no rounding on commit.",
+      "namespace": "glyph",
+      "effects": {
+        "structural": true,
+        "readOnly": false,
+        "destructive": true,
+        "idempotent": false
+      },
+      "masters": "all",
+      "altLabel": [
+        "restore",
+        "restore a checkpoint",
+        "go back to the checkpoint",
+        "revert to checkpoint"
+      ]
+    },
+    {
       "id": "deleteGlyph",
       "prefLabel": "delete glyph",
       "definition": "Delete a glyph and its layers in every master.",

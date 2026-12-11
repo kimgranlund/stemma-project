@@ -1861,6 +1861,66 @@
      "equals": "font"
     }
    ]
+  },
+  {
+   "id": "project-restore-checkpoint",
+   "category": "project",
+   "request": "Save a checkpoint called base, widen the n's stem, then go back to the checkpoint.",
+   "calls": [
+    "checkpoint base -- Before trying a wider stem",
+    "edit moveNodes ids=n2 dx=-40 dy=0 -- Wider stem",
+    {
+     "tool": "project",
+     "input": {
+      "action": "restore",
+      "name": "base"
+     }
+    }
+   ],
+   "expect": [
+    {
+     "point": "n/Light/n2",
+     "x": 80,
+     "y": 0
+    },
+    {
+     "undo": "Restore base"
+    },
+    {
+     "result": "applied",
+     "equals": true
+    },
+    {
+     "compatible": true
+    }
+   ]
+  },
+  {
+   "id": "project-export-proposes",
+   "category": "project",
+   "request": "Export the font as UFOs.",
+   "calls": [
+    {
+     "tool": "project",
+     "input": {
+      "action": "export",
+      "format": "ufo"
+     }
+    }
+   ],
+   "expect": [
+    {
+     "result": "proposal",
+     "matches": "^\\$p\\d+$"
+    },
+    {
+     "result": "reason",
+     "equals": "export always asks for review"
+    },
+    {
+     "unchanged": true
+    }
+   ]
   }
  ]
 }

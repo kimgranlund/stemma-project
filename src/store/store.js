@@ -94,6 +94,22 @@ export function createProjectStore(rootFS) {
       return { projectId, ...(await loadProject(projectFS(projectId))) };
     },
 
+    /**
+     * Text files of a saved project, by folder or by path, relative to the project
+     * folder: readFiles({ projectId, prefix: 'history/checkpoints/' }) or
+     * readFiles({ projectId, paths: ['objects/ab/cd….glif'] }). Returns [[path, text]].
+     */
+    async readFiles({ projectId, prefix = null, paths = null }) {
+      const fs = projectFS(projectId);
+      const all = await fs.list();
+      const root = findProjectRoot(all);
+      const strip = (p) => (root ? p.slice(root.length + 1) : p);
+      const wanted = paths ? paths.map((p) => join(root, p)) : all.filter((p) => strip(p).startsWith(prefix ?? ''));
+      const out = [];
+      for (const p of wanted) { const t = toText(await fs.read(p)); if (t != null) out.push([strip(p), t]); }
+      return out;
+    },
+
     async remove({ projectId }) { await trash(projectId); return { trashed: projectId }; },
 
     /** The project as a .stemma.zip (cache/ left out). */
