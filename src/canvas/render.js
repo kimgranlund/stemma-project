@@ -92,6 +92,15 @@ function nodeGlyph(K, p, s, cls) {
   }
 }
 
+/** The keyed #nodes elements one point draws, as [key, tag]. */
+function keysOf(p) {
+  if (p.kind === 'handle') return [[p.id, 'circle']];
+  if (p.nodeType === 'smooth') return [[p.id, 'circle']];
+  if (p.nodeType === 'tangent') return [[p.id, 'circle'], [p.id + ':half', 'path']];
+  if (p.nodeType === 'g2') return [[p.id, 'path']];
+  return [[p.id, 'rect']];
+}
+
 /** Set innerHTML only when the markup changed. */
 function setHTML(stage, id, html) {
   if (stage.cache[id] === html) return;
@@ -162,7 +171,7 @@ export function renderFrame(stage, st) {
     KL.set(r, 'class', p.closed ? 'outline live' : 'outline live open');
     KL.set(r, 'fill-rule', 'nonzero');
     KL.set(r, 'vector-effect', 'non-scaling-stroke');
-    KL.set(r, 'd', pathToD(p));
+    if (r.src !== p) { r.src = p; KL.set(r, 'd', pathToD(p)); }
   }
   stage.writes += KL.end();
   const KO = stage.keyed.outline;
@@ -173,62 +182,83 @@ export function renderFrame(stage, st) {
     KO.set(r, 'data-path', p.id);
     KO.set(r, 'fill-rule', 'nonzero');
     KO.set(r, 'vector-effect', 'non-scaling-stroke');
-    KO.set(r, 'd', pathToD(p));
+    // The model never mutates a path in place, so the same path object has the same outline.
+    if (r.src !== p) { r.src = p; KO.set(r, 'd', pathToD(p)); }
   }
   stage.writes += KO.end();
 
   // #handles and #nodes, keyed by point id.
   const KH = stage.keyed.handles, KN = stage.keyed.nodes;
-  KH.begin(); KN.begin();
   const sel = st.selection ?? new Set();
-  const active = activeHandles(layer, sel);
-  for (const path of layer.paths) {
-    const P = path.points;
-    for (const seg of segmentsOf(path)) {
-      if (seg.type !== 'cubic') continue;
-      const [p0, a, b, p3] = segmentCubic(path, seg);
-      for (const [n, h] of [[p0, a], [p3, b]]) {
-        const s1 = local(n.x, n.y), s2 = local(h.x, h.y);
-        const r = KH.get(`${n.id}>${h.id}`, 'line');
-        KH.set(r, 'class', active.has(h.id) ? 'handle-line' : 'handle-line faint');
-        KH.set(r, 'x1', f1(s1.x)); KH.set(r, 'y1', f1(s1.y));
-        KH.set(r, 'x2', f1(s2.x)); KH.set(r, 'y2', f1(s2.y));
+  // A pan or a panel update with the same layer, selection and zoom changes no
+  // point: leave #handles and #nodes as they are. The selection Set is replaced,
+  // never mutated, when it changes.
+  const pointsKey = [layer, sel, sel.size, z, st.agentSelection, st.drag?.triangle];
+  const samePoints = stage.pointsKey?.every((v, i) => v === pointsKey[i]);
+  stage.pointsKey = pointsKey;
+  if (!samePoints) {
+    KH.begin(); KN.begin();
+    const active = activeHandles(layer, sel);
+    for (const path of layer.paths) {
+      const P = path.points;
+      for (const seg of segmentsOf(path)) {
+        if (seg.type !== 'cubic') continue;
+        for (let k = 0; k < 2; k++) {
+          const n = P[k === 0 ? seg.start : seg.end], h = P[seg.handles[k]];
+          const r = KH.get(`${n.id}>${h.id}`, 'line');
+          const cls = active.has(h.id) ? 'handle-line' : 'handle-line faint';
+          // Most points do not move in a drag frame: skip the formatting when nothing changed.
+          if (r.m && r.m.z === z && r.m.cls === cls && r.m.x1 === n.x && r.m.y1 === n.y && r.m.x2 === h.x && r.m.y2 === h.y) continue;
+          r.m = { z, cls, x1: n.x, y1: n.y, x2: h.x, y2: h.y };
+          const s1 = local(n.x, n.y), s2 = local(h.x, h.y);
+          KH.set(r, 'class', cls);
+          KH.set(r, 'x1', f1(s1.x)); KH.set(r, 'y1', f1(s1.y));
+          KH.set(r, 'x2', f1(s2.x)); KH.set(r, 'y2', f1(s2.y));
+        }
       }
-    }
-    for (let i = 0; i < P.length; i++) {
-      const p = P[i];
-      const s = local(p.x, p.y);
-      const selCls = sel.has(p.id) ? (st.agentSelection ? ' selected agent' : ' selected') : '';
-      if (p.kind === 'handle') {
-        const r = KN.get(p.id, 'circle');
-        KN.set(r, 'class', `handle${active.has(p.id) ? '' : ' faint'}${selCls}`);
-        KN.set(r, 'cx', f1(s.x)); KN.set(r, 'cy', f1(s.y)); KN.set(r, 'r', 2.8);
-      } else {
-        nodeGlyph(KN, p, s, `node${selCls}`);
-        if (i === 0 && path.closed) {
-          const d = startArrow(path, local);
-          if (d) {
-            const r = KN.get(path.id + ':start', 'path');
-            KN.set(r, 'class', 'start-arrow');
-            KN.set(r, 'd', d);
+      const memo = (stage.pointMemo ??= new Map());
+      for (let i = 0; i < P.length; i++) {
+        const p = P[i];
+        const selCls = sel.has(p.id) ? (st.agentSelection ? ' selected agent' : ' selected') : '';
+        const act = p.kind === 'handle' && active.has(p.id);
+        // Unchanged since the last frame: keep its elements and skip the formatting.
+        const last = memo.get(p.id);
+        const start = i === 0 && path.closed && p.kind === 'node';
+        if (last && !start && last.z === z && last.x === p.x && last.y === p.y && last.kind === p.kind && last.type === p.nodeType && last.sel === selCls && last.act === act
+          && last.keys.every(([k, tag]) => KN.keep(k, tag))) continue;
+        const s = local(p.x, p.y);
+        memo.set(p.id, { z, x: p.x, y: p.y, kind: p.kind, type: p.nodeType, sel: selCls, act, keys: keysOf(p) });
+        if (p.kind === 'handle') {
+          const r = KN.get(p.id, 'circle');
+          KN.set(r, 'class', `handle${active.has(p.id) ? '' : ' faint'}${selCls}`);
+          KN.set(r, 'cx', f1(s.x)); KN.set(r, 'cy', f1(s.y)); KN.set(r, 'r', 2.8);
+        } else {
+          nodeGlyph(KN, p, s, `node${selCls}`);
+          if (i === 0 && path.closed) {
+            const d = startArrow(path, local);
+            if (d) {
+              const r = KN.get(path.id + ':start', 'path');
+              KN.set(r, 'class', 'start-arrow');
+              KN.set(r, 'd', d);
+            }
           }
         }
       }
     }
-  }
-  // Handle triangle while dragging a handle: warning colour when a handle leaves it.
-  if (st.drag?.triangle) {
-    const [p0, a, b, p3] = st.drag.triangle;
-    const hit = lineIntersection(p0, sub(a, p0), p3, sub(b, p3));
-    if (hit && hit.s > 0 && hit.u > 0) {
-      const pts = [p0, hit.point, p3].map((p) => local(p.x, p.y));
-      const bad = hit.s < 1 || hit.u < 1;
-      const r = KH.get(':triangle', 'path');
-      KH.set(r, 'class', bad ? 'triangle warn' : 'triangle');
-      KH.set(r, 'd', `M${pts.map((p) => `${f1(p.x)} ${f1(p.y)}`).join('L')}Z`);
+    // Handle triangle while dragging a handle: warning colour when a handle leaves it.
+    if (st.drag?.triangle) {
+      const [p0, a, b, p3] = st.drag.triangle;
+      const hit = lineIntersection(p0, sub(a, p0), p3, sub(b, p3));
+      if (hit && hit.s > 0 && hit.u > 0) {
+        const pts = [p0, hit.point, p3].map((p) => local(p.x, p.y));
+        const bad = hit.s < 1 || hit.u < 1;
+        const r = KH.get(':triangle', 'path');
+        KH.set(r, 'class', bad ? 'triangle warn' : 'triangle');
+        KH.set(r, 'd', `M${pts.map((p) => `${f1(p.x)} ${f1(p.y)}`).join('L')}Z`);
+      }
     }
+    stage.writes += KH.end() + KN.end();
   }
-  stage.writes += KH.end() + KN.end();
 
   // #selection: find highlights and the marquee
   const sl = [];

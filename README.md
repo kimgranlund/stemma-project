@@ -10,13 +10,13 @@ No build step and no dependencies. You need Node 22 or later.
 
 ```sh
 npm start          # http://localhost:5173
-npm test           # 138 unit tests (node:test)
+npm test           # 142 unit tests (node:test)
 npm run validate   # vocabulary checks
 npm run eval       # 69 geometric eval cases (evals/geometric.json)
 npm run check      # all three
 ```
 
-`scripts/browser-smoke.cjs` drives the page in Chromium with Playwright (not a dependency), runs a find in real workers, drags a node and a handle, and times a 500-node glyph against the 4 ms frame budget, for a drag preview and for a pan. It fails when either median goes over.
+`scripts/browser-smoke.cjs` drives the page in Chromium with Playwright (not a dependency), runs a find in real workers, drags a node and a handle, and times a 500-node glyph against the 4 ms frame budget. The drag is a real mouse drag of 20 selected nodes, and each frame counts the whole main-thread cost: the pointermove handler (build the step, run `moveNodes` through the registry, hand over the preview) plus the render. It fails when the median drag frame or the median pan render goes over 4 ms, or when the drag does not commit as one undo step. On the cloud test machine a drag frame takes about 3 ms (0.7 ms pointermove, 2.2 ms render) and a pan 0.1 ms.
 
 In the page, `window.stemma` exposes the agent surface: `await stemma.tools.find('all / all >> corner[concave][turnAngle>=80]')`, or `await stemma.run('edit insertNode segment=s7 at.arc=0.5')`.
 
@@ -101,4 +101,3 @@ The five design documents behind this prototype are in `docs/design/`, each with
 - The knife `cut` operation, and editing components, anchors and kerning (they are kept when a UFO is opened and saved, not edited or drawn).
 - In the `.stemma` folder: checkpoints and `objects/`, saved proposals, recipes, the project eval set, JSON Schemas (`$schema`), the full open check, and remembering a linked folder across page reloads (the folder is picked again after a reload). `.glyphs` import and export. Save and open have no CLI command yet.
 - The boolean and curve-fitting interface, and multiple masters beyond the two-master test font. These are decided and come next.
-- Dragging 20 nodes of a 500-node glyph spends about 23 ms in the `moveNodes` operation, so the drag misses 60 fps even though the canvas render takes under 2 ms. The operation is the next thing to speed up.

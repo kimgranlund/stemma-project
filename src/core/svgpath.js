@@ -21,7 +21,7 @@ export function pathToD(path) {
     }
     else if (seg.type === 'quadratic' && seg.handles.length === 1) d += `Q${n(P[seg.handles[0]].x)} ${n(P[seg.handles[0]].y)} ${n(end.x)} ${n(end.y)}`;
     else {
-      const [, a, b] = segmentCubic(path, seg);
+      const [a, b] = seg.type === 'cubic' ? [P[seg.handles[0]], P[seg.handles[1]]] : segmentCubic(path, seg).slice(1, 3);
       d += `C${n(a.x)} ${n(a.y)} ${n(b.x)} ${n(b.y)} ${n(end.x)} ${n(end.y)}`;
     }
   }
