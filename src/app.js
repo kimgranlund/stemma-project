@@ -16,6 +16,9 @@ import { measureLayer } from './measure/index.js';
 import { mountFileControls } from './store/ui.js';
 import { replayTransport } from './agent/chat.js';
 import { previewConfig, loadPreview } from './preview.js';
+import { mountLayout } from './ui/layout.js';
+import { mountDecisionCards } from './ui/decisionCards.js';
+import { layerToSVG } from './core/svgpath.js';
 
 const $ = (id) => document.getElementById(id);
 const preview = previewConfig(document); // null unless this is a static preview
@@ -28,6 +31,7 @@ const view = createView();
 const stage = createStage($('stage'));
 const frames = []; // { ms, writes } of recent frames, for the benchmark
 let frameMs = 0, statusMsg = '', pointer = null;
+let layout = null; // the panes and tabs (src/ui/layout.js), mounted below
 
 const tool = createSelectTool({
   session, view, input: stage.input, requestRender,
@@ -110,15 +114,57 @@ function fit() {
   const pts = layer.paths.flatMap((p) => p.points);
   const box = bboxOf([...pts, { x: 0, y: m.descender }, { x: layer.width, y: m.ascender }]);
   const r = $('stage').getBoundingClientRect();
-  view.fit(box, r.width, r.height);
+  // The floating master axis covers the bottom of the canvas: fit above it.
+  const bar = document.querySelector('.axis-bar')?.getBoundingClientRect();
+  const below = bar ? Math.max(0, r.bottom - bar.top) : 0;
+  view.fit(box, r.width, r.height - below);
   requestRender();
 }
 
 // ---------------------------------------------------------------- panels
 
 function fillPickers() {
-  $('glyph-picker').innerHTML = Object.keys(session.font.glyphs).map((g) => `<option${g === session.state.glyph ? ' selected' : ''}>${g}</option>`).join('');
-  $('master-picker').innerHTML = session.font.masters.map((m) => `<option value="${m.id}"${m.id === session.state.master ? ' selected' : ''}>${m.name}</option>`).join('');
+  // The master axis: one button per master, Light to Bold.
+  $('master-axis').innerHTML = session.font.masters.map((m) => `<button type="button" data-master="${esc(m.id)}" aria-pressed="${m.id === session.state.master}">${esc(m.name)}</button>`).join('');
+  for (const b of $('master-axis').querySelectorAll('[data-master]')) b.onclick = () => session.canvas.setMaster(b.dataset.master);
+  $('project-name').textContent = session.font.familyName ?? '';
+  renderGlyphList();
+  renderLayers();
+}
+
+// ---------------------------------------------------------------- left pane
+
+// Panes draw only while they show, and never during a drag preview.
+let glyphListKey = '';
+function renderGlyphList() {
+  if (layout?.state.rail !== 'glyphs') return;
+  const s = session.state;
+  const key = `${session.font.rev}|${s.master}|${s.glyph}|${Object.keys(session.font.glyphs).join(',')}`;
+  if (key === glyphListKey) return;
+  glyphListKey = key;
+  const m = masterById(session.font, s.master);
+  $('glyph-list').innerHTML = Object.entries(session.font.glyphs).map(([name, g]) => {
+    const layer = g.layers[s.master];
+    let svg = '';
+    try { svg = layerToSVG(session.live(layer, s.master).layer, { metrics: m.metrics, pad: 40, fill: 'currentColor' }); } catch { svg = ''; }
+    return `<button type="button" class="glyph-cell" data-glyph="${esc(name)}" aria-pressed="${name === s.glyph}" title="${esc(name)}">${svg}<span>${esc(name)}</span></button>`;
+  }).join('');
+  for (const b of $('glyph-list').querySelectorAll('[data-glyph]')) b.onclick = () => { session.canvas.setGlyph(b.dataset.glyph); fit(); };
+}
+
+function renderLayers() {
+  if (layout?.state.rail !== 'layers') return;
+  const s = session.state;
+  const layer = session.font.glyphs[s.glyph].layers[s.master];
+  const masters = session.font.masters.map((m) => `<li><button type="button" class="link-btn" data-master="${esc(m.id)}" aria-pressed="${m.id === s.master}">${esc(m.name)}</button></li>`).join('');
+  const paths = layer.paths.map((p) => `<li><code>${esc(p.id)}</code> ${p.points.filter((q) => q.kind === 'node').length} nodes${p.closed ? '' : ', open'}</li>`).join('') || '<li class="muted">No paths</li>';
+  const comps = (layer.components ?? []).map((c) => `<li><code>${esc(c.id)}</code> component of ${esc(c.base)}</li>`).join('');
+  const live = (layer.treatments ?? []).map((tr) => `<li><code>${esc(tr.id ?? tr.type)}</code> ${esc(tr.type)} at ${esc(typeof tr.target === 'string' ? tr.target : JSON.stringify(tr.target))}</li>`).join('') || '<li class="muted">None</li>';
+  $('layers').innerHTML = `
+    <h3>Masters</h3><ul class="plain">${masters}</ul>
+    <h3>Paths in ${esc(s.glyph)}</h3><ul class="plain small">${paths}${comps}</ul>
+    <h3>Live treatments</h3><ul class="plain small">${live}</ul>`;
+  for (const b of $('layers').querySelectorAll('[data-master]')) b.onclick = () => session.canvas.setMaster(b.dataset.master);
 }
 
 function renderInfo() {
@@ -140,16 +186,22 @@ function renderInfo() {
   const m = measureLayer(layer);
   const rec = p.kind === 'node' ? m.nodes.get(p.id) : m.handles.get(p.id);
   const rows = [
-    ['id', `${s.glyph}/${masterById(session.font, s.master).name}/${hit.path.id}/${p.id}`],
+    ['id', esc(`${s.glyph}/${masterById(session.font, s.master).name}/${hit.path.id}/${p.id}`)],
     ['x', `<input data-axis="x" type="number" step="1" value="${round(p.x)}">`],
     ['y', `<input data-axis="y" type="number" step="1" value="${round(p.y)}">`],
   ];
   if (p.kind === 'node') {
-    rows.push(['type', p.nodeType]);
+    rows.push(['type', esc(p.nodeType)]);
     if (rec?.isCorner) rows.push(['turn', `${round(rec.turnAngle)}° (${rec.side})`], ['opening', `${round(rec.cornerAngle)}°`]);
     else rows.push(['continuity', rec?.continuity ?? '']);
   } else if (rec) {
     rows.push(['length', `${round(rec.length)} u`], ['tension', rec.tension == null ? '—' : round(rec.tension)]);
+  }
+  // The same point in the other masters (ids are shared across masters).
+  for (const m of session.font.masters) {
+    if (m.id === s.master) continue;
+    const other = findPoint(session.font.glyphs[s.glyph].layers[m.id], p.id)?.point;
+    rows.push([esc(m.name), other ? `${round(other.x)}, ${round(other.y)}` : '—']);
   }
   $('info').innerHTML = `<div class="info-grid">${rows.map(([k, v]) => `<span class="muted">${k}</span><span>${v}</span>`).join('')}</div>`;
   // The numeric twin of a drag: typing a coordinate runs the same operation.
@@ -163,33 +215,45 @@ function renderInfo() {
   }
 }
 
+// Accepting and rejecting, shared by the Decisions tab and the chat's cards.
+function acceptDecision(id) {
+  if (session.state.exports.has(id)) return acceptExport(id);
+  try { session.tools.commit(id); } catch (err) { statusMsg = err.message; updateStatus(); }
+}
+function rejectDecision(id) {
+  try { session.tools.commit(id, { reject: true }); } catch (err) { statusMsg = err.message; updateStatus(); }
+}
+// Accepting an export writes a file: the click is the person's own, so the download is allowed.
+async function acceptExport(id) {
+  try { const r = await session.files.accept(id); statusMsg = `Exported ${r.exported}`; } catch (err) { statusMsg = err.message; }
+  updateStatus();
+}
+
 function renderProposals() {
   const props = [...session.state.proposals.values()];
   const exportsHtml = [...session.state.exports.values()].map((p) => `
-    <div class="proposal">
+    <div class="proposal" data-proposal="${p.id}">
       <div class="why">${esc(p.why)}</div>
       <div class="muted small">${p.id} · ${esc(p.summary.contents)} · ${p.summary.glyphs} glyphs, ${p.summary.masters.length} master(s)</div>
       ${p.summary.notes.map((n) => `<div class="warn small">${esc(n)}</div>`).join('')}
       <div class="actions"><button class="primary" data-accept-export="${p.id}">Accept and download</button><button data-reject="${p.id}">Reject</button></div>
     </div>`).join('');
   if (!props.length && !exportsHtml) {
-    $('proposals').innerHTML = '<p class="muted">None open. Edits apply directly with undo; edits over 20 glyphs, or with --propose, wait here for Accept.</p>';
+    $('proposals').innerHTML = '<p class="muted">None open. Edits apply directly with undo; edits over 20 glyphs, operations that always ask (overlap removal, export), or edits with --propose wait here for Accept.</p>';
+    layout?.badge('decisions', null);
     return;
   }
   $('proposals').innerHTML = exportsHtml + props.map((p) => `
-    <div class="proposal">
+    <div class="proposal" data-proposal="${p.id}">
       <div class="why">${esc(p.why)}</div>
-      <div class="muted small">${p.id} · ${Object.keys(p.after).join(', ')} · ${p.steps.length} step(s)</div>
+      <div class="muted small">${p.id} · ${esc(Object.keys(p.after).join(', '))} · ${p.steps.length} step(s)</div>
       ${p.warnings.map((w) => `<div class="warn small">${esc(w.code)}: ${esc(w.message)}</div>`).join('')}
       <div class="actions"><button class="primary" data-accept="${p.id}">Accept</button><button data-reject="${p.id}">Reject</button></div>
     </div>`).join('');
-  for (const b of $('proposals').querySelectorAll('[data-accept]')) b.onclick = () => { session.tools.commit(b.dataset.accept); };
-  // Accepting an export writes a file: the click is the person's own, so the download is allowed.
-  for (const b of $('proposals').querySelectorAll('[data-accept-export]')) b.onclick = async () => {
-    try { const r = await session.files.accept(b.dataset.acceptExport); statusMsg = `Exported ${r.exported}`; } catch (err) { statusMsg = err.message; }
-    updateStatus();
-  };
-  for (const b of $('proposals').querySelectorAll('[data-reject]')) b.onclick = () => { session.tools.commit(b.dataset.reject, { reject: true }); };
+  layout?.badge('decisions', props.length + session.state.exports.size);
+  for (const b of $('proposals').querySelectorAll('[data-accept]')) b.onclick = () => acceptDecision(b.dataset.accept);
+  for (const b of $('proposals').querySelectorAll('[data-accept-export]')) b.onclick = () => acceptExport(b.dataset.acceptExport);
+  for (const b of $('proposals').querySelectorAll('[data-reject]')) b.onclick = () => rejectDecision(b.dataset.reject);
 }
 
 function renderLog() {
@@ -202,6 +266,18 @@ function renderLog() {
   });
   $('log').textContent = lines.join('\n');
   $('log').scrollTop = $('log').scrollHeight;
+  renderChanges();
+}
+
+/** The Changes tab: the session's undo steps, newest first, and the chat's tool calls as a script. */
+function renderChanges() {
+  if (layout?.state.tab !== 'changes') return;
+  const { undo, redo } = session.tools.history();
+  $('undo-list').innerHTML = [
+    ...redo.map((l) => `<li class="muted" title="Undone; Redo brings it back">${esc(l)} (undone)</li>`),
+    ...[...undo].reverse().map((l, i) => `<li${i === 0 ? ' aria-current="step"' : ''}>${esc(l)}</li>`),
+  ].join('') || '<li class="muted">No changes yet</li>';
+  $('script').textContent = window.stemma?.chat?.script() ?? '';
 }
 
 const EXAMPLES = [
@@ -234,8 +310,18 @@ function setupCli() {
 
 // ---------------------------------------------------------------- wiring
 
+layout = mountLayout({
+  onPane(name) { if (name === 'glyphs') { glyphListKey = ''; renderGlyphList(); } if (name === 'layers') renderLayers(); },
+  onTab(name) { if (name === 'changes') renderChanges(); },
+  onResize: requestRender,
+});
+// The canvas follows its own box: a pane resize or a window resize redraws it.
+new ResizeObserver(requestRender).observe($('canvas-wrap'));
+
 session.subscribe((why) => {
   if (why === 'glyph' || why === 'master') fillPickers();
+  if (why === 'master' || why === 'glyph') for (const b of document.querySelectorAll('#master-axis [data-master]')) b.setAttribute('aria-pressed', String(b.dataset.master === session.state.master));
+  if (why !== 'preview') { renderGlyphList(); renderLayers(); }
   if (why === 'glyph') requestAnimationFrame(fit); // a glyph the agent created, renamed or deleted
   if (why === 'mode') $('all-masters').checked = session.state.allMasters;
   if (why !== 'preview') { renderInfo(); renderProposals(); renderLog(); }
@@ -243,18 +329,27 @@ session.subscribe((why) => {
   requestRender();
 });
 
-$('glyph-picker').onchange = (e) => { session.canvas.setGlyph(e.target.value); fit(); };
-$('master-picker').onchange = (e) => session.canvas.setMaster(e.target.value);
 $('fit').onclick = fit;
 $('all-masters').onchange = (e) => session.canvas.setAllMasters(e.target.checked);
 $('undo').onclick = () => session.tools.history('undo');
 $('redo').onclick = () => session.tools.history('redo');
 window.addEventListener('resize', requestRender);
 
+const decisions = mountDecisionCards({
+  session, chatRoot: $('chat'),
+  accept: acceptDecision, reject: rejectDecision,
+  showInDecisions(id) {
+    layout.selectTab('decisions');
+    const el = document.querySelector(`#proposals [data-proposal="${CSS.escape(id)}"]`);
+    el?.scrollIntoView({ block: 'nearest' });
+    el?.querySelector('button')?.focus();
+  },
+});
+
 const files = mountFileControls({
   session, el: $('file-controls'), storageScope: preview?.scope ?? null,
   onStatus(msg) { statusMsg = msg; updateStatus(); },
-  onOpened() { fillPickers(); renderInfo(); renderProposals(); renderLog(); requestAnimationFrame(fit); },
+  onOpened() { decisions.seed(); fillPickers(); renderInfo(); renderProposals(); renderLog(); requestAnimationFrame(fit); },
 });
 
 fillPickers();
@@ -264,8 +359,8 @@ renderLog();
 requestAnimationFrame(fit);
 
 // Expose the agent surface for the console and for tests: stemma.tools.find(...), stemma.run('find ...').
-const chat = mountChat({ session, root: $('chat'), ...(await previewChat()) });
-window.stemma = { session, tools: session.tools, run: (line) => runCommand(session, line), chat, view, pool, frames, files };
+const chat = mountChat({ session, root: $('chat'), onSubmit: () => decisions.userSent(), ...(await previewChat()) });
+window.stemma = { session, tools: session.tools, run: (line) => runCommand(session, line), chat, view, pool, frames, files, layout, decisions };
 
 /** In a static preview the chat replays the recorded run from the preview's own files: no gateway, no key. */
 async function previewChat() {

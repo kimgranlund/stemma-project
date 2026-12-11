@@ -45,7 +45,7 @@ Atlas.stemma/
 ├── vocab/unknown.json          words the vocabulary did not know, with their requests
 ├── eval/cases/, eval/runs/
 ├── cache/                      disposable, never committed
-└── .gitignore                  written by Stemma: cache/
+└── .gitignore                  written by Stemma: cache/ and vocab/
 ```
 
 | Folder | Owner | Committed to git | Safe to delete |
@@ -190,7 +190,8 @@ Kim Granlund decided these on 11 December 2026.
 - **A designspace is always written**, even for one master.
 - **Both the folder and a single-file `.stemma.zip` are offered.** The zip is the share format and the save format for Safari and Firefox.
 - **Export and overlap removal always propose first.** Delete and decompose apply directly, with undo.
-- **The unknown-word queue lives in `vocab/unknown.json` (11 December 2026, proposed in the agent evals PR).** It is state about the work, so it is JSON, not a log: one entry per word with its count, first and last time seen, up to five requests it came from, the tools that met it, and `open` or `resolved`. A save merges it with the file on disk, so another tab's words and counts survive. A word the vocabulary has since learned is marked `resolved` on open. The requests are the designer's own words and are committed with the project; this is a minor-version addition, so the format stays 1.0 and older Stemma versions leave the file alone.
+- **The unknown-word queue lives in `vocab/unknown.json` (11 December 2026, proposed in the agent evals PR).** It is state about the work, so it is JSON, not a log: one entry per word with its count, first and last time seen, up to five requests it came from, the tools that met it, and `open` or `resolved`. A save merges it with the file on disk, so another tab's words and counts survive. A word the vocabulary has since learned is marked `resolved` on open. The requests are the designer's own words; the next decision keeps them out of git. This is a minor-version addition, so the format stays 1.0 and older Stemma versions leave the file alone.
+- **`vocab/` is ignored by git (Kim, 11 December 2026).** The unknown-word queue holds the designer's own requests, so it stays on their machine. Stemma writes `vocab/` into a new project's `.gitignore`, and adds the line once to an existing `.gitignore` that lacks it, leaving its other lines alone. The file is still saved, opened and zipped with the project.
 
 Decided on 11 December 2026 while building checkpoints, proposals and `.glyphs` (Kim chose the header layout; the rest are working choices open to review):
 

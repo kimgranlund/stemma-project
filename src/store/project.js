@@ -10,7 +10,7 @@
 //     history/sessions/*.jsonl    full detail per session, dropped after keepSessionsDays
 //     vocab/unknown.json          words the vocabulary did not know, with their requests
 //     cache/                      disposable; holds the save journal; never zipped or committed
-//     .gitignore
+//     .gitignore                  cache/ and vocab/
 //
 // "If it describes the glyph, it lives in the UFO; if it describes the work,
 // it lives in .stemma." Files Stemma does not write are left alone, so other
@@ -185,7 +185,14 @@ export async function saveProject(fs, font, { history = [], sessionId = null, un
     mergedWords = mergeQueues(disk, unknownWords, unknownWordsBase);
     if (mergedWords.words.length) files.set(qPath, json(mergedWords));
   }
-  if (!existing.has(join(root, '.gitignore'))) files.set(join(root, '.gitignore'), manifest.history.commit ? 'cache/\n' : 'cache/\nhistory/\nobjects/\nproposals/\n');
+  // vocab/ holds the designer's own requests (unknown words), so it stays out of git (Kim, 11 December 2026).
+  // A project saved before that gets the line added to its .gitignore; other lines are left alone.
+  const ignorePath = join(root, '.gitignore');
+  if (!existing.has(ignorePath)) files.set(ignorePath, manifest.history.commit ? 'cache/\nvocab/\n' : 'cache/\nvocab/\nhistory/\nobjects/\nproposals/\n');
+  else {
+    const ignore = toText(await fs.read(ignorePath)) ?? '';
+    if (!ignore.split('\n').some((l) => /^\/?vocab\/?$/.test(l.trim()))) files.set(ignorePath, `${ignore}${ignore && !ignore.endsWith('\n') ? '\n' : ''}vocab/\n`);
+  }
 
   // History: one index line per change, full detail in the session file.
   const removals = [];
