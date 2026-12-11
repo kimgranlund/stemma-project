@@ -1,0 +1,316 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { createSampleFont } from '../src/data/sampleFont.js';
+import { createSession } from '../src/agent/session.js';
+import { createChat, readSlash } from '../src/agent/chat.js';
+import { runCommand } from '../src/agent/cli.js';
+import { parseSkillText, readSkill, createSkillSet, skillText, SkillError, LIMITS, BUILTIN_SKILLS } from '../src/skills/index.js';
+import { createMemoryFS } from '../src/store/fs.js';
+import { saveProject, loadProject } from '../src/store/project.js';
+import { setup } from './support/files.js';
+import { turnEvents } from './support/sse.js';
+
+const repo = (p) => fileURLToPath(new URL(`../${p}`, import.meta.url));
+const fresh = (opts = {}) => createSession({ font: createSampleFont(), glyph: 'n', ...opts });
+
+const skill = (over = {}, body = 'Do the thing.') => {
+  const meta = { name: 'tidy-n', description: 'Tidy the n.', tags: '[glyph]', tools: '[context, find]', ...over };
+  const lines = Object.entries(meta).filter(([, v]) => v !== undefined).map(([k, v]) => `${k}: ${v}`);
+  return `---\n${lines.join('\n')}\n---\n${body}\n`;
+};
+const check = (text, path = 'skills/tidy-n.md', opts = {}) => readSkill(text, path, opts);
+
+// ---------------------------------------------------------------- the file
+
+test('frontmatter: inline lists, block lists, quotes and comments', () => {
+  const { meta, body } = parseSkillText([
+    '---',
+    'name: ink-traps   # a comment',
+    'description: "Add traps: notches, at joins"',
+    'tags: [inkTrap, "concaveCorner"]',
+    'triggers:',
+    '  - "ink trap"',
+    "  - 'it''s filling in'",
+    'tools: [context, find]',
+    '---',
+    '# Steps',
+    '',
+  ].join('\n'), 'ink-traps.md');
+  assert.deepEqual(meta, { name: 'ink-traps', description: 'Add traps: notches, at joins', tags: ['inkTrap', 'concaveCorner'], triggers: ['ink trap', "it's filling in"], tools: ['context', 'find'] });
+  assert.equal(body, '# Steps');
+});
+
+test('frontmatter errors name the line', () => {
+  assert.throws(() => parseSkillText('no frontmatter'), SkillError);
+  assert.throws(() => parseSkillText('---\nname: x\n'), /no closing ---/);
+  assert.throws(() => parseSkillText('---\nname x\n---\n'), /x\.md|skill\.md:2: expected "key: value"/);
+  assert.throws(() => parseSkillText('---\n- a\n---\n'), /:2: a "- item" line must follow/);
+  assert.throws(() => parseSkillText('---\ntags: [a, b\n---\n'), /:2: a list must close/);
+  assert.throws(() => parseSkillText('---\nname: a\nname: b\n---\n'), /:3: name is given twice/);
+  assert.throws(() => parseSkillText('---\ndescription: |\n---\n'), /multi-line values are not supported/);
+});
+
+test('every rule of a skill file is checked', () => {
+  assert.deepEqual(check(skill()).problems, []);
+  const cases = [
+    [skill({ name: undefined }), /name is required/],
+    [skill({ name: 'Tidy_N' }, 'x'), /lower-case words joined by hyphens/],
+    [skill(), /must match the file name/, 'skills/other.md'],
+    [skill({ name: 'undo' }), /is a command/, 'skills/undo.md'],
+    [skill({ name: 'anatomy' }), /is a command|is a tool name/, 'skills/anatomy.md'],
+    [skill({ description: undefined }), /description is required/],
+    [skill({ description: 'x'.repeat(LIMITS.description + 1) }), /the limit is 250/],
+    [skill({ tags: '[]' }), /tags needs at least one/],
+    [skill({ tags: '[ink trap]' }), /not a vocabulary concept id; did you mean inkTrap\?/],
+    [skill({ tags: '[blorp]' }), /add the term to src\/vocab\/schemes/],
+    [skill({ tools: '[]' }), /tools needs at least one tool/],
+    [skill({ tools: '[context, hammer]' }), /"hammer" is not a tool/],
+    [skill({ tools: '[context, skill]' }), /skill is always allowed/],
+    [skill({ ops: '[moveNodes]' }), /tools must include edit/],
+    [skill({ tools: '[edit]', ops: '[teleport]' }), /"teleport" is not an operation/],
+    [skill({ scope: 'n >> node' }), /scope .* is not a glyph filter/],
+    [skill({ colour: 'red' }), /unknown key colour/],
+    [skill({ tags: 'glyph' }), /tags must be a list/],
+    [skill({}, ''), /the body is empty/],
+    [skill({}, 'x'.repeat(LIMITS.body + 1)), /the limit is 10000/],
+  ];
+  for (const [text, re, path] of cases) {
+    const r = check(text, path);
+    assert.ok(r.problems.some((p) => re.test(p)), `${re} in ${JSON.stringify(r.problems)}`);
+  }
+});
+
+test('a skill that only reads is marked read-only; one with edit tools edits', () => {
+  assert.equal(check(skill()).record.effect, 'read-only');
+  assert.equal(check(skill({ tools: '[context, apply]' })).record.effect, 'edits');
+});
+
+// ---------------------------------------------------------------- the registry
+
+test('the built-in registry is up to date and every built-in passes the strict check', () => {
+  execFileSync(process.execPath, [repo('scripts/build-skills.mjs'), '--check'], { stdio: 'pipe' });
+  const files = readdirSync(repo('src/skills/builtin')).filter((f) => f.endsWith('.md'));
+  assert.equal(BUILTIN_SKILLS.length, files.length);
+  assert.ok(BUILTIN_SKILLS.length >= 4);
+  for (const k of BUILTIN_SKILLS) {
+    const r = readSkill(readFileSync(repo(`src/skills/builtin/${k.name}.md`), 'utf8'), `${k.name}.md`, { strict: true });
+    assert.deepEqual(r.problems, [], k.name);
+    // The skill tool's text is returned as is, never cut by the 16,000-character result limit.
+    assert.ok(skillText({ ...k, source: 'built-in' }).length < 16000);
+  }
+});
+
+test('a project skill overrides a built-in by name; an invalid one is reported, not loaded', () => {
+  const s = fresh({
+    skills: [
+      { path: 'skills/ink-traps.md', text: skill({ name: 'ink-traps', description: 'Our house ink traps.', tags: '[inkTrap]', tools: '[context, apply]' }) },
+      { path: 'skills/broken.md', text: '---\nname: broken\n---\n' },
+    ],
+  });
+  const k = s.skills.get('ink-traps');
+  assert.equal(k.source, 'project');
+  assert.equal(k.overrides, 'built-in');
+  assert.equal(k.description, 'Our house ink traps.');
+  assert.equal(s.skills.get('broken'), null);
+  assert.ok(s.skills.problems.some((p) => /broken\.md: description is required/.test(p)));
+  assert.ok(s.tools.skill().problems.length);
+});
+
+test('a project skill may tag with labels; unknown tags are dropped and queued, never guessed', () => {
+  const s = fresh({ skills: [{ path: 'skills/tidy-n.md', text: skill({ tags: '[ink trap, swashiness]' }) }] });
+  const k = s.skills.get('tidy-n');
+  assert.deepEqual(k.tags, ['inkTrap']);
+  assert.ok(s.skills.warnings.some((w) => /"swashiness" is not in Stemma's vocabulary/.test(w)));
+  const q = s.words.get('swashiness');
+  assert.ok(q, 'queued');
+  assert.deepEqual(q.sources, ['skill tidy-n']);
+});
+
+test('match finds skills from vocabulary terms and trigger phrases', () => {
+  const set = createSkillSet({ builtins: BUILTIN_SKILLS });
+  assert.equal(set.match('add some ink-bleed wells to the n')[0].name, 'ink-traps');
+  assert.equal(set.match('please space the o')[0].name, 'spacing-from-sides');
+  assert.deepEqual(set.match('bake bread'), []);
+});
+
+test('the catalog lists names and descriptions, and drops triggers then skills to fit its cap', () => {
+  const set = createSkillSet({ builtins: BUILTIN_SKILLS });
+  const full = set.catalog();
+  assert.match(full.text, /^<skills>\n/);
+  assert.match(full.text, /- ink-traps: Add ink traps .*use when: ink trap/);
+  assert.ok(!full.text.includes('## Steps'), 'bodies stay out of the catalog');
+  const small = set.catalog({ maxChars: full.text.length - 1 });
+  assert.ok(!small.text.includes('use when'));
+  const tiny = set.catalog({ maxChars: 400 });
+  assert.ok(tiny.left.length > 0);
+  assert.match(tiny.text, /more not listed/);
+});
+
+// ---------------------------------------------------------------- CLI
+
+test('the CLI lists, matches and prints skills; a skill name is not a command', async () => {
+  const s = fresh();
+  assert.equal((await runCommand(s, 'skills')).count, BUILTIN_SKILLS.length);
+  assert.deepEqual((await runCommand(s, 'skills ink trap')).skills.map((k) => k.name), ['ink-traps']);
+  const text = await runCommand(s, 'skill ink-traps');
+  assert.match(text, /^<skill name="ink-traps" source="built-in">/);
+  assert.match(text, /Tools while this skill is active: context, find, inspect, apply, check/);
+  await assert.rejects(runCommand(s, 'skill inktrap'), /Did you mean ink-traps\?/);
+  await assert.rejects(runCommand(s, 'ink-traps'), /is a skill, not a command/);
+});
+
+test('readSlash: a skill is loaded, a command or an unknown name is refused', () => {
+  const set = fresh().skills;
+  assert.equal(readSlash('add traps', set), null);
+  const r = readSlash('/ink-traps on the n please', set);
+  assert.equal(r.skill.name, 'ink-traps');
+  assert.equal(r.rest, 'on the n please');
+  assert.equal(readSlash('/ink-traps', set).rest, '');
+  assert.throws(() => readSlash('/undo', set), /is a command/);
+  assert.throws(() => readSlash('/teleport x', set), /neither a command nor a skill/);
+});
+
+// ---------------------------------------------------------------- in the chat
+
+function scripted(turns) {
+  const requests = [];
+  const transport = async function* (messages) {
+    requests.push(structuredClone(messages));
+    const t = turns.shift();
+    if (!t) throw new Error('no more scripted turns');
+    for (const ev of t) yield ev;
+  };
+  return { transport, requests };
+}
+const call = (id, name, input) => turnEvents([{ type: 'tool_use', id, name, input }], { stopReason: 'tool_use' });
+const answer = (text = 'Done.') => turnEvents([{ type: 'text', text }]);
+const TRAPS = '@current / all >> corner[concave][sharp]';
+const traps = (s, m = 'm-light') => (s.font.glyphs.n.layers[m].treatments ?? []).filter((t) => t.type === 'inkTrap').length;
+
+function chatWith(turns, session = fresh()) {
+  const { transport, requests } = scripted(turns);
+  const events = [];
+  const chat = createChat({ session, transport, onEvent: (e) => events.push(e) });
+  return { chat, session, requests, events };
+}
+
+test('the catalog opens the conversation once, and again only when the skill set changes', async () => {
+  const { chat, session, requests } = chatWith([answer(), answer(), answer()]);
+  await chat.send('hello');
+  await chat.send('again');
+  assert.match(requests[0][0].content[0].text, /^<skills set="[0-9a-f]{8}">/);
+  assert.equal(requests[0][0].content.at(-1).text, 'hello');
+  assert.equal(requests[1].at(-1).content, 'again', 'no second catalog');
+  // A project with its own skill changes the set: the next request carries a fresh catalog. Earlier messages stay as they were.
+  session.loadFont(session.font, { skills: [{ path: 'skills/tidy-n.md', text: skill() }] });
+  await chat.send('third');
+  assert.deepEqual(requests[2][0], requests[0][0]);
+  assert.match(requests[2].at(-1).content[0].text, /- tidy-n: Tidy the n\./);
+});
+
+test('/name sends the skill text with the request and makes it active; the transcript records it', async () => {
+  const { chat, session, requests, events } = chatWith([call('t1', 'apply', { treatment: 'inkTrap', target: TRAPS }), answer()]);
+  assert.equal(await chat.send('/ink-traps on the n'), true);
+  const first = requests[0].at(-1).content;
+  assert.match(first.at(-2).text, /^<skill name="ink-traps" source="built-in">/);
+  assert.equal(first.at(-1).text, 'on the n');
+  assert.ok(events.some((e) => e.type === 'step' && e.skill === 'ink-traps'));
+  assert.equal(traps(session), 1);
+  assert.equal(chat.script(), `skill ink-traps\napply inkTrap ${TRAPS}`);
+  // Only the designer's words go to the unknown-word queue, not the skill's.
+  assert.equal(session.words.open().length, 0);
+});
+
+test('an active skill refuses tools it does not list; the font and undo stay as they were', async () => {
+  const del = { steps: [{ op: 'deleteNodes', args: { ids: ['n7'] } }], why: 'Remove a point' };
+  const { chat, session, requests, events } = chatWith([
+    call('t1', 'skill', { name: 'ink-traps' }),
+    call('t2', 'edit', del),
+    call('t3', 'apply', { treatment: 'inkTrap', target: TRAPS }),
+    answer(),
+  ]);
+  const before = JSON.stringify(session.font.glyphs.n);
+  assert.equal(await chat.send('add ink traps to the n'), true);
+  const refused = requests[2].at(-1).content[0];
+  assert.equal(refused.is_error, true);
+  assert.equal(refused.refused, undefined, 'the refused flag stays in the page');
+  assert.match(refused.content, /edit is not allowed while the skill ink-traps is active\. Allowed: context, find, inspect, apply, check, skill, describe/);
+  assert.ok(events.some((e) => e.type === 'tool' && e.refused));
+  // The refused edit changed nothing and has no CLI line, so a replayed script never runs it.
+  assert.equal(chat.script(), `skill ink-traps\napply inkTrap ${TRAPS}`);
+  assert.equal(traps(session), 1);
+  assert.equal(session.state.undoStack.length, 1);
+  assert.notEqual(JSON.stringify(session.font.glyphs.n), before);
+  // Limits end with the request.
+  assert.deepEqual(chat.activeSkills, []);
+});
+
+test('a skill with ops limits the operations edit may use', async () => {
+  const { chat, session, requests } = chatWith([
+    call('t1', 'skill', { name: 'spacing-from-sides' }),
+    call('t2', 'edit', { steps: [{ op: 'moveNodes', args: { ids: ['n7'], dx: 5, dy: 0 } }], why: 'Nudge' }),
+    call('t3', 'edit', { steps: [{ op: 'setSidebearings', args: { left: 70 } }], why: 'Space the n' }),
+    answer(),
+  ]);
+  assert.equal(await chat.send('space the n'), true);
+  assert.match(requests[2].at(-1).content[0].content, /edit: moveNodes is not allowed .* edit may use only: setSidebearings, setWidth/);
+  assert.equal(session.tools.context().metrics.Light.left, 70);
+});
+
+test('refusals have their own limit and message, and are not counted as malformed calls', async () => {
+  const del = (id) => call(id, 'edit', { steps: [{ op: 'deleteNodes', args: { ids: ['n7'] } }], why: 'x' });
+  const { chat, events } = chatWith([call('t0', 'skill', { name: 'outline-review' }), del('a'), del('b'), del('c'), del('d'), answer()]);
+  assert.equal(await chat.send('review the n'), false);
+  assert.match(events.at(-1).message, /asked 4 times in a row for tools the skill outline-review does not allow\. No edits were applied/);
+  // Like the call budget's stop, the turn is kept, closed with the note.
+  assert.equal(chat.messages.at(-1).role, 'assistant');
+  assert.match(chat.messages.at(-1).content[0].text, /does not allow/);
+});
+
+test('refused rounds count against the call budget, and the budget note still arrives', async () => {
+  const del = (id) => call(id, 'edit', { steps: [{ op: 'deleteNodes', args: { ids: ['n7'] } }], why: 'x' });
+  const { transport, requests } = scripted([call('t0', 'skill', { name: 'outline-review' }), del('a'), del('b'), answer()]);
+  const chat = createChat({ session: fresh(), transport, limits: { maxRounds: 4, warnRounds: 2 } });
+  assert.equal(await chat.send('review the n'), true);
+  assert.match(requests[3].at(-1).content.at(-1).text, /\[Stemma budget\] This is the last model call/);
+  assert.equal(requests[3].at(-1).content[0].is_error, true);
+});
+
+// ---------------------------------------------------------------- the .stemma folder
+
+test('project skills load from skills/ and a save leaves them alone', async () => {
+  const fs = createMemoryFS();
+  const r = await saveProject(fs, createSampleFont());
+  const path = `${r.root}/skills/tidy-n.md`;
+  await fs.write(path, new TextEncoder().encode(skill()));
+  await fs.write(`${r.root}/skills/notes.txt`, new TextEncoder().encode('not a skill'));
+  const loaded = await loadProject(fs);
+  assert.deepEqual(loaded.skills.map((k) => k.path), ['skills/tidy-n.md']);
+  const s = fresh();
+  s.loadFont(loaded.font, { skills: loaded.skills });
+  assert.equal(s.skills.get('tidy-n').source, 'project');
+  const again = await saveProject(fs, s.font);
+  assert.ok(!again.written.some((p) => p.includes('/skills/')));
+  assert.deepEqual(again.removed, []);
+  assert.ok(fs.files.has(path));
+});
+
+test('opening a project reports its skills and their problems', async () => {
+  const a = setup();
+  const saved = await a.files.save();
+  await a.rootFS.write(`projects/${saved.projectId}/${saved.saved}/skills/tidy-n.md`, new TextEncoder().encode(skill()));
+  await a.rootFS.write(`projects/${saved.projectId}/${saved.saved}/skills/bad.md`, new TextEncoder().encode('oops'));
+  const o = await a.files.open({ project: saved.projectId });
+  assert.ok(o.notes.includes('1 project skill: tidy-n'), JSON.stringify(o.notes));
+  assert.ok(o.problems.some((p) => /bad\.md: a skill starts with a --- line/.test(p.problem)));
+});
+
+test('COMMANDS lists every command the CLI answers, so no skill can take a command name', async () => {
+  const { COMMANDS } = await import('../src/agent/commands.js');
+  const src = readFileSync(repo('src/agent/cli.js'), 'utf8');
+  const cases = [...src.matchAll(/^ {4}case '([a-z-]+)':/gm)].map((m) => m[1]);
+  assert.deepEqual([...new Set(cases)].sort(), [...COMMANDS].sort());
+});

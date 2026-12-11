@@ -132,7 +132,9 @@ test('a transport error keeps nothing and the next turn starts from the last goo
   assert.match(events.at(-1).message, /502/);
   await chat.send('three');
   assert.deepEqual(requests[2].map((m) => m.role), ['user', 'assistant', 'user']);
-  assert.deepEqual([requests[2][0].content, requests[2][1].content[0].text, requests[2][2].content], ['one', 'One.', 'three']);
+  // The first request opens with the skill catalog; later ones are plain text again.
+  assert.match(requests[2][0].content[0].text, /^<skills set="/);
+  assert.deepEqual([requests[2][0].content.at(-1).text, requests[2][1].content[0].text, requests[2][2].content], ['one', 'One.', 'three']);
 });
 
 test('a stream that ends early or carries an error event fails the turn', async () => {

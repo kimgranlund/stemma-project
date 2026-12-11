@@ -120,6 +120,7 @@ The model sees 14 tools. Four read, four write through proposals, and four manag
 | `commit` | Accept a proposal whole or by glyph or master, or reject it | changes the font | `stemma accept $p1 --glyphs n,m` |
 | `history` | Undo, redo, list, named checkpoints, restore | changes the font | `stemma undo`, `stemma checkpoint before-traps` |
 | `describe` | Searches and documents operations, treatments, selectors, saved recipes | read-only | `stemma help inkTrap` |
+| `skill` | Loads a skill (a short how-to guide) and makes it active for the request, limiting the tools to the ones it lists; or lists and matches skills. Added 11 December 2026; see [skills](skills.md) | read-only | `stemma skill ink-traps`, `stemma skills ink trap` |
 
 `commit` and `history` are the only tools that change the font, and the harness can require the person's click for `commit` while letting the agent call everything else freely.
 

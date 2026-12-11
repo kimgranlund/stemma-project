@@ -1,0 +1,115 @@
+{
+  "generated": "by scripts/build-skills.mjs from src/skills/builtin/*.md; do not edit by hand",
+  "skills": [
+    {
+      "name": "draw-letter",
+      "description": "Create a whole letter from the font's own measurements in every master, and report what was measured or assumed.",
+      "tags": [
+        "glyph",
+        "stem",
+        "overshoot"
+      ],
+      "triggers": [
+        "create the letter",
+        "draw the letter",
+        "make a new glyph",
+        "add the letter"
+      ],
+      "tools": [
+        "context",
+        "draw",
+        "anatomy",
+        "check"
+      ],
+      "ops": [],
+      "scope": null,
+      "effect": "edits",
+      "body": "# Draw a letter\n\n`draw` measures the font first (straight, round and diagonal stems, thin strokes, x-height, cap height, ascender,\novershoot and sidebearings, per master), then compiles a skeleton of centre lines into strokes, as one undo step.\n\n## Steps\n\n1. Call `context`: which glyphs exist, which masters, which glyph is in view.\n2. If the letter already has an outline, do not redraw it unless the designer asked for that; then pass\n   `replace: true` and say the old outline was replaced (undo brings it back).\n3. Call `draw` with the letter. Built-in skeletons: H I L T E F K V A X Y Z N O and l i v x z k o n h. For another\n   letter, either explain that it has no built-in skeleton, or pass a skeleton (`describe draw` shows the shape) only\n   when the designer described the construction.\n4. Read the result: the measurements used in each master and every value it had to assume (for example capitals\n   measured on the lowercase because the font has no H, O or V). Report them; never present an assumed value as\n   measured.\n5. Call `anatomy` on the new glyph to confirm the stem widths it ended up with, and `check` for compatibility between\n   masters. Report both in a sentence each.\n\n## Rules\n\n- Use this skill only when the letter should come from the font's measurements. When the designer gives the shape\n  itself (\"a rectangle from x 60 to 120\"), the numbers are parameters: don't load this skill, use `edit` instead.\n- A drawn letter is a starting point built from straight and oval strokes: its joins are plain overlaps and it has no\n  optical corrections. Say so if the designer asks how finished it is.\n- State only numbers the tools returned."
+    },
+    {
+      "name": "ink-traps",
+      "description": "Add ink traps to the sharp inside corners of a glyph, live, so the joins stay open at small sizes.",
+      "tags": [
+        "inkTrap",
+        "concaveCorner",
+        "crotch"
+      ],
+      "triggers": [
+        "ink trap",
+        "ink-bleed well",
+        "fills in at small sizes",
+        "open up the joins"
+      ],
+      "tools": [
+        "context",
+        "find",
+        "inspect",
+        "apply",
+        "check"
+      ],
+      "ops": [],
+      "scope": null,
+      "effect": "edits",
+      "body": "# Ink traps\n\nAn ink trap is a notch cut into an inside corner, so ink that spreads in print or on screen fills the notch instead of\nrounding the corner shut. Stemma draws traps as a live treatment: each one follows its corner while the designer edits,\nand it is only turned into ordinary nodes when someone asks to bake it.\n\n## Steps\n\n1. Call `context` to learn the glyph in view, its masters and the selection. \"These corners\" means the selection;\n   with no selection, work on the glyph in view.\n2. Find the targets before changing anything:\n   `find` with `@current / all >> corner[concave][sharp]` (sharp means a turn of 85 degrees or more, the font's\n   `sharpCornerTurn`). If the designer gave an angle, use it as `turnAngle>=N`. Tell the designer the count and the\n   reading `find` returned. If nothing matches, say so and stop.\n3. In a font drawn with overlapping strokes, the join where a shoulder meets a stem is only a corner of the ink\n   outline. `apply` already looks at the ink outline, so pass the same selector to `apply` rather than a node id.\n4. `apply` with treatment `inkTrap`, the `$c` handle from step 2 as target, and only the parameters the designer\n   named. Depth and aperture take units (`30`), stems (`0.5stem`) or em (`4%em`); shape is `notch` or `round`.\n   Leave the rest to the font's defaults (`describe inkTrap` shows them). Keep the mode `live` unless the designer\n   asked to bake.\n5. Read the result: how many traps were placed per master, and every skipped corner with its reason (outside corner,\n   smooth point, a trap that would cut through the stroke). A target that fails in one master is skipped in all of\n   them, so masters stay compatible.\n6. Call `check` and report anything new it found.\n\n## Rules\n\n- Treatments run in every master; never place traps master by master.\n- Baking a trap at an overlap removes overlap, so it comes back as a proposal: say so and let the designer accept it.\n- Report the count, the depth and aperture used, and the skips in two or three sentences."
+    },
+    {
+      "name": "outline-review",
+      "description": "Review a glyph's outlines without changing them - direction, compatibility, open paths, handles and missing extremes.",
+      "tags": [
+        "check",
+        "wrongDirection",
+        "incompatible",
+        "missingExtremum"
+      ],
+      "triggers": [
+        "review the outline",
+        "anything wrong with",
+        "is this ready",
+        "check the glyph",
+        "health check"
+      ],
+      "tools": [
+        "context",
+        "check",
+        "find",
+        "inspect",
+        "measure"
+      ],
+      "ops": [],
+      "scope": null,
+      "effect": "read-only",
+      "body": "# Outline review\n\nA read-only pass: this skill finds problems and explains them, and never changes the font. The designer decides\nwhat to fix afterwards.\n\n## Steps\n\n1. Call `context` for the glyph and masters in view.\n2. Call `check`: it reports path direction, compatibility between masters, open paths and handle problems.\n3. Look for missing extremes with `find` on `@current / all >> extremum` and compare with the nodes that sit on\n   extremes; also run `find` for handles with low or high tension, such as\n   `@current / all >> handle[tension<0.4]`, and `inspect` what it returns.\n4. Group the findings by kind and master, name each node by its id, and say what each problem does to the outline\n   (a wrong direction fills a counter; an incompatible master can't interpolate).\n\n## Rules\n\n- Never edit. If the designer asks for a fix, finish the review first; the fix is a new request.\n- Report counts, then the three most important findings, in plain sentences."
+    },
+    {
+      "name": "spacing-from-sides",
+      "description": "Set a glyph's sidebearings from the font's straight and round sides, one master at a time.",
+      "tags": [
+        "sidebearing",
+        "spacing",
+        "stem"
+      ],
+      "triggers": [
+        "space the",
+        "sidebearings",
+        "fix the spacing",
+        "too tight",
+        "too loose"
+      ],
+      "tools": [
+        "context",
+        "anatomy",
+        "inspect",
+        "measure",
+        "edit",
+        "check"
+      ],
+      "ops": [
+        "setSidebearings",
+        "setWidth"
+      ],
+      "scope": null,
+      "effect": "edits",
+      "body": "# Spacing from sides\n\nClassic spacing starts from two control glyphs: a straight-sided one (n for lowercase, H for capitals) and a round\none (o, O). A straight side of a new glyph takes the control's straight sidebearing; a round side takes the round one.\n\n## Steps\n\n1. Call `context`. It lists the width and the left and right sidebearings of the glyph in view in every master.\n   Ask which glyph to space if the request does not say and nothing is in view.\n2. Read the control glyphs' sidebearings per master: `context` with the control glyph in view, or `inspect`.\n   If a control glyph does not exist, say so and ask which glyph to take the values from. Never invent a value.\n3. Decide each side of the target from its shape: `anatomy` reports vertical stems; a side whose outermost points sit\n   on a vertical stem is straight, and a side made of a curve's extreme is round. When a side is neither (a diagonal,\n   as in v), say so and ask, or use the value the designer gave.\n4. Apply with one `edit` per master: `setSidebearings` with `left` and `right`, the step's `master` set to that\n   master's name. Sidebearings are measured on the outline's exact bounding box, and setting the left moves the\n   outline and keeps the right.\n5. Report the values per master, which control each came from, and `check` the glyph.\n\n## Rules\n\n- Each master is edited on its own; that is why there is one edit per master.\n- A number in the request is a parameter: \"60 on the left\" means left 60, whatever the controls say.\n- Only setSidebearings and setWidth may change the font while this skill is active."
+    }
+  ]
+}

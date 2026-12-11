@@ -21,10 +21,12 @@
 import { registry } from '../ops/index.js';
 import { createModelTools } from './modelTools.js';
 import { SSEParser, StreamError, Turn, echo } from './stream.js';
+import { COMMANDS } from './commands.js';
+import { ALWAYS_ALLOWED, skillText } from '../skills/skill.js';
 
 // maxRounds: model calls per request. warnRounds: how many calls before that limit the model is
 // told how many it has left, so a long request ends with an answer instead of being cut off.
-export const DEFAULT_LIMITS = { maxRounds: 20, warnRounds: 2, maxMessageChars: 20000, maxRepairs: 2 };
+export const DEFAULT_LIMITS = { maxRounds: 20, warnRounds: 2, maxMessageChars: 20000, maxRepairs: 2, maxRefusals: 3 };
 
 // The budget note rides on a tool-result message and stays in the history as sent: editing an
 // earlier message would break the thinking blocks bound to it (prefix_mismatch_behavior: error).
@@ -36,6 +38,28 @@ const budgetNote = (left) => ({
     ? `${BUDGET_TAG} ${left} model calls are left for this request. Finish now: make the last edit if one is needed, then report what changed and what is left, or ask.`
     : `${BUDGET_TAG} This is the last model call for this request. Answer now without tools: report what changed and what is left, or ask.`,
 });
+
+/** A short stable hash (FNV-1a), so the catalog block says which skill set it lists. */
+function hash(text) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 0x01000193); }
+  return (h >>> 0).toString(16).padStart(8, '0');
+}
+
+/**
+ * Read "/name rest" as a skill call. Returns { skill, rest } for a skill, null
+ * for anything that does not start with a slash, and throws for a slash line
+ * that names a command (the CLI's) or nothing at all.
+ */
+export function readSlash(text, skills) {
+  const m = String(text).trim().match(/^\/([A-Za-z][\w-]*)(?:\s+([\s\S]*))?$/);
+  if (!m) return null;
+  const name = m[1];
+  if (COMMANDS.includes(name.toLowerCase())) throw new Error(`/${name} is a command; run it in the command line, not the chat.`);
+  const skill = skills?.get(name);
+  if (!skill) throw new Error(`/${name} is neither a command nor a skill. Skills: ${skills?.list().map((k) => k.name).join(', ') || 'none'}.`);
+  return { skill, rest: (m[2] ?? '').trim() };
+}
 
 /** Yield the data of each server-sent event in a fetch Response body. */
 async function* readEvents(res) {
@@ -108,6 +132,7 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
     transcript: [], // { tool, input, cli, isError }
     busy: false,
     controller: null,
+    active: new Map(), // skills loaded in this request: name -> record. They limit the tools until the request ends.
   };
 
   function emit(ev) {
@@ -138,40 +163,100 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
     return turn;
   }
 
+  function activate(skill) {
+    chat.active.set(skill.name, skill);
+    emit({ type: 'step', skill: skill.name, label: `Skill ${skill.name} (${skill.source}${skill.overrides ? `, overrides the ${skill.overrides} one` : ''})` });
+  }
+
+  /**
+   * null if the call is allowed under the active skills, else why not. A guard
+   * rail, not a boundary: skill, context and describe are always allowed, so
+   * loading another skill widens the list. Undo and the propose rules are the
+   * safety line, and they apply to every call either way.
+   */
+  function refusal(b) {
+    if (!chat.active.size || ALWAYS_ALLOWED.includes(b.name)) return null;
+    const list = [...chat.active.values()];
+    const names = list.map((k) => k.name).join(' and ');
+    const allowed = [...new Set([...list.flatMap((k) => k.tools), ...ALWAYS_ALLOWED])];
+    if (!allowed.includes(b.name)) {
+      return `${b.name} is not allowed while the skill ${names} is active. Allowed: ${allowed.join(', ')}. Finish with these tools, or tell the designer what else is needed; they can ask for it in their next message.`;
+    }
+    const editors = list.filter((k) => k.tools.includes('edit'));
+    if (b.name === 'edit' && editors.every((k) => k.ops.length) && Array.isArray(b.input?.steps)) {
+      const ops = new Set(editors.flatMap((k) => k.ops));
+      const bad = [...new Set(b.input.steps.map((st) => st?.op).filter((op) => !ops.has(op)))];
+      if (bad.length) return `edit: ${bad.join(', ')} is not allowed while the skill ${names} is active. edit may use only: ${[...ops].join(', ')}.`;
+    }
+    return null;
+  }
+
   async function runTools(blocks) {
     const results = [];
     for (const b of blocks) {
-      const r = await tools.dispatch(session, b.name, b.input);
-      chat.transcript.push({ tool: b.name, input: b.input, cli: r.cli, isError: r.isError });
-      emit({ type: 'tool', name: b.name, input: b.input, cli: r.cli, isError: r.isError, result: r.content });
-      results.push({ type: 'tool_result', tool_use_id: b.id, content: r.content, ...(r.isError ? { is_error: true } : {}) });
+      const why = refusal(b);
+      // A refused call has no CLI line: it changed nothing, and a replayed script must not run it.
+      const r = why ? { isError: true, content: why, cli: null, refused: true } : await tools.dispatch(session, b.name, b.input);
+      chat.transcript.push({ tool: b.name, input: b.input, cli: r.cli, isError: r.isError, ...(r.refused ? { refused: true } : {}) });
+      emit({ type: 'tool', name: b.name, input: b.input, cli: r.cli, isError: r.isError, result: r.content, ...(r.refused ? { refused: true } : {}) });
+      if (b.name === 'skill' && b.input?.name && !r.isError) activate(session.skills.get(b.input.name));
+      results.push({ type: 'tool_result', tool_use_id: b.id, content: r.content, ...(r.isError ? { is_error: true } : {}), ...(r.refused ? { refused: true } : {}) });
     }
     return results;
+  }
+
+  /** The text blocks that open a request: the skill catalog when this conversation has not seen the current one. */
+  function catalogBlocks() {
+    const set = session.skills;
+    if (!set?.list().length) return [];
+    const { text } = set.catalog();
+    if (!text) return [];
+    const tag = `<skills set="${hash(set.signature)}">`;
+    const seen = chat.messages.some((m) => m.role === 'user' && Array.isArray(m.content) && m.content.some((c) => c.type === 'text' && c.text.startsWith(tag)));
+    return seen ? [] : [{ type: 'text', text: text.replace('<skills>', tag) }];
   }
 
   /** One user turn: call the model, run its tools, repeat until it answers. */
   async function send(text) {
     if (typeof text !== 'string' || !text.trim()) throw new Error('The message is empty.');
-    if (text.length > lim.maxMessageChars) throw new Error(`The message is ${text.length} characters; the limit is ${lim.maxMessageChars}.`);
+    // "/ink-traps on the n": the skill's text goes with the request, and the skill is active from the start.
+    const slash = readSlash(text, session.skills);
+    const request = slash ? slash.rest : text;
+    if (request.length > lim.maxMessageChars) throw new Error(`The message is ${request.length} characters; the limit is ${lim.maxMessageChars}.`);
     if (chat.busy) throw new Error('The agent is still answering. Wait for it, or stop it.');
     chat.busy = true;
     chat.controller = new AbortController();
-    // Words the vocabulary doesn't know are queued with the request they came from.
-    session.words?.note(text);
-    let pending = [...chat.messages, { role: 'user', content: text }];
-    let rounds = 0, repairs = 0;
+    chat.active.clear();
+    // Words the vocabulary doesn't know are queued with the request they came from (the designer's words, not the skill's).
+    session.words?.note(request || null);
+    const blocks = catalogBlocks();
+    if (slash) {
+      blocks.push({ type: 'text', text: skillText(slash.skill) });
+      chat.transcript.push({ tool: 'skill', input: { name: slash.skill.name }, cli: `skill ${slash.skill.name}`, isError: false });
+      activate(slash.skill);
+    }
+    if (request) blocks.push({ type: 'text', text: request });
+    else blocks.push({ type: 'text', text: `Use the ${slash.skill.name} skill on what is in view.` });
+    // A plain request with no blocks stays a string, as before skills.
+    const content = blocks.length === 1 && !slash ? request : blocks;
+    let pending = [...chat.messages, { role: 'user', content }];
+    let rounds = 0, repairs = 0, refusals = 0;
     const undoAtStart = session.state?.undoStack?.length ?? 0;
     try {
       for (;;) {
-        if (rounds >= lim.maxRounds) {
-          // The edits already made stay in the font and in undo; keep the turn too, closed
-          // with a note, so the next request knows what happened.
+        // Both stops keep the turn, closed with a note, as the edits already made stay in the font
+        // and in undo: the next request then knows what happened.
+        const stopWith = (why) => {
           const labels = (session.state?.undoStack ?? []).slice(undoAtStart).map((e) => e.label);
           const done = labels.length ? `${labels.length} edit${labels.length === 1 ? '' : 's'} applied and kept in undo: ${labels.join('; ')}.` : 'No edits were applied.';
-          const note = `Stopped after ${lim.maxRounds} model calls without a final answer. ${done}`;
+          const note = `${why} ${done}`;
           chat.messages = [...pending, { role: 'assistant', content: [{ type: 'text', text: `(${note})` }] }];
           emit({ type: 'error', message: note });
           return false;
+        };
+        if (rounds >= lim.maxRounds) return stopWith(`Stopped after ${lim.maxRounds} model calls without a final answer.`);
+        if (refusals > lim.maxRefusals) {
+          return stopWith(`Stopped: the model asked ${refusals} times in a row for tools the skill ${[...chat.active.keys()].join(' and ')} does not allow.`);
         }
         if (repairs > lim.maxRepairs) {
           emit({ type: 'error', message: `Stopped after ${repairs} malformed tool calls in a row. Nothing was kept in the chat.` });
@@ -205,9 +290,13 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
             continue;
           }
           const results = await runTools(calls);
-          repairs = results.every((r) => r.is_error) ? repairs + 1 : 0;
+          // Skill refusals are counted apart from malformed calls, with their own limit and message.
+          const real = results.filter((r) => !r.refused);
+          refusals = real.length ? 0 : refusals + 1;
+          repairs = real.length && real.every((r) => r.is_error) ? repairs + 1 : (real.length ? 0 : repairs);
+          const sent = results.map(({ refused, ...r }) => r);
           const left = lim.maxRounds - rounds;
-          const userContent = left > 0 && left <= lim.warnRounds ? [...results, budgetNote(left)] : results;
+          const userContent = left > 0 && left <= lim.warnRounds ? [...sent, budgetNote(left)] : sent;
           pending = [...pending, { role: 'assistant', content }, { role: 'user', content: userContent }];
           continue;
         }
@@ -222,6 +311,7 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
       return false;
     } finally {
       session.words?.note(null);
+      chat.active.clear();
       chat.busy = false;
       chat.controller = null;
     }
@@ -234,6 +324,8 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
     get messages() { return chat.messages; },
     get transcript() { return chat.transcript; },
     get busy() { return chat.busy; },
+    /** Names of the skills active in the request being answered. */
+    get activeSkills() { return [...chat.active.keys()]; },
     /** The tool calls so far as CLI lines: a replayable script. */
     script() { return chat.transcript.filter((t) => t.cli).map((t) => t.cli).join('\n'); },
   };
