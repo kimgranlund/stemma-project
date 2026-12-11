@@ -142,9 +142,10 @@
             <label><input type="checkbox" name="inc-ops" checked> Last 50 operations</label>
             <label><input type="checkbox" name="inc-errors" checked> Errors and traces <span class="muted" data-errors-count></span></label>
             <label><input type="checkbox" name="inc-env" checked> Environment</label>
+            <label><input type="checkbox" name="inc-outlines"> Include outlines (for exact replay) <span class="muted">in the JSON and Export all, never in the GitHub issue</span></label>
           </fieldset>
           <p class="muted small" data-only-note hidden>Only the problem you picked is included.</p>
-          <p class="muted small">The API key, outline coordinates from tool results and file paths on your disk are never included.</p>
+          <p class="muted small">The API key and file paths on your disk are never included. Outline points become counts unless you include outlines.</p>
         </div>
         <div class="report-preview">
           <div class="segmented" role="group" aria-label="Preview as">

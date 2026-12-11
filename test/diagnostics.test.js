@@ -128,6 +128,34 @@ test('case 5: no report holds the key, a coordinate from a tool result, or a dis
   assert.ok(json.includes('[key removed]') && json.includes('[2 points]') && json.includes('[path]'), 'and each was replaced, not dropped');
 });
 
+test('outlines in edit inputs: reduced to counts by default, kept only when asked, never in the issue text or link', () => {
+  const now = clock();
+  const d = createDiagnostics({ now });
+  const edit = 'edit [{"op":"addPath","args":{"points":[[1234,5678],[2345,6789],[3456,7890]]}}] -- a box';
+  const gesture = { tool: 'gesture', label: 'drag', steps: [{ op: 'moveNodes', args: { nodes: [{ id: 'n1', x: 1111, y: 2222 }, { id: 'n2', x: 3333, y: 4444 }] } }] };
+  const at = d.chat.tool({ cli: edit, isError: true, result: 'failed' });
+  d.record({ source: 'tool', message: 'failed', cli: edit, ...at });
+  const base = { entries: d.all(), turns: d.chat.turns, script: edit, log: [gesture], now: now() };
+  const coords = /1234|6789|1111|4444/;
+
+  const plain = buildReport(base);
+  assert.ok(!coords.test(JSON.stringify(plain)), 'no coordinate in the default report');
+  assert.ok(plain.script.includes('[3 points]') && plain.ops[0].includes('[2 points]'), 'replaced by counts, not dropped');
+  assert.ok(plain.redacted.some((x) => /edit inputs/.test(x)), 'redacted says so');
+  assert.deepEqual(validate(reportSchema, plain, "report"), [], 'the default report passes the schema');
+
+  // Negative control: with outlines the same inputs keep their points, so the regex above can bite.
+  const full = buildReport({ ...base, outlines: true });
+  assert.ok(full.script.includes('[1234,5678]') && /1111/.test(full.ops[0]) && /1234/.test(full.chat.turns[0].calls[0].cli), 'kept when asked');
+  assert.ok(!full.redacted.some((x) => /edit inputs/.test(x)));
+  assert.deepEqual(validate(reportSchema, full, "report"), []);
+
+  // The issue text and link never carry them, even from a report that includes outlines.
+  assert.ok(!coords.test(issueText(full)), 'no coordinate in the issue text');
+  assert.ok(!coords.test(decodeURIComponent(issueUrl(full).replace(/\+/g, ' '))), 'no coordinate in the link');
+  assert.ok(issueText(full).includes('[3 points]'));
+});
+
 // ---------------------------------------------------------------- the report
 
 test('case 1: the draw `kim` turn, with the real messages, becomes a report that passes the schema', async () => {

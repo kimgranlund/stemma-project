@@ -2,7 +2,7 @@
 // what the report form previews and copies, what Export all saves, and what
 // the GitHub link carries. Pure: the page passes in what it knows.
 
-import { redactResult, redactText, redactValue } from './redact.js';
+import { redactOutline, redactResult, redactText, redactValue } from './redact.js';
 
 export const SCHEMA_ID = 'stemma.report/1';
 export const ISSUE_REPO = 'kimgranlund/stemma-project';
@@ -43,10 +43,13 @@ export function logLine(e) {
  * Build a report. include: which groups ({ chat, ops, errors, env }, all on by
  * default); only: entry ids to keep (Report just this). Every group is redacted
  * here as well as at capture: the chat and the ops never pass through record().
+ * outlines: keep point data in edit inputs (the chat's calls, the script, the
+ * ops) so the script replays exactly; off by default. Never in the issue text.
  */
 export function buildReport({ entries = [], turns = [], script = '', log = [], env = null, context = null, app = null,
-  include = {}, only = null, title, expected = '', now = Date.now(), kind = 'report' } = {}) {
+  include = {}, only = null, title, expected = '', now = Date.now(), kind = 'report', outlines = false } = {}) {
   const inc = Object.fromEntries(GROUPS.map((g) => [g, include[g] !== false]));
+  const cmd = outlines ? redactText : redactOutline;
   const picked = only ? entries.filter((e) => only.includes(e.id)) : entries;
   const r = { schema: SCHEMA_ID, kind, createdAt: iso(now), title: redactText(title || defaultTitle(picked)) };
   if (expected) r.expected = redactText(expected);
@@ -58,31 +61,32 @@ export function buildReport({ entries = [], turns = [], script = '', log = [], e
   if (inc.chat) {
     r.chat = { turns: turns.map((t) => ({
       at: iso(t.at), user: redactText(t.user ?? ''),
-      calls: (t.calls ?? []).map((c) => (c.ok ? { cli: redactText(c.cli), ok: true } : { cli: redactText(c.cli), ok: false, error: redactResult(c.error ?? '') })),
+      calls: (t.calls ?? []).map((c) => (c.ok ? { cli: cmd(c.cli), ok: true } : { cli: cmd(c.cli), ok: false, error: redactResult(c.error ?? '') })),
       ...(t.reply ? { reply: redactText(t.reply) } : {}), ...(t.error ? { error: redactText(t.error) } : {}),
     })) };
-    r.script = redactText(script);
+    r.script = cmd(script);
   }
-  if (inc.ops) r.ops = log.slice(-MAX_OPS).map((e) => redactText(logLine(e)));
+  if (inc.ops) r.ops = log.slice(-MAX_OPS).map((e) => cmd(logLine(e)));
   if (inc.errors) r.errors = picked.map((e) => ({
     id: e.id, at: iso(e.first), ...(e.count > 1 ? { last: iso(e.last), repeats: e.count } : {}),
     source: e.source, level: e.level, message: redactResult(e.message),
-    ...(e.cli ? { cli: redactText(e.cli) } : {}), ...(e.turn != null ? { turn: e.turn, call: e.call } : {}),
+    ...(e.cli ? { cli: cmd(e.cli) } : {}), ...(e.turn != null ? { turn: e.turn, call: e.call } : {}),
     ...(e.stack ? { stack: e.stack.map(redactText) } : {}), ...(e.detail ? { detail: redactResult(e.detail) } : {}),
   }));
   r.redacted = ['API key', 'outline coordinates in tool results and errors', 'file paths on disk'];
+  if (!outlines) r.redacted.push('outline coordinates in edit inputs (the script does not replay exactly)');
   return r;
 }
 
-/** The report as the body of a GitHub issue, in Markdown. */
+/** The report as the body of a GitHub issue, in Markdown. Outline points are always reduced here: an issue can be public. */
 export function issueText(r, { maxErrors = Infinity, withScript = true, maxExpected = Infinity } = {}) {
   const L = [];
-  L.push('### What happened', r.title, '');
-  if (r.expected) L.push('### Expected', r.expected.length > maxExpected ? `${r.expected.slice(0, maxExpected)}…` : r.expected, '');
-  if (withScript && r.script) L.push('### Steps (the chat\'s tool calls, replayable)', '```', r.script, '```', '');
+  L.push('### What happened', redactOutline(r.title), '');
+  if (r.expected) L.push('### Expected', redactOutline(r.expected.length > maxExpected ? `${r.expected.slice(0, maxExpected)}…` : r.expected), '');
+  if (withScript && r.script) L.push('### Steps (the chat\'s tool calls; points reduced to counts)', '```', redactOutline(r.script), '```', '');
   if (r.errors?.length) {
     const shown = r.errors.slice(-maxErrors);
-    L.push('### Errors', ...shown.map((e) => `- ${e.at.slice(11, 19)} \`${e.source}\` ${e.message.split('\n')[0]}${e.repeats ? ` (×${e.repeats})` : ''}`));
+    L.push('### Errors', ...shown.map((e) => `- ${e.at.slice(11, 19)} \`${e.source}\` ${redactOutline(e.message.split('\n')[0])}${e.repeats ? ` (×${e.repeats})` : ''}`));
     if (shown.length < r.errors.length) L.push(`- …and ${r.errors.length - shown.length} earlier`);
     L.push('');
   }
@@ -97,7 +101,7 @@ export function issueText(r, { maxErrors = Infinity, withScript = true, maxExpec
  * fits under max; the full JSON is pasted by hand.
  */
 export function issueUrl(r, { repo = ISSUE_REPO, max = MAX_URL, labels = 'report' } = {}) {
-  const make = (body) => `https://github.com/${repo}/issues/new?${new URLSearchParams({ title: r.title.slice(0, 200), labels, body })}`;
+  const make = (body) => `https://github.com/${repo}/issues/new?${new URLSearchParams({ title: redactOutline(r.title).slice(0, 200), labels, body })}`;
   const tries = [{}];
   for (const n of [20, 10, 5, 2, 0]) tries.push({ maxErrors: n });
   tries.push({ maxErrors: 0, withScript: false });

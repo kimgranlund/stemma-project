@@ -119,7 +119,8 @@ export function mountProblems({ diagnostics, layout, inputs, download, status = 
     const i = inputs();
     return buildReport({ ...i, entries: kind === 'export' ? diagnostics.all() : diagnostics.view(), include: kind === 'export' ? {} : included(),
       only: kind === 'export' ? null : only, title: kind === 'export' ? 'Diagnostics export: the whole session' : form.elements.title.value.trim(),
-      expected: kind === 'export' ? '' : form.elements.expected.value.trim(), kind });
+      expected: kind === 'export' ? '' : form.elements.expected.value.trim(), kind,
+      outlines: form.elements['inc-outlines'].checked });
   }
   let previewTimer = 0;
   function renderPreview() {

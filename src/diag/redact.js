@@ -52,3 +52,14 @@ export function redactResult(s) {
   }
   return redactText(s).replace(PAIRS, (m) => `[${(m.match(/\[/g) ?? []).length} points]`).replace(XY, (m) => `[${(m.match(/\{/g) ?? []).length} points]`);
 }
+
+/**
+ * A command line (a chat call, the script, an ops entry): the key and paths
+ * out, and runs of points reduced to "[N points]", so the line no longer
+ * replays exactly. Reports use this unless "Include outlines" is ticked, and
+ * the GitHub issue text always does.
+ */
+export function redactOutline(s) {
+  if (typeof s !== 'string') return s;
+  return redactText(s).replace(PAIRS, (m) => `[${(m.match(/\[/g) ?? []).length} points]`).replace(XY, (m) => `[${(m.match(/\{/g) ?? []).length} points]`);
+}
