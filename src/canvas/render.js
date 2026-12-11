@@ -144,19 +144,28 @@ export function renderFrame(stage, st) {
   // #metrics and #context change only with the glyph, master or width, not during a drag.
   const m = st.metrics ?? {};
   const w = layer.width;
-  const staticKey = `${w}|${JSON.stringify(m)}|${(st.context ?? []).map((c) => c.offset).join()}|${st.contextKey ?? ''}`;
+  // Labels and linked marks (the Masters scene) keep their screen size, so they redraw with the zoom.
+  const sized = (st.labels?.length || st.marks?.length) ? `|${z}` : '';
+  const span = st.span ?? [-2000, w + 2000];
+  const staticKey = `${w}|${JSON.stringify(m)}|${(st.context ?? []).map((c) => c.offset).join()}|${st.contextKey ?? ''}|${span}${sized}`;
   if (stage.staticKey !== staticKey) {
     stage.staticKey = staticKey;
     const lines = [['baseline', m.baseline ?? 0], ['x-height', m.xHeight], ['cap height', m.capHeight], ['ascender', m.ascender], ['descender', m.descender]]
       .filter(([, y]) => y != null);
     g.metrics.innerHTML =
-      lines.map(([name, y]) => `<line class="metric${name === 'baseline' ? ' baseline' : ''}" x1="-2000" x2="${w + 2000}" y1="${y}" y2="${y}" vector-effect="non-scaling-stroke"><title>${name}</title></line>`).join('') +
+      lines.map(([name, y]) => `<line class="metric${name === 'baseline' ? ' baseline' : ''}" x1="${span[0]}" x2="${span[1]}" y1="${y}" y2="${y}" vector-effect="non-scaling-stroke"><title>${name}</title></line>`).join('') +
       `<line class="sidebearing" x1="0" x2="0" y1="${m.descender ?? -250}" y2="${m.ascender ?? 750}" vector-effect="non-scaling-stroke"/>` +
       `<line class="sidebearing" x1="${w}" x2="${w}" y1="${m.descender ?? -250}" y2="${m.ascender ?? 750}" vector-effect="non-scaling-stroke"/>`;
 
     // #context
+    // Each entry: { layer, offset, cls? }. cls "solid" draws a glyph of the text line at full ink.
+    const px = (n) => f1(n / z);
     g.context.innerHTML = (st.context ?? [])
-      .map(({ layer: l, offset }) => `<path class="context" transform="translate(${offset} 0)" d="${l.paths.map(pathToD).join('')}"/>`).join('');
+      .map(({ layer: l, offset, cls }) => `<path class="context${cls ? ` ${cls}` : ''}" transform="translate(${offset} 0)" d="${l.paths.map(pathToD).join('')}"/>`).join('') +
+      // Linked marks: the selected points' twins in the other masters, as rings of a constant screen size.
+      (st.marks ?? []).map((k) => `<circle class="linked-mark" cx="${f1(k.x)}" cy="${f1(k.y)}" r="${px(5)}" vector-effect="non-scaling-stroke"/>`).join('') +
+      // Labels under the baseline (the Masters scene's master names), flipped upright.
+      (st.labels ?? []).map((t) => `<text class="scene-label${t.active ? ' active' : ''}" transform="translate(${f1(t.x)} ${f1(t.y)}) scale(${(1 / z).toFixed(4)} ${(-1 / z).toFixed(4)})" text-anchor="middle">${esc(t.text)}</text>`).join('');
     stage.writes += 2;
   }
 
@@ -314,3 +323,5 @@ export function movedIds(before, after) {
   }
   return out;
 }
+
+function esc(s) { return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }

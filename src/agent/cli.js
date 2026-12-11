@@ -26,6 +26,8 @@
 import { registry } from '../ops/index.js';
 import { vocab } from '../vocab/index.js';
 import { COMMANDS } from './commands.js';
+import { SCENES } from '../canvas/scenes.js';
+import { namesForText } from '../core/text.js';
 
 export { COMMANDS };
 
@@ -246,6 +248,26 @@ export async function runCommand(session, line) {
       try { i = JSON.parse(r); } catch { throw new Error('writeskill: give draft [name], or one JSON object such as {"action":"delete","name":"slab-serifs","why":"Not needed"}'); }
       if (!i || typeof i !== 'object') throw new Error('writeskill: the argument must be a JSON object');
       return t.writeSkill(i.action, { text: i.text, name: i.name, why: i.why });
+    }
+    case 'scene': {
+      // scene                     the scene the canvas shows
+      // scene letter|line|masters|proof|grid|table [text]
+      //   line TEXT sets the text line; proof TEXT sets the proof's text ("/name" spells a glyph by name).
+      const sp2 = rest.indexOf(' ');
+      const name = sp2 < 0 ? rest : rest.slice(0, sp2);
+      const body = sp2 < 0 ? '' : rest.slice(sp2 + 1).trim().replace(/^(["'])(.*)\1$/s, '$2');
+      if (name) {
+        const id = session.canvas.setScene(name);
+        if (body && id === 'line') {
+          const names = namesForText(session.font, body);
+          if (!names.length) throw new Error(`scene line: no glyph in this font spells "${body}"`);
+          session.canvas.setLine(names);
+          if (!names.includes(session.state.glyph)) session.canvas.setGlyph(names[0]);
+        } else if (body && id === 'proof') session.canvas.setProofText(body);
+        else if (body) throw new Error(`scene ${id} takes no text; only line and proof do`);
+      }
+      const st = session.state;
+      return { scene: st.scene, scenes: SCENES.map((x) => x.id), glyph: st.glyph, inView: session.glyphsInView(), ...(st.scene === 'proof' ? { proofText: st.proofText } : {}) };
     }
     default: {
       const k = session.skills?.get(cmd);

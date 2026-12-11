@@ -24,6 +24,8 @@ import { layerToSVG } from './core/svgpath.js';
 import { createDiagnostics } from './diag/capture.js';
 import { installGlobalCapture } from './diag/hooks.js';
 import { mountProblems } from './ui/problems.js';
+import { mountScenes } from './ui/sceneViews.js';
+import { sceneById, lineEntries, masterEntries, entryAt, sceneBox } from './canvas/scenes.js';
 
 const $ = (id) => document.getElementById(id);
 const preview = previewConfig(document); // null unless this is a static preview
@@ -45,9 +47,13 @@ const stage = createStage($('stage'));
 const frames = []; // { ms, writes } of recent frames, for the benchmark
 let frameMs = 0, statusMsg = '', pointer = null;
 let layout = null; // the panes and tabs (src/ui/layout.js), mounted below
+let scenes = null; // the scene buttons and the Proof, Grid and Table scenes (src/ui/sceneViews.js), mounted below
+let lineIndex = -1; // which occurrence of the glyph in the text line is being edited ("nonvon" has three n)
+let keepView = false; // set while a click in the Line scene switches glyph: the view stays put
 
 const tool = createSelectTool({
   session, view, input: stage.input, requestRender,
+  onEmptyClick: (p) => switchInScene(p),
   onStatus({ pointer: p, warnings, error }) {
     if (p) pointer = p;
     if (warnings?.length) statusMsg = warnings.map((w) => w.message).join(' · ');
@@ -65,26 +71,60 @@ function requestRender() {
   requestAnimationFrame(() => { scheduled = false; draw(); });
 }
 
-function neighbours() {
-  // The glyphs in view (session.glyphsInView: the text line, or the glyph between its neighbours),
-  // laid out by advance width on each side of the glyph being edited.
-  const line = session.glyphsInView();
-  const i = line.indexOf(session.state.glyph);
-  const m = session.state.master;
+/**
+ * What the stage draws around the glyph being edited, by scene:
+ *   letter   its neighbours in the text line (or font order) as ghosts
+ *   line     the whole text line in full ink; a click on a glyph edits it
+ *   masters  the glyph in every other master, labelled, the selection linked; a click edits that master
+ * Entries are in font units from the edited glyph's origin.
+ */
+function sceneContext() {
+  const s = session.state;
+  const m = s.master;
+  const font = session.font;
   // Neighbours draw what they draw: treatments and components included.
-  const ink = (name) => session.live(session.font.glyphs[name].layers[m], m).layer;
-  const out = [];
-  let x = 0;
-  for (let j = i - 1; j >= 0; j--) {
-    x -= session.font.glyphs[line[j]].layers[m].width;
-    out.push({ layer: ink(line[j]), offset: x });
+  const ink = (name, mid = m) => session.live(font.glyphs[name].layers[mid], mid).layer;
+  const metrics = masterById(font, m).metrics;
+  if (s.scene === 'masters') {
+    const entries = masterEntries(font, s.glyph, m);
+    const base = metrics.descender ?? -250;
+    const labels = [{ x: session.layer.width / 2, y: base - 90, text: masterById(font, m).name, active: true },
+      ...entries.map((e) => ({ x: e.offset + e.width / 2, y: base - 90, text: e.name }))];
+    // Linked: the selected points' twins (ids are shared across masters).
+    const marks = [];
+    for (const e of entries) {
+      const layer = font.glyphs[s.glyph].layers[e.master];
+      for (const id of s.selection) {
+        const p = findPoint(layer, id)?.point;
+        if (p) marks.push({ x: p.x + e.offset, y: p.y });
+      }
+    }
+    return { entries, context: entries.map((e) => ({ layer: ink(s.glyph, e.master), offset: e.offset, cls: 'solid' })), labels, marks, span: spanOf(entries) };
   }
-  x = session.layer.width;
-  for (let j = i + 1; j < line.length; j++) {
-    out.push({ layer: ink(line[j]), offset: x });
-    x += session.font.glyphs[line[j]].layers[m].width;
-  }
-  return out;
+  const names = session.glyphsInView();
+  if (lineIndex < 0 || names[lineIndex] !== s.glyph) lineIndex = names.indexOf(s.glyph);
+  const entries = lineEntries(font, names, lineIndex, m);
+  const solid = s.scene === 'line' ? 'solid' : null;
+  return { entries, context: entries.map((e) => ({ layer: ink(e.name), offset: e.offset, cls: solid })), span: spanOf(entries) };
+}
+
+function spanOf(entries) {
+  const box = sceneBox(entries, session.layer.width);
+  return [Math.round(box.xMin - 2000), Math.round(box.xMax + 2000)];
+}
+
+/** A click on empty canvas in the Line or Masters scene: edit the glyph or master under it, the view held still. */
+function switchInScene(p) {
+  const s = session.state;
+  if (s.scene !== 'line' && s.scene !== 'masters') return;
+  const { entries } = sceneContext();
+  const hit = entryAt(entries, p, masterById(session.font, s.master).metrics);
+  if (!hit) return;
+  view.pan(hit.offset * view.zoom, 0);
+  if (s.scene === 'masters') { session.canvas.setMaster(hit.master); return; }
+  keepView = true;
+  lineIndex = hit.index;
+  session.canvas.setGlyph(hit.name);
 }
 
 function currentProposal() {
@@ -102,6 +142,7 @@ function draw() {
 
 function drawFrame() {
   const s = session.state;
+  if (!sceneById(s.scene).canvas) return; // Proof, Grid and Table are HTML, not the stage
   const layer = session.layer;
   const proposal = currentProposal();
   // The ghost shows the proposal's live outline, so an attached treatment shows as its shape.
@@ -120,14 +161,19 @@ function drawFrame() {
     highlight,
     ghost,
     ghostMoved: ghost ? movedIds(base, ghost) : null,
-    context: neighbours(),
-    contextKey: `${s.glyph}|${s.master}|${session.font.rev}|${session.glyphsInView().join(',')}`,
+    ...sceneParts(),
+    contextKey: `${s.scene}|${s.glyph}|${s.master}|${lineIndex}|${session.font.rev}|${session.glyphsInView().join(',')}|${s.scene === 'masters' ? [...s.selection].join(',') : ''}`,
     drag: tool.ui.triangle ? { triangle: tool.ui.triangle } : null,
     marquee: tool.ui.marquee,
   });
   frames.push({ ms: frameMs, writes: stage.writes ?? 0 });
   if (frames.length > 120) frames.shift();
   updateStatus();
+}
+
+function sceneParts() {
+  const { context, labels, marks, span } = sceneContext();
+  return { context, labels, marks, span };
 }
 
 function updateStatus() {
@@ -138,10 +184,18 @@ function updateStatus() {
 }
 
 function fit() {
+  if (!sceneById(session.state.scene).canvas) return;
   const layer = session.layer;
   const m = masterById(session.font, session.state.master).metrics;
-  const pts = layer.paths.flatMap((p) => p.points);
-  const box = bboxOf([...pts, { x: 0, y: m.descender }, { x: layer.width, y: m.ascender }]);
+  let box;
+  if (session.state.scene === 'letter') {
+    const pts = layer.paths.flatMap((p) => p.points);
+    box = bboxOf([...pts, { x: 0, y: m.descender }, { x: layer.width, y: m.ascender }]);
+  } else {
+    // Line and Masters fit everything in the scene, with room for the master names under the baseline.
+    box = sceneBox(sceneContext().entries, layer.width, m);
+    if (session.state.scene === 'masters') box.yMin -= 140;
+  }
   const r = $('stage').getBoundingClientRect();
   // The floating master axis covers the bottom of the canvas: fit above it.
   const bar = document.querySelector('.axis-bar')?.getBoundingClientRect();
@@ -380,14 +434,35 @@ layout = mountLayout({
   onTab(name) { if (name === 'changes') renderChanges(); problems?.onTab(name); },
   onResize: requestRender,
 });
+// Each canvas scene keeps its own zoom and pan while the glyph and master stay the same.
+const sceneViews = new Map();
+let lastScene = session.state.scene;
+scenes = mountScenes({
+  session,
+  onShow(id) {
+    const s = session.state;
+    sceneViews.set(lastScene, { zoom: view.zoom, tx: view.tx, ty: view.ty, glyph: s.glyph, master: s.master });
+    lastScene = id;
+    const kept = sceneViews.get(id);
+    if (!sceneById(id).canvas) return;
+    if (kept && kept.glyph === s.glyph && kept.master === s.master) { view.set(kept); requestRender(); }
+    else requestAnimationFrame(fit);
+  },
+});
+scenes.update();
 // The canvas follows its own box: a pane resize or a window resize redraws it.
-new ResizeObserver(requestRender).observe($('canvas-wrap'));
+new ResizeObserver(() => { requestRender(); scenes?.render(); }).observe($('canvas-wrap'));
 
 session.subscribe((why) => {
   if (why === 'glyph' || why === 'master') fillPickers();
   if (why === 'master' || why === 'glyph') for (const b of document.querySelectorAll('#master-axis [data-master]')) b.setAttribute('aria-pressed', String(b.dataset.master === session.state.master));
   if (why !== 'preview') { renderGlyphList(); renderLayers(); }
-  if (why === 'glyph') requestAnimationFrame(fit); // a glyph the agent created, renamed or deleted
+  if (why === 'glyph') {
+    // A glyph the agent created, renamed or deleted, or one picked in a pane, fits; a click in the line keeps the view.
+    if (keepView) keepView = false; else requestAnimationFrame(fit);
+  }
+  if (why === 'scene') { scenes?.update(); return; }
+  if (why !== 'preview') scenes?.render();
   if (why === 'mode') $('all-masters').checked = session.state.allMasters;
   if (why !== 'preview') { renderInfo(); renderProposals(); renderLog(); }
   if (why === 'preview' && session.state.selection.size === 1) renderInfo();
@@ -453,7 +528,7 @@ function reportInputs(chatMode) {
     log: s.log,
     app: { name: 'Stemma prototype', version: '0.1.0', page: location.origin + location.pathname },
     env: { browser: `${browser || 'unknown browser'}, ${os}`, theme: dark ? 'dark' : 'light', window: `${innerWidth}×${innerHeight}`, workers: pool?.size ?? 0, gateway: chatMode ?? $('chat').querySelector('[data-chat-mode]')?.textContent ?? 'unknown' },
-    context: { project: session.font.familyName ?? '', scene: 'Letter', glyph: s.glyph, master: masterById(session.font, s.master)?.name ?? s.master },
+    context: { project: session.font.familyName ?? '', scene: sceneById(s.scene)?.label ?? s.scene, glyph: s.glyph, master: masterById(session.font, s.master)?.name ?? s.master },
   };
 }
 

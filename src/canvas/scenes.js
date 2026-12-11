@@ -1,0 +1,106 @@
+// Scenes: what the canvas shows (docs/design/screen-layout.md). Three scenes
+// edit on the SVG stage (Letter, Line, Masters); three are views of the font
+// that open a glyph on a double-click (Proof, Grid, Table). No DOM here: the
+// helpers lay glyphs out in font units and run in Node tests.
+
+import { checkCompatibility } from '../core/checks.js';
+
+export const SCENES = [
+  { id: 'letter', label: 'Letter', canvas: true, title: 'One glyph, its neighbours as ghosts' },
+  { id: 'line', label: 'Line', canvas: true, title: 'Edit inside a line of text: type the line, click a glyph to edit it' },
+  { id: 'masters', label: 'Masters', canvas: true, title: 'The glyph in every master side by side, the selection linked' },
+  { id: 'proof', label: 'Proof', canvas: false, title: 'A proof you type into, in every master and three sizes' },
+  { id: 'grid', label: 'Grid', canvas: false, title: 'Every glyph as a cell; double-click to open one' },
+  { id: 'table', label: 'Table', canvas: false, title: 'Every glyph with its unicode, widths, nodes and state' },
+];
+
+export const sceneById = (id) => SCENES.find((s) => s.id === String(id ?? '').toLowerCase() || s.label.toLowerCase() === String(id ?? '').toLowerCase()) ?? null;
+
+/** The gap between masters in the Masters scene, in font units. */
+export const MASTER_GAP = 160;
+
+/**
+ * The glyphs around the one being edited (names[index]), in font units from its origin:
+ * [{ name, index, offset, width }] for every glyph in the line but that one.
+ */
+export function lineEntries(font, names, index, master) {
+  const i = Math.min(Math.max(0, index), names.length - 1);
+  const active = names[i];
+  const width = (n) => font.glyphs[n]?.layers[master]?.width ?? 0;
+  const out = [];
+  let x = 0;
+  for (let j = i - 1; j >= 0; j--) { x -= width(names[j]); out.push({ name: names[j], index: j, offset: x, width: width(names[j]) }); }
+  x = width(active);
+  for (let j = i + 1; j < names.length; j++) { out.push({ name: names[j], index: j, offset: x, width: width(names[j]) }); x += width(names[j]); }
+  return out;
+}
+
+/**
+ * The other masters of a glyph, laid out in master order with a gap between
+ * them, in font units from the current master's origin: [{ master, name, offset, width }].
+ */
+export function masterEntries(font, glyph, current) {
+  const g = font.glyphs[glyph];
+  const ms = font.masters;
+  const i = Math.max(0, ms.findIndex((m) => m.id === current));
+  const width = (m) => g?.layers[m.id]?.width ?? 0;
+  const out = [];
+  let x = 0;
+  for (let j = i - 1; j >= 0; j--) { x -= width(ms[j]) + MASTER_GAP; out.push({ master: ms[j].id, name: ms[j].name, offset: x, width: width(ms[j]) }); }
+  x = width(ms[i]) + MASTER_GAP;
+  for (let j = i + 1; j < ms.length; j++) { out.push({ master: ms[j].id, name: ms[j].name, offset: x, width: width(ms[j]) }); x += width(ms[j]) + MASTER_GAP; }
+  return out;
+}
+
+/** The entry whose advance box holds a point in font units (between descender and ascender), or null. */
+export function entryAt(entries, p, metrics = {}) {
+  const lo = metrics.descender ?? -250, hi = metrics.ascender ?? 750;
+  if (p.y < lo || p.y > hi) return null;
+  return entries.find((e) => p.x >= e.offset && p.x <= e.offset + e.width) ?? null;
+}
+
+/** The box (font units) a canvas scene fits: the active glyph and everything drawn beside it. */
+export function sceneBox(entries, width, metrics = {}) {
+  let xMin = 0, xMax = width;
+  for (const e of entries) { xMin = Math.min(xMin, e.offset); xMax = Math.max(xMax, e.offset + e.width); }
+  return { xMin, xMax, yMin: metrics.descender ?? -250, yMax: metrics.ascender ?? 750 };
+}
+
+/** The Table scene's rows: one per glyph, with what an inventory needs. */
+export function tableRows(font) {
+  const masters = font.masters;
+  return Object.entries(font.glyphs).map(([name, g]) => {
+    const layers = Object.fromEntries(masters.map((m) => [m.id, g.layers[m.id]]).filter(([, l]) => l));
+    const nodes = (l) => (l?.paths ?? []).reduce((n, p) => n + p.points.filter((q) => q.kind === 'node').length, 0);
+    const problems = checkCompatibility(layers);
+    return {
+      name,
+      unicodes: (g.unicodes ?? []).map((u) => `U+${u.toString(16).toUpperCase().padStart(4, '0')}`),
+      widths: masters.map((m) => g.layers[m.id]?.width ?? null),
+      nodes: masters.map((m) => nodes(g.layers[m.id])),
+      components: [...new Set(masters.flatMap((m) => (g.layers[m.id]?.components ?? []).map((c) => c.base)))],
+      treatments: [...new Set(masters.flatMap((m) => (g.layers[m.id]?.treatments ?? []).map((t) => t.type)))],
+      compatible: problems.length === 0,
+      problem: problems[0]?.message ?? null,
+      empty: masters.every((m) => !(g.layers[m.id]?.paths?.length) && !(g.layers[m.id]?.components?.length)),
+    };
+  });
+}
+
+const KEY = 'stemma.scenes.v1';
+
+/** The saved scene and proof text, checked: anything unknown falls back to Letter. */
+export function readScenes(storage) {
+  let raw = null;
+  try { raw = JSON.parse(storage?.getItem(KEY) ?? 'null'); } catch { raw = null; }
+  const r = raw && typeof raw === 'object' ? raw : {};
+  return {
+    scene: sceneById(r.scene)?.id ?? 'letter',
+    proofText: typeof r.proofText === 'string' && r.proofText.length ? r.proofText.slice(0, 2000) : null,
+    lineText: typeof r.lineText === 'string' && r.lineText.length ? r.lineText.slice(0, 500) : null,
+  };
+}
+
+export function writeScenes(storage, v) {
+  try { storage?.setItem(KEY, JSON.stringify({ scene: v.scene, proofText: v.proofText ?? null, lineText: v.lineText ?? null })); } catch { /* not kept */ }
+}
