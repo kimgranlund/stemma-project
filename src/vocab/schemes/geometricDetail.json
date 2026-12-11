@@ -110,6 +110,31 @@
         "overlapping contours"
       ],
       "definition": "Two contours that intersect."
+    },
+    {
+      "id": "counterSide",
+      "prefLabel": "counter side",
+      "altLabel": [
+        "counter-side"
+      ],
+      "definition": "The edge of a stroke that faces a counter, open or closed: the inside of the n's arch, the inner contour of the o. Selects segments with faces=counter.",
+      "test": "faces=counter",
+      "appliesTo": [
+        "segment"
+      ]
+    },
+    {
+      "id": "outerSide",
+      "prefLabel": "outer side",
+      "altLabel": [
+        "outer edge",
+        "outside edge"
+      ],
+      "definition": "The edge of a stroke that faces the space around the letter: the top of the n's arch, the outer contour of the o. Selects segments with faces=outside.",
+      "test": "faces=outside",
+      "appliesTo": [
+        "segment"
+      ]
     }
   ]
 }

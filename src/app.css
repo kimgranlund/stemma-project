@@ -77,6 +77,7 @@ select { border: 1px solid var(--line); background: var(--panel); border-radius:
 .msg code { font: 11.5px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--bg); border-radius: 3px; padding: 0 3px; }
 .msg.user { background: var(--bg); align-self: flex-end; max-width: 90%; }
 .msg.tool, .msg.step { color: var(--muted); font: 11.5px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; padding: 0 8px; }
+.msg.tool.cut { cursor: pointer; }
 .msg.failed, .msg.error { color: var(--warn); }
 .chat h2 span { text-transform: none; letter-spacing: 0; margin-left: 6px; }
 .chat textarea { font: inherit; width: 100%; margin-top: 6px; border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; background: var(--bg); resize: vertical; }

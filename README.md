@@ -85,7 +85,7 @@ edit [{"op":"createGlyph","args":{"name":"nacute","unicodes":["U+0144"]}},{"op":
 2. **Skeleton.** A skeleton is data: the centre lines of the letter's strokes, with coordinates and widths written as expressions in `W`, `H`, `stem`, `roundStem`, `thin`, `diag`, `os`, `xh`, `cap` and `asc`. The expressions are parsed by hand and never run as code.
 3. **Compile.** The skeleton compiles to `createGlyph`, one `addStroke` per stroke with one value per master, and `setSidebearings` per master. These are the same L0 operations an edit uses.
 
-Skeletons are built in for H I L T E F K V A X Y Z N O and l i v x z k o n h. Any other letter needs a skeleton passed in. A glyph that already has an outline is redrawn only with `--replace`.
+Skeletons are built in for H I L T E F K V A X Y Z N O and l i v x z k o n h m u r. Any other letter needs a skeleton passed in. A glyph that already has an outline is redrawn only with `--replace`.
 
 ```sh
 draw K
