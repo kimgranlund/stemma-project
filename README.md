@@ -12,7 +12,7 @@ No build step and no dependencies. You need Node 22 or later.
 npm start          # http://localhost:5173, with the chat live if ANTHROPIC_API_KEY is set
 npm start -- --replay gateway/replay   # the chat replays the recorded live run: no key, no network
 node scripts/chat-run.mjs "request" ...   # chat requests headlessly through the gateway; prints every tool call
-npm test           # 390 unit tests (node:test)
+npm test           # 391 unit tests (node:test)
 npm run validate   # vocabulary checks
 npm run eval       # 124 geometric eval cases (evals/geometric.json)
 node evals/agent-run.mjs --reference   # the agent request set: every case solvable, none vacuous (no key)
