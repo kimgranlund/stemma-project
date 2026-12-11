@@ -99,4 +99,21 @@ select { border: 1px solid var(--line); background: var(--panel); border-radius:
 .marquee { fill: rgba(47, 91, 211, 0.08); stroke: var(--accent); stroke-dasharray: 4 3; }
 .ghost { fill: none; stroke: var(--agent); stroke-width: 1.5; stroke-dasharray: 6 4; }
 .ghost-point { fill: none; stroke: var(--agent); stroke-width: 1.5; }
-.file-controls { display: flex; gap: 6px; align-items: center; }
+
+/* File controls: Save, Open and Export menus (src/store/ui.js). Kept self-contained so the header can be redesigned around them. */
+.file-controls { display: flex; gap: 6px; align-items: center; white-space: nowrap; }
+.menu { position: relative; }
+.menu > summary { list-style: none; border: 1px solid var(--line); background: var(--panel); border-radius: 6px; padding: 3px 10px; cursor: pointer; }
+.menu > summary::-webkit-details-marker { display: none; }
+.menu > summary::after { content: " ▾"; color: var(--muted); }
+.menu[open] > summary, .menu > summary:hover { border-color: var(--muted); }
+.menu-items { position: absolute; z-index: 10; top: calc(100% + 4px); left: 0; min-width: 220px; display: flex; flex-direction: column; gap: 2px; padding: 6px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.18); }
+.menu-items button { border: 0; text-align: left; padding: 4px 8px; border-radius: 4px; }
+.menu-items button:hover, .menu-items button:focus-visible { background: var(--bg); }
+.menu-items button[aria-current] { font-weight: 600; }
+.menu-items hr { border: 0; border-top: 1px solid var(--line); margin: 4px 0; width: 100%; }
+.menu-group { display: flex; flex-direction: column; gap: 2px; }
+.menu-label, .menu-group > span { padding: 2px 8px; }
+.app-menu > summary.brand { border-color: transparent; font-weight: 700; padding-left: 4px; }
+.menu-items kbd { float: right; color: var(--muted); font: inherit; font-size: 0.85em; }
+.save-state { min-width: 8ch; }

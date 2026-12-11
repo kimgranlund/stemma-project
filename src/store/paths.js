@@ -50,3 +50,11 @@ export function ulid(now = Date.now()) {
   for (let i = 0; i < 16; i++) r += CROCKFORD[rnd[i] % 32];
   return t + r;
 }
+
+/** SHA-256 of text or bytes as 64 hex digits (Web Crypto: browser, worker and Node 22). Names content-addressed objects. */
+export async function sha256Hex(data) {
+  const d = new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', toBytes(data)));
+  let s = '';
+  for (const b of d) s += b.toString(16).padStart(2, '0');
+  return s;
+}

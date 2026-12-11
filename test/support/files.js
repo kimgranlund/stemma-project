@@ -1,0 +1,17 @@
+// A session with a files service on a project store in memory, for the files and .glyphs tests.
+import { createMemoryFS } from '../../src/store/fs.js';
+import { createProjectStore } from '../../src/store/store.js';
+import { createFileService } from '../../src/store/files.js';
+import { createSampleFont } from '../../src/data/sampleFont.js';
+import { createSession } from '../../src/agent/session.js';
+import { runCommand } from '../../src/agent/cli.js';
+
+export function setup({ rootFS = createMemoryFS(), clock = 1765465200000 } = {}) {
+  const store = createProjectStore(rootFS);
+  const session = createSession({ font: createSampleFont(), glyph: 'n' });
+  const downloads = [];
+  let t = clock;
+  const files = createFileService({ store, session, download: (bytes, fileName) => downloads.push({ bytes, fileName }), now: () => (t += 1000), newSessionId: () => 'test0001' });
+  return { store, session, files, downloads, rootFS, run: (line) => runCommand(session, line) };
+}
+

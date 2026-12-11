@@ -13,6 +13,9 @@
 //   undo  redo  history  status  check  help [name]  define <word>  select <selector>
 //   apply inkTrap $c1 --depth 0.5stem --shape round      apply inkTrap 'all / all >> corner[concave][sharp]'
 //   apply inkTrap $c1 depth=30 aperture=20 --bake --propose
+//   save              projects          open Atlas [--discard]          (the browser's project store)
+//   checkpoint "before serifs" -- why      checkpoints      restore "before serifs"
+//   export zip|ufo|glyphs [--propose]   (a proposal while alwaysPropose lists export; accept $p3 writes the file)
 //   draw K            draw K --replace          draw Q --skeleton '{"case":"upper",...}' -- Draw Q
 
 import { registry } from '../ops/index.js';
@@ -81,6 +84,11 @@ export function parseApply(rest) {
   return [treatment, target.length ? target.join(' ') : undefined, params, options];
 }
 
+function files(session) {
+  if (!session.files) throw new Error('Saving and opening are not available here: no project store is attached to this session.');
+  return session.files;
+}
+
 /** Run one command line against a session. Returns a result object. */
 export async function runCommand(session, line) {
   const text = line.trim().replace(/^[/>]\s*/, '').replace(/^stemma\s+/, '');
@@ -138,6 +146,9 @@ export async function runCommand(session, line) {
     case 'commit': {
       const tokens = tokenize(rest);
       const id = tokens[0]?.startsWith('$') ? tokens.shift() : undefined;
+      // An export is accepted by the person, here ("accept", never the model's "commit" spelling) or with the
+      // Accept button: the file is written. "commit $p3" on an export is refused, so a replayed transcript never exports.
+      if (cmd === 'accept' && id && session.state.exports.has(id)) return files(session).accept(id);
       const flags = tokens;
       const opts = {};
       for (let i = 0; i < flags.length; i++) if (flags[i] === '--glyphs') opts.glyphs = flags[++i].split(',');
@@ -176,7 +187,29 @@ export async function runCommand(session, line) {
       }
       return t.draw(target, opts);
     }
+    case 'save':
+      return files(session).save();
+    case 'projects':
+      return files(session).list();
+    case 'open': {
+      const toks = tokenize(rest);
+      const discard = toks.includes('--discard');
+      return files(session).open({ project: toks.filter((x) => x !== '--discard').join(' ') || undefined, discard });
+    }
+    case 'checkpoint': {
+      const [name, why] = rest.split(/\s+--\s+|^--\s+/);
+      return files(session).checkpoint({ name: tokenize(name ?? '').join(' ') || undefined, why });
+    }
+    case 'checkpoints':
+      return files(session).checkpoints();
+    case 'restore':
+      return files(session).restore({ checkpoint: tokenize(rest).join(' ') || undefined });
+    case 'export': {
+      const toks = tokenize(rest);
+      const propose = toks.includes('--propose');
+      return files(session).export({ format: toks.find((x) => !x.startsWith('--')) ?? 'zip', propose });
+    }
     default:
-      throw new Error(`Unknown command "${cmd}". Commands: status, find, select, inspect, measure, anatomy, edit, propose, masters, accept, reject, undo, redo, history, check, render, help, define, apply, draw.`);
+      throw new Error(`Unknown command "${cmd}". Commands: status, find, select, inspect, measure, anatomy, edit, propose, masters, accept, reject, undo, redo, history, check, render, help, define, apply, draw, save, projects, open, export, checkpoint, checkpoints, restore.`);
   }
 }

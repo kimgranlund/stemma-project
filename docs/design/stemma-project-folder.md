@@ -130,9 +130,39 @@ OPFS root/
 
 Sync to a linked folder writes only the files that changed. It keeps a hash per file from the last sync, or from the moment the folder was opened, in `cache/linked.json`. A file that changed on disk since then is not overwritten; it is listed as a conflict. The zip is the same tree without `cache/`.
 
+## Checkpoints and saved proposals
+
+A checkpoint is one JSON file plus the layer snapshots it points at:
+
+```json
+{"id":"01JF…","name":"before serifs","t":"2026-12-11T21:40:00Z","why":"…",
+ "masters":["m-light","m-bold"],"defaultMaster":"m-light","order":["n","o","v"],
+ "glyphs":{"01JF…":{"name":"n","masters":{"m-light":"3fa2…","m-bold":"9c01…"}}}}
+```
+
+- **Objects.** `objects/3f/a2….glif` is the layer's `.glif` exactly as the UFO holds it (the default master's carries the glyph-level lib keys), named by the SHA-256 of its bytes. A layer that did not change is stored once. Objects are only added; cleaning up unused ones comes later.
+- **One journaled write.** `checkpoint` saves the project, and the checkpoint file and its new objects go in the same journaled batch as the save.
+- **Restore** matches glyphs by glyph id, so a glyph renamed since takes back its old name, a glyph made since is deleted and one deleted since comes back, in the checkpoint's order. It runs as one `restoreGlyphs` edit, the L0 operation whose arguments carry the glyphs, so it replays, undoes, and becomes a proposal over the review threshold like any edit. A restore is exact: rounding on commit does not apply. An automatic "Before restore …" checkpoint is taken first. A master added since the checkpoint keeps its layers and is reported.
+- **Proposals.** An open proposal is saved as `proposals/<ulid>.json`: its normalised steps, master, why, the glyphs it touches by name and glyph id, and a hash of each of those glyphs when it was proposed. On open each one is rebuilt by running its steps again, and reports when its glyph changed since. One that no longer applies is reported and its file left on disk. A save removes only the files of proposals this session accepted or rejected. Export proposals are never saved.
+
 ## .glyphs import and export
 
-Importing a `.glyphs` or `.glyphspackage` file creates a new `.stemma` project, and exporting writes a new `.glyphs` file. Both follow glyphsLib's UFO mapping and its `com.schriftgestaltung.*` lib keys. This is not built yet.
+Built for Glyphs 3 `.glyphs` files. Import converts the file into a designspace and one UFO per master on glyphsLib's mapping, then opens it through the same path as a UFO folder, as a new project. Export writes a Glyphs 3 file from the saved project.
+
+| Glyphs | UFO and Stemma |
+|---|---|
+| `fontMaster`, `axesValues` | one UFO per master, its designspace location; the master id is kept in `com.stemma.masterId` |
+| `metrics` + `metricValues` | ascender, capHeight, xHeight, descender: the first metric of each type, as glyphsLib takes it |
+| `glyphname`, `unicode` (decimal), `category`, `subCategory`, `export = 0` | glyph name, unicodes, `com.stemma.category` and `subCategory`, `public.skipExportGlyphs` |
+| master layer `width`, `shapes`, `anchors` | advance, contours, components (`ref`, `pos`, `scale`, `angle`), anchors |
+| node `(x,y,l\|c\|q\|o[s])`; closed path start node last | point types and `smooth`; the start node moves to the front. A smooth node with a line on one side is a tangent node; G2 goes in the node's user data |
+| `kernRight` / `kernLeft` | `public.kern1.<group>` / `public.kern2.<group>` |
+| `kerningLTR` per master | each UFO's `kerning.plist`; `@MMK_L_` to `public.kern1.`, `@MMK_R_` to `public.kern2.` |
+| `classes`, `featurePrefixes`, `features` | `features.fea`; export writes it back as one prefix |
+
+Not imported, and listed in the open report: brace, bracket and colour layers, backgrounds, hints, guides, annotations, instances, custom parameters, smart-component settings, right-to-left and vertical kerning, user data. Export writes live treatments drawn into the outline and leaves behind Stemma's own lib data, background layers, guidelines and images; the export summary says so. Glyphs 2 files and `.glyphspackage` folders are refused with a message.
+
+Checked by running: on GlyphsUnitTestSans3 (glyphsLib's test file), Stemma's import gives the same metrics, glyph order, export flags, kerning, groups, outlines, components and anchors as glyphsLib 6.17.2's `to_ufos(minimal=True, propagate_anchors=False)` for every glyph that does not use smart components. Exporting that font again and reading it with glyphsLib gives the same UFOs. The sample font's `.glyphs` export opens in glyphsLib with the same outlines as its UFO export, except the ink-trapped v, whose traps are drawn in.
 
 ## Versioning and integrity
 
@@ -152,11 +182,19 @@ Kim Granlund decided these on 11 December 2026.
 - **Both the folder and a single-file `.stemma.zip` are offered.** The zip is the share format and the save format for Safari and Firefox.
 - **Export and overlap removal always propose first.** Delete and decompose apply directly, with undo.
 
-## Built so far (PR 4)
+Decided on 11 December 2026 while building checkpoints, proposals and `.glyphs` (Kim chose the header layout; the rest are working choices open to review):
 
-Built so far: UFO 3 and designspace reading and writing, the manifest, settings, history with 90-day pruning, journaled saves, the zip, the OPFS store worker, linked-folder sync, and Save and Open in the page.
+- **File basics live in one menu under the Stemma name**, with the save state beside it (Kim's pick, screens exploration round 3).
+- **An export the agent asks for is a proposal only the person accepts.** An export from the header menu is the person's own act and downloads at once.
+- **Restore is an edit.** It is one `restoreGlyphs` step, exact (no rounding), undoable, and a proposal over the review threshold. An automatic checkpoint is taken before it.
+- **Proposals are saved as their steps**, not their results, and rebuilt on open.
+- **`.glyphs` goes through UFO.** Import converts to UFOs on glyphsLib's mapping and opens them; export reads the saved project. Glyphs 3 only for now.
 
-Not built yet: checkpoints and `objects/`, proposals, recipes, the project eval set, `$schema` files, the full open check, `.glyphs`, and remembering a linked folder across page reloads.
+## Built so far
+
+Built: UFO 3 and designspace reading and writing, the manifest, settings, history with 90-day pruning, journaled saves, the zip, the OPFS store worker, linked-folder sync (PR 4); save, open and export as commands, the agent's `project` tool and the Stemma menu in the header; checkpoints, `objects/` and saved proposals; Glyphs 3 `.glyphs` import and export.
+
+Not built yet: recipes, the project eval set, `$schema` files, the full open check, cleaning up unused objects, Glyphs 2 and `.glyphspackage` import, font binaries on export, and remembering a linked folder across page reloads.
 
 ## Sources
 
@@ -172,3 +210,5 @@ All checked on 11 December 2026.
 - [File System Access](https://web-platform-dx.github.io/web-features-explorer/features/file-system-access), web-features: supported in Chrome and Edge 86+. Firefox's standards position is negative, and Safari opposes it on security grounds, so linked folders are a Chromium extra.
 - [Directory selection from file input](https://caniuse.com/input-file-directory), caniuse: `webkitdirectory` works in Chrome, Edge, Firefox and Safari on desktop.
 - Checked by running: fontTools 4 reads the saved UFOs with validation on, `fontmake -m StemmaTest.designspace -o variable` builds the sample, and a UFO written by fontTools (`test/fixtures/external`) round-trips with no changes except the point a test moves.
+- [glyphsLib 6.17.2](https://pypi.org/project/glyphsLib/6.17.2/), checked on 11 December 2026 by reading its source and running it: `builder/paths.py` moves a closed path's last node to the front; `builder/groups.py` and `builder/kerning.py` map `rightKerningGroup` (Glyphs 3 `kernRight`) and `@MMK_L_` to `public.kern1.`; `classes.py` `GSFontMaster._get_metric` takes the first metric of a type, filter or not, and `GSLayer` defaults its width to 600; `builder/glyph.py` writes the export flag as `com.schriftgestaltung.Glyphs.Export` unless `write_skipexportglyphs` is set. Its test file GlyphsUnitTestSans3.glyphs (Apache License 2.0) is the import fixture.
+- Web Crypto SHA-256 (`crypto.subtle.digest`), checked by running on 11 December 2026: the tests run it in Node 22 and a browser run of save, checkpoint, restore and export ran it in Chromium on localhost.
