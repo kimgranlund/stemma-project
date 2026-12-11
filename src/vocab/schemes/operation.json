@@ -624,6 +624,62 @@
         "set spacing",
         "set the sidebearing"
       ]
+    },
+    {
+      "id": "addRectangle",
+      "prefLabel": "add rectangle",
+      "definition": "Add a rectangle: one closed path of 4 corner nodes, counterclockwise, from its bottom-left corner (x, y), width and height.",
+      "namespace": "shape",
+      "effects": {
+        "structural": true,
+        "readOnly": false,
+        "destructive": false,
+        "idempotent": false
+      },
+      "masters": "all",
+      "altLabel": [
+        "rectangle",
+        "add a rectangle",
+        "draw a rectangle"
+      ]
+    },
+    {
+      "id": "addEllipse",
+      "prefLabel": "add ellipse",
+      "definition": "Add an ellipse: one closed path of 4 smooth nodes at its extremes, counterclockwise from the bottom. squareness sets the handle length (0.552 is a circle; larger is squarer).",
+      "namespace": "shape",
+      "effects": {
+        "structural": true,
+        "readOnly": false,
+        "destructive": false,
+        "idempotent": false
+      },
+      "masters": "all",
+      "altLabel": [
+        "ellipse",
+        "circle",
+        "add a circle",
+        "draw a circle"
+      ]
+    },
+    {
+      "id": "addStroke",
+      "prefLabel": "add stroke",
+      "definition": "Add the outline of a stroke: a skeleton of [x, y, type] points (o for a handle, as in addPath) expanded to a width. width is one number or one per master; widths gives one per skeleton node, for contrast. cap: butt, square, round, horizontal or vertical (cut along y or x at the end), or [start, end]. join: miter (default), bevel or round. A closed skeleton gives an outer and an inner path.",
+      "namespace": "shape",
+      "effects": {
+        "structural": true,
+        "readOnly": false,
+        "destructive": false,
+        "idempotent": false
+      },
+      "masters": "all",
+      "altLabel": [
+        "stroke",
+        "expand stroke",
+        "draw a stroke",
+        "skeleton stroke"
+      ]
     }
   ]
 }
