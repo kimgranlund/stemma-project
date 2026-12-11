@@ -6,7 +6,7 @@
 // Checks: the page lists the built-in skills; /skills in the chat box runs the
 // CLI; /ink-traps sends the skill's text with the request (read from the request
 // body the page posts) and shows the skill step; an unknown /name is refused in
-// the chat log. In replay the model's answer is a recording, so only the page's
+// the chat log; a skill proposal (writeskill) shows as a card and Save skill saves it. In replay the model's answer is a recording, so only the page's
 // side is checked here; the agent's side is in test/skills.test.js and the evals.
 
 const { chromium } = require('playwright');
@@ -58,6 +58,25 @@ const { chromium } = require('playwright');
     if (texts.at(-1) !== 'on the n') fail(`the designer's words: ${JSON.stringify(texts.at(-1))}`);
     else ok('the designer\'s words are the last block');
   }
+  // A skill the agent writes: a proposal card with the description and tools in view, saved only by the click.
+  const text = '---\nname: smoke-traps\ndescription: Put live ink traps on the sharp inside corners of the glyph in view.\ntags: [inkTrap]\ntools: [find, apply, check]\n---\n1. find the sharp inside corners.\n2. apply inkTrap.\n3. check.\n';
+  const held = await page.evaluate((t) => stemma.run(`writeskill ${JSON.stringify({ action: 'create', text: t, why: 'Smoke test skill' })}`), text);
+  if (!held.proposal) fail(`writeskill: ${JSON.stringify(held)}`);
+  const card = page.locator(`[data-chat-log] .decision.full[data-decision="${held.proposal}"]`);
+  await card.waitFor();
+  const cardText = await card.textContent();
+  if (!/New skill smoke-traps/.test(cardText) || !/Put live ink traps/.test(cardText) || !/Tools: find, apply, check/.test(cardText)) fail(`card: ${cardText}`);
+  else ok('the skill proposal shows as a card with its description and tools');
+  if ((await page.evaluate(() => stemma.run('skills smoke traps'))).skills.some((k) => k.name === 'smoke-traps')) fail('the skill is active before it was saved');
+  if (shot) { await card.screenshot({ path: shot.replace(/\.png$/, '-card.png') }); ok('card screenshot'); }
+  await card.getByRole('button', { name: 'Save skill' }).click();
+  await page.waitForFunction((id) => !stemma.session.state.exports.has(id), held.proposal);
+  const after = await page.evaluate(() => stemma.run('skills smoke traps'));
+  const saved = after.skills.find((k) => k.name === 'smoke-traps');
+  if (saved?.source !== 'project') fail(`after Save skill: ${JSON.stringify(after)}`);
+  else ok('Save skill saved it as a project skill');
+  await page.waitForFunction((id) => document.querySelector(`[data-decision="${id}"]`)?.textContent.includes('Saved skill smoke-traps'), held.proposal);
+  ok('the card closes as "Saved skill"');
   if (shot) { await page.locator('#chat').screenshot({ path: shot }); ok(`screenshot ${shot}`); }
   if (errors.length) fail(`page errors: ${errors.join(' | ')}`);
   await browser.close();
