@@ -23,4 +23,5 @@ jobs:
         env:
           NUMBER: ${{ github.event.pull_request.number }}
           ACTION: ${{ github.event.action }}
-        run: echo "Pull request #$NUMBER $ACTION; the Previews workflow rebuilds the site from main."
+        run: |
+          echo "Pull request number $NUMBER, $ACTION: the Previews workflow rebuilds the site from main."
