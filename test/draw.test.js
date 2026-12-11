@@ -132,10 +132,10 @@ test('drawing every letter keeps lowercase widths from n, not from l or i', asyn
   }
 });
 
-test('m, u and r drawn on the sample font pass check in both masters', async () => {
-  for (const ch of ['m', 'u', 'r']) {
+test('n, h, m, u and r drawn on the bare sample font pass check in both masters', async () => {
+  for (const ch of ['n', 'h', 'm', 'u', 'r']) {
     const s = createSession({ font: createSampleFont(), glyph: 'n' });
-    await runCommand(s, `draw ${ch}`);
+    await runCommand(s, `draw ${ch} --replace`);
     assert.deepEqual(checkGlyph(s.font.glyphs[ch]).map((x) => `${x.code} ${x.master}`), [], `${ch} has no check findings`);
   }
 });
