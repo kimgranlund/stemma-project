@@ -6,13 +6,17 @@ import {
 } from './model.js';
 import { dist, sub, lineIntersection, cubicExtrema } from './geometry.js';
 
-/** Compatibility across masters: same paths, point counts, kinds, node types and start nodes. */
+/** Compatibility across masters: same components, paths, point counts, kinds, node types and start nodes. */
 export function checkCompatibility(layers) {
   const warnings = [];
   const entries = Object.entries(layers);
   if (entries.length < 2) return warnings;
   const [refId, ref] = entries[0];
   for (const [mid, layer] of entries.slice(1)) {
+    const bases = (l) => (l.components ?? []).map((c) => c.base).join(',');
+    if (bases(layer) !== bases(ref)) {
+      warnings.push({ code: 'incompatible', message: `Master ${mid} has components [${bases(layer)}], ${refId} has [${bases(ref)}]`, ids: (layer.components ?? []).map((c) => c.id) });
+    }
     if (layer.paths.length !== ref.paths.length) {
       warnings.push({ code: 'incompatible', message: `Master ${mid} has ${layer.paths.length} paths, ${refId} has ${ref.paths.length}`, ids: [] });
       continue;
@@ -42,7 +46,8 @@ export function checkDirection(layer) {
     if (!path.closed) return;
     const dir = pathDirection(path);
     const want = roles[i] === 'outer' ? 'counterclockwise' : 'clockwise';
-    if (dir !== want) out.push({ code: 'wrongDirection', message: `${path.id} is ${roles[i]} but runs ${dir}`, ids: [path.id] });
+    if (dir === 'undefined') out.push({ code: 'zeroArea', message: `${path.id} is closed but encloses no area`, ids: [path.id] });
+    else if (dir !== want) out.push({ code: 'wrongDirection', message: `${path.id} is ${roles[i]} but runs ${dir}`, ids: [path.id] });
   });
   return out;
 }

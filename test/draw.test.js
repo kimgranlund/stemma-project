@@ -1,0 +1,143 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+
+import { evaluate } from '../src/draw/expr.js';
+import { measureFont } from '../src/draw/measure.js';
+import { inkRuns, runWidths } from '../src/measure/ink.js';
+import { pathDirection, pathRoles, masterById } from '../src/core/model.js';
+import { checkGlyph } from '../src/core/checks.js';
+import { createSampleFont } from '../src/data/sampleFont.js';
+import { createSession } from '../src/agent/session.js';
+import { runCommand } from '../src/agent/cli.js';
+
+const layerOf = (font, glyph, master) => font.glyphs[glyph].layers[masterById(font, master).id];
+
+test('evaluate: arithmetic with names, precedence and parentheses', () => {
+  assert.equal(evaluate('W - stem/2', { W: 448, stem: 40 }), 428);
+  assert.equal(evaluate('(a + b) * 2 - -1', { a: 1, b: 2 }), 7);
+  assert.equal(evaluate('0.5*diag', { diag: 100 }), 50);
+  assert.equal(evaluate(12, {}), 12);
+});
+
+test('evaluate: refuses unknown names and anything that is not arithmetic', () => {
+  assert.throws(() => evaluate('W + nope', { W: 1 }), /nope/);
+  assert.throws(() => evaluate('process.exit()', {}), /process|\./);
+  assert.throws(() => evaluate('1 +', {}), /in "1 \+"/);
+  assert.throws(() => evaluate('(1', {}), /in "\(1"/);
+  for (const name of ['constructor', 'toString', '__proto__', 'hasOwnProperty']) {
+    assert.throws(() => evaluate(`W + ${name}`, { W: 1 }), /unknown name/, `${name} is not a measurement`);
+  }
+});
+
+test('inkRuns: stem widths along a line, by nonzero winding', () => {
+  const font = createSampleFont();
+  const light = layerOf(font, 'n', 'Light'), bold = layerOf(font, 'n', 'Bold');
+  assert.deepEqual(runWidths(inkRuns(light, { y: 100 })).map(Math.round), [40, 40]);
+  assert.deepEqual(runWidths(inkRuns(bold, { y: 100 })).map(Math.round), [110, 110]);
+  assert.deepEqual(inkRuns(light, { y: -50 }), [], 'nothing below the baseline');
+  assert.equal(inkRuns(light, { x: 100 }).length >= 1, true, 'vertical lines work too');
+});
+
+test('measureFont: the sample font, per master, and what it had to assume', () => {
+  const font = createSampleFont();
+  const light = measureFont(font, masterById(font, 'Light').id);
+  const bold = measureFont(font, masterById(font, 'Bold').id);
+  assert.equal(light.lower.stem, 40);
+  assert.equal(bold.lower.stem, 110);
+  assert.ok(bold.lower.roundStem > bold.lower.stem, 'round stems are heavier than straight ones');
+  assert.ok(light.lower.os > 0, 'round letters overshoot');
+  assert.equal(light.xh, 500);
+  assert.ok(light.assumed.some((a) => /capitals/.test(a)), 'no capitals to measure, and it says so');
+});
+
+test('pathRoles: a counter is a path wholly inside another', () => {
+  const font = createSampleFont();
+  assert.deepEqual(pathRoles(layerOf(font, 'o', 'Light')), ['outer', 'counter']);
+});
+
+test('pathRoles: overlapping strokes are not read as counters', async () => {
+  const s = createSession({ font: createSampleFont(), glyph: 'n' });
+  // K's leg starts inside its arm, and N's diagonal starts inside its stems:
+  // part of each path is inside another, but none is wholly inside.
+  for (const ch of ['K', 'N']) {
+    await runCommand(s, `draw ${ch}`);
+    for (const m of ['Light', 'Bold']) {
+      const layer = layerOf(s.font, ch, m);
+      assert.deepEqual(pathRoles(layer), ['outer', 'outer', 'outer'], `${ch} ${m}: no stroke is a counter of another`);
+    }
+    assert.deepEqual(checkGlyph(s.font.glyphs[ch]).filter((w) => w.code === 'wrongDirection'), []);
+  }
+});
+
+test('draw: every built-in letter compiles, is compatible and has no direction problems', async () => {
+  const s = createSession({ font: createSampleFont(), glyph: 'n' });
+  const { skeletons } = await runCommand(s, 'draw');
+  for (const ch of skeletons) {
+    await runCommand(s, `draw ${ch} --replace`);
+    const bad = checkGlyph(s.font.glyphs[ch]).filter((w) => ['incompatible', 'wrongDirection', 'openPath'].includes(w.code));
+    assert.deepEqual(bad, [], `${ch}: ${bad.map((w) => w.message).join('; ')}`);
+  }
+  assert.equal(s.tools.history().undo.length, skeletons.length, 'one undo step per letter');
+});
+
+test('decomposing a mirrored component keeps outer paths counter-clockwise', async () => {
+  const s = createSession({ font: createSampleFont(), glyph: 'n' });
+  const before = layerOf(s.font, 'o', 'Light').paths.map(pathDirection);
+  await runCommand(s, `edit ${JSON.stringify([
+    { op: 'createGlyph', args: { name: 'o.flip' } },
+    { op: 'addComponent', args: { base: 'o', transform: [-1, 0, 0, 1, 600, 0] } },
+    { op: 'decomposeComponents', args: {} },
+  ])} -- Mirror o`);
+  const after = layerOf(s.font, 'o.flip', 'Light').paths.map(pathDirection);
+  assert.deepEqual(after, before);
+  assert.deepEqual(checkGlyph(s.font.glyphs['o.flip']).filter((w) => w.code === 'wrongDirection'), []);
+});
+
+test('a mirrored component nested in an unmirrored one decomposes counter-clockwise', async () => {
+  const s = createSession({ font: createSampleFont(), glyph: 'n' });
+  const before = layerOf(s.font, 'o', 'Light').paths.map(pathDirection);
+  await runCommand(s, `edit ${JSON.stringify([
+    { op: 'createGlyph', args: { name: 'o.flip' } },
+    { op: 'addComponent', args: { base: 'o', transform: [-1, 0, 0, 1, 600, 0] } },
+    { op: 'createGlyph', args: { name: 'o.outer' } },
+    { op: 'addComponent', args: { base: 'o.flip', x: 20 } },
+    { op: 'decomposeComponents', args: {} },
+  ])} -- Nest a mirrored o`);
+  assert.deepEqual(layerOf(s.font, 'o.outer', 'Light').paths.map(pathDirection), before);
+});
+
+test('two mirrors cancel: a mirrored component inside a mirrored one keeps its direction', async () => {
+  const s = createSession({ font: createSampleFont(), glyph: 'n' });
+  const before = layerOf(s.font, 'o', 'Light').paths.map(pathDirection);
+  await runCommand(s, `edit ${JSON.stringify([
+    { op: 'createGlyph', args: { name: 'o.flip' } },
+    { op: 'addComponent', args: { base: 'o', transform: [-1, 0, 0, 1, 600, 0] } },
+    { op: 'createGlyph', args: { name: 'o.back' } },
+    { op: 'addComponent', args: { base: 'o.flip', transform: [1, 0, 0, -1, 0, 500] } },
+    { op: 'decomposeComponents', args: {} },
+  ])} -- Mirror twice`);
+  assert.deepEqual(layerOf(s.font, 'o.back', 'Light').paths.map(pathDirection), before);
+});
+
+test('drawing every letter keeps lowercase widths from n, not from l or i', async () => {
+  // Measured on l or i, the width factor made a redrawn n as narrow as a stem
+  // and its arch could not be stroked cleanly.
+  const s = createSession({ font: createSampleFont(), glyph: 'n' });
+  const { skeletons } = await runCommand(s, 'draw');
+  for (const ch of skeletons) await runCommand(s, `draw ${ch} --replace`);
+  for (const ch of ['n', 'h']) {
+    const w = layerOf(s.font, ch, 'Bold');
+    assert.ok(w.width > 400, `${ch} Bold is ${w.width} wide`);
+    assert.deepEqual(checkGlyph(s.font.glyphs[ch]).map((x) => x.code), [], `${ch} has no check findings`);
+  }
+});
+
+test('component offsets round on commit like points do', async () => {
+  const s = createSession({ font: createSampleFont(), glyph: 'n' });
+  await runCommand(s, `edit ${JSON.stringify([
+    { op: 'createGlyph', args: { name: 'o.copy' } },
+    { op: 'addComponent', args: { base: 'o', x: 100.4, y: -20.6 } },
+  ])} -- Place o`);
+  const [c] = layerOf(s.font, 'o.copy', 'Light').components;
+  assert.deepEqual(c.transform.slice(4), [100, -21]);
+});

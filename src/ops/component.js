@@ -1,0 +1,147 @@
+// component namespace: addComponent, moveComponent, setComponentTransform,
+// removeComponent, decomposeComponents.
+//
+// A component places another glyph (its base) in this one by reference, with a
+// UFO transform [xScale, xyScale, yxScale, yScale, xOffset, yOffset]. Editing
+// the base changes every glyph that uses it. Operations read other glyphs
+// through ctx.env.font.
+
+import { newId, makePath, normalizeStart, componentClosure, componentPaths } from '../core/model.js';
+import { valueFor } from './shape.js';
+
+const transformSchema = { type: 'array', items: { type: 'number' }, minItems: 6, description: '[xScale, xyScale, yxScale, yScale, xOffset, yOffset], as UFO writes it' };
+const perMasterNumber = {
+  description: 'A number, or one per master keyed by master name',
+  anyOf: [{ type: 'number' }, { type: 'object' }],
+};
+
+function mustComponent(layer, id, ctx) {
+  const c = (layer.components ?? []).find((x) => x.id === id);
+  if (!c) ctx.fail(`no component ${id} on this layer. Components: ${(layer.components ?? []).map((x) => `${x.id} (${x.base})`).join(', ') || 'none'}`);
+  return c;
+}
+
+export function register(registry) {
+  registry.define({
+    name: 'addComponent',
+    namespace: 'component',
+    summary: 'Place another glyph (base) in this one by reference, offset by x and y (one value or one per master), optionally scaled, or with a full transform. useWidth: true also takes the base\'s advance width.',
+    args: {
+      type: 'object',
+      properties: {
+        base: { type: 'string', description: 'The glyph to place, such as A or acutecomb' },
+        x: perMasterNumber,
+        y: perMasterNumber,
+        scale: { type: 'number', description: 'Uniform scale, default 1' },
+        transform: transformSchema,
+        useWidth: { type: 'boolean', description: 'Also set this layer\'s advance width to the base glyph\'s width in each master' },
+      },
+      required: ['base'],
+      additionalProperties: false,
+    },
+    effects: { structural: true },
+    masters: 'all',
+    strictMasters: true,
+    example: { base: 'acutecomb', x: 120, y: 0 },
+    run(layer, args, ctx) {
+      const font = ctx.env.font;
+      if (!font) ctx.fail('needs the font to check the base glyph; run it through an edit');
+      if (!font.glyphs[args.base]) ctx.fail(`no glyph ${args.base} to place. Create it first, or pick one of: ${Object.keys(font.glyphs).slice(0, 30).join(', ')}`);
+      if (args.base === layer.glyph || componentClosure(font, args.base).has(layer.glyph)) {
+        ctx.fail(`${args.base} contains ${layer.glyph} (directly or through its components), so placing it here would make a loop`);
+      }
+      if (!font.glyphs[args.base].layers[layer.masterId]) ctx.fail(`${args.base} has no layer in this master`);
+      let transform;
+      if (args.transform) transform = args.transform.slice(0, 6);
+      else {
+        const s = args.scale ?? 1;
+        const x = args.x === undefined ? 0 : valueFor(args.x, layer, ctx.env, 'x', ctx);
+        const y = args.y === undefined ? 0 : valueFor(args.y, layer, ctx.env, 'y', ctx);
+        transform = [s, 0, 0, s, x, y];
+      }
+      const comp = { id: newId(layer, 'c'), base: args.base, transform };
+      (layer.components ??= []).push(comp);
+      if (args.useWidth) layer.width = font.glyphs[args.base].layers[layer.masterId].width;
+      return { created: [comp.id] };
+    },
+  });
+
+  registry.define({
+    name: 'moveComponent',
+    namespace: 'component',
+    summary: 'Move a component by dx and dy.',
+    args: { type: 'object', properties: { id: { type: 'string' }, dx: { type: 'number' }, dy: { type: 'number' } }, required: ['id'], additionalProperties: false },
+    effects: {},
+    masters: 'local',
+    example: { id: 'c3', dx: 20, dy: 0 },
+    run(layer, { id, dx = 0, dy = 0 }, ctx) {
+      const c = mustComponent(layer, id, ctx);
+      c.transform[4] += dx;
+      c.transform[5] += dy;
+    },
+  });
+
+  registry.define({
+    name: 'setComponentTransform',
+    namespace: 'component',
+    summary: 'Set a component\'s whole transform [xScale, xyScale, yxScale, yScale, xOffset, yOffset].',
+    args: { type: 'object', properties: { id: { type: 'string' }, transform: transformSchema }, required: ['id', 'transform'], additionalProperties: false },
+    effects: { idempotent: true },
+    masters: 'local',
+    example: { id: 'c3', transform: [1, 0, 0, 1, 120, 0] },
+    run(layer, { id, transform }, ctx) {
+      mustComponent(layer, id, ctx).transform = transform.slice(0, 6);
+    },
+  });
+
+  registry.define({
+    name: 'removeComponent',
+    namespace: 'component',
+    summary: 'Remove a component.',
+    args: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'], additionalProperties: false },
+    effects: { structural: true, destructive: true },
+    masters: 'all',
+    strictMasters: true,
+    example: { id: 'c3' },
+    run(layer, { id }, ctx) {
+      mustComponent(layer, id, ctx);
+      layer.components = layer.components.filter((c) => c.id !== id);
+      if (!layer.components.length) delete layer.components;
+    },
+  });
+
+  registry.define({
+    name: 'decomposeComponents',
+    namespace: 'component',
+    summary: 'Turn components into ordinary paths (nested components included), all of them or the ids given.',
+    args: { type: 'object', properties: { ids: { type: 'array', items: { type: 'string' }, minItems: 1 } }, additionalProperties: false },
+    effects: { structural: true },
+    masters: 'all',
+    strictMasters: true,
+    example: { ids: ['c3'] },
+    run(layer, { ids }, ctx) {
+      const font = ctx.env.font;
+      if (!font) ctx.fail('needs the font to read the base glyphs; run it through an edit');
+      const all = layer.components ?? [];
+      if (ids) for (const id of ids) mustComponent(layer, id, ctx);
+      const chosen = all.filter((c) => !ids || ids.includes(c.id));
+      if (!chosen.length) { ctx.warn('noComponents', 'this layer has no components to decompose'); return { created: [] }; }
+      const created = [];
+      for (const comp of chosen) {
+        // A mirrored path (an odd number of mirroring transforms, nested ones included)
+        // runs the other way; turn it back.
+        for (const path of componentPaths({ ...layer, components: [comp] }, font)) {
+          let pts = path.points.map((p) => [p.x, p.y, p.kind === 'handle' ? 'o' : p.nodeType ?? 'corner']);
+          if (path.mirrored) pts = path.closed ? [pts[0], ...pts.slice(1).reverse()] : pts.reverse();
+          const spec = { closed: path.closed, points: pts };
+          const made = normalizeStart(makePath(layer, spec));
+          layer.paths.push(made);
+          created.push(made.id);
+        }
+      }
+      layer.components = all.filter((c) => !chosen.includes(c));
+      if (!layer.components.length) delete layer.components;
+      return { created };
+    },
+  });
+}

@@ -52,8 +52,10 @@ function neighbours() {
   const prev = names[(i - 1 + names.length) % names.length];
   const next = names[(i + 1) % names.length];
   const m = session.state.master;
-  if (prev !== session.state.glyph) out.push({ layer: session.font.glyphs[prev].layers[m], offset: -session.font.glyphs[prev].layers[m].width });
-  if (next !== session.state.glyph && next !== prev) out.push({ layer: session.font.glyphs[next].layers[m], offset: session.layer.width });
+  // Neighbours draw what they draw: treatments and components included.
+  const ink = (name) => session.live(session.font.glyphs[name].layers[m], m).layer;
+  if (prev !== session.state.glyph) out.push({ layer: ink(prev), offset: -session.font.glyphs[prev].layers[m].width });
+  if (next !== session.state.glyph && next !== prev) out.push({ layer: ink(next), offset: session.layer.width });
   return out;
 }
 
@@ -94,7 +96,9 @@ function draw() {
 
 function updateStatus() {
   const p = pointer ? `x ${Math.round(pointer.x)}  y ${Math.round(pointer.y)}` : '';
-  $('status').textContent = [statusMsg, p, `zoom ${Math.round(view.zoom * 100)}%`, `render ${frameMs.toFixed(1)} ms`, pool ? `${pool.size} workers` : 'no workers'].filter(Boolean).join('   ');
+  const el = $('status');
+  el.textContent = [statusMsg, p, `zoom ${Math.round(view.zoom * 100)}%`, `render ${frameMs.toFixed(1)} ms`, pool ? `${pool.size} workers` : 'no workers'].filter(Boolean).join('   ');
+  el.title = el.textContent;
 }
 
 function fit() {
@@ -158,11 +162,18 @@ function renderInfo() {
 
 function renderProposals() {
   const props = [...session.state.proposals.values()];
-  if (!props.length) {
+  const exportsHtml = [...session.state.exports.values()].map((p) => `
+    <div class="proposal">
+      <div class="why">${esc(p.why)}</div>
+      <div class="muted small">${p.id} · ${esc(p.summary.contents)} · ${p.summary.glyphs} glyphs, ${p.summary.masters.length} master(s)</div>
+      ${p.summary.notes.map((n) => `<div class="warn small">${esc(n)}</div>`).join('')}
+      <div class="actions"><button class="primary" data-accept-export="${p.id}">Accept and download</button><button data-reject="${p.id}">Reject</button></div>
+    </div>`).join('');
+  if (!props.length && !exportsHtml) {
     $('proposals').innerHTML = '<p class="muted">None open. Edits apply directly with undo; edits over 20 glyphs, or with --propose, wait here for Accept.</p>';
     return;
   }
-  $('proposals').innerHTML = props.map((p) => `
+  $('proposals').innerHTML = exportsHtml + props.map((p) => `
     <div class="proposal">
       <div class="why">${esc(p.why)}</div>
       <div class="muted small">${p.id} · ${Object.keys(p.after).join(', ')} · ${p.steps.length} step(s)</div>
@@ -170,6 +181,11 @@ function renderProposals() {
       <div class="actions"><button class="primary" data-accept="${p.id}">Accept</button><button data-reject="${p.id}">Reject</button></div>
     </div>`).join('');
   for (const b of $('proposals').querySelectorAll('[data-accept]')) b.onclick = () => { session.tools.commit(b.dataset.accept); };
+  // Accepting an export writes a file: the click is the person's own, so the download is allowed.
+  for (const b of $('proposals').querySelectorAll('[data-accept-export]')) b.onclick = async () => {
+    try { const r = await session.files.accept(b.dataset.acceptExport); statusMsg = `Exported ${r.exported}`; } catch (err) { statusMsg = err.message; }
+    updateStatus();
+  };
   for (const b of $('proposals').querySelectorAll('[data-reject]')) b.onclick = () => { session.tools.commit(b.dataset.reject, { reject: true }); };
 }
 
@@ -178,6 +194,7 @@ function renderLog() {
     if (e.tool === 'gesture') return `gesture "${e.label}": ${JSON.stringify(e.steps)}`;
     if (e.tool === 'edit') return `agent ${e.direct ? 'edit' : e.proposal}: ${JSON.stringify(e.steps)}`;
     if (e.tool === 'find') return `find ${e.handle} (${e.count}): ${e.selector}`;
+    if (e.tool === 'export') return `export ${e.format}${e.proposal ? ` proposed as ${e.proposal}` : ` written to ${e.fileName}`}`;
     return `${e.tool} ${e.proposal ?? ''} ${e.rejected ? 'rejected' : e.accepted ? 'accepted ' + e.accepted.join(',') : ''}`;
   });
   $('log').textContent = lines.join('\n');

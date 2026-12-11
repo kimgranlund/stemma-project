@@ -8,7 +8,7 @@
 //   runStepsOnFont(registry, font, masterId, steps, opts)        steps that may create, rename or delete glyphs
 
 import { checkCompatibility } from './checks.js';
-import { localId } from './model.js';
+import { localId, masterById } from './model.js';
 
 /** Strip full addresses down to local ids in the usual id-bearing arguments. */
 export function localizeArgs(args = {}) {
@@ -61,6 +61,8 @@ export function forAllMasters(registry, opName) {
         infos[mid] = r.info;
         warnings.push(...r.warnings.map((w) => ({ ...w, master: mid })));
       } catch (err) {
+        // A shape that cannot be drawn in one master is not drawn at all, so the masters stay compatible.
+        if (def.strictMasters) throw new Error(`${err.message} (in master ${env?.font ? masterById(env.font, mid)?.name ?? mid : mid})`);
         warnings.push({ code: 'skippedMaster', message: `${opName} did not run in ${mid}: ${err.message}`, ids: [], master: mid });
       }
     }

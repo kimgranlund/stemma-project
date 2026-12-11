@@ -134,9 +134,12 @@ export function ensureGlyphIds(font) {
  * opts.unknownWords: the session's unknown-word queue (queue.toJSON()); merged with vocab/unknown.json on disk
  * opts.unknownWordsBase: the queue as last read or saved (queue.base()), so counts already on disk aren't added twice
  * The result's unknownWords is the merged queue as written (pass it to queue.markSaved).
- * Returns { root, written: [path], unchanged, removed: [path], manifest }.
+ * opts.extraFiles: { path (relative to the project folder): text or bytes } written in the same journaled batch
+ *   (checkpoints, objects, proposals), so a crash never leaves a checkpoint without its objects
+ * opts.removeFiles: [path relative to the project folder] removed in the same batch (closed proposals)
+ * Returns { root, written: [path], unchanged, removed: [path], manifest, unknownWords }.
  */
-export async function saveProject(fs, font, { history = [], sessionId = null, unknownWords = null, unknownWordsBase = null, now = Date.now() } = {}) {
+export async function saveProject(fs, font, { history = [], sessionId = null, unknownWords = null, unknownWordsBase = null, now = Date.now(), extraFiles = null, removeFiles = null } = {}) {
   if (font.project?.readOnly) throw new Error('This project was made by a newer Stemma and is open read-only.');
   const existing = new Set(await fs.list());
   const root = font.project?.dir ?? `${safeName(font.familyName, 'Untitled')}.stemma`;
@@ -182,7 +185,7 @@ export async function saveProject(fs, font, { history = [], sessionId = null, un
     mergedWords = mergeQueues(disk, unknownWords, unknownWordsBase);
     if (mergedWords.words.length) files.set(qPath, json(mergedWords));
   }
-  if (!existing.has(join(root, '.gitignore'))) files.set(join(root, '.gitignore'), manifest.history.commit ? 'cache/\n' : 'cache/\nhistory/\nobjects/\n');
+  if (!existing.has(join(root, '.gitignore'))) files.set(join(root, '.gitignore'), manifest.history.commit ? 'cache/\n' : 'cache/\nhistory/\nobjects/\nproposals/\n');
 
   // History: one index line per change, full detail in the session file.
   const removals = [];
@@ -207,6 +210,8 @@ export async function saveProject(fs, font, { history = [], sessionId = null, un
       if (m && p.startsWith(root + '/') && now - Date.parse(m[1]) > keep * DAY && !files.has(p)) removals.push(p);
     }
   }
+  for (const [p, data] of Object.entries(extraFiles ?? {})) files.set(join(root, p), data);
+  for (const p of removeFiles ?? []) if (existing.has(join(root, p)) && !files.has(join(root, p))) removals.push(join(root, p));
   // Glyph files that are no longer in a UFO's contents.
   for (const p of existing) {
     if (p.startsWith(sourcesDir + '/') && /\.ufo\/glyphs\/[^/]+\.glif$/.test(p) && !files.has(p)) {

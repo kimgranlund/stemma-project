@@ -3,7 +3,7 @@
 // sets ($c1), open proposals ($p1), the undo history and a log of every step.
 //
 // Tools (the agent's surface; each has a CLI spelling in cli.js):
-//   context  find  inspect  measure  edit  apply  script  render  check  commit  history  describe
+//   context  find  inspect  measure  anatomy  edit  apply  script  render  check  commit  history  describe
 //
 // apply attaches an L2 treatment (inkTrap) as live data on each layer; the
 // canvas, render and check read the live outline (session.live). Treatments
@@ -14,15 +14,17 @@
 // more glyphs than the agent's reviewThreshold (20), uses an operation listed in
 // alwaysPropose, or the caller asks to propose. A proposal shows on the canvas
 // as a ghost until commit accepts it. Committed coordinates are rounded to the
-// font's rounding grid when rounding is on.
+// font's rounding grid when rounding is on; only points the edit moved or added
+// are rounded, so off-grid points it did not touch stay where they were.
 // Canvas drags go through the same operations via preview() and commitSteps().
 
 import { registry } from '../ops/index.js';
 import { runStepsOnGlyph, runStepsOnFont, localizeArgs } from '../core/compose.js';
-import { parseAddress, masterById, findPoint, settingsOf, roundChangedLayers, layerMetrics } from '../core/model.js';
+import { parseAddress, masterById, findPoint, settingsOf, roundChangedLayers, layerMetrics, componentPaths } from '../core/model.js';
 import { checkGlyph } from '../core/checks.js';
 import { find as findSync, parseSelector, selectorOptions } from '../select/selector.js';
 import { measureLayer, measures } from '../measure/index.js';
+import { anatomyOf } from '../measure/anatomy.js';
 import { layerToSVG } from '../core/svgpath.js';
 import { vocab } from '../vocab/index.js';
 import { createWordQueue } from '../vocab/queue.js';
@@ -30,6 +32,8 @@ import { findInPool } from '../workers/jobs.js';
 import { validate } from '../core/schema.js';
 import { inkOutline } from '../pathops/index.js';
 import { treatments, liveLayer, treatmentEnv, treatmentDefaults, targetId } from '../treatments/index.js';
+import { compileSkeleton, SKELETONS } from '../draw/index.js';
+import { glyphNameFor, codePointForName } from '../core/unicode.js';
 
 export function createSession({ font, pool = null, glyph, master, unknownWords = null } = {}) {
   const s = {
@@ -41,6 +45,7 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
     agentSelection: false,
     sets: new Map(),
     proposals: new Map(),
+    exports: new Map(), // export proposals ($p ids too): files the person accepts; see src/store/files.js
     undoStack: [],
     redoStack: [],
     log: [],
@@ -178,13 +183,17 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
         glyph: s.glyph,
         unicodes: (currentGlyph().unicodes ?? []).map((u) => `U+${u.toString(16).toUpperCase().padStart(4, '0')}`),
         metrics: Object.fromEntries(Object.entries(currentGlyph().layers).map(([mid, layer]) => {
-          const mm = layerMetrics(layer);
+          const mm = layerMetrics(layer, s.font);
           return [masterName(mid), { width: mm.width, left: round(mm.left), right: round(mm.right) }];
         })),
+        components: (currentGlyph().layers[s.master].components ?? []).map((c) => ({ id: c.id, base: c.base, transform: c.transform })),
         master: masterName(s.master),
         selection: [...s.selection],
         sets: Object.fromEntries([...s.sets].map(([k, v]) => [k, v.count])),
-        proposals: [...s.proposals.values()].map((p) => ({ id: p.id, why: p.why, glyphs: Object.keys(p.after) })),
+        proposals: [
+          ...[...s.proposals.values()].map((p) => ({ id: p.id, why: p.why, glyphs: Object.keys(p.after) })),
+          ...[...s.exports.values()].map((p) => ({ id: p.id, why: p.why, export: p.format })),
+        ],
         canUndo: s.undoStack.length > 0,
       };
     },
@@ -233,6 +242,32 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
     },
 
     /**
+     * Counters and stems of a glyph in every master, found from its geometry (L1, read-only).
+     * Sides and paths come back as stable addresses. horizontal: true also returns horizontal
+     * pairs such as crossbars. Overlapping strokes are read as drawn, not merged.
+     */
+    anatomy(glyphName = s.glyph, { horizontal = false } = {}) {
+      const g = s.font.glyphs[glyphName];
+      if (!g) throw new Error(`No glyph ${glyphName}`);
+      const perMaster = {};
+      for (const [mid, layer] of Object.entries(g.layers)) {
+        const mname = masterName(mid);
+        const at = (path, id) => `${g.name}/${mname}/${path}${id ? `/${id}` : ''}`;
+        const italicAngle = masterById(s.font, mid)?.metrics?.italicAngle ?? 0;
+        const a = anatomyOf(layer, { upm: s.font.unitsPerEm ?? 1000, italicAngle, horizontal });
+        perMaster[mname] = {
+          counters: a.counters.found.map((c) => ({ path: at(c.path), enclosing: at(c.enclosing), area: round(c.area) })),
+          stems: a.stems.map((st) => ({
+            direction: st.direction, width: round(st.width), overlap: round(st.overlap), pieces: st.pieces,
+            sides: [st.a, st.b].map((sd) => [at(sd.path, sd.from), at(sd.path, sd.to)]),
+          })),
+          reports: a.counters.reports.map((r) => ({ path: at(r.path), reason: r.reason })),
+        };
+      }
+      return { glyph: g.name, unit: 'fontUnit', perMaster };
+    },
+
+    /**
      * A list of L0 steps on ids. Applies directly as one undo step when it touches
      * reviewThreshold glyphs or fewer; otherwise, or with propose: true, it returns a
      * proposal and nothing changes until commit.
@@ -255,6 +290,8 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
       const proposal = {
         id, why: why || describeSteps(steps), steps: normalized, master: m, allMasters, defaultGlyph,
         hasFontOps: normalized.some((st) => registry.get(st.op).scope === 'font'),
+        // A restore puts back stored coordinates as they were: rounding would change them.
+        exact: normalized.every((st) => st.op === 'restoreGlyphs'),
         before, after, order: Object.keys(r.font.glyphs), created: r.created, renamed: r.renamed,
         warnings: summarizeWarnings(warnings), fontRev: s.font.rev,
       };
@@ -369,6 +406,45 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
       return { ...summary, ...r, replaced, warnings: r.warnings.filter((w) => !w.startsWith('treatmentReplaced')) };
     },
 
+    /**
+     * Draw a letter from a skeleton and the font's own measurements, in every master,
+     * as one edit (one undo step). target: a character ("K") or a glyph name. With no
+     * skeleton the built-in one for that letter is used. A glyph that already has an
+     * outline is drawn over only with replace: true.
+     */
+    draw(target, { skeleton, replace = false, why, propose = false } = {}) {
+      if (!target) return { skeletons: Object.keys(SKELETONS), note: 'draw <letter> uses one of these, or pass your own skeleton' };
+      const chars = [...String(target)];
+      const name = chars.length === 1 ? glyphNameFor(chars[0].codePointAt(0)) : String(target);
+      if (typeof skeleton === 'string') {
+        try { skeleton = JSON.parse(skeleton); } catch (err) { throw new Error(`draw: the skeleton is not valid JSON: ${err.message}`); }
+      }
+      const sk = skeleton ?? SKELETONS[name];
+      if (!sk) throw new Error(`draw: there is no built-in skeleton for ${name}. Built in: ${Object.keys(SKELETONS).join(' ')}. Pass one as skeleton: { case: "upper", width: 0.7, sides: ["straight", "round"], strokes: [{ points: [["stem/2", 0], ["stem/2", "H"]], width: "stem", cap: "horizontal" }] } (expressions use W, H, stem, roundStem, thin, diag, os, xh, cap, asc).`);
+      const steps = [];
+      const g = s.font.glyphs[name];
+      if (!g) {
+        const cp = chars.length === 1 ? chars[0].codePointAt(0) : codePointForName(name);
+        steps.push({ op: 'createGlyph', args: { name, ...(cp != null ? { unicodes: [cp] } : {}) } });
+      } else {
+        const ink = Object.values(g.layers).some((l) => l.paths.length || l.components?.length);
+        if (ink && !replace) throw new Error(`draw: ${name} already has an outline. Draw over it with replace: true (CLI: draw ${target} --replace), or edit it instead.`);
+        const first = g.layers[s.master] ?? Object.values(g.layers)[0];
+        for (const p of first.paths) steps.push({ op: 'deletePath', glyph: name, args: { path: p.id }, allMasters: true });
+        for (const c of first.components ?? []) steps.push({ op: 'removeComponent', glyph: name, args: { id: c.id } });
+      }
+      // Measure the font without the glyph being drawn, so a redrawn H does not measure its old self.
+      const { [name]: _self, ...others } = s.font.glyphs;
+      const font = { ...s.font, glyphs: others };
+      const compiled = compileSkeleton(font, sk, { glyph: name });
+      steps.push(...compiled.steps);
+      const list = (k) => s.font.masters.map((m) => compiled.report[m.name][k]).join('/');
+      const label = why ?? `Draw ${name} from ${skeleton ? 'a given' : 'its'} skeleton: stem ${list('stem')}, diagonal ${list('diagonal')}, thin ${list('thin')}`;
+      const r = tools.edit(steps, { why: label, glyph: name, propose });
+      s.log.push({ tool: 'draw', glyph: name, skeleton: skeleton ? 'given' : 'built-in' });
+      return { ...r, glyph: name, skeleton: skeleton ? 'given' : 'built-in', measurements: compiled.report, measuredOn: compiled.from, assumed: compiled.assumed };
+    },
+
     /** Code mode runs in a fresh worker; not in this prototype yet. */
     script() {
       throw new Error('script: code mode is not implemented in this prototype yet.');
@@ -379,7 +455,7 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
       const p = typeof ref === 'string' && s.proposals.get(ref);
       const g = p ? Object.values(p.after).find(Boolean) ?? currentGlyph() : currentGlyph();
       const m = masterById(s.font, s.master);
-      return layerToSVG(liveOf(g.layers[s.master], s.master).layer, { metrics: m.metrics });
+      return layerToSVG(inkOf(g.layers[s.master], s.master).layer, { metrics: m.metrics });
     },
 
     /** Checks on the current glyph or a proposal. Read-only. */
@@ -396,6 +472,13 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
 
     /** Accept a proposal (whole or by glyph), or reject it. Changes the font. */
     commit(id, { reject = false, glyphs, exceptGlyphs } = {}) {
+      if (id && s.exports.has(id)) {
+        if (!reject) throw new Error(`${id} is an export. The person accepts it with the Accept button or the command "accept ${id}"; commit cannot write files.`);
+        s.exports.delete(id);
+        s.log.push({ tool: 'commit', proposal: id, rejected: true });
+        emit('commit');
+        return { rejected: id };
+      }
       const p = s.proposals.get(id ?? [...s.proposals.keys()].pop());
       if (!p) throw new Error(`No open proposal ${id ?? ''}`.trim());
       s.proposals.delete(p.id);
@@ -423,11 +506,13 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
       }
       const entry = { label: p.why, glyphs: {} };
       const changes = {};
+      // A renamed glyph is rounded against the glyph it was before the rename.
+      const renamedFrom = Object.fromEntries(Object.entries(p.renamed ?? {}).map(([from, to]) => [to, from]));
       for (const name of names) {
         const now = s.font.glyphs[name];
         let next = name in after ? after[name] : now;
         if (next === now) continue;
-        if (next) next = finish(now, next);
+        if (next && !p.exact) next = finish(now ?? s.font.glyphs[renamedFrom[name]], next);
         entry.glyphs[name] = { before: now, after: next };
         changes[name] = next;
       }
@@ -471,6 +556,28 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
       return { undo: s.undoStack.map((e) => e.label), redo: s.redoStack.map((e) => e.label) };
     },
 
+    /**
+     * The project's files, through the files service the page or a test attached:
+     * { action: save | list | open | export | checkpoint | checkpoints | restore, ... }.
+     * An export from here is always a proposal; only the person accepts it.
+     */
+    async project({ action, project, discard, format = 'zip', name, why } = {}) {
+      const f = api.files;
+      if (!f) throw new Error('project: no project store is attached to this session.');
+      // Dropping unsaved changes cannot be undone, so it is the person's step, like accepting an export.
+      if (discard) throw new Error(`project: the agent cannot drop unsaved changes. Save first (action save), or ask the person to run "open ${project ?? 'NAME'} --discard".`);
+      switch (action) {
+        case 'save': return f.save();
+        case 'list': return f.list();
+        case 'open': return f.open({ project });
+        case 'export': return f.export({ format, propose: true });
+        case 'checkpoint': return f.checkpoint({ name, why });
+        case 'checkpoints': return f.checkpoints();
+        case 'restore': return f.restore({ checkpoint: name });
+        default: throw new Error(`project: action is save, list, open, export, checkpoint, checkpoints or restore, not ${action}`);
+      }
+    },
+
     /** Operations, vocabulary terms and the glossary. Read-only. */
     describe(name) {
       if (!name) return { operations: registry.list().map((o) => `${o.namespace}.${o.name}: ${o.summary}`), tools: Object.keys(tools) };
@@ -496,6 +603,13 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
   /** The live outline of a layer: its treatments applied. Cached per layer. */
   function liveOf(layer, masterId = s.master) {
     return liveLayer(layer, treatmentEnv(s.font, masterId));
+  }
+
+  /** What a layer draws: its live outline plus its components, flattened (ids prefixed c3:...). */
+  function inkOf(layer, masterId = s.master) {
+    const live = liveOf(layer, masterId);
+    if (!layer.components?.length) return live;
+    return { ...live, layer: { ...live.layer, paths: [...live.layer.paths, ...componentPaths(layer, s.font)] } };
   }
 
   function bakeEnv() {
@@ -561,7 +675,7 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
     /** Run steps from the canvas as one undo step (a gesture). Same operations, same log. */
     commitSteps(steps, label, { allMasters = s.allMasters || undefined } = {}) {
       const g = currentGlyph();
-      const r = runStepsOnGlyph(registry, g, s.master, steps, { allMasters });
+      const r = runStepsOnGlyph(registry, g, s.master, steps, { allMasters, env: { font: s.font } });
       const next = finish(g, r.glyph);
       s.preview = null;
       replaceGlyph(s.glyph, next);
@@ -585,7 +699,7 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
     setAllMasters(on) { s.allMasters = !!on; emit('mode'); },
   };
 
-  return {
+  const api = {
     state: s,
     tools,
     canvas,
@@ -595,7 +709,7 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
     get glyph() { return s.preview?.data ?? currentGlyph(); },
     get layer() { return (s.preview?.data ?? currentGlyph()).layers[s.master]; },
     /** The live outline (treatments applied) of a layer, the current one by default. */
-    live(layer = (s.preview?.data ?? currentGlyph()).layers[s.master], masterId = s.master) { return liveOf(layer, masterId); },
+    live(layer = (s.preview?.data ?? currentGlyph()).layers[s.master], masterId = s.master) { return inkOf(layer, masterId); },
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     /** Replace the font with one opened from a file. Clears undo, proposals, sets and selection; the unknown-word queue becomes the project's. */
     loadFont(font, { glyph, unknownWords = null } = {}) {
@@ -603,7 +717,7 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
       s.words = createWordQueue(unknownWords, { vocab });
       s.glyph = glyph && font.glyphs[glyph] ? glyph : Object.keys(font.glyphs)[0];
       s.master = font.masters[0].id;
-      s.selection.clear(); s.sets.clear(); s.proposals.clear();
+      s.selection.clear(); s.sets.clear(); s.proposals.clear(); s.exports.clear();
       s.undoStack = []; s.redoStack = []; s.preview = null; s.highlight = null;
       s.allMasters = settingsOf(font).font.moveInAllMasters;
       s.log.push({ tool: 'open', font: font.familyName });
@@ -611,9 +725,22 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
     },
     /** The unknown-word queue (src/vocab/queue.js): note(request), add(word), open(), toJSON(). */
     get words() { return s.words; },
+    /** Hold an export for the person to accept; returns its $p id (shared with edit proposals). */
+    holdExport(data) {
+      const id = `$p${++proposalCounter}`;
+      s.exports.set(id, { id, kind: 'export', ...data });
+      s.log.push({ tool: 'export', proposal: id, format: data.format });
+      emit('proposal');
+      return id;
+    },
+    /** Tell listeners something changed outside the tools (an export was written). */
+    notify(why) { emit(why); },
+    /** The files service (save, open, export), attached by the page or a test. */
+    files: null,
     /** Record where the font is saved (project id and folder) without touching history. */
     setProject(project) { s.font = { ...s.font, project }; },
   };
+  return api;
 }
 
 function fmtLength(v) {

@@ -11,9 +11,9 @@
 The work lands in four PRs, each usable on its own and each with eval cases that check geometry.
 
 1. **Glyphs and metrics** (built). Create, delete and rename glyphs and set their unicodes, in every master at once. Set the advance width and the sidebearings. The kernel learns font-level operations, and one edit can create a glyph and draw in it.
-2. **Shapes and strokes.** Rectangle, ellipse, and a stroke: a skeleton of lines and curves expanded to a weight, with caps and joins. Numbers can be given per master, so one call draws compatible outlines in every master.
-3. **Components.** A glyph placed in another by reference, with a transform: add, move, remove and decompose. Read from and written to UFO as `<component>`.
-4. **Draw letter.** `draw K` measures the font (stems, thin strokes, diagonals, x-height, cap height, overshoot, sidebearings), fills a letter skeleton with those numbers and compiles it to L0 steps in every master. A starter set of letters ships; the agent can pass its own skeleton for any other letter.
+2. **Shapes and strokes** (built). Rectangle, ellipse, and a stroke: a skeleton of lines and curves expanded to a weight, with caps and joins. Numbers can be given per master, so one call draws compatible outlines in every master.
+3. **Components** (built). A glyph placed in another by reference, with a transform: add, move, remove and decompose. Read from and written to UFO as `<component>`.
+4. **Draw letter** (built). `draw K` measures the font (stems, thin strokes, diagonals, x-height, cap height, overshoot, sidebearings), fills a letter skeleton with those numbers and compiles it to L0 steps in every master. A starter set of letters ships; the agent can pass its own skeleton for any other letter.
 
 ## Glyph and metrics operations
 
@@ -47,7 +47,8 @@ Shapes are structural, so they run in every master, as the settled decision says
 
 - **Caps:** `butt` (square to the stroke), `square`, `round`, and `horizontal` or `vertical`, which cut the end along y or x at the end point. A diagonal that ends on the baseline uses `horizontal`, so it sits on the baseline instead of poking through it.
 - **Joins:** `miter`, `bevel` or `round`. Where a miter would run past 4 widths it becomes a bevel. That choice is made once, in the master being edited, and used in every master, so the masters keep the same structure.
-- **Curves** are offset by moving each control-polygon leg out by the local half-width and intersecting the legs (Tiller and Hanson's method). A width per node gives contrast: an O with thin tops and thick sides is one closed stroke.
+- **Curves** keep their offset ends exact and their tangent directions; the two handle lengths are solved so the curve's midpoint lands on the exact offset of the skeleton's midpoint. A circle of radius 200 stroked 20, 80 or 160 units wide stays within 0.1 unit of the true offset. Where that solve has no good answer, each control-polygon leg is offset and its neighbours intersected (Tiller and Hanson's method). A width per node gives contrast: an O with thin tops and thick sides is one closed stroke.
+- **All or nothing.** A shape that cannot be drawn in one master (a width given for Light only) is drawn in none, and the error names the master.
 - Strokes overlap where they meet, as drawn strokes do in Glyphs. Removing overlap stays a separate step that always proposes first.
 
 ## Components
@@ -56,7 +57,7 @@ A component is stored on the layer as `{ id, base, transform }`, with the transf
 
 | Operation | Arguments | Masters |
 | --- | --- | --- |
-| addComponent | base, x, y, scale or transform | all |
+| addComponent | base, x, y, scale or transform, useWidth | all |
 | moveComponent | id, dx, dy | local |
 | setComponentTransform | id, transform | local |
 | removeComponent | id | all |
@@ -65,6 +66,8 @@ A component is stored on the layer as `{ id, base, transform }`, with the transf
 - Operations get the font through their context, so `addComponent` refuses a base that does not exist or that would make a loop (a glyph that ends up containing itself).
 - Deleting a glyph that other glyphs use as a component is refused, and the error names those glyphs and says to decompose first. Renaming one updates every component that uses it.
 - The canvas fills components as part of the glyph's ink, under the editable paths; they are not editable as points. Compatibility checks add components: same count and the same bases in every master.
+- `useWidth: true` sets the layer's advance width to the base's, master by master, so a glyph built from n and an accent spaces like n.
+- Adding, removing and decomposing components are all or nothing across masters, like shapes.
 - UFO: `<component>` elements are read into the model and written back with their `identifier`, in place of being kept as raw XML. Anchors stay as they are (kept, not edited); placing marks by anchor is a later step.
 
 ## Draw letter
@@ -72,9 +75,15 @@ A component is stored on the layer as `{ id, base, transform }`, with the transf
 `draw` is a session tool (L3 and L4) like `apply`: it changes nothing itself and emits one edit of L0 steps, so it lands as one undo step labelled with the numbers it used.
 
 1. **Measure the font, per master** (L1). Rays across the ink, counting overlaps by nonzero winding, give: the stem (a horizontal ray through n, l, i, H or I), the round stem and the thin stroke (rays through the middle of o or O), the diagonal (two rays through v or V, turned into a width square to the stroke), the overshoot (how far o or O goes past the baseline and x-height) and the sidebearings of straight, round and diagonal sides (n, o, v). Heights come from the master's metrics. Anything the font cannot show falls back to a ratio of the em and is reported as assumed.
-2. **Fill the skeleton.** A skeleton is data: strokes whose points are small arithmetic expressions in `W` (body width), `H` (cap height or x-height), `stem`, `thin`, `diag`, `os`, `xh`, `cap` and `asc`. `W` is the letter's width ratio times `H`, times the font's own width factor from n. Expressions are parsed, never run as code.
+2. **Fill the skeleton.** A skeleton is data: strokes whose points are small arithmetic expressions in `W` (body width), `H` (cap height or x-height), `stem`, `roundStem`, `thin`, `diag`, `os`, `xh`, `cap` and `asc`. `W` is the letter's width ratio times `H`, times the font's own width factor from n. Expressions are parsed, never run as code.
 3. **Compile to L0 steps.** `createGlyph` (unless the glyph exists and `replace` is set), one `addStroke` or `addEllipse` per stroke with one value per master, then `setSidebearings` per master from the kinds of side the skeleton names.
 4. **Report** the measurements used, which were assumed, and the undo label.
+
+The font is measured without the glyph being drawn, so redrawing o with `--replace` measures the font's other letters, not the old o. A glyph that already has an outline or components is drawn over only with `replace`; the edit then removes them first, in the same undo step.
+
+Evals grade a drawn letter by its ink. `inkRuns` (L1) casts a horizontal or vertical line through the layer and returns the runs of ink by nonzero winding, so the stems of K read as 40 and 110 units in Light and Bold whatever calls drew them.
+
+As built, a drawn letter is a starting point. Its joins are plain overlaps, and its curves are the skeleton's, with no optical corrections such as thinning a stem where an arch leaves it.
 
 The starter set is H I L T E F K V A X Y Z N O and l i v x z k o n h. For any other letter the agent writes a skeleton in the same format and passes it to `draw`. CLI: `draw K`, `draw K --replace`, `draw Q --skeleton '{...}'`.
 
@@ -83,6 +92,15 @@ The starter set is H I L T E F K V A X Y Z N O and l i v x z k o n h. For any ot
 - **The plan (11 December 2026).** Kim approved building glyph creation in this order: glyph operations, metrics, shapes and strokes, components, then a draw-letter tool that reads the font's own measurements and works across masters.
 - **Font operations share the one registry (11 December 2026).** They are declared like layer operations, with `scope: 'font'`, so `describe`, the CLI, the model's `edit` tool and the vocabulary check see them with no extra code.
 - **A step with no glyph runs on the glyph its edit created (11 December 2026)**, so one edit can create a glyph and draw in it.
+- **A component takes its base's width only when asked (11 December 2026)**, with `useWidth: true`. Glyphs' automatic alignment of the first component could not be checked from the build session, so Stemma does not copy it silently.
+- **`draw` is a session tool, not an operation (11 December 2026).** It plans and measures, then runs ordinary L0 steps as one edit, so the canvas, the CLI and the model see the same steps and undo restores everything at once.
+- **Skeletons are data, and their arithmetic is parsed, never run (11 December 2026).** The agent can pass a skeleton for any letter without being able to run code.
+- **A path is a counter only when all of it lies inside another (11 December 2026).** Strokes overlap where they meet, so a K's leg starts inside its arm; reading that as a counter flagged a wrong direction on every overlapping stroke.
+- **Decomposing a mirrored component reverses its paths (11 December 2026)**, keeping each start node, so outer contours stay counter-clockwise. Component offsets are rounded on commit by the same rule as points.
+- **A letter's width comes from n or H only (11 December 2026).** The width factor was read from the first stem letter found, so with l or i drawn and n being redrawn, a new n came out as narrow as a stem. It is now read from n, h or u (H or N for capitals), else borrowed from the other case and reported. Found in review of PR 17.
+- **Mirroring is judged on the composed transform (11 December 2026).** A component path is reversed on decompose when an odd number of the transforms that place it mirror it, so a mirrored component nested in an unmirrored one comes out counter-clockwise, and two mirrors cancel.
+- **Names outside ASCII and Latin-1 are `uniXXXX` (11 December 2026).** `createGlyph` with ń names the glyph `uni0144`, not `nacute`, because the name table covers only what was checked against AGLFN. Pass `name` to choose another.
+- **Shapes are all or nothing across masters (11 December 2026).** Other structural operations skip a master where they fail, with a warning; a shape that skipped a master would leave the masters incompatible, so it fails instead.
 
 ## Open questions for Kim
 

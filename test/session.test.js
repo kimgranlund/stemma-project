@@ -154,3 +154,77 @@ test('rounding snaps to the font grid', () => {
   s.tools.edit([{ op: 'nudge', args: { ids: ['n2'], dx: 4, dy: 0 } }]);
   assert.equal(s.font.glyphs.n.layers['m-light'].paths[0].points.find((p) => p.id === 'n2').x, 80);
 });
+
+// ---- rounding moves only what the edit moved (an imported glyph keeps its off-grid points)
+
+/** The sample font with every point of n shifted off the grid by .37 in both axes, and a fractional width. */
+function offGridFont() {
+  const font = createSampleFont();
+  for (const layer of Object.values(font.glyphs.n.layers)) {
+    for (const p of layer.paths[0].points) { p.x += 0.37; p.y += 0.37; }
+    layer.width = 560.5;
+  }
+  return font;
+}
+const ptOf = (s, id, mid = 'm-light', g = 'n') => s.font.glyphs[g].layers[mid].paths[0].points.find((p) => p.id === id);
+
+test('rounding on commit leaves off-grid points the edit did not move', () => {
+  const s = createSession({ font: offGridFont(), glyph: 'n' });
+  s.tools.edit([{ op: 'nudge', args: { ids: ['n3'], dx: 2.6, dy: 0 } }]);
+  assert.deepEqual([ptOf(s, 'n3').x, ptOf(s, 'n3').y], [123, 0], 'the nudged node moved by a fraction, so it snaps');
+  assert.deepEqual([ptOf(s, 'n2').x, ptOf(s, 'n2').y], [80.37, 0.37], 'an untouched node keeps its offset');
+  assert.equal(ptOf(s, 'h5').x, 150.37);
+  assert.equal(s.font.glyphs.n.layers['m-light'].width, 560.5, 'the width the edit did not change is kept');
+});
+
+test('a move by whole units keeps an off-grid point off the grid', () => {
+  const s = createSession({ font: offGridFont(), glyph: 'n' });
+  s.canvas.commitSteps([{ op: 'nudge', args: { ids: ['n3'], dx: 1, dy: 0 } }], 'Nudge');
+  assert.equal(ptOf(s, 'n3').x, 121.37);
+  assert.equal(ptOf(s, 'n2').x, 80.37);
+});
+
+test('a new node is rounded, and its neighbours stay', () => {
+  const s = createSession({ font: offGridFont(), glyph: 'n' });
+  const ids = new Set(s.font.glyphs.n.layers['m-light'].paths[0].points.map((p) => p.id));
+  s.tools.edit([{ op: 'insertNode', args: { segment: 's7', at: { arc: 0.5 } } }]);
+  const pts = s.font.glyphs.n.layers['m-light'].paths[0].points;
+  const added = pts.filter((p) => !ids.has(p.id));
+  assert.ok(added.length > 0);
+  for (const p of added) assert.ok(Number.isInteger(p.x) && Number.isInteger(p.y), `${p.id} at ${p.x},${p.y}`);
+  assert.equal(ptOf(s, 'n2').x, 80.37);
+});
+
+test('setting the left sidebearing shifts an off-grid outline without reshaping it', () => {
+  const s = createSession({ font: offGridFont(), glyph: 'n' });
+  s.tools.edit([{ op: 'setSidebearings', args: { left: 60 } }]);
+  const xs = s.font.glyphs.n.layers['m-light'].paths[0].points.map((p) => p.x);
+  for (const x of xs) assert.ok(Math.abs((x % 1) - 0.37) < 1e-9, `x ${x} lost its .37`);
+});
+
+test('a renamed glyph is rounded against itself before the rename', () => {
+  const s = createSession({ font: offGridFont(), glyph: 'n' });
+  s.tools.edit([{ op: 'renameGlyph', args: { name: 'n', to: 'n.alt' } }]);
+  assert.equal(ptOf(s, 'n2', 'm-light', 'n.alt').x, 80.37);
+  assert.equal(s.font.glyphs['n.alt'].layers['m-light'].width, 560.5);
+});
+
+test('an accepted proposal rounds only what it moved, after a rebase too', () => {
+  const s = createSession({ font: offGridFont(), glyph: 'n' });
+  const r = s.tools.edit([{ op: 'nudge', args: { ids: ['n3'], dx: 0.4, dy: 0 } }], { propose: true, why: 'Nudge' });
+  s.canvas.commitSteps([{ op: 'nudge', args: { ids: ['n7'], dx: 0.5, dy: 0 } }], 'Nudge');
+  s.tools.commit(r.proposal);
+  assert.equal(ptOf(s, 'n3').x, 121);
+  assert.equal(ptOf(s, 'n7').x, 281, 'the gesture snapped its own point');
+  assert.equal(ptOf(s, 'n2').x, 80.37);
+});
+
+test('an all-masters gesture leaves off-grid points alone in every master', () => {
+  const s = createSession({ font: offGridFont(), glyph: 'n' });
+  s.canvas.setAllMasters(true);
+  s.canvas.commitSteps([{ op: 'moveNodes', args: { ids: ['n3'], dx: 0.5, dy: 0 } }], 'Move');
+  for (const mid of ['m-light', 'm-bold']) {
+    assert.ok(Number.isInteger(ptOf(s, 'n3', mid).x), mid);
+    assert.equal(ptOf(s, 'n2', mid).x % 1 > 0.36, true, mid);
+  }
+});
