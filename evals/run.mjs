@@ -126,12 +126,15 @@ function assertOne(a, ctx) {
     return null;
   }
   if ('metrics' in a) {
-    // { metrics: 'K/Light', width, left, right }: advance width and sidebearings of one layer
+    // { metrics: 'K/Light', width, left, right, xMin, yMin, xMax, yMax }: advance width, sidebearings and bounds of one layer
     const { layer } = locate(font, a.metrics + '/');
-    const m = layerMetrics(layer);
+    const m = layerMetrics(layer, font);
     for (const k of ['width', 'left', 'right']) {
       if (!(k in a)) continue;
       if (a[k] === null ? m[k] !== null : !(m[k] !== null && close(m[k], a[k], tol))) return `${a.metrics} ${k} is ${m[k]}, expected ${a[k]}`;
+    }
+    for (const k of ['xMin', 'yMin', 'xMax', 'yMax']) {
+      if (k in a && !(m.bounds && close(m.bounds[k], a[k], tol))) return `${a.metrics} ${k} is ${m.bounds?.[k]}, expected ${a[k]}`;
     }
     return null;
   }
