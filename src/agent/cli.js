@@ -9,8 +9,11 @@
 //   accept            reject            accept $p2 --glyphs n,o
 //   masters all       masters current   (gestures move every master, or only the current one)
 //   undo  redo  history  status  check  help [name]  define <word>  select <selector>
+//   apply inkTrap $c1 --depth 0.5stem --shape round      apply inkTrap 'all / all >> corner[concave][sharp]'
+//   apply inkTrap $c1 depth=30 aperture=20 --bake --propose
 
 import { registry } from '../ops/index.js';
+import { vocab } from '../vocab/index.js';
 
 function coerce(v) {
   if (v === 'true') return true;
@@ -42,6 +45,37 @@ export function parseArgs(op, tokens) {
 
 function tokenize(s) {
   return s.match(/"[^"]*"|'[^']*'|\S+/g)?.map((t) => t.replace(/^["']|["']$/g, '')) ?? [];
+}
+
+const APPLY_OPTIONS = new Set(['mode', 'why', 'masters']);
+
+/** "inkTrap $c1 --depth 0.5stem --bake" -> [treatment, target, params, options] */
+export function parseApply(rest) {
+  const toks = tokenize(rest);
+  if (!toks.length) throw new Error("apply: name a treatment, such as apply inkTrap $c1 --depth 0.5stem");
+  // The treatment may be several words ("ink traps"): take the longest run of leading words the lexicon knows.
+  let take = 1;
+  for (let k = Math.min(4, toks.length); k > 1; k--) {
+    if (toks.slice(0, k).some((t) => t.startsWith('-') || t.startsWith('$') || t.includes('='))) continue;
+    if (vocab.resolve(toks.slice(0, k).join(' '))) { take = k; break; }
+  }
+  const treatment = toks.splice(0, take).join(' ');
+  const params = {}, options = {}, target = [];
+  for (let i = 0; i < toks.length; i++) {
+    const tok = toks[i];
+    let key, value;
+    if (tok.startsWith('--')) {
+      key = tok.slice(2);
+      if (key === 'bake' || key === 'live') { options.mode = key; continue; }
+      if (key === 'propose') { options.propose = true; continue; }
+      value = toks[++i];
+    } else if (/^\w+=/.test(tok)) {
+      [key, value] = [tok.slice(0, tok.indexOf('=')), tok.slice(tok.indexOf('=') + 1)];
+    } else { target.push(tok); continue; }
+    if (value === undefined) throw new Error(`apply: --${key} needs a value`);
+    (APPLY_OPTIONS.has(key) ? options : params)[key] = coerce(value);
+  }
+  return [treatment, target.length ? target.join(' ') : undefined, params, options];
 }
 
 /** Run one command line against a session. Returns a result object. */
@@ -114,7 +148,7 @@ export async function runCommand(session, line) {
     case 'define':
       return t.describe(rest);
     case 'apply':
-      return t.apply(tokenize(rest)[0]);
+      return t.apply(...parseApply(rest));
     default:
       throw new Error(`Unknown command "${cmd}". Commands: status, find, select, inspect, measure, edit, propose, masters, accept, reject, undo, redo, history, check, render, help, define, apply.`);
   }

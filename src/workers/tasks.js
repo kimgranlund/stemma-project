@@ -5,6 +5,7 @@ import { decodeLayer } from './snapshot.js';
 import { selectInLayer } from '../select/selector.js';
 import { measureLayer } from '../measure/index.js';
 import { checkLayer } from '../core/checks.js';
+import { inkOutline } from '../pathops/index.js';
 
 export function handleTask(task) {
   switch (task.type) {
@@ -20,6 +21,15 @@ export function handleTask(task) {
       });
     case 'check':
       return task.layers.map((rec) => ({ glyph: rec.glyph, master: rec.master, warnings: checkLayer(decodeLayer(rec)) }));
+    case 'inkOutline':
+      // The union of each layer's paths. Returns the junction corners and their
+      // source segments, not the outline itself; the main thread recomputes the
+      // outline of a glyph it needs (cached per layer).
+      return task.layers.map((rec) => {
+        const r = inkOutline(decodeLayer(rec));
+        const junctions = [...r.source].filter(([, s]) => s.junction).map(([id, s]) => ({ id, ...s.junction }));
+        return { glyph: rec.glyph, master: rec.master, changed: r.changed, paths: r.layer.paths.length, junctions };
+      });
     default:
       throw new Error(`Unknown worker task ${task.type}`);
   }

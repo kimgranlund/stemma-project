@@ -4,7 +4,8 @@
 //
 //   #metrics     font units  baseline, x-height, cap height, ascender, descender, sidebearings
 //   #context     font units  neighbouring glyphs in the line
-//   #outline     font units  the active layer, one <path> per contour, fill-rule nonzero
+//   #outline     font units  the active layer, one <path> per contour, fill-rule nonzero;
+//                            with live treatments, the treated outline filled under the source line
 //   #handles     screen*     node-to-handle lines, handle triangle while dragging
 //   #nodes       screen*     node glyphs by type, start arrows
 //   #selection   screen*     selected points, find highlights, marquee
@@ -51,7 +52,10 @@ export function createStage(svg) {
   input.setAttribute('height', '100%');
   input.setAttribute('fill', 'transparent');
   svg.appendChild(input);
-  const keyed = { outline: createKeyed(groups.outline), handles: createKeyed(groups.handles), nodes: createKeyed(groups.nodes) };
+  // The live (treated) outline has its own group, first in #outline, so it always paints under the source line.
+  const liveGroup = document.createElementNS(NS, 'g');
+  groups.outline.appendChild(liveGroup);
+  const keyed = { live: createKeyed(liveGroup), outline: createKeyed(groups.outline), handles: createKeyed(groups.handles), nodes: createKeyed(groups.nodes) };
   return { svg, fontSpace, groups, input, keyed, cache: {}, writes: 0 };
 }
 
@@ -105,7 +109,7 @@ function setHTML(stage, id, html) {
  * Screen layers draw in zoom-scaled coordinates under one translate(tx ty),
  * so a pan rewrites four transforms and nothing else.
  *
- * st: { view, layer, metrics, selection:Set, agentSelection, highlight:Set, ghost: layer|null,
+ * st: { view, layer, live: treated layer|null, metrics, selection:Set, agentSelection, highlight:Set, ghost: layer|null,
  *       ghostMoved:Set, context: [{ layer, offset }], drag: { segment points for the triangle } | null,
  *       marquee: { a, b } | null, width }
  * Returns the time spent in ms; stage.writes holds the DOM writes of the frame.
@@ -147,12 +151,25 @@ export function renderFrame(stage, st) {
     stage.writes += 2;
   }
 
-  // #outline: one <path> per contour, keyed by path id.
+  // #outline: one <path> per contour, keyed by path id. With live treatments,
+  // the treated outline is filled and the editable source outline is drawn
+  // over it as a thin line.
+  const live = st.live && st.live !== layer ? st.live : null;
+  const KL = stage.keyed.live;
+  KL.begin();
+  if (live) for (const p of live.paths) {
+    const r = KL.get(p.id, 'path');
+    KL.set(r, 'class', p.closed ? 'outline live' : 'outline live open');
+    KL.set(r, 'fill-rule', 'nonzero');
+    KL.set(r, 'vector-effect', 'non-scaling-stroke');
+    KL.set(r, 'd', pathToD(p));
+  }
+  stage.writes += KL.end();
   const KO = stage.keyed.outline;
   KO.begin();
   for (const p of layer.paths) {
     const r = KO.get(p.id, 'path');
-    KO.set(r, 'class', p.closed ? 'outline' : 'outline open');
+    KO.set(r, 'class', live ? 'outline source' : p.closed ? 'outline' : 'outline open');
     KO.set(r, 'data-path', p.id);
     KO.set(r, 'fill-rule', 'nonzero');
     KO.set(r, 'vector-effect', 'non-scaling-stroke');

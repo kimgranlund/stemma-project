@@ -5,6 +5,11 @@
 // Tools (the agent's surface; each has a CLI spelling in cli.js):
 //   context  find  inspect  measure  edit  apply  script  render  check  commit  history  describe
 //
+// apply attaches an L2 treatment (inkTrap) as live data on each layer; the
+// canvas, render and check read the live outline (session.live). Treatments
+// are found on the ink outline (the union of the paths), so corners where
+// overlapping strokes cross can carry a trap too.
+//
 // edit applies directly as one undo step labelled with its why, unless it touches
 // more glyphs than the agent's reviewThreshold (20), uses an operation listed in
 // alwaysPropose, or the caller asks to propose. A proposal shows on the canvas
@@ -21,6 +26,9 @@ import { measureLayer, measures } from '../measure/index.js';
 import { layerToSVG } from '../core/svgpath.js';
 import { vocab } from '../vocab/index.js';
 import { findInPool } from '../workers/jobs.js';
+import { validate } from '../core/schema.js';
+import { inkOutline } from '../pathops/index.js';
+import { treatments, liveLayer, treatmentEnv, treatmentDefaults, targetId } from '../treatments/index.js';
 
 export function createSession({ font, pool = null, glyph, master } = {}) {
   const s = {
@@ -168,8 +176,10 @@ export function createSession({ font, pool = null, glyph, master } = {}) {
      * reviewThreshold glyphs or fewer; otherwise, or with propose: true, it returns a
      * proposal and nothing changes until commit.
      */
-    edit(steps, { why = '', glyph, master, allMasters, propose = false } = {}) {
+    edit(steps, { why = '', glyph, master, allMasters, propose = false, proposeReason } = {}) {
       if (!Array.isArray(steps)) steps = [steps];
+      // Baking needs the font's units per em, treatment defaults and master names.
+      steps = steps.map((st) => (st.op === 'bakeTreatments' && !st.args?.env ? { ...st, args: { ...st.args, env: bakeEnv() } } : st));
       const groups = groupStepsByGlyph(steps, glyph ?? s.glyph);
       const before = {}, after = {}, warnings = [];
       for (const [name, gsteps] of groups) {
@@ -197,15 +207,96 @@ export function createSession({ font, pool = null, glyph, master } = {}) {
       s.proposals.set(id, proposal);
       s.log.push({ tool: 'edit', proposal: id, steps });
       emit('proposal');
-      const reason = listed ? `${listed.op} always asks for review` : propose ? 'asked to propose' : `touches ${glyphCount} glyphs, more than ${limit}`;
+      const reason = listed ? `${listed.op} always asks for review` : proposeReason ?? (propose ? 'asked to propose' : `touches ${glyphCount} glyphs, more than ${limit}`);
       return { proposal: id, reason, why: proposal.why, glyphs: Object.keys(after), steps: steps.length, warnings: warningText };
     },
 
-    /** L2 treatments (inkTrap, roundCorner...) are the next milestone. */
-    apply(treatment) {
-      const id = vocab.resolve(treatment);
-      const c = id && vocab.get(id);
-      throw new Error(`apply: ${c ? `${c.prefLabel} (${id})` : treatment} is not implemented in this prototype yet. Use find to select targets and edit with L0 steps; treatments compile to the same steps.`);
+    /**
+     * Apply an L2 treatment. target: a $set handle, a selector (run on the ink
+     * outline, so junctions of overlapping strokes count) or ids in the current
+     * glyph; default 'sharp inside corners in this glyph'. params override the
+     * font's defaults. mode 'live' (default) attaches the treatment; 'bake' also
+     * turns it into nodes. Targets that fail in any master are skipped with a reason.
+     * Goes through edit, so it applies directly with undo up to the review
+     * threshold and becomes a proposal above it.
+     */
+    async apply(treatment, target, params = {}, { masters = 'all', mode = 'live', why, propose = false } = {}) {
+      const type = vocab.resolve(treatment) ?? treatment;
+      const T = treatments[type];
+      if (!T) {
+        const c = vocab.get(type);
+        throw new Error(`apply: ${c ? `${c.prefLabel} (${type})` : treatment} is not built yet. Treatments: ${Object.keys(treatments).join(', ')}. Use find and edit with L0 steps meanwhile.`);
+      }
+      if (masters !== 'all') throw new Error(`apply: ${type} adds nodes, so it runs in every master to keep them compatible. Leave masters as 'all'.`);
+      if (!['live', 'bake'].includes(mode)) throw new Error(`apply: mode is 'live' (default: attached and re-applied on every edit) or 'bake' (ordinary nodes), not ${mode}`);
+      const problems = validate(T.params, params, 'params');
+      if (problems.length) throw new Error(`apply ${type}: ${problems.join('; ')}\nExample: apply('${type}', '$c1', { depth: '0.5stem', shape: 'notch' })`);
+
+      const { byGlyph, selector } = await collectTargets(target);
+      const skipped = [];
+      const steps = [];
+      let count = 0, inkedAny = false;
+      const masterIds = s.font.masters.map((m) => m.id);
+      for (const [gname, wanted] of byGlyph) {
+        const g = s.font.glyphs[gname];
+        const existing = masterIds.flatMap((mid) => g.layers[mid]?.treatments ?? []);
+        const taken = new Set(existing.map((t) => t.id));
+        let n = 0;
+        const nextId = () => { do n++; while (taken.has(`t${n}`)); taken.add(`t${n}`); return `t${n}`; };
+        // A target that already carries this treatment keeps its id; its params are replaced.
+        const reuse = (tg) => existing.find((t) => t.type === type && targetId(t.target) === targetId(tg))?.id;
+        let fresh = [...wanted.values()].map((tg) => ({ id: reuse(tg) ?? nextId(), type, target: tg, params: { ...params } }));
+        // Dry-run in every master; drop targets that fail anywhere, then run again
+        // so neighbours are judged without them.
+        for (let round = 0; round < 3 && fresh.length; round++) {
+          const fail = new Map();
+          for (const mid of masterIds) {
+            const layer = g.layers[mid];
+            if (!layer) continue;
+            const hyp = { ...layer, treatments: [...(layer.treatments ?? []).filter((t) => !fresh.some((f) => f.type === t.type && targetId(f.target) === targetId(t.target))), ...fresh] };
+            const r = liveLayer(hyp, treatmentEnv(s.font, mid));
+            for (const sk of r.skipped) if (fresh.some((f) => f.id === sk.id) && !fail.has(sk.id)) fail.set(sk.id, `${masterName(mid)}: ${sk.reason}`);
+          }
+          if (!fail.size) break;
+          for (const f of fresh) if (fail.has(f.id)) skipped.push({ glyph: gname, target: targetId(f.target), reason: fail.get(f.id) });
+          fresh = fresh.filter((f) => !fail.has(f.id));
+        }
+        if (!fresh.length) continue;
+        count += fresh.length;
+        if (fresh.some((f) => f.target.junction)) inkedAny = true;
+        for (const f of fresh) steps.push({ op: 'attachTreatment', glyph: gname, args: { id: f.id, type, target: f.target, params: f.params }, allMasters: true });
+        if (mode === 'bake') steps.push({ op: 'bakeTreatments', glyph: gname, args: { ids: fresh.map((f) => f.id) }, allMasters: true });
+      }
+
+      const defaults = treatmentDefaults(s.font, type);
+      const effective = { ...defaults, ...params };
+      const summary = {
+        treatment: type,
+        mode,
+        selector,
+        traps: count,
+        glyphs: [...new Set(steps.map((st) => st.glyph))],
+        params: effective,
+        fromFontDefaults: Object.keys(defaults).filter((k) => !(k in params)),
+        nodesPerTrap: { notch: 2, round: 2, slot: 3 }[effective.shape] ?? 2,
+        skipped: skipped.slice(0, 20),
+        skippedCount: skipped.length,
+      };
+      if (!steps.length) {
+        s.log.push({ tool: 'apply', treatment: type, traps: 0, skipped: skipped.length });
+        return { ...summary, applied: false, note: skipped.length ? 'every target was skipped; see skipped for the reasons' : 'no targets matched' };
+      }
+      const label = why ?? `${T.label ?? 'Ink traps'} at ${fmtLength(effective.depth)} deep on ${count} inside corner${count === 1 ? '' : 's'}`;
+      const bakeJunctions = mode === 'bake' && inkedAny;
+      const r = tools.edit(steps, {
+        why: label,
+        propose: propose || bakeJunctions,
+        proposeReason: bakeJunctions ? 'baking traps at junctions removes overlap, which always asks for review' : undefined,
+      });
+      s.log.push({ tool: 'apply', treatment: type, traps: count, mode, result: r.proposal ?? 'applied' });
+      // Re-applying to a corner that already has a trap replaces its params; say so once.
+      const replaced = r.warnings.filter((w) => w.startsWith('treatmentReplaced')).length;
+      return { ...summary, ...r, replaced, warnings: r.warnings.filter((w) => !w.startsWith('treatmentReplaced')) };
     },
 
     /** Code mode runs in a fresh worker; not in this prototype yet. */
@@ -218,14 +309,19 @@ export function createSession({ font, pool = null, glyph, master } = {}) {
       const p = typeof ref === 'string' && s.proposals.get(ref);
       const g = p ? Object.values(p.after)[0] : currentGlyph();
       const m = masterById(s.font, s.master);
-      return layerToSVG(g.layers[s.master], { metrics: m.metrics });
+      return layerToSVG(liveOf(g.layers[s.master], s.master).layer, { metrics: m.metrics });
     },
 
     /** Checks on the current glyph or a proposal. Read-only. */
     check(ref) {
       const p = typeof ref === 'string' && s.proposals.get(ref);
       const glyphs = p ? Object.values(p.after) : [currentGlyph()];
-      return glyphs.flatMap((g) => checkGlyph(g).map((w) => ({ glyph: g.name, master: masterName(w.master), code: w.code, message: w.message })));
+      return glyphs.flatMap((g) => [
+        ...checkGlyph(g).map((w) => ({ glyph: g.name, master: masterName(w.master), code: w.code, message: w.message })),
+        ...Object.entries(g.layers).flatMap(([mid, layer]) => liveOf(layer, mid).skipped.map((sk) => ({
+          glyph: g.name, master: masterName(mid), code: 'treatmentSkipped', message: `${sk.id} at ${sk.target} is not drawn: ${sk.reason}`,
+        }))),
+      ]);
     },
 
     /** Accept a proposal (whole or by glyph), or reject it. Changes the font. */
@@ -282,11 +378,66 @@ export function createSession({ font, pool = null, glyph, master } = {}) {
       if (id) {
         const c = vocab.get(id);
         if (c.scheme === 'operation') return registry.describe(id);
+        if (treatments[id]) {
+          return { id, scheme: c.scheme, prefLabel: c.prefLabel, altLabel: c.altLabel, definition: c.definition, scopeNote: c.scopeNote, appliesTo: treatments[id].appliesTo, params: treatments[id].params, defaults: treatmentDefaults(s.font, id), modes: ['live (default)', 'bake'], example: `apply('${id}', '$c1', { depth: '0.5stem', shape: 'notch' })` };
+        }
         return { id, scheme: c.scheme, prefLabel: c.prefLabel, altLabel: c.altLabel, definition: c.definition, scopeNote: c.scopeNote, excludes: c.excludes, broader: c.broader };
       }
       throw new Error(`Nothing called "${name}". Try describe() for the list.`);
     },
   };
+
+  /** The live outline of a layer: its treatments applied. Cached per layer. */
+  function liveOf(layer, masterId = s.master) {
+    return liveLayer(layer, treatmentEnv(s.font, masterId));
+  }
+
+  function bakeEnv() {
+    const e = treatmentEnv(s.font, s.master);
+    return { unitsPerEm: e.unitsPerEm, defaults: e.defaults, masters: Object.fromEntries(s.font.masters.map((m) => [m.id, { id: m.id, name: m.name }])) };
+  }
+
+  /** Targets for apply, grouped by glyph: Map(glyph -> Map(key -> { node } | { junction })). */
+  async function collectTargets(target) {
+    const byGlyph = new Map();
+    const add = (g, tg) => {
+      if (!byGlyph.has(g)) byGlyph.set(g, new Map());
+      byGlyph.get(g).set(targetId(tg), tg);
+    };
+    const toTarget = (g, mid, id) => {
+      const src = inkOutline(s.font.glyphs[g].layers[mid]).source.get(id);
+      if (src?.junction) return { junction: id };
+      return { node: src?.node ?? id };
+    };
+    if (target === undefined) target = '@current / all >> corner[concave][sharp]';
+    if (typeof target === 'string' && target.startsWith('$')) {
+      const set = s.sets.get(target);
+      if (!set) throw new Error(`No result set ${target}. Sets: ${[...s.sets.keys()].join(', ') || 'none yet'}`);
+      for (const a of set.ids.map(parseAddress)) {
+        const g = a.glyph ?? s.glyph;
+        const layer = s.font.glyphs[g]?.layers[masterById(s.font, a.master)?.id ?? s.master];
+        const id = a.id ?? a.path;
+        add(g, id.startsWith('nx') && layer && !findPoint(layer, id) ? { junction: id } : { node: id });
+      }
+      return { byGlyph, selector: set.selector ?? null };
+    }
+    if (Array.isArray(target)) {
+      for (const id of target.map((x) => parseAddress(x).id)) add(s.glyph, id.startsWith('nx') ? { junction: id } : { node: id });
+      return { byGlyph, selector: null };
+    }
+    // A selector: run it on the ink outline of every layer in scope.
+    const sel = parseSelector(target, selectorOptions(s.font));
+    const ctx = { glyph: s.glyph, master: s.master };
+    const inkFont = { ...s.font, glyphs: Object.fromEntries(Object.entries(s.font.glyphs).map(([name, g]) => [name, {
+      ...g, layers: Object.fromEntries(Object.entries(g.layers).map(([mid, layer]) => [mid, inkOutline(layer).layer])),
+    }])) };
+    const result = findSync(inkFont, sel, ctx);
+    for (const a of result.ids.map(parseAddress)) {
+      const mid = masterById(s.font, a.master)?.id ?? s.master;
+      add(a.glyph, toTarget(a.glyph, mid, a.id));
+    }
+    return { byGlyph, selector: String(target) };
+  }
 
   function pruneSelection() {
     const layer = currentGlyph().layers[s.master];
@@ -337,8 +488,17 @@ export function createSession({ font, pool = null, glyph, master } = {}) {
     get font() { return s.font; },
     get glyph() { return s.preview?.data ?? currentGlyph(); },
     get layer() { return (s.preview?.data ?? currentGlyph()).layers[s.master]; },
+    /** The live outline (treatments applied) of a layer, the current one by default. */
+    live(layer = (s.preview?.data ?? currentGlyph()).layers[s.master], masterId = s.master) { return liveOf(layer, masterId); },
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
   };
+}
+
+function fmtLength(v) {
+  if (typeof v === 'number') return `${v} units`;
+  if (typeof v === 'string') return v.replace(/^(\d*\.?\d+)\s*stems?$/, '$1 stem').replace(/^(\d*\.?\d+)\s*%\s*em$/, '$1% of the em');
+  if (v && typeof v === 'object') return Object.entries(v).map(([k, x]) => `${fmtLength(x)} in ${k}`).join(', ');
+  return String(v);
 }
 
 function describeSteps(steps) {
