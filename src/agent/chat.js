@@ -1,5 +1,5 @@
 // The chat agent's loop, in the page. The model call goes through the local
-// gateway (scripts/gateway.mjs), which holds the API key and adds the model,
+// gateway (gateway/gateway.mjs), which holds the API key and adds the model,
 // the system prompt and the tool list; the page holds the conversation and runs
 // every tool call in-process against the same session the canvas uses.
 //
@@ -21,6 +21,19 @@ import { SSEParser, StreamError, Turn, echo } from './stream.js';
 
 export const DEFAULT_LIMITS = { maxRounds: 12, maxRepairs: 2, maxMessageChars: 20000 };
 
+/** Yield the data of each server-sent event in a fetch Response body. */
+async function* readEvents(res) {
+  const parser = new SSEParser();
+  const decoder = new TextDecoder();
+  const reader = res.body.getReader();
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    for (const ev of parser.feed(decoder.decode(value, { stream: true }))) yield ev.data;
+  }
+  for (const ev of parser.end()) yield ev.data;
+}
+
 /** POST the conversation to the gateway and yield the upstream stream's events. */
 export function httpTransport(url = '/api/messages', fetchImpl = globalThis.fetch) {
   return async function* transport(messages, { signal } = {}) {
@@ -41,16 +54,31 @@ export function httpTransport(url = '/api/messages', fetchImpl = globalThis.fetc
       try { msg = (await res.json()).error ?? msg; } catch { /* keep the status line */ }
       throw new StreamError(msg, { status: res.status });
     }
-    const parser = new SSEParser();
-    const decoder = new TextDecoder();
-    const reader = res.body.getReader();
-    for (;;) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      for (const ev of parser.feed(decoder.decode(value, { stream: true }))) yield ev.data;
-    }
-    for (const ev of parser.end()) yield ev.data;
+    yield* readEvents(res);
   };
+}
+
+/**
+ * The gateway's replay mode, in the page: each model call gets the next
+ * recorded upstream stream (urls, in order), whatever the conversation says.
+ * Used by the static previews, which have no gateway and never a key. Like the
+ * gateway, a call uses up its recording even if it fails or is stopped.
+ */
+export function replayTransport(urls, fetchImpl = globalThis.fetch) {
+  let next = 0;
+  const transport = async function* (messages, { signal } = {}) {
+    if (next >= urls.length) throw new StreamError('The recording has no more turns. Reload the page to replay it again.', { status: 409 });
+    const url = urls[next++];
+    let res;
+    try { res = await fetchImpl(url, { signal }); } catch (err) {
+      if (err?.name === 'AbortError') throw err;
+      throw new StreamError(`The recording ${url} could not be loaded (${err?.message ?? err}).`);
+    }
+    if (!res.ok) throw new StreamError(`The recording ${url} answered ${res.status}.`, { status: res.status });
+    yield* readEvents(res);
+  };
+  Object.defineProperty(transport, 'turnsLeft', { get: () => urls.length - next });
+  return transport;
 }
 
 export function createChat({ session, transport = httpTransport(), limits = {}, onEvent = () => {}, tools = createModelTools(registry) } = {}) {
