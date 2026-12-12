@@ -17,12 +17,16 @@
 import { isSmart, smartBase } from './smart.js';
 import { cubicAt, lerp, cubicBBox, cubicSignedArea, windingNumber, dist } from './geometry.js';
 
+/** @import { Vec, Cubic, BBox, NodeType, Point, Path, Segment, Transform, Component, Layer, Glyph, Master, Font } from './types.js' */
+
 /**
  * Deep copy of model data. The model is plain JSON-shaped data, so a plain
  * recursive copy is enough, and it is about five times faster than
  * structuredClone on a 1,500-point layer (0.13 ms against 0.65 ms in Node 22).
  * Anything that is not a plain object or array (a typed array, a Map) falls
  * back to structuredClone, so the copy is never shallow.
+ * @param {any} x
+ * @returns {any}
  */
 export function clone(x) {
   if (x === null || typeof x !== 'object') return x;
@@ -33,29 +37,53 @@ export function clone(x) {
   }
   const proto = Object.getPrototypeOf(x);
   if (proto !== Object.prototype && proto !== null) return structuredClone(x);
+  /** @type {Record<string, any>} */
   const out = {};
   for (const k in x) out[k] = clone(x[k]);
   return out;
 }
 
-/** The default master: the one font.defaultMaster names, else the first. */
+/**
+ * The default master: the one font.defaultMaster names, else the first.
+ * @param {Font} font
+ * @returns {Master}
+ */
 export const defaultMasterOf = (font) => font.masters.find((m) => m.id === font.defaultMaster) ?? font.masters[0];
 
 // ---- ids and addresses ----
 
-/** Allocate a new point or path id on a layer. Layers edited in step keep equal seq, so ids match across masters. */
+/**
+ * Allocate a new point or path id on a layer. Layers edited in step keep equal seq, so ids match across masters.
+ * @param {{ seq?: number }} layer
+ * @param {string} prefix
+ * @returns {string}
+ */
 export function newId(layer, prefix) {
   layer.seq = (layer.seq ?? 0) + 1;
   return `${prefix}${layer.seq}`;
 }
 
+/**
+ * @param {string} nodeId
+ * @returns {string}
+ */
 export const segIdFor = (nodeId) => 's' + nodeId.slice(1);
+/**
+ * @param {string} segId
+ * @returns {string}
+ */
 export const nodeIdForSeg = (segId) => 'n' + segId.slice(1);
+/**
+ * @param {unknown} id
+ * @returns {boolean}
+ */
 export const isSegId = (id) => typeof id === 'string' && id[0] === 's';
 
 /**
  * Parse an address. Full form 'glyph/master/p2/n14' (master may be '*'), or a bare local id 'n14' / 's14' / 'p2'.
  * Returns { glyph, master, path, id } with missing parts null.
+ * @param {unknown} addr
+ * @returns {{ glyph: string | null, master: string | null, path: string | null, id: string | null }}
  */
 export function parseAddress(addr) {
   const parts = String(addr).split('/');
@@ -65,6 +93,13 @@ export function parseAddress(addr) {
   return { glyph: parts[0], master: parts[1], path: parts[2], id: parts.slice(3).join('/') };
 }
 
+/**
+ * @param {string | null} [glyph]
+ * @param {string | null} [masterName]
+ * @param {string | null} [pathId]
+ * @param {string | null} [id]
+ * @returns {string}
+ */
 export function formatAddress(glyph, masterName, pathId, id) {
   return [glyph, masterName, pathId, id].filter((x) => x != null).join('/');
 }
@@ -78,18 +113,31 @@ export const INK_PATH = 'ink';
  */
 export const isInkAddress = (addr) => parseAddress(addr).path === INK_PATH;
 
-/** Local id of an address or id. */
+/**
+ * Local id of an address or id.
+ * @param {unknown} addr
+ * @returns {string | null}
+ */
 export const localId = (addr) => parseAddress(addr).id ?? parseAddress(addr).path;
 
 // ---- lookup ----
 
-/** Map from point id to [pathIndex, pointIndex]. */
+/**
+ * Map from point id to [pathIndex, pointIndex].
+ * @param {{ paths: Path[] }} layer
+ * @returns {Map<string, [number, number]>}
+ */
 export function pointIndex(layer) {
   const m = new Map();
   layer.paths.forEach((path, pi) => path.points.forEach((p, i) => m.set(p.id, [pi, i])));
   return m;
 }
 
+/**
+ * @param {{ paths: Path[] }} layer
+ * @param {string} id
+ * @returns {{ path: Path, pathIndex: number, index: number, point: Point } | null}
+ */
 export function findPoint(layer, id) {
   for (let pi = 0; pi < layer.paths.length; pi++) {
     const path = layer.paths[pi];
@@ -99,12 +147,23 @@ export function findPoint(layer, id) {
   return null;
 }
 
+/**
+ * @param {{ paths: Path[] }} layer
+ * @param {string} pathId
+ * @returns {{ path: Path, pathIndex: number } | null}
+ */
 export function findPath(layer, pathId) {
   const pathIndex = layer.paths.findIndex((p) => p.id === pathId);
   return pathIndex < 0 ? null : { path: layer.paths[pathIndex], pathIndex };
 }
 
-/** Point at index i + step along a path, wrapping when closed; null past the ends of an open path. */
+/**
+ * Point at index i + step along a path, wrapping when closed; null past the ends of an open path.
+ * @param {Path} path
+ * @param {number} i
+ * @param {number} step
+ * @returns {number | null}
+ */
 export function stepIndex(path, i, step) {
   const n = path.points.length;
   const j = i + step;
@@ -112,7 +171,12 @@ export function stepIndex(path, i, step) {
   return j < 0 || j >= n ? null : j;
 }
 
+/**
+ * @param {Path} path
+ * @returns {number[]}
+ */
 export function nodeIndices(path) {
+  /** @type {number[]} */
   const out = [];
   path.points.forEach((p, i) => p.kind === 'node' && out.push(i));
   return out;
@@ -124,11 +188,14 @@ export function nodeIndices(path) {
  * Derive the segments of a path. Each segment:
  *   { id, type: 'line'|'cubic'|'quadratic', start, end, handles: [indices] }
  * where start and end are point indices of its two nodes.
+ * @param {Path} path
+ * @returns {Segment[]}
  */
 export function segmentsOf(path) {
   const pts = path.points;
   const n = pts.length;
   const nodes = nodeIndices(path);
+  /** @type {Segment[]} */
   const out = [];
   if (nodes.length === 0) return out;
   for (let k = 0; k < nodes.length; k++) {
@@ -137,18 +204,25 @@ export function segmentsOf(path) {
     if (k > 0) start = nodes[k - 1];
     else if (path.closed) start = nodes[nodes.length - 1];
     else continue; // first node of an open path starts no segment
+    /** @type {number[]} */
     const handles = [];
     let j = (start + 1) % n;
     while (j !== end) { handles.push(j); j = (j + 1) % n; }
     if (start === end && !path.closed) continue;
+    /** @type {Segment['type']} */
     const type = handles.length === 0 ? 'line' : handles.length === 2 ? 'cubic' : 'quadratic';
     out.push({ id: segIdFor(pts[end].id), type, start, end, handles });
   }
   // Order segments from the start node: the closing segment (ending at the start node) goes last.
-  if (path.closed && out.length > 1 && out[0].end === nodes[0]) out.push(out.shift());
+  if (path.closed && out.length > 1 && out[0].end === nodes[0]) out.push(/** @type {Segment} */ (out.shift()));
   return out;
 }
 
+/**
+ * @param {{ paths: Path[] }} layer
+ * @param {string} segId
+ * @returns {{ path: Path, pathIndex: number, seg: Segment } | null}
+ */
 export function segmentById(layer, segId) {
   const nodeId = nodeIdForSeg(segId);
   for (let pi = 0; pi < layer.paths.length; pi++) {
@@ -159,7 +233,12 @@ export function segmentById(layer, segId) {
   return null;
 }
 
-/** Control polygon of a segment as a cubic [p0, p1, p2, p3]. Lines become degenerate cubics at 1/3 and 2/3. */
+/**
+ * Control polygon of a segment as a cubic [p0, p1, p2, p3]. Lines become degenerate cubics at 1/3 and 2/3.
+ * @param {Path} path
+ * @param {Segment} seg
+ * @returns {any[]} four points: the path's own for a cubic, its nodes and computed positions otherwise
+ */
 export function segmentCubic(path, seg) {
   const P = path.points;
   const p0 = P[seg.start], p3 = P[seg.end];
@@ -171,7 +250,12 @@ export function segmentCubic(path, seg) {
   return [p0, lerp(p0, p3, 1 / 3), lerp(p0, p3, 2 / 3), p3];
 }
 
-/** The segment ending at node index i, and the one starting there. */
+/**
+ * The segment ending at node index i, and the one starting there.
+ * @param {Path} path
+ * @param {number} i
+ * @returns {{ incoming: Segment | null, outgoing: Segment | null }}
+ */
 export function segmentsAtNode(path, i) {
   const segs = segmentsOf(path);
   return {
@@ -180,8 +264,14 @@ export function segmentsAtNode(path, i) {
   };
 }
 
-/** Polyline approximation of a path, for area, direction and containment. */
+/**
+ * Polyline approximation of a path, for area, direction and containment.
+ * @param {Path} path
+ * @param {number} [steps]
+ * @returns {Vec[]}
+ */
 export function flattenPath(path, steps = 8) {
+  /** @type {Vec[]} */
   const out = [];
   for (const seg of segmentsOf(path)) {
     const c = segmentCubic(path, seg);
@@ -198,9 +288,14 @@ export function flattenPath(path, steps = 8) {
 /**
  * Exact bounding box of a layer's outline (curve extrema included), or null when
  * the layer draws nothing. Lone nodes of an open path count.
+ * @param {{ paths: Path[], components?: Component[], masterId?: string }} layer
+ * @param {Font} [font]
+ * @returns {BBox | null}
  */
 export function layerBounds(layer, font) {
+  /** @type {BBox | null} */
   let box = null;
+  /** @param {BBox} b */
   const grow = (b) => {
     if (!box) { box = { ...b }; return; }
     box.xMin = Math.min(box.xMin, b.xMin); box.yMin = Math.min(box.yMin, b.yMin);
@@ -219,13 +314,23 @@ export function layerBounds(layer, font) {
   return box;
 }
 
-/** Apply a UFO transform [xx, xy, yx, yy, dx, dy] to a point. */
+/**
+ * Apply a UFO transform [xx, xy, yx, yy, dx, dy] to a point.
+ * @param {Transform} t
+ * @param {Vec} p
+ * @returns {Vec}
+ */
 export function transformPoint(t, p) {
   const [a, b, c, d, e, f] = t;
   return { x: a * p.x + c * p.y + e, y: b * p.x + d * p.y + f };
 }
 
-/** Compose two UFO transforms: outer after inner. */
+/**
+ * Compose two UFO transforms: outer after inner.
+ * @param {Transform} outer
+ * @param {Transform} inner
+ * @returns {Transform}
+ */
 export function composeTransforms(outer, inner) {
   const [a, b, c, d, e, f] = outer, [A, B, C, D, E, F] = inner;
   return [a * A + c * B, b * A + d * B, a * C + c * D, b * C + d * D, a * E + c * F + e, b * E + d * F + f];
@@ -236,23 +341,29 @@ export function composeTransforms(outer, inner) {
  * paths in the same master, transformed, nested components included. Path and
  * point ids are prefixed with the component id ('c3:p1'), so they never clash
  * with the layer's own. A missing base or a loop draws nothing.
+ * @param {{ components?: Component[], masterId?: string }} layer
+ * @param {{ glyphs: Record<string, Glyph>, masters?: Master[] }} font
+ * @param {number} [depth]
+ * @param {string} [prefix]
+ * @returns {(Path & { mirrored?: boolean })[]}
  */
 export function componentPaths(layer, font, depth = 0, prefix = '') {
   // Each path carries mirrored: true when the transforms that place it, composed, mirror it.
+  /** @type {(Path & { mirrored?: boolean })[]} */
   const out = [];
   if (!layer.components?.length || depth > 16) return out;
   for (const comp of layer.components) {
     // A smart part is drawn at this placement's values (src/core/smart.js).
     const g = font.glyphs[comp.base];
-    const base = isSmart(g) ? smartBase(font, comp.base, layer.masterId, comp.values) : g?.layers[layer.masterId];
+    const base = isSmart(g) ? smartBase(font, comp.base, layer.masterId, comp.values) : g?.layers[/** @type {string} */ (layer.masterId)];
     if (!base) continue;
     const pre = `${prefix}${comp.id}:`;
     // A transform with a negative determinant mirrors, which reverses a path's direction.
     const [a, b, c, d] = comp.transform;
     const flips = a * d - b * c < 0;
-    const own = base.paths.map((path) => ({
+    const own = base.paths.map((/** @type {Path} */ path) => ({
       ...path, id: pre + path.id,
-      points: path.points.map((pt) => ({ ...pt, id: pre + pt.id, ...transformPoint(comp.transform, pt) })),
+      points: path.points.map((/** @type {Point} */ pt) => ({ ...pt, id: pre + pt.id, ...transformPoint(comp.transform, pt) })),
       ...(flips ? { mirrored: true } : {}),
     }));
     const nested = componentPaths(base, font, depth + 1, pre).map(({ mirrored, ...path }) => ({
@@ -264,7 +375,13 @@ export function componentPaths(layer, font, depth = 0, prefix = '') {
   return out;
 }
 
-/** The glyph names a glyph reaches through its components, in every master (itself excluded unless it loops). */
+/**
+ * The glyph names a glyph reaches through its components, in every master (itself excluded unless it loops).
+ * @param {Font} font
+ * @param {string} name
+ * @param {Set<string>} [seen]
+ * @returns {Set<string>}
+ */
 export function componentClosure(font, name, seen = new Set()) {
   const g = font.glyphs[name];
   if (!g) return seen;
@@ -282,8 +399,12 @@ export function componentClosure(font, name, seen = new Set()) {
  * Component placements in the glyphs `names` that draw nothing in `font`: a base
  * glyph that is missing (or has no layer in that master), or one that leads back
  * to its host. Each is { host, master, placement, base, reason: 'missing' | 'cycle' }.
+ * @param {Font} font
+ * @param {Iterable<string>} names
+ * @returns {{ host: string, master: string, placement: string, base: string, reason: 'missing' | 'cycle' }[]}
  */
 export function brokenComponents(font, names) {
+  /** @type {{ host: string, master: string, placement: string, base: string, reason: 'missing' | 'cycle' }[]} */
   const out = [];
   for (const host of names) {
     const g = font.glyphs[host];
@@ -314,6 +435,9 @@ const USES_LIMIT = 2000;
  * into the host. Read-only.
  * Returns { source, master, rev, hosts, occurrences: { direct, indirect, total },
  * uses: [...], diagnostics: [...], complete }.
+ * @param {Font} font
+ * @param {string} name
+ * @param {string} masterId
  */
 export function componentUses(font, name, masterId) {
   if (!font.glyphs[name]) throw new Error(`No glyph ${name}`);
@@ -326,10 +450,21 @@ export function componentUses(font, name, masterId) {
       into.get(c.base).push({ host: g.name, placement: c.id, transform: c.transform });
     }
   }
-  const uses = [], diagnostics = [];
+  /** @typedef {{ host: string, hostId: string | null, chain: { glyph: string, placement: string }[], depth: number, transform: Transform }} Use */
+  /** @type {Use[]} */
+  const uses = [];
+  /** @type {Record<string, any>[]} */
+  const diagnostics = [];
   const noted = new Set();
+  /** @param {Record<string, any>} d */
   const note = (d) => { const k = JSON.stringify(d); if (!noted.has(k)) { noted.add(k); diagnostics.push(d); } };
   let complete = true;
+  /**
+   * @param {string} base
+   * @param {{ glyph: string, placement: string }[]} below
+   * @param {Transform} matrix
+   * @param {Set<string>} seen
+   */
   const walk = (base, below, matrix, seen) => {
     for (const e of into.get(base) ?? []) {
       const chain = [{ glyph: e.host, placement: e.placement }, ...below];
@@ -354,6 +489,7 @@ export function componentUses(font, name, masterId) {
     }
   };
   walk(name, [], [1, 0, 0, 1, 0, 0], new Set([name]));
+  /** @param {Use} u */
   const key = (u) => `${u.host}\u0000${u.chain.map((c) => c.placement).join('/')}`;
   const collator = new Intl.Collator('en', { numeric: true });
   uses.sort((a, b) => collator.compare(key(a), key(b)));
@@ -366,20 +502,35 @@ export function componentUses(font, name, masterId) {
   };
 }
 
-/** Glyphs that use `name` as a component directly. */
+/**
+ * Glyphs that use `name` as a component directly.
+ * @param {Font} font
+ * @param {string} name
+ * @returns {string[]}
+ */
 export function componentUsers(font, name) {
   return Object.values(font.glyphs)
     .filter((g) => Object.values(g.layers).some((l) => l.components?.some((c) => c.base === name)))
     .map((g) => g.name);
 }
 
-/** Width and sidebearings of a layer: { width, left, right, bounds } (left and right null when empty). */
+/**
+ * Width and sidebearings of a layer: { width, left, right, bounds } (left and right null when empty).
+ * @param {Layer} layer
+ * @param {Font} [font]
+ * @param {BBox | null} [bounds]
+ * @returns {{ width: number, left: number | null, right: number | null, bounds: BBox | null }}
+ */
 export function layerMetrics(layer, font, bounds = layerBounds(layer, font)) {
   if (!bounds) return { width: layer.width, left: null, right: null, bounds: null };
   return { width: layer.width, left: bounds.xMin, right: layer.width - bounds.xMax, bounds };
 }
 
-/** The segments of a path as cubics (lines and quadratics as exactly equivalent cubics). */
+/**
+ * The segments of a path as cubics (lines and quadratics as exactly equivalent cubics).
+ * @param {Path} path
+ * @returns {Cubic[]}
+ */
 export function pathCubics(path) {
   return segmentsOf(path).map((seg) => segmentCubic(path, seg));
 }
@@ -387,6 +538,8 @@ export function pathCubics(path) {
 /**
  * Exact signed area of a closed path (Green's theorem on its cubics), positive when it runs
  * counterclockwise with y up. Open paths have no area here: callers check path.closed.
+ * @param {Path} path
+ * @returns {number}
  */
 export function pathArea(path) {
   return pathCubics(path).reduce((sum, c) => sum + cubicSignedArea(c), 0);
@@ -398,6 +551,8 @@ export const ZERO_AREA = 1e-9;
 /**
  * 'counterclockwise', 'clockwise' (y up) or 'undefined' when the path encloses no area,
  * as geom.contour_direction in the prototype does.
+ * @param {Path} path
+ * @returns {'counterclockwise' | 'clockwise' | 'undefined'}
  */
 export function pathDirection(path) {
   const a = pathArea(path);
@@ -409,6 +564,8 @@ export function pathDirection(path) {
  * A point on a path to test its containment by: inside its longest segment (t = 0.37),
  * not at a node, where a ray can slip through the floating-point gap between two
  * segments that should meet exactly. The prototype's geom._inside_point.
+ * @param {Path} path
+ * @returns {Vec | null}
  */
 export function pathProbe(path) {
   let best = null, bestLen = -1;
@@ -425,6 +582,8 @@ export function pathProbe(path) {
  * "All of it" is tested at a probe inside every segment, not at nodes, where a ray can slip
  * between segments: a stroke drawn overlapping another (a K's leg starting inside its arm)
  * is partly inside and stays an outer contour. 'open' for open or empty paths. Returns an array aligned with layer.paths.
+ * @param {{ paths: Path[] }} layer
+ * @returns {('outer' | 'counter' | 'open')[]}
  */
 export function pathRoles(layer) {
   const cubics = layer.paths.map((p) => (p.closed ? pathCubics(p) : []));
@@ -452,23 +611,39 @@ export function pathRoles(layer) {
 /**
  * Build a path from a compact spec, allocating ids on the layer.
  * spec: { closed, points: [[x, y, 'corner'|'smooth'|'tangent'|'g2'|'o'], ...] } where 'o' marks a handle.
+ * @param {{ seq?: number }} layer
+ * @param {{ closed?: boolean, points: any[][] }} spec
+ * @returns {Path}
  */
 export function makePath(layer, spec) {
+  /** @type {Path} */
   const path = { id: newId(layer, 'p'), closed: spec.closed !== false, points: [] };
   for (const [x, y, t = 'corner'] of spec.points) {
     if (t === 'o') path.points.push({ id: newId(layer, 'h'), x, y, kind: 'handle' });
-    else path.points.push({ id: newId(layer, 'n'), x, y, kind: 'node', nodeType: t });
+    else path.points.push({ id: newId(layer, 'n'), x, y, kind: 'node', nodeType: /** @type {NodeType} */ (t) });
   }
   return path;
 }
 
+/**
+ * @param {string} glyph
+ * @param {string} masterId
+ * @param {number} width
+ * @param {{ closed?: boolean, points: any[][] }[]} [pathSpecs]
+ * @returns {Layer}
+ */
 export function makeLayer(glyph, masterId, width, pathSpecs = []) {
+  /** @type {Layer} */
   const layer = { glyph, masterId, width, paths: [], seq: 0 };
   for (const spec of pathSpecs) layer.paths.push(makePath(layer, spec));
   return layer;
 }
 
-/** Rotate a closed path's point list so that it starts at a node (the start node). */
+/**
+ * Rotate a closed path's point list so that it starts at a node (the start node).
+ * @param {Path} path
+ * @returns {Path}
+ */
 export function normalizeStart(path) {
   if (!path.closed || path.points.length === 0 || path.points[0].kind === 'node') return path;
   const i = path.points.findIndex((p) => p.kind === 'node');
@@ -476,6 +651,11 @@ export function normalizeStart(path) {
   return path;
 }
 
+/**
+ * @param {Font} font
+ * @param {string | null | undefined} id
+ * @returns {Master | null}
+ */
 export function masterById(font, id) {
   return font.masters.find((m) => m.id === id || m.name === id) ?? null;
 }
@@ -483,6 +663,9 @@ export function masterById(font, id) {
 /**
  * A layer target from a master name or id, or 'Bold~s2' for a part glyph's
  * smart layer s2 in Bold: the master id, with '~s2' kept. null when no such master.
+ * @param {Font} font
+ * @param {unknown} spec
+ * @returns {string | null}
  */
 export function resolveTarget(font, spec) {
   const [name, smart] = String(spec).split('~');
@@ -511,6 +694,9 @@ export const DEFAULT_SETTINGS = Object.freeze({
   }),
 });
 
+/**
+ * @param {Font | null | undefined} font
+ */
 export function settingsOf(font) {
   const f = font?.settings?.font ?? {}, a = font?.settings?.agent ?? {};
   return {
@@ -531,9 +717,15 @@ export function settingsOf(font) {
  *     the grid (a whole-outline shift does not reshape an off-grid outline);
  *   - a point that did not move is left alone.
  * The width is rounded to whole units only when the edit changed it.
+ * @param {Layer} layer
+ * @param {number} [grid]
+ * @param {Layer | null} [before]
+ * @returns {Layer}
  */
 export function roundLayer(layer, grid = 1, before = null) {
+  /** @param {number} v */
   const snap = (v) => Math.round(v / grid) * grid;
+  /** @param {number} d */
   const whole = (d) => Math.abs(d / grid - Math.round(d / grid)) < 1e-9;
   let old = null;
   if (before) {
@@ -602,9 +794,14 @@ export function roundLayer(layer, grid = 1, before = null) {
  * Round the layers of `after` that differ from `before`, moving only the points
  * the edit moved or added (see roundLayer). Untouched layers keep their identity;
  * a layer with no counterpart in `before` is rounded whole.
+ * @param {Glyph | null | undefined} before
+ * @param {Glyph} after
+ * @param {number} [grid]
+ * @returns {Glyph}
  */
 export function roundChangedLayers(before, after, grid = 1) {
   let changed = false;
+  /** @type {Record<string, Layer>} */
   const layers = {};
   for (const [mid, layer] of Object.entries(after.layers)) {
     const prev = before?.layers?.[mid];
