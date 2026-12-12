@@ -14,7 +14,7 @@
 // region by region, in gvar (outlines and phantom points), HVAR (advances),
 // MVAR (vertical metrics) and GDEF + GPOS (kerning).
 
-import { exportTargets, resolveExportTarget, exportAxes, skipExportGlyphs, mapToUser } from './sources.js';
+import { exportTargets, resolveExportTarget, exportAxes, skipExportGlyphs, mapToUser, skippedTreatments } from './sources.js';
 import { flatPaths, directionFlips, reversed, segmentList, compositeOK } from './outlines.js';
 import { curvesToQuadratic } from './cu2qu.js';
 import { designModel, normalizeValue } from '../core/variation.js';
@@ -130,7 +130,7 @@ const MVAR_TAGS = {
  * One variable TrueType font from every master. Throws with the glyphs that
  * are not compatible between masters, as fontmake does.
  */
-export async function compileVariable(font, { tree = null, srcDir = '', now = Date.now() } = {}) {
+export async function compileVariable(font, { tree = null, srcDir = '', omitSkipped = false, now = Date.now() } = {}) {
   if (font.masters.length < 2) throw new Error('export variable: a variable font needs at least two masters; this font has one. Export otf or ttf instead.');
   const notes = new Set();
   const axes = exportAxes(font);
@@ -141,6 +141,7 @@ export async function compileVariable(font, { tree = null, srcDir = '', now = Da
   const def = defaultMasterOf(font);
   const defIdx = font.masters.indexOf(def);
   const resolved = masterTargets.map((t) => resolveExportTarget(font, t, { tree, srcDir, axes }));
+  skippedTreatments('export variable', resolved.flatMap((r) => r.skipped), { omitSkipped }).forEach((n) => notes.add(n));
   const locations = font.masters.map((m) => m.location ?? {});
   const model = designModel(locations, axes);
   const upm = font.unitsPerEm ?? 1000;

@@ -100,7 +100,11 @@ export function register(registry) {
     run(layer, { ids, env: e = {} }, ctx) {
       if (!layer.treatments?.length) { ctx.warn('noTreatments', 'this layer has no live treatments to bake'); return { baked: [] }; }
       const r = bakeLayer(layer, e, ids);
-      for (const s of r.skipped) ctx.warn('treatmentSkipped', `${s.id} at ${s.target}: ${s.reason}`, [s.id]);
+      // A treatment whose target is gone is not baked away: refuse, so the layer and history stay as they are.
+      if (r.skipped.length) {
+        const list = r.skipped.map((s) => `${s.id} at ${s.target} (${s.reason})`).join(', ');
+        ctx.fail(`cannot bake ${list}: its target is no longer on the outline. Undo the edit that removed it, move the treatment to a node that exists, remove it with detachTreatment ids=${r.skipped.map((s) => s.id).join(',')}, or bake only the others with ids`);
+      }
       for (const k of Object.keys(layer)) delete layer[k];
       Object.assign(layer, r.layer);
       return { baked: r.applied.map((a) => a.id), added: r.applied.flatMap((a) => a.added), skipped: r.skipped, removedOverlap: r.inked };
