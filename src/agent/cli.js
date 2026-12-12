@@ -51,6 +51,7 @@ import { COMMANDS } from '../tools/commands.js';
 import { SCENES, sceneById } from '../core/scenes.js';
 import { namesForText, defaultProofText } from '../core/text.js';
 import { proofTrace } from '../core/alternates.js';
+import { inspectionInView } from '../core/inspection.js';
 
 export { COMMANDS };
 
@@ -450,6 +451,8 @@ export async function runCommand(session, line) {
       // scene features calt on|off      (what the Proof simulates; the font is not changed)
       // scene trace [TEXT]              the calt trace of TEXT (default the proof's text) in the master in view
       // scene zones on|off              draw the master's overshoot zones on the canvas (the Zones pane's switch)
+      // scene inspect [on|off]          the Masters scene's inspector (#65): order, first nodes, direction, the midpoint
+      // scene inspect compare NAME|auto   the comparison source; scene inspect segments|landmarks on|off
       const sp2 = rest.indexOf(' ');
       const name = sp2 < 0 ? rest : rest.slice(0, sp2);
       if (name === 'features') {
@@ -465,6 +468,7 @@ export async function runCommand(session, line) {
         session.canvas.setShowZones(value === 'on');
         return { showZones: !!session.state.showZones };
       }
+      if (name === 'inspect') return sceneInspect(session, sp2 < 0 ? '' : rest.slice(sp2 + 1).trim());
       if (name === 'trace') {
         // With no text, the Proof's own: its typed text, or the glyphs in view and then the font.
         const text = sp2 < 0 ? session.state.proofText ?? defaultProofText(session.font, session.glyphsInView()) : rest.slice(sp2 + 1).trim().replace(/^(["'])(.*)\1$/s, '$2');
@@ -592,4 +596,36 @@ function runDerive(session, rest) {
 /** The name of the master in view, for commands that answer for one master. */
 function masterNameOf(session) {
   return session.font.masters.find((m) => m.id === session.state.master)?.name;
+}
+
+/**
+ * "scene inspect ...": switch the Masters scene's inspector and report what it shows (#65). A view
+ * change only: no op runs, so a comparison source never moves a point.
+ * @param {any} session
+ * @param {string} arg
+ */
+function sceneInspect(session, arg) {
+  const [what = '', value = ''] = arg.split(/\s+/);
+  const onOff = (v, usage) => { if (!['on', 'off'].includes(v)) throw new Error(`scene inspect ${usage}: give on or off, such as "scene inspect ${usage} on"`); return v === 'on'; };
+  if (what === 'on') session.canvas.setInspect({});
+  else if (what === 'off') session.canvas.setInspect(null);
+  else if (what === 'compare') {
+    if (!value) throw new Error('scene inspect compare: give a master name, or auto for the master in view, such as "scene inspect compare Bold"');
+    session.canvas.setInspect({ compare: value === 'auto' ? null : arg.slice(what.length).trim().replace(/^(["'])(.*)\1$/s, '$2') });
+  } else if (what === 'segments' || what === 'landmarks') session.canvas.setInspect({ [what]: onOff(value, what) });
+  else if (what) throw new Error(`scene inspect: give on, off, compare NAME, segments on|off or landmarks on|off, not "${what}"`);
+  const st = session.state;
+  if (!st.inspect) return { inspect: null };
+  const r = inspectionInView(session.font, st);
+  return {
+    inspect: { ...st.inspect, compare: r.compare?.name ?? null },
+    glyph: r.glyph,
+    reference: r.reference.name,
+    compare: r.compare?.name ?? null,
+    findings: r.findings.map((f) => ({ kind: f.kind, path: f.path ?? null, problem: f.problem, repair: !!f.repair?.length, ...(f.why ? { why: f.why } : {}) })),
+    displaced: Object.keys(r.displaced),
+    midpoint: r.midpoint.paths.map((p) => ({ path: p.path, with: p.with, area: p.area, areas: p.areas, collapsed: p.collapsed })),
+    omitted: r.midpoint.omitted,
+    node: r.node,
+  };
 }

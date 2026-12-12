@@ -39,6 +39,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `glyphsfile.test.js` | .glyphs and .glyphspackage import and export (Glyphs 2 and 3), checked against glyphsLib 6.17.2's reading of the same files. |
 | `helpers.js` |  |
 | `ids.test.js` | Stable glyph ids: references made before a rename still point at the same glyph after it. |
+| `inspection.test.js` | The Masters scene's inspector (GitHub issue #65): the read-only report, its CLI spelling, the guides the stage draws, and the pane's text. |
 | `kerning.test.js` | Kerning groups and pairs in the session model (issue #73) and spacing links (issue #71). |
 | `keyed.test.js` | Tests `src/canvas/keyed.js`. |
 | `markdown.test.js` | Tests `src/agent/markdown.js`. |

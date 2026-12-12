@@ -37,6 +37,8 @@ import { mountInfo } from './ui/infoPanel.js';
 import { mountLog } from './ui/logPanel.js';
 import { SCENES, sceneById, lineEntries, masterEntries, entryAt, sceneBox } from './core/scenes.js';
 import { escapeHtml } from './core/html.js';
+import { inspectionInView } from './core/inspection.js';
+import { inspectGuides } from './canvas/inspectGuides.js';
 
 const $ = (id) => document.getElementById(id);
 const preview = previewConfig(document); // null unless this is a static preview
@@ -59,6 +61,7 @@ const view = createView();
 const stage = createStage($('stage'));
 const frames = []; // { ms, writes } of recent frames, for the benchmark
 let frameMs = 0, statusMsg = '', pointer = null;
+let shownInspectError = null;
 let layout = null; // the panes and tabs (src/ui/layout.js), mounted below
 let logPanel = null; // the Log and Changes tabs (src/ui/logPanel.js), mounted below; onTab may run first
 let scenes = null; // the scene buttons and the Proof, Grid and Table scenes (src/ui/sceneViews.js), mounted below
@@ -146,7 +149,15 @@ function sceneContext() {
         if (p) marks.push({ x: p.x + e.offset, y: p.y });
       }
     }
-    return { entries, context: entries.map((e) => ({ layer: ink(s.glyph, e.master), offset: e.offset, cls: 'solid' })), labels, marks, span: spanOf(entries) };
+    const context = entries.map((e) => ({ layer: ink(s.glyph, e.master), offset: e.offset, cls: 'solid' }));
+    if (!s.inspect) return { entries, context, labels, marks, span: spanOf(entries) };
+    // The inspector (#65): guides over the sources, and the actual midpoint after the last master.
+    let report = null;
+    try { report = inspectionInView(font, s); } catch (err) { return { entries, context, labels, marks, span: spanOf(entries), inspectError: `Inspector: ${err.message}` }; }
+    const widths = Object.fromEntries(font.masters.map((x) => [x.id, font.glyphs[s.glyph].layers[x.id]?.width ?? 0]));
+    const g = inspectGuides(report, { inspect: s.inspect, master: m, entries, width: session.layer.width, metrics, widths });
+    const fitted = g.box ? [...entries, { master: null, name: 'midpoint', offset: g.box.xMin, width: g.box.xMax - g.box.xMin }] : entries;
+    return { entries, fitted, context: [...context, ...g.context], labels: [...labels, ...g.labels], marks, guides: g.guides, span: spanOf(fitted) };
   }
   const names = session.glyphsInView();
   // Which occurrence is edited is session state (issue #63), so the agent and the canvas agree.
@@ -236,7 +247,7 @@ function drawFrame() {
     ghostMoved: ghost ? movedIds(base, ghost) : null,
     notes: session.questionMarks(),
     ...sceneParts(),
-    contextKey: `${s.scene}|${s.glyph}|${s.master}|${session.occurrence()?.index ?? -1}|${session.font.rev}|${session.glyphsInView().join(',')}|${s.scene === 'masters' ? [...s.selection].join(',') : ''}`,
+    contextKey: `${s.scene}|${s.glyph}|${s.master}|${session.occurrence()?.index ?? -1}|${session.font.rev}|${session.glyphsInView().join(',')}|${s.scene === 'masters' ? `${[...s.selection].join(',')}|${JSON.stringify(s.inspect)}` : ''}`,
     drag: tool.ui.triangle ? { triangle: tool.ui.triangle } : null,
     marquee: tool.ui.marquee,
     overlay: activeTool === 'pen' ? pen.overlay() : activeTool === 'measure' ? measure.overlay() : boundsOverlay(layer, s.selection),
@@ -250,8 +261,11 @@ function drawFrame() {
 }
 
 function sceneParts() {
-  const { context, labels, marks, span } = sceneContext();
-  return { context, labels, marks, span };
+  const { context, labels, marks, guides, span, inspectError } = sceneContext();
+  // Said once, when it first appears, so it does not overwrite other status text every frame.
+  if (inspectError && inspectError !== shownInspectError) statusMsg = inspectError;
+  shownInspectError = inspectError ?? null;
+  return { context, labels, marks, guides, span };
 }
 
 function updateStatus() {
@@ -271,7 +285,8 @@ function fit() {
     box = bboxOf([...pts, { x: 0, y: m.descender }, { x: layer.width, y: m.ascender }]);
   } else {
     // Line and Masters fit everything in the scene, with room for the master names under the baseline.
-    box = sceneBox(sceneContext().entries, layer.width, m);
+    const sc = sceneContext();
+    box = sceneBox(sc.fitted ?? sc.entries, layer.width, m);
     if (session.state.scene === 'masters') box.yMin -= 140;
   }
   const r = $('stage').getBoundingClientRect();
@@ -396,6 +411,8 @@ resized.observe($('split-half'));
 // Each panel redraws when the roots it reads change, and only then (.claude/rules/state.md).
 // Effects run after Solid flushes, once per batch of session changes.
 ui.effect(() => [ui.font(), ui.glyph(), ui.master()], () => { fillPickers(); });
+// Turning the inspector on, or picking another comparison source, adds or moves the midpoint: fit it in view.
+ui.effect(() => { const i = ui.inspect(); return i ? `on|${i.compare ?? ''}` : 'off'; }, () => { if (session.state.scene === 'masters') requestAnimationFrame(fit); });
 ui.effect(() => ui.glyph(), () => {
   // A glyph the agent created, renamed or deleted, or one picked in a pane, fits; a click in the line keeps the view.
   if (keepView) keepView = false; else requestAnimationFrame(fit);

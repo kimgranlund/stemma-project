@@ -25,6 +25,7 @@ import { activeHandles } from './hittest.js';
 import { createKeyed } from './keyed.js';
 import { escapeHtml } from '../core/html.js';
 import { overlayMarkup } from './overlay.js';
+import { guideToSVG } from './inspectGuides.js';
 import { zoneHits, zonesOf } from '../core/checks.js';
 
 const NS = 'http://www.w3.org/2000/svg';
@@ -127,7 +128,8 @@ function setHTML(stage, id, html) {
  * st: { view, layer, live: treated layer|null, metrics, selection:Set, agentSelection, highlight:Set, ghost: layer|null, notes: [{ question, n, x, y }] (numbered marks),
  *       ghostMoved:Set, context: [{ layer, offset }], drag: { segment points for the triangle } | null,
  *       marquee: { a, b } | null, overlay: tool overlay items (overlay.js) | null, width, anchors: false hides the layer's anchors,
- *       zones: the master in view ({ zones, metrics }) to draw its overshoot zones and mark nodes against them | null }
+ *       zones: the master in view ({ zones, metrics }) to draw its overshoot zones and mark nodes against them | null,
+ *       guides: the Masters scene inspector's guides (inspectGuides.js), drawn with #context, never hit }
  * Returns the time spent in ms; stage.writes holds the DOM writes of the frame.
  */
 export function renderFrame(stage, st) {
@@ -152,7 +154,7 @@ export function renderFrame(stage, st) {
   const m = st.metrics ?? {};
   const w = layer.width;
   // Labels and linked marks (the Masters scene) keep their screen size, so they redraw with the zoom.
-  const sized = (st.labels?.length || st.marks?.length) ? `|${z}` : '';
+  const sized = (st.labels?.length || st.marks?.length || st.guides?.length) ? `|${z}` : '';
   const span = st.span ?? [-2000, w + 2000];
   const zoneBands = st.zones ? zonesOf(st.zones) : [];
   const staticKey = `${w}|${JSON.stringify(m)}|${JSON.stringify(zoneBands)}|${(st.context ?? []).map((c) => c.offset).join()}|${st.contextKey ?? ''}|${span}${sized}`;
@@ -175,7 +177,9 @@ export function renderFrame(stage, st) {
       // Linked marks: the selected points' twins in the other masters, as rings of a constant screen size.
       (st.marks ?? []).map((k) => `<circle class="linked-mark" cx="${f1(k.x)}" cy="${f1(k.y)}" r="${px(5)}" vector-effect="non-scaling-stroke"/>`).join('') +
       // Labels under the baseline (the Masters scene's master names), flipped upright.
-      (st.labels ?? []).map((t) => `<text class="scene-label${t.active ? ' active' : ''}" transform="translate(${f1(t.x)} ${f1(t.y)}) scale(${(1 / z).toFixed(4)} ${(-1 / z).toFixed(4)})" text-anchor="middle">${escapeHtml(t.text)}</text>`).join('');
+      (st.labels ?? []).map((t) => `<text class="scene-label${t.active ? ' active' : ''}" transform="translate(${f1(t.x)} ${f1(t.y)}) scale(${(1 / z).toFixed(4)} ${(-1 / z).toFixed(4)})" text-anchor="middle">${escapeHtml(t.text)}</text>`).join('') +
+      // The Masters scene's inspector (#65): first nodes, direction, order, segment types, displaced landmarks.
+      (st.guides?.length ? `<g class="insp-guides">${st.guides.map((gd) => guideToSVG(gd, z, escapeHtml)).join('')}</g>` : '');
     stage.writes += 2;
   }
 

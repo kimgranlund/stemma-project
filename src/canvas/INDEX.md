@@ -8,6 +8,7 @@ The SVG editing surface: viewport, rendering, hit testing, the Select tool and t
 |---|---|
 | `boundsControl.js` | The selection's two boxes and a resize. |
 | `hittest.js` | Hit testing in model space. |
+| `inspectGuides.js` | The Masters scene's inspector on the stage (GitHub issue #65): what to draw over the masters already laid out side by side, as plain data the renderer turns into SVG. |
 | `keyed.js` | A keyed element pool for one SVG group. |
 | `measureTool.js` | The Measure tool (L): a slice across the ink at the pointer, horizontal by default and vertical with Option held. |
 | `module.json` | The folder's manifest: layer ui, may import core, ops, measure, treatments, pathops, vocab, vendor; runs in page, node; touches the DOM. |

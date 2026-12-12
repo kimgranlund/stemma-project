@@ -14,6 +14,7 @@ import { For, Show, createMemo, createSignal, createEffect } from '../../vendor/
 import { axesOf, axisMap, designToUser, instanceLocation, designspaceProblems, tagAdvice, rangeAdvice } from '../../core/designspace.js';
 import { defaultMasterOf } from '../../core/model.js';
 import { checkCompatibility } from '../../core/checks.js';
+import { inspectionInView } from '../../core/inspection.js';
 
 /** Shown glyph names per master before "and N more". */
 const LIST_LIMIT = 12;
@@ -157,6 +158,21 @@ export function scrubText(place, collapsed = []) {
   const w = Object.entries(place.weights ?? {}).map(([n, v]) => `${n} ${fmt(v)}`).join(' + ');
   const gone = collapsed.filter((c) => c.endsWith(` at ${place.place}`)).map((c) => c.split(' at ')[0]);
   return `${w}; width ${fmt(place.width)}${gone.length ? `; ${gone.join(', ')} collapse${gone.length === 1 ? 's' : ''} here` : ''}`;
+}
+
+/** "stem/Bold/p1/n3 (50, 0)": a point the inspector names, by address and coordinates. */
+export const pointText = (pt) => (pt ? `${pt.address} (${fmt(pt.x)}, ${fmt(pt.y)})` : 'nothing');
+
+/** One line per midpoint path: its area beside both sources', or why it is left out. */
+export function midpointLines(report) {
+  const [a, b] = [report.reference.name, report.compare?.name];
+  return [
+    ...report.midpoint.paths.map((p) => ({
+      warn: p.collapsed,
+      text: p.closed ? `${p.path}: ${fmt(p.area)} units² at the midpoint; ${fmt(p.areas[0])} in ${a}, ${fmt(p.areas[1])} in ${b}${p.collapsed ? '. It collapses.' : ''}` : `${p.path}: open, no area`,
+    })),
+    ...report.midpoint.omitted.map((o) => ({ warn: true, text: `${o.path} left out: ${o.reason}` })),
+  ];
 }
 
 /** @type {import('./index.js').Panel} */
@@ -392,6 +408,64 @@ function mountPanel(html, el, { session, ui }) {
       </section>`;
     }
 
+    // Inspector (#65): the glyph in view, two sources as interpolation pairs them. Read-only but for a repair.
+    const report = createMemo(() => {
+      const inspect = ui.inspect();
+      if (!inspect) return null;
+      try {
+        return { r: inspectionInView(ui.font(), { glyph: ui.glyph(), master: ui.master(), selection: ui.selection(), inspect }) };
+      } catch (err) { return { error: shortError(err.message) }; }
+    });
+    const setInspect = (next) => { try { session.canvas.setInspect(next); } catch (err) { setNote(() => ({ text: shortError(err.message), warn: true })); } };
+    const startInspect = () => setInspect({});
+
+    function Inspector() {
+      const r = () => report()?.r;
+      return tpl`<section class="inspector" aria-label="Inspect master compatibility" data-inspector>
+        <h3>Inspect</h3>
+        <Show when=${() => ui.inspect()} fallback=${tpl`<p class="small"><button type="button" data-inspect-start onClick=${startInspect}>${() => `Inspect ${ui.glyph()} in Masters`}</button></p>
+          <p class="muted small">Shows path order, first nodes and direction in two masters, and the shape halfway between them. Nothing changes.</p>`}>
+          <Show when=${r} fallback=${tpl`<p class="warn small">${() => report()?.error ?? ''}</p>`}>
+            <label class="small">${() => `${r().reference.name} (reference) with `}
+              <select data-inspect-compare aria-label="Compare with" onChange=${(e) => setInspect({ compare: e.currentTarget.value || null })}>
+                <option value="" selected=${() => !ui.inspect()?.compare}>the master in view</option>
+                <For each=${() => r().others} keyed=${byId}>${(o) => tpl`<option value=${() => o().id} selected=${() => ui.inspect()?.compare === o().id}>${() => `${o().name}${o().findings ? ` (${o().findings})` : ''}`}</option>`}</For>
+              </select>
+            </label>
+            <div class="small">
+              <label><input type="checkbox" data-inspect-segments checked=${() => !!ui.inspect()?.segments} onChange=${(e) => setInspect({ segments: e.currentTarget.checked })} /> Segment types</label>
+              <label><input type="checkbox" data-inspect-landmarks checked=${() => !!ui.inspect()?.landmarks} onChange=${(e) => setInspect({ landmarks: e.currentTarget.checked })} /> Displaced landmarks</label>
+            </div>
+            <Show when=${() => r().compare} fallback=${tpl`<p class="muted small">No other master draws this glyph.</p>`}>
+              <Show when=${() => r().findings.length} fallback=${tpl`<p class="muted small" data-inspect-ok>${() => `Every path of ${r()?.compare?.name} starts, runs and sits in order as in ${r()?.reference.name}.`}</p>`}>
+                <ul class="plain small" data-inspect-findings>
+                  <For each=${() => r().findings}>${(f) => tpl`<li>
+                    <div class="warn">${f.problem}</div>
+                    <Show when=${() => f.why}><div class="muted">${() => `No repair: ${f.why}`}</div></Show>
+                    <Show when=${() => f.repair?.length}>
+                      <button type="button" data-inspect-repair onClick=${() => run(f.repair, `Repair ${f.path} in ${f.masters[0]}: ${f.problem}`)}>${() => `Propose the repair in ${f.masters[0]}`}</button>
+                    </Show>
+                  </li>`}</For>
+                </ul>
+              </Show>
+              <h4 class="small">Midpoint</h4>
+              <ul class="plain small" data-inspect-midpoint>
+                <For each=${() => midpointLines(r())}>${(l) => tpl`<li class=${l.warn ? 'warn' : 'muted'}>${l.text}</li>`}</For>
+              </ul>
+              <div class="small" data-inspect-node aria-live="polite">
+                <Show when=${() => r().node?.point} fallback=${tpl`<p class="muted">${() => r()?.node?.note ?? 'Select a node to see the point it pairs with.'}</p>`}>
+                  <div>${() => pointText(r().node.point)}</div>
+                  <div>${() => `pairs with ${pointText(r().node.pairsWith)}`}</div>
+                  <Show when=${() => r().node.fits}><div class="warn">${() => `its shape fits ${pointText(r().node.fits)}`}</div></Show>
+                </Show>
+              </div>
+            </Show>
+            <p class="small"><button type="button" data-inspect-stop onClick=${() => setInspect(null)}>Stop inspecting</button></p>
+          </Show>
+        </Show>
+      </section>`;
+    }
+
     return tpl`
       <p class=${() => (note()?.warn ? 'warn small' : 'muted small')} role="status" aria-live="polite">${() => note()?.text ?? ''}</p>
       <h3>Masters</h3>
@@ -425,6 +499,7 @@ function mountPanel(html, el, { session, ui }) {
           <div class="actions"><button type="submit">Add instance</button></div>
         </form>
       </details>
+      ${Inspector}
       <Show when=${() => model().axes.length}>${Scrub}</Show>
       <Show when=${() => model().problems.length}>
         <h3>Problems</h3>
