@@ -377,8 +377,10 @@ export function readTools(shared) {
       const axes = designAxes(s.font);
       if (!axes.length) throw new Error('The font has no axes: it has one master, so there is nothing to interpolate.');
       const { instances } = readInstances(s.font, axes);
-      const named = at === undefined || at === null || at === '' ? [...s.font.masters.map((m) => m.name), ...instances.map((i) => i.styleName)]
-        : at === 'instances' ? instances.map((i) => i.styleName)
+      // Every master and instance is looked up by its id, never its name (two may share one).
+      const instanceIds = instances.map((i) => i.instanceId ?? i.id);
+      const named = at === undefined || at === null || at === '' ? [...s.font.masters.map((m) => m.id), ...instanceIds]
+        : at === 'instances' ? instanceIds
         : Array.isArray(at) ? at : [at];
       if (!named.length) throw new Error('The designspace names no instances. Give axis values instead, such as wght=550.');
       const places = named.map((x) => resolveLocation(s.font, x, { axes, instances, design }));
