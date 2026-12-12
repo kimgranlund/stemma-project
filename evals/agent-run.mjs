@@ -28,6 +28,7 @@ import { createSession } from '../src/agent/session.js';
 import { createChat, httpTransport } from '../src/agent/chat.js';
 import { masterById } from '../src/core/model.js';
 import { assertOne, runCall } from './run.mjs';
+import { makeAttachment, sniffType } from '../src/agent/images.js';
 
 const here = (p) => fileURLToPath(new URL(p, import.meta.url));
 
@@ -36,7 +37,18 @@ const here = (p) => fileURLToPath(new URL(p, import.meta.url));
 // input $4, output $20, cache reads $0.20; cache writes (5-minute) at 1.25x input.
 export const PRICES = { 'claude-opus-5-5': { input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5 } };
 
-const CASE_KEYS = new Set(['id', 'category', 'glyph', 'master', 'turns', 'followUp', 'shouldAsk', 'touches', 'selection', 'setup', 'calls', 'expect']);
+const CASE_KEYS = new Set(['id', 'category', 'glyph', 'master', 'turns', 'followUp', 'shouldAsk', 'touches', 'selection', 'setup', 'calls', 'expect', 'images']);
+
+/**
+ * A case's image (images: PNG paths relative to evals/), as the chat sends it with the first turn.
+ * PNG only, so the size comes from its header without a decoder.
+ */
+export async function loadCaseImage(path) {
+  const bytes = new Uint8Array(readFileSync(here(`./${path}`)));
+  if (sniffType(bytes) !== 'image/png') throw new Error(`${path}: eval images are PNG files`);
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  return makeAttachment({ bytes, width: view.getUint32(16), height: view.getUint32(20), name: path.split('/').pop() });
+}
 // Ids and selector syntax have no place in a designer's words.
 const NOT_PLAIN = /\b[nhsp]\d+\b|>>|\$c\d|\[[a-zA-Z]+[<>=]/;
 // Assertions that read state the agent's words or calls can't fake.
@@ -57,6 +69,9 @@ export function checkCases(cases) {
     for (const k of Object.keys(c)) if (!CASE_KEYS.has(k)) problems.push(`${at}: unknown key ${k}`);
     for (const k of ['id', 'category', 'turns', 'touches', 'calls', 'expect']) if (!(k in c)) problems.push(`${at}: missing ${k}`);
     if (!Array.isArray(c.turns) || !c.turns.length) problems.push(`${at}: turns must be a non-empty list`);
+    for (const img of c.images ?? []) {
+      try { if (sniffType(new Uint8Array(readFileSync(here(`./${img}`)))) !== 'image/png') problems.push(`${at}: ${img} is not a PNG`); } catch { problems.push(`${at}: no image file ${img}`); }
+    }
     for (const t of [...(c.turns ?? []), ...(c.followUp ? [c.followUp] : [])]) if (NOT_PLAIN.test(t)) problems.push(`${at}: "${t}" uses an id or selector syntax`);
     for (const a of c.expect ?? []) if (!STATE_ONLY.some((k) => k in a)) problems.push(`${at}: assertion ${JSON.stringify(a)} reads something other than the font or session`);
     if (!Array.isArray(c.touches)) problems.push(`${at}: touches must be a list`);
@@ -134,11 +149,14 @@ async function runLive(c, { url }) {
     },
   });
   const t0 = Date.now();
+  // A case's images go with its first turn, as the composer's image chips send them.
+  let images = await Promise.all((c.images ?? []).map(loadCaseImage));
   const send = async (text) => {
     reply = '';
     rec.turnsSent++;
     // The selection goes with the message as the composer's chip sends it.
-    const ok = await chat.send(text, { context: session.selectionContext()?.note ?? null });
+    const ok = await chat.send(text, { context: session.selectionContext()?.note ?? null, images });
+    images = [];
     rec.replies.push(reply.trim());
     return ok;
   };

@@ -19,16 +19,21 @@
 //
 // Each tool call is also logged as its CLI line (chat.script()), so a chat
 // transcript replays as a script through runCommand.
+//
+// A message may carry images (src/agent/images.js): each goes as an image block
+// ahead of the text, and the script gets a comment line naming it by hash
+// ("# image sha256:… attachments/….png 1200x800"), since an image changes no geometry.
 
 import { registry } from '../ops/index.js';
 import { createModelTools } from '../tools/modelTools.js';
 import { SSEParser, StreamError, Turn, echo } from './stream.js';
 import { isCommand } from '../tools/commands.js';
 import { ALWAYS_ALLOWED, skillText } from '../skills/skill.js';
+import { IMAGE_LIMITS, countImages, imageChars, imageBlock, imageInfo, imageLine } from './images.js';
 
 // maxRounds: model calls per request. warnRounds: how many calls before that limit the model is
 // told how many it has left, so a long request ends with an answer instead of being cut off.
-export const DEFAULT_LIMITS = { maxRounds: 20, warnRounds: 2, maxMessageChars: 20000, maxRepairs: 2, maxRefusals: 3 };
+export const DEFAULT_LIMITS = { maxRounds: 20, warnRounds: 2, maxMessageChars: 20000, maxRepairs: 2, maxRefusals: 3, imagesPerMessage: IMAGE_LIMITS.perMessage, imagesPerChat: IMAGE_LIMITS.perChat, imageCharsPerChat: IMAGE_LIMITS.perChatChars };
 
 // The budget note rides on a tool-result message and stays in the history as sent: editing an
 // earlier message would break the thinking blocks bound to it (prefix_mismatch_behavior: error).
@@ -225,13 +230,34 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
     return last?.startsWith(tag) ? [] : [{ type: 'text', text: text.replace('<skills>', tag) }];
   }
 
+  /** null if these images may go with the next message, else why not. */
+  function imageProblem(images) {
+    if (!images.length) return null;
+    if (images.length > lim.imagesPerMessage) return `A message can carry ${lim.imagesPerMessage} images; this one has ${images.length}.`;
+    const sent = countImages(chat.messages);
+    if (sent + images.length > lim.imagesPerChat) {
+      return `This chat already holds ${sent} image${sent === 1 ? '' : 's'}, and a chat holds ${lim.imagesPerChat}: the whole chat is sent on every call. Start a new chat to send more.`;
+    }
+    const chars = imageChars(chat.messages) + images.reduce((n, a) => n + Math.ceil(a.bytes.length / 3) * 4, 0);
+    if (chars > lim.imageCharsPerChat) {
+      return `These images would bring the chat's images to ${(chars / 1048576).toFixed(1)} MB, over the ${(lim.imageCharsPerChat / 1048576).toFixed(0)} MB a chat can send on every call. Start a new chat, or send smaller images.`;
+    }
+    return null;
+  }
+
   /**
    * One user turn: call the model, run its tools, repeat until it answers.
    * context: a note sent just ahead of the request in the same user message, such as the canvas
    * selection when the message was sent (session.selectionContext()). It stays in the history.
+   * images: attachments from src/agent/images.js (makeAttachment, prepareImage), sent ahead of the text.
+   * @param {string} text
+   * @param {{ context?: string | null, images?: ReadonlyArray<import('./images.js').Attachment> }} [opts]
    */
-  async function send(text, { context = null } = {}) {
-    if (typeof text !== 'string' || !text.trim()) throw new Error('The message is empty.');
+  async function send(text, { context = null, images = [] } = {}) {
+    if (typeof text !== 'string') throw new Error('The message must be text.');
+    if (!text.trim() && !images.length) throw new Error('The message is empty.');
+    const imgWhy = imageProblem(images);
+    if (imgWhy) throw new Error(imgWhy);
     // "/ink-traps on the n": the skill's text goes with the request, and the skill is active from the start.
     const slash = readSlash(text, session.skills);
     const request = slash ? slash.rest : text;
@@ -242,17 +268,24 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
     chat.active.clear();
     // Words the vocabulary doesn't know are queued with the request they came from (the designer's words, not the skill's).
     session.words?.note(request || null);
+    /** @type {any[]} */
     const blocks = catalogBlocks();
     if (slash) {
       blocks.push({ type: 'text', text: skillText(slash.skill) });
       chat.transcript.push({ tool: 'skill', input: { name: slash.skill.name }, cli: `skill ${slash.skill.name}`, isError: false });
       activate(slash.skill);
     }
+    // Images go ahead of the words that talk about them, as the API's vision guide advises.
+    // Their script lines join the transcript only if the turn is kept, ahead of its tool calls.
+    const imageAt = chat.transcript.length;
+    const imageLines = images.map((img) => ({ tool: 'image', input: imageInfo(img), cli: imageLine(img), isError: false }));
+    const keepImages = () => { if (imageLines.length) chat.transcript.splice(imageAt, 0, ...imageLines); };
+    for (const img of images) blocks.push(imageBlock(img));
     if (typeof context === 'string' && context.trim()) blocks.push({ type: 'text', text: context });
     if (request) blocks.push({ type: 'text', text: request });
-    else blocks.push({ type: 'text', text: `Use the ${slash.skill.name} skill on what is in view.` });
+    else if (slash) blocks.push({ type: 'text', text: `Use the ${slash.skill.name} skill on what is in view.` });
     // A plain request with no blocks stays a string, as before skills.
-    const content = blocks.length === 1 && !slash ? request : blocks;
+    const content = blocks.length === 1 && !slash && !images.length ? request : blocks;
     let pending = [...chat.messages, { role: 'user', content }];
     let rounds = 0, repairs = 0, refusals = 0;
     const undoAtStart = session.state?.undoStack?.length ?? 0;
@@ -265,6 +298,7 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
           const done = labels.length ? `${labels.length} edit${labels.length === 1 ? '' : 's'} applied and kept in undo: ${labels.join('; ')}.` : 'No edits were applied.';
           const note = `${why} ${done}`;
           chat.messages = [...pending, { role: 'assistant', content: [{ type: 'text', text: `(${note})` }] }];
+          keepImages();
           emit({ type: 'error', code: 'limit', message: note });
           return false;
         };
@@ -316,6 +350,7 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
         }
         pending = [...pending, { role: 'assistant', content }];
         chat.messages = pending;
+        keepImages();
         emit({ type: 'complete', stopReason: turn.stopReason, model: turn.message.model ?? null, usage: numbers(turn.usage) });
         return true;
       }

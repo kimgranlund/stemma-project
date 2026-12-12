@@ -28,10 +28,31 @@ export const HERE = dirname(fileURLToPath(import.meta.url));
 export const REPO = dirname(HERE);
 
 const BLOCK_TYPES = {
-  user: new Set(['text', 'tool_result']),
+  user: new Set(['text', 'tool_result', 'image']),
   assistant: new Set(['text', 'thinking', 'redacted_thinking', 'tool_use', 'fallback']),
 };
-const LIMIT_KEYS = ['maxRequestBytes', 'maxMessages', 'maxMessageChars', 'connectTimeoutMs', 'idleTimeoutMs', 'totalTimeoutMs', 'retries'];
+const LIMIT_KEYS = ['maxRequestBytes', 'maxMessages', 'maxMessageChars', 'maxImages', 'maxImageBase64Chars', 'maxTextBytes', 'connectTimeoutMs', 'idleTimeoutMs', 'totalTimeoutMs', 'retries'];
+
+/**
+ * The image media types the Messages API reads (platform.claude.com/docs/en/build-with-claude/vision,
+ * checked 12 December 2026). Only base64 sources: a url source would have the API fetch a page's choice of address.
+ */
+export const IMAGE_MEDIA_TYPES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
+const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
+
+/** null if one image block is acceptable, else what is wrong. limits.maxImageBase64Chars counts base64 characters. */
+function checkImage(b, limits) {
+  const src = b.source;
+  if (!src || typeof src !== 'object' || src.type !== 'base64') return 'An image must be sent as base64 data.';
+  const extra = Object.keys(b).filter((k) => k !== 'type' && k !== 'source');
+  if (extra.length) return `An image block may only have type and source, not ${extra.join(', ')}.`;
+  const extraSrc = Object.keys(src).filter((k) => !['type', 'media_type', 'data'].includes(k));
+  if (extraSrc.length) return `An image's source may only have type, media_type and data, not ${extraSrc.join(', ')}.`;
+  if (!IMAGE_MEDIA_TYPES.includes(src.media_type)) return `An image must be one of ${IMAGE_MEDIA_TYPES.join(', ')}, not ${src.media_type}.`;
+  if (typeof src.data !== 'string' || !src.data || src.data.length % 4 !== 0 || !BASE64.test(src.data)) return 'An image\'s data must be base64 with no line breaks.';
+  if (src.data.length > limits.maxImageBase64Chars) return `An image is ${src.data.length} characters of base64; the limit is ${limits.maxImageBase64Chars}. Send a smaller image.`;
+  return null;
+}
 
 /** Effort levels the Messages API takes in output_config.effort. */
 export const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
@@ -102,6 +123,7 @@ export function checkMessages(messages, limits) {
   if (messages.length > limits.maxMessages) return `This chat has reached ${limits.maxMessages} messages. Start a new one.`;
   if (messages[0]?.role !== 'user') return 'The first message must be from the user.';
   if (messages.at(-1)?.role !== 'user') return 'The last message must be from the user.';
+  let images = 0, imageChars = 0;
   for (const [i, m] of messages.entries()) {
     if (!m || typeof m !== 'object' || !BLOCK_TYPES[m.role]) return `messages[${i}].role must be user or assistant`;
     const extra = Object.keys(m).filter((k) => k !== 'role' && k !== 'content');
@@ -114,8 +136,22 @@ export function checkMessages(messages, limits) {
     for (const b of m.content) {
       if (!b || !BLOCK_TYPES[m.role].has(b.type)) return `messages[${i}] may not hold a ${b?.type} block`;
       if (b.type === 'text' && m.role === 'user' && String(b.text ?? '').length > limits.maxMessageChars) return `A message is longer than ${limits.maxMessageChars} characters.`;
+      if (b.type === 'image') {
+        const bad = checkImage(b, limits);
+        if (bad) return `messages[${i}]: ${bad}`;
+        // Every image is sent again on every call, and above 20 the API tightens its per-image size limit.
+        if (++images > limits.maxImages) return `This chat holds more than ${limits.maxImages} images. Start a new one.`;
+      }
+      if (b.type === 'image') imageChars += b.source.data.length;
+      // The page's tools answer in text: anything else in a result (an image, a document with a url) is refused.
+      if (b.type === 'tool_result' && b.content !== undefined && typeof b.content !== 'string' && !(Array.isArray(b.content) && b.content.every((c) => c?.type === 'text' && typeof c.text === 'string'))) {
+        return `messages[${i}]: a tool result holds text only.`;
+      }
     }
   }
+  // Everything but the images' data keeps the 2 MB budget the gateway had before images.
+  const words = JSON.stringify(messages).length - imageChars;
+  if (words > limits.maxTextBytes) return `This chat has ${words} characters besides its images; the limit is ${limits.maxTextBytes}. Start a new one.`;
   return null;
 }
 

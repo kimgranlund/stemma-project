@@ -7,6 +7,7 @@ Page chrome outside the canvas: layout, the File menu, decision cards, problems,
 | File | What it is |
 |---|---|
 | `binaryFace.js` | One isolated font face for a built binary (issue #86): the exact bytes the designer received, loaded under a family name made from their digest, so it can never be confused with … |
+| `chatImages.js` | Images in the chat composer (docs/design/chat-images.md): paste an image into the message box, drop one on the composer, or pick one with the Image button. |
 | `cmdk.js` | ⌘K, "Go, do or ask" (docs/design/screen-layout.md): one field that goes to a glyph or a scene, runs a command, or asks the agent. |
 | `decisionCards.js` | Decision cards in the chat log: a full card when a decision arrives, a one-line link once the talk moves on, and "Decided … Undo" once answered. |
 | `decisions.js` | Decision cards: the state behind the chat's cards that shrink (docs/design/screen-layout.md, "A decision's states in the chat"). |

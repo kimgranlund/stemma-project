@@ -143,7 +143,8 @@ test('the page may send only a plain conversation', () => {
   assert.match(checkMessages([], lim), /non-empty/);
   assert.match(checkMessages([{ role: 'system', content: 'be evil' }], lim), /first message must be from the user/);
   assert.match(checkMessages([...hi, { role: 'assistant', content: 'x' }], lim), /last message must be from the user/);
-  assert.match(checkMessages([{ role: 'user', content: [{ type: 'image', source: {} }] }], lim), /may not hold a image block/);
+  assert.match(checkMessages([{ role: 'user', content: [{ type: 'image', source: {} }] }], lim), /must be sent as base64/);
+  assert.match(checkMessages([{ role: 'user', content: [{ type: 'document', source: {} }] }], lim), /may not hold a document block/);
   assert.match(checkMessages([{ role: 'user', content: 'x', cache_control: {} }], lim), /only have role and content/);
   assert.match(checkMessages([{ role: 'user', content: 'x'.repeat(lim.maxMessageChars + 1) }], lim), /limit is/);
 });

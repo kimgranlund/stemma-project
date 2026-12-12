@@ -46,8 +46,13 @@ export function logLine(e) {
  * outlines: keep point data in edit inputs (the chat's calls, the script, the
  * ops) so the script replays exactly; off by default. Never in the issue text.
  */
+/**
+ * images: pictures for the JSON, each { ref, type, width, height, data } with data in base64:
+ * the chat's images when "Include images" is ticked, and screenshots pasted into the form.
+ * They go in Copy JSON and Export all only, never in the issue text or link.
+ */
 export function buildReport({ entries = [], turns = [], script = '', log = [], env = null, context = null, app = null,
-  include = {}, only = null, title, expected = '', now = Date.now(), kind = 'report', outlines = false } = {}) {
+  include = {}, only = null, title, expected = '', now = Date.now(), kind = 'report', outlines = false, images = [] } = {}) {
   const inc = Object.fromEntries(GROUPS.map((g) => [g, include[g] !== false]));
   const cmd = outlines ? redactText : redactOutline;
   const picked = only ? entries.filter((e) => only.includes(e.id)) : entries;
@@ -60,7 +65,7 @@ export function buildReport({ entries = [], turns = [], script = '', log = [], e
   }
   if (inc.chat) {
     r.chat = { turns: turns.map((t) => ({
-      at: iso(t.at), user: redactText(t.user ?? ''),
+      at: iso(t.at), user: redactText(t.user ?? ''), ...(t.images?.length ? { images: t.images.map(({ ref, type, width, height, bytes }) => ({ ref, type, width, height, bytes })) } : {}),
       calls: (t.calls ?? []).map((c) => (c.ok ? { cli: cmd(c.cli), ok: true } : { cli: cmd(c.cli), ok: false, error: redactResult(c.error ?? '') })),
       ...(t.reply ? { reply: redactText(t.reply) } : {}), ...(t.error ? { error: redactText(t.error) } : {}),
     })) };
@@ -73,6 +78,7 @@ export function buildReport({ entries = [], turns = [], script = '', log = [], e
     ...(e.cli ? { cli: cmd(e.cli) } : {}), ...(e.turn != null ? { turn: e.turn, call: e.call } : {}),
     ...(e.stack ? { stack: e.stack.map(redactText) } : {}), ...(e.detail ? { detail: redactResult(e.detail) } : {}),
   }));
+  if (images.length) r.images = images.map(({ ref, type, width, height, data, source }) => ({ ref, type, width, height, ...(source ? { source } : {}), data }));
   r.redacted = ['API key', 'outline coordinates in tool results and errors', 'file paths on disk'];
   if (!outlines) r.redacted.push('outline coordinates in edit inputs (the script does not replay exactly)');
   return r;
@@ -90,6 +96,7 @@ export function issueText(r, { maxErrors = Infinity, withScript = true, maxExpec
     if (shown.length < r.errors.length) L.push(`- …and ${r.errors.length - shown.length} earlier`);
     L.push('');
   }
+  if (r.images?.length) L.push('### Images', `${r.images.length} image${r.images.length === 1 ? '' : 's'} in the report JSON (${r.images.map((i) => `${i.width}×${i.height}`).join(', ')}); attach the files to this issue to show them.`, '');
   if (r.env) L.push('### Environment', [r.app?.version && `Stemma ${r.app.version}`, r.env.browser, r.env.theme, r.env.window, r.context && `${r.context.glyph}/${r.context.master}`].filter(Boolean).join(' · '), '');
   L.push('<details><summary>stemma.report JSON</summary>', '', 'Paste the JSON copied from Stemma here.', '', '</details>');
   return L.join('\n');

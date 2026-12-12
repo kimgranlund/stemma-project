@@ -27,9 +27,12 @@
     "efforts": ["low", "medium", "high"]
   },
   "limits": {
-    "maxRequestBytes": 2097152,
+    "maxRequestBytes": 33554432,
     "maxMessages": 400,
     "maxMessageChars": 20000,
+    "maxImages": 20,
+    "maxImageBase64Chars": 4194304,
+    "maxTextBytes": 2097152,
     "connectTimeoutMs": 60000,
     "idleTimeoutMs": 120000,
     "totalTimeoutMs": 600000,
