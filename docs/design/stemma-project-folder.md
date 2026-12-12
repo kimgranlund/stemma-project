@@ -70,7 +70,7 @@ Existing UFO repositories can be opened in linked mode. There, `stemma.json` poi
 ```json
 {
   "format": "stemma-project",
-  "formatVersion": "1.0",
+  "formatVersion": "2.0",
   "id": "01JF6ZQ8V3K9T2M4N7P5R1S0AB",
   "name": "Atlas",
   "created": "2026-12-11T16:34:00Z",
@@ -92,15 +92,15 @@ Existing UFO repositories can be opened in linked mode. There, `stemma.json` poi
 |---|---|---|
 | Editing settings | `settings/font.json` | JSON |
 | Agent settings | `settings/agent.json` | JSON |
-| Treatment defaults | `settings/treatments.json` | JSON |
+| Treatment defaults | `settings/treatments.json`, keyed by treatment id (`treatment:ink-trap`) | JSON |
 | Saved recipes | `recipes/*.json` | JSON |
 | Agent history | `history/index.jsonl`, `history/sessions/*.jsonl` | JSONL, append-only |
 | Checkpoints | `history/checkpoints/*.json` + `objects/` | JSON + .glif |
 | Open proposals | `proposals/*.json` | JSON |
 | Unknown-word queue | `vocab/unknown.json` | JSON, sorted by term |
 | Eval set and runs | `eval/cases/*.json`, `eval/runs/*.json` | JSON |
-| Glyph id, anatomy tags | glyph lib `com.stemma.glyphId`, `com.stemma.anatomy`, default master | plist in .glif |
-| Live treatments | glyph lib `com.stemma.treatments`, every master | plist in .glif |
+| Glyph id, anatomy tags | glyph lib `com.stemma.glyphId`, `com.stemma.anatomy` (each ending's `part` as an id, `anatomy:serif-part`), default master | plist in .glif |
+| Live treatments | glyph lib `com.stemma.treatments` (each `type` as an id, `treatment:ink-trap`), every master | plist in .glif |
 | Kerning groups and pairs | each UFO's `groups.plist` and `kerning.plist`, read into `master.groups` and `master.kerning` and written back on save | plist |
 | Spacing links | glyph lib `com.stemma.metricsKeys` (default master, shared), `com.stemma.masterMetricsKeys` (each master's own) | plist in .glif |
 | Smart components | glyph lib `com.stemma.glyphAxes` (default master), `com.stemma.glyphLocation`, `com.stemma.componentValues`; smart layers in UFO layers `com.stemma.smart.N` | plist in .glif |
@@ -253,11 +253,12 @@ Not done yet: no shaping engine runs, so the comparison is a sequence of advance
 ## Versioning and integrity
 
 - **Minor versions add.** Older Stemma versions keep unknown keys and files untouched when they save.
-- **Major versions migrate.** The project is copied to `trash/` first, then migrated, and then `formatVersion` is bumped.
+- **Major versions migrate.** The project is copied to `trash/` first, then migrated, and then `formatVersion` is bumped, unless the decision for that version shows the migration loses nothing (2.0, in Decisions).
 - **Open runs a check.** It checks that the designspace and every UFO it names exist, that every glyph has a glyph id, and that node ids match across compatible masters. It also finishes or rolls back any unfinished journal. Problems appear in one list, with a fix for each.
 
 ## Decisions
 
+- **Treatment types and anatomy tags are stored as `scheme:kebab` ids; format 2.0 (12 December 2026).** Kim's call, following the vocabulary ids of slice 10 (`docs/design/code-rubric.md`). A live treatment's `type`, an ending's `part` and the keys of `settings/treatments.json` are written as the concept's id (`treatment:ink-trap`, `anatomy:serif-part`) and read back into the code names the model uses (`inkTrap`, `serifPart`), in one place, `src/store/storedIds.js`. A name the vocabulary does not know is kept as written. The format goes to 2.0, so an older Stemma opens a new project read-only instead of misreading it. That gate is `stemma.json`: an exported UFO, or a plain UFO folder, has no manifest, and an older Stemma imports it with the treatment types it does not know. A 1.x project opens as it is (the reader takes either spelling), `report.migratedFrom` says so in the open notes, and the next save writes 2.0. A treatments file that lists a type both ways keeps the id spelling and reports a problem. It is not copied to `trash/` first, as the versioning section plans for major versions: every code name maps to one id and back, so nothing is lost. Checkpoint objects and proposal records keep what they recorded; new ones are written with ids. A glyph's snapshot also carries the hash its text had in 1.x where the two differ, so a checkpoint or proposal from before 2.0 still sees an unchanged glyph as unchanged (`sameHash` in `checkpoints.js`). History holds op steps, which keep code names. Glyph category, case and node types are not part of this decision and stay as they are.
 - **An item variation store splits past 65,535 items (12 December 2026)** into further ItemVariationData tables (outer index 1, 2 ...), each listing only the regions its own items use, as the OpenType item variation store allows (fontTools `otData.py` `VarStore`: a count and 32-bit offsets of `VarData`, each with a 16-bit `ItemCount`, read 12 December 2026). Kerning and anchor deltas share GDEF's store, so a large, heavily kerned font with three or more masters could pass the limit; with two masters it can't, since one region gives at most 65,535 distinct non-zero rows. HVAR's implicitly mapped store stays one table and fails with a clear message instead, though a font has at most 65,535 glyphs anyway. A store under the limit is byte-identical to before.
 - **STAT names axis values from the named instances, not from a built-in table of weights (12 December 2026).** The instances are the designer's own names, so `STAT` says what `fvar` says; the registry's words only settle which axis a word belongs to. Designspace axis labels, where a file has them, are the better source and come later.
 - **An italic must be told apart from its upright by name (12 December 2026).** A recipe style name equal to its upright's, or adding only Regular, Roman, Upright or Normal, is refused when it is set. What a recipe adds is the words of its name that the upright's name lacks (Text Italic over Text Regular adds Italic). A variable italic whose recipe adds a word that already names an upright style (Bold Italic set on Regular, which would give Medium Bold Italic) is not built, with the reason, and the upright still is.

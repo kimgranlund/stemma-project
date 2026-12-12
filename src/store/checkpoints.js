@@ -43,16 +43,24 @@ async function snapshotProject(font) {
 }
 export const proposalPath = (id) => `proposals/${id}.json`;
 
-/** Each master's layer of a glyph as .glif text and its hash: { [masterId]: { text, hash } }. */
+/**
+ * Each master's layer of a glyph as .glif text and its hash: { [masterId]: { text, hash, legacyHash? } }.
+ * legacyHash is the hash the same layer had in format 1.x (code names for treatment types and
+ * anatomy tags), present only where the two differ, so hashes recorded before 2.0 still match.
+ */
 export async function snapshotGlyph(font, glyph) {
   const def = defaultMasterOf(font).id;
   const out = {};
   for (const [mid, layer] of Object.entries(glyph.layers)) {
     const text = writeGlif(glyph, layer, { isDefault: mid === def });
-    out[mid] = { text, hash: await sha256Hex(text) };
+    const legacy = writeGlif(glyph, layer, { isDefault: mid === def, codeNames: true });
+    out[mid] = { text, hash: await sha256Hex(text), ...(legacy !== text ? { legacyHash: await sha256Hex(legacy) } : {}) };
   }
   return out;
 }
+
+/** Does a snapshot entry match a recorded hash, in either format's spelling? */
+export const sameHash = (snap, hash) => snap != null && (snap.hash === hash || snap.legacyHash === hash);
 
 /** A checkpoint of every glyph. Returns { checkpoint, files: { path: text } } for saveProject's extraFiles. */
 export async function makeCheckpoint(font, { name, why = '', now = Date.now(), id = ulid(now) } = {}) {
@@ -131,7 +139,7 @@ export async function planRestore(font, checkpoint, readObjects) {
     const now = byId.get(gid);
     if (now && now.name === rec.name && sameMasters) {
       const snap = await snapshotGlyph(font, now);
-      const same = Object.keys(rec.masters).every((m) => snap[m]?.hash === rec.masters[m]);
+      const same = Object.keys(rec.masters).every((m) => sameHash(snap[m], rec.masters[m]));
       if (same) continue;
     }
     need.push([gid, rec]);

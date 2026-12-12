@@ -14,6 +14,8 @@ import { zipTree, unzipTree } from '../src/store/zip.js';
 import { ulid } from '../src/formats/filePaths.js';
 import { createSampleFont } from '../src/data/sampleFont.js';
 import { createSession } from '../src/agent/session.js';
+import { makeCheckpoint, planRestore, snapshotGlyph, objectPath } from '../src/store/checkpoints.js';
+import { ensureGlyphIds } from '../src/core/ids.js';
 
 const text = (fs, p) => new TextDecoder().decode(fs.files.get(p));
 const geometry = (font) => JSON.stringify(Object.fromEntries(Object.entries(font.glyphs).map(([n, g]) => [n, Object.fromEntries(Object.entries(g.layers).map(([m, l]) => [m, { w: l.width, seq: l.seq, paths: l.paths }]))])));
@@ -104,11 +106,65 @@ test('glyph file names follow the UFO 3 convention', () => {
   assert.equal(glyphFileName('a_', taken), 'a_000000000000001.glif'); // clashes with A_.glif, compared lower case
 });
 
+test('glif: treatment types and anatomy tags are stored as scheme:kebab ids and read back as code names', () => {
+  const font = createSampleFont();
+  const g = font.glyphs.n, base = g.layers['m-light'];
+  const layer = { ...base, treatments: [{ id: 't1', type: 'inkTrap', target: 'n7', params: { depth: 12 } }, { id: 't2', type: 'madeUp', target: 'n8' }] };
+  const glyph = { ...g, id: 'G1', anatomy: { endings: [{ segment: 's3', nodes: ['n2', 'n3'], part: 'serifPart' }, { segment: 's5', part: 'ending' }] } };
+  const xml = writeGlif(glyph, layer);
+  assert.match(xml, /<string>treatment:ink-trap<\/string>/);
+  assert.match(xml, /<string>anatomy:serif-part<\/string>/);
+  assert.doesNotMatch(xml, /<string>inkTrap<\/string>|<string>serifPart<\/string>/);
+  assert.match(xml, /<string>madeUp<\/string>/, 'a type the vocabulary does not know is kept as written');
+  const r = readGlif(xml, 'm-light');
+  assert.deepEqual(r.layer.treatments, layer.treatments);
+  assert.deepEqual(r.glyphFields.anatomy, glyph.anatomy);
+});
+
+test('glif: a font saved before format 2.0 (code names in the lib) still reads', () => {
+  const font = createSampleFont();
+  const g = font.glyphs.n, base = g.layers['m-light'];
+  const glyph = { ...g, anatomy: { endings: [{ segment: 's3', part: 'terminal' }] } };
+  const layer = { ...base, treatments: [{ id: 't1', type: 'inkTrap', target: 'n7' }] };
+  const old = writeGlif(glyph, layer).replace('treatment:ink-trap', 'inkTrap').replace('anatomy:terminal', 'terminal');
+  assert.match(old, /<string>inkTrap<\/string>/);
+  const r = readGlif(old, 'm-light');
+  assert.equal(r.layer.treatments[0].type, 'inkTrap');
+  assert.equal(r.glyphFields.anatomy.endings[0].part, 'terminal');
+});
+
+test('a checkpoint recorded before format 2.0 still matches an unchanged glyph', async () => {
+  const font = createSampleFont();
+  ensureGlyphIds(font);
+  font.glyphs.n.layers['m-light'].treatments = [{ id: 't1', type: 'inkTrap', target: 'n7' }];
+  font.glyphs.n.anatomy = { endings: [{ segment: 's3', part: 'terminal' }] };
+  const { checkpoint, files } = await makeCheckpoint(font, { name: 'old' });
+  // Rewrite n's record as a 1.x checkpoint: hashes and objects of the code-name text.
+  const snap = await snapshotGlyph(font, font.glyphs.n);
+  assert.ok(snap['m-light'].legacyHash, 'a treated layer has a 1.x hash');
+  const legacy = { ...files };
+  const rec = checkpoint.glyphs[font.glyphs.n.id];
+  for (const [m, s] of Object.entries(snap)) {
+    const h = s.legacyHash ?? s.hash;
+    rec.masters[m] = h;
+    legacy[objectPath(h)] = s.legacyHash ? writeGlif(font.glyphs.n, font.glyphs.n.layers[m], { isDefault: m === font.masters[0].id, codeNames: true }) : s.text;
+  }
+  const read = async (paths) => new Map(paths.map((p) => [p, legacy[p]]));
+  const plan = await planRestore(font, checkpoint, read);
+  assert.deepEqual(plan.changed, []);
+  rec.masters['m-light'] = 'f'.repeat(64);
+  legacy[objectPath('f'.repeat(64))] = legacy[objectPath(snap['m-light'].legacyHash)];
+  assert.deepEqual((await planRestore(font, checkpoint, read)).changed, ['n'], 'a hash that matches neither spelling still counts as changed');
+});
+
 // ---------------------------------------------------------------- project
 
 test('save then load gives back the same font; a second save writes nothing', async () => {
   const fs = createMemoryFS();
   const font = createSampleFont();
+  // A live treatment and an ending tag, so the stored-id conversion is part of the round trip.
+  font.glyphs.n.layers['m-light'].treatments = [{ id: 't1', type: 'inkTrap', target: 'n7', params: { depth: 12 } }];
+  font.glyphs.n.anatomy = { endings: [{ segment: 's3', part: 'serifPart' }] };
   const r = await saveProject(fs, font, { now: Date.parse('2026-12-11T16:34:00Z') });
   assert.equal(r.root, 'StemmaTest.stemma');
   assert.ok(fs.files.has('StemmaTest.stemma/sources/StemmaTest.designspace'));
@@ -116,15 +172,19 @@ test('save then load gives back the same font; a second save writes nothing', as
   assert.equal(text(fs, 'StemmaTest.stemma/.gitignore'), 'cache/\nvocab/\n');
   const manifest = JSON.parse(text(fs, 'StemmaTest.stemma/stemma.json'));
   assert.equal(manifest.format, 'stemma-project');
-  assert.equal(manifest.formatVersion, '1.0');
+  assert.equal(manifest.formatVersion, '2.0');
   assert.match(manifest.id, /^[0-9A-Z]{26}$/);
   assert.equal(manifest.sources.designspace, 'sources/StemmaTest.designspace');
   assert.deepEqual(manifest.history, { commit: true, keepSessionsDays: 90 });
   assert.deepEqual(JSON.parse(text(fs, 'StemmaTest.stemma/settings/agent.json')).alwaysPropose, ['removeOverlap', 'export']);
   assert.equal(JSON.parse(text(fs, 'StemmaTest.stemma/settings/font.json')).sharpCornerTurn, 85);
 
+  assert.match(text(fs, 'StemmaTest.stemma/sources/StemmaTest-Light.ufo/glyphs/n.glif'), /treatment:ink-trap/);
   const { font: back, report } = await loadProject(fs);
   assert.deepEqual(report.problems, []);
+  assert.equal(report.migratedFrom, undefined);
+  assert.deepEqual(back.glyphs.n.layers['m-light'].treatments, font.glyphs.n.layers['m-light'].treatments);
+  assert.deepEqual(back.glyphs.n.anatomy, font.glyphs.n.anatomy);
   assert.equal(geometry(back), geometry(font));
   assert.deepEqual(back.masters.map((m) => [m.id, m.name, m.location.wght]), [['m-light', 'Light', 300], ['m-bold', 'Bold', 700]]);
   assert.deepEqual(back.masters[1].metrics, font.masters[1].metrics);
@@ -192,7 +252,23 @@ test('settings and unknown manifest keys round trip', async () => {
   const { font: back } = await loadProject(fs);
   assert.equal(back.settings.font.sharpCornerTurn, 70);
   assert.deepEqual(back.settings.font.treatments, { inkTrap: { depth: 18 } });
-  assert.deepEqual(JSON.parse(text(fs, 'StemmaTest.stemma/settings/treatments.json')), { inkTrap: { depth: 18 } });
+  assert.deepEqual(JSON.parse(text(fs, 'StemmaTest.stemma/settings/treatments.json')), { 'treatment:ink-trap': { depth: 18 } });
+  // A project saved before format 2.0 keyed its defaults by code name; it still reads.
+  fs.files.set('StemmaTest.stemma/settings/treatments.json', new TextEncoder().encode(JSON.stringify({ inkTrap: { depth: 9 } })));
+  assert.deepEqual((await loadProject(fs)).font.settings.font.treatments, { inkTrap: { depth: 9 } });
+  fs.files.set('StemmaTest.stemma/settings/treatments.json', new TextEncoder().encode(JSON.stringify({ 'treatment:ink-trap': { depth: 7 }, inkTrap: { depth: 9 } })));
+  const both = await loadProject(fs);
+  assert.deepEqual(both.font.settings.font.treatments, { inkTrap: { depth: 7 } });
+  assert.ok(both.report.problems.some((p) => p.file === 'settings/treatments.json'));
+  fs.files.set('StemmaTest.stemma/settings/treatments.json', new TextEncoder().encode(JSON.stringify({ inkTrap: { depth: 9 } })));
+  const saved = JSON.parse(text(fs, 'StemmaTest.stemma/stemma.json'));
+  fs.files.set('StemmaTest.stemma/stemma.json', new TextEncoder().encode(JSON.stringify({ ...saved, formatVersion: '1.0' })));
+  const old = await loadProject(fs);
+  assert.equal(old.report.migratedFrom, '1.0');
+  assert.equal(old.report.readOnly, false);
+  await saveProject(fs, old.font);
+  assert.equal(JSON.parse(text(fs, 'StemmaTest.stemma/stemma.json')).formatVersion, '2.0');
+  assert.deepEqual(JSON.parse(text(fs, 'StemmaTest.stemma/settings/treatments.json')), { 'treatment:ink-trap': { depth: 9 } });
   assert.equal(JSON.parse(text(fs, 'StemmaTest.stemma/settings/font.json')).treatments, undefined);
   await saveProject(fs, back);
   const m2 = JSON.parse(text(fs, 'StemmaTest.stemma/stemma.json'));
@@ -204,7 +280,7 @@ test('a project from a newer major format opens read-only', async () => {
   const fs = createMemoryFS();
   await saveProject(fs, createSampleFont());
   const m = JSON.parse(text(fs, 'StemmaTest.stemma/stemma.json'));
-  fs.files.set('StemmaTest.stemma/stemma.json', new TextEncoder().encode(JSON.stringify({ ...m, formatVersion: '2.0' })));
+  fs.files.set('StemmaTest.stemma/stemma.json', new TextEncoder().encode(JSON.stringify({ ...m, formatVersion: '3.0' })));
   const { font, report } = await loadProject(fs);
   assert.equal(report.readOnly, true);
   await assert.rejects(saveProject(fs, font), /read-only/);

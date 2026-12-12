@@ -28,9 +28,11 @@ import { mergeQueues } from '../vocab/queue.js';
 import { settingsOf } from '../core/model.js';
 import { ensureGlyphIds } from '../core/ids.js';
 import { join, dirname, basename, normalize, relative, safeName, toText, toBytes, ulid } from '../formats/filePaths.js';
+import { storedId, codeName, mapTreatmentKeys } from './storedIds.js';
 
 export const FORMAT = 'stemma-project';
-export const FORMAT_VERSION = '1.0';
+// 2.0 (12 December 2026): treatment types and anatomy tags are stored as scheme:kebab ids (storedIds.js).
+export const FORMAT_VERSION = '2.0';
 export const APP_VERSION = 'Stemma 0.1.0';
 const TMP = '.stemma-tmp';
 const DAY = 86400000;
@@ -63,7 +65,8 @@ export function findSources(paths) {
 /**
  * Open a project from an fs. Works on a .stemma folder, or on a folder that
  * only holds a designspace or UFOs (which then becomes a new project on save).
- * Returns { font, report, unknownWords, skills } with report = { assignedIds, recovered, problems, readOnly, imported };
+ * Returns { font, report, unknownWords, skills } with report = { assignedIds, recovered, problems, readOnly, imported, migratedFrom? };
+ * migratedFrom is the older format version a project was saved in, when the next save will upgrade it;
  * unknownWords is vocab/unknown.json ({ version, words }) or null; skills is [{ path, text }]
  * for each skills/*.md (checked later, by the session's skill set).
  */
@@ -82,6 +85,9 @@ export async function loadProject(fs) {
     if (major > Number(FORMAT_VERSION.split('.')[0])) {
       report.readOnly = true;
       report.problems.push({ file: 'stemma.json', problem: `made by a newer Stemma (format ${manifest.formatVersion})`, fix: 'Opened read-only. Update Stemma to edit it.' });
+    } else if (major < Number(FORMAT_VERSION.split('.')[0])) {
+      // Older majors read as they are (storedIds.js accepts code names); the next save writes FORMAT_VERSION.
+      report.migratedFrom = String(manifest.formatVersion || '1.0');
     }
     dsPath = join(root, manifest.sources?.designspace ?? '');
   } else {
@@ -105,7 +111,9 @@ export async function loadProject(fs) {
 
   if (root != null) {
     const read = async (p) => { const t = toText(await fs.read(join(root, p))); return t == null ? undefined : JSON.parse(t); };
-    const treatmentDefaults = (await read('settings/treatments.json')) ?? {};
+    const storedDefaults = (await read('settings/treatments.json')) ?? {};
+    const treatmentDefaults = mapTreatmentKeys(storedDefaults, codeName);
+    if (Object.keys(treatmentDefaults).length < Object.keys(storedDefaults).length) report.problems.push({ file: 'settings/treatments.json', problem: 'a treatment is listed twice, once by its id and once by its code name', fix: 'The id spelling was kept; delete the other key.' });
     font.settings = { font: { ...((await read('settings/font.json')) ?? {}), ...(Object.keys(treatmentDefaults).length ? { treatments: treatmentDefaults } : {}) }, agent: (await read('settings/agent.json')) ?? {} };
     unknownWords = (await read('vocab/unknown.json')) ?? null;
     for (const p of paths.filter((x) => x.startsWith(join(root, 'skills') + '/') && /^[^/]+\.md$/i.test(x.slice(join(root, 'skills').length + 1))).sort()) {
@@ -192,7 +200,7 @@ export async function saveProject(fs, font, { history = [], sessionId = null, un
   const { treatments: treatmentDefaults, ...fontSettings } = settings.font;
   files.set(join(root, 'settings/font.json'), json(fontSettings));
   files.set(join(root, 'settings/agent.json'), json({ ...settings.agent, autoAccept: settings.agent.autoAccept ?? [] }));
-  files.set(join(root, 'settings/treatments.json'), json(treatmentDefaults ?? {}));
+  files.set(join(root, 'settings/treatments.json'), json(mapTreatmentKeys(treatmentDefaults ?? {}, storedId)));
   // The unknown-word queue: merged with the file on disk, so another tab's words and counts survive.
   let mergedWords = null;
   if (unknownWords?.words?.length || existing.has(join(root, 'vocab/unknown.json'))) {
