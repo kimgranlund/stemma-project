@@ -6,6 +6,7 @@ import { PANELS } from '../src/ui/panels/index.js';
 import { layersModel } from '../src/ui/panels/layers.js';
 import { mastersModel, locationText, outOfStepText, freeMasterName, shortError, scrubPlace, scrubStart, previewBox, scrubText } from '../src/ui/panels/masters.js';
 import { readLayout, RAIL_ITEMS } from '../src/ui/layout.js';
+import { layerMetrics } from '../src/core/model.js';
 import { createSampleFont } from '../src/data/sampleFont.js';
 
 const store = (v) => ({ getItem: () => JSON.stringify(v), setItem() {} });
@@ -334,6 +335,79 @@ test('Zones: each master lists its misses first, the master in view on top, and 
   assert.deepEqual(second.rows[0], { id: 'n16', y: 505, metric: 'xHeight', place: 'outside', words: 'outside the zone at xHeight, 1 off' });
   assert.equal(second.counts.outside, 1);
   assert.ok(second.counts.on >= 4, 'the nodes on the baseline and the x-height line');
+});
+
+// ---------------------------------------------------------------- Spacing (#63)
+import { spacingModel, spacingSteps, keyNudge } from '../src/ui/panels/spacingModel.js';
+
+test('Spacing: the occurrence, its neighbours and pairs, and a left nudge that moves the ink, grows the advance and undoes in one step', async () => {
+  const s = createSession({ font: createSampleFont() });
+  await runCommand(s, 'scene line "vo vo" --at 3');
+  let m = spacingModel(s.font, s.occurrence(), s.state.master, s.glyphsInView());
+  assert.equal(m.where, 'o, 2 of 2 in the line');
+  assert.deepEqual([m.left, m.right], ['v', null]);
+  assert.deepEqual(m.pairs.left, { pair: ['v', 'o'], value: 0, from: 'no kerning record' });
+  assert.equal(m.pairs.right, null, 'no pair at the end of the line');
+  assert.deepEqual(m.others, [1, 3]);
+  const before = { ...m.metrics };
+  const undo = s.state.undoStack.length;
+  s.canvas.commitSteps(spacingSteps(s.font, 'o', [s.state.master], 'left', { value: before.lsb + 10 }), 'left', { allMasters: false });
+  m = spacingModel(s.font, s.occurrence(), s.state.master, s.glyphsInView());
+  assert.deepEqual([m.metrics.lsb, m.metrics.rsb, m.metrics.width], [before.lsb + 10, before.rsb, before.width + 10], 'the ink shifts 10 and the advance grows 10');
+  assert.equal(s.occurrence().index, 3, 'the edit keeps the occurrence');
+  assert.equal(s.state.undoStack.length, undo + 1);
+  await runCommand(s, 'undo');
+  m = spacingModel(s.font, s.occurrence(), s.state.master, s.glyphsInView());
+  assert.deepEqual(m.metrics, before, 'one undo restores it');
+});
+
+test('Spacing: an empty glyph takes a width but no bearings, and keys nudge by 1 or 10', async () => {
+  const s = createSession({ font: createSampleFont() });
+  await runCommand(s, `edit ${JSON.stringify([{ op: 'createGlyph', args: { name: 'space.alt', width: 200 } }])} -- empty`);
+  s.canvas.setGlyph('space.alt');
+  const m = spacingModel(s.font, s.occurrence(), s.state.master, s.glyphsInView());
+  assert.equal(m.empty, true);
+  const mid = s.state.master;
+  assert.deepEqual(spacingSteps(s.font, 'space.alt', [mid], 'left', { delta: 1 }), []);
+  assert.deepEqual(spacingSteps(s.font, 'space.alt', [mid], 'width', { delta: 10 }), [{ op: 'setWidth', args: { width: 210 }, master: mid, allMasters: false }]);
+  assert.deepEqual(spacingSteps(s.font, 'space.alt', [mid], 'width', { value: 200 }), [], 'no step when nothing changes');
+  assert.deepEqual([keyNudge('ArrowUp', false), keyNudge('ArrowDown', true), keyNudge('a', false)], [1, -10, 0]);
+});
+
+test('Spacing: with All masters on, a nudge adds to each master its own value instead of copying the one in view', async () => {
+  const s = createSession({ font: createSampleFont() });
+  const ids = s.font.masters.map((m) => m.id);
+  assert.ok(ids.length > 1);
+  s.canvas.setGlyph('o');
+  // Make the masters differ first, so a copied value would show.
+  s.canvas.commitSteps(spacingSteps(s.font, 'o', [ids[1]], 'left', { delta: 7 }), 'bold only', { allMasters: false });
+  const lsb = (mid) => layerMetrics(s.font.glyphs.o.layers[mid], s.font).left;
+  const before = ids.map(lsb);
+  const undo = s.state.undoStack.length;
+  s.canvas.commitSteps(spacingSteps(s.font, 'o', ids, 'left', { delta: 10 }), 'all', { allMasters: false });
+  assert.deepEqual(ids.map(lsb), before.map((v) => Math.round(v + 10)));
+  assert.equal(s.state.undoStack.length, undo + 1, 'one undo step for every master');
+});
+
+test('Spacing: a value is rounded to the grid, and a nudge that rounds back to the same value makes no step', () => {
+  const font = createSampleFont();
+  const mid = font.masters[0].id;
+  const grid = { ...font, settings: { ...font.settings, font: { ...(font.settings?.font ?? {}), rounding: { enabled: true, grid: 10 } } } };
+  const now = layerMetrics(grid.glyphs.o.layers[mid], grid).left;
+  assert.equal(now % 10, 0, 'the fixture o sits on the 10 grid');
+  assert.deepEqual(spacingSteps(grid, 'o', [mid], 'left', { value: now + 7 }).map((x) => x.args.left), [now + 10]);
+  assert.deepEqual(spacingSteps(grid, 'o', [mid], 'left', { delta: 3 }), [], '+3 rounds back to the same value, so no step');
+  assert.deepEqual(spacingSteps(font, 'o', [mid], 'left', { delta: 3 }).map((x) => x.args.left), [now + 3], 'on the 1 grid it moves');
+});
+
+test('Spacing: a pair kerned by group says which group record sets it', async () => {
+  const s = createSession({ font: createSampleFont() });
+  s.tools.edit({ op: 'setKerningGroup', args: { glyphs: ['v'], side: 'right', group: 'v' } });
+  s.tools.edit({ op: 'setKerningPair', args: { first: '@v', second: 'o', value: -20 } });
+  await runCommand(s, 'scene line "vo" --at 1');
+  const m = spacingModel(s.font, s.occurrence(), s.state.master, s.glyphsInView());
+  assert.equal(m.pairs.left.value, -20);
+  assert.match(m.pairs.left.from, /@v o/);
 });
 
 test('the Masters panel scrubber spells places for interpolate and labels what it draws', async () => {
