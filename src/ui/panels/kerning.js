@@ -5,14 +5,19 @@
 
 import { escapeHtml } from '../../core/html.js';
 import { explainPair, groupName } from '../../core/kerning.js';
+import { glyphNameOf } from '../../core/ids.js';
 
 const SCOPES = { exact: 'Exception', glyphGroup: 'Glyph, group', groupGlyph: 'Group, glyph', groupGroup: 'Groups' };
 const side = (k) => (k == null ? '—' : k.startsWith('public.kern') ? `@${groupName(k)}` : k);
 const num = (v) => (v == null ? '—' : v < 0 ? `−${Math.abs(v)}` : String(v));
 
-/** The pane's markup for a picked gap ({ pair } or null). Pure, so tests can read it without a DOM. */
+/**
+ * The pane's markup for a picked gap: { ids } as the session stores it, or { pair } by name, or null.
+ * Pure, so tests can read it without a DOM.
+ */
 export function kerningHtml(font, gap, { kerningShown = true } = {}) {
-  if (!gap) return '<p class="muted small">Pick the gap between two letters in Proof (click between them) to see where its kerning comes from.</p>';
+  if (gap && !gap.pair) gap = { pair: gap.ids.map((id) => glyphNameOf(font, id)) };
+  if (!gap || !gap.pair[0] || !gap.pair[1]) return '<p class="muted small">Pick the gap between two letters in Proof (click between them) to see where its kerning comes from.</p>';
   const [l, r] = gap.pair;
   const rows = font.masters.map((m) => {
     const e = explainPair(m.kerning, m.groups, l, r);

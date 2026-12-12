@@ -6,7 +6,7 @@
 // Every switch goes through session.canvas.setScene, the same call the
 // "scene" command makes, so a transcript that changes scenes replays.
 
-import { SCENES, sceneById, tableRows, readScenes, writeScenes, proofTextOf } from '../core/scenes.js';
+import { SCENES, sceneById, tableRows, readScenes, writeScenes, proofTextOf, proofGapAt } from '../core/scenes.js';
 import { runKerning, explainPair, groupName } from '../core/kerning.js';
 import { textToGlyphs, textForNames, cmapOf } from '../core/text.js';
 import { layerToSVG, layerToD } from '../core/svgpath.js';
@@ -138,8 +138,7 @@ export function mountScenes({ session, root = document, storage = globalThis.loc
     const runs = textToGlyphs(font, text, cmapOf(font)).map((run, index) => ({ ...run, index }));
     const s = session.state;
     // The picked gap (#72), if the text still has that pair there: a gap is an index into the text.
-    const g = s.proofGap;
-    const gap = g && runs[g.index]?.glyph === g.pair[0] && runs[g.index + 1]?.glyph === g.pair[1] ? g.index : null;
+    const gap = proofGapAt(font, runs, s.proofGap)?.index ?? null;
     const missing = [...new Set(runs.filter((x) => x.missing).map((x) => x.missing))];
     const masters = font.masters;
     // Three sizes per master, the largest scaled to the scene's height.
@@ -156,6 +155,9 @@ export function mountScenes({ session, root = document, storage = globalThis.loc
       const kern = s.proofKerning ? runKerning(m, runs) : runs.map(() => 0);
       for (const size of sizes) {
         const k = size / upm;
+        // Gap targets at the two larger sizes; only the largest takes Tab, so a long text is not
+        // hundreds of tab stops. The smallest size is too small to aim at between letters.
+        const targets = size !== sizes[2], tab = size === sizes[0];
         for (const line of proofLines(font, runs, m.id, kern, k, width)) {
           y += size * 0.82; // about the cap height above the baseline
           for (const { run, x, adv, gapX, next } of line) {
@@ -167,10 +169,11 @@ export function mountScenes({ session, root = document, storage = globalThis.loc
             }
             // The gap after this glyph, where the next glyph's origin is: a narrow target to pick it.
             if (gapX != null) {
-              const gx = r1(gapX), top = r1(y - size * 0.82), h = r1(size * 1.02);
+              const gx = r1(gapX), top = r1(y - size * 0.82), h = r1(size * 1.02), tw = r1(Math.max(8, Math.min(14, size * 0.12)));
               const label = `Gap between ${run.glyph} and ${next} · ${m.name}`;
-              if (run.index === gap) gaps += `<line class="proof-gap-caret" x1="${gx}" y1="${top}" x2="${gx}" y2="${r1(top + h)}"/>`;
-              gaps += `<rect class="proof-gap" data-gap="${run.index}" data-master="${escapeHtml(m.id)}" x="${r1(gx - 3)}" y="${top}" width="6" height="${h}" tabindex="0" role="button" aria-pressed="${run.index === gap}" aria-label="${escapeHtml(label)}"><title>${escapeHtml(label)}</title></rect>`;
+              const picked = run.index === gap && m.id === s.master;
+              if (run.index === gap) gaps += `<line class="proof-gap-caret${picked ? '' : ' other'}" x1="${gx}" y1="${top}" x2="${gx}" y2="${r1(top + h)}"/>`;
+              if (targets) gaps += `<rect class="proof-gap" data-gap="${run.index}" data-master="${escapeHtml(m.id)}" x="${r1(gx - tw / 2)}" y="${top}" width="${tw}" height="${h}" ${tab ? `tabindex="0" role="button" aria-pressed="${picked}" aria-label="${escapeHtml(label)}"` : 'aria-hidden="true"'}><title>${escapeHtml(label)}</title></rect>`;
             }
           }
           y += size * 0.3;
@@ -185,7 +188,7 @@ export function mountScenes({ session, root = document, storage = globalThis.loc
         <span class="muted small">${masters.map((m) => escapeHtml(m.name)).join(', ')}${missing.length ? ` · not in this font: ${escapeHtml(missing.join(' '))}` : ''}</span>
       </form>
       ${gap != null ? `<p class="proof-gap-readout small" data-proof-readout>${proofGapReadout(font, runs[gap].glyph, runs[gap + 1].glyph, s.master)}</p>` : ''}
-      <svg class="proof" width="${Math.round(width)}" height="${Math.ceil(y + 8)}" role="img" aria-label="Proof of ${escapeHtml(text)}">${svg}${gaps}</svg>`;
+      <svg class="proof" width="${Math.round(width)}" height="${Math.ceil(y + 8)}" role="group" aria-label="Proof of ${escapeHtml(text)}">${svg}${gaps}</svg>`;
     const input = view.querySelector('[data-proof-text]');
     view.querySelector('[data-proof-form]').addEventListener('submit', (e) => e.preventDefault());
     input.addEventListener('input', () => {
@@ -198,12 +201,17 @@ export function mountScenes({ session, root = document, storage = globalThis.loc
     });
     if (!session.state.proofText) input.placeholder = text;
     bindOpen(view.querySelectorAll('.proof-glyph'));
-    view.querySelector('[data-proof-kerning]').onclick = () => session.canvas.setProofKerning(!session.state.proofKerning);
+    // Picking redraws the proof from scratch: put the focus back on what was used.
+    const refocus = (sel) => { flush(); view.querySelector(sel)?.focus(); };
+    view.querySelector('[data-proof-kerning]').onclick = () => { session.canvas.setProofKerning(!session.state.proofKerning); refocus('[data-proof-kerning]'); };
     for (const el of view.querySelectorAll('.proof-gap')) {
       const pick = () => {
-        if (el.dataset.master !== session.state.master) session.canvas.setMaster(el.dataset.master);
-        const i = Number(el.dataset.gap);
-        session.canvas.setProofGap(session.state.proofGap?.index === i ? null : i);
+        const i = Number(el.dataset.gap), m = el.dataset.master;
+        // The same gap in the same master again clears it; in another master it moves there.
+        const same = session.canvas.proofGap()?.index === i && m === session.state.master;
+        if (m !== session.state.master) session.canvas.setMaster(m);
+        session.canvas.setProofGap(same ? null : i);
+        refocus(`.proof-gap[data-gap="${i}"][data-master="${CSS.escape(m)}"][tabindex]`);
       };
       el.addEventListener('click', pick);
       el.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); } });

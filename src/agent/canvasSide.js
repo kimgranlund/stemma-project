@@ -5,13 +5,14 @@
 import { registry } from '../ops/index.js';
 import { runStepsOnGlyph } from '../core/compose.js';
 import { masterById } from '../core/model.js';
-import { SCENES, sceneById, proofTextOf } from '../core/scenes.js';
-import { textToGlyphs } from '../core/text.js';
+import { SCENES, sceneById, proofRunsOf, proofGapAt } from '../core/scenes.js';
+import { glyphIdOf } from '../core/ids.js';
 import { kerningGaps } from '../core/kerning.js';
 
 /** shared: the session's state and helpers, built by createSession in session.js. */
 export function canvasSide(shared) {
   const { s, emit, currentGlyph, finish, replaceGlyph, summarizeWarnings, pruneSelection, glyphsInView } = shared;
+  const currentGap = () => proofGapAt(s.font, proofRunsOf(s.font, s.proofText, glyphsInView()), s.proofGap);
 
   return {
     /** Show a transient glyph during a drag; nothing reaches history. */
@@ -92,18 +93,21 @@ export function canvasSide(shared) {
     },
     /**
      * Pick the gap between two letters of the Proof text (#72): index i is the gap after the
-     * text's i-th run (counting glyphs, spaces and missing characters from 0), and both sides
-     * must be glyphs. null clears it. Returns { index, pair } or null.
+     * text's i-th run, counted from 0 (a character, a space, or one /name), and both sides must
+     * be glyphs. null clears it. The gap is kept by glyph ids and dropped when the text no longer
+     * has that pair there. Returns { index, pair } with the pair's names, or null.
      */
     setProofGap(index) {
       if (index == null) { if (s.proofGap) { s.proofGap = null; emit('scene'); } return null; }
-      const runs = textToGlyphs(s.font, proofTextOf(s.font, s.proofText, glyphsInView()));
+      const runs = proofRunsOf(s.font, s.proofText, glyphsInView());
       const gaps = kerningGaps(runs);
-      if (!gaps.includes(index)) throw new Error(`No gap ${index} between two letters in the proof text. Gaps: ${gaps.slice(0, 40).map((i) => `${i} (${runs[i].glyph} ${runs[i + 1].glyph})`).join(', ') || 'none'}`);
-      s.proofGap = { index, pair: [runs[index].glyph, runs[index + 1].glyph] };
+      if (!gaps.includes(index)) throw new Error(`No gap ${index} between two letters in the proof text. ${gapList(runs, gaps)}`);
+      s.proofGap = { index, ids: [glyphIdOf(s.font, runs[index].glyph), glyphIdOf(s.font, runs[index + 1].glyph)] };
       emit('scene');
-      return s.proofGap;
+      return currentGap();
     },
+    /** The picked gap as it stands now, { index, pair } with current names, or null. */
+    proofGap: currentGap,
     /** Kerning in the Proof scene on or off. Off is a view switch: the kerning data stays as it is. */
     setProofKerning(on) { if (s.proofKerning !== !!on) { s.proofKerning = !!on; emit('scene'); } return s.proofKerning; },
     setGlyph(name) { if (s.font.glyphs[name]) { s.glyph = name; s.selection.clear(); s.highlight = null; emit('glyph'); } },
@@ -112,4 +116,10 @@ export function canvasSide(shared) {
     /** The opt-in "move in all masters" mode for gestures. */
     setAllMasters(on) { s.allMasters = !!on; emit('mode'); },
   };
+}
+
+/** The gaps a person can pick, for an error message: "Gaps: 0 (T o), 2 (o n)" or "No gaps". */
+function gapList(runs, gaps) {
+  if (!gaps.length) return 'The text has no two letters side by side.';
+  return `Gaps: ${gaps.slice(0, 40).map((i) => `${i} (${runs[i].glyph} ${runs[i + 1].glyph})`).join(', ')}${gaps.length > 40 ? ', …' : ''}`;
 }

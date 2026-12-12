@@ -221,6 +221,7 @@ import { proofLines, proofGapReadout } from '../src/ui/sceneViews.js';
 import { kerningHtml } from '../src/ui/panels/kerning.js';
 import { runKerning } from '../src/core/kerning.js';
 import { textToGlyphs } from '../src/core/text.js';
+import { proofRunsOf } from '../src/core/scenes.js';
 
 test('Proof: kerning moves the following origins and the gap target exactly once; off draws without it and keeps the data', async () => {
   const s = createSession({ font: kernFont(), glyph: 'T' });
@@ -265,4 +266,27 @@ test('Proof: a picked gap explains its pair, survives a redraw, is dropped with 
   await runCommand(s, 'scene proof oT');
   assert.equal(s.state.proofGap, null, 'a new text drops the gap');
   assert.equal(s.tools.context().proofGap, undefined);
+});
+
+test('Proof: a gap in the default text is dropped when the glyphs in view move under it; a rename keeps it; the gap command is strict', async () => {
+  const font = createSampleFont();
+  for (const m of font.masters) m.kerning = { v: { n: -20 } };
+  const s = createSession({ font, glyph: 'n' });
+  await runCommand(s, 'scene proof');
+  assert.deepEqual(proofRunsOf(s.font, null, s.glyphsInView()).slice(0, 2).map((r) => r.glyph), ['v', 'n'], 'the default text starts with the glyphs in view');
+  const r = await runCommand(s, 'gap 0');
+  assert.deepEqual(r.proofGap.pair, ['v', 'n']);
+  assert.equal(r.perMaster.Light.value, -20);
+  await runCommand(s, 'edit renameGlyph name=n to=n.alt');
+  assert.deepEqual(s.canvas.proofGap()?.pair, ['v', 'n.alt'], 'a rename keeps the gap, under the new name');
+  assert.deepEqual(s.tools.context().proofGap.pair, ['v', 'n.alt']);
+  assert.match(kerningHtml(s.font, s.state.proofGap), /v \| n\.alt/);
+  s.canvas.setGlyph('v'); // the glyphs in view lead the default text, so the runs shift
+  assert.equal(s.state.proofGap, null, 'a gap the text moved away from is dropped, not left pointing at another pair');
+  await runCommand(s, 'scene proof vo');
+  await runCommand(s, 'gap 0');
+  await assert.rejects(runCommand(s, 'gap 0 junk'), /gap <n> \| gap off/);
+  await assert.rejects(runCommand(s, 'gap kerning maybe'), /gap <n> \| gap off/);
+  assert.equal((await runCommand(s, 'gap Off')).proofGap, null);
+  assert.equal((await runCommand(s, 'gap kerning OFF')).proofKerning, false);
 });

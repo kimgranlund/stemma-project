@@ -4,7 +4,8 @@
 // helpers lay glyphs out in font units and run in Node tests.
 
 import { checkCompatibility } from './checks.js';
-import { textForNames } from './text.js';
+import { textForNames, textToGlyphs } from './text.js';
+import { glyphNameOf } from './ids.js';
 
 export const SCENES = [
   { id: 'letter', label: 'Letter', canvas: true, title: 'One glyph, its neighbours as ghosts' },
@@ -22,6 +23,20 @@ export function proofTextOf(font, proofText, inView) {
   if (proofText) return proofText;
   return `${textForNames(font, inView)} ${textForNames(font, Object.keys(font.glyphs))}`.trim();
 }
+
+/**
+ * The gap picked in Proof (#72), as it stands now: { index, pair } with the pair's current names,
+ * or null when the text no longer has that pair at that index (the glyphs in view changed, a
+ * glyph was deleted). The stored gap holds glyph ids, { index, ids }, so a rename keeps it.
+ */
+export function proofGapAt(font, runs, gap) {
+  if (!gap) return null;
+  const pair = gap.ids.map((id) => glyphNameOf(font, id));
+  return pair[0] && pair[1] && runs[gap.index]?.glyph === pair[0] && runs[gap.index + 1]?.glyph === pair[1] ? { index: gap.index, pair } : null;
+}
+
+/** The Proof text's runs: what textToGlyphs makes of proofTextOf. */
+export const proofRunsOf = (font, proofText, inView) => textToGlyphs(font, proofTextOf(font, proofText, inView));
 
 /** The gap between masters in the Masters scene, in font units. */
 export const MASTER_GAP = 160;
