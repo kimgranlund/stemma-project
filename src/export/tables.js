@@ -15,8 +15,10 @@
 //     components: [{ gid, transform: [a, b, c, d, dx, dy] }]   (TrueType composites)
 //     points, contourCount, depth   (filled in for maxp) }
 
+import { MAC_ROMAN_HIGH } from '../formats/fea.js';
 import { BinWriter } from './sfnt.js';
 import { UNICODE_RANGES, MAC_GLYPH_NAMES } from './data.js';
+import { coverageTable, assembleLayout, buildGDEF, GeneratedLookup } from './layout.js';
 
 export const otRound = (v) => Math.floor(v + 0.5);
 
@@ -217,19 +219,30 @@ export function makeCmap(glyphs) {
 
 // ---------------------------------------------------------------- name
 
-/** names: { [nameID]: string }; written for Windows, Unicode BMP, English (US). */
-export function makeName(names) {
-  const ids = Object.keys(names).map(Number).filter((id) => names[id] != null && names[id] !== '').sort((a, b) => a - b);
-  const strings = ids.map((id) => {
-    const s = String(names[id]);
+/**
+ * names: { [nameID]: string }, written for Windows, Unicode BMP, English (US); extra: more records
+ * (from features.fea), which replace a name of the same IDs. Macintosh records (platform 1) are
+ * written in Mac Roman, for their ASCII characters only.
+ * @param {Record<number, string | null | undefined>} names
+ * @param {{ nameID: number, platformID: number, encodingID: number, languageID: number, string: string }[]} [extra]
+ */
+export function makeName(names, extra = []) {
+  const records = new Map();
+  for (const id of Object.keys(names).map(Number)) {
+    if (names[id] != null && names[id] !== '') records.set(`3 1 1033 ${id}`, { platformID: 3, encodingID: 1, languageID: 0x409, nameID: id, string: String(names[id]) });
+  }
+  for (const r of extra) records.set(`${r.platformID} ${r.encodingID} ${r.languageID} ${r.nameID}`, r);
+  const list = [...records.values()].sort((a, b) => a.platformID - b.platformID || a.encodingID - b.encodingID || a.languageID - b.languageID || a.nameID - b.nameID);
+  const strings = list.map(({ platformID, string: s }) => {
     const out = new BinWriter(s.length * 2);
-    for (let i = 0; i < s.length; i++) out.u16(s.charCodeAt(i));
+    const mac = (c) => (c.charCodeAt(0) < 128 ? c.charCodeAt(0) : MAC_ROMAN_HIGH.indexOf(c) >= 0 ? 128 + MAC_ROMAN_HIGH.indexOf(c) : 0x3f);
+    for (let i = 0; i < s.length; i++) platformID === 1 ? out.u8(mac(s[i])) : out.u16(s.charCodeAt(i));
     return out.toBytes();
   });
   const w = new BinWriter();
-  w.u16(0).u16(ids.length).u16(6 + ids.length * 12);
+  w.u16(0).u16(list.length).u16(6 + list.length * 12);
   let off = 0;
-  ids.forEach((id, i) => { w.u16(3).u16(1).u16(0x409).u16(id).u16(strings[i].length).u16(off); off += strings[i].length; });
+  list.forEach((r, i) => { w.u16(r.platformID).u16(r.encodingID).u16(r.languageID).u16(r.nameID).u16(strings[i].length).u16(off); off += strings[i].length; });
   for (const s of strings) w.bytes(s);
   return w.toBytes();
 }
@@ -337,129 +350,109 @@ export function makeGlyfLoca(glyphs, { overlaps = false } = {}) {
   return { glyf: glyf.toBytes(), loca: loca.toBytes(), long };
 }
 
-// ---------------------------------------------------------------- GPOS
+// ---------------------------------------------------------------- GPOS, GSUB and GDEF Stemma generates
+
+// Lookups for kerning (kern), anchors (mark, mkmk) and the contextual alternates rule (calt), as
+// GeneratedLookups for the feature compiler (src/export/feaBuild.js), which merges them with
+// features.fea. makeGPOS, makeGSUB and makeGDEF build them alone, registered for DFLT and latn.
 
 const MAX_SUBTABLE = 0xfff0;
+const DEFAULT_SYSTEMS = [['DFLT', 'dflt'], ['latn', 'dflt']];
 
 /**
- * GPOS with a `kern` lookup of PairPos format 1 subtables (x advance of the
- * first glyph), registered for the DFLT and latn scripts. pairs: Map(gid1 ->
- * Map(gid2 -> value)), where a value of a variable font is { value, device:
- * { outer, inner } }: the x advance plus a VariationIndex into GDEF's item
- * variation store. Subtables are split so each stays under 64 KB (their
- * PairSet offsets are 16-bit); when the lookup as a whole would pass 64 KB its
- * subtables go through Extension lookups (type 9), which have 32-bit offsets.
+ * The kern lookup: PairPos format 1 subtables (x advance of the first glyph), split so each stays
+ * under 64 KB (their PairSet offsets are 16-bit). pairs: Map(gid1 -> Map(gid2 -> value)), where a
+ * value of a variable font is { value, device: { outer, inner } }: the x advance plus a
+ * VariationIndex into GDEF's item variation store. Null with no pairs.
+ * flag: the lookupflag (IgnoreMarks for pairs of bases, as ufo2ft writes them).
+ * @param {Map<number, Map<number, number | { value: number, device?: { outer: number, inner: number } }>>} pairs
+ * @param {{ flag?: number }} [opts]
+ * @returns {GeneratedLookup | null}
  */
-export function makeGPOS(pairs, marks = null) {
-  const lookups = [], features = [];
-  const kern = kernLookup(pairs);
-  const markLookups = [];
-  for (const [tag, type, list] of [['mark', 4, marks?.base ?? []], ['mkmk', 6, marks?.mark ?? []]]) {
-    for (const c of list) if (c.marks.length && c.bases.length) markLookups.push({ tag, bytes: markLookup(type, c) });
-  }
-  // Kerning first, as ufo2ft orders them, unless it is so large that the lookups after it
-  // would be out of reach of the LookupList's 16-bit offsets; then the mark lookups go first.
-  const kernFirst = !kern || kern.length < 0xf000;
-  const order = kernFirst ? [...(kern ? [{ tag: 'kern', bytes: kern }] : []), ...markLookups] : [...markLookups, { tag: 'kern', bytes: kern }];
-  for (const tag of ['kern', 'mark', 'mkmk']) {
-    const ids = order.map((l, i) => (l.tag === tag ? i : -1)).filter((i) => i >= 0);
-    if (ids.length) features.push({ tag, lookups: ids });
-  }
-  lookups.push(...order.map((l) => l.bytes));
-  if (!lookups.length) return null;
-
-  // ScriptList: DFLT and latn, each a default LangSys with every feature.
-  const n = features.length;
-  const langSys = 6 + 2 * n;
-  const scripts = new BinWriter();
-  scripts.u16(2);
-  scripts.tag('DFLT').u16(14).tag('latn').u16(14 + 4 + langSys);
-  for (let i = 0; i < 2; i++) {
-    scripts.u16(4).u16(0); // Script: default LangSys right after it, no other languages
-    scripts.u16(0).u16(0xffff).u16(n);
-    for (let k = 0; k < n; k++) scripts.u16(k);
-  }
-  // FeatureList, by tag (kern, mark, mkmk are already in order).
-  const fl = new BinWriter();
-  fl.u16(n);
-  let off = 2 + 6 * n;
-  for (const f of features) { fl.tag(f.tag).u16(off); off += 4 + 2 * f.lookups.length; }
-  for (const f of features) { fl.u16(0).u16(f.lookups.length); for (const i of f.lookups) fl.u16(i); }
-  const ll = new BinWriter();
-  ll.u16(lookups.length);
-  let loff = 2 + 2 * lookups.length;
-  for (const l of lookups) { ll.u16(loff); loff += l.length; }
-  for (const l of lookups) ll.bytes(l);
-
-  const sl = scripts.toBytes(), flb = fl.toBytes(), llb = ll.toBytes();
-  const w = new BinWriter();
-  w.u16(1).u16(0).u16(10).u16(10 + sl.length).u16(10 + sl.length + flb.length);
-  w.bytes(sl).bytes(flb).bytes(llb);
-  return w.toBytes();
-}
-
-/** The kern lookup: PairPos format 1 subtables, through Extension lookups past 64 KB. */
-function kernLookup(pairs) {
+export function kernLookup(pairs, { flag = 0 } = {}) {
   const firsts = [...pairs.keys()].filter((g) => pairs.get(g).size).sort((a, b) => a - b);
   if (!firsts.length) return null;
   const subtables = [];
   let chunk = [], size = 10;
   // A pair with a device takes 2 bytes more, and at most 6 for its VariationIndex table.
-  const pairSetSize = (g) => 2 + [...pairs.get(g).values()].reduce((s, v) => s + (typeof v === 'object' ? 12 : 4), 0);
+  const pairSetSize = (g) => 2 + [...pairs.get(g).values()].map((v) => (typeof v === 'object' ? 12 : 4)).reduce((a, b) => a + b, 0);
   for (const g of firsts) {
     const s = 2 + 2 + pairSetSize(g); // offset + coverage entry + pair set
     if (chunk.length && size + s > MAX_SUBTABLE) { subtables.push(pairPos(chunk, pairs)); chunk = []; size = 10; }
     chunk.push(g); size += s;
   }
   subtables.push(pairPos(chunk, pairs));
-
-  const total = 6 + subtables.length * 2 + subtables.reduce((s, t) => s + t.length, 0);
-  const extension = total > 0xffff;
-  const lookup = new BinWriter();
-  lookup.u16(extension ? 9 : 2).u16(0).u16(subtables.length);
-  const offAt = lookup.length;
-  for (let i = 0; i < subtables.length; i++) lookup.u16(0);
-  if (extension) {
-    // Extension subtables (8 bytes each) first, then the real subtables they point to.
-    const extStart = lookup.length;
-    let realOff = extStart + subtables.length * 8;
-    subtables.forEach((t, i) => {
-      lookup.setU16(offAt + i * 2, extStart + i * 8);
-      lookup.u16(1).u16(2).u32(realOff - (extStart + i * 8));
-      realOff += t.length;
-    });
-    for (const t of subtables) lookup.bytes(t);
-  } else {
-    subtables.forEach((t, i) => { lookup.setU16(offAt + i * 2, lookup.length); lookup.bytes(t); });
-  }
-  return lookup.toBytes();
-
+  return new GeneratedLookup('GPOS', 2, () => subtables, { maxContext: 2, flag });
 }
 
 /**
- * One MarkBasePos (type 4) or MarkMarkPos (type 6) lookup, format 1, for one
+ * Mark attachment lookups from markAttachment's marks (src/export/marks.js): one MarkBasePos
+ * lookup (feature mark) and one MarkMarkPos lookup (mkmk) per anchor name that has both marks
+ * and something to attach them to. A mark-to-mark lookup filters marks to the ones it attaches
+ * (UseMarkFilteringSet), as ufo2ft 3.11.0's mark feature writer does, so other marks between them
+ * do not block it.
+ * @param {{ base: any[], mark: any[] } | null} marks
+ * @returns {{ mark: GeneratedLookup[], mkmk: GeneratedLookup[] }}
+ */
+export function markLookups(marks) {
+  const out = { mark: [], mkmk: [] };
+  for (const [tag, type, list] of /** @type {['mark' | 'mkmk', number, any[]][]} */ ([['mark', 4, marks?.base ?? []], ['mkmk', 6, marks?.mark ?? []]])) {
+    for (const c of list) if (c.marks.length && c.bases.length) {
+      const sub = markSubtable(type, c);
+      const filter = type === 6 ? [...new Set([...c.marks, ...c.bases].map(([g]) => g))] : null;
+      // The GDEF classes feaLib infers from this lookup: its bases 1 (3 for mark-to-mark), its marks 3.
+      const classes = new Map();
+      for (const [g] of c.bases) if (g) classes.set(g, type === 6 ? 3 : 1);
+      for (const [g] of c.marks) if (g) classes.set(g, 3);
+      out[tag].push(new GeneratedLookup('GPOS', type, () => [sub], { maxContext: 0, filter, classes }));
+    }
+  }
+  return out;
+}
+
+/**
+ * GPOS with Stemma's kern, mark and mkmk lookups alone (no features.fea), registered for the
+ * DFLT and latn scripts. Kept for callers that build these without the feature compiler.
+ * @param {Map<number, Map<number, any>>} pairs
+ * @param {{ base: any[], mark: any[] } | null} [marks]
+ */
+export function makeGPOS(pairs, marks = null) {
+  const kern = kernLookup(pairs);
+  const m = markLookups(marks);
+  const named = (/** @type {string} */ t) => (/** @type {GeneratedLookup} */ l) => /** @type {[string, GeneratedLookup]} */ ([t, l]);
+  const tagged = [...(kern ? [named('kern')(kern)] : []), ...m.mark.map(named('mark')), ...m.mkmk.map(named('mkmk'))];
+  return assembleLayout(tagged.map(([, l]) => l), featureEntries(tagged));
+}
+
+function featureEntries(tagged) {
+  const out = [];
+  for (const [script, lang] of DEFAULT_SYSTEMS) for (const tag of new Set(tagged.map(([t]) => t))) out.push({ script, lang, tag, lookups: tagged.filter(([t]) => t === tag).map(([, l]) => l) });
+  return out;
+}
+
+/**
+ * One MarkBasePos (type 4) or MarkMarkPos (type 6) subtable, format 1, for one
  * anchor name: c = { marks: [[gid, x, y]] (where each mark's _top is),
  * bases: [[gid, x, y]] (where each base's, or each earlier mark's, top is) }.
  * Both lay out alike: coverage of the marks, coverage of the bases, one mark
  * class, a MarkArray and a BaseArray (Mark2Array) of format 1 anchors.
  */
-function markLookup(type, c) {
+function markSubtable(type, c) {
   const marks = [...c.marks].sort((a, b) => a[0] - b[0]);
   const bases = [...c.bases].sort((a, b) => a[0] - b[0]);
-  const coverage = (rows) => { const w = new BinWriter(); w.u16(1).u16(rows.length); for (const [g] of rows) w.u16(g); return w.toBytes(); };
   const markArray = new BinWriter();
   markArray.u16(marks.length);
-  const markAnchors = marks.map(anchorTable);
+  const markAnchors = marks.map(rowAnchor);
   let o = 2 + marks.length * 4;
   for (const a of markAnchors) { markArray.u16(0).u16(o); o += a.length; } // class 0, anchor offset from the MarkArray
   for (const a of markAnchors) markArray.bytes(a);
   const baseArray = new BinWriter();
   baseArray.u16(bases.length);
-  const baseAnchors = bases.map(anchorTable);
+  const baseAnchors = bases.map(rowAnchor);
   o = 2 + bases.length * 2;
   for (const a of baseAnchors) { baseArray.u16(o); o += a.length; }
   for (const a of baseAnchors) baseArray.bytes(a);
-  const parts = [coverage(marks), coverage(bases), markArray.toBytes(), baseArray.toBytes()];
+  const parts = [coverageTable(marks.map(([g]) => g)), coverageTable(bases.map(([g]) => g)), markArray.toBytes(), baseArray.toBytes()];
   // Anchor offsets are 16-bit; one subtable per chain holds about 10,000 static or 2,700 varying anchors.
   if (o > 0xffff || parts[2].length > 0xffff) throw new RangeError(`GPOS ${type === 4 ? 'mark' : 'mkmk'}: the ${c.name ?? ''} anchors (${marks.length} marks, ${bases.length} ${type === 4 ? 'bases' : 'marks under them'}) do not fit one subtable; splitting a chain is not built yet`);
   const sub = new BinWriter();
@@ -467,9 +460,7 @@ function markLookup(type, c) {
   const offs = parts.map((p) => { const at = o; o += p.length; return at; });
   sub.u16(1).u16(offs[0]).u16(offs[1]).u16(1).u16(offs[2]).u16(offs[3]);
   for (const p of parts) sub.bytes(p);
-  const lookup = new BinWriter();
-  lookup.u16(type).u16(0).u16(1).u16(8).bytes(sub.toBytes());
-  return lookup.toBytes();
+  return sub.toBytes();
 }
 
 /**
@@ -477,7 +468,7 @@ function markLookup(type, c) {
  * when x or y varies, with VariationIndex tables (deltaFormat 0x8000) into
  * GDEF's item variation store after it; their offsets count from the anchor.
  */
-function anchorTable([, x, y, xv, yv]) {
+function rowAnchor([, x, y, xv, yv]) {
   const w = new BinWriter();
   if (!xv?.device && !yv?.device) { w.u16(1).i16(x).i16(y); return w.toBytes(); }
   let o = 10;
@@ -492,26 +483,11 @@ function anchorTable([, x, y, xv, yv]) {
  * GDEF with a glyph class definition (1 base, 3 mark, by glyph id): version 1.0,
  * or 1.3 with an item variation store when storeBytes is given (the deltas GPOS
  * kerning and anchors point into in a variable font).
+ * @param {Map<number, number>} classes
+ * @param {Uint8Array | null} [storeBytes]
  */
 export function makeGDEF(classes, storeBytes = null) {
-  const rows = [...classes].filter(([, c]) => c).sort((a, b) => a[0] - b[0]);
-  if (!rows.length && !storeBytes) return null;
-  const ranges = [];
-  for (const [g, c] of rows) {
-    const last = ranges.at(-1);
-    if (last && last[1] === g - 1 && last[2] === c) last[1] = g;
-    else ranges.push([g, g, c]);
-  }
-  const head = storeBytes ? 18 : 12;
-  const classDef = new BinWriter();
-  if (ranges.length) { classDef.u16(2).u16(ranges.length); for (const [a, b, c] of ranges) classDef.u16(a).u16(b).u16(c); }
-  const cd = classDef.toBytes();
-  const w = new BinWriter();
-  w.u16(1).u16(storeBytes ? 3 : 0).u16(cd.length ? head : 0).u16(0).u16(0).u16(0);
-  if (storeBytes) w.u16(0).u32(head + cd.length);
-  w.bytes(cd);
-  if (storeBytes) w.bytes(storeBytes);
-  return w.toBytes();
+  return buildGDEF({ glyphClasses: classes, store: storeBytes });
 }
 
 function pairPos(firsts, pairs) {
@@ -559,74 +535,52 @@ function pairPos(firsts, pairs) {
 
 // ---------------------------------------------------------------- GSUB
 
-/** A Coverage table, format 1 (glyph list); gids are sorted here. */
-function coverage(gids) {
-  const sorted = [...gids].sort((a, b) => a - b);
-  const w = new BinWriter(4 + sorted.length * 2);
-  w.u16(1).u16(sorted.length);
-  for (const g of sorted) w.u16(g);
-  return w.toBytes();
+/**
+ * Lookups for Stemma's contextual alternates rule (src/core/alternates.js), feature calt:
+ *   1. ChainContextSubst (type 6) format 3: backtrack = the defaults (class mode) or the
+ *      same default (repeat mode, one subtable per pair), input = the default, then lookup 2;
+ *   2. SingleSubst (type 1) format 2: each default -> its alternate, reached only from lookup 1.
+ * A shaper matches the backtrack against glyphs it has already substituted, so a glyph turned
+ * into its alternate no longer counts as a default for the glyph after it. Only the first goes
+ * in the feature. rule: { mode: 'class' | 'repeat', pairs: [{ from: gid, to: gid }] }; [] with no pairs.
+ * Spec: OpenType 1.9.1 GSUB chapter, LookupType 1 and 6, read 12 December 2026
+ * (https://learn.microsoft.com/en-us/typography/opentype/spec/gsub).
+ * @param {{ mode: string, pairs: { from: number, to: number }[] } | null} rule
+ * @returns {GeneratedLookup[]}
+ */
+export function caltLookups(rule) {
+  const pairs = [...(rule?.pairs ?? [])].sort((a, b) => a.from - b.from);
+  if (!pairs.length) return [];
+  const froms = pairs.map((p) => p.from);
+  const cov = coverageTable(froms);
+  const single = new BinWriter();
+  single.u16(2).u16(6 + pairs.length * 2).u16(pairs.length);
+  for (const p of pairs) single.u16(p.to);
+  single.bytes(cov);
+  const singleBytes = single.toBytes();
+  const swap = new GeneratedLookup('GSUB', 1, () => [singleBytes]);
+  const chain = new GeneratedLookup('GSUB', 6, (ctx) => {
+    const then = ctx.index(swap);
+    return rule.mode === 'repeat' ? froms.map((g) => chainOne([g], [g], then)) : [chainOne(froms, froms, then)];
+  }, { maxContext: 1 });
+  return [chain, swap];
 }
 
 /** ChainContextSubst format 3: one backtrack glyph and one input glyph, the input sent to lookup `then`. */
 function chainOne(backtrack, input, then) {
-  const back = coverage(backtrack), inp = coverage(input);
+  const back = coverageTable(backtrack), inp = coverageTable(input);
   const w = new BinWriter();
   w.u16(3).u16(1).u16(18).u16(1).u16(18 + back.length).u16(0).u16(1).u16(0).u16(then);
   w.bytes(back).bytes(inp);
   return w.toBytes();
 }
 
-/** A Lookup table of one type over its subtables (16-bit offsets from the lookup). */
-function lookupOf(type, subtables) {
-  const w = new BinWriter();
-  w.u16(type).u16(0).u16(subtables.length);
-  let off = 6 + subtables.length * 2;
-  for (const t of subtables) { w.u16(off); off += t.length; }
-  for (const t of subtables) w.bytes(t);
-  if (w.length > 0xffff) throw new Error('GSUB: the contextual alternates rule is too large for one lookup (over 64 KB)');
-  return w.toBytes();
-}
-
 /**
- * GSUB for Stemma's contextual alternates rule (src/core/alternates.js): one `calt` feature,
- * registered for the DFLT and latn scripts (default language), with
- *   lookup 0  ChainContextSubst (type 6) format 3: backtrack = the defaults (class mode) or the
- *             same default (repeat mode, one subtable per pair), input = the default, then lookup 1;
- *   lookup 1  SingleSubst (type 1) format 2: each default -> its alternate, reached only from lookup 0.
- * A shaper matches the backtrack against glyphs it has already substituted, so a glyph turned
- * into its alternate no longer counts as a default for the glyph after it.
- * rule: { mode: 'class' | 'repeat', pairs: [{ from: gid, to: gid }] }. Null with no pairs.
- * Spec: OpenType 1.9.1 GSUB chapter, LookupType 1 and 6, read 12 December 2026
- * (https://learn.microsoft.com/en-us/typography/opentype/spec/gsub).
+ * GSUB with Stemma's calt rule alone (no features.fea), registered for the DFLT and latn scripts.
+ * @param {{ mode: string, pairs: { from: number, to: number }[] } | null} rule
  */
 export function makeGSUB(rule) {
-  const pairs = [...(rule?.pairs ?? [])].sort((a, b) => a.from - b.from);
-  if (!pairs.length) return null;
-  const froms = pairs.map((p) => p.from);
-  const contexts = rule.mode === 'repeat' ? froms.map((g) => chainOne([g], [g], 1)) : [chainOne(froms, froms, 1)];
-  const cov = coverage(froms);
-  const single = new BinWriter();
-  single.u16(2).u16(6 + pairs.length * 2).u16(pairs.length);
-  for (const p of pairs) single.u16(p.to);
-  single.bytes(cov);
-  const lookups = [lookupOf(6, contexts), lookupOf(1, [single.toBytes()])];
-
-  const scripts = new BinWriter();
-  scripts.u16(2);
-  scripts.tag('DFLT').u16(14).tag('latn').u16(14 + 12);
-  for (let i = 0; i < 2; i++) scripts.u16(4).u16(0).u16(0).u16(0xffff).u16(1).u16(0); // Script (4 bytes) + LangSys (8)
-  const features = new BinWriter();
-  features.u16(1).tag('calt').u16(8).u16(0).u16(1).u16(0);
-  const list = new BinWriter();
-  list.u16(lookups.length);
-  let off = 2 + lookups.length * 2;
-  for (const l of lookups) { list.u16(off); off += l.length; }
-  for (const l of lookups) list.bytes(l);
-
-  const sl = scripts.toBytes(), fl = features.toBytes(), ll = list.toBytes();
-  const w = new BinWriter();
-  w.u16(1).u16(0).u16(10).u16(10 + sl.length).u16(10 + sl.length + fl.length);
-  w.bytes(sl).bytes(fl).bytes(ll);
-  return w.toBytes();
+  const lookups = caltLookups(rule);
+  if (!lookups.length) return null;
+  return assembleLayout(lookups, featureEntries([['calt', lookups[0]]]));
 }

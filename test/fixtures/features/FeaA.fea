@@ -1,0 +1,138 @@
+# Feature-compiler fixture A (test/support/features.js): a rule of each kind feaLib compiles,
+# merged with Stemma's own kern and mark through "# Automatic Code" markers.
+languagesystem DFLT dflt;
+languagesystem latn dflt;
+languagesystem latn TRK;
+languagesystem latn DEU;
+
+@LC = [a-e];
+@SC = [a.sc - e.sc];
+@FIGS = [zero one];
+@ONUM = [zero.onum one.onum];
+
+markClass [acutecomb dieresiscomb] <anchor -150 700> @TOP;
+markClass dotbelowcomb <anchor -150 0> @BOTTOM;
+anchorDef 400 700 RIGHT_TOP;
+valueRecordDef <0 0 -20 0> TIGHT;
+
+lookup ONUM_SWAP {
+  sub @FIGS by @ONUM;
+} ONUM_SWAP;
+
+lookup FINA {
+  sub e by e.fina;
+} FINA;
+
+lookup LOWER {
+  pos period <0 -50 0 0>;
+} LOWER;
+
+feature aalt {
+  feature smcp;
+  feature salt;
+  feature onum;
+} aalt;
+
+feature ccmp {
+  sub adieresis by a dieresiscomb;
+} ccmp;
+
+feature locl {
+  script latn;
+  language TRK exclude_dflt;
+  sub i by i.TRK;
+} locl;
+
+feature liga {
+  sub f f i by f_f_i;
+  sub f f by f_f;
+  sub f i by f_i;
+  sub f l by f_l;
+  script latn;
+  language TRK exclude_dflt;
+  sub f f by f_f;
+  sub f l by f_l;
+  language DEU;
+} liga;
+
+feature smcp {
+  sub @LC by @SC;
+} smcp;
+
+feature salt {
+  sub a from [a.alt1 a.alt2];
+} salt;
+
+feature onum {
+  lookup ONUM_SWAP;
+} onum;
+
+feature ss01 {
+  featureNames {
+    name "Round e and o";
+    name 3 1 0x0407 "Runde e und o";
+  };
+  sub [e o] by [e.ss01 o.ss01];
+} ss01;
+
+feature cv01 {
+  cvParameters {
+    FeatUILabelNameID {
+      name "Hooked t";
+    };
+    Character 0x74;
+  };
+  sub t by t.cv01;
+} cv01;
+
+feature dlig {
+  ignore sub c t t;
+  sub c' t' by c_t;
+} dlig;
+
+feature calt {
+  lookupflag IgnoreMarks;
+  ignore sub e' [a-e];
+  sub e' lookup FINA;
+} calt;
+
+feature rclt {
+  rsub [a b]' e by [a.alt1 b.sc];
+} rclt;
+
+feature kern {
+  # Automatic Code
+  pos T o -60;
+  pos [T V] [a e o] -40;
+  enum pos V [o e] -50;
+  pos W @LC <TIGHT>;
+  pos A <0 0 -20 0> V <10 0 0 0>;
+  subtable;
+  pos [A W] [T V] -25;
+} kern;
+
+feature cpsp {
+  pos [A T V W] <5 0 10 0>;
+} cpsp;
+
+feature mark {
+  # Automatic Code
+  pos ligature f_i <anchor 150 700> mark @TOP ligComponent <anchor RIGHT_TOP> mark @TOP;
+  pos base [b c d] <anchor 260 700> mark @TOP <anchor 260 0> mark @BOTTOM;
+} mark;
+
+feature mkmk {
+  lookupflag UseMarkFilteringSet [acutecomb dieresiscomb];
+  pos mark [acutecomb dieresiscomb] <anchor -150 900> mark @TOP;
+} mkmk;
+
+feature ss02 {
+  pos T' -30 [a e o];
+  pos [one zero] period' lookup LOWER;
+  ignore pos hyphen hyphen';
+  pos hyphen' <0 0 20 0>;
+} ss02;
+
+feature curs {
+  pos cursive hyphen <anchor 0 250> <anchor 300 300>;
+} curs;

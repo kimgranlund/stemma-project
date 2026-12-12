@@ -55,8 +55,16 @@ export function markAttachment(names, layers, gidOf) {
     mark.push(m);
   }
   if (skipped.size) notes.add(`Anchors ${[...skipped].sort().join(', ')} are not attachment chains Stemma builds yet (ligature, caret or cursive anchors); they are left out of mark positioning.`);
+  // Glyph classes for the glyphs the lookups attach, as feaLib infers them from mark lookups (and so
+  // fontmake writes them): bases 1, marks 3, marks that take marks 3. Glyphs in no lookup stay unclassified.
   const classes = new Map();
-  if (chains.size) for (const n of names) if (gidOf.get(n)) classes.set(gidOf.get(n), isMark.get(n) ? 3 : 1);
+  for (const [list, baseClass] of /** @type {[any[], number][]} */ ([[base, 1], [mark, 3]])) {
+    for (const c of list) {
+      if (!c.marks.length || !c.bases.length) continue;
+      for (const [g] of c.bases) if (g) classes.set(g, Math.max(classes.get(g) ?? 0, baseClass));
+      for (const [g] of c.marks) if (g) classes.set(g, 3);
+    }
+  }
   return { marks: { base, mark }, classes, notes: [...notes], count: chains.size };
 }
 

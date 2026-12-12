@@ -15,7 +15,7 @@ The app's code, one folder per layer or job. Lower folders never import higher o
 | [`diag/`](diag/INDEX.md) | The problems buffer and the problem report. |
 | [`draw/`](draw/INDEX.md) | `draw`: letters built from skeletons and the font's own measurements (L3 and L4). |
 | [`export/`](export/INDEX.md) | Font binaries from a Stemma font: static OTF and TTF per master and instance, and one variable TTF. |
-| [`formats/`](formats/INDEX.md) | File syntaxes with no model and no I/O: XML, plist (OpenStep and XML), designspace axis mapping and UFO file names. |
+| [`formats/`](formats/INDEX.md) | File syntaxes with no model and no I/O: XML, plist (OpenStep and XML), designspace axis mapping, UFO file names and the OpenType feature file (`fea.js`). |
 | [`measure/`](measure/INDEX.md) | L1 measures: properties derived from a layer's geometry as pure functions, never stored. |
 | [`ops/`](ops/INDEX.md) | The L0 operations: the only code that changes geometry. |
 | [`pathops/`](pathops/INDEX.md) | Path booleans and curve fitting behind one interface, with a pure-JS backend in `js/`. |
