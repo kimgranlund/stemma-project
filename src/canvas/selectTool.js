@@ -11,9 +11,8 @@ import { handleOwner } from '../ops/util.js';
 import { hitTest, pointsInRect, hitTreatment, hitAnchor } from './hittest.js';
 import { runsAsSteps } from '../core/runs.js';
 import { selectedClosedPaths, cornerAction } from './selectionActions.js';
+import { canvasKey } from './keymap.js';
 
-const IS_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
-const cmdKey = (e) => (IS_MAC ? e.metaKey : e.ctrlKey);
 
 /**
  * isActive: false while another tool (Pen, Measure) has the pointer; panning,
@@ -204,7 +203,7 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
     }
   }
 
-  function nudge(dx, dy, e) {
+  function nudge(dx, dy, keepCurvature) {
     if (!sel().size) return;
     // Selected anchors nudge with moveAnchor, points with nudgeNodes, as one undo step.
     const anchorIds = new Set((layer().anchors ?? []).map((a) => a.id));
@@ -219,7 +218,7 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
     }
     const ids = selectedPoints();
     if (!ids.length) return;
-    const step = e.ctrlKey && e.altKey
+    const step = keepCurvature
       ? { op: 'nudgeNodes', args: { ids, dx, dy, preserveCurvature: true } }
       : { op: 'nudgeNodes', args: { ids, dx, dy } };
     session.canvas.commitSteps([step], 'Nudge');
@@ -243,51 +242,66 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
   function onKeyDown(e) {
     if (e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
     if (e.key === ' ') { spaceDown = true; e.preventDefault(); return; }
-    if (cmdKey(e) && e.key.toLowerCase() === 'z') { e.preventDefault(); session.tools.history(e.shiftKey ? 'redo' : 'undo'); return; }
+    const k = canvasKey(e);
+    if (!k) return;
+    // Undo and the master in view work whatever the tool.
+    if (k.cmd === 'undo' || k.cmd === 'redo') { e.preventDefault(); session.tools.history(k.cmd); return; }
+    if (k.cmd === 'master') {
+      const m = session.font.masters[k.index];
+      if (m) { e.preventDefault(); if (m.id !== session.state.master) session.canvas.setMaster(m.id); }
+      return;
+    }
     if (!isActive()) return;
-    // Text selected on the page (the chat, the log) copies as text, not as outline.
-    if (cmdKey(e) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'c') { if (sel().size && !String(window.getSelection?.() ?? '')) { e.preventDefault(); copy(); } return; }
-    if (cmdKey(e) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'v') { if (clipboard) { e.preventDefault(); paste(); } return; }
-    // Cmd-Option-Shift-O (by key code: Option changes the character on a Mac): the same union in this master only.
-    if (cmdKey(e) && e.shiftKey && e.altKey && e.code === 'KeyO') { e.preventDefault(); unionSelected('this'); return; }
-    if (cmdKey(e) && e.shiftKey && !e.altKey && e.key.toLowerCase() === 'o') { e.preventDefault(); unionSelected(); return; }
-    // Option-J (by key code: Option changes the character on a Mac): split an inside corner, or rejoin a split one.
-    if (e.altKey && !cmdKey(e) && !e.ctrlKey && e.code === 'KeyJ' && !session.state.cutMode) { e.preventDefault(); splitOrJoin(); return; }
-    if (session.state.cutMode && (e.key === 'Escape' || e.key.toLowerCase() === 'j') && !cmdKey(e)) { session.canvas.setCutMode(false); requestRender(); return; }
-    if (e.key.toLowerCase() === 'j' && !cmdKey(e) && !e.altKey) { session.canvas.setCutMode(true); onStatus?.({ error: 'Treatment editing: click a marked corner or junction; J or Escape leaves' }); requestRender(); return; }
-    if (e.key === 'Escape') {
-      if (drag && drag.kind !== 'pan') { drag = null; ui.marquee = null; ui.triangle = null; session.canvas.preview(null); return; }
-      session.canvas.setSelection([]);
-      session.canvas.clearHighlight();
-      return;
+    const cutMode = session.state.cutMode;
+    switch (k.cmd) {
+      // Text selected on the page (the chat, the log) copies as text, not as outline.
+      case 'copy': if (sel().size && !String(window.getSelection?.() ?? '')) { e.preventDefault(); copy(); } return;
+      case 'paste': if (clipboard) { e.preventDefault(); paste(); } return;
+      case 'union': e.preventDefault(); unionSelected(k.scope); return;
+      case 'splitCorner': if (!cutMode) { e.preventDefault(); splitOrJoin(); } return;
+      case 'cutMode':
+        session.canvas.setCutMode(!cutMode);
+        if (!cutMode) onStatus?.({ error: 'Treatment editing: click a marked corner or junction; J or Escape leaves' });
+        requestRender();
+        return;
+      case 'escape':
+        if (cutMode) { session.canvas.setCutMode(false); requestRender(); return; }
+        if (drag && drag.kind !== 'pan') { drag = null; ui.marquee = null; ui.triangle = null; session.canvas.preview(null); return; }
+        session.canvas.setSelection([]);
+        session.canvas.clearHighlight();
+        return;
+      case 'nudge': e.preventDefault(); nudge(k.dx, k.dy, k.keepCurvature); return;
+      case 'nextNode': e.preventDefault(); nextNode(k.dir); return;
+      case 'selectAll': e.preventDefault(); session.canvas.setSelection(layer().paths.flatMap((p) => p.points.map((q) => q.id))); return;
+      case 'correctDirection': e.preventDefault(); session.canvas.commitSteps([{ op: 'correctDirection', args: {} }], 'Correct path direction'); return;
+      case 'tidyPaths': e.preventDefault(); session.canvas.commitSteps([{ op: 'tidyPaths', args: {} }], 'Tidy up paths'); return;
+      case 'balanceHandles': {
+        e.preventDefault();
+        const segs = selectedCurveSegments();
+        if (segs.length) session.canvas.commitSteps([{ op: 'balanceHandles', args: { segments: segs } }], 'Balance handles');
+        return;
+      }
+      case 'nodeType': {
+        if (!sel().size) return;
+        const ids = [...sel()].filter((id) => findPoint(layer(), id)?.point.kind === 'node');
+        if (ids.length) session.canvas.commitSteps([{ op: 'setNodeType', args: { ids, type: k.type } }], k.type === 'g2' ? 'Make super-smooth' : 'Toggle smooth');
+        return;
+      }
+      case 'delete': if (sel().size) { e.preventDefault(); deleteSelected(k.breakPath, k.handlesOnly); } return;
     }
-    const step = e.shiftKey ? 10 : 1;
-    const big = cmdKey(e) && !e.altKey ? 100 : step;
-    const arrows = { ArrowLeft: [-big, 0], ArrowRight: [big, 0], ArrowUp: [0, big], ArrowDown: [0, -big] };
-    if (arrows[e.key]) { e.preventDefault(); nudge(...arrows[e.key], e); return; }
-    if (e.key === 'Tab') { e.preventDefault(); nextNode(e.shiftKey ? -1 : 1); return; }
-    if (cmdKey(e) && e.key.toLowerCase() === 'a') { e.preventDefault(); session.canvas.setSelection(layer().paths.flatMap((p) => p.points.map((q) => q.id))); return; }
-    if (cmdKey(e) && e.shiftKey && e.key.toLowerCase() === 'r') { e.preventDefault(); session.canvas.commitSteps([{ op: 'correctDirection', args: {} }], 'Correct path direction'); return; }
-    if (cmdKey(e) && e.shiftKey && e.key.toLowerCase() === 't') { e.preventDefault(); session.canvas.commitSteps([{ op: 'tidyPaths', args: {} }], 'Tidy up paths'); return; }
-    if (cmdKey(e) && e.altKey && e.key.toLowerCase() === 'p') {
-      e.preventDefault();
-      const segs = selectedCurveSegments();
-      if (segs.length) session.canvas.commitSteps([{ op: 'balanceHandles', args: { segments: segs } }], 'Balance handles');
-      return;
-    }
-    if (e.key === 'Enter' && sel().size) {
-      const ids = [...sel()].filter((id) => findPoint(layer(), id)?.point.kind === 'node');
-      if (ids.length) session.canvas.commitSteps([{ op: 'setNodeType', args: { ids, type: e.shiftKey && e.altKey ? 'g2' : 'toggle' } }], 'Toggle smooth');
-      return;
-    }
-    if ((e.key === 'Backspace' || e.key === 'Delete') && sel().size) {
-      e.preventDefault();
-      const nodes = [...sel()].filter((id) => findPoint(layer(), id)?.point.kind === 'node');
-      const handles = [...sel()].filter((id) => findPoint(layer(), id)?.point.kind === 'handle');
-      if (e.shiftKey && nodes.length === 1) session.canvas.commitSteps([{ op: 'openPathAtNode', args: { id: nodes[0] } }], 'Break path');
-      else if (cmdKey(e) && handles.length) session.canvas.commitSteps([{ op: 'deleteHandles', args: { ids: handles } }], 'Retract handles');
-      else if (nodes.length) session.canvas.commitSteps([{ op: 'deleteNodes', args: { ids: nodes } }], 'Delete nodes');
-    }
+  }
+
+  /**
+   * Delete and Backspace, as in Glyphs: nodes go and the path stays closed; Shift breaks the path at one node;
+   * selected handles alone are retracted, which turns a curve into a line once both are gone (Cmd-Delete too).
+   * @param {boolean} breakPath @param {boolean} handlesOnly
+   */
+  function deleteSelected(breakPath, handlesOnly) {
+    const nodes = [...sel()].filter((id) => findPoint(layer(), id)?.point.kind === 'node');
+    const handles = [...sel()].filter((id) => findPoint(layer(), id)?.point.kind === 'handle');
+    if (breakPath && nodes.length === 1) session.canvas.commitSteps([{ op: 'openPathAtNode', args: { id: nodes[0] } }], 'Break path');
+    else if (handles.length && (handlesOnly || !nodes.length)) session.canvas.commitSteps([{ op: 'deleteHandles', args: { ids: handles } }], 'Retract handles');
+    else if (nodes.length) session.canvas.commitSteps([{ op: 'deleteNodes', args: { ids: nodes } }], 'Delete nodes');
   }
 
   /** Cmd-C: the selected runs, read in every master, as addPath steps. Nothing changes. */
