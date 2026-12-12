@@ -102,13 +102,23 @@ export function segmentList(path) {
 
 const rnd = (p) => ({ x: otRound(p.x), y: otRound(p.y) });
 
+/**
+ * A component's 2×2 as the glyf table stores it (F2Dot14, 1/16384), so bounds and maxp are
+ * figured from the numbers the font holds, as fontTools does when it reads them back (a 0.85
+ * scale is stored as 0.8499755859375, and can move a rounded point by one unit).
+ */
+export const asF2Dot14 = (v) => Math.round(v * 16384) / 16384;
+
+/** Rounds away float noise of the extrema maths (an extremum of 63.99999999 on a curve between integer points is 64). */
+const clean = (v) => Math.round(v * 1e6) / 1e6;
+
 function boundsOfCubic(contours) {
   let b = null;
   for (const c of contours) for (const s of c) {
     const bb = s.type === 'cubic' ? cubicBBox(s.pts) : { xMin: Math.min(s.pts[0].x, s.pts[1].x), xMax: Math.max(s.pts[0].x, s.pts[1].x), yMin: Math.min(s.pts[0].y, s.pts[1].y), yMax: Math.max(s.pts[0].y, s.pts[1].y) };
     b = b ? { xMin: Math.min(b.xMin, bb.xMin), yMin: Math.min(b.yMin, bb.yMin), xMax: Math.max(b.xMax, bb.xMax), yMax: Math.max(b.yMax, bb.yMax) } : bb;
   }
-  return b && { xMin: Math.floor(b.xMin), yMin: Math.floor(b.yMin), xMax: Math.ceil(b.xMax), yMax: Math.ceil(b.yMax) };
+  return b && { xMin: Math.floor(clean(b.xMin)), yMin: Math.floor(clean(b.yMin)), xMax: Math.ceil(clean(b.xMax)), yMax: Math.ceil(clean(b.yMax)) };
 }
 
 function boundsOfPoints(contours) {
@@ -133,7 +143,7 @@ export function compositeOK(layer, font, exported) {
 export function glyphOutline(font, name, { flavor, keepOverlaps = false, exported = new Set(), maxErr = 1 }) {
   const layer = font.glyphs[name].layers.export;
   if (flavor === 'ttf' && compositeOK(layer, font, exported)) {
-    return { components: layer.components.map((c) => ({ base: c.base, transform: [...c.transform.slice(0, 4), otRound(c.transform[4]), otRound(c.transform[5])] })), openPaths: 0, decomposed: false };
+    return { components: layer.components.map((c) => ({ base: c.base, transform: [...c.transform.slice(0, 4).map(asF2Dot14), otRound(c.transform[4]), otRound(c.transform[5])] })), openPaths: 0, decomposed: false };
   }
   const { closed, open } = flatPaths(layer, font);
   let paths = closed;

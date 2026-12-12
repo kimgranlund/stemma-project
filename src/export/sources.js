@@ -195,7 +195,8 @@ function describeTarget(t) {
  * keeps the masters only.
  */
 export function selectTargets(targets, { only = null, masters = false } = {}) {
-  if (!only) return masters ? targets.filter((t) => t.kind === 'master' || t.source?.kind === 'master') : targets;
+  if (masters && !only) return targets.filter((t) => t.kind === 'master' || t.source?.kind === 'master');
+  if (!only) { const twins = instanceTwins(targets); return targets.filter((t) => !twins.has(t.id)); }
   const byId = targets.filter((t) => t.id === String(only));
   if (byId.length) return byId;
   const byName = targets.filter((t) => t.styleName.toLowerCase() === String(only).toLowerCase());
@@ -204,6 +205,24 @@ export function selectTargets(targets, { only = null, masters = false } = {}) {
   }
   if (!byName.length) throw new Error(`export: no master or instance named "${only}". Fonts: ${targets.map(describeTarget).join('; ')}`);
   return byName;
+}
+
+/**
+ * Masters that an instance repeats: same style name (any case) at the same design location, so
+ * both would build the same font under one file name (a designspace that lists an instance on
+ * each master, as Intel One Mono's does). Map of master id -> that instance's id. A build of
+ * every target builds the instance only, as fontmake -i does; --masters or --only still reach the master.
+ */
+export function instanceTwins(targets) {
+  const twins = new Map();
+  const instances = targets.filter((t) => t.kind === 'instance');
+  for (const m of targets.filter((t) => t.kind === 'master')) {
+    const keys = Object.keys(m.location ?? {});
+    const twin = instances.find((i) => i.styleName.toLowerCase() === m.styleName.toLowerCase()
+      && keys.every((k) => Math.abs((i.location?.[k] ?? NaN) - m.location[k]) < 1e-9));
+    if (twin) twins.set(m.id, twin.id);
+  }
+  return twins;
 }
 
 /**
