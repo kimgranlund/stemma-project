@@ -76,3 +76,19 @@ export function pointsInRect(layer, a, b, { onlyNodes = false, selection = new S
 export function hitTreatment(layer, pt, { r }) {
   return pickTarget(treatmentTargets(layer), pt, r);
 }
+
+/**
+ * The anchor under pt (font units), nearest first, or null. r: radius in font units.
+ * @param {any} layer
+ * @param {{ x: number, y: number }} pt
+ * @param {number} r
+ * @returns {{ kind: 'anchor', id: string, name: string, x: number, y: number } | null}
+ */
+export function hitAnchor(layer, pt, r) {
+  let best = null, bd = r;
+  for (const a of layer.anchors ?? []) {
+    const d = dist(a, pt);
+    if (d <= bd) { bd = d; best = { kind: 'anchor', id: a.id, name: a.name, x: a.x, y: a.y }; }
+  }
+  return best;
+}

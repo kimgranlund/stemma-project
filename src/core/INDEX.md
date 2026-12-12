@@ -21,6 +21,7 @@ The model and the machinery every other folder builds on: plain-data font model,
 | `model.js` | The font model is plain data: JSON-shaped objects with no classes, methods or DOM references, so any part of it can be structured-cloned to a worker. |
 | `projectFields.js` | Typed project fields: the font-level data an edit can change besides glyphs (issue #60). |
 | `registry.js` | The operation registry. |
+| `runs.js` | Runs of a selection: the pieces of outline that copy and paste carry. |
 | `scenes.js` | Scenes: what the canvas shows (docs/design/screen-layout.md). |
 | `schema.js` | A small JSON Schema subset validator, enough for operation arguments. |
 | `smart.js` | Live smart components: a part glyph with axes, smart layers at locations on them, and placements (components) with values. |

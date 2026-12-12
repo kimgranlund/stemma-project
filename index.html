@@ -46,6 +46,11 @@
             <li>Option-drag a curve: change fullness. Option-click a line: make it a curve.</li>
             <li>Double-click a node: corner/smooth. Shift-double-click: super-smooth (G2).</li>
             <li>Arrows nudge 1, Shift 10, Cmd 100. Tab: next node. Delete: delete and refit.</li>
+            <li>V Select, P Pen, L Measure. Pen: click a corner, drag a curve, click the first node to close, Enter ends open, Escape cancels; click an open end to continue it. Measure: a slice at the pointer, Option for vertical, click to pin.</li>
+            <li>Cmd-C copies selected segments (whole paths stay closed), Cmd-V pastes them in every master. Cmd-Shift-O proposes a union of the selected whole paths only.</li>
+            <li>Select one handle, or the two nodes of one curve: a slider sets both tensions; Escape puts it back.</li>
+            <li>Drag an anchor to move it in this master; arrows nudge a selected anchor.</li>
+            <li>Two or more points: a dashed box for the points and a solid box for the curves; type W or H to resize around the chosen pivot. Option-J splits a selected inside corner, or rejoins the two nodes of a split one.</li>
             <li>Cmd-Z undo. Cmd-Shift-R correct direction. Opt-Cmd-P balance handles. Ctrl- or Cmd-scroll zooms, scroll pans, Space-drag pans.</li>
           </ul>
         </section>
@@ -76,7 +81,9 @@
         <span class="warn-mark" aria-hidden="true">⚠</span><span data-text></span>
         <button type="button" data-act="view">View</button><button type="button" data-act="report">Report…</button><button type="button" data-act="dismiss" aria-label="Dismiss">✕</button>
       </div>
-      <div class="axis-bar" role="toolbar" aria-label="Masters">
+      <div class="canvas-controls"><div id="tension-control" class="tension-control" role="group" aria-label="Curve tension" hidden></div><div id="bounds-control" class="tension-control bounds-control" role="group" aria-label="Selection size" hidden></div></div>
+      <div class="axis-bar" role="toolbar" aria-label="Tools and masters">
+        <span id="tool-palette" class="segmented" role="group" aria-label="Tool"></span>
         <span id="master-axis" class="segmented" role="group" aria-label="Master"></span>
         <label class="toggle" title="Opt-in: drags, nudges and node edits apply to every master at once"><input id="all-masters" type="checkbox"> All masters</label>
         <button id="fit" type="button" title="Fit the glyph in the window">Fit</button>
