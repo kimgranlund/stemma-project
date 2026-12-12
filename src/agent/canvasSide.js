@@ -5,14 +5,13 @@
 import { registry } from '../ops/index.js';
 import { runStepsOnGlyph } from '../core/compose.js';
 import { masterById } from '../core/model.js';
-import { SCENES, sceneById, proofRunsOf, proofGapAt } from '../core/scenes.js';
+import { SCENES, sceneById } from '../core/scenes.js';
 import { glyphIdOf } from '../core/ids.js';
 import { kerningGaps } from '../core/kerning.js';
 
 /** shared: the session's state and helpers, built by createSession in session.js. */
 export function canvasSide(shared) {
-  const { s, emit, currentGlyph, finish, replaceGlyph, summarizeWarnings, pruneSelection, glyphsInView } = shared;
-  const currentGap = () => proofGapAt(s.font, proofRunsOf(s.font, s.proofText, glyphsInView()), s.proofGap);
+  const { s, emit, currentGlyph, finish, replaceGlyph, summarizeWarnings, pruneSelection, proofRuns, proofGapNow: currentGap } = shared;
 
   return {
     /** Show a transient glyph during a drag; nothing reaches history. */
@@ -99,7 +98,7 @@ export function canvasSide(shared) {
      */
     setProofGap(index) {
       if (index == null) { if (s.proofGap) { s.proofGap = null; emit('scene'); } return null; }
-      const runs = proofRunsOf(s.font, s.proofText, glyphsInView());
+      const runs = proofRuns();
       const gaps = kerningGaps(runs);
       if (!gaps.includes(index)) throw new Error(`No gap ${index} between two letters in the proof text. ${gapList(runs, gaps)}`);
       s.proofGap = { index, ids: [glyphIdOf(s.font, runs[index].glyph), glyphIdOf(s.font, runs[index + 1].glyph)] };
