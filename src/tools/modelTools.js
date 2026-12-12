@@ -204,7 +204,7 @@ function specs(registry) {
     {
       name: 'check',
       effect: 'read-only',
-      description: 'Outline checks (direction, compatibility between masters, open paths, handle problems) on the glyph in view, on an open proposal, or on named glyphs or the whole font (run in the worker pool; named glyphs or the whole font return { glyphs, warnings, ranIn }).',
+      description: 'Outline checks (direction, compatibility between masters, open paths, handle problems, nodes past an overshoot zone of their master) on the glyph in view, on an open proposal, or on named glyphs or the whole font (run in the worker pool; named glyphs or the whole font return { glyphs, warnings, ranIn }).',
       input_schema: { type: 'object', properties: { proposal: str('A proposal handle such as $p1.'), glyphs: str("Glyph names separated by spaces, or 'all' for every glyph.") }, additionalProperties: false },
       run: (s, i) => s.tools.check(i.proposal ?? i.glyphs),
       cli: (i) => `check${i.proposal ?? i.glyphs ? ` ${i.proposal ?? i.glyphs}` : ''}`,
