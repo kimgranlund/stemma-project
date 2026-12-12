@@ -92,19 +92,40 @@
       "id": "cornerComponent",
       "prefLabel": "corner component",
       "altLabel": [
-        "corner part"
+        "corner part",
+        "corner profile",
+        "shared profile"
       ],
       "broader": [
         "cornerTreatment"
       ],
-      "definition": "A Glyphs _corner. part placed on a node.",
+      "definition": "A designer-drawn open path, kept in its own glyph (Glyphs names it _corner.), fitted live to a corner. Each placement keeps its own scale, and editing the profile redraws every corner that uses it.",
       "excludes": "corner and corner node",
       "exactMatch": [
         "glyphs:_corner. glyph"
       ],
       "appliesTo": [
         "corner"
-      ]
+      ],
+      "scopeNote": "Straight host sides only so far; the profile's origin lands on the corner, its first node on the incoming side and its last on the outgoing side.",
+      "params": {
+        "scaleX": {
+          "unit": "ratio",
+          "default": 1
+        },
+        "scaleY": {
+          "unit": "ratio",
+          "default": 1
+        },
+        "fit": {
+          "enum": [
+            "entry",
+            "exit",
+            "shared"
+          ],
+          "default": "shared"
+        }
+      }
     },
     {
       "id": "endingTreatment",
