@@ -225,3 +225,17 @@ test('samples: a derived italic build compares against its upright after the swa
   assert.notEqual(light.n.layers['m-light'].width, light.v.layers['m-light'].width, 'the swap is visible in the advances');
   assert.equal(r.runs[0].source.advance, light.v.layers['m-light'].width, 'n carries v\'s advance');
 });
+
+test('samples: a derived italic build still compares once its recipe is cleared, against the upright, and says so', async () => {
+  const { session, run, downloads } = setup();
+  await run('derive set Light --angle 9 --swap n=v');
+  await run('save');
+  const p = await run('export ttf --only "Light Italic"');
+  await run(`accept ${p.proposal}`);
+  await run('derive clear Light');
+  await run('save');
+  const r = await session.files.compare({ text: 'nv', bytes: downloads[0].bytes, fileName: downloads[0].fileName });
+  assert.equal(r.target.id, 'm-light');
+  assert.match(r.targetNote, /recipe is cleared or off now/);
+  assert.equal(r.differences, 2, 'without the swaps, n and v differ from the build');
+});

@@ -238,9 +238,17 @@ export function createProjectStore(rootFS) {
       const { font } = await loadProject(fs);
       const { targets: own } = exportTargets(font);
       const targets = [...own, ...derivedTargets(font, own).targets];
-      const target = targets.find((t) => t.id === (targetId ?? defaultMasterOf(font).id));
+      let target = targets.find((t) => t.id === (targetId ?? defaultMasterOf(font).id));
+      let note = null;
+      // A build of a derived italic whose recipe was cleared or turned off since: its upright is the nearest source.
+      const upright = !target && targetId?.startsWith('derived:') ? targets.find((t) => t.id === targetId.slice(8)) : null;
+      if (upright) {
+        target = upright;
+        note = `This is a build of ${upright.styleName}'s derived italic, whose recipe is cleared or off now; the source side is ${upright.styleName} upright, without the recipe's swaps.`;
+      }
       if (!target) throw new Error(`compare: no master or instance with the id ${targetId}. Fonts: ${targets.map((t) => `${t.styleName} (${t.id})`).join(', ')}`);
-      return compareSample({ font, tree, srcDir, target, text, bytes, active });
+      const r = await compareSample({ font, tree, srcDir, target, text, bytes, active });
+      return note ? { ...r, targetNote: note } : r;
     },
 
     /**

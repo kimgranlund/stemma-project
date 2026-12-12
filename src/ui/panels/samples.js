@@ -54,7 +54,7 @@ export function compareHtml(r, family = null) {
   return `
     <section class="small" data-compared>
       <p>${head}: ${status}.</p>
-      <p class="muted">${escapeHtml(id.note ?? '')}${r.sourceUnsaved ? ` ${escapeHtml(r.sourceNote)}` : ''}</p>
+      <p class="muted">${escapeHtml(id.note ?? '')}${r.sourceUnsaved ? ` ${escapeHtml(r.sourceNote)}` : ''}${r.targetNote ? ` ${escapeHtml(r.targetNote)}` : ''}</p>
       ${rendered}
       <p>${r.differences ? `<strong>${one(r.differences, 'character')} differ</strong>` : 'The source and the binary agree'} on ${escapeHtml(r.measured)}.${r.missingInBinary.length ? ` Missing in the binary: ${r.missingInBinary.map(escapeHtml).join(' ')}.` : ''}</p>
       ${diffs ? `<ul class="plain">${diffs}</ul>` : ''}
@@ -79,23 +79,32 @@ export default {
     const ac = new AbortController(); // P7: the listeners go when the pane closes
     const on = { signal: ac.signal };
     const draw = () => {
-      const { samples, showing } = files.sample({ action: 'list' });
-      el.innerHTML = samplesHtml({ samples, showing, proofText: session.state.proofText, compared, family, error });
+      if (ac.signal.aborted) return; // an answer that arrives after the pane closed draws nothing
+      try {
+        const { samples, showing } = files.sample({ action: 'list' });
+        el.innerHTML = samplesHtml({ samples, showing, proofText: session.state.proofText, compared, family, error });
+      } catch (err) {
+        el.innerHTML = `<p class="small" role="alert">${escapeHtml(err.message)}</p>`;
+      }
     };
     const act = async (fn) => {
       error = null;
       try { await fn(); } catch (err) { error = err.message; }
       draw(); // samples are view state the session does not emit for, so the pane redraws itself
     };
+    let latest = 0; // two quick compares can finish out of order; only the last one asked for is kept
     const compare = async (input) => {
-      compared = await files.compare(input);
-      family = null;
+      const mine = ++latest;
+      const r = await files.compare(input);
+      if (mine !== latest || ac.signal.aborted) return;
       const bytes = input.bytes ?? null;
-      if (bytes) {
-        const loaded = await face.load(bytes, compared.digest);
-        family = loaded.family;
-        if (loaded.error) error = loaded.error;
-      }
+      if (!bytes) { face.release(); compared = r; family = null; return; }
+      const loaded = await face.load(bytes, r.digest);
+      // The pane closed (or a newer compare began) while the face loaded: let it go again.
+      if (mine !== latest || ac.signal.aborted) { if (face.current?.digest === r.digest) face.release(); return; }
+      compared = r;
+      family = loaded.family;
+      if (loaded.error) error = loaded.error;
     };
     el.addEventListener('click', (e) => {
       const b = /** @type {HTMLElement} */ (e.target).closest('button[data-act]');

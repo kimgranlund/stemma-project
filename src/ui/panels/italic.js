@@ -24,6 +24,7 @@ export function italicHtml({ uprights, derived, problems = [], preview = null, e
         <label>Angle <input name="angle" type="number" step="0.5" min="-45" max="45" size="4" value="${r ? escapeHtml(String(r.angle)) : ''}" placeholder="9" required></label>
         <label>Style name <input name="styleName" size="12" value="${r ? escapeHtml(r.styleName) : ''}" placeholder="${escapeHtml(/^(regular|roman|upright)$/i.test(u.styleName) ? 'Italic' : `${u.styleName} Italic`)}"></label>
         <label>Swaps <input name="swaps" size="16" value="${escapeHtml(swaps)}" placeholder="a=a.italic, zero=zero.slash"></label>
+        <label><input name="enabled" type="checkbox" ${r?.enabled === false ? '' : 'checked'}> Build it</label>
         <button type="submit">${r ? 'Update' : 'Add italic'}</button>
         <button type="button" data-act="preview">Preview</button>
         ${r ? '<button type="button" data-act="clear">Clear</button>' : ''}
@@ -54,7 +55,7 @@ function previewHtml(p) {
 export function recipeInput(target, fields) {
   const swaps = String(fields.swaps ?? '').split(',').map((s) => s.trim()).filter(Boolean);
   return {
-    action: 'set', target, angle: fields.angle,
+    action: 'set', target, angle: fields.angle, enabled: Boolean(fields.enabled),
     ...(String(fields.styleName ?? '').trim() ? { styleName: String(fields.styleName).trim() } : {}),
     swaps,
   };
@@ -73,26 +74,40 @@ export default {
     const on = { signal: ac.signal };
     let preview = null;
     let error = null;
+    let typedGlyph = null; // the preview glyph the person typed, kept across redraws
     const draw = () => {
       try {
-        el.innerHTML = italicHtml({ ...files.derive({ action: 'list' }), preview, error, glyph: session.state.glyph });
+        el.innerHTML = italicHtml({ ...files.derive({ action: 'list' }), preview, error, glyph: typedGlyph ?? session.state.glyph });
       } catch (err) {
         el.innerHTML = `<p class="small" role="alert">${escapeHtml(err.message)}</p>`;
       }
     };
-    // A recipe is a font setting: the session emits for it, and the effect below redraws.
-    const act = (fn) => {
+    // A refused change redraws with the error, and the form keeps what the person typed.
+    const act = (fn, form = null) => {
       error = null;
-      try { fn(); } catch (err) { error = err.message; }
+      const typed = form ? { target: form.closest('[data-target]')?.getAttribute('data-target'), fields: [...new FormData(form)] } : null;
+      try { fn(); } catch (err) { error = err.message; preview = null; }
       draw();
+      if (error && typed) {
+        const again = el.querySelector(`[data-target="${CSS.escape(typed.target ?? '')}"] form`);
+        if (again) {
+          for (const input of again.querySelectorAll('input')) {
+            const v = typed.fields.find(([k]) => k === input.name);
+            if (input.type === 'checkbox') input.checked = Boolean(v); else if (v) input.value = String(v[1]);
+          }
+        }
+      }
     };
     const fieldsOf = (form) => Object.fromEntries(new FormData(form));
-    const glyph = () => /** @type {HTMLInputElement | null} */ (el.querySelector('[data-field="glyph"]'))?.value.trim() || session.state.glyph;
+    const glyph = () => {
+      typedGlyph = /** @type {HTMLInputElement | null} */ (el.querySelector('[data-field="glyph"]'))?.value.trim() || null;
+      return typedGlyph ?? session.state.glyph;
+    };
     el.addEventListener('submit', (e) => {
       e.preventDefault();
       const form = /** @type {HTMLFormElement} */ (e.target);
       const target = form.closest('[data-target]')?.getAttribute('data-target');
-      act(() => files.derive(recipeInput(target, fieldsOf(form))));
+      act(() => files.derive(recipeInput(target, fieldsOf(form))), form);
     }, on);
     el.addEventListener('click', (e) => {
       const b = /** @type {HTMLElement} */ (e.target).closest('button[data-act]');
@@ -102,10 +117,12 @@ export default {
       if (b.getAttribute('data-act') === 'clear') act(() => { files.derive({ action: 'clear', target }); preview = null; });
       else {
         const { swaps, styleName, angle } = recipeInput(target, fieldsOf(form));
-        act(() => { preview = files.derive({ action: 'preview', target, glyph: glyph(), angle: angle || 9, swaps, ...(styleName ? { styleName } : {}) }); });
+        act(() => { preview = files.derive({ action: 'preview', target, glyph: glyph(), angle: angle || 9, swaps, ...(styleName ? { styleName } : {}) }); }, form);
       }
     }, on);
-    const stop = ui.effect(() => [ui.font(), ui.glyph()], draw);
+    // A preview is of the font as it was; a change to the font drops it.
+    let shownFont = null;
+    const stop = ui.effect(() => [ui.font(), ui.glyph()], ([font]) => { if (shownFont && font !== shownFont) preview = null; shownFont = font; draw(); });
     return () => { stop(); ac.abort(); };
   },
 };

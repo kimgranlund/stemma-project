@@ -76,8 +76,8 @@ test('the Italic panel shows a form per upright, and its fields become the same 
   assert.match(html, /name="swaps" size="16" value="n=o"/);
   assert.match(html, /<strong>Bold<\/strong>.*No italic/s);
 
-  const input = recipeInput('m-bold', { angle: '12', styleName: ' ', swaps: 'o=v , ' });
-  assert.deepEqual(input, { action: 'set', target: 'm-bold', angle: '12', swaps: ['o=v'] });
+  const input = recipeInput('m-bold', { angle: '12', styleName: ' ', swaps: 'o=v , ', enabled: 'on' });
+  assert.deepEqual(input, { action: 'set', target: 'm-bold', angle: '12', enabled: true, swaps: ['o=v'] });
   const set = session.files.derive(input);
   assert.equal(set.builds.styleName, 'Bold Italic');
   assert.equal(set.recipe.angle, 12);
@@ -85,4 +85,21 @@ test('the Italic panel shows a form per upright, and its fields become the same 
   assert.match(p.svg.upright, /^<svg[^>]*><path[^>]*fill="currentColor"[^>]*d="M/);
   assert.notEqual(p.svg.upright, p.svg.derived, 'the derived drawing is slanted');
   assert.match(italicHtml({ ...session.files.derive({ action: 'list' }), preview: p }), /n from Bold at 12°/);
+});
+
+test('the Italic panel turns a recipe off and on again, and escapes what the person typed', async () => {
+  const { italicHtml, recipeInput } = await import('../src/ui/panels/italic.js');
+  const { setup } = await import('./support/files.js');
+  const { session } = setup();
+  const f = session.files;
+  f.derive(recipeInput('m-light', { angle: '9', styleName: 'Lean "<i>"' }));
+  let html = italicHtml(f.derive({ action: 'list' }));
+  assert.match(html, /Off: the recipe is kept/, 'an unchecked Build it box keeps the recipe and builds nothing');
+  assert.match(html, /<input name="enabled" type="checkbox" >/);
+  assert.match(html, /value="Lean &quot;&lt;i&gt;&quot;"/);
+  assert.doesNotMatch(html, /<i>/);
+  f.derive(recipeInput('m-light', { angle: '9', styleName: 'Light Italic', enabled: 'on' }));
+  html = italicHtml(f.derive({ action: 'list' }));
+  assert.match(html, /Builds <strong>Light Italic<\/strong>/, 'checking the box builds it again');
+  assert.match(html, /<input name="enabled" type="checkbox" checked>/);
 });
