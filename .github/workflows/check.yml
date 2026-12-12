@@ -20,7 +20,8 @@ permissions:
 
 concurrency:
   group: check-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  # A newer push to a pull request replaces its run; every push to main is checked.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   check:
@@ -31,7 +32,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 0
+          fetch-depth: 2 # the merge commit and its first parent, for the X9 report
 
       - name: Set up Node
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -42,17 +43,10 @@ jobs:
       - name: Install dev dependencies
         run: npm ci
 
-      - name: Validate (timed, rule X1 wants under 30 seconds)
-        run: |
-          start=$(date +%s)
-          npm run validate
-          echo "validate took $(( $(date +%s) - start )) s"
-
-      - name: Tests, evals and reference agent evals
-        run: npm test && npm run eval && node evals/agent-run.mjs --reference && node evals/agent-run.mjs --reference --cases evals/agent-hard.json
+      - name: npm run check
+        run: npm run check
 
       - name: Shared contracts changed with other code (X9, report only)
         if: github.event_name == 'pull_request'
-        env:
-          BASE: ${{ github.event.pull_request.base.sha }}
-        run: node scripts/shared-paths.mjs "$BASE"
+        # HEAD is the merge commit GitHub made; its first parent is the base it merged onto.
+        run: node scripts/shared-paths.mjs HEAD^1 HEAD
