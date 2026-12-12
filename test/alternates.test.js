@@ -169,3 +169,18 @@ test('the variable font carries the same calt lookup', async () => {
   assert.equal(createHash('sha256').update(gsub).digest('hex'), expected.fonts['class.ttf'].gsubSha256);
   assert.match(v.notes.join('\n'), /contextual alternates \(calt\) from the rule set in Stemma/);
 });
+
+test('the CLI turns the proof simulation on and off and prints the trace of a text', async () => {
+  const s = createSession({ font: withRule(baseFont('T'), ['O', 'K', 'E'], 'repeat'), glyph: 'B' });
+  const t = await runCommand(s, 'scene trace BOOKKEEPER');
+  assert.equal(t.changed, 3);
+  assert.equal(t.simulated, true);
+  assert.deepEqual(t.rows.filter((r) => r.rule).map((r) => [r.span[0], r.output, r.context]), [[2, 'O.ss01', 'O'], [4, 'K.ss01', 'K'], [6, 'E.ss01', 'E']]);
+  assert.deepEqual((await runCommand(s, 'scene features calt off')).proofFeatures, { calt: false });
+  const before = s.font;
+  assert.equal((await runCommand(s, 'scene trace BOOKKEEPER')).changed, 0, 'off shows the text unshaped');
+  assert.equal(s.font, before, 'the switch never changes the font');
+  await assert.rejects(async () => runCommand(s, 'scene features liga off'), /calt only/);
+  await runCommand(s, 'scene proof BOOK');
+  assert.equal((await runCommand(s, 'scene trace')).text, 'BOOK');
+});

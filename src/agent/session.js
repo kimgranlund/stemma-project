@@ -70,6 +70,7 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
     line: null, // glyph names in the edit view's text line; null means the glyph in view and its neighbours in font order
     scene: 'letter', // what the canvas shows: one of SCENES (src/core/scenes.js)
     proofText: null, // the Proof scene's text; null means a text made from the glyphs in view
+    proofFeatures: { calt: true }, // features the Proof simulates (replaced, never mutated); off shows the text unshaped
     split: null, // the scene in the split half beside the canvas (proof, grid or table), or null with no split
     focus: 'main', // which half the scene buttons change: 'main' or 'split'
     selectionInChat: true, // false after the person removes the selection chip from the composer, until the selection changes

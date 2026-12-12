@@ -83,6 +83,12 @@ export function canvasSide(shared) {
     },
     /** The Proof scene's text; empty or null goes back to the glyphs in view. */
     setProofText(text) { s.proofText = typeof text === 'string' && text.length ? text : null; emit('scene'); },
+    /** Turn a feature the Proof simulates on or off (calt only, for now). The font is not changed. */
+    setProofFeature(tag, on) {
+      if (tag !== 'calt') throw new Error(`scene features: the proof simulates calt only, not ${tag}`);
+      if (s.proofFeatures[tag] !== !!on) { s.proofFeatures = { ...s.proofFeatures, [tag]: !!on }; emit('scene'); }
+      return s.proofFeatures;
+    },
     setGlyph(name) { if (s.font.glyphs[name]) { s.glyph = name; s.selection.clear(); s.highlight = null; emit('glyph'); } },
     setMaster(id) { if (masterById(s.font, id)) { s.master = masterById(s.font, id).id; s.selection.clear(); emit('master'); } },
     clearHighlight() { s.highlight = null; s.lastFind = null; emit('highlight'); },

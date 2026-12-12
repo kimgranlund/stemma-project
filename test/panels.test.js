@@ -35,3 +35,24 @@ test('the Layers panel lists masters, paths, treatments and endings for the glyp
   assert.match(html, /Not confirmed yet/);
   assert.match(layersHtml(font, 'n', 'nope'), /No layer in this master/);
 });
+
+test('the Alternates pane checks a draft as typed: pairs, review flags, refusals, and nothing to set when it matches the rule', async () => {
+  const { draftModel, draftFromRule, parseNames } = await import('../src/ui/panels/alternates.js');
+  const { baseFont, withRule } = await import('./support/alternates.js');
+  const font = baseFont('T');
+  assert.deepEqual(parseNames(' B, C\n/Ccedilla '), ['B', 'C', 'Ccedilla']);
+  const ok = draftModel(font, { defaults: 'B C', alternates: 'B.ss01 C.ss01', mode: 'class' });
+  assert.equal(ok.canSet, true);
+  assert.deepEqual(ok.step, { op: 'setAlternates', args: { defaults: ['B', 'C'], alternates: ['B.ss01', 'C.ss01'], mode: 'class' } });
+  const swapped = draftModel(font, { defaults: 'C Ccedilla', alternates: 'Ccedilla.ss01 C.ss01', mode: 'class' });
+  assert.deepEqual(swapped.pairs.map((p) => p.review), [true, true]);
+  assert.equal(swapped.canSet, true, 'a flagged pairing can be sent; it arrives as a proposal');
+  const bad = draftModel(font, { defaults: 'B C', alternates: 'B.ss01', mode: 'class' });
+  assert.equal(bad.canSet, false);
+  assert.match(bad.problems.join(' '), /same length/);
+  assert.equal(draftModel(font, { defaults: '', alternates: '', mode: 'class' }).canSet, false);
+  const ruled = withRule(font, ['B', 'C'], 'repeat');
+  assert.deepEqual(draftFromRule(ruled), { defaults: 'B C', alternates: 'B.ss01 C.ss01', mode: 'repeat' });
+  assert.equal(draftModel(ruled, draftFromRule(ruled)).canSet, false, 'the rule as it stands has nothing to set');
+  assert.equal(draftModel(ruled, { ...draftFromRule(ruled), mode: 'class' }).canSet, true);
+});

@@ -47,6 +47,7 @@ import { vocab } from '../vocab/index.js';
 import { COMMANDS } from '../tools/commands.js';
 import { SCENES } from '../core/scenes.js';
 import { namesForText } from '../core/text.js';
+import { proofTrace } from '../core/alternates.js';
 
 export { COMMANDS };
 
@@ -387,8 +388,21 @@ export async function runCommand(session, line) {
       // scene letter|line|masters|proof|grid|table [text]
       //   line TEXT sets the text line; proof TEXT sets the proof's text ("/name" spells a glyph by name).
       // scene split proof|grid|table   scene split off   scene focus main|split
+      // scene features calt on|off      (what the Proof simulates; the font is not changed)
+      // scene trace [TEXT]              the calt trace of TEXT (default the proof's text) in the master in view
       const sp2 = rest.indexOf(' ');
       const name = sp2 < 0 ? rest : rest.slice(0, sp2);
+      if (name === 'features') {
+        const [tag, value] = rest.slice(sp2 + 1).trim().split(/\s+/);
+        if (sp2 < 0) return { proofFeatures: session.state.proofFeatures };
+        if (!['on', 'off'].includes(value)) throw new Error('scene features: give a feature and on or off, such as "scene features calt off"');
+        return { proofFeatures: session.canvas.setProofFeature(tag, value === 'on') };
+      }
+      if (name === 'trace') {
+        const text = sp2 < 0 ? session.state.proofText : rest.slice(sp2 + 1).trim().replace(/^(["'])(.*)\1$/s, '$2');
+        if (!text) throw new Error('scene trace: give a text, or set the proof text first ("scene proof BOOKKEEPER")');
+        return proofTrace(session.font, text, { master: session.state.master, enabled: session.state.proofFeatures.calt });
+      }
       if (name === 'split' || name === 'focus') {
         const arg = rest.slice(sp2 + 1).trim();
         if (sp2 < 0 || !arg) throw new Error(`scene ${name}: give ${name === 'split' ? 'proof, grid, table or off' : 'main or split'}`);
