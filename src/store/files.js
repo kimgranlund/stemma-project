@@ -12,6 +12,8 @@
 //   await files.accept('$p3');                   the person accepts an export (the file is written) or a skill (saved to skills/)
 //   await files.checkpoint({ name: 'before serifs' });   save, and snapshot every glyph
 //   await files.checkpoints();  await files.restore({ checkpoint: 'before serifs' });
+//   files.sample({ action: 'save', name: 'EVE', text: 'EVE', occurrence: 'last E' });   saved proof samples (view state)
+//   await files.compare({ sample: 'EVE' });      the sample in the source against the exact bytes of the last build
 //
 // Open edit proposals are saved in proposals/ and rebuilt from their steps on open.
 //
@@ -26,6 +28,9 @@ import { ulid } from './paths.js';
 import { isSmart } from '../core/smart.js';
 import { exportTargets } from '../export/sources.js';
 import { textHash } from '../skills/hash.js';
+import { createSampleBook, occurrenceIndex, SAMPLES_FILE, BUILDS_FILE } from './samples.js';
+import { textCharacters } from '../core/text.js';
+import { digestOf } from '../core/digest.js';
 
 export const EXPORT_FORMATS = Object.freeze({
   zip: { label: '.stemma.zip', summary: 'the whole project folder as one file (cache left out); opens in Stemma' },
@@ -51,6 +56,8 @@ export function createFileService({ store, session, download = () => {}, now = (
   const hooks = { beforeSave: [], afterOpen: [] }; // parts B and C extend save and open
 
   const projectId = () => session.font.project?.manifest?.id ?? null;
+  let samples = createSampleBook(); // saved proof samples and build receipts (src/store/samples.js)
+  let lastBuilt = new Map(); // digest -> bytes of the last export's fonts, kept in memory only
 
   /** Changes since the last save or open. */
   function dirty() {
@@ -197,10 +204,21 @@ export function createFileService({ store, session, download = () => {}, now = (
   /** Save if needed, build the file, hand it to the person. */
   async function writeExport(format, options = {}) {
     if (!projectId() || dirty()) await save();
-    const { bytes, fileName, files, notes, fonts, failed } = await store.exportFile({ projectId: projectId(), format, options });
+    const { bytes, fileName, files, notes, fonts, failed, builds } = await store.exportFile({ projectId: projectId(), format, options });
     await download(bytes, fileName);
     session.state.log.push({ tool: 'export', format, fileName });
-    return { exported: fileName, format, bytes: bytes.length, ...(files != null ? { files } : {}), ...(fonts ? { fonts } : {}), ...(failed?.length ? { failed } : {}), ...(notes?.length ? { written: notes } : {}) };
+    let receipts = null;
+    if (builds?.length) {
+      // The digest of each font handed over, and its bytes until the next build replaces them.
+      receipts = samples.addBuilds(builds, { rev: session.font.rev, at: new Date(now()).toISOString() });
+      lastBuilt = new Map(builds.map((b) => [b.digest, b.bytes]));
+      await save();
+    }
+    return {
+      exported: fileName, format, bytes: bytes.length, ...(files != null ? { files } : {}), ...(fonts ? { fonts } : {}),
+      ...(receipts ? { builds: receipts.map((r) => ({ fileName: r.fileName, digest: r.digest })) } : {}),
+      ...(failed?.length ? { failed } : {}), ...(notes?.length ? { written: notes } : {}),
+    };
   }
 
   /**
@@ -308,6 +326,97 @@ export function createFileService({ store, session, download = () => {}, now = (
     if (reopened.length) out.proposals = reopened;
   });
 
+  // ---------------------------------------------------------------- proof samples
+
+  hooks.beforeSave.push(async (extra) => {
+    const { samples: list, builds } = samples.toJSON();
+    if (list.length || knownSampleFiles) extra.extraFiles[SAMPLES_FILE] = JSON.stringify({ samples: list }, null, 2) + '\n';
+    if (builds.length) extra.extraFiles[BUILDS_FILE] = JSON.stringify({ builds }, null, 2) + '\n';
+    if (list.length) knownSampleFiles = true;
+  });
+  let knownSampleFiles = false;
+
+  hooks.afterOpen.push(async (out, { projectId: id }) => {
+    samples = createSampleBook();
+    lastBuilt = new Map();
+    knownSampleFiles = false;
+    if (!id || !store.readFiles) return;
+    const read = new Map(await store.readFiles({ projectId: id, paths: [SAMPLES_FILE, BUILDS_FILE] }));
+    const parse = (path, key) => {
+      const text = read.get(path);
+      if (text == null) return [];
+      try { return JSON.parse(text)[key] ?? []; } catch { out.problems.push({ file: path, problem: 'not valid JSON', fix: 'Fix or delete the file.' }); return []; }
+    };
+    samples = createSampleBook({ samples: parse(SAMPLES_FILE, 'samples'), builds: parse(BUILDS_FILE, 'builds') });
+    knownSampleFiles = read.has(SAMPLES_FILE);
+  });
+
+  /**
+   * Saved proof samples: view state, so nothing here is an undo step.
+   *   save    { name, text, size, direction, language, features, from, occurrence, group }
+   *   list | recall { name, occurrence } | step { by } | cancel | delete { name }
+   * Recall shows the sample's text in the Proof scene; cancel puts back what showed before.
+   * @param {{ action?: string, name?: string, by?: number, occurrence?: string | number | null, [field: string]: any }} [input]
+   */
+  function sample({ action = 'list', name, by = 1, occurrence, ...rest } = {}) {
+    if (action === 'list') return { samples: samples.list(), groups: samples.groups(), showing: samples.view };
+    if (action === 'save') {
+      const r = samples.save({ name, occurrence, ...rest }, { font: session.font });
+      return { saved: r.sample.name, replaced: r.replaced, sample: r.sample, note: 'Samples are saved with the project on the next save; they are view state, not an undo step.' };
+    }
+    if (action === 'recall') {
+      const before = session.state.proofText;
+      const r = samples.recall(name, { occurrence, font: session.font });
+      r.replaced = r.replaced ? { ...r.replaced, proofText: before } : { sample: null, proofText: before };
+      recallStack = r.replaced;
+      session.canvas.setProofText(r.sample.text);
+      return { showing: r.sample.name, text: r.sample.text, occurrence: r.occurrence, char: textOf(r.sample, r.occurrence), size: r.sample.size, from: r.sample.from };
+    }
+    if (action === 'step') {
+      const v = samples.step(Number(by) || 1);
+      return { showing: v.sample, occurrence: v.occurrence, char: textOf(samples.get(v.sample), v.occurrence) };
+    }
+    if (action === 'cancel') {
+      samples.cancel();
+      const back = recallStack;
+      recallStack = null;
+      if (back) session.canvas.setProofText(back.proofText ?? null);
+      return { showing: back?.sample ?? null, occurrence: back?.occurrence ?? null, text: session.state.proofText };
+    }
+    if (action === 'delete') return { deleted: samples.delete(name).name };
+    throw new Error(`sample: the actions are save, list, recall, step, cancel and delete, not ${action}`);
+  }
+  let recallStack = null;
+  const textOf = (s, i) => (i == null ? null : textCharacters(s.text)[i] ?? null);
+
+  /**
+   * A sample (or a text) in the source against the exact bytes of a build. The
+   * bytes are the ones given (a file the person picked), else the build named by
+   * digest, else the last build. They are named by digest, never by file name, so
+   * an earlier build saved under the same name is told apart.
+   */
+  async function compare({ sample: name = null, text = null, bytes = null, fileName = null, digest = null, targetId = null, occurrence = null } = {}) {
+    const s = name ? samples.get(name) : null;
+    const t = text ?? s?.text;
+    if (!t) throw new Error('compare: give a sample name or some text');
+    const view = samples.view;
+    const active = occurrence != null ? occurrenceIndex(t, occurrence, session.font) : view && s && view.sample === s.name ? view.occurrence : s?.occurrence ?? null;
+    let b = bytes;
+    let d = digest ?? (s?.from.kind === 'build' ? s.from.digest : null);
+    if (b) d = await digestOf(b);
+    else if (d) b = lastBuilt.get(d) ?? null;
+    else if (lastBuilt.size) [[d, b]] = [...lastBuilt].slice(-1);
+    if (!b) throw new Error(d ? `compare: the bytes of ${d} are no longer held; give the file itself.` : 'compare: no build yet in this session. Export otf, ttf or variable first, or give the file.');
+    const identity = samples.identify({ digest: d, fileName, rev: session.font.rev });
+    if (!projectId()) throw new Error('compare: save the project first; the source side is read from the saved project.');
+    const r = await store.compareSample({ projectId: projectId(), text: t, bytes: b, targetId: targetId ?? ('build' in identity ? identity.build.targetId : null), active });
+    return {
+      ...(s ? { sample: s.name } : {}), text: t, digest: d, identity,
+      ...(dirty() ? { sourceUnsaved: true, sourceNote: 'The source side is the last save; there are unsaved changes since.' } : {}),
+      ...r,
+    };
+  }
+
   // ---------------------------------------------------------------- checkpoints
 
   const requireStore = (what) => { if (!store.readFiles) throw new Error(`${what}: this store cannot read project files.`); };
@@ -359,7 +468,8 @@ export function createFileService({ store, session, download = () => {}, now = (
   }
 
   const api = {
-    save, list, open, checkpoint, checkpoints, restore, openFiles, openZip, openGlyphs, link, export: exportFont, accept, dirty, pendingHistory, formats, hooks,
+    save, list, open, checkpoint, checkpoints, restore, openFiles, openZip, openGlyphs, link, export: exportFont, accept, dirty, pendingHistory, formats, hooks, sample, compare,
+    get samples() { return samples; },
     get linked() { return linked; },
     get projectId() { return projectId(); },
     /** Mark the current revision as saved (a font loaded from elsewhere). */

@@ -23,6 +23,10 @@
 //     otf and ttf: [--only STYLE] one master or instance, [--masters] no instances, [--keep-overlaps]
 //   skills [words]    skill ink-traps     (list or match skills; print one)
 //   writeskill draft [name]    writeskill {"action":"create","text":"---...","why":"..."}   (a project skill: always a proposal; accept $p4 saves it)
+//   sample            sample save EVE EVE --at "last E" [--size 96] [--group caps] [--build sha256:...] [--rtl] [--lang en] [--features kern=1,liga=0]
+//   sample recall EVE [--at 0]   sample next   sample prev   sample cancel   sample delete EVE
+//   sample compare EVE [--build sha256:...] [--target m-bold] [--at "last E"]    sample compare --text HOH
+//                     (saved proof samples, view state; compare reads the exact bytes of the last build)
 //   draw K            draw K --replace          draw Q --skeleton '{"case":"upper",...}' -- Draw Q
 
 import { registry } from '../ops/index.js';
@@ -257,6 +261,8 @@ export async function runCommand(session, line) {
       if (!i || typeof i !== 'object') throw new Error('writeskill: the argument must be a JSON object');
       return t.writeSkill(i.action, { text: i.text, name: i.name, why: i.why });
     }
+    case 'sample':
+      return runSample(session, rest);
     case 'scene': {
       // scene                     the scene the canvas shows
       // scene letter|line|masters|proof|grid|table [text]
@@ -295,4 +301,49 @@ export async function runCommand(session, line) {
       throw new Error(`Unknown command "${cmd}". Commands: ${COMMANDS.join(', ')}.`);
     }
   }
+}
+
+/** "sample save EVE EVE --at 'last E' --size 96" and the other sample actions, as files.sample and files.compare take them. */
+function parseSample(rest) {
+  const toks = tokenize(rest);
+  const opts = {};
+  const words = [];
+  for (let i = 0; i < toks.length; i++) {
+    const t = toks[i];
+    if (t === '--rtl') { opts.direction = 'rtl'; continue; }
+    if (t.startsWith('--')) {
+      const v = toks[i + 1];
+      if (v == null || v.startsWith('--')) throw new Error(`sample: ${t} needs a value`);
+      opts[t.slice(2)] = v;
+      i++;
+      continue;
+    }
+    words.push(t);
+  }
+  const [action = 'list', ...args] = words;
+  const features = opts.features ? Object.fromEntries(opts.features.split(',').map((kv) => {
+    const [tag, on = '1'] = kv.split('=');
+    return [tag, !['0', 'off', 'false'].includes(on)];
+  })) : undefined;
+  const from = opts.build ? { kind: 'build', digest: opts.build } : opts.target ? { kind: 'source', targetId: opts.target } : undefined;
+  return { action, args, opts, features, from };
+}
+
+async function runSample(session, rest) {
+  const f = session.files;
+  if (!f) throw new Error('sample: no project store is attached to this session.');
+  const { action, args, opts, features, from } = parseSample(rest);
+  const name = args.join(' ');
+  const actions = {
+    list: () => f.sample({ action: 'list' }),
+    save: () => f.sample({ action: 'save', name: args[0], text: args.slice(1).join(' '), size: opts.size, group: opts.group, language: opts.lang, direction: opts.direction, features, from, occurrence: opts.at }),
+    recall: () => f.sample({ action: 'recall', name, occurrence: opts.at }),
+    next: () => f.sample({ action: 'step', by: 1 }),
+    prev: () => f.sample({ action: 'step', by: -1 }),
+    cancel: () => f.sample({ action: 'cancel' }),
+    delete: () => f.sample({ action: 'delete', name }),
+    compare: () => f.compare({ sample: name || null, text: opts.text ?? null, digest: opts.build ?? null, targetId: opts.target ?? null, occurrence: opts.at ?? null }),
+  };
+  if (!Object.hasOwn(actions, action)) throw new Error(`sample: the actions are ${Object.keys(actions).join(', ')}, not ${action}`);
+  return actions[action]();
 }

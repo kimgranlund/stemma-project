@@ -15,7 +15,8 @@ import { num } from '../store/plist.js';
 import { defaultMasterOf } from '../store/ufo.js';
 
 let opentype = null;
-async function loadOpentype() {
+/** The vendored opentype.js, loaded on first use. */
+export async function loadOpentype() {
   opentype ??= await import('../vendor/opentype/opentype.min.mjs');
   return opentype;
 }
@@ -291,7 +292,7 @@ export async function compileTarget(font, target, { format, tree = null, srcDir 
     Object.assign(tables, { glyf, loca, head: makeHead(headInfo, bbox, long) });
   }
   const bytes = writeSfnt(tables, flavor === 'cff' ? 'OTTO' : 'ttf');
-  return { fileName: `${info.psName}.${format}`, bytes, target: { kind: target.kind, styleName: target.styleName }, glyphs: glyphs.length, kernPairs, notes: [...notes] };
+  return { fileName: `${info.psName}.${format}`, bytes, target: { kind: target.kind, id: target.id, styleName: target.styleName }, glyphs: glyphs.length, kernPairs, notes: [...notes] };
 }
 
 /**

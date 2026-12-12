@@ -300,6 +300,35 @@ function specs(registry) {
       // One JSON object, so a skill body that quotes "edit ... -- why" never splits the line.
       cli: (i) => (i.action === 'draft' ? `writeskill draft${i.name ? ` ${i.name}` : ''}` : `writeskill ${JSON.stringify(i)}`),
     },
+    {
+      // After writeSkill, so the earlier definitions keep their cache prefix.
+      name: 'sample',
+      effect: 'read-only',
+      description: 'Saved proof samples (view state, never an undo step) and comparison with a built font. save: a named sample of literal text, with size, direction, language, feature switches and an active occurrence ("last E", "2 E" or an index into the characters). list. recall: show a sample in the Proof scene; cancel puts back what showed before. next and prev: step the active occurrence. compare: the sample (or text) in the saved source against the exact bytes of the last build, named by SHA-256 digest; it reports the glyph, advance and offset to the next glyph of each character on both sides, characters the binary lacks, and whether the build is stale or superseded by a later build of the same file name. No shaping engine runs: it measures a sequence of advances.',
+      input_schema: {
+        type: 'object',
+        properties: {
+          action: { type: 'string', enum: ['list', 'save', 'recall', 'next', 'prev', 'cancel', 'delete', 'compare'] },
+          name: str('save, recall, delete, compare: the sample name.'),
+          text: str('save: the literal text. compare: a text to compare instead of a saved sample.'),
+          size: { type: 'number', description: 'save: the size in points (default 72).' },
+          group: str('save: a group to file it under.'),
+          at: str('save, recall, compare: the active occurrence, such as "last E", "2 E" or "0".'),
+          build: str('save, compare: a build by digest (sha256:...), instead of the last build.'),
+        },
+        required: ['action'],
+        additionalProperties: false,
+      },
+      run: (s, i) => s.tools.sample(i),
+      cli: (i) => {
+        const opt = (k, v) => (v == null ? '' : ` --${k} ${quote(String(v))}`);
+        const name = i.name ? ` ${quote(i.name)}` : '';
+        if (i.action === 'save') return `sample save${name} ${quote(i.text ?? '')}${opt('size', i.size)}${opt('group', i.group)}${opt('at', i.at)}${opt('build', i.build)}`;
+        if (i.action === 'compare') return `sample compare${name}${i.name ? '' : opt('text', i.text)}${opt('build', i.build)}${opt('at', i.at)}`;
+        if (i.action === 'recall') return `sample recall${name}${opt('at', i.at)}`;
+        return `sample ${i.action}${name}`.trimEnd();
+      },
+    },
   ];
 }
 

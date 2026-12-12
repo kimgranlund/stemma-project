@@ -784,6 +784,28 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
     },
 
     /**
+     * Saved proof samples and comparison with a built font, through the files
+     * service: { action: list | save | recall | next | prev | cancel | delete | compare, ... }.
+     * View state only; nothing here is an undo step.
+     * @param {{ action?: string, name?: string, text?: string, size?: number, group?: string, at?: string, build?: string }} [input]
+     */
+    async sample({ action = 'list', name, text, size, group, at, build } = {}) {
+      const f = api.files;
+      if (!f) throw new Error('sample: no project store is attached to this session.');
+      switch (action) {
+        case 'list': return f.sample({ action: 'list' });
+        case 'save': return f.sample({ action: 'save', name, text, size, group, occurrence: at, ...(build ? { from: { kind: 'build', digest: build } } : {}) });
+        case 'recall': return f.sample({ action: 'recall', name, occurrence: at });
+        case 'next': return f.sample({ action: 'step', by: 1 });
+        case 'prev': return f.sample({ action: 'step', by: -1 });
+        case 'cancel': return f.sample({ action: 'cancel' });
+        case 'delete': return f.sample({ action: 'delete', name });
+        case 'compare': return f.compare({ sample: name ?? null, text: name ? null : text ?? null, digest: build ?? null, occurrence: at ?? null });
+        default: throw new Error(`sample: action is list, save, recall, next, prev, cancel, delete or compare, not ${action}`);
+      }
+    },
+
+    /**
      * Skills (src/skills): with a name, the skill's text (steps, rules, the tools it allows);
      * with a query, the skills that match it; with neither, every skill. Read-only. The chat
      * makes a loaded skill active for the rest of the request (src/agent/chat.js).

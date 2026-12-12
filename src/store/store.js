@@ -19,6 +19,15 @@ import { findPackage, readPackage, writePackage } from './glyphs/package.js';
 import { parse as parseGlyphs } from './glyphs/openstep.js';
 import { compileFonts } from '../export/compile.js';
 import { compileVariable } from '../export/variable.js';
+import { compareSample } from '../export/proof.js';
+import { digestOf } from '../core/digest.js';
+import { exportTargets } from '../export/sources.js';
+import { defaultMasterOf } from './ufo.js';
+
+/** A receipt for each built font: its file name, the SHA-256 of its exact bytes and the target it came from. */
+async function buildsOf(fonts, format) {
+  return Promise.all(fonts.map(async (f) => ({ fileName: f.fileName, digest: await digestOf(f.bytes), targetId: f.target?.id ?? null, styleName: f.target?.styleName ?? null, format, bytes: f.bytes })));
+}
 
 export function createProjectStore(rootFS) {
   const projectFS = (id) => subFS(rootFS, `projects/${id}`);
@@ -198,16 +207,37 @@ export function createProjectStore(rootFS) {
         if (!r.fonts.length) throw new Error(`export: no font was built. ${r.failed.map((f) => `${f.font}: ${f.reason}`).join(' ')}`);
         const notes = [...r.failed.map((f) => `Not built: ${f.font}: ${f.reason}`), ...r.notes];
         const fonts = r.fonts.map((f) => f.fileName);
-        if (r.fonts.length === 1) return { bytes: r.fonts[0].bytes, fileName: r.fonts[0].fileName, files: null, fonts, failed: r.failed, notes };
+        const builds = await buildsOf(r.fonts, format);
+        if (r.fonts.length === 1) return { bytes: r.fonts[0].bytes, fileName: r.fonts[0].fileName, files: null, fonts, builds, failed: r.failed, notes };
         const out = new Map(r.fonts.map((f) => [join(`${name}-${format}`, f.fileName), f.bytes]));
-        return { bytes: await zipTree(out), fileName: `${name}-${format}.zip`, files: out.size, fonts, failed: r.failed, notes };
+        return { bytes: await zipTree(out), fileName: `${name}-${format}.zip`, files: out.size, fonts, builds, failed: r.failed, notes };
       }
       if (format === 'variable') {
         const { font } = await loadProject(fs);
         const r = await compileVariable(font, { tree, srcDir });
-        return { bytes: r.font.bytes, fileName: r.font.fileName, files: null, fonts: [r.font.fileName], notes: r.notes };
+        const def = defaultMasterOf(font);
+        const builds = await buildsOf([{ ...r.font, target: { kind: 'master', id: def.id, styleName: def.name } }], 'variable');
+        return { bytes: r.font.bytes, fileName: r.font.fileName, files: null, fonts: [r.font.fileName], builds, notes: r.notes };
       }
       throw new Error(`export: unknown format ${format}. Formats: zip, ufo, glyphs, glyphspackage, otf, ttf, variable`);
+    },
+
+    /**
+     * A sample text in the saved source against the exact bytes of a built font
+     * (src/export/proof.js). targetId is the master or instance the build came
+     * from; the default master when it is not given.
+     */
+    async compareSample({ projectId, text, bytes, targetId = null, active = null }) {
+      const fs = projectFS(projectId);
+      const tree = await exportTree(fs);
+      const root = findProjectRoot([...tree.keys()]);
+      const manifest = JSON.parse(toText(tree.get(join(root, 'stemma.json'))));
+      const srcDir = dirname(join(root, manifest.sources.designspace));
+      const { font } = await loadProject(fs);
+      const { targets } = exportTargets(font);
+      const target = targets.find((t) => t.id === (targetId ?? defaultMasterOf(font).id));
+      if (!target) throw new Error(`compare: no master or instance with the id ${targetId}. Fonts: ${targets.map((t) => `${t.styleName} (${t.id})`).join(', ')}`);
+      return compareSample({ font, tree, srcDir, target, text, bytes, active });
     },
 
     /**
