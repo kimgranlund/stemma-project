@@ -69,7 +69,7 @@ select { border: 1px solid var(--line); background: var(--panel); border-radius:
 .layout { --left-pane: 240px; --right-pane: 360px; flex: 1; display: grid; grid-template-columns: 48px auto minmax(0, 1fr) var(--right-pane); min-height: 0; }
 .layout.resizing { cursor: col-resize; user-select: none; }
 /* Fixed columns: a closed (display: none) left pane must not pull the canvas into its column. */
-.rail { grid-column: 1; } .left-pane { grid-column: 2; } .canvas-wrap { grid-column: 3; } .right-pane { grid-column: 4; }
+.rail { grid-column: 1; } .left-pane { grid-column: 2; } .scene-area { grid-column: 3; } .right-pane { grid-column: 4; }
 .canvas-wrap { position: relative; min-width: 0; overflow: hidden; }
 .status { position: absolute; left: 10px; top: 8px; right: 10px; pointer-events: none; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
@@ -329,3 +329,17 @@ svg.proof { display: block; margin: 10px 16px 24px; overflow: visible; }
 .scene-table .ok { color: var(--ink); }
 .scene-table tr:focus-visible { outline: 2px solid var(--accent-text); outline-offset: -2px; }
 .scene-table .warn { color: var(--warn); }
+
+/* Split (docs/design/screen-layout.md): the main half and the split half at 55% and 45%; the half the
+   scene buttons change has a 2 px accent edge. */
+.scene-area { display: flex; min-width: 0; min-height: 0; }
+.scene-area > .canvas-wrap { flex: 1 1 0; }
+.scene-area.split > .canvas-wrap { flex: 55 1 0; }
+.split-half { position: relative; flex: 45 1 0; min-width: 0; overflow: hidden; border-left: 1px solid var(--line); }
+.split-half[hidden] { display: none; }
+.split-half > .scene-view { position: absolute; inset: 0; }
+.scene-area.split[data-focus="main"] > .canvas-wrap::after,
+.scene-area.split[data-focus="split"] > .split-half::after { content: ""; position: absolute; inset: 0; box-shadow: inset 0 0 0 2px var(--accent); pointer-events: none; z-index: 4; }
+.split-label { position: absolute; left: 10px; bottom: 10px; z-index: 3; padding: 2px 8px; font-size: 11.5px; color: var(--muted); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; pointer-events: none; }
+.split-toggle[aria-pressed="true"] { background: var(--accent); color: #fff; border-color: var(--accent); }
+.scenes button:disabled { color: var(--muted); cursor: not-allowed; }

@@ -89,7 +89,7 @@ export function tableRows(font) {
 
 const KEY = 'stemma.scenes.v1';
 
-/** The saved scene and proof text, checked: anything unknown falls back to Letter. */
+/** The saved scenes, split and texts, checked: an unknown scene falls back to Letter, an unknown split to none. */
 export function readScenes(storage) {
   let raw = null;
   try { raw = JSON.parse(storage?.getItem(KEY) ?? 'null'); } catch { raw = null; }
@@ -98,9 +98,11 @@ export function readScenes(storage) {
     scene: sceneById(r.scene)?.id ?? 'letter',
     proofText: typeof r.proofText === 'string' && r.proofText.length ? r.proofText.slice(0, 2000) : null,
     lineText: typeof r.lineText === 'string' && r.lineText.length ? r.lineText.slice(0, 500) : null,
+    split: sceneById(r.split) && !sceneById(r.split).canvas ? sceneById(r.split).id : null,
+    focus: r.focus === 'split' && sceneById(r.split) && !sceneById(r.split).canvas ? 'split' : 'main',
   };
 }
 
 export function writeScenes(storage, v) {
-  try { storage?.setItem(KEY, JSON.stringify({ scene: v.scene, proofText: v.proofText ?? null, lineText: v.lineText ?? null })); } catch { /* not kept */ }
+  try { storage?.setItem(KEY, JSON.stringify({ scene: v.scene, proofText: v.proofText ?? null, lineText: v.lineText ?? null, split: v.split ?? null, focus: v.focus ?? 'main' })); } catch { /* not kept */ }
 }

@@ -261,8 +261,20 @@ export async function runCommand(session, line) {
       // scene                     the scene the canvas shows
       // scene letter|line|masters|proof|grid|table [text]
       //   line TEXT sets the text line; proof TEXT sets the proof's text ("/name" spells a glyph by name).
+      // scene split proof|grid|table   scene split off   scene focus main|split
       const sp2 = rest.indexOf(' ');
       const name = sp2 < 0 ? rest : rest.slice(0, sp2);
+      if (name === 'split' || name === 'focus') {
+        const arg = rest.slice(sp2 + 1).trim();
+        if (sp2 < 0 || !arg) throw new Error(`scene ${name}: give ${name === 'split' ? 'proof, grid, table or off' : 'main or split'}`);
+        if (name === 'split') session.canvas.setSplit(arg === 'off' ? null : arg);
+        else {
+          if (arg === 'split' && !session.state.split) throw new Error('scene focus split: there is no split; run "scene split proof" first');
+          session.canvas.setFocus(arg);
+        }
+        const st = session.state;
+        return { scene: st.scene, split: st.split, focus: st.focus };
+      }
       const body = sp2 < 0 ? '' : rest.slice(sp2 + 1).trim().replace(/^(["'])(.*)\1$/s, '$2');
       if (name) {
         const id = session.canvas.setScene(name);
@@ -275,7 +287,7 @@ export async function runCommand(session, line) {
         else if (body) throw new Error(`scene ${id} takes no text; only line and proof do`);
       }
       const st = session.state;
-      return { scene: st.scene, scenes: SCENES.map((x) => x.id), glyph: st.glyph, inView: session.glyphsInView(), ...(st.scene === 'proof' ? { proofText: st.proofText } : {}) };
+      return { scene: st.scene, scenes: SCENES.map((x) => x.id), split: st.split, focus: st.focus, glyph: st.glyph, inView: session.glyphsInView(), ...(st.scene === 'proof' || st.split === 'proof' ? { proofText: st.proofText } : {}) };
     }
     default: {
       const k = session.skills?.get(cmd);

@@ -9,7 +9,8 @@
 // and a selected point shows a linked mark in the other master; the proof
 // draws what is typed and names what the font lacks; a double-click in Grid
 // and Enter in Table open the glyph in Letter; each canvas scene keeps its own
-// zoom; the scene is kept across a reload; every visible piece of text in each
+// zoom; Split puts a proof, grid or table beside the canvas, a click focuses a
+// half and the buttons change that half; the scene and split are kept across a reload; every visible piece of text in each
 // scene has 4.5:1 contrast; no page errors.
 
 const { chromium } = require('playwright');
@@ -89,9 +90,9 @@ async function run(browser, scheme) {
 
   // Proof: what is typed is drawn in every master; a missing character is named.
   await scene('proof');
-  await page.fill('[data-proof-text]', 'nov x');
+  await page.fill('#scene-view [data-proof-text]', 'nov x');
   await page.waitForTimeout(150);
-  const proof = await page.evaluate(() => ({ glyphs: document.querySelectorAll('.proof-glyph').length, missing: document.querySelectorAll('.proof-missing').length, note: document.querySelector('.proof-bar span').textContent, focused: document.activeElement?.matches('[data-proof-text]') }));
+  const proof = await page.evaluate(() => ({ glyphs: document.querySelectorAll('#scene-view .proof-glyph').length, missing: document.querySelectorAll('#scene-view .proof-missing').length, note: document.querySelector('#scene-view .proof-bar span').textContent, focused: document.activeElement?.matches('[data-proof-text]') }));
   const masters = await page.evaluate(() => stemma.session.font.masters.length);
   if (proof.glyphs !== 3 * 3 * masters || proof.missing !== 3 * masters || !/not in this font: x/.test(proof.note) || !proof.focused) fail(`${scheme}: proof ${JSON.stringify(proof)}`);
   else ok(`${scheme}: the proof draws what is typed at three sizes in ${masters} masters, names x as missing, and keeps the focus`);
@@ -99,12 +100,12 @@ async function run(browser, scheme) {
 
   // Grid: double-click v opens it in Letter. Table: Enter on o opens it.
   await scene('grid');
-  await page.dblclick('.grid-cell[data-glyph="v"]');
+  await page.dblclick('#scene-view .grid-cell[data-glyph="v"]');
   await page.waitForTimeout(120);
   let s = await st();
   if (s.scene !== 'letter' || s.glyph !== 'v') fail(`${scheme}: double-clicking v in Grid gave ${s.scene} ${s.glyph}`);
   await scene('table');
-  await page.focus('tr[data-glyph="o"]');
+  await page.focus('#scene-view tr[data-glyph="o"]');
   await page.keyboard.press('Enter');
   await page.waitForTimeout(120);
   s = await st();
@@ -118,6 +119,39 @@ async function run(browser, scheme) {
   await scene('letter');
   if (Math.abs((await st()).zoom - zoomed) > 1e-9) fail(`${scheme}: Letter lost its zoom after a trip to Grid`);
   else ok(`${scheme}: Letter keeps its zoom across a scene switch`);
+
+  // Split: a proof beside the canvas at 55% and 45%; the buttons change the focused half.
+  await scene('letter');
+  await page.click('#split-toggle');
+  await page.waitForTimeout(200);
+  const halves = await page.evaluate(() => ({ a: document.getElementById('canvas-wrap').getBoundingClientRect().width, b: document.getElementById('split-half').getBoundingClientRect().width, split: stemma.session.state.split, focus: stemma.session.state.focus, glyphs: document.querySelectorAll('#split-view .proof-glyph').length }));
+  const share = halves.a / (halves.a + halves.b);
+  if (halves.split !== 'proof' || halves.focus !== 'main' || Math.abs(share - 0.55) > 0.02 || !halves.glyphs) fail(`${scheme}: split ${JSON.stringify(halves)}`);
+  else ok(`${scheme}: Split puts a proof beside the canvas, ${Math.round(halves.a)} and ${Math.round(halves.b)} px wide`);
+  await contrast();
+  await shot('split-proof');
+  await page.click('#split-half', { position: { x: 30, y: 300 } });
+  await page.click('[data-scene="grid"]');
+  await page.waitForTimeout(150);
+  const f = await page.evaluate(() => ({ scene: stemma.session.state.scene, split: stemma.session.state.split, focus: stemma.session.state.focus, letterOff: document.querySelector('[data-scene="letter"]').disabled, edge: getComputedStyle(document.getElementById('split-half'), '::after').boxShadow }));
+  if (f.scene !== 'letter' || f.split !== 'grid' || f.focus !== 'split' || !f.letterOff || !/inset/.test(f.edge)) fail(`${scheme}: focused split ${JSON.stringify(f)}`);
+  else ok(`${scheme}: clicking the split half focuses it (accent edge), Grid then changes that half, and the editing scenes are off there`);
+  await contrast();
+  await shot('split-grid');
+  await page.dblclick('#split-view .grid-cell[data-glyph="v"]');
+  await page.waitForTimeout(150);
+  s = await st();
+  const focus = await page.evaluate(() => stemma.session.state.focus);
+  if (s.glyph !== 'v' || s.scene !== 'letter' || focus !== 'main') fail(`${scheme}: double-click in the split grid gave ${s.scene} ${s.glyph}, focus ${focus}`);
+  else ok(`${scheme}: a double-click in the split grid opens the glyph in the main half`);
+  await page.reload();
+  await page.waitForFunction(() => window.stemma?.chat);
+  const kept = await page.evaluate(() => stemma.session.state.split);
+  if (kept !== 'grid') fail(`${scheme}: the split was not kept across a reload (${kept})`);
+  await page.click('#split-toggle');
+  await page.waitForTimeout(150);
+  const closed = await page.evaluate(() => ({ hidden: document.getElementById('split-half').hidden, split: stemma.session.state.split }));
+  if (!closed.hidden || closed.split) fail(`${scheme}: Split did not close`); else ok(`${scheme}: the split is kept across a reload and closes again`);
 
   // The scene survives a reload.
   await scene('table');
