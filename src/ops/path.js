@@ -8,7 +8,7 @@ import {
   makePath, newId, normalizeStart, segmentsAtNode, pathCubics, clone, layerBounds, masterById,
 } from '../core/model.js';
 import { dist, sub, add, scale, norm, cross, signedTurn, cubicAt, cubicExtrema, reversedPoints, lineIntersection, windingNumber } from '../core/geometry.js';
-import { mustPoint, replaceBetween, splitSegmentAt } from './util.js';
+import { mustPoint, mustPoints, mustPaths, replaceBetween, splitSegmentAt } from './util.js';
 import { pointsFor } from './shape.js';
 
 /** A 32-bit FNV-1a hash of a string, as base-36 text. */
@@ -170,7 +170,8 @@ export function register(registry) {
     effects: { structural: true },
     masters: 'all',
     example: { paths: ['p1'] },
-    run(layer, { paths }) {
+    run(layer, { paths }, ctx) {
+      if (paths) mustPaths(layer, paths, ctx);
       const created = [];
       for (const path of layer.paths) {
         if (paths && !paths.includes(path.id)) continue;
@@ -296,7 +297,8 @@ export function register(registry) {
     effects: {},
     masters: 'local',
     example: { ids: ['n1', 'n2'], matrix: [1, 0, 0, 1, 10, 0] },
-    run(layer, { ids, matrix }) {
+    run(layer, { ids, matrix }, ctx) {
+      if (ids) mustPoints(layer, ids, ctx);
       const [a, b, c, d, e, f] = matrix;
       const set = ids ? new Set(ids) : null;
       for (const path of layer.paths) {

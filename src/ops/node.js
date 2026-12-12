@@ -4,7 +4,7 @@ import { S } from '../core/schema.js';
 import { segmentsOf, segmentsAtNode, segmentCubic, findPoint, pointIndex } from '../core/model.js';
 import { sub, add, scale, len, norm, dist, cubicAt, cubicExtrema, fitTwoCubics, angleOf, signedTurn } from '../core/geometry.js';
 import {
-  mustPoint, mustSegment, nodeSides, nodeSidesTable, enforceNode, resolveT, splitSegmentAt, replaceBetween, solveG2,
+  mustPoint, mustPoints, mustSegment, nodeSides, nodeSidesTable, enforceNode, resolveT, splitSegmentAt, replaceBetween, solveG2,
 } from './util.js';
 
 export function register(registry) {
@@ -67,10 +67,12 @@ export function register(registry) {
     masters: 'all',
     example: { ids: ['n9'] },
     run(layer, { ids }, ctx) {
+      mustPoints(layer, ids, ctx);
       const removed = [];
       for (const id of ids) {
         const hit = findPoint(layer, id);
-        if (!hit) { ctx.warn('missing', `no point ${id}`, [id]); continue; }
+        // Named twice: it went the first time.
+        if (!hit) continue;
         if (hit.point.kind === 'handle') { ctx.warn('notANode', `${id} is a handle; use retract to remove handles`, [id]); continue; }
         deleteOneNode(layer, hit, ctx);
         removed.push(id);
@@ -96,9 +98,11 @@ export function register(registry) {
   // linear in the size of the layer: segments are derived once per path, and
   // only nodes next to a moved point are revisited. 20 of 500 nodes moves in
   // well under a millisecond (it took 23 ms when each node re-derived its path).
-  const moveRun = (layer, { ids, dx, dy, keepHandles = true, preserveCurvature = false }) => {
+  const moveRun = (layer, { ids, dx, dy, keepHandles = true, preserveCurvature = false }, ctx) => {
     const selected = new Set(ids);
     const moved = new Set();
+    // Counts the named points met in the one pass below, so a missing id costs a drag nothing.
+    let found = 0;
     // Ctrl-Opt drag needs the positions from before the move, nothing else.
     const before = preserveCurvature ? layer.paths.map((path) => path.points.map((p) => ({ x: p.x, y: p.y }))) : null;
     const sidesByPath = [];
@@ -108,6 +112,7 @@ export function register(registry) {
       for (let i = 0; i < P.length; i++) {
         const p = P[i];
         if (!selected.has(p.id)) continue;
+        found++;
         if (!moved.has(p.id)) { p.x += dx; p.y += dy; moved.add(p.id); }
         if (p.kind === 'node' && keepHandles) {
           sides ??= nodeSidesTable(path);
@@ -121,6 +126,8 @@ export function register(registry) {
       }
       sidesByPath.push(sides);
     }
+    // A named point that is not here refuses the whole move (the draft is thrown away).
+    if (found < selected.size) mustPoints(layer, ids, ctx);
     if (preserveCurvature) scaleNearbyHandles(layer, before, selected);
     // Re-apply continuity at smooth nodes next to moved points (tangent nodes follow their lines).
     layer.paths.forEach((path, pi) => {
@@ -151,7 +158,7 @@ export function register(registry) {
     effects: {},
     masters: 'local',
     example: { ids: ['n3'], dx: 0, dy: 8, keepHandles: true },
-    run: (layer, args) => moveRun(layer, args),
+    run: (layer, args, ctx) => moveRun(layer, args, ctx),
   });
 
   registry.define({
@@ -168,7 +175,7 @@ export function register(registry) {
     effects: {},
     masters: 'local',
     example: { ids: ['n3'], dx: 10, dy: 0 },
-    run: (layer, args) => moveRun(layer, { ...args, keepHandles: true }),
+    run: (layer, args, ctx) => moveRun(layer, { ...args, keepHandles: true }, ctx),
   });
 
   registry.define({
@@ -185,6 +192,7 @@ export function register(registry) {
     masters: 'all',
     example: { ids: ['n4'], type: 'smooth' },
     run(layer, { ids, type, keepShape = false }, ctx) {
+      mustPoints(layer, ids, ctx);
       const changed = [];
       for (const id of ids) {
         const hit = findPoint(layer, id);

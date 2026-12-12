@@ -21,6 +21,23 @@ export function mustPoint(layer, id, ctx) {
   return hit;
 }
 
+/**
+ * Fail when ids names a point this layer does not have. An edit that names a
+ * missing point is refused whole, so it never reports success for doing nothing.
+ */
+export function mustPoints(layer, ids, ctx) {
+  const have = new Set();
+  for (const path of layer.paths) for (const p of path.points) have.add(p.id);
+  const missing = [...new Set(ids)].filter((id) => !have.has(id));
+  if (missing.length) ctx.fail(`no point ${missing.join(', ')} on this layer; find lists the points it has`);
+}
+
+/** Fail when paths names a path this layer does not have. */
+export function mustPaths(layer, paths, ctx) {
+  const missing = [...new Set(paths)].filter((id) => !layer.paths.some((p) => p.id === id));
+  if (missing.length) ctx.fail(`no path ${missing.join(', ')} on this layer; find lists the paths it has`);
+}
+
 export function mustSegment(layer, segId, ctx) {
   const hit = segmentById(layer, segId);
   if (!hit) ctx.fail(`no segment ${segId} on this layer (a segment id is s plus the number of the node that ends it, such as s7 for the segment ending at n7)`);
