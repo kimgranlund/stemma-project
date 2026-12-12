@@ -5,6 +5,7 @@
 
 import { registry } from '../ops/index.js';
 import { parseAddress, masterById, resolveTarget, layerMetrics, componentPaths, componentUses } from '../core/model.js';
+import { proofRunsOf, proofGapAt } from '../core/scenes.js';
 import { checkGlyph, checkZones } from '../core/checks.js';
 import { find as findSync } from '../select/selector.js';
 import { measureLayer, measures } from '../measure/index.js';
@@ -49,6 +50,7 @@ export function readTools(shared) {
   return {
     /** Current font, glyph, master, selection and open proposals. Read-only. */
     context() {
+      const gap = proofGapAt(s.font, proofRunsOf(s.font, s.proofText, glyphsInView()), s.proofGap);
       return {
         font: s.font.familyName,
         masters: s.font.masters.map((m) => m.name),
@@ -64,6 +66,7 @@ export function readTools(shared) {
         master: masterName(s.master),
         ...designspaceContext(),
         inView: glyphsInView(),
+        ...(gap ? { proofGap: { pair: gap.pair, index: gap.index, kerningShown: s.proofKerning, explain: `kerning ${gap.pair.join(' ')}` } } : {}),
         selection: [...s.selection],
         ...(s.selection.size && !s.selectionInChat ? { selectionLeftOutOfChat: true } : {}),
         referents: referents(),
