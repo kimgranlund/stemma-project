@@ -486,7 +486,14 @@ export function readTools(shared) {
       if (!s.font.glyphs[glyphName]) throw new Error(`No glyph ${glyphName}. Glyphs: ${Object.keys(s.font.glyphs).join(', ')}`);
       const r = correspondence(s.font, glyphName, { reference });
       const count = r.masters.reduce((n, m) => n + m.findings.length, 0);
-      return { ...r, count, note: count ? 'Repairs run in the named master only and are not applied here; the other masters stay as they are.' : 'Every master pairs its points with the reference as drawn.' };
+      const repairs = r.masters.flatMap((m) => m.findings.filter((f) => f.repair?.length).map((f) => ({ master: m.master, path: f.path, steps: f.repair })));
+      return {
+        ...r, count,
+        ...(repairs.length ? { repairs, cli: repairs.map((x) => `edit ${JSON.stringify(x.steps)} -- Repair the start of ${glyphName}'s ${x.path} in ${x.master}`) } : {}),
+        note: !count ? 'Every master pairs its points with the reference as drawn.'
+          : repairs.length ? 'Nothing is applied here. Each repair is edit steps for one master (scope "this"): pass them to edit, which always proposes a one-master structural change for the designer to accept; the other masters stay as they are. Point ids follow their points, so ids differ between masters until they are remapped.'
+            : 'No repair is offered for these findings; show them to the designer.',
+      };
     },
   };
 }
