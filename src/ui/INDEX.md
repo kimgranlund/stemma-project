@@ -23,6 +23,7 @@ Page chrome outside the canvas: layout, the File menu, decision cards, problems,
 
 | File | What it is |
 |---|---|
+| `alternates.js` | The Alternates pane: author the font's contextual alternates (calt) rule and trace what it does to a text. |
 | `components.js` | The Components pane: where the glyph in view is used through components in the master in view (issue #62), direct and nested, and the placements it holds itself. |
 | `componentsModel.js` | The Components pane's model, pure and free of Solid so node tests can read it (Solid's web build needs a document). |
 | `index.js` | The panel host's list: every left-rail panel that lives in its own file. |

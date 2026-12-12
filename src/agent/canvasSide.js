@@ -119,6 +119,14 @@ export function canvasSide(shared) {
     },
     /** Kerning in the Proof scene on or off. Off is a view switch: the kerning data stays as it is. */
     setProofKerning(on) { if (s.proofKerning !== !!on) { s.proofKerning = !!on; emit('scene'); } return s.proofKerning; },
+    /** The project's features.fea files, one { ufo, path, definesCalt } per master's UFO that has one; null when none was read. */
+    setFeatureCode(files) { s.featureCode = files ? [files].flat().map((f) => ({ ufo: f.ufo ?? null, path: f.path, definesCalt: !!f.definesCalt })) : null; emit('scene'); },
+    /** Turn a feature the Proof simulates on or off (calt only, for now). The font is not changed. */
+    setProofFeature(tag, on) {
+      if (tag !== 'calt') throw new Error(`scene features: the proof simulates calt only, not ${tag}`);
+      if (s.proofFeatures[tag] !== !!on) { s.proofFeatures = { ...s.proofFeatures, [tag]: !!on }; emit('scene'); }
+      return s.proofFeatures;
+    },
     setGlyph(name) { if (s.font.glyphs[name]) { s.glyph = name; s.selection.clear(); s.highlight = null; emit('glyph'); } },
     setMaster(id) { if (masterById(s.font, id)) { s.master = masterById(s.font, id).id; s.selection.clear(); emit('master'); } },
     clearHighlight() { s.highlight = null; s.lastFind = null; emit('highlight'); },

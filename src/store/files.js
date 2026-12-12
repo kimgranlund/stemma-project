@@ -21,10 +21,11 @@
 // both take and return plain data. `download(bytes, fileName)` hands a file to
 // the person: a browser download in the page, a callback in tests.
 
-import { settingsOf } from '../core/model.js';
+import { settingsOf, defaultMasterOf } from '../core/model.js';
+import { feaDefinesCalt } from '../core/alternates.js';
 import { ensureGlyphIds } from './project.js';
 import { makeCheckpoint, planRestore, proposalRecord, proposalPath, snapshotGlyph } from './checkpoints.js';
-import { ulid } from '../formats/filePaths.js';
+import { ulid, join, dirname } from '../formats/filePaths.js';
 import { isSmart } from '../core/smart.js';
 import { exportTargets, selectTargets, resolveExportTarget, skipExportGlyphs } from '../export/sources.js';
 import { derivedTargets, normalizeDerived, shearLayers, swapLayers, derivedSummary } from '../export/derive.js';
@@ -408,6 +409,23 @@ export function createFileService({ store, session, download = () => {}, now = (
     }
     throw new Error(`derive: the actions are list, set, clear and preview, not ${action}`);
   }
+
+  // ---------------------------------------------------------------- feature code
+
+  // Each master's features.fea is kept as written and never compiled. Export reads the default
+  // master's, and refuses a calt block there beside a Stemma rule, so the Alternates pane needs to
+  // know which files define calt. All masters are read, so a later change of default master shows.
+  hooks.afterOpen.push(async (out, { font, projectId: id }) => {
+    const ds = font.project?.manifest?.sources?.designspace;
+    let files = null;
+    if (id && store.readFiles && ds) {
+      const wanted = [...new Set(Object.values(font.masters ?? {}).map((m) => m.ufo?.dir).filter(Boolean))].map((ufo) => ({ ufo, path: join(dirname(ds), ufo, 'features.fea') }));
+      const hits = new Map(await store.readFiles({ projectId: id, paths: wanted.map((w) => w.path) }));
+      if (projectId() !== id) return; // another project opened meanwhile
+      files = wanted.filter((w) => hits.has(w.path)).map((w) => ({ ...w, definesCalt: feaDefinesCalt(hits.get(w.path)) }));
+    }
+    session.canvas.setFeatureCode(files);
+  });
 
   // ---------------------------------------------------------------- proof samples
 
