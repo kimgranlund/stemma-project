@@ -33,6 +33,7 @@ Everything you run that is not the app: the dev server, validators, the lint che
 | `smoke-contrast.cjs` | Shared by the browser smokes: a contrast report run in the page (WCAG ratio of each visible element's own text against the first opaque background behind it). |
 | `stop-hook.mjs` | Claude Code's Stop hook (.claude/settings.json): before an agent ends its turn with code changed, npm run validate must pass. |
 | `validate-vocab.mjs` | Validates the vocabulary files. |
+| `vendor-solid.mjs` | Vendor Solid 2.0 into src/vendor/solid/ from the npm registry, so the page, workers and Node tests load it as plain ES modules with no build step. |
 
 ### `lint/`
 

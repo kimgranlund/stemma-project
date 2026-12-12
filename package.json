@@ -10,7 +10,7 @@
   "scripts": {
     "start": "node scripts/serve.mjs",
     "test": "node --test \"test/**/*.test.js\"",
-    "validate": "node scripts/validate-vocab.mjs && node scripts/build-skills.mjs --check && node scripts/build-indexes.mjs --check && node scripts/lint/index.mjs --selftest > /dev/null && node scripts/lint/index.mjs",
+    "validate": "node scripts/validate-vocab.mjs && node scripts/vendor-solid.mjs --check && node scripts/build-skills.mjs --check && node scripts/build-indexes.mjs --check && node scripts/lint/index.mjs --selftest > /dev/null && node scripts/lint/index.mjs",
     "lint": "node scripts/lint/index.mjs",
     "lint:selftest": "node scripts/lint/index.mjs --selftest",
     "skills": "node scripts/build-skills.mjs",

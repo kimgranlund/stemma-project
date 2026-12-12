@@ -151,7 +151,7 @@ const { chromium } = require('playwright');
     const s = stemma.session;
     const nextFrame = () => new Promise((res) => requestAnimationFrame(res));
     stemma.frames.length = 0;
-    for (let i = 0; i < 30; i++) { stemma.view.pan(1, 0); s.canvas.preview(null); await nextFrame(); }
+    for (let i = 0; i < 30; i++) { stemma.view.pan(1, 0); stemma.requestRender(); await nextFrame(); }
     const median = (a) => { const b = [...a].sort((x, y) => x - y); return b[b.length >> 1]; };
     const f = stemma.frames.slice(5);
     return { render: median(f.map((x) => x.ms)), writes: median(f.map((x) => x.writes)) };
