@@ -29,7 +29,7 @@ const KEYS = new Set(['name', 'description', 'tags', 'triggers', 'tools', 'ops',
 const LISTS = new Set(['tags', 'triggers', 'tools', 'ops']);
 const NAME = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
 /** Tools a skill never needs to list: grounding and loading skills. */
-export const ALWAYS_ALLOWED = ['skill', 'context', 'describe'];
+export const ALWAYS_ALLOWED = ['skill', 'context', 'describe', 'ask'];
 
 const modelTools = createModelTools(registry);
 

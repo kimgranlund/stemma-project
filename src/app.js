@@ -20,6 +20,7 @@ import { replayTransport } from './agent/chat.js';
 import { previewConfig, loadPreview } from './preview.js';
 import { mountLayout } from './ui/layout.js';
 import { mountDecisionCards } from './ui/decisionCards.js';
+import { mountQuestionCards } from './ui/questionCards.js';
 import { layerToSVG } from './core/svgpath.js';
 import { createDiagnostics } from './diag/capture.js';
 import { installGlobalCapture } from './diag/hooks.js';
@@ -129,9 +130,36 @@ function switchInScene(p) {
   session.canvas.setGlyph(hit.name);
 }
 
+// The variant a canvas thread shows as the ghost (questionCards.js), else the newest proposal.
+let shownVariant = null;
+/** @type {ReturnType<typeof mountQuestionCards> | null} */
+let questions = null;
+
 function currentProposal() {
+  const shown = shownVariant && session.state.proposals.get(shownVariant);
+  if (shown?.after[session.state.glyph]) return shown;
   const props = [...session.state.proposals.values()].filter((p) => p.after[session.state.glyph]);
   return props[props.length - 1] ?? null;
+}
+
+/** The canvas thread sits beside the first point its question asks about, kept inside the canvas. */
+function placePin() {
+  const pin = $('thread-pin');
+  if (pin.hidden) return;
+  const wrap = $('canvas-wrap');
+  const mark = session.questionMarks().find((m) => m.question === pin.dataset.question);
+  const w = pin.offsetWidth, h = pin.offsetHeight;
+  let x = wrap.clientWidth - w - 12, y = 12;
+  if (mark) {
+    // Level with the point, just clear of the glyph's advance (or of its left side if there is no room).
+    const p = view.toScreen(mark.x, mark.y), right = view.toScreen(session.layer.width, 0).x, left = view.toScreen(0, 0).x;
+    x = Math.max(p.x + 32, right + 16); y = p.y - 40;
+    if (x + w > wrap.clientWidth - 8) x = Math.min(p.x - 32, left - 16) - w;
+    // No room on either side: beside the point itself, so the thread never covers its mark.
+    if (x < 8) x = p.x + 32;
+  }
+  pin.style.left = `${Math.round(Math.max(8, Math.min(x, wrap.clientWidth - w - 8)))}px`;
+  pin.style.top = `${Math.round(Math.max(8, Math.min(y, wrap.clientHeight - h - 48)))}px`;
 }
 
 function draw() {
@@ -163,11 +191,13 @@ function drawFrame() {
     highlight,
     ghost,
     ghostMoved: ghost ? movedIds(base, ghost) : null,
+    notes: session.questionMarks(),
     ...sceneParts(),
     contextKey: `${s.scene}|${s.glyph}|${s.master}|${lineIndex}|${session.font.rev}|${session.glyphsInView().join(',')}|${s.scene === 'masters' ? [...s.selection].join(',') : ''}`,
     drag: tool.ui.triangle ? { triangle: tool.ui.triangle } : null,
     marquee: tool.ui.marquee,
   });
+  placePin();
   frames.push({ ms: frameMs, writes: stage.writes ?? 0 });
   if (frames.length > 120) frames.shift();
   updateStatus();
@@ -473,6 +503,7 @@ session.subscribe((why) => {
     // A glyph the agent created, renamed or deleted, or one picked in a pane, fits; a click in the line keeps the view.
     if (keepView) keepView = false; else requestAnimationFrame(fit);
   }
+  if (why === 'glyph' || why === 'scene') questions?.drawPin();
   if (why === 'scene') { scenes?.update(); return; }
   if (why !== 'preview') scenes?.render();
   if (why === 'mode') $('all-masters').checked = session.state.allMasters;
@@ -536,14 +567,30 @@ const cmdk = mountCmdk({
       return `> ${it.value}\n${typeof r === 'string' ? r : JSON.stringify(r, null, 2)}`;
     }
     // Ask: the question goes through the chat's own composer, as if typed there.
-    layout.selectTab('chat');
-    const form = /** @type {HTMLFormElement} */ ($('chat').querySelector('form.composer'));
-    /** @type {HTMLTextAreaElement} */ (form.querySelector('textarea')).value = it.value;
-    form.requestSubmit();
+    sendToChat(it.value);
     return null;
   },
 });
-window.stemma = { cmdk, session, tools: session.tools, run: (line) => runCommand(session, line), chat, view, pool, frames, files, layout, decisions, diagnostics, problems };
+questions = mountQuestionCards({
+  session, chatRoot: $('chat'), pin: $('thread-pin'),
+  send: sendToChat,
+  tag(id) {
+    layout.selectTab('chat');
+    const input = /** @type {HTMLTextAreaElement} */ ($('chat').querySelector('form.composer textarea'));
+    input.value = `/${id} ${input.value.replace(/^\/\$?q\d+\s*/i, '')}`;
+    input.focus();
+  },
+  onShow(id) { shownVariant = id; requestRender(); },
+});
+
+/** Send a line through the chat's own composer, as if the person typed it. */
+function sendToChat(text) {
+  layout.selectTab('chat');
+  const form = /** @type {HTMLFormElement} */ ($('chat').querySelector('form.composer'));
+  /** @type {HTMLTextAreaElement} */ (form.querySelector('textarea')).value = text;
+  form.requestSubmit();
+}
+window.stemma = { cmdk, questions, session, tools: session.tools, run: (line) => runCommand(session, line), chat, view, pool, frames, files, layout, decisions, diagnostics, problems };
 
 /** What a problem report needs from the page: the chat as seen, the script, the session log, where and what this is. */
 function reportInputs(chatMode) {
