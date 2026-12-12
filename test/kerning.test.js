@@ -214,3 +214,79 @@ test('kerning explain (#72a): all four levels, absent differs from a stored zero
   assert.equal(flattenKerning(m.kerning, m.groups).get('T odieresis'), -45);
   for (const [k, v] of flattenKerning(font.masters[0].kerning, font.masters[0].groups)) assert.equal(explainPair(font.masters[0].kerning, font.masters[0].groups, ...k.split(' ')).value, v, k);
 });
+
+// ---------------------------------------------------------------- picking a gap in Proof (#72b)
+
+import { proofLines, proofGapReadout } from '../src/ui/sceneViews.js';
+import { kerningHtml } from '../src/ui/panels/kerning.js';
+import { runKerning } from '../src/core/kerning.js';
+import { textToGlyphs } from '../src/core/text.js';
+import { proofRunsOf } from '../src/core/scenes.js';
+
+test('Proof: kerning moves the following origins and the gap target exactly once; off draws without it and keeps the data', async () => {
+  const s = createSession({ font: kernFont(), glyph: 'T' });
+  const m = s.font.masters[0];
+  const runs = textToGlyphs(s.font, 'TöT ö').map((r, index) => ({ ...r, index }));
+  const kern = runKerning(m, runs);
+  assert.deepEqual(kern, [-60, 0, 0, 0, 0], 'T ö kerns; ö T, T space and space ö do not (reverse order and spaces inherit nothing)');
+  const [line] = proofLines(s.font, runs, m.id, kern, 1, 10000);
+  assert.deepEqual(line.map((e) => e.x), [0, 440, 940, 1440, 1690], 'ö starts at 500 − 60; nothing after it moves twice');
+  assert.equal(line[0].gapX, 440, 'the gap target sits at the kerned origin');
+  assert.equal(line[2].gapX, null, 'no gap between a glyph and a space');
+  const [plain] = proofLines(s.font, runs, m.id, runs.map(() => 0), 1, 10000);
+  assert.deepEqual(plain.map((e) => e.x), [0, 500, 1000, 1500, 1750]);
+  // A pair split across lines is not kerned at the line's end.
+  const wrapped = proofLines(s.font, runs.slice(0, 2), m.id, kern, 1, 600);
+  assert.equal(wrapped.length, 2);
+  assert.equal(wrapped[0][0].adv, 500);
+  const before = s.font;
+  assert.equal((await runCommand(s, 'gap kerning off')).proofKerning, false);
+  assert.equal(s.font, before, 'the switch leaves the font alone');
+});
+
+test('Proof: a picked gap explains its pair, survives a redraw, is dropped with a new text, and the agent sees it', async () => {
+  const font = kernFont();
+  for (const m of font.masters) m.kerning = { 'public.kern1.T': { 'public.kern2.o': -60, odieresis: -35 }, T: { 'public.kern2.o': -45, odieresis: 0 } };
+  const s = createSession({ font, glyph: 'T' });
+  await runCommand(s, 'scene proof /T/odieresis  /Tcaron/odieresis');
+  await assert.rejects(runCommand(s, 'gap 2'), /No gap 2 between two letters.*0 \(T odieresis\), 3 \(Tcaron odieresis\)/);
+  const r = await runCommand(s, 'gap 3');
+  assert.deepEqual(r.proofGap, { index: 3, pair: ['Tcaron', 'odieresis'] });
+  assert.equal(r.perMaster.Light.value, -35);
+  assert.equal(r.perMaster.Light.winner.scope, 'groupGlyph');
+  assert.deepEqual(s.tools.context().proofGap.pair, ['Tcaron', 'odieresis']);
+  s.canvas.setGlyph('o'); // a redraw that is not a new text keeps the gap
+  assert.equal(s.state.proofGap.index, 3);
+  assert.match(proofGapReadout(s.font, 'T', 'odieresis', 'm-light'), /T \| odieresis<\/strong> in Light: 0 · from the exception \(glyph pair\) T odieresis/);
+  assert.match(proofGapReadout(s.font, 'odieresis', 'T', 'm-light'), /not kerned · no kerning record applies/);
+  const html = kerningHtml(s.font, s.state.proofGap);
+  assert.match(html, /Light: −35/);
+  assert.match(html, /<tr class="win"><th scope="row">Group, glyph<\/th><td><code>@T odieresis<\/code><\/td><td class="num">−35/);
+  assert.match(kerningHtml(s.font, null), /Pick the gap/);
+  await runCommand(s, 'scene proof oT');
+  assert.equal(s.state.proofGap, null, 'a new text drops the gap');
+  assert.equal(s.tools.context().proofGap, undefined);
+});
+
+test('Proof: a gap in the default text is dropped when the glyphs in view move under it; a rename keeps it; the gap command is strict', async () => {
+  const font = createSampleFont();
+  for (const m of font.masters) m.kerning = { v: { n: -20 } };
+  const s = createSession({ font, glyph: 'n' });
+  await runCommand(s, 'scene proof');
+  assert.deepEqual(proofRunsOf(s.font, null, s.glyphsInView()).slice(0, 2).map((r) => r.glyph), ['v', 'n'], 'the default text starts with the glyphs in view');
+  const r = await runCommand(s, 'gap 0');
+  assert.deepEqual(r.proofGap.pair, ['v', 'n']);
+  assert.equal(r.perMaster.Light.value, -20);
+  await runCommand(s, 'edit renameGlyph name=n to=n.alt');
+  assert.deepEqual(s.canvas.proofGap()?.pair, ['v', 'n.alt'], 'a rename keeps the gap, under the new name');
+  assert.deepEqual(s.tools.context().proofGap.pair, ['v', 'n.alt']);
+  assert.match(kerningHtml(s.font, s.state.proofGap), /v \| n\.alt/);
+  s.canvas.setGlyph('v'); // the glyphs in view lead the default text, so the runs shift
+  assert.equal(s.state.proofGap, null, 'a gap the text moved away from is dropped, not left pointing at another pair');
+  await runCommand(s, 'scene proof vo');
+  await runCommand(s, 'gap 0');
+  await assert.rejects(runCommand(s, 'gap 0 junk'), /gap <n> \| gap off/);
+  await assert.rejects(runCommand(s, 'gap kerning maybe'), /gap <n> \| gap off/);
+  assert.equal((await runCommand(s, 'gap Off')).proofGap, null);
+  assert.equal((await runCommand(s, 'gap kerning OFF')).proofKerning, false);
+});

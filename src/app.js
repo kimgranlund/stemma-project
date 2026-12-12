@@ -495,7 +495,7 @@ ui.effect(() => ui.glyph(), () => {
   if (keepView) keepView = false; else requestAnimationFrame(fit);
 });
 ui.effect(() => [ui.glyph(), ui.scene(), ui.split(), ui.focus()], () => questions?.drawPin());
-ui.effect(() => [ui.scene(), ui.split(), ui.focus(), ui.proofText()], () => scenes?.update());
+ui.effect(() => [ui.scene(), ui.split(), ui.focus(), ui.proofText(), ui.proofGap(), ui.proofKerning()], () => scenes?.update());
 ui.effect(() => [ui.font(), ui.glyph(), ui.master(), ui.line(), ui.selection(), ui.highlight()], () => scenes?.render());
 ui.effect(() => ui.allMasters(), (on) => { $('all-masters').checked = on; });
 // The Info pane follows a drag only when one point is selected (its coordinates move).

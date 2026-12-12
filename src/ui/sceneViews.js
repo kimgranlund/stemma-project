@@ -6,7 +6,8 @@
 // Every switch goes through session.canvas.setScene, the same call the
 // "scene" command makes, so a transcript that changes scenes replays.
 
-import { SCENES, sceneById, tableRows, readScenes, writeScenes } from '../core/scenes.js';
+import { SCENES, sceneById, tableRows, readScenes, writeScenes, proofTextOf, proofGapAt } from '../core/scenes.js';
+import { runKerning, explainPair, groupName } from '../core/kerning.js';
 import { textToGlyphs, textForNames, cmapOf } from '../core/text.js';
 import { layerToSVG, layerToD } from '../core/svgpath.js';
 import { masterById } from '../core/model.js';
@@ -113,7 +114,7 @@ export function mountScenes({ session, root = document, storage = globalThis.loc
     const view = pane.el;
     const r = view.getBoundingClientRect();
     if (pane.font !== session.font) { pane.font = session.font; pane.key = ''; } // every edit makes a new font object
-    const key = `${sc}|${s.master}|${sc === 'proof' ? `${s.proofText}|${s.glyph}|${Math.round(r.width)}x${Math.round(r.height)}` : ''}`;
+    const key = `${sc}|${s.master}|${sc === 'proof' ? `${s.proofText}|${s.glyph}|${s.proofGap?.index ?? ''}|${s.proofKerning}|${Math.round(r.width)}x${Math.round(r.height)}` : ''}`;
     if (key !== pane.key) {
       pane.key = key;
       if (sc === 'proof') renderProof(view, r.width, r.height);
@@ -128,16 +129,16 @@ export function mountScenes({ session, root = document, storage = globalThis.loc
 
   // ------------------------------------------------------------ Proof
   function proofText() {
-    const s = session.state;
-    if (s.proofText) return s.proofText;
-    const all = Object.keys(session.font.glyphs);
-    return `${textForNames(session.font, session.glyphsInView())} ${textForNames(session.font, all)}`.trim();
+    return proofTextOf(session.font, session.state.proofText, session.glyphsInView());
   }
 
   function renderProof(view, w, h) {
     const font = session.font;
     const text = proofText();
-    const runs = textToGlyphs(font, text, cmapOf(font));
+    const runs = textToGlyphs(font, text, cmapOf(font)).map((run, index) => ({ ...run, index }));
+    const s = session.state;
+    // The picked gap (#72), if the text still has that pair there: a gap is an index into the text.
+    const gap = proofGapAt(font, runs, s.proofGap)?.index ?? null;
     const missing = [...new Set(runs.filter((x) => x.missing).map((x) => x.missing))];
     const masters = font.masters;
     // Three sizes per master, the largest scaled to the scene's height.
@@ -145,26 +146,35 @@ export function mountScenes({ session, root = document, storage = globalThis.loc
     const sizes = [big, Math.max(18, Math.round(big * 0.45)), 14];
     const width = Math.max(120, w - 32);
     const upm = font.unitsPerEm ?? 1000;
-    let y = 0, svg = '';
+    let y = 0, svg = '', gaps = '';
     for (const m of masters) {
       const live = (name) => { try { return session.live(font.glyphs[name].layers[m.id], m.id).layer; } catch { return font.glyphs[name].layers[m.id]; } };
       svg += `<text class="proof-master" x="0" y="${y + 14}">${escapeHtml(m.name)}</text>`;
       y += 22;
+      // Kerning by the same resolver as the export, added once between neighbours on one line.
+      const kern = s.proofKerning ? runKerning(m, runs) : runs.map(() => 0);
       for (const size of sizes) {
         const k = size / upm;
-        const lines = wrapRuns(runs, (run) => advance(font, run, m.id) * k, width);
-        for (const line of lines) {
+        // Gap targets at the two larger sizes; only the largest takes Tab, so a long text is not
+        // hundreds of tab stops. The smallest size is too small to aim at between letters.
+        const targets = size !== sizes[2], tab = size === sizes[0];
+        for (const line of proofLines(font, runs, m.id, kern, k, width)) {
           y += size * 0.82; // about the cap height above the baseline
-          let x = 0;
-          for (const run of line) {
-            const adv = advance(font, run, m.id) * k;
+          for (const { run, x, adv, gapX, next } of line) {
             if (run.glyph) {
               const d = layerToD(live(run.glyph));
               svg += `<path class="proof-glyph" data-glyph="${escapeHtml(run.glyph)}" data-master="${escapeHtml(m.id)}" transform="translate(${r1(x)} ${r1(y)}) scale(${k} ${-k})" d="${d}"><title>${escapeHtml(run.glyph)} · ${escapeHtml(m.name)}</title></path>`;
             } else if (run.missing) {
               svg += `<rect class="proof-missing" x="${r1(x + 40 * k)}" y="${r1(y - 700 * k)}" width="${r1(adv - 80 * k)}" height="${r1(700 * k)}"><title>${escapeHtml(run.missing)} is not in this font</title></rect>`;
             }
-            x += adv;
+            // The gap after this glyph, where the next glyph's origin is: a narrow target to pick it.
+            if (gapX != null) {
+              const gx = r1(gapX), top = r1(y - size * 0.82), h = r1(size * 1.02), tw = r1(Math.max(8, Math.min(14, size * 0.12)));
+              const label = `Gap between ${run.glyph} and ${next} · ${m.name}`;
+              const picked = run.index === gap && m.id === s.master;
+              if (run.index === gap) gaps += `<line class="proof-gap-caret${picked ? '' : ' other'}" x1="${gx}" y1="${top}" x2="${gx}" y2="${r1(top + h)}"/>`;
+              if (targets) gaps += `<rect class="proof-gap" data-gap="${run.index}" data-master="${escapeHtml(m.id)}" x="${r1(gx - tw / 2)}" y="${top}" width="${tw}" height="${h}" ${tab ? `tabindex="0" role="button" aria-pressed="${picked}" aria-label="${escapeHtml(label)}"` : 'aria-hidden="true"'}><title>${escapeHtml(label)}</title></rect>`;
+            }
           }
           y += size * 0.3;
         }
@@ -174,9 +184,11 @@ export function mountScenes({ session, root = document, storage = globalThis.loc
     view.innerHTML = `
       <form class="proof-bar" data-proof-form>
         <input data-proof-text aria-label="Proof text" spellcheck="false" autocomplete="off" placeholder="Type to proof; /name spells a glyph by name" value="${escapeHtml(session.state.proofText ?? '')}">
+        <button type="button" class="link-btn small" data-proof-kerning aria-pressed="${s.proofKerning}" title="Draw the proof with kerning, or without it to compare. The kerning itself does not change.">Kerning</button>
         <span class="muted small">${masters.map((m) => escapeHtml(m.name)).join(', ')}${missing.length ? ` · not in this font: ${escapeHtml(missing.join(' '))}` : ''}</span>
       </form>
-      <svg class="proof" width="${Math.round(width)}" height="${Math.ceil(y + 8)}" role="img" aria-label="Proof of ${escapeHtml(text)}">${svg}</svg>`;
+      ${gap != null ? `<p class="proof-gap-readout small" data-proof-readout>${proofGapReadout(font, runs[gap].glyph, runs[gap + 1].glyph, s.master)}</p>` : ''}
+      <svg class="proof" width="${Math.round(width)}" height="${Math.ceil(y + 8)}" role="group" aria-label="Proof of ${escapeHtml(text)}">${svg}${gaps}</svg>`;
     const input = view.querySelector('[data-proof-text]');
     view.querySelector('[data-proof-form]').addEventListener('submit', (e) => e.preventDefault());
     input.addEventListener('input', () => {
@@ -189,6 +201,21 @@ export function mountScenes({ session, root = document, storage = globalThis.loc
     });
     if (!session.state.proofText) input.placeholder = text;
     bindOpen(view.querySelectorAll('.proof-glyph'));
+    // Picking redraws the proof from scratch: put the focus back on what was used.
+    const refocus = (sel) => { flush(); view.querySelector(sel)?.focus(); };
+    view.querySelector('[data-proof-kerning]').onclick = () => { session.canvas.setProofKerning(!session.state.proofKerning); refocus('[data-proof-kerning]'); };
+    for (const el of view.querySelectorAll('.proof-gap')) {
+      const pick = () => {
+        const i = Number(el.dataset.gap), m = el.dataset.master;
+        // The same gap in the same master again clears it; in another master it moves there.
+        const same = session.canvas.proofGap()?.index === i && m === session.state.master;
+        if (m !== session.state.master) session.canvas.setMaster(m);
+        session.canvas.setProofGap(same ? null : i);
+        refocus(`.proof-gap[data-gap="${i}"][data-master="${CSS.escape(m)}"][tabindex]`);
+      };
+      el.addEventListener('click', pick);
+      el.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); } });
+    }
   }
 
   // ------------------------------------------------------------ Grid
@@ -246,12 +273,45 @@ export function mountScenes({ session, root = document, storage = globalThis.loc
 
 const r1 = (n) => Math.round(n * 10) / 10;
 
+const SCOPE_WORDS = { exact: 'exception (glyph pair)', glyphGroup: 'glyph and group', groupGlyph: 'group and glyph', groupGroup: 'group pair' };
+
+/** One line under the proof bar for the picked gap in the master in view: the value and the record it comes from. Pure. */
+export function proofGapReadout(font, left, right, masterId) {
+  const m = font.masters.find((x) => x.id === masterId) ?? font.masters[0];
+  const e = explainPair(m.kerning, m.groups, left, right);
+  const side = (k) => (k && k.startsWith('public.kern') ? `@${groupName(k)}` : k);
+  const from = e.winner ? `from the ${SCOPE_WORDS[e.winner.scope]} ${escapeHtml(side(e.winner.first))} ${escapeHtml(side(e.winner.second))}` : 'no kerning record applies';
+  return `<strong>${escapeHtml(left)} | ${escapeHtml(right)}</strong> in ${escapeHtml(m.name)}: ${e.winner ? fmtKern(e.value) : 'not kerned'} · ${from}. <span class="muted">"kerning ${escapeHtml(left)} ${escapeHtml(right)}" shows every candidate.</span>`;
+}
+
+const fmtKern = (v) => (v < 0 ? `−${Math.abs(v)}` : String(v));
+
 /** A run's advance in font units: a glyph's width, a space's (the font's space glyph, or 250), a missing box. */
 function advance(font, run, master) {
   if (run.glyph) return font.glyphs[run.glyph].layers[master]?.width ?? 0;
   if (run.space) return font.glyphs.space?.layers[master]?.width ?? 250;
   if (run.missing) return 560;
   return 0;
+}
+
+/**
+ * Proof lines laid out in pixels: [[{ run, x, adv, gapX, next }]]. kern[i] (font units, from runKerning)
+ * is added to run i's advance once, and only when run i + 1 follows it on the same line, so the
+ * next glyph's origin, the gap target (gapX, between two glyphs) and wrapping all use one position.
+ * Pure: the Proof scene draws from it and tests read it.
+ */
+export function proofLines(font, runs, master, kern, k, width) {
+  return wrapRuns(runs, (run) => (advance(font, run, master) + kern[run.index]) * k, width).map((line) => {
+    let x = 0;
+    return line.map((run, j) => {
+      const nextRun = line[j + 1];
+      const joined = nextRun && nextRun.index === run.index + 1;
+      const adv = (advance(font, run, master) + (joined ? kern[run.index] : 0)) * k;
+      const out = { run, x, adv, gapX: joined && run.glyph && nextRun.glyph ? x + adv : null, next: nextRun?.glyph ?? null };
+      x += adv;
+      return out;
+    });
+  });
 }
 
 /** Break runs into lines no wider than width, at spaces where it can, and at every newline. */

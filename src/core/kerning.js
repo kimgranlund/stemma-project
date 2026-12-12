@@ -148,3 +148,25 @@ export function deleteFromKerning(m, name) {
   }
   return { groups, kerning };
 }
+
+/**
+ * The kerning between neighbouring runs of a text, in one master: adj[i] is the value between
+ * runs[i] and runs[i + 1] (0 when either is not a glyph, or the pair has no record). A proof adds
+ * adj[i] to run i's advance once, and only when run i + 1 follows it on the same line.
+ */
+export function runKerning(master, runs) {
+  const adj = new Array(runs.length).fill(0);
+  if (!master?.kerning) return adj;
+  const flat = flattenKerning(master.kerning, master.groups);
+  for (let i = 0; i + 1 < runs.length; i++) {
+    if (runs[i].glyph && runs[i + 1].glyph) adj[i] = flat.get(`${runs[i].glyph} ${runs[i + 1].glyph}`) ?? 0;
+  }
+  return adj;
+}
+
+/** The gaps of a text a person can pick: indexes i where runs[i] and runs[i + 1] are both glyphs. */
+export function kerningGaps(runs) {
+  const out = [];
+  for (let i = 0; i + 1 < runs.length; i++) if (runs[i].glyph && runs[i + 1].glyph) out.push(i);
+  return out;
+}
