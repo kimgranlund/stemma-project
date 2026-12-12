@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { PANELS } from '../src/ui/panels/index.js';
 import { layersHtml } from '../src/ui/panels/layers.js';
-import { mastersModel, locationText, outOfStepText, freeMasterName, shortError } from '../src/ui/panels/masters.js';
+import { mastersModel, locationText, outOfStepText, freeMasterName, shortError, scrubPlace, scrubStart, previewBox, scrubText } from '../src/ui/panels/masters.js';
 import { readLayout, RAIL_ITEMS } from '../src/ui/layout.js';
 import { createSampleFont } from '../src/data/sampleFont.js';
 
@@ -35,6 +35,44 @@ test('the Layers panel lists masters, paths, treatments and endings for the glyp
   assert.match(html, /<code>p\d+<\/code> \d+ nodes/);
   assert.match(html, /Not confirmed yet/);
   assert.match(layersHtml(font, 'n', 'nope'), /No layer in this master/);
+});
+
+test('the Alternates pane checks a draft as typed: pairs, review flags, refusals, and nothing to set when it matches the rule', async () => {
+  const { draftModel, draftFromRule, parseNames, namesFromAddresses, alternatesBySuffix, addNames, feaCaltPath } = await import('../src/ui/panels/alternates.js');
+  const { baseFont, withRule } = await import('./support/alternates.js');
+  const font = baseFont('T');
+  assert.deepEqual(parseNames(' B, C\n/Ccedilla '), ['B', 'C', 'Ccedilla']);
+  const ok = draftModel(font, { defaults: 'B C', alternates: 'B.ss01 C.ss01', mode: 'class' });
+  assert.equal(ok.canSet, true);
+  assert.deepEqual(ok.step, { op: 'setAlternates', args: { defaults: ['B', 'C'], alternates: ['B.ss01', 'C.ss01'], mode: 'class' } });
+  const swapped = draftModel(font, { defaults: 'C Ccedilla', alternates: 'Ccedilla.ss01 C.ss01', mode: 'class' });
+  assert.deepEqual(swapped.pairs.map((p) => p.review), [true, true]);
+  assert.equal(swapped.canSet, true, 'a flagged pairing can be sent; it arrives as a proposal');
+  const bad = draftModel(font, { defaults: 'B C', alternates: 'B.ss01', mode: 'class' });
+  assert.equal(bad.canSet, false);
+  assert.match(bad.problems.join(' '), /same length/);
+  assert.equal(draftModel(font, { defaults: '', alternates: '', mode: 'class' }).canSet, false);
+  const ruled = withRule(font, ['B', 'C'], 'repeat');
+  assert.deepEqual(draftFromRule(ruled), { defaults: 'B C', alternates: 'B.ss01 C.ss01', mode: 'repeat' });
+  assert.equal(draftModel(ruled, draftFromRule(ruled)).canSet, false, 'the rule as it stands has nothing to set');
+  assert.equal(draftModel(ruled, { ...draftFromRule(ruled), mode: 'class' }).canSet, true);
+  assert.equal(draftModel(ruled, { defaults: 'C B', alternates: 'C.ss01 B.ss01', mode: 'repeat' }).same, true, 'the same pairs in another order are the same rule');
+  assert.equal(draftModel(ruled, { defaults: 'C B', alternates: 'B.ss01 C.ss01', mode: 'repeat' }).same, false);
+  // Capture: the glyphs of a find in the order found, once each, and alternates named by a suffix.
+  assert.deepEqual(namesFromAddresses(['C/Regular/p1/n4', 'B/Regular', 'C/Bold/p1', 'O']), ['C', 'B', 'O']);
+  assert.equal(alternatesBySuffix('B C', '.ss01'), 'B.ss01 C.ss01');
+  assert.equal(alternatesBySuffix('B C', 'alt'), 'B.alt C.alt');
+  assert.equal(alternatesBySuffix('B C', ' '), '');
+  assert.deepEqual(namesFromAddresses(null), []);
+  assert.equal(addNames('B C', ['C', 'D', 'D', 'B', 'E']), 'B C D E', 'each once, in order');
+  // calt in the default master's features.fea: a warning, and Set stays open (the CLI can set the rule too).
+  const dir = font.masters[0].ufo?.dir ?? null;
+  const code = [{ ufo: dir, path: 'sources/T.ufo/features.fea', definesCalt: true }];
+  const fea = draftModel(font, { defaults: 'B', alternates: 'B.ss01', mode: 'class' }, { featureCode: code });
+  assert.equal(fea.feaCalt, 'sources/T.ufo/features.fea');
+  assert.equal(fea.canSet, true);
+  assert.equal(feaCaltPath(font, [{ ufo: 'Other.ufo', path: 'x', definesCalt: true }]), dir === 'Other.ufo' ? 'x' : null, 'another master\'s file is not the one export reads');
+  assert.equal(feaCaltPath(font, [{ ufo: dir, path: 'x', definesCalt: false }]), null);
 });
 
 test('the Masters panel lists masters, axes and instances, and the glyphs out of step', async () => {
@@ -291,4 +329,22 @@ test('Zones: each master lists its misses first, the master in view on top, and 
   assert.deepEqual(second.rows[0], { id: 'n16', y: 505, metric: 'xHeight', place: 'outside', words: 'outside the zone at xHeight, 1 off' });
   assert.equal(second.counts.outside, 1);
   assert.ok(second.counts.on >= 4, 'the nodes on the baseline and the x-height line');
+});
+
+test('the Masters panel scrubber spells places for interpolate and labels what it draws', async () => {
+  const font = createSampleFont();
+  const m = mastersModel(font);
+  const start = scrubStart(m.axes);
+  assert.deepEqual(start, { wght: m.axes[0].default });
+  // A value set for an axis is clamped to it; a value for an axis that is gone is dropped.
+  assert.deepEqual(scrubStart(m.axes, { wght: 5000, wdth: 90 }), { wght: m.axes[0].maximum });
+  assert.equal(scrubPlace({ wght: 512.345, wdth: 90 }), 'wght=512.345,wdth=90');
+  const s = createSession({ font, glyph: 'n' });
+  const r = await s.tools.interpolate('n', { at: scrubPlace({ wght: 500 }), outline: true });
+  const [p] = r.places;
+  assert.equal(scrubText(p, r.collapsed), 'Light 0.5 + Bold 0.5; width 580');
+  assert.equal(scrubText(p, ['p1 at wght=500']), 'Light 0.5 + Bold 0.5; width 580; p1 collapses here');
+  assert.equal(scrubText({ problem: 'path counts differ between masters' }), 'path counts differ between masters');
+  // y up: the box runs from the ascender (750) down to the descender (-250), padded by 20.
+  assert.equal(previewBox(font, p), '-20 -770 620 1040');
 });

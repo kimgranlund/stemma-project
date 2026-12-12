@@ -6,6 +6,7 @@ Everything you run that is not the app: the dev server, validators, the lint che
 
 | File | What it is |
 |---|---|
+| `alternates-smoke.cjs` | Alternates smoke test (the Alternates pane and the Proof's calt simulation). |
 | `bench-ink-outline.mjs` | Times the ink-outline pass: the union of every layer's paths, on 200 glyphs in 2 masters drawn as overlapping strokes (stems, bowls, arches, bars). |
 | `browser-smoke.cjs` | Browser smoke test and frame-budget check. |
 | `build-alternates-fonts.mjs` | Writes the contextual-alternates fixture fonts (test/support/alternates.js) to a folder, for scripts/make-alternates-fixture.py to shape with HarfBuzz. |

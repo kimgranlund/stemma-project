@@ -219,8 +219,8 @@ select { border: 1px solid var(--line); background: var(--panel); border-radius:
 .linked-mark { fill: none; stroke: var(--selection); stroke-width: 1.5; }
 .scene-label { fill: var(--muted); font-size: 12px; }
 .scene-label.active { fill: var(--ink); font-weight: 600; }
-.outline { fill: var(--outline-fill); stroke: var(--outline-stroke); stroke-width: 1; }
-.outline.open { fill: none; }
+.outline { fill: none; stroke: var(--outline-stroke); stroke-width: 1; }
+.outline-fill { fill: var(--outline-fill); stroke: none; }
 .outline.live { stroke: none; fill: var(--outline-stroke); fill-opacity: 0.18; }
 .outline.source { fill: none; stroke: var(--outline-stroke); stroke-width: 1; }
 .handle-line { stroke: var(--handle); stroke-width: 1; }
@@ -343,6 +343,20 @@ select { border: 1px solid var(--line); background: var(--panel); border-radius:
 svg.proof { display: block; margin: 10px 16px 24px; overflow: visible; }
 .proof-glyph { fill: var(--ink); cursor: pointer; }
 .proof-glyph:hover { fill: var(--accent-text); }
+.proof-glyph.proof-alt { fill: var(--accent-text); }
+.alternates-form label { display: block; margin: 6px 0; }
+.alternates-form input, .alternates-form select, [data-alt-trace-text] { width: 100%; }
+[data-pane="alternates"] .warn { color: var(--warn); }
+.alternates-form button:disabled { color: var(--muted); cursor: not-allowed; }
+.alternates-form button.primary:disabled { background: var(--panel); border-color: var(--line); }
+.alternates-form .suffix { display: flex; gap: 6px; align-items: center; margin: 0; }
+.alternates-form .suffix input { width: 7em; }
+.alternates-pairs li[data-review] { color: var(--warn, var(--accent-text)); }
+.alternates-trace-wrap { overflow-x: auto; }
+.alternates-trace { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.alternates-trace td:last-child, .alternates-trace th:last-child { text-align: right; }
+.alternates-trace th, .alternates-trace td { text-align: left; padding: 1px 3px; }
+.alternates-trace tr[data-rule] td { color: var(--accent-text); }
 .proof-missing { fill: none; stroke: var(--muted); stroke-dasharray: 3 3; }
 .proof-master { fill: var(--muted); font-size: 12px; }
 .proof-gap { fill: transparent; cursor: col-resize; }
@@ -351,6 +365,8 @@ svg.proof { display: block; margin: 10px 16px 24px; overflow: visible; }
 .proof-gap-caret { stroke: var(--accent-text); stroke-width: 2; pointer-events: none; }
 .proof-gap-caret.other { stroke-dasharray: 3 3; }
 .proof-gap-readout { margin: 6px 16px 0; }
+.proof-occurrence { fill: var(--accent-text); pointer-events: none; }
+.proof-occurrence-bar { margin: 6px 16px 0; display: flex; gap: 10px; align-items: baseline; }
 .kern-candidates { border-collapse: collapse; width: 100%; }
 .kern-candidates th, .kern-candidates td { padding: 2px 6px; text-align: left; }
 .kern-candidates tr.win { background: var(--panel); font-weight: 600; }
@@ -423,6 +439,15 @@ body:has(.layout.narrow) .project-name, body:has(.layout.narrow) .cmdk-open-labe
 [data-pane="masters"] .stack label { display: flex; gap: 6px; align-items: center; justify-content: space-between; }
 [data-pane="masters"] .stack input[type="number"], [data-pane="masters"] .stack input:not([type]) { width: 9em; }
 [data-pane="masters"] .actions { display: flex; flex-wrap: wrap; gap: 6px; }
+[data-pane="masters"] .scrub-axis { display: grid; grid-template-columns: 3em 1fr 4em; gap: 6px; align-items: center; }
+[data-pane="masters"] .scrub-axis output { text-align: right; font-variant-numeric: tabular-nums; }
+[data-pane="masters"] .scrub-axis input { min-width: 0; width: 100%; }
+[data-pane="masters"] .scrub-preview { margin: 6px 0; }
+[data-pane="masters"] .scrub-shape { display: block; height: 140px; width: 100%; }
+[data-pane="masters"] .scrub-shape path { fill: var(--ink); fill-rule: nonzero; }
+[data-pane="masters"] .scrub-compare { display: flex; flex-wrap: wrap; gap: 8px; }
+[data-pane="masters"] .scrub-compare figure { margin: 0; text-align: center; }
+[data-pane="masters"] .scrub-compare .scrub-shape { height: 72px; width: auto; }
 
 /* Tool overlays (src/canvas/overlay.js), in the screen layer. */
 #selection .pen-draft { fill: none; stroke: var(--accent); stroke-width: 1.5; }

@@ -5,10 +5,12 @@
 // step with a CLI spelling (docs/design/masters-and-axes.md). A structural
 // repair in one master (scope "this", docs/design/agent-tool-api.md, 2026-12-12) leaves glyphs
 // out of step until the other masters follow; this pane lists them, and a
-// click opens the glyph in that master.
+// click opens the glyph in that master. Its Scrub section previews the glyph
+// in view at any axis location or named instance (GitHub issue #68), through
+// the read-only interpolate tool, which runs in the worker pool.
 
 import { render } from '../../vendor/solid/web/web.js';
-import { For, Show, createMemo, createSignal } from '../../vendor/solid/solid-js/solid.js';
+import { For, Show, createMemo, createSignal, createEffect } from '../../vendor/solid/solid-js/solid.js';
 import { axesOf, axisMap, designToUser, instanceLocation, designspaceProblems, tagAdvice, rangeAdvice } from '../../core/designspace.js';
 import { defaultMasterOf } from '../../core/model.js';
 import { checkCompatibility } from '../../core/checks.js';
@@ -120,6 +122,41 @@ function numbersFrom(form, prefix) {
     if (Number.isFinite(v)) out[el.name.slice(prefix.length)] = v;
   }
   return out;
+}
+
+/** The interpolate tool's spelling of a place: "wght=550,wdth=90" from { tag: user value }. */
+export function scrubPlace(values) {
+  return Object.entries(values).map(([tag, v]) => `${tag}=${v}`).join(',');
+}
+
+/**
+ * Where each axis slider stands, in user coordinates: the value set for it, clamped to the
+ * axis, or its default. Built from the current axes, so a deleted or narrowed axis never
+ * leaves a stale value behind.
+ */
+export function scrubStart(axes, values = /** @type {Record<string, number> | null} */ (null)) {
+  return Object.fromEntries(axes.map((a) => [a.tag, Math.min(a.maximum, Math.max(a.minimum, values?.[a.tag] ?? a.default))]));
+}
+
+/**
+ * A preview's viewBox (y up, so the path is drawn under scale(1 -1)): the advance width
+ * and the font's descender to ascender, widened to the outline where it reaches further.
+ */
+export function previewBox(font, place) {
+  const m = defaultMasterOf(font).metrics ?? {};
+  const top = Math.max(m.ascender ?? 800, place.bounds?.yMax ?? -Infinity);
+  const bottom = Math.min(m.descender ?? -200, place.bounds?.yMin ?? Infinity);
+  const left = Math.min(0, place.bounds?.xMin ?? 0), right = Math.max(place.width ?? 0, place.bounds?.xMax ?? 0);
+  const pad = 20;
+  return `${fmt(left - pad)} ${fmt(-top - pad)} ${fmt(right - left + 2 * pad)} ${fmt(top - bottom + 2 * pad)}`;
+}
+
+/** One line under a preview: its masters' weights, the advance width, and contours that collapse there. */
+export function scrubText(place, collapsed = []) {
+  if (place.problem) return place.problem;
+  const w = Object.entries(place.weights ?? {}).map(([n, v]) => `${n} ${fmt(v)}`).join(' + ');
+  const gone = collapsed.filter((c) => c.endsWith(` at ${place.place}`)).map((c) => c.split(' at ')[0]);
+  return `${w}; width ${fmt(place.width)}${gone.length ? `; ${gone.join(', ')} collapse${gone.length === 1 ? 's' : ''} here` : ''}`;
 }
 
 /** @type {import('./index.js').Panel} */
@@ -294,6 +331,67 @@ function mountPanel(html, el, { session, ui }) {
       if (run([{ op: 'addInstance', args: follow ? { styleName, linkedMaster: m.id } : { styleName, location, space: 'design' } }], `Add instance ${styleName}`)) f.reset();
     };
 
+    // Scrub: the glyph in view at any place in the designspace, read-only. A reply that a newer
+    // slider position overtook is dropped, so the preview never jumps back.
+    const [values, setValues] = createSignal(/** @type {Record<string, number> | null} */ (null));
+    const [preview, setPreview] = createSignal(/** @type {any} */ (null));
+    const [compare, setCompare] = createSignal(/** @type {any} */ (null));
+    const at = () => scrubStart(model().axes, values());
+    // One reply counter per target, so a Compare and a slider move never drop each other.
+    const asker = (set) => {
+      let asked = 0;
+      const ask = (glyph, place) => {
+        const n = ++asked;
+        Promise.resolve().then(() => session.tools.interpolate(glyph, { at: place, outline: true }))
+          .then((r) => { if (n === asked) set({ glyph, r }); })
+          .catch((err) => { if (n === asked) set({ glyph, error: shortError(err.message) }); });
+      };
+      ask.drop = () => { asked++; set(null); };
+      return ask;
+    };
+    const askPreview = asker(setPreview);
+    const askCompare = asker(setCompare);
+    createEffect(() => ({ glyph: ui.glyph(), font: ui.font(), place: model().axes.length ? scrubPlace(at()) : null }),
+      ({ glyph, place }) => { askCompare.drop(); if (place) askPreview(glyph, place); else askPreview.drop(); });
+    const slide = (tag, v) => setValues({ ...at(), [tag]: Number(v) });
+    const goTo = (i) => setValues(Object.fromEntries(i.location.map((c) => [c.tag, c.user])));
+    const compareInstances = () => askCompare(ui.glyph(), 'instances');
+    const shape = (p) => tpl`<svg class="scrub-shape" viewBox=${previewBox(ui.font(), p)} role="img" aria-label=${`${p.place}: ${scrubText(p)}`}><path transform="scale(1 -1)" d=${p.d ?? ''} /></svg>`;
+
+    function Scrub() {
+      const shown = () => preview()?.r?.places?.[0];
+      return tpl`<section class="scrub" aria-label="Scrub the designspace">
+        <h3>Scrub</h3>
+        <p class="muted small">${() => `Draws ${ui.glyph()} anywhere between the masters, as an instance or the variable font would. Nothing changes.`}</p>
+        <For each=${() => model().axes} keyed=${byId}>${(a) => tpl`<label class="scrub-axis small">
+          <code>${() => a().tag}</code>
+          <input type="range" name=${() => `scrub-${a().tag}`} min=${() => a().minimum} max=${() => a().maximum} step="any" value=${() => at()[a().tag] ?? a().default}
+            aria-label=${() => `${a().name} (user)`} onInput=${(e) => slide(a().tag, e.currentTarget.value)} />
+          <output>${() => fmt(at()[a().tag] ?? a().default)}</output>
+        </label>`}</For>
+        <Show when=${() => model().instances.some((i) => !i.unsupported)}>
+          <div class="actions small">
+            <For each=${() => model().instances.filter((i) => !i.unsupported)} keyed=${byId}>${(i) => tpl`<button type="button" data-scrub-instance=${() => i().id} aria-label=${() => `Scrub to instance ${i().styleName}`} onClick=${() => goTo(i())}>${() => i().styleName}</button>`}</For>
+          </div>
+        </Show>
+        <Show when=${shown} fallback=${tpl`<p class="muted small">${() => preview()?.error ?? ''}</p>`}>
+          <figure class="scrub-preview" data-scrub-preview>
+            ${() => shape(shown())}
+            <figcaption aria-live="polite" class=${() => (preview().r.collapsed.length || shown().problem ? 'warn small' : 'muted small')}>${() => scrubText(shown(), preview().r.collapsed)}</figcaption>
+          </figure>
+        </Show>
+        <Show when=${() => model().instances.some((i) => !i.unsupported)}>
+          <div class="actions small"><button type="button" onClick=${compareInstances}>Compare the instances</button></div>
+        </Show>
+        <Show when=${() => compare()?.error}><p class="warn small" role="status">${() => compare()?.error}</p></Show>
+        <Show when=${() => compare()?.r?.places?.length}>
+          <div class="scrub-compare" data-scrub-compare>
+            <For each=${() => compare().r.places}>${(p) => tpl`<figure>${shape(p)}<figcaption class=${p.problem ? 'warn small' : 'small'}>${p.problem ? `${p.place}: ${p.problem}` : p.place}</figcaption></figure>`}</For>
+          </div>
+        </Show>
+      </section>`;
+    }
+
     return tpl`
       <p class=${() => (note()?.warn ? 'warn small' : 'muted small')} role="status" aria-live="polite">${() => note()?.text ?? ''}</p>
       <h3>Masters</h3>
@@ -327,6 +425,7 @@ function mountPanel(html, el, { session, ui }) {
           <div class="actions"><button type="submit">Add instance</button></div>
         </form>
       </details>
+      <Show when=${() => model().axes.length}>${Scrub}</Show>
       <Show when=${() => model().problems.length}>
         <h3>Problems</h3>
         <ul class="plain small"><For each=${() => model().problems}>${(p) => tpl`<li class="warn">${p}</li>`}</For></ul>
