@@ -531,6 +531,10 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
       // Anatomy tags are the designer's to confirm, once per glyph: never applied directly.
       const tags = normalized.find((st) => registry.get(st.op).namespace === 'anatomy');
       if (tags) { propose = true; proposal.personOnly = 'anatomy'; }
+      // Baking a corner component cuts it loose from its profile: the designer reviews the geometry first.
+      const bakesProfile = normalized.some((st) => st.op === 'bakeTreatments' && Object.values(s.font.glyphs[st.glyph ?? defaultGlyph]?.layers ?? {})
+        .some((l) => (l.treatments ?? []).some((t) => t.type === 'cornerComponent' && (!st.args?.ids || st.args.ids.includes(t.id)))));
+      if (bakesProfile) { propose = true; proposeReason ??= 'baking a corner component detaches it from its profile, so its geometry is reviewed first'; }
       const warningText = proposal.warnings.map((w) => `${w.code}: ${w.message}`);
       const extra = {};
       if (r.created.length) extra.created = r.created;
@@ -573,6 +577,10 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
       if (!['live', 'bake'].includes(mode)) throw new Error(`apply: mode is 'live' (default: attached and re-applied on every edit) or 'bake' (ordinary nodes), not ${mode}`);
       const problems = validate(T.params, params, 'params');
       if (problems.length) throw new Error(`apply ${type}: ${problems.join('; ')}\nExample: ${EXAMPLES[type]}`);
+      // A corner component names its profile glyph; it is stored by glyph id, so a rename keeps the link.
+      const profile = type === 'cornerComponent' ? profileGlyph(params.source) : null;
+      if (profile) params = { ...params, source: profile.id };
+      if (profile && target === undefined) throw new Error(`apply cornerComponent: name the corners, such as apply cornerComponent 'L / all >> corner[convex]' --source ${profile.name}`);
 
       const ending = T.targetKind === 'ending';
       const collected = ending ? collectEndings(target) : await collectTargets(target);
@@ -620,13 +628,13 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
         treatment: type,
         mode,
         selector,
-        ...(ending ? { serifs: count } : { traps: count }),
+        ...(ending ? { serifs: count } : profile ? { corners: count, source: profile.name } : { traps: count }),
         glyphs: [...new Set(steps.map((st) => st.glyph).filter(Boolean))],
-        params: effective,
+        params: profile ? { ...effective, source: profile.name } : effective,
         fromFontDefaults: Object.keys(defaults).filter((k) => !(k in params)),
         ...(ending
           ? { tagged: [...(collected.tags?.keys() ?? [])].filter((g) => steps.some((st) => st.glyph === g)) }
-          : { nodesPerTrap: { notch: 2, round: 2, slot: 3 }[effective.shape] ?? 2 }),
+          : profile ? {} : { nodesPerTrap: { notch: 2, round: 2, slot: 3 }[effective.shape] ?? 2 }),
         skipped: skipped.slice(0, 20),
         skippedCount: skipped.length,
       };
@@ -634,7 +642,7 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
         s.log.push({ tool: 'apply', treatment: type, placed: 0, skipped: skipped.length });
         return { ...summary, applied: false, note: skipped.length ? 'every target was skipped; see skipped for the reasons' : 'no targets matched' };
       }
-      const label = why ?? (ending
+      const label = why ?? (profile ? `Corner component ${profile.name} on ${count} corner${count === 1 ? '' : 's'}` : ending
         ? `Serifs ${fmtLength(effective.thickness)} thick reaching ${fmtLength(effective.extend)}${effective.bracket ? `, bracket ${fmtLength(effective.bracket)}` : ''} on ${count} ending${count === 1 ? '' : 's'}`
         : `${T.label ?? 'Ink traps'} at ${fmtLength(effective.depth)} deep on ${count} inside corner${count === 1 ? '' : 's'}`);
       const bakeJunctions = mode === 'bake' && inkedAny;
@@ -1190,9 +1198,31 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
     return { ...live, layer: { ...live.layer, paths: [...live.layer.paths, ...componentPaths(layer, s.font)] } };
   }
 
+  /**
+   * The glyph a corner component draws from, by name or id: one open path in every master,
+   * the same structure in each. Throws a teaching error otherwise.
+   */
+  function profileGlyph(ref) {
+    const g = s.font.glyphs[ref] ?? Object.values(s.font.glyphs).find((x) => x.id === ref);
+    if (!g) throw new Error(`apply cornerComponent: no glyph ${ref}. Draw the profile as one open path in its own glyph (Glyphs names them _corner.something), with the corner at its origin.`);
+    let shape = null;
+    for (const m of s.font.masters) {
+      const layer = g.layers[m.id];
+      if (!layer) throw new Error(`apply cornerComponent: ${g.name} has no layer in ${m.name}`);
+      if (layer.paths.length !== 1 || layer.paths[0].closed) throw new Error(`apply cornerComponent: ${g.name} needs exactly one open path in ${m.name}; it has ${layer.paths.length} path${layer.paths.length === 1 ? '' : 's'}${layer.paths.some((p) => p.closed) ? ', closed' : ''}`);
+      const kinds = layer.paths[0].points.map((p) => p.kind).join();
+      if (shape != null && kinds !== shape) throw new Error(`apply cornerComponent: ${g.name}'s path is not compatible between masters (${m.name} differs); the corners would not interpolate`);
+      shape = kinds;
+    }
+    return { id: g.id ?? g.name, name: g.name };
+  }
+
   function bakeEnv() {
     const e = treatmentEnv(s.font, s.master);
-    return { unitsPerEm: e.unitsPerEm, defaults: e.defaults, masters: Object.fromEntries(s.font.masters.map((m) => [m.id, { id: m.id, name: m.name }])) };
+    // Corner components bake from their profile glyphs: only those travel with the step.
+    const used = new Set(Object.values(s.font.glyphs).flatMap((g) => Object.values(g.layers).flatMap((l) => (l.treatments ?? []).filter((t) => t.type === 'cornerComponent').map((t) => t.params?.source))));
+    const glyphs = Object.fromEntries(Object.values(s.font.glyphs).filter((g) => used.has(g.id) || used.has(g.name)).map((g) => [g.name, g]));
+    return { unitsPerEm: e.unitsPerEm, defaults: e.defaults, ...(Object.keys(glyphs).length ? { glyphs } : {}), masters: Object.fromEntries(s.font.masters.map((m) => [m.id, { id: m.id, name: m.name }])) };
   }
 
   /** Targets for apply, grouped by glyph: Map(glyph -> Map(key -> { node } | { junction })). */
@@ -1287,7 +1317,8 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
       return { byGlyph, selector: set.selector ?? null };
     }
     if (Array.isArray(target)) {
-      for (const id of target.map((x) => parseAddress(x).id)) add(s.glyph, id.startsWith('nx') ? { junction: id } : { node: id });
+      // A full address (F/Light/p1/n2) names its glyph; a bare id means the glyph in view.
+      for (const a of target.map(parseAddress)) add(a.glyph ?? s.glyph, (a.id ?? a.path).startsWith('nx') ? { junction: a.id ?? a.path } : { node: a.id ?? a.path });
       return { byGlyph, selector: null };
     }
     // A selector: run it on the ink outline of every layer in scope.
@@ -1570,6 +1601,7 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
 
 const EXAMPLES = {
   inkTrap: "apply('inkTrap', '$c1', { depth: '0.5stem', shape: 'notch' })",
+  cornerComponent: "apply('cornerComponent', 'L / all >> corner[convex]', { source: '_corner.foot', scaleX: 1.5, fit: 'shared' })",
   serif: "apply('serif', 'n / all >> ending', { extend: '0.75stem', thickness: '0.3stem', bracket: '0.4stem' })",
 };
 const SERIF_TARGETS = 'Stroke endings: the designer\'s confirmed ending tags (endingTags in anatomy). A glyph with none gets the endings inferred from its outline, and the edit becomes a proposal that tags them too; only the designer can accept it (Confirm, or accept $pN). sides: left or right puts a serif on one side only, as on the top of an n\'s stem.';

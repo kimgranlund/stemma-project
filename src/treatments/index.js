@@ -9,7 +9,10 @@
 // overlapping outlines cross, which exists only on the ink outline (the union
 // of the layer's paths). Junction targets make the live outline overlap-free.
 // A serif's target is an ending: { ending: 's3' }, the flat segment at the end
-// of a stroke (src/treatments/serif.js).
+// of a stroke (src/treatments/serif.js). A corner component fits a shared
+// profile glyph to a corner (src/treatments/cornerComponent.js); its live
+// outline is cached against the profile's layer too, so editing the profile
+// redraws every host.
 //
 // params holds only what the request set. The rest comes from the font's
 // defaults (settings.font.treatments.inkTrap), then the vocabulary's, so a
@@ -24,8 +27,9 @@ import { clone, settingsOf, masterById } from '../core/model.js';
 import { vocab } from '../vocab/index.js';
 import { inkTrap } from './inkTrap.js';
 import { serif } from './serif.js';
+import { cornerComponent } from './cornerComponent.js';
 
-export const treatments = { inkTrap, serif };
+export const treatments = { inkTrap, serif, cornerComponent };
 
 export function getTreatment(type) {
   const t = treatments[type];
@@ -48,12 +52,14 @@ export function treatmentEnv(font, masterId) {
   const key = font.settings ?? font;
   let byMaster = envCache.get(key);
   if (!byMaster || byMaster.upm !== font.unitsPerEm) { byMaster = new Map(); byMaster.upm = font.unitsPerEm; envCache.set(key, byMaster); }
-  if (byMaster.has(masterId)) return byMaster.get(masterId);
+  // The font's glyphs move on with every edit: a corner component reads its profile from them.
+  if (byMaster.has(masterId)) { const e = byMaster.get(masterId); e.glyphs = font.glyphs; return e; }
   const m = masterById(font, masterId);
   const env = {
     unitsPerEm: font.unitsPerEm ?? 1000,
     master: m ? { id: m.id, name: m.name } : { id: masterId, name: masterId },
     defaults: Object.fromEntries(Object.keys(treatments).map((t) => [t, treatmentDefaults(font, t)])),
+    glyphs: font.glyphs,
   };
   byMaster.set(masterId, env);
   return env;
@@ -77,8 +83,10 @@ const liveCache = new WeakMap();
 export function liveLayer(layer, env = {}, { only } = {}) {
   const list = (layer.treatments ?? []).filter((t) => !only || only.includes(t.id));
   if (!list.length) return { layer, applied: [], skipped: [], inked: false };
+  // What the outline depends on besides this layer (a corner component's profile layer).
+  const deps = list.flatMap((t) => getTreatment(t.type).deps?.(effectiveParams(t, env), env) ?? []);
   let hit = !only && liveCache.get(layer);
-  if (hit && hit.env === env) return hit.result;
+  if (hit && hit.env === env && hit.deps.length === deps.length && hit.deps.every((d, i) => d === deps[i])) return hit.result;
   const inked = list.some((t) => isJunction(t.target));
   const base = inked ? inkOutline(layer).layer : layer;
   // Plan every treatment on the untreated outline, then cut them in order.
@@ -96,12 +104,19 @@ export function liveLayer(layer, env = {}, { only } = {}) {
   for (const { t, id, r } of plans) {
     if (!r.ok) { skipped.push({ id: t.id, target: id, reason: r.reason }); continue; }
     const res = getTreatment(t.type).apply(draft, id, r);
-    if (res.ok) applied.push({ id: t.id, target: id, added: res.added, stem: r.stem, ...(t.type === 'serif' ? { extend: r.extend, thickness: r.thickness, bracket: r.bracket } : { depth: r.depth, aperture: r.aperture }) });
+    if (res.ok) applied.push({ id: t.id, target: id, added: res.added, ...appliedFacts(t.type, r) });
     else skipped.push({ id: t.id, target: id, reason: res.reason });
   }
   const result = { layer: draft, applied, skipped, inked };
-  if (!only) liveCache.set(layer, { env, result });
+  if (!only) liveCache.set(layer, { env, deps, result });
   return result;
+}
+
+/** The resolved numbers a plan used, as applied reports them. */
+function appliedFacts(type, r) {
+  if (type === 'serif') return { stem: r.stem, extend: r.extend, thickness: r.thickness, bracket: r.bracket };
+  if (type === 'cornerComponent') return { source: r.source, entry: r.entry, exit: r.exit, angle: r.angle };
+  return { stem: r.stem, depth: r.depth, aperture: r.aperture };
 }
 
 /**

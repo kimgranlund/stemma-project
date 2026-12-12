@@ -142,9 +142,16 @@ export function featuresText(font, tree, srcDir = '') {
 /**
  * Glyphs left out of binaries: public.skipExportGlyphs from the designspace
  * <lib>, as fontmake reads it when it builds from a designspace, else from the
- * default master's UFO lib.
+ * default master's UFO lib. Profile glyphs of corner components are always left out.
  */
 export function skipExportGlyphs(font) {
+  // A corner component's profile glyph is a drawing tool, not a letter: it is never exported.
+  const profiles = new Set(Object.values(font.glyphs ?? {}).flatMap((g) => Object.values(g.layers).flatMap((l) => (l.treatments ?? []).filter((t) => t.type === 'cornerComponent').map((t) => t.params?.source))));
+  const names = Object.values(font.glyphs ?? {}).filter((g) => profiles.has(g.id) || profiles.has(g.name)).map((g) => g.name);
+  return new Set([...listedSkips(font), ...names]);
+}
+
+function listedSkips(font) {
   for (const xml of font.designspace?.extra ?? []) {
     if (!/^\s*<lib[\s>]/.test(xml)) continue;
     const dict = firstElement(parseXML(xml), 'dict');
