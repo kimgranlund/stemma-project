@@ -128,12 +128,12 @@ export function plan(layer, segId, params = {}, env = {}) {
   const w = whichSides(g, sides, segId);
   if (w.reason) return { ok: false, reason: w.reason };
   const reach = thickness + bracket;
-  for (const [on, have, node] of [[w.a, g.reachIn, g.A], [w.b, g.reachOut, g.B]]) {
+  for (const [on, have, node] of /** @type {any[][]} */ ([[w.a, g.reachIn, g.A], [w.b, g.reachOut, g.B]])) {
     if (on && reach > have * 0.9) return { ok: false, reason: `the stroke side at ${node.id} runs ${round(have)}u, too short for a serif ${round(thickness)}u thick with a ${round(bracket)}u bracket` };
   }
   if (bracket > extend * 0.8) return { ok: false, reason: `bracket ${round(bracket)}u is longer than the serif reaches (${round(extend)}u)` };
   // The serif must not run into other ink: cast along it, halfway through its thickness.
-  for (const [on, c, solve, from, dir, node] of [[w.a, g.cin, solveIn, g.A, scale(g.d, -1), g.A], [w.b, g.cout, solveOut, g.B, g.d, g.B]]) {
+  for (const [on, c, solve, from, dir, node] of /** @type {any[][]} */ ([[w.a, g.cin, solveIn, g.A, scale(g.d, -1), g.A], [w.b, g.cout, solveOut, g.B, g.d, g.B]])) {
     if (!on) continue;
     const start = cubicAt(c, solve(c, from, g.n, thickness / 2));
     const hit = rayCast(layer, start, dir, 2);

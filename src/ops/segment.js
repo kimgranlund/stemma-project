@@ -8,6 +8,8 @@ import { splitSegmentAt } from '../core/pathEdit.js';
 import { fixTypesAfterLine } from './handle.js';
 import { breakPathAt } from './path.js';
 
+/** @import { Point } from '../core/types.js' */
+
 export function register(registry) {
   registry.define({
     name: 'lineToCurve',
@@ -21,7 +23,9 @@ export function register(registry) {
       const { path, seg } = mustSegment(layer, segment, ctx);
       if (seg.type !== 'line') { ctx.warn('alreadyCurve', `${segment} is already a ${seg.type}`, [segment]); return; }
       const a = path.points[seg.start], b = path.points[seg.end];
+      /** @type {Point} */
       const h0 = { id: newId(layer, 'h'), ...lerp(a, b, 1 / 3), kind: 'handle' };
+      /** @type {Point} */
       const h1 = { id: newId(layer, 'h'), ...lerp(a, b, 2 / 3), kind: 'handle' };
       const at = seg.end === 0 ? path.points.length : seg.end;
       path.points.splice(at, 0, h0, h1);
