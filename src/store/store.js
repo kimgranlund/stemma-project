@@ -218,8 +218,17 @@ export function createProjectStore(rootFS) {
         const { font } = await loadProject(fs);
         const r = await compileVariable(font, { tree, srcDir, omitSkipped: !!options.omitSkipped });
         const def = defaultMasterOf(font);
-        const builds = await buildsOf([{ ...r.font, target: { kind: 'master', id: def.id, styleName: def.name } }], 'variable');
-        return { bytes: r.font.bytes, fileName: r.font.fileName, files: null, fonts: [r.font.fileName], builds, notes: r.notes };
+        // The variable italic, when the default master has a derived italic recipe (issue #85).
+        const it = await compileVariable(font, { tree, srcDir, omitSkipped: !!options.omitSkipped, italic: true });
+        const built = [
+          { ...r.font, target: { kind: 'master', id: def.id, styleName: def.name } },
+          ...(it ? [{ ...it.font, target: { kind: 'derived', id: `derived:${def.id}`, styleName: font.settings.font.derivedStyles[def.id].styleName } }] : []),
+        ];
+        const builds = await buildsOf(built, 'variable');
+        const notes = [...r.notes, ...(it ? it.notes.filter((n) => !r.notes.includes(n)).map((n) => `${it.font.fileName}: ${n}`) : [])];
+        if (!it) return { bytes: r.font.bytes, fileName: r.font.fileName, files: null, fonts: [r.font.fileName], builds, notes };
+        const out = new Map(built.map((f) => [join(`${name}-variable`, f.fileName), f.bytes]));
+        return { bytes: await zipTree(out), fileName: `${name}-variable.zip`, files: out.size, fonts: built.map((f) => f.fileName), builds, notes };
       }
       throw new Error(`export: unknown format ${format}. Formats: zip, ufo, glyphs, glyphspackage, otf, ttf, variable`);
     },
