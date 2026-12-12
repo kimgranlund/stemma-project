@@ -208,18 +208,20 @@ export function selectTargets(targets, { only = null, masters = false } = {}) {
 }
 
 /**
- * Masters that an instance repeats: same style name (any case) at the same design location, so
+ * Masters that an instance repeats: same file name (family and style, or PostScript name; any case) at the same design location, so
  * both would build the same font under one file name (a designspace that lists an instance on
  * each master, as Intel One Mono's does). Map of master id -> that instance's id. A build of
- * every target builds the instance only, as fontmake -i does; --masters or --only still reach the master.
+ * every target builds the instance only, as fontmake -i does; --masters or --only <master id> still reach the master.
  */
 export function instanceTwins(targets) {
+  // The name the font file takes: an instance with a family or PostScript name of its own is a different font.
+  const psKey = (t) => String(t.postscriptFontName ?? `${t.familyName ?? ''}-${t.styleName}`).replace(/\s/g, '').toLowerCase();
   const twins = new Map();
   const instances = targets.filter((t) => t.kind === 'instance');
   for (const m of targets.filter((t) => t.kind === 'master')) {
     const keys = Object.keys(m.location ?? {});
-    const twin = instances.find((i) => i.styleName.toLowerCase() === m.styleName.toLowerCase()
-      && keys.every((k) => Math.abs((i.location?.[k] ?? NaN) - m.location[k]) < 1e-9));
+    const twin = instances.find((i) => psKey(i) === psKey(m)
+      && keys.every((k) => Math.abs((i.location?.[k] ?? NaN) - m.location[k]) < 1e-6));
     if (twin) twins.set(m.id, twin.id);
   }
   return twins;

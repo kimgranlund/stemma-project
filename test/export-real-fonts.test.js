@@ -159,3 +159,13 @@ test('export (real fonts): an instance on a master with the master\'s name build
   const byId = await compileFonts(font, { format: 'otf', tree, srcDir: 'src', only: font.masters.find((m) => m.name === 'Light').id });
   assert.equal(byId.fonts[0].target.kind, 'master');
 });
+
+test('export (real fonts): an instance on a master with a family of its own is a different font, and both build', async () => {
+  const { tree } = probe();
+  const ds = new TextDecoder().decode(tree.get('src/Probe.designspace')).replace('<instance familyname="Probe" stylename="Light">', '<instance familyname="Probe Caption" stylename="Light">');
+  tree.set('src/Probe.designspace', new TextEncoder().encode(ds));
+  const font = readSources(tree, 'src/Probe.designspace').font;
+  const r = await compileFonts(font, { format: 'otf', tree, srcDir: 'src' });
+  assert.deepEqual(r.fonts.map((f) => f.fileName).sort(), ['Probe-Bold.otf', 'Probe-Light.otf', 'ProbeCaption-Light.otf', 'Probe-Regular.otf'].sort());
+  assert.ok(!r.notes.some((n) => /built once/.test(n)));
+});
