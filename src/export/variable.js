@@ -150,7 +150,7 @@ export async function compileVariable(font, { tree = null, srcDir = '', omitSkip
   const def = defaultMasterOf(font);
   const defIdx = font.masters.indexOf(def);
   // The variable italic: one recipe for every master, the default master's; glyphs swap before anything else.
-  const slant = italic ? variableItalicRecipe(font, masterTargets, def.id) : null;
+  const slant = italic ? variableItalicRecipe(font, masterTargets, def.id, { styleNames: targets.filter((t) => t.kind !== 'derived').map((t) => t.styleName) }) : null;
   if (italic && !slant) return null;
   slant?.notes.forEach((n) => notes.add(n));
   // Every master and named instance takes what the default master's italic adds to its name ("Italic", or a name of the designer's).
@@ -336,23 +336,31 @@ export async function compileVariable(font, { tree = null, srcDir = '', omitSkip
   const fAxes = fvarAxes.map((a) => ({ tag: a.tag, ...a.user, nameID: nameID(a.name ?? a.tag) }));
   const instances = targets.filter((t) => t.kind === 'instance').map((t) => ({ t, styleName: slant ? italicName(t.styleName) : t.styleName })).map(({ t, styleName }) => ({
     styleName,
+    upright: t.styleName,
     nameID: nameID(styleName),
     coords: fvarAxes.map((a) => Math.max(a.user.min, Math.min(a.user.max, t.userLocation[a.tag]))),
   }));
+  // STAT axis values for the design axes, named from the upright named instances (see statValuesFromInstances).
+  const named = statValuesFromInstances(fAxes, instances);
+  named.notes.forEach((n) => notes.add(n));
   // The pair (issue #85): both files carry an `ital` axis in STAT, after the design axes and not in fvar.
   // The upright names ital 0 Roman, elidable and linked to 1; the italic names ital 1 by what its recipe adds.
   const pair = slant || linkItalic;
   const statAxes = pair ? [...fAxes, { tag: 'ital', nameID: nameID('Italic') }] : fAxes;
-  const statValues = slant ? [{ axisIndex: fAxes.length, nameID: nameID(suffix), value: 1 }]
-    : linkItalic ? [{ axisIndex: fAxes.length, nameID: nameID('Roman'), value: 0, flags: 2, linkedValue: 1 }] : [];
-  // The elided fallback is "Regular": name ID 2 where it says so, as in the upright; the italic's ID 2 says Italic.
-  const elided = !pair || nameRecords[2] === 'Regular' ? 2 : nameID('Regular');
+  const statValues = [
+    ...named.values.map(({ name, ...v }) => ({ ...v, nameID: nameID(name) })),
+    ...(slant ? [{ axisIndex: fAxes.length, nameID: nameID(suffix), value: 1 }]
+      : linkItalic ? [{ axisIndex: fAxes.length, nameID: nameID('Roman'), value: 0, flags: 2, linkedValue: 1 }] : []),
+  ];
+  // The elided fallback is "Regular": name ID 2 where it says so, as in the upright; else a record of its own
+  // (the italic's ID 2 says Italic, and a default master style-mapped bold says Bold).
+  const elided = nameRecords[2] === 'Regular' ? 2 : nameID('Regular');
   for (const [s, id] of extra) nameRecords[id] = s;
   const wght = fvarAxes.find((a) => a.tag === 'wght');
   if (wght && !axisMap(wght).length && !(wght.user.min >= 100 && wght.user.max <= 1000 && wght.user.default >= 300 && wght.user.default <= 500)) {
     notes.add(`The weight axis has no axis map, so it runs from ${wght.user.min} to ${wght.user.max} in the font, the masters' design values; CSS and apps expect weights such as 100 to 900. Add an axis map (in Glyphs, the Axis Location parameter) to fix it.`);
   }
-  if (axes.some((a) => /<labels[\s>]/.test(a.inner ?? ''))) notes.add('The designspace axis labels are not written to STAT yet; STAT names the axes only.');
+  if (axes.some((a) => /<labels[\s>]/.test(a.inner ?? ''))) notes.add('The designspace axis labels are not read yet; STAT names each axis value from the named instances instead.');
 
   const gdefStore = kern.rows.length ? makeVarStore(regions, kern.rows.map(pad)) : null;
   kern.refs.forEach((v, i) => { v.device = gdefStore.index[i]; });
@@ -405,4 +413,48 @@ export async function compileVariable(font, { tree = null, srcDir = '', omitSkip
     },
     notes: [...notes],
   };
+}
+
+const ELIDABLE = new Set(['regular', 'normal']);
+// Words that can only name a weight or a width: the Google Fonts axis registry's names (googlefonts/axisregistry,
+// weight.textproto and width.textproto, main, checked 12 December 2026) and their common spellings in Glyphs.
+const WEIGHT_WORD = /^(thin|hairline|(extra|ultra)?light|book|regular|medium|(semi|demi)bold|bold|(extra|ultra)bold|heavy|black|(extra|ultra)black)$/i;
+const WIDTH_WORD = /^((super|ultra|extra|semi)?(condensed|expanded|extended)|compressed|narrow|wide|normal)$/i;
+/**
+ * STAT format 1 axis values for the design axes, named from the upright named instances (no designspace
+ * labels are read yet). For each axis, the instances are grouped by their value on it; a value's name is
+ * the words every name in its group shares that belong to that axis. A word belongs to an axis when every
+ * instance whose name has it sits at one value of that axis, and, when it could belong to more than one,
+ * when it is a weight word (wght) or a width word (wdth); otherwise it names nothing. So "Bold SemiCondensed"
+ * gives Bold on wght and SemiCondensed on wdth. The axis default is always
+ * named, Regular (Normal on wdth) when no word names it; another value with no words is left out, with a note. Regular and Normal are elidable; wght 400 links to 700
+ * when the instances have both, as gftools writes.
+ * @param {{ tag: string, default: number }[]} axes
+ * @param {{ upright: string, coords: number[] }[]} instances
+ */
+function statValuesFromInstances(axes, instances) {
+  const values = [], notes = [];
+  const words = instances.map((i) => String(i.upright ?? '').trim().split(/\s+/).filter(Boolean).map((w) => w.toLowerCase()));
+  const original = new Map(instances.flatMap((i) => String(i.upright ?? '').trim().split(/\s+/).filter(Boolean).map((w) => [w.toLowerCase(), w])));
+  // The axes on which every instance with the word sits at one value.
+  const steady = (w) => axes.map((_, k) => new Set(instances.filter((_, j) => words[j].includes(w)).map((i) => i.coords[k])).size === 1);
+  const owner = (w) => {
+    const ks = steady(w).flatMap((ok, k) => (ok ? [k] : []));
+    if (ks.length === 1) return ks[0];
+    const tag = WEIGHT_WORD.test(w) ? 'wght' : WIDTH_WORD.test(w) ? 'wdth' : null;
+    return ks.find((k) => axes[k].tag === tag) ?? -1;
+  };
+  axes.forEach((a, k) => {
+    // Every instance's value, and the default even with no instance there, so the elidable Regular is named.
+    const at = [...new Set([a.default, ...instances.map((i) => i.coords[k])])].sort((x, y) => x - y);
+    for (const v of at) {
+      const group = words.filter((_, j) => instances[j].coords[k] === v);
+      let name = (group[0] ?? []).filter((w) => group.every((g) => g.includes(w)) && owner(w) === k).map((w) => original.get(w)).join(' ');
+      if (!name && v === a.default) name = a.tag === 'wdth' ? 'Normal' : 'Regular';
+      if (!name) { notes.push(`STAT has no name for ${a.tag} ${v}: no word in the names of its instances belongs to that axis, so that value is left out.`); continue; }
+      const link = a.tag === 'wght' && v === 400 && at.includes(700) ? { linkedValue: 700 } : {};
+      values.push({ axisIndex: k, value: v, name, flags: ELIDABLE.has(name.toLowerCase()) ? 2 : 0, ...link });
+    }
+  });
+  return { values, notes };
 }
