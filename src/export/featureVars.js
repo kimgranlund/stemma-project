@@ -137,6 +137,7 @@ export function featureVariations(rules, axes, gidOf) {
       for (const c of set) {
         const a = axes.find((x) => x.tag === c.tag);
         if (!a) continue;
+        /** @type {[number, number, number]} */
         const support = [a.min, a.default, a.max];
         box[c.tag] = [c.min == null ? -1 : normalizeValue(c.min, support), c.max == null ? 1 : normalizeValue(c.max, support)];
       }
