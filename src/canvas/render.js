@@ -25,7 +25,7 @@ import { activeHandles } from './hittest.js';
 import { createKeyed } from './keyed.js';
 import { escapeHtml } from '../core/html.js';
 import { overlayMarkup } from './overlay.js';
-import { zoneHits, ZONE_METRICS } from '../core/checks.js';
+import { zoneHits, zonesOf } from '../core/checks.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const LAYERS = ['metrics', 'context', 'outline'];
@@ -154,7 +154,7 @@ export function renderFrame(stage, st) {
   // Labels and linked marks (the Masters scene) keep their screen size, so they redraw with the zoom.
   const sized = (st.labels?.length || st.marks?.length) ? `|${z}` : '';
   const span = st.span ?? [-2000, w + 2000];
-  const zoneBands = st.zones ? zoneList(st.zones) : [];
+  const zoneBands = st.zones ? zonesOf(st.zones) : [];
   const staticKey = `${w}|${JSON.stringify(m)}|${JSON.stringify(zoneBands)}|${(st.context ?? []).map((c) => c.offset).join()}|${st.contextKey ?? ''}|${span}${sized}`;
   if (stage.staticKey !== staticKey) {
     stage.staticKey = staticKey;
@@ -290,14 +290,15 @@ export function renderFrame(stage, st) {
   }
   // Overshoot zones: a dot on a node inside a zone, a ring on one just outside it; a node on the line has no mark.
   // The hits are worked out once per layer and master, not per frame.
-  if (st.zones) {
+  if (!st.zones) stage.zoneCache = null;
+  else {
     const zc = stage.zoneCache;
     const hits = zc && zc.layer === layer && zc.master === st.zones ? zc.hits : zoneMarks(layer, st.zones);
     stage.zoneCache = { layer, master: st.zones, hits };
     for (const h of hits) {
       const p = local(h.x, h.y);
       sl.push(h.place === 'outside'
-        ? `<circle class="zone-miss" cx="${f1(p.x)}" cy="${f1(p.y)}" r="9"><title>${h.id} is ${h.off} outside the ${h.metric} zone</title></circle>`
+        ? `<circle class="zone-miss" cx="${f1(p.x)}" cy="${f1(p.y)}" r="9"><title>${h.id} is ${h.off} ${(h.y - h.line) * Math.sign(h.zone) > 0 ? 'past the edge of' : 'on the other side of the line from'} the ${h.metric} zone</title></circle>`
         : `<circle class="zone-in" cx="${f1(p.x)}" cy="${f1(p.y)}" r="2.5"/>`);
     }
   }
@@ -413,14 +414,6 @@ export function anchorMarks(anchors, local, selection = new Set()) {
       `<text x="${f1(s.x + 7)}" y="${f1(s.y - 7)}">${escapeHtml(a.name ?? '')}</text></g>`;
   }
   return out;
-}
-
-/** A master's zones as bands: { metric, line, zone } for each zone with a line to hang on. */
-export function zoneList(master) {
-  return Object.entries(master.zones ?? {})
-    .filter(([k, z]) => ZONE_METRICS.includes(k) && Number.isFinite(z) && z !== 0)
-    .map(([metric, zone]) => ({ metric, line: master.metrics?.[metric] ?? (metric === 'baseline' ? 0 : NaN), zone }))
-    .filter((b) => Number.isFinite(b.line));
 }
 
 /** The nodes inside or outside a zone, with their x (zone hits carry y and ids only). */

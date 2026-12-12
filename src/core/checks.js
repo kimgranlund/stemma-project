@@ -126,7 +126,7 @@ export function checkGlyph(glyph) {
 }
 
 /** The vertical metrics a master can give an overshoot zone (src/ops/master.js setMaster), top down. */
-export const ZONE_METRICS = ['ascender', 'capHeight', 'xHeight', 'baseline', 'descender'];
+const ZONE_METRICS = ['ascender', 'capHeight', 'xHeight', 'baseline', 'descender'];
 
 /**
  * Where each node of a layer sits against its master's overshoot zones (issue #78): `on` the
@@ -140,12 +140,17 @@ export const ZONE_METRICS = ['ascender', 'capHeight', 'xHeight', 'baseline', 'de
  * @param {{ metrics?: Record<string, number>, zones?: Record<string, number> }} master
  * @returns {{ id: string, path: string, y: number, metric: string, line: number, zone: number, place: 'on' | 'inside' | 'outside', off: number }[]}
  */
-export function zoneHits(layer, master) {
-  const zones = Object.entries(master.zones ?? {})
+/** A master's overshoot zones that hang on a line it has: [{ metric, line, zone }]. */
+export function zonesOf(master) {
+  return Object.entries(master.zones ?? {})
     .filter(([k, z]) => ZONE_METRICS.includes(k) && Number.isFinite(z) && z !== 0)
     // A master's baseline is 0 unless it says otherwise (src/store/ufo.js reads it the same way).
     .map(([k, z]) => ({ metric: k, line: master.metrics?.[k] ?? (k === 'baseline' ? 0 : NaN), zone: z }))
     .filter((z) => Number.isFinite(z.line));
+}
+
+export function zoneHits(layer, master) {
+  const zones = zonesOf(master);
   const out = [];
   if (!zones.length) return out;
   // One tolerance for every class, so a node is never "0 units outside" (offsets print to 0.01).
