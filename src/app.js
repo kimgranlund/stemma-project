@@ -13,6 +13,7 @@ import { createSelectTool } from './canvas/selectTool.js';
 import { createPenTool } from './canvas/penTool.js';
 import { createMeasureTool } from './canvas/measureTool.js';
 import { mountTensionControl } from './canvas/tensionControl.js';
+import { mountBoundsControl, boundsOverlay } from './canvas/boundsControl.js';
 import { bboxOf } from './core/geometry.js';
 import { findPoint, masterById } from './core/model.js';
 import { isSmart, layerLocation } from './core/smart.js';
@@ -80,6 +81,7 @@ const tool = createSelectTool({
 const pen = createPenTool({ session, view, input: stage.input, requestRender, onStatus, isActive: () => activeTool === 'pen' && !tool.panning });
 const measure = createMeasureTool({ session, view, input: stage.input, requestRender, onStatus, isActive: () => activeTool === 'measure' && !tool.panning });
 const tension = mountTensionControl({ session, root: $('tension-control'), onStatus });
+const bounds = mountBoundsControl({ session, root: $('bounds-control'), onStatus });
 
 function setTool(id) {
   if (id === activeTool) return;
@@ -235,7 +237,7 @@ function drawFrame() {
     contextKey: `${s.scene}|${s.glyph}|${s.master}|${session.occurrence()?.index ?? -1}|${session.font.rev}|${session.glyphsInView().join(',')}|${s.scene === 'masters' ? [...s.selection].join(',') : ''}`,
     drag: tool.ui.triangle ? { triangle: tool.ui.triangle } : null,
     marquee: tool.ui.marquee,
-    overlay: activeTool === 'pen' ? pen.overlay() : activeTool === 'measure' ? measure.overlay() : null,
+    overlay: activeTool === 'pen' ? pen.overlay() : activeTool === 'measure' ? measure.overlay() : boundsOverlay(layer, s.selection),
     cuts: s.cutMode ? { targets: treatmentTargets(layer), pick: s.cutPick } : null,
   });
   placePin();
@@ -406,6 +408,7 @@ function renderLog() {
     if (e.tool === 'edit') return `agent ${e.direct ? 'edit' : e.proposal}: ${JSON.stringify(e.steps)}`;
     if (e.tool === 'find') return `find ${e.handle} (${e.count}): ${e.selector}`;
     if (e.tool === 'writeSkill') return `skill ${e.action} ${e.name} proposed as ${e.proposal}`;
+    if (e.tool === 'derive') return e.line;
     if (e.tool === 'export') return `export ${e.format}${e.proposal ? ` proposed as ${e.proposal}` : ` written to ${e.fileName}`}`;
     return `${e.tool} ${e.proposal ?? ''} ${e.rejected ? 'rejected' : e.accepted ? 'accepted ' + e.accepted.join(',') : ''}`;
   });
@@ -495,13 +498,13 @@ ui.effect(() => ui.glyph(), () => {
   if (keepView) keepView = false; else requestAnimationFrame(fit);
 });
 ui.effect(() => [ui.glyph(), ui.scene(), ui.split(), ui.focus()], () => questions?.drawPin());
-ui.effect(() => [ui.scene(), ui.split(), ui.focus(), ui.proofText(), ui.proofGap(), ui.proofKerning()], () => scenes?.update());
+ui.effect(() => [ui.scene(), ui.split(), ui.focus(), ui.proofText(), ui.proofGap(), ui.proofKerning(), ui.proofFeatures(), ui.proofOccurrence()], () => scenes?.update());
 ui.effect(() => [ui.font(), ui.glyph(), ui.master(), ui.line(), ui.selection(), ui.highlight()], () => scenes?.render());
 ui.effect(() => ui.allMasters(), (on) => { $('all-masters').checked = on; });
 // The Info pane follows a drag only when one point is selected (its coordinates move).
 ui.effect(() => [ui.font(), ui.glyph(), ui.master(), ui.selection(), ui.allMasters(), ui.selection().length === 1 ? ui.preview() : null], () => renderInfo());
 // The tension slider follows the selection (and a pinned Measure slice re-reads after an edit).
-ui.effect(() => [ui.font(), ui.glyph(), ui.master(), ui.selection(), ui.scene()], () => { tension.update(); if (activeTool === 'measure') { const t = measure.status(); if (t) { statusMsg = t; updateStatus(); } } });
+ui.effect(() => [ui.font(), ui.glyph(), ui.master(), ui.selection(), ui.scene(), ui.preview()], () => { tension.update(); bounds.update(); if (activeTool === 'measure') { const t = measure.status(); if (t) { statusMsg = t; updateStatus(); } } });
 ui.effect(() => [ui.log(), ui.font()], () => renderLog());
 // The canvas redraws on any change; the keyed pool writes only what moved.
 ui.effect(() => Object.keys(ui).filter((k) => !['sync', 'dispose', 'effect'].includes(k)).map((k) => ui[k]()), () => requestRender());

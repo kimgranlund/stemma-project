@@ -130,7 +130,7 @@ Stemma renders everything with SVG: the editor UI and the letter shapes being dr
 | Metrics | Baseline, x-height, cap height, ascender, descender, alignment zones, sidebearings | Lines and tinted bands in font units |
 | Background | Background layer and reference outlines | Gray `<path>` |
 | Glyph line | The glyphs around the one being edited, in context | `<use>` of one `<symbol>` per glyph |
-| Active outline | The layer being edited: fill plus outline | One `<path>` per contour, `fill-rule="nonzero"`, like a font rasterizer |
+| Active outline | The layer being edited: fill plus outline | One compound `<path>` of the closed contours, `fill-rule="nonzero"`, like a font rasterizer; strokes per contour |
 | Handles | Lines from each node to its handles | Thin lines, `vector-effect="non-scaling-stroke"` |
 | Nodes | Corner as a square, smooth as a circle, star as a star, handle as a small circle, plus start arrows | Drawn in a screen-space group so they keep their pixel size at any zoom |
 | Selection and guides | Marquee, selected nodes, magnetic guides, measurements | Screen-space group |

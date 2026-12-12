@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { PANELS } from '../src/ui/panels/index.js';
 import { layersHtml } from '../src/ui/panels/layers.js';
+import { mastersModel, locationText, outOfStepText, freeMasterName, shortError } from '../src/ui/panels/masters.js';
 import { readLayout, RAIL_ITEMS } from '../src/ui/layout.js';
 import { createSampleFont } from '../src/data/sampleFont.js';
 
@@ -34,6 +35,102 @@ test('the Layers panel lists masters, paths, treatments and endings for the glyp
   assert.match(html, /<code>p\d+<\/code> \d+ nodes/);
   assert.match(html, /Not confirmed yet/);
   assert.match(layersHtml(font, 'n', 'nope'), /No layer in this master/);
+});
+
+test('the Alternates pane checks a draft as typed: pairs, review flags, refusals, and nothing to set when it matches the rule', async () => {
+  const { draftModel, draftFromRule, parseNames, namesFromAddresses, alternatesBySuffix, addNames, feaCaltPath } = await import('../src/ui/panels/alternates.js');
+  const { baseFont, withRule } = await import('./support/alternates.js');
+  const font = baseFont('T');
+  assert.deepEqual(parseNames(' B, C\n/Ccedilla '), ['B', 'C', 'Ccedilla']);
+  const ok = draftModel(font, { defaults: 'B C', alternates: 'B.ss01 C.ss01', mode: 'class' });
+  assert.equal(ok.canSet, true);
+  assert.deepEqual(ok.step, { op: 'setAlternates', args: { defaults: ['B', 'C'], alternates: ['B.ss01', 'C.ss01'], mode: 'class' } });
+  const swapped = draftModel(font, { defaults: 'C Ccedilla', alternates: 'Ccedilla.ss01 C.ss01', mode: 'class' });
+  assert.deepEqual(swapped.pairs.map((p) => p.review), [true, true]);
+  assert.equal(swapped.canSet, true, 'a flagged pairing can be sent; it arrives as a proposal');
+  const bad = draftModel(font, { defaults: 'B C', alternates: 'B.ss01', mode: 'class' });
+  assert.equal(bad.canSet, false);
+  assert.match(bad.problems.join(' '), /same length/);
+  assert.equal(draftModel(font, { defaults: '', alternates: '', mode: 'class' }).canSet, false);
+  const ruled = withRule(font, ['B', 'C'], 'repeat');
+  assert.deepEqual(draftFromRule(ruled), { defaults: 'B C', alternates: 'B.ss01 C.ss01', mode: 'repeat' });
+  assert.equal(draftModel(ruled, draftFromRule(ruled)).canSet, false, 'the rule as it stands has nothing to set');
+  assert.equal(draftModel(ruled, { ...draftFromRule(ruled), mode: 'class' }).canSet, true);
+  assert.equal(draftModel(ruled, { defaults: 'C B', alternates: 'C.ss01 B.ss01', mode: 'repeat' }).same, true, 'the same pairs in another order are the same rule');
+  assert.equal(draftModel(ruled, { defaults: 'C B', alternates: 'B.ss01 C.ss01', mode: 'repeat' }).same, false);
+  // Capture: the glyphs of a find in the order found, once each, and alternates named by a suffix.
+  assert.deepEqual(namesFromAddresses(['C/Regular/p1/n4', 'B/Regular', 'C/Bold/p1', 'O']), ['C', 'B', 'O']);
+  assert.equal(alternatesBySuffix('B C', '.ss01'), 'B.ss01 C.ss01');
+  assert.equal(alternatesBySuffix('B C', 'alt'), 'B.alt C.alt');
+  assert.equal(alternatesBySuffix('B C', ' '), '');
+  assert.deepEqual(namesFromAddresses(null), []);
+  assert.equal(addNames('B C', ['C', 'D', 'D', 'B', 'E']), 'B C D E', 'each once, in order');
+  // calt in the default master's features.fea: a warning, and Set stays open (the CLI can set the rule too).
+  const dir = font.masters[0].ufo?.dir ?? null;
+  const code = [{ ufo: dir, path: 'sources/T.ufo/features.fea', definesCalt: true }];
+  const fea = draftModel(font, { defaults: 'B', alternates: 'B.ss01', mode: 'class' }, { featureCode: code });
+  assert.equal(fea.feaCalt, 'sources/T.ufo/features.fea');
+  assert.equal(fea.canSet, true);
+  assert.equal(feaCaltPath(font, [{ ufo: 'Other.ufo', path: 'x', definesCalt: true }]), dir === 'Other.ufo' ? 'x' : null, 'another master\'s file is not the one export reads');
+  assert.equal(feaCaltPath(font, [{ ufo: dir, path: 'x', definesCalt: false }]), null);
+});
+
+test('the Masters panel lists masters, axes and instances, and the glyphs out of step', async () => {
+  const font = createSampleFont();
+  const m = mastersModel(font);
+  assert.deepEqual(m.masters.map((x) => x.id), font.masters.map((x) => x.id));
+  assert.equal(m.masters.filter((x) => x.isDefault).length, 1);
+  assert.equal(m.axes.length, new Set(font.masters.flatMap((x) => Object.keys(x.location ?? {}))).size);
+  assert.deepEqual(m.problems, []);
+  for (const x of m.masters) assert.equal(outOfStepText(x), null, `${x.name} starts in step`);
+  assert.match(locationText(m.masters[0].location), /^\w+ -?\d/);
+  assert.equal(freeMasterName(font, 'Bold'), 'Bold 2');
+  assert.equal(freeMasterName(font, 'Heavy'), 'Heavy');
+
+  // A one-master repair that drops a node leaves n out of step in that master only.
+  const other = m.masters.find((x) => !x.isDefault).id;
+  const glyph = font.glyphs.n;
+  const layer = glyph.layers[other];
+  const path = layer.paths[0];
+  const cut = { ...glyph, layers: { ...glyph.layers, [other]: { ...layer, paths: [{ ...path, points: path.points.slice(1) }, ...layer.paths.slice(1)] } } };
+  const after = mastersModel({ ...font, glyphs: { ...font.glyphs, n: cut } });
+  assert.deepEqual(after.masters.find((x) => x.id === other).incompatible, ['n']);
+  assert.match(outOfStepText(after.masters.find((x) => x.id === other)), /1 glyph out of step/);
+  for (const x of after.masters.filter((y) => y.id !== other)) assert.deepEqual(x.incompatible, []);
+
+  // A glyph with no layer in a master is listed as missing there, not as out of step.
+  const { [other]: _gone, ...rest } = glyph.layers;
+  const gap = mastersModel({ ...font, glyphs: { ...font.glyphs, n: { ...glyph, layers: rest } } }).masters.find((x) => x.id === other);
+  assert.deepEqual([gap.incompatible, gap.missing], [[], ['n']]);
+  assert.match(outOfStepText(gap), /1 with no layer/);
+  assert.equal(shortError('deleteMaster: no master X\nExample: {}'), 'deleteMaster: no master X');
+});
+
+test('the Masters panel shows instances in user coordinates, and a linked one by its master', async () => {
+  const { createSession } = await import('../src/agent/session.js');
+  const session = createSession({ font: createSampleFont() });
+  const def = mastersModel(session.state.font).masters.find((x) => x.isDefault);
+  const tag = def.location[0].tag;
+  session.tools.edit([{ op: 'addInstance', args: { styleName: 'Mid', location: { [tag]: def.location[0].user } } }, { op: 'addInstance', args: { styleName: 'Same', linkedMaster: def.id } }], { why: 'test' });
+  const m = mastersModel(session.state.font);
+  assert.deepEqual(m.instances.map((i) => i.styleName), ['Mid', 'Same']);
+  assert.equal(m.instances[0].location[0].user, def.location[0].user);
+  assert.equal(m.instances[1].linkedMaster.id, def.id);
+
+  // With a map, a master's design location shows its user value beside it, and the instance stays in user space.
+  const axis = m.axes[0];
+  const map = [[axis.minimum, axis.minimum], [axis.maximum, axis.maximum * 2]]; // the default (the minimum) stays put
+  const r = session.tools.edit([{ op: 'setAxis', args: { axis: axis.id, map } }], { why: 'map' });
+  assert.ok(r.applied, JSON.stringify(r));
+  const mapped = mastersModel(session.state.font);
+  const other = mapped.masters.find((x) => !x.isDefault);
+  assert.equal(other.location[0].mapped, true);
+  const d = other.location[0].design;
+  assert.ok(Math.abs(other.location[0].user - (axis.minimum + (d - axis.minimum) * (axis.maximum - axis.minimum) / (2 * axis.maximum - axis.minimum))) < 1e-9);
+  assert.match(locationText(other.location), /\(user \d+(\.\d+)?\)/);
+  assert.deepEqual(mapped.axes[0].map, map);
+  assert.equal(mapped.instances[0].location[0].user, def.location[0].user, 'a user-space instance keeps its user value');
+  assert.match(locationText(mapped.instances[0].location, 'user'), new RegExp(`^${tag} ${def.location[0].user}$`));
 });
 
 // ---------------------------------------------------------------- Components (#62)
@@ -168,11 +265,11 @@ test('the Italic panel turns a recipe off and on again, and escapes what the per
   const { setup } = await import('./support/files.js');
   const { session } = setup();
   const f = session.files;
-  f.derive(recipeInput('m-light', { angle: '9', styleName: 'Lean "<i>"' }));
+  f.derive(recipeInput('m-light', { angle: '9', styleName: 'Lean <i> & co' }));
   let html = italicHtml(f.derive({ action: 'list' }));
   assert.match(html, /Off: the recipe is kept/, 'an unchecked Build it box keeps the recipe and builds nothing');
   assert.match(html, /<input name="enabled" type="checkbox" >/);
-  assert.match(html, /value="Lean &quot;&lt;i&gt;&quot;"/);
+  assert.match(html, /value="Lean &lt;i&gt; &amp; co"/);
   assert.doesNotMatch(html, /<i>/);
   f.derive(recipeInput('m-light', { angle: '9', styleName: 'Light Italic', enabled: 'on' }));
   html = italicHtml(f.derive({ action: 'list' }));

@@ -48,7 +48,8 @@ import { registry } from '../ops/index.js';
 import { vocab } from '../vocab/index.js';
 import { COMMANDS } from '../tools/commands.js';
 import { SCENES, sceneById } from '../core/scenes.js';
-import { namesForText } from '../core/text.js';
+import { namesForText, defaultProofText } from '../core/text.js';
+import { proofTrace } from '../core/alternates.js';
 
 export { COMMANDS };
 
@@ -415,8 +416,21 @@ export async function runCommand(session, line) {
       //   line TEXT sets the text line; proof TEXT sets the proof's text ("/name" spells a glyph by name).
       //   line [TEXT] --at N edits occurrence N of the line, counted from 0 (the second V of AVAV is 3).
       // scene split proof|grid|table   scene split off   scene focus main|split
+      // scene features calt on|off      (what the Proof simulates; the font is not changed)
+      // scene trace [TEXT]              the calt trace of TEXT (default the proof's text) in the master in view
       const sp2 = rest.indexOf(' ');
       const name = sp2 < 0 ? rest : rest.slice(0, sp2);
+      if (name === 'features') {
+        const [tag, value] = rest.slice(sp2 + 1).trim().split(/\s+/);
+        if (sp2 < 0 || value === undefined) return { proofFeatures: session.state.proofFeatures };
+        if (!['on', 'off'].includes(value)) throw new Error('scene features: give a feature and on or off, such as "scene features calt off"');
+        return { proofFeatures: session.canvas.setProofFeature(tag, value === 'on') };
+      }
+      if (name === 'trace') {
+        // With no text, the Proof's own: its typed text, or the glyphs in view and then the font.
+        const text = sp2 < 0 ? session.state.proofText ?? defaultProofText(session.font, session.glyphsInView()) : rest.slice(sp2 + 1).trim().replace(/^(["'])(.*)\1$/s, '$2');
+        return proofTrace(session.font, text, { master: session.state.master, enabled: session.state.proofFeatures.calt });
+      }
       if (name === 'split' || name === 'focus') {
         const arg = rest.slice(sp2 + 1).trim();
         if (sp2 < 0 || !arg) throw new Error(`scene ${name}: give ${name === 'split' ? 'proof, grid, table or off' : 'main or split'}`);
@@ -512,7 +526,7 @@ async function runSample(session, rest) {
   return actions[action]();
 }
 
-/** "derive set Medium --angle 9 --style 'Medium Italic'", list, clear and preview, as files.derive takes them. */
+/** "derive set Medium --angle 9 --style 'Medium Italic'", list, clear and preview, through the session's derive tool. */
 function runDerive(session, rest) {
   const f = session.files;
   if (!f) throw new Error('derive: no project store is attached to this session.');
@@ -533,7 +547,7 @@ function runDerive(session, rest) {
   }
   const [action = 'list', ...target] = words;
   const { style, ps, swap, ...other } = opts;
-  return f.derive({ action, target: target.join(' ') || undefined, ...other, ...(style ? { styleName: style } : {}), ...(ps ? { postscriptFontName: ps } : {}), ...(swap != null ? { swaps: swap === 'none' ? [] : swap.split(',') } : {}) });
+  return session.tools.derive({ action, target: target.join(' ') || undefined, ...other, ...(style ? { styleName: style } : {}), ...(ps ? { postscriptFontName: ps } : {}), ...(swap != null ? { swaps: swap === 'none' ? [] : swap.split(',') } : {}) });
 }
 
 /** The name of the master in view, for commands that answer for one master. */

@@ -5,10 +5,12 @@
 // Glyphs, in this order.
 
 import layers from './layers.js';
+import masters from './masters.js';
 import components from './components.js';
 import samples from './samples.js';
 import italic from './italic.js';
 import recipes from './recipes.js';
+import alternates from './alternates.js';
 import kerning from './kerning.js';
 import zones from './zones.js';
 
@@ -34,10 +36,12 @@ import zones from './zones.js';
 /** @type {Panel[]} */
 export const PANELS = [
   layers,
+  masters,
   components,
   samples,
   italic,
   recipes,
+  alternates,
   kerning,
   zones,
 ];

@@ -121,3 +121,8 @@ export function textCharacters(text) {
   }
   return out;
 }
+
+/** The Proof's text when none is typed: the glyphs in view, then every glyph of the font. */
+export function defaultProofText(font, inView) {
+  return `${textForNames(font, inView)} ${textForNames(font, Object.keys(font.glyphs))}`.trim();
+}

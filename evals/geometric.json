@@ -4858,6 +4858,97 @@
      "compatible": true
     }
    ]
+  },
+  {
+   "id": "derive-preview-slant",
+   "category": "derive",
+   "request": "Show me the Light n slanted 9 degrees, as an italic would be, without changing the master.",
+   "calls": [
+    {
+     "tool": "derive",
+     "input": {
+      "action": "preview",
+      "target": "Light",
+      "angle": 9,
+      "glyph": "n"
+     }
+    }
+   ],
+   "expect": [
+    {
+     "result": "width",
+     "equals": 560
+    },
+    {
+     "result": "nodes.0.x",
+     "equals": 80
+    },
+    {
+     "result": "nodes.2.x",
+     "equals": 181.77
+    },
+    {
+     "result": "nodes.3.x",
+     "equals": 353.65
+    },
+    {
+     "point": "n/Light/n4",
+     "x": 120,
+     "y": 390
+    },
+    {
+     "point": "n/Light/n7",
+     "x": 280,
+     "y": 465
+    }
+   ]
+  },
+  {
+   "id": "derive-italic-recipe-keeps-masters",
+   "category": "derive",
+   "request": "Add an italic of Light, slanted 9 degrees, with v's drawing in place of n's; then make it 11 degrees.",
+   "calls": [
+    {
+     "tool": "derive",
+     "input": {
+      "action": "set",
+      "target": "Light",
+      "angle": 9,
+      "swaps": [
+       "n=v"
+      ]
+     }
+    },
+    {
+     "tool": "derive",
+     "input": {
+      "action": "set",
+      "target": "Light",
+      "angle": 11
+     }
+    }
+   ],
+   "expect": [
+    {
+     "result": "recipe.angle",
+     "equals": 11
+    },
+    {
+     "result": "builds.swaps",
+     "equals": [
+      "n=v"
+     ]
+    },
+    {
+     "result": "restore",
+     "equals": "derive set m-light --angle 9 --style \"Light Italic\" --swap n=v --overlap remove --on"
+    },
+    {
+     "point": "n/Light/n4",
+     "x": 120,
+     "y": 390
+    }
+   ]
   }
  ]
 }

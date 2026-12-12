@@ -6,6 +6,7 @@ Everything you run that is not the app: the dev server, validators, the lint che
 
 | File | What it is |
 |---|---|
+| `alternates-smoke.cjs` | Alternates smoke test (the Alternates pane and the Proof's calt simulation). |
 | `bench-ink-outline.mjs` | Times the ink-outline pass: the union of every layer's paths, on 200 glyphs in 2 masters drawn as overlapping strokes (stems, bowls, arches, bars). |
 | `browser-smoke.cjs` | Browser smoke test and frame-budget check. |
 | `build-alternates-fonts.mjs` | Writes the contextual-alternates fixture fonts (test/support/alternates.js) to a folder, for scripts/make-alternates-fixture.py to shape with HarfBuzz. |
@@ -26,6 +27,7 @@ Everything you run that is not the app: the dev server, validators, the lint che
 | `make-glyphs-fixture.py` |  |
 | `make-ufo-fixture.py` | Regenerates test/fixtures/external: two UFO 3 masters and a designspace written by fontTools, with components, anchors, guidelines, a qcurve, a background layer, an axis map, an … |
 | `make-variable-fixture.py` | Writes test/fixtures/export/expected-variable.json: what fontmake's variable font of test/fixtures/export (the designspace scripts/make-export-fixture.py writes) holds, for … |
+| `masters-smoke.cjs` | Masters pane smoke test (docs/design/masters-and-axes.md). |
 | `preview-smoke.cjs` | Check a built static preview in Chromium, served from a sub-path the way GitHub Pages serves it. |
 | `problems-smoke.cjs` | Problems and diagnostics smoke test (docs/design/problems-and-diagnostics.md). |
 | `questions-smoke.cjs` | Questions and canvas threads smoke test (docs/design/screen-layout.md). |
