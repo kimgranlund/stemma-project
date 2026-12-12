@@ -347,6 +347,8 @@ test('the Masters panel scrubber spells places for interpolate and labels what i
   assert.equal(scrubText({ problem: 'path counts differ between masters' }), 'path counts differ between masters');
   // y up: the box runs from the ascender (750) down to the descender (-250), padded by 20.
   assert.equal(previewBox(font, p), '-20 -770 620 1040');
+});
+
 test('the Cuts panel model: rows for placed and free corners, explicit and inherited params, mixed values, per master', async () => {
   const { createSession } = await import('../src/agent/session.js');
   const { treatmentsModel, parseParam } = await import('../src/ui/panels/treatments.js');
