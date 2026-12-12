@@ -83,6 +83,8 @@ export function canvasSide(shared) {
     },
     /** The Proof scene's text; empty or null goes back to the glyphs in view. */
     setProofText(text) { s.proofText = typeof text === 'string' && text.length ? text : null; emit('scene'); },
+    /** What the project's own feature code holds, read when it opens: { path, definesCalt } or null with none. */
+    setFeatureCode(info) { s.featureCode = info ? { path: info.path, definesCalt: !!info.definesCalt } : null; emit('scene'); },
     /** Turn a feature the Proof simulates on or off (calt only, for now). The font is not changed. */
     setProofFeature(tag, on) {
       if (tag !== 'calt') throw new Error(`scene features: the proof simulates calt only, not ${tag}`);

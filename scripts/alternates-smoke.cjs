@@ -87,6 +87,26 @@ async function run(browser, scheme) {
   await page.click('[data-alt-delete]');
   await page.waitForTimeout(100);
   expect(/Done: Delete the contextual alternates rule/.test(await pane.innerText()), scheme, 'Delete keeps its note');
+  // Capture: the glyphs of a find become the defaults, and a suffix names their alternates.
+  await page.evaluate(async () => { await stemma.session.tools.find('o,n / all >> node'); });
+  await page.waitForTimeout(100);
+  const foundLabel = await page.innerText('[data-alt-add-found]');
+  await page.click('[data-alt-add-found]');
+  await page.click('[data-alt-by-suffix]');
+  await page.waitForTimeout(50);
+  const captured = [await page.inputValue('[data-alt-defaults]'), await page.inputValue('[data-alt-alternates]')].join(' | ');
+  expect(/Add found \(2\)/.test(foundLabel) && /^(o n|n o) \| (o\.ss01 n\.ss01|n\.ss01 o\.ss01)$/.test(captured), scheme, 'Add found takes the find, and the suffix names the alternates', `${foundLabel}: ${captured}`);
+  // features.fea with its own calt: a warning, and Set is disabled.
+  await page.fill('[data-alt-defaults]', 'o');
+  await page.fill('[data-alt-alternates]', 'o.ss01');
+  await page.evaluate(() => stemma.session.canvas.setFeatureCode({ path: 'sources/Test.ufo/features.fea', definesCalt: true }));
+  await page.waitForTimeout(50);
+  expect(/features\.fea defines calt itself/.test(await page.innerText('[data-alt-fea]')) && await page.isDisabled('[data-alt-set]'), scheme, 'a calt block in features.fea warns and disables Set');
+  await contrast(page, scheme, 'pane with the fea warning');
+  await shot('fea-warning');
+  await page.evaluate(() => stemma.session.canvas.setFeatureCode(null));
+  await page.waitForTimeout(50);
+  expect(!(await page.locator('[data-alt-fea]').count()) && !(await page.isDisabled('[data-alt-set]')), scheme, 'without it, Set is enabled again');
   if (errors.length) fail(`${scheme}: page errors: ${errors.join('; ')}`); else ok(`${scheme}: no page errors`);
   await context.close();
 }

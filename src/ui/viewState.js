@@ -31,6 +31,7 @@ const ROOTS = {
   focus: (s) => s.focus,
   proofText: (s) => s.proofText,
   proofFeatures: (s) => s.proofFeatures,
+  featureCode: (s) => s.featureCode,
   allMasters: (s) => s.allMasters,
   decisions: (s) => `${s.proposals.size}|${[...s.proposals.keys()].join(',')}|${s.exports.size}|${[...s.exports.keys()].join(',')}`,
   questions: (s) => `${s.questions?.size ?? 0}|${[...(s.questions?.values() ?? [])].map((q) => `${q.id}:${q.answered ? 1 : 0}`).join(',')}`,

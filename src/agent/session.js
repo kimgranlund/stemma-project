@@ -71,6 +71,7 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
     scene: 'letter', // what the canvas shows: one of SCENES (src/core/scenes.js)
     proofText: null, // the Proof scene's text; null means a text made from the glyphs in view
     proofFeatures: { calt: true }, // features the Proof simulates (replaced, never mutated); off shows the text unshaped
+    featureCode: null, // the project's features.fea as far as the editor needs it: { path, definesCalt }, set when a project opens
     split: null, // the scene in the split half beside the canvas (proof, grid or table), or null with no split
     focus: 'main', // which half the scene buttons change: 'main' or 'split'
     selectionInChat: true, // false after the person removes the selection chip from the composer, until the selection changes
@@ -550,7 +551,7 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
       s.glyph = glyph && font.glyphs[glyph] ? glyph : Object.keys(font.glyphs)[0];
       s.master = font.masters[0].id;
       s.selection.clear(); s.sets.clear(); s.proposals.clear(); s.exports.clear(); s.questions.clear();
-      s.undoStack = []; s.redoStack = []; s.preview = null; s.highlight = null; s.lastFind = null; s.line = null; s.proofText = null; s.proofFeatures = { calt: true }; s.selectionInChat = true;
+      s.undoStack = []; s.redoStack = []; s.preview = null; s.highlight = null; s.lastFind = null; s.line = null; s.proofText = null; s.proofFeatures = { calt: true }; s.featureCode = null; s.selectionInChat = true;
       s.allMasters = settingsOf(font).font.moveInAllMasters;
       s.log.push({ tool: 'open', font: font.familyName });
       emit('font');

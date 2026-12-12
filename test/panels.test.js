@@ -37,7 +37,7 @@ test('the Layers panel lists masters, paths, treatments and endings for the glyp
 });
 
 test('the Alternates pane checks a draft as typed: pairs, review flags, refusals, and nothing to set when it matches the rule', async () => {
-  const { draftModel, draftFromRule, parseNames } = await import('../src/ui/panels/alternates.js');
+  const { draftModel, draftFromRule, parseNames, namesFromAddresses, alternatesBySuffix } = await import('../src/ui/panels/alternates.js');
   const { baseFont, withRule } = await import('./support/alternates.js');
   const font = baseFont('T');
   assert.deepEqual(parseNames(' B, C\n/Ccedilla '), ['B', 'C', 'Ccedilla']);
@@ -57,6 +57,16 @@ test('the Alternates pane checks a draft as typed: pairs, review flags, refusals
   assert.equal(draftModel(ruled, { ...draftFromRule(ruled), mode: 'class' }).canSet, true);
   assert.equal(draftModel(ruled, { defaults: 'C B', alternates: 'C.ss01 B.ss01', mode: 'repeat' }).same, true, 'the same pairs in another order are the same rule');
   assert.equal(draftModel(ruled, { defaults: 'C B', alternates: 'B.ss01 C.ss01', mode: 'repeat' }).same, false);
+  // Capture: the glyphs of a find in the order found, once each, and alternates named by a suffix.
+  assert.deepEqual(namesFromAddresses(['C/Regular/p1/n4', 'B/Regular', 'C/Bold/p1', 'O']), ['C', 'B', 'O']);
+  assert.equal(alternatesBySuffix('B C', '.ss01'), 'B.ss01 C.ss01');
+  assert.equal(alternatesBySuffix('B C', 'alt'), 'B.alt C.alt');
+  assert.equal(alternatesBySuffix('B C', ' '), '');
+  // features.fea with its own calt stops Set and says which file.
+  const fea = draftModel(font, { defaults: 'B', alternates: 'B.ss01', mode: 'class' }, { featureCode: { path: 'sources/T.ufo/features.fea', definesCalt: true } });
+  assert.equal(fea.canSet, false);
+  assert.equal(fea.blockedBy, 'sources/T.ufo/features.fea');
+  assert.equal(draftModel(font, { defaults: 'B', alternates: 'B.ss01', mode: 'class' }, { featureCode: { path: 'x', definesCalt: false } }).canSet, true);
 });
 // ---------------------------------------------------------------- Samples and Italic (issues #86, #85)
 

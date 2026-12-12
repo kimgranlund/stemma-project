@@ -21,10 +21,11 @@
 // both take and return plain data. `download(bytes, fileName)` hands a file to
 // the person: a browser download in the page, a callback in tests.
 
-import { settingsOf } from '../core/model.js';
+import { settingsOf, defaultMasterOf } from '../core/model.js';
+import { feaDefinesCalt } from '../core/alternates.js';
 import { ensureGlyphIds } from './project.js';
 import { makeCheckpoint, planRestore, proposalRecord, proposalPath, snapshotGlyph } from './checkpoints.js';
-import { ulid } from '../formats/filePaths.js';
+import { ulid, join, dirname } from '../formats/filePaths.js';
 import { isSmart } from '../core/smart.js';
 import { exportTargets, selectTargets, resolveExportTarget, skipExportGlyphs } from '../export/sources.js';
 import { derivedTargets, normalizeDerived, shearLayers, swapLayers, derivedSummary } from '../export/derive.js';
@@ -403,6 +404,22 @@ export function createFileService({ store, session, download = () => {}, now = (
     }
     throw new Error(`derive: the actions are list, set, clear and preview, not ${action}`);
   }
+
+  // ---------------------------------------------------------------- feature code
+
+  // The default master's features.fea is kept as written and never compiled; the Alternates pane
+  // needs to know whether it defines calt itself, since export refuses that beside a Stemma rule.
+  hooks.afterOpen.push(async (out, { font, projectId: id }) => {
+    const ds = font.project?.manifest?.sources?.designspace;
+    const dir = defaultMasterOf(font)?.ufo?.dir;
+    let info = null;
+    if (id && store.readFiles && ds && dir) {
+      const path = join(dirname(ds), dir, 'features.fea');
+      const [hit] = await store.readFiles({ projectId: id, paths: [path] });
+      if (hit) info = { path, definesCalt: feaDefinesCalt(hit[1]) };
+    }
+    session.canvas.setFeatureCode(info);
+  });
 
   // ---------------------------------------------------------------- proof samples
 

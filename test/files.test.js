@@ -358,3 +358,20 @@ test('export: a proposal is refused after the font changes, and stays open when 
   assert.equal(downloads.length, 1);
   assert.ok(!session.state.exports.has(q.proposal));
 });
+
+test('opening a project reads whether its features.fea defines calt, for the Alternates pane', async () => {
+  const rootFS = createMemoryFS();
+  const a = setup({ rootFS });
+  await a.run('save');
+  assert.equal(a.session.state.featureCode, null);
+  const fea = [...rootFS.files.keys()].find((k) => /\.ufo\/fontinfo\.plist$/.test(k)).replace(/fontinfo\.plist$/, 'features.fea');
+  await rootFS.write(fea, 'feature calt {\n  sub n by o;\n} calt;\n');
+  const b = setup({ rootFS });
+  await b.run(`open ${(await b.run('projects'))[0].id}`);
+  assert.equal(b.session.state.featureCode.definesCalt, true);
+  assert.match(b.session.state.featureCode.path, /\.ufo\/features\.fea$/);
+  await rootFS.write(fea, '# feature calt { } calt;\nfeature liga { sub f i by f_i; } liga;\n');
+  const c = setup({ rootFS });
+  await c.run(`open ${(await c.run('projects'))[0].id}`);
+  assert.equal(c.session.state.featureCode.definesCalt, false, 'a commented-out block and another feature do not count');
+});

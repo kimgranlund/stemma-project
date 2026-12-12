@@ -2,6 +2,9 @@
 // what it does to a text. A Solid panel (html templates) on the panel host.
 //
 // Authoring: two ordered lists of glyph names (defaults and their alternates) and a mode.
+// Defaults can be added from the glyph in view or the last find; alternates can be named from
+// the defaults by a suffix (.ss01). Set is disabled while the project's features.fea defines
+// calt itself, since export would refuse the pair.
 // The draft is checked as it is typed (checkPairs), pairs whose names differ in base are
 // flagged for review, and Set sends one setAlternates edit, which is undone as one step; a
 // flagged pairing arrives as a proposal in Decisions instead. Until the person types, the
@@ -31,7 +34,7 @@ export function parseNames(text) {
 }
 
 /** The draft as the pane shows it: what Set would send, what stops it, and what needs review. Pure. */
-export function draftModel(font, { defaults, alternates, mode }) {
+export function draftModel(font, { defaults, alternates, mode }, { featureCode = null } = {}) {
   const d = parseNames(defaults), a = parseNames(alternates);
   const rule = caltRule(font);
   const { problems, review } = d.length || a.length ? checkPairs(font, d, a) : { problems: [], review: [] };
@@ -41,9 +44,25 @@ export function draftModel(font, { defaults, alternates, mode }) {
   const pairs = d.map((x, i) => ({ default: x, alternate: a[i] ?? null, review: review.some((r) => r.default === x) }));
   return {
     pairs, problems, review, same,
-    canSet: d.length > 0 && !problems.length && !same,
+    // calt code of the project's own beside a Stemma rule cannot both build the font: resolve it first.
+    blockedBy: featureCode?.definesCalt ? featureCode.path : null,
+    canSet: d.length > 0 && !problems.length && !same && !featureCode?.definesCalt,
     step: { op: 'setAlternates', args: { defaults: d, alternates: a, mode } },
   };
+}
+
+/** Glyph names from addresses (a find's result, n/Bold/p1/n4 or n), each once, in the order found. */
+export function namesFromAddresses(addresses) {
+  const out = [];
+  for (const a of addresses ?? []) { const name = String(a).split('/')[0]; if (name && !out.includes(name)) out.push(name); }
+  return out;
+}
+
+/** Alternates named from the defaults by a suffix: B C and .ss01 give B.ss01 C.ss01. */
+export function alternatesBySuffix(defaults, suffix) {
+  const sfx = String(suffix ?? '').trim();
+  if (!sfx) return '';
+  return parseNames(defaults).map((n) => `${n}${sfx.startsWith('.') ? sfx : `.${sfx}`}`).join(' ');
 }
 
 /** The draft the pane starts from: the rule as it stands, or empty lists. */
@@ -71,7 +90,10 @@ export default {
       const rule = createMemo(() => caltRule(ui.font()));
       const fields = createMemo(() => edits() ?? draftFromRule(ui.font()));
       const edit = (k, v) => { setEdits({ ...fields(), [k]: v }); setNote(null); };
-      const draft = createMemo(() => draftModel(ui.font(), fields()));
+      const draft = createMemo(() => draftModel(ui.font(), fields(), { featureCode: ui.featureCode() }));
+      const [suffix, setSuffix] = createSignal('.ss01');
+      const found = createMemo(() => namesFromAddresses(ui.highlight() ?? []));
+      const add = (names) => edit('defaults', [...parseNames(fields().defaults), ...names.filter((n) => !parseNames(fields().defaults).includes(n))].join(' '));
       // A setAlternates proposal already waiting: Set would file a second one.
       const waiting = createMemo(() => { ui.decisions(); return [...session.state.proposals.values()].some((p) => p.steps.some((st) => st.op === 'setAlternates')); });
       const shownNote = createMemo(() => { const n = note(); return n && n.font === ui.font() ? n.text : ''; });
@@ -100,9 +122,17 @@ export default {
           <label class="small">Defaults, in order
             <input data-alt-defaults spellcheck="false" autocomplete="off" placeholder="B C Ccedilla" value=${() => fields().defaults} onInput=${(e) => edit('defaults', e.target.value)} />
           </label>
+          <div class="actions small">
+            <button type="button" data-alt-add-view onClick=${() => add([ui.glyph()])}>${() => `Add ${ui.glyph()}`}</button>
+            <button type="button" data-alt-add-found disabled=${() => !found().length} title="The glyphs of the last find, in the order found" onClick=${() => add(found())}>${() => (found().length ? `Add found (${found().length})` : 'Add found')}</button>
+          </div>
           <label class="small">Alternates, in the same order
             <input data-alt-alternates spellcheck="false" autocomplete="off" placeholder="B.ss01 C.ss01 Ccedilla.ss01" value=${() => fields().alternates} onInput=${(e) => edit('alternates', e.target.value)} />
           </label>
+          <div class="actions small">
+            <label class="suffix">Suffix <input data-alt-suffix spellcheck="false" autocomplete="off" size="6" value=${suffix} onInput=${(e) => setSuffix(e.target.value)} /></label>
+            <button type="button" data-alt-by-suffix disabled=${() => !parseNames(fields().defaults).length || !suffix().trim()} onClick=${() => edit('alternates', alternatesBySuffix(fields().defaults, suffix()))}>Name alternates by suffix</button>
+          </div>
           <label class="small">Mode
             <select data-alt-mode onChange=${(e) => edit('mode', e.target.value)}>
               ${MODES.map((m) => tpl`<option value=${m} selected=${() => fields().mode === m}>${m === 'class' ? 'After any default in the list (class)' : 'Only after the same default (repeat)'}</option>`)}
@@ -113,6 +143,7 @@ export default {
           </ol>
           <For each=${() => draft().problems}>${(p) => tpl`<p class="warn small">${p}</p>`}</For>
           <Show when=${() => draft().review.length}><p class="small">${() => 'A pairing whose names differ goes to Decisions for review before it applies.'}</p></Show>
+          <Show when=${() => draft().blockedBy}><p class="warn small" data-alt-fea>${() => `${draft().blockedBy} defines calt itself. A font can hold one calt definition, so export refuses both: delete the calt block from that file first.`}</p></Show>
           <div class="actions">
             <button type="submit" class="primary" data-alt-set disabled=${() => !draft().canSet || waiting()}>Set rule</button>
             <button type="button" data-alt-cancel disabled=${() => !edits()} onClick=${cancel}>Cancel</button>

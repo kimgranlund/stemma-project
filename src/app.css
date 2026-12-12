@@ -346,6 +346,11 @@ svg.proof { display: block; margin: 10px 16px 24px; overflow: visible; }
 .proof-glyph.proof-alt { fill: var(--accent-text); }
 .alternates-form label { display: block; margin: 6px 0; }
 .alternates-form input, .alternates-form select, [data-alt-trace-text] { width: 100%; }
+[data-pane="alternates"] .warn { color: var(--warn); }
+.alternates-form button:disabled { color: var(--muted); cursor: not-allowed; }
+.alternates-form button.primary:disabled { background: var(--panel); border-color: var(--line); }
+.alternates-form .suffix { display: flex; gap: 6px; align-items: center; margin: 0; }
+.alternates-form .suffix input { width: 7em; }
 .alternates-pairs li[data-review] { color: var(--warn, var(--accent-text)); }
 .alternates-trace-wrap { overflow-x: auto; }
 .alternates-trace { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
