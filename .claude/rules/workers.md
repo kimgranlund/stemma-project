@@ -14,7 +14,7 @@ paths:
 
 The main thread owns the model, history and SVG and stays inside the 4 ms frame budget. Font-wide work goes to workers, which get typed-array snapshots and send back ids, numbers or L0 steps keyed by id.
 
-- **W1, blocker.** A tool that loops over many glyphs and masters sends the work to the pool when one exists, and says where it ran (`ranIn`). Use `runOverLayers` in `src/workers/jobs.js`: it splits by glyph, runs inline with no pool, and returns the font revision. Good: `find`, `apply`'s targets, `measure` over many glyphs, `check all`.
+- **W1, blocker.** A tool that loops over many glyphs and masters sends the work to the pool when one exists, and says where it ran (`ranIn`). Use `runOverLayers` in `src/workers/jobs.js`: it splits by glyph, runs inline with no pool, and returns the font revision. Good: `find`, `apply`'s targets and its dry run (`dryRunIn`; a corner component runs inline because it reads another glyph), `measure` over many glyphs, `check all`.
 - **W2, blocker.** A worker never sends back a model: results hold ids, numbers, warnings or L0 steps, never `paths`, `layers` or `glyphs`.
 - **W3, major.** A task handler is a pure function of its message, so the same code runs in a worker, in tests and inline as a fallback.
 - **W4, major.** No job or task exists without a caller in `src/`. *Check:* `unused-exports`.

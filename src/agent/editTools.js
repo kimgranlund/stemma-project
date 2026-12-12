@@ -8,7 +8,7 @@ import { runStepsOnGlyph, runStepsOnFont } from '../core/compose.js';
 import { planRecipes } from './recipes.js';
 import { parseAddress, masterById, resolveTarget, findPoint, settingsOf, layerMetrics } from '../core/model.js';
 import { checkGlyph } from '../core/checks.js';
-import { inkTargetsInPool } from '../workers/jobs.js';
+import { inkTargetsInPool, dryRunInPool } from '../workers/jobs.js';
 import { find as findSync, scopeGlyphs } from '../select/selector.js';
 import { vocab } from '../vocab/index.js';
 import { validate } from '../core/schema.js';
@@ -339,30 +339,41 @@ export function editTools(shared) {
       const steps = [];
       let count = 0, inkedAny = false;
       const masterIds = s.font.masters.map((m) => m.id);
-      for (const [gname, wanted] of byGlyph) {
-        const g = s.font.glyphs[gname];
-        const existing = masterIds.flatMap((mid) => g.layers[mid]?.treatments ?? []);
-        const taken = new Set(existing.map((t) => t.id));
-        let n = 0;
-        const nextId = () => { do n++; while (taken.has(`t${n}`)); taken.add(`t${n}`); return `t${n}`; };
-        // A target that already carries this treatment keeps its id; its params are replaced.
-        const reuse = (tg) => existing.find((t) => t.type === type && targetId(t.target) === targetId(tg))?.id;
-        let fresh = [...wanted.values()].map((tg) => ({ id: reuse(tg) ?? nextId(), type, target: tg, params: { ...params } }));
-        // Dry-run in every master; drop targets that fail anywhere, then run again
-        // so neighbours are judged without them.
-        for (let round = 0; round < 3 && fresh.length; round++) {
-          const fail = new Map();
-          for (const mid of masterIds) {
-            const layer = g.layers[mid];
-            if (!layer) continue;
-            const hyp = { ...layer, treatments: [...(layer.treatments ?? []).filter((t) => !fresh.some((f) => f.type === t.type && targetId(f.target) === targetId(t.target))), ...fresh] };
-            const r = liveLayer(hyp, treatmentEnv(s.font, mid));
-            for (const sk of r.skipped) if (fresh.some((f) => f.id === sk.id) && !fail.has(sk.id)) fail.set(sk.id, `${masterName(mid)}: ${sk.reason}`);
-          }
-          if (!fail.size) break;
-          for (const f of fresh) if (fail.has(f.id)) skipped.push({ glyph: gname, target: targetId(f.target), reason: fail.get(f.id) });
-          fresh = fresh.filter((f) => !fail.has(f.id));
+      // The treatments to try on each glyph, read from the font as it is when the dry run starts,
+      // so a rerun after an edit (whileCurrent) sees the ids that edit used. A target that already
+      // carries this treatment keeps its id; its params are replaced.
+      const freshFor = () => {
+        const out = {};
+        for (const [gname, wanted] of byGlyph) {
+          const g = s.font.glyphs[gname];
+          if (!g) continue;
+          const existing = masterIds.flatMap((mid) => g.layers[mid]?.treatments ?? []);
+          const taken = new Set(existing.map((t) => t.id));
+          let n = 0;
+          const nextId = () => { do n++; while (taken.has(`t${n}`)); taken.add(`t${n}`); return `t${n}`; };
+          const reuse = (tg) => existing.find((t) => t.type === type && targetId(t.target) === targetId(tg))?.id;
+          out[gname] = [...wanted.values()].map((tg) => ({ id: reuse(tg) ?? nextId(), type, target: tg, params: { ...params } }));
         }
+        return out;
+      };
+      // Dry-run in every master, in the worker pool (W1); targets that fail anywhere are dropped
+      // and the rest run again, so neighbours are judged without them. A corner component, new or
+      // already on the glyph, reads its profile glyph, which a worker does not hold: those run inline.
+      let freshByGlyph = {}, inline = false;
+      const dry = await whileCurrent(() => {
+        freshByGlyph = freshFor();
+        inline = type === 'cornerComponent' || Object.keys(freshByGlyph).some((g) => Object.values(s.font.glyphs[g].layers).some((l) => l.treatments?.some((t) => t.type === 'cornerComponent')));
+        return dryRunInPool(s.pool, s.font, freshByGlyph, { inline });
+      }, 'apply');
+      const failsOf = new Map(dry.results.map((r) => [r.glyph, r.fails]));
+      const dryRanIn = s.pool && !inline ? 'workers' : 'main thread';
+      for (const gname of byGlyph.keys()) {
+        // A glyph deleted while the targets were found has no dry run and gets no steps.
+        if (!freshByGlyph[gname] || !failsOf.has(gname)) continue;
+        const fails = failsOf.get(gname);
+        for (const [id, mid, reason] of fails) skipped.push({ glyph: gname, target: targetId(freshByGlyph[gname].find((f) => f.id === id).target), reason: `${masterName(mid)}: ${reason}` });
+        const dropped = new Set(fails.map(([id]) => id));
+        const fresh = freshByGlyph[gname].filter((f) => !dropped.has(f.id));
         if (!fresh.length) continue;
         count += fresh.length;
         if (fresh.some((f) => f.target.junction)) inkedAny = true;
@@ -387,8 +398,9 @@ export function editTools(shared) {
           : profile ? {} : { nodesPerTrap: { notch: 2, round: 2, slot: 3 }[effective.shape] ?? 2 }),
         skipped: skipped.slice(0, 20),
         skippedCount: skipped.length,
-        // Where the selector's targets were found (W1); ids and endings need no search.
+        // Where the selector's targets were found and where the dry run ran (W1).
         ...(collected.ranIn ? { ranIn: collected.ranIn } : {}),
+        dryRunIn: dryRanIn,
       };
       if (!steps.length) {
         s.log.push({ tool: 'apply', treatment: type, placed: 0, skipped: skipped.length });
