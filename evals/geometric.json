@@ -2941,6 +2941,21 @@
    ]
   },
   {
+   "id": "project-export-stale-refused",
+   "category": "project",
+   "request": "Propose a Light export, move a point in n, then accept the export.",
+   "calls": [
+    "export ttf --only Light",
+    "edit nudge ids=n2 dx=25 dy=0",
+    "accept $p1"
+   ],
+   "expect": [
+    {
+     "error": "stale: the outlines changed"
+    }
+   ]
+  },
+  {
    "id": "project-export-variable-proposes",
    "category": "project",
    "request": "Make a variable font from all the masters.",

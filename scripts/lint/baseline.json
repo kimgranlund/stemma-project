@@ -83,7 +83,7 @@
     "src/pathops/js/boolean.js": 1,
     "src/select/selector.js": 13,
     "src/store/checkpoints.js": 1,
-    "src/store/files.js": 8,
+    "src/store/files.js": 7,
     "src/store/glyphs/glyphs2.js": 8,
     "src/store/store.js": 4,
     "src/store/storeWorker.js": 1,

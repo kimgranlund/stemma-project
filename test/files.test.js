@@ -286,3 +286,75 @@ test('a reopened proposal says when its glyph changed since; one that no longer 
   await b.files.save();
   assert.equal([...rootFS.files.keys()].filter((x) => x.includes('/proposals/')).length, 2, 'the broken one stays on disk');
 });
+
+// #57: an export proposal builds exactly what was reviewed, or nothing.
+const weightOf = (bytes) => {
+  const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const n = v.getUint16(4);
+  for (let i = 0; i < n; i++) {
+    const r = 12 + i * 16;
+    if (String.fromCharCode(...bytes.subarray(r, r + 4)) === 'OS/2') return v.getUint16(v.getUint32(r + 8) + 4);
+  }
+  return null;
+};
+const boldInstance = (stylename, extra = '') => `<instance stylename="${stylename}"${extra}><location><dimension name="wght" xvalue="400"/></location></instance>`;
+
+test('export: a style name two fonts share is refused with their ids, and either can be chosen by id', async () => {
+  const { session, run, downloads } = setup();
+  session.font.designspace = { extra: [`<instances>${boldInstance('Bold')}</instances>`] };
+  await assert.rejects(run('export ttf --only Bold'), (e) => /"Bold" names 2 fonts: m-bold \(master Bold, wght 700\); instance:Bold \(instance Bold, wght 400\)/.test(e.message));
+  await assert.rejects(run('export ttf --only bold --propose'), /names 2 fonts/);
+  // Every font at once: the master and the instance would both be StemmaTest-Bold.ttf.
+  const all = await run('export ttf');
+  await assert.rejects(run(`accept ${all.proposal}`), /m-bold and instance:Bold would both be written as StemmaTest-Bold\.ttf/);
+  assert.equal(downloads.length, 0, 'nothing is downloaded');
+  assert.ok(session.state.exports.has(all.proposal), 'the proposal stays open after a refused build');
+  for (const [id, weight] of [['m-bold', 700], ['instance:Bold', 400]]) {
+    const p = await run(`export ttf --only ${id}`);
+    assert.deepEqual(p.fonts, ['Bold']);
+    await run(`accept ${p.proposal}`);
+    assert.equal(weightOf(downloads.at(-1).bytes), weight, `${id} is the font built`);
+  }
+});
+
+test('export: distinct names build every font, and the zip holds exactly the planned files', async () => {
+  const { session, run, downloads } = setup();
+  session.font.designspace = { extra: [`<instances>${boldInstance('Book')}</instances>`] };
+  const p = await run('export ttf');
+  assert.deepEqual(p.fonts, ['Light', 'Bold', 'Book']);
+  const a = await run(`accept ${p.proposal}`);
+  const tree = await unzipTree(downloads[0].bytes);
+  assert.deepEqual([...tree.keys()].map((n) => n.split('/').pop()).sort(), [...a.fonts].sort());
+  const weights = Object.fromEntries([...tree].map(([n, b]) => [n.split('/').pop(), weightOf(b)]));
+  assert.equal(weights['StemmaTest-Bold.ttf'], 700);
+  assert.equal(weights['StemmaTest-Book.ttf'], 400);
+});
+
+test('export: names that differ only in case clash', async () => {
+  const { session, run } = setup();
+  session.font.designspace = { extra: [`<instances>${boldInstance('Book', ' postscriptfontname="StemmaTest-BOLD"')}</instances>`] };
+  const p = await run('export otf');
+  await assert.rejects(run(`accept ${p.proposal}`), /m-bold and instance:Book would both be written as StemmaTest-Bold\.otf/);
+});
+
+test('export: a proposal is refused after the font changes, and stays open when the write fails', async () => {
+  const { session, run, downloads } = setup();
+  const p = await run('export ttf --only Light');
+  session.tools.edit([{ op: 'nudge', args: { ids: ['n/Light/p1/n2'], dx: 25, dy: 0 } }], { why: 'Move n2' });
+  await assert.rejects(run(`accept ${p.proposal}`), /stale: the outlines changed since it was proposed/);
+  assert.equal(downloads.length, 0, 'nothing written');
+  assert.ok(session.state.exports.has(p.proposal));
+  assert.equal(session.font.glyphs.n.layers['m-light'].paths[0].points.find((pt) => pt.id === 'n2').x > 0, true, 'the edit stays');
+  await run(`reject ${p.proposal}`);
+  // A fresh proposal; the first write fails, the proposal stays, and one retry writes once.
+  const q = await run('export ttf --only Light');
+  let fail = true;
+  const realDownload = downloads.push.bind(downloads);
+  downloads.push = (x) => { if (fail) { fail = false; throw new Error('disk full'); } return realDownload(x); };
+  await assert.rejects(run(`accept ${q.proposal}`), /disk full/);
+  assert.ok(session.state.exports.has(q.proposal), 'kept for a retry');
+  const r = await run(`accept ${q.proposal}`);
+  assert.equal(r.exported, 'StemmaTest-Light.ttf', 'a unique Light request is one unzipped file');
+  assert.equal(downloads.length, 1);
+  assert.ok(!session.state.exports.has(q.proposal));
+});
