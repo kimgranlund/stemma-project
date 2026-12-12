@@ -60,6 +60,8 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
     line: null, // glyph names in the edit view's text line; null means the glyph in view and its neighbours in font order
     scene: 'letter', // what the canvas shows: one of SCENES (src/canvas/scenes.js)
     proofText: null, // the Proof scene's text; null means a text made from the glyphs in view
+    split: null, // the scene in the split half beside the canvas (proof, grid or table), or null with no split
+    focus: 'main', // which half the scene buttons change: 'main' or 'split'
     selectionInChat: true, // false after the person removes the selection chip from the composer, until the selection changes
     allMasters: settingsOf(font).font.moveInAllMasters, // opt-in mode: canvas gestures edit every master at once
     // Words the vocabulary did not know, with the request each came from. Kept in .stemma/vocab/unknown.json.
@@ -1042,12 +1044,37 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
     setSelectionInChat(on) { s.selectionInChat = !!on; emit('chat-context'); },
     /** The edit view's text line (glyph names); null goes back to the glyph in view and its neighbours. */
     setLine(names) { s.line = Array.isArray(names) && names.length ? [...names] : null; emit('glyph'); },
-    /** The scene the canvas shows (src/canvas/scenes.js): letter, line, masters, proof, grid or table. */
+    /**
+     * The scene of the focused half (src/canvas/scenes.js): letter, line, masters, proof, grid or table.
+     * The split half shows only proof, grid or table; the editing scenes stay in the main half.
+     */
     setScene(id) {
       const sc = sceneById(id);
       if (!sc) throw new Error(`Unknown scene "${id}". Scenes: ${SCENES.map((x) => x.id).join(', ')}.`);
+      if (s.split && s.focus === 'split') {
+        if (sc.canvas) throw new Error(`The split half shows proof, grid or table; ${sc.label} edits, so it goes in the main half (click it first).`);
+        if (s.split !== sc.id) { s.split = sc.id; emit('scene'); }
+        return sc.id;
+      }
       if (s.scene !== sc.id) { s.scene = sc.id; emit('scene'); }
       return sc.id;
+    },
+    /** Split the canvas: id is the split half's scene (proof, grid or table); null or false closes the split. */
+    setSplit(id) {
+      if (id == null || id === false) {
+        if (s.split) { s.split = null; s.focus = 'main'; emit('scene'); }
+        return null;
+      }
+      const sc = sceneById(id);
+      if (!sc || sc.canvas) throw new Error(`The split half shows proof, grid or table, not "${id}".`);
+      s.split = sc.id; emit('scene');
+      return sc.id;
+    },
+    /** Which half the scene buttons change: 'main' or 'split'. */
+    setFocus(half) {
+      const h = half === 'split' && s.split ? 'split' : 'main';
+      if (s.focus !== h) { s.focus = h; emit('scene'); }
+      return h;
     },
     /** The Proof scene's text; empty or null goes back to the glyphs in view. */
     setProofText(text) { s.proofText = typeof text === 'string' && text.length ? text : null; emit('scene'); },

@@ -22,20 +22,28 @@ export function mountScenes({ session, root = document, storage = globalThis.loc
   const $ = (id) => root.getElementById(id);
   const saved = readScenes(storage);
   const buttons = $('scenes');
-  const view = $('scene-view');
   const lineBar = $('line-bar');
   const lineInput = $('line-text');
+  const splitButton = $('split-toggle');
+  const area = $('scene-area');
   let lineText = saved.lineText;
   let shown = null;
-  let contentKey = '';
-  let fontRef = null;
+  let shownSplit = undefined;
+  // Two places a view can show: over the stage in the main half, and in the split half.
+  const panes = { main: { el: $('scene-view'), key: '', font: null }, split: { el: $('split-view'), key: '', font: null } };
 
   buttons.innerHTML = SCENES.map((s) => `<button type="button" data-scene="${s.id}" aria-pressed="false" title="${esc(s.title)}">${esc(s.label)}</button>`).join('');
   for (const b of buttons.querySelectorAll('[data-scene]')) b.onclick = () => session.canvas.setScene(b.dataset.scene);
+  splitButton.onclick = () => session.canvas.setSplit(session.state.split ? null : 'proof');
+  // A press anywhere in a half focuses it: the scene buttons then change that half.
+  $('canvas-wrap').addEventListener('pointerdown', () => session.canvas.setFocus('main'), true);
+  $('split-half').addEventListener('pointerdown', () => session.canvas.setFocus('split'), true);
+  $('split-half').addEventListener('focusin', () => session.canvas.setFocus('split'));
 
   // The saved scene and texts come back before the first draw.
   if (saved.proofText) session.canvas.setProofText(saved.proofText);
   if (saved.scene !== 'letter') session.canvas.setScene(saved.scene);
+  if (saved.split) { session.canvas.setSplit(saved.split); session.canvas.setFocus(saved.focus); }
 
   // ------------------------------------------------------------ the Line scene's text
   lineBar.addEventListener('submit', (e) => e.preventDefault());
@@ -51,39 +59,65 @@ export function mountScenes({ session, root = document, storage = globalThis.loc
     save();
   });
 
-  function save() { writeScenes(storage, { scene: session.state.scene, proofText: session.state.proofText, lineText }); }
+  function save() { const s = session.state; writeScenes(storage, { scene: s.scene, proofText: s.proofText, lineText, split: s.split, focus: s.focus }); }
 
   /** Show the parts the current scene needs. Cheap when nothing changed. */
   function update() {
-    const sc = sceneById(session.state.scene);
-    for (const b of buttons.querySelectorAll('[data-scene]')) b.setAttribute('aria-pressed', String(b.dataset.scene === sc.id));
+    const s = session.state;
+    const sc = sceneById(s.scene);
+    const inSplit = Boolean(s.split) && s.focus === 'split';
+    // The buttons show the focused half's scene. In the split half the editing scenes are off: they belong to the main half.
+    const pressed = inSplit ? s.split : sc.id;
+    for (const b of buttons.querySelectorAll('[data-scene]')) {
+      b.setAttribute('aria-pressed', String(b.dataset.scene === pressed));
+      const off = inSplit && sceneById(b.dataset.scene).canvas;
+      b.disabled = off;
+      b.title = off ? `${sceneById(b.dataset.scene).label} edits, so it shows in the main half: click the main half first` : sceneById(b.dataset.scene).title;
+    }
+    buttons.setAttribute('aria-label', s.split ? `Scene of the ${inSplit ? 'split' : 'main'} half` : 'Scene');
+    splitButton.setAttribute('aria-pressed', String(Boolean(s.split)));
+    area.classList.toggle('split', Boolean(s.split));
+    area.dataset.focus = s.split ? s.focus : '';
     const changed = shown !== sc.id;
     if (changed) {
       shown = sc.id;
       root.getElementById('canvas-wrap').dataset.scene = sc.id;
-      view.hidden = sc.canvas;
+      panes.main.el.hidden = sc.canvas;
       lineBar.hidden = sc.id !== 'line';
       if (sc.id === 'line' && root.activeElement !== lineInput) lineInput.value = lineText ?? textForNames(session.font, session.glyphsInView());
-      contentKey = '';
-      save();
+      panes.main.key = '';
     }
+    const splitChanged = shownSplit !== s.split;
+    if (splitChanged) {
+      shownSplit = s.split;
+      $('split-half').hidden = !s.split;
+      $('split-half').dataset.scene = s.split ?? '';
+      $('split-label').textContent = s.split ? sceneById(s.split).label : '';
+      panes.split.key = '';
+    }
+    save();
     render();
-    if (changed) onShow(sc.id);
+    if (changed || splitChanged) onShow(sc.id, { splitChanged });
   }
 
   /** Draw Proof, Grid or Table when one shows. Only the pressed cell changes when just the glyph does. */
   function render() {
-    const sc = session.state.scene;
-    if (sceneById(sc).canvas) return;
     const s = session.state;
+    if (!sceneById(s.scene).canvas) renderPane(panes.main, s.scene);
+    if (s.split) renderPane(panes.split, s.split);
+  }
+
+  function renderPane(pane, sc) {
+    const s = session.state;
+    const view = pane.el;
     const r = view.getBoundingClientRect();
-    if (fontRef !== session.font) { fontRef = session.font; contentKey = ''; } // every edit makes a new font object
+    if (pane.font !== session.font) { pane.font = session.font; pane.key = ''; } // every edit makes a new font object
     const key = `${sc}|${s.master}|${sc === 'proof' ? `${s.proofText}|${s.glyph}|${Math.round(r.width)}x${Math.round(r.height)}` : ''}`;
-    if (key !== contentKey) {
-      contentKey = key;
-      if (sc === 'proof') renderProof(r.width, r.height);
-      if (sc === 'grid') renderGrid();
-      if (sc === 'table') renderTable();
+    if (key !== pane.key) {
+      pane.key = key;
+      if (sc === 'proof') renderProof(view, r.width, r.height);
+      if (sc === 'grid') renderGrid(view);
+      if (sc === 'table') renderTable(view);
     }
     for (const el of view.querySelectorAll('[data-glyph][aria-pressed], tr[data-glyph]')) {
       const on = el.dataset.glyph === s.glyph;
@@ -99,7 +133,7 @@ export function mountScenes({ session, root = document, storage = globalThis.loc
     return `${textForNames(session.font, session.glyphsInView())} ${textForNames(session.font, all)}`.trim();
   }
 
-  function renderProof(w, h) {
+  function renderProof(view, w, h) {
     const font = session.font;
     const text = proofText();
     const runs = textToGlyphs(font, text, cmapOf(font));
@@ -156,7 +190,7 @@ export function mountScenes({ session, root = document, storage = globalThis.loc
   }
 
   // ------------------------------------------------------------ Grid
-  function renderGrid() {
+  function renderGrid(view) {
     const s = session.state;
     const m = masterById(session.font, s.master);
     view.innerHTML = `<div class="scene-grid" role="list" aria-label="Glyphs in ${esc(m.name)}">${Object.entries(session.font.glyphs).map(([name, g]) => {
@@ -169,7 +203,7 @@ export function mountScenes({ session, root = document, storage = globalThis.loc
   }
 
   // ------------------------------------------------------------ Table
-  function renderTable() {
+  function renderTable(view) {
     const masters = session.font.masters;
     const rows = tableRows(session.font);
     const head = `<tr><th scope="col">Glyph</th><th scope="col">Unicode</th><th scope="col">Width ${masters.map((m) => esc(m.name)).join(' / ')}</th><th scope="col">Nodes</th><th scope="col">Compatible</th><th scope="col">Components</th><th scope="col">Live treatments</th></tr>`;
@@ -197,6 +231,11 @@ export function mountScenes({ session, root = document, storage = globalThis.loc
   }
   function open(name) {
     session.canvas.setGlyph(name);
+    // From the split half, the glyph opens in the main half, which keeps its editing scene if it has one.
+    if (session.state.split && session.state.focus === 'split') {
+      session.canvas.setFocus('main');
+      if (sceneById(session.state.scene).canvas) return;
+    }
     session.canvas.setScene('letter');
   }
 

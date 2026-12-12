@@ -43,6 +43,16 @@ Text maps to glyphs by code point first, then by the name for that character (`s
 
 Letter, Line and Masters each keep their own zoom and pan while the glyph and master stay the same; otherwise a scene fits on arrival. Proof, Grid and Table redraw only when the font, master or text changes; changing glyph only moves the highlight.
 
+## Split
+
+**Split** in the header (after the scene buttons) opens a second half beside the canvas: the main half takes 55% of the width and the split half 45%, with a 1 px line between them. The split half opens on Proof. Pressing in a half, or tabbing into it, focuses it; while split, the focused half has a 2 px accent edge and the scene buttons change that half (round 3's "s3-focus"). A label at the split half's foot names its scene.
+
+The split half shows Proof, Grid or Table. Letter, Line and Masters edit on the one stage, so they stay in the main half: with the split half focused, their buttons are off and say so. A double-click (or Enter) on a glyph in the split half opens it in the main half, keeping the main half's editing scene if it has one, and focuses the main half. Opening or closing the split fits the main half's scene to its new width.
+
+The split is session state too (`session.state.split`, `session.state.focus`), set with `scene split proof|grid|table`, `scene split off` and `scene focus main|split`; with the split half focused, `scene NAME` changes that half. The split and the focused half are kept in `stemma.scenes.v1`.
+
+Measured in Chromium at 1280 × 800 with both panes at their start widths: halves of 347 and 285 px with the rail open. Round 3 flagged a letter half under 400 px; close the rail or narrow a pane to give it room.
+
 ## Decision cards
 
 A decision is anything that waits for the person: a proposal (an edit over the review threshold, an operation in `agent.alwaysPropose` such as overlap removal or export, or an edit made with `--propose`) or an export. In the chat:
@@ -59,7 +69,6 @@ While another tab shows, new chat lines put a dot on the Chat tab, because the c
 
 These are in the spec and come in later pull requests:
 
-- **Split.** Two scenes side by side at 55% and 45%, the focused half with a 2 px accent edge.
 - **⌘K.** A small "Go, do or ask" button that opens one field for going to a glyph, running a command or asking the agent.
 - **Canvas threads.** A decision tied to one place opens as a thread pinned beside it, with 3 or 4 variants as a strip of close-ups, its own comment field and "Use B". Tagging a thread from the main chat with `/`.
 - **Agent annotations.** Numbered labels pinned to points the agent asks about.
@@ -93,3 +102,5 @@ These are in the spec and come in later pull requests:
 - **2026-12-11.** Scenes (Letter, Line, Masters, Proof, Grid, Table) are built as header buttons over one canvas. The scene lives in the session and has a command (`scene`), so the CLI and a replayed transcript can switch it. The agent's context does not report the scene yet; that is agent-facing and needs its own eval case.
 - **2026-12-11.** Each scene keeps its own zoom, but the selection stays one selection across scenes. The spec said each scene remembers its selection; one shared selection keeps "these" in a message meaning what is selected now, whichever scene shows it. Revisit with split view, where two scenes are visible at once.
 - **2026-12-11.** In Line and Masters the glyph being edited is an outline and the rest are drawn in full ink, so the editable one stands out; Letter keeps its neighbours as ghosts.
+- **2026-12-12.** Split is built as round 3's focus rule: the scene buttons change the half you last pressed in, marked with a 2 px accent edge. The split half shows only Proof, Grid or Table, because Letter, Line and Masters share the one editing stage; two editing stages at once (say Letter beside Masters) would need a second stage, view and select tool, and is left for when it is asked for.
+- **2026-12-12.** The selection stays one selection with a split, as decided for scenes: both halves show the same glyph and its selection.

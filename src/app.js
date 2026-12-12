@@ -445,8 +445,10 @@ const sceneViews = new Map();
 let lastScene = session.state.scene;
 scenes = mountScenes({
   session,
-  onShow(id) {
+  onShow(id, { splitChanged = false } = {}) {
     const s = session.state;
+    // Opening or closing the split changes the canvas's width: fit the scene to its new box.
+    if (splitChanged && id === lastScene) { if (sceneById(id).canvas) requestAnimationFrame(fit); return; }
     sceneViews.set(lastScene, { zoom: view.zoom, tx: view.tx, ty: view.ty, glyph: s.glyph, master: s.master });
     lastScene = id;
     const kept = sceneViews.get(id);
@@ -457,7 +459,9 @@ scenes = mountScenes({
 });
 scenes.update();
 // The canvas follows its own box: a pane resize or a window resize redraws it.
-new ResizeObserver(() => { requestRender(); scenes?.render(); }).observe($('canvas-wrap'));
+const resized = new ResizeObserver(() => { requestRender(); scenes?.render(); });
+resized.observe($('canvas-wrap'));
+resized.observe($('split-half'));
 
 session.subscribe((why) => {
   if (why === 'glyph' || why === 'master') fillPickers();
@@ -534,7 +538,7 @@ function reportInputs(chatMode) {
     log: s.log,
     app: { name: 'Stemma prototype', version: '0.1.0', page: location.origin + location.pathname },
     env: { browser: `${browser || 'unknown browser'}, ${os}`, theme: dark ? 'dark' : 'light', window: `${innerWidth}×${innerHeight}`, workers: pool?.size ?? 0, gateway: chatMode ?? $('chat').querySelector('[data-chat-mode]')?.textContent ?? 'unknown' },
-    context: { project: session.font.familyName ?? '', scene: sceneById(s.scene)?.label ?? s.scene, glyph: s.glyph, master: masterById(session.font, s.master)?.name ?? s.master },
+    context: { project: session.font.familyName ?? '', scene: `${sceneById(s.scene)?.label ?? s.scene}${s.split ? ` + ${sceneById(s.split)?.label} (split, ${s.focus} half focused)` : ''}`, glyph: s.glyph, master: masterById(session.font, s.master)?.name ?? s.master },
   };
 }
 
