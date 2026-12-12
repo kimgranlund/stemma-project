@@ -8,12 +8,13 @@ The model and the machinery every other folder builds on: plain-data font model,
 |---|---|
 | `checks.js` | Checks are rules that return warnings. |
 | `compose.js` | Operations compose. |
-| `designspace.js` | The designspace as a place to stand: its axes, its named instances, and any glyph blended at any location from the masters. |
 | `geometry.js` | Pure Bezier and vector math. |
 | `html.js` | Text placed into HTML or SVG markup. |
 | `ids.js` | Stable ids for glyphs, and the lookups between a glyph's id and its name. |
+| `interpolate.js` | A glyph blended at any designspace location from its masters, and read-only reports of it for scrubbing and comparing instances. |
 | `model.js` | The font model is plain data: JSON-shaped objects with no classes, methods or DOM references, so any part of it can be structured-cloned to a worker. |
 | `registry.js` | The operation registry. |
+| `scenes.js` | Scenes: what the canvas shows (docs/design/screen-layout.md). |
 | `schema.js` | A small JSON Schema subset validator, enough for operation arguments. |
 | `smart.js` | Live smart components: a part glyph with axes, smart layers at locations on them, and placements (components) with values. |
 | `stroke.js` | Stroke expansion: a skeleton (an open or closed path of lines and cubics) expanded to an outline of a given width, with caps and joins. |
@@ -21,6 +22,5 @@ The model and the machinery every other folder builds on: plain-data font model,
 | `text.js` | Text to glyphs, for the Line and Proof scenes (docs/design/screen-layout.md). |
 | `unicode.js` | Unicode helpers for creating glyphs: a character's glyph name, category and case. |
 | `variation.js` | Interpolation between masters at normalised locations: a port of fontTools' varLib.models (fontTools 4.69.1, MIT License, checked 11 December 2026): supportScalar, VariationModel … |
-| `xml.js` | A small XML reader and writer for the UFO and designspace files (in core so the designspace reader in core/designspace.js can use it). |
 
 <!-- end of generated part -->

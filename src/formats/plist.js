@@ -7,7 +7,7 @@
 // whole number read from <real> becomes { $real: 3 }, so all three survive a
 // round trip and a structured clone to a worker.
 
-import { parseXML, elements, textOf, escapeText } from '../core/xml.js';
+import { parseXML, elements, textOf, escapeText } from './xml.js';
 
 const HEADER = '<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n';
 

@@ -1,8 +1,8 @@
 // The model's tool list, built from the session's tools and the operation
 // registry, and the dispatcher that runs a model tool call against a session.
 //
-// The model sees the same tools the CLI spells (context, metrics, interpolate, find, inspect, measure, anatomy, draw,
-// edit, apply, check, commit, history, describe, project, skill, writeSkill, ask). Each tool here declares:
+// The model sees the same tools the CLI spells (context, metrics, find, inspect, measure, anatomy, draw,
+// edit, apply, check, commit, history, describe, project, skill, writeSkill, ask, interpolate). Each tool here declares:
 //   - its Messages API definition (name, description, input_schema),
 //   - its effect (read-only, edits, changes the font), stated in the description,
 //   - run(session, input): the call into session.tools,
@@ -13,7 +13,7 @@
 // tool list it sends upstream, and the page imports it to run the calls.
 
 import { validate } from '../core/schema.js';
-import { EXPORT_FORMATS } from '../store/files.js';
+import { EXPORT_FORMATS } from '../export/formats.js';
 
 const MAX_RESULT_CHARS = 16000;
 
@@ -50,23 +50,6 @@ function specs(registry) {
       },
       run: (s, i) => s.tools.metrics(i.glyphs, i.master ? { master: i.master } : {}),
       cli: (i) => `metrics${i.glyphs?.length ? ` ${i.glyphs.join(',')}` : ''}${i.master ? ` --master ${quote(i.master)}` : ''}`,
-    },
-    {
-      name: 'interpolate',
-      effect: 'read-only',
-      description: 'A glyph at places in the designspace, as an instance or the variable font draws it there, without changing anything: scrub to any axis location, or compare a glyph across the named instances. Per place: the masters it draws from and their weights, advance width, bounds, and each closed contour\'s area and direction with areaRatio (its area over the smallest master area; near 0 means the contour collapses there although every master draws it, listed in collapsed). Use it for "What does the n look like at weight 550?" or "Compare the o across the instances". Locations are user coordinates (the numbers a designer sees, such as wght 400) unless design is true.',
-      input_schema: {
-        type: 'object',
-        properties: {
-          glyph: str('A glyph name; the glyph in view by default.'),
-          at: strList('Places: master or instance names, axis values such as "wght=550" or "wght=550,wdth=90", or ["instances"] for every named instance. Default: every master and instance.'),
-          design: { type: 'boolean', description: 'Axis values are design coordinates (as master locations are stored), not user coordinates.' },
-          outline: { type: 'boolean', description: 'Also return each place\'s outline as SVG path data.' },
-        },
-        additionalProperties: false,
-      },
-      run: (s, i) => s.tools.interpolate(i.glyph, { at: i.at?.length === 1 ? i.at[0] : i.at?.length ? i.at : undefined, design: !!i.design, outline: !!i.outline }),
-      cli: (i) => `interpolate ${quote(i.glyph ?? '')}${(i.at ?? []).map((x) => ` ${quote(x)}`).join('')}${i.design ? ' --design' : ''}${i.outline ? ' --outline' : ''}`.replace('interpolate  ', 'interpolate ').trimEnd(),
     },
     {
       name: 'find',
@@ -337,6 +320,23 @@ function specs(registry) {
       },
       run: (s, i) => s.tools.ask(i),
       cli: (i) => `ask ${JSON.stringify(i)}`,
+    },
+    {
+      name: 'interpolate',
+      effect: 'read-only',
+      description: 'A glyph at places in the designspace, as an instance or the variable font draws it there, without changing anything: scrub to any axis location, or compare a glyph across the named instances. Per place: the masters it draws from and their weights, advance width, bounds, and each closed contour\'s area and direction with areaRatio (its area over the smallest master area; near 0 means the contour collapses there although every master draws it, listed in collapsed). Use it for "What does the n look like at weight 550?" or "Compare the o across the instances". Locations are user coordinates (the numbers a designer sees, such as wght 400) unless design is true.',
+      input_schema: {
+        type: 'object',
+        properties: {
+          glyph: str('A glyph name; the glyph in view by default.'),
+          at: strList('Places: master or instance names, axis values such as "wght=550" or "wght=550,wdth=90", or ["instances"] for every named instance. Default: every master and instance.'),
+          design: { type: 'boolean', description: 'Axis values are design coordinates (as master locations are stored), not user coordinates.' },
+          outline: { type: 'boolean', description: 'Also return each place\'s outline as SVG path data.' },
+        },
+        additionalProperties: false,
+      },
+      run: (s, i) => s.tools.interpolate(i.glyph, { at: i.at?.length === 1 ? i.at[0] : i.at?.length ? i.at : undefined, design: !!i.design, outline: !!i.outline }),
+      cli: (i) => `interpolate ${quote(i.glyph ?? '')}${(i.at ?? []).map((x) => ` ${quote(x)}`).join('')}${i.design ? ' --design' : ''}${i.outline ? ' --outline' : ''}`.replace('interpolate  ', 'interpolate ').trimEnd(),
     },
   ];
 }

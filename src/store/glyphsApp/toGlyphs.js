@@ -12,10 +12,10 @@
 // and fontinfo keys with no Glyphs field. The summary lists them.
 
 import { write } from './openstep.js';
-import { parsePlist } from '../plist.js';
-import { parseXML, elements } from '../../core/xml.js';
-import { toText, join } from '../paths.js';
-import { defaultMasterOf } from '../../core/designspace.js';
+import { parsePlist } from '../../formats/plist.js';
+import { parseXML, elements } from '../../formats/xml.js';
+import { toText, join } from '../../formats/filePaths.js';
+import { defaultMasterOf } from '../../core/model.js';
 import { liveLayer, treatmentEnv } from '../../treatments/index.js';
 
 const r5 = (v) => Math.round(v * 1e5) / 1e5;

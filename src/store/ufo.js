@@ -11,12 +11,16 @@
 // fontinfo and lib hold the keys Stemma does not model; layers holds the
 // non-default UFO layers (backgrounds), whose folders are kept as they are.
 
-import { parseXML, elements, firstElement, sourceOf, attrString, formatNumber } from '../core/xml.js';
-import { parsePlist, writePlist, num } from './plist.js';
+import { parseXML, elements, firstElement, sourceOf, attrString, formatNumber } from '../formats/xml.js';
+import { parsePlist, writePlist, num } from '../formats/plist.js';
 import { readGlif, writeGlif, glyphFileName } from './glif.js';
-import { join, dirname, basename, safeName, toText } from './paths.js';
+import { join, dirname, basename, safeName, toText } from '../formats/filePaths.js';
+import { mapToDesign } from '../formats/designspace.js';
+
+// The agent reads axes, instances and places through the store, which owns the designspace.
+export { designAxes, readInstances, resolveLocation, mapToUser } from '../formats/designspace.js';
 import { guessCategory } from '../core/unicode.js';
-import { defaultMasterOf, mapToDesign } from '../core/designspace.js';
+import { defaultMasterOf } from '../core/model.js';
 
 export const MASTER_ID_KEY = 'com.stemma.masterId';
 /** UFO layer names that hold smart layers: com.stemma.smart.1, .2 ... */
@@ -257,6 +261,7 @@ function reportIncompatibleLayers(font, report) {
     if (odd.length) report.problems.push({ glyph: g.name, problem: `node ids differ between masters (${[sigs[0][0], ...odd].join(', ')})`, fix: 'Edits that run in every master will not line up until the masters are made compatible.' });
   }
 }
+
 
 const pick = (o, keys) => Object.fromEntries(keys.filter((k) => o[k] != null).map((k) => [k, o[k]]));
 const sortKeys = (o) => Object.fromEntries(Object.keys(o).sort().map((k) => [k, o[k]]));

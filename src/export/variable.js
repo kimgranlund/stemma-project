@@ -15,6 +15,7 @@
 // MVAR (vertical metrics) and GDEF + GPOS (kerning).
 
 import { exportTargets, resolveExportTarget, skipExportGlyphs, skippedTreatments } from './sources.js';
+import { designAxes, mapToUser } from '../formats/designspace.js';
 import { flatPaths, directionFlips, reversed, segmentList, compositeOK } from './outlines.js';
 import { curvesToQuadratic } from './cu2qu.js';
 import { designModel, normalizeValue } from '../core/variation.js';
@@ -22,7 +23,7 @@ import { resolveInfo, postscriptName, notdefLayer } from './compile.js';
 import { makeHead, makeHhea, makeHmtx, makeMaxp, makeOS2, makeCmap, makeName, makePost, makeGlyfLoca, makeGPOS, otRound } from './tables.js';
 import { makeFvar, makeAvar, makeSTAT, makeGvar, makeHvar, makeMvar, makeVarStore, makeGdefVarStore } from './vartables.js';
 import { writeSfnt } from './sfnt.js';
-import { defaultMasterOf, designAxes, mapToUser } from '../core/designspace.js';
+import { defaultMasterOf } from '../core/model.js';
 
 /** The axis <map> pairs, [user, design], sorted by user value. */
 function axisMap(axis) {

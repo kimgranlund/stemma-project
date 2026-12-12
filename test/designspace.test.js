@@ -5,9 +5,10 @@ import { join } from 'node:path';
 import { createSampleFont } from '../src/data/sampleFont.js';
 import { createSession } from '../src/agent/session.js';
 import { runCommand } from '../src/agent/cli.js';
-import { createModelTools } from '../src/agent/modelTools.js';
+import { createModelTools } from '../src/tools/modelTools.js';
 import { registry } from '../src/ops/index.js';
-import { designAxes, readInstances, resolveLocation, glyphAt, glyphAtPlaces, mapToDesign, mapToUser } from '../src/core/designspace.js';
+import { designAxes, readInstances, resolveLocation, mapToDesign, mapToUser } from '../src/formats/designspace.js';
+import { glyphAt, glyphAtPlaces } from '../src/core/interpolate.js';
 import { handleTask } from '../src/workers/tasks.js';
 import { latestOnly } from '../src/workers/jobs.js';
 import { createWorkerPool } from '../src/workers/pool.js';
@@ -49,7 +50,7 @@ test('designspace: axes, instances and places read in user and design coordinate
 
 test('designspace: a glyph at a location is the weighted blend of its masters, with the first master\'s ids', () => {
   const font = scrubFont();
-  const half = glyphAt(font, 'n', { wght: 100 }); // design 100: halfway between 20 and 180
+  const half = glyphAt(font, 'n', { wght: 100 }, { axes: designAxes(font) }); // design 100: halfway between 20 and 180
   assert.deepEqual(half.weights, { Light: 0.5, Bold: 0.5 });
   const [L, B] = ['m-light', 'm-bold'].map((m) => font.glyphs.n.layers[m]);
   half.layer.paths.forEach((p, i) => p.points.forEach((pt, j) => {
@@ -77,7 +78,7 @@ test('designspace: the location query draws instances as export does (fixture de
   assert.ok(inst, 'the fixture has an instance');
   const built = resolveExportTarget(font, inst, { tree, srcDir: 'src' });
   const name = Object.keys(built.layers).find((g) => built.layers[g].paths.length);
-  const [report] = glyphAtPlaces(font, name, [resolveLocation(font, inst.styleName)]);
+  const [report] = glyphAtPlaces(font, name, [resolveLocation(font, inst.styleName)], { axes: designAxes(font) });
   assert.deepEqual(report.layer.paths, built.layers[name].paths);
 });
 
@@ -97,7 +98,7 @@ function shiftedRectangles() {
 test('designspace: a contour that collapses between masters shows areaRatio near 0', () => {
   const font = shiftedRectangles();
   const places = ['Light', 'Regular', 'wght=500', 'Bold'].map((p) => resolveLocation(font, p));
-  const reports = glyphAtPlaces(font, 'box', places);
+  const reports = glyphAtPlaces(font, 'box', places, { axes: designAxes(font) });
   assert.deepEqual(reports.map((r) => r.contours[0].direction), ['counterclockwise', 'counterclockwise', 'undefined', 'counterclockwise']);
   near(reports[2].contours[0].areaRatio, 0, 'collapsed halfway');
   near(reports[0].contours[0].areaRatio, 1, 'whole at a master');

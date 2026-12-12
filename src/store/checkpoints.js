@@ -15,8 +15,8 @@
 // that its glyph changed since (accept then rebases by stable id).
 
 import { writeGlif, readGlif } from './glif.js';
-import { defaultMasterOf } from '../core/designspace.js';
-import { sha256Hex, ulid } from './paths.js';
+import { defaultMasterOf } from '../core/model.js';
+import { sha256Hex, ulid } from '../formats/filePaths.js';
 import { guessCategory } from '../core/unicode.js';
 
 export const objectPath = (hash) => `objects/${hash.slice(0, 2)}/${hash.slice(2)}.glif`;

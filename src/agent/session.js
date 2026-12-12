@@ -31,17 +31,18 @@ import { layerToSVG, layerToD } from '../core/svgpath.js';
 import { vocab } from '../vocab/index.js';
 import { createWordQueue } from '../vocab/queue.js';
 import { findInPool, glyphAtInPool } from '../workers/jobs.js';
-import { designAxes, readInstances, resolveLocation, glyphAtPlaces, mapToUser } from '../core/designspace.js';
+import { designAxes, readInstances, resolveLocation, mapToUser } from '../store/ufo.js';
+import { glyphAtPlaces } from '../core/interpolate.js';
 import { drawOutSmart } from '../core/smart.js';
 import { validate } from '../core/schema.js';
 import { inkOutline } from '../pathops/index.js';
 import { treatments, liveLayer, treatmentEnv, treatmentDefaults, targetId } from '../treatments/index.js';
 import { compileSkeleton, SKELETONS, SKELETON_FORMAT } from '../draw/index.js';
-import { createModelTools } from './modelTools.js';
+import { createModelTools } from '../tools/modelTools.js';
 import { createResultSets } from './resultSets.js';
 import { ensureGlyphIds, glyphIdOf, glyphNameOf } from '../core/ids.js';
 import { glyphNameFor, codePointForName } from '../core/unicode.js';
-import { SCENES, sceneById } from '../canvas/scenes.js';
+import { SCENES, sceneById } from '../core/scenes.js';
 import { skillsFor, skillText, checkWrittenSkill, textHash, lineChanges, lineDiff, LIMITS as SKILL_LIMITS, ALWAYS_ALLOWED } from '../skills/index.js';
 
 export function createSession({ font, pool = null, glyph, master, unknownWords = null, skills = [] } = {}) {
@@ -62,7 +63,7 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
     preview: null, // { glyph: name, data: glyph } while a drag is in progress
     lastFind: null, // { handle, glyphIds, count } of the last find, while its highlight shows
     line: null, // glyph names in the edit view's text line; null means the glyph in view and its neighbours in font order
-    scene: 'letter', // what the canvas shows: one of SCENES (src/canvas/scenes.js)
+    scene: 'letter', // what the canvas shows: one of SCENES (src/core/scenes.js)
     proofText: null, // the Proof scene's text; null means a text made from the glyphs in view
     split: null, // the scene in the split half beside the canvas (proof, grid or table), or null with no split
     focus: 'main', // which half the scene buttons change: 'main' or 'split'
@@ -1252,7 +1253,7 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
     /** The edit view's text line (glyph names); null goes back to the glyph in view and its neighbours. */
     setLine(names) { s.line = Array.isArray(names) && names.length ? [...names] : null; emit('glyph'); },
     /**
-     * The scene of the focused half (src/canvas/scenes.js): letter, line, masters, proof, grid or table.
+     * The scene of the focused half (src/core/scenes.js): letter, line, masters, proof, grid or table.
      * The split half shows only proof, grid or table; the editing scenes stay in the main half.
      */
     setScene(id) {

@@ -6,7 +6,7 @@ import { selectInLayer } from '../select/selector.js';
 import { measureLayer } from '../measure/index.js';
 import { checkLayer } from '../core/checks.js';
 import { inkOutline } from '../pathops/index.js';
-import { glyphAtPlaces } from '../core/designspace.js';
+import { glyphAtPlaces } from '../core/interpolate.js';
 
 export function handleTask(task) {
   switch (task.type) {

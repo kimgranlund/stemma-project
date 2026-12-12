@@ -6,7 +6,7 @@
 import { createChat, httpTransport } from './chat.js';
 import { createChatSettings, mountPickers, modelLabel, effortLabel } from './chatSettings.js';
 import { runCommand } from './cli.js';
-import { isCommand } from './commands.js';
+import { isCommand } from '../tools/commands.js';
 import { renderInto } from './markdown.js';
 
 // Tool lines longer than this show their start only, until clicked.

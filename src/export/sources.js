@@ -5,13 +5,16 @@
 //   exportTargets(font)                 -> [{ kind, id, familyName, styleName, location, userLocation, ... }]
 //   resolveExportTarget(font, target, tree, srcDir) -> { layers: { [glyph]: layer }, metrics, info, kerning: Map('L R' -> value), problems }
 //
-// Axes, instances and blending live in src/core/designspace.js, so the canvas,
-// the agent and the workers read locations the way export builds them.
+// Axes and instances are read by src/formats/designspace.js and glyphs are
+// blended by src/core/interpolate.js, so the agent and the workers draw a
+// location the way export builds it.
 
-import { parseXML, firstElement } from '../core/xml.js';
-import { parsePlist, num } from '../store/plist.js';
-import { join, toText } from '../store/paths.js';
-import { defaultMasterOf, designAxes, readInstances, mapToUser, glyphAt, mastersAt } from '../core/designspace.js';
+import { parseXML, firstElement } from '../formats/xml.js';
+import { parsePlist, num } from '../formats/plist.js';
+import { join, toText } from '../formats/filePaths.js';
+import { defaultMasterOf } from '../core/model.js';
+import { designAxes, readInstances, mapToUser } from '../formats/designspace.js';
+import { glyphAt, mastersAt } from '../core/interpolate.js';
 import { liveLayer, treatmentEnv } from '../treatments/index.js';
 import { drawOutSmart } from '../core/smart.js';
 import { pathArea } from '../core/model.js';
