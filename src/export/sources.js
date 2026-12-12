@@ -5,74 +5,26 @@
 //   exportTargets(font)                 -> [{ kind, id, familyName, styleName, location, userLocation, ... }]
 //   resolveExportTarget(font, target, tree, srcDir) -> { layers: { [glyph]: layer }, metrics, info, kerning: Map('L R' -> value), problems }
 //
-// Instances follow the designspace format 5 spec (fontTools designspaceLib,
-// https://fonttools.readthedocs.io/en/latest/designspaceLib/xml.html, read 11
-// December 2026): a <dimension> xvalue is a design coordinate, a uservalue is a
-// user coordinate mapped to design through the axis <map> elements, and an axis'
-// minimum, default and maximum are user coordinates. Master locations in the
-// model are design coordinates (src/store/ufo.js).
+// Axes and instances are read by src/formats/designspace.js and glyphs are
+// blended by src/core/interpolate.js, so the agent and the workers draw a
+// location the way export builds it.
 
-import { parseXML, elements, firstElement } from '../formats/xml.js';
+import { parseXML, firstElement } from '../formats/xml.js';
 import { parsePlist, num } from '../formats/plist.js';
 import { join, toText } from '../formats/filePaths.js';
 import { defaultMasterOf } from '../core/model.js';
-import { mapToDesign, instancesOf } from '../formats/designspace.js';
-import { designToUser, instanceLocation } from '../core/designspace.js';
+import { designAxes, readInstances, mapToUser } from '../formats/designspace.js';
+import { glyphAt, mastersAt } from '../core/interpolate.js';
 import { liveLayer, treatmentEnv } from '../treatments/index.js';
 import { drawOutSmart } from '../core/smart.js';
-import { designModel } from '../core/variation.js';
 import { pathArea } from '../core/model.js';
+import { flattenKerning } from '../core/kerning.js';
 
-/** Design-space value -> user-space value, inverting the axis map (piecewise linear). */
-export const mapToUser = designToUser;
-
-/** Axes in design coordinates: [{ tag, name, min, default, max, inner }]. */
-export function exportAxes(font) {
-  const def = defaultMasterOf(font);
-  const ds = font.designspace?.axes ?? [];
-  const tags = [...new Set([...ds.map((a) => a.tag), ...font.masters.flatMap((m) => Object.keys(m.location ?? {}))])];
-  return tags.map((tag) => {
-    const a = ds.find((x) => x.tag === tag);
-    const vals = font.masters.map((m) => m.location?.[tag]).filter((v) => v != null);
-    if (a) {
-      const lo = mapToDesign(a, a.minimum), hi = mapToDesign(a, a.maximum);
-      return { tag, name: a.name, inner: a.inner, min: Math.min(lo, ...vals), max: Math.max(hi, ...vals), default: def.location?.[tag] ?? mapToDesign(a, a.default) };
-    }
-    return { tag, name: tag, inner: '', min: Math.min(...vals), max: Math.max(...vals), default: def.location?.[tag] ?? vals[0] };
-  });
-}
-
-/**
- * The designspace's instances, from the records src/store/ufo.js reads (each coordinate in the
- * space it was written in, or following a linked master). An instance Stemma keeps only as
- * written (a location label, a yvalue) is reported and not exported.
- */
-export function readInstances(font, axes = exportAxes(font)) {
-  const out = [];
-  const problems = [];
-  for (const inst of instancesOf(font, axes)) {
-    const styleName = inst.styleName ?? inst.name ?? 'Instance';
-    if (inst.unsupported) { problems.push(`Instance ${styleName} uses ${inst.unsupported}, which Stemma does not read yet, so it is not exported.`); continue; }
-    const at = instanceLocation(font, inst, axes.map((a) => ({ ...a, minimum: a.min, maximum: a.max, default: mapToUser(a, a.default) })));
-    const loc = Object.fromEntries(axes.map((a) => [a.tag, at[a.tag] ?? a.default]));
-    const attrs = inst.attrs ?? {};
-    // Two instances with one style name still get ids of their own, so either can be chosen.
-    let id = `instance:${styleName}`;
-    for (let k = 2; out.some((t) => t.id === id); k++) id = `instance:${styleName}:${k}`;
-    out.push({
-      kind: 'instance', id, instanceId: inst.id, name: inst.name ?? null,
-      familyName: inst.familyName ?? font.familyName, styleName,
-      styleMapFamilyName: attrs.stylemapfamilyname, styleMapStyleName: attrs.stylemapstylename,
-      postscriptFontName: attrs.postscriptfontname,
-      location: loc, userLocation: Object.fromEntries(axes.map((a) => [a.tag, mapToUser(a, loc[a.tag])])),
-    });
-  }
-  return { instances: out, problems };
-}
+export { flattenKerning };
 
 /** Every font an export can build: the masters, then the instances. */
 export function exportTargets(font) {
-  const axes = exportAxes(font);
+  const axes = designAxes(font);
   const masters = font.masters.map((m) => ({
     kind: 'master', id: m.id, familyName: font.familyName, styleName: m.name,
     styleMapFamilyName: m.ufo?.fontinfo?.styleMapFamilyName, styleMapStyleName: m.ufo?.fontinfo?.styleMapStyleName,
@@ -86,44 +38,34 @@ export function exportTargets(font) {
 
 // ---------------------------------------------------------------- kerning
 
-/** One master's kerning, flattened to glyph pairs by the UFO 3 lookup rules. */
-export function flattenKerning(kerning, groups) {
-  const side = (key, first) => {
-    const prefix = first ? 'public.kern1.' : 'public.kern2.';
-    if (key.startsWith(prefix)) return { glyphs: groups[key] ?? [], group: true };
-    if (key.startsWith('public.kern')) return { glyphs: [], group: true }; // a group on the wrong side
-    return { glyphs: [key], group: false };
-  };
-  // glyph-glyph beats glyph-group beats group-glyph beats group-group (UFO 3 kerning.plist, "Kerning Pair Types").
-  const out = new Map(), rank = new Map();
-  for (const [l, row] of Object.entries(kerning ?? {})) {
-    const L = side(l, true);
-    for (const [r, v] of Object.entries(row ?? {})) {
-      const R = side(r, false);
-      const pr = (L.group ? 0 : 2) + (R.group ? 0 : 1);
-      for (const a of L.glyphs) for (const b of R.glyphs) {
-        const k = `${a} ${b}`;
-        if ((rank.get(k) ?? -1) >= pr) continue;
-        rank.set(k, pr);
-        out.set(k, num(v));
-      }
-    }
-  }
-  return out;
-}
-
+/** One master's kerning as glyph pairs: from the model when the master holds it, else from its UFO on disk. */
 function masterKerning(m, tree, srcDir) {
+  if (m.kerning || m.groups) return flattenKerning(m.kerning ?? {}, m.groups ?? {});
   if (!tree || !m.ufo?.dir) return new Map();
   const read = (f) => { const t = toText(tree.get(join(srcDir, m.ufo.dir, f))); return t ? parsePlist(t) : null; };
   return flattenKerning(read('kerning.plist') ?? {}, read('groups.plist') ?? {});
 }
 
+/** The default master's features.fea as text, or null when there is none (or no tree to read it from). */
+export function featuresText(font, tree, srcDir = '') {
+  const def = defaultMasterOf(font);
+  if (!tree || !def?.ufo?.dir) return null;
+  return toText(tree.get(join(srcDir, def.ufo.dir, 'features.fea'))) ?? null;
+}
+
 /**
  * Glyphs left out of binaries: public.skipExportGlyphs from the designspace
  * <lib>, as fontmake reads it when it builds from a designspace, else from the
- * default master's UFO lib.
+ * default master's UFO lib. Profile glyphs of corner components are always left out.
  */
 export function skipExportGlyphs(font) {
+  // A corner component's profile glyph is a drawing tool, not a letter: it is never exported.
+  const profiles = new Set(Object.values(font.glyphs ?? {}).flatMap((g) => Object.values(g.layers).flatMap((l) => (l.treatments ?? []).filter((t) => t.type === 'cornerComponent').map((t) => t.params?.source))));
+  const names = Object.values(font.glyphs ?? {}).filter((g) => profiles.has(g.id) || profiles.has(g.name)).map((g) => g.name);
+  return new Set([...listedSkips(font), ...names]);
+}
+
+function listedSkips(font) {
   for (const xml of font.designspace?.extra ?? []) {
     if (!/^\s*<lib[\s>]/.test(xml)) continue;
     const dict = firstElement(parseXML(xml), 'dict');
@@ -191,40 +133,11 @@ function collapsedContours(sources, blended, weights, hints, glyph) {
   return reasons;
 }
 
-/** Interpolate layers that share their structure; null and a reason when they do not. */
-function blendLayers(layers, weights, glyph, hints = null) {
-  const [first] = layers;
-  for (const l of layers.slice(1)) {
-    if (l.paths.length !== first.paths.length) return { reason: 'path counts differ between masters' };
-    for (let i = 0; i < l.paths.length; i++) {
-      const a = first.paths[i], b = l.paths[i];
-      if (a.closed !== b.closed || a.points.length !== b.points.length) return { reason: `path ${i + 1} differs between masters` };
-      for (let j = 0; j < a.points.length; j++) if (a.points[j].kind !== b.points[j].kind) return { reason: `path ${i + 1} has a node in one master where another has a handle` };
-    }
-    const ca = first.components ?? [], cb = l.components ?? [];
-    if (ca.length !== cb.length || ca.some((c, i) => c.base !== cb[i].base)) return { reason: 'components differ between masters' };
-  }
-  const mix = (get) => layers.reduce((s, l, k) => s + weights[k] * get(l), 0);
-  const layer = {
-    glyph, masterId: 'export', width: mix((l) => l.width),
-    paths: first.paths.map((p, i) => ({
-      id: p.id, closed: p.closed,
-      points: p.points.map((pt, j) => ({ ...pt, x: mix((l) => l.paths[i].points[j].x), y: mix((l) => l.paths[i].points[j].y) })),
-    })),
-    ...(first.components?.length ? {
-      components: first.components.map((c, i) => ({ ...c, transform: c.transform.map((_, t) => mix((l) => l.components[i].transform[t])) })),
-    } : {}),
-  };
-  const collapsed = collapsedContours(layers, layer, weights, hints, glyph);
-  if (collapsed.length) return { reason: collapsed.join('; '), collapse: true };
-  return { layer };
-}
-
 /**
  * The layers, metrics, info and kerning of one target. Layers carry no
  * treatments (they are drawn in) and masterId 'export'.
  */
-export function resolveExportTarget(font, target, { tree = null, srcDir = '', axes = exportAxes(font) } = {}) {
+export function resolveExportTarget(font, target, { tree = null, srcDir = '', axes = designAxes(font) } = {}) {
   const problems = [];
   const def = defaultMasterOf(font);
   if (target.kind === 'master') {
@@ -238,16 +151,15 @@ export function resolveExportTarget(font, target, { tree = null, srcDir = '', ax
     return { layers, metrics: { ...m.metrics }, info, kerning: masterKerning(m, tree, srcDir), problems, skipped };
   }
 
-  const model = designModel(font.masters.map((m) => m.location ?? {}), axes);
-  const all = model.weights(target.location);
-  const used = font.masters.map((m, i) => ({ m, w: all[i] })).filter(({ w }) => Math.abs(w) > 1e-12);
+  const used = mastersAt(font, target.location, axes);
   const weights = used.map((u) => u.w);
   const layers = {}, skipped = [], hints = [];
-  for (const [name, g] of Object.entries(font.glyphs)) {
-    const src = used.map(({ m }) => g.layers[m.id]);
-    if (src.some((l) => !l)) { problems.push({ glyph: name, problem: 'missing in a master this instance needs' }); continue; }
-    const r = blendLayers(used.map(({ m }, k) => drawn(font, src[k], m.id, skipped, name)), weights, name, hints);
-    if (r.reason) problems.push({ glyph: name, problem: r.reason, ...(r.collapse ? { collapse: true } : {}) });
+  for (const name of Object.keys(font.glyphs)) {
+    const sources = [];
+    const r = glyphAt(font, name, target.location, { axes, used, draw: (l, mid) => { const d = drawn(font, l, mid, skipped, name); sources.push(d); return d; } });
+    if (r.problem) { problems.push({ glyph: name, problem: r.problem }); continue; }
+    const collapsed = collapsedContours(sources, r.layer, weights, hints, name);
+    if (collapsed.length) problems.push({ glyph: name, problem: collapsed.join('; '), collapse: true });
     else layers[name] = r.layer;
   }
   const metrics = {};
@@ -281,7 +193,7 @@ function describeTarget(t) {
  * keeps the masters only.
  */
 export function selectTargets(targets, { only = null, masters = false } = {}) {
-  if (!only) return masters ? targets.filter((t) => t.kind === 'master') : targets;
+  if (!only) return masters ? targets.filter((t) => t.kind === 'master' || t.source?.kind === 'master') : targets;
   const byId = targets.filter((t) => t.id === String(only));
   if (byId.length) return byId;
   const byName = targets.filter((t) => t.styleName.toLowerCase() === String(only).toLowerCase());

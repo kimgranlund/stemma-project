@@ -13,6 +13,8 @@
 // Axes and instances are editable records (src/core/designspace.js); their ids live in the
 // designspace <lib> under com.stemma.designspace. An instance nobody edited is written back
 // byte for byte; <instances> keeps its place among the other top-level elements.
+//   master.groups        groups.plist as read (kerning groups and any others); absent when the UFO has none
+//   master.kerning       kerning.plist as read, values as numbers; absent when the UFO has none
 // fontinfo and lib hold the keys Stemma does not model; layers holds the
 // non-default UFO layers (backgrounds), whose folders are kept as they are.
 
@@ -21,6 +23,9 @@ import { parsePlist, writePlist, num } from '../formats/plist.js';
 import { readGlif, writeGlif, glyphFileName } from './glif.js';
 import { join, dirname, basename, safeName, toText } from '../formats/filePaths.js';
 import { mapToDesign } from '../formats/designspace.js';
+
+// The agent reads axes, instances and places through the store, which owns the designspace.
+export { designAxes, readInstances, resolveLocation, mapToUser } from '../formats/designspace.js';
 import { guessCategory } from '../core/unicode.js';
 import { defaultMasterOf } from '../core/model.js';
 import { userToDesign, axesOf, DESIGNSPACE_LIB_KEY } from '../core/designspace.js';
@@ -68,6 +73,9 @@ export function writeSources(font, dir) {
     files.set(join(ufo, 'fontinfo.plist'), writePlist(sortKeys(info)));
     const lib = { ...(m.ufo?.lib ?? {}), 'public.glyphOrder': order, [MASTER_ID_KEY]: m.id };
     files.set(join(ufo, 'lib.plist'), writePlist(sortKeys(lib)));
+    // Kerning lives on the master (src/core/kerning.js); a master that never had any writes no file.
+    if (m.groups) files.set(join(ufo, 'groups.plist'), writePlist(sortKeys(m.groups)));
+    if (m.kerning) files.set(join(ufo, 'kerning.plist'), writePlist(sortKeys(Object.fromEntries(Object.entries(m.kerning).map(([l, row]) => [l, sortKeys(row)])))));
     // Smart layers of part glyphs (src/core/smart.js): the k-th smart layer of every glyph in UFO layer com.stemma.smart.k.
     const smartCount = Math.max(0, ...order.map((n) => font.glyphs[n].smartLayers?.[m.id]?.length ?? 0));
     const smartLayers = Array.from({ length: smartCount }, (_, i) => [`${SMART_LAYER}${i + 1}`, `glyphs.${SMART_LAYER}${i + 1}`]);
@@ -281,6 +289,8 @@ export function readSources(tree, designspacePath) {
     const master = {
       id, name: s.styleName ?? styleName ?? s.name ?? id, location: s.location, metrics, ...(zones ? { zones } : {}),
       ufo: { dir: s.filename, fontinfo: infoRest, lib: libRest, layers: r.layers, contents: r.contents, ...(s.extra.length ? { sourceExtra: s.extra } : {}) },
+      ...(r.groups ? { groups: r.groups } : {}),
+      ...(r.kerning ? { kerning: r.kerning } : {}),
     };
     font.masters.push(master);
     perMaster.push({ master, order: order ?? [], glyphs: r.glyphs, smart: r.smart });
@@ -342,7 +352,11 @@ function readUFO(tree, ufo, report) {
     report.assignedIds += g.assignedIds;
     glyphs.set(name, g);
   }
-  return { info, lib, layers, contents, glyphs, smart };
+  // Kerning groups and pairs (groups.plist also holds any other groups, kept as they are).
+  const groups = plist('groups.plist', undefined);
+  const rawKerning = plist('kerning.plist', undefined);
+  const kerning = rawKerning && Object.fromEntries(Object.entries(rawKerning).map(([l, row]) => [l, Object.fromEntries(Object.entries(row ?? {}).map(([r, v]) => [r, num(v)]))]));
+  return { info, lib, layers, contents, glyphs, smart, groups, kerning };
 }
 
 /** Compatible masters must carry the same path and point ids in the same order. */

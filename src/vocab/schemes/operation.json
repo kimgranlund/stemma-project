@@ -548,6 +548,24 @@
       ]
     },
     {
+      "id": "setTreatmentParams",
+      "prefLabel": "set treatment params",
+      "definition": "Change some params of a live treatment and keep the rest. Set merges into its overrides; clear removes overrides so those params follow the font defaults again.",
+      "namespace": "treatment",
+      "effects": {
+        "structural": false,
+        "readOnly": false,
+        "destructive": false,
+        "idempotent": true
+      },
+      "masters": "all",
+      "altLabel": [
+        "tune treatment",
+        "adjust cut",
+        "patch treatment"
+      ]
+    },
+    {
       "id": "bakeTreatments",
       "prefLabel": "bake treatments",
       "definition": "Turn live treatments into ordinary nodes. Baking a junction treatment removes overlap first.",
@@ -827,6 +845,24 @@
       "masters": "local",
       "altLabel": [
         "component transform"
+      ]
+    },
+    {
+      "id": "setComponentBinding",
+      "prefLabel": "set component binding",
+      "definition": "Set how a component follows its sources, in every master: live (moves with the anchors it attaches by, and the base's width when it took it), manual (stays where it is now and keeps the link), or none (an ordinary placement).",
+      "namespace": "component",
+      "effects": {
+        "structural": false,
+        "readOnly": false,
+        "destructive": false,
+        "idempotent": true
+      },
+      "masters": "all",
+      "altLabel": [
+        "pin a component",
+        "make a component live",
+        "automatic alignment"
       ]
     },
     {
@@ -1120,6 +1156,116 @@
         "add missing anchors",
         "set anchors"
       ]
+    },
+    {
+      "id": "setAlternates",
+      "prefLabel": "set alternates",
+      "altLabel": [
+        "set contextual alternates",
+        "contextual alternates",
+        "calt rule"
+      ],
+      "definition": "Set the font's contextual alternates (calt) rule: ordered default glyphs, each taking the alternate at the same place in the second list when the glyph before it, as already shaped, is a default (class mode) or the same default (repeat mode). Replaces the rule there was.",
+      "namespace": "alternates",
+      "effects": {
+        "structural": false,
+        "readOnly": false,
+        "destructive": false,
+        "idempotent": false
+      },
+      "masters": "all"
+    },
+    {
+      "id": "deleteAlternates",
+      "prefLabel": "delete alternates",
+      "altLabel": [
+        "delete contextual alternates",
+        "remove the calt rule"
+      ],
+      "definition": "Delete the contextual alternates (calt) rule from every glyph. The alternate glyphs stay in the font.",
+      "namespace": "alternates",
+      "effects": {
+        "structural": false,
+        "readOnly": false,
+        "destructive": true,
+        "idempotent": false
+      },
+      "masters": "all"
+    },
+    {
+      "id": "setKerningPair",
+      "prefLabel": "set kerning pair",
+      "altLabel": [
+        "kern a pair",
+        "set kerning",
+        "add a kerning exception",
+        "set a kerning exception"
+      ],
+      "definition": "Set a kerning value for a pair of glyphs or kerning groups in a master. An exact glyph pair is an exception that beats group values; an explicit 0 suppresses what the pair would inherit.",
+      "namespace": "kerning",
+      "effects": {
+        "structural": false,
+        "readOnly": false,
+        "destructive": false,
+        "idempotent": true
+      },
+      "masters": "local"
+    },
+    {
+      "id": "deleteKerningPair",
+      "prefLabel": "delete kerning pair",
+      "altLabel": [
+        "remove a kerning exception",
+        "delete kerning exception",
+        "unkern a pair"
+      ],
+      "definition": "Delete a kerning record; the pair falls back to the value it inherits from its kerning groups.",
+      "namespace": "kerning",
+      "effects": {
+        "structural": false,
+        "readOnly": false,
+        "destructive": true,
+        "idempotent": true
+      },
+      "masters": "local"
+    },
+    {
+      "id": "setKerningGroup",
+      "prefLabel": "set kerning group",
+      "altLabel": [
+        "move to a kerning group",
+        "change kerning group",
+        "set left group",
+        "set right group"
+      ],
+      "definition": "Put glyphs in a kerning group on one side, in every master: the right group is used when the glyph comes first in a pair, the left group when it comes second.",
+      "namespace": "kerning",
+      "effects": {
+        "structural": false,
+        "readOnly": false,
+        "destructive": false,
+        "idempotent": true
+      },
+      "masters": "all"
+    },
+    {
+      "id": "setMetricsKey",
+      "prefLabel": "set metrics key",
+      "altLabel": [
+        "link spacing",
+        "set spacing link",
+        "link a sidebearing",
+        "metrics key"
+      ],
+      "definition": "Link a sidebearing to another glyph's sidebearing (times a factor plus an offset) or to a fixed value, shared by every master or for one master. The sidebearing follows when the links are refreshed.",
+      "namespace": "metrics",
+      "effects": {
+        "structural": false,
+        "readOnly": false,
+        "destructive": false,
+        "idempotent": true
+      },
+      "masters": "all"
     },
     {
       "id": "addMaster",

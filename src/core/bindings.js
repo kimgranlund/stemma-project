@@ -1,0 +1,118 @@
+// Live anchor bindings on component placements (issue #81).
+//
+// A placement may carry bind: { mode: 'live' | 'manual', anchor?, width? }.
+//   anchor: 'top'   the placed glyph's incoming anchor _top is put on the
+//                   nearest earlier placement's outgoing top, in the host's
+//                   coordinates, so a stack (U, then dieresis, then acute)
+//                   follows every anchor it is built from. Above and below
+//                   marks chain separately because they use different names.
+//   width: true     the host's advance width is the placed glyph's.
+// Only translation is resolved: a placement that scales, skews or mirrors is
+// reported and left where it is. 'manual' keeps the link but freezes the
+// offset; a placement without bind is never moved (old placements stay as they
+// were placed). The resolved offset is written into the transform, so other
+// readers of the UFO see the same positions.
+
+import { componentUsers } from './model.js';
+
+const IDENTITY = [1, 0, 0, 1];
+const isTranslation = (t) => IDENTITY.every((v, i) => t[i] === v);
+
+/** A layer's anchors by name; with two of one name, the name maps to null (ambiguous). */
+export function anchorMap(layer) {
+  const m = new Map();
+  for (const a of layer?.anchors ?? []) m.set(a.name, m.has(a.name) ? null : a);
+  return m;
+}
+
+/**
+ * Resolve one layer's live placements against the font. Returns
+ * { layer (a new object when something moved, else the same one), problems: [{ id, base, reason }] }.
+ */
+export function resolveLayerBindings(layer, font) {
+  const comps = layer.components ?? [];
+  if (!comps.some((c) => c.bind?.mode === 'live')) return { layer, problems: [] };
+  const problems = [];
+  const placed = []; // [{ id, anchors: Map name -> [x, y] in host coordinates }]
+  let width = layer.width;
+  let changed = false;
+  const next = comps.map((c) => {
+    const base = font.glyphs[c.base]?.layers[layer.masterId];
+    let comp = c;
+    if (c.bind?.mode === 'live' && base) {
+      if (c.bind.width && base.width !== width) { width = base.width; changed = true; }
+      const name = c.bind.anchor;
+      if (name) {
+        const incoming = anchorMap(base).get('_' + name);
+        let target;
+        for (let k = placed.length - 1; k >= 0 && target === undefined; k--) if (placed[k].anchors.has(name)) target = placed[k].anchors.get(name);
+        if (!isTranslation(c.transform)) problems.push({ id: c.id, base: c.base, reason: `${c.base} is scaled or skewed; only a moved placement can follow an anchor` });
+        else if (incoming === undefined) problems.push({ id: c.id, base: c.base, reason: `${c.base} has no _${name} anchor` });
+        else if (incoming === null) problems.push({ id: c.id, base: c.base, reason: `${c.base} has two _${name} anchors` });
+        else if (target === undefined) problems.push({ id: c.id, base: c.base, reason: `nothing placed before ${c.base} has a ${name} anchor` });
+        else if (target === null) problems.push({ id: c.id, base: c.base, reason: `the placement under ${c.base} has two ${name} anchors` });
+        else {
+          const dx = target[0] - incoming.x, dy = target[1] - incoming.y;
+          if (dx !== c.transform[4] || dy !== c.transform[5]) { comp = { ...c, transform: [...c.transform.slice(0, 4), dx, dy] }; changed = true; }
+        }
+      }
+    } else if (c.bind?.mode === 'live' && !base) problems.push({ id: c.id, base: c.base, reason: `${c.base} has no layer in this master` });
+    const t = comp.transform;
+    const anchors = new Map();
+    for (const [n, a] of anchorMap(base)) {
+      if (n.startsWith('_')) continue;
+      anchors.set(n, a && [t[0] * a.x + t[2] * a.y + t[4], t[1] * a.x + t[3] * a.y + t[5]]);
+    }
+    placed.push({ id: comp.id, anchors });
+    return comp;
+  });
+  if (!changed) return { layer, problems };
+  return { layer: { ...layer, components: next, width }, problems };
+}
+
+/**
+ * Re-resolve every glyph with live placements that `names` (the glyphs an
+ * edit changed) can reach, through any depth of components, users after the
+ * glyphs they use. Returns { font, changed: [names], problems: [{ glyph, master, ... }] }.
+ */
+export function resolveBindings(font, names) {
+  const todo = new Set();
+  const visit = (n) => { for (const u of componentUsers(font, n)) if (!todo.has(u)) { todo.add(u); visit(u); } };
+  for (const n of names) { if (font.glyphs[n]) todo.add(n); visit(n); }
+  // Users after what they use: order by depth of the component tree.
+  const depth = new Map();
+  const d = (n, seen = new Set()) => {
+    if (depth.has(n)) return depth.get(n);
+    if (seen.has(n)) return 0;
+    seen.add(n);
+    const g = font.glyphs[n];
+    let v = 0;
+    for (const layer of Object.values(g?.layers ?? {})) for (const c of layer.components ?? []) v = Math.max(v, 1 + d(c.base, seen));
+    depth.set(n, v);
+    return v;
+  };
+  const order = [...todo].sort((a, b) => d(a) - d(b));
+  let current = font;
+  const changed = [], problems = [];
+  for (const n of order) {
+    const g = current.glyphs[n];
+    if (!g) continue;
+    let layers = null;
+    for (const [mid, layer] of Object.entries(g.layers)) {
+      const r = resolveLayerBindings(layer, current);
+      problems.push(...r.problems.map((p) => ({ ...p, glyph: n, master: mid })));
+      if (r.layer !== layer) (layers ??= { ...g.layers })[mid] = r.layer;
+    }
+    if (layers) {
+      current = { ...current, glyphs: { ...current.glyphs, [n]: { ...g, layers } } };
+      changed.push(n);
+    }
+  }
+  return { font: current, changed, problems };
+}
+
+/** Whether any placement in the font is bound live, so an edit needs a resolve pass at all. */
+export function hasLiveBindings(font) {
+  for (const g of Object.values(font.glyphs)) for (const l of Object.values(g.layers)) for (const c of l.components ?? []) if (c.bind?.mode === 'live') return true;
+  return false;
+}

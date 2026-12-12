@@ -9,6 +9,7 @@
 
 import { checkCompatibility } from './checks.js';
 import { localId, masterById, resolveTarget } from './model.js';
+import { resolveBindings, hasLiveBindings } from './bindings.js';
 
 /**
  * A layer target: a master id, or `${masterId}~${smartId}` for one of a part
@@ -180,6 +181,13 @@ export function runStepsOnFont(registry, font, masterId, steps, opts = {}) {
     const r = runOnGlyph(registry, g, target ?? masterId, step, { allMasters: step.allMasters ?? opts.allMasters, env: { font: current, masterId } });
     current = { ...current, glyphs: { ...current.glyphs, [name]: r.glyph } };
     warnings.push(...r.warnings.map((w) => ({ ...w, glyph: name })));
+  }
+  // Placements bound live to anchors follow what the steps changed, in the same edit (src/core/bindings.js).
+  const touched = Object.keys(current.glyphs).filter((n) => current.glyphs[n] !== font.glyphs[n]);
+  if (touched.length && hasLiveBindings(current)) {
+    const b = resolveBindings(current, touched);
+    current = b.font;
+    for (const p of b.problems) warnings.push({ code: 'bindingUnresolved', message: `${p.glyph} ${p.id}: ${p.reason}; it stays where it is`, glyph: p.glyph });
   }
   return { font: current, warnings, created, renamed, results };
 }

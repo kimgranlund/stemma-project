@@ -12,6 +12,8 @@
 //   await files.accept('$p3');                   the person accepts an export (the file is written) or a skill (saved to skills/)
 //   await files.checkpoint({ name: 'before serifs' });   save, and snapshot every glyph
 //   await files.checkpoints();  await files.restore({ checkpoint: 'before serifs' });
+//   files.sample({ action: 'save', name: 'EVE', text: 'EVE', occurrence: 'last E' });   saved proof samples (view state)
+//   await files.compare({ sample: 'EVE' });      the sample in the source against the exact bytes of the last build
 //
 // Open edit proposals are saved in proposals/ and rebuilt from their steps on open.
 //
@@ -24,13 +26,18 @@ import { ensureGlyphIds } from './project.js';
 import { makeCheckpoint, planRestore, proposalRecord, proposalPath, snapshotGlyph } from './checkpoints.js';
 import { ulid } from '../formats/filePaths.js';
 import { isSmart } from '../core/smart.js';
-import { exportTargets, selectTargets } from '../export/sources.js';
+import { exportTargets, selectTargets, resolveExportTarget } from '../export/sources.js';
+import { derivedTargets, normalizeDerived, shearLayers, derivedSummary } from '../export/derive.js';
 import { EXPORT_FORMATS } from '../export/formats.js';
 import { textHash } from '../skills/hash.js';
+import { createSampleBook, occurrenceIndex, SAMPLES_FILE, BUILDS_FILE } from './samples.js';
+import { textCharacters } from '../core/text.js';
+import { digestOf } from '../core/digest.js';
 
 /** The font binaries an otf or ttf export builds, by style name. Refuses a style name two targets share. */
 function fontNames(font, { only, masters }) {
-  return selectTargets(exportTargets(font).targets, { only, masters }).map((t) => t.styleName);
+  const { targets: own } = exportTargets(font);
+  return selectTargets([...own, ...derivedTargets(font, own).targets], { only, masters }).map((t) => t.styleName);
 }
 
 export function createFileService({ store, session, download = () => {}, now = () => Date.now(), newSessionId = () => globalThis.crypto.randomUUID().slice(0, 8) }) {
@@ -41,6 +48,8 @@ export function createFileService({ store, session, download = () => {}, now = (
   const hooks = { beforeSave: [], afterOpen: [] }; // parts B and C extend save and open
 
   const projectId = () => session.font.project?.manifest?.id ?? null;
+  let samples = createSampleBook(); // saved proof samples and build receipts (src/store/samples.js)
+  let lastBuilt = new Map(); // digest -> bytes of the last export's fonts, kept in memory only
 
   /** Changes since the last save or open. */
   function dirty() {
@@ -186,10 +195,21 @@ export function createFileService({ store, session, download = () => {}, now = (
   /** Save if needed, build the file, hand it to the person. */
   async function writeExport(format, options = {}) {
     if (!projectId() || dirty()) await save();
-    const { bytes, fileName, files, notes, fonts, failed } = await store.exportFile({ projectId: projectId(), format, options });
+    const { bytes, fileName, files, notes, fonts, failed, builds } = await store.exportFile({ projectId: projectId(), format, options });
     await download(bytes, fileName);
     session.state.log.push({ tool: 'export', format, fileName });
-    return { exported: fileName, format, bytes: bytes.length, ...(files != null ? { files } : {}), ...(fonts ? { fonts } : {}), ...(failed?.length ? { failed } : {}), ...(notes?.length ? { written: notes } : {}) };
+    let receipts = null;
+    if (builds?.length) {
+      // The digest of each font handed over, and its bytes until the next build replaces them.
+      receipts = samples.addBuilds(builds, { rev: session.font.rev, at: new Date(now()).toISOString() });
+      lastBuilt = new Map(builds.map((b) => [b.digest, b.bytes]));
+      await save();
+    }
+    return {
+      exported: fileName, format, bytes: bytes.length, ...(files != null ? { files } : {}), ...(fonts ? { fonts } : {}),
+      ...(receipts ? { builds: receipts.map((r) => ({ fileName: r.fileName, digest: r.digest })) } : {}),
+      ...(failed?.length ? { failed } : {}), ...(notes?.length ? { written: notes } : {}),
+    };
   }
 
   /**
@@ -317,6 +337,150 @@ export function createFileService({ store, session, download = () => {}, now = (
     if (reopened.length) out.proposals = reopened;
   });
 
+  // ---------------------------------------------------------------- derived italics
+
+  /**
+   * Derived italic siblings (issue #85), one recipe per export target, saved in
+   * settings/font.json under derivedStyles:
+   *   list                                            the recipes, resolved names and what each derives from
+   *   set { target, angle, styleName, overlap, styleMapStyleName, postscriptFontName, enabled }
+   *   clear { target }
+   *   preview { target, angle, glyph }                a glyph sheared on a private copy; nothing is kept
+   * target is a master or instance, by style name or id.
+   * @param {{ action?: string, target?: string, angle?: number | string, glyph?: string, [field: string]: any }} [input]
+   */
+  function derive({ action = 'list', target: ref, angle, glyph = 'H', ...rest } = {}) {
+    const font = session.font;
+    const { targets } = exportTargets(font);
+    const find = () => {
+      if (!ref) throw new Error(`derive ${action}: name the upright, a master or instance: ${targets.map((t) => t.styleName).join(', ')}`);
+      const t = targets.find((x) => x.id === ref) ?? targets.find((x) => x.styleName.toLowerCase() === String(ref).toLowerCase());
+      if (!t) throw new Error(`derive: no master or instance "${ref}". Fonts: ${targets.map((x) => x.styleName).join(', ')}`);
+      return t;
+    };
+    const recipes = font.settings?.font?.derivedStyles ?? {};
+    if (action === 'list') {
+      const d = derivedTargets(font, targets);
+      return { derived: d.targets.map(derivedSummary), disabled: Object.entries(recipes).filter(([, r]) => r.enabled === false).map(([id]) => id), problems: d.problems };
+    }
+    if (action === 'set') {
+      const t = find();
+      const recipe = normalizeDerived({ ...(recipes[t.id] ?? {}), ...rest, ...(angle != null ? { angle: Number(angle) } : {}) }, t);
+      session.setFontSetting('derivedStyles', { ...recipes, [t.id]: recipe });
+      const d = derivedTargets(session.font, targets).targets.find((x) => x.source.id === t.id);
+      return { set: t.styleName, recipe, ...(d ? { builds: derivedSummary(d) } : { builds: null, note: 'Disabled: the recipe is kept and nothing is built.' }), note2: 'Saved with the project settings on the next save. Undo of settings changes waits on issue #60; set it back or clear it to undo.' };
+    }
+    if (action === 'clear') {
+      const t = find();
+      if (!recipes[t.id]) return { cleared: null, note: `${t.styleName} has no derived italic.` };
+      const { [t.id]: gone, ...restRecipes } = recipes;
+      session.setFontSetting('derivedStyles', Object.keys(restRecipes).length ? restRecipes : undefined);
+      return { cleared: t.styleName, recipe: gone };
+    }
+    if (action === 'preview') {
+      // A trial on a private copy: the master and the saved recipe stay as they are.
+      const t = find();
+      const recipe = normalizeDerived({ ...(recipes[t.id] ?? {}), ...rest, ...(angle != null ? { angle: Number(angle) } : {}) }, t);
+      const resolved = resolveExportTarget(font, t, {});
+      if (!resolved.layers[glyph]) throw new Error(`derive preview: ${t.styleName} has no glyph ${glyph}`);
+      const sheared = shearLayers({ [glyph]: resolved.layers[glyph] }, recipe)[glyph];
+      const ys = (l) => l.paths.flatMap((p) => p.points).filter((p) => p.kind === 'node');
+      return { glyph, from: t.styleName, angle: recipe.angle, width: sheared.width, nodes: ys(sheared).map((p) => ({ x: Math.round(p.x * 100) / 100, y: Math.round(p.y * 100) / 100 })), note: 'A preview: nothing was saved or changed.' };
+    }
+    throw new Error(`derive: the actions are list, set, clear and preview, not ${action}`);
+  }
+
+  // ---------------------------------------------------------------- proof samples
+
+  hooks.beforeSave.push(async (extra) => {
+    const { samples: list, builds } = samples.toJSON();
+    if (list.length || knownSampleFiles) extra.extraFiles[SAMPLES_FILE] = JSON.stringify({ samples: list }, null, 2) + '\n';
+    if (builds.length) extra.extraFiles[BUILDS_FILE] = JSON.stringify({ builds }, null, 2) + '\n';
+    if (list.length) knownSampleFiles = true;
+  });
+  let knownSampleFiles = false;
+
+  hooks.afterOpen.push(async (out, { projectId: id }) => {
+    samples = createSampleBook();
+    lastBuilt = new Map();
+    knownSampleFiles = false;
+    if (!id || !store.readFiles) return;
+    const read = new Map(await store.readFiles({ projectId: id, paths: [SAMPLES_FILE, BUILDS_FILE] }));
+    const parse = (path, key) => {
+      const text = read.get(path);
+      if (text == null) return [];
+      try { return JSON.parse(text)[key] ?? []; } catch { out.problems.push({ file: path, problem: 'not valid JSON', fix: 'Fix or delete the file.' }); return []; }
+    };
+    samples = createSampleBook({ samples: parse(SAMPLES_FILE, 'samples'), builds: parse(BUILDS_FILE, 'builds') });
+    knownSampleFiles = read.has(SAMPLES_FILE);
+  });
+
+  /**
+   * Saved proof samples: view state, so nothing here is an undo step.
+   *   save    { name, text, size, direction, language, features, from, occurrence, group }
+   *   list | recall { name, occurrence } | step { by } | cancel | delete { name }
+   * Recall shows the sample's text in the Proof scene; cancel puts back what showed before.
+   * @param {{ action?: string, name?: string, by?: number, occurrence?: string | number | null, [field: string]: any }} [input]
+   */
+  function sample({ action = 'list', name, by = 1, occurrence, ...rest } = {}) {
+    if (action === 'list') return { samples: samples.list(), groups: samples.groups(), showing: samples.view };
+    if (action === 'save') {
+      const r = samples.save({ name, occurrence, ...rest }, { font: session.font });
+      return { saved: r.sample.name, replaced: r.replaced, sample: r.sample, note: 'Samples are saved with the project on the next save; they are view state, not an undo step.' };
+    }
+    if (action === 'recall') {
+      const before = session.state.proofText;
+      const r = samples.recall(name, { occurrence, font: session.font });
+      r.replaced = r.replaced ? { ...r.replaced, proofText: before } : { sample: null, proofText: before };
+      recallStack = r.replaced;
+      session.canvas.setProofText(r.sample.text);
+      return { showing: r.sample.name, text: r.sample.text, occurrence: r.occurrence, char: textOf(r.sample, r.occurrence), size: r.sample.size, from: r.sample.from };
+    }
+    if (action === 'step') {
+      const v = samples.step(Number(by) || 1);
+      return { showing: v.sample, occurrence: v.occurrence, char: textOf(samples.get(v.sample), v.occurrence) };
+    }
+    if (action === 'cancel') {
+      samples.cancel();
+      const back = recallStack;
+      recallStack = null;
+      if (back) session.canvas.setProofText(back.proofText ?? null);
+      return { showing: back?.sample ?? null, occurrence: back?.occurrence ?? null, text: session.state.proofText };
+    }
+    if (action === 'delete') return { deleted: samples.delete(name).name };
+    throw new Error(`sample: the actions are save, list, recall, step, cancel and delete, not ${action}`);
+  }
+  let recallStack = null;
+  const textOf = (s, i) => (i == null ? null : textCharacters(s.text)[i] ?? null);
+
+  /**
+   * A sample (or a text) in the source against the exact bytes of a build. The
+   * bytes are the ones given (a file the person picked), else the build named by
+   * digest, else the last build. They are named by digest, never by file name, so
+   * an earlier build saved under the same name is told apart.
+   */
+  async function compare({ sample: name = null, text = null, bytes = null, fileName = null, digest = null, targetId = null, occurrence = null } = {}) {
+    const s = name ? samples.get(name) : null;
+    const t = text ?? s?.text;
+    if (!t) throw new Error('compare: give a sample name or some text');
+    const view = samples.view;
+    const active = occurrence != null ? occurrenceIndex(t, occurrence, session.font) : view && s && view.sample === s.name ? view.occurrence : s?.occurrence ?? null;
+    let b = bytes;
+    let d = digest ?? (s?.from.kind === 'build' ? s.from.digest : null);
+    if (b) d = await digestOf(b);
+    else if (d) b = lastBuilt.get(d) ?? null;
+    else if (lastBuilt.size) [[d, b]] = [...lastBuilt].slice(-1);
+    if (!b) throw new Error(d ? `compare: the bytes of ${d} are no longer held; give the file itself.` : 'compare: no build yet in this session. Export otf, ttf or variable first, or give the file.');
+    const identity = samples.identify({ digest: d, fileName, rev: session.font.rev });
+    if (!projectId()) throw new Error('compare: save the project first; the source side is read from the saved project.');
+    const r = await store.compareSample({ projectId: projectId(), text: t, bytes: b, targetId: targetId ?? ('build' in identity ? identity.build.targetId : null), active });
+    return {
+      ...(s ? { sample: s.name } : {}), text: t, digest: d, identity,
+      ...(dirty() ? { sourceUnsaved: true, sourceNote: 'The source side is the last save; there are unsaved changes since.' } : {}),
+      ...r,
+    };
+  }
+
   // ---------------------------------------------------------------- checkpoints
 
   const requireStore = (what) => { if (!store.readFiles) throw new Error(`${what}: this store cannot read project files.`); };
@@ -368,7 +532,8 @@ export function createFileService({ store, session, download = () => {}, now = (
   }
 
   const api = {
-    save, list, open, checkpoint, checkpoints, restore, openFiles, openZip, openGlyphs, link, export: exportFont, accept, dirty, pendingHistory, formats, hooks,
+    save, list, open, checkpoint, checkpoints, restore, openFiles, openZip, openGlyphs, link, export: exportFont, accept, dirty, pendingHistory, formats, hooks, sample, compare, derive,
+    get samples() { return samples; },
     get linked() { return linked; },
     get projectId() { return projectId(); },
     /** Mark the current revision as saved (a font loaded from elsewhere). */

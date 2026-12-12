@@ -6,17 +6,23 @@ The model and the machinery every other folder builds on: plain-data font model,
 
 | File | What it is |
 |---|---|
+| `alternates.js` | Contextual alternates (calt): one bounded rule family per font, kept on the glyphs. |
+| `bindings.js` | Live anchor bindings on component placements (issue #81). |
 | `checks.js` | Checks are rules that return warnings. |
 | `compose.js` | Operations compose. |
 | `designspace.js` | Masters, axes and instances as editable records: the pure logic the master and designspace operations (src/ops/master.js, src/ops/designspace.js) and the designspace reader and … |
+| `digest.js` | The SHA-256 of some bytes, as 'sha256:<64 hex>', through Web Crypto, so it runs in the page, a worker and Node 22. |
 | `geometry.js` | Pure Bezier and vector math. |
 | `html.js` | Text placed into HTML or SVG markup. |
 | `ids.js` | Stable ids for glyphs, and the lookups between a glyph's id and its name. |
+| `interpolate.js` | A glyph blended at any designspace location from its masters, and read-only reports of it for scrubbing and comparing instances. |
+| `kerning.js` | Kerning in the font model: each master's groups and pairs, as UFO 3 holds them. |
 | `model.js` | The font model is plain data: JSON-shaped objects with no classes, methods or DOM references, so any part of it can be structured-cloned to a worker. |
 | `registry.js` | The operation registry. |
 | `scenes.js` | Scenes: what the canvas shows (docs/design/screen-layout.md). |
 | `schema.js` | A small JSON Schema subset validator, enough for operation arguments. |
 | `smart.js` | Live smart components: a part glyph with axes, smart layers at locations on them, and placements (components) with values. |
+| `spacing.js` | Spacing links: a sidebearing that follows another glyph's (Glyphs calls these metrics keys). |
 | `stroke.js` | Stroke expansion: a skeleton (an open or closed path of lines and cubics) expanded to an outline of a given width, with caps and joins. |
 | `svgpath.js` | Model -> SVG path data. |
 | `text.js` | Text to glyphs, for the Line and Proof scenes (docs/design/screen-layout.md). |

@@ -1,0 +1,19 @@
+---
+paths:
+  - "src/**"
+  - "scripts/build-*.mjs"
+---
+
+# Modules, manifests and registries (M, R)
+
+A file does one job, which its name says. Shared code exists once. Every list the code, the agent or the CLI looks up is a registry.
+
+- **M1, major.** A source file does one job and reads in one sitting. No line limit; judged in review. Bad: one file holding every session tool (it is now split into one file per tool family).
+- **M2, major.** A function does one thing. A factory that returns many methods builds them from smaller modules.
+- **M3, major.** A module's job matches its folder: `store/` reads and writes files, `formats/` parses file syntax, `ui/` and `canvas/` touch the DOM, `ops/` defines ops, `tools/` holds the shared tool and command tables. *Check:* `layers` refuses `document` and `window` outside the UI folders.
+- **M4, major.** A helper exists once; a second copy fails even when small. Move it to the lowest folder that uses it. *Check:* `duplicates`.
+- **M5, minor.** A folder or file name does not reuse a domain word for something else. Good: `store/glyphsApp/` (the Glyphs app format), `formats/filePaths.js` (file paths, not Bezier paths).
+- **R1, major.** Every registry item is declared once, beside its code; no hand-typed second list.
+- **R2, major.** A generated index is fresh and says it is generated in its first key or line. Good: `src/skills/registry.json` with `build-skills.mjs --check`.
+- **R3, major.** Folder rules (`mayImport`, public API, `runsIn`) have one home: `MAY_IMPORT` today, a `module.json` per folder once slice 5's manifests land.
+- **R4, major.** Registries agree with each other: ops and concepts (`validate-vocab`), tools and CLI commands, skills and tools.

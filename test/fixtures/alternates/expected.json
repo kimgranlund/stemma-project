@@ -1,0 +1,2862 @@
+{
+ "harfbuzz": "0.57.0",
+ "fonttools": "4.69.1",
+ "fonts": {
+  "class.otf": {
+   "gsubSha256": "3b32741ed9f2635d76f4e66d9f6cee106759fd0a47108ee4046a7f6cc5b6ee6c",
+   "glyphOrder": [
+    ".notdef",
+    "B",
+    "C",
+    "Ccedilla",
+    "O",
+    "K",
+    "E",
+    "P",
+    "R",
+    "period",
+    "space",
+    "B.ss01",
+    "C.ss01",
+    "Ccedilla.ss01",
+    "O.ss01",
+    "K.ss01",
+    "E.ss01"
+   ],
+   "cases": {
+    "BC": {
+     "calt=1 kern=1": [
+      {
+       "glyph": "B",
+       "cluster": 0,
+       "xAdvance": 560
+      },
+      {
+       "glyph": "C.ss01",
+       "cluster": 1,
+       "xAdvance": 560
+      }
+     ],
+     "calt=1 kern=0": [
+      {
+       "glyph": "B",
+       "cluster": 0,
+       "xAdvance": 560
+      },
+      {
+       "glyph": "C.ss01",
+       "cluster": 1,
+       "xAdvance": 560
+      }
+     ],
+     "calt=0 kern=1": [
+      {
+       "glyph": "B",
+       "cluster": 0,
+       "xAdvance": 560
+      },
+      {
+       "glyph": "C",
+       "cluster": 1,
+       "xAdvance": 540
+      }
+     ],
+     "calt=0 kern=0": [
+      {
+       "glyph": "B",
+       "cluster": 0,
+       "xAdvance": 560
+      },
+      {
+       "glyph": "C",
+       "cluster": 1,
+       "xAdvance": 540
+      }
+     ]
+    },
+    "BBB": {
+     "calt=1 kern=1": [
+      {
+       "glyph": "B",
+       "cluster": 0,
+       "xAdvance": 560
+      },
+      {
+       "glyph": "B.ss01",
+       "cluster": 1,
+       "xAdvance": 560
+      },
+      {
+       "glyph": "B",
+       "cluster": 2,
+       "xAdvance": 560
+      }
+     ],
+     "calt=1 kern=0": [
+      {
+       "glyph": "B",
+       "cluster": 0,
+       "xAdvance": 560
+      },
+      {
+       "glyph": "B.ss01",
+       "cluster": 1,
+       "xAdvance": 560
+      },
+      {
+       "glyph": "B",
+       "cluster": 2,
+       "xAdvance": 560
+      }
+     ],
+     "calt=0 kern=1": [
+      {
+       "glyph": "B",
+       "cluster": 0,
+       "xAdvance": 560
+      },
+      {
+       "glyph": "B",
+       "cluster": 1,
+       "xAdvance": 560
+      },
+      {
+       "glyph": "B",
+       "cluster": 2,
+       "xAdvance": 560
+      }
+     ],
+     "calt=0 kern=0": [
+      {
+       "glyph": "B",
+       "cluster": 0,
+       "xAdvance": 560
+      },
+      {
+       "glyph": "B",
+       "cluster": 1,
+       "xAdvance": 560
+      },
+      {
+       "glyph": "B",
+       "cluster": 2,
+       "xAdvance": 560
+      }
+     ]
+    },
+    "B.C": {
+     "calt=1 kern=1": [
+      {
+       "glyph": "B",
+       "cluster": 0,
+       "xAdvance": 520
+      },
+      {
+       "glyph": "period",
+       "cluster": 1,
+       "xAdvance": 240
+      },
+      {
+       "glyph": "C",
+       "cluster": 2,
+       "xAdvance": 540
+      }
+     ],
+     "calt=1 kern=0": [
+      {
+       "glyph": "B",
+       "cluster": 0,
+       "xAdvance": 560
+      },
+      {
+       "glyph": "period",
+       "cluster": 1,
+       "xAdvance": 240
+      },
+      {
+       "glyph": "C",
+       "cluster": 2,
+       "xAdvance": 540
+      }
+     ],
+     "calt=0 kern=1": [
+      {
+       "glyph": "B",
+       "cluster": 0,
+       "xAdvance": 520
+      },
+      {
+       "glyph": "period",
+       "cluster": 1,
+       "xAdvance": 240
+      },
+      {
+       "glyph": "C",
+       "cluster": 2,
+       "xAdvance": 540
+      }
+     ],
+     "calt=0 kern=0": [
+      {
+       "glyph": "B",
+       "cluster": 0,
+       "xAdvance": 560
+      },
+      {
+       "glyph": "period",
+       "cluster": 1,
+       "xAdvance": 240
+      },
+      {
+       "glyph": "C",
+       "cluster": 2,
+       "xAdvance": 540
+      }
+     ]
+    },
+    "B C": {
+     "calt=1 kern=1": [
+      {
+       "glyph": "B",
+       "cluster": 0,
+       "xAdvance": 560
+      },
+      {
+       "glyph": "space",
+       "cluster": 1,
+       "xAdvance": 250
+      },
+      {
+       "glyph": "C",
+       "cluster": 2,
+       "xAdvance": 540
+      }
+     ],
+     "calt=1 kern=0": [
+      {
+       "glyph": "B",
+       "cluster": 0,
+       "xAdvance": 560
+      },
+      {
+       "glyph": "space",
+       "cluster": 1,
+       "xAdvance": 250
+      },
+      {
+       "glyph": "C",
+       "cluster": 2,
+       "xAdvance": 540
+      }
+     ],
+     "calt=0 kern=1": [
+      {
+       "glyph": "B",
+       "cluster": 0,
+       "xAdvance": 560
+      },
+      {
+       "glyph": "space",
+       "cluster": 1,
+       "xAdvance": 250
+      },
+      {
+       "glyph": "C",
+       "cluster": 2,
+       "xAdvance": 540
+      }
+     ],
+     "calt=0 kern=0": [
+      {
+       "glyph": "B",
+       "cluster": 0,
+       "xAdvance": 560
+      },
+      {
+       "glyph": "space",
+       "cluster": 1,
+       "xAdvance": 250
+      },
+      {
+       "glyph": "C",
+       "cluster": 2,
+       "xAdvance": 540
+      }
+     ]
+    },
+    "CC": {
+     "calt=1 kern=1": [
+      {
+       "glyph": "C",
+       "cluster": 0,
+       "xAdvance": 540
+      },
+      {
+       "glyph": "C.ss01",
+       "cluster": 1,
+       "xAdvance": 560
+      }
+     ],
+     "calt=1 kern=0": [
+      {
+       "glyph": "C",
+       "cluster": 0,
+       "xAdvance": 540
+      },
+      {
+       "glyph": "C.ss01",
+       "cluster": 1,
+       "xAdvance": 560
+      }
+     ],
+     "calt=0 kern=1": [
+      {
+       "glyph": "C",
+       "cluster": 0,
+       "xAdvance": 540
+      },
+      {
+       "glyph": "C",
+       "cluster": 1,
+       "xAdvance": 540
+      }
+     ],
+     "calt=0 kern=0": [
+      {
+       "glyph": "C",
+       "cluster": 0,
+       "xAdvance": 540
+      },
+      {
+       "glyph": "C",
+       "cluster": 1,
+       "xAdvance": 540
+      }
+     ]
+    },
+    "BOOKKEEPER": {
+     "calt=1 kern=1": [
+      {
+       "glyph": "B",
+       "cluster": 0,
+       "xAdvance": 560
+      },
+      {
+       "glyph": "O",
+       "cluster": 1,
+       "xAdvance": 620
+      },
+      {
+       "glyph": "O",
+       "cluster": 2,
+       "xAdvance": 620
+      },
+      {
+       "glyph": "K",
+       "cluster": 3,
+       "xAdvance": 580
+      },
+      {
+       "glyph": "K",
+       "cluster": 4,
+       "xAdvance": 580
+      },
+      {
+       "glyph": "E",
+       "cluster": 5,
+       "xAdvance": 520
+      },
+      {
+       "glyph": "E",
+       "cluster": 6,
+       "xAdvance": 520
+      },
+      {
+       "glyph": "P",
+       "cluster": 7,
+       "xAdvance": 540
+      },
+      {
+       "glyph": "E",
+       "cluster": 8,
+       "xAdvance": 520
+      },
+      {
+       "glyph": "R",
+       "cluster": 9,
+       "xAdvance": 570
+      }
+     ],
+     "calt=1 kern=0": [
+      {
+       "glyph": "B",
+       "cluster": 0,
+       "xAdvance": 560
+      },
+      {
+       "glyph": "O",
+       "cluster": 1,
+       "xAdvance": 620
+      },
+      {
+       "glyph": "O",
+       "cluster": 2,
+       "xAdvance": 620
+      },
+      {
+       "glyph": "K",
+       "cluster": 3,
+       "xAdvance": 580
+      },
+      {
+       "glyph": "K",
+       "cluster": 4,
+       "xAdvance": 580
+      },
+      {
+       "glyph": "E",
+       "cluster": 5,
+       "xAdvance": 520
+      },
+      {
+       "glyph": "E",
+       "cluster": 6,
+       "xAdvance": 520
+      },
+      {
+       "glyph": "P",
+       "cluster": 7,
+       "xAdvance": 540
+      },
+      {
+       "glyph": "E",
+       "cluster": 8,
+       "xAdvance": 520
+      },
+      {
+       "glyph": "R",
+       "cluster": 9,
+       "xAdvance": 570
+      }
+     ],
+     "calt=0 kern=1": [
+      {
+       "glyph": "B",
+       "cluster": 0,
+       "xAdvance": 560
+      },
+      {
+       "glyph": "O",
+       "cluster": 1,
+       "xAdvance": 620
+      },
+      {
+       "glyph": "O",
+       "cluster": 2,
+       "xAdvance": 620
+      },
+      {
+       "glyph": "K",
+       "cluster": 3,
+       "xAdvance": 580
+      },
+      {
+       "glyph": "K",
+       "cluster": 4,
+       "xAdvance": 580
+      },
+      {
+       "glyph": "E",
+       "cluster": 5,
+       "xAdvance": 520
+      },
+      {
+       "glyph": "E",
+       "cluster": 6,
+       "xAdvance": 520
+      },
+      {
+       "glyph": "P",
+       "cluster": 7,
+       "xAdvance": 540
+      },
+      {
+       "glyph": "E",
+       "cluster": 8,
+       "xAdvance": 520
+      },
+      {
+       "glyph": "R",
+       "cluster": 9,
+       "xAdvance": 570
+      }
+     ],
+     "calt=0 kern=0": [
+      {
+       "glyph": "B",
+       "cluster": 0,
+       "xAdvance": 560
+      },
+      {
+       "glyph": "O",
+       "cluster": 1,
+       "xAdvance": 620
+      },
+      {
+       "glyph": "O",
+       "cluster": 2,
+       "xAdvance": 620
+      },
+      {
+       "glyph": "K",
+       "cluster": 3,
+       "xAdvance": 580
+      },
+      {
+       "glyph": "K",
+       "cluster": 4,
+       "xAdvance": 580
+      },
+      {
+       "glyph": "E",
+       "cluster": 5,
+       "xAdvance": 520
+      },
+      {
+       "glyph": "E",
+       "cluster": 6,
+       "xAdvance": 520
+      },
+      {
+       "glyph": "P",
+       "cluster": 7,
+       "xAdvance": 540
+      },
+      {
+       "glyph": "E",
+       "cluster": 8,
+       "xAdvance": 520
+      },
+      {
+       "glyph": "R",
+       "cluster": 9,
+       "xAdvance": 570
+      }
+     ]
+    },
+    "BÇ": {
+     "calt=1 kern=1": [
+      {
+       "glyph": "B",
+       "cluster": 0,
+       "xAdvance": 560
+      },
+      {
+       "glyph": "Ccedilla.ss01",
+       "cluster": 1,
+       "xAdvance": 540
+      }
+     ],
+     "calt=1 kern=0": [
+      {
+       "glyph": "B",
+       "cluster": 0,
+       "xAdvance": 560
+      },
+      {
+       "glyph": "Ccedilla.ss01",
+       "cluster": 1,
+       "xAdvance": 540
+      }
+     ],
+     "calt=0 kern=1": [
+      {
+       "glyph": "B",
+       "cluster": 0,
+       "xAdvance": 560
+      },
+      {
+       "glyph": "Ccedilla",
+       "cluster": 1,
+       "xAdvance": 540
+      }
+     ],
+     "calt=0 kern=0": [
+      {
+       "glyph": "B",
+       "cluster": 0,
+       "xAdvance": 560
+      },
+      {
+       "glyph": "Ccedilla",
+       "cluster": 1,
+       "xAdvance": 540
+      }
+     ]
+    },
+    "ÇÇÇ": {
+     "calt=1 kern=1": [
+      {
+       "glyph": "Ccedilla",
+       "cluster": 0,
+       "xAdvance": 540
+      },
+      {
+       "glyph": "Ccedilla.ss01",
+       "cluster": 1,
+       "xAdvance": 540
+      },
+      {
+       "glyph": "Ccedilla",
+       "cluster": 2,
+       "xAdvance": 540
+      }
+     ],
+     "calt=1 kern=0": [
+      {
+       "glyph": "Ccedilla",
+       "cluster": 0,
+       "xAdvance": 540
+      },
+      {
+       "glyph": "Ccedilla.ss01",
+       "cluster": 1,
+       "xAdvance": 540
+      },
+      {
+       "glyph": "Ccedilla",
+       "cluster": 2,
+       "xAdvance": 540
+      }
+     ],
+     "calt=0 kern=1": [
+      {
+       "glyph": "Ccedilla",
+       "cluster": 0,
+       "xAdvance": 540
+      },
+      {
+       "glyph": "Ccedilla",
+       "cluster": 1,
+       "xAdvance": 540
+      },
+      {
+       "glyph": "Ccedilla",
+       "cluster": 2,
+       "xAdvance": 540
+      }
+     ],
+     "calt=0 kern=0": [
+      {
+       "glyph": "Ccedilla",
+       "cluster": 0,
+       "xAdvance": 540
+      },
+      {
+       "glyph": "Ccedilla",
+       "cluster": 1,
+       "xAdvance": 540
+      },
+      {
+       "glyph": "Ccedilla",
+       "cluster": 2,
+       "xAdvance": 540
+      }
+     ]
+    },
+    "B.": {
+     "calt=1 kern=1": [
+      {
+       "glyph": "B",
+       "cluster": 0,
+       "xAdvance": 520
+      },
+      {
+       "glyph": "period",
+       "cluster": 1,
+       "xAdvance": 240
+      }
+     ],
+     "calt=1 kern=0": [
+      {
+       "glyph": "B",
+       "cluster": 0,
+       "xAdvance": 560
+      },
+      {
+       "glyph": "period",
+       "cluster": 1,
+       "xAdvance": 240
+      }
+     ],
+     "calt=0 kern=1": [
+      {
+       "glyph": "B",
+       "cluster": 0,
+       "xAdvance": 520
+      },
+      {
+       "glyph": "period",
+       "cluster": 1,
+       "xAdvance": 240
+      }
+     ],
+     "calt=0 kern=0": [
+      {
+       "glyph": "B",
+       "cluster": 0,
+       "xAdvance": 560
+      },
+      {
+       "glyph": "period",
+       "cluster": 1,
+       "xAdvance": 240
+      }
+     ]
+    }
+   }
+  },
+  "class.ttf": {
+   "gsubSha256": "3b32741ed9f2635d76f4e66d9f6cee106759fd0a47108ee4046a7f6cc5b6ee6c",
+   "glyphOrder": [
+    ".notdef",
+    "B",
+    "C",
+    "Ccedilla",
+    "O",
+    "K",
+    "E",
+    "P",
+    "R",
+    "period",
+    "space",
+    "B.ss01",
+    "C.ss01",
+    "Ccedilla.ss01",
+    "O.ss01",
+    "K.ss01",
+    "E.ss01"
+   ],
+   "cases": {
+    "BC": {
+     "calt=1 kern=1": [
+      {
+       "glyph": "B",
+       "cluster": 0,
+       "xAdvance": 560
+      },
+      {
+       "glyph": "C.ss01",
+       "cluster": 1,
+       "xAdvance": 560
+      }
+     ],
+     "calt=1 kern=0": [
+      {
+       "glyph": "B",
+       "cluster": 0,
+       "xAdvance": 560
+      },
+      {
+       "glyph": "C.ss01",
+       "cluster": 1,
+       "xAdvance": 560
+      }
+     ],
+     "calt=0 kern=1": [
+      {
+       "glyph": "B",
+       "cluster": 0,
+       "xAdvance": 560
+      },
+      {
+       "glyph": "C",
+       "cluster": 1,
+       "xAdvance": 540
+      }
+     ],
+     "calt=0 kern=0": [
+      {
+       "glyph": "B",
+       "cluster": 0,
+       "xAdvance": 560
+      },
+      {
+       "glyph": "C",
+       "cluster": 1,
+       "xAdvance": 540
+      }
+     ]
+    },
+    "BBB": {
+     "calt=1 kern=1": [
+      {
+       "glyph": "B",
+       "cluster": 0,
+       "xAdvance": 560
+      },
+      {
+       "glyph": "B.ss01",
+       "cluster": 1,
+       "xAdvance": 560
+      },
+      {
+       "glyph": "B",
+       "cluster": 2,
+       "xAdvance": 560
+      }
+     ],
+     "calt=1 kern=0": [
+      {
+       "glyph": "B",
+       "cluster": 0,
+       "xAdvance": 560
+      },
+      {
+       "glyph": "B.ss01",
+       "cluster": 1,
+       "xAdvance": 560
+      },
+      {
+       "glyph": "B",
+       "cluster": 2,
+       "xAdvance": 560
+      }
+     ],
+     "calt=0 kern=1": [
+      {
+       "glyph": "B",
+       "cluster": 0,
+       "xAdvance": 560
+      },
+      {
+       "glyph": "B",
+       "cluster": 1,
+       "xAdvance": 560
+      },
+      {
+       "glyph": "B",
+       "cluster": 2,
+       "xAdvance": 560
+      }
+     ],
+     "calt=0 kern=0": [
+      {
+       "glyph": "B",
+       "cluster": 0,
+       "xAdvance": 560
+      },
+      {
+       "glyph": "B",
+       "cluster": 1,
+       "xAdvance": 560
+      },
+      {
+       "glyph": "B",
+       "cluster": 2,
+       "xAdvance": 560
+      }
+     ]
+    },
+    "B.C": {
+     "calt=1 kern=1": [
+      {
+       "glyph": "B",
+       "cluster": 0,
+       "xAdvance": 520
+      },
+      {
+       "glyph": "period",
+       "cluster": 1,
+       "xAdvance": 240
+      },
+      {
+       "glyph": "C",
+       "cluster": 2,
+       "xAdvance": 540
+      }
+     ],
+     "calt=1 kern=0": [
+      {
+       "glyph": "B",
+       "cluster": 0,
+       "xAdvance": 560
+      },
+      {
+       "glyph": "period",
+       "cluster": 1,
+       "xAdvance": 240
+      },
+      {
+       "glyph": "C",
+       "cluster": 2,
+       "xAdvance": 540
+      }
+     ],
+     "calt=0 kern=1": [
+      {
+       "glyph": "B",
+       "cluster": 0,
+       "xAdvance": 520
+      },
+      {
+       "glyph": "period",
+       "cluster": 1,
+       "xAdvance": 240
+      },
+      {
+       "glyph": "C",
+       "cluster": 2,
+       "xAdvance": 540
+      }
+     ],
+     "calt=0 kern=0": [
+      {
+       "glyph": "B",
+       "cluster": 0,
+       "xAdvance": 560
+      },
+      {
+       "glyph": "period",
+       "cluster": 1,
+       "xAdvance": 240
+      },
+      {
+       "glyph": "C",
+       "cluster": 2,
+       "xAdvance": 540
+      }
+     ]
+    },
+    "B C": {
+     "calt=1 kern=1": [
+      {
+       "glyph": "B",
+       "cluster": 0,
+       "xAdvance": 560
+      },
+      {
+       "glyph": "space",
+       "cluster": 1,
+       "xAdvance": 250
+      },
+      {
+       "glyph": "C",
+       "cluster": 2,
+       "xAdvance": 540
+      }
+     ],
+     "calt=1 kern=0": [
+      {
+       "glyph": "B",
+       "cluster": 0,
+       "xAdvance": 560
+      },
+      {
+       "glyph": "space",
+       "cluster": 1,
+       "xAdvance": 250
+      },
+      {
+       "glyph": "C",
+       "cluster": 2,
+       "xAdvance": 540
+      }
+     ],
+     "calt=0 kern=1": [
+      {
+       "glyph": "B",
+       "cluster": 0,
+       "xAdvance": 560
+      },
+      {
+       "glyph": "space",
+       "cluster": 1,
+       "xAdvance": 250
+      },
+      {
+       "glyph": "C",
+       "cluster": 2,
+       "xAdvance": 540
+      }
+     ],
+     "calt=0 kern=0": [
+      {
+       "glyph": "B",
+       "cluster": 0,
+       "xAdvance": 560
+      },
+      {
+       "glyph": "space",
+       "cluster": 1,
+       "xAdvance": 250
+      },
+      {
+       "glyph": "C",
+       "cluster": 2,
+       "xAdvance": 540
+      }
+     ]
+    },
+    "CC": {
+     "calt=1 kern=1": [
+      {
+       "glyph": "C",
+       "cluster": 0,
+       "xAdvance": 540
+      },
+      {
+       "glyph": "C.ss01",
+       "cluster": 1,
+       "xAdvance": 560
+      }
+     ],
+     "calt=1 kern=0": [
+      {
+       "glyph": "C",
+       "cluster": 0,
+       "xAdvance": 540
+      },
+      {
+       "glyph": "C.ss01",
+       "cluster": 1,
+       "xAdvance": 560
+      }
+     ],
+     "calt=0 kern=1": [
+      {
+       "glyph": "C",
+       "cluster": 0,
+       "xAdvance": 540
+      },
+      {
+       "glyph": "C",
+       "cluster": 1,
+       "xAdvance": 540
+      }
+     ],
+     "calt=0 kern=0": [
+      {
+       "glyph": "C",
+       "cluster": 0,
+       "xAdvance": 540
+      },
+      {
+       "glyph": "C",
+       "cluster": 1,
+       "xAdvance": 540
+      }
+     ]
+    },
+    "BOOKKEEPER": {
+     "calt=1 kern=1": [
+      {
+       "glyph": "B",
+       "cluster": 0,
+       "xAdvance": 560
+      },
+      {
+       "glyph": "O",
+       "cluster": 1,
+       "xAdvance": 620
+      },
+      {
+       "glyph": "O",
+       "cluster": 2,
+       "xAdvance": 620
+      },
+      {
+       "glyph": "K",
+       "cluster": 3,
+       "xAdvance": 580
+      },
+      {
+       "glyph": "K",
+       "cluster": 4,
+       "xAdvance": 580
+      },
+      {
+       "glyph": "E",
+       "cluster": 5,
+       "xAdvance": 520
+      },
+      {
+       "glyph": "E",
+       "cluster": 6,
+       "xAdvance": 520
+      },
+      {
+       "glyph": "P",
+       "cluster": 7,
+       "xAdvance": 540
+      },
+      {
+       "glyph": "E",
+       "cluster": 8,
+       "xAdvance": 520
+      },
+      {
+       "glyph": "R",
+       "cluster": 9,
+       "xAdvance": 570
+      }
+     ],
+     "calt=1 kern=0": [
+      {
+       "glyph": "B",
+       "cluster": 0,
+       "xAdvance": 560
+      },
+      {
+       "glyph": "O",
+       "cluster": 1,
+       "xAdvance": 620
+      },
+      {
+       "glyph": "O",
+       "cluster": 2,
+       "xAdvance": 620
+      },
+      {
+       "glyph": "K",
+       "cluster": 3,
+       "xAdvance": 580
+      },
+      {
+       "glyph": "K",
+       "cluster": 4,
+       "xAdvance": 580
+      },
+      {
+       "glyph": "E",
+       "cluster": 5,
+       "xAdvance": 520
+      },
+      {
+       "glyph": "E",
+       "cluster": 6,
+       "xAdvance": 520
+      },
+      {
+       "glyph": "P",
+       "cluster": 7,
+       "xAdvance": 540
+      },
+      {
+       "glyph": "E",
+       "cluster": 8,
+       "xAdvance": 520
+      },
+      {
+       "glyph": "R",
+       "cluster": 9,
+       "xAdvance": 570
+      }
+     ],
+     "calt=0 kern=1": [
+      {
+       "glyph": "B",
+       "cluster": 0,
+       "xAdvance": 560
+      },
+      {
+       "glyph": "O",
+       "cluster": 1,
+       "xAdvance": 620
+      },
+      {
+       "glyph": "O",
+       "cluster": 2,
+       "xAdvance": 620
+      },
+      {
+       "glyph": "K",
+       "cluster": 3,
+       "xAdvance": 580
+      },
+      {
+       "glyph": "K",
+       "cluster": 4,
+       "xAdvance": 580
+      },
+      {
+       "glyph": "E",
+       "cluster": 5,
+       "xAdvance": 520
+      },
+      {
+       "glyph": "E",
+       "cluster": 6,
+       "xAdvance": 520
+      },
+      {
+       "glyph": "P",
+       "cluster": 7,
+       "xAdvance": 540
+      },
+      {
+       "glyph": "E",
+       "cluster": 8,
+       "xAdvance": 520
+      },
+      {
+       "glyph": "R",
+       "cluster": 9,
+       "xAdvance": 570
+      }
+     ],
+     "calt=0 kern=0": [
+      {
+       "glyph": "B",
+       "cluster": 0,
+       "xAdvance": 560
+      },
+      {
+       "glyph": "O",
+       "cluster": 1,
+       "xAdvance": 620
+      },
+      {
+       "glyph": "O",
+       "cluster": 2,
+       "xAdvance": 620
+      },
+      {
+       "glyph": "K",
+       "cluster": 3,
+       "xAdvance": 580
+      },
+      {
+       "glyph": "K",
+       "cluster": 4,
+       "xAdvance": 580
+      },
+      {
+       "glyph": "E",
+       "cluster": 5,
+       "xAdvance": 520
+      },
+      {
+       "glyph": "E",
+       "cluster": 6,
+       "xAdvance": 520
+      },
+      {
+       "glyph": "P",
+       "cluster": 7,
+       "xAdvance": 540
+      },
+      {
+       "glyph": "E",
+       "cluster": 8,
+       "xAdvance": 520
+      },
+      {
+       "glyph": "R",
+       "cluster": 9,
+       "xAdvance": 570
+      }
+     ]
+    },
+    "BÇ": {
+     "calt=1 kern=1": [
+      {
+       "glyph": "B",
+       "cluster": 0,
+       "xAdvance": 560
+      },
+      {
+       "glyph": "Ccedilla.ss01",
+       "cluster": 1,
+       "xAdvance": 540
+      }
+     ],
+     "calt=1 kern=0": [
+      {
+       "glyph": "B",
+       "cluster": 0,
+       "xAdvance": 560
+      },
+      {
+       "glyph": "Ccedilla.ss01",
+       "cluster": 1,
+       "xAdvance": 540
+      }
+     ],
+     "calt=0 kern=1": [
+      {
+       "glyph": "B",
+       "cluster": 0,
+       "xAdvance": 560
+      },
+      {
+       "glyph": "Ccedilla",
+       "cluster": 1,
+       "xAdvance": 540
+      }
+     ],
+     "calt=0 kern=0": [
+      {
+       "glyph": "B",
+       "cluster": 0,
+       "xAdvance": 560
+      },
+      {
+       "glyph": "Ccedilla",
+       "cluster": 1,
+       "xAdvance": 540
+      }
+     ]
+    },
+    "ÇÇÇ": {
+     "calt=1 kern=1": [
+      {
+       "glyph": "Ccedilla",
+       "cluster": 0,
+       "xAdvance": 540
+      },
+      {
+       "glyph": "Ccedilla.ss01",
+       "cluster": 1,
+       "xAdvance": 540
+      },
+      {
+       "glyph": "Ccedilla",
+       "cluster": 2,
+       "xAdvance": 540
+      }
+     ],
+     "calt=1 kern=0": [
+      {
+       "glyph": "Ccedilla",
+       "cluster": 0,
+       "xAdvance": 540
+      },
+      {
+       "glyph": "Ccedilla.ss01",
+       "cluster": 1,
+       "xAdvance": 540
+      },
+      {
+       "glyph": "Ccedilla",
+       "cluster": 2,
+       "xAdvance": 540
+      }
+     ],
+     "calt=0 kern=1": [
+      {
+       "glyph": "Ccedilla",
+       "cluster": 0,
+       "xAdvance": 540
+      },
+      {
+       "glyph": "Ccedilla",
+       "cluster": 1,
+       "xAdvance": 540
+      },
+      {
+       "glyph": "Ccedilla",
+       "cluster": 2,
+       "xAdvance": 540
+      }
+     ],
+     "calt=0 kern=0": [
+      {
+       "glyph": "Ccedilla",
+       "cluster": 0,
+       "xAdvance": 540
+      },
+      {
+       "glyph": "Ccedilla",
+       "cluster": 1,
+       "xAdvance": 540
+      },
+      {
+       "glyph": "Ccedilla",
+       "cluster": 2,
+       "xAdvance": 540
+      }
+     ]
+    },
+    "B.": {
+     "calt=1 kern=1": [
+      {
+       "glyph": "B",
+       "cluster": 0,
+       "xAdvance": 520
+      },
+      {
+       "glyph": "period",
+       "cluster": 1,
+       "xAdvance": 240
+      }
+     ],
+     "calt=1 kern=0": [
+      {
+       "glyph": "B",
+       "cluster": 0,
+       "xAdvance": 560
+      },
+      {
+       "glyph": "period",
+       "cluster": 1,
+       "xAdvance": 240
+      }
+     ],
+     "calt=0 kern=1": [
+      {
+       "glyph": "B",
+       "cluster": 0,
+       "xAdvance": 520
+      },
+      {
+       "glyph": "period",
+       "cluster": 1,
+       "xAdvance": 240
+      }
+     ],
+     "calt=0 kern=0": [
+      {
+       "glyph": "B",
+       "cluster": 0,
+       "xAdvance": 560
+      },
+      {
+       "glyph": "period",
+       "cluster": 1,
+       "xAdvance": 240
+      }
+     ]
+    }
+   }
+  },
+  "repeat.otf": {
+   "gsubSha256": "55d85a6b182c8673913710385595a1657378a2d11068d1935284a8201b5ce80a",
+   "glyphOrder": [
+    ".notdef",
+    "B",
+    "C",
+    "Ccedilla",
+    "O",
+    "K",
+    "E",
+    "P",
+    "R",
+    "period",
+    "space",
+    "B.ss01",
+    "C.ss01",
+    "Ccedilla.ss01",
+    "O.ss01",
+    "K.ss01",
+    "E.ss01"
+   ],
+   "cases": {
+    "BC": {
+     "calt=1 kern=1": [
+      {
+       "glyph": "B",
+       "cluster": 0,
+       "xAdvance": 560
+      },
+      {
+       "glyph": "C",
+       "cluster": 1,
+       "xAdvance": 540
+      }
+     ],
+     "calt=1 kern=0": [
+      {
+       "glyph": "B",
+       "cluster": 0,
+       "xAdvance": 560
+      },
+      {
+       "glyph": "C",
+       "cluster": 1,
+       "xAdvance": 540
+      }
+     ],
+     "calt=0 kern=1": [
+      {
+       "glyph": "B",
+       "cluster": 0,
+       "xAdvance": 560
+      },
+      {
+       "glyph": "C",
+       "cluster": 1,
+       "xAdvance": 540
+      }
+     ],
+     "calt=0 kern=0": [
+      {
+       "glyph": "B",
+       "cluster": 0,
+       "xAdvance": 560
+      },
+      {
+       "glyph": "C",
+       "cluster": 1,
+       "xAdvance": 540
+      }
+     ]
+    },
+    "BBB": {
+     "calt=1 kern=1": [
+      {
+       "glyph": "B",
+       "cluster": 0,
+       "xAdvance": 560
+      },
+      {
+       "glyph": "B.ss01",
+       "cluster": 1,
+       "xAdvance": 560
+      },
+      {
+       "glyph": "B",
+       "cluster": 2,
+       "xAdvance": 560
+      }
+     ],
+     "calt=1 kern=0": [
+      {
+       "glyph": "B",
+       "cluster": 0,
+       "xAdvance": 560
+      },
+      {
+       "glyph": "B.ss01",
+       "cluster": 1,
+       "xAdvance": 560
+      },
+      {
+       "glyph": "B",
+       "cluster": 2,
+       "xAdvance": 560
+      }
+     ],
+     "calt=0 kern=1": [
+      {
+       "glyph": "B",
+       "cluster": 0,
+       "xAdvance": 560
+      },
+      {
+       "glyph": "B",
+       "cluster": 1,
+       "xAdvance": 560
+      },
+      {
+       "glyph": "B",
+       "cluster": 2,
+       "xAdvance": 560
+      }
+     ],
+     "calt=0 kern=0": [
+      {
+       "glyph": "B",
+       "cluster": 0,
+       "xAdvance": 560
+      },
+      {
+       "glyph": "B",
+       "cluster": 1,
+       "xAdvance": 560
+      },
+      {
+       "glyph": "B",
+       "cluster": 2,
+       "xAdvance": 560
+      }
+     ]
+    },
+    "B.C": {
+     "calt=1 kern=1": [
+      {
+       "glyph": "B",
+       "cluster": 0,
+       "xAdvance": 520
+      },
+      {
+       "glyph": "period",
+       "cluster": 1,
+       "xAdvance": 240
+      },
+      {
+       "glyph": "C",
+       "cluster": 2,
+       "xAdvance": 540
+      }
+     ],
+     "calt=1 kern=0": [
+      {
+       "glyph": "B",
+       "cluster": 0,
+       "xAdvance": 560
+      },
+      {
+       "glyph": "period",
+       "cluster": 1,
+       "xAdvance": 240
+      },
+      {
+       "glyph": "C",
+       "cluster": 2,
+       "xAdvance": 540
+      }
+     ],
+     "calt=0 kern=1": [
+      {
+       "glyph": "B",
+       "cluster": 0,
+       "xAdvance": 520
+      },
+      {
+       "glyph": "period",
+       "cluster": 1,
+       "xAdvance": 240
+      },
+      {
+       "glyph": "C",
+       "cluster": 2,
+       "xAdvance": 540
+      }
+     ],
+     "calt=0 kern=0": [
+      {
+       "glyph": "B",
+       "cluster": 0,
+       "xAdvance": 560
+      },
+      {
+       "glyph": "period",
+       "cluster": 1,
+       "xAdvance": 240
+      },
+      {
+       "glyph": "C",
+       "cluster": 2,
+       "xAdvance": 540
+      }
+     ]
+    },
+    "B C": {
+     "calt=1 kern=1": [
+      {
+       "glyph": "B",
+       "cluster": 0,
+       "xAdvance": 560
+      },
+      {
+       "glyph": "space",
+       "cluster": 1,
+       "xAdvance": 250
+      },
+      {
+       "glyph": "C",
+       "cluster": 2,
+       "xAdvance": 540
+      }
+     ],
+     "calt=1 kern=0": [
+      {
+       "glyph": "B",
+       "cluster": 0,
+       "xAdvance": 560
+      },
+      {
+       "glyph": "space",
+       "cluster": 1,
+       "xAdvance": 250
+      },
+      {
+       "glyph": "C",
+       "cluster": 2,
+       "xAdvance": 540
+      }
+     ],
+     "calt=0 kern=1": [
+      {
+       "glyph": "B",
+       "cluster": 0,
+       "xAdvance": 560
+      },
+      {
+       "glyph": "space",
+       "cluster": 1,
+       "xAdvance": 250
+      },
+      {
+       "glyph": "C",
+       "cluster": 2,
+       "xAdvance": 540
+      }
+     ],
+     "calt=0 kern=0": [
+      {
+       "glyph": "B",
+       "cluster": 0,
+       "xAdvance": 560
+      },
+      {
+       "glyph": "space",
+       "cluster": 1,
+       "xAdvance": 250
+      },
+      {
+       "glyph": "C",
+       "cluster": 2,
+       "xAdvance": 540
+      }
+     ]
+    },
+    "CC": {
+     "calt=1 kern=1": [
+      {
+       "glyph": "C",
+       "cluster": 0,
+       "xAdvance": 540
+      },
+      {
+       "glyph": "C.ss01",
+       "cluster": 1,
+       "xAdvance": 560
+      }
+     ],
+     "calt=1 kern=0": [
+      {
+       "glyph": "C",
+       "cluster": 0,
+       "xAdvance": 540
+      },
+      {
+       "glyph": "C.ss01",
+       "cluster": 1,
+       "xAdvance": 560
+      }
+     ],
+     "calt=0 kern=1": [
+      {
+       "glyph": "C",
+       "cluster": 0,
+       "xAdvance": 540
+      },
+      {
+       "glyph": "C",
+       "cluster": 1,
+       "xAdvance": 540
+      }
+     ],
+     "calt=0 kern=0": [
+      {
+       "glyph": "C",
+       "cluster": 0,
+       "xAdvance": 540
+      },
+      {
+       "glyph": "C",
+       "cluster": 1,
+       "xAdvance": 540
+      }
+     ]
+    },
+    "BOOKKEEPER": {
+     "calt=1 kern=1": [
+      {
+       "glyph": "B",
+       "cluster": 0,
+       "xAdvance": 560
+      },
+      {
+       "glyph": "O",
+       "cluster": 1,
+       "xAdvance": 620
+      },
+      {
+       "glyph": "O.ss01",
+       "cluster": 2,
+       "xAdvance": 620
+      },
+      {
+       "glyph": "K",
+       "cluster": 3,
+       "xAdvance": 580
+      },
+      {
+       "glyph": "K.ss01",
+       "cluster": 4,
+       "xAdvance": 580
+      },
+      {
+       "glyph": "E",
+       "cluster": 5,
+       "xAdvance": 520
+      },
+      {
+       "glyph": "E.ss01",
+       "cluster": 6,
+       "xAdvance": 520
+      },
+      {
+       "glyph": "P",
+       "cluster": 7,
+       "xAdvance": 540
+      },
+      {
+       "glyph": "E",
+       "cluster": 8,
+       "xAdvance": 520
+      },
+      {
+       "glyph": "R",
+       "cluster": 9,
+       "xAdvance": 570
+      }
+     ],
+     "calt=1 kern=0": [
+      {
+       "glyph": "B",
+       "cluster": 0,
+       "xAdvance": 560
+      },
+      {
+       "glyph": "O",
+       "cluster": 1,
+       "xAdvance": 620
+      },
+      {
+       "glyph": "O.ss01",
+       "cluster": 2,
+       "xAdvance": 620
+      },
+      {
+       "glyph": "K",
+       "cluster": 3,
+       "xAdvance": 580
+      },
+      {
+       "glyph": "K.ss01",
+       "cluster": 4,
+       "xAdvance": 580
+      },
+      {
+       "glyph": "E",
+       "cluster": 5,
+       "xAdvance": 520
+      },
+      {
+       "glyph": "E.ss01",
+       "cluster": 6,
+       "xAdvance": 520
+      },
+      {
+       "glyph": "P",
+       "cluster": 7,
+       "xAdvance": 540
+      },
+      {
+       "glyph": "E",
+       "cluster": 8,
+       "xAdvance": 520
+      },
+      {
+       "glyph": "R",
+       "cluster": 9,
+       "xAdvance": 570
+      }
+     ],
+     "calt=0 kern=1": [
+      {
+       "glyph": "B",
+       "cluster": 0,
+       "xAdvance": 560
+      },
+      {
+       "glyph": "O",
+       "cluster": 1,
+       "xAdvance": 620
+      },
+      {
+       "glyph": "O",
+       "cluster": 2,
+       "xAdvance": 620
+      },
+      {
+       "glyph": "K",
+       "cluster": 3,
+       "xAdvance": 580
+      },
+      {
+       "glyph": "K",
+       "cluster": 4,
+       "xAdvance": 580
+      },
+      {
+       "glyph": "E",
+       "cluster": 5,
+       "xAdvance": 520
+      },
+      {
+       "glyph": "E",
+       "cluster": 6,
+       "xAdvance": 520
+      },
+      {
+       "glyph": "P",
+       "cluster": 7,
+       "xAdvance": 540
+      },
+      {
+       "glyph": "E",
+       "cluster": 8,
+       "xAdvance": 520
+      },
+      {
+       "glyph": "R",
+       "cluster": 9,
+       "xAdvance": 570
+      }
+     ],
+     "calt=0 kern=0": [
+      {
+       "glyph": "B",
+       "cluster": 0,
+       "xAdvance": 560
+      },
+      {
+       "glyph": "O",
+       "cluster": 1,
+       "xAdvance": 620
+      },
+      {
+       "glyph": "O",
+       "cluster": 2,
+       "xAdvance": 620
+      },
+      {
+       "glyph": "K",
+       "cluster": 3,
+       "xAdvance": 580
+      },
+      {
+       "glyph": "K",
+       "cluster": 4,
+       "xAdvance": 580
+      },
+      {
+       "glyph": "E",
+       "cluster": 5,
+       "xAdvance": 520
+      },
+      {
+       "glyph": "E",
+       "cluster": 6,
+       "xAdvance": 520
+      },
+      {
+       "glyph": "P",
+       "cluster": 7,
+       "xAdvance": 540
+      },
+      {
+       "glyph": "E",
+       "cluster": 8,
+       "xAdvance": 520
+      },
+      {
+       "glyph": "R",
+       "cluster": 9,
+       "xAdvance": 570
+      }
+     ]
+    },
+    "BÇ": {
+     "calt=1 kern=1": [
+      {
+       "glyph": "B",
+       "cluster": 0,
+       "xAdvance": 560
+      },
+      {
+       "glyph": "Ccedilla",
+       "cluster": 1,
+       "xAdvance": 540
+      }
+     ],
+     "calt=1 kern=0": [
+      {
+       "glyph": "B",
+       "cluster": 0,
+       "xAdvance": 560
+      },
+      {
+       "glyph": "Ccedilla",
+       "cluster": 1,
+       "xAdvance": 540
+      }
+     ],
+     "calt=0 kern=1": [
+      {
+       "glyph": "B",
+       "cluster": 0,
+       "xAdvance": 560
+      },
+      {
+       "glyph": "Ccedilla",
+       "cluster": 1,
+       "xAdvance": 540
+      }
+     ],
+     "calt=0 kern=0": [
+      {
+       "glyph": "B",
+       "cluster": 0,
+       "xAdvance": 560
+      },
+      {
+       "glyph": "Ccedilla",
+       "cluster": 1,
+       "xAdvance": 540
+      }
+     ]
+    },
+    "ÇÇÇ": {
+     "calt=1 kern=1": [
+      {
+       "glyph": "Ccedilla",
+       "cluster": 0,
+       "xAdvance": 540
+      },
+      {
+       "glyph": "Ccedilla",
+       "cluster": 1,
+       "xAdvance": 540
+      },
+      {
+       "glyph": "Ccedilla",
+       "cluster": 2,
+       "xAdvance": 540
+      }
+     ],
+     "calt=1 kern=0": [
+      {
+       "glyph": "Ccedilla",
+       "cluster": 0,
+       "xAdvance": 540
+      },
+      {
+       "glyph": "Ccedilla",
+       "cluster": 1,
+       "xAdvance": 540
+      },
+      {
+       "glyph": "Ccedilla",
+       "cluster": 2,
+       "xAdvance": 540
+      }
+     ],
+     "calt=0 kern=1": [
+      {
+       "glyph": "Ccedilla",
+       "cluster": 0,
+       "xAdvance": 540
+      },
+      {
+       "glyph": "Ccedilla",
+       "cluster": 1,
+       "xAdvance": 540
+      },
+      {
+       "glyph": "Ccedilla",
+       "cluster": 2,
+       "xAdvance": 540
+      }
+     ],
+     "calt=0 kern=0": [
+      {
+       "glyph": "Ccedilla",
+       "cluster": 0,
+       "xAdvance": 540
+      },
+      {
+       "glyph": "Ccedilla",
+       "cluster": 1,
+       "xAdvance": 540
+      },
+      {
+       "glyph": "Ccedilla",
+       "cluster": 2,
+       "xAdvance": 540
+      }
+     ]
+    },
+    "B.": {
+     "calt=1 kern=1": [
+      {
+       "glyph": "B",
+       "cluster": 0,
+       "xAdvance": 520
+      },
+      {
+       "glyph": "period",
+       "cluster": 1,
+       "xAdvance": 240
+      }
+     ],
+     "calt=1 kern=0": [
+      {
+       "glyph": "B",
+       "cluster": 0,
+       "xAdvance": 560
+      },
+      {
+       "glyph": "period",
+       "cluster": 1,
+       "xAdvance": 240
+      }
+     ],
+     "calt=0 kern=1": [
+      {
+       "glyph": "B",
+       "cluster": 0,
+       "xAdvance": 520
+      },
+      {
+       "glyph": "period",
+       "cluster": 1,
+       "xAdvance": 240
+      }
+     ],
+     "calt=0 kern=0": [
+      {
+       "glyph": "B",
+       "cluster": 0,
+       "xAdvance": 560
+      },
+      {
+       "glyph": "period",
+       "cluster": 1,
+       "xAdvance": 240
+      }
+     ]
+    }
+   }
+  },
+  "repeat.ttf": {
+   "gsubSha256": "55d85a6b182c8673913710385595a1657378a2d11068d1935284a8201b5ce80a",
+   "glyphOrder": [
+    ".notdef",
+    "B",
+    "C",
+    "Ccedilla",
+    "O",
+    "K",
+    "E",
+    "P",
+    "R",
+    "period",
+    "space",
+    "B.ss01",
+    "C.ss01",
+    "Ccedilla.ss01",
+    "O.ss01",
+    "K.ss01",
+    "E.ss01"
+   ],
+   "cases": {
+    "BC": {
+     "calt=1 kern=1": [
+      {
+       "glyph": "B",
+       "cluster": 0,
+       "xAdvance": 560
+      },
+      {
+       "glyph": "C",
+       "cluster": 1,
+       "xAdvance": 540
+      }
+     ],
+     "calt=1 kern=0": [
+      {
+       "glyph": "B",
+       "cluster": 0,
+       "xAdvance": 560
+      },
+      {
+       "glyph": "C",
+       "cluster": 1,
+       "xAdvance": 540
+      }
+     ],
+     "calt=0 kern=1": [
+      {
+       "glyph": "B",
+       "cluster": 0,
+       "xAdvance": 560
+      },
+      {
+       "glyph": "C",
+       "cluster": 1,
+       "xAdvance": 540
+      }
+     ],
+     "calt=0 kern=0": [
+      {
+       "glyph": "B",
+       "cluster": 0,
+       "xAdvance": 560
+      },
+      {
+       "glyph": "C",
+       "cluster": 1,
+       "xAdvance": 540
+      }
+     ]
+    },
+    "BBB": {
+     "calt=1 kern=1": [
+      {
+       "glyph": "B",
+       "cluster": 0,
+       "xAdvance": 560
+      },
+      {
+       "glyph": "B.ss01",
+       "cluster": 1,
+       "xAdvance": 560
+      },
+      {
+       "glyph": "B",
+       "cluster": 2,
+       "xAdvance": 560
+      }
+     ],
+     "calt=1 kern=0": [
+      {
+       "glyph": "B",
+       "cluster": 0,
+       "xAdvance": 560
+      },
+      {
+       "glyph": "B.ss01",
+       "cluster": 1,
+       "xAdvance": 560
+      },
+      {
+       "glyph": "B",
+       "cluster": 2,
+       "xAdvance": 560
+      }
+     ],
+     "calt=0 kern=1": [
+      {
+       "glyph": "B",
+       "cluster": 0,
+       "xAdvance": 560
+      },
+      {
+       "glyph": "B",
+       "cluster": 1,
+       "xAdvance": 560
+      },
+      {
+       "glyph": "B",
+       "cluster": 2,
+       "xAdvance": 560
+      }
+     ],
+     "calt=0 kern=0": [
+      {
+       "glyph": "B",
+       "cluster": 0,
+       "xAdvance": 560
+      },
+      {
+       "glyph": "B",
+       "cluster": 1,
+       "xAdvance": 560
+      },
+      {
+       "glyph": "B",
+       "cluster": 2,
+       "xAdvance": 560
+      }
+     ]
+    },
+    "B.C": {
+     "calt=1 kern=1": [
+      {
+       "glyph": "B",
+       "cluster": 0,
+       "xAdvance": 520
+      },
+      {
+       "glyph": "period",
+       "cluster": 1,
+       "xAdvance": 240
+      },
+      {
+       "glyph": "C",
+       "cluster": 2,
+       "xAdvance": 540
+      }
+     ],
+     "calt=1 kern=0": [
+      {
+       "glyph": "B",
+       "cluster": 0,
+       "xAdvance": 560
+      },
+      {
+       "glyph": "period",
+       "cluster": 1,
+       "xAdvance": 240
+      },
+      {
+       "glyph": "C",
+       "cluster": 2,
+       "xAdvance": 540
+      }
+     ],
+     "calt=0 kern=1": [
+      {
+       "glyph": "B",
+       "cluster": 0,
+       "xAdvance": 520
+      },
+      {
+       "glyph": "period",
+       "cluster": 1,
+       "xAdvance": 240
+      },
+      {
+       "glyph": "C",
+       "cluster": 2,
+       "xAdvance": 540
+      }
+     ],
+     "calt=0 kern=0": [
+      {
+       "glyph": "B",
+       "cluster": 0,
+       "xAdvance": 560
+      },
+      {
+       "glyph": "period",
+       "cluster": 1,
+       "xAdvance": 240
+      },
+      {
+       "glyph": "C",
+       "cluster": 2,
+       "xAdvance": 540
+      }
+     ]
+    },
+    "B C": {
+     "calt=1 kern=1": [
+      {
+       "glyph": "B",
+       "cluster": 0,
+       "xAdvance": 560
+      },
+      {
+       "glyph": "space",
+       "cluster": 1,
+       "xAdvance": 250
+      },
+      {
+       "glyph": "C",
+       "cluster": 2,
+       "xAdvance": 540
+      }
+     ],
+     "calt=1 kern=0": [
+      {
+       "glyph": "B",
+       "cluster": 0,
+       "xAdvance": 560
+      },
+      {
+       "glyph": "space",
+       "cluster": 1,
+       "xAdvance": 250
+      },
+      {
+       "glyph": "C",
+       "cluster": 2,
+       "xAdvance": 540
+      }
+     ],
+     "calt=0 kern=1": [
+      {
+       "glyph": "B",
+       "cluster": 0,
+       "xAdvance": 560
+      },
+      {
+       "glyph": "space",
+       "cluster": 1,
+       "xAdvance": 250
+      },
+      {
+       "glyph": "C",
+       "cluster": 2,
+       "xAdvance": 540
+      }
+     ],
+     "calt=0 kern=0": [
+      {
+       "glyph": "B",
+       "cluster": 0,
+       "xAdvance": 560
+      },
+      {
+       "glyph": "space",
+       "cluster": 1,
+       "xAdvance": 250
+      },
+      {
+       "glyph": "C",
+       "cluster": 2,
+       "xAdvance": 540
+      }
+     ]
+    },
+    "CC": {
+     "calt=1 kern=1": [
+      {
+       "glyph": "C",
+       "cluster": 0,
+       "xAdvance": 540
+      },
+      {
+       "glyph": "C.ss01",
+       "cluster": 1,
+       "xAdvance": 560
+      }
+     ],
+     "calt=1 kern=0": [
+      {
+       "glyph": "C",
+       "cluster": 0,
+       "xAdvance": 540
+      },
+      {
+       "glyph": "C.ss01",
+       "cluster": 1,
+       "xAdvance": 560
+      }
+     ],
+     "calt=0 kern=1": [
+      {
+       "glyph": "C",
+       "cluster": 0,
+       "xAdvance": 540
+      },
+      {
+       "glyph": "C",
+       "cluster": 1,
+       "xAdvance": 540
+      }
+     ],
+     "calt=0 kern=0": [
+      {
+       "glyph": "C",
+       "cluster": 0,
+       "xAdvance": 540
+      },
+      {
+       "glyph": "C",
+       "cluster": 1,
+       "xAdvance": 540
+      }
+     ]
+    },
+    "BOOKKEEPER": {
+     "calt=1 kern=1": [
+      {
+       "glyph": "B",
+       "cluster": 0,
+       "xAdvance": 560
+      },
+      {
+       "glyph": "O",
+       "cluster": 1,
+       "xAdvance": 620
+      },
+      {
+       "glyph": "O.ss01",
+       "cluster": 2,
+       "xAdvance": 620
+      },
+      {
+       "glyph": "K",
+       "cluster": 3,
+       "xAdvance": 580
+      },
+      {
+       "glyph": "K.ss01",
+       "cluster": 4,
+       "xAdvance": 580
+      },
+      {
+       "glyph": "E",
+       "cluster": 5,
+       "xAdvance": 520
+      },
+      {
+       "glyph": "E.ss01",
+       "cluster": 6,
+       "xAdvance": 520
+      },
+      {
+       "glyph": "P",
+       "cluster": 7,
+       "xAdvance": 540
+      },
+      {
+       "glyph": "E",
+       "cluster": 8,
+       "xAdvance": 520
+      },
+      {
+       "glyph": "R",
+       "cluster": 9,
+       "xAdvance": 570
+      }
+     ],
+     "calt=1 kern=0": [
+      {
+       "glyph": "B",
+       "cluster": 0,
+       "xAdvance": 560
+      },
+      {
+       "glyph": "O",
+       "cluster": 1,
+       "xAdvance": 620
+      },
+      {
+       "glyph": "O.ss01",
+       "cluster": 2,
+       "xAdvance": 620
+      },
+      {
+       "glyph": "K",
+       "cluster": 3,
+       "xAdvance": 580
+      },
+      {
+       "glyph": "K.ss01",
+       "cluster": 4,
+       "xAdvance": 580
+      },
+      {
+       "glyph": "E",
+       "cluster": 5,
+       "xAdvance": 520
+      },
+      {
+       "glyph": "E.ss01",
+       "cluster": 6,
+       "xAdvance": 520
+      },
+      {
+       "glyph": "P",
+       "cluster": 7,
+       "xAdvance": 540
+      },
+      {
+       "glyph": "E",
+       "cluster": 8,
+       "xAdvance": 520
+      },
+      {
+       "glyph": "R",
+       "cluster": 9,
+       "xAdvance": 570
+      }
+     ],
+     "calt=0 kern=1": [
+      {
+       "glyph": "B",
+       "cluster": 0,
+       "xAdvance": 560
+      },
+      {
+       "glyph": "O",
+       "cluster": 1,
+       "xAdvance": 620
+      },
+      {
+       "glyph": "O",
+       "cluster": 2,
+       "xAdvance": 620
+      },
+      {
+       "glyph": "K",
+       "cluster": 3,
+       "xAdvance": 580
+      },
+      {
+       "glyph": "K",
+       "cluster": 4,
+       "xAdvance": 580
+      },
+      {
+       "glyph": "E",
+       "cluster": 5,
+       "xAdvance": 520
+      },
+      {
+       "glyph": "E",
+       "cluster": 6,
+       "xAdvance": 520
+      },
+      {
+       "glyph": "P",
+       "cluster": 7,
+       "xAdvance": 540
+      },
+      {
+       "glyph": "E",
+       "cluster": 8,
+       "xAdvance": 520
+      },
+      {
+       "glyph": "R",
+       "cluster": 9,
+       "xAdvance": 570
+      }
+     ],
+     "calt=0 kern=0": [
+      {
+       "glyph": "B",
+       "cluster": 0,
+       "xAdvance": 560
+      },
+      {
+       "glyph": "O",
+       "cluster": 1,
+       "xAdvance": 620
+      },
+      {
+       "glyph": "O",
+       "cluster": 2,
+       "xAdvance": 620
+      },
+      {
+       "glyph": "K",
+       "cluster": 3,
+       "xAdvance": 580
+      },
+      {
+       "glyph": "K",
+       "cluster": 4,
+       "xAdvance": 580
+      },
+      {
+       "glyph": "E",
+       "cluster": 5,
+       "xAdvance": 520
+      },
+      {
+       "glyph": "E",
+       "cluster": 6,
+       "xAdvance": 520
+      },
+      {
+       "glyph": "P",
+       "cluster": 7,
+       "xAdvance": 540
+      },
+      {
+       "glyph": "E",
+       "cluster": 8,
+       "xAdvance": 520
+      },
+      {
+       "glyph": "R",
+       "cluster": 9,
+       "xAdvance": 570
+      }
+     ]
+    },
+    "BÇ": {
+     "calt=1 kern=1": [
+      {
+       "glyph": "B",
+       "cluster": 0,
+       "xAdvance": 560
+      },
+      {
+       "glyph": "Ccedilla",
+       "cluster": 1,
+       "xAdvance": 540
+      }
+     ],
+     "calt=1 kern=0": [
+      {
+       "glyph": "B",
+       "cluster": 0,
+       "xAdvance": 560
+      },
+      {
+       "glyph": "Ccedilla",
+       "cluster": 1,
+       "xAdvance": 540
+      }
+     ],
+     "calt=0 kern=1": [
+      {
+       "glyph": "B",
+       "cluster": 0,
+       "xAdvance": 560
+      },
+      {
+       "glyph": "Ccedilla",
+       "cluster": 1,
+       "xAdvance": 540
+      }
+     ],
+     "calt=0 kern=0": [
+      {
+       "glyph": "B",
+       "cluster": 0,
+       "xAdvance": 560
+      },
+      {
+       "glyph": "Ccedilla",
+       "cluster": 1,
+       "xAdvance": 540
+      }
+     ]
+    },
+    "ÇÇÇ": {
+     "calt=1 kern=1": [
+      {
+       "glyph": "Ccedilla",
+       "cluster": 0,
+       "xAdvance": 540
+      },
+      {
+       "glyph": "Ccedilla",
+       "cluster": 1,
+       "xAdvance": 540
+      },
+      {
+       "glyph": "Ccedilla",
+       "cluster": 2,
+       "xAdvance": 540
+      }
+     ],
+     "calt=1 kern=0": [
+      {
+       "glyph": "Ccedilla",
+       "cluster": 0,
+       "xAdvance": 540
+      },
+      {
+       "glyph": "Ccedilla",
+       "cluster": 1,
+       "xAdvance": 540
+      },
+      {
+       "glyph": "Ccedilla",
+       "cluster": 2,
+       "xAdvance": 540
+      }
+     ],
+     "calt=0 kern=1": [
+      {
+       "glyph": "Ccedilla",
+       "cluster": 0,
+       "xAdvance": 540
+      },
+      {
+       "glyph": "Ccedilla",
+       "cluster": 1,
+       "xAdvance": 540
+      },
+      {
+       "glyph": "Ccedilla",
+       "cluster": 2,
+       "xAdvance": 540
+      }
+     ],
+     "calt=0 kern=0": [
+      {
+       "glyph": "Ccedilla",
+       "cluster": 0,
+       "xAdvance": 540
+      },
+      {
+       "glyph": "Ccedilla",
+       "cluster": 1,
+       "xAdvance": 540
+      },
+      {
+       "glyph": "Ccedilla",
+       "cluster": 2,
+       "xAdvance": 540
+      }
+     ]
+    },
+    "B.": {
+     "calt=1 kern=1": [
+      {
+       "glyph": "B",
+       "cluster": 0,
+       "xAdvance": 520
+      },
+      {
+       "glyph": "period",
+       "cluster": 1,
+       "xAdvance": 240
+      }
+     ],
+     "calt=1 kern=0": [
+      {
+       "glyph": "B",
+       "cluster": 0,
+       "xAdvance": 560
+      },
+      {
+       "glyph": "period",
+       "cluster": 1,
+       "xAdvance": 240
+      }
+     ],
+     "calt=0 kern=1": [
+      {
+       "glyph": "B",
+       "cluster": 0,
+       "xAdvance": 520
+      },
+      {
+       "glyph": "period",
+       "cluster": 1,
+       "xAdvance": 240
+      }
+     ],
+     "calt=0 kern=0": [
+      {
+       "glyph": "B",
+       "cluster": 0,
+       "xAdvance": 560
+      },
+      {
+       "glyph": "period",
+       "cluster": 1,
+       "xAdvance": 240
+      }
+     ]
+    }
+   }
+  }
+ }
+}

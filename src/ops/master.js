@@ -111,6 +111,9 @@ export function register(registry) {
         location: { ...(donor.location ?? {}), ...args.location },
         metrics: { ...clone(donor.metrics ?? {}), ...(args.metrics ?? {}) },
         ...(donor.zones ? { zones: clone(donor.zones) } : {}),
+        // Kerning lives on the master: a duplicate starts with the donor's groups and pairs.
+        ...(copy === 'outlines' && donor.groups ? { groups: clone(donor.groups) } : {}),
+        ...(copy === 'outlines' && donor.kerning ? { kerning: clone(donor.kerning) } : {}),
         ufo: {
           dir: freshDir(font, args.name),
           fontinfo: copy === 'outlines' ? clone(donor.ufo?.fontinfo ?? {}) : {},
