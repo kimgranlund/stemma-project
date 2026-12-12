@@ -60,6 +60,7 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
     glyph: glyph ?? Object.keys(font.glyphs)[0],
     master: master ?? font.masters[0].id,
     selection: new Set(),
+    showZones: false, // draw the master's overshoot zones on the canvas (the Zones pane's switch)
     agentSelection: false,
     sets: null, // named result sets ($c1), held by glyph and master id; see resultSets.js
     proposals: new Map(),

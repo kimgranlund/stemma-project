@@ -2,14 +2,15 @@
 // change and SVG is never read back. Each frame writes only the elements
 // whose attributes changed (see keyed.js). Render layers, bottom to top:
 //
-//   #metrics     font units  baseline, x-height, cap height, ascender, descender, sidebearings
+//   #metrics     font units  baseline, x-height, cap height, ascender, descender, sidebearings, overshoot zone bands
 //   #context     font units  neighbouring glyphs in the line
 //   #outline     font units  the active layer: one compound <path> fills every closed contour (nonzero, so a
 //                            wrong direction shows), one stroke <path> per contour; with live treatments,
 //                            the treated outline filled under the source line
 //   #handles     screen*     node-to-handle lines, handle triangle while dragging
 //   #nodes       screen*     node glyphs by type, start arrows
-//   #selection   screen*     selected points, find highlights, marquee, treatment targets (cuts), anchors, tool overlays
+//   #selection   screen*     selected points, find highlights, marquee, treatment targets (cuts), anchors, tool overlays,
+//                            nodes inside (dot) or outside (ring) an overshoot zone
 //   #agent       screen*     proposal ghost outline (dashed) and moved-point markers
 //
 // * Screen layers draw at zoom scale under one translate(tx ty) for the pan.
@@ -24,6 +25,7 @@ import { activeHandles } from './hittest.js';
 import { createKeyed } from './keyed.js';
 import { escapeHtml } from '../core/html.js';
 import { overlayMarkup } from './overlay.js';
+import { zoneHits, zonesOf } from '../core/checks.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const LAYERS = ['metrics', 'context', 'outline'];
@@ -124,7 +126,8 @@ function setHTML(stage, id, html) {
  *
  * st: { view, layer, live: treated layer|null, metrics, selection:Set, agentSelection, highlight:Set, ghost: layer|null, notes: [{ question, n, x, y }] (numbered marks),
  *       ghostMoved:Set, context: [{ layer, offset }], drag: { segment points for the triangle } | null,
- *       marquee: { a, b } | null, overlay: tool overlay items (overlay.js) | null, width, anchors: false hides the layer's anchors }
+ *       marquee: { a, b } | null, overlay: tool overlay items (overlay.js) | null, width, anchors: false hides the layer's anchors,
+ *       zones: the master in view ({ zones, metrics }) to draw its overshoot zones and mark nodes against them | null }
  * Returns the time spent in ms; stage.writes holds the DOM writes of the frame.
  */
 export function renderFrame(stage, st) {
@@ -151,12 +154,15 @@ export function renderFrame(stage, st) {
   // Labels and linked marks (the Masters scene) keep their screen size, so they redraw with the zoom.
   const sized = (st.labels?.length || st.marks?.length) ? `|${z}` : '';
   const span = st.span ?? [-2000, w + 2000];
-  const staticKey = `${w}|${JSON.stringify(m)}|${(st.context ?? []).map((c) => c.offset).join()}|${st.contextKey ?? ''}|${span}${sized}`;
+  const zoneBands = st.zones ? zonesOf(st.zones) : [];
+  const staticKey = `${w}|${JSON.stringify(m)}|${JSON.stringify(zoneBands)}|${(st.context ?? []).map((c) => c.offset).join()}|${st.contextKey ?? ''}|${span}${sized}`;
   if (stage.staticKey !== staticKey) {
     stage.staticKey = staticKey;
     const lines = [['baseline', m.baseline ?? 0], ['x-height', m.xHeight], ['cap height', m.capHeight], ['ascender', m.ascender], ['descender', m.descender]]
       .filter(([, y]) => y != null);
     g.metrics.innerHTML =
+      // Zone bands first, so the metric lines draw over them.
+      zoneBands.map((b) => `<rect class="zone-band" x="${span[0]}" width="${span[1] - span[0]}" y="${Math.min(b.line, b.line + b.zone)}" height="${Math.abs(b.zone)}"><title>${b.metric} zone, ${b.zone > 0 ? '+' : ''}${b.zone}</title></rect>`).join('') +
       lines.map(([name, y]) => `<line class="metric${name === 'baseline' ? ' baseline' : ''}" x1="${span[0]}" x2="${span[1]}" y1="${y}" y2="${y}" vector-effect="non-scaling-stroke"><title>${name}</title></line>`).join('') +
       `<line class="sidebearing" x1="0" x2="0" y1="${m.descender ?? -250}" y2="${m.ascender ?? 750}" vector-effect="non-scaling-stroke"/>` +
       `<line class="sidebearing" x1="${w}" x2="${w}" y1="${m.descender ?? -250}" y2="${m.ascender ?? 750}" vector-effect="non-scaling-stroke"/>`;
@@ -282,6 +288,20 @@ export function renderFrame(stage, st) {
     const a = local(st.marquee.a.x, st.marquee.a.y), b = local(st.marquee.b.x, st.marquee.b.y);
     sl.push(`<rect class="marquee" x="${f1(Math.min(a.x, b.x))}" y="${f1(Math.min(a.y, b.y))}" width="${f1(Math.abs(a.x - b.x))}" height="${f1(Math.abs(a.y - b.y))}"/>`);
   }
+  // Overshoot zones: a dot on a node inside a zone, a ring on one just outside it; a node on the line has no mark.
+  // The hits are worked out once per layer and master, not per frame.
+  if (!st.zones) stage.zoneCache = null;
+  else {
+    const zc = stage.zoneCache;
+    const hits = zc && zc.layer === layer && zc.master === st.zones ? zc.hits : zoneMarks(layer, st.zones);
+    stage.zoneCache = { layer, master: st.zones, hits };
+    for (const h of hits) {
+      const p = local(h.x, h.y);
+      sl.push(h.place === 'outside'
+        ? `<circle class="zone-miss" cx="${f1(p.x)}" cy="${f1(p.y)}" r="9"><title>${h.id} is ${h.off} ${(h.y - h.line) * Math.sign(h.zone) > 0 ? 'past the edge of' : 'on the other side of the line from'} the ${h.metric} zone</title></circle>`
+        : `<circle class="zone-in" cx="${f1(p.x)}" cy="${f1(p.y)}" r="2.5"/>`);
+    }
+  }
   if (st.anchors !== false) sl.push(anchorMarks(layer.anchors, local, st.selection ?? undefined));
   setHTML(stage, 'selection', sl.join(''));
 
@@ -394,4 +414,11 @@ export function anchorMarks(anchors, local, selection = new Set()) {
       `<text x="${f1(s.x + 7)}" y="${f1(s.y - 7)}">${escapeHtml(a.name ?? '')}</text></g>`;
   }
   return out;
+}
+
+/** The nodes inside or outside a zone, with their x (zone hits carry y and ids only). */
+export function zoneMarks(layer, master) {
+  const x = new Map();
+  for (const path of layer.paths) for (const q of path.points) x.set(q.id, q.x);
+  return zoneHits(layer, master).filter((h) => h.place !== 'on').map((h) => ({ ...h, x: x.get(h.id) ?? 0 }));
 }
