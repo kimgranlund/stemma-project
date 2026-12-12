@@ -1372,7 +1372,7 @@
     {
       "id": "operation:add-master", "code": "addMaster",
       "prefLabel": "add master",
-      "definition": "Add a master at a location on the existing axes. copy \"outlines\" (default) duplicates another master (from; default the default master) as an independent copy: every layer, smart layer, component, anchor and live treatment, with the same point ids. copy \"empty\" gives every glyph an empty layer with the donor's width. The new master gets its own id and UFO folder; nothing is shared with the donor.",
+      "definition": "Add a master at a location on the existing axes, with its own id and UFO folder. copy \"outlines\" (default) duplicates another master with the same point ids; \"empty\" gives every glyph an empty layer with the donor's width; \"interpolate\" draws every glyph, its smart layers, the vertical metrics and the kerning as the existing masters blend at that location, so the new master starts compatible.",
       "namespace": "master",
       "effects": {
         "structural": true,

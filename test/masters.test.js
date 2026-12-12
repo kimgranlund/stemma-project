@@ -9,7 +9,7 @@ import { runCommand } from '../src/agent/cli.js';
 import { createMemoryFS } from '../src/store/fs.js';
 import { saveProject, loadProject } from '../src/store/project.js';
 import { readSources, writeSources } from '../src/store/ufo.js';
-import { exportTargets } from '../src/export/sources.js';
+import { exportTargets, resolveExportTarget } from '../src/export/sources.js';
 import { registry } from '../src/ops/index.js';
 import { designspaceProblems } from '../src/core/designspace.js';
 
@@ -541,4 +541,137 @@ test('#88: a held retag goes stale when the places it previewed change before ac
   await runCommand(s, `edit ${JSON.stringify([{ op: 'setInstance', args: { instance: 'Tall', location: { wdth: 30 } } }])} -- Move Tall`);
   await assert.rejects(runCommand(s, `accept ${r.proposal}`), /stale: the masters, instances or axes changed since its designspace preview/);
   assert.equal(s.font.designspace.axes[0].tag, 'wdth', 'nothing landed');
+});
+
+/** Light at wght 300 and Bold at 700, with one compatible glyph, one that is not, kerning and anchors. */
+function weightFont() {
+  const light = makeLayer('n', 'Light', 560, [rect(80, 0, 40, 500)]);
+  light.anchors = [{ id: 'a1', name: 'top', x: 280, y: 500 }];
+  light.treatments = [{ id: 't1', type: 'inkTrap', target: 'n3', params: { depth: 20 } }];
+  const bold = makeLayer('n', 'Bold', 600, [rect(50, 0, 110, 520)]);
+  bold.anchors = [{ id: 'a1', name: 'top', x: 300, y: 520 }];
+  const oL = makeLayer('o', 'Light', 560, [rect(50, 0, 460, 500)]);
+  const oB = makeLayer('o', 'Bold', 600, [rect(40, 0, 520, 500), rect(200, 100, 200, 300)]);
+  return {
+    familyName: 'Weights', unitsPerEm: 1000, rev: 0, defaultMaster: 'Light',
+    masters: [
+      { id: 'Light', name: 'Light', location: { wght: 300 }, metrics: { ...metrics }, kerning: { n: { o: -10 } } },
+      { id: 'Bold', name: 'Bold', location: { wght: 700 }, metrics: { ...metrics, xHeight: 520 }, kerning: { n: { o: -30 }, o: { n: -8 } } },
+    ],
+    designspace: { axes: [{ id: 'axis1', tag: 'wght', name: 'Weight', minimum: 300, default: 300, maximum: 700, inner: '' }], instances: [], extra: [], extraSources: [] },
+    glyphs: { n: { name: 'n', unicodes: [0x6e], layers: { Light: light, Bold: bold } }, o: { name: 'o', unicodes: [0x6f], layers: { Light: oL, Bold: oB } } },
+  };
+}
+
+test('#196: a master interpolated at 400 draws the 3:1 blend with the masters\' ids; an incompatible glyph gets the donor\'s drawing and a warning', () => {
+  const s = createSession({ font: weightFont() });
+  const r = s.tools.edit([{ op: 'addMaster', args: { name: 'Regular', location: { wght: 400 }, copy: 'interpolate' } }], { why: 'Add Regular' });
+  assert.equal(r.applied, true);
+  assert.deepEqual(r.results[0].blendedFrom, { Light: 0.75, Bold: 0.25 });
+  const n = layerOf(s, 'n', 'Regular'), l = layerOf(s, 'n', 'Light');
+  assert.equal(n.width, 570);
+  assert.deepEqual(n.paths[0].points.map((p) => [p.id, p.x, p.y]), l.paths[0].points.map((p, i) => [p.id, 0.75 * p.x + 0.25 * layerOf(s, 'n', 'Bold').paths[0].points[i].x, 0.75 * p.y + 0.25 * layerOf(s, 'n', 'Bold').paths[0].points[i].y]));
+  assert.deepEqual(n.anchors.map((a) => [a.name, a.x, a.y]), [['top', 285, 505]]);
+  assert.deepEqual(n.treatments, l.treatments);
+  const regular = s.font.masters.find((m) => m.id === 'Regular');
+  assert.equal(regular.metrics.xHeight, 505);
+  assert.deepEqual(regular.kerning, { n: { o: -15 }, o: { n: -2 } });
+  assert.deepEqual(layerOf(s, 'o', 'Regular').paths.map((p) => p.points.length), [4]);
+  assert.match(JSON.stringify(r.warnings), /not blended in Regular: o \(path counts differ between masters; it has Light's drawing\)/);
+  assert.deepEqual(layerOf(s, 'n', 'Light'), l);
+});
+
+test('#196: interpolate refuses a location outside the axis and changes nothing', () => {
+  const s = createSession({ font: weightFont() });
+  const before = s.font;
+  assert.throws(() => s.tools.edit([{ op: 'addMaster', args: { name: 'Black', location: { wght: 900 }, copy: 'interpolate' } }]), /wght 900 is outside the axis \(300 to 700/);
+  assert.equal(s.font, before);
+});
+
+/** Light 300, Regular 500 and Bold 700; Regular holds its kerning in groups with a Bold exception. */
+function threeMasterFont() {
+  const f = weightFont();
+  f.masters.splice(1, 0, { id: 'Regular', name: 'Regular', location: { wght: 500 }, metrics: { ...metrics } });
+  const groups = { 'public.kern1.H': ['n'], 'public.kern2.O': ['o'] };
+  for (const m of f.masters) { m.groups = groups; m.kerning = { 'public.kern1.H': { 'public.kern2.O': -50 } }; }
+  f.masters[2].kerning = { 'public.kern1.H': { 'public.kern2.O': -50 }, n: { o: -10 } };
+  const reg = makeLayer('n', 'Regular', 580, [rect(65, 0, 75, 510)]);
+  reg.anchors = [{ id: 'a1', name: 'top', x: 290, y: 510 }];
+  reg.seq = 40;
+  f.glyphs.n.layers.Regular = reg;
+  f.glyphs.o.layers.Regular = makeLayer('o', 'Regular', 580, [rect(45, 0, 490, 500)]);
+  // q has no Bold layer; y has only a Bold one.
+  f.glyphs.q = { name: 'q', unicodes: [0x71], layers: { Light: makeLayer('q', 'Light', 500, [rect(0, 0, 50, 500)]), Regular: makeLayer('q', 'Regular', 520, [rect(0, 0, 90, 500)]) } };
+  f.glyphs.y = { name: 'y', unicodes: [0x79], layers: { Bold: makeLayer('y', 'Bold', 500, [rect(0, 0, 50, 500)]) } };
+  return f;
+}
+
+/** The new master as export draws it, beside an instance at its location in the font without it. */
+function againstInstance(font, id) {
+  const m = font.masters.find((x) => x.id === id);
+  const without = { ...font, masters: font.masters.filter((x) => x.id !== id), glyphs: Object.fromEntries(Object.entries(font.glyphs).map(([n, g]) => { const { [id]: _drop, ...layers } = g.layers; const { [id]: _s, ...smartLayers } = g.smartLayers ?? {}; return [n, { ...g, layers, ...(g.smartLayers ? { smartLayers } : {}) }]; })) };
+  return { inst: resolveExportTarget(without, { kind: 'instance', location: m.location }), mast: resolveExportTarget(font, { kind: 'master', id }) };
+}
+const pointsOf = (l) => l.paths.flatMap((p) => p.points.map((q) => [Math.round(q.x * 100) / 100, Math.round(q.y * 100) / 100]));
+
+test('#196: from a master the blend does not use: Bold\'s treatments go nowhere, ids and seq stay past every source, kerning falls back to groups, missing glyphs are named right', () => {
+  const s = createSession({ font: threeMasterFont() });
+  const r = s.tools.edit([{ op: 'addMaster', args: { name: 'Book', location: { wght: 400 }, from: 'Bold', copy: 'interpolate' } }], { why: 'Add Book' });
+  assert.deepEqual(r.results[0].blendedFrom, { Light: 0.5, Regular: 0.5 });
+  const n = layerOf(s, 'n', 'Book');
+  assert.equal(n.seq, 40);
+  assert.deepEqual(n.anchors.map((a) => [a.id, a.name, a.x, a.y]), [['a1', 'top', 285, 505]]);
+  const q = layerOf(s, 'q', 'Book');
+  assert.equal(q.width, 510);
+  assert.ok(q.seq >= Math.max(layerOf(s, 'q', 'Light').seq, layerOf(s, 'q', 'Regular').seq));
+  assert.deepEqual(r.results[0].missing, []);
+  assert.match(JSON.stringify(r.warnings), /y \(missing in a master the location needs; it has Bold's drawing\)/);
+  const book = s.font.masters.find((m) => m.id === 'Book');
+  // Light and Regular both fall back to the group's -50 for n o, so the blend is -50; Bold's -10 exception plays no part.
+  const { inst, mast } = againstInstance(s.font, 'Book');
+  assert.equal(mast.kerning.get('n o'), inst.kerning.get('n o'));
+  assert.equal(book.kerning['public.kern1.H']['public.kern2.O'], -50);
+  for (const g of ['n', 'q']) assert.deepEqual(pointsOf(mast.layers[g]), pointsOf(inst.layers[g]), g);
+});
+
+test('#196: a group kern with an exception in one master blends against the other master\'s group value', () => {
+  const s = createSession({ font: threeMasterFont() });
+  s.tools.edit([{ op: 'addMaster', args: { name: 'SemiBold', location: { wght: 600 }, copy: 'interpolate' } }], { why: 'Add SemiBold' });
+  const { inst, mast } = againstInstance(s.font, 'SemiBold');
+  assert.equal(inst.kerning.get('n o'), -30);
+  assert.equal(mast.kerning.get('n o'), -30);
+});
+
+test('#196: undo removes the blended master exactly and redo brings back the same font', () => {
+  const s = createSession({ font: threeMasterFont() });
+  const before = s.font;
+  s.tools.edit([{ op: 'addMaster', args: { name: 'Book', location: { wght: 400 }, copy: 'interpolate' } }], { why: 'Add Book' });
+  const noRev = (f) => JSON.stringify({ ...f, rev: 0 });
+  const after = noRev(s.font);
+  s.tools.history('undo');
+  assert.equal(noRev(s.font), noRev(before));
+  s.tools.history('redo');
+  assert.equal(noRev(s.font), after);
+});
+
+test('#196: on GlyphsUnitTestSans3, a master between two others draws every glyph, smart parts included, as the instance there does', async () => {
+  const { createProjectStore } = await import('../src/store/store.js');
+  const { readFile } = await import('node:fs/promises');
+  const store = createProjectStore(createMemoryFS());
+  const r = await store.importGlyphs({ bytes: await readFile(new URL('./fixtures/glyphs/GlyphsUnitTestSans3.glyphs', import.meta.url)), fileName: 'GlyphsUnitTestSans3.glyphs' });
+  const ms = [...r.font.masters].sort((a, b) => a.location.wght - b.location.wght);
+  for (const [lo, hi, from] of [[ms[0], ms[1], undefined], [ms[1], ms[2], ms[0].name]]) {
+    const s = createSession({ font: r.font });
+    const res = s.tools.edit([{ op: 'addMaster', args: { name: 'Mid', location: { wght: (lo.location.wght + hi.location.wght) / 2 }, copy: 'interpolate', ...(from ? { from } : {}) } }], { why: 'Mid' });
+    assert.equal(res.applied, true);
+    const { inst, mast } = againstInstance(s.font, 'Mid');
+    const names = Object.keys(inst.layers);
+    assert.ok(names.length >= 10);
+    for (const g of names) {
+      const a = pointsOf(mast.layers[g]), b = pointsOf(inst.layers[g]);
+      assert.equal(a.length, b.length, g);
+      assert.ok(a.every(([x, y], k) => Math.abs(x - b[k][0]) < 0.01 && Math.abs(y - b[k][1]) < 0.01), `${g} from ${from ?? 'default'}`);
+      assert.ok(Math.abs(mast.layers[g].width - inst.layers[g].width) < 0.01, `${g} width`);
+    }
+  }
 });

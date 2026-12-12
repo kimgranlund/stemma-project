@@ -2298,6 +2298,49 @@
    ]
   },
   {
+   "id": "masters-add-blended",
+   "category": "designspace",
+   "turns": [
+    "Add a Medium master at weight 500 that's a blend of Light and Bold."
+   ],
+   "touches": [
+    "n/Medium",
+    "o/Medium",
+    "v/Medium"
+   ],
+   "fontTouches": [
+    "designspace",
+    "master:Medium"
+   ],
+   "calls": [
+    "edit addMaster name=Medium location.wght=500 copy=interpolate -- Add Medium"
+   ],
+   "expect": [
+    {
+     "master": "Medium",
+     "location": {
+      "wght": 500
+     }
+    },
+    {
+     "metrics": "n/Medium",
+     "width": 580
+    },
+    {
+     "point": "n/Medium/n4",
+     "x": 140,
+     "y": 375
+    },
+    {
+     "metrics": "o/Medium",
+     "width": 580
+    },
+    {
+     "compatible": true
+    }
+   ]
+  },
+  {
    "id": "instance-add",
    "category": "designspace",
    "turns": [
