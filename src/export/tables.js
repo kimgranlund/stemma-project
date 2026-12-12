@@ -460,6 +460,8 @@ function markLookup(type, c) {
   for (const a of baseAnchors) { baseArray.u16(o); o += a.length; }
   for (const a of baseAnchors) baseArray.bytes(a);
   const parts = [coverage(marks), coverage(bases), markArray.toBytes(), baseArray.toBytes()];
+  // Anchor offsets are 16-bit; one subtable per chain holds about 10,000 static or 2,700 varying anchors.
+  if (o > 0xffff || parts[2].length > 0xffff) throw new RangeError(`GPOS ${type === 4 ? 'mark' : 'mkmk'}: the ${c.name ?? ''} anchors (${marks.length} marks, ${bases.length} ${type === 4 ? 'bases' : 'marks under them'}) do not fit one subtable; splitting a chain is not built yet`);
   const sub = new BinWriter();
   o = 12;
   const offs = parts.map((p) => { const at = o; o += p.length; return at; });

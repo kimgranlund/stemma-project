@@ -89,6 +89,14 @@ export function variableMarkAttachment(names, masterLayers, defIdx, gidOf, delta
       }
     }
   }
+  // Lookups and classes come from the default master, as fontmake takes them; say what other masters add.
+  const known = new Set([...seen].map((r) => `${r.glyph} ${r.anchor}`));
+  const extra = new Set();
+  masterLayers.forEach((layers, i) => {
+    if (i === defIdx) return;
+    for (const n of names) for (const a of layers[n]?.anchors ?? []) if (!known.has(`${n} ${a.name}`) && !masterLayers[defIdx][n]?.anchors?.some((d) => d.name === a.name)) extra.add(`${n} ${a.name}`);
+  });
+  if (extra.size) attach.notes.push(`Mark positioning follows the default master's anchors; ${[...extra].slice(0, 5).join(', ')}${extra.size > 5 ? ' ...' : ''} ${extra.size === 1 ? 'is' : 'are'} only in other masters and left out.`);
   if (missing.size) attach.notes.push(`Some masters lack an anchor the default master has (${[...missing].slice(0, 5).join(', ')}${missing.size > 5 ? ' ...' : ''}); it is interpolated from the masters that have it.`);
   return { ...attach, refs };
 }

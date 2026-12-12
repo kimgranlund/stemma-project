@@ -114,6 +114,9 @@ test('variable: mark and mkmk anchors vary with the masters, through device tabl
   s.tools.edit([
     { op: 'moveAnchor', glyph: 'U', master: 'Bold', args: { id: aid('U', 'top'), dx: 30, dy: 40 } },
     { op: 'moveAnchor', glyph: 'dieresiscomb', master: 'Bold', args: { id: aid('dieresiscomb', 'top'), dx: 0, dy: 20 } },
+    // Varying kerning goes first in the shared store, so the anchors' indices start after it.
+    { op: 'setKerningPair', args: { first: 'U', second: 'U', value: -50, masters: ['Light'] } },
+    { op: 'setKerningPair', args: { first: 'U', second: 'U', value: -80, masters: ['Bold'] } },
   ], { why: 'Bold anchors' });
   const { compileVariable } = await import('../src/export/variable.js');
   const { readGDEFVariation } = await import('./support/gpos.js');
@@ -134,6 +137,7 @@ test('variable: mark and mkmk anchors vary with the masters, through device tabl
   assert.deepEqual(at(0), light, 'the default master');
   assert.deepEqual(at(1), bold, 'the Bold master');
   assert.deepEqual(at(0.5), [[215, 720], [275, 850]], 'halfway');
+  assert.equal(v.font.kernPairs, 1, 'the kerning pair shares the store');
   // Negative control: read without the variations, Bold would sit where Light does.
   const [u, d] = placeMarks(readGPOS(tables.get('GPOS')), classes, seq, adv);
   assert.deepEqual([d.x - u.x, d.y - u.y], light[0]);
