@@ -12,7 +12,6 @@ import { createStage, renderFrame, movedIds } from './canvas/render.js';
 import { createSelectTool } from './canvas/selectTool.js';
 import { bboxOf } from './core/geometry.js';
 import { findPoint, masterById } from './core/model.js';
-import { isSmart, layerLocation } from './core/smart.js';
 import { measureLayer } from './measure/index.js';
 import { treatmentTargets } from './treatments/targets.js';
 import { mountFileControls } from './ui/fileMenu.js';
@@ -30,6 +29,8 @@ import { mountScenes } from './ui/sceneViews.js';
 import { mountCmdk } from './ui/cmdk.js';
 import { createViewState } from './ui/viewState.js';
 import { mountProposals } from './ui/proposalsPanel.js';
+import { mountInfo } from './ui/infoPanel.js';
+import { mountLog } from './ui/logPanel.js';
 import { SCENES, sceneById, lineEntries, masterEntries, entryAt, sceneBox } from './core/scenes.js';
 import { escapeHtml } from './core/html.js';
 
@@ -55,6 +56,7 @@ const stage = createStage($('stage'));
 const frames = []; // { ms, writes } of recent frames, for the benchmark
 let frameMs = 0, statusMsg = '', pointer = null;
 let layout = null; // the panes and tabs (src/ui/layout.js), mounted below
+let logPanel = null; // the Log and Changes tabs (src/ui/logPanel.js), mounted below; onTab may run first
 let scenes = null; // the scene buttons and the Proof, Grid and Table scenes (src/ui/sceneViews.js), mounted below
 let lineIndex = -1; // which occurrence of the glyph in the text line is being edited ("nonvon" has three n)
 let keepView = false; // set while a click in the Line scene switches glyph: the view stays put
@@ -273,80 +275,6 @@ function renderGlyphList() {
 }
 
 
-/** A slider per glyph axis for each smart component in this layer (docs/design/smart-components.md). */
-function smartSliders(layer) {
-  const rows = [];
-  for (const c of layer.components ?? []) {
-    const part = session.font.glyphs[c.base];
-    if (!isSmart(part)) continue;
-    const at = layerLocation(part, part.layers[session.state.master] ?? {});
-    rows.push(`<h3 class="smart-head"><code>${escapeHtml(c.id)}</code> ${escapeHtml(c.base)}</h3><div class="info-grid smart-grid">${part.axes.map((a) => {
-      const v = c.values?.[a.name] ?? at[a.name];
-      return `<label class="muted" for="smart-${escapeHtml(c.id)}-${escapeHtml(a.name)}">${escapeHtml(a.name)}</label><span class="smart-slider"><input id="smart-${escapeHtml(c.id)}-${escapeHtml(a.name)}" type="range" data-comp="${escapeHtml(c.id)}" data-smart-axis="${escapeHtml(a.name)}" min="${a.min}" max="${a.max}" step="1" value="${v}"><output>${round(v)}</output></span>`;
-    }).join('')}</div>`);
-  }
-  return rows.length ? `<h3>Smart components</h3>${rows.join('')}` : '';
-}
-
-function bindSmartSliders() {
-  for (const input of $('info').querySelectorAll('input[data-smart-axis]')) {
-    input.addEventListener('input', () => { input.nextElementSibling.value = input.value; });
-    // Releasing the slider runs the same operation the agent and the CLI use, as one undo step.
-    input.addEventListener('change', () => {
-      session.canvas.commitSteps([{ op: 'setComponentValues', args: { id: input.dataset.comp, values: { [input.dataset.smartAxis]: Number(input.value) } } }], `Set ${input.dataset.smartAxis}`);
-    });
-  }
-}
-
-function renderInfo() {
-  const s = session.state;
-  const layer = session.layer;
-  const ids = [...s.selection];
-  if (!ids.length) {
-    const m = measureLayer(layer);
-    $('info').innerHTML = `<p class="muted">${layer.paths.length} paths, ${[...m.nodes.keys()].length} nodes. Click a node or handle, or drag a marquee.</p>${smartSliders(layer)}`;
-    bindSmartSliders();
-    return;
-  }
-  if (ids.length > 1) {
-    $('info').innerHTML = `<p>${ids.length} points selected${s.agentSelection ? ' by the agent' : ''}.</p>`;
-    return;
-  }
-  const hit = findPoint(layer, ids[0]);
-  if (!hit) { $('info').innerHTML = ''; return; }
-  const p = hit.point;
-  const m = measureLayer(layer);
-  const rec = p.kind === 'node' ? m.nodes.get(p.id) : m.handles.get(p.id);
-  const rows = [
-    ['id', escapeHtml(`${s.glyph}/${masterById(session.font, s.master).name}/${hit.path.id}/${p.id}`)],
-    ['x', `<input data-axis="x" type="number" step="1" value="${round(p.x)}">`],
-    ['y', `<input data-axis="y" type="number" step="1" value="${round(p.y)}">`],
-  ];
-  if (p.kind === 'node') {
-    rows.push(['type', escapeHtml(p.nodeType)]);
-    if (rec?.isCorner) rows.push(['turn', `${round(rec.turnAngle)}° (${rec.side})`], ['opening', `${round(rec.cornerAngle)}°`]);
-    else rows.push(['continuity', rec?.continuity ?? '']);
-  } else if (rec) {
-    rows.push(['length', `${round(rec.length)} u`], ['tension', rec.tension == null ? '—' : round(rec.tension)]);
-  }
-  // The same point in the other masters (ids are shared across masters).
-  for (const m of session.font.masters) {
-    if (m.id === s.master) continue;
-    const other = findPoint(session.font.glyphs[s.glyph].layers[m.id], p.id)?.point;
-    rows.push([escapeHtml(m.name), other ? `${round(other.x)}, ${round(other.y)}` : '—']);
-  }
-  $('info').innerHTML = `<div class="info-grid">${rows.map(([k, v]) => `<span class="muted">${k}</span><span>${v}</span>`).join('')}</div>`;
-  // The numeric twin of a drag: typing a coordinate runs the same operation.
-  for (const input of $('info').querySelectorAll('input')) {
-    input.addEventListener('change', () => {
-      const v = Number(input.value);
-      const d = input.dataset.axis === 'x' ? { dx: v - p.x, dy: 0 } : { dx: 0, dy: v - p.y };
-      const step = p.kind === 'handle' ? { op: 'moveHandle', args: { id: p.id, ...d } } : { op: 'moveNodes', args: { ids: [p.id], ...d } };
-      session.canvas.commitSteps([step], 'Set position');
-    });
-  }
-}
-
 // Accepting and rejecting, shared by the Decisions tab and the chat's cards.
 function acceptDecision(id) {
   if (session.state.exports.has(id)) return acceptExport(id);
@@ -363,31 +291,6 @@ async function acceptExport(id) {
     statusMsg = r.skill ? `${r.action === 'delete' ? 'Deleted' : 'Saved'} skill ${r.skill}${r.note ? `. ${r.note}` : ''}` : `Exported ${r.exported}`;
   } catch (err) { statusMsg = err.message; }
   updateStatus();
-}
-
-function renderLog() {
-  const lines = session.state.log.slice(-12).map((e) => {
-    if (e.tool === 'gesture') return `gesture "${e.label}": ${JSON.stringify(e.steps)}`;
-    if (e.tool === 'edit') return `agent ${e.direct ? 'edit' : e.proposal}: ${JSON.stringify(e.steps)}`;
-    if (e.tool === 'find') return `find ${e.handle} (${e.count}): ${e.selector}`;
-    if (e.tool === 'writeSkill') return `skill ${e.action} ${e.name} proposed as ${e.proposal}`;
-    if (e.tool === 'export') return `export ${e.format}${e.proposal ? ` proposed as ${e.proposal}` : ` written to ${e.fileName}`}`;
-    return `${e.tool} ${e.proposal ?? ''} ${e.rejected ? 'rejected' : e.accepted ? 'accepted ' + e.accepted.join(',') : ''}`;
-  });
-  $('log').textContent = lines.join('\n');
-  $('log').scrollTop = $('log').scrollHeight;
-  renderChanges();
-}
-
-/** The Changes tab: the session's undo steps, newest first, and the chat's tool calls as a script. */
-function renderChanges() {
-  if (layout?.state.tab !== 'changes') return;
-  const { undo, redo } = session.tools.history();
-  $('undo-list').innerHTML = [
-    ...redo.map((l) => `<li class="muted" title="Undone; Redo brings it back">${escapeHtml(l)} (undone)</li>`),
-    ...[...undo].reverse().map((l, i) => `<li${i === 0 ? ' aria-current="step"' : ''}>${escapeHtml(l)}</li>`),
-  ].join('') || '<li class="muted">No changes yet</li>';
-  $('script').textContent = window.stemma?.chat?.script() ?? '';
 }
 
 const EXAMPLES = [
@@ -422,10 +325,8 @@ function setupCli() {
 
 let problems = null; // mounted below; the saved tab can be Problems, so onTab may run before it exists
 layout = mountLayout({
-  panels: PANELS,
-  panelContext: { session, ui },
-  onPane(name) { if (name === 'glyphs') { glyphListKey = ''; renderGlyphList(); } },
-  onTab(name) { if (name === 'changes') renderChanges(); problems?.onTab(name); },
+  onPane(name) { if (name === 'glyphs') { glyphListKey = ''; renderGlyphList(); } if (name === 'layers') renderLayers(); },
+  onTab(name) { logPanel?.show(name === 'changes'); problems?.onTab(name); },
   onResize: requestRender,
 });
 // Each canvas scene keeps its own zoom and pan while the glyph and master stay the same.
@@ -463,8 +364,9 @@ ui.effect(() => [ui.scene(), ui.split(), ui.focus(), ui.proofText()], () => scen
 ui.effect(() => [ui.font(), ui.glyph(), ui.master(), ui.line(), ui.selection(), ui.highlight()], () => scenes?.render());
 ui.effect(() => ui.allMasters(), (on) => { $('all-masters').checked = on; });
 // The Info pane follows a drag only when one point is selected (its coordinates move).
-ui.effect(() => [ui.font(), ui.glyph(), ui.master(), ui.selection(), ui.allMasters(), ui.selection().length === 1 ? ui.preview() : null], () => renderInfo());
-ui.effect(() => [ui.log(), ui.font()], () => renderLog());
+mountInfo({ ui, session, root: $('info'), measure: measureLayer });
+logPanel = mountLog({ ui, session, logRoot: $('log'), undoRoot: $('undo-list'), scriptRoot: $('script'), script: () => window.stemma?.chat?.script() ?? '' });
+logPanel.show(layout?.state.tab === 'changes');
 // The canvas redraws on any change; the keyed pool writes only what moved.
 ui.effect(() => Object.keys(ui).filter((k) => !['sync', 'dispose', 'effect'].includes(k)).map((k) => ui[k]()), () => requestRender());
 
@@ -581,4 +483,3 @@ async function previewChat() {
   }
 }
 
-function round(n) { return Math.round(n * 100) / 100; }

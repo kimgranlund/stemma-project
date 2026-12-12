@@ -1,0 +1,55 @@
+// The Info, Log and Changes panels' pure models (src/ui/infoModel.js,
+// src/ui/logModel.js), read on a deep-frozen font: a panel only reads.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createSampleFont } from '../src/data/sampleFont.js';
+import { measureLayer } from '../src/measure/index.js';
+import { infoModel } from '../src/ui/infoModel.js';
+import { logLines, undoItems } from '../src/ui/logModel.js';
+import { deepFreeze } from './support/freeze.js';
+
+const font = deepFreeze(createSampleFont());
+const [light, bold] = font.masters;
+const layer = font.glyphs.n.layers[light.id];
+const at = (selection) => infoModel({ font, glyph: 'n', master: light.id, layer, selection, measure: measureLayer });
+
+test('the frozen font refuses writes, so these tests would catch a panel that writes', () => {
+  assert.throws(() => { layer.paths[0].points[0].x = 1; }, TypeError);
+});
+
+test('with nothing selected, Info counts paths and nodes', () => {
+  const m = at([]);
+  assert.equal(m.kind, 'layer');
+  assert.equal(m.paths, layer.paths.length);
+  assert.equal(m.nodes, layer.paths.flatMap((p) => p.points).filter((p) => p.kind === 'node').length);
+  assert.deepEqual(m.smart, []);
+});
+
+test('one node: its address, coordinates, measures and the same node in the other master', () => {
+  const node = layer.paths[0].points.find((p) => p.kind === 'node');
+  const m = at([node.id]);
+  assert.equal(m.kind, 'one');
+  assert.equal(m.address, `n/${light.name}/${layer.paths[0].id}/${node.id}`);
+  assert.equal(m.point.x, Math.round(node.x * 100) / 100);
+  assert.equal(m.rows[0][0], 'type');
+  const other = font.glyphs.n.layers[bold.id].paths[0].points.find((p) => p.id === node.id);
+  assert.deepEqual(m.others.find(([name]) => name === bold.name), [bold.name, `${Math.round(other.x * 100) / 100}, ${Math.round(other.y * 100) / 100}`]);
+});
+
+test('many points, or a point that is gone', () => {
+  const ids = layer.paths[0].points.slice(0, 3).map((p) => p.id);
+  assert.deepEqual(at(ids), { kind: 'many', count: 3, byAgent: false });
+  assert.deepEqual(at(['nope']), { kind: 'none' });
+});
+
+test('Log keeps the last twelve lines; Changes lists undone steps, then the newest step first', () => {
+  const log = Array.from({ length: 15 }, (_, i) => ({ tool: 'find', handle: `$${i}`, count: i, selector: 'all' }));
+  const lines = logLines(log);
+  assert.equal(lines.length, 12);
+  assert.equal(lines.at(-1), 'find $14 (14): all');
+  assert.deepEqual(undoItems({ undo: ['a', 'b'], redo: ['c'] }), [
+    { label: 'c', undone: true, current: false },
+    { label: 'b', undone: false, current: true },
+    { label: 'a', undone: false, current: false },
+  ]);
+});
