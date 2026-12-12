@@ -376,3 +376,50 @@ test('#98: export names an ambiguous treatment as ambiguous, and a saved project
   const back = readGlif(writeGlif(s.font.glyphs.b, s.font.glyphs.b.layers.m1), 'm1');
   assert.equal(back.layer.treatments[0].crossings, 1);
 });
+
+test('attachTreatment refuses a target the layer does not have; bakeTreatments refuses an unknown id', () => {
+  const s = createSession({ font: createSampleFont(), glyph: 'n' });
+  const edit = (op, args) => s.tools.edit([{ op, args }], { why: 'probe' });
+  const before = s.font;
+  assert.throws(() => edit('attachTreatment', { type: 'inkTrap', target: { node: 'n999' } }), /no node n999 on this layer/);
+  // A handle is a point, but not a node a corner treatment can sit on.
+  assert.throws(() => edit('attachTreatment', { type: 'inkTrap', target: { node: 'h5' } }), /no node h5 on this layer/);
+  assert.throws(() => edit('attachTreatment', { type: 'serif', target: { ending: 's999' } }), /no segment s999 on this layer/);
+  assert.throws(() => edit('attachTreatment', { type: 'inkTrap', target: { junction: 'nx98x99' } }), /no junction nx98x99/);
+  assert.throws(() => edit('bakeTreatments', { ids: ['t999'] }), /no treatment t999 on this layer\. Treatments: none/);
+  assert.equal(s.font, before);
+  assert.equal(s.tools.history().undo.length, 0);
+  // A real one attaches; baking it with an unknown id beside it bakes nothing.
+  const a = edit('attachTreatment', { type: 'inkTrap', target: { node: 'n19' }, params: { depth: 20 } });
+  assert.equal(a.applied, true);
+  const attached = s.font;
+  assert.throws(() => edit('bakeTreatments', { ids: ['t1', 't999'] }), /no treatment t999 on this layer\. Treatments: t1/);
+  assert.equal(s.font, attached);
+  assert.equal(edit('bakeTreatments', { ids: ['t1'] }).applied, true);
+});
+
+test('a junction id that removeOverlap turned into a node still takes a trap, by id', async () => {
+  const s = createSession({ font: overlapFont(), glyph: 'h' });
+  const p = s.tools.edit([{ op: 'removeOverlap', args: {} }], { why: 'Remove overlap' });
+  s.tools.commit(p.proposal);
+  const id = s.font.glyphs.h.layers['m-light'].paths.flatMap((q) => q.points).find((q) => q.kind === 'node' && /^nx/.test(q.id)).id;
+  const r = await s.tools.apply('inkTrap', [id], { depth: 20 });
+  assert.equal(r.applied, true);
+  for (const m of ['m-light', 'm-bold']) assert.equal(s.font.glyphs.h.layers[m].treatments.length, 1, m);
+});
+
+test('bakeTreatments by id bakes the masters of a glyph that has smart layers, which hold no treatments', () => {
+  const s = createSession({ font: createSampleFont(), glyph: 'n' });
+  s.tools.edit([{ op: 'addGlyphAxis', args: { glyph: 'n', name: 'Tall', min: 0, max: 100 } }, { op: 'addSmartLayer', args: { glyph: 'n', location: { Tall: 0 } } }], { why: 'smart' });
+  s.tools.edit([{ op: 'attachTreatment', args: { type: 'inkTrap', target: { node: 'n19' }, params: { depth: 20 } } }], { why: 'trap' });
+  const count = (m) => s.font.glyphs.n.layers[m].paths[0].points.length;
+  const was = count('m-light');
+  const r = s.tools.edit([{ op: 'bakeTreatments', args: { ids: ['t1'] } }], { why: 'bake' });
+  assert.equal(r.applied, true);
+  for (const m of ['m-light', 'm-bold']) {
+    assert.equal(s.font.glyphs.n.layers[m].treatments, undefined, m);
+    assert.ok(count(m) > was, m);
+  }
+  // An id no master has is still refused.
+  assert.throws(() => s.tools.edit([{ op: 'bakeTreatments', args: { ids: ['t999'] } }], { why: 'bake' }), /no treatment t999/);
+});

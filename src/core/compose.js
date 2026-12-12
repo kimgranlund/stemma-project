@@ -61,7 +61,7 @@ export function withConstraint(fn, extra) {
 /**
  * Lift a layer operation to a glyph operation that runs on every master's layer.
  * Ids are matched by local id, which stays equal across masters while they are compatible.
- * strict: a master that cannot take the step (or lacks a point it names) fails the whole step.
+ * strict: a master that cannot take the step (an op fails on a point it names and the layer lacks) fails the whole step.
  */
 export function forAllMasters(registry, opName) {
   const def = registry.get(opName);
@@ -84,9 +84,6 @@ export function forAllMasters(registry, opName) {
       if (!layer) continue;
       try {
         const r = def.fn(layer, localizeArgs(args), env);
-        // Asked for every master: a point this master does not have is a failure, not a warning.
-        const absent = strict && r.warnings.find((w) => w.code === 'missing');
-        if (absent) throw new Error(absent.message);
         next.layers[mid] = r.layer;
         infos[mid] = r.info;
         warnings.push(...r.warnings.map((w) => ({ ...w, master: mid })));

@@ -1457,6 +1457,27 @@
    ]
   },
   {
+   "id": "error-unknown-treatment-target",
+   "category": "teaching",
+   "request": "Put an ink trap on n's node n999, when n has no n999.",
+   "calls": [
+    "edit [{\"op\":\"attachTreatment\",\"args\":{\"type\":\"inkTrap\",\"target\":{\"node\":\"n999\"}}}] -- Trap a node that is not there"
+   ],
+   "expect": [
+    {
+     "error": "no node n999 on this layer"
+    },
+    {
+     "unchanged": true,
+     "afterError": true
+    },
+    {
+     "undoDepth": 0,
+     "afterError": true
+    }
+   ]
+  },
+  {
    "id": "error-unknown-word",
    "category": "teaching",
    "request": "Find the spiky corners.",
