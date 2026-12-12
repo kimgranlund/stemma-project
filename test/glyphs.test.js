@@ -132,3 +132,84 @@ test('a created glyph saves to UFO and opens again with its unicode and widths',
   assert.equal(font.glyphs.K.layers['m-bold'].width, 540);
   assert.equal(font.glyphs.K.layers['m-bold'].paths[0].points[1].x, 110);
 });
+
+// ---------------------------------------------------------------- Glyph sets (#78a)
+
+test('createGlyphs A-Z: 26 encoded empty letters, proposed for review first; accepting is one undo step; a second run creates none', async () => {
+  const s = createSession({ font: createSampleFont() });
+  const before = Object.keys(s.font.glyphs).length;
+  const r = s.tools.edit([{ op: 'createGlyphs', args: { chars: 'A-Z' } }], { why: 'capitals' });
+  // 26 glyphs is past the review threshold of 20, so the set is shown before anything is written.
+  assert.ok(r.proposal, JSON.stringify(r));
+  assert.equal(r.glyphs.length, 26);
+  assert.equal(Object.keys(s.font.glyphs).length, before, 'nothing written yet');
+  const undo = s.state.undoStack.length;
+  await runCommand(s, `accept ${r.proposal}`);
+  assert.equal(Object.keys(s.font.glyphs).length, before + 26);
+  assert.deepEqual(s.font.glyphs.K.unicodes, [0x4b]);
+  assert.equal(s.font.glyphs.K.case, 'upper');
+  for (const m of s.font.masters) assert.equal(s.font.glyphs.Z.layers[m.id].paths.length, 0);
+  assert.equal(s.state.undoStack.length, undo + 1);
+  const again = s.tools.edit([{ op: 'createGlyphs', args: { chars: 'A-Z' } }], { why: 'again' });
+  assert.equal(again.applied, true);
+  assert.equal(Object.keys(s.font.glyphs).length, before + 26, 'a second run creates none');
+  assert.match(again.warnings.join(' '), /26 already there/);
+  assert.equal(s.state.undoStack.length, undo + 1, 'a run that creates nothing leaves no undo step');
+  await runCommand(s, 'undo');
+  assert.equal(Object.keys(s.font.glyphs).length, before, 'one undo takes the whole batch back');
+});
+
+test('createGlyphs keeps existing artwork, and refuses the whole set, naming names and code points, when one clashes', async () => {
+  const s = createSession({ font: createSampleFont() });
+  s.tools.edit([{ op: 'createGlyph', args: { char: 'B' } }], { why: 'B' });
+  s.tools.edit([{ op: 'addPath', glyph: 'B', args: { points: [[0, 0], [100, 0], [100, 700]] } }], { why: 'draw B' });
+  const r = s.tools.edit([{ op: 'createGlyphs', args: { chars: 'A-D' } }], { why: 'A to D' });
+  assert.equal(r.applied, true);
+  assert.equal(s.font.glyphs.B.layers[s.state.master].paths.length, 1, 'B keeps its drawing');
+  assert.ok(s.font.glyphs.A && s.font.glyphs.D);
+  // A glyph under another name that holds U+0045 counts as E; a glyph named F with no code point clashes, so nothing is made.
+  s.tools.edit([{ op: 'createGlyph', args: { name: 'E.cy', unicodes: [0x45] } }], { why: 'E.cy' });
+  s.tools.edit([{ op: 'createGlyph', args: { name: 'F', unicodes: [] } }], { why: 'F' });
+  const count = Object.keys(s.font.glyphs).length;
+  assert.throws(() => s.tools.edit([{ op: 'createGlyphs', args: { chars: 'E-H' } }], { why: 'E to H' }), /nothing was created: F exists with no code point, not U\+0046\n/);
+  assert.equal(Object.keys(s.font.glyphs).length, count, 'nothing created');
+  s.tools.edit([{ op: 'setUnicodes', args: { name: 'F', unicodes: [0x46] } }], { why: 'encode F' });
+  const r2 = s.tools.edit([{ op: 'createGlyphs', args: { chars: 'E-H' } }], { why: 'E to H' });
+  assert.deepEqual(Object.keys(s.font.glyphs).filter((n) => ['E', 'G', 'H'].includes(n)), ['G', 'H'], 'E.cy stands for E');
+  assert.match(r2.warnings.join(' '), /E\.cy, F/);
+  assert.throws(() => s.tools.edit([{ op: 'createGlyphs', args: { chars: 'Z-A' } }]), /runs backwards/);
+});
+
+test('createGlyphs reads ranges, single characters, a literal hyphen and composed characters', () => {
+  const run = (chars) => runStepsOnFont(registry, createSampleFont(), 'm-light', [{ op: 'createGlyphs', args: { chars } }]).created;
+  assert.deepEqual(run('a-c x- 0-1'), ['a', 'b', 'c', 'x', 'hyphen', 'zero', 'one']);
+  assert.deepEqual(run('--a'), ['hyphen', 'a'], 'a hyphen next to a hyphen is never a range end');
+  assert.deepEqual(run('x--'), ['x', 'hyphen']);
+  assert.deepEqual(run('e\u0301'), ['eacute'], 'a decomposed é is one character');
+  assert.throws(() => run('\ud800'), /surrogate/);
+});
+
+test('createGlyphs: a proposal accepted after another glyph took one of its code points is run again on the font as it is', async () => {
+  const s = createSession({ font: createSampleFont() });
+  const p = s.tools.edit([{ op: 'createGlyphs', args: { chars: 'a-z' } }], { why: 'lowercase' });
+  assert.ok(p.proposal);
+  s.tools.edit([{ op: 'createGlyph', args: { name: 'b.alt', unicodes: [0x62] } }], { why: 'an alternate' });
+  await runCommand(s, `accept ${p.proposal}`);
+  const holders = Object.values(s.font.glyphs).filter((g) => (g.unicodes ?? []).includes(0x62)).map((g) => g.name);
+  assert.deepEqual(holders, ['b.alt'], 'no second glyph takes U+0062');
+});
+
+test('createGlyphs: a prepared set saves and reopens with its code points, and the drawn glyphs keep their outlines', async () => {
+  const { createMemoryFS } = await import('../src/store/fs.js');
+  const { saveProject, loadProject } = await import('../src/store/project.js');
+  const s = createSession({ font: createSampleFont() });
+  const p = s.tools.edit([{ op: 'createGlyphs', args: { chars: 'A-Za-z' } }], { why: 'letters' });
+  await runCommand(s, `accept ${p.proposal}`);
+  const fs = createMemoryFS();
+  await saveProject(fs, s.font);
+  const { font } = await loadProject(fs);
+  assert.deepEqual(font.glyphs.A.unicodes, [0x41]);
+  assert.deepEqual(font.glyphs.a.unicodes, [0x61]);
+  assert.equal(Object.keys(font.glyphs).length, Object.keys(s.font.glyphs).length);
+  assert.deepEqual(font.glyphs.o.layers['m-bold'].paths.map((x) => x.points.length), s.font.glyphs.o.layers['m-bold'].paths.map((x) => x.points.length));
+});

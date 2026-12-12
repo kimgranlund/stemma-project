@@ -5083,6 +5083,60 @@
      "y": 390
     }
    ]
+  },
+  {
+   "id": "glyphset-capitals",
+   "category": "glyph",
+   "request": "Set up A to Z for me.",
+   "calls": [
+    "edit [{\"op\":\"createGlyphs\",\"args\":{\"chars\":\"A-Z\"}}] -- capitals",
+    "accept"
+   ],
+   "expect": [
+    {
+     "glyph": "A",
+     "unicodes": [
+      65
+     ],
+     "case": "upper",
+     "masters": 2
+    },
+    {
+     "glyph": "Z",
+     "unicodes": [
+      90
+     ],
+     "case": "upper"
+    },
+    {
+     "pathCount": "M/Bold",
+     "equals": 0
+    },
+    {
+     "glyph": "o",
+     "unicodes": [
+      111
+     ]
+    },
+    {
+     "pathCount": "o/Bold",
+     "equals": 2
+    }
+   ]
+  },
+  {
+   "id": "glyphset-conflict",
+   "category": "glyph",
+   "request": "Add the lowercase a to z.",
+   "calls": [
+    "edit [{\"op\":\"createGlyph\",\"args\":{\"name\":\"b\",\"unicodes\":[]}}] -- a b with no code point yet",
+    "edit [{\"op\":\"createGlyphs\",\"args\":{\"chars\":\"a-z\"}}] -- lowercase"
+   ],
+   "expect": [
+    {
+     "error": "b exists with no code point, not U\\+0062"
+    }
+   ]
   }
  ]
 }

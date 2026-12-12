@@ -105,3 +105,40 @@ test('a mark with no matching base anchor, and ligature anchors, are reported', 
   assert.ok(notes.some((n) => /_topright have nothing to attach to/.test(n)), notes.join(' | '));
   assert.ok(notes.some((n) => /_top_1 are not attachment chains/.test(n)), notes.join(' | '));
 });
+
+test('variable: mark and mkmk anchors vary with the masters, through device tables into GDEF\'s store', async () => {
+  const s = fixture();
+  const L = 'm-light', B = 'm-bold';
+  const aid = (g, name) => s.font.glyphs[g].layers[B].anchors.find((a) => a.name === name).id;
+  // In Bold: U's top 30 right and 40 up; dieresiscomb's outgoing top 20 higher.
+  s.tools.edit([
+    { op: 'moveAnchor', glyph: 'U', master: 'Bold', args: { id: aid('U', 'top'), dx: 30, dy: 40 } },
+    { op: 'moveAnchor', glyph: 'dieresiscomb', master: 'Bold', args: { id: aid('dieresiscomb', 'top'), dx: 0, dy: 20 } },
+    // Varying kerning goes first in the shared store, so the anchors' indices start after it.
+    { op: 'setKerningPair', args: { first: 'U', second: 'U', value: -50, masters: ['Light'] } },
+    { op: 'setKerningPair', args: { first: 'U', second: 'U', value: -80, masters: ['Bold'] } },
+  ], { why: 'Bold anchors' });
+  const { compileVariable } = await import('../src/export/variable.js');
+  const { readGDEFVariation } = await import('./support/gpos.js');
+  const v = await compileVariable(s.font, { now: Date.UTC(2026, 11, 12) });
+  const { tables } = readSfnt(v.font.bytes);
+  const gdef = tables.get('GDEF');
+  const classes = readGDEFClasses(gdef);
+  const g = gidsOf(s);
+  const seq = ['U', 'dieresiscomb', 'acutecomb'].map((n) => g.get(n));
+  assert.equal(classes.get(g.get('dieresiscomb')), 3);
+  const adv = new Map(seq.map((x, i) => [x, i ? 0 : 600]));
+  const at = (loc) => {
+    const [u, d, a] = placeMarks(readGPOS(tables.get('GPOS'), readGDEFVariation(gdef, [loc])), classes, seq, adv);
+    return [[d.x - u.x, d.y - u.y], [a.x - u.x, a.y - u.y]];
+  };
+  const light = [[200, 700], [260, 820]], bold = [[230, 740], [290, 880]];
+  assert.equal(s.font.masters[0].id, L, 'Light is the default master of the fixture');
+  assert.deepEqual(at(0), light, 'the default master');
+  assert.deepEqual(at(1), bold, 'the Bold master');
+  assert.deepEqual(at(0.5), [[215, 720], [275, 850]], 'halfway');
+  assert.equal(v.font.kernPairs, 1, 'the kerning pair shares the store');
+  // Negative control: read without the variations, Bold would sit where Light does.
+  const [u, d] = placeMarks(readGPOS(tables.get('GPOS')), classes, seq, adv);
+  assert.deepEqual([d.x - u.x, d.y - u.y], light[0]);
+});

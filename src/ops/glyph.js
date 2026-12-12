@@ -99,6 +99,39 @@ export function register(registry) {
   });
 
   registry.define({
+    name: 'createGlyphs',
+    inverse: 'deleteGlyph',
+    namespace: 'glyph',
+    scope: 'font',
+    summary: 'Create the missing glyphs of a set such as "A-Z", one per character. Glyphs that hold a code point are kept; a clashing name refuses all.',
+    args: {
+      type: 'object',
+      properties: {
+        chars: { type: 'string', description: 'Characters and ranges, such as "A-Z", "a-z0-9" or "ÅÄÖ"' },
+        width: { type: 'number', minimum: 0, description: 'Advance width in every master; default 60% of the em' },
+      },
+      required: ['chars'],
+      additionalProperties: false,
+    },
+    effects: { structural: true, idempotent: true },
+    masters: 'all',
+    example: { chars: 'A-Z' },
+    run(font, { chars, width }, ctx) {
+      const plan = planGlyphSet(font, chars, ctx);
+      if (plan.conflicts.length) ctx.fail(`nothing was created: ${plan.conflicts.map((c) => c.message).join('; ')}`);
+      const w = width ?? Math.round((font.unitsPerEm ?? 1000) * 0.6);
+      for (const { name, cp } of plan.missing) {
+        const layers = {};
+        for (const m of font.masters) layers[m.id] = makeLayer(name, m.id, w);
+        const guessed = guessCategory([cp]);
+        font.glyphs[name] = { name, unicodes: [cp], layers, ...(guessed.category ? { category: guessed.category } : {}), ...(guessed.case ? { case: guessed.case } : {}) };
+      }
+      if (plan.existing.length) ctx.warn('existing', `${plan.existing.length} already there and kept: ${plan.existing.map((e) => e.name).join(', ')}`);
+      return { created: plan.missing.map((m) => m.name), existing: plan.existing.map((e) => e.name) };
+    },
+  });
+
+  registry.define({
     name: 'deleteGlyph',
     namespace: 'glyph',
     scope: 'font',
@@ -218,4 +251,48 @@ export function register(registry) {
       return { unicodes: cps };
     },
   });
+}
+
+/**
+ * The characters of a set spec ("A-Z", "a-z0-9", "ÅÄÖ"; a "-" between two characters is a
+ * range, anywhere else it is the hyphen; spaces only separate) as code points, in order,
+ * each once, after NFC, so a decomposed é is the one character é.
+ */
+function parseCharSet(spec, ctx) {
+  const ch = [...String(spec).normalize('NFC')];
+  const out = [];
+  for (let i = 0; i < ch.length; i++) {
+    if (/\s/.test(ch[i])) continue;
+    if (ch[i] !== '-' && ch[i + 1] === '-' && i + 2 < ch.length && ch[i + 2] !== '-' && !/\s/.test(ch[i + 2])) {
+      const a = ch[i].codePointAt(0), b = ch[i + 2].codePointAt(0);
+      if (b < a) ctx.fail(`${ch[i]}-${ch[i + 2]} runs backwards; write ${ch[i + 2]}-${ch[i]}`);
+      if (b - a > 1000) ctx.fail(`${ch[i]}-${ch[i + 2]} is ${b - a + 1} characters; give at most 1001 at a time`);
+      for (let c = a; c <= b; c++) out.push(c);
+      i += 2;
+    } else out.push(ch[i].codePointAt(0));
+  }
+  const lone = out.find((c) => c >= 0xd800 && c <= 0xdfff);
+  if (lone !== undefined) ctx.fail(`U+${lone.toString(16).toUpperCase()} is half of a surrogate pair, not a character`);
+  if (!out.length) ctx.fail('give characters, such as "A-Z"');
+  return [...new Set(out)];
+}
+
+/**
+ * What creating a set would do, before anything is written: missing (to create), existing
+ * (a glyph holds the code point, under this name or another such as A-cy, and is kept as it
+ * is) and conflicts (a glyph of the name it would get holds other code points or none).
+ */
+function planGlyphSet(font, spec, ctx) {
+  const hex = (cp) => `U+${cp.toString(16).toUpperCase().padStart(4, '0')}`;
+  const holder = new Map();
+  for (const g of Object.values(font.glyphs)) for (const cp of g.unicodes ?? []) if (!holder.has(cp)) holder.set(cp, g.name);
+  const missing = [], existing = [], conflicts = [];
+  for (const cp of parseCharSet(spec, ctx)) {
+    const name = glyphNameFor(cp);
+    const g = font.glyphs[name];
+    if (holder.has(cp)) existing.push({ name: holder.get(cp), cp });
+    else if (g) conflicts.push({ name, cp, message: `${name} exists with ${(g.unicodes ?? []).map(hex).join(', ') || 'no code point'}, not ${hex(cp)}` });
+    else missing.push({ name, cp });
+  }
+  return { missing, existing, conflicts };
 }
