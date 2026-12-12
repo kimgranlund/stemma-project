@@ -5,16 +5,16 @@
   "kind": "taxonomy",
   "concepts": [
     {
-      "id": "closedPath",
+      "id": "contour:closed-path", "code": "closedPath",
       "notation": "closed",
       "prefLabel": "closed path",
       "broader": [
-        "path"
+        "model:path"
       ],
       "definition": "A path whose last segment returns to its start node."
     },
     {
-      "id": "outerContour",
+      "id": "contour:outer-contour", "code": "outerContour",
       "notation": "outer",
       "prefLabel": "outer contour",
       "altLabel": [
@@ -22,12 +22,12 @@
         "outside contour"
       ],
       "broader": [
-        "closedPath"
+        "contour:closed-path"
       ],
       "definition": "A closed path at even nesting depth; runs counterclockwise."
     },
     {
-      "id": "counterContour",
+      "id": "contour:counter-contour", "code": "counterContour",
       "notation": "counter",
       "prefLabel": "counter contour",
       "altLabel": [
@@ -35,13 +35,13 @@
         "hole"
       ],
       "broader": [
-        "closedPath"
+        "contour:closed-path"
       ],
       "definition": "A closed path at odd nesting depth that draws a counter; runs clockwise.",
       "excludes": "counter (the enclosed white space, an anatomy part)"
     },
     {
-      "id": "openPath",
+      "id": "contour:open-path", "code": "openPath",
       "notation": "open",
       "prefLabel": "open path",
       "altLabel": [
@@ -49,7 +49,7 @@
         "stroke path"
       ],
       "broader": [
-        "path"
+        "model:path"
       ],
       "definition": "A path whose ends do not meet. Dropped at export."
     }

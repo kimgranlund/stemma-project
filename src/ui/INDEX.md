@@ -26,5 +26,6 @@ Page chrome outside the canvas: layout, the File menu, decision cards, problems,
 | `alternates.js` | The Alternates pane: author the font's contextual alternates (calt) rule and trace what it does to a text. |
 | `index.js` | The panel host's list: every left-rail panel that lives in its own file. |
 | `layers.js` | The Layers pane: the masters, the paths and components of the glyph in view, its live treatments and its confirmed stroke endings. |
+| `recipes.js` | The Recipes pane: type recipes such as U+dieresiscomb+acutecomb=Udieresisacute, see each one classified (ready, or what blocks it) and a ready one drawn in the master in view, its … |
 
 <!-- end of generated part -->

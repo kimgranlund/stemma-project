@@ -58,3 +58,41 @@ test('the Alternates pane checks a draft as typed: pairs, review flags, refusals
   assert.equal(draftModel(ruled, { defaults: 'C B', alternates: 'C.ss01 B.ss01', mode: 'repeat' }).same, true, 'the same pairs in another order are the same rule');
   assert.equal(draftModel(ruled, { defaults: 'C B', alternates: 'B.ss01 C.ss01', mode: 'repeat' }).same, false);
 });
+test('the Recipes panel classifies each line and draws a ready one on its anchors, without changing the font', async () => {
+  const { setup } = await import('./support/files.js');
+  const { recipesHtml, recipePreview } = await import('../src/ui/panels/recipes.js');
+  const { planRecipes } = await import('../src/agent/recipes.js');
+  const { session: s } = setup();
+  s.tools.edit([
+    { op: 'createGlyph', args: { char: 'U' } },
+    { op: 'addRectangle', args: { x: 60, y: 0, width: 480, height: 700 } },
+    { op: 'addAnchor', args: { name: 'top', x: 300, y: 700 } },
+    { op: 'createGlyph', args: { name: 'dieresiscomb', unicodes: ['U+0308'], category: 'Mark', width: 0 } },
+    { op: 'addRectangle', args: { x: 40, y: 40, width: 40, height: 40 } },
+    { op: 'addAnchor', args: { name: '_top', x: 100, y: 0 } },
+    { op: 'addAnchor', args: { name: 'top', x: 100, y: 120 } },
+    { op: 'createGlyph', args: { name: 'acutecomb', unicodes: ['U+0301'], category: 'Mark', width: 0 } },
+    { op: 'addRectangle', args: { x: 20, y: 20, width: 40, height: 80 } },
+    { op: 'addAnchor', args: { name: '_top', x: 40, y: 0 } },
+  ], { why: 'Fixture' });
+  const font = s.font;
+  const [plan] = planRecipes(font, ['U+dieresiscomb+acutecomb=Udieresisacute']);
+  const view = recipePreview(font, plan, 'm-light');
+  // dieresiscomb at (200,700): its square from (240,740); acutecomb at (260,820): its bar from (280,840) to (320,920).
+  assert.equal(view.width, s.font.glyphs.U.layers['m-light'].width);
+  assert.match(view.d, /M240 740/);
+  assert.match(view.d, /280 840/);
+  assert.equal(view.box[3], 920);
+  const html = recipesHtml(font, 'U+dieresiscomb+acutecomb=Udieresisacute\nU+ringcomb=Uring', 'm-light');
+  assert.match(html, /class="recipe ready".*Ready/);
+  assert.match(html, /class="recipe blocked".*Missing glyph/);
+  assert.match(html, /1 of 2 ready/);
+  assert.equal((html.match(/<svg/g) ?? []).length, 1, 'only the ready recipe is drawn');
+  assert.equal(s.font, font, 'previewing changes nothing');
+  assert.equal(s.font.glyphs.Udieresisacute, undefined);
+  assert.match(recipesHtml(font, '', 'm-light'), /One recipe per line/);
+  const twice = recipesHtml(font, 'U+dieresiscomb=Q\nU+acutecomb=Q', 'm-light');
+  assert.equal((twice.match(/Built twice/g) ?? []).length, 2, 'two lines building one glyph are both blocked');
+  assert.match(twice, /Build 0 ready/);
+});
+

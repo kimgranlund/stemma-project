@@ -5,6 +5,7 @@
 // Glyphs, in this order.
 
 import layers from './layers.js';
+import recipes from './recipes.js';
 import alternates from './alternates.js';
 
 /**
@@ -26,5 +27,6 @@ import alternates from './alternates.js';
 /** @type {Panel[]} */
 export const PANELS = [
   layers,
+  recipes,
   alternates,
 ];

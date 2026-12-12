@@ -2,6 +2,7 @@
 // saves, opens and exports through the files service; skill reads one skill;
 // writeSkill proposes a project skill.
 
+import { vocab } from '../vocab/index.js';
 import { registry } from '../ops/index.js';
 import { createModelTools } from '../tools/modelTools.js';
 import { skillsFor, skillText, checkWrittenSkill, textHash, lineChanges, lineDiff, LIMITS as SKILL_LIMITS, ALWAYS_ALLOWED } from '../skills/index.js';
@@ -63,7 +64,7 @@ export function projectTools(shared) {
     const k = skillsFor({ project: [] }).get(name);
     if (!k) return null;
     const list = (xs) => `[${xs.map((x) => (/[,\s"']/.test(x) ? JSON.stringify(x) : x)).join(', ')}]`;
-    return ['---', `name: ${k.name}`, `description: ${JSON.stringify(k.description)}`, `tags: ${list(k.tags)}`,
+    return ['---', `name: ${k.name}`, `description: ${JSON.stringify(k.description)}`, `tags: ${list(k.tags.map((t) => vocab.uid(t) ?? t))}`,
       ...(k.triggers.length ? [`triggers: ${list(k.triggers)}`] : []), `tools: ${list(k.tools)}`,
       ...(k.ops.length ? [`ops: ${list(k.ops)}`] : []), ...(k.scope ? [`scope: ${k.scope}`] : []), '---', k.body, ''].join('\n');
   }
