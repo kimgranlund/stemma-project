@@ -128,6 +128,389 @@ function files(session) {
   return session.files;
 }
 
+/**
+ * What a command's handler gets: the session, its tools (t), the text after the command word
+ * (rest) and the command word as typed, lowercased (cmd), which tells aliases apart.
+ * @typedef {{ session: any, t: any, rest: string, cmd: string }} CommandInput
+ */
+
+/**
+ * Every command the CLI answers, by its lowercased word, in the order the unknown-command message lists them. An alias
+ * calls the command it spells another way. scripts/build-registries.mjs writes these names, spelled
+ * as the model tools are, to src/tools/commands.generated.js.
+ * @type {Record<string, (c: CommandInput) => any>}
+ */
+export const COMMAND_TABLE = {
+  status: ({ t }) => t.context(),
+  context: (c) => COMMAND_TABLE.status(c),
+  find({ t, rest }) {
+    // find <selector> --as $name stores the set under that name, as the model's find({ name }) does.
+    const m = rest.match(/^(.*?)\s+--as\s+(\S+)$/);
+    return m ? t.find(m[1], { name: m[2] }) : t.find(rest);
+  },
+  async select({ session, t, rest }) {
+    const r = await t.find(rest.includes('>>') ? rest : `@current / @current >> ${rest}`, { inPool: false });
+    const set = session.state.sets.get(r.handle);
+    // Junctions of the ink outline are not drawn points, so they are not selected (apply and cuts take them).
+    const ids = set.ids.filter((a) => !isInkAddress(a)).map((a) => a.split('/').pop());
+    session.canvas.setSelection(ids, { byAgent: true });
+    const left = set.ids.length - ids.length;
+    return { selected: ids.length, reading: r.reading, ...(left ? { junctionsNotSelected: left, note: `${left} junction${left === 1 ? '' : 's'} where paths overlap matched too; they are not drawn points, so they are not selected. apply ${r.handle} or cuts reaches them.` } : {}) };
+  },
+  inspect: ({ t, rest }) => t.inspect(rest.replace(/(^|\s)--full(?=\s|$)/, '').trim() || '@selection', { full: /(^|\s)--full(\s|$)/.test(rest) }),
+  measure({ t, rest }) {
+    const [prop, ref] = tokenize(rest);
+    return t.measure(prop, ref ?? '@selection');
+  },
+  uses({ t, rest }) {
+    // uses [glyph] [--master Bold]: the glyphs that draw this one through components, direct and nested
+    const m = rest.match(/(^|\s)--master\s+(\S+)/);
+    const name = rest.replace(/(^|\s)--master\s+\S+/, '').trim();
+    return t.uses(name || undefined, m ? { master: m[2] } : {});
+  },
+  metrics({ t, rest }) {
+    // metrics [o,n|all] [--master Bold]: advance width, sidebearings and bounds of any glyph
+    const m = rest.match(/(^|\s)--master\s+(\S+)/);
+    const names = rest.replace(/(^|\s)--master\s+\S+/, '').trim();
+    return t.metrics(names || undefined, m ? { master: m[2] } : {});
+  },
+  kerning({ t, rest }) {
+    // kerning [T odieresis | W] [--master Bold]: why a pair has its value, a glyph's groups, or every group
+    const m = rest.match(/(^|\s)--master\s+(\S+)/);
+    const names = rest.replace(/(^|\s)--master\s+\S+/, '').trim();
+    return t.kerning(names ? names.split(/\s+/) : [], m ? { master: m[2] } : {});
+  },
+  spacing({ t, rest }) {
+    // spacing [refresh] [O,W] [--master Bold] [-- why]
+    const [head = '', why] = (' ' + rest).split(/\s+--\s+/);
+    const m = head.match(/(^|\s)--master\s+(\S+)/);
+    const words = head.replace(/(^|\s)--master\s+\S+/, '').trim().split(/\s+/).filter(Boolean);
+    const action = words[0] === 'refresh' || words[0] === 'status' ? words.shift() : 'status';
+    return t.spacing({ action, glyphs: words.join(',') || undefined, master: m?.[2], why });
+  },
+  interpolate({ session, t, rest }) {
+    // interpolate [glyph] [place ...] [--design] [--outline]: a glyph at designspace places, read-only.
+    // A place is a master or instance name, axis values (wght=550,wdth=90) or "instances"; none means
+    // every master and instance. Values are user coordinates unless --design.
+    const toks = tokenize(rest);
+    const design = toks.includes('--design'), outline = toks.includes('--outline');
+    const words = toks.filter((x) => x !== '--design' && x !== '--outline');
+    const glyph = words.length && session.font.glyphs[words[0]] ? words.shift() : undefined;
+    const at = !words.length ? undefined : words.length === 1 ? words[0] : words;
+    return t.interpolate(glyph, { at, design, outline });
+  },
+  landmarks({ t, rest }) {
+    // landmarks [glyph] [--reference Bold]: point pairs across masters and one-master repairs, read-only.
+    const m = rest.match(/(^|\s)--reference\s+(\S+)/);
+    const [glyph] = tokenize(rest.replace(/(^|\s)--reference\s+\S+/, '').trim());
+    return t.landmarks(glyph ?? undefined, m ? { reference: m[2] } : {});
+  },
+  anatomy({ t, rest }) {
+    // anatomy [glyph] [--horizontal]: counters, stems and endings in every master
+    // anatomy [glyph] --tag [-- why]: propose the inferred endings as the glyph's tags (the designer accepts)
+    let [body, why] = rest.split(/\s+--\s+/);
+    const flag = (f) => { const on = new RegExp(`(^|\\s)--${f}(\\s|$)`).test(body); body = body.replace(new RegExp(`(^|\\s)--${f}(?=\\s|$)`), ''); return on; };
+    const horizontal = flag('horizontal'), tag = flag('tag');
+    const [glyph] = tokenize(body.trim());
+    return t.anatomy(glyph ?? undefined, { horizontal, tag, ...(why ? { why } : {}) });
+  },
+  edit({ session, t, rest, cmd }) {
+    let [body, why] = rest.split(/\s+--\s+/);
+    const opts = { why, propose: cmd === 'propose' };
+    body = body.replace(/(^|\s)--propose(?=\s|$)/, () => { opts.propose = true; return ' '; });
+    body = body.replace(/(^|\s)--all-masters(?=\s|$)/, () => { opts.allMasters = true; return ' '; });
+    // --this-master / --every-master: the step's explicit scope (scope "this" / "all"), as the model's edit tool spells it.
+    let scope;
+    body = body.replace(/(^|\s)--(this|every)-master(?=\s|$)/, (_, pre, w) => { scope = w === 'this' ? 'this' : 'all'; return ' '; });
+    const scoped = (list) => (scope ? list.map((st) => ({ scope, ...st })) : list);
+    body = body.replace(/(^|\s)--glyph\s+(\S+)(?=\s|$)/, (_, pre, g) => { opts.glyph = g; return ' '; }).trim();
+    if (body.startsWith('[') || body.startsWith('{')) { const parsed = JSON.parse(body); return t.edit(scoped(Array.isArray(parsed) ? parsed : [parsed]), opts); }
+    const [op, ...tokens] = tokenize(body);
+    const args = parseArgs(op, tokens);
+    const given = Object.keys(args).map((k) => registry.argName(op, k)); // an old op name may spell ids another way
+    if (!given.includes('ids') && registry.get(op).args.properties?.ids && registry.get(op).args.required?.includes('ids')) {
+      // The selection can hold anchors and ids an undo removed; an op that takes ids means the points among them.
+      const have = new Set((session.layer?.paths ?? []).flatMap((path) => path.points.map((q) => q.id)));
+      args.ids = [...session.state.selection].filter((id) => have.has(id));
+    }
+    return t.edit(scoped([{ op, args }]), opts);
+  },
+  propose: (c) => COMMAND_TABLE.edit(c),
+  masters({ session, rest }) {
+    // masters all | masters current: the opt-in "move in all masters" mode for gestures.
+    if (rest === 'all' || rest === 'current') session.canvas.setAllMasters(rest === 'all');
+    return { allMasters: session.state.allMasters };
+  },
+  accept({ session, t, rest, cmd }) {
+    const tokens = tokenize(rest);
+    const id = tokens[0]?.startsWith('$') ? tokens.shift() : undefined;
+    // An export is accepted by the person, here ("accept", never the model's "commit" spelling) or with the
+    // Accept button: the file is written. "commit $p3" on an export is refused, so a replayed transcript never exports.
+    if (cmd === 'accept' && id && session.state.exports.has(id)) return files(session).accept(id);
+    const flags = tokens;
+    const opts = {};
+    for (let i = 0; i < flags.length; i++) if (flags[i] === '--glyphs') opts.glyphs = flags[++i].split(',');
+    else if (flags[i] === '--except') opts.exceptGlyphs = flags[++i].split(',');
+    // "accept" is the person's spelling: it can confirm anatomy tags. The model's "commit" cannot,
+    // so a replayed transcript never confirms tags on the designer's behalf.
+    if (cmd === 'accept') opts.byPerson = true;
+    return t.commit(id, opts);
+  },
+  commit: (c) => COMMAND_TABLE.accept(c),
+  reject: ({ t, rest }) => t.commit(rest || undefined, { reject: true }),
+  undo: ({ t, cmd }) => t.history(cmd),
+  redo: (c) => COMMAND_TABLE.undo(c),
+  history: ({ t }) => t.history('list'),
+  check: ({ t, rest }) => t.check(rest || undefined),
+  render: ({ t, rest }) => ({ svg: t.render(rest || undefined) }),
+  help: ({ t, rest }) => t.describe(rest || undefined),
+  describe: (c) => COMMAND_TABLE.help(c),
+  define: ({ t, rest }) => t.describe(rest),
+  apply: ({ t, rest }) => t.apply(...parseApply(rest)),
+  cuts({ t, rest }) {
+    // cuts [glyph] [--master Bold] [--at 210,600] [--r 12]
+    const toks = tokenize(rest);
+    const opts = {};
+    let glyph;
+    for (let i = 0; i < toks.length; i++) {
+      if (toks[i] === '--master') opts.master = toks[++i];
+      else if (toks[i] === '--r') opts.r = Number(toks[++i]);
+      else if (toks[i] === '--at') { const [x, y] = toks[++i].split(',').map(Number); opts.at = { x, y }; }
+      else glyph ??= toks[i];
+    }
+    return t.cuts(glyph, opts);
+  },
+  tune({ t, rest }) {
+    // tune t1,t2 [--glyph T] --depth 40 [--clear aperture] [--preview] [-- why]
+    const [body, why] = rest.split(/\s+--\s+/);
+    const toks = tokenize(body ?? '');
+    const set = {}, opts = why ? { why } : {};
+    let clear = [], refs = [];
+    for (let i = 0; i < toks.length; i++) {
+      const tok = toks[i];
+      if (tok === '--preview') opts.preview = true;
+      else if (tok === '--glyph') opts.glyph = toks[++i];
+      else if (tok === '--clear') clear = toks[++i].split(',');
+      else if (tok.startsWith('--')) { if (toks[i + 1] === undefined) throw new Error(`tune: ${tok} needs a value`); set[tok.slice(2)] = coerce(toks[++i]); }
+      else if (/^\w+=/.test(tok)) set[tok.slice(0, tok.indexOf('='))] = coerce(tok.slice(tok.indexOf('=') + 1));
+      else refs.push(...tok.split(','));
+    }
+    return t.tune(refs, { ...opts, set, clear });
+  },
+  recipes({ t, rest }) {
+    // recipes U+dieresiscomb=Udieresis U+dieresiscomb+acutecomb=Udieresisacute [--build] [--replace] [--propose] [-- why]
+    const [body, why] = rest.split(/\s+--\s+/);
+    const opts = why ? { why } : {};
+    const lines = [];
+    for (const tok of tokenize(body ?? '')) {
+      if (tok === '--build') opts.build = true;
+      else if (tok === '--replace') opts.replace = true;
+      else if (tok === '--propose') opts.propose = true;
+      else lines.push(tok);
+    }
+    return t.recipes(lines, opts);
+  },
+  draw({ t, rest }) {
+    // draw K [--replace] [--propose] [--skeleton '{...}'] [-- why]
+    let [body, why] = rest.split(/\s+--\s+/);
+    const opts = why ? { why } : {};
+    const toks = tokenize(body ?? '');
+    let target;
+    for (let i = 0; i < toks.length; i++) {
+      if (toks[i] === '--replace') opts.replace = true;
+      else if (toks[i] === '--propose') opts.propose = true;
+      else if (toks[i] === '--skeleton') opts.skeleton = toks[++i];
+      else target ??= toks[i];
+    }
+    return t.draw(target, opts);
+  },
+  project({ session, rest }) {
+    // The model tool's spelling: project save | copy NAME | list | open NAME | export FORMAT | checkpoint NAME | checkpoints | restore NAME.
+    const sp2 = rest.indexOf(' ');
+    const action = (sp2 < 0 ? rest : rest.slice(0, sp2)).toLowerCase();
+    const ACTIONS = { save: 'save', copy: 'save --as', list: 'projects', open: 'open', export: 'export', checkpoint: 'checkpoint', checkpoints: 'checkpoints', restore: 'restore' };
+    if (!ACTIONS[action]) throw new Error(`project: give one of ${Object.keys(ACTIONS).join(', ')}, such as project save`);
+    return runCommand(session, `${ACTIONS[action]}${sp2 < 0 ? '' : rest.slice(sp2)}`);
+  },
+  save({ session, rest }) {
+    // save | save --as "New family": a copy as a new project, which stays open (#88)
+    const toks = tokenize(rest);
+    const usage = 'save takes no arguments, or --as "Family" to save a copy as a new project';
+    if (toks[0] === '--as') {
+      const name = toks.slice(1);
+      if (name.some((t) => t.startsWith('--'))) throw new Error(`${usage}; ${name.find((t) => t.startsWith('--'))} is not an option of save --as`);
+      return files(session).saveAs({ familyName: name.join(' ') });
+    }
+    if (toks.length) throw new Error(usage);
+    return files(session).save();
+  },
+  projects: ({ session }) => files(session).list(),
+  new({ session, rest }) {
+    // new "Brisa" [--master Regular] [--upm 1000] [--chars A-Z] [--discard]
+    const toks = tokenize(rest);
+    const opts = { discard: false }, words = [];
+    const FLAGS = { '--master': 'master', '--upm': 'unitsPerEm', '--chars': 'chars' };
+    for (let i = 0; i < toks.length; i++) {
+      if (toks[i] === '--discard') opts.discard = true;
+      else if (FLAGS[toks[i]]) { if (toks[i + 1] === undefined) throw new Error(`new: ${toks[i]} needs a value`); opts[FLAGS[toks[i]]] = toks[++i]; }
+      else if (toks[i].startsWith('--')) throw new Error(`new: unknown option ${toks[i]}; use --master, --upm, --chars or --discard`);
+      else words.push(toks[i]);
+    }
+    return files(session).newFamily({ familyName: words.join(' '), ...opts });
+  },
+  open({ session, rest }) {
+    const toks = tokenize(rest);
+    const discard = toks.includes('--discard');
+    return files(session).open({ project: toks.filter((x) => x !== '--discard').join(' ') || undefined, discard });
+  },
+  checkpoint({ session, rest }) {
+    const [name, why] = rest.split(/\s+--\s+|^--\s+/);
+    return files(session).checkpoint({ name: tokenize(name ?? '').join(' ') || undefined, why });
+  },
+  checkpoints: ({ session }) => files(session).checkpoints(),
+  restore: ({ session, rest }) => files(session).restore({ checkpoint: tokenize(rest).join(' ') || undefined }),
+  export({ session, rest }) {
+    const toks = tokenize(rest);
+    const propose = toks.includes('--propose');
+    const at = toks.indexOf('--only');
+    const only = at >= 0 ? toks[at + 1] : null;
+    if (at >= 0 && (!only || only.startsWith('--'))) throw new Error('export: --only needs a master or instance name, as in: export otf --only Bold');
+    const format = toks.find((x, i) => !x.startsWith('--') && (at < 0 || i !== at + 1)) ?? 'zip';
+    return files(session).export({ format, propose, only, masters: toks.includes('--masters'), keepOverlaps: toks.includes('--keep-overlaps'), omitSkipped: toks.includes('--omit-skipped') });
+  },
+  words({ session, rest }) {
+    // The unknown-word queue: open words by default, every word with "words all".
+    const list = rest.trim() === 'all' ? session.words.all() : session.words.open();
+    return { count: list.length, words: list.map(({ term, count, status, requests }) => ({ term, count, status, lastRequest: requests.at(-1) ?? null })) };
+  },
+  skill({ t, rest }) {
+    // skill NAME: the skill's text. The chat also makes it active for the request; the CLI only prints it.
+    if (!rest) return t.skill();
+    return t.skill(tokenize(rest)[0]);
+  },
+  skills: ({ t, rest }) => t.skill(undefined, rest ? { query: rest } : {}),
+  writeskill({ t, rest }) {
+    // writeSkill draft [name] | writeSkill {"action":"create","text":"...","why":"..."}: always a proposal.
+    const r = rest.trim();
+    if (!r || r.startsWith('draft')) return t.writeSkill('draft', { name: r.slice(5).trim() || undefined });
+    let i;
+    try { i = JSON.parse(r); } catch { throw new Error('writeSkill: give draft [name], or one JSON object such as {"action":"delete","name":"slab-serifs","why":"Not needed"}'); }
+    if (!i || typeof i !== 'object') throw new Error('writeSkill: the argument must be a JSON object');
+    return t.writeSkill(i.action, { text: i.text, name: i.name, why: i.why });
+  },
+  ask({ t, rest }) {
+    // ask {"question":"…","choices":["…","…"],"at":["n/Bold/n19"],"fields":{"Depth":"0.6stem"},"variants":["$p2","$p3"]}
+    let i;
+    try { i = JSON.parse(rest); } catch { throw new Error('ask: give one JSON object, such as {"question":"Which corner?","choices":["n4","n19"]}'); }
+    return t.ask(i);
+  },
+  answer({ t, rest }) {
+    // answer [$qN] CHOICE [Field=value …] [-- comment]: the person's answer; CHOICE is a number or the start of a label.
+    const [head, comment] = rest.split(/\s--\s/);
+    const toks = tokenize(head ?? '');
+    const id = toks[0]?.startsWith('$q') ? toks.shift() : undefined;
+    const fields = Object.fromEntries(toks.filter((x) => x.includes('=')).map((x) => [x.slice(0, x.indexOf('=')), x.slice(x.indexOf('=') + 1)]));
+    const choice = toks.filter((x) => !x.includes('=')).join(' ');
+    if (!choice) throw new Error('answer: give the choice, by number or label, as in: answer $q1 2');
+    return t.answer(id, { choice, fields, ...(comment ? { comment: comment.trim() } : {}) });
+  },
+  sample: ({ session, rest }) => runSample(session, rest),
+  derive: ({ session, rest }) => runDerive(session, rest),
+  gap({ session, t, rest }) {
+    // gap 3 | gap off | gap kerning on|off: pick the gap after the proof text's run 3 (from 0) and explain its kerning;
+    // "gap kerning off" draws Proof without kerning (a view switch: the data stays).
+    const words = rest.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const usage = 'gap <n> | gap off | gap kerning on|off, where n counts the proof text from 0 (a character, a space or one /name each)';
+    if (words[0] === 'kerning') {
+      if (words.length !== 2 || !['on', 'off'].includes(words[1])) throw new Error(usage);
+      return { proofKerning: session.canvas.setProofKerning(words[1] === 'on') };
+    }
+    if (words.length > 1) throw new Error(usage);
+    if (words[0] === 'off') { session.canvas.setProofGap(null); return { proofGap: null }; }
+    if (words.length) {
+      if (!/^\d+$/.test(words[0])) throw new Error(usage);
+      session.canvas.setProofGap(Number(words[0]));
+    }
+    const g = session.canvas.proofGap();
+    if (!g) return { proofGap: null, note: 'No gap picked. Click between two letters in Proof, or run "gap <n>"; "gap 99" lists the gaps.' };
+    return { proofGap: g, proofKerning: session.state.proofKerning, ...t.kerning(g.pair, { master: masterNameOf(session) }) };
+  },
+  scene({ session, rest }) {
+    // scene                     the scene the canvas shows
+    // scene letter|line|masters|proof|grid|table [text]
+    //   line TEXT sets the text line; proof TEXT sets the proof's text ("/name" spells a glyph by name).
+    //   line [TEXT] --at N edits occurrence N of the line, counted from 0 (the second V of AVAV is 3).
+    // scene split proof|grid|table   scene split off   scene focus main|split
+    // scene features calt on|off      (what the Proof simulates; the font is not changed)
+    // scene trace [TEXT]              the calt trace of TEXT (default the proof's text) in the master in view
+    // scene zones on|off              draw the master's overshoot zones on the canvas (the Zones pane's switch)
+    // scene inspect [on|off]          the Masters scene's inspector (#65): order, first nodes, direction, the midpoint
+    // scene inspect compare NAME|auto   the comparison source; scene inspect segments|landmarks on|off
+    const sp2 = rest.indexOf(' ');
+    const name = sp2 < 0 ? rest : rest.slice(0, sp2);
+    if (name === 'features') {
+      const [tag, value] = rest.slice(sp2 + 1).trim().split(/\s+/);
+      if (sp2 < 0 || value === undefined) return { proofFeatures: session.state.proofFeatures };
+      if (!['on', 'off'].includes(value)) throw new Error('scene features: give a feature and on or off, such as "scene features calt off"');
+      return { proofFeatures: session.canvas.setProofFeature(tag, value === 'on') };
+    }
+    if (name === 'zones') {
+      const value = sp2 < 0 ? '' : rest.slice(sp2 + 1).trim();
+      if (!value) return { showZones: !!session.state.showZones };
+      if (!['on', 'off'].includes(value)) throw new Error('scene zones: give on or off, such as "scene zones on"');
+      session.canvas.setShowZones(value === 'on');
+      return { showZones: !!session.state.showZones };
+    }
+    if (name === 'inspect') return sceneInspect(session, sp2 < 0 ? '' : rest.slice(sp2 + 1).trim());
+    if (name === 'trace') {
+      // With no text, the Proof's own: its typed text, or the glyphs in view and then the font.
+      const text = sp2 < 0 ? session.state.proofText ?? defaultProofText(session.font, session.glyphsInView()) : rest.slice(sp2 + 1).trim().replace(/^(["'])(.*)\1$/s, '$2');
+      return proofTrace(session.font, text, { master: session.state.master, enabled: session.state.proofFeatures.calt });
+    }
+    if (name === 'split' || name === 'focus') {
+      const arg = rest.slice(sp2 + 1).trim();
+      if (sp2 < 0 || !arg) throw new Error(`scene ${name}: give ${name === 'split' ? 'proof, grid, table or off' : 'main or split'}`);
+      if (name === 'split') session.canvas.setSplit(arg === 'off' ? null : arg);
+      else {
+        if (arg === 'split' && !session.state.split) throw new Error('scene focus split: there is no split; run "scene split proof" first');
+        session.canvas.setFocus(arg);
+      }
+      const st = session.state;
+      return { scene: st.scene, split: st.split, focus: st.focus };
+    }
+    let tail = sp2 < 0 ? '' : rest.slice(sp2 + 1).trim();
+    // --at N comes after the text, outside its quotes: "vo --at o" is a text.
+    const close = /^["']/.test(tail) ? tail.indexOf(tail[0], 1) : -1;
+    const atMatch = /(?:^|\s)--at(?:\s+(\S+))?\s*$/.exec(tail.slice(close + 1));
+    let at = null;
+    if (atMatch) {
+      if (!/^\d+$/.test(atMatch[1] ?? '')) throw new Error('scene line --at takes an occurrence counted from 0, as in: scene line "AVAV" --at 3');
+      at = Number(atMatch[1]);
+      tail = tail.slice(0, close + 1 + atMatch.index).trim();
+      if (sceneById(name)?.id !== 'line') throw new Error('scene: --at picks an occurrence in the line, as in: scene line "AVAV" --at 3');
+    }
+    const body = tail.replace(/^(["'])(.*)\1$/s, '$2');
+    // Refuse an occurrence the new line does not have before anything changes.
+    if (at !== null && body) {
+      const count = namesForText(session.font, body).length;
+      if (count && at >= count) throw new Error(`No occurrence ${at}: "${body}" spells ${count} glyphs, counted from 0.`);
+    }
+    if (name) {
+      const id = session.canvas.setScene(name);
+      if (body && id === 'line') {
+        const names = namesForText(session.font, body);
+        if (!names.length) throw new Error(`scene line: no glyph in this font spells "${body}"`);
+        session.canvas.setLine(names, { text: body });
+        if (!names.includes(session.state.glyph)) session.canvas.setGlyph(names[0]);
+      } else if (body && id === 'proof') session.canvas.setProofText(body);
+      else if (body) throw new Error(`scene ${id} takes no text; only line and proof do`);
+      if (id === 'line' && at !== null) session.canvas.setOccurrence(at);
+    }
+    const st = session.state;
+    return { scene: st.scene, scenes: SCENES.map((x) => x.id), split: st.split, focus: st.focus, glyph: st.glyph, inView: session.glyphsInView(), ...(st.scene === 'line' ? { occurrence: session.occurrence() } : {}), ...(st.scene === 'proof' || st.split === 'proof' ? { proofText: st.proofText } : {}) };
+  },
+};
+
 /** Run one command line against a session. Returns a result object. */
 export async function runCommand(session, line) {
   const text = line.trim().replace(/^[/>]\s*/, '').replace(/^stemma\s+/, '');
@@ -136,397 +519,10 @@ export async function runCommand(session, line) {
   const sp = text.indexOf(' ');
   const cmd = (sp < 0 ? text : text.slice(0, sp)).toLowerCase();
   const rest = sp < 0 ? '' : text.slice(sp + 1).trim();
-  const t = session.tools;
-  switch (cmd) {
-    case 'status':
-    case 'context':
-      return t.context();
-    case 'find': {
-      // find <selector> --as $name stores the set under that name, as the model's find({ name }) does.
-      const m = rest.match(/^(.*?)\s+--as\s+(\S+)$/);
-      return m ? t.find(m[1], { name: m[2] }) : t.find(rest);
-    }
-    case 'select': {
-      const r = await t.find(rest.includes('>>') ? rest : `@current / @current >> ${rest}`, { inPool: false });
-      const set = session.state.sets.get(r.handle);
-      // Junctions of the ink outline are not drawn points, so they are not selected (apply and cuts take them).
-      const ids = set.ids.filter((a) => !isInkAddress(a)).map((a) => a.split('/').pop());
-      session.canvas.setSelection(ids, { byAgent: true });
-      const left = set.ids.length - ids.length;
-      return { selected: ids.length, reading: r.reading, ...(left ? { junctionsNotSelected: left, note: `${left} junction${left === 1 ? '' : 's'} where paths overlap matched too; they are not drawn points, so they are not selected. apply ${r.handle} or cuts reaches them.` } : {}) };
-    }
-    case 'inspect':
-      return t.inspect(rest.replace(/(^|\s)--full(?=\s|$)/, '').trim() || '@selection', { full: /(^|\s)--full(\s|$)/.test(rest) });
-    case 'measure': {
-      const [prop, ref] = tokenize(rest);
-      return t.measure(prop, ref ?? '@selection');
-    }
-    case 'uses': {
-      // uses [glyph] [--master Bold]: the glyphs that draw this one through components, direct and nested
-      const m = rest.match(/(^|\s)--master\s+(\S+)/);
-      const name = rest.replace(/(^|\s)--master\s+\S+/, '').trim();
-      return t.uses(name || undefined, m ? { master: m[2] } : {});
-    }
-    case 'metrics': {
-      // metrics [o,n|all] [--master Bold]: advance width, sidebearings and bounds of any glyph
-      const m = rest.match(/(^|\s)--master\s+(\S+)/);
-      const names = rest.replace(/(^|\s)--master\s+\S+/, '').trim();
-      return t.metrics(names || undefined, m ? { master: m[2] } : {});
-    }
-    case 'kerning': {
-      // kerning [T odieresis | W] [--master Bold]: why a pair has its value, a glyph's groups, or every group
-      const m = rest.match(/(^|\s)--master\s+(\S+)/);
-      const names = rest.replace(/(^|\s)--master\s+\S+/, '').trim();
-      return t.kerning(names ? names.split(/\s+/) : [], m ? { master: m[2] } : {});
-    }
-    case 'spacing': {
-      // spacing [refresh] [O,W] [--master Bold] [-- why]
-      const [head = '', why] = (' ' + rest).split(/\s+--\s+/);
-      const m = head.match(/(^|\s)--master\s+(\S+)/);
-      const words = head.replace(/(^|\s)--master\s+\S+/, '').trim().split(/\s+/).filter(Boolean);
-      const action = words[0] === 'refresh' || words[0] === 'status' ? words.shift() : 'status';
-      return t.spacing({ action, glyphs: words.join(',') || undefined, master: m?.[2], why });
-    }
-    case 'interpolate': {
-      // interpolate [glyph] [place ...] [--design] [--outline]: a glyph at designspace places, read-only.
-      // A place is a master or instance name, axis values (wght=550,wdth=90) or "instances"; none means
-      // every master and instance. Values are user coordinates unless --design.
-      const toks = tokenize(rest);
-      const design = toks.includes('--design'), outline = toks.includes('--outline');
-      const words = toks.filter((x) => x !== '--design' && x !== '--outline');
-      const glyph = words.length && session.font.glyphs[words[0]] ? words.shift() : undefined;
-      const at = !words.length ? undefined : words.length === 1 ? words[0] : words;
-      return t.interpolate(glyph, { at, design, outline });
-    }
-    case 'landmarks': {
-      // landmarks [glyph] [--reference Bold]: point pairs across masters and one-master repairs, read-only.
-      const m = rest.match(/(^|\s)--reference\s+(\S+)/);
-      const [glyph] = tokenize(rest.replace(/(^|\s)--reference\s+\S+/, '').trim());
-      return t.landmarks(glyph ?? undefined, m ? { reference: m[2] } : {});
-    }
-    case 'anatomy': {
-      // anatomy [glyph] [--horizontal]: counters, stems and endings in every master
-      // anatomy [glyph] --tag [-- why]: propose the inferred endings as the glyph's tags (the designer accepts)
-      let [body, why] = rest.split(/\s+--\s+/);
-      const flag = (f) => { const on = new RegExp(`(^|\\s)--${f}(\\s|$)`).test(body); body = body.replace(new RegExp(`(^|\\s)--${f}(?=\\s|$)`), ''); return on; };
-      const horizontal = flag('horizontal'), tag = flag('tag');
-      const [glyph] = tokenize(body.trim());
-      return t.anatomy(glyph ?? undefined, { horizontal, tag, ...(why ? { why } : {}) });
-    }
-    case 'edit':
-    case 'propose': {
-      let [body, why] = rest.split(/\s+--\s+/);
-      const opts = { why, propose: cmd === 'propose' };
-      body = body.replace(/(^|\s)--propose(?=\s|$)/, () => { opts.propose = true; return ' '; });
-      body = body.replace(/(^|\s)--all-masters(?=\s|$)/, () => { opts.allMasters = true; return ' '; });
-      // --this-master / --every-master: the step's explicit scope (scope "this" / "all"), as the model's edit tool spells it.
-      let scope;
-      body = body.replace(/(^|\s)--(this|every)-master(?=\s|$)/, (_, pre, w) => { scope = w === 'this' ? 'this' : 'all'; return ' '; });
-      const scoped = (list) => (scope ? list.map((st) => ({ scope, ...st })) : list);
-      body = body.replace(/(^|\s)--glyph\s+(\S+)(?=\s|$)/, (_, pre, g) => { opts.glyph = g; return ' '; }).trim();
-      if (body.startsWith('[') || body.startsWith('{')) { const parsed = JSON.parse(body); return t.edit(scoped(Array.isArray(parsed) ? parsed : [parsed]), opts); }
-      const [op, ...tokens] = tokenize(body);
-      const args = parseArgs(op, tokens);
-      const given = Object.keys(args).map((k) => registry.argName(op, k)); // an old op name may spell ids another way
-      if (!given.includes('ids') && registry.get(op).args.properties?.ids && registry.get(op).args.required?.includes('ids')) {
-        // The selection can hold anchors and ids an undo removed; an op that takes ids means the points among them.
-        const have = new Set((session.layer?.paths ?? []).flatMap((path) => path.points.map((q) => q.id)));
-        args.ids = [...session.state.selection].filter((id) => have.has(id));
-      }
-      return t.edit(scoped([{ op, args }]), opts);
-    }
-    case 'masters': {
-      // masters all | masters current: the opt-in "move in all masters" mode for gestures.
-      if (rest === 'all' || rest === 'current') session.canvas.setAllMasters(rest === 'all');
-      return { allMasters: session.state.allMasters };
-    }
-    case 'accept':
-    case 'commit': {
-      const tokens = tokenize(rest);
-      const id = tokens[0]?.startsWith('$') ? tokens.shift() : undefined;
-      // An export is accepted by the person, here ("accept", never the model's "commit" spelling) or with the
-      // Accept button: the file is written. "commit $p3" on an export is refused, so a replayed transcript never exports.
-      if (cmd === 'accept' && id && session.state.exports.has(id)) return files(session).accept(id);
-      const flags = tokens;
-      const opts = {};
-      for (let i = 0; i < flags.length; i++) if (flags[i] === '--glyphs') opts.glyphs = flags[++i].split(',');
-      else if (flags[i] === '--except') opts.exceptGlyphs = flags[++i].split(',');
-      // "accept" is the person's spelling: it can confirm anatomy tags. The model's "commit" cannot,
-      // so a replayed transcript never confirms tags on the designer's behalf.
-      if (cmd === 'accept') opts.byPerson = true;
-      return t.commit(id, opts);
-    }
-    case 'reject':
-      return t.commit(rest || undefined, { reject: true });
-    case 'undo':
-    case 'redo':
-      return t.history(cmd);
-    case 'history':
-      return t.history('list');
-    case 'check':
-      return t.check(rest || undefined);
-    case 'render':
-      return { svg: t.render(rest || undefined) };
-    case 'help':
-    case 'describe':
-      return t.describe(rest || undefined);
-    case 'define':
-      return t.describe(rest);
-    case 'apply':
-      return t.apply(...parseApply(rest));
-    case 'cuts': {
-      // cuts [glyph] [--master Bold] [--at 210,600] [--r 12]
-      const toks = tokenize(rest);
-      const opts = {};
-      let glyph;
-      for (let i = 0; i < toks.length; i++) {
-        if (toks[i] === '--master') opts.master = toks[++i];
-        else if (toks[i] === '--r') opts.r = Number(toks[++i]);
-        else if (toks[i] === '--at') { const [x, y] = toks[++i].split(',').map(Number); opts.at = { x, y }; }
-        else glyph ??= toks[i];
-      }
-      return t.cuts(glyph, opts);
-    }
-    case 'tune': {
-      // tune t1,t2 [--glyph T] --depth 40 [--clear aperture] [--preview] [-- why]
-      const [body, why] = rest.split(/\s+--\s+/);
-      const toks = tokenize(body ?? '');
-      const set = {}, opts = why ? { why } : {};
-      let clear = [], refs = [];
-      for (let i = 0; i < toks.length; i++) {
-        const tok = toks[i];
-        if (tok === '--preview') opts.preview = true;
-        else if (tok === '--glyph') opts.glyph = toks[++i];
-        else if (tok === '--clear') clear = toks[++i].split(',');
-        else if (tok.startsWith('--')) { if (toks[i + 1] === undefined) throw new Error(`tune: ${tok} needs a value`); set[tok.slice(2)] = coerce(toks[++i]); }
-        else if (/^\w+=/.test(tok)) set[tok.slice(0, tok.indexOf('='))] = coerce(tok.slice(tok.indexOf('=') + 1));
-        else refs.push(...tok.split(','));
-      }
-      return t.tune(refs, { ...opts, set, clear });
-    }
-    case 'recipes': {
-      // recipes U+dieresiscomb=Udieresis U+dieresiscomb+acutecomb=Udieresisacute [--build] [--replace] [--propose] [-- why]
-      const [body, why] = rest.split(/\s+--\s+/);
-      const opts = why ? { why } : {};
-      const lines = [];
-      for (const tok of tokenize(body ?? '')) {
-        if (tok === '--build') opts.build = true;
-        else if (tok === '--replace') opts.replace = true;
-        else if (tok === '--propose') opts.propose = true;
-        else lines.push(tok);
-      }
-      return t.recipes(lines, opts);
-    }
-    case 'draw': {
-      // draw K [--replace] [--propose] [--skeleton '{...}'] [-- why]
-      let [body, why] = rest.split(/\s+--\s+/);
-      const opts = why ? { why } : {};
-      const toks = tokenize(body ?? '');
-      let target;
-      for (let i = 0; i < toks.length; i++) {
-        if (toks[i] === '--replace') opts.replace = true;
-        else if (toks[i] === '--propose') opts.propose = true;
-        else if (toks[i] === '--skeleton') opts.skeleton = toks[++i];
-        else target ??= toks[i];
-      }
-      return t.draw(target, opts);
-    }
-    case 'project': {
-      // The model tool's spelling: project save | copy NAME | list | open NAME | export FORMAT | checkpoint NAME | checkpoints | restore NAME.
-      const sp2 = rest.indexOf(' ');
-      const action = (sp2 < 0 ? rest : rest.slice(0, sp2)).toLowerCase();
-      const ACTIONS = { save: 'save', copy: 'save --as', list: 'projects', open: 'open', export: 'export', checkpoint: 'checkpoint', checkpoints: 'checkpoints', restore: 'restore' };
-      if (!ACTIONS[action]) throw new Error(`project: give one of ${Object.keys(ACTIONS).join(', ')}, such as project save`);
-      return runCommand(session, `${ACTIONS[action]}${sp2 < 0 ? '' : rest.slice(sp2)}`);
-    }
-    case 'save': {
-      // save | save --as "New family": a copy as a new project, which stays open (#88)
-      const toks = tokenize(rest);
-      const usage = 'save takes no arguments, or --as "Family" to save a copy as a new project';
-      if (toks[0] === '--as') {
-        const name = toks.slice(1);
-        if (name.some((t) => t.startsWith('--'))) throw new Error(`${usage}; ${name.find((t) => t.startsWith('--'))} is not an option of save --as`);
-        return files(session).saveAs({ familyName: name.join(' ') });
-      }
-      if (toks.length) throw new Error(usage);
-      return files(session).save();
-    }
-    case 'projects':
-      return files(session).list();
-    case 'new': {
-      // new "Brisa" [--master Regular] [--upm 1000] [--chars A-Z] [--discard]
-      const toks = tokenize(rest);
-      const opts = { discard: false }, words = [];
-      const FLAGS = { '--master': 'master', '--upm': 'unitsPerEm', '--chars': 'chars' };
-      for (let i = 0; i < toks.length; i++) {
-        if (toks[i] === '--discard') opts.discard = true;
-        else if (FLAGS[toks[i]]) { if (toks[i + 1] === undefined) throw new Error(`new: ${toks[i]} needs a value`); opts[FLAGS[toks[i]]] = toks[++i]; }
-        else if (toks[i].startsWith('--')) throw new Error(`new: unknown option ${toks[i]}; use --master, --upm, --chars or --discard`);
-        else words.push(toks[i]);
-      }
-      return files(session).newFamily({ familyName: words.join(' '), ...opts });
-    }
-    case 'open': {
-      const toks = tokenize(rest);
-      const discard = toks.includes('--discard');
-      return files(session).open({ project: toks.filter((x) => x !== '--discard').join(' ') || undefined, discard });
-    }
-    case 'checkpoint': {
-      const [name, why] = rest.split(/\s+--\s+|^--\s+/);
-      return files(session).checkpoint({ name: tokenize(name ?? '').join(' ') || undefined, why });
-    }
-    case 'checkpoints':
-      return files(session).checkpoints();
-    case 'restore':
-      return files(session).restore({ checkpoint: tokenize(rest).join(' ') || undefined });
-    case 'export': {
-      const toks = tokenize(rest);
-      const propose = toks.includes('--propose');
-      const at = toks.indexOf('--only');
-      const only = at >= 0 ? toks[at + 1] : null;
-      if (at >= 0 && (!only || only.startsWith('--'))) throw new Error('export: --only needs a master or instance name, as in: export otf --only Bold');
-      const format = toks.find((x, i) => !x.startsWith('--') && (at < 0 || i !== at + 1)) ?? 'zip';
-      return files(session).export({ format, propose, only, masters: toks.includes('--masters'), keepOverlaps: toks.includes('--keep-overlaps'), omitSkipped: toks.includes('--omit-skipped') });
-    }
-    case 'words': {
-      // The unknown-word queue: open words by default, every word with "words all".
-      const list = rest.trim() === 'all' ? session.words.all() : session.words.open();
-      return { count: list.length, words: list.map(({ term, count, status, requests }) => ({ term, count, status, lastRequest: requests.at(-1) ?? null })) };
-    }
-    case 'skill':
-      // skill NAME: the skill's text. The chat also makes it active for the request; the CLI only prints it.
-      if (!rest) return t.skill();
-      return t.skill(tokenize(rest)[0]);
-    case 'skills':
-      return t.skill(undefined, rest ? { query: rest } : {});
-    case 'writeskill': {
-      // writeSkill draft [name] | writeSkill {"action":"create","text":"...","why":"..."}: always a proposal.
-      const r = rest.trim();
-      if (!r || r.startsWith('draft')) return t.writeSkill('draft', { name: r.slice(5).trim() || undefined });
-      let i;
-      try { i = JSON.parse(r); } catch { throw new Error('writeSkill: give draft [name], or one JSON object such as {"action":"delete","name":"slab-serifs","why":"Not needed"}'); }
-      if (!i || typeof i !== 'object') throw new Error('writeSkill: the argument must be a JSON object');
-      return t.writeSkill(i.action, { text: i.text, name: i.name, why: i.why });
-    }
-    case 'ask': {
-      // ask {"question":"…","choices":["…","…"],"at":["n/Bold/n19"],"fields":{"Depth":"0.6stem"},"variants":["$p2","$p3"]}
-      let i;
-      try { i = JSON.parse(rest); } catch { throw new Error('ask: give one JSON object, such as {"question":"Which corner?","choices":["n4","n19"]}'); }
-      return t.ask(i);
-    }
-    case 'answer': {
-      // answer [$qN] CHOICE [Field=value …] [-- comment]: the person's answer; CHOICE is a number or the start of a label.
-      const [head, comment] = rest.split(/\s--\s/);
-      const toks = tokenize(head ?? '');
-      const id = toks[0]?.startsWith('$q') ? toks.shift() : undefined;
-      const fields = Object.fromEntries(toks.filter((x) => x.includes('=')).map((x) => [x.slice(0, x.indexOf('=')), x.slice(x.indexOf('=') + 1)]));
-      const choice = toks.filter((x) => !x.includes('=')).join(' ');
-      if (!choice) throw new Error('answer: give the choice, by number or label, as in: answer $q1 2');
-      return t.answer(id, { choice, fields, ...(comment ? { comment: comment.trim() } : {}) });
-    }
-    case 'sample':
-      return runSample(session, rest);
-    case 'derive':
-      return runDerive(session, rest);
-    case 'gap': {
-      // gap 3 | gap off | gap kerning on|off: pick the gap after the proof text's run 3 (from 0) and explain its kerning;
-      // "gap kerning off" draws Proof without kerning (a view switch: the data stays).
-      const words = rest.trim().toLowerCase().split(/\s+/).filter(Boolean);
-      const usage = 'gap <n> | gap off | gap kerning on|off, where n counts the proof text from 0 (a character, a space or one /name each)';
-      if (words[0] === 'kerning') {
-        if (words.length !== 2 || !['on', 'off'].includes(words[1])) throw new Error(usage);
-        return { proofKerning: session.canvas.setProofKerning(words[1] === 'on') };
-      }
-      if (words.length > 1) throw new Error(usage);
-      if (words[0] === 'off') { session.canvas.setProofGap(null); return { proofGap: null }; }
-      if (words.length) {
-        if (!/^\d+$/.test(words[0])) throw new Error(usage);
-        session.canvas.setProofGap(Number(words[0]));
-      }
-      const g = session.canvas.proofGap();
-      if (!g) return { proofGap: null, note: 'No gap picked. Click between two letters in Proof, or run "gap <n>"; "gap 99" lists the gaps.' };
-      return { proofGap: g, proofKerning: session.state.proofKerning, ...t.kerning(g.pair, { master: masterNameOf(session) }) };
-    }
-    case 'scene': {
-      // scene                     the scene the canvas shows
-      // scene letter|line|masters|proof|grid|table [text]
-      //   line TEXT sets the text line; proof TEXT sets the proof's text ("/name" spells a glyph by name).
-      //   line [TEXT] --at N edits occurrence N of the line, counted from 0 (the second V of AVAV is 3).
-      // scene split proof|grid|table   scene split off   scene focus main|split
-      // scene features calt on|off      (what the Proof simulates; the font is not changed)
-      // scene trace [TEXT]              the calt trace of TEXT (default the proof's text) in the master in view
-      // scene zones on|off              draw the master's overshoot zones on the canvas (the Zones pane's switch)
-      // scene inspect [on|off]          the Masters scene's inspector (#65): order, first nodes, direction, the midpoint
-      // scene inspect compare NAME|auto   the comparison source; scene inspect segments|landmarks on|off
-      const sp2 = rest.indexOf(' ');
-      const name = sp2 < 0 ? rest : rest.slice(0, sp2);
-      if (name === 'features') {
-        const [tag, value] = rest.slice(sp2 + 1).trim().split(/\s+/);
-        if (sp2 < 0 || value === undefined) return { proofFeatures: session.state.proofFeatures };
-        if (!['on', 'off'].includes(value)) throw new Error('scene features: give a feature and on or off, such as "scene features calt off"');
-        return { proofFeatures: session.canvas.setProofFeature(tag, value === 'on') };
-      }
-      if (name === 'zones') {
-        const value = sp2 < 0 ? '' : rest.slice(sp2 + 1).trim();
-        if (!value) return { showZones: !!session.state.showZones };
-        if (!['on', 'off'].includes(value)) throw new Error('scene zones: give on or off, such as "scene zones on"');
-        session.canvas.setShowZones(value === 'on');
-        return { showZones: !!session.state.showZones };
-      }
-      if (name === 'inspect') return sceneInspect(session, sp2 < 0 ? '' : rest.slice(sp2 + 1).trim());
-      if (name === 'trace') {
-        // With no text, the Proof's own: its typed text, or the glyphs in view and then the font.
-        const text = sp2 < 0 ? session.state.proofText ?? defaultProofText(session.font, session.glyphsInView()) : rest.slice(sp2 + 1).trim().replace(/^(["'])(.*)\1$/s, '$2');
-        return proofTrace(session.font, text, { master: session.state.master, enabled: session.state.proofFeatures.calt });
-      }
-      if (name === 'split' || name === 'focus') {
-        const arg = rest.slice(sp2 + 1).trim();
-        if (sp2 < 0 || !arg) throw new Error(`scene ${name}: give ${name === 'split' ? 'proof, grid, table or off' : 'main or split'}`);
-        if (name === 'split') session.canvas.setSplit(arg === 'off' ? null : arg);
-        else {
-          if (arg === 'split' && !session.state.split) throw new Error('scene focus split: there is no split; run "scene split proof" first');
-          session.canvas.setFocus(arg);
-        }
-        const st = session.state;
-        return { scene: st.scene, split: st.split, focus: st.focus };
-      }
-      let tail = sp2 < 0 ? '' : rest.slice(sp2 + 1).trim();
-      // --at N comes after the text, outside its quotes: "vo --at o" is a text.
-      const close = /^["']/.test(tail) ? tail.indexOf(tail[0], 1) : -1;
-      const atMatch = /(?:^|\s)--at(?:\s+(\S+))?\s*$/.exec(tail.slice(close + 1));
-      let at = null;
-      if (atMatch) {
-        if (!/^\d+$/.test(atMatch[1] ?? '')) throw new Error('scene line --at takes an occurrence counted from 0, as in: scene line "AVAV" --at 3');
-        at = Number(atMatch[1]);
-        tail = tail.slice(0, close + 1 + atMatch.index).trim();
-        if (sceneById(name)?.id !== 'line') throw new Error('scene: --at picks an occurrence in the line, as in: scene line "AVAV" --at 3');
-      }
-      const body = tail.replace(/^(["'])(.*)\1$/s, '$2');
-      // Refuse an occurrence the new line does not have before anything changes.
-      if (at !== null && body) {
-        const count = namesForText(session.font, body).length;
-        if (count && at >= count) throw new Error(`No occurrence ${at}: "${body}" spells ${count} glyphs, counted from 0.`);
-      }
-      if (name) {
-        const id = session.canvas.setScene(name);
-        if (body && id === 'line') {
-          const names = namesForText(session.font, body);
-          if (!names.length) throw new Error(`scene line: no glyph in this font spells "${body}"`);
-          session.canvas.setLine(names, { text: body });
-          if (!names.includes(session.state.glyph)) session.canvas.setGlyph(names[0]);
-        } else if (body && id === 'proof') session.canvas.setProofText(body);
-        else if (body) throw new Error(`scene ${id} takes no text; only line and proof do`);
-        if (id === 'line' && at !== null) session.canvas.setOccurrence(at);
-      }
-      const st = session.state;
-      return { scene: st.scene, scenes: SCENES.map((x) => x.id), split: st.split, focus: st.focus, glyph: st.glyph, inView: session.glyphsInView(), ...(st.scene === 'line' ? { occurrence: session.occurrence() } : {}), ...(st.scene === 'proof' || st.split === 'proof' ? { proofText: st.proofText } : {}) };
-    }
-    default: {
-      const k = session.skills?.get(cmd);
-      if (k) throw new Error(`"${cmd}" is a skill, not a command. Send /${cmd} in the chat to use it, or run "skill ${cmd}" to read it.`);
-      throw new Error(`Unknown command "${cmd}". Commands: ${COMMANDS.join(', ')}.`);
-    }
-  }
+  if (Object.hasOwn(COMMAND_TABLE, cmd)) return COMMAND_TABLE[cmd]({ session, t: session.tools, rest, cmd });
+  const k = session.skills?.get(cmd);
+  if (k) throw new Error(`"${cmd}" is a skill, not a command. Send /${cmd} in the chat to use it, or run "skill ${cmd}" to read it.`);
+  throw new Error(`Unknown command "${cmd}". Commands: ${COMMANDS.join(', ')}.`);
 }
 
 /** "sample save EVE EVE --at 'last E' --size 96" and the other sample actions, as files.sample and files.compare take them. */

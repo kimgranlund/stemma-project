@@ -1,4 +1,4 @@
-// The CLI's command names, generated from cli.js's case labels (scripts/build-registries.mjs) and spelled as the model tools are (the CLI reads them in any case). cli.js answers these; the skills
+// The CLI's command names, generated from cli.js's command table (scripts/build-registries.mjs) and spelled as the model tools are (the CLI reads them in any case). cli.js answers these; the skills
 // registry refuses a skill named like one, so "/name" in the chat box is never
 // ambiguous: a command always wins.
 
