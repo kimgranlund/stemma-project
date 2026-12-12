@@ -161,3 +161,72 @@ export function readInstance(text, el, axes, id, links) {
   const extra = elements(el).filter((c) => c.name !== 'location').map((c) => sourceOf(text, c));
   return { ...base, location, extra, ...(links[id] ? { linkedMaster: links[id] } : {}) };
 }
+
+/** The designspace lib key that names the feature(s) rules compile to (fontTools varLib, read 12 December 2026). */
+const FEATURE_TAG_KEY = 'com.github.fonttools.varLib.featureVarsFeatureTag';
+
+/**
+ * The designspace's <rules>, as fontTools designspaceLib reads them (4.69.1, read 12 December 2026):
+ * { featureTags, rules: [{ name, conditionSets: [[{ tag, min, max }]], subs: [[from, to]] }], problems }.
+ * Condition values are design coordinates, by axis name (varLib normalises them against each axis's
+ * design minimum, default and maximum); a missing minimum or maximum is open on that side. The feature
+ * is rvrn, or rclt when <rules processing="last">, unless the lib key above names others.
+ * @param {any} font
+ * @param {{ tag: string, name: string }[]} [axes]
+ */
+export function readRules(font, axes = designAxes(font)) {
+  const extra = font.designspace?.extra ?? [];
+  const problems = [];
+  const rules = [];
+  let last = false;
+  for (const raw of extra) {
+    if (!/^\s*<rules[\s>]/.test(raw)) continue;
+    const root = parseXML(raw);
+    if (root.attrs.processing === 'last') last = true;
+    for (const r of elements(root, 'rule')) {
+      const name = r.attrs.name ?? `rule ${rules.length + 1}`;
+      const sets = elements(r, 'conditionset');
+      // designspaceLib reads bare <condition>s outside a set as one set (format 3).
+      const bare = elements(r, 'condition');
+      const conditionSets = [];
+      let bad = null;
+      for (const cs of bare.length ? [...sets, { children: bare }] : sets) {
+        const set = [];
+        for (const c of elements(/** @type {any} */ (cs), 'condition')) {
+          const axis = axes.find((a) => a.name === c.attrs.name) ?? axes.find((a) => a.tag === c.attrs.name);
+          if (!axis) { bad = `a condition on ${c.attrs.name}, which is not an axis here`; continue; }
+          const min = c.attrs.minimum == null ? null : Number(c.attrs.minimum);
+          const max = c.attrs.maximum == null ? null : Number(c.attrs.maximum);
+          if (min == null && max == null) { bad = `a condition on ${c.attrs.name} with neither minimum nor maximum`; continue; }
+          set.push({ tag: axis.tag, min, max });
+        }
+        conditionSets.push(set);
+      }
+      const subs = elements(r, 'sub').map((s) => [s.attrs.name, s.attrs.with]);
+      if (bad) { problems.push(`Rule ${name} has ${bad}, so it is left out.`); continue; }
+      rules.push({ name, conditionSets, subs });
+    }
+  }
+  const lib = extra.find((x) => /^\s*<lib[\s>]/.test(x));
+  const tagged = lib ? new RegExp(`<key>${FEATURE_TAG_KEY.replace(/\./g, '\\.')}</key>\\s*<string>([^<]*)</string>`).exec(lib) : null;
+  const featureTags = tagged ? [...new Set(tagged[1].split(',').map((t) => t.trim()).filter(Boolean))].sort() : [last ? 'rclt' : 'rvrn'];
+  return { featureTags, rules, problems };
+}
+
+/**
+ * The swaps the rules make at a design location, in rule and <sub> order, for glyphs the font has
+ * (ufo2ft instantiator process_rules_swaps and designspaceLib evaluateRule, read 12 December 2026).
+ * @param {{ conditionSets: { tag: string, min: number | null, max: number | null }[][], subs: string[][] }[]} rules
+ * @param {Record<string, number>} location design coordinates by axis tag
+ * @param {Set<string>} glyphNames
+ * @returns {string[][]}
+ */
+export function ruleSwapsAt(rules, location, glyphNames) {
+  const holds = (c) => { const v = location[c.tag]; return (c.min == null || c.min <= v) && (c.max == null || v <= c.max); };
+  const swaps = [];
+  for (const r of rules) {
+    if (!r.conditionSets.some((set) => set.every(holds))) continue;
+    for (const [from, to] of r.subs) if (glyphNames.has(from)) swaps.push([from, to]);
+  }
+  return swaps;
+}

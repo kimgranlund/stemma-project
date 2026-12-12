@@ -17,7 +17,8 @@
 
 import { exportTargets, resolveExportTarget, skipExportGlyphs, skippedTreatments, featuresSource } from './sources.js';
 import { fontLayout } from './features.js';
-import { designAxes, mapToUser } from '../formats/designspace.js';
+import { designAxes, mapToUser, readRules } from '../formats/designspace.js';
+import { featureVariations, variationLookups } from './featureVars.js';
 import { flatPaths, directionFlips, reversed, segmentList, compositeOK, asF2Dot14 } from './outlines.js';
 import { curvesToQuadratic } from './cu2qu.js';
 import { designModel, normalizeValue } from '../core/variation.js';
@@ -384,7 +385,13 @@ export async function compileVariable(font, { tree = null, srcDir = '', omitSkip
   kern.refs.forEach((v, i) => { v.device = gdefStore.index[i]; });
   attach.refs.forEach((v, i) => { v.device = gdefStore.index[kern.rows.length + i]; });
   const calt = caltForExport(font, gidOf, source?.text ?? null);
-  const layout = fontLayout({ source, gidOf, pairs: kern.pairs, marks: attach.count ? attach : null, calt, store: gdefStore?.bytes ?? null, firstNameID: 256 + extra.size });
+  // Designspace rules: glyph swaps by location, as GSUB feature variations (rvrn), the way varLib builds them.
+  const { rules, featureTags, problems: ruleProblems } = readRules(font, axes);
+  ruleProblems.forEach((p) => notes.add(p));
+  const fvars = rules.length ? featureVariations(rules, fvarAxes, gidOf) : null;
+  if (fvars?.skipped.length) notes.add(`Rule substitutions left out, naming glyphs the font does not have: ${fvars.skipped.slice(0, 5).join('; ')}${fvars.skipped.length > 5 ? ' ...' : ''}`);
+  if (fvars?.records.length) notes.add(`${rules.length} designspace rule${rules.length === 1 ? '' : 's'} became glyph swaps by location (${featureTags.join(', ')} feature variations).`);
+  const layout = fontLayout({ source, gidOf, pairs: kern.pairs, marks: attach.count ? attach : null, calt, store: gdefStore?.bytes ?? null, firstNameID: 256 + extra.size, variations: variationLookups(fvars, featureTags) });
   layout.notes.forEach((n) => notes.add(n));
   const { GPOS: gpos, GSUB: gsub, GDEF: gdef } = layout;
   const avar = makeAvar(fvarAxes.map((a) => a.segment));

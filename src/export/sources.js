@@ -13,7 +13,7 @@ import { parseXML, firstElement } from '../formats/xml.js';
 import { parsePlist, num } from '../formats/plist.js';
 import { join, dirname, toText } from '../formats/filePaths.js';
 import { defaultMasterOf } from '../core/model.js';
-import { designAxes, readInstances, mapToUser } from '../formats/designspace.js';
+import { designAxes, readInstances, mapToUser, readRules, ruleSwapsAt } from '../formats/designspace.js';
 import { glyphAt, mastersAt } from '../core/interpolate.js';
 import { liveLayer, treatmentEnv } from '../treatments/index.js';
 import { drawOutSmart } from '../core/smart.js';
@@ -204,7 +204,44 @@ export function resolveExportTarget(font, target, { tree = null, srcDir = '', ax
   used.forEach(({ m }, i) => {
     for (const [k, v] of masterKerning(m, tree, srcDir)) kerning.set(k, (kerning.get(k) ?? 0) + weights[i] * v);
   });
-  return { layers, metrics, info, kerning, problems, skipped, hints, weights: Object.fromEntries(used.map(({ m }, i) => [m.name, weights[i]])) };
+  // Designspace rules swap glyphs at the instance's location, as fontmake's instantiator does.
+  const swaps = ruleSwapsAt(readRules(font, axes).rules, target.location, new Set(Object.keys(layers)));
+  const swapped = swaps.length ? swapRuleGlyphs(layers, kerning, swaps) : { layers, kerning, missing: [] };
+  for (const m of swapped.missing) problems.push({ glyph: m, problem: `a designspace rule swaps ${m}, which this font does not have` });
+  return { layers: swapped.layers, metrics, info, kerning: swapped.kerning, problems, skipped, hints, swaps: swaps.filter(([a, b]) => a !== b && !swapped.missing.includes(b)), weights: Object.fromEntries(used.map(({ m }, i) => [m.name, weights[i]])) };
+}
+
+/**
+ * Rule swaps on an instance's layers, as ufo2ft's instantiator swap_glyph_names makes them (ufo2ft
+ * 3.11.0, read 12 December 2026): outlines, components, advance width and anchors change places;
+ * every component that places one of the two now places the other, so composites keep their look;
+ * kerning follows the drawings (kerning here is already flat, so group membership is covered);
+ * Unicode stays with the names. A swap naming a glyph the instance lacks is listed in missing.
+ * @param {Record<string, any>} layers
+ * @param {Map<string, number>} kerning
+ * @param {string[][]} swaps
+ */
+export function swapRuleGlyphs(layers, kerning, swaps) {
+  let out = { ...layers };
+  let kern = kerning;
+  const missing = [];
+  for (const [a, b] of swaps) {
+    if (a === b) continue;
+    if (!out[b]) { missing.push(b); continue; }
+    const drawing = (l) => ({ paths: l.paths, components: l.components, width: l.width, anchors: l.anchors });
+    const la = out[a], lb = out[b];
+    out[a] = { ...la, ...drawing(lb) };
+    out[b] = { ...lb, ...drawing(la) };
+    const other = (n) => (n === a ? b : n === b ? a : n);
+    for (const [name, l] of Object.entries(out)) {
+      if (!(l.components ?? []).some((c) => c.base === a || c.base === b)) continue;
+      out[name] = { ...l, components: l.components.map((c) => (c.base === a || c.base === b ? { ...c, base: other(c.base) } : c)) };
+    }
+    const next = new Map();
+    for (const [k, v] of kern) { const [l, r] = k.split(' '); next.set(`${other(l)} ${other(r)}`, v); }
+    kern = next;
+  }
+  return { layers: out, kerning: kern, missing };
 }
 
 /** One line naming a target, for choosing between targets: "m-bold (master Bold, wght 700)". */

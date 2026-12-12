@@ -2,7 +2,7 @@
 // the feature compiler, shared by features.fea's lookups (feaBuild.js) and the
 // ones Stemma generates (kerning, mark attachment, contextual alternates).
 //
-//   assembleLayout(lookups, features, { params })  -> GSUB or GPOS bytes, or null when empty
+//   assembleLayout(lookups, features, { params, keepEmpty, variations })  -> GSUB or GPOS bytes, or null when empty
 //   buildGDEF({ glyphClasses, attach, ligCarets, markAttach, markSets, store }) -> GDEF bytes or null
 //   coverageTable(gids), classDefTable(Map gid -> class), valueFormat(values), writeValue(w, v, format),
 //   anchorTable(anchor), maxContext(lookups)
@@ -135,10 +135,14 @@ const EXTENSION = { GSUB: 7, GPOS: 9 };
  * is an extension and the subtables sit after all of them, reached by 32-bit offsets.
  * @param {Lookup[]} lookups
  * @param {FeatureEntry[]} features
- * @param {{ params?: Map<string, Uint8Array>, keepEmpty?: Set<string> }} [opts]
+ * variations: FeatureVariations (GSUB 1.1), as fontTools varLib addFeatureVariationsRaw writes them
+ * (featureVars.py, 4.69.1, read 12 December 2026): { tags, processLast, records: [{ conditions:
+ * [{ axisIndex, min, max }], lookups }] }; each record swaps every feature record whose tag is in tags
+ * for one with the record's lookups before its own (after them when processLast).
+ * @param {{ params?: Map<string, Uint8Array>, keepEmpty?: Set<string>, variations?: { tags: string[], processLast: boolean, records: { conditions: { axisIndex: number, min: number, max: number }[], lookups: Lookup[] }[] } | null }} [opts]
  * @returns {Uint8Array | null}
  */
-export function assembleLayout(lookups, features, { params = new Map(), keepEmpty = new Set() } = {}) {
+export function assembleLayout(lookups, features, { params = new Map(), keepEmpty = new Set(), variations = null } = {}) {
   if (!lookups.length && !features.some((f) => keepEmpty.has(f.tag))) return null;
   const tableTag = lookups[0]?.table;
   const indexOf = new Map(lookups.map((l, i) => [l, i]));
@@ -201,10 +205,50 @@ export function assembleLayout(lookups, features, { params = new Map(), keepEmpt
   let llb = lookupList(built, false, tableTag);
   if (!llb) llb = lookupList(built, true, tableTag);
   if (!llb) throw new RangeError(`${tableTag}: ${lookups.length} lookups do not fit 16-bit offsets even as extension lookups; split the features across fewer lookups`);
-  if (10 + slb.length + flb.length > 0xffff) throw new RangeError(`${tableTag}: the script and feature lists pass 64 KB`);
+  const fvb = variations?.records.length ? featureVariationsTable(variations, records, (l) => ctx.index(l)) : null;
+  const head = fvb ? 14 : 10;
+  if (head + slb.length + flb.length > 0xffff) throw new RangeError(`${tableTag}: the script and feature lists pass 64 KB`);
   const w = new BinWriter();
-  w.u16(1).u16(0).u16(10).u16(10 + slb.length).u16(10 + slb.length + flb.length);
+  w.u16(1).u16(fvb ? 1 : 0).u16(head).u16(head + slb.length).u16(head + slb.length + flb.length);
+  if (fvb) w.u32(head + slb.length + flb.length + llb.length);
   w.bytes(slb).bytes(flb).bytes(llb);
+  if (fvb) w.bytes(fvb);
+  return w.toBytes();
+}
+
+/**
+ * The FeatureVariations table, version 1.0: per record a ConditionSet of format 1 conditions
+ * (axis index, F2Dot14 range) and a FeatureTableSubstitution naming, for each feature record whose
+ * tag the variations cover (by increasing index), the lookups that replace its own.
+ */
+function featureVariationsTable({ tags, processLast, records: recs }, featureRecords, index) {
+  const varied = featureRecords.map((r, i) => ({ r, i })).filter(({ r }) => tags.includes(r.tag));
+  const parts = recs.map(({ conditions, lookups }) => {
+    const cs = new BinWriter();
+    cs.u16(conditions.length);
+    let off = 2 + conditions.length * 4;
+    for (let k = 0; k < conditions.length; k++) { cs.u32(off); off += 8; }
+    for (const c of conditions) cs.u16(1).u16(c.axisIndex).f2dot14(c.min).f2dot14(c.max);
+    const own = lookups.map(index);
+    const feats = varied.map(({ r }) => {
+      const ids = processLast ? [...r.ids, ...own] : [...own, ...r.ids];
+      const f = new BinWriter();
+      f.u16(0).u16(ids.length);
+      for (const i of ids) f.u16(i);
+      return f.toBytes();
+    });
+    const fts = new BinWriter();
+    fts.u16(1).u16(0).u16(varied.length);
+    let foff = 6 + varied.length * 6;
+    varied.forEach(({ i }, k) => { fts.u16(i).u32(foff); foff += feats[k].length; });
+    for (const f of feats) fts.bytes(f);
+    return [cs.toBytes(), fts.toBytes()];
+  });
+  const w = new BinWriter();
+  w.u16(1).u16(0).u32(recs.length);
+  let off = 8 + recs.length * 8;
+  for (const [cs, fts] of parts) { w.u32(off); off += cs.length; w.u32(off); off += fts.length; }
+  for (const [cs, fts] of parts) w.bytes(cs).bytes(fts);
   return w.toBytes();
 }
 
