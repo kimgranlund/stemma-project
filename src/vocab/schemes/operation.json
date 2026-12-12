@@ -567,6 +567,20 @@
       "masters": "local"
     },
     {
+      "id": "operation:set-layer-from", "code": "setLayerFrom",
+      "prefLabel": "set layer from master",
+      "altLabel": ["transfer a drawing", "copy layer from master"],
+      "definition": "Transfer a glyph's drawing from another master's layer into this one: its outlines, its outlines with the donor's sidebearings, or the whole layer, replacing what is here or added beside it.",
+      "namespace": "path",
+      "effects": {
+        "structural": true,
+        "readOnly": false,
+        "destructive": true,
+        "idempotent": false
+      },
+      "masters": "all"
+    },
+    {
       "id": "operation:attach-treatment", "code": "attachTreatment",
       "prefLabel": "attach treatment",
       "definition": "Attach a live treatment, such as an ink trap, to a corner or junction. It is drawn and re-applied on every edit until baked.",

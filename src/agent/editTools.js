@@ -63,7 +63,7 @@ function unionPreview(steps, before, after, defaultGlyph, nameOf = (mid) => mid,
   return out;
 }
 
-/** Per glyph, each layer's point-id renaming count (renamePoints bumps it), for glyphs that exist. */
+/** Per glyph, each layer's id epoch (renamePoints and setLayerFrom set it), for glyphs that exist. */
 function idEpochsOf(font, names) {
   return Object.fromEntries(names.filter((n) => font.glyphs[n]).map((n) => [n, Object.fromEntries(Object.entries(font.glyphs[n].layers).map(([mid, l]) => [mid, l.idEpoch ?? 0]))]));
 }
@@ -239,7 +239,7 @@ export function editTools(shared) {
       const limit = agent.reviewThreshold.glyphs;
       const masters = normalized.map((st) => stepMasters(st, m, allMasters));
       // A structural edit in one master of several is an exception: the person sees its compatibility first.
-      const local = s.font.masters.length > 1 && normalized.find((st) => (st.scope === 'this' && registry.get(st.op).masters === 'all') || st.op === 'renamePoints');
+      const local = s.font.masters.length > 1 && normalized.find((st) => (st.scope === 'this' && registry.get(st.op).masters === 'all') || st.op === 'renamePoints' || st.op === 'setLayerFrom');
       if (local) propose = true;
       const glyphCount = Object.keys(after).length;
       // A kerning edit counts the glyph pairs it changes against the same threshold.
@@ -279,7 +279,7 @@ export function editTools(shared) {
       emit('proposal');
       const reason = tags ? 'anatomy tags are confirmed by the designer, once per glyph'
         : listed ? `${listed.op} always asks for review`
-          : local ? (local.op === 'renamePoints' ? 'renamePoints changes which point each id names in one master; check the pairs before accepting' : `${local.op} changes the structure of one master only; check compatibility before accepting`)
+          : local ? (local.op === 'renamePoints' ? 'renamePoints changes which point each id names in one master; check the pairs before accepting' : local.op === 'setLayerFrom' ? `setLayerFrom replaces ${local.args?.to ?? 'one master'}'s drawing with ${local.args?.from ?? 'another master'}'s; check the sidebearings and compatibility before accepting` : `${local.op} changes the structure of one master only; check compatibility before accepting`)
             : proposeReason ?? (propose ? 'asked to propose' : glyphCount > limit ? `touches ${glyphCount} glyphs, more than ${limit}` : `changes ${pairCount} kerning pairs, more than ${limit}`);
       return {
         proposal: id, reason, why: proposal.why, glyphs: Object.keys(after), ...extra, masters, steps: steps.length, warnings: warningText,
