@@ -99,11 +99,14 @@ test('derive: names, style map and italic flags link the italic to its upright; 
   assert.deepEqual(again.fonts[0].bytes, first.bytes, 'rebuilding does not shear a second time');
 });
 
-test('derive: bad recipes are refused, swaps wait for the policy decision, and a lost source blocks only its own italic', async () => {
+test('derive: bad recipes and bad swaps are refused, and a lost source blocks only its own italic', async () => {
   const t = { styleName: 'Medium' };
   assert.throws(() => normalizeDerived({ angle: 0 }, t), /angle/);
   assert.throws(() => normalizeDerived({ angle: 60 }, t), /angle/);
-  assert.throws(() => normalizeDerived({ angle: 9, swaps: [['zero', 'zero.slash']] }, t), /swaps are not built yet/);
+  assert.deepEqual(normalizeDerived({ angle: 9, swaps: ['zero=zero.slash'] }, t).swaps, [['zero', 'zero.slash']]);
+  assert.throws(() => normalizeDerived({ angle: 9, swaps: [['zero', 'zero.slash'], ['zero.slash', 'zero.alt']] }, t), /more than one swap/);
+  assert.throws(() => normalizeDerived({ angle: 9, swaps: ['zero=zero'] }, t), /itself/);
+  assert.throws(() => normalizeDerived({ angle: 9, swaps: ['zero'] }, t), /two glyph names/);
   assert.throws(() => normalizeDerived({ angle: 9, overlap: 'sometimes' }, t), /overlap/);
   assert.equal(normalizeDerived({ angle: 9 }, t).styleName, 'Medium Italic');
   assert.equal(normalizeDerived({ angle: 9 }, { styleName: 'Regular' }).styleName, 'Italic');
@@ -142,4 +145,77 @@ test('derive: set, preview and clear through the CLI; the recipe is saved and re
   assert.equal(c.cleared, 'Light');
   assert.deepEqual((await run('export ttf')).fonts, ['Light', 'Bold']);
   await assert.rejects(run('derive set Heavy --angle 9'), /no master or instance "Heavy"/);
+});
+
+test('derive: a swap exchanges drawings, advances and anchors; Unicode stays with the name and composites follow', async () => {
+  const { tree, font } = await fixture();
+  const before = JSON.stringify(font.glyphs);
+  const regular = font.masters[0].id;
+  font.settings = { font: { derivedStyles: { [regular]: { angle: 9, swaps: [['H', 'O']] } } }, agent: {} };
+  for (const format of ['otf', 'ttf']) {
+    const r = await compileFonts(font, { format, tree, srcDir: 'src', masters: true, now: Date.UTC(2026, 11, 12) });
+    const up = parse(r.fonts.find((f) => f.target.styleName === 'Regular').bytes);
+    const built = r.fonts.find((f) => f.target.styleName === 'Italic');
+    const it = parse(built.bytes);
+    assert.ok(built.notes.some((n) => /H and O swapped/.test(n)));
+    // U+0048 still maps to the glyph named H, which now draws O, sheared, at O's advance.
+    const H = it.charToGlyph('H');
+    assert.equal(H.name, 'H');
+    assert.equal(H.advanceWidth, up.charToGlyph('O').advanceWidth);
+    const wantH = onCurve(up.charToGlyph('O')).map(([x, y]) => [x + y * TAN9, y]);
+    for (const [x, y] of wantH) assert.ok(onCurve(H).some(([gx, gy]) => Math.abs(gy - y) <= 1 && Math.abs(gx - x) <= 1.5), `${format}: O's point (${x.toFixed(1)}, ${y}) under H`);
+    assert.equal(it.charToGlyph('O').advanceWidth, up.charToGlyph('H').advanceWidth);
+    // Hdup places H by name, so it follows the swap and draws O.
+    const D = byName(it, 'Hdup');
+    for (const [x, y] of onCurve(H)) assert.ok(onCurve(D).some(([dx, dy]) => dy === y && Math.abs(dx - (x + 50)) <= 1));
+    // The upright is untouched.
+    assert.ok(onCurve(up.charToGlyph('H')).some(([x, y]) => x === 50 && y === 700));
+  }
+  assert.equal(JSON.stringify(font.glyphs), before, 'the masters are untouched');
+});
+
+test('derive: a bad swap blocks only its own italic and names the glyphs', async () => {
+  const { tree, font } = await fixture();
+  const [regular, semi] = [font.masters[0].id, font.masters.find((m) => m.name === 'SemiBold').id];
+  const skipped = [...(await import('../src/export/sources.js')).skipExportGlyphs(font)][0];
+  const cases = [
+    [[['H', 'zero.slash']], /names zero.slash, which this font does not have/],
+    [[['H', skipped]], new RegExp(`names ${skipped}, which is left out of the export`)],
+    [[['H', 'Hdup']], /component cycle: .*H/],
+  ];
+  for (const [swaps, why] of cases) {
+    font.settings = { font: { derivedStyles: { [regular]: { angle: 9, swaps }, [semi]: { angle: 9 } } }, agent: {} };
+    const r = await compileFonts(font, { format: 'ttf', tree, srcDir: 'src', masters: true });
+    assert.deepEqual(r.failed.map((f) => f.font), ['Italic']);
+    assert.match(r.failed[0].reason, why);
+    assert.ok(r.fonts.some((f) => f.target.styleName === 'SemiBold Italic'), 'the other italic still builds');
+    assert.ok(r.fonts.some((f) => f.target.styleName === 'Regular'), 'the upright still builds');
+  }
+  // A smart part cannot be swapped: its placements are already drawn out.
+  font.glyphs.O.axes = [{ name: 'Width', min: 0, max: 1 }];
+  font.settings = { font: { derivedStyles: { [regular]: { angle: 9, swaps: [['H', 'O']] } } }, agent: {} };
+  const r = await compileFonts(font, { format: 'ttf', tree, srcDir: 'src', only: 'Italic' }).catch((e) => ({ error: e }));
+  assert.match(r.error?.message ?? r.failed?.[0]?.reason ?? '', /smart component/);
+});
+
+test('derive: the italic of a font with no .notdef gets a slanted box; swaps are set and refused on the command line', async () => {
+  const { run, downloads } = setup();
+  await assert.rejects(run('derive set Light --angle 9 --swap n=zero'), /zero, which this font does not have/);
+  const s = await run('derive set Light --angle 9 --swap n=o');
+  assert.deepEqual(s.recipe.swaps, [['n', 'o']]);
+  const p = await run('derive preview Light --glyph n');
+  assert.ok(p.nodes.length > 0);
+  const r = await run('export ttf --only "Light Italic"');
+  await run(`accept ${r.proposal}`);
+  const f = parse(downloads.at(-1).bytes);
+  const box = onCurve(f.glyphs.get(0));
+  assert.ok(box.length >= 4);
+  // The box's corners: on the baseline-free outer rectangle, x grows with y by tan 9°.
+  const ys = [...new Set(box.map(([, y]) => y))];
+  const left = (y) => Math.min(...box.filter(([, by]) => by === y).map(([x]) => x));
+  const [lo, hi] = [Math.min(...ys), Math.max(...ys)];
+  assert.ok(Math.abs((left(hi) - left(lo)) - (hi - lo) * TAN9) <= 1, '.notdef is slanted with the rest');
+  // U+006E draws o now (two contours, a bowl and its counter), and U+006F draws n (one).
+  const contours = (g) => g.path.commands.filter((c) => c.type === 'M').length;
+  assert.deepEqual([contours(f.charToGlyph('n')), contours(f.charToGlyph('o'))], [2, 1]);
 });

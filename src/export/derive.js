@@ -3,6 +3,7 @@
 //
 //   normalizeDerived(recipe, target)        -> the recipe as stored, checked
 //   derivedTargets(font, targets)           -> [{ kind: 'derived', id: 'derived:<source id>', source, recipe, styleName, ... }]
+//   swapLayers(font, layers, swaps)          -> drawings exchanged between named glyphs
 //   shearLayers(layers, recipe)             -> layers decomposed, overlaps handled once, sheared
 //
 // Recipes live in the font settings (settings/font.json) under derivedStyles,
@@ -11,21 +12,73 @@
 // target onto a private copy, decompose, apply the overlap policy once, then
 // move every point and anchor by x' = x + y * tan(angle) with y unchanged.
 // Advances stay as they were; bounds and side bearings are measured afterwards
-// by the normal emission. Glyph swaps (zero <-> zero.slash) are not built yet:
-// the swap policy in the issue is marked proposed and waits on Kim's decision,
-// so a recipe that lists swaps is refused rather than half applied.
+// by the normal emission. Glyph swaps (zero <-> zero.slash) run first, on the
+// same private copy, before decomposition (swapLayers).
 
 import { flatPaths } from './outlines.js';
 import { pathOps } from '../pathops/index.js';
+import { isSmart } from '../core/smart.js';
 
 const STYLE_MAP = ['regular', 'bold', 'italic', 'bold italic'];
 const titleCase = (s) => s.replace(/\b\w/g, (c) => c.toUpperCase());
+
+/**
+ * Swap pairs as stored: [['zero', 'zero.slash'], ...]. Accepts "zero=zero.slash" strings too.
+ * A glyph may take part in one pair only, and never with itself.
+ */
+function normalizeSwaps(list, target) {
+  if (!Array.isArray(list)) throw new Error(`derive ${target.styleName}: swaps is a list of pairs, such as [["zero", "zero.slash"]]`);
+  const seen = new Set();
+  return list.map((pair) => {
+    const p = typeof pair === 'string' ? pair.split('=').map((x) => x.trim()) : pair;
+    if (!Array.isArray(p) || p.length !== 2 || p.some((n) => typeof n !== 'string' || !n)) throw new Error(`derive ${target.styleName}: a swap is two glyph names, such as zero=zero.slash; got ${JSON.stringify(pair)}`);
+    if (p[0] === p[1]) throw new Error(`derive ${target.styleName}: ${p[0]} cannot swap with itself`);
+    for (const n of p) {
+      if (seen.has(n)) throw new Error(`derive ${target.styleName}: ${n} is in more than one swap; each glyph takes part in one`);
+      seen.add(n);
+    }
+    return [p[0], p[1]];
+  });
+}
+
+/**
+ * Exchange the drawings of each swap pair on a private copy of the layers
+ * (Kim's choice, 12 December 2026): paths, components, advance width and
+ * anchors move between the two names; Unicode, export eligibility and kerning
+ * stay with the names. Components keep pointing at names, so a composite of
+ * zero picks up the drawing now under zero. Refused, naming the glyphs, when a
+ * name is missing or left out of the export, when a glyph is a smart part
+ * (its placements are already drawn out and cannot be redrawn), or when the
+ * swap makes a component cycle.
+ */
+export function swapLayers(font, layers, swaps, { skip = new Set(), styleName = '' } = {}) {
+  if (!swaps?.length) return layers;
+  const out = { ...layers };
+  const bad = (why) => { throw new Error(`${styleName}: the swap ${why}`); };
+  for (const [a, b] of swaps) {
+    for (const n of [a, b]) {
+      if (!font.glyphs[n] || !layers[n]) bad(`${a}=${b} names ${n}, which this font does not have`);
+      if (skip.has(n)) bad(`${a}=${b} names ${n}, which is left out of the export (public.skipExportGlyphs)`);
+      if (isSmart(font.glyphs[n])) bad(`${a}=${b} names ${n}, a smart component whose placements are already drawn out, so they cannot follow the swap`);
+    }
+    const drawing = (l) => ({ paths: l.paths, components: l.components ?? [], width: l.width, ...(l.anchors ? { anchors: l.anchors } : { anchors: undefined }) });
+    out[a] = { ...layers[a], ...drawing(layers[b]), glyph: a };
+    out[b] = { ...layers[b], ...drawing(layers[a]), glyph: b };
+  }
+  // A component cycle through a swapped glyph (zero.slash built from zero, say).
+  const visit = (name, path) => {
+    if (path.includes(name)) bad(`makes a component cycle: ${[...path, name].join(' -> ')}`);
+    for (const c of out[name]?.components ?? []) visit(c.base, [...path, name]);
+  };
+  for (const n of swaps.flat()) visit(n, []);
+  return out;
+}
 
 /** A recipe as stored. angle is the slant in degrees, positive leaning right (Glyphs' "Italic Angle"). */
 export function normalizeDerived(input, target) {
   const angle = Number(input.angle);
   if (!Number.isFinite(angle) || angle === 0 || Math.abs(angle) > 45) throw new Error(`derive ${target.styleName}: the angle is a slant in degrees, not 0, from -45 to 45 (9 leans right by 9°); got ${input.angle}`);
-  if (input.swaps?.length) throw new Error(`derive ${target.styleName}: glyph swaps are not built yet; the swap policy (drawings and advances swap, Unicode and export flags stay with the names) waits on Kim's decision.`);
+  const swaps = normalizeSwaps(input.swaps ?? [], target);
   const overlap = input.overlap ?? 'remove';
   if (overlap !== 'remove' && overlap !== 'keep') throw new Error(`derive ${target.styleName}: overlap is remove or keep, not ${overlap}`);
   const upright = String(target.styleName ?? 'Regular').trim();
@@ -33,7 +86,7 @@ export function normalizeDerived(input, target) {
   const styleMapStyleName = input.styleMapStyleName ?? null;
   if (styleMapStyleName != null && !['italic', 'bold italic'].includes(styleMapStyleName)) throw new Error(`derive ${target.styleName}: the style map style of an italic is italic or bold italic, not ${styleMapStyleName}`);
   return {
-    enabled: input.enabled !== false, angle, overlap,
+    enabled: input.enabled !== false, angle, overlap, ...(swaps.length ? { swaps } : {}),
     styleName: String(input.styleName ?? defaultStyle).trim(),
     ...(styleMapStyleName ? { styleMapStyleName } : {}),
     ...(input.postscriptFontName ? { postscriptFontName: String(input.postscriptFontName) } : {}),
@@ -83,11 +136,12 @@ const shearPoint = (t) => (p) => ({ ...p, x: p.x + p.y * t });
  * once when the recipe says so, then every point and anchor moved. Widths kept.
  * The result has only closed cubic paths and no components.
  */
-export function shearLayers(layers, recipe) {
+export function shearLayers(layers, recipe, { only = null } = {}) {
   const t = Math.tan((recipe.angle * Math.PI) / 180);
   const flat = { glyphs: Object.fromEntries(Object.entries(layers).map(([n, l]) => [n, { layers: { export: l } }])) };
   const out = {};
   for (const [name, layer] of Object.entries(layers)) {
+    if (only && !only.includes(name)) continue;
     let { closed: paths } = flatPaths(layer, flat);
     if (paths.length && recipe.overlap === 'remove') paths = pathOps.union(paths).paths.filter((p) => p.closed);
     out[name] = {
@@ -104,5 +158,5 @@ export const italicAngleOf = (recipe) => -recipe.angle;
 
 /** Names a derived target gets, for the export summary. */
 export function derivedSummary(t) {
-  return { styleName: t.styleName, from: t.source.styleName, angle: t.recipe.angle, styleMap: `${t.styleMapFamilyName} ${titleCase(t.styleMapStyleName)}`, overlap: t.recipe.overlap };
+  return { styleName: t.styleName, from: t.source.styleName, angle: t.recipe.angle, ...(t.recipe.swaps ? { swaps: t.recipe.swaps.map((p) => p.join('=')) } : {}), styleMap: `${t.styleMapFamilyName} ${titleCase(t.styleMapStyleName)}`, overlap: t.recipe.overlap };
 }

@@ -26,8 +26,8 @@ import { ensureGlyphIds } from './project.js';
 import { makeCheckpoint, planRestore, proposalRecord, proposalPath, snapshotGlyph } from './checkpoints.js';
 import { ulid } from '../formats/filePaths.js';
 import { isSmart } from '../core/smart.js';
-import { exportTargets, selectTargets, resolveExportTarget } from '../export/sources.js';
-import { derivedTargets, normalizeDerived, shearLayers, derivedSummary } from '../export/derive.js';
+import { exportTargets, selectTargets, resolveExportTarget, skipExportGlyphs } from '../export/sources.js';
+import { derivedTargets, normalizeDerived, shearLayers, swapLayers, derivedSummary } from '../export/derive.js';
 import { EXPORT_FORMATS } from '../export/formats.js';
 import { textHash } from '../skills/hash.js';
 import { createSampleBook, occurrenceIndex, SAMPLES_FILE, BUILDS_FILE } from './samples.js';
@@ -366,6 +366,8 @@ export function createFileService({ store, session, download = () => {}, now = (
     if (action === 'set') {
       const t = find();
       const recipe = normalizeDerived({ ...(recipes[t.id] ?? {}), ...rest, ...(angle != null ? { angle: Number(angle) } : {}) }, t);
+      // Swaps are checked against the glyphs now, so a bad name is refused here and not only at export.
+      if (recipe.swaps) swapLayers(font, resolveExportTarget(font, t, {}).layers, recipe.swaps, { skip: skipExportGlyphs(font), styleName: recipe.styleName });
       session.setFontSetting('derivedStyles', { ...recipes, [t.id]: recipe });
       const d = derivedTargets(session.font, targets).targets.find((x) => x.source.id === t.id);
       return { set: t.styleName, recipe, ...(d ? { builds: derivedSummary(d) } : { builds: null, note: 'Disabled: the recipe is kept and nothing is built.' }), note2: 'Saved with the project settings on the next save. Undo of settings changes waits on issue #60; set it back or clear it to undo.' };
@@ -383,7 +385,8 @@ export function createFileService({ store, session, download = () => {}, now = (
       const recipe = normalizeDerived({ ...(recipes[t.id] ?? {}), ...rest, ...(angle != null ? { angle: Number(angle) } : {}) }, t);
       const resolved = resolveExportTarget(font, t, {});
       if (!resolved.layers[glyph]) throw new Error(`derive preview: ${t.styleName} has no glyph ${glyph}`);
-      const sheared = shearLayers({ [glyph]: resolved.layers[glyph] }, recipe)[glyph];
+      const swapped = swapLayers(font, resolved.layers, recipe.swaps, { skip: skipExportGlyphs(font), styleName: recipe.styleName });
+      const sheared = shearLayers(swapped, recipe, { only: [glyph] })[glyph];
       const ys = (l) => l.paths.flatMap((p) => p.points).filter((p) => p.kind === 'node');
       return { glyph, from: t.styleName, angle: recipe.angle, width: sheared.width, nodes: ys(sheared).map((p) => ({ x: Math.round(p.x * 100) / 100, y: Math.round(p.y * 100) / 100 })), note: 'A preview: nothing was saved or changed.' };
     }
