@@ -489,6 +489,22 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
     },
     /** Tell listeners something changed outside the tools (an export was written). */
     notify(why) { emit(why); },
+    /**
+     * Add an entry to the session log for work done outside the tools (a file written, a checkpoint).
+     * Only the session writes its state (P1), so the file service calls this instead of pushing.
+     * @param {Record<string, any>} entry
+     */
+    record(entry) { s.log.push(entry); },
+    /**
+     * Close an export or skill proposal the person accepted: drop it, log the entry, and emit 'commit'.
+     * @param {string} id
+     * @param {Record<string, any>} entry
+     */
+    settleExport(id, entry) {
+      s.exports.delete(id);
+      s.log.push(entry);
+      emit('commit');
+    },
     /** The files service (save, open, export), attached by the page or a test. */
     files: null,
     /** Record where the font is saved (project id and folder) without touching history. */

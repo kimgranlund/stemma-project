@@ -410,7 +410,7 @@ export function readTools(shared) {
         return d.components?.length ? { ...d, paths: [...d.paths, ...componentPaths(d, s.font)], components: [] } : d;
       };
       const reports = s.pool
-        ? (await glyphAtInPool(s.pool, s.font, glyphName, places, { axes, draw })).reports
+        ? (await whileCurrent(() => glyphAtInPool(s.pool, s.font, glyphName, places, { axes, draw }), 'interpolate')).reports
         : glyphAtPlaces(s.font, glyphName, places, { axes, draw });
       const collapsed = [];
       const out = reports.map((r) => {
