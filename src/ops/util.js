@@ -8,13 +8,28 @@ import {
   cubicNearest, lineIntersection, angleOf, rad,
 } from '../core/geometry.js';
 
-/** The glyph called name, or a failure that lists the glyphs there are. */
+/** @import { Font, Glyph, Layer, OpContext, Point, Path, Segment } from '../core/types.js' */
+
+/**
+ * The glyph called name, or a failure that lists the glyphs there are.
+ * @param {Font} font
+ * @param {string} name
+ * @param {Pick<OpContext, 'fail'>} ctx
+ * @returns {Glyph}
+ */
 export function mustGlyph(font, name, ctx) {
   const g = font.glyphs[name];
   if (!g) ctx.fail(`no glyph ${name}. Glyphs: ${Object.keys(font.glyphs).slice(0, 30).join(', ')}`);
   return g;
 }
 
+/**
+ * The point with this id and where it sits, or a failure.
+ * @param {Layer} layer
+ * @param {string} id
+ * @param {Pick<OpContext, 'fail'>} ctx
+ * @returns {{ path: Path, pathIndex: number, index: number, point: Point }}
+ */
 export function mustPoint(layer, id, ctx) {
   const hit = findPoint(layer, id);
   if (!hit) ctx.fail(`no point ${id} on this layer`);
@@ -24,6 +39,9 @@ export function mustPoint(layer, id, ctx) {
 /**
  * Fail when ids names a point this layer does not have. An edit that names a
  * missing point is refused whole, so it never reports success for doing nothing.
+ * @param {Layer} layer
+ * @param {string[]} ids
+ * @param {Pick<OpContext, 'fail'>} ctx
  */
 export function mustPoints(layer, ids, ctx) {
   const have = new Set();
@@ -32,12 +50,24 @@ export function mustPoints(layer, ids, ctx) {
   if (missing.length) ctx.fail(`no point ${missing.join(', ')} on this layer; find lists the points it has`);
 }
 
-/** Fail when paths names a path this layer does not have. */
+/**
+ * Fail when paths names a path this layer does not have.
+ * @param {Layer} layer
+ * @param {string[]} paths
+ * @param {Pick<OpContext, 'fail'>} ctx
+ */
 export function mustPaths(layer, paths, ctx) {
   const missing = [...new Set(paths)].filter((id) => !layer.paths.some((p) => p.id === id));
   if (missing.length) ctx.fail(`no path ${missing.join(', ')} on this layer; find lists the paths it has`);
 }
 
+/**
+ * The segment with this id and its path, or a failure.
+ * @param {Layer} layer
+ * @param {string} segId
+ * @param {Pick<OpContext, 'fail'>} ctx
+ * @returns {NonNullable<ReturnType<typeof segmentById>>}
+ */
 export function mustSegment(layer, segId, ctx) {
   const hit = segmentById(layer, segId);
   if (!hit) ctx.fail(`no segment ${segId} on this layer (a segment id is s plus the number of the node that ends it, such as s7 for the segment ending at n7)`);

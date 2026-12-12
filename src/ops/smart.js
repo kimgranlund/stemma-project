@@ -12,6 +12,8 @@ import { clone } from '../core/model.js';
 import { isSmart, layerLocation } from '../core/smart.js';
 import { mustGlyph } from './util.js';
 
+/** @import { Glyph } from '../core/types.js' */
+
 const glyphName = { type: 'string', description: 'The part glyph, such as _part.stem' };
 const axisName = { type: 'string', description: 'An axis name, such as Height' };
 const location = { type: 'object', additionalProperties: { type: 'number' }, description: 'Values by axis name, such as { "Height": 100 }; an axis left out sits where the master layer sits' };
@@ -103,7 +105,7 @@ export function register(registry) {
       const g = mustGlyph(font, glyph, ctx);
       const a = mustAxis(g, name, ctx);
       const to = rename ?? name;
-      if (rename && rename !== name && g.axes.some((x) => x.name === rename)) ctx.fail(`${glyph} already has an axis ${rename}`);
+      if (rename && rename !== name && (g.axes ?? []).some((x) => x.name === rename)) ctx.fail(`${glyph} already has an axis ${rename}`);
       const next = { name: to, min: min ?? a.min, max: max ?? a.max };
       if (!(next.min < next.max)) ctx.fail(`min (${next.min}) must be less than max (${next.max})`);
       // Where the master layers sit must stay inside the range; smart layers outside it are refused rather than moved.
@@ -120,7 +122,7 @@ export function register(registry) {
         layers[mid] = withLocation(l, l.location?.[name] != null ? { ...loc, [to]: clamp(own) } : loc);
       }
       const smartLayers = g.smartLayers && Object.fromEntries(Object.entries(g.smartLayers).map(([mid, ls]) => [mid, ls.map((l) => withLocation(l, rekey(l.location, name, to)))]));
-      font.glyphs[glyph] = { ...g, axes: g.axes.map((x) => (x === a ? next : x)), layers, ...(smartLayers ? { smartLayers } : {}) };
+      font.glyphs[glyph] = { ...g, axes: (g.axes ?? []).map((x) => (x === a ? next : x)), layers, ...(smartLayers ? { smartLayers } : {}) };
       let clamped = 0;
       mapPlacements(font, glyph, (values) => {
         const v = rekey(values, name, to);
@@ -149,7 +151,7 @@ export function register(registry) {
         const at = layerLocation(g, l, g.layers[mid])[name], def = layerLocation(g, g.layers[mid])[name];
         if (at !== def) ctx.fail(`smart layer ${l.smartId} sits at ${name} = ${at}, not at the master's ${def}; remove it or move it first`);
       }
-      const axes = g.axes.filter((a) => a.name !== name);
+      const axes = (g.axes ?? []).filter((a) => a.name !== name);
       const layers = Object.fromEntries(Object.entries(g.layers).map(([mid, l]) => [mid, withLocation(l, rekey(l.location, name, null))]));
       const next = { ...g, layers };
       if (axes.length) next.axes = axes; else delete next.axes;
@@ -207,7 +209,7 @@ export function register(registry) {
       const g = mustGlyph(font, glyph, ctx);
       mustSmartLayer(g, id, ctx);
       checkLocation(g, loc, ctx);
-      const smartLayers = Object.fromEntries(Object.entries(g.smartLayers).map(([mid, ls]) => [mid, ls.map((l) => {
+      const smartLayers = Object.fromEntries(Object.entries(g.smartLayers ?? {}).map(([mid, ls]) => [mid, ls.map((l) => {
         if (l.smartId !== id) return l;
         const full = { ...layerLocation(g, l, g.layers[mid]), ...loc };
         if (ls.some((o) => o !== l && glyphAxesEqual(layerLocation(g, o, g.layers[mid]), full))) ctx.fail(`another smart layer already sits at ${JSON.stringify(full)}`);
@@ -231,10 +233,11 @@ export function register(registry) {
       const g = mustGlyph(font, glyph, ctx);
       mustSmartLayer(g, id, ctx);
       const smartLayers = {};
-      for (const [mid, ls] of Object.entries(g.smartLayers)) {
+      for (const [mid, ls] of Object.entries(g.smartLayers ?? {})) {
         const keep = ls.filter((l) => l.smartId !== id);
         if (keep.length) smartLayers[mid] = keep;
       }
+      /** @type {Glyph} */
       const next = { ...g, smartLayers };
       if (!Object.keys(smartLayers).length) delete next.smartLayers;
       font.glyphs[glyph] = next;
