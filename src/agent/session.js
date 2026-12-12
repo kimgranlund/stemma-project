@@ -4,7 +4,9 @@
 //
 // Tools (the agent's surface; each has a CLI spelling in cli.js) live in one
 // file per family, and this file composes them over the shared state:
-//   readTools.js      read-only and view tools (context, find, inspect, measure, uses, check ...)
+//   readTools.js      read-only and view tools (context, find, inspect, measure, uses, metrics, render, check, describe)
+//   outlineTools.js   read-only tools about one glyph's outline: anatomy, cuts, interpolate, landmarks
+//   textTools.js      read-only tools about text: kerning, sample
 //   editTools.js      tools that change the font (edit, apply, draw, script)
 //   commitTools.js    commit and history: settle proposals, undo and redo
 //   tuneTools.js      recipes, spacing and tune: adjust what is drawn, through edit
@@ -12,6 +14,9 @@
 //   questionTools.js  ask, answer
 //   canvasSide.js     what the canvas calls while the person edits
 //   changes.js        what an edit changes: step addresses, diffs, undo entries, broken components
+//   sessionState.js   the state object and the find highlight
+//   sessionView.js    what is in view and pointed at, the Proof runs, the live outline
+//   sessionApi.js     the API beside the tools: subscribe, loadFont, contexts for the chat, exports
 //
 // apply attaches an L2 treatment (inkTrap) as live data on each layer; the
 // canvas, render and check read the live outline (session.live). Treatments
@@ -28,15 +33,12 @@
 // are rounded, so off-grid points it did not touch stay where they were.
 // Canvas drags go through the same operations via preview() and commitSteps().
 
-import { registry } from '../ops/index.js';
-import { lineOccurrence } from '../core/text.js';
-import { parseAddress, masterById, findPoint, settingsOf, roundChangedLayers, componentPaths, defaultMasterOf, isInkAddress } from '../core/model.js';
+import { parseAddress, masterById, settingsOf, roundChangedLayers, isInkAddress } from '../core/model.js';
 import { parseSelector, selectorOptions } from '../select/selector.js';
-import { anatomyOf } from '../measure/anatomy.js';
 import { vocab } from '../vocab/index.js';
-import { createWordQueue } from '../vocab/queue.js';
-import { liveLayer, treatmentEnv } from '../treatments/index.js';
 import { readTools } from './readTools.js';
+import { outlineTools } from './outlineTools.js';
+import { textTools } from './textTools.js';
 import { editTools } from './editTools.js';
 import { commitTools } from './commitTools.js';
 import { tuneTools } from './tuneTools.js';
@@ -44,166 +46,22 @@ import { projectTools } from './projectTools.js';
 import { questionTools } from './questionTools.js';
 import { canvasSide } from './canvasSide.js';
 import { changeHelpers } from './changes.js';
-import { createResultSets } from './resultSets.js';
-import { ensureGlyphIds, glyphIdOf, glyphNameOf } from '../core/ids.js';
-import { proofRunsOf, proofGapAt } from '../core/scenes.js';
-import { axesOf, axisMap, instanceLocation } from '../core/designspace.js';
-import { skillsFor } from '../skills/index.js';
+import { createState } from './sessionState.js';
+import { viewHelpers } from './sessionView.js';
+import { sessionApi } from './sessionApi.js';
 
 /**
  * @param {{ font?: any, pool?: any, glyph?: string, master?: string, unknownWords?: any, skills?: { path: string, text: string }[] }} [opts]
  */
 export function createSession({ font, pool = null, glyph, master, unknownWords = null, skills = [] } = {}) {
-  const s = {
-    font,
-    pool,
-    glyph: glyph ?? Object.keys(font.glyphs)[0],
-    master: master ?? font.masters[0].id,
-    selection: new Set(),
-    showZones: false, // draw the master's overshoot zones on the canvas (the Zones pane's switch)
-    inspect: null, // the Masters scene's inspector (#65): { compare: master id | null, segments, landmarks }, or null when off
-    agentSelection: false,
-    images: null, // { get(hash) }: the images an addImage step may place (api.useImages)
-    sets: null, // named result sets ($c1), held by glyph and master id; see resultSets.js
-    proposals: new Map(),
-    questions: new Map(), // $qN: questions the agent asked the person, with choices (see tools.ask)
-    exports: new Map(), // export proposals ($p ids too): files the person accepts; see src/store/files.js
-    undoStack: [],
-    redoStack: [],
-    log: [],
-    preview: null, // { glyph: name, data: glyph } while a drag is in progress
-    lastFind: null, // { handle, glyphIds, count } of the last find, while its highlight shows
-    line: null, // glyph names in the edit view's text line; null means the glyph in view and its neighbours in font order
-    lineText: null, // the text that spelled the line, when one did: its runs say where a space or a missing character breaks a pair
-    occurrence: null, // { index, glyphId }: which entry of the glyphs in view is edited ("nonvon" has three n); null means the glyph's first
-    scene: 'letter', // what the canvas shows: one of SCENES (src/core/scenes.js)
-    proofText: null, // the Proof scene's text; null means a text made from the glyphs in view
-    proofFeatures: { calt: true }, // features the Proof simulates (replaced, never mutated); off shows the text unshaped
-    featureCode: null, // the project's features.fea as far as the editor needs it: { path, definesCalt }, set when a project opens
-    proofGap: null, // the gap picked in Proof, { index, ids }: an index into the proof text's runs and the pair's glyph ids (#72)
-    proofKerning: true, // Proof draws with kerning; off is a view switch that leaves the data alone
-    proofOccurrence: null, // the active occurrence of the sample showing in Proof, { sample, index, text } (#86)
-    split: null, // the scene in the split half beside the canvas (proof, grid or table), or null with no split
-    focus: 'main', // which half the scene buttons change: 'main' or 'split'
-    selectionInChat: true, // false after the person removes the selection chip from the composer, until the selection changes
-    allMasters: settingsOf(font).font.moveInAllMasters, // opt-in mode: canvas gestures edit every master at once
-    // Words the vocabulary did not know, with the request each came from. Kept in .stemma/vocab/unknown.json.
-    words: unknownWords && typeof unknownWords.add === 'function' ? unknownWords : createWordQueue(unknownWords, { vocab }),
-    skills: null, // the built-in skills with the project's own (.stemma/skills/*.md) over them; set below
-    projectSkills: [], // the project's skill files as read or last saved: [{ path, text }]
-  };
-  // Every glyph has a stable id from the start, so result sets and proposals can hold on to it across renames.
-  ensureGlyphIds(s.font);
-  s.sets = createResultSets(() => s.font);
-  // The canvas highlight is the last find's set, printed from the font as it is now (so it follows a rename).
-  let highlightHandle = null;
-  Object.defineProperty(s, 'highlight', {
-    enumerable: true,
-    get: () => (highlightHandle ? s.sets.get(highlightHandle)?.ids ?? null : null),
-    set: (v) => { if (v != null) throw new Error('highlight is set by find; assign null to clear it'); highlightHandle = null; },
-  });
-  const highlightSet = (handle) => { highlightHandle = handle; };
-  s.projectSkills = [...(skills ?? [])];
-  s.skills = skillsFor({ project: s.projectSkills, words: s.words });
+  const { s, highlightSet } = createState({ font, pool, glyph, master, unknownWords, skills });
   const listeners = new Set();
   const emit = (why) => { dropStaleProofGap(); for (const fn of listeners) fn(why); };
-  // The Proof text's runs, kept while the font, the typed text and the glyphs in view stay the same.
-  // A picked gap is checked on every emit, and a drag emits many times without changing any of
-  // them; the default text spells every glyph, so rebuilding it each time would cost frame time.
-  // Keyed on the glyphs map, which every edit replaces (as the id index in core/ids.js is).
-  /** @type {{ glyphs: any, text: string | null, view: string, runs: readonly any[] }} */
-  let runsCache = { glyphs: null, text: null, view: '', runs: [] };
-  function proofRuns() {
-    const inView = s.proofText ? [] : glyphsInView();
-    const view = inView.join('\0'); // no glyph name holds a NUL, so two views never share a key
-    const c = runsCache;
-    if (c.glyphs !== s.font.glyphs || c.text !== s.proofText || c.view !== view) runsCache = { glyphs: s.font.glyphs, text: s.proofText, view, runs: Object.freeze(proofRunsOf(s.font, s.proofText, inView).map((r) => Object.freeze(r))) };
-    return runsCache.runs;
-  }
-  /** The gap picked in Proof as it stands now, { index, pair } with current names, or null. */
-  const proofGapNow = () => proofGapAt(s.font, proofRuns(), s.proofGap);
-  // A gap picked in Proof is an index into the proof text; when the text moves under it (the
-  // glyphs in view change, a glyph is deleted, undo), drop it rather than point at another pair.
-  function dropStaleProofGap() {
-    if (!s.proofGap) return;
-    try { if (!proofGapNow()) s.proofGap = null; } catch { s.proofGap = null; }
-  }
+  const masterName = (id) => masterById(s.font, id)?.name ?? id;
+  const view = viewHelpers(s, { masterName });
+  const { currentGlyph, glyphsInView, occurrenceInView, referents, proofRuns, proofGapNow, dropStaleProofGap, keepMasterInView, designspaceContext, ensureView, liveOf, inkOf, inferredEndings, viewIdEpoch, pruneSelection } = view;
 
   // ---------------------------------------------------------------- helpers
-
-  const currentGlyph = () => s.font.glyphs[s.glyph];
-
-  /**
-   * The glyphs the edit view shows, in order: the text line when one is set, else the glyph
-   * in view between its neighbours in font order (what the canvas draws).
-   */
-  function glyphsInView() {
-    const line = (s.line ?? []).filter((n) => s.font.glyphs[n]);
-    if (line.length) return line.includes(s.glyph) ? line : [...line, s.glyph];
-    const names = Object.keys(s.font.glyphs);
-    const i = names.indexOf(s.glyph);
-    const prev = names[(i - 1 + names.length) % names.length];
-    const next = names[(i + 1) % names.length];
-    return [...new Set([prev, s.glyph, next])];
-  }
-
-  /**
-   * The occurrence being edited (issue #63): its index in the glyphs in view, which of the
-   * glyph's occurrences it is, and its neighbours (src/core/text.js lineOccurrence).
-   */
-  function occurrenceInView() {
-    const names = glyphsInView();
-    // The index holds only while it still points at the glyph in view, checked by id.
-    const o = s.occurrence;
-    let i = o && names[o.index] === s.glyph && glyphIdOf(s.font, s.glyph) === o.glyphId ? o.index : -1;
-    if (i < 0) i = names.indexOf(s.glyph);
-    return lineOccurrence(s.font, names, s.line ? s.lineText : null, i);
-  }
-
-  /**
-   * What "these" and "this"/"it" point at, by precedence: the selection (unless the person took it
-   * off the message), then the result of the last find while it is highlighted, then the glyphs in
-   * view ("these") or the glyph in view ("this", "it"). Something named earlier in the
-   * conversation comes last; only the agent can see that.
-   */
-  function referents() {
-    const mName = masterName(s.master);
-    const order = ['selection', 'highlighted find result', 'glyphs in view (these) or glyph in view (this, it)', 'something named earlier in the conversation'];
-    if (s.selection.size && s.selectionInChat) {
-      const targets = [...s.selection].map((id) => `${s.glyph}/${mName}/${id}`);
-      const r = { source: 'selection', targets, summary: selectionSummary() };
-      return { these: r, this: r, order };
-    }
-    if (s.highlight?.length && s.lastFind) {
-      const glyphs = s.lastFind.glyphIds.map((id) => glyphNameOf(s.font, id)).filter(Boolean);
-      const r = { source: 'find', set: s.lastFind.handle, count: s.lastFind.count, glyphs };
-      return { these: r, this: r, order };
-    }
-    return {
-      these: { source: 'glyphs in view', glyphs: glyphsInView(), master: mName },
-      this: { source: 'glyph in view', glyphs: [s.glyph], master: mName },
-      order,
-    };
-  }
-
-  /** The selection counted by kind: { points, handles, segments, components, paths, total }. */
-  function selectionCounts() {
-    const c = { nodes: 0, handles: 0, segments: 0, components: 0, paths: 0, other: 0 };
-    for (const id of s.selection) {
-      const k = { n: 'nodes', h: 'handles', s: 'segments', c: 'components', p: 'paths' }[String(id)[0]] ?? 'other';
-      c[k]++;
-    }
-    return { points: c.nodes + c.handles, ...c, total: s.selection.size };
-  }
-
-  /** "16 points selected · n / Light", or null with nothing selected. */
-  function selectionSummary() {
-    if (!s.selection.size) return null;
-    const c = selectionCounts();
-    const n = (k, one, many) => (c[k] ? [`${c[k]} ${c[k] === 1 ? one : many}`] : []);
-    const parts = [...n('points', 'point', 'points'), ...n('segments', 'segment', 'segments'), ...n('components', 'component', 'components'), ...n('paths', 'path', 'paths'), ...n('other', 'item', 'items')];
-    return `${parts.join(', ')} selected · ${s.glyph} / ${masterName(s.master)}`;
-  }
 
   /** Parse a selector; a word the vocabulary does not know is queued before the error goes back. */
   function parseQueued(selector, source) {
@@ -216,7 +74,6 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
       throw err;
     }
   }
-  const masterName = (id) => masterById(s.font, id)?.name ?? id;
 
   /** Apply the font's rounding setting to a glyph about to be committed. */
   function finish(before, after) {
@@ -247,42 +104,6 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
   }
 
   const { normalizeSteps, stepMasters, diffGlyphs, kerningPreview, applyGlyphChanges, newlyBrokenComponents, componentRefusal, metaDiff, metaStale, staleReads, fieldRecord } = changeHelpers(s, { masterName });
-
-  /** After masters change (a master added, deleted, undone), keep the view on a master that exists. */
-  function keepMasterInView() {
-    if (!masterById(s.font, s.master)) s.master = s.font.masters.find((m) => m.id === s.font.defaultMaster)?.id ?? s.font.masters[0].id;
-  }
-
-  /**
-   * Masters, axes and instances with their ids, for context: only when the font has more than one
-   * master or any axis, so a single-master font's context stays short.
-   */
-  function designspaceContext() {
-    const axes = axesOf(s.font);
-    if (s.font.masters.length < 2 && !axes.length) return {};
-    const def = defaultMasterOf(s.font);
-    return {
-      designspace: {
-        unitsPerEm: s.font.unitsPerEm ?? 1000,
-        defaultMaster: def.id,
-        masters: s.font.masters.map((m) => ({ id: m.id, name: m.name, location: m.location ?? {}, metrics: m.metrics ?? {}, ...(m.zones ? { zones: m.zones } : {}) })),
-        axes: axes.map((a) => ({ id: a.id, tag: a.tag, name: a.name, user: [a.minimum, a.default, a.maximum], ...(axisMap(a).length ? { map: axisMap(a) } : {}), ...(a.hidden ? { hidden: true } : {}) })),
-        instances: (s.font.designspace?.instances ?? []).map((i) => (i.unsupported ? { id: i.id, styleName: i.styleName, keptAsWritten: i.unsupported }
-          : { id: i.id, styleName: i.styleName, design: instanceLocation(s.font, i, axes), ...(i.linkedMaster ? { linkedMaster: i.linkedMaster } : {}) })),
-      },
-    };
-  }
-
-  /** Keep the view on a glyph that exists; returns true when the glyph in view changed. */
-  function ensureView(prefer, { beforeId = null } = {}) {
-    const before = s.glyph;
-    if (prefer && s.font.glyphs[prefer]) s.glyph = prefer;
-    if (!s.font.glyphs[s.glyph]) s.glyph = Object.keys(s.font.glyphs)[0];
-    if (s.glyph === before) return false;
-    // The same glyph under a new name (a rename, or undoing one) keeps its selection and highlight.
-    if (!beforeId || glyphIdOf(s.font, s.glyph) !== beforeId) { s.selection.clear(); s.highlight = null; }
-    return true;
-  }
 
   /**
    * Run a worker job until its answer is for the font as it is now: a job carries the font
@@ -317,199 +138,16 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
     whileCurrent, occurrenceInView, applyGlyphChanges, componentRefusal, currentGlyph, designspaceContext, diffGlyphs, emit, ensureView, finish, glyphsInView, viewIdEpoch, highlightSet, proofRuns, proofGapNow, inferredEndings, inkOf, keepMasterInView, kerningPreview, liveOf, masterName, metaDiff, metaStale, staleReads, fieldRecord, newlyBrokenComponents, normalizeSteps, parseQueued, pruneSelection, referents, replaceGlyph, resolveIds, s, stepMasters, summarizeWarnings,
     nextId, tools: null, api: null,
   };
-  const families = { ...readTools(shared), ...editTools(shared), ...commitTools(shared), ...tuneTools(shared), ...projectTools(shared), ...questionTools(shared) };
+  const families = { ...readTools(shared), ...outlineTools(shared), ...textTools(shared), ...editTools(shared), ...commitTools(shared), ...tuneTools(shared), ...projectTools(shared), ...questionTools(shared) };
   const tools = Object.fromEntries(['context', 'find', 'inspect', 'measure', 'metrics', 'uses', 'spacing', 'kerning', 'interpolate', 'landmarks', 'anatomy', 'edit', 'apply', 'cuts', 'tune', 'recipes', 'draw', 'script', 'render', 'check', 'commit', 'history', 'project', 'derive', 'sample', 'skill', 'writeSkill', 'ask', 'answer', 'describe'].map((name) => [name, families[name]]));
   shared.tools = tools;
 
 
-  /** The live outline of a layer: its treatments applied. Cached per layer. */
-  function liveOf(layer, masterId = s.master) {
-    return liveLayer(layer, treatmentEnv(s.font, masterId));
-  }
 
-  /** What a layer draws: its live outline plus its components, flattened (ids prefixed c3:...). */
-  function inkOf(layer, masterId = s.master) {
-    const live = liveOf(layer, masterId);
-    if (!layer.components?.length) return live;
-    return { ...live, layer: { ...live.layer, paths: [...live.layer.paths, ...componentPaths(layer, s.font)] } };
-  }
-
-
-
-  /** Targets for apply, grouped by glyph: Map(glyph -> Map(key -> { node } | { junction })). */
-  /**
-   * Endings inferred from a glyph's outline that every master agrees on, by segment id,
-   * in the default master's order: [{ segment, nodes, part: 'terminal' }].
-   */
-  function inferredEndings(g) {
-    const mids = s.font.masters.map((m) => m.id).filter((mid) => g.layers[mid]);
-    if (!mids.length) return [];
-    const per = mids.map((mid) => {
-      const italicAngle = masterById(s.font, mid)?.metrics?.italicAngle ?? 0;
-      return anatomyOf(g.layers[mid], { upm: s.font.unitsPerEm ?? 1000, italicAngle }).endings;
-    });
-    return per[0].filter((e) => per.every((list) => list.some((x) => x.segment === e.segment)))
-      .map((e) => ({ segment: e.segment, nodes: [e.from, e.to], part: 'terminal' }));
-  }
-
-
-
-  /** The point-id renaming the layer in view is at (renamePoints marks it), for pruneSelection. */
-  function viewIdEpoch() { return currentGlyph()?.layers[s.master]?.idEpoch ?? 0; }
-
-  /**
-   * Drop selected ids that no longer exist. epochBefore: the view's viewIdEpoch() before the change;
-   * when point ids were renamed since (renamePoints, or its undo) they name other points, so the
-   * selection, highlight and picked cut are dropped whole (#65).
-   */
-  function pruneSelection(epochBefore) {
-    const layer = currentGlyph().layers[s.master];
-    if (epochBefore !== undefined && epochBefore !== (layer.idEpoch ?? 0)) { s.selection.clear(); s.highlight = null; s.cutPick = null; }
-    // A selected anchor stays selected while it exists, like a point.
-    const anchors = new Set((layer.anchors ?? []).map((a) => a.id));
-    for (const id of [...s.selection]) if (!findPoint(layer, id) && !anchors.has(id)) s.selection.delete(id);
-  }
-
-  // ---------------------------------------------------------------- canvas side
+  // ---------------------------------------------------------------- canvas side and API
 
   const canvas = canvasSide(shared);
-
-
-
-
-  const api = {
-    state: s,
-    tools,
-    canvas,
-    registry,
-    vocab,
-    get font() { return s.font; },
-    get glyph() { return s.preview?.data ?? currentGlyph(); },
-    get layer() { return (s.preview?.data ?? currentGlyph()).layers[s.master]; },
-    /** The live outline (treatments applied) of a layer, the current one by default. */
-    live(layer = (s.preview?.data ?? currentGlyph()).layers[s.master], masterId = s.master) { return inkOf(layer, masterId); },
-    subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
-    /**
-     * Where the images a layer can trace over are found: { get(hash) } (the chat's image shelf,
-     * src/agent/images.js). With one set, an edit that places an image it does not hold is refused.
-     */
-    useImages(lookup) { s.images = lookup; },
-    /** The glyph names the edit view shows, in order. */
-    glyphsInView,
-    /** The project leaves an open proposal writes that changed since it read them: [{ key, label }]. */
-    staleReads,
-    /** The occurrence of the glyph in view being edited, with its neighbours (issue #63). */
-    occurrence: occurrenceInView,
-    /** The Proof text's runs (textToGlyphs), frozen, cached while the glyphs, the typed text and the glyphs in view stay the same. */
-    proofRuns,
-    /**
-     * The selection as chat context for one message: { label, note, count }, or null when nothing
-     * is selected or the person took the chip off.
-     */
-    selectionContext() {
-      if (!s.selection.size || !s.selectionInChat) return null;
-      const label = selectionSummary();
-      const c = selectionCounts();
-      const mName = masterName(s.master);
-      const ids = [...s.selection];
-      const shown = ids.slice(0, 40).map((id) => `${s.glyph}/${mName}/${id}`);
-      const more = ids.length > shown.length ? ` and ${ids.length - shown.length} more (context lists them all)` : '';
-      const note = `[Selection when this message was sent] ${label.replace(' selected · ', ' in ')}: ${shown.join(' ')}${more}. "This" and "these" in this message mean this selection. A message with no such note was sent with nothing attached.`;
-      return { label, note, count: c.total };
-    },
-    /**
-     * Numbered marks for the canvas: the points open questions ask about, in the shown glyph and
-     * master. With one address per choice, mark i is choice i. [{ question, n, x, y }]
-     */
-    questionMarks() {
-      const out = [];
-      for (const q of s.questions.values()) {
-        if (q.status !== 'open') continue;
-        q.at.forEach((a, i) => {
-          const r = parseAddress(a);
-          if ((r.glyph ?? q.glyph) !== s.glyph) return;
-          const m = r.master ? masterById(s.font, r.master)?.id : q.master;
-          if (m !== s.master) return;
-          const p = findPoint(currentGlyph().layers[m], r.id ?? r.path)?.point;
-          if (p) out.push({ question: q.id, n: i + 1, x: p.x, y: p.y });
-        });
-      }
-      return out;
-    },
-    /**
-     * A question as chat context, for a message tagged /$q1: { label, note }, or null.
-     * @param {string} id
-     */
-    questionContext(id) {
-      const q = s.questions.get(id);
-      if (!q) return null;
-      const state = q.status === 'open' ? 'open' : `answered: ${q.answer.text}`;
-      const note = `[This message is about ${q.id}, "${q.question}" (${state}). Choices: ${q.choices.map((c, i) => `${i + 1}. ${c}`).join('; ')}${q.variants.length ? `. Variants: ${q.variants.join(', ')}` : ''}${q.at.length ? `. Points: ${q.at.join(' ')}` : ''}.]`;
-      return { label: `${q.id} · ${q.question}`, note };
-    },
-    /**
-     * Replace the font with one opened from a file. Clears undo, proposals, sets and selection; the unknown-word queue becomes the project's.
-     * @param {any} font
-     * @param {{ glyph?: string, unknownWords?: any, skills?: { path: string, text: string }[] }} [opts]
-     */
-    loadFont(font, { glyph, unknownWords = null, skills = [] } = {}) {
-      s.font = font;
-      ensureGlyphIds(s.font);
-      s.words = createWordQueue(unknownWords, { vocab });
-      s.projectSkills = [...(skills ?? [])];
-      s.skills = skillsFor({ project: s.projectSkills, words: s.words });
-      s.glyph = glyph && font.glyphs[glyph] ? glyph : Object.keys(font.glyphs)[0];
-      s.master = font.masters[0].id;
-      s.selection.clear(); s.sets.clear(); s.proposals.clear(); s.exports.clear(); s.questions.clear();
-      s.undoStack = []; s.redoStack = []; s.preview = null; s.highlight = null; s.lastFind = null; s.line = null; s.lineText = null; s.occurrence = null; s.proofText = null; s.proofGap = null; s.proofOccurrence = null; s.proofFeatures = { calt: true }; s.featureCode = null; s.selectionInChat = true;
-      s.allMasters = settingsOf(font).font.moveInAllMasters;
-      s.log.push({ tool: 'open', font: font.familyName });
-      emit('font');
-    },
-    /** The unknown-word queue (src/vocab/queue.js): note(request), add(word), open(), toJSON(). */
-    get words() { return s.words; },
-    /** The skill set (src/skills/skill.js): list(), get(name), catalog(), match(text), problems. */
-    get skills() { return s.skills; },
-    /** Hold an export for the person to accept; returns its $p id (shared with edit proposals). */
-    holdExport(data) {
-      const id = nextId('$p');
-      s.exports.set(id, { id, kind: 'export', ...data });
-      s.log.push({ tool: 'export', proposal: id, format: data.format });
-      emit('proposal');
-      return id;
-    },
-    /**
-     * The project's skill files changed (an accepted skill proposal was saved): rebuild the
-     * skill set. The chat sees a new signature and sends a fresh catalog with the next message.
-     */
-    setProjectSkills(files) {
-      s.projectSkills = [...files];
-      s.skills = skillsFor({ project: s.projectSkills, words: s.words });
-      emit('skills');
-    },
-    /** Tell listeners something changed outside the tools (an export was written). */
-    notify(why) { emit(why); },
-    /**
-     * Add an entry to the session log for work done outside the tools (a file written, a checkpoint).
-     * Only the session writes its state (P1), so the file service calls this instead of pushing.
-     * @param {Record<string, any>} entry
-     */
-    record(entry) { s.log.push(entry); },
-    /**
-     * Close an export or skill proposal the person accepted: drop it, log the entry, and emit 'commit'.
-     * @param {string} id
-     * @param {Record<string, any>} entry
-     */
-    settleExport(id, entry) {
-      s.exports.delete(id);
-      s.log.push(entry);
-      emit('commit');
-    },
-    /** The files service (save, open, export), attached by the page or a test. */
-    files: null,
-    /** Record where the font is saved (project id and folder) without touching history. */
-    setProject(project) { s.font = { ...s.font, project }; },
-  };
+  const api = sessionApi(shared, { listeners, canvas, selectionSummary: view.selectionSummary, selectionCounts: view.selectionCounts });
   shared.api = api;
   return api;
 }
