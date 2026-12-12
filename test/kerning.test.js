@@ -290,3 +290,25 @@ test('Proof: a gap in the default text is dropped when the glyphs in view move u
   assert.equal((await runCommand(s, 'gap Off')).proofGap, null);
   assert.equal((await runCommand(s, 'gap kerning OFF')).proofKerning, false);
 });
+
+test('Proof: the gap check reuses the proof runs until the font, the text or the glyphs in view change', async () => {
+  const s = createSession({ font: createSampleFont(), glyph: 'n' });
+  await runCommand(s, 'scene proof');
+  await runCommand(s, 'gap 0');
+  const runs = s.proofRuns();
+  s.canvas.clearHighlight(); s.canvas.setAllMasters(true); // emits that change none of them
+  assert.equal(s.proofRuns(), runs, 'the same runs, not rebuilt');
+  assert.deepEqual(s.canvas.proofGap().pair, ['v', 'n']);
+  s.canvas.setGlyph('v');
+  assert.notEqual(s.proofRuns(), runs, 'a different glyph in view rebuilds the default text');
+  assert.equal(s.state.proofGap, null);
+  await runCommand(s, 'scene proof vo');
+  const typed = s.proofRuns();
+  s.canvas.setGlyph('o');
+  assert.equal(s.proofRuns(), typed, 'a typed text does not depend on the glyph in view');
+  await runCommand(s, 'gap 0');
+  await runCommand(s, 'edit renameGlyph name=o to=o.alt');
+  assert.notEqual(s.proofRuns(), typed, 'an edit makes a new font, so the runs are rebuilt');
+  assert.deepEqual(s.canvas.proofGap().pair, ['v', 'o.alt'], 'the o keeps its unicode, so the typed o is still that glyph');
+});
+

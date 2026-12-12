@@ -356,3 +356,66 @@ test('anchors: hit an anchor; dragging is one moveAnchor step in this master, an
   s.tools.history('undo');
   assert.deepEqual(((l) => [l.x, l.y])(s.layer.anchors.find((x) => x.id === a.id)), [250, 700]);
 });
+
+// ---------------------------------------------------------------- bounds, resize, corner key (#64, #77)
+
+test('bounds: points and ink boxes differ when a handle reaches past the curve', async () => {
+  const { selectionBounds } = await import('../src/canvas/selectionActions.js');
+  const L = makeLayer('b', 'm1', 300, [{ closed: false, points: [[0, 0], [0, 200, 'o'], [100, 200, 'o'], [100, 0]] }]);
+  const b = selectionBounds(L, new Set(L.paths[0].points.map((q) => q.id)));
+  assert.equal(b.points.yMax, 200);
+  assert.ok(Math.abs(b.ink.yMax - 150) < 1e-6, `ink top ${b.ink.yMax}`);
+  assert.equal(selectionBounds(L, new Set([L.paths[0].points[0].id])), null);
+});
+
+test('resize: around a pivot by one transformPoints step; a zero span refuses another size and keeps its own', async () => {
+  const { resizeStep } = await import('../src/canvas/selectionActions.js');
+  const L = H();
+  const stem = new Set(L.paths[0].points.map((q) => q.id));
+  const step = resizeStep(L, stem, { width: 80, pivot: 'bottomLeft' });
+  const r = apply(L, step.op, step.args);
+  assert.deepEqual(r.layer.paths[0].points.map((q) => [q.x, q.y]), [[0, 0], [80, 0], [80, 700], [0, 700]]);
+  assert.equal(JSON.stringify(r.layer.paths[1]), JSON.stringify(L.paths[1]));
+  const c = apply(L, ...((st) => [st.op, st.args])(resizeStep(L, stem, { height: 350, pivot: 'center' })));
+  assert.deepEqual(c.layer.paths[0].points.map((q) => q.y), [175, 175, 525, 525]);
+  const edge = new Set(L.paths[0].points.filter((q) => q.x === 0).map((q) => q.id));
+  assert.match(resizeStep(L, edge, { width: 50 }).error, /no width/);
+  assert.deepEqual(resizeStep(L, edge, { width: 0 }).args.matrix.slice(0, 4), [1, 0, 0, 1], 'keeping a zero span is a no-op');
+  assert.equal(resizeStep(L, stem, { width: 0 }).error, 'width must be more than 0');
+  const same = resizeStep(L, edge, { height: 350, pivot: 'bottom' });
+  assert.deepEqual(same.args.matrix.slice(0, 4), [1, 0, 0, 0.5]);
+  assert.match(resizeStep(L, stem, { width: 50, pivot: 'middle' }).error, /pivot must be/);
+});
+
+test('corner key: one node splits, the crossover pair rejoins, anything else explains', async () => {
+  const { cornerAction } = await import('../src/canvas/selectionActions.js');
+  const L = ell();
+  const split = cornerAction(L, new Set(['n5']));
+  assert.deepEqual(split, { op: 'splitCorner', args: { id: 'n5', distance: 20 } });
+  const r = apply(L, split.op, split.args);
+  const twin = r.info.created[0];
+  const join = cornerAction(r.layer, new Set([twin, 'n5']));
+  assert.deepEqual(join, { op: 'joinCorner', args: { ids: ['n5', twin] } });
+  assert.deepEqual(xy(apply(r.layer, join.op, join.args).layer), xy(L));
+  assert.match(cornerAction(L, new Set(['n2', 'n5'])).error, /not neighbours/);
+  assert.equal(cornerAction(L, new Set()), null);
+});
+
+test('resize brings the handles of selected nodes, and with all masters each master scales around its own pivot', async () => {
+  const { resizeStep, resizeSteps } = await import('../src/canvas/selectionActions.js');
+  const O = ovalLayer();
+  const st = resizeStep(O, new Set(['n2', 'n5', 'n8', 'n11']), { width: 200, pivot: 'center' });
+  assert.equal(st.args.ids.length, 12, 'the eight handles come with their nodes');
+  const s = createSession({ font: createSampleFont(), glyph: 'n' });
+  const ids = new Set(s.layer.paths[0].points.map((q) => q.id));
+  const [light, bold] = s.font.masters.map((m) => m.id);
+  const box = (mid) => { const xs = s.font.glyphs.n.layers[mid].paths[0].points.map((q) => q.x); return [Math.min(...xs), Math.max(...xs)]; };
+  const [l0, b0] = [box(light), box(bold)];
+  const r = resizeSteps(s.font, s.glyph, ids, { width: (l0[1] - l0[0]) / 2, pivot: 'left' }, [light, bold]);
+  s.canvas.commitSteps(r.steps, 'Set width of selection');
+  const [l1, b1] = [box(light), box(bold)];
+  assert.ok(Math.abs(l1[0] - l0[0]) < 1e-6 && Math.abs((l1[1] - l1[0]) - (l0[1] - l0[0]) / 2) < 1e-6, 'Light: half as wide, left edge kept');
+  assert.ok(Math.abs(b1[0] - b0[0]) < 1e-6 && Math.abs((b1[1] - b1[0]) - (b0[1] - b0[0]) / 2) < 1e-6, 'Bold: half its own width, its own left edge kept');
+  s.tools.history('undo');
+  assert.deepEqual([box(light), box(bold)], [l0, b0]);
+});
