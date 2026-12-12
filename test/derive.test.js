@@ -329,12 +329,12 @@ test('derive as a model tool: set answers with a restore line that puts the reci
   const first = await mt.dispatch(session, 'derive', { action: 'set', target: 'Light', angle: 9, swaps: ['n=v'] });
   assert.ok(!first.isError, first.content);
   const r1 = JSON.parse(first.content);
-  assert.equal(r1.restore, 'derive clear Light');
+  assert.equal(r1.restore, 'derive clear m-light');
   const set1 = recipes();
 
   // From a recipe: restore sets every field back.
   const r2 = JSON.parse((await mt.dispatch(session, 'derive', { action: 'set', target: 'Light', angle: 12, styleName: 'Light Slanted', swaps: [], overlap: 'keep', enabled: false })).content);
-  assert.match(r2.restore, /^derive set Light --angle 9 --style "Light Italic" --swap n=v --overlap remove --on$/);
+  assert.match(r2.restore, /^derive set m-light --angle 9 --style "Light Italic" --swap n=v --overlap remove --on$/);
   await run(r2.restore);
   assert.equal(recipes(), set1, 'the restore line puts the recipe back exactly');
   await run(r1.restore);
@@ -349,10 +349,31 @@ test('derive as a model tool: set answers with a restore line that puts the reci
   assert.equal(recipes(), viaTool);
 
   // A preview leaves out the pane's SVGs, defaults to the glyph in view, and replays the same.
-  session.canvas.setGlyph?.('o');
-  const pin = { action: 'preview', target: 'Bold', glyph: 'n' };
+  session.state.glyph = 'o';
+  const pin = { action: 'preview', target: 'Bold' };
   const p = JSON.parse((await mt.dispatch(session, 'derive', pin)).content);
   assert.equal(p.svg, undefined);
-  assert.equal(p.glyph, 'n');
-  assert.deepEqual((await run(mt.cliLine('derive', pin))).nodes, p.nodes);
+  assert.equal(p.glyph, 'o');
+  const viaCli = await run(mt.cliLine('derive', pin));
+  assert.equal(viaCli.glyph, 'o');
+  assert.deepEqual(viaCli.nodes, p.nodes);
+
+  // A clear with nothing to clear records nothing and offers no restore.
+  const logged = session.state.log.length;
+  const none = JSON.parse((await mt.dispatch(session, 'derive', { action: 'clear', target: 'Light' })).content);
+  assert.equal(none.restore, undefined);
+  assert.equal(session.state.log.length, logged);
+
+  // Every change is in the session's record, as the line that does it.
+  assert.deepEqual(session.state.log.filter((e) => e.tool === 'derive').map((e) => e.line.split(' --')[0]),
+    ['derive set m-light', 'derive set m-light', 'derive set m-light', 'derive clear m-light', 'derive set m-bold', 'derive clear m-bold', 'derive set m-bold'], 'typed CLI lines are recorded too');
+
+  // A style name that cannot be one CLI value is refused on both paths.
+  for (const styleName of ['A "b" c', '--it', ' ']) {
+    const bad = await mt.dispatch(session, 'derive', { action: 'set', target: 'Light', angle: 9, styleName });
+    assert.ok(bad.isError && /style name/.test(bad.content), styleName);
+  }
+  // Spaces in a swap pair do not split the CLI line.
+  const spaced = { action: 'set', target: 'Light', angle: 9, swaps: ['n = v'] };
+  assert.equal(mt.cliLine('derive', spaced), 'derive set Light --angle 9 --swap n=v');
 });

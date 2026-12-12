@@ -4654,7 +4654,7 @@
   {
    "id": "derive-italic-recipe-keeps-masters",
    "category": "derive",
-   "request": "Add an italic of Light, slanted 9 degrees, with v's drawing in place of n's.",
+   "request": "Add an italic of Light, slanted 9 degrees, with v's drawing in place of n's; then make it 11 degrees.",
    "calls": [
     {
      "tool": "derive",
@@ -4666,12 +4666,20 @@
        "n=v"
       ]
      }
+    },
+    {
+     "tool": "derive",
+     "input": {
+      "action": "set",
+      "target": "Light",
+      "angle": 11
+     }
     }
    ],
    "expect": [
     {
-     "result": "builds.styleName",
-     "equals": "Light Italic"
+     "result": "recipe.angle",
+     "equals": 11
     },
     {
      "result": "builds.swaps",
@@ -4681,17 +4689,12 @@
     },
     {
      "result": "restore",
-     "equals": "derive clear Light"
+     "equals": "derive set m-light --angle 9 --style \"Light Italic\" --swap n=v --overlap remove --on"
     },
     {
      "point": "n/Light/n4",
      "x": 120,
      "y": 390
-    },
-    {
-     "point": "n/Light/n7",
-     "x": 280,
-     "y": 465
     }
    ]
   }

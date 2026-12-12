@@ -505,7 +505,7 @@ function specs(registry) {
         const opt = (k, v) => (v == null ? '' : ` --${k} ${quote(String(v))}`);
         const t = i.target ? ` ${quote(i.target)}` : '';
         if (i.action === 'set' || i.action === 'preview') {
-          const swaps = i.swaps == null ? '' : ` --swap ${i.swaps.length ? i.swaps.join(',') : 'none'}`;
+          const swaps = i.swaps == null ? '' : ` --swap ${i.swaps.length ? i.swaps.map((p) => String(p).replace(/\s+/g, '')).join(',') : 'none'}`;
           const on = i.enabled == null ? '' : i.enabled ? ' --on' : ' --off';
           return `derive ${i.action}${t}${opt('angle', i.angle)}${opt('style', i.styleName)}${swaps}${opt('overlap', i.overlap)}${on}${i.action === 'preview' ? opt('glyph', i.glyph) : ''}`;
         }
