@@ -39,6 +39,7 @@ const ROOTS = {
   proofOccurrence: (s) => s.proofOccurrence,
   allMasters: (s) => s.allMasters,
   cutMode: (s) => !!s.cutMode,
+  showZones: (s) => !!s.showZones,
   cutPick: (s) => s.cutPick ?? null,
   decisions: (s) => `${s.proposals.size}|${[...s.proposals.keys()].join(',')}|${s.exports.size}|${[...s.exports.keys()].join(',')}`,
   questions: (s) => `${s.questions?.size ?? 0}|${[...(s.questions?.values() ?? [])].map((q) => `${q.id}:${q.answered ? 1 : 0}`).join(',')}`,

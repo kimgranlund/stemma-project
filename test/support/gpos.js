@@ -131,3 +131,35 @@ export function placeMarks(gpos, classes, gids, advances, features = ['mark', 'm
   }
   return out;
 }
+
+/**
+ * Kerning from the kern lookups (PairPos format 1, through Extension lookups
+ * too): Map("gid1 gid2" -> x advance), with XAdvDevice VariationIndex deltas
+ * added through vary(outer, inner) when given. Device offsets count from the
+ * PairSet, as fontTools reads them.
+ */
+export function readKernPairs(bytes, vary = null) {
+  const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const ll = u16(v, 8), out = new Map();
+  for (let i = 0, n = u16(v, ll); i < n; i++) {
+    const l = ll + u16(v, ll + 2 + i * 2);
+    for (let k = 0, m = u16(v, l + 4); k < m; k++) {
+      let s = l + u16(v, l + 6 + k * 2), type = u16(v, l);
+      if (type === 9) { type = u16(v, s + 2); s += v.getUint32(s + 4); }
+      if (type !== 2 || u16(v, s) !== 1) continue;
+      const vf1 = u16(v, s + 4), firsts = coverage(v, s + u16(v, s + 2));
+      const size = 2 + (vf1 & 0x0004 ? 2 : 0) + (vf1 & 0x0040 ? 2 : 0);
+      firsts.forEach((g1, j) => {
+        const ps = s + u16(v, s + 10 + j * 2);
+        for (let r = 0, c = u16(v, ps); r < c; r++) {
+          const at = ps + 2 + r * size;
+          let x = i16(v, at + 2);
+          const dev = vf1 & 0x0040 ? u16(v, at + 4) : 0;
+          if (dev && vary) x += vary(u16(v, ps + dev), u16(v, ps + dev + 2));
+          out.set(`${g1} ${u16(v, at)}`, x);
+        }
+      });
+    }
+  }
+  return out;
+}

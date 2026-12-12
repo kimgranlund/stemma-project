@@ -39,6 +39,8 @@ export function canvasSide(shared) {
      * instead of selecting points. Picking never changes the outline.
      */
     setCutMode(on) { s.cutMode = !!on; if (!on) s.cutPick = null; emit('selection'); },
+    /** Show the master's overshoot zones on the canvas, with the nodes inside or outside them marked (#78). */
+    setShowZones(on) { s.showZones = !!on; emit('selection'); },
     /** The result of a pick in treatment editing mode: { hit } | { ambiguous } | null. */
     pickCut(result) { s.cutPick = result ?? null; emit('selection'); },
     setSelection(ids, { byAgent = false } = {}) {
