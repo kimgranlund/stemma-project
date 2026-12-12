@@ -12,10 +12,11 @@
 // minimum, default and maximum are user coordinates. Master locations in the
 // model are design coordinates (src/store/ufo.js).
 
-import { parseXML, elements, firstElement } from '../store/xml.js';
-import { parsePlist, num } from '../store/plist.js';
-import { join, toText } from '../store/paths.js';
-import { defaultMasterOf, mapToDesign, instancesOf } from '../store/ufo.js';
+import { parseXML, elements, firstElement } from '../formats/xml.js';
+import { parsePlist, num } from '../formats/plist.js';
+import { join, toText } from '../formats/filePaths.js';
+import { defaultMasterOf } from '../core/model.js';
+import { mapToDesign, instancesOf } from '../formats/designspace.js';
 import { designToUser, instanceLocation } from '../core/designspace.js';
 import { liveLayer, treatmentEnv } from '../treatments/index.js';
 import { drawOutSmart } from '../core/smart.js';
@@ -49,7 +50,7 @@ export function exportAxes(font) {
 export function readInstances(font, axes = exportAxes(font)) {
   const out = [];
   const problems = [];
-  for (const inst of instancesOf(font)) {
+  for (const inst of instancesOf(font, axes)) {
     const styleName = inst.styleName ?? inst.name ?? 'Instance';
     if (inst.unsupported) { problems.push(`Instance ${styleName} uses ${inst.unsupported}, which Stemma does not read yet, so it is not exported.`); continue; }
     const at = instanceLocation(font, inst, axes.map((a) => ({ ...a, minimum: a.min, maximum: a.max, default: mapToUser(a, a.default) })));

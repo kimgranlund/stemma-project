@@ -27,7 +27,7 @@ import { smartProblems } from '../core/smart.js';
 import { mergeQueues } from '../vocab/queue.js';
 import { settingsOf } from '../core/model.js';
 import { ensureGlyphIds } from '../core/ids.js';
-import { join, dirname, basename, normalize, relative, safeName, toText, toBytes, ulid } from './paths.js';
+import { join, dirname, basename, normalize, relative, safeName, toText, toBytes, ulid } from '../formats/filePaths.js';
 
 export const FORMAT = 'stemma-project';
 export const FORMAT_VERSION = '1.0';

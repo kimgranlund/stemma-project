@@ -8,8 +8,8 @@
 // never artwork. Every operation checks the final designspace
 // (src/core/designspace.js) and fails with no change when it is invalid.
 
-import { clone, makeLayer } from '../core/model.js';
-import { axesOf, defaultMasterOf, designspaceProblems, designToUser, freeId } from '../core/designspace.js';
+import { clone, makeLayer, defaultMasterOf } from '../core/model.js';
+import { axesOf, designspaceProblems, designToUser, freeId } from '../core/designspace.js';
 
 const METRICS = ['ascender', 'capHeight', 'xHeight', 'baseline', 'descender'];
 const masterRef = { type: 'string', description: 'A master, by id or name' };

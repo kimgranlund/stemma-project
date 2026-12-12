@@ -11,8 +11,8 @@ import { exportTargets, resolveExportTarget, exportAxes, skipExportGlyphs, selec
 import { glyphOutline } from './outlines.js';
 import { makeHead, makeHhea, makeHmtx, makeMaxp, makeOS2, makeCmap, makeName, makePost, makeGlyfLoca, makeGPOS, otRound } from './tables.js';
 import { writeSfnt, readSfnt } from './sfnt.js';
-import { num } from '../store/plist.js';
-import { defaultMasterOf } from '../store/ufo.js';
+import { num } from '../formats/plist.js';
+import { defaultMasterOf } from '../core/model.js';
 
 let opentype = null;
 async function loadOpentype() {

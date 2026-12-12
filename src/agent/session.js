@@ -22,7 +22,7 @@
 
 import { registry } from '../ops/index.js';
 import { runStepsOnGlyph, runStepsOnFont, localizeArgs } from '../core/compose.js';
-import { parseAddress, masterById, resolveTarget, findPoint, settingsOf, roundChangedLayers, layerMetrics, componentPaths, brokenComponents } from '../core/model.js';
+import { parseAddress, masterById, resolveTarget, findPoint, settingsOf, roundChangedLayers, layerMetrics, componentPaths, brokenComponents, defaultMasterOf } from '../core/model.js';
 import { checkGlyph } from '../core/checks.js';
 import { find as findSync, parseSelector, selectorOptions, scopeGlyphs } from '../select/selector.js';
 import { measureLayer, measures } from '../measure/index.js';
@@ -35,12 +35,12 @@ import { validate } from '../core/schema.js';
 import { inkOutline } from '../pathops/index.js';
 import { treatments, liveLayer, treatmentEnv, treatmentDefaults, targetId } from '../treatments/index.js';
 import { compileSkeleton, SKELETONS, SKELETON_FORMAT } from '../draw/index.js';
-import { createModelTools } from './modelTools.js';
+import { createModelTools } from '../tools/modelTools.js';
 import { createResultSets } from './resultSets.js';
 import { ensureGlyphIds, glyphIdOf, glyphNameOf } from '../core/ids.js';
-import { axesOf, axisMap, defaultMasterOf, instanceLocation } from '../core/designspace.js';
+import { axesOf, axisMap, instanceLocation } from '../core/designspace.js';
 import { glyphNameFor, codePointForName } from '../core/unicode.js';
-import { SCENES, sceneById } from '../canvas/scenes.js';
+import { SCENES, sceneById } from '../core/scenes.js';
 import { skillsFor, skillText, checkWrittenSkill, textHash, lineChanges, lineDiff, LIMITS as SKILL_LIMITS, ALWAYS_ALLOWED } from '../skills/index.js';
 
 export function createSession({ font, pool = null, glyph, master, unknownWords = null, skills = [] } = {}) {
@@ -53,6 +53,7 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
     agentSelection: false,
     sets: null, // named result sets ($c1), held by glyph and master id; see resultSets.js
     proposals: new Map(),
+    questions: new Map(), // $qN: questions the agent asked the person, with choices (see tools.ask)
     exports: new Map(), // export proposals ($p ids too): files the person accepts; see src/store/files.js
     undoStack: [],
     redoStack: [],
@@ -60,7 +61,7 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
     preview: null, // { glyph: name, data: glyph } while a drag is in progress
     lastFind: null, // { handle, glyphIds, count } of the last find, while its highlight shows
     line: null, // glyph names in the edit view's text line; null means the glyph in view and its neighbours in font order
-    scene: 'letter', // what the canvas shows: one of SCENES (src/canvas/scenes.js)
+    scene: 'letter', // what the canvas shows: one of SCENES (src/core/scenes.js)
     proofText: null, // the Proof scene's text; null means a text made from the glyphs in view
     split: null, // the scene in the split half beside the canvas (proof, grid or table), or null with no split
     focus: 'main', // which half the scene buttons change: 'main' or 'split'
@@ -84,7 +85,7 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
   const highlightSet = (handle) => { highlightHandle = handle; };
   s.projectSkills = [...(skills ?? [])];
   s.skills = skillsFor({ project: s.projectSkills, words: s.words });
-  let setCounter = 0, proposalCounter = 0;
+  let setCounter = 0, proposalCounter = 0, questionCounter = 0;
   const listeners = new Set();
   const emit = (why) => { for (const fn of listeners) fn(why); };
 
@@ -378,6 +379,7 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
           ...[...s.exports.values()].map((p) => (p.kind === 'skill' ? { id: p.id, why: p.why, skill: p.name, action: p.action } : { id: p.id, why: p.why, export: p.format })),
         ],
         canUndo: s.undoStack.length > 0,
+        ...(s.questions.size ? { questions: [...s.questions.values()].map((q) => ({ id: q.id, question: q.question, status: q.status, ...(q.answer ? { answer: q.answer.text } : {}) })) } : {}),
       };
     },
 
@@ -973,6 +975,76 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
       };
     },
 
+    /**
+     * Ask the person a question with choices, and wait for their answer. Nothing changes in the font.
+     *   question   one line
+     *   choices    2 to 6 short labels; with variants, one per variant (default A, B, C, D)
+     *   at         point addresses the question is about (n/Bold/n19): numbered on the canvas;
+     *              with one address per choice, label i marks choice i
+     *   fields     editable values the person can change before answering: { Depth: '0.6stem' }
+     *   variants   2 to 4 open proposal handles ($p2 ...): the question becomes a thread on the
+     *              canvas with the variants side by side; answering accepts the chosen one and
+     *              rejects the rest
+     * The answer arrives as the person's next message.
+     * @param {{ question?: string, choices?: string[] | string, at?: string[] | string, fields?: Record<string, string | number>, variants?: string[] | string }} [input]
+     */
+    ask({ question, choices, at, fields, variants } = {}) {
+      if (typeof question !== 'string' || !question.trim()) throw new Error('ask: give question, one line.');
+      const vs = variants == null ? [] : Array.isArray(variants) ? variants : [variants];
+      if (vs.length && (vs.length < 2 || vs.length > 4)) throw new Error(`ask: give 2 to 4 variants, not ${vs.length}.`);
+      for (const v of vs) if (!s.proposals.has(v)) throw new Error(`ask: ${v} is not an open proposal. Make each variant with propose (or apply/edit with propose: true) first.`);
+      let cs = choices == null ? [] : Array.isArray(choices) ? choices.map(String) : [String(choices)];
+      if (vs.length && !cs.length) cs = vs.map((v, i) => `${'ABCD'[i]} · ${s.proposals.get(v).why ?? v}`);
+      if (vs.length && cs.length !== vs.length) throw new Error(`ask: ${cs.length} choices for ${vs.length} variants; give one choice per variant, or none.`);
+      if (cs.length < 2 || cs.length > 6) throw new Error(`ask: give 2 to 6 choices, not ${cs.length}.`);
+      const points = (at == null ? [] : Array.isArray(at) ? at : [at]).map(String);
+      for (const a of points) {
+        const r = parseAddress(a);
+        const g = s.font.glyphs[r.glyph ?? s.glyph];
+        const m = r.master ? masterById(s.font, r.master)?.id : s.master;
+        const id = r.id ?? r.path;
+        if (!g || !m || !findPoint(g.layers[m], id)) throw new Error(`ask: ${a} is not a point; use an address such as ${s.glyph}/${masterName(s.master)}/n4.`);
+      }
+      const fs = fields && typeof fields === 'object' ? Object.fromEntries(Object.entries(fields).map(([k, v]) => [k, String(v)])) : {};
+      const id = `$q${++questionCounter}`;
+      const q = { id, question: question.trim(), choices: cs, at: points, fields: fs, variants: vs, status: 'open', answer: null, glyph: s.glyph, master: s.master };
+      s.questions.set(id, q);
+      s.log.push({ tool: 'ask', question: id });
+      emit('question');
+      return { question: id, choices: cs.map((c, i) => `${i + 1}. ${c}`), ...(vs.length ? { thread: `shown on the canvas with ${vs.length} variants` } : {}), next: 'End your turn: the answer arrives as the person\'s next message.' };
+    },
+
+    /**
+     * The person's answer to a question: choice by number (1-based) or label, fields changed,
+     * an optional comment. With variants, the chosen proposal is accepted and the others rejected.
+     * Returns { text }, the answer as a line for the chat.
+     * @param {string} [id]
+     * @param {{ choice?: number | string, fields?: Record<string, string | number>, comment?: string }} [input]
+     */
+    answer(id, { choice, fields = {}, comment } = {}) {
+      const q = s.questions.get(id ?? [...s.questions.keys()].pop());
+      if (!q) throw new Error(`No question ${id ?? ''}`.trim());
+      if (q.status !== 'open') throw new Error(`${q.id} is already answered: ${q.answer.text}`);
+      let i = typeof choice === 'number' || /^\d+$/.test(String(choice)) ? Number(choice) - 1 : q.choices.findIndex((c) => c.toLowerCase().startsWith(String(choice).toLowerCase()));
+      if (!(i >= 0 && i < q.choices.length)) throw new Error(`${q.id}: choose 1 to ${q.choices.length} (${q.choices.join(' | ')})`);
+      const vals = { ...q.fields };
+      for (const [k, v] of Object.entries(fields ?? {})) { if (!(k in q.fields)) throw new Error(`${q.id} has no field ${k}; fields: ${Object.keys(q.fields).join(', ') || 'none'}`); vals[k] = String(v); }
+      let applied = null;
+      if (q.variants.length) {
+        q.variants.forEach((v, j) => { if (j !== i && s.proposals.has(v)) tools.commit(v, { reject: true }); });
+        if (s.proposals.has(q.variants[i])) applied = tools.commit(q.variants[i], { byPerson: true });
+      }
+      const changed = Object.entries(vals).filter(([k, v]) => v !== q.fields[k]);
+      const text = `Answer to ${q.id} (${q.question}): ${i + 1}. ${q.choices[i]}` +
+        (Object.keys(vals).length ? `; ${Object.entries(vals).map(([k, v]) => `${k} ${v}`).join(', ')}${changed.length ? ' (changed by me)' : ''}` : '') +
+        (applied ? `; I accepted ${q.variants[i]}` : '') + (comment ? `. ${comment}` : '');
+      q.status = 'answered';
+      q.answer = { choice: i + 1, fields: vals, comment: comment ?? null, text };
+      s.log.push({ tool: 'answer', question: q.id, choice: i + 1 });
+      emit('question');
+      return { question: q.id, choice: i + 1, label: q.choices[i], fields: vals, ...(applied ? { accepted: q.variants[i] } : {}), text };
+    },
+
     /** Operations, vocabulary terms and the glossary. Read-only. */
     describe(name) {
       if (!name) return { operations: registry.list().map((o) => `${o.namespace}.${o.name}: ${o.summary}`), tools: modelToolDocs().map((d) => d.name), more: 'describe(<tool>) explains a tool; describe("skeleton") the format draw takes.' };
@@ -1181,7 +1253,7 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
     /** The edit view's text line (glyph names); null goes back to the glyph in view and its neighbours. */
     setLine(names) { s.line = Array.isArray(names) && names.length ? [...names] : null; emit('glyph'); },
     /**
-     * The scene of the focused half (src/canvas/scenes.js): letter, line, masters, proof, grid or table.
+     * The scene of the focused half (src/core/scenes.js): letter, line, masters, proof, grid or table.
      * The split half shows only proof, grid or table; the editing scenes stay in the main half.
      */
     setScene(id) {
@@ -1323,6 +1395,36 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
       const note = `[Selection when this message was sent] ${label.replace(' selected · ', ' in ')}: ${shown.join(' ')}${more}. "This" and "these" in this message mean this selection. A message with no such note was sent with nothing attached.`;
       return { label, note, count: c.total };
     },
+    /**
+     * Numbered marks for the canvas: the points open questions ask about, in the shown glyph and
+     * master. With one address per choice, mark i is choice i. [{ question, n, x, y }]
+     */
+    questionMarks() {
+      const out = [];
+      for (const q of s.questions.values()) {
+        if (q.status !== 'open') continue;
+        q.at.forEach((a, i) => {
+          const r = parseAddress(a);
+          if ((r.glyph ?? q.glyph) !== s.glyph) return;
+          const m = r.master ? masterById(s.font, r.master)?.id : q.master;
+          if (m !== s.master) return;
+          const p = findPoint(currentGlyph().layers[m], r.id ?? r.path)?.point;
+          if (p) out.push({ question: q.id, n: i + 1, x: p.x, y: p.y });
+        });
+      }
+      return out;
+    },
+    /**
+     * A question as chat context, for a message tagged /$q1: { label, note }, or null.
+     * @param {string} id
+     */
+    questionContext(id) {
+      const q = s.questions.get(id);
+      if (!q) return null;
+      const state = q.status === 'open' ? 'open' : `answered: ${q.answer.text}`;
+      const note = `[This message is about ${q.id}, "${q.question}" (${state}). Choices: ${q.choices.map((c, i) => `${i + 1}. ${c}`).join('; ')}${q.variants.length ? `. Variants: ${q.variants.join(', ')}` : ''}${q.at.length ? `. Points: ${q.at.join(' ')}` : ''}.]`;
+      return { label: `${q.id} · ${q.question}`, note };
+    },
     /** Replace the font with one opened from a file. Clears undo, proposals, sets and selection; the unknown-word queue becomes the project's. */
     loadFont(font, { glyph, unknownWords = null, skills = [] } = {}) {
       s.font = font;
@@ -1332,7 +1434,7 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
       s.skills = skillsFor({ project: s.projectSkills, words: s.words });
       s.glyph = glyph && font.glyphs[glyph] ? glyph : Object.keys(font.glyphs)[0];
       s.master = font.masters[0].id;
-      s.selection.clear(); s.sets.clear(); s.proposals.clear(); s.exports.clear();
+      s.selection.clear(); s.sets.clear(); s.proposals.clear(); s.exports.clear(); s.questions.clear();
       s.undoStack = []; s.redoStack = []; s.preview = null; s.highlight = null; s.lastFind = null; s.line = null; s.proofText = null; s.selectionInChat = true;
       s.allMasters = settingsOf(font).font.moveInAllMasters;
       s.log.push({ tool: 'open', font: font.familyName });

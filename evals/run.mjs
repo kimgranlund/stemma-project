@@ -15,7 +15,7 @@ import { createSampleFont } from '../src/data/sampleFont.js';
 import { createSession } from '../src/agent/session.js';
 import { runCommand } from '../src/agent/cli.js';
 import { registry } from '../src/ops/index.js';
-import { createModelTools } from '../src/agent/modelTools.js';
+import { createModelTools } from '../src/tools/modelTools.js';
 import { checkGlyph } from '../src/core/checks.js';
 import { findPoint, findPath, masterById, pathDirection, layerMetrics } from '../src/core/model.js';
 import { measures } from '../src/measure/index.js';
@@ -36,7 +36,7 @@ const modelTools = createModelTools(registry);
 
 /**
  * One call: a CLI line, or a model tool call { tool, input } run through the
- * same dispatcher the chat agent uses (src/agent/modelTools.js). A tool error
+ * same dispatcher the chat agent uses (src/tools/modelTools.js). A tool error
  * fails the call the way a thrown CLI error does.
  */
 async function runCall(session, call) {

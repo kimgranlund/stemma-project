@@ -8,7 +8,7 @@
 import { S } from '../core/schema.js';
 import { localId } from '../core/model.js';
 import { pathOps } from '../pathops/index.js';
-import { treatments, bakeLayer, targetId } from '../treatments/index.js';
+import { treatments, bakeLayer, targetId } from './index.js';
 
 const target = {
   description: "What the treatment is attached to: { node: 'n18' } for a corner node, { junction: 'nx7x22' } for the corner where two overlapping outlines cross, or { ending: 's3' } for a stroke ending (a serif)",

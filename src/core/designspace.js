@@ -22,6 +22,8 @@
 // Ids: axes 'axis1', instances 'inst1', in the designspace <lib> under com.stemma.designspace
 // so they survive a retag or a rename. A master id is the one in its UFO lib (com.stemma.masterId).
 
+import { defaultMasterOf } from './model.js';
+
 /** Axes registered in the OpenType axis registry, with their names. */
 export const REGISTERED_AXES = { wght: 'Weight', wdth: 'Width', opsz: 'Optical size', ital: 'Italic', slnt: 'Slant' };
 
@@ -60,8 +62,6 @@ export const userToDesign = (axis, value) => piecewise(axisMap(axis), value);
 /** A design coordinate in user coordinates, inverting the axis map. */
 export const designToUser = (axis, value) => piecewise(axisMap(axis).map(([u, d]) => [d, u]).sort((p, q) => p[0] - q[0]), value);
 
-/** The master at the designspace default (font.defaultMaster), else the first. */
-export const defaultMasterOf = (font) => font.masters.find((m) => m.id === font.defaultMaster) ?? font.masters[0];
 
 /**
  * Every axis of the font as a record: the designspace's own, then one for each tag

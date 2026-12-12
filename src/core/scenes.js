@@ -3,7 +3,7 @@
 // that open a glyph on a double-click (Proof, Grid, Table). No DOM here: the
 // helpers lay glyphs out in font units and run in Node tests.
 
-import { checkCompatibility } from '../core/checks.js';
+import { checkCompatibility } from './checks.js';
 
 export const SCENES = [
   { id: 'letter', label: 'Letter', canvas: true, title: 'One glyph, its neighbours as ghosts' },

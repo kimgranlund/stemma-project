@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createSampleFont } from '../src/data/sampleFont.js';
 import { cmdkItems } from '../src/ui/cmdk.js';
-import { SCENES } from '../src/canvas/scenes.js';
+import { SCENES } from '../src/core/scenes.js';
 import { NARROW_MAX, PANES } from '../src/ui/layout.js';
 
 const font = createSampleFont();

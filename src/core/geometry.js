@@ -358,3 +358,11 @@ export function unitTangentOut(c) { const v = tangentOut(c); return v && norm(v)
 export function reversedPoints(points, closed) {
   return closed ? [points[0], ...points.slice(1).reverse()] : [...points].reverse();
 }
+
+export function tunni(c) {
+  const [p0, p1, p2, p3] = c;
+  const hit = lineIntersection(p0, sub(p1, p0), p3, sub(p2, p3));
+  if (!hit || hit.s <= 0 || hit.u <= 0) return null;
+  const T = hit.point;
+  return { point: T, t1: dist(p0, p1) / dist(p0, T), t2: dist(p3, p2) / dist(p3, T) };
+}
