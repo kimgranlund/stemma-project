@@ -214,7 +214,7 @@
       "broader": [
         "treatment:contour-treatment"
       ],
-      "definition": "Moves a contour outward or inward.",
+      "definition": "Moves a path outward or inward.",
       "appliesTo": [
         "path"
       ]
@@ -225,7 +225,7 @@
       "broader": [
         "treatment:contour-treatment"
       ],
-      "definition": "Adds irregularity to a contour.",
+      "definition": "Adds irregularity to a path.",
       "appliesTo": [
         "path"
       ]
@@ -236,7 +236,7 @@
       "broader": [
         "treatment:contour-treatment"
       ],
-      "definition": "Refits a contour with fewer nodes.",
+      "definition": "Refits a path with fewer nodes.",
       "appliesTo": [
         "path"
       ]

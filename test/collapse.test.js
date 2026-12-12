@@ -39,13 +39,13 @@ test('G3: aligned starts keep the rectangle, a quarter turn halves it with a hin
   const r1 = resolveExportTarget(g3(1), mid);
   assert.equal(area(r1.layers.I.paths[0].points), 25000, 'the diamond stays, untouched');
   assert.deepEqual(r1.problems, []);
-  assert.match(r1.hints[0], /I: contour p\d+ keeps 25000 of the 50000 square units .*start it at the same point/);
+  assert.match(r1.hints[0], /I: path p\d+ keeps 25000 of the 50000 square units .*start it at the same point/);
 
   const r2 = resolveExportTarget(g3(2), mid);
   assert.equal(r2.layers.I, undefined, 'no layer is built for the collapsed glyph');
   assert.equal(r2.problems.length, 1);
   assert.equal(r2.problems[0].collapse, true);
-  assert.match(r2.problems[0].problem, /contour p\d+ collapses to no area here although every source has area \(50000, 50000\)/);
+  assert.match(r2.problems[0].problem, /path p\d+ collapses to no area here although every source has area \(50000, 50000\)/);
 });
 
 test('G3: static export blocks only the collapsed instance; the masters still build', async () => {
@@ -58,13 +58,13 @@ test('G3: static export blocks only the collapsed instance; the masters still bu
   assert.deepEqual(bad.fonts.map((f) => f.target.styleName).sort(), ['Narrow', 'Wide']);
   assert.equal(bad.failed.length, 1);
   assert.equal(bad.failed[0].font, 'Mid');
-  assert.match(bad.failed[0].reason, /I \(contour p\d+ collapses to no area/);
+  assert.match(bad.failed[0].reason, /I \(path p\d+ collapses to no area/);
 });
 
 test('G3: variable export samples the instances and master midpoints and refuses a collapse', async () => {
   const ok = await compileVariable(g3(0));
   assert.ok(ok.font.bytes.length > 0);
-  await assert.rejects(compileVariable(g3(2)), /export variable: 2 contours collapse between the masters \(sampled 2 locations.*I Mid \(contour p\d+ collapses/);
+  await assert.rejects(compileVariable(g3(2)), /export variable: 2 paths collapse between the masters \(sampled 2 locations.*I Mid \(path p\d+ collapses/);
   const hint = await compileVariable(g3(1));
   assert.ok(hint.notes.some((n) => /keeps 25000 of the 50000 .*\(Mid\)/.test(n)));
 });

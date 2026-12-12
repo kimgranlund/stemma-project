@@ -373,7 +373,7 @@ export async function compileFonts(font, { format, tree = null, srcDir = '', onl
   if (clashes.length) {
     throw new Error(`export: ${clashes.map((c) => `${c.targets.join(' and ')} would both be written as ${c.fileName}`).join('; ')}. Give one a different style name or postscriptFontName, or export one with --only <id>.`);
   }
-  notes.add(keepOverlaps ? 'Overlapping contours are kept.' : 'Overlapping contours are merged (overlap removal), as fontmake does for static fonts.');
+  notes.add(keepOverlaps ? 'Overlapping paths are kept.' : 'Overlapping paths are merged (overlap removal), as fontmake does for static fonts.');
   notes.add(fonts.some((f) => f.caltPairs)
     ? 'features.fea is not compiled: kerning is built from kerning.plist and groups.plist, and contextual alternates (calt) from the rule set in Stemma; other OpenType features are left out.'
     : 'features.fea is not compiled: kerning is built from kerning.plist and groups.plist; other OpenType features are left out.');

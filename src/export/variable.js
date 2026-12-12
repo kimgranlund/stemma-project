@@ -178,7 +178,7 @@ export async function compileVariable(font, { tree = null, srcDir = '', omitSkip
     for (const p of r.problems) if (p.collapse) collapses.push(`${p.glyph} ${smp.label} (${p.problem})`);
     for (const h of r.hints ?? []) notes.add(`${h} (${smp.label})`);
   }
-  if (collapses.length) throw new Error(`export variable: ${collapses.length} contour${collapses.length === 1 ? '' : 's'} collapse between the masters (sampled ${samples.length} locations: the named instances and the midpoint of each pair of masters): ${collapses.slice(0, 5).join(', ')}${collapses.length > 5 ? ' ...' : ''}`);
+  if (collapses.length) throw new Error(`export variable: ${collapses.length} path${collapses.length === 1 ? '' : 's'} collapse between the masters (sampled ${samples.length} locations: the named instances and the midpoint of each pair of masters): ${collapses.slice(0, 5).join(', ')}${collapses.length > 5 ? ' ...' : ''}`);
   const locations = font.masters.map((m) => m.location ?? {});
   const model = designModel(locations, axes);
   const upm = font.unitsPerEm ?? 1000;
@@ -416,7 +416,7 @@ export async function compileVariable(font, { tree = null, srcDir = '', omitSkip
   if (decomposed) notes.add(`${decomposed} glyph${decomposed === 1 ? ' has' : 's have'} components decomposed, because a component is mirrored, scaled differently between masters, mixed with outlines or left out of the font.`);
   if (sparse) notes.add(`${sparse} glyph${sparse === 1 ? ' is' : 's are'} missing from some masters and vary only between the masters that have ${sparse === 1 ? 'it' : 'them'}.`);
   if (skip.size) notes.add(`${[...skip].filter((n) => font.glyphs[n]).length} glyph${skip.size === 1 ? ' is' : 's are'} left out as public.skipExportGlyphs asks.`);
-  notes.add('Overlapping contours are kept, as fontmake does for variable fonts: each master is interpolated as drawn.');
+  notes.add('Overlapping paths are kept, as fontmake does for variable fonts: each master is interpolated as drawn.');
   notes.add('Curves are converted to quadratics within 0.001 em with the same number of points in every master, and the font carries no hinting.');
   notes.add(calt
     ? 'features.fea is not compiled: kerning is built from kerning.plist and groups.plist of every master, and contextual alternates (calt) from the rule set in Stemma; other OpenType features are left out.'
