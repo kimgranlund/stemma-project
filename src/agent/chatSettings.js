@@ -10,7 +10,7 @@
 export const STORAGE_KEY = 'stemma.chat.pick';
 
 /** The localStorage of this page, or null where it is missing or blocked (a sandboxed preview). */
-export function pageStorage() {
+function pageStorage() {
   try { return globalThis.localStorage ?? null; } catch { return null; }
 }
 

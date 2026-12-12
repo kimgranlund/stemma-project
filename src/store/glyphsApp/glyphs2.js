@@ -30,7 +30,7 @@ const param = (list, name) => (list ?? []).find((p) => p.name === name && String
 const withoutParams = (list, names) => { const out = (list ?? []).filter((p) => !names.includes(p.name)); return out.length ? out : undefined; };
 
 /** "{1, 2.5}" or "{1, 0, 0, 1, 10, 20}" -> numbers. */
-export function legacyTuple(s) {
+function legacyTuple(s) {
   return String(s ?? '').replace(/[{}\s]/g, '').split(',').filter((x) => x !== '').map(Number);
 }
 

@@ -152,7 +152,7 @@ export function previewBox(font, place) {
   return `${fmt(left - pad)} ${fmt(-top - pad)} ${fmt(right - left + 2 * pad)} ${fmt(top - bottom + 2 * pad)}`;
 }
 
-/** One line under a preview: its masters' weights, the advance width, and contours that collapse there. */
+/** One line under a preview: its masters' weights, the advance width, and paths that collapse there. */
 export function scrubText(place, collapsed = []) {
   if (place.problem) return place.problem;
   const w = Object.entries(place.weights ?? {}).map(([n, v]) => `${n} ${fmt(v)}`).join(' + ');

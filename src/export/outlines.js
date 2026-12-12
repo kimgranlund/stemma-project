@@ -25,7 +25,7 @@ const lerp = (a, b, t) => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t 
  * handles are off-curve points with implied on-curve points between them, each
  * piece an exact quadratic, raised here to an exact cubic.
  */
-export function cubicPath(path, idPrefix = '') {
+function cubicPath(path, idPrefix = '') {
   let pts = path.points;
   if (!pts.length) return null;
   if (!pts.some((p) => p.kind === 'node')) {

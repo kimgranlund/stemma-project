@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { createSampleFont } from '../src/data/sampleFont.js';
 import { createSession } from '../src/agent/session.js';
 import { runCommand } from '../src/agent/cli.js';
+import { noGlyph } from '../src/agent/toolOutput.js';
 import { registry } from '../src/ops/index.js';
 import { createModelTools, MAX_RESULT_CHARS } from '../src/tools/modelTools.js';
 
@@ -184,4 +185,13 @@ test('describe() lists every operation in well under the result cap; describe(op
   assert.equal(all.operations.node.find((l) => l.startsWith('insertNode:')), 'insertNode: Insert a node on a segment without changing its shape.');
   assert.equal(s.tools.describe('insertNode').summary, op.summary);
   assert.match(op.summary, /arc-length midpoint/);
+});
+
+test('a glyph the font lacks gets one teaching error: the glyphs it has, capped in a large family, and where to see them all (C2)', () => {
+  const s = createSession({ font: createSampleFont(), glyph: 'n' });
+  for (const call of [() => s.tools.cuts('zz'), () => s.tools.anatomy('zz'), () => s.tools.metrics(['zz'])]) {
+    assert.throws(call, /^Error: No glyph zz\. Glyphs: n, o, v$/);
+  }
+  const big = { glyphs: Object.fromEntries(Array.from({ length: 45 }, (_, i) => [`g${i}`, {}])) };
+  assert.match(noGlyph(big, 'zz').message, /Glyphs: g0, .*g39 and 5 more; context lists them all$/);
 });

@@ -9,6 +9,19 @@ export const EXAMPLES = {
 
 export const SERIF_TARGETS = 'Stroke endings: the designer\'s confirmed ending tags (endingTags in anatomy). A glyph with none gets the endings inferred from its outline, and the edit becomes a proposal that tags them too; only the designer can accept it (Confirm, or accept $pN). sides: left or right puts a serif on one side only, as on the top of an n\'s stem.';
 
+/**
+ * The teaching error for a glyph name the font does not have (rule C2): the name, the glyphs it
+ * could have meant, and the next step. A large family lists the first 40 and says how to see the rest.
+ * @param {{ glyphs: Record<string, unknown> }} font
+ * @param {string | string[]} names
+ */
+export function noGlyph(font, names) {
+  const all = Object.keys(font.glyphs);
+  const shown = all.slice(0, 40).join(', ');
+  const more = all.length > 40 ? ` and ${all.length - 40} more; context lists them all` : '';
+  return new Error(`No glyph ${[names].flat().join(', ')}. Glyphs: ${shown}${more}`);
+}
+
 export function fmtLength(v) {
   if (typeof v === 'number') return `${v} units`;
   if (typeof v === 'string') return v.replace(/^(\d*\.?\d+)\s*stems?$/, '$1 stem').replace(/^(\d*\.?\d+)\s*%\s*em$/, '$1% of the em');

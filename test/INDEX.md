@@ -53,7 +53,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `marks.test.js` | Mark and mkmk positioning in exported static fonts (src/export/marks.js, src/export/tables.js), with the fixture of issue #81 and no precomposed glyph, so only GPOS can stack the … |
 | `masters.test.js` | Masters, axes and named instances (#66, #67): the operations, undo and redo, proposals, and the designspace round trip. |
 | `measure-select.test.js` | Tests `src/measure/index.js`, `src/select/selector.js`, `src/ops/index.js`. |
-| `modelTools.test.js` | Tests `src/agent/session.js`, `src/agent/cli.js`, `src/ops/index.js`. |
+| `modelTools.test.js` | Tests `src/agent/session.js`, `src/agent/cli.js`, `src/agent/toolOutput.js`. |
 | `move-speed.test.js` | Tests `src/ops/index.js`, `src/core/compose.js`, `src/core/model.js`. |
 | `ops.test.js` | Tests `src/ops/index.js`, `src/core/model.js`, `src/core/geometry.js`. |
 | `panels.test.js` | The panel host (src/ui/panels/): every panel is a well-formed module, the saved layout accepts panel ids, and the Layers panel's markup is pure. |

@@ -11,7 +11,7 @@ import { renderInto } from './markdown.js';
 import { imageInfo } from './images.js';
 
 // Tool lines longer than this show their start only, until clicked.
-export const TOOL_LINE_CHARS = 140;
+const TOOL_LINE_CHARS = 140;
 
 /**
  * transport: how the model is reached (default: the local gateway).

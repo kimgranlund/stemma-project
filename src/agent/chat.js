@@ -33,7 +33,7 @@ import { IMAGE_LIMITS, countImages, imageChars, imageBlock, imageInfo, imageLabe
 
 // maxRounds: model calls per request. warnRounds: how many calls before that limit the model is
 // told how many it has left, so a long request ends with an answer instead of being cut off.
-export const DEFAULT_LIMITS = { maxRounds: 20, warnRounds: 2, maxMessageChars: 20000, maxRepairs: 2, maxRefusals: 3, imagesPerMessage: IMAGE_LIMITS.perMessage, imagesPerChat: IMAGE_LIMITS.perChat, imageCharsPerChat: IMAGE_LIMITS.perChatChars };
+const DEFAULT_LIMITS = { maxRounds: 20, warnRounds: 2, maxMessageChars: 20000, maxRepairs: 2, maxRefusals: 3, imagesPerMessage: IMAGE_LIMITS.perMessage, imagesPerChat: IMAGE_LIMITS.perChat, imageCharsPerChat: IMAGE_LIMITS.perChatChars };
 
 // The budget note rides on a tool-result message and stays in the history as sent: editing an
 // earlier message would break the thinking blocks bound to it (prefix_mismatch_behavior: error).

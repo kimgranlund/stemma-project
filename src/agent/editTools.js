@@ -15,7 +15,7 @@ import { treatments, treatmentEnv, treatmentDefaults, targetId } from '../treatm
 import { compileSkeleton, SKELETONS } from '../draw/index.js';
 import { glyphNameFor, codePointForName } from '../core/unicode.js';
 import { labelledFields } from '../core/projectFields.js';
-import { EXAMPLES, fmtLength, kerningSummary, describeSteps } from './toolOutput.js';
+import { EXAMPLES, fmtLength, kerningSummary, describeSteps, noGlyph } from './toolOutput.js';
 import { pathOps } from '../pathops/index.js';
 import { idEpochsOf } from './commitTools.js';
 import { designspacePreview } from './designspacePreview.js';
@@ -207,7 +207,7 @@ export function editTools(shared) {
       steps = steps.map((st) => { const r = registry.renamed(st); if (!r) return st; renames.push({ ...r.warning, glyph: null }); return r.step; });
       const normalized = normalizeSteps(steps);
       const defaultGlyph = glyph ?? s.glyph;
-      if (!s.font.glyphs[defaultGlyph] && !normalized.some((st) => registry.get(st.op).scope === 'font')) throw new Error(`No glyph ${defaultGlyph}`);
+      if (!s.font.glyphs[defaultGlyph] && !normalized.some((st) => registry.get(st.op).scope === 'font')) throw noGlyph(s.font, defaultGlyph);
       const m = master ? resolveTarget(s.font, master) ?? master : s.master;
       const r = runStepsOnFont(registry, s.font, m, normalized, { allMasters, defaultGlyph });
       const { before, after } = diffGlyphs(s.font, r.font);

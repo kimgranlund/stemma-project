@@ -112,7 +112,7 @@ const fileName = (path) => String(path).split('/').pop().replace(/\.md$/i, '');
  * lenient (project skills): a tag may be any label the vocabulary resolves; an
  * unknown tag is dropped and returned in unknownTags (the caller queues it).
  */
-export function checkSkill({ meta, body }, { path = 'skill.md', strict = true, vocab = defaultVocab } = {}) {
+function checkSkill({ meta, body }, { path = 'skill.md', strict = true, vocab = defaultVocab } = {}) {
   const problems = [];
   const warnings = [];
   const unknownTags = [];
@@ -201,7 +201,7 @@ export function readSkill(text, path, opts = {}) {
 }
 
 /** One catalog line: what the model sees before it loads a skill. */
-export function catalogLine(s, { triggers = true } = {}) {
+function catalogLine(s, { triggers = true } = {}) {
   const use = triggers && s.triggers.length ? `; use when: ${s.triggers.join(', ')}` : '';
   return `- ${s.name}: ${s.description} (tags: ${s.tags.join(', ')}; ${s.effect}${use}${s.source === 'project' ? '; project' : ''})`;
 }
