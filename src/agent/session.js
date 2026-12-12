@@ -22,7 +22,7 @@
 
 import { registry } from '../ops/index.js';
 import { runStepsOnGlyph, runStepsOnFont, localizeArgs } from '../core/compose.js';
-import { parseAddress, masterById, resolveTarget, findPoint, settingsOf, roundChangedLayers, layerMetrics, componentPaths } from '../core/model.js';
+import { parseAddress, masterById, resolveTarget, findPoint, settingsOf, roundChangedLayers, layerMetrics, componentPaths, brokenComponents } from '../core/model.js';
 import { checkGlyph } from '../core/checks.js';
 import { find as findSync, parseSelector, selectorOptions, scopeGlyphs } from '../select/selector.js';
 import { measureLayer, measures } from '../measure/index.js';
@@ -238,6 +238,52 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
     }
     s.font = { ...s.font, glyphs: ordered, rev: (s.font.rev ?? 0) + 1 };
     ensureGlyphIds(s.font); // a glyph an edit created gets its id here, not in the op, so ops stay deterministic
+  }
+
+  /**
+   * Component placements that `changes` would break (a missing base or a loop) and
+   * that are not broken already, so an older defect in the font never blocks an edit.
+   */
+  function newlyBrokenComponents(changes) {
+    if (!Object.keys(changes).length) return [];
+    const glyphs = { ...s.font.glyphs };
+    for (const [name, g] of Object.entries(changes)) {
+      if (g === undefined) delete glyphs[name];
+      else glyphs[name] = g;
+    }
+    const candidate = { ...s.font, glyphs };
+    // The changed glyphs, and every glyph that places one of them.
+    const hosts = new Set(Object.keys(changes).filter((n) => glyphs[n]));
+    for (const g of Object.values(glyphs)) {
+      if (Object.values(g.layers).some((l) => l.components?.some((c) => c.base in changes))) hosts.add(g.name);
+    }
+    const idOf = (font, name) => font.glyphs[name]?.id ?? name;
+    const key = (font, b) => [idOf(font, b.host), b.master, b.placement, b.base, b.reason].join('|');
+    const ids = new Set([...hosts].map((n) => idOf(candidate, n)));
+    const was = Object.keys(s.font.glyphs).filter((n) => ids.has(idOf(s.font, n)) || hosts.has(n));
+    const before = new Set(brokenComponents(s.font, was).map((b) => key(s.font, b)));
+    return brokenComponents(candidate, [...hosts]).filter((b) => !before.has(key(candidate, b)));
+  }
+
+  /** The error commit throws for a partial accept that would break components. */
+  function componentRefusal(p, broken, inProposal, changes) {
+    const masterName = (id) => masterById(s.font, id)?.name ?? id;
+    const required = [...new Set(broken.flatMap((b) => [b.base, b.host]))]
+      .filter((n) => inProposal.has(n) && !(n in changes));
+    const byPlacement = new Map();
+    for (const b of broken) {
+      const k = `${b.host}|${b.placement}|${b.base}|${b.reason}`;
+      if (!byPlacement.has(k)) byPlacement.set(k, { ...b, masters: [] });
+      byPlacement.get(k).masters.push(masterName(b.master));
+    }
+    const list = (xs) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}` : xs[0]);
+    const lines = [...byPlacement.values()].map((b) => (b.reason === 'cycle'
+      ? `${b.host} would place ${b.base} (${b.placement}) in a loop in ${list(b.masters)}.`
+      : `${b.host} uses ${b.base} (${b.placement}) in ${list(b.masters)}, which this selection leaves out.`));
+    const fix = required.length ? ` Include ${list(required)} to keep the new component, or revise your selection.` : ' Revise your selection.';
+    const err = new Error(`${p.id} was not accepted. ${lines.join(' ')}${fix} ${p.id} is still open.`);
+    Object.assign(err, { code: 'component-broken', proposal: p.id, broken: [...byPlacement.values()], required });
+    return err;
   }
 
   /** Keep the view on a glyph that exists; returns true when the glyph in view changed. */
@@ -673,8 +719,7 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
       if (p.personOnly && !reject && !byPerson) {
         throw new Error(`${p.id} tags stroke endings, which the designer confirms. They accept it with the Confirm button or the command "accept ${p.id}"; commit cannot. Ask them to check the tags.`);
       }
-      s.proposals.delete(p.id);
-      if (reject) { s.log.push({ tool: 'commit', proposal: p.id, rejected: true }); emit('commit'); return { rejected: p.id }; }
+      if (reject) { s.proposals.delete(p.id); s.log.push({ tool: 'commit', proposal: p.id, rejected: true }); emit('commit'); return { rejected: p.id }; }
       // A glyph renamed while the proposal was open is found by its id and the edit follows it to its new name.
       const renamedSince = {};
       for (const [name, g] of Object.entries(p.before)) {
@@ -720,6 +765,11 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
         entry.glyphs[name] = { before: now, after: next };
         changes[name] = next;
       }
+      // Accepting part of a proposal must not leave a component pointing at a glyph
+      // the person left out: refuse before anything changes, and keep the proposal open.
+      const broken = newlyBrokenComponents(changes);
+      if (broken.length) throw componentRefusal(p, broken, new Set(Object.keys(after).map(follow)), changes);
+      s.proposals.delete(p.id);
       const accepted = Object.keys(changes);
       if (accepted.length) {
         const orderBefore = Object.keys(s.font.glyphs);
