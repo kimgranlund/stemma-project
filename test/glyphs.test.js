@@ -213,3 +213,16 @@ test('createGlyphs: a prepared set saves and reopens with its code points, and t
   assert.equal(Object.keys(font.glyphs).length, Object.keys(s.font.glyphs).length);
   assert.deepEqual(font.glyphs.o.layers['m-bold'].paths.map((x) => x.points.length), s.font.glyphs.o.layers['m-bold'].paths.map((x) => x.points.length));
 });
+
+test('planGlyphSet, the plan the Grid previews: missing, existing (under any name) and conflicts, before anything is written', async () => {
+  const { planGlyphSet } = await import('../src/core/unicode.js');
+  const font = createSampleFont();
+  font.glyphs['o.alt'] = { name: 'o.alt', unicodes: [], layers: {} };
+  font.glyphs.p = { name: 'p', unicodes: [], layers: {} };
+  const plan = planGlyphSet(font, 'n-q');
+  assert.deepEqual(plan.missing.map((x) => x.name), ['q']);
+  assert.deepEqual(plan.existing.map((x) => x.name), ['n', 'o']);
+  assert.deepEqual(plan.conflicts.map((x) => x.message), ['p exists with no code point, not U+0070']);
+  assert.equal(Object.keys(font.glyphs).length, 5, 'planning writes nothing');
+  assert.throws(() => planGlyphSet(font, ''), /give characters/);
+});

@@ -24,6 +24,7 @@
 import { settingsOf, defaultMasterOf } from '../core/model.js';
 import { feaDefinesCalt } from '../core/alternates.js';
 import { ensureGlyphIds } from './project.js';
+import { runStepsOnFont } from '../core/compose.js';
 import { makeCheckpoint, planRestore, proposalRecord, proposalPath, snapshotGlyph, checkpointScope } from './checkpoints.js';
 import { ulid, join, dirname } from '../formats/filePaths.js';
 import { isSmart } from '../core/smart.js';
@@ -53,9 +54,12 @@ export function createFileService({ store, session, download = () => {}, now = (
   const projectId = () => session.font.project?.manifest?.id ?? null;
   let samples = createSampleBook(); // saved proof samples and build receipts (src/store/samples.js)
   let lastBuilt = new Map(); // digest -> bytes of the last export's fonts, kept in memory only
+  let freshFamily = false; // the open family was started with newFamily and has not been saved
 
   /** Changes since the last save or open. */
   function dirty() {
+    // A new family has nothing on disk yet: it counts as unsaved until its first save.
+    if (freshFamily && !projectId()) return true;
     return savedRev === null ? session.state.undoStack.length > 0 : session.font.rev !== savedRev;
   }
 
@@ -110,13 +114,15 @@ export function createFileService({ store, session, download = () => {}, now = (
   }
 
   /** Load an opened project into the session. Returns a summary with the open report. */
-  async function opened({ font, report, unknownWords = null, skills = [], projectId: id }, how, { linkedTo = null } = {}) {
+  async function opened({ font, report, unknownWords = null, skills = [], projectId: id }, how, { linkedTo = null, fresh = false } = {}) {
     ensureGlyphIds(font);
     // The old project's samples go before the new font shows: a pane that redraws on the new font
     // must not read them back (the hook below reads the new project's samples).
     samples = createSampleBook();
     lastBuilt = new Map();
     recallStack = null;
+    // Set before the font loads, so what redraws on the load (the save state) reads it.
+    freshFamily = fresh;
     session.loadFont(font, { unknownWords, skills });
     savedRev = session.font.rev;
     linked = linkedTo;
@@ -165,6 +171,35 @@ export function createFileService({ store, session, download = () => {}, now = (
   async function openZip({ bytes, name = 'a zip', discard = false }) {
     refuseUnsaved(discard, 'open');
     return opened(await store.importZip({ bytes }), name);
+  }
+
+  /**
+   * Start a new family (#78): one master, a units-per-em, and the glyphs of a character set such as
+   * "A-Z", empty and encoded. Refused over unsaved work unless discard; a refusal or an error leaves
+   * the session as it was. The new family is not saved until it is (save), like any opened one.
+   * @param {{ familyName?: string, master?: string, unitsPerEm?: number | string, chars?: string, discard?: boolean }} [opts]
+   */
+  async function newFamily({ familyName, master = 'Regular', unitsPerEm = 1000, chars = 'A-Z', discard = false } = {}) {
+    const name = String(familyName ?? '').trim();
+    if (!name) throw new Error('new: give the family a name, such as new "Brisa"');
+    const mName = String(master).trim() || 'Regular';
+    if (mName.includes('/')) throw new Error(`new: a master name can't hold "/", since addresses use it (${mName})`);
+    const upm = Number(unitsPerEm);
+    if (!Number.isInteger(upm) || upm < 16 || upm > 16384) throw new Error(`new: units per em must be a whole number from 16 to 16384, not ${unitsPerEm}`);
+    if (!String(chars).trim()) throw new Error('new: give the characters to start with, such as A-Z (a font keeps at least one glyph)');
+    refuseUnsaved(discard, 'start a new family');
+    const id = mName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'm1';
+    // Vertical metrics in proportion to the em, so 2048 units per em gets the same proportions as 1000.
+    const at = (f) => Math.round(upm * f);
+    const blank = {
+      familyName: name, unitsPerEm: upm, rev: 0, glyphs: {},
+      masters: [{ id, name: mName, location: {}, metrics: { ascender: at(0.75), capHeight: at(0.7), xHeight: at(0.5), baseline: 0, descender: -at(0.25) } }],
+    };
+    // The same op that prepares a set in an open family, so the names, code points and refusals match.
+    const r = runStepsOnFont(session.registry, blank, id, [{ op: 'createGlyphs', args: { chars: String(chars) } }]);
+    const font = { ...r.font, rev: 0 };
+    const out = await opened({ font, report: { problems: [] }, projectId: null }, 'a new family', { fresh: true });
+    return { ...out, created: r.created.length, note: 'Not saved yet: save keeps it in this browser.' };
   }
 
   /** Keep a folder on disk in sync on every save (Chromium). */
@@ -590,7 +625,7 @@ export function createFileService({ store, session, download = () => {}, now = (
   }
 
   const api = {
-    save, list, open, checkpoint, checkpoints, restore, openFiles, openZip, openGlyphs, link, export: exportFont, accept, dirty, pendingHistory, formats, hooks, sample, compare, derive,
+    save, list, open, newFamily, checkpoint, checkpoints, restore, openFiles, openZip, openGlyphs, link, export: exportFont, accept, dirty, pendingHistory, formats, hooks, sample, compare, derive,
     get samples() { return samples; },
     get linked() { return linked; },
     get projectId() { return projectId(); },

@@ -575,3 +575,65 @@ test('a deleted master restored from a checkpoint keeps its features.fea, and it
   assert.deepEqual(c.session.font.masters.map((m) => m.name), ['Light', 'Bold']);
   assert.ok(Object.values(c.session.font.glyphs).every((g) => g.layers['m-bold']), 'every glyph has its Bold layer');
 });
+
+// ---------------------------------------------------------------- New family (#78)
+
+test('new: a family with one named master, its units per em and an empty encoded A-Z; refused over unsaved work, which then stays; saves and reopens', async () => {
+  const { session, run, files } = setup();
+  await run('edit moveNodes ids=n2 dx=10 dy=0 -- unsaved work');
+  const before = geometry(session.font);
+  await assert.rejects(run('new "Brisa" --master Book --upm 2048'), /unsaved changes/);
+  assert.equal(session.font.familyName, 'Stemma Test');
+  assert.equal(geometry(session.font), before, 'a refused new family leaves the work as it was');
+  assert.equal(session.state.undoStack.length, 1);
+  const r = await run('new "Brisa" --master Book --upm 2048 --discard');
+  assert.equal(r.opened, 'Brisa');
+  assert.equal(r.created, 26);
+  assert.deepEqual(r.masters, ['Book']);
+  assert.equal(session.font.unitsPerEm, 2048);
+  assert.equal(session.font.masters[0].metrics.capHeight, 1434, 'metrics in proportion to the em');
+  assert.deepEqual(Object.keys(session.font.glyphs), [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ']);
+  assert.deepEqual(session.font.glyphs.Q.unicodes, [0x51]);
+  assert.ok(Object.values(session.font.glyphs).every((g) => g.layers[session.font.masters[0].id].paths.length === 0));
+  assert.equal(session.state.undoStack.length, 0);
+  assert.equal(files.dirty(), true, 'a new family is unsaved until its first save');
+  // Running the set again in the open family creates none.
+  const again = session.tools.edit([{ op: 'createGlyphs', args: { chars: 'A-Z' } }], { why: 'again' });
+  assert.deepEqual(again.glyphs ?? [], []);
+  const saved = await run('save');
+  assert.match(saved.saved, /\.stemma$/);
+  await run('new "Other" --chars a-c');
+  assert.deepEqual(Object.keys(session.font.glyphs), ['a', 'b', 'c']);
+  await assert.rejects(run('open Brisa'), /unsaved changes/, 'the unsaved Other is guarded too');
+  const back = await run('open Brisa --discard');
+  assert.equal(back.opened, 'Brisa');
+  assert.equal(Object.keys(session.font.glyphs).length, 26);
+  assert.deepEqual(session.font.glyphs.A.unicodes, [0x41]);
+  assert.equal(session.font.unitsPerEm, 2048);
+});
+
+test('new: refuses a missing name, a bad units per em and an empty set, leaving the family open', async () => {
+  const { session, run } = setup();
+  await assert.rejects(run('new'), /give the family a name/);
+  await assert.rejects(run('new "X" --upm 12.5'), /whole number/);
+  await assert.rejects(run('new "X" --chars ""'), /give the characters/);
+  await assert.rejects(run('new "X" --chars Z-A'), /runs backwards/);
+  assert.equal(session.font.familyName, 'Stemma Test');
+});
+
+test('new: an unsaved new family counts as unsaved work, and its first save is a new project beside the old one', async () => {
+  const { session, run, files } = setup();
+  await run('save');
+  await run('new "Brisa"');
+  assert.equal(files.dirty(), true, 'nothing of it is on disk yet');
+  await assert.rejects(run('open "Stemma Test"'), /unsaved changes/);
+  assert.equal(session.font.familyName, 'Brisa');
+  await run('save');
+  assert.equal(files.dirty(), false);
+  const list = await run('projects');
+  assert.deepEqual(list.map((p) => p.name).sort(), ['Brisa', 'Stemma Test']);
+  await run('open "Stemma Test"');
+  assert.equal(Object.keys(session.font.glyphs).length, 3, 'the old project is as it was');
+  await assert.rejects(run('new "X" --master A/B --discard'), /can't hold "\/"/);
+  await assert.rejects(run('new "X" --mastr Bold'), /unknown option --mastr/);
+});

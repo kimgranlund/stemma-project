@@ -14,6 +14,7 @@ import { layerToSVG, layerToD } from '../core/svgpath.js';
 import { masterById } from '../core/model.js';
 import { escapeHtml } from '../core/html.js';
 import { flush } from './viewState.js';
+import { createGridBar } from './gridPrepare.js';
 
 
 /**
@@ -247,16 +248,21 @@ export function mountScenes({ session, root = document, storage = globalThis.loc
   }
 
   // ------------------------------------------------------------ Grid
+  // The glyph-set bar over the Grid (src/ui/gridPrepare.js), one per half, so a Grid in the main
+  // half and one in the split each keep their own field and preview.
+  const gridBars = new WeakMap();
   function renderGrid(view) {
     const s = session.state;
     const m = masterById(session.font, s.master);
-    view.innerHTML = `<div class="scene-grid" role="list" aria-label="Glyphs in ${escapeHtml(m.name)}">${Object.entries(session.font.glyphs).map(([name, g]) => {
+    view.innerHTML = `<div class="grid-bar" data-grid-bar></div><div class="scene-grid" role="list" aria-label="Glyphs in ${escapeHtml(m.name)}">${Object.entries(session.font.glyphs).map(([name, g]) => {
       let svg = '';
       try { svg = layerToSVG(session.live(g.layers[s.master], s.master).layer, { metrics: m.metrics, pad: 40, fill: 'currentColor' }); } catch { svg = ''; }
       const u = g.unicodes?.[0] != null ? `U+${g.unicodes[0].toString(16).toUpperCase().padStart(4, '0')}` : '';
       return `<button type="button" role="listitem" class="grid-cell" data-glyph="${escapeHtml(name)}" aria-pressed="${name === s.glyph}" title="${escapeHtml(name)}: click to select, double-click or Enter to open">${svg}<span class="grid-name">${escapeHtml(name)}</span><span class="grid-code">${u}</span></button>`;
     }).join('')}</div>`;
     bindOpen(view.querySelectorAll('.grid-cell'));
+    if (!gridBars.has(view)) gridBars.set(view, createGridBar({ session }));
+    gridBars.get(view)(view.querySelector('[data-grid-bar]'));
   }
 
   // ------------------------------------------------------------ Table

@@ -29,6 +29,7 @@
 //   tune t1 --depth 40 --clear aperture [--preview]     (change some params of placed treatments, every master checked)
 //   anatomy n --tag    (propose the inferred stroke endings as n's tags; only the designer's accept confirms them)
 //   save              projects          open Atlas [--discard]          (the browser's project store)
+//   new "Brisa" [--master Regular] [--upm 1000] [--chars A-Z] [--discard]   (a new family: one master, the set empty and encoded)
 //   checkpoint "before serifs" -- why      checkpoints      restore "before serifs"
 //   export zip|ufo|glyphs|glyphspackage|otf|ttf|variable [--propose]   (a proposal while alwaysPropose lists export; accept $p3 writes the file)
 //     otf and ttf: [--only STYLE|ID] one master or instance, [--masters] no instances, [--keep-overlaps]
@@ -332,6 +333,19 @@ export async function runCommand(session, line) {
       return files(session).save();
     case 'projects':
       return files(session).list();
+    case 'new': {
+      // new "Brisa" [--master Regular] [--upm 1000] [--chars A-Z] [--discard]
+      const toks = tokenize(rest);
+      const opts = { discard: false }, words = [];
+      const FLAGS = { '--master': 'master', '--upm': 'unitsPerEm', '--chars': 'chars' };
+      for (let i = 0; i < toks.length; i++) {
+        if (toks[i] === '--discard') opts.discard = true;
+        else if (FLAGS[toks[i]]) { if (toks[i + 1] === undefined) throw new Error(`new: ${toks[i]} needs a value`); opts[FLAGS[toks[i]]] = toks[++i]; }
+        else if (toks[i].startsWith('--')) throw new Error(`new: unknown option ${toks[i]}; use --master, --upm, --chars or --discard`);
+        else words.push(toks[i]);
+      }
+      return files(session).newFamily({ familyName: words.join(' '), ...opts });
+    }
     case 'open': {
       const toks = tokenize(rest);
       const discard = toks.includes('--discard');
