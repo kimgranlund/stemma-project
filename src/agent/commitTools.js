@@ -1,0 +1,201 @@
+// The session's tools that settle changes: commit (accept or reject a proposal, whole or by
+// glyph) and history (undo, redo, list). Split from editTools.js, which makes the changes.
+
+import { registry } from '../ops/index.js';
+import { runStepsOnGlyph, runStepsOnFont } from '../core/compose.js';
+import { glyphIdOf, glyphNameOf } from '../core/ids.js';
+import { readField, fieldChanges, fieldLabel, labelledFields } from '../core/projectFields.js';
+import { designspacePreview, designspaceLines } from './designspacePreview.js';
+
+/** Per glyph, each layer's id epoch (renamePoints and setLayerFrom set it), for glyphs that exist. */
+export function idEpochsOf(font, names) {
+  return Object.fromEntries(names.filter((n) => font.glyphs[n]).map((n) => [n, Object.fromEntries(Object.entries(font.glyphs[n].layers).map(([mid, l]) => [mid, l.idEpoch ?? 0]))]));
+}
+
+/** Whether the paths a proposal's union names differ, in any master, between its preview and the glyph now. name: the glyph's name when proposed. */
+function namedPathsChanged(p, name, now) {
+  const was = p.before[name];
+  if (!was || !now) return false;
+  const ids = new Set(p.steps.filter((st) => st.op === 'removeOverlap' && (st.glyph ?? p.defaultGlyph) === name && st.args?.paths).flatMap((st) => st.args.paths));
+  if (!ids.size) return false;
+  const pick = (layer) => JSON.stringify((layer?.paths ?? []).filter((q) => ids.has(q.id)));
+  return Object.keys({ ...was.layers, ...now.layers }).some((mid) => pick(was.layers[mid]) !== pick(now.layers[mid]));
+}
+
+/** shared: the session's state and helpers, built by createSession in session.js. */
+export function commitTools(shared) {
+  const { s, emit, finish, diffGlyphs, applyGlyphChanges, newlyBrokenComponents, componentRefusal, metaDiff, metaStale, staleReads, keepMasterInView, ensureView, pruneSelection, viewIdEpoch } = shared;
+
+  return {
+    /**
+     * Accept a proposal (whole or by glyph), or reject it. Changes the font.
+     * byPerson: the person's own accept (a button or the CLI's accept), which anatomy tags need.
+     * @param {string} id
+     * @param {{ reject?: boolean, glyphs?: string[], exceptGlyphs?: string[], byPerson?: boolean }} [opts]
+     */
+    commit(id, { reject = false, glyphs, exceptGlyphs, byPerson = false } = {}) {
+      if (id && s.exports.has(id)) {
+        const what = s.exports.get(id).kind === 'skill' ? 'a skill file' : 'an export';
+        if (!reject) throw new Error(`${id} is ${what}. The person accepts it with the button or the command "accept ${id}"; commit cannot write files.`);
+        s.exports.delete(id);
+        s.log.push({ tool: 'commit', proposal: id, rejected: true });
+        emit('commit');
+        return { rejected: id };
+      }
+      const p = s.proposals.get(id ?? [...s.proposals.keys()].pop());
+      if (!p) throw new Error(`No open proposal ${id ?? ''}`.trim());
+      const masterSetChanged = !!p.masters && p.masters.before.map((m) => m.id).join('\n') !== p.masters.after.map((m) => m.id).join('\n');
+      const group = (p.groups ?? []).find((x) => x.whole);
+      if ((group || masterSetChanged) && !reject && (glyphs || exceptGlyphs)) {
+        const why = group?.reason ?? 'a part of it would leave glyphs without a layer in a master';
+        throw Object.assign(new Error(`${p.id} changes ${group ? group.fields.map((k) => fieldLabel(s.font, k)).join(', ') : 'the masters'} together with its glyphs; accept or reject it whole, since ${why}`), { code: 'atomic-group', proposal: p.id });
+      }
+      if (p.personOnly && !reject && !byPerson) {
+        throw new Error(`${p.id} tags stroke endings, which the designer confirms. They accept it with the Confirm button or the command "accept ${p.id}"; commit cannot. Ask them to check the tags.`);
+      }
+      // A project leaf the proposal writes changed since it was made: a re-run would overwrite that change silently.
+      const staleLeaves = reject ? [] : staleReads(p);
+      if (staleLeaves.length) {
+        const now = staleLeaves.map((f) => `${f.label} (now ${JSON.stringify(readField(s.font, f.key)) ?? 'absent'})`);
+        throw Object.assign(new Error(`${p.id} is stale: ${now.join(', ')} changed since it was proposed. Reject it and make the edit again on the font as it is now. ${p.id} is still open.`), { code: 'stale-metadata', proposal: p.id, fields: staleLeaves.map((f) => f.key) });
+      }
+      if (reject) { s.proposals.delete(p.id); s.log.push({ tool: 'commit', proposal: p.id, rejected: true }); emit('commit'); return { rejected: p.id }; }
+      // A glyph renamed while the proposal was open is found by its id and the edit follows it to its new name.
+      const renamedSince = {};
+      for (const [name, g] of Object.entries(p.before)) {
+        const now = g?.id ? glyphNameOf(s.font, g.id) : null;
+        if (now && now !== name) renamedSince[name] = now;
+      }
+      const follow = (name) => renamedSince[name] ?? name;
+      const wanted = (name) => (!glyphs || glyphs.includes(name) || glyphs.includes(follow(name))) && !exceptGlyphs?.includes(name) && !exceptGlyphs?.includes(follow(name));
+      let names = Object.keys(p.after).filter(wanted).map(follow);
+      const stale = [];
+      let after = p.after, order = p.order, mastersAfter = p.masters?.after ?? null, meta = p.meta;
+      /** @type {any} */
+      let staleDesignspace;
+      const renamed = Object.keys(renamedSince).length > 0;
+      const moved = renamed ? names : names.filter((name) => s.font.glyphs[name] !== p.before[name]);
+      // Point ids were renamed in a glyph since the proposal was made (or the renaming was undone):
+      // its steps would land on other points, so it is not rebased.
+      const renumbered = Object.keys(p.after).filter(wanted).filter((name) => {
+        const was = p.idEpochs?.[name], now = idEpochsOf(s.font, [follow(name)])[follow(name)];
+        return was && now && Object.entries(was).some(([mid, e]) => mid in now && now[mid] !== e);
+      }).map(follow);
+      if (renumbered.length) {
+        throw Object.assign(new Error(`${p.id} is stale: point ids in ${renumbered.join(', ')} were renamed since it was proposed, so its ids now name other points. Reject it and make the edit again. ${p.id} is still open.`), { code: 'stale-ids', proposal: p.id, glyphs: renumbered });
+      }
+      // A union shows its inputs before it is accepted: if the person changed those paths since, that preview
+      // is no longer what would land, whichever way the edit would be run again (#76).
+      const changedInputs = Object.keys(p.after).filter(wanted).filter((name) => namedPathsChanged(p, name, s.font.glyphs[follow(name)])).map(follow);
+      if (changedInputs.length) {
+        throw Object.assign(new Error(`${p.id} is stale: the paths it joins in ${changedInputs.join(', ')} changed since it was previewed. Reject it and make the union again on the paths as they are now. ${p.id} is still open.`), { code: 'stale-inputs', proposal: p.id, glyphs: changedInputs });
+      }
+      // Kerning or masters changed since the proposal was made: run the edit again on the masters as they are now.
+      const mastersMoved = !!p.masters && s.font.masters !== p.masters.before;
+      // A font op reads the whole font (a code point another glyph took meanwhile), so any change since counts.
+      const fontMoved = p.hasFontOps && s.font.rev !== p.fontRev;
+      const rerun = (moved.length && (p.hasFontOps || renamed)) || fontMoved || mastersMoved || metaStale(p.meta);
+      if (rerun) {
+        // The font changed while the proposal was open: run the whole edit again on it,
+        // with the glyphs it names followed to their current names.
+        const steps = renamed ? p.steps.map((st) => (st.glyph ? { ...st, glyph: follow(st.glyph) } : st)) : p.steps;
+        try {
+          const r = runStepsOnFont(registry, s.font, p.master, steps, { allMasters: p.allMasters, defaultGlyph: follow(p.defaultGlyph) });
+          after = diffGlyphs(s.font, r.font).after;
+          order = Object.keys(r.font.glyphs);
+          mastersAfter = r.font.masters !== s.font.masters ? r.font.masters : null;
+          meta = metaDiff(s.font, r.font);
+          // A designspace preview the person saw no longer says what would land (#88): not accepted silently.
+          if (p.designspace) {
+            const now = designspacePreview(s.font, r.font, follow(p.defaultGlyph));
+            // What the edit itself changes, and what it would hold for review: not the places it leaves alone.
+            const shown = (d) => JSON.stringify([designspaceLines(d).filter((l) => !/^Proof of |other places? unchanged$/.test(l)), d?.held ?? []]);
+            if (shown(now) !== shown(p.designspace)) staleDesignspace = now;
+          }
+        } catch {
+          stale.push(...names, ...(p.masters ? [p.meta ? '(masters)' : 'kerning'] : []), ...(p.meta ? p.meta.keys.map((k) => `(${k})`) : []));
+          names = []; mastersAfter = null; meta = null;
+        }
+      }
+      if (staleDesignspace !== undefined) {
+        const why = staleDesignspace?.held.length ? ` It would now need review: ${staleDesignspace.held[0]}.` : '';
+        throw Object.assign(new Error(`${p.id} is stale: the masters, instances or axes changed since its designspace preview was shown, so it would land differently.${why} Reject it and make the edit again. ${p.id} is still open.`), { code: 'stale-designspace', proposal: p.id });
+      }
+      if (!rerun && moved.length) {
+        // The person edited a glyph while the proposal was open: rebase that glyph by stable id.
+        after = { ...p.after };
+        for (const name of moved) {
+          const steps = p.steps.filter((st) => (st.glyph ?? p.defaultGlyph) === name);
+          try { after[name] = runStepsOnGlyph(registry, s.font.glyphs[name], p.master, steps, { allMasters: p.allMasters, env: { font: s.font } }).glyph; }
+          catch { stale.push(name); }
+        }
+        names = names.filter((n) => !stale.includes(n));
+      }
+      const viewId = glyphIdOf(s.font, s.glyph);
+      const viewEpoch = viewIdEpoch();
+      const entry = { label: p.why, glyphs: {} };
+      const changes = {};
+      // A renamed glyph is rounded against the glyph it was before the rename.
+      const renamedFrom = Object.fromEntries(Object.entries(p.renamed ?? {}).map(([from, to]) => [to, from]));
+      for (const name of names) {
+        const now = s.font.glyphs[name];
+        let next = name in after ? after[name] : now;
+        if (next === now) continue;
+        if (next && !p.exact) next = finish(now ?? s.font.glyphs[renamedFrom[name]], next);
+        entry.glyphs[name] = { before: now, after: next };
+        changes[name] = next;
+      }
+      // Accepting part of a proposal must not leave a component pointing at a glyph
+      // the person left out: refuse before anything changes, and keep the proposal open.
+      const broken = newlyBrokenComponents(changes);
+      if (broken.length) throw componentRefusal(p, broken, new Set(Object.keys(after).map(follow)), changes);
+      s.proposals.delete(p.id);
+      const accepted = Object.keys(changes);
+      if (mastersAfter) entry.masters = { before: s.font.masters, after: mastersAfter };
+      if (accepted.length || entry.masters || meta) {
+        const orderBefore = Object.keys(s.font.glyphs);
+        const fontBefore = s.font;
+        applyGlyphChanges(changes, order, mastersAfter, meta?.after);
+        if (meta) entry.meta = meta;
+        const fields = fieldChanges(fontBefore, s.font);
+        if (fields.length) entry.fields = fields;
+        keepMasterInView();
+        const orderAfter = Object.keys(s.font.glyphs);
+        if (orderBefore.join('\n') !== orderAfter.join('\n')) entry.order = { before: orderBefore, after: orderAfter };
+        s.undoStack.push(entry); s.redoStack = [];
+      }
+      // Show the glyph the edit created; follow a rename of the glyph in view.
+      const made = (p.created ?? []).filter((n) => s.font.glyphs[n]).pop();
+      const viewChanged = ensureView(made ?? p.renamed?.[s.glyph], { beforeId: viewId });
+      pruneSelection(glyphIdOf(s.font, s.glyph) === viewId ? viewEpoch : undefined);
+      s.log.push({ tool: 'commit', proposal: p.id, accepted, ...(entry.fields ? { fields: entry.fields.map((f) => f.key) } : {}) });
+      emit('commit');
+      if (viewChanged || entry.order || entry.meta || entry.masters) emit('glyph');
+      return { accepted, stale, undoLabel: p.why, kerningChanged: !!entry.masters, changed: [...(entry.masters && entry.meta ? ['masters'] : []), ...(entry.meta?.keys ?? [])], ...(entry.fields ? { fields: labelledFields(s.font, entry.fields) } : {}) };
+    },
+    /** Undo, redo, list. Changes the font. */
+    history(action = 'list') {
+      if (action === 'undo' || action === 'redo') {
+        const from = action === 'undo' ? s.undoStack : s.redoStack;
+        const to = action === 'undo' ? s.redoStack : s.undoStack;
+        const entry = from.pop();
+        if (!entry) return { [action]: null };
+        const changes = Object.fromEntries(Object.entries(entry.glyphs).map(([name, { before, after }]) => [name, action === 'undo' ? before : after]));
+        const had = new Set(Object.keys(s.font.glyphs));
+        const viewId = glyphIdOf(s.font, s.glyph);
+        const viewEpoch = viewIdEpoch();
+        applyGlyphChanges(changes, entry.order?.[action === 'undo' ? 'before' : 'after'], entry.masters?.[action === 'undo' ? 'before' : 'after'], entry.meta?.[action === 'undo' ? 'before' : 'after']);
+        keepMasterInView();
+        to.push(entry);
+        // A glyph that reappears (undoing a rename or a delete, redoing a create) comes into view.
+        const appeared = Object.keys(changes).filter((n) => changes[n] && !had.has(n));
+        const viewChanged = ensureView(appeared.length === 1 && (!s.font.glyphs[s.glyph] || action === 'redo') ? appeared[0] : undefined, { beforeId: viewId });
+        pruneSelection(glyphIdOf(s.font, s.glyph) === viewId ? viewEpoch : undefined);
+        emit('history');
+        if (viewChanged || entry.order || entry.meta) emit('glyph');
+        return { [action]: entry.label };
+      }
+      return { undo: s.undoStack.map((e) => e.label), redo: s.redoStack.map((e) => e.label) };
+    },
+  };
+}
