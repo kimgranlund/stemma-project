@@ -6,7 +6,7 @@ An agentic type design editor, modelled on Glyphs, that runs in the browser. Eve
 
 1. Read the `INDEX.md` of the folder you are about to work in (the routes below). It says what each file is, what to read first, and, where a folder has one, points to its `INSTRUCTIONS.md` with the recipe for its usual change.
 2. Read the design doc the index names in `docs/design/`. Decisions there are dated; add yours to its Decisions section in the same PR.
-3. Run `npm run check` before you push. `npm run validate` alone takes about a second.
+3. Run `npm run check` before you push. `npm run validate` alone takes under two seconds.
 
 ## Routes
 

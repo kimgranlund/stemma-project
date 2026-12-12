@@ -1,0 +1,123 @@
+// The model's shapes, typed once (rule T2). Nothing here runs: modules import these with
+// /** @import { Layer, Glyph } from '../core/types.js' */. src/types/ from the rubric's design
+// is folded into this file until the shapes outgrow it.
+
+/** A position in font units, y up. @typedef {{ x: number, y: number }} Vec */
+
+/**
+ * A cubic segment as its four control points: on-curve, off-curve, off-curve, on-curve. An array,
+ * not a tuple, so the many callers that build one inline type-check without a cast.
+ * @typedef {Vec[]} Cubic
+ */
+
+/** An axis-aligned box. @typedef {{ xMin: number, yMin: number, xMax: number, yMax: number }} BBox */
+
+/** @typedef {'corner' | 'smooth' | 'tangent' | 'g2'} NodeType */
+
+/**
+ * A point on a path: an on-curve node or an off-curve handle, with a stable id (n7).
+ * @typedef {object} Point
+ * @property {string} id
+ * @property {number} x
+ * @property {number} y
+ * @property {'node' | 'handle'} kind
+ * @property {NodeType} [nodeType] nodes only
+ * @property {string} [name]
+ * @property {string} [ufoType] the UFO point type when it says more than kind (qcurve, offcurve in a quadratic)
+ */
+
+/**
+ * @typedef {object} Path
+ * @property {string} id
+ * @property {boolean} closed
+ * @property {Point[]} points
+ */
+
+/**
+ * A placement of another glyph, by name (as UFO and .glyphs store it).
+ * @typedef {object} Component
+ * @property {string} id
+ * @property {string} base
+ * @property {number[]} transform [xx, xy, yx, yy, dx, dy]
+ * @property {Record<string, number>} [values] smart component axis values
+ * @property {{ mode: string, anchor: string }} [bind]
+ */
+
+/**
+ * A live treatment on a layer (L2), stored by id and target.
+ * @typedef {object} Treatment
+ * @property {string} id
+ * @property {string} type
+ * @property {{ node?: string, junction?: string, ending?: string }} target
+ * @property {Record<string, any>} [params]
+ */
+
+/**
+ * A named attachment point. Ids are stable like points'; attrs keeps what UFO says that Stemma does not read.
+ * @typedef {object} Anchor
+ * @property {string} [id]
+ * @property {string} name
+ * @property {number} x
+ * @property {number} y
+ * @property {Record<string, string>} [attrs]
+ */
+
+/**
+ * One master's drawing of a glyph.
+ * @typedef {object} Layer
+ * @property {string} [glyph]
+ * @property {string} [masterId]
+ * @property {number} width
+ * @property {number} [height]
+ * @property {Path[]} paths
+ * @property {Component[]} [components]
+ * @property {Anchor[]} [anchors]
+ * @property {Treatment[]} [treatments]
+ * @property {number} seq the highest id number used
+ * @property {Record<string, number>} [location] a part layer's place on its glyph axes
+ * @property {string} [smartId] the id that ties a part layer to its master layer
+ * @property {{ left?: string, right?: string, width?: string }} [metricsKeys]
+ * @property {Record<string, any>} [lib] the glif lib, less the com.stemma.* keys the model reads
+ * @property {Record<string, any>} [ufoExtra] glif content kept as read and written back
+ */
+
+/**
+ * @typedef {object} Glyph
+ * @property {string} [id] the stable glyph id (a ULID)
+ * @property {string} name
+ * @property {number[]} [unicodes]
+ * @property {Record<string, Layer>} layers by master id
+ * @property {{ endings?: { segment: string, nodes?: string[], part?: string }[] }} [anatomy]
+ * @property {string} [category]
+ * @property {string} [subCategory]
+ * @property {'upper' | 'lower' | 'smallCaps' | 'minor' | 'other'} [case]
+ * @property {{ name: string, min: number, max: number }[]} [axes] glyph axes, for a smart component's base
+ * @property {Record<string, { glyph: string, mode: string }>} [alternates] by feature tag (calt)
+ * @property {{ left?: string, right?: string, width?: string }} [metricsKeys]
+ */
+
+/**
+ * @typedef {object} Master
+ * @property {string} id
+ * @property {string} name
+ * @property {Record<string, number>} [location]
+ * @property {Record<string, number>} [metrics]
+ * @property {Record<string, number>} [zones]
+ * @property {Record<string, Record<string, number>>} [kerning] first, then second side, by name or group
+ * @property {Record<string, string[]>} [groups]
+ */
+
+/**
+ * @typedef {object} Font
+ * @property {string} [familyName]
+ * @property {number} [unitsPerEm]
+ * @property {Master[]} masters
+ * @property {Record<string, Glyph>} glyphs by name, in glyph order
+ * @property {number} [rev] bumped by every edit
+ * @property {string} [defaultMaster] the master id at the default location
+ * @property {Record<string, any>} [settings] per-font settings (rounding, treatment defaults)
+ * @property {Record<string, any>} [designspace] axes, sources and instances as read
+ * @property {Record<string, any>} [project] the .stemma folder's state
+ */
+
+export {};

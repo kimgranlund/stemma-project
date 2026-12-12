@@ -30,7 +30,7 @@ const types = {
   input: () => {
     const tsc = join(root, 'node_modules', '.bin', 'tsc');
     if (!existsSync(tsc)) return { missing: true, text: '' };
-    try { return { text: execFileSync(tsc, ['-p', root], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }) }; }
+    try { return { text: execFileSync(tsc, ['-p', root], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }) }; }
     catch (e) { return { text: String(e.stdout ?? '') }; }
   },
   scan: ({ text }) => [...text.matchAll(/^(\S+?)\(\d+,\d+\): error (TS\d+): ([^\n]*)/gm)]
@@ -38,7 +38,32 @@ const types = {
   bad: { text: 'src/a.js(1,2): error TS2339: Property \'x\' does not exist on type \'{}\'.\n' },
 };
 
-const checks = [...CHECKS, types].filter((c) => !only || only.includes(c.name));
+// T1, strict: the model and the operations (tsconfig.strict.json) under strict TypeScript. Errors that
+// files outside src/core/ and src/ops/ get from being imported are left to the types check. Keys are a
+// file and an error code, so fixing one kind of error cannot pay for adding another.
+const typesStrict = {
+  name: 'types-strict',
+  criteria: 'T1',
+  input: () => {
+    const tsc = join(root, 'node_modules', '.bin', 'tsc');
+    if (!existsSync(tsc)) return { missing: true, text: '' };
+    // cwd is the root so tsc prints root-relative paths the scan can anchor on; run from anywhere else
+    // and the anchor would match nothing and pass.
+    try { return { text: execFileSync(tsc, ['-p', join(root, 'tsconfig.strict.json')], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }) }; }
+    catch (e) {
+      const text = String(e.stdout ?? '');
+      // tsc failed but printed no error we can read (a bad config, a crash): fail rather than pass.
+      if (!/: error TS\d+:/.test(text)) return { text: `src/core/(tsc)(1,1): error TS0: tsc exited ${e.status ?? '?'} with no readable errors: ${String(e.stderr || text).split('\n')[0]}\n` };
+      return { text };
+    }
+  },
+  scan: ({ text }) => [...text.matchAll(/^(src\/(?:core|ops)\/\S+?)\(\d+,\d+\): error (TS\d+): ([^\n]*)/gm)]
+    .map((m) => ({ key: `${m[1]} ${m[2]}`, message: `${m[1]}: ${m[2]} ${m[3]} (strict; tsconfig.strict.json)` })),
+  bad: { text: "src/core/a.js(1,2): error TS7006: Parameter 'a' implicitly has an 'any' type.\nsrc/ui/b.js(1,2): error TS7006: Parameter 'b' implicitly has an 'any' type.\n" },
+  expect: ['src/core/a.js TS7006'],
+};
+
+const checks = [...CHECKS, types, typesStrict].filter((c) => !only || only.includes(c.name));
 
 function count(violations) {
   const m = {};

@@ -48,7 +48,7 @@ export function register(registry) {
       const { path, seg } = mustSegment(layer, segment, ctx);
       if (seg.type !== 'cubic') ctx.fail(`segment ${segment} is a ${seg.type}; only curves have interior extrema`);
       const c = segmentCubic(path, seg);
-      const ts = (axis === 'any' ? [...cubicExtrema(c, 'x'), ...cubicExtrema(c, 'y')] : cubicExtrema(c, axis)).sort((a, b) => a - b);
+      const ts = (axis === 'any' ? [...cubicExtrema(c, 'x'), ...cubicExtrema(c, 'y')] : cubicExtrema(c, /** @type {'x' | 'y'} */ (axis))).sort((a, b) => a - b);
       if (!ts.length) {
         ctx.warn('noExtremum', `segment ${segment} has no extremum inside it`, [segment]);
         return { created: [] };

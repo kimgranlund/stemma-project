@@ -32,6 +32,7 @@ The model and the machinery every other folder builds on: plain-data font model,
 | `stroke.js` | Stroke expansion: a skeleton (an open or closed path of lines and cubics) expanded to an outline of a given width, with caps and joins. |
 | `svgpath.js` | Model -> SVG path data. |
 | `text.js` | Text to glyphs, for the Line and Proof scenes (docs/design/screen-layout.md). |
+| `types.js` | The model's shapes, typed once (rule T2). |
 | `unicode.js` | Unicode helpers for creating glyphs: a character's glyph name, category and case. |
 | `variation.js` | Interpolation between masters at normalised locations: a port of fontTools' varLib.models (fontTools 4.69.1, MIT License, checked 11 December 2026): supportScalar, VariationModel … |
 
