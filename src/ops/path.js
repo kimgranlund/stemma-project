@@ -1,5 +1,5 @@
-// path namespace: breakAt, connectEnds, closePath, setStartNode, reversePath,
-// correctDirection, addExtremes, tidy, addPath, deletePath, transform
+// path namespace: openPathAtNode, connectEnds, closePath, setStartNode, reversePath,
+// correctDirection, addExtremes, tidyPaths, addPath, deletePath, transformPoints
 
 import { S } from '../core/schema.js';
 import {

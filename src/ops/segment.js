@@ -1,4 +1,4 @@
-// segment namespace: lineToCurve, curveToLine, reshapeSegment, split
+// segment namespace: lineToCurve, curveToLine, reshapeSegment, splitPath
 
 import { S } from '../core/schema.js';
 import { segmentCubic, findPoint, newId } from '../core/model.js';
