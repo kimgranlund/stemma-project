@@ -16,7 +16,8 @@
 
 import { textToGlyphs, textCharacters } from '../core/text.js';
 import { loadOpentype } from './compile.js';
-import { resolveExportTarget } from './sources.js';
+import { resolveExportTarget, skipExportGlyphs } from './sources.js';
+import { swapLayers } from './derive.js';
 
 /** The parts of a font binary a sample comparison reads. `opentype` is the vendored module. */
 function readBinary(opentype, bytes) {
@@ -128,7 +129,9 @@ export async function compareSample({ font, tree = null, srcDir = '', target, te
   const opentype = await loadOpentype();
   let bin;
   try { bin = readBinary(opentype, bytes); } catch (err) { throw new Error(`compare: these bytes are not a font Stemma can read (${err.message})`); }
-  const resolved = resolveExportTarget(font, target, { tree, srcDir });
+  let resolved = resolveExportTarget(font, target.kind === 'derived' ? target.source : target, { tree, srcDir });
+  // A derived italic's advances are its upright's after the swaps; the slant keeps every width.
+  if (target.kind === 'derived') resolved = { ...resolved, layers: swapLayers(font, resolved.layers, target.recipe.swaps, { skip: skipExportGlyphs(font), styleName: target.styleName }) };
   const result = compareRuns(sourceRuns(font, resolved, text), binaryRuns(bin, text, font), { active });
   return { target: { id: target.id, kind: target.kind, styleName: target.styleName }, binary: { names: bin.names, italicAngle: bin.italicAngle, glyphs: bin.glyphCount }, ...result };
 }

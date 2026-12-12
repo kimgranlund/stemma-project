@@ -1,7 +1,7 @@
 ---
 name: make-skill
 description: Write, change or delete a project skill, from what was just done or from a description; it is saved only when the designer accepts the proposal.
-tags: [skill]
+tags: [model:skill]
 triggers: ["make a skill", "create a skill", "save this as a skill", "turn this into a skill", "change the skill", "delete the skill"]
 tools: [writeSkill, find, inspect]
 ---
@@ -27,7 +27,7 @@ you write is active until they click Save skill.
      the result. You may run `find` to make sure a selector you name matches what you mean, and say the count.
    - Steps that edit name the operations; list them under `ops` so `edit` is held to them.
 4. Fill in the frontmatter: a lower-case `name`, a one-sentence `description` of what it does and when to use it,
-   `tags` that are vocabulary concept ids (look each word up with `describe`; never invent an id; if a word is not
+   `tags` that are vocabulary concept ids such as `treatment:ink-trap` (look each word up with `describe` and use its `uid`; never invent an id; if a word is not
    in the vocabulary, leave it out and tell the designer), a few `triggers` in the designer's words, and `tools`:
    only the tools the steps call.
 5. Call `writeSkill` with action `check` and the whole text. Fix every problem it names and check again.

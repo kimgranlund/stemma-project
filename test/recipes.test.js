@@ -7,6 +7,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { setup } from './support/files.js';
 import { componentPaths } from '../src/core/model.js';
+import { liveGlyphs } from '../src/core/bindings.js';
 
 const L = 'm-light', B = 'm-bold';
 const comps = (s, g, mid = L) => s.font.glyphs[g].layers[mid].components.map((c) => [c.base, c.transform[4], c.transform[5]]);
@@ -146,4 +147,29 @@ test('binding modes and resolved offsets survive save and reopen; a rejected bui
   const p = e.session.tools.recipes(RECIPES, { build: true, propose: true });
   e.session.tools.commit(p.proposal, { reject: true });
   assert.equal(e.session.font, font);
+});
+
+test('the follows-anchor flag is cached per font and carried across edits, so it drops when the last live placement goes', () => {
+  const { session: s } = fixture();
+  assert.equal(liveGlyphs(s.font).size, 0);
+  s.tools.recipes(RECIPES, { build: true });
+  assert.deepEqual([...liveGlyphs(s.font)].sort(), ['Udieresis', 'Udieresisacute']);
+  assert.equal(liveGlyphs(s.font), liveGlyphs(s.font), 'the same set for the same font');
+  const ids = s.font.glyphs.Udieresis.layers[L].components.map((c) => c.id);
+  s.tools.edit(ids.map((id) => ({ op: 'setComponentBinding', glyph: 'Udieresis', args: { id, mode: 'manual' } })), { why: 'Freeze' });
+  assert.deepEqual([...liveGlyphs(s.font)], ['Udieresisacute']);
+  s.tools.edit([{ op: 'deleteGlyph', args: { name: 'Udieresisacute' } }], { why: 'Drop' });
+  assert.equal(liveGlyphs(s.font).size, 0);
+  // With nothing live, a moved anchor changes only its own glyph.
+  const before = s.font.glyphs.Udieresis;
+  s.tools.edit([{ op: 'moveAnchor', glyph: 'U', master: 'Light', args: { id: anchorId(s, 'U', 'top'), dx: 20, dy: 0 } }], { why: 'Top right' });
+  assert.equal(s.font.glyphs.Udieresis, before);
+});
+
+test('two lines that build the same glyph are both blocked, and a build builds only the rest', () => {
+  const { session: s } = fixture();
+  const r = s.tools.recipes(['U+dieresiscomb=Q', 'U+acutecomb=Q', 'U+dieresiscomb=Udieresis'], { build: true });
+  assert.deepEqual(r.recipes.map((p) => p.status), ['duplicate', 'duplicate', 'ready']);
+  assert.deepEqual(r.built, ['Udieresis']);
+  assert.equal(s.font.glyphs.Q, undefined);
 });

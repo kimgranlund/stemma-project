@@ -5,7 +5,7 @@
   "kind": "taxonomy",
   "concepts": [
     {
-      "id": "cornerTreatment",
+      "id": "treatment:corner-treatment", "code": "cornerTreatment",
       "prefLabel": "corner treatment",
       "definition": "A treatment applied at a corner.",
       "appliesTo": [
@@ -13,7 +13,7 @@
       ]
     },
     {
-      "id": "inkTrap",
+      "id": "treatment:ink-trap", "code": "inkTrap",
       "prefLabel": "ink trap",
       "altLabel": [
         "ink-bleed well",
@@ -21,11 +21,11 @@
         "light trap"
       ],
       "broader": [
-        "cornerTreatment"
+        "treatment:corner-treatment"
       ],
       "definition": "A notch cut into an inside corner so ink spread or light bleed does not fill it.",
       "related": [
-        "junction"
+        "anatomy:junction"
       ],
       "excludes": "counter",
       "scopeNote": "Applies to concave corners only, usually at a junction.",
@@ -52,7 +52,7 @@
       }
     },
     {
-      "id": "roundCorner",
+      "id": "treatment:round-corner", "code": "roundCorner",
       "prefLabel": "round corner",
       "altLabel": [
         "fillet",
@@ -60,7 +60,7 @@
         "rounding"
       ],
       "broader": [
-        "cornerTreatment"
+        "treatment:corner-treatment"
       ],
       "definition": "Replaces a corner with an arc.",
       "appliesTo": [
@@ -74,14 +74,14 @@
       }
     },
     {
-      "id": "chamfer",
+      "id": "treatment:chamfer", "code": "chamfer",
       "prefLabel": "chamfer",
       "altLabel": [
         "bevel",
         "cut corner"
       ],
       "broader": [
-        "cornerTreatment"
+        "treatment:corner-treatment"
       ],
       "definition": "Replaces a corner with a straight cut.",
       "appliesTo": [
@@ -89,7 +89,7 @@
       ]
     },
     {
-      "id": "cornerComponent",
+      "id": "treatment:corner-component", "code": "cornerComponent",
       "prefLabel": "corner component",
       "altLabel": [
         "corner part",
@@ -97,7 +97,7 @@
         "shared profile"
       ],
       "broader": [
-        "cornerTreatment"
+        "treatment:corner-treatment"
       ],
       "definition": "A designer-drawn open path, kept in its own glyph (Glyphs names it _corner.), fitted live to a corner. Each placement keeps its own scale, and editing the profile redraws every corner that uses it.",
       "excludes": "corner and corner node",
@@ -128,7 +128,7 @@
       }
     },
     {
-      "id": "endingTreatment",
+      "id": "treatment:ending-treatment", "code": "endingTreatment",
       "prefLabel": "ending treatment",
       "definition": "A treatment applied at a stroke ending.",
       "appliesTo": [
@@ -136,7 +136,7 @@
       ]
     },
     {
-      "id": "serif",
+      "id": "treatment:serif", "code": "serif",
       "prefLabel": "add serif",
       "altLabel": [
         "serif treatment",
@@ -144,7 +144,7 @@
         "bracketed serif"
       ],
       "broader": [
-        "endingTreatment"
+        "treatment:ending-treatment"
       ],
       "definition": "A slab or bracketed serif added at a square stroke ending, live like an ink trap.",
       "excludes": "serif as an anatomy part",
@@ -178,13 +178,13 @@
       }
     },
     {
-      "id": "capComponent",
+      "id": "treatment:cap-component", "code": "capComponent",
       "prefLabel": "cap component",
       "altLabel": [
         "cap part"
       ],
       "broader": [
-        "endingTreatment"
+        "treatment:ending-treatment"
       ],
       "definition": "A Glyphs _cap. part on an open-path end.",
       "appliesTo": [
@@ -192,7 +192,7 @@
       ]
     },
     {
-      "id": "contourTreatment",
+      "id": "treatment:contour-treatment", "code": "contourTreatment",
       "prefLabel": "contour treatment",
       "definition": "A treatment applied to whole contours.",
       "appliesTo": [
@@ -200,7 +200,7 @@
       ]
     },
     {
-      "id": "offset",
+      "id": "treatment:offset", "code": "offset",
       "prefLabel": "offset",
       "altLabel": [
         "expand",
@@ -209,7 +209,7 @@
         "make bolder"
       ],
       "broader": [
-        "contourTreatment"
+        "treatment:contour-treatment"
       ],
       "definition": "Moves a contour outward or inward.",
       "appliesTo": [
@@ -217,10 +217,10 @@
       ]
     },
     {
-      "id": "roughen",
+      "id": "treatment:roughen", "code": "roughen",
       "prefLabel": "roughen",
       "broader": [
-        "contourTreatment"
+        "treatment:contour-treatment"
       ],
       "definition": "Adds irregularity to a contour.",
       "appliesTo": [
@@ -228,10 +228,10 @@
       ]
     },
     {
-      "id": "simplify",
+      "id": "treatment:simplify", "code": "simplify",
       "prefLabel": "simplify",
       "broader": [
-        "contourTreatment"
+        "treatment:contour-treatment"
       ],
       "definition": "Refits a contour with fewer nodes.",
       "appliesTo": [

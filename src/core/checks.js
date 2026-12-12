@@ -107,7 +107,7 @@ export function checkExtremes(layer) {
 }
 
 /** All single-layer checks. */
-export function checkLayer(layer) {
+function checkLayer(layer) {
   return [
     ...checkDirection(layer),
     ...checkOpenPaths(layer),

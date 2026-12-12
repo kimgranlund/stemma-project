@@ -1,7 +1,7 @@
 ---
 name: ink-traps
 description: Add ink traps to the sharp inside corners of a glyph, live, so the joins stay open at small sizes.
-tags: [inkTrap, concaveCorner, crotch]
+tags: [treatment:ink-trap, geometric-detail:concave-corner, anatomy:crotch]
 triggers: ["ink trap", "ink-bleed well", "fills in at small sizes", "open up the joins"]
 tools: [context, find, inspect, apply, check]
 ---

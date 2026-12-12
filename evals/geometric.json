@@ -1501,6 +1501,25 @@
    ]
   },
   {
+   "id": "check-whole-font",
+   "category": "check",
+   "request": "Draw a square in the o's Light master only, then check the whole font.",
+   "calls": [
+    "edit [{\"op\":\"addPath\",\"glyph\":\"o\",\"master\":\"Light\",\"args\":{\"points\":[[200,200],[300,200],[300,300],[200,300]]}}]",
+    "check all"
+   ],
+   "expect": [
+    {
+     "result": "warnings.0.glyph",
+     "equals": "o"
+    },
+    {
+     "result": "warnings.0.code",
+     "matches": "incompatible"
+    }
+   ]
+  },
+  {
    "id": "check-outside-zone",
    "category": "check",
    "request": "Give Light a 4-unit overshoot zone at the x-height, then check the n.",
@@ -2818,6 +2837,42 @@
     },
     {
      "compatible": true
+    }
+   ]
+  },
+  {
+   "id": "component-uses-nested",
+   "category": "component",
+   "request": "Which glyphs change if I change the o?",
+   "calls": [
+    "edit [{\"op\":\"createGlyph\",\"args\":{\"name\":\"o.copy\"}},{\"op\":\"addComponent\",\"args\":{\"base\":\"o\",\"useWidth\":true}}] -- o by reference",
+    "edit [{\"op\":\"createGlyph\",\"args\":{\"name\":\"oo\"}},{\"op\":\"addComponent\",\"args\":{\"base\":\"o.copy\",\"x\":40}},{\"op\":\"addComponent\",\"args\":{\"base\":\"o\",\"x\":560}}] -- Two o",
+    "uses o"
+   ],
+   "expect": [
+    {
+     "result": "hosts",
+     "equals": 2
+    },
+    {
+     "result": "occurrences",
+     "equals": {
+      "direct": 2,
+      "indirect": 1,
+      "total": 3
+     }
+    },
+    {
+     "result": "complete",
+     "equals": true
+    },
+    {
+     "result": "uses.1.transform.4",
+     "equals": 40
+    },
+    {
+     "result": "uses.2.transform.4",
+     "equals": 560
     }
    ]
   },
@@ -4564,6 +4619,216 @@
     {
      "path": "n/Bold/p1",
      "direction": "counterclockwise"
+    }
+   ]
+  },
+  {
+   "id": "variation-landmarks-repair-one-master",
+   "category": "variation",
+   "request": "The Bold o starts at another node than the Light o. Find the node that pairs with Light's start and make it Bold's start, in Bold only.",
+   "calls": [
+    "edit [{\"op\":\"setStartNode\",\"args\":{\"id\":\"n8\"},\"glyph\":\"o\",\"master\":\"Bold\",\"scope\":\"this\"}] -- Start the Bold o elsewhere (setup)",
+    "accept",
+    "landmarks o",
+    "edit [{\"op\":\"setStartNode\",\"args\":{\"id\":\"n2\"},\"glyph\":\"o\",\"master\":\"Bold\",\"scope\":\"this\"}] -- Repair the start of o's p1 in Bold",
+    "accept",
+    "landmarks o"
+   ],
+   "expect": [
+    {
+     "path": "o/Bold/p1",
+     "startsAt": "n2"
+    },
+    {
+     "path": "o/Light/p1",
+     "startsAt": "n2"
+    },
+    {
+     "result": "count",
+     "equals": 0
+    }
+   ]
+  },
+  {
+   "id": "draw-continue-open-path",
+   "category": "drawing",
+   "request": "Continue the open stroke in D from its end and close it back onto its start, as the Pen does when you click an end node.",
+   "calls": [
+    "edit createGlyph name=D -- New glyph",
+    "edit [{\"op\":\"addPath\",\"glyph\":\"D\",\"args\":{\"points\":[[0,0],[300,0]],\"closed\":false}}] -- Draw",
+    "edit [{\"op\":\"addPathPoints\",\"glyph\":\"D\",\"args\":{\"id\":\"n3\",\"points\":[[300,500],[0,500]],\"closed\":true}}] -- Continue the path"
+   ],
+   "expect": [
+    {
+     "path": "D/Light/p1",
+     "closed": true,
+     "direction": "counterclockwise"
+    },
+    {
+     "nodeCount": "D/Light",
+     "equals": 4
+    },
+    {
+     "nodeCount": "D/Bold",
+     "equals": 4
+    },
+    {
+     "ink": "D/Light",
+     "y": 250,
+     "widths": [
+      300
+     ]
+    },
+    {
+     "compatible": true
+    }
+   ]
+  },
+  {
+   "id": "draw-split-corner-keeps-ink",
+   "category": "drawing",
+   "request": "Separate the inside corner of the L so its stem and foot can move on their own, without changing the letter.",
+   "calls": [
+    "edit createGlyph name=L -- New glyph",
+    "edit [{\"op\":\"addPath\",\"glyph\":\"L\",\"args\":{\"points\":[[0,0],[300,0],[300,100],[100,100],[100,500],[0,500]],\"closed\":true}}] -- Draw",
+    "edit [{\"op\":\"splitCorner\",\"glyph\":\"L\",\"args\":{\"id\":\"n5\",\"distance\":20}}] -- Separate the inside corner"
+   ],
+   "expect": [
+    {
+     "path": "L/Light/p1",
+     "closed": true
+    },
+    {
+     "nodeCount": "L/Light",
+     "equals": 7
+    },
+    {
+     "nodeCount": "L/Bold",
+     "equals": 7
+    },
+    {
+     "ink": "L/Light",
+     "y": 50,
+     "widths": [
+      300
+     ]
+    },
+    {
+     "ink": "L/Light",
+     "y": 105,
+     "widths": [
+      100
+     ]
+    },
+    {
+     "ink": "L/Light",
+     "x": 105,
+     "widths": [
+      100
+     ]
+    },
+    {
+     "ink": "L/Light",
+     "x": 50,
+     "widths": [
+      500
+     ]
+    },
+    {
+     "compatible": true
+    }
+   ]
+  },
+  {
+   "id": "draw-join-corner-after-move",
+   "category": "drawing",
+   "request": "Separate the L's inside corner, move the stem 20 units right, then join the corner again.",
+   "calls": [
+    "edit createGlyph name=L -- New glyph",
+    "edit [{\"op\":\"addPath\",\"glyph\":\"L\",\"args\":{\"points\":[[0,0],[300,0],[300,100],[100,100],[100,500],[0,500]],\"closed\":true}}] -- Draw",
+    "edit [{\"op\":\"splitCorner\",\"glyph\":\"L\",\"args\":{\"id\":\"n5\",\"distance\":20}}] -- Separate the inside corner",
+    "edit [{\"op\":\"moveNodes\",\"glyph\":\"L\",\"args\":{\"ids\":[\"n8\",\"n6\"],\"dx\":20,\"dy\":0},\"allMasters\":true}] -- Move the stem",
+    "edit [{\"op\":\"joinCorner\",\"glyph\":\"L\",\"args\":{\"ids\":[\"n5\",\"n8\"]}}] -- Join the corner"
+   ],
+   "expect": [
+    {
+     "nodeCount": "L/Light",
+     "equals": 6
+    },
+    {
+     "ink": "L/Light",
+     "y": 300,
+     "widths": [
+      120
+     ]
+    },
+    {
+     "ink": "L/Light",
+     "y": 50,
+     "widths": [
+      300
+     ]
+    },
+    {
+     "compatible": true
+    }
+   ]
+  },
+  {
+   "id": "draw-split-corner-refuses-convex",
+   "category": "drawing",
+   "request": "Separate the outside corner at the L's toe.",
+   "calls": [
+    "edit createGlyph name=L -- New glyph",
+    "edit [{\"op\":\"addPath\",\"glyph\":\"L\",\"args\":{\"points\":[[0,0],[300,0],[300,100],[100,100],[100,500],[0,500]],\"closed\":true}}] -- Draw",
+    "edit [{\"op\":\"splitCorner\",\"glyph\":\"L\",\"args\":{\"id\":\"n3\",\"distance\":20}}] -- Separate"
+   ],
+   "expect": [
+    {
+     "error": "inside \\(concave\\)"
+    }
+   ]
+  },
+  {
+   "id": "draw-union-selected-only",
+   "category": "drawing",
+   "request": "In the H built from three rectangles, join only the bar and the right stem; keep the left stem a separate path.",
+   "calls": [
+    "edit createGlyph name=H width=450 -- New glyph",
+    "edit [{\"op\":\"addPath\",\"glyph\":\"H\",\"args\":{\"points\":[[0,0],[160,0],[160,700],[0,700]]}},{\"op\":\"addPath\",\"glyph\":\"H\",\"args\":{\"points\":[[290,0],[450,0],[450,700],[290,700]]}},{\"op\":\"addPath\",\"glyph\":\"H\",\"args\":{\"points\":[[70,250],[370,250],[370,400],[70,400]]}}] -- Three rectangles",
+    "edit [{\"op\":\"removeOverlap\",\"glyph\":\"H\",\"args\":{\"paths\":[\"p6\",\"p11\"]}}] -- Join the bar and right stem",
+    "accept $p3"
+   ],
+   "expect": [
+    {
+     "pathCount": "H/Light",
+     "equals": 2
+    },
+    {
+     "pathCount": "H/Bold",
+     "equals": 2
+    },
+    {
+     "path": "H/Light/p1",
+     "closed": true
+    },
+    {
+     "ink": "H/Light",
+     "y": 120,
+     "widths": [
+      160,
+      160
+     ]
+    },
+    {
+     "ink": "H/Light",
+     "y": 300,
+     "widths": [
+      450
+     ]
+    },
+    {
+     "compatible": true
     }
    ]
   }

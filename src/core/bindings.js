@@ -111,8 +111,37 @@ export function resolveBindings(font, names) {
   return { font: current, changed, problems };
 }
 
-/** Whether any placement in the font is bound live, so an edit needs a resolve pass at all. */
-export function hasLiveBindings(font) {
-  for (const g of Object.values(font.glyphs)) for (const l of Object.values(g.layers)) for (const c of l.components ?? []) if (c.bind?.mode === 'live') return true;
-  return false;
+// The follows-anchor flag, cached. Fonts are immutable and an edit shares every
+// glyph it did not touch, so whether a glyph has a live placement is kept per
+// glyph object, and the set of such glyphs per glyphs object, carried forward
+// from the font before the edit by looking only at what the edit touched.
+const glyphFlag = new WeakMap(); // glyph -> boolean
+const fontSets = new WeakMap(); // font.glyphs -> Set of glyph names
+
+function glyphFollows(g) {
+  let v = glyphFlag.get(g);
+  if (v === undefined) {
+    v = Object.values(g.layers).some((l) => l.components?.some((c) => c.bind?.mode === 'live'));
+    glyphFlag.set(g, v);
+  }
+  return v;
+}
+
+/**
+ * The names of the glyphs that have a placement bound live. Pass the font before
+ * an edit and the names the edit touched to carry its set forward instead of
+ * walking every glyph.
+ */
+export function liveGlyphs(font, prev, touched) {
+  let set = fontSets.get(font.glyphs);
+  if (set) return set;
+  const from = prev && touched && fontSets.get(prev.glyphs);
+  if (from) {
+    set = new Set([...from].filter((n) => font.glyphs[n]));
+    for (const n of touched) if (font.glyphs[n] && glyphFollows(font.glyphs[n])) set.add(n); else set.delete(n);
+  } else {
+    set = new Set(Object.keys(font.glyphs).filter((n) => glyphFollows(font.glyphs[n])));
+  }
+  fontSets.set(font.glyphs, set);
+  return set;
 }

@@ -259,6 +259,7 @@ test('the CLI spells master and instance edits; layer steps can name a master ad
 
 // ---------------------------------------------------------------- overshoot zones (#78)
 import { zoneHits, checkZones } from '../src/core/checks.js';
+import { createSampleFont } from '../src/data/sampleFont.js';
 
 const zoneLayer = (ys) => ({ paths: [{ id: 'p1', points: ys.map((y, i) => ({ id: `n${i + 1}`, kind: 'node', x: i * 10, y })).concat([{ id: 'h9', kind: 'offcurve', x: 0, y: 717 }]) }] });
 
@@ -288,4 +289,11 @@ test('zones: between two close zones a node belongs to the one it is in, and che
   assert.deepEqual(by[733], ['ascender', 'outside']);
   assert.deepEqual(by[8], ['baseline', 'outside'], 'the pane lists a node on the other side of the line');
   assert.deepEqual(checkZones(zoneLayer([8, 733]), master).map((w) => w.ids[0]), ['n2'], 'check leaves the other side of the line to the pane');
+});
+
+test('zones: check on named glyphs or the whole font reports overshoots too', async () => {
+  const s = createSession({ font: createSampleFont() });
+  await runCommand(s, 'edit setMaster master=Light zones.xHeight=4 -- zone');
+  const r = await s.tools.check('n');
+  assert.deepEqual(r.warnings.filter((w) => w.code === 'outsideZone').map((w) => [w.glyph, w.master]), [['n', 'Light']]);
 });
