@@ -5,7 +5,7 @@
 export const COMMANDS = [
   'status', 'context', 'metrics', 'uses', 'kerning', 'spacing', 'interpolate', 'landmarks', 'find', 'select', 'inspect', 'measure', 'anatomy', 'edit', 'propose', 'masters',
   'accept', 'commit', 'reject', 'undo', 'redo', 'history', 'check', 'render', 'help', 'describe', 'define',
-  'apply', 'draw', 'project', 'save', 'projects', 'open', 'checkpoint', 'checkpoints', 'restore', 'export', 'words',
+  'apply', 'draw', 'project', 'save', 'projects', 'open', 'new', 'checkpoint', 'checkpoints', 'restore', 'export', 'words',
   'skill', 'skills', 'writeSkill', 'scene', 'gap', 'ask', 'answer', 'cuts', 'tune', 'recipes', 'sample', 'derive',
 ];
 
