@@ -6,15 +6,16 @@ Stemma is an agentic type design editor that runs in the web browser. This is th
 
 ## Run it
 
-No build step and no dependencies. You need Node 22 or later.
+No build step and no runtime dependencies. You need Node 22 or later; `npm install` adds the one devDependency, TypeScript, which only checks types (Kim approved it on 12 December 2026).
 
 ```sh
 npm start          # http://localhost:5173, with the chat live if ANTHROPIC_API_KEY is set
 npm start -- --replay gateway/replay   # the chat replays the recorded live run: no key, no network
 node scripts/chat-run.mjs "request" ...   # chat requests headlessly through the gateway; prints every tool call
-npm test           # 518 unit tests (node:test)
-npm run validate   # vocabulary and skill checks
-npm run eval       # 145 geometric eval cases (evals/geometric.json)
+npm test           # unit tests (node:test)
+npm run validate   # vocabulary, skills, lint checks and types (scripts/lint/); only violations newer than scripts/lint/baseline.json fail
+npm run lint -- --selftest   # each lint check must flag its negative control
+npm run eval       # geometric eval cases (evals/geometric.json)
 node evals/agent-run.mjs --reference   # the agent request set: every case solvable, none vacuous (no key)
 npm run eval:agent -- --effort medium  # score the live agent on 58 plain-language requests (needs a key)
 npm run eval:agent -- --cases evals/agent-hard.json  # 12 multi-step requests, built to separate effort levels
@@ -225,6 +226,10 @@ A preview is the same app with no gateway and no key: the chat replays the recor
 - **Geometry.** `test/geometry-parity.test.js` checks `src/core/geometry.js` against `geom.py` function by function, with the tolerance and the deliberate differences written in the test. Contour area is now exact (Green's theorem on the curves, not a flattened polygon), a closed path with no area has no direction (`zeroArea` in check), and containment casts a ray against the curves from a point inside the longest segment.
 - **Anatomy.** `anatomy n` (CLI) or the `anatomy` model tool returns the counters and stems of a glyph in every master, with stem widths and their sides as node addresses. The detectors are ports of the prototype's, matched to its outputs: they find straight stems (vertical, horizontal with `--horizontal`, diagonal) and closed counters, not curved stems, and they read overlapping strokes as drawn.
 - **Counter side and outer side.** Every segment faces either a counter, open (n, u, v, c) or closed (o), or the space around the letter. `anatomy` lists them as `counterSide` and `outerSide`, `inspect` shows `faces` on a segment, and selectors take `segment[faces=counter]`, `[counter side]` and `[outer side]`. It is read from the glyph's white space (`src/measure/whitespace.js`): a white area with ink on at least three of its four sides, and big enough not to be a notch, is a counter. So "the counter side of the n's arch" is the curve under it, never the outer curve. On a segment, `[counter]` alone is refused with a hint, since it would mean the contour's role.
+
+## Code checks
+
+`npm run validate` runs 15 checks from the [code rubric](https://claude.ai/artifact/776jwKuDJ5cdP2HFfRPsxG) (`scripts/lint/checks.mjs`): layering between folders, op and argument names, structural ops in every master, inverse ops, model tools with a CLI command of the same name, one meaning per exported name, copied functions, unused exports, runtime dependencies, silent catches, points read by index, direct geometry writes outside the ops, UFO words in Glyphs labels, and TypeScript over `src/` with `checkJs` (`tsconfig.json`, no emit). Each check flags an inline negative control under `--selftest`. `scripts/lint/baseline.json` lists the violations main had when the checks were added; only new ones fail, and each cleanup slice shrinks the list (`npm run lint -- --update-baseline` after fixing some). File and function size have no check: Kim chose review by judgement (12 December 2026).
 
 ## Design docs
 
