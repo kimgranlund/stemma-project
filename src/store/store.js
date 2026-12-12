@@ -16,12 +16,12 @@ import { loadProject, saveProject, exportTree, findProjectRoot, findSources, ens
 import { zipTree, unzipTree } from './zip.js';
 import { join, dirname, basename, hashBytes, toText, safeName } from '../formats/filePaths.js';
 import { ulid } from '../core/ids.js';
-import { glyphsDataToUFO } from './glyphsApp/toUFO.js';
+import { readGlyphsData } from './glyphsApp/readGlyphs.js';
 import { drawOutSmart } from '../core/smart.js';
 import { writeGlif } from './glif.js';
-import { fontToGlyphs } from './glyphsApp/toGlyphs.js';
+import { writeGlyphs } from './glyphsApp/writeGlyphs.js';
 import { findPackage, readPackage, writePackage } from './glyphsApp/package.js';
-import { parse as parseGlyphs } from './glyphsApp/openstep.js';
+import { parseOpenStep } from './glyphsApp/openstep.js';
 import { compileFonts } from '../export/compile.js';
 import { compileVariable } from '../export/variable.js';
 import { compareSample } from '../export/proof.js';
@@ -146,7 +146,7 @@ export function createProjectStore(rootFS, { deferCopy = false, locks = globalTh
 
   /** Parsed .glyphs data (a file, or a package put together) -> a new project, with what was not imported in the report. */
   async function importGlyphsData(doc, fileName) {
-    const { tree, report, formatVersion } = glyphsDataToUFO(doc, { fileName });
+    const { tree, report, formatVersion } = readGlyphsData(doc, { fileName });
     const r = await importTree(new Map([...tree].map(([p, t]) => [join('sources', p), t])));
     const skipped = Object.entries(report.notImported);
     if (skipped.length) r.report.problems.push({ file: fileName, problem: `not imported from Glyphs: ${skipped.map(([k, n]) => `${k}${n > 1 ? ` (${n})` : ''}`).join(', ')}`, fix: 'Keep the Glyphs file for these; Stemma does not read them yet.' });
@@ -371,14 +371,14 @@ export function createProjectStore(rootFS, { deferCopy = false, locks = globalTh
      * like a UFO folder. A .glyphspackage comes in through importFiles or importZip.
      */
     async importGlyphs({ bytes, fileName = 'Font.glyphs' }) {
-      return importGlyphsData(parseGlyphs(toText(bytes)), fileName);
+      return importGlyphsData(parseOpenStep(toText(bytes)), fileName);
     },
 
     /**
      * A file to hand to the person, built from the saved project:
      *   zip     the .stemma folder as a .stemma.zip (cache/ left out)
      *   ufo     the designspace and its UFOs only, as Family-ufo.zip, for fontmake and other UFO tools
-     *   glyphs         a Glyphs 3 .glyphs file (src/store/glyphsApp/toGlyphs.js)
+     *   glyphs         a Glyphs 3 .glyphs file (src/store/glyphsApp/writeGlyphs.js)
      *   glyphspackage  the same as a Glyphs 3 package folder, Name.glyphspackage, in a zip
      * Returns { bytes, fileName, files }.
      * @param {{ projectId: string, format?: string, options?: { only?: string, masters?: boolean, keepOverlaps?: boolean, omitSkipped?: boolean } }} req
@@ -412,7 +412,7 @@ export function createProjectStore(rootFS, { deferCopy = false, locks = globalTh
       }
       if (format === 'glyphs' || format === 'glyphspackage') {
         const { font } = await loadProject(saved);
-        const { text, doc, notes } = fontToGlyphs(font, tree, srcDir, { omitSkipped: !!options.omitSkipped, label: `export ${format}` });
+        const { text, doc, notes } = writeGlyphs(font, tree, srcDir, { omitSkipped: !!options.omitSkipped, label: `export ${format}` });
         if (format === 'glyphs') return { bytes: new TextEncoder().encode(text), fileName: `${name}.glyphs`, files: null, notes };
         const out = new Map([...writePackage(doc)].map(([p, t]) => [join(`${name}.glyphspackage`, p), t]));
         return { bytes: await zipTree(out), fileName: `${name}.glyphspackage.zip`, files: out.size, notes };

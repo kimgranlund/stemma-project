@@ -29,7 +29,7 @@
 // not imported. Glyphs 2 files come in through glyphs2.js and
 // .glyphspackage folders through package.js, both as Glyphs 3-shaped data.
 
-import { parse } from './openstep.js';
+import { parseOpenStep } from './openstep.js';
 import { designspaceAxes, designspaceInstances } from './axes.js';
 import { preflightBrackets, bracketGlyphs, expandKerning, BRACKET_LAYER_KEY } from './brackets.js';
 import { isGlyphs2, upgradeGlyphs2, numberOr } from './glyphs2.js';
@@ -51,12 +51,12 @@ const KNOWN_LAYER_KEYS = new Set(['layerId', 'associatedMasterId', 'width', 'sha
  * Convert .glyphs text (Glyphs 2 or 3). Returns { tree: Map(path -> text), designspace: path,
  * formatVersion: 2 | 3, report: { problems: [...], notImported: { what: count } } }.
  */
-export function glyphsToUFO(text, { fileName = 'Font.glyphs' } = {}) {
-  return glyphsDataToUFO(parse(text), { fileName });
+export function readGlyphs(text, { fileName = 'Font.glyphs' } = {}) {
+  return readGlyphsData(parseOpenStep(text), { fileName });
 }
 
 /** The same, from parsed data (a .glyphs file, or a .glyphspackage put together by package.js). */
-export function glyphsDataToUFO(doc, { fileName = 'Font.glyphs' } = {}) {
+export function readGlyphsData(doc, { fileName = 'Font.glyphs' } = {}) {
   if (!doc || typeof doc !== 'object' || !Array.isArray(doc.fontMaster) || !doc.fontMaster.length) throw new Error(`${fileName} is not a .glyphs file.`);
   const formatVersion = isGlyphs2(doc) ? 2 : Number(doc['.formatVersion']);
   if (formatVersion !== 2 && formatVersion !== 3) throw new Error(`${fileName} is in Glyphs file format ${doc['.formatVersion']}; Stemma reads formats 2 and 3.`);
@@ -168,7 +168,7 @@ export function glyphsDataToUFO(doc, { fileName = 'Font.glyphs' } = {}) {
   for (const b of bracketed) {
     if (!extraNames.includes(b.name)) extraNames.push(b.name);
     const lib = b.master === defaultMaster.id ? { ...glyphLibs.get(b.parent) } : {};
-    // Where the glyph came from, so a .glyphs export writes it back as a bracket layer (toGlyphs.js).
+    // Where the glyph came from, so a .glyphs export writes it back as a bracket layer (writeGlyphs.js).
     lib[BRACKET_LAYER_KEY] = { glyph: b.parent, ...(b.implicit || b.layer._synthesized ? { implicit: true } : { name: String(b.layer.name ?? ''), axisRules: (b.layer._rules ?? []).map(([lo, hi]) => ({ ...(lo != null ? { min: lo } : {}), ...(hi != null ? { max: hi } : {}) })) }) };
     glifs.get(b.master).set(b.name, layerGlif(b.name, [], b.layer, lib, skip, parts));
     if (skipExport.includes(b.parent)) { if (!skipExport.includes(b.name)) skipExport.push(b.name); nonExportBracket = true; }
@@ -331,7 +331,7 @@ function layerGlif(name, unicodes, layer, glyphLib, skip, parts = new Set()) {
  * point order, as the UFO reader would give them), so node types the smooth
  * flag cannot say go in com.stemma.nodeTypes: a smooth node with a line on
  * one side is a tangent node (Bezier spec, node types), and a node whose
- * user data says g2 is super-smooth (written by toGlyphs.js).
+ * user data says g2 is super-smooth (written by writeGlyphs.js).
  */
 function contour(path, ids) {
   const closed = String(path.closed) === '1';
