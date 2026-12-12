@@ -17,6 +17,20 @@ export function imageHash(ref) {
   return /^[0-9a-f]{64}$/.test(hex) ? hex : null;
 }
 
+/**
+ * A placement read from a file, checked: { image, x, y, height, opacity } with a valid reference,
+ * finite numbers, a positive height and an opacity from 0.05 to 1; null when it is anything else.
+ * Nothing from a file reaches the stage unchecked.
+ */
+export function checkedPlacement(v) {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
+  const hex = typeof v.image === 'string' && IMAGE_REF.test(v.image.toLowerCase()) ? v.image.toLowerCase() : null;
+  const num = (k) => (typeof v[k] === 'number' && Number.isFinite(v[k]) ? v[k] : null);
+  const [x, y, height, opacity] = ['x', 'y', 'height', 'opacity'].map(num);
+  if (!hex || x === null || y === null || !(height > 0) || opacity === null) return null;
+  return { image: hex, x, y, height, opacity: Math.min(1, Math.max(0.05, opacity)) };
+}
+
 /** Every layer of a glyph: its masters and its smart layers. */
 function layersOf(glyph) {
   return [...Object.values(glyph.layers ?? {}), ...Object.values(glyph.smartLayers ?? {}).flat()];

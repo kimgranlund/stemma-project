@@ -152,6 +152,8 @@ export function createFileService({ store, session, download = () => {}, now = (
       const font = { ...renamed, project: copy ? { dir: copy.root, manifest: copy.manifest } : null };
       const extra = { extraFiles: {}, removeFiles: [] };
       for (const fn of hooks.beforeSave) await fn(extra);
+      // Images not yet on disk go with the copy: those sent while this project was open, and those its layers trace over.
+      Object.assign(extra.extraFiles, attachments?.pending(backgroundImageHashes(font)) ?? {});
       const words = session.words;
       const r = await store.save({ font, history: [...pending.map((x) => x.line), { why: `Save as ${name}`, glyphs: [], masters: [], fields: ['familyName'], outcome: 'applied' }], sessionId: newSessionId(), now: now(), ...extra, ...(words ? { unknownWords: words.toJSON(), unknownWordsBase: words.base() } : {}) });
       const loaded = await store.load({ projectId: r.projectId });
@@ -286,6 +288,9 @@ export function createFileService({ store, session, download = () => {}, now = (
     if (live && format === 'ufo') notes.push(`${live} glyph${live === 1 ? ' has' : 's have'} live treatments; the UFOs keep the base outline and the treatment stack in com.stemma.treatments, so other tools do not draw them. Bake them first to export the treated outline.`);
     const smart = Object.values(font.glyphs).filter((g) => Object.values(g.layers).some((l) => l.components?.some((c) => isSmart(font.glyphs[c.base])))).length;
     if (smart && format === 'ufo') notes.push(`${smart} glyph${smart === 1 ? ' uses' : 's use'} smart components; the UFOs get them drawn out into outlines, while the project keeps them live.`);
+    const traced = Object.values(font.glyphs).filter((g) => Object.values(g.layers).some((l) => l.backgroundImage)).length;
+    if (traced && format === 'ufo') notes.push(`${traced} glyph${traced === 1 ? ' traces' : 's trace'} over an image; the UFOs keep its placement in com.stemma.backgroundImage, but not the image, which stays in the project's attachments folder.`);
+    if (traced && (format === 'glyphs' || format === 'glyphspackage')) notes.push(`${traced} glyph${traced === 1 ? ' traces' : 's trace'} over an image; the Glyphs export leaves the images behind.`);
     if (f.notes) notes.push(...f.notes(font));
     const out = { format, label: f.label, contents: f.summary, glyphs: Object.keys(font.glyphs).length, masters: font.masters.map((m) => m.name), notes };
     if (f.fonts) {
@@ -554,7 +559,7 @@ export function createFileService({ store, session, download = () => {}, now = (
     const files = id && store.readFiles ? await store.readFiles({ projectId: id, paths: hashes.flatMap(attachmentCandidates), bytes: true }) : [];
     const found = await attachments.loaded(files);
     const missing = hashes.filter((h) => !found.includes(h));
-    if (missing.length) out.notes.push(`${missing.length} background image${missing.length === 1 ? ' is' : 's are'} not in the project's attachments folder: ${missing.map((h) => `sha256:${h.slice(0, 12)}…`).join(', ')}`);
+    if (missing.length) out.notes.push(`${missing.length} background image${missing.length === 1 ? ' is not in the project\'s attachments folder, or does not match its name' : 's are not in the project\'s attachments folder, or do not match their names'}: ${missing.map((h) => `sha256:${h.slice(0, 12)}…`).join(', ')}`);
   });
 
   hooks.afterOpen.push(async (out, { projectId: id }) => {

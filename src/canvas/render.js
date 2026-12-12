@@ -346,7 +346,9 @@ export function renderFrame(stage, st) {
  */
 export function backgroundMarkup(bg) {
   if (!bg) return '';
-  const { x, y, height: h, opacity } = bg;
+  // Numbers only: nothing but a number reaches the markup, whatever the layer holds.
+  const x = Number(bg.x) || 0, y = Number(bg.y) || 0, h = Number(bg.height) || 1000;
+  const opacity = Math.min(1, Math.max(0.05, Number(bg.opacity) || 0.5));
   // Font space runs y up; flipping back here draws the picture (and the note) upright.
   const at = `translate(${f1(x)} ${f1(y + h)}) scale(1 -1)`;
   if (!bg.href) {

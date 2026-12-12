@@ -277,9 +277,11 @@ function backgroundOf(layer) {
   const bg = layer.backgroundImage;
   if (!bg) return null;
   const hash = imageHash(bg.image);
+  // Only an image the chat or the open project holds is drawn: one cached from a project opened before is let go.
+  const att = hash ? chatImages.shelf.get(hash) : null;
   let href = imageUrls.get(hash) ?? null;
-  const att = href ? null : chatImages.shelf.get(hash);
-  if (att) { href = URL.createObjectURL(new Blob([att.bytes], { type: att.mediaType })); imageUrls.set(hash, href); }
+  if (!att && href) { URL.revokeObjectURL(href); imageUrls.delete(hash); href = null; }
+  if (att && !href) { href = URL.createObjectURL(new Blob([att.bytes], { type: att.mediaType })); imageUrls.set(hash, href); }
   return { href, x: bg.x, y: bg.y, height: bg.height, opacity: bg.opacity };
 }
 

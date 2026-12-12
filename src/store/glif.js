@@ -17,6 +17,7 @@
 // layer and written back unchanged.
 
 import { parseXML, elements, firstElement, sourceOf, attrString, formatNumber } from '../formats/xml.js';
+import { checkedPlacement } from '../core/backgroundImage.js';
 import { fromElement, toPlistLines } from '../formats/plist.js';
 import { storedId, codeName, mapAnatomy, mapTreatments } from './storedIds.js';
 
@@ -71,6 +72,8 @@ export function readGlif(text, masterId) {
   for (const [k, v] of Object.entries(lib)) {
     if (k === LIB.anatomy) glyphFields.anatomy = mapAnatomy(v, codeName);
     else if (k in GLYPH_KEYS) glyphFields[GLYPH_KEYS[k]] = v;
+    // A placement that is not well formed is kept as it was, as unknown lib data, and never drawn.
+    else if (k === LIB.backgroundImage) { const bg = checkedPlacement(v); if (bg) layerFields.backgroundImage = bg; else extraLib[k] = v; }
     else if (k in LAYER_KEYS) layerFields[LAYER_KEYS[k]] = v;
     else if (k === LIB.componentValues) componentValues = v;
     else if (k === LIB.componentBindings) componentBindings = v;

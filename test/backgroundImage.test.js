@@ -147,7 +147,7 @@ test('opening a project whose image is missing says so, and the shelf refuses by
   const saved = await files.save();
   const files2 = createFileService({ store, session: createSession({ font: createSampleFont(), glyph: 'n' }), attachments: createImageShelf(), now: () => NOW });
   const out = await files2.open({ project: saved.projectId });
-  assert.ok(out.notes.some((n) => /1 background image is not in the project's attachments folder: sha256:cdcdcdcdcdcd…/.test(n)), out.notes.join('; '));
+  assert.ok(out.notes.some((n) => /1 background image is not in the project's attachments folder, or does not match its name: sha256:cdcdcdcdcdcd…/.test(n)), out.notes.join('; '));
 });
 
 test('the stage draws the image upright from its lower left corner, or a dashed square while it is missing', () => {
@@ -159,4 +159,51 @@ test('the stage draws the image upright from its lower left corner, or a dashed 
   assert.match(missing, /class="bg-image missing"/);
   assert.match(missing, /image not found/);
   assert.match(backgroundMarkup({ ...at, href: '"><script>' }), /href="&quot;&gt;&lt;script&gt;"/);
+});
+
+test('a placement from a file is checked: anything malformed is kept as lib data and never drawn', () => {
+  const font = createSampleFont();
+  const mid = font.masters[0].id;
+  const g = font.glyphs.n;
+  const good = { image: `sha256:${'ab'.repeat(32)}`, x: 0, y: -250, height: 1000, opacity: 0.5 };
+  const bad = [
+    { ...good, opacity: '1"/><image href="x" onerror="alert(1)' },
+    { ...good, image: 42 },
+    { ...good, height: 0 },
+    { ...good, x: 'left' },
+    'sha256:abc',
+    [1, 2],
+  ];
+  for (const v of bad) {
+    const text = writeGlif(g, { ...g.layers[mid], lib: { 'com.stemma.backgroundImage': v } });
+    const back = readGlif(text, mid);
+    assert.equal(back.layer.backgroundImage, undefined, JSON.stringify(v));
+    assert.deepEqual(back.layer.lib?.['com.stemma.backgroundImage'], v, 'kept unchanged for the next save');
+  }
+  // An opacity out of range is clamped, and an upper-case hash is read in lower case.
+  const text = writeGlif(g, { ...g.layers[mid], lib: { 'com.stemma.backgroundImage': { ...good, image: good.image.toUpperCase().replace('SHA256', 'sha256'), opacity: 7 } } });
+  assert.deepEqual(readGlif(text, mid).layer.backgroundImage, { ...good, opacity: 1 });
+  // And the stage writes numbers only, whatever a layer holds.
+  const svg = backgroundMarkup({ href: 'blob:x/1', x: '1"><b', y: 0, height: 10, opacity: '1"/><image onerror="x' });
+  assert.doesNotMatch(svg, /onerror|<b/);
+  assert.equal((svg.match(/<image/g) ?? []).length, 1);
+});
+
+test('save as writes the images the copy traces over, and the export summary says where images go', async () => {
+  const rootFS = createMemoryFS();
+  const store = createProjectStore(rootFS);
+  const { session, shelf } = setup();
+  const files = createFileService({ store, session, attachments: shelf, now: () => NOW, newSessionId: () => 'test0001' });
+  const a = await png();
+  shelf.keep(a);
+  shelf.opened();
+  await runCommand(session, `edit addImage image=${a.ref}`);
+  // The first save is a save as: nothing is on disk yet.
+  const out = await files.saveAs({ familyName: 'Trace Copy' });
+  const path = (await rootFS.list('')).find((p) => p.includes(`/${out.saved}/`) && p.endsWith(attachmentPath(a)));
+  assert.ok(path, 'the copy holds attachments/<sha256>.png');
+  assert.deepEqual(out.notes?.filter?.((n) => /background image/.test(n)) ?? [], []);
+  const ufo = await files.export({ format: 'ufo', propose: true });
+  assert.ok(ufo.notes.some((n) => /1 glyph traces over an image; the UFOs keep its placement in com\.stemma\.backgroundImage/.test(n)), ufo.notes.join('; '));
+  assert.ok((await files.export({ format: 'glyphs', propose: true })).notes.some((n) => /Glyphs export leaves the images behind/.test(n)));
 });

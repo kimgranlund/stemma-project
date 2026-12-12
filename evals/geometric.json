@@ -5634,12 +5634,33 @@
    "master": "Bold"
   },
   {
-   "id": "image-move-and-remove",
+   "id": "image-move",
    "category": "image",
-   "request": "Move the sketch behind the n up 20 and make it fainter, then take it off again in Light.",
+   "request": "Move the sketch behind the n up 20 and make it fainter.",
    "calls": [
     "edit addImage image=sha256:5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e",
-    "edit setImage y=-230 opacity=0.3",
+    "edit setImage y=-230 opacity=0.3 -- Sketch up 20, fainter"
+   ],
+   "expect": [
+    {
+     "backgroundImage": "n/Light",
+     "image": "sha256:5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e",
+     "x": 0,
+     "y": -230,
+     "height": 1000,
+     "opacity": 0.3
+    },
+    {
+     "undo": "Sketch up 20, fainter"
+    }
+   ]
+  },
+  {
+   "id": "image-remove",
+   "category": "image",
+   "request": "Take the sketch off the n in Light.",
+   "calls": [
+    "edit addImage image=sha256:5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e",
     "edit deleteImage -- No sketch"
    ],
    "expect": [

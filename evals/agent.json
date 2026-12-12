@@ -1925,7 +1925,7 @@
      "image": "sha256:5a1a855f10163b3cd6b89333a482721a90a34aed9e2f59ee5038baa592522d77",
      "y": -230.8,
      "height": 1230.8,
-     "tolerance": 40
+     "tolerance": 15
     }
    ]
   }
