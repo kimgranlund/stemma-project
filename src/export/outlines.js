@@ -64,10 +64,10 @@ export function cubicPath(path, idPrefix = '') {
   return { id: path.id, closed: path.closed, points: out };
 }
 
-const reversed = (path) => ({ ...path, points: path.closed ? [path.points[0], ...path.points.slice(1).reverse()] : [...path.points].reverse() });
+export const reversed = (path) => ({ ...path, points: path.closed ? [path.points[0], ...path.points.slice(1).reverse()] : [...path.points].reverse() });
 
 /** Closed paths of a glyph with components decomposed (mirrored ones turned back), all cubic. */
-function flatPaths(layer, font) {
+export function flatPaths(layer, font) {
   const own = layer.paths.map((p) => cubicPath(p, `${p.id}:`)).filter(Boolean);
   const comps = componentPaths(layer, font).map((p) => {
     const c = cubicPath(p, `${p.id}:`);
@@ -77,19 +77,25 @@ function flatPaths(layer, font) {
   return { closed: all.filter((p) => p.closed), open: all.filter((p) => !p.closed).length };
 }
 
-/** Outer contours counter-clockwise, counters clockwise, by nesting depth. */
-function setDirections(paths) {
+/** Which paths to reverse so outer contours run counter-clockwise and counters clockwise, by nesting depth. */
+export function directionFlips(paths) {
   const roles = pathRoles({ paths });
   return paths.map((p, i) => {
     const a = pathArea(p);
-    if (a === 0) return p;
+    if (a === 0) return false;
     const wantCCW = roles[i] !== 'counter';
-    return (a > 0) === wantCCW ? p : reversed(p);
+    return (a > 0) !== wantCCW;
   });
 }
 
+/** Outer contours counter-clockwise, counters clockwise, by nesting depth. */
+function setDirections(paths) {
+  const flips = directionFlips(paths);
+  return paths.map((p, i) => (flips[i] ? reversed(p) : p));
+}
+
 /** Segments of a cubic-only closed path as [{ type, pts }] (pts include the start point). */
-function segmentList(path) {
+export function segmentList(path) {
   const P = path.points;
   return segmentsOf(path).map((s) => ({ type: s.handles.length ? 'cubic' : 'line', pts: [P[s.start], ...s.handles.map((i) => P[i]), P[s.end]] }));
 }
@@ -112,7 +118,7 @@ function boundsOfPoints(contours) {
 }
 
 /** A TrueType composite is kept when it has no outline of its own and every component can be one. */
-function compositeOK(layer, font, exported) {
+export function compositeOK(layer, font, exported) {
   if (layer.paths.length || !layer.components?.length) return false;
   return layer.components.every((c) => {
     const [a, b, cc, d] = c.transform;

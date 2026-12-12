@@ -1,0 +1,356 @@
+// Build one variable TrueType font (glyf + gvar) from every master of a Stemma
+// font, as fontmake -o variable does.
+//
+//   const { font: { fileName, bytes, glyphs, kernPairs, axes, instances }, notes } = await compileVariable(font, { tree, srcDir, now })
+//
+// Each master is resolved as for a static export (src/export/sources.js: live
+// treatments drawn in, smart components drawn out), then every glyph is built
+// in every master the same way, so the outlines stay point-compatible:
+// overlaps are kept (a variable font cannot merge them per master), contour
+// directions are set from the default master, and cubics become quadratics
+// with the same number of pieces in every master (curvesToQuadratic). The
+// default master's outlines and metrics fill the static tables; the other
+// masters become deltas through the variation model (src/export/varmodel.js),
+// region by region, in gvar (outlines and phantom points), HVAR (advances),
+// MVAR (vertical metrics) and GDEF + GPOS (kerning).
+
+import { exportTargets, resolveTarget, exportAxes, skipExportGlyphs, mapToUser } from './sources.js';
+import { flatPaths, directionFlips, reversed, segmentList, compositeOK } from './outlines.js';
+import { curvesToQuadratic } from './cu2qu.js';
+import { variationModel } from './varmodel.js';
+import { resolveInfo, postscriptName, notdefLayer } from './compile.js';
+import { makeHead, makeHhea, makeHmtx, makeMaxp, makeOS2, makeCmap, makeName, makePost, makeGlyfLoca, makeGPOS, otRound } from './tables.js';
+import { makeFvar, makeAvar, makeSTAT, makeGvar, makeHvar, makeMvar, makeVarStore, makeGdefVarStore } from './vartables.js';
+import { writeSfnt } from './sfnt.js';
+import { defaultMasterOf } from '../store/ufo.js';
+
+/** A value normalized to -1..0..1 against min, default and max (fontTools normalizeValue). */
+export function normalizeValue(v, min, def, max) {
+  v = Math.max(Math.min(v, max), min);
+  if (v < def) return def === min ? 0 : (v - def) / (def - min);
+  if (v > def) return max === def ? 0 : (v - def) / (max - def);
+  return 0;
+}
+
+/** The axis <map> pairs, [user, design], sorted by user value. */
+function axisMap(axis) {
+  return [...(axis.inner ?? '').matchAll(/<map\s+input="([^"]+)"\s+output="([^"]+)"/g)].map((m) => [Number(m[1]), Number(m[2])]).sort((p, q) => p[0] - q[0]);
+}
+
+/** fvar axes in user coordinates and the avar segment of each (fontTools varLib _add_fvar and _add_avar). */
+function axesForFvar(axes) {
+  return axes.map((a) => {
+    const user = { min: mapToUser(a, a.min), default: mapToUser(a, a.default), max: mapToUser(a, a.max) };
+    const segment = axisMap(a).map(([u, d]) => [normalizeValue(u, user.min, user.default, user.max), normalizeValue(d, a.min, a.default, a.max)]);
+    return { ...a, user, segment };
+  });
+}
+
+const regionKey = (r) => r.map((t) => t.join(':')).join('|');
+
+/** A model support ({ tag: [lo, peak, hi] }) as a region over every axis, in axis order. */
+const regionOf = (support, axes) => axes.map((a) => support[a.tag] ?? [0, 0, 0]);
+
+/**
+ * The glyph in every master that has it, as TrueType data: { kind: 'composite', comps: [[{ base, transform }]] }
+ * or { kind: 'simple', contours: [[[{ x, y, on }]]] } (outer index: master), or { problem }.
+ */
+function compatibleGlyph(name, layers, flats, exported, maxErr) {
+  // Composites stay composites when every master can keep them and only the offsets vary.
+  const comps = layers.map((l) => l.components ?? []);
+  const sameBases = comps.every((c) => c.length === comps[0].length && c.every((x, i) => x.base === comps[0][i].base));
+  if (sameBases && layers.every((l, k) => compositeOK(l, flats[k], exported))) {
+    const lin = (c) => c.transform.slice(0, 4).map((v) => Math.round(v * 16384)).join(',');
+    if (comps.every((c) => c.every((x, i) => lin(x) === lin(comps[0][i])))) {
+      return { kind: 'composite', comps: comps.map((c) => c.map((x) => ({ base: x.base, transform: [...x.transform.slice(0, 4), otRound(x.transform[4]), otRound(x.transform[5])] }))) };
+    }
+  }
+  const paths = layers.map((l, k) => flatPaths(l, flats[k]).closed);
+  const n = paths[0].length;
+  if (paths.some((p) => p.length !== n)) return { problem: `${paths.map((p) => p.length).join(' / ')} closed paths in the masters` };
+  const flips = directionFlips(paths[0]);
+  const segs = paths.map((ps) => ps.map((p, i) => segmentList(flips[i] ? reversed(p) : p)));
+  for (let i = 0; i < n; i++) {
+    const types = segs[0][i].map((s) => s.type).join();
+    if (segs.some((m) => m[i].map((s) => s.type).join() !== types)) return { problem: `path ${i + 1} has a line in one master where another has a curve, or more segments` };
+  }
+  // Per contour: quadratics for each cubic, with the same piece count in every master.
+  const contours = layers.map(() => []);
+  for (let i = 0; i < n; i++) {
+    const outs = layers.map(() => []);
+    segs[0][i].forEach((s, j) => {
+      if (s.type === 'line') { segs.forEach((m, k) => outs[k].push({ ...rnd(m[i][j].pts[1]), on: true })); return; }
+      const qs = curvesToQuadratic(segs.map((m) => m[i][j].pts.map((pt) => [pt.x, pt.y])), maxErr);
+      qs.forEach((q, k) => { for (let t = 1; t < q.length; t++) outs[k].push({ x: otRound(q[t][0]), y: otRound(q[t][1]), on: t === q.length - 1 }); });
+    });
+    outs.forEach((out, k) => {
+      if (!out.length) return;
+      // As in outlines.js: the start node first, then reversed to run clockwise around outer contours.
+      out.unshift(out.pop());
+      contours[k].push([out[0], ...out.slice(1).reverse()]);
+    });
+  }
+  return { kind: 'simple', contours };
+}
+
+const rnd = (p) => ({ x: otRound(p.x), y: otRound(p.y) });
+
+function boundsOfPoints(pts) {
+  if (!pts.length) return null;
+  let b = { xMin: Infinity, yMin: Infinity, xMax: -Infinity, yMax: -Infinity };
+  for (const p of pts) b = { xMin: Math.min(b.xMin, p.x), yMin: Math.min(b.yMin, p.y), xMax: Math.max(b.xMax, p.x), yMax: Math.max(b.yMax, p.y) };
+  return b;
+}
+
+/** Kerning pairs as gid -> gid -> value, with the masters' deltas in GDEF's store when they vary. */
+function variableKerning(masterKerning, gidOf, model, defIdx, regionIndex, regionCount) {
+  const keys = new Set(masterKerning.flatMap((k) => [...k.keys()]));
+  const pairs = new Map(), rows = [], refs = [];
+  let n = 0;
+  for (const key of keys) {
+    const [a, b] = key.split(' ');
+    if (!gidOf.has(a) || !gidOf.has(b)) continue;
+    const vals = masterKerning.map((k) => otRound(k.get(key) ?? 0));
+    if (vals.every((v) => v === 0)) continue;
+    const deltas = model.deltas(vals, otRound);
+    const row = new Array(regionCount).fill(0);
+    model.supports.forEach((s, k) => { if (k) row[regionIndex(s)] += deltas[k]; });
+    const ga = gidOf.get(a);
+    if (!pairs.has(ga)) pairs.set(ga, new Map());
+    const v = { value: vals[defIdx] };
+    if (row.some((d) => d)) { refs.push(v); rows.push(row); }
+    pairs.get(ga).set(gidOf.get(b), v);
+    n++;
+  }
+  return { pairs, rows, refs, n };
+}
+
+/** Values MVAR can vary, by tag, read from resolveInfo's fields (OpenType MVAR value tags). */
+const MVAR_TAGS = {
+  hasc: 'hheaAscender', hdsc: 'hheaDescender', hlgp: 'hheaLineGap', hcla: 'winAscent', hcld: 'winDescent',
+  tasc: 'typoAscender', tdsc: 'typoDescender', tlgp: 'typoLineGap', xhgt: 'xHeight', cpht: 'capHeight',
+  sbxs: 'subXSize', sbys: 'subYSize', sbxo: 'subXOffset', sbyo: 'subYOffset',
+  spxs: 'supXSize', spys: 'supYSize', spxo: 'supXOffset', spyo: 'supYOffset',
+  strs: 'strikeoutSize', stro: 'strikeoutPosition', unds: 'underlineThickness', undo: 'underlinePosition',
+};
+
+/**
+ * One variable TrueType font from every master. Throws with the glyphs that
+ * are not compatible between masters, as fontmake does.
+ */
+export async function compileVariable(font, { tree = null, srcDir = '', now = Date.now() } = {}) {
+  if (font.masters.length < 2) throw new Error('export variable: a variable font needs at least two masters; this font has one. Export otf or ttf instead.');
+  const notes = new Set();
+  const axes = exportAxes(font);
+  const fvarAxes = axesForFvar(axes);
+  const { targets, problems: targetProblems } = exportTargets(font);
+  targetProblems.forEach((p) => notes.add(p));
+  const masterTargets = targets.filter((t) => t.kind === 'master');
+  const def = defaultMasterOf(font);
+  const defIdx = font.masters.indexOf(def);
+  const resolved = masterTargets.map((t) => resolveTarget(font, t, { tree, srcDir, axes }));
+  const locations = font.masters.map((m) => m.location ?? {});
+  const model = variationModel(locations, axes);
+  const upm = font.unitsPerEm ?? 1000;
+  const maxErr = upm / 1000;
+
+  // Regions, shared by gvar, HVAR, MVAR and GDEF; a sparse glyph's own model may add some.
+  const regions = [], regionIds = new Map();
+  const regionIndex = (support) => {
+    const r = regionOf(support, axes);
+    const k = regionKey(r);
+    if (!regionIds.has(k)) { regionIds.set(k, regions.length); regions.push(r); }
+    return regionIds.get(k);
+  };
+  model.supports.slice(1).forEach(regionIndex);
+  const submodels = new Map();
+  const modelFor = (has) => {
+    if (has.every(Boolean)) return model;
+    const key = has.map(Number).join('');
+    if (!submodels.has(key)) submodels.set(key, variationModel(locations.filter((_, i) => has[i]), axes));
+    return submodels.get(key);
+  };
+
+  // Glyph order: as a static export, .notdef first, skipped glyphs out, glyphs the default master lacks out.
+  const skip = skipExportGlyphs(font);
+  const inDefault = resolved[defIdx].layers;
+  const order = Object.keys(font.glyphs).filter((n) => !skip.has(n) && font.glyphs[n].layers && Object.values(resolved).some((r) => r.layers[n]));
+  const missingDefault = order.filter((n) => !inDefault[n]);
+  if (missingDefault.length) notes.add(`${missingDefault.length} glyph${missingDefault.length === 1 ? ' is' : 's are'} left out because the default master has no layer for ${missingDefault.length === 1 ? 'it' : 'them'}: ${missingDefault.slice(0, 5).join(', ')}.`);
+  const names = order.filter((n) => inDefault[n]);
+  if (!names.includes('.notdef')) {
+    notes.add('A .notdef glyph (an empty box) was added, as fontmake does for a UFO without one.');
+    for (const r of resolved) {
+      const m = r.metrics;
+      r.layers = { ...r.layers, '.notdef': notdefLayer(upm, otRound(m.ascender ?? upm * 0.8), otRound(m.descender ?? -upm * 0.2)) };
+    }
+  }
+  const glyphNames = ['.notdef', ...names.filter((n) => n !== '.notdef')];
+  const exported = new Set(glyphNames);
+  const gidOf = new Map(glyphNames.map((n, i) => [n, i]));
+  const flats = resolved.map((r) => ({ glyphs: Object.fromEntries(Object.entries(r.layers).map(([n, l]) => [n, { layers: { export: l } }])) }));
+
+  const problems = [];
+  let open = 0, decomposed = 0, sparse = 0;
+  const glyphs = [], gvarGlyphs = [], hvarRows = [];
+  for (const name of glyphNames) {
+    const has = resolved.map((r) => !!r.layers[name]);
+    if (!has.every(Boolean)) sparse++;
+    const idx = has.map((h, i) => (h ? i : -1)).filter((i) => i >= 0);
+    const layers = idx.map((i) => resolved[i].layers[name]);
+    const flatsFor = idx.map((i) => flats[i]);
+    if (layers.some((l) => l.paths?.some((p) => !p.closed))) open++;
+    const g = compatibleGlyph(name, layers, flatsFor, exported, maxErr);
+    if (g.problem) { problems.push(`${name} (${g.problem})`); continue; }
+    const d = idx.indexOf(defIdx);
+    const advances = layers.map((l) => Math.max(0, otRound(l.width ?? 0)));
+    const glyph = { name, unicodes: name === '.notdef' ? [] : [...(font.glyphs[name]?.unicodes ?? [])], advance: advances[d] };
+    let coords; // per master: [{ x, y }] for every point, phantoms last
+    if (g.kind === 'composite') {
+      glyph.components = g.comps[d].map((c) => ({ gid: gidOf.get(c.base), base: c.base, transform: c.transform }));
+      coords = g.comps.map((cs) => cs.map((c) => ({ x: c.transform[4], y: c.transform[5] })));
+    } else {
+      glyph.contours = g.contours[d];
+      glyph.bounds = boundsOfPoints(glyph.contours.flat());
+      glyph.points = glyph.contours.reduce((s, c) => s + c.length, 0);
+      glyph.contourCount = glyph.contours.length;
+      if (layers.some((l) => l.components?.length)) decomposed++;
+      coords = g.contours.map((cs) => cs.flat().map((p) => ({ x: p.x, y: p.y })));
+    }
+    // Phantom points: origin, advance, and the vertical pair, which no table here varies.
+    coords = coords.map((c, k) => [...c, { x: 0, y: 0 }, { x: advances[k], y: 0 }, { x: 0, y: 0 }, { x: 0, y: 0 }]);
+    const m = modelFor(has);
+    const npts = coords[0].length;
+    const dx = [], dy = [];
+    for (let p = 0; p < npts; p++) {
+      dx.push(m.deltas(coords.map((c) => c[p].x), otRound));
+      dy.push(m.deltas(coords.map((c) => c[p].y), otRound));
+    }
+    const tuples = [];
+    m.supports.forEach((s, k) => {
+      if (!k) return;
+      const tx = dx.map((v) => v[k]), ty = dy.map((v) => v[k]);
+      if (tx.every((v) => v === 0) && ty.every((v) => v === 0)) return;
+      tuples.push({ region: regionOf(s, axes), dx: tx, dy: ty });
+      regionIndex(s);
+    });
+    gvarGlyphs.push(tuples);
+    const advDeltas = m.deltas(advances, otRound);
+    hvarRows.push({ supports: m.supports, deltas: advDeltas });
+    glyphs.push(glyph);
+  }
+  if (problems.length) {
+    throw new Error(`export variable: ${problems.length} glyph${problems.length === 1 ? ' is' : 's are'} not compatible between the masters: ${problems.slice(0, 5).join(', ')}${problems.length > 5 ? ' ...' : ''}`);
+  }
+
+  // Composite bounds and maxp counts from the glyphs they place (default master).
+  const byName = new Map(glyphs.map((g) => [g.name, g]));
+  const stats = (g, seen = new Set()) => {
+    if (g.stats) return g.stats;
+    if (!g.components) return (g.stats = { points: g.points ?? 0, contours: g.contourCount ?? 0, depth: 0, pts: (g.contours ?? []).flat() });
+    if (seen.has(g.name)) throw new Error(`Component loop at ${g.name}`);
+    seen.add(g.name);
+    const acc = { points: 0, contours: 0, depth: 0, pts: [] };
+    for (const c of g.components) {
+      const s = stats(byName.get(c.base), seen);
+      const [a, b, cc, dd, ex, ey] = c.transform;
+      acc.points += s.points; acc.contours += s.contours; acc.depth = Math.max(acc.depth, s.depth + 1);
+      for (const p of s.pts) acc.pts.push({ x: otRound(a * p.x + cc * p.y + ex), y: otRound(b * p.x + dd * p.y + ey) });
+    }
+    return (g.stats = acc);
+  };
+  for (const g of glyphs) {
+    const s = stats(g);
+    if (g.components) { g.points = s.points; g.contourCount = s.contours; g.depth = s.depth; g.bounds = boundsOfPoints(s.pts); }
+    else g.depth = 0;
+  }
+
+  // HVAR rows over the shared regions.
+  const rowOver = (supports, deltas) => {
+    const row = new Array(regions.length).fill(0);
+    supports.forEach((s, k) => { if (k) row[regionIndex(s)] += deltas[k]; });
+    return row;
+  };
+  // Kerning: every master's pairs, the default's value plus deltas.
+  const kern = variableKerning(resolved.map((r) => r.kerning), gidOf, model, defIdx, (s) => regionIndex(s), regions.length);
+  const hvar = hvarRows.map((r) => rowOver(r.supports, r.deltas));
+  const width = regions.length;
+  const pad = (row) => [...row, ...new Array(width - row.length).fill(0)];
+
+  // Font info: the default master's, as fontmake takes it; MVAR for the values that differ between masters.
+  const infos = masterTargets.map((t, i) => resolveInfo(font, t, resolved[i]));
+  const info = infos[defIdx];
+  const mvarRecords = [];
+  for (const [tag, key] of Object.entries(MVAR_TAGS)) {
+    const vals = infos.map((x) => otRound(x[key]));
+    if (vals.every((v) => v === vals[0])) continue;
+    mvarRecords.push({ tag, row: pad(rowOver(model.supports, model.deltas(vals, otRound))) });
+  }
+
+  // Names: the default master's, then axis names and instance names from 256, each string once.
+  const nameRecords = { ...info.names };
+  const extra = new Map();
+  const nameID = (s) => {
+    if (!extra.has(s)) extra.set(s, 256 + extra.size);
+    return extra.get(s);
+  };
+  const fAxes = fvarAxes.map((a) => ({ tag: a.tag, ...a.user, nameID: nameID(a.name ?? a.tag) }));
+  const instances = targets.filter((t) => t.kind === 'instance').map((t) => ({
+    styleName: t.styleName,
+    nameID: nameID(t.styleName),
+    coords: fvarAxes.map((a) => Math.max(a.user.min, Math.min(a.user.max, t.userLocation[a.tag]))),
+  }));
+  for (const [s, id] of extra) nameRecords[id] = s;
+  const wght = fvarAxes.find((a) => a.tag === 'wght');
+  if (wght && !axisMap(wght).length && !(wght.user.min >= 100 && wght.user.max <= 1000 && wght.user.default >= 300 && wght.user.default <= 500)) {
+    notes.add(`The weight axis has no axis map, so it runs from ${wght.user.min} to ${wght.user.max} in the font, the masters' design values; CSS and apps expect weights such as 100 to 900. Add an axis map (in Glyphs, the Axis Location parameter) to fix it.`);
+  }
+  if (axes.some((a) => /<labels[\s>]/.test(a.inner ?? ''))) notes.add('The designspace axis labels are not written to STAT yet; STAT names the axes only.');
+
+  const gdefStore = kern.rows.length ? makeVarStore(regions, kern.rows.map(pad)) : null;
+  kern.refs.forEach((v, i) => { v.device = gdefStore.index[i]; });
+  const gpos = makeGPOS(kern.pairs);
+  const avar = makeAvar(fvarAxes.map((a) => a.segment));
+  const mvar = makeMvar(regions, mvarRecords);
+  const { glyf, loca, long } = makeGlyfLoca(glyphs, { overlaps: false });
+  const b = glyphs.filter((g) => g.bounds).map((g) => g.bounds);
+  const bbox = b.length ? { xMin: Math.min(...b.map((x) => x.xMin)), yMin: Math.min(...b.map((x) => x.yMin)), xMax: Math.max(...b.map((x) => x.xMax)), yMax: Math.max(...b.map((x) => x.yMax)) } : { xMin: 0, yMin: 0, xMax: 0, yMax: 0 };
+  const tables = {
+    'OS/2': makeOS2(info, glyphs, { maxContext: gpos ? 2 : 0 }),
+    cmap: makeCmap(glyphs),
+    hhea: makeHhea(info, glyphs),
+    hmtx: makeHmtx(glyphs),
+    maxp: makeMaxp(glyphs, true),
+    name: makeName(nameRecords),
+    post: makePost(info, glyphs, true),
+    glyf, loca,
+    head: makeHead({ ...info, created: info.created ?? now, modified: now }, bbox, long),
+    fvar: makeFvar(fAxes, instances),
+    STAT: makeSTAT(fAxes),
+    gvar: makeGvar(axes.length, gvarGlyphs),
+    HVAR: makeHvar(regions, hvar.map(pad)),
+    ...(avar ? { avar } : {}),
+    ...(mvar ? { MVAR: mvar } : {}),
+    ...(gpos ? { GPOS: gpos } : {}),
+    ...(gdefStore ? { GDEF: makeGdefVarStore(gdefStore.bytes) } : {}),
+  };
+
+  if (open) notes.add(`${open} glyph${open === 1 ? ' has' : 's have'} open paths, which are left out: fonts hold closed outlines only.`);
+  if (decomposed) notes.add(`${decomposed} glyph${decomposed === 1 ? ' has' : 's have'} components decomposed, because a component is mirrored, scaled differently between masters, mixed with outlines or left out of the font.`);
+  if (sparse) notes.add(`${sparse} glyph${sparse === 1 ? ' is' : 's are'} missing from some masters and vary only between the masters that have ${sparse === 1 ? 'it' : 'them'}.`);
+  if (skip.size) notes.add(`${[...skip].filter((n) => font.glyphs[n]).length} glyph${skip.size === 1 ? ' is' : 's are'} left out as public.skipExportGlyphs asks.`);
+  notes.add('Overlapping contours are kept, as fontmake does for variable fonts: each master is interpolated as drawn.');
+  notes.add('Curves are converted to quadratics within 0.001 em with the same number of points in every master, and the font carries no hinting.');
+  notes.add('features.fea is not compiled: kerning is built from kerning.plist and groups.plist of every master; other OpenType features are left out.');
+
+  const bytes = writeSfnt(tables, 'ttf');
+  const familyName = font.familyName ?? info.familyName;
+  return {
+    font: {
+      fileName: `${postscriptName(familyName)}-VF.ttf`, bytes, glyphs: glyphs.length, kernPairs: kern.n,
+      axes: fAxes.map(({ tag, min, default: d, max }) => ({ tag, min, default: d, max })),
+      instances: instances.map((i) => i.styleName),
+    },
+    notes: [...notes],
+  };
+}

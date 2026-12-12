@@ -19,7 +19,7 @@
 //   anatomy n --tag    (propose the inferred stroke endings as n's tags; only the designer's accept confirms them)
 //   save              projects          open Atlas [--discard]          (the browser's project store)
 //   checkpoint "before serifs" -- why      checkpoints      restore "before serifs"
-//   export zip|ufo|glyphs|glyphspackage|otf|ttf [--propose]   (a proposal while alwaysPropose lists export; accept $p3 writes the file)
+//   export zip|ufo|glyphs|glyphspackage|otf|ttf|variable [--propose]   (a proposal while alwaysPropose lists export; accept $p3 writes the file)
 //     otf and ttf: [--only STYLE] one master or instance, [--masters] no instances, [--keep-overlaps]
 //   skills [words]    skill ink-traps     (list or match skills; print one)
 //   writeskill draft [name]    writeskill {"action":"create","text":"---...","why":"..."}   (a project skill: always a proposal; accept $p4 saves it)
