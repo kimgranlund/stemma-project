@@ -4,7 +4,7 @@
 //
 // Tools (the agent's surface; each has a CLI spelling in cli.js) live in one
 // file per family, and this file composes them over the shared state:
-//   readTools.js      read-only and view tools (context, find, inspect, measure, check ...)
+//   readTools.js      read-only and view tools (context, find, inspect, measure, uses, check ...)
 //   editTools.js      tools that change the font (edit, apply, draw, commit, history ...)
 //   projectTools.js   project, skill, writeSkill
 //   questionTools.js  ask, answer
@@ -414,7 +414,7 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
     nextId, tools: null, api: null,
   };
   const families = { ...readTools(shared), ...editTools(shared), ...projectTools(shared), ...questionTools(shared) };
-  const tools = Object.fromEntries(['context', 'find', 'inspect', 'measure', 'metrics', 'spacing', 'kerning', 'interpolate', 'landmarks', 'anatomy', 'edit', 'apply', 'cuts', 'tune', 'recipes', 'draw', 'script', 'render', 'check', 'commit', 'history', 'project', 'sample', 'skill', 'writeSkill', 'ask', 'answer', 'describe'].map((name) => [name, families[name]]));
+  const tools = Object.fromEntries(['context', 'find', 'inspect', 'measure', 'metrics', 'uses', 'spacing', 'kerning', 'interpolate', 'landmarks', 'anatomy', 'edit', 'apply', 'cuts', 'tune', 'recipes', 'draw', 'script', 'render', 'check', 'commit', 'history', 'project', 'sample', 'skill', 'writeSkill', 'ask', 'answer', 'describe'].map((name) => [name, families[name]]));
   shared.tools = tools;
 
 

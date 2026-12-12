@@ -111,6 +111,7 @@ The model sees 18 tools (`src/agent/modelTools.js`). Operation and treatment nam
 | `metrics` | Advance width, sidebearings and outline bounds of any glyphs, per master | read-only | `stemma metrics o,v --master Bold` |
 | `interpolate` | A glyph at designspace places (an axis location, a master or a named instance): weights, width, bounds, each contour's area against its masters | read-only | `stemma interpolate n wght=550` |
 | `landmarks` | Which point of each master pairs with which point of the reference master, and the one-master steps (reversePath, setStartNode) that would fix a wrong start, direction or path order | read-only | `stemma landmarks n --reference Light` |
+| `uses` | Which glyphs draw a glyph through components in one master, direct and nested, each route once, with the composed transform | read-only | `stemma uses o --master Light` |
 | `find` | Runs a selector; returns a handle, count, per-glyph breakdown, the parsed reading; highlights matches on the canvas | read-only | `stemma find '<selector>'` |
 | `inspect` | Details for ids or a handle: coordinates, types, angles, tensions, AnatomyPart tags | read-only | `stemma inspect $traps --full` |
 | `measure` | Stem widths, distances, overshoots, curvature, metrics, per master | read-only | `stemma measure stems n,o` |

@@ -4,7 +4,7 @@
 // Each has a CLI spelling in cli.js.
 
 import { registry } from '../ops/index.js';
-import { parseAddress, masterById, resolveTarget, layerMetrics, componentPaths } from '../core/model.js';
+import { parseAddress, masterById, resolveTarget, layerMetrics, componentPaths, componentUses } from '../core/model.js';
 import { checkGlyph } from '../core/checks.js';
 import { find as findSync } from '../select/selector.js';
 import { measureLayer, measures } from '../measure/index.js';
@@ -144,6 +144,25 @@ export function readTools(shared) {
       return { measure: prop, unit: m.unit, glyph: glyphName, perMaster: per };
     },
     /**
+     * Where a glyph is used through components in one master (default the master in view):
+     * direct and nested hosts, each route once, with the transform from the glyph into the host.
+     * Read-only: no proposal, no undo step, the revision stays.
+     * @param {string} [glyph]
+     * @param {{ master?: string }} [opts]
+     */
+    uses(glyph = s.glyph, { master } = {}) {
+      if (!s.font.glyphs[glyph]) throw new Error(`No glyph ${glyph}. Glyphs: ${Object.keys(s.font.glyphs).join(', ')}`);
+      const mm = master ? masterById(s.font, master) : masterById(s.font, s.master);
+      if (!mm) throw new Error(`No master ${master ?? s.master}. Masters: ${s.font.masters.map((x) => x.name).join(', ')}`);
+      const r = componentUses(s.font, glyph, mm.id);
+      const reading = r.occurrences.total
+        ? `${glyph} is drawn in ${r.hosts} glyph${r.hosts === 1 ? '' : 's'} in ${mm.name}, ${r.occurrences.total} time${r.occurrences.total === 1 ? '' : 's'} (${r.occurrences.indirect} through another component)`
+        : `${glyph} is not used as a component in ${mm.name}`;
+      const { uses, ...rest } = r;
+      // The verdict and diagnostics come first, so a long answer cut for the model still says whether it is complete.
+      return { reading: r.complete ? reading : `${reading}; the search is incomplete (see diagnostics)`, ...rest, master: mm.name, masterId: mm.id, uses };
+    },
+    /**
      * Spacing metrics of any glyphs, per master (read-only): advance width, left and right
      * sidebearings and the outline's bounds. glyphs: names, "all", or none for the glyph in view.
      * @param {string | string[]} [glyphs]
@@ -158,7 +177,7 @@ export function readTools(shared) {
       let mids = s.font.masters.map((mm) => mm.id);
       if (master) {
         const mm = masterById(s.font, master);
-        if (!mm) throw new Error(`No master ${master}. Masters: ${s.font.masters.map((x) => x.name).join(', ')}`);
+        if (!mm) throw new Error(`No master ${master ?? s.master}. Masters: ${s.font.masters.map((x) => x.name).join(', ')}`);
         mids = [mm.id];
       }
       const out = {};
@@ -360,7 +379,7 @@ export function readTools(shared) {
       let ms = s.font.masters;
       if (master) {
         const mm = masterById(s.font, master);
-        if (!mm) throw new Error(`No master ${master}. Masters: ${s.font.masters.map((x) => x.name).join(', ')}`);
+        if (!mm) throw new Error(`No master ${master ?? s.master}. Masters: ${s.font.masters.map((x) => x.name).join(', ')}`);
         ms = [mm];
       }
       for (const g of parts) if (!s.font.glyphs[g]) throw new Error(`No glyph ${g}.`);

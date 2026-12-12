@@ -18,6 +18,7 @@
 //   edit setMetricsKey glyph=O side=left key.glyph=H key.factor=0.5 -- O borrows half of H
 //   interpolate n wght=550         interpolate n instances --outline      (a glyph at designspace places, read-only)
 //   landmarks n --reference Light   (which point pairs with which across masters, and one-master repairs; read-only)
+//   uses o --master Light          (the glyphs that draw o through components, direct and nested)
 //   undo  redo  history  status  check  help [name]  define <word>  select <selector>
 //   words             words all         (the unknown-word queue)
 //   apply inkTrap $c1 --depth 0.5stem --shape round      apply inkTrap 'all / all >> corner[concave][sharp]'
@@ -147,6 +148,12 @@ export async function runCommand(session, line) {
     case 'measure': {
       const [prop, ref] = tokenize(rest);
       return t.measure(prop, ref ?? '@selection');
+    }
+    case 'uses': {
+      // uses [glyph] [--master Bold]: the glyphs that draw this one through components, direct and nested
+      const m = rest.match(/(^|\s)--master\s+(\S+)/);
+      const name = rest.replace(/(^|\s)--master\s+\S+/, '').trim();
+      return t.uses(name || undefined, m ? { master: m[2] } : {});
     }
     case 'metrics': {
       // metrics [o,n|all] [--master Bold]: advance width, sidebearings and bounds of any glyph
