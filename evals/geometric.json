@@ -3932,6 +3932,40 @@
    ]
   },
   {
+   "id": "anchor-follows-left-sidebearing",
+   "category": "anchor",
+   "request": "Give U a top anchor at (300, 700), then loosen its left side by 12 in Light; the anchor moves with the ink.",
+   "calls": [
+    "edit [{\"op\":\"createGlyph\",\"args\":{\"char\":\"U\"}},{\"op\":\"addRectangle\",\"args\":{\"x\":60,\"y\":0,\"width\":480,\"height\":700}},{\"op\":\"addAnchor\",\"args\":{\"name\":\"top\",\"x\":300,\"y\":700}}] -- U with a top anchor",
+    "edit setSidebearings left=72 --glyph U -- Looser left side",
+    "edit addMissingAnchors --glyph U -- Add missing anchors"
+   ],
+   "expect": [
+    {
+     "anchor": "U/Light/top",
+     "x": 312,
+     "y": 700
+    },
+    {
+     "anchor": "U/Bold/top",
+     "x": 300,
+     "y": 700
+    },
+    {
+     "anchor": "U/Light/bottom",
+     "x": 312,
+     "y": 0
+    },
+    {
+     "metrics": "U/Light",
+     "left": 72
+    },
+    {
+     "compatible": true
+    }
+   ]
+  },
+  {
    "id": "question-variants-thread",
    "category": "autonomy",
    "request": "Show me two depths of ink trap on the n side by side and let me pick.",

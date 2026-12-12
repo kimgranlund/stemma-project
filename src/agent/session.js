@@ -326,6 +326,7 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
           return [masterName(mid), { width: mm.width, left: round(mm.left), right: round(mm.right) }];
         })),
         components: (currentGlyph().layers[s.master].components ?? []).map((c) => ({ id: c.id, base: c.base, transform: c.transform })),
+        anchors: (currentGlyph().layers[s.master].anchors ?? []).map((a) => ({ id: a.id, name: a.name, x: a.x, y: a.y })),
         master: masterName(s.master),
         inView: glyphsInView(),
         selection: [...s.selection],

@@ -6,11 +6,13 @@
 //   <point> with no type (offcurve)   handle
 //   type="move"                       first node of an open path
 //   <component base identifier="c3">  Component { id: 'c3', base, transform: [xScale, xyScale, yxScale, yScale, xOffset, yOffset] }
+//   <anchor name x y identifier="a4"> Anchor { id: 'a4', name, x, y }, plus color and any attribute
+//                                     Stemma does not know, kept in attrs and written back
 // Point and contour identifiers are the Bezier spec's stable ids (n7, h5, p1).
 // A glif read without them, or with ids from another tool, gets new ones in
 // point order, so compatible masters get matching ids.
 //
-// Anything the model does not hold yet (anchors, guidelines,
+// Anything the model does not hold yet (guidelines,
 // image, note, unknown lib keys) is kept as source text or plain data on the
 // layer and written back unchanged.
 
@@ -35,7 +37,8 @@ const GLYPH_KEYS = { [LIB.glyphId]: 'id', [LIB.anatomy]: 'anatomy', [LIB.categor
 const LAYER_KEYS = { [LIB.glyphLocation]: 'location', [LIB.smartLayerId]: 'smartId' };
 
 const NODE_TYPES = new Set(['move', 'line', 'curve', 'qcurve']);
-const ID_RE = { node: /^n(\d+)$/, handle: /^h(\d+)$/, path: /^p(\d+)$/, component: /^c(\d+)$/ };
+const ID_RE = { node: /^n(\d+)$/, handle: /^h(\d+)$/, path: /^p(\d+)$/, component: /^c(\d+)$/, anchor: /^a(\d+)$/ };
+const ANCHOR_KNOWN = new Set(['name', 'x', 'y', 'identifier']);
 const TRANSFORM_KEYS = ['xScale', 'xyScale', 'yxScale', 'yScale', 'xOffset', 'yOffset'];
 const TRANSFORM_DEFAULTS = [1, 0, 0, 1, 0, 0];
 
@@ -70,8 +73,10 @@ export function readGlif(text, masterId) {
   const layer = { glyph: name, masterId, width: Number(advance?.attrs.width ?? 0), paths: [], seq: 0 };
   if (advance?.attrs.height != null) layer.height = Number(advance.attrs.height);
   const extra = { top: [], outline: [] };
+  const anchorEls = [];
   for (const el of elements(root)) {
     if (['advance', 'unicode', 'outline', 'lib'].includes(el.name)) continue;
+    if (el.name === 'anchor') { anchorEls.push(el); continue; }
     extra.top.push(sourceOf(text, el));
   }
 
@@ -118,6 +123,15 @@ export function readGlif(text, masterId) {
     }
     layer.paths.push(path);
   }
+  // Anchors without an id get theirs after the outline's, so point ids do not
+  // depend on whether a master has anchors.
+  for (const el of anchorEls) {
+    const a = { id: claim(el.attrs.identifier, 'anchor'), name: el.attrs.name ?? '', x: Number(el.attrs.x ?? 0), y: Number(el.attrs.y ?? 0) };
+    const attrs = Object.fromEntries(Object.entries(el.attrs).filter(([k]) => !ANCHOR_KNOWN.has(k)));
+    if (Object.keys(attrs).length) a.attrs = attrs;
+    if (!a.id) pending.push([a, 'a']);
+    (layer.anchors ??= []).push(a);
+  }
   // Second pass: new ids in document order, after the highest id already used.
   for (const [obj, prefix] of pending) {
     obj.id = `${prefix}${++max}`;
@@ -139,6 +153,9 @@ export function writeGlif(glyph, layer, { isDefault = true } = {}) {
   const out = ['<?xml version="1.0" encoding="UTF-8"?>', `<glyph${attrString({ name: glyph.name, format: '2' })}>`];
   out.push(`\t<advance${attrString({ width: formatNumber(layer.width ?? 0), height: layer.height != null ? formatNumber(layer.height) : undefined })}/>`);
   for (const u of glyph.unicodes ?? []) out.push(`\t<unicode hex="${u.toString(16).toUpperCase().padStart(4, '0')}"/>`);
+  for (const a of layer.anchors ?? []) {
+    out.push(`\t<anchor${attrString({ x: formatNumber(a.x), y: formatNumber(a.y), name: a.name || undefined, ...(a.attrs ?? {}), identifier: a.id })}/>`);
+  }
   for (const raw of layer.ufoExtra?.top ?? []) out.push('\t' + raw);
 
   const contours = [];
