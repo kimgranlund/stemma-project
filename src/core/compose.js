@@ -197,6 +197,8 @@ export function runStepsOnFont(registry, font, masterId, steps, opts = {}) {
   const touched = Object.keys(current.glyphs).filter((n) => current.glyphs[n] !== font.glyphs[n]);
   if (touched.length && liveGlyphs(current, font, touched).size) {
     const b = resolveBindings(current, touched);
+    // Carry the cached set to the resolved font, so the next edit needn't walk every glyph.
+    if (b.font !== current) liveGlyphs(b.font, current, b.changed);
     current = b.font;
     for (const p of b.problems) warnings.push({ code: 'bindingUnresolved', message: `${p.glyph} ${p.id}: ${p.reason}; it stays where it is`, glyph: p.glyph });
   }

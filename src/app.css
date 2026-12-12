@@ -248,7 +248,7 @@ select { border: 1px solid var(--line); background: var(--panel); border-radius:
 .recipe-input { width: 100%; box-sizing: border-box; font: 12px ui-monospace, monospace; }
 .recipes .recipe { margin: 6px 0; }
 .recipes .recipe code { overflow-wrap: anywhere; }
-.recipe.blocked .recipe-status { color: var(--warn, var(--highlight)); }
+.recipe-error, .recipe.blocked .recipe-status { color: var(--warn, var(--highlight)); }
 .recipe.ready .recipe-status { color: var(--muted); }
 .recipe-preview { display: block; height: 72px; max-width: 100%; margin: 4px 0; }
 .recipe-preview path { fill: var(--ink); }

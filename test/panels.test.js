@@ -69,4 +69,8 @@ test('the Recipes panel classifies each line and draws a ready one on its anchor
   assert.equal(s.font, font, 'previewing changes nothing');
   assert.equal(s.font.glyphs.Udieresisacute, undefined);
   assert.match(recipesHtml(font, '', 'm-light'), /One recipe per line/);
+  const twice = recipesHtml(font, 'U+dieresiscomb=Q\nU+acutecomb=Q', 'm-light');
+  assert.equal((twice.match(/Built twice/g) ?? []).length, 2, 'two lines building one glyph are both blocked');
+  assert.match(twice, /Build 0 ready/);
 });
+
