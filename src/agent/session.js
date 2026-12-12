@@ -100,12 +100,14 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
   // The Proof text's runs, kept while the font, the typed text and the glyphs in view stay the same.
   // A picked gap is checked on every emit, and a drag emits many times without changing any of
   // them; the default text spells every glyph, so rebuilding it each time would cost frame time.
-  let runsCache = { font: null, text: null, view: '', runs: [] };
+  // Keyed on the glyphs map, which every edit replaces (as the id index in core/ids.js is).
+  /** @type {{ glyphs: any, text: string | null, view: string, runs: readonly any[] }} */
+  let runsCache = { glyphs: null, text: null, view: '', runs: [] };
   function proofRuns() {
     const inView = s.proofText ? [] : glyphsInView();
-    const view = inView.join('/');
+    const view = inView.join('\0'); // no glyph name holds a NUL, so two views never share a key
     const c = runsCache;
-    if (c.font !== s.font || c.text !== s.proofText || c.view !== view) runsCache = { font: s.font, text: s.proofText, view, runs: proofRunsOf(s.font, s.proofText, inView) };
+    if (c.glyphs !== s.font.glyphs || c.text !== s.proofText || c.view !== view) runsCache = { glyphs: s.font.glyphs, text: s.proofText, view, runs: Object.freeze(proofRunsOf(s.font, s.proofText, inView).map((r) => Object.freeze(r))) };
     return runsCache.runs;
   }
   /** The gap picked in Proof as it stands now, { index, pair } with current names, or null. */
@@ -514,7 +516,7 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     /** The glyph names the edit view shows, in order. */
     glyphsInView,
-    /** The Proof text's runs (textToGlyphs), cached while the font, the typed text and the glyphs in view stay the same. */
+    /** The Proof text's runs (textToGlyphs), frozen, cached while the glyphs, the typed text and the glyphs in view stay the same. */
     proofRuns,
     /**
      * The selection as chat context for one message: { label, note, count }, or null when nothing
