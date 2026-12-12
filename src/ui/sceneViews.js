@@ -9,6 +9,7 @@
 import { SCENES, sceneById, tableRows, readScenes, writeScenes, proofTextOf, proofGapAt } from '../core/scenes.js';
 import { runKerning, explainPair, groupName } from '../core/kerning.js';
 import { textToGlyphs, textForNames, cmapOf } from '../core/text.js';
+import { applyCalt, caltRule } from '../core/alternates.js';
 import { layerToSVG, layerToD } from '../core/svgpath.js';
 import { masterById } from '../core/model.js';
 import { escapeHtml } from '../core/html.js';
@@ -114,7 +115,7 @@ export function mountScenes({ session, root = document, storage = globalThis.loc
     const view = pane.el;
     const r = view.getBoundingClientRect();
     if (pane.font !== session.font) { pane.font = session.font; pane.key = ''; } // every edit makes a new font object
-    const key = `${sc}|${s.master}|${sc === 'proof' ? `${s.proofText}|${s.glyph}|${s.proofGap?.index ?? ''}|${s.proofKerning}|${Math.round(r.width)}x${Math.round(r.height)}` : ''}`;
+    const key = `${sc}|${s.master}|${sc === 'proof' ? `${s.proofText}|${s.glyph}|${s.proofGap?.index ?? ''}|${s.proofKerning}|${s.proofFeatures?.calt !== false}|${Math.round(r.width)}x${Math.round(r.height)}` : ''}`;
     if (key !== pane.key) {
       pane.key = key;
       if (sc === 'proof') renderProof(view, r.width, r.height);
@@ -141,6 +142,10 @@ export function mountScenes({ session, root = document, storage = globalThis.loc
     const gap = proofGapAt(font, runs, s.proofGap)?.index ?? null;
     const missing = [...new Set(runs.filter((x) => x.missing).map((x) => x.missing))];
     const masters = font.masters;
+    // Contextual alternates, simulated as the font's calt rule reads (src/core/alternates.js); the toggle changes the proof only.
+    const rule = caltRule(font);
+    const caltOn = session.state.proofFeatures?.calt !== false;
+    let swapped = 0;
     // Three sizes per master, the largest scaled to the scene's height.
     const big = Math.max(28, Math.min(120, (h - 60) / masters.length * 0.42));
     const sizes = [big, Math.max(18, Math.round(big * 0.45)), 14];
@@ -151,19 +156,24 @@ export function mountScenes({ session, root = document, storage = globalThis.loc
       const live = (name) => { try { return session.live(font.glyphs[name].layers[m.id], m.id).layer; } catch { return font.glyphs[name].layers[m.id]; } };
       svg += `<text class="proof-master" x="0" y="${y + 14}">${escapeHtml(m.name)}</text>`;
       y += 22;
+      // Contextual alternates first (one glyph for one, so a run keeps its index), then kerning on what is drawn.
+      const drawn = rule ? applyCalt(font, runs, { master: m.id, enabled: caltOn, rule }).runs : runs;
+      if (m === masters[0]) swapped = drawn.filter((r) => r.input).length; // the label counts the first master; the rule is the same in every master
       // Kerning by the same resolver as the export, added once between neighbours on one line.
-      const kern = s.proofKerning ? runKerning(m, runs) : runs.map(() => 0);
+      const kern = s.proofKerning ? runKerning(m, drawn) : drawn.map(() => 0);
       for (const size of sizes) {
         const k = size / upm;
         // Gap targets at the two larger sizes; only the largest takes Tab, so a long text is not
         // hundreds of tab stops. The smallest size is too small to aim at between letters.
         const targets = size !== sizes[2], tab = size === sizes[0];
-        for (const line of proofLines(font, runs, m.id, kern, k, width)) {
+        for (const line of proofLines(font, drawn, m.id, kern, k, width)) {
           y += size * 0.82; // about the cap height above the baseline
           for (const { run, x, adv, gapX, next } of line) {
             if (run.glyph) {
               const d = layerToD(live(run.glyph));
-              svg += `<path class="proof-glyph" data-glyph="${escapeHtml(run.glyph)}" data-master="${escapeHtml(m.id)}" transform="translate(${r1(x)} ${r1(y)}) scale(${k} ${-k})" d="${d}"><title>${escapeHtml(run.glyph)} · ${escapeHtml(m.name)}</title></path>`;
+              const alt = run.input ? ` data-input="${escapeHtml(run.input)}"` : '';
+              const why = run.input ? ` · calt: ${escapeHtml(run.input)} becomes ${escapeHtml(run.glyph)} (simulated)` : '';
+              svg += `<path class="proof-glyph${run.input ? ' proof-alt' : ''}" data-glyph="${escapeHtml(run.glyph)}"${alt} data-master="${escapeHtml(m.id)}" transform="translate(${r1(x)} ${r1(y)}) scale(${k} ${-k})" d="${d}"><title>${escapeHtml(run.glyph)} · ${escapeHtml(m.name)}${why}</title></path>`;
             } else if (run.missing) {
               svg += `<rect class="proof-missing" x="${r1(x + 40 * k)}" y="${r1(y - 700 * k)}" width="${r1(adv - 80 * k)}" height="${r1(700 * k)}"><title>${escapeHtml(run.missing)} is not in this font</title></rect>`;
             }
@@ -186,6 +196,7 @@ export function mountScenes({ session, root = document, storage = globalThis.loc
         <input data-proof-text aria-label="Proof text" spellcheck="false" autocomplete="off" placeholder="Type to proof; /name spells a glyph by name" value="${escapeHtml(session.state.proofText ?? '')}">
         <button type="button" class="link-btn small" data-proof-kerning aria-pressed="${s.proofKerning}" title="Draw the proof with kerning, or without it to compare. The kerning itself does not change.">Kerning</button>
         <span class="muted small">${masters.map((m) => escapeHtml(m.name)).join(', ')}${missing.length ? ` · not in this font: ${escapeHtml(missing.join(' '))}` : ''}</span>
+        ${rule ? `<label class="small" title="Simulates the font's contextual alternates rule as export writes it; the font is not changed"><input type="checkbox" data-proof-calt${caltOn ? ' checked' : ''}> calt (simulated${caltOn ? `, ${swapped} swapped` : ''})</label>` : ''}
       </form>
       ${gap != null ? `<p class="proof-gap-readout small" data-proof-readout>${proofGapReadout(font, runs[gap].glyph, runs[gap + 1].glyph, s.master)}</p>` : ''}
       <svg class="proof" width="${Math.round(width)}" height="${Math.ceil(y + 8)}" role="group" aria-label="Proof of ${escapeHtml(text)}">${svg}${gaps}</svg>`;
@@ -200,6 +211,8 @@ export function mountScenes({ session, root = document, storage = globalThis.loc
       again.focus(); again.setSelectionRange(pos, pos);
     });
     if (!session.state.proofText) input.placeholder = text;
+    const calt = view.querySelector('[data-proof-calt]');
+    if (calt) calt.addEventListener('change', () => session.canvas.setProofFeature('calt', calt.checked));
     bindOpen(view.querySelectorAll('.proof-glyph'));
     // Picking redraws the proof from scratch: put the focus back on what was used.
     const refocus = (sel) => { flush(); view.querySelector(sel)?.focus(); };
