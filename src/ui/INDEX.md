@@ -11,6 +11,7 @@ Page chrome outside the canvas: layout, decision cards, problems, ⌘K, scene vi
 | `decisions.js` | Decision cards: the state behind the chat's cards that shrink (docs/design/screen-layout.md, "A decision's states in the chat"). |
 | `layout.js` | The screen layout's chrome: the rail and its left pane, the two pane resizers, and the right pane's tabs (docs/design/screen-layout.md). |
 | `problems.js` | The Problems UI (docs/design/problems-and-diagnostics.md): the bell in the header, the notice at the foot of the canvas, the Problems tab, the report form (a modal dialog with a … |
+| `questionCards.js` | Questions with choices, and canvas threads. |
 | `sceneViews.js` | The scene buttons in the header and the three scenes that are views of the font rather than the editing stage: Proof, Grid and Table (docs/design/screen-layout.md). |
 | `skillProposal.js` | The body of a skill proposal, shared by the chat's decision card and the Decisions tab: what the person approves, shown before they click. |
 

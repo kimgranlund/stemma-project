@@ -24,6 +24,7 @@ Everything you run that is not the app: the dev server, validators, the lint che
 | `make-variable-fixture.py` | Writes test/fixtures/export/expected-variable.json: what fontmake's variable font of test/fixtures/export (the designspace scripts/make-export-fixture.py writes) holds, for … |
 | `preview-smoke.cjs` | Check a built static preview in Chromium, served from a sub-path the way GitHub Pages serves it. |
 | `problems-smoke.cjs` | Problems and diagnostics smoke test (docs/design/problems-and-diagnostics.md). |
+| `questions-smoke.cjs` | Questions and canvas threads smoke test (docs/design/screen-layout.md). |
 | `scenes-smoke.cjs` | Scenes smoke test (docs/design/screen-layout.md). |
 | `serve.mjs` | The local dev server: serves the app (no build step; the browser loads the ES modules and JSON modules directly) and the model gateway under /api/. |
 | `skills-smoke.cjs` | Skills smoke test in a real browser. |

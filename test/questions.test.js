@@ -76,3 +76,14 @@ test('a message tagged /$q1 carries the question as context', () => {
   assert.match(c.note, /about \$q1, "Which serif\?" \(open\)\. Choices: 1\. Bracketed; 2\. Slab/);
   assert.equal(s.questionContext('$q9'), null);
 });
+
+test('only the person answers: the model has ask but no answer, and exports and skills are never variants', async () => {
+  const { createModelTools } = await import('../src/agent/modelTools.js');
+  const s = fresh();
+  const names = createModelTools(s.registry).names();
+  assert.ok(names.includes('ask'));
+  assert.ok(!names.includes('answer'));
+  await runCommand(s, trap('0.4stem'));
+  s.state.exports.set('$p9', { id: '$p9', kind: 'skill', why: 'A skill' });
+  assert.throws(() => s.tools.ask({ question: 'Which?', variants: ['$p1', '$p9'] }), /\$p9 is not an open proposal/);
+});
