@@ -82,6 +82,7 @@
  * @property {Anchor[]} [anchors]
  * @property {Treatment[]} [treatments]
  * @property {number} seq the highest id number used
+ * @property {string} [idEpoch] changes when ids come to name other points (renamePoints, setLayerFrom)
  * @property {Record<string, number>} [location] a part layer's place on its glyph axes
  * @property {string} [smartId] the id that ties a part layer to its master layer
  * @property {{ left?: string, right?: string, width?: string }} [metricsKeys]
@@ -100,6 +101,7 @@
  * @property {string} [subCategory]
  * @property {'upper' | 'lower' | 'smallCaps' | 'minor' | 'other'} [case]
  * @property {{ name: string, min: number, max: number }[]} [axes] glyph axes, for a smart component's base
+ * @property {Record<string, Layer[]>} [smartLayers] a part glyph's layers at other places on its axes, by master id
  * @property {Record<string, { glyph: string, mode: string }>} [alternates] by feature tag (calt)
  * @property {{ left?: string, right?: string, width?: string }} [metricsKeys]
  */
@@ -127,6 +129,15 @@
  * @property {Record<string, any>} [settings] per-font settings (rounding, treatment defaults)
  * @property {Record<string, any>} [designspace] axes, sources and instances as read
  * @property {Record<string, any>} [project] the .stemma folder's state
+ */
+
+/**
+ * What an operation's run gets as its third argument: read-only context (the font, for an
+ * operation that reads other glyphs), a warning channel, and fail, which throws and never returns.
+ * @typedef {object} OpContext
+ * @property {Record<string, any>} env
+ * @property {(code: string, message: string, ids?: string[]) => void} warn
+ * @property {(message: string) => never} fail
  */
 
 export {};

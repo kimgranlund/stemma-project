@@ -265,7 +265,7 @@ export function register(registry) {
         const part = { ...structuredClone(rest), glyph: name, paths: structuredClone(chosen), components: [], anchors: [], treatments: [] };
         // Ids stay as they are (the new glyph has only these paths), and later ids come after them.
         part.seq = layer.seq ?? 0;
-        delete part.guides;
+        delete /** @type {any} */ (part).guides;
         newLayers[m.id] = part;
         hostLayers[m.id] = { ...layer, paths: kept.filter((p) => !paths.includes(p.id)), components: [...components] };
       }

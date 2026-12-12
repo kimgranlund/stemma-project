@@ -4,28 +4,39 @@
 
 import { S } from '../core/schema.js';
 import {
-  findPoint, findPath, segmentsOf, segmentCubic, segmentById, segIdFor, pathRoles, pathDirection,
+  findPoint, findPath, segmentsOf, segmentCubic, segIdFor, pathRoles, pathDirection,
   makePath, newId, normalizeStart, segmentsAtNode, pathCubics, clone, layerBounds, masterById,
 } from '../core/model.js';
 import { dist, sub, add, scale, norm, cross, signedTurn, cubicAt, cubicExtrema, reversedPoints, lineIntersection, windingNumber } from '../core/geometry.js';
-import { mustPoint, mustPoints, mustPaths } from './util.js';
+import { mustPoint, mustPoints, mustPaths, mustSegment } from './util.js';
 import { replaceBetween, splitSegmentAt } from '../core/pathEdit.js';
 import { pointsFor } from './shape.js';
 
-/** @import { Point } from '../core/types.js' */
+/** @import { Font, Layer, NodeType, OpContext, Path, Point } from '../core/types.js' */
+/** @import { Registry } from '../core/registry.js' */
 
-/** A 32-bit FNV-1a hash of a string, as base-36 text. */
+/**
+ * A 32-bit FNV-1a hash of a string, as base-36 text.
+ * @param {string} text
+ */
 function fnv1a(text) {
   let h = 0x811c9dc5;
   for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193) >>> 0;
   return h.toString(36);
 }
 
-/** Break a path at a node. Returns ids created. Shared with segment.split. */
+/**
+ * Break a path at a node. Returns ids created. Shared with segment.split.
+ * @param {Layer} layer
+ * @param {{ path: Path, index: number, point: Point }} hit
+ * @param {OpContext} ctx
+ * @returns {string[]}
+ */
 export function breakPathAt(layer, hit, ctx) {
   const { path, index: i, point } = hit;
   if (point.kind !== 'node') ctx.fail(`${point.id} is a handle; break a path at a node`);
   const P = path.points;
+  /** @type {Point} */
   const copy = { ...point, id: newId(layer, 'n'), nodeType: 'corner' };
   point.nodeType = 'corner';
   if (path.closed) {
@@ -44,10 +55,12 @@ export function breakPathAt(layer, hit, ctx) {
   return [copy.id, second.id];
 }
 
+/** @param {Path} path */
 function reversePoints(path) {
   path.points = reversedPoints(path.points, path.closed);
 }
 
+/** @param {Registry} registry */
 export function register(registry) {
   registry.define({
     name: 'openPathAtNode',
@@ -73,7 +86,7 @@ export function register(registry) {
     example: { path: 'p2' },
     run(layer, { path: pathId }, ctx) {
       const hit = findPath(layer, pathId);
-      if (!hit) ctx.fail(`no path ${pathId}`);
+      if (!hit) return ctx.fail(`no path ${pathId}`);
       const path = hit.path;
       if (path.closed) { ctx.warn('alreadyClosed', `${pathId} is already closed`, [pathId]); return; }
       const P = path.points;
@@ -138,7 +151,7 @@ export function register(registry) {
     example: { path: 'p1' },
     run(layer, { path: pathId }, ctx) {
       const hit = findPath(layer, pathId);
-      if (!hit) ctx.fail(`no path ${pathId}`);
+      if (!hit) return ctx.fail(`no path ${pathId}`);
       reversePoints(hit.path);
     },
   });
@@ -153,6 +166,7 @@ export function register(registry) {
     example: {},
     run(layer) {
       const roles = pathRoles(layer);
+      /** @type {string[]} */
       const reversed = [];
       layer.paths.forEach((path, i) => {
         if (!path.closed) return;
@@ -180,7 +194,7 @@ export function register(registry) {
         if (paths && !paths.includes(path.id)) continue;
         const segIds = segmentsOf(path).filter((s) => s.type === 'cubic').map((s) => segIdFor(path.points[s.end].id));
         for (const segId of segIds) {
-          let hit = segmentById(layer, segId);
+          let hit = mustSegment(layer, segId, ctx);
           const c = segmentCubic(hit.path, hit.seg);
           const ts = [...cubicExtrema(c, 'x'), ...cubicExtrema(c, 'y')]
             .filter((t) => t > 0.02 && t < 0.98)
@@ -190,7 +204,7 @@ export function register(registry) {
           let span = 1;
           let current = segId;
           for (const t of ts) {
-            hit = segmentById(layer, current);
+            hit = mustSegment(layer, current, ctx);
             const node = splitSegmentAt(layer, hit.path, hit.seg, t / span);
             created.push(node.id);
             span = t;
@@ -340,15 +354,16 @@ export function register(registry) {
       const P = path.points;
       if (path.closed) ctx.fail(`${path.id} is closed; open it first with openPathAtNode, or draw a new path with addPath`);
       if (point.kind !== 'node' || (index !== 0 && index !== P.length - 1)) ctx.fail(`${id} is not an end node of ${path.id}; its ends are ${P[0].id} and ${P[P.length - 1].id}`);
-      const pts = pointsFor(points, layer, ctx.env, ctx);
+      const pts = /** @type {PointRun} */ (pointsFor(points, layer, ctx.env, ctx));
       checkPointRun(pts, closed, ctx);
       const nodes = P.filter((q) => q.kind === 'node').length + pts.filter((q) => q[2] !== 'o').length;
       if (!closed && !pts.length) ctx.fail('no points to add');
       const curved = pts.some((q) => q[2] === 'o') || P.some((q) => q.kind === 'handle');
       if (closed && (nodes < 2 || (nodes < 3 && !curved))) ctx.fail(`a closed path needs three nodes, or two with a curve; ${path.id} would have ${nodes}`);
+      /** @type {Point[]} */
       const added = pts.map(([x, y, t = 'corner']) => (t === 'o'
         ? { id: newId(layer, 'h'), x, y, kind: 'handle' }
-        : { id: newId(layer, 'n'), x, y, kind: 'node', nodeType: t }));
+        : { id: newId(layer, 'n'), x, y, kind: 'node', nodeType: /** @type {NodeType} */ (t) }));
       if (index === 0 && P.length > 1) path.points = reversedPoints(added, false).concat(P);
       else path.points = P.concat(added);
       if (closed) { path.closed = true; normalizeStart(path); }
@@ -376,7 +391,7 @@ export function register(registry) {
       if (!path.closed) ctx.fail(`${path.id} is open; splitCorner keeps a closed path closed, so it needs one`);
       if (point.kind !== 'node') ctx.fail(`${id} is a handle; name the corner node`);
       const { incoming, outgoing } = segmentsAtNode(path, index);
-      if (incoming?.type !== 'line' || outgoing?.type !== 'line') ctx.fail(`${id} is not a join of two straight edges; curved joins are not supported yet`);
+      if (incoming?.type !== 'line' || outgoing?.type !== 'line') return ctx.fail(`${id} is not a join of two straight edges; curved joins are not supported yet`);
       const P = path.points;
       const prev = P[incoming.start], next = P[outgoing.end];
       const uIn = norm(sub(point, prev)), uOut = norm(sub(next, point));
@@ -431,11 +446,11 @@ export function register(registry) {
       const mid = segs.find((s) => s.start === A.index && s.end === B.index);
       if (!mid || mid.type !== 'line') ctx.fail(`${bId} must follow ${aId} on a straight line, as splitCorner leaves them`);
       const inSeg = segs.find((s) => s.end === A.index), outSeg = segs.find((s) => s.start === B.index);
-      if (inSeg?.type !== 'line' || outSeg?.type !== 'line') ctx.fail(`the edges into ${aId} and out of ${bId} must be straight`);
+      if (inSeg?.type !== 'line' || outSeg?.type !== 'line') return ctx.fail(`the edges into ${aId} and out of ${bId} must be straight`);
       const P = path.points;
       const p = P[inSeg.start], q = P[outSeg.end];
       const hit = lineIntersection(p, sub(A.point, p), q, sub(B.point, q));
-      if (!hit) ctx.fail(`the edges into ${aId} and out of ${bId} are parallel; they never meet`);
+      if (!hit) return ctx.fail(`the edges into ${aId} and out of ${bId} are parallel; they never meet`);
       // A crossover: the edges meet inside both of them. Anything else would delete a real edge.
       if (!(hit.s > 0 && hit.s < 1 && hit.u > 0 && hit.u < 1)) ctx.fail(`${aId} and ${bId} are not a crossover (the edges do not cross before their ends); joinCorner only rejoins what splitCorner separated`);
       A.point.x = hit.point.x; A.point.y = hit.point.y;
@@ -463,12 +478,12 @@ export function register(registry) {
     example: { path: 'p1', map: { n4: 'n2', h5: 'h3', h6: 'h4', n7: 'n5' } },
     run(layer, { path: pathId, map }, ctx) {
       const hit = findPath(layer, pathId);
-      if (!hit) ctx.fail(`no path ${pathId}`);
+      if (!hit) return ctx.fail(`no path ${pathId}`);
       const own = new Map(hit.path.points.map((q) => [q.id, q]));
       const pairs = Object.entries(map).filter(([from, to]) => from !== to);
       for (const [from, to] of pairs) {
         const q = own.get(from);
-        if (!q) ctx.fail(`${from} is not a point of ${pathId}`);
+        if (!q) return ctx.fail(`${from} is not a point of ${pathId}`);
         if (!/^[nh]\w+$/.test(to) || to[0] !== (q.kind === 'node' ? 'n' : 'h')) ctx.fail(`${from} is a ${q.kind}, so its new id starts with ${q.kind === 'node' ? 'n' : 'h'}, not ${to}`);
       }
       const targets = pairs.map(([, to]) => to);
@@ -476,10 +491,10 @@ export function register(registry) {
       // A new id must be free once the renamed points have let go of theirs.
       const leaving = new Set(pairs.map(([from]) => from));
       const used = new Set(layer.paths.flatMap((p) => p.points.map((q) => q.id)).filter((id) => !leaving.has(id)));
-      for (const a of layer.anchors ?? []) used.add(a.id);
+      for (const a of layer.anchors ?? []) if (a.id) used.add(a.id);
       for (const to of targets) if (used.has(to)) ctx.fail(`${to} is already used on this layer by a point that is not renamed`);
       if (!pairs.length) { ctx.warn('noChange', 'every id already has the name the map gives it'); return { renamed: {} }; }
-      const nodeMap = new Map(pairs.filter(([from]) => own.get(from).kind === 'node'));
+      const nodeMap = new Map(pairs.filter(([from]) => own.get(from)?.kind === 'node'));
       const segMap = new Map([...nodeMap].map(([from, to]) => [segIdFor(from), segIdFor(to)]));
       // Live treatments name nodes and segments of this layer; a junction id is built from two segments
       // and its ordinal, so renaming one of its segments could make it name another crossing: refuse.
@@ -526,27 +541,29 @@ export function register(registry) {
     masters: 'all',
     example: { from: 'Regular', to: 'Bold', take: 'bearings', mode: 'replace' },
     run(layer, { from, to, take = 'outlines', mode = 'replace' }, ctx) {
-      const font = ctx.env?.font;
+      const font = /** @type {Font | undefined} */ (ctx.env?.font);
       const donorMaster = font && masterById(font, from);
-      if (!donorMaster) ctx.fail(`no master ${from}${font ? `. Masters: ${font.masters.map((m) => m.name).join(', ')}` : ''}`);
+      if (!font || !donorMaster) return ctx.fail(`no master ${from}${font ? `. Masters: ${font.masters.map((m) => m.name).join(', ')}` : ''}`);
       const toMaster = masterById(font, to);
-      if (!toMaster) ctx.fail(`no master ${to}. Masters: ${font.masters.map((m) => m.name).join(', ')}`);
+      if (!toMaster) return ctx.fail(`no master ${to}. Masters: ${font.masters.map((m) => m.name).join(', ')}`);
       if (toMaster.id === donorMaster.id) ctx.fail(`from and to are both ${donorMaster.name}; name the master to change in to`);
       // The op runs in every master so it stays structural, but only the destination's layer changes.
       if (layer.masterId !== toMaster.id) return { from: donorMaster.name, to: toMaster.name, changed: false };
-      const glyph = font.glyphs[layer.glyph];
+      const glyph = font.glyphs[/** @type {string} */ (layer.glyph)];
       const donor = glyph?.layers[donorMaster.id];
-      if (!donor) ctx.fail(`${layer.glyph} has no layer in ${donorMaster.name}`);
+      if (!donor) return ctx.fail(`${layer.glyph} has no layer in ${donorMaster.name}`);
       // A smart layer would keep its old drawing under a transferred master (or get the master's): refused, not guessed.
       if (layer.smartId || Object.values(glyph.smartLayers ?? {}).some((ls) => ls?.length)) ctx.fail(`${layer.glyph} has smart layers, which a transfer would leave behind; copying them is not built yet, so remove them or copy them by hand first`);
       if (mode === 'replace' && !donor.paths.length && !(take === 'layer' && donor.components?.length)) ctx.fail(`${donorMaster.name}'s ${layer.glyph} is empty, so a replace would only wipe this layer; use deletePath if that is meant`);
       if (mode === 'append' && take !== 'outlines') ctx.fail(`append brings paths only; take "${take}" replaces this layer's ${take === 'layer' ? 'contents' : 'spacing'}, so use mode "replace"`);
       if (take !== 'layer' && donor.components?.length) ctx.fail(`${donorMaster.name}'s ${layer.glyph} has components (${donor.components.map((c) => c.base).join(', ')}), which take "${take}" does not bring; use take "layer", or decompose them there first`);
+      /** @param {Layer} l */
       const describe = (l) => {
         const box = layerBounds(l, font);
         return { occupied: !!(l.paths.length || l.components?.length), paths: l.paths.length, bounds: box && { xMin: box.xMin, yMin: box.yMin, xMax: box.xMax, yMax: box.yMax }, left: box ? box.xMin : null, right: box ? l.width - box.xMax : null, width: l.width };
       };
       const before = describe(layer);
+      /** @type {Path[]} */
       const paths = clone(donor.paths);
       if (mode === 'append') {
         for (const p of paths) {
@@ -574,6 +591,7 @@ export function register(registry) {
         }
         // Ids that now name other points: anything holding the old ones (a selection, an open proposal)
         // must let go, as after renamePoints. The token is a pure function of the ids (rule C3).
+        /** @param {Path[]} ps */
         const sig = (ps) => ps.flatMap((p) => [p.id, ...p.points.map((q) => `${q.id}@${q.x},${q.y}`)]).join(' ');
         const was = sig(layer.paths), now = sig(paths);
         if (was !== now) layer.idEpoch = `t${fnv1a(`${layer.idEpoch ?? ''}|${was}|${now}`)}`;
@@ -581,11 +599,12 @@ export function register(registry) {
         layer.seq = Math.max(layer.seq ?? 0, donor.seq ?? 0);
         if (take === 'bearings' || take === 'layer') layer.width = donor.width;
         if (take === 'layer') {
-          for (const k of ['components', 'anchors', 'treatments']) { if (donor[k]?.length) layer[k] = clone(donor[k]); else delete layer[k]; }
+          for (const k of /** @type {const} */ (['components', 'anchors', 'treatments'])) { if (donor[k]?.length) /** @type {any} */ (layer)[k] = clone(donor[k]); else delete layer[k]; }
         }
       }
       const after = describe(layer);
       // Step results do not reach the caller for layer ops, so the before and after go out as a note.
+      /** @param {ReturnType<typeof describe>} d */
       const side = (d) => `left ${d.left ?? '-'}, right ${d.right ?? '-'}, advance ${d.width}`;
       ctx.warn('transferred', `${layer.glyph} from ${donorMaster.name} (${take}, ${mode}): ${before.occupied ? `${before.paths} path(s)` : 'empty'}, ${side(before)} → ${after.paths} path(s), ${side(after)}`);
       return { from: donorMaster.name, take, mode, changed: true, before, after };
@@ -593,9 +612,14 @@ export function register(registry) {
   });
 }
 
+/** Points as [x, y, type], where type is 'o' for a handle or a node type. @typedef {[number, number, string?][]} PointRun */
+
 /**
  * A run of [x, y, type] points: handles come in pairs between nodes. Only a run
  * that closes onto an existing node may end on its pair of handles.
+ * @param {PointRun} pts
+ * @param {boolean} closed
+ * @param {OpContext} ctx
  */
 function checkPointRun(pts, closed, ctx) {
   let h = 0;

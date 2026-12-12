@@ -1,9 +1,9 @@
 // segment namespace: lineToCurve, curveToLine, reshapeSegment, splitPath
 
 import { S } from '../core/schema.js';
-import { segmentCubic, findPoint, newId } from '../core/model.js';
+import { segmentCubic, newId } from '../core/model.js';
 import { sub, add, scale, len, norm, dot, lerp } from '../core/geometry.js';
-import { mustSegment, resolveT } from './util.js';
+import { mustPoint, mustSegment, resolveT } from './util.js';
 import { splitSegmentAt } from '../core/pathEdit.js';
 import { fixTypesAfterLine } from './handle.js';
 import { breakPathAt } from './path.js';
@@ -106,8 +106,7 @@ export function register(registry) {
       if (!(t > 0 && t < 1)) ctx.fail(`t=${t} is outside 0..1`);
       const node = splitSegmentAt(layer, path, seg, t);
       node.nodeType = 'corner';
-      const hit = findPoint(layer, node.id);
-      const created = breakPathAt(layer, hit, ctx);
+      const created = breakPathAt(layer, mustPoint(layer, node.id, ctx), ctx);
       return { created: [node.id, ...created] };
     },
   });

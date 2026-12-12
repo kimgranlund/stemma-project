@@ -11,6 +11,44 @@
 import { clone } from './model.js';
 import { validate } from './schema.js';
 
+/** @import { Font, Layer, OpContext } from './types.js' */
+
+/**
+ * The parts every operation definition shares. args is a JSON Schema; run's args arrive
+ * already validated against it.
+ * @typedef {object} OpDefBase
+ * @property {string} name
+ * @property {string} [namespace]
+ * @property {string} [summary]
+ * @property {Record<string, any>} [args]
+ * @property {{ structural?: boolean, readOnly?: boolean, destructive?: boolean, idempotent?: boolean }} [effects]
+ * @property {'all' | 'local'} [masters]
+ * @property {boolean} [strictMasters] a master where it cannot run fails the whole step, instead of being skipped
+ * @property {Record<string, any>} [example]
+ * @property {string} [inverse]
+ * @property {(string | { name: string, args?: Record<string, string> })[]} [aliases]
+ */
+
+/**
+ * An operation on one layer: run changes a draft copy of it in place. resolveArgs, when there is
+ * one, turns arguments read on the primary master's layer (a t on a segment, a shape's size) into
+ * the arguments every master runs with.
+ * @typedef {OpDefBase & {
+ *   scope?: 'layer',
+ *   run: (layer: Layer, args: Record<string, any>, ctx: OpContext) => any,
+ *   resolveArgs?: (layer: Layer, args: Record<string, any>, env?: Record<string, any>) => Record<string, any>,
+ * }} LayerOpDef
+ */
+
+/**
+ * An operation on the font, which may add, replace or remove glyphs.
+ * @typedef {OpDefBase & { scope: 'font', run: (font: Font, args: Record<string, any>, ctx: OpContext) => any }} FontOpDef
+ */
+
+/** @typedef {LayerOpDef | FontOpDef} OpDef */
+
+/** What createRegistry returns; an op module's register takes it. @typedef {ReturnType<typeof createRegistry>} Registry */
+
 export class OperationError extends Error {
   constructor(op, problems, example) {
     const lines = [`${op}: ${problems.join('; ')}`];
@@ -36,6 +74,7 @@ export class OperationError extends Error {
  *     inverse: 'deletePath'          // the op that takes out what this one adds (add, insert, create, attach)
  *     aliases: [{ name, args }]      // old names that still work for one release; args maps old argument names to new
  *     run(draft, args, ctx)          // mutates a draft copy of the layer; ctx.warn(code, message, ids)
+ *     resolveArgs(layer, args, env)  // optional: arguments resolved once, on the primary master's layer
  *   }
  *
  * Calling an op by an old name works and adds a 'renamed' warning to the step's result,
@@ -45,9 +84,11 @@ export function createRegistry() {
   const defs = new Map();
   const aliases = new Map(); // old name -> { to, args: { oldArg: newArg } }
 
+  /** @param {OpDef} def */
   function define(def) {
     if (!def.name || typeof def.run !== 'function') throw new Error('An operation needs a name and a run function');
     if (defs.has(def.name)) throw new Error(`Operation ${def.name} is already defined`);
+    /** @type {any} */
     const full = {
       namespace: 'node',
       summary: '',
@@ -62,6 +103,7 @@ export function createRegistry() {
       const problems = validate(full.args, args);
       if (problems.length) throw new OperationError(full.name, problems, full.example);
     };
+    /** @type {(warnings: any[], env: any) => OpContext} */
     const makeCtx = (warnings, env) => ({
       env: env ?? {},
       warn(code, message, ids = []) { warnings.push({ code, message, ids, op: full.name }); },
@@ -74,6 +116,7 @@ export function createRegistry() {
       full.fn = (font, args = {}, env) => {
         check(args);
         const draft = { ...font, glyphs: { ...font.glyphs } };
+        /** @type {any[]} */
         const warnings = [];
         const info = full.run(draft, args, makeCtx(warnings, env)) ?? {};
         return { font: draft, undo: { op: full.name, args, before: font }, warnings, info };
@@ -84,6 +127,7 @@ export function createRegistry() {
       full.fn = (layer, args = {}, env) => {
         check(args);
         const draft = clone(layer);
+        /** @type {any[]} */
         const warnings = [];
         const info = full.run(draft, args, makeCtx(warnings, env)) ?? {};
         return { layer: draft, undo: { op: full.name, args, before: layer }, warnings, info };
