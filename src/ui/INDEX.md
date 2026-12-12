@@ -25,5 +25,7 @@ Page chrome outside the canvas: layout, the File menu, decision cards, problems,
 |---|---|
 | `index.js` | The panel host's list: every left-rail panel that lives in its own file. |
 | `layers.js` | The Layers pane: the masters, the paths and components of the glyph in view, its live treatments and its confirmed stroke endings. |
+| `zones.js` | The Zones pane: for the glyph in view, in each master, the nodes that sit on a metric line, inside its overshoot zone, or just outside it (issue #78). |
+| `zonesModel.js` | The Zones pane's model, pure and free of Solid so node tests can read it: for the glyph in view, in every master, which nodes sit on, inside or just outside that master's … |
 
 <!-- end of generated part -->

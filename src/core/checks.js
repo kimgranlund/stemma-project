@@ -125,4 +125,55 @@ export function checkGlyph(glyph) {
   return out;
 }
 
+/** The vertical metrics a master can give an overshoot zone (src/ops/master.js setMaster), top down. */
+const ZONE_METRICS = ['ascender', 'capHeight', 'xHeight', 'baseline', 'descender'];
+
+/**
+ * Where each node of a layer sits against its master's overshoot zones (issue #78): `on` the
+ * metric line, `inside` the zone (from the line to the zone's edge, both ends included), or
+ * `outside` it. A zone is signed: +16 at the cap height reaches from 700 to 716, -16 at the
+ * baseline from 0 to -16. Only nodes near a zone are listed, so the list is short: within the
+ * zone's own depth beyond its edge, or the same depth on the other side of the line. Handles
+ * are not listed; smoothness plays no part. The drawn outline is read (not components or live
+ * treatments), so every listed id can be selected. Read-only.
+ * @param {{ paths: { id: string, points: { id: string, kind: string, x: number, y: number }[] }[] }} layer
+ * @param {{ metrics?: Record<string, number>, zones?: Record<string, number> }} master
+ * @returns {{ id: string, path: string, y: number, metric: string, line: number, zone: number, place: 'on' | 'inside' | 'outside', off: number }[]}
+ */
+export function zoneHits(layer, master) {
+  const zones = Object.entries(master.zones ?? {})
+    .filter(([k, z]) => ZONE_METRICS.includes(k) && Number.isFinite(z) && z !== 0)
+    // A master's baseline is 0 unless it says otherwise (src/store/ufo.js reads it the same way).
+    .map(([k, z]) => ({ metric: k, line: master.metrics?.[k] ?? (k === 'baseline' ? 0 : NaN), zone: z }))
+    .filter((z) => Number.isFinite(z.line));
+  const out = [];
+  if (!zones.length) return out;
+  const eps = 1e-6;
+  for (const path of layer.paths ?? []) {
+    for (const p of path.points) {
+      if (p.kind !== 'node') continue;
+      let best = null;
+      for (const z of zones) {
+        // d: how far the node is from the line, measured toward the zone (positive inside the zone's side).
+        const d = (p.y - z.line) * Math.sign(z.zone), depth = Math.abs(z.zone);
+        if (d < -depth - eps || d > 2 * depth + eps) continue;
+        const place = Math.abs(d) <= eps ? 'on' : d > 0 && d <= depth + eps ? 'inside' : 'outside';
+        const off = place === 'outside' ? Math.round((d > 0 ? d - depth : -d) * 100) / 100 : 0;
+        const hit = { id: p.id, path: path.id, y: p.y, metric: z.metric, line: z.line, zone: z.zone, place, off };
+        if (!best || Math.abs(p.y - z.line) < Math.abs(best.y - best.line)) best = hit;
+      }
+      if (best) out.push(/** @type {any} */ (best));
+    }
+  }
+  return out;
+}
+
+/** Nodes that just miss an overshoot zone, as check warnings (code outsideZone). */
+export function checkZones(layer, master) {
+  return zoneHits(layer, master).filter((h) => h.place === 'outside').map((h) => {
+    const edge = h.line + h.zone;
+    return { code: 'outsideZone', message: `${h.id} at y ${h.y} is ${h.off} unit${h.off === 1 ? '' : 's'} outside the ${h.metric} zone (${Math.min(h.line, edge)} to ${Math.max(h.line, edge)})`, ids: [h.id] };
+  });
+}
+
 export { findPoint };

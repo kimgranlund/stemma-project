@@ -192,7 +192,7 @@ function specs(registry) {
     {
       name: 'check',
       effect: 'read-only',
-      description: 'Outline checks (direction, compatibility between masters, open paths, handle problems) on the glyph in view or on an open proposal.',
+      description: 'Outline checks (direction, compatibility between masters, open paths, handle problems, nodes just outside an overshoot zone of their master) on the glyph in view or on an open proposal.',
       input_schema: { type: 'object', properties: { proposal: str('A proposal handle such as $p1.') }, additionalProperties: false },
       run: (s, i) => s.tools.check(i.proposal),
       cli: (i) => `check${i.proposal ? ` ${i.proposal}` : ''}`,

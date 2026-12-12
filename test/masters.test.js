@@ -256,3 +256,25 @@ test('the CLI spells master and instance edits; layer steps can name a master ad
   assert.equal(x(layerOf(s, 'n', 'Regular'), 'n3'), 150);
   assert.ok(registry.get('addMaster').inverse === 'deleteMaster');
 });
+
+// ---------------------------------------------------------------- overshoot zones (#78)
+import { zoneHits, checkZones } from '../src/core/checks.js';
+
+const zoneLayer = (ys) => ({ paths: [{ id: 'p1', points: ys.map((y, i) => ({ id: `n${i + 1}`, kind: 'node', x: i * 10, y })).concat([{ id: 'h9', kind: 'offcurve', x: 0, y: 717 }]) }] });
+
+test('zones: cap 700 +16 takes 700 on the line, 716 inside and 717 outside; baseline -16 takes -16 inside and -17 outside', () => {
+  const master = { metrics: { capHeight: 700 }, zones: { capHeight: 16, baseline: -16 } };
+  const hits = zoneHits(zoneLayer([700, 716, 717, -16, -17, 0, 350, 690]), master);
+  const by = Object.fromEntries(hits.map((h) => [h.y, [h.metric, h.place, h.off]]));
+  assert.deepEqual(by[700], ['capHeight', 'on', 0]);
+  assert.deepEqual(by[716], ['capHeight', 'inside', 0]);
+  assert.deepEqual(by[717], ['capHeight', 'outside', 1]);
+  assert.deepEqual(by[0], ['baseline', 'on', 0], 'a master with no baseline metric has its baseline at 0');
+  assert.deepEqual(by[-16], ['baseline', 'inside', 0]);
+  assert.deepEqual(by[-17], ['baseline', 'outside', 1]);
+  assert.deepEqual(by[690], ['capHeight', 'outside', 10], 'below the line, on the side away from the zone, is outside');
+  assert.equal(by[350], undefined, 'a node far from every zone is not listed');
+  assert.ok(!hits.some((h) => h.id === 'h9'), 'handles are not listed');
+  assert.deepEqual(checkZones(zoneLayer([717]), master).map((w) => [w.code, w.ids[0]]), [['outsideZone', 'n1']]);
+  assert.deepEqual(zoneHits(zoneLayer([700]), { metrics: { capHeight: 700 } }), [], 'no zones, nothing listed');
+});

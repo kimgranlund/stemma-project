@@ -1501,6 +1501,48 @@
    ]
   },
   {
+   "id": "check-outside-zone",
+   "category": "check",
+   "request": "Give Light a 4-unit overshoot zone at the x-height, then check the n.",
+   "calls": [
+    "edit setMaster master=Light zones.xHeight=4 -- zone",
+    "check"
+   ],
+   "expect": [
+    {
+     "result": "length",
+     "equals": 1
+    },
+    {
+     "result": "0.code",
+     "equals": "outsideZone"
+    },
+    {
+     "result": "0.master",
+     "equals": "Light"
+    },
+    {
+     "result": "0.message",
+     "matches": "n16 at y 505 is 1 unit outside the xHeight zone \\(500 to 504\\)"
+    }
+   ]
+  },
+  {
+   "id": "check-inside-zone",
+   "category": "check",
+   "request": "Give Light a 12-unit overshoot zone at the x-height, then check the n.",
+   "calls": [
+    "edit setMaster master=Light zones.xHeight=12 -- zone",
+    "check"
+   ],
+   "expect": [
+    {
+     "result": "length",
+     "equals": 0
+    }
+   ]
+  },
+  {
    "id": "treat-ink-traps-80",
    "category": "treatment",
    "request": "Add ink-bleed wells to all sharp corners 80 deg or more.",

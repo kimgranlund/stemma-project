@@ -5,7 +5,7 @@
 
 import { registry } from '../ops/index.js';
 import { parseAddress, masterById, resolveTarget, layerMetrics, componentPaths } from '../core/model.js';
-import { checkGlyph } from '../core/checks.js';
+import { checkGlyph, checkZones } from '../core/checks.js';
 import { find as findSync } from '../select/selector.js';
 import { measureLayer, measures } from '../measure/index.js';
 import { anatomyOf } from '../measure/anatomy.js';
@@ -240,6 +240,11 @@ export function readTools(shared) {
       const glyphs = p ? Object.values(p.after).filter(Boolean) : [currentGlyph()];
       return glyphs.flatMap((g) => [
         ...checkGlyph(g).map((w) => ({ glyph: g.name, master: masterName(w.master), code: w.code, message: w.message })),
+        // Nodes that just miss an overshoot zone of their master (issue #78).
+        ...Object.entries(g.layers).flatMap(([mid, layer]) => {
+          const m = masterById(s.font, mid);
+          return m ? checkZones(layer, m).map((w) => ({ glyph: g.name, master: m.name, code: w.code, message: w.message })) : [];
+        }),
         ...Object.entries(g.layers).flatMap(([mid, layer]) => liveOf(layer, mid).skipped.map((sk) => ({
           glyph: g.name, master: masterName(mid), code: 'treatmentSkipped', message: `${sk.id} at ${sk.target} is not drawn: ${sk.reason}`,
         }))),
