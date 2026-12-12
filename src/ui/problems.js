@@ -146,8 +146,10 @@ export function mountProblems({ diagnostics, layout, inputs, download, status = 
     }));
     shotRow.hidden = !shots.length;
   }
+  const MAX_SHOTS = 4;
   async function addShots(files) {
-    for (const f of files) {
+    if (shots.length + files.length > MAX_SHOTS) status(`A report takes ${MAX_SHOTS} screenshots; the rest were left out.`);
+    for (const f of files.slice(0, Math.max(0, MAX_SHOTS - shots.length))) {
       try {
         const att = await prepareImage(f);
         if (!shots.some((a) => a.hash === att.hash)) shots = [...shots, att];
@@ -158,16 +160,17 @@ export function mountProblems({ diagnostics, layout, inputs, download, status = 
   }
   form.addEventListener('paste', (e) => {
     const files = imageFiles(e.clipboardData);
-    if (!files.length || e.clipboardData?.getData('text/plain')) return;
+    if (!files.length) return;
     e.preventDefault();
     addShots(files);
   });
   form.addEventListener('dragover', (e) => { if ([...(e.dataTransfer?.types ?? [])].includes('Files')) e.preventDefault(); });
   form.addEventListener('drop', (e) => {
-    const files = imageFiles(e.dataTransfer);
-    if (!files.length) return;
+    if (![...(e.dataTransfer?.types ?? [])].includes('Files')) return;
+    // Any file dropped on the form is ours: left to the browser, it would open the file and leave the page.
     e.preventDefault();
-    addShots(files);
+    const files = imageFiles(e.dataTransfer);
+    if (files.length) addShots(files); else status('Only images can go in a report: JPEG, PNG, GIF or WebP.');
   });
   const shotChooser = Object.assign(document.createElement('input'), { type: 'file', accept: 'image/png,image/jpeg,image/gif,image/webp', multiple: true, hidden: true });
   shotRow.after(shotChooser);

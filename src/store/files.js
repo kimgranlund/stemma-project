@@ -48,7 +48,8 @@ function fontNames(font, { only, masters }) {
 /**
  * attachments: files the chat holds for the project, written by each save until they are on disk:
  * pending() maps a path in the project folder (attachments/<sha256>.<ext>) to its bytes, and
- * saved(paths) is told which were written. The chat's images use it (src/agent/images.js, createImageShelf).
+ * saved(paths) is told which were written, and opened() that another project was opened. The chat's images
+ * use it (src/agent/images.js, createImageShelf).
  */
 export function createFileService({ store, session, download = () => {}, now = () => Date.now(), newSessionId = () => globalThis.crypto.randomUUID().slice(0, 8), attachments = null }) {
   const savedEntries = new WeakSet(); // undo entries already written to history
@@ -181,6 +182,8 @@ export function createFileService({ store, session, download = () => {}, now = (
     recallStack = null;
     // Set before the font loads, so what redraws on the load (the save state) reads it.
     freshFamily = fresh;
+    // Images the chat sent before this open belong to the project that was open then.
+    attachments?.opened?.();
     session.loadFont(font, { unknownWords, skills });
     savedRev = session.font.rev;
     linked = linkedTo;

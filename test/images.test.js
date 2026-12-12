@@ -92,6 +92,12 @@ test('the shelf lists each sent image for the next save until it is written', as
   shelf.saved(Object.keys(shelf.pending()));
   assert.deepEqual(shelf.pending(), {});
   assert.equal(shelf.all().length, 1);
+  // Another project opened: the image stays for reports but is not written into that project.
+  shelf.opened();
+  assert.deepEqual(shelf.pending(), {});
+  assert.equal(shelf.all().length, 1);
+  shelf.keep(a);
+  assert.deepEqual(Object.keys(shelf.pending()), [attachmentPath(a)], 'sent again, it goes with the new project');
 });
 
 // ------------------------------------------------------------------ the chat
@@ -144,6 +150,20 @@ test('an image alone is a message; a chat stops at 20 images and refuses before 
   // chat.messages is a getter over the history; push into it as a resumed chat would hold.
   await assert.rejects(c2.send('and this', { images: [a, a] }), /already holds 19 images, and a chat holds 20/);
   assert.equal(r2.length, 0);
+  // And by size: images over the chat's 24 MB of base64 are refused before sending.
+  const huge = { ...a, bytes: new Uint8Array(IMAGE_LIMITS.maxBytes) };
+  const { chat: c3, requests: r3 } = chatWith([]);
+  c3.messages.push(...Array.from({ length: 8 }, () => ({ role: 'user', content: [imageBlock(huge)] })));
+  await assert.rejects(c3.send('one more', { images: [huge] }), /over the 24 MB a chat can send/);
+  assert.equal(r3.length, 0);
+});
+
+test('a turn that fails keeps no image line in the script', async () => {
+  const { chat } = chatWith([[{ type: 'message_start', message: { model: 'm' } }]]);
+  const a = await png();
+  assert.equal(await chat.send('like this', { images: [a] }), false);
+  assert.equal(chat.script(), '');
+  assert.equal(countImages(chat.messages), 0);
 });
 
 // ------------------------------------------------------------------ the gateway
@@ -159,10 +179,16 @@ test('the gateway takes base64 images of the four types and refuses everything e
   assert.match(bad({ type: 'base64', media_type: 'image/svg+xml', data: 'AAAA' }), /must be one of image\/jpeg/);
   assert.match(bad({ type: 'base64', media_type: 'image/png', data: 'AAA\nA' }), /base64 with no line breaks/);
   assert.match(bad({ type: 'base64', media_type: 'image/png', data: '' }), /base64 with no line breaks/);
-  assert.match(bad({ type: 'base64', media_type: 'image/png', data: 'A'.repeat(lim.maxImageBytes + 4) }), /the limit is/);
+  assert.match(bad({ type: 'base64', media_type: 'image/png', data: 'A'.repeat(lim.maxImageBase64Chars + 4) }), /the limit is/);
   assert.match(bad(imageBlock(a).source, { cache_control: { type: 'ephemeral' } }), /may only have type and source/);
   assert.match(checkMessages(msg([imageBlock(a)], 'assistant'), lim), /may not hold a image block/);
-  assert.match(checkMessages(msg([{ type: 'tool_result', tool_use_id: 't', content: [imageBlock(a)] }]), lim), /tool results carry no images/);
+  assert.match(checkMessages(msg([{ type: 'tool_result', tool_use_id: 't', content: [imageBlock(a)] }]), lim), /tool result holds text only/);
+  assert.match(checkMessages(msg([{ type: 'tool_result', tool_use_id: 't', content: [{ type: 'document', source: { type: 'url', url: 'https://example.com/a.pdf' } }] }]), lim), /tool result holds text only/);
+  assert.equal(checkMessages(msg([{ type: 'tool_result', tool_use_id: 't', content: [{ type: 'text', text: 'ok' }] }]), lim), null);
+  assert.match(bad({ ...imageBlock(a).source, url: 'https://example.com/a.png' }), /source may only have type, media_type and data/);
+  // Words keep the 2 MB budget they had before images: 32 MB of tool results is refused.
+  const longResult = { type: 'tool_result', tool_use_id: 't', content: 'x'.repeat(lim.maxTextBytes) };
+  assert.match(checkMessages(msg([longResult]), lim), /characters besides its images/);
   const many = Array.from({ length: lim.maxImages }, () => ({ role: 'user', content: [imageBlock(a)] }));
   assert.equal(checkMessages(many, lim), null);
   assert.match(checkMessages([...many, { role: 'user', content: [imageBlock(a)] }], lim), /more than 20 images/);
@@ -171,8 +197,9 @@ test('the gateway takes base64 images of the four types and refuses everything e
 test('the gateway limits hold the page\'s own limits: 20 images, each within the base64 cap', () => {
   const lim = loadConfig().limits;
   assert.equal(lim.maxImages, IMAGE_LIMITS.perChat);
-  assert.ok(Math.ceil(IMAGE_LIMITS.maxBytes / 3) * 4 <= lim.maxImageBytes, 'the largest image the page makes passes the gateway');
-  assert.ok(lim.maxImageBytes <= 10 * 1024 * 1024, 'under the API\'s 10 MB per image');
+  assert.ok(Math.ceil(IMAGE_LIMITS.maxBytes / 3) * 4 <= lim.maxImageBase64Chars, 'the largest image the page makes passes the gateway');
+  assert.ok(IMAGE_LIMITS.perChatChars + lim.maxTextBytes <= lim.maxRequestBytes, 'a chat at the page\'s image limit, with its words, fits in one request');
+  assert.ok(lim.maxImageBase64Chars <= 10 * 1024 * 1024, 'under the API\'s 10 MB per image');
 });
 
 // ------------------------------------------------------------------ saving

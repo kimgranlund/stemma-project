@@ -29,11 +29,11 @@ import { createModelTools } from '../tools/modelTools.js';
 import { SSEParser, StreamError, Turn, echo } from './stream.js';
 import { isCommand } from '../tools/commands.js';
 import { ALWAYS_ALLOWED, skillText } from '../skills/skill.js';
-import { IMAGE_LIMITS, countImages, imageBlock, imageInfo, imageLine } from './images.js';
+import { IMAGE_LIMITS, countImages, imageChars, imageBlock, imageInfo, imageLine } from './images.js';
 
 // maxRounds: model calls per request. warnRounds: how many calls before that limit the model is
 // told how many it has left, so a long request ends with an answer instead of being cut off.
-export const DEFAULT_LIMITS = { maxRounds: 20, warnRounds: 2, maxMessageChars: 20000, maxRepairs: 2, maxRefusals: 3, imagesPerMessage: IMAGE_LIMITS.perMessage, imagesPerChat: IMAGE_LIMITS.perChat };
+export const DEFAULT_LIMITS = { maxRounds: 20, warnRounds: 2, maxMessageChars: 20000, maxRepairs: 2, maxRefusals: 3, imagesPerMessage: IMAGE_LIMITS.perMessage, imagesPerChat: IMAGE_LIMITS.perChat, imageCharsPerChat: IMAGE_LIMITS.perChatChars };
 
 // The budget note rides on a tool-result message and stays in the history as sent: editing an
 // earlier message would break the thinking blocks bound to it (prefix_mismatch_behavior: error).
@@ -238,6 +238,10 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
     if (sent + images.length > lim.imagesPerChat) {
       return `This chat already holds ${sent} image${sent === 1 ? '' : 's'}, and a chat holds ${lim.imagesPerChat}: the whole chat is sent on every call. Start a new chat to send more.`;
     }
+    const chars = imageChars(chat.messages) + images.reduce((n, a) => n + Math.ceil(a.bytes.length / 3) * 4, 0);
+    if (chars > lim.imageCharsPerChat) {
+      return `These images would bring the chat's images to ${(chars / 1048576).toFixed(1)} MB, over the ${(lim.imageCharsPerChat / 1048576).toFixed(0)} MB a chat can send on every call. Start a new chat, or send smaller images.`;
+    }
     return null;
   }
 
@@ -272,10 +276,11 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
       activate(slash.skill);
     }
     // Images go ahead of the words that talk about them, as the API's vision guide advises.
-    for (const img of images) {
-      blocks.push(imageBlock(img));
-      chat.transcript.push({ tool: 'image', input: imageInfo(img), cli: imageLine(img), isError: false });
-    }
+    // Their script lines join the transcript only if the turn is kept, ahead of its tool calls.
+    const imageAt = chat.transcript.length;
+    const imageLines = images.map((img) => ({ tool: 'image', input: imageInfo(img), cli: imageLine(img), isError: false }));
+    const keepImages = () => { if (imageLines.length) chat.transcript.splice(imageAt, 0, ...imageLines); };
+    for (const img of images) blocks.push(imageBlock(img));
     if (typeof context === 'string' && context.trim()) blocks.push({ type: 'text', text: context });
     if (request) blocks.push({ type: 'text', text: request });
     else if (slash) blocks.push({ type: 'text', text: `Use the ${slash.skill.name} skill on what is in view.` });
@@ -293,6 +298,7 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
           const done = labels.length ? `${labels.length} edit${labels.length === 1 ? '' : 's'} applied and kept in undo: ${labels.join('; ')}.` : 'No edits were applied.';
           const note = `${why} ${done}`;
           chat.messages = [...pending, { role: 'assistant', content: [{ type: 'text', text: `(${note})` }] }];
+          keepImages();
           emit({ type: 'error', code: 'limit', message: note });
           return false;
         };
@@ -344,6 +350,7 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
         }
         pending = [...pending, { role: 'assistant', content }];
         chat.messages = pending;
+        keepImages();
         emit({ type: 'complete', stopReason: turn.stopReason, model: turn.message.model ?? null, usage: numbers(turn.usage) });
         return true;
       }

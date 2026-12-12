@@ -38,6 +38,8 @@ export const IMAGE_LIMITS = {
   // the API applies a stricter per-image limit, so a chat stops at 20.
   perMessage: 4,
   perChat: 20,
+  // base64 characters of images per chat: the gateway takes 32 MB a request, and the words need room too.
+  perChatChars: 24 * 1024 * 1024,
   // JPEG quality when the page re-encodes. Heavy compression blurs letterforms (the guide warns of it).
   jpegQuality: 0.9,
 };
@@ -110,6 +112,13 @@ export const imageInfo = (att) => ({ ref: att.ref, type: att.mediaType, width: a
 /** The script's line for an image sent with a request: a comment, as an image changes no geometry. */
 export const imageLine = (att) => `# image ${att.ref} ${attachmentPath(att)} ${att.width}x${att.height}`;
 
+/** base64 characters of the image blocks in a conversation. */
+export function imageChars(messages) {
+  let n = 0;
+  for (const m of messages ?? []) for (const b of Array.isArray(m?.content) ? m.content : []) if (b?.type === 'image') n += b.source?.data?.length ?? 0;
+  return n;
+}
+
 /** Image blocks in a conversation, counted the way the API counts them (tool results included). */
 export function countImages(messages) {
   let n = 0;
@@ -128,8 +137,7 @@ const mb = (n) => `${(n / 1024 / 1024).toFixed(1)} MB`;
 
 /**
  * Decode an image file, shrink it to IMAGE_LIMITS.longEdge, and encode it as PNG and as JPEG,
- * keeping the smaller: a flat sketch or a screenshot stays PNG, a photo becomes JPEG. The
- * original bytes are kept when they need no shrinking and are already the smallest.
+ * keeping the smaller: a flat sketch or a screenshot stays PNG, a photo becomes JPEG.
  * Page only (createImageBitmap and a canvas); tests use makeAttachment.
  * @param {Blob & { name?: string }} file
  * @param {{ limits?: typeof IMAGE_LIMITS }} [opts]
@@ -138,30 +146,31 @@ const mb = (n) => `${(n / 1024 / 1024).toFixed(1)} MB`;
 export async function prepareImage(file, { limits = IMAGE_LIMITS } = {}) {
   const name = file.name || 'The image';
   if (file.size > limits.maxInputBytes) throw new Error(`${name} is ${mb(file.size)}; Stemma reads images up to ${mb(limits.maxInputBytes)}.`);
-  const original = new Uint8Array(await file.arrayBuffer());
-  if (!sniffType(original) && !/^image\//.test(file.type)) throw new Error(`${name} is not an image.`);
+  // The type comes from the bytes: an SVG, HEIC or BMP is refused even if the browser could draw it.
+  if (!sniffType(new Uint8Array(await file.slice(0, 16).arrayBuffer()))) throw new Error(`${name} is not a JPEG, PNG, GIF or WebP image.`);
   let bitmap;
   try { bitmap = await createImageBitmap(file); } catch (err) { throw new Error(`${name} could not be read as an image (${err?.message ?? err}).`); }
-  const size = fitSize(bitmap.width, bitmap.height, limits.longEdge);
-  const canvas = new OffscreenCanvas(size.width, size.height);
-  const ctx = canvas.getContext('2d');
-  ctx.imageSmoothingQuality = 'high';
-  ctx.drawImage(bitmap, 0, 0, size.width, size.height);
-  const png = new Uint8Array(await (await canvas.convertToBlob({ type: 'image/png' })).arrayBuffer());
-  // JPEG has no transparency: draw over white, the colour of the page a sketch was drawn on.
-  const flat = new OffscreenCanvas(size.width, size.height);
-  const fctx = flat.getContext('2d');
-  fctx.fillStyle = '#fff';
-  fctx.fillRect(0, 0, size.width, size.height);
-  fctx.drawImage(canvas, 0, 0);
-  const jpeg = new Uint8Array(await (await flat.convertToBlob({ type: 'image/jpeg', quality: limits.jpegQuality })).arrayBuffer());
-  bitmap.close?.();
-  const candidates = [png, jpeg];
-  // The original keeps its exact pixels when it needs no shrinking, unless it is a GIF (the API reads only the first frame).
-  const origType = sniffType(original);
-  if (!size.scaled && origType && origType !== 'image/gif') candidates.push(original);
-  const bytes = candidates.reduce((a, b) => (b.length < a.length ? b : a));
-  return makeAttachment({ bytes, width: size.width, height: size.height, name: file.name || '', from: { width: bitmap.width, height: bitmap.height, bytes: file.size } });
+  try {
+    const from = { width: bitmap.width, height: bitmap.height, bytes: file.size };
+    const size = fitSize(bitmap.width, bitmap.height, limits.longEdge);
+    const canvas = new OffscreenCanvas(size.width, size.height);
+    const ctx = canvas.getContext('2d');
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(bitmap, 0, 0, size.width, size.height);
+    const png = new Uint8Array(await (await canvas.convertToBlob({ type: 'image/png' })).arrayBuffer());
+    // JPEG has no transparency: draw over white, the colour of the page a sketch was drawn on.
+    const flat = new OffscreenCanvas(size.width, size.height);
+    const fctx = flat.getContext('2d');
+    fctx.fillStyle = '#fff';
+    fctx.fillRect(0, 0, size.width, size.height);
+    fctx.drawImage(canvas, 0, 0);
+    const jpeg = new Uint8Array(await (await flat.convertToBlob({ type: 'image/jpeg', quality: limits.jpegQuality })).arrayBuffer());
+    // Always re-encoded, never the original bytes: a photo's metadata (camera, GPS) stays on the device.
+    const bytes = jpeg.length < png.length ? jpeg : png;
+    return await makeAttachment({ bytes, width: size.width, height: size.height, name: file.name || '', from });
+  } finally {
+    bitmap.close?.();
+  }
 }
 
 /**
@@ -193,20 +202,23 @@ export function createImageDraft({ perMessage = IMAGE_LIMITS.perMessage } = {}) 
 
 /**
  * Images the chat has sent, by hash, so a save can write each one once to attachments/.
- * pending() lists those not yet written; saved(paths) marks them written.
+ * pending() lists those not yet written to the project open now; saved(paths) marks them written;
+ * opened() starts over for another project: images sent before it stay for reports, never for its saves.
  */
 export function createImageShelf() {
   const byHash = new Map();
-  const written = new Set();
+  let forProject = new Set(); // hashes sent while this project was open
+  let written = new Set();
   return {
-    keep(att) { byHash.set(att.hash, att); },
+    keep(att) { byHash.set(att.hash, att); forProject.add(att.hash); },
     get: (hash) => byHash.get(String(hash).replace(/^sha256:/, '')) ?? null,
     all: () => [...byHash.values()],
     pending() {
       const out = {};
-      for (const att of byHash.values()) { const p = attachmentPath(att); if (!written.has(p)) out[p] = att.bytes; }
+      for (const hash of forProject) { const att = byHash.get(hash); const p = attachmentPath(att); if (!written.has(p)) out[p] = att.bytes; }
       return out;
     },
     saved(paths) { for (const p of paths) written.add(p); },
+    opened() { forProject = new Set(); written = new Set(); },
   };
 }

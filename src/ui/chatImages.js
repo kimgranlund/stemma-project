@@ -14,7 +14,8 @@ export function imageFiles(dataTransfer) {
   if (!dataTransfer) return [];
   const files = [...(dataTransfer.files ?? [])];
   const fromItems = [...(dataTransfer.items ?? [])].filter((i) => i.kind === 'file').map((i) => i.getAsFile()).filter(Boolean);
-  return (files.length ? files : fromItems).filter((f) => /^image\//.test(f.type));
+  // An empty type is left to prepareImage, which reads the type from the bytes.
+  return (files.length ? files : fromItems).filter((f) => !f.type || /^image\//.test(f.type));
 }
 
 /** The chip's words: the file's name, or what it is, and the size it will be sent at. */
@@ -72,9 +73,10 @@ export function mountChatImages({ draft, row, input, form, pick = null, onError 
     }
 
     input.addEventListener('paste', (e) => {
+      // A paste with an image is the image (a file copied in Finder also carries its name as text);
+      // a paste of text alone stays text.
       const files = imageFiles(e.clipboardData);
-      // A paste of text (even with an image beside it, as some apps offer) stays text.
-      if (!files.length || e.clipboardData?.getData('text/plain')) return;
+      if (!files.length) return;
       e.preventDefault();
       addFiles(files);
     }, on);
@@ -86,10 +88,12 @@ export function mountChatImages({ draft, row, input, form, pick = null, onError 
     form.addEventListener('dragleave', (e) => { if (!form.contains(/** @type {Node} */ (e.relatedTarget))) form.classList.remove('drop-target'); }, on);
     form.addEventListener('drop', (e) => {
       form.classList.remove('drop-target');
-      const files = imageFiles(e.dataTransfer);
-      if (!files.length) return;
+      if (![...(e.dataTransfer?.types ?? [])].includes('Files')) return;
+      // Any file dropped here is ours: left to the browser, it would open the file and leave the page.
       e.preventDefault();
-      addFiles(files);
+      const files = imageFiles(e.dataTransfer);
+      if (files.length) addFiles(files);
+      else onError('Only images can go with a message: JPEG, PNG, GIF or WebP.');
     }, on);
     if (pick) {
       const chooser = Object.assign(document.createElement('input'), { type: 'file', accept: 'image/png,image/jpeg,image/gif,image/webp', multiple: true, hidden: true });

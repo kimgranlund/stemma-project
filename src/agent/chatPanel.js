@@ -103,6 +103,8 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
       img.alt = att.name || 'Image';
       img.title = `${att.name ? `${att.name}, ` : ''}${att.width}×${att.height}, ${att.ref.slice(0, 19)}…`;
       img.src = URL.createObjectURL(new Blob([att.bytes], { type: att.mediaType }));
+      // Once drawn the picture stays; the URL can go.
+      img.addEventListener('load', () => URL.revokeObjectURL(img.src), { once: true });
       el.append(img);
     }
     log.append(el);
@@ -145,16 +147,16 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
     if (attached) line('attached', `with ${attached.label}`);
     if (thread) line('attached', `about ${thread.label}`);
     const context = [thread?.note, attached?.note].filter(Boolean).join('\n') || null;
-    try {
-      await chat.send(text, { context, images: sent });
-      // send() throws only when it refuses before anything is sent; past that, the images went to the model.
-      for (const att of sent) images?.shelf.keep(att);
-    } catch (err) {
-      line('error', err.message);
-      // Refused before it was sent (too many images in this chat): the images wait again.
-      for (const att of sent) { try { images?.draft.add(att); } catch { /* the draft is full again; the person sees the error above */ } }
-    }
+    let kept = false;
+    try { kept = await chat.send(text, { context, images: sent }); }
+    catch (err) { line('error', err.message); }
     finally { root.classList.remove('busy'); reply = null; }
+    // A kept turn's images are in the chat, so the next save writes them; otherwise (refused,
+    // failed, stopped) the chat kept nothing, and they wait in the composer again.
+    for (const att of sent) {
+      if (kept) images?.shelf.keep(att);
+      else { try { images?.draft.add(att); } catch { /* the draft filled up meanwhile; the person sees the error above */ } }
+    }
   }
 
   // The selection as a chip in the composer: it goes with the next message, updates as the

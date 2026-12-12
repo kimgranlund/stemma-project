@@ -6,7 +6,7 @@
 // In the light and the dark theme it pastes a large image into the message box
 // and drops a second on the composer, then checks: each waits as a chip with a
 // thumbnail and its size; the large one was shrunk to 1,568 px; × removes one;
-// Send posts one image block (base64, before the words) to the gateway; the log
+// a send that fails puts the image back; Send posts one image block (base64, before the words) to the gateway; the log
 // shows the thumbnail and the script names the image by hash; a save writes it
 // to attachments/ in the project's OPFS folder; the report form lists it,
 // carries its bytes only when "Include the chat's images" is ticked, and takes
@@ -37,8 +37,9 @@ async function run(browser, scheme, schemaCheck) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, colorScheme: scheme, permissions: ['clipboard-read', 'clipboard-write'] });
   const page = await context.newPage();
   const errors = [];
-  page.on('pageerror', (e) => errors.push(e.message));
-  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  const INJECTED = /not reachable|Failed to fetch|ERR_FAILED|net::/;
+  page.on('pageerror', (e) => { if (!INJECTED.test(e.message)) errors.push(e.message); });
+  page.on('console', (m) => { if (m.type() === 'error' && !INJECTED.test(m.text())) errors.push(m.text()); });
   const shot = async (name) => { if (shots) await page.screenshot({ path: path.join(shots, `chat-images-${scheme}-${name}.png`), scale: 'device' }); };
   await page.goto(url);
   await page.waitForFunction(() => window.stemma?.chat);
@@ -70,6 +71,15 @@ async function run(browser, scheme, schemaCheck) {
   const left = await page.$$eval('[data-chat-images] .image-chip', (els) => els.length);
   if (left !== 1) fail(`${scheme}: ${left} chips after remove`); else ok(`${scheme}: × leaves an image out`);
 
+  // A send that fails (the gateway unreachable) keeps nothing, and the image waits again.
+  await page.route('**/api/messages', (r) => r.abort());
+  await page.fill('#chat textarea', 'draw a g like this one');
+  await page.press('#chat textarea', 'Enter');
+  await page.waitForFunction(() => !stemma.chat.busy);
+  await page.unroute('**/api/messages');
+  const back = await page.$$eval('[data-chat-images] .image-chip', (els) => els.length);
+  if (back !== 1 || (await page.evaluate(() => stemma.chat.script()))) fail(`${scheme}: after a failed send ${back} chips`); else ok(`${scheme}: a failed send puts the image back and leaves the script empty`);
+
   // Send: one image block, base64, before the words, to the gateway.
   const posted = page.waitForRequest((r) => r.url().endsWith('/api/messages') && r.method() === 'POST');
   await page.fill('#chat textarea', 'draw a g like this one');
@@ -83,7 +93,8 @@ async function run(browser, scheme, schemaCheck) {
   const chipsAfter = await page.$$eval('[data-chat-images] .image-chip', (els) => els.length);
   if (chipsAfter) fail(`${scheme}: ${chipsAfter} chips stayed after sending`);
   const logThumb = await page.$$eval('#chat .msg.images .image-thumb', (els) => els.length);
-  if (logThumb !== 1) fail(`${scheme}: ${logThumb} thumbnails in the log`); else ok(`${scheme}: the log shows the image under the message`);
+  // Two: the failed send's message stays in the log as it was typed, then the one that went.
+  if (logThumb !== 2) fail(`${scheme}: ${logThumb} thumbnails in the log`); else ok(`${scheme}: the log shows the image under each message`);
   const script = await page.evaluate(() => stemma.chat.script());
   const ref = script.match(/^# image (sha256:[0-9a-f]{64}) attachments\/[0-9a-f]{64}\.(png|jpg) 1568x1176$/m);
   if (!ref) fail(`${scheme}: script ${script.slice(0, 200)}`); else ok(`${scheme}: the script names the image ${ref[1].slice(0, 19)}…`);
