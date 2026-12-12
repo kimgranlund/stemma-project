@@ -48,7 +48,32 @@ export function canvasSide(shared) {
     /** The composer's selection chip: false leaves the selection out of the chat until it changes. */
     setSelectionInChat(on) { s.selectionInChat = !!on; emit('chat-context'); },
     /** The edit view's text line (glyph names); null goes back to the glyph in view and its neighbours. */
-    setLine(names) { s.line = Array.isArray(names) && names.length ? [...names] : null; emit('glyph'); },
+    /**
+     * The edit view's text line: glyph names, and the text that spelled them when one did (its
+     * spaces and missing characters break pairs). The occurrence goes back to the glyph's first.
+     * @param {string[] | null} names
+     * @param {{ text?: string | null }} [opts]
+     */
+    setLine(names, { text = null } = {}) {
+      s.line = Array.isArray(names) && names.length ? [...names] : null;
+      s.lineText = s.line && typeof text === 'string' ? text : null;
+      s.occurrence = null;
+      emit('glyph');
+    },
+    /**
+     * Edit one occurrence in the line (issue #63): index counts from 0 over the glyphs in view,
+     * so the second V of "AVAV" (index 3) stays apart from the first (index 1). A view change:
+     * no op, no undo step. The selection stays when the glyph does.
+     * @param {number} index
+     */
+    setOccurrence(index) {
+      const names = shared.glyphsInView();
+      if (!Number.isInteger(index) || !names[index]) throw new Error(`No occurrence ${index}: the line has ${names.length} glyphs (${names.join(' ')}), counted from 0.`);
+      if (names[index] !== s.glyph) { s.glyph = names[index]; s.selection.clear(); s.highlight = null; }
+      s.occurrence = index;
+      emit('glyph');
+      return index;
+    },
     /**
      * The scene of the focused half (src/core/scenes.js): letter, line, masters, proof, grid or table.
      * The split half shows only proof, grid or table; the editing scenes stay in the main half.
@@ -83,7 +108,7 @@ export function canvasSide(shared) {
     },
     /** The Proof scene's text; empty or null goes back to the glyphs in view. */
     setProofText(text) { s.proofText = typeof text === 'string' && text.length ? text : null; emit('scene'); },
-    setGlyph(name) { if (s.font.glyphs[name]) { s.glyph = name; s.selection.clear(); s.highlight = null; emit('glyph'); } },
+    setGlyph(name) { if (s.font.glyphs[name]) { s.glyph = name; s.occurrence = null; s.selection.clear(); s.highlight = null; emit('glyph'); } },
     setMaster(id) { if (masterById(s.font, id)) { s.master = masterById(s.font, id).id; s.selection.clear(); emit('master'); } },
     clearHighlight() { s.highlight = null; s.lastFind = null; emit('highlight'); },
     /** The opt-in "move in all masters" mode for gestures. */

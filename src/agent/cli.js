@@ -393,6 +393,7 @@ export async function runCommand(session, line) {
       // scene                     the scene the canvas shows
       // scene letter|line|masters|proof|grid|table [text]
       //   line TEXT sets the text line; proof TEXT sets the proof's text ("/name" spells a glyph by name).
+      //   line [TEXT] --at N edits occurrence N of the line, counted from 0 (the second V of AVAV is 3).
       // scene split proof|grid|table   scene split off   scene focus main|split
       const sp2 = rest.indexOf(' ');
       const name = sp2 < 0 ? rest : rest.slice(0, sp2);
@@ -407,19 +408,25 @@ export async function runCommand(session, line) {
         const st = session.state;
         return { scene: st.scene, split: st.split, focus: st.focus };
       }
-      const body = sp2 < 0 ? '' : rest.slice(sp2 + 1).trim().replace(/^(["'])(.*)\1$/s, '$2');
+      let tail = sp2 < 0 ? '' : rest.slice(sp2 + 1).trim();
+      const atMatch = / ?--at (\S+)$/.exec(tail);
+      if (atMatch) tail = tail.slice(0, atMatch.index).trim();
+      const at = atMatch ? Number(atMatch[1]) : null;
+      const body = tail.replace(/^(["'])(.*)\1$/s, '$2');
+      if (atMatch && name !== 'line') throw new Error('scene: --at picks an occurrence in the line, as in: scene line "AVAV" --at 3');
       if (name) {
         const id = session.canvas.setScene(name);
         if (body && id === 'line') {
           const names = namesForText(session.font, body);
           if (!names.length) throw new Error(`scene line: no glyph in this font spells "${body}"`);
-          session.canvas.setLine(names);
+          session.canvas.setLine(names, { text: body });
           if (!names.includes(session.state.glyph)) session.canvas.setGlyph(names[0]);
         } else if (body && id === 'proof') session.canvas.setProofText(body);
         else if (body) throw new Error(`scene ${id} takes no text; only line and proof do`);
+        if (id === 'line' && at !== null) session.canvas.setOccurrence(at);
       }
       const st = session.state;
-      return { scene: st.scene, scenes: SCENES.map((x) => x.id), split: st.split, focus: st.focus, glyph: st.glyph, inView: session.glyphsInView(), ...(st.scene === 'proof' || st.split === 'proof' ? { proofText: st.proofText } : {}) };
+      return { scene: st.scene, scenes: SCENES.map((x) => x.id), split: st.split, focus: st.focus, glyph: st.glyph, inView: session.glyphsInView(), ...(st.scene === 'line' ? { occurrence: session.occurrence() } : {}), ...(st.scene === 'proof' || st.split === 'proof' ? { proofText: st.proofText } : {}) };
     }
     default: {
       const k = session.skills?.get(cmd);

@@ -59,7 +59,6 @@ const frames = []; // { ms, writes } of recent frames, for the benchmark
 let frameMs = 0, statusMsg = '', pointer = null;
 let layout = null; // the panes and tabs (src/ui/layout.js), mounted below
 let scenes = null; // the scene buttons and the Proof, Grid and Table scenes (src/ui/sceneViews.js), mounted below
-let lineIndex = -1; // which occurrence of the glyph in the text line is being edited ("nonvon" has three n)
 let keepView = false; // set while a click in the Line scene switches glyph: the view stays put
 
 function onStatus({ pointer: p, warnings, error }) {
@@ -146,8 +145,8 @@ function sceneContext() {
     return { entries, context: entries.map((e) => ({ layer: ink(s.glyph, e.master), offset: e.offset, cls: 'solid' })), labels, marks, span: spanOf(entries) };
   }
   const names = session.glyphsInView();
-  if (lineIndex < 0 || names[lineIndex] !== s.glyph) lineIndex = names.indexOf(s.glyph);
-  const entries = lineEntries(font, names, lineIndex, m);
+  // Which occurrence is edited is session state (issue #63), so the agent and the canvas agree.
+  const entries = lineEntries(font, names, session.occurrence()?.index ?? names.indexOf(s.glyph), m);
   const solid = s.scene === 'line' ? 'solid' : null;
   return { entries, context: entries.map((e) => ({ layer: ink(e.name), offset: e.offset, cls: solid })), span: spanOf(entries) };
 }
@@ -167,8 +166,7 @@ function switchInScene(p) {
   view.pan(hit.offset * view.zoom, 0);
   if (s.scene === 'masters') { session.canvas.setMaster(hit.master); return; }
   keepView = true;
-  lineIndex = hit.index;
-  session.canvas.setGlyph(hit.name);
+  session.canvas.setOccurrence(hit.index);
 }
 
 // The variant a canvas thread shows as the ghost (questionCards.js), else the newest proposal.
@@ -234,7 +232,7 @@ function drawFrame() {
     ghostMoved: ghost ? movedIds(base, ghost) : null,
     notes: session.questionMarks(),
     ...sceneParts(),
-    contextKey: `${s.scene}|${s.glyph}|${s.master}|${lineIndex}|${session.font.rev}|${session.glyphsInView().join(',')}|${s.scene === 'masters' ? [...s.selection].join(',') : ''}`,
+    contextKey: `${s.scene}|${s.glyph}|${s.master}|${session.occurrence()?.index ?? -1}|${session.font.rev}|${session.glyphsInView().join(',')}|${s.scene === 'masters' ? [...s.selection].join(',') : ''}`,
     drag: tool.ui.triangle ? { triangle: tool.ui.triangle } : null,
     marquee: tool.ui.marquee,
     overlay: activeTool === 'pen' ? pen.overlay() : activeTool === 'measure' ? measure.overlay() : null,

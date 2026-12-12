@@ -119,3 +119,41 @@ test('split: the split half shows proof, grid or table, and the scene buttons ch
   await assert.rejects(() => runCommand(session, 'scene focus split'), /there is no split/);
   await assert.rejects(() => runCommand(session, 'scene split'), /give proof, grid, table or off/);
 });
+
+// ---------------------------------------------------------------- occurrences (#63)
+import { lineOccurrence } from '../src/core/text.js';
+
+test('occurrence: index 1 and 3 of "vovo" stay apart through a master switch and a replay, and the agent sees the same one', async () => {
+  const s = createSession({ font: createSampleFont() });
+  let r = await runCommand(s, 'scene line "vovo" --at 3');
+  assert.deepEqual([r.occurrence.index, r.occurrence.glyph, r.occurrence.nth, r.occurrence.of], [3, 'o', 2, 2]);
+  s.canvas.setMaster('m-bold');
+  assert.equal(s.occurrence().index, 3, 'a master switch keeps the occurrence');
+  assert.deepEqual(s.tools.context().occurrence, s.occurrence(), 'the agent reports the occurrence the canvas edits');
+  s.canvas.setOccurrence(1);
+  assert.equal(s.occurrence().index, 1, 'same glyph, other occurrence');
+  const rev = s.font.rev, undo = s.state.undoStack.length;
+  assert.equal(s.font.rev, rev); assert.equal(s.state.undoStack.length, undo, 'viewing leaves history clean');
+  // Replay: the same commands on a fresh session land on the same occurrence.
+  const t = createSession({ font: createSampleFont() });
+  await runCommand(t, 'scene line "vovo" --at 3');
+  await runCommand(t, 'scene line --at 1');
+  assert.equal(t.occurrence().index, 1);
+  s.canvas.setGlyph('n');
+  assert.equal(s.occurrence().index, s.glyphsInView().indexOf('n'), 'choosing a glyph goes back to its first occurrence');
+  await assert.rejects(runCommand(s, 'scene line --at 40'), /No occurrence 40: the line has/);
+  await assert.rejects(runCommand(s, 'scene proof "no" --at 1'), /--at picks an occurrence in the line/);
+});
+
+test('occurrence: a space, a line break or a missing character is a boundary, never a pair, and /name keeps its span', () => {
+  const font = createSampleFont();
+  const text = 'no K/v\nn';
+  const names = namesForText(font, text);
+  assert.deepEqual(names, ['n', 'o', 'v', 'n']);
+  const at = (i) => lineOccurrence(font, names, text, i);
+  assert.deepEqual([at(1).left, at(1).right], ['n', null], 'a space after o');
+  assert.deepEqual([at(2).left, at(2).right, at(2).span], [null, null, [4, 6]], 'K is missing before /v, and a line break follows it');
+  assert.deepEqual([at(0).left, at(1).left], [null, 'n']);
+  assert.equal(lineOccurrence(font, names, null, 2).left, 'o', 'without the text, neighbours are the adjacent names');
+  assert.equal(at(9), null);
+});

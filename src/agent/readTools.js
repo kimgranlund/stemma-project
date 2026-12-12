@@ -26,7 +26,7 @@ import { EXAMPLES, SERIF_TARGETS, round } from './toolOutput.js';
 
 /** shared: the session's state and helpers, built by createSession in session.js. */
 export function readTools(shared) {
-  const { s, whileCurrent, emit, highlightSet, currentGlyph, glyphsInView, referents, parseQueued, masterName, resolveIds, designspaceContext, liveOf, inkOf, inferredEndings } = shared;
+  const { s, whileCurrent, emit, highlightSet, currentGlyph, glyphsInView, occurrenceInView, referents, parseQueued, masterName, resolveIds, designspaceContext, liveOf, inkOf, inferredEndings } = shared;
 
   /** The model's tool definitions, for describe(<tool>). */
   function modelToolDocs() {
@@ -64,6 +64,8 @@ export function readTools(shared) {
         master: masterName(s.master),
         ...designspaceContext(),
         inView: glyphsInView(),
+        // Which occurrence in the line the canvas edits, and its neighbours: the same one the person sees.
+        occurrence: occurrenceInView(),
         selection: [...s.selection],
         ...(s.selection.size && !s.selectionInChat ? { selectionLeftOutOfChat: true } : {}),
         referents: referents(),

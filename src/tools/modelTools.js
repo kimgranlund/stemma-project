@@ -34,7 +34,7 @@ function specs(registry) {
     {
       name: 'context',
       effect: 'read-only',
-      description: 'The current font, its masters and glyphs, the glyph and master in view (with its metrics), the glyphs in view (inView: the text line the canvas shows), the selection, named result sets and open proposals. referents says what "these" and "this"/"it" point at now: the selection, else the highlighted find result, else the glyphs in view (these) or the glyph in view (this). Call it first to ground words like "these", "this curve" or "here".',
+      description: 'The current font, its masters and glyphs, the glyph and master in view (with its metrics), the glyphs in view (inView: the text line the canvas shows), the occurrence in that line the canvas edits (occurrence: index from 0, nth of its glyph, and left and right neighbours, null at a space, line break or missing character), the selection, named result sets and open proposals. referents says what "these" and "this"/"it" point at now: the selection, else the highlighted find result, else the glyphs in view (these) or the glyph in view (this). Call it first to ground words like "these", "this curve" or "here".',
       input_schema: { type: 'object', properties: {}, additionalProperties: false },
       run: (s) => s.tools.context(),
       cli: () => 'status',

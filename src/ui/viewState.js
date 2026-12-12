@@ -26,6 +26,7 @@ const ROOTS = {
   preview: (s) => s.preview,
   highlight: (s) => s.highlight,
   line: (s) => s.line,
+  occurrence: (s) => s.occurrence,
   scene: (s) => s.scene,
   split: (s) => s.split,
   focus: (s) => s.focus,
