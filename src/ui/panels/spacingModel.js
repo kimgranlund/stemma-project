@@ -4,7 +4,7 @@
 // the master in view. Editing goes through setSidebearings and setWidth, so every occurrence
 // of the glyph in that master follows, and one undo takes a nudge back.
 
-import { layerMetrics, masterById } from '../../core/model.js';
+import { layerMetrics, masterById, settingsOf } from '../../core/model.js';
 import { explainPair, groupName } from '../../core/kerning.js';
 
 const round = (v) => Math.round(v * 100) / 100;
@@ -14,7 +14,8 @@ function pairOf(master, first, second) {
   if (!first || !second) return null;
   const e = explainPair(master.kerning, master.groups, first, second);
   const from = e.winner ? `${e.winner.scope}: ${[e.winner.first, e.winner.second].map((x) => (x.startsWith('public.kern') ? `@${groupName(x)}` : x)).join(' ')}` : 'no kerning record';
-  return { pair: [first, second], value: e.value, from };
+  const ambiguous = e.ambiguous.map((a) => `${a.glyph} is in ${a.groups.length} ${a.side} groups`).join('; ');
+  return { pair: [first, second], value: e.value, from: ambiguous ? `${from} (${ambiguous}, so the first is used)` : from };
 }
 
 /**
@@ -42,20 +43,35 @@ export function spacingModel(font, occ, masterId, names = []) {
 }
 
 /**
- * The step a nudge or a typed value makes: setSidebearings for left or right, setWidth for
- * the advance. A value is the new number; delta adds to the current one. Null when the glyph
- * has no ink and a bearing is asked for (its width can still change).
- * @param {{ metrics: { lsb: number | null, rsb: number | null, width: number }, empty: boolean }} model
+ * The steps a nudge or a typed value makes, one per master it applies to, each from that
+ * master's own value (so a +1 in all masters adds 1 everywhere, not the value in view):
+ * setSidebearings for left or right, setWidth for the advance. A value is the new number;
+ * delta adds to the current one. With rounding on, the target is rounded to the grid, as the
+ * commit would round it. A master where nothing would change, or a bearing of a glyph that
+ * draws nothing there, gets no step; an empty list means nothing to do.
+ * @param {any} font
+ * @param {string} glyph
+ * @param {string[]} masterIds
  * @param {'left' | 'right' | 'width'} side
  * @param {{ value?: number, delta?: number }} change
- * @returns {{ op: string, args: Record<string, number> } | null}
+ * @returns {{ op: string, args: Record<string, number>, master: string, allMasters: false }[]}
  */
-export function spacingStep(model, side, { value, delta = 0 }) {
-  const now = side === 'left' ? model.metrics.lsb : side === 'right' ? model.metrics.rsb : model.metrics.width;
-  if (side !== 'width' && (model.empty || now === null)) return null;
-  const next = value ?? now + delta;
-  if (!Number.isFinite(next)) return null;
-  return side === 'width' ? { op: 'setWidth', args: { width: Math.max(0, next) } } : { op: 'setSidebearings', args: { [side]: next } };
+export function spacingSteps(font, glyph, masterIds, side, { value, delta = 0 }) {
+  const { rounding } = settingsOf(font).font;
+  const snap = (v) => (rounding.enabled ? Math.round(v / rounding.grid) * rounding.grid : v);
+  const out = [];
+  for (const mid of masterIds) {
+    const layer = font.glyphs[glyph]?.layers[mid];
+    if (!layer) continue;
+    const m = layerMetrics(layer, font);
+    if (side !== 'width' && !m.bounds) continue;
+    const now = side === 'left' ? m.left : side === 'right' ? m.right : m.width;
+    let next = snap(value ?? now + delta);
+    if (side === 'width') next = Math.max(0, next);
+    if (!Number.isFinite(next) || Math.abs(next - now) < 1e-9) continue;
+    out.push({ op: side === 'width' ? 'setWidth' : 'setSidebearings', args: side === 'width' ? { width: next } : { [side]: next }, master: mid, allMasters: false });
+  }
+  return out;
 }
 
 /** The nudge a key makes in a field: ArrowUp/ArrowDown by 1, by 10 with Shift; else 0. */

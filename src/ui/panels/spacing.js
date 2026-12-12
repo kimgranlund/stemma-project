@@ -2,12 +2,12 @@
 // neighbours and the kerning of each adjacent pair, and its left and right sidebearings and
 // width in the master in view, with nudges of 1 and 10 units. In a field, ArrowUp and ArrowDown
 // nudge by 1 (Shift: 10) and Enter sets the typed value. Every change is one setSidebearings or
-// setWidth step through session.canvas, so it is one undo step, follows "All masters", and moves
-// every occurrence of the glyph. The model is pure in spacingModel.js.
+// setWidth step through session.canvas, so it is one undo step and moves every occurrence of the glyph;
+// with "All masters" on, each master changes by the same nudge from its own value. The model is pure in spacingModel.js.
 
 import { render } from '../../vendor/solid/web/web.js';
-import { For, Show, createMemo } from '../../vendor/solid/solid-js/solid.js';
-import { spacingModel, spacingStep, keyNudge } from './spacingModel.js';
+import { For, Show, createMemo, createSignal } from '../../vendor/solid/solid-js/solid.js';
+import { spacingModel, spacingSteps, keyNudge } from './spacingModel.js';
 
 /** @type {import('./index.js').Panel} */
 export default {
@@ -36,16 +36,23 @@ const SIDES = [
 function mountPane(tpl, el, { session, ui }) {
   // The model reads the session's occurrence; the roots it depends on are read first so it reruns.
   const model = createMemo(() => {
-    ui.font(); ui.glyph(); ui.master(); ui.line(); ui.occurrence();
-    return spacingModel(session.state.font, session.occurrence(), session.state.master, session.glyphsInView());
+    const font = ui.font(), master = ui.master();
+    ui.glyph(); ui.line(); ui.occurrence();
+    return spacingModel(font, session.occurrence(), master, session.glyphsInView());
   });
+  const [status, setStatus] = createSignal('');
+  // Handlers read the session, not the memo, so two keys before a redraw both count.
   const change = (side, how) => {
-    const m = model();
-    if (!m) return;
-    const step = spacingStep(m, side, how);
-    if (!step) return;
+    const s = session.state;
+    const masters = s.allMasters ? s.font.masters.map((m) => m.id) : [s.master];
+    const steps = spacingSteps(s.font, s.glyph, masters, side, how);
+    if (!steps.length) { setStatus(''); return; }
     const words = side === 'width' ? 'Width' : `${side === 'left' ? 'Left' : 'Right'} sidebearing`;
-    session.canvas.commitSteps([step], `${words} of ${m.glyph} to ${Object.values(step.args)[0]}`);
+    const to = how.value !== undefined ? `to ${Object.values(steps[0].args)[0]}` : `${how.delta > 0 ? '+' : ''}${how.delta}`;
+    try {
+      const r = session.canvas.commitSteps(steps, `${words} of ${s.glyph} ${to}${steps.length > 1 ? ' (all masters)' : ''}`, { allMasters: false });
+      setStatus((r.warnings ?? []).map((w) => w.message ?? String(w)).join(' '));
+    } catch (err) { setStatus(err.message); }
   };
   const go = (i) => { if (Number.isInteger(i)) session.canvas.setOccurrence(i); };
   const occ = createMemo(() => { ui.glyph(); ui.line(); ui.occurrence(); return session.occurrence(); });
@@ -66,7 +73,12 @@ function mountPane(tpl, el, { session, ui }) {
           onKeyDown=${(e) => {
             const d = keyNudge(e.key, e.shiftKey);
             if (d) { e.preventDefault(); change(r.side, { delta: d }); return; }
-            if (e.key === 'Enter') { const v = Number(e.currentTarget.value); if (Number.isFinite(v)) change(r.side, { value: v }); else e.currentTarget.value = value(); }
+            if (e.key === 'Enter') {
+              const text = e.currentTarget.value.trim();
+              const v = Number(text);
+              if (text && Number.isFinite(v)) change(r.side, { value: v });
+              e.currentTarget.value = value();
+            }
             if (e.key === 'Escape') e.currentTarget.value = value();
           }}
           onBlur=${(e) => { e.currentTarget.value = value(); }} />
@@ -86,11 +98,12 @@ function mountPane(tpl, el, { session, ui }) {
           <button type="button" class="link-btn" data-occurrence-next disabled=${() => sameGlyph(1) === null} onClick=${() => go(sameGlyph(1))}>${() => `next ${model()?.glyph} ›`}</button>
         </p>
         <h3>Neighbours</h3>
-        <p class="small" data-spacing-neighbours>${() => `${model()?.left ?? '(none)'} · ${model()?.glyph} · ${model()?.right ?? '(none)'}`}</p>
+        <p class="small" data-spacing-neighbours>${() => `${model()?.left ?? '(line start)'} · ${model()?.glyph} · ${model()?.right ?? '(line end)'}`}</p>
         <p class="muted small" data-spacing-pair="left">${() => pairLine(model()?.pairs.left)}</p>
         <p class="muted small" data-spacing-pair="right">${() => pairLine(model()?.pairs.right)}</p>
         <h3>${() => `Spacing of ${model()?.glyph}`}</h3>
         ${SIDES.map(Row)}
+        <p class="warn small" data-spacing-status>${status}</p>
         <Show when=${() => model()?.empty}>
           <p class="muted small">${() => `${model()?.glyph} draws nothing in this master, so it has no sidebearings; its width can still change.`}</p>
         </Show>
