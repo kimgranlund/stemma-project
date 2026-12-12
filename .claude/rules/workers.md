@@ -1,0 +1,19 @@
+---
+paths:
+  - "src/workers/**"
+  - "src/agent/**"
+  - "src/measure/**"
+  - "src/treatments/**"
+---
+
+# Workers (W)
+
+The main thread owns the model, history and SVG and stays inside the 4 ms frame budget. Font-wide work goes to workers, which get typed-array snapshots and send back ids, numbers or L0 steps keyed by id.
+
+- **W1, blocker.** A tool that loops over many glyphs and masters sends the work to the pool when one exists, and says where it ran (`ranIn`). Good: `find`.
+- **W2, blocker.** A worker never sends back a model: results hold ids, numbers, warnings or L0 steps, never `paths`, `layers` or `glyphs`.
+- **W3, major.** A task handler is a pure function of its message, so the same code runs in a worker, in tests and inline as a fallback.
+- **W4, major.** No job or task exists without a caller in `src/`. *Check:* `unused-exports`.
+- **W5, minor.** Snapshot encodings come from the vocabulary, not from a list typed again.
+- **W6, major.** An interactive op on the glyph in view fits the 4 ms budget, measured by a test. A new live feature adds its budget test.
+- A job carries the font revision; a result for an older revision is dropped or rebased, never applied blind (P6).
