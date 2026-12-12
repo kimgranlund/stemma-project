@@ -434,7 +434,8 @@ test('derive: the variable italic takes a custom name, never fails the upright, 
   // Through the store: a swap that cannot be made leaves the upright built, with a note.
   const { session, run } = setup();
   await run('derive set Light --angle 9');
-  session.setFontSetting('derivedStyles', { 'm-light': { angle: 9, swaps: [['n', 'gone']] } });
+  // The op takes a recipe as given (derive set would refuse the missing glyph), so the export meets it.
+  session.tools.edit([{ op: 'setDerivedStyle', args: { target: 'm-light', recipe: { angle: 9, swaps: [['n', 'gone']] } } }]);
   await run('save');
   const p = await run('export variable');
   assert.match(p.notes.join(' '), /variable italic is built too/);

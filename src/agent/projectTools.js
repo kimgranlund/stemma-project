@@ -123,9 +123,9 @@ export function projectTools(shared) {
     },
     /**
      * Derived italic recipes (issue #85), through the files service: list, set, clear and preview.
-     * A recipe is a font setting that only export reads; no drawing changes. Until project settings
-     * have undo (issue #60), set and clear answer with `restore`, the command that puts the recipe
-     * back as it was.
+     * A recipe is a font setting that only export reads; no drawing changes. Set and clear are one
+     * undo step each (issue #60), and also answer with `restore`, the command that puts the recipe
+     * back as it was, for a replayed script.
      * The CLI runs through here too, so a typed line gets the same restore and record.
      * @param {{ action?: string, target?: string, angle?: number | string, styleName?: string, swaps?: string[], overlap?: string, enabled?: boolean, glyph?: string, styleMapStyleName?: string, postscriptFontName?: string }} [req]
      */
@@ -151,7 +151,7 @@ export function projectTools(shared) {
       const line = action === 'set' ? deriveSetLine(up.id, r.recipe) : `derive clear ${up.id}`;
       s.log.push({ tool: 'derive', action, target: up.id, line });
       emit('derive');
-      return { ...r, restore, restoreNote: 'Recipes have no undo yet (issue #60): run restore to put this one back as it was.' };
+      return { ...r, restore };
     },
     /**
      * Skills (src/skills): with a name, the skill's text (steps, rules, the tools it allows);

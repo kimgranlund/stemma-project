@@ -390,3 +390,188 @@ test('opening a project reads each master\'s features.fea, and the pane follows 
   assert.equal(feaCaltPath(b.session.state.font, b.session.state.featureCode), null);
   assert.equal(b.session.state.featureCode.find((f) => f.ufo === def.ufo.dir).definesCalt, false);
 });
+
+// ---------------------------------------------------------------- project fields (issue #60)
+
+const textAt = (fs, suffix, within = '') => new TextDecoder().decode(fs.files.get([...fs.files.keys()].find((p) => p.endsWith(suffix) && p.includes(within))));
+
+test('a family rename makes the project dirty, saves with a history line and reopens with no geometry change', async () => {
+  const rootFS = createMemoryFS();
+  const a = setup({ rootFS });
+  await a.run('save');
+  const geo = geometry(a.session.font);
+  assert.equal(a.files.dirty(), false);
+  const p = await a.run('propose setFamilyName familyName="Stemma Sans" -- Rename the family');
+  await a.run(`reject ${p.proposal}`);
+  assert.equal(a.files.dirty(), false, 'rejecting leaves nothing to save');
+  await a.run('edit setFamilyName familyName="Stemma Sans" -- Rename the family');
+  assert.equal(a.files.dirty(), true);
+  await a.run('save');
+  const line = JSON.parse(textAt(rootFS, 'history/index.jsonl').trim().split('\n').pop());
+  assert.deepEqual(line.fields, ['familyName']);
+  assert.equal(line.glyphs, 0);
+  const b = setup({ rootFS });
+  await b.files.open({ project: (await b.run('projects'))[0].id });
+  assert.equal(b.session.font.familyName, 'Stemma Sans');
+  assert.equal(geometry(b.session.font), geo);
+});
+
+test('a saved proposal reopened after its field changed elsewhere is stale, and accept refuses it', async () => {
+  const rootFS = createMemoryFS();
+  const a = setup({ rootFS });
+  await a.run('propose setFamilyName familyName="Stemma Sans" -- Rename');
+  await a.run('save');
+  const rec = JSON.parse(textAt(rootFS, '.json', '/proposals/'));
+  assert.equal(rec.version, 2);
+  assert.deepEqual(rec.fields, ['familyName']);
+  const id = (await a.run('projects'))[0].id;
+  // Elsewhere, the family is renamed without the proposal.
+  const c = setup({ rootFS });
+  await c.files.open({ project: id });
+  for (const pid of [...c.session.state.proposals.keys()]) c.session.tools.commit(pid, { reject: true });
+  c.session.tools.edit([{ op: 'setFamilyName', args: { familyName: 'Other' } }]);
+  await c.store.save({ font: c.session.font });
+
+  const b = setup({ rootFS });
+  const o = await b.files.open({ project: id });
+  assert.deepEqual(o.proposals[0].changedSince, ['(familyName)']);
+  await assert.rejects(b.run(`accept ${o.proposals[0].proposal}`), /stale: family name \(now "Other"\)/);
+  assert.equal(b.session.font.familyName, 'Other');
+  // Negative control: reopened where nothing changed, the same proposal accepts.
+  const d = setup({ rootFS: createMemoryFS() });
+  await d.run('propose setFamilyName familyName="X" -- Rename');
+  await d.run('save');
+  const e = setup({ rootFS: d.rootFS });
+  const oe = await e.files.open({ project: (await e.run('projects'))[0].id });
+  assert.equal(oe.proposals[0].changedSince, undefined);
+  await e.run(`accept ${oe.proposals[0].proposal}`);
+  assert.equal(e.session.font.familyName, 'X');
+});
+
+test('a checkpoint keeps the family name, metrics and kerning; restore brings them back as one undo step', async () => {
+  const { session, run, rootFS } = setup();
+  await run('checkpoint base');
+  const cp = JSON.parse(textAt(rootFS, '.json', '/history/checkpoints/'));
+  assert.equal(cp.version, 2);
+  assert.deepEqual(cp.scope, ['glyphs', 'project']);
+  const at = JSON.stringify([session.font.familyName, session.font.masters]);
+  await run('edit setFamilyName familyName="Stemma Sans"');
+  await run('edit setMaster master=Bold metrics.xHeight=520');
+  await run('edit setKerningPair first=n second=o value=-30');
+  await run('edit moveNodes ids=n2 dx=10 dy=0');
+  const r = await run('restore base');
+  assert.equal(r.applied, true);
+  assert.equal(r.scope, 'glyphs and project');
+  assert.ok(r.fields.some((f) => f.key === 'familyName'));
+  assert.equal(JSON.stringify([session.font.familyName, session.font.masters]), at);
+  await run('undo');
+  assert.equal(session.font.familyName, 'Stemma Sans');
+  assert.equal(session.font.masters[1].metrics.xHeight, 520);
+  // A restore with only a field changed is not "unchanged".
+  await run('redo');
+  await run('edit setFamilyName familyName="Again"');
+  const again = await run('restore base');
+  assert.equal(again.unchanged, undefined);
+  assert.equal(session.font.familyName, 'Stemma Test');
+});
+
+test('a glyph-only checkpoint restores glyphs, says so, and is refused after its master was deleted', async () => {
+  const { session, run, rootFS } = setup();
+  await run('checkpoint old');
+  // Make it look like a checkpoint from before issue #60: no version, no project.
+  const path = [...rootFS.files.keys()].find((k) => k.includes('/history/checkpoints/'));
+  const old = JSON.parse(new TextDecoder().decode(rootFS.files.get(path)));
+  delete old.version; delete old.scope; delete old.project;
+  rootFS.files.set(path, new TextEncoder().encode(JSON.stringify(old)));
+  assert.equal((await run('checkpoints'))[0].scope, 'glyphs only');
+  await run('edit setFamilyName familyName="Stemma Sans"');
+  await run('edit moveNodes ids=n2 dx=10 dy=0');
+  const r = await run('restore old');
+  assert.equal(r.scope, 'glyphs only');
+  assert.ok(r.notes.some((n) => /holds glyphs only/.test(n)));
+  assert.equal(session.font.familyName, 'Stemma Sans', 'the family name stays');
+  await run('edit setDefaultMaster master=Light');
+  await run('edit deleteMaster master=Bold');
+  await assert.rejects(run('restore old'), (e) => e.code === 'master-set-changed' && /m-bold/.test(e.message));
+});
+
+test('derive set and clear are undo steps', async () => {
+  const { session, run } = setup();
+  const r = await run('derive set Light --angle 9');
+  assert.ok(r.undoLabel);
+  assert.equal(session.font.settings.font.derivedStyles['m-light'].angle, 9);
+  await run('undo');
+  assert.equal(session.font.settings.font.derivedStyles, undefined);
+  await run('redo');
+  await run('derive clear Light');
+  assert.equal(session.font.settings.font.derivedStyles, undefined);
+  await run('undo');
+  assert.equal(session.font.settings.font.derivedStyles['m-light'].angle, 9);
+});
+
+test('a version 2 restore across a deleted master brings back the master, its layers and kerning, as one undo step', async () => {
+  const { session, run } = setup();
+  session.tools.edit([{ op: 'setKerningPair', args: { first: 'n', second: 'o', value: -30, masters: ['Bold'] } }]);
+  await run('checkpoint both');
+  const at = geometry(session.font);
+  const masters = JSON.stringify(session.font.masters);
+  await run('edit setDefaultMaster master=Light');
+  await run('edit deleteMaster master=Bold');
+  assert.equal(session.font.masters.length, 1);
+  const r = await run('restore both');
+  assert.equal(r.applied, true);
+  assert.equal(JSON.stringify(session.font.masters), masters);
+  assert.equal(geometry(session.font), at, 'every glyph has its Bold layer back');
+  await run('undo');
+  assert.deepEqual(session.font.masters.map((m) => m.name), ['Light']);
+  await run('redo');
+  assert.equal(geometry(session.font), at);
+});
+
+test('restoring only project fields touches no glyph, so a large font restores directly', async () => {
+  const { session, run } = setup();
+  for (let i = 0; i < 24; i++) await run(`edit createGlyph name=g${i} unicodes=${(0xE000 + i).toString(16)}`);
+  await run('checkpoint many');
+  await run('edit setFamilyName familyName=Other');
+  const r = await run('restore many');
+  assert.equal(r.applied, true, 'not a proposal: no glyph changes');
+  assert.deepEqual(r.changed, []);
+  assert.equal(session.font.familyName, 'Stemma Test');
+  assert.deepEqual(Object.keys(session.state.undoStack.at(-1).glyphs), []);
+});
+
+test('the command line keeps a quoted value whole and a lone apostrophe as it is', async () => {
+  const { session, run } = setup();
+  await run("edit setFamilyName familyName=O'Neil -- O'Neil's family");
+  assert.equal(session.font.familyName, "O'Neil");
+  await run('edit setFamilyName familyName="Stemma Sans"');
+  assert.equal(session.font.familyName, 'Stemma Sans');
+  const c = await run("checkpoint Kim's first");
+  assert.equal(c.checkpoint, "Kim's first");
+  await run('edit addStroke points=[[0,0],[0,100]] width={"Light":40,"Bold":40}');
+});
+
+test('a deleted master restored from a checkpoint keeps its features.fea, and its lib and font info come back as they were', async () => {
+  const rootFS = createMemoryFS();
+  const a = setup({ rootFS });
+  await a.run('save');
+  const dir = [...rootFS.files.keys()].find((k) => k.endsWith('/fontinfo.plist') && k.includes('Bold')).replace(/fontinfo\.plist$/, '');
+  await rootFS.write(dir + 'features.fea', 'feature kern { pos n o -5; } kern;\n');
+  const files = () => Object.fromEntries([...rootFS.files.keys()].filter((k) => k.startsWith(dir)).map((k) => [k.slice(dir.length), new TextDecoder().decode(rootFS.files.get(k))]));
+  await a.run('checkpoint both');
+  const before = files();
+  await a.run('edit setDefaultMaster master=Light');
+  await a.run('edit deleteMaster master=Bold');
+  await a.run('save');
+  // A new session, so nothing comes back through undo: only the checkpoint knows Bold.
+  const b = setup({ rootFS });
+  await b.files.open({ project: (await b.run('projects'))[0].id });
+  assert.deepEqual(b.session.font.masters.map((m) => m.name), ['Light']);
+  await b.run('restore both');
+  await b.run('save');
+  assert.deepEqual(files(), before, 'features.fea, lib.plist, fontinfo.plist and every glyph file as at the checkpoint');
+  const c = setup({ rootFS });
+  await c.files.open({ project: (await c.run('projects'))[0].id });
+  assert.deepEqual(c.session.font.masters.map((m) => m.name), ['Light', 'Bold']);
+  assert.ok(Object.values(c.session.font.glyphs).every((g) => g.layers['m-bold']), 'every glyph has its Bold layer');
+});

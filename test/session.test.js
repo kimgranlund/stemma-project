@@ -228,3 +228,99 @@ test('an all-masters gesture leaves off-grid points alone in every master', () =
     assert.equal(ptOf(s, 'n2', mid).x % 1 > 0.36, true, mid);
   }
 });
+
+// ---------------------------------------------------------------- project fields (issue #60)
+
+const outlines = (font) => JSON.stringify(Object.fromEntries(Object.entries(font.glyphs).map(([n, g]) => [n, Object.fromEntries(Object.entries(g.layers).map(([m, l]) => [m, [l.width, l.paths]]))])));
+
+test('a family-only proposal shows one field and no outlines; rejecting it leaves nothing to undo or save', () => {
+  const s = createSession({ font: createSampleFont(), glyph: 'n' });
+  const rev = s.font.rev;
+  const p = s.tools.edit([{ op: 'setFamilyName', args: { familyName: 'Stemma Sans' } }], { propose: true, why: 'Rename the family' });
+  assert.deepEqual(p.glyphs, []);
+  assert.deepEqual(p.fields, [{ key: 'familyName', label: 'family name', before: 'Stemma Test', after: 'Stemma Sans' }]);
+  assert.deepEqual(s.tools.context().proposals[0].fields, ['family name: "Stemma Test" → "Stemma Sans"']);
+  s.tools.commit(p.proposal, { reject: true });
+  assert.equal(s.font.familyName, 'Stemma Test');
+  assert.equal(s.font.rev, rev, 'no new revision');
+  assert.equal(s.state.undoStack.length, 0);
+});
+
+test('a family rename is one undo step that undoes and redoes after switching glyphs, and moves no outline', () => {
+  const s = createSession({ font: createSampleFont(), glyph: 'n' });
+  const before = outlines(s.font);
+  const rev = s.font.rev;
+  const r = s.tools.edit([{ op: 'setFamilyName', args: { familyName: 'Stemma Sans' } }], { why: 'Rename the family' });
+  assert.equal(r.applied, true);
+  assert.equal(s.font.familyName, 'Stemma Sans');
+  assert.equal(s.font.rev, rev + 1, 'one revision');
+  s.canvas.setGlyph('o');
+  assert.equal(s.tools.history('undo').undo, 'Rename the family');
+  assert.equal(s.font.familyName, 'Stemma Test');
+  s.canvas.setGlyph('v');
+  s.tools.history('redo');
+  assert.equal(s.font.familyName, 'Stemma Sans');
+  assert.equal(outlines(s.font), before);
+});
+
+test('a mixed glyph, metric and family edit is one step: one revision, one undo, accepted only whole', () => {
+  const s = createSession({ font: createSampleFont(), glyph: 'n' });
+  const font0 = s.font;
+  const steps = [
+    { op: 'moveNodes', args: { ids: ['n2'], dx: 10, dy: 0 }, glyph: 'n' },
+    { op: 'setMaster', args: { master: 'Bold', metrics: { xHeight: 520 } } },
+    { op: 'setFamilyName', args: { familyName: 'Stemma Sans' } },
+  ];
+  const p = s.tools.edit(steps, { propose: true, why: 'Mixed' });
+  assert.deepEqual(p.fields.map((f) => f.key), ['familyName', 'masters/m-bold/metrics/xHeight']);
+  assert.throws(() => s.tools.commit(p.proposal, { glyphs: ['n'] }), (e) => e.code === 'atomic-group' && /family name, Bold x-height/.test(e.message));
+  const c = s.tools.commit(p.proposal);
+  assert.deepEqual(c.accepted, ['n']);
+  assert.equal(s.font.rev, font0.rev + 1);
+  assert.equal(s.state.undoStack.length, 1);
+  assert.equal(s.font.masters[1].metrics.xHeight, 520);
+  s.tools.history('undo');
+  assert.equal(s.font.familyName, 'Stemma Test');
+  assert.equal(s.font.masters[1].metrics.xHeight, 500);
+  assert.equal(outlines(s.font), outlines(font0));
+  s.tools.history('redo');
+  assert.equal(s.font.familyName, 'Stemma Sans');
+  assert.equal(s.font.masters[1].metrics.xHeight, 520);
+});
+
+test('a proposal whose family name or metric changed since is refused, not re-run over the change', () => {
+  const s = createSession({ font: createSampleFont(), glyph: 'n' });
+  const p = s.tools.edit([{ op: 'setFamilyName', args: { familyName: 'A' } }], { propose: true });
+  s.tools.edit([{ op: 'setFamilyName', args: { familyName: 'C' } }]);
+  assert.throws(() => s.tools.commit(p.proposal), (e) => e.code === 'stale-metadata' && /family name \(now "C"\)/.test(e.message));
+  assert.equal(s.font.familyName, 'C');
+  assert.ok(s.state.proposals.has(p.proposal), 'still open, so the person can reject it');
+  s.tools.commit(p.proposal, { reject: true });
+  // A metric: same rule.
+  const m = s.tools.edit([{ op: 'setMaster', args: { master: 'Bold', metrics: { xHeight: 520 } } }], { propose: true });
+  s.tools.edit([{ op: 'setMaster', args: { master: 'Bold', metrics: { xHeight: 510 } } }]);
+  assert.throws(() => s.tools.commit(m.proposal), /stale: Bold x-height/);
+  // Negative control: a change to something the proposal does not write lets it through.
+  const q = s.tools.edit([{ op: 'setFamilyName', args: { familyName: 'D' } }], { propose: true });
+  s.tools.edit([{ op: 'moveNodes', args: { ids: ['n2'], dx: 5, dy: 0 } }]);
+  s.tools.edit([{ op: 'setMaster', args: { master: 'Light', metrics: { xHeight: 480 } } }]);
+  s.tools.commit(q.proposal);
+  assert.equal(s.font.familyName, 'D');
+});
+
+test('a family name is never empty, and the field list keeps absent, null, [] and 0 apart', async () => {
+  const s = createSession({ font: createSampleFont(), glyph: 'n' });
+  assert.throws(() => s.tools.edit([{ op: 'setFamilyName', args: { familyName: '  ' } }]), /at least one letter/);
+  const { fieldChanges, fieldHash } = await import('../src/core/projectFields.js');
+  const a = s.font;
+  const z = s.tools.edit([{ op: 'setMaster', args: { master: 'Bold', zones: { xHeight: 0 } } }]);
+  assert.deepEqual(z.fields, [{ key: 'masters/m-bold/zones/xHeight', label: 'Bold x-height zone', after: 0 }], 'absent before: no before key');
+  assert.equal(fieldChanges(a, a).length, 0);
+  // Through the field list and its JSON, absent, null, [] and 0 are four different befores.
+  const at = (v) => ({ ...a, masters: a.masters.map((m) => (m.id === 'm-bold' ? { ...m, zones: v === undefined ? {} : { xHeight: v } } : m)) });
+  const to = at(12);
+  const befores = [undefined, null, [], 0].map((v) => JSON.stringify(fieldChanges(at(v), to)));
+  assert.equal(new Set(befores).size, 4);
+  assert.ok(!('before' in JSON.parse(befores[0])[0]), 'absent has no before');
+  assert.deepEqual(new Set([fieldHash(undefined), fieldHash(null), fieldHash([]), fieldHash(0), fieldHash('')]).size, 5);
+});

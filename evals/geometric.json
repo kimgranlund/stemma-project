@@ -4674,6 +4674,52 @@
    ]
   },
   {
+   "id": "family-name-only",
+   "category": "masters",
+   "request": "Rename the family to Stemma Sans.",
+   "glyph": "n",
+   "calls": [
+    "edit setFamilyName familyName=\"Stemma Sans\" -- Rename the family"
+   ],
+   "expect": [
+    {
+     "family": "Stemma Sans"
+    },
+    {
+     "onlyChanged": []
+    }
+   ]
+  },
+  {
+   "id": "family-and-xheight-one-step",
+   "category": "masters",
+   "request": "Call the family Stemma Sans and raise Bold's x-height to 520, in one step.",
+   "glyph": "n",
+   "calls": [
+    "edit [{\"op\":\"setFamilyName\",\"args\":{\"familyName\":\"Stemma Sans\"}},{\"op\":\"setMaster\",\"args\":{\"master\":\"Bold\",\"metrics\":{\"xHeight\":520}}}] -- Rename and taller x-height"
+   ],
+   "expect": [
+    {
+     "family": "Stemma Sans"
+    },
+    {
+     "master": "Bold",
+     "metrics": {
+      "xHeight": 520
+     }
+    },
+    {
+     "master": "Light",
+     "metrics": {
+      "xHeight": 500
+     }
+    },
+    {
+     "onlyChanged": []
+    }
+   ]
+  },
+  {
    "id": "add-named-instance",
    "category": "masters",
    "request": "Add a Regular instance at weight 400.",
