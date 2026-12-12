@@ -5,6 +5,7 @@
 import { encodeLayers } from './snapshot.js';
 import { handleTask } from './tasks.js';
 import { parseSelector, selectorOptions, scopeGlyphs, scopeMasters, summarize } from '../select/selector.js';
+import { treatmentEnv } from '../treatments/index.js';
 
 /**
  * Run one task over many layers: split by glyph across the pool's workers, or, with no pool,
@@ -14,7 +15,7 @@ import { parseSelector, selectorOptions, scopeGlyphs, scopeMasters, summarize } 
  * @param {any} pool
  * @param {any} font
  * @param {{ glyph: string, master: string, layer: any }[]} entries
- * @param {Record<string, any>} message
+ * @param {Record<string, any> | ((part: { glyph: string }[]) => Record<string, any>)} message the task, or a function of each chunk's entries
  * @param {{ anatomy?: boolean }} [opts]
  */
 export async function runOverLayers(pool, font, entries, message, { anatomy = false } = {}) {
@@ -28,7 +29,7 @@ export async function runOverLayers(pool, font, entries, message, { anatomy = fa
     const { data, transfer } = encodeLayers(part);
     // Ending tags live on the glyph, not the layer: send them along for the tag predicates.
     const tags = anatomy ? Object.fromEntries(part.filter((e) => font.glyphs[e.glyph]?.anatomy).map((e) => [e.glyph, font.glyphs[e.glyph].anatomy])) : null;
-    const task = { ...message, layers: data, ...(tags ? { anatomy: tags } : {}) };
+    const task = { ...(typeof message === 'function' ? message(part) : message), layers: data, ...(tags ? { anatomy: tags } : {}) };
     return pool ? pool.run(task, transfer) : Promise.resolve(handleTask(task));
   }));
   // Back in entry order, so the answer is the same whatever the pool size (W3).
@@ -61,6 +62,21 @@ export async function findInPool(pool, font, selector, ctx = {}) {
  */
 export async function inkTargetsInPool(pool, font, sel, ctx = {}) {
   return runOverLayers(pool, font, layersInScope(font, sel, ctx), { type: 'inkTargets', selector: wire(sel) }, { anatomy: true });
+}
+
+/**
+ * apply's dry run over the glyphs in `fresh` ({ glyph: [{ id, type, target, params }] }), in the
+ * pool (W1): { rev, results: [{ glyph, fails: [[id, masterId, reason]] }] }. A corner component
+ * reads its profile from other glyphs, which a worker does not have, so that type runs inline.
+ */
+export async function dryRunInPool(pool, font, fresh, { inline = false } = {}) {
+  const glyphs = Object.keys(fresh).filter((g) => font.glyphs[g]);
+  const entries = glyphs.flatMap((g) => font.masters.filter((m) => font.glyphs[g].layers[m.id]).map((m) => ({ glyph: g, master: m.id, layer: font.glyphs[g].layers[m.id] })));
+  const existing = Object.fromEntries(glyphs.map((g) => [g, Object.fromEntries(Object.entries(font.glyphs[g].layers).map(([mid, l]) => [mid, l.treatments ?? []]))]));
+  const envs = Object.fromEntries(font.masters.map((m) => { const { glyphs: _, ...env } = treatmentEnv(font, m.id); return [m.id, env]; }));
+  // Each chunk gets only its own glyphs' treatments.
+  const pick = (part, all) => Object.fromEntries([...new Set(part.map((e) => e.glyph))].map((g) => [g, all[g]]));
+  return runOverLayers(inline ? null : pool, font, entries, (part) => ({ type: 'treatmentDryRun', fresh: pick(part, fresh), existing: pick(part, existing), envs, ...(inline ? { glyphs: font.glyphs } : {}) }));
 }
 
 /** checkGlyph over whole glyphs: { rev, results: [{ glyph, warnings }] }. */

@@ -93,11 +93,32 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
     },
   });
 
-  /** The images sent with a message, as thumbnails under it in the log. */
+  /**
+   * Place an image behind the glyph in view, in this master, to trace over: the same edit the
+   * agent or a script makes (edit addImage image=sha256:…), so it is one undo step and replays.
+   */
+  async function trace(att) {
+    // An image traced over belongs to the project, so the next save writes it.
+    images?.shelf.keep(att);
+    const cli = `edit addImage image=${att.ref} -- Trace over ${att.name || 'an image'}`;
+    try {
+      await runCommand(session, cli);
+      line('tool', `> ${cli}`);
+      diagnostics?.chat.tool({ cli, isError: false });
+    } catch (err) {
+      line('error', err.message);
+      const at = diagnostics?.chat.tool({ cli, isError: true, result: err.message });
+      diagnostics?.record({ source: 'tool', message: err.message, cli, ...at });
+    }
+  }
+
+  /** The images sent with a message, as thumbnails under it in the log, each with a Trace button. */
   function imageLine(list) {
     const el = document.createElement('div');
     el.className = 'msg attached images';
     for (const att of list) {
+      const fig = document.createElement('span');
+      fig.className = 'image-sent';
       const img = document.createElement('img');
       img.className = 'image-thumb';
       img.alt = att.name || 'Image';
@@ -105,7 +126,15 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
       img.src = URL.createObjectURL(new Blob([att.bytes], { type: att.mediaType }));
       // Once drawn the picture stays; the URL can go.
       img.addEventListener('load', () => URL.revokeObjectURL(img.src), { once: true });
-      el.append(img);
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'link-btn image-trace';
+      btn.textContent = 'Trace';
+      btn.title = 'Place this image behind the glyph in view, in this master, to trace over';
+      btn.setAttribute('aria-label', `Trace over ${att.name || 'this image'}`);
+      btn.addEventListener('click', () => trace(att));
+      fig.append(img, btn);
+      el.append(fig);
     }
     log.append(el);
     log.scrollTop = log.scrollHeight;

@@ -143,7 +143,7 @@ export function register(registry) {
   registry.define({
     name: 'correctDirection',
     namespace: 'path',
-    summary: 'Make outer contours run counterclockwise and counters clockwise (Cmd-Shift-R).',
+    summary: 'Make outer paths run counterclockwise and counters clockwise (Cmd-Shift-R).',
     args: { type: 'object', properties: {}, additionalProperties: false },
     effects: { structural: true, idempotent: true },
     masters: 'all',
@@ -370,7 +370,7 @@ export function register(registry) {
     example: { id: 'n7', distance: 20 },
     run(layer, { id, distance }, ctx) {
       const { path, index, point } = mustPoint(layer, id, ctx);
-      if (!path.closed) ctx.fail(`${path.id} is open; splitCorner keeps a closed contour closed, so it needs one`);
+      if (!path.closed) ctx.fail(`${path.id} is open; splitCorner keeps a closed path closed, so it needs one`);
       if (point.kind !== 'node') ctx.fail(`${id} is a handle; name the corner node`);
       const { incoming, outgoing } = segmentsAtNode(path, index);
       if (incoming?.type !== 'line' || outgoing?.type !== 'line') ctx.fail(`${id} is not a join of two straight edges; curved joins are not supported yet`);

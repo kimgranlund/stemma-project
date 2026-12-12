@@ -115,9 +115,16 @@ test('faces is a measure and a selector predicate; [counter] and [side=counter] 
   assert.ok(s.state.sets.get(words.handle).ids.includes('n/Light/p1/s19'));
   await assert.rejects(s.tools.find('n / all >> segment[counter]', { inPool: false }), /faces=counter/);
   await assert.rejects(s.tools.find('n / all >> segment[side=counter]', { inPool: false }), /faces=counter/);
-  // On paths, [counter] still means the counter contour.
-  const o = await s.tools.find('o / Light >> path[counter]', { inPool: false });
-  assert.equal(o.count, 1);
+  // Every spelling of a path role teaches the same way on segments: label, alt label, notation.
+  for (const w of ['outer path', 'outer contour', 'counter path', 'counter contour']) {
+    await assert.rejects(s.tools.find(`n / all >> segment[${w}]`, { inPool: false }), /is ambiguous[\s\S]*faces=counter/, w);
+  }
+  await assert.rejects(s.tools.find('n / all >> segment[outer]', { inPool: false }), /on an outer path use \[role=outer\]/);
+  // On paths, [counter] still means the counter path, by any of its names.
+  for (const w of ['counter', 'counter path', 'counter contour']) {
+    const o = await s.tools.find(`o / Light >> path[${w}]`, { inPool: false });
+    assert.equal(o.count, 1, w);
+  }
 });
 
 test('anatomy lists the counter side and the outer side; inspect shows faces', () => {

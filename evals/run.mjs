@@ -356,6 +356,16 @@ export function assertOne(a, ctx) {
     for (const [k, v] of Object.entries(a.user ?? {})) if (!close(t.userLocation[k], v, tol)) return `${a.instance} is at user ${k} ${t.userLocation[k]}, expected ${v}`;
     return null;
   }
+  if ('backgroundImage' in a) {
+    // { backgroundImage: 'n/Light', image: 'sha256:…', x, y, height, opacity }: where the layer's image to trace over sits; none: true when it has none
+    const { layer } = locate(font, a.backgroundImage + '/');
+    const bg = layer.backgroundImage ?? null;
+    if (a.none) return bg ? `${a.backgroundImage} has a background image (${bg.image.slice(0, 19)}…), expected none` : null;
+    if (!bg) return `${a.backgroundImage} has no background image`;
+    if ('image' in a && bg.image !== a.image) return `${a.backgroundImage} traces over ${bg.image}, expected ${a.image}`;
+    for (const k of ['x', 'y', 'height', 'opacity']) if (k in a && !close(bg[k], a[k], k === 'opacity' ? 0.005 : tol)) return `${a.backgroundImage} image ${k} is ${bg[k]}, expected ${a[k]}`;
+    return null;
+  }
   if ('metrics' in a) {
     // { metrics: 'K/Light', width, left, right, xMin, yMin, xMax, yMax }: advance width, sidebearings and bounds of one layer
     const { layer } = locate(font, a.metrics + '/');

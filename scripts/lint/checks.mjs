@@ -397,22 +397,92 @@ const noDirectGeometry = {
 
 // ------------------------------------------------------------ N1: glossary
 
-const UFO_ONLY = /\b(contours?|offcurves?|off-curve points?|glif|glyph ?sets?)\b/i;
+export const UFO_ONLY = /\b(contours?|offcurves?|off-curve points?|glif|glyph ?sets?)\b/i;
+
+// Folders whose job is the file formats, where the UFO words are the right ones (rule N1).
+const UFO_FOLDERS = /^src\/(store|formats|vendor)\//;
+
+/**
+ * The string literals of a JS source file that may be prose, in one pass that tracks comments,
+ * quotes, regex literals and nested template literals. Returns [{ line, text }]; a template's
+ * ${...} parts read as "…", and a template nested inside one is its own string. Strings that look
+ * like ids or paths (one lower-case word or a module path, such as 'contour' or './schemes/contour.json') are left out.
+ */
+export function proseStrings(src) {
+  const out = [];
+  const isId = (s) => /^[a-z.@/][\w:.\-/#@]*$/.test(s) || s.trim() === ''; // ids, paths and import specifiers
+  const unescape = (s) => s.replace(/\\n/g, '\n').replace(/\\t/g, '\t').replace(/\\(.)/g, '$1');
+  const push = (text, line) => { const t = unescape(text); if (!isId(t)) out.push({ line, text: t }); };
+  let i = 0, line = 1;
+  const n = src.length;
+  // Code-mode stack: each entry is the brace depth of a `${` code part, or null for the top level.
+  const stack = [];
+  let prev = ''; // last significant code token character, for the regex-literal guess
+  const regexAllowed = () => prev === '' || /[(,=:[!&|?{};+\-*%<>~^]$/.test(prev) || /\b(return|typeof|case|in|of|void|delete|throw|yield|await|else|do)$/.test(prev);
+  function template(startLine) {
+    // At the char after the opening backtick. Reads to the closing backtick.
+    let text = '';
+    while (i < n) {
+      const c = src[i];
+      if (c === '\\') { text += src.slice(i, i + 2); i += 2; continue; }
+      if (c === '\n') line++;
+      if (c === '`') { i++; push(text, startLine); return; }
+      if (c === '$' && src[i + 1] === '{') { i += 2; text += '…'; code(true); continue; }
+      text += c; i++;
+    }
+    push(text, startLine);
+  }
+  function code(inTemplate) {
+    let depth = 0;
+    while (i < n) {
+      const c = src[i], d = src[i + 1];
+      if (c === '\n') { line++; i++; continue; }
+      if (/\s/.test(c)) { i++; continue; }
+      if (c === '/' && d === '/') { while (i < n && src[i] !== '\n') i++; continue; }
+      if (c === '/' && d === '*') { const end = src.indexOf('*/', i + 2); const stop = end < 0 ? n : end + 2; line += (src.slice(i, stop).match(/\n/g) ?? []).length; i = stop; continue; }
+      if (c === "'" || c === '"') {
+        const q = c, startLine = line; let text = ''; i++;
+        while (i < n && src[i] !== q && src[i] !== '\n') { if (src[i] === '\\') { text += src.slice(i, i + 2); i += 2; } else text += src[i++]; }
+        i++; push(text, startLine); prev = 'a'; continue;
+      }
+      if (c === '`') { const startLine = line; i++; template(startLine); prev = 'a'; continue; }
+      if (c === '/' && regexAllowed()) {
+        i++; let inClass = false;
+        while (i < n && src[i] !== '\n') { const r = src[i]; if (r === '\\') { i += 2; continue; } if (r === '[') inClass = true; else if (r === ']') inClass = false; else if (r === '/' && !inClass) break; i++; }
+        i++; while (i < n && /[a-z]/.test(src[i])) i++; prev = 'a'; continue;
+      }
+      if (c === '{') depth++;
+      if (c === '}') { if (inTemplate && depth === 0) { i++; return; } depth--; }
+      if (/[\w$]/.test(c)) { let w = ''; while (i < n && /[\w$]/.test(src[i])) w += src[i++]; prev = w; continue; }
+      prev = c; i++;
+    }
+  }
+  code(false);
+  return out;
+}
 
 const glossary = {
   name: 'glossary',
   criteria: 'N1',
-  input: async () => {
+  input: async (root) => {
     const { registry } = await import('../../src/ops/index.js');
     const { schemes } = await import('../../src/vocab/index.js');
     return {
       ops: registry.list().map((o) => ({ key: `op ${o.name}`, text: o.summary })),
-      labels: schemes.flatMap((s) => [{ key: `scheme ${s.id}`, text: s.prefLabel ?? '' }, ...(s.concepts ?? []).map((c) => ({ key: `concept ${c.id}`, text: c.prefLabel ?? '' }))]),
+      labels: schemes.flatMap((s) => [{ key: `scheme ${s.id}`, text: [s.prefLabel, s.definition].filter(Boolean).join(' / ') }, ...(s.concepts ?? []).map((c) => ({ key: `concept ${c.id}`, text: [c.prefLabel, c.definition, c.scopeNote].filter(Boolean).join(' / ') }))]),
+      // Messages, labels and help the designer or the agent reads, in every folder but the format ones.
+      strings: readSources(root, ['src']).filter((f) => !UFO_FOLDERS.test(f.file))
+        .flatMap((f) => proseStrings(f.text).map((x) => ({ key: `text ${f.file}`, where: `${f.file}:${x.line}`, text: x.text }))),
     };
   },
-  scan: ({ ops, labels }) => [...ops, ...labels].filter((x) => UFO_ONLY.test(x.text))
-    .map((x) => ({ key: x.key, message: `${x.key}: "${x.text.match(UFO_ONLY)[0]}" is a UFO word; say it the Glyphs way (path, handle) and keep the UFO word as an altLabel` })),
-  bad: { ops: [{ key: 'op x', text: 'Reverse a contour.' }], labels: [] },
+  scan: ({ ops, labels, strings = [] }) => [...ops, ...labels, ...strings].filter((x) => UFO_ONLY.test(x.text))
+    .map((x) => ({ key: x.key, message: `${x.where ?? x.key}: "${x.text.match(UFO_ONLY)[0]}" is a UFO word; say it the Glyphs way (path, handle) and keep the UFO word as an altLabel` })),
+  bad: {
+    ops: [{ key: 'op x', text: 'Reverse a contour.' }],
+    labels: [],
+    strings: proseStrings("// a contour in a comment is fine\nconst id = 'contour';\nshow(tpl`<Show fallback=${tpl`<p>Select closed contours</p>`}>`);\n").map((x) => ({ key: 'text src/ui/x.js', where: `src/ui/x.js:${x.line}`, text: x.text })),
+  },
+  expect: ['op x', 'text src/ui/x.js'],
 };
 
 function dedupe(list) {

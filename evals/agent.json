@@ -1882,6 +1882,61 @@
    ]
   },
   {
+   "id": "image-trace-sketch",
+   "category": "image",
+   "glyph": "n",
+   "master": "Light",
+   "images": [
+    "images/n-sketch.png"
+   ],
+   "turns": [
+    "Put this sketch behind the n so I can trace over it."
+   ],
+   "touches": [
+    "n/Light"
+   ],
+   "calls": [
+    "edit addImage image=sha256:5a1a855f10163b3cd6b89333a482721a90a34aed9e2f59ee5038baa592522d77 -- Trace over the sketch"
+   ],
+   "expect": [
+    {
+     "backgroundImage": "n/Light",
+     "image": "sha256:5a1a855f10163b3cd6b89333a482721a90a34aed9e2f59ee5038baa592522d77"
+    },
+    {
+     "backgroundImage": "n/Bold",
+     "none": true
+    }
+   ]
+  },
+  {
+   "id": "image-trace-aligned",
+   "category": "image",
+   "glyph": "n",
+   "master": "Light",
+   "images": [
+    "images/n-sketch.png"
+   ],
+   "turns": [
+    "Put this sketch behind the n to trace over, with the sketch's baseline on the n's baseline and its x-height line on the x-height."
+   ],
+   "touches": [
+    "n/Light"
+   ],
+   "calls": [
+    "edit addImage image=sha256:5a1a855f10163b3cd6b89333a482721a90a34aed9e2f59ee5038baa592522d77 y=-230.8 height=1230.8 -- Trace over the sketch, lined up"
+   ],
+   "expect": [
+    {
+     "backgroundImage": "n/Light",
+     "image": "sha256:5a1a855f10163b3cd6b89333a482721a90a34aed9e2f59ee5038baa592522d77",
+     "y": -230.8,
+     "height": 1230.8,
+     "tolerance": 15
+    }
+   ]
+  },
+  {
    "id": "kern-pair-light",
    "category": "kerning",
    "turns": [

@@ -110,19 +110,25 @@ function normalizeEnumValue(prop, value) {
   return value;
 }
 
+/** The path-role concept a word names by its notation, label or alt label ([outer], [outer path], [outer contour]), or undefined. */
+function pathRole(word) {
+  const w = normalizeLabel(word);
+  return vocab.schemes.find((x) => x.id === 'contour').concepts.find((c) => c.notation === w || [c.prefLabel, ...(c.altLabel ?? [])].some((l) => normalizeLabel(l) === w));
+}
+
 /** A bare word in brackets: [concave], [smooth], [outer], [extremum], [acute corner]. */
 function resolveBareWord(word, element) {
   // On paths, contour roles win: [counter] means a counter contour, not the anatomy part.
   if (element === 'path') {
-    const role = vocab.schemes.find((x) => x.id === 'contour').concepts.find((c) => c.notation === normalizeLabel(word) || normalizeLabel(c.prefLabel) === normalizeLabel(word));
+    const role = pathRole(word);
     if (role && role.notation !== 'closed') return { prop: 'role', op: '=', value: role.notation };
   }
   // On segments, [counter] and [outer] would read as the contour's role, which can't tell the
   // two sides of one stroke apart (the n is a single contour). Teach the measure instead.
   if (element === 'segment') {
-    const role = vocab.schemes.find((x) => x.id === 'contour').concepts.find((c) => c.notation === normalizeLabel(word) || normalizeLabel(c.prefLabel) === normalizeLabel(word));
+    const role = pathRole(word);
     if (role && ['counter', 'outer'].includes(role.notation)) {
-      throw new SelectorError(`On segments, [${word}] is ambiguous.`, `For the edge of a stroke that faces a counter use [faces=counter] (or [counter side]); for the outside edge use [faces=outside] ([outer side]). For segments on a ${role.notation} contour use [role=${role.notation}].`);
+      throw new SelectorError(`On segments, [${word}] is ambiguous.`, `For the edge of a stroke that faces a counter use [faces=counter] (or [counter side]); for the outside edge use [faces=outside] ([outer side]). For segments on ${role.notation === "outer" ? "an" : "a"} ${role.notation} path use [role=${role.notation}].`);
     }
   }
   // Type notations work as bare words on their element: node[smooth], node[corner],
@@ -311,7 +317,7 @@ export function readSelector(sel) {
   const typeP = flat.find((p) => p.prop === 'type' && p.op === '=');
   if (typeP) noun = `${typeP.value} ${noun}`;
   const roleP = flat.find((p) => p.prop === 'role' && p.op === '=');
-  if (roleP) noun = `${noun} on ${roleP.value} contours`;
+  if (roleP) noun = `${noun} on ${roleP.value} paths`;
   const clauses = [];
   for (const p of flat) {
     if (p === sideP || p === typeP || p === roleP) continue;

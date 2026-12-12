@@ -46,7 +46,7 @@ Atlas.stemma/
 ├── objects/                    content-addressed .glif snapshots for checkpoints
 ├── vocab/unknown.json          words the vocabulary did not know, with their requests
 ├── skills/*.md                 the project's own chat skills; replace built-ins of the same name; the chat proposes, the designer saves
-├── attachments/<sha256>.<ext>  images sent in the chat, named by the hash of their bytes (chat-images.md)
+├── attachments/<sha256>.<ext>  images sent in the chat or traced over, named by the hash of their bytes (chat-images.md)
 ├── eval/cases/, eval/runs/
 ├── cache/                      disposable, never committed
 └── .gitignore                  written by Stemma: cache/ and vocab/
@@ -61,7 +61,7 @@ Atlas.stemma/
 | `proof/` | the designer (samples) and Stemma (build receipts) | yes | forgets saved samples, and which builds Stemma made |
 | `vocab/` | the designer and the agent | yes | forgets words waiting for review |
 | `skills/` | the designer (the agent proposes, the designer saves) | yes | falls back to the built-in skills |
-| `attachments/` | the designer (images sent in the chat) | yes | the chat's images are gone from the project; nothing else refers to them yet |
+| `attachments/` | the designer (images sent in the chat) | yes | the chat's images are gone from the project, and a layer that traces over one (`com.stemma.backgroundImage` in its glif lib) shows a dashed square in its place |
 | `eval/` | the team | yes | loses the eval set |
 | `cache/` | Stemma | no | yes |
 
@@ -352,6 +352,7 @@ Decided on 12 December 2026 while building project-field undo (issue #60; Kim ha
 - **One revision per commit, undo and redo**, even when glyphs, masters and fields change together.
 - **The project's name in the manifest stays as it was** when the family is renamed: it names the project in the browser's list, and changes only when the person renames the project.
 - **2026-12-12. Save as a copy (#88).** `save --as "Family"` (the Stemma menu's **Save as a copy**, the model tool's `project copy`) writes the open font, unsaved changes included, as a new project, then opens that copy as if from the project list: a fresh undo history and no linked folder. The store's `copy` first writes the original's saved files under a new id, re-based so sources kept beside the `.stemma` folder land beside the copy's, with a new `stemma.json` (new id, name and created date, and `copiedFrom: { id, name, at }`); `history/`, `objects/`, `proposals/` and `proof/builds.json` stay with the original, so unmodelled UFO files come along and nothing dangles. The font is renamed with `setFamilyName` on the copy only, outside the undo history and never as a proposal (instances that named the old family follow), and saved over that copy with the source file names the original already uses pinned, so the copy holds one set of sources. The session is not touched until that save succeeds: a failed copy or save moves the half-made copy to the trash (or says it could not) and leaves the open font, its history and its link exactly as they were, so a failed copy never relinks or renames the original. A name another saved project already has is refused, since `open NAME` could no longer tell them apart.
+- **2026-12-12. Real families export as fontmake builds them (hands-on test with Work Sans, Intel One Mono, Playfair 2, Outfit and Lexend).** An instance at a master's location whose font would take the master's file name (same family and style, or PostScript name) is built once, from the instance (`instanceTwins` in `src/export/sources.js`), with a note, instead of refusing the whole export over the shared file name: Intel One Mono's designspace lists Light and Bold as both masters and instances, as many do, and fontmake -i builds the instances. `--masters` and `--only <master id>` still reach the master (a style name the two share is still ambiguous for `--only`). Three binary details now follow fontTools 4.69.1 (`_g_l_y_f.py` `Glyph.recalcBounds`, `_h_h_e_a.py` `recalc`, read 12 December 2026): a component's 2×2 is read as the F2Dot14 value the glyf table stores before bounds and side bearings are figured; a composite of empty glyphs (U+2800 placing an empty template) gets a 0, 0, 0, 0 box that head and hhea count; and a CFF glyph's bounds drop float noise below 1e-6 before they are floored. opentype.js, which writes only the CFF table here, is given no code points, since it refuses U+0000 on a glyph not named `.null` and older Glyphs sources encode `NULL` so.
 
 ## Built so far
 

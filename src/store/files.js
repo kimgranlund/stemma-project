@@ -38,6 +38,7 @@ import { textCharacters } from '../core/text.js';
 import { digestOf } from '../core/digest.js';
 import { layerToSVG } from '../core/svgpath.js';
 import { FIELD_HASH } from '../core/projectFields.js';
+import { backgroundImageHashes, attachmentCandidates } from '../core/backgroundImage.js';
 
 /** The font binaries an otf or ttf export builds, by style name. Refuses a style name two targets share. */
 function fontNames(font, { only, masters }) {
@@ -47,9 +48,11 @@ function fontNames(font, { only, masters }) {
 
 /**
  * attachments: files the chat holds for the project, written by each save until they are on disk:
- * pending() maps a path in the project folder (attachments/<sha256>.<ext>) to its bytes, and
- * saved(paths) is told which were written, and opened() that another project was opened. The chat's images
- * use it (src/agent/images.js, createImageShelf).
+ * pending(hashes) maps a path in the project folder (attachments/<sha256>.<ext>) to its bytes, for
+ * the images sent while this project was open and those its layers trace over (hashes); saved(paths)
+ * is told which were written, opened() that another project was opened, and loaded([[path, bytes]])
+ * gets the images the opened project's layers trace over and returns the hashes it took. The chat's
+ * images use it (src/agent/images.js, createImageShelf).
  */
 export function createFileService({ store, session, download = () => {}, now = () => Date.now(), newSessionId = () => globalThis.crypto.randomUUID().slice(0, 8), attachments = null }) {
   const savedEntries = new WeakSet(); // undo entries already written to history
@@ -94,7 +97,7 @@ export function createFileService({ store, session, download = () => {}, now = (
     sessionId ??= newSessionId();
     const extra = { extraFiles: { ...extraFiles }, removeFiles: [...removeFiles] };
     for (const fn of hooks.beforeSave) await fn(extra);
-    const attached = attachments?.pending() ?? {};
+    const attached = attachments?.pending(backgroundImageHashes(session.font)) ?? {};
     Object.assign(extra.extraFiles, attached);
     const words = session.words;
     const r = await store.save({ font: session.font, history: pending.map((p) => p.line), sessionId, now: now(), ...extra, ...(words ? { unknownWords: words.toJSON(), unknownWordsBase: words.base() } : {}) });
@@ -149,6 +152,8 @@ export function createFileService({ store, session, download = () => {}, now = (
       const font = { ...renamed, project: copy ? { dir: copy.root, manifest: copy.manifest } : null };
       const extra = { extraFiles: {}, removeFiles: [] };
       for (const fn of hooks.beforeSave) await fn(extra);
+      // Images not yet on disk go with the copy: those sent while this project was open, and those its layers trace over.
+      Object.assign(extra.extraFiles, attachments?.pending(backgroundImageHashes(font)) ?? {});
       const words = session.words;
       const r = await store.save({ font, history: [...pending.map((x) => x.line), { why: `Save as ${name}`, glyphs: [], masters: [], fields: ['familyName'], outcome: 'applied' }], sessionId: newSessionId(), now: now(), ...extra, ...(words ? { unknownWords: words.toJSON(), unknownWordsBase: words.base() } : {}) });
       const loaded = await store.load({ projectId: r.projectId });
@@ -283,6 +288,9 @@ export function createFileService({ store, session, download = () => {}, now = (
     if (live && format === 'ufo') notes.push(`${live} glyph${live === 1 ? ' has' : 's have'} live treatments; the UFOs keep the base outline and the treatment stack in com.stemma.treatments, so other tools do not draw them. Bake them first to export the treated outline.`);
     const smart = Object.values(font.glyphs).filter((g) => Object.values(g.layers).some((l) => l.components?.some((c) => isSmart(font.glyphs[c.base])))).length;
     if (smart && format === 'ufo') notes.push(`${smart} glyph${smart === 1 ? ' uses' : 's use'} smart components; the UFOs get them drawn out into outlines, while the project keeps them live.`);
+    const traced = Object.values(font.glyphs).filter((g) => Object.values(g.layers).some((l) => l.backgroundImage)).length;
+    if (traced && format === 'ufo') notes.push(`${traced} glyph${traced === 1 ? ' traces' : 's trace'} over an image; the UFOs keep its placement in com.stemma.backgroundImage, but not the image, which stays in the project's attachments folder.`);
+    if (traced && (format === 'glyphs' || format === 'glyphspackage')) notes.push(`${traced} glyph${traced === 1 ? ' traces' : 's trace'} over an image; the Glyphs export leaves the images behind.`);
     if (f.notes) notes.push(...f.notes(font));
     const out = { format, label: f.label, contents: f.summary, glyphs: Object.keys(font.glyphs).length, masters: font.masters.map((m) => m.name), notes };
     if (f.fonts) {
@@ -543,6 +551,16 @@ export function createFileService({ store, session, download = () => {}, now = (
     if (list.length) knownSampleFiles = true;
   });
   let knownSampleFiles = false;
+
+  // The images the opened project's layers trace over, from its attachments/ folder.
+  hooks.afterOpen.push(async (out, { font, projectId: id }) => {
+    const hashes = backgroundImageHashes(font);
+    if (!hashes.length || !attachments?.loaded) return;
+    const files = id && store.readFiles ? await store.readFiles({ projectId: id, paths: hashes.flatMap(attachmentCandidates), bytes: true }) : [];
+    const found = await attachments.loaded(files);
+    const missing = hashes.filter((h) => !found.includes(h));
+    if (missing.length) out.notes.push(`${missing.length} background image${missing.length === 1 ? ' is not in the project\'s attachments folder, or does not match its name' : 's are not in the project\'s attachments folder, or do not match their names'}: ${missing.map((h) => `sha256:${h.slice(0, 12)}…`).join(', ')}`);
+  });
 
   hooks.afterOpen.push(async (out, { projectId: id }) => {
     samples = createSampleBook();

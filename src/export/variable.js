@@ -17,7 +17,7 @@
 
 import { exportTargets, resolveExportTarget, skipExportGlyphs, skippedTreatments, featuresText } from './sources.js';
 import { designAxes, mapToUser } from '../formats/designspace.js';
-import { flatPaths, directionFlips, reversed, segmentList, compositeOK } from './outlines.js';
+import { flatPaths, directionFlips, reversed, segmentList, compositeOK, asF2Dot14 } from './outlines.js';
 import { curvesToQuadratic } from './cu2qu.js';
 import { designModel, normalizeValue } from '../core/variation.js';
 import { resolveInfo, postscriptName, notdefLayer, caltForExport } from './compile.js';
@@ -58,7 +58,7 @@ function compatibleGlyph(name, layers, flats, exported, maxErr) {
   if (sameBases && layers.every((l, k) => compositeOK(l, flats[k], exported))) {
     const lin = (c) => c.transform.slice(0, 4).map((v) => Math.round(v * 16384)).join(',');
     if (comps.every((c) => c.every((x, i) => lin(x) === lin(comps[0][i])))) {
-      return { kind: 'composite', comps: comps.map((c) => c.map((x) => ({ base: x.base, transform: [...x.transform.slice(0, 4), otRound(x.transform[4]), otRound(x.transform[5])] }))) };
+      return { kind: 'composite', comps: comps.map((c) => c.map((x) => ({ base: x.base, transform: [...x.transform.slice(0, 4).map(asF2Dot14), otRound(x.transform[4]), otRound(x.transform[5])] }))) };
     }
   }
   const paths = layers.map((l, k) => flatPaths(l, flats[k]).closed);
@@ -178,7 +178,7 @@ export async function compileVariable(font, { tree = null, srcDir = '', omitSkip
     for (const p of r.problems) if (p.collapse) collapses.push(`${p.glyph} ${smp.label} (${p.problem})`);
     for (const h of r.hints ?? []) notes.add(`${h} (${smp.label})`);
   }
-  if (collapses.length) throw new Error(`export variable: ${collapses.length} contour${collapses.length === 1 ? '' : 's'} collapse between the masters (sampled ${samples.length} locations: the named instances and the midpoint of each pair of masters): ${collapses.slice(0, 5).join(', ')}${collapses.length > 5 ? ' ...' : ''}`);
+  if (collapses.length) throw new Error(`export variable: ${collapses.length} path${collapses.length === 1 ? '' : 's'} collapse between the masters (sampled ${samples.length} locations: the named instances and the midpoint of each pair of masters): ${collapses.slice(0, 5).join(', ')}${collapses.length > 5 ? ' ...' : ''}`);
   const locations = font.masters.map((m) => m.location ?? {});
   const model = designModel(locations, axes);
   const upm = font.unitsPerEm ?? 1000;
@@ -299,7 +299,8 @@ export async function compileVariable(font, { tree = null, srcDir = '', omitSkip
   };
   for (const g of glyphs) {
     const s = stats(g);
-    if (g.components) { g.points = s.points; g.contourCount = s.contours; g.depth = s.depth; g.bounds = boundsOfPoints(s.pts); }
+    // A composite of empty glyphs gets fontTools' 0, 0, 0, 0 box (see compile.js).
+    if (g.components) { g.points = s.points; g.contourCount = s.contours; g.depth = s.depth; g.bounds = boundsOfPoints(s.pts) ?? { xMin: 0, yMin: 0, xMax: 0, yMax: 0 }; }
     else g.depth = 0;
   }
 
@@ -416,7 +417,7 @@ export async function compileVariable(font, { tree = null, srcDir = '', omitSkip
   if (decomposed) notes.add(`${decomposed} glyph${decomposed === 1 ? ' has' : 's have'} components decomposed, because a component is mirrored, scaled differently between masters, mixed with outlines or left out of the font.`);
   if (sparse) notes.add(`${sparse} glyph${sparse === 1 ? ' is' : 's are'} missing from some masters and vary only between the masters that have ${sparse === 1 ? 'it' : 'them'}.`);
   if (skip.size) notes.add(`${[...skip].filter((n) => font.glyphs[n]).length} glyph${skip.size === 1 ? ' is' : 's are'} left out as public.skipExportGlyphs asks.`);
-  notes.add('Overlapping contours are kept, as fontmake does for variable fonts: each master is interpolated as drawn.');
+  notes.add('Overlapping paths are kept, as fontmake does for variable fonts: each master is interpolated as drawn.');
   notes.add('Curves are converted to quadratics within 0.001 em with the same number of points in every master, and the font carries no hinting.');
   notes.add(calt
     ? 'features.fea is not compiled: kerning is built from kerning.plist and groups.plist of every master, and contextual alternates (calt) from the rule set in Stemma; other OpenType features are left out.'

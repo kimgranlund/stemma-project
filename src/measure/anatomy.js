@@ -42,7 +42,7 @@ const inside = (bi, bj) => bj.xMin <= bi.xMin && bj.yMin <= bi.yMin && bi.xMax <
 export function counters(layer) {
   const info = new Map(), reports = [];
   for (const path of layer.paths) {
-    if (!path.closed) { reports.push({ path: path.id, reason: 'open contour' }); continue; }
+    if (!path.closed) { reports.push({ path: path.id, reason: 'open path' }); continue; }
     const dir = pathDirection(path);
     if (dir === 'undefined') { reports.push({ path: path.id, reason: 'zero area' }); continue; }
     info.set(path.id, { path, dir, area: pathArea(path), box: boxOf(path), cubics: pathCubics(path) });

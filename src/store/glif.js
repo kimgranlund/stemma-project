@@ -17,6 +17,7 @@
 // layer and written back unchanged.
 
 import { parseXML, elements, firstElement, sourceOf, attrString, formatNumber } from '../formats/xml.js';
+import { checkedPlacement } from '../core/backgroundImage.js';
 import { fromElement, toPlistLines } from '../formats/plist.js';
 import { storedId, codeName, mapAnatomy, mapTreatments } from './storedIds.js';
 
@@ -36,10 +37,11 @@ export const LIB = {
   smartLayerId: 'com.stemma.smartLayerId', // per smart layer: its id (s1, s2 ...)
   metricsKeys: 'com.stemma.metricsKeys', // per glyph: spacing links shared by every master, { left: rule, right: rule } (src/core/spacing.js)
   masterMetricsKeys: 'com.stemma.masterMetricsKeys', // per layer: this master's own spacing links, over the shared ones
+  backgroundImage: 'com.stemma.backgroundImage', // per layer: an image to trace over, { image: 'sha256:<hex>', x, y, height, opacity } (src/core/backgroundImage.js)
   alternates: 'com.stemma.alternates', // per glyph: the alternate it takes, by feature: { calt: { glyph: id, mode } } (src/core/alternates.js)
 };
 const GLYPH_KEYS = { [LIB.glyphId]: 'id', [LIB.anatomy]: 'anatomy', [LIB.category]: 'category', [LIB.subCategory]: 'subCategory', [LIB.case]: 'case', [LIB.glyphAxes]: 'axes', [LIB.alternates]: 'alternates', [LIB.metricsKeys]: 'metricsKeys' };
-const LAYER_KEYS = { [LIB.glyphLocation]: 'location', [LIB.smartLayerId]: 'smartId', [LIB.masterMetricsKeys]: 'metricsKeys' };
+const LAYER_KEYS = { [LIB.glyphLocation]: 'location', [LIB.smartLayerId]: 'smartId', [LIB.masterMetricsKeys]: 'metricsKeys', [LIB.backgroundImage]: 'backgroundImage' };
 
 const NODE_TYPES = new Set(['move', 'line', 'curve', 'qcurve']);
 const ID_RE = { node: /^n(\d+)$/, handle: /^h(\d+)$/, path: /^p(\d+)$/, component: /^c(\d+)$/, anchor: /^a(\d+)$/ };
@@ -70,6 +72,8 @@ export function readGlif(text, masterId) {
   for (const [k, v] of Object.entries(lib)) {
     if (k === LIB.anatomy) glyphFields.anatomy = mapAnatomy(v, codeName);
     else if (k in GLYPH_KEYS) glyphFields[GLYPH_KEYS[k]] = v;
+    // A placement that is not well formed is kept as it was, as unknown lib data, and never drawn.
+    else if (k === LIB.backgroundImage) { const bg = checkedPlacement(v); if (bg) layerFields.backgroundImage = bg; else extraLib[k] = v; }
     else if (k in LAYER_KEYS) layerFields[LAYER_KEYS[k]] = v;
     else if (k === LIB.componentValues) componentValues = v;
     else if (k === LIB.componentBindings) componentBindings = v;

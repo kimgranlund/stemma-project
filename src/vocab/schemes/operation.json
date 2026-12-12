@@ -386,7 +386,7 @@
     {
       "id": "operation:correct-direction", "code": "correctDirection",
       "prefLabel": "correct direction",
-      "definition": "Make outer contours run counterclockwise and counters clockwise (Cmd-Shift-R).",
+      "definition": "Make outer paths run counterclockwise and counters clockwise (Cmd-Shift-R).",
       "namespace": "path",
       "effects": {
         "structural": true,
@@ -1618,6 +1618,62 @@
       "altLabel": [
         "restore masters",
         "restore font info"
+      ]
+    },
+    {
+      "id": "operation:add-image", "code": "addImage",
+      "prefLabel": "add image",
+      "definition": "Place an image from the chat behind this master's layer of the glyph, to trace over. Only this master: place it in another master too only when asked. By default it runs from the descender to the ascender, from x 0, at half strength. It replaces any image the layer had.",
+      "namespace": "image",
+      "effects": {
+        "structural": false,
+        "readOnly": false,
+        "destructive": false,
+        "idempotent": false
+      },
+      "masters": "local",
+      "altLabel": [
+        "add background image",
+        "place image",
+        "trace image",
+        "trace over image"
+      ]
+    },
+    {
+      "id": "operation:set-image", "code": "setImage",
+      "prefLabel": "set image",
+      "definition": "Move, size or fade the background image of this master's layer: x and y are its lower left corner, height its height in font units, opacity 0.05 to 1.",
+      "namespace": "image",
+      "effects": {
+        "structural": false,
+        "readOnly": false,
+        "destructive": false,
+        "idempotent": true
+      },
+      "masters": "local",
+      "altLabel": [
+        "move background image",
+        "scale background image",
+        "fade background image",
+        "image opacity"
+      ]
+    },
+    {
+      "id": "operation:delete-image", "code": "deleteImage",
+      "prefLabel": "delete image",
+      "definition": "Take the background image off this master's layer. The image stays in the project and the chat.",
+      "namespace": "image",
+      "effects": {
+        "structural": false,
+        "readOnly": false,
+        "destructive": true,
+        "idempotent": false
+      },
+      "masters": "local",
+      "altLabel": [
+        "delete background image",
+        "remove image",
+        "clear background image"
       ]
     }
   ]

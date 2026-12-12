@@ -211,6 +211,8 @@ select { border: 1px solid var(--line); background: var(--panel); border-radius:
 .composer.drop-target { outline: 2px dashed var(--accent-text); outline-offset: 2px; }
 .msg.images { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
 .msg.images .image-thumb { inline-size: 72px; block-size: 72px; border-radius: 6px; border: 1px solid var(--line); object-fit: contain; }
+.image-sent { display: inline-flex; flex-direction: column; align-items: center; gap: 2px; }
+.image-trace { font-size: 12px; }
 .report-shots { display: grid; gap: 4px; }
 .composer-row { display: flex; gap: 6px; align-items: center; margin-top: 2px; }
 .pickers { display: inline-flex; align-items: center; min-width: 0; }
@@ -262,6 +264,9 @@ select { border: 1px solid var(--line); background: var(--panel); border-radius:
 .highlight { fill: none; stroke: var(--highlight); stroke-width: 2; }
 .marquee { fill: var(--selection-fill); stroke: var(--selection); stroke-dasharray: 4 3; }
 .zone-band { fill: var(--highlight); fill-opacity: 0.08; stroke: none; }
+/* The background image to trace over (src/core/backgroundImage.js): its own opacity fades it; a missing one is a dashed square. */
+.bg-image.missing rect { fill: none; stroke: var(--muted); stroke-dasharray: 6 4; }
+.bg-image.missing text { fill: var(--muted); }
 .zone-miss { fill: none; stroke: var(--warn, var(--highlight)); stroke-width: 2; }
 .zone-in { fill: var(--highlight); stroke: none; }
 .cut { fill: none; stroke: var(--highlight); stroke-width: 1.5; }

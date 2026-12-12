@@ -1,0 +1,52 @@
+# The gate: every pull request and every push to main runs `npm run check`
+# (validate, unit tests, geometric evals and the reference agent evals), the
+# same command a thread runs before it pushes. No key and no network beyond
+# npm: the agent evals run against their recorded reference answers.
+#
+# It runs the pull request's own code with read-only permissions and no
+# secrets (pull_request, not pull_request_target), so a fork can't reach
+# anything. Rule X1 and X2 (.claude/rules/entry-files.md); X9's
+# shared-contract report is printed, not enforced (docs/design/code-rubric.md).
+
+name: Check
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.event.pull_request.number || github.ref }}
+  # A newer push to a pull request replaces its run; every push to main is checked.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2 # the merge commit and its first parent, for the X9 report
+
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dev dependencies
+        run: npm ci
+
+      - name: npm run check
+        run: npm run check
+
+      - name: Shared contracts changed with other code (X9, report only)
+        if: github.event_name == 'pull_request'
+        # HEAD is the merge commit GitHub made; its first parent is the base it merged onto.
+        run: node scripts/shared-paths.mjs HEAD^1 HEAD

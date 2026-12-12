@@ -106,6 +106,9 @@ export const attachmentPath = (att) => `attachments/${att.hash}.${EXT[att.mediaT
 /** The API's image content block for an attachment. */
 export const imageBlock = (att) => ({ type: 'image', source: { type: 'base64', media_type: att.mediaType, data: toBase64(att.bytes) } });
 
+/** The words sent right after an image, so the model can name it in a step (addImage image=sha256:…). */
+export const imageLabel = (att) => `The image above is ${att.ref}, ${att.width}×${att.height} px.`;
+
 /** What the transcript, the script and a report say about an image: never its bytes. */
 export const imageInfo = (att) => ({ ref: att.ref, type: att.mediaType, width: att.width, height: att.height, bytes: att.bytes.length });
 
@@ -201,24 +204,51 @@ export function createImageDraft({ perMessage = IMAGE_LIMITS.perMessage } = {}) 
 }
 
 /**
- * Images the chat has sent, by hash, so a save can write each one once to attachments/.
- * pending() lists those not yet written to the project open now; saved(paths) marks them written;
- * opened() starts over for another project: images sent before it stay for reports, never for its saves.
+ * Images the chat has sent, by hash, so a save can write each one once to attachments/, and the
+ * images the open project's layers trace over (src/core/backgroundImage.js), so the canvas can draw them.
+ * pending(hashes) lists the chat's images sent while this project was open, and those of hashes
+ * (the images its layers trace over), that are not yet written; saved(paths) marks them written;
+ * opened() starts over for another project: images sent before it stay for reports and for tracing,
+ * and are written to it only once one of its layers traces over them. loaded([[path, bytes]]) takes
+ * the opened project's own images and returns their hashes: a file whose bytes do not hash to its
+ * name is left out. get(hash) finds either kind; all() lists the chat's only.
  */
 export function createImageShelf() {
   const byHash = new Map();
+  const onDisk = new Map(); // the open project's own images, read from its attachments/ folder
   let forProject = new Set(); // hashes sent while this project was open
   let written = new Set();
+  const listeners = new Set();
+  const notify = () => { for (const fn of listeners) fn(); };
   return {
-    keep(att) { byHash.set(att.hash, att); forProject.add(att.hash); },
-    get: (hash) => byHash.get(String(hash).replace(/^sha256:/, '')) ?? null,
+    keep(att) { byHash.set(att.hash, att); forProject.add(att.hash); notify(); },
+    get: (hash) => { const h = String(hash).replace(/^sha256:/, ''); return byHash.get(h) ?? onDisk.get(h) ?? null; },
     all: () => [...byHash.values()],
-    pending() {
+    pending(hashes = []) {
       const out = {};
-      for (const hash of forProject) { const att = byHash.get(hash); const p = attachmentPath(att); if (!written.has(p)) out[p] = att.bytes; }
+      for (const hash of new Set([...forProject, ...hashes])) {
+        const att = byHash.get(hash);
+        if (!att) continue;
+        const p = attachmentPath(att);
+        if (!written.has(p)) out[p] = att.bytes;
+      }
       return out;
     },
     saved(paths) { for (const p of paths) written.add(p); },
-    opened() { forProject = new Set(); written = new Set(); },
+    opened() { forProject = new Set(); written = new Set(); onDisk.clear(); notify(); },
+    async loaded(files) {
+      const took = [];
+      for (const [path, bytes] of files) {
+        const name = String(path).match(/^attachments\/([0-9a-f]{64})\.[a-z]+$/)?.[1];
+        const mediaType = sniffType(bytes);
+        if (!name || !mediaType || (await digestHex(bytes)) !== name) continue;
+        onDisk.set(name, Object.freeze({ hash: name, ref: `sha256:${name}`, mediaType, bytes, width: null, height: null, name: path, tokens: 0 }));
+        written.add(attachmentPath({ hash: name, mediaType }));
+        took.push(name);
+      }
+      if (took.length) notify();
+      return took;
+    },
+    subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
   };
 }

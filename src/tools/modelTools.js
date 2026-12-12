@@ -261,7 +261,7 @@ function specs(registry) {
           project: str('open: the project name or id.'),
           format: { enum: Object.keys(EXPORT_FORMATS), description: 'export: zip (.stemma.zip, default), ufo (designspace and UFOs), glyphs (Glyphs 3 file), glyphspackage (Glyphs 3 package folder, zipped), otf (CFF fonts), ttf (TrueType fonts) or variable (one variable TrueType font).' },
           only: str('export otf or ttf: build only this master or instance, by its style name (e.g. "Bold").'),
-          keepOverlaps: { type: 'boolean', description: 'export otf or ttf: keep overlapping contours instead of merging them (default false).' },
+          keepOverlaps: { type: 'boolean', description: 'export otf or ttf: keep overlapping paths instead of merging them (default false).' },
           omitSkipped: { type: 'boolean', description: 'export otf, ttf, variable, glyphs or glyphspackage: build without live treatments whose target is gone or ambiguous, naming each in the result (default false: such a font is not built). Only when the person asked for it.' },
           name: str('copy: the new family name. checkpoint: a name for it. restore: the checkpoint name or id.'),
           why: str('checkpoint: what it marks.'),
@@ -379,7 +379,7 @@ function specs(registry) {
     {
       name: 'interpolate',
       effect: 'read-only',
-      description: 'A glyph at places in the designspace, as an instance or the variable font draws it there, without changing anything: scrub to any axis location, or compare a glyph across the named instances. Per place: the masters it draws from and their weights, advance width, bounds, and each closed contour\'s area and direction with areaRatio (its area over the smallest master area; near 0 means the contour collapses there although every master draws it, listed in collapsed). Use it for "What does the n look like at weight 550?" or "Compare the o across the instances". Locations are user coordinates (the numbers a designer sees, such as wght 400) unless design is true.',
+      description: 'A glyph at places in the designspace, as an instance or the variable font draws it there, without changing anything: scrub to any axis location, or compare a glyph across the named instances. Per place: the masters it draws from and their weights, advance width, bounds, and each closed path\'s area and direction with areaRatio (its area over the smallest master area; near 0 means the path collapses there although every master draws it, listed in collapsed). Use it for "What does the n look like at weight 550?" or "Compare the o across the instances". Locations are user coordinates (the numbers a designer sees, such as wght 400) unless design is true.',
       input_schema: {
         type: 'object',
         properties: {
@@ -475,7 +475,7 @@ function specs(registry) {
     {
       name: 'landmarks',
       effect: 'read-only',
-      description: 'Which point of each master interpolates with which point of the reference master (the default master unless named), for master compatibility: per master and path the start node, direction and point count, the current pairs, and findings where another start node, the other direction or another path order fits the reference shape better. Each finding names the steps that would repair that one master (reversePath, then setStartNode), or says why none is offered (tied candidates, open paths, differing point counts). Use it when an instance or interpolate shows a contour collapsing or twisting. Nothing is applied here: repairs lists each fix as edit steps for one master (scope "this"); pass them to edit as they are, which proposes them for the designer to accept.',
+      description: 'Which point of each master interpolates with which point of the reference master (the default master unless named), for master compatibility: per master and path the start node, direction and point count, the current pairs, and findings where another start node, the other direction or another path order fits the reference shape better. Each finding names the steps that would repair that one master (reversePath, then setStartNode), or says why none is offered (tied candidates, open paths, differing point counts). Use it when an instance or interpolate shows a path collapsing or twisting. Nothing is applied here: repairs lists each fix as edit steps for one master (scope "this"); pass them to edit as they are, which proposes them for the designer to accept.',
       input_schema: {
         type: 'object',
         properties: { glyph: str('A glyph name; the glyph in view by default.'), reference: str('The master to compare against, by name; the default master by default.') },

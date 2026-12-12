@@ -73,7 +73,8 @@ test('font-wide find, apply, measure and check each run in the pool', async () =
   assert.equal((await s.tools.check('all')).ranIn, 'workers');
   const applied = await s.tools.apply('inkTrap', 'glyphs(all) / masters(all) >> corner[concave][turnAngle>=80]', { depth: '0.5stem' });
   assert.equal(applied.ranIn, 'workers');
-  assert.deepEqual([...new Set(runs)].sort(), ['checkGlyphs', 'find', 'inkTargets', 'measureIds']);
+  assert.equal(applied.dryRunIn, 'workers');
+  assert.deepEqual([...new Set(runs)].sort(), ['checkGlyphs', 'find', 'inkTargets', 'measureIds', 'treatmentDryRun']);
 });
 
 // W2: workers send back ids, numbers, warnings and targets, never a model.
@@ -84,6 +85,8 @@ test('no worker task answers with paths, layers or glyphs', async () => {
   const selector = { glyphs: { all: true }, masters: { all: true }, element: 'corner', preds: [], not: [] };
   const ids = Object.fromEntries(Object.values(font.glyphs).map((g) => [g.name, ['n1']]));
   const messages = [{ type: 'find', selector }, { type: 'inkTargets', selector }, { type: 'checkGlyphs' }, { type: 'measureIds', measure: 'turnAngle', ids }];
+  const fresh = Object.fromEntries(Object.values(font.glyphs).map((g) => [g.name, [{ id: 't9', type: 'inkTrap', target: { node: 'n1' }, params: {} }]]));
+  messages.push({ type: 'treatmentDryRun', fresh, existing: {}, envs: Object.fromEntries(font.masters.map((m) => [m.id, { unitsPerEm: 1000, master: { id: m.id, name: m.name }, defaults: {} }])) });
   const walk = (v, path) => {
     if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) {
       assert.ok(!['paths', 'layers', 'glyphs', 'points'].includes(k), `${path}.${k}`);
@@ -141,4 +144,48 @@ test('check in the pool sees components, as the main-thread check does', async (
   assert.ok(main.length, 'the fixture is incompatible');
   const { results } = await checkInPool(createWorkerPool({ size: 2, factory: fakeWorkerFactory() }), font, ['n']);
   assert.equal(results[0].warnings.filter((w) => w.code === 'incompatible').length, main.length);
+});
+
+// W3: apply's dry run gives the same placements and skips in the pool as inline.
+test("apply's dry run skips the same targets in the pool as on the main thread", async () => {
+  const { createSession } = await import('../src/agent/session.js');
+  const sel = 'glyphs(all) / masters(all) >> corner';
+  const inline = createSession({ font: createSampleFont(), glyph: 'n' });
+  const a = await inline.tools.apply('inkTrap', sel, { depth: '0.5stem' });
+  const pooled = createSession({ font: createSampleFont(), pool: createWorkerPool({ size: 3, factory: fakeWorkerFactory() }), glyph: 'n' });
+  const b = await pooled.tools.apply('inkTrap', sel, { depth: '0.5stem' });
+  assert.equal(a.dryRunIn, 'main thread');
+  assert.equal(b.dryRunIn, 'workers');
+  assert.ok(a.skippedCount > 0, 'some corners are skipped, so the comparison means something');
+  assert.equal(b.traps, a.traps);
+  assert.equal(b.skippedCount, a.skippedCount);
+  assert.deepEqual(b.skipped, a.skipped);
+  // Again with the traps already on: existing treatments go into the dry run too.
+  const a2 = await inline.tools.apply('inkTrap', sel, { depth: '0.3stem' });
+  const b2 = await pooled.tools.apply('inkTrap', sel, { depth: '0.3stem' });
+  assert.ok(a2.replaced > 0);
+  assert.deepEqual([b2.traps, b2.replaced, b2.skippedCount], [a2.traps, a2.replaced, a2.skippedCount]);
+  assert.deepEqual(b2.skipped, a2.skipped);
+});
+
+// An edit that lands during the dry run: the rerun reads the font again, so ids don't clash,
+// and a glyph deleted meanwhile gets no steps.
+test("apply's dry run reruns on the new font when an edit lands while it runs", async () => {
+  const { createSession } = await import('../src/agent/session.js');
+  const real = createWorkerPool({ size: 1, factory: fakeWorkerFactory() });
+  let s, once = true;
+  const pool = { size: 1, run: async (task, transfer) => {
+    if (task.type === 'treatmentDryRun' && once) {
+      once = false;
+      s.tools.edit([{ op: 'attachTreatment', args: { id: 't1', type: 'inkTrap', target: { node: 'n19' }, params: {} }, allMasters: true }], { why: 'Trap meanwhile', glyph: 'n' });
+      s.tools.edit([{ op: 'deleteGlyph', args: { name: 'o' } }], { why: 'Delete o meanwhile' });
+    }
+    return real.run(task, transfer);
+  } };
+  s = createSession({ font: createSampleFont(), pool, glyph: 'n' });
+  const r = await s.tools.apply('inkTrap', 'glyphs(all) / masters(all) >> corner[concave]', { depth: '0.5stem' });
+  assert.ok(r.applied, JSON.stringify(r.note ?? r.warnings));
+  assert.ok(!r.glyphs.includes('o'));
+  const ids = s.font.glyphs.n.layers[s.font.masters[0].id].treatments.map((t) => t.id);
+  assert.equal(new Set(ids).size, ids.length, 'no id is used twice');
 });

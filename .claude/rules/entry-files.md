@@ -6,11 +6,11 @@ These hold everywhere, so this file has no `paths`. The files in `.claude/rules/
 - **F2, major.** Every file, function and command an entry file names exists. *Check:* the same.
 - **F4, minor.** Entry files stay short enough to read in one go.
 - **F5, major.** A fact has one home: a rule in `.claude/rules/`, a decision in `docs/design/` (dated, in its Decisions section), a recipe in an `INSTRUCTIONS.md`.
-- **X1, X2.** Run `npm run validate` (about a second) while working and `npm run check` before pushing. A `Stop` hook runs validate before a session ends.
+- **X1, X2.** Run `npm run validate` (about a second) while working and `npm run check` before pushing. A `Stop` hook runs validate before a session ends, and the Check workflow (`.github/workflows/check.yml`) runs the same `npm run check` on every pull request and push to main.
 - **X3.** Every lint check ships a fixture that must fail; `node scripts/lint/index.mjs --selftest` runs them. A check that never fails proves nothing.
 - **X7.** Generated files say so and are rebuilt, never edited by hand.
 - **X4.** Keep the agent's prompt to names and one-line summaries; arguments, examples and recipes load on demand (`describe`, skills, folder entry files).
 - **X8.** A slice starts from its section in a design doc, and a long slice is built in a fresh session with a written definition of done.
-- **X9.** A thread changes one folder's internals freely. A change to a shared contract (`core/`, a registry, the vocabulary, a file move) goes in its own small PR first, and other threads rebase on it.
+- **X9.** A thread changes one folder's internals freely. A change to a shared contract (`core/`, a registry, the vocabulary, a file move) goes in its own small PR first, and other threads rebase on it. *Check:* CI prints a warning (`scripts/shared-paths.mjs`); it does not fail.
 - **X10.** New agent-facing behaviour gets an eval that checks geometry; recorded runs go in `evals/runs/` with the model and effort used.
 - Claims about Glyphs, UFO, OpenType or browser APIs cite a source with the date checked. Work on a branch and open a PR for Kim; never push to main.

@@ -311,7 +311,7 @@ test('variable export: the fixture builds one font with the tables fontmake writ
   assert.equal(checksum(built.font.bytes), 0xb1b0afba, 'whole-font checksum');
   const f = parse(built.font.bytes);
   assert.deepEqual(Array.from({ length: f.glyphs.length }, (_, i) => f.glyphs.get(i).name), expected.glyphOrder);
-  assert.ok(built.notes.some((n) => /Overlapping contours are kept/.test(n)));
+  assert.ok(built.notes.some((n) => /Overlapping paths are kept/.test(n)));
   assert.ok(built.notes.some((n) => /skipExportGlyphs/.test(n)));
 });
 

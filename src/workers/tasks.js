@@ -7,6 +7,7 @@ import { measures } from '../measure/index.js';
 import { checkGlyph } from '../core/checks.js';
 import { inkOutline } from '../pathops/index.js';
 import { glyphAtPlaces } from '../core/interpolate.js';
+import { liveLayer, targetId } from '../treatments/index.js';
 
 export function handleTask(task) {
   switch (task.type) {
@@ -50,7 +51,41 @@ export function handleTask(task) {
       const font = { masters: task.masters, defaultMaster: task.defaultMaster, glyphs: { [task.glyph]: { name: task.glyph, layers } } };
       return { request: task.request, reports: glyphAtPlaces(font, task.glyph, task.places, { axes: task.axes, draw: (l) => l }) };
     }
+    case 'treatmentDryRun':
+      return treatmentDryRun(task);
     default:
       throw new Error(`Unknown worker task ${task.type}`);
   }
+}
+
+/**
+ * apply's dry run: for each glyph, attach its fresh treatments in every master and drop the
+ * ones a master skips, then run again so neighbours are judged without them (three rounds at
+ * most). Layers arrive in the font's master order. Returns [{ glyph, fails: [[id, masterId, reason]] }].
+ * task.envs holds each master's treatment env without the font's glyphs; task.glyphs is set only
+ * inline on the main thread, for a corner component that reads its profile glyph.
+ */
+function treatmentDryRun(task) {
+  const byGlyph = new Map();
+  for (const rec of task.layers) {
+    if (!byGlyph.has(rec.glyph)) byGlyph.set(rec.glyph, []);
+    byGlyph.get(rec.glyph).push([rec.master, decodeLayer(rec)]);
+  }
+  const same = (a, b) => a.type === b.type && targetId(a.target) === targetId(b.target);
+  return [...byGlyph].map(([glyph, layers]) => {
+    let fresh = task.fresh[glyph] ?? [];
+    const fails = [];
+    for (let round = 0; round < 3 && fresh.length; round++) {
+      const fail = new Map();
+      for (const [mid, layer] of layers) {
+        const kept = (task.existing[glyph]?.[mid] ?? []).filter((t) => !fresh.some((f) => same(f, t)));
+        const r = liveLayer({ ...layer, treatments: [...kept, ...fresh] }, { ...task.envs[mid], glyphs: task.glyphs ?? {} });
+        for (const sk of r.skipped) if (fresh.some((f) => f.id === sk.id) && !fail.has(sk.id)) fail.set(sk.id, [mid, sk.reason]);
+      }
+      if (!fail.size) break;
+      for (const f of fresh) if (fail.has(f.id)) fails.push([f.id, ...fail.get(f.id)]);
+      fresh = fresh.filter((f) => !fail.has(f.id));
+    }
+    return { glyph, fails };
+  });
 }

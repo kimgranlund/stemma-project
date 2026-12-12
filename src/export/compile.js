@@ -7,7 +7,7 @@
 // Every table but CFF is written by src/export/tables.js. The CFF table is
 // built by opentype.js (src/vendor/opentype), loaded on first use.
 
-import { exportTargets, resolveExportTarget, skipExportGlyphs, selectTargets, fileNameClashes, skippedTreatments, featuresText } from './sources.js';
+import { exportTargets, resolveExportTarget, skipExportGlyphs, selectTargets, instanceTwins, fileNameClashes, skippedTreatments, featuresText } from './sources.js';
 import { designAxes } from '../formats/designspace.js';
 import { glyphOutline } from './outlines.js';
 import { makeHead, makeHhea, makeHmtx, makeMaxp, makeOS2, makeCmap, makeName, makePost, makeGlyfLoca, makeGPOS, makeGSUB, makeGDEF, otRound } from './tables.js';
@@ -206,7 +206,9 @@ function buildGlyphs(font, resolved, flavor, { keepOverlaps, maxErr }, notes) {
       g.points = s.points; g.contourCount = s.contours; g.depth = s.depth;
       if (g.components) {
         g.components = g.components.map((c) => ({ gid: gidOf.get(c.base), transform: c.transform }));
-        g.bounds = s.pts.length ? s.pts.reduce((b, p) => ({ xMin: Math.min(b.xMin, p.x), yMin: Math.min(b.yMin, p.y), xMax: Math.max(b.xMax, p.x), yMax: Math.max(b.yMax, p.y) }), { xMin: Infinity, yMin: Infinity, xMax: -Infinity, yMax: -Infinity }) : null;
+        // A composite of empty glyphs (U+2800 placing an empty template) has no points: fontTools
+        // gives it a 0, 0, 0, 0 box, which head and hhea then count, so it does here too.
+        g.bounds = s.pts.length ? s.pts.reduce((b, p) => ({ xMin: Math.min(b.xMin, p.x), yMin: Math.min(b.yMin, p.y), xMax: Math.max(b.xMax, p.x), yMax: Math.max(b.yMax, p.y) }), { xMin: Infinity, yMin: Infinity, xMax: -Infinity, yMax: -Infinity }) : { ...EMPTY_BOX };
       }
     }
   }
@@ -215,6 +217,8 @@ function buildGlyphs(font, resolved, flavor, { keepOverlaps, maxErr }, notes) {
   if (skip.size) notes.add(`${[...skip].filter((n) => font.glyphs[n]).length} glyph${skip.size === 1 ? ' is' : 's are'} left out as public.skipExportGlyphs asks.`);
   return { glyphs, gidOf };
 }
+
+const EMPTY_BOX = { xMin: 0, yMin: 0, xMax: 0, yMax: 0 };
 
 async function cffTable(glyphs, info) {
   const ot = await loadOpentype();
@@ -229,7 +233,9 @@ async function cffTable(glyphs, info) {
       }
       path.close();
     }
-    return new ot.Glyph({ name: g.name, unicodes: g.unicodes, unicode: g.unicodes[0], advanceWidth: g.advance, path });
+    // Only the CFF table is kept (cmap is Stemma's own), so opentype.js gets no code points: it
+    // refuses U+0000 on any glyph not named .null, and older Glyphs fonts encode a NULL glyph so.
+    return new ot.Glyph({ name: g.name, unicodes: [], advanceWidth: g.advance, path });
   });
   const f = new ot.Font({
     familyName: info.names[1], styleName: info.names[2], fullName: info.fullName, postScriptName: info.psName,
@@ -359,6 +365,11 @@ export async function compileFonts(font, { format, tree = null, srcDir = '', onl
   const targets = [...own, ...derived.targets];
   const chosen = selectTargets(targets, { only, masters });
   const fonts = [], failed = [], notes = new Set(problems);
+  const twins = only || masters ? new Map() : instanceTwins(targets);
+  if (twins.size) {
+    const names = targets.filter((t) => twins.has(t.id)).map((t) => t.styleName);
+    notes.add(`${names.join(', ')}: built once, from the instance${names.length === 1 ? '' : 's'} at the same place and with the same name as the master${names.length === 1 ? '' : 's'} (--masters builds the masters).`);
+  }
   for (const t of chosen) {
     try {
       const f = await compileTarget(font, t, { format, tree, srcDir, keepOverlaps, omitSkipped, now, axes });
@@ -373,7 +384,7 @@ export async function compileFonts(font, { format, tree = null, srcDir = '', onl
   if (clashes.length) {
     throw new Error(`export: ${clashes.map((c) => `${c.targets.join(' and ')} would both be written as ${c.fileName}`).join('; ')}. Give one a different style name or postscriptFontName, or export one with --only <id>.`);
   }
-  notes.add(keepOverlaps ? 'Overlapping contours are kept.' : 'Overlapping contours are merged (overlap removal), as fontmake does for static fonts.');
+  notes.add(keepOverlaps ? 'Overlapping paths are kept.' : 'Overlapping paths are merged (overlap removal), as fontmake does for static fonts.');
   notes.add(fonts.some((f) => f.caltPairs)
     ? 'features.fea is not compiled: kerning is built from kerning.plist and groups.plist, and contextual alternates (calt) from the rule set in Stemma; other OpenType features are left out.'
     : 'features.fea is not compiled: kerning is built from kerning.plist and groups.plist; other OpenType features are left out.');
