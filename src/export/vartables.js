@@ -167,49 +167,67 @@ export function makeGvar(axisCount, glyphs) {
 
 // ---------------------------------------------------------------- item variation store
 
+/** The most items one ItemVariationData holds: its itemCount and the inner indices are 16-bit. */
+export const MAX_VARDATA_ITEMS = 0xffff;
+
 /**
- * An item variation store with one ItemVariationData. rows: one delta per
- * region for each item. With direct, items keep their order (HVAR's implicit
- * glyph id mapping); otherwise equal rows share an item. Returns the bytes and
- * each row's { outer, inner }.
+ * An item variation store. rows: one delta per region for each item. With
+ * direct, items keep their order in one ItemVariationData (HVAR's implicit
+ * glyph id mapping); otherwise equal rows share an item, and past 65,535
+ * distinct rows the items go on into further ItemVariationData tables (outer
+ * 1, 2 ...), each listing only the regions its own items use. Returns the bytes
+ * and each row's { outer, inner }.
  */
-export function makeVarStore(regions, rows, { direct = false } = {}) {
+export function makeVarStore(regions, rows, { direct = false, maxItems = MAX_VARDATA_ITEMS } = {}) {
+  if (!(maxItems >= 1 && maxItems <= MAX_VARDATA_ITEMS)) throw new RangeError(`item variation store: maxItems must be 1 to ${MAX_VARDATA_ITEMS}`);
   const axisCount = regions[0]?.length ?? 0;
-  const items = [], index = [];
+  const chunks = [[]], index = [];
   const seen = new Map();
   for (const r of rows) {
     const key = r.join(',');
-    if (!direct && seen.has(key)) { index.push({ outer: 0, inner: seen.get(key) }); continue; }
-    if (items.length >= 0xffff) throw new RangeError('item variation store: more than 65535 items');
-    seen.set(key, items.length);
-    index.push({ outer: 0, inner: items.length });
-    items.push(r);
+    if (!direct && seen.has(key)) { index.push(seen.get(key)); continue; }
+    if (chunks.at(-1).length >= maxItems) {
+      if (direct) throw new RangeError(`item variation store: more than ${maxItems} items in one implicitly mapped table`);
+      if (chunks.length >= 0xffff) throw new RangeError('item variation store: more than 65535 ItemVariationData tables');
+      chunks.push([]);
+    }
+    const at = { outer: chunks.length - 1, inner: chunks.at(-1).length };
+    seen.set(key, at);
+    index.push(at);
+    chunks.at(-1).push(r);
   }
-  // Only regions some item uses, the ones whose deltas need 16 bits first.
-  const used = regions.map((_, i) => items.some((r) => r[i] !== 0));
-  const cols = regions.map((_, i) => i).filter((i) => used[i]);
-  const isWord = (i) => items.some((r) => r[i] < -128 || r[i] > 127);
-  const words = cols.filter(isWord), bytes = cols.filter((i) => !isWord(i));
-  const order = [...words, ...bytes];
-
   const regionList = new BinWriter();
   regionList.u16(axisCount).u16(regions.length);
   for (const reg of regions) for (const [s, p, e] of reg) regionList.f2dot14(s).f2dot14(p).f2dot14(e);
-  const varData = new BinWriter();
-  varData.u16(items.length).u16(words.length).u16(order.length);
-  for (const i of order) varData.u16(i);
+  const vds = chunks.map((items) => varData(regions, items));
+  const rl = regionList.toBytes();
+  const w = new BinWriter();
+  const head = 8 + 4 * vds.length;
+  w.u16(1).u32(head).u16(vds.length);
+  let off = head + rl.length;
+  for (const vd of vds) { w.u32(off); off += vd.length; }
+  w.bytes(rl);
+  for (const vd of vds) w.bytes(vd);
+  return { bytes: w.toBytes(), index };
+}
+
+/** One ItemVariationData: only regions some item uses, the ones whose deltas need 16 bits first. */
+function varData(regions, items) {
+  const cols = regions.map((_, i) => i).filter((i) => items.some((r) => r[i] !== 0));
+  const isWord = (i) => items.some((r) => r[i] < -128 || r[i] > 127);
+  const words = cols.filter(isWord), bytes = cols.filter((i) => !isWord(i));
+  const order = [...words, ...bytes];
+  const w = new BinWriter();
+  w.u16(items.length).u16(words.length).u16(order.length);
+  for (const i of order) w.u16(i);
   for (const r of items) {
     for (const i of words) {
       if (r[i] < -0x8000 || r[i] > 0x7fff) throw new RangeError(`item variation store: a delta of ${r[i]} does not fit 16 bits`);
-      varData.i16(r[i]);
+      w.i16(r[i]);
     }
-    for (const i of bytes) varData.i8(r[i]);
+    for (const i of bytes) w.i8(r[i]);
   }
-  const rl = regionList.toBytes(), vd = varData.toBytes();
-  const w = new BinWriter();
-  w.u16(1).u32(12).u16(1).u32(12 + rl.length);
-  w.bytes(rl).bytes(vd);
-  return { bytes: w.toBytes(), index };
+  return w.toBytes();
 }
 
 // ---------------------------------------------------------------- HVAR, MVAR, GDEF
