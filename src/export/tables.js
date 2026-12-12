@@ -449,15 +449,21 @@ function markLookup(type, c) {
   const coverage = (rows) => { const w = new BinWriter(); w.u16(1).u16(rows.length); for (const [g] of rows) w.u16(g); return w.toBytes(); };
   const markArray = new BinWriter();
   markArray.u16(marks.length);
-  marks.forEach((_, i) => markArray.u16(0).u16(2 + marks.length * 4 + i * 6)); // class 0, anchor offset from the MarkArray
-  for (const [, x, y] of marks) markArray.u16(1).i16(x).i16(y);
+  const markAnchors = marks.map(anchorTable);
+  let o = 2 + marks.length * 4;
+  for (const a of markAnchors) { markArray.u16(0).u16(o); o += a.length; } // class 0, anchor offset from the MarkArray
+  for (const a of markAnchors) markArray.bytes(a);
   const baseArray = new BinWriter();
   baseArray.u16(bases.length);
-  bases.forEach((_, i) => baseArray.u16(2 + bases.length * 2 + i * 6));
-  for (const [, x, y] of bases) baseArray.u16(1).i16(x).i16(y);
+  const baseAnchors = bases.map(anchorTable);
+  o = 2 + bases.length * 2;
+  for (const a of baseAnchors) { baseArray.u16(o); o += a.length; }
+  for (const a of baseAnchors) baseArray.bytes(a);
   const parts = [coverage(marks), coverage(bases), markArray.toBytes(), baseArray.toBytes()];
+  // Anchor offsets are 16-bit; one subtable per chain holds about 10,000 static or 2,700 varying anchors.
+  if (o > 0xffff || parts[2].length > 0xffff) throw new RangeError(`GPOS ${type === 4 ? 'mark' : 'mkmk'}: the ${c.name ?? ''} anchors (${marks.length} marks, ${bases.length} ${type === 4 ? 'bases' : 'marks under them'}) do not fit one subtable; splitting a chain is not built yet`);
   const sub = new BinWriter();
-  let o = 12;
+  o = 12;
   const offs = parts.map((p) => { const at = o; o += p.length; return at; });
   sub.u16(1).u16(offs[0]).u16(offs[1]).u16(1).u16(offs[2]).u16(offs[3]);
   for (const p of parts) sub.bytes(p);
@@ -466,20 +472,45 @@ function markLookup(type, c) {
   return lookup.toBytes();
 }
 
-/** GDEF 1.0 with only a glyph class definition: 1 base, 3 mark, by glyph id. */
-export function makeGDEF(classes) {
+/**
+ * An anchor table for a row [gid, x, y, xVar?, yVar?]: format 1, or format 3
+ * when x or y varies, with VariationIndex tables (deltaFormat 0x8000) into
+ * GDEF's item variation store after it; their offsets count from the anchor.
+ */
+function anchorTable([, x, y, xv, yv]) {
+  const w = new BinWriter();
+  if (!xv?.device && !yv?.device) { w.u16(1).i16(x).i16(y); return w.toBytes(); }
+  let o = 10;
+  const xo = xv?.device ? o : 0; if (xo) o += 6;
+  const yo = yv?.device ? o : 0;
+  w.u16(3).i16(x).i16(y).u16(xo).u16(yo);
+  for (const v of [xv, yv]) if (v?.device) w.u16(v.device.outer).u16(v.device.inner).u16(0x8000);
+  return w.toBytes();
+}
+
+/**
+ * GDEF with a glyph class definition (1 base, 3 mark, by glyph id): version 1.0,
+ * or 1.3 with an item variation store when storeBytes is given (the deltas GPOS
+ * kerning and anchors point into in a variable font).
+ */
+export function makeGDEF(classes, storeBytes = null) {
   const rows = [...classes].filter(([, c]) => c).sort((a, b) => a[0] - b[0]);
-  if (!rows.length) return null;
+  if (!rows.length && !storeBytes) return null;
   const ranges = [];
   for (const [g, c] of rows) {
     const last = ranges.at(-1);
     if (last && last[1] === g - 1 && last[2] === c) last[1] = g;
     else ranges.push([g, g, c]);
   }
+  const head = storeBytes ? 18 : 12;
+  const classDef = new BinWriter();
+  if (ranges.length) { classDef.u16(2).u16(ranges.length); for (const [a, b, c] of ranges) classDef.u16(a).u16(b).u16(c); }
+  const cd = classDef.toBytes();
   const w = new BinWriter();
-  w.u16(1).u16(0).u16(12).u16(0).u16(0).u16(0);
-  w.u16(2).u16(ranges.length);
-  for (const [a, b, c] of ranges) w.u16(a).u16(b).u16(c);
+  w.u16(1).u16(storeBytes ? 3 : 0).u16(cd.length ? head : 0).u16(0).u16(0).u16(0);
+  if (storeBytes) w.u16(0).u32(head + cd.length);
+  w.bytes(cd);
+  if (storeBytes) w.bytes(storeBytes);
   return w.toBytes();
 }
 
