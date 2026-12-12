@@ -5,7 +5,9 @@
 // Tools (the agent's surface; each has a CLI spelling in cli.js) live in one
 // file per family, and this file composes them over the shared state:
 //   readTools.js      read-only and view tools (context, find, inspect, measure, uses, check ...)
-//   editTools.js      tools that change the font (edit, apply, draw, commit, history ...)
+//   editTools.js      tools that change the font (edit, apply, draw, script)
+//   commitTools.js    commit and history: settle proposals, undo and redo
+//   tuneTools.js      recipes, spacing and tune: adjust what is drawn, through edit
 //   projectTools.js   project, skill, writeSkill
 //   questionTools.js  ask, answer
 //   canvasSide.js     what the canvas calls while the person edits
@@ -36,6 +38,8 @@ import { createWordQueue } from '../vocab/queue.js';
 import { liveLayer, treatmentEnv } from '../treatments/index.js';
 import { readTools } from './readTools.js';
 import { editTools } from './editTools.js';
+import { commitTools } from './commitTools.js';
+import { tuneTools } from './tuneTools.js';
 import { projectTools } from './projectTools.js';
 import { questionTools } from './questionTools.js';
 import { canvasSide } from './canvasSide.js';
@@ -479,7 +483,7 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
     whileCurrent, occurrenceInView, applyGlyphChanges, componentRefusal, currentGlyph, designspaceContext, diffGlyphs, emit, ensureView, finish, glyphsInView, viewIdEpoch, highlightSet, proofRuns, proofGapNow, inferredEndings, inkOf, keepMasterInView, kerningPreview, liveOf, masterName, metaDiff, metaStale, staleReads, fieldRecord, newlyBrokenComponents, normalizeSteps, parseQueued, pruneSelection, referents, replaceGlyph, resolveIds, s, stepMasters, summarizeWarnings,
     nextId, tools: null, api: null,
   };
-  const families = { ...readTools(shared), ...editTools(shared), ...projectTools(shared), ...questionTools(shared) };
+  const families = { ...readTools(shared), ...editTools(shared), ...commitTools(shared), ...tuneTools(shared), ...projectTools(shared), ...questionTools(shared) };
   const tools = Object.fromEntries(['context', 'find', 'inspect', 'measure', 'metrics', 'uses', 'spacing', 'kerning', 'interpolate', 'landmarks', 'anatomy', 'edit', 'apply', 'cuts', 'tune', 'recipes', 'draw', 'script', 'render', 'check', 'commit', 'history', 'project', 'derive', 'sample', 'skill', 'writeSkill', 'ask', 'answer', 'describe'].map((name) => [name, families[name]]));
   shared.tools = tools;
 

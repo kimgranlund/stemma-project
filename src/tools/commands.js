@@ -1,13 +1,10 @@
-// The CLI's command names, in one list, spelled as the model tools are (the CLI reads them in any case). cli.js answers these; the skills
+// The CLI's command names, generated from cli.js's case labels (scripts/build-registries.mjs) and spelled as the model tools are (the CLI reads them in any case). cli.js answers these; the skills
 // registry refuses a skill named like one, so "/name" in the chat box is never
 // ambiguous: a command always wins.
 
-export const COMMANDS = [
-  'status', 'context', 'metrics', 'uses', 'kerning', 'spacing', 'interpolate', 'landmarks', 'find', 'select', 'inspect', 'measure', 'anatomy', 'edit', 'propose', 'masters',
-  'accept', 'commit', 'reject', 'undo', 'redo', 'history', 'check', 'render', 'help', 'describe', 'define',
-  'apply', 'draw', 'project', 'save', 'projects', 'open', 'new', 'checkpoint', 'checkpoints', 'restore', 'export', 'words',
-  'skill', 'skills', 'writeSkill', 'scene', 'gap', 'ask', 'answer', 'cuts', 'tune', 'recipes', 'sample', 'derive',
-];
+import { COMMANDS } from './commands.generated.js';
+
+export { COMMANDS };
 
 const LOWER = new Set(COMMANDS.map((c) => c.toLowerCase()));
 

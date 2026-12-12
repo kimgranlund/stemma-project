@@ -322,10 +322,11 @@ test('opening a project reports its skills and their problems', async () => {
 
 test('COMMANDS lists every command the CLI answers, so no skill can take a command name', async () => {
   const { COMMANDS } = await import('../src/tools/commands.js');
-  const src = readFileSync(repo('src/agent/cli.js'), 'utf8');
-  const cases = [...src.matchAll(/^ {4}case '([a-z-]+)':/gm)].map((m) => m[1]);
-  // The CLI reads a command in any case, so its case labels are lower case.
-  assert.deepEqual([...new Set(cases)].sort(), COMMANDS.map((c) => c.toLowerCase()).sort());
+  // COMMANDS is generated from cli.js's case labels by the same scan; this holds the committed list to it.
+  const { commandsModule } = await import('../scripts/build-registries.mjs');
+  const text = commandsModule(readFileSync(repo('src/agent/cli.js'), 'utf8'), COMMANDS);
+  const listed = [...text.matchAll(/'([^']+)'/g)].map((m) => m[1]);
+  assert.deepEqual(listed, COMMANDS);
 });
 
 test('tags are stored ids; a code name is still read for one release, with a warning each time', () => {

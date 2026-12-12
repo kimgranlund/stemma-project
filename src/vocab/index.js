@@ -12,27 +12,9 @@
 // for every caller, a concept is keyed by its code name and carries the stored id
 // as `uid`; get, isA, branch and describe accept either spelling.
 
-import model from './schemes/model.json' with { type: 'json' };
-import nodeType from './schemes/nodeType.json' with { type: 'json' };
-import segmentType from './schemes/segmentType.json' with { type: 'json' };
-import layerKind from './schemes/layerKind.json' with { type: 'json' };
-import glyphCategory from './schemes/glyphCategory.json' with { type: 'json' };
-import caseScheme from './schemes/case.json' with { type: 'json' };
-import contour from './schemes/contour.json' with { type: 'json' };
-import geometricDetail from './schemes/geometricDetail.json' with { type: 'json' };
-import anatomy from './schemes/anatomy.json' with { type: 'json' };
-import treatment from './schemes/treatment.json' with { type: 'json' };
-import property from './schemes/property.json' with { type: 'json' };
-import unit from './schemes/unit.json' with { type: 'json' };
-import operation from './schemes/operation.json' with { type: 'json' };
-import check from './schemes/check.json' with { type: 'json' };
-import vague from './schemes/vague.json' with { type: 'json' };
+import { files } from './schemes.generated.js';
 
-/** The scheme files as stored: concept ids are `scheme:kebab-id`, with a camelCase `code`. */
-export const files = [
-  model, nodeType, segmentType, layerKind, glyphCategory, caseScheme, contour,
-  geometricDetail, anatomy, treatment, property, unit, operation, check, vague,
-];
+export { files };
 
 /** Normalise a label for lookup: lower case, unify dashes and spaces, drop trailing punctuation. */
 export function normalizeLabel(s) {
