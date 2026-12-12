@@ -310,3 +310,95 @@ test('scene zones turns the zones overlay on and off, as the Zones pane switch d
   assert.equal(s.font, before, 'the switch never changes the font');
   await assert.rejects(async () => runCommand(s, 'scene zones maybe'), /give on or off/);
 });
+
+// #88: transfer a drawing between masters, and the separate x-height edit.
+test('#88: a path-only transfer keeps the destination advance (right 468); a bearing-aware one gives 26/24 and 156', async () => {
+  const { createSampleFont } = await import('../src/data/sampleFont.js');
+  const make = () => {
+    const font = createSampleFont();
+    font.glyphs.i = { name: 'i', unicodes: [], layers: {
+      'm-light': makeLayer('i', 'm-light', 156, [rect(26, 0, 106, 500)]),
+      // Bold's ids differ from Light's (a box first), so a replace reuses ids for other points.
+      'm-bold': makeLayer('i', 'm-bold', 600, [rect(0, 0, 10, 10), rect(100, 0, 400, 500)]),
+    } };
+    return createSession({ font, glyph: 'i', master: 'm-bold' });
+  };
+  const transfer = async (s, take, mode = 'replace') => {
+    const r = await runCommand(s, `edit ${JSON.stringify([{ op: 'setLayerFrom', args: { from: 'Light', take, mode }, glyph: 'i', master: 'Bold', scope: 'this' }])} -- Bring Light's i into Bold`);
+    if (r.proposal) await runCommand(s, `accept ${r.proposal}`);
+    return s.font.glyphs.i.layers['m-bold'];
+  };
+  const side = (l) => { const xs = l.paths.flatMap((p) => p.points.map((q) => q.x)); return [Math.min(...xs), l.width - Math.max(...xs), l.width]; };
+
+  const s1 = make();
+  const light = JSON.stringify(s1.font.glyphs.i.layers['m-light']);
+  const outlines = await transfer(s1, 'outlines');
+  assert.deepEqual(side(outlines), [26, 468, 600], 'paths only: Bold keeps 600, so 468 is left on the right');
+  assert.deepEqual(outlines.paths[0].points.map((q) => q.id), JSON.parse(light).paths[0].points.map((q) => q.id), 'replace keeps the donor ids, so the masters stay compatible');
+  assert.equal(JSON.stringify(s1.font.glyphs.i.layers['m-light']), light, 'the donor is untouched');
+  await runCommand(s1, 'undo');
+  assert.deepEqual(side(s1.font.glyphs.i.layers['m-bold']), [0, 100, 600], 'undo restores the Bold drawing');
+
+  const s2 = make();
+  // An open proposal that moves Bold's n3 (the box corner) must not land on Light's n3 after the transfer.
+  const held = await runCommand(s2, `edit ${JSON.stringify([{ op: 'moveNodes', args: { ids: ['n3'], dx: 7, dy: 7 }, glyph: 'i', master: 'Bold', scope: 'this' }])} --propose -- Nudge the box`);
+  assert.ok(held.proposal, 'the nudge is held open');
+  const epoch = s2.font.glyphs.i.layers['m-bold'].idEpoch;
+  const r2 = await runCommand(s2, `edit ${JSON.stringify([{ op: 'setLayerFrom', args: { from: 'Light', take: 'bearings' }, glyph: 'i', master: 'Bold', scope: 'this' }])} -- Bring Light's i into Bold`);
+  assert.ok(r2.warnings.some((w) => /^transferred: .*2 path\(s\), left 0, right 100, advance 600 → 1 path\(s\), left 26, right 24, advance 156/.test(w)), JSON.stringify(r2.warnings));
+  await runCommand(s2, `accept ${r2.proposal}`);
+  assert.deepEqual(side(s2.font.glyphs.i.layers['m-bold']), [26, 24, 156], 'bearings: 26 and 24 with advance 156');
+  assert.notEqual(s2.font.glyphs.i.layers['m-bold'].idEpoch, epoch, 'ids now name other points');
+  await assert.rejects(runCommand(s2, `accept ${held.proposal}`), /stale|ids/);
+  assert.deepEqual(s2.font.glyphs.i.layers['m-bold'].paths[0].points.find((q) => q.id === 'n3'), { id: 'n3', x: 132, y: 0, kind: 'node', nodeType: 'corner' }, 'Light\'s n3 did not move');
+
+  const s3 = make();
+  const appended = await transfer(s3, 'outlines', 'append');
+  assert.equal(appended.paths.length, 3, 'append keeps what was there');
+  const ids = appended.paths.flatMap((p) => [p.id, ...p.points.map((q) => q.id)]);
+  assert.equal(new Set(ids).size, ids.length, 'append gives fresh ids');
+
+  // Refusals: a component the take would drop, and a treatment that would lose its node.
+  const s4 = make();
+  s4.font.glyphs.i.layers['m-light'].components = [{ id: 'c1', base: 'n', transform: [1, 0, 0, 1, 0, 0] }];
+  await assert.rejects(transfer(s4, 'outlines'), /components \(n\)/);
+  const s5 = make();
+  s5.font.glyphs.i.layers['m-bold'].treatments = [{ id: 't1', type: 'inkTrap', target: { node: 'n99' } }];
+  await assert.rejects(transfer(s5, 'bearings'), /treatment t1 on n99 would lose its target/);
+  // An ending must still be an ending: Light's rect is closed.
+  const s6 = make();
+  s6.font.glyphs.i.layers['m-bold'].treatments = [{ id: 't2', type: 'serif', target: { ending: 's3' } }];
+  await assert.rejects(transfer(s6, 'outlines'), /treatment t2 on s3/);
+  // Smart layers are refused rather than left behind; an empty donor is refused rather than wiping.
+  const s7 = make();
+  s7.font.glyphs.i.smartLayers = { 'm-bold': [{ ...structuredClone(s7.font.glyphs.i.layers['m-bold']), smartId: 's1' }] };
+  await assert.rejects(transfer(s7, 'outlines'), /smart layers/);
+  const s8 = make();
+  s8.font.glyphs.i.layers['m-light'].paths = [];
+  await assert.rejects(transfer(s8, 'outlines'), /is empty/);
+  // take "layer" brings anchors and treatments too.
+  const s9 = make();
+  s9.font.glyphs.i.layers['m-light'].anchors = [{ id: 'a9', name: 'top', x: 79, y: 500 }];
+  const whole = await transfer(s9, 'layer');
+  assert.deepEqual([whole.anchors.map((a) => [a.name, a.x]), side(whole)], [[['top', 79]], [26, 24, 156]]);
+});
+
+test('#88: moving the upper 16 points of n down 380 keeps the baseline corners; x-height 120 alone moves no outline', async () => {
+  const { createSampleFont } = await import('../src/data/sampleFont.js');
+  const s = createSession({ font: createSampleFont(), glyph: 'n', master: 'm-light' });
+  const layer = () => s.font.glyphs.n.layers['m-light'];
+  const base = layer().paths[0].points.filter((q) => q.y === 0).map((q) => q.id);
+  const upper = layer().paths[0].points.filter((q) => q.y !== 0).map((q) => q.id);
+  assert.equal(base.length, 4);
+  assert.equal(upper.length, 16);
+  const baseBefore = JSON.stringify(layer().paths[0].points.filter((q) => q.y === 0));
+  await runCommand(s, `edit ${JSON.stringify([{ op: 'transformPoints', args: { ids: upper, matrix: [1, 0, 0, 1, 0, -380] } }])} -- Shorten Light's n to a 120 stem`);
+  assert.equal(JSON.stringify(layer().paths[0].points.filter((q) => base.includes(q.id))), baseBefore, 'the four baseline corners stay');
+  assert.equal(Math.max(...layer().paths[0].points.filter((q) => q.kind === 'node').map((q) => q.y)), 125, 'the shoulder top');
+  assert.deepEqual(layer().paths[0].points.filter((q) => ['n20', 'n21'].includes(q.id)).map((q) => q.y), [120, 120], 'the upper stem ends at 120');
+  const outline = JSON.stringify(s.font.glyphs);
+  await runCommand(s, `edit ${JSON.stringify([{ op: 'setMaster', args: { master: 'Light', metrics: { xHeight: 120 } } }])} -- Light's x-height follows the short n`);
+  assert.equal(s.font.masters.find((m) => m.name === 'Light').metrics.xHeight, 120);
+  assert.equal(s.font.masters.find((m) => m.name === 'Bold').metrics.xHeight, 500, 'the other master keeps 500');
+  assert.equal(JSON.stringify(s.font.glyphs), outline, 'a reference line edit moves no outline');
+});

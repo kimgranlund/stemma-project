@@ -5333,6 +5333,76 @@
      "error": "b exists with no code point, not U\\+0062"
     }
    ]
+  },
+  {
+   "id": "variation-transfer-outlines-keeps-advance",
+   "category": "variation",
+   "request": "Copy Light's i drawing into Bold, paths only.",
+   "glyph": "i",
+   "calls": [
+    "edit createGlyph name=i -- New i",
+    "edit [{\"op\":\"addPath\",\"glyph\":\"i\",\"args\":{\"points\":[[100,0],[500,0],[500,500],[100,500]],\"closed\":true},\"allMasters\":true},{\"op\":\"setWidth\",\"glyph\":\"i\",\"args\":{\"width\":600},\"allMasters\":true}] -- A wide i in both masters",
+    "edit [{\"op\":\"transformPoints\",\"glyph\":\"i\",\"master\":\"Light\",\"args\":{\"ids\":[\"n2\",\"n5\"],\"matrix\":[1,0,0,1,-74,0]}},{\"op\":\"transformPoints\",\"glyph\":\"i\",\"master\":\"Light\",\"args\":{\"ids\":[\"n3\",\"n4\"],\"matrix\":[1,0,0,1,-368,0]}},{\"op\":\"setWidth\",\"glyph\":\"i\",\"master\":\"Light\",\"args\":{\"width\":156}}] -- Narrow Light's i to ink 26 to 132 on 156",
+    "edit [{\"op\":\"setLayerFrom\",\"glyph\":\"i\",\"master\":\"Bold\",\"scope\":\"this\",\"args\":{\"from\":\"Light\",\"take\":\"outlines\"}}] -- Bring Light's i into Bold",
+    "accept"
+   ],
+   "expect": [
+    {
+     "metrics": "i/Bold",
+     "width": 600,
+     "left": 26,
+     "right": 468
+    },
+    {
+     "metrics": "i/Light",
+     "width": 156,
+     "left": 26,
+     "right": 24
+    },
+    {
+     "point": "i/Bold/n3",
+     "x": 132,
+     "y": 0
+    },
+    {
+     "compatible": true
+    }
+   ]
+  },
+  {
+   "id": "variation-transfer-with-bearings",
+   "category": "variation",
+   "request": "Copy Light's i into Bold with its sidebearings.",
+   "glyph": "i",
+   "calls": [
+    "edit createGlyph name=i -- New i",
+    "edit [{\"op\":\"addPath\",\"glyph\":\"i\",\"args\":{\"points\":[[100,0],[500,0],[500,500],[100,500]],\"closed\":true},\"allMasters\":true},{\"op\":\"setWidth\",\"glyph\":\"i\",\"args\":{\"width\":600},\"allMasters\":true}] -- A wide i in both masters",
+    "edit [{\"op\":\"transformPoints\",\"glyph\":\"i\",\"master\":\"Light\",\"args\":{\"ids\":[\"n2\",\"n5\"],\"matrix\":[1,0,0,1,-74,0]}},{\"op\":\"transformPoints\",\"glyph\":\"i\",\"master\":\"Light\",\"args\":{\"ids\":[\"n3\",\"n4\"],\"matrix\":[1,0,0,1,-368,0]}},{\"op\":\"setWidth\",\"glyph\":\"i\",\"master\":\"Light\",\"args\":{\"width\":156}}] -- Narrow Light's i to ink 26 to 132 on 156",
+    "edit [{\"op\":\"setLayerFrom\",\"glyph\":\"i\",\"master\":\"Bold\",\"scope\":\"this\",\"args\":{\"from\":\"Light\",\"take\":\"bearings\"}}] -- Bring Light's i into Bold",
+    "accept"
+   ],
+   "expect": [
+    {
+     "metrics": "i/Bold",
+     "width": 156,
+     "left": 26,
+     "right": 24
+    },
+    {
+     "metrics": "i/Light",
+     "width": 156,
+     "left": 26,
+     "right": 24
+    },
+    {
+     "point": "i/Bold/n3",
+     "x": 132,
+     "y": 0
+    },
+    {
+     "compatible": true
+    }
+   ]
   }
  ]
 }

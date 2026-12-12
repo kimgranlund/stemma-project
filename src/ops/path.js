@@ -1,11 +1,11 @@
 // path namespace: openPathAtNode, connectEnds, closePath, setStartNode, reversePath,
 // correctDirection, addExtremes, tidyPaths, addPath, addPathPoints, deletePath,
-// transformPoints, splitCorner, joinCorner, renamePoints
+// transformPoints, splitCorner, joinCorner, renamePoints, setLayerFrom
 
 import { S } from '../core/schema.js';
 import {
   findPoint, findPath, segmentsOf, segmentCubic, segmentById, segIdFor, pathRoles, pathDirection,
-  makePath, newId, normalizeStart, segmentsAtNode, pathCubics,
+  makePath, newId, normalizeStart, segmentsAtNode, pathCubics, clone, layerBounds, masterById,
 } from '../core/model.js';
 import { dist, sub, add, scale, norm, cross, signedTurn, cubicAt, cubicExtrema, reversedPoints, lineIntersection, windingNumber } from '../core/geometry.js';
 import { mustPoint, replaceBetween, splitSegmentAt } from './util.js';
@@ -40,8 +40,6 @@ export function breakPathAt(layer, hit, ctx) {
   layer.paths.splice(at + 1, 0, second);
   return [copy.id, second.id];
 }
-
-/** Renamings made in this process: each renamePoints marks its layer with a fresh token. */
 
 function reversePoints(path) {
   path.points = reversedPoints(path.points, path.closed);
@@ -499,6 +497,86 @@ export function register(registry) {
       // same steps gives the same font, and an undo followed by a different rename gives another token.
       layer.idEpoch = `r${fnv1a(`${layer.idEpoch ?? ''}|${JSON.stringify(Object.entries(map).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))}`)}`;
       return { renamed: Object.fromEntries(pairs) };
+    },
+  });
+
+  registry.define({
+    name: 'setLayerFrom',
+    namespace: 'path',
+    summary: 'Transfer a drawing from another master\'s layer of the same glyph into this one. take "outlines" brings the paths and keeps this layer\'s width; "bearings" brings the paths and the donor\'s sidebearings and advance; "layer" brings everything (paths, components, anchors, width, live treatments). mode "replace" (default) swaps this layer\'s paths for the donor\'s with the donor\'s point ids, so the two masters stay compatible; "append" adds them beside what is here with fresh ids, as an independent paste. Run it in the destination only (scope "this"); in the donor itself it changes nothing. A note gives the sidebearings and advance before and after.',
+    args: {
+      type: 'object',
+      properties: {
+        from: { type: 'string', description: 'The donor master, by name or id' },
+        take: { enum: ['outlines', 'bearings', 'layer'], description: 'outlines (default), bearings, or layer' },
+        mode: { enum: ['replace', 'append'], description: 'replace (default) or append' },
+      },
+      required: ['from'],
+      additionalProperties: false,
+    },
+    effects: { structural: true, destructive: true },
+    masters: 'all',
+    example: { from: 'Regular', take: 'bearings', mode: 'replace' },
+    run(layer, { from, take = 'outlines', mode = 'replace' }, ctx) {
+      const font = ctx.env?.font;
+      const donorMaster = font && masterById(font, from);
+      if (!donorMaster) ctx.fail(`no master ${from}${font ? `. Masters: ${font.masters.map((m) => m.name).join(', ')}` : ''}`);
+      if (donorMaster.id === layer.masterId) { ctx.warn('sameLayer', `this is ${donorMaster.name}, the donor; nothing to transfer`); return { from: donorMaster.name, changed: false }; }
+      const glyph = font.glyphs[layer.glyph];
+      const donor = glyph?.layers[donorMaster.id];
+      if (!donor) ctx.fail(`${layer.glyph} has no layer in ${donorMaster.name}`);
+      // A smart layer would keep its old drawing under a transferred master (or get the master's): refused, not guessed.
+      if (layer.smartId || Object.values(glyph.smartLayers ?? {}).some((ls) => ls?.length)) ctx.fail(`${layer.glyph} has smart layers, which a transfer would leave behind; copying them is not built yet, so remove them or copy them by hand first`);
+      if (mode === 'replace' && !donor.paths.length && !(take === 'layer' && donor.components?.length)) ctx.fail(`${donorMaster.name}'s ${layer.glyph} is empty, so a replace would only wipe this layer; use deletePath if that is meant`);
+      if (mode === 'append' && take !== 'outlines') ctx.fail(`append brings paths only; take "${take}" replaces this layer's ${take === 'layer' ? 'contents' : 'spacing'}, so use mode "replace"`);
+      if (take !== 'layer' && donor.components?.length) ctx.fail(`${donorMaster.name}'s ${layer.glyph} has components (${donor.components.map((c) => c.base).join(', ')}), which take "${take}" does not bring; use take "layer", or decompose them there first`);
+      const describe = (l) => {
+        const box = layerBounds(l, font);
+        return { occupied: !!(l.paths.length || l.components?.length), paths: l.paths.length, bounds: box && { xMin: box.xMin, yMin: box.yMin, xMax: box.xMax, yMax: box.yMax }, left: box ? box.xMin : null, right: box ? l.width - box.xMax : null, width: l.width };
+      };
+      const before = describe(layer);
+      const paths = clone(donor.paths);
+      if (mode === 'append') {
+        for (const p of paths) {
+          p.id = newId(layer, 'p');
+          for (const q of p.points) q.id = newId(layer, q.kind === 'node' ? 'n' : 'h');
+        }
+        layer.paths = [...layer.paths, ...paths];
+      } else {
+        // The layer's own live treatments must still find their targets on the new paths.
+        if (take !== 'layer') {
+          const ids = new Set(paths.flatMap((p) => p.points.map((q) => q.id)));
+          const lost = (layer.treatments ?? []).filter((t) => {
+            const tg = t.target ?? {};
+            if (tg.node != null) return !ids.has(tg.node);
+            if (tg.ending != null) {
+              // An ending names the first or last segment of an open path; it must still be one.
+              const id = `n${tg.ending.slice(1)}`;
+              const host = paths.find((p) => p.points.some((q) => q.id === id));
+              const nodes = host?.points.filter((q) => q.kind === 'node') ?? [];
+              return !host || host.closed || !(nodes[1]?.id === id || nodes.at(-1)?.id === id);
+            }
+            return true; // a junction depends on how the new paths cross: not guessed
+          });
+          if (lost.length) ctx.fail(`${lost.map((t) => `treatment ${t.id} on ${Object.values(t.target)[0]}`).join(', ')} would lose ${lost.length === 1 ? 'its target' : 'their targets'} on the new paths; take "layer" brings ${donorMaster.name}'s treatments instead, or detach or bake ${lost.length === 1 ? 'it' : 'them'} first`);
+        }
+        // Ids that now name other points: anything holding the old ones (a selection, an open proposal)
+        // must let go, as after renamePoints. The token is a pure function of the ids (rule C3).
+        const sig = (ps) => ps.flatMap((p) => [p.id, ...p.points.map((q) => `${q.id}@${q.x},${q.y}`)]).join(' ');
+        const was = sig(layer.paths), now = sig(paths);
+        if (was !== now) layer.idEpoch = `t${fnv1a(`${layer.idEpoch ?? ''}|${was}|${now}`)}`;
+        layer.paths = paths;
+        layer.seq = Math.max(layer.seq ?? 0, donor.seq ?? 0);
+        if (take === 'bearings' || take === 'layer') layer.width = donor.width;
+        if (take === 'layer') {
+          for (const k of ['components', 'anchors', 'treatments']) { if (donor[k]?.length) layer[k] = clone(donor[k]); else delete layer[k]; }
+        }
+      }
+      const after = describe(layer);
+      // Step results do not reach the caller for layer ops, so the before and after go out as a note.
+      const side = (d) => `left ${d.left ?? '-'}, right ${d.right ?? '-'}, advance ${d.width}`;
+      ctx.warn('transferred', `${layer.glyph} from ${donorMaster.name} (${take}, ${mode}): ${before.occupied ? `${before.paths} path(s)` : 'empty'}, ${side(before)} → ${after.paths} path(s), ${side(after)}`);
+      return { from: donorMaster.name, take, mode, changed: true, before, after };
     },
   });
 }
