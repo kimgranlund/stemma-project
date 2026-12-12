@@ -147,19 +147,19 @@ TypeScript 7 is the compiler ported to Go, and it is several times faster than 6
 
 ## R. Manifests and registries
 
-Every list of things that code, the agent or the CLI looks up (ops, treatments, measures, tools, commands, skills, vocabulary schemes, modules) is a registry, and every registry works the same way. Each item is declared once, next to its code. A builder writes a generated index that is committed and checked for freshness, and checks across registries keep them in step. Today the repo does this for skills only.
+Every list of things that code, the agent or the CLI looks up (ops, treatments, measures, tools, commands, skills, vocabulary schemes, modules) is a registry, and every registry works the same way. Each item is declared once, next to its code. A builder writes a generated index that is committed and checked for freshness, and checks across registries keep them in step. Today the repo does this for skills, and for treatments, vocabulary schemes and CLI commands through `scripts/build-registries.mjs` (12 December 2026).
 
 ### Registries today
 
 | Registry | Declared in | Index | Cross-checked against |
 | --- | --- | --- | --- |
 | Ops (L0) | `registry.define` in `src/ops/*.js` | runtime only (`registry.list()`) | `operation.json`, by `scripts/validate-vocab.mjs` |
-| Treatments (L2) | `src/treatments/index.js` (a hand list: `{ inkTrap }`) | none | none |
+| Treatments (L2) | each treatment's module, `export const <file name>` | `src/treatments/registry.generated.js`, with `--check` | `treatment.json` (a concept per treatment) |
 | Measures (L1) | `measures` in `src/measure/index.js` | none | `property.json`, partly |
 | Model tools | `src/agent/modelTools.js` | none | none |
-| CLI commands | `COMMANDS` in `src/agent/commands.js` (a hand list) | none | skill names |
+| CLI commands | the `case` labels of `runCommand` in `src/agent/cli.js` | `src/tools/commands.generated.js`, with `--check` | model tools (`cli-parity`), skill names |
 | Skills | `src/skills/builtin/*.md` front matter | `src/skills/registry.json`, generated, with `--check` | tools and ops |
-| Vocabulary | `src/vocab/schemes/*.json`, imported by a hand list in `src/vocab/index.js` | built in memory | the validator |
+| Vocabulary | `src/vocab/schemes/*.json` | `src/vocab/schemes.generated.js`, with `--check`; concepts built in memory | the validator |
 | Modules | nowhere | none | none |
 
 The skills registry is the model: one file per item, a generated index whose first key says `generated ... do not edit by hand`, and `node scripts/build-skills.mjs --check` in `npm run validate`.
@@ -195,10 +195,10 @@ Each folder under `src/` gets a `module.json`, the one home for facts about the 
 
 | Id | Severity | Passes when | Check |
 | --- | --- | --- | --- |
-| R1 | Major | Every registry item is declared once, beside its code; no hand-typed second list. | **check** `registries`: the hand lists in `treatments/index.js`, `vocab/index.js` and `agent/commands.js` are gone |
+| R1 | Major | Every registry item is declared once, beside its code; no hand-typed second list. | `build-registries.mjs --check` keeps the generated lists fresh; review keeps hand lists from coming back |
 | R2 | Major | Every generated index is fresh and says it is generated in its first key or line. | `build-registries.mjs --check` |
 | R3 | Major | Every folder in `src/` has a valid `module.json`, and its `mayImport`, `dom`, `runsIn` and `public` hold. | `modules`, `layers` |
-| R4 | Major | Registries agree with each other (ops and concepts, tools and CLI, skills and tools). | `registries` |
+| R4 | Major | Registries agree with each other (ops and concepts, tools and CLI, skills and tools). | `validate-vocab` (ops and concepts), `cli-parity`, `build-skills.mjs --check`, and `build-registries.mjs --check` (treatments and concepts) |
 
 ## F. Folder structure and entry files
 
@@ -406,7 +406,7 @@ Each slice is one pull request, scored against the rubric in its body, and shrin
 
 ## Not built yet
 
-Named above, not in the repo as of 12 December 2026: `scripts/build-types.mjs` (T3; the model types of T2 are in `src/core/types.js`), `scripts/build-registries.mjs` and generated registry indexes (R2's per-registry part, F3), per-folder `CONTEXT.md` files (folded into each `INDEX.md`'s hand part by Kim's entry-file decision) and the checks `registries`, `entry-files` (its job is done by `build-indexes.mjs --check`) and `signal-writes`. The rule files say which of their rules have no check yet.
+Named above, not in the repo as of 12 December 2026: `scripts/build-types.mjs` (T3; the model types of T2 are in `src/core/types.js`), generated indexes for ops, measures and model tools (R2's per-registry part, F3), per-folder `CONTEXT.md` files (folded into each `INDEX.md`'s hand part by Kim's entry-file decision) and the checks `entry-files` (its job is done by `build-indexes.mjs --check`) and `signal-writes`. The rule files say which of their rules have no check yet.
 
 ## Decisions on the open questions
 
@@ -454,3 +454,4 @@ Updated 12 December 2026, when this doc landed in the repo.
 - **2026-12-12. CI runs `npm run check` on every pull request.** From the re-grade's third weakness (X: nothing enforced the checks after a session ended). `.github/workflows/check.yml` runs `npm run check` itself (validate, the unit tests, the geometric evals and the reference agent evals) on each pull request and each push to main, with read-only permissions and no secrets, using `pull_request` so a fork's code never sees a token. The same job prints X9's report (`scripts/shared-paths.mjs`): a pull request that changes a shared contract (`src/core/`, a vocabulary scheme, `ops/index.js`, a `module.json`, the skills registry; renames count as a delete and an add) together with other code gets a warning; tests, docs, evals and entry files may change alongside. It warns instead of failing because most feature PRs today add to `core/` with their feature, and threads run in parallel; whether to enforce it is Kim's call. Browser smokes stay local: they need Playwright and a running server.
 - **2026-12-12. apply's dry run runs in the pool.** From the re-grade's W1 finding: `apply` found its targets in the pool but tried every treatment in every master on the main thread (three rounds of `liveLayer` per glyph and master). The dry run is now a worker task, `treatmentDryRun` in `src/workers/tasks.js`, sent through `runOverLayers` by `dryRunInPool` in `jobs.js`; each glyph's masters stay in one chunk so its rounds run together, and the answer is ids, master ids and reasons (W2). The result says where it ran (`dryRunIn`). A corner component reads its profile from another glyph, which a worker does not hold, so the dry run runs the same task inline when the treatment is a corner component or one is already on a glyph in scope. Each chunk gets only its own glyphs' treatments, and the treatments to try are read again when an edit makes the run start over. Snapshots now carry each layer's `seq`, so ids a treatment makes in a worker don't collide. Tests check that the pool and the main thread place, replace and skip the same targets (W3), and that an edit or a deletion during the run neither reuses an id nor edits a deleted glyph.
 - **2026-12-12. Strict types start in core and ops, as a ratchet.** From the re-grade's second weakness (T: strict off, 140 baselined errors). Under `strict`, `src/core/` and `src/ops/` had about 1,900 errors on 12 December 2026, about 1,550 of them untyped parameters (TS7006 and TS7031), too many for one slice. So `tsconfig.strict.json` turns `strict` on for those two folders, and a new lint check, `types-strict`, counts its errors per file and error code there with a baseline: a count may only go down, so fixing one kind of error cannot pay for adding another, and a new file starts clean. The check runs tsc from the repository root and fails if tsc exits with errors it cannot read. The model's shapes are typed once in `src/core/types.js` (T2; the rubric's `src/types/` folder is folded into it for now). `src/core/geometry.js` is the first file at zero; typing it brought the `types` baseline from 140 to 120, clearing five of the eight files that call it. `Cubic` is an array of four `Vec`, not a tuple, so callers that build one inline need no cast. The plan: one folder file at a time, starting with `model.js` and `ops/util.js`, and `noImplicitAny` for the whole of `src/` once core and ops reach zero.
+- **2026-12-12. Three hand lists become generated registries.** From the re-grade's R finding (R1, R2). `scripts/build-registries.mjs` writes `src/treatments/registry.generated.js` (each file in the folder that exports a const of its own name), `src/vocab/schemes.generated.js` (each scheme file) and `src/tools/commands.generated.js` (the case labels of `runCommand`, in source order, spelled as the model tool of the same name), and `--check` runs in `npm run validate`. The outputs are JavaScript modules, not the JSON the contract above names, because the page imports them as code; they are committed, so there is still no build step. The builder also fails a treatment with no concept of the same code in `treatment.json` (R4). Treatments and schemes are now listed alphabetically. Label resolution, senses and collisions are the same for all 882 labels, but two texts the model sees change order: the glossary and the `attachTreatment` type enum (now cornerComponent, inkTrap, serif). No test or eval depended on the old order. Commands keep their source order in `runCommand`, which is also the command palette's order. The command scan stops at the end of `runCommand` and reads only its top-level cases; a treatment is a file exporting a const of its own name with `plan` and `apply`, and a file with both declared any other way fails the build. Ops, measures and model tools keep their runtime lists for now.
