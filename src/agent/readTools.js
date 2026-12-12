@@ -375,7 +375,7 @@ export function readTools(shared) {
         glyph: g.name, master: mname, unit: 'fontUnit',
         targets: targets.map((t) => ({
           address: address(t.target), target: t.target, x: t.x == null ? null : round(t.x), y: t.y == null ? null : round(t.y),
-          eligible: t.eligible, ...(t.stale ? { stale: true } : {}), placed: placedOf(t.placed),
+          eligible: t.eligible, ...(t.stale ? { stale: true } : {}), ...(t.ambiguous ? { ambiguous: true } : {}), placed: placedOf(t.placed),
         })),
       };
     },

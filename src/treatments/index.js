@@ -68,6 +68,33 @@ export function treatmentEnv(font, masterId) {
 export const isJunction = (target) => typeof target?.junction === 'string';
 export const targetId = (target) => target?.node ?? target?.junction ?? target?.ending ?? null;
 
+/**
+ * How many times the two segments a junction joins cross on an ink outline, or null when the
+ * junction is not on it. Repeat crossings of one pair are told apart only by their order
+ * along the first segment (nx4x7, nx4x7_1, ...), so when this count changes a stored
+ * junction id may name another crossing (GitHub #98). The group is read from the source
+ * map's segment pair, never parsed from the id.
+ */
+export function junctionCrossings(source, id) {
+  const j = source?.get(id)?.junction;
+  if (!j) return null;
+  let n = 0;
+  for (const s of source.values()) if (s.junction && s.junction.a === j.a && s.junction.b === j.b) n++;
+  return n;
+}
+
+/**
+ * Whether a junction treatment's crossing became ambiguous: it recorded how many crossings its
+ * segment pair had when attached, and the outline now has another number. Returns a reason, or null.
+ * A treatment with no recorded count (attached before #98) is never ambiguous.
+ */
+export function ambiguousJunction(t, source) {
+  if (!isJunction(t.target) || typeof t.crossings !== 'number') return null;
+  const now = junctionCrossings(source, t.target.junction);
+  if (now == null || now === t.crossings) return null;
+  return `ambiguous: its two segments crossed ${t.crossings} time${t.crossings === 1 ? '' : 's'} when it was attached and now cross ${now} times, so ${t.target.junction} may name another crossing. It is not drawn; attach it again at the crossing meant, or detach it`;
+}
+
 /** Effective params for one stored treatment. */
 export function effectiveParams(t, env) {
   return { ...(env?.defaults?.[t.type] ?? {}), ...(t.params ?? {}) };
@@ -88,10 +115,13 @@ export function liveLayer(layer, env = {}, { only } = {}) {
   let hit = !only && liveCache.get(layer);
   if (hit && hit.env === env && hit.deps.length === deps.length && hit.deps.every((d, i) => d === deps[i])) return hit.result;
   const inked = list.some((t) => isJunction(t.target));
-  const base = inked ? inkOutline(layer).layer : layer;
+  const ink = inked ? inkOutline(layer) : null;
+  const base = inked ? ink.layer : layer;
   // Plan every treatment on the untreated outline, then cut them in order.
   const plans = list.map((t) => {
     const id = targetId(t.target);
+    const unsure = ink && ambiguousJunction(t, ink.source);
+    if (unsure) return { t, id, r: { ok: false, reason: unsure, ambiguous: true } };
     try {
       return { t, id, r: getTreatment(t.type).plan(base, id, effectiveParams(t, env), env) };
     } catch (err) {
@@ -102,7 +132,7 @@ export function liveLayer(layer, env = {}, { only } = {}) {
   delete draft.treatments;
   const applied = [], skipped = [];
   for (const { t, id, r } of plans) {
-    if (!r.ok) { skipped.push({ id: t.id, target: id, reason: r.reason }); continue; }
+    if (!r.ok) { skipped.push({ id: t.id, target: id, reason: r.reason, ...(r.ambiguous ? { ambiguous: true } : {}) }); continue; }
     const res = getTreatment(t.type).apply(draft, id, r);
     if (res.ok) applied.push({ id: t.id, target: id, added: res.added, ...appliedFacts(t.type, r) });
     else skipped.push({ id: t.id, target: id, reason: res.reason });
@@ -122,7 +152,7 @@ function appliedFacts(type, r) {
 /**
  * Bake treatments into ordinary nodes. ids: which ones (default all).
  * Baking a junction treatment removes overlap first. Treatments not baked stay
- * attached, and so does one that was skipped (its target is gone), so it can be recovered.
+ * attached, and so does one that was skipped (its target is gone or ambiguous), so it can be recovered.
  */
 export function bakeLayer(layer, env = {}, ids) {
   const all = layer.treatments ?? [];

@@ -33,7 +33,7 @@
 //   checkpoint "before serifs" -- why      checkpoints      restore "before serifs"
 //   export zip|ufo|glyphs|glyphspackage|otf|ttf|variable [--propose]   (a proposal while alwaysPropose lists export; accept $p3 writes the file)
 //     otf and ttf: [--only STYLE|ID] one master or instance, [--masters] no instances, [--keep-overlaps]
-//     otf, ttf and variable: [--omit-skipped] build without live treatments whose target is gone, naming each
+//     otf, ttf and variable: [--omit-skipped] build without live treatments whose target is gone or ambiguous, naming each
 //   skills [words]    skill ink-traps     (list or match skills; print one)
 //   writeSkill draft [name]    writeSkill {"action":"create","text":"---...","why":"..."}   (a project skill: always a proposal; accept $p4 saves it)
 //   sample            sample save EVE EVE --at "last E" [--size 96] [--group caps] [--build sha256:...] [--rtl] [--lang en] [--features kern=1,liga=0]

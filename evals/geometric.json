@@ -1951,6 +1951,50 @@
    ]
   },
   {
+   "id": "treat-junction-ambiguous-after-move",
+   "category": "treatment",
+   "request": "Trap the crotch where the bowl meets the stem, then pull the bowl's lower end out of the stem.",
+   "glyph": "b",
+   "calls": [
+    "edit createGlyph name=b -- New b",
+    "edit [{\"op\":\"addPath\",\"glyph\":\"b\",\"args\":{\"points\":[[0,0],[100,0],[100,500],[0,500]],\"closed\":true},\"allMasters\":true},{\"op\":\"addPath\",\"glyph\":\"b\",\"args\":{\"points\":[[60,150],[400,150],[400,350],[150,350],[40,350,\"o\"],[40,150,\"o\"]],\"closed\":true},\"allMasters\":true}] -- Draw a stem and a bowl",
+    "edit [{\"op\":\"attachTreatment\",\"glyph\":\"b\",\"args\":{\"type\":\"inkTrap\",\"target\":{\"junction\":\"nx4x7\"},\"params\":{\"depth\":20,\"aperture\":16}}}] -- Trap the crotch",
+    "edit [{\"op\":\"moveNodes\",\"glyph\":\"b\",\"args\":{\"ids\":[\"n7\"],\"dx\":90,\"dy\":0}}] -- Pull the bowl out of the stem",
+    {
+     "tool": "cuts",
+     "input": {
+      "glyph": "b"
+     }
+    }
+   ],
+   "expect": [
+    {
+     "result": "targets.2.ambiguous",
+     "equals": true
+    },
+    {
+     "result": "targets.2.placed.0.drawn",
+     "equals": false
+    },
+    {
+     "result": "targets.2.placed.0.reason",
+     "matches": "^ambiguous: its two segments crossed 1 time"
+    },
+    {
+     "ink": "b/Light",
+     "x": 96,
+     "live": true,
+     "runs": 1
+    },
+    {
+     "ink": "b/Bold",
+     "x": 96,
+     "live": true,
+     "runs": 2
+    }
+   ]
+  },
+  {
    "id": "model-edit-middle",
    "category": "model",
    "request": "Add a point in the middle of n's shoulder (as the chat agent's edit tool call).",

@@ -262,7 +262,7 @@ function specs(registry) {
           format: { enum: Object.keys(EXPORT_FORMATS), description: 'export: zip (.stemma.zip, default), ufo (designspace and UFOs), glyphs (Glyphs 3 file), glyphspackage (Glyphs 3 package folder, zipped), otf (CFF fonts), ttf (TrueType fonts) or variable (one variable TrueType font).' },
           only: str('export otf or ttf: build only this master or instance, by its style name (e.g. "Bold").'),
           keepOverlaps: { type: 'boolean', description: 'export otf or ttf: keep overlapping contours instead of merging them (default false).' },
-          omitSkipped: { type: 'boolean', description: 'export otf, ttf or variable: build without live treatments whose target is gone, naming each in the result (default false: such a font is not built). Only when the person asked for it.' },
+          omitSkipped: { type: 'boolean', description: 'export otf, ttf or variable: build without live treatments whose target is gone or ambiguous, naming each in the result (default false: such a font is not built). Only when the person asked for it.' },
           name: str('checkpoint: a name for it. restore: the checkpoint name or id.'),
           why: str('checkpoint: what it marks.'),
         },
