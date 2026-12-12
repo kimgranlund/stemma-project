@@ -98,7 +98,7 @@ test('setGlyphAxis renames through locations and placements and clamps values; r
   for (const m of s.font.masters) for (const sl of g.smartLayers[m.id] ?? []) assert.ok(!('height' in sl.location));
   assert.deepEqual(stemOf(s.font, s.font.masters[0].id).values, { Height: 110 });
   assert.match(r.warnings.join(' '), /valuesClamped/);
-  assert.throws(() => s.tools.edit([{ op: 'removeGlyphAxis', args: { glyph: '_part.stem', name: 'Height' } }]), /sits at Height/);
+  assert.throws(() => s.tools.edit([{ op: 'deleteGlyphAxis', args: { glyph: '_part.stem', name: 'Height' } }]), /sits at Height/);
 });
 
 test('removeSmartLayer and setSmartLayerLocation; a part with no smart layers draws its master shape', async () => {
@@ -106,7 +106,7 @@ test('removeSmartLayer and setSmartLayerLocation; a part with no smart layers dr
   const m = s.font.masters[0];
   const id = s.font.glyphs['_part.stem'].smartLayers[m.id][0].smartId;
   assert.throws(() => s.tools.edit([{ op: 'setSmartLayerLocation', args: { glyph: '_part.stem', id, location: { height: 500 } } }]), /outside/);
-  s.tools.edit([{ op: 'removeSmartLayer', args: { glyph: '_part.stem', id } }]);
+  s.tools.edit([{ op: 'deleteSmartLayer', args: { glyph: '_part.stem', id } }]);
   assert.equal(s.font.glyphs['_part.stem'].smartLayers, undefined);
   const stem = componentPaths({ ...s.font.glyphs.h.layers[m.id], components: [stemOf(s.font, m.id)] }, s.font);
   assert.equal(top(stem), top(s.font.glyphs['_part.stem'].layers[m.id].paths));

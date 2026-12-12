@@ -7,9 +7,9 @@ import { createSampleFont } from '../src/data/sampleFont.js';
 import { squareLayer, pt } from './helpers.js';
 
 test('the registry holds the 22 spec operations plus extras, each with schema and effects', () => {
-  const spec = ['insertNode', 'insertNodeAtExtremum', 'deleteNodes', 'breakAt', 'split', 'connectEnds', 'closePath', 'setStartNode', 'reversePath',
-    'correctDirection', 'addExtremes', 'tidy', 'setNodeType', 'lineToCurve', 'curveToLine', 'retract', 'pullOut', 'addPath', 'deletePath', 'transform',
-    'moveNodes', 'moveHandle', 'nudge', 'reshapeSegment', 'alignPoints', 'balanceHandles'];
+  const spec = ['insertNode', 'insertNodeAtExtremum', 'deleteNodes', 'openPathAtNode', 'splitPath', 'connectEnds', 'closePath', 'setStartNode', 'reversePath',
+    'correctDirection', 'addExtremes', 'tidyPaths', 'setNodeType', 'lineToCurve', 'curveToLine', 'deleteHandles', 'addHandle', 'addPath', 'deletePath', 'transformPoints',
+    'moveNodes', 'moveHandle', 'nudgeNodes', 'reshapeSegment', 'alignPoints', 'balanceHandles'];
   for (const name of spec) {
     assert.ok(registry.has(name), name);
     const d = registry.describe(name);
@@ -81,4 +81,33 @@ test('a fresh registry rejects duplicate definitions', () => {
   const r = createRegistry();
   r.define({ name: 'x', run() {} });
   assert.throws(() => r.define({ name: 'x', run() {} }), /already defined/);
+});
+
+test('an old op name still works for one release, with its old argument names, and says what it is called now', () => {
+  const layer = squareLayer();
+  const now = registry.apply(layer, { op: 'nudgeNodes', args: { ids: ['n2'], dx: 1, dy: 0 } });
+  const old = registry.apply(layer, { op: 'nudge', args: { ids: ['n2'], dx: 1, dy: 0 } });
+  assert.deepEqual(old.layer, now.layer);
+  assert.equal(now.warnings.some((w) => w.code === 'renamed'), false);
+  const w = old.warnings.find((x) => x.code === 'renamed');
+  assert.match(w.message, /nudge is now nudgeNodes/);
+  const r = registry.renamed({ op: 'pullOut', args: { nodeId: 'n2', side: 'out', x: 30, y: -20 } });
+  assert.deepEqual(r.step, { op: 'addHandle', args: { id: 'n2', side: 'out', x: 30, y: -20 } });
+  assert.match(r.warning.message, /pullOut is now addHandle \(nodeId is now id\)/);
+  assert.equal(registry.canonical('removeComponent'), 'deleteComponent');
+  assert.equal(registry.renamed({ op: 'moveNodes', args: {} }), null);
+});
+
+test('every op that adds, inserts, creates or attaches names a registered inverse', () => {
+  for (const o of registry.list()) {
+    if (!/^(add|insert|create|attach)[A-Z]/.test(o.name)) continue;
+    assert.ok(o.inverse && registry.names().includes(o.inverse), `${o.name} -> ${o.inverse}`);
+    assert.equal(registry.describe(o.name).inverse, o.inverse);
+  }
+});
+
+test('an alias cannot take a name another op already has', () => {
+  const r = createRegistry();
+  r.define({ name: 'moveThing', run() {} });
+  assert.throws(() => r.define({ name: 'shiftThing', aliases: ['moveThing'], run() {} }), /already taken/);
 });

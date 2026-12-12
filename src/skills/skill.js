@@ -20,7 +20,7 @@
 import { registry } from '../ops/index.js';
 import { vocab as defaultVocab, normalizeLabel } from '../vocab/index.js';
 import { createModelTools } from '../agent/modelTools.js';
-import { COMMANDS } from '../agent/commands.js';
+import { isCommand } from '../agent/commands.js';
 import { parseSelector } from '../select/selector.js';
 export { textHash } from './hash.js';
 
@@ -29,7 +29,7 @@ const KEYS = new Set(['name', 'description', 'tags', 'triggers', 'tools', 'ops',
 const LISTS = new Set(['tags', 'triggers', 'tools', 'ops']);
 const NAME = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
 /** Tools a skill never needs to list: grounding and loading skills. */
-export const ALWAYS_ALLOWED = ['skill', 'context', 'describe'];
+export const ALWAYS_ALLOWED = ['skill', 'context', 'describe', 'ask'];
 
 const modelTools = createModelTools(registry);
 
@@ -129,7 +129,7 @@ export function checkSkill({ meta, body }, { path = 'skill.md', strict = true, v
   else {
     if (!NAME.test(name) || name.length > LIMITS.name) say(`name "${name}" must be lower-case words joined by hyphens, at most ${LIMITS.name} characters`);
     if (name !== fileName(path)) say(`name "${name}" must match the file name (${fileName(path)}.md)`);
-    if (COMMANDS.includes(name)) say(`name "${name}" is a command; /${name} would run the command, so pick another name`);
+    if (isCommand(name)) say(`name "${name}" is a command; /${name} would run the command, so pick another name`);
     if (modelTools.names().includes(name)) say(`name "${name}" is a tool name; pick another name`);
   }
   const description = typeof meta.description === 'string' ? meta.description.trim() : '';

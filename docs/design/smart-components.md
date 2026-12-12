@@ -58,10 +58,10 @@ Everything is L0 operations through the one registry, so the canvas, the agent a
 | --- | --- | --- | --- |
 | `addGlyphAxis` | the glyph, every master | Adds an axis with its range | `edit addGlyphAxis name=Height min=0 max=100` |
 | `setGlyphAxis` | the glyph | Renames an axis or changes its range; placement values are clamped to the new range | `edit setGlyphAxis name=Height max=120` |
-| `removeGlyphAxis` | the glyph, every master | Removes the axis and its values from placements; refused while a smart layer still sits off its default | `edit removeGlyphAxis name=Height` |
+| `deleteGlyphAxis` | the glyph, every master | Removes the axis and its values from placements; refused while a smart layer still sits off its default | `edit deleteGlyphAxis name=Height` |
 | `addSmartLayer` | every master | Copies each master layer to a new smart layer at a location; it starts as the same shape, so it stays compatible | `edit addSmartLayer location.Height=100` |
 | `setSmartLayerLocation` | every master | Moves a smart layer on the axes | `edit setSmartLayerLocation id=s2 location.Height=120` |
-| `removeSmartLayer` | every master | Removes it | `edit removeSmartLayer id=s2` |
+| `deleteSmartLayer` | every master | Removes it | `edit deleteSmartLayer id=s2` |
 | `setComponentValues` | this master; all masters opt-in | Sets a placement's values | `edit setComponentValues id=c3 values.Height=80` |
 
 Node, handle and path operations already work on any layer. They reach a smart layer through its address, so no new geometry operation is needed. Structural edits to a part (adding a node, a path) run in its master layer and every smart layer together, as they already do across masters.

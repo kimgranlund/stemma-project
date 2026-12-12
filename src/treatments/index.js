@@ -106,13 +106,15 @@ export function liveLayer(layer, env = {}, { only } = {}) {
 
 /**
  * Bake treatments into ordinary nodes. ids: which ones (default all).
- * Baking a junction treatment removes overlap first. Treatments not baked stay attached.
+ * Baking a junction treatment removes overlap first. Treatments not baked stay
+ * attached, and so does one that was skipped (its target is gone), so it can be recovered.
  */
 export function bakeLayer(layer, env = {}, ids) {
   const all = layer.treatments ?? [];
   const pick = ids ?? all.map((t) => t.id);
   const r = liveLayer(layer, env, { only: pick });
-  const rest = all.filter((t) => !pick.includes(t.id));
+  const unresolved = new Set(r.skipped.map((x) => x.id));
+  const rest = all.filter((t) => !pick.includes(t.id) || unresolved.has(t.id));
   const out = { ...r.layer, seq: Math.max(layer.seq ?? 0, r.layer.seq ?? 0) };
   if (rest.length) out.treatments = rest;
   return { layer: out, applied: r.applied, skipped: r.skipped, inked: r.inked };

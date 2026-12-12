@@ -20,9 +20,10 @@
 //   save              projects          open Atlas [--discard]          (the browser's project store)
 //   checkpoint "before serifs" -- why      checkpoints      restore "before serifs"
 //   export zip|ufo|glyphs|glyphspackage|otf|ttf|variable [--propose]   (a proposal while alwaysPropose lists export; accept $p3 writes the file)
-//     otf and ttf: [--only STYLE] one master or instance, [--masters] no instances, [--keep-overlaps]
+//     otf and ttf: [--only STYLE|ID] one master or instance, [--masters] no instances, [--keep-overlaps]
+//     otf, ttf and variable: [--omit-skipped] build without live treatments whose target is gone, naming each
 //   skills [words]    skill ink-traps     (list or match skills; print one)
-//   writeskill draft [name]    writeskill {"action":"create","text":"---...","why":"..."}   (a project skill: always a proposal; accept $p4 saves it)
+//   writeSkill draft [name]    writeSkill {"action":"create","text":"---...","why":"..."}   (a project skill: always a proposal; accept $p4 saves it)
 //   sample            sample save EVE EVE --at "last E" [--size 96] [--group caps] [--build sha256:...] [--rtl] [--lang en] [--features kern=1,liga=0]
 //   sample recall EVE [--at 0]   sample next   sample prev   sample cancel   sample delete EVE
 //   sample compare EVE [--build sha256:...] [--target m-bold] [--at "last E"]    sample compare --text HOH
@@ -56,7 +57,7 @@ export function parseArgs(op, tokens) {
     const key = tok.slice(0, eq), raw = tok.slice(eq + 1);
     const [head, ...rest] = key.split('.');
     let value = coerce(raw);
-    if (props[head]?.type === 'array' && typeof value === 'string') value = value.split(',').map(coerce);
+    if (props[registry.argName(op, head)]?.type === 'array' && typeof value === 'string') value = value.split(',').map(coerce);
     if (rest.length) {
       args[head] ??= {};
       args[head][rest.join('.')] = value;
@@ -159,7 +160,8 @@ export async function runCommand(session, line) {
       if (body.startsWith('[') || body.startsWith('{')) return t.edit(JSON.parse(body), opts);
       const [op, ...tokens] = tokenize(body);
       const args = parseArgs(op, tokens);
-      if (args.ids === undefined && registry.get(op).args.properties?.ids && registry.get(op).args.required?.includes('ids')) args.ids = [...session.state.selection];
+      const given = Object.keys(args).map((k) => registry.argName(op, k)); // an old op name may spell ids another way
+      if (!given.includes('ids') && registry.get(op).args.properties?.ids && registry.get(op).args.required?.includes('ids')) args.ids = [...session.state.selection];
       return t.edit([{ op, args }], opts);
     }
     case 'masters': {
@@ -215,6 +217,14 @@ export async function runCommand(session, line) {
       }
       return t.draw(target, opts);
     }
+    case 'project': {
+      // The model tool's spelling: project save | list | open NAME | export FORMAT | checkpoint NAME | checkpoints | restore NAME.
+      const sp2 = rest.indexOf(' ');
+      const action = (sp2 < 0 ? rest : rest.slice(0, sp2)).toLowerCase();
+      const ACTIONS = { save: 'save', list: 'projects', open: 'open', export: 'export', checkpoint: 'checkpoint', checkpoints: 'checkpoints', restore: 'restore' };
+      if (!ACTIONS[action]) throw new Error(`project: give one of ${Object.keys(ACTIONS).join(', ')}, such as project save`);
+      return runCommand(session, `${ACTIONS[action]}${sp2 < 0 ? '' : rest.slice(sp2)}`);
+    }
     case 'save':
       return files(session).save();
     case 'projects':
@@ -239,7 +249,7 @@ export async function runCommand(session, line) {
       const only = at >= 0 ? toks[at + 1] : null;
       if (at >= 0 && (!only || only.startsWith('--'))) throw new Error('export: --only needs a master or instance name, as in: export otf --only Bold');
       const format = toks.find((x, i) => !x.startsWith('--') && (at < 0 || i !== at + 1)) ?? 'zip';
-      return files(session).export({ format, propose, only, masters: toks.includes('--masters'), keepOverlaps: toks.includes('--keep-overlaps') });
+      return files(session).export({ format, propose, only, masters: toks.includes('--masters'), keepOverlaps: toks.includes('--keep-overlaps'), omitSkipped: toks.includes('--omit-skipped') });
     }
     case 'words': {
       // The unknown-word queue: open words by default, every word with "words all".
@@ -253,13 +263,29 @@ export async function runCommand(session, line) {
     case 'skills':
       return t.skill(undefined, rest ? { query: rest } : {});
     case 'writeskill': {
-      // writeskill draft [name] | writeskill {"action":"create","text":"...","why":"..."}: always a proposal.
+      // writeSkill draft [name] | writeSkill {"action":"create","text":"...","why":"..."}: always a proposal.
       const r = rest.trim();
       if (!r || r.startsWith('draft')) return t.writeSkill('draft', { name: r.slice(5).trim() || undefined });
       let i;
-      try { i = JSON.parse(r); } catch { throw new Error('writeskill: give draft [name], or one JSON object such as {"action":"delete","name":"slab-serifs","why":"Not needed"}'); }
-      if (!i || typeof i !== 'object') throw new Error('writeskill: the argument must be a JSON object');
+      try { i = JSON.parse(r); } catch { throw new Error('writeSkill: give draft [name], or one JSON object such as {"action":"delete","name":"slab-serifs","why":"Not needed"}'); }
+      if (!i || typeof i !== 'object') throw new Error('writeSkill: the argument must be a JSON object');
       return t.writeSkill(i.action, { text: i.text, name: i.name, why: i.why });
+    }
+    case 'ask': {
+      // ask {"question":"…","choices":["…","…"],"at":["n/Bold/n19"],"fields":{"Depth":"0.6stem"},"variants":["$p2","$p3"]}
+      let i;
+      try { i = JSON.parse(rest); } catch { throw new Error('ask: give one JSON object, such as {"question":"Which corner?","choices":["n4","n19"]}'); }
+      return t.ask(i);
+    }
+    case 'answer': {
+      // answer [$qN] CHOICE [Field=value …] [-- comment]: the person's answer; CHOICE is a number or the start of a label.
+      const [head, comment] = rest.split(/\s--\s/);
+      const toks = tokenize(head ?? '');
+      const id = toks[0]?.startsWith('$q') ? toks.shift() : undefined;
+      const fields = Object.fromEntries(toks.filter((x) => x.includes('=')).map((x) => [x.slice(0, x.indexOf('=')), x.slice(x.indexOf('=') + 1)]));
+      const choice = toks.filter((x) => !x.includes('=')).join(' ');
+      if (!choice) throw new Error('answer: give the choice, by number or label, as in: answer $q1 2');
+      return t.answer(id, { choice, fields, ...(comment ? { comment: comment.trim() } : {}) });
     }
     case 'sample':
       return runSample(session, rest);

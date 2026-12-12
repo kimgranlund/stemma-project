@@ -26,7 +26,7 @@ import { ensureGlyphIds } from './project.js';
 import { makeCheckpoint, planRestore, proposalRecord, proposalPath, snapshotGlyph } from './checkpoints.js';
 import { ulid } from './paths.js';
 import { isSmart } from '../core/smart.js';
-import { exportTargets } from '../export/sources.js';
+import { exportTargets, selectTargets } from '../export/sources.js';
 import { textHash } from '../skills/hash.js';
 import { createSampleBook, occurrenceIndex, SAMPLES_FILE, BUILDS_FILE } from './samples.js';
 import { textCharacters } from '../core/text.js';
@@ -42,10 +42,9 @@ export const EXPORT_FORMATS = Object.freeze({
   variable: { label: 'Variable font (.ttf)', summary: 'one variable TrueType font with every master and the designspace axes, the instances as named instances; live treatments drawn in, overlaps kept, kerning from every master', variable: true },
 });
 
-/** The font binaries an otf or ttf export builds, by style name. */
+/** The font binaries an otf or ttf export builds, by style name. Refuses a style name two targets share. */
 function fontNames(font, { only, masters }) {
-  const { targets } = exportTargets(font);
-  return targets.filter((t) => (only ? t.styleName.toLowerCase() === String(only).toLowerCase() : !masters || t.kind === 'master')).map((t) => t.styleName);
+  return selectTargets(exportTargets(font).targets, { only, masters }).map((t) => t.styleName);
 }
 
 export function createFileService({ store, session, download = () => {}, now = () => Date.now(), newSessionId = () => globalThis.crypto.randomUUID().slice(0, 8) }) {
@@ -189,7 +188,6 @@ export function createFileService({ store, session, download = () => {}, now = (
     const out = { format, label: f.label, contents: f.summary, glyphs: Object.keys(font.glyphs).length, masters: font.masters.map((m) => m.name), notes };
     if (f.fonts) {
       out.fonts = fontNames(font, options);
-      if (!out.fonts.length) throw new Error(`export: no master or instance named "${options.only}". Fonts: ${fontNames(font, {}).join(', ')}`);
       if (options.keepOverlaps) out.keepOverlaps = true;
     }
     if (f.variable) {
@@ -225,15 +223,18 @@ export function createFileService({ store, session, download = () => {}, now = (
    * Export the font. When the font's alwaysPropose lists export (the default),
    * or propose is set, nothing is written: an export proposal is held for the
    * person to accept. direct: true is the person's own click in the header.
+   * omitSkipped builds a font binary without live treatments whose target is gone, naming each.
+   * @param {{ format?: string, propose?: boolean, direct?: boolean, only?: string | null, masters?: boolean, keepOverlaps?: boolean, omitSkipped?: boolean }} [req]
    */
-  async function exportFont({ format = 'zip', propose = false, direct = false, only = null, masters = false, keepOverlaps = false } = {}) {
+  async function exportFont({ format = 'zip', propose = false, direct = false, only = null, masters = false, keepOverlaps = false, omitSkipped = false } = {}) {
     if (formats[format]?.variable && (only || masters || keepOverlaps)) throw new Error('export variable builds one font from every master, with overlaps kept; --only, --masters and --keep-overlaps are for otf and ttf.');
-    const options = formats[format]?.fonts ? { ...(only ? { only } : {}), ...(masters ? { masters: true } : {}), ...(keepOverlaps ? { keepOverlaps: true } : {}) } : {};
+    const binary = formats[format]?.fonts || formats[format]?.variable;
+    const options = binary ? { ...(only ? { only } : {}), ...(masters ? { masters: true } : {}), ...(keepOverlaps ? { keepOverlaps: true } : {}), ...(omitSkipped ? { omitSkipped: true } : {}) } : {};
     const summary = exportSummary(format, options);
     const always = settingsOf(session.font).agent.alwaysPropose.includes('export');
     if (!direct && (propose || always)) {
       // The options travel with the proposal, so accepting it builds what was proposed.
-      const id = session.holdExport({ format, options, summary, why: `Export ${summary.label}${summary.fonts ? `: ${summary.fonts.join(', ')}` : ''}` });
+      const id = session.holdExport({ format, options, summary, basis: exportBasis(), why: `Export ${summary.label}${summary.fonts ? `: ${summary.fonts.join(', ')}` : ''}` });
       return { proposal: id, reason: always ? 'export always asks for review' : 'asked to propose', ...summary, accept: `The person accepts it: accept ${id}` };
     }
     return { ...summary, ...(await writeExport(format, options)) };
@@ -268,13 +269,30 @@ export function createFileService({ store, session, download = () => {}, now = (
     };
   }
 
-  /** The person accepts an export proposal (the file is written) or a skill proposal (the skill is saved). */
+  /**
+   * What an export proposal was reviewed against: the font's revision and a hash of
+   * the font-wide data that names and places the fonts (masters, designspace, info).
+   */
+  function exportBasis() {
+    const f = session.font;
+    return { rev: f.rev ?? 0, hash: textHash(JSON.stringify([f.familyName, f.unitsPerEm, f.masters, f.designspace, f.info ?? null])) };
+  }
+
+  /**
+   * The person accepts an export proposal (the file is written) or a skill proposal (the skill is saved).
+   * An export is refused when the font changed since it was proposed, and stays open when writing fails.
+   */
   async function accept(id) {
     const p = session.state.exports.get(id);
     if (!p) throw new Error(`No open export or skill proposal ${id}`);
     if (p.kind === 'skill') return acceptSkill(p);
-    session.state.exports.delete(id);
+    if (p.basis) {
+      const now = exportBasis();
+      const what = [now.rev !== p.basis.rev ? 'the outlines' : null, now.hash !== p.basis.hash ? 'the masters, instances or font info' : null].filter(Boolean);
+      if (what.length) throw new Error(`${id} is stale: ${what.join(' and ')} changed since it was proposed, so it would not build what was reviewed. Reject it and export again to review the new fonts.`);
+    }
     const r = await writeExport(p.format, p.options ?? {});
+    session.state.exports.delete(id);
     session.state.log.push({ tool: 'commit', proposal: id, accepted: [r.exported] });
     session.notify('commit');
     return { accepted: id, ...r };

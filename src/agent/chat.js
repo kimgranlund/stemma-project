@@ -23,7 +23,7 @@
 import { registry } from '../ops/index.js';
 import { createModelTools } from './modelTools.js';
 import { SSEParser, StreamError, Turn, echo } from './stream.js';
-import { COMMANDS } from './commands.js';
+import { isCommand } from './commands.js';
 import { ALWAYS_ALLOWED, skillText } from '../skills/skill.js';
 
 // maxRounds: model calls per request. warnRounds: how many calls before that limit the model is
@@ -57,7 +57,7 @@ export function readSlash(text, skills) {
   const m = String(text).trim().match(/^\/([A-Za-z][\w-]*)(?:\s+([\s\S]*))?$/);
   if (!m) return null;
   const name = m[1];
-  if (COMMANDS.includes(name.toLowerCase())) throw new Error(`/${name} is a command; run it in the command line, not the chat.`);
+  if (isCommand(name)) throw new Error(`/${name} is a command; run it in the command line, not the chat.`);
   const skill = skills?.get(name);
   if (!skill) throw new Error(`/${name} is neither a command nor a skill. Skills: ${skills?.list().map((k) => k.name).join(', ') || 'none'}.`);
   return { skill, rest: (m[2] ?? '').trim() };
@@ -186,8 +186,9 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
     }
     const editors = list.filter((k) => k.tools.includes('edit'));
     if (b.name === 'edit' && editors.every((k) => k.ops.length) && Array.isArray(b.input?.steps)) {
-      const ops = new Set(editors.flatMap((k) => k.ops));
-      const bad = [...new Set(b.input.steps.map((st) => st?.op).filter((op) => !ops.has(op)))];
+      // Compare current names: a skill may still list an op by its old name (retract for deleteHandles).
+      const ops = new Set(editors.flatMap((k) => k.ops).map((op) => registry.canonical(op)));
+      const bad = [...new Set(b.input.steps.map((st) => st?.op).filter((op) => !ops.has(registry.canonical(op))))];
       if (bad.length) return `edit: ${bad.join(', ')} is not allowed while the skill ${names} is active. edit may use only: ${[...ops].join(', ')}.`;
     }
     return null;

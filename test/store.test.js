@@ -83,7 +83,8 @@ test('glif: components, anchors, guidelines, qcurves and unknown lib keys surviv
   const r = readGlif(src, 'm');
   const out = writeGlif({ name: 'q', unicodes: [] }, r.layer);
   assert.match(out, /<guideline x="10" name="g"\/>/);
-  assert.match(out, /<anchor x="1" y="2" name="top"\/>/);
+  assert.match(out, /<anchor x="1" y="2" name="top" identifier="a\d+"\/>/);
+  assert.equal((out.match(/<anchor/g) ?? []).length, 1, 'the anchor is written once');
   assert.match(out, /<component base="a" xOffset="5" identifier="c\d+"\/>/);
   assert.deepEqual(readGlif(out, 'm').layer.components, r.layer.components);
   assert.deepEqual(r.layer.components.map((c) => [c.base, c.transform]), [['a', [1, 0, 0, 1, 5, 0]]]);
@@ -152,7 +153,7 @@ test('history: one index line per change, detail in the session file, old sessio
   const fs = createMemoryFS([['F.stemma/history/sessions/2026-01-01T0000Z_old.jsonl', '{}\n']]);
   const font = { ...createSampleFont(), familyName: 'F' };
   const now = Date.parse('2026-12-11T16:34:00Z');
-  await saveProject(fs, font, { now, sessionId: 's1', history: [{ why: 'Add ink traps', glyphs: ['n', 'v'], masters: ['m-light', 'm-bold'], steps: [{ op: 'nudge' }] }] });
+  await saveProject(fs, font, { now, sessionId: 's1', history: [{ why: 'Add ink traps', glyphs: ['n', 'v'], masters: ['m-light', 'm-bold'], steps: [{ op: 'nudgeNodes' }] }] });
   await saveProject(fs, (await loadProject(fs)).font, { now, sessionId: 's1', history: [{ why: 'Undo', glyphs: ['n'], outcome: 'undone' }] });
   const index = text(fs, 'F.stemma/history/index.jsonl').trim().split('\n').map((l) => JSON.parse(l));
   assert.equal(index.length, 2);
@@ -163,7 +164,7 @@ test('history: one index line per change, detail in the session file, old sessio
   assert.equal(index[1].outcome, 'undone');
   const session = text(fs, 'F.stemma/history/sessions/2026-12-11T1634Z_s1.jsonl').trim().split('\n');
   assert.equal(session.length, 2);
-  assert.deepEqual(JSON.parse(session[0]).steps, [{ op: 'nudge' }]);
+  assert.deepEqual(JSON.parse(session[0]).steps, [{ op: 'nudgeNodes' }]);
   assert.ok(!fs.files.has('F.stemma/history/sessions/2026-01-01T0000Z_old.jsonl'));
 });
 
@@ -267,7 +268,7 @@ test('UFOs written by fontTools open, keep what Stemma does not model, and save 
   const proj = `projects/${r.projectId}/Ext.stemma`;
   const t = (p) => new TextDecoder().decode(root.files.get(`${proj}/${p}`));
   assert.match(t('sources/Ext-Regular.ufo/glyphs/acomb.glif'), /<component base="a"/);
-  assert.match(t('sources/Ext-Regular.ufo/glyphs/a.glif'), /<anchor x="250" y="500" name="top"\/>/);
+  assert.match(t('sources/Ext-Regular.ufo/glyphs/a.glif'), /<anchor x="250" y="500" name="top" identifier="a\d+"\/>/);
   assert.match(t('sources/Ext-Regular.ufo/glyphs/a.glif'), /org\.example\.glyph/);
   assert.match(t('sources/Ext-Regular.ufo/glyphs/q.glif'), /type="qcurve"/);
   assert.match(t('sources/Ext-Regular.ufo/fontinfo.plist'), /openTypeOS2WeightClass/);
@@ -338,14 +339,14 @@ test('session.loadFont swaps the font and clears undo; layer data from the UFO s
   const files = (await readDir(FIXTURE)).map(([p, d]) => [`Ext/${p}`, d]);
   const { font } = await createProjectStore(createMemoryFS()).importFiles({ files });
   const s = createSession({ font: createSampleFont(), glyph: 'n' });
-  s.tools.edit([{ op: 'nudge', args: { ids: ['n/Light/p1/n2'], dx: 5, dy: 0 } }]);
+  s.tools.edit([{ op: 'nudgeNodes', args: { ids: ['n/Light/p1/n2'], dx: 5, dy: 0 } }]);
   s.loadFont(font, { glyph: 'a' });
   assert.deepEqual(s.tools.history().undo, []);
   assert.equal(s.state.glyph, 'a');
-  s.tools.edit([{ op: 'nudge', args: { ids: ['n3'], dx: 5, dy: 0 } }]);
+  s.tools.edit([{ op: 'nudgeNodes', args: { ids: ['n3'], dx: 5, dy: 0 } }]);
   const layer = s.font.glyphs.a.layers['master.Regular'];
   assert.equal(layer.paths[0].points[1].x, 205);
-  assert.ok(layer.ufoExtra.top.some((x) => x.includes('<anchor')), 'anchors kept through an edit');
+  assert.deepEqual(layer.anchors.map((a) => [a.name, a.x, a.y]), [['top', 250, 500]], 'anchors kept through an edit');
   assert.equal(layer.lib['org.example.glyph'], 7);
   assert.match(s.font.glyphs.a.id, /^[0-9A-Z]{26}$/);
 });

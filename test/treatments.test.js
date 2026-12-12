@@ -214,3 +214,55 @@ test('CLI: apply with flags, key=value params and a quoted selector', async () =
   await assert.rejects(() => runCommand(s, 'apply roundCorner'), /round corner \(roundCorner\) is not built yet/);
   await assert.rejects(() => s.tools.apply('inkTrap', ['n6'], { depht: 3 }), /depht/);
 });
+
+// #59: a live treatment whose junction disappears is kept, reported, and never baked or exported silently.
+async function lostTrap() {
+  const s = createSession({ font: overlapFont() });
+  await s.tools.apply('inkTrap', SHARP, { depth: '0.4stem' });
+  const path = s.font.glyphs.h.layers['m-light'].paths[1];
+  const nodes = path.points.filter((q) => q.kind === 'node').map((q) => q.id);
+  const healthy = s.font;
+  s.tools.edit([{ op: 'moveNodes', glyph: 'h', args: { ids: nodes, dx: 600, dy: 0 }, allMasters: true }], { why: 'Move the stroke away' });
+  return { s, healthy };
+}
+
+test('a skipped junction treatment stays attached when baked, and the bake is refused with no change', async () => {
+  const { s } = await lostTrap();
+  const layer = s.font.glyphs.h.layers['m-light'];
+  const r = bakeLayer(layer, treatmentEnv(s.font, 'm-light'));
+  assert.equal(r.skipped[0].id, 't1');
+  assert.ok(r.layer.treatments?.some((t) => t.id === 't1'), 'bakeLayer keeps the skipped treatment');
+  const before = { font: s.font, rev: s.font.rev, undo: s.tools.history().undo };
+  assert.throws(() => s.tools.edit([{ op: 'bakeTreatments', glyph: 'h', args: {} }], { why: 'Bake' }), /cannot bake t1 at nx\w+ .*detachTreatment ids=t1/);
+  assert.deepEqual({ font: s.font, rev: s.font.rev, undo: s.tools.history().undo }, before, 'source, revision and history unchanged');
+});
+
+test('undoing the move brings the same cut back, and a healthy bake still merges and undoes in one step', async () => {
+  const { s, healthy } = await lostTrap();
+  s.tools.history('undo');
+  assert.equal(s.font.glyphs.h, healthy.glyphs.h);
+  const live = liveLayer(s.font.glyphs.h.layers['m-light'], treatmentEnv(s.font, 'm-light'));
+  assert.deepEqual(live.skipped, []);
+  assert.ok(live.applied.some((a) => a.id === 't1'), 't1 renders again without being recreated');
+  s.tools.edit([{ op: 'bakeTreatments', glyph: 'h', args: {} }], { why: 'Bake' });
+  assert.equal(s.font.glyphs.h.layers['m-light'].treatments, undefined);
+  s.tools.history('undo');
+  assert.equal(s.font.glyphs.h, healthy.glyphs.h);
+});
+
+test('static and variable export refuse a skipped treatment unless the omission is explicit', async () => {
+  const { compileFonts } = await import('../src/export/compile.js');
+  const { compileVariable } = await import('../src/export/variable.js');
+  const { s } = await lostTrap();
+  const r = await compileFonts(s.font, { format: 'otf' });
+  assert.equal(r.fonts.length, 0);
+  assert.equal(r.failed.length, 2);
+  for (const f of r.failed) assert.match(f.reason, /live treatment cannot be drawn because the target is gone: h t1 at nx\w+ in (Light|Bold).*--omit-skipped/);
+  await assert.rejects(compileVariable(s.font), /export variable: 2 live treatments cannot be drawn/);
+  const o = await compileFonts(s.font, { format: 'otf', omitSkipped: true });
+  assert.equal(o.fonts.length, 2);
+  assert.ok(o.notes.some((n) => /Omitted live treatment .*h t1 at nx\w+ in Light/.test(n)));
+  const v = await compileVariable(s.font, { omitSkipped: true });
+  assert.ok(v.notes.some((n) => /Omitted live treatment .*in Bold/.test(n)));
+  assert.ok(s.font.glyphs.h.layers['m-light'].treatments.some((t) => t.id === 't1'), 'the project keeps it');
+});

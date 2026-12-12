@@ -41,6 +41,7 @@ function renameKey(glyphs, from, to, value) {
 export function register(registry) {
   registry.define({
     name: 'createGlyph',
+    inverse: 'deleteGlyph',
     namespace: 'glyph',
     scope: 'font',
     summary: 'Create a glyph with an empty layer in every master. Give char (such as "K") to fill in the name, unicode, category and case, or give name and unicodes.',

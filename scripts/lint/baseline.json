@@ -1,12 +1,6 @@
 {
-  "arg-names": {
-    "retract.handleIds": 1,
-    "pullOut.nodeId": 1
-  },
-  "cli-parity": {
-    "project": 1,
-    "writeSkill": 1
-  },
+  "arg-names": {},
+  "cli-parity": {},
   "deps": {},
   "duplicates": {},
   "glossary": {
@@ -29,41 +23,15 @@
   },
   "no-direct-geometry": {},
   "no-index-address": {},
-  "op-effects": {
-    "addPath": 1
-  },
-  "op-names": {
-    "nudge": 1,
-    "retract": 1,
-    "pullOut": 1,
-    "split": 1,
-    "breakAt": 1,
-    "tidy": 1,
-    "transform": 1,
-    "removeComponent": 1,
-    "removeGlyphAxis": 1,
-    "removeSmartLayer": 1
-  },
-  "op-pairs": {
-    "insertNode": 1,
-    "insertNodeAtExtremum": 1,
-    "addExtremes": 1,
-    "addPath": 1,
-    "attachTreatment": 1,
-    "createGlyph": 1,
-    "addRectangle": 1,
-    "addEllipse": 1,
-    "addStroke": 1,
-    "addComponent": 1,
-    "addGlyphAxis": 1,
-    "addSmartLayer": 1
-  },
+  "op-effects": {},
+  "op-names": {},
+  "op-pairs": {},
   "silent-catch": {},
   "types": {
     "src/agent/chat.js": 4,
     "src/agent/chatPanel.js": 5,
     "src/agent/chatSettings.js": 1,
-    "src/agent/session.js": 35,
+    "src/agent/session.js": 28,
     "src/app.js": 33,
     "src/core/checks.js": 2,
     "src/core/compose.js": 5,
@@ -83,9 +51,9 @@
     "src/pathops/js/boolean.js": 1,
     "src/select/selector.js": 13,
     "src/store/checkpoints.js": 1,
-    "src/store/files.js": 8,
+    "src/store/files.js": 7,
     "src/store/glyphs/glyphs2.js": 8,
-    "src/store/store.js": 4,
+    "src/store/store.js": 1,
     "src/store/storeWorker.js": 1,
     "src/store/ui.js": 6,
     "src/treatments/index.js": 1,

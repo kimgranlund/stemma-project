@@ -7,14 +7,12 @@
 
 import { layerBounds, settingsOf } from '../core/model.js';
 
-/** Move everything a layer draws sideways: points, and later components and anchors. */
-export function shiftLayer(layer, dx, ctx) {
+/** Move everything a layer draws sideways: points, components and anchors. */
+export function shiftLayer(layer, dx) {
   if (dx === 0) return;
   for (const path of layer.paths) for (const p of path.points) p.x += dx;
   for (const c of layer.components ?? []) c.transform[4] += dx;
-  if (ctx && layer.ufoExtra?.top?.some((raw) => raw.startsWith('<anchor'))) {
-    ctx.warn('anchorsNotMoved', 'This glyph has anchors, which Stemma keeps but does not edit yet; they did not move with the outline.');
-  }
+  for (const a of layer.anchors ?? []) a.x += dx;
 }
 
 export function register(registry) {
@@ -60,7 +58,7 @@ export function register(registry) {
         const { rounding } = settingsOf(ctx.env?.font).font;
         const raw = left - box.xMin;
         const dx = rounding.enabled ? Math.round(raw / rounding.grid) * rounding.grid : raw;
-        shiftLayer(layer, dx, ctx);
+        shiftLayer(layer, dx);
         box.xMin += dx; box.xMax += dx;
         layer.width += dx; // keeps the right sidebearing
       }

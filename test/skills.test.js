@@ -260,6 +260,18 @@ test('a skill with ops limits the operations edit may use', async () => {
   assert.equal(session.tools.context().metrics.Light.left, 70);
 });
 
+test('a skill that lists an op by its old name allows the op under its new name', async () => {
+  const session = fresh();
+  session.loadFont(session.font, { skills: [{ path: 'skills/tidy-n.md', text: skill({ tools: '[context, edit]', ops: '[retract]' }) }] });
+  const { chat, requests } = chatWith([
+    call('t1', 'skill', { name: 'tidy-n' }),
+    call('t2', 'edit', { steps: [{ op: 'deleteHandles', args: { ids: ['h5'] } }], why: 'Retract' }),
+    answer(),
+  ], session);
+  assert.equal(await chat.send('tidy the n'), true);
+  assert.doesNotMatch(JSON.stringify(requests[2].at(-1).content), /is not allowed/);
+});
+
 test('refusals have their own limit and message, and are not counted as malformed calls', async () => {
   const del = (id) => call(id, 'edit', { steps: [{ op: 'deleteNodes', args: { ids: ['n7'] } }], why: 'x' });
   const { chat, events } = chatWith([call('t0', 'skill', { name: 'outline-review' }), del('a'), del('b'), del('c'), del('d'), answer()]);
@@ -312,5 +324,6 @@ test('COMMANDS lists every command the CLI answers, so no skill can take a comma
   const { COMMANDS } = await import('../src/agent/commands.js');
   const src = readFileSync(repo('src/agent/cli.js'), 'utf8');
   const cases = [...src.matchAll(/^ {4}case '([a-z-]+)':/gm)].map((m) => m[1]);
-  assert.deepEqual([...new Set(cases)].sort(), [...COMMANDS].sort());
+  // The CLI reads a command in any case, so its case labels are lower case.
+  assert.deepEqual([...new Set(cases)].sort(), COMMANDS.map((c) => c.toLowerCase()).sort());
 });

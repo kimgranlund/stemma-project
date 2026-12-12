@@ -19,6 +19,7 @@ import { defaultMasterOf, mapToDesign } from '../store/ufo.js';
 import { liveLayer, treatmentEnv } from '../treatments/index.js';
 import { drawOutSmart } from '../core/smart.js';
 import { designModel } from '../core/variation.js';
+import { pathArea } from '../core/model.js';
 
 /** Design-space value -> user-space value, inverting the axis map (piecewise linear). */
 export function mapToUser(axis, value) {
@@ -67,8 +68,11 @@ export function readInstances(font, axes = exportAxes(font)) {
         else if (d.attrs.uservalue != null) loc[axis.tag] = mapToDesign(axis, Number(d.attrs.uservalue));
       }
       for (const a of axes) loc[a.tag] ??= a.default;
+      // Two instances with one style name still get ids of their own, so either can be chosen.
+      let id = `instance:${styleName}`;
+      for (let k = 2; out.some((t) => t.id === id); k++) id = `instance:${styleName}:${k}`;
       out.push({
-        kind: 'instance', id: `instance:${styleName}`, name: el.attrs.name ?? null,
+        kind: 'instance', id, name: el.attrs.name ?? null,
         familyName: el.attrs.familyname ?? font.familyName, styleName,
         styleMapFamilyName: el.attrs.stylemapfamilyname, styleMapStyleName: el.attrs.stylemapstylename,
         postscriptFontName: el.attrs.postscriptfontname,
@@ -148,14 +152,60 @@ export function skipExportGlyphs(font) {
 const INFO_NUMBERS = ['italicAngle', 'postscriptUnderlinePosition', 'postscriptUnderlineThickness', 'openTypeOS2TypoAscender', 'openTypeOS2TypoDescender', 'openTypeOS2TypoLineGap', 'openTypeOS2WinAscent', 'openTypeOS2WinDescent', 'openTypeHheaAscender', 'openTypeHheaDescender', 'openTypeHheaLineGap', 'openTypeOS2StrikeoutPosition', 'openTypeOS2StrikeoutSize'];
 const METRICS = ['ascender', 'descender', 'xHeight', 'capHeight'];
 
-/** A layer as the font binary draws it: live treatments drawn in, then smart placements drawn out at their values. */
-function drawn(font, layer, masterId) {
-  const treated = layer.treatments?.length ? liveLayer(layer, treatmentEnv(font, masterId)).layer : layer;
+/**
+ * A layer as the font binary draws it: live treatments drawn in, then smart placements drawn out at their values.
+ * A treatment that could not be drawn (its target is gone) is added to `skipped`, so export can name it.
+ */
+function drawn(font, layer, masterId, skipped = null, glyph = layer.glyph) {
+  let treated = layer;
+  if (layer.treatments?.length) {
+    const r = liveLayer(layer, treatmentEnv(font, masterId));
+    treated = r.layer;
+    const master = font.masters.find((m) => m.id === masterId)?.name ?? masterId;
+    for (const s of r.skipped) skipped?.push({ glyph, master, id: s.id, target: s.target, reason: s.reason });
+  }
   return drawOutSmart(font, { ...treated, masterId });
 }
 
+/**
+ * The error, or the notes, for live treatments a target could not draw. By default
+ * the target is not built; omitSkipped builds it without them and names each one.
+ */
+export function skippedTreatments(label, skipped, { omitSkipped = false } = {}) {
+  if (!skipped?.length) return [];
+  const list = skipped.map((s) => `${s.glyph} ${s.id} at ${s.target} in ${s.master}`);
+  if (omitSkipped) return list.map((x) => `Omitted live treatment (its target is gone): ${x}. The project keeps it.`);
+  throw new Error(`${label}: ${skipped.length} live treatment${skipped.length === 1 ? '' : 's'} cannot be drawn because the target is gone: ${list.slice(0, 5).join(', ')}${list.length > 5 ? ' ...' : ''}. Undo the edit that removed it, move or remove the treatment, or export with --omit-skipped to build without it. The project can still be saved.`);
+}
+
+/** Below this many square units a blended contour has collapsed (a point or a line). */
+const COLLAPSED = 1;
+
+/**
+ * Closed contours whose every source has area but whose blend has none, as when
+ * the masters start a contour at different corners and opposite corners meet: a
+ * reason for each (blocks the target). `hints` gets contours that kept less than three
+ * quarters of the area their sources predict (a review hint only, never a block).
+ */
+function collapsedContours(sources, blended, weights, hints, glyph) {
+  const reasons = [];
+  blended.paths.forEach((p, i) => {
+    if (!p.closed || p.points.filter((q) => q.kind === 'node').length < 3) return;
+    const areas = sources.map((l) => Math.abs(pathArea(l.paths[i])));
+    if (areas.some((a) => a < COLLAPSED)) return;
+    const area = Math.abs(pathArea(p));
+    const expected = Math.abs(areas.reduce((s, a, k) => s + weights[k] * a, 0));
+    if (area < COLLAPSED) {
+      reasons.push(`contour ${p.id} collapses to no area here although every source has area (${areas.map((a) => Math.round(a)).join(', ')}); the masters probably start it at different points`);
+    } else if (hints && area < 0.75 * expected) {
+      hints.push(`${glyph}: contour ${p.id} keeps ${Math.round(area)} of the ${Math.round(expected)} square units its sources predict; check that the masters start it at the same point.`);
+    }
+  });
+  return reasons;
+}
+
 /** Interpolate layers that share their structure; null and a reason when they do not. */
-function blendLayers(layers, weights, glyph) {
+function blendLayers(layers, weights, glyph, hints = null) {
   const [first] = layers;
   for (const l of layers.slice(1)) {
     if (l.paths.length !== first.paths.length) return { reason: 'path counts differ between masters' };
@@ -168,18 +218,19 @@ function blendLayers(layers, weights, glyph) {
     if (ca.length !== cb.length || ca.some((c, i) => c.base !== cb[i].base)) return { reason: 'components differ between masters' };
   }
   const mix = (get) => layers.reduce((s, l, k) => s + weights[k] * get(l), 0);
-  return {
-    layer: {
-      glyph, masterId: 'export', width: mix((l) => l.width),
-      paths: first.paths.map((p, i) => ({
-        id: p.id, closed: p.closed,
-        points: p.points.map((pt, j) => ({ ...pt, x: mix((l) => l.paths[i].points[j].x), y: mix((l) => l.paths[i].points[j].y) })),
-      })),
-      ...(first.components?.length ? {
-        components: first.components.map((c, i) => ({ ...c, transform: c.transform.map((_, t) => mix((l) => l.components[i].transform[t])) })),
-      } : {}),
-    },
+  const layer = {
+    glyph, masterId: 'export', width: mix((l) => l.width),
+    paths: first.paths.map((p, i) => ({
+      id: p.id, closed: p.closed,
+      points: p.points.map((pt, j) => ({ ...pt, x: mix((l) => l.paths[i].points[j].x), y: mix((l) => l.paths[i].points[j].y) })),
+    })),
+    ...(first.components?.length ? {
+      components: first.components.map((c, i) => ({ ...c, transform: c.transform.map((_, t) => mix((l) => l.components[i].transform[t])) })),
+    } : {}),
   };
+  const collapsed = collapsedContours(layers, layer, weights, hints, glyph);
+  if (collapsed.length) return { reason: collapsed.join('; '), collapse: true };
+  return { layer };
 }
 
 /**
@@ -191,25 +242,25 @@ export function resolveExportTarget(font, target, { tree = null, srcDir = '', ax
   const def = defaultMasterOf(font);
   if (target.kind === 'master') {
     const m = font.masters.find((x) => x.id === target.id);
-    const layers = {};
+    const layers = {}, skipped = [];
     for (const [name, g] of Object.entries(font.glyphs)) {
       const l = g.layers[m.id];
-      if (l) layers[name] = { ...drawn(font, l, m.id), masterId: 'export' };
+      if (l) layers[name] = { ...drawn(font, l, m.id, skipped, name), masterId: 'export' };
     }
     const info = { ...(def.ufo?.fontinfo ?? {}), ...(m.ufo?.fontinfo ?? {}) };
-    return { layers, metrics: { ...m.metrics }, info, kerning: masterKerning(m, tree, srcDir), problems };
+    return { layers, metrics: { ...m.metrics }, info, kerning: masterKerning(m, tree, srcDir), problems, skipped };
   }
 
   const model = designModel(font.masters.map((m) => m.location ?? {}), axes);
   const all = model.weights(target.location);
   const used = font.masters.map((m, i) => ({ m, w: all[i] })).filter(({ w }) => Math.abs(w) > 1e-12);
   const weights = used.map((u) => u.w);
-  const layers = {};
+  const layers = {}, skipped = [], hints = [];
   for (const [name, g] of Object.entries(font.glyphs)) {
     const src = used.map(({ m }) => g.layers[m.id]);
     if (src.some((l) => !l)) { problems.push({ glyph: name, problem: 'missing in a master this instance needs' }); continue; }
-    const r = blendLayers(used.map(({ m }, k) => drawn(font, src[k], m.id)), weights, name);
-    if (r.reason) problems.push({ glyph: name, problem: r.reason });
+    const r = blendLayers(used.map(({ m }, k) => drawn(font, src[k], m.id, skipped, name)), weights, name, hints);
+    if (r.reason) problems.push({ glyph: name, problem: r.reason, ...(r.collapse ? { collapse: true } : {}) });
     else layers[name] = r.layer;
   }
   const metrics = {};
@@ -227,5 +278,43 @@ export function resolveExportTarget(font, target, { tree = null, srcDir = '', ax
   used.forEach(({ m }, i) => {
     for (const [k, v] of masterKerning(m, tree, srcDir)) kerning.set(k, (kerning.get(k) ?? 0) + weights[i] * v);
   });
-  return { layers, metrics, info, kerning, problems, weights: Object.fromEntries(used.map(({ m }, i) => [m.name, weights[i]])) };
+  return { layers, metrics, info, kerning, problems, skipped, hints, weights: Object.fromEntries(used.map(({ m }, i) => [m.name, weights[i]])) };
+}
+
+/** One line naming a target, for choosing between targets: "m-bold (master Bold, wght 700)". */
+function describeTarget(t) {
+  const where = Object.entries(t.userLocation ?? {}).map(([tag, v]) => `${tag} ${v}`).join(', ');
+  return `${t.id} (${t.kind} ${t.styleName}${where ? `, ${where}` : ''})`;
+}
+
+/**
+ * The targets an otf or ttf export builds. `only` picks one by id, or by style
+ * name (any case) when exactly one target has it; a style name that two targets
+ * share is refused with their ids, so the wrong font is never built. `masters`
+ * keeps the masters only.
+ */
+export function selectTargets(targets, { only = null, masters = false } = {}) {
+  if (!only) return masters ? targets.filter((t) => t.kind === 'master') : targets;
+  const byId = targets.filter((t) => t.id === String(only));
+  if (byId.length) return byId;
+  const byName = targets.filter((t) => t.styleName.toLowerCase() === String(only).toLowerCase());
+  if (byName.length > 1) {
+    throw new Error(`export: "${only}" names ${byName.length} fonts: ${byName.map(describeTarget).join('; ')}. Choose one by id, as in --only ${byName[0].id}.`);
+  }
+  if (!byName.length) throw new Error(`export: no master or instance named "${only}". Fonts: ${targets.map(describeTarget).join('; ')}`);
+  return byName;
+}
+
+/**
+ * File names that clash once case is folded (as on macOS and Windows disks and in
+ * most zip tools): [{ fileName, targets: [styleName...] }]. Empty when every name is distinct.
+ */
+export function fileNameClashes(built) {
+  const by = new Map();
+  for (const f of built) {
+    const k = f.fileName.toLowerCase();
+    if (!by.has(k)) by.set(k, []);
+    by.get(k).push(f);
+  }
+  return [...by.values()].filter((fs) => fs.length > 1).map((fs) => ({ fileName: fs[0].fileName, targets: fs.map((f) => f.target.id ?? f.target.styleName) }));
 }

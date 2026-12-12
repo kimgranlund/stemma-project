@@ -7,7 +7,7 @@
 // Every table but CFF is written by src/export/tables.js. The CFF table is
 // built by opentype.js (src/vendor/opentype), loaded on first use.
 
-import { exportTargets, resolveExportTarget, exportAxes, skipExportGlyphs } from './sources.js';
+import { exportTargets, resolveExportTarget, exportAxes, skipExportGlyphs, selectTargets, fileNameClashes, skippedTreatments } from './sources.js';
 import { glyphOutline } from './outlines.js';
 import { makeHead, makeHhea, makeHmtx, makeMaxp, makeOS2, makeCmap, makeName, makePost, makeGlyfLoca, makeGPOS, otRound } from './tables.js';
 import { writeSfnt, readSfnt } from './sfnt.js';
@@ -257,14 +257,14 @@ function kerningPairs(kerning, gidOf) {
 }
 
 /** One font file for one target. */
-export async function compileTarget(font, target, { format, tree = null, srcDir = '', keepOverlaps = false, now = Date.now(), axes = exportAxes(font) } = {}) {
+export async function compileTarget(font, target, { format, tree = null, srcDir = '', keepOverlaps = false, omitSkipped = false, now = Date.now(), axes = exportAxes(font) } = {}) {
   const flavor = format === 'otf' ? 'cff' : 'ttf';
   const resolved = resolveExportTarget(font, target, { tree, srcDir, axes });
   if (resolved.problems.length) {
     const list = resolved.problems.slice(0, 5).map((p) => `${p.glyph} (${p.problem})`).join(', ');
     throw new Error(`${target.styleName}: ${resolved.problems.length} glyph${resolved.problems.length === 1 ? ' is' : 's are'} not compatible between the masters it interpolates: ${list}${resolved.problems.length > 5 ? ' ...' : ''}`);
   }
-  const notes = new Set();
+  const notes = new Set([...skippedTreatments(target.styleName, resolved.skipped, { omitSkipped }), ...(resolved.hints ?? [])]);
   const rule = weightRule(axes);
   const info = resolveInfo(font, target, { ...resolved, weightRule: rule });
   if (rule.note && !(target.kind === 'master' && resolved.info.openTypeOS2WeightClass != null)) notes.add(rule.note);
@@ -299,23 +299,24 @@ export async function compileTarget(font, target, { format, tree = null, srcDir 
  * Fonts for every master and instance (or `only` one, by style name), with
  * notes and the targets that could not be built.
  */
-export async function compileFonts(font, { format, tree = null, srcDir = '', only = null, masters = false, keepOverlaps = false, now = Date.now() } = {}) {
+export async function compileFonts(font, { format, tree = null, srcDir = '', only = null, masters = false, keepOverlaps = false, omitSkipped = false, now = Date.now() } = {}) {
   if (format !== 'otf' && format !== 'ttf') throw new Error(`compileFonts: format is otf or ttf, not ${format}`);
   const { axes, targets, problems } = exportTargets(font);
-  let chosen = masters ? targets.filter((t) => t.kind === 'master') : targets;
-  if (only) {
-    chosen = targets.filter((t) => t.styleName.toLowerCase() === String(only).toLowerCase());
-    if (!chosen.length) throw new Error(`export: no master or instance named "${only}". Fonts: ${targets.map((t) => t.styleName).join(', ')}`);
-  }
+  const chosen = selectTargets(targets, { only, masters });
   const fonts = [], failed = [], notes = new Set(problems);
   for (const t of chosen) {
     try {
-      const f = await compileTarget(font, t, { format, tree, srcDir, keepOverlaps, now, axes });
+      const f = await compileTarget(font, t, { format, tree, srcDir, keepOverlaps, omitSkipped, now, axes });
       f.notes.forEach((n) => notes.add(n));
       fonts.push(f);
     } catch (err) {
       failed.push({ font: t.styleName, reason: err.message });
     }
+  }
+  // Two fonts with one file name would overwrite each other in the zip (or on disk): refuse, naming both.
+  const clashes = fileNameClashes(fonts);
+  if (clashes.length) {
+    throw new Error(`export: ${clashes.map((c) => `${c.targets.join(' and ')} would both be written as ${c.fileName}`).join('; ')}. Give one a different style name or postscriptFontName, or export one with --only <id>.`);
   }
   notes.add(keepOverlaps ? 'Overlapping contours are kept.' : 'Overlapping contours are merged (overlap removal), as fontmake does for static fonts.');
   notes.add('features.fea is not compiled: kerning is built from kerning.plist and groups.plist; other OpenType features are left out.');

@@ -12,7 +12,7 @@ const fresh = () => createSession({ font: createSampleFont(), glyph: 'n' });
 
 test('the tool list comes from the session tools and the registry', () => {
   const defs = tools.definitions();
-  assert.deepEqual(defs.map((d) => d.name), ['context', 'metrics', 'find', 'inspect', 'measure', 'anatomy', 'edit', 'draw', 'apply', 'check', 'commit', 'history', 'describe', 'project', 'skill', 'writeSkill', 'sample']);
+  assert.deepEqual(defs.map((d) => d.name), ['context', 'metrics', 'find', 'inspect', 'measure', 'anatomy', 'edit', 'draw', 'apply', 'check', 'commit', 'history', 'describe', 'project', 'skill', 'writeSkill', 'ask', 'sample']);
   const s = fresh();
   for (const d of defs) {
     assert.ok(typeof s.tools[d.name] === 'function', `${d.name} is a session tool`);
@@ -70,7 +70,7 @@ test('every model call has a CLI line that replays to the same font', async () =
     ['anatomy', {}],
     ['anatomy', { glyph: 'o', horizontal: true }],
     ['edit', { steps: [{ op: 'insertNode', args: { segment: 's7', at: { arc: 0.5 } } }], why: 'Add a point in the middle of the shoulder' }],
-    ['edit', { steps: [{ op: 'nudge', args: { ids: ['n2'], dx: 4, dy: 0 } }], why: 'Nudge the start right', propose: true }],
+    ['edit', { steps: [{ op: 'nudgeNodes', args: { ids: ['n2'], dx: 4, dy: 0 } }], why: 'Nudge the start right', propose: true }],
     ['check', { proposal: '$p2' }],
     ['commit', { proposal: '$p2' }],
     ['history', { action: 'undo' }],

@@ -70,7 +70,7 @@ test('the body sent upstream comes from the gateway, not the page', () => {
   assert.equal(b.stream, true);
   assert.deepEqual(b.tool_choice, { type: 'auto' });
   assert.ok(b.system.includes('Stemma'));
-  assert.deepEqual(b.tools.map((t) => t.name), ['context', 'metrics', 'find', 'inspect', 'measure', 'anatomy', 'edit', 'draw', 'apply', 'check', 'commit', 'history', 'describe', 'project', 'skill', 'writeSkill', 'sample']);
+  assert.deepEqual(b.tools.map((t) => t.name), ['context', 'metrics', 'find', 'inspect', 'measure', 'anatomy', 'edit', 'draw', 'apply', 'check', 'commit', 'history', 'describe', 'project', 'skill', 'writeSkill', 'ask', 'sample']);
   assert.deepEqual(b.messages, hi);
 });
 

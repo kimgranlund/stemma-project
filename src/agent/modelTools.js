@@ -2,7 +2,7 @@
 // registry, and the dispatcher that runs a model tool call against a session.
 //
 // The model sees the same tools the CLI spells (context, find, inspect, measure, anatomy, draw,
-// edit, apply, check, commit, history, describe, project, skill, writeSkill). Each tool here declares:
+// edit, apply, check, commit, history, describe, project, skill, writeSkill, ask). Each tool here declares:
 //   - its Messages API definition (name, description, input_schema),
 //   - its effect (read-only, edits, changes the font), stated in the description,
 //   - run(session, input): the call into session.tools,
@@ -249,6 +249,7 @@ function specs(registry) {
           format: { enum: Object.keys(EXPORT_FORMATS), description: 'export: zip (.stemma.zip, default), ufo (designspace and UFOs), glyphs (Glyphs 3 file), glyphspackage (Glyphs 3 package folder, zipped), otf (CFF fonts), ttf (TrueType fonts) or variable (one variable TrueType font).' },
           only: str('export otf or ttf: build only this master or instance, by its style name (e.g. "Bold").'),
           keepOverlaps: { type: 'boolean', description: 'export otf or ttf: keep overlapping contours instead of merging them (default false).' },
+          omitSkipped: { type: 'boolean', description: 'export otf, ttf or variable: build without live treatments whose target is gone, naming each in the result (default false: such a font is not built). Only when the person asked for it.' },
           name: str('checkpoint: a name for it. restore: the checkpoint name or id.'),
           why: str('checkpoint: what it marks.'),
         },
@@ -260,7 +261,7 @@ function specs(registry) {
         switch (i.action) {
           case 'list': return 'projects';
           case 'open': return `open ${quote(i.project ?? '')}`.trim();
-          case 'export': return `export ${i.format ?? 'zip'}${i.only ? ` --only ${quote(i.only)}` : ''}${i.keepOverlaps ? ' --keep-overlaps' : ''} --propose`;
+          case 'export': return `export ${i.format ?? 'zip'}${i.only ? ` --only ${quote(i.only)}` : ''}${i.keepOverlaps ? ' --keep-overlaps' : ''}${i.omitSkipped ? ' --omit-skipped' : ''} --propose`;
           case 'checkpoint': return `checkpoint${i.name ? ` ${quote(i.name)}` : ''}${i.why ? ` -- ${i.why}` : ''}`;
           case 'restore': return `restore ${quote(i.name ?? '')}`.trim();
           default: return i.action;
@@ -298,7 +299,27 @@ function specs(registry) {
       },
       run: (s, i) => s.tools.writeSkill(i.action, { text: i.text, name: i.name, why: i.why }),
       // One JSON object, so a skill body that quotes "edit ... -- why" never splits the line.
-      cli: (i) => (i.action === 'draft' ? `writeskill draft${i.name ? ` ${i.name}` : ''}` : `writeskill ${JSON.stringify(i)}`),
+      cli: (i) => (i.action === 'draft' ? `writeSkill draft${i.name ? ` ${i.name}` : ''}` : `writeSkill ${JSON.stringify(i)}`),
+    },
+    {
+      // After writeSkill, so the earlier definitions keep their cache prefix.
+      name: 'ask',
+      effect: 'read-only',
+      description: 'Ask the designer a question with 2 to 6 choices when the request leaves a real choice open (which corner, which of several ways), instead of guessing. at: the points it is about (addresses such as n/Bold/n19), numbered on the canvas; one per choice to mark each choice. fields: values they can change before answering, such as {"Depth":"0.6stem"}. variants: 2 to 4 open proposals made first with propose: true; the question then shows as a thread on the canvas with the variants side by side, and their answer accepts the chosen one and rejects the rest. After asking, end your turn: the answer comes as their next message.',
+      input_schema: {
+        type: 'object',
+        properties: {
+          question: str('One line.'),
+          choices: strList('2 to 6 short labels. With variants, one per variant, or leave out for A, B, C, D.'),
+          at: strList('Point addresses the question is about.'),
+          fields: { type: 'object', description: 'Editable values, name to value.', additionalProperties: { type: ['string', 'number'] } },
+          variants: strList('2 to 4 open proposal handles, such as $p2.'),
+        },
+        required: ['question'],
+        additionalProperties: false,
+      },
+      run: (s, i) => s.tools.ask(i),
+      cli: (i) => `ask ${JSON.stringify(i)}`,
     },
     {
       // After writeSkill, so the earlier definitions keep their cache prefix.

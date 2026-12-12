@@ -78,13 +78,21 @@ const S = (n) => SEEDS.slice(0, n);
  * use (default: random layers and the sample font); must: effect kinds that change in
  * every case; readings / include / effectReadings: see test/support/contracts.js.
  */
+/** Layers with a top anchor, for the anchor operations that need one. */
+const withAnchor = () => layers().map((l) => { const c = clone(l); c.anchors = [{ id: 'a900', name: 'top', x: 250, y: 700 }]; return c; });
+
 const TABLE = [
+  // Anchors are not outline: the anchor rows check that the outline is untouched; the anchor itself is tested in test/anchors.test.js.
+  { op: 'addAnchor', kb: 'operation:add-anchor', must: [], cases: (l, r) => [{ name: 'top', x: r.int(0, 500), y: r.int(500, 800) }] },
+  { op: 'moveAnchor', kb: 'operation:move-anchor', must: [], from: withAnchor, cases: (l, r) => [{ id: 'a900', dx: r.int(-40, 40), dy: r.int(-40, 40) }] },
+  { op: 'setAnchor', kb: 'operation:move-anchor', must: [], from: withAnchor, cases: (l, r) => [{ id: 'a900', x: r.int(0, 500), y: r.int(500, 800) }] },
+  { op: 'renameAnchor', kb: 'operation:rename-anchor', must: [], from: withAnchor, cases: () => [{ id: 'a900', name: 'top_1' }] },
   {
     op: 'moveNodes', kb: 'operation:move-points', must: ['point-positions', 'shape'],
     cases: (l, r) => { const ns = nodesOf(l); return [{ ids: [r.pick(ns).p.id, r.pick(ns).p.id], dx: r.int(5, 40), dy: -r.int(5, 40) }]; },
   },
   {
-    op: 'nudge', kb: 'operation:move-points', must: ['point-positions', 'shape'],
+    op: 'nudgeNodes', kb: 'operation:move-points', must: ['point-positions', 'shape'],
     cases: (l, r) => [{ ids: [r.pick(nodesOf(l)).p.id], dx: r.pick([1, 10, 100]), dy: 0 }],
   },
   {
@@ -92,7 +100,7 @@ const TABLE = [
     cases: (l, r) => { const hs = handlesOf(l); return hs.length ? [{ id: r.pick(hs).id, dx: r.int(5, 30), dy: r.int(5, 30) }] : []; },
   },
   {
-    op: 'transform', kb: 'operation:transform-points', must: ['point-positions', 'shape'],
+    op: 'transformPoints', kb: 'operation:transform-points', must: ['point-positions', 'shape'],
     cases: (l, r) => {
       const ids = l.paths[0].points.map((p) => p.id);
       const a = (r() - 0.5) * 0.6, s = 0.8 + r() * 0.4;
@@ -100,7 +108,7 @@ const TABLE = [
     },
   },
   {
-    op: 'transform', kb: 'operation:move-points', must: ['point-positions', 'shape'],
+    op: 'transformPoints', kb: 'operation:move-points', must: ['point-positions', 'shape'],
     cases: (l, r) => [{ ids: l.paths[0].points.map((p) => p.id), matrix: [1, 0, 0, 1, r.int(1, 50), r.int(1, 50)] }],
   },
   {
@@ -159,11 +167,11 @@ const TABLE = [
     },
   },
   {
-    op: 'split', kb: 'operation:cut-contour', must: ['point-count'],
+    op: 'splitPath', kb: 'operation:cut-contour', must: ['point-count'],
     cases: (l, r) => [{ segment: r.pick(segmentsOf(l.paths[0])).id, at: { t: 0.5 } }],
   },
   {
-    op: 'breakAt', kb: 'operation:cut-contour', must: ['point-count'],
+    op: 'openPathAtNode', kb: 'operation:cut-contour', must: ['point-count'],
     cases: (l, r) => [{ id: r.pick(nodesOf({ paths: [l.paths[0]] })).p.id }],
   },
   {
@@ -183,7 +191,7 @@ const TABLE = [
     cases: (l) => l.paths.map((p) => ({ path: p.id })),
   },
   {
-    op: 'tidy', kb: 'operation:remove-redundant-points', must: ['point-count'], from: () => SEEDS.map(withRedundantNodes).filter(Boolean),
+    op: 'tidyPaths', kb: 'operation:remove-redundant-points', must: ['point-count'], from: () => SEEDS.map(withRedundantNodes).filter(Boolean),
     include: { 'the count can only fall': true }, readings: { 'point-count': { countMay: 'fall' } },
     cases: () => [{}],
   },

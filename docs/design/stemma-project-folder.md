@@ -118,7 +118,7 @@ A history index line looks like this:
 - **Master id.** The designspace source name. In each UFO's lib, `com.stemma.masterId` keeps Stemma's internal id stable.
 - **Live treatments.** As built (PR 5), each layer carries its own stack, `layer.treatments = [{ id, type, target, params }]`, so the stack is written to every master's .glif under `com.stemma.treatments`. This replaces the draft's single stack in the default master with `perMaster` overrides.
 - **Node types UFO cannot say.** Tangent and G2 nodes are written as `smooth="yes"`, with the exact type in `com.stemma.nodeTypes`.
-- **What Stemma does not model yet** is kept and written back unchanged: components, anchors, guidelines, images, notes, background layers, quadratic curves, axis maps, instances, other children of designspace `<source>` elements, and unknown lib and fontinfo keys.
+- **What Stemma does not model yet** is kept and written back unchanged: guidelines, images, notes, background layers, quadratic curves, axis maps, instances, other children of designspace `<source>` elements, and unknown lib and fontinfo keys.
 
 ## Browser storage
 
@@ -181,7 +181,7 @@ Checked by running, against glyphsLib 6.17.2's `to_designspace(minimal=True, pro
 
 ## Font binaries: OTF and TTF
 
-`export otf` and `export ttf` build one static font per master and per designspace instance from the saved project, and zip them when there is more than one (`Family-otf.zip`). `--only Bold` builds one font, unzipped; `--masters` leaves the instances out; `--keep-overlaps` skips overlap removal. Like every export, the agent's request is a proposal that the person accepts, and the options travel with the proposal. The build runs in the store worker, in `src/export/`:
+`export otf` and `export ttf` build one static font per master and per designspace instance from the saved project, and zip them when there is more than one (`Family-otf.zip`). `--only Bold` builds one font, unzipped; `--masters` leaves the instances out; `--keep-overlaps` skips overlap removal. An instance whose blend leaves a closed contour with no area, although every source contour has area (the masters start it at different points, so opposite corners meet), is not built, and the error names the glyph and contour; one that keeps less than three quarters of the area its sources predict builds with a note to check the start points. `export variable` runs the same check at every named instance and at the midpoint of each pair of masters, a finite sample, and refuses when a contour collapses there. `--only` takes a target id (`m-bold`, `instance:Bold`) or a style name; a style name that two targets share is refused with both ids, and two fonts whose file names match once case is folded are refused before anything is written, so one never overwrites the other in the zip. Like every export, the agent's request is a proposal that the person accepts, and the options travel with the proposal. Accepting it is refused when the outlines, masters, instances or font info changed since it was proposed (reject it and export again), and a proposal whose write fails stays open for a retry. The build runs in the store worker, in `src/export/`:
 
 | Step | What happens | Matches |
 |---|---|---|
