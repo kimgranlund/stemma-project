@@ -435,3 +435,58 @@ test('variable export: a Glyphs file with smart components builds, drawn out at 
   }
   assert.equal(compared, 9);
 });
+
+test('item variation store: past the per-table item limit, items go on into a second ItemVariationData', async () => {
+  const { makeVarStore } = await import('../src/export/vartables.js');
+  const { makeGDEF } = await import('../src/export/tables.js');
+  const { readGDEFVariation } = await import('./support/gpos.js');
+  const regions = [[[0, 1, 1]], [[-1, -1, 0]]];
+  const rows = [[1, 0], [2, 0], [1, 0], [0, 300], [5, -7], [9, 9], [2, 0]];
+  const store = makeVarStore(regions, rows, { maxItems: 3 });
+  assert.deepEqual(store.index.map((x) => [x.outer, x.inner]), [[0, 0], [0, 1], [0, 0], [0, 2], [1, 0], [1, 1], [0, 1]], 'equal rows share an item; the fourth distinct row opens table 1');
+  const gdef = makeGDEF(new Map(), store.bytes);
+  for (const [loc, k] of [[1, 0], [-1, 1]]) {
+    const at = readGDEFVariation(gdef, [loc]);
+    assert.deepEqual(store.index.map((x) => at(x.outer, x.inner)), rows.map((r) => r[k]), `deltas read back at ${loc}`);
+  }
+  assert.throws(() => makeVarStore(regions, rows, { direct: true, maxItems: 3 }), /implicitly mapped/, 'HVAR\'s implicit mapping cannot split');
+  const one = makeVarStore(regions, rows);
+  assert.ok(one.index.every((x) => x.outer === 0), 'under the limit everything stays in one table');
+});
+
+test('variable export: a synthetic font with 72,900 varying kerning pairs splits GDEF\'s store and every pair reads back at each master', async () => {
+  const { setup } = await import('./support/files.js');
+  const { readGDEFVariation, readKernPairs } = await import('./support/gpos.js');
+  const { session: s } = setup();
+  s.font.settings.agent.reviewThreshold.glyphs = 1e6;
+  const N = 270;
+  s.tools.edit(Array.from({ length: N }, (_, i) => ({ op: 'createGlyph', args: { name: `g${i}`, width: 500 } })), { why: 'Glyphs' });
+  // A third master: with two, one region allows at most 65,535 distinct non-zero rows, so the limit can't be passed.
+  s.tools.edit([{ op: 'addMaster', args: { name: 'Medium', location: { wght: 500 }, from: 'Light', copy: 'outlines' } }], { why: 'Medium' });
+  const font = structuredClone(s.font);
+  const [L, B, M] = font.masters;
+  const value = { [L.id]: () => -10 };
+  value[B.id] = (k) => -10 - (k % 30000);
+  value[M.id] = (k) => -10 - Math.floor(k / 30000) * 7 - Math.floor((k % 30000) / 2);
+  for (const m of font.masters) {
+    m.kerning = {};
+    for (let i = 0; i < N; i++) { m.kerning[`g${i}`] = {}; for (let j = 0; j < N; j++) m.kerning[`g${i}`][`g${j}`] = value[m.id](i * N + j + 1); }
+  }
+  assert.equal(L.id, 'm-light');
+  const v = await compileVariable(font, { now: NOW });
+  assert.equal(v.font.kernPairs, N * N);
+  const { tables } = readSfnt(v.font.bytes);
+  const gdef = tables.get('GDEF');
+  const dv = new DataView(gdef.buffer, gdef.byteOffset, gdef.byteLength);
+  const store = dv.getUint32(14);
+  assert.equal(dv.getUint16(store + 6), 2, 'two ItemVariationData tables');
+  assert.equal(dv.getUint16(store + dv.getUint32(store + 8)), 65535, 'the first is full');
+  const gid = new Map(['.notdef', ...Object.keys(font.glyphs)].map((n, i) => [n, i]));
+  for (const m of font.masters) {
+    const norm = { 300: 0, 500: 0.5, 700: 1 }[m.location.wght];
+    const kern = readKernPairs(tables.get('GPOS'), readGDEFVariation(gdef, [norm]));
+    let bad = 0;
+    for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) if (kern.get(`${gid.get(`g${i}`)} ${gid.get(`g${j}`)}`) !== value[m.id](i * N + j + 1)) bad++;
+    assert.equal(bad, 0, `${m.name}: every pair`);
+  }
+});
