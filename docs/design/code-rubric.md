@@ -427,13 +427,14 @@ Updated 12 December 2026, when this doc landed in the repo.
 | 4. Op and argument names | Merged, PR #95 |
 | 5. Layers and folders (`formats/`, `tools/`) | Merged, PR #109; `module.json` manifests still to come |
 | 6. Split the session | Built; opens after the feature PRs that edit `session.js` merge |
-| 7. Solid 2.0 and signals | Next |
+| 7. Solid 2.0 and signals | First part in review: vendoring, the view-state bridge, per-panel effects, the Decisions list as a component |
 | 8. Workers | Next |
 | 9. Entry files | Merged, PR #97 |
 | 10. Vocabulary ids as `scheme:kebab-id` | Next |
-| 11. `.claude/rules` | This PR. The rules describe where slices 6 to 8 and 10 are going, so a thread working now follows them; each later slice updates its rule file |
+| 11. `.claude/rules` | Merged, PR #113. The rules describe where slices 6 to 8 and 10 are going, so a thread working now follows them; each later slice updates its rule file |
 
 ## Decisions
 
 - **2026-12-12. The rubric lands as `.claude/rules/`, before every slice is done.** Slice 11 was planned for after slices 1 to 9. It comes earlier because parallel threads are writing code now and need the rules while they do. Each group is one rule file with `paths` front matter, so it loads only for matching files (Claude Code memory docs, https://code.claude.com/docs/en/memory, checked 12 December 2026); `entry-files.md` has no `paths` and always loads. A rules file keeps the rule, an example and its check, and leaves the reasons here.
+- **2026-12-12. Solid is vendored with its imports rewritten, not through an import map.** Slice 7, first part. `scripts/vendor-solid.mjs` fetches solid-js 2.0.5, @solidjs/signals 2.0.5, @solidjs/web 2.0.5 and @solidjs/html 2.0.3 from the npm registry, checks each tarball's SHA-512 integrity, copies the browser builds into `src/vendor/solid/`, and makes two mechanical changes: bare specifiers become relative paths, and each file starts with `// @ts-nocheck`. Node has no import maps (it resolves bare names through `node_modules` and package.json `imports`; Node ES modules docs, https://nodejs.org/api/esm.html, checked 12 December 2026), and the unit tests load the same files the page does, so rewriting once beats a map in `index.html` plus a second resolution for Node. `VERSIONS.json` records the versions, publish dates, integrity and a hash per file, and `npm run validate` checks the hashes. The session stays synchronous and is never read through signals: `src/ui/viewState.js` copies 16 coarse roots into signals on each emit, `app.js` redraws each panel from an effect over the roots it reads instead of a switch on event names, and the Decisions list is the first panel written as an `html` component. The browser smoke's drag stays inside the 4 ms budget (frame work median 2.7 ms).
 

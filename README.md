@@ -6,7 +6,7 @@ Stemma is an agentic type design editor that runs in the web browser. This is th
 
 ## Run it
 
-No build step and no runtime dependencies. You need Node 22 or later; `npm install` adds the one devDependency, TypeScript, which only checks types (Kim approved it on 12 December 2026).
+No build step. The runtime dependencies are vendored in `src/vendor/` with their licences: opentype.js for CFF tables and Solid 2.0 for the panels (Kim approved Solid on 12 December 2026). You need Node 22 or later; `npm install` adds the one devDependency, TypeScript, which only checks types (Kim approved it on 12 December 2026).
 
 ```sh
 npm start          # http://localhost:5173, with the chat live if ANTHROPIC_API_KEY is set
@@ -69,7 +69,7 @@ src/
   store/       save and load: UFO 3 + designspace, the .stemma project folder, zip, .glyphs, OPFS store worker
   ui/          page chrome: layout, the File menu, decision cards, problems, ⌘K
   export/      font binaries: OTF (CFF) and TTF per master and instance, a variable TTF, the OpenType tables, cu2qu, the variation model
-  vendor/      opentype.js 2.0.1 (MIT), which builds the CFF table
+  vendor/      opentype.js 2.0.1 (MIT), which builds the CFF table; Solid 2.0.5 (MIT) for signals and panels
   data/        a two-master test font (n, o, v in Light and Bold)
 gateway/       the model gateway (Node): holds the API key, adds the model, system prompt and tools, streams the Messages API
 ```
@@ -80,6 +80,7 @@ gateway/       the model gateway (Node): holds the API key, adds the model, syst
 - **Selectors.** `glyphs(all) / masters(all) >> corner[concave][turnAngle>=80]` reads back as "inside corners where the outline turns 80° or more (an opening of 100° or less) in all glyphs, every master". The lexicon spelling `glyphs(case=lower).masters(all).corners(side=concave, turnAngle>=80)` parses to the same thing.
 - **Workers.** A font-wide find splits glyphs across `hardwareConcurrency - 1` workers (at most 4). Layers go as transferable typed arrays; workers send back ids, never a model.
 - **Direct edits, with undo.** An agent `edit` applies directly as one undo step labelled with its why. It becomes a proposal instead when it touches more glyphs than the review threshold (20), when its operation is listed in `alwaysPropose`, or when the caller asks (`propose ...` or `--propose`). The canvas draws a proposal as a dashed ghost. An accepted proposal is one undo step, partial accept works by glyph (a subset that would leave a component pointing at a glyph left out, or in a loop, is refused with the placement, masters and the glyphs to include, and the proposal stays open), and a proposal rebases by stable id if the glyph changed while it was open. It follows a glyph that was renamed meanwhile, and named sets (`$c1`) do too: they hold each glyph's id and print its current name.
+- **Signals for the screen.** The session is the source of truth and stays synchronous, so a tool reads its own writes. On each change it copies a few coarse roots (font, glyph, master, selection, scene, open decisions, log) into Solid 2.0 signals (`src/ui/viewState.js`), and each panel redraws from an effect over the roots it reads. The Decisions list is a Solid component written with `html` templates; the other panels move over one PR at a time.
 - **Keyed redraws.** The canvas keeps one SVG element per contour, handle line and point, keyed by id, and writes an attribute only when its value changed. Screen layers sit under one pan transform. On a 500-node glyph in headless Chromium, a 20-node drag preview renders in about 1.6 ms (142 DOM writes) and a pan in about 1.5 ms (5 writes), down from 7 to 9 ms.
 - **Masters.** Structural edits always run in every master, addPath included (an addPath step that names one master draws there only). Moves stay in the current master unless the **All masters** toggle is on (`masters all` in the CLI, `--all-masters` on one edit).
 - **Font settings.** `font.settings` follows the `.stemma` project folder draft: `font.rounding {enabled, grid}` (on, grid 1: committed coordinates are rounded, but only the points an edit moved or added, so off-grid points it did not touch stay put; a point moved by whole grid steps keeps its offset, and setting the left sidebearing shifts the outline by whole grid steps), `font.sharpCornerTurn` (85), `font.moveInAllMasters` (off), `agent.reviewThreshold.glyphs` (20) and `agent.alwaysPropose` (`removeOverlap` and `export`; delete and decompose stay direct with undo).
