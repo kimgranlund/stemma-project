@@ -2,7 +2,7 @@
 // registry, and the dispatcher that runs a model tool call against a session.
 //
 // The model sees the same tools the CLI spells (context, find, inspect, measure, anatomy, draw,
-// edit, apply, check, commit, history, describe, project, skill, writeSkill, ask, cuts, tune, interpolate, landmarks). Each tool here declares:
+// edit, apply, check, commit, history, describe, project, skill, writeSkill, ask, cuts, tune, interpolate, landmarks, derive and the rest of the list below). Each tool here declares:
 //   - its Messages API definition (name, description, input_schema),
 //   - its effect (read-only, edits, changes the font), stated in the description,
 //   - run(session, input): the call into session.tools,
@@ -480,6 +480,37 @@ function specs(registry) {
       },
       run: (s, i) => s.tools.landmarks(i.glyph, i.reference ? { reference: i.reference } : {}),
       cli: (i) => `landmarks${i.glyph ? ` ${quote(i.glyph)}` : ''}${i.reference ? ` --reference ${quote(i.reference)}` : ''}`,
+    },
+    {
+      name: 'derive',
+      effect: 'changes the font',
+      description: 'Derived italics: a slanted sibling of a master or instance, built at export from a private copy (the masters stay upright, nothing is drawn). list: every master and instance (uprights) with its recipe, and the italics each export builds. set: a recipe for one upright, by style name or id: angle in degrees (9 leans right by 9°, -45 to 45, not 0), styleName (default "Italic" or "<style> Italic"), swaps as "a=a.italic" pairs whose drawings, advances and anchors trade places while Unicode values, export flags and kerning stay with the names, overlap (remove, the default, or keep), enabled false to keep a recipe without building it. Fields not given keep their saved value. clear: take the recipe out. preview: one glyph (the one in view by default) slanted with the recipe or the angle given; nothing is kept. Recipes have no undo yet: set and clear answer with restore, the command that puts the recipe back; tell the designer.',
+      input_schema: {
+        type: 'object',
+        properties: {
+          action: { type: 'string', enum: ['list', 'set', 'clear', 'preview'] },
+          target: str('set, clear, preview: the upright master or instance, by style name or id.'),
+          angle: { type: 'number', description: 'set, preview: the slant in degrees; 9 leans right by 9°.' },
+          styleName: str('set: the italic\'s style name.'),
+          swaps: strList('set: glyph pairs to trade drawings, such as "a=a.italic". An empty list takes every swap out.'),
+          overlap: { type: 'string', enum: ['remove', 'keep'] },
+          enabled: { type: 'boolean', description: 'set: false keeps the recipe without building it.' },
+          glyph: str('preview: a glyph name; the glyph in view by default.'),
+        },
+        required: ['action'],
+        additionalProperties: false,
+      },
+      run: (s, i) => s.tools.derive(i),
+      cli: (i) => {
+        const opt = (k, v) => (v == null ? '' : ` --${k} ${quote(String(v))}`);
+        const t = i.target ? ` ${quote(i.target)}` : '';
+        if (i.action === 'set' || i.action === 'preview') {
+          const swaps = i.swaps == null ? '' : ` --swap ${i.swaps.length ? i.swaps.join(',') : 'none'}`;
+          const on = i.enabled == null ? '' : i.enabled ? ' --on' : ' --off';
+          return `derive ${i.action}${t}${opt('angle', i.angle)}${opt('style', i.styleName)}${swaps}${opt('overlap', i.overlap)}${on}${i.action === 'preview' ? opt('glyph', i.glyph) : ''}`;
+        }
+        return `derive ${i.action}${t}`.trimEnd();
+      },
     },
   ];
 }

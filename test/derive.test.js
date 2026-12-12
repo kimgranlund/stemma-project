@@ -317,3 +317,42 @@ test('derive: a binding that could not follow before the swap does not block the
   const bad = await compileFonts(font, { format: 'ttf', tree, srcDir: 'src', masters: true });
   assert.match(bad.failed.find((f) => f.font === 'Italic')?.reason ?? '', /Hq: nothing placed before q has a top anchor/);
 });
+
+test('derive as a model tool: set answers with a restore line that puts the recipe back exactly, and each call replays as its CLI line', async () => {
+  const { session, run } = setup();
+  const { createModelTools } = await import('../src/tools/modelTools.js');
+  const { registry } = await import('../src/ops/index.js');
+  const mt = createModelTools(registry);
+  const recipes = () => JSON.stringify(session.font.settings?.font?.derivedStyles ?? null);
+
+  // From no recipe: restore clears it.
+  const first = await mt.dispatch(session, 'derive', { action: 'set', target: 'Light', angle: 9, swaps: ['n=v'] });
+  assert.ok(!first.isError, first.content);
+  const r1 = JSON.parse(first.content);
+  assert.equal(r1.restore, 'derive clear Light');
+  const set1 = recipes();
+
+  // From a recipe: restore sets every field back.
+  const r2 = JSON.parse((await mt.dispatch(session, 'derive', { action: 'set', target: 'Light', angle: 12, styleName: 'Light Slanted', swaps: [], overlap: 'keep', enabled: false })).content);
+  assert.match(r2.restore, /^derive set Light --angle 9 --style "Light Italic" --swap n=v --overlap remove --on$/);
+  await run(r2.restore);
+  assert.equal(recipes(), set1, 'the restore line puts the recipe back exactly');
+  await run(r1.restore);
+  assert.equal(recipes(), 'null');
+
+  // The CLI spelling of a call does the same thing.
+  const input = { action: 'set', target: 'Bold', angle: 10, styleName: 'Bold Oblique', swaps: ['o=v'], enabled: true };
+  await mt.dispatch(session, 'derive', input);
+  const viaTool = recipes();
+  await run('derive clear Bold');
+  await run(mt.cliLine('derive', input));
+  assert.equal(recipes(), viaTool);
+
+  // A preview leaves out the pane's SVGs, defaults to the glyph in view, and replays the same.
+  session.canvas.setGlyph?.('o');
+  const pin = { action: 'preview', target: 'Bold', glyph: 'n' };
+  const p = JSON.parse((await mt.dispatch(session, 'derive', pin)).content);
+  assert.equal(p.svg, undefined);
+  assert.equal(p.glyph, 'n');
+  assert.deepEqual((await run(mt.cliLine('derive', pin))).nodes, p.nodes);
+});
