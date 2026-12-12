@@ -26,6 +26,7 @@ import { readSources, writeSources } from './ufo.js';
 import { smartProblems } from '../core/smart.js';
 import { mergeQueues } from '../vocab/queue.js';
 import { settingsOf } from '../core/model.js';
+import { ensureGlyphIds } from '../core/ids.js';
 import { join, dirname, basename, normalize, relative, safeName, toText, toBytes, ulid } from './paths.js';
 
 export const FORMAT = 'stemma-project';
@@ -125,12 +126,7 @@ export async function loadProject(fs) {
   return { font, report, unknownWords, skills };
 }
 
-/** Give every glyph a stable id (a ULID). Mutates and returns the font; returns the number assigned. */
-export function ensureGlyphIds(font) {
-  let n = 0;
-  for (const g of Object.values(font.glyphs)) if (!g.id) { g.id = ulid(); n++; }
-  return n;
-}
+export { ensureGlyphIds };
 
 // ---------------------------------------------------------------- save
 

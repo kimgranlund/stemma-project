@@ -36,6 +36,8 @@ import { inkOutline } from '../pathops/index.js';
 import { treatments, liveLayer, treatmentEnv, treatmentDefaults, targetId } from '../treatments/index.js';
 import { compileSkeleton, SKELETONS, SKELETON_FORMAT } from '../draw/index.js';
 import { createModelTools } from './modelTools.js';
+import { createResultSets } from './resultSets.js';
+import { ensureGlyphIds, glyphIdOf, glyphNameOf } from '../core/ids.js';
 import { glyphNameFor, codePointForName } from '../core/unicode.js';
 import { skillsFor, skillText, checkWrittenSkill, textHash, lineChanges, lineDiff, LIMITS as SKILL_LIMITS, ALWAYS_ALLOWED } from '../skills/index.js';
 
@@ -47,15 +49,14 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
     master: master ?? font.masters[0].id,
     selection: new Set(),
     agentSelection: false,
-    sets: new Map(),
+    sets: null, // named result sets ($c1), held by glyph and master id; see resultSets.js
     proposals: new Map(),
     exports: new Map(), // export proposals ($p ids too): files the person accepts; see src/store/files.js
     undoStack: [],
     redoStack: [],
     log: [],
     preview: null, // { glyph: name, data: glyph } while a drag is in progress
-    highlight: null, // ids from the last find, drawn on the canvas
-    lastFind: null, // { handle, glyphs, count } of the last find, while its highlight shows
+    lastFind: null, // { handle, glyphIds, count } of the last find, while its highlight shows
     line: null, // glyph names in the edit view's text line; null means the glyph in view and its neighbours in font order
     selectionInChat: true, // false after the person removes the selection chip from the composer, until the selection changes
     allMasters: settingsOf(font).font.moveInAllMasters, // opt-in mode: canvas gestures edit every master at once
@@ -64,6 +65,17 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
     skills: null, // the built-in skills with the project's own (.stemma/skills/*.md) over them; set below
     projectSkills: [], // the project's skill files as read or last saved: [{ path, text }]
   };
+  // Every glyph has a stable id from the start, so result sets and proposals can hold on to it across renames.
+  ensureGlyphIds(s.font);
+  s.sets = createResultSets(() => s.font);
+  // The canvas highlight is the last find's set, printed from the font as it is now (so it follows a rename).
+  let highlightHandle = null;
+  Object.defineProperty(s, 'highlight', {
+    enumerable: true,
+    get: () => (highlightHandle ? s.sets.get(highlightHandle)?.ids ?? null : null),
+    set: (v) => { if (v != null) throw new Error('highlight is set by find; assign null to clear it'); highlightHandle = null; },
+  });
+  const highlightSet = (handle) => { highlightHandle = handle; };
   s.projectSkills = [...(skills ?? [])];
   s.skills = skillsFor({ project: s.projectSkills, words: s.words });
   let setCounter = 0, proposalCounter = 0;
@@ -103,7 +115,8 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
       return { these: r, this: r, order };
     }
     if (s.highlight?.length && s.lastFind) {
-      const r = { source: 'find', set: s.lastFind.handle, count: s.lastFind.count, glyphs: s.lastFind.glyphs };
+      const glyphs = s.lastFind.glyphIds.map((id) => glyphNameOf(s.font, id)).filter(Boolean);
+      const r = { source: 'find', set: s.lastFind.handle, count: s.lastFind.count, glyphs };
       return { these: r, this: r, order };
     }
     return {
@@ -219,15 +232,18 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
       for (const name of Object.keys(glyphs)) if (!(name in ordered)) ordered[name] = glyphs[name];
     }
     s.font = { ...s.font, glyphs: ordered, rev: (s.font.rev ?? 0) + 1 };
+    ensureGlyphIds(s.font); // a glyph an edit created gets its id here, not in the op, so ops stay deterministic
   }
 
   /** Keep the view on a glyph that exists; returns true when the glyph in view changed. */
-  function ensureView(prefer) {
+  function ensureView(prefer, { beforeId = null } = {}) {
     const before = s.glyph;
     if (prefer && s.font.glyphs[prefer]) s.glyph = prefer;
     if (!s.font.glyphs[s.glyph]) s.glyph = Object.keys(s.font.glyphs)[0];
-    if (s.glyph !== before) { s.selection.clear(); s.highlight = null; return true; }
-    return false;
+    if (s.glyph === before) return false;
+    // The same glyph under a new name (a rename, or undoing one) keeps its selection and highlight.
+    if (!beforeId || glyphIdOf(s.font, s.glyph) !== beforeId) { s.selection.clear(); s.highlight = null; }
+    return true;
   }
 
   function summarizeWarnings(warnings) {
@@ -278,8 +294,9 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
       const result = fontWide && inPool && s.pool ? await findInPool(s.pool, s.font, sel, ctx) : findSync(s.font, sel, ctx);
       const handle = name ?? `$c${++setCounter}`;
       s.sets.set(handle, result);
-      s.highlight = result.ids;
-      s.lastFind = { handle, count: result.count, glyphs: [...new Set(result.ids.map((a) => parseAddress(a).glyph).filter(Boolean))] };
+      highlightSet(handle);
+      const names = [...new Set(result.ids.map((a) => parseAddress(a).glyph).filter(Boolean))];
+      s.lastFind = { handle, count: result.count, glyphIds: names.map((n) => glyphIdOf(s.font, n)).filter(Boolean) };
       s.log.push({ tool: 'find', selector: String(selector), handle, count: result.count });
       emit('find');
       const { ids, parsed, ...concise } = result;
@@ -653,14 +670,25 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
       }
       s.proposals.delete(p.id);
       if (reject) { s.log.push({ tool: 'commit', proposal: p.id, rejected: true }); emit('commit'); return { rejected: p.id }; }
-      let names = Object.keys(p.after).filter((name) => (!glyphs || glyphs.includes(name)) && !exceptGlyphs?.includes(name));
+      // A glyph renamed while the proposal was open is found by its id and the edit follows it to its new name.
+      const renamedSince = {};
+      for (const [name, g] of Object.entries(p.before)) {
+        const now = g?.id ? glyphNameOf(s.font, g.id) : null;
+        if (now && now !== name) renamedSince[name] = now;
+      }
+      const follow = (name) => renamedSince[name] ?? name;
+      const wanted = (name) => (!glyphs || glyphs.includes(name) || glyphs.includes(follow(name))) && !exceptGlyphs?.includes(name) && !exceptGlyphs?.includes(follow(name));
+      let names = Object.keys(p.after).filter(wanted).map(follow);
       const stale = [];
       let after = p.after, order = p.order;
-      const moved = names.filter((name) => s.font.glyphs[name] !== p.before[name]);
-      if (moved.length && p.hasFontOps) {
-        // The font changed while the proposal was open: run the whole edit again on it.
+      const renamed = Object.keys(renamedSince).length > 0;
+      const moved = renamed ? names : names.filter((name) => s.font.glyphs[name] !== p.before[name]);
+      if (moved.length && (p.hasFontOps || renamed)) {
+        // The font changed while the proposal was open: run the whole edit again on it,
+        // with the glyphs it names followed to their current names.
+        const steps = renamed ? p.steps.map((st) => (st.glyph ? { ...st, glyph: follow(st.glyph) } : st)) : p.steps;
         try {
-          const r = runStepsOnFont(registry, s.font, p.master, p.steps, { allMasters: p.allMasters, defaultGlyph: p.defaultGlyph });
+          const r = runStepsOnFont(registry, s.font, p.master, steps, { allMasters: p.allMasters, defaultGlyph: follow(p.defaultGlyph) });
           after = diffGlyphs(s.font, r.font).after;
           order = Object.keys(r.font.glyphs);
         } catch { stale.push(...names); names = []; }
@@ -674,6 +702,7 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
         }
         names = names.filter((n) => !stale.includes(n));
       }
+      const viewId = glyphIdOf(s.font, s.glyph);
       const entry = { label: p.why, glyphs: {} };
       const changes = {};
       // A renamed glyph is rounded against the glyph it was before the rename.
@@ -696,7 +725,7 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
       }
       // Show the glyph the edit created; follow a rename of the glyph in view.
       const made = (p.created ?? []).filter((n) => s.font.glyphs[n]).pop();
-      const viewChanged = ensureView(made ?? p.renamed?.[s.glyph]);
+      const viewChanged = ensureView(made ?? p.renamed?.[s.glyph], { beforeId: viewId });
       pruneSelection();
       s.log.push({ tool: 'commit', proposal: p.id, accepted });
       emit('commit');
@@ -713,11 +742,12 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
         if (!entry) return { [action]: null };
         const changes = Object.fromEntries(Object.entries(entry.glyphs).map(([name, { before, after }]) => [name, action === 'undo' ? before : after]));
         const had = new Set(Object.keys(s.font.glyphs));
+        const viewId = glyphIdOf(s.font, s.glyph);
         applyGlyphChanges(changes, entry.order?.[action === 'undo' ? 'before' : 'after']);
         to.push(entry);
         // A glyph that reappears (undoing a rename or a delete, redoing a create) comes into view.
         const appeared = Object.keys(changes).filter((n) => changes[n] && !had.has(n));
-        const viewChanged = ensureView(appeared.length === 1 && (!s.font.glyphs[s.glyph] || action === 'redo') ? appeared[0] : undefined);
+        const viewChanged = ensureView(appeared.length === 1 && (!s.font.glyphs[s.glyph] || action === 'redo') ? appeared[0] : undefined, { beforeId: viewId });
         pruneSelection();
         emit('history');
         if (viewChanged || entry.order) emit('glyph');
@@ -1151,6 +1181,7 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
     /** Replace the font with one opened from a file. Clears undo, proposals, sets and selection; the unknown-word queue becomes the project's. */
     loadFont(font, { glyph, unknownWords = null, skills = [] } = {}) {
       s.font = font;
+      ensureGlyphIds(s.font);
       s.words = createWordQueue(unknownWords, { vocab });
       s.projectSkills = [...(skills ?? [])];
       s.skills = skillsFor({ project: s.projectSkills, words: s.words });

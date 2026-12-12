@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import { glyphsJSON } from './helpers.js';
 import assert from 'node:assert/strict';
 import { createSampleFont } from '../src/data/sampleFont.js';
 import { createSession } from '../src/agent/session.js';
@@ -39,7 +40,7 @@ test('dispatch validates input and returns teaching errors instead of throwing',
   const opError = await tools.dispatch(s, 'edit', { steps: [{ op: 'insertNode', args: { segment: 's7', at: { t: 1.2 } } }], why: 'x' });
   assert.equal(opError.isError, true);
   assert.match(opError.content, /above the maximum 1/);
-  assert.equal(JSON.stringify(s.font.glyphs), JSON.stringify(fresh().font.glyphs), 'failed calls change nothing');
+  assert.equal(glyphsJSON(s.font), glyphsJSON(fresh().font), 'failed calls change nothing');
 });
 
 test('a model edit changes the geometry as one undo step labelled with its why', async () => {
@@ -88,7 +89,7 @@ test('every model call has a CLI line that replays to the same font', async () =
     const replayed = await runCommand(b, r.cli);
     assert.equal(JSON.stringify(replayed), r.content, `${r.cli} gives the same result`);
   }
-  assert.deepEqual(JSON.stringify(a.font.glyphs), JSON.stringify(b.font.glyphs));
+  assert.deepEqual(glyphsJSON(a.font), glyphsJSON(b.font));
   assert.deepEqual(a.tools.history(), b.tools.history());
 });
 
@@ -99,7 +100,7 @@ test('apply has a CLI spelling that parses back to the same call', async () => {
   assert.equal(r.isError, false, r.content);
   const replayed = await runCommand(b, line).then((x) => JSON.stringify(x), (e) => e.message);
   assert.equal(replayed, r.content, line);
-  assert.deepEqual(JSON.stringify(a.font.glyphs), JSON.stringify(b.font.glyphs));
+  assert.deepEqual(glyphsJSON(a.font), glyphsJSON(b.font));
 });
 
 test('long results are cut with a note', async () => {

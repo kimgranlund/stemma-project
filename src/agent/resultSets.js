@@ -1,0 +1,76 @@
+// Named result sets ($c1, $c2...) from find, held by stable id.
+//
+// find returns addresses that print glyph and master names (n/Bold/p1/n4),
+// because that is what people and the model read. A set keeps each match as
+// { glyphId, masterId, rest } instead, and prints addresses again from the
+// font as it is now, so a set made before renameGlyph still points at the
+// same points after it. A match whose glyph has since been deleted drops out,
+// and the set reports how many did (missing).
+//
+// The interface is a Map's (get, set, has, keys, clear, size, entries), so code
+// that reads set.ids sees current addresses without knowing about ids.
+
+import { parseAddress, formatAddress, masterById } from '../core/model.js';
+import { glyphIdOf, glyphNameOf } from '../core/ids.js';
+
+/** fontOf: () => the session's current font. */
+export function createResultSets(fontOf) {
+  const sets = new Map();
+
+  /** One address -> a ref by id. Addresses without a glyph or master keep what they have. */
+  function toRef(addr) {
+    const font = fontOf();
+    const a = parseAddress(addr);
+    const glyphId = a.glyph != null ? glyphIdOf(font, a.glyph) : null;
+    const masterId = a.master != null && a.master !== '*' ? masterById(font, a.master)?.id ?? null : null;
+    return {
+      glyphId,
+      glyph: glyphId ? null : a.glyph, // a glyph with no id yet keeps its name
+      masterId,
+      master: masterId ? null : a.master,
+      path: a.path,
+      id: a.id,
+    };
+  }
+
+  /** A ref -> the address as it prints now, or null when its glyph is gone. */
+  function toAddress(ref) {
+    const font = fontOf();
+    const glyph = ref.glyphId ? glyphNameOf(font, ref.glyphId) : ref.glyph;
+    if (ref.glyphId && glyph == null) return null;
+    const master = ref.masterId ? masterById(font, ref.masterId)?.name ?? ref.masterId : ref.master;
+    return formatAddress(glyph, master, ref.path, ref.id);
+  }
+
+  function view(stored) {
+    const ids = [];
+    for (const ref of stored.refs) {
+      const a = toAddress(ref);
+      if (a != null) ids.push(a);
+    }
+    const missing = stored.refs.length - ids.length;
+    const { refs, ...rest } = stored;
+    return { ...rest, ids, ...(missing ? { missing } : {}) };
+  }
+
+  return {
+    /** Store a find result: { ids, count, ... }. */
+    set(handle, result) {
+      const { ids = [], ...rest } = result;
+      sets.set(handle, { ...rest, refs: ids.map(toRef) });
+      return this;
+    },
+    /** The set with ids printed from the current font, or undefined. */
+    get(handle) {
+      const stored = sets.get(handle);
+      return stored ? view(stored) : undefined;
+    },
+    has: (handle) => sets.has(handle),
+    keys: () => sets.keys(),
+    delete: (handle) => sets.delete(handle),
+    clear: () => sets.clear(),
+    get size() { return sets.size; },
+    *entries() { for (const [k, v] of sets) yield [k, view(v)]; },
+    [Symbol.iterator]() { return this.entries(); },
+  };
+}
