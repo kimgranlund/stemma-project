@@ -39,10 +39,6 @@ export function recipesHtml(font, text, masterId) {
   const lines = String(text).split(/\n|,/).map((l) => l.trim()).filter(Boolean);
   if (!lines.length) return '<p class="muted small">One recipe per line, ingredients then the glyph to build: <code>U+dieresiscomb=Udieresis</code>. Name an anchor with @, as in <code>c+cedillacomb@bottom=ccedilla</code>.</p>';
   const plans = planRecipes(font, lines);
-  // Two lines that build the same glyph can't both be built.
-  const seen = new Map();
-  for (const p of plans) if (p.target) seen.set(p.target, (seen.get(p.target) ?? 0) + 1);
-  for (const p of plans) if (p.status === 'ready' && seen.get(p.target) > 1) { p.status = 'duplicate'; p.problems = [{ status: 'duplicate', detail: `${p.target} is built by more than one line; keep one` }]; }
   const items = plans.map((p) => {
     const view = recipePreview(font, p, masterId);
     let svg = '';

@@ -165,3 +165,11 @@ test('the follows-anchor flag is cached per font and carried across edits, so it
   s.tools.edit([{ op: 'moveAnchor', glyph: 'U', master: 'Light', args: { id: anchorId(s, 'U', 'top'), dx: 20, dy: 0 } }], { why: 'Top right' });
   assert.equal(s.font.glyphs.Udieresis, before);
 });
+
+test('two lines that build the same glyph are both blocked, and a build builds only the rest', () => {
+  const { session: s } = fixture();
+  const r = s.tools.recipes(['U+dieresiscomb=Q', 'U+acutecomb=Q', 'U+dieresiscomb=Udieresis'], { build: true });
+  assert.deepEqual(r.recipes.map((p) => p.status), ['duplicate', 'duplicate', 'ready']);
+  assert.deepEqual(r.built, ['Udieresis']);
+  assert.equal(s.font.glyphs.Q, undefined);
+});
