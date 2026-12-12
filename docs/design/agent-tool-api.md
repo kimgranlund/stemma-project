@@ -335,3 +335,7 @@ Added on 12 December 2026, after Kim allowed one-master structural edits as an e
 Added on 12 December 2026, for GitHub issue #85 (the derive model tool):
 
 - **The agent sets derived italic recipes directly, with a restore line instead of undo.** A recipe changes what export builds, never a drawing, and every export is still a proposal the person accepts, so nothing leaves the editor on the agent's word. `derive set` and `derive clear` answer with `restore`: the exact command that puts the recipe back (`derive clear Light` when there was none). Since #60 (12 December 2026) they are also one undo step each, through the `setDerivedStyle` op. The preview leaves out the Italic pane's SVGs and gives the slanted points.
+
+Added on 12 December 2026, after the operation list outgrew the tool result cap:
+
+- **`describe()` with no argument is a compact index.** It groups operations by namespace and gives each one the first sentence of its summary, plus the tool names; `describe(<operation>)` still returns the whole summary, arguments and an example. The full list had reached 15,732 characters against the 16,000-character result cap, so the next operation would have been cut mid-JSON. The index is about 9,500 characters, and `test/modelTools.test.js` fails once it passes three quarters of the cap, well before anything is cut.
