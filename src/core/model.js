@@ -4,8 +4,9 @@
 //   Font   { familyName, unitsPerEm, masters: [Master], glyphs: { [name]: Glyph }, rev }
 //   Master { id, name, location: { [axisTag]: number }, metrics: { ascender, capHeight, xHeight, baseline, descender } }
 //   Glyph  { name, unicodes: [number], category, subCategory, case, layers: { [masterId]: Layer } }
-//   Layer  { glyph, masterId, width, paths: [Path], components?: [Component], seq }
+//   Layer  { glyph, masterId, width, paths: [Path], components?: [Component], anchors?: [Anchor], seq }
 //   Component { id, base, transform: [xScale, xyScale, yxScale, yScale, xOffset, yOffset] }   (UFO's order)
+//   Anchor { id, name, x, y, attrs? }                 a named attachment point; attrs keeps UFO attributes such as color
 //   Path   { id, closed, points: [Point] }           points are ordered, cyclic when closed
 //   Point  { id, x, y, kind: 'node'|'handle', nodeType?: 'corner'|'smooth'|'tangent'|'g2' }
 //
@@ -497,8 +498,26 @@ export function roundLayer(layer, grid = 1, before = null) {
     });
     if (cc) { components = next; changed = true; }
   }
+  // Anchors go on the grid by the same rule.
+  const oldAnchor = new Map((before?.anchors ?? []).map((a) => [a.id, a]));
+  let anchors = layer.anchors;
+  if (anchors?.length) {
+    let ac = false;
+    const next = anchors.map((a) => {
+      const o = oldAnchor.get(a.id);
+      if (o && ((a.x === o.x && a.y === o.y) || (whole(a.x - o.x) && whole(a.y - o.y)))) return a;
+      const x = snap(a.x), y = snap(a.y);
+      if (x === a.x && y === a.y) return a;
+      ac = true;
+      return { ...a, x, y };
+    });
+    if (ac) { anchors = next; changed = true; }
+  }
   if (!changed && width === layer.width) return layer;
-  return components ? { ...layer, paths, width, components } : { ...layer, paths, width };
+  const out = { ...layer, paths, width };
+  if (components) out.components = components;
+  if (anchors) out.anchors = anchors;
+  return out;
 }
 
 /**

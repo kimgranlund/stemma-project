@@ -192,6 +192,15 @@ export function assertOne(a, ctx) {
     if ('atLeast' in a) return n >= a.atLeast ? null : `${a.nodeCount} has ${n} nodes, expected at least ${a.atLeast}`;
     return n === a.equals ? null : `${a.nodeCount} has ${n} nodes, expected ${a.equals}`;
   }
+  if ('anchor' in a) {
+    // { anchor: 'U/Light/top', x, y, exists }: a named anchor on one layer
+    const [glyph, master, name] = a.anchor.split('/');
+    const anc = (locate(font, `${glyph}/${master}/`).layer.anchors ?? []).filter((x) => x.name === name);
+    if ('exists' in a) return (anc.length > 0) === a.exists ? null : `${a.anchor} ${a.exists ? 'is missing' : 'still exists'}`;
+    if (anc.length !== 1) return `${a.anchor}: ${anc.length} anchors with that name`;
+    for (const k of ['x', 'y']) if (k in a && !close(anc[0][k], a[k], tol)) return `${a.anchor} ${k} is ${anc[0][k]}, expected ${a[k]}`;
+    return null;
+  }
   if ('pathCount' in a) {
     const { layer } = locate(font, a.pathCount + '/');
     return layer.paths.length === a.equals ? null : `${a.pathCount} has ${layer.paths.length} paths, expected ${a.equals}`;

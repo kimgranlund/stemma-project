@@ -68,7 +68,25 @@ A component is stored on the layer as `{ id, base, transform }`, with the transf
 - The canvas fills components as part of the glyph's ink, under the editable paths; they are not editable as points. Compatibility checks add components: same count and the same bases in every master.
 - `useWidth: true` sets the layer's advance width to the base's, master by master, so a glyph built from n and an accent spaces like n.
 - Adding, removing and decomposing components are all or nothing across masters, like shapes.
-- UFO: `<component>` elements are read into the model and written back with their `identifier`, in place of being kept as raw XML. Anchors stay as they are (kept, not edited); placing marks by anchor is a later step.
+- UFO: `<component>` elements are read into the model and written back with their `identifier`, in place of being kept as raw XML.
+
+### Anchors
+
+An anchor is stored on the layer as `{ id, name, x, y }`, plus `attrs` for UFO attributes Stemma does not use (`color`, and anything unknown), which are written back. Ids are `a1`, `a2` from the layer's id counter. A glif's anchors without an identifier get theirs after the outline's, so point ids do not depend on whether a master has anchors.
+
+| Operation | Arguments | Masters |
+| --- | --- | --- |
+| addAnchor | name, x, y (one value or one per master) | all |
+| moveAnchor | id, dx, dy | local |
+| setAnchor | id, x, y | local |
+| renameAnchor | id, name | all |
+| deleteAnchor | id | all |
+| addMissingAnchors | none | all |
+
+- A name the glyph already uses is refused by `addAnchor` and `renameAnchor`, so names stay unique per layer. A glif that arrives with two anchors of one name keeps both.
+- `addMissingAnchors` adds what a glyph is expected to have and lacks: a letter gets `top` (cap height for upper case, x-height otherwise) and `bottom` (baseline); a mark gets `_top` (x-height) and `top` (top of its ink); both centred on the ink. Existing anchors are left alone.
+- `setSidebearings` with `left` moves the anchors by the outline's rounded displacement; `setWidth`, and `right`, leave them in place.
+- `.glyphs` export writes the model's anchors as `anchors` with `pos`; import goes through the glif, so names and positions round-trip.
 
 ## Draw letter
 
@@ -89,6 +107,8 @@ The starter set is H I L T E F K V A X Y Z N O and l i v x z k o n h m u r. For 
 
 ## Decisions
 
+- **Anchors are model data (12 December 2026)**, edited by id through the six anchor operations, in place of raw XML kept on the layer (issue #80). Adding, renaming and deleting run in every master so the masters keep the same set; positions are per master. The left sidebearing moves them with the ink, so the warning that they stayed behind is gone. Canvas display and mark previews wait for the move to Solid.
+
 - **The plan (11 December 2026).** Kim approved building glyph creation in this order: glyph operations, metrics, shapes and strokes, components, then a draw-letter tool that reads the font's own measurements and works across masters.
 - **Font operations share the one registry (11 December 2026).** They are declared like layer operations, with `scope: 'font'`, so `describe`, the CLI, the model's `edit` tool and the vocabulary check see them with no extra code.
 - **A step with no glyph runs on the glyph its edit created (11 December 2026)**, so one edit can create a glyph and draw in it.
@@ -105,6 +125,7 @@ The starter set is H I L T E F K V A X Y Z N O and l i v x z k o n h m u r. For 
 
 ## Sources
 
+- [GLIF format, UFO 3 specification, anchor](https://github.com/unified-font-object/ufo-spec/blob/gh-pages/versions/ufo3/glyphs/glif.md), read 12 December 2026: `<anchor>` has `x`, `y`, an optional `name`, `color` and `identifier`; an identifier, once assigned, must not be changed and is unique among all the glyph's identifiers.
 - [GLIF format, UFO 3 specification](https://github.com/unified-font-object/ufo-spec/blob/gh-pages/versions/ufo3/glyphs/glif.md), read 11 December 2026: `<component>` attributes and defaults (identity matrix `[1 0 0 1 0 0]`), no circular references, `<advance width>`; glyph names need at least one character and no control characters.
 - [Glyphs study for Stemma](glyphs-study.md): components by reference, Glyphs 4 strokes, and the decision that smart and corner components come before multiple masters. The Glyphs Handbook itself could not be reached from the build session on 11 December 2026.
 - [Adobe Glyph List for New Fonts](https://github.com/adobe-type-tools/agl-aglfn/blob/master/aglfn.txt), checked 11 December 2026: every ASCII and Latin-1 name in `src/core/unicode.js` matches it; the five Latin-1 characters it leaves out (U+00A0, U+00AD, U+00B2, U+00B3, U+00B9) get `uniXXXX`.
