@@ -1,0 +1,16 @@
+---
+paths:
+  - "src/**/*.js"
+---
+
+# Layering (A)
+
+Only L0 ops change geometry. Measures (L1), treatments (L2), font jobs (L3) and intent (L4) compile down to them. Imports point down the stack.
+
+- **A1, blocker.** Font data changes only through `registry.apply`. Outside `src/ops/`, `src/store/` (readers) and `src/treatments/` (L2 drafts), never assign to `paths`, `points`, `x`, `y`, `components` or `layers` of a live font. Good: `src/canvas/selectTool.js` turns a drag into `moveNodes` steps. *Check:* `no-direct-geometry`.
+- **A2, blocker.** An edit is `{ op, args }`. Routing is one envelope, `{ op, args, glyph, master, allMasters }`, the same from the canvas, the CLI, the agent and a worker. Never invent a second routing field beside `args`.
+- **A3, major.** A folder imports only from folders listed for it in `MAY_IMPORT` (`scripts/lint/checks.mjs`), and there are no cycles. To share code upward, move it down; never widen the table to make a lint error go away. *Check:* `layers`.
+- **A4, major.** Geometry two layers need lives in `src/core/geometry.js` or `src/core/model.js`, not in `ops/util.js`. Good: `tunni` in `core/geometry.js`.
+- **A5, major.** An L2 treatment has a `plan()` that only reads, and its bake is an L0 op. Live treatments are derived output, never saved geometry.
+- **A6, major.** A session tool (`draw`, `apply`, `script`) produces L0 steps and runs them through `edit`. It never writes to a layer itself.
+- **A7, minor.** A file syntax (XML, plist, designspace) lives in `src/formats/`; reading and writing files lives in `src/store/`; font binaries in `src/export/`. No adapter imports another adapter's internals.
