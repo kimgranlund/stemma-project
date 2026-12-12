@@ -1520,6 +1520,48 @@
    ]
   },
   {
+   "id": "check-outside-zone",
+   "category": "check",
+   "request": "Give Light a 4-unit overshoot zone at the x-height, then check the n.",
+   "calls": [
+    "edit setMaster master=Light zones.xHeight=4 -- zone",
+    "check"
+   ],
+   "expect": [
+    {
+     "result": "length",
+     "equals": 1
+    },
+    {
+     "result": "0.code",
+     "equals": "outsideZone"
+    },
+    {
+     "result": "0.master",
+     "equals": "Light"
+    },
+    {
+     "result": "0.message",
+     "matches": "n16 at y 505 is 1 unit outside the xHeight zone \\(500 to 504\\)"
+    }
+   ]
+  },
+  {
+   "id": "check-inside-zone",
+   "category": "check",
+   "request": "Give Light a 12-unit overshoot zone at the x-height, then check the n.",
+   "calls": [
+    "edit setMaster master=Light zones.xHeight=12 -- zone",
+    "check"
+   ],
+   "expect": [
+    {
+     "result": "length",
+     "equals": 0
+    }
+   ]
+  },
+  {
    "id": "treat-ink-traps-80",
    "category": "treatment",
    "request": "Add ink-bleed wells to all sharp corners 80 deg or more.",
@@ -4787,6 +4829,97 @@
     },
     {
      "compatible": true
+    }
+   ]
+  },
+  {
+   "id": "derive-preview-slant",
+   "category": "derive",
+   "request": "Show me the Light n slanted 9 degrees, as an italic would be, without changing the master.",
+   "calls": [
+    {
+     "tool": "derive",
+     "input": {
+      "action": "preview",
+      "target": "Light",
+      "angle": 9,
+      "glyph": "n"
+     }
+    }
+   ],
+   "expect": [
+    {
+     "result": "width",
+     "equals": 560
+    },
+    {
+     "result": "nodes.0.x",
+     "equals": 80
+    },
+    {
+     "result": "nodes.2.x",
+     "equals": 181.77
+    },
+    {
+     "result": "nodes.3.x",
+     "equals": 353.65
+    },
+    {
+     "point": "n/Light/n4",
+     "x": 120,
+     "y": 390
+    },
+    {
+     "point": "n/Light/n7",
+     "x": 280,
+     "y": 465
+    }
+   ]
+  },
+  {
+   "id": "derive-italic-recipe-keeps-masters",
+   "category": "derive",
+   "request": "Add an italic of Light, slanted 9 degrees, with v's drawing in place of n's; then make it 11 degrees.",
+   "calls": [
+    {
+     "tool": "derive",
+     "input": {
+      "action": "set",
+      "target": "Light",
+      "angle": 9,
+      "swaps": [
+       "n=v"
+      ]
+     }
+    },
+    {
+     "tool": "derive",
+     "input": {
+      "action": "set",
+      "target": "Light",
+      "angle": 11
+     }
+    }
+   ],
+   "expect": [
+    {
+     "result": "recipe.angle",
+     "equals": 11
+    },
+    {
+     "result": "builds.swaps",
+     "equals": [
+      "n=v"
+     ]
+    },
+    {
+     "result": "restore",
+     "equals": "derive set m-light --angle 9 --style \"Light Italic\" --swap n=v --overlap remove --on"
+    },
+    {
+     "point": "n/Light/n4",
+     "x": 120,
+     "y": 390
     }
    ]
   }

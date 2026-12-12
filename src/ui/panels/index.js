@@ -10,6 +10,7 @@ import samples from './samples.js';
 import italic from './italic.js';
 import recipes from './recipes.js';
 import kerning from './kerning.js';
+import zones from './zones.js';
 
 /**
  * @typedef {object} PanelContext
@@ -38,4 +39,5 @@ export const PANELS = [
   italic,
   recipes,
   kerning,
+  zones,
 ];
