@@ -22,6 +22,7 @@ import { compileVariable } from '../export/variable.js';
 import { compareSample } from '../export/proof.js';
 import { digestOf } from '../core/digest.js';
 import { exportTargets } from '../export/sources.js';
+import { derivedTargets } from '../export/derive.js';
 import { defaultMasterOf } from '../core/model.js';
 
 /** A receipt for each built font: its file name, the SHA-256 of its exact bytes and the target it came from. */
@@ -225,7 +226,7 @@ export function createProjectStore(rootFS) {
 
     /**
      * A sample text in the saved source against the exact bytes of a built font
-     * (src/export/proof.js). targetId is the master or instance the build came
+     * (src/export/proof.js). targetId is the master, instance or derived italic the build came
      * from; the default master when it is not given.
      */
     async compareSample({ projectId, text, bytes, targetId = null, active = null }) {
@@ -235,7 +236,8 @@ export function createProjectStore(rootFS) {
       const manifest = JSON.parse(toText(tree.get(join(root, 'stemma.json'))));
       const srcDir = dirname(join(root, manifest.sources.designspace));
       const { font } = await loadProject(fs);
-      const { targets } = exportTargets(font);
+      const { targets: own } = exportTargets(font);
+      const targets = [...own, ...derivedTargets(font, own).targets];
       const target = targets.find((t) => t.id === (targetId ?? defaultMasterOf(font).id));
       if (!target) throw new Error(`compare: no master or instance with the id ${targetId}. Fonts: ${targets.map((t) => `${t.styleName} (${t.id})`).join(', ')}`);
       return compareSample({ font, tree, srcDir, target, text, bytes, active });

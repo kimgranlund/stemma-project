@@ -5,6 +5,8 @@
 // Glyphs, in this order.
 
 import layers from './layers.js';
+import samples from './samples.js';
+import italic from './italic.js';
 
 /**
  * @typedef {object} PanelContext
@@ -25,4 +27,6 @@ import layers from './layers.js';
 /** @type {Panel[]} */
 export const PANELS = [
   layers,
+  samples,
+  italic,
 ];

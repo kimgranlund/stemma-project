@@ -35,3 +35,54 @@ test('the Layers panel lists masters, paths, treatments and endings for the glyp
   assert.match(html, /Not confirmed yet/);
   assert.match(layersHtml(font, 'n', 'nope'), /No layer in this master/);
 });
+
+// ---------------------------------------------------------------- Samples and Italic (issues #86, #85)
+
+test('the Samples panel lists samples, marks the one showing and offers to save the proof text', async () => {
+  const { samplesHtml, compareHtml } = await import('../src/ui/panels/samples.js');
+  const samples = [{ name: 'EVE', text: 'EVE', occurrence: 2, from: { kind: 'source' } }, { name: 'Ho', text: 'Ho', occurrence: null, from: { kind: 'build', digest: `sha256:${'ab'.repeat(32)}` } }];
+  const html = samplesHtml({ samples, showing: { sample: 'EVE', occurrence: 2 }, proofText: 'HOH' });
+  assert.match(html, /data-act="recall" aria-pressed="true">EVE/);
+  assert.match(html, /data-act="recall" aria-pressed="false">Ho/);
+  assert.match(html, /at E \(2\)/);
+  assert.match(html, /from build abababab/);
+  assert.match(html, /Back to the text before the recall/);
+  assert.doesNotMatch(html, /<button type="submit" disabled/);
+  assert.match(samplesHtml({ samples: [], showing: null, proofText: null }), /<button type="submit" disabled/, 'nothing to save without a proof text');
+  assert.match(samplesHtml({ samples: [], showing: null, proofText: '<b>' }), /&lt;b&gt;/, 'the text is escaped');
+
+  const r = {
+    sample: 'EVE', text: 'AV', digest: `sha256:${'cd'.repeat(32)}`, identity: { known: true, superseded: false, stale: true, note: 'The font has changed.' },
+    measured: 'advances', note: 'No shaping engine ran.', differences: 1, missingInBinary: [],
+    runs: [{ char: 'A', differences: ['offset to the next glyph -40 in the source, -30 in the binary'] }, { char: 'V' }],
+    active: { index: 1, char: 'V', gaps: [{ between: ['A', 'V'], at: [0, 1], source: -40, binary: -30 }] },
+  };
+  const c = compareHtml(r, 'stemma-build-cdcd');
+  assert.match(c, /built before the last change/);
+  assert.match(c, /1 character differ/);
+  assert.match(c, /AV: -40 in the source, -30 in the binary <strong>differs/);
+  assert.match(c, /font-family: 'stemma-build-cdcd'/);
+});
+
+test('the Italic panel shows a form per upright, and its fields become the same derive call as the CLI', async () => {
+  const { italicHtml, recipeInput } = await import('../src/ui/panels/italic.js');
+  const { setup } = await import('./support/files.js');
+  const { session, run } = setup();
+  await run('derive set Light --angle 9 --swap n=o');
+  const list = session.files.derive({ action: 'list' });
+  assert.deepEqual(list.uprights.map((u) => u.styleName), ['Light', 'Bold']);
+  const html = italicHtml(list);
+  assert.match(html, /<strong>Light<\/strong>.*Builds <strong>Light Italic<\/strong>/s);
+  assert.match(html, /name="swaps" size="16" value="n=o"/);
+  assert.match(html, /<strong>Bold<\/strong>.*No italic/s);
+
+  const input = recipeInput('m-bold', { angle: '12', styleName: ' ', swaps: 'o=v , ' });
+  assert.deepEqual(input, { action: 'set', target: 'm-bold', angle: '12', swaps: ['o=v'] });
+  const set = session.files.derive(input);
+  assert.equal(set.builds.styleName, 'Bold Italic');
+  assert.equal(set.recipe.angle, 12);
+  const p = session.files.derive({ action: 'preview', target: 'm-bold', glyph: 'n' });
+  assert.match(p.svg.upright, /^<svg[^>]*><path[^>]*fill="currentColor"[^>]*d="M/);
+  assert.notEqual(p.svg.upright, p.svg.derived, 'the derived drawing is slanted');
+  assert.match(italicHtml({ ...session.files.derive({ action: 'list' }), preview: p }), /n from Bold at 12°/);
+});

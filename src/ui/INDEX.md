@@ -24,6 +24,8 @@ Page chrome outside the canvas: layout, the File menu, decision cards, problems,
 | File | What it is |
 |---|---|
 | `index.js` | The panel host's list: every left-rail panel that lives in its own file. |
+| `italic.js` | The Italic pane (issue #85): a derived italic recipe per master or instance, its angle, style name and glyph swaps, and a preview of one glyph slanted on a private copy. |
 | `layers.js` | The Layers pane: the masters, the paths and components of the glyph in view, its live treatments and its confirmed stroke endings. |
+| `samples.js` | The Samples pane (issue #86): saved proof samples, recalled into the Proof scene, and compared against the exact bytes of a build, the last one made in this session or a file the … |
 
 <!-- end of generated part -->
