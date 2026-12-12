@@ -11,6 +11,13 @@ import { dist, sub, add, scale, norm, cross, signedTurn, cubicAt, cubicExtrema, 
 import { mustPoint, replaceBetween, splitSegmentAt } from './util.js';
 import { pointsFor } from './shape.js';
 
+/** A 32-bit FNV-1a hash of a string, as base-36 text. */
+function fnv1a(text) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193) >>> 0;
+  return h.toString(36);
+}
+
 /** Break a path at a node. Returns ids created. Shared with segment.split. */
 export function breakPathAt(layer, hit, ctx) {
   const { path, index: i, point } = hit;
@@ -35,7 +42,6 @@ export function breakPathAt(layer, hit, ctx) {
 }
 
 /** Renamings made in this process: each renamePoints marks its layer with a fresh token. */
-let renamings = 0;
 
 function reversePoints(path) {
   path.points = reversedPoints(path.points, path.closed);
@@ -489,8 +495,9 @@ export function register(registry) {
       const top = Math.max(0, ...targets.map((id) => Number(id.slice(1))).filter(Number.isFinite));
       if ((layer.seq ?? 0) < top) layer.seq = top;
       // Anything that held the old ids (a selection, an open proposal) now names other points.
-      // A token no other renaming shares, so an undo followed by another rename never looks the same.
-      layer.idEpoch = `r${++renamings}`;
+      // The token is a pure function of the previous token and the map (rule C3), so replaying the
+      // same steps gives the same font, and an undo followed by a different rename gives another token.
+      layer.idEpoch = `r${fnv1a(`${layer.idEpoch ?? ''}|${JSON.stringify(Object.entries(map).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))}`)}`;
       return { renamed: Object.fromEntries(pairs) };
     },
   });

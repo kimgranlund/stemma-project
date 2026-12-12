@@ -123,6 +123,26 @@ test('landmarks: the repair goes through edit as a one-master proposal, and undo
   assert.ok(Math.abs(midArea(s.font)) < 1e-9);
 });
 
+// Rule C3: renamePoints is pure, so two fresh sessions replaying the same transcript end with equal
+// fonts, including the id epoch, and the epoch never reaches the saved .glif text.
+test('#65: two fresh sessions running the same repair and rename give equal fonts', async () => {
+  const { writeGlif } = await import('../src/store/glif.js');
+  const replay = async () => {
+    const s = createSession({ font: stemFont([rect([STEM[2], STEM[3], STEM[0], STEM[1]])]), glyph: 'stem' });
+    const report = await runCommand(s, 'landmarks stem');
+    await runCommand(s, `accept ${(await runCommand(s, report.cli[0])).proposal}`);
+    return s.font;
+  };
+  const a = await replay(), b = await replay();
+  const bold = (f) => f.glyphs.stem.layers['m-bold'];
+  assert.ok(bold(a).idEpoch, 'the rename set an id epoch');
+  // Glyph ids are fresh ULIDs per font, so they are left out; everything the ops wrote must match.
+  const body = (f) => JSON.stringify(Object.values(f.glyphs).map(({ id, ...g }) => g));
+  assert.equal(body(a), body(b));
+  const glif = writeGlif(a.glyphs.stem, bold(a), { isDefault: false });
+  assert.ok(!glif.includes('idEpoch') && !glif.includes(bold(a).idEpoch), 'the epoch is not saved');
+});
+
 // #65: the repair renames the repaired master's point ids to the reference's, so a saved project
 // lines up by id again, and ids that were held before (a selection, an open proposal) are let go.
 test('#65: repair and rename as one accepted edit; Light byte-identical; reopen with no id warning; an all-master move moves the same corner', async () => {
