@@ -135,10 +135,11 @@ const MVAR_TAGS = {
  */
 /**
  * @param {any} font
- * @param {{ tree?: any, srcDir?: string, omitSkipped?: boolean, now?: number, italic?: boolean }} [opts]
+ * @param {{ tree?: any, srcDir?: string, omitSkipped?: boolean, now?: number, italic?: boolean, linkItalic?: boolean }} [opts]
  *   italic: build the variable italic (issue #85) instead of the upright; null comes back when the default master has no enabled recipe
+ *   linkItalic: the upright's variable italic is built beside it, so its STAT names it Roman, linked to Italic
  */
-export async function compileVariable(font, { tree = null, srcDir = '', omitSkipped = false, now = Date.now(), italic = false } = {}) {
+export async function compileVariable(font, { tree = null, srcDir = '', omitSkipped = false, now = Date.now(), italic = false, linkItalic = false } = {}) {
   if (font.masters.length < 2) throw new Error('export variable: a variable font needs at least two masters; this font has one. Export otf or ttf instead.');
   const notes = new Set();
   const axes = designAxes(font);
@@ -338,6 +339,14 @@ export async function compileVariable(font, { tree = null, srcDir = '', omitSkip
     nameID: nameID(styleName),
     coords: fvarAxes.map((a) => Math.max(a.user.min, Math.min(a.user.max, t.userLocation[a.tag]))),
   }));
+  // The pair (issue #85): both files carry an `ital` axis in STAT, after the design axes and not in fvar.
+  // The upright names ital 0 Roman, elidable and linked to 1; the italic names ital 1 by what its recipe adds.
+  const pair = slant || linkItalic;
+  const statAxes = pair ? [...fAxes, { tag: 'ital', nameID: nameID('Italic') }] : fAxes;
+  const statValues = slant ? [{ axisIndex: fAxes.length, nameID: nameID(suffix), value: 1 }]
+    : linkItalic ? [{ axisIndex: fAxes.length, nameID: nameID('Roman'), value: 0, flags: 2, linkedValue: 1 }] : [];
+  // The elided fallback is "Regular": name ID 2 where it says so, as in the upright; the italic's ID 2 says Italic.
+  const elided = !pair || nameRecords[2] === 'Regular' ? 2 : nameID('Regular');
   for (const [s, id] of extra) nameRecords[id] = s;
   const wght = fvarAxes.find((a) => a.tag === 'wght');
   if (wght && !axisMap(wght).length && !(wght.user.min >= 100 && wght.user.max <= 1000 && wght.user.default >= 300 && wght.user.default <= 500)) {
@@ -366,7 +375,7 @@ export async function compileVariable(font, { tree = null, srcDir = '', omitSkip
     glyf, loca,
     head: makeHead({ ...info, created: info.created ?? now, modified: now }, bbox, long),
     fvar: makeFvar(fAxes, instances),
-    STAT: makeSTAT(fAxes),
+    STAT: makeSTAT(statAxes, elided, statValues),
     gvar: makeGvar(axes.length, gvarGlyphs),
     HVAR: makeHvar(regions, hvar.map(pad)),
     ...(avar ? { avar } : {}),

@@ -1,6 +1,6 @@
 // What the Info panel shows, as plain data: pure, so tests read it without a
 // DOM (src/ui/infoPanel.js draws it). The measures come in as an argument,
-// since ui/ sits below measure/ in MAY_IMPORT; app.js passes measureLayer.
+// since ui/ may not import measure/ (src/ui/module.json); app.js passes measureLayer.
 
 import { findPoint, masterById } from '../core/model.js';
 import { isSmart, layerLocation } from '../core/smart.js';

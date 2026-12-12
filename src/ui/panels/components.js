@@ -6,10 +6,13 @@
 // A Solid component with html templates (.claude/rules/state.md); the model is
 // pure in componentsModel.js. It lives beside Layers rather than inside it,
 // because layers.js has its own owner (src/ui/panels/INSTRUCTIONS.md).
+// It also edits (#79): extract the selected contours into a new component glyph, move a
+// placement by typed offsets, and decompose one. Each is one op through the registry, so one
+// undo step; handlers read session.state, not the memos, so they never act on a stale view.
 
 import { render } from '../../vendor/solid/web/web.js';
 import { For, Show, createMemo, createSignal } from '../../vendor/solid/solid-js/solid.js';
-import { usesModel, placementsModel, resolveTrail, goToGlyph, goBack } from './componentsModel.js';
+import { usesModel, placementsModel, resolveTrail, goToGlyph, goBack, selectedPaths, partName, editWords, offsetSteps, decomposeStep } from './componentsModel.js';
 
 // The return trail outlives a mount, so closing and reopening the pane keeps the way back.
 // It is this pane's own view state (glyph, master and point ids and a viewport), never font
@@ -46,10 +49,51 @@ function mountPane(tpl, el, ctx) {
   const [trail, setTrail] = trailOf(session);
   const go = (name) => setTrail(goToGlyph(session, trail(), name, ctx.viewport));
   const back = () => setTrail(goBack(session, trail(), ctx.viewport));
+  const [status, setStatus] = createSignal('');
+  const run = (fn) => { try { setStatus(fn() ?? ''); } catch (err) { setStatus(err.message); } };
+  const layerNow = () => session.state.font.glyphs[session.state.glyph]?.layers[session.state.master];
+  // Extract: the closed paths the selection touches become a new glyph, placed back where they were.
+  const extract = (input) => run(() => {
+    const s = { ...session.state }, { paths, open } = selectedPaths(layerNow(), s.selection);
+    if (!paths.length) return open.length ? 'Only closed contours can become a component.' : 'Select a contour first.';
+    const name = input.value.trim() || partName(s.font, s.glyph);
+    const r = session.tools.edit([{ op: 'convertPathsToComponent', args: { glyph: s.glyph, paths, name } }], { why: `Extract ${paths.length} contour${paths.length > 1 ? 's' : ''} of ${s.glyph} as ${name}` });
+    input.value = '';
+    // An edit that makes a glyph shows it; here the designer stays on the host, and the part is
+    // one click away in the list above. The moved contours are gone, so the selection empties.
+    if (r.applied && session.state.glyph !== s.glyph) session.canvas.setGlyph(s.glyph);
+    if (r.applied) session.canvas.setSelection([]);
+    return editWords(r) || `${name} made, and placed in ${s.glyph}.${open.length ? ' Open contours stayed.' : ''}`;
+  });
+  // Offsets: a typed x or y moves the placement by the difference in the master in view;
+  // with "All masters" on, every master moves by the same amount.
+  // Through tools.edit, so live-bound marks follow the moved placement in the same undo step.
+  const offset = (id, axis, text) => run(() => {
+    const s = session.state, v = Number(text.trim());
+    if (!text.trim()) return '';
+    const steps = offsetSteps(s.font, s.glyph, s.master, id, axis, v, s.allMasters);
+    if (!steps.length) return '';
+    return editWords(session.tools.edit(steps, { why: `Move ${id} ${axis} to ${v}${steps.length > 1 ? ' (all masters)' : ''}` }));
+  });
+  const decompose = (id) => run(() => {
+    const s = session.state, d = decomposeStep(s.font, s.glyph, s.master, id);
+    if ('problem' in d) return d.problem;
+    return editWords(session.tools.edit([d.step], { why: `Decompose ${id}` }));
+  });
   function Pane() {
     const uses = createMemo(() => usesModel(ui.font(), ui.glyph(), ui.master()));
     const placements = createMemo(() => placementsModel(ui.font(), ui.glyph(), ui.master()));
+    const placementIds = createMemo(() => placements().map((p) => p.id));
     const backTo = createMemo(() => resolveTrail(ui.font(), trail()).stop);
+    const picked = createMemo(() => selectedPaths(ui.font().glyphs[ui.glyph()]?.layers[ui.master()], ui.selection()));
+    const offsetField = (p, axis) => tpl`<label class="small">${axis}
+      <input type="text" inputmode="numeric" size="5" value=${() => String(p()[axis])} data-offset=${axis}
+        aria-label=${`${p().id} ${axis} offset in font units`}
+        onKeyDown=${(e) => {
+          if (e.key === 'Enter') { offset(p().id, axis, e.currentTarget.value); e.currentTarget.value = String(p()[axis]); }
+          if (e.key === 'Escape') e.currentTarget.value = String(p()[axis]);
+        }}
+        onBlur=${(e) => { e.currentTarget.value = String(p()[axis]); }} /></label>`;
     return tpl`
       <Show when=${backTo}>
         <p><button type="button" class="link-btn" data-components-back onClick=${back}>${() => `← Back to ${backTo()?.glyph}`}</button></p>
@@ -66,14 +110,25 @@ function mountPane(tpl, el, ctx) {
       <h3>${() => `Components in ${ui.glyph()}`}</h3>
       <Show when=${() => placements().length} fallback=${tpl`<p class="muted small">None</p>`}>
         <ul class="plain small">
-          <For each=${placements}>${(row) => {
-            const p = typeof row === 'function' ? row() : row;
-            return tpl`<li><code>${p.id}</code> ${p.exists
-              ? tpl`<button type="button" class="link-btn" data-source=${p.base} onClick=${() => go(p.base)}>${p.base}</button>`
-              : tpl`<span class="warn">${`${p.base} (missing)`}</span>`} ${p.where}</li>`;
+          <For each=${placementIds}>${(row) => {
+            // Rows are keyed by placement id, so a commit updates a row in place and the field
+            // being typed in keeps its focus.
+            const id = typeof row === 'function' ? row() : row;
+            const p = () => placements().find((x) => x.id === id) ?? { id, base: '', where: '', exists: false, x: 0, y: 0 };
+            return tpl`<li class="placement-row" data-placement-row=${id}><code>${id}</code>${' '}<Show when=${() => p().exists} fallback=${tpl`<span class="warn">${() => `${p().base} (missing)`}</span>`}><button type="button" class="link-btn" data-source=${() => p().base} title=${() => `Go to ${p().base}`} onClick=${() => go(p().base)}>${() => p().base}</button></Show>${' '}${() => p().where}
+              <span class="placement-edit">${offsetField(p, 'x')}${offsetField(p, 'y')}
+                <button type="button" data-decompose=${id} disabled=${() => !p().exists} onClick=${() => decompose(id)}>Decompose</button></span></li>`;
           }}</For>
         </ul>
-      </Show>`;
+      </Show>
+      <h3>Extract</h3>
+      <Show when=${() => picked().paths.length} fallback=${tpl`<p class="muted small">Select closed contours to make them a component.</p>`}>
+        <form class="extract-row small" onSubmit=${(e) => { e.preventDefault(); extract(e.currentTarget.elements.namedItem('part')); }}>
+          <input name="part" type="text" size="12" data-extract-name placeholder=${() => partName(ui.font(), ui.glyph())} aria-label="Name of the new component glyph" />
+          <button type="submit" data-extract>${() => `Extract ${picked().paths.length} contour${picked().paths.length > 1 ? 's' : ''}`}</button>
+        </form>
+      </Show>
+      <p class="warn small" data-components-status>${status}</p>`;
   }
   el.textContent = '';
   return render(Pane, el);

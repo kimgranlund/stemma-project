@@ -1,0 +1,18 @@
+{
+  "id": "canvas",
+  "layer": "ui",
+  "mayImport": [
+    "core",
+    "ops",
+    "measure",
+    "treatments",
+    "pathops",
+    "vocab",
+    "vendor"
+  ],
+  "runsIn": [
+    "page",
+    "node"
+  ],
+  "dom": true
+}

@@ -1,0 +1,13 @@
+{
+  "id": "data",
+  "layer": "app",
+  "mayImport": [
+    "core",
+    "ops"
+  ],
+  "runsIn": [
+    "page",
+    "node"
+  ],
+  "dom": false
+}
