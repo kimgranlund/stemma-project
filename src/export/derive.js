@@ -15,9 +15,11 @@
 // by the normal emission. Glyph swaps (zero <-> zero.slash) run first, on the
 // same private copy, before decomposition (swapLayers).
 
-import { flatPaths } from './outlines.js';
+import { flatPaths, reversed } from './outlines.js';
 import { pathOps } from '../pathops/index.js';
 import { isSmart } from '../core/smart.js';
+import { resolveBindings } from '../core/bindings.js';
+import { componentPaths } from '../core/model.js';
 
 const STYLE_MAP = ['regular', 'bold', 'italic', 'bold italic'];
 const titleCase = (s) => s.replace(/\b\w/g, (c) => c.toUpperCase());
@@ -46,7 +48,8 @@ function normalizeSwaps(list, target) {
  * (Kim's choice, 12 December 2026): paths, components, advance width and
  * anchors move between the two names; Unicode, export eligibility and kerning
  * stay with the names. Components keep pointing at names, so a composite of
- * zero picks up the drawing now under zero. Refused, naming the glyphs, when a
+ * zero picks up the drawing now under zero; a swapped drawing that itself
+ * places a glyph of a swap has that placement drawn in first. Refused, naming the glyphs, when a
  * name is missing or left out of the export, when a glyph is a smart part
  * (its placements are already drawn out and cannot be redrawn), or when the
  * swap makes a component cycle.
@@ -55,13 +58,26 @@ export function swapLayers(font, layers, swaps, { skip = new Set(), styleName = 
   if (!swaps?.length) return layers;
   const out = { ...layers };
   const bad = (why) => { throw new Error(`${styleName}: the swap ${why}`); };
+  // A drawing that places a glyph of any swap (zero.slash built from zero and a slash) keeps
+  // what it looked like: that placement is drawn in from the layers as they were before the swap,
+  // so the swap neither changes its shape nor points it at itself.
+  const participants = new Set(swaps.flat());
+  const before = { glyphs: Object.fromEntries(Object.entries(layers).map(([n, l]) => [n, { name: n, layers: { export: l } }])) };
+  const ownParts = (l) => {
+    const comps = l.components ?? [];
+    const inner = comps.filter((c) => participants.has(c.base));
+    if (!inner.length) return { paths: l.paths, components: comps };
+    const drawnIn = componentPaths({ ...l, components: inner, masterId: 'export' }, before).map(({ mirrored, ...p }) => (mirrored ? reversed(p) : p));
+    return { paths: [...l.paths, ...drawnIn], components: comps.filter((c) => !participants.has(c.base)) };
+  };
   for (const [a, b] of swaps) {
     for (const n of [a, b]) {
+      if (n === '.notdef') bad(`${a}=${b} names .notdef, which stays glyph 0 as it is drawn`);
       if (!font.glyphs[n] || !layers[n]) bad(`${a}=${b} names ${n}, which this font does not have`);
       if (skip.has(n)) bad(`${a}=${b} names ${n}, which is left out of the export (public.skipExportGlyphs)`);
       if (isSmart(font.glyphs[n])) bad(`${a}=${b} names ${n}, a smart component whose placements are already drawn out, so they cannot follow the swap`);
     }
-    const drawing = (l) => ({ paths: l.paths, components: l.components ?? [], width: l.width, ...(l.anchors ? { anchors: l.anchors } : { anchors: undefined }) });
+    const drawing = (l) => ({ ...ownParts(l), width: l.width, ...(l.anchors ? { anchors: l.anchors } : { anchors: undefined }) });
     out[a] = { ...layers[a], ...drawing(layers[b]), glyph: a };
     out[b] = { ...layers[b], ...drawing(layers[a]), glyph: b };
   }
@@ -71,6 +87,20 @@ export function swapLayers(font, layers, swaps, { skip = new Set(), styleName = 
     for (const c of out[name]?.components ?? []) visit(c.base, [...path, name]);
   };
   for (const n of swaps.flat()) visit(n, []);
+  // Placements bound live to anchors or widths (src/core/bindings.js) were resolved against the
+  // old drawings; resolve every user of a swapped glyph again, users after what they use.
+  const flat = { glyphs: Object.fromEntries(Object.entries(out).map(([n, l]) => [n, { name: n, layers: { export: l } }])) };
+  if (!Object.values(flat.glyphs).some((g) => g.layers.export.components?.some((c) => c.bind?.mode === 'live'))) return out;
+  const r = resolveBindings(flat, swaps.flat());
+  for (const n of r.changed) out[n] = r.font.glyphs[n].layers.export;
+  // Only problems the swap made count: a placement that could not follow before is left as the upright has it.
+  const key = (q) => `${q.glyph}|${q.id}|${q.reason}`;
+  const old = new Set(resolveBindings(before, swaps.flat()).problems.map(key));
+  const fresh = r.problems.filter((q) => !old.has(key(q)));
+  if (fresh.length) {
+    const list = fresh.slice(0, 5).map((q) => `${q.glyph}: ${q.reason}`).join('; ');
+    bad(`leaves ${fresh.length} live placement${fresh.length === 1 ? '' : 's'} unable to follow the new drawing: ${list}`);
+  }
   return out;
 }
 
