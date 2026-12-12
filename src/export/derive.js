@@ -115,11 +115,14 @@ export function italicStyleName(uprightStyle, suffix = 'Italic') {
   return /^(regular|roman|upright)$/i.test(upright) ? suffix : `${upright} ${suffix}`;
 }
 
-/** What a recipe's style name adds to its upright's ("Light Slanted" over "Light" adds "Slanted"). */
+/** What a recipe's style name adds to its upright's ("Light Slanted" over "Light" adds "Slanted"; "Text Italic" over "Text Regular" adds "Italic"). */
 export function italicSuffix(uprightStyle, styleName) {
   const upright = String(uprightStyle ?? 'Regular').trim();
   const name = String(styleName).trim();
-  return name.toLowerCase().startsWith(`${upright.toLowerCase()} `) ? name.slice(upright.length + 1).trim() : name;
+  // The words of the name that the upright's name lacks, in order ("Text Italic" over "Text Regular" adds "Italic").
+  const own = new Set(upright.toLowerCase().split(/\s+/));
+  const added = name.split(/\s+/).filter((w) => !own.has(w.toLowerCase())).join(' ');
+  return added || name;
 }
 
 /** A recipe as stored. angle is the slant in degrees, positive leaning right (Glyphs' "Italic Angle"). */
@@ -133,7 +136,7 @@ export function normalizeDerived(input, target) {
   // A style name is one CLI value: no double quotes, nothing that reads as an option.
   if (name != null && (!name || name.includes('"') || name.startsWith('--'))) throw new Error(`derive ${target.styleName}: the style name ${JSON.stringify(input.styleName)} is empty, holds a double quote or starts with --; give one such as "${target.styleName} Italic"`);
   // An italic named as its upright, or named only by an upright word, could not be told from the upright.
-  if (name != null && (name.toLowerCase() === String(target.styleName ?? 'Regular').trim().toLowerCase() || /^(regular|roman|upright|normal)$/i.test(italicSuffix(target.styleName, name)))) {
+  if (name != null && name !== italicStyleName(target.styleName) && (name.toLowerCase() === String(target.styleName ?? 'Regular').trim().toLowerCase() || /^(regular|roman|upright|normal)$/i.test(italicSuffix(target.styleName, name)))) {
     throw new Error(`derive ${target.styleName}: the style name ${JSON.stringify(name)} names the upright, not its italic; give one such as "${italicStyleName(target.styleName)}"`);
   }
   const defaultStyle = italicStyleName(target.styleName);

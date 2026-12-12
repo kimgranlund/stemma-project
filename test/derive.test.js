@@ -558,3 +558,27 @@ test('derive: an italic named as its upright is refused, and a variable italic t
   const font = { ...base, settings: { ...(base.settings ?? {}), font: { ...(base.settings?.font ?? {}), derivedStyles: { 'master.Regular': { angle: 9, styleName: 'Bold Italic' } } } } };
   await assert.rejects(compileVariable(font, { tree, srcDir: 'src', italic: true }), /adds "Bold Italic" to every named instance, and "Bold" already names an upright style/);
 });
+
+test('derive: STAT names spaced weight names, links 400 only to a named 700, and gives a lone word to the axis it sits off the default on', async () => {
+  const { statValuesFromInstances } = await import('../src/export/variable.js');
+  const wght = [{ tag: 'wght', default: 400 }];
+  const one = (names) => statValuesFromInstances(wght, names.map(([upright, v]) => ({ upright, coords: [v] })));
+  const spaced = one([['Extra Light', 200], ['Light', 300], ['Regular', 400], ['Semi Bold', 600], ['Bold', 700], ['Extra Bold', 800], ['Bold Bold', 700]]);
+  assert.deepEqual(spaced.values.map((v) => [v.name, v.value, v.flags, v.linkedValue]), [
+    ['Extra Light', 200, 0, undefined], ['Light', 300, 0, undefined], ['Regular', 400, 2, 700], ['Semi Bold', 600, 0, undefined], ['Bold', 700, 0, undefined], ['Extra Bold', 800, 0, undefined],
+  ]);
+  const two = [{ tag: 'wght', default: 400 }, { tag: 'wdth', default: 100 }];
+  const noBold = statValuesFromInstances(two, [{ upright: 'Light', coords: [300, 100] }, { upright: 'Regular', coords: [400, 100] }, { upright: 'Display', coords: [700, 75] }]);
+  assert.ok(!noBold.values.some((v) => v.value === 700), 'Display names no weight');
+  assert.equal(noBold.values.find((v) => v.value === 400).linkedValue, undefined, 'so Regular links to nothing');
+  const opsz = statValuesFromInstances([{ tag: 'wght', default: 400 }, { tag: 'opsz', default: 12 }], [{ upright: 'Regular', coords: [400, 12] }, { upright: 'Bold', coords: [700, 12] }, { upright: 'Display', coords: [400, 72] }]);
+  assert.deepEqual(opsz.values.filter((v) => v.axisIndex === 1).map((v) => [v.name, v.value]), [['Regular', 12], ['Display', 72]]);
+});
+
+test('derive: an italic of a two-word upright adds only its own words; an upright already named italic keeps its default', async () => {
+  const { italicSuffix } = await import('../src/export/derive.js');
+  assert.equal(italicSuffix('Text Regular', 'Text Italic'), 'Italic');
+  assert.equal(italicSuffix('Light', 'Light Slanted'), 'Slanted');
+  const stored = normalizeDerived({ angle: 9 }, { styleName: 'Bold Italic' });
+  assert.equal(normalizeDerived(stored, { styleName: 'Bold Italic' }).styleName, 'Bold Italic', 'a stored default reads back');
+});

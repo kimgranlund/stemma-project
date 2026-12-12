@@ -434,29 +434,48 @@ const WIDTH_WORD = /^((super|ultra|extra|semi)?(condensed|expanded|extended)|com
  * @param {{ tag: string, default: number }[]} axes
  * @param {{ upright: string, coords: number[] }[]} instances
  */
-function statValuesFromInstances(axes, instances) {
+export function statValuesFromInstances(axes, instances) {
   const values = [], notes = [];
-  const words = instances.map((i) => String(i.upright ?? '').trim().split(/\s+/).filter(Boolean).map((w) => w.toLowerCase()));
-  const original = new Map(instances.flatMap((i) => String(i.upright ?? '').trim().split(/\s+/).filter(Boolean).map((w) => [w.toLowerCase(), w])));
+  const MODIFIER = /^(super|ultra|extra|semi|demi)$/i;
+  const original = new Map();
+  // A name's words, lowercased and each once; a modifier joins the word after it when together they name a
+  // weight or width ("Extra Light" is one word, ExtraLight, written as the name had it).
+  const wordsOf = (name) => {
+    const t = String(name ?? '').trim().split(/\s+/).filter(Boolean), out = [];
+    for (let k = 0; k < t.length; k++) {
+      const joined = k + 1 < t.length && MODIFIER.test(t[k]) ? t[k] + t[k + 1] : null;
+      const [key, shown] = joined && (WEIGHT_WORD.test(joined) || WIDTH_WORD.test(joined)) ? [joined.toLowerCase(), `${t[k]} ${t[++k]}`] : [t[k].toLowerCase(), t[k]];
+      if (!out.includes(key)) out.push(key);
+      if (!original.has(key)) original.set(key, shown);
+    }
+    return out;
+  };
+  const words = instances.map((i) => wordsOf(i.upright));
   // The axes on which every instance with the word sits at one value.
   const steady = (w) => axes.map((_, k) => new Set(instances.filter((_, j) => words[j].includes(w)).map((i) => i.coords[k])).size === 1);
   const owner = (w) => {
     const ks = steady(w).flatMap((ok, k) => (ok ? [k] : []));
     if (ks.length === 1) return ks[0];
     const tag = WEIGHT_WORD.test(w) ? 'wght' : WIDTH_WORD.test(w) ? 'wdth' : null;
-    return ks.find((k) => axes[k].tag === tag) ?? -1;
+    if (tag) return ks.find((k) => axes[k].tag === tag) ?? -1;
+    // Otherwise the one axis on which the word sits off the default ("Display" alone at opsz 72).
+    const off = ks.filter((k) => instances.find((_, j) => words[j].includes(w)).coords[k] !== axes[k].default);
+    return off.length === 1 ? off[0] : -1;
   };
   axes.forEach((a, k) => {
     // Every instance's value, and the default even with no instance there, so the elidable Regular is named.
     const at = [...new Set([a.default, ...instances.map((i) => i.coords[k])])].sort((x, y) => x - y);
+    const named = [];
     for (const v of at) {
       const group = words.filter((_, j) => instances[j].coords[k] === v);
       let name = (group[0] ?? []).filter((w) => group.every((g) => g.includes(w)) && owner(w) === k).map((w) => original.get(w)).join(' ');
       if (!name && v === a.default) name = a.tag === 'wdth' ? 'Normal' : 'Regular';
       if (!name) { notes.push(`STAT has no name for ${a.tag} ${v}: no word in the names of its instances belongs to that axis, so that value is left out.`); continue; }
-      const link = a.tag === 'wght' && v === 400 && at.includes(700) ? { linkedValue: 700 } : {};
-      values.push({ axisIndex: k, value: v, name, flags: ELIDABLE.has(name.toLowerCase()) ? 2 : 0, ...link });
+      named.push({ axisIndex: k, value: v, name, flags: ELIDABLE.has(name.toLowerCase()) ? 2 : 0 });
     }
+    // wght 400 links to 700 (bold) when both are named, as gftools writes.
+    const has700 = named.some((n) => n.value === 700);
+    for (const n of named) values.push(a.tag === 'wght' && n.value === 400 && has700 ? { ...n, linkedValue: 700 } : n);
   });
   return { values, notes };
 }
