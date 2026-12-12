@@ -216,13 +216,14 @@ export function createProjectStore(rootFS) {
       }
       if (format === 'variable') {
         const { font } = await loadProject(fs);
-        const r = await compileVariable(font, { tree, srcDir, omitSkipped: !!options.omitSkipped });
         const def = defaultMasterOf(font);
         // The variable italic, when the default master has a derived italic recipe (issue #85). It never
         // takes the upright down with it: a failure is a note, as a static font that is not built.
         let it = null, failed = [];
         try { it = await compileVariable(font, { tree, srcDir, omitSkipped: !!options.omitSkipped, italic: true }); }
         catch (err) { failed = [{ font: 'the variable italic', reason: err.message }]; }
+        // Built after the italic, so its STAT links to an italic only when one was built.
+        const r = await compileVariable(font, { tree, srcDir, omitSkipped: !!options.omitSkipped, linkItalic: !!it });
         // The upright last, so "the last build" (a bare sample compare) is the upright.
         const built = [
           ...(it ? [{ ...it.font, target: { kind: 'derived', id: `derived:${def.id}`, styleName: it.font.styleName } }] : []),
