@@ -480,6 +480,19 @@
       ]
     },
     {
+      "id": "addPathPoints",
+      "prefLabel": "continue path",
+      "definition": "Continue an open path from one of its end nodes with more points, drawn outward from that end; can close onto the other end. The path keeps its direction.",
+      "namespace": "path",
+      "effects": {
+        "structural": true,
+        "readOnly": false,
+        "destructive": false,
+        "idempotent": false
+      },
+      "masters": "all"
+    },
+    {
       "id": "deletePath",
       "prefLabel": "delete path",
       "definition": "Delete a whole path.",
@@ -513,6 +526,32 @@
         "operation:move-points",
         "operation:transform-points"
       ]
+    },
+    {
+      "id": "splitCorner",
+      "prefLabel": "split corner",
+      "definition": "Separate a concave join of two straight edges into a small crossover inside the ink, so each edge can move alone while the outline and its fill stay the same.",
+      "namespace": "path",
+      "effects": {
+        "structural": true,
+        "readOnly": false,
+        "destructive": false,
+        "idempotent": false
+      },
+      "masters": "all"
+    },
+    {
+      "id": "joinCorner",
+      "prefLabel": "join corner",
+      "definition": "Rejoin a crossover that splitCorner made: the corner moves to where the two straight edges now meet.",
+      "namespace": "path",
+      "effects": {
+        "structural": true,
+        "readOnly": false,
+        "destructive": true,
+        "idempotent": false
+      },
+      "masters": "all"
     },
     {
       "id": "attachTreatment",
