@@ -6,6 +6,7 @@ The selector language: where words meet geometry.
 
 | File | What it is |
 |---|---|
+| `module.json` |  |
 | `selector.js` | The selector language: where words meet geometry. |
 
 <!-- end of generated part -->

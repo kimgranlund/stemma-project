@@ -7,6 +7,7 @@ The vocabulary as runtime data: SKOS-style JSON schemes in `schemes/`, the term 
 | File | What it is |
 |---|---|
 | `index.js` | The vocabulary as runtime data. |
+| `module.json` |  |
 | `queue.js` | The unknown-word queue: words a designer used that Stemma's vocabulary does not know. |
 
 ### `schemes/`

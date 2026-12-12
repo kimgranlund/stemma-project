@@ -1,0 +1,12 @@
+{
+  "id": "diag",
+  "layer": "app",
+  "mayImport": [
+    "core"
+  ],
+  "runsIn": [
+    "page",
+    "node"
+  ],
+  "dom": true
+}

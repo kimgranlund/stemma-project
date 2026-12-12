@@ -7,6 +7,7 @@ Path booleans and curve fitting behind one interface, with a pure-JS backend in 
 | File | What it is |
 |---|---|
 | `index.js` | Path booleans and curve fitting behind one interface. |
+| `module.json` |  |
 
 ### `js/`
 

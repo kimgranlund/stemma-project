@@ -43,59 +43,98 @@ const folderOf = (file) => file.split('/')[1] && file.startsWith('src/') ? (file
 
 // ------------------------------------------------------------ A3, A4, A7, M3: layers
 
-// Which src folders each folder may import from. Imports point down the stack:
-// core, then ops (L0), measure (L1), treatments (L2), jobs and tools, the agent, the UI.
-// Slice 5 moves this table into a module.json per folder.
-export const MAY_IMPORT = {
-  core: [],
-  vocab: [],
-  pathops: ['core'],
-  formats: [], // file syntaxes (XML, plist, designspace, file names): no model, no I/O
-  ops: ['core', 'pathops', 'vocab', 'treatments'], // ops/index.js composes the registry, treatment ops included
-  measure: ['core', 'vocab'],
-  select: ['core', 'measure', 'vocab'],
-  treatments: ['core', 'measure', 'pathops', 'vocab'],
-  draw: ['core', 'measure', 'vocab'],
-  workers: ['core', 'measure', 'pathops', 'select', 'treatments', 'vocab'],
-  store: ['core', 'vocab', 'skills', 'export', 'formats'],
-  export: ['core', 'pathops', 'treatments', 'vocab', 'vendor', 'formats'],
-  tools: ['core', 'export'], // the model-facing tool list and the CLI command table
-  skills: ['core', 'ops', 'select', 'vocab', 'tools'],
-  diag: ['core'],
-  data: ['core', 'ops'],
-  agent: ['core', 'ops', 'measure', 'select', 'treatments', 'draw', 'workers', 'store', 'vocab', 'skills', 'pathops', 'diag', 'tools'],
-  canvas: ['core', 'ops', 'measure', 'treatments', 'pathops', 'vocab', 'vendor'],
-  ui: ['core', 'agent', 'store', 'diag', 'vocab', 'skills', 'tools', 'vendor'], // vendor: Solid, for panels
-  vendor: [],
-  '(root)': null, // app.js and preview.js wire everything together
+// Which src folders each folder may import from lives in that folder's
+// module.json (`mayImport`), with whether it may touch the DOM (`dom`) and
+// where it runs (`runsIn`: page, worker, node). Imports point down the stack:
+// core, then ops (L0), measure (L1), treatments (L2), jobs and tools, the
+// agent, the UI. app.js and preview.js, at the root, wire everything together.
+
+const MODULE_KEYS = { id: 'string', layer: 'string', mayImport: 'array', runsIn: 'array', dom: 'boolean', note: 'string' };
+const LAYERS = ['foundation', 'L0', 'L1', 'L2', 'L3', 'L4', 'io', 'app', 'ui', 'vendor'];
+const RUNS_IN = ['page', 'worker', 'node'];
+// The files a Web Worker starts from: everything they reach must run in a worker.
+const WORKER_ENTRIES = ['src/workers/worker.js', 'src/store/storeWorker.js'];
+
+/** { folder: manifest } for every folder under src/. A folder with no module.json maps to null. */
+export function readModules(root) {
+  const out = {};
+  for (const name of readdirSync(join(root, 'src'))) {
+    if (!statSync(join(root, 'src', name)).isDirectory()) continue;
+    let rec = null;
+    try { rec = JSON.parse(readFileSync(join(root, 'src', name, 'module.json'), 'utf8')); } catch (err) { if (err.code !== 'ENOENT') rec = { error: err.message }; }
+    out[name] = rec;
+  }
+  return out;
+}
+
+/** R3: every src folder has a well-formed module.json, and its mayImport names real folders. */
+const modules = {
+  name: 'modules',
+  criteria: 'R3',
+  input: (root) => readModules(root),
+  scan(mods) {
+    const out = [];
+    for (const [name, rec] of Object.entries(mods)) {
+      const at = `src/${name}/module.json`;
+      if (!rec) { out.push({ key: `missing ${name}`, message: `${at} is missing: every folder in src/ says what it may import, where it runs and whether it touches the DOM` }); continue; }
+      if (rec.error) { out.push({ key: `json ${name}`, message: `${at} is not JSON: ${rec.error}` }); continue; }
+      for (const [k, type] of Object.entries(MODULE_KEYS)) {
+        const ok = type === 'array' ? Array.isArray(rec[k]) : typeof rec[k] === type;
+        if (!ok && !(k === 'note' && rec[k] === undefined)) out.push({ key: `${name}.${k}`, message: `${at}: ${k} must be a${type === 'array' ? 'n array' : ` ${type}`}` });
+      }
+      for (const k of Object.keys(rec)) if (!MODULE_KEYS[k]) out.push({ key: `${name}.${k}`, message: `${at}: unknown key ${k} (keys: ${Object.keys(MODULE_KEYS).join(', ')})` });
+      if (rec.id !== name) out.push({ key: `${name}.id`, message: `${at}: id is ${rec.id}; it must be the folder name, ${name}` });
+      if (typeof rec.layer === 'string' && !LAYERS.includes(rec.layer)) out.push({ key: `${name}.layer`, message: `${at}: layer ${rec.layer} is not one of ${LAYERS.join(', ')}` });
+      for (const r of Array.isArray(rec.runsIn) ? rec.runsIn : []) if (!RUNS_IN.includes(r)) out.push({ key: `${name}.runsIn`, message: `${at}: runsIn ${r} is not one of ${RUNS_IN.join(', ')}` });
+      for (const m of Array.isArray(rec.mayImport) ? rec.mayImport : []) if (!(m in mods)) out.push({ key: `${name}.mayImport.${m}`, message: `${at}: mayImport names ${m}, which is not a folder in src/` });
+      if (rec.dom && rec.runsIn?.includes('worker')) out.push({ key: `${name}.dom`, message: `${at}: a folder that runs in a worker cannot touch the DOM` });
+    }
+    return out;
+  },
+  bad: { core: { id: 'core', layer: 'L9', mayImport: ['nowhere'], runsIn: ['page'], dom: false, extra: 1 }, ops: null },
 };
 
 const layers = {
   name: 'layers',
-  criteria: 'A3 A4 A7 M3',
-  input: (root) => readSources(root, ['src']),
-  scan(files) {
+  criteria: 'A3 A4 A7 M3 W3',
+  input: (root) => ({ files: readSources(root, ['src']), modules: readModules(root) }),
+  scan({ files, modules: mods }) {
     const out = [];
     const edges = new Map();
+    const byFile = new Map(files.map((f) => [f.file, f]));
+    const deps = new Map();
     for (const { file, text } of files) {
       const from = folderOf(file);
+      const mine = [];
       for (const spec of importsOf(text)) {
         if (!spec.startsWith('.')) continue;
         const target = posix.normalize(posix.join(posix.dirname(file), spec));
+        mine.push(target);
         const to = folderOf(target);
         if (!to || to === from) continue;
         const key = `${from} -> ${to}`;
         if (!edges.has(key)) edges.set(key, file);
-        const allowed = MAY_IMPORT[from];
-        if (allowed && !allowed.includes(to)) out.push({ key, message: `${file} imports ${spec}: ${from}/ may import only ${allowed.join(', ') || 'nothing in src'}` });
+        const allowed = from === '(root)' ? null : mods[from]?.mayImport;
+        if (allowed && !allowed.includes(to)) out.push({ key, message: `${file} imports ${spec}: ${from}/ may import only ${allowed.join(', ') || 'nothing in src'} (src/${from}/module.json)` });
       }
-      if (/\b(document|window)\./.test(text) && !['ui', 'canvas', '(root)', 'agent', 'diag'].includes(from)) {
-        out.push({ key: `dom in ${file}`, message: `${file} touches the DOM outside ui/, canvas/ and the app` });
+      deps.set(file, mine);
+      if (/\b(document|window)\./.test(text) && from !== '(root)' && !mods[from]?.dom) {
+        out.push({ key: `dom in ${file}`, message: `${file} touches the DOM, but src/${from}/module.json says dom: false` });
       }
+    }
+    // W3: what a worker loads must say it runs in a worker.
+    const seen = new Set();
+    const visit = (f) => { if (seen.has(f) || !byFile.has(f)) return; seen.add(f); for (const d of deps.get(f) ?? []) visit(d); };
+    for (const e of WORKER_ENTRIES) visit(e);
+    for (const folder of new Set([...seen].map(folderOf))) {
+      if (folder && folder !== '(root)' && mods[folder] && !mods[folder].runsIn?.includes('worker')) out.push({ key: `worker loads ${folder}`, message: `a Web Worker loads src/${folder}/, but its module.json runsIn does not list worker` });
     }
     return dedupe(out);
   },
-  bad: [{ file: 'src/core/x.js', text: "import { a } from '../ops/util.js';\n" }],
+  bad: {
+    files: [{ file: 'src/core/x.js', text: "import { a } from '../ops/util.js';\ndocument.body;\n" }, { file: 'src/workers/worker.js', text: "import '../ui/y.js';\n" }, { file: 'src/ui/y.js', text: '' }],
+    modules: { core: { mayImport: [], dom: false, runsIn: ['page'] }, ops: { mayImport: [] }, workers: { mayImport: ['core'], runsIn: ['worker'] }, ui: { mayImport: [], runsIn: ['page'], dom: true } },
+  },
 };
 
 // ------------------------------------------------------------ N2, N3, S1, S2: ops
@@ -341,5 +380,5 @@ function dedupe(list) {
   return list.filter((v) => { const k = `${v.key}|${v.message}`; if (seen.has(k)) return false; seen.add(k); return true; });
 }
 
-export const CHECKS = [layers, opNames, argNames, opEffects, opPairs, cliParity, uniqueExports, duplicates,
+export const CHECKS = [layers, modules, opNames, argNames, opEffects, opPairs, cliParity, uniqueExports, duplicates,
   unusedExports, deps, silentCatch, noIndexAddress, noDirectGeometry, glossary];

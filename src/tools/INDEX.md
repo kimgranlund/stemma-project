@@ -8,5 +8,6 @@ The tool surface every caller shares: the tool list the model sees (`modelTools.
 |---|---|
 | `commands.js` | The CLI's command names, in one list, spelled as the model tools are (the CLI reads them in any case). |
 | `modelTools.js` | The model's tool list, built from the session's tools and the operation registry, and the dispatcher that runs a model tool call against a session. |
+| `module.json` |  |
 
 <!-- end of generated part -->

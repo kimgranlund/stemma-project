@@ -13,6 +13,7 @@ The session and everything that talks to the model: the session tools, the CLI a
 | `cli.js` | The CLI: the chat box with a prefix, parsed by the same registry the agent uses. |
 | `editTools.js` | The session's tools that change the font: edit, apply, draw, script, commit, history, recipes, spacing and tune. |
 | `markdown.js` | A small, safe reader for the Markdown the model writes in chat replies: **bold**, __bold__, `code` and *italic*. |
+| `module.json` |  |
 | `projectTools.js` | The session's project and skill tools: project, derive, skill and writeSkill. |
 | `questionTools.js` | The session's question tools: ask and answer. |
 | `readTools.js` | The session's read-only and view tools: context, find, inspect, measure, metrics, anatomy, render, check, describe, cuts, interpolate, kerning, sample and landmarks. |

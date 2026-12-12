@@ -10,6 +10,7 @@ The SVG editing surface: viewport, rendering, hit testing, the Select tool and t
 | `hittest.js` | Hit testing in model space. |
 | `keyed.js` | A keyed element pool for one SVG group. |
 | `measureTool.js` | The Measure tool (L): a slice across the ink at the pointer, horizontal by default and vertical with Option held. |
+| `module.json` |  |
 | `overlay.js` | Tool overlays: what a tool draws over the glyph while it works (the Pen's draft, the Measure tool's slice). |
 | `penDraft.js` | The Pen's draft: the path being drawn, in font units, before it exists. |
 | `penTool.js` | The Pen tool (P). |

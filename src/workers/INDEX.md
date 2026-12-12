@@ -7,6 +7,7 @@ Web Workers for font-wide work. Layers travel as transferable typed arrays; work
 | File | What it is |
 |---|---|
 | `jobs.js` | Font-wide jobs split by glyph across the worker pool. |
+| `module.json` |  |
 | `pool.js` | A small pool of module Web Workers. |
 | `snapshot.js` | Snapshots: how layers travel to workers. |
 | `tasks.js` | Worker task handlers. |

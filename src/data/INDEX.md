@@ -6,6 +6,7 @@ Fixtures the app and tests start from.
 
 | File | What it is |
 |---|---|
+| `module.json` |  |
 | `sampleFont.js` | A small two-master test font: n, o and v in Light and Bold. |
 
 <!-- end of generated part -->

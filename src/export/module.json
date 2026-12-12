@@ -1,0 +1,18 @@
+{
+  "id": "export",
+  "layer": "io",
+  "mayImport": [
+    "core",
+    "pathops",
+    "treatments",
+    "vocab",
+    "vendor",
+    "formats"
+  ],
+  "runsIn": [
+    "page",
+    "worker",
+    "node"
+  ],
+  "dom": false
+}

@@ -1,0 +1,14 @@
+{
+  "id": "draw",
+  "layer": "L3",
+  "mayImport": [
+    "core",
+    "measure",
+    "vocab"
+  ],
+  "runsIn": [
+    "page",
+    "node"
+  ],
+  "dom": false
+}
