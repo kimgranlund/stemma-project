@@ -1,12 +1,13 @@
 // path namespace: openPathAtNode, connectEnds, closePath, setStartNode, reversePath,
-// correctDirection, addExtremes, tidyPaths, addPath, deletePath, transformPoints
+// correctDirection, addExtremes, tidyPaths, addPath, addPathPoints, deletePath,
+// transformPoints, splitCorner, joinCorner
 
 import { S } from '../core/schema.js';
 import {
   findPoint, findPath, segmentsOf, segmentCubic, segmentById, segIdFor, pathRoles, pathDirection,
-  makePath, newId, normalizeStart,
+  makePath, newId, normalizeStart, segmentsAtNode, pathCubics,
 } from '../core/model.js';
-import { dist, sub, signedTurn, cubicExtrema, reversedPoints } from '../core/geometry.js';
+import { dist, sub, add, scale, norm, cross, signedTurn, cubicAt, cubicExtrema, reversedPoints, lineIntersection, windingNumber } from '../core/geometry.js';
 import { mustPoint, replaceBetween, splitSegmentAt } from './util.js';
 import { pointsFor } from './shape.js';
 
@@ -301,6 +302,149 @@ export function register(registry) {
       }
     },
   });
+
+  registry.define({
+    name: 'addPathPoints',
+    inverse: 'deleteNodes',
+    namespace: 'path',
+    summary: 'Continue an open path from one of its end nodes (the Pen resuming a path). points are [x, y, type] as in addPath, drawn outward from that end, and never repeat an existing node. closed: true then runs on to the other end node and closes the path, with a line, or a curve when points end on two handles. The path keeps its direction.',
+    args: {
+      type: 'object',
+      properties: {
+        id: S.id,
+        points: { type: 'array', items: { type: 'array' } },
+        closed: S.bool,
+      },
+      required: ['id', 'points'],
+      additionalProperties: false,
+    },
+    effects: { structural: true },
+    masters: 'all',
+    strictMasters: true,
+    example: { id: 'n9', points: [[300, 100, 'o'], [300, 200, 'o'], [200, 300, 'smooth']] },
+    run(layer, { id, points, closed = false }, ctx) {
+      const { path, index, point } = mustPoint(layer, id, ctx);
+      const P = path.points;
+      if (path.closed) ctx.fail(`${path.id} is closed; open it first with openPathAtNode, or draw a new path with addPath`);
+      if (point.kind !== 'node' || (index !== 0 && index !== P.length - 1)) ctx.fail(`${id} is not an end node of ${path.id}; its ends are ${P[0].id} and ${P[P.length - 1].id}`);
+      const pts = pointsFor(points, layer, ctx.env, ctx);
+      checkPointRun(pts, closed, ctx);
+      const nodes = P.filter((q) => q.kind === 'node').length + pts.filter((q) => q[2] !== 'o').length;
+      if (!closed && !pts.length) ctx.fail('no points to add');
+      const curved = pts.some((q) => q[2] === 'o') || P.some((q) => q.kind === 'handle');
+      if (closed && (nodes < 2 || (nodes < 3 && !curved))) ctx.fail(`a closed path needs three nodes, or two with a curve; ${path.id} would have ${nodes}`);
+      const added = pts.map(([x, y, t = 'corner']) => (t === 'o'
+        ? { id: newId(layer, 'h'), x, y, kind: 'handle' }
+        : { id: newId(layer, 'n'), x, y, kind: 'node', nodeType: t }));
+      if (index === 0 && P.length > 1) path.points = reversedPoints(added, false).concat(P);
+      else path.points = P.concat(added);
+      if (closed) { path.closed = true; normalizeStart(path); }
+      return { created: added.map((q) => q.id) };
+    },
+  });
+
+  registry.define({
+    name: 'splitCorner',
+    inverse: 'joinCorner',
+    namespace: 'path',
+    summary: 'Separate a concave join of two straight edges inside a closed path into a small crossover: both edges run on past the corner by distance units and a short line inside the ink connects them, so each edge can move alone while the outline and its fill stay the same. joinCorner puts the corner back where the two edges now meet.',
+    args: {
+      type: 'object',
+      properties: { id: S.id, distance: { type: 'number', exclusiveMinimum: 0, description: 'How far each edge runs on past the corner, in font units' } },
+      required: ['id', 'distance'],
+      additionalProperties: false,
+    },
+    effects: { structural: true },
+    masters: 'all',
+    strictMasters: true,
+    example: { id: 'n7', distance: 20 },
+    run(layer, { id, distance }, ctx) {
+      const { path, index, point } = mustPoint(layer, id, ctx);
+      if (!path.closed) ctx.fail(`${path.id} is open; splitCorner keeps a closed contour closed, so it needs one`);
+      if (point.kind !== 'node') ctx.fail(`${id} is a handle; name the corner node`);
+      const { incoming, outgoing } = segmentsAtNode(path, index);
+      if (incoming?.type !== 'line' || outgoing?.type !== 'line') ctx.fail(`${id} is not a join of two straight edges; curved joins are not supported yet`);
+      const P = path.points;
+      const prev = P[incoming.start], next = P[outgoing.end];
+      const uIn = norm(sub(point, prev)), uOut = norm(sub(next, point));
+      const turn = cross(uIn, uOut);
+      if (Math.abs(turn) < 1e-3) ctx.fail(`the edges at ${id} are parallel; there is no corner to separate`);
+      if (distance >= dist(prev, point) || distance >= dist(point, next)) ctx.fail(`distance ${distance} is as long as an edge at ${id} (${Math.round(dist(prev, point))} and ${Math.round(dist(point, next))} units); give a shorter distance`);
+      const a = add(point, scale(uIn, distance)), b = sub(point, scale(uOut, distance));
+      // Inside corner: the small triangle the edges run on into is ink. Winding decides, so outers, counters and misdirected paths all read right.
+      const centroid = scale(add(add(point, a), b), 1 / 3);
+      if (windingNumber(layer.paths.filter((q) => q.closed).flatMap(pathCubics), centroid) === 0) ctx.fail(`${id} is not an inside (concave) corner of the ink; splitCorner only cuts inside the ink`);
+      // The crossover's three new edges (corner to a, a to b, b to corner) must cross no other edge.
+      const chords = [];
+      for (const q of layer.paths) for (const seg of segmentsOf(q)) {
+        if (q === path && (seg === incoming || seg === outgoing)) continue;
+        const c = /** @type {any} */ (segmentCubic(q, seg));
+        const n = seg.type === 'line' ? 1 : 16;
+        for (let k = 0; k < n; k++) chords.push([k === 0 ? c[0] : cubicAt(c, k / n), k === n - 1 ? c[3] : cubicAt(c, (k + 1) / n), q.id]);
+      }
+      for (const [u, v] of [[point, a], [a, b], [b, point]]) {
+        for (const [p0, p1, pid] of chords) {
+          const hit = lineIntersection(u, sub(v, u), p0, sub(p1, p0));
+          if (hit && hit.s > 1e-6 && hit.s < 1 - 1e-6 && hit.u >= 0 && hit.u <= 1) ctx.fail(`the crossover at ${id} would cross ${pid}; give a shorter distance`);
+        }
+      }
+      // The fill must not change: the little triangle stays inked after the split.
+      const before = layer.paths.filter((q) => q.closed).flatMap(pathCubics);
+      const c = centroid;
+      point.x = a.x; point.y = a.y; point.nodeType = 'corner';
+      const twin = { id: newId(layer, 'n'), x: b.x, y: b.y, kind: 'node', nodeType: 'corner' };
+      P.splice(index + 1, 0, twin);
+      const after = layer.paths.filter((q) => q.closed).flatMap(pathCubics);
+      if (windingNumber(before, c) === 0 || windingNumber(after, c) === 0) ctx.fail(`${id} is not an inside (concave) corner of the ink; splitCorner only cuts inside the ink`);
+      return { created: [twin.id], crossover: [id, twin.id] };
+    },
+  });
+
+  registry.define({
+    name: 'joinCorner',
+    namespace: 'path',
+    summary: 'Undo a splitCorner crossover: ids are its two nodes (the corner and the node after it). The corner moves to where the two straight edges now meet and the second node goes, so an edge moved after the split keeps its new line. Only a crossover joins: both edges must already run past the point where they meet.',
+    args: { type: 'object', properties: { ids: { ...S.ids, minItems: 2, maxItems: 2 } }, required: ['ids'], additionalProperties: false },
+    effects: { structural: true, destructive: true },
+    masters: 'all',
+    strictMasters: true,
+    example: { ids: ['n7', 'n31'] },
+    run(layer, { ids: [aId, bId] }, ctx) {
+      const A = mustPoint(layer, aId, ctx), B = mustPoint(layer, bId, ctx);
+      if (A.path !== B.path) ctx.fail(`${aId} and ${bId} are on different paths`);
+      const path = A.path;
+      const segs = segmentsOf(path);
+      const mid = segs.find((s) => s.start === A.index && s.end === B.index);
+      if (!mid || mid.type !== 'line') ctx.fail(`${bId} must follow ${aId} on a straight line, as splitCorner leaves them`);
+      const inSeg = segs.find((s) => s.end === A.index), outSeg = segs.find((s) => s.start === B.index);
+      if (inSeg?.type !== 'line' || outSeg?.type !== 'line') ctx.fail(`the edges into ${aId} and out of ${bId} must be straight`);
+      const P = path.points;
+      const p = P[inSeg.start], q = P[outSeg.end];
+      const hit = lineIntersection(p, sub(A.point, p), q, sub(B.point, q));
+      if (!hit) ctx.fail(`the edges into ${aId} and out of ${bId} are parallel; they never meet`);
+      // A crossover: the edges meet inside both of them. Anything else would delete a real edge.
+      if (!(hit.s > 0 && hit.s < 1 && hit.u > 0 && hit.u < 1)) ctx.fail(`${aId} and ${bId} are not a crossover (the edges do not cross before their ends); joinCorner only rejoins what splitCorner separated`);
+      A.point.x = hit.point.x; A.point.y = hit.point.y;
+      path.points = P.filter((x) => x !== B.point);
+      normalizeStart(path);
+      return { removed: [bId], moved: [aId] };
+    },
+  });
+}
+
+/**
+ * A run of [x, y, type] points: handles come in pairs between nodes. Only a run
+ * that closes onto an existing node may end on its pair of handles.
+ */
+function checkPointRun(pts, closed, ctx) {
+  let h = 0;
+  for (const [, , t] of pts) {
+    if (t === 'o') { h++; if (h > 2) ctx.fail('more than two handles in a row; a cubic segment has two'); continue; }
+    if (h === 1) ctx.fail('a lone handle; a cubic segment has two handles, a line none');
+    h = 0;
+  }
+  if (h === 1) ctx.fail('a lone handle at the end; a cubic segment has two handles, a line none');
+  if (h === 2 && !closed) ctx.fail('the points end on handles; end on a node, or close the path (closed: true) to curve onto the other end');
 }
 
 export { findPoint };

@@ -6,10 +6,12 @@ import { registry } from '../ops/index.js';
 import { runStepsOnGlyph } from '../core/compose.js';
 import { masterById } from '../core/model.js';
 import { SCENES, sceneById } from '../core/scenes.js';
+import { glyphIdOf } from '../core/ids.js';
+import { kerningGaps } from '../core/kerning.js';
 
 /** shared: the session's state and helpers, built by createSession in session.js. */
 export function canvasSide(shared) {
-  const { s, emit, currentGlyph, finish, replaceGlyph, summarizeWarnings, pruneSelection } = shared;
+  const { s, emit, currentGlyph, finish, replaceGlyph, summarizeWarnings, pruneSelection, proofRuns, proofGapNow: currentGap } = shared;
 
   return {
     /** Show a transient glyph during a drag; nothing reaches history. */
@@ -48,7 +50,33 @@ export function canvasSide(shared) {
     /** The composer's selection chip: false leaves the selection out of the chat until it changes. */
     setSelectionInChat(on) { s.selectionInChat = !!on; emit('chat-context'); },
     /** The edit view's text line (glyph names); null goes back to the glyph in view and its neighbours. */
-    setLine(names) { s.line = Array.isArray(names) && names.length ? [...names] : null; emit('glyph'); },
+    /**
+     * The edit view's text line: glyph names, and the text that spelled them when one did (its
+     * spaces and missing characters break pairs). The occurrence goes back to the glyph's first.
+     * @param {string[] | null} names
+     * @param {{ text?: string | null }} [opts]
+     */
+    setLine(names, { text = null } = {}) {
+      s.line = Array.isArray(names) && names.length ? [...names] : null;
+      s.lineText = s.line && typeof text === 'string' ? text : null;
+      s.occurrence = null;
+      emit('glyph');
+    },
+    /**
+     * Edit one occurrence in the line (issue #63): index counts from 0 over the glyphs in view,
+     * so the second V of "AVAV" (index 3) stays apart from the first (index 1). A view change:
+     * no op, no undo step. Another occurrence of the same glyph keeps the selection, because the
+     * points are the same points.
+     * @param {number} index
+     */
+    setOccurrence(index) {
+      const names = shared.glyphsInView();
+      if (!Number.isInteger(index) || !names[index]) throw new Error(`No occurrence ${index}: the line has ${names.length} glyphs (${names.join(' ')}), counted from 0.`);
+      if (names[index] !== s.glyph) { s.glyph = names[index]; s.selection.clear(); s.highlight = null; }
+      s.occurrence = { index, glyphId: glyphIdOf(s.font, s.glyph) };
+      emit('glyph');
+      return index;
+    },
     /**
      * The scene of the focused half (src/core/scenes.js): letter, line, masters, proof, grid or table.
      * The split half shows only proof, grid or table; the editing scenes stay in the main half.
@@ -82,11 +110,59 @@ export function canvasSide(shared) {
       return h;
     },
     /** The Proof scene's text; empty or null goes back to the glyphs in view. */
-    setProofText(text) { s.proofText = typeof text === 'string' && text.length ? text : null; emit('scene'); },
-    setGlyph(name) { if (s.font.glyphs[name]) { s.glyph = name; s.selection.clear(); s.highlight = null; s.cutPick = null; emit('glyph'); } },
+    setProofText(text) {
+      const next = typeof text === 'string' && text.length ? text : null;
+      if (next !== s.proofText) s.proofGap = null; // a gap is an index into the text, so a new text drops it
+      s.proofText = next;
+      emit('scene');
+    },
+    /**
+     * Pick the gap between two letters of the Proof text (#72): index i is the gap after the
+     * text's i-th run, counted from 0 (a character, a space, or one /name), and both sides must
+     * be glyphs. null clears it. The gap is kept by glyph ids and dropped when the text no longer
+     * has that pair there. Returns { index, pair } with the pair's names, or null.
+     */
+    setProofGap(index) {
+      if (index == null) { if (s.proofGap) { s.proofGap = null; emit('scene'); } return null; }
+      const runs = proofRuns();
+      const gaps = kerningGaps(runs);
+      if (!gaps.includes(index)) throw new Error(`No gap ${index} between two letters in the proof text. ${gapList(runs, gaps)}`);
+      s.proofGap = { index, ids: [glyphIdOf(s.font, runs[index].glyph), glyphIdOf(s.font, runs[index + 1].glyph)] };
+      emit('scene');
+      return currentGap();
+    },
+    /** The picked gap as it stands now, { index, pair } with current names, or null. */
+    proofGap: currentGap,
+    /**
+     * The active occurrence of the sample showing in Proof (#86): { sample, index, text }, index
+     * into the text's characters (null when the sample has no active letter yet), or null. The files service sets it on recall, step and cancel; it
+     * shows only while the proof text is the sample's text.
+     */
+    setProofOccurrence(occ) {
+      const next = occ ? { sample: String(occ.sample), index: occ.index == null ? null : Number(occ.index), text: String(occ.text) } : null;
+      if (JSON.stringify(next) !== JSON.stringify(s.proofOccurrence)) { s.proofOccurrence = next; emit('scene'); }
+      return next;
+    },
+    /** Kerning in the Proof scene on or off. Off is a view switch: the kerning data stays as it is. */
+    setProofKerning(on) { if (s.proofKerning !== !!on) { s.proofKerning = !!on; emit('scene'); } return s.proofKerning; },
+    /** The project's features.fea files, one { ufo, path, definesCalt } per master's UFO that has one; null when none was read. */
+    setFeatureCode(files) { s.featureCode = files ? [files].flat().map((f) => ({ ufo: f.ufo ?? null, path: f.path, definesCalt: !!f.definesCalt })) : null; emit('scene'); },
+    /** Turn a feature the Proof simulates on or off (calt only, for now). The font is not changed. */
+    setProofFeature(tag, on) {
+      if (tag !== 'calt') throw new Error(`scene features: the proof simulates calt only, not ${tag}`);
+      if (s.proofFeatures[tag] !== !!on) { s.proofFeatures = { ...s.proofFeatures, [tag]: !!on }; emit('scene'); }
+      return s.proofFeatures;
+    },
+    setGlyph(name) { if (s.font.glyphs[name]) { s.glyph = name; s.occurrence = null; s.selection.clear(); s.highlight = null; s.cutPick = null; emit('glyph'); } },
     setMaster(id) { if (masterById(s.font, id)) { s.master = masterById(s.font, id).id; s.selection.clear(); emit('master'); } },
     clearHighlight() { s.highlight = null; s.lastFind = null; emit('highlight'); },
     /** The opt-in "move in all masters" mode for gestures. */
     setAllMasters(on) { s.allMasters = !!on; emit('mode'); },
   };
+}
+
+/** The gaps a person can pick, for an error message: "Gaps: 0 (T o), 2 (o n)" or "No gaps". */
+function gapList(runs, gaps) {
+  if (!gaps.length) return 'The text has no two letters side by side.';
+  return `Gaps: ${gaps.slice(0, 40).map((i) => `${i} (${runs[i].glyph} ${runs[i + 1].glyph})`).join(', ')}${gaps.length > 40 ? ', …' : ''}`;
 }

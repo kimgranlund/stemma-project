@@ -1,0 +1,121 @@
+#!/usr/bin/env node
+// Masters pane smoke test (docs/design/masters-and-axes.md).
+// Needs Playwright with Chromium (not a dependency of this repo). Start the
+// server first, replaying so no key is needed: npm start -- --replay gateway/replay
+//   node scripts/masters-smoke.cjs [url]
+// In the light and the dark theme it opens the Masters pane from the rail and
+// checks: a click on a master puts it in view and keeps its row (rows update in
+// place); a value typed in "Add a master" survives a master switch; a master
+// without a location is refused in the pane with nothing changed, then added
+// with one; a rename keeps the Edit form open and Undo takes it back; Delete is
+// off on the default master; an instance is added and deleted, and while it
+// exists the scrubber's slider redraws the preview, an instance button jumps to
+// it and Compare draws a row; there are no page
+// errors; and all visible text in the pane keeps 4.5:1 contrast.
+
+const { chromium } = require('playwright');
+const { contrastReport } = require('./smoke-contrast.cjs');
+
+const url = process.argv[2] ?? 'http://localhost:5173/';
+let failed = 0;
+const fail = (msg) => { failed++; console.error(`FAIL ${msg}`); };
+const ok = (msg) => console.log(`ok ${msg}`);
+
+async function run(browser, scheme) {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, colorScheme: scheme });
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  await page.goto(url);
+  await page.waitForSelector('[data-rail="masters"]');
+  await page.click('[data-rail="masters"]');
+  const P = '[data-pane="masters"]';
+  await page.waitForSelector(`${P} [data-master-row]`);
+  const status = () => page.locator(`${P} [role=status]`).textContent();
+  const rows = () => page.locator(`${P} [data-master-row]`).count();
+  const ids = await page.locator(`${P} [data-master]`).evaluateAll((els) => els.map((e) => e.dataset.master));
+  if (ids.length < 2) return fail(`${scheme}: the sample font should have two masters, saw ${ids.length}`);
+  const [first, second] = ids;
+  const row = `${P} [data-master-row="${second}"]`;
+
+  await page.evaluate((sel) => { window.__row = document.querySelector(sel); }, row);
+  await page.click(`${row} [data-master]`);
+  await page.waitForTimeout(100);
+  const pressed = await page.getAttribute(`${row} [data-master]`, 'aria-pressed');
+  const same = await page.evaluate((sel) => window.__row === document.querySelector(sel), row);
+  if (pressed !== 'true' || !same) fail(`${scheme}: a master click should put it in view (${pressed}) and keep its row (${same})`); else ok(`${scheme}: a master click puts it in view and keeps its row`);
+
+  await page.locator(`${P} summary`, { hasText: 'Add a master' }).click();
+  const before = await rows();
+  await page.click(`${P} button:has-text("Add master")`);
+  await page.waitForTimeout(100);
+  if (await rows() !== before || !/location/.test(await status())) fail(`${scheme}: a master with no location should be refused in the pane`); else ok(`${scheme}: a master with no location is refused`);
+  const loc = page.locator(`${P} input[name^="loc-"]`).last();
+  await loc.fill('900');
+  await page.click(`${P} [data-master="${first}"]`);
+  await page.waitForTimeout(100);
+  if (await loc.inputValue() !== '900') fail(`${scheme}: a typed location was lost when the master in view changed`); else ok(`${scheme}: typed values survive a master switch`);
+  await page.click(`${P} button:has-text("Add master")`);
+  await page.waitForTimeout(150);
+  if (await rows() !== before + 1) fail(`${scheme}: Add master did not add a row: ${await status()}`); else ok(`${scheme}: Add master adds one`);
+  await page.keyboard.press('Control+z');
+  await page.waitForTimeout(150);
+  if (await rows() !== before) fail(`${scheme}: Undo did not take the new master back`);
+
+  await page.locator(`${row} summary`).click();
+  await page.fill(`${row} input[name="name"]`, 'Smoke');
+  await page.click(`${row} button[type=submit]`);
+  await page.waitForTimeout(150);
+  const name = await page.textContent(`${row} [data-master]`);
+  const open = await page.locator(`${row} details`).evaluate((d) => d.open);
+  if (name !== 'Smoke' || !open) fail(`${scheme}: rename gave "${name}", Edit form open ${open}`); else ok(`${scheme}: rename updates the row in place`);
+  await page.keyboard.press('Control+z');
+  await page.waitForTimeout(150);
+  if ((await page.textContent(`${row} [data-master]`)) === 'Smoke') fail(`${scheme}: Undo did not take the rename back`);
+
+  const del = page.locator(`${P} [data-master-row]`).filter({ has: page.locator('span.muted', { hasText: 'default' }) }).locator('button[aria-label^="Delete master"]');
+  if (!(await del.isDisabled())) fail(`${scheme}: Delete should be off on the default master`); else ok(`${scheme}: Delete is off on the default master`);
+
+  await page.locator(`${P} summary`, { hasText: 'Add an instance' }).click();
+  await page.fill(`${P} input[name="styleName"]`, 'Smoke');
+  await page.click(`${P} button:has-text("Add instance")`);
+  await page.waitForTimeout(150);
+  const inst = page.locator(`${P} [data-instance-row]`);
+  if (await inst.count() !== 1) fail(`${scheme}: Add instance gave ${await inst.count()} rows: ${await status()}`);
+
+  const S = `${P} section.scrub`;
+  const cap = () => page.locator(`${S} [data-scrub-preview] figcaption`).textContent();
+  const shape = () => page.locator(`${S} [data-scrub-preview] path`).getAttribute('d');
+  await page.waitForFunction((sel) => document.querySelector(sel)?.getAttribute('d'), `${S} [data-scrub-preview] path`, { timeout: 3000 }).catch(() => {});
+  const d0 = await shape();
+  const slider = page.locator(`${S} input[type=range]`).first();
+  await slider.focus();
+  for (let i = 0; i < 20; i++) await page.keyboard.press('ArrowRight');
+  await page.waitForTimeout(300);
+  const d1 = await shape();
+  if (!d0 || !d1 || d0 === d1) fail(`${scheme}: moving the scrub slider should redraw the preview (${!!d0}, ${!!d1}): ${await cap()}`); else ok(`${scheme}: the scrub slider redraws the preview`);
+  const jump = page.locator(`${S} [data-scrub-instance]`).first();
+  if (await jump.count()) {
+    await jump.click();
+    await page.waitForTimeout(300);
+    if (!/\d/.test(await cap() ?? '')) fail(`${scheme}: an instance button should label the place: ${await cap()}`); else ok(`${scheme}: an instance button jumps the scrubber`);
+  } else fail(`${scheme}: the scrubber shows no instance buttons`);
+  await page.click(`${S} button:has-text("Compare the instances")`);
+  await page.waitForTimeout(300);
+  if (!(await page.locator(`${S} [data-scrub-compare] svg`).count())) fail(`${scheme}: Compare the instances drew nothing`); else ok(`${scheme}: Compare the instances draws a row`);
+  await inst.first().locator('button[aria-label^="Delete instance"]').click();
+  await page.waitForTimeout(150);
+  if (await inst.count() !== 0) fail(`${scheme}: Delete instance left a row`); else ok(`${scheme}: an instance is added and deleted`);
+
+  const low = (await page.evaluate(contrastReport)).filter((r) => r.ratio < 4.5);
+  if (low.length) fail(`${scheme}: text under 4.5:1: ${low.map((r) => `${r.sel} "${r.text}" ${r.ratio}:1`).join('; ')}`); else ok(`${scheme}: contrast`);
+  if (errors.length) fail(`${scheme}: page errors: ${errors.join(' | ')}`);
+  await page.close();
+}
+
+(async () => {
+  const browser = await chromium.launch();
+  try { for (const scheme of ['light', 'dark']) await run(browser, scheme); } finally { await browser.close(); }
+  if (failed) { console.error(`${failed} failure(s)`); process.exit(1); }
+  console.log('masters smoke passed');
+})();

@@ -12,6 +12,7 @@
 //   accept            reject            accept $p2 --glyphs n,o
 //   masters all       masters current   (gestures move every master, or only the current one)
 //   metrics o,n --master Bold      (advance width, sidebearings and bounds of any glyph)
+//   gap 3     gap off     gap kerning off      (Proof: pick the gap after run 3, from 0, and explain its kerning; draw without kerning)
 //   kerning T odieresis [--master Bold]   kerning W   kerning      (why a pair kerns as it does; a glyph's groups; every group)
 //   edit setKerningGroup glyphs=W side=right group=W -- W leaves V      edit setKerningPair first=@T second=odieresis value=-35
 //   spacing [O,W] [--master Bold]      spacing refresh [--master Bold] [-- why]   (spacing links: status; refresh stale sidebearings as one edit)
@@ -46,8 +47,9 @@
 import { registry } from '../ops/index.js';
 import { vocab } from '../vocab/index.js';
 import { COMMANDS } from '../tools/commands.js';
-import { SCENES } from '../core/scenes.js';
-import { namesForText } from '../core/text.js';
+import { SCENES, sceneById } from '../core/scenes.js';
+import { namesForText, defaultProofText } from '../core/text.js';
+import { proofTrace } from '../core/alternates.js';
 
 export { COMMANDS };
 
@@ -389,13 +391,46 @@ export async function runCommand(session, line) {
       return runSample(session, rest);
     case 'derive':
       return runDerive(session, rest);
+    case 'gap': {
+      // gap 3 | gap off | gap kerning on|off: pick the gap after the proof text's run 3 (from 0) and explain its kerning;
+      // "gap kerning off" draws Proof without kerning (a view switch: the data stays).
+      const words = rest.trim().toLowerCase().split(/\s+/).filter(Boolean);
+      const usage = 'gap <n> | gap off | gap kerning on|off, where n counts the proof text from 0 (a character, a space or one /name each)';
+      if (words[0] === 'kerning') {
+        if (words.length !== 2 || !['on', 'off'].includes(words[1])) throw new Error(usage);
+        return { proofKerning: session.canvas.setProofKerning(words[1] === 'on') };
+      }
+      if (words.length > 1) throw new Error(usage);
+      if (words[0] === 'off') { session.canvas.setProofGap(null); return { proofGap: null }; }
+      if (words.length) {
+        if (!/^\d+$/.test(words[0])) throw new Error(usage);
+        session.canvas.setProofGap(Number(words[0]));
+      }
+      const g = session.canvas.proofGap();
+      if (!g) return { proofGap: null, note: 'No gap picked. Click between two letters in Proof, or run "gap <n>"; "gap 99" lists the gaps.' };
+      return { proofGap: g, proofKerning: session.state.proofKerning, ...t.kerning(g.pair, { master: masterNameOf(session) }) };
+    }
     case 'scene': {
       // scene                     the scene the canvas shows
       // scene letter|line|masters|proof|grid|table [text]
       //   line TEXT sets the text line; proof TEXT sets the proof's text ("/name" spells a glyph by name).
+      //   line [TEXT] --at N edits occurrence N of the line, counted from 0 (the second V of AVAV is 3).
       // scene split proof|grid|table   scene split off   scene focus main|split
+      // scene features calt on|off      (what the Proof simulates; the font is not changed)
+      // scene trace [TEXT]              the calt trace of TEXT (default the proof's text) in the master in view
       const sp2 = rest.indexOf(' ');
       const name = sp2 < 0 ? rest : rest.slice(0, sp2);
+      if (name === 'features') {
+        const [tag, value] = rest.slice(sp2 + 1).trim().split(/\s+/);
+        if (sp2 < 0 || value === undefined) return { proofFeatures: session.state.proofFeatures };
+        if (!['on', 'off'].includes(value)) throw new Error('scene features: give a feature and on or off, such as "scene features calt off"');
+        return { proofFeatures: session.canvas.setProofFeature(tag, value === 'on') };
+      }
+      if (name === 'trace') {
+        // With no text, the Proof's own: its typed text, or the glyphs in view and then the font.
+        const text = sp2 < 0 ? session.state.proofText ?? defaultProofText(session.font, session.glyphsInView()) : rest.slice(sp2 + 1).trim().replace(/^(["'])(.*)\1$/s, '$2');
+        return proofTrace(session.font, text, { master: session.state.master, enabled: session.state.proofFeatures.calt });
+      }
       if (name === 'split' || name === 'focus') {
         const arg = rest.slice(sp2 + 1).trim();
         if (sp2 < 0 || !arg) throw new Error(`scene ${name}: give ${name === 'split' ? 'proof, grid, table or off' : 'main or split'}`);
@@ -407,19 +442,36 @@ export async function runCommand(session, line) {
         const st = session.state;
         return { scene: st.scene, split: st.split, focus: st.focus };
       }
-      const body = sp2 < 0 ? '' : rest.slice(sp2 + 1).trim().replace(/^(["'])(.*)\1$/s, '$2');
+      let tail = sp2 < 0 ? '' : rest.slice(sp2 + 1).trim();
+      // --at N comes after the text, outside its quotes: "vo --at o" is a text.
+      const close = /^["']/.test(tail) ? tail.indexOf(tail[0], 1) : -1;
+      const atMatch = /(?:^|\s)--at(?:\s+(\S+))?\s*$/.exec(tail.slice(close + 1));
+      let at = null;
+      if (atMatch) {
+        if (!/^\d+$/.test(atMatch[1] ?? '')) throw new Error('scene line --at takes an occurrence counted from 0, as in: scene line "AVAV" --at 3');
+        at = Number(atMatch[1]);
+        tail = tail.slice(0, close + 1 + atMatch.index).trim();
+        if (sceneById(name)?.id !== 'line') throw new Error('scene: --at picks an occurrence in the line, as in: scene line "AVAV" --at 3');
+      }
+      const body = tail.replace(/^(["'])(.*)\1$/s, '$2');
+      // Refuse an occurrence the new line does not have before anything changes.
+      if (at !== null && body) {
+        const count = namesForText(session.font, body).length;
+        if (count && at >= count) throw new Error(`No occurrence ${at}: "${body}" spells ${count} glyphs, counted from 0.`);
+      }
       if (name) {
         const id = session.canvas.setScene(name);
         if (body && id === 'line') {
           const names = namesForText(session.font, body);
           if (!names.length) throw new Error(`scene line: no glyph in this font spells "${body}"`);
-          session.canvas.setLine(names);
+          session.canvas.setLine(names, { text: body });
           if (!names.includes(session.state.glyph)) session.canvas.setGlyph(names[0]);
         } else if (body && id === 'proof') session.canvas.setProofText(body);
         else if (body) throw new Error(`scene ${id} takes no text; only line and proof do`);
+        if (id === 'line' && at !== null) session.canvas.setOccurrence(at);
       }
       const st = session.state;
-      return { scene: st.scene, scenes: SCENES.map((x) => x.id), split: st.split, focus: st.focus, glyph: st.glyph, inView: session.glyphsInView(), ...(st.scene === 'proof' || st.split === 'proof' ? { proofText: st.proofText } : {}) };
+      return { scene: st.scene, scenes: SCENES.map((x) => x.id), split: st.split, focus: st.focus, glyph: st.glyph, inView: session.glyphsInView(), ...(st.scene === 'line' ? { occurrence: session.occurrence() } : {}), ...(st.scene === 'proof' || st.split === 'proof' ? { proofText: st.proofText } : {}) };
     }
     default: {
       const k = session.skills?.get(cmd);
@@ -474,7 +526,7 @@ async function runSample(session, rest) {
   return actions[action]();
 }
 
-/** "derive set Medium --angle 9 --style 'Medium Italic'", list, clear and preview, as files.derive takes them. */
+/** "derive set Medium --angle 9 --style 'Medium Italic'", list, clear and preview, through the session's derive tool. */
 function runDerive(session, rest) {
   const f = session.files;
   if (!f) throw new Error('derive: no project store is attached to this session.');
@@ -495,5 +547,10 @@ function runDerive(session, rest) {
   }
   const [action = 'list', ...target] = words;
   const { style, ps, swap, ...other } = opts;
-  return f.derive({ action, target: target.join(' ') || undefined, ...other, ...(style ? { styleName: style } : {}), ...(ps ? { postscriptFontName: ps } : {}), ...(swap != null ? { swaps: swap === 'none' ? [] : swap.split(',') } : {}) });
+  return session.tools.derive({ action, target: target.join(' ') || undefined, ...other, ...(style ? { styleName: style } : {}), ...(ps ? { postscriptFontName: ps } : {}), ...(swap != null ? { swaps: swap === 'none' ? [] : swap.split(',') } : {}) });
+}
+
+/** The name of the master in view, for commands that answer for one master. */
+function masterNameOf(session) {
+  return session.font.masters.find((m) => m.id === session.state.master)?.name;
 }

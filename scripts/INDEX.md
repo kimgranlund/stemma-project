@@ -6,6 +6,7 @@ Everything you run that is not the app: the dev server, validators, the lint che
 
 | File | What it is |
 |---|---|
+| `alternates-smoke.cjs` | Alternates smoke test (the Alternates pane and the Proof's calt simulation). |
 | `bench-ink-outline.mjs` | Times the ink-outline pass: the union of every layer's paths, on 200 glyphs in 2 masters drawn as overlapping strokes (stems, bowls, arches, bars). |
 | `browser-smoke.cjs` | Browser smoke test and frame-budget check. |
 | `build-alternates-fonts.mjs` | Writes the contextual-alternates fixture fonts (test/support/alternates.js) to a folder, for scripts/make-alternates-fixture.py to shape with HarfBuzz. |
@@ -15,6 +16,7 @@ Everything you run that is not the app: the dev server, validators, the lint che
 | `chat-run.mjs` | Run chat requests headlessly through the real gateway and the real chat loop, against the sample font, and print what happened: the model's progress notes, every tool call with … |
 | `check-fonts.py` | Check exported fonts with the tools browsers and font builders use: - OTS (opentype-sanitizer), the sanitiser Chrome and Firefox run on every web font; - fontTools: every table … |
 | `check-marks.py` | Shape base + combining marks with HarfBuzz (uharfbuzz) and print where each mark lands relative to the base, to check the mark and mkmk features the static writer builds from … |
+| `drawing-smoke.cjs` | Drawing tools smoke test (docs/design/bezier-editor-spec.md, Decisions of 12 December 2026). |
 | `export-fonts.mjs` | Build OTF, TTF or variable TTF files from a designspace on disk, for checking by hand: node scripts/export-fonts.mjs path/to/Font.designspace --format otf\|ttf\|variable --out … |
 | `export-prototype-fixtures.py` | Regenerates test/fixtures/prototype: JSON snapshots of the knowledge in kimgranlund/stemma-prototype that this repo tests against. |
 | `export-smoke.cjs` | Browser check of OTF and TTF export. |
@@ -25,6 +27,7 @@ Everything you run that is not the app: the dev server, validators, the lint che
 | `make-glyphs-fixture.py` |  |
 | `make-ufo-fixture.py` | Regenerates test/fixtures/external: two UFO 3 masters and a designspace written by fontTools, with components, anchors, guidelines, a qcurve, a background layer, an axis map, an … |
 | `make-variable-fixture.py` | Writes test/fixtures/export/expected-variable.json: what fontmake's variable font of test/fixtures/export (the designspace scripts/make-export-fixture.py writes) holds, for … |
+| `masters-smoke.cjs` | Masters pane smoke test (docs/design/masters-and-axes.md). |
 | `preview-smoke.cjs` | Check a built static preview in Chromium, served from a sub-path the way GitHub Pages serves it. |
 | `problems-smoke.cjs` | Problems and diagnostics smoke test (docs/design/problems-and-diagnostics.md). |
 | `questions-smoke.cjs` | Questions and canvas threads smoke test (docs/design/screen-layout.md). |

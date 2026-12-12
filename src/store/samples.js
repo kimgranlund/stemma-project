@@ -95,6 +95,11 @@ export function createSampleBook({ samples = [], builds = [] } = {}) {
       const s = normalizeSample(input, opts);
       const replaced = book.has(s.name.toLowerCase());
       book.set(s.name.toLowerCase(), s);
+      // Saving over the sample showing keeps the view on it, at the same letter while the new text has one.
+      if (view && view.sample.toLowerCase() === s.name.toLowerCase()) {
+        const n = characterList(s.text).length;
+        view = { sample: s.name, occurrence: view.occurrence != null && view.occurrence < n ? view.occurrence : s.occurrence };
+      }
       return { sample: s, replaced };
     },
     list: () => [...book.values()],
@@ -118,7 +123,9 @@ export function createSampleBook({ samples = [], builds = [] } = {}) {
       if (!view) throw new Error('sample: no sample is showing; recall one first');
       const s = find(view.sample);
       const n = characterList(s.text).length;
-      view = { ...view, occurrence: (((view.occurrence ?? 0) + delta) % n + n) % n };
+      // With no active letter yet, the first step forward lands on the first letter, back on the last.
+      const from = view.occurrence ?? (delta > 0 ? -1 : 0);
+      view = { ...view, occurrence: ((from + delta) % n + n) % n };
       return view;
     },
     /** Put back the view from before the last recall. */
