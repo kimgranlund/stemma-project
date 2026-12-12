@@ -6,6 +6,7 @@ import { PANELS } from '../src/ui/panels/index.js';
 import { layersHtml } from '../src/ui/panels/layers.js';
 import { mastersModel, locationText, outOfStepText, freeMasterName, shortError, scrubPlace, scrubStart, previewBox, scrubText } from '../src/ui/panels/masters.js';
 import { readLayout, RAIL_ITEMS } from '../src/ui/layout.js';
+import { layerMetrics } from '../src/core/model.js';
 import { createSampleFont } from '../src/data/sampleFont.js';
 
 const store = (v) => ({ getItem: () => JSON.stringify(v), setItem() {} });
@@ -134,7 +135,7 @@ test('the Masters panel shows instances in user coordinates, and a linked one by
 });
 
 // ---------------------------------------------------------------- Components (#62)
-import { usesModel, placementsModel, transformWords, resolveTrail, goToGlyph, goBack, TRAIL_LIMIT } from '../src/ui/panels/componentsModel.js';
+import { usesModel, placementsModel, transformWords, resolveTrail, goToGlyph, goBack, TRAIL_LIMIT, selectedPaths, partName, editWords } from '../src/ui/panels/componentsModel.js';
 import { createSession } from '../src/agent/session.js';
 import { runCommand } from '../src/agent/cli.js';
 
@@ -329,6 +330,47 @@ test('Zones: each master lists its misses first, the master in view on top, and 
   assert.deepEqual(second.rows[0], { id: 'n16', y: 505, metric: 'xHeight', place: 'outside', words: 'outside the zone at xHeight, 1 off' });
   assert.equal(second.counts.outside, 1);
   assert.ok(second.counts.on >= 4, 'the nodes on the baseline and the x-height line');
+});
+
+test('Components extract: a selection names the closed paths it touches; the op makes the part, places it, and one undo takes it back', async () => {
+  const { createSession } = await import('../src/agent/session.js');
+  const s = createSession({ font: createSampleFont() });
+  s.canvas.setGlyph('o');
+  const layer = () => s.font.glyphs.o.layers[s.state.master];
+  const [outer, inner] = layer().paths;
+  const node = outer.points.find((p) => p.type !== 'offcurve');
+  // A node and a segment on the outer path, and the inner path by id: both paths, in layer order.
+  assert.deepEqual(selectedPaths(layer(), [inner.id, node.id, 's' + node.id.slice(1)]), { paths: [outer.id, inner.id], open: [] });
+  assert.deepEqual(selectedPaths(layer(), ['n999']), { paths: [], open: [] });
+  assert.equal(partName(s.font, 'o'), 'o.part1');
+  const ink = layerMetrics(layer(), s.font);
+  const undo = s.state.undoStack.length;
+  const r = s.tools.edit([{ op: 'convertPathsToComponent', args: { glyph: 'o', paths: [inner.id], name: partName(s.font, 'o') } }], { why: 'extract' });
+  assert.equal(editWords(r), '');
+  assert.ok(s.font.glyphs['o.part1']);
+  assert.deepEqual(layer().components.map((c) => c.base), ['o.part1']);
+  assert.equal(partName(s.font, 'o'), 'o.part2');
+  assert.deepEqual(placementsModel(s.font, 'o', s.state.master).map((p) => [p.base, p.x, p.y]), [['o.part1', 0, 0]]);
+  assert.deepEqual(layerMetrics(layer(), s.font).bounds, ink.bounds, 'the ink stays where it was');
+  assert.equal(s.state.undoStack.length, undo + 1);
+  await runCommand(s, 'undo');
+  assert.ok(!s.font.glyphs['o.part1'] && !layer().components?.length);
+});
+
+test('Components edit: a typed offset moves a placement by the difference, and decompose turns it back into paths', async () => {
+  const { createSession } = await import('../src/agent/session.js');
+  const s = createSession({ font: createSampleFont() });
+  s.canvas.setGlyph('o');
+  const inner = s.font.glyphs.o.layers[s.state.master].paths[1].id;
+  s.tools.edit([{ op: 'convertPathsToComponent', args: { glyph: 'o', paths: [inner], name: 'o.part1' } }], { why: 'extract' });
+  s.canvas.setGlyph('o');
+  const id = s.font.glyphs.o.layers[s.state.master].components[0].id;
+  s.canvas.commitSteps([{ op: 'moveComponent', args: { id, dx: 12, dy: 0 } }], 'move');
+  assert.deepEqual(placementsModel(s.font, 'o', s.state.master).map((p) => [p.x, p.y]), [[12, 0]]);
+  const r = s.tools.edit([{ op: 'decomposeComponents', args: { ids: [id] } }], { why: 'decompose' });
+  assert.match(editWords(r), /^$|^Proposed for review/);
+  if (r.applied) assert.equal(s.font.glyphs.o.layers[s.state.master].components?.length ?? 0, 0);
+  assert.equal(editWords({ applied: false, reason: 'touches 30 glyphs' }), 'Proposed for review: touches 30 glyphs.');
 });
 
 test('the Masters panel scrubber spells places for interpolate and labels what it draws', async () => {

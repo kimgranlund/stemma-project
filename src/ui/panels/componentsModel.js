@@ -4,7 +4,7 @@
 // src/core/model.js), the placements it holds itself, and the return trail that
 // takes the designer back after they go to a host or a source.
 
-import { componentUses, findPoint } from '../../core/model.js';
+import { componentUses, findPath, findPoint } from '../../core/model.js';
 import { glyphIdOf, glyphNameOf } from '../../core/ids.js';
 
 const fmt = (n) => String(Math.round(n * 100) / 100);
@@ -64,6 +64,7 @@ export function placementsModel(font, glyph, masterId) {
   const layer = font.glyphs[glyph]?.layers[masterId];
   return (layer?.components ?? []).map((c) => ({
     id: c.id, base: c.base, where: transformWords(c.transform), exists: !!font.glyphs[c.base],
+    x: c.transform?.[4] ?? 0, y: c.transform?.[5] ?? 0,
   }));
 }
 
@@ -150,4 +151,39 @@ export function goBack(session, trail, viewport) {
   if (stop.selection.length) session.canvas.setSelection(stop.selection, { byAgent: stop.byAgent });
   if (stop.viewport) viewport?.set(stop.viewport);
   return rest;
+}
+
+/**
+ * The closed paths a selection touches in one layer, for "Extract selected contours" (#79):
+ * a path id counts itself, a node, handle or segment id counts the path it is on. Paths keep
+ * the layer's order. Open paths are listed apart, because the operation refuses them.
+ * @param {any} layer
+ * @param {Iterable<string>} selection
+ * @returns {{ paths: string[], open: string[] }}
+ */
+export function selectedPaths(layer, selection) {
+  const hit = new Set();
+  for (const raw of selection) {
+    const id = String(raw);
+    if (id[0] === 'p' && findPath(layer, id)) { hit.add(id); continue; }
+    const at = findPoint(layer, id[0] === 's' ? 'n' + id.slice(1) : id);
+    if (at) hit.add(layer.paths[at.pathIndex].id);
+  }
+  const paths = [], open = [];
+  for (const p of layer?.paths ?? []) if (hit.has(p.id)) (p.closed ? paths : open).push(p.id);
+  return { paths, open };
+}
+
+/** A free name for a new part of glyph: glyph.part1, glyph.part2 ... */
+export function partName(font, glyph) {
+  let i = 1;
+  while (font.glyphs[`${glyph}.part${i}`]) i++;
+  return `${glyph}.part${i}`;
+}
+
+/** What an edit result says in one line: applied, proposed for review, or its warnings. */
+export function editWords(r) {
+  if (!r) return '';
+  if (!r.applied) return `Proposed for review${r.reason ? `: ${r.reason}` : ''}.`;
+  return (r.warnings ?? []).join(' ');
 }

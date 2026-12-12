@@ -121,6 +121,9 @@ select { border: 1px solid var(--line); background: var(--panel); border-radius:
 .undo-list [aria-current] { font-weight: 600; }
 .link-btn { border: 0; background: none; padding: 0 2px; color: var(--accent-text); text-decoration: underline; text-underline-offset: 2px; }
 .link-btn:hover { color: var(--ink); }
+.placement-row .placement-edit { display: inline-flex; gap: 6px; align-items: center; margin-left: 4px; }
+.placement-row input { width: 4.5em; text-align: right; font-variant-numeric: tabular-nums; }
+.extract-row { display: flex; gap: 6px; align-items: center; }
 .link-btn[aria-pressed="true"] { font-weight: 600; text-decoration: none; color: var(--ink); }
 #stage { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: default; }
 .muted { color: var(--muted); margin: 0; }
