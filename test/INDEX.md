@@ -20,6 +20,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `cornerComponent.test.js` | Corner components (#84): one designer-drawn open profile fitted live to corners of several glyphs. |
 | `cuts.test.js` | Live cuts on the canvas (#83): pick a treatment target, change one param, see every master. |
 | `decisions.test.js` | The decision cards' state (src/ui/decisions.js) and the layout helpers (src/ui/layout.js), against a real session: no DOM. |
+| `derive.test.js` | A derived italic sibling, sheared at export from the same source (issue #85). |
 | `designspace.test.js` | Tests `src/agent/session.js`, `src/agent/cli.js`, `src/tools/modelTools.js`. |
 | `diagnostics.test.js` | Problems and diagnostics (docs/design/problems-and-diagnostics.md): the buffer, redaction, the report and its schema, the GitHub link, the capture hooks and the worker pool's … |
 | `draw.test.js` | Tests `src/draw/expr.js`, `src/draw/measure.js`, `src/measure/ink.js`. |
@@ -47,6 +48,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `recipes.test.js` | Anchored composites: recipes classified before building, and marks bound to anchors that follow a moved anchor live (src/agent/recipes.js, src/core/bindings.js). |
 | `referents.test.js` | "This", "these" and "it" with and without a selection, and the selection as chat context. |
 | `registry.test.js` | Tests `src/ops/index.js`, `src/core/registry.js`, `src/core/compose.js`. |
+| `samples.test.js` | Saved proof samples and comparison against the exact bytes of a build (issue #86). |
 | `scenes.test.js` | Scenes (src/core/scenes.js), text to glyphs (src/core/text.js) and the "scene" command, against a real session: no DOM. |
 | `serifs.test.js` | Tests `src/agent/session.js`, `src/agent/cli.js`, `src/core/checks.js`. |
 | `session.test.js` | Tests `src/agent/session.js`, `src/agent/cli.js`. |

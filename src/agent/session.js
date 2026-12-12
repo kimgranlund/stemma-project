@@ -1056,6 +1056,28 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
     },
 
     /**
+     * Saved proof samples and comparison with a built font, through the files
+     * service: { action: list | save | recall | next | prev | cancel | compare, ... }.
+     * View state only; nothing here is an undo step.
+     * @param {{ action?: string, name?: string, text?: string, size?: number, group?: string, at?: string, build?: string }} [input]
+     */
+    async sample({ action = 'list', name, text, size, group, at, build } = {}) {
+      const f = api.files;
+      if (!f) throw new Error('sample: no project store is attached to this session.');
+      switch (action) {
+        case 'list': return f.sample({ action: 'list' });
+        case 'save': return f.sample({ action: 'save', name, text, size, group, occurrence: at, ...(build ? { from: { kind: 'build', digest: build } } : {}) });
+        case 'recall': return f.sample({ action: 'recall', name, occurrence: at });
+        case 'next': return f.sample({ action: 'step', by: 1 });
+        case 'prev': return f.sample({ action: 'step', by: -1 });
+        case 'cancel': return f.sample({ action: 'cancel' });
+        // Deleting a designer's saved sample is the person's own step (CLI: sample delete NAME).
+        case 'compare': return f.compare({ sample: name ?? null, text: name ? null : text ?? null, digest: build ?? null, occurrence: at ?? null });
+        default: throw new Error(`sample: action is list, save, recall, next, prev, cancel or compare, not ${action}${action === 'delete' ? '; deleting a saved sample is the designer\'s own step (sample delete NAME)' : ''}`);
+      }
+    },
+
+    /**
      * Skills (src/skills): with a name, the skill's text (steps, rules, the tools it allows);
      * with a query, the skills that match it; with neither, every skill. Read-only. The chat
      * makes a loaded skill active for the rest of the request (src/agent/chat.js).
@@ -1661,6 +1683,12 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
     files: null,
     /** Record where the font is saved (project id and folder) without touching history. */
     setProject(project) { s.font = { ...s.font, project }; },
+    /** Replace one key of the font settings (settings/font.json) as a new revision; not an undo step (issue #60). */
+    setFontSetting(key, value) {
+      const font = { ...(s.font.settings?.font ?? {}) };
+      if (value === undefined) delete font[key]; else font[key] = value;
+      s.font = { ...s.font, settings: { ...(s.font.settings ?? {}), font }, rev: (s.font.rev ?? 0) + 1 };
+    },
   };
   return api;
 }

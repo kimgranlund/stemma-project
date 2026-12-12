@@ -10,6 +10,7 @@ The model and the machinery every other folder builds on: plain-data font model,
 | `bindings.js` | Live anchor bindings on component placements (issue #81). |
 | `checks.js` | Checks are rules that return warnings. |
 | `compose.js` | Operations compose. |
+| `digest.js` | The SHA-256 of some bytes, as 'sha256:<64 hex>', through Web Crypto, so it runs in the page, a worker and Node 22. |
 | `geometry.js` | Pure Bezier and vector math. |
 | `html.js` | Text placed into HTML or SVG markup. |
 | `ids.js` | Stable ids for glyphs, and the lookups between a glyph's id and its name. |

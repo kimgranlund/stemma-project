@@ -126,6 +126,7 @@ The model sees 18 tools (`src/agent/modelTools.js`). Operation and treatment nam
 | `describe` | Searches and documents operations, treatments, selectors, saved recipes | read-only | `stemma help inkTrap` |
 | `skill` | Loads a skill (a short how-to guide) and makes it active for the request, limiting the tools to the ones it lists; or lists and matches skills. Added 11 December 2026; see [skills](skills.md) | read-only | `stemma skill ink-traps`, `stemma skills ink trap` |
 | `writeSkill` | Drafts, checks and proposes a project skill (create, update, delete). Writes are always a proposal only the person saves; `commit` refuses them. Added 11 December 2026; see [skills](skills.md) | proposes a project change | `stemma writeskill draft`, `stemma writeskill {"action":"delete","name":"slab-serifs","why":"..."}` |
+| `sample` | Saves, recalls and steps through named proof samples (view state, never an undo step), and compares a sample in the source with the exact bytes of the last build, named by SHA-256 digest: glyph, advance and offset per character, missing characters, and whether the build is stale or superseded. Added 12 December 2026 (issue #86); see [the project folder](stemma-project-folder.md#proof-samples-and-exact-builds) | read-only | `stemma sample save EVE EVE --at "last E"`, `stemma sample compare EVE` |
 
 `commit` and `history` are the only tools that change the font, and the harness can require the person's click for `commit` while letting the agent call everything else freely.
 

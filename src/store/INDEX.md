@@ -12,6 +12,7 @@ Saving and opening: UFO 3 and the designspace, the .stemma project folder, zip, 
 | `fs.js` | File system adapters with one small async interface, so the project code runs the same on OPFS, a folder the person linked, and memory (tests): list(prefix) every file path under … |
 | `glif.js` | .glif (UFO 3 glyph format 2) <-> one Stemma layer. |
 | `project.js` | The .stemma project folder: save and load a font with its settings and history, on any adapter from fs.js. |
+| `samples.js` | Saved proof samples and the receipts of built fonts (issue #86). |
 | `store.js` | The project store: every project's working copy, in one file system. |
 | `storeWorker.js` | The store worker: the only code that writes to OPFS. |
 | `ufo.js` | UFO 3 masters and the designspace <-> the Stemma font model. |
