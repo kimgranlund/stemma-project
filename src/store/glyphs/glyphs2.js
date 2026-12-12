@@ -21,7 +21,8 @@ const MASTER_USED = new Set(['id', 'name', 'weight', 'width', 'custom', 'italicA
 const NODE_TYPES = { LINE: 'l', CURVE: 'c', QCURVE: 'q', OFFCURVE: 'o' };
 const PROPERTIES = [['copyright', 'copyrights', true], ['designer', 'designers', true], ['designerURL', 'designerURL', false], ['manufacturer', 'manufacturers', true], ['manufacturerURL', 'manufacturerURL', false]];
 
-const num = (v, fallback = 0) => (v === undefined || v === null || v === '' ? fallback : Number(v));
+/** A .glyphs number field, or fallback when it is missing or empty. */
+export const numberOr = (v, fallback = 0) => (v === undefined || v === null || v === '' ? fallback : Number(v));
 const param = (list, name) => (list ?? []).find((p) => p.name === name && String(p.disabled) !== '1')?.value;
 const withoutParams = (list, names) => { const out = (list ?? []).filter((p) => !names.includes(p.name)); return out.length ? out : undefined; };
 
@@ -44,7 +45,7 @@ export function legacyNode(s) {
 function joinName(m) {
   const names = [m.width ?? 'Regular', m.weight ?? 'Regular', m.custom ?? ''].filter(Boolean);
   while (names.length > 1 && names.includes('Regular')) names.splice(names.indexOf('Regular'), 1);
-  if (num(m.italicAngle)) {
+  if (numberOr(m.italicAngle)) {
     if (names.length === 1 && names[0] === 'Regular') return 'Italic';
     if (!/Italic|Oblique/.test(m.custom ?? '')) names.push('Italic');
   }
@@ -66,7 +67,7 @@ export function upgradeGlyphs2(src) {
   } else {
     // glyphsLib's defaults, kept when the masters use them: they differ, or sit off the axis default.
     axes = DEFAULT_AXES.map((a, i) => ({ ...a, index: i })).filter((a) => {
-      const vals = masters2.map((m) => num(m[AXIS_KEYS[a.index]], a.def));
+      const vals = masters2.map((m) => numberOr(m[AXIS_KEYS[a.index]], a.def));
       return Math.min(...vals) !== Math.max(...vals) || vals[0] !== a.def;
     });
     if (!axes.length) axes = [{ ...DEFAULT_AXES[0], index: 0 }];
@@ -77,10 +78,10 @@ export function upgradeGlyphs2(src) {
     const extra = Object.fromEntries(Object.entries(m).filter(([k]) => !MASTER_USED.has(k)));
     return {
       ...extra,
-      axesValues: axes.map((a) => num(m[AXIS_KEYS[a.index]], a.def)),
+      axesValues: axes.map((a) => numberOr(m[AXIS_KEYS[a.index]], a.def)),
       customParameters: withoutParams(m.customParameters, ['Master Name']),
       id: m.id,
-      metricValues: [{ pos: num(m.ascender, 800) }, { pos: num(m.capHeight, 700) }, { pos: num(m.xHeight, 500) }, {}, { pos: num(m.descender, -200) }],
+      metricValues: [{ pos: numberOr(m.ascender, 800) }, { pos: numberOr(m.capHeight, 700) }, { pos: numberOr(m.xHeight, 500) }, {}, { pos: numberOr(m.descender, -200) }],
       name: param(m.customParameters, 'Master Name') || m.name || joinName(m),
     };
   });

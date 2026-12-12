@@ -8,14 +8,7 @@
     "writeSkill": 1
   },
   "deps": {},
-  "duplicates": {
-    "esc": 1,
-    "newId": 1,
-    "mustGlyph": 1,
-    "num": 1,
-    "dirIn": 1,
-    "dirOut": 1
-  },
+  "duplicates": {},
   "glossary": {
     "op correctDirection": 1,
     "scheme contour": 1,
@@ -101,15 +94,11 @@
     "src/ui/decisionCards.js": 2,
     "src/ui/layout.js": 13,
     "src/ui/problems.js": 2,
-    "src/ui/sceneViews.js": 14,
+    "src/ui/sceneViews.js": 13,
     "src/vocab/index.js": 4,
     "src/workers/pool.js": 1
   },
-  "unique-exports": {
-    "resolveTarget": 1,
-    "supportScalar": 1,
-    "normalizeValue": 1
-  },
+  "unique-exports": {},
   "unused-exports": {
     "src/agent/chat.js#DEFAULT_LIMITS": 1,
     "src/agent/chatPanel.js#TOOL_LINE_CHARS": 1,
@@ -138,9 +127,6 @@
     "src/export/sources.js#readInstances": 1,
     "src/export/tables.js#unicodeRangeBits": 1,
     "src/export/tables.js#codePageBits": 1,
-    "src/export/variable.js#normalizeValue": 1,
-    "src/export/varmodel.js#normalizeLocation": 1,
-    "src/export/varmodel.js#supportScalar": 1,
     "src/measure/anatomy.js#flatness": 1,
     "src/measure/anatomy.js#STEM_DEFAULTS": 1,
     "src/measure/anatomy.js#endings": 1,

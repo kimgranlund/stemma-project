@@ -21,6 +21,7 @@ import { segmentsOf, segmentCubic } from '../core/model.js';
 import { sub, norm, lineIntersection } from '../core/geometry.js';
 import { activeHandles } from './hittest.js';
 import { createKeyed } from './keyed.js';
+import { escapeHtml } from '../core/html.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const LAYERS = ['metrics', 'context', 'outline'];
@@ -165,7 +166,7 @@ export function renderFrame(stage, st) {
       // Linked marks: the selected points' twins in the other masters, as rings of a constant screen size.
       (st.marks ?? []).map((k) => `<circle class="linked-mark" cx="${f1(k.x)}" cy="${f1(k.y)}" r="${px(5)}" vector-effect="non-scaling-stroke"/>`).join('') +
       // Labels under the baseline (the Masters scene's master names), flipped upright.
-      (st.labels ?? []).map((t) => `<text class="scene-label${t.active ? ' active' : ''}" transform="translate(${f1(t.x)} ${f1(t.y)}) scale(${(1 / z).toFixed(4)} ${(-1 / z).toFixed(4)})" text-anchor="middle">${esc(t.text)}</text>`).join('');
+      (st.labels ?? []).map((t) => `<text class="scene-label${t.active ? ' active' : ''}" transform="translate(${f1(t.x)} ${f1(t.y)}) scale(${(1 / z).toFixed(4)} ${(-1 / z).toFixed(4)})" text-anchor="middle">${escapeHtml(t.text)}</text>`).join('');
     stage.writes += 2;
   }
 
@@ -324,4 +325,3 @@ export function movedIds(before, after) {
   return out;
 }
 
-function esc(s) { return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }

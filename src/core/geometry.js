@@ -335,3 +335,26 @@ export function fitTwoCubics(a, b, samplesEach = 16) {
   }
   return fitWithParams(samples, params((lo + hi) / 2), t0, t1);
 }
+
+/** The direction a cubic [p0, p1, p2, p3] arrives at p3: from the last control point that differs from p3, or null for a point. */
+export function tangentIn(c) {
+  for (const k of [2, 1, 0]) { const v = sub(c[3], c[k]); if (len(v) > 1e-6) return v; }
+  return null;
+}
+
+/** The direction a cubic leaves p0: toward the first control point that differs from p0, or null for a point. */
+export function tangentOut(c) {
+  for (const k of [1, 2, 3]) { const v = sub(c[k], c[0]); if (len(v) > 1e-6) return v; }
+  return null;
+}
+
+/** tangentIn as a unit vector, or null. */
+export function unitTangentIn(c) { const v = tangentIn(c); return v && norm(v); }
+
+/** tangentOut as a unit vector, or null. */
+export function unitTangentOut(c) { const v = tangentOut(c); return v && norm(v); }
+
+/** A path's points in the other direction, keeping the first point first (a closed path's start node stays the start). */
+export function reversedPoints(points, closed) {
+  return closed ? [points[0], ...points.slice(1).reverse()] : [...points].reverse();
+}

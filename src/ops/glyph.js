@@ -6,6 +6,7 @@
 
 import { makeLayer, componentUsers } from '../core/model.js';
 import { glyphNameFor, codePointForName, parseCodePoint, guessCategory, glyphNameProblem } from '../core/unicode.js';
+import { mustGlyph } from './util.js';
 
 const unicodeList = {
   type: 'array',
@@ -13,12 +14,6 @@ const unicodeList = {
   description: 'Code points, as numbers (75) or hex strings ("004B", "U+004B")',
 };
 const glyphName = { type: 'string', description: 'A glyph name, such as K, zero or Aacute' };
-
-function mustGlyph(font, name, ctx) {
-  const g = font.glyphs[name];
-  if (!g) ctx.fail(`no glyph ${name}. Glyphs: ${Object.keys(font.glyphs).slice(0, 30).join(', ')}`);
-  return g;
-}
 
 function parseUnicodes(list, ctx) {
   return list.map((v) => {

@@ -15,7 +15,7 @@ import { fileURLToPath } from 'node:url';
 import { readSources } from '../src/store/ufo.js';
 import { compileVariable } from '../src/export/variable.js';
 import { packDeltas } from '../src/export/vartables.js';
-import { variationModel } from '../src/export/varmodel.js';
+import { designModel } from '../src/core/variation.js';
 import { curvesToQuadratic } from '../src/export/cu2qu.js';
 import { readSfnt, checksum } from '../src/export/sfnt.js';
 import { cubicSignedArea, cubicBBox } from '../src/core/geometry.js';
@@ -275,7 +275,7 @@ test('variable export: packed deltas decode back to the deltas, in zero, byte an
 test('variable export: deltas from the model add back up to every master', () => {
   const axes = [{ tag: 'wght', min: 40, default: 80, max: 200 }, { tag: 'wdth', min: 75, default: 100, max: 100 }];
   const locs = [{ wght: 80, wdth: 100 }, { wght: 140, wdth: 100 }, { wght: 200, wdth: 100 }, { wght: 80, wdth: 75 }, { wght: 200, wdth: 75 }];
-  const m = variationModel(locs, axes);
+  const m = designModel(locs, axes);
   const values = [100, 131, 177, 90, 150];
   const d = m.deltas(values, (v) => Math.floor(v + 0.5));
   locs.forEach((loc, i) => {

@@ -7,6 +7,7 @@
 // cmdkItems is pure and runs in Node tests.
 
 import { COMMANDS } from '../agent/commands.js';
+import { escapeHtml as esc } from '../core/html.js';
 
 const MAX_GLYPHS = 8;
 
@@ -122,4 +123,3 @@ export function mountCmdk({ root = document, font, scenes, run, onOpen = () => {
   return { open, close, items: () => items };
 }
 
-function esc(s) { return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }

@@ -6,7 +6,7 @@ import {
   findPoint, findPath, segmentsOf, segmentCubic, segmentById, segIdFor, pathRoles, pathDirection,
   makePath, newId, normalizeStart,
 } from '../core/model.js';
-import { dist, sub, signedTurn, cubicExtrema } from '../core/geometry.js';
+import { dist, sub, signedTurn, cubicExtrema, reversedPoints } from '../core/geometry.js';
 import { mustPoint, replaceBetween, splitSegmentAt } from './util.js';
 
 /** Break a path at a node. Returns ids created. Shared with segment.split. */
@@ -33,12 +33,7 @@ export function breakPathAt(layer, hit, ctx) {
 }
 
 function reversePoints(path) {
-  const startId = path.points[0]?.id;
-  path.points.reverse();
-  if (path.closed) {
-    const s = path.points.findIndex((p) => p.id === startId);
-    if (s > 0) path.points = path.points.slice(s).concat(path.points.slice(0, s));
-  }
+  path.points = reversedPoints(path.points, path.closed);
 }
 
 export function register(registry) {
