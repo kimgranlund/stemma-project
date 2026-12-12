@@ -2,6 +2,7 @@
 // font, as fontmake -o variable does.
 //
 //   const { font: { fileName, bytes, glyphs, kernPairs, axes, instances }, notes } = await compileVariable(font, { tree, srcDir, now })
+//   await compileVariable(font, { italic: true })   the variable italic: every master slanted by the default master's recipe
 //
 // Each master is resolved as for a static export (src/export/sources.js: live
 // treatments drawn in, smart components drawn out), then every glyph is built
@@ -24,6 +25,7 @@ import { makeHead, makeHhea, makeHmtx, makeMaxp, makeOS2, makeCmap, makeName, ma
 import { makeFvar, makeAvar, makeSTAT, makeGvar, makeHvar, makeMvar, makeVarStore, makeGdefVarStore } from './vartables.js';
 import { writeSfnt } from './sfnt.js';
 import { defaultMasterOf } from '../core/model.js';
+import { variableItalicRecipe, derivedTarget, italicStyleName, italicSuffix, swapLayers, shearLayers, italicAngleOf } from './derive.js';
 
 /** The axis <map> pairs, [user, design], sorted by user value. */
 function axisMap(axis) {
@@ -131,7 +133,12 @@ const MVAR_TAGS = {
  * One variable TrueType font from every master. Throws with the glyphs that
  * are not compatible between masters, as fontmake does.
  */
-export async function compileVariable(font, { tree = null, srcDir = '', omitSkipped = false, now = Date.now() } = {}) {
+/**
+ * @param {any} font
+ * @param {{ tree?: any, srcDir?: string, omitSkipped?: boolean, now?: number, italic?: boolean }} [opts]
+ *   italic: build the variable italic (issue #85) instead of the upright; null comes back when the default master has no enabled recipe
+ */
+export async function compileVariable(font, { tree = null, srcDir = '', omitSkipped = false, now = Date.now(), italic = false } = {}) {
   if (font.masters.length < 2) throw new Error('export variable: a variable font needs at least two masters; this font has one. Export otf or ttf instead.');
   const notes = new Set();
   const axes = designAxes(font);
@@ -141,7 +148,18 @@ export async function compileVariable(font, { tree = null, srcDir = '', omitSkip
   const masterTargets = targets.filter((t) => t.kind === 'master');
   const def = defaultMasterOf(font);
   const defIdx = font.masters.indexOf(def);
-  const resolved = masterTargets.map((t) => resolveExportTarget(font, t, { tree, srcDir, axes }));
+  // The variable italic: one recipe for every master, the default master's; glyphs swap before anything else.
+  const slant = italic ? variableItalicRecipe(font, masterTargets, def.id) : null;
+  if (italic && !slant) return null;
+  slant?.notes.forEach((n) => notes.add(n));
+  // Every master and named instance takes what the default master's italic adds to its name ("Italic", or a name of the designer's).
+  const suffix = slant ? italicSuffix(def.name, slant.recipe.styleName) : null;
+  const italicName = (style) => italicStyleName(style, suffix);
+  const skipped = skipExportGlyphs(font);
+  const resolved = masterTargets.map((t) => {
+    const r = resolveExportTarget(font, t, { tree, srcDir, axes });
+    return slant ? { ...r, layers: swapLayers(font, r.layers, slant.recipe.swaps, { skip: skipped, styleName: `${italicName(t.styleName)} (variable italic)` }) } : r;
+  });
   skippedTreatments('export variable', resolved.flatMap((r) => r.skipped), { omitSkipped }).forEach((n) => notes.add(n));
   // A contour that collapses between the masters (they start it at different points) exports blank
   // there. Check the named instances and the midpoint of every pair of masters; a finite sample.
@@ -182,7 +200,7 @@ export async function compileVariable(font, { tree = null, srcDir = '', omitSkip
   };
 
   // Glyph order: as a static export, .notdef first, skipped glyphs out, glyphs the default master lacks out.
-  const skip = skipExportGlyphs(font);
+  const skip = skipped;
   const inDefault = resolved[defIdx].layers;
   const order = Object.keys(font.glyphs).filter((n) => !skip.has(n) && font.glyphs[n].layers && Object.values(resolved).some((r) => r.layers[n]));
   const missingDefault = order.filter((n) => !inDefault[n]);
@@ -194,6 +212,14 @@ export async function compileVariable(font, { tree = null, srcDir = '', omitSkip
       const m = r.metrics;
       r.layers = { ...r.layers, '.notdef': notdefLayer(upm, otRound(m.ascender ?? upm * 0.8), otRound(m.descender ?? -upm * 0.2)) };
     }
+  }
+  // Open paths are counted before a slant, which leaves them out.
+  const openNames = new Set(Object.keys(inDefault).filter((n) => resolved.some((r) => r.layers[n]?.paths?.some((p) => !p.closed))));
+  if (slant) {
+    // Every master slanted by the same recipe, overlaps kept: merging them per master would break point compatibility.
+    for (const r of resolved) r.layers = shearLayers(r.layers, { ...slant.recipe, overlap: 'keep' });
+    if (slant.recipe.swaps?.length) notes.add(`${slant.recipe.swaps.map((p) => p.join(' and ')).join(', ')} swapped drawings, advances and anchors in every master; Unicode, export and kerning stay with the names.`);
+    notes.add(`Every master is slanted by ${slant.recipe.angle}° with components decomposed and overlaps kept, as a variable font interpolates each master as drawn.`);
   }
   const glyphNames = ['.notdef', ...names.filter((n) => n !== '.notdef')];
   const exported = new Set(glyphNames);
@@ -209,7 +235,7 @@ export async function compileVariable(font, { tree = null, srcDir = '', omitSkip
     const idx = has.map((h, i) => (h ? i : -1)).filter((i) => i >= 0);
     const layers = idx.map((i) => resolved[i].layers[name]);
     const flatsFor = idx.map((i) => flats[i]);
-    if (layers.some((l) => l.paths?.some((p) => !p.closed))) open++;
+    if (openNames.has(name)) open++;
     const g = compatibleGlyph(name, layers, flatsFor, exported, maxErr);
     if (g.problem) { problems.push(`${name} (${g.problem})`); continue; }
     const d = idx.indexOf(defIdx);
@@ -288,7 +314,9 @@ export async function compileVariable(font, { tree = null, srcDir = '', omitSkip
   const pad = (row) => [...row, ...new Array(width - row.length).fill(0)];
 
   // Font info: the default master's, as fontmake takes it; MVAR for the values that differ between masters.
-  const infos = masterTargets.map((t, i) => resolveInfo(font, t, resolved[i]));
+  const infos = masterTargets.map((t, i) => (slant
+    ? resolveInfo(font, derivedTarget(t, slant.recipe, { styleName: t.id === def.id ? slant.recipe.styleName : italicName(t.styleName) }), { ...resolved[i], info: { ...resolved[i].info, italicAngle: italicAngleOf(slant.recipe) } })
+    : resolveInfo(font, t, resolved[i])));
   const info = infos[defIdx];
   const mvarRecords = [];
   for (const [tag, key] of Object.entries(MVAR_TAGS)) {
@@ -305,9 +333,9 @@ export async function compileVariable(font, { tree = null, srcDir = '', omitSkip
     return extra.get(s);
   };
   const fAxes = fvarAxes.map((a) => ({ tag: a.tag, ...a.user, nameID: nameID(a.name ?? a.tag) }));
-  const instances = targets.filter((t) => t.kind === 'instance').map((t) => ({
-    styleName: t.styleName,
-    nameID: nameID(t.styleName),
+  const instances = targets.filter((t) => t.kind === 'instance').map((t) => ({ t, styleName: slant ? italicName(t.styleName) : t.styleName })).map(({ t, styleName }) => ({
+    styleName,
+    nameID: nameID(styleName),
     coords: fvarAxes.map((a) => Math.max(a.user.min, Math.min(a.user.max, t.userLocation[a.tag]))),
   }));
   for (const [s, id] of extra) nameRecords[id] = s;
@@ -362,7 +390,7 @@ export async function compileVariable(font, { tree = null, srcDir = '', omitSkip
   const familyName = font.familyName ?? info.familyName;
   return {
     font: {
-      fileName: `${postscriptName(familyName)}-VF.ttf`, bytes, glyphs: glyphs.length, kernPairs: kern.n,
+      fileName: `${postscriptName(familyName)}${slant ? `-${postscriptName(suffix)}` : ''}-VF.ttf`, bytes, styleName: slant ? slant.recipe.styleName : def.name, glyphs: glyphs.length, kernPairs: kern.n,
       axes: fAxes.map(({ tag, min, default: d, max }) => ({ tag, min, default: d, max })),
       instances: instances.map((i) => i.styleName),
     },

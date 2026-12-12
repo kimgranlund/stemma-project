@@ -377,3 +377,79 @@ test('derive as a model tool: set answers with a restore line that puts the reci
   const spaced = { action: 'set', target: 'Light', angle: 9, swaps: ['n = v'] };
   assert.equal(mt.cliLine('derive', spaced), 'derive set Light --angle 9 --swap n=v');
 });
+
+test('derive: a variable italic slants every master by the default master\'s recipe, swaps first, and names itself italic', async () => {
+  const { compileVariable } = await import('../src/export/variable.js');
+  const { tree, font: base } = await fixture();
+  const withRecipe = (recipes) => ({ ...base, settings: { ...(base.settings ?? {}), font: { ...(base.settings?.font ?? {}), derivedStyles: recipes } } });
+  assert.equal(await compileVariable(base, { tree, srcDir: 'src', italic: true }), null, 'no recipe on the default master, no variable italic');
+  assert.equal(await compileVariable(withRecipe({ 'master.Regular': { angle: 9, enabled: false } }), { tree, srcDir: 'src', italic: true }), null, 'an off recipe builds nothing');
+
+  const font = withRecipe({ 'master.Regular': { angle: 9, swaps: [['H', 'O']] }, 'master.Black': { angle: 12 } });
+  const up = await compileVariable(font, { tree, srcDir: 'src', now: Date.UTC(2026, 11, 12) });
+  const it = await compileVariable(font, { tree, srcDir: 'src', now: Date.UTC(2026, 11, 12), italic: true });
+  assert.equal(it.font.fileName, 'Exp-Italic-VF.ttf');
+  assert.ok(it.notes.some((n) => /Black's italic recipe differs/.test(n)), 'a master whose recipe differs is named');
+  assert.deepEqual(it.font.instances, up.font.instances.map((s) => (/^(regular|roman|upright)$/i.test(s) ? 'Italic' : `${s} Italic`)));
+
+  const fu = parse(up.font.bytes), fi = parse(it.font.bytes);
+  // The fvar named instances themselves, through the name table.
+  const { readSfnt } = await import('../src/export/sfnt.js');
+  const fvarNames = (bytes, f) => {
+    const t = readSfnt(bytes).tables.get('fvar');
+    const dv = new DataView(t.buffer, t.byteOffset, t.byteLength);
+    const [axesOff, axisCount, axisSize, count, size] = [dv.getUint16(4), dv.getUint16(8), dv.getUint16(10), dv.getUint16(12), dv.getUint16(14)];
+    return Array.from({ length: count }, (_, i) => f.names.windows?.[dv.getUint16(axesOff + axisCount * axisSize + i * size)]?.en ?? f.names[dv.getUint16(axesOff + axisCount * axisSize + i * size)]?.en);
+  };
+  assert.deepEqual(fvarNames(it.font.bytes, fi), it.font.instances, 'fvar names the italic instances');
+  assert.ok(fvarNames(it.font.bytes, fi).every((n) => /Italic$/.test(n)));
+  assert.equal(fi.tables.post.italicAngle, -9);
+  assert.equal(fi.tables.os2.fsSelection & 1, 1, 'fsSelection italic');
+  assert.equal(fi.tables.head.macStyle & 2, 2, 'macStyle italic');
+  assert.equal(fu.tables.post.italicAngle, 0, 'the upright stays upright');
+
+  // At every master's location: the italic's H is the upright's O, slanted by 9°, with O's advance, and H keeps its code point.
+  const glyph = (f, name) => { for (let i = 0; i < f.numGlyphs; i++) { const g = f.glyphs.get(i); if (g.name === name) return g; } return null; };
+  for (const m of font.masters) {
+    const loc = { wght: m.location.wght, wdth: m.location.wdth };
+    const o = fu.variation.getTransform(glyph(fu, 'O'), loc);
+    const h = fi.variation.getTransform(glyph(fi, 'H'), loc);
+    assert.equal(h.advanceWidth, o.advanceWidth, `${m.name}: H carries O's advance`);
+    const po = o.path.commands.filter((c) => c.x != null), ph = h.path.commands.filter((c) => c.x != null);
+    assert.equal(ph.length, po.length, `${m.name}: same points`);
+    const err = Math.max(...po.map((c, i) => Math.abs(ph[i].x - (c.x + c.y * TAN9)) + Math.abs(ph[i].y - c.y)));
+    assert.ok(err <= 1.5, `${m.name}: H is O slanted, within rounding (off by ${err})`);
+  }
+  assert.ok(glyph(fi, 'H').unicodes.includes(0x48), 'H keeps U+0048');
+});
+
+test('derive: the variable italic takes a custom name, never fails the upright, and the upright stays the last build', async () => {
+  const { compileVariable } = await import('../src/export/variable.js');
+  const { tree, font: base } = await fixture();
+  const withRecipe = (r) => ({ ...base, settings: { ...(base.settings ?? {}), font: { ...(base.settings?.font ?? {}), derivedStyles: { 'master.Regular': r } } } });
+  const it = await compileVariable(withRecipe({ angle: 9, styleName: 'Slanted' }), { tree, srcDir: 'src', italic: true });
+  assert.equal(it.font.fileName, 'Exp-Slanted-VF.ttf');
+  assert.ok(it.font.instances.every((n) => /Slanted$/.test(n)), it.font.instances.join(', '));
+
+  // Through the store: a swap that cannot be made leaves the upright built, with a note.
+  const { session, run } = setup();
+  await run('derive set Light --angle 9');
+  // The op takes a recipe as given (derive set would refuse the missing glyph), so the export meets it.
+  session.tools.edit([{ op: 'setDerivedStyle', args: { target: 'm-light', recipe: { angle: 9, swaps: [['n', 'gone']] } } }]);
+  await run('save');
+  const p = await run('export variable');
+  assert.match(p.notes.join(' '), /variable italic is built too/);
+  const bad = await run(`accept ${p.proposal}`);
+  assert.equal(bad.exported, 'StemmaTest-VF.ttf');
+  assert.match(JSON.stringify(bad), /Not built: the variable italic: .*gone/);
+
+  await run('derive set Light --angle 9 --swap none');
+  const p2 = await run('export variable');
+  const good = await run(`accept ${p2.proposal}`);
+  assert.equal(good.exported, 'StemmaTest-variable.zip');
+  assert.deepEqual(good.builds.map((b) => b.fileName), ['StemmaTest-Italic-VF.ttf', 'StemmaTest-VF.ttf'], 'the upright is the last build');
+  const c = await session.files.compare({ text: 'nov' });
+  assert.equal(c.target.id, 'm-light', 'a bare compare checks the upright');
+  assert.equal(c.differences, 0);
+});
+
