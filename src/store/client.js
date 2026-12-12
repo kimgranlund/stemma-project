@@ -44,10 +44,10 @@ export function createStoreClient({ scope = null, factory = () => new Worker(sto
         worker.postMessage({ id, method, args });
       });
     }
-    local ??= opfsRoot(scope).then((root) => createProjectStore(createDirectoryFS(root)));
+    local ??= opfsRoot(scope).then((root) => createProjectStore(createDirectoryFS(root), { lockPrefix: `stemma-store${scope ? `:${scope}` : ''}`, estimate: navigator.storage?.estimate ? () => navigator.storage.estimate() : null }));
     const s = await local;
     if (args.handle) args = { ...args, linkedFS: createDirectoryFS(args.handle) };
-    return s[method](args);
+    return s.request(method, args);
   }
 
   // Ask once for persistent storage: unpersisted OPFS data can be evicted under storage pressure.
@@ -62,6 +62,8 @@ export function createStoreClient({ scope = null, factory = () => new Worker(sto
     save: (args) => call('save', args),
     load: (args) => call('load', args),
     remove: (args) => call('remove', args),
+    storage: () => call('storage'),
+    freeStorage: () => call('freeStorage'),
     copy: (args) => call('copy', args),
     exportZip: (args) => call('exportZip', args),
     exportFile: (args) => call('exportFile', args),

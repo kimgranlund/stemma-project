@@ -4,8 +4,12 @@
 //   <root>/trash/<project id>-<time>/...             deleted projects
 //
 // In the app the root is OPFS and this runs in the store worker, the only
-// writer. Tests run it on a memory fs. Every method takes and returns plain
-// data, so the worker can pass it through postMessage unchanged.
+// writer in its tab. Tests run it on a memory fs. Every method takes and returns
+// plain data, so the worker can pass it through postMessage unchanged.
+//
+// Tabs share the root, each with its own worker. A write that can leave a project folder without its
+// stemma.json for a moment (an import, a copy, a save, a delete) holds that folder's Web Lock, so
+// freeStorage() in another tab removes a folder with no manifest only when no worker is writing it.
 
 import { subFS, createMemoryFS, eachFile } from './fs.js';
 import { loadProject, saveProject, exportTree, findProjectRoot, findSources, ensureGlyphIds } from './project.js';
@@ -31,8 +35,37 @@ async function buildsOf(fonts, format) {
   return Promise.all(fonts.map(async (f) => ({ fileName: f.fileName, digest: await digestOf(f.bytes), targetId: f.target?.id ?? null, styleName: f.target?.styleName ?? null, format, bytes: f.bytes })));
 }
 
-export function createProjectStore(rootFS, { deferCopy = false } = {}) {
+/**
+ * Requests the store worker runs while a failed import copy still fails to write (retryCopy): the
+ * ones that only read the project list or free storage, so the person can make room from inside
+ * Stemma. Every other request waits for the copy, so none reads or saves over half a project.
+ */
+export const RUNS_WHILE_COPY_FAILS = new Set(['list', 'storage', 'remove', 'freeStorage']);
+
+/**
+ * locks: a Web Locks manager (navigator.locks in a page or worker), shared by every tab of the origin;
+ * null where there is none, and then freeStorage() leaves folders with no manifest alone.
+ * lockPrefix keeps the lock names of stores on different roots (a preview's scope) apart.
+ * estimate: navigator.storage.estimate, for the usage and quota storage() reports.
+ */
+export function createProjectStore(rootFS, { deferCopy = false, locks = globalThis.navigator?.locks ?? null, lockPrefix = 'stemma-store', estimate = null } = {}) {
   const projectFS = (id) => subFS(rootFS, `projects/${id}`);
+  const lockName = (id) => `${lockPrefix}:${id}`;
+
+  /** Run fn holding the lock on a project folder (or on 'trash'). The locks are not re-entrant: never nest the same name. */
+  function holding(id, fn) {
+    return locks ? locks.request(lockName(id), fn) : fn();
+  }
+
+  /** Take a folder's lock and keep it until release() is called; resolves once it is held. */
+  async function hold(id) {
+    if (!locks) return () => {};
+    /** @type {() => void} */
+    let release;
+    const held = /** @type {Promise<void>} */ (new Promise((r) => { release = r; }));
+    await /** @type {Promise<void>} */ (new Promise((acquired) => { locks.request(lockName(id), () => { acquired(); return held; }); }));
+    return release;
+  }
 
   // With deferCopy (the store worker), an import answers as soon as the font is read from memory and
   // its files are written to storage afterwards; the worker awaits settle() before its next request,
@@ -41,8 +74,10 @@ export function createProjectStore(rootFS, { deferCopy = false } = {}) {
   // A copy that fails keeps its files in memory: save writes only what the model holds, and an import
   // carries more (features.fea, background layers, images, data), so retryCopy() writes them all again
   // before the worker's next request, and that request fails, saying so, until it works.
+  // The folder's lock is held from the first file of a deferred copy until it is written, or until the
+  // person deletes the project, so another tab's freeStorage() never takes a copy that is still coming.
   let copying = null;
-  let unwritten = null; // { id, copy } of a copy that failed
+  let unwritten = null; // { id, copy, release } of a copy that failed
   async function writeProject(id, entries) {
     const fs = projectFS(id);
     const isManifest = (p) => basename(p) === 'stemma.json';
@@ -51,10 +86,11 @@ export function createProjectStore(rootFS, { deferCopy = false } = {}) {
       await eachFile(entries.filter(([p]) => !isManifest(p)), put);
       await eachFile(entries.filter(([p]) => isManifest(p)), put);
     };
-    if (!deferCopy) return copy();
-    copying = copy().catch((err) => {
-      unwritten = { id, copy };
-      throw new Error(`Writing the opened font to browser storage failed (${err.message}). The font is still open; Stemma writes it again before its next request. If that fails too, free some browser storage and open the file again.`);
+    if (!deferCopy) return holding(id, copy);
+    const release = await hold(id);
+    copying = copy().then(release, (err) => {
+      unwritten = { id, copy, release };
+      throw new Error(`Writing the opened font to browser storage failed (${err.message}). The font is still open; Stemma writes it again before its next request. If that fails too, delete projects you no longer need or free storage (the storage command, or Free storage in the Stemma menu), then save.`);
     });
   }
 
@@ -78,7 +114,7 @@ export function createProjectStore(rootFS, { deferCopy = false } = {}) {
       // Read from the bytes in memory, not back from the file system, unless a save was cut short
       // and the journal must be finished there (issue #190).
       const journal = [...tree.keys()].some((p) => p.endsWith('cache/journal.jsonl'));
-      if (journal) { await eachFile(tree, ([p, d]) => projectFS(id).write(p, d)); }
+      if (journal) await holding(id, () => eachFile(tree, ([p, d]) => projectFS(id).write(p, d)));
       else await writeProject(id, [...tree]);
       const { font, report, unknownWords, skills } = await loadProject(journal ? projectFS(id) : createMemoryFS([...tree]));
       return { projectId: id, font, report, unknownWords, skills };
@@ -119,11 +155,30 @@ export function createProjectStore(rootFS, { deferCopy = false } = {}) {
     return r;
   }
 
+  /** Move a project to trash/. The trash is kept until freeStorage() empties it. */
   async function trash(id) {
     const files = await rootFS.list(`projects/${id}`);
     const dest = `trash/${id}-${Date.now()}`;
-    await eachFile(files, (p) => rootFS.rename(p, dest + p.slice(`projects/${id}`.length)));
+    await holding('trash', () => eachFile(files, (p) => rootFS.rename(p, dest + p.slice(`projects/${id}`.length))));
     await rootFS.removeTree(`projects/${id}`);
+  }
+
+  /** Project folders with no stemma.json: an import cut short (a closed tab), or one being written now. */
+  async function unfinished() {
+    const all = await rootFS.list('projects');
+    const byId = new Map();
+    for (const p of all) { const id = p.split('/')[1]; byId.set(id, (byId.get(id) ?? 0) + 1); }
+    const out = [];
+    for (const [id, files] of byId) {
+      if (findProjectRoot(all.filter((p) => p.startsWith(`projects/${id}/`)).map((p) => p.slice(`projects/${id}/`.length))) != null) continue;
+      out.push({ id, files, own: unwritten?.id === id });
+    }
+    return out;
+  }
+
+  async function trashEntries() {
+    const files = await rootFS.list('trash');
+    return { entries: new Set(files.map((p) => p.split('/')[1])).size, files: files.length };
   }
 
   return {
@@ -138,9 +193,56 @@ export function createProjectStore(rootFS, { deferCopy = false } = {}) {
     async retryCopy() {
       if (!unwritten) return;
       try { await unwritten.copy(); } catch (err) {
-        throw new Error(`The opened font is still not in browser storage (${err.message}), so nothing can be saved or read from it there. Free some browser storage, then try again, or open the file again.`);
+        throw new Error(`The opened font is still not in browser storage (${err.message}), so nothing can be saved or read from it there. Make room first: delete projects you no longer need (delete NAME --permanently) or free storage (storage free; both are in the Stemma menu too), then try again.`);
       }
+      unwritten.release();
       unwritten = null;
+    },
+
+    /**
+     * Run one request as the store worker does: a failed import copy is written again first, and
+     * while it still fails every request fails saying so, except those in RUNS_WHILE_COPY_FAILS.
+     */
+    async request(method, args = {}) {
+      if (!Object.hasOwn(this, method) || typeof this[method] !== 'function' || method === 'request' || method === 'settle' || method === 'retryCopy') throw new Error(`Unknown store method ${method}`);
+      if (!RUNS_WHILE_COPY_FAILS.has(method)) await this.retryCopy();
+      return this[method](args);
+    },
+
+    /**
+     * What takes room in browser storage: { projects, trash: { entries, files }, unfinished: [{ id,
+     * files, own }], usage, quota }. Unfinished folders have no stemma.json; own marks the opened font
+     * whose copy this store is still trying to write. usage and quota are the browser's estimate for the
+     * whole origin, in bytes, or null where it gives none.
+     */
+    async storage() {
+      const est = estimate ? await estimate().catch(() => null) : null;
+      return { projects: (await this.list()).length, trash: await trashEntries(), unfinished: await unfinished(), usage: est?.usage ?? null, quota: est?.quota ?? null };
+    },
+
+    /**
+     * Free storage: empty trash/ and remove project folders with no stemma.json that no tab is writing.
+     * A folder whose lock another tab holds is kept (inUse), as is the opened font whose copy this
+     * store is still trying to write (own). Without Web Locks no tab can tell, so every unfinished
+     * folder is kept. Returns { trashEmptied, removed, kept: [{ id, why }] }.
+     */
+    async freeStorage() {
+      const { entries: trashEmptied } = await trashEntries();
+      await holding('trash', () => rootFS.removeTree('trash'));
+      const removed = [], kept = [];
+      for (const u of await unfinished()) {
+        if (u.own) { kept.push({ id: u.id, why: 'the font open here, still to be written' }); continue; }
+        if (!locks) { kept.push({ id: u.id, why: 'this browser cannot tell whether another tab is writing it' }); continue; }
+        const done = await locks.request(lockName(u.id), { ifAvailable: true }, async (lock) => {
+          if (!lock) return false;
+          // Looked at again under the lock: a writer may have finished it since the list was read.
+          if (findProjectRoot(await projectFS(u.id).list()) != null) return false;
+          await rootFS.removeTree(`projects/${u.id}`);
+          return true;
+        });
+        if (done) removed.push(u.id); else kept.push({ id: u.id, why: 'another tab is writing it, or it was finished meanwhile' });
+      }
+      return { trashEmptied, removed, kept };
     },
 
     /** Projects in the store: [{ id, name, root }]. */
@@ -167,7 +269,8 @@ export function createProjectStore(rootFS, { deferCopy = false } = {}) {
         id = ulid();
         font = { ...font, project: { ...(font.project ?? {}), dir: null, manifest: { ...(font.project?.manifest ?? {}), id } } };
       }
-      const r = await saveProject(projectFS(id), font, { history, sessionId, now, extraFiles, removeFiles, unknownWords, unknownWordsBase });
+      // Held while saving: a safe write replaces stemma.json by a rename, so for a moment it is not there.
+      const r = await holding(id, () => saveProject(projectFS(id), font, { history, sessionId, now, extraFiles, removeFiles, unknownWords, unknownWordsBase }));
       return { projectId: id, root: r.root, written: r.written, removed: r.removed, unchanged: r.unchanged, manifest: r.manifest, glyphIds: r.glyphIds, unknownWords: r.unknownWords };
     },
 
@@ -198,7 +301,20 @@ export function createProjectStore(rootFS, { deferCopy = false } = {}) {
       return out;
     },
 
-    async remove({ projectId }) { await trash(projectId); return { trashed: projectId }; },
+    /**
+     * Delete a project: to trash/ (kept until freeStorage), or permanently, which frees its room now.
+     * Deleting the opened font whose copy is still failing stops the retries: its files go with it.
+     */
+    async remove({ projectId, permanently = false }) {
+      if (!/^[0-9A-Z]{26}$/.test(String(projectId))) throw new Error(`remove: ${projectId} is not a project id`);
+      if (unwritten?.id === projectId) { unwritten.release(); unwritten = null; }
+      if (permanently) {
+        await holding(projectId, () => rootFS.removeTree(`projects/${projectId}`));
+        return { removed: projectId };
+      }
+      await holding(projectId, () => trash(projectId));
+      return { trashed: projectId };
+    },
 
     /**
      * A copy of a saved project as a new project with its own id, name and folder (#88: a Height
@@ -220,18 +336,20 @@ export function createProjectStore(rootFS, { deferCopy = false } = {}) {
       const next = { ...manifest, id, name, created: iso, copiedFrom: { id: manifest.id ?? projectId, name: manifest.name ?? null, at: iso } };
       const fs = projectFS(id);
       try {
-        // The tree is re-based on the folder that holds the .stemma folder, so sources kept beside it
-        // (sources.designspace "../src/…") land beside the copy's folder in the same place.
-        const parent = dirname(root);
-        for (const [p, d] of tree) {
-          const q = parent && parent !== '.' ? (p.startsWith(parent + '/') ? p.slice(parent.length + 1) : p) : p;
-          const inRoot = q.startsWith(basename(root) + '/');
-          const rel = inRoot ? q.slice(basename(root).length + 1) : null;
-          // History, checkpoint objects, saved proposals and build receipts stay with the original.
-          if (rel != null && (/^(history|objects|proposals)\//.test(rel) || rel === 'stemma.json' || rel === 'proof/builds.json')) continue;
-          await fs.write(rel != null ? join(newRoot, rel) : q, d);
-        }
-        await fs.write(join(newRoot, 'stemma.json'), new TextEncoder().encode(JSON.stringify(next, null, 2) + '\n'));
+        await holding(id, async () => {
+          // The tree is re-based on the folder that holds the .stemma folder, so sources kept beside it
+          // (sources.designspace "../src/…") land beside the copy's folder in the same place.
+          const parent = dirname(root);
+          for (const [p, d] of tree) {
+            const q = parent && parent !== '.' ? (p.startsWith(parent + '/') ? p.slice(parent.length + 1) : p) : p;
+            const inRoot = q.startsWith(basename(root) + '/');
+            const rel = inRoot ? q.slice(basename(root).length + 1) : null;
+            // History, checkpoint objects, saved proposals and build receipts stay with the original.
+            if (rel != null && (/^(history|objects|proposals)\//.test(rel) || rel === 'stemma.json' || rel === 'proof/builds.json')) continue;
+            await fs.write(rel != null ? join(newRoot, rel) : q, d);
+          }
+          await fs.write(join(newRoot, 'stemma.json'), new TextEncoder().encode(JSON.stringify(next, null, 2) + '\n'));
+        });
       } catch (err) {
         await trash(id).catch(() => {});
         throw err;

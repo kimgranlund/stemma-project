@@ -7,6 +7,8 @@
 //   await files.save();                          save to this browser (and the linked folder)
 //   await files.list();                          projects saved in this browser
 //   await files.open({ project: 'Atlas' });      by name or id; refuses unsaved changes unless discard: true
+//   await files.remove({ project: 'Atlas' });    delete a saved project (to the trash, or permanently: true)
+//   await files.storage();  await files.freeStorage();   what takes room; empty the trash and unfinished copies
 //   await files.export({ format: 'glyphs' });    a proposal when alwaysPropose lists export, else the file
 //   await files.export({ format: 'variable' });  one variable TrueType font from every master
 //   await files.accept('$p3');                   the person accepts an export (the file is written) or a skill (saved to skills/)
@@ -175,6 +177,40 @@ export function createFileService({ store, session, download = () => {}, now = (
     return (await store.list()).map((p) => ({ id: p.id, name: p.name, current: p.id === projectId() }));
   }
 
+  /**
+   * A saved project by id or name: exactly one, or an error that lists what is saved.
+   * @param {string | undefined} project
+   * @param {string} verb
+   */
+  async function findProject(project, verb) {
+    const all = await store.list();
+    if (!project) throw new Error(`${verb}: name a project. Saved here: ${all.map((p) => `${p.name} (${p.id})`).join(', ') || 'none'}`);
+    let hits = all.filter((p) => p.id === project);
+    if (!hits.length) hits = all.filter((p) => p.name.toLowerCase() === String(project).toLowerCase());
+    if (!hits.length) throw new Error(`${verb}: no project "${project}" in this browser. Saved here: ${all.map((p) => `${p.name} (${p.id})`).join(', ') || 'none'}`);
+    if (hits.length > 1) throw new Error(`${verb}: ${hits.length} projects are called "${project}"; give the id: ${hits.map((p) => p.id).join(', ')}`);
+    return hits[0];
+  }
+
+  /**
+   * Delete a saved project, by id or name: to the trash, or permanently, which frees its room at once.
+   * The open project is refused: its next save would write it again. Runs while a failed copy of an
+   * opened font still fails, so the person can make room.
+   * @param {{ project?: string, permanently?: boolean }} [opts]
+   */
+  async function remove({ project, permanently = false } = {}) {
+    const p = await findProject(project, 'delete');
+    if (p.id === projectId()) throw new Error(`delete: ${p.name} is the open project; open another one first.`);
+    await store.remove({ projectId: p.id, permanently });
+    return { deleted: p.name, projectId: p.id, permanently, ...(permanently ? {} : { note: 'In the trash until you free storage (storage free).' }) };
+  }
+
+  /** What takes room in this browser's storage (store.storage()). */
+  async function storage() { return store.storage(); }
+
+  /** Empty the trash and remove unfinished copies no tab is writing (store.freeStorage()). */
+  async function freeStorage() { return store.freeStorage(); }
+
   function refuseUnsaved(discard, what) {
     if (dirty() && !discard) throw new Error(`There are unsaved changes. Save first (save), or ${what} with --discard to drop them.`);
   }
@@ -211,14 +247,9 @@ export function createFileService({ store, session, download = () => {}, now = (
 
   /** Open a project saved in this browser, by id or name. */
   async function open({ project, discard = false } = {}) {
-    const all = await store.list();
-    if (!project) throw new Error(`open: name a project. Saved here: ${all.map((p) => `${p.name} (${p.id})`).join(', ') || 'none'}`);
-    let hits = all.filter((p) => p.id === project);
-    if (!hits.length) hits = all.filter((p) => p.name.toLowerCase() === String(project).toLowerCase());
-    if (!hits.length) throw new Error(`open: no project "${project}" in this browser. Saved here: ${all.map((p) => `${p.name} (${p.id})`).join(', ') || 'none'}`);
-    if (hits.length > 1) throw new Error(`open: ${hits.length} projects are called "${project}"; give the id: ${hits.map((p) => p.id).join(', ')}`);
+    const hit = await findProject(project, 'open');
     refuseUnsaved(discard, `open ${project}`);
-    return opened(await store.load({ projectId: hits[0].id }), 'this browser');
+    return opened(await store.load({ projectId: hit.id }), 'this browser');
   }
 
   /** Files from a picked folder. A picked .stemma folder with a handle stays linked. */
@@ -551,7 +582,7 @@ export function createFileService({ store, session, download = () => {}, now = (
   const { checkpoint, checkpoints, restore } = checkpointTools({ session, store, now, save, projectId });
 
   const api = {
-    save, saveAs, list, open, newFamily, checkpoint, checkpoints, restore, openFiles, openZip, openGlyphs, link, export: exportFont, accept, dirty, pendingHistory, formats, hooks, sample, compare, derive,
+    save, saveAs, list, open, remove, storage, freeStorage, newFamily, checkpoint, checkpoints, restore, openFiles, openZip, openGlyphs, link, export: exportFont, accept, dirty, pendingHistory, formats, hooks, sample, compare, derive,
     get samples() { return samples; },
     get linked() { return linked; },
     get projectId() { return projectId(); },

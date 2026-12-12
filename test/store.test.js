@@ -364,6 +364,103 @@ test('store: with deferCopy an import answers first, writes stemma.json last, an
   assert.equal((await broken.list(`projects/${r2.projectId}`)).filter((p) => p.endsWith('features.fea')).length, 3);
 });
 
+/** A Web Locks manager for one origin, in memory: exclusive locks, queued in order, and ifAvailable. */
+function memoryLocks() {
+  const tails = new Map();
+  return {
+    request(name, opts, cb) {
+      if (typeof opts === 'function') { cb = opts; opts = {}; }
+      if (opts.ifAvailable && tails.has(name)) return Promise.resolve().then(() => cb(null));
+      const run = (tails.get(name) ?? Promise.resolve()).then(() => cb({ name }));
+      const tail = run.catch(() => {}).then(() => { if (tails.get(name) === tail) tails.delete(name); });
+      tails.set(name, tail);
+      return run;
+    },
+  };
+}
+
+test('store: while a failed copy still fails, list, delete and free storage still run, and making room lets it finish', async () => {
+  const root = createMemoryFS();
+  const locks = memoryLocks();
+  const tidy = createProjectStore(root, { locks });
+  const other = await tidy.save({ font: createSampleFont() });
+  const old = await tidy.save({ font: { ...createSampleFont(), familyName: 'Old' } });
+  await tidy.remove({ projectId: old.projectId }); // in the trash: it still takes room
+  // A folder with no manifest left by a closed tab, and one another tab is writing now (it holds the lock).
+  const stale = ulid(), busy = ulid();
+  await root.write(`projects/${stale}/Stale.stemma/sources/a.glif`, 'x');
+  await root.write(`projects/${busy}/Busy.stemma/sources/a.glif`, 'x');
+  let finishBusy;
+  const busyHeld = new Promise((r) => { locks.request(`stemma-store:${busy}`, () => { r(); return new Promise((done) => { finishBusy = done; }); }); });
+  await busyHeld;
+
+  // Storage fills up part way through the copy: every later write fails until room is made.
+  let full = true, n = 0;
+  const write = root.write.bind(root);
+  root.write = async (p, d) => { if (full && ++n > 5) throw new Error('quota exceeded'); return write(p, d); };
+  const s = createProjectStore(root, { deferCopy: true, locks });
+  const glyphsFile = await readFile(fileURLToPath(new URL('./fixtures/glyphs/GlyphsUnitTestSans3.glyphs', import.meta.url)));
+  const r = await s.request('importGlyphs', { bytes: glyphsFile, fileName: 'GlyphsUnitTestSans3.glyphs' });
+  await assert.rejects(s.settle(), /browser storage failed \(quota exceeded\).*delete projects you no longer need or free storage/);
+
+  await assert.rejects(s.request('save', { font: r.font }), /still not in browser storage \(quota exceeded\).*delete NAME --permanently.*storage free/);
+  await assert.rejects(s.request('load', { projectId: other.projectId }), /still not in browser storage/);
+  await assert.rejects(s.request('nope'), /Unknown store method nope/);
+  await assert.rejects(s.request('constructor'), /Unknown store method constructor/);
+  assert.deepEqual((await s.request('list')).map((p) => p.id), [other.projectId]);
+
+  const before = await s.request('storage');
+  assert.equal(before.projects, 1);
+  assert.equal(before.trash.entries, 1);
+  assert.deepEqual(before.unfinished.map((u) => [u.id, u.own]).sort(), [[r.projectId, true], [stale, false], [busy, false]].sort());
+
+  // Deleting for good and freeing storage need no writes, so they work while the disk is full.
+  assert.deepEqual(await s.request('remove', { projectId: other.projectId, permanently: true }), { removed: other.projectId });
+  const freed = await s.request('freeStorage');
+  assert.equal(freed.trashEmptied, 1);
+  assert.deepEqual(freed.removed, [stale]);
+  assert.deepEqual(freed.kept.map((k) => k.id).sort(), [r.projectId, busy].sort(), 'the open font still to be written and the folder another tab is writing are kept');
+  assert.deepEqual(await root.list('trash'), []);
+  assert.deepEqual(await root.list(`projects/${stale}`), []);
+  assert.ok((await root.list(`projects/${busy}`)).length, 'another tab\'s copy is left alone');
+  finishBusy();
+
+  // Room made: the next request writes the copy first, then runs.
+  full = false;
+  const saved = await s.request('save', { font: r.font });
+  assert.equal(saved.projectId, r.projectId);
+  assert.deepEqual((await s.request('list')).map((p) => p.id), [r.projectId]);
+  assert.equal((await root.list(`projects/${r.projectId}`)).filter((p) => p.endsWith('features.fea')).length, 3, 'the imported files save does not write are in storage');
+  // The copy's lock went with it: a freeStorage in another tab may now take the (finished) busy folder.
+  assert.deepEqual((await createProjectStore(root, { locks }).freeStorage()).removed, [busy]);
+});
+
+test('store: deleting the opened font whose copy keeps failing stops the retries; without Web Locks unfinished folders are kept', async () => {
+  const root = createMemoryFS();
+  let full = true;
+  const write = root.write.bind(root);
+  root.write = async (p, d) => { if (full && /stemma\.json$/.test(p)) throw new Error('quota exceeded'); return write(p, d); };
+  const s = createProjectStore(root, { deferCopy: true, locks: memoryLocks() });
+  const glyphsFile = await readFile(fileURLToPath(new URL('./fixtures/glyphs/GlyphsUnitTestSans3.glyphs', import.meta.url)));
+  const r = await s.request('importGlyphs', { bytes: glyphsFile, fileName: 'GlyphsUnitTestSans3.glyphs' });
+  await assert.rejects(s.settle());
+  assert.ok((await root.list(`projects/${r.projectId}`)).length > 0, 'part of the copy was written');
+  await s.request('remove', { projectId: r.projectId, permanently: true });
+  assert.deepEqual(await root.list(`projects/${r.projectId}`), []);
+  // No copy is waiting now, so other requests run again.
+  assert.deepEqual(await s.request('list'), []);
+  await assert.rejects(s.request('remove', { projectId: '../trash' }), /not a project id/);
+
+  // A store with no lock manager cannot tell another tab's copy from a stale one, so it keeps both.
+  const orphan = ulid();
+  full = false;
+  await root.write(`projects/${orphan}/X.stemma/sources/a.glif`, 'x');
+  const bare = createProjectStore(root, { locks: null });
+  const freed = await bare.freeStorage();
+  assert.deepEqual(freed.removed, []);
+  assert.deepEqual(freed.kept, [{ id: orphan, why: 'this browser cannot tell whether another tab is writing it' }]);
+});
+
 // ---------------------------------------------------------------- UFOs from other tools
 
 test('UFOs written by fontTools open, keep what Stemma does not model, and save back in place', async () => {

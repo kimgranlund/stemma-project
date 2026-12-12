@@ -8,6 +8,8 @@
 //   Save as a copy  the open font as a new project under another family name (#88); the copy stays open.
 //   Open            projects saved in this browser, a folder (also a .glyphspackage), a .stemma.zip, a Glyphs file
 //                   (.glyphs, Glyphs 2 or 3, or a zipped .glyphspackage), (Chromium) link a folder
+//   Storage         delete a saved project (to the trash, or permanently with Shift), and Free storage:
+//                   empty the trash and unfinished copies; both work while a failed copy still fails
 //   Export          .stemma.zip, UFO zip, .glyphs, .glyphspackage, .otf, .ttf, variable .ttf; a click here is the person's own act, so it downloads now
 //
 // The markup hangs off data-act hooks, so the header can be restyled or moved
@@ -43,6 +45,10 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
         <button type="button" role="menuitem" data-act="open-glyphs" title="Import a Glyphs 2 or 3 .glyphs file, or a zipped .glyphspackage, as a new project">Import Glyphs file…</button>
         ${canLink ? '<button type="button" role="menuitem" data-act="link" title="Keep a copy of the project in a folder on disk; every save updates it">Link a folder for saving…</button>' : ''}
         <hr>
+        <div class="menu-label muted small">Browser storage</div>
+        <div data-act="delete-projects" class="menu-group"></div>
+        <button type="button" role="menuitem" data-act="free-storage" title="Empty the trash and remove unfinished copies of opened files that no tab is still writing">Free storage</button>
+        <hr>
         <div class="menu-label muted small">Export</div>
         <div data-act="formats" class="menu-group"></div>
         ${extraItems.length ? `<hr>${extraItems.map((it) => `<button type="button" role="menuitem" data-extra="${escapeHtml(it.act)}">${escapeHtml(it.label)}</button>`).join('')}` : ''}
@@ -75,6 +81,14 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
         ? list.map((p) => `<button type="button" role="menuitem" data-project="${p.id}"${p.current ? ' aria-current="true"' : ''}>${escapeHtml(p.name)}${p.current ? ' (open)' : ''}</button>`).join('')
         : '<span class="muted small">None yet</span>';
       for (const b of q('projects').querySelectorAll('[data-project]')) b.onclick = () => { if (b.dataset.project !== files.projectId && confirmDiscard()) run(() => files.open({ project: b.dataset.project, discard: true }), openedMsg); };
+      // Every project but the open one can be deleted: a click moves it to the trash, Shift-click deletes it for good.
+      const others = list.filter((p) => !p.current);
+      q('delete-projects').innerHTML = others.map((p) => `<button type="button" role="menuitem" data-delete="${p.id}" data-name="${escapeHtml(p.name)}" title="Move to the trash; Shift-click deletes it for good and frees its room now">Delete ${escapeHtml(p.name)}…</button>`).join('');
+      for (const b of q('delete-projects').querySelectorAll('[data-delete]')) b.onclick = (e) => {
+        const permanently = e.shiftKey;
+        if (!window.confirm(permanently ? `Delete ${b.dataset.name} for good? This cannot be undone.` : `Move ${b.dataset.name} to the trash? Free storage empties the trash.`)) return;
+        run(() => files.remove({ project: b.dataset.delete, permanently }), deletedMsg);
+      };
     } catch (err) { status(`Browser storage is unavailable: ${err.message}`); }
   }
 
@@ -104,6 +118,14 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
     console.info('[stemma] open report', r);
     return `Opened ${r.opened} from ${r.from}${notes.length ? ` · ${notes.join(' · ')}` : ''}`;
   };
+
+  const deletedMsg = (r) => `Deleted ${r.deleted}${r.permanently ? '' : ' (in the trash until Free storage)'}`;
+  const freedMsg = (r) => [
+    `Emptied the trash (${r.trashEmptied} item${r.trashEmptied === 1 ? '' : 's'})`,
+    r.removed.length && `removed ${r.removed.length} unfinished cop${r.removed.length === 1 ? 'y' : 'ies'}`,
+    r.kept.length && `kept ${r.kept.map((k) => `${k.id} (${k.why})`).join(', ')}`,
+  ].filter(Boolean).join(' · ');
+  q('free-storage').onclick = () => run(() => files.freeStorage(), freedMsg);
 
   for (const it of extraItems) el.querySelector(`[data-extra="${CSS.escape(it.act)}"]`).onclick = () => { closeMenus(); it.run(); };
 
