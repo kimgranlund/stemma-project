@@ -1155,10 +1155,14 @@ function product(classes) {
  * Compile features.fea and Stemma's generated features into GSUB, GPOS and GDEF.
  * generated: [{ tag, lookups: [GeneratedLookup], inFeature (those the feature lists, default all), skipNote }] in the order ufo2ft writes them (kern,
  * mark, mkmk, then calt), each carrying the GDEF classes it implies; gdef: the item variation store Stemma derived.
- * @param {{ fea?: string | null, file?: string, include?: ((path: string, from: string) => { text: string, file: string } | null) | null, gidOf: Map<string, number>, generated?: { tag: string, lookups: GeneratedLookup[], inFeature?: GeneratedLookup[], skipNote?: string, exclusive?: boolean }[], gdef?: { store?: Uint8Array | null }, firstNameID?: number }} opts
+ * variations: the designspace rules as GSUB feature variations (featureVars.js): their lookups go
+ * first for rvrn alone and last otherwise, and each tag gets a feature, empty unless features.fea
+ * defines it, in every script and language the GSUB has (DFLT alone when it has none), as fontTools
+ * varLib addFeatureVariationsRaw adds it (featureVars.py, 4.69.1, read 12 December 2026).
+ * @param {{ fea?: string | null, file?: string, include?: ((path: string, from: string) => { text: string, file: string } | null) | null, gidOf: Map<string, number>, generated?: { tag: string, lookups: GeneratedLookup[], inFeature?: GeneratedLookup[], skipNote?: string, exclusive?: boolean }[], gdef?: { store?: Uint8Array | null }, firstNameID?: number, variations?: { tags: string[], processLast: boolean, lookups: GeneratedLookup[], records: { conditions: { axisIndex: number, min: number, max: number }[], lookups: GeneratedLookup[] }[] } | null }} opts
  * @returns {{ GSUB: Uint8Array | null, GPOS: Uint8Array | null, GDEF: Uint8Array | null, names: { nameID: number, platformID: number, encodingID: number, languageID: number, string: string }[], maxContext: number, notes: string[], ast: any }}
  */
-export function compileFeatures({ fea = null, file = 'features.fea', include = null, gidOf, generated = [], gdef = {}, firstNameID = 256 }) {
+export function compileFeatures({ fea = null, file = 'features.fea', include = null, gidOf, generated = [], gdef = {}, firstNameID = 256, variations = null }) {
   const ast = fea ? parseFea(fea, { glyphs: new Set(gidOf.keys()), file, include }) : { statements: [], markClasses: new Map() };
   const b = new Builder(ast, gidOf, generated);
   b.nextName = firstNameID;
@@ -1172,10 +1176,20 @@ export function compileFeatures({ fea = null, file = 'features.fea', include = n
   }
   const entries = [...b.features.values()].map((f) => ({ ...f, required: b.required.get(`${f.script}|${f.lang}`) === f.tag }));
   for (const table of /** @type {const} */ (['GSUB', 'GPOS'])) {
-    const lookups = b.lookups.filter((l) => l.table === table && (!(l instanceof SubstB) || l.mapping.size));
+    let lookups = b.lookups.filter((l) => l.table === table && (!(l instanceof SubstB) || l.mapping.size));
     const set = new Set(lookups);
-    const feats = entries.map((f) => ({ ...f, lookups: f.lookups.filter((l) => set.has(l)) })).filter((f) => f.lookups.length || (table === 'GPOS' && f.tag === 'size'));
-    out[table] = assembleLayout(lookups, feats, { params, keepEmpty: table === 'GPOS' ? new Set(['size']) : new Set() });
+    let feats = entries.map((f) => ({ ...f, lookups: f.lookups.filter((l) => set.has(l)) })).filter((f) => f.lookups.length || (table === 'GPOS' && f.tag === 'size'));
+    const vars = table === 'GSUB' && variations?.records.length ? variations : null;
+    if (vars) {
+      lookups = vars.processLast ? [...lookups, ...vars.lookups] : [...vars.lookups, ...lookups];
+      const systems = new Map(feats.map((f) => [`${f.script}|${f.lang}`, f]));
+      for (const sc of new Set(feats.map((f) => f.script))) systems.set(`${sc}|dflt`, { script: sc, lang: 'dflt' });
+      if (!systems.size) systems.set('DFLT|dflt', { script: 'DFLT', lang: 'dflt' });
+      for (const tag of vars.tags) for (const { script, lang } of systems.values()) {
+        if (!feats.some((f) => f.tag === tag && f.script === script && f.lang === lang)) feats.push({ script, lang, tag, lookups: [], required: false });
+      }
+    }
+    out[table] = assembleLayout(lookups, feats, { params, keepEmpty: table === 'GPOS' ? new Set(['size']) : new Set(vars?.tags ?? []), variations: vars });
     out.maxContext = Math.max(out.maxContext, maxContext(lookups));
   }
   const glyphClasses = b.glyphClasses();

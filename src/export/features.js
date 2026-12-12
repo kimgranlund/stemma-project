@@ -2,7 +2,8 @@
 // merged with the features Stemma generates from the font's data: kern from kerning.plist and
 // groups.plist, mark and mkmk from the anchors, calt from the alternates rule.
 //
-//   fontLayout({ source, gidOf, pairs, marks, calt, store, firstNameID }) -> { GSUB, GPOS, GDEF, names, maxContext, notes }
+//   fontLayout({ source, gidOf, pairs, marks, calt, store, firstNameID, variations }) -> { GSUB, GPOS, GDEF, names, maxContext, notes }
+//   (variations: the designspace rules as feature variations, featureVars.js; variable fonts only)
 //
 // The static writer (compile.js) and the variable writer (variable.js) both call it, so a feature
 // file reaches every font the same way.
@@ -13,10 +14,10 @@ import { kernLookup, markLookups, caltLookups } from './tables.js';
 const AUTOMATIC = 'put a line `# Automatic Code` inside that block to have both';
 
 /**
- * @param {{ source: { text: string, file: string, include: (path: string) => { text: string, file: string } | null } | null, gidOf: Map<string, number>, pairs: Map<number, Map<number, any>>, marks: { marks: { base: any[], mark: any[] }, classes: Map<number, number> } | null, calt: { mode: string, pairs: { from: number, to: number }[] } | null, store?: Uint8Array | null, firstNameID?: number }} opts
+ * @param {{ source: { text: string, file: string, include: (path: string) => { text: string, file: string } | null } | null, gidOf: Map<string, number>, pairs: Map<number, Map<number, any>>, marks: { marks: { base: any[], mark: any[] }, classes: Map<number, number> } | null, calt: { mode: string, pairs: { from: number, to: number }[] } | null, store?: Uint8Array | null, firstNameID?: number, variations?: any }} opts
  * @returns {{ GSUB: Uint8Array | null, GPOS: Uint8Array | null, GDEF: Uint8Array | null, names: { nameID: number, platformID: number, encodingID: number, languageID: number, string: string }[], maxContext: number, notes: string[] }}
  */
-export function fontLayout({ source, gidOf, pairs, marks, calt, store = null, firstNameID = 256 }) {
+export function fontLayout({ source, gidOf, pairs, marks, calt, store = null, firstNameID = 256, variations = null }) {
   // Kerning as ufo2ft writes it: pairs of bases in a lookup that skips marks (IgnoreMarks), so a
   // mark between two letters does not stop their kerning; pairs with a mark in their own lookup.
   const isMark = (g) => marks?.classes.get(g) === 3;
@@ -43,6 +44,7 @@ export function fontLayout({ source, gidOf, pairs, marks, calt, store = null, fi
     generated,
     gdef: { store },
     firstNameID,
+    variations,
   });
   const notes = [...out.notes];
   if (caltL.length) notes.push('The contextual alternates (calt) from the rule set in Stemma are in the font.');
