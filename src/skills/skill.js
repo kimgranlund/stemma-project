@@ -139,16 +139,23 @@ export function checkSkill({ meta, body }, { path = 'skill.md', strict = true, v
   const tags = [];
   if (!list('tags').length) say('tags needs at least one vocabulary term, such as tags: [inkTrap]');
   for (const t of list('tags')) {
-    if (vocab.get(t)) { if (!tags.includes(t)) tags.push(t); continue; }
+    // Tags are stored ids (treatment:ink-trap). A camelCase code name (inkTrap) is
+    // still read until the next release, with a warning each time.
+    const code = vocab.code(t);
+    if (code) {
+      if (code === t && vocab.uid(t) !== t) warnings.push(`${path}: tag "${t}" is a code name; write ${vocab.uid(t)}. Code names in tags are read until the next release.`);
+      if (!tags.includes(code)) tags.push(code);
+      continue;
+    }
     if (strict) {
       const id = vocab.resolve(t);
-      say(`tag "${t}" is not a vocabulary concept id${id ? `; did you mean ${id}?` : '; add the term to src/vocab/schemes first'}`);
+      say(`tag "${t}" is not a vocabulary concept id${id ? `; did you mean ${vocab.uid(id)}?` : '; add the term to src/vocab/schemes first'}`);
       continue;
     }
     const senses = vocab.senses(t);
     const id = vocab.resolve(t);
     if (id) { if (!tags.includes(id)) tags.push(id); }
-    else if (senses.length) warnings.push(`${path}: tag "${t}" has several senses (${senses.map((x) => x.id).join(', ')}); use one of those ids. Dropped.`);
+    else if (senses.length) warnings.push(`${path}: tag "${t}" has several senses (${senses.map((x) => vocab.uid(x.id)).join(', ')}); use one of those ids. Dropped.`);
     else { unknownTags.push(t); warnings.push(`${path}: tag "${t}" is not in Stemma's vocabulary. Dropped and queued as an unknown word.`); }
   }
 

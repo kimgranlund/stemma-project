@@ -5,6 +5,12 @@
 //   - the taxonomy: broader / narrower and branch membership
 //   - the glossary the agent loads into its context
 // A term is defined in exactly one place: these files.
+//
+// Ids. A concept's stored id is `scheme:kebab-id` (property:advance-width); its
+// `code` is the camelCase name code uses (advanceWidth). Graph links in the
+// files (broader, related, relations.to) use stored ids. Inside this module and
+// for every caller, a concept is keyed by its code name and carries the stored id
+// as `uid`; get, isA, branch and describe accept either spelling.
 
 import model from './schemes/model.json' with { type: 'json' };
 import nodeType from './schemes/nodeType.json' with { type: 'json' };
@@ -22,7 +28,8 @@ import operation from './schemes/operation.json' with { type: 'json' };
 import check from './schemes/check.json' with { type: 'json' };
 import vague from './schemes/vague.json' with { type: 'json' };
 
-export const schemes = [
+/** The scheme files as stored: concept ids are `scheme:kebab-id`, with a camelCase `code`. */
+export const files = [
   model, nodeType, segmentType, layerKind, glyphCategory, caseScheme, contour,
   geometricDetail, anatomy, treatment, property, unit, operation, check, vague,
 ];
@@ -59,9 +66,51 @@ function structured(c) {
   return parts.length ? ` [${parts.join('; ')}]` : '';
 }
 
+/** `nodeType` -> `node-type`: the kebab spelling used in stored ids. */
+export const kebab = (s) => String(s).replace(/(?<=[a-z0-9])(?=[A-Z])/g, '-').toLowerCase();
+
+/** The stored id a scheme and code name make: uidOf('property', 'advanceWidth') is 'property:advance-width'. */
+export const uidOf = (schemeId, code) => `${kebab(schemeId)}:${kebab(code)}`;
+
+/** Concept records whose stored id is not `scheme:kebab-id` made from their scheme and camelCase code. */
+export function idProblems(schemeFiles) {
+  const out = [];
+  for (const s of schemeFiles) for (const c of s.concepts) {
+    if (!/^[a-z][A-Za-z0-9]*$/.test(c.code ?? '')) out.push(`${s.id}/${c.id}: code must be a camelCase name`);
+    else if (c.id !== uidOf(s.id, c.code)) out.push(`${s.id}/${c.code}: id ${c.id} should be ${uidOf(s.id, c.code)}`);
+  }
+  return out;
+}
+
+/**
+ * Key each concept by its code name, keep its stored id as `uid`, and turn graph
+ * links into code names. Records without `code` (older files, test inputs) pass
+ * through with their id as the code name.
+ */
+function normalizeSchemes(schemeList) {
+  const codeOf = new Map();
+  for (const s of schemeList) for (const c of s.concepts) if (c.code) codeOf.set(c.id, c.code);
+  const link = (x) => codeOf.get(x) ?? x;
+  return schemeList.map((s) => ({
+    ...s,
+    concepts: s.concepts.map((c) => {
+      if (!c.code && !codeOf.size) return c;
+      const { code, ...rest } = c;
+      const out = { ...rest, id: code ?? c.id, uid: code ? c.id : uidOf(s.id, c.id) };
+      for (const k of ['broader', 'related', 'narrower']) if (c[k]) out[k] = c[k].map(link);
+      if (c.relations) out.relations = c.relations.map((r) => ({ ...r, to: link(r.to) }));
+      return out;
+    }),
+  }));
+}
+
 /** Build a vocabulary object from scheme records. Exported so tests and the validator can build from other inputs. */
-export function buildVocabulary(schemeList) {
+export function buildVocabulary(rawSchemes) {
+  const schemeList = normalizeSchemes(rawSchemes);
   const concepts = new Map();
+  const byUid = new Map(); // stored id -> code name
+  /** Either spelling of a concept to its code name. */
+  const key = (x) => (concepts.has(x) ? x : byUid.get(x) ?? x);
   // normalised label -> senses [{ id, scheme, via }]. A word may have one sense per scheme:
   // "serif" is the serif treatment (by id) and the serif anatomy part (by label).
   const labels = new Map();
@@ -70,6 +119,7 @@ export function buildVocabulary(schemeList) {
     for (const c of scheme.concepts) {
       if (concepts.has(c.id)) collisions.push({ kind: 'duplicateId', id: c.id, schemes: [concepts.get(c.id).scheme, scheme.id] });
       concepts.set(c.id, { broader: [], related: [], altLabel: [], hiddenLabel: [], ...c, scheme: scheme.id });
+      if (c.uid) byUid.set(c.uid, c.id);
     }
   }
   const addLabel = (label, c, via) => {
@@ -101,6 +151,7 @@ export function buildVocabulary(schemeList) {
   const ambiguous = [];
 
   const isA = (id, ancestor) => {
+    id = key(id); ancestor = key(ancestor);
     const seen = new Set();
     const up = (x) => {
       if (x === ancestor) return true;
@@ -119,7 +170,8 @@ export function buildVocabulary(schemeList) {
    * (its branch), or a list of either in order of preference.
    */
   const rankSenses = (term, expect) => {
-    let senses = lookup(normalizeLabel(term));
+    const exact = byUid.get(term);
+    let senses = exact ? [{ id: exact, scheme: concepts.get(exact).scheme, via: 'id' }] : lookup(normalizeLabel(term));
     const wants = expect == null ? null : [expect].flat();
     const fit = (s) => wants.findIndex((w) => s.scheme === w || isA(s.id, w));
     if (wants) senses = senses.filter((s) => fit(s) >= 0);
@@ -133,7 +185,13 @@ export function buildVocabulary(schemeList) {
     collisions,
     unknown,
     ambiguous,
-    get: (id) => concepts.get(id) ?? null,
+    get: (id) => concepts.get(key(id)) ?? null,
+
+    /** The stored id of a concept named either way, or null. */
+    uid: (id) => concepts.get(key(id))?.uid ?? null,
+
+    /** The code name of a concept named either way, or null. */
+    code: (id) => (concepts.has(key(id)) ? key(id) : null),
 
     /**
      * Resolve a word or phrase to a concept id, or null. Unknown words are queued
@@ -190,9 +248,10 @@ export function buildVocabulary(schemeList) {
 
     /** The structured record an agent needs to plan a call: labels, definition and every declared field. */
     describe(id) {
+      id = key(id);
       const c = concepts.get(id);
       if (!c) return null;
-      const out = { id, scheme: c.scheme };
+      const out = { id, uid: c.uid, scheme: c.scheme };
       for (const k of ['prefLabel', 'altLabel', 'notation', 'definition', 'scopeNote', 'excludes', 'broader', 'appliesTo', 'params', 'test', 'default', 'override', 'unit', 'values', 'of', 'stored', 'status', 'kb']) {
         const v = c[k];
         if (v == null || (Array.isArray(v) && !v.length)) continue;
@@ -205,6 +264,7 @@ export function buildVocabulary(schemeList) {
 
     /** Every concept in the branch under id, including id. */
     branch(id) {
+      id = key(id);
       const out = [];
       const walk = (x) => { out.push(x); for (const n of narrower.get(x) ?? []) walk(n); };
       walk(id);
@@ -216,14 +276,14 @@ export function buildVocabulary(schemeList) {
 
     /** The enum values of a scheme: notation where given, else id. */
     enumOf(schemeId) {
-      const s = schemeList.find((x) => x.id === schemeId);
+      const s = schemeList.find((x) => x.id === schemeId || kebab(x.id) === schemeId);
       if (!s) throw new Error(`No scheme ${schemeId}`);
       return s.concepts.map((c) => c.notation ?? c.id);
     },
 
     /** Concept for an enum value within a scheme. */
     conceptForNotation(schemeId, value) {
-      const s = schemeList.find((x) => x.id === schemeId);
+      const s = schemeList.find((x) => x.id === schemeId || kebab(x.id) === schemeId);
       return s?.concepts.find((c) => (c.notation ?? c.id) === value) ?? null;
     },
 
@@ -248,4 +308,7 @@ export function buildVocabulary(schemeList) {
   return vocab;
 }
 
-export const vocab = buildVocabulary(schemes);
+export const vocab = buildVocabulary(files);
+
+/** The schemes as code reads them: each concept keyed by its code name, with its stored id as `uid`. */
+export const schemes = vocab.schemes;

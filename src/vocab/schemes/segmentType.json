@@ -5,7 +5,7 @@
   "kind": "controlledVocabulary",
   "concepts": [
     {
-      "id": "lineSegment",
+      "id": "segment-type:line-segment", "code": "lineSegment",
       "notation": "line",
       "prefLabel": "line",
       "altLabel": [
@@ -21,7 +21,7 @@
       ]
     },
     {
-      "id": "cubicSegment",
+      "id": "segment-type:cubic-segment", "code": "cubicSegment",
       "notation": "cubic",
       "prefLabel": "cubic curve",
       "altLabel": [
@@ -38,7 +38,7 @@
       ]
     },
     {
-      "id": "quadraticSegment",
+      "id": "segment-type:quadratic-segment", "code": "quadraticSegment",
       "notation": "quadratic",
       "prefLabel": "quadratic curve",
       "altLabel": [
