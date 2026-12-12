@@ -14,5 +14,15 @@
     "page",
     "node"
   ],
-  "dom": true
+  "dom": true,
+  "public": [
+    "boundsControl.js",
+    "inspectGuides.js",
+    "measureTool.js",
+    "penTool.js",
+    "render.js",
+    "selectTool.js",
+    "tensionControl.js",
+    "view.js"
+  ]
 }

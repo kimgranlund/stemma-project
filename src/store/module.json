@@ -13,5 +13,10 @@
     "worker",
     "node"
   ],
-  "dom": false
+  "dom": false,
+  "public": [
+    "client.js",
+    "files.js",
+    "ufo.js"
+  ]
 }

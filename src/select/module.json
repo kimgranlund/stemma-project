@@ -11,5 +11,8 @@
     "worker",
     "node"
   ],
-  "dom": false
+  "dom": false,
+  "public": [
+    "selector.js"
+  ]
 }

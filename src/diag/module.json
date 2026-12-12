@@ -8,5 +8,10 @@
     "page",
     "node"
   ],
-  "dom": true
+  "dom": true,
+  "public": [
+    "capture.js",
+    "hooks.js",
+    "report.js"
+  ]
 }

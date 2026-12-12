@@ -12,5 +12,10 @@
     "page",
     "node"
   ],
-  "dom": false
+  "dom": false,
+  "public": [
+    "hash.js",
+    "index.js",
+    "skill.js"
+  ]
 }

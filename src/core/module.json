@@ -7,5 +7,33 @@
     "worker",
     "node"
   ],
-  "dom": false
+  "dom": false,
+  "public": [
+    "alternates.js",
+    "bindings.js",
+    "checks.js",
+    "compose.js",
+    "correspondence.js",
+    "designspace.js",
+    "digest.js",
+    "geometry.js",
+    "html.js",
+    "ids.js",
+    "inspection.js",
+    "interpolate.js",
+    "kerning.js",
+    "model.js",
+    "projectFields.js",
+    "registry.js",
+    "runs.js",
+    "scenes.js",
+    "schema.js",
+    "smart.js",
+    "spacing.js",
+    "stroke.js",
+    "svgpath.js",
+    "text.js",
+    "unicode.js",
+    "variation.js"
+  ]
 }

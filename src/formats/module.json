@@ -8,5 +8,11 @@
     "node"
   ],
   "dom": false,
+  "public": [
+    "designspace.js",
+    "filePaths.js",
+    "plist.js",
+    "xml.js"
+  ],
   "note": "File syntaxes (XML, plist, designspace, file names): no model, no I/O."
 }

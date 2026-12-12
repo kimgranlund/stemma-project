@@ -16,5 +16,19 @@
     "node"
   ],
   "dom": true,
+  "public": [
+    "cmdk.js",
+    "decisionCards.js",
+    "fileMenu.js",
+    "infoPanel.js",
+    "layout.js",
+    "logPanel.js",
+    "panels/index.js",
+    "problems.js",
+    "proposalsPanel.js",
+    "questionCards.js",
+    "sceneViews.js",
+    "viewState.js"
+  ],
   "note": "vendor: Solid, for panels."
 }
