@@ -68,6 +68,7 @@ export function describe(path) {
       if (d && typeof d === 'object' && !Array.isArray(d)) {
         if (d.prefLabel && d.definition) return `${d.prefLabel}: ${firstSentence(d.definition)}`;
         if (typeof d.description === 'string') return firstSentence(d.description);
+        if (Array.isArray(d.mayImport)) return `The folder's manifest: layer ${d.layer}, may import ${d.mayImport.join(', ') || 'nothing in src'}; runs in ${(d.runsIn ?? []).join(', ')}${d.dom ? '; touches the DOM' : ''}.`;
       }
     } catch { /* not JSON we can read */ }
     return '';

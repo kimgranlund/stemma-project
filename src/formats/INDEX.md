@@ -8,6 +8,7 @@ File syntaxes with no model and no I/O: XML, plist (OpenStep and XML), designspa
 |---|---|
 | `designspace.js` | Designspace details shared by the UFO reader (src/store/ufo.js), the exporter and the agent: axis mapping between user and design coordinates, the axes, the named instances and … |
 | `filePaths.js` | Path helpers for the in-memory file trees. |
+| `module.json` | The folder's manifest: layer foundation, may import nothing in src; runs in page, worker, node. |
 | `plist.js` | XML property lists, as UFO uses them (metainfo, fontinfo, lib, contents, layercontents and the <lib> of a .glif). |
 | `xml.js` | A small XML reader and writer for the UFO and designspace files. |
 

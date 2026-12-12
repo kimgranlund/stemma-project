@@ -371,8 +371,8 @@ test('Components edit: offsets and decompose find each master\'s own placement i
   s.canvas.commitSteps([{ op: 'addPath', args: { points: [[900, 900], [950, 900], [950, 950]] }, master: light }], 'spend an id', { allMasters: false });
   s.canvas.commitSteps([{ op: 'deletePath', args: { path: s.font.glyphs.o.layers[light].paths.at(-1).id }, master: light }], 'tidy', { allMasters: false });
   s.canvas.setGlyph('o');
-  const inner = s.font.glyphs.o.layers[light].paths[1].id;
-  s.tools.edit([{ op: 'convertPathsToComponent', args: { glyph: 'o', paths: [inner], name: 'o.part1' } }], { why: 'extract' });
+  // addComponent takes each master's own next id (convertPathsToComponent gives one id everywhere).
+  s.tools.edit([{ op: 'addComponent', glyph: 'o', args: { base: 'n' } }], { why: 'place' });
   const idIn = (mid) => s.font.glyphs.o.layers[mid].components[0].id;
   assert.notEqual(idIn(light), idIn(bold), 'the fixture gives different ids');
   assert.deepEqual(placementAcross(s.font, 'o', light, idIn(light), [light, bold]).ids, { [light]: idIn(light), [bold]: idIn(bold) });

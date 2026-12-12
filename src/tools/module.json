@@ -1,0 +1,14 @@
+{
+  "id": "tools",
+  "layer": "L4",
+  "mayImport": [
+    "core",
+    "export"
+  ],
+  "runsIn": [
+    "page",
+    "node"
+  ],
+  "dom": false,
+  "note": "The model-facing tool list and the CLI command table."
+}

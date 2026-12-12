@@ -1,0 +1,16 @@
+{
+  "id": "skills",
+  "layer": "L4",
+  "mayImport": [
+    "core",
+    "ops",
+    "select",
+    "vocab",
+    "tools"
+  ],
+  "runsIn": [
+    "page",
+    "node"
+  ],
+  "dom": false
+}

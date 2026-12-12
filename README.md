@@ -259,7 +259,6 @@ The ten design documents behind this prototype are in `docs/design/`, each with 
 ## Not in this prototype yet
 
 - L2 treatments other than inkTrap, serif and cornerComponent (roundCorner, chamfer) and code mode (`script`) return an error that says so. Serifs go on square endings only: flared, round and angled endings are not found or tagged yet, and serifs drawn as corner components are not built. Corner components fit straight host sides only.
-- The ink-outline worker job (`inkOutlineInPool`) exists but `apply` still computes ink outlines on the main thread.
 - The knife `cut` operation and dragging anchors on the canvas; kerning has no editing panel or canvas tool yet (Proof explains a pair; edit through the chat and the command line), and spacing links have none, and checkpoints restore glyphs, not kerning. Components cannot be selected or dragged on the canvas yet; edit them with `edit` steps.
 - In the `.stemma` folder: recipes, the project eval set, JSON Schemas (`$schema`), the full open check, cleaning up unused `objects/`, and remembering a linked folder across page reloads (the folder is picked again after a reload).
 - In font binaries: OpenType features other than kerning, mark, mkmk and Stemma's calt rule (`features.fea` is not compiled), mark positioning in the variable font, ligature and cursive anchors, hinting, WOFF2, a CFF2 (PostScript-outline) variable font, reading designspace axis labels into STAT, and IUP optimisation of the variable font's deltas.

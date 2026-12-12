@@ -5,8 +5,8 @@
 // setWidth step through session.canvas, so it is one undo step and moves every occurrence of the glyph;
 // with "All masters" on, each master changes by the same nudge from its own value. The model is pure in spacingModel.js.
 
-import { render } from '../../vendor/solid/web/web.js';
-import { For, Show, createMemo, createSignal } from '../../vendor/solid/solid-js/solid.js';
+import { createMemo, createSignal } from '../../vendor/solid/solid-js/solid.js';
+import { solidPanel, tpl } from './solid.js';
 import { spacingModel, spacingSteps, keyNudge } from './spacingModel.js';
 
 /** @type {import('./index.js').Panel} */
@@ -15,15 +15,7 @@ export default {
   label: 'Spacing',
   icon: '↔',
   title: 'Spacing: the occurrence in the line, its neighbours, sidebearings and width',
-  mount(el, ctx) {
-    // html templates need a document when their module loads, and node tests import the panel
-    // list, so the template module is loaded on first mount (cached after that).
-    let stop = null, stopped = false;
-    import('../../vendor/solid/html/html.js')
-      .then(({ default: html }) => { if (!stopped) stop = mountPane(html.define({ For, Show }), el, ctx); })
-      .catch((err) => { if (!stopped) el.textContent = `The Spacing pane could not start: ${err.message}`; });
-    return () => { stopped = true; stop?.(); };
-  },
+  mount: solidPanel(Pane),
 };
 
 const SIDES = [
@@ -32,8 +24,8 @@ const SIDES = [
   { side: 'width', label: 'Width', key: 'width' },
 ];
 
-/** Draw the pane into el with the template tag tpl. Returns dispose. */
-function mountPane(tpl, el, { session, ui }) {
+/** The pane, a Solid component. */
+function Pane({ session, ui }) {
   // The model reads the session's occurrence; the roots it depends on are read first so it reruns.
   const model = createMemo(() => {
     const font = ui.font(), master = ui.master();
@@ -89,8 +81,7 @@ function mountPane(tpl, el, { session, ui }) {
       <button type="button" disabled=${off} data-nudge="10" onClick=${() => change(r.side, { delta: 10 })}>+10</button>
     </div>`;
   }
-  function Pane() {
-    return tpl`
+  return tpl`
       <Show when=${model} fallback=${tpl`<p class="muted small">No glyph in this master.</p>`}>
         <p class="small" data-spacing-where>${() => model()?.where}</p>
         <p class="small">
@@ -108,7 +99,4 @@ function mountPane(tpl, el, { session, ui }) {
           <p class="muted small">${() => `${model()?.glyph} draws nothing in this master, so it has no sidebearings; its width can still change.`}</p>
         </Show>
       </Show>`;
-  }
-  el.textContent = '';
-  return render(Pane, el);
 }
