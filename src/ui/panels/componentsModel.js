@@ -1,0 +1,153 @@
+// The Components pane's model, pure and free of Solid so node tests can read it
+// (Solid's web build needs a document). Where the glyph in view is used through
+// components in the master in view (issue #62, on componentUses in
+// src/core/model.js), the placements it holds itself, and the return trail that
+// takes the designer back after they go to a host or a source.
+
+import { componentUses, findPoint } from '../../core/model.js';
+import { glyphIdOf, glyphNameOf } from '../../core/ids.js';
+
+const fmt = (n) => String(Math.round(n * 100) / 100);
+
+/** A transform in words: "at 20, 0", with "mirrored", "scaled" or "rotated" when it is not a plain shift. */
+export function transformWords(t = [1, 0, 0, 1, 0, 0]) {
+  const [a, b, c, d, e, f] = t;
+  const notes = [];
+  if (Math.abs(b) > 1e-9 || Math.abs(c) > 1e-9) notes.push('rotated or slanted');
+  else {
+    if (a < 0 || d < 0) notes.push(a < 0 && d < 0 ? 'turned half round' : a < 0 ? 'mirrored left to right' : 'mirrored top to bottom');
+    if (Math.abs(Math.abs(a) - 1) > 1e-9 || Math.abs(Math.abs(d) - 1) > 1e-9) notes.push(`scaled ${fmt(Math.abs(a))} × ${fmt(Math.abs(d))}`);
+  }
+  return `at ${fmt(e)}, ${fmt(f)}${notes.length ? `, ${notes.join(', ')}` : ''}`;
+}
+
+const DIAGNOSTIC_WORDS = {
+  cycle: (d) => `A loop of components: ${d.chain.join(' → ')}.`,
+  missingLayer: (d) => `${d.glyph} has no layer in this master, so ${d.host} draws nothing there.`,
+  truncated: (d) => `Stopped following a chain deeper than 16: ${d.chain.join(' → ')}.`,
+  limit: (d) => `Stopped after the first routes (${d.note}).`,
+  smart: (d) => `${d.host} places ${d.glyph} as a smart component, so its points do not move one for one.`,
+};
+
+/**
+ * The "Used in" list for one glyph and master: a verdict line, rows (one per route, direct
+ * first by host), and notes for an incomplete search. Read-only.
+ * @param {any} font
+ * @param {string} glyph
+ * @param {string} masterId
+ * @returns {{ verdict: string, complete: boolean, rows: { host: string, direct: boolean, placement: string, via: string, where: string, key: string }[], notes: string[] }}
+ */
+export function usesModel(font, glyph, masterId) {
+  if (!font.glyphs[glyph]) return { verdict: `No glyph ${glyph}.`, complete: true, rows: [], notes: [] };
+  if (!font.masters.some((m) => m.id === masterId)) return { verdict: 'No master in view.', complete: true, rows: [], notes: [] };
+  const r = componentUses(font, glyph, masterId);
+  const master = font.masters.find((m) => m.id === masterId).name;
+  const n = r.occurrences.total;
+  const verdict = n
+    ? `Changing ${glyph} in ${master} changes ${r.hosts} glyph${r.hosts === 1 ? '' : 's'}, ${n} placement${n === 1 ? '' : 's'}${r.occurrences.indirect ? ` (${r.occurrences.indirect} through another component)` : ''}.`
+    : `${glyph} is not placed as a component in ${master}.`;
+  const rows = r.uses.map((u) => ({
+    host: u.host,
+    direct: u.depth === 1,
+    // The chain runs from the host down; the glyphs between host and source are the route.
+    placement: u.chain[0].placement,
+    via: u.chain.slice(1).map((c) => c.glyph).join(' → '),
+    where: transformWords(u.transform),
+    key: `${u.host}/${u.chain.map((c) => c.placement).join('/')}`,
+  }));
+  const notes = r.diagnostics.map((d) => (DIAGNOSTIC_WORDS[d.kind] ?? ((x) => JSON.stringify(x)))(d));
+  return { verdict: r.complete ? verdict : `${verdict} The search is incomplete.`, complete: r.complete, rows, notes };
+}
+
+/** The placements the glyph in view holds in one master: id, base, where, and whether the base exists. */
+export function placementsModel(font, glyph, masterId) {
+  const layer = font.glyphs[glyph]?.layers[masterId];
+  return (layer?.components ?? []).map((c) => ({
+    id: c.id, base: c.base, where: transformWords(c.transform), exists: !!font.glyphs[c.base],
+  }));
+}
+
+/**
+ * @typedef {object} TrailStop  a place to come back to, held by id (.claude/rules/ids.md)
+ * @property {string | null} glyphId
+ * @property {string} master          master id
+ * @property {string[]} selection     selected point ids
+ * @property {boolean} byAgent        whether the agent made that selection
+ * @property {{ zoom: number, tx: number, ty: number } | null} viewport
+ */
+
+/** How many stops the trail keeps; older ones fall off. */
+export const TRAIL_LIMIT = 20;
+
+/**
+ * A stop for the place in view, taken before going to a host or a source.
+ * @param {any} font
+ * @param {{ glyph: string, master: string, selection?: Iterable<string>, agentSelection?: boolean }} at
+ * @param {{ zoom: number, tx: number, ty: number } | null} [viewport]
+ * @returns {TrailStop}
+ */
+export function trailStop(font, { glyph, master, selection = [], agentSelection = false }, viewport = null) {
+  return { glyphId: glyphIdOf(font, glyph), master, selection: [...selection], byAgent: !!agentSelection, viewport: viewport ? { ...viewport } : null };
+}
+
+/**
+ * Where "Back" leads: the last stop whose glyph and master still exist, with the glyph's
+ * current name and only the selected points that still exist; stops that no longer resolve
+ * are dropped. Returns { stop, trail } (stop null when none).
+ * @param {any} font
+ * @param {TrailStop[]} trail
+ * @returns {{ stop: (TrailStop & { glyph: string }) | null, trail: TrailStop[] }}
+ */
+export function resolveTrail(font, trail) {
+  const left = [...trail];
+  while (left.length) {
+    const t = left.pop();
+    const name = t.glyphId ? glyphNameOf(font, t.glyphId) : null;
+    const layer = name ? font.glyphs[name].layers[t.master] : null;
+    if (layer) return { stop: { ...t, glyph: name, selection: t.selection.filter((id) => findPoint(layer, id)) }, trail: left };
+  }
+  return { stop: null, trail: [] };
+}
+
+/**
+ * @typedef {object} Viewport  the canvas zoom and pan (the panel context's viewport)
+ * @property {() => { zoom: number, tx: number, ty: number }} get
+ * @property {(v: { zoom: number, tx: number, ty: number }) => void} set
+ * @property {() => void} [fit]
+ */
+
+/**
+ * Go to a host or a source: keep a stop for the place in view, then show the glyph, fitted.
+ * Only the view changes (no op, no undo step). Returns the new trail.
+ * @param {any} session
+ * @param {TrailStop[]} trail
+ * @param {string} name
+ * @param {Viewport} [viewport]
+ * @returns {TrailStop[]}
+ */
+export function goToGlyph(session, trail, name, viewport) {
+  const s = session.state;
+  if (!s.font.glyphs[name] || name === s.glyph) return trail;
+  const next = [...trail, trailStop(s.font, s, viewport?.get() ?? null)].slice(-TRAIL_LIMIT);
+  session.canvas.setGlyph(name);
+  viewport?.fit?.();
+  return next;
+}
+
+/**
+ * Back to the last stop: its glyph, master, selection and viewport. Returns the new trail.
+ * @param {any} session
+ * @param {TrailStop[]} trail
+ * @param {Viewport} [viewport]
+ * @returns {TrailStop[]}
+ */
+export function goBack(session, trail, viewport) {
+  const { stop, trail: rest } = resolveTrail(session.state.font, trail);
+  if (!stop) return rest;
+  // Both setters clear the selection, so it goes back last.
+  session.canvas.setGlyph(stop.glyph);
+  session.canvas.setMaster(stop.master);
+  if (stop.selection.length) session.canvas.setSelection(stop.selection, { byAgent: stop.byAgent });
+  if (stop.viewport) viewport?.set(stop.viewport);
+  return rest;
+}

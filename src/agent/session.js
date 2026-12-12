@@ -475,7 +475,9 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
 
   function pruneSelection() {
     const layer = currentGlyph().layers[s.master];
-    for (const id of [...s.selection]) if (!findPoint(layer, id)) s.selection.delete(id);
+    // A selected anchor stays selected while it exists, like a point.
+    const anchors = new Set((layer.anchors ?? []).map((a) => a.id));
+    for (const id of [...s.selection]) if (!findPoint(layer, id) && !anchors.has(id)) s.selection.delete(id);
   }
 
   // ---------------------------------------------------------------- canvas side
