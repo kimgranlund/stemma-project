@@ -33,6 +33,7 @@ import { textHash } from '../skills/hash.js';
 import { createSampleBook, occurrenceIndex, SAMPLES_FILE, BUILDS_FILE } from './samples.js';
 import { textCharacters } from '../core/text.js';
 import { digestOf } from '../core/digest.js';
+import { layerToSVG } from '../core/svgpath.js';
 
 /** The font binaries an otf or ttf export builds, by style name. Refuses a style name two targets share. */
 function fontNames(font, { only, masters }) {
@@ -361,7 +362,11 @@ export function createFileService({ store, session, download = () => {}, now = (
     const recipes = font.settings?.font?.derivedStyles ?? {};
     if (action === 'list') {
       const d = derivedTargets(font, targets);
-      return { derived: d.targets.map(derivedSummary), disabled: Object.entries(recipes).filter(([, r]) => r.enabled === false).map(([id]) => id), problems: d.problems };
+      return {
+        derived: d.targets.map((x) => ({ ...derivedSummary(x), sourceId: x.source.id })),
+        uprights: targets.map((t) => ({ id: t.id, styleName: t.styleName, kind: t.kind, ...(recipes[t.id] ? { recipe: recipes[t.id] } : {}) })),
+        disabled: Object.entries(recipes).filter(([, r]) => r.enabled === false).map(([id]) => id), problems: d.problems,
+      };
     }
     if (action === 'set') {
       const t = find();
@@ -388,7 +393,13 @@ export function createFileService({ store, session, download = () => {}, now = (
       const swapped = swapLayers(font, resolved.layers, recipe.swaps, { skip: skipExportGlyphs(font), styleName: recipe.styleName });
       const sheared = shearLayers(swapped, recipe, { only: [glyph] })[glyph];
       const ys = (l) => l.paths.flatMap((p) => p.points).filter((p) => p.kind === 'node');
-      return { glyph, from: t.styleName, angle: recipe.angle, width: sheared.width, nodes: ys(sheared).map((p) => ({ x: Math.round(p.x * 100) / 100, y: Math.round(p.y * 100) / 100 })), note: 'A preview: nothing was saved or changed.' };
+      // Both drawings as standalone SVGs (filled with currentColor), so a panel can show them side by side.
+      const metrics = (font.masters.find((m) => m.id === t.id) ?? font.masters[0])?.metrics;
+      const svg = (layer) => layerToSVG(layer, { metrics, fill: 'currentColor' });
+      return {
+        glyph, from: t.styleName, angle: recipe.angle, width: sheared.width, nodes: ys(sheared).map((p) => ({ x: Math.round(p.x * 100) / 100, y: Math.round(p.y * 100) / 100 })),
+        svg: { upright: svg(resolved.layers[glyph]), derived: svg(sheared) }, note: 'A preview: nothing was saved or changed.',
+      };
     }
     throw new Error(`derive: the actions are list, set, clear and preview, not ${action}`);
   }

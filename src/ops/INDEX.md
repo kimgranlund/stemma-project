@@ -18,7 +18,7 @@ The L0 operations: the only code that changes geometry. Each file registers one 
 | `master.js` | master namespace: addMaster, deleteMaster, setMaster, setDefaultMaster, setLocations. |
 | `metrics.js` | metrics namespace: setWidth, setSidebearings, setMetricsKey. |
 | `node.js` | node namespace: insertNode, insertNodeAtExtremum, deleteNodes, moveNodes, nudgeNodes, setNodeType, alignPoints |
-| `path.js` | path namespace: openPathAtNode, connectEnds, closePath, setStartNode, reversePath, correctDirection, addExtremes, tidyPaths, addPath, deletePath, transformPoints |
+| `path.js` | path namespace: openPathAtNode, connectEnds, closePath, setStartNode, reversePath, correctDirection, addExtremes, tidyPaths, addPath, addPathPoints, deletePath, transformPoints, … |
 | `segment.js` | segment namespace: lineToCurve, curveToLine, reshapeSegment, splitPath |
 | `shape.js` | shape namespace: addRectangle, addEllipse, addStroke. |
 | `smart.js` | smart namespace: addGlyphAxis, setGlyphAxis, deleteGlyphAxis, addSmartLayer, setSmartLayerLocation, deleteSmartLayer (font operations on a part glyph), and setComponentValues (a … |

@@ -211,3 +211,31 @@ test('samples: the agent cannot delete a saved sample; the designer can, on the 
   await assert.rejects(session.tools.sample({ action: 'delete', name: 'nov' }), /designer's own step/);
   assert.equal((await run('sample delete nov')).deleted, 'nov');
 });
+
+test('samples: a derived italic build compares against its upright after the swaps', async () => {
+  const { session, run } = setup();
+  await run('derive set Light --angle 9 --swap n=v');
+  await run('save');
+  const p = await run('export ttf --only "Light Italic"');
+  await run(`accept ${p.proposal}`);
+  const r = await session.files.compare({ text: 'nv' });
+  assert.equal(r.target.id, 'derived:m-light');
+  assert.equal(r.differences, 0, 'the swapped advances agree with the binary');
+  const light = session.font.glyphs;
+  assert.notEqual(light.n.layers['m-light'].width, light.v.layers['m-light'].width, 'the swap is visible in the advances');
+  assert.equal(r.runs[0].source.advance, light.v.layers['m-light'].width, 'n carries v\'s advance');
+});
+
+test('samples: a derived italic build still compares once its recipe is cleared, against the upright, and says so', async () => {
+  const { session, run, downloads } = setup();
+  await run('derive set Light --angle 9 --swap n=v');
+  await run('save');
+  const p = await run('export ttf --only "Light Italic"');
+  await run(`accept ${p.proposal}`);
+  await run('derive clear Light');
+  await run('save');
+  const r = await session.files.compare({ text: 'nv', bytes: downloads[0].bytes, fileName: downloads[0].fileName });
+  assert.equal(r.target.id, 'm-light');
+  assert.match(r.targetNote, /recipe is cleared or off now/);
+  assert.equal(r.differences, 2, 'without the swaps, n and v differ from the build');
+});
