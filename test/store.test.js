@@ -432,3 +432,20 @@ test('vocab/ stays out of git: an older .gitignore gets the line once, and other
   assert.equal(text(fs, 'StemmaTest.stemma/.gitignore'), 'cache/\nnotes/\nvocab/\n');
   assert.deepEqual(again.written, []);
 });
+
+test('an interrupted family rename recovers to one name in every UFO and the designspace (issue #60)', async () => {
+  const names = (fs) => [...fs.files.keys()].filter((k) => /fontinfo\.plist$|\.designspace$/.test(k) && !k.endsWith('.stemma-tmp'))
+    .map((k) => (/familyname="([^"]*)"/.exec(text(fs, k)) ?? /<key>familyName<\/key>\s*<string>([^<]*)</.exec(text(fs, k)))?.[1]);
+  for (const [cut, outcome, expected] of [[2, 'rolled back', 'Stemma Test'], [Infinity, 'finished', 'Stemma Sans']]) {
+    const fs = createMemoryFS();
+    await saveProject(fs, createSampleFont());
+    const { font } = await loadProject(fs);
+    await assert.rejects(saveProject(failingAfter(fs, cut), { ...font, familyName: 'Stemma Sans' }), /power cut/);
+    const { font: back, report } = await loadProject(fs);
+    assert.equal(report.recovered, outcome);
+    assert.equal(back.familyName, expected);
+    const all = names(fs);
+    assert.ok(all.length >= 3, 'two fontinfo files and the designspace');
+    assert.deepEqual(new Set(all), new Set([expected]), `${outcome}: one name everywhere`);
+  }
+});

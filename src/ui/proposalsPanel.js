@@ -8,6 +8,7 @@ import html from '../vendor/solid/html/html.js';
 import { render } from '../vendor/solid/web/web.js';
 import { For, Show, createMemo } from '../vendor/solid/solid-js/solid.js';
 import { skillProposalHtml, skillButtonLabel } from './skillProposal.js';
+import { fieldLines } from '../core/projectFields.js';
 
 const tpl = html.define({ For, Show });
 
@@ -48,7 +49,8 @@ export function mountProposals({ ui, session, root, accept, acceptExport, reject
       const p = typeof get === 'function' ? get() : get;
       return tpl`<div class="proposal" data-proposal=${p.id}>
         <div class="why">${p.why}</div>
-        <div class="muted small">${`${p.id} · ${Object.keys(p.after).join(', ')} · ${p.steps.length} step(s)`}</div>
+        <div class="muted small">${`${p.id} · ${Object.keys(p.after).join(', ') || 'no outlines'} · ${p.steps.length} step(s)`}</div>
+        ${fieldLines(p.fields).map((f) => tpl`<div class="small" data-field>${f}</div>`)}
         ${p.warnings.map((w) => tpl`<div class="warn small">${`${w.code}: ${w.message}`}</div>`)}
         <div class="actions"><button class="primary" data-accept=${p.id} onClick=${(e) => accept(p.id)}>${p.personOnly ? 'Confirm' : 'Accept'}</button><button data-reject=${p.id} onClick=${(e) => reject(p.id)}>Reject</button></div>
       </div>`;

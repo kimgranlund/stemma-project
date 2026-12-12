@@ -1,0 +1,158 @@
+// Typed project fields: the font-level data an edit can change besides glyphs (issue #60).
+//
+// Two kinds of record go with a proposal and an undo entry:
+//   meta    whole-value fields, before and after, applied as they are:
+//           familyName, defaultMaster, designspace and derivedStyles (font.settings.font.derivedStyles).
+//           font.masters travels in the entry's own masters record (with kerning and metrics).
+//   fields  the exact leaves an edit changes, for review and for stale checks:
+//           familyName, defaultMaster, designspace, derivedStyles/<targetId>,
+//           masters/<id> (a master added or deleted), masters/<id>/name,
+//           masters/<id>/metrics/<key>, masters/<id>/zones/<key>, masters/<id>/location/<tag>.
+//           A missing before or after means absent, so absent, null, [] and 0 stay apart in JSON.
+//
+// Keys are made here from the font, never taken from a caller: there are no raw property paths.
+
+/** The change record's version, written into saved proposals and checkpoints. */
+export const CHANGE_VERSION = 1;
+
+/** Whole-value fields: how to read one from a font and write it into a copy. */
+export const PROJECT_FIELDS = {
+  familyName: { get: (f) => f.familyName, set: (f, v) => setKey(f, 'familyName', v) },
+  defaultMaster: { get: (f) => f.defaultMaster, set: (f, v) => setKey(f, 'defaultMaster', v) },
+  designspace: { get: (f) => f.designspace, set: (f, v) => setKey(f, 'designspace', v) },
+  derivedStyles: {
+    get: (f) => f.settings?.font?.derivedStyles,
+    set: (f, v) => {
+      const font = { ...(f.settings?.font ?? {}) };
+      if (v === undefined) delete font.derivedStyles; else font.derivedStyles = v;
+      return { ...f, settings: { ...(f.settings ?? {}), font } };
+    },
+  },
+};
+
+function setKey(f, k, v) {
+  const out = { ...f };
+  if (v === undefined) delete out[k]; else out[k] = v;
+  return out;
+}
+
+/** The whole-value fields that differ between two fonts: { version, keys, before, after }, or null. */
+export function fieldsDiff(a, b) {
+  const keys = Object.keys(PROJECT_FIELDS).filter((k) => PROJECT_FIELDS[k].get(a) !== PROJECT_FIELDS[k].get(b));
+  if (!keys.length) return null;
+  const pick = (f) => Object.fromEntries(keys.map((k) => [k, PROJECT_FIELDS[k].get(f)]));
+  return { version: CHANGE_VERSION, keys, before: pick(a), after: pick(b) };
+}
+
+/** A copy of font with whole-value fields set; an undefined value removes the field. */
+export function applyFields(font, values) {
+  let out = font;
+  for (const [k, v] of Object.entries(values)) {
+    if (!PROJECT_FIELDS[k]) throw new Error(`not a project field: ${k}`);
+    out = PROJECT_FIELDS[k].set(out, v);
+  }
+  return out;
+}
+
+const MASTER_PARTS = ['metrics', 'zones', 'location'];
+
+/**
+ * The leaves that differ between two fonts, in a fixed order:
+ * [{ key, label, before?, after? }], with before or after left out when absent.
+ * Kerning and groups are not listed here: the kerning preview counts them by pair.
+ */
+export function fieldChanges(a, b) {
+  const out = [];
+  const push = (key, label, before, after) => {
+    if (same(before, after)) return;
+    out.push({ key, label, ...(before !== undefined ? { before } : {}), ...(after !== undefined ? { after } : {}) });
+  };
+  push('familyName', 'family name', a.familyName, b.familyName);
+  if (a.masters !== b.masters) {
+    const was = new Map(a.masters.map((m) => [m.id, m]));
+    const now = new Map(b.masters.map((m) => [m.id, m]));
+    for (const id of new Set([...was.keys(), ...now.keys()])) {
+      const x = was.get(id), y = now.get(id);
+      const name = (y ?? x).name;
+      if (!x || !y) { out.push({ key: `masters/${id}`, label: `master ${name}`, ...(x ? { before: x.name } : {}), ...(y ? { after: y.name } : {}) }); continue; }
+      if (x === y) continue;
+      push(`masters/${id}/name`, `${x.name} name`, x.name, y.name);
+      for (const part of MASTER_PARTS) {
+        const p = x[part] ?? {}, q = y[part] ?? {};
+        if (p === q) continue;
+        for (const k of new Set([...Object.keys(p), ...Object.keys(q)])) push(`masters/${id}/${part}/${k}`, `${name} ${part === 'metrics' ? k : `${part === 'zones' ? 'zone' : 'location'} ${k}`}`, p[k], q[k]);
+      }
+    }
+  }
+  if (PROJECT_FIELDS.defaultMaster.get(a) !== PROJECT_FIELDS.defaultMaster.get(b)) push('defaultMaster', 'default master', a.defaultMaster, b.defaultMaster);
+  if (a.designspace !== b.designspace && !same(a.designspace, b.designspace)) out.push({ key: 'designspace', label: 'axes and instances' });
+  const ds = PROJECT_FIELDS.derivedStyles;
+  if (ds.get(a) !== ds.get(b)) {
+    const p = ds.get(a) ?? {}, q = ds.get(b) ?? {};
+    for (const id of new Set([...Object.keys(p), ...Object.keys(q)])) {
+      const target = b.masters.find((m) => m.id === id)?.name ?? (b.designspace?.instances ?? []).find((i) => i.id === id)?.styleName ?? id;
+      push(`derivedStyles/${id}`, `${target} italic`, p[id], q[id]);
+    }
+  }
+  return out;
+}
+
+/**
+ * Read one leaf key (as fieldChanges makes them) from a font; undefined when absent.
+ * Unknown key shapes throw: a key is never a free path.
+ */
+export function readField(font, key) {
+  const parts = key.split('/');
+  if (parts.length === 1 && PROJECT_FIELDS[key]) return PROJECT_FIELDS[key].get(font);
+  if (parts[0] === 'derivedStyles' && parts.length === 2) return PROJECT_FIELDS.derivedStyles.get(font)?.[parts[1]];
+  if (parts[0] === 'masters') {
+    const m = font.masters.find((x) => x.id === parts[1]);
+    if (parts.length === 2) return m?.name;
+    if (parts.length === 3 && parts[2] === 'name') return m?.name;
+    if (parts.length === 4 && MASTER_PARTS.includes(parts[2])) return m?.[parts[2]]?.[parts[3]];
+  }
+  throw new Error(`not a project field key: ${key}`);
+}
+
+/**
+ * Leaves whose stale value is refused at commit rather than re-run: a re-run of a set there
+ * always succeeds and would overwrite the other change. Master sets and the designspace re-run.
+ */
+export function isScalarLeaf(key) {
+  return key === 'familyName' || key === 'defaultMaster' || /^derivedStyles\/[^/]+$/.test(key) || /^masters\/[^/]+\/(name|metrics\/[^/]+|zones\/[^/]+|location\/[^/]+)$/.test(key);
+}
+
+/** The algorithm fieldHash uses, recorded next to the hashes. */
+export const FIELD_HASH = 'cyrb53-canonical-json';
+
+/** A stable hash of a value: canonical JSON (sorted keys) with absent kept apart from null. */
+export function fieldHash(value) {
+  return cyrb53(value === undefined ? '\u0000absent' : canonical(value));
+}
+
+function canonical(v) {
+  if (v === null || typeof v !== 'object') return JSON.stringify(v) ?? 'null';
+  if (Array.isArray(v)) return `[${v.map((x) => (x === undefined ? 'null' : canonical(x))).join(',')}]`;
+  return `{${Object.keys(v).filter((k) => v[k] !== undefined).sort().map((k) => `${JSON.stringify(k)}:${canonical(v[k])}`).join(',')}}`;
+}
+
+const same = (a, b) => a === b || (a !== undefined && b !== undefined && typeof a === 'object' && typeof b === 'object' && canonical(a) === canonical(b));
+
+// cyrb53 (public domain, bryc): a fast 53-bit string hash, as 14 hex digits.
+function cyrb53(str) {
+  let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+  for (let i = 0; i < str.length; i++) {
+    const ch = str.charCodeAt(i);
+    h1 = Math.imul(h1 ^ ch, 2654435761);
+    h2 = Math.imul(h2 ^ ch, 1597334677);
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(16).padStart(14, '0');
+}
+
+/** One line per changed leaf, for cards and lists: 'family name: "Old" → "New"'. */
+export function fieldLines(fields) {
+  const show = (v) => (v === undefined ? 'none' : JSON.stringify(v));
+  return (fields ?? []).map((f) => (f.key === 'designspace' ? `${f.label} changed` : `${f.label}: ${show(f.before)} → ${show(f.after)}`));
+}

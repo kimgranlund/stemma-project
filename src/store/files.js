@@ -23,7 +23,7 @@
 
 import { settingsOf } from '../core/model.js';
 import { ensureGlyphIds } from './project.js';
-import { makeCheckpoint, planRestore, proposalRecord, proposalPath, snapshotGlyph } from './checkpoints.js';
+import { makeCheckpoint, planRestore, proposalRecord, proposalPath, snapshotGlyph, checkpointScope } from './checkpoints.js';
 import { ulid } from '../formats/filePaths.js';
 import { isSmart } from '../core/smart.js';
 import { exportTargets, selectTargets, resolveExportTarget, skipExportGlyphs } from '../export/sources.js';
@@ -34,6 +34,7 @@ import { createSampleBook, occurrenceIndex, SAMPLES_FILE, BUILDS_FILE } from './
 import { textCharacters } from '../core/text.js';
 import { digestOf } from '../core/digest.js';
 import { layerToSVG } from '../core/svgpath.js';
+import { FIELD_HASH } from '../core/projectFields.js';
 
 /** The font binaries an otf or ttf export builds, by style name. Refuses a style name two targets share. */
 function fontNames(font, { only, masters }) {
@@ -66,7 +67,8 @@ export function createFileService({ store, session, download = () => {}, now = (
       for (const { before, after } of Object.values(e.glyphs)) {
         for (const m of Object.keys(after?.layers ?? before?.layers ?? {})) if (before?.layers[m] !== after?.layers[m]) masters.add(m);
       }
-      out.push({ entry: e, line: { why: e.label, glyphs: Object.keys(e.glyphs), masters: [...masters], outcome: 'applied' } });
+      // A change to project fields lists the leaf keys, so the history says what changed when no glyph did.
+      out.push({ entry: e, line: { why: e.label, glyphs: Object.keys(e.glyphs), masters: [...masters], ...(e.fields ? { fields: e.fields.map((f) => f.key) } : {}), outcome: 'applied' } });
     }
     return out;
   }
@@ -321,6 +323,9 @@ export function createFileService({ store, session, download = () => {}, now = (
         const r = session.tools.edit(rec.steps, { why: rec.why, propose: true, proposeReason: 'saved proposal', master: rec.master, allMasters: rec.allMasters, glyph: rec.defaultGlyph });
         const p = session.state.proposals.get(r.proposal);
         p.fileId = rec.id; p.createdAt = rec.created;
+        // The leaves as they were when it was proposed, not as the re-run read them: a field changed
+        // since is then stale, and commit refuses it rather than overwrite the change (issue #60).
+        if (rec.reads && rec.fieldHash === FIELD_HASH) p.reads = { ...p.reads, ...rec.reads };
         knownProposalFiles.add(rec.id);
         // A glyph that changed since the proposal was made: accept rebases it by stable id.
         const changedSince = [];
@@ -330,6 +335,7 @@ export function createFileService({ store, session, download = () => {}, now = (
           const snap = await snapshotGlyph(session.font, g);
           if (Object.entries(rec.base[glyphId]).some(([m, h]) => snap[m] && snap[m].hash !== h)) changedSince.push(name);
         }
+        for (const f of session.staleReads(p)) changedSince.push(`(${f.key})`);
         reopened.push({ proposal: r.proposal, why: rec.why, glyphs: r.glyphs, ...(changedSince.length ? { changedSince } : {}) });
       } catch (err) {
         out.problems.push({ file: path, problem: `the saved proposal "${rec.why}" no longer applies: ${err.message}`, fix: 'It is left on disk; delete the file to drop it.' });
@@ -373,16 +379,17 @@ export function createFileService({ store, session, download = () => {}, now = (
       const recipe = normalizeDerived({ ...(recipes[t.id] ?? {}), ...rest, ...(angle != null ? { angle: Number(angle) } : {}) }, t);
       // Swaps are checked against the glyphs now, so a bad name is refused here and not only at export.
       if (recipe.swaps) swapLayers(font, resolveExportTarget(font, t, {}).layers, recipe.swaps, { skip: skipExportGlyphs(font), styleName: recipe.styleName });
-      session.setFontSetting('derivedStyles', { ...recipes, [t.id]: recipe });
+      // One edit through the registry: one undo step, reviewed and saved like any edit (issue #60).
+      const e = session.tools.edit([{ op: 'setDerivedStyle', args: { target: t.id, recipe } }], { why: `Derive ${recipe.styleName} from ${t.styleName} at ${recipe.angle}°` });
       const d = derivedTargets(session.font, targets).targets.find((x) => x.source.id === t.id);
-      return { set: t.styleName, recipe, ...(d ? { builds: derivedSummary(d) } : { builds: null, note: 'Disabled: the recipe is kept and nothing is built.' }), note2: 'Saved with the project settings on the next save. Undo of settings changes waits on issue #60; set it back or clear it to undo.' };
+      return { set: t.styleName, recipe, ...(e.proposal ? { proposal: e.proposal, reason: e.reason } : { undoLabel: e.undoLabel }), ...(d ? { builds: derivedSummary(d) } : { builds: null, note: e.proposal ? 'Waiting for review.' : 'Disabled: the recipe is kept and nothing is built.' }) };
     }
     if (action === 'clear') {
       const t = find();
       if (!recipes[t.id]) return { cleared: null, note: `${t.styleName} has no derived italic.` };
-      const { [t.id]: gone, ...restRecipes } = recipes;
-      session.setFontSetting('derivedStyles', Object.keys(restRecipes).length ? restRecipes : undefined);
-      return { cleared: t.styleName, recipe: gone };
+      const gone = recipes[t.id];
+      const e = session.tools.edit([{ op: 'setDerivedStyle', args: { target: t.id, recipe: null } }], { why: `Clear the derived ${gone.styleName ?? 'italic'} of ${t.styleName}` });
+      return { cleared: t.styleName, recipe: gone, ...(e.proposal ? { proposal: e.proposal, reason: e.reason } : { undoLabel: e.undoLabel }) };
     }
     if (action === 'preview') {
       // A trial on a private copy: the master and the saved recipe stay as they are.
@@ -518,7 +525,7 @@ export function createFileService({ store, session, download = () => {}, now = (
 
   /** The project's checkpoints, oldest first. */
   async function checkpoints() {
-    return (await readCheckpoints()).map((c) => ({ id: c.id, name: c.name, t: c.t, why: c.why, glyphs: Object.keys(c.glyphs).length }));
+    return (await readCheckpoints()).map((c) => ({ id: c.id, name: c.name, t: c.t, why: c.why, glyphs: Object.keys(c.glyphs).length, scope: checkpointScope(c) }));
   }
 
   /**
@@ -533,13 +540,15 @@ export function createFileService({ store, session, download = () => {}, now = (
     const c = all.find((x) => x.id === ref) ?? all.filter((x) => x.name.toLowerCase() === String(ref).toLowerCase()).pop();
     if (!c) throw new Error(`restore: no checkpoint "${ref}". Checkpoints: ${all.map((x) => x.name).join(', ') || 'none yet'}`);
     const plan = await planRestore(session.font, c, async (paths) => new Map(await store.readFiles({ projectId: projectId(), paths })));
-    if (!Object.keys(plan.args.glyphs).length && Object.keys(session.font.glyphs).join('\n') === c.order.filter((n) => session.font.glyphs[n]).join('\n')) {
-      return { restored: c.name, unchanged: true, note: 'Every glyph is already as it was at this checkpoint.' };
+    if (!plan.project && !Object.keys(plan.args.glyphs).length && Object.keys(session.font.glyphs).join('\n') === c.order.filter((n) => session.font.glyphs[n]).join('\n')) {
+      return { restored: c.name, unchanged: true, scope: plan.scope, note: `Every glyph${plan.scope === 'glyphs only' ? '' : ' and project field'} is already as it was at this checkpoint.`, notes: plan.notes };
     }
     const before = await checkpoint({ name: `Before restore ${c.name}`, why: `Taken automatically before restoring ${c.name}` });
-    const r = session.tools.edit([{ op: 'restoreGlyphs', args: plan.args }], { why: `Restore ${c.name}` });
+    // The masters go back first, so restoreGlyphs finds a layer slot for every master it restores.
+    const steps = [...(plan.project ? [{ op: 'restoreProject', args: plan.project }] : []), { op: 'restoreGlyphs', args: plan.args }];
+    const r = session.tools.edit(steps, { why: `Restore ${c.name}` });
     return {
-      restored: c.name, ...(r.proposal ? { proposal: r.proposal, reason: r.reason } : { applied: true, undoLabel: r.undoLabel }),
+      restored: c.name, scope: plan.scope, ...(r.fields ? { fields: r.fields } : {}), ...(r.proposal ? { proposal: r.proposal, reason: r.reason } : { applied: true, undoLabel: r.undoLabel }),
       changed: plan.changed, created: plan.created, deleted: plan.deleted, ...(Object.keys(plan.renamed).length ? { renamed: plan.renamed } : {}),
       safety: before.checkpoint, notes: plan.notes, warnings: r.warnings,
     };

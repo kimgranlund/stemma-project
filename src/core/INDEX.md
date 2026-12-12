@@ -19,6 +19,7 @@ The model and the machinery every other folder builds on: plain-data font model,
 | `interpolate.js` | A glyph blended at any designspace location from its masters, and read-only reports of it for scrubbing and comparing instances. |
 | `kerning.js` | Kerning in the font model: each master's groups and pairs, as UFO 3 holds them. |
 | `model.js` | The font model is plain data: JSON-shaped objects with no classes, methods or DOM references, so any part of it can be structured-cloned to a worker. |
+| `projectFields.js` | Typed project fields: the font-level data an edit can change besides glyphs (issue #60). |
 | `registry.js` | The operation registry. |
 | `scenes.js` | Scenes: what the canvas shows (docs/design/screen-layout.md). |
 | `schema.js` | A small JSON Schema subset validator, enough for operation arguments. |

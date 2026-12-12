@@ -148,14 +148,18 @@ A checkpoint is one JSON file plus the layer snapshots it points at:
 
 ```json
 {"id":"01JF…","name":"before serifs","t":"2026-12-11T21:40:00Z","why":"…",
+ "version":2,"scope":["glyphs","project"],
  "masters":["m-light","m-bold"],"defaultMaster":"m-light","order":["n","o","v"],
- "glyphs":{"01JF…":{"name":"n","masters":{"m-light":"3fa2…","m-bold":"9c01…"}}}}
+ "glyphs":{"01JF…":{"name":"n","masters":{"m-light":"3fa2…","m-bold":"9c01…"}}},
+ "project":"77b0…"}
 ```
 
 - **Objects.** `objects/3f/a2….glif` is the layer's `.glif` exactly as the UFO holds it (the default master's carries the glyph-level lib keys), named by the SHA-256 of its bytes. A layer that did not change is stored once. Objects are only added; cleaning up unused ones comes later.
 - **One journaled write.** `checkpoint` saves the project, and the checkpoint file and its new objects go in the same journaled batch as the save.
-- **Restore** matches glyphs by glyph id, so a glyph renamed since takes back its old name, a glyph made since is deleted and one deleted since comes back, in the checkpoint's order. It runs as one `restoreGlyphs` edit, the L0 operation whose arguments carry the glyphs, so it replays, undoes, and becomes a proposal over the review threshold like any edit. A restore is exact: rounding on commit does not apply. An automatic "Before restore …" checkpoint is taken first. A master added since the checkpoint keeps its layers and is reported.
-- **Proposals.** An open proposal is saved as `proposals/<ulid>.json`: its normalised steps, master, why, the glyphs it touches by name and glyph id, and a hash of each of those glyphs when it was proposed. On open each one is rebuilt by running its steps again, and reports when its glyph changed since. One that no longer applies is reported and its file left on disk. A save removes only the files of proposals this session accepted or rejected. Export proposals are never saved.
+- **Project fields (version 2, issue #60).** `project` names `objects/77/b0….json`, the project fields as JSON: every master with its name, location, metrics, zones, kerning and groups, the family name, the default master, the designspace and the derived italics (`derivedStyles`), with `null` for a field that was absent. It is content-addressed like the layers.
+- **Restore** matches glyphs by glyph id, so a glyph renamed since takes back its old name, a glyph made since is deleted and one deleted since comes back, in the checkpoint's order. It runs as one edit, the L0 operations whose arguments carry the data: `restoreProject` first when the project fields differ (so every master has a layer slot), then `restoreGlyphs`. So it replays, undoes as one step, and becomes a proposal over the review threshold like any edit. A restore is exact: rounding on commit does not apply. An automatic "Before restore …" checkpoint is taken first. When the master set differs, every glyph is restored whole, and a master added since the checkpoint is deleted with its layers (and reported).
+- **Glyph-only checkpoints.** A checkpoint with no `version` was made before Stemma kept the project fields. `checkpoints` lists its scope as "glyphs only"; restoring it puts the glyphs back, keeps the family name, metrics, kerning, designspace and derived italics as they are and says so, keeps the layers of a master added since, and is refused (`master-set-changed`) when a master it holds was deleted since.
+- **Proposals.** An open proposal is saved as `proposals/<ulid>.json`: its normalised steps, master, why, the glyphs it touches by name and glyph id, and a hash of each of those glyphs when it was proposed. A proposal that changes project fields is version 2 and also holds `fields` (the leaf keys it writes, such as `familyName` and `masters/m-bold/metrics/xHeight`) and `reads`, a hash of each leaf's value when it was proposed (`fieldHash`: `cyrb53-canonical-json`). On open each one is rebuilt by running its steps again, and reports when its glyph or a field it writes changed since (`changedSince: ["(familyName)"]`); a proposal whose field changed is refused on accept. One that no longer applies is reported and its file left on disk. A save removes only the files of proposals this session accepted or rejected. Export proposals are never saved.
 
 ## .glyphs import and export
 
@@ -213,7 +217,7 @@ Issue #85. A master or instance can have a **derived italic sibling**: a recipe 
 
 **Glyph swaps** run first, on the same private copy: `derive set Medium --angle 9 --swap zero=zero.slash` exchanges the two glyphs' drawings (paths, components, advance width and anchors), while Unicode, export eligibility and kerning stay with the names. So U+0030 shows the slashed drawing, and a composite that places `zero` by name follows it. A swapped drawing that itself places a glyph of a swap (a `zero.slash` built from `zero` and a slash) has that placement drawn in from the layers as they were, so it keeps its shape and cannot point at itself. Placements bound live to an anchor or a width (issue #81) are resolved again against the swapped drawings; one that can no longer follow (the new drawing lacks the anchor) blocks the italic. A glyph may be in one pair only. A pair is refused, naming the glyphs, when it names `.notdef`, when a name is missing, left out of the export (`public.skipExportGlyphs`) or a smart part (its placements are already drawn out), or when the swap makes a component cycle; the refusal blocks that italic only, and `derive set` checks the names when the recipe is set. The export notes list the swaps. When the font has no `.notdef`, or leaves its own out of the export, the added box is slanted with the rest.
 
-Not done yet: Editing a recipe is a new font revision and is saved with the project, but it is not an undo step until project metadata has undo (issue #60). There is no agent tool beyond the CLI, and variable fonts take no derived italic.
+`derive set` and `derive clear` check the recipe and then run one `setDerivedStyle` edit, so a recipe change is an undo step, reviewed and saved like any edit (issue #60). Not done yet: there is no agent tool beyond the CLI and `edit setDerivedStyle`, and variable fonts take no derived italic.
 
 **The Italic pane** (`src/ui/panels/italic.js`, on the rail) shows one form per master and instance: angle, style name and swaps, with Add italic or Update (`derive set`), Clear (`derive clear`) and Preview (`derive preview`, which now also returns the upright and the slanted glyph as SVGs filled with `currentColor`, shown side by side). `derive list` also returns `uprights`, every master and instance with its recipe, so the pane can offer an italic for one that has none.
 
@@ -325,6 +329,15 @@ Decided on 12 December 2026 while building contextual alternates (issues #69 and
 - **A pairing whose names differ in base (C with Ccedilla.ss01) is a proposal**, never a direct edit, even when the counts agree.
 - **Export refuses rather than guesses**: a calt block in `features.fea` beside a Stemma rule, a glyph of the rule left out of the font, or an alternate that is gone stops that font with the rule in the message.
 - **The variable font carries the same lookup**; calt does not vary between masters.
+
+Decided on 12 December 2026 while building project-field undo (issue #60; Kim had not answered the scope question, so the recommended first delivery was built and these are working choices open to review):
+
+- **First-class fields: family name and master metrics**, plus what already rode on the masters record (masters, their zones, locations, kerning and groups), the default master, the designspace, and the derived-italic recipes. Font info beyond the family name, `features.fea` and other settings are not yet undo steps.
+- **Typed fields, not paths.** `src/core/projectFields.js` lists the whole-value fields and makes leaf keys (`familyName`, `masters/<id>/metrics/<key>`, `derivedStyles/<id>` ...) from the fonts it compares. They change only through typed ops (`setFamilyName`, `setMaster`, `setDerivedStyle`, `restoreProject`); no caller, the model included, can name a property path. A missing `before` or `after` means absent, so absent, `null`, `[]` and `0` stay apart.
+- **A written leaf that changed since is refused, not re-run.** Re-running a set over another change always succeeds and loses that change silently, so commit refuses the proposal (`stale-metadata`), names the field and its value now, and keeps it open to reject. A change the proposal does not write (another glyph, kerning, another master's metric) still lets it re-run as before, and the master set and the designspace keep #111's re-run.
+- **A proposal with project fields is one atomic group**: accepted or rejected whole, with the reason in the refusal (`atomic-group`), because its glyph edits were made against those values and undo takes them back as one step.
+- **One revision per commit, undo and redo**, even when glyphs, masters and fields change together.
+- **The project's name in the manifest stays as it was** when the family is renamed: it names the project in the browser's list, and changes only when the person renames the project.
 
 ## Built so far
 
