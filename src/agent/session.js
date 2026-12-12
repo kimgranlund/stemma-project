@@ -71,6 +71,8 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
     line: null, // glyph names in the edit view's text line; null means the glyph in view and its neighbours in font order
     scene: 'letter', // what the canvas shows: one of SCENES (src/core/scenes.js)
     proofText: null, // the Proof scene's text; null means a text made from the glyphs in view
+    proofFeatures: { calt: true }, // features the Proof simulates (replaced, never mutated); off shows the text unshaped
+    featureCode: null, // the project's features.fea as far as the editor needs it: { path, definesCalt }, set when a project opens
     proofGap: null, // the gap picked in Proof, { index, ids }: an index into the proof text's runs and the pair's glyph ids (#72)
     proofKerning: true, // Proof draws with kerning; off is a view switch that leaves the data alone
     split: null, // the scene in the split half beside the canvas (proof, grid or table), or null with no split
@@ -97,11 +99,26 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
   s.skills = skillsFor({ project: s.projectSkills, words: s.words });
   const listeners = new Set();
   const emit = (why) => { dropStaleProofGap(); for (const fn of listeners) fn(why); };
+  // The Proof text's runs, kept while the font, the typed text and the glyphs in view stay the same.
+  // A picked gap is checked on every emit, and a drag emits many times without changing any of
+  // them; the default text spells every glyph, so rebuilding it each time would cost frame time.
+  // Keyed on the glyphs map, which every edit replaces (as the id index in core/ids.js is).
+  /** @type {{ glyphs: any, text: string | null, view: string, runs: readonly any[] }} */
+  let runsCache = { glyphs: null, text: null, view: '', runs: [] };
+  function proofRuns() {
+    const inView = s.proofText ? [] : glyphsInView();
+    const view = inView.join('\0'); // no glyph name holds a NUL, so two views never share a key
+    const c = runsCache;
+    if (c.glyphs !== s.font.glyphs || c.text !== s.proofText || c.view !== view) runsCache = { glyphs: s.font.glyphs, text: s.proofText, view, runs: Object.freeze(proofRunsOf(s.font, s.proofText, inView).map((r) => Object.freeze(r))) };
+    return runsCache.runs;
+  }
+  /** The gap picked in Proof as it stands now, { index, pair } with current names, or null. */
+  const proofGapNow = () => proofGapAt(s.font, proofRuns(), s.proofGap);
   // A gap picked in Proof is an index into the proof text; when the text moves under it (the
   // glyphs in view change, a glyph is deleted, undo), drop it rather than point at another pair.
   function dropStaleProofGap() {
     if (!s.proofGap) return;
-    try { if (!proofGapAt(s.font, proofRunsOf(s.font, s.proofText, glyphsInView()), s.proofGap)) s.proofGap = null; } catch { s.proofGap = null; }
+    try { if (!proofGapNow()) s.proofGap = null; } catch { s.proofGap = null; }
   }
 
   // ---------------------------------------------------------------- helpers
@@ -433,7 +450,7 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
   const nextId = (prefix) => `${prefix}${++counters[prefix]}`;
   // What the tool families and the canvas side share. tools and api are set below.
   const shared = {
-    whileCurrent, applyGlyphChanges, applyMeta, componentRefusal, currentGlyph, designspaceContext, diffGlyphs, emit, ensureView, finish, glyphsInView, highlightSet, inferredEndings, inkOf, keepMasterInView, kerningPreview, liveOf, masterName, metaDiff, metaStale, newlyBrokenComponents, normalizeSteps, parseQueued, pruneSelection, referents, replaceGlyph, resolveIds, s, stepMasters, summarizeWarnings,
+    whileCurrent, applyGlyphChanges, applyMeta, componentRefusal, currentGlyph, designspaceContext, diffGlyphs, emit, ensureView, finish, glyphsInView, highlightSet, proofRuns, proofGapNow, inferredEndings, inkOf, keepMasterInView, kerningPreview, liveOf, masterName, metaDiff, metaStale, newlyBrokenComponents, normalizeSteps, parseQueued, pruneSelection, referents, replaceGlyph, resolveIds, s, stepMasters, summarizeWarnings,
     nextId, tools: null, api: null,
   };
   const families = { ...readTools(shared), ...editTools(shared), ...projectTools(shared), ...questionTools(shared) };
@@ -501,6 +518,8 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     /** The glyph names the edit view shows, in order. */
     glyphsInView,
+    /** The Proof text's runs (textToGlyphs), frozen, cached while the glyphs, the typed text and the glyphs in view stay the same. */
+    proofRuns,
     /**
      * The selection as chat context for one message: { label, note, count }, or null when nothing
      * is selected or the person took the chip off.
@@ -560,7 +579,7 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
       s.glyph = glyph && font.glyphs[glyph] ? glyph : Object.keys(font.glyphs)[0];
       s.master = font.masters[0].id;
       s.selection.clear(); s.sets.clear(); s.proposals.clear(); s.exports.clear(); s.questions.clear();
-      s.undoStack = []; s.redoStack = []; s.preview = null; s.highlight = null; s.lastFind = null; s.line = null; s.proofText = null; s.proofGap = null; s.selectionInChat = true;
+      s.undoStack = []; s.redoStack = []; s.preview = null; s.highlight = null; s.lastFind = null; s.line = null; s.proofText = null; s.proofGap = null; s.proofFeatures = { calt: true }; s.featureCode = null; s.selectionInChat = true;
       s.allMasters = settingsOf(font).font.moveInAllMasters;
       s.log.push({ tool: 'open', font: font.familyName });
       emit('font');

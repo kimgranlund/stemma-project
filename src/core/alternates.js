@@ -21,6 +21,7 @@
 // draw, a missing character, a line break) breaks adjacency, and so does any glyph outside the rule.
 
 import { glyphNameOf } from './ids.js';
+import { textToGlyphs } from './text.js';
 
 export const FEATURE = 'calt';
 export const MODES = ['class', 'repeat'];
@@ -139,4 +140,23 @@ function advanceOf(font, run, master) {
   if (run.space) return font.glyphs.space?.layers[master]?.width ?? 250;
   if (run.missing) return 560;
   return 0;
+}
+
+/**
+ * The trace of a text as the Proof shows it, for the panel, the CLI ("scene trace") and the agent:
+ *   { text, master, enabled, rule: feature text | null, mode, problems, simulated: true, rows, changed, missing }
+ * rows are applyCalt's trace (span, input, context, rule, output, origin, advance); changed counts
+ * the glyphs the rule replaced, missing the characters the font cannot draw. simulated says this is the editor's evaluation, not the shaped
+ * binary (export writes the same rule as GSUB, which test/alternates.test.js holds to HarfBuzz).
+ */
+export function proofTrace(font, text, { master = font.masters?.[0]?.id, enabled = true } = {}) {
+  const rule = caltRule(font);
+  const runs = textToGlyphs(font, text, undefined, { spans: true });
+  const { trace } = applyCalt(font, runs, { master, enabled, rule });
+  return {
+    text, master, enabled, simulated: true,
+    rule: rule ? caltFeatureText(rule) : null, mode: rule?.mode ?? null, problems: rule?.problems ?? [],
+    rows: trace, changed: trace.filter((t) => t.rule).length,
+    missing: [...new Set(runs.filter((r) => r.missing).map((r) => r.missing))],
+  };
 }
