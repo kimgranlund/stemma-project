@@ -33,7 +33,8 @@ import { createWordQueue } from '../vocab/queue.js';
 import { findInPool } from '../workers/jobs.js';
 import { validate } from '../core/schema.js';
 import { inkOutline } from '../pathops/index.js';
-import { treatments, liveLayer, treatmentEnv, treatmentDefaults, targetId } from '../treatments/index.js';
+import { treatments, liveLayer, treatmentEnv, treatmentDefaults, targetId, effectiveParams } from '../treatments/index.js';
+import { treatmentTargets, pickTarget } from '../treatments/targets.js';
 import { compileSkeleton, SKELETONS, SKELETON_FORMAT } from '../draw/index.js';
 import { createModelTools } from './modelTools.js';
 import { createResultSets } from './resultSets.js';
@@ -643,6 +644,141 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
     },
 
     /**
+     * Treatment targets of a glyph in one master (read-only): the inside corners of its ink
+     * outline where a treatment can go, and every placed treatment with whether it is drawn.
+     * The canvas's treatment editing mode shows and picks the same list. at: a model point,
+     * with r in font units, picks the target there as a click does; two candidates under the
+     * point come back as ambiguous, never guessed between.
+     * @param {string} [glyphName]
+     * @param {{ master?: string, at?: { x: number, y: number }, r?: number }} [o]
+     */
+    cuts(glyphName = s.glyph, { master, at, r = 12 } = {}) {
+      const g = s.font.glyphs[glyphName];
+      if (!g) throw new Error(`No glyph ${glyphName}`);
+      const mid = master ? resolveTarget(s.font, master) ?? master : s.master;
+      const layer = g.layers[mid];
+      if (!layer) throw new Error(`${g.name} has no layer in master ${master}`);
+      const mname = masterName(mid);
+      const skipped = new Map(liveOf(layer, mid).skipped.map((k) => [k.id, k.reason]));
+      const address = (tg) => `${g.name}/${mname}/${targetId(tg)}`;
+      const placedOf = (list) => list.map((p) => ({ id: p.id, type: p.type, drawn: !skipped.has(p.id), ...(skipped.has(p.id) ? { reason: skipped.get(p.id) } : {}) }));
+      const targets = treatmentTargets(layer);
+      if (at) {
+        const pick = pickTarget(targets, at, r);
+        const fmt = (c) => ({ address: address(c.target), target: c.target, treatment: c.treatment, type: c.type, x: round(c.x), y: round(c.y), distance: round(c.distance) });
+        if (!pick) return { glyph: g.name, master: mname, pick: null, note: `nothing to pick within ${r} units of ${round(at.x)}, ${round(at.y)}` };
+        if (pick.ambiguous) return { glyph: g.name, master: mname, ambiguous: pick.ambiguous.map(fmt), note: 'More than one target is under that point. Name one by its treatment id or address; nothing was picked.' };
+        return { glyph: g.name, master: mname, pick: fmt(pick.hit) };
+      }
+      return {
+        glyph: g.name, master: mname, unit: 'fontUnit',
+        targets: targets.map((t) => ({
+          address: address(t.target), target: t.target, x: t.x == null ? null : round(t.x), y: t.y == null ? null : round(t.y),
+          eligible: t.eligible, ...(t.stale ? { stale: true } : {}), placed: placedOf(t.placed),
+        })),
+      };
+    },
+
+    /**
+     * Change some params of placed treatments and keep everything else (set merges into their
+     * overrides; clear removes overrides so the font default applies again). refs: treatment
+     * ids (t1), target ids (nx4x7) or addresses (T/Light/nx4x7) in the glyph. Every master is
+     * evaluated first: if a placement would not be drawn in any master, nothing changes and the
+     * answer names the master and the reason. preview: true returns the same report with an
+     * open proposal (the canvas shows its ghost) to accept or reject. Otherwise one undo step.
+     * @param {string | string[]} refs
+     * @param {{ set?: Record<string, any>, clear?: string[], glyph?: string, preview?: boolean, why?: string }} [o]
+     */
+    tune(refs, { set = {}, clear = [], glyph, preview = false, why } = {}) {
+      const list = (Array.isArray(refs) ? refs : String(refs ?? '').split(/[\s,]+/)).filter(Boolean);
+      if (!list.length) throw new Error('tune: name the treatments to change, such as tune t1 --depth 40 (cuts lists them)');
+      if (!Object.keys(set).length && !clear.length) throw new Error('tune: set or clear at least one param, such as --depth 40 or --clear aperture');
+      const both = clear.filter((k) => k in set);
+      if (both.length) throw new Error(`tune: ${both.join(', ')} is both set and cleared`);
+      const byGlyph = new Map();
+      for (const ref of list) {
+        const parts = String(ref).split('/');
+        const gname = parts.length > 1 ? parts[0] : glyph ?? s.glyph;
+        const key = parts[parts.length - 1];
+        const g = s.font.glyphs[gname];
+        if (!g) throw new Error(`tune: no glyph ${gname}`);
+        const placed = new Map();
+        for (const layer of Object.values(g.layers)) for (const t of layer.treatments ?? []) placed.set(t.id, t);
+        let ids = placed.has(key) ? [key] : [...placed.values()].filter((t) => targetId(t.target) === key).map((t) => t.id);
+        if (!ids.length) throw new Error(`tune: no treatment ${key} in ${gname}. Placed: ${[...placed.values()].map((t) => `${t.id} at ${targetId(t.target)}`).join(', ') || 'none'}; apply one first`);
+        if (ids.length > 1) throw new Error(`tune: ${key} in ${gname} carries ${ids.join(' and ')}; name one of them`);
+        if (!byGlyph.has(gname)) byGlyph.set(gname, new Set());
+        byGlyph.get(gname).add(ids[0]);
+      }
+      const keysOf = (t) => Object.keys(treatments[t.type].params.properties ?? {});
+      const placements = [];
+      const steps = [];
+      let rejected = false;
+      const affected = new Set();
+      for (const [gname, ids] of byGlyph) {
+        const g = s.font.glyphs[gname];
+        for (const id of ids) {
+          const anyLayer = Object.values(g.layers).find((l) => l.treatments?.some((t) => t.id === id));
+          const stored = anyLayer.treatments.find((t) => t.id === id);
+          const T = treatments[stored.type];
+          const unknown = [...Object.keys(set), ...clear].filter((k) => !keysOf(stored).includes(k));
+          if (unknown.length) throw new Error(`tune: ${stored.type} has no param ${unknown.join(', ')}. Params: ${keysOf(stored).join(', ')}`);
+          const problems = validate(T.params, set, 'set');
+          if (problems.length) throw new Error(`tune ${id}: ${problems.join('; ')}`);
+          const params = { ...(stored.params ?? {}), ...set };
+          for (const k of clear) delete params[k];
+          const perMaster = {};
+          for (const m of s.font.masters) {
+            const layer = g.layers[m.id];
+            if (!layer?.treatments?.some((t) => t.id === id)) continue;
+            const env = treatmentEnv(s.font, m.id);
+            const before = liveLayer(layer, env);
+            const hyp = { ...layer, treatments: layer.treatments.map((t) => (t.id === id ? { ...t, params } : t)) };
+            const after = liveLayer(hyp, env);
+            const done = after.applied.find((a) => a.id === id);
+            const wasDrawn = before.applied.some((a) => a.id === id);
+            if (JSON.stringify(after.layer.paths) !== JSON.stringify(before.layer.paths)) affected.add(`${gname}/${m.name}`);
+            if (done) {
+              const resolved = Object.fromEntries(['depth', 'aperture', 'extend', 'thickness', 'bracket', 'stem'].filter((k) => typeof done[k] === 'number').map((k) => [k, round(done[k])]));
+              perMaster[m.name] = { drawn: true, ...resolved };
+            } else {
+              rejected = true;
+              const reason = after.skipped.find((k) => k.id === id)?.reason ?? 'not drawn';
+              perMaster[m.name] = { drawn: false, reason, ...(wasDrawn ? {} : { invalidated: true }) };
+            }
+          }
+          const defaults = treatmentDefaults(s.font, stored.type);
+          placements.push({
+            glyph: gname, id, type: stored.type, target: stored.target,
+            explicit: params,
+            inherited: Object.fromEntries(Object.entries(defaults).filter(([k]) => !(k in params))),
+            effective: effectiveParams({ type: stored.type, params }, { defaults: { [stored.type]: defaults } }),
+            perMaster,
+          });
+          steps.push({ op: 'setTreatmentParams', glyph: gname, args: { id, ...(Object.keys(set).length ? { set } : {}), ...(clear.length ? { clear } : {}) }, allMasters: true });
+        }
+      }
+      // Several placements at once: a param they disagree on shows as mixed.
+      const keys = [...new Set(placements.flatMap((p) => Object.keys(p.effective)))];
+      const values = Object.fromEntries(keys.map((k) => {
+        const vs = [...new Set(placements.map((p) => JSON.stringify(p.effective[k] ?? null)))];
+        return [k, vs.length === 1 ? JSON.parse(vs[0]) : 'mixed'];
+      }));
+      const skippedMasters = placements.flatMap((p) => Object.entries(p.perMaster).filter(([, v]) => !v.drawn).map(([mname, v]) => ({ glyph: p.glyph, id: p.id, master: mname, reason: v.reason, ...(v.invalidated ? { invalidated: true } : {}) })));
+      const report = { placements, values, skippedMasters, affected: [...affected] };
+      if (rejected) {
+        s.log.push({ tool: 'tune', refs: list, set, clear, result: 'rejected' });
+        return { applied: false, rejected: true, ...report, note: 'Nothing changed: every placement must still be drawn in every master. Change the value for the masters named (a length can be per master, such as { Light: 20, Bold: 40 }) or pick other targets.' };
+      }
+      const what = [...Object.entries(set).map(([k, v]) => `${k} ${fmtLength(v)}`), ...clear.map((k) => `${k} back to the default`)].join(', ');
+      const label = why ?? `Tune ${placements.map((p) => `${p.glyph} ${p.id}`).join(', ')}: ${what}`;
+      const opts = { why: label, propose: preview, proposeReason: preview ? 'a preview: accept it to keep the change, reject it to leave everything as it was' : undefined };
+      const r = /** @type {any} */ (tools.edit(steps, /** @type {any} */ (opts)));
+      s.log.push({ tool: 'tune', refs: list, set, clear, result: r.proposal ?? 'applied' });
+      return { ...r, ...report };
+    },
+
+    /**
      * Draw a letter from a skeleton and the font's own measurements, in every master,
      * as one edit (one undo step). target: a character ("K") or a glyph name. With no
      * skeleton the built-in one for that letter is used. A glyph that already has an
@@ -1120,6 +1256,13 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
       emit('gesture');
       return { warnings: summarizeWarnings(r.warnings) };
     },
+    /**
+     * Treatment editing mode: the canvas marks treatment targets (cuts) and a click picks one
+     * instead of selecting points. Picking never changes the outline.
+     */
+    setCutMode(on) { s.cutMode = !!on; if (!on) s.cutPick = null; emit('selection'); },
+    /** The result of a pick in treatment editing mode: { hit } | { ambiguous } | null. */
+    pickCut(result) { s.cutPick = result ?? null; emit('selection'); },
     setSelection(ids, { byAgent = false } = {}) {
       s.selection = new Set(ids);
       s.agentSelection = byAgent;

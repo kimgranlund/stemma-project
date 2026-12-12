@@ -218,6 +218,10 @@ select { border: 1px solid var(--line); background: var(--panel); border-radius:
 .triangle.warn { stroke: var(--warn); }
 .highlight { fill: none; stroke: var(--highlight); stroke-width: 2; }
 .marquee { fill: var(--selection-fill); stroke: var(--selection); stroke-dasharray: 4 3; }
+.cut { fill: none; stroke: var(--highlight); stroke-width: 1.5; }
+.cut.placed { fill: var(--highlight); fill-opacity: 0.35; }
+.cut.picked { stroke: var(--selection); stroke-width: 3; }
+.cut.ambiguous { stroke: var(--warn, var(--highlight)); stroke-width: 3; stroke-dasharray: 3 2; }
 .ghost { fill: none; stroke: var(--agent); stroke-width: 1.5; stroke-dasharray: 6 4; }
 .ghost-point { fill: none; stroke: var(--agent); stroke-width: 1.5; }
 
