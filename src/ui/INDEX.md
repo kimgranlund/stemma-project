@@ -26,6 +26,9 @@ Page chrome outside the canvas: layout, the File menu, decision cards, problems,
 | `components.js` | The Components pane: where the glyph in view is used through components in the master in view (issue #62), direct and nested, and the placements it holds itself. |
 | `componentsModel.js` | The Components pane's model, pure and free of Solid so node tests can read it (Solid's web build needs a document). |
 | `index.js` | The panel host's list: every left-rail panel that lives in its own file. |
+| `italic.js` | The Italic pane (issue #85): a derived italic recipe per master or instance, its angle, style name and glyph swaps, and a preview of one glyph slanted on a private copy. |
 | `layers.js` | The Layers pane: the masters, the paths and components of the glyph in view, its live treatments and its confirmed stroke endings. |
+| `recipes.js` | The Recipes pane: type recipes such as U+dieresiscomb+acutecomb=Udieresisacute, see each one classified (ready, or what blocks it) and a ready one drawn in the master in view, its … |
+| `samples.js` | The Samples pane (issue #86): saved proof samples, recalled into the Proof scene, and compared against the exact bytes of a build, the last one made in this session or a file the … |
 
 <!-- end of generated part -->

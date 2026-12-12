@@ -6,6 +6,9 @@
 
 import layers from './layers.js';
 import components from './components.js';
+import samples from './samples.js';
+import italic from './italic.js';
+import recipes from './recipes.js';
 
 /**
  * @typedef {object} PanelContext
@@ -30,4 +33,7 @@ import components from './components.js';
 export const PANELS = [
   layers,
   components,
+  samples,
+  italic,
+  recipes,
 ];

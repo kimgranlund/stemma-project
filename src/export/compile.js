@@ -168,7 +168,7 @@ function buildGlyphs(font, resolved, flavor, { keepOverlaps, maxErr }, notes) {
   const order = Object.keys(font.glyphs).filter((n) => resolved.layers[n] && !skip.has(n));
   const flat = { glyphs: Object.fromEntries(Object.entries(resolved.layers).map(([n, l]) => [n, { layers: { export: l } }])) };
   // A derived italic brings its own slanted box (a .notdef layer the font's glyphs lack).
-  if (!order.includes('.notdef') && !(resolved.layers['.notdef'] && !font.glyphs['.notdef'])) {
+  if (!order.includes('.notdef') && !resolved.notdefAdded) {
     const m = resolved.metrics, upm = font.unitsPerEm ?? 1000;
     flat.glyphs['.notdef'] = { layers: { export: notdefLayer(upm, otRound(m.ascender ?? upm * 0.8), otRound(m.descender ?? -upm * 0.2)) } };
     notes.add('A .notdef glyph (an empty box) was added, as fontmake does for a UFO without one.');
@@ -290,14 +290,16 @@ export async function compileTarget(font, target, { format, tree = null, srcDir 
   if (target.kind === 'derived' && !resolved.problems.length) {
     const { recipe } = target;
     let layers = swapLayers(font, resolved.layers, recipe.swaps, { skip: skipExportGlyphs(font), styleName: target.styleName });
+    let notdefAdded = false;
     if (recipe.swaps?.length) derivedNotes.push(`${target.styleName}: ${recipe.swaps.map((p) => p.join(' and ')).join(', ')} swapped drawings, advances and anchors; Unicode, export and kerning stay with the names.`);
     // The .notdef box is slanted with the rest when the font has none of its own.
-    if (!layers['.notdef']) {
+    if (!layers['.notdef'] || skipExportGlyphs(font).has('.notdef')) {
       const m = resolved.metrics, upm = font.unitsPerEm ?? 1000;
       layers = { ...layers, '.notdef': notdefLayer(upm, otRound(m.ascender ?? upm * 0.8), otRound(m.descender ?? -upm * 0.2)) };
+      notdefAdded = true;
       derivedNotes.push('A .notdef glyph (an empty box) was added, as fontmake does for a UFO without one.');
     }
-    resolved = { ...resolved, layers: shearLayers(layers, recipe), info: { ...resolved.info, italicAngle: italicAngleOf(recipe) } };
+    resolved = { ...resolved, notdefAdded, layers: shearLayers(layers, recipe), info: { ...resolved.info, italicAngle: italicAngleOf(recipe) } };
     overlapsDone = recipe.overlap === 'remove';
   }
   if (resolved.problems.length) {
