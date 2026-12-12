@@ -23,6 +23,7 @@ import { createMemoryFS } from '../src/store/fs.js';
 import { createProjectStore } from '../src/store/store.js';
 import { createFileService } from '../src/store/files.js';
 import { inkRuns } from '../src/measure/ink.js';
+import { liveLayer, treatmentEnv } from '../src/treatments/index.js';
 import { checkContract } from '../test/support/contracts.js';
 
 // Operation contracts from the prototype's sourced ontology, as snapshotted in
@@ -142,6 +143,13 @@ export function assertOne(a, ctx) {
     }
     return null;
   }
+  if ('endingTags' in a) {
+    // The designer's confirmed ending tags on a glyph: { endingTags: 'n', equals: ['s3', 's12'] } or { endingTags: 'n', exists: false }.
+    const tags = font.glyphs[a.endingTags]?.anatomy?.endings;
+    if ('exists' in a) return !!tags === a.exists ? null : `${a.endingTags} ${a.exists ? 'has no ending tags' : `has ending tags ${JSON.stringify(tags?.map((e) => e.segment))}`}`;
+    const got = (tags ?? []).map((e) => e.segment);
+    return JSON.stringify(got) === JSON.stringify(a.equals) ? null : `${a.endingTags} ending tags are ${JSON.stringify(got)}, expected ${JSON.stringify(a.equals)}`;
+  }
   if ('queued' in a) {
     const e = session.words?.get(a.queued);
     return e && e.status === 'open' ? null : `"${a.queued}" is not in the unknown-word queue (${session.words?.open().map((x) => x.term).join(', ') || 'empty'})`;
@@ -228,7 +236,9 @@ export function assertOne(a, ctx) {
   if ('ink' in a) {
     // { ink: 'K/Light', y: 350 (or x), runs: 2, widths: [40, 40], first: [80, 120] }: the runs of ink a
     // horizontal or vertical line crosses, by nonzero winding, so stem widths and stroke joins are graded.
-    const { layer } = locate(font, a.ink + '/');
+    // live: true reads the outline as drawn, with its live treatments (ink traps, serifs) applied.
+    const loc = locate(font, a.ink + '/');
+    const layer = a.live ? liveLayer(loc.layer, treatmentEnv(font, masterById(font, a.ink.split('/')[1]).id)).layer : loc.layer;
     const line = 'y' in a ? { y: a.y } : { x: a.x };
     const runs = inkRuns(layer, line, font);
     const at = 'y' in a ? `y=${a.y}` : `x=${a.x}`;

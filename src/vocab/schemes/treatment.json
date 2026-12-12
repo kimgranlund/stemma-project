@@ -118,16 +118,43 @@
       "id": "serif",
       "prefLabel": "add serif",
       "altLabel": [
-        "serif treatment"
+        "serif treatment",
+        "slab serif",
+        "bracketed serif"
       ],
       "broader": [
         "endingTreatment"
       ],
-      "definition": "A serif applied as a corner or segment component.",
+      "definition": "A slab or bracketed serif added at a square stroke ending, live like an ink trap.",
       "excludes": "serif as an anatomy part",
       "appliesTo": [
         "ending"
-      ]
+      ],
+      "scopeNote": "Goes on endings the designer has confirmed (anatomy ending tags). Corner and segment components are a later way to draw one.",
+      "params": {
+        "extend": {
+          "unit": "fontUnit",
+          "default": "0.75stem"
+        },
+        "thickness": {
+          "unit": "fontUnit",
+          "default": "0.3stem"
+        },
+        "bracket": {
+          "unit": "fontUnit",
+          "default": 0
+        },
+        "sides": {
+          "enum": [
+            "both",
+            "left",
+            "right",
+            "above",
+            "below"
+          ],
+          "default": "both"
+        }
+      }
     },
     {
       "id": "capComponent",

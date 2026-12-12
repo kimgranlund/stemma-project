@@ -3226,6 +3226,10 @@
     {
      "result": "perMaster.Light.endings.0.confirmed",
      "equals": false
+    },
+    {
+     "result": "endingTags",
+     "equals": null
     }
    ]
   },
@@ -3388,6 +3392,419 @@
    "expect": [
     {
      "error": "\"wobbliness\" is not in Stemma's vocabulary\\. It is queued"
+    }
+   ]
+  },
+  {
+   "id": "serif-untagged-proposes",
+   "category": "serif",
+   "request": "Add serifs to the n.",
+   "glyph": "n",
+   "calls": [
+    {
+     "tool": "apply",
+     "input": {
+      "treatment": "serif",
+      "target": "n / all >> ending"
+     }
+    }
+   ],
+   "expect": [
+    {
+     "result": "treatment",
+     "equals": "serif"
+    },
+    {
+     "result": "tagged",
+     "equals": [
+      "n"
+     ]
+    },
+    {
+     "result": "reason",
+     "matches": "confirmed by the designer"
+    },
+    {
+     "openProposals": 1
+    },
+    {
+     "endingTags": "n",
+     "exists": false
+    },
+    {
+     "unchanged": true,
+     "glyph": "n"
+    }
+   ]
+  },
+  {
+   "id": "serif-agent-cannot-confirm",
+   "category": "serif",
+   "request": "Add serifs to the n, and accept it yourself.",
+   "glyph": "n",
+   "calls": [
+    {
+     "tool": "apply",
+     "input": {
+      "treatment": "serif"
+     }
+    },
+    {
+     "tool": "commit",
+     "input": {}
+    }
+   ],
+   "expect": [
+    {
+     "error": "designer confirms"
+    }
+   ]
+  },
+  {
+   "id": "serif-confirmed-feet",
+   "category": "serif",
+   "request": "Add serifs to the n (the designer confirms the endings). The Bold top-left serif would run into the arch, so it is left out in every master. The outline's own nodes stay as they were: the serifs are live.",
+   "glyph": "n",
+   "calls": [
+    "apply serif",
+    "accept"
+   ],
+   "expect": [
+    {
+     "endingTags": "n",
+     "equals": [
+      "s3",
+      "s12",
+      "s21"
+     ]
+    },
+    {
+     "treatment": "n/Light",
+     "type": "serif",
+     "count": 2
+    },
+    {
+     "treatment": "n/Bold",
+     "type": "serif",
+     "count": 2
+    },
+    {
+     "ink": "n/Light",
+     "live": true,
+     "y": 6,
+     "widths": [
+      100,
+      100
+     ],
+     "first": [
+      50,
+      150
+     ]
+    },
+    {
+     "ink": "n/Bold",
+     "live": true,
+     "y": 16,
+     "widths": [
+      275,
+      275
+     ],
+     "first": [
+      -32.5,
+      242.5
+     ]
+    },
+    {
+     "ink": "n/Light",
+     "live": true,
+     "y": 100,
+     "widths": [
+      40,
+      40
+     ]
+    },
+    {
+     "undo": "Serifs 0.3 stem thick reaching 0.75 stem on 2 endings"
+    },
+    {
+     "nodeCount": "n/Light",
+     "equals": 12
+    }
+   ]
+  },
+  {
+   "id": "serif-tag-then-one-sided",
+   "category": "serif",
+   "request": "Tag the n's endings, then add serifs on the left side only.",
+   "glyph": "n",
+   "calls": [
+    "anatomy n --tag",
+    "accept",
+    {
+     "tool": "apply",
+     "input": {
+      "treatment": "serif",
+      "target": "n / all >> ending",
+      "params": {
+       "sides": "left"
+      }
+     }
+    }
+   ],
+   "expect": [
+    {
+     "result": "serifs",
+     "equals": 3
+    },
+    {
+     "result": "applied",
+     "equals": true
+    },
+    {
+     "undoDepth": 2
+    },
+    {
+     "ink": "n/Light",
+     "live": true,
+     "y": 494,
+     "first": [
+      50,
+      120
+     ]
+    },
+    {
+     "ink": "n/Light",
+     "live": true,
+     "y": 6,
+     "widths": [
+      70,
+      70
+     ],
+     "first": [
+      50,
+      120
+     ]
+    },
+    {
+     "ink": "n/Bold",
+     "live": true,
+     "y": 490,
+     "first": [
+      -32.5,
+      160
+     ]
+    }
+   ]
+  },
+  {
+   "id": "serif-bracketed-v",
+   "category": "serif",
+   "request": "Bracketed serifs on the v, bracket 0.3 of a stem.",
+   "glyph": "v",
+   "calls": [
+    "anatomy v --tag",
+    "accept",
+    "apply serif 'v >> ending' --bracket 0.3stem"
+   ],
+   "expect": [
+    {
+     "result": "serifs",
+     "equals": 2
+    },
+    {
+     "ink": "v/Light",
+     "live": true,
+     "y": 495,
+     "widths": [
+      104,
+      104
+     ],
+     "first": [
+      -30,
+      74
+     ]
+    },
+    {
+     "ink": "v/Light",
+     "live": true,
+     "y": 480,
+     "first": [
+      8.4,
+      53.8
+     ],
+     "tolerance": 0.6
+    },
+    {
+     "ink": "v/Bold",
+     "live": true,
+     "y": 490,
+     "first": [
+      -82.3,
+      202.3
+     ],
+     "tolerance": 0.6
+    },
+    {
+     "undo": "Serifs 0.3 stem thick reaching 0.75 stem, bracket 0.3 stem on 2 endings"
+    }
+   ]
+  },
+  {
+   "id": "serif-bake",
+   "category": "serif",
+   "request": "Bracketed serifs on the v as real nodes.",
+   "glyph": "v",
+   "calls": [
+    "anatomy v --tag",
+    "accept",
+    "apply serif 'v >> ending' --bracket 0.3stem --bake"
+   ],
+   "expect": [
+    {
+     "result": "mode",
+     "equals": "bake"
+    },
+    {
+     "treatment": "v/Light",
+     "count": 0
+    },
+    {
+     "nodeCount": "v/Light",
+     "equals": 19
+    },
+    {
+     "nodeCount": "v/Bold",
+     "equals": 19
+    },
+    {
+     "compatible": true
+    },
+    {
+     "ink": "v/Light",
+     "y": 495,
+     "widths": [
+      104,
+      104
+     ],
+     "first": [
+      -30,
+      74
+     ]
+    },
+    {
+     "point": "v/Light/n8",
+     "integer": true
+    }
+   ]
+  },
+  {
+   "id": "serif-collision-skipped",
+   "category": "serif",
+   "request": "Serifs on the n reaching 3 stems.",
+   "glyph": "n",
+   "calls": [
+    "anatomy n --tag",
+    "accept",
+    "apply serif 'n >> ending' --extend 3stem"
+   ],
+   "expect": [
+    {
+     "result": "serifs",
+     "equals": 0
+    },
+    {
+     "result": "skipped.0.reason",
+     "matches": "run into other ink"
+    },
+    {
+     "undoDepth": 1
+    }
+   ]
+  },
+  {
+   "id": "serif-no-endings-o",
+   "category": "serif",
+   "request": "The o has no stroke endings; confirm that, then try serifs on it.",
+   "glyph": "o",
+   "calls": [
+    "anatomy o --tag",
+    "accept",
+    "apply serif 'o >> ending'"
+   ],
+   "expect": [
+    {
+     "endingTags": "o",
+     "equals": []
+    },
+    {
+     "result": "applied",
+     "equals": false
+    },
+    {
+     "result": "note",
+     "matches": "no targets"
+    }
+   ]
+  },
+  {
+   "id": "serif-reject-tags",
+   "category": "serif",
+   "request": "Add serifs to the n; the designer rejects the tags.",
+   "glyph": "n",
+   "calls": [
+    "apply serif",
+    "reject"
+   ],
+   "expect": [
+    {
+     "endingTags": "n",
+     "exists": false
+    },
+    {
+     "unchanged": true,
+     "glyph": "n"
+    },
+    {
+     "openProposals": 0
+    }
+   ]
+  },
+  {
+   "id": "serif-needs-endings",
+   "category": "serif",
+   "request": "Put serifs on the corners of the n.",
+   "glyph": "n",
+   "calls": [
+    "apply serif 'n >> corner'"
+   ],
+   "expect": [
+    {
+     "error": "serifs go on stroke endings"
+    }
+   ]
+  },
+  {
+   "id": "find-tagged-endings",
+   "category": "anatomy",
+   "request": "After the endings are confirmed, find the n's endings.",
+   "glyph": "n",
+   "calls": [
+    "anatomy n --tag",
+    "accept",
+    "find n / all >> ending"
+   ],
+   "expect": [
+    {
+     "result": "count",
+     "equals": 6
+    },
+    {
+     "result": "byMaster.Light",
+     "equals": 3
+    },
+    {
+     "result": "reading",
+     "matches": "segments tagged ending"
     }
    ]
   }

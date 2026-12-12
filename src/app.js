@@ -189,10 +189,15 @@ function renderLayers() {
   const paths = layer.paths.map((p) => `<li><code>${esc(p.id)}</code> ${p.points.filter((q) => q.kind === 'node').length} nodes${p.closed ? '' : ', open'}</li>`).join('') || '<li class="muted">No paths</li>';
   const comps = (layer.components ?? []).map((c) => `<li><code>${esc(c.id)}</code> component of ${esc(c.base)}</li>`).join('');
   const live = (layer.treatments ?? []).map((tr) => `<li><code>${esc(tr.id ?? tr.type)}</code> ${esc(tr.type)} at ${esc(typeof tr.target === 'string' ? tr.target : JSON.stringify(tr.target))}</li>`).join('') || '<li class="muted">None</li>';
+  // Ending tags are the designer's confirmed ones; until then the agent only infers endings.
+  const tags = session.font.glyphs[s.glyph].anatomy?.endings;
+  const endings = !tags ? '<li class="muted">Not confirmed yet</li>'
+    : tags.map((e) => `<li><code>${esc(e.segment)}</code> ${esc(e.part)} (${esc((e.nodes ?? []).join(' to '))})</li>`).join('') || '<li class="muted">None (confirmed)</li>';
   $('layers').innerHTML = `
     <h3>Masters</h3><ul class="plain">${masters}</ul>
     <h3>Paths in ${esc(s.glyph)}</h3><ul class="plain small">${paths}${comps}</ul>
-    <h3>Live treatments</h3><ul class="plain small">${live}</ul>`;
+    <h3>Live treatments</h3><ul class="plain small">${live}</ul>
+    <h3>Stroke endings</h3><ul class="plain small">${endings}</ul>`;
   for (const b of $('layers').querySelectorAll('[data-master]')) b.onclick = () => session.canvas.setMaster(b.dataset.master);
 }
 
@@ -273,7 +278,8 @@ function renderInfo() {
 // Accepting and rejecting, shared by the Decisions tab and the chat's cards.
 function acceptDecision(id) {
   if (session.state.exports.has(id)) return acceptExport(id);
-  try { session.tools.commit(id); } catch (err) { statusMsg = err.message; updateStatus(); }
+  // A click here is the person's own accept, which anatomy tags (tagEndings) need.
+  try { session.tools.commit(id, { byPerson: true }); } catch (err) { statusMsg = err.message; updateStatus(); }
 }
 function rejectDecision(id) {
   try { session.tools.commit(id, { reject: true }); } catch (err) { statusMsg = err.message; updateStatus(); }
@@ -311,7 +317,7 @@ function renderProposals() {
       <div class="why">${esc(p.why)}</div>
       <div class="muted small">${p.id} · ${esc(Object.keys(p.after).join(', '))} · ${p.steps.length} step(s)</div>
       ${p.warnings.map((w) => `<div class="warn small">${esc(w.code)}: ${esc(w.message)}</div>`).join('')}
-      <div class="actions"><button class="primary" data-accept="${p.id}">Accept</button><button data-reject="${p.id}">Reject</button></div>
+      <div class="actions"><button class="primary" data-accept="${p.id}">${p.personOnly ? 'Confirm' : 'Accept'}</button><button data-reject="${p.id}">Reject</button></div>
     </div>`).join('');
   layout?.badge('decisions', props.length + session.state.exports.size);
   for (const b of $('proposals').querySelectorAll('[data-accept]')) b.onclick = () => acceptDecision(b.dataset.accept);

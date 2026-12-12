@@ -11,8 +11,9 @@ import { pathOps } from '../pathops/index.js';
 import { treatments, bakeLayer, targetId } from '../treatments/index.js';
 
 const target = {
-  description: "What the treatment is attached to: { node: 'n18' } for a corner node, or { junction: 'nx7x22' } for the corner where two overlapping outlines cross",
+  description: "What the treatment is attached to: { node: 'n18' } for a corner node, { junction: 'nx7x22' } for the corner where two overlapping outlines cross, or { ending: 's3' } for a stroke ending (a serif)",
   anyOf: [
+    { type: 'object', properties: { ending: { type: 'string' } }, required: ['ending'], additionalProperties: false },
     { type: 'object', properties: { node: { type: 'string' } }, required: ['node'], additionalProperties: false },
     { type: 'object', properties: { junction: { type: 'string' } }, required: ['junction'], additionalProperties: false },
   ],
@@ -24,6 +25,7 @@ const env = {
 };
 
 function localTarget(t) {
+  if (t.ending != null) return { ending: localId(t.ending) };
   return t.node != null ? { node: localId(t.node) } : { junction: localId(t.junction) };
 }
 
@@ -31,7 +33,7 @@ export function register(registry) {
   registry.define({
     name: 'attachTreatment',
     namespace: 'treatment',
-    summary: 'Attach a live treatment (such as inkTrap) to a corner or junction. The outline is not changed; the treatment is drawn and re-applied on every edit until it is baked.',
+    summary: 'Attach a live treatment (inkTrap on a corner or junction, serif on a stroke ending). The outline is not changed; the treatment is drawn and re-applied on every edit until it is baked.',
     args: {
       type: 'object',
       properties: {

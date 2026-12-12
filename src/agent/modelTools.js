@@ -92,14 +92,19 @@ function specs(registry) {
     {
       name: 'anatomy',
       effect: 'read-only',
-      description: 'Counters and stems of a glyph in every master, found from its geometry: each closed counter with the path around it and its area, each straight stem with its direction (vertical, horizontal or diagonal), width, and its two sides as node addresses, and every segment sorted by the white space it faces: counterSide (a counter, open as in n or closed as in o) or outerSide. Also endings: square stroke ends (the short flat segment where the outline turns back, such as the foot of a stem), inferred from geometry and marked confirmed: false; they are not the ending tags find reads, so confirm them with the designer before relying on them. Curved stems (an o) and round or angled endings are not found. horizontal also returns crossbars.',
+      description: 'Counters and stems of a glyph in every master, found from its geometry: each closed counter with the path around it and its area, each straight stem with its direction (vertical, horizontal or diagonal), width, and its two sides as node addresses, and every segment sorted by the white space it faces: counterSide (a counter, open as in n or closed as in o) or outerSide. Also endings: square stroke ends (the short flat segment where the outline turns back, such as the foot of a stem), inferred from geometry, each with confirmed: true when the designer has tagged it; endingTags lists the designer\'s confirmed tags (null until they confirm, an empty list when the glyph has none). find ">> ending" and apply serif read the tags. tag: true proposes the inferred endings as the glyph\'s tags: a proposal only the designer can accept (commit cannot), so show them the endings and ask them to confirm; nothing changes until they do. Curved stems (an o) and round or angled endings are not found. horizontal also returns crossbars.',
       input_schema: {
         type: 'object',
-        properties: { glyph: str('A glyph name; the glyph in view by default.'), horizontal: { type: 'boolean', description: 'Also return horizontal pairs such as crossbars.' } },
+        properties: {
+          glyph: str('A glyph name; the glyph in view by default.'),
+          horizontal: { type: 'boolean', description: 'Also return horizontal pairs such as crossbars.' },
+          tag: { type: 'boolean', description: 'Propose the inferred endings as the glyph\'s ending tags, for the designer to confirm.' },
+          why: str('With tag: one line for the proposal.'),
+        },
         additionalProperties: false,
       },
-      run: (s, i) => s.tools.anatomy(i.glyph, { horizontal: !!i.horizontal }),
-      cli: (i) => `anatomy${i.glyph ? ` ${quote(i.glyph)}` : ''}${i.horizontal ? ' --horizontal' : ''}`,
+      run: (s, i) => s.tools.anatomy(i.glyph, { horizontal: !!i.horizontal, tag: !!i.tag, ...(i.why ? { why: i.why } : {}) }),
+      cli: (i) => `anatomy${i.glyph ? ` ${quote(i.glyph)}` : ''}${i.horizontal ? ' --horizontal' : ''}${i.tag ? ' --tag' : ''}${i.tag && i.why ? ` -- ${i.why}` : ''}`,
     },
     {
       name: 'edit',
@@ -160,11 +165,11 @@ function specs(registry) {
     {
       name: 'apply',
       effect: 'edits',
-      description: 'Apply an L2 treatment (such as inkTrap) to a result set or selector, with parameters in font units or relative units like 0.6stem. Treatments run in every master. If a treatment is not built yet the error says so; use find and edit meanwhile.',
+      description: 'Apply an L2 treatment to a result set or selector, with parameters in font units or relative units like 0.6stem. inkTrap goes on inside corners; serif goes on stroke endings (target such as "n,i / all >> ending"; extend, thickness, bracket, sides). A glyph whose endings the designer has not confirmed gets its inferred endings tagged in the same edit, which makes it a proposal only the designer can accept: tell them, and do not commit it. Treatments run in every master. If a treatment is not built yet the error says so; use find and edit meanwhile.',
       input_schema: {
         type: 'object',
         properties: {
-          treatment: str('The treatment name or a lexicon word for it, such as inkTrap or "ink-bleed well".'),
+          treatment: str('The treatment name or a lexicon word for it, such as inkTrap, "ink-bleed well" or serif.'),
           target: str('A $set handle or a selector.'),
           params: { type: 'object', description: "The treatment's parameters, as describe(treatment) shows them." },
           mode: { type: 'string', enum: ['live', 'bake'], description: 'live (default) stays attached and re-applies on edits; bake makes ordinary nodes.' },
@@ -194,7 +199,7 @@ function specs(registry) {
     {
       name: 'commit',
       effect: 'changes the font',
-      description: 'Accept an open proposal, whole or by glyph, as one undo step; or reject it. Defaults to the newest proposal.',
+      description: 'Accept an open proposal, whole or by glyph, as one undo step; or reject it. Defaults to the newest proposal. A proposal that tags anatomy (stroke endings) is the designer\'s to confirm: commit refuses it, but can reject it.',
       input_schema: {
         type: 'object',
         properties: {

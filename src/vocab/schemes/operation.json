@@ -981,6 +981,24 @@
         "set piece values",
         "move the smart slider"
       ]
+    },
+    {
+      "id": "tagEndings",
+      "prefLabel": "tag endings",
+      "altLabel": [
+        "tag stroke endings",
+        "confirm endings",
+        "tag terminals"
+      ],
+      "definition": "Tag the stroke endings of a glyph by segment id, replacing its ending tags. The agent infers them from the outline and proposes them; the designer confirms them once per glyph.",
+      "namespace": "anatomy",
+      "effects": {
+        "structural": false,
+        "readOnly": false,
+        "destructive": false,
+        "idempotent": true
+      },
+      "masters": "all"
     }
   ]
 }
