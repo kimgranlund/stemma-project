@@ -1,0 +1,173 @@
+// anchor namespace: addAnchor, moveAnchor, setAnchor, renameAnchor,
+// deleteAnchor, addMissingAnchors.
+//
+// An anchor is a named point on a layer ({ id, name, x, y }) that marks
+// attach: a base glyph's `top` meets a mark's `_top`. Anchors are layer data,
+// so each master has its own positions; adding, renaming and deleting run in
+// every master so the masters keep the same set, while moving runs in one
+// master. Anchors move with the outline when the left sidebearing changes
+// (src/ops/metrics.js) and are addressed by id, never by name.
+
+import { newId, layerBounds } from '../core/model.js';
+import { valueFor } from './shape.js';
+
+const perMasterNumber = {
+  description: 'A number, or one per master keyed by master name',
+  anyOf: [{ type: 'number' }, { type: 'object' }],
+};
+
+function mustAnchor(layer, id, ctx) {
+  const a = (layer.anchors ?? []).find((x) => x.id === id);
+  if (!a) ctx.fail(`no anchor ${id} on this layer. Anchors: ${listAnchors(layer) || 'none'}`);
+  return a;
+}
+
+function listAnchors(layer) {
+  return (layer.anchors ?? []).map((a) => `${a.id} (${a.name})`).join(', ');
+}
+
+function mustFreeName(layer, name, ctx, except = null) {
+  if (!name) ctx.fail('an anchor needs a name, such as top or _top');
+  const other = (layer.anchors ?? []).find((a) => a.name === name && a.id !== except);
+  if (other) ctx.fail(`${layer.glyph} already has an anchor named ${name} (${other.id}); move or rename that one instead`);
+}
+
+/**
+ * The anchors a glyph is expected to have, with default positions in this
+ * master: a letter gets top (at cap height or x-height) and bottom (on the
+ * baseline), centred on its ink; a mark gets _top where it attaches and top
+ * above its ink for the next mark. A glyph with no ink gets none.
+ */
+function defaultAnchors(glyph, layer, master, font) {
+  const box = layerBounds(layer, font);
+  if (!box) return [];
+  const cx = Math.round((box.xMin + box.xMax) / 2);
+  const m = master?.metrics ?? {};
+  if (glyph.category === 'Mark') {
+    return [{ name: '_top', x: cx, y: m.xHeight ?? Math.round(box.yMin) }, { name: 'top', x: cx, y: Math.round(box.yMax) }];
+  }
+  if (glyph.category && glyph.category !== 'Letter') return [];
+  const top = glyph.case === 'upper' ? m.capHeight : m.xHeight;
+  return [{ name: 'top', x: cx, y: top ?? Math.round(box.yMax) }, { name: 'bottom', x: cx, y: m.baseline ?? 0 }];
+}
+
+export function register(registry) {
+  registry.define({
+    name: 'addAnchor',
+    namespace: 'anchor',
+    summary: 'Add a named anchor, such as top or _top, at x and y (one value or one per master). It is added in every master; a name the glyph already uses is refused.',
+    args: {
+      type: 'object',
+      properties: {
+        name: { type: 'string', description: 'top, bottom, _top (where a mark attaches), ...' },
+        x: perMasterNumber,
+        y: perMasterNumber,
+      },
+      required: ['name', 'x', 'y'],
+      additionalProperties: false,
+    },
+    effects: { structural: true },
+    masters: 'all',
+    strictMasters: true,
+    inverse: 'deleteAnchor',
+    example: { name: 'top', x: 300, y: 700 },
+    run(layer, args, ctx) {
+      mustFreeName(layer, args.name, ctx);
+      const a = { id: newId(layer, 'a'), name: args.name, x: valueFor(args.x, layer, ctx.env, 'x', ctx), y: valueFor(args.y, layer, ctx.env, 'y', ctx) };
+      (layer.anchors ??= []).push(a);
+      return { created: [a.id] };
+    },
+  });
+
+  registry.define({
+    name: 'moveAnchor',
+    namespace: 'anchor',
+    summary: 'Move an anchor by dx and dy in this master.',
+    args: { type: 'object', properties: { id: { type: 'string' }, dx: { type: 'number' }, dy: { type: 'number' } }, required: ['id'], additionalProperties: false },
+    effects: {},
+    masters: 'local',
+    example: { id: 'a4', dx: 12, dy: 0 },
+    run(layer, { id, dx = 0, dy = 0 }, ctx) {
+      const a = mustAnchor(layer, id, ctx);
+      a.x += dx;
+      a.y += dy;
+    },
+  });
+
+  registry.define({
+    name: 'setAnchor',
+    namespace: 'anchor',
+    summary: 'Put an anchor at x and y in this master.',
+    args: { type: 'object', properties: { id: { type: 'string' }, x: { type: 'number' }, y: { type: 'number' } }, required: ['id'], additionalProperties: false },
+    effects: { idempotent: true },
+    masters: 'local',
+    example: { id: 'a4', x: 300, y: 700 },
+    run(layer, { id, x, y }, ctx) {
+      const a = mustAnchor(layer, id, ctx);
+      if (x === undefined && y === undefined) ctx.fail('give x, y or both');
+      const before = { x: a.x, y: a.y };
+      if (x !== undefined) a.x = x;
+      if (y !== undefined) a.y = y;
+      return { before, after: { x: a.x, y: a.y } };
+    },
+  });
+
+  registry.define({
+    name: 'renameAnchor',
+    namespace: 'anchor',
+    summary: 'Rename an anchor in every master, keeping its id and position. A name the glyph already uses is refused.',
+    args: { type: 'object', properties: { id: { type: 'string' }, name: { type: 'string' } }, required: ['id', 'name'], additionalProperties: false },
+    effects: { structural: true },
+    masters: 'all',
+    strictMasters: true,
+    example: { id: 'a4', name: 'top' },
+    run(layer, { id, name }, ctx) {
+      const a = mustAnchor(layer, id, ctx);
+      mustFreeName(layer, name, ctx, id);
+      a.name = name;
+    },
+  });
+
+  registry.define({
+    name: 'deleteAnchor',
+    namespace: 'anchor',
+    summary: 'Delete an anchor in every master.',
+    args: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'], additionalProperties: false },
+    effects: { structural: true, destructive: true },
+    masters: 'all',
+    strictMasters: true,
+    example: { id: 'a4' },
+    run(layer, { id }, ctx) {
+      mustAnchor(layer, id, ctx);
+      layer.anchors = layer.anchors.filter((a) => a.id !== id);
+      if (!layer.anchors.length) delete layer.anchors;
+    },
+  });
+
+  registry.define({
+    name: 'addMissingAnchors',
+    namespace: 'anchor',
+    summary: 'Add the anchors a glyph is expected to have and does not: top and bottom on a letter, _top and top on a mark, centred on the ink. Anchors that already exist keep their place, so running it again changes nothing.',
+    args: { type: 'object', properties: {}, additionalProperties: false },
+    effects: { structural: true, idempotent: true },
+    masters: 'all',
+    strictMasters: true,
+    inverse: 'deleteAnchor',
+    example: {},
+    run(layer, _args, ctx) {
+      const font = ctx.env.font;
+      if (!font) ctx.fail('needs the font to read the glyph and its master; run it through an edit');
+      const glyph = font.glyphs[layer.glyph] ?? { name: layer.glyph };
+      const master = font.masters.find((m) => m.id === layer.masterId);
+      const have = new Set((layer.anchors ?? []).map((a) => a.name));
+      const created = [];
+      for (const d of defaultAnchors(glyph, layer, master, font)) {
+        if (have.has(d.name)) continue;
+        const a = { id: newId(layer, 'a'), name: d.name, x: d.x, y: d.y };
+        (layer.anchors ??= []).push(a);
+        created.push(a.id);
+      }
+      return { created };
+    },
+  });
+}

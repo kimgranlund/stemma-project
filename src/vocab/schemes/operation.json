@@ -1007,6 +1007,119 @@
         "idempotent": true
       },
       "masters": "all"
+    },
+    {
+      "id": "addAnchor",
+      "prefLabel": "add anchor",
+      "definition": "Add a named anchor, such as top or _top, at x and y (one value or one per master). It is added in every master; a name the glyph already uses is refused.",
+      "namespace": "anchor",
+      "effects": {
+        "structural": true,
+        "readOnly": false,
+        "destructive": false,
+        "idempotent": false
+      },
+      "masters": "all",
+      "altLabel": [
+        "add an anchor",
+        "place an anchor"
+      ],
+      "kb": [
+        "operation:add-anchor"
+      ]
+    },
+    {
+      "id": "moveAnchor",
+      "prefLabel": "move anchor",
+      "definition": "Move an anchor by dx and dy in this master.",
+      "namespace": "anchor",
+      "effects": {
+        "structural": false,
+        "readOnly": false,
+        "destructive": false,
+        "idempotent": false
+      },
+      "masters": "local",
+      "altLabel": [
+        "move an anchor",
+        "nudge anchor"
+      ],
+      "kb": [
+        "operation:move-anchor"
+      ]
+    },
+    {
+      "id": "setAnchor",
+      "prefLabel": "set anchor",
+      "definition": "Put an anchor at x and y in this master.",
+      "namespace": "anchor",
+      "effects": {
+        "structural": false,
+        "readOnly": false,
+        "destructive": false,
+        "idempotent": true
+      },
+      "masters": "local",
+      "altLabel": [
+        "set anchor position",
+        "put an anchor at"
+      ],
+      "kb": [
+        "operation:move-anchor"
+      ]
+    },
+    {
+      "id": "renameAnchor",
+      "prefLabel": "rename anchor",
+      "definition": "Rename an anchor in every master, keeping its id and position. A name the glyph already uses is refused.",
+      "namespace": "anchor",
+      "effects": {
+        "structural": true,
+        "readOnly": false,
+        "destructive": false,
+        "idempotent": false
+      },
+      "masters": "all",
+      "altLabel": [
+        "rename an anchor"
+      ],
+      "kb": [
+        "operation:rename-anchor"
+      ]
+    },
+    {
+      "id": "deleteAnchor",
+      "prefLabel": "delete anchor",
+      "definition": "Delete an anchor in every master.",
+      "namespace": "anchor",
+      "effects": {
+        "structural": true,
+        "readOnly": false,
+        "destructive": true,
+        "idempotent": false
+      },
+      "masters": "all",
+      "altLabel": [
+        "delete an anchor",
+        "remove anchor"
+      ]
+    },
+    {
+      "id": "addMissingAnchors",
+      "prefLabel": "add missing anchors",
+      "definition": "Add the anchors a glyph is expected to have and does not: top and bottom on a letter, _top and top on a mark, centred on the ink. Anchors that already exist keep their place, so running it again changes nothing.",
+      "namespace": "anchor",
+      "effects": {
+        "structural": true,
+        "readOnly": false,
+        "destructive": false,
+        "idempotent": true
+      },
+      "masters": "all",
+      "altLabel": [
+        "add missing anchors",
+        "set anchors"
+      ]
     }
   ]
 }

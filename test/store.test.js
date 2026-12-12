@@ -83,7 +83,8 @@ test('glif: components, anchors, guidelines, qcurves and unknown lib keys surviv
   const r = readGlif(src, 'm');
   const out = writeGlif({ name: 'q', unicodes: [] }, r.layer);
   assert.match(out, /<guideline x="10" name="g"\/>/);
-  assert.match(out, /<anchor x="1" y="2" name="top"\/>/);
+  assert.match(out, /<anchor x="1" y="2" name="top" identifier="a\d+"\/>/);
+  assert.equal((out.match(/<anchor/g) ?? []).length, 1, 'the anchor is written once');
   assert.match(out, /<component base="a" xOffset="5" identifier="c\d+"\/>/);
   assert.deepEqual(readGlif(out, 'm').layer.components, r.layer.components);
   assert.deepEqual(r.layer.components.map((c) => [c.base, c.transform]), [['a', [1, 0, 0, 1, 5, 0]]]);
@@ -267,7 +268,7 @@ test('UFOs written by fontTools open, keep what Stemma does not model, and save 
   const proj = `projects/${r.projectId}/Ext.stemma`;
   const t = (p) => new TextDecoder().decode(root.files.get(`${proj}/${p}`));
   assert.match(t('sources/Ext-Regular.ufo/glyphs/acomb.glif'), /<component base="a"/);
-  assert.match(t('sources/Ext-Regular.ufo/glyphs/a.glif'), /<anchor x="250" y="500" name="top"\/>/);
+  assert.match(t('sources/Ext-Regular.ufo/glyphs/a.glif'), /<anchor x="250" y="500" name="top" identifier="a\d+"\/>/);
   assert.match(t('sources/Ext-Regular.ufo/glyphs/a.glif'), /org\.example\.glyph/);
   assert.match(t('sources/Ext-Regular.ufo/glyphs/q.glif'), /type="qcurve"/);
   assert.match(t('sources/Ext-Regular.ufo/fontinfo.plist'), /openTypeOS2WeightClass/);
@@ -345,7 +346,7 @@ test('session.loadFont swaps the font and clears undo; layer data from the UFO s
   s.tools.edit([{ op: 'nudgeNodes', args: { ids: ['n3'], dx: 5, dy: 0 } }]);
   const layer = s.font.glyphs.a.layers['master.Regular'];
   assert.equal(layer.paths[0].points[1].x, 205);
-  assert.ok(layer.ufoExtra.top.some((x) => x.includes('<anchor')), 'anchors kept through an edit');
+  assert.deepEqual(layer.anchors.map((a) => [a.name, a.x, a.y]), [['top', 250, 500]], 'anchors kept through an edit');
   assert.equal(layer.lib['org.example.glyph'], 7);
   assert.match(s.font.glyphs.a.id, /^[0-9A-Z]{26}$/);
 });

@@ -14,6 +14,7 @@ import { join, toText } from '../store/paths.js';
 import { defaultMasterOf, designAxes, readInstances, mapToUser, glyphAt, mastersAt } from '../core/designspace.js';
 import { liveLayer, treatmentEnv } from '../treatments/index.js';
 import { drawOutSmart } from '../core/smart.js';
+import { pathArea } from '../core/model.js';
 
 /** Every font an export can build: the masters, then the instances. */
 export function exportTargets(font) {
@@ -110,6 +111,32 @@ export function skippedTreatments(label, skipped, { omitSkipped = false } = {}) 
   throw new Error(`${label}: ${skipped.length} live treatment${skipped.length === 1 ? '' : 's'} cannot be drawn because the target is gone: ${list.slice(0, 5).join(', ')}${list.length > 5 ? ' ...' : ''}. Undo the edit that removed it, move or remove the treatment, or export with --omit-skipped to build without it. The project can still be saved.`);
 }
 
+/** Below this many square units a blended contour has collapsed (a point or a line). */
+const COLLAPSED = 1;
+
+/**
+ * Closed contours whose every source has area but whose blend has none, as when
+ * the masters start a contour at different corners and opposite corners meet: a
+ * reason for each (blocks the target). `hints` gets contours that kept less than three
+ * quarters of the area their sources predict (a review hint only, never a block).
+ */
+function collapsedContours(sources, blended, weights, hints, glyph) {
+  const reasons = [];
+  blended.paths.forEach((p, i) => {
+    if (!p.closed || p.points.filter((q) => q.kind === 'node').length < 3) return;
+    const areas = sources.map((l) => Math.abs(pathArea(l.paths[i])));
+    if (areas.some((a) => a < COLLAPSED)) return;
+    const area = Math.abs(pathArea(p));
+    const expected = Math.abs(areas.reduce((s, a, k) => s + weights[k] * a, 0));
+    if (area < COLLAPSED) {
+      reasons.push(`contour ${p.id} collapses to no area here although every source has area (${areas.map((a) => Math.round(a)).join(', ')}); the masters probably start it at different points`);
+    } else if (hints && area < 0.75 * expected) {
+      hints.push(`${glyph}: contour ${p.id} keeps ${Math.round(area)} of the ${Math.round(expected)} square units its sources predict; check that the masters start it at the same point.`);
+    }
+  });
+  return reasons;
+}
+
 /**
  * The layers, metrics, info and kerning of one target. Layers carry no
  * treatments (they are drawn in) and masterId 'export'.
@@ -130,10 +157,13 @@ export function resolveExportTarget(font, target, { tree = null, srcDir = '', ax
 
   const used = mastersAt(font, target.location, axes);
   const weights = used.map((u) => u.w);
-  const layers = {}, skipped = [];
+  const layers = {}, skipped = [], hints = [];
   for (const name of Object.keys(font.glyphs)) {
-    const r = glyphAt(font, name, target.location, { axes, used, draw: (l, mid) => drawn(font, l, mid, skipped, name) });
-    if (r.problem) problems.push({ glyph: name, problem: r.problem });
+    const sources = [];
+    const r = glyphAt(font, name, target.location, { axes, used, draw: (l, mid) => { const d = drawn(font, l, mid, skipped, name); sources.push(d); return d; } });
+    if (r.problem) { problems.push({ glyph: name, problem: r.problem }); continue; }
+    const collapsed = collapsedContours(sources, r.layer, weights, hints, name);
+    if (collapsed.length) problems.push({ glyph: name, problem: collapsed.join('; '), collapse: true });
     else layers[name] = r.layer;
   }
   const metrics = {};
@@ -151,7 +181,7 @@ export function resolveExportTarget(font, target, { tree = null, srcDir = '', ax
   used.forEach(({ m }, i) => {
     for (const [k, v] of masterKerning(m, tree, srcDir)) kerning.set(k, (kerning.get(k) ?? 0) + weights[i] * v);
   });
-  return { layers, metrics, info, kerning, problems, skipped, weights: Object.fromEntries(used.map(({ m }, i) => [m.name, weights[i]])) };
+  return { layers, metrics, info, kerning, problems, skipped, hints, weights: Object.fromEntries(used.map(({ m }, i) => [m.name, weights[i]])) };
 }
 
 /** One line naming a target, for choosing between targets: "m-bold (master Bold, wght 700)". */
