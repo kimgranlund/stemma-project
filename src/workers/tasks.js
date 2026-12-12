@@ -9,13 +9,26 @@ import { inkOutline } from '../pathops/index.js';
 import { glyphAtPlaces } from '../core/interpolate.js';
 import { liveLayer, targetId } from '../treatments/index.js';
 
+/** Selector elements whose matches can be corners of the ink outline. */
+const INK_ELEMENTS = new Set(['corner', 'node']);
+
 export function handleTask(task) {
   switch (task.type) {
     case 'ping':
       return { pong: true };
     case 'find':
-      // Returns local ids per layer; the main thread builds addresses and the summary.
-      return task.layers.map((rec) => ({ glyph: rec.glyph, master: rec.master, ids: selectInLayer(task.selector, decodeLayer(rec), task.anatomy?.[rec.glyph]) }));
+      // Returns local ids per layer; the main thread builds addresses and the summary. Corner and
+      // node selectors also list the junctions of the ink outline that match, so find names the
+      // same targets apply and cuts do (GitHub #191).
+      return task.layers.map((rec) => {
+        const layer = decodeLayer(rec);
+        const anatomy = task.anatomy?.[rec.glyph];
+        const ids = selectInLayer(task.selector, layer, anatomy);
+        if (!INK_ELEMENTS.has(task.selector.element)) return { glyph: rec.glyph, master: rec.master, ids };
+        const ink = inkOutline(layer);
+        const junctions = ink.changed ? selectInLayer(task.selector, ink.layer, anatomy).filter((id) => ink.source.get(id)?.junction) : [];
+        return { glyph: rec.glyph, master: rec.master, ids, junctions };
+      });
     case 'checkGlyphs': {
       // Whole glyphs (every master's layer), so the compatibility checks see all masters.
       const byGlyph = new Map();
@@ -36,13 +49,17 @@ export function handleTask(task) {
       // A selector run on each layer's ink outline (the union of its paths), answered as
       // treatment targets: a corner where strokes cross is a junction, any other a node.
       return task.layers.map((rec) => {
-        const ink = inkOutline(decodeLayer(rec));
+        const layer = decodeLayer(rec);
+        const ink = inkOutline(layer);
         const ids = selectInLayer(task.selector, ink.layer, task.anatomy?.[rec.glyph]);
         const targets = ids.map((id) => {
           const src = ink.source.get(id);
           return src?.junction ? { junction: id } : { node: src?.node ?? id };
         });
-        return { glyph: rec.glyph, master: rec.master, targets };
+        // Drawn matches the overlap swallows: find lists them, so apply says why it skips them.
+        const onInk = new Set([...ink.source.values()].map((src) => src.node).filter(Boolean));
+        const hidden = ink.changed ? selectInLayer(task.selector, layer, task.anatomy?.[rec.glyph]).filter((id) => !onInk.has(id) && !targets.some((t) => t.node === id)) : [];
+        return { glyph: rec.glyph, master: rec.master, targets, hidden };
       });
     case 'glyphAt': {
       // One glyph at several designspace places. The main thread sends each master's layer as

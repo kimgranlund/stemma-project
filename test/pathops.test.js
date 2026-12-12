@@ -160,6 +160,8 @@ test('the ink-targets worker task answers junction targets, not a model', () => 
   const { data } = encodeLayers([{ glyph: 't', master: 'm', layer: L }]);
   const selector = { glyphs: { all: true }, masters: { all: true }, element: 'corner', preds: [], not: [] };
   const [r] = handleTask({ type: 'inkTargets', selector, layers: data });
-  assert.deepEqual(Object.keys(r).sort(), ['glyph', 'master', 'targets']);
+  assert.deepEqual(Object.keys(r).sort(), ['glyph', 'hidden', 'master', 'targets']);
   assert.deepEqual(r.targets.filter((t) => t.junction).map((t) => t.junction).sort(), ['nx10x4', 'nx4x8']);
+  // The drawn corners the overlap covers (the bar's left end, inside the stem) come back as hidden ids, not targets.
+  assert.ok(r.hidden.every((id) => !r.targets.some((t) => t.node === id)));
 });

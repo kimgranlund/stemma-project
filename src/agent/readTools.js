@@ -7,7 +7,6 @@ import { registry } from '../ops/index.js';
 import { parseAddress, masterById, resolveTarget, layerMetrics, componentPaths, componentUses } from '../core/model.js';
 import { checkGlyph, checkZones } from '../core/checks.js';
 import { fieldLines } from '../core/projectFields.js';
-import { find as findSync } from '../select/selector.js';
 import { measureLayer, measures } from '../measure/index.js';
 import { anatomyOf } from '../measure/anatomy.js';
 import { layerToSVG, layerToD } from '../core/svgpath.js';
@@ -104,7 +103,10 @@ export function readTools(shared) {
       const ctx = { glyph: s.glyph, master: s.master };
       const sel = parseQueued(selector, 'find');
       const fontWide = !sel.glyphs.current;
-      const result = fontWide && inPool && s.pool ? await whileCurrent(() => findInPool(s.pool, s.font, sel, ctx), 'find') : findSync(s.font, sel, ctx);
+      // Through the job runner even in one glyph (inline, with no pool), so a corner selector
+      // also lists the ink outline's junctions, as apply reads it (GitHub #191).
+      const pool = fontWide && inPool ? s.pool : null;
+      const result = await whileCurrent(() => findInPool(pool, s.font, sel, ctx), 'find');
       const handle = name ?? shared.nextId('$c');
       s.sets.set(handle, result);
       highlightSet(handle);
@@ -113,7 +115,7 @@ export function readTools(shared) {
       s.log.push({ tool: 'find', selector: String(selector), handle, count: result.count });
       emit('find');
       const { ids, parsed, ...concise } = result;
-      return { handle, ...concise, ranIn: fontWide && inPool && s.pool ? 'workers' : 'main thread' };
+      return { handle, ...concise, ranIn: pool ? 'workers' : 'main thread' };
     },
     /** Details for ids or a set handle: coordinates, types, angles, tensions. Read-only. */
     inspect(ref = '@selection', { full = false } = {}) {

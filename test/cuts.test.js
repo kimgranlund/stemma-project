@@ -163,3 +163,31 @@ test('the canvas mode: picking sets the pick and never the outline', async () =>
   assert.equal(s.state.cutPick, null);
   assert.equal(s.font.glyphs.T, before);
 });
+
+test('find and apply read one selector alike: junctions are listed by find, and drawn corners an overlap covers are skipped by apply with a reason (#191)', async () => {
+  const s = createSession({ font: teeFont(), glyph: 'T' });
+  const sel = 'T / Light >> corner[concave][sharp]';
+  const f = await s.tools.find(sel);
+  assert.equal(f.count, 2, 'the T has no drawn inside corner; its two junctions are found');
+  assert.equal(f.junctions, 2);
+  assert.deepEqual(s.state.sets.get(f.handle).ids.sort(), ['T/Light/ink/nx2x8', 'T/Light/ink/nx4x8']);
+  const viaSet = await s.tools.apply('inkTrap', f.handle, { depth: 15 });
+  assert.equal(viaSet.traps, f.count, 'apply on the found set cuts what find found');
+  s.tools.history('undo');
+  const viaSelector = await s.tools.apply('inkTrap', sel, { depth: 15 });
+  assert.equal(viaSelector.traps, f.count, 'apply on the same selector cuts the same corners');
+  // A drawn path with no overlap: no ink pass is needed and nothing is listed as a junction.
+  const plain = await s.tools.find('T / Light >> corner[convex]');
+  assert.equal(plain.junctions, undefined);
+
+  // An L whose inside corner (n5, at 50,50) a square covers: find lists the drawn corner, apply says why it skips it.
+  s.tools.edit([{ op: 'createGlyph', args: { name: 'Lsq' } }]);
+  s.tools.edit([
+    { op: 'addPath', glyph: 'Lsq', args: { points: [[0, 0], [200, 0], [200, 50], [50, 50], [50, 300], [0, 300]], closed: true }, allMasters: true },
+    { op: 'addPath', glyph: 'Lsq', args: { points: [[30, 30], [80, 30], [80, 80], [30, 80]], closed: true }, allMasters: true },
+  ]);
+  const hidden = await s.tools.find('Lsq / Light >> corner[concave][sharp]');
+  const r = await s.tools.apply('inkTrap', 'Lsq / Light >> corner[concave][sharp]', { depth: 10 });
+  assert.equal(r.traps + r.skippedCount, hidden.count, `found ${hidden.count}: ${r.traps} cut, ${r.skippedCount} skipped`);
+  assert.ok(r.skipped.some((k) => /inside where paths overlap/.test(k.reason)), JSON.stringify(r.skipped));
+});

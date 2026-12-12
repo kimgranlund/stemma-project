@@ -172,7 +172,16 @@ export function editTools(shared) {
     const ctx = { glyph: s.glyph, master: s.master };
     const { results } = await whileCurrent(() => inkTargetsInPool(s.pool, s.font, sel, ctx), 'apply');
     for (const r of results) for (const tg of r.targets) add(r.glyph, tg);
-    return { byGlyph, selector: String(target), ranIn: s.pool ? 'workers' : 'main thread' };
+    // Drawn corners the overlap of paths covers match the selector in find, but are not on the
+    // ink outline: say so, once per glyph and id, so find's count and apply's add up (GitHub #191).
+    const skipped = [];
+    const seen = new Set();
+    for (const r of results) for (const id of r.hidden ?? []) {
+      if (seen.has(`${r.glyph}/${id}`) || byGlyph.get(r.glyph)?.has(id)) continue;
+      seen.add(`${r.glyph}/${id}`);
+      skipped.push({ glyph: r.glyph, target: id, reason: `${masterName(r.master)}: inside where paths overlap, so not a corner of the ink; cut the junction where the paths cross instead (cuts lists it)` });
+    }
+    return { byGlyph, selector: String(target), skipped, ranIn: s.pool ? 'workers' : 'main thread' };
   }
 
   return {
