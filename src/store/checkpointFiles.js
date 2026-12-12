@@ -1,0 +1,64 @@
+// Checkpoints: a named snapshot of every glyph, saved with the project in history/checkpoints/,
+// and restore, which puts the glyphs back as one edit. Split from files.js.
+
+import { ensureGlyphIds } from './project.js';
+import { makeCheckpoint, planRestore, checkpointScope } from './checkpoints.js';
+import { ulid } from '../formats/filePaths.js';
+
+/** checkpoint, checkpoints and restore over a file service's store, session and save. */
+export function checkpointTools({ session, store, now, save, projectId }) {
+  const requireStore = (what) => { if (!store.readFiles) throw new Error(`${what}: this store cannot read project files.`); };
+
+  async function readCheckpoints() {
+    requireStore('checkpoints');
+    if (!projectId()) return [];
+    const files = await store.readFiles({ projectId: projectId(), prefix: 'history/checkpoints/' });
+    return files.filter(([p]) => p.endsWith('.json')).map(([, t]) => JSON.parse(t)).sort((a, b) => (a.t < b.t ? -1 : a.t > b.t ? 1 : a.id < b.id ? -1 : 1));
+  }
+
+  /**
+   * Save, and snapshot every glyph under a name, in the same journaled write.
+   * @param {{ name?: string, why?: string }} [opts]
+   */
+  async function checkpoint({ name, why = '' } = {}) {
+    requireStore('checkpoint');
+    ensureGlyphIds(session.font);
+    const { checkpoint: c, files } = await makeCheckpoint(session.font, { name, why, now: now(), id: ulid(now()) });
+    const r = await save({ extraFiles: files });
+    session.state.log.push({ tool: 'checkpoint', name: c.name });
+    return { checkpoint: c.name, id: c.id, glyphs: Object.keys(c.glyphs).length, saved: r.saved };
+  }
+
+  /** The project's checkpoints, oldest first. */
+  async function checkpoints() {
+    return (await readCheckpoints()).map((c) => ({ id: c.id, name: c.name, t: c.t, why: c.why, glyphs: Object.keys(c.glyphs).length, scope: checkpointScope(c) }));
+  }
+
+  /**
+   * Put the glyphs back as they were at a checkpoint (by name, the newest with
+   * that name, or by id), as one edit: restoreGlyphs. A "Before restore"
+   * checkpoint is taken first, so the restore can be undone after a reload too.
+   * Over the review threshold the edit is a proposal, like any edit.
+   * @param {{ checkpoint?: string }} [opts]
+   */
+  async function restore({ checkpoint: ref } = {}) {
+    const all = await readCheckpoints();
+    if (!ref) throw new Error(`restore: name a checkpoint. Checkpoints: ${all.map((c) => c.name).join(', ') || 'none yet'}`);
+    const c = all.find((x) => x.id === ref) ?? all.filter((x) => x.name.toLowerCase() === String(ref).toLowerCase()).pop();
+    if (!c) throw new Error(`restore: no checkpoint "${ref}". Checkpoints: ${all.map((x) => x.name).join(', ') || 'none yet'}`);
+    const plan = await planRestore(session.font, c, async (paths) => new Map(await store.readFiles({ projectId: projectId(), paths })));
+    if (!plan.project && !Object.keys(plan.args.glyphs).length && Object.keys(session.font.glyphs).join('\n') === c.order.filter((n) => session.font.glyphs[n]).join('\n')) {
+      return { restored: c.name, unchanged: true, scope: plan.scope, note: `Every glyph${plan.scope === 'glyphs only' ? '' : ' and project field'} is already as it was at this checkpoint.`, notes: plan.notes };
+    }
+    const before = await checkpoint({ name: `Before restore ${c.name}`, why: `Taken automatically before restoring ${c.name}` });
+    // The masters go back first, so restoreGlyphs finds a layer slot for every master it restores.
+    const steps = [...(plan.project ? [{ op: 'restoreProject', args: plan.project }] : []), { op: 'restoreGlyphs', args: plan.args }];
+    const r = session.tools.edit(steps, { why: `Restore ${c.name}` });
+    return {
+      restored: c.name, scope: plan.scope, ...(r.fields ? { fields: r.fields } : {}), ...(r.proposal ? { proposal: r.proposal, reason: r.reason } : { applied: true, undoLabel: r.undoLabel }),
+      changed: plan.changed, created: plan.created, deleted: plan.deleted, ...(Object.keys(plan.renamed).length ? { renamed: plan.renamed } : {}),
+      safety: before.checkpoint, notes: plan.notes, warnings: r.warnings,
+    };
+  }
+  return { checkpoint, checkpoints, restore };
+}

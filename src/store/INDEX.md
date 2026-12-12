@@ -6,14 +6,17 @@ Saving and opening: UFO 3 and the designspace, the .stemma project folder, zip, 
 
 | File | What it is |
 |---|---|
+| `checkpointFiles.js` | Checkpoints: a named snapshot of every glyph, saved with the project in history/checkpoints/, and restore, which puts the glyphs back as one edit. |
 | `checkpoints.js` | Checkpoints and saved proposals in the .stemma folder. |
 | `client.js` | The page's handle on the project store. |
+| `derivedStyles.js` | The derive tool, split from files.js; the file service exposes it as derive. |
 | `files.js` | The files service: save, open and export, shared by the header, the CLI and the agent. |
 | `fs.js` | File system adapters with one small async interface, so the project code runs the same on OPFS, a folder the person linked, and memory (tests): list(prefix) every file path under … |
 | `glif.js` | .glif (UFO 3 glyph format 2) <-> one Stemma layer. |
 | `module.json` | The folder's manifest: layer io, may import core, vocab, skills, export, formats; runs in page, worker, node. |
 | `project.js` | The .stemma project folder: save and load a font with its settings and history, on any adapter from fs.js. |
 | `samples.js` | Saved proof samples and the receipts of built fonts (issue #86). |
+| `savedProposals.js` | Open edit proposals kept in the project's proposals/ folder: written by each save and rebuilt from their steps on open, so a proposal survives a reload. |
 | `store.js` | The project store: every project's working copy, in one file system. |
 | `storeWorker.js` | The store worker: the only code that writes to OPFS. |
 | `storedIds.js` | Vocabulary names in saved fonts: the model and the code use code names (inkTrap, serifPart), and files store the concept's id (treatment:ink-trap, anatomy:serif-part). |
