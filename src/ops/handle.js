@@ -1,4 +1,4 @@
-// handle namespace: moveHandle, balanceHandles, setTension, retract, pullOut
+// handle namespace: moveHandle, balanceHandles, setTension, deleteHandles, addHandle
 
 import { S } from '../core/schema.js';
 import { segmentCubic, segmentsAtNode, newId } from '../core/model.js';

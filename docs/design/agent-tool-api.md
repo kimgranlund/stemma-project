@@ -189,7 +189,7 @@ Rules:
 1. **One undo step per accept.** Undo is labelled with the why. A font job on 200 glyphs is still one undo step, and `history` can also undo it glyph by glyph.
 1. **Checkpoints before big jobs.** The harness creates a named checkpoint before any proposal that touches more than 20 glyphs, so the person can restore the whole font in one move.
 1. **Compatibility is part of the proposal.** A structural treatment either runs in every master with the same node structure or reports which masters it would break before accept, never after.
-1. **Live or baked.** A live treatment is stored on the corner id with its params and re-applied on each change, like a Glyphs corner component; baking turns it into ordinary nodes. Export always bakes.
+1. **Live or baked.** A live treatment is stored on the corner id with its params and re-applied on each change, like a Glyphs corner component; baking turns it into ordinary nodes. Export always bakes. A treatment whose target is gone stays attached and is reported: a bake that includes it is refused before any layer changes, and font export refuses the affected fonts unless the omission is explicit (`--omit-skipped`), in which case each one left out is named in the result.
 1. **Auto-accept is narrow.** Only steps that keep geometry and are fully reversible, such as `correctDirection` and `setStartNode`, may skip the click, and only when the person turns that on. Delete, decompose, overlap removal, export and anything over the checkpoint threshold always wait.
 
 Errors teach. A bad call returns what was wrong, the valid range and a corrected example, for instance: `insertNode: t=1.2 is outside 0..1. Segment a/Bold/p0/s3 runs from n7 to n9. To place a node halfway along its length use { at: { arc: 0.5 } }.`

@@ -249,6 +249,7 @@ function specs(registry) {
           format: { enum: Object.keys(EXPORT_FORMATS), description: 'export: zip (.stemma.zip, default), ufo (designspace and UFOs), glyphs (Glyphs 3 file), glyphspackage (Glyphs 3 package folder, zipped), otf (CFF fonts), ttf (TrueType fonts) or variable (one variable TrueType font).' },
           only: str('export otf or ttf: build only this master or instance, by its style name (e.g. "Bold").'),
           keepOverlaps: { type: 'boolean', description: 'export otf or ttf: keep overlapping contours instead of merging them (default false).' },
+          omitSkipped: { type: 'boolean', description: 'export otf, ttf or variable: build without live treatments whose target is gone, naming each in the result (default false: such a font is not built). Only when the person asked for it.' },
           name: str('checkpoint: a name for it. restore: the checkpoint name or id.'),
           why: str('checkpoint: what it marks.'),
         },
@@ -260,7 +261,7 @@ function specs(registry) {
         switch (i.action) {
           case 'list': return 'projects';
           case 'open': return `open ${quote(i.project ?? '')}`.trim();
-          case 'export': return `export ${i.format ?? 'zip'}${i.only ? ` --only ${quote(i.only)}` : ''}${i.keepOverlaps ? ' --keep-overlaps' : ''} --propose`;
+          case 'export': return `export ${i.format ?? 'zip'}${i.only ? ` --only ${quote(i.only)}` : ''}${i.keepOverlaps ? ' --keep-overlaps' : ''}${i.omitSkipped ? ' --omit-skipped' : ''} --propose`;
           case 'checkpoint': return `checkpoint${i.name ? ` ${quote(i.name)}` : ''}${i.why ? ` -- ${i.why}` : ''}`;
           case 'restore': return `restore ${quote(i.name ?? '')}`.trim();
           default: return i.action;

@@ -822,8 +822,9 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
      * The project's files, through the files service the page or a test attached:
      * { action: save | list | open | export | checkpoint | checkpoints | restore, ... }.
      * An export from here is always a proposal; only the person accepts it.
+     * @param {{ action?: string, project?: string, discard?: boolean, format?: string, name?: string, why?: string, only?: string, keepOverlaps?: boolean, omitSkipped?: boolean }} [req]
      */
-    async project({ action, project, discard, format = 'zip', name, why, only, keepOverlaps } = {}) {
+    async project({ action, project, discard, format = 'zip', name, why, only, keepOverlaps, omitSkipped } = {}) {
       const f = api.files;
       if (!f) throw new Error('project: no project store is attached to this session.');
       // Dropping unsaved changes cannot be undone, so it is the person's step, like accepting an export.
@@ -832,7 +833,7 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
         case 'save': return f.save();
         case 'list': return f.list();
         case 'open': return f.open({ project });
-        case 'export': return f.export({ format, propose: true, only, keepOverlaps });
+        case 'export': return f.export({ format, propose: true, only, keepOverlaps, omitSkipped });
         case 'checkpoint': return f.checkpoint({ name, why });
         case 'checkpoints': return f.checkpoints();
         case 'restore': return f.restore({ checkpoint: name });

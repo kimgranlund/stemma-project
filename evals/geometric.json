@@ -1552,6 +1552,21 @@
    ]
   },
   {
+   "id": "treat-bake-lost-target-refused",
+   "category": "treatment",
+   "request": "Add ink traps to the inside corners of v, delete the crotch node, then bake the traps.",
+   "calls": [
+    "apply inkTrap 'all / all >> corner[concave][turnAngle>=80]' --depth 0.6stem",
+    "edit deleteNodes ids=n6 --glyph v -- Drop the crotch",
+    "edit bakeTreatments --glyph v -- Bake"
+   ],
+   "expect": [
+    {
+     "error": "cannot bake t1 at n6 .*detachTreatment ids=t1"
+    }
+   ]
+  },
+  {
    "id": "treat-ink-traps-outside-skipped",
    "category": "treatment",
    "request": "Ink traps on the outside corners of v.",
