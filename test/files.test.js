@@ -550,3 +550,28 @@ test('the command line keeps a quoted value whole and a lone apostrophe as it is
   assert.equal(c.checkpoint, "Kim's first");
   await run('edit addStroke points=[[0,0],[0,100]] width={"Light":40,"Bold":40}');
 });
+
+test('a deleted master restored from a checkpoint keeps its features.fea, and its lib and font info come back as they were', async () => {
+  const rootFS = createMemoryFS();
+  const a = setup({ rootFS });
+  await a.run('save');
+  const dir = [...rootFS.files.keys()].find((k) => k.endsWith('/fontinfo.plist') && k.includes('Bold')).replace(/fontinfo\.plist$/, '');
+  await rootFS.write(dir + 'features.fea', 'feature kern { pos n o -5; } kern;\n');
+  const files = () => Object.fromEntries([...rootFS.files.keys()].filter((k) => k.startsWith(dir)).map((k) => [k.slice(dir.length), new TextDecoder().decode(rootFS.files.get(k))]));
+  await a.run('checkpoint both');
+  const before = files();
+  await a.run('edit setDefaultMaster master=Light');
+  await a.run('edit deleteMaster master=Bold');
+  await a.run('save');
+  // A new session, so nothing comes back through undo: only the checkpoint knows Bold.
+  const b = setup({ rootFS });
+  await b.files.open({ project: (await b.run('projects'))[0].id });
+  assert.deepEqual(b.session.font.masters.map((m) => m.name), ['Light']);
+  await b.run('restore both');
+  await b.run('save');
+  assert.deepEqual(files(), before, 'features.fea, lib.plist, fontinfo.plist and every glyph file as at the checkpoint');
+  const c = setup({ rootFS });
+  await c.files.open({ project: (await c.run('projects'))[0].id });
+  assert.deepEqual(c.session.font.masters.map((m) => m.name), ['Light', 'Bold']);
+  assert.ok(Object.values(c.session.font.glyphs).every((g) => g.layers['m-bold']), 'every glyph has its Bold layer');
+});
