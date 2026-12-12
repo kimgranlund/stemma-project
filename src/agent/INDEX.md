@@ -11,6 +11,7 @@ The session and everything that talks to the model: the session tools, the CLI a
 | `chatPanel.js` | The chat card: a message log and an input wired to createChat. |
 | `chatSettings.js` | The chat's model and effort pickers. |
 | `cli.js` | The CLI: the chat box with a prefix, parsed by the same registry the agent uses. |
+| `designspacePreview.js` | The preview an edit to the designspace carries (#88): each axis's tag and name, each master's and named instance's place before and after (in user coordinates, as the Masters pane … |
 | `editTools.js` | The session's tools that change the font: edit, apply, draw, script, commit, history, recipes, spacing and tune. |
 | `markdown.js` | A small, safe reader for the Markdown the model writes in chat replies: **bold**, __bold__, `code` and *italic*. |
 | `module.json` | The folder's manifest: layer L4, may import core, ops, measure, select, treatments, draw, workers, store, vocab, skills, pathops, diag, tools; runs in page, node; touches the DOM. |
