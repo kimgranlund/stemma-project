@@ -365,7 +365,7 @@
    "category": "vague",
    "request": "Nudge the bottom-left corner of n right a bit.",
    "calls": [
-    "edit nudge ids=n2 dx=10 dy=0"
+    "edit nudgeNodes ids=n2 dx=10 dy=0"
    ],
    "expect": [
     {
@@ -610,6 +610,23 @@
    "category": "handle",
    "request": "Retract both handles of the shoulder's left segment.",
    "calls": [
+    "edit deleteHandles ids=h5,h6"
+   ],
+   "expect": [
+    {
+     "nodeCount": "n/Light",
+     "equals": 12
+    },
+    {
+     "compatible": true
+    }
+   ]
+  },
+  {
+   "id": "handle-retract-old-name",
+   "category": "handle",
+   "request": "Retract both handles of the shoulder's left segment (a saved transcript that still uses the old op and argument names).",
+   "calls": [
     "edit retract handleIds=h5,h6"
    ],
    "expect": [
@@ -699,7 +716,7 @@
    "category": "segment",
    "request": "Cut the left stem's inner edge in half.",
    "calls": [
-    "edit split segment=s4 at.t=0.5"
+    "edit splitPath segment=s4 at.t=0.5"
    ],
    "expect": [
     {
@@ -824,7 +841,7 @@
    "category": "path",
    "request": "Open n's outline at the top of the shoulder.",
    "calls": [
-    "edit breakAt id=n7"
+    "edit openPathAtNode id=n7"
    ],
    "expect": [
     {
@@ -864,7 +881,7 @@
    "category": "path",
    "request": "Shift the left stem's bottom nodes right by 10.",
    "calls": [
-    "edit transform ids=n2,n3 matrix=1,0,0,1,10,0"
+    "edit transformPoints ids=n2,n3 matrix=1,0,0,1,10,0"
    ],
    "expect": [
     {
@@ -886,7 +903,7 @@
    "category": "path",
    "request": "Tidy up n's paths.",
    "calls": [
-    "edit tidy"
+    "edit tidyPaths"
    ],
    "expect": [
     {
@@ -1025,7 +1042,7 @@
    "category": "masters",
    "request": "Nudge the bottom-left corner in Light only.",
    "calls": [
-    "edit nudge ids=n2 dx=10 dy=0"
+    "edit nudgeNodes ids=n2 dx=10 dy=0"
    ],
    "expect": [
     {
@@ -1043,7 +1060,7 @@
    "category": "masters",
    "request": "Nudge the bottom-left corner in all masters.",
    "calls": [
-    "edit nudge ids=n2 dx=10 dy=0 --all-masters"
+    "edit nudgeNodes ids=n2 dx=10 dy=0 --all-masters"
    ],
    "expect": [
     {
@@ -1097,7 +1114,7 @@
    "category": "autonomy",
    "request": "Nudge n2 up by 5.",
    "calls": [
-    "edit nudge ids=n2 dx=0 dy=5 -- Nudge up"
+    "edit nudgeNodes ids=n2 dx=0 dy=5 -- Nudge up"
    ],
    "expect": [
     {
@@ -1117,7 +1134,7 @@
    "category": "autonomy",
    "request": "Show me a proposal for nudging n2 up by 5.",
    "calls": [
-    "propose nudge ids=n2 dx=0 dy=5"
+    "propose nudgeNodes ids=n2 dx=0 dy=5"
    ],
    "expect": [
     {
@@ -1137,7 +1154,7 @@
    "category": "autonomy",
    "request": "Nudge the first node of n, o and v (review threshold 2).",
    "calls": [
-    "edit [{\"op\":\"nudge\",\"args\":{\"ids\":[\"n/Light/p1/n2\"],\"dx\":1,\"dy\":0}},{\"op\":\"nudge\",\"args\":{\"ids\":[\"o/Light/p1/n2\"],\"dx\":1,\"dy\":0}},{\"op\":\"nudge\",\"args\":{\"ids\":[\"v/Light/p1/n2\"],\"dx\":1,\"dy\":0}}]"
+    "edit [{\"op\":\"nudgeNodes\",\"args\":{\"ids\":[\"n/Light/p1/n2\"],\"dx\":1,\"dy\":0}},{\"op\":\"nudgeNodes\",\"args\":{\"ids\":[\"o/Light/p1/n2\"],\"dx\":1,\"dy\":0}},{\"op\":\"nudgeNodes\",\"args\":{\"ids\":[\"v/Light/p1/n2\"],\"dx\":1,\"dy\":0}}]"
    ],
    "expect": [
     {
@@ -1165,7 +1182,7 @@
    "category": "autonomy",
    "request": "Propose nudging n and v, then accept only n.",
    "calls": [
-    "propose [{\"op\":\"nudge\",\"args\":{\"ids\":[\"n/Light/p1/n2\"],\"dx\":5,\"dy\":0}},{\"op\":\"nudge\",\"args\":{\"ids\":[\"v/Light/p1/n2\"],\"dx\":5,\"dy\":0}}]",
+    "propose [{\"op\":\"nudgeNodes\",\"args\":{\"ids\":[\"n/Light/p1/n2\"],\"dx\":5,\"dy\":0}},{\"op\":\"nudgeNodes\",\"args\":{\"ids\":[\"v/Light/p1/n2\"],\"dx\":5,\"dy\":0}}]",
     "accept --except v"
    ],
    "expect": [
@@ -1190,7 +1207,7 @@
    "category": "autonomy",
    "request": "Nudge n2, then undo it.",
    "calls": [
-    "edit nudge ids=n2 dx=10 dy=0",
+    "edit nudgeNodes ids=n2 dx=10 dy=0",
     "undo"
    ],
    "expect": [
@@ -1205,7 +1222,7 @@
    "category": "rounding",
    "request": "Nudge n2 by a fraction; it lands on whole units.",
    "calls": [
-    "edit nudge ids=n2 dx=0.4 dy=2.6"
+    "edit nudgeNodes ids=n2 dx=0.4 dy=2.6"
    ],
    "expect": [
     {
@@ -1225,7 +1242,7 @@
    "category": "rounding",
    "request": "With rounding off, fractions stay.",
    "calls": [
-    "edit nudge ids=n2 dx=0 dy=2.6"
+    "edit nudgeNodes ids=n2 dx=0 dy=2.6"
    ],
    "expect": [
     {
@@ -1274,7 +1291,7 @@
     "by": 0.37
    },
    "calls": [
-    "edit nudge ids=n3 dx=2.6 dy=0"
+    "edit nudgeNodes ids=n3 dx=2.6 dy=0"
    ],
    "expect": [
     {
@@ -1392,11 +1409,33 @@
    ]
   },
   {
+   "id": "add-path-every-master",
+   "category": "check",
+   "request": "Draw a square, then check.",
+   "calls": [
+    "edit addPath points=[[200,200],[300,200],[300,300],[200,300]]",
+    "check"
+   ],
+   "expect": [
+    {
+     "pathCount": "n/Light",
+     "equals": 2
+    },
+    {
+     "pathCount": "n/Bold",
+     "equals": 2
+    },
+    {
+     "compatible": true
+    }
+   ]
+  },
+  {
    "id": "check-after-local-add-path",
    "category": "check",
    "request": "Draw a square in Light only, then check.",
    "calls": [
-    "edit addPath points=[[200,200],[300,200],[300,300],[200,300]]",
+    "edit [{\"op\":\"addPath\",\"master\":\"Light\",\"args\":{\"points\":[[200,200],[300,200],[300,300],[200,300]]}}]",
     "check"
    ],
    "expect": [

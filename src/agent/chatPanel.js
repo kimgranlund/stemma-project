@@ -5,7 +5,8 @@
 
 import { createChat, httpTransport } from './chat.js';
 import { createChatSettings, mountPickers, modelLabel, effortLabel } from './chatSettings.js';
-import { runCommand, COMMANDS } from './cli.js';
+import { runCommand } from './cli.js';
+import { isCommand } from './commands.js';
 import { renderInto } from './markdown.js';
 
 // Tool lines longer than this show their start only, until clicked.
@@ -95,7 +96,7 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
     line('user', text);
     diagnostics?.chat.user(text);
     const word = text.match(/^\/([A-Za-z][\w-]*)/)?.[1]?.toLowerCase();
-    if (text.startsWith('>') || (text.startsWith('/') && (!word || COMMANDS.includes(word)))) {
+    if (text.startsWith('>') || (text.startsWith('/') && (!word || isCommand(word)))) {
       const cli = text.replace(/^[/>]\s*/, '');
       try {
         const r = await runCommand(session, text);

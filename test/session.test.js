@@ -22,8 +22,8 @@ test('edit with propose returns a proposal and changes nothing until commit', ()
 test('a proposal across glyphs is one undo step; partial accept works', () => {
   const s = fresh();
   const p = s.tools.edit([
-    { op: 'nudge', args: { ids: ['n/Light/p1/n2'], dx: 5, dy: 0 } },
-    { op: 'nudge', args: { ids: ['v/Light/p1/n2'], dx: 5, dy: 0 } },
+    { op: 'nudgeNodes', args: { ids: ['n/Light/p1/n2'], dx: 5, dy: 0 } },
+    { op: 'nudgeNodes', args: { ids: ['v/Light/p1/n2'], dx: 5, dy: 0 } },
   ], { why: 'Nudge both', propose: true });
   assert.deepEqual(p.glyphs, ['n', 'v']);
   const c = s.tools.commit(p.proposal, { exceptGlyphs: ['v'] });
@@ -33,8 +33,8 @@ test('a proposal across glyphs is one undo step; partial accept works', () => {
 
 test('a proposal rebases by stable id when the glyph changed meanwhile', () => {
   const s = fresh();
-  const p = s.tools.edit([{ op: 'nudge', args: { ids: ['n2'], dx: 0, dy: 10 } }], { propose: true });
-  s.canvas.commitSteps([{ op: 'nudge', args: { ids: ['n3'], dx: 7, dy: 0 } }], 'Nudge');
+  const p = s.tools.edit([{ op: 'nudgeNodes', args: { ids: ['n2'], dx: 0, dy: 10 } }], { propose: true });
+  s.canvas.commitSteps([{ op: 'nudgeNodes', args: { ids: ['n3'], dx: 7, dy: 0 } }], 'Nudge');
   const c = s.tools.commit(p.proposal);
   assert.deepEqual(c.accepted, ['n']);
   const pts = s.font.glyphs.n.layers['m-light'].paths[0].points;
@@ -83,7 +83,7 @@ test('parseArgs builds nested and list arguments from key=value', () => {
 test('an agent edit applies directly as one undo step', () => {
   const s = fresh();
   const before = s.font.glyphs.n;
-  const r = s.tools.edit([{ op: 'nudge', args: { ids: ['n2'], dx: 3, dy: 0 } }], { why: 'Nudge the corner' });
+  const r = s.tools.edit([{ op: 'nudgeNodes', args: { ids: ['n2'], dx: 3, dy: 0 } }], { why: 'Nudge the corner' });
   assert.equal(r.applied, true);
   assert.notEqual(s.font.glyphs.n, before);
   assert.equal(s.state.proposals.size, 0);
@@ -96,7 +96,7 @@ test('an edit over more glyphs than the review threshold becomes a proposal', ()
   const font = createSampleFont();
   font.settings.agent.reviewThreshold = { glyphs: 2 };
   const s = createSession({ font, glyph: 'n' });
-  const steps = ['n', 'o', 'v'].map((g) => ({ op: 'nudge', args: { ids: [`${g}/Light/p1/n2`], dx: 1, dy: 0 } }));
+  const steps = ['n', 'o', 'v'].map((g) => ({ op: 'nudgeNodes', args: { ids: [`${g}/Light/p1/n2`], dx: 1, dy: 0 } }));
   const r = s.tools.edit(steps, { why: 'Nudge three glyphs' });
   assert.ok(r.proposal);
   assert.match(r.reason, /3 glyphs, more than 2/);
@@ -106,21 +106,21 @@ test('an edit over more glyphs than the review threshold becomes a proposal', ()
 
 test('committed coordinates are rounded when rounding is on, and kept when off', () => {
   const s = fresh();
-  s.tools.edit([{ op: 'nudge', args: { ids: ['n2'], dx: 0.4, dy: 2.6 } }]);
+  s.tools.edit([{ op: 'nudgeNodes', args: { ids: ['n2'], dx: 0.4, dy: 2.6 } }]);
   const p = s.font.glyphs.n.layers['m-light'].paths[0].points.find((x) => x.id === 'n2');
   assert.ok(Number.isInteger(p.x) && Number.isInteger(p.y));
   assert.equal(p.y, 3);
   const font = createSampleFont();
   font.settings.font.rounding.enabled = false;
   const t = createSession({ font, glyph: 'n' });
-  t.tools.edit([{ op: 'nudge', args: { ids: ['n2'], dx: 0, dy: 2.6 } }]);
+  t.tools.edit([{ op: 'nudgeNodes', args: { ids: ['n2'], dx: 0, dy: 2.6 } }]);
   assert.equal(t.font.glyphs.n.layers['m-light'].paths[0].points.find((x) => x.id === 'n2').y, 2.6);
 });
 
 test('rounding leaves layers the edit did not touch alone', () => {
   const s = fresh();
   const bold = s.font.glyphs.n.layers['m-bold'];
-  s.canvas.commitSteps([{ op: 'nudge', args: { ids: ['n2'], dx: 1, dy: 0 } }], 'Nudge');
+  s.canvas.commitSteps([{ op: 'nudgeNodes', args: { ids: ['n2'], dx: 1, dy: 0 } }], 'Nudge');
   assert.equal(s.font.glyphs.n.layers['m-bold'], bold);
 });
 
@@ -151,7 +151,7 @@ test('rounding snaps to the font grid', () => {
   const font = createSampleFont();
   font.settings.font.rounding.grid = 10;
   const s = createSession({ font, glyph: 'n' });
-  s.tools.edit([{ op: 'nudge', args: { ids: ['n2'], dx: 4, dy: 0 } }]);
+  s.tools.edit([{ op: 'nudgeNodes', args: { ids: ['n2'], dx: 4, dy: 0 } }]);
   assert.equal(s.font.glyphs.n.layers['m-light'].paths[0].points.find((p) => p.id === 'n2').x, 80);
 });
 
@@ -170,7 +170,7 @@ const ptOf = (s, id, mid = 'm-light', g = 'n') => s.font.glyphs[g].layers[mid].p
 
 test('rounding on commit leaves off-grid points the edit did not move', () => {
   const s = createSession({ font: offGridFont(), glyph: 'n' });
-  s.tools.edit([{ op: 'nudge', args: { ids: ['n3'], dx: 2.6, dy: 0 } }]);
+  s.tools.edit([{ op: 'nudgeNodes', args: { ids: ['n3'], dx: 2.6, dy: 0 } }]);
   assert.deepEqual([ptOf(s, 'n3').x, ptOf(s, 'n3').y], [123, 0], 'the nudged node moved by a fraction, so it snaps');
   assert.deepEqual([ptOf(s, 'n2').x, ptOf(s, 'n2').y], [80.37, 0.37], 'an untouched node keeps its offset');
   assert.equal(ptOf(s, 'h5').x, 150.37);
@@ -179,7 +179,7 @@ test('rounding on commit leaves off-grid points the edit did not move', () => {
 
 test('a move by whole units keeps an off-grid point off the grid', () => {
   const s = createSession({ font: offGridFont(), glyph: 'n' });
-  s.canvas.commitSteps([{ op: 'nudge', args: { ids: ['n3'], dx: 1, dy: 0 } }], 'Nudge');
+  s.canvas.commitSteps([{ op: 'nudgeNodes', args: { ids: ['n3'], dx: 1, dy: 0 } }], 'Nudge');
   assert.equal(ptOf(s, 'n3').x, 121.37);
   assert.equal(ptOf(s, 'n2').x, 80.37);
 });
@@ -211,8 +211,8 @@ test('a renamed glyph is rounded against itself before the rename', () => {
 
 test('an accepted proposal rounds only what it moved, after a rebase too', () => {
   const s = createSession({ font: offGridFont(), glyph: 'n' });
-  const r = s.tools.edit([{ op: 'nudge', args: { ids: ['n3'], dx: 0.4, dy: 0 } }], { propose: true, why: 'Nudge' });
-  s.canvas.commitSteps([{ op: 'nudge', args: { ids: ['n7'], dx: 0.5, dy: 0 } }], 'Nudge');
+  const r = s.tools.edit([{ op: 'nudgeNodes', args: { ids: ['n3'], dx: 0.4, dy: 0 } }], { propose: true, why: 'Nudge' });
+  s.canvas.commitSteps([{ op: 'nudgeNodes', args: { ids: ['n7'], dx: 0.5, dy: 0 } }], 'Nudge');
   s.tools.commit(r.proposal);
   assert.equal(ptOf(s, 'n3').x, 121);
   assert.equal(ptOf(s, 'n7').x, 281, 'the gesture snapped its own point');

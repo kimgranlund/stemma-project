@@ -10,6 +10,7 @@ import {
 export function register(registry) {
   registry.define({
     name: 'insertNode',
+    inverse: 'deleteNodes',
     namespace: 'node',
     summary: 'Insert a node on a segment without changing its shape. at defaults to the arc-length midpoint.',
     args: { type: 'object', properties: { segment: S.segment, at: S.at }, required: ['segment'], additionalProperties: false },
@@ -36,6 +37,7 @@ export function register(registry) {
 
   registry.define({
     name: 'insertNodeAtExtremum',
+    inverse: 'deleteNodes',
     namespace: 'node',
     summary: 'Insert a node at the first horizontal or vertical extremum inside a curve segment.',
     args: { type: 'object', properties: { segment: S.segment, axis: { enum: ['x', 'y', 'any'] } }, required: ['segment'], additionalProperties: false },
@@ -153,7 +155,8 @@ export function register(registry) {
   });
 
   registry.define({
-    name: 'nudge',
+    name: 'nudgeNodes',
+    aliases: ['nudge'],
     namespace: 'node',
     summary: 'Nudge points with the arrow keys: 1 unit, Shift 10, Cmd 100.',
     args: {

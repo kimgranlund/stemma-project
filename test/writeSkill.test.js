@@ -51,7 +51,7 @@ test('draft: plain text with the format, tools, operations, skills and the recor
   assert.match(r.content, /find @current \/ all >> corner\[concave\]\[sharp\] {4}\(\d+ matches/);
   assert.match(r.content, /apply inkTrap '@current \/ all >> corner\[concave\]\[sharp\]' .*--depth 0\.4stem/);
   assert.match(r.content, /Undone since \(left out of the skill unless asked\): Even the n/);
-  assert.equal(r.cli, 'writeskill draft');
+  assert.equal(r.cli, 'writeSkill draft');
 });
 
 test('draft stays well under the tool result limit after a long session, and shows a skill\'s current text by name', async () => {
@@ -209,7 +209,7 @@ test('the CLI line is one JSON object: a body quoting "edit ... -- why" replays 
   const a = fresh();
   const r = await tools.dispatch(a, 'writeSkill', { action: 'create', text, why: 'Spacing -- as a skill' });
   assert.equal(r.isError, false);
-  assert.ok(r.cli.startsWith('writeskill {"action":"create"'));
+  assert.ok(r.cli.startsWith('writeSkill {"action":"create"'));
   const b = fresh();
   const out = await runCommand(b, r.cli);
   assert.equal(out.proposal, '$p1');

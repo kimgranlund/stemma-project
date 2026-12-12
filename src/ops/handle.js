@@ -110,14 +110,15 @@ export function register(registry) {
   });
 
   registry.define({
-    name: 'retract',
+    name: 'deleteHandles',
+    aliases: [{ name: 'retract', args: { handleIds: 'ids' } }],
     namespace: 'handle',
     summary: 'Retract handles onto their nodes. A curve whose two handles are both retracted becomes a line.',
-    args: { type: 'object', properties: { handleIds: S.ids }, required: ['handleIds'], additionalProperties: false },
+    args: { type: 'object', properties: { ids: S.ids }, required: ['ids'], additionalProperties: false },
     effects: { structural: true },
     masters: 'all',
-    example: { handleIds: ['h5'] },
-    run(layer, { handleIds }, ctx) {
+    example: { ids: ['h5'] },
+    run(layer, { ids: handleIds }, ctx) {
       const toLine = [];
       for (const id of handleIds) {
         const { path, index } = mustPoint(layer, id, ctx);
@@ -135,19 +136,21 @@ export function register(registry) {
   });
 
   registry.define({
-    name: 'pullOut',
+    name: 'addHandle',
+    inverse: 'deleteHandles',
+    aliases: [{ name: 'pullOut', args: { nodeId: 'id' } }],
     namespace: 'handle',
     summary: 'Pull a handle out of a node on one side. On a line, this turns the line into a curve first.',
     args: {
       type: 'object',
-      properties: { nodeId: S.id, side: { enum: ['in', 'out'] }, x: S.number, y: S.number },
-      required: ['nodeId', 'side'],
+      properties: { id: S.id, side: { enum: ['in', 'out'] }, x: S.number, y: S.number },
+      required: ['id', 'side'],
       additionalProperties: false,
     },
     effects: { structural: true },
     masters: 'all',
-    example: { nodeId: 'n4', side: 'out', x: 320, y: 500 },
-    run(layer, { nodeId, side, x, y }, ctx) {
+    example: { id: 'n4', side: 'out', x: 320, y: 500 },
+    run(layer, { id: nodeId, side, x, y }, ctx) {
       const { path, index } = mustPoint(layer, nodeId, ctx);
       const { incoming, outgoing } = segmentsAtNode(path, index);
       const seg = side === 'in' ? incoming : outgoing;

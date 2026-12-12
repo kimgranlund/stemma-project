@@ -88,7 +88,7 @@
       ]
     },
     {
-      "id": "nudge",
+      "id": "nudgeNodes",
       "prefLabel": "nudge",
       "definition": "Nudge points with the arrow keys: 1 unit, Shift 10, Cmd 100.",
       "namespace": "node",
@@ -198,8 +198,8 @@
       ]
     },
     {
-      "id": "retract",
-      "prefLabel": "retract",
+      "id": "deleteHandles",
+      "prefLabel": "delete handles",
       "definition": "Retract handles onto their nodes. A curve whose two handles are both retracted becomes a line.",
       "namespace": "handle",
       "effects": {
@@ -208,11 +208,14 @@
         "destructive": false,
         "idempotent": false
       },
-      "masters": "all"
+      "masters": "all",
+      "altLabel": [
+        "retract"
+      ]
     },
     {
-      "id": "pullOut",
-      "prefLabel": "pull out",
+      "id": "addHandle",
+      "prefLabel": "add handle",
       "definition": "Pull a handle out of a node on one side. On a line, this turns the line into a curve first.",
       "namespace": "handle",
       "effects": {
@@ -221,7 +224,10 @@
         "destructive": false,
         "idempotent": false
       },
-      "masters": "all"
+      "masters": "all",
+      "altLabel": [
+        "pull out"
+      ]
     },
     {
       "id": "lineToCurve",
@@ -272,7 +278,7 @@
       "masters": "local"
     },
     {
-      "id": "split",
+      "id": "splitPath",
       "prefLabel": "split",
       "definition": "Insert a node on a segment and break the path there (Knife click on one segment).",
       "namespace": "segment",
@@ -292,8 +298,8 @@
       ]
     },
     {
-      "id": "breakAt",
-      "prefLabel": "break at",
+      "id": "openPathAtNode",
+      "prefLabel": "open path",
       "definition": "Open a closed path at a node, or split an open path in two there (Shift-Delete).",
       "namespace": "path",
       "effects": {
@@ -304,6 +310,7 @@
       },
       "masters": "all",
       "altLabel": [
+        "break at",
         "open the path",
         "break path"
       ],
@@ -414,8 +421,8 @@
       ]
     },
     {
-      "id": "tidy",
-      "prefLabel": "tidy",
+      "id": "tidyPaths",
+      "prefLabel": "tidy up paths",
       "definition": "Remove duplicate nodes and redundant nodes in the middle of straight lines (Cmd-Shift-T).",
       "namespace": "path",
       "effects": {
@@ -426,6 +433,7 @@
       },
       "masters": "all",
       "altLabel": [
+        "tidy",
         "tidy up",
         "clean up paths",
         "remove redundant nodes"
@@ -458,7 +466,7 @@
     {
       "id": "addPath",
       "prefLabel": "add path",
-      "definition": "Add a path from a list of [x, y, type] points, where type is corner, smooth, tangent, g2, or o for a handle.",
+      "definition": "Add a path from a list of [x, y, type] points, where type is corner, smooth, tangent, g2, or o for a handle. Runs in every master, with the same points and ids.",
       "namespace": "path",
       "effects": {
         "structural": true,
@@ -466,7 +474,7 @@
         "destructive": false,
         "idempotent": false
       },
-      "masters": "local",
+      "masters": "all",
       "kb": [
         "operation:draw-contour"
       ]
@@ -485,7 +493,7 @@
       "masters": "all"
     },
     {
-      "id": "transform",
+      "id": "transformPoints",
       "prefLabel": "transform",
       "definition": "Apply an affine matrix [a, b, c, d, e, f] (x' = a x + c y + e, y' = b x + d y + f) to points, or to the whole layer.",
       "namespace": "path",
@@ -822,8 +830,8 @@
       ]
     },
     {
-      "id": "removeComponent",
-      "prefLabel": "remove component",
+      "id": "deleteComponent",
+      "prefLabel": "delete component",
       "definition": "Remove a component.",
       "namespace": "component",
       "effects": {
@@ -834,7 +842,7 @@
       },
       "masters": "all",
       "altLabel": [
-        "delete component",
+        "remove component",
         "remove a component"
       ]
     },
@@ -896,8 +904,8 @@
       ]
     },
     {
-      "id": "removeGlyphAxis",
-      "prefLabel": "remove glyph axis",
+      "id": "deleteGlyphAxis",
+      "prefLabel": "delete glyph axis",
       "definition": "Remove an axis from a part glyph, and its values from every placement. Refused while a smart layer sits anywhere on it but where the master layer sits.",
       "namespace": "smart",
       "effects": {
@@ -908,7 +916,7 @@
       },
       "masters": "all",
       "altLabel": [
-        "delete glyph axis",
+        "remove glyph axis",
         "remove smart property"
       ]
     },
@@ -947,8 +955,8 @@
       ]
     },
     {
-      "id": "removeSmartLayer",
-      "prefLabel": "remove smart layer",
+      "id": "deleteSmartLayer",
+      "prefLabel": "delete smart layer",
       "definition": "Remove a smart layer from a part glyph, in every master.",
       "namespace": "smart",
       "effects": {
@@ -959,7 +967,7 @@
       },
       "masters": "all",
       "altLabel": [
-        "delete smart layer",
+        "remove smart layer",
         "remove a smart layer"
       ]
     },
