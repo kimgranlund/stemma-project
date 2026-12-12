@@ -95,8 +95,11 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
     onSubmit(text);
     line('user', text);
     diagnostics?.chat.user(text);
-    const word = text.match(/^\/([A-Za-z][\w-]*)/)?.[1]?.toLowerCase();
-    if (text.startsWith('>') || (text.startsWith('/') && (!word || isCommand(word)))) {
+    // A message tagged /$q1 (or /q1) is about that question: its thread goes with it as context.
+    const tag = text.match(/^\/\$?(q\d+)\b\s*/i);
+    const thread = tag ? session.questionContext?.(`$${tag[1].toLowerCase()}`) ?? null : null;
+    const word = thread ? null : text.match(/^\/([A-Za-z][\w-]*)/)?.[1]?.toLowerCase();
+    if (!thread && (text.startsWith('>') || (text.startsWith('/') && (!word || isCommand(word))))) {
       const cli = text.replace(/^[/>]\s*/, '');
       try {
         const r = await runCommand(session, text);
@@ -114,7 +117,8 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
     const attached = session.selectionContext?.() ?? null;
     // The log says what went with the message, under it.
     if (attached) line('attached', `with ${attached.label}`);
-    const context = attached?.note ?? null;
+    if (thread) line('attached', `about ${thread.label}`);
+    const context = [thread?.note, attached?.note].filter(Boolean).join('\n') || null;
     try { await chat.send(text, { context }); }
     catch (err) { line('error', err.message); }
     finally { root.classList.remove('busy'); reply = null; }
