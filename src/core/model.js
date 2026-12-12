@@ -265,6 +265,28 @@ export function componentClosure(font, name, seen = new Set()) {
   return seen;
 }
 
+/**
+ * Component placements in the glyphs `names` that draw nothing in `font`: a base
+ * glyph that is missing (or has no layer in that master), or one that leads back
+ * to its host. Each is { host, master, placement, base, reason: 'missing' | 'cycle' }.
+ */
+export function brokenComponents(font, names) {
+  const out = [];
+  for (const host of names) {
+    const g = font.glyphs[host];
+    if (!g) continue;
+    for (const [master, layer] of Object.entries(g.layers)) {
+      for (const c of layer.components ?? []) {
+        const base = font.glyphs[c.base];
+        const missing = !base || (!isSmart(base) && !base.layers[master]);
+        const loops = !missing && (c.base === host || componentClosure(font, c.base).has(host));
+        if (missing || loops) out.push({ host, master, placement: c.id, base: c.base, reason: missing ? 'missing' : 'cycle' });
+      }
+    }
+  }
+  return out;
+}
+
 /** Glyphs that use `name` as a component directly. */
 export function componentUsers(font, name) {
   return Object.values(font.glyphs)

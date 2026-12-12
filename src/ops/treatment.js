@@ -32,6 +32,7 @@ function localTarget(t) {
 export function register(registry) {
   registry.define({
     name: 'attachTreatment',
+    inverse: 'detachTreatment',
     namespace: 'treatment',
     summary: 'Attach a live treatment (inkTrap on a corner or junction, serif on a stroke ending). The outline is not changed; the treatment is drawn and re-applied on every edit until it is baked.',
     args: {

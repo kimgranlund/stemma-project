@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { componentPaths, layerBounds } from '../src/core/model.js';
+import { componentPaths, layerBounds, brokenComponents } from '../src/core/model.js';
 import { checkCompatibility } from '../src/core/checks.js';
 import { readGlif, writeGlif } from '../src/store/glif.js';
 import { createSampleFont } from '../src/data/sampleFont.js';
@@ -76,4 +76,106 @@ test('components save to UFO and open again', async () => {
   const { font } = await loadProject(fs);
   assert.deepEqual(font.glyphs['o.copy'].layers['m-bold'].components, s.font.glyphs['o.copy'].layers['m-bold'].components);
   assert.equal(font.glyphs['o.copy'].layers['m-bold'].components[0].transform[4], 20);
+});
+
+// #56: accepting part of a proposal must not leave a component pointing at a glyph left out.
+const partProposal = (s) => s.tools.edit([
+  { op: 'createGlyph', args: { name: 'part' } },
+  { op: 'addComponent', glyph: 'part', args: { base: 'o' } },
+  { op: 'addComponent', glyph: 'n', args: { base: 'part' } },
+], { why: 'Share the bowl', propose: true });
+
+const snapshot = (s) => ({ font: s.font, rev: s.font.rev, undo: s.tools.history().undo, glyph: s.state.glyph, selection: [...s.state.selection] });
+
+test('accepting only the host of a new component is refused and the proposal stays open', () => {
+  for (const opts of [{ glyphs: ['n'] }, { exceptGlyphs: ['part'] }]) {
+    const s = createSession({ font: createSampleFont(), glyph: 'n' });
+    const draft = partProposal(s);
+    const before = snapshot(s);
+    let err;
+    try { s.tools.commit(draft.proposal, opts); } catch (e) { err = e; }
+    assert.ok(err, `refused for ${JSON.stringify(opts)}`);
+    assert.equal(err.code, 'component-broken');
+    assert.equal(err.proposal, draft.proposal);
+    assert.deepEqual(err.required, ['part']);
+    assert.equal(err.broken.length, 1);
+    assert.equal(err.broken[0].host, 'n');
+    assert.equal(err.broken[0].base, 'part');
+    assert.match(err.broken[0].placement, /^c\d+$/);
+    assert.deepEqual(err.broken[0].masters.sort(), ['Bold', 'Light']);
+    assert.match(err.message, /n uses part \(c\d+\) in (Light and Bold|Bold and Light).*Include part/);
+    assert.ok(s.state.proposals.has(draft.proposal), 'the proposal is still open');
+    assert.deepEqual(snapshot(s), before, 'font, revision, history, view and selection are unchanged');
+    // The whole group still goes through, and n draws o's contours through part in each master.
+    const c = s.tools.commit(draft.proposal);
+    assert.deepEqual(c.accepted.sort(), ['n', 'part']);
+    for (const m of ['m-light', 'm-bold']) {
+      const o = s.font.glyphs.o.layers[m].paths.length;
+      const own = s.font.glyphs.n.layers[m].paths.length;
+      assert.equal(componentPaths(s.font.glyphs.n.layers[m], s.font).length, o, `${m}: n draws o's contours through part`);
+      assert.equal(own, before.font.glyphs.n.layers[m].paths.length);
+    }
+    s.tools.history('undo');
+    assert.equal(s.font.glyphs.part, undefined);
+    s.tools.history('redo');
+    assert.equal(componentPaths(s.font.glyphs.n.layers['m-bold'], s.font).length, s.font.glyphs.o.layers['m-bold'].paths.length);
+  }
+});
+
+test('the refusal follows a rebase onto a glyph the person edited meanwhile', () => {
+  const s = createSession({ font: createSampleFont(), glyph: 'n' });
+  const draft = partProposal(s);
+  s.tools.edit([{ op: 'nudge', args: { ids: ['n/Light/p1/n2'], dx: 5, dy: 0 } }], { why: 'Nudge' });
+  assert.throws(() => s.tools.commit(draft.proposal, { glyphs: ['n'] }), (e) => e.code === 'component-broken');
+  assert.ok(s.state.proposals.has(draft.proposal));
+  assert.deepEqual(s.tools.commit(draft.proposal).accepted.sort(), ['n', 'part']);
+});
+
+test('accepting a rename without the glyphs that follow it is refused', async () => {
+  const s = createSession({ font: createSampleFont() });
+  await build(s, [{ op: 'createGlyph', args: { name: 'o.copy' } }, { op: 'addComponent', args: { base: 'o' } }]);
+  const draft = s.tools.edit([{ op: 'renameGlyph', args: { name: 'o', to: 'o.ss01' } }], { why: 'Rename', propose: true });
+  assert.throws(() => s.tools.commit(draft.proposal, { exceptGlyphs: ['o.copy'] }), (e) => e.code === 'component-broken' && e.required.includes('o.copy'));
+  assert.ok(s.state.proposals.has(draft.proposal));
+  s.tools.commit(draft.proposal);
+  assert.equal(s.font.glyphs['o.copy'].layers['m-light'].components[0].base, 'o.ss01');
+});
+
+test('accepting a deletion without the decompose that frees it is refused', async () => {
+  const s = createSession({ font: createSampleFont() });
+  await build(s, [{ op: 'createGlyph', args: { name: 'o.copy' } }, { op: 'addComponent', args: { base: 'o' } }]);
+  const draft = s.tools.edit([
+    { op: 'decomposeComponents', glyph: 'o.copy', args: {} },
+    { op: 'deleteGlyph', args: { name: 'o' } },
+  ], { why: 'Drop o', propose: true });
+  assert.throws(() => s.tools.commit(draft.proposal, { glyphs: ['o'] }), (e) => e.code === 'component-broken' && e.required.includes('o.copy'));
+  assert.ok(s.font.glyphs.o, 'o is still there');
+  s.tools.commit(draft.proposal);
+  assert.equal(s.font.glyphs.o, undefined);
+  assert.equal(s.font.glyphs['o.copy'].layers['m-light'].components?.length ?? 0, 0);
+});
+
+test('an older broken component elsewhere does not block an unrelated partial accept', () => {
+  const font = createSampleFont();
+  const v = font.glyphs.v;
+  font.glyphs.v = { ...v, layers: { ...v.layers, 'm-light': { ...v.layers['m-light'], components: [{ id: 'c99', base: 'ghost', transform: [1, 0, 0, 1, 0, 0] }] } } };
+  const s = createSession({ font, glyph: 'n' });
+  const draft = s.tools.edit([
+    { op: 'nudge', args: { ids: ['n/Light/p1/n2'], dx: 5, dy: 0 } },
+    { op: 'nudge', args: { ids: ['v/Light/p1/n2'], dx: 5, dy: 0 } },
+  ], { why: 'Nudge both', propose: true });
+  assert.deepEqual(s.tools.commit(draft.proposal, { glyphs: ['v'] }).accepted, ['v'], 'v keeps its old defect and still takes the edit');
+  const other = partProposal(s);
+  assert.deepEqual(s.tools.commit(other.proposal, { exceptGlyphs: ['v'] }).accepted.sort(), ['n', 'part']);
+  assert.ok(!s.state.proposals.has(other.proposal));
+});
+
+test('brokenComponents reports a missing base and a loop', () => {
+  const font = createSampleFont();
+  const t = [1, 0, 0, 1, 0, 0];
+  const layerWith = (g, comps) => ({ ...g, layers: Object.fromEntries(Object.entries(g.layers).map(([m, l]) => [m, { ...l, components: comps }])) });
+  font.glyphs.n = layerWith(font.glyphs.n, [{ id: 'c1', base: 'v', transform: t }]);
+  font.glyphs.v = layerWith(font.glyphs.v, [{ id: 'c2', base: 'n', transform: t }, { id: 'c3', base: 'ghost', transform: t }]);
+  const reasons = brokenComponents(font, ['v']).map((b) => `${b.placement}:${b.reason}`);
+  assert.deepEqual([...new Set(reasons)].sort(), ['c2:cycle', 'c3:missing']);
 });

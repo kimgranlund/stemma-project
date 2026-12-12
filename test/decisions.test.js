@@ -12,7 +12,7 @@ const fresh = () => {
   const session = createSession({ font: createSampleFont(), glyph: 'n' });
   return { session, t: createDecisionTracker(session) };
 };
-const nudge = (dx = 4) => [{ op: 'nudge', args: { ids: ['n2'], dx, dy: 0 } }];
+const nudge = (dx = 4) => [{ op: 'nudgeNodes', args: { ids: ['n2'], dx, dy: 0 } }];
 
 test('a proposal arrives as a full card, shrinks to a link when the person sends, and reads Decided after Apply', () => {
   const { session, t } = fresh();
@@ -84,7 +84,7 @@ test('a commit where every glyph went stale binds no undo step, even an earlier 
 
 test('a partial accept reads which glyphs were left out', async () => {
   const { session, t } = fresh();
-  const p = session.tools.edit([{ op: 'nudge', args: { ids: ['n/Bold/p1/n2'], dx: 3, dy: 0 } }, { op: 'nudge', args: { ids: ['o/Bold/p1/n2'], dx: 3, dy: 0 } }], { why: 'Two glyphs', propose: true });
+  const p = session.tools.edit([{ op: 'nudgeNodes', args: { ids: ['n/Bold/p1/n2'], dx: 3, dy: 0 } }, { op: 'nudgeNodes', args: { ids: ['o/Bold/p1/n2'], dx: 3, dy: 0 } }], { why: 'Two glyphs', propose: true });
   t.sync();
   await runCommand(session, `accept ${p.proposal} --glyphs n`);
   t.sync();

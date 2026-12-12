@@ -298,7 +298,7 @@ function specs(registry) {
       },
       run: (s, i) => s.tools.writeSkill(i.action, { text: i.text, name: i.name, why: i.why }),
       // One JSON object, so a skill body that quotes "edit ... -- why" never splits the line.
-      cli: (i) => (i.action === 'draft' ? `writeskill draft${i.name ? ` ${i.name}` : ''}` : `writeskill ${JSON.stringify(i)}`),
+      cli: (i) => (i.action === 'draft' ? `writeSkill draft${i.name ? ` ${i.name}` : ''}` : `writeSkill ${JSON.stringify(i)}`),
     },
     {
       // After writeSkill, so the earlier definitions keep their cache prefix.

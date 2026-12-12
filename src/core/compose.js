@@ -33,7 +33,7 @@ function withTargetLayer(glyph, target, layer) {
 /** Strip full addresses down to local ids in the usual id-bearing arguments. */
 export function localizeArgs(args = {}) {
   const out = { ...args };
-  for (const key of ['ids', 'segments', 'handleIds']) if (Array.isArray(out[key])) out[key] = out[key].map(localId);
+  for (const key of ['ids', 'segments']) if (Array.isArray(out[key])) out[key] = out[key].map(localId);
   for (const key of ['id', 'segment', 'nodeId', 'path', 'a', 'b']) if (typeof out[key] === 'string') out[key] = localId(out[key]);
   return out;
 }

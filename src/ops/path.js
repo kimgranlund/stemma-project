@@ -8,6 +8,7 @@ import {
 } from '../core/model.js';
 import { dist, sub, signedTurn, cubicExtrema, reversedPoints } from '../core/geometry.js';
 import { mustPoint, replaceBetween, splitSegmentAt } from './util.js';
+import { pointsFor } from './shape.js';
 
 /** Break a path at a node. Returns ids created. Shared with segment.split. */
 export function breakPathAt(layer, hit, ctx) {
@@ -38,7 +39,8 @@ function reversePoints(path) {
 
 export function register(registry) {
   registry.define({
-    name: 'breakAt',
+    name: 'openPathAtNode',
+    aliases: ['breakAt'],
     namespace: 'path',
     summary: 'Open a closed path at a node, or split an open path in two there (Shift-Delete).',
     args: { type: 'object', properties: { id: S.id }, required: ['id'], additionalProperties: false },
@@ -153,6 +155,7 @@ export function register(registry) {
 
   registry.define({
     name: 'addExtremes',
+    inverse: 'deleteNodes',
     namespace: 'path',
     summary: 'Insert nodes at every horizontal and vertical extremum inside curve segments.',
     args: { type: 'object', properties: { paths: { type: 'array', items: S.pathId } }, additionalProperties: false },
@@ -188,7 +191,8 @@ export function register(registry) {
   });
 
   registry.define({
-    name: 'tidy',
+    name: 'tidyPaths',
+    aliases: ['tidy'],
     namespace: 'path',
     summary: 'Remove duplicate nodes and redundant nodes in the middle of straight lines (Cmd-Shift-T).',
     args: { type: 'object', properties: { paths: { type: 'array', items: S.pathId } }, additionalProperties: false },
@@ -234,8 +238,9 @@ export function register(registry) {
 
   registry.define({
     name: 'addPath',
+    inverse: 'deletePath',
     namespace: 'path',
-    summary: 'Add a path from a list of [x, y, type] points, where type is corner, smooth, tangent, g2, or o for a handle.',
+    summary: 'Add a path from a list of [x, y, type] points, where type is corner, smooth, tangent, g2, or o for a handle. Like every structural edit it runs in every master, with the same ids; x and y may be one number or one per master ({ "Light": 40, "Bold": 110 }). A step that names one master adds the path there only.',
     args: {
       type: 'object',
       properties: {
@@ -246,10 +251,10 @@ export function register(registry) {
       additionalProperties: false,
     },
     effects: { structural: true },
-    masters: 'local',
+    masters: 'all',
     example: { points: [[100, 0], [200, 0], [200, 100], [100, 100]], closed: true },
-    run(layer, { points, closed = true }) {
-      const path = normalizeStart(makePath(layer, { closed, points }));
+    run(layer, { points, closed = true }, ctx) {
+      const path = normalizeStart(makePath(layer, { closed, points: pointsFor(points, layer, ctx.env, ctx) }));
       layer.paths.push(path);
       return { created: [path.id] };
     },
@@ -270,7 +275,8 @@ export function register(registry) {
   });
 
   registry.define({
-    name: 'transform',
+    name: 'transformPoints',
+    aliases: ['transform'],
     namespace: 'path',
     summary: 'Apply an affine matrix [a, b, c, d, e, f] (x\' = a x + c y + e, y\' = b x + d y + f) to points, or to the whole layer.',
     args: {

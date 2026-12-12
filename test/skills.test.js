@@ -312,5 +312,6 @@ test('COMMANDS lists every command the CLI answers, so no skill can take a comma
   const { COMMANDS } = await import('../src/agent/commands.js');
   const src = readFileSync(repo('src/agent/cli.js'), 'utf8');
   const cases = [...src.matchAll(/^ {4}case '([a-z-]+)':/gm)].map((m) => m[1]);
-  assert.deepEqual([...new Set(cases)].sort(), [...COMMANDS].sort());
+  // The CLI reads a command in any case, so its case labels are lower case.
+  assert.deepEqual([...new Set(cases)].sort(), COMMANDS.map((c) => c.toLowerCase()).sort());
 });

@@ -1,10 +1,17 @@
-// The CLI's command names, in one list. cli.js answers these; the skills
+// The CLI's command names, in one list, spelled as the model tools are (the CLI reads them in any case). cli.js answers these; the skills
 // registry refuses a skill named like one, so "/name" in the chat box is never
 // ambiguous: a command always wins.
 
 export const COMMANDS = [
   'status', 'context', 'metrics', 'find', 'select', 'inspect', 'measure', 'anatomy', 'edit', 'propose', 'masters',
   'accept', 'commit', 'reject', 'undo', 'redo', 'history', 'check', 'render', 'help', 'describe', 'define',
-  'apply', 'draw', 'save', 'projects', 'open', 'checkpoint', 'checkpoints', 'restore', 'export', 'words',
-  'skill', 'skills', 'writeskill', 'scene', 'ask', 'answer',
+  'apply', 'draw', 'project', 'save', 'projects', 'open', 'checkpoint', 'checkpoints', 'restore', 'export', 'words',
+  'skill', 'skills', 'writeSkill', 'scene', 'ask', 'answer',
 ];
+
+const LOWER = new Set(COMMANDS.map((c) => c.toLowerCase()));
+
+/** True when name is a command, in any case: the CLI reads writeSkill and writeskill alike. */
+export function isCommand(name) {
+  return LOWER.has(String(name).toLowerCase());
+}

@@ -171,8 +171,8 @@ Every gesture below maps to one operation, named in the last column. Modifiers a
 | Shift during any drag | Constrains to 0, 45 or 90 degrees | modifier on the active operation |
 | Double-click a node | Toggle corner and smooth | `setNodeType()` |
 | Shift-double-click a node | Make super-smooth (G2) | `setNodeType({ g2: true })` |
-| Arrow keys | Nudge 1 unit; Shift 10; Cmd 100 | `nudge(dx, dy)` |
-| Ctrl-Opt arrow keys | Nudge, keeping curvature | `nudge(dx, dy, { preserveCurvature: true })` |
+| Arrow keys | Nudge 1 unit; Shift 10; Cmd 100 | `nudgeNodes(dx, dy)` |
+| Ctrl-Opt arrow keys | Nudge, keeping curvature | `nudgeNodes(dx, dy, { preserveCurvature: true })` |
 | Space during a drag | Pans the canvas without ending the drag | view only |
 
 A drag commits one undo step on release. Frames during the drag are previews: they update the model in a transient state and re-render, but nothing reaches the undo stack or other masters until release. Escape during a drag cancels it and restores the start state.
@@ -188,22 +188,22 @@ v1 ships 22 operations, the path, node, handle and segment namespaces of the age
 | `insertNode(segment, at)` | Option-click a segment with Draw | Yes | Runs in all masters at the matching t; at defaults to the arc-length midpoint |
 | `insertNodeAtExtremum(segment)` | Shift-click with Draw | Yes | Runs in all masters; warns if an extremum is missing in one |
 | `deleteNodes(ids)` (keeps path closed, refits the curve) | Delete | Yes | Opt-Delete runs in all masters |
-| `breakAt(id)` | Shift-Delete | Yes | Opt-Shift-Delete runs in all masters |
+| `openPathAtNode(id)` | Shift-Delete | Yes | Opt-Shift-Delete runs in all masters |
 | `split(segment, at)` (insert a node and break the path there) | Knife click on one segment | Yes | Runs in all masters at the matching t |
 | `connectEnds(a, b)` / `closePath(path)` | Context menu | Yes | Runs in all masters |
 | `setStartNode(id)` | Context menu | Yes (order) | Runs in all masters |
 | `reversePath(path)` | Context menu | Yes (order) | Runs in all masters |
 | `correctDirection(layer)` | Cmd-Shift-R | Yes (order) | Cmd-Opt-Shift-R runs in all masters |
 | `addExtremes(paths)` | Path menu | Yes | Warns; offers to run in all masters |
-| `tidy(paths)` (remove duplicate and redundant nodes) | Cmd-Shift-T | Yes | Cmd-Opt-Shift-T runs in all masters |
+| `tidyPaths(paths)` (remove duplicate and redundant nodes) | Cmd-Shift-T | Yes | Cmd-Opt-Shift-T runs in all masters |
 | `setNodeType(ids, type)` | Double-click, Return | Yes (types) | Runs in all masters |
 | `lineToCurve(segment)` / `curveToLine(segment)` | Option-click / retract both handles | Yes | Runs in all masters |
-| `retract(handleIds)` | Drag a handle onto its node, Cmd-Delete | Yes, once both handles of a segment are retracted | Runs in all masters |
-| `pullOut(nodeId, side)` | Option-drag from a node with no handle | Yes | Runs in all masters |
+| `deleteHandles(ids)` | Drag a handle onto its node, Cmd-Delete | Yes, once both handles of a segment are retracted | Runs in all masters |
+| `addHandle(id, side)` | Option-drag from a node with no handle | Yes | Runs in all masters |
 | `addPath(points)` | Draw, Primitives | Yes | Warns; this master only unless drawn in all |
 | `deletePath(path)` | Select the path, Delete | Yes | Runs in all masters |
 | `transform(ids, matrix)` (move, scale, rotate, skew) | Rotate, Scale tools, Info panel | No | This master only, or all with a flag |
-| `moveNodes`, `moveHandle`, `nudge`, `reshapeSegment` | Drag, arrow keys | No | This master only |
+| `moveNodes`, `moveHandle`, `nudgeNodes`, `reshapeSegment` | Drag, arrow keys | No | This master only |
 | `alignPoints(ids, axis)` | Cmd-Shift-A | No | This master only |
 | `balanceHandles(segments)` | Opt-Cmd-P | No | This master only, or all with a flag |
 | `cut(line)` | Knife (E) drag | Yes | Warns; this master only |

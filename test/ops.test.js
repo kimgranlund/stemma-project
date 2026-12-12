@@ -113,9 +113,9 @@ test('lineToCurve keeps the shape; curveToLine removes the handles', () => {
 test('retract both handles of a curve makes it a line', () => {
   const c = apply(squareLayer(), 'lineToCurve', { segment: 's3' }).layer;
   const ids = c.paths[0].points.filter((p) => p.kind === 'handle').map((p) => p.id);
-  const one = apply(c, 'retract', { handleIds: [ids[0]] });
+  const one = apply(c, 'deleteHandles', { ids: [ids[0]] });
   assert.equal(one.layer.paths[0].points.length, 6);
-  const both = apply(c, 'retract', { handleIds: ids });
+  const both = apply(c, 'deleteHandles', { ids });
   assert.equal(both.layer.paths[0].points.length, 4);
 });
 
@@ -129,7 +129,7 @@ test('reversePath keeps the start node and flips direction; correctDirection fix
 });
 
 test('breakAt opens a closed path; closePath closes it again', () => {
-  const b = apply(squareLayer(), 'breakAt', { id: 'n3' });
+  const b = apply(squareLayer(), 'openPathAtNode', { id: 'n3' });
   const path = b.layer.paths[0];
   assert.equal(path.closed, false);
   assert.equal(path.points[0].id, 'n3');
@@ -160,7 +160,7 @@ test('addExtremes inserts nodes at interior extrema', () => {
 
 test('tidy removes duplicate and collinear nodes', () => {
   const L = apply(squareLayer(), 'insertNode', { segment: 's3' }).layer;
-  const r = apply(L, 'tidy', {});
+  const r = apply(L, 'tidyPaths', {});
   assert.equal(r.layer.paths[0].points.length, 4);
 });
 
@@ -184,7 +184,7 @@ test('addPath, deletePath, transform, alignPoints', () => {
 });
 
 test('pullOut turns a line into a curve with one pulled handle', () => {
-  const r = apply(squareLayer(), 'pullOut', { nodeId: 'n2', side: 'out', x: 30, y: -20 });
+  const r = apply(squareLayer(), 'addHandle', { id: 'n2', side: 'out', x: 30, y: -20 });
   const h = findPoint(r.layer, r.info.handle).point;
   assert.deepEqual([h.x, h.y], [30, -20]);
   assert.equal(r.layer.paths[0].points.length, 6);
