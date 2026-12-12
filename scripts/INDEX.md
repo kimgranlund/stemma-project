@@ -25,6 +25,7 @@ Everything you run that is not the app: the dev server, validators, the lint che
 | `make-glyphs-fixture.py` |  |
 | `make-ufo-fixture.py` | Regenerates test/fixtures/external: two UFO 3 masters and a designspace written by fontTools, with components, anchors, guidelines, a qcurve, a background layer, an axis map, an … |
 | `make-variable-fixture.py` | Writes test/fixtures/export/expected-variable.json: what fontmake's variable font of test/fixtures/export (the designspace scripts/make-export-fixture.py writes) holds, for … |
+| `masters-smoke.cjs` | Masters pane smoke test (docs/design/masters-and-axes.md). |
 | `preview-smoke.cjs` | Check a built static preview in Chromium, served from a sub-path the way GitHub Pages serves it. |
 | `problems-smoke.cjs` | Problems and diagnostics smoke test (docs/design/problems-and-diagnostics.md). |
 | `questions-smoke.cjs` | Questions and canvas threads smoke test (docs/design/screen-layout.md). |
