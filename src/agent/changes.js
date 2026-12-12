@@ -1,0 +1,188 @@
+// What an edit changes, for the session: steps normalized to full addresses, the glyph and kerning
+// diffs a proposal shows, the changes applied as one undo entry, components an edit would break, and
+// the project fields it read and wrote. Split from session.js; each helper reads the session state s, and
+// applyGlyphChanges replaces s.font.
+
+import { registry } from '../ops/index.js';
+import { localizeArgs } from '../core/compose.js';
+import { parseAddress, masterById, resolveTarget, brokenComponents } from '../core/model.js';
+import { ensureGlyphIds } from '../core/ids.js';
+import { kerningChanges } from '../core/kerning.js';
+import { PROJECT_FIELDS, fieldsDiff, applyFields, fieldChanges, readField, fieldHash, isScalarLeaf, fieldLabel } from '../core/projectFields.js';
+
+/** Operation namespaces whose structural edits may run in one master, as a repair. */
+const LOCAL_REPAIR = new Set(['node', 'handle', 'segment', 'path']);
+
+/**
+ * @param {any} s the session state
+ * @param {{ masterName: (id: string) => string }} helpers
+ */
+export function changeHelpers(s, { masterName }) {
+  /**
+   * Normalize edit steps: local ids in the arguments, and the glyph and master a
+   * full address names (n/Bold/p1/n4). A step with no glyph keeps none: it runs
+   * on the glyph the edit created last, else the edit's default glyph.
+   */
+  function normalizeSteps(steps) {
+    return steps.map((step) => {
+      const args = step.args ?? {};
+      const first = [args.ids?.[0], args.segments?.[0], args.id, args.segment, args.path]
+        .find((x) => typeof x === 'string' && x.includes('/'));
+      const addr = first ? parseAddress(first) : null;
+      const glyph = step.glyph ?? addr?.glyph ?? undefined;
+      let master = step.master ? resolveTarget(s.font, step.master) ?? step.master : undefined;
+      if (!master && addr?.master && addr.master !== '*') master = resolveTarget(s.font, addr.master) ?? undefined;
+      const allMasters = stepScope(step) ?? step.allMasters ?? (addr?.master === '*' ? true : undefined);
+      const out = { op: step.op, args: registry.has(step.op) && registry.get(step.op).scope === 'font' ? args : localizeArgs(args) };
+      if (glyph !== undefined) out.glyph = glyph;
+      if (master !== undefined) out.master = master;
+      if (step.scope !== undefined) out.scope = step.scope;
+      if (allMasters !== undefined) out.allMasters = allMasters;
+      // Drawing one master at a time: an addPath that names its master adds the path there only.
+      else if (step.op === 'addPath' && step.master) out.allMasters = false;
+      return out;
+    });
+  }
+
+  /**
+   * A step's explicit master scope: "this" (its master only) or "all" (every master,
+   * failing whole if any master cannot take it), as allMasters; undefined for the
+   * operation's own default. "this" on a structural operation is a repair of one
+   * master, allowed for nodes, handles, segments and paths only.
+   */
+  function stepScope(step) {
+    if (step.scope === undefined) return undefined;
+    if (step.scope !== 'this' && step.scope !== 'all') throw new Error(`${step.op}: scope is "this" (the step's master only) or "all" (every master), not "${step.scope}"`);
+    if (step.allMasters !== undefined && step.allMasters !== (step.scope === 'all')) throw new Error(`${step.op}: scope "${step.scope}" and allMasters ${step.allMasters} disagree; give one`);
+    const def = registry.get(step.op);
+    if (step.scope === 'this' && def.masters === 'all' && !LOCAL_REPAIR.has(def.namespace)) {
+      throw new Error(`${step.op} runs in every master, so the masters stay compatible; scope "this" is for repairing one master's nodes, handles, segments or paths`);
+    }
+    return step.scope === 'all';
+  }
+
+  /** The master ids a step runs in, in font order: what scope resolves to. */
+  function stepMasters(step, m, allMasters) {
+    const def = registry.get(step.op);
+    const ids = s.font.masters.map((x) => x.id);
+    if (def.scope === 'font') return ids;
+    const all = step.allMasters ?? allMasters ?? (def.masters === 'all' && ids.length > 1);
+    return all ? ids : [step.master ?? m];
+  }
+
+  /** The glyphs that differ between two fonts, by identity: { before, after } with undefined for absent. */
+  function diffGlyphs(a, b) {
+    const before = {}, after = {};
+    for (const name of new Set([...Object.keys(a.glyphs), ...Object.keys(b.glyphs)])) {
+      if (a.glyphs[name] === b.glyphs[name]) continue;
+      before[name] = a.glyphs[name];
+      after[name] = b.glyphs[name];
+    }
+    return { before, after };
+  }
+
+  /**
+   * The glyph pairs whose kerning an edit changes, per master: { pairs: n, masters: { Bold: [{ pair, before, after }] } },
+   * or null when no master's groups or pairs changed.
+   */
+  function kerningPreview(beforeMasters, afterMasters) {
+    if (beforeMasters === afterMasters) return null;
+    const out = {};
+    let pairs = 0;
+    for (const m of afterMasters) {
+      const was = beforeMasters.find((x) => x.id === m.id);
+      if (!was || (was.groups === m.groups && was.kerning === m.kerning)) continue;
+      const changes = kerningChanges(was, m);
+      if (changes.length) { out[m.name] = changes; pairs += changes.length; }
+    }
+    return { pairs, masters: out };
+  }
+
+  /**
+   * Set, add or (with undefined) remove glyphs as one font revision; order sets the glyph order,
+   * masters the masters and meta whole-value project fields, in the same revision.
+   */
+  function applyGlyphChanges(changes, order, masters, meta = null) {
+    const glyphs = { ...s.font.glyphs };
+    for (const [name, g] of Object.entries(changes)) {
+      if (g === undefined) delete glyphs[name];
+      else glyphs[name] = g;
+    }
+    let ordered = glyphs;
+    if (order) {
+      ordered = {};
+      for (const name of order) if (name in glyphs) ordered[name] = glyphs[name];
+      for (const name of Object.keys(glyphs)) if (!(name in ordered)) ordered[name] = glyphs[name];
+    }
+    s.font = { ...(meta ? applyFields(s.font, meta) : s.font), glyphs: ordered, ...(masters ? { masters } : {}), rev: (s.font.rev ?? 0) + 1 };
+    ensureGlyphIds(s.font); // a glyph an edit created gets its id here, not in the op, so ops stay deterministic
+  }
+
+  /**
+   * Component placements that `changes` would break (a missing base or a loop) and
+   * that are not broken already, so an older defect in the font never blocks an edit.
+   */
+  function newlyBrokenComponents(changes) {
+    if (!Object.keys(changes).length) return [];
+    const glyphs = { ...s.font.glyphs };
+    for (const [name, g] of Object.entries(changes)) {
+      if (g === undefined) delete glyphs[name];
+      else glyphs[name] = g;
+    }
+    const candidate = { ...s.font, glyphs };
+    // The changed glyphs, and every glyph that places one of them.
+    const hosts = new Set(Object.keys(changes).filter((n) => glyphs[n]));
+    for (const g of Object.values(glyphs)) {
+      if (Object.values(g.layers).some((l) => l.components?.some((c) => c.base in changes))) hosts.add(g.name);
+    }
+    const idOf = (font, name) => font.glyphs[name]?.id ?? name;
+    const key = (font, b) => [idOf(font, b.host), b.master, b.placement, b.base, b.reason].join('|');
+    const ids = new Set([...hosts].map((n) => idOf(candidate, n)));
+    const was = Object.keys(s.font.glyphs).filter((n) => ids.has(idOf(s.font, n)) || hosts.has(n));
+    const before = new Set(brokenComponents(s.font, was).map((b) => key(s.font, b)));
+    return brokenComponents(candidate, [...hosts]).filter((b) => !before.has(key(candidate, b)));
+  }
+
+  /** The error commit throws for a partial accept that would break components. */
+  function componentRefusal(p, broken, inProposal, changes) {
+    const masterName = (id) => masterById(s.font, id)?.name ?? id;
+    const required = [...new Set(broken.flatMap((b) => [b.base, b.host]))]
+      .filter((n) => inProposal.has(n) && !(n in changes));
+    const byPlacement = new Map();
+    for (const b of broken) {
+      const k = `${b.host}|${b.placement}|${b.base}|${b.reason}`;
+      if (!byPlacement.has(k)) byPlacement.set(k, { ...b, masters: [] });
+      byPlacement.get(k).masters.push(masterName(b.master));
+    }
+    const list = (xs) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}` : xs[0]);
+    const lines = [...byPlacement.values()].map((b) => (b.reason === 'cycle'
+      ? `${b.host} would place ${b.base} (${b.placement}) in a loop in ${list(b.masters)}.`
+      : `${b.host} uses ${b.base} (${b.placement}) in ${list(b.masters)}, which this selection leaves out.`));
+    const fix = required.length ? ` Include ${list(required)} to keep the new component, or revise your selection.` : ' Revise your selection.';
+    const err = new Error(`${p.id} was not accepted. ${lines.join(' ')}${fix} ${p.id} is still open.`);
+    Object.assign(err, { code: 'component-broken', proposal: p.id, broken: [...byPlacement.values()], required });
+    return err;
+  }
+
+  /**
+   * Typed project changes (issue #60, src/core/projectFields.js). A proposal and an undo entry carry
+   * the whole-value fields an edit changes (meta: family name, default master, designspace, derived
+   * italics) next to the glyph changes and the masters record (masters with their metrics and
+   * kerning), as one step. fields lists the exact leaves for review; reads holds a hash of each
+   * written leaf as it was, so a commit can tell that a leaf changed since (see editTools commit).
+   */
+  const metaDiff = (a, b) => fieldsDiff(a, b);
+  const metaStale = (meta) => !!meta && meta.keys.some((k) => PROJECT_FIELDS[k].get(s.font) !== meta.before[k]);
+  /** The written leaves whose value now differs from what the proposal read: [{ key, label }]. */
+  function staleReads(p) {
+    if (!p.reads) return [];
+    return Object.entries(p.reads).filter(([key, h]) => isScalarLeaf(key) && fieldHash(readField(s.font, key)) !== h)
+      .map(([key]) => ({ key, label: fieldLabel(s.font, key) }));
+  }
+  /** The leaves an edit writes and a hash of each as it was: { fields, reads }. */
+  function fieldRecord(a, b) {
+    const fields = fieldChanges(a, b);
+    return { fields, reads: Object.fromEntries(fields.map((f) => [f.key, fieldHash(f.before)])) };
+  }
+  return { normalizeSteps, stepMasters, diffGlyphs, kerningPreview, applyGlyphChanges, newlyBrokenComponents, componentRefusal, metaDiff, metaStale, staleReads, fieldRecord };
+}
