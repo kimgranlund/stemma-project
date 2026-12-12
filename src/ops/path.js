@@ -1,6 +1,6 @@
 // path namespace: openPathAtNode, connectEnds, closePath, setStartNode, reversePath,
 // correctDirection, addExtremes, tidyPaths, addPath, addPathPoints, deletePath,
-// transformPoints, splitCorner, joinCorner
+// transformPoints, splitCorner, joinCorner, renamePoints
 
 import { S } from '../core/schema.js';
 import {
@@ -33,6 +33,9 @@ export function breakPathAt(layer, hit, ctx) {
   layer.paths.splice(at + 1, 0, second);
   return [copy.id, second.id];
 }
+
+/** Renamings made in this process: each renamePoints marks its layer with a fresh token. */
+let renamings = 0;
 
 function reversePoints(path) {
   path.points = reversedPoints(path.points, path.closed);
@@ -428,6 +431,67 @@ export function register(registry) {
       path.points = P.filter((x) => x !== B.point);
       normalizeStart(path);
       return { removed: [bId], moved: [aId] };
+    },
+  });
+
+  registry.define({
+    name: 'renamePoints',
+    namespace: 'path',
+    summary: 'Give the points of one path other ids in this master only, so they match the master they interpolate with (after a one-master start or direction repair): map is { oldId: newId }. Geometry does not move. The layer\'s live treatments on those nodes and segments follow; a junction treatment on them, an id the layer already uses, or a node renamed to a handle id refuses the whole step.',
+    args: {
+      type: 'object',
+      properties: {
+        path: S.pathId,
+        map: { type: 'object', additionalProperties: { type: 'string' }, description: 'Old point id -> new point id, for points of this path, such as { "n4": "n2", "n2": "n4" }' },
+      },
+      required: ['path', 'map'],
+      additionalProperties: false,
+    },
+    effects: { structural: false, idempotent: false },
+    masters: 'local',
+    example: { path: 'p1', map: { n4: 'n2', h5: 'h3', h6: 'h4', n7: 'n5' } },
+    run(layer, { path: pathId, map }, ctx) {
+      const hit = findPath(layer, pathId);
+      if (!hit) ctx.fail(`no path ${pathId}`);
+      const own = new Map(hit.path.points.map((q) => [q.id, q]));
+      const pairs = Object.entries(map).filter(([from, to]) => from !== to);
+      for (const [from, to] of pairs) {
+        const q = own.get(from);
+        if (!q) ctx.fail(`${from} is not a point of ${pathId}`);
+        if (!/^[nh]\w+$/.test(to) || to[0] !== (q.kind === 'node' ? 'n' : 'h')) ctx.fail(`${from} is a ${q.kind}, so its new id starts with ${q.kind === 'node' ? 'n' : 'h'}, not ${to}`);
+      }
+      const targets = pairs.map(([, to]) => to);
+      if (new Set(targets).size !== targets.length) ctx.fail('two points would get the same id; the map must be one to one');
+      // A new id must be free once the renamed points have let go of theirs.
+      const leaving = new Set(pairs.map(([from]) => from));
+      const used = new Set(layer.paths.flatMap((p) => p.points.map((q) => q.id)).filter((id) => !leaving.has(id)));
+      for (const a of layer.anchors ?? []) used.add(a.id);
+      for (const to of targets) if (used.has(to)) ctx.fail(`${to} is already used on this layer by a point that is not renamed`);
+      if (!pairs.length) { ctx.warn('noChange', 'every id already has the name the map gives it'); return { renamed: {} }; }
+      const nodeMap = new Map(pairs.filter(([from]) => own.get(from).kind === 'node'));
+      const segMap = new Map([...nodeMap].map(([from, to]) => [segIdFor(from), segIdFor(to)]));
+      // Live treatments name nodes and segments of this layer; a junction id is built from two segments
+      // and its ordinal, so renaming one of its segments could make it name another crossing: refuse.
+      const treatments = (layer.treatments ?? []).map((t) => {
+        const tg = t.target ?? {};
+        if (tg.junction != null) {
+          const m = /^nx(\d+)x(\d+)/.exec(tg.junction);
+          if (m && (nodeMap.has(`n${m[1]}`) || nodeMap.has(`n${m[2]}`))) ctx.fail(`treatment ${t.id} sits at junction ${tg.junction}, which these segments make; detach it or bake it before renaming`);
+          return t;
+        }
+        if (tg.node != null && nodeMap.has(tg.node)) return { ...t, target: { node: nodeMap.get(tg.node) } };
+        if (tg.ending != null && segMap.has(tg.ending)) return { ...t, target: { ending: segMap.get(tg.ending) } };
+        return t;
+      });
+      for (const q of hit.path.points) if (map[q.id] != null) q.id = map[q.id];
+      if (layer.treatments) layer.treatments = treatments;
+      // Later ids are allocated past every id in use.
+      const top = Math.max(0, ...targets.map((id) => Number(id.slice(1))).filter(Number.isFinite));
+      if ((layer.seq ?? 0) < top) layer.seq = top;
+      // Anything that held the old ids (a selection, an open proposal) now names other points.
+      // A token no other renaming shares, so an undo followed by another rename never looks the same.
+      layer.idEpoch = `r${++renamings}`;
+      return { renamed: Object.fromEntries(pairs) };
     },
   });
 }

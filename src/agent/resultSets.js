@@ -5,13 +5,22 @@
 // { glyphId, masterId, rest } instead, and prints addresses again from the
 // font as it is now, so a set made before renameGlyph still points at the
 // same points after it. A match whose glyph has since been deleted drops out,
-// and the set reports how many did (missing).
+// and the set reports how many did (missing). So does a match whose layer's
+// point ids were renamed since (renamePoints, #65): its id now names another point.
 //
 // The interface is a Map's (get, set, has, keys, clear, size, entries), so code
 // that reads set.ids sees current addresses without knowing about ids.
 
 import { parseAddress, formatAddress, masterById } from '../core/model.js';
 import { glyphIdOf, glyphNameOf } from '../core/ids.js';
+
+/** The point-id renaming each layer of a glyph is at (one master's, or all of them), as one string. */
+function epochOf(font, glyphId, masterId) {
+  const g = glyphId ? font.glyphs[glyphNameOf(font, glyphId)] : null;
+  if (!g) return '';
+  const layers = masterId ? [g.layers[masterId]] : Object.values(g.layers);
+  return layers.map((l) => l?.idEpoch ?? 0).join(',');
+}
 
 /** fontOf: () => the session's current font. */
 export function createResultSets(fontOf) {
@@ -24,6 +33,7 @@ export function createResultSets(fontOf) {
     const glyphId = a.glyph != null ? glyphIdOf(font, a.glyph) : null;
     const masterId = a.master != null && a.master !== '*' ? masterById(font, a.master)?.id ?? null : null;
     return {
+      epoch: epochOf(font, glyphId, masterId),
       glyphId,
       glyph: glyphId ? null : a.glyph, // a glyph with no id yet keeps its name
       masterId,
@@ -38,6 +48,7 @@ export function createResultSets(fontOf) {
     const font = fontOf();
     const glyph = ref.glyphId ? glyphNameOf(font, ref.glyphId) : ref.glyph;
     if (ref.glyphId && glyph == null) return null;
+    if (ref.glyphId && ref.epoch !== epochOf(font, ref.glyphId, ref.masterId)) return null;
     const master = ref.masterId ? masterById(font, ref.masterId)?.name ?? ref.masterId : ref.master;
     return formatAddress(glyph, master, ref.path, ref.id);
   }

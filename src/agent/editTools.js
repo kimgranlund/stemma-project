@@ -63,6 +63,11 @@ function unionPreview(steps, before, after, defaultGlyph, nameOf = (mid) => mid,
   return out;
 }
 
+/** Per glyph, each layer's point-id renaming count (renamePoints bumps it), for glyphs that exist. */
+function idEpochsOf(font, names) {
+  return Object.fromEntries(names.filter((n) => font.glyphs[n]).map((n) => [n, Object.fromEntries(Object.entries(font.glyphs[n].layers).map(([mid, l]) => [mid, l.idEpoch ?? 0]))]));
+}
+
 /** Whether the paths a proposal's union names differ, in any master, between its preview and the glyph now. name: the glyph's name when proposed. */
 function namedPathsChanged(p, name, now) {
   const was = p.before[name];
@@ -74,7 +79,7 @@ function namedPathsChanged(p, name, now) {
 }
 
 export function editTools(shared) {
-  const { s, whileCurrent, emit, parseQueued, masterName, finish, normalizeSteps, diffGlyphs, kerningPreview, applyGlyphChanges, newlyBrokenComponents, componentRefusal, stepMasters, metaDiff, metaStale, staleReads, fieldRecord, keepMasterInView, ensureView, summarizeWarnings, inferredEndings, pruneSelection } = shared;
+  const { s, whileCurrent, emit, parseQueued, masterName, finish, normalizeSteps, diffGlyphs, kerningPreview, applyGlyphChanges, newlyBrokenComponents, componentRefusal, stepMasters, metaDiff, metaStale, staleReads, fieldRecord, keepMasterInView, ensureView, summarizeWarnings, inferredEndings, pruneSelection, viewIdEpoch } = shared;
 
   /**
    * The glyph a corner component draws from, by name or id: one open path in every master,
@@ -223,6 +228,8 @@ export function editTools(shared) {
         ...fieldRecord(s.font, r.font),
         before, after, order: Object.keys(r.font.glyphs), created: r.created, renamed: r.renamed,
         warnings: summarizeWarnings(warnings), fontRev: s.font.rev,
+        // Which renaming of point ids each glyph's layers were at (#65): ids the steps name mean other points after one.
+        idEpochs: idEpochsOf(s.font, Object.keys(after)),
         // Kerning groups and pairs live on the masters: the edit carries the masters before and after.
         masters: r.font.masters !== s.font.masters ? { before: s.font.masters, after: r.font.masters } : null,
         kerning: kerningPreview(s.font.masters, r.font.masters),
@@ -232,7 +239,7 @@ export function editTools(shared) {
       const limit = agent.reviewThreshold.glyphs;
       const masters = normalized.map((st) => stepMasters(st, m, allMasters));
       // A structural edit in one master of several is an exception: the person sees its compatibility first.
-      const local = s.font.masters.length > 1 && normalized.find((st) => st.scope === 'this' && registry.get(st.op).masters === 'all');
+      const local = s.font.masters.length > 1 && normalized.find((st) => (st.scope === 'this' && registry.get(st.op).masters === 'all') || st.op === 'renamePoints');
       if (local) propose = true;
       const glyphCount = Object.keys(after).length;
       // A kerning edit counts the glyph pairs it changes against the same threshold.
@@ -272,7 +279,7 @@ export function editTools(shared) {
       emit('proposal');
       const reason = tags ? 'anatomy tags are confirmed by the designer, once per glyph'
         : listed ? `${listed.op} always asks for review`
-          : local ? `${local.op} changes the structure of one master only; check compatibility before accepting`
+          : local ? (local.op === 'renamePoints' ? 'renamePoints changes which point each id names in one master; check the pairs before accepting' : `${local.op} changes the structure of one master only; check compatibility before accepting`)
             : proposeReason ?? (propose ? 'asked to propose' : glyphCount > limit ? `touches ${glyphCount} glyphs, more than ${limit}` : `changes ${pairCount} kerning pairs, more than ${limit}`);
       return {
         proposal: id, reason, why: proposal.why, glyphs: Object.keys(after), ...extra, masters, steps: steps.length, warnings: warningText,
@@ -471,6 +478,15 @@ export function editTools(shared) {
       let after = p.after, order = p.order, mastersAfter = p.masters?.after ?? null, meta = p.meta;
       const renamed = Object.keys(renamedSince).length > 0;
       const moved = renamed ? names : names.filter((name) => s.font.glyphs[name] !== p.before[name]);
+      // Point ids were renamed in a glyph since the proposal was made (or the renaming was undone):
+      // its steps would land on other points, so it is not rebased.
+      const renumbered = Object.keys(p.after).filter(wanted).filter((name) => {
+        const was = p.idEpochs?.[name], now = idEpochsOf(s.font, [follow(name)])[follow(name)];
+        return was && now && Object.entries(was).some(([mid, e]) => mid in now && now[mid] !== e);
+      }).map(follow);
+      if (renumbered.length) {
+        throw Object.assign(new Error(`${p.id} is stale: point ids in ${renumbered.join(', ')} were renamed since it was proposed, so its ids now name other points. Reject it and make the edit again. ${p.id} is still open.`), { code: 'stale-ids', proposal: p.id, glyphs: renumbered });
+      }
       // A union shows its inputs before it is accepted: if the person changed those paths since, that preview
       // is no longer what would land, whichever way the edit would be run again (#76).
       const changedInputs = Object.keys(p.after).filter(wanted).filter((name) => namedPathsChanged(p, name, s.font.glyphs[follow(name)])).map(follow);
@@ -506,6 +522,7 @@ export function editTools(shared) {
         names = names.filter((n) => !stale.includes(n));
       }
       const viewId = glyphIdOf(s.font, s.glyph);
+      const viewEpoch = viewIdEpoch();
       const entry = { label: p.why, glyphs: {} };
       const changes = {};
       // A renamed glyph is rounded against the glyph it was before the rename.
@@ -540,7 +557,7 @@ export function editTools(shared) {
       // Show the glyph the edit created; follow a rename of the glyph in view.
       const made = (p.created ?? []).filter((n) => s.font.glyphs[n]).pop();
       const viewChanged = ensureView(made ?? p.renamed?.[s.glyph], { beforeId: viewId });
-      pruneSelection();
+      pruneSelection(glyphIdOf(s.font, s.glyph) === viewId ? viewEpoch : undefined);
       s.log.push({ tool: 'commit', proposal: p.id, accepted, ...(entry.fields ? { fields: entry.fields.map((f) => f.key) } : {}) });
       emit('commit');
       if (viewChanged || entry.order || entry.meta || entry.masters) emit('glyph');
@@ -556,13 +573,14 @@ export function editTools(shared) {
         const changes = Object.fromEntries(Object.entries(entry.glyphs).map(([name, { before, after }]) => [name, action === 'undo' ? before : after]));
         const had = new Set(Object.keys(s.font.glyphs));
         const viewId = glyphIdOf(s.font, s.glyph);
+        const viewEpoch = viewIdEpoch();
         applyGlyphChanges(changes, entry.order?.[action === 'undo' ? 'before' : 'after'], entry.masters?.[action === 'undo' ? 'before' : 'after'], entry.meta?.[action === 'undo' ? 'before' : 'after']);
         keepMasterInView();
         to.push(entry);
         // A glyph that reappears (undoing a rename or a delete, redoing a create) comes into view.
         const appeared = Object.keys(changes).filter((n) => changes[n] && !had.has(n));
         const viewChanged = ensureView(appeared.length === 1 && (!s.font.glyphs[s.glyph] || action === 'redo') ? appeared[0] : undefined, { beforeId: viewId });
-        pruneSelection();
+        pruneSelection(glyphIdOf(s.font, s.glyph) === viewId ? viewEpoch : undefined);
         emit('history');
         if (viewChanged || entry.order || entry.meta) emit('glyph');
         return { [action]: entry.label };

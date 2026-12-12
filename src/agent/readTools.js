@@ -524,7 +524,7 @@ export function readTools(shared) {
         ...r, count,
         ...(repairs.length ? { repairs, cli: repairs.map((x) => `edit ${JSON.stringify(x.steps)} -- Repair the start of ${glyphName}'s ${x.path} in ${x.master}`) } : {}),
         note: !count ? 'Every master pairs its points with the reference as drawn.'
-          : repairs.length ? 'Nothing is applied here. Each repair is edit steps for one master (scope "this"): pass them to edit, which always proposes a one-master structural change for the designer to accept; the other masters stay as they are. Point ids follow their points, so ids differ between masters until they are remapped.'
+          : repairs.length ? 'Nothing is applied here. Each repair is edit steps for one master (scope "this"): pass them to edit, which always proposes a one-master structural change for the designer to accept; the other masters stay as they are. Each repair ends with renamePoints, which gives the repaired points the reference\'s ids, so a saved project lines up by id again; ids held from before (a selection, an open proposal on that glyph) are let go.'
             : 'No repair is offered for these findings; show them to the designer.',
       };
     },
