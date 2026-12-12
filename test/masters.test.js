@@ -297,3 +297,16 @@ test('zones: check on named glyphs or the whole font reports overshoots too', as
   const r = await s.tools.check('n');
   assert.deepEqual(r.warnings.filter((w) => w.code === 'outsideZone').map((w) => [w.glyph, w.master]), [['n', 'Light']]);
 });
+
+test('scene zones turns the zones overlay on and off, as the Zones pane switch does', async () => {
+  const s = createSession({ font: widthFont() });
+  assert.deepEqual(await runCommand(s, 'scene zones'), { showZones: false }, 'off by default, and with no on or off it reports');
+  const before = s.font;
+  const scene = s.state.scene;
+  assert.deepEqual(await runCommand(s, 'scene zones on'), { showZones: true });
+  assert.equal(s.state.showZones, true);
+  assert.equal(s.state.scene, scene, 'it is a switch, not a scene');
+  assert.deepEqual(await runCommand(s, 'scene zones off'), { showZones: false });
+  assert.equal(s.font, before, 'the switch never changes the font');
+  await assert.rejects(async () => runCommand(s, 'scene zones maybe'), /give on or off/);
+});
