@@ -30,6 +30,21 @@ The set is `evals/agent-hard.json`: 12 requests that each need several edits (th
 
 Both levels failed the same two cases in every run, giving the v the o's sidebearings and making the v as wide as the o, because the tools report metrics only for the glyph in view. Both levels saw the agent read the o's outline correctly and then ask for the o's advance width. The other misses were runs stopped by the 12-call limit, mostly on widening the o's counter: medium passed it 1 of 3 times and high 2 of 3, and high missed adding points on both stems once. Fixing the metrics gap and the call limit would lift both levels, so the set should be run again after those fixes.
 
+## Results on tonight's tools (12 December 2026)
+
+The final run passed 88 of 89 cases and 12 of 12 multi-step cases at medium (`evals/runs/2026-12-12-tools-final-medium.json`, `…-final-hard-medium.json`, commits `4e4a1e1` and `af39a25`, clean tree). The one miss was a case fault: the built-in `outline-review` skill now exists, so the agent rightly asked before writing a second one; with a follow-up answer it passed 3 of 3. All 21 new cases passed.
+
+The first run, before the fixes, passed 84 of 87 and 11 of 12 (`2026-12-12-tools-medium.json`, `…-tools-hard-medium.json`). What it found:
+
+| Finding | Kind | Fix |
+| --- | --- | --- |
+| "Set up the capitals A to Z" loaded draw-letter and drew 14 capitals instead of making 26 empty glyphs | Agent | A system-prompt line: setting up glyphs is `createGlyphs`, and drawing is a separate request; draw-letter's description says it is not for that. 6 of 6 since |
+| Spacing the v like the o: with spacing-from-sides active the agent could not read the o's sidebearings, so it asked | Skill gap | spacing-from-sides lists `metrics` and reads other glyphs with it. 3 of 3 since |
+| "Add a Medium master at weight 500": the agent asked which master to copy, since Stemma cannot make an interpolated master | Tool gap; the question is fair | A follow-up answer. An "interpolate a new master" option for `addMaster` is a candidate ticket |
+| A slab-serif skill written with `apply serif` (bracket 0) failed a case that expected `edit` or `draw` | Case fault | The case accepts `apply` |
+
+Cost per case was about $0.10 on each first full run and $0.04 on repeats: the first run of a new tool list and system prompt pays for the prompt cache.
+
 ## What the runs found
 
 The remaining failures and unneeded questions point at gaps in Stemma's tools and vocabulary more than at the model. Each is a candidate ticket.
@@ -49,7 +64,7 @@ The earlier round found a tool gap that main has since closed: the agent couldn'
 
 ## The request set
 
-`evals/agent.json` holds 52 requests written the way a designer would type them: no point ids, no selector syntax, Glyphs words where they exist. Each has a reference solution that proves it can be done, and assertions on the font afterwards.
+`evals/agent.json` holds 89 requests (52 in the first round) written the way a designer would type them: no point ids, no selector syntax, Glyphs words where they exist. Each has a reference solution that proves it can be done, and assertions on the font afterwards.
 
 | Category | Cases | What it asks for |
 | --- | --- | --- |
@@ -66,6 +81,7 @@ The earlier round found a tool gap that main has since closed: the agent couldn'
 | vague | 3 | "Add a point on the shoulder", "make the n look better", "fix that curve" |
 | unknown | 3 | Spur, beak and flare: words the vocabulary doesn't know |
 | question | 3 | Counts and widths the agent must read back, changing nothing |
+| kerning, spacing, anchors, designspace, alternates, derive, metadata, glyphset, refusal | 21 | Tonight's tools: pairs and groups, spacing links, anchors and a built accent, masters, axes and instances, interpolate and landmarks, contextual alternates, a derived italic, family name and master metrics with undo, A to Z, and a contour that isn't there |
 
 The sample font is the prototype's n, o and v in Light and Bold.
 
@@ -100,6 +116,10 @@ Made on 11 December 2026, open to Kim's review in the pull request.
 - **The unknown-word queue lives in `vocab/unknown.json`.** It holds the designer's own requests, so Kim chose on 11 December 2026 to keep it out of git: Stemma lists vocab/ in the project's .gitignore.
 - **The effort stays `medium` (Kim, 11 December 2026).** Both sets scored `medium` and `high` level, so `gateway/config.json` is unchanged.
 - **A second, multi-step set (11 December 2026).** Kim chose to decide effort after harder evals, so `evals/agent-hard.json` holds 12 multi-step requests, run with `--cases`. It is kept apart from the 52 so earlier scores stay comparable.
+
+- **Eval cases check the font's own records too (12 December 2026).** Every agent case now also asserts that nothing outside the glyphs changed (family name, designspace, font settings, each master's record and kerning) unless the case lists it in `fontTouches`. New assertion kinds: `kerning` (the value a pair resolves to through groups, or that no record applies), `metricsKey` (the spacing link in force), `designAxis`, `derived`, `redoDepth` and `fontOnlyChanged`. A case may pass on the untouched font only when it is marked `changesNothing` (a question or a refusal), and those cases no longer count as asking when clear.
+- **Live eval sessions have a project store (12 December 2026).** Each case gets an in-memory store, as the page has, so `derive`, `sample` and `project` run as they do for the designer.
+- **Setting up glyphs is not drawing them (12 December 2026).** "Set up A to Z" means `createGlyphs`; the agent draws only when asked. spacing-from-sides may read any glyph's metrics.
 
 On 11 December 2026 Kim chose to decide the effort level after harder evals. The multi-step set scored medium and high the same (28 of 36 runs each), so the recommendation is still to keep `medium`. Kim then chose `medium`.
 
