@@ -1,5 +1,5 @@
 // component namespace: addComponent, moveComponent, setComponentTransform,
-// removeComponent, decomposeComponents.
+// deleteComponent, decomposeComponents.
 //
 // A component places another glyph (its base) in this one by reference, with a
 // UFO transform [xScale, xyScale, yxScale, yScale, xOffset, yOffset]. Editing

@@ -299,7 +299,7 @@
     },
     {
       "id": "openPathAtNode",
-      "prefLabel": "open path",
+      "prefLabel": "open at node",
       "definition": "Open a closed path at a node, or split an open path in two there (Shift-Delete).",
       "namespace": "path",
       "effects": {

@@ -186,8 +186,9 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
     }
     const editors = list.filter((k) => k.tools.includes('edit'));
     if (b.name === 'edit' && editors.every((k) => k.ops.length) && Array.isArray(b.input?.steps)) {
-      const ops = new Set(editors.flatMap((k) => k.ops));
-      const bad = [...new Set(b.input.steps.map((st) => st?.op).filter((op) => !ops.has(op)))];
+      // Compare current names: a skill may still list an op by its old name (retract for deleteHandles).
+      const ops = new Set(editors.flatMap((k) => k.ops).map((op) => registry.canonical(op)));
+      const bad = [...new Set(b.input.steps.map((st) => st?.op).filter((op) => !ops.has(registry.canonical(op))))];
       if (bad.length) return `edit: ${bad.join(', ')} is not allowed while the skill ${names} is active. edit may use only: ${[...ops].join(', ')}.`;
     }
     return null;
