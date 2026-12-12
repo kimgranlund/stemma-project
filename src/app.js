@@ -241,6 +241,7 @@ function drawFrame() {
     marquee: tool.ui.marquee,
     overlay: activeTool === 'pen' ? pen.overlay() : activeTool === 'measure' ? measure.overlay() : boundsOverlay(layer, s.selection),
     cuts: s.cutMode ? { targets: treatmentTargets(layer), pick: s.cutPick } : null,
+    zones: s.showZones ? masterById(session.font, s.master) : null,
   });
   placePin();
   frames.push({ ms: frameMs, writes: stage.writes ?? 0 });

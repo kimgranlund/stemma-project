@@ -472,3 +472,14 @@ test('fill: the compound fill keeps one element under the strokes across live an
   assert.equal(fill.attrs.d, compoundFillD(moved.paths));
   assert.equal(drawOutline(KL, KO, moved, null, pathToD), 0);
 });
+
+test('zones overlay (#78): bands for each zone with a line, and marks only for nodes inside (dot) or outside (ring) a zone', async () => {
+  const { zoneList, zoneMarks } = await import('../src/canvas/render.js');
+  const master = { metrics: { capHeight: 700, xHeight: 500 }, zones: { capHeight: 16, baseline: -16, ascender: 12, bogus: 9 } };
+  // ascender has no line in this master, and bogus is not a metric: neither draws.
+  assert.deepEqual(zoneList(master), [{ metric: 'capHeight', line: 700, zone: 16 }, { metric: 'baseline', line: 0, zone: -16 }]);
+  const layer = makeLayer('H', 'm1', 600, [{ closed: true, points: [[10, 700], [20, 716], [30, 717], [40, -16], [50, -17], [60, 300]] }]);
+  const marks = zoneMarks(layer, master).map((h) => [h.x, h.y, h.place, h.metric]);
+  assert.deepEqual(marks, [[20, 716, 'inside', 'capHeight'], [30, 717, 'outside', 'capHeight'], [40, -16, 'inside', 'baseline'], [50, -17, 'outside', 'baseline']]);
+  assert.deepEqual(zoneMarks(layer, { metrics: master.metrics }), [], 'a master with no zones marks nothing');
+});

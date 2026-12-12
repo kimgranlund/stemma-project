@@ -126,7 +126,7 @@ export function checkGlyph(glyph) {
 }
 
 /** The vertical metrics a master can give an overshoot zone (src/ops/master.js setMaster), top down. */
-const ZONE_METRICS = ['ascender', 'capHeight', 'xHeight', 'baseline', 'descender'];
+export const ZONE_METRICS = ['ascender', 'capHeight', 'xHeight', 'baseline', 'descender'];
 
 /**
  * Where each node of a layer sits against its master's overshoot zones (issue #78): `on` the

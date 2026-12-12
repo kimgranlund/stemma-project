@@ -1,6 +1,7 @@
 // The Zones pane: for the glyph in view, in each master, the nodes that sit on a metric line,
 // inside its overshoot zone, or just outside it (issue #78). Clicking a node shows that master
-// and selects the node. Read-only: the zones themselves are set with setMaster (zones), and the
+// and selects the node; "Show on the canvas" draws the zones of the master in view as bands, a
+// dot on each node inside one and a ring on each just outside. Read-only: the zones themselves are set with setMaster (zones), and the
 // agent sees the misses through check (code outsideZone). The model is pure in zonesModel.js.
 
 import { createMemo } from '../../vendor/solid/solid-js/solid.js';
@@ -24,6 +25,8 @@ function Pane({ session, ui }) {
   };
   const sections = createMemo(() => zonesModel(ui.font(), ui.glyph(), ui.master()));
     return tpl`
+      <p class="small"><label><input type="checkbox" data-zones-show checked=${ui.showZones}
+        onChange=${(e) => session.canvas.setShowZones(e.currentTarget.checked)} /> Show on the canvas</label></p>
       <For each=${sections}>${(sec) => {
         const m = typeof sec === 'function' ? sec() : sec;
         return tpl`<section data-zones-master=${m.master}>

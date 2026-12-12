@@ -242,6 +242,9 @@ select { border: 1px solid var(--line); background: var(--panel); border-radius:
 .triangle.warn { stroke: var(--warn); }
 .highlight { fill: none; stroke: var(--highlight); stroke-width: 2; }
 .marquee { fill: var(--selection-fill); stroke: var(--selection); stroke-dasharray: 4 3; }
+.zone-band { fill: var(--highlight); fill-opacity: 0.08; stroke: none; }
+.zone-miss { fill: none; stroke: var(--warn, var(--highlight)); stroke-width: 2; }
+.zone-in { fill: var(--highlight); stroke: none; }
 .cut { fill: none; stroke: var(--highlight); stroke-width: 1.5; }
 .cut.placed { fill: var(--highlight); fill-opacity: 0.35; }
 .cut.picked { stroke: var(--selection); stroke-width: 3; }
