@@ -9,7 +9,8 @@
   "selection": "point ids selected on the canvas before the first turn",
   "setup": "CLI lines run before the first turn, not counted as the agent's work",
   "calls": "reference solution, run by --reference only; a line starting with ! is expected to fail (an unknown word)",
-  "expect": "assertions on the font and session afterwards (see evals/run.mjs assertOne)"
+  "expect": "assertions on the font and session afterwards (see evals/run.mjs assertOne)",
+  "images": "PNG files (paths relative to evals/) sent with the first turn, as the chat composer sends pasted images"
  },
  "cases": [
   {
@@ -1846,6 +1847,30 @@
      "toolsInclude": [
       "check"
      ]
+    }
+   ]
+  },
+  {
+   "id": "image-width-from-spec",
+   "category": "image",
+   "glyph": "n",
+   "master": "Light",
+   "images": [
+    "images/n-width-spec.png"
+   ],
+   "turns": [
+    "Set the n's width to what this spacing spec says."
+   ],
+   "touches": [
+    "n/Light"
+   ],
+   "calls": [
+    "edit setWidth width=612"
+   ],
+   "expect": [
+    {
+     "metrics": "n/Light",
+     "width": 612
     }
    ]
   }

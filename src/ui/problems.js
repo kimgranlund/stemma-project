@@ -6,12 +6,17 @@
 
 import { buildReport, issueText, issueUrl, exportFileName, noticeText, GROUPS } from '../diag/report.js';
 import { escapeHtml } from '../core/html.js';
+import { prepareImage, toBase64 } from '../agent/images.js';
+import { imageFiles } from './chatImages.js';
 
 const NOTICE_MS = 6000;
 
 /**
  * diagnostics: the buffer. layout: from mountLayout (selectTab, state). inputs(): what a report needs that the
- * page knows ({ turns, script, log, env, context, app }). download(bytes, name), status(msg).
+ * page knows ({ turns, script, log, env, context, app, chatImages }); chatImages() lists the images the chat
+ * sent (src/agent/images.js attachments). download(bytes, name), status(msg).
+ * @param {{ diagnostics: ReturnType<typeof import('../diag/capture.js').createDiagnostics>, layout: any, inputs: () => any,
+ *   download: (bytes: Uint8Array, name: string) => void, status?: (msg: string) => void, root?: Document, isDragging?: () => boolean }} opts
  */
 export function mountProblems({ diagnostics, layout, inputs, download, status = () => {}, root = document, isDragging = () => false }) {
   const $ = (sel) => root.querySelector(sel);
@@ -115,19 +120,68 @@ export function mountProblems({ diagnostics, layout, inputs, download, status = 
 
   // ---------------------------------------------------------------- report form
   function included() { return Object.fromEntries(GROUPS.map((g) => [g, form.elements[`inc-${g}`].checked])); }
+  // Screenshots pasted or dropped into the form, for this report only.
+  let shots = [];
+  const asImage = (att, source) => ({ ref: att.ref, type: att.mediaType, width: att.width, height: att.height, source, data: toBase64(att.bytes) });
+  function reportImages(kind, chatImages) {
+    // Export all is the whole session, so it carries the chat's images; a report carries them when ticked.
+    const fromChat = kind === 'export' || form.elements['inc-images'].checked ? chatImages.map((a) => asImage(a, 'chat')) : [];
+    return kind === 'export' ? fromChat : [...fromChat, ...shots.map((a) => asImage(a, 'report'))];
+  }
   function currentReport(kind = 'report') {
-    const i = inputs();
+    const { chatImages = () => [], ...i } = inputs();
     return buildReport({ ...i, entries: kind === 'export' ? diagnostics.all() : diagnostics.view(), include: kind === 'export' ? {} : included(),
       only: kind === 'export' ? null : only, title: kind === 'export' ? 'Diagnostics export: the whole session' : form.elements.title.value.trim(),
       expected: kind === 'export' ? '' : form.elements.expected.value.trim(), kind,
-      outlines: form.elements['inc-outlines'].checked });
+      outlines: form.elements['inc-outlines'].checked, images: reportImages(kind, chatImages()) });
   }
+  const shotRow = dialog.querySelector('[data-report-shots]');
+  function renderShots() {
+    shotRow.replaceChildren(...shots.map((att) => {
+      const chip = document.createElement('span');
+      chip.className = 'context-chip image-chip';
+      chip.innerHTML = `<span class="context-label">${escapeHtml(`${att.name || 'Screenshot'} · ${att.width}×${att.height}`)}</span><button type="button" class="context-remove" aria-label="Remove this screenshot">×</button>`;
+      chip.querySelector('button').addEventListener('click', () => { shots = shots.filter((a) => a !== att); renderShots(); renderPreview(); });
+      return chip;
+    }));
+    shotRow.hidden = !shots.length;
+  }
+  async function addShots(files) {
+    for (const f of files) {
+      try {
+        const att = await prepareImage(f);
+        if (!shots.some((a) => a.hash === att.hash)) shots = [...shots, att];
+      } catch (err) { status(String(err?.message ?? err)); }
+    }
+    renderShots();
+    renderPreview();
+  }
+  form.addEventListener('paste', (e) => {
+    const files = imageFiles(e.clipboardData);
+    if (!files.length || e.clipboardData?.getData('text/plain')) return;
+    e.preventDefault();
+    addShots(files);
+  });
+  form.addEventListener('dragover', (e) => { if ([...(e.dataTransfer?.types ?? [])].includes('Files')) e.preventDefault(); });
+  form.addEventListener('drop', (e) => {
+    const files = imageFiles(e.dataTransfer);
+    if (!files.length) return;
+    e.preventDefault();
+    addShots(files);
+  });
+  const shotChooser = Object.assign(document.createElement('input'), { type: 'file', accept: 'image/png,image/jpeg,image/gif,image/webp', multiple: true, hidden: true });
+  shotRow.after(shotChooser);
+  shotChooser.addEventListener('change', () => { addShots([...(shotChooser.files ?? [])]); shotChooser.value = ''; });
+  /** The preview shows each image's size, not its base64: the bytes are in what is copied. */
+  const shortData = (k, v) => (k === 'data' && typeof v === 'string' && v.length > 80 ? `[${Math.round(v.length * 3 / 4).toLocaleString('en')} bytes of base64, in the copied JSON]` : v);
   let previewTimer = 0;
   function renderPreview() {
     clearTimeout(previewTimer);
     previewTimer = setTimeout(() => {
       const r = currentReport();
-      preview.textContent = view === 'issue' ? issueText(r) : JSON.stringify(r, null, 2);
+      preview.textContent = view === 'issue' ? issueText(r) : JSON.stringify(r, shortData, 2);
+      const sent = inputs().chatImages?.().length ?? 0;
+      dialog.querySelector('[data-images-count]').textContent = `(${sent})`;
       issueLink.dataset.url = issueUrl(r);
       const n = r.errors?.length ?? 0;
       dialog.querySelector('[data-errors-count]').textContent = only ? `${n} picked` : `${n}`;
@@ -138,6 +192,8 @@ export function mountProblems({ diagnostics, layout, inputs, download, status = 
     opener = from ?? root.activeElement;
     const entries = ids ? diagnostics.all().filter((e) => ids.includes(e.id)) : diagnostics.view();
     form.elements.title.value = buildReport({ entries, include: { chat: false, ops: false, env: false } }).title;
+    shots = [];
+    renderShots();
     dialog.querySelector('[data-only-note]').hidden = !ids;
     dialog.showModal();
     renderPreview();
@@ -163,6 +219,7 @@ export function mountProblems({ diagnostics, layout, inputs, download, status = 
     if (!b) return;
     const act = b.dataset.act;
     if (act === 'close') dialog.close();
+    else if (act === 'pick-shot') shotChooser.click();
     else if (act === 'copy-json') copy(JSON.stringify(currentReport(), null, 2), b);
     else if (act === 'copy-issue') copy(issueText(currentReport()), b);
     else if (act === 'issue') {

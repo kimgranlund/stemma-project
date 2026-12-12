@@ -17,11 +17,14 @@ import { createStoreClient, readDirectoryHandle, readFileList } from '../store/c
 import { createFileService } from '../store/files.js';
 import { escapeHtml } from '../core/html.js';
 
-/** extraItems: [{ label, act, run }] added at the foot of the menu (the Problems commands); run is called on click. */
-export function mountFileControls({ session, el, storageScope = null, onStatus = () => {}, onOpened = () => {}, extraItems = [] }) {
+/**
+ * extraItems: [{ label, act, run }] added at the foot of the menu (the Problems commands); run is called on click.
+ * attachments: files the chat holds for the project (createFileService's attachments; the chat's images).
+ */
+export function mountFileControls({ session, el, storageScope = null, onStatus = () => {}, onOpened = () => {}, extraItems = [], attachments = null }) {
   const store = createStoreClient({ scope: storageScope });
   const canLink = typeof window.showDirectoryPicker === 'function';
-  const files = createFileService({ store, session, download });
+  const files = createFileService({ store, session, download, attachments });
 
   el.innerHTML = `
     <details class="menu app-menu" data-menu="app">

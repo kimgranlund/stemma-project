@@ -1,0 +1,212 @@
+// Images in the chat: a picture pasted, dropped or picked in the composer goes
+// with the next message as a Messages API image block (docs/design/chat-images.md).
+// The page shrinks and re-encodes each one before it is sent, names it by the
+// SHA-256 of the bytes it sends, and keeps those bytes so a save writes them to
+// attachments/<hash>.<ext> in the .stemma project folder.
+//
+//   const att = await prepareImage(file);          // page only: decode, fit, encode
+//   const draft = createImageDraft();              // the composer's pending images
+//   draft.add(att); chat.send(text, { images: draft.take() });
+//
+// Everything but prepareImage is pure and runs in Node tests.
+//
+// Limits follow the Claude API vision guide (platform.claude.com/docs/en/build-with-claude/vision,
+// checked 12 December 2026): JPEG, PNG, GIF and WebP; 10 MB per image base64-encoded; 8000×8000 px;
+// more than 20 images in one request gets a stricter per-image size limit; Claude 4.7 and later
+// models (every model in gateway/config.json) read up to 2,576 px on the long edge and 4,784
+// visual tokens, and an image costs ⌈width / 28⌉ × ⌈height / 28⌉ visual tokens.
+
+/**
+ * An image ready to send: the bytes the page sends, named by their SHA-256.
+ * @typedef {{ readonly hash: string, readonly ref: string, readonly mediaType: string, readonly bytes: Uint8Array,
+ *   readonly width: number, readonly height: number, readonly name: string, readonly tokens: number,
+ *   readonly from?: { width: number, height: number, bytes: number } }} Attachment
+ */
+
+/** The media types the API reads. */
+export const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
+
+export const IMAGE_LIMITS = {
+  // Long edge after shrinking. 1,568 px is the standard tier's own limit, so no model resizes it
+  // again, and it holds an image to at most 3,136 visual tokens (about 1.3 US cents on Opus 5.5).
+  longEdge: 1568,
+  // Bytes the page sends for one image, before base64. 3 MB is 4 MB encoded, well under the API's 10 MB.
+  maxBytes: 3 * 1024 * 1024,
+  // What the page will read at all: a bigger file is refused before it is decoded.
+  maxInputBytes: 40 * 1024 * 1024,
+  // Per message, and per chat: the whole conversation is sent on every call, and above 20 images
+  // the API applies a stricter per-image limit, so a chat stops at 20.
+  perMessage: 4,
+  perChat: 20,
+  // JPEG quality when the page re-encodes. Heavy compression blurs letterforms (the guide warns of it).
+  jpegQuality: 0.9,
+};
+
+const EXT = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/gif': 'gif', 'image/webp': 'webp' };
+
+/** The size an image is drawn at so its long edge is at most longEdge, keeping its proportions. */
+export function fitSize(width, height, longEdge = IMAGE_LIMITS.longEdge) {
+  if (!(width > 0 && height > 0)) throw new Error(`fitSize: width and height must be positive, not ${width}×${height}`);
+  const k = Math.min(1, longEdge / Math.max(width, height));
+  return { width: Math.max(1, Math.round(width * k)), height: Math.max(1, Math.round(height * k)), scaled: k < 1 };
+}
+
+/** What one image costs the model, in visual tokens (28 × 28 px patches). */
+export const visualTokens = (width, height) => Math.ceil(width / 28) * Math.ceil(height / 28);
+
+/** Bytes as base64, with no line breaks (the API refuses them). btoa and atob are in browsers and Node 22. */
+export function toBase64(bytes) {
+  let s = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+
+/** base64 text back to bytes. */
+export function fromBase64(text) {
+  const s = atob(text);
+  const out = new Uint8Array(s.length);
+  for (let i = 0; i < s.length; i++) out[i] = s.charCodeAt(i);
+  return out;
+}
+
+/** SHA-256 of the bytes, as 64 hex digits (Web Crypto: in browsers and in Node 22). src/formats/filePaths.js has the same, out of this folder's reach. */
+async function digestHex(bytes) {
+  const digest = new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', bytes));
+  return [...digest].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+/** The media type the bytes start with, or null: the file's own claim is not trusted. */
+export function sniffType(bytes) {
+  const b = bytes;
+  if (b.length >= 8 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) return 'image/png';
+  if (b.length >= 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'image/jpeg';
+  if (b.length >= 6 && b[0] === 0x47 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x38) return 'image/gif';
+  if (b.length >= 12 && b[0] === 0x52 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x46 && b[8] === 0x57 && b[9] === 0x45 && b[10] === 0x42 && b[11] === 0x50) return 'image/webp';
+  return null;
+}
+
+/**
+ * An attachment from bytes the page has already prepared: checks the type and size and names it by hash.
+ * @param {{ bytes: Uint8Array, width: number, height: number, name?: string, from?: { width: number, height: number, bytes: number } | null }} img
+ * @returns {Promise<Attachment>}
+ */
+export async function makeAttachment({ bytes, width, height, name = '', from = null }) {
+  const mediaType = sniffType(bytes);
+  if (!mediaType) throw new Error(`${name || 'The image'} is not a JPEG, PNG, GIF or WebP file.`);
+  if (bytes.length > IMAGE_LIMITS.maxBytes) throw new Error(`${name || 'The image'} is ${mb(bytes.length)} after shrinking; the limit is ${mb(IMAGE_LIMITS.maxBytes)}. Try a smaller or simpler image.`);
+  const hash = await digestHex(bytes);
+  return Object.freeze({ hash, ref: `sha256:${hash}`, mediaType, bytes, width, height, name, tokens: visualTokens(width, height), ...(from ? { from } : {}) });
+}
+
+/** Where a save puts the attachment, relative to the project folder. */
+export const attachmentPath = (att) => `attachments/${att.hash}.${EXT[att.mediaType]}`;
+
+/** The API's image content block for an attachment. */
+export const imageBlock = (att) => ({ type: 'image', source: { type: 'base64', media_type: att.mediaType, data: toBase64(att.bytes) } });
+
+/** What the transcript, the script and a report say about an image: never its bytes. */
+export const imageInfo = (att) => ({ ref: att.ref, type: att.mediaType, width: att.width, height: att.height, bytes: att.bytes.length });
+
+/** The script's line for an image sent with a request: a comment, as an image changes no geometry. */
+export const imageLine = (att) => `# image ${att.ref} ${attachmentPath(att)} ${att.width}x${att.height}`;
+
+/** Image blocks in a conversation, counted the way the API counts them (tool results included). */
+export function countImages(messages) {
+  let n = 0;
+  const walk = (blocks) => {
+    if (!Array.isArray(blocks)) return;
+    for (const b of blocks) {
+      if (b?.type === 'image') n++;
+      else if (b?.type === 'tool_result') walk(b.content);
+    }
+  };
+  for (const m of messages ?? []) walk(m?.content);
+  return n;
+}
+
+const mb = (n) => `${(n / 1024 / 1024).toFixed(1)} MB`;
+
+/**
+ * Decode an image file, shrink it to IMAGE_LIMITS.longEdge, and encode it as PNG and as JPEG,
+ * keeping the smaller: a flat sketch or a screenshot stays PNG, a photo becomes JPEG. The
+ * original bytes are kept when they need no shrinking and are already the smallest.
+ * Page only (createImageBitmap and a canvas); tests use makeAttachment.
+ * @param {Blob & { name?: string }} file
+ * @param {{ limits?: typeof IMAGE_LIMITS }} [opts]
+ * @returns {Promise<Attachment>}
+ */
+export async function prepareImage(file, { limits = IMAGE_LIMITS } = {}) {
+  const name = file.name || 'The image';
+  if (file.size > limits.maxInputBytes) throw new Error(`${name} is ${mb(file.size)}; Stemma reads images up to ${mb(limits.maxInputBytes)}.`);
+  const original = new Uint8Array(await file.arrayBuffer());
+  if (!sniffType(original) && !/^image\//.test(file.type)) throw new Error(`${name} is not an image.`);
+  let bitmap;
+  try { bitmap = await createImageBitmap(file); } catch (err) { throw new Error(`${name} could not be read as an image (${err?.message ?? err}).`); }
+  const size = fitSize(bitmap.width, bitmap.height, limits.longEdge);
+  const canvas = new OffscreenCanvas(size.width, size.height);
+  const ctx = canvas.getContext('2d');
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(bitmap, 0, 0, size.width, size.height);
+  const png = new Uint8Array(await (await canvas.convertToBlob({ type: 'image/png' })).arrayBuffer());
+  // JPEG has no transparency: draw over white, the colour of the page a sketch was drawn on.
+  const flat = new OffscreenCanvas(size.width, size.height);
+  const fctx = flat.getContext('2d');
+  fctx.fillStyle = '#fff';
+  fctx.fillRect(0, 0, size.width, size.height);
+  fctx.drawImage(canvas, 0, 0);
+  const jpeg = new Uint8Array(await (await flat.convertToBlob({ type: 'image/jpeg', quality: limits.jpegQuality })).arrayBuffer());
+  bitmap.close?.();
+  const candidates = [png, jpeg];
+  // The original keeps its exact pixels when it needs no shrinking, unless it is a GIF (the API reads only the first frame).
+  const origType = sniffType(original);
+  if (!size.scaled && origType && origType !== 'image/gif') candidates.push(original);
+  const bytes = candidates.reduce((a, b) => (b.length < a.length ? b : a));
+  return makeAttachment({ bytes, width: size.width, height: size.height, name: file.name || '', from: { width: bitmap.width, height: bitmap.height, bytes: file.size } });
+}
+
+/**
+ * The composer's images waiting for the next message: add, remove by hash, take on send.
+ * Pure: the chip row (src/ui/chatImages.js) subscribes to draw it.
+ */
+export function createImageDraft({ perMessage = IMAGE_LIMITS.perMessage } = {}) {
+  let list = [];
+  const listeners = new Set();
+  const notify = () => { for (const fn of listeners) fn(list); };
+  return {
+    /** Add one; a repeat of an image already waiting is ignored. Throws past perMessage. */
+    add(att) {
+      if (list.some((a) => a.hash === att.hash)) return false;
+      if (list.length >= perMessage) throw new Error(`A message can carry ${perMessage} images. Send these first, or remove one.`);
+      list = [...list, att];
+      notify();
+      return true;
+    },
+    remove(hash) { const before = list.length; list = list.filter((a) => a.hash !== hash); if (list.length !== before) notify(); },
+    clear() { if (list.length) { list = []; notify(); } },
+    /** The images for the message being sent; the draft is empty after. */
+    take() { const out = list; if (out.length) { list = []; notify(); } return out; },
+    list: () => list,
+    get size() { return list.length; },
+    subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
+  };
+}
+
+/**
+ * Images the chat has sent, by hash, so a save can write each one once to attachments/.
+ * pending() lists those not yet written; saved(paths) marks them written.
+ */
+export function createImageShelf() {
+  const byHash = new Map();
+  const written = new Set();
+  return {
+    keep(att) { byHash.set(att.hash, att); },
+    get: (hash) => byHash.get(String(hash).replace(/^sha256:/, '')) ?? null,
+    all: () => [...byHash.values()],
+    pending() {
+      const out = {};
+      for (const att of byHash.values()) { const p = attachmentPath(att); if (!written.has(p)) out[p] = att.bytes; }
+      return out;
+    },
+    saved(paths) { for (const p of paths) written.add(p); },
+  };
+}

@@ -45,7 +45,12 @@ function fontNames(font, { only, masters }) {
   return selectTargets([...own, ...derivedTargets(font, own).targets], { only, masters }).map((t) => t.styleName);
 }
 
-export function createFileService({ store, session, download = () => {}, now = () => Date.now(), newSessionId = () => globalThis.crypto.randomUUID().slice(0, 8) }) {
+/**
+ * attachments: files the chat holds for the project, written by each save until they are on disk:
+ * pending() maps a path in the project folder (attachments/<sha256>.<ext>) to its bytes, and
+ * saved(paths) is told which were written. The chat's images use it (src/agent/images.js, createImageShelf).
+ */
+export function createFileService({ store, session, download = () => {}, now = () => Date.now(), newSessionId = () => globalThis.crypto.randomUUID().slice(0, 8), attachments = null }) {
   const savedEntries = new WeakSet(); // undo entries already written to history
   let sessionId = null;
   let savedRev = null;
@@ -88,9 +93,12 @@ export function createFileService({ store, session, download = () => {}, now = (
     sessionId ??= newSessionId();
     const extra = { extraFiles: { ...extraFiles }, removeFiles: [...removeFiles] };
     for (const fn of hooks.beforeSave) await fn(extra);
+    const attached = attachments?.pending() ?? {};
+    Object.assign(extra.extraFiles, attached);
     const words = session.words;
     const r = await store.save({ font: session.font, history: pending.map((p) => p.line), sessionId, now: now(), ...extra, ...(words ? { unknownWords: words.toJSON(), unknownWordsBase: words.base() } : {}) });
     words?.markSaved(r.unknownWords);
+    attachments?.saved(Object.keys(attached));
     for (const p of pending) savedEntries.add(p.entry);
     session.setProject({ ...(session.font.project ?? {}), dir: r.root, manifest: r.manifest });
     savedRev = rev;

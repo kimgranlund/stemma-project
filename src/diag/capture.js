@@ -17,7 +17,7 @@ export function createDiagnostics({ max = DEFAULTS.max, mergeMs = DEFAULTS.merge
   const byKey = new Map(); // merge key -> newest entry with that key
   let nextId = 1, unseen = 0, clearedAt = -Infinity, notifyQueued = false;
   const listeners = new Set();
-  const turns = []; // the chat, as the person saw it: { at, user, calls: [{ cli, ok, error }], reply, error }
+  const turns = []; // the chat, as the person saw it: { at, user, images?, calls: [{ cli, ok, error }], reply, error }
 
   function notify(change) {
     if (notifyQueued) return;
@@ -58,8 +58,9 @@ export function createDiagnostics({ max = DEFAULTS.max, mergeMs = DEFAULTS.merge
 
   // ------------------------------------------------------------ the chat as seen
   const chat = {
-    user(text) {
-      turns.push({ at: now(), user: redactText(String(text)), calls: [] });
+    /** images: what src/agent/images.js imageInfo says of each image sent with the message ({ ref, type, width, height, bytes }). */
+    user(text, images = []) {
+      turns.push({ at: now(), user: redactText(String(text)), calls: [], ...(images.length ? { images: images.map(({ ref, type, width, height, bytes }) => ({ ref, type, width, height, bytes })) } : {}) });
       if (turns.length > maxTurns) turns.shift();
     },
     tool({ cli, name, isError, result }) {

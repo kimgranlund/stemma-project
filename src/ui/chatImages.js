@@ -1,0 +1,120 @@
+// Images in the chat composer (docs/design/chat-images.md): paste an image into
+// the message box, drop one on the composer, or pick one with the Image button.
+// Each waits as a thumbnail chip, like the selection chip, with a remove button,
+// and goes with the next message. A Solid component over the draft from
+// src/agent/images.js; the chat panel takes the draft's images when it sends.
+
+import { render } from '../vendor/solid/web/web.js';
+import { For, createSignal, createRoot } from '../vendor/solid/solid-js/solid.js';
+import { tpl } from './panels/solid.js';
+import { prepareImage, IMAGE_LIMITS } from '../agent/images.js';
+
+/** Image files in a paste or a drop, in order; text and other files are left to the browser. */
+export function imageFiles(dataTransfer) {
+  if (!dataTransfer) return [];
+  const files = [...(dataTransfer.files ?? [])];
+  const fromItems = [...(dataTransfer.items ?? [])].filter((i) => i.kind === 'file').map((i) => i.getAsFile()).filter(Boolean);
+  return (files.length ? files : fromItems).filter((f) => /^image\//.test(f.type));
+}
+
+/** The chip's words: the file's name, or what it is, and the size it will be sent at. */
+export function chipLabel(att) {
+  const what = att.name || (att.mediaType === 'image/png' ? 'Pasted image' : 'Image');
+  return `${what} · ${att.width}×${att.height}`;
+}
+
+/** The chip's tooltip: what is sent and what it costs. */
+export function chipTitle(att) {
+  const kb = Math.max(1, Math.round(att.bytes.length / 1024));
+  const was = att.from && (att.from.width !== att.width || att.from.height !== att.height) ? `, shrunk from ${att.from.width}×${att.from.height}` : '';
+  return `Sent with your next message as ${att.mediaType.slice(6).toUpperCase()}, ${kb} KB${was}; about ${att.tokens.toLocaleString('en')} tokens`;
+}
+
+/**
+ * Mount the chip row into row, and listen for pastes on input and drops on the composer form.
+ * pick: the Image button, which opens a file picker. onError(message): a file that could not be added.
+ * @param {{ draft: ReturnType<typeof import('../agent/images.js').createImageDraft>, row: HTMLElement, input: HTMLTextAreaElement,
+ *   form: HTMLFormElement, pick?: HTMLButtonElement | null, onError?: (message: string) => void, prepare?: typeof prepareImage }} opts
+ * @returns {{ dispose: () => void, addFiles: (files: File[]) => Promise<void> }}
+ */
+export function mountChatImages({ draft, row, input, form, pick = null, onError = () => {}, prepare = prepareImage }) {
+  return createRoot((disposeRoot) => {
+    const ac = new AbortController();
+    const on = { signal: ac.signal };
+    const [items, setItems] = createSignal(draft.list());
+    const [busy, setBusy] = createSignal(0);
+    const urls = new Map(); // hash -> object URL of the thumbnail
+    const url = (att) => {
+      if (!urls.has(att.hash)) urls.set(att.hash, URL.createObjectURL(new Blob([att.bytes], { type: att.mediaType })));
+      return urls.get(att.hash);
+    };
+    const stopDraft = draft.subscribe((list) => {
+      setItems(list);
+      // A thumbnail no longer waiting lets its URL go.
+      for (const [hash, u] of urls) if (!list.some((a) => a.hash === hash)) { URL.revokeObjectURL(u); urls.delete(hash); }
+      row.hidden = !list.length && !busy();
+    });
+
+    async function addFiles(files) {
+      if (!files.length) return;
+      const room = IMAGE_LIMITS.perMessage - draft.size;
+      if (files.length > room) onError(`A message can carry ${IMAGE_LIMITS.perMessage} images; ${room ? `the first ${room} were added` : 'remove one first'}.`);
+      setBusy((n) => n + 1);
+      row.hidden = false;
+      try {
+        for (const f of files.slice(0, Math.max(0, room))) {
+          try { draft.add(await prepare(f)); } catch (err) { onError(String(err?.message ?? err)); }
+        }
+      } finally {
+        setBusy((n) => n - 1);
+        row.hidden = !draft.size && !busy();
+      }
+    }
+
+    input.addEventListener('paste', (e) => {
+      const files = imageFiles(e.clipboardData);
+      // A paste of text (even with an image beside it, as some apps offer) stays text.
+      if (!files.length || e.clipboardData?.getData('text/plain')) return;
+      e.preventDefault();
+      addFiles(files);
+    }, on);
+    form.addEventListener('dragover', (e) => {
+      if (![...(e.dataTransfer?.types ?? [])].includes('Files')) return;
+      e.preventDefault();
+      form.classList.add('drop-target');
+    }, on);
+    form.addEventListener('dragleave', (e) => { if (!form.contains(/** @type {Node} */ (e.relatedTarget))) form.classList.remove('drop-target'); }, on);
+    form.addEventListener('drop', (e) => {
+      form.classList.remove('drop-target');
+      const files = imageFiles(e.dataTransfer);
+      if (!files.length) return;
+      e.preventDefault();
+      addFiles(files);
+    }, on);
+    if (pick) {
+      const chooser = Object.assign(document.createElement('input'), { type: 'file', accept: 'image/png,image/jpeg,image/gif,image/webp', multiple: true, hidden: true });
+      pick.after(chooser);
+      pick.addEventListener('click', () => chooser.click(), on);
+      chooser.addEventListener('change', () => { addFiles([...(chooser.files ?? [])]); chooser.value = ''; }, on);
+    }
+
+    row.textContent = '';
+    row.hidden = !draft.size;
+    const stopRender = render(() => tpl`<${For} each=${items}>${(att) => tpl`
+      <span class="context-chip image-chip" title=${chipTitle(att)}>
+        <img class="image-thumb" src=${url(att)} alt="" />
+        <span class="context-label">${chipLabel(att)}</span>
+        <button type="button" class="context-remove" aria-label=${`Remove ${chipLabel(att)} from the message`} title="Leave this image out of the message"
+          onClick=${() => { draft.remove(att.hash); input.focus(); }}>×</button>
+      </span>`}</${For}>${() => (busy() ? tpl`<span class="muted small image-busy">Preparing image…</span>` : null)}`, row);
+
+    return {
+      addFiles,
+      dispose() {
+        ac.abort(); stopDraft(); stopRender();
+        for (const u of urls.values()) URL.revokeObjectURL(u);
+        disposeRoot();
+      },
+    };
+  });
+}

@@ -8,6 +8,7 @@ import { createChatSettings, mountPickers, modelLabel, effortLabel } from './cha
 import { runCommand } from './cli.js';
 import { isCommand } from '../tools/commands.js';
 import { renderInto } from './markdown.js';
+import { imageInfo } from './images.js';
 
 // Tool lines longer than this show their start only, until clicked.
 export const TOOL_LINE_CHARS = 140;
@@ -20,7 +21,11 @@ export const TOOL_LINE_CHARS = 140;
  */
 /** onSubmit(text): the person sent a message or a command (the decision cards shrink to links then). */
 /** diagnostics: the problems buffer (src/diag/capture.js); failed calls, chat errors and an unreachable gateway go there. */
-export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl = globalThis.fetch, transport, status, storage, onSubmit = () => {}, diagnostics = null }) {
+/**
+ * images: { draft, shelf } from src/agent/images.js. The draft's images go with the next message
+ * (src/ui/chatImages.js fills it), and each one sent is kept on the shelf so a save writes it.
+ */
+export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl = globalThis.fetch, transport, status, storage, onSubmit = () => {}, diagnostics = null, images = null }) {
   const log = root.querySelector('[data-chat-log]');
   const form = root.querySelector('form');
   const input = root.querySelector('textarea');
@@ -88,18 +93,39 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
     },
   });
 
+  /** The images sent with a message, as thumbnails under it in the log. */
+  function imageLine(list) {
+    const el = document.createElement('div');
+    el.className = 'msg attached images';
+    for (const att of list) {
+      const img = document.createElement('img');
+      img.className = 'image-thumb';
+      img.alt = att.name || 'Image';
+      img.title = `${att.name ? `${att.name}, ` : ''}${att.width}×${att.height}, ${att.ref.slice(0, 19)}…`;
+      img.src = URL.createObjectURL(new Blob([att.bytes], { type: att.mediaType }));
+      el.append(img);
+    }
+    log.append(el);
+    log.scrollTop = log.scrollHeight;
+  }
+
   async function submit() {
     const text = input.value.trim();
-    if (!text || chat.busy) return;
-    input.value = '';
-    onSubmit(text);
-    line('user', text);
-    diagnostics?.chat.user(text);
+    if ((!text && !images?.draft.size) || chat.busy) return;
     // A message tagged /$q1 (or /q1) is about that question: its thread goes with it as context.
     const tag = text.match(/^\/\$?(q\d+)\b\s*/i);
     const thread = tag ? session.questionContext?.(`$${tag[1].toLowerCase()}`) ?? null : null;
     const word = thread ? null : text.match(/^\/([A-Za-z][\w-]*)/)?.[1]?.toLowerCase();
-    if (!thread && (text.startsWith('>') || (text.startsWith('/') && (!word || isCommand(word))))) {
+    const command = !thread && (text.startsWith('>') || (text.startsWith('/') && (!word || isCommand(word))));
+    // Commands run on their own; waiting images stay for the next message to the agent.
+    const sent = command ? [] : images?.draft.take() ?? [];
+    if (!text && !sent.length) return;
+    input.value = '';
+    onSubmit(text);
+    if (text) line('user', text);
+    if (sent.length) imageLine(sent);
+    diagnostics?.chat.user(text, sent.map(imageInfo));
+    if (command) {
       const cli = text.replace(/^[/>]\s*/, '');
       try {
         const r = await runCommand(session, text);
@@ -119,8 +145,15 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
     if (attached) line('attached', `with ${attached.label}`);
     if (thread) line('attached', `about ${thread.label}`);
     const context = [thread?.note, attached?.note].filter(Boolean).join('\n') || null;
-    try { await chat.send(text, { context }); }
-    catch (err) { line('error', err.message); }
+    try {
+      await chat.send(text, { context, images: sent });
+      // send() throws only when it refuses before anything is sent; past that, the images went to the model.
+      for (const att of sent) images?.shelf.keep(att);
+    } catch (err) {
+      line('error', err.message);
+      // Refused before it was sent (too many images in this chat): the images wait again.
+      for (const att of sent) { try { images?.draft.add(att); } catch { /* the draft is full again; the person sees the error above */ } }
+    }
     finally { root.classList.remove('busy'); reply = null; }
   }
 

@@ -16,6 +16,14 @@ const entry = {
     stack: { type: 'array', items: str }, detail: str,
   },
 };
+const imageInfo = {
+  type: 'object', required: ['ref', 'type', 'width', 'height', 'bytes'], additionalProperties: false,
+  properties: { ref: str, type: { enum: ['image/jpeg', 'image/png', 'image/gif', 'image/webp'] }, width: { type: 'integer', minimum: 1 }, height: { type: 'integer', minimum: 1 }, bytes: { type: 'integer', minimum: 1 } },
+};
+const image = {
+  type: 'object', required: ['ref', 'type', 'width', 'height', 'data'], additionalProperties: false,
+  properties: { ref: str, type: { enum: ['image/jpeg', 'image/png', 'image/gif', 'image/webp'] }, width: { type: 'integer', minimum: 1 }, height: { type: 'integer', minimum: 1 }, source: { enum: ['chat', 'report'] }, data: str },
+};
 const call = {
   type: 'object', required: ['cli', 'ok'], additionalProperties: false,
   properties: { cli: str, ok: { type: 'boolean' }, error: str },
@@ -36,11 +44,12 @@ export const reportSchema = {
     context: { type: 'object', properties: { project: str, scene: str, glyph: str, master: str } },
     chat: {
       type: 'object', required: ['turns'], additionalProperties: false,
-      properties: { turns: { type: 'array', items: { type: 'object', required: ['at', 'user', 'calls'], additionalProperties: false, properties: { at: str, user: str, calls: { type: 'array', items: call }, reply: str, error: str } } } },
+      properties: { turns: { type: 'array', items: { type: 'object', required: ['at', 'user', 'calls'], additionalProperties: false, properties: { at: str, user: str, images: { type: 'array', items: imageInfo }, calls: { type: 'array', items: call }, reply: str, error: str } } } },
     },
     script: str,
     ops: { type: 'array', items: str },
     errors: { type: 'array', items: entry },
+    images: { type: 'array', items: image },
     redacted: { type: 'array', items: str, minItems: 1 },
   },
 };

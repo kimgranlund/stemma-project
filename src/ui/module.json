@@ -17,6 +17,7 @@
   ],
   "dom": true,
   "public": [
+    "chatImages.js",
     "cmdk.js",
     "decisionCards.js",
     "fileMenu.js",

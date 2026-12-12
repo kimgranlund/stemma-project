@@ -109,8 +109,10 @@
           <div class="open-chips" data-open-chips></div>
           <form class="composer">
             <div class="composer-context" data-chat-context role="status" aria-live="polite" hidden></div>
+            <div class="composer-context" data-chat-images aria-label="Images sent with your next message" hidden></div>
             <textarea rows="2" spellcheck="true" aria-label="Message the agent" placeholder="Ask the agent; /name runs a skill or a command"></textarea>
             <div class="composer-row">
+              <button type="button" data-chat-image title="Add an image to the message (or paste or drop one)">Image…</button>
               <span class="spacer"></span>
               <span class="pickers" data-chat-pickers hidden>
                 <select data-chat-model aria-label="Model"></select>
@@ -167,7 +169,12 @@
             <label><input type="checkbox" name="inc-errors" checked> Errors and traces <span class="muted" data-errors-count></span></label>
             <label><input type="checkbox" name="inc-env" checked> Environment</label>
             <label><input type="checkbox" name="inc-outlines"> Include outlines (for exact replay) <span class="muted">in the JSON and Export all, never in the GitHub issue</span></label>
+            <label><input type="checkbox" name="inc-images"> Include the chat's images <span class="muted" data-images-count></span> <span class="muted">in the JSON only</span></label>
           </fieldset>
+          <div class="report-shots">
+            <span class="muted small">Screenshots: paste or drop them here, into either field, or <button type="button" class="link-btn" data-act="pick-shot">pick a file</button>. They go in the JSON only.</span>
+            <div class="composer-context" data-report-shots hidden></div>
+          </div>
           <p class="muted small" data-only-note hidden>Only the problem you picked is included.</p>
           <p class="muted small">The API key and file paths on your disk are never included. Outline points become counts unless you include outlines.</p>
         </div>

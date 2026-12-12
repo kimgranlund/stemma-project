@@ -12,4 +12,10 @@ Eval cases. `geometric.json` holds requests with reference calls and assertions 
 | `geometric.json` | Geometric eval set for the Stemma prototype. |
 | `run.mjs` | Geometric eval runner. |
 
+### `images/`
+
+| File | What it is |
+|---|---|
+| `n-width-spec.png` |  |
+
 <!-- end of generated part -->

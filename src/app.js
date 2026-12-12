@@ -6,6 +6,8 @@ import { createSampleFont } from './data/sampleFont.js';
 import { createSession } from './agent/session.js';
 import { runCommand } from './agent/cli.js';
 import { mountChat } from './agent/chatPanel.js';
+import { createImageDraft, createImageShelf } from './agent/images.js';
+import { mountChatImages } from './ui/chatImages.js';
 import { createWorkerPool } from './workers/pool.js';
 import { createView } from './canvas/view.js';
 import { createStage, renderFrame, movedIds } from './canvas/render.js';
@@ -453,8 +455,10 @@ mountProposals({
   badge: (n) => layout?.badge('decisions', n),
 });
 
+// Images in the chat: the composer's draft, and the shelf of those sent, which each save writes to attachments/.
+const chatImages = { draft: createImageDraft(), shelf: createImageShelf() };
 const files = mountFileControls({
-  session, el: $('file-controls'), storageScope: preview?.scope ?? null,
+  session, el: $('file-controls'), storageScope: preview?.scope ?? null, attachments: chatImages.shelf,
   // Resolved on click: the Problems UI is mounted after the menu.
   extraItems: [
     { label: 'Report a problem…', act: 'report-problem', run: () => problems?.openForm({ from: document.querySelector('[data-menu="app"] summary') }) },
@@ -469,7 +473,12 @@ requestAnimationFrame(fit);
 
 // Expose the agent surface for the console and for tests: stemma.tools.find(...), stemma.run('find ...').
 const chatOptions = await previewChat();
-const chat = mountChat({ session, root: $('chat'), onSubmit: () => decisions.userSent(), diagnostics, ...chatOptions });
+const chat = mountChat({ session, root: $('chat'), onSubmit: () => decisions.userSent(), diagnostics, images: chatImages, ...chatOptions });
+mountChatImages({
+  draft: chatImages.draft, row: $('chat').querySelector('[data-chat-images]'), input: $('chat').querySelector('textarea'),
+  form: $('chat').querySelector('form'), pick: $('chat').querySelector('[data-chat-image]'),
+  onError(msg) { statusMsg = msg; updateStatus(); },
+});
 problems = mountProblems({
   diagnostics, layout,
   download: files.download,
@@ -522,6 +531,7 @@ function reportInputs(chatMode) {
   const dark = document.documentElement.dataset.theme ? document.documentElement.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
   return {
     turns: diagnostics.chat.turns,
+    chatImages: () => chatImages.shelf.all(),
     script: chat.script(),
     log: s.log,
     app: { name: 'Stemma prototype', version: '0.1.0', page: location.origin + location.pathname },

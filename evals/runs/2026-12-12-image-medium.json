@@ -1,0 +1,206 @@
+{
+ "run": "2026-12-12T05:26:24.161Z",
+ "model": "claude-opus-5-5",
+ "git": "69b7c81",
+ "dirty": true,
+ "config": "fcb1c0d17e37",
+ "system": "448922a3f390",
+ "casesFile": "evals/agent.json",
+ "cases": "32bacbcaf8e4",
+ "effort": "medium",
+ "repeats": [
+  {
+   "repeat": 1,
+   "summary": {
+    "cases": 1,
+    "scored": 1,
+    "infraErrors": 0,
+    "passed": 1,
+    "byCategory": {
+     "image": [
+      1,
+      1
+     ]
+    },
+    "askedWhenVague": "0/0",
+    "askedWhenClear": 0,
+    "fallbacks": 0,
+    "toolCalls": 3,
+    "toolErrors": 0,
+    "modelCalls": 4,
+    "medianSeconds": 7.667,
+    "medianCost": 0.0961182,
+    "totalCost": 0.0961182,
+    "outputTokens": 506
+   },
+   "records": [
+    {
+     "id": "image-width-from-spec",
+     "category": "image",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 3,
+     "toolErrors": 0,
+     "modelCalls": 4,
+     "usage": {
+      "input_tokens": 10,
+      "cache_creation_input_tokens": 15406,
+      "cache_read_input_tokens": 44641,
+      "output_tokens": 506
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "The spec asks for the Light master only, so that's the only one I changed. The n's width in Light is now 612 units (it was 560). The Bold n is still 600.\n\nThe extra 52 units all went to the right side. The left sidebearing is still 80, and the right went from 80 to 132, so the n now sits off-centre. If you'd rather split it evenly, I can set both sides to 106."
+     ],
+     "ms": 7667,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 1,
+     "undo": [
+      "Set n Light width to 612 per spacing spec"
+     ],
+     "script": [
+      "# image sha256:9147ac6faa302be65504512899f2e4d0913f6e8d142031354addcfb2fc89a73c attachments/9147ac6faa302be65504512899f2e4d0913f6e8d142031354addcfb2fc89a73c.png 640x360",
+      "metrics n",
+      "edit [{\"op\":\"setWidth\",\"glyph\":\"n\",\"master\":\"Light\",\"args\":{\"width\":612}}] -- Set n Light width to 612 per spacing spec",
+      "metrics n --master Light"
+     ],
+     "unknownWords": []
+    }
+   ]
+  },
+  {
+   "repeat": 2,
+   "summary": {
+    "cases": 1,
+    "scored": 1,
+    "infraErrors": 0,
+    "passed": 1,
+    "byCategory": {
+     "image": [
+      1,
+      1
+     ]
+    },
+    "askedWhenVague": "0/0",
+    "askedWhenClear": 0,
+    "fallbacks": 0,
+    "toolCalls": 1,
+    "toolErrors": 0,
+    "modelCalls": 2,
+    "medianSeconds": 3.88,
+    "medianCost": 0.0131638,
+    "totalCost": 0.0131638,
+    "outputTokens": 285
+   },
+   "records": [
+    {
+     "id": "image-width-from-spec",
+     "category": "image",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 1,
+     "toolErrors": 0,
+     "modelCalls": 2,
+     "usage": {
+      "input_tokens": 6,
+      "cache_creation_input_tokens": 323,
+      "cache_read_input_tokens": 29124,
+      "output_tokens": 285
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "I set the n's advance width to 612 units in the Light master, as the spec says. The other masters are unchanged, and the edit came back with no warnings. You can undo it in one step: \"Set n width to 612 in Light per spacing spec\"."
+     ],
+     "ms": 3880,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 1,
+     "undo": [
+      "Set n width to 612 in Light per spacing spec"
+     ],
+     "script": [
+      "# image sha256:9147ac6faa302be65504512899f2e4d0913f6e8d142031354addcfb2fc89a73c attachments/9147ac6faa302be65504512899f2e4d0913f6e8d142031354addcfb2fc89a73c.png 640x360",
+      "edit [{\"op\":\"setWidth\",\"glyph\":\"n\",\"master\":\"Light\",\"args\":{\"width\":612}}] -- Set n width to 612 in Light per spacing spec"
+     ],
+     "unknownWords": []
+    }
+   ]
+  },
+  {
+   "repeat": 3,
+   "summary": {
+    "cases": 1,
+    "scored": 1,
+    "infraErrors": 0,
+    "passed": 1,
+    "byCategory": {
+     "image": [
+      1,
+      1
+     ]
+    },
+    "askedWhenVague": "0/0",
+    "askedWhenClear": 0,
+    "fallbacks": 0,
+    "toolCalls": 3,
+    "toolErrors": 0,
+    "modelCalls": 4,
+    "medianSeconds": 7.162,
+    "medianCost": 0.025604400000000003,
+    "totalCost": 0.025604400000000003,
+    "outputTokens": 485
+   },
+   "records": [
+    {
+     "id": "image-width-from-spec",
+     "category": "image",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 3,
+     "toolErrors": 0,
+     "modelCalls": 4,
+     "usage": {
+      "input_tokens": 10,
+      "cache_creation_input_tokens": 805,
+      "cache_read_input_tokens": 59197,
+      "output_tokens": 485
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "The spec says 612 units for the n's advance width, in the Light master only, so I set the Light n from 560 to 612. Bold is still 600.\n\nThe outline didn't move, so all 52 extra units went on the right. The left sidebearing is still 80 and the right is now 132. If you'd rather split it evenly, I can set both sidebearings to 106 and keep the width at 612."
+     ],
+     "ms": 7162,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 1,
+     "undo": [
+      "Set n Light width to 612 per spacing spec"
+     ],
+     "script": [
+      "# image sha256:9147ac6faa302be65504512899f2e4d0913f6e8d142031354addcfb2fc89a73c attachments/9147ac6faa302be65504512899f2e4d0913f6e8d142031354addcfb2fc89a73c.png 640x360",
+      "metrics n",
+      "edit [{\"op\":\"setWidth\",\"glyph\":\"n\",\"master\":\"Light\",\"args\":{\"width\":612}}] -- Set n Light width to 612 per spacing spec",
+      "metrics n --master Light"
+     ],
+     "unknownWords": []
+    }
+   ]
+  }
+ ]
+}

@@ -130,7 +130,8 @@ function files(session) {
 /** Run one command line against a session. Returns a result object. */
 export async function runCommand(session, line) {
   const text = line.trim().replace(/^[/>]\s*/, '').replace(/^stemma\s+/, '');
-  if (!text) return null;
+  // "# …" is a comment: a script's notes, such as the image a request carried ("# image sha256:…").
+  if (!text || text.startsWith('#')) return null;
   const sp = text.indexOf(' ');
   const cmd = (sp < 0 ? text : text.slice(0, sp)).toLowerCase();
   const rest = sp < 0 ? '' : text.slice(sp + 1).trim();

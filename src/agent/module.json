@@ -26,6 +26,7 @@
     "chatPanel.js",
     "cli.js",
     "designspacePreview.js",
+    "images.js",
     "recipes.js",
     "session.js"
   ]
