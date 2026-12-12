@@ -6,7 +6,9 @@
 // click downloads a zip of one font per master, built in the store worker; an
 // agent-style `export ttf --only Bold` holds a proposal that writes nothing
 // until "Accept and download" is clicked; and Chromium itself loads each font
-// with the FontFace API and lays text out with its advance widths. The
+// with the FontFace API and lays text out with its advance widths; the menu
+// lists the variable font, and Chromium lays "nov" out with the variable font
+// at each master's weight with that master's advance widths. The
 // downloaded files are left in outDir for scripts/check-fonts.py.
 
 const { chromium } = require('playwright');
@@ -71,6 +73,30 @@ const { join } = require('node:path');
     writeFileSync(join(out, r.file), Buffer.from(r.bytes));
     if (r.status !== 'loaded' || Math.abs(r.width - r.want) > 0.5) fail(`${r.format}: ${r.status}, "nov" ${r.width} wide, want ${r.want}`);
     else console.log(`ok Chromium loads ${r.file}: "nov" at 1000 px is ${r.width} px, the advance widths say ${r.want}`);
+  }
+  // The variable font: one file, and at each master's wght Chromium's widths are that master's.
+  if (!labels.includes('Variable font (.ttf)')) fail(`menu has no variable font: ${labels}`);
+  const vf = await page.evaluate(async () => {
+    const r = await stemma.files.store.exportFile({ projectId: stemma.session.font.project.manifest.id, format: 'variable' });
+    const face = new FontFace('Smoke-VF', r.bytes);
+    await face.load();
+    document.fonts.add(face);
+    const font = stemma.session.font;
+    const rows = font.masters.map((m) => {
+      const span = Object.assign(document.createElement('span'), { textContent: 'nov' });
+      span.style.cssText = `font: 1000px "Smoke-VF"; font-variation-settings: "wght" ${m.location.wght}; white-space: pre; position: absolute;`;
+      document.body.append(span);
+      const width = span.getBoundingClientRect().width;
+      span.remove();
+      const want = ['n', 'o', 'v'].reduce((s, g) => s + Math.round(font.glyphs[g].layers[m.id].width), 0) * (1000 / font.unitsPerEm);
+      return { master: m.name, wght: m.location.wght, width, want };
+    });
+    return { status: face.status, file: r.fileName, rows, bytes: [...r.bytes] };
+  });
+  writeFileSync(join(out, vf.file), Buffer.from(vf.bytes));
+  for (const r of vf.rows) {
+    if (vf.status !== 'loaded' || Math.abs(r.width - r.want) > 0.5) fail(`variable ${r.master}: ${vf.status}, "nov" ${r.width} wide, want ${r.want}`);
+    else console.log(`ok Chromium loads ${vf.file} at wght ${r.wght}: "nov" is ${r.width} px, ${r.master}'s advance widths say ${r.want}`);
   }
   await page.screenshot({ path: join(out, 'export-menu.png') });
   if (errors.length) fail(`page errors: ${errors.join(' | ')}`);

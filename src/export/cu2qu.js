@@ -109,3 +109,21 @@ export function cubicToQuadratic(cubic, maxErr) {
   }
   throw new Error(`cu2qu: no quadratic approximation within ${maxErr} units`);
 }
+
+/**
+ * Several cubics (the same segment in every master) as quadratic splines with
+ * the same number of pieces, so the masters stay point-compatible: fontTools
+ * curves_to_quadratic. n rises until every cubic fits within maxErr.
+ */
+export function curvesToQuadratic(cubics, maxErr) {
+  for (let n = 1; n <= MAX_N; n++) {
+    const out = [];
+    for (const c of cubics) {
+      const s = approxSpline(c, n, maxErr);
+      if (!s) break;
+      out.push(s);
+    }
+    if (out.length === cubics.length) return out;
+  }
+  throw new Error(`cu2qu: no compatible quadratic approximation within ${maxErr} units`);
+}

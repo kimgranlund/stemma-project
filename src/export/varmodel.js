@@ -5,6 +5,7 @@
 //   const axes = [{ tag, min, default, max }]          design coordinates
 //   const model = variationModel(masterLocations, axes)  locations keyed by axis tag
 //   model.weights({ wght: 115 })  -> one weight per master (in the order given), summing to 1
+//   model.deltas(values, round)   -> one delta per support (model.supports), for gvar and item variation stores
 //
 // An instance value is then sum(weight[i] * masterValue[i]). Working in master
 // weights rather than deltas lets a whole glyph be interpolated with one pass
@@ -126,7 +127,23 @@ export function variationModel(locations, axes) {
   });
 
   return {
+    /** The region of each master, in the model's own order; the first (the base master) is empty. */
     supports,
+    /**
+     * Deltas for one value per master (in the order the locations were given),
+     * one per support, as fontTools getDeltas: each delta is rounded before the
+     * later ones are computed from it, so rounded deltas add up to the rounded
+     * master values exactly.
+     */
+    deltas(values, round = (v) => v) {
+      const out = [];
+      sorted.forEach((_, k) => {
+        let d = values[order[k]];
+        for (const [j, w] of deltaWeights[k]) d -= w === 1 ? out[j] : out[j] * w;
+        out.push(round(d));
+      });
+      return out;
+    },
     /** One weight per master, in the order the locations were given. */
     weights(designLoc) {
       const loc = normalizeLocation(designLoc, axes);

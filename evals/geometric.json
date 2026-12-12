@@ -2887,6 +2887,37 @@
    ]
   },
   {
+   "id": "project-export-variable-proposes",
+   "category": "project",
+   "request": "Make a variable font from all the masters.",
+   "calls": [
+    {
+     "tool": "project",
+     "input": {
+      "action": "export",
+      "format": "variable"
+     }
+    }
+   ],
+   "expect": [
+    {
+     "result": "proposal",
+     "matches": "^\\$p\\d+$"
+    },
+    {
+     "result": "reason",
+     "equals": "export always asks for review"
+    },
+    {
+     "result": "format",
+     "equals": "variable"
+    },
+    {
+     "unchanged": true
+    }
+   ]
+  },
+  {
    "id": "select-counter-side-of-arch",
    "category": "select",
    "glyph": "n",

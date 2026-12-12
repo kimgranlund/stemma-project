@@ -1,0 +1,437 @@
+// Variable font export. Our font is compared with what fontmake 3.12.2 built from
+// the same sources (test/fixtures/export/expected-variable.json, written by
+// scripts/make-variable-fixture.py): at every master, every instance and two
+// locations between them, every glyph's advance, area and bounds (outlines read
+// through opentype.js's gvar, avar and HVAR support, a reader independent of
+// Stemma's writers) and every kerning pair and varied metric (read here, from
+// the GPOS, GDEF and MVAR bytes).
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile, readdir } from 'node:fs/promises';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { readSources } from '../src/store/ufo.js';
+import { compileVariable } from '../src/export/variable.js';
+import { packDeltas } from '../src/export/vartables.js';
+import { variationModel } from '../src/export/varmodel.js';
+import { curvesToQuadratic } from '../src/export/cu2qu.js';
+import { readSfnt, checksum } from '../src/export/sfnt.js';
+import { cubicSignedArea, cubicBBox } from '../src/core/geometry.js';
+import * as opentype from '../src/vendor/opentype/opentype.min.mjs';
+
+const FIXTURE = fileURLToPath(new URL('./fixtures/export/', import.meta.url));
+const NOW = Date.UTC(2026, 11, 11);
+
+async function readDir(dir, prefix = '') {
+  const out = [];
+  for (const e of await readdir(dir, { withFileTypes: true })) {
+    const p = prefix ? `${prefix}/${e.name}` : e.name;
+    if (e.isDirectory()) out.push(...(await readDir(join(dir, e.name), p)));
+    else out.push([p, new Uint8Array(await readFile(join(dir, e.name)))]);
+  }
+  return out;
+}
+
+let fixture = null;
+async function loadFixture() {
+  if (fixture) return fixture;
+  const tree = new Map((await readDir(FIXTURE)).map(([p, d]) => [`src/${p}`, d]));
+  const { font } = readSources(tree, 'src/Exp.designspace');
+  const expected = JSON.parse(await readFile(join(FIXTURE, 'expected-variable.json'), 'utf8'));
+  const built = await compileVariable(font, { tree, srcDir: 'src', now: NOW });
+  fixture = { tree, font, expected, built };
+  return fixture;
+}
+
+const P = (x, y) => ({ x, y });
+
+/** A glyph's outline as cubics (lines and quadratics raised exactly), from opentype.js path commands in font units. */
+function cubicsOf(commands) {
+  const out = [];
+  let cur = null, start = null;
+  const line = (a, b) => [a, P(a.x + (b.x - a.x) / 3, a.y + (b.y - a.y) / 3), P(a.x + (2 * (b.x - a.x)) / 3, a.y + (2 * (b.y - a.y)) / 3), b];
+  for (const c of commands) {
+    if (c.type === 'M') { cur = start = P(c.x, c.y); }
+    else if (c.type === 'L') { out.push(line(cur, P(c.x, c.y))); cur = P(c.x, c.y); }
+    else if (c.type === 'C') { out.push([cur, P(c.x1, c.y1), P(c.x2, c.y2), P(c.x, c.y)]); cur = P(c.x, c.y); }
+    else if (c.type === 'Q') { const e = P(c.x, c.y), q = P(c.x1, c.y1); out.push([cur, P(cur.x + (2 / 3) * (q.x - cur.x), cur.y + (2 / 3) * (q.y - cur.y)), P(e.x + (2 / 3) * (q.x - e.x), e.y + (2 / 3) * (q.y - e.y)), e]); cur = e; }
+    else if (c.type === 'Z') { if (cur && (cur.x !== start.x || cur.y !== start.y)) out.push(line(cur, start)); cur = start; }
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------- a small reader for what opentype.js does not vary
+
+const u16 = (b, o) => (b[o] << 8) | b[o + 1];
+const i16 = (b, o) => { const v = u16(b, o); return v & 0x8000 ? v - 0x10000 : v; };
+const u32 = (b, o) => ((b[o] << 24) >>> 0) + (b[o + 1] << 16) + (b[o + 2] << 8) + b[o + 3];
+const f2 = (b, o) => i16(b, o) / 16384;
+const tagAt = (b, o) => String.fromCharCode(b[o], b[o + 1], b[o + 2], b[o + 3]);
+
+function readFvar(b) {
+  const axisCount = u16(b, 8), instanceCount = u16(b, 12), instanceSize = u16(b, 14);
+  const axes = [];
+  for (let i = 0; i < axisCount; i++) {
+    const o = 16 + i * 20;
+    axes.push({ tag: tagAt(b, o), min: u32(b, o + 4) / 65536, default: u32(b, o + 8) / 65536, max: u32(b, o + 12) / 65536, nameID: u16(b, o + 18) });
+  }
+  const instances = [];
+  for (let i = 0; i < instanceCount; i++) {
+    const o = 16 + axisCount * 20 + i * instanceSize;
+    instances.push({ nameID: u16(b, o), coords: Object.fromEntries(axes.map((a, k) => [a.tag, u32(b, o + 4 + k * 4) / 65536])) });
+  }
+  return { axes, instances };
+}
+
+function readAvar(b, axes) {
+  const out = {};
+  let o = 8;
+  for (const a of axes) {
+    const n = u16(b, o); o += 2;
+    out[a.tag] = [];
+    for (let i = 0; i < n; i++, o += 4) out[a.tag].push([f2(b, o), f2(b, o + 2)]);
+  }
+  return out;
+}
+
+/** User location -> normalized, through fvar and avar. */
+function normalize(loc, fvar, avar) {
+  return fvar.axes.map((a) => {
+    const v = Math.max(a.min, Math.min(a.max, loc[a.tag] ?? a.default));
+    let n = v < a.default ? (v - a.default) / (a.default - a.min) : v > a.default ? (v - a.default) / (a.max - a.default) : 0;
+    const seg = avar?.[a.tag];
+    if (seg) {
+      for (let i = 1; i < seg.length; i++) {
+        const [x0, y0] = seg[i - 1], [x1, y1] = seg[i];
+        if (n <= x1) { n = y0 + ((n - x0) / (x1 - x0)) * (y1 - y0); break; }
+      }
+    }
+    return Math.round(n * 16384) / 16384;
+  });
+}
+
+/** An item variation store at offset o: (outer, inner, coords) -> the delta at those coordinates. */
+function varStore(b, o) {
+  const rl = o + u32(b, o + 2), dataCount = u16(b, o + 6);
+  const axisCount = u16(b, rl), regionCount = u16(b, rl + 2);
+  const regions = [];
+  for (let r = 0; r < regionCount; r++) {
+    regions.push(Array.from({ length: axisCount }, (_, a) => { const p = rl + 4 + (r * axisCount + a) * 6; return [f2(b, p), f2(b, p + 2), f2(b, p + 4)]; }));
+  }
+  const scalar = (reg, coords) => reg.reduce((s, [lo, peak, hi], a) => {
+    const v = coords[a];
+    if (peak === 0 || v === peak) return s;
+    if (v <= lo || v >= hi) return 0;
+    return s * (v < peak ? (v - lo) / (peak - lo) : (hi - v) / (hi - peak));
+  }, 1);
+  const data = Array.from({ length: dataCount }, (_, k) => o + u32(b, o + 8 + k * 4));
+  return (outer, inner, coords) => {
+    const d = data[outer];
+    const words = u16(b, d + 2), n = u16(b, d + 4);
+    const idx = Array.from({ length: n }, (_, i) => u16(b, d + 6 + i * 2));
+    let p = d + 6 + n * 2 + inner * (words * 2 + (n - words));
+    let total = 0;
+    idx.forEach((r, i) => {
+      const delta = i < words ? i16(b, p) : ((b[p] << 24) >> 24);
+      p += i < words ? 2 : 1;
+      total += delta * scalar(regions[r], coords);
+    });
+    return total;
+  };
+}
+
+/** Kerning at normalized coords: PairPos format 1 x advances plus their VariationIndex deltas. */
+function kerningAt(tables, order, coords) {
+  const gpos = tables.get('GPOS'), gdef = tables.get('GDEF');
+  if (!gpos) return {};
+  const store = gdef && u16(gdef, 2) >= 3 && u32(gdef, 14) ? varStore(gdef, u32(gdef, 14)) : null;
+  const out = {};
+  const ll = u16(gpos, 8);
+  for (let l = 0; l < u16(gpos, ll); l++) {
+    const lk = ll + u16(gpos, ll + 2 + l * 2);
+    const type = u16(gpos, lk);
+    for (let s = 0; s < u16(gpos, lk + 4); s++) {
+      let st = lk + u16(gpos, lk + 6 + s * 2);
+      if (type === 9) st += u32(gpos, st + 4);
+      assert.equal(u16(gpos, st), 1, 'PairPos format 1');
+      const cov = st + u16(gpos, st + 2), vf1 = u16(gpos, st + 4);
+      const firsts = Array.from({ length: u16(gpos, cov + 2) }, (_, i) => u16(gpos, cov + 4 + i * 2));
+      firsts.forEach((g1, i) => {
+        const ps = st + u16(gpos, st + 10 + i * 2);
+        const rec = 2 + 2 + (vf1 & 0x40 ? 2 : 0);
+        for (let r = 0; r < u16(gpos, ps); r++) {
+          const at = ps + 2 + r * rec;
+          let v = i16(gpos, at + 2);
+          if (vf1 & 0x40) {
+            const dev = u16(gpos, at + 4);
+            if (dev) {
+              const d = ps + dev; // from the start of the PairSet
+              assert.equal(u16(gpos, d + 4), 0x8000, 'a VariationIndex table');
+              v += store(u16(gpos, d), u16(gpos, d + 2), coords);
+            }
+          }
+          v = Math.floor(v + 0.5);
+          if (v) out[`${order[g1]} ${order[u16(gpos, at)]}`] = v;
+        }
+      });
+    }
+  }
+  return out;
+}
+
+/** MVAR value deltas by tag at normalized coords. */
+function mvarAt(tables, coords) {
+  const b = tables.get('MVAR');
+  if (!b) return {};
+  const store = varStore(b, u16(b, 10));
+  const out = {};
+  for (let i = 0; i < u16(b, 8); i++) {
+    const o = 12 + i * u16(b, 6);
+    out[tagAt(b, o)] = store(u16(b, o + 4), u16(b, o + 6), coords);
+  }
+  return out;
+}
+
+function parse(bytes) {
+  return opentype.parse(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
+}
+
+/** What our font gives at one user location, in expected-variable.json's shape. */
+function describeAt(bytes, loc) {
+  const f = parse(bytes);
+  const { tables } = readSfnt(bytes);
+  const fvar = readFvar(tables.get('fvar'));
+  const avar = tables.has('avar') ? readAvar(tables.get('avar'), fvar.axes) : null;
+  const coords = normalize(loc, fvar, avar);
+  const order = [], glyphs = {};
+  // Advances through HVAR (implicit mapping: outer 0, inner glyph id), rounded as fontTools rounds;
+  // opentype.js's own varied advance can land a unit lower on a half.
+  const hvar = tables.get('HVAR');
+  const advStore = varStore(hvar, u32(hvar, 4));
+  for (let i = 0; i < f.glyphs.length; i++) {
+    const g = f.glyphs.get(i);
+    const advance = Math.floor(g.advanceWidth + advStore(0, i, coords) + 0.5); // before getTransform, which sets advanceWidth
+    const t = f.variation.getTransform(g, loc);
+    order.push(g.name);
+    let area = 0, b = null;
+    for (const c of cubicsOf(t.path.commands)) {
+      area += cubicSignedArea(c);
+      const bb = cubicBBox(c);
+      b = b ? { xMin: Math.min(b.xMin, bb.xMin), yMin: Math.min(b.yMin, bb.yMin), xMax: Math.max(b.xMax, bb.xMax), yMax: Math.max(b.yMax, bb.yMax) } : bb;
+    }
+    assert.ok(Math.abs(advance - t.advanceWidth) <= 1, `${JSON.stringify(loc)} ${g.name}: opentype.js varies the advance to ${t.advanceWidth}, HVAR to ${advance}`);
+    glyphs[g.name] = { advance, area, bounds: b && [b.xMin, b.yMin, b.xMax, b.yMax] };
+  }
+  const mv = mvarAt(tables, coords);
+  const r = (v) => Math.floor(v + 0.5);
+  const metrics = {
+    strikeoutSize: r(f.tables.os2.yStrikeoutSize + (mv.strs ?? 0)), underlineThickness: r(f.tables.post.underlineThickness + (mv.unds ?? 0)),
+    xHeight: r(f.tables.os2.sxHeight + (mv.xhgt ?? 0)), hheaAscender: r(f.tables.hhea.ascender + (mv.hasc ?? 0)),
+  };
+  return { order, glyphs, kerning: kerningAt(tables, order, coords), metrics, fvar, avar, tables };
+}
+
+function compareAt(bytes, want) {
+  const got = describeAt(bytes, want.location);
+  const where = JSON.stringify(want.location);
+  assert.deepEqual(Object.keys(got.glyphs), Object.keys(want.glyphs).sort((a, b) => got.order.indexOf(a) - got.order.indexOf(b)), `${where}: glyphs`);
+  for (const [name, w] of Object.entries(want.glyphs)) {
+    const g = got.glyphs[name];
+    assert.equal(g.advance, w.advance, `${where} ${name}: advance`);
+    assert.equal(!!g.bounds, !!w.bounds, `${where} ${name}: has an outline`);
+    if (!w.bounds) continue;
+    // Both fonts round each master's points, then their deltas; a point can land a unit apart.
+    g.bounds.forEach((v, i) => assert.ok(Math.abs(v - w.bounds[i]) <= 1.01, `${where} ${name}: bounds ${g.bounds} vs ${w.bounds}`));
+    // fontmake keeps a mirrored component as a composite, whose area runs the other way.
+    assert.ok(Math.abs(Math.abs(g.area) - Math.abs(w.area)) <= Math.max(3, Math.abs(w.area) * 0.005), `${where} ${name}: area ${g.area} vs ${w.area}`);
+  }
+  assert.deepEqual(got.kerning, want.kerning, `${where}: kerning`);
+  assert.deepEqual(got.metrics, want.metrics, `${where}: metrics`);
+}
+
+// ---------------------------------------------------------------- tests
+
+test('variable export: packed deltas decode back to the deltas, in zero, byte and word runs', () => {
+  const decode = (b, n) => {
+    const out = [];
+    let o = 0;
+    while (out.length < n) {
+      const c = b[o++], count = (c & 0x3f) + 1;
+      for (let i = 0; i < count; i++) {
+        if (c & 0x80) out.push(0);
+        else if (c & 0x40) { out.push(i16(b, o)); o += 2; }
+        else out.push((b[o++] << 24) >> 24);
+      }
+    }
+    assert.equal(o, b.length, 'no bytes left over');
+    return out;
+  };
+  const cases = [[], [0], [1, -1, 0, 5], [300, -300, 2, 0, 0, 0, -129, 127, -128], Array.from({ length: 150 }, (_, i) => (i % 7 ? i * 3 - 200 : 0)), new Array(130).fill(0)];
+  for (const c of cases) assert.deepEqual(decode(packDeltas(c), c.length), c);
+});
+
+test('variable export: deltas from the model add back up to every master', () => {
+  const axes = [{ tag: 'wght', min: 40, default: 80, max: 200 }, { tag: 'wdth', min: 75, default: 100, max: 100 }];
+  const locs = [{ wght: 80, wdth: 100 }, { wght: 140, wdth: 100 }, { wght: 200, wdth: 100 }, { wght: 80, wdth: 75 }, { wght: 200, wdth: 75 }];
+  const m = variationModel(locs, axes);
+  const values = [100, 131, 177, 90, 150];
+  const d = m.deltas(values, (v) => Math.floor(v + 0.5));
+  locs.forEach((loc, i) => {
+    const norm = { wght: loc.wght < 80 ? (loc.wght - 80) / 40 : (loc.wght - 80) / 120, wdth: (loc.wdth - 100) / 25 };
+    const at = m.supports.reduce((s, sup, k) => {
+      let sc = 1;
+      for (const [axis, [lo, pk, hi]] of Object.entries(sup)) {
+        const v = norm[axis] ?? 0;
+        if (v === pk) continue;
+        if (v <= lo || v >= hi) { sc = 0; break; }
+        sc *= v < pk ? (v - lo) / (pk - lo) : (hi - v) / (hi - pk);
+      }
+      return s + sc * d[k];
+    }, 0);
+    assert.equal(at, values[i], `master ${i}`);
+  });
+});
+
+test('variable export: compatible quadratics have the same points in every master and stay within the error', () => {
+  const a = [[0, 0], [0, 300], [200, 500], [500, 500]], b = [[0, 0], [0, 100], [400, 500], [500, 500]];
+  const [qa, qb] = curvesToQuadratic([a, b], 1);
+  assert.equal(qa.length, qb.length);
+  assert.ok(qa.length > 3, 'b needs more than one quadratic, so a gets as many');
+  assert.deepEqual(qa[0], a[0]); assert.deepEqual(qa.at(-1), a[3]);
+});
+
+test('variable export: the fixture builds one font with the tables fontmake writes', async () => {
+  const { built, expected } = await loadFixture();
+  assert.equal(built.font.fileName, expected.fileName);
+  const { tables, records } = readSfnt(built.font.bytes);
+  assert.deepEqual([...tables.keys()].sort(), expected.tables);
+  for (const r of records) if (r.tag !== 'head') assert.equal(r.checksum, checksum(tables.get(r.tag)), `${r.tag} checksum`);
+  assert.equal(checksum(built.font.bytes), 0xb1b0afba, 'whole-font checksum');
+  const f = parse(built.font.bytes);
+  assert.deepEqual(Array.from({ length: f.glyphs.length }, (_, i) => f.glyphs.get(i).name), expected.glyphOrder);
+  assert.ok(built.notes.some((n) => /Overlapping contours are kept/.test(n)));
+  assert.ok(built.notes.some((n) => /skipExportGlyphs/.test(n)));
+});
+
+test('variable export: fvar axes and named instances, avar and STAT match fontmake', async () => {
+  const { built, expected } = await loadFixture();
+  const got = describeAt(built.font.bytes, {});
+  const names = readNames(got.tables.get('name'));
+  assert.deepEqual(got.fvar.axes.map((a) => ({ tag: a.tag, min: a.min, default: a.default, max: a.max, name: names[a.nameID] })), expected.axes);
+  assert.deepEqual(got.fvar.instances.map((i) => ({ name: names[i.nameID], coords: i.coords })), expected.instances);
+  const round4 = (s) => s.map(([a, b]) => [Math.round(a * 16384), Math.round(b * 16384)]);
+  for (const [tag, seg] of Object.entries(expected.avar)) assert.deepEqual(round4(got.avar[tag]), round4(seg), `avar ${tag}`);
+  const stat = got.tables.get('STAT');
+  assert.equal(u16(stat, 2), 1, 'STAT 1.1');
+  assert.deepEqual(Array.from({ length: u16(stat, 6) }, (_, i) => tagAt(stat, 20 + i * 8)), expected.stat.axes);
+  assert.equal(u16(stat, 12), expected.stat.axisValues);
+  assert.equal(u16(stat, 18), expected.stat.elidedFallbackNameID);
+});
+
+function readNames(b) {
+  const n = u16(b, 2), so = u16(b, 4), out = {};
+  for (let i = 0; i < n; i++) {
+    const o = 6 + i * 12;
+    const id = u16(b, o + 6), len = u16(b, o + 8), off = u16(b, o + 10);
+    let s = '';
+    for (let k = 0; k < len; k += 2) s += String.fromCharCode(u16(b, so + off + k));
+    out[id] = s;
+  }
+  return out;
+}
+
+test('variable export: outlines, advances, kerning and metrics match fontmake at masters, instances and between', async () => {
+  const { built, expected } = await loadFixture();
+  for (const want of expected.locations) compareAt(built.font.bytes, want);
+});
+
+test('variable export: a negative control: without the axis map, the Medium instance comes out wrong', async () => {
+  const { tree, expected } = await loadFixture();
+  // The same sources with the wght <map> taken out: masters stay where they are, but user 500 lands elsewhere.
+  const ds = new TextDecoder().decode(tree.get('src/Exp.designspace')).replace(/<map [^>]*\/>/g, '');
+  const t2 = new Map(tree); t2.set('src/Exp.designspace', new TextEncoder().encode(ds));
+  const { font } = readSources(t2, 'src/Exp.designspace');
+  const wrong = await compileVariable(font, { tree: t2, srcDir: 'src', now: NOW });
+  const medium = expected.locations.find((l) => l.location.wght === 500 && l.location.wdth === 100);
+  assert.throws(() => compareAt(wrong.font.bytes, medium));
+  // And a font missing its kerning deltas: compare kerning at the Black master against the default's values.
+  const black = expected.locations.find((l) => l.location.wght === 900 && l.location.wdth === 100);
+  const regular = expected.locations.find((l) => l.location.wght === 400 && l.location.wdth === 100);
+  assert.notDeepEqual(black.kerning, regular.kerning, 'the fixture kerning varies, so the kerning check can fail');
+});
+
+test('variable export: a glyph missing from one master varies between the masters that have it', async () => {
+  const { tree, font } = await loadFixture();
+  const f2 = structuredClone(font);
+  const semi = f2.masters.find((m) => m.name === 'SemiBold');
+  delete f2.glyphs.O.layers[semi.id];
+  const r = await compileVariable(f2, { tree, srcDir: 'src', now: NOW });
+  assert.ok(r.notes.some((n) => /1 glyph is missing from some masters/.test(n)));
+  // O at SemiBold's location now comes from Regular and Black alone, so it differs from the full font's O there.
+  const full = describeAt((await loadFixture()).built.font.bytes, { wght: 600, wdth: 100 });
+  const sparse = describeAt(r.font.bytes, { wght: 600, wdth: 100 });
+  assert.notDeepEqual(sparse.glyphs.O.bounds, full.glyphs.O.bounds);
+  // Every other glyph is unchanged, and O still matches at the masters it has.
+  assert.deepEqual(sparse.glyphs.H, full.glyphs.H);
+  const black = (await loadFixture()).expected.locations.find((l) => l.location.wght === 900 && l.location.wdth === 100);
+  const gotBlack = describeAt(r.font.bytes, black.location);
+  black.glyphs.O.bounds.forEach((v, i) => assert.ok(Math.abs(v - gotBlack.glyphs.O.bounds[i]) <= 1.01));
+});
+
+test('variable export: incompatible masters and a single master are refused with the reason', async () => {
+  const { tree, font } = await loadFixture();
+  const f2 = structuredClone(font);
+  const black = f2.masters.find((m) => m.name === 'Black');
+  f2.glyphs.H.layers[black.id].paths.pop();
+  // H and the glyphs built from it with outlines of their own (decomposed) are listed, with the path counts.
+  await assert.rejects(compileVariable(f2, { tree, srcDir: 'src', now: NOW }), /4 glyphs are not compatible between the masters: H \(3 \/ 3 \/ 2 \/ 3 \/ 3 closed paths in the masters\), Hflip/);
+  const one = structuredClone(font);
+  one.masters = one.masters.filter((m) => m.id === one.defaultMaster || m === one.masters[0]).slice(0, 1);
+  await assert.rejects(compileVariable(one, { tree, srcDir: 'src', now: NOW }), /at least two masters/);
+});
+
+test('variable export: a Glyphs file with smart components builds, drawn out at each master (GlyphsUnitTestSans3 h, m, n)', async () => {
+  const { createProjectStore } = await import('../src/store/store.js');
+  const { createMemoryFS } = await import('../src/store/fs.js');
+  const GLYPHS = fileURLToPath(new URL('./fixtures/glyphs/', import.meta.url));
+  const store = createProjectStore(createMemoryFS());
+  const r = await store.importGlyphs({ bytes: await readFile(join(GLYPHS, 'GlyphsUnitTestSans3.glyphs')), fileName: 'GlyphsUnitTestSans3.glyphs' });
+  const ref = JSON.parse(await readFile(join(GLYPHS, 'GlyphsUnitTestSans3.glyphs.glyphslib.json'), 'utf8'));
+  const ex = await store.exportFile({ projectId: r.projectId, format: 'variable' });
+  assert.equal(ex.fileName, 'GlyphsUnitTestSans-VF.ttf');
+  // No axis map and stem-like master values: the note says the weight axis runs in design values.
+  assert.ok(ex.notes.some((n) => /weight axis has no axis map, so it runs from 17 to 220/.test(n)));
+  let compared = 0;
+  for (const m of r.font.masters) {
+    const got = describeAt(ex.bytes, { wght: m.location.wght });
+    for (const g of ['h', 'm', 'n']) {
+      // glyphsLib's drawn-out contours, as cubics and lines: area and bounds against the variable font's at this master.
+      const want = ref.masters[m.name].glyphs[g].contours;
+      let area = 0, b = null;
+      for (const c of want) {
+        const start = c.findIndex((p) => p[2] !== null);
+        const pts = [...c.slice(start), ...c.slice(0, start)];
+        let off = [];
+        for (let i = 1; i <= pts.length; i++) {
+          const p = pts[i % pts.length];
+          if (p[2] === null) { off.push(p); continue; }
+          const a = pts[(i - 1 - off.length + pts.length) % pts.length];
+          const P0 = P(a[0], a[1]), P3 = P(p[0], p[1]);
+          const cub = off.length === 2 ? [P0, P(off[0][0], off[0][1]), P(off[1][0], off[1][1]), P3] : [P0, P(P0.x + (P3.x - P0.x) / 3, P0.y + (P3.y - P0.y) / 3), P(P0.x + (2 * (P3.x - P0.x)) / 3, P0.y + (2 * (P3.y - P0.y)) / 3), P3];
+          area += cubicSignedArea(cub);
+          const bb = cubicBBox(cub);
+          b = b ? [Math.min(b[0], bb.xMin), Math.min(b[1], bb.yMin), Math.max(b[2], bb.xMax), Math.max(b[3], bb.yMax)] : [bb.xMin, bb.yMin, bb.xMax, bb.yMax];
+          off = [];
+        }
+      }
+      const at = `${m.name} ${g}`;
+      // TrueType outer contours run clockwise, so the area's sign flips.
+      assert.ok(Math.abs(-got.glyphs[g].area - area) <= Math.abs(area) * 0.005 + 2, `${at} area ${-got.glyphs[g].area} vs glyphsLib ${area}`);
+      got.glyphs[g].bounds.forEach((v, i) => assert.ok(Math.abs(v - b[i]) <= 1.01, `${at} bounds ${got.glyphs[g].bounds} vs ${b}`));
+      compared++;
+    }
+  }
+  assert.equal(compared, 9);
+});

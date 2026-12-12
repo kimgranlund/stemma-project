@@ -8,6 +8,7 @@
 //   await files.list();                          projects saved in this browser
 //   await files.open({ project: 'Atlas' });      by name or id; refuses unsaved changes unless discard: true
 //   await files.export({ format: 'glyphs' });    a proposal when alwaysPropose lists export, else the file
+//   await files.export({ format: 'variable' });  one variable TrueType font from every master
 //   await files.accept('$p3');                   the person accepts an export (the file is written) or a skill (saved to skills/)
 //   await files.checkpoint({ name: 'before serifs' });   save, and snapshot every glyph
 //   await files.checkpoints();  await files.restore({ checkpoint: 'before serifs' });
@@ -33,6 +34,7 @@ export const EXPORT_FORMATS = Object.freeze({
   glyphspackage: { label: '.glyphspackage (Glyphs 3)', summary: 'the same as a Glyphs 3 package folder (one file per glyph, kinder to version control), zipped; unzip it and open the folder in Glyphs 3' },
   otf: { label: 'OpenType (.otf)', summary: 'one CFF font per master and instance, zipped when there is more than one; live treatments drawn in, overlaps removed, kerning from kerning.plist', fonts: true },
   ttf: { label: 'TrueType (.ttf)', summary: 'one TrueType font per master and instance, zipped when there is more than one; curves converted to quadratics, live treatments drawn in, overlaps removed, kerning from kerning.plist', fonts: true },
+  variable: { label: 'Variable font (.ttf)', summary: 'one variable TrueType font with every master and the designspace axes, the instances as named instances; live treatments drawn in, overlaps kept, kerning from every master', variable: true },
 });
 
 /** The font binaries an otf or ttf export builds, by style name. */
@@ -183,6 +185,12 @@ export function createFileService({ store, session, download = () => {}, now = (
       if (!out.fonts.length) throw new Error(`export: no master or instance named "${options.only}". Fonts: ${fontNames(font, {}).join(', ')}`);
       if (options.keepOverlaps) out.keepOverlaps = true;
     }
+    if (f.variable) {
+      if (font.masters.length < 2) throw new Error('export variable: a variable font needs at least two masters; this font has one. Export otf or ttf instead.');
+      const { axes, targets } = exportTargets(font);
+      out.axes = axes.map((a) => a.tag);
+      out.namedInstances = targets.filter((t) => t.kind === 'instance').map((t) => t.styleName);
+    }
     return out;
   }
 
@@ -201,6 +209,7 @@ export function createFileService({ store, session, download = () => {}, now = (
    * person to accept. direct: true is the person's own click in the header.
    */
   async function exportFont({ format = 'zip', propose = false, direct = false, only = null, masters = false, keepOverlaps = false } = {}) {
+    if (formats[format]?.variable && (only || masters || keepOverlaps)) throw new Error('export variable builds one font from every master, with overlaps kept; --only, --masters and --keep-overlaps are for otf and ttf.');
     const options = formats[format]?.fonts ? { ...(only ? { only } : {}), ...(masters ? { masters: true } : {}), ...(keepOverlaps ? { keepOverlaps: true } : {}) } : {};
     const summary = exportSummary(format, options);
     const always = settingsOf(session.font).agent.alwaysPropose.includes('export');

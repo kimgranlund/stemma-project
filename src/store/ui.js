@@ -7,7 +7,7 @@
 //   Save            to this browser (OPFS); also syncs the linked folder. Cmd-S.
 //   Open            projects saved in this browser, a folder (also a .glyphspackage), a .stemma.zip, a Glyphs file
 //                   (.glyphs, Glyphs 2 or 3, or a zipped .glyphspackage), (Chromium) link a folder
-//   Export          .stemma.zip, UFO zip, .glyphs, .glyphspackage; a click here is the person's own act, so it downloads now
+//   Export          .stemma.zip, UFO zip, .glyphs, .glyphspackage, .otf, .ttf, variable .ttf; a click here is the person's own act, so it downloads now
 //
 // The markup hangs off data-act hooks, so the header can be restyled or moved
 // without changing the behaviour here.

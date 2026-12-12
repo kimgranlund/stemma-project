@@ -116,7 +116,7 @@ export function resolveInfo(font, target, resolved) {
 }
 
 /** The .notdef ufo2ft draws when a UFO has none: a box as wide as half the em, 5% of the em thick. */
-function notdefLayer(upm, ascender, descender) {
+export function notdefLayer(upm, ascender, descender) {
   const width = otRound(upm * 0.5), s = otRound(upm * 0.05);
   const rect = (x0, y0, x1, y1, ccw) => {
     const pts = ccw ? [[x0, y0], [x1, y0], [x1, y1], [x0, y1]] : [[x0, y0], [x0, y1], [x1, y1], [x1, y0]];

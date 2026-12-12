@@ -344,7 +344,9 @@ const MAX_SUBTABLE = 0xfff0;
 /**
  * GPOS with one `kern` lookup of PairPos format 1 subtables (x advance of the
  * first glyph), registered for the DFLT and latn scripts. pairs: Map(gid1 ->
- * Map(gid2 -> value)). Subtables are split so each stays under 64 KB (their
+ * Map(gid2 -> value)), where a value of a variable font is { value, device:
+ * { outer, inner } }: the x advance plus a VariationIndex into GDEF's item
+ * variation store. Subtables are split so each stays under 64 KB (their
  * PairSet offsets are 16-bit); when the lookup as a whole would pass 64 KB its
  * subtables go through Extension lookups (type 9), which have 32-bit offsets.
  */
@@ -353,7 +355,8 @@ export function makeGPOS(pairs) {
   if (!firsts.length) return null;
   const subtables = [];
   let chunk = [], size = 10;
-  const pairSetSize = (g) => 2 + pairs.get(g).size * 4;
+  // A pair with a device takes 2 bytes more, and at most 6 for its VariationIndex table.
+  const pairSetSize = (g) => 2 + [...pairs.get(g).values()].reduce((s, v) => s + (typeof v === 'object' ? 12 : 4), 0);
   for (const g of firsts) {
     const s = 2 + 2 + pairSetSize(g); // offset + coverage entry + pair set
     if (chunk.length && size + s > MAX_SUBTABLE) { subtables.push(pairPos(chunk, pairs)); chunk = []; size = 10; }
@@ -404,17 +407,40 @@ function pairPos(firsts, pairs) {
   const coverage = new BinWriter();
   coverage.u16(1).u16(n);
   for (const g of firsts) coverage.u16(g);
+  const withDevice = firsts.some((g) => [...pairs.get(g).values()].some((v) => typeof v === 'object' && v.device));
   const w = new BinWriter();
-  w.u16(1).u16(0).u16(0x0004).u16(0).u16(n);
+  // valueFormat1: XAdvance, plus XAdvDevice in a variable font; valueFormat2: none.
+  w.u16(1).u16(0).u16(withDevice ? 0x0044 : 0x0004).u16(0).u16(n);
   const offAt = w.length;
   for (let i = 0; i < n; i++) w.u16(0);
+  const devices = new Map(); // "outer inner" -> [[where an offset to it is written, the PairSet it is from]]
   firsts.forEach((g, i) => {
-    w.setU16(offAt + i * 2, w.length);
+    const pairSet = w.length;
+    w.setU16(offAt + i * 2, pairSet);
     const row = [...pairs.get(g)].sort((a, b) => a[0] - b[0]);
     w.u16(row.length);
-    for (const [g2, v] of row) w.u16(g2).i16(v);
+    for (const [g2, v] of row) {
+      const value = typeof v === 'object' ? v.value : v;
+      w.u16(g2).i16(value);
+      if (!withDevice) continue;
+      if (typeof v === 'object' && v.device) {
+        const key = `${v.device.outer} ${v.device.inner}`;
+        if (!devices.has(key)) devices.set(key, []);
+        devices.get(key).push([w.length, pairSet]);
+      }
+      w.u16(0);
+    }
   });
   w.setU16(2, w.length);
   w.bytes(coverage.toBytes());
+  // VariationIndex tables (deltaFormat 0x8000), after everything else. In PairPos format 1 a
+  // value record's device offset counts from the start of its PairSet table: fontTools 4.69.1
+  // reads it so (otBase.readValueRecord with the PairSet's reader), and OTS rejects offsets from
+  // the subtable start (checked 11 December 2026).
+  for (const [key, at] of devices) {
+    const [outer, inner] = key.split(' ').map(Number);
+    for (const [a, pairSet] of at) w.setU16(a, w.length - pairSet);
+    w.u16(outer).u16(inner).u16(0x8000);
+  }
   return w.toBytes();
 }

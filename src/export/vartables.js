@@ -1,0 +1,229 @@
+// The OpenType tables of a variable font that static fonts do not have: fvar,
+// avar, STAT, gvar, HVAR, MVAR and the item variation store that HVAR, MVAR
+// and GDEF share. Each function takes plain data and returns a Uint8Array.
+//
+// Sources: OpenType 1.9.1, the fvar, avar, STAT, gvar, HVAR, MVAR and GDEF
+// chapters and "OpenType Font Variations Common Table Formats" (item variation
+// stores, packed deltas, packed point numbers), learn.microsoft.com/typography,
+// as read when writing the static export; learn.microsoft.com was not reachable
+// from the build session on 11 December 2026, so the layouts here were checked
+// against fontTools 4.69.1, read that day (fontTools/varLib/__init__.py, which
+// fontmake uses to decide what goes in these tables, and the table readers in
+// fontTools/ttLib/tables/: TupleVariation.py for packed deltas and point
+// numbers, otData.py for STAT, HVAR, MVAR, GDEF and the item variation store),
+// and by running every font through fontTools and OTS (scripts/check-fonts.py).
+//
+// A region is one [start, peak, end] per axis, in normalized coordinates, in
+// fvar axis order. An axis a region does not depend on is [0, 0, 0].
+
+import { BinWriter } from './sfnt.js';
+
+// ---------------------------------------------------------------- fvar
+
+/**
+ * axes: [{ tag, min, default, max, nameID }] in user coordinates.
+ * instances: [{ nameID, coords: [user value per axis] }].
+ */
+export function makeFvar(axes, instances) {
+  const w = new BinWriter();
+  const axisCount = axes.length;
+  w.u16(1).u16(0).u16(16).u16(2).u16(axisCount).u16(20).u16(instances.length).u16(4 + axisCount * 4);
+  for (const a of axes) w.tag(a.tag).fixed(a.min).fixed(a.default).fixed(a.max).u16(0).u16(a.nameID);
+  for (const inst of instances) {
+    w.u16(inst.nameID).u16(0);
+    for (const v of inst.coords) w.fixed(v);
+  }
+  return w.toBytes();
+}
+
+// ---------------------------------------------------------------- avar
+
+/**
+ * segments: per fvar axis, [[from, to]] in normalized coordinates (user to
+ * design). -1, 0 and 1 map to themselves and are added when missing, as
+ * fontTools writes them. Null when every axis maps straight through.
+ */
+export function makeAvar(segments) {
+  if (segments.every((s) => s.every(([a, b]) => a === b))) return null;
+  const w = new BinWriter();
+  w.u16(1).u16(0).u16(0).u16(segments.length);
+  for (const s of segments) {
+    const map = new Map([[-1, -1], [0, 0], [1, 1]]);
+    for (const [a, b] of s) map.set(a, b);
+    const pairs = [...map].sort((p, q) => p[0] - q[0]);
+    w.u16(pairs.length);
+    for (const [a, b] of pairs) w.f2dot14(a).f2dot14(b);
+  }
+  return w.toBytes();
+}
+
+// ---------------------------------------------------------------- STAT
+
+/** STAT 1.1 with a design axis record per axis and no axis values (fontTools varLib's fallback). */
+export function makeSTAT(axes, elidedFallbackNameID = 2) {
+  const w = new BinWriter();
+  w.u16(1).u16(1).u16(8).u16(axes.length).u32(20).u16(0).u32(0).u16(elidedFallbackNameID);
+  axes.forEach((a, i) => w.tag(a.tag).u16(a.nameID).u16(i));
+  return w.toBytes();
+}
+
+// ---------------------------------------------------------------- packed deltas (gvar)
+
+/** Packed deltas: runs of zeros, of bytes and of words, at most 64 to a run. */
+export function packDeltas(deltas) {
+  const w = new BinWriter(deltas.length * 2 + 8);
+  let i = 0;
+  const n = deltas.length;
+  const isByte = (v) => v >= -128 && v <= 127;
+  while (i < n) {
+    if (deltas[i] === 0) {
+      let k = i;
+      while (k < n && deltas[k] === 0 && k - i < 64) k++;
+      w.u8(0x80 | (k - i - 1));
+      i = k;
+    } else if (isByte(deltas[i])) {
+      let k = i;
+      // A byte run continues through a single zero; two zeros in a row start a zero run.
+      while (k < n && k - i < 64 && isByte(deltas[k]) && !(deltas[k] === 0 && deltas[k + 1] === 0)) k++;
+      w.u8(k - i - 1);
+      for (let j = i; j < k; j++) w.i8(deltas[j]);
+      i = k;
+    } else {
+      let k = i;
+      while (k < n && k - i < 64 && deltas[k] !== 0 && !(isByte(deltas[k]) && k + 1 < n && isByte(deltas[k + 1]))) k++;
+      w.u8(0x40 | (k - i - 1));
+      for (let j = i; j < k; j++) {
+        if (deltas[j] < -0x8000 || deltas[j] > 0x7fff) throw new RangeError(`gvar: a delta of ${deltas[j]} does not fit 16 bits`);
+        w.i16(deltas[j]);
+      }
+      i = k;
+    }
+  }
+  return w.toBytes();
+}
+
+// ---------------------------------------------------------------- gvar
+
+const EMBEDDED_PEAK_TUPLE = 0x8000, INTERMEDIATE_REGION = 0x4000, SHARED_POINT_NUMBERS = 0x8000;
+
+/** Whether a region needs its start and end written (they are not the ones its peak implies). */
+const intermediate = (region) => region.some(([s, p, e]) => s !== Math.min(p, 0) || e !== Math.max(p, 0));
+
+/**
+ * One glyph's variation data. tuples: [{ region, dx: [], dy: [] }] with one
+ * delta per point, phantom points included. Every tuple covers every point
+ * (shared point numbers: all points), as fontTools writes before IUP.
+ */
+function glyphVariationData(tuples) {
+  const headers = new BinWriter();
+  const data = new BinWriter();
+  data.u8(0); // shared point numbers: 0 means every point
+  for (const t of tuples) {
+    const body = new BinWriter();
+    body.bytes(packDeltas(t.dx)).bytes(packDeltas(t.dy));
+    const inter = intermediate(t.region);
+    headers.u16(body.length).u16(EMBEDDED_PEAK_TUPLE | (inter ? INTERMEDIATE_REGION : 0));
+    for (const [, p] of t.region) headers.f2dot14(p);
+    if (inter) {
+      for (const [s] of t.region) headers.f2dot14(s);
+      for (const [, , e] of t.region) headers.f2dot14(e);
+    }
+    data.bytes(body.toBytes());
+  }
+  const w = new BinWriter();
+  w.u16(SHARED_POINT_NUMBERS | tuples.length).u16(4 + headers.length);
+  w.bytes(headers.toBytes()).bytes(data.toBytes());
+  return w.toBytes();
+}
+
+/** gvar: glyphs is one tuple list per glyph id (empty for a glyph that does not vary). Long offsets. */
+export function makeGvar(axisCount, glyphs) {
+  const bodies = glyphs.map((tuples) => (tuples.length ? glyphVariationData(tuples) : new Uint8Array(0)));
+  const headerSize = 20 + 4 * (glyphs.length + 1);
+  const w = new BinWriter(headerSize);
+  w.u16(1).u16(0).u16(axisCount).u16(0).u32(headerSize).u16(glyphs.length).u16(1).u32(headerSize);
+  let off = 0;
+  w.u32(0);
+  for (const b of bodies) { off += b.length + (b.length & 1); w.u32(off); }
+  for (const b of bodies) { w.bytes(b); if (b.length & 1) w.u8(0); }
+  return w.toBytes();
+}
+
+// ---------------------------------------------------------------- item variation store
+
+/**
+ * An item variation store with one ItemVariationData. rows: one delta per
+ * region for each item. With direct, items keep their order (HVAR's implicit
+ * glyph id mapping); otherwise equal rows share an item. Returns the bytes and
+ * each row's { outer, inner }.
+ */
+export function makeVarStore(regions, rows, { direct = false } = {}) {
+  const axisCount = regions[0]?.length ?? 0;
+  const items = [], index = [];
+  const seen = new Map();
+  for (const r of rows) {
+    const key = r.join(',');
+    if (!direct && seen.has(key)) { index.push({ outer: 0, inner: seen.get(key) }); continue; }
+    if (items.length >= 0xffff) throw new RangeError('item variation store: more than 65535 items');
+    seen.set(key, items.length);
+    index.push({ outer: 0, inner: items.length });
+    items.push(r);
+  }
+  // Only regions some item uses, the ones whose deltas need 16 bits first.
+  const used = regions.map((_, i) => items.some((r) => r[i] !== 0));
+  const cols = regions.map((_, i) => i).filter((i) => used[i]);
+  const isWord = (i) => items.some((r) => r[i] < -128 || r[i] > 127);
+  const words = cols.filter(isWord), bytes = cols.filter((i) => !isWord(i));
+  const order = [...words, ...bytes];
+
+  const regionList = new BinWriter();
+  regionList.u16(axisCount).u16(regions.length);
+  for (const reg of regions) for (const [s, p, e] of reg) regionList.f2dot14(s).f2dot14(p).f2dot14(e);
+  const varData = new BinWriter();
+  varData.u16(items.length).u16(words.length).u16(order.length);
+  for (const i of order) varData.u16(i);
+  for (const r of items) {
+    for (const i of words) {
+      if (r[i] < -0x8000 || r[i] > 0x7fff) throw new RangeError(`item variation store: a delta of ${r[i]} does not fit 16 bits`);
+      varData.i16(r[i]);
+    }
+    for (const i of bytes) varData.i8(r[i]);
+  }
+  const rl = regionList.toBytes(), vd = varData.toBytes();
+  const w = new BinWriter();
+  w.u16(1).u32(12).u16(1).u32(12 + rl.length);
+  w.bytes(rl).bytes(vd);
+  return { bytes: w.toBytes(), index };
+}
+
+// ---------------------------------------------------------------- HVAR, MVAR, GDEF
+
+/** HVAR with advance width deltas only, mapped implicitly by glyph id. rows: one row per glyph id. */
+export function makeHvar(regions, rows) {
+  const store = makeVarStore(regions, rows, { direct: true }).bytes;
+  const w = new BinWriter();
+  w.u16(1).u16(0).u32(20).u32(0).u32(0).u32(0);
+  w.bytes(store);
+  return w.toBytes();
+}
+
+/** MVAR. records: [{ tag, row }] (a row of deltas per region); null when there are none. */
+export function makeMvar(regions, records) {
+  if (!records.length) return null;
+  const sorted = [...records].sort((a, b) => (a.tag < b.tag ? -1 : a.tag > b.tag ? 1 : 0));
+  const store = makeVarStore(regions, sorted.map((r) => r.row));
+  const head = 12 + sorted.length * 8;
+  const w = new BinWriter();
+  w.u16(1).u16(0).u16(0).u16(8).u16(sorted.length).u16(head);
+  sorted.forEach((r, i) => w.tag(r.tag).u16(store.index[i].outer).u16(store.index[i].inner));
+  w.bytes(store.bytes);
+  return w.toBytes();
+}
+
+/** GDEF 1.3 holding only an item variation store (for the kerning deltas GPOS points into). */
+export function makeGdefVarStore(storeBytes) {
+  const w = new BinWriter();
+  w.u16(1).u16(3).u16(0).u16(0).u16(0).u16(0).u16(0).u32(18);
+  w.bytes(storeBytes);
+  return w.toBytes();
+}

@@ -18,6 +18,7 @@ import { fontToGlyphs } from './glyphs/toGlyphs.js';
 import { findPackage, readPackage, writePackage } from './glyphs/package.js';
 import { parse as parseGlyphs } from './glyphs/openstep.js';
 import { compileFonts } from '../export/compile.js';
+import { compileVariable } from '../export/variable.js';
 
 export function createProjectStore(rootFS) {
   const projectFS = (id) => subFS(rootFS, `projects/${id}`);
@@ -201,7 +202,12 @@ export function createProjectStore(rootFS) {
         const out = new Map(r.fonts.map((f) => [join(`${name}-${format}`, f.fileName), f.bytes]));
         return { bytes: await zipTree(out), fileName: `${name}-${format}.zip`, files: out.size, fonts, failed: r.failed, notes };
       }
-      throw new Error(`export: unknown format ${format}. Formats: zip, ufo, glyphs, glyphspackage, otf, ttf`);
+      if (format === 'variable') {
+        const { font } = await loadProject(fs);
+        const r = await compileVariable(font, { tree, srcDir });
+        return { bytes: r.font.bytes, fileName: r.font.fileName, files: null, fonts: [r.font.fileName], notes: r.notes };
+      }
+      throw new Error(`export: unknown format ${format}. Formats: zip, ufo, glyphs, glyphspackage, otf, ttf, variable`);
     },
 
     /**
