@@ -424,7 +424,7 @@ let problems = null; // mounted below; the saved tab can be Problems, so onTab m
 layout = mountLayout({
   panels: PANELS,
   // A panel that navigates (Components' Back) puts the viewport back as the designer left it.
-  panelContext: { session, ui, viewport: { get: () => ({ zoom: view.zoom, tx: view.tx, ty: view.ty }), set: (v) => { view.set(v); requestRender(); } } },
+  panelContext: { session, ui, viewport: { get: () => ({ zoom: view.zoom, tx: view.tx, ty: view.ty }), set: (v) => { view.set(v); requestRender(); }, fit: () => fit() } },
   onPane(name) { if (name === 'glyphs') { glyphListKey = ''; renderGlyphList(); } },
   onTab(name) { if (name === 'changes') renderChanges(); problems?.onTab(name); },
   onResize: requestRender,

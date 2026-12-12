@@ -13,8 +13,8 @@ import components from './components.js';
  * @property {any} ui        the view state's Solid accessors and ui.effect (src/ui/viewState.js)
  * @property {(name: string | null) => void} openPane   open another rail pane (or null to close)
  * @property {(name: string) => void} selectTab  show a right-pane tab
- * @property {{ get: () => { zoom: number, tx: number, ty: number }, set: (v: { zoom: number, tx: number, ty: number }) => void }} [viewport]
- *   the canvas zoom and pan, for a panel that navigates and must put the view back
+ * @property {import('./componentsModel.js').Viewport} [viewport]
+ *   the canvas zoom and pan (get, set, fit), for a panel that navigates and must put the view back
  *
  * @typedef {object} Panel
  * @property {string} id      the rail id, also the pane's data-pane and the saved layout's rail value

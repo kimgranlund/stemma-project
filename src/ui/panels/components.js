@@ -9,11 +9,18 @@
 
 import { render } from '../../vendor/solid/web/web.js';
 import { For, Show, createMemo, createSignal } from '../../vendor/solid/solid-js/solid.js';
-import { usesModel, placementsModel, trailStop, resolveTrail } from './componentsModel.js';
+import { usesModel, placementsModel, resolveTrail, goToGlyph, goBack } from './componentsModel.js';
 
 // The return trail outlives a mount, so closing and reopening the pane keeps the way back.
-// It is view state only (glyph ids, master ids, point ids and a viewport), never font data.
-const [trail, setTrail] = createSignal(/** @type {any[]} */ ([]));
+// It is this pane's own view state (glyph, master and point ids and a viewport), never font
+// data and never a session signal, so it is kept per session here and written only by its
+// handlers. Its stops are checked against the font when used, so a reload drops stale ones.
+/** @type {WeakMap<object, [() => import('./componentsModel.js').TrailStop[], (v: any) => void]>} */
+const trails = new WeakMap();
+const trailOf = (session) => {
+  if (!trails.has(session)) trails.set(session, /** @type {any} */ (createSignal(/** @type {import('./componentsModel.js').TrailStop[]} */ ([]))));
+  return trails.get(session);
+};
 
 /** @type {import('./index.js').Panel} */
 export default {
@@ -28,7 +35,7 @@ export default {
     let stop = null, stopped = false;
     import('../../vendor/solid/html/html.js')
       .then(({ default: html }) => { if (!stopped) stop = mountPane(html.define({ For, Show }), el, ctx); })
-      .catch((err) => { el.textContent = `The Components pane could not start: ${err.message}`; });
+      .catch((err) => { if (!stopped) el.textContent = `The Components pane could not start: ${err.message}`; });
     return () => { stopped = true; stop?.(); };
   },
 };
@@ -36,21 +43,9 @@ export default {
 /** Draw the pane into el with the template tag tpl. Returns dispose. */
 function mountPane(tpl, el, ctx) {
   const { session, ui } = ctx;
-  // Leave for another glyph, keeping a stop to come back to.
-  const go = (name) => {
-    const s = session.state;
-    setTrail((t) => [...t, trailStop(s.font, { glyph: s.glyph, master: s.master, selection: [...s.selection] }, ctx.viewport?.get() ?? null)]);
-    session.canvas.setGlyph(name);
-  };
-  const back = () => {
-    const { stop, trail: rest } = resolveTrail(session.state.font, trail());
-    setTrail(rest);
-    if (!stop) return;
-    session.canvas.setGlyph(stop.glyph);
-    session.canvas.setMaster(stop.master);
-    if (stop.selection.length) session.canvas.setSelection(stop.selection);
-    if (stop.viewport) ctx.viewport?.set(stop.viewport);
-  };
+  const [trail, setTrail] = trailOf(session);
+  const go = (name) => setTrail(goToGlyph(session, trail(), name, ctx.viewport));
+  const back = () => setTrail(goBack(session, trail(), ctx.viewport));
   function Pane() {
     const uses = createMemo(() => usesModel(ui.font(), ui.glyph(), ui.master()));
     const placements = createMemo(() => placementsModel(ui.font(), ui.glyph(), ui.master()));
@@ -64,7 +59,7 @@ function mountPane(tpl, el, ctx) {
       <ul class="plain small">
         <For each=${() => uses().rows}>${(row) => {
           const r = typeof row === 'function' ? row() : row;
-          return tpl`<li><button type="button" class="link-btn" data-host=${r.host} onClick=${() => go(r.host)}>${r.host}</button> ${r.via ? `through ${r.via}, ` : ''}${r.where}</li>`;
+          return tpl`<li><button type="button" class="link-btn" data-host=${r.host} data-placement=${r.placement} onClick=${() => go(r.host)}>${r.host}</button> <code>${r.placement}</code> ${r.via ? `through ${r.via}, ` : ''}${r.where}</li>`;
         }}</For>
       </ul>
       <For each=${() => uses().notes}>${(n) => tpl`<p class="warn small">${typeof n === 'function' ? n() : n}</p>`}</For>

@@ -37,7 +37,7 @@ test('the Layers panel lists masters, paths, treatments and endings for the glyp
 });
 
 // ---------------------------------------------------------------- Components (#62)
-import { usesModel, placementsModel, transformWords, trailStop, resolveTrail } from '../src/ui/panels/componentsModel.js';
+import { usesModel, placementsModel, transformWords, resolveTrail, goToGlyph, goBack, TRAIL_LIMIT } from '../src/ui/panels/componentsModel.js';
 import { createSession } from '../src/agent/session.js';
 import { runCommand } from '../src/agent/cli.js';
 
@@ -72,20 +72,43 @@ test('Components: going to a host and back restores glyph, master, selection and
   const s = await usesSession();
   s.canvas.setGlyph('o');
   s.canvas.setMaster('m-bold');
-  const sel = [...Object.values(s.font.glyphs.o.layers['m-bold'].paths[0].points)].slice(0, 2).map((p) => p.id);
-  s.canvas.setSelection(sel);
+  const ids = s.font.glyphs.o.layers['m-bold'].paths[0].points.slice(0, 2).map((p) => p.id);
+  s.canvas.setSelection(ids);
   const rev = s.font.rev, undo = s.state.undoStack.length;
-  const view = { zoom: 2, tx: 10, ty: 20 };
-  const trail = [trailStop(s.font, s.state, view)];
-  s.canvas.setGlyph('nested');
-  assert.equal(s.font.rev, rev, 'going is a view change: no revision');
+  let vp = { zoom: 2, tx: 10, ty: 20 }, fits = 0;
+  const viewport = { get: () => vp, set: (v) => { vp = v; }, fit: () => { fits++; vp = { zoom: 1, tx: 0, ty: 0 }; } };
+  let trail = goToGlyph(s, [], 'nested', viewport);
+  assert.equal(s.state.glyph, 'nested');
+  assert.equal(fits, 1, 'the host is fitted in view');
+  assert.equal(trail.length, 1);
+  trail = goBack(s, trail, viewport);
+  assert.deepEqual([s.state.glyph, s.state.master, [...s.state.selection].sort()], ['o', 'm-bold', [...ids].sort()]);
+  assert.deepEqual(vp, { zoom: 2, tx: 10, ty: 20 });
+  assert.deepEqual(trail, []);
+  assert.equal(s.font.rev, rev, 'going and coming back made no revision');
   assert.equal(s.state.undoStack.length, undo, 'and no undo step');
+});
+
+test('Components: the way back survives a rename, drops deleted points and dead stops, and is capped', async () => {
+  const s = await usesSession();
+  s.canvas.setGlyph('o');
+  const ids = s.font.glyphs.o.layers['m-light'].paths[0].points.slice(0, 2).map((p) => p.id);
+  s.canvas.setSelection([...ids, 'n999']);
+  const trail = goToGlyph(s, [], 'twice');
   await runCommand(s, `edit ${JSON.stringify([{ op: 'renameGlyph', args: { name: 'o', to: 'o.round' } }])} -- rename`);
-  const { stop, trail: rest } = resolveTrail(s.font, trail);
-  assert.deepEqual(rest, []);
+  const { stop } = resolveTrail(s.font, trail);
   assert.equal(stop.glyph, 'o.round', 'the stop holds the glyph id, so a rename keeps the way back');
-  assert.equal(stop.master, 'm-bold');
-  assert.deepEqual(stop.selection, sel);
-  assert.deepEqual(stop.viewport, view);
+  assert.deepEqual(stop.selection.sort(), [...ids].sort(), 'a point that is gone is not selected again');
   assert.equal(resolveTrail(s.font, [{ ...trail[0], glyphId: 'gone' }]).stop, null, 'a stop whose glyph is gone is dropped');
+  let long = [];
+  for (let i = 0; i < TRAIL_LIMIT + 5; i++) long = goToGlyph(s, long, i % 2 ? 'twice' : 'nested');
+  assert.equal(long.length, TRAIL_LIMIT);
+});
+
+test('Components: the list follows an edit and its undo', async () => {
+  const s = await usesSession();
+  await runCommand(s, `edit ${JSON.stringify([{ op: 'createGlyph', args: { name: 'thrice' } }, { op: 'addComponent', args: { base: 'o', x: 5 } }])} -- more`);
+  assert.equal(usesModel(s.font, 'o', 'm-light').rows.length, 5);
+  await runCommand(s, 'undo');
+  assert.equal(usesModel(s.font, 'o', 'm-light').rows.length, 4);
 });
