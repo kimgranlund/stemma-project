@@ -1,0 +1,4 @@
+# Included by FeaB.fea, from the folder that holds the UFO (as ufo2ft resolves include paths).
+@UC = [A T V W];
+@LCK = [a e o];
+markClass [acutecomb dieresiscomb] <anchor -150 700> @TOP;

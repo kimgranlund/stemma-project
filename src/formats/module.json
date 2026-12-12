@@ -10,9 +10,10 @@
   "dom": false,
   "public": [
     "designspace.js",
+    "fea.js",
     "filePaths.js",
     "plist.js",
     "xml.js"
   ],
-  "note": "File syntaxes (XML, plist, designspace, file names): no model, no I/O."
+  "note": "File syntaxes (XML, plist, designspace, file names, feature files): no model, no I/O."
 }

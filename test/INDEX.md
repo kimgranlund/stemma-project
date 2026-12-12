@@ -33,6 +33,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `export-variable.test.js` | Variable font export. |
 | `export.test.js` | OTF and TTF export. |
 | `faces.test.js` | The faces measure: which white space each segment looks onto (counter or outside), and the tools that surface it to the agent (anatomy, inspect, find), metrics for any glyph, … |
+| `features.test.js` | The feature compiler (src/formats/fea.js, src/export/feaBuild.js, src/export/layout.js): features.fea compiled into the fonts Stemma exports, merged with its own kern, mark, mkmk … |
 | `files.test.js` | The files service and its commands: save, projects, open, export, accept. |
 | `gateway.test.js` | Tests `src/agent/session.js`, `src/agent/chat.js`, `src/agent/cli.js`. |
 | `geometry-parity.test.js` | Parity with the prototype's reference geometry (tools/svg/geom.py in kimgranlund/stemma-prototype), through the JSON snapshot in test/fixtures/prototype/geom-reference.json. |
@@ -85,6 +86,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 |---|---|
 | `alternates.js` | The contextual-alternates fixture fonts, built the same way by the tests and by scripts/make-alternates-fixture.py (which shapes them with HarfBuzz). |
 | `contracts.js` | Checkers for the invariant and effect kinds of the prototype's operation contracts (kimgranlund/stemma-prototype ontology/schemes/operation.json; the kinds are listed in its … |
+| `features.js` | The feature-compiler fixture fonts, built the same way by the tests and by scripts/make-features-fixture.py (which builds the same UFOs with fontmake and shapes both with … |
 | `files.js` | A session with a files service on a project store in memory, for the files and .glyphs tests. |
 | `freeze.js` | Deep-freeze a font (or any record) for tests, so a test fails the moment code writes to a committed record (.claude/rules/state.md, P4). |
 | `gpos.js` | A small reader for the GPOS and GDEF tables the static writer emits, kept apart from src/export/tables.js so the tests do not read the bytes through the code that wrote them. |

@@ -1,0 +1,60 @@
+﻿# Feature-compiler fixture C (test/support/features.js), the cases a review found against fontmake:
+# this file starts with a UTF-8 byte order mark; pair rules with different value formats; a
+# second liga block whose language inherits only its own defaults; one language statement with
+# two tags; the font's own mark and mkmk (so the anchors' GDEF classes are left out); a
+# "# Automatic Code" line in the middle of a kern block; a Macintosh name with a Mac Roman byte.
+languagesystem DFLT dflt;
+languagesystem latn dflt;
+languagesystem latn TRK;
+languagesystem latn AZE;
+
+markClass dieresiscomb <anchor 0 0> @TOPM;
+
+table name {
+  nameid 9 "Stemma C";
+  nameid 9 1 0 0 "Stemma \8e";
+} name;
+
+feature kern {
+  pos a T -10;
+  pos T <0 0 -7 0> o <3 0 0 0>;
+  pos T a -5;
+  subtable;
+  pos [e f] -10 [b V t] <0 5 12 0>;
+  pos [c W a] [W b] -50;
+} kern;
+
+feature kern {
+  script latn;
+  language TRK;
+  lookupflag IgnoreMarks;
+  pos T o -60;
+  # Automatic Code
+  pos V o -50;
+} kern;
+
+feature liga {
+  lookupflag IgnoreMarks;
+  sub f i by f_i;
+} liga;
+
+feature liga {
+  sub f l by f_l;
+  script latn;
+  language TRK;
+  sub f f by f_f;
+} liga;
+
+feature locl {
+  script latn;
+  language TRK AZE;
+  sub i by i.TRK;
+} locl;
+
+feature mark {
+  pos base A <anchor 300 700> mark @TOPM;
+} mark;
+
+feature mkmk {
+  pos mark acutecomb <anchor 0 900> mark @TOPM;
+} mkmk;

@@ -7,10 +7,11 @@
 // Every table but CFF is written by src/export/tables.js. The CFF table is
 // built by opentype.js (src/vendor/opentype), loaded on first use.
 
-import { exportTargets, resolveExportTarget, skipExportGlyphs, selectTargets, instanceTwins, fileNameClashes, skippedTreatments, featuresText } from './sources.js';
+import { exportTargets, resolveExportTarget, skipExportGlyphs, selectTargets, instanceTwins, fileNameClashes, skippedTreatments, featuresSource } from './sources.js';
+import { fontLayout } from './features.js';
 import { designAxes } from '../formats/designspace.js';
 import { glyphOutline } from './outlines.js';
-import { makeHead, makeHhea, makeHmtx, makeMaxp, makeOS2, makeCmap, makeName, makePost, makeGlyfLoca, makeGPOS, makeGSUB, makeGDEF, otRound } from './tables.js';
+import { makeHead, makeHhea, makeHmtx, makeMaxp, makeOS2, makeCmap, makeName, makePost, makeGlyfLoca, otRound } from './tables.js';
 import { caltRule, caltFeatureText, feaDefinesCalt } from '../core/alternates.js';
 import { markAttachment } from './marks.js';
 import { derivedTargets, shearLayers, swapLayers, italicAngleOf } from './derive.js';
@@ -334,20 +335,19 @@ export async function compileTarget(font, target, { format, tree = null, srcDir 
   const { pairs, n: kernPairs } = kerningPairs(resolved.kerning, gidOf);
   const attach = markAttachment(glyphs.map((g) => g.name), resolved.layers, gidOf);
   attach.notes.forEach((n) => notes.add(n));
-  const fea = featuresText(font, tree, srcDir);
-  if (attach.count && fea && /\bfeature\s+(mark|mkmk)\s*\{/.test(fea)) notes.add('The mark and mkmk features are built from the anchors; the ones in features.fea are not compiled.');
-  const gpos = makeGPOS(pairs, attach.count ? attach.marks : null);
-  const gdef = attach.count ? makeGDEF(attach.classes) : null;
-  const calt = caltForExport(font, gidOf, fea);
-  const gsub = makeGSUB(calt);
+  const source = featuresSource(font, tree, srcDir);
+  const calt = caltForExport(font, gidOf, source?.text ?? null);
+  const layout = fontLayout({ source, gidOf, pairs, marks: attach.count ? attach : null, calt });
+  layout.notes.forEach((n) => notes.add(n));
+  const { GPOS: gpos, GSUB: gsub, GDEF: gdef } = layout;
   const headInfo = { ...info, created: info.created ?? now, modified: now };
   const tables = {
-    'OS/2': makeOS2(info, glyphs, { maxContext: gpos || gsub ? 2 : 0 }),
+    'OS/2': makeOS2(info, glyphs, { maxContext: layout.maxContext }),
     cmap: makeCmap(glyphs),
     hhea: makeHhea(info, glyphs),
     hmtx: makeHmtx(glyphs),
     maxp: makeMaxp(glyphs, flavor === 'ttf'),
-    name: makeName(info.names),
+    name: makeName(info.names, layout.names),
     post: makePost(info, glyphs, flavor === 'ttf'),
     ...(gpos ? { GPOS: gpos } : {}),
     ...(gsub ? { GSUB: gsub } : {}),
@@ -397,9 +397,6 @@ export async function compileFonts(font, { format, tree = null, srcDir = '', onl
     throw new Error(`export: ${clashes.map((c) => `${c.targets.join(' and ')} would both be written as ${c.fileName}`).join('; ')}. Give one a different style name or postscriptFontName, or export one with --only <id>.`);
   }
   notes.add(keepOverlaps ? 'Overlapping paths are kept.' : 'Overlapping paths are merged (overlap removal), as fontmake does for static fonts.');
-  notes.add(fonts.some((f) => f.caltPairs)
-    ? 'features.fea is not compiled: kerning is built from kerning.plist and groups.plist, and contextual alternates (calt) from the rule set in Stemma; other OpenType features are left out.'
-    : 'features.fea is not compiled: kerning is built from kerning.plist and groups.plist; other OpenType features are left out.');
   if (format === 'ttf') notes.add('Curves are converted to quadratics within 0.001 em (1 unit at 1000 units per em), and the fonts carry no hinting.');
   const def = defaultMasterOf(font);
   return { fonts, failed, notes: [...notes], defaultMaster: def?.name };

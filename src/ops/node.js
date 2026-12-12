@@ -4,8 +4,9 @@ import { S } from '../core/schema.js';
 import { segmentsOf, segmentsAtNode, segmentCubic, findPoint, pointIndex } from '../core/model.js';
 import { sub, add, scale, len, norm, dist, cubicAt, cubicExtrema, fitTwoCubics, angleOf, signedTurn } from '../core/geometry.js';
 import {
-  mustPoint, mustPoints, mustSegment, nodeSides, nodeSidesTable, enforceNode, resolveT, splitSegmentAt, replaceBetween, solveG2,
+  mustPoint, mustPoints, mustSegment, nodeSides, nodeSidesTable, enforceNode, resolveT, solveG2,
 } from './util.js';
+import { splitSegmentAt, replaceBetween } from '../core/pathEdit.js';
 
 export function register(registry) {
   registry.define({

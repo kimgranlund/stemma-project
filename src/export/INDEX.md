@@ -10,7 +10,10 @@ Font binaries from a Stemma font: static OTF and TTF per master and instance, an
 | `cu2qu.js` | Cubic to quadratic conversion for TrueType outlines: a port of cu2qu as it ships in fontTools (fontTools/cu2qu/cu2qu.py, fontTools 4.69.1, Apache License 2.0, read 11 December … |
 | `data.js` | Data tables for the OpenType writers, generated from fontTools 4.69.1 on 11 December 2026 (fontTools.ttLib.tables.O_S_2f_2.OS2_UNICODE_RANGES and … |
 | `derive.js` | A derived italic sibling of an export target (issue #85): built from the same source at export time, never drawn into the masters. |
+| `feaBuild.js` | The feature compiler: a features.fea syntax tree (src/formats/fea.js) to GSUB, GPOS and GDEF, merged with the features Stemma generates (kern, mark, mkmk, calt). |
+| `features.js` | One font's OpenType layout: the default master's features.fea compiled (feaBuild.js) and merged with the features Stemma generates from the font's data: kern from kerning.plist … |
 | `formats.js` | The formats a project exports to, with the label and summary the menu, the CLI and the model's project tool show. |
+| `layout.js` | OpenType layout tables (GSUB, GPOS, GDEF) from lookups: the binary side of the feature compiler, shared by features.fea's lookups (feaBuild.js) and the ones Stemma generates … |
 | `marks.js` | Mark attachment for the static writer (issue #82): GPOS mark-to-base and mark-to-mark lookups and GDEF glyph classes, built from the anchors of the layers being exported, the same … |
 | `module.json` | The folder's manifest: layer io, may import core, pathops, treatments, vocab, vendor, formats; runs in page, worker, node. |
 | `outlines.js` | Font outlines from Stemma layers: components resolved, quadratic source curves read as TrueType splines, overlaps removed, directions set, and the result rounded for CFF (cubic, … |

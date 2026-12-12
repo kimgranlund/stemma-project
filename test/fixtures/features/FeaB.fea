@@ -1,0 +1,41 @@
+# Feature-compiler fixture B (test/support/features.js): an include, an explicit GDEF, the
+# file's own kern and mark (so Stemma's are not generated), size, a name override and an
+# extension lookup.
+languagesystem DFLT dflt;
+languagesystem latn dflt;
+
+include(shared-classes.fea);
+
+table GDEF {
+  GlyphClassDef [A T V W a b c d e f i l o t], [f_i f_l f_f f_f_i c_t], [acutecomb dieresiscomb dotbelowcomb], ;
+  LigatureCaretByPos f_i 260;
+} GDEF;
+
+table name {
+  nameid 9 "Stemma Fixture Designer";
+} name;
+
+lookup EXT useExtension {
+  sub a by a.sc;
+} EXT;
+
+feature smcp {
+  lookup EXT;
+} smcp;
+
+feature liga {
+  lookupflag IgnoreMarks;
+  sub f i by f_i;
+} liga;
+
+feature kern {
+  pos @UC @LCK -20;
+} kern;
+
+feature mark {
+  pos base [a e o] <anchor 250 700> mark @TOP;
+} mark;
+
+feature size {
+  parameters 10.0 0;
+} size;
