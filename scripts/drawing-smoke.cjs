@@ -72,6 +72,22 @@ const check = (cond, msg) => (cond ? ok(msg) : fail(msg));
   await page.keyboard.press('Enter');
   const cont = await page.evaluate((id) => { const q = window.stemma.session.layer.paths.find((r) => r.id === id); return q && { closed: q.closed, n: q.points.length }; }, open.id);
   check(cont && cont.n === 3 && !cont.closed, 'clicking an open end continues that path');
+  const fill = await page.evaluate((id) => {
+    const f = document.querySelectorAll('#outline .outline-fill');
+    const d = f[0]?.getAttribute('d') ?? '';
+    const own = (pid) => document.querySelector(`#outline [data-path="${pid}"]`)?.getAttribute('d') ?? '?';
+    const L = window.stemma.session.layer;
+    const closed = L.paths.find((q) => q.closed);
+    const strokes = [...document.querySelectorAll('#outline [data-path]')];
+    return {
+      n: f.length,
+      closedIn: L.paths.filter((q) => q.closed).every((q) => d.includes(own(q.id))),
+      openOut: !d.includes(own(id)),
+      strokeFill: getComputedStyle(document.querySelector(`#outline [data-path="${closed.id}"]`)).fill,
+      under: strokes.every((el) => f[0].compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING),
+    };
+  }, open.id);
+  check(fill.n === 1 && fill.closedIn && fill.openOut && fill.strokeFill === 'none' && fill.under, `one compound fill holds every closed path and no open one, under the strokes (${JSON.stringify(fill)})`);
   if (shots) await page.screenshot({ path: path.join(shots, 'pen-drawn.png') });
 
   // ---- Space-drag pans with the Pen in hand and places no node

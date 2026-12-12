@@ -219,8 +219,8 @@ select { border: 1px solid var(--line); background: var(--panel); border-radius:
 .linked-mark { fill: none; stroke: var(--selection); stroke-width: 1.5; }
 .scene-label { fill: var(--muted); font-size: 12px; }
 .scene-label.active { fill: var(--ink); font-weight: 600; }
-.outline { fill: var(--outline-fill); stroke: var(--outline-stroke); stroke-width: 1; }
-.outline.open { fill: none; }
+.outline { fill: none; stroke: var(--outline-stroke); stroke-width: 1; }
+.outline-fill { fill: var(--outline-fill); stroke: none; }
 .outline.live { stroke: none; fill: var(--outline-stroke); fill-opacity: 0.18; }
 .outline.source { fill: none; stroke: var(--outline-stroke); stroke-width: 1; }
 .handle-line { stroke: var(--handle); stroke-width: 1; }
