@@ -5038,6 +5038,72 @@
    ]
   },
   {
+   "id": "drawing-union-selected-one-master",
+   "category": "drawing",
+   "request": "Join the H's bar to its right stem in Light only; leave Bold as three pieces.",
+   "glyph": "H",
+   "calls": [
+    "edit createGlyph name=H -- New H",
+    "edit [{\"op\":\"addPath\",\"glyph\":\"H\",\"args\":{\"points\":[[0,0],[160,0],[160,700],[0,700]],\"closed\":true},\"allMasters\":true},{\"op\":\"addPath\",\"glyph\":\"H\",\"args\":{\"points\":[[290,0],[450,0],[450,700],[290,700]],\"closed\":true},\"allMasters\":true},{\"op\":\"addPath\",\"glyph\":\"H\",\"args\":{\"points\":[[70,250],[370,250],[370,400],[70,400]],\"closed\":true},\"allMasters\":true}] -- Draw an H in three pieces",
+    "edit [{\"op\":\"removeOverlap\",\"glyph\":\"H\",\"args\":{\"paths\":[\"p6\",\"p11\"]},\"scope\":\"this\"}] -- Join the bar and right stem in Light"
+   ],
+   "expect": [
+    {
+     "result": "union.0.masters.Light.paths",
+     "equals": [
+      3,
+      2
+     ]
+    },
+    {
+     "result": "union.0.masters.Bold.paths",
+     "equals": [
+      3,
+      3
+     ]
+    },
+    {
+     "result": "union.0.masters.Light.overlapsLeft",
+     "equals": true
+    }
+   ]
+  },
+  {
+   "id": "drawing-union-selected-one-master-accepted",
+   "category": "drawing",
+   "request": "Join the H's bar to its right stem in Light only, and accept it.",
+   "glyph": "H",
+   "calls": [
+    "edit createGlyph name=H -- New H",
+    "edit [{\"op\":\"addPath\",\"glyph\":\"H\",\"args\":{\"points\":[[0,0],[160,0],[160,700],[0,700]],\"closed\":true},\"allMasters\":true},{\"op\":\"addPath\",\"glyph\":\"H\",\"args\":{\"points\":[[290,0],[450,0],[450,700],[290,700]],\"closed\":true},\"allMasters\":true},{\"op\":\"addPath\",\"glyph\":\"H\",\"args\":{\"points\":[[70,250],[370,250],[370,400],[70,400]],\"closed\":true},\"allMasters\":true}] -- Draw an H in three pieces",
+    "edit [{\"op\":\"removeOverlap\",\"glyph\":\"H\",\"args\":{\"paths\":[\"p6\",\"p11\"]},\"scope\":\"this\"}] -- Join the bar and right stem in Light",
+    "accept"
+   ],
+   "expect": [
+    {
+     "nodeCount": "H/Light",
+     "equals": 12
+    },
+    {
+     "nodeCount": "H/Bold",
+     "equals": 12
+    },
+    {
+     "compatible": false
+    },
+    {
+     "point": "H/Light/n2",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "point": "H/Light/n4",
+     "x": 160,
+     "y": 700
+    }
+   ]
+  },
+  {
    "id": "derive-preview-slant",
    "category": "derive",
    "request": "Show me the Light n slanted 9 degrees, as an italic would be, without changing the master.",

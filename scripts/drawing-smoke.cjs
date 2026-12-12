@@ -7,7 +7,7 @@
 // path in every master as one undo step, Escape drops a draft with no history,
 // the Pen continues an open path from its end; the Measure tool reads the slice
 // at the pointer; Cmd-C and Cmd-V paste a whole path into another glyph in every
-// master; Cmd-Shift-O proposes a union of the selected paths only; the tension
+// master; Cmd-Shift-O proposes a union of the selected paths only (Cmd-Option-Shift-O in this master only); the tension
 // slider previews, commits once and Escape restores; an anchor drags and
 // nudges with moveAnchor. No page errors.
 
@@ -127,6 +127,12 @@ const check = (cond, msg) => (cond ? ok(msg) : fail(msg));
   await page.keyboard.press(`${mod}+Shift+o`);
   const props1 = await page.evaluate(() => window.stemma.session.state.proposals.size);
   check(props1 === props0 + 1, 'Cmd-Shift-O proposes a union of the selected paths');
+  // Cmd-Option-Shift-O: the same union in the master in view only, which says the masters will not be compatible.
+  await page.evaluate(() => { const s = window.stemma.session; s.canvas.setSelection([...s.layer.paths[0].points, ...s.layer.paths.at(-1).points].map((q) => q.id)); });
+  await page.keyboard.press(`${mod}+Alt+Shift+KeyO`);
+  const local = await page.evaluate(() => { const s = window.stemma.session; const p = [...s.state.proposals.values()].at(-1); return { n: s.state.proposals.size, scopes: p.steps.map((st) => st.scope) }; });
+  const localStatus = await page.textContent('#status');
+  check(local.n === props1 + 1 && local.scopes[0] === 'this' && /will not be compatible/.test(localStatus), `Cmd-Option-Shift-O proposes the union in this master only (${localStatus.split('   ')[0]})`);
   const partial = await page.evaluate(() => { const s = window.stemma.session; s.canvas.setSelection([s.layer.paths[0].points[0].id]); return s.state.proposals.size; });
   await page.keyboard.press(`${mod}+Shift+o`);
   check(await page.evaluate(() => window.stemma.session.state.proposals.size) === partial && /partly selected|two or more/.test(await page.textContent('#status')), 'a partial selection is refused, never widened');

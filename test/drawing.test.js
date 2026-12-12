@@ -218,6 +218,100 @@ test('union from the canvas is a proposal: nothing changes until it is accepted'
   for (const m of s.font.masters) assert.equal(s.font.glyphs.n.layers[m.id].paths.length, before - 1);
 });
 
+/** The issue's H in two masters: left stem, right stem, bar; Bold is the same drawing 20 units wider per stem. */
+function hFont() {
+  const metrics = { ascender: 750, capHeight: 700, xHeight: 500, baseline: 0, descender: -250 };
+  const masters = [{ id: 'm-light', name: 'Light', location: { wght: 300 }, metrics }, { id: 'm-bold', name: 'Bold', location: { wght: 700 }, metrics }];
+  const H = { name: 'H', unicodes: [0x48], category: 'Letter', case: 'upper', layers: {
+    'm-light': makeLayer('H', 'm-light', 450, [rect(0, 0, 160, 700), rect(290, 0, 160, 700), rect(70, 250, 300, 150)]),
+    'm-bold': makeLayer('H', 'm-bold', 490, [rect(0, 0, 180, 700), rect(310, 0, 180, 700), rect(70, 250, 340, 150)]),
+  } };
+  return { familyName: 'Stemma H', unitsPerEm: 1000, masters, glyphs: { H }, rev: 0 };
+}
+const unionOf = (scope) => [{ op: 'removeOverlap', args: { paths: ['p6', 'p11'] }, ...(scope ? { scope } : {}) }];
+
+test('#76: a union in this master only: Light 3 → 2, Bold untouched, the left stem byte-identical, and the preview says so', () => {
+  const s = createSession({ font: hFont(), glyph: 'H', master: 'm-light' });
+  const light0 = s.font.glyphs.H.layers['m-light'], bold0 = s.font.glyphs.H.layers['m-bold'];
+  const left = JSON.stringify(light0.paths[0]);
+  const r = s.tools.edit(unionOf('this'), { why: 'Join the bar and right stem in Light', propose: true });
+  assert.ok(r.proposal);
+  assert.deepEqual(r.union, [{ glyph: 'H', inputs: ['p6', 'p11'], scope: 'this', masters: {
+    // The bar still overlaps the left stem, which the union left out: that overlap survives.
+    Light: { paths: [3, 2], changed: true, overlapsLeft: true },
+    Bold: { paths: [3, 3], changed: false, overlapsLeft: true },
+  } }]);
+  assert.ok(r.warnings.some((w) => /^incompatible/.test(w)), 'the preview names the incompatibility');
+  // Reject leaves both masters as they were.
+  s.tools.commit(r.proposal, { reject: true });
+  assert.equal(s.font.glyphs.H.layers['m-light'], light0);
+  assert.equal(s.font.glyphs.H.layers['m-bold'], bold0);
+  // Accept: Light has two paths with the left stem as it was; Bold keeps its three.
+  const again = s.tools.edit(unionOf('this'), { why: 'Join the bar and right stem in Light', propose: true });
+  s.tools.commit(again.proposal);
+  const L = s.font.glyphs.H.layers['m-light'];
+  assert.equal(L.paths.length, 2);
+  assert.equal(JSON.stringify(L.paths[0]), left);
+  assert.equal(s.font.glyphs.H.layers['m-bold'], bold0);
+  // Move the joined result 10 units right: the left stem stays put.
+  const joined = L.paths[1].points.map((q) => q.id);
+  s.tools.edit([{ op: 'moveNodes', args: { ids: joined, dx: 10, dy: 0 } }], { why: 'Move the joined path' });
+  assert.equal(JSON.stringify(s.font.glyphs.H.layers['m-light'].paths[0]), left);
+  assert.ok(s.font.glyphs.H.layers['m-light'].paths[1].points.some((q) => q.x === 460 && q.y === 0), 'the joined path moved');
+  // Undo the move, then the union: Light has its three editable pieces back.
+  s.tools.history('undo');
+  s.tools.history('undo');
+  assert.equal(s.font.glyphs.H.layers['m-light'], light0);
+});
+
+test('#76: a union in every master updates the matching paths together and stays compatible', () => {
+  const s = createSession({ font: hFont(), glyph: 'H', master: 'm-light' });
+  const r = s.tools.edit(unionOf(), { why: 'Join the bar and right stem', propose: true });
+  assert.deepEqual(Object.fromEntries(Object.entries(r.union[0].masters).map(([m, v]) => [m, v.paths])), { Light: [3, 2], Bold: [3, 2] });
+  assert.equal(r.union[0].scope, 'all');
+  assert.ok(!r.warnings.some((w) => /^incompatible/.test(w)));
+  s.tools.commit(r.proposal);
+  for (const m of ['m-light', 'm-bold']) assert.equal(s.font.glyphs.H.layers[m].paths.length, 2);
+});
+
+test('#76: a union whose paths changed after the preview needs a fresh one; an edit elsewhere does not', () => {
+  const s = createSession({ font: hFont(), glyph: 'H', master: 'm-light' });
+  const r = s.tools.edit(unionOf('this'), { why: 'Join', propose: true });
+  s.tools.edit([{ op: 'moveNodes', args: { ids: ['n12'], dx: 5, dy: 0 } }], { why: 'Nudge the bar' });
+  const before = s.font;
+  assert.throws(() => s.tools.commit(r.proposal), (e) => e.code === 'stale-inputs' && /paths it joins in H changed since it was previewed/.test(e.message));
+  assert.equal(s.font, before, 'nothing changed');
+  s.tools.commit(r.proposal, { reject: true });
+  // Negative control: moving the left stem (not an input) still rebases and accepts.
+  const r2 = s.tools.edit(unionOf('this'), { why: 'Join', propose: true });
+  s.tools.edit([{ op: 'moveNodes', args: { ids: ['n2'], dx: -5, dy: 0 } }], { why: 'Nudge the left stem' });
+  s.tools.commit(r2.proposal);
+  assert.equal(s.font.glyphs.H.layers['m-light'].paths.length, 2);
+  assert.equal(s.font.glyphs.H.layers['m-light'].paths[0].points[0].x, -5);
+});
+
+test('#76: the stale-inputs refusal holds when the edit would be run again whole (a rename, a font op in the proposal)', () => {
+  const renamed = createSession({ font: hFont(), glyph: 'H', master: 'm-light' });
+  const r = renamed.tools.edit(unionOf('this'), { why: 'Join', propose: true });
+  renamed.tools.edit([{ op: 'moveNodes', args: { ids: ['n12'], dx: 5, dy: 0 } }], { why: 'Nudge the bar' });
+  renamed.tools.edit([{ op: 'renameGlyph', args: { name: 'H', to: 'Hh' } }], { why: 'Rename' });
+  assert.throws(() => renamed.tools.commit(r.proposal), (e) => e.code === 'stale-inputs' && /in Hh changed/.test(e.message));
+  const withFontOp = createSession({ font: hFont(), glyph: 'H', master: 'm-light' });
+  const r2 = withFontOp.tools.edit([...unionOf('this'), { op: 'createGlyph', args: { name: 'X' } }], { why: 'Join and add X', propose: true });
+  withFontOp.tools.edit([{ op: 'moveNodes', glyph: 'H', args: { ids: ['n12'], dx: 5, dy: 0 } }], { why: 'Nudge the bar' });
+  assert.throws(() => withFontOp.tools.commit(r2.proposal), (e) => e.code === 'stale-inputs');
+});
+
+test('#76: the preview names the scope the edit resolves to, and a disjoint union reports no change', () => {
+  const s = createSession({ font: hFont(), glyph: 'H', master: 'm-light' });
+  const r = s.tools.edit([{ op: 'removeOverlap', args: { paths: ['p6', 'p11'] } }], { why: 'Join', propose: true, allMasters: false });
+  assert.equal(r.union[0].scope, 'this');
+  assert.deepEqual(r.union[0].masters.Bold, { paths: [3, 3], changed: false, overlapsLeft: true });
+  s.tools.commit(r.proposal, { reject: true });
+  const none = s.tools.edit([{ op: 'removeOverlap', args: { paths: ['p1', 'p6'] } }], { why: 'Join two stems that do not touch', propose: true });
+  assert.equal(none.union[0].masters.Light.changed, false);
+});
+
 // ---------------------------------------------------------------- split and join a corner (#77)
 
 test('splitCorner keeps the closed silhouette; an edge then moves alone; joinCorner solves the new corner', () => {
