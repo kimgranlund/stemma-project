@@ -26,6 +26,7 @@ import { installGlobalCapture } from './diag/hooks.js';
 import { mountProblems } from './ui/problems.js';
 import { mountScenes } from './ui/sceneViews.js';
 import { sceneById, lineEntries, masterEntries, entryAt, sceneBox } from './canvas/scenes.js';
+import { escapeHtml } from './core/html.js';
 
 const $ = (id) => document.getElementById(id);
 const preview = previewConfig(document); // null unless this is a static preview
@@ -208,7 +209,7 @@ function fit() {
 
 function fillPickers() {
   // The master axis: one button per master, Light to Bold.
-  $('master-axis').innerHTML = session.font.masters.map((m) => `<button type="button" data-master="${esc(m.id)}" aria-pressed="${m.id === session.state.master}">${esc(m.name)}</button>`).join('');
+  $('master-axis').innerHTML = session.font.masters.map((m) => `<button type="button" data-master="${escapeHtml(m.id)}" aria-pressed="${m.id === session.state.master}">${escapeHtml(m.name)}</button>`).join('');
   for (const b of $('master-axis').querySelectorAll('[data-master]')) b.onclick = () => session.canvas.setMaster(b.dataset.master);
   $('project-name').textContent = session.font.familyName ?? '';
   renderGlyphList();
@@ -230,7 +231,7 @@ function renderGlyphList() {
     const layer = g.layers[s.master];
     let svg = '';
     try { svg = layerToSVG(session.live(layer, s.master).layer, { metrics: m.metrics, pad: 40, fill: 'currentColor' }); } catch { svg = ''; }
-    return `<button type="button" class="glyph-cell" data-glyph="${esc(name)}" aria-pressed="${name === s.glyph}" title="${esc(name)}">${svg}<span>${esc(name)}</span></button>`;
+    return `<button type="button" class="glyph-cell" data-glyph="${escapeHtml(name)}" aria-pressed="${name === s.glyph}" title="${escapeHtml(name)}">${svg}<span>${escapeHtml(name)}</span></button>`;
   }).join('');
   for (const b of $('glyph-list').querySelectorAll('[data-glyph]')) b.onclick = () => { session.canvas.setGlyph(b.dataset.glyph); fit(); };
 }
@@ -239,17 +240,17 @@ function renderLayers() {
   if (layout?.state.rail !== 'layers') return;
   const s = session.state;
   const layer = session.font.glyphs[s.glyph].layers[s.master];
-  const masters = session.font.masters.map((m) => `<li><button type="button" class="link-btn" data-master="${esc(m.id)}" aria-pressed="${m.id === s.master}">${esc(m.name)}</button></li>`).join('');
-  const paths = layer.paths.map((p) => `<li><code>${esc(p.id)}</code> ${p.points.filter((q) => q.kind === 'node').length} nodes${p.closed ? '' : ', open'}</li>`).join('') || '<li class="muted">No paths</li>';
-  const comps = (layer.components ?? []).map((c) => `<li><code>${esc(c.id)}</code> component of ${esc(c.base)}</li>`).join('');
-  const live = (layer.treatments ?? []).map((tr) => `<li><code>${esc(tr.id ?? tr.type)}</code> ${esc(tr.type)} at ${esc(typeof tr.target === 'string' ? tr.target : JSON.stringify(tr.target))}</li>`).join('') || '<li class="muted">None</li>';
+  const masters = session.font.masters.map((m) => `<li><button type="button" class="link-btn" data-master="${escapeHtml(m.id)}" aria-pressed="${m.id === s.master}">${escapeHtml(m.name)}</button></li>`).join('');
+  const paths = layer.paths.map((p) => `<li><code>${escapeHtml(p.id)}</code> ${p.points.filter((q) => q.kind === 'node').length} nodes${p.closed ? '' : ', open'}</li>`).join('') || '<li class="muted">No paths</li>';
+  const comps = (layer.components ?? []).map((c) => `<li><code>${escapeHtml(c.id)}</code> component of ${escapeHtml(c.base)}</li>`).join('');
+  const live = (layer.treatments ?? []).map((tr) => `<li><code>${escapeHtml(tr.id ?? tr.type)}</code> ${escapeHtml(tr.type)} at ${escapeHtml(typeof tr.target === 'string' ? tr.target : JSON.stringify(tr.target))}</li>`).join('') || '<li class="muted">None</li>';
   // Ending tags are the designer's confirmed ones; until then the agent only infers endings.
   const tags = session.font.glyphs[s.glyph].anatomy?.endings;
   const endings = !tags ? '<li class="muted">Not confirmed yet</li>'
-    : tags.map((e) => `<li><code>${esc(e.segment)}</code> ${esc(e.part)} (${esc((e.nodes ?? []).join(' to '))})</li>`).join('') || '<li class="muted">None (confirmed)</li>';
+    : tags.map((e) => `<li><code>${escapeHtml(e.segment)}</code> ${escapeHtml(e.part)} (${escapeHtml((e.nodes ?? []).join(' to '))})</li>`).join('') || '<li class="muted">None (confirmed)</li>';
   $('layers').innerHTML = `
     <h3>Masters</h3><ul class="plain">${masters}</ul>
-    <h3>Paths in ${esc(s.glyph)}</h3><ul class="plain small">${paths}${comps}</ul>
+    <h3>Paths in ${escapeHtml(s.glyph)}</h3><ul class="plain small">${paths}${comps}</ul>
     <h3>Live treatments</h3><ul class="plain small">${live}</ul>
     <h3>Stroke endings</h3><ul class="plain small">${endings}</ul>`;
   for (const b of $('layers').querySelectorAll('[data-master]')) b.onclick = () => session.canvas.setMaster(b.dataset.master);
@@ -262,9 +263,9 @@ function smartSliders(layer) {
     const part = session.font.glyphs[c.base];
     if (!isSmart(part)) continue;
     const at = layerLocation(part, part.layers[session.state.master] ?? {});
-    rows.push(`<h3 class="smart-head"><code>${esc(c.id)}</code> ${esc(c.base)}</h3><div class="info-grid smart-grid">${part.axes.map((a) => {
+    rows.push(`<h3 class="smart-head"><code>${escapeHtml(c.id)}</code> ${escapeHtml(c.base)}</h3><div class="info-grid smart-grid">${part.axes.map((a) => {
       const v = c.values?.[a.name] ?? at[a.name];
-      return `<label class="muted" for="smart-${esc(c.id)}-${esc(a.name)}">${esc(a.name)}</label><span class="smart-slider"><input id="smart-${esc(c.id)}-${esc(a.name)}" type="range" data-comp="${esc(c.id)}" data-smart-axis="${esc(a.name)}" min="${a.min}" max="${a.max}" step="1" value="${v}"><output>${round(v)}</output></span>`;
+      return `<label class="muted" for="smart-${escapeHtml(c.id)}-${escapeHtml(a.name)}">${escapeHtml(a.name)}</label><span class="smart-slider"><input id="smart-${escapeHtml(c.id)}-${escapeHtml(a.name)}" type="range" data-comp="${escapeHtml(c.id)}" data-smart-axis="${escapeHtml(a.name)}" min="${a.min}" max="${a.max}" step="1" value="${v}"><output>${round(v)}</output></span>`;
     }).join('')}</div>`);
   }
   return rows.length ? `<h3>Smart components</h3>${rows.join('')}` : '';
@@ -300,12 +301,12 @@ function renderInfo() {
   const m = measureLayer(layer);
   const rec = p.kind === 'node' ? m.nodes.get(p.id) : m.handles.get(p.id);
   const rows = [
-    ['id', esc(`${s.glyph}/${masterById(session.font, s.master).name}/${hit.path.id}/${p.id}`)],
+    ['id', escapeHtml(`${s.glyph}/${masterById(session.font, s.master).name}/${hit.path.id}/${p.id}`)],
     ['x', `<input data-axis="x" type="number" step="1" value="${round(p.x)}">`],
     ['y', `<input data-axis="y" type="number" step="1" value="${round(p.y)}">`],
   ];
   if (p.kind === 'node') {
-    rows.push(['type', esc(p.nodeType)]);
+    rows.push(['type', escapeHtml(p.nodeType)]);
     if (rec?.isCorner) rows.push(['turn', `${round(rec.turnAngle)}° (${rec.side})`], ['opening', `${round(rec.cornerAngle)}°`]);
     else rows.push(['continuity', rec?.continuity ?? '']);
   } else if (rec) {
@@ -315,7 +316,7 @@ function renderInfo() {
   for (const m of session.font.masters) {
     if (m.id === s.master) continue;
     const other = findPoint(session.font.glyphs[s.glyph].layers[m.id], p.id)?.point;
-    rows.push([esc(m.name), other ? `${round(other.x)}, ${round(other.y)}` : '—']);
+    rows.push([escapeHtml(m.name), other ? `${round(other.x)}, ${round(other.y)}` : '—']);
   }
   $('info').innerHTML = `<div class="info-grid">${rows.map(([k, v]) => `<span class="muted">${k}</span><span>${v}</span>`).join('')}</div>`;
   // The numeric twin of a drag: typing a coordinate runs the same operation.
@@ -351,14 +352,14 @@ function renderProposals() {
   const props = [...session.state.proposals.values()];
   const exportsHtml = [...session.state.exports.values()].map((p) => p.kind === 'skill' ? `
     <div class="proposal" data-proposal="${p.id}">
-      <div class="why">${esc(p.why)}</div>
-      ${skillProposalHtml(p, esc)}
+      <div class="why">${escapeHtml(p.why)}</div>
+      ${skillProposalHtml(p)}
       <div class="actions"><button class="primary" data-accept-export="${p.id}">${skillButtonLabel(p)}</button><button data-reject="${p.id}">Reject</button></div>
     </div>` : `
     <div class="proposal" data-proposal="${p.id}">
-      <div class="why">${esc(p.why)}</div>
-      <div class="muted small">${p.id} · ${esc(p.summary.contents)} · ${p.summary.glyphs} glyphs, ${p.summary.masters.length} master(s)</div>
-      ${p.summary.notes.map((n) => `<div class="warn small">${esc(n)}</div>`).join('')}
+      <div class="why">${escapeHtml(p.why)}</div>
+      <div class="muted small">${p.id} · ${escapeHtml(p.summary.contents)} · ${p.summary.glyphs} glyphs, ${p.summary.masters.length} master(s)</div>
+      ${p.summary.notes.map((n) => `<div class="warn small">${escapeHtml(n)}</div>`).join('')}
       <div class="actions"><button class="primary" data-accept-export="${p.id}">Accept and download</button><button data-reject="${p.id}">Reject</button></div>
     </div>`).join('');
   if (!props.length && !exportsHtml) {
@@ -368,9 +369,9 @@ function renderProposals() {
   }
   $('proposals').innerHTML = exportsHtml + props.map((p) => `
     <div class="proposal" data-proposal="${p.id}">
-      <div class="why">${esc(p.why)}</div>
-      <div class="muted small">${p.id} · ${esc(Object.keys(p.after).join(', '))} · ${p.steps.length} step(s)</div>
-      ${p.warnings.map((w) => `<div class="warn small">${esc(w.code)}: ${esc(w.message)}</div>`).join('')}
+      <div class="why">${escapeHtml(p.why)}</div>
+      <div class="muted small">${p.id} · ${escapeHtml(Object.keys(p.after).join(', '))} · ${p.steps.length} step(s)</div>
+      ${p.warnings.map((w) => `<div class="warn small">${escapeHtml(w.code)}: ${escapeHtml(w.message)}</div>`).join('')}
       <div class="actions"><button class="primary" data-accept="${p.id}">${p.personOnly ? 'Confirm' : 'Accept'}</button><button data-reject="${p.id}">Reject</button></div>
     </div>`).join('');
   layout?.badge('decisions', props.length + session.state.exports.size);
@@ -398,8 +399,8 @@ function renderChanges() {
   if (layout?.state.tab !== 'changes') return;
   const { undo, redo } = session.tools.history();
   $('undo-list').innerHTML = [
-    ...redo.map((l) => `<li class="muted" title="Undone; Redo brings it back">${esc(l)} (undone)</li>`),
-    ...[...undo].reverse().map((l, i) => `<li${i === 0 ? ' aria-current="step"' : ''}>${esc(l)}</li>`),
+    ...redo.map((l) => `<li class="muted" title="Undone; Redo brings it back">${escapeHtml(l)} (undone)</li>`),
+    ...[...undo].reverse().map((l, i) => `<li${i === 0 ? ' aria-current="step"' : ''}>${escapeHtml(l)}</li>`),
   ].join('') || '<li class="muted">No changes yet</li>';
   $('script').textContent = window.stemma?.chat?.script() ?? '';
 }
@@ -418,7 +419,7 @@ const EXAMPLES = [
 ];
 
 function setupCli() {
-  $('examples').innerHTML = EXAMPLES.map((x) => `<button type="button" title="${esc(x)}">${esc(x.split(' ').slice(0, 3).join(' '))}…</button>`).join('');
+  $('examples').innerHTML = EXAMPLES.map((x) => `<button type="button" title="${escapeHtml(x)}">${escapeHtml(x.split(' ').slice(0, 3).join(' '))}…</button>`).join('');
   [...$('examples').children].forEach((b, i) => { b.onclick = () => { $('cli-input').value = EXAMPLES[i]; $('cli-input').focus(); }; });
   $('cli').addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -556,4 +557,3 @@ async function previewChat() {
 }
 
 function round(n) { return Math.round(n * 100) / 100; }
-function esc(s) { return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }

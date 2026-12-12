@@ -10,8 +10,8 @@ import { SCENES, sceneById, tableRows, readScenes, writeScenes } from '../canvas
 import { textToGlyphs, textForNames, cmapOf } from '../core/text.js';
 import { layerToSVG, layerToD } from '../core/svgpath.js';
 import { masterById } from '../core/model.js';
+import { escapeHtml } from '../core/html.js';
 
-const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 /**
  * Wire the scenes. openGlyph(name) opens a glyph in the Letter scene (a
@@ -32,7 +32,7 @@ export function mountScenes({ session, root = document, storage = globalThis.loc
   // Two places a view can show: over the stage in the main half, and in the split half.
   const panes = { main: { el: $('scene-view'), key: '', font: null }, split: { el: $('split-view'), key: '', font: null } };
 
-  buttons.innerHTML = SCENES.map((s) => `<button type="button" data-scene="${s.id}" aria-pressed="false" title="${esc(s.title)}">${esc(s.label)}</button>`).join('');
+  buttons.innerHTML = SCENES.map((s) => `<button type="button" data-scene="${s.id}" aria-pressed="false" title="${escapeHtml(s.title)}">${escapeHtml(s.label)}</button>`).join('');
   for (const b of buttons.querySelectorAll('[data-scene]')) b.onclick = () => session.canvas.setScene(b.dataset.scene);
   splitButton.onclick = () => session.canvas.setSplit(session.state.split ? null : 'proof');
   // A press anywhere in a half focuses it: the scene buttons then change that half.
@@ -147,7 +147,7 @@ export function mountScenes({ session, root = document, storage = globalThis.loc
     let y = 0, svg = '';
     for (const m of masters) {
       const live = (name) => { try { return session.live(font.glyphs[name].layers[m.id], m.id).layer; } catch { return font.glyphs[name].layers[m.id]; } };
-      svg += `<text class="proof-master" x="0" y="${y + 14}">${esc(m.name)}</text>`;
+      svg += `<text class="proof-master" x="0" y="${y + 14}">${escapeHtml(m.name)}</text>`;
       y += 22;
       for (const size of sizes) {
         const k = size / upm;
@@ -159,9 +159,9 @@ export function mountScenes({ session, root = document, storage = globalThis.loc
             const adv = advance(font, run, m.id) * k;
             if (run.glyph) {
               const d = layerToD(live(run.glyph));
-              svg += `<path class="proof-glyph" data-glyph="${esc(run.glyph)}" data-master="${esc(m.id)}" transform="translate(${r1(x)} ${r1(y)}) scale(${k} ${-k})" d="${d}"><title>${esc(run.glyph)} · ${esc(m.name)}</title></path>`;
+              svg += `<path class="proof-glyph" data-glyph="${escapeHtml(run.glyph)}" data-master="${escapeHtml(m.id)}" transform="translate(${r1(x)} ${r1(y)}) scale(${k} ${-k})" d="${d}"><title>${escapeHtml(run.glyph)} · ${escapeHtml(m.name)}</title></path>`;
             } else if (run.missing) {
-              svg += `<rect class="proof-missing" x="${r1(x + 40 * k)}" y="${r1(y - 700 * k)}" width="${r1(adv - 80 * k)}" height="${r1(700 * k)}"><title>${esc(run.missing)} is not in this font</title></rect>`;
+              svg += `<rect class="proof-missing" x="${r1(x + 40 * k)}" y="${r1(y - 700 * k)}" width="${r1(adv - 80 * k)}" height="${r1(700 * k)}"><title>${escapeHtml(run.missing)} is not in this font</title></rect>`;
             }
             x += adv;
           }
@@ -172,10 +172,10 @@ export function mountScenes({ session, root = document, storage = globalThis.loc
     }
     view.innerHTML = `
       <form class="proof-bar" data-proof-form>
-        <input data-proof-text aria-label="Proof text" spellcheck="false" autocomplete="off" placeholder="Type to proof; /name spells a glyph by name" value="${esc(session.state.proofText ?? '')}">
-        <span class="muted small">${masters.map((m) => esc(m.name)).join(', ')}${missing.length ? ` · not in this font: ${esc(missing.join(' '))}` : ''}</span>
+        <input data-proof-text aria-label="Proof text" spellcheck="false" autocomplete="off" placeholder="Type to proof; /name spells a glyph by name" value="${escapeHtml(session.state.proofText ?? '')}">
+        <span class="muted small">${masters.map((m) => escapeHtml(m.name)).join(', ')}${missing.length ? ` · not in this font: ${escapeHtml(missing.join(' '))}` : ''}</span>
       </form>
-      <svg class="proof" width="${Math.round(width)}" height="${Math.ceil(y + 8)}" role="img" aria-label="Proof of ${esc(text)}">${svg}</svg>`;
+      <svg class="proof" width="${Math.round(width)}" height="${Math.ceil(y + 8)}" role="img" aria-label="Proof of ${escapeHtml(text)}">${svg}</svg>`;
     const input = view.querySelector('[data-proof-text]');
     view.querySelector('[data-proof-form]').addEventListener('submit', (e) => e.preventDefault());
     input.addEventListener('input', () => {
@@ -193,11 +193,11 @@ export function mountScenes({ session, root = document, storage = globalThis.loc
   function renderGrid(view) {
     const s = session.state;
     const m = masterById(session.font, s.master);
-    view.innerHTML = `<div class="scene-grid" role="list" aria-label="Glyphs in ${esc(m.name)}">${Object.entries(session.font.glyphs).map(([name, g]) => {
+    view.innerHTML = `<div class="scene-grid" role="list" aria-label="Glyphs in ${escapeHtml(m.name)}">${Object.entries(session.font.glyphs).map(([name, g]) => {
       let svg = '';
       try { svg = layerToSVG(session.live(g.layers[s.master], s.master).layer, { metrics: m.metrics, pad: 40, fill: 'currentColor' }); } catch { svg = ''; }
       const u = g.unicodes?.[0] != null ? `U+${g.unicodes[0].toString(16).toUpperCase().padStart(4, '0')}` : '';
-      return `<button type="button" role="listitem" class="grid-cell" data-glyph="${esc(name)}" aria-pressed="${name === s.glyph}" title="${esc(name)}: click to select, double-click or Enter to open">${svg}<span class="grid-name">${esc(name)}</span><span class="grid-code">${u}</span></button>`;
+      return `<button type="button" role="listitem" class="grid-cell" data-glyph="${escapeHtml(name)}" aria-pressed="${name === s.glyph}" title="${escapeHtml(name)}: click to select, double-click or Enter to open">${svg}<span class="grid-name">${escapeHtml(name)}</span><span class="grid-code">${u}</span></button>`;
     }).join('')}</div>`;
     bindOpen(view.querySelectorAll('.grid-cell'));
   }
@@ -206,14 +206,14 @@ export function mountScenes({ session, root = document, storage = globalThis.loc
   function renderTable(view) {
     const masters = session.font.masters;
     const rows = tableRows(session.font);
-    const head = `<tr><th scope="col">Glyph</th><th scope="col">Unicode</th><th scope="col">Width ${masters.map((m) => esc(m.name)).join(' / ')}</th><th scope="col">Nodes</th><th scope="col">Compatible</th><th scope="col">Components</th><th scope="col">Live treatments</th></tr>`;
-    const body = rows.map((r) => `<tr data-glyph="${esc(r.name)}" tabindex="0" aria-selected="false"${r.empty ? ' class="empty"' : ''}>
-      <th scope="row">${esc(r.name)}</th><td class="num">${esc(r.unicodes.join(' ')) || '—'}</td>
+    const head = `<tr><th scope="col">Glyph</th><th scope="col">Unicode</th><th scope="col">Width ${masters.map((m) => escapeHtml(m.name)).join(' / ')}</th><th scope="col">Nodes</th><th scope="col">Compatible</th><th scope="col">Components</th><th scope="col">Live treatments</th></tr>`;
+    const body = rows.map((r) => `<tr data-glyph="${escapeHtml(r.name)}" tabindex="0" aria-selected="false"${r.empty ? ' class="empty"' : ''}>
+      <th scope="row">${escapeHtml(r.name)}</th><td class="num">${escapeHtml(r.unicodes.join(' ')) || '—'}</td>
       <td class="num">${r.widths.map((x) => (x == null ? '—' : Math.round(x))).join(' / ')}</td>
       <td class="num">${r.empty ? 'empty' : r.nodes.join(' / ')}</td>
-      <td>${r.compatible ? '<span class="ok">✓ yes</span>' : `<span class="warn" title="${esc(r.problem ?? '')}">✕ no</span>`}</td>
-      <td>${esc(r.components.join(', ')) || '<span class="muted">none</span>'}</td>
-      <td>${esc(r.treatments.join(', ')) || '<span class="muted">none</span>'}</td></tr>`).join('');
+      <td>${r.compatible ? '<span class="ok">✓ yes</span>' : `<span class="warn" title="${escapeHtml(r.problem ?? '')}">✕ no</span>`}</td>
+      <td>${escapeHtml(r.components.join(', ')) || '<span class="muted">none</span>'}</td>
+      <td>${escapeHtml(r.treatments.join(', ')) || '<span class="muted">none</span>'}</td></tr>`).join('');
     view.innerHTML = `<div class="scene-table-wrap"><table class="scene-table" aria-label="Glyphs: click a row to select, double-click or Enter to open"><thead>${head}</thead><tbody>${body}</tbody></table></div>`;
     bindOpen(view.querySelectorAll('tr[data-glyph]'));
   }

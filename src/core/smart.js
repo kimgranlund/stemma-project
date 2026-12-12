@@ -15,6 +15,7 @@
 // are drawn out first, in every layer, so their points interpolate too.
 
 import { VariationModel, normalizeValue } from './variation.js';
+import { reversedPoints } from './geometry.js';
 
 const models = new WeakMap(); // glyph -> Map(masterId -> { model, layers, triples } | null)
 
@@ -110,7 +111,7 @@ export function drawOutSmart(font, layer) {
     const flips = c.transform[0] * c.transform[3] - c.transform[1] * c.transform[2] < 0;
     for (const p of base.paths) {
       let points = p.points.map((q) => ({ ...q, id: `${c.id}-${q.id}`, ...apply(c.transform, q) }));
-      if (flips) points = reversePoints(points, p.closed);
+      if (flips) points = reversedPoints(points, p.closed);
       paths.push({ ...p, id: `${c.id}-${p.id}`, points });
     }
   }
@@ -120,11 +121,6 @@ export function drawOutSmart(font, layer) {
 }
 
 const compose = ([a, b, c, d, e, f], [A, B, C, D, E, F]) => [a * A + c * B, b * A + d * B, a * C + c * D, b * C + d * D, a * E + c * F + e, b * E + d * F + f];
-
-/** Reverse a path's direction, keeping its first point first (a closed path's start node stays the start). */
-function reversePoints(points, closed) {
-  return closed ? [points[0], ...points.slice(1).reverse()] : [...points].reverse();
-}
 
 /** Open-check problems: part glyphs whose smart layers cannot be interpolated in some master. */
 export function smartProblems(font) {

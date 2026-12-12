@@ -8,6 +8,13 @@ import {
   cubicNearest, lineIntersection, angleOf, rad,
 } from '../core/geometry.js';
 
+/** The glyph called name, or a failure that lists the glyphs there are. */
+export function mustGlyph(font, name, ctx) {
+  const g = font.glyphs[name];
+  if (!g) ctx.fail(`no glyph ${name}. Glyphs: ${Object.keys(font.glyphs).slice(0, 30).join(', ')}`);
+  return g;
+}
+
 export function mustPoint(layer, id, ctx) {
   const hit = findPoint(layer, id);
   if (!hit) ctx.fail(`no point ${id} on this layer`);

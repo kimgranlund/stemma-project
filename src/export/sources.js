@@ -3,7 +3,7 @@
 // vertical metrics, font info and kerning.
 //
 //   exportTargets(font)                 -> [{ kind, id, familyName, styleName, location, userLocation, ... }]
-//   resolveTarget(font, target, tree, srcDir) -> { layers: { [glyph]: layer }, metrics, info, kerning: Map('L R' -> value), problems }
+//   resolveExportTarget(font, target, tree, srcDir) -> { layers: { [glyph]: layer }, metrics, info, kerning: Map('L R' -> value), problems }
 //
 // Instances follow the designspace format 5 spec (fontTools designspaceLib,
 // https://fonttools.readthedocs.io/en/latest/designspaceLib/xml.html, read 11
@@ -18,7 +18,7 @@ import { join, toText } from '../store/paths.js';
 import { defaultMasterOf, mapToDesign } from '../store/ufo.js';
 import { liveLayer, treatmentEnv } from '../treatments/index.js';
 import { drawOutSmart } from '../core/smart.js';
-import { variationModel } from './varmodel.js';
+import { designModel } from '../core/variation.js';
 
 /** Design-space value -> user-space value, inverting the axis map (piecewise linear). */
 export function mapToUser(axis, value) {
@@ -186,7 +186,7 @@ function blendLayers(layers, weights, glyph) {
  * The layers, metrics, info and kerning of one target. Layers carry no
  * treatments (they are drawn in) and masterId 'export'.
  */
-export function resolveTarget(font, target, { tree = null, srcDir = '', axes = exportAxes(font) } = {}) {
+export function resolveExportTarget(font, target, { tree = null, srcDir = '', axes = exportAxes(font) } = {}) {
   const problems = [];
   const def = defaultMasterOf(font);
   if (target.kind === 'master') {
@@ -200,7 +200,7 @@ export function resolveTarget(font, target, { tree = null, srcDir = '', axes = e
     return { layers, metrics: { ...m.metrics }, info, kerning: masterKerning(m, tree, srcDir), problems };
   }
 
-  const model = variationModel(font.masters.map((m) => m.location ?? {}), axes);
+  const model = designModel(font.masters.map((m) => m.location ?? {}), axes);
   const all = model.weights(target.location);
   const used = font.masters.map((m, i) => ({ m, w: all[i] })).filter(({ w }) => Math.abs(w) > 1e-12);
   const weights = used.map((u) => u.w);

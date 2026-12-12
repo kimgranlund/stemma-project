@@ -22,7 +22,7 @@
 // .glyphspackage folders through package.js, both as Glyphs 3-shaped data.
 
 import { parse } from './openstep.js';
-import { isGlyphs2, upgradeGlyphs2 } from './glyphs2.js';
+import { isGlyphs2, upgradeGlyphs2, numberOr } from './glyphs2.js';
 import { writePlist, toPlistLines } from '../plist.js';
 import { escapeAttr, formatNumber } from '../xml.js';
 import { glyphFileName } from '../glif.js';
@@ -36,7 +36,6 @@ const KNOWN_FONT_KEYS = new Set(['.appVersion', '.formatVersion', '.upgradedFrom
 const KNOWN_GLYPH_KEYS = new Set(['glyphname', 'unicode', 'category', 'subCategory', 'export', 'kernLeft', 'kernRight', 'layers', 'lastChange', 'color', 'case', 'script', 'production', 'partsSettings']);
 const KNOWN_LAYER_KEYS = new Set(['layerId', 'associatedMasterId', 'width', 'shapes', 'anchors', 'name', 'partSelection']);
 
-const n = (v, fallback = 0) => (v === undefined || v === null || v === '' ? fallback : Number(v));
 
 /**
  * Convert .glyphs text (Glyphs 2 or 3). Returns { tree: Map(path -> text), designspace: path,
@@ -67,9 +66,9 @@ export function glyphsDataToUFO(doc, { fileName = 'Font.glyphs' } = {}) {
   const metricTypes = (src.metrics ?? []).map((m) => { const k = METRIC_KEYS[m.type]; if (!k || seenTypes.has(k)) return null; seenTypes.add(k); return k; });
 
   // Font info shared by every master.
-  const info = { familyName: family, unitsPerEm: n(src.unitsPerEm, 1000) };
-  if (src.versionMajor !== undefined) info.versionMajor = n(src.versionMajor);
-  if (src.versionMinor !== undefined) info.versionMinor = n(src.versionMinor);
+  const info = { familyName: family, unitsPerEm: numberOr(src.unitsPerEm, 1000) };
+  if (src.versionMajor !== undefined) info.versionMajor = numberOr(src.versionMajor);
+  if (src.versionMinor !== undefined) info.versionMinor = numberOr(src.versionMinor);
   if (src.date) { const m = /^(\d{4})-(\d\d)-(\d\d) (\d\d:\d\d:\d\d)/.exec(src.date); if (m) info.openTypeHeadCreated = `${m[1]}/${m[2]}/${m[3]} ${m[4]}`; }
   for (const p of src.properties ?? []) {
     const key = PROPERTY_KEYS[p.key];
@@ -80,8 +79,8 @@ export function glyphsDataToUFO(doc, { fileName = 'Font.glyphs' } = {}) {
 
   const masters = src.fontMaster.map((m, i) => {
     const metrics = {};
-    (m.metricValues ?? []).forEach((v, k) => { if (metricTypes[k]) metrics[metricTypes[k]] = n(v.pos); });
-    const location = Object.fromEntries(axes.map((a, k) => [a.name, n(m.axesValues?.[k])]));
+    (m.metricValues ?? []).forEach((v, k) => { if (metricTypes[k]) metrics[metricTypes[k]] = numberOr(v.pos); });
+    const location = Object.fromEntries(axes.map((a, k) => [a.name, numberOr(m.axesValues?.[k])]));
     for (const k of Object.keys(m)) if (!['id', 'name', 'axesValues', 'metricValues', 'iconName', 'visible'].includes(k)) skip(`master ${k}`);
     return { id: String(m.id), name: m.name ?? `Master ${i + 1}`, metrics, location, dir: `${base}-${safeName(m.name, `Master${i + 1}`)}.ufo` };
   });
@@ -109,7 +108,7 @@ export function glyphsDataToUFO(doc, { fileName = 'Font.glyphs' } = {}) {
     const glyphLib = {};
     if (g.category) glyphLib['com.stemma.category'] = g.category;
     if (g.subCategory) glyphLib['com.stemma.subCategory'] = g.subCategory;
-    const axes = (g.partsSettings ?? []).map((a) => ({ name: String(a.name), min: n(a.bottomValue), max: n(a.topValue) }));
+    const axes = (g.partsSettings ?? []).map((a) => ({ name: String(a.name), min: numberOr(a.bottomValue), max: numberOr(a.topValue) }));
     if (axes.length) glyphLib['com.stemma.glyphAxes'] = axes;
     // Glyphs poles (1 = bottom, 2 = top) -> values on the axes.
     const location = (sel) => Object.fromEntries(axes.filter((a) => sel?.[a.name] !== undefined).map((a) => [a.name, String(sel[a.name]) === '1' ? a.min : a.max]));
@@ -206,7 +205,7 @@ function convertKerning(k) {
   const out = {};
   for (const [a, row] of Object.entries(k)) {
     const r = {};
-    for (const [b, v] of Object.entries(row)) r[side(b, false)] = n(v);
+    for (const [b, v] of Object.entries(row)) r[side(b, false)] = numberOr(v);
     out[side(a, true)] = r;
   }
   return out;
@@ -234,10 +233,10 @@ function designspace(axes, masters, def) {
 
 /** One layer as .glif text, with Stemma's ids (p1, n2 ... c7) in shape order, so a part's master and smart layers match. */
 function layerGlif(name, unicodes, layer, glyphLib, skip, parts = new Set()) {
-  const out = ['<?xml version="1.0" encoding="UTF-8"?>', `<glyph name="${escapeAttr(name)}" format="2">`, `\t<advance width="${formatNumber(n(layer.width, 600))}"/>`];
+  const out = ['<?xml version="1.0" encoding="UTF-8"?>', `<glyph name="${escapeAttr(name)}" format="2">`, `\t<advance width="${formatNumber(numberOr(layer.width, 600))}"/>`];
   for (const u of unicodes) out.push(`\t<unicode hex="${u.toString(16).toUpperCase().padStart(4, '0')}"/>`);
   for (const a of layer.anchors ?? []) {
-    const [x, y] = (a.pos ?? [0, 0]).map((v) => n(v));
+    const [x, y] = (a.pos ?? [0, 0]).map((v) => numberOr(v));
     out.push(`\t<anchor x="${formatNumber(x)}" y="${formatNumber(y)}" name="${escapeAttr(a.name)}"/>`);
   }
   const outline = [];
@@ -246,7 +245,7 @@ function layerGlif(name, unicodes, layer, glyphLib, skip, parts = new Set()) {
   for (const s of layer.shapes ?? []) {
     if (s.ref !== undefined) {
       const id = `c${++ids.k}`;
-      if (parts.has(String(s.ref))) { const v = Object.fromEntries(Object.entries(s.piece ?? {}).map(([k, x]) => [k, n(x)])); if (Object.keys(v).length) values[id] = v; }
+      if (parts.has(String(s.ref))) { const v = Object.fromEntries(Object.entries(s.piece ?? {}).map(([k, x]) => [k, numberOr(x)])); if (Object.keys(v).length) values[id] = v; }
       else if (s.piece || s.smartComponentValues) skip('smart component settings on a glyph that is not a smart part');
       outline.push(component(s, skip, id));
       continue;
@@ -276,7 +275,7 @@ function contour(path, ids) {
     const type = String(t ?? 'l');
     const kind = type[0];
     if (!(kind in NODE_TYPES)) throw new Error(`.glyphs: unknown node type ${type}`);
-    return { x: n(x), y: n(y), type: NODE_TYPES[kind], smooth: type.length > 1 && type[1] === 's', g2: data?.['com.stemma.nodeType'] === 'g2' };
+    return { x: numberOr(x), y: numberOr(y), type: NODE_TYPES[kind], smooth: type.length > 1 && type[1] === 's', g2: data?.['com.stemma.nodeType'] === 'g2' };
   });
   if (closed && nodes.length) nodes = [nodes[nodes.length - 1], ...nodes.slice(0, -1)];
   else if (nodes.length) nodes[0] = { ...nodes[0], type: 'move' };
@@ -301,12 +300,12 @@ function component(c, skip, id) {
   let m;
   if (c.transform) {
     // Glyphs 2: the full matrix (m11, m12, m21, m22, tX, tY), as UFO's xScale, xyScale, yxScale, yScale, xOffset, yOffset.
-    const [xx = 1, xy = 0, yx = 0, yy = 1, dx = 0, dy = 0] = c.transform.map((v) => n(v));
+    const [xx = 1, xy = 0, yx = 0, yy = 1, dx = 0, dy = 0] = c.transform.map((v) => numberOr(v));
     m = { xScale: xx, xyScale: xy, yxScale: yx, yScale: yy, xOffset: dx, yOffset: dy };
   } else {
-    const [dx, dy] = (c.pos ?? [0, 0]).map((v) => n(v));
-    const [sx, sy] = (c.scale ?? [1, 1]).map((v) => n(v, 1));
-    const a = (n(c.angle) * Math.PI) / 180;
+    const [dx, dy] = (c.pos ?? [0, 0]).map((v) => numberOr(v));
+    const [sx, sy] = (c.scale ?? [1, 1]).map((v) => numberOr(v, 1));
+    const a = (numberOr(c.angle) * Math.PI) / 180;
     const cos = Math.cos(a), sin = Math.sin(a);
     if (c.slant) skip('slanted components (imported without the slant)');
     m = { xScale: sx * cos, xyScale: sx * sin, yxScale: -sy * sin, yScale: sy * cos, xOffset: dx, yOffset: dy };

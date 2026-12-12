@@ -11,20 +11,12 @@
 import {
   segmentsOf, segmentsAtNode, segmentCubic, pathRoles, pathDirection, pathArea, segIdFor,
 } from '../core/model.js';
-import { sub, len, signedTurn, cubicLength, cubicCurvature, dist } from '../core/geometry.js';
+import { sub, len, signedTurn, cubicLength, cubicCurvature, dist, tangentIn, tangentOut } from '../core/geometry.js';
 import { tunni } from '../ops/util.js';
 import { faces as facesOf } from './whitespace.js';
 
 export const CORNER_TOLERANCE = 0.5; // degrees of turn below which a node is not a corner
 
-function dirIn(c) {
-  for (const k of [2, 1, 0]) { const v = sub(c[3], c[k]); if (len(v) > 1e-6) return v; }
-  return null;
-}
-function dirOut(c) {
-  for (const k of [1, 2, 3]) { const v = sub(c[k], c[0]); if (len(v) > 1e-6) return v; }
-  return null;
-}
 
 const cache = new WeakMap();
 
@@ -67,7 +59,7 @@ export function measureLayer(layer) {
       const rec = { id: p.id, path: path.id, x: p.x, y: p.y, type: p.nodeType, role, turnAngle: 0, signedTurn: 0, cornerAngle: 180, side: null, continuity: 'G0', isExtremum: false, isCorner: false };
       if (incoming && outgoing) {
         const ci = segmentCubic(path, incoming), co = segmentCubic(path, outgoing);
-        const a = dirIn(ci), b = dirOut(co);
+        const a = tangentIn(ci), b = tangentOut(co);
         if (a && b) {
           const turn = signedTurn(a, b) * flip;
           rec.turnAngle = Math.abs(turn); // the size of the turn, 0 to 180

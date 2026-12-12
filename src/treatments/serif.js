@@ -21,7 +21,7 @@
 // same code.
 
 import { segmentById, segmentsOf, segmentCubic, findPoint, segmentsAtNode, newId } from '../core/model.js';
-import { sub, add, scale, norm, len, dot, cross, dist, cubicAt, cubicDerivative } from '../core/geometry.js';
+import { sub, add, scale, norm, len, dot, cross, dist, cubicAt, cubicDerivative, unitTangentIn, unitTangentOut } from '../core/geometry.js';
 import { splitSegmentAt } from '../ops/util.js';
 import { resolveLength, rayCast, dropHandlesBetween } from './inkTrap.js';
 
@@ -49,8 +49,6 @@ export const serif = {
 };
 
 const isSmooth = (p) => p.nodeType && p.nodeType !== 'corner';
-function dirIn(c) { for (const k of [2, 1, 0]) { const v = sub(c[3], c[k]); if (len(v) > 1e-6) return norm(v); } return null; }
-function dirOut(c) { for (const k of [1, 2, 3]) { const v = sub(c[k], c[0]); if (len(v) > 1e-6) return norm(v); } return null; }
 
 /** The ending's geometry: its two corners, the sides of the stroke and the outward direction. */
 export function endingGeometry(layer, segId) {
@@ -67,7 +65,7 @@ export function endingGeometry(layer, segId) {
   const k = segs.findIndex((s) => s.end === seg.end);
   const inc = segs[(k - 1 + segs.length) % segs.length], out = segs[(k + 1) % segs.length];
   const cin = segmentCubic(path, inc), cout = segmentCubic(path, out);
-  const tin = dirIn(cin), tout = dirOut(cout);
+  const tin = unitTangentIn(cin), tout = unitTangentOut(cout);
   const L = dist(A, B);
   if (!tin || !tout || L < 1e-6) return { reason: `${segId} sits next to a zero-length segment` };
   if (dot(tin, tout) > -0.9) return { reason: `${segId} is not a stroke ending: the outline does not turn back on itself there` };

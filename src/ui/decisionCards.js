@@ -5,6 +5,7 @@
 
 import { createDecisionTracker } from './decisions.js';
 import { skillProposalHtml, skillButtonLabel } from './skillProposal.js';
+import { escapeHtml } from '../core/html.js';
 
 export function mountDecisionCards({ session, chatRoot, accept, reject, showInDecisions = () => {}, onChange = () => {} }) {
   const tracker = createDecisionTracker(session);
@@ -45,8 +46,8 @@ export function mountDecisionCards({ session, chatRoot, accept, reject, showInDe
     if (v.size === 'full' && v.kind === 'skill') {
       el.innerHTML = `
         <div class="decision-kicker muted small">Decision</div>
-        <div class="why">${esc(v.why)}</div>
-        ${skillProposalHtml(v.skill, esc)}
+        <div class="why">${escapeHtml(v.why)}</div>
+        ${skillProposalHtml(v.skill)}
         <div class="actions">
           <button type="button" class="primary" data-act="accept">${skillButtonLabel(v.skill)}</button>
           <button type="button" data-act="reject">Reject</button>
@@ -54,13 +55,13 @@ export function mountDecisionCards({ session, chatRoot, accept, reject, showInDe
         </div>`;
     } else if (v.size === 'full') {
       const meta = v.kind === 'export'
-        ? `${id} · ${esc(v.summary?.contents ?? v.format)}`
-        : `${id} · ${esc(v.glyphs.join(', '))} · ${v.steps} step${v.steps === 1 ? '' : 's'}`;
+        ? `${id} · ${escapeHtml(v.summary?.contents ?? v.format)}`
+        : `${id} · ${escapeHtml(v.glyphs.join(', '))} · ${v.steps} step${v.steps === 1 ? '' : 's'}`;
       el.innerHTML = `
         <div class="decision-kicker muted small">Decision</div>
-        <div class="why">${esc(v.why)}</div>
+        <div class="why">${escapeHtml(v.why)}</div>
         <div class="muted small">${meta}</div>
-        ${v.warnings.map((w) => `<div class="warn small">${esc(w)}</div>`).join('')}
+        ${v.warnings.map((w) => `<div class="warn small">${escapeHtml(w)}</div>`).join('')}
         <div class="actions">
           <button type="button" class="primary" data-act="accept">${v.kind === 'export' ? 'Accept and download' : v.confirm ? 'Confirm' : 'Apply'}</button>
           <button type="button" data-act="reject">Reject</button>
@@ -70,8 +71,8 @@ export function mountDecisionCards({ session, chatRoot, accept, reject, showInDe
       const action = v.status === 'open'
         ? '<button type="button" class="link-btn" data-act="open">Open</button>'
         : v.canUndo ? '<button type="button" class="link-btn" data-act="undo">Undo</button>'
-          : v.undoNote ? `<span class="muted small" title="${esc(v.undoNote)}">Undo: later edits first</span>` : '';
-      el.innerHTML = `<span class="decision-line">${esc(v.text)}</span>${action}`;
+          : v.undoNote ? `<span class="muted small" title="${escapeHtml(v.undoNote)}">Undo: later edits first</span>` : '';
+      el.innerHTML = `<span class="decision-line">${escapeHtml(v.text)}</span>${action}`;
     }
     const on = (act, fn) => { const b = el.querySelector(`[data-act="${act}"]`); if (b) b.onclick = fn; };
     on('accept', () => accept(id));
@@ -108,4 +109,3 @@ export function mountDecisionCards({ session, chatRoot, accept, reject, showInDe
   };
 }
 
-function esc(s) { return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
