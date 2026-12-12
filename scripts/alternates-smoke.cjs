@@ -76,6 +76,12 @@ async function run(browser, scheme) {
   await page.waitForTimeout(100);
   expect(await page.isChecked('[data-alt-calt]') && await drawn() === 'n o o.ss01 n', scheme, 'the CLI turns calt back on in the pane and the proof');
 
+  // The gap readout names the pair as drawn: o.ss01 and n, not o and n.
+  await page.evaluate(() => stemma.session.canvas.setProofGap(2));
+  await page.waitForTimeout(100);
+  const readout = await page.$eval('#scene-view [data-proof-readout]', (el) => el.textContent);
+  expect(/o\.ss01/.test(readout), scheme, 'the gap readout names the alternate the proof draws', readout);
+  await page.evaluate(() => stemma.session.canvas.setProofGap(null));
   await page.evaluate(() => { stemma.run('undo'); });
   await page.waitForTimeout(100);
   expect(/No calt rule/.test(await pane.innerText()) && await drawn() === 'n o o n', scheme, 'undo takes the rule back');
