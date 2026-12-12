@@ -15,6 +15,7 @@ import { bboxOf } from './core/geometry.js';
 import { findPoint, masterById } from './core/model.js';
 import { isSmart, layerLocation } from './core/smart.js';
 import { measureLayer } from './measure/index.js';
+import { treatmentTargets } from './treatments/targets.js';
 import { mountFileControls } from './ui/fileMenu.js';
 import { replayTransport } from './agent/chat.js';
 import { previewConfig, loadPreview } from './preview.js';
@@ -196,6 +197,7 @@ function drawFrame() {
     contextKey: `${s.scene}|${s.glyph}|${s.master}|${lineIndex}|${session.font.rev}|${session.glyphsInView().join(',')}|${s.scene === 'masters' ? [...s.selection].join(',') : ''}`,
     drag: tool.ui.triangle ? { triangle: tool.ui.triangle } : null,
     marquee: tool.ui.marquee,
+    cuts: s.cutMode ? { targets: treatmentTargets(layer), pick: s.cutPick } : null,
   });
   placePin();
   frames.push({ ms: frameMs, writes: stage.writes ?? 0 });

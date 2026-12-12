@@ -7,6 +7,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | File | What it is |
 |---|---|
 | `agent-evals.test.js` | Tests `src/agent/session.js`, `src/agent/cli.js`, `src/vocab/queue.js`. |
+| `alternates.test.js` | Contextual alternates (calt): the rule on the glyphs, the editor's evaluator and trace, and the GSUB that export writes, checked against HarfBuzz through … |
 | `anatomy.test.js` | The counter and stem detectors (src/measure/anatomy.js) against the prototype's geom.counters and geom.stems, through test/fixtures/prototype/detectors.json: the prototype's test … |
 | `anchors.test.js` | Anchors: named attachment points per layer (src/ops/anchor.js), read from and written to .glif (src/store/glif.js), moved with the outline by the left sidebearing … |
 | `canvas.test.js` | Tests `src/canvas/hittest.js`, `src/canvas/view.js`, `src/core/svgpath.js`. |
@@ -16,8 +17,11 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `collapse.test.js` | Export guard for contours that collapse between masters (fixture G3, #58): the masters start a contour at different points, so it blends to nothing; static and variable export … |
 | `components.test.js` | Tests `src/core/model.js`, `src/core/checks.js`, `src/store/glif.js`. |
 | `contracts.test.js` | The prototype's operation contracts as property tests. |
+| `cornerComponent.test.js` | Corner components (#84): one designer-drawn open profile fitted live to corners of several glyphs. |
+| `cuts.test.js` | Live cuts on the canvas (#83): pick a treatment target, change one param, see every master. |
 | `decisions.test.js` | The decision cards' state (src/ui/decisions.js) and the layout helpers (src/ui/layout.js), against a real session: no DOM. |
 | `derive.test.js` | A derived italic sibling, sheared at export from the same source (issue #85). |
+| `designspace.test.js` | Tests `src/agent/session.js`, `src/agent/cli.js`, `src/tools/modelTools.js`. |
 | `diagnostics.test.js` | Problems and diagnostics (docs/design/problems-and-diagnostics.md): the buffer, redaction, the report and its schema, the GitHub link, the capture hooks and the worker pool's … |
 | `draw.test.js` | Tests `src/draw/expr.js`, `src/draw/measure.js`, `src/measure/ink.js`. |
 | `evals.test.js` |  |
@@ -41,6 +45,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `pathops.test.js` | Tests `src/core/model.js`, `src/core/geometry.js`, `src/core/checks.js`. |
 | `preview.test.js` | Tests `src/agent/session.js`, `src/agent/chat.js`, `src/preview.js`. |
 | `questions.test.js` | Questions with choices and canvas threads (tools.ask / tools.answer), against a real session: no DOM. |
+| `recipes.test.js` | Anchored composites: recipes classified before building, and marks bound to anchors that follow a moved anchor live (src/agent/recipes.js, src/core/bindings.js). |
 | `referents.test.js` | "This", "these" and "it" with and without a selection, and the selection as chat context. |
 | `registry.test.js` | Tests `src/ops/index.js`, `src/core/registry.js`, `src/core/compose.js`. |
 | `samples.test.js` | Saved proof samples and comparison against the exact bytes of a build (issue #86). |
@@ -61,6 +66,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 
 | File | What it is |
 |---|---|
+| `alternates.js` | The contextual-alternates fixture fonts, built the same way by the tests and by scripts/make-alternates-fixture.py (which shapes them with HarfBuzz). |
 | `contracts.js` | Checkers for the invariant and effect kinds of the prototype's operation contracts (kimgranlund/stemma-prototype ontology/schemes/operation.json; the kinds are listed in its … |
 | `files.js` | A session with a files service on a project store in memory, for the files and .glyphs tests. |
 | `prototype.js` | Reads the prototype snapshots in test/fixtures/prototype (written by scripts/export-prototype-fixtures.py) and turns their contours into our layers. |

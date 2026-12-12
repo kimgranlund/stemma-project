@@ -20,16 +20,20 @@ export function cmapOf(font) {
 /**
  * The runs of a text: [{ glyph }] for a glyph in the font, [{ space: true }]
  * for a space the font cannot draw, [{ missing: 'K' }] for anything else.
+ * With spans: true each run also carries span: [start, end], the UTF-16 range
+ * of the text it came from (a contextual-alternates trace reports it).
  */
-export function textToGlyphs(font, text, cmap = cmapOf(font)) {
+export function textToGlyphs(font, text, cmap = cmapOf(font), { spans = false } = {}) {
   const out = [];
   const s = String(text ?? '');
+  const push = (run, start, end) => out.push(spans ? { ...run, span: [start, end] } : run);
   for (let i = 0; i < s.length;) {
+    const start = i;
     if (s[i] === '/' && i + 1 < s.length && s[i + 1] !== '/' && s[i + 1] !== ' ') {
       let j = i + 1;
       while (j < s.length && s[j] !== '/' && s[j] !== ' ' && s[j] !== '\n') j++;
       const name = s.slice(i + 1, j);
-      out.push(font.glyphs[name] ? { glyph: name } : { missing: `/${name}` });
+      push(font.glyphs[name] ? { glyph: name } : { missing: `/${name}` }, start, j);
       i = s[j] === ' ' ? j + 1 : j;
       continue;
     }
@@ -37,11 +41,11 @@ export function textToGlyphs(font, text, cmap = cmapOf(font)) {
     const cp = s.codePointAt(i);
     const ch = String.fromCodePoint(cp);
     i += ch.length;
-    if (ch === '\n') { out.push({ newline: true }); continue; }
+    if (ch === '\n') { push({ newline: true }, start, i); continue; }
     const name = cmap.get(cp) ?? (font.glyphs[glyphNameFor(cp)] ? glyphNameFor(cp) : null);
-    if (name) out.push({ glyph: name });
-    else if (/\s/.test(ch)) out.push({ space: true });
-    else out.push({ missing: ch });
+    if (name) push({ glyph: name }, start, i);
+    else if (/\s/.test(ch)) push({ space: true }, start, i);
+    else push({ missing: ch }, start, i);
   }
   return out;
 }
