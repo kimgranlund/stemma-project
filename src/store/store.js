@@ -10,7 +10,8 @@
 import { subFS, createMemoryFS } from './fs.js';
 import { loadProject, saveProject, exportTree, findProjectRoot, findSources, ensureGlyphIds } from './project.js';
 import { zipTree, unzipTree } from './zip.js';
-import { join, dirname, basename, hashBytes, toText, ulid, safeName } from '../formats/filePaths.js';
+import { join, dirname, basename, hashBytes, toText, safeName } from '../formats/filePaths.js';
+import { ulid } from '../core/ids.js';
 import { glyphsDataToUFO } from './glyphsApp/toUFO.js';
 import { drawOutSmart } from '../core/smart.js';
 import { writeGlif } from './glif.js';

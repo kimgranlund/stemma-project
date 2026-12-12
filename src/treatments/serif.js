@@ -22,7 +22,7 @@
 
 import { segmentById, segmentsOf, segmentCubic, findPoint, segmentsAtNode, newId } from '../core/model.js';
 import { sub, add, scale, norm, len, dot, cross, dist, cubicAt, cubicDerivative, unitTangentIn, unitTangentOut } from '../core/geometry.js';
-import { splitSegmentAt } from '../ops/util.js';
+import { splitSegmentAt } from '../core/pathEdit.js';
 import { resolveLength, rayCast, dropHandlesBetween } from './inkTrap.js';
 
 export const SIDES = ['both', 'left', 'right', 'above', 'below'];

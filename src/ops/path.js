@@ -8,7 +8,8 @@ import {
   makePath, newId, normalizeStart, segmentsAtNode, pathCubics, clone, layerBounds, masterById,
 } from '../core/model.js';
 import { dist, sub, add, scale, norm, cross, signedTurn, cubicAt, cubicExtrema, reversedPoints, lineIntersection, windingNumber } from '../core/geometry.js';
-import { mustPoint, mustPoints, mustPaths, replaceBetween, splitSegmentAt } from './util.js';
+import { mustPoint, mustPoints, mustPaths } from './util.js';
+import { replaceBetween, splitSegmentAt } from '../core/pathEdit.js';
 import { pointsFor } from './shape.js';
 
 /** A 32-bit FNV-1a hash of a string, as base-36 text. */

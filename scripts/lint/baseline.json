@@ -5,9 +5,7 @@
   "duplicates": {},
   "glossary": {},
   "layers": {
-    "formats -> core": 1,
-    "store -> treatments": 1,
-    "treatments -> ops": 2
+    "store -> treatments": 1
   },
   "modules": {},
   "no-direct-geometry": {},
@@ -216,9 +214,7 @@
     "src/ops/smart.js TS7006": 55,
     "src/ops/smart.js TS7053": 10,
     "src/ops/smart.js TS7031": 20,
-    "src/ops/util.js TS7006": 48,
-    "src/ops/util.js TS7034": 1,
-    "src/ops/util.js TS7005": 1,
+    "src/ops/util.js TS7006": 38,
     "src/ops/util.js TS18047": 2
   },
   "unique-exports": {},

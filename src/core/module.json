@@ -24,6 +24,7 @@
     "interpolate.js",
     "kerning.js",
     "model.js",
+    "pathEdit.js",
     "projectFields.js",
     "registry.js",
     "runs.js",

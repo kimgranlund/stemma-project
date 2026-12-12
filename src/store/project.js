@@ -26,8 +26,8 @@ import { readSources, writeSources } from './ufo.js';
 import { smartProblems } from '../core/smart.js';
 import { mergeQueues } from '../vocab/queue.js';
 import { settingsOf } from '../core/model.js';
-import { ensureGlyphIds } from '../core/ids.js';
-import { join, dirname, basename, normalize, relative, safeName, toText, toBytes, ulid } from '../formats/filePaths.js';
+import { join, dirname, basename, normalize, relative, safeName, toText, toBytes } from '../formats/filePaths.js';
+import { ensureGlyphIds, ulid } from '../core/ids.js';
 import { storedId, codeName, mapTreatmentKeys } from './storedIds.js';
 
 export const FORMAT = 'stemma-project';
