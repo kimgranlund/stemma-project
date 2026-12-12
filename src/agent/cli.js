@@ -52,6 +52,7 @@ import { SCENES, sceneById } from '../core/scenes.js';
 import { namesForText, defaultProofText } from '../core/text.js';
 import { proofTrace } from '../core/alternates.js';
 import { inspectionInView } from '../core/inspection.js';
+import { isInkAddress } from '../core/model.js';
 
 export { COMMANDS };
 
@@ -148,8 +149,11 @@ export async function runCommand(session, line) {
     case 'select': {
       const r = await t.find(rest.includes('>>') ? rest : `@current / @current >> ${rest}`, { inPool: false });
       const set = session.state.sets.get(r.handle);
-      session.canvas.setSelection(set.ids.map((a) => a.split('/').pop()), { byAgent: true });
-      return { selected: r.count, reading: r.reading };
+      // Junctions of the ink outline are not drawn points, so they are not selected (apply and cuts take them).
+      const ids = set.ids.filter((a) => !isInkAddress(a)).map((a) => a.split('/').pop());
+      session.canvas.setSelection(ids, { byAgent: true });
+      const left = set.ids.length - ids.length;
+      return { selected: ids.length, reading: r.reading, ...(left ? { junctionsNotSelected: left, note: `${left} junction${left === 1 ? '' : 's'} where paths overlap matched too; they are not drawn points, so they are not selected. apply ${r.handle} or cuts reaches them.` } : {}) };
     }
     case 'inspect':
       return t.inspect(rest.replace(/(^|\s)--full(?=\s|$)/, '').trim() || '@selection', { full: /(^|\s)--full(\s|$)/.test(rest) });

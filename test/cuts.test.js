@@ -191,3 +191,23 @@ test('find and apply read one selector alike: junctions are listed by find, and 
   assert.equal(r.traps + r.skippedCount, hidden.count, `found ${hidden.count}: ${r.traps} cut, ${r.skippedCount} skipped`);
   assert.ok(r.skipped.some((k) => /inside where paths overlap/.test(k.reason)), JSON.stringify(r.skipped));
 });
+
+test('select, edit, inspect and measure on a found set take drawn points only; junctions go to apply (#191 review)', async () => {
+  const s = createSession({ font: teeFont(), glyph: 'T' });
+  const concave = await runCommand(s, 'select corner[concave]');
+  assert.equal(concave.selected, 0, 'the T has no drawn inside corner');
+  assert.equal(concave.junctionsNotSelected, 2);
+  assert.deepEqual([...s.state.selection], []);
+  const all = await runCommand(s, 'select corner');
+  assert.equal(all.selected, 8);
+  assert.ok([...s.state.selection].every((id) => !id.startsWith('nx')), 'no junction id in the selection');
+  const moved = s.tools.edit([{ op: 'moveNodes', args: { ids: [...s.state.selection], dx: 0, dy: 5 } }]);
+  assert.equal(moved.applied, true, 'the selection select made is all movable points');
+  // A found set with junctions and drawn corners: inspect and measure skip the junctions.
+  const f = await s.tools.find('T / Light >> corner');
+  assert.equal(f.count, 10);
+  const ins = s.tools.inspect(f.handle);
+  assert.equal(ins.count, 8);
+  assert.ok(ins.items.every((it) => !/\/nx/.test(it.address)));
+  assert.deepEqual(Object.keys(s.tools.measure('turnAngle', f.handle).perMaster.Light).length, 8);
+});

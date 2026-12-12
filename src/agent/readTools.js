@@ -4,7 +4,7 @@
 // Each has a CLI spelling in cli.js.
 
 import { registry } from '../ops/index.js';
-import { parseAddress, masterById, resolveTarget, layerMetrics, componentPaths, componentUses } from '../core/model.js';
+import { parseAddress, masterById, resolveTarget, layerMetrics, componentPaths, componentUses, isInkAddress } from '../core/model.js';
 import { checkGlyph, checkZones } from '../core/checks.js';
 import { fieldLines } from '../core/projectFields.js';
 import { measureLayer, measures } from '../measure/index.js';
@@ -120,7 +120,8 @@ export function readTools(shared) {
     /** Details for ids or a set handle: coordinates, types, angles, tensions. Read-only. */
     inspect(ref = '@selection', { full = false } = {}) {
       const out = [];
-      const addrs = typeof ref === 'string' && ref.startsWith('$') ? s.sets.get(ref)?.ids ?? [] : null;
+      // Junctions in a found set are corners of the ink outline, not drawn points: cuts describes them.
+      const addrs = typeof ref === 'string' && ref.startsWith('$') ? (s.sets.get(ref)?.ids ?? []).filter((a) => !isInkAddress(a)) : null;
       const items = addrs ? addrs.map(parseAddress) : resolveIds(ref).map((id) => ({ glyph: s.glyph, master: masterName(s.master), id }));
       for (const a of items.slice(0, full ? 500 : 20)) {
         const g = s.font.glyphs[a.glyph ?? s.glyph];
@@ -147,7 +148,7 @@ export function readTools(shared) {
       if (typeof list === 'string' && list.startsWith('$')) {
         const set = s.sets.get(list);
         if (!set) throw new Error(`No result set ${list}. Sets: ${[...s.sets.keys()].join(', ') || 'none yet'}`);
-        list = set.ids;
+        list = set.ids.filter((a) => !isInkAddress(a));
       }
       if (list === undefined || list === '@selection') list = [...s.selection];
       if (typeof list === 'string') list = [list];

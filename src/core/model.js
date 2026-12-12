@@ -69,6 +69,15 @@ export function formatAddress(glyph, masterName, pathId, id) {
   return [glyph, masterName, pathId, id].filter((x) => x != null).join('/');
 }
 
+/** The path part of a junction's address (n/Regular/ink/nx19x21): a corner of the ink outline, not a drawn point. */
+export const INK_PATH = 'ink';
+/**
+ * Whether an address names a junction of the ink outline, which apply and cuts take and no op can edit.
+ * @param {string} addr
+ * @returns {boolean}
+ */
+export const isInkAddress = (addr) => parseAddress(addr).path === INK_PATH;
+
 /** Local id of an address or id. */
 export const localId = (addr) => parseAddress(addr).id ?? parseAddress(addr).path;
 
