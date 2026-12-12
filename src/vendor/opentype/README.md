@@ -9,3 +9,4 @@
 Stemma uses it for one job: building the `CFF ` table of an OTF export. Every other table is written by `src/export/`. The tests also use its parser to read exported fonts back, as a reader independent of Stemma's own writers.
 
 To update: `npm pack opentype.js@<version>`, copy `package/dist/opentype.min.mjs` and `package/LICENSE` here, remove the sourceMappingURL line, and update this file and the hash in the test.
+- Added beside it: `opentype.min.d.mts`, types that leave the vendored build open (`any`), so `tsc` checks our code and not the minified file.
