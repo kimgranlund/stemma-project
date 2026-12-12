@@ -33,6 +33,8 @@ Page chrome outside the canvas: layout, the File menu, decision cards, problems,
 | `masters.js` | The Masters pane: the font's masters, axes and named instances, and which glyphs are out of step with the default master. |
 | `recipes.js` | The Recipes pane: type recipes such as U+dieresiscomb+acutecomb=Udieresisacute, see each one classified (ready, or what blocks it) and a ready one drawn in the master in view, its … |
 | `samples.js` | The Samples pane (issue #86): saved proof samples, recalled into the Proof scene, and compared against the exact bytes of a build, the last one made in this session or a file the … |
+| `spacing.js` | The Spacing pane (issue #63): the occurrence of the glyph in view that the line edits, its neighbours and the kerning of each adjacent pair, and its left and right sidebearings … |
+| `spacingModel.js` | The Spacing pane's model, pure and free of Solid so node tests can read it (issue #63): the occurrence of the glyph in view that the line edits, its neighbours with the kerning of … |
 | `zones.js` | The Zones pane: for the glyph in view, in each master, the nodes that sit on a metric line, inside its overshoot zone, or just outside it (issue #78). |
 | `zonesModel.js` | The Zones pane's model, pure and free of Solid so node tests can read it: for the glyph in view, in every master, which nodes sit on, inside or just outside that master's … |
 

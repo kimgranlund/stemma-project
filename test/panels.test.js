@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { PANELS } from '../src/ui/panels/index.js';
 import { layersHtml } from '../src/ui/panels/layers.js';
-import { mastersModel, locationText, outOfStepText, freeMasterName, shortError } from '../src/ui/panels/masters.js';
+import { mastersModel, locationText, outOfStepText, freeMasterName, shortError, scrubPlace, scrubStart, previewBox, scrubText } from '../src/ui/panels/masters.js';
 import { readLayout, RAIL_ITEMS } from '../src/ui/layout.js';
 import { createSampleFont } from '../src/data/sampleFont.js';
 
@@ -364,4 +364,22 @@ test('Spacing: an empty glyph takes a width but no bearings, and keys nudge by 1
   assert.equal(spacingStep(m, 'left', { delta: 1 }), null);
   assert.deepEqual(spacingStep(m, 'width', { delta: 10 }), { op: 'setWidth', args: { width: 210 } });
   assert.deepEqual([keyNudge('ArrowUp', false), keyNudge('ArrowDown', true), keyNudge('a', false)], [1, -10, 0]);
+});
+
+test('the Masters panel scrubber spells places for interpolate and labels what it draws', async () => {
+  const font = createSampleFont();
+  const m = mastersModel(font);
+  const start = scrubStart(m.axes);
+  assert.deepEqual(start, { wght: m.axes[0].default });
+  // A value set for an axis is clamped to it; a value for an axis that is gone is dropped.
+  assert.deepEqual(scrubStart(m.axes, { wght: 5000, wdth: 90 }), { wght: m.axes[0].maximum });
+  assert.equal(scrubPlace({ wght: 512.345, wdth: 90 }), 'wght=512.345,wdth=90');
+  const s = createSession({ font, glyph: 'n' });
+  const r = await s.tools.interpolate('n', { at: scrubPlace({ wght: 500 }), outline: true });
+  const [p] = r.places;
+  assert.equal(scrubText(p, r.collapsed), 'Light 0.5 + Bold 0.5; width 580');
+  assert.equal(scrubText(p, ['p1 at wght=500']), 'Light 0.5 + Bold 0.5; width 580; p1 collapses here');
+  assert.equal(scrubText({ problem: 'path counts differ between masters' }), 'path counts differ between masters');
+  // y up: the box runs from the ascender (750) down to the descender (-250), padded by 20.
+  assert.equal(previewBox(font, p), '-20 -770 620 1040');
 });
