@@ -7,7 +7,7 @@
 // writer. Tests run it on a memory fs. Every method takes and returns plain
 // data, so the worker can pass it through postMessage unchanged.
 
-import { subFS, createMemoryFS } from './fs.js';
+import { subFS, createMemoryFS, eachFile } from './fs.js';
 import { loadProject, saveProject, exportTree, findProjectRoot, findSources, ensureGlyphIds } from './project.js';
 import { zipTree, unzipTree } from './zip.js';
 import { join, dirname, basename, hashBytes, toText, safeName } from '../formats/filePaths.js';
@@ -31,8 +31,32 @@ async function buildsOf(fonts, format) {
   return Promise.all(fonts.map(async (f) => ({ fileName: f.fileName, digest: await digestOf(f.bytes), targetId: f.target?.id ?? null, styleName: f.target?.styleName ?? null, format, bytes: f.bytes })));
 }
 
-export function createProjectStore(rootFS) {
+export function createProjectStore(rootFS, { deferCopy = false } = {}) {
   const projectFS = (id) => subFS(rootFS, `projects/${id}`);
+
+  // With deferCopy (the store worker), an import answers as soon as the font is read from memory and
+  // its files are written to storage afterwards; the worker awaits settle() before its next request,
+  // so nothing reads a half-written project. stemma.json goes last: until it is written the folder is
+  // not a project, and an interrupted copy leaves nothing that list() or load() would open (issue #190).
+  // A copy that fails keeps its files in memory: save writes only what the model holds, and an import
+  // carries more (features.fea, background layers, images, data), so retryCopy() writes them all again
+  // before the worker's next request, and that request fails, saying so, until it works.
+  let copying = null;
+  let unwritten = null; // { id, copy } of a copy that failed
+  async function writeProject(id, entries) {
+    const fs = projectFS(id);
+    const isManifest = (p) => basename(p) === 'stemma.json';
+    const put = async ([p, d]) => fs.write(p, typeof d === 'function' ? await d() : d);
+    const copy = async () => {
+      await eachFile(entries.filter(([p]) => !isManifest(p)), put);
+      await eachFile(entries.filter(([p]) => isManifest(p)), put);
+    };
+    if (!deferCopy) return copy();
+    copying = copy().catch((err) => {
+      unwritten = { id, copy };
+      throw new Error(`Writing the opened font to browser storage failed (${err.message}). The font is still open; Stemma writes it again before its next request. If that fails too, free some browser storage and open the file again.`);
+    });
+  }
 
   async function exists(id) { return (await rootFS.list(`projects/${id}`)).length > 0; }
 
@@ -51,9 +75,12 @@ export function createProjectStore(rootFS) {
       }
       let id = manifest?.id && /^[0-9A-Z]{26}$/.test(manifest.id) ? manifest.id : ulid();
       if (await exists(id)) await trash(id);
-      const fs = projectFS(id);
-      for (const [p, d] of tree) await fs.write(p, d);
-      const { font, report, unknownWords, skills } = await loadProject(fs);
+      // Read from the bytes in memory, not back from the file system, unless a save was cut short
+      // and the journal must be finished there (issue #190).
+      const journal = [...tree.keys()].some((p) => p.endsWith('cache/journal.jsonl'));
+      if (journal) { await eachFile(tree, ([p, d]) => projectFS(id).write(p, d)); }
+      else await writeProject(id, [...tree]);
+      const { font, report, unknownWords, skills } = await loadProject(journal ? projectFS(id) : createMemoryFS([...tree]));
       return { projectId: id, font, report, unknownWords, skills };
     }
     if (!findSources(paths)) {
@@ -65,14 +92,16 @@ export function createProjectStore(rootFS) {
     // background layers and other files come along), then save the project around it.
     const { font, report } = await loadProject(createMemoryFS(tree));
     const id = ulid();
-    const fs = projectFS(id);
     const found = findSources(paths);
     const srcDir = dirname(found.designspace ?? found.ufos[0]);
     const dir = `${safeName(font.familyName, 'Untitled')}.stemma`;
-    for (const [p, d] of tree) if (!srcDir || p.startsWith(srcDir + '/')) await fs.write(join(dir, 'sources', srcDir ? p.slice(srcDir.length + 1) : p), d);
+    // The project is put together in memory, then written once, in parallel: saving onto the copied
+    // sources would read every file back to compare and write most of them again (issue #190).
+    const mem = createMemoryFS([...tree].filter(([p]) => !srcDir || p.startsWith(srcDir + '/')).map(([p, d]) => [join(dir, 'sources', srcDir ? p.slice(srcDir.length + 1) : p), d]));
     font.project = { dir: null, manifest: { id } };
-    await saveProject(fs, font);
-    const loaded = await loadProject(projectFS(id));
+    await saveProject(mem, font);
+    await writeProject(id, (await mem.list()).map((p) => [p, () => mem.read(p)]));
+    const loaded = await loadProject(mem);
     loaded.report.problems.unshift(...report.problems);
     loaded.report.imported = true;
     loaded.report.assignedIds = report.assignedIds;
@@ -93,11 +122,27 @@ export function createProjectStore(rootFS) {
   async function trash(id) {
     const files = await rootFS.list(`projects/${id}`);
     const dest = `trash/${id}-${Date.now()}`;
-    for (const p of files) await rootFS.rename(p, dest + p.slice(`projects/${id}`.length));
+    await eachFile(files, (p) => rootFS.rename(p, dest + p.slice(`projects/${id}`.length)));
     await rootFS.removeTree(`projects/${id}`);
   }
 
   return {
+    /** Resolves when a deferred import copy is written; rejects once, with what to do, if it failed. */
+    async settle() {
+      const c = copying;
+      copying = null;
+      await c;
+    },
+
+    /** Write a failed import copy again, every file of it; throws, with what to do, while it still fails. */
+    async retryCopy() {
+      if (!unwritten) return;
+      try { await unwritten.copy(); } catch (err) {
+        throw new Error(`The opened font is still not in browser storage (${err.message}), so nothing can be saved or read from it there. Free some browser storage, then try again, or open the file again.`);
+      }
+      unwritten = null;
+    },
+
     /** Projects in the store: [{ id, name, root }]. */
     async list() {
       const ids = [...new Set((await rootFS.list('projects')).map((p) => p.split('/')[1]))];
@@ -105,6 +150,9 @@ export function createProjectStore(rootFS) {
       for (const id of ids) {
         const fs = projectFS(id);
         const root = findProjectRoot(await fs.list());
+        // No stemma.json: an import copy cut short or still being written (perhaps by another tab's
+        // worker, so it is not removed here), not a project.
+        if (root == null) continue;
         let name = id;
         try { name = JSON.parse(toText(await fs.read(join(root, 'stemma.json')))).name ?? id; } catch { /* unreadable manifest */ }
         out.push({ id, name, root });
@@ -221,6 +269,8 @@ export function createProjectStore(rootFS) {
       if (format === 'zip') { const r = await this.exportZip({ projectId }); return { ...r, files: null }; }
       const fs = projectFS(projectId);
       const tree = await exportTree(fs);
+      // The model is read from the same bytes, not from the file system a second time (issue #190).
+      const saved = createMemoryFS([...tree]);
       const root = findProjectRoot([...tree.keys()]);
       const manifest = JSON.parse(toText(tree.get(join(root, 'stemma.json'))));
       const dsPath = join(root, manifest.sources.designspace);
@@ -230,7 +280,7 @@ export function createProjectStore(rootFS) {
         const out = new Map();
         for (const [p, d] of tree) if (p.startsWith(srcDir + '/')) out.set(join(`${name}-ufo`, p.slice(srcDir.length + 1)), d);
         // Smart placements are drawn out, as glyphsLib does, because no other UFO tool reads Stemma's smart keys.
-        const { font } = await loadProject(fs);
+        const { font } = await loadProject(saved);
         let drawnOut = 0;
         for (const m of font.masters) for (const g of Object.values(font.glyphs)) {
           const layer = g.layers[m.id];
@@ -243,14 +293,14 @@ export function createProjectStore(rootFS) {
         return { bytes: await zipTree(out), fileName: `${name}-ufo.zip`, files: out.size, notes };
       }
       if (format === 'glyphs' || format === 'glyphspackage') {
-        const { font } = await loadProject(fs);
+        const { font } = await loadProject(saved);
         const { text, doc, notes } = fontToGlyphs(font, tree, srcDir, { omitSkipped: !!options.omitSkipped, label: `export ${format}` });
         if (format === 'glyphs') return { bytes: new TextEncoder().encode(text), fileName: `${name}.glyphs`, files: null, notes };
         const out = new Map([...writePackage(doc)].map(([p, t]) => [join(`${name}.glyphspackage`, p), t]));
         return { bytes: await zipTree(out), fileName: `${name}.glyphspackage.zip`, files: out.size, notes };
       }
       if (format === 'otf' || format === 'ttf') {
-        const { font } = await loadProject(fs);
+        const { font } = await loadProject(saved);
         const r = await compileFonts(font, { format, tree, srcDir, only: options.only ?? null, masters: !!options.masters, keepOverlaps: !!options.keepOverlaps, omitSkipped: !!options.omitSkipped });
         if (!r.fonts.length) throw new Error(`export: no font was built. ${r.failed.map((f) => `${f.font}: ${f.reason}`).join(' ')}`);
         const notes = [...r.failed.map((f) => `Not built: ${f.font}: ${f.reason}`), ...r.notes];
@@ -261,7 +311,7 @@ export function createProjectStore(rootFS) {
         return { bytes: await zipTree(out), fileName: `${name}-${format}.zip`, files: out.size, fonts, builds, failed: r.failed, notes };
       }
       if (format === 'variable') {
-        const { font } = await loadProject(fs);
+        const { font } = await loadProject(saved);
         const def = defaultMasterOf(font);
         // The variable italic, when the default master has a derived italic recipe (issue #85). It never
         // takes the upright down with it: a failure is a note, as a static font that is not built.
@@ -292,10 +342,12 @@ export function createProjectStore(rootFS) {
     async compareSample({ projectId, text, bytes, targetId = null, active = null }) {
       const fs = projectFS(projectId);
       const tree = await exportTree(fs);
+      // The model is read from the same bytes, not from the file system a second time (issue #190).
+      const saved = createMemoryFS([...tree]);
       const root = findProjectRoot([...tree.keys()]);
       const manifest = JSON.parse(toText(tree.get(join(root, 'stemma.json'))));
       const srcDir = dirname(join(root, manifest.sources.designspace));
-      const { font } = await loadProject(fs);
+      const { font } = await loadProject(saved);
       const { targets: own } = exportTargets(font);
       const targets = [...own, ...derivedTargets(font, own).targets];
       let target = targets.find((t) => t.id === (targetId ?? defaultMasterOf(font).id));

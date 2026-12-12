@@ -229,7 +229,9 @@ class Parser {
     this.sym('=');
     const gc = this.glyphClass({ glyphName: false });
     this.semi();
-    this.scopes.at(-1).classes.set(t.v, gc.glyphs);
+    // Glyph classes are global, wherever they are defined: feaLib keeps them out of its block scopes
+    // (fontTools 4.69.1 feaLib/parser.py, glyphclasses_ is not in symbol_tables_, read 12 December 2026).
+    this.scopes[0].classes.set(t.v, gc.glyphs);
     return { type: 'classDef', name: t.v, loc: t.loc };
   }
 

@@ -13,7 +13,7 @@ import { createProjectStore } from './store.js';
 let storePromise = null;
 // A static preview's storage scope comes in the worker URL (?scope=pr-12); see opfsRoot.
 const scope = new URL(self.location.href).searchParams.get('scope');
-const store = () => (storePromise ??= opfsRoot(scope).then((root) => createProjectStore(createDirectoryFS(root, { syncAccess: true }))));
+const store = () => (storePromise ??= opfsRoot(scope).then((root) => createProjectStore(createDirectoryFS(root, { syncAccess: true }), { deferCopy: true })));
 
 let queue = Promise.resolve();
 self.onmessage = (event) => {
@@ -21,6 +21,9 @@ self.onmessage = (event) => {
   queue = queue.then(async () => {
     try {
       const s = await store();
+      // An import copy that failed (settle() below) is written again first; while it still fails,
+      // every request fails with what to do, a save included, so nothing passes silently.
+      await s.retryCopy();
       if (typeof s[method] !== 'function') throw new Error(`Unknown store method ${method}`);
       if (args.handle) args.linkedFS = createDirectoryFS(args.handle);
       delete args.handle;
@@ -30,5 +33,8 @@ self.onmessage = (event) => {
     } catch (err) {
       self.postMessage({ id, ok: false, error: { message: err.message, name: err.name } });
     }
+    // Hold the queue until an import's files are in storage, after the font has gone to the page.
+    // A copy that fails is kept and written again by retryCopy() before the next request.
+    await store().then((s) => s.settle()).catch(() => {});
   });
 };

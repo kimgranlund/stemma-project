@@ -182,3 +182,9 @@ test('a kerning pair with a mark gets a lookup of its own without IgnoreMarks, s
   assert.equal(read.get('1 2'), -70);
   assert.equal(read.get('1 3'), -5);
 });
+
+test('features: a glyph class defined inside a lookup is known after it, as feaLib reads it (Work Sans ccmp)', () => {
+  const text = 'lookup a { @X = [b c]; sub @X by d; } a;\nfeature liga { @Y = [d]; } liga;\nlookup b { sub @X\' @Y by e; } b;\n';
+  const r = parseFea(text, { glyphs: new Set(['b', 'c', 'd', 'e']) });
+  assert.ok(r.statements.length >= 3);
+});

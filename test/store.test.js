@@ -323,6 +323,47 @@ test('an interrupted save is finished on the next open once every temp file was 
   assert.ok(Object.values(back.glyphs).every((g) => g.layers['m-light'].width === 777));
 });
 
+// ---------------------------------------------------------------- deferred import copy (issue #190)
+
+test('store: with deferCopy an import answers first, writes stemma.json last, and a failed copy leaves no project', async () => {
+  const files = (await readDir(FIXTURE)).map(([p, d]) => [`Ext/${p}`, d]);
+  const root = createMemoryFS();
+  const order = [];
+  const write = root.write.bind(root);
+  root.write = async (p, d) => { order.push(p); return write(p, d); };
+  const store = createProjectStore(root, { deferCopy: true });
+  const r = await store.importFiles({ files });
+  assert.deepEqual(Object.keys(r.font.glyphs), ['a', 'A', 'acomb', 'q']);
+  await store.settle();
+  assert.ok(order.length > 10);
+  assert.match(order.at(-1), /stemma\.json$/, 'the manifest is written after every other file');
+  assert.deepEqual((await store.list()).map((p) => p.id), [r.projectId]);
+  const back = await store.load({ projectId: r.projectId });
+  assert.equal(geometry(back.font), geometry(r.font));
+
+  // A copy cut short before the manifest: settle() says so, list() shows no project, and every
+  // request fails until retryCopy() has written every imported file, those save does not make too.
+  const broken = createMemoryFS();
+  let n = 0, failing = true;
+  const bwrite = broken.write.bind(broken);
+  broken.write = async (p, d) => { if (failing && ++n > 5) throw new Error('quota exceeded'); return bwrite(p, d); };
+  const s2 = createProjectStore(broken, { deferCopy: true });
+  const glyphsFile = await readFile(fileURLToPath(new URL('./fixtures/glyphs/GlyphsUnitTestSans3.glyphs', import.meta.url)));
+  const r2 = await s2.importGlyphs({ bytes: glyphsFile, fileName: 'GlyphsUnitTestSans3.glyphs' });
+  await assert.rejects(s2.settle(), /browser storage failed \(quota exceeded\).*writes it again before its next request/);
+  assert.deepEqual(await s2.list(), []);
+  await assert.rejects(s2.retryCopy(), /still not in browser storage \(quota exceeded\)/);
+  failing = false;
+  await s2.retryCopy();
+  await s2.retryCopy(); // nothing left to write
+  const copied = (await s2.list()).map((p) => p.id);
+  assert.deepEqual(copied, [r2.projectId]);
+  const stored = await broken.list(`projects/${r2.projectId}`);
+  assert.equal(stored.filter((p) => p.endsWith("features.fea")).length, 3, 'features.fea, which save does not write, is in storage');
+  await s2.save({ font: r2.font });
+  assert.equal((await broken.list(`projects/${r2.projectId}`)).filter((p) => p.endsWith('features.fea')).length, 3);
+});
+
 // ---------------------------------------------------------------- UFOs from other tools
 
 test('UFOs written by fontTools open, keep what Stemma does not model, and save back in place', async () => {

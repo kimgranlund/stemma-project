@@ -10,6 +10,22 @@
 
 import { toBytes, normalize } from '../formats/filePaths.js';
 
+/**
+ * Run fn on every item, at most `limit` at a time, and wait for all. The store reads and writes
+ * thousands of files on open and export; one at a time, each OPFS call waits on the last (issue #190).
+ * @template T
+ * @param {Iterable<T>} items
+ * @param {(item: T) => Promise<unknown>} fn
+ * @param {number} [limit]
+ * @returns {Promise<void>}
+ */
+export async function eachFile(items, fn, limit = 32) {
+  const list = [...items];
+  let next = 0;
+  const run = async () => { while (next < list.length) await fn(list[next++]); };
+  await Promise.all(Array.from({ length: Math.min(limit, list.length) }, run));
+}
+
 export function createMemoryFS(initial = []) {
   const files = new Map();
   for (const [p, d] of initial) files.set(normalize(p), toBytes(d));
@@ -28,16 +44,32 @@ export function createMemoryFS(initial = []) {
 /**
  * An adapter over a FileSystemDirectoryHandle: the OPFS root from
  * navigator.storage.getDirectory(), or a folder from showDirectoryPicker().
- * In a worker on OPFS, pass { syncAccess: true } to write through
- * createSyncAccessHandle(), the fast path OPFS only offers in workers.
+ * Writes go through createWritable(). In a worker on OPFS, { syncAccess: true }
+ * lets a browser without createWritable() fall back to createSyncAccessHandle(),
+ * which only exists in workers. Per small file the sync handle measured slower
+ * under concurrency in Chromium (#190), so it is no longer the first choice.
  */
 export function createDirectoryFS(root, { syncAccess = false } = {}) {
   const split = (path) => normalize(path).split('/').filter(Boolean);
 
+  // Folder handles by path, so a write does not walk every folder from the root again (issue #190).
+  // Only folders that exist are kept; removeTree forgets the ones it takes away.
+  const dirs = new Map();
+  const forget = (prefix) => { for (const k of [...dirs.keys()]) if (!prefix || k === prefix || k.startsWith(prefix + '/')) dirs.delete(k); };
   async function dirAt(parts, create) {
     let d = root;
-    for (const part of parts) {
-      try { d = await d.getDirectoryHandle(part, { create }); } catch (e) { if (!create && (e.name === 'NotFoundError' || e.name === 'TypeMismatchError')) return null; throw e; }
+    for (let i = 0; i < parts.length; i++) {
+      const key = parts.slice(0, i + 1).join('/');
+      const known = dirs.get(key);
+      if (known) { d = await known; continue; }
+      const parent = d;
+      const pending = parent.getDirectoryHandle(parts[i], { create });
+      dirs.set(key, pending);
+      try { d = await pending; } catch (e) {
+        dirs.delete(key);
+        if (!create && (e.name === 'NotFoundError' || e.name === 'TypeMismatchError')) return null;
+        throw e;
+      }
     }
     return d;
   }
@@ -75,7 +107,9 @@ export function createDirectoryFS(root, { syncAccess = false } = {}) {
     async write(path, data) {
       const bytes = toBytes(data);
       const { handle } = await fileAt(path, true);
-      if (syncAccess && typeof handle.createSyncAccessHandle === 'function') {
+      // createWritable() first: with many writes in flight it measured about
+      // twice as fast as a sync access handle per file in Chromium (#190).
+      if (typeof handle.createWritable !== 'function' && syncAccess) {
         const h = await handle.createSyncAccessHandle();
         try { h.truncate(0); h.write(bytes, { at: 0 }); h.flush(); } finally { h.close(); }
         return;
@@ -92,6 +126,7 @@ export function createDirectoryFS(root, { syncAccess = false } = {}) {
     },
     async removeTree(prefix) {
       const parts = split(prefix);
+      forget(parts.join('/'));
       if (!parts.length) { for await (const [name] of root.entries()) await root.removeEntry(name, { recursive: true }); return; }
       const dir = await dirAt(parts.slice(0, -1), false);
       if (!dir) return;

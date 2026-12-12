@@ -38,8 +38,20 @@ export function exportTargets(font) {
 
 // ---------------------------------------------------------------- kerning
 
-/** One master's kerning as glyph pairs: from the model when the master holds it, else from its UFO on disk. */
+/**
+ * One master's kerning as glyph pairs: from the model when the master holds it, else from its UFO on disk.
+ * Kept per master object and tree, since every instance of an export blends the same masters' kerning
+ * (issue #190). The model is immutable, so an edited master is a new object and is flattened again.
+ */
+const kerningCache = new WeakMap();
 function masterKerning(m, tree, srcDir) {
+  const byTree = kerningCache.get(m) ?? new Map();
+  kerningCache.set(m, byTree);
+  const key = tree ?? byTree;
+  if (!byTree.has(key) || byTree.get(key).srcDir !== srcDir) byTree.set(key, { srcDir, pairs: flatKerning(m, tree, srcDir) });
+  return byTree.get(key).pairs;
+}
+function flatKerning(m, tree, srcDir) {
   if (m.kerning || m.groups) return flattenKerning(m.kerning ?? {}, m.groups ?? {});
   if (!tree || !m.ufo?.dir) return new Map();
   const read = (f) => { const t = toText(tree.get(join(srcDir, m.ufo.dir, f))); return t ? parsePlist(t) : null; };
@@ -223,24 +235,34 @@ export function resolveExportTarget(font, target, { tree = null, srcDir = '', ax
  * @param {string[][]} swaps
  */
 export function swapRuleGlyphs(layers, kerning, swaps) {
-  let out = { ...layers };
-  let kern = kerning;
+  // The swaps are applied in order, as the instantiator does, but composed first into one renaming,
+  // so the layers and the kerning are each walked once (issue #190: Work Sans spent 12 s here).
+  // After swaps s1..sk, the drawing at x is the one at P(x) = s1(s2(...sk(x))) before them, and a
+  // component or a kerning pair naming r names Q(r) = sk(...s1(r)) after them; Q undoes P.
   const missing = [];
+  const done = [];
   for (const [a, b] of swaps) {
     if (a === b) continue;
-    if (!out[b]) { missing.push(b); continue; }
-    const drawing = (l) => ({ paths: l.paths, components: l.components, width: l.width, anchors: l.anchors });
-    const la = out[a], lb = out[b];
-    out[a] = { ...la, ...drawing(lb) };
-    out[b] = { ...lb, ...drawing(la) };
-    const other = (n) => (n === a ? b : n === b ? a : n);
-    for (const [name, l] of Object.entries(out)) {
-      if (!(l.components ?? []).some((c) => c.base === a || c.base === b)) continue;
-      out[name] = { ...l, components: l.components.map((c) => (c.base === a || c.base === b ? { ...c, base: other(c.base) } : c)) };
-    }
-    const next = new Map();
-    for (const [k, v] of kern) { const [l, r] = k.split(' '); next.set(`${other(l)} ${other(r)}`, v); }
-    kern = next;
+    if (!layers[b]) { missing.push(b); continue; }
+    done.push([a, b]);
+  }
+  if (!done.length) return { layers, kerning, missing };
+  const swap = (n, [a, b]) => (n === a ? b : n === b ? a : n);
+  const touched = new Set(done.flat());
+  const P = (n) => (touched.has(n) ? done.reduceRight(swap, n) : n);
+  const Q = (n) => (touched.has(n) ? done.reduce(swap, n) : n);
+  const drawing = (l) => ({ paths: l.paths, components: l.components, width: l.width, anchors: l.anchors });
+  const out = { ...layers };
+  for (const n of touched) out[n] = { ...layers[n], ...drawing(layers[P(n)]) };
+  for (const [name, l] of Object.entries(out)) {
+    if (!(l.components ?? []).some((c) => touched.has(c.base))) continue;
+    out[name] = { ...l, components: l.components.map((c) => (touched.has(c.base) ? { ...c, base: Q(c.base) } : c)) };
+  }
+  const kern = new Map();
+  for (const [k, v] of kerning) {
+    const sp = k.indexOf(' ');
+    const l = k.slice(0, sp), r = k.slice(sp + 1);
+    kern.set(touched.has(l) || touched.has(r) ? `${Q(l)} ${Q(r)}` : k, v);
   }
   return { layers: out, kerning: kern, missing };
 }
