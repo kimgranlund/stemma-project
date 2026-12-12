@@ -31,11 +31,14 @@ export const LIB = {
   glyphAxes: 'com.stemma.glyphAxes', // per glyph: a smart part's axes, [{ name, min, max }] (src/core/smart.js)
   glyphLocation: 'com.stemma.glyphLocation', // per layer: where a part's master or smart layer sits, { Height: 100 }
   componentValues: 'com.stemma.componentValues', // per layer: smart placements' values by component id, { c3: { Height: 80 } }
+  componentBindings: 'com.stemma.componentBindings', // per layer: placements bound to anchors, by component id, { c3: { mode: 'live', anchor: 'top' } }
   smartLayerId: 'com.stemma.smartLayerId', // per smart layer: its id (s1, s2 ...)
+  metricsKeys: 'com.stemma.metricsKeys', // per glyph: spacing links shared by every master, { left: rule, right: rule } (src/core/spacing.js)
+  masterMetricsKeys: 'com.stemma.masterMetricsKeys', // per layer: this master's own spacing links, over the shared ones
   alternates: 'com.stemma.alternates', // per glyph: the alternate it takes, by feature: { calt: { glyph: id, mode } } (src/core/alternates.js)
 };
-const GLYPH_KEYS = { [LIB.glyphId]: 'id', [LIB.anatomy]: 'anatomy', [LIB.category]: 'category', [LIB.subCategory]: 'subCategory', [LIB.case]: 'case', [LIB.glyphAxes]: 'axes', [LIB.alternates]: 'alternates' };
-const LAYER_KEYS = { [LIB.glyphLocation]: 'location', [LIB.smartLayerId]: 'smartId' };
+const GLYPH_KEYS = { [LIB.glyphId]: 'id', [LIB.anatomy]: 'anatomy', [LIB.category]: 'category', [LIB.subCategory]: 'subCategory', [LIB.case]: 'case', [LIB.glyphAxes]: 'axes', [LIB.alternates]: 'alternates', [LIB.metricsKeys]: 'metricsKeys' };
+const LAYER_KEYS = { [LIB.glyphLocation]: 'location', [LIB.smartLayerId]: 'smartId', [LIB.masterMetricsKeys]: 'metricsKeys' };
 
 const NODE_TYPES = new Set(['move', 'line', 'curve', 'qcurve']);
 const ID_RE = { node: /^n(\d+)$/, handle: /^h(\d+)$/, path: /^p(\d+)$/, component: /^c(\d+)$/, anchor: /^a(\d+)$/ };
@@ -61,11 +64,13 @@ export function readGlif(text, masterId) {
   let nodeTypes = {};
   let treatmentStack = null;
   let componentValues = null;
+  let componentBindings = null;
   const layerFields = {};
   for (const [k, v] of Object.entries(lib)) {
     if (k in GLYPH_KEYS) glyphFields[GLYPH_KEYS[k]] = v;
     else if (k in LAYER_KEYS) layerFields[LAYER_KEYS[k]] = v;
     else if (k === LIB.componentValues) componentValues = v;
+    else if (k === LIB.componentBindings) componentBindings = v;
     else if (k === LIB.nodeTypes) nodeTypes = v;
     else if (k === LIB.treatments) treatmentStack = v;
     else extraLib[k] = v;
@@ -144,6 +149,7 @@ export function readGlif(text, masterId) {
   if (Array.isArray(treatmentStack) && treatmentStack.length) layer.treatments = treatmentStack;
   Object.assign(layer, layerFields);
   if (componentValues) for (const c of layer.components ?? []) if (componentValues[c.id]) c.values = componentValues[c.id];
+  if (componentBindings) for (const c of layer.components ?? []) if (componentBindings[c.id]) c.bind = componentBindings[c.id];
   if (Object.keys(extraLib).length) layer.lib = extraLib;
   if (extra.top.length || extra.outline.length) layer.ufoExtra = extra;
   return { name, unicodes, glyphFields, layer, assignedIds: pending.length };
@@ -199,6 +205,8 @@ export function writeGlif(glyph, layer, { isDefault = true } = {}) {
   for (const [key, field] of Object.entries(LAYER_KEYS)) if (layer[field] != null) lib[key] = layer[field];
   const values = Object.fromEntries((layer.components ?? []).filter((c) => c.values && Object.keys(c.values).length).map((c) => [c.id, c.values]));
   if (Object.keys(values).length) lib[LIB.componentValues] = values;
+  const binds = Object.fromEntries((layer.components ?? []).filter((c) => c.bind).map((c) => [c.id, c.bind]));
+  if (Object.keys(binds).length) lib[LIB.componentBindings] = binds;
   if (Object.keys(lib).length) out.push('\t<lib>', ...toPlistLines(sortKeys(lib), 2), '\t</lib>');
   out.push('</glyph>', '');
   return out.join('\n');

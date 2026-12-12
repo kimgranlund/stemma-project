@@ -158,7 +158,20 @@ export async function saveProject(fs, font, { history = [], sessionId = null, un
   const missingIds = Object.values(font.glyphs).filter((g) => !g.id);
   if (missingIds.length) font = { ...font, glyphs: Object.fromEntries(Object.entries(font.glyphs).map(([n, g]) => [n, g.id ? g : { ...g, id: ulid(now) }])) };
 
-  const { files, designspace } = writeSources(font, sourcesDir);
+  const { files, designspace, ufoDirs } = writeSources(font, sourcesDir);
+  // A duplicated master (addMaster) gets the files Stemma does not model (kerning, groups, features,
+  // background layers) from its donor's folder, once: a file already in its own folder is never overwritten.
+  for (const m of font.masters) {
+    const from = m.ufo?.copyFrom;
+    if (!from || from === ufoDirs.get(m.id)) continue;
+    const src = join(sourcesDir, from) + '/', dst = join(sourcesDir, ufoDirs.get(m.id)) + '/';
+    for (const p of existing) {
+      if (!p.startsWith(src)) continue;
+      const rel = p.slice(src.length);
+      if (/^glyphs(\.com\.stemma\.smart\.\d+)?\//.test(rel) || files.has(dst + rel) || existing.has(dst + rel)) continue;
+      files.set(dst + rel, await fs.read(p));
+    }
+  }
   const manifest = {
     format: FORMAT,
     formatVersion: FORMAT_VERSION,

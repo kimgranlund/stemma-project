@@ -4292,6 +4292,172 @@
    ]
   },
   {
+   "id": "recipe-stacked-marks-follow",
+   "category": "anchor",
+   "request": "Build U-dieresis-acute from U and its marks, then move the dieresis's top anchor 12 to the right in Light; the acute follows.",
+   "calls": [
+    "edit [{\"op\":\"createGlyph\",\"args\":{\"char\":\"U\"}},{\"op\":\"addRectangle\",\"args\":{\"x\":60,\"y\":0,\"width\":480,\"height\":700}},{\"op\":\"addAnchor\",\"args\":{\"name\":\"top\",\"x\":300,\"y\":700}},{\"op\":\"createGlyph\",\"args\":{\"name\":\"dieresiscomb\",\"unicodes\":[\"U+0308\"],\"category\":\"Mark\",\"width\":0}},{\"op\":\"addRectangle\",\"args\":{\"x\":40,\"y\":40,\"width\":120,\"height\":40}},{\"op\":\"addAnchor\",\"args\":{\"name\":\"_top\",\"x\":100,\"y\":0}},{\"op\":\"addAnchor\",\"args\":{\"name\":\"top\",\"x\":100,\"y\":120}},{\"op\":\"createGlyph\",\"args\":{\"name\":\"acutecomb\",\"unicodes\":[\"U+0301\"],\"category\":\"Mark\",\"width\":0}},{\"op\":\"addRectangle\",\"args\":{\"x\":20,\"y\":20,\"width\":40,\"height\":80}},{\"op\":\"addAnchor\",\"args\":{\"name\":\"_top\",\"x\":40,\"y\":0}}] -- Parts",
+    "recipes U+dieresiscomb+acutecomb=Udieresisacute --build -- Build Udieresisacute",
+    "edit moveAnchor id=a7 dx=12 --glyph dieresiscomb -- Nudge top"
+   ],
+   "expect": [
+    {
+     "component": "Udieresisacute/Light",
+     "base": "dieresiscomb",
+     "x": 200,
+     "y": 700,
+     "bind": "live"
+    },
+    {
+     "component": "Udieresisacute/Light",
+     "base": "acutecomb",
+     "x": 272,
+     "y": 820
+    },
+    {
+     "component": "Udieresisacute/Bold",
+     "base": "acutecomb",
+     "x": 260,
+     "y": 820
+    },
+    {
+     "metrics": "Udieresisacute/Light",
+     "width": 600
+    },
+    {
+     "undo": "Nudge top"
+    }
+   ]
+  },
+  {
+   "id": "spacing-link-half-of-n",
+   "category": "metrics",
+   "request": "Link the o's left sidebearing to half of the n's, mirror it on the right, and apply it.",
+   "calls": [
+    "edit setMetricsKey glyph=o side=left key.glyph=n key.factor=0.5 -- o left is half of n left",
+    "edit setMetricsKey glyph=o side=right key.glyph=o key.side=left -- o right mirrors its left",
+    "spacing refresh -- Apply the o's spacing links"
+   ],
+   "expect": [
+    {
+     "metrics": "o/Light",
+     "left": 40,
+     "right": 40
+    },
+    {
+     "metrics": "o/Bold",
+     "left": 25,
+     "right": 25
+    },
+    {
+     "glyph": "n",
+     "unchanged": true
+    },
+    {
+     "undo": "Apply the o's spacing links"
+    },
+    {
+     "result": "refreshed",
+     "equals": true
+    }
+   ]
+  },
+  {
+   "id": "add-master-copy",
+   "category": "masters",
+   "request": "Add a Medium master at weight 500, copied from Light.",
+   "glyph": "n",
+   "calls": [
+    "edit addMaster name=Medium location.wght=500 from=Light -- Add Medium"
+   ],
+   "expect": [
+    {
+     "master": "Medium",
+     "location": {
+      "wght": 500
+     }
+    },
+    {
+     "glyph": "n",
+     "masters": 3
+    },
+    {
+     "metrics": "n/Medium",
+     "width": 560
+    },
+    {
+     "onlyChanged": [
+      "n",
+      "o",
+      "v"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "master-xheight-only",
+   "category": "masters",
+   "request": "Raise Bold's x-height to 520 without moving any outline.",
+   "glyph": "n",
+   "calls": [
+    "edit setMaster master=Bold metrics.xHeight=520 -- Taller x-height in Bold"
+   ],
+   "expect": [
+    {
+     "master": "Bold",
+     "metrics": {
+      "xHeight": 520
+     }
+    },
+    {
+     "master": "Light",
+     "metrics": {
+      "xHeight": 500
+     }
+    },
+    {
+     "onlyChanged": []
+    }
+   ]
+  },
+  {
+   "id": "add-named-instance",
+   "category": "masters",
+   "request": "Add a Regular instance at weight 400.",
+   "glyph": "n",
+   "calls": [
+    "edit addInstance styleName=Regular location.wght=400 -- Add Regular"
+   ],
+   "expect": [
+    {
+     "instance": "Regular",
+     "design": {
+      "wght": 400
+     },
+     "user": {
+      "wght": 400
+     }
+    },
+    {
+     "onlyChanged": []
+    }
+   ]
+  },
+  {
+   "id": "refuse-master-on-master",
+   "category": "masters",
+   "request": "Add a master called Heavy at weight 700.",
+   "glyph": "n",
+   "calls": [
+    "edit addMaster name=Heavy location.wght=700"
+   ],
+   "expect": [
+    {
+     "error": "same location"
+    }
+   ]
+  },
+  {
    "id": "variation-landmarks-compatible",
    "category": "variation",
    "request": "Do the n's points line up between Light and Bold? Don't change anything.",

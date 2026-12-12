@@ -9,7 +9,7 @@
 // minimum, default and maximum are user coordinates. Master locations in the
 // model are design coordinates (src/store/ufo.js).
 
-import { parseXML, elements, firstElement } from './xml.js';
+import { parseXML, elements, firstElement, sourceOf } from './xml.js';
 
 /** A user-space axis value in design coordinates, through the axis's <map> elements (piecewise linear). */
 export function mapToDesign(axis, value) {
@@ -51,36 +51,34 @@ export function designAxes(font) {
   });
 }
 
-/** The designspace's <instances>, read from the elements the model keeps as written. */
+/**
+ * The designspace's instances as export targets, from the instance records (each coordinate in
+ * the space it was written in, or following a linked master). An instance Stemma keeps only as
+ * written (a location label, a yvalue) is reported and not exported.
+ */
 export function readInstances(font, axes = designAxes(font)) {
   const out = [];
   const problems = [];
-  for (const xml of font.designspace?.extra ?? []) {
-    if (!/^\s*<instances[\s>]/.test(xml)) continue;
-    const root = parseXML(xml);
-    for (const el of elements(root, 'instance')) {
-      const styleName = el.attrs.stylename ?? el.attrs.name ?? 'Instance';
-      const loc = {};
-      const locEl = firstElement(el, 'location');
-      if (!locEl && el.attrs.location) { problems.push(`Instance ${styleName} uses a location label (${el.attrs.location}); labels are not read yet, so it is not exported.`); continue; }
-      for (const d of locEl ? elements(locEl, 'dimension') : []) {
-        const axis = axes.find((a) => a.name === d.attrs.name || a.tag === d.attrs.name);
-        if (!axis) continue;
-        if (d.attrs.xvalue != null) loc[axis.tag] = Number(d.attrs.xvalue);
-        else if (d.attrs.uservalue != null) loc[axis.tag] = mapToDesign(axis, Number(d.attrs.uservalue));
-      }
-      for (const a of axes) loc[a.tag] ??= a.default;
-      // Two instances with one style name still get ids of their own, so either can be chosen.
-      let id = `instance:${styleName}`;
-      for (let k = 2; out.some((t) => t.id === id); k++) id = `instance:${styleName}:${k}`;
-      out.push({
-        kind: 'instance', id, name: el.attrs.name ?? null,
-        familyName: el.attrs.familyname ?? font.familyName, styleName,
-        styleMapFamilyName: el.attrs.stylemapfamilyname, styleMapStyleName: el.attrs.stylemapstylename,
-        postscriptFontName: el.attrs.postscriptfontname,
-        location: loc, userLocation: Object.fromEntries(axes.map((a) => [a.tag, mapToUser(a, loc[a.tag])])),
-      });
-    }
+  for (const inst of instancesOf(font, axes)) {
+    const styleName = inst.styleName ?? inst.name ?? 'Instance';
+    if (inst.unsupported) { problems.push(`Instance ${styleName} uses ${inst.unsupported}, which Stemma does not read yet, so it is not exported.`); continue; }
+    const linked = inst.linkedMaster ? font.masters.find((m) => m.id === inst.linkedMaster) : null;
+    const loc = Object.fromEntries(axes.map((a) => {
+      if (linked) return [a.tag, linked.location?.[a.tag] ?? a.default];
+      const c = inst.location?.[a.tag];
+      return [a.tag, c == null ? a.default : c.design != null ? c.design : mapToDesign(a, c.user)];
+    }));
+    const attrs = inst.attrs ?? {};
+    // Two instances with one style name still get ids of their own, so either can be chosen.
+    let id = `instance:${styleName}`;
+    for (let k = 2; out.some((t) => t.id === id); k++) id = `instance:${styleName}:${k}`;
+    out.push({
+      kind: 'instance', id, instanceId: inst.id, name: inst.name ?? null,
+      familyName: inst.familyName ?? font.familyName, styleName,
+      styleMapFamilyName: attrs.stylemapfamilyname, styleMapStyleName: attrs.stylemapstylename,
+      postscriptFontName: attrs.postscriptfontname,
+      location: loc, userLocation: Object.fromEntries(axes.map((a) => [a.tag, mapToUser(a, loc[a.tag])])),
+    });
   }
   return { instances: out, problems };
 }
@@ -118,4 +116,43 @@ export function resolveLocation(font, at, { axes = designAxes(font), instances =
   for (const a of axes) location[a.tag] ??= a.default;
   const label = axes.map((a) => `${a.tag}=${+userOf(location)[a.tag].toFixed(2)}`).join(',');
   return { label, kind: 'location', location, userLocation: userOf(location) };
+}
+
+/**
+ * The font's instance records. A font read by readSources has them; a font built in memory
+ * with only <instances> XML in designspace.extra gets them parsed from it (not stored);
+ * axes ({ tag, name }) name the dimensions.
+ */
+function instancesOf(font, axes) {
+  if (font.designspace?.instances) return font.designspace.instances;
+  const out = [];
+  for (const xml of font.designspace?.extra ?? []) {
+    if (!/^\s*<instances[\s>]/.test(xml)) continue;
+    for (const el of elements(parseXML(xml), 'instance')) out.push(readInstance(xml, el, axes, `inst${out.length + 1}`, {}));
+  }
+  return out;
+}
+
+/**
+ * One <instance> as a record. Each coordinate stays in the space it was written in
+ * (xvalue design, uservalue user). An instance placed by a location label, or with a
+ * yvalue, is kept as written and marked unsupported: it is never edited or retagged.
+ */
+export function readInstance(text, el, axes, id, links) {
+  const src = sourceOf(text, el);
+  const { name, familyname, stylename, ...attrs } = el.attrs;
+  const base = { id, ...(name != null ? { name } : {}), ...(familyname != null ? { familyName: familyname } : {}), styleName: stylename ?? name ?? 'Instance', attrs, src };
+  const locEl = firstElement(el, 'location');
+  const dims = locEl ? elements(locEl, 'dimension') : [];
+  if (!locEl && el.attrs.location) return { ...base, unsupported: `placed by the location label ${el.attrs.location}` };
+  if (dims.some((d) => d.attrs.yvalue != null)) return { ...base, unsupported: 'a yvalue (anisotropic location)' };
+  const location = {};
+  for (const d of dims) {
+    const axis = axes.find((a) => a.name === d.attrs.name || a.tag === d.attrs.name);
+    if (!axis) return { ...base, unsupported: `a dimension ${d.attrs.name} that names no axis` };
+    if (d.attrs.xvalue != null) location[axis.tag] = { design: Number(d.attrs.xvalue) };
+    else if (d.attrs.uservalue != null) location[axis.tag] = { user: Number(d.attrs.uservalue) };
+  }
+  const extra = elements(el).filter((c) => c.name !== 'location').map((c) => sourceOf(text, c));
+  return { ...base, location, extra, ...(links[id] ? { linkedMaster: links[id] } : {}) };
 }

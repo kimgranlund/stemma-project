@@ -6,8 +6,15 @@
 //
 // Model fields this module adds, all plain data and all optional:
 //   font.defaultMaster   id of the master at the designspace default
-//   font.designspace     { file, axes: [{ tag, name, minimum, maximum, default, inner }], extra: [xml] }
-//   master.ufo           { dir, fontinfo, lib, layers: [[name, dir]], contents: { glyph: file }, sourceExtra: [xml] }
+//   font.designspace     { file, axes: [{ id, tag, name, minimum, maximum, default, hidden?, inner }], instances: [Instance], extra: [xml] }
+//   master.ufo           { dir, fontinfo, lib, layers: [[name, dir]], contents: { glyph: file }, sourceExtra: [xml], copyFrom? }
+//   master.zones         { metric: overshoot } signed alignment-zone sizes at the metrics, from and to
+//                        postscriptBlueValues / postscriptOtherBlues when every zone sits on a metric
+// Axes and instances are editable records (src/core/designspace.js); their ids live in the
+// designspace <lib> under com.stemma.designspace. An instance nobody edited is written back
+// byte for byte; <instances> keeps its place among the other top-level elements.
+//   master.groups        groups.plist as read (kerning groups and any others); absent when the UFO has none
+//   master.kerning       kerning.plist as read, values as numbers; absent when the UFO has none
 // fontinfo and lib hold the keys Stemma does not model; layers holds the
 // non-default UFO layers (backgrounds), whose folders are kept as they are.
 
@@ -21,6 +28,9 @@ import { mapToDesign } from '../formats/designspace.js';
 export { designAxes, readInstances, resolveLocation, mapToUser } from '../formats/designspace.js';
 import { guessCategory } from '../core/unicode.js';
 import { defaultMasterOf } from '../core/model.js';
+import { userToDesign, axesOf, DESIGNSPACE_LIB_KEY } from '../core/designspace.js';
+import { fromElement, toPlistLines } from '../formats/plist.js';
+import { readInstance } from '../formats/designspace.js';
 
 export const MASTER_ID_KEY = 'com.stemma.masterId';
 /** UFO layer names that hold smart layers: com.stemma.smart.1, .2 ... */
@@ -28,6 +38,9 @@ export const SMART_LAYER = 'com.stemma.smart.';
 const AXIS_NAMES = { wght: 'Weight', wdth: 'Width', opsz: 'Optical size', ital: 'Italic', slnt: 'Slant' };
 const METRIC_KEYS = ['ascender', 'descender', 'xHeight', 'capHeight'];
 
+/** Where <instances> sat among the designspace's other top-level elements. */
+const INSTANCES_SLOT = '<!-- stemma:instances -->';
+const BLUE_METRICS = ['baseline', 'xHeight', 'capHeight', 'ascender'];
 
 // ---------------------------------------------------------------- write
 
@@ -56,9 +69,13 @@ export function writeSources(font, dir) {
     files.set(join(ufo, 'metainfo.plist'), writePlist({ creator: 'app.stemma', formatVersion: 3 }));
     const info = { ...(m.ufo?.fontinfo ?? {}), familyName: font.familyName, styleName: m.name, unitsPerEm: font.unitsPerEm };
     for (const k of METRIC_KEYS) if (m.metrics?.[k] != null) info[k] = m.metrics[k];
+    if (m.zones) Object.assign(info, zonesToBlues(m));
     files.set(join(ufo, 'fontinfo.plist'), writePlist(sortKeys(info)));
     const lib = { ...(m.ufo?.lib ?? {}), 'public.glyphOrder': order, [MASTER_ID_KEY]: m.id };
     files.set(join(ufo, 'lib.plist'), writePlist(sortKeys(lib)));
+    // Kerning lives on the master (src/core/kerning.js); a master that never had any writes no file.
+    if (m.groups) files.set(join(ufo, 'groups.plist'), writePlist(sortKeys(m.groups)));
+    if (m.kerning) files.set(join(ufo, 'kerning.plist'), writePlist(sortKeys(Object.fromEntries(Object.entries(m.kerning).map(([l, row]) => [l, sortKeys(row)])))));
     // Smart layers of part glyphs (src/core/smart.js): the k-th smart layer of every glyph in UFO layer com.stemma.smart.k.
     const smartCount = Math.max(0, ...order.map((n) => font.glyphs[n].smartLayers?.[m.id]?.length ?? 0));
     const smartLayers = Array.from({ length: smartCount }, (_, i) => [`${SMART_LAYER}${i + 1}`, `glyphs.${SMART_LAYER}${i + 1}`]);
@@ -94,24 +111,23 @@ export function writeSources(font, dir) {
 
 function writeDesignspace(font, ufoDirs) {
   const def = defaultMasterOf(font);
-  const tags = [...new Set(font.masters.flatMap((m) => Object.keys(m.location ?? {})))];
-  const known = new Map((font.designspace?.axes ?? []).map((a) => [a.tag, a]));
-  const axes = tags.map((tag) => {
-    const vals = font.masters.map((m) => m.location?.[tag]).filter((v) => v != null);
-    const a = known.get(tag);
-    // An axis read with a <map> keeps its user-space range: master locations are design coordinates.
-    if (a && /<map\b/.test(a.inner)) return a;
+  const tags = new Set(font.masters.flatMap((m) => Object.keys(m.location ?? {})));
+  // Axes the designspace describes keep their order; an axis no master sits on is kept too.
+  const axes = axesOf(font).filter((a) => tags.has(a.tag) || (font.designspace?.axes ?? []).some((x) => x.tag === a.tag)).map((a) => {
+    const vals = font.masters.map((m) => m.location?.[a.tag]).filter((v) => v != null);
+    // An axis with a <map> keeps its user-space range: master locations are design coordinates.
+    if (/<map\b/.test(a.inner ?? '')) return a;
     return {
-      tag, name: a?.name ?? AXIS_NAMES[tag] ?? tag,
-      minimum: Math.min(...vals, a?.minimum ?? Infinity), maximum: Math.max(...vals, a?.maximum ?? -Infinity),
-      default: def.location?.[tag] ?? a?.default ?? vals[0], inner: a?.inner ?? '',
+      ...a, name: a.name ?? AXIS_NAMES[a.tag] ?? a.tag,
+      minimum: Math.min(...vals, a.minimum ?? Infinity), maximum: Math.max(...vals, a.maximum ?? -Infinity),
+      default: def.location?.[a.tag] ?? a.default ?? vals[0], inner: a.inner ?? '',
     };
   });
   const out = ['<?xml version="1.0" encoding="UTF-8"?>', '<designspace format="5.0">'];
   if (axes.length) {
     out.push('  <axes>');
     for (const a of axes) {
-      const attrs = attrString({ tag: a.tag, name: a.name, minimum: formatNumber(a.minimum), maximum: formatNumber(a.maximum), default: formatNumber(a.default) });
+      const attrs = attrString({ tag: a.tag, name: a.name, minimum: formatNumber(a.minimum), maximum: formatNumber(a.maximum), default: formatNumber(a.default), hidden: a.hidden ? '1' : undefined });
       out.push(a.inner ? `    <axis${attrs}>${a.inner}</axis>` : `    <axis${attrs}/>`);
     }
     out.push('  </axes>');
@@ -120,16 +136,89 @@ function writeDesignspace(font, ufoDirs) {
   for (const m of font.masters) {
     out.push(`    <source${attrString({ filename: ufoDirs.get(m.id), name: m.name, familyname: font.familyName, stylename: m.name })}>`);
     out.push('      <location>');
-    for (const a of axes) out.push(`        <dimension${attrString({ name: a.name, xvalue: formatNumber(m.location?.[a.tag] ?? a.default) })}/>`);
+    for (const a of axes) out.push(`        <dimension${attrString({ name: a.name, xvalue: formatNumber(m.location?.[a.tag] ?? userToDesign(a, a.default)) })}/>`);
     out.push('      </location>');
     for (const raw of m.ufo?.sourceExtra ?? []) out.push('      ' + raw);
     out.push('    </source>');
   }
   for (const raw of font.designspace?.extraSources ?? []) out.push('    ' + raw);
   out.push('  </sources>');
-  for (const raw of font.designspace?.extra ?? []) out.push('  ' + raw);
+  const instances = font.designspace?.instances ?? [];
+  const instancesXML = instances.length ? writeInstances(font, axes, instances) : null;
+  const extra = [...(font.designspace?.extra ?? [])];
+  if (instancesXML && !extra.includes(INSTANCES_SLOT)) {
+    const lib = extra.findIndex((x) => /^\s*<lib[\s>]/.test(x));
+    extra.splice(lib < 0 ? extra.length : lib, 0, INSTANCES_SLOT);
+  }
+  const ids = { axisIds: axes.map((a) => a.id), instanceIds: instances.map((i) => i.id), links: Object.fromEntries(instances.filter((i) => i.linkedMaster).map((i) => [i.id, i.linkedMaster])) };
+  // Ids are written only when they differ from what a reader would assign (axis1.., inst1..), so an untouched file stays as it was.
+  const plain = ids.axisIds.every((id, i) => id === `axis${i + 1}`) && ids.instanceIds.every((id, i) => id === `inst${i + 1}`) && !Object.keys(ids.links).length;
+  const hasLib = extra.some((x) => /^\s*<lib[\s>]/.test(x));
+  const hadIds = extra.some((x) => /^\s*<lib[\s>]/.test(x) && x.includes(DESIGNSPACE_LIB_KEY));
+  if (!hasLib && !plain) extra.push('<lib><dict/></lib>');
+  for (const raw of extra) {
+    if (raw === INSTANCES_SLOT) { if (instancesXML) out.push(instancesXML); continue; }
+    out.push('  ' + (/^\s*<lib[\s>]/.test(raw) && (!plain || hadIds) ? withStemmaLib(raw, ids) : raw));
+  }
   out.push('</designspace>', '');
   return out.join('\n');
+}
+
+/** The designspace <lib> with Stemma's ids set under com.stemma.designspace; other keys kept. */
+function withStemmaLib(raw, ids) {
+  const dictEl = firstElement(parseXML(raw), 'dict');
+  const dict = dictEl ? fromElement(dictEl) : {};
+  const value = { axisIds: ids.axisIds, instanceIds: ids.instanceIds, ...(Object.keys(ids.links).length ? { links: ids.links } : {}) };
+  const lines = toPlistLines({ ...dict, [DESIGNSPACE_LIB_KEY]: value }, 0).map((l) => '    ' + l.replace(/\t/g, '  '));
+  return ['<lib>', ...lines, '  </lib>'].join('\n');
+}
+
+/** <instances>: records nobody edited as read, the rest from their fields. */
+function writeInstances(font, axes, instances) {
+  const lines = ['  <instances>'];
+  for (const inst of instances) {
+    if (inst.src && (inst.unsupported || !inst.linkedMaster)) { lines.push('    ' + inst.src); continue; }
+    const attrs = { ...(inst.attrs ?? {}), name: inst.name ?? undefined, familyname: inst.familyName ?? undefined, stylename: inst.styleName };
+    lines.push(`    <instance${attrString(attrs)}>`);
+    lines.push('      <location>');
+    const linked = inst.linkedMaster ? font.masters.find((m) => m.id === inst.linkedMaster) : null;
+    for (const a of axes) {
+      if (linked) { lines.push(`        <dimension${attrString({ name: a.name, xvalue: formatNumber(linked.location?.[a.tag] ?? userToDesign(a, a.default)) })}/>`); continue; }
+      const c = inst.location?.[a.tag];
+      if (!c) continue;
+      lines.push(`        <dimension${attrString(c.design != null ? { name: a.name, xvalue: formatNumber(c.design) } : { name: a.name, uservalue: formatNumber(c.user) })}/>`);
+    }
+    lines.push('      </location>');
+    for (const raw of inst.extra ?? []) lines.push('      ' + raw);
+    lines.push('    </instance>');
+  }
+  lines.push('  </instances>');
+  return lines.join('\n');
+}
+
+/** A master's zones as postscriptBlueValues and postscriptOtherBlues (the descender zone is an other blue). */
+function zonesToBlues(m) {
+  const pair = (k) => { const at = k === 'baseline' ? (m.metrics?.baseline ?? 0) : m.metrics?.[k]; const z = m.zones[k]; return at == null || z == null ? null : [Math.min(at, at + z), Math.max(at, at + z)]; };
+  const flat = (ks) => ks.map(pair).filter(Boolean).sort((p, q) => p[0] - q[0]).flat();
+  return { postscriptBlueValues: flat(BLUE_METRICS), postscriptOtherBlues: flat(['descender']) };
+}
+
+/** Zones from postscriptBlueValues and postscriptOtherBlues when each pair has one end on a metric; else null (kept as written). */
+function bluesToZones(info, metrics) {
+  const blues = (info.postscriptBlueValues ?? []).map(num), others = (info.postscriptOtherBlues ?? []).map(num);
+  if (!blues.length && !others.length) return null;
+  const zones = {};
+  const take = (list, keys) => {
+    for (let i = 0; i + 1 < list.length; i += 2) {
+      const [lo, hi] = [list[i], list[i + 1]];
+      const k = keys.find((key) => zones[key] == null && ((key === 'baseline' ? metrics.baseline ?? 0 : metrics[key]) === lo || (key === 'baseline' ? metrics.baseline ?? 0 : metrics[key]) === hi));
+      if (!k) return false;
+      const at = k === 'baseline' ? metrics.baseline ?? 0 : metrics[k];
+      zones[k] = at === lo ? hi - lo : lo - hi;
+    }
+    return list.length % 2 === 0;
+  };
+  return take(blues, BLUE_METRICS) && take(others, ['descender']) ? zones : null;
 }
 
 // ---------------------------------------------------------------- read
@@ -147,14 +236,23 @@ export function readSources(tree, designspacePath) {
   const dsDir = dirname(designspacePath);
 
   const axesEl = firstElement(root, 'axes');
-  const axes = (axesEl ? elements(axesEl, 'axis') : []).map((el) => ({
-    tag: el.attrs.tag, name: el.attrs.name,
+  const libEl = firstElement(root, 'lib');
+  const libDict = libEl && firstElement(libEl, 'dict') ? fromElement(firstElement(libEl, 'dict')) : {};
+  const ids = libDict[DESIGNSPACE_LIB_KEY] ?? {};
+  const axes = (axesEl ? elements(axesEl, 'axis') : []).map((el, i) => ({
+    id: ids.axisIds?.[i] ?? `axis${i + 1}`, tag: el.attrs.tag, name: el.attrs.name,
     minimum: Number(el.attrs.minimum), maximum: Number(el.attrs.maximum), default: Number(el.attrs.default),
+    ...(el.attrs.hidden === '1' || el.attrs.hidden === 'true' ? { hidden: true } : {}),
     inner: el.children.length ? text.slice(text.indexOf('>', el.start) + 1, text.lastIndexOf('</axis>', el.end)) : '',
   }));
   for (const a of axes) a.designDefault = mapToDesign(a, a.default);
   const tagOf = new Map(axes.map((a) => [a.name, a.tag]));
-  const extra = elements(root).filter((el) => el.name !== 'axes' && el.name !== 'sources').map((el) => sourceOf(text, el));
+  let instances = [];
+  const extra = elements(root).filter((el) => el.name !== 'axes' && el.name !== 'sources').map((el) => {
+    if (el.name !== 'instances') return sourceOf(text, el);
+    instances = elements(el, 'instance').map((ie, i) => readInstance(text, ie, axes, ids.instanceIds?.[i] ?? `inst${i + 1}`, ids.links ?? {}));
+    return INSTANCES_SLOT;
+  });
   const extraSources = [];
 
   const sources = [];
@@ -184,11 +282,15 @@ export function readSources(tree, designspacePath) {
     const { familyName, styleName, unitsPerEm, ...infoRest } = r.info;
     const metrics = { baseline: 0 };
     for (const k of METRIC_KEYS) { if (infoRest[k] != null) metrics[k] = num(infoRest[k]); delete infoRest[k]; }
+    const zones = bluesToZones(infoRest, metrics);
+    if (zones) { delete infoRest.postscriptBlueValues; delete infoRest.postscriptOtherBlues; }
     font.familyName ??= familyName ?? null;
     if (unitsPerEm != null) font.unitsPerEm = num(unitsPerEm);
     const master = {
-      id, name: s.styleName ?? styleName ?? s.name ?? id, location: s.location, metrics,
+      id, name: s.styleName ?? styleName ?? s.name ?? id, location: s.location, metrics, ...(zones ? { zones } : {}),
       ufo: { dir: s.filename, fontinfo: infoRest, lib: libRest, layers: r.layers, contents: r.contents, ...(s.extra.length ? { sourceExtra: s.extra } : {}) },
+      ...(r.groups ? { groups: r.groups } : {}),
+      ...(r.kerning ? { kerning: r.kerning } : {}),
     };
     font.masters.push(master);
     perMaster.push({ master, order: order ?? [], glyphs: r.glyphs, smart: r.smart });
@@ -196,7 +298,8 @@ export function readSources(tree, designspacePath) {
   }
   font.defaultMaster = defaultId ?? font.masters[0].id;
   font.familyName ??= basename(designspacePath).replace(/\.designspace$/, '');
-  font.designspace = { file: basename(designspacePath), axes: axes.map(({ designDefault, ...a }) => a), extra, extraSources };
+  font.designspace = { file: basename(designspacePath), axes: axes.map(({ designDefault, ...a }) => a), instances, extra, extraSources };
+  for (const inst of instances) if (inst.linkedMaster && !font.masters.some((m) => m.id === inst.linkedMaster)) delete inst.linkedMaster;
 
   // Glyph order: the default master's public.glyphOrder, then any other glyphs.
   const def = perMaster.find((p) => p.master.id === font.defaultMaster);
@@ -249,7 +352,11 @@ function readUFO(tree, ufo, report) {
     report.assignedIds += g.assignedIds;
     glyphs.set(name, g);
   }
-  return { info, lib, layers, contents, glyphs, smart };
+  // Kerning groups and pairs (groups.plist also holds any other groups, kept as they are).
+  const groups = plist('groups.plist', undefined);
+  const rawKerning = plist('kerning.plist', undefined);
+  const kerning = rawKerning && Object.fromEntries(Object.entries(rawKerning).map(([l, row]) => [l, Object.fromEntries(Object.entries(row ?? {}).map(([r, v]) => [r, num(v)]))]));
+  return { info, lib, layers, contents, glyphs, smart, groups, kerning };
 }
 
 /** Compatible masters must carry the same path and point ids in the same order. */

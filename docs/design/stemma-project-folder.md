@@ -41,6 +41,8 @@ Atlas.stemma/
 │   ├── sessions/*.jsonl        full log of one agent session
 │   └── checkpoints/*.json      checkpoint: glyph list, base revisions, object refs
 ├── proposals/*.json            open propose-then-accept changes
+├── proof/samples.json          saved proof samples: text, size, direction, language, features, active occurrence
+├── proof/builds.json           a receipt per built font: file name, SHA-256 of its bytes, revision, target
 ├── objects/                    content-addressed .glif snapshots for checkpoints
 ├── vocab/unknown.json          words the vocabulary did not know, with their requests
 ├── skills/*.md                 the project's own chat skills; replace built-ins of the same name; the chat proposes, the designer saves
@@ -55,6 +57,7 @@ Atlas.stemma/
 | `settings/`, `recipes/` | the designer | yes | resets to defaults |
 | `history/`, `objects/` | the agent | yes, by default | loses undo past this session, and the audit trail |
 | `proposals/` | the agent | yes | drops open proposals |
+| `proof/` | the designer (samples) and Stemma (build receipts) | yes | forgets saved samples, and which builds Stemma made |
 | `vocab/` | the designer and the agent | yes | forgets words waiting for review |
 | `skills/` | the designer (the agent proposes, the designer saves) | yes | falls back to the built-in skills |
 | `eval/` | the team | yes | loses the eval set |
@@ -98,6 +101,8 @@ Existing UFO repositories can be opened in linked mode. There, `stemma.json` poi
 | Eval set and runs | `eval/cases/*.json`, `eval/runs/*.json` | JSON |
 | Glyph id, anatomy tags | glyph lib `com.stemma.glyphId`, `com.stemma.anatomy`, default master | plist in .glif |
 | Live treatments | glyph lib `com.stemma.treatments`, every master | plist in .glif |
+| Kerning groups and pairs | each UFO's `groups.plist` and `kerning.plist`, read into `master.groups` and `master.kerning` and written back on save | plist |
+| Spacing links | glyph lib `com.stemma.metricsKeys` (default master, shared), `com.stemma.masterMetricsKeys` (each master's own) | plist in .glif |
 | Smart components | glyph lib `com.stemma.glyphAxes` (default master), `com.stemma.glyphLocation`, `com.stemma.componentValues`; smart layers in UFO layers `com.stemma.smart.N` | plist in .glif |
 | Contextual alternates (calt) | glyph lib `com.stemma.alternates` of each default glyph, default master: `{ calt: { glyph: <alternate's glyph id>, mode } }` | plist in .glif |
 
@@ -201,6 +206,12 @@ Not done yet, and said in the export notes: `features.fea` is not compiled (ther
 
 **Contextual alternates checked with HarfBuzz.** `scripts/make-alternates-fixture.py` builds two fonts from `test/support/alternates.js` (class mode over B, C and Ç; repeat mode over B, C, O, K and E; C.ss01 20 units wider; one kerning pair), reads each with fontTools with checksum checking on, and shapes BC, BBB, B.C, B C, CC, BOOKKEEPER, BÇ, ÇÇÇ and B. with uharfbuzz 0.57.0, `calt` and `kern` on and off, into `test/fixtures/alternates/expected.json`. `test/alternates.test.js` requires that today's `GSUB` is byte for byte the table that was shaped, and that the editor's evaluator (`applyCalt`) gives HarfBuzz's glyphs, clusters and advances for every case in OTF and TTF. HarfBuzz runs in Python until Kim decides on a JS shaper for the tests.
 
+### Derived italics
+
+Issue #85. A master or instance can have a **derived italic sibling**: a recipe in `settings/font.json` under `derivedStyles`, keyed by the upright's id, with a slant angle (9 leans right by 9°), a style name (default "Italic" for Regular, else "<style> Italic"), an overlap policy (remove, the default, or keep) and optional style-map style and PostScript name. `derive set Medium --angle 9`, `derive preview Medium --angle 9 --glyph E` (a trial on a private copy; nothing is kept), `derive clear Medium` and `derive` (list). An otf or ttf export then builds the italic beside its upright (`src/export/derive.js`): the upright's layers are resolved onto a private copy, components decomposed, overlaps merged once, and every point and anchor moved by x′ = x + y × tan(angle) with y unchanged; advances stay, and bounds and side bearings are measured from the sheared outline. The masters are never changed. The italic shares the upright's style-map family (Medium Italic links to Medium as its italic; Italic to Regular), sets `fsSelection` ITALIC, `macStyle` italic, `post` and font-info italic angle −9 and the caret slope, and gets its own PostScript name (`Family-MediumItalic`). A recipe whose upright is gone is reported in the export notes and only that italic is skipped.
+
+Not done yet: **glyph swaps** (zero ↔ zero.slash before the shear) wait on Kim's decision on the swap policy the issue marks as proposed (drawings, advances and anchors swap; Unicode and export flags stay with the names), so a recipe that lists swaps is refused. Editing a recipe is a new font revision and is saved with the project, but it is not an undo step until project metadata has undo (issue #60). There is no recipe panel yet (the UI decision), no agent tool beyond the CLI, and variable fonts take no derived italic.
+
 ## Variable fonts
 
 `export variable` builds one variable TrueType font, `Family-VF.ttf`, from every master of the saved project (`src/export/variable.js`, tables in `src/export/vartables.js`). It takes no `--only`, `--masters` or `--keep-overlaps`, and a font with one master is refused. Like every export, the agent's request is a proposal the person accepts.
@@ -218,6 +229,14 @@ Not done yet, and said in the export notes: `features.fea` is not compiled (ther
 Not done yet, and said in the export notes where they apply: CFF2 (a variable font with PostScript outlines), `STAT` axis values from designspace axis labels, IUP optimisation (fontmake leaves out deltas that interpolation can infer; Stemma writes every point's delta, so its `gvar` is larger but draws the same), hinting, and `features.fea`. A `wght` axis with no axis map whose values do not look like weights (Glyphs' stem-like 17 to 220, say) goes into `fvar` as it is, and the notes say to add an axis map; Stemma does not yet import the instances of a `.glyphs` file, from which glyphsLib derives one.
 
 **Checked against fontmake.** `scripts/make-variable-fixture.py` builds the variable font of `test/fixtures/export` with fontmake 3.12.2 and stores in `expected-variable.json` its tables, `fvar` axes and instances, `avar` segments and `STAT` axes, and, at all five masters, all three instances and two locations between them, what fontTools' instancer gives: every glyph's advance, area and bounds, every kerning pair and four varied metrics. `test/export-variable.test.js` builds the same font in Stemma and reads it back at each location, the outlines through opentype.js's own `gvar` and `avar` code, and the advances, kerning and metrics from the `HVAR`, `GPOS`, `GDEF` and `MVAR` bytes. Advances, kerning and metrics must be equal, bounds within 1 unit and areas within 0.5%. A negative control drops the axis map and the Medium instance no longer matches. The tests also cover a sparse glyph, an incompatible glyph, a one-master font, packed deltas and GlyphsUnitTestSans3, whose smart h, m and n must have glyphsLib's drawn-out outlines at each master. `scripts/check-fonts.py` (OTS and fontTools) passes on the variable fonts of the fixture, the sample font, GlyphsUnitTestSans and GlyphsUnitTestSans3, and `scripts/export-smoke.cjs` loads the sample font's variable font in Chromium at both ends of its weight axis.
+
+## Proof samples and exact builds
+
+Issue #86. A **sample** is a named proof: literal text, a size, a direction, a language, feature switches, what it is drawn from (the source, or a build named by its digest) and an **active occurrence**, an index into the text's characters (one per code point or `/name`, newlines left out). Because it is an index, a change of size or wrapping leaves it on the same letter. `sample save EVE EVE --at "last E"` names one; `sample recall EVE` shows it in the Proof scene, `sample next` and `sample prev` step the occurrence, and `sample cancel` puts back the proof text from before the recall. Samples are view state: none of this is an undo step, and they are saved with the project in `proof/samples.json`. The agent's `sample` tool does the same and has the same CLI spelling.
+
+Every otf, ttf and variable export leaves a **receipt** per font in `proof/builds.json`: the file name, the SHA-256 of the exact bytes handed over, the font revision they were built from and the target (master or instance id). The bytes of the last export stay in memory for the session. `sample compare EVE` compares the sample in the saved source with those bytes (`src/export/proof.js`): for each character, the glyph, the advance and the offset to the next glyph on both sides, the two gaps around the active occurrence, and the characters the binary's own `cmap` lacks, which stay missing whatever a fallback font could draw. The binary is read by opentype.js, independent of Stemma's table writers. Bytes the person hands back are named by digest, never by file name, so an earlier build saved under the same name is reported as superseded, with both digests; a build from an older revision is reported stale, and bytes Stemma never built are reported as unknown. `src/ui/binaryFace.js` loads a build into one isolated `FontFace` named after its digest, releases the previous one on replacement, and leaves none behind when a load fails; nothing is installed.
+
+Not done yet: no shaping engine runs, so the comparison is a sequence of advances (one glyph per character through the cmap, with pair kerning), and substitutions, contextual alternates and mark positioning are not compared; it says so in its result (`measured: 'advances'`). An independent shaper for the tests (HarfBuzz) waits on Kim's decision about adding a dev dependency. The Proof scene's controls for samples, stepping and the binary view wait on the UI decision (build now or after the Solid port); the logic, the agent tool and the CLI are built. The source side of a comparison is the last save; the result says when there are unsaved changes since.
 
 ## Versioning and integrity
 
@@ -272,6 +291,24 @@ Decided on 11 December 2026 while building variable font export (working choices
 - **The variable font is TrueType (`glyf` and `gvar`).** It is fontmake's default for `-o variable`, every browser and OS reads it, and it needs nothing beyond what Stemma already writes. CFF2 would need a CFF2 writer; opentype.js does not write one.
 - **Variable export follows fontmake**: overlaps kept, cu2qu across masters at 0.001 em, the default master's static tables, and a `STAT` that names the axes only. A glyph that is not compatible between masters stops the export, as fontmake does, rather than being left out.
 - **Every point's delta is written (no IUP optimisation).** The font draws the same and is larger; optimising is a later step that the fontmake comparison can check.
+
+Decided on 12 December 2026 while adding kerning groups (#73) and spacing links (#71) (working choices open to review):
+
+- **Kerning lives on the masters, by glyph name.** `master.groups` and `master.kerning` are `groups.plist` and `kerning.plist` as read, so the round trip is lossless and the export, the `.glyphs` converters and the resolver read one shape. Names, not glyph ids, because UFO groups may list glyphs the font does not have; `renameGlyph` and `deleteGlyph` keep the names in step. A kerning edit carries the masters before and after, so it is one undo step like a glyph edit. This is the first slice of #60's project transaction: it covers kerning only.
+- **Spacing links point at glyph ids and live in the glyph lib.** A shared link goes in the default master's glif (`com.stemma.metricsKeys`), a master's own link in that master's glif (`com.stemma.masterMetricsKeys`). The sidebearing numbers are written as before, so any UFO tool reads the spacing; only a refresh changes them.
+Decided on 12 December 2026 while building derived italics (working choices open to review):
+
+- **A derived italic is a recipe on the export, not a master.** It lives in `settings/font.json` (`derivedStyles`), keyed by the upright's target id, and is applied to a private copy at export.
+- **The shear runs after decomposition and one overlap removal**, so emission does not merge overlaps again, and a rebuild gives the same bytes.
+- **The angle is a right lean in degrees**; the font info and `post` take its negative, as UFO and OpenType count counter-clockwise.
+- **Swaps are refused until the swap policy is decided**, rather than applied by a guessed policy.
+
+Decided on 12 December 2026 while building exact samples (working choices open to review):
+
+- **A build is named by the SHA-256 of its bytes**, with the revision and target it came from, in `proof/builds.json` (the last 200). A file name never identifies a build.
+- **Samples are view state, saved with the project in `proof/samples.json`**, not undo steps and not in the UFO.
+- **The occurrence is an index into the sample's characters**, so it survives a change of size or wrapping. Issue #63's shared occurrence selection can take it over when it lands.
+- **The bytes of the last export are kept in memory only.** After a reopen, compare asks for the file.
 
 Decided on 12 December 2026 while building contextual alternates (issues #69 and #70; working choices open to review):
 
