@@ -118,7 +118,6 @@
     "src/store/zip.js#crc32": 1,
     "src/treatments/index.js#getTreatment": 1,
     "src/treatments/index.js#isJunction": 1,
-    "src/treatments/index.js#effectiveParams": 1,
     "src/treatments/inkTrap.js#SHAPES": 1,
     "src/treatments/inkTrap.js#plan": 1,
     "src/treatments/inkTrap.js#apply": 1,

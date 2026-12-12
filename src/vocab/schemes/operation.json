@@ -548,6 +548,24 @@
       ]
     },
     {
+      "id": "setTreatmentParams",
+      "prefLabel": "set treatment params",
+      "definition": "Change some params of a live treatment and keep the rest. Set merges into its overrides; clear removes overrides so those params follow the font defaults again.",
+      "namespace": "treatment",
+      "effects": {
+        "structural": false,
+        "readOnly": false,
+        "destructive": false,
+        "idempotent": true
+      },
+      "masters": "all",
+      "altLabel": [
+        "tune treatment",
+        "adjust cut",
+        "patch treatment"
+      ]
+    },
+    {
       "id": "bakeTreatments",
       "prefLabel": "bake treatments",
       "definition": "Turn live treatments into ordinary nodes. Baking a junction treatment removes overlap first.",

@@ -10,5 +10,6 @@ L2 treatments: named, parametric design moves (ink trap, serif) that stay live u
 | `inkTrap.js` | The ink trap: a notch cut into an inside (concave) corner so ink spread or light bleed does not fill it. |
 | `ops.js` | treatment namespace: attachTreatment, detachTreatment, bakeTreatments, removeOverlap Treatments are stored on the layer and drawn live; these operations add, remove and bake them, … |
 | `serif.js` | The serif: a slab (or bracketed slab) added at a square stroke ending. |
+| `targets.js` | Where treatments can go and where they already are, as pickable targets. |
 
 <!-- end of generated part -->

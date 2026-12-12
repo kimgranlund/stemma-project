@@ -8,7 +8,7 @@
 import { runOnGlyph } from '../core/compose.js';
 import { findPoint, segmentsOf, segmentById, segmentCubic, nodeIndices } from '../core/model.js';
 import { handleOwner } from '../ops/util.js';
-import { hitTest, pointsInRect } from './hittest.js';
+import { hitTest, pointsInRect, hitTreatment } from './hittest.js';
 
 const IS_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
 const cmdKey = (e) => (IS_MAC ? e.metaKey : e.ctrlKey);
@@ -59,6 +59,8 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
     input.setPointerCapture(e.pointerId);
     const p = modelPoint(e);
     if (spaceDown || e.button === 1) { drag = { kind: 'pan', last: { x: e.clientX, y: e.clientY } }; return; }
+    // Treatment editing mode: a click picks a junction or a placed treatment; the outline stays put.
+    if (session.state.cutMode) { pickCut(p); return; }
     const hit = hitTest(layer(), p, { r: view.units(6), rs: view.units(4), selection: sel() });
     const now = performance.now();
     const isDouble = hit && lastClick.id === hit.id && now - lastClick.time < 350;
@@ -95,6 +97,16 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
       const own = handleOwner(f.path, f.index);
       drag.segId = own ? 's' + f.path.points[own.seg.end].id.slice(1) : null;
     }
+  }
+
+  function pickCut(p) {
+    const r = hitTreatment(layer(), p, { r: view.units(8) });
+    session.canvas.pickCut(r);
+    const name = (c) => (c.treatment ? `${c.treatment} (${c.type})` : Object.values(c.target)[0]);
+    if (!r) onStatus?.({ error: 'Treatment editing: click a marked corner or junction; J or Escape leaves' });
+    else if (r.ambiguous) onStatus?.({ error: `${r.ambiguous.length} targets here: ${r.ambiguous.map(name).join(', ')}. Zoom in, or name one in the chat` });
+    else onStatus?.({ error: `${name(r.hit)} at ${Object.values(r.hit.target)[0]}${r.hit.treatment ? `: tune ${r.hit.treatment} --depth ...` : ': apply inkTrap ' + Object.values(r.hit.target)[0]}` });
+    requestRender();
   }
 
   function onPointerMove(e) {
@@ -189,6 +201,8 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
   function onKeyDown(e) {
     if (e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
     if (e.key === ' ') { spaceDown = true; e.preventDefault(); return; }
+    if (session.state.cutMode && (e.key === 'Escape' || e.key.toLowerCase() === 'j') && !cmdKey(e)) { session.canvas.setCutMode(false); requestRender(); return; }
+    if (e.key.toLowerCase() === 'j' && !cmdKey(e) && !e.altKey) { session.canvas.setCutMode(true); onStatus?.({ error: 'Treatment editing: click a marked corner or junction; J or Escape leaves' }); requestRender(); return; }
     if (e.key === 'Escape') {
       if (drag && drag.kind !== 'pan') { drag = null; ui.marquee = null; ui.triangle = null; session.canvas.preview(null); return; }
       session.canvas.setSelection([]);
