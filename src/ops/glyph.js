@@ -24,7 +24,7 @@ const unicodeList = {
 };
 const glyphName = { type: 'string', description: 'A glyph name, such as K, zero or Aacute' };
 
-function parseUnicodes(list, ctx) {
+export function parseUnicodes(list, ctx) {
   return list.map((v) => {
     const cp = parseCodePoint(v);
     if (cp === null) ctx.fail(`${JSON.stringify(v)} is not a code point; use a number (75) or hex ("004B", "U+004B")`);
@@ -33,7 +33,7 @@ function parseUnicodes(list, ctx) {
 }
 
 /** Warn when another glyph already carries one of these code points. */
-function warnTaken(font, name, unicodes, ctx) {
+export function warnTaken(font, name, unicodes, ctx) {
   for (const cp of unicodes) {
     const other = Object.values(font.glyphs).find((g) => g.name !== name && g.unicodes?.includes(cp));
     if (other) ctx.warn('unicodeTaken', `U+${cp.toString(16).toUpperCase().padStart(4, '0')} is also on ${other.name}`, []);
