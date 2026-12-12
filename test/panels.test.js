@@ -168,11 +168,11 @@ test('the Italic panel turns a recipe off and on again, and escapes what the per
   const { setup } = await import('./support/files.js');
   const { session } = setup();
   const f = session.files;
-  f.derive(recipeInput('m-light', { angle: '9', styleName: 'Lean "<i>"' }));
+  f.derive(recipeInput('m-light', { angle: '9', styleName: 'Lean <i> & co' }));
   let html = italicHtml(f.derive({ action: 'list' }));
   assert.match(html, /Off: the recipe is kept/, 'an unchecked Build it box keeps the recipe and builds nothing');
   assert.match(html, /<input name="enabled" type="checkbox" >/);
-  assert.match(html, /value="Lean &quot;&lt;i&gt;&quot;"/);
+  assert.match(html, /value="Lean &lt;i&gt; &amp; co"/);
   assert.doesNotMatch(html, /<i>/);
   f.derive(recipeInput('m-light', { angle: '9', styleName: 'Light Italic', enabled: 'on' }));
   html = italicHtml(f.derive({ action: 'list' }));
@@ -218,3 +218,18 @@ test('the Recipes panel classifies each line and draws a ready one on its anchor
   assert.match(twice, /Build 0 ready/);
 });
 
+// ---------------------------------------------------------------- Zones (#78)
+import { zonesModel } from '../src/ui/panels/zonesModel.js';
+
+test('Zones: each master lists its misses first, the master in view on top, and a master without zones says so', () => {
+  const font = createSampleFont();
+  font.masters = font.masters.map((m) => (m.id === 'm-light' ? { ...m, zones: { xHeight: 4, baseline: -12 } } : m));
+  const [first, second] = zonesModel(font, 'n', 'm-bold');
+  assert.equal(first.master, 'm-bold');
+  assert.equal(first.zones, '');
+  assert.deepEqual(first.rows, []);
+  assert.equal(second.zones, 'xHeight +4, baseline -12');
+  assert.deepEqual(second.rows[0], { id: 'n16', y: 505, metric: 'xHeight', place: 'outside', words: 'outside the zone at xHeight, 1 off' });
+  assert.equal(second.counts.outside, 1);
+  assert.ok(second.counts.on >= 4, 'the nodes on the baseline and the x-height line');
+});

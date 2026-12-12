@@ -31,5 +31,7 @@ Page chrome outside the canvas: layout, the File menu, decision cards, problems,
 | `layers.js` | The Layers pane: the masters, the paths and components of the glyph in view, its live treatments and its confirmed stroke endings. |
 | `recipes.js` | The Recipes pane: type recipes such as U+dieresiscomb+acutecomb=Udieresisacute, see each one classified (ready, or what blocks it) and a ready one drawn in the master in view, its … |
 | `samples.js` | The Samples pane (issue #86): saved proof samples, recalled into the Proof scene, and compared against the exact bytes of a build, the last one made in this session or a file the … |
+| `zones.js` | The Zones pane: for the glyph in view, in each master, the nodes that sit on a metric line, inside its overshoot zone, or just outside it (issue #78). |
+| `zonesModel.js` | The Zones pane's model, pure and free of Solid so node tests can read it: for the glyph in view, in every master, which nodes sit on, inside or just outside that master's … |
 
 <!-- end of generated part -->
