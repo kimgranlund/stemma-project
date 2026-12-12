@@ -15,12 +15,12 @@ import { resolveBindings, liveGlyphs } from './bindings.js';
  * A layer target: a master id, or `${masterId}~${smartId}` for one of a part
  * glyph's smart layers in that master (addressed as glyph/Bold~s2/p1/n4).
  */
-export function splitTarget(target) {
+function splitTarget(target) {
   const i = String(target).indexOf('~');
   return i < 0 ? [target, null] : [target.slice(0, i), target.slice(i + 1)];
 }
 
-export function targetLayer(glyph, target) {
+function targetLayer(glyph, target) {
   const [mid, sid] = splitTarget(target);
   return sid ? glyph.smartLayers?.[mid]?.find((l) => l.smartId === sid) : glyph.layers[mid];
 }

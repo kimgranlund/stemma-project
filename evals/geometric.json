@@ -4720,7 +4720,7 @@
      "equals": 580
     },
     {
-     "result": "places.0.contours.0.direction",
+     "result": "places.0.paths.0.direction",
      "equals": "counterclockwise"
     },
     {

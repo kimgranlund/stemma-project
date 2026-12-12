@@ -24,7 +24,7 @@ import { measureLayer } from '../measure/index.js';
 
 /** @import { Vec, Point } from '../core/types.js' */
 
-export const SHAPES = ['notch', 'round', 'slot'];
+const SHAPES = ['notch', 'round', 'slot'];
 
 export const inkTrap = {
   id: 'inkTrap',
@@ -132,7 +132,7 @@ function strokeAcross(layer, g, side) {
  * env: { unitsPerEm, master: { id, name } }
  * Returns { ok: true, depth, aperture, shape, bias, stem, crotch, turn } or { ok: false, reason }.
  */
-export function plan(layer, nodeId, params = {}, env = {}) {
+function plan(layer, nodeId, params = {}, env = {}) {
   const rec = measureLayer(layer).nodes.get(nodeId);
   if (!rec) return { ok: false, reason: `${nodeId} is not a node on this outline` };
   if (!rec.isCorner) return { ok: false, reason: `${nodeId} is a smooth point, not a corner` };
@@ -171,7 +171,7 @@ export function plan(layer, nodeId, params = {}, env = {}) {
  * Cut the trap into a draft layer (mutates it). `r` is a successful plan().
  * Returns { ok, added: [new node ids], reason }.
  */
-export function apply(draft, nodeId, r) {
+function apply(draft, nodeId, r) {
   const g0 = cornerGeometry(draft, nodeId);
   if (g0.reason) return { ok: false, reason: g0.reason };
   const dA = (r.aperture / 2) * (1 - r.bias), dB = (r.aperture / 2) * (1 + r.bias);

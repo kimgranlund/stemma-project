@@ -15,7 +15,7 @@ export { SKELETONS, SKELETON_FORMAT };
 const SIDES = ['straight', 'round', 'diagonal'];
 
 /** Check a skeleton's shape before anything runs; the message says what to fix. */
-export function skeletonProblem(sk) {
+function skeletonProblem(sk) {
   if (!sk || typeof sk !== 'object') return 'a skeleton is an object: { case, width, sides, strokes }';
   if (!['upper', 'lower'].includes(sk.case)) return 'skeleton.case must be "upper" or "lower"';
   if (typeof sk.width !== 'number' && typeof sk.width !== 'string') return 'skeleton.width must be a ratio of the height (0.7) or an expression ("stem")';

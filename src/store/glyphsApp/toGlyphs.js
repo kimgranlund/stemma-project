@@ -22,12 +22,10 @@ import { parsePlist } from '../../formats/plist.js';
 import { parseXML, elements } from '../../formats/xml.js';
 import { toText, join } from '../../formats/filePaths.js';
 import { defaultMasterOf } from '../../core/model.js';
-import { liveLayer, treatmentEnv } from '../../treatments/index.js';
-import { skippedTreatments } from '../../export/sources.js';
+import { skippedTreatments, treatedLayer, BRACKET_GLYPH_RE } from '../../export/sources.js';
 import { readInstances, designAxes, readRules } from '../../formats/designspace.js';
 import { axisMap } from '../../core/designspace.js';
 import { BRACKET_LAYER_KEY } from './brackets.js';
-import { BRACKET_GLYPH_RE } from '../../export/sources.js';
 
 const r5 = (v) => Math.round(v * 1e5) / 1e5;
 
@@ -92,12 +90,7 @@ export function fontToGlyphs(font, tree, sourcesDir, { now = Date.now(), omitSki
       const base = g.layers[m.id];
       if (!base) continue;
       if (base.treatments?.length) anyTreated = true;
-      let layer = base;
-      if (base.treatments?.length) {
-        const r = liveLayer(base, treatmentEnv(font, m.id));
-        layer = r.layer;
-        for (const k of r.skipped) skipped.push({ glyph: g.name, master: m.name, id: k.id, target: k.target, reason: k.reason, ...(k.ambiguous ? { ambiguous: true } : {}) });
-      }
+      const layer = treatedLayer(font, base, m.id, skipped, g.name);
       const gl = glyphsLayer(m.id, layer, base, notes);
       if (g.axes?.length) Object.assign(gl, { partSelection: poles(g, base, notes) });
       layers.push(gl);

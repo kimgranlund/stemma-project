@@ -26,9 +26,9 @@ import { cubicAt, cubicDerivative, len } from '../core/geometry.js';
 import { inkRuns } from './ink.js';
 import { glyphWinding } from './anatomy.js';
 
-export const CELLS = 250;
-export const MIN_BOX_SHARE = 0.04;
-export const MIN_LARGEST_SHARE = 0.15;
+const CELLS = 250;
+const MIN_BOX_SHARE = 0.04;
+const MIN_LARGEST_SHARE = 0.15;
 
 const cache = new WeakMap();
 

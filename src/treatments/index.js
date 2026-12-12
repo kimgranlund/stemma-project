@@ -29,7 +29,7 @@ import { treatments } from './registry.generated.js';
 
 export { treatments };
 
-export function getTreatment(type) {
+function getTreatment(type) {
   const t = treatments[type];
   if (!t) throw new Error(`No treatment ${type}. Treatments built so far: ${Object.keys(treatments).join(', ')}`);
   return t;
@@ -63,7 +63,7 @@ export function treatmentEnv(font, masterId) {
   return env;
 }
 
-export const isJunction = (target) => typeof target?.junction === 'string';
+const isJunction = (target) => typeof target?.junction === 'string';
 export const targetId = (target) => target?.node ?? target?.junction ?? target?.ending ?? null;
 
 /**
