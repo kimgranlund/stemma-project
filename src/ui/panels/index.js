@@ -10,7 +10,7 @@ import layers from './layers.js';
  * @typedef {object} PanelContext
  * @property {any} session   the session: tools, canvas and state (read state through ui, not here)
  * @property {any} ui        the view state's Solid accessors and ui.effect (src/ui/viewState.js)
- * @property {(name: string) => void} openPane   open another rail pane (or null to close)
+ * @property {(name: string | null) => void} openPane   open another rail pane (or null to close)
  * @property {(name: string) => void} selectTab  show a right-pane tab
  *
  * @typedef {object} Panel

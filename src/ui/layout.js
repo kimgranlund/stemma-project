@@ -85,11 +85,32 @@ export function mountLayout({ root = document, storage = globalThis.localStorage
   const state = readLayout(storage, [...RAIL_ITEMS, ...panels.map((p) => p.id)]);
   // A panel draws only while its pane is open: mounted on open, stopped on close.
   let stopPanel = null;
-  function mountPanel(name) {
-    stopPanel?.();
+  let mounted = null;
+  /** Stop the mounted panel and empty its body; a dispose that throws is reported, not raised. */
+  function stopMounted() {
+    try { stopPanel?.(); } catch (err) { console.error(`panel ${mounted}: stop failed`, err); }
+    if (mounted && bodies[mounted]) bodies[mounted].textContent = '';
     stopPanel = null;
+    mounted = null;
+  }
+  function mountPanel(name) {
+    if (name === mounted) return; // already showing: keep its scroll, focus and input
+    stopMounted();
     const p = panels.find((x) => x.id === name);
-    if (p) stopPanel = p.mount(bodies[name], { ...panelContext, openPane: (n) => openPane(n), selectTab: (n) => selectTab(n) }) ?? null;
+    if (!p) return;
+    mounted = name;
+    let stop = null;
+    try {
+      stop = p.mount(bodies[name], { ...panelContext, openPane: (n) => openPane(n), selectTab: (n) => selectTab(n) }) ?? null;
+    } catch (err) {
+      // One broken panel must not stop the app or every reload that restores it.
+      console.error(`panel ${name}: mount failed`, err);
+      bodies[name].textContent = 'This panel failed to open. The error is in the console.';
+      return;
+    }
+    // The panel opened another pane while mounting: this one is no longer shown.
+    if (mounted !== name) { try { stop?.(); } catch (err) { console.error(`panel ${name}: stop failed`, err); } return; }
+    stopPanel = stop;
   }
   const save = () => writeLayout(storage, state);
 
