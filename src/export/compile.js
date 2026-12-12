@@ -7,7 +7,7 @@
 // Every table but CFF is written by src/export/tables.js. The CFF table is
 // built by opentype.js (src/vendor/opentype), loaded on first use.
 
-import { exportTargets, resolveExportTarget, exportAxes, skipExportGlyphs, selectTargets, fileNameClashes } from './sources.js';
+import { exportTargets, resolveExportTarget, exportAxes, skipExportGlyphs, selectTargets, fileNameClashes, skippedTreatments } from './sources.js';
 import { glyphOutline } from './outlines.js';
 import { makeHead, makeHhea, makeHmtx, makeMaxp, makeOS2, makeCmap, makeName, makePost, makeGlyfLoca, makeGPOS, otRound } from './tables.js';
 import { writeSfnt, readSfnt } from './sfnt.js';
@@ -256,14 +256,14 @@ function kerningPairs(kerning, gidOf) {
 }
 
 /** One font file for one target. */
-export async function compileTarget(font, target, { format, tree = null, srcDir = '', keepOverlaps = false, now = Date.now(), axes = exportAxes(font) } = {}) {
+export async function compileTarget(font, target, { format, tree = null, srcDir = '', keepOverlaps = false, omitSkipped = false, now = Date.now(), axes = exportAxes(font) } = {}) {
   const flavor = format === 'otf' ? 'cff' : 'ttf';
   const resolved = resolveExportTarget(font, target, { tree, srcDir, axes });
   if (resolved.problems.length) {
     const list = resolved.problems.slice(0, 5).map((p) => `${p.glyph} (${p.problem})`).join(', ');
     throw new Error(`${target.styleName}: ${resolved.problems.length} glyph${resolved.problems.length === 1 ? ' is' : 's are'} not compatible between the masters it interpolates: ${list}${resolved.problems.length > 5 ? ' ...' : ''}`);
   }
-  const notes = new Set();
+  const notes = new Set(skippedTreatments(target.styleName, resolved.skipped, { omitSkipped }));
   const rule = weightRule(axes);
   const info = resolveInfo(font, target, { ...resolved, weightRule: rule });
   if (rule.note && !(target.kind === 'master' && resolved.info.openTypeOS2WeightClass != null)) notes.add(rule.note);
@@ -298,14 +298,14 @@ export async function compileTarget(font, target, { format, tree = null, srcDir 
  * Fonts for every master and instance (or `only` one, by style name), with
  * notes and the targets that could not be built.
  */
-export async function compileFonts(font, { format, tree = null, srcDir = '', only = null, masters = false, keepOverlaps = false, now = Date.now() } = {}) {
+export async function compileFonts(font, { format, tree = null, srcDir = '', only = null, masters = false, keepOverlaps = false, omitSkipped = false, now = Date.now() } = {}) {
   if (format !== 'otf' && format !== 'ttf') throw new Error(`compileFonts: format is otf or ttf, not ${format}`);
   const { axes, targets, problems } = exportTargets(font);
   const chosen = selectTargets(targets, { only, masters });
   const fonts = [], failed = [], notes = new Set(problems);
   for (const t of chosen) {
     try {
-      const f = await compileTarget(font, t, { format, tree, srcDir, keepOverlaps, now, axes });
+      const f = await compileTarget(font, t, { format, tree, srcDir, keepOverlaps, omitSkipped, now, axes });
       f.notes.forEach((n) => notes.add(n));
       fonts.push(f);
     } catch (err) {

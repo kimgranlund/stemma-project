@@ -20,7 +20,8 @@
 //   save              projects          open Atlas [--discard]          (the browser's project store)
 //   checkpoint "before serifs" -- why      checkpoints      restore "before serifs"
 //   export zip|ufo|glyphs|glyphspackage|otf|ttf|variable [--propose]   (a proposal while alwaysPropose lists export; accept $p3 writes the file)
-//     otf and ttf: [--only STYLE] one master or instance, [--masters] no instances, [--keep-overlaps]
+//     otf and ttf: [--only STYLE|ID] one master or instance, [--masters] no instances, [--keep-overlaps]
+//     otf, ttf and variable: [--omit-skipped] build without live treatments whose target is gone, naming each
 //   skills [words]    skill ink-traps     (list or match skills; print one)
 //   writeSkill draft [name]    writeSkill {"action":"create","text":"---...","why":"..."}   (a project skill: always a proposal; accept $p4 saves it)
 //   draw K            draw K --replace          draw Q --skeleton '{"case":"upper",...}' -- Draw Q
@@ -244,7 +245,7 @@ export async function runCommand(session, line) {
       const only = at >= 0 ? toks[at + 1] : null;
       if (at >= 0 && (!only || only.startsWith('--'))) throw new Error('export: --only needs a master or instance name, as in: export otf --only Bold');
       const format = toks.find((x, i) => !x.startsWith('--') && (at < 0 || i !== at + 1)) ?? 'zip';
-      return files(session).export({ format, propose, only, masters: toks.includes('--masters'), keepOverlaps: toks.includes('--keep-overlaps') });
+      return files(session).export({ format, propose, only, masters: toks.includes('--masters'), keepOverlaps: toks.includes('--keep-overlaps'), omitSkipped: toks.includes('--omit-skipped') });
     }
     case 'words': {
       // The unknown-word queue: open words by default, every word with "words all".

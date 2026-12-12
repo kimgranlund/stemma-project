@@ -205,10 +205,13 @@ export function createFileService({ store, session, download = () => {}, now = (
    * Export the font. When the font's alwaysPropose lists export (the default),
    * or propose is set, nothing is written: an export proposal is held for the
    * person to accept. direct: true is the person's own click in the header.
+   * omitSkipped builds a font binary without live treatments whose target is gone, naming each.
+   * @param {{ format?: string, propose?: boolean, direct?: boolean, only?: string | null, masters?: boolean, keepOverlaps?: boolean, omitSkipped?: boolean }} [req]
    */
-  async function exportFont({ format = 'zip', propose = false, direct = false, only = null, masters = false, keepOverlaps = false } = {}) {
+  async function exportFont({ format = 'zip', propose = false, direct = false, only = null, masters = false, keepOverlaps = false, omitSkipped = false } = {}) {
     if (formats[format]?.variable && (only || masters || keepOverlaps)) throw new Error('export variable builds one font from every master, with overlaps kept; --only, --masters and --keep-overlaps are for otf and ttf.');
-    const options = formats[format]?.fonts ? { ...(only ? { only } : {}), ...(masters ? { masters: true } : {}), ...(keepOverlaps ? { keepOverlaps: true } : {}) } : {};
+    const binary = formats[format]?.fonts || formats[format]?.variable;
+    const options = binary ? { ...(only ? { only } : {}), ...(masters ? { masters: true } : {}), ...(keepOverlaps ? { keepOverlaps: true } : {}), ...(omitSkipped ? { omitSkipped: true } : {}) } : {};
     const summary = exportSummary(format, options);
     const always = settingsOf(session.font).agent.alwaysPropose.includes('export');
     if (!direct && (propose || always)) {

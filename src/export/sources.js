@@ -151,10 +151,30 @@ export function skipExportGlyphs(font) {
 const INFO_NUMBERS = ['italicAngle', 'postscriptUnderlinePosition', 'postscriptUnderlineThickness', 'openTypeOS2TypoAscender', 'openTypeOS2TypoDescender', 'openTypeOS2TypoLineGap', 'openTypeOS2WinAscent', 'openTypeOS2WinDescent', 'openTypeHheaAscender', 'openTypeHheaDescender', 'openTypeHheaLineGap', 'openTypeOS2StrikeoutPosition', 'openTypeOS2StrikeoutSize'];
 const METRICS = ['ascender', 'descender', 'xHeight', 'capHeight'];
 
-/** A layer as the font binary draws it: live treatments drawn in, then smart placements drawn out at their values. */
-function drawn(font, layer, masterId) {
-  const treated = layer.treatments?.length ? liveLayer(layer, treatmentEnv(font, masterId)).layer : layer;
+/**
+ * A layer as the font binary draws it: live treatments drawn in, then smart placements drawn out at their values.
+ * A treatment that could not be drawn (its target is gone) is added to `skipped`, so export can name it.
+ */
+function drawn(font, layer, masterId, skipped = null, glyph = layer.glyph) {
+  let treated = layer;
+  if (layer.treatments?.length) {
+    const r = liveLayer(layer, treatmentEnv(font, masterId));
+    treated = r.layer;
+    const master = font.masters.find((m) => m.id === masterId)?.name ?? masterId;
+    for (const s of r.skipped) skipped?.push({ glyph, master, id: s.id, target: s.target, reason: s.reason });
+  }
   return drawOutSmart(font, { ...treated, masterId });
+}
+
+/**
+ * The error, or the notes, for live treatments a target could not draw. By default
+ * the target is not built; omitSkipped builds it without them and names each one.
+ */
+export function skippedTreatments(label, skipped, { omitSkipped = false } = {}) {
+  if (!skipped?.length) return [];
+  const list = skipped.map((s) => `${s.glyph} ${s.id} at ${s.target} in ${s.master}`);
+  if (omitSkipped) return list.map((x) => `Omitted live treatment (its target is gone): ${x}. The project keeps it.`);
+  throw new Error(`${label}: ${skipped.length} live treatment${skipped.length === 1 ? '' : 's'} cannot be drawn because the target is gone: ${list.slice(0, 5).join(', ')}${list.length > 5 ? ' ...' : ''}. Undo the edit that removed it, move or remove the treatment, or export with --omit-skipped to build without it. The project can still be saved.`);
 }
 
 /** Interpolate layers that share their structure; null and a reason when they do not. */
@@ -194,24 +214,24 @@ export function resolveExportTarget(font, target, { tree = null, srcDir = '', ax
   const def = defaultMasterOf(font);
   if (target.kind === 'master') {
     const m = font.masters.find((x) => x.id === target.id);
-    const layers = {};
+    const layers = {}, skipped = [];
     for (const [name, g] of Object.entries(font.glyphs)) {
       const l = g.layers[m.id];
-      if (l) layers[name] = { ...drawn(font, l, m.id), masterId: 'export' };
+      if (l) layers[name] = { ...drawn(font, l, m.id, skipped, name), masterId: 'export' };
     }
     const info = { ...(def.ufo?.fontinfo ?? {}), ...(m.ufo?.fontinfo ?? {}) };
-    return { layers, metrics: { ...m.metrics }, info, kerning: masterKerning(m, tree, srcDir), problems };
+    return { layers, metrics: { ...m.metrics }, info, kerning: masterKerning(m, tree, srcDir), problems, skipped };
   }
 
   const model = designModel(font.masters.map((m) => m.location ?? {}), axes);
   const all = model.weights(target.location);
   const used = font.masters.map((m, i) => ({ m, w: all[i] })).filter(({ w }) => Math.abs(w) > 1e-12);
   const weights = used.map((u) => u.w);
-  const layers = {};
+  const layers = {}, skipped = [];
   for (const [name, g] of Object.entries(font.glyphs)) {
     const src = used.map(({ m }) => g.layers[m.id]);
     if (src.some((l) => !l)) { problems.push({ glyph: name, problem: 'missing in a master this instance needs' }); continue; }
-    const r = blendLayers(used.map(({ m }, k) => drawn(font, src[k], m.id)), weights, name);
+    const r = blendLayers(used.map(({ m }, k) => drawn(font, src[k], m.id, skipped, name)), weights, name);
     if (r.reason) problems.push({ glyph: name, problem: r.reason });
     else layers[name] = r.layer;
   }
@@ -230,7 +250,7 @@ export function resolveExportTarget(font, target, { tree = null, srcDir = '', ax
   used.forEach(({ m }, i) => {
     for (const [k, v] of masterKerning(m, tree, srcDir)) kerning.set(k, (kerning.get(k) ?? 0) + weights[i] * v);
   });
-  return { layers, metrics, info, kerning, problems, weights: Object.fromEntries(used.map(({ m }, i) => [m.name, weights[i]])) };
+  return { layers, metrics, info, kerning, problems, skipped, weights: Object.fromEntries(used.map(({ m }, i) => [m.name, weights[i]])) };
 }
 
 /** One line naming a target, for choosing between targets: "m-bold (master Bold, wght 700)". */

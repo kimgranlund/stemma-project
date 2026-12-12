@@ -159,6 +159,7 @@ export function createProjectStore(rootFS) {
      *   glyphs         a Glyphs 3 .glyphs file (src/store/glyphs/toGlyphs.js)
      *   glyphspackage  the same as a Glyphs 3 package folder, Name.glyphspackage, in a zip
      * Returns { bytes, fileName, files }.
+     * @param {{ projectId: string, format?: string, options?: { only?: string, masters?: boolean, keepOverlaps?: boolean, omitSkipped?: boolean } }} req
      */
     async exportFile({ projectId, format = 'zip', options = {} }) {
       if (format === 'zip') { const r = await this.exportZip({ projectId }); return { ...r, files: null }; }
@@ -194,7 +195,7 @@ export function createProjectStore(rootFS) {
       }
       if (format === 'otf' || format === 'ttf') {
         const { font } = await loadProject(fs);
-        const r = await compileFonts(font, { format, tree, srcDir, only: options.only ?? null, masters: !!options.masters, keepOverlaps: !!options.keepOverlaps });
+        const r = await compileFonts(font, { format, tree, srcDir, only: options.only ?? null, masters: !!options.masters, keepOverlaps: !!options.keepOverlaps, omitSkipped: !!options.omitSkipped });
         if (!r.fonts.length) throw new Error(`export: no font was built. ${r.failed.map((f) => `${f.font}: ${f.reason}`).join(' ')}`);
         const notes = [...r.failed.map((f) => `Not built: ${f.font}: ${f.reason}`), ...r.notes];
         const fonts = r.fonts.map((f) => f.fileName);
@@ -204,7 +205,7 @@ export function createProjectStore(rootFS) {
       }
       if (format === 'variable') {
         const { font } = await loadProject(fs);
-        const r = await compileVariable(font, { tree, srcDir });
+        const r = await compileVariable(font, { tree, srcDir, omitSkipped: !!options.omitSkipped });
         return { bytes: r.font.bytes, fileName: r.font.fileName, files: null, fonts: [r.font.fileName], notes: r.notes };
       }
       throw new Error(`export: unknown format ${format}. Formats: zip, ufo, glyphs, glyphspackage, otf, ttf, variable`);
