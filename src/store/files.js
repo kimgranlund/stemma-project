@@ -26,7 +26,7 @@ import { feaDefinesCalt } from '../core/alternates.js';
 import { ensureGlyphIds } from './project.js';
 import { writeSources } from './ufo.js';
 import { runStepsOnFont } from '../core/compose.js';
-import { makeCheckpoint, planRestore, proposalRecord, proposalPath, snapshotGlyph, checkpointScope } from './checkpoints.js';
+import { makeCheckpoint, planRestore, proposalRecord, proposalPath, snapshotGlyph, sameHash, checkpointScope } from './checkpoints.js';
 import { ulid, join, dirname } from '../formats/filePaths.js';
 import { isSmart } from '../core/smart.js';
 import { exportTargets, selectTargets, resolveExportTarget, skipExportGlyphs } from '../export/sources.js';
@@ -189,6 +189,7 @@ export function createFileService({ store, session, download = () => {}, now = (
     if (report.recovered) notes.push(`an interrupted save was ${report.recovered}`);
     if (report.assignedIds) notes.push(`${report.assignedIds} point ids assigned`);
     if (report.readOnly) notes.push('read-only');
+    if (report.migratedFrom) notes.push(`saved in format ${report.migratedFrom}; the next save upgrades it, and an older Stemma then opens it read-only`);
     const set = session.skills;
     const own = set?.list().filter((k) => k.source === 'project').map((k) => k.name) ?? [];
     if (own.length) notes.push(`${own.length} project skill${own.length === 1 ? '' : 's'}: ${own.join(', ')}`);
@@ -435,7 +436,7 @@ export function createFileService({ store, session, download = () => {}, now = (
           const g = glyphId && Object.values(session.font.glyphs).find((x) => x.id === glyphId);
           if (!g || !rec.base?.[glyphId]) continue;
           const snap = await snapshotGlyph(session.font, g);
-          if (Object.entries(rec.base[glyphId]).some(([m, h]) => snap[m] && snap[m].hash !== h)) changedSince.push(name);
+          if (Object.entries(rec.base[glyphId]).some(([m, h]) => snap[m] && !sameHash(snap[m], h))) changedSince.push(name);
         }
         for (const f of session.staleReads(p)) changedSince.push(`(${f.key})`);
         reopened.push({ proposal: r.proposal, why: rec.why, glyphs: r.glyphs, ...(changedSince.length ? { changedSince } : {}) });
