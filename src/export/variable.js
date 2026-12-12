@@ -341,7 +341,9 @@ export async function compileVariable(font, { tree = null, srcDir = '', omitSkip
     coords: fvarAxes.map((a) => Math.max(a.user.min, Math.min(a.user.max, t.userLocation[a.tag]))),
   }));
   // STAT axis values for the design axes, named from the upright named instances (see statValuesFromInstances).
-  const named = statValuesFromInstances(fAxes, instances);
+  // The default master names the default too, when no instance sits there (a Light default with no instances is Light, not Regular).
+  const atDefault = instances.some((i) => i.coords.every((c, k) => c === fAxes[k].default));
+  const named = statValuesFromInstances(fAxes, atDefault ? instances : [...instances, { upright: def.name, coords: fAxes.map((a) => a.default) }]);
   named.notes.forEach((n) => notes.add(n));
   // The pair (issue #85): both files carry an `ital` axis in STAT, after the design axes and not in fvar.
   // The upright names ital 0 Roman, elidable and linked to 1; the italic names ital 1 by what its recipe adds.

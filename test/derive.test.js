@@ -526,7 +526,9 @@ test('derive: STAT pairs the variable upright and italic through an ital axis va
   await run('save');
   assert.deepEqual((await exportUpright()).values.filter((v) => v.linked === 1), [], 'the italic failed, so the upright links to nothing');
   await run('derive set Light --angle 9 --swap none');
-  assert.equal((await exportUpright()).values.find((v) => v.linked === 1)?.name, 'Roman', 'the italic was built, so the upright links to it');
+  const paired = await exportUpright();
+  assert.equal(paired.values.find((v) => v.linked === 1)?.name, 'Roman', 'the italic was built, so the upright links to it');
+  assert.deepEqual(paired.values.filter((v) => v.axis === 0).map((v) => [v.name, v.value, v.flags]), [['Light', 300, 0]], 'no instances: the default master names the default, Light, not Regular');
 });
 
 test('derive: STAT names weights and widths from the named instances; a word that belongs to no one axis names nothing', async () => {
