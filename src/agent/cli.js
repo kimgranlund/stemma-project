@@ -37,7 +37,7 @@
 //   sample recall EVE [--at 0]   sample next   sample prev   sample cancel   sample delete EVE
 //   sample compare EVE [--build sha256:...] [--target m-bold] [--at "last E"]    sample compare --text HOH
 //                     (saved proof samples, view state; compare reads the exact bytes of the last build)
-//   derive            derive set Medium --angle 9 [--style "Medium Italic"] [--overlap keep] [--off]   derive clear Medium
+//   derive            derive set Medium --angle 9 [--style "Medium Italic"] [--swap zero=zero.slash,a=a.ss01|none] [--overlap keep] [--off]   derive clear Medium
 //   derive preview Medium --angle 9 --glyph E      (a derived italic sibling, sheared at export; never drawn into the masters)
 //   draw K            draw K --replace          draw Q --skeleton '{"case":"upper",...}' -- Draw Q
 //   recipes U+dieresiscomb+acutecomb=Udieresisacute --build -- Stacked accents
@@ -487,6 +487,6 @@ function runDerive(session, rest) {
     words.push(t);
   }
   const [action = 'list', ...target] = words;
-  const { style, ps, ...other } = opts;
-  return f.derive({ action, target: target.join(' ') || undefined, ...other, ...(style ? { styleName: style } : {}), ...(ps ? { postscriptFontName: ps } : {}) });
+  const { style, ps, swap, ...other } = opts;
+  return f.derive({ action, target: target.join(' ') || undefined, ...other, ...(style ? { styleName: style } : {}), ...(ps ? { postscriptFontName: ps } : {}), ...(swap != null ? { swaps: swap === 'none' ? [] : swap.split(',') } : {}) });
 }
