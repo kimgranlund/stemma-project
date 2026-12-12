@@ -6,7 +6,7 @@
 // Every switch goes through session.canvas.setScene, the same call the
 // "scene" command makes, so a transcript that changes scenes replays.
 
-import { SCENES, sceneById, tableRows, readScenes, writeScenes } from '../canvas/scenes.js';
+import { SCENES, sceneById, tableRows, readScenes, writeScenes } from '../core/scenes.js';
 import { textToGlyphs, textForNames, cmapOf } from '../core/text.js';
 import { layerToSVG, layerToD } from '../core/svgpath.js';
 import { masterById } from '../core/model.js';

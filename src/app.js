@@ -15,7 +15,7 @@ import { bboxOf } from './core/geometry.js';
 import { findPoint, masterById } from './core/model.js';
 import { isSmart, layerLocation } from './core/smart.js';
 import { measureLayer } from './measure/index.js';
-import { mountFileControls } from './store/ui.js';
+import { mountFileControls } from './ui/fileMenu.js';
 import { replayTransport } from './agent/chat.js';
 import { previewConfig, loadPreview } from './preview.js';
 import { mountLayout } from './ui/layout.js';
@@ -27,7 +27,7 @@ import { installGlobalCapture } from './diag/hooks.js';
 import { mountProblems } from './ui/problems.js';
 import { mountScenes } from './ui/sceneViews.js';
 import { mountCmdk } from './ui/cmdk.js';
-import { SCENES, sceneById, lineEntries, masterEntries, entryAt, sceneBox } from './canvas/scenes.js';
+import { SCENES, sceneById, lineEntries, masterEntries, entryAt, sceneBox } from './core/scenes.js';
 import { escapeHtml } from './core/html.js';
 
 const $ = (id) => document.getElementById(id);

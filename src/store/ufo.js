@@ -11,11 +11,13 @@
 // fontinfo and lib hold the keys Stemma does not model; layers holds the
 // non-default UFO layers (backgrounds), whose folders are kept as they are.
 
-import { parseXML, elements, firstElement, sourceOf, attrString, formatNumber } from './xml.js';
-import { parsePlist, writePlist, num } from './plist.js';
+import { parseXML, elements, firstElement, sourceOf, attrString, formatNumber } from '../formats/xml.js';
+import { parsePlist, writePlist, num } from '../formats/plist.js';
 import { readGlif, writeGlif, glyphFileName } from './glif.js';
-import { join, dirname, basename, safeName, toText } from './paths.js';
+import { join, dirname, basename, safeName, toText } from '../formats/filePaths.js';
+import { mapToDesign } from '../formats/designspace.js';
 import { guessCategory } from '../core/unicode.js';
+import { defaultMasterOf } from '../core/model.js';
 
 export const MASTER_ID_KEY = 'com.stemma.masterId';
 /** UFO layer names that hold smart layers: com.stemma.smart.1, .2 ... */
@@ -23,7 +25,6 @@ export const SMART_LAYER = 'com.stemma.smart.';
 const AXIS_NAMES = { wght: 'Weight', wdth: 'Width', opsz: 'Optical size', ital: 'Italic', slnt: 'Slant' };
 const METRIC_KEYS = ['ascender', 'descender', 'xHeight', 'capHeight'];
 
-export const defaultMasterOf = (font) => font.masters.find((m) => m.id === font.defaultMaster) ?? font.masters[0];
 
 // ---------------------------------------------------------------- write
 
@@ -258,17 +259,6 @@ function reportIncompatibleLayers(font, report) {
   }
 }
 
-/** A user-space axis value in design coordinates, through the axis's <map> elements (piecewise linear). */
-export function mapToDesign(axis, value) {
-  const maps = [...axis.inner.matchAll(/<map\s+input="([^"]+)"\s+output="([^"]+)"/g)].map((m) => [Number(m[1]), Number(m[2])]).sort((p, q) => p[0] - q[0]);
-  if (!maps.length) return value;
-  if (value <= maps[0][0]) return maps[0][1];
-  for (let i = 1; i < maps.length; i++) {
-    const [x0, y0] = maps[i - 1], [x1, y1] = maps[i];
-    if (value <= x1) return y0 + ((value - x0) / (x1 - x0)) * (y1 - y0);
-  }
-  return maps[maps.length - 1][1];
-}
 
 const pick = (o, keys) => Object.fromEntries(keys.filter((k) => o[k] != null).map((k) => [k, o[k]]));
 const sortKeys = (o) => Object.fromEntries(Object.keys(o).sort().map((k) => [k, o[k]]));

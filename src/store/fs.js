@@ -8,7 +8,7 @@
 //   removeTree(prefix)  a folder and everything in it
 //   rename(from, to)    replaces `to`
 
-import { toBytes, normalize } from './paths.js';
+import { toBytes, normalize } from '../formats/filePaths.js';
 
 export function createMemoryFS(initial = []) {
   const files = new Map();
