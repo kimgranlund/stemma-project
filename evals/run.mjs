@@ -90,7 +90,8 @@ export function assertOne(a, ctx) {
     if (!error) return `expected an error matching /${a.error}/, but the calls succeeded`;
     return new RegExp(a.error, 'i').test(error.message) ? null : `error "${error.message}" does not match /${a.error}/`;
   }
-  if (error) return `call failed: ${error.message}`;
+  // afterError: checked on the font a refused call left behind (nothing moved, nothing on the undo stack).
+  if (error && !a.afterError) return `call failed: ${error.message}`;
   if ('result' in a) {
     const v = dig(last, a.result);
     if ('equals' in a && JSON.stringify(v) !== JSON.stringify(a.equals)) return `result.${a.result} is ${JSON.stringify(v)}, expected ${JSON.stringify(a.equals)}`;

@@ -222,7 +222,11 @@ export async function runCommand(session, line) {
       const [op, ...tokens] = tokenize(body);
       const args = parseArgs(op, tokens);
       const given = Object.keys(args).map((k) => registry.argName(op, k)); // an old op name may spell ids another way
-      if (!given.includes('ids') && registry.get(op).args.properties?.ids && registry.get(op).args.required?.includes('ids')) args.ids = [...session.state.selection];
+      if (!given.includes('ids') && registry.get(op).args.properties?.ids && registry.get(op).args.required?.includes('ids')) {
+        // The selection can hold anchors and ids an undo removed; an op that takes ids means the points among them.
+        const have = new Set((session.layer?.paths ?? []).flatMap((path) => path.points.map((q) => q.id)));
+        args.ids = [...session.state.selection].filter((id) => have.has(id));
+      }
       return t.edit(scoped([{ op, args }]), opts);
     }
     case 'masters': {

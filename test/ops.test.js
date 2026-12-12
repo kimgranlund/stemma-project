@@ -234,3 +234,35 @@ test('#65: renamePoints refuses a map that is not one to one, a handle id for a 
   assert.throws(() => run({ n1: 'n2', n2: 'n1' }, { ...L, treatments: [{ id: 't3', type: 'inkTrap', target: { junction: 'nx2x11' } }] }), /junction nx2x11/);
   assert.ok(moved.layer.seq >= 2);
 });
+
+test('an op that names a point or path the layer does not have is refused, and names it', () => {
+  const calls = [
+    ['moveNodes', { ids: ['n999'], dx: 7, dy: 0 }, /no point n999 on this layer/],
+    ['moveNodes', { ids: ['n5', 'n999', 'n998'], dx: 7, dy: 0 }, /no point n999, n998 on this layer/],
+    ['nudgeNodes', { ids: ['n5', 'n999'], dx: 10, dy: 0 }, /no point n999 on this layer/],
+    ['transformPoints', { ids: ['n5', 'n999'], matrix: [1, 0, 0, 1, 10, 0] }, /no point n999 on this layer/],
+    ['deleteNodes', { ids: ['n5', 'n999'] }, /no point n999 on this layer/],
+    ['setNodeType', { ids: ['n5', 'n999'], type: 'corner' }, /no point n999 on this layer/],
+    ['addExtremes', { paths: ['p1', 'p99'] }, /no path p99 on this layer/],
+  ];
+  for (const [op, args, message] of calls) {
+    const L = ovalLayer();
+    const before = JSON.stringify(L);
+    assert.throws(() => apply(L, op, args), message, op);
+    // The known ids in the same call did not move either: the layer handed in is untouched.
+    assert.equal(JSON.stringify(L), before, op);
+  }
+});
+
+test('known ids still work: a point named twice moves once, and deleteNodes takes a repeated id', () => {
+  const L = ovalLayer();
+  const x = pt(L, 'n5').x;
+  assert.equal(pt(apply(L, 'moveNodes', { ids: ['n5', 'n5'], dx: 10, dy: 0 }).layer, 'n5').x, x + 10);
+  assert.deepEqual(apply(L, 'deleteNodes', { ids: ['n5', 'n5'] }).info.removed, ['n5']);
+  // No ids at all: the whole layer, as before.
+  assert.equal(pt(apply(L, 'transformPoints', { matrix: [1, 0, 0, 1, 10, 0] }).layer, 'n5').x, x + 10);
+});
+
+test('tidyPaths refuses a path the layer does not have', () => {
+  assert.throws(() => apply(squareLayer(), 'tidyPaths', { paths: ['p99'] }), /no path p99 on this layer/);
+});

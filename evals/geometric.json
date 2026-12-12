@@ -1146,7 +1146,7 @@
    ],
    "expect": [
     {
-     "error": "no point n22 \\(in master Bold\\)"
+     "error": "no point n22 on this layer[\\s\\S]*\\(in master Bold\\)"
     }
    ]
   },
@@ -1405,6 +1405,54 @@
    "expect": [
     {
      "error": "no segment s99.*s7 for the segment ending at n7"
+    }
+   ]
+  },
+  {
+   "id": "error-unknown-point-move",
+   "category": "teaching",
+   "request": "Move n's points n2 and n999 right by 7, when n has no n999.",
+   "calls": [
+    "edit moveNodes ids=n2,n999 dx=7 dy=0 -- Move two points"
+   ],
+   "expect": [
+    {
+     "error": "no point n999 on this layer"
+    },
+    {
+     "point": "n/Light/n2",
+     "x": 80,
+     "y": 0,
+     "afterError": true
+    },
+    {
+     "unchanged": true,
+     "afterError": true
+    },
+    {
+     "undoDepth": 0,
+     "afterError": true
+    }
+   ]
+  },
+  {
+   "id": "error-unknown-point-ops",
+   "category": "teaching",
+   "request": "Nudge n's point n999 right by 10, when n has no n999.",
+   "calls": [
+    "edit nudgeNodes ids=n999 dx=10 dy=0"
+   ],
+   "expect": [
+    {
+     "error": "no point n999 on this layer"
+    },
+    {
+     "unchanged": true,
+     "afterError": true
+    },
+    {
+     "undoDepth": 0,
+     "afterError": true
     }
    ]
   },

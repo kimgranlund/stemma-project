@@ -266,7 +266,9 @@ test('a reopened proposal says when its glyph changed since; one that no longer 
   const a = setup({ rootFS });
   await a.run('propose moveNodes ids=n2 dx=12 dy=0 -- Widen');
   await a.run('edit createGlyph char=K');
-  await a.run('propose moveNodes ids=n1 dx=5 dy=0 --glyph K -- On K');
+  // K needs a point to move: a move that names a point the glyph does not have is refused.
+  await a.run('edit addPath points=[[0,0],[100,0],[100,100]] --glyph K');
+  await a.run('propose moveNodes ids=n2 dx=5 dy=0 --glyph K -- On K');
   await a.run('save');
   // Elsewhere, n changes and K is deleted, without the proposals.
   const id = (await a.run('projects'))[0].id;

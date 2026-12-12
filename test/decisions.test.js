@@ -72,7 +72,7 @@ test('a commit where every glyph went stale binds no undo step, even an earlier 
   const p = session.tools.edit([{ op: 'insertNode', args: { segment: 's7', at: { arc: 0.5 } } }], { why: 'Widen the stem', propose: true });
   t.sync();
   // An edit with the same words removes the segment the proposal splits: the proposal can no longer apply.
-  session.tools.edit([{ op: 'deleteNodes', args: { ids: ['n7', 'n8'] } }], { why: 'Widen the stem' });
+  session.tools.edit([{ op: 'deleteNodes', args: { ids: ['n7'] } }], { why: 'Widen the stem' });
   const c = session.tools.commit(p.proposal);
   assert.deepEqual(c.accepted, []);
   t.sync();

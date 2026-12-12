@@ -31,6 +31,13 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
 
   const modelPoint = (e) => view.eventToModel(e, input);
 
+  /** The selected ids that are points on this layer: anchors move with their own op, and an id an undo removed is left out. */
+  function selectedPoints() {
+    const have = new Set();
+    for (const path of layer().paths) for (const q of path.points) have.add(q.id);
+    return [...sel()].filter((id) => have.has(id));
+  }
+
   function constrain(dx, dy, e) {
     if (!e.shiftKey) return { dx, dy };
     // Shift: 0, 45 or 90 degrees.
@@ -56,8 +63,9 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
     if (drag.kind === 'segment' && alt && drag.hit.segType === 'cubic') {
       return { op: 'reshapeSegment', args: { segment: drag.hit.id, dx: d.dx, dy: d.dy, keepAngles: true } };
     }
-    const anchorIds = new Set((layer().anchors ?? []).map((a) => a.id));
-    return { op: 'moveNodes', args: { ids: [...sel()].filter((id) => !anchorIds.has(id)), dx: d.dx, dy: d.dy, keepHandles: !alt || ctrlAlt, preserveCurvature: ctrlAlt } };
+    // Worked out once per drag: the selection does not change while the pointer is down.
+    drag.ids ??= selectedPoints();
+    return { op: 'moveNodes', args: { ids: drag.ids, dx: d.dx, dy: d.dy, keepHandles: !alt || ctrlAlt, preserveCurvature: ctrlAlt } };
   }
 
   function labelFor(step) {
@@ -204,14 +212,16 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
     if (anchors.length) {
       /** @type {{ op: string, args: Record<string, any> }[]} */
       const steps = anchors.map((id) => ({ op: 'moveAnchor', args: { id, dx, dy } }));
-      const points = [...sel()].filter((id) => !anchorIds.has(id));
+      const points = selectedPoints();
       if (points.length) steps.push({ op: 'nudgeNodes', args: { ids: points, dx, dy } });
       session.canvas.commitSteps(steps, 'Nudge');
       return;
     }
+    const ids = selectedPoints();
+    if (!ids.length) return;
     const step = e.ctrlKey && e.altKey
-      ? { op: 'nudgeNodes', args: { ids: [...sel()], dx, dy, preserveCurvature: true } }
-      : { op: 'nudgeNodes', args: { ids: [...sel()], dx, dy } };
+      ? { op: 'nudgeNodes', args: { ids, dx, dy, preserveCurvature: true } }
+      : { op: 'nudgeNodes', args: { ids, dx, dy } };
     session.canvas.commitSteps([step], 'Nudge');
   }
 
