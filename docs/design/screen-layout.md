@@ -53,6 +53,26 @@ The split is session state too (`session.state.split`, `session.state.focus`), s
 
 Measured in Chromium at 1280 × 800 with both panes at their start widths: halves of 347 and 285 px with the rail open. Round 3 flagged a letter half under 400 px; close the rail or narrow a pane to give it room.
 
+## ⌘K: go, do or ask
+
+A small **⌘K Go, do or ask** button sits at the header's right, before the bell; ⌘K (Ctrl-K off the Mac) opens it too. It is one field in a dialog (`src/ui/cmdk.js`), with a list of choices below it:
+
+- **A command** (the first word is one of the CLI's commands, with or without a leading `/`) runs first, and its result shows in the dialog, which stays open for the next one.
+- **A glyph** whose name, character or name start matches goes next (`o`, `n`), then a **scene** whose name starts with what is typed (`pro`). Enter on a glyph or scene goes there and closes the dialog.
+- **Ask the agent** is always offered. It goes first when the field holds more than one word, and last for a single word. It sends the text through the chat's own composer, so the message counts as sent (a decision card shrinks) and the Chat tab shows.
+
+Arrow keys choose, Enter runs, Escape or a click outside closes. Nothing here edits the font: going is `session.canvas`, doing is `runCommand`, asking is the chat.
+
+## Narrow windows
+
+Below 1048 px of window width (48 rail + 240 + 360 start widths + 400 px of canvas), the layout goes narrow:
+
+- The left pane floats over the canvas instead of taking its width.
+- The right pane folds away behind an **Agent** button in the header. Agent opens it over the canvas, and Escape inside it or Agent again closes it. A new chat line while it is folded puts a dot on Agent, and anything that asks for a tab (a decision's link, the Problems bell) opens it.
+- The header drops the font's name and the ⌘K label, and below 860 px the scene buttons tighten, so nothing is cut off at 720 px.
+
+Measured in Chromium at 800 px high: the canvas is 672 px wide at 720 and 976 px at 1024, whether the rail is open or not.
+
 ## Decision cards
 
 A decision is anything that waits for the person: a proposal (an edit over the review threshold, an operation in `agent.alwaysPropose` such as overlap removal or export, or an edit made with `--propose`) or an export. In the chat:
@@ -69,11 +89,9 @@ While another tab shows, new chat lines put a dot on the Chat tab, because the c
 
 These are in the spec and come in later pull requests:
 
-- **⌘K.** A small "Go, do or ask" button that opens one field for going to a glyph, running a command or asking the agent.
 - **Canvas threads.** A decision tied to one place opens as a thread pinned beside it, with 3 or 4 variants as a strip of close-ups, its own comment field and "Use B". Tagging a thread from the main chat with `/`.
 - **Agent annotations.** Numbered labels pinned to points the agent asks about.
 - **Questions with choices.** The agent has no tool yet to ask a question with choices and editable values (the ink-trap corner question in the spec), so today only proposals and exports become cards.
-- **Narrow windows.** At 720 px the canvas is 72 px wide with the rail open and 312 px with it closed. The right pane needs to fold away below some width; the breakpoint is not chosen.
 
 ## Accepted risks and fallbacks
 
@@ -104,3 +122,5 @@ These are in the spec and come in later pull requests:
 - **2026-12-11.** In Line and Masters the glyph being edited is an outline and the rest are drawn in full ink, so the editable one stands out; Letter keeps its neighbours as ghosts.
 - **2026-12-12.** Split is built as round 3's focus rule: the scene buttons change the half you last pressed in, marked with a 2 px accent edge. The split half shows only Proof, Grid or Table, because Letter, Line and Masters share the one editing stage; two editing stages at once (say Letter beside Masters) would need a second stage, view and select tool, and is left for when it is asked for.
 - **2026-12-12.** The selection stays one selection with a split, as decided for scenes: both halves show the same glyph and its selection.
+- **2026-12-12.** ⌘K reuses what exists instead of growing its own engine: glyphs and scenes through `session.canvas`, commands through `runCommand`, questions through the chat's composer. A command name as the first word always runs, so `scene table` runs the command rather than asking about it.
+- **2026-12-12.** The narrow breakpoint is 1048 px: the narrowest window that keeps 400 px of canvas between both panes at their start widths (round 3's 400 px floor for a letter). Below it the panes float rather than fold the rail, because the rail is the left side's way in and costs only 48 px.

@@ -25,6 +25,7 @@ import { createDiagnostics } from './diag/capture.js';
 import { installGlobalCapture } from './diag/hooks.js';
 import { mountProblems } from './ui/problems.js';
 import { mountScenes } from './ui/sceneViews.js';
+import { mountCmdk } from './ui/cmdk.js';
 import { sceneById, lineEntries, masterEntries, entryAt, sceneBox } from './canvas/scenes.js';
 
 const $ = (id) => document.getElementById(id);
@@ -523,7 +524,24 @@ problems = mountProblems({
   isDragging: () => Boolean(session.state.preview),
   inputs: () => reportInputs(chatOptions.status?.mode),
 });
-window.stemma = { session, tools: session.tools, run: (line) => runCommand(session, line), chat, view, pool, frames, files, layout, decisions, diagnostics, problems };
+const cmdk = mountCmdk({
+  font: () => session.font,
+  async run(it) {
+    if (it.kind === 'glyph') { session.canvas.setGlyph(it.value); return null; }
+    if (it.kind === 'scene') { session.canvas.setScene(it.value); return null; }
+    if (it.kind === 'run') {
+      const r = await runCommand(session, it.value);
+      return `> ${it.value}\n${typeof r === 'string' ? r : JSON.stringify(r, null, 2)}`;
+    }
+    // Ask: the question goes through the chat's own composer, as if typed there.
+    layout.selectTab('chat');
+    const form = $('chat').querySelector('form.composer');
+    form.querySelector('textarea').value = it.value;
+    form.requestSubmit();
+    return null;
+  },
+});
+window.stemma = { cmdk, session, tools: session.tools, run: (line) => runCommand(session, line), chat, view, pool, frames, files, layout, decisions, diagnostics, problems };
 
 /** What a problem report needs from the page: the chat as seen, the script, the session log, where and what this is. */
 function reportInputs(chatMode) {

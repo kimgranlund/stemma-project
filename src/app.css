@@ -66,7 +66,7 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
 select { border: 1px solid var(--line); background: var(--panel); border-radius: 6px; padding: 2px 6px; }
 /* The screen layout (docs/design/screen-layout.md): rail | left pane | canvas | right pane.
    Pane widths are set by src/ui/layout.js from the saved layout. */
-.layout { --left-pane: 240px; --right-pane: 360px; flex: 1; display: grid; grid-template-columns: 48px auto minmax(0, 1fr) var(--right-pane); min-height: 0; }
+.layout { position: relative; --left-pane: 240px; --right-pane: 360px; flex: 1; display: grid; grid-template-columns: 48px auto minmax(0, 1fr) var(--right-pane); min-height: 0; }
 .layout.resizing { cursor: col-resize; user-select: none; }
 /* Fixed columns: a closed (display: none) left pane must not pull the canvas into its column. */
 .rail { grid-column: 1; } .left-pane { grid-column: 2; } .scene-area { grid-column: 3; } .right-pane { grid-column: 4; }
@@ -343,3 +343,32 @@ svg.proof { display: block; margin: 10px 16px 24px; overflow: visible; }
 .split-label { position: absolute; left: 10px; bottom: 10px; z-index: 3; padding: 2px 8px; font-size: 11.5px; color: var(--muted); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; pointer-events: none; }
 .split-toggle[aria-pressed="true"] { background: var(--accent); color: #fff; border-color: var(--accent); }
 .scenes button:disabled { color: var(--muted); cursor: not-allowed; }
+
+/* ⌘K (docs/design/screen-layout.md): small in the header, a dialog when open. */
+.cmdk-open { display: inline-flex; gap: 6px; align-items: center; color: var(--muted); }
+.cmdk-open kbd { font: inherit; font-size: 12px; color: var(--ink); }
+.cmdk-open-label { font-size: 12px; }
+.cmdk { width: min(560px, calc(100vw - 32px)); margin-top: 12vh; padding: 0; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--ink); box-shadow: 0 16px 40px rgba(0, 0, 0, 0.25); }
+.cmdk::backdrop { background: rgba(0, 0, 0, 0.25); }
+.cmdk > input { width: 100%; box-sizing: border-box; padding: 12px 14px; border: 0; border-bottom: 1px solid var(--line); background: transparent; font-size: 15px; outline: none; }
+.cmdk-list { list-style: none; margin: 0; padding: 4px; max-height: 320px; overflow: auto; }
+.cmdk-list li { display: flex; gap: 10px; align-items: baseline; padding: 6px 10px; border-radius: 6px; cursor: pointer; }
+.cmdk-list li[aria-selected="true"] { background: var(--selection-fill); box-shadow: inset 2px 0 0 var(--accent); }
+.cmdk-kind { flex: 0 0 64px; font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.cmdk-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cmdk-out { margin: 0 8px 8px; max-height: 200px; overflow: auto; }
+.cmdk-foot { margin: 0; padding: 6px 14px 8px; border-top: 1px solid var(--line); }
+
+/* Narrow windows: below 1048 px a canvas between both panes at their start widths would be under 400 px
+   (48 + 240 + 360 + 400). The panes then float over the canvas instead of taking its width, and the
+   right pane opens from the Agent button in the header. */
+.agent-toggle { display: none; }
+.agent-toggle[aria-expanded="true"] { background: var(--accent); color: #fff; border-color: var(--accent); }
+.layout.narrow { grid-template-columns: 48px 0 minmax(0, 1fr) 0; }
+.layout.narrow > .left-pane, .layout.narrow > .right-pane { grid-column: auto; } /* an absolute grid item placed in a column would size to that 0 px column */
+.layout.narrow > .left-pane { position: absolute; top: 0; bottom: 0; left: 48px; z-index: 20; box-shadow: 4px 0 16px rgba(0, 0, 0, 0.18); }
+.layout.narrow > .right-pane { position: absolute; top: 0; bottom: 0; right: 0; width: min(var(--right-pane), calc(100% - 48px)); z-index: 20; box-shadow: -4px 0 16px rgba(0, 0, 0, 0.18); }
+.layout.narrow:not(.agent-open) > .right-pane { display: none; }
+body:has(.layout.narrow) .agent-toggle { display: inline-flex; gap: 4px; align-items: center; }
+body:has(.layout.narrow) .project-name, body:has(.layout.narrow) .cmdk-open-label { display: none; }
+@media (max-width: 860px) { .scenes button { padding: 3px 6px; font-size: 12px; } .bar { gap: 6px; } }

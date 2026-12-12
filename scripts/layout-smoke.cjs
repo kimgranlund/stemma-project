@@ -5,9 +5,10 @@
 // Checks, in the light and the dark theme: the page loads without errors; every
 // visible piece of text has 4.5:1 contrast with what is behind it; the rail
 // opens and closes its pane; the panes resize within their ranges by pointer
-// and by keyboard; the canvas size at 1440, 1280, 1024 and 720 px wide with the
-// rail open and closed (720 is reported, not failed: the narrow-window
-// breakpoint is an open problem); and a decision arrives as a full card,
+// and by keyboard; the canvas (at least 400 px) and the header (nothing cut off)
+// at 1440, 1280, 1024 and 720 px wide with the rail open and closed; on a narrow
+// window the right pane folds behind the Agent button; ⌘K goes to a glyph and
+// runs a command; and a decision arrives as a full card,
 // shrinks to a link with an "1 open" chip when the person sends a message,
 // and reads "Decided … Undo" once applied.
 
@@ -52,11 +53,51 @@ async function run(browser, scheme) {
     await page.waitForTimeout(50);
     const closed = await canvas();
     await page.click('[data-rail="glyphs"]');
-    const line = `${scheme} ${width}×800: canvas ${open.w}×${open.h} with the rail open, ${closed.w}×${closed.h} closed`;
-    if (width === 720) console.log(`note ${line} (the narrow-window breakpoint is not chosen yet)`);
-    else if (open.w < 320) fail(line); else console.log(`ok ${line}`);
+    const bar = await page.evaluate(() => { const b = document.querySelector('.bar'); return b.scrollWidth - b.clientWidth; });
+    const line = `${scheme} ${width}×800: canvas ${open.w}×${open.h} with the rail open, ${closed.w}×${closed.h} closed, header ${bar ? `${bar} px cut off` : 'fits'}`;
+    if (open.w < 400 || bar > 0) fail(line); else console.log(`ok ${line}`);
   }
+
+  // Narrow windows: the panes float, and the right pane opens from the Agent button and closes with Escape.
+  await page.setViewportSize({ width: 720, height: 800 });
+  await page.waitForTimeout(80);
+  const shown = () => page.evaluate(() => getComputedStyle(document.getElementById('right-pane')).display !== 'none');
+  const folded = !(await shown()) && await page.isVisible('#agent-toggle');
+  await page.click('#agent-toggle');
+  await page.waitForTimeout(80);
+  const opened = await shown();
+  const paneW = await page.evaluate(() => Math.round(document.getElementById('right-pane').getBoundingClientRect().width));
+  await page.focus('#tab-chat');
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(80);
+  const closedAgain = !(await shown());
+  await page.evaluate(() => stemma.layout.selectTab('problems'));
+  const byTab = await shown();
+  await page.click('#agent-toggle');
+  await page.evaluate(() => stemma.layout.selectTab('chat'));
+  if (!folded || !opened || paneW < 280 || !closedAgain || !byTab) fail(`${scheme} 720: right pane folded ${folded}, opened ${opened} (${paneW} px), closed by Escape ${closedAgain}, shown by a tab request ${byTab}`);
+  else console.log(`ok ${scheme} 720: the right pane folds away, opens ${paneW} px wide from Agent, closes with Escape, and a tab request shows it`);
+  await page.click('#agent-toggle');
   await page.setViewportSize({ width: 1280, height: 800 });
+  await page.waitForTimeout(80);
+
+  // ⌘K: a glyph, a command, then Escape.
+  await page.keyboard.press('Control+k');
+  await page.keyboard.type('o');
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(80);
+  const went = await page.evaluate(() => ({ glyph: stemma.session.state.glyph, open: document.getElementById('cmdk').open }));
+  await page.keyboard.press('Control+k');
+  await page.keyboard.type('scene');
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(150);
+  const ran = await page.evaluate(() => ({ out: document.getElementById('cmdk-out').textContent, open: document.getElementById('cmdk').open }));
+  for (const r of await page.evaluate(contrastReport)) if (r.ratio < 4.5) console.error('FAIL', `${scheme} ⌘K: ${r.sel} "${r.text}" ${r.ratio}:1`);
+  await page.keyboard.press('Escape');
+  const shut = await page.evaluate(() => !document.getElementById('cmdk').open);
+  await page.evaluate(() => stemma.session.canvas.setGlyph('n'));
+  if (went.glyph !== 'o' || went.open || !/"scene": "letter"/.test(ran.out) || !ran.open || !shut) fail(`${scheme} ⌘K: went ${JSON.stringify(went)}, ran ${JSON.stringify(ran).slice(0, 120)}, closed ${shut}`);
+  else console.log(`ok ${scheme} ⌘K: Enter on o goes to the glyph, a command shows its result, Escape closes`);
 
   // Resizing: a pointer drag on the left edge, then the keyboard on the right one, both clamped.
   const sep = await page.locator('[data-resize="left"]').boundingBox();
