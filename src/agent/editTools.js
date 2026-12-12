@@ -206,6 +206,11 @@ export function editTools(shared) {
       // Baking needs the font's units per em, treatment defaults and master names.
       steps = steps.map((st) => (st.op === 'bakeTreatments' && !st.args?.env ? { ...st, args: { ...st.args, env: bakeEnv() } } : st));
       for (const st of steps) registry.get(st.op); // an unknown operation fails before anything runs
+      // An image is placed by its hash: one the chat was never sent, or the project does not hold, would draw nothing.
+      for (const st of steps) {
+        const ref = st.op === 'addImage' ? st.args?.image : null;
+        if (ref && s.images && !s.images.get(String(ref).toLowerCase())) throw new Error(`addImage: no image ${ref} in this chat or this project. Send it in the chat first; the chat names each image it was sent as sha256:….`);
+      }
       // An old op name still works for one release; the step's result says what it is called now.
       const renames = [];
       steps = steps.map((st) => { const r = registry.renamed(st); if (!r) return st; renames.push({ ...r.warning, glyph: null }); return r.step; });

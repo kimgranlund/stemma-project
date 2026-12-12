@@ -63,6 +63,7 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
     showZones: false, // draw the master's overshoot zones on the canvas (the Zones pane's switch)
     inspect: null, // the Masters scene's inspector (#65): { compare: master id | null, segments, landmarks }, or null when off
     agentSelection: false,
+    images: null, // { get(hash) }: the images an addImage step may place (api.useImages)
     sets: null, // named result sets ($c1), held by glyph and master id; see resultSets.js
     proposals: new Map(),
     questions: new Map(), // $qN: questions the agent asked the person, with choices (see tools.ask)
@@ -550,6 +551,11 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
     /** The live outline (treatments applied) of a layer, the current one by default. */
     live(layer = (s.preview?.data ?? currentGlyph()).layers[s.master], masterId = s.master) { return inkOf(layer, masterId); },
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
+    /**
+     * Where the images a layer can trace over are found: { get(hash) } (the chat's image shelf,
+     * src/agent/images.js). With one set, an edit that places an image it does not hold is refused.
+     */
+    useImages(lookup) { s.images = lookup; },
     /** The glyph names the edit view shows, in order. */
     glyphsInView,
     /** The project leaves an open proposal writes that changed since it read them: [{ key, label }]. */

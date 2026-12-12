@@ -46,7 +46,7 @@ Atlas.stemma/
 ├── objects/                    content-addressed .glif snapshots for checkpoints
 ├── vocab/unknown.json          words the vocabulary did not know, with their requests
 ├── skills/*.md                 the project's own chat skills; replace built-ins of the same name; the chat proposes, the designer saves
-├── attachments/<sha256>.<ext>  images sent in the chat, named by the hash of their bytes (chat-images.md)
+├── attachments/<sha256>.<ext>  images sent in the chat or traced over, named by the hash of their bytes (chat-images.md)
 ├── eval/cases/, eval/runs/
 ├── cache/                      disposable, never committed
 └── .gitignore                  written by Stemma: cache/ and vocab/
@@ -61,7 +61,7 @@ Atlas.stemma/
 | `proof/` | the designer (samples) and Stemma (build receipts) | yes | forgets saved samples, and which builds Stemma made |
 | `vocab/` | the designer and the agent | yes | forgets words waiting for review |
 | `skills/` | the designer (the agent proposes, the designer saves) | yes | falls back to the built-in skills |
-| `attachments/` | the designer (images sent in the chat) | yes | the chat's images are gone from the project; nothing else refers to them yet |
+| `attachments/` | the designer (images sent in the chat) | yes | the chat's images are gone from the project, and a layer that traces over one (`com.stemma.backgroundImage` in its glif lib) shows a dashed square in its place |
 | `eval/` | the team | yes | loses the eval set |
 | `cache/` | Stemma | no | yes |
 
