@@ -67,8 +67,11 @@ export function readInstances(font, axes = exportAxes(font)) {
         else if (d.attrs.uservalue != null) loc[axis.tag] = mapToDesign(axis, Number(d.attrs.uservalue));
       }
       for (const a of axes) loc[a.tag] ??= a.default;
+      // Two instances with one style name still get ids of their own, so either can be chosen.
+      let id = `instance:${styleName}`;
+      for (let k = 2; out.some((t) => t.id === id); k++) id = `instance:${styleName}:${k}`;
       out.push({
-        kind: 'instance', id: `instance:${styleName}`, name: el.attrs.name ?? null,
+        kind: 'instance', id, name: el.attrs.name ?? null,
         familyName: el.attrs.familyname ?? font.familyName, styleName,
         styleMapFamilyName: el.attrs.stylemapfamilyname, styleMapStyleName: el.attrs.stylemapstylename,
         postscriptFontName: el.attrs.postscriptfontname,
@@ -228,4 +231,42 @@ export function resolveExportTarget(font, target, { tree = null, srcDir = '', ax
     for (const [k, v] of masterKerning(m, tree, srcDir)) kerning.set(k, (kerning.get(k) ?? 0) + weights[i] * v);
   });
   return { layers, metrics, info, kerning, problems, weights: Object.fromEntries(used.map(({ m }, i) => [m.name, weights[i]])) };
+}
+
+/** One line naming a target, for choosing between targets: "m-bold (master Bold, wght 700)". */
+function describeTarget(t) {
+  const where = Object.entries(t.userLocation ?? {}).map(([tag, v]) => `${tag} ${v}`).join(', ');
+  return `${t.id} (${t.kind} ${t.styleName}${where ? `, ${where}` : ''})`;
+}
+
+/**
+ * The targets an otf or ttf export builds. `only` picks one by id, or by style
+ * name (any case) when exactly one target has it; a style name that two targets
+ * share is refused with their ids, so the wrong font is never built. `masters`
+ * keeps the masters only.
+ */
+export function selectTargets(targets, { only = null, masters = false } = {}) {
+  if (!only) return masters ? targets.filter((t) => t.kind === 'master') : targets;
+  const byId = targets.filter((t) => t.id === String(only));
+  if (byId.length) return byId;
+  const byName = targets.filter((t) => t.styleName.toLowerCase() === String(only).toLowerCase());
+  if (byName.length > 1) {
+    throw new Error(`export: "${only}" names ${byName.length} fonts: ${byName.map(describeTarget).join('; ')}. Choose one by id, as in --only ${byName[0].id}.`);
+  }
+  if (!byName.length) throw new Error(`export: no master or instance named "${only}". Fonts: ${targets.map(describeTarget).join('; ')}`);
+  return byName;
+}
+
+/**
+ * File names that clash once case is folded (as on macOS and Windows disks and in
+ * most zip tools): [{ fileName, targets: [styleName...] }]. Empty when every name is distinct.
+ */
+export function fileNameClashes(built) {
+  const by = new Map();
+  for (const f of built) {
+    const k = f.fileName.toLowerCase();
+    if (!by.has(k)) by.set(k, []);
+    by.get(k).push(f);
+  }
+  return [...by.values()].filter((fs) => fs.length > 1).map((fs) => ({ fileName: fs[0].fileName, targets: fs.map((f) => f.target.id ?? f.target.styleName) }));
 }

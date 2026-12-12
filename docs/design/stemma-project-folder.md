@@ -178,7 +178,7 @@ Checked by running, against glyphsLib 6.17.2's `to_designspace(minimal=True, pro
 
 ## Font binaries: OTF and TTF
 
-`export otf` and `export ttf` build one static font per master and per designspace instance from the saved project, and zip them when there is more than one (`Family-otf.zip`). `--only Bold` builds one font, unzipped; `--masters` leaves the instances out; `--keep-overlaps` skips overlap removal. Like every export, the agent's request is a proposal that the person accepts, and the options travel with the proposal. The build runs in the store worker, in `src/export/`:
+`export otf` and `export ttf` build one static font per master and per designspace instance from the saved project, and zip them when there is more than one (`Family-otf.zip`). `--only Bold` builds one font, unzipped; `--masters` leaves the instances out; `--keep-overlaps` skips overlap removal. `--only` takes a target id (`m-bold`, `instance:Bold`) or a style name; a style name that two targets share is refused with both ids, and two fonts whose file names match once case is folded are refused before anything is written, so one never overwrites the other in the zip. Like every export, the agent's request is a proposal that the person accepts, and the options travel with the proposal. Accepting it is refused when the outlines, masters, instances or font info changed since it was proposed (reject it and export again), and a proposal whose write fails stays open for a retry. The build runs in the store worker, in `src/export/`:
 
 | Step | What happens | Matches |
 |---|---|---|
