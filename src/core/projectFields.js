@@ -48,54 +48,71 @@ export function fieldsDiff(a, b) {
 export function applyFields(font, values) {
   let out = font;
   for (const [k, v] of Object.entries(values)) {
-    if (!PROJECT_FIELDS[k]) throw new Error(`not a project field: ${k}`);
+    if (!PROJECT_FIELDS[k]) throw new Error(`not a project field: ${k}. Fields: ${Object.keys(PROJECT_FIELDS).join(', ')}`);
     out = PROJECT_FIELDS[k].set(out, v);
   }
   return out;
 }
 
 const MASTER_PARTS = ['metrics', 'zones', 'location'];
+/** Glyphs' words for the master metrics, for labels. */
+const METRIC_WORDS = { ascender: 'ascender', capHeight: 'cap height', xHeight: 'x-height', baseline: 'baseline', descender: 'descender', italicAngle: 'italic angle' };
 
 /**
- * The leaves that differ between two fonts, in a fixed order:
- * [{ key, label, before?, after? }], with before or after left out when absent.
- * Kerning and groups are not listed here: the kerning preview counts them by pair.
+ * The leaves that differ between two fonts, in a fixed order: [{ key, before?, after? }], with
+ * before or after left out when absent. Kerning and groups are not listed here: the kerning
+ * preview counts them by pair. Labels are made when shown (fieldLabel), from the font as it is then.
  */
 export function fieldChanges(a, b) {
   const out = [];
-  const push = (key, label, before, after) => {
+  const push = (key, before, after) => {
     if (same(before, after)) return;
-    out.push({ key, label, ...(before !== undefined ? { before } : {}), ...(after !== undefined ? { after } : {}) });
+    out.push({ key, ...(before !== undefined ? { before } : {}), ...(after !== undefined ? { after } : {}) });
   };
-  push('familyName', 'family name', a.familyName, b.familyName);
+  push('familyName', a.familyName, b.familyName);
   if (a.masters !== b.masters) {
     const was = new Map(a.masters.map((m) => [m.id, m]));
     const now = new Map(b.masters.map((m) => [m.id, m]));
     for (const id of new Set([...was.keys(), ...now.keys()])) {
       const x = was.get(id), y = now.get(id);
-      const name = (y ?? x).name;
-      if (!x || !y) { out.push({ key: `masters/${id}`, label: `master ${name}`, ...(x ? { before: x.name } : {}), ...(y ? { after: y.name } : {}) }); continue; }
+      if (!x || !y) { push(`masters/${id}`, x?.name, y?.name); continue; }
       if (x === y) continue;
-      push(`masters/${id}/name`, `${x.name} name`, x.name, y.name);
+      push(`masters/${id}/name`, x.name, y.name);
       for (const part of MASTER_PARTS) {
         const p = x[part] ?? {}, q = y[part] ?? {};
         if (p === q) continue;
-        for (const k of new Set([...Object.keys(p), ...Object.keys(q)])) push(`masters/${id}/${part}/${k}`, `${name} ${part === 'metrics' ? k : `${part === 'zones' ? 'zone' : 'location'} ${k}`}`, p[k], q[k]);
+        for (const k of new Set([...Object.keys(p), ...Object.keys(q)])) push(`masters/${id}/${part}/${k}`, p[k], q[k]);
       }
     }
   }
-  if (PROJECT_FIELDS.defaultMaster.get(a) !== PROJECT_FIELDS.defaultMaster.get(b)) push('defaultMaster', 'default master', a.defaultMaster, b.defaultMaster);
-  if (a.designspace !== b.designspace && !same(a.designspace, b.designspace)) out.push({ key: 'designspace', label: 'axes and instances' });
+  push('defaultMaster', a.defaultMaster, b.defaultMaster);
+  if (a.designspace !== b.designspace && !same(a.designspace, b.designspace)) out.push({ key: 'designspace' });
   const ds = PROJECT_FIELDS.derivedStyles;
   if (ds.get(a) !== ds.get(b)) {
     const p = ds.get(a) ?? {}, q = ds.get(b) ?? {};
-    for (const id of new Set([...Object.keys(p), ...Object.keys(q)])) {
-      const target = b.masters.find((m) => m.id === id)?.name ?? (b.designspace?.instances ?? []).find((i) => i.id === id)?.styleName ?? id;
-      push(`derivedStyles/${id}`, `${target} italic`, p[id], q[id]);
-    }
+    for (const id of new Set([...Object.keys(p), ...Object.keys(q)])) push(`derivedStyles/${id}`, p[id], q[id]);
   }
   return out;
 }
+
+/** A leaf key in Glyphs' words, with master and instance names from the font as it is now. */
+export function fieldLabel(font, key) {
+  const [head, id, part, k] = key.split('/');
+  const masterName = (mid) => font.masters.find((m) => m.id === mid)?.name ?? mid;
+  if (head === 'familyName') return 'family name';
+  if (head === 'defaultMaster') return 'default master';
+  if (head === 'designspace') return 'axes and instances';
+  if (head === 'derivedStyles') return `${font.masters.find((m) => m.id === id)?.name ?? (font.designspace?.instances ?? []).find((i) => i.id === id)?.styleName ?? id} italic`;
+  if (head === 'masters' && !part) return `master ${masterName(id)}`;
+  if (head === 'masters' && part === 'name') return `${masterName(id)} master name`;
+  if (head === 'masters' && part === 'metrics') return `${masterName(id)} ${METRIC_WORDS[k] ?? k}`;
+  if (head === 'masters' && part === 'zones') return `${masterName(id)} ${METRIC_WORDS[k] ?? k} zone`;
+  if (head === 'masters' && part === 'location') return `${masterName(id)} position on ${k}`;
+  return key;
+}
+
+/** The leaves with their labels, for output: [{ key, label, before?, after? }]. */
+export const labelledFields = (font, fields) => (fields ?? []).map((f) => ({ key: f.key, label: fieldLabel(font, f.key), ...f }));
 
 /**
  * Read one leaf key (as fieldChanges makes them) from a font; undefined when absent.
@@ -107,11 +124,10 @@ export function readField(font, key) {
   if (parts[0] === 'derivedStyles' && parts.length === 2) return PROJECT_FIELDS.derivedStyles.get(font)?.[parts[1]];
   if (parts[0] === 'masters') {
     const m = font.masters.find((x) => x.id === parts[1]);
-    if (parts.length === 2) return m?.name;
-    if (parts.length === 3 && parts[2] === 'name') return m?.name;
+    if (parts.length === 2 || (parts.length === 3 && parts[2] === 'name')) return m?.name;
     if (parts.length === 4 && MASTER_PARTS.includes(parts[2])) return m?.[parts[2]]?.[parts[3]];
   }
-  throw new Error(`not a project field key: ${key}`);
+  throw new Error(`not a project field key: ${key}. Keys look like familyName, defaultMaster, designspace, derivedStyles/<id> or masters/<id>/metrics/xHeight`);
 }
 
 /**
@@ -152,7 +168,7 @@ function cyrb53(str) {
 }
 
 /** One line per changed leaf, for cards and lists: 'family name: "Old" → "New"'. */
-export function fieldLines(fields) {
+export function fieldLines(font, fields) {
   const show = (v) => (v === undefined ? 'none' : JSON.stringify(v));
-  return (fields ?? []).map((f) => (f.key === 'designspace' ? `${f.label} changed` : `${f.label}: ${show(f.before)} → ${show(f.after)}`));
+  return labelledFields(font, fields).map((f) => (f.key === 'designspace' ? `${f.label} changed` : `${f.label}: ${show(f.before)} → ${show(f.after)}`));
 }

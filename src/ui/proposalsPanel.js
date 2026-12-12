@@ -50,7 +50,7 @@ export function mountProposals({ ui, session, root, accept, acceptExport, reject
       return tpl`<div class="proposal" data-proposal=${p.id}>
         <div class="why">${p.why}</div>
         <div class="muted small">${`${p.id} · ${Object.keys(p.after).join(', ') || 'no outlines'} · ${p.steps.length} step(s)`}</div>
-        ${fieldLines(p.fields).map((f) => tpl`<div class="small" data-field>${f}</div>`)}
+        ${fieldLines(session.font, p.fields).map((f) => tpl`<div class="small" data-field>${f}</div>`)}
         ${p.warnings.map((w) => tpl`<div class="warn small">${`${w.code}: ${w.message}`}</div>`)}
         <div class="actions"><button class="primary" data-accept=${p.id} onClick=${(e) => accept(p.id)}>${p.personOnly ? 'Confirm' : 'Accept'}</button><button data-reject=${p.id} onClick=${(e) => reject(p.id)}>Reject</button></div>
       </div>`;

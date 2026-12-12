@@ -17,7 +17,7 @@ import { compileSkeleton, SKELETONS } from '../draw/index.js';
 import { glyphIdOf, glyphNameOf } from '../core/ids.js';
 import { resolveSpacing, refreshSteps } from '../core/spacing.js';
 import { glyphNameFor, codePointForName } from '../core/unicode.js';
-import { readField, fieldChanges } from '../core/projectFields.js';
+import { readField, fieldChanges, fieldLabel, labelledFields } from '../core/projectFields.js';
 import { EXAMPLES, fmtLength, kerningSummary, describeSteps, round } from './toolOutput.js';
 
 /** Namespaces whose ops put stored values back or copy them: committed exactly, never rounded. */
@@ -29,11 +29,11 @@ const EXACT_NAMESPACES = ['master', 'designspace', 'font'];
  */
 function atomicGroups(p) {
   if (!p.fields.length && !p.masters) return [];
-  const labels = p.fields.length ? [...new Set(p.fields.map((f) => f.label))] : ['kerning'];
   const masterSet = p.fields.some((f) => /^masters\/[^/]+$/.test(f.key) || f.key === 'designspace' || f.key === 'defaultMaster');
   const reason = masterSet ? 'a part of it would leave glyphs without a layer in a master'
     : p.fields.length ? 'the glyph edits were made against these values, and the change is undone as one step' : 'the kerning edit is one step';
-  return [{ id: 'project', keys: [...p.fields.map((f) => f.key), ...Object.keys(p.after)], labels, whole: !!p.fields.length || masterSet, reason }];
+  // Glyphs by id, so the group still names them after a rename.
+  return [{ id: 'project', fields: p.fields.map((f) => f.key), glyphIds: Object.values(p.before).map((g) => g?.id).filter(Boolean), whole: !!p.fields.length || masterSet, reason }];
 }
 
 /** shared: the session's state and helpers, built by createSession in session.js. */
@@ -221,7 +221,7 @@ export function editTools(shared) {
       if (!extra.results?.length) delete extra.results;
       if (proposal.meta && proposal.masters) extra.changes = ['masters', ...proposal.meta.keys];
       else if (proposal.meta) extra.changes = proposal.meta.keys;
-      if (proposal.fields.length) extra.fields = proposal.fields;
+      if (proposal.fields.length) extra.fields = labelledFields(r.font, proposal.fields);
       if (proposal.kerning) extra.kerning = kerningSummary(proposal.kerning);
       if (!propose && glyphCount <= limit && pairCount <= limit) {
         s.proposals.set(id, proposal);
@@ -408,7 +408,7 @@ export function editTools(shared) {
       const group = (p.groups ?? []).find((x) => x.whole);
       if ((group || masterSetChanged) && !reject && (glyphs || exceptGlyphs)) {
         const why = group?.reason ?? 'a part of it would leave glyphs without a layer in a master';
-        throw Object.assign(new Error(`${p.id} changes ${group ? group.labels.join(', ') : 'the masters'} together with its glyphs; accept or reject it whole, since ${why}`), { code: 'atomic-group', proposal: p.id });
+        throw Object.assign(new Error(`${p.id} changes ${group ? group.fields.map((k) => fieldLabel(s.font, k)).join(', ') : 'the masters'} together with its glyphs; accept or reject it whole, since ${why}`), { code: 'atomic-group', proposal: p.id });
       }
       if (p.personOnly && !reject && !byPerson) {
         throw new Error(`${p.id} tags stroke endings, which the designer confirms. They accept it with the Confirm button or the command "accept ${p.id}"; commit cannot. Ask them to check the tags.`);
@@ -498,7 +498,7 @@ export function editTools(shared) {
       s.log.push({ tool: 'commit', proposal: p.id, accepted, ...(entry.fields ? { fields: entry.fields.map((f) => f.key) } : {}) });
       emit('commit');
       if (viewChanged || entry.order || entry.meta || entry.masters) emit('glyph');
-      return { accepted, stale, undoLabel: p.why, kerningChanged: !!entry.masters, changed: [...(entry.masters && entry.meta ? ['masters'] : []), ...(entry.meta?.keys ?? [])], ...(entry.fields ? { fields: entry.fields } : {}) };
+      return { accepted, stale, undoLabel: p.why, kerningChanged: !!entry.masters, changed: [...(entry.masters && entry.meta ? ['masters'] : []), ...(entry.meta?.keys ?? [])], ...(entry.fields ? { fields: labelledFields(s.font, entry.fields) } : {}) };
     },
     /** Undo, redo, list. Changes the font. */
     history(action = 'list') {

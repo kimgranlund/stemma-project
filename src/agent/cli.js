@@ -83,7 +83,8 @@ export function parseArgs(op, tokens) {
 function tokenize(s) {
   // A quoted run may sit inside a token, so familyName="Stemma Sans" is one token.
   // Quotes inside a value (width={"Light":40}) are kept; only a quoted whole token or whole value is unwrapped.
-  return s.match(/(?:"[^"]*"|'[^']*'|[^\s"']+)+/g)?.map((t) => t.replace(/^(["'])([^]*)\1$/, '$2').replace(/^([^"'=\s]+=)(["'])([^]*)\2$/, '$1$3')) ?? [];
+  // A lone quote (Kim's, O'Neil) is an ordinary character.
+  return s.match(/(?:"[^"]*"|'[^']*'|[^\s"']+|["'])+/g)?.map((t) => t.replace(/^(["'])([^]*)\1$/, '$2').replace(/^([^"'=\s]+=)(["'])([^]*)\2$/, '$1$3')) ?? [];
 }
 
 const APPLY_OPTIONS = new Set(['mode', 'why', 'masters']);

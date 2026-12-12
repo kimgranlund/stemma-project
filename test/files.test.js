@@ -361,7 +361,7 @@ test('export: a proposal is refused after the font changes, and stays open when 
 
 // ---------------------------------------------------------------- project fields (issue #60)
 
-const textAt = (fs, suffix) => new TextDecoder().decode(fs.files.get([...fs.files.keys()].find((p) => p.endsWith(suffix))));
+const textAt = (fs, suffix, within = '') => new TextDecoder().decode(fs.files.get([...fs.files.keys()].find((p) => p.endsWith(suffix) && p.includes(within))));
 
 test('a family rename makes the project dirty, saves with a history line and reopens with no geometry change', async () => {
   const rootFS = createMemoryFS();
@@ -389,7 +389,7 @@ test('a saved proposal reopened after its field changed elsewhere is stale, and 
   const a = setup({ rootFS });
   await a.run('propose setFamilyName familyName="Stemma Sans" -- Rename');
   await a.run('save');
-  const rec = JSON.parse(textAt(rootFS, '.json'.padStart(5)) && [...rootFS.files.entries()].filter(([k]) => k.includes('/proposals/')).map(([, v]) => new TextDecoder().decode(v))[0]);
+  const rec = JSON.parse(textAt(rootFS, '.json', '/proposals/'));
   assert.equal(rec.version, 2);
   assert.deepEqual(rec.fields, ['familyName']);
   const id = (await a.run('projects'))[0].id;
@@ -419,7 +419,7 @@ test('a saved proposal reopened after its field changed elsewhere is stale, and 
 test('a checkpoint keeps the family name, metrics and kerning; restore brings them back as one undo step', async () => {
   const { session, run, rootFS } = setup();
   await run('checkpoint base');
-  const cp = JSON.parse(textAt(rootFS, '.json'.padStart(5)) && [...rootFS.files.entries()].find(([k]) => k.includes('/history/checkpoints/'))[1] && new TextDecoder().decode([...rootFS.files.entries()].find(([k]) => k.includes('/history/checkpoints/'))[1]));
+  const cp = JSON.parse(textAt(rootFS, '.json', '/history/checkpoints/'));
   assert.equal(cp.version, 2);
   assert.deepEqual(cp.scope, ['glyphs', 'project']);
   const at = JSON.stringify([session.font.familyName, session.font.masters]);
@@ -475,4 +475,46 @@ test('derive set and clear are undo steps', async () => {
   assert.equal(session.font.settings.font.derivedStyles, undefined);
   await run('undo');
   assert.equal(session.font.settings.font.derivedStyles['m-light'].angle, 9);
+});
+
+test('a version 2 restore across a deleted master brings back the master, its layers and kerning, as one undo step', async () => {
+  const { session, run } = setup();
+  session.tools.edit([{ op: 'setKerningPair', args: { first: 'n', second: 'o', value: -30, masters: ['Bold'] } }]);
+  await run('checkpoint both');
+  const at = geometry(session.font);
+  const masters = JSON.stringify(session.font.masters);
+  await run('edit setDefaultMaster master=Light');
+  await run('edit deleteMaster master=Bold');
+  assert.equal(session.font.masters.length, 1);
+  const r = await run('restore both');
+  assert.equal(r.applied, true);
+  assert.equal(JSON.stringify(session.font.masters), masters);
+  assert.equal(geometry(session.font), at, 'every glyph has its Bold layer back');
+  await run('undo');
+  assert.deepEqual(session.font.masters.map((m) => m.name), ['Light']);
+  await run('redo');
+  assert.equal(geometry(session.font), at);
+});
+
+test('restoring only project fields touches no glyph, so a large font restores directly', async () => {
+  const { session, run } = setup();
+  for (let i = 0; i < 24; i++) await run(`edit createGlyph name=g${i} unicodes=${(0xE000 + i).toString(16)}`);
+  await run('checkpoint many');
+  await run('edit setFamilyName familyName=Other');
+  const r = await run('restore many');
+  assert.equal(r.applied, true, 'not a proposal: no glyph changes');
+  assert.deepEqual(r.changed, []);
+  assert.equal(session.font.familyName, 'Stemma Test');
+  assert.deepEqual(Object.keys(session.state.undoStack.at(-1).glyphs), []);
+});
+
+test('the command line keeps a quoted value whole and a lone apostrophe as it is', async () => {
+  const { session, run } = setup();
+  await run("edit setFamilyName familyName=O'Neil -- O'Neil's family");
+  assert.equal(session.font.familyName, "O'Neil");
+  await run('edit setFamilyName familyName="Stemma Sans"');
+  assert.equal(session.font.familyName, 'Stemma Sans');
+  const c = await run("checkpoint Kim's first");
+  assert.equal(c.checkpoint, "Kim's first");
+  await run('edit addStroke points=[[0,0],[0,100]] width={"Light":40,"Bold":40}');
 });

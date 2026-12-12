@@ -273,7 +273,7 @@ test('a mixed glyph, metric and family edit is one step: one revision, one undo,
   ];
   const p = s.tools.edit(steps, { propose: true, why: 'Mixed' });
   assert.deepEqual(p.fields.map((f) => f.key), ['familyName', 'masters/m-bold/metrics/xHeight']);
-  assert.throws(() => s.tools.commit(p.proposal, { glyphs: ['n'] }), (e) => e.code === 'atomic-group' && /family name, Bold xHeight/.test(e.message));
+  assert.throws(() => s.tools.commit(p.proposal, { glyphs: ['n'] }), (e) => e.code === 'atomic-group' && /family name, Bold x-height/.test(e.message));
   const c = s.tools.commit(p.proposal);
   assert.deepEqual(c.accepted, ['n']);
   assert.equal(s.font.rev, font0.rev + 1);
@@ -299,7 +299,7 @@ test('a proposal whose family name or metric changed since is refused, not re-ru
   // A metric: same rule.
   const m = s.tools.edit([{ op: 'setMaster', args: { master: 'Bold', metrics: { xHeight: 520 } } }], { propose: true });
   s.tools.edit([{ op: 'setMaster', args: { master: 'Bold', metrics: { xHeight: 510 } } }]);
-  assert.throws(() => s.tools.commit(m.proposal), /stale: Bold xHeight/);
+  assert.throws(() => s.tools.commit(m.proposal), /stale: Bold x-height/);
   // Negative control: a change to something the proposal does not write lets it through.
   const q = s.tools.edit([{ op: 'setFamilyName', args: { familyName: 'D' } }], { propose: true });
   s.tools.edit([{ op: 'moveNodes', args: { ids: ['n2'], dx: 5, dy: 0 } }]);
@@ -314,7 +314,13 @@ test('a family name is never empty, and the field list keeps absent, null, [] an
   const { fieldChanges, fieldHash } = await import('../src/core/projectFields.js');
   const a = s.font;
   const z = s.tools.edit([{ op: 'setMaster', args: { master: 'Bold', zones: { xHeight: 0 } } }]);
-  assert.deepEqual(z.fields, [{ key: 'masters/m-bold/zones/xHeight', label: 'Bold zone xHeight', after: 0 }], 'absent before: no before key');
+  assert.deepEqual(z.fields, [{ key: 'masters/m-bold/zones/xHeight', label: 'Bold x-height zone', after: 0 }], 'absent before: no before key');
   assert.equal(fieldChanges(a, a).length, 0);
+  // Through the field list and its JSON, absent, null, [] and 0 are four different befores.
+  const at = (v) => ({ ...a, masters: a.masters.map((m) => (m.id === 'm-bold' ? { ...m, zones: v === undefined ? {} : { xHeight: v } } : m)) });
+  const to = at(12);
+  const befores = [undefined, null, [], 0].map((v) => JSON.stringify(fieldChanges(at(v), to)));
+  assert.equal(new Set(befores).size, 4);
+  assert.ok(!('before' in JSON.parse(befores[0])[0]), 'absent has no before');
   assert.deepEqual(new Set([fieldHash(undefined), fieldHash(null), fieldHash([]), fieldHash(0), fieldHash('')]).size, 5);
 });

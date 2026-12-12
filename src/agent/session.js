@@ -43,7 +43,7 @@ import { ensureGlyphIds, glyphIdOf, glyphNameOf } from '../core/ids.js';
 import { kerningChanges } from '../core/kerning.js';
 import { axesOf, axisMap, instanceLocation } from '../core/designspace.js';
 import { skillsFor } from '../skills/index.js';
-import { PROJECT_FIELDS, fieldsDiff, applyFields, fieldChanges, readField, fieldHash, isScalarLeaf } from '../core/projectFields.js';
+import { PROJECT_FIELDS, fieldsDiff, applyFields, fieldChanges, readField, fieldHash, isScalarLeaf, fieldLabel } from '../core/projectFields.js';
 
 /** Operation namespaces whose structural edits may run in one master, as a repair. */
 const LOCAL_REPAIR = new Set(['node', 'handle', 'segment', 'path']);
@@ -357,7 +357,7 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
   function staleReads(p) {
     if (!p.reads) return [];
     return Object.entries(p.reads).filter(([key, h]) => isScalarLeaf(key) && fieldHash(readField(s.font, key)) !== h)
-      .map(([key]) => ({ key, label: (p.fields ?? []).find((f) => f.key === key)?.label ?? key }));
+      .map(([key]) => ({ key, label: fieldLabel(s.font, key) }));
   }
   /** The leaves an edit writes and a hash of each as it was: { fields, reads }. */
   function fieldRecord(a, b) {

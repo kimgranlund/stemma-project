@@ -8,10 +8,10 @@
 //   objects/<2 hex>/<62 hex>.json     the project fields (version 2): masters with their metrics,
 //                                     zones, locations, kerning and groups, the family name, the
 //                                     default master, the designspace and the derived italics
+//   proposals/<ulid>.json             an open proposal: its steps, not its result
 //
 // A checkpoint with no version holds glyphs only (made before issue #60): restoring it leaves the
 // project fields as they are, says so, and is refused when a master it has was deleted since.
-//   proposals/<ulid>.json             an open proposal: its steps, not its result
 //
 // Objects are content-addressed, so a glyph that did not change between
 // checkpoints is stored once. They are only ever added.
