@@ -1,0 +1,12 @@
+{
+  "id": "formats",
+  "layer": "foundation",
+  "mayImport": [],
+  "runsIn": [
+    "page",
+    "worker",
+    "node"
+  ],
+  "dom": false,
+  "note": "File syntaxes (XML, plist, designspace, file names): no model, no I/O."
+}

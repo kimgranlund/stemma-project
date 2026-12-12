@@ -1,0 +1,13 @@
+{
+  "id": "pathops",
+  "layer": "L0",
+  "mayImport": [
+    "core"
+  ],
+  "runsIn": [
+    "page",
+    "worker",
+    "node"
+  ],
+  "dom": false
+}

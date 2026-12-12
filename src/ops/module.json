@@ -1,0 +1,17 @@
+{
+  "id": "ops",
+  "layer": "L0",
+  "mayImport": [
+    "core",
+    "pathops",
+    "vocab",
+    "treatments"
+  ],
+  "runsIn": [
+    "page",
+    "worker",
+    "node"
+  ],
+  "dom": false,
+  "note": "ops/index.js composes the registry, treatment ops included."
+}

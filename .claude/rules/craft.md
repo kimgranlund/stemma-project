@@ -14,6 +14,6 @@ Code is plain, pure where it can be, and honest about what it does. Errors tell 
 - **C3, major.** Ops and measures are pure: the registry hands an op a draft, and a measure never writes to its input.
 - **C4, major.** A caught error is handled, or a comment says why it is ignored. *Check:* `silent-catch`.
 - **C5, minor.** A font constant comes from the font; a fallback (1,000 units per em) is defined once.
-- **C6, major.** New agent-facing behaviour gets a case in `evals/geometric.json` that checks geometry, not call text.
+- **C6** is X10 in `entry-files.md` (an eval that checks geometry).
 - **C7, major.** Code that ports or follows a source (fontTools, the UFO spec, a browser API) cites it with the version and the date checked.
 - **C8, minor.** Comments say why, not what. A header says the module's job and its main exports.

@@ -1,0 +1,20 @@
+{
+  "id": "ui",
+  "layer": "ui",
+  "mayImport": [
+    "core",
+    "agent",
+    "store",
+    "diag",
+    "vocab",
+    "skills",
+    "tools",
+    "vendor"
+  ],
+  "runsIn": [
+    "page",
+    "node"
+  ],
+  "dom": true,
+  "note": "vendor: Solid, for panels."
+}

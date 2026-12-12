@@ -1,0 +1,15 @@
+{
+  "id": "select",
+  "layer": "L1",
+  "mayImport": [
+    "core",
+    "measure",
+    "vocab"
+  ],
+  "runsIn": [
+    "page",
+    "worker",
+    "node"
+  ],
+  "dom": false
+}

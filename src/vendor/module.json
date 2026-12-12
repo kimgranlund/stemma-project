@@ -1,0 +1,12 @@
+{
+  "id": "vendor",
+  "layer": "vendor",
+  "mayImport": [],
+  "runsIn": [
+    "page",
+    "worker",
+    "node"
+  ],
+  "dom": false,
+  "note": "Third-party code: imports nothing from src."
+}

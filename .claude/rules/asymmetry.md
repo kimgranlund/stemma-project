@@ -3,6 +3,8 @@ paths:
   - "src/ops/**"
   - "src/agent/**"
   - "src/tools/**"
+  - "src/canvas/**"
+  - "src/ui/panels/**"
   - "src/store/**"
   - "src/formats/**"
   - "src/core/registry.js"

@@ -1,0 +1,11 @@
+{
+  "id": "vocab",
+  "layer": "foundation",
+  "mayImport": [],
+  "runsIn": [
+    "page",
+    "worker",
+    "node"
+  ],
+  "dom": false
+}

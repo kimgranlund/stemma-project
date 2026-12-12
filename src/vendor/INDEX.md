@@ -6,6 +6,7 @@ Third-party code, vendored as is. Never edit; replace the whole file and note th
 
 | File | What it is |
 |---|---|
+| `module.json` | The folder's manifest: layer vendor, may import nothing in src; runs in page, worker, node. |
 
 ### `opentype/`
 

@@ -1,0 +1,16 @@
+{
+  "id": "treatments",
+  "layer": "L2",
+  "mayImport": [
+    "core",
+    "measure",
+    "pathops",
+    "vocab"
+  ],
+  "runsIn": [
+    "page",
+    "worker",
+    "node"
+  ],
+  "dom": false
+}
