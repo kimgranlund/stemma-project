@@ -2,8 +2,8 @@
 
 import { S } from '../core/schema.js';
 import { segmentCubic, segmentsAtNode, newId } from '../core/model.js';
-import { sub, add, scale, len, norm, dot, dist, lerp } from '../core/geometry.js';
-import { mustPoint, mustSegment, handleOwner, nodeSides, enforceNode, tunni, setHandleLength, snap45, solveG2 } from './util.js';
+import { sub, add, scale, len, norm, dot, dist, lerp, tunni } from '../core/geometry.js';
+import { mustPoint, mustSegment, handleOwner, nodeSides, enforceNode, setHandleLength, snap45, solveG2 } from './util.js';
 
 export function register(registry) {
   registry.define({

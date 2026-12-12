@@ -16,7 +16,7 @@ import { schemes } from '../src/vocab/index.js';
 import { segmentsOf, segmentCubic, makeLayer, clone } from '../src/core/model.js';
 import { cubicExtrema } from '../src/core/geometry.js';
 import { measureLayer } from '../src/measure/index.js';
-import { tunni } from '../src/ops/util.js';
+import { tunni } from '../src/core/geometry.js';
 import { createSampleFont } from '../src/data/sampleFont.js';
 import { checkContract, classify, KINDS } from './support/contracts.js';
 import { loadFixture } from './support/prototype.js';

@@ -14,7 +14,7 @@
 // UFO (A_.glyph, A_dieresis.glyph). Glyphs reads every *.glyph whatever its name.
 
 import { parse, write } from './openstep.js';
-import { basename, dirname, join, toText } from '../paths.js';
+import { basename, dirname, join, toText } from '../../formats/filePaths.js';
 import { glyphFileName } from '../glif.js';
 
 /**

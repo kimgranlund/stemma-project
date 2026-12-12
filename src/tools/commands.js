@@ -5,8 +5,8 @@
 export const COMMANDS = [
   'status', 'context', 'metrics', 'find', 'select', 'inspect', 'measure', 'anatomy', 'edit', 'propose', 'masters',
   'accept', 'commit', 'reject', 'undo', 'redo', 'history', 'check', 'render', 'help', 'describe', 'define',
-  'apply', 'draw', 'recipes', 'project', 'save', 'projects', 'open', 'checkpoint', 'checkpoints', 'restore', 'export', 'words',
-  'skill', 'skills', 'writeSkill', 'scene',
+  'apply', 'draw', 'project', 'save', 'projects', 'open', 'checkpoint', 'checkpoints', 'restore', 'export', 'words',
+  'skill', 'skills', 'writeSkill', 'scene', 'ask', 'answer', 'recipes',
 ];
 
 const LOWER = new Set(COMMANDS.map((c) => c.toLowerCase()));

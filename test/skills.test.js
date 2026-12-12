@@ -321,7 +321,7 @@ test('opening a project reports its skills and their problems', async () => {
 });
 
 test('COMMANDS lists every command the CLI answers, so no skill can take a command name', async () => {
-  const { COMMANDS } = await import('../src/agent/commands.js');
+  const { COMMANDS } = await import('../src/tools/commands.js');
   const src = readFileSync(repo('src/agent/cli.js'), 'utf8');
   const cases = [...src.matchAll(/^ {4}case '([a-z-]+)':/gm)].map((m) => m[1]);
   // The CLI reads a command in any case, so its case labels are lower case.

@@ -22,7 +22,7 @@ import { resolveInfo, postscriptName, notdefLayer } from './compile.js';
 import { makeHead, makeHhea, makeHmtx, makeMaxp, makeOS2, makeCmap, makeName, makePost, makeGlyfLoca, makeGPOS, otRound } from './tables.js';
 import { makeFvar, makeAvar, makeSTAT, makeGvar, makeHvar, makeMvar, makeVarStore, makeGdefVarStore } from './vartables.js';
 import { writeSfnt } from './sfnt.js';
-import { defaultMasterOf } from '../store/ufo.js';
+import { defaultMasterOf } from '../core/model.js';
 
 /** The axis <map> pairs, [user, design], sorted by user value. */
 function axisMap(axis) {

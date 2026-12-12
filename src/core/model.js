@@ -38,6 +38,9 @@ export function clone(x) {
   return out;
 }
 
+/** The default master: the one font.defaultMaster names, else the first. */
+export const defaultMasterOf = (font) => font.masters.find((m) => m.id === font.defaultMaster) ?? font.masters[0];
+
 // ---- ids and addresses ----
 
 /** Allocate a new point or path id on a layer. Layers edited in step keep equal seq, so ids match across masters. */

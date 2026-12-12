@@ -1,11 +1,11 @@
-// Scenes (src/canvas/scenes.js), text to glyphs (src/core/text.js) and the
+// Scenes (src/core/scenes.js), text to glyphs (src/core/text.js) and the
 // "scene" command, against a real session: no DOM.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createSampleFont } from '../src/data/sampleFont.js';
 import { createSession } from '../src/agent/session.js';
 import { runCommand } from '../src/agent/cli.js';
-import { SCENES, sceneById, lineEntries, masterEntries, entryAt, sceneBox, tableRows, readScenes, writeScenes, MASTER_GAP } from '../src/canvas/scenes.js';
+import { SCENES, sceneById, lineEntries, masterEntries, entryAt, sceneBox, tableRows, readScenes, writeScenes, MASTER_GAP } from '../src/core/scenes.js';
 import { textToGlyphs, namesForText, textForNames } from '../src/core/text.js';
 import { wrapRuns } from '../src/ui/sceneViews.js';
 
