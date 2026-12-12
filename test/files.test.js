@@ -637,3 +637,16 @@ test('new: an unsaved new family counts as unsaved work, and its first save is a
   await assert.rejects(run('new "X" --master A/B --discard'), /can't hold "\/"/);
   await assert.rejects(run('new "X" --mastr Bold'), /unknown option --mastr/);
 });
+
+test('a .glyphs export with a treatment whose target is gone is refused on accept, and --omit-skipped names it', async () => {
+  const { session, run, downloads } = setup();
+  for (const l of Object.values(session.font.glyphs.n.layers)) l.treatments = [{ id: 't9', type: 'inkTrap', target: { node: 'n999' }, params: { depth: 20, aperture: 16 } }];
+  await run('save');
+  const p = await run('export glyphspackage');
+  await assert.rejects(run(`accept ${p.proposal}`), /export glyphspackage: 2 live treatments cannot be drawn because the target is gone: n t9 at n999 in Light.*--omit-skipped/);
+  assert.equal(downloads.length, 0, 'nothing is written');
+  const o = await run('export glyphs --omit-skipped');
+  const a = await run(`accept ${o.proposal}`);
+  assert.equal(downloads.length, 1);
+  assert.ok(JSON.stringify(a).includes('Omitted live treatment (its target is gone): n t9 at n999 in Bold'), JSON.stringify(a));
+});

@@ -271,6 +271,20 @@ test('static and variable export refuse a skipped treatment unless the omission 
   assert.ok(s.font.glyphs.h.layers['m-light'].treatments.some((t) => t.id === 't1'), 'the project keeps it');
 });
 
+// The .glyphs writer draws live treatments in, so it follows the same rule: a skipped one is refused,
+// or named when the omission is explicit, never dropped without a word.
+test('.glyphs export refuses a skipped treatment unless the omission is explicit', async () => {
+  const { fontToGlyphs } = await import('../src/store/glyphsApp/toGlyphs.js');
+  const { s, healthy } = await lostTrap();
+  assert.throws(() => fontToGlyphs(s.font, new Map(), 'src'), /export glyphs: 2 live treatments cannot be drawn because the target is gone: h t1 at nx\w+ in Light, h t1 at nx\w+ in Bold.*--omit-skipped/);
+  const o = fontToGlyphs(s.font, new Map(), 'src', { omitSkipped: true });
+  assert.ok(o.notes.some((n) => /Omitted live treatment .*h t1 at nx\w+ in Light/.test(n)), JSON.stringify(o.notes));
+  assert.ok(o.notes.some((n) => /Omitted live treatment .*in Bold/.test(n)));
+  assert.ok(s.font.glyphs.h.layers['m-light'].treatments.some((t) => t.id === 't1'), 'the project keeps it');
+  // The healthy control: nothing skipped, no omission note.
+  assert.ok(!fontToGlyphs(healthy, new Map(), 'src').notes.some((n) => /Omitted/.test(n)));
+});
+
 // #98: repeat crossings of one segment pair are told apart only by their order along the first
 // segment, so a change in how many there are makes a junction treatment ambiguous, never moved.
 function bowlFont() {

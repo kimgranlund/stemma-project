@@ -198,7 +198,7 @@ export function createProjectStore(rootFS) {
       }
       if (format === 'glyphs' || format === 'glyphspackage') {
         const { font } = await loadProject(fs);
-        const { text, doc, notes } = fontToGlyphs(font, tree, srcDir);
+        const { text, doc, notes } = fontToGlyphs(font, tree, srcDir, { omitSkipped: !!options.omitSkipped, label: `export ${format}` });
         if (format === 'glyphs') return { bytes: new TextEncoder().encode(text), fileName: `${name}.glyphs`, files: null, notes };
         const out = new Map([...writePackage(doc)].map(([p, t]) => [join(`${name}.glyphspackage`, p), t]));
         return { bytes: await zipTree(out), fileName: `${name}.glyphspackage.zip`, files: out.size, notes };

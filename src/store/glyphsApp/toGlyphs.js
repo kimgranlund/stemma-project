@@ -17,6 +17,7 @@ import { parseXML, elements } from '../../formats/xml.js';
 import { toText, join } from '../../formats/filePaths.js';
 import { defaultMasterOf } from '../../core/model.js';
 import { liveLayer, treatmentEnv } from '../../treatments/index.js';
+import { skippedTreatments } from '../../export/sources.js';
 
 const r5 = (v) => Math.round(v * 1e5) / 1e5;
 
@@ -24,8 +25,10 @@ const r5 = (v) => Math.round(v * 1e5) / 1e5;
  * font: from loadProject. tree: Map(path -> bytes) of the project. sourcesDir:
  * the folder the designspace is in. Returns { text, doc, notes }: doc is the data, for a package.
  */
-export function fontToGlyphs(font, tree, sourcesDir, { now = Date.now() } = {}) {
+export function fontToGlyphs(font, tree, sourcesDir, { now = Date.now(), omitSkipped = false, label = 'export glyphs' } = {}) {
   const notes = new Set();
+  // Live treatments that cannot be drawn (target gone or ambiguous): refused, or named with omitSkipped (#59).
+  const skipped = [];
   const plistAt = (p) => { const t = toText(tree.get(p)); return t == null ? null : parsePlist(t); };
   const def = defaultMasterOf(font);
   const ufoDir = (m) => join(sourcesDir, m.ufo?.dir ?? '');
@@ -62,7 +65,12 @@ export function fontToGlyphs(font, tree, sourcesDir, { now = Date.now() } = {}) 
       const base = g.layers[m.id];
       if (!base) continue;
       if (base.treatments?.length) anyTreated = true;
-      const layer = base.treatments?.length ? liveLayer(base, treatmentEnv(font, m.id)).layer : base;
+      let layer = base;
+      if (base.treatments?.length) {
+        const r = liveLayer(base, treatmentEnv(font, m.id));
+        layer = r.layer;
+        for (const k of r.skipped) skipped.push({ glyph: g.name, master: m.name, id: k.id, target: k.target, reason: k.reason, ...(k.ambiguous ? { ambiguous: true } : {}) });
+      }
       const gl = glyphsLayer(m.id, layer, base, notes);
       if (g.axes?.length) Object.assign(gl, { partSelection: poles(g, base, notes) });
       layers.push(gl);
@@ -86,6 +94,7 @@ export function fontToGlyphs(font, tree, sourcesDir, { now = Date.now() } = {}) 
       unicode: u.length === 0 ? undefined : u.length === 1 ? u[0] : u,
     });
   }
+  for (const n of skippedTreatments(label, skipped, { omitSkipped })) notes.add(n);
   if (treated) notes.add(`${treated} glyph${treated === 1 ? ' is' : 's are'} written with live treatments drawn in, as the canvas shows them; the treatments themselves stay in Stemma.`);
 
   const kerningLTR = {};
