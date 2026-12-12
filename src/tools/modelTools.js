@@ -52,6 +52,35 @@ function specs(registry) {
       cli: (i) => `metrics${i.glyphs?.length ? ` ${i.glyphs.join(',')}` : ''}${i.master ? ` --master ${quote(i.master)}` : ''}`,
     },
     {
+      name: 'kerning',
+      effect: 'read-only',
+      description: 'Kerning, per master. Two glyphs ("T odieresis"): why the pair has its value: the first glyph\'s right group, the second\'s left group, the four candidate records strongest first (exact, glyph-group, group-glyph, group-group) and the winner. One glyph: its kerning groups. Nothing: every group with its members and any conflicts. Change kerning with edit: setKerningPair, deleteKerningPair, setKerningGroup; the edit reports every pair it changes in every master.',
+      input_schema: {
+        type: 'object',
+        properties: { glyphs: strList('Nothing, one glyph name, or two (a pair, first then second).'), master: str('One master by name. Default: every master.') },
+        additionalProperties: false,
+      },
+      run: (s, i) => s.tools.kerning(i.glyphs ?? [], i.master ? { master: i.master } : {}),
+      cli: (i) => `kerning${i.glyphs?.length ? ` ${i.glyphs.join(' ')}` : ''}${i.master ? ` --master ${quote(i.master)}` : ''}`,
+    },
+    {
+      name: 'spacing',
+      effect: 'changes the font',
+      description: 'Spacing links (metrics keys): sidebearings that follow another glyph\'s, such as O left = half of H left. status lists each linked sidebearing per master with its rule, source chain, actual and target values, grouped as stale, unresolved, overridden (a master\'s own link) and ok. refresh sets every stale sidebearing to its target as one undo step, in dependency order; an unresolved link (a loop, a missing glyph) stops it and nothing changes. Make links with edit setMetricsKey.',
+      input_schema: {
+        type: 'object',
+        properties: {
+          action: { type: 'string', enum: ['status', 'refresh'], description: 'Default status.' },
+          glyphs: strList('Only these glyphs. Default: every linked glyph.'),
+          master: str('One master by name. Default: every master.'),
+          why: str('For refresh: the undo label.'),
+        },
+        additionalProperties: false,
+      },
+      run: (s, i) => s.tools.spacing({ action: i.action ?? 'status', glyphs: i.glyphs, master: i.master, why: i.why }),
+      cli: (i) => `spacing${i.action === 'refresh' ? ' refresh' : ''}${i.glyphs?.length ? ` ${i.glyphs.join(',')}` : ''}${i.master ? ` --master ${quote(i.master)}` : ''}${i.why ? ` -- ${i.why}` : ''}`,
+    },
+    {
       name: 'find',
       effect: 'read-only',
       description: 'Run a selector and store the matches as a named set ($c1, $c2...). Returns the handle, a count, a per-glyph breakdown and a plain-English reading; the canvas highlights the matches. Selector: "<glyphs> / <masters> >> <element>[predicates]", for example "all / all >> corner[concave][turnAngle>=80]" (inside corners turning 80 degrees or more) or "o / all >> handle[tension<0.55]". Use describe(<word>) to look up a term.',

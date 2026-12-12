@@ -1191,6 +1191,81 @@
         "idempotent": false
       },
       "masters": "all"
+    },
+    {
+      "id": "setKerningPair",
+      "prefLabel": "set kerning pair",
+      "altLabel": [
+        "kern a pair",
+        "set kerning",
+        "add a kerning exception",
+        "set a kerning exception"
+      ],
+      "definition": "Set a kerning value for a pair of glyphs or kerning groups in a master. An exact glyph pair is an exception that beats group values; an explicit 0 suppresses what the pair would inherit.",
+      "namespace": "kerning",
+      "effects": {
+        "structural": false,
+        "readOnly": false,
+        "destructive": false,
+        "idempotent": true
+      },
+      "masters": "local"
+    },
+    {
+      "id": "deleteKerningPair",
+      "prefLabel": "delete kerning pair",
+      "altLabel": [
+        "remove a kerning exception",
+        "delete kerning exception",
+        "unkern a pair"
+      ],
+      "definition": "Delete a kerning record; the pair falls back to the value it inherits from its kerning groups.",
+      "namespace": "kerning",
+      "effects": {
+        "structural": false,
+        "readOnly": false,
+        "destructive": true,
+        "idempotent": true
+      },
+      "masters": "local"
+    },
+    {
+      "id": "setKerningGroup",
+      "prefLabel": "set kerning group",
+      "altLabel": [
+        "move to a kerning group",
+        "change kerning group",
+        "set left group",
+        "set right group"
+      ],
+      "definition": "Put glyphs in a kerning group on one side, in every master: the right group is used when the glyph comes first in a pair, the left group when it comes second.",
+      "namespace": "kerning",
+      "effects": {
+        "structural": false,
+        "readOnly": false,
+        "destructive": false,
+        "idempotent": true
+      },
+      "masters": "all"
+    },
+    {
+      "id": "setMetricsKey",
+      "prefLabel": "set metrics key",
+      "altLabel": [
+        "link spacing",
+        "set spacing link",
+        "link a sidebearing",
+        "metrics key"
+      ],
+      "definition": "Link a sidebearing to another glyph's sidebearing (times a factor plus an offset) or to a fixed value, shared by every master or for one master. The sidebearing follows when the links are refreshed.",
+      "namespace": "metrics",
+      "effects": {
+        "structural": false,
+        "readOnly": false,
+        "destructive": false,
+        "idempotent": true
+      },
+      "masters": "all"
     }
   ]
 }
