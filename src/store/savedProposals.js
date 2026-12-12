@@ -3,7 +3,7 @@
 // open hooks it extends.
 
 import { proposalRecord, proposalPath, snapshotGlyph, sameHash } from './checkpoints.js';
-import { ulid } from '../formats/filePaths.js';
+import { ulid } from '../core/ids.js';
 import { FIELD_HASH } from '../core/projectFields.js';
 
 /** Register the save and open hooks that keep open proposals on disk, over the file service's session, store, clock and hooks. */

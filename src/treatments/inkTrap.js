@@ -19,7 +19,7 @@ import { findPoint, segmentsAtNode, segmentCubic, flattenPath, newId } from '../
 import {
   sub, add, scale, norm, len, dot, cross, dist, cubicTAtArc, cubicLength, signedTurn, unitTangentIn, unitTangentOut,
 } from '../core/geometry.js';
-import { splitSegmentAt } from '../ops/util.js';
+import { splitSegmentAt } from '../core/pathEdit.js';
 import { measureLayer } from '../measure/index.js';
 
 export const SHAPES = ['notch', 'round', 'slot'];

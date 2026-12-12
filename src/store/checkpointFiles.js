@@ -3,7 +3,7 @@
 
 import { ensureGlyphIds } from './project.js';
 import { makeCheckpoint, planRestore, checkpointScope } from './checkpoints.js';
-import { ulid } from '../formats/filePaths.js';
+import { ulid } from '../core/ids.js';
 
 /** checkpoint, checkpoints and restore over a file service's store, session and save. */
 export function checkpointTools({ session, store, now, save, projectId }) {

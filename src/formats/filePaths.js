@@ -38,9 +38,6 @@ export function hashBytes(data) {
   return (h >>> 0).toString(16).padStart(8, '0') + b.length.toString(16);
 }
 
-// ulid moved to src/core/ids.js, where the glyph ids that use it live; re-exported here for the store.
-export { ulid } from '../core/ids.js';
-
 /** SHA-256 of text or bytes as 64 hex digits (Web Crypto: browser, worker and Node 22). Names content-addressed objects. */
 export async function sha256Hex(data) {
   const d = new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', toBytes(data)));

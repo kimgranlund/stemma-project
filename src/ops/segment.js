@@ -3,7 +3,8 @@
 import { S } from '../core/schema.js';
 import { segmentCubic, findPoint, newId } from '../core/model.js';
 import { sub, add, scale, len, norm, dot, lerp } from '../core/geometry.js';
-import { mustSegment, resolveT, splitSegmentAt } from './util.js';
+import { mustSegment, resolveT } from './util.js';
+import { splitSegmentAt } from '../core/pathEdit.js';
 import { fixTypesAfterLine } from './handle.js';
 import { breakPathAt } from './path.js';
 

@@ -11,7 +11,7 @@ import { createMemoryFS } from '../src/store/fs.js';
 import { saveProject, loadProject, recoverJournal } from '../src/store/project.js';
 import { createProjectStore } from '../src/store/store.js';
 import { zipTree, unzipTree } from '../src/store/zip.js';
-import { ulid } from '../src/formats/filePaths.js';
+import { ulid } from '../src/core/ids.js';
 import { createSampleFont } from '../src/data/sampleFont.js';
 import { createSession } from '../src/agent/session.js';
 import { makeCheckpoint, planRestore, snapshotGlyph, objectPath } from '../src/store/checkpoints.js';
