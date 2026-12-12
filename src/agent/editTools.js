@@ -12,7 +12,6 @@ import { inkTargetsInPool } from '../workers/jobs.js';
 import { find as findSync, scopeGlyphs } from '../select/selector.js';
 import { vocab } from '../vocab/index.js';
 import { validate } from '../core/schema.js';
-import { inkOutline } from '../pathops/index.js';
 import { treatments, liveLayer, treatmentEnv, treatmentDefaults, targetId, effectiveParams } from '../treatments/index.js';
 import { compileSkeleton, SKELETONS } from '../draw/index.js';
 import { glyphIdOf, glyphNameOf } from '../core/ids.js';
@@ -109,11 +108,6 @@ export function editTools(shared) {
       if (!byGlyph.has(g)) byGlyph.set(g, new Map());
       byGlyph.get(g).set(targetId(tg), tg);
     };
-    const toTarget = (g, mid, id) => {
-      const src = inkOutline(s.font.glyphs[g].layers[mid]).source.get(id);
-      if (src?.junction) return { junction: id };
-      return { node: src?.node ?? id };
-    };
     if (target === undefined) target = '@current / all >> corner[concave][sharp]';
     if (typeof target === 'string' && target.startsWith('$')) {
       const set = s.sets.get(target);
@@ -137,7 +131,7 @@ export function editTools(shared) {
     const ctx = { glyph: s.glyph, master: s.master };
     const { results } = await whileCurrent(() => inkTargetsInPool(s.pool, s.font, sel, ctx), 'apply');
     for (const r of results) for (const tg of r.targets) add(r.glyph, tg);
-    return { byGlyph, selector: String(target) };
+    return { byGlyph, selector: String(target), ranIn: s.pool ? 'workers' : 'main thread' };
   }
 
   return {
@@ -305,6 +299,8 @@ export function editTools(shared) {
           : profile ? {} : { nodesPerTrap: { notch: 2, round: 2, slot: 3 }[effective.shape] ?? 2 }),
         skipped: skipped.slice(0, 20),
         skippedCount: skipped.length,
+        // Where the selector's targets were found (W1); ids and endings need no search.
+        ...(collected.ranIn ? { ranIn: collected.ranIn } : {}),
       };
       if (!steps.length) {
         s.log.push({ tool: 'apply', treatment: type, placed: 0, skipped: skipped.length });

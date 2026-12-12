@@ -31,7 +31,10 @@ export async function runOverLayers(pool, font, entries, message, { anatomy = fa
     const task = { ...message, layers: data, ...(tags ? { anatomy: tags } : {}) };
     return pool ? pool.run(task, transfer) : Promise.resolve(handleTask(task));
   }));
-  return { rev: font.rev ?? 0, results: results.flat() };
+  // Back in entry order, so the answer is the same whatever the pool size (W3).
+  const order = new Map([...slot.keys()].map((g, i) => [g, i]));
+  const merged = results.flat().map((r, i) => [r, i]).sort(([a, i], [b, j]) => (order.get(a.glyph) ?? 0) - (order.get(b.glyph) ?? 0) || i - j).map(([r]) => r);
+  return { rev: font.rev ?? 0, results: merged };
 }
 
 /** The layers a parsed selector scopes: every glyph and master it names. */
@@ -62,13 +65,14 @@ export async function inkTargetsInPool(pool, font, sel, ctx = {}) {
 
 /** checkGlyph over whole glyphs: { rev, results: [{ glyph, warnings }] }. */
 export async function checkInPool(pool, font, glyphs) {
-  const entries = glyphs.flatMap((g) => Object.entries(font.glyphs[g].layers).map(([master, layer]) => ({ glyph: g, master, layer })));
+  // A rerun may follow an edit that deleted a glyph: skip names that are gone.
+  const entries = glyphs.filter((g) => font.glyphs[g]).flatMap((g) => Object.entries(font.glyphs[g].layers).map(([master, layer]) => ({ glyph: g, master, layer })));
   return runOverLayers(pool, font, entries, { type: 'checkGlyphs' });
 }
 
 /** One measure at given ids per glyph, every master: { rev, results: [{ glyph, master, values }] }. */
 export async function measureInPool(pool, font, measure, idsByGlyph) {
-  const entries = Object.keys(idsByGlyph).flatMap((g) => Object.entries(font.glyphs[g].layers).map(([master, layer]) => ({ glyph: g, master, layer })));
+  const entries = Object.keys(idsByGlyph).filter((g) => font.glyphs[g]).flatMap((g) => Object.entries(font.glyphs[g].layers).map(([master, layer]) => ({ glyph: g, master, layer })));
   return runOverLayers(pool, font, entries, { type: 'measureIds', measure, ids: idsByGlyph });
 }
 

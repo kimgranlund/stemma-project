@@ -426,11 +426,11 @@ Updated 12 December 2026, when this doc landed in the repo.
 | 3. One copy of everything | Merged, PR #93 |
 | 4. Op and argument names | Merged, PR #95 |
 | 5. Layers and folders (`formats/`, `tools/`) | Merged, PR #109; `module.json` manifests still to come |
-| 6. Split the session | In review |
+| 6. Split the session | Merged, PR #118 |
 | 7. Solid 2.0 and signals | Part 1 merged, PR #117: vendoring, the view-state bridge, per-panel effects, the Decisions list as a component; the other panels next |
-| 8. Workers | In review |
+| 8. Workers | In review, PR #119 |
 | 9. Entry files | Merged, PR #97 |
-| 10. Vocabulary ids as `scheme:kebab-id` | Done |
+| 10. Vocabulary ids as `scheme:kebab-id` | In review, PR #119 |
 | 11. `.claude/rules` | Merged, PR #113. The rules describe where slices 6 to 8 and 10 are going, so a thread working now follows them; each later slice updates its rule file |
 
 ## Decisions

@@ -1469,11 +1469,11 @@
    ],
    "expect": [
     {
-     "result": "0.glyph",
+     "result": "warnings.0.glyph",
      "equals": "o"
     },
     {
-     "result": "0.code",
+     "result": "warnings.0.code",
      "matches": "incompatible"
     }
    ]

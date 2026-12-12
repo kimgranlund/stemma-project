@@ -262,10 +262,14 @@ export function readTools(shared) {
         // treatments need the whole font, so they are read here, only for glyphs that have treatments.
         const unknown = names.filter((n) => !s.font.glyphs[n]);
         if (unknown.length) throw new Error(`check: no glyph ${unknown.join(', ')}. Name glyphs, 'all', a proposal ($p1), or nothing for the glyph in view.`);
-        return whileCurrent(() => checkInPool(s.pool, s.font, names), 'check').then(({ results }) => results.flatMap((r) => {
-          const g = s.font.glyphs[r.glyph];
-          const live = Object.values(g.layers).some((l) => l.treatments?.length) ? skipped(g) : [];
-          return [...r.warnings.map((w) => ({ glyph: r.glyph, master: masterName(w.master), code: w.code, message: w.message })), ...live];
+        return whileCurrent(() => checkInPool(s.pool, s.font, names), 'check').then(({ results }) => ({
+          glyphs: results.length,
+          warnings: results.flatMap((r) => {
+            const g = s.font.glyphs[r.glyph];
+            const live = g && Object.values(g.layers).some((l) => l.treatments?.length) ? skipped(g) : [];
+            return [...r.warnings.map((w) => ({ glyph: r.glyph, master: masterName(w.master), code: w.code, message: w.message })), ...live];
+          }),
+          ranIn: s.pool ? 'workers' : 'main thread',
         }));
       }
       const glyphs = p ? Object.values(p.after).filter(Boolean) : [currentGlyph()];

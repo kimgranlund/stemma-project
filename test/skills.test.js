@@ -339,3 +339,14 @@ test('tags are stored ids; a code name is still read for one release, with a war
   assert.equal(warned.length, 1);
   assert.match(warned[0], /tidy-o\.md/);
 });
+
+test("a built-in skill's draft writes stored ids, so it reads back with no warning", () => {
+  const s = fresh();
+  const draft = s.tools.writeSkill('draft', { name: 'ink-traps' });
+  const text = String(draft.text ?? draft);
+  assert.match(text, /tags: \[treatment:ink-trap, geometric-detail:concave-corner, anatomy:crotch\]/);
+  const body = text.slice(text.indexOf('---'), text.lastIndexOf('</skill-draft>'));
+  const front = body.slice(0, body.indexOf('---', 3) + 3);
+  const r = readSkill(`${front}\nDo the thing.\n`, 'skills/ink-traps.md', { strict: false });
+  assert.deepEqual(r.warnings ?? [], []);
+});

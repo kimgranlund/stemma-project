@@ -3,7 +3,7 @@
 //   ---
 //   name: ink-traps
 //   description: Add ink traps to sharp inside corners so small sizes don't fill in.
-//   tags: [inkTrap, concaveCorner]
+//   tags: [treatment:ink-trap, geometric-detail:concave-corner]
 //   triggers: ["ink trap", "bleed well"]
 //   tools: [context, find, inspect, apply, check]
 //   ops: [moveNodes]          (optional: the L0 operations edit may use)
@@ -137,7 +137,7 @@ export function checkSkill({ meta, body }, { path = 'skill.md', strict = true, v
   else if (description.length > LIMITS.description) say(`description is ${description.length} characters; the limit is ${LIMITS.description}`);
 
   const tags = [];
-  if (!list('tags').length) say('tags needs at least one vocabulary term, such as tags: [inkTrap]');
+  if (!list('tags').length) say('tags needs at least one vocabulary term, such as tags: [treatment:ink-trap]');
   for (const t of list('tags')) {
     // Tags are stored ids (treatment:ink-trap). A camelCase code name (inkTrap) is
     // still read until the next release, with a warning each time.

@@ -75,9 +75,19 @@ export const uidOf = (schemeId, code) => `${kebab(schemeId)}:${kebab(code)}`;
 /** Concept records whose stored id is not `scheme:kebab-id` made from their scheme and camelCase code. */
 export function idProblems(schemeFiles) {
   const out = [];
+  const uids = new Set(), codes = new Set(), seen = new Map();
+  for (const s of schemeFiles) for (const c of s.concepts) { uids.add(c.id); if (c.code) codes.add(c.code); }
   for (const s of schemeFiles) for (const c of s.concepts) {
-    if (!/^[a-z][A-Za-z0-9]*$/.test(c.code ?? '')) out.push(`${s.id}/${c.id}: code must be a camelCase name`);
-    else if (c.id !== uidOf(s.id, c.code)) out.push(`${s.id}/${c.code}: id ${c.id} should be ${uidOf(s.id, c.code)}`);
+    if (!/^[a-z][A-Za-z0-9]*$/.test(c.code ?? '')) { out.push(`${s.id}/${c.id}: code must be a camelCase name`); continue; }
+    if (c.id !== uidOf(s.id, c.code)) out.push(`${s.id}/${c.code}: id ${c.id} should be ${uidOf(s.id, c.code)}`);
+    // Two code names may not share a stored id (aBc and aBC both make a-bc).
+    if (seen.has(c.id)) out.push(`${s.id}/${c.code}: id ${c.id} is also ${seen.get(c.id)}'s`);
+    seen.set(c.id, c.code);
+    // Graph links name stored ids; fields code reads name code names.
+    const links = [...(c.broader ?? []), ...(c.related ?? []), ...(c.narrower ?? []), ...(c.relations ?? []).map((r) => r.to)];
+    for (const l of links) if (!uids.has(l) && codes.has(l)) out.push(`${s.id}/${c.code}: link ${l} is a code name; write ${[...seen].find(([, v]) => v === l)?.[0] ?? 'its stored id'}`);
+    for (const k of ['of', 'appliesTo']) for (const v of c[k] ?? []) if (uids.has(v)) out.push(`${s.id}/${c.code}: ${k} ${v} is a stored id; code reads this field, so write the code name`);
+    for (const v of [c.unit, c.default?.property]) if (v && uids.has(v)) out.push(`${s.id}/${c.code}: ${v} is a stored id; code reads this field, so write the code name`);
   }
   return out;
 }
@@ -109,6 +119,7 @@ export function buildVocabulary(rawSchemes) {
   const schemeList = normalizeSchemes(rawSchemes);
   const concepts = new Map();
   const byUid = new Map(); // stored id -> code name
+  const schemeOf = new Map(schemeList.map((x) => [kebab(x.id), x.id])); // node-type -> nodeType
   /** Either spelling of a concept to its code name. */
   const key = (x) => (concepts.has(x) ? x : byUid.get(x) ?? x);
   // normalised label -> senses [{ id, scheme, via }]. A word may have one sense per scheme:
@@ -172,7 +183,7 @@ export function buildVocabulary(rawSchemes) {
   const rankSenses = (term, expect) => {
     const exact = byUid.get(term);
     let senses = exact ? [{ id: exact, scheme: concepts.get(exact).scheme, via: 'id' }] : lookup(normalizeLabel(term));
-    const wants = expect == null ? null : [expect].flat();
+    const wants = expect == null ? null : [expect].flat().map((w) => schemeOf.get(w) ?? key(w));
     const fit = (s) => wants.findIndex((w) => s.scheme === w || isA(s.id, w));
     if (wants) senses = senses.filter((s) => fit(s) >= 0);
     return senses

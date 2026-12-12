@@ -137,3 +137,21 @@ test('a stored id that does not match its scheme and code is a problem', () => {
   assert.match(out[0], /id treatment:wrong should be treatment:/);
   assert.match(out[1], /code must be a camelCase name/);
 });
+
+test('graph links must be stored ids and code-read fields code names', () => {
+  const bad = structuredClone(files);
+  const t = bad.find((s) => s.id === 'treatment').concepts.find((c) => c.code === 'inkTrap');
+  t.broader = ['cornerTreatment'];
+  t.appliesTo = ['geometric-detail:concave-corner'];
+  const out = idProblems(bad);
+  assert.ok(out.some((p) => /link cornerTreatment is a code name; write treatment:corner-treatment/.test(p)), out.join('\n'));
+  assert.ok(out.some((p) => /appliesTo geometric-detail:concave-corner is a stored id/.test(p)), out.join('\n'));
+  const twin = structuredClone(files);
+  twin[0].concepts.push({ ...twin[0].concepts[0] });
+  assert.ok(idProblems(twin).some((p) => /is also/.test(p)));
+});
+
+test('a scheme may be named in kebab case wherever code names one', () => {
+  assert.equal(vocab.resolve('corner node', { expect: 'node-type' }), vocab.resolve('corner node', { expect: 'nodeType' }));
+  assert.ok(vocab.resolve('corner node', { expect: 'node-type' }));
+});

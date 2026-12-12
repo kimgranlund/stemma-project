@@ -70,8 +70,9 @@ test('font-wide find, apply, measure and check each run in the pool', async () =
   const found = await s.tools.find('glyphs(all) / masters(all) >> corner[concave][turnAngle>=80]');
   assert.equal(found.ranIn, 'workers');
   await s.tools.measure('turnAngle', found.handle);
-  await s.tools.check('all');
-  await s.tools.apply('inkTrap', 'glyphs(all) / masters(all) >> corner[concave][turnAngle>=80]', { depth: '0.5stem' });
+  assert.equal((await s.tools.check('all')).ranIn, 'workers');
+  const applied = await s.tools.apply('inkTrap', 'glyphs(all) / masters(all) >> corner[concave][turnAngle>=80]', { depth: '0.5stem' });
+  assert.equal(applied.ranIn, 'workers');
   assert.deepEqual([...new Set(runs)].sort(), ['checkGlyphs', 'find', 'inkTargets', 'measureIds']);
 });
 
@@ -111,4 +112,33 @@ test('a find that a commit overtakes runs again on the new font', async () => {
   const found = await s.tools.find(sel);
   assert.equal(finds, 2, 'the first answer was for the font before the edit, so the job ran again');
   assert.equal(found.count, find(s.font, sel).count);
+});
+
+// W3: the pool and the main thread give the same answer, in the same order, whatever the pool size.
+test('pooled check, measure and ink targets equal the inline ones, in entry order', async () => {
+  const { runOverLayers } = await import('../src/workers/jobs.js');
+  const font = createSampleFont();
+  const entries = Object.values(font.glyphs).flatMap((g) => Object.entries(g.layers).map(([master, layer]) => ({ glyph: g.name, master, layer })));
+  const selector = { glyphs: { all: true }, masters: { all: true }, element: 'corner', preds: [], not: [] };
+  const ids = Object.fromEntries(Object.values(font.glyphs).map((g) => [g.name, ['n1', 'n2']]));
+  for (const m of [{ type: 'inkTargets', selector }, { type: 'checkGlyphs' }, { type: 'measureIds', measure: 'turnAngle', ids }]) {
+    const inline = (await runOverLayers(null, font, entries, m)).results;
+    for (const size of [2, 3]) {
+      const pool = createWorkerPool({ size, factory: fakeWorkerFactory() });
+      assert.deepEqual((await runOverLayers(pool, font, entries, m)).results, inline, `${m.type} with ${size} workers`);
+    }
+  }
+});
+
+test('check in the pool sees components, as the main-thread check does', async () => {
+  const { checkInPool } = await import('../src/workers/jobs.js');
+  const { checkGlyph } = await import('../src/core/checks.js');
+  const font = createSampleFont();
+  const g = font.glyphs.n;
+  const [first] = Object.keys(g.layers);
+  g.layers[first] = { ...g.layers[first], components: [{ id: 'c1', base: 'o', transform: [1, 0, 0, 1, 0, 0] }] };
+  const main = checkGlyph(g).filter((w) => w.code === 'incompatible');
+  assert.ok(main.length, 'the fixture is incompatible');
+  const { results } = await checkInPool(createWorkerPool({ size: 2, factory: fakeWorkerFactory() }), font, ['n']);
+  assert.equal(results[0].warnings.filter((w) => w.code === 'incompatible').length, main.length);
 });
