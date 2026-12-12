@@ -7,7 +7,7 @@
 // "scene" command makes, so a transcript that changes scenes replays.
 
 import { SCENES, sceneById, tableRows, readScenes, writeScenes } from '../core/scenes.js';
-import { textToGlyphs, textForNames, cmapOf } from '../core/text.js';
+import { textToGlyphs, textForNames, cmapOf, defaultProofText } from '../core/text.js';
 import { applyCalt, caltRule } from '../core/alternates.js';
 import { layerToSVG, layerToD } from '../core/svgpath.js';
 import { masterById } from '../core/model.js';
@@ -130,9 +130,7 @@ export function mountScenes({ session, root = document, storage = globalThis.loc
   // ------------------------------------------------------------ Proof
   function proofText() {
     const s = session.state;
-    if (s.proofText) return s.proofText;
-    const all = Object.keys(session.font.glyphs);
-    return `${textForNames(session.font, session.glyphsInView())} ${textForNames(session.font, all)}`.trim();
+    return s.proofText ?? defaultProofText(session.font, session.glyphsInView());
   }
 
   function renderProof(view, w, h) {
@@ -156,7 +154,7 @@ export function mountScenes({ session, root = document, storage = globalThis.loc
       svg += `<text class="proof-master" x="0" y="${y + 14}">${escapeHtml(m.name)}</text>`;
       y += 22;
       const runs = rule ? applyCalt(font, typed, { master: m.id, enabled: caltOn, rule }).runs : typed;
-      if (m === masters[0]) swapped = runs.filter((r) => r.input).length;
+      if (m === masters[0]) swapped = runs.filter((r) => r.input).length; // the label counts the first master; the rule is the same in every master
       for (const size of sizes) {
         const k = size / upm;
         const lines = wrapRuns(runs, (run) => advance(font, run, m.id) * k, width);

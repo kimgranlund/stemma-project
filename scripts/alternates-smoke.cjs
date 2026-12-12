@@ -59,7 +59,7 @@ async function run(browser, scheme) {
   await page.fill('[data-alt-trace-text]', 'noon');
   await page.waitForTimeout(50);
   const rows = await page.$$eval('.alternates-trace tbody tr', (trs) => trs.map((tr) => [...tr.children].map((td) => td.textContent.trim()).join('|')));
-  expect(rows.join(' / ') === 'n|n|—||n|0 / o|o|n||o|560 / o|o|o|calt|o.ss01|1120 / n|n|o.ss01||n|1700', scheme, 'the trace of noon replaces the second o and moves the last n', rows.join(' / '));
+  expect(rows.join(' / ') === 'n|n|—||n|0|560 / o|o|n||o|560|560 / o|o|o|calt|o.ss01|1120|580 / n|n|o.ss01||n|1700|560', scheme, 'the trace of noon replaces the second o and moves the last n', rows.join(' / '));
   await contrast(page, scheme, 'pane');
   await shot('pane');
 
@@ -79,6 +79,14 @@ async function run(browser, scheme) {
   await page.evaluate(() => { stemma.run('undo'); });
   await page.waitForTimeout(100);
   expect(/No calt rule/.test(await pane.innerText()) && await drawn() === 'n o o n', scheme, 'undo takes the rule back');
+  expect(await page.inputValue('[data-alt-defaults]') === '' && !(await pane.innerText()).includes('Done:'), scheme, 'after undo the fields and the note follow the font');
+  // An edit from the CLI or the agent shows in the pane's fields at once.
+  await page.evaluate(() => { stemma.run('edit setAlternates defaults=o alternates=o.ss01 mode=repeat -- From the agent'); });
+  await page.waitForTimeout(100);
+  expect(await page.inputValue('[data-alt-defaults]') === 'o' && await page.inputValue('[data-alt-mode]') === 'repeat' && await page.isDisabled('[data-alt-set]'), scheme, "an agent's edit fills the fields, with nothing to set");
+  await page.click('[data-alt-delete]');
+  await page.waitForTimeout(100);
+  expect(/Done: Delete the contextual alternates rule/.test(await pane.innerText()), scheme, 'Delete keeps its note');
   if (errors.length) fail(`${scheme}: page errors: ${errors.join('; ')}`); else ok(`${scheme}: no page errors`);
   await context.close();
 }

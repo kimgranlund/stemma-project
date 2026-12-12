@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { caltRule, applyCalt, caltFeatureText, checkPairs } from '../src/core/alternates.js';
-import { textToGlyphs } from '../src/core/text.js';
+import { textToGlyphs, defaultProofText } from '../src/core/text.js';
 import { registry } from '../src/ops/index.js';
 import { runStepsOnFont } from '../src/core/compose.js';
 import { createSession } from '../src/agent/session.js';
@@ -181,6 +181,9 @@ test('the CLI turns the proof simulation on and off and prints the trace of a te
   assert.equal((await runCommand(s, 'scene trace BOOKKEEPER')).changed, 0, 'off shows the text unshaped');
   assert.equal(s.font, before, 'the switch never changes the font');
   await assert.rejects(async () => runCommand(s, 'scene features liga off'), /calt only/);
+  assert.deepEqual((await runCommand(s, 'scene features calt')).proofFeatures, { calt: false }, 'with no on or off it reports');
+  assert.equal((await runCommand(s, 'scene trace')).text, defaultProofText(s.font, s.glyphsInView()), "with no proof text it traces the Proof's default text");
+  assert.deepEqual((await runCommand(s, 'scene trace BxO')).missing, ['x']);
   await runCommand(s, 'scene proof BOOK');
   assert.equal((await runCommand(s, 'scene trace')).text, 'BOOK');
 });

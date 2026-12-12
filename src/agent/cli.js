@@ -46,7 +46,7 @@ import { registry } from '../ops/index.js';
 import { vocab } from '../vocab/index.js';
 import { COMMANDS } from '../tools/commands.js';
 import { SCENES } from '../core/scenes.js';
-import { namesForText } from '../core/text.js';
+import { namesForText, defaultProofText } from '../core/text.js';
 import { proofTrace } from '../core/alternates.js';
 
 export { COMMANDS };
@@ -394,13 +394,13 @@ export async function runCommand(session, line) {
       const name = sp2 < 0 ? rest : rest.slice(0, sp2);
       if (name === 'features') {
         const [tag, value] = rest.slice(sp2 + 1).trim().split(/\s+/);
-        if (sp2 < 0) return { proofFeatures: session.state.proofFeatures };
+        if (sp2 < 0 || value === undefined) return { proofFeatures: session.state.proofFeatures };
         if (!['on', 'off'].includes(value)) throw new Error('scene features: give a feature and on or off, such as "scene features calt off"');
         return { proofFeatures: session.canvas.setProofFeature(tag, value === 'on') };
       }
       if (name === 'trace') {
-        const text = sp2 < 0 ? session.state.proofText : rest.slice(sp2 + 1).trim().replace(/^(["'])(.*)\1$/s, '$2');
-        if (!text) throw new Error('scene trace: give a text, or set the proof text first ("scene proof BOOKKEEPER")');
+        // With no text, the Proof's own: its typed text, or the glyphs in view and then the font.
+        const text = sp2 < 0 ? session.state.proofText ?? defaultProofText(session.font, session.glyphsInView()) : rest.slice(sp2 + 1).trim().replace(/^(["'])(.*)\1$/s, '$2');
         return proofTrace(session.font, text, { master: session.state.master, enabled: session.state.proofFeatures.calt });
       }
       if (name === 'split' || name === 'focus') {
