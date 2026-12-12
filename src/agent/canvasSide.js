@@ -109,12 +109,12 @@ export function canvasSide(shared) {
     /** The picked gap as it stands now, { index, pair } with current names, or null. */
     proofGap: currentGap,
     /**
-     * The active occurrence of the sample showing in Proof (#86): { sample, index, text }, an index
-     * into the text's characters, or null. The files service sets it on recall, step and cancel; it
+     * The active occurrence of the sample showing in Proof (#86): { sample, index, text }, index
+     * into the text's characters (null when the sample has no active letter yet), or null. The files service sets it on recall, step and cancel; it
      * shows only while the proof text is the sample's text.
      */
     setProofOccurrence(occ) {
-      const next = occ && occ.index != null ? { sample: String(occ.sample), index: Number(occ.index), text: String(occ.text) } : null;
+      const next = occ ? { sample: String(occ.sample), index: occ.index == null ? null : Number(occ.index), text: String(occ.text) } : null;
       if (JSON.stringify(next) !== JSON.stringify(s.proofOccurrence)) { s.proofOccurrence = next; emit('scene'); }
       return next;
     },

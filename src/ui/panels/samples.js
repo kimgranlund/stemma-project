@@ -132,7 +132,7 @@ export default {
         await compare({ ...(showing ? { sample: showing } : { text: session.state.proofText }), bytes, fileName: file.name });
       });
     }, on);
-    const stop = ui.effect(() => [ui.font(), ui.proofText(), ui.log()], draw);
+    const stop = ui.effect(() => [ui.font(), ui.proofText(), ui.log(), ui.proofOccurrence()], draw);
     return () => { stop(); ac.abort(); face.release(); };
   },
 };

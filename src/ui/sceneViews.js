@@ -114,7 +114,7 @@ export function mountScenes({ session, root = document, storage = globalThis.loc
     const view = pane.el;
     const r = view.getBoundingClientRect();
     if (pane.font !== session.font) { pane.font = session.font; pane.key = ''; } // every edit makes a new font object
-    const key = `${sc}|${s.master}|${sc === 'proof' ? `${s.proofText}|${s.glyph}|${s.proofGap?.index ?? ''}|${s.proofKerning}|${s.proofOccurrence?.sample ?? ''}:${s.proofOccurrence?.index ?? ''}|${Math.round(r.width)}x${Math.round(r.height)}` : ''}`;
+    const key = `${sc}|${s.master}|${sc === 'proof' ? `${s.proofText}|${s.glyph}|${s.proofGap?.index ?? ''}|${s.proofKerning}|${JSON.stringify(s.proofOccurrence)}|${Math.round(r.width)}x${Math.round(r.height)}` : ''}`;
     if (key !== pane.key) {
       pane.key = key;
       if (sc === 'proof') renderProof(view, r.width, r.height);
@@ -141,7 +141,7 @@ export function mountScenes({ session, root = document, storage = globalThis.loc
     const gap = proofGapAt(font, runs, s.proofGap)?.index ?? null;
     // The active occurrence of a recalled sample (#86), while the proof shows that sample's text.
     const occ = s.proofOccurrence && s.proofOccurrence.text === s.proofText ? s.proofOccurrence : null;
-    const active = occ ? occurrenceRun(runs, occ.index) : null;
+    const active = occ && occ.index != null ? occurrenceRun(runs, occ.index) : null;
     const missing = [...new Set(runs.filter((x) => x.missing).map((x) => x.missing))];
     const masters = font.masters;
     // Three sizes per master, the largest scaled to the scene's height.
@@ -191,9 +191,7 @@ export function mountScenes({ session, root = document, storage = globalThis.loc
         <button type="button" class="link-btn small" data-proof-kerning aria-pressed="${s.proofKerning}" title="Draw the proof with kerning, or without it to compare. The kerning itself does not change.">Kerning</button>
         <span class="muted small">${masters.map((m) => escapeHtml(m.name)).join(', ')}${missing.length ? ` · not in this font: ${escapeHtml(missing.join(' '))}` : ''}</span>
       </form>
-      ${occ ? `<p class="proof-occurrence-bar small" data-proof-occurrence><span>Sample <strong>${escapeHtml(occ.sample)}</strong>: ${occurrenceLabel(occ.text, occ.index)}</span>
-        <button type="button" class="link-btn" data-proof-step="-1" aria-label="Previous occurrence">‹ Previous</button>
-        <button type="button" class="link-btn" data-proof-step="1" aria-label="Next occurrence">Next ›</button></p>` : ''}
+      ${occ ? occurrenceBarHtml(occ) : ''}
       ${gap != null ? `<p class="proof-gap-readout small" data-proof-readout>${proofGapReadout(font, runs[gap].glyph, runs[gap + 1].glyph, s.master)}</p>` : ''}
       <svg class="proof" width="${Math.round(width)}" height="${Math.ceil(y + 8)}" role="group" aria-label="Proof of ${escapeHtml(text)}">${svg}${gaps}</svg>`;
     const input = view.querySelector('[data-proof-text]');
@@ -215,7 +213,8 @@ export function mountScenes({ session, root = document, storage = globalThis.loc
     for (const b of view.querySelectorAll('[data-proof-step]')) {
       b.addEventListener('click', () => {
         const by = Number(b.getAttribute('data-proof-step'));
-        session.files?.sample({ action: 'step', by });
+        // The sample can be gone under the bar (deleted elsewhere): then the bar goes too.
+        try { session.files?.sample({ action: 'step', by }); } catch { session.canvas.setProofOccurrence(null); return; }
         refocus(`[data-proof-step="${by}"]`);
       });
     }
@@ -320,10 +319,18 @@ export function occurrenceRun(runs, index) {
   return null;
 }
 
-/** "E, 3 of 3": the active character and where it is among the text's characters. Pure. */
-export function occurrenceLabel(text, index) {
+/** "E, 3 of 3": the active character and where it is among the text's characters, as HTML. Pure. */
+function occurrenceLabel(text, index) {
   const chars = textCharacters(text);
-  return `${escapeHtml(chars[index] ?? '?')}, ${index + 1} of ${chars.length}`;
+  if (index == null || chars[index] == null) return `no active letter yet, ${chars.length} in all`;
+  return `${escapeHtml(chars[index])}, ${index + 1} of ${chars.length}`;
+}
+
+/** The line under the proof bar for a recalled sample: its name, the active letter, Previous and Next. Pure. */
+export function occurrenceBarHtml(occ) {
+  return `<p class="proof-occurrence-bar small" data-proof-occurrence><span>Sample <strong>${escapeHtml(occ.sample)}</strong>: ${occurrenceLabel(occ.text, occ.index)}</span>
+        <button type="button" class="link-btn" data-proof-step="-1" aria-label="Previous occurrence">‹ Previous</button>
+        <button type="button" class="link-btn" data-proof-step="1" aria-label="Next occurrence">Next ›</button></p>`;
 }
 
 /**
