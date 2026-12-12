@@ -24,6 +24,8 @@ import { createModelTools } from '../tools/modelTools.js';
 import { glyphIdOf } from '../core/ids.js';
 import { explainPair, groupName, groupProblems, kerningMembership } from '../core/kerning.js';
 import { EXAMPLES, SERIF_TARGETS, round } from './toolOutput.js';
+import { proofTrace } from '../core/alternates.js';
+import { defaultProofText } from '../core/text.js';
 
 /** shared: the session's state and helpers, built by createSession in session.js. */
 export function readTools(shared) {
@@ -481,11 +483,17 @@ export function readTools(shared) {
     },
     /**
      * Saved proof samples and comparison with a built font, through the files
-     * service: { action: list | save | recall | next | prev | cancel | compare, ... }.
+     * service: { action: list | save | recall | next | prev | cancel | compare | trace, ... }.
+     * trace needs no store: the Proof's calt simulation of text (else the Proof's own text) in the
+     * master in view, row by row, as `scene trace` prints it (#69).
      * View state only; nothing here is an undo step.
      * @param {{ action?: string, name?: string, text?: string, size?: number, group?: string, at?: string, build?: string }} [input]
      */
     async sample({ action = 'list', name, text, size, group, at, build } = {}) {
+      if (action === 'trace') {
+        const t = text || (s.proofText ?? defaultProofText(s.font, glyphsInView()));
+        return proofTrace(s.font, t, { master: s.master, enabled: s.proofFeatures.calt !== false });
+      }
       const f = shared.api.files;
       if (!f) throw new Error('sample: no project store is attached to this session.');
       switch (action) {
@@ -497,7 +505,7 @@ export function readTools(shared) {
         case 'cancel': return f.sample({ action: 'cancel' });
         // Deleting a designer's saved sample is the person's own step (CLI: sample delete NAME).
         case 'compare': return f.compare({ sample: name ?? null, text: name ? null : text ?? null, digest: build ?? null, occurrence: at ?? null });
-        default: throw new Error(`sample: action is list, save, recall, next, prev, cancel or compare, not ${action}${action === 'delete' ? '; deleting a saved sample is the designer\'s own step (sample delete NAME)' : ''}`);
+        default: throw new Error(`sample: action is list, save, recall, next, prev, cancel, compare or trace, not ${action}${action === 'delete' ? '; deleting a saved sample is the designer\'s own step (sample delete NAME)' : ''}`);
       }
     },
     /**

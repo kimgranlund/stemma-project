@@ -67,9 +67,9 @@ test('the Table scene has a row per glyph with widths, nodes and compatibility p
 
 test('the saved scene is checked: an unknown scene falls back to Letter', () => {
   const st = memory();
-  assert.deepEqual(readScenes(st), { scene: 'letter', proofText: null, lineText: null, split: null, focus: 'main' });
-  writeScenes(st, { scene: 'proof', proofText: 'nonvon', lineText: 'von', split: 'grid', focus: 'split' });
-  assert.deepEqual(readScenes(st), { scene: 'proof', proofText: 'nonvon', lineText: 'von', split: 'grid', focus: 'split' });
+  assert.deepEqual(readScenes(st), { scene: 'letter', proofText: null, lineText: null, split: null, focus: 'main', proofFeatures: { calt: true } });
+  writeScenes(st, { scene: 'proof', proofText: 'nonvon', lineText: 'von', split: 'grid', focus: 'split', proofFeatures: { calt: false } });
+  assert.deepEqual(readScenes(st), { scene: 'proof', proofText: 'nonvon', lineText: 'von', split: 'grid', focus: 'split', proofFeatures: { calt: false } });
   st.setItem('stemma.scenes.v1', JSON.stringify({ scene: 'line', split: 'masters', focus: 'split' }));
   assert.deepEqual([readScenes(st).split, readScenes(st).focus], [null, 'main'], 'an editing scene cannot be the split half');
   st.setItem('stemma.scenes.v1', JSON.stringify({ scene: 'console' }));

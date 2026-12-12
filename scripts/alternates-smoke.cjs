@@ -119,6 +119,17 @@ async function run(browser, scheme) {
   await page.evaluate(() => stemma.session.canvas.setFeatureCode(null));
   await page.waitForTimeout(50);
   expect(!(await page.locator('[data-alt-fea]').count()) && !(await page.getAttribute('[data-alt-set]', 'aria-describedby')), scheme, 'without it, the warning goes');
+
+  // The proof's calt switch is view state and survives a reload, as the proof text does (#69).
+  await page.evaluate(() => stemma.run('scene features calt off'));
+  await page.waitForTimeout(50);
+  await page.reload();
+  await page.waitForFunction(() => window.stemma?.chat);
+  // The rail remembers its open pane, so the Alternates pane may already be showing.
+  if (!(await page.isVisible('[data-alt-calt]'))) await page.click('[data-rail="alternates"]');
+  await page.waitForSelector('[data-alt-calt]');
+  expect(await page.evaluate(() => stemma.session.state.proofFeatures.calt) === false && !(await page.isChecked('[data-alt-calt]')), scheme, 'calt off survives a reload, in the session and the pane');
+  await page.evaluate(() => stemma.run('scene features calt on'));
   if (errors.length) fail(`${scheme}: page errors: ${errors.join('; ')}`); else ok(`${scheme}: no page errors`);
   await context.close();
 }

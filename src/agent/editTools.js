@@ -496,7 +496,6 @@ export function editTools(shared) {
           names = []; mastersAfter = null; meta = null;
         }
       } else if (moved.length) {
-        // A union shows its inputs before it is accepted: if the person changed those paths since, that preview is no longer what would land (#76).
         // The person edited a glyph while the proposal was open: rebase that glyph by stable id.
         after = { ...p.after };
         for (const name of moved) {

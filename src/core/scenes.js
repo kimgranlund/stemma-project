@@ -122,9 +122,11 @@ export function readScenes(storage) {
     lineText: typeof r.lineText === 'string' && r.lineText.length ? r.lineText.slice(0, 500) : null,
     split: sceneById(r.split) && !sceneById(r.split).canvas ? sceneById(r.split).id : null,
     focus: r.focus === 'split' && sceneById(r.split) && !sceneById(r.split).canvas ? 'split' : 'main',
+    // The Proof's simulated features (#69): only calt so far, on unless saved off.
+    proofFeatures: { calt: r.proofFeatures?.calt !== false },
   };
 }
 
 export function writeScenes(storage, v) {
-  try { storage?.setItem(KEY, JSON.stringify({ scene: v.scene, proofText: v.proofText ?? null, lineText: v.lineText ?? null, split: v.split ?? null, focus: v.focus ?? 'main' })); } catch { /* not kept */ }
+  try { storage?.setItem(KEY, JSON.stringify({ scene: v.scene, proofText: v.proofText ?? null, lineText: v.lineText ?? null, split: v.split ?? null, focus: v.focus ?? 'main', proofFeatures: { calt: v.proofFeatures?.calt !== false } })); } catch { /* not kept */ }
 }

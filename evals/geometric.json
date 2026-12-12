@@ -4520,6 +4520,52 @@
    ]
   },
   {
+   "id": "alternates-trace-from-chat",
+   "category": "alternates",
+   "request": "With the repeat rule on o, which o in noon changes, and where does the last n land?",
+   "calls": [
+    "edit createGlyph name=o.ss01 width=580 -- An alternate o",
+    "edit addRectangle x=60 y=0 width=460 height=500 --glyph o.ss01 -- Draw the alternate o",
+    "edit setAlternates defaults=o alternates=o.ss01 mode=repeat -- The second o of a pair takes o.ss01",
+    {
+     "tool": "sample",
+     "input": {
+      "action": "trace",
+      "text": "noon"
+     }
+    }
+   ],
+   "expect": [
+    {
+     "result": "changed",
+     "equals": 1
+    },
+    {
+     "result": "rows.2.output",
+     "equals": "o.ss01"
+    },
+    {
+     "result": "rows.3.x",
+     "equals": 1700
+    },
+    {
+     "shape": "noon",
+     "glyphs": [
+      "n",
+      "o",
+      "o.ss01",
+      "n"
+     ],
+     "origins": [
+      0,
+      560,
+      1120,
+      1700
+     ]
+    }
+   ]
+  },
+  {
    "id": "alternates-class-refuses-unequal",
    "category": "alternates",
    "request": "Pair n and o with one alternate.",
