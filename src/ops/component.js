@@ -6,15 +6,21 @@
 // the base changes every glyph that uses it. Operations read other glyphs
 // through ctx.env.font.
 
-import { newId, makePath, normalizeStart, componentClosure, componentPaths } from '../core/model.js';
+import { newId, makePath, normalizeStart, componentClosure, componentPaths, segIdFor } from '../core/model.js';
 import { valueFor } from './shape.js';
 import { resolveLayerBindings } from '../core/bindings.js';
 import { isSmart } from '../core/smart.js';
 import { glyphNameProblem } from '../core/unicode.js';
 import { mustGlyph } from './util.js';
+import { parseUnicodes, warnTaken } from './glyph.js';
 
-/** Every string inside a value (a treatment's target, say), to see which ids it names. */
-const stringsIn = (v) => (typeof v === 'string' ? [v] : v && typeof v === 'object' ? Object.values(v).flatMap(stringsIn) : []);
+/**
+ * The ids a value names (a treatment's target, say): every string in it, and for a junction
+ * (nx2x3, where the segments ending at n2 and n3 meet) the two segment ids too.
+ */
+const idsIn = (v) => (typeof v === 'string'
+  ? [v, ...(/^nx(\d+)x(\d+)$/.exec(v)?.slice(1).map((k) => `s${k}`) ?? [])]
+  : v && typeof v === 'object' ? Object.values(v).flatMap(idsIn) : []);
 
 const transformSchema = { type: 'array', items: { type: 'number' }, minItems: 6, description: '[xScale, xyScale, yxScale, yScale, xOffset, yOffset], as UFO writes it' };
 const perMasterNumber = {
@@ -235,6 +241,9 @@ export function register(registry) {
       if (font.glyphs[name]) ctx.fail(`${name} already exists; give the new glyph another name`);
       if (new Set(paths).size !== paths.length) ctx.fail(`a path is named twice in ${JSON.stringify(paths)}`);
       if (isSmart(host) || Object.values(host.smartLayers ?? {}).some((l) => l?.length)) ctx.fail(`${glyph} is a smart part; its smart layers would lose these paths. Convert paths of a glyph without glyph axes`);
+      // A corner component's profile must keep its one path where the corners read it.
+      const profileOf = Object.values(font.glyphs).find((g) => Object.values(g.layers).some((l) => (l.treatments ?? []).some((t) => t.params?.source != null && (t.params.source === host.id || t.params.source === glyph))));
+      if (profileOf) ctx.fail(`${glyph} is the profile of corner components in ${profileOf.name}; moving its paths would leave those corners without a profile`);
       // Every id inside the chosen paths: path, point and segment ids, to find what refers to them.
       const owned = new Set();
       const hostLayers = {};
@@ -242,10 +251,16 @@ export function register(registry) {
       for (const m of font.masters) {
         const layer = host.layers[m.id];
         if (!layer) ctx.fail(`${glyph} has no layer in ${m.name}, so its paths can't move there; every master needs them`);
-        const chosen = paths.map((id) => layer.paths.find((p) => p.id === id) ?? ctx.fail(`${glyph} has no path ${id} in ${m.name}. Paths there: ${layer.paths.map((p) => p.id).join(', ') || 'none'}. The selection may be out of date, or the masters differ (check)`));
-        for (const p of chosen) { owned.add(p.id); for (const q of p.points) { owned.add(q.id); owned.add('s' + q.id.slice(1)); } }
-        const live = (layer.treatments ?? []).filter((t) => stringsIn(t.target).some((x) => owned.has(x)));
-        if (live.length) ctx.fail(`${live.map((t) => t.id).join(', ')} in ${m.name} ${live.length === 1 ? 'is a live treatment' : 'are live treatments'} on these paths and can't follow them into ${name}; bake or delete ${live.length === 1 ? 'it' : 'them'} first`);
+        const chosen = paths.map((id) => layer.paths.find((p) => p.id === id) ?? ctx.fail(`${glyph} has no path ${id} in ${m.name}. Paths there: ${layer.paths.map((p) => p.id).join(', ') || 'none'}. Select the paths again, or run check to see how the masters differ`));
+        for (const p of chosen) {
+          if (!p.closed) ctx.fail(`${p.id} is open; only closed paths become a part`);
+          const first = host.layers[font.masters[0].id]?.paths.find((x) => x.id === p.id);
+          if (first && first.points.length !== p.points.length) ctx.fail(`${p.id} has ${p.points.length} points in ${m.name} and ${first.points.length} in ${font.masters[0].name}; make the masters compatible first (check)`);
+          owned.add(p.id);
+          for (const q of p.points) { owned.add(q.id); if (q.kind === 'node') owned.add(segIdFor(q.id)); }
+        }
+        const live = (layer.treatments ?? []).filter((t) => idsIn(t.target).some((x) => owned.has(x)));
+        if (live.length) ctx.fail(`${live.map((t) => t.id).join(', ')} in ${m.name} ${live.length === 1 ? 'is a live treatment' : 'are live treatments'} on these paths and can't follow them into ${name}; bake it (bakeTreatments) or take it off (detachTreatment) first`);
         const { paths: kept, components = [], ...rest } = layer;
         const part = { ...structuredClone(rest), glyph: name, paths: structuredClone(chosen), components: [], anchors: [], treatments: [] };
         // Ids stay as they are (the new glyph has only these paths), and later ids come after them.
@@ -257,12 +272,12 @@ export function register(registry) {
         hostLayers[m.id] = next;
       }
       const tags = (host.anatomy?.endings ?? []).filter((e) => [e.segment, ...(e.nodes ?? [])].some((x) => owned.has(x)));
-      if (tags.length) ctx.fail(`${glyph}'s confirmed stroke endings ${tags.map((e) => e.segment).join(', ')} are on these paths; retag them after the change (tagEndings) rather than lose them, so clear those tags first`);
-      const cps = unicodes.map((u) => (typeof u === 'number' ? u : parseInt(String(u).replace(/^U\+/i, ''), 16)));
-      if (cps.some((u) => !Number.isInteger(u) || u < 0 || u > 0x10ffff)) ctx.fail(`unicodes must be code points such as "0041" or 65, got ${JSON.stringify(unicodes)}`);
+      if (tags.length) ctx.fail(`${glyph}'s confirmed stroke endings ${tags.map((e) => e.segment).join(', ')} are on these paths and would be lost; tag the endings again without them (tagEndings) first, and tag the part after`);
+      const cps = parseUnicodes(unicodes, ctx);
+      warnTaken(font, name, cps, ctx);
       font.glyphs[name] = { name, unicodes: cps, layers: newLayers };
       font.glyphs[glyph] = { ...host, layers: { ...host.layers, ...hostLayers } };
-      return { created: [name], placed: Object.fromEntries(Object.entries(hostLayers).map(([mid, l]) => [mid, l.components.at(-1).id])), moved: paths };
+      return { created: [name], placed: Object.fromEntries(Object.entries(hostLayers).map(([mid, l]) => [mid, l.components.at(-1).id])), ids: paths };
     },
   });
 }

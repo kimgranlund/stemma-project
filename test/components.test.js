@@ -340,8 +340,24 @@ test('convertPathsToComponent refuses a stale path, a taken name, a live treatme
   const n = font.glyphs.n;
   const trapped = { ...font, glyphs: { ...font.glyphs, n: { ...n, layers: { ...n.layers, 'm-bold': { ...n.layers['m-bold'], treatments: [{ id: 't1', type: 'inkTrap', target: { node: 'n19' }, params: {} }] } } } } };
   assert.throws(() => run({ glyph: 'n', paths: ['p1'], name: 'x' }, trapped), /t1 in Bold is a live treatment/);
+  const atJunction = { ...font, glyphs: { ...font.glyphs, n: { ...n, layers: { ...n.layers, 'm-light': { ...n.layers['m-light'], treatments: [{ id: 't2', type: 'inkTrap', target: { junction: 'nx3x4' }, params: {} }] } } } } };
+  assert.throws(() => run({ glyph: 'n', paths: ['p1'], name: 'x' }, atJunction), /t2 in Light is a live treatment/, 'a junction of two of its segments counts');
+  const profile = { ...font, glyphs: { ...font.glyphs, v: { ...font.glyphs.v, layers: { ...font.glyphs.v.layers, 'm-light': { ...font.glyphs.v.layers['m-light'], treatments: [{ id: 't3', type: 'cornerComponent', target: { node: 'n2' }, params: { source: 'n' } }] } } } } };
+  assert.throws(() => run({ glyph: 'n', paths: ['p1'], name: 'x' }, profile), /n is the profile of corner components in v/);
+  const r = registry.apply(font, { op: 'convertPathsToComponent', args: { glyph: 'n', paths: ['p1'], name: 'x', unicodes: ['006E'] } });
+  assert.ok(r.warnings.some((w) => w.code === 'unicodeTaken'), 'a code point another glyph has is warned about');
   const s = createSession({ font: createSampleFont() });
   const rev = s.font.rev, undo = s.state.undoStack.length;
   await assert.rejects(build(s, [{ op: 'convertPathsToComponent', args: { glyph: 'n', paths: ['p7'], name: 'x' } }]), /no path p7/);
   assert.equal(s.font.rev, rev); assert.equal(s.state.undoStack.length, undo, 'a refused conversion leaves history alone');
+});
+
+test('convertPathsToComponent as a proposal: accepting the host without the new part is refused (#56)', () => {
+  const s = createSession({ font: createSampleFont(), glyph: 'n' });
+  const draft = s.tools.edit([{ op: 'convertPathsToComponent', args: { glyph: 'n', paths: ['p1'], name: '_part.n' } }], { why: 'part', propose: true });
+  const before = snapshot(s);
+  assert.throws(() => s.tools.commit(draft.proposal, { glyphs: ['n'] }), (e) => e.code === 'component-broken');
+  assert.ok(s.state.proposals.has(draft.proposal));
+  assert.deepEqual(snapshot(s), before);
+  assert.deepEqual(s.tools.commit(draft.proposal).accepted.sort(), ['_part.n', 'n']);
 });
