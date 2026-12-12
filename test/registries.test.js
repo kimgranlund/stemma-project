@@ -37,24 +37,9 @@ test('a scheme named like a keyword imports under another name', () => {
   assert.match(text, /export const files = \[caseScheme, unit\];/);
 });
 
-test('commands come from runCommand\'s top-level case labels, in order, spelled as the model tool', () => {
-  const cli = [
-    "function other() { switch (x) { case 'nope': } }",
-    'export async function runCommand() {',
-    '  switch (cmd) {',
-    "    case 'status':",
-    "    case 'writeskill': case \"gap2\":",
-    '      switch (sub) {',
-    "        case 'nested':",
-    '      }',
-    "    case 'status':",
-    '  }',
-    '}',
-    "function later() { switch (y) {\n    case 'after':\n  } }",
-  ].join('\n');
-  const text = commandsModule(cli, ['writeSkill']);
+test('commands are the command table\'s keys, in order, spelled as the model tool', () => {
+  const text = commandsModule(['status', 'writeskill', 'gap2', 'status'], ['writeSkill']);
   assert.match(text, /\[\n  'status', 'writeSkill', 'gap2',\n\];/);
-  assert.doesNotMatch(text, /nope|nested|after/);
 });
 
 test('a treatment with no concept in the vocabulary is reported', () => {

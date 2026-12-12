@@ -5,8 +5,8 @@
 //   src/treatments/registry.generated.js  every file in src/treatments/ that exports a const named
 //                                          like the file (inkTrap.js exports inkTrap)
 //   src/vocab/schemes.generated.js        every scheme in src/vocab/schemes/, by file name
-//   src/tools/commands.generated.js       every command cli.js answers (its `case '…':` labels, in
-//                                          source order), spelled as the model tool of that name
+//   src/tools/commands.generated.js       every command cli.js answers (the keys of its COMMAND_TABLE,
+//                                          in order), spelled as the model tool of that name
 //
 // It also checks the treatments against the vocabulary (R4): each one built has a concept in
 // src/vocab/schemes/treatment.json with the same code.
@@ -67,29 +67,15 @@ export function schemesModule(names) {
 }
 
 /**
- * The CLI's commands: the labels of runCommand's top-level switch, in order, spelled as the model
- * tool when one matches. The scan stops at the end of runCommand (the first `}` at column 0) and
- * takes only cases at the indent of the first one, so a nested switch or a later function adds nothing.
+ * The CLI's commands: the keys of COMMAND_TABLE in src/agent/cli.js, in order, spelled as the model
+ * tool when one matches (the table is keyed by the lowercased word the CLI reads).
  */
-export function commandsModule(cliText, toolNames) {
-  const start = cliText.indexOf('export async function runCommand');
-  if (start < 0) throw new Error('build-registries: no runCommand in src/agent/cli.js');
-  const end = cliText.indexOf('\n}', start);
-  const body = cliText.slice(start, end < 0 ? undefined : end);
-  const indent = body.match(/^([ \t]*)case /m)?.[1];
-  if (indent == null) throw new Error('build-registries: runCommand has no case labels');
+export function commandsModule(commandNames, toolNames) {
   const spelled = new Map(toolNames.map((t) => [t.toLowerCase(), t]));
-  const names = [];
-  for (const line of body.split('\n')) {
-    if (!line.startsWith(`${indent}case `)) continue;
-    for (const m of line.matchAll(/case (['"])([^'"]+)\1\s*:/g)) {
-      const name = spelled.get(m[2]) ?? m[2];
-      if (!names.includes(name)) names.push(name);
-    }
-  }
+  const names = [...new Set(commandNames.map((n) => spelled.get(n) ?? n))];
   const lines = [];
   for (let i = 0; i < names.length; i += 12) lines.push(`  ${names.slice(i, i + 12).map((n) => `'${n}'`).join(', ')},`);
-  return [HEAD, '// The commands runCommand answers in src/agent/cli.js, read from its case labels.', '',
+  return [HEAD, '// The commands the CLI answers: the keys of COMMAND_TABLE in src/agent/cli.js.', '',
     'export const COMMANDS = [', ...lines, '];', ''].join('\n');
 }
 
@@ -107,10 +93,21 @@ function buildData() {
   ];
 }
 
-async function buildCommands() {
+// cli.js imports the very list it is read for, so a missing list gets an empty stub before the import
+// (or, with --check, is reported stale), and a list that does not load says how to get it back.
+async function buildCommands(check) {
+  const rel = 'src/tools/commands.generated.js';
+  if (!existsSync(join(root, rel))) {
+    if (check) return [[rel, '']];
+    writeFileSync(join(root, rel), `${HEAD}\nexport const COMMANDS = [];\n`);
+  }
   const { registry } = await import('../src/ops/index.js');
   const { createModelTools } = await import('../src/tools/modelTools.js');
-  return [['src/tools/commands.generated.js', commandsModule(readFileSync(join(root, 'src', 'agent', 'cli.js'), 'utf8'), createModelTools(registry).names())]];
+  let table;
+  try { ({ COMMAND_TABLE: table } = await import('../src/agent/cli.js')); } catch (err) {
+    throw new Error(`registries: src/agent/cli.js did not load, so its command table cannot be read (${err.message}). If ${rel} is broken, delete it and run node scripts/build-registries.mjs again.`);
+  }
+  return [[rel, commandsModule(Object.keys(table), createModelTools(registry).names())]];
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
@@ -128,7 +125,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   for (const n of missing) console.error(`registries: treatment ${n} has no concept with code "${n}" in src/vocab/schemes/treatment.json; add one (src/vocab/INSTRUCTIONS.md)`);
   if (missing.length) process.exit(1);
   settle(buildData());
-  if (!stale.length) settle(await buildCommands());
+  if (!stale.length) settle(await buildCommands(check));
   if (stale.length) {
     console.error(`registries: stale ${stale.join(', ')}; run node scripts/build-registries.mjs`);
     process.exit(1);
