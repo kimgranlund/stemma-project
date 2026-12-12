@@ -1775,6 +1775,45 @@
    ]
   },
   {
+   "id": "treat-tune-inspect",
+   "category": "treatment",
+   "request": "What depth is the ink trap on the n's shoulder at in each master? Don't change it.",
+   "glyph": "n",
+   "calls": [
+    "apply inkTrap @current / all >> corner[concave][sharp] --shape round",
+    {
+     "tool": "tune",
+     "input": {
+      "targets": [
+       "n19"
+      ]
+     }
+    }
+   ],
+   "expect": [
+    {
+     "result": "inspect",
+     "equals": true
+    },
+    {
+     "result": "placements.0.perMaster.Bold.depth",
+     "equals": 60.49
+    },
+    {
+     "treatment": "n/Bold",
+     "type": "inkTrap",
+     "count": 1,
+     "target": "n19",
+     "params": {
+      "shape": "round"
+     }
+    },
+    {
+     "undoDepth": 1
+    }
+   ]
+  },
+  {
    "id": "treat-tune-rejected-in-one-master",
    "category": "treatment",
    "request": "Open the n's ink trap to 200 units in Bold only.",
@@ -2873,6 +2912,55 @@
     {
      "result": "uses.2.transform.4",
      "equals": 560
+    }
+   ]
+  },
+  {
+   "id": "component-convert-paths",
+   "category": "component",
+   "request": "Make the o's counter its own component, called _counter.o, so I can edit it once.",
+   "calls": [
+    "edit [{\"op\":\"convertPathsToComponent\",\"args\":{\"glyph\":\"o\",\"paths\":[\"p14\"],\"name\":\"_counter.o\"}}] -- counter as a part"
+   ],
+   "expect": [
+    {
+     "pathCount": "o/Light",
+     "equals": 1
+    },
+    {
+     "pathCount": "o/Bold",
+     "equals": 1
+    },
+    {
+     "pathCount": "_counter.o/Bold",
+     "equals": 1
+    },
+    {
+     "point": "_counter.o/Bold/n15",
+     "x": 300,
+     "y": 95
+    },
+    {
+     "point": "_counter.o/Light/n24",
+     "x": 470,
+     "y": 250
+    },
+    {
+     "glyph": "_counter.o",
+     "unicodes": []
+    }
+   ]
+  },
+  {
+   "id": "component-convert-stale",
+   "category": "component",
+   "request": "Make the o's path p9 a component called _x.",
+   "calls": [
+    "edit [{\"op\":\"convertPathsToComponent\",\"args\":{\"glyph\":\"o\",\"paths\":[\"p9\"],\"name\":\"_x\"}}] -- part"
+   ],
+   "expect": [
+    {
+     "error": "o has no path p9 in Light"
     }
    ]
   },

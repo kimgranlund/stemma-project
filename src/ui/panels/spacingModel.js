@@ -58,7 +58,7 @@ export function spacingModel(font, occ, masterId, names = []) {
  */
 export function spacingSteps(font, glyph, masterIds, side, { value, delta = 0 }) {
   const { rounding } = settingsOf(font).font;
-  const snap = (v) => (rounding.enabled ? Math.round(v / rounding.grid) * rounding.grid : v);
+  const grid = rounding.enabled ? rounding.grid : 0;
   const out = [];
   for (const mid of masterIds) {
     const layer = font.glyphs[glyph]?.layers[mid];
@@ -66,7 +66,8 @@ export function spacingSteps(font, glyph, masterIds, side, { value, delta = 0 })
     const m = layerMetrics(layer, font);
     if (side !== 'width' && !m.bounds) continue;
     const now = side === 'left' ? m.left : side === 'right' ? m.right : m.width;
-    let next = snap(value ?? now + delta);
+    let next = value ?? now + delta;
+    if (grid) next = Math.round(next / grid) * grid;
     if (side === 'width') next = Math.max(0, next);
     if (!Number.isFinite(next) || Math.abs(next - now) < 1e-9) continue;
     out.push({ op: side === 'width' ? 'setWidth' : 'setSidebearings', args: side === 'width' ? { width: next } : { [side]: next }, master: mid, allMasters: false });

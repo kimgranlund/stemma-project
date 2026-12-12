@@ -5,6 +5,7 @@
 //   derivedTargets(font, targets)           -> [{ kind: 'derived', id: 'derived:<source id>', source, recipe, styleName, ... }]
 //   swapLayers(font, layers, swaps)          -> drawings exchanged between named glyphs
 //   shearLayers(layers, recipe)             -> layers decomposed, overlaps handled once, sheared
+//   variableItalicRecipe(font, masters, id) -> the recipe a variable italic slants every master by
 //
 // Recipes live in the font settings (settings/font.json) under derivedStyles,
 // keyed by the id of the target they derive from (a master id, or
@@ -104,6 +105,23 @@ export function swapLayers(font, layers, swaps, { skip = new Set(), styleName = 
   return out;
 }
 
+/**
+ * The italic's style name: "Italic" for Regular (or Roman, Upright), else "<style> Italic". A name
+ * that already says italic is kept. suffix replaces "Italic" (a variable italic named "Slanted").
+ */
+export function italicStyleName(uprightStyle, suffix = 'Italic') {
+  const upright = String(uprightStyle ?? 'Regular').trim();
+  if (new RegExp(`\\b${suffix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(upright) || /\bitalic\b/i.test(upright)) return upright;
+  return /^(regular|roman|upright)$/i.test(upright) ? suffix : `${upright} ${suffix}`;
+}
+
+/** What a recipe's style name adds to its upright's ("Light Slanted" over "Light" adds "Slanted"). */
+export function italicSuffix(uprightStyle, styleName) {
+  const upright = String(uprightStyle ?? 'Regular').trim();
+  const name = String(styleName).trim();
+  return name.toLowerCase().startsWith(`${upright.toLowerCase()} `) ? name.slice(upright.length + 1).trim() : name;
+}
+
 /** A recipe as stored. angle is the slant in degrees, positive leaning right (Glyphs' "Italic Angle"). */
 export function normalizeDerived(input, target) {
   const angle = Number(input.angle);
@@ -114,8 +132,7 @@ export function normalizeDerived(input, target) {
   const name = input.styleName == null ? null : String(input.styleName).trim();
   // A style name is one CLI value: no double quotes, nothing that reads as an option.
   if (name != null && (!name || name.includes('"') || name.startsWith('--'))) throw new Error(`derive ${target.styleName}: the style name ${JSON.stringify(input.styleName)} is empty, holds a double quote or starts with --; give one such as "${target.styleName} Italic"`);
-  const upright = String(target.styleName ?? 'Regular').trim();
-  const defaultStyle = /^(regular|roman|upright)$/i.test(upright) ? 'Italic' : `${upright} Italic`;
+  const defaultStyle = italicStyleName(target.styleName);
   const styleMapStyleName = input.styleMapStyleName ?? null;
   if (styleMapStyleName != null && !['italic', 'bold italic'].includes(styleMapStyleName)) throw new Error(`derive ${target.styleName}: the style map style of an italic is italic or bold italic, not ${styleMapStyleName}`);
   return {
@@ -150,16 +167,45 @@ export function derivedTargets(font, targets) {
     let recipe;
     try { recipe = normalizeDerived(raw, source); } catch (err) { problems.push(err.message); continue; }
     if (!recipe.enabled) continue;
-    const up = uprightStyleMap(source);
-    out.push({
-      ...source, kind: 'derived', id: `derived:${source.id}`, source, recipe,
-      styleName: recipe.styleName,
-      styleMapFamilyName: up.family,
-      styleMapStyleName: recipe.styleMapStyleName ?? (up.style.startsWith('bold') ? 'bold italic' : 'italic'),
-      postscriptFontName: recipe.postscriptFontName,
-    });
+    out.push(derivedTarget(source, recipe));
   }
   return { targets: out, problems };
+}
+
+/** One upright's derived italic target: the same style-map family, italic (or bold italic) as its style. */
+export function derivedTarget(source, recipe, { styleName = recipe.styleName } = {}) {
+  const up = uprightStyleMap(source);
+  return {
+    ...source, kind: 'derived', id: `derived:${source.id}`, source, recipe,
+    styleName,
+    styleMapFamilyName: up.family,
+    styleMapStyleName: recipe.styleMapStyleName ?? (up.style.startsWith('bold') ? 'bold italic' : 'italic'),
+    postscriptFontName: recipe.postscriptFontName,
+  };
+}
+
+/**
+ * The variable italic (issue #85): the default master's enabled recipe, applied to every master,
+ * or null when the default master has none. Recipes on other masters that differ in angle or
+ * swaps are named in notes, since one variable font takes one slant.
+ * @returns {{ recipe: any, notes: string[] } | null}
+ */
+export function variableItalicRecipe(font, masterTargets, defaultId) {
+  const def = masterTargets.find((t) => t.id === defaultId);
+  const raw = font.settings?.font?.derivedStyles?.[defaultId];
+  if (!def || !raw) return null;
+  const recipe = normalizeDerived(raw, def);
+  if (!recipe.enabled) return null;
+  const notes = [];
+  const key = (r) => JSON.stringify([r.angle, r.swaps ?? []]);
+  for (const t of masterTargets) {
+    const other = font.settings.font.derivedStyles[t.id];
+    if (t.id === defaultId || !other) continue;
+    let r;
+    try { r = normalizeDerived(other, t); } catch { continue; } // the static export reports a bad recipe
+    if (key(r) !== key(recipe)) notes.push(`${t.styleName}'s italic recipe differs from ${def.styleName}'s; the variable italic slants every master as ${def.styleName}'s says (${recipe.angle}°${recipe.swaps ? `, swaps ${recipe.swaps.map((p) => p.join('=')).join(', ')}` : ''}).`);
+  }
+  return { recipe, notes };
 }
 
 const shearPoint = (t) => (p) => ({ ...p, x: p.x + p.y * t });

@@ -275,3 +275,89 @@ test('uses: a chain of exactly 16 is complete, 17 is truncated, and a missing la
   assert.equal(missing.complete, false);
   assert.equal(missing.diagnostics.filter((d) => d.kind === 'missingLayer').length, 2);
 });
+
+// ---------------------------------------------------------------- #79: convert paths to a component
+import { registry } from '../src/ops/index.js';
+
+/** A layer's ink as point lists, components flattened, in a stable order. */
+const ink = (font, glyph, mid) => {
+  const layer = font.glyphs[glyph].layers[mid];
+  return [...layer.paths, ...componentPaths(layer, font)].map((p) => p.points.map((q) => `${q.kind}:${q.x},${q.y}`).join(' ')).sort();
+};
+
+test('convertPathsToComponent moves paths into a new glyph in every master and leaves the host\'s ink, width and unicodes as they were', async () => {
+  const s = createSession({ font: createSampleFont() });
+  await build(s, [{ op: 'addPath', args: { points: [[200, 600], [300, 600], [300, 700], [200, 700]] } }], 'a second path');
+  s.canvas.setGlyph('n');
+  const added = s.font.glyphs.n.layers['m-light'].paths[1].id;
+  const before = Object.fromEntries(s.font.masters.map((m) => [m.id, ink(s.font, 'n', m.id)]));
+  const { width } = s.font.glyphs.n.layers['m-bold'];
+  const unicodes = s.font.glyphs.n.unicodes;
+  const undo = s.state.undoStack.length;
+  await build(s, [{ op: 'convertPathsToComponent', args: { glyph: 'n', paths: ['p1'], name: '_part.n.stem' } }], 'extract');
+  for (const m of s.font.masters) {
+    assert.deepEqual(ink(s.font, 'n', m.id), before[m.id], `the ink in ${m.name} is unchanged`);
+    const host = s.font.glyphs.n.layers[m.id];
+    assert.deepEqual(host.paths.map((p) => p.id), [added], 'only the chosen path moved');
+    assert.deepEqual(host.components.map((c) => [c.base, c.transform]), [['_part.n.stem', [1, 0, 0, 1, 0, 0]]]);
+    assert.deepEqual(s.font.glyphs['_part.n.stem'].layers[m.id].paths.map((p) => p.id), ['p1'], 'ids are kept');
+  }
+  assert.equal(s.font.glyphs.n.layers['m-bold'].width, width);
+  assert.deepEqual(s.font.glyphs.n.unicodes, unicodes);
+  assert.deepEqual(s.font.glyphs['_part.n.stem'].unicodes, [], 'the new glyph has no unicode by default');
+  assert.equal(s.font.glyphs.n.layers['m-light'].components[0].id, s.font.glyphs.n.layers['m-bold'].components[0].id, 'one placement id in every master');
+  assert.equal(s.state.undoStack.length, undo + 1, 'one undo step');
+  // Editing the source moves the host's ink; undo takes the whole conversion back.
+  await runCommand(s, 'undo');
+  assert.equal(s.font.glyphs['_part.n.stem'], undefined);
+  for (const m of s.font.masters) assert.deepEqual(ink(s.font, 'n', m.id), before[m.id]);
+});
+
+test('convertPathsToComponent: placed again mirrored, the part maps (30, 700) to (30, 0); the links survive save and reopen', async () => {
+  const s = createSession({ font: createSampleFont() });
+  await build(s, [{ op: 'convertPathsToComponent', args: { glyph: 'n', paths: ['p1'], name: '_part.n' } }], 'extract');
+  await build(s, [{ op: 'addComponent', glyph: 'v', args: { base: '_part.n', transform: [1, 0, 0, -1, 0, 700] } }], 'mirror');
+  const v = s.font.glyphs.v.layers['m-light'];
+  const c = v.components.at(-1);
+  const [a, b, cc, d, e, f] = c.transform;
+  assert.deepEqual([a * 30 + cc * 700 + e, b * 30 + d * 700 + f], [30, 0]);
+  const fs = createMemoryFS();
+  await saveProject(fs, s.font);
+  const { font } = await loadProject(fs);
+  assert.deepEqual(font.glyphs.n.layers['m-bold'].components.map((x) => x.base), ['_part.n']);
+  assert.deepEqual(font.glyphs.v.layers['m-light'].components.at(-1).transform, [1, 0, 0, -1, 0, 700]);
+  assert.deepEqual(ink(font, 'n', 'm-bold'), ink(s.font, 'n', 'm-bold'));
+});
+
+test('convertPathsToComponent refuses a stale path, a taken name, a live treatment or a confirmed ending, and changes nothing', async () => {
+  const font = createSampleFont();
+  const run = (args, f = font) => registry.apply(f, { op: 'convertPathsToComponent', args });
+  assert.throws(() => run({ glyph: 'n', paths: ['p9'], name: 'x' }), /n has no path p9 in Light/);
+  assert.throws(() => run({ glyph: 'n', paths: ['p1'], name: 'o' }), /o already exists/);
+  assert.throws(() => run({ glyph: 'n', paths: ['p1', 'p1'], name: 'x' }), /named twice/);
+  const tagged = registry.apply(font, { op: 'tagEndings', args: { glyph: 'n', endings: [{ segment: 's3' }] } }).font;
+  assert.throws(() => run({ glyph: 'n', paths: ['p1'], name: 'x' }, tagged), /confirmed stroke endings s3/);
+  const n = font.glyphs.n;
+  const trapped = { ...font, glyphs: { ...font.glyphs, n: { ...n, layers: { ...n.layers, 'm-bold': { ...n.layers['m-bold'], treatments: [{ id: 't1', type: 'inkTrap', target: { node: 'n19' }, params: {} }] } } } } };
+  assert.throws(() => run({ glyph: 'n', paths: ['p1'], name: 'x' }, trapped), /t1 in Bold is a live treatment/);
+  const atJunction = { ...font, glyphs: { ...font.glyphs, n: { ...n, layers: { ...n.layers, 'm-light': { ...n.layers['m-light'], treatments: [{ id: 't2', type: 'inkTrap', target: { junction: 'nx3x4' }, params: {} }] } } } } };
+  assert.throws(() => run({ glyph: 'n', paths: ['p1'], name: 'x' }, atJunction), /t2 in Light is a live treatment/, 'a junction of two of its segments counts');
+  const profile = { ...font, glyphs: { ...font.glyphs, v: { ...font.glyphs.v, layers: { ...font.glyphs.v.layers, 'm-light': { ...font.glyphs.v.layers['m-light'], treatments: [{ id: 't3', type: 'cornerComponent', target: { node: 'n2' }, params: { source: 'n' } }] } } } } };
+  assert.throws(() => run({ glyph: 'n', paths: ['p1'], name: 'x' }, profile), /n is the profile of corner components in v/);
+  const r = registry.apply(font, { op: 'convertPathsToComponent', args: { glyph: 'n', paths: ['p1'], name: 'x', unicodes: ['006E'] } });
+  assert.ok(r.warnings.some((w) => w.code === 'unicodeTaken'), 'a code point another glyph has is warned about');
+  const s = createSession({ font: createSampleFont() });
+  const rev = s.font.rev, undo = s.state.undoStack.length;
+  await assert.rejects(build(s, [{ op: 'convertPathsToComponent', args: { glyph: 'n', paths: ['p7'], name: 'x' } }]), /no path p7/);
+  assert.equal(s.font.rev, rev); assert.equal(s.state.undoStack.length, undo, 'a refused conversion leaves history alone');
+});
+
+test('convertPathsToComponent as a proposal: accepting the host without the new part is refused (#56)', () => {
+  const s = createSession({ font: createSampleFont(), glyph: 'n' });
+  const draft = s.tools.edit([{ op: 'convertPathsToComponent', args: { glyph: 'n', paths: ['p1'], name: '_part.n' } }], { why: 'part', propose: true });
+  const before = snapshot(s);
+  assert.throws(() => s.tools.commit(draft.proposal, { glyphs: ['n'] }), (e) => e.code === 'component-broken');
+  assert.ok(s.state.proposals.has(draft.proposal));
+  assert.deepEqual(snapshot(s), before);
+  assert.deepEqual(s.tools.commit(draft.proposal).accepted.sort(), ['_part.n', 'n']);
+});

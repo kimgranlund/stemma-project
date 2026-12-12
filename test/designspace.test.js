@@ -168,3 +168,15 @@ test('interpolate: the worker pool gives the same answer as the main thread', as
   assert.deepEqual({ ...inPool, ranIn: null }, { ...inline, ranIn: null });
   pool.terminate();
 });
+
+test('interpolate: instances are looked up by id, so shared names still draw at their own places', async () => {
+  const font = scrubFont();
+  font.designspace.extra = ['<instances><instance stylename="Bold"><location><dimension name="Weight" uservalue="400"/></location></instance><instance stylename="Twin"><location><dimension name="Weight" uservalue="500"/></location></instance><instance stylename="Twin"><location><dimension name="Weight" uservalue="600"/></location></instance></instances>'];
+  const s = createSession({ font, glyph: 'n' });
+  const r = await s.tools.interpolate('n', { at: 'instances' });
+  assert.deepEqual(r.places.map((p) => [p.place, p.location.wght]), [['Bold', 400], ['Twin', 500], ['Twin', 600]]);
+  const all = await s.tools.interpolate('n');
+  assert.deepEqual(all.places.map((p) => [p.place, p.location.wght]), [['Light', 300], ['Bold', 700], ['Bold', 400], ['Twin', 500], ['Twin', 600]]);
+  // A name still works where it is unique; a master's name wins over an instance with the same name.
+  assert.equal(resolveLocation(font, 'Bold').kind, 'master');
+});

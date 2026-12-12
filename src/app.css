@@ -475,3 +475,14 @@ body:has(.layout.narrow) .project-name, body:has(.layout.narrow) .cmdk-open-labe
 .bounds-control select { font-size: 12px; }
 #selection .bounds-points { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 3 3; }
 #selection .bounds-ink { stroke: var(--accent); stroke-width: 1; opacity: 0.7; }
+/* The Cuts pane (src/ui/panels/treatments.js). */
+.cut-row.picked { font-weight: 600; }
+.cut-row.failed .link-btn { color: var(--warn); }
+.cut-params { border-collapse: collapse; width: 100%; }
+.cut-params th { text-align: left; font-weight: 500; padding: 2px 6px 2px 0; }
+.cut-params td { padding: 2px 4px 2px 0; }
+.cut-params td.muted { white-space: nowrap; }
+.cut-params input, .cut-params select { width: 100%; min-width: 4.5em; font: inherit; }
+.cuts-pane .warn, .proposal.warn { color: var(--warn); }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.cut-params select { min-width: 6.5em; }
