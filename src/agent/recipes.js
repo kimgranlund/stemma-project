@@ -13,7 +13,7 @@ import { anchorMap } from '../core/bindings.js';
 import { codePointForName } from '../core/unicode.js';
 
 /** The statuses, in the order a recipe is judged; the first that applies is its status. */
-const RECIPE_STATUS = ['invalid', 'cycle', 'missing', 'empty', 'dotless', 'missingAnchor', 'ambiguous', 'custom', 'ready'];
+const RECIPE_STATUS = ['invalid', 'cycle', 'missing', 'empty', 'dotless', 'missingAnchor', 'ambiguous', 'custom', 'duplicate', 'ready'];
 
 const DOTLESS = { i: 'idotless', j: 'jdotless' };
 
@@ -103,5 +103,15 @@ function planRecipe(font, line, { replace = false } = {}) {
 }
 
 export function planRecipes(font, lines, opts) {
-  return (Array.isArray(lines) ? lines : [lines]).map((l) => planRecipe(font, l, opts));
+  const plans = (Array.isArray(lines) ? lines : [lines]).map((l) => planRecipe(font, l, opts));
+  // Two lines that build the same glyph can't both be built: neither is ready.
+  const count = new Map();
+  for (const p of plans) if (p.target) count.set(p.target, (count.get(p.target) ?? 0) + 1);
+  for (const p of plans) {
+    if (p.status !== 'ready' || count.get(p.target) < 2) continue;
+    p.status = 'duplicate';
+    p.problems = [{ status: 'duplicate', detail: `${p.target} is built by more than one line; keep one` }];
+    delete p.steps;
+  }
+  return plans;
 }

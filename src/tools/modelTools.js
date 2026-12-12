@@ -395,7 +395,7 @@ function specs(registry) {
     {
       name: 'recipes',
       effect: 'edits',
-      description: 'Plan or build accented letters from components, with recipes spelled base+mark+mark=target (U+dieresiscomb+acutecomb=Udieresisacute; mark@bottom names the anchor). Each recipe comes back ready or blocked, per master: cycle, missing (glyph), empty (draws nothing), dotless (i or j under a top mark needs idotless), missingAnchor, ambiguous (two anchors of one name), custom (the target has its own drawing; replace rebuilds it). With build: true the ready ones are built as one edit: the base takes its width live and each mark follows the anchor it attaches by, so moving an anchor later moves the marks stacked on it. Blocked recipes are never built. Plan first and show the designer what is blocked.',
+      description: 'Plan or build accented letters from components, with recipes spelled base+mark+mark=target (U+dieresiscomb+acutecomb=Udieresisacute; mark@bottom names the anchor). Each recipe comes back ready or blocked, per master: cycle, missing (glyph), empty (draws nothing), dotless (i or j under a top mark needs idotless), missingAnchor, ambiguous (two anchors of one name), custom (the target has its own drawing; replace rebuilds it), duplicate (two recipes build the same glyph). With build: true the ready ones are built as one edit: the base takes its width live and each mark follows the anchor it attaches by, so moving an anchor later moves the marks stacked on it. Blocked recipes are never built. Plan first and show the designer what is blocked.',
       input_schema: {
         type: 'object',
         properties: {

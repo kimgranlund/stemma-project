@@ -1,0 +1,157 @@
+#!/usr/bin/env node
+// Drawing tools smoke test (docs/design/bezier-editor-spec.md, Decisions of
+// 12 December 2026). Needs Playwright with Chromium (not a dependency of this
+// repo). Start the server first: npm start
+//   node scripts/drawing-smoke.cjs [url] [--shots DIR]
+// Drives real pointer and key events, zoomed and panned: the Pen draws a closed
+// path in every master as one undo step, Escape drops a draft with no history,
+// the Pen continues an open path from its end; the Measure tool reads the slice
+// at the pointer; Cmd-C and Cmd-V paste a whole path into another glyph in every
+// master; Cmd-Shift-O proposes a union of the selected paths only; the tension
+// slider previews, commits once and Escape restores; an anchor drags and
+// nudges with moveAnchor. No page errors.
+
+const { chromium } = require('playwright');
+const path = require('node:path');
+
+const args = process.argv.slice(2);
+const url = args.find((a) => !a.startsWith('--') && !args[args.indexOf(a) - 1]?.startsWith('--shots')) ?? 'http://localhost:5173/';
+const shots = args.includes('--shots') ? args[args.indexOf('--shots') + 1] : null;
+const fail = (msg) => { console.error('FAIL', msg); process.exitCode = 1; };
+const ok = (msg) => console.log('ok', msg);
+const check = (cond, msg) => (cond ? ok(msg) : fail(msg));
+
+(async () => {
+  const browser = await chromium.launch();
+  const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto(url);
+  await page.waitForFunction(() => window.stemma?.session);
+  await page.waitForTimeout(300);
+  const mod = process.platform === 'darwin' ? 'Meta' : 'Control';
+  const counts = (g) => page.evaluate((g) => { const s = window.stemma.session; return s.font.masters.map((m) => s.font.glyphs[g].layers[m.id].paths.length); }, g);
+  const undoDepth = () => page.evaluate(() => window.stemma.session.tools.history().undo.length);
+  // Zoom and pan away from the fit, so the tools must convert coordinates.
+  await page.evaluate(() => { const v = window.stemma.view; v.zoomAt(1.4, 300, 300); v.pan(-40, 25); window.stemma.requestRender(); });
+  const screen = (x, y) => page.evaluate(([x, y]) => {
+    const r = document.getElementById('stage').getBoundingClientRect();
+    const p = window.stemma.view.toScreen(x, y);
+    return { x: p.x + r.left, y: p.y + r.top };
+  }, [x, y]);
+  const click = async (x, y) => { const p = await screen(x, y); await page.mouse.click(p.x, p.y); };
+
+  // ---- Pen: a closed square above the n, in every master, one undo step
+  const before = await counts('n');
+  const depth0 = await undoDepth();
+  await page.keyboard.press('p');
+  check(await page.evaluate(() => document.querySelector('#tool-palette [data-tool="pen"]').getAttribute('aria-pressed') === 'true'), 'P picks the Pen');
+  for (const [x, y] of [[100, 600], [300, 600], [300, 700], [100, 700]]) await click(x, y);
+  const p = await screen(150, 650);
+  await page.mouse.move(p.x, p.y);
+  if (shots) await page.screenshot({ path: path.join(shots, 'pen-draft.png') });
+  await click(100, 600);
+  const after = await counts('n');
+  check(after.every((n, i) => n === before[i] + 1), `the Pen added one closed path in every master (${before} -> ${after})`);
+  check(await undoDepth() === depth0 + 1, 'one finished path is one undo step');
+  const drawn = await page.evaluate(() => { const L = window.stemma.session.layer; const q = L.paths.at(-1); return { closed: q.closed, nodes: q.points.map((r) => [Math.round(r.x), Math.round(r.y)]) }; });
+  check(drawn.closed && JSON.stringify(drawn.nodes) === '[[100,600],[300,600],[300,700],[100,700]]', `the path lands on the clicked points under zoom and pan (${JSON.stringify(drawn.nodes)})`);
+
+  // ---- Escape drops a draft with no history
+  await click(500, 600); await click(600, 600);
+  await page.keyboard.press('Escape');
+  check(await undoDepth() === depth0 + 1 && JSON.stringify(await counts('n')) === JSON.stringify(after), 'Escape drops the draft with no history');
+
+  // ---- Pen continues an open path from its end
+  await click(500, 600); await click(600, 600);
+  await page.keyboard.press('Enter');
+  const open = await page.evaluate(() => { const q = window.stemma.session.layer.paths.at(-1); return { closed: q.closed, n: q.points.length, id: q.id }; });
+  check(!open.closed && open.n === 2, 'Enter ends a path open');
+  await click(600, 600);
+  await click(600, 700);
+  await page.keyboard.press('Enter');
+  const cont = await page.evaluate((id) => { const q = window.stemma.session.layer.paths.find((r) => r.id === id); return q && { closed: q.closed, n: q.points.length }; }, open.id);
+  check(cont && cont.n === 3 && !cont.closed, 'clicking an open end continues that path');
+  if (shots) await page.screenshot({ path: path.join(shots, 'pen-drawn.png') });
+
+  // ---- Space-drag pans with the Pen in hand and places no node
+  const panPaths = await counts('n');
+  const tx0 = await page.evaluate(() => window.stemma.view.tx);
+  const a = await screen(700, 300);
+  await page.keyboard.down(' ');
+  await page.mouse.move(a.x, a.y); await page.mouse.down(); await page.mouse.move(a.x + 40, a.y + 10); await page.mouse.up();
+  await page.keyboard.up(' ');
+  await page.keyboard.press('Enter');
+  check(await page.evaluate(() => window.stemma.view.tx) !== tx0 && JSON.stringify(await counts('n')) === JSON.stringify(panPaths) && !(await page.evaluate(() => document.querySelector('#selection .pen-draft'))), 'Space-drag pans with the Pen and starts no draft');
+
+  // ---- Measure: a slice at the pointer
+  await page.keyboard.press('l');
+  const m = await screen(250, 250);
+  await page.mouse.move(m.x, m.y);
+  await page.waitForTimeout(100);
+  const status = await page.textContent('#status');
+  check(/Horizontal slice at y 250: ink/.test(status), `Measure reads the slice at the pointer (${status.split('   ')[0]})`);
+  check(await page.evaluate(() => document.querySelectorAll('#selection .probe-run').length > 0), 'the slice is drawn');
+  if (shots) await page.screenshot({ path: path.join(shots, 'measure.png') });
+
+  // ---- Copy a whole path from n, paste into o in every master
+  await page.keyboard.press('v');
+  await page.evaluate(() => { const s = window.stemma.session; s.canvas.setSelection(s.layer.paths[0].points.map((q) => q.id)); });
+  await page.keyboard.press(`${mod}+c`);
+  await page.evaluate(() => window.stemma.session.canvas.setGlyph('o'));
+  await page.waitForTimeout(100);
+  const o0 = await counts('o');
+  await page.keyboard.press(`${mod}+v`);
+  const o1 = await counts('o');
+  check(o1.every((n, i) => n === o0[i] + 1), `Cmd-V pasted the path into o in every master (${o0} -> ${o1})`);
+
+  // ---- Union of the selection: the pasted path and o's outer contour, proposed
+  const props0 = await page.evaluate(() => window.stemma.session.state.proposals.size);
+  await page.evaluate(() => { const s = window.stemma.session; s.canvas.setSelection([...s.layer.paths[0].points, ...s.layer.paths.at(-1).points].map((q) => q.id)); });
+  await page.keyboard.press(`${mod}+Shift+o`);
+  const props1 = await page.evaluate(() => window.stemma.session.state.proposals.size);
+  check(props1 === props0 + 1, 'Cmd-Shift-O proposes a union of the selected paths');
+  const partial = await page.evaluate(() => { const s = window.stemma.session; s.canvas.setSelection([s.layer.paths[0].points[0].id]); return s.state.proposals.size; });
+  await page.keyboard.press(`${mod}+Shift+o`);
+  check(await page.evaluate(() => window.stemma.session.state.proposals.size) === partial && /partly selected|two or more/.test(await page.textContent('#status')), 'a partial selection is refused, never widened');
+
+  // ---- Tension slider on one handle of o
+  const h = await page.evaluate(() => { const s = window.stemma.session; const q = s.layer.paths[0].points.find((r) => r.kind === 'handle'); s.canvas.setSelection([q.id]); return q.id; });
+  await page.waitForTimeout(100);
+  check(await page.isVisible('#tension-control input'), `one handle (${h}) shows the tension slider`);
+  const d1 = await undoDepth();
+  const snap = await page.evaluate(() => JSON.stringify(window.stemma.session.layer.paths[0]));
+  await page.evaluate(() => { const i = document.querySelector('#tension-control input'); i.value = '0.8'; i.dispatchEvent(new Event('input')); });
+  check(await undoDepth() === d1 && await page.evaluate(() => !!window.stemma.session.state.preview), 'moving the slider previews with nothing in history');
+  await page.focus('#tension-control input');
+  await page.keyboard.press('Escape');
+  check(await page.evaluate((snap) => JSON.stringify(window.stemma.session.layer.paths[0]) === snap && !window.stemma.session.state.preview, snap), 'Escape puts the curve back');
+  await page.evaluate(() => { const i = document.querySelector('#tension-control input'); i.value = '0.8'; i.dispatchEvent(new Event('input')); i.dispatchEvent(new Event('change')); });
+  check(await undoDepth() === d1 + 1, 'releasing the slider commits one undo step');
+  if (shots) await page.screenshot({ path: path.join(shots, 'tension.png') });
+
+  // A real drag released on its starting value leaves no preview, and the canvas keys work again.
+  const box = await page.locator('#tension-control input').boundingBox();
+  const d2 = await undoDepth();
+  const cy = box.y + box.height / 2, cx = box.x + box.width / 2;
+  await page.mouse.move(cx, cy); await page.mouse.down(); await page.mouse.move(cx + 30, cy); await page.mouse.move(cx, cy); await page.mouse.up();
+  check(await page.evaluate(() => !window.stemma.session.state.preview), 'a drag released on its start value leaves no preview');
+  await page.keyboard.press('p');
+  check(await page.evaluate(() => document.querySelector('#tool-palette [data-tool="pen"]').getAttribute('aria-pressed') === 'true'), 'canvas keys work after using the slider');
+  await page.keyboard.press('v');
+  void d2;
+
+  // ---- Drag an anchor with the pointer: one moveAnchor step in this master
+  await page.evaluate(() => { const s = window.stemma.session; s.canvas.setGlyph('n'); s.tools.edit([{ op: 'addAnchor', args: { name: 'top', x: 250, y: 760 } }], { why: 'anchor' }); s.canvas.setSelection([]); });
+  await page.waitForTimeout(100);
+  const d3 = await undoDepth();
+  const from = await screen(250, 760), to = await screen(270, 760);
+  await page.mouse.move(from.x, from.y); await page.mouse.down(); await page.mouse.move((from.x + to.x) / 2, from.y); await page.mouse.move(to.x, to.y); await page.mouse.up();
+  const anc = await page.evaluate(() => { const s = window.stemma.session; const a = s.layer.anchors.find((x) => x.name === 'top'); return { x: Math.round(a.x), sel: s.state.selection.has(a.id) }; });
+  check(anc.x === 270 && anc.sel && await undoDepth() === d3 + 1, `dragging an anchor moves it as one undo step and keeps it selected (x ${anc.x})`);
+  await page.keyboard.press('ArrowRight');
+  check(await page.evaluate(() => Math.round(window.stemma.session.layer.anchors.find((x) => x.name === 'top').x)) === 271, 'an arrow nudges the selected anchor');
+
+  check(!errors.length, `no page errors${errors.length ? `: ${errors.join(' | ')}` : ''}`);
+  await browser.close();
+})();

@@ -345,6 +345,15 @@ svg.proof { display: block; margin: 10px 16px 24px; overflow: visible; }
 .proof-glyph:hover { fill: var(--accent-text); }
 .proof-missing { fill: none; stroke: var(--muted); stroke-dasharray: 3 3; }
 .proof-master { fill: var(--muted); font-size: 12px; }
+.proof-gap { fill: transparent; cursor: col-resize; }
+.proof-gap:hover { fill: var(--accent-text); fill-opacity: 0.2; }
+.proof-gap:focus-visible { fill: var(--accent-text); fill-opacity: 0.2; stroke: var(--accent-text); stroke-width: 2; outline: none; }
+.proof-gap-caret { stroke: var(--accent-text); stroke-width: 2; pointer-events: none; }
+.proof-gap-caret.other { stroke-dasharray: 3 3; }
+.proof-gap-readout { margin: 6px 16px 0; }
+.kern-candidates { border-collapse: collapse; width: 100%; }
+.kern-candidates th, .kern-candidates td { padding: 2px 6px; text-align: left; }
+.kern-candidates tr.win { background: var(--panel); font-weight: 600; }
 .scene-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; padding: 14px; }
 .grid-cell { display: grid; grid-template-rows: 1fr auto auto; justify-items: center; gap: 1px; padding: 6px 4px 4px; border-radius: 8px; background: var(--panel); }
 .grid-cell svg { width: 100%; height: 84px; color: var(--ink); }
@@ -406,3 +415,21 @@ svg.proof { display: block; margin: 10px 16px 24px; overflow: visible; }
 body:has(.layout.narrow) .agent-toggle { display: inline-flex; gap: 4px; align-items: center; }
 body:has(.layout.narrow) .project-name, body:has(.layout.narrow) .cmdk-open-label { display: none; }
 @media (max-width: 860px) { .scenes button { padding: 3px 6px; font-size: 12px; } .bar { gap: 6px; } }
+
+/* Tool overlays (src/canvas/overlay.js), in the screen layer. */
+#selection .pen-draft { fill: none; stroke: var(--accent); stroke-width: 1.5; }
+#selection .pen-handle-line { stroke: var(--accent); stroke-width: 1; opacity: 0.6; }
+#selection .pen-handle { fill: var(--panel); stroke: var(--accent); stroke-width: 1; }
+#selection .pen-node { fill: var(--accent); }
+#selection .pen-close { fill: none; stroke: var(--accent); stroke-width: 1.5; stroke-dasharray: 2 2; }
+#selection .probe-line { stroke: var(--warn); stroke-width: 1; stroke-dasharray: 4 3; opacity: 0.7; }
+#selection .probe-run { stroke: var(--warn); stroke-width: 2.5; }
+#selection .probe-end { fill: var(--warn); }
+#selection .probe-label { fill: var(--warn); font-size: 11px; font-variant-numeric: tabular-nums; paint-order: stroke; stroke: var(--bg); stroke-width: 3px; }
+#selection .probe-label.gap { fill: var(--muted); }
+.canvas-wrap[data-tool="pen"] #input, .canvas-wrap[data-tool="measure"] #input { cursor: crosshair; }
+.tension-control { position: absolute; top: 12px; right: 12px; display: flex; gap: 8px; align-items: center; padding: 4px 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.12); font-size: 12px; color: var(--muted); }
+.tension-control[hidden] { display: none; }
+.tension-control label { display: flex; gap: 6px; align-items: center; }
+.tension-control input[hidden] { display: none; }
+.tension-control output { min-width: 7ch; font-variant-numeric: tabular-nums; color: var(--ink); }
