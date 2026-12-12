@@ -18,6 +18,8 @@
 // was opened). A decided card whose undo step was undone reads undone, and
 // decided again after a redo.
 
+import { fieldLines } from '../core/projectFields.js';
+
 export function createDecisionTracker(session) {
   const cards = new Map();
   const claimed = new Set(); // undo entries already bound to a card
@@ -38,7 +40,7 @@ export function createDecisionTracker(session) {
 
   function describe(id) {
     const p = s().proposals.get(id);
-    if (p) return { kind: 'edit', why: p.why, glyphs: Object.keys(p.after), steps: p.steps.length, confirm: !!p.personOnly, warnings: p.warnings.map((w) => `${w.code}: ${w.message}`) };
+    if (p) return { kind: 'edit', why: p.why, glyphs: Object.keys(p.after), fields: fieldLines(session.font, p.fields), steps: p.steps.length, confirm: !!p.personOnly, warnings: p.warnings.map((w) => `${w.code}: ${w.message}`) };
     const x = s().exports.get(id);
     if (x.kind === 'skill') return { kind: 'skill', why: x.why, action: x.action, name: x.name, glyphs: [], skill: x, warnings: x.notes ?? [] };
     return { kind: 'export', why: x.why, format: x.format, glyphs: [], summary: x.summary, warnings: x.summary?.notes ?? [] };
@@ -73,8 +75,10 @@ export function createDecisionTracker(session) {
       else {
         c.accepted = e.accepted ?? [];
         c.left = c.glyphs.filter((g) => !c.accepted.includes(g));
-        c.status = !c.accepted.length ? 'stale' : c.left.length ? 'partial' : 'decided';
-        if (c.accepted.length) bindEntry(c);
+        // A change to project fields alone (a family name) accepts no glyph and is still decided.
+        const applied = c.accepted.length || e.fields?.length;
+        c.status = !applied ? 'stale' : c.left.length ? 'partial' : 'decided';
+        if (applied) bindEntry(c);
       }
       c.size = 'link';
     }

@@ -250,6 +250,10 @@ export function assertOne(a, ctx) {
     }
     return null;
   }
+  if ('family' in a) {
+    // { family: 'Stemma Sans' }: the font's family name (a project field, issue #60)
+    return font.familyName === a.family ? null : `family name is ${JSON.stringify(font.familyName)}, expected ${JSON.stringify(a.family)}`;
+  }
   if ('master' in a) {
     // { master: 'Medium', exists, location: { wght: 500 }, metrics: { xHeight: 520 }, isDefault }: a master's record, by name
     const m = font.masters.find((x) => x.name === a.master);

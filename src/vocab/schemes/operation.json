@@ -1521,6 +1521,59 @@
       "altLabel": [
         "remove instance"
       ]
+    },
+    {
+      "id": "operation:set-family-name", "code": "setFamilyName",
+      "prefLabel": "set family name",
+      "definition": "Rename the family, used by every master, instance and exported font. No outline moves.",
+      "namespace": "font",
+      "effects": {
+        "structural": false,
+        "readOnly": false,
+        "destructive": false,
+        "idempotent": true
+      },
+      "masters": "all",
+      "altLabel": [
+        "rename family",
+        "family name",
+        "rename font"
+      ]
+    },
+    {
+      "id": "operation:set-derived-style", "code": "setDerivedStyle",
+      "prefLabel": "set derived italic",
+      "definition": "Set or clear (recipe null) the derived italic of a master or instance: slant, style name, overlap and swaps. No outline moves.",
+      "namespace": "font",
+      "effects": {
+        "structural": false,
+        "readOnly": false,
+        "destructive": false,
+        "idempotent": true
+      },
+      "masters": "all",
+      "altLabel": [
+        "derived italic",
+        "italic recipe",
+        "clear derived italic"
+      ]
+    },
+    {
+      "id": "operation:restore-project", "code": "restoreProject",
+      "prefLabel": "restore project",
+      "definition": "Put the masters (metrics, zones, locations, kerning), family name, default master, axes, instances and derived italics back as a checkpoint holds them. The restore command makes this step before restoreGlyphs.",
+      "namespace": "font",
+      "effects": {
+        "structural": true,
+        "readOnly": false,
+        "destructive": true,
+        "idempotent": false
+      },
+      "masters": "all",
+      "altLabel": [
+        "restore masters",
+        "restore font info"
+      ]
     }
   ]
 }

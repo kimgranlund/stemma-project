@@ -15,7 +15,7 @@ Issues #66 (create or duplicate a master, edit its metrics) and #67 (author axes
 
 ## Undo and proposals
 
-Undo entries and proposals carry a `meta` record, the before and after of `font.masters`, `font.defaultMaster` and `font.designspace`, next to the glyph changes, so adding a master and its layers in every glyph is one step. This is a first slice of #60's typed project changes, limited to the fields these operations change; #60 can generalise it. A proposal with a `meta` record is accepted or rejected whole, and re-runs on the current font when the masters or designspace changed while it was open (stale when the re-run fails). Master and designspace edits are exact: rounding does not touch duplicated outlines.
+Undo entries and proposals carry `font.masters` (with metrics and kerning) and a `meta` record, the before and after of the typed project fields (`font.defaultMaster`, `font.designspace`, the family name and the derived italics; `src/core/projectFields.js`), next to the glyph changes, so adding a master and its layers in every glyph is one step. Issue #60 generalised the first slice: a proposal also lists the exact leaves it writes (`fields`) with a hash of each as it was (`reads`). A proposal that changes project fields is accepted or rejected whole. It re-runs on the current font when the masters or designspace changed while it was open (stale when the re-run fails), but a leaf it writes (a master's name or metric, the default master) that changed meanwhile is refused rather than re-run over; see the decisions in [the project folder](stemma-project-folder.md#decisions). Master, designspace and font edits are exact: rounding does not touch duplicated outlines.
 
 ## Decisions
 

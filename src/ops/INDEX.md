@@ -11,6 +11,7 @@ The L0 operations: the only code that changes geometry. Each file registers one 
 | `anchor.js` | anchor namespace: addAnchor, moveAnchor, setAnchor, renameAnchor, deleteAnchor, addMissingAnchors. |
 | `component.js` | component namespace: addComponent, moveComponent, setComponentTransform, setComponentBinding, deleteComponent, decomposeComponents, convertPathsToComponent. |
 | `designspace.js` | designspace namespace: addAxis, setAxis, deleteAxis, addInstance, setInstance, deleteInstance. |
+| `font.js` | font namespace: setFamilyName, setDerivedStyle, restoreProject. |
 | `glyph.js` | glyph namespace: createGlyph, deleteGlyph, renameGlyph, setUnicodes, restoreGlyphs. |
 | `handle.js` | handle namespace: moveHandle, balanceHandles, setTension, deleteHandles, addHandle |
 | `index.js` | Registers every L0 operation on the shared registry. |

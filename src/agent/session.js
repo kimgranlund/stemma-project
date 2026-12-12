@@ -45,6 +45,7 @@ import { kerningChanges } from '../core/kerning.js';
 import { proofRunsOf, proofGapAt } from '../core/scenes.js';
 import { axesOf, axisMap, instanceLocation } from '../core/designspace.js';
 import { skillsFor } from '../skills/index.js';
+import { PROJECT_FIELDS, fieldsDiff, applyFields, fieldChanges, readField, fieldHash, isScalarLeaf, fieldLabel } from '../core/projectFields.js';
 
 /** Operation namespaces whose structural edits may run in one master, as a repair. */
 const LOCAL_REPAIR = new Set(['node', 'handle', 'segment', 'path']);
@@ -320,8 +321,11 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
     return { pairs, masters: out };
   }
 
-  /** Set, add or (with undefined) remove glyphs as one font revision; order sets the glyph order. */
-  function applyGlyphChanges(changes, order, masters) {
+  /**
+   * Set, add or (with undefined) remove glyphs as one font revision; order sets the glyph order,
+   * masters the masters and meta whole-value project fields, in the same revision.
+   */
+  function applyGlyphChanges(changes, order, masters, meta = null) {
     const glyphs = { ...s.font.glyphs };
     for (const [name, g] of Object.entries(changes)) {
       if (g === undefined) delete glyphs[name];
@@ -333,7 +337,7 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
       for (const name of order) if (name in glyphs) ordered[name] = glyphs[name];
       for (const name of Object.keys(glyphs)) if (!(name in ordered)) ordered[name] = glyphs[name];
     }
-    s.font = { ...s.font, glyphs: ordered, ...(masters ? { masters } : {}), rev: (s.font.rev ?? 0) + 1 };
+    s.font = { ...(meta ? applyFields(s.font, meta) : s.font), glyphs: ordered, ...(masters ? { masters } : {}), rev: (s.font.rev ?? 0) + 1 };
     ensureGlyphIds(s.font); // a glyph an edit created gets its id here, not in the op, so ops stay deterministic
   }
 
@@ -384,22 +388,24 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
   }
 
   /**
-   * The font fields that master and designspace operations change (src/ops/master.js,
-   * src/ops/designspace.js): a first slice of #60's typed project changes. A proposal and an
-   * undo entry carry their before and after next to the glyph changes, as one step.
+   * Typed project changes (issue #60, src/core/projectFields.js). A proposal and an undo entry carry
+   * the whole-value fields an edit changes (meta: family name, default master, designspace, derived
+   * italics) next to the glyph changes and the masters record (masters with their metrics and
+   * kerning), as one step. fields lists the exact leaves for review; reads holds a hash of each
+   * written leaf as it was, so a commit can tell that a leaf changed since (see editTools commit).
    */
-  // font.masters is carried by the edit's masters record (with kerning, which lives on the masters).
-  const META_KEYS = ['defaultMaster', 'designspace'];
-  function metaDiff(a, b) {
-    const keys = META_KEYS.filter((k) => a[k] !== b[k]);
-    if (!keys.length) return null;
-    const pick = (f) => Object.fromEntries(keys.map((k) => [k, f[k]]));
-    return { keys, before: pick(a), after: pick(b) };
+  const metaDiff = (a, b) => fieldsDiff(a, b);
+  const metaStale = (meta) => !!meta && meta.keys.some((k) => PROJECT_FIELDS[k].get(s.font) !== meta.before[k]);
+  /** The written leaves whose value now differs from what the proposal read: [{ key, label }]. */
+  function staleReads(p) {
+    if (!p.reads) return [];
+    return Object.entries(p.reads).filter(([key, h]) => isScalarLeaf(key) && fieldHash(readField(s.font, key)) !== h)
+      .map(([key]) => ({ key, label: fieldLabel(s.font, key) }));
   }
-  const metaStale = (meta) => !!meta && meta.keys.some((k) => s.font[k] !== meta.before[k]);
-  function applyMeta(values) {
-    s.font = { ...s.font, ...values, rev: (s.font.rev ?? 0) + 1 };
-    for (const k of Object.keys(values)) if (values[k] === undefined) delete s.font[k];
+  /** The leaves an edit writes and a hash of each as it was: { fields, reads }. */
+  function fieldRecord(a, b) {
+    const fields = fieldChanges(a, b);
+    return { fields, reads: Object.fromEntries(fields.map((f) => [f.key, fieldHash(f.before)])) };
   }
   /** After masters change (a master added, deleted, undone), keep the view on a master that exists. */
   function keepMasterInView() {
@@ -467,7 +473,7 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
   const nextId = (prefix) => `${prefix}${++counters[prefix]}`;
   // What the tool families and the canvas side share. tools and api are set below.
   const shared = {
-    whileCurrent, occurrenceInView, applyGlyphChanges, applyMeta, componentRefusal, currentGlyph, designspaceContext, diffGlyphs, emit, ensureView, finish, glyphsInView, highlightSet, proofRuns, proofGapNow, inferredEndings, inkOf, keepMasterInView, kerningPreview, liveOf, masterName, metaDiff, metaStale, newlyBrokenComponents, normalizeSteps, parseQueued, pruneSelection, referents, replaceGlyph, resolveIds, s, stepMasters, summarizeWarnings,
+    whileCurrent, occurrenceInView, applyGlyphChanges, componentRefusal, currentGlyph, designspaceContext, diffGlyphs, emit, ensureView, finish, glyphsInView, highlightSet, proofRuns, proofGapNow, inferredEndings, inkOf, keepMasterInView, kerningPreview, liveOf, masterName, metaDiff, metaStale, staleReads, fieldRecord, newlyBrokenComponents, normalizeSteps, parseQueued, pruneSelection, referents, replaceGlyph, resolveIds, s, stepMasters, summarizeWarnings,
     nextId, tools: null, api: null,
   };
   const families = { ...readTools(shared), ...editTools(shared), ...projectTools(shared), ...questionTools(shared) };
@@ -535,6 +541,8 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     /** The glyph names the edit view shows, in order. */
     glyphsInView,
+    /** The project leaves an open proposal writes that changed since it read them: [{ key, label }]. */
+    staleReads,
     /** The occurrence of the glyph in view being edited, with its neighbours (issue #63). */
     occurrence: occurrenceInView,
     /** The Proof text's runs (textToGlyphs), frozen, cached while the glyphs, the typed text and the glyphs in view stay the same. */
@@ -630,12 +638,6 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
     files: null,
     /** Record where the font is saved (project id and folder) without touching history. */
     setProject(project) { s.font = { ...s.font, project }; },
-    /** Replace one key of the font settings (settings/font.json) as a new revision; not an undo step (issue #60). */
-    setFontSetting(key, value) {
-      const font = { ...(s.font.settings?.font ?? {}) };
-      if (value === undefined) delete font[key]; else font[key] = value;
-      s.font = { ...s.font, settings: { ...(s.font.settings ?? {}), font }, rev: (s.font.rev ?? 0) + 1 };
-    },
   };
   shared.api = api;
   return api;

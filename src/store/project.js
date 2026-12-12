@@ -132,7 +132,7 @@ export { ensureGlyphIds };
 
 /**
  * Save a font as a .stemma project into fs.
- * opts.history: entries to append, [{ why, glyphs: [name], masters: [id], outcome, steps? }]
+ * opts.history: entries to append, [{ why, glyphs: [name], masters: [id], fields?: [key], outcome, steps? }]
  * opts.sessionId: groups the detail lines in one session file
  * opts.unknownWords: the session's unknown-word queue (queue.toJSON()); merged with vocab/unknown.json on disk
  * opts.unknownWordsBase: the queue as last read or saved (queue.base()), so counts already on disk aren't added twice
@@ -218,7 +218,7 @@ export async function saveProject(fs, font, { history = [], sessionId = null, un
     const ids = (names) => names.map((n) => font.glyphs[n]?.id ?? n);
     const masterName = (id) => font.masters.find((m) => m.id === id)?.name ?? id;
     const entries = history.map((h) => ({ id: h.id ?? ulid(now), t: h.t ?? iso, ...h }));
-    const index = entries.map((h) => JSON.stringify({ id: h.id, t: h.t, session: sid, why: h.why, glyphs: h.glyphs?.length ?? 0, glyphIds: ids(h.glyphs ?? []), masters: (h.masters ?? []).map(masterName), outcome: h.outcome ?? 'applied' }) + '\n').join('');
+    const index = entries.map((h) => JSON.stringify({ id: h.id, t: h.t, session: sid, why: h.why, glyphs: h.glyphs?.length ?? 0, glyphIds: ids(h.glyphs ?? []), masters: (h.masters ?? []).map(masterName), ...(h.fields?.length ? { fields: h.fields } : {}), outcome: h.outcome ?? 'applied' }) + '\n').join('');
     files.set(indexPath, (toText(await fs.read(indexPath)) ?? '') + index);
     const sessionsDir = join(root, 'history/sessions');
     const sessionFile = [...existing].find((p) => p.startsWith(sessionsDir + '/') && p.endsWith(`_${sid}.jsonl`)) ?? join(sessionsDir, `${iso.replace(/[-:]/g, '').replace(/(\d{4})(\d{2})(\d{2})T(\d{4})\d{2}Z/, '$1-$2-$3T$4Z')}_${sid}.jsonl`);
