@@ -472,7 +472,9 @@ async function readStat(bytes) {
   const tag = (o) => String.fromCharCode(...t.subarray(o, o + 4));
   const fixed = (o) => dv.getInt32(o) / 65536;
   const [axisCount, axesOff, valueCount, valuesOff] = [dv.getUint16(6), dv.getUint32(8), dv.getUint16(12), dv.getUint32(14)];
+  const fb = tables.get('fvar'), fv = new DataView(fb.buffer, fb.byteOffset, fb.byteLength);
   return {
+    fvarAxes: Array.from({ length: fv.getUint16(8) }, (_, i) => String.fromCharCode(...fb.subarray(fv.getUint16(4) + i * fv.getUint16(10), fv.getUint16(4) + i * fv.getUint16(10) + 4))),
     version: [dv.getUint16(0), dv.getUint16(2)],
     axes: Array.from({ length: axisCount }, (_, i) => [tag(axesOff + i * 8), name(dv.getUint16(axesOff + i * 8 + 4)), dv.getUint16(axesOff + i * 8 + 6)]),
     fallback: name(dv.getUint16(18)),
@@ -499,12 +501,14 @@ test('derive: STAT pairs the variable upright and italic through an ital axis va
     assert.deepEqual(s.version, [1, 1]);
     assert.deepEqual(s.axes, [['wght', 'Weight', 0], ['wdth', 'Width', 1], ['ital', 'Italic', 2]], 'ital follows the design axes in both files');
     assert.equal(s.fallback, 'Regular', 'the elided fallback says Regular, in the italic too');
+    assert.deepEqual(s.fvarAxes, ['wght', 'wdth'], 'ital is in STAT only, not a variation axis');
   }
   assert.deepEqual(up.values, [{ format: 3, axis: 2, flags: 2, name: 'Roman', value: 0, linked: 1 }], 'the upright: Roman, elidable, linked to ital 1');
   assert.deepEqual(it.values, [{ format: 1, axis: 2, flags: 0, name: 'Italic', value: 1 }], 'the italic: ital 1, named');
 
   const slanted = await readStat((await compileVariable(withRecipe({ angle: 9, styleName: 'Slanted' }), { tree, srcDir: 'src', italic: true })).font.bytes);
-  assert.equal(slanted.values[0].name, 'Slanted', 'the value takes what the recipe adds to the name');
+  assert.deepEqual(slanted.values, [{ format: 1, axis: 2, flags: 0, name: 'Slanted', value: 1 }], 'the value takes what the recipe adds to the name');
+  assert.equal(slanted.fallback, 'Regular');
 
   // Through the store: the upright links only when its italic was built.
   const { unzipTree } = await import('../src/store/zip.js');
