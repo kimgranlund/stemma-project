@@ -84,7 +84,8 @@ export function readInstances(font, axes = designAxes(font)) {
 }
 
 /**
- * Where `at` names a place in the designspace: a master (name or id), an instance (style name),
+ * Where `at` names a place in the designspace: a master or an instance by id
+ * (an instance's designspace id or export id) or by name,
  * or axis values ({ wght: 550 } or "wght=550,wdth=90"). Axis values are user coordinates unless
  * `design` is true; axes left out sit at their default. Values outside an axis are refused, since
  * the model does not extrapolate.
@@ -92,13 +93,17 @@ export function readInstances(font, axes = designAxes(font)) {
 export function resolveLocation(font, at, { axes = designAxes(font), instances = readInstances(font, axes).instances, design = false } = {}) {
   const userOf = (loc) => Object.fromEntries(axes.map((a) => [a.tag, mapToUser(a, loc[a.tag])]));
   if (typeof at === 'string' && !at.includes('=')) {
-    const m = font.masters.find((x) => x.id === at || x.name === at);
-    if (m) {
-      const location = Object.fromEntries(axes.map((a) => [a.tag, m.location?.[a.tag] ?? a.default]));
-      return { label: m.name, kind: 'master', location, userLocation: userOf(location) };
+    // Stable ids first (a master's id, an instance's designspace id or export id), then names,
+    // so an instance named like a master, or two instances with one name, are still told apart.
+    const m = font.masters.find((x) => x.id === at);
+    const inst = m ? null : instances.find((x) => x.instanceId === at || x.id === at);
+    const master = m ?? (inst ? null : font.masters.find((x) => x.name === at));
+    if (master) {
+      const location = Object.fromEntries(axes.map((a) => [a.tag, master.location?.[a.tag] ?? a.default]));
+      return { label: master.name, kind: 'master', location, userLocation: userOf(location) };
     }
-    const inst = instances.find((x) => x.styleName === at || x.name === at || x.id === at);
-    if (inst) return { label: inst.styleName, kind: 'instance', location: inst.location, userLocation: inst.userLocation };
+    const named = inst ?? instances.find((x) => x.styleName === at || x.name === at);
+    if (named) return { label: named.styleName, kind: 'instance', location: named.location, userLocation: named.userLocation };
     throw new Error(`No master or instance ${at}. Masters: ${font.masters.map((x) => x.name).join(', ')}${instances.length ? `. Instances: ${instances.map((x) => x.styleName).join(', ')}` : ''}. Or give axis values, such as ${axes[0]?.tag ?? 'wght'}=${axes[0]?.default ?? 400}.`);
   }
   const given = typeof at === 'string'

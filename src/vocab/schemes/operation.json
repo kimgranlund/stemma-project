@@ -480,6 +480,19 @@
       ]
     },
     {
+      "id": "operation:add-path-points", "code": "addPathPoints",
+      "prefLabel": "continue path",
+      "definition": "Continue an open path from one of its end nodes with more points, drawn outward from that end; can close onto the other end. The path keeps its direction.",
+      "namespace": "path",
+      "effects": {
+        "structural": true,
+        "readOnly": false,
+        "destructive": false,
+        "idempotent": false
+      },
+      "masters": "all"
+    },
+    {
       "id": "operation:delete-path", "code": "deletePath",
       "prefLabel": "delete path",
       "definition": "Delete a whole path.",
@@ -513,6 +526,32 @@
         "operation:move-points",
         "operation:transform-points"
       ]
+    },
+    {
+      "id": "operation:split-corner", "code": "splitCorner",
+      "prefLabel": "split corner",
+      "definition": "Separate a concave join of two straight edges into a small crossover inside the ink, so each edge can move alone while the outline and its fill stay the same.",
+      "namespace": "path",
+      "effects": {
+        "structural": true,
+        "readOnly": false,
+        "destructive": false,
+        "idempotent": false
+      },
+      "masters": "all"
+    },
+    {
+      "id": "operation:join-corner", "code": "joinCorner",
+      "prefLabel": "join corner",
+      "definition": "Rejoin a crossover that splitCorner made: the corner moves to where the two straight edges now meet.",
+      "namespace": "path",
+      "effects": {
+        "structural": true,
+        "readOnly": false,
+        "destructive": true,
+        "idempotent": false
+      },
+      "masters": "all"
     },
     {
       "id": "operation:attach-treatment", "code": "attachTreatment",
@@ -901,6 +940,24 @@
       ],
       "kb": [
         "operation:decompose-component"
+      ]
+    },
+    {
+      "id": "operation:convert-paths-to-component", "code": "convertPathsToComponent",
+      "prefLabel": "convert paths to component",
+      "definition": "Move paths of a glyph, by path id and in every master, into a new glyph, and place that glyph where they were, so the shape can be edited once and placed again. The host keeps its width, unicodes and ink; the new glyph has no unicode unless given. Refused when a path is missing in a master, or carries a live treatment or a confirmed stroke-ending tag.",
+      "namespace": "component",
+      "effects": {
+        "structural": true,
+        "readOnly": false,
+        "destructive": false,
+        "idempotent": false
+      },
+      "masters": "all",
+      "altLabel": [
+        "extract a part",
+        "make a component from paths",
+        "turn paths into a component"
       ]
     },
     {
@@ -1463,6 +1520,59 @@
       "masters": "all",
       "altLabel": [
         "remove instance"
+      ]
+    },
+    {
+      "id": "operation:set-family-name", "code": "setFamilyName",
+      "prefLabel": "set family name",
+      "definition": "Rename the family, used by every master, instance and exported font. No outline moves.",
+      "namespace": "font",
+      "effects": {
+        "structural": false,
+        "readOnly": false,
+        "destructive": false,
+        "idempotent": true
+      },
+      "masters": "all",
+      "altLabel": [
+        "rename family",
+        "family name",
+        "rename font"
+      ]
+    },
+    {
+      "id": "operation:set-derived-style", "code": "setDerivedStyle",
+      "prefLabel": "set derived italic",
+      "definition": "Set or clear (recipe null) the derived italic of a master or instance: slant, style name, overlap and swaps. No outline moves.",
+      "namespace": "font",
+      "effects": {
+        "structural": false,
+        "readOnly": false,
+        "destructive": false,
+        "idempotent": true
+      },
+      "masters": "all",
+      "altLabel": [
+        "derived italic",
+        "italic recipe",
+        "clear derived italic"
+      ]
+    },
+    {
+      "id": "operation:restore-project", "code": "restoreProject",
+      "prefLabel": "restore project",
+      "definition": "Put the masters (metrics, zones, locations, kerning), family name, default master, axes, instances and derived italics back as a checkpoint holds them. The restore command makes this step before restoreGlyphs.",
+      "namespace": "font",
+      "effects": {
+        "structural": true,
+        "readOnly": false,
+        "destructive": true,
+        "idempotent": false
+      },
+      "masters": "all",
+      "altLabel": [
+        "restore masters",
+        "restore font info"
       ]
     }
   ]

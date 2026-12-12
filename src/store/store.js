@@ -22,6 +22,7 @@ import { compileVariable } from '../export/variable.js';
 import { compareSample } from '../export/proof.js';
 import { digestOf } from '../core/digest.js';
 import { exportTargets } from '../export/sources.js';
+import { derivedTargets } from '../export/derive.js';
 import { defaultMasterOf } from '../core/model.js';
 
 /** A receipt for each built font: its file name, the SHA-256 of its exact bytes and the target it came from. */
@@ -217,15 +218,28 @@ export function createProjectStore(rootFS) {
         const { font } = await loadProject(fs);
         const r = await compileVariable(font, { tree, srcDir, omitSkipped: !!options.omitSkipped });
         const def = defaultMasterOf(font);
-        const builds = await buildsOf([{ ...r.font, target: { kind: 'master', id: def.id, styleName: def.name } }], 'variable');
-        return { bytes: r.font.bytes, fileName: r.font.fileName, files: null, fonts: [r.font.fileName], builds, notes: r.notes };
+        // The variable italic, when the default master has a derived italic recipe (issue #85). It never
+        // takes the upright down with it: a failure is a note, as a static font that is not built.
+        let it = null, failed = [];
+        try { it = await compileVariable(font, { tree, srcDir, omitSkipped: !!options.omitSkipped, italic: true }); }
+        catch (err) { failed = [{ font: 'the variable italic', reason: err.message }]; }
+        // The upright last, so "the last build" (a bare sample compare) is the upright.
+        const built = [
+          ...(it ? [{ ...it.font, target: { kind: 'derived', id: `derived:${def.id}`, styleName: it.font.styleName } }] : []),
+          { ...r.font, target: { kind: 'master', id: def.id, styleName: def.name } },
+        ];
+        const builds = await buildsOf(built, 'variable');
+        const notes = [...failed.map((f) => `Not built: ${f.font}: ${f.reason}`), ...r.notes, ...(it ? it.notes.filter((n) => !r.notes.includes(n)).map((n) => `${it.font.fileName}: ${n}`) : [])];
+        if (!it) return { bytes: r.font.bytes, fileName: r.font.fileName, files: null, fonts: [r.font.fileName], builds, failed, notes };
+        const out = new Map(built.map((f) => [join(`${name}-variable`, f.fileName), f.bytes]));
+        return { bytes: await zipTree(out), fileName: `${name}-variable.zip`, files: out.size, fonts: built.map((f) => f.fileName), builds, failed, notes };
       }
       throw new Error(`export: unknown format ${format}. Formats: zip, ufo, glyphs, glyphspackage, otf, ttf, variable`);
     },
 
     /**
      * A sample text in the saved source against the exact bytes of a built font
-     * (src/export/proof.js). targetId is the master or instance the build came
+     * (src/export/proof.js). targetId is the master, instance or derived italic the build came
      * from; the default master when it is not given.
      */
     async compareSample({ projectId, text, bytes, targetId = null, active = null }) {
@@ -235,10 +249,19 @@ export function createProjectStore(rootFS) {
       const manifest = JSON.parse(toText(tree.get(join(root, 'stemma.json'))));
       const srcDir = dirname(join(root, manifest.sources.designspace));
       const { font } = await loadProject(fs);
-      const { targets } = exportTargets(font);
-      const target = targets.find((t) => t.id === (targetId ?? defaultMasterOf(font).id));
+      const { targets: own } = exportTargets(font);
+      const targets = [...own, ...derivedTargets(font, own).targets];
+      let target = targets.find((t) => t.id === (targetId ?? defaultMasterOf(font).id));
+      let note = null;
+      // A build of a derived italic whose recipe was cleared or turned off since: its upright is the nearest source.
+      const upright = !target && targetId?.startsWith('derived:') ? targets.find((t) => t.id === targetId.slice(8)) : null;
+      if (upright) {
+        target = upright;
+        note = `This is a build of ${upright.styleName}'s derived italic, whose recipe is cleared or off now; the source side is ${upright.styleName} upright, without the recipe's swaps.`;
+      }
       if (!target) throw new Error(`compare: no master or instance with the id ${targetId}. Fonts: ${targets.map((t) => `${t.styleName} (${t.id})`).join(', ')}`);
-      return compareSample({ font, tree, srcDir, target, text, bytes, active });
+      const r = await compareSample({ font, tree, srcDir, target, text, bytes, active });
+      return note ? { ...r, targetNote: note } : r;
     },
 
     /**

@@ -1,10 +1,17 @@
 // Checkpoints and saved proposals in the .stemma folder.
 //
-//   history/checkpoints/<ulid>.json   { id, name, t, why, masters, defaultMaster, order,
-//                                       glyphs: { <glyphId>: { name, masters: { <masterId>: <sha256> } } } }
+//   history/checkpoints/<ulid>.json   { id, name, t, why, version, scope, masters, defaultMaster, order,
+//                                       glyphs: { <glyphId>: { name, masters: { <masterId>: <sha256> } } },
+//                                       project: <sha256> }
 //   objects/<2 hex>/<62 hex>.glif     one layer of one glyph, exactly as the UFO's .glif
 //                                     (the default master's carries the glyph-level lib keys)
+//   objects/<2 hex>/<62 hex>.json     the project fields (version 2): masters with their metrics,
+//                                     zones, locations, kerning and groups, the family name, the
+//                                     default master, the designspace and the derived italics
 //   proposals/<ulid>.json             an open proposal: its steps, not its result
+//
+// A checkpoint with no version holds glyphs only (made before issue #60): restoring it leaves the
+// project fields as they are, says so, and is refused when a master it has was deleted since.
 //
 // Objects are content-addressed, so a glyph that did not change between
 // checkpoints is stored once. They are only ever added.
@@ -18,9 +25,22 @@ import { writeGlif, readGlif } from './glif.js';
 import { defaultMasterOf } from '../core/model.js';
 import { sha256Hex, ulid } from '../formats/filePaths.js';
 import { guessCategory } from '../core/unicode.js';
+import { FIELD_HASH, PROJECT_FIELDS } from '../core/projectFields.js';
 
 export const objectPath = (hash) => `objects/${hash.slice(0, 2)}/${hash.slice(2)}.glif`;
 export const checkpointPath = (id) => `history/checkpoints/${id}.json`;
+const projectObjectPath = (hash) => `objects/${hash.slice(0, 2)}/${hash.slice(2)}.json`;
+
+/** The checkpoint format this Stemma writes; 1 (no version field) held glyphs only. */
+const CHECKPOINT_VERSION = 2;
+const PROJECT_KEYS = ['familyName', 'defaultMaster', 'designspace', 'derivedStyles'];
+
+/** The project fields as stored JSON text and its hash: { text, hash, record }. An absent field is null. */
+async function snapshotProject(font) {
+  const record = { masters: font.masters, ...Object.fromEntries(PROJECT_KEYS.map((k) => [k, PROJECT_FIELDS[k].get(font) ?? null])) };
+  const text = JSON.stringify(record, null, 2) + '\n';
+  return { text, hash: await sha256Hex(text), record };
+}
 export const proposalPath = (id) => `proposals/${id}.json`;
 
 /** Each master's layer of a glyph as .glif text and its hash: { [masterId]: { text, hash } }. */
@@ -44,11 +64,14 @@ export async function makeCheckpoint(font, { name, why = '', now = Date.now(), i
     glyphs[g.id] = { name: g.name, masters: Object.fromEntries(Object.entries(snap).map(([m, s]) => [m, s.hash])) };
     for (const s of Object.values(snap)) files[objectPath(s.hash)] = s.text;
   }
+  const project = await snapshotProject(font);
+  files[projectObjectPath(project.hash)] = project.text;
   const t = new Date(now).toISOString().replace(/\.\d+Z$/, 'Z');
   const checkpoint = {
     id, name: name || `Checkpoint ${t.slice(0, 16).replace('T', ' ')}`, t, why,
+    version: CHECKPOINT_VERSION, scope: ['glyphs', 'project'],
     masters: font.masters.map((m) => m.id), defaultMaster: defaultMasterOf(font).id,
-    order: Object.keys(font.glyphs), glyphs,
+    order: Object.keys(font.glyphs), glyphs, project: project.hash,
   };
   files[checkpointPath(id)] = JSON.stringify(checkpoint, null, 2) + '\n';
   return { checkpoint, files };
@@ -70,11 +93,16 @@ export function glyphFromObjects(texts, defaultMasterId) {
   return { ...glyph, layers };
 }
 
+/** What a checkpoint holds: 'glyphs and project' (version 2) or 'glyphs only' (older). */
+export const checkpointScope = (c) => ((c.version ?? 1) >= 2 && c.project ? 'glyphs and project' : 'glyphs only');
+
 /**
- * What restoring a checkpoint changes, as restoreGlyphs args.
+ * What restoring a checkpoint changes: restoreGlyphs args, and restoreProject args when the
+ * checkpoint holds the project fields and they differ (run first, in the same edit).
  * readObjects(paths) -> Promise<Map(path -> text)>. Glyphs are matched by glyph id,
  * so a glyph renamed since takes back its old name; glyphs made since are deleted.
- * Returns { args: { glyphs, order }, changed, deleted, created, renamed, notes }.
+ * A glyph-only checkpoint is refused (code master-set-changed) when a master it has was deleted since.
+ * Returns { args: { glyphs, order }, project, scope, changed, deleted, created, renamed, notes }.
  */
 export async function planRestore(font, checkpoint, readObjects) {
   const byId = new Map(Object.values(font.glyphs).filter((g) => g.id).map((g) => [g.id, g]));
@@ -82,9 +110,26 @@ export async function planRestore(font, checkpoint, readObjects) {
   const notes = [];
   const changed = [], created = [], deleted = [], renamed = {};
   const need = [];
+  const scope = checkpointScope(checkpoint);
+  const ids = font.masters.map((m) => m.id);
+  const gone = checkpoint.masters.filter((m) => !ids.includes(m));
+  let project = null;
+  if (scope === 'glyphs only') {
+    if (gone.length) {
+      throw Object.assign(new Error(`restore: ${checkpoint.name} holds glyphs only (it was made before checkpoints kept the masters), and master${gone.length === 1 ? '' : 's'} ${gone.join(', ')} ${gone.length === 1 ? 'was' : 'were'} deleted since, so its layers have no master to go to. Add the master back first, or restore a newer checkpoint.`), { code: 'master-set-changed', masters: gone });
+    }
+    notes.push(`${checkpoint.name} holds glyphs only: the family name, the masters' metrics, kerning, the axes and instances and the derived italics stay as they are.`);
+  } else {
+    const path = projectObjectPath(checkpoint.project);
+    const text = (await readObjects([path])).get(path);
+    if (text == null) throw new Error(`restore: the checkpoint's project fields are missing from objects/ (${path})`);
+    if ((await snapshotProject(font)).hash !== checkpoint.project) project = JSON.parse(text);
+  }
+  // Masters come back with the project: every glyph is restored whole when the master set differs.
+  const sameMasters = !project || project.masters.map((m) => m.id).join('\n') === ids.join('\n');
   for (const [gid, rec] of Object.entries(checkpoint.glyphs)) {
     const now = byId.get(gid);
-    if (now && now.name === rec.name) {
+    if (now && now.name === rec.name && sameMasters) {
       const snap = await snapshotGlyph(font, now);
       const same = Object.keys(rec.masters).every((m) => snap[m]?.hash === rec.masters[m]);
       if (same) continue;
@@ -113,8 +158,9 @@ export async function planRestore(font, checkpoint, readObjects) {
     deleted.push(g.name);
   }
   const added = font.masters.filter((m) => !checkpoint.masters.includes(m.id));
-  if (added.length) notes.push(`${added.map((m) => m.name).join(', ')} came after this checkpoint; those layers are kept as they are.`);
-  return { args: { glyphs, order: checkpoint.order }, changed, created, deleted, renamed, notes };
+  if (added.length && !project) notes.push(`${added.map((m) => m.name).join(', ')} came after this checkpoint; those layers are kept as they are.`);
+  if (added.length && project) notes.push(`${added.map((m) => m.name).join(', ')} came after this checkpoint and ${added.length === 1 ? 'is' : 'are'} deleted with ${added.length === 1 ? 'its' : 'their'} layers.`);
+  return { args: { glyphs, order: checkpoint.order }, project, scope, changed, created, deleted, renamed, notes };
 }
 
 /** An open proposal as saved data. */
@@ -129,5 +175,8 @@ export async function proposalRecord(font, p, { now = Date.now() } = {}) {
     id: p.fileId, why: p.why, created: p.createdAt ?? new Date(now).toISOString().replace(/\.\d+Z$/, 'Z'),
     steps: p.steps, master: p.master, ...(p.allMasters !== undefined ? { allMasters: p.allMasters } : {}), defaultGlyph: p.defaultGlyph,
     glyphs, base, warnings: p.warnings,
+    // Version 2 (issue #60): the project leaves the proposal writes, each with a hash of the value it
+    // read, so a proposal reopened after an independent change to one of them is found stale.
+    ...(p.reads && Object.keys(p.reads).length ? { version: 2, fieldHash: FIELD_HASH, reads: p.reads, fields: p.fields.map((f) => f.key) } : {}),
   };
 }

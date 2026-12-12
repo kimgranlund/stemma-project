@@ -1520,6 +1520,48 @@
    ]
   },
   {
+   "id": "check-outside-zone",
+   "category": "check",
+   "request": "Give Light a 4-unit overshoot zone at the x-height, then check the n.",
+   "calls": [
+    "edit setMaster master=Light zones.xHeight=4 -- zone",
+    "check"
+   ],
+   "expect": [
+    {
+     "result": "length",
+     "equals": 1
+    },
+    {
+     "result": "0.code",
+     "equals": "outsideZone"
+    },
+    {
+     "result": "0.master",
+     "equals": "Light"
+    },
+    {
+     "result": "0.message",
+     "matches": "n16 at y 505 is 1 unit outside the xHeight zone \\(500 to 504\\)"
+    }
+   ]
+  },
+  {
+   "id": "check-inside-zone",
+   "category": "check",
+   "request": "Give Light a 12-unit overshoot zone at the x-height, then check the n.",
+   "calls": [
+    "edit setMaster master=Light zones.xHeight=12 -- zone",
+    "check"
+   ],
+   "expect": [
+    {
+     "result": "length",
+     "equals": 0
+    }
+   ]
+  },
+  {
    "id": "treat-ink-traps-80",
    "category": "treatment",
    "request": "Add ink-bleed wells to all sharp corners 80 deg or more.",
@@ -1729,6 +1771,45 @@
     },
     {
      "undoDepth": 2
+    }
+   ]
+  },
+  {
+   "id": "treat-tune-inspect",
+   "category": "treatment",
+   "request": "What depth is the ink trap on the n's shoulder at in each master? Don't change it.",
+   "glyph": "n",
+   "calls": [
+    "apply inkTrap @current / all >> corner[concave][sharp] --shape round",
+    {
+     "tool": "tune",
+     "input": {
+      "targets": [
+       "n19"
+      ]
+     }
+    }
+   ],
+   "expect": [
+    {
+     "result": "inspect",
+     "equals": true
+    },
+    {
+     "result": "placements.0.perMaster.Bold.depth",
+     "equals": 60.49
+    },
+    {
+     "treatment": "n/Bold",
+     "type": "inkTrap",
+     "count": 1,
+     "target": "n19",
+     "params": {
+      "shape": "round"
+     }
+    },
+    {
+     "undoDepth": 1
     }
    ]
   },
@@ -2835,6 +2916,55 @@
    ]
   },
   {
+   "id": "component-convert-paths",
+   "category": "component",
+   "request": "Make the o's counter its own component, called _counter.o, so I can edit it once.",
+   "calls": [
+    "edit [{\"op\":\"convertPathsToComponent\",\"args\":{\"glyph\":\"o\",\"paths\":[\"p14\"],\"name\":\"_counter.o\"}}] -- counter as a part"
+   ],
+   "expect": [
+    {
+     "pathCount": "o/Light",
+     "equals": 1
+    },
+    {
+     "pathCount": "o/Bold",
+     "equals": 1
+    },
+    {
+     "pathCount": "_counter.o/Bold",
+     "equals": 1
+    },
+    {
+     "point": "_counter.o/Bold/n15",
+     "x": 300,
+     "y": 95
+    },
+    {
+     "point": "_counter.o/Light/n24",
+     "x": 470,
+     "y": 250
+    },
+    {
+     "glyph": "_counter.o",
+     "unicodes": []
+    }
+   ]
+  },
+  {
+   "id": "component-convert-stale",
+   "category": "component",
+   "request": "Make the o's path p9 a component called _x.",
+   "calls": [
+    "edit [{\"op\":\"convertPathsToComponent\",\"args\":{\"glyph\":\"o\",\"paths\":[\"p9\"],\"name\":\"_x\"}}] -- part"
+   ],
+   "expect": [
+    {
+     "error": "o has no path p9 in Light"
+    }
+   ]
+  },
+  {
    "id": "model-add-component",
    "category": "model",
    "request": "Put the v inside a new glyph, 30 units to the right.",
@@ -3604,6 +3734,33 @@
     {
      "result": "referents.these.summary",
      "matches": "^\\d+ points? selected \u00b7 n / Light$"
+    }
+   ]
+  },
+  {
+   "id": "context-occurrence",
+   "category": "context",
+   "request": "In the line vovo, which o am I editing, and what is beside it?",
+   "calls": [
+    "scene line \"vovo\" --at 3",
+    "context"
+   ],
+   "expect": [
+    {
+     "result": "occurrence.index",
+     "equals": 3
+    },
+    {
+     "result": "occurrence.nth",
+     "equals": 2
+    },
+    {
+     "result": "occurrence.left",
+     "equals": "v"
+    },
+    {
+     "result": "occurrence.right",
+     "equals": null
     }
    ]
   },
@@ -4517,6 +4674,52 @@
    ]
   },
   {
+   "id": "family-name-only",
+   "category": "masters",
+   "request": "Rename the family to Stemma Sans.",
+   "glyph": "n",
+   "calls": [
+    "edit setFamilyName familyName=\"Stemma Sans\" -- Rename the family"
+   ],
+   "expect": [
+    {
+     "family": "Stemma Sans"
+    },
+    {
+     "onlyChanged": []
+    }
+   ]
+  },
+  {
+   "id": "family-and-xheight-one-step",
+   "category": "masters",
+   "request": "Call the family Stemma Sans and raise Bold's x-height to 520, in one step.",
+   "glyph": "n",
+   "calls": [
+    "edit [{\"op\":\"setFamilyName\",\"args\":{\"familyName\":\"Stemma Sans\"}},{\"op\":\"setMaster\",\"args\":{\"master\":\"Bold\",\"metrics\":{\"xHeight\":520}}}] -- Rename and taller x-height"
+   ],
+   "expect": [
+    {
+     "family": "Stemma Sans"
+    },
+    {
+     "master": "Bold",
+     "metrics": {
+      "xHeight": 520
+     }
+    },
+    {
+     "master": "Light",
+     "metrics": {
+      "xHeight": 500
+     }
+    },
+    {
+     "onlyChanged": []
+    }
+   ]
+  },
+  {
    "id": "add-named-instance",
    "category": "masters",
    "request": "Add a Regular instance at weight 400.",
@@ -4604,6 +4807,280 @@
     {
      "result": "count",
      "equals": 0
+    }
+   ]
+  },
+  {
+   "id": "draw-continue-open-path",
+   "category": "drawing",
+   "request": "Continue the open stroke in D from its end and close it back onto its start, as the Pen does when you click an end node.",
+   "calls": [
+    "edit createGlyph name=D -- New glyph",
+    "edit [{\"op\":\"addPath\",\"glyph\":\"D\",\"args\":{\"points\":[[0,0],[300,0]],\"closed\":false}}] -- Draw",
+    "edit [{\"op\":\"addPathPoints\",\"glyph\":\"D\",\"args\":{\"id\":\"n3\",\"points\":[[300,500],[0,500]],\"closed\":true}}] -- Continue the path"
+   ],
+   "expect": [
+    {
+     "path": "D/Light/p1",
+     "closed": true,
+     "direction": "counterclockwise"
+    },
+    {
+     "nodeCount": "D/Light",
+     "equals": 4
+    },
+    {
+     "nodeCount": "D/Bold",
+     "equals": 4
+    },
+    {
+     "ink": "D/Light",
+     "y": 250,
+     "widths": [
+      300
+     ]
+    },
+    {
+     "compatible": true
+    }
+   ]
+  },
+  {
+   "id": "draw-split-corner-keeps-ink",
+   "category": "drawing",
+   "request": "Separate the inside corner of the L so its stem and foot can move on their own, without changing the letter.",
+   "calls": [
+    "edit createGlyph name=L -- New glyph",
+    "edit [{\"op\":\"addPath\",\"glyph\":\"L\",\"args\":{\"points\":[[0,0],[300,0],[300,100],[100,100],[100,500],[0,500]],\"closed\":true}}] -- Draw",
+    "edit [{\"op\":\"splitCorner\",\"glyph\":\"L\",\"args\":{\"id\":\"n5\",\"distance\":20}}] -- Separate the inside corner"
+   ],
+   "expect": [
+    {
+     "path": "L/Light/p1",
+     "closed": true
+    },
+    {
+     "nodeCount": "L/Light",
+     "equals": 7
+    },
+    {
+     "nodeCount": "L/Bold",
+     "equals": 7
+    },
+    {
+     "ink": "L/Light",
+     "y": 50,
+     "widths": [
+      300
+     ]
+    },
+    {
+     "ink": "L/Light",
+     "y": 105,
+     "widths": [
+      100
+     ]
+    },
+    {
+     "ink": "L/Light",
+     "x": 105,
+     "widths": [
+      100
+     ]
+    },
+    {
+     "ink": "L/Light",
+     "x": 50,
+     "widths": [
+      500
+     ]
+    },
+    {
+     "compatible": true
+    }
+   ]
+  },
+  {
+   "id": "draw-join-corner-after-move",
+   "category": "drawing",
+   "request": "Separate the L's inside corner, move the stem 20 units right, then join the corner again.",
+   "calls": [
+    "edit createGlyph name=L -- New glyph",
+    "edit [{\"op\":\"addPath\",\"glyph\":\"L\",\"args\":{\"points\":[[0,0],[300,0],[300,100],[100,100],[100,500],[0,500]],\"closed\":true}}] -- Draw",
+    "edit [{\"op\":\"splitCorner\",\"glyph\":\"L\",\"args\":{\"id\":\"n5\",\"distance\":20}}] -- Separate the inside corner",
+    "edit [{\"op\":\"moveNodes\",\"glyph\":\"L\",\"args\":{\"ids\":[\"n8\",\"n6\"],\"dx\":20,\"dy\":0},\"allMasters\":true}] -- Move the stem",
+    "edit [{\"op\":\"joinCorner\",\"glyph\":\"L\",\"args\":{\"ids\":[\"n5\",\"n8\"]}}] -- Join the corner"
+   ],
+   "expect": [
+    {
+     "nodeCount": "L/Light",
+     "equals": 6
+    },
+    {
+     "ink": "L/Light",
+     "y": 300,
+     "widths": [
+      120
+     ]
+    },
+    {
+     "ink": "L/Light",
+     "y": 50,
+     "widths": [
+      300
+     ]
+    },
+    {
+     "compatible": true
+    }
+   ]
+  },
+  {
+   "id": "draw-split-corner-refuses-convex",
+   "category": "drawing",
+   "request": "Separate the outside corner at the L's toe.",
+   "calls": [
+    "edit createGlyph name=L -- New glyph",
+    "edit [{\"op\":\"addPath\",\"glyph\":\"L\",\"args\":{\"points\":[[0,0],[300,0],[300,100],[100,100],[100,500],[0,500]],\"closed\":true}}] -- Draw",
+    "edit [{\"op\":\"splitCorner\",\"glyph\":\"L\",\"args\":{\"id\":\"n3\",\"distance\":20}}] -- Separate"
+   ],
+   "expect": [
+    {
+     "error": "inside \\(concave\\)"
+    }
+   ]
+  },
+  {
+   "id": "draw-union-selected-only",
+   "category": "drawing",
+   "request": "In the H built from three rectangles, join only the bar and the right stem; keep the left stem a separate path.",
+   "calls": [
+    "edit createGlyph name=H width=450 -- New glyph",
+    "edit [{\"op\":\"addPath\",\"glyph\":\"H\",\"args\":{\"points\":[[0,0],[160,0],[160,700],[0,700]]}},{\"op\":\"addPath\",\"glyph\":\"H\",\"args\":{\"points\":[[290,0],[450,0],[450,700],[290,700]]}},{\"op\":\"addPath\",\"glyph\":\"H\",\"args\":{\"points\":[[70,250],[370,250],[370,400],[70,400]]}}] -- Three rectangles",
+    "edit [{\"op\":\"removeOverlap\",\"glyph\":\"H\",\"args\":{\"paths\":[\"p6\",\"p11\"]}}] -- Join the bar and right stem",
+    "accept $p3"
+   ],
+   "expect": [
+    {
+     "pathCount": "H/Light",
+     "equals": 2
+    },
+    {
+     "pathCount": "H/Bold",
+     "equals": 2
+    },
+    {
+     "path": "H/Light/p1",
+     "closed": true
+    },
+    {
+     "ink": "H/Light",
+     "y": 120,
+     "widths": [
+      160,
+      160
+     ]
+    },
+    {
+     "ink": "H/Light",
+     "y": 300,
+     "widths": [
+      450
+     ]
+    },
+    {
+     "compatible": true
+    }
+   ]
+  },
+  {
+   "id": "derive-preview-slant",
+   "category": "derive",
+   "request": "Show me the Light n slanted 9 degrees, as an italic would be, without changing the master.",
+   "calls": [
+    {
+     "tool": "derive",
+     "input": {
+      "action": "preview",
+      "target": "Light",
+      "angle": 9,
+      "glyph": "n"
+     }
+    }
+   ],
+   "expect": [
+    {
+     "result": "width",
+     "equals": 560
+    },
+    {
+     "result": "nodes.0.x",
+     "equals": 80
+    },
+    {
+     "result": "nodes.2.x",
+     "equals": 181.77
+    },
+    {
+     "result": "nodes.3.x",
+     "equals": 353.65
+    },
+    {
+     "point": "n/Light/n4",
+     "x": 120,
+     "y": 390
+    },
+    {
+     "point": "n/Light/n7",
+     "x": 280,
+     "y": 465
+    }
+   ]
+  },
+  {
+   "id": "derive-italic-recipe-keeps-masters",
+   "category": "derive",
+   "request": "Add an italic of Light, slanted 9 degrees, with v's drawing in place of n's; then make it 11 degrees.",
+   "calls": [
+    {
+     "tool": "derive",
+     "input": {
+      "action": "set",
+      "target": "Light",
+      "angle": 9,
+      "swaps": [
+       "n=v"
+      ]
+     }
+    },
+    {
+     "tool": "derive",
+     "input": {
+      "action": "set",
+      "target": "Light",
+      "angle": 11
+     }
+    }
+   ],
+   "expect": [
+    {
+     "result": "recipe.angle",
+     "equals": 11
+    },
+    {
+     "result": "builds.swaps",
+     "equals": [
+      "n=v"
+     ]
+    },
+    {
+     "result": "restore",
+     "equals": "derive set m-light --angle 9 --style \"Light Italic\" --swap n=v --overlap remove --on"
+    },
+    {
+     "point": "n/Light/n4",
+     "x": 120,
+     "y": 390
     }
    ]
   }

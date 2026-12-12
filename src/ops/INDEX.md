@@ -9,8 +9,9 @@ The L0 operations: the only code that changes geometry. Each file registers one 
 | `alternates.js` | alternates namespace: setAlternates, deleteAlternates. |
 | `anatomy.js` | anatomy namespace: tagEndings, a font operation on one glyph's anatomy tags. |
 | `anchor.js` | anchor namespace: addAnchor, moveAnchor, setAnchor, renameAnchor, deleteAnchor, addMissingAnchors. |
-| `component.js` | component namespace: addComponent, moveComponent, setComponentTransform, deleteComponent, decomposeComponents. |
+| `component.js` | component namespace: addComponent, moveComponent, setComponentTransform, setComponentBinding, deleteComponent, decomposeComponents, convertPathsToComponent. |
 | `designspace.js` | designspace namespace: addAxis, setAxis, deleteAxis, addInstance, setInstance, deleteInstance. |
+| `font.js` | font namespace: setFamilyName, setDerivedStyle, restoreProject. |
 | `glyph.js` | glyph namespace: createGlyph, deleteGlyph, renameGlyph, setUnicodes, restoreGlyphs. |
 | `handle.js` | handle namespace: moveHandle, balanceHandles, setTension, deleteHandles, addHandle |
 | `index.js` | Registers every L0 operation on the shared registry. |
@@ -18,7 +19,7 @@ The L0 operations: the only code that changes geometry. Each file registers one 
 | `master.js` | master namespace: addMaster, deleteMaster, setMaster, setDefaultMaster, setLocations. |
 | `metrics.js` | metrics namespace: setWidth, setSidebearings, setMetricsKey. |
 | `node.js` | node namespace: insertNode, insertNodeAtExtremum, deleteNodes, moveNodes, nudgeNodes, setNodeType, alignPoints |
-| `path.js` | path namespace: openPathAtNode, connectEnds, closePath, setStartNode, reversePath, correctDirection, addExtremes, tidyPaths, addPath, deletePath, transformPoints |
+| `path.js` | path namespace: openPathAtNode, connectEnds, closePath, setStartNode, reversePath, correctDirection, addExtremes, tidyPaths, addPath, addPathPoints, deletePath, transformPoints, … |
 | `segment.js` | segment namespace: lineToCurve, curveToLine, reshapeSegment, splitPath |
 | `shape.js` | shape namespace: addRectangle, addEllipse, addStroke. |
 | `smart.js` | smart namespace: addGlyphAxis, setGlyphAxis, deleteGlyphAxis, addSmartLayer, setSmartLayerLocation, deleteSmartLayer (font operations on a part glyph), and setComponentValues (a … |

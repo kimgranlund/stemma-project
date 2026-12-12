@@ -5,7 +5,8 @@
 
 import { registry } from '../ops/index.js';
 import { parseAddress, masterById, resolveTarget, layerMetrics, componentPaths, componentUses } from '../core/model.js';
-import { checkGlyph } from '../core/checks.js';
+import { checkGlyph, checkZones } from '../core/checks.js';
+import { fieldLines } from '../core/projectFields.js';
 import { find as findSync } from '../select/selector.js';
 import { measureLayer, measures } from '../measure/index.js';
 import { anatomyOf } from '../measure/anatomy.js';
@@ -26,7 +27,7 @@ import { EXAMPLES, SERIF_TARGETS, round } from './toolOutput.js';
 
 /** shared: the session's state and helpers, built by createSession in session.js. */
 export function readTools(shared) {
-  const { s, whileCurrent, emit, highlightSet, currentGlyph, glyphsInView, referents, parseQueued, masterName, resolveIds, designspaceContext, liveOf, inkOf, inferredEndings } = shared;
+  const { s, whileCurrent, emit, highlightSet, currentGlyph, glyphsInView, occurrenceInView, referents, parseQueued, masterName, resolveIds, designspaceContext, liveOf, inkOf, inferredEndings, proofGapNow } = shared;
 
   /** The model's tool definitions, for describe(<tool>). */
   function modelToolDocs() {
@@ -49,6 +50,7 @@ export function readTools(shared) {
   return {
     /** Current font, glyph, master, selection and open proposals. Read-only. */
     context() {
+      const gap = proofGapNow();
       return {
         font: s.font.familyName,
         masters: s.font.masters.map((m) => m.name),
@@ -64,12 +66,15 @@ export function readTools(shared) {
         master: masterName(s.master),
         ...designspaceContext(),
         inView: glyphsInView(),
+        ...(gap ? { proofGap: { pair: gap.pair, index: gap.index, kerningShown: s.proofKerning, explain: `kerning ${gap.pair.join(' ')}` } } : {}),
+        // Which occurrence in the line the canvas edits, and its neighbours: the same one the person sees.
+        occurrence: occurrenceInView(),
         selection: [...s.selection],
         ...(s.selection.size && !s.selectionInChat ? { selectionLeftOutOfChat: true } : {}),
         referents: referents(),
         sets: Object.fromEntries([...s.sets].map(([k, v]) => [k, v.count])),
         proposals: [
-          ...[...s.proposals.values()].map((p) => ({ id: p.id, why: p.why, glyphs: Object.keys(p.after), ...(p.meta || p.masters ? { changes: [...(p.masters ? ['masters'] : []), ...(p.meta?.keys ?? [])] } : {}) })),
+          ...[...s.proposals.values()].map((p) => ({ id: p.id, why: p.why, glyphs: Object.keys(p.after), ...(p.meta || p.masters ? { changes: [...(p.masters ? ['masters'] : []), ...(p.meta?.keys ?? [])] } : {}), ...(p.fields?.length ? { fields: fieldLines(s.font, p.fields) } : {}) })),
           ...[...s.exports.values()].map((p) => (p.kind === 'skill' ? { id: p.id, why: p.why, skill: p.name, action: p.action } : { id: p.id, why: p.why, export: p.format })),
         ],
         canUndo: s.undoStack.length > 0,
@@ -273,6 +278,11 @@ export function readTools(shared) {
       const skipped = (g) => Object.entries(g.layers).flatMap(([mid, layer]) => liveOf(layer, mid).skipped.map((sk) => ({
         glyph: g.name, master: masterName(mid), code: 'treatmentSkipped', message: `${sk.id} at ${sk.target} is not drawn: ${sk.reason}`,
       })));
+      // Nodes that overshoot past an overshoot zone of their master (issue #78). Cheap, so read here.
+      const zones = (g) => Object.entries(g.layers).flatMap(([mid, layer]) => {
+        const m = masterById(s.font, mid);
+        return m?.zones ? checkZones(layer, m).map((w) => ({ glyph: g.name, master: m.name, code: w.code, message: w.message })) : [];
+      });
       const names = p || ref === undefined ? null
         : ref === 'all' ? Object.keys(s.font.glyphs)
           : (Array.isArray(ref) ? ref : String(ref).split(/[\s,]+/)).filter(Boolean);
@@ -286,7 +296,7 @@ export function readTools(shared) {
           warnings: results.flatMap((r) => {
             const g = s.font.glyphs[r.glyph];
             const live = g && Object.values(g.layers).some((l) => l.treatments?.length) ? skipped(g) : [];
-            return [...r.warnings.map((w) => ({ glyph: r.glyph, master: masterName(w.master), code: w.code, message: w.message })), ...live];
+            return [...r.warnings.map((w) => ({ glyph: r.glyph, master: masterName(w.master), code: w.code, message: w.message })), ...(g ? zones(g) : []), ...live];
           }),
           ranIn: s.pool ? 'workers' : 'main thread',
         }));
@@ -294,6 +304,7 @@ export function readTools(shared) {
       const glyphs = p ? Object.values(p.after).filter(Boolean) : [currentGlyph()];
       return glyphs.flatMap((g) => [
         ...checkGlyph(g).map((w) => ({ glyph: g.name, master: masterName(w.master), code: w.code, message: w.message })),
+        ...zones(g),
         ...skipped(g),
       ]);
     },
@@ -369,8 +380,10 @@ export function readTools(shared) {
       const axes = designAxes(s.font);
       if (!axes.length) throw new Error('The font has no axes: it has one master, so there is nothing to interpolate.');
       const { instances } = readInstances(s.font, axes);
-      const named = at === undefined || at === null || at === '' ? [...s.font.masters.map((m) => m.name), ...instances.map((i) => i.styleName)]
-        : at === 'instances' ? instances.map((i) => i.styleName)
+      // Every master and instance is looked up by its id, never its name (two may share one).
+      const instanceIds = instances.map((i) => i.instanceId ?? i.id);
+      const named = at === undefined || at === null || at === '' ? [...s.font.masters.map((m) => m.id), ...instanceIds]
+        : at === 'instances' ? instanceIds
         : Array.isArray(at) ? at : [at];
       if (!named.length) throw new Error('The designspace names no instances. Give axis values instead, such as wght=550.');
       const places = named.map((x) => resolveLocation(s.font, x, { axes, instances, design }));

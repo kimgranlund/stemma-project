@@ -17,11 +17,28 @@ import { compileSkeleton, SKELETONS } from '../draw/index.js';
 import { glyphIdOf, glyphNameOf } from '../core/ids.js';
 import { resolveSpacing, refreshSteps } from '../core/spacing.js';
 import { glyphNameFor, codePointForName } from '../core/unicode.js';
+import { readField, fieldChanges, fieldLabel, labelledFields } from '../core/projectFields.js';
 import { EXAMPLES, fmtLength, kerningSummary, describeSteps, round } from './toolOutput.js';
+
+/** Namespaces whose ops put stored values back or copy them: committed exactly, never rounded. */
+const EXACT_NAMESPACES = ['master', 'designspace', 'font'];
+
+/**
+ * The parts of a proposal that are accepted or rejected together: [{ id, keys, labels, whole, reason }].
+ * Project fields go with the glyph edits made against them, so a proposal that has any is accepted whole.
+ */
+function atomicGroups(p) {
+  if (!p.fields.length && !p.masters) return [];
+  const masterSet = p.fields.some((f) => /^masters\/[^/]+$/.test(f.key) || f.key === 'designspace' || f.key === 'defaultMaster');
+  const reason = masterSet ? 'a part of it would leave glyphs without a layer in a master'
+    : p.fields.length ? 'the glyph edits were made against these values, and the change is undone as one step' : 'the kerning edit is one step';
+  // Glyphs by id, so the group still names them after a rename.
+  return [{ id: 'project', fields: p.fields.map((f) => f.key), glyphIds: Object.values(p.before).map((g) => g?.id).filter(Boolean), whole: !!p.fields.length || masterSet, reason }];
+}
 
 /** shared: the session's state and helpers, built by createSession in session.js. */
 export function editTools(shared) {
-  const { s, whileCurrent, emit, parseQueued, masterName, finish, normalizeSteps, diffGlyphs, kerningPreview, applyGlyphChanges, newlyBrokenComponents, componentRefusal, stepMasters, metaDiff, metaStale, applyMeta, keepMasterInView, ensureView, summarizeWarnings, inferredEndings, pruneSelection } = shared;
+  const { s, whileCurrent, emit, parseQueued, masterName, finish, normalizeSteps, diffGlyphs, kerningPreview, applyGlyphChanges, newlyBrokenComponents, componentRefusal, stepMasters, metaDiff, metaStale, staleReads, fieldRecord, keepMasterInView, ensureView, summarizeWarnings, inferredEndings, pruneSelection } = shared;
 
   /**
    * The glyph a corner component draws from, by name or id: one open path in every master,
@@ -164,14 +181,17 @@ export function editTools(shared) {
         id, why: why || describeSteps(steps), steps: normalized, master: m, allMasters, defaultGlyph,
         hasFontOps: normalized.some((st) => registry.get(st.op).scope === 'font'),
         // A restore puts back stored coordinates as they were, and a duplicated master copies them: rounding would change them.
-        exact: normalized.every((st) => st.op === 'restoreGlyphs' || ['master', 'designspace'].includes(registry.get(st.op).namespace)),
+        exact: normalized.every((st) => st.op === 'restoreGlyphs' || EXACT_NAMESPACES.includes(registry.get(st.op).namespace)),
         meta: metaDiff(s.font, r.font),
+        // The exact project leaves the edit writes, and a hash of each as it was (issue #60).
+        ...fieldRecord(s.font, r.font),
         before, after, order: Object.keys(r.font.glyphs), created: r.created, renamed: r.renamed,
         warnings: summarizeWarnings(warnings), fontRev: s.font.rev,
         // Kerning groups and pairs live on the masters: the edit carries the masters before and after.
         masters: r.font.masters !== s.font.masters ? { before: s.font.masters, after: r.font.masters } : null,
         kerning: kerningPreview(s.font.masters, r.font.masters),
       };
+      proposal.groups = atomicGroups(proposal);
       const agent = settingsOf(s.font).agent;
       const limit = agent.reviewThreshold.glyphs;
       const masters = normalized.map((st) => stepMasters(st, m, allMasters));
@@ -197,10 +217,11 @@ export function editTools(shared) {
       const extra = {};
       if (r.created.length) extra.created = r.created;
       if (Object.keys(r.renamed).length) extra.renamed = r.renamed;
-      if (r.results?.length) extra.results = r.results.filter((x) => ['master', 'designspace'].includes(registry.get(x.op).namespace));
+      if (r.results?.length) extra.results = r.results.filter((x) => EXACT_NAMESPACES.includes(registry.get(x.op).namespace));
       if (!extra.results?.length) delete extra.results;
       if (proposal.meta && proposal.masters) extra.changes = ['masters', ...proposal.meta.keys];
       else if (proposal.meta) extra.changes = proposal.meta.keys;
+      if (proposal.fields.length) extra.fields = labelledFields(r.font, proposal.fields);
       if (proposal.kerning) extra.kerning = kerningSummary(proposal.kerning);
       if (!propose && glyphCount <= limit && pairCount <= limit) {
         s.proposals.set(id, proposal);
@@ -384,9 +405,19 @@ export function editTools(shared) {
       const p = s.proposals.get(id ?? [...s.proposals.keys()].pop());
       if (!p) throw new Error(`No open proposal ${id ?? ''}`.trim());
       const masterSetChanged = !!p.masters && p.masters.before.map((m) => m.id).join('\n') !== p.masters.after.map((m) => m.id).join('\n');
-      if ((p.meta || masterSetChanged) && !reject && (glyphs || exceptGlyphs)) throw new Error(`${p.id} changes the masters or the designspace; accept or reject it whole, since a part of it would leave glyphs without a layer in a master`);
+      const group = (p.groups ?? []).find((x) => x.whole);
+      if ((group || masterSetChanged) && !reject && (glyphs || exceptGlyphs)) {
+        const why = group?.reason ?? 'a part of it would leave glyphs without a layer in a master';
+        throw Object.assign(new Error(`${p.id} changes ${group ? group.fields.map((k) => fieldLabel(s.font, k)).join(', ') : 'the masters'} together with its glyphs; accept or reject it whole, since ${why}`), { code: 'atomic-group', proposal: p.id });
+      }
       if (p.personOnly && !reject && !byPerson) {
         throw new Error(`${p.id} tags stroke endings, which the designer confirms. They accept it with the Confirm button or the command "accept ${p.id}"; commit cannot. Ask them to check the tags.`);
+      }
+      // A project leaf the proposal writes changed since it was made: a re-run would overwrite that change silently.
+      const staleLeaves = reject ? [] : staleReads(p);
+      if (staleLeaves.length) {
+        const now = staleLeaves.map((f) => `${f.label} (now ${JSON.stringify(readField(s.font, f.key)) ?? 'absent'})`);
+        throw Object.assign(new Error(`${p.id} is stale: ${now.join(', ')} changed since it was proposed. Reject it and make the edit again on the font as it is now. ${p.id} is still open.`), { code: 'stale-metadata', proposal: p.id, fields: staleLeaves.map((f) => f.key) });
       }
       if (reject) { s.proposals.delete(p.id); s.log.push({ tool: 'commit', proposal: p.id, rejected: true }); emit('commit'); return { rejected: p.id }; }
       // A glyph renamed while the proposal was open is found by its id and the edit follows it to its new name.
@@ -450,8 +481,11 @@ export function editTools(shared) {
       if (mastersAfter) entry.masters = { before: s.font.masters, after: mastersAfter };
       if (accepted.length || entry.masters || meta) {
         const orderBefore = Object.keys(s.font.glyphs);
-        applyGlyphChanges(changes, order, mastersAfter);
-        if (meta) { applyMeta(meta.after); entry.meta = meta; }
+        const fontBefore = s.font;
+        applyGlyphChanges(changes, order, mastersAfter, meta?.after);
+        if (meta) entry.meta = meta;
+        const fields = fieldChanges(fontBefore, s.font);
+        if (fields.length) entry.fields = fields;
         keepMasterInView();
         const orderAfter = Object.keys(s.font.glyphs);
         if (orderBefore.join('\n') !== orderAfter.join('\n')) entry.order = { before: orderBefore, after: orderAfter };
@@ -461,10 +495,10 @@ export function editTools(shared) {
       const made = (p.created ?? []).filter((n) => s.font.glyphs[n]).pop();
       const viewChanged = ensureView(made ?? p.renamed?.[s.glyph], { beforeId: viewId });
       pruneSelection();
-      s.log.push({ tool: 'commit', proposal: p.id, accepted });
+      s.log.push({ tool: 'commit', proposal: p.id, accepted, ...(entry.fields ? { fields: entry.fields.map((f) => f.key) } : {}) });
       emit('commit');
       if (viewChanged || entry.order || entry.meta || entry.masters) emit('glyph');
-      return { accepted, stale, undoLabel: p.why, kerningChanged: !!entry.masters, changed: [...(entry.masters && entry.meta ? ['masters'] : []), ...(entry.meta?.keys ?? [])] };
+      return { accepted, stale, undoLabel: p.why, kerningChanged: !!entry.masters, changed: [...(entry.masters && entry.meta ? ['masters'] : []), ...(entry.meta?.keys ?? [])], ...(entry.fields ? { fields: labelledFields(s.font, entry.fields) } : {}) };
     },
     /** Undo, redo, list. Changes the font. */
     history(action = 'list') {
@@ -476,8 +510,7 @@ export function editTools(shared) {
         const changes = Object.fromEntries(Object.entries(entry.glyphs).map(([name, { before, after }]) => [name, action === 'undo' ? before : after]));
         const had = new Set(Object.keys(s.font.glyphs));
         const viewId = glyphIdOf(s.font, s.glyph);
-        applyGlyphChanges(changes, entry.order?.[action === 'undo' ? 'before' : 'after'], entry.masters?.[action === 'undo' ? 'before' : 'after']);
-        if (entry.meta) applyMeta(entry.meta[action === 'undo' ? 'before' : 'after']);
+        applyGlyphChanges(changes, entry.order?.[action === 'undo' ? 'before' : 'after'], entry.masters?.[action === 'undo' ? 'before' : 'after'], entry.meta?.[action === 'undo' ? 'before' : 'after']);
         keepMasterInView();
         to.push(entry);
         // A glyph that reappears (undoing a rename or a delete, redoing a create) comes into view.
@@ -562,13 +595,15 @@ export function editTools(shared) {
      * evaluated first: if a placement would not be drawn in any master, nothing changes and the
      * answer names the master and the reason. preview: true returns the same report with an
      * open proposal (the canvas shows its ghost) to accept or reject. Otherwise one undo step.
+     * With no set and no clear it changes nothing and reports the current values (inspect: true).
      * @param {string | string[]} refs
      * @param {{ set?: Record<string, any>, clear?: string[], glyph?: string, preview?: boolean, why?: string }} [o]
      */
     tune(refs, { set = {}, clear = [], glyph, preview = false, why } = {}) {
       const list = (Array.isArray(refs) ? refs : String(refs ?? '').split(/[\s,]+/)).filter(Boolean);
       if (!list.length) throw new Error('tune: name the treatments to change, such as tune t1 --depth 40 (cuts lists them)');
-      if (!Object.keys(set).length && !clear.length) throw new Error('tune: set or clear at least one param, such as --depth 40 or --clear aperture');
+      // With nothing to set or clear, tune only reports: the current values, per master.
+      const inspect = !Object.keys(set).length && !clear.length;
       const both = clear.filter((k) => k in set);
       if (both.length) throw new Error(`tune: ${both.join(', ')} is both set and cleared`);
       const byGlyph = new Map();
@@ -608,12 +643,13 @@ export function editTools(shared) {
             const layer = g.layers[m.id];
             if (!layer?.treatments?.some((t) => t.id === id)) continue;
             const env = treatmentEnv(s.font, m.id);
-            const before = liveLayer(layer, env);
-            const hyp = { ...layer, treatments: layer.treatments.map((t) => (t.id === id ? { ...t, params } : t)) };
+            // Inspecting changes nothing, so the layer as it stands is both before and after.
+            const hyp = inspect ? layer : { ...layer, treatments: layer.treatments.map((t) => (t.id === id ? { ...t, params } : t)) };
             const after = liveLayer(hyp, env);
+            const before = inspect ? after : liveLayer(layer, env);
             const done = after.applied.find((a) => a.id === id);
             const wasDrawn = before.applied.some((a) => a.id === id);
-            if (JSON.stringify(after.layer.paths) !== JSON.stringify(before.layer.paths)) affected.add(`${gname}/${m.name}`);
+            if (!inspect && JSON.stringify(after.layer.paths) !== JSON.stringify(before.layer.paths)) affected.add(`${gname}/${m.name}`);
             if (done) {
               const resolved = Object.fromEntries(['depth', 'aperture', 'extend', 'thickness', 'bracket', 'stem'].filter((k) => typeof done[k] === 'number').map((k) => [k, round(done[k])]));
               perMaster[m.name] = { drawn: true, ...resolved };
@@ -642,6 +678,7 @@ export function editTools(shared) {
       }));
       const skippedMasters = placements.flatMap((p) => Object.entries(p.perMaster).filter(([, v]) => !v.drawn).map(([mname, v]) => ({ glyph: p.glyph, id: p.id, master: mname, reason: v.reason, ...(v.invalidated ? { invalidated: true } : {}) })));
       const report = { placements, values, skippedMasters, affected: [...affected] };
+      if (inspect) return { inspect: true, placements, values, skippedMasters };
       if (rejected) {
         s.log.push({ tool: 'tune', refs: list, set, clear, result: 'rejected' });
         return { applied: false, rejected: true, ...report, note: 'Nothing changed: every placement must still be drawn in every master. Change the value for the masters named (a length can be per master, such as { Light: 20, Bold: 40 }) or pick other targets.' };

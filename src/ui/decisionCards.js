@@ -56,11 +56,12 @@ export function mountDecisionCards({ session, chatRoot, accept, reject, showInDe
     } else if (v.size === 'full') {
       const meta = v.kind === 'export'
         ? `${id} · ${escapeHtml(v.summary?.contents ?? v.format)}`
-        : `${id} · ${escapeHtml(v.glyphs.join(', '))} · ${v.steps} step${v.steps === 1 ? '' : 's'}`;
+        : `${id} · ${escapeHtml(v.glyphs.join(', ') || 'no outlines')} · ${v.steps} step${v.steps === 1 ? '' : 's'}`;
       el.innerHTML = `
         <div class="decision-kicker muted small">Decision</div>
         <div class="why">${escapeHtml(v.why)}</div>
         <div class="muted small">${meta}</div>
+        ${(v.fields ?? []).map((f) => `<div class="small">${escapeHtml(f)}</div>`).join('')}
         ${v.warnings.map((w) => `<div class="warn small">${escapeHtml(w)}</div>`).join('')}
         <div class="actions">
           <button type="button" class="primary" data-act="accept">${v.kind === 'export' ? 'Accept and download' : v.confirm ? 'Confirm' : 'Apply'}</button>

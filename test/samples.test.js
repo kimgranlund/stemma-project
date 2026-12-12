@@ -211,3 +211,101 @@ test('samples: the agent cannot delete a saved sample; the designer can, on the 
   await assert.rejects(session.tools.sample({ action: 'delete', name: 'nov' }), /designer's own step/);
   assert.equal((await run('sample delete nov')).deleted, 'nov');
 });
+
+test('samples: a derived italic build compares against its upright after the swaps', async () => {
+  const { session, run } = setup();
+  await run('derive set Light --angle 9 --swap n=v');
+  await run('save');
+  const p = await run('export ttf --only "Light Italic"');
+  await run(`accept ${p.proposal}`);
+  const r = await session.files.compare({ text: 'nv' });
+  assert.equal(r.target.id, 'derived:m-light');
+  assert.equal(r.differences, 0, 'the swapped advances agree with the binary');
+  const light = session.font.glyphs;
+  assert.notEqual(light.n.layers['m-light'].width, light.v.layers['m-light'].width, 'the swap is visible in the advances');
+  assert.equal(r.runs[0].source.advance, light.v.layers['m-light'].width, 'n carries v\'s advance');
+});
+
+test('samples: a derived italic build still compares once its recipe is cleared, against the upright, and says so', async () => {
+  const { session, run, downloads } = setup();
+  await run('derive set Light --angle 9 --swap n=v');
+  await run('save');
+  const p = await run('export ttf --only "Light Italic"');
+  await run(`accept ${p.proposal}`);
+  await run('derive clear Light');
+  await run('save');
+  const r = await session.files.compare({ text: 'nv', bytes: downloads[0].bytes, fileName: downloads[0].fileName });
+  assert.equal(r.target.id, 'm-light');
+  assert.match(r.targetNote, /recipe is cleared or off now/);
+  assert.equal(r.differences, 2, 'without the swaps, n and v differ from the build');
+});
+
+test('samples: recall, step, cancel and delete keep the Proof scene\'s active occurrence, and it maps to the run under it', async () => {
+  const { occurrenceRun, occurrenceBarHtml } = await import('../src/ui/sceneViews.js');
+  const { textToGlyphs } = await import('../src/core/text.js');
+  const { session, run } = setup();
+  await run('sample save NV "no\nvon" --at "last o"');
+  assert.equal(session.state.proofOccurrence, null, 'saving shows nothing');
+  await run('sample recall NV');
+  assert.deepEqual(session.state.proofOccurrence, { sample: 'NV', index: 3, text: 'no\nvon' });
+  await run('sample next');
+  await run('sample next');
+  assert.equal(session.state.proofOccurrence.index, 0, 'stepping wraps around the characters');
+  await run('sample prev');
+  await run('sample prev');
+  await run('sample prev');
+  assert.equal(session.state.proofOccurrence.index, 2);
+
+  // Characters skip the newline; runs do not. Character 2 is the v on the second line, run 2 is the newline.
+  const runs = textToGlyphs(session.font, 'no\nvon').map((r, index) => ({ ...r, index }));
+  assert.equal(occurrenceRun(runs, 2), 3);
+  assert.equal(runs[occurrenceRun(runs, 2)].glyph, 'v');
+  assert.equal(occurrenceRun(runs, 9), null);
+  assert.match(occurrenceBarHtml(session.state.proofOccurrence), /Sample <strong>NV<\/strong>: v, 3 of 5<\/span>.*data-proof-step="-1".*data-proof-step="1"/s);
+  assert.match(occurrenceBarHtml({ sample: '<b>', index: 0, text: '<a>' }), /<strong>&lt;b&gt;<\/strong>: &lt;, 1 of 3/, 'the bar is escaped');
+  assert.match(occurrenceBarHtml({ sample: 'X', index: null, text: 'abc' }), /no active letter yet, 3 in all/);
+
+  await run('sample cancel');
+  assert.equal(session.state.proofOccurrence, null, 'cancel puts back the view before the recall');
+  await run('sample recall NV');
+  await run('sample delete NV');
+  assert.equal(session.state.proofOccurrence, null, 'deleting the sample showing clears its mark');
+});
+
+test('samples: the Proof mark follows a resave, starts from no letter, and never outlives an open', async () => {
+  const { session, run, files } = setup();
+  // No active letter: the bar shows, and the first step lands on the first letter (back: the last).
+  await run('sample save Plain non');
+  await run('sample recall Plain');
+  assert.deepEqual(session.state.proofOccurrence, { sample: 'Plain', index: null, text: 'non' });
+  await run('sample next');
+  assert.equal(session.state.proofOccurrence.index, 0);
+  await run('sample save Plain2 vov');
+  await run('sample recall Plain2');
+  await run('sample prev');
+  assert.equal(session.state.proofOccurrence.index, 2);
+
+  // Saving over the sample showing, in another case and a shorter text, keeps the mark on it.
+  await run('sample save Long novnov --at 5');
+  await run('sample recall Long');
+  await run('sample save long no');
+  assert.deepEqual(session.state.proofOccurrence, { sample: 'long', index: null, text: 'no' }, 'index 5 is past the new text, so the saved occurrence (none) is used');
+  await run('sample save long nov --at 1');
+  assert.equal(session.state.proofOccurrence.index, 1, 'with no active letter, the saved occurrence is taken');
+  await run('sample next');
+  await run('sample save long von --at 0');
+  assert.deepEqual(session.state.proofOccurrence, { sample: 'long', index: 2, text: 'von' }, 'an active letter still inside the text is kept');
+
+  // Opening another project drops the old samples before anything can read them back.
+  await run('sample save Keep non --at 1');
+  await run('sample recall Keep');
+  await run('save');
+  const projects = await files.list();
+  let seen = [];
+  const off = session.subscribe(() => { seen.push(JSON.stringify(files.sample({ action: 'list' }).showing)); });
+  await files.open({ project: projects[0].name ?? projects[0].id, discard: true });
+  off();
+  assert.equal(session.state.proofOccurrence, null);
+  assert.ok(seen.every((v) => v === 'null'), `no emit during the open saw the old sample: ${seen.join(', ')}`);
+});
+
