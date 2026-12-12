@@ -15,6 +15,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `components.test.js` | Tests `src/core/model.js`, `src/core/checks.js`, `src/store/glif.js`. |
 | `contracts.test.js` | The prototype's operation contracts as property tests. |
 | `decisions.test.js` | The decision cards' state (src/ui/decisions.js) and the layout helpers (src/ui/layout.js), against a real session: no DOM. |
+| `designspace.test.js` | Tests `src/agent/session.js`, `src/agent/cli.js`, `src/agent/modelTools.js`. |
 | `diagnostics.test.js` | Problems and diagnostics (docs/design/problems-and-diagnostics.md): the buffer, redaction, the report and its schema, the GitHub link, the capture hooks and the worker pool's … |
 | `draw.test.js` | Tests `src/draw/expr.js`, `src/draw/measure.js`, `src/measure/ink.js`. |
 | `evals.test.js` |  |
@@ -44,7 +45,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `session.test.js` | Tests `src/agent/session.js`, `src/agent/cli.js`. |
 | `skills.test.js` | Tests `src/agent/session.js`, `src/agent/chat.js`, `src/agent/cli.js`. |
 | `smart-ops.test.js` | Editing live smart components: axes, smart layers, placement values and smart-layer addressing. |
-| `store.test.js` | Tests `src/store/xml.js`, `src/store/plist.js`, `src/store/glif.js`. |
+| `store.test.js` | Tests `src/core/xml.js`, `src/store/plist.js`, `src/store/glif.js`. |
 | `stroke.test.js` | Tests `src/core/stroke.js`, `src/ops/index.js`, `src/core/model.js`. |
 | `treatments.test.js` | Tests `src/agent/session.js`, `src/agent/cli.js`, `src/core/checks.js`. |
 | `variation.test.js` | The VariationModel port against fontTools 4.69.1's own results (test/fixtures/variation, made by running fontTools). |

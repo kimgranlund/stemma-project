@@ -8,6 +8,7 @@ The model and the machinery every other folder builds on: plain-data font model,
 |---|---|
 | `checks.js` | Checks are rules that return warnings. |
 | `compose.js` | Operations compose. |
+| `designspace.js` | The designspace as a place to stand: its axes, its named instances, and any glyph blended at any location from the masters. |
 | `geometry.js` | Pure Bezier and vector math. |
 | `html.js` | Text placed into HTML or SVG markup. |
 | `ids.js` | Stable ids for glyphs, and the lookups between a glyph's id and its name. |
@@ -20,5 +21,6 @@ The model and the machinery every other folder builds on: plain-data font model,
 | `text.js` | Text to glyphs, for the Line and Proof scenes (docs/design/screen-layout.md). |
 | `unicode.js` | Unicode helpers for creating glyphs: a character's glyph name, category and case. |
 | `variation.js` | Interpolation between masters at normalised locations: a port of fontTools' varLib.models (fontTools 4.69.1, MIT License, checked 11 December 2026): supportScalar, VariationModel … |
+| `xml.js` | A small XML reader and writer for the UFO and designspace files (in core so the designspace reader in core/designspace.js can use it). |
 
 <!-- end of generated part -->

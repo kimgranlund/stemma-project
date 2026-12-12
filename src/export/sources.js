@@ -5,86 +5,19 @@
 //   exportTargets(font)                 -> [{ kind, id, familyName, styleName, location, userLocation, ... }]
 //   resolveExportTarget(font, target, tree, srcDir) -> { layers: { [glyph]: layer }, metrics, info, kerning: Map('L R' -> value), problems }
 //
-// Instances follow the designspace format 5 spec (fontTools designspaceLib,
-// https://fonttools.readthedocs.io/en/latest/designspaceLib/xml.html, read 11
-// December 2026): a <dimension> xvalue is a design coordinate, a uservalue is a
-// user coordinate mapped to design through the axis <map> elements, and an axis'
-// minimum, default and maximum are user coordinates. Master locations in the
-// model are design coordinates (src/store/ufo.js).
+// Axes, instances and blending live in src/core/designspace.js, so the canvas,
+// the agent and the workers read locations the way export builds them.
 
-import { parseXML, elements, firstElement } from '../store/xml.js';
+import { parseXML, firstElement } from '../core/xml.js';
 import { parsePlist, num } from '../store/plist.js';
 import { join, toText } from '../store/paths.js';
-import { defaultMasterOf, mapToDesign } from '../store/ufo.js';
+import { defaultMasterOf, designAxes, readInstances, mapToUser, glyphAt, mastersAt } from '../core/designspace.js';
 import { liveLayer, treatmentEnv } from '../treatments/index.js';
 import { drawOutSmart } from '../core/smart.js';
-import { designModel } from '../core/variation.js';
-
-/** Design-space value -> user-space value, inverting the axis map (piecewise linear). */
-export function mapToUser(axis, value) {
-  const maps = [...(axis.inner ?? '').matchAll(/<map\s+input="([^"]+)"\s+output="([^"]+)"/g)].map((m) => [Number(m[2]), Number(m[1])]).sort((p, q) => p[0] - q[0]);
-  if (!maps.length) return value;
-  if (value <= maps[0][0]) return maps[0][1];
-  for (let i = 1; i < maps.length; i++) {
-    const [x0, y0] = maps[i - 1], [x1, y1] = maps[i];
-    if (value <= x1) return x1 === x0 ? y1 : y0 + ((value - x0) / (x1 - x0)) * (y1 - y0);
-  }
-  return maps[maps.length - 1][1];
-}
-
-/** Axes in design coordinates: [{ tag, name, min, default, max, inner }]. */
-export function exportAxes(font) {
-  const def = defaultMasterOf(font);
-  const ds = font.designspace?.axes ?? [];
-  const tags = [...new Set([...ds.map((a) => a.tag), ...font.masters.flatMap((m) => Object.keys(m.location ?? {}))])];
-  return tags.map((tag) => {
-    const a = ds.find((x) => x.tag === tag);
-    const vals = font.masters.map((m) => m.location?.[tag]).filter((v) => v != null);
-    if (a) {
-      const lo = mapToDesign(a, a.minimum), hi = mapToDesign(a, a.maximum);
-      return { tag, name: a.name, inner: a.inner, min: Math.min(lo, ...vals), max: Math.max(hi, ...vals), default: def.location?.[tag] ?? mapToDesign(a, a.default) };
-    }
-    return { tag, name: tag, inner: '', min: Math.min(...vals), max: Math.max(...vals), default: def.location?.[tag] ?? vals[0] };
-  });
-}
-
-/** The designspace's <instances>, read from the elements the model keeps as written. */
-export function readInstances(font, axes = exportAxes(font)) {
-  const out = [];
-  const problems = [];
-  for (const xml of font.designspace?.extra ?? []) {
-    if (!/^\s*<instances[\s>]/.test(xml)) continue;
-    const root = parseXML(xml);
-    for (const el of elements(root, 'instance')) {
-      const styleName = el.attrs.stylename ?? el.attrs.name ?? 'Instance';
-      const loc = {};
-      const locEl = firstElement(el, 'location');
-      if (!locEl && el.attrs.location) { problems.push(`Instance ${styleName} uses a location label (${el.attrs.location}); labels are not read yet, so it is not exported.`); continue; }
-      for (const d of locEl ? elements(locEl, 'dimension') : []) {
-        const axis = axes.find((a) => a.name === d.attrs.name || a.tag === d.attrs.name);
-        if (!axis) continue;
-        if (d.attrs.xvalue != null) loc[axis.tag] = Number(d.attrs.xvalue);
-        else if (d.attrs.uservalue != null) loc[axis.tag] = mapToDesign(axis, Number(d.attrs.uservalue));
-      }
-      for (const a of axes) loc[a.tag] ??= a.default;
-      // Two instances with one style name still get ids of their own, so either can be chosen.
-      let id = `instance:${styleName}`;
-      for (let k = 2; out.some((t) => t.id === id); k++) id = `instance:${styleName}:${k}`;
-      out.push({
-        kind: 'instance', id, name: el.attrs.name ?? null,
-        familyName: el.attrs.familyname ?? font.familyName, styleName,
-        styleMapFamilyName: el.attrs.stylemapfamilyname, styleMapStyleName: el.attrs.stylemapstylename,
-        postscriptFontName: el.attrs.postscriptfontname,
-        location: loc, userLocation: Object.fromEntries(axes.map((a) => [a.tag, mapToUser(a, loc[a.tag])])),
-      });
-    }
-  }
-  return { instances: out, problems };
-}
 
 /** Every font an export can build: the masters, then the instances. */
 export function exportTargets(font) {
-  const axes = exportAxes(font);
+  const axes = designAxes(font);
   const masters = font.masters.map((m) => ({
     kind: 'master', id: m.id, familyName: font.familyName, styleName: m.name,
     styleMapFamilyName: m.ufo?.fontinfo?.styleMapFamilyName, styleMapStyleName: m.ufo?.fontinfo?.styleMapStyleName,
@@ -177,39 +110,11 @@ export function skippedTreatments(label, skipped, { omitSkipped = false } = {}) 
   throw new Error(`${label}: ${skipped.length} live treatment${skipped.length === 1 ? '' : 's'} cannot be drawn because the target is gone: ${list.slice(0, 5).join(', ')}${list.length > 5 ? ' ...' : ''}. Undo the edit that removed it, move or remove the treatment, or export with --omit-skipped to build without it. The project can still be saved.`);
 }
 
-/** Interpolate layers that share their structure; null and a reason when they do not. */
-function blendLayers(layers, weights, glyph) {
-  const [first] = layers;
-  for (const l of layers.slice(1)) {
-    if (l.paths.length !== first.paths.length) return { reason: 'path counts differ between masters' };
-    for (let i = 0; i < l.paths.length; i++) {
-      const a = first.paths[i], b = l.paths[i];
-      if (a.closed !== b.closed || a.points.length !== b.points.length) return { reason: `path ${i + 1} differs between masters` };
-      for (let j = 0; j < a.points.length; j++) if (a.points[j].kind !== b.points[j].kind) return { reason: `path ${i + 1} has a node in one master where another has a handle` };
-    }
-    const ca = first.components ?? [], cb = l.components ?? [];
-    if (ca.length !== cb.length || ca.some((c, i) => c.base !== cb[i].base)) return { reason: 'components differ between masters' };
-  }
-  const mix = (get) => layers.reduce((s, l, k) => s + weights[k] * get(l), 0);
-  return {
-    layer: {
-      glyph, masterId: 'export', width: mix((l) => l.width),
-      paths: first.paths.map((p, i) => ({
-        id: p.id, closed: p.closed,
-        points: p.points.map((pt, j) => ({ ...pt, x: mix((l) => l.paths[i].points[j].x), y: mix((l) => l.paths[i].points[j].y) })),
-      })),
-      ...(first.components?.length ? {
-        components: first.components.map((c, i) => ({ ...c, transform: c.transform.map((_, t) => mix((l) => l.components[i].transform[t])) })),
-      } : {}),
-    },
-  };
-}
-
 /**
  * The layers, metrics, info and kerning of one target. Layers carry no
  * treatments (they are drawn in) and masterId 'export'.
  */
-export function resolveExportTarget(font, target, { tree = null, srcDir = '', axes = exportAxes(font) } = {}) {
+export function resolveExportTarget(font, target, { tree = null, srcDir = '', axes = designAxes(font) } = {}) {
   const problems = [];
   const def = defaultMasterOf(font);
   if (target.kind === 'master') {
@@ -223,16 +128,12 @@ export function resolveExportTarget(font, target, { tree = null, srcDir = '', ax
     return { layers, metrics: { ...m.metrics }, info, kerning: masterKerning(m, tree, srcDir), problems, skipped };
   }
 
-  const model = designModel(font.masters.map((m) => m.location ?? {}), axes);
-  const all = model.weights(target.location);
-  const used = font.masters.map((m, i) => ({ m, w: all[i] })).filter(({ w }) => Math.abs(w) > 1e-12);
+  const used = mastersAt(font, target.location, axes);
   const weights = used.map((u) => u.w);
   const layers = {}, skipped = [];
-  for (const [name, g] of Object.entries(font.glyphs)) {
-    const src = used.map(({ m }) => g.layers[m.id]);
-    if (src.some((l) => !l)) { problems.push({ glyph: name, problem: 'missing in a master this instance needs' }); continue; }
-    const r = blendLayers(used.map(({ m }, k) => drawn(font, src[k], m.id, skipped, name)), weights, name);
-    if (r.reason) problems.push({ glyph: name, problem: r.reason });
+  for (const name of Object.keys(font.glyphs)) {
+    const r = glyphAt(font, name, target.location, { axes, used, draw: (l, mid) => drawn(font, l, mid, skipped, name) });
+    if (r.problem) problems.push({ glyph: name, problem: r.problem });
     else layers[name] = r.layer;
   }
   const metrics = {};

@@ -14,7 +14,7 @@
 // region by region, in gvar (outlines and phantom points), HVAR (advances),
 // MVAR (vertical metrics) and GDEF + GPOS (kerning).
 
-import { exportTargets, resolveExportTarget, exportAxes, skipExportGlyphs, mapToUser, skippedTreatments } from './sources.js';
+import { exportTargets, resolveExportTarget, skipExportGlyphs, skippedTreatments } from './sources.js';
 import { flatPaths, directionFlips, reversed, segmentList, compositeOK } from './outlines.js';
 import { curvesToQuadratic } from './cu2qu.js';
 import { designModel, normalizeValue } from '../core/variation.js';
@@ -22,7 +22,7 @@ import { resolveInfo, postscriptName, notdefLayer } from './compile.js';
 import { makeHead, makeHhea, makeHmtx, makeMaxp, makeOS2, makeCmap, makeName, makePost, makeGlyfLoca, makeGPOS, otRound } from './tables.js';
 import { makeFvar, makeAvar, makeSTAT, makeGvar, makeHvar, makeMvar, makeVarStore, makeGdefVarStore } from './vartables.js';
 import { writeSfnt } from './sfnt.js';
-import { defaultMasterOf } from '../store/ufo.js';
+import { defaultMasterOf, designAxes, mapToUser } from '../core/designspace.js';
 
 /** The axis <map> pairs, [user, design], sorted by user value. */
 function axisMap(axis) {
@@ -133,7 +133,7 @@ const MVAR_TAGS = {
 export async function compileVariable(font, { tree = null, srcDir = '', omitSkipped = false, now = Date.now() } = {}) {
   if (font.masters.length < 2) throw new Error('export variable: a variable font needs at least two masters; this font has one. Export otf or ttf instead.');
   const notes = new Set();
-  const axes = exportAxes(font);
+  const axes = designAxes(font);
   const fvarAxes = axesForFvar(axes);
   const { targets, problems: targetProblems } = exportTargets(font);
   targetProblems.forEach((p) => notes.add(p));

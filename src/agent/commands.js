@@ -3,7 +3,7 @@
 // ambiguous: a command always wins.
 
 export const COMMANDS = [
-  'status', 'context', 'metrics', 'find', 'select', 'inspect', 'measure', 'anatomy', 'edit', 'propose', 'masters',
+  'status', 'context', 'metrics', 'interpolate', 'find', 'select', 'inspect', 'measure', 'anatomy', 'edit', 'propose', 'masters',
   'accept', 'commit', 'reject', 'undo', 'redo', 'history', 'check', 'render', 'help', 'describe', 'define',
   'apply', 'draw', 'project', 'save', 'projects', 'open', 'checkpoint', 'checkpoints', 'restore', 'export', 'words',
   'skill', 'skills', 'writeSkill', 'scene',

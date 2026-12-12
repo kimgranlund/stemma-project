@@ -4,7 +4,7 @@ import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { parseXML, textOf } from '../src/store/xml.js';
+import { parseXML, textOf } from '../src/core/xml.js';
 import { parsePlist, writePlist } from '../src/store/plist.js';
 import { readGlif, writeGlif, glyphFileName } from '../src/store/glif.js';
 import { createMemoryFS } from '../src/store/fs.js';

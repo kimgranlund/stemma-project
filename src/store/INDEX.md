@@ -18,7 +18,6 @@ Saving and opening: UFO 3 and the designspace, the .stemma project folder, zip, 
 | `storeWorker.js` | The store worker: the only code that writes to OPFS. |
 | `ufo.js` | UFO 3 masters and the designspace <-> the Stemma font model. |
 | `ui.js` | File controls in the top bar: one menu under the Stemma name (Kim's pick in the round 3 screens exploration) holding Save, Open and Export, and the save state beside it. |
-| `xml.js` | A small XML reader and writer for the UFO and designspace files. |
 | `zip.js` | .stemma.zip: the project tree as one file, for sharing and for saving in browsers that cannot write a folder (Firefox, Safari). |
 
 ### `glyphs/`

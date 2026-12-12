@@ -24,7 +24,7 @@
 import { parse } from './openstep.js';
 import { isGlyphs2, upgradeGlyphs2, numberOr } from './glyphs2.js';
 import { writePlist, toPlistLines } from '../plist.js';
-import { escapeAttr, formatNumber } from '../xml.js';
+import { escapeAttr, formatNumber } from '../../core/xml.js';
 import { glyphFileName } from '../glif.js';
 import { safeName } from '../paths.js';
 import { MASTER_ID_KEY, SMART_LAYER } from '../ufo.js';

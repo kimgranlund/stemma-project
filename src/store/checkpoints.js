@@ -15,7 +15,7 @@
 // that its glyph changed since (accept then rebases by stable id).
 
 import { writeGlif, readGlif } from './glif.js';
-import { defaultMasterOf } from './ufo.js';
+import { defaultMasterOf } from '../core/designspace.js';
 import { sha256Hex, ulid } from './paths.js';
 import { guessCategory } from '../core/unicode.js';
 

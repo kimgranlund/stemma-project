@@ -1,4 +1,5 @@
-// A small XML reader and writer for the UFO and designspace files. It runs in
+// A small XML reader and writer for the UFO and designspace files (in core so
+// the designspace reader in core/designspace.js can use it). It runs in
 // workers, where DOMParser does not exist, and in Node for tests.
 //
 // parseXML(text) returns the root element:
