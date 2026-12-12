@@ -16,6 +16,9 @@ import { parsePlist, writePlist, num } from '../formats/plist.js';
 import { readGlif, writeGlif, glyphFileName } from './glif.js';
 import { join, dirname, basename, safeName, toText } from '../formats/filePaths.js';
 import { mapToDesign } from '../formats/designspace.js';
+
+// The agent reads axes, instances and places through the store, which owns the designspace.
+export { designAxes, readInstances, resolveLocation, mapToUser } from '../formats/designspace.js';
 import { guessCategory } from '../core/unicode.js';
 import { defaultMasterOf } from '../core/model.js';
 

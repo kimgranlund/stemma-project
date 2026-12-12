@@ -4236,6 +4236,60 @@
      "error": "same length"
     }
    ]
+  },
+  {
+   "id": "variation-scrub-location",
+   "category": "variation",
+   "request": "What does the n look like halfway in weight, at 500? Don't change anything.",
+   "calls": [
+    {
+     "tool": "interpolate",
+     "input": {
+      "glyph": "n",
+      "at": [
+       "wght=500"
+      ]
+     }
+    }
+   ],
+   "expect": [
+    {
+     "result": "places.0.weights",
+     "equals": {
+      "Light": 0.5,
+      "Bold": 0.5
+     }
+    },
+    {
+     "result": "places.0.width",
+     "equals": 580
+    },
+    {
+     "result": "places.0.contours.0.direction",
+     "equals": "counterclockwise"
+    },
+    {
+     "result": "collapsed",
+     "equals": []
+    },
+    {
+     "metrics": "n/Light",
+     "width": 560
+    }
+   ]
+  },
+  {
+   "id": "variation-scrub-outside",
+   "category": "variation",
+   "request": "Show the n at weight 900.",
+   "calls": [
+    "interpolate n wght=900"
+   ],
+   "expect": [
+    {
+     "error": "outside the axis \\(300 to 700\\)"
+    }
+   ]
   }
  ]
 }

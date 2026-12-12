@@ -11,6 +11,7 @@
 //   accept            reject            accept $p2 --glyphs n,o
 //   masters all       masters current   (gestures move every master, or only the current one)
 //   metrics o,n --master Bold      (advance width, sidebearings and bounds of any glyph)
+//   interpolate n wght=550         interpolate n instances --outline      (a glyph at designspace places, read-only)
 //   undo  redo  history  status  check  help [name]  define <word>  select <selector>
 //   words             words all         (the unknown-word queue)
 //   apply inkTrap $c1 --depth 0.5stem --shape round      apply inkTrap 'all / all >> corner[concave][sharp]'
@@ -138,6 +139,17 @@ export async function runCommand(session, line) {
       const m = rest.match(/(^|\s)--master\s+(\S+)/);
       const names = rest.replace(/(^|\s)--master\s+\S+/, '').trim();
       return t.metrics(names || undefined, m ? { master: m[2] } : {});
+    }
+    case 'interpolate': {
+      // interpolate [glyph] [place ...] [--design] [--outline]: a glyph at designspace places, read-only.
+      // A place is a master or instance name, axis values (wght=550,wdth=90) or "instances"; none means
+      // every master and instance. Values are user coordinates unless --design.
+      const toks = tokenize(rest);
+      const design = toks.includes('--design'), outline = toks.includes('--outline');
+      const words = toks.filter((x) => x !== '--design' && x !== '--outline');
+      const glyph = words.length && session.font.glyphs[words[0]] ? words.shift() : undefined;
+      const at = !words.length ? undefined : words.length === 1 ? words[0] : words;
+      return t.interpolate(glyph, { at, design, outline });
     }
     case 'anatomy': {
       // anatomy [glyph] [--horizontal]: counters, stems and endings in every master

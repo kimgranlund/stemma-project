@@ -14,7 +14,8 @@
 // region by region, in gvar (outlines and phantom points), HVAR (advances),
 // MVAR (vertical metrics) and GDEF + GPOS (kerning).
 
-import { exportTargets, resolveExportTarget, exportAxes, skipExportGlyphs, mapToUser, skippedTreatments, featuresText } from './sources.js';
+import { exportTargets, resolveExportTarget, skipExportGlyphs, skippedTreatments, featuresText } from './sources.js';
+import { designAxes, mapToUser } from '../formats/designspace.js';
 import { flatPaths, directionFlips, reversed, segmentList, compositeOK } from './outlines.js';
 import { curvesToQuadratic } from './cu2qu.js';
 import { designModel, normalizeValue } from '../core/variation.js';
@@ -133,7 +134,7 @@ const MVAR_TAGS = {
 export async function compileVariable(font, { tree = null, srcDir = '', omitSkipped = false, now = Date.now() } = {}) {
   if (font.masters.length < 2) throw new Error('export variable: a variable font needs at least two masters; this font has one. Export otf or ttf instead.');
   const notes = new Set();
-  const axes = exportAxes(font);
+  const axes = designAxes(font);
   const fvarAxes = axesForFvar(axes);
   const { targets, problems: targetProblems } = exportTargets(font);
   targetProblems.forEach((p) => notes.add(p));

@@ -7,7 +7,8 @@
 // Every table but CFF is written by src/export/tables.js. The CFF table is
 // built by opentype.js (src/vendor/opentype), loaded on first use.
 
-import { exportTargets, resolveExportTarget, exportAxes, skipExportGlyphs, selectTargets, fileNameClashes, skippedTreatments, featuresText } from './sources.js';
+import { exportTargets, resolveExportTarget, skipExportGlyphs, selectTargets, fileNameClashes, skippedTreatments, featuresText } from './sources.js';
+import { designAxes } from '../formats/designspace.js';
 import { glyphOutline } from './outlines.js';
 import { makeHead, makeHhea, makeHmtx, makeMaxp, makeOS2, makeCmap, makeName, makePost, makeGlyfLoca, makeGPOS, makeGSUB, otRound } from './tables.js';
 import { caltRule, caltFeatureText, feaDefinesCalt } from '../core/alternates.js';
@@ -95,7 +96,7 @@ export function resolveInfo(font, target, resolved) {
   const subX = otRound(v('openTypeOS2SubscriptXSize', upm * 0.65));
   const subYS = otRound(v('openTypeOS2SubscriptYSize', upm * 0.6));
   // Weight: the UFO's openTypeOS2WeightClass for a master, else by the rule weightRule() picked.
-  const rule = resolved.weightRule ?? weightRule(exportAxes(font));
+  const rule = resolved.weightRule ?? weightRule(designAxes(font));
   const wght = target.userLocation?.wght;
   const weightClass = target.kind === 'master' && info.openTypeOS2WeightClass != null ? v('openTypeOS2WeightClass')
     : rule.kind !== 'names' && wght != null ? Math.max(1, Math.min(1000, otRound(wght)))
@@ -273,7 +274,7 @@ export function caltForExport(font, gidOf, fea) {
 }
 
 /** One font file for one target. */
-export async function compileTarget(font, target, { format, tree = null, srcDir = '', keepOverlaps = false, omitSkipped = false, now = Date.now(), axes = exportAxes(font) } = {}) {
+export async function compileTarget(font, target, { format, tree = null, srcDir = '', keepOverlaps = false, omitSkipped = false, now = Date.now(), axes = designAxes(font) } = {}) {
   const flavor = format === 'otf' ? 'cff' : 'ttf';
   const resolved = resolveExportTarget(font, target, { tree, srcDir, axes });
   if (resolved.problems.length) {

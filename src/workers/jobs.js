@@ -42,3 +42,29 @@ export async function inkOutlineInPool(pool, font, glyphs = Object.keys(font.gly
   }));
   return results.flat();
 }
+
+/**
+ * One glyph at several designspace places in a worker (glyphAtPlaces). draw(layer, masterId) gives
+ * each master's layer as the font draws it; it runs here, on the main thread, since treatments
+ * and components need the whole font.
+ */
+export async function glyphAtInPool(pool, font, glyph, places, { axes, draw, request = 0 }) {
+  const g = font.glyphs[glyph];
+  const entries = font.masters.filter((m) => g.layers[m.id]).map((m) => ({ glyph, master: m.id, layer: draw(g.layers[m.id], m.id) }));
+  const { data, transfer } = encodeLayers(entries);
+  const masters = font.masters.map((m) => ({ id: m.id, name: m.name, location: m.location ?? {} }));
+  return pool.run({ type: 'glyphAt', request, glyph, places, axes, masters, defaultMaster: font.defaultMaster, layers: data }, transfer);
+}
+
+/**
+ * Keeps only the newest answer while a slider moves: request(args) runs run(args, id) and resolves
+ * with its result, or with { stale: true } when a later request was made before it came back.
+ */
+export function latestOnly(run) {
+  let latest = 0;
+  return async (...args) => {
+    const id = ++latest;
+    const result = await run(...args, id);
+    return id === latest ? result : { stale: true, request: id };
+  };
+}

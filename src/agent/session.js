@@ -3,7 +3,7 @@
 // sets ($c1), open proposals ($p1), the undo history and a log of every step.
 //
 // Tools (the agent's surface; each has a CLI spelling in cli.js):
-//   context  find  inspect  measure  anatomy  edit  apply  script  render  check  commit  history  describe
+//   context  find  inspect  measure  metrics  interpolate  anatomy  edit  apply  script  render  check  commit  history  describe
 //
 // apply attaches an L2 treatment (inkTrap) as live data on each layer; the
 // canvas, render and check read the live outline (session.live). Treatments
@@ -27,10 +27,13 @@ import { checkGlyph } from '../core/checks.js';
 import { find as findSync, parseSelector, selectorOptions, scopeGlyphs } from '../select/selector.js';
 import { measureLayer, measures } from '../measure/index.js';
 import { anatomyOf } from '../measure/anatomy.js';
-import { layerToSVG } from '../core/svgpath.js';
+import { layerToSVG, layerToD } from '../core/svgpath.js';
 import { vocab } from '../vocab/index.js';
 import { createWordQueue } from '../vocab/queue.js';
-import { findInPool } from '../workers/jobs.js';
+import { findInPool, glyphAtInPool } from '../workers/jobs.js';
+import { designAxes, readInstances, resolveLocation, mapToUser } from '../store/ufo.js';
+import { glyphAtPlaces } from '../core/interpolate.js';
+import { drawOutSmart } from '../core/smart.js';
 import { validate } from '../core/schema.js';
 import { inkOutline } from '../pathops/index.js';
 import { treatments, liveLayer, treatmentEnv, treatmentDefaults, targetId, effectiveParams } from '../treatments/index.js';
@@ -439,6 +442,52 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
         }
       }
       return { unit: 'fontUnit', note: 'width is the advance width (what "how wide" means in Glyphs); left and right are the sidebearings; bounds is the outline box.', glyphs: out };
+    },
+
+    /**
+     * A glyph at designspace places, read-only (scrubbing and instance comparison): each place's
+     * masters and weights, advance width, bounds and every closed contour's area against its
+     * masters. at: a master or instance name, axis values ("wght=550" or { wght: 550 }, user
+     * coordinates unless design is true), a list of those, or "instances"; by default every
+     * master and every instance. outline: true adds each place's SVG path data.
+     * Runs in the worker pool when there is one; nothing is stored or changed.
+     */
+    async interpolate(glyphName = s.glyph, { at = /** @type {any} */ (undefined), design = false, outline = false } = {}) {
+      if (!s.font.glyphs[glyphName]) throw new Error(`No glyph ${glyphName}. Glyphs: ${Object.keys(s.font.glyphs).join(', ')}`);
+      const axes = designAxes(s.font);
+      if (!axes.length) throw new Error('The font has no axes: it has one master, so there is nothing to interpolate.');
+      const { instances } = readInstances(s.font, axes);
+      const named = at === undefined || at === null || at === '' ? [...s.font.masters.map((m) => m.name), ...instances.map((i) => i.styleName)]
+        : at === 'instances' ? instances.map((i) => i.styleName)
+        : Array.isArray(at) ? at : [at];
+      if (!named.length) throw new Error('The designspace names no instances. Give axis values instead, such as wght=550.');
+      const places = named.map((x) => resolveLocation(s.font, x, { axes, instances, design }));
+      // Each master as the font draws it: live treatments drawn in, smart parts drawn out, components flattened.
+      const draw = (layer, mid) => {
+        const d = drawOutSmart(s.font, { ...liveOf(layer, mid).layer, masterId: mid });
+        return d.components?.length ? { ...d, paths: [...d.paths, ...componentPaths(d, s.font)], components: [] } : d;
+      };
+      const reports = s.pool
+        ? (await glyphAtInPool(s.pool, s.font, glyphName, places, { axes, draw })).reports
+        : glyphAtPlaces(s.font, glyphName, places, { axes, draw });
+      const collapsed = [];
+      const out = reports.map((r) => {
+        if (r.problem) return { place: r.label, kind: r.kind, location: round(r.userLocation), problem: r.problem };
+        for (const c of r.contours) if (c.areaRatio !== null && c.areaRatio < 0.01) collapsed.push(`${c.path} at ${r.label}`);
+        const b = r.bounds;
+        return {
+          place: r.label, kind: r.kind, location: round(r.userLocation), weights: round(r.weights), width: round(r.width),
+          bounds: b ? round({ xMin: b.xMin, xMax: b.xMax, yMin: b.yMin, yMax: b.yMax }) : null,
+          contours: r.contours.map((c) => ({ path: c.path, direction: c.direction, area: round(c.area), areaRatio: round(c.areaRatio) })),
+          ...(outline ? { d: layerToD(r.layer) } : {}),
+        };
+      });
+      return {
+        glyph: glyphName, axes: axes.map((a) => ({ tag: a.tag, min: round(mapToUser(a, a.min)), default: round(mapToUser(a, a.default)), max: round(mapToUser(a, a.max)) })),
+        places: out, collapsed,
+        ranIn: s.pool ? 'workers' : 'main thread',
+        note: 'Locations are user coordinates. areaRatio is a contour\'s area over its smallest master area: near 0 means it collapses there although every master draws it.',
+      };
     },
 
     /**
