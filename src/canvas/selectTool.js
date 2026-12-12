@@ -238,7 +238,9 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
     // Text selected on the page (the chat, the log) copies as text, not as outline.
     if (cmdKey(e) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'c') { if (sel().size && !String(window.getSelection?.() ?? '')) { e.preventDefault(); copy(); } return; }
     if (cmdKey(e) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'v') { if (clipboard) { e.preventDefault(); paste(); } return; }
-    if (cmdKey(e) && e.shiftKey && e.key.toLowerCase() === 'o') { e.preventDefault(); unionSelected(); return; }
+    // Cmd-Option-Shift-O (by key code: Option changes the character on a Mac): the same union in this master only.
+    if (cmdKey(e) && e.shiftKey && e.altKey && e.code === 'KeyO') { e.preventDefault(); unionSelected('this'); return; }
+    if (cmdKey(e) && e.shiftKey && !e.altKey && e.key.toLowerCase() === 'o') { e.preventDefault(); unionSelected(); return; }
     // Option-J (by key code: Option changes the character on a Mac): split an inside corner, or rejoin a split one.
     if (e.altKey && !cmdKey(e) && !e.ctrlKey && e.code === 'KeyJ' && !session.state.cutMode) { e.preventDefault(); splitOrJoin(); return; }
     if (session.state.cutMode && (e.key === 'Escape' || e.key.toLowerCase() === 'j') && !cmdKey(e)) { session.canvas.setCutMode(false); requestRender(); return; }
@@ -301,14 +303,20 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
   /**
    * Cmd-Shift-O: union only the whole closed paths selected, proposed for review like
    * every removeOverlap. A selection that does not resolve never becomes a whole-layer union.
+   * scope "this" joins them in the master in view only (#76), which leaves the masters
+   * incompatible until the others are joined too; the proposal says so.
    */
-  function unionSelected() {
+  function unionSelected(scope) {
     const r = selectedClosedPaths(layer(), sel());
     if ('error' in r) { onStatus?.({ error: `Union: ${r.error}` }); return; }
-    const masters = session.font.masters.filter((m) => session.glyph.layers[m.id]).map((m) => m.name);
+    const inView = session.font.masters.find((m) => m.id === session.state.master)?.name;
+    const masters = scope === 'this' ? [inView] : session.font.masters.filter((m) => session.glyph.layers[m.id]).map((m) => m.name);
     try {
-      const p = session.tools.edit([{ op: 'removeOverlap', args: { paths: r.paths } }], { why: `Join ${r.paths.join(', ')} (only these paths)`, propose: true });
-      onStatus?.({ error: `Union of ${r.paths.join(', ')} proposed${p?.proposal ? ` as ${p.proposal}` : ''} in ${masters.join(' and ')}: accept or reject it under Decisions` });
+      const step = { op: 'removeOverlap', args: { paths: r.paths }, ...(scope ? { scope } : {}) };
+      const p = session.tools.edit([step], { why: `Join ${r.paths.join(', ')} (only these paths${scope === 'this' ? `, ${inView} only` : ''})`, propose: true });
+      const counts = (p?.union?.[0] ? Object.entries(p.union[0].masters).filter(([, v]) => v.changed).map(([m, v]) => `${m} ${v.paths[0]}→${v.paths[1]} paths`) : []).join(', ');
+      const incompatible = (p?.warnings ?? []).some((w) => w.startsWith('incompatible'));
+      onStatus?.({ error: `Union of ${r.paths.join(', ')} proposed${p?.proposal ? ` as ${p.proposal}` : ''} in ${masters.join(' and ')}${counts ? ` (${counts})` : ''}${incompatible ? '; the masters will not be compatible' : ''}: accept or reject it under Decisions` });
     } catch (err) { onStatus?.({ error: `Union: ${err.message}` }); }
   }
 

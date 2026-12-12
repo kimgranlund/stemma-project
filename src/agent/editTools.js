@@ -19,6 +19,7 @@ import { resolveSpacing, refreshSteps } from '../core/spacing.js';
 import { glyphNameFor, codePointForName } from '../core/unicode.js';
 import { readField, fieldChanges, fieldLabel, labelledFields } from '../core/projectFields.js';
 import { EXAMPLES, fmtLength, kerningSummary, describeSteps, round } from './toolOutput.js';
+import { pathOps } from '../pathops/index.js';
 
 /** Namespaces whose ops put stored values back or copy them: committed exactly, never rounded. */
 const EXACT_NAMESPACES = ['master', 'designspace', 'font'];
@@ -37,6 +38,41 @@ function atomicGroups(p) {
 }
 
 /** shared: the session's state and helpers, built by createSession in session.js. */
+
+/**
+ * What a union of named paths will do, for its preview (#76): per glyph, the paths it joins and,
+ * per master, the path count before and after, whether that master's paths change, and whether the
+ * layer's paths (all of them, not only the inputs) still overlap afterwards. Masters are named. Empty when no step is a union of named paths.
+ */
+function unionPreview(steps, before, after, defaultGlyph, nameOf = (mid) => mid, allMasters) {
+  const out = [];
+  for (const st of steps) {
+    if (st.op !== 'removeOverlap' || !st.args?.paths) continue;
+    const name = st.glyph ?? defaultGlyph;
+    const was = before[name], now = after[name];
+    if (!was || !now) continue;
+    const masters = {};
+    for (const [mid, layer] of Object.entries(now.layers)) {
+      const old = was.layers[mid];
+      const closed = layer.paths.filter((q) => q.closed);
+      const changed = !old || old.paths.length !== layer.paths.length || JSON.stringify(old.paths) !== JSON.stringify(layer.paths);
+      masters[nameOf(mid)] = { paths: [old?.paths.length ?? 0, layer.paths.length], changed, overlapsLeft: closed.length > 1 && pathOps.union(closed).changed };
+    }
+    out.push({ glyph: name, inputs: st.args.paths, scope: (st.allMasters ?? allMasters) === false ? 'this' : 'all', masters });
+  }
+  return out;
+}
+
+/** Whether the paths a proposal's union names differ, in any master, between its preview and the glyph now. name: the glyph's name when proposed. */
+function namedPathsChanged(p, name, now) {
+  const was = p.before[name];
+  if (!was || !now) return false;
+  const ids = new Set(p.steps.filter((st) => st.op === 'removeOverlap' && (st.glyph ?? p.defaultGlyph) === name && st.args?.paths).flatMap((st) => st.args.paths));
+  if (!ids.size) return false;
+  const pick = (layer) => JSON.stringify((layer?.paths ?? []).filter((q) => ids.has(q.id)));
+  return Object.keys({ ...was.layers, ...now.layers }).some((mid) => pick(was.layers[mid]) !== pick(now.layers[mid]));
+}
+
 export function editTools(shared) {
   const { s, whileCurrent, emit, parseQueued, masterName, finish, normalizeSteps, diffGlyphs, kerningPreview, applyGlyphChanges, newlyBrokenComponents, componentRefusal, stepMasters, metaDiff, metaStale, staleReads, fieldRecord, keepMasterInView, ensureView, summarizeWarnings, inferredEndings, pruneSelection } = shared;
 
@@ -223,6 +259,8 @@ export function editTools(shared) {
       else if (proposal.meta) extra.changes = proposal.meta.keys;
       if (proposal.fields.length) extra.fields = labelledFields(r.font, proposal.fields);
       if (proposal.kerning) extra.kerning = kerningSummary(proposal.kerning);
+      const union = unionPreview(normalized, before, after, defaultGlyph, (mid) => s.font.masters.find((x) => x.id === mid)?.name ?? mid, allMasters);
+      if (union.length) extra.union = union;
       if (!propose && glyphCount <= limit && pairCount <= limit) {
         s.proposals.set(id, proposal);
         s.log.push({ tool: 'edit', proposal: id, steps, why: proposal.why, direct: true });
@@ -433,6 +471,12 @@ export function editTools(shared) {
       let after = p.after, order = p.order, mastersAfter = p.masters?.after ?? null, meta = p.meta;
       const renamed = Object.keys(renamedSince).length > 0;
       const moved = renamed ? names : names.filter((name) => s.font.glyphs[name] !== p.before[name]);
+      // A union shows its inputs before it is accepted: if the person changed those paths since, that preview
+      // is no longer what would land, whichever way the edit would be run again (#76).
+      const changedInputs = Object.keys(p.after).filter(wanted).filter((name) => namedPathsChanged(p, name, s.font.glyphs[follow(name)])).map(follow);
+      if (changedInputs.length) {
+        throw Object.assign(new Error(`${p.id} is stale: the paths it joins in ${changedInputs.join(', ')} changed since it was previewed. Reject it and make the union again on the paths as they are now. ${p.id} is still open.`), { code: 'stale-inputs', proposal: p.id, glyphs: changedInputs });
+      }
       // Kerning or masters changed since the proposal was made: run the edit again on the masters as they are now.
       const mastersMoved = !!p.masters && s.font.masters !== p.masters.before;
       // A font op reads the whole font (a code point another glyph took meanwhile), so any change since counts.
@@ -452,6 +496,7 @@ export function editTools(shared) {
           names = []; mastersAfter = null; meta = null;
         }
       } else if (moved.length) {
+        // A union shows its inputs before it is accepted: if the person changed those paths since, that preview is no longer what would land (#76).
         // The person edited a glyph while the proposal was open: rebase that glyph by stable id.
         after = { ...p.after };
         for (const name of moved) {
