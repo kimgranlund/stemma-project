@@ -1,0 +1,99 @@
+// Anchors: named attachment points per layer (src/ops/anchor.js), read from and
+// written to .glif (src/store/glif.js), moved with the outline by the left
+// sidebearing (src/ops/metrics.js). Issue #80.
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { setup } from './support/files.js';
+import { readGlif, writeGlif } from '../src/store/glif.js';
+
+const L = 'm-light', B = 'm-bold';
+const anchorsOf = (s, glyph, mid = L) => (s.font.glyphs[glyph].layers[mid].anchors ?? []).map((a) => [a.name, a.x, a.y]);
+const byName = (s, glyph, name, mid = L) => s.font.glyphs[glyph].layers[mid].anchors.find((a) => a.name === name);
+
+/** A U with a stem-sized box of ink from 60 to 540, a top at (300, 700) and a hand-tuned bottom. */
+function withU() {
+  const c = setup();
+  const s = c.session;
+  s.tools.edit([
+    { op: 'createGlyph', args: { char: 'U' } },
+    { op: 'addRectangle', args: { x: 60, y: 0, width: 480, height: 700 } },
+    { op: 'addAnchor', args: { name: 'top', x: 300, y: 700 } },
+    { op: 'addAnchor', args: { name: 'bottom', x: { Light: 287, Bold: 291 }, y: -5 } },
+  ], { why: 'U' });
+  return c;
+}
+
+test('addAnchor adds the same anchor, with one id, in every master', () => {
+  const { session: s } = withU();
+  assert.deepEqual(anchorsOf(s, 'U'), [['top', 300, 700], ['bottom', 287, -5]]);
+  assert.deepEqual(anchorsOf(s, 'U', B), [['top', 300, 700], ['bottom', 291, -5]]);
+  assert.equal(byName(s, 'U', 'top').id, byName(s, 'U', 'top', B).id);
+  assert.match(byName(s, 'U', 'top').id, /^a\d+$/);
+  assert.throws(() => s.tools.edit([{ op: 'addAnchor', glyph: 'U', args: { name: 'top', x: 0, y: 0 } }]), /already has an anchor named top/);
+});
+
+test('add missing anchors twice neither duplicates nor moves a hand-tuned anchor', () => {
+  const { session: s } = withU();
+  s.tools.edit([{ op: 'moveAnchor', glyph: 'U', args: { id: byName(s, 'U', 'bottom').id, dx: 3, dy: 0 } }], { why: 'Tune bottom' });
+  const before = anchorsOf(s, 'U');
+  s.tools.edit([{ op: 'addMissingAnchors', glyph: 'U', args: {} }], { why: 'Add missing' });
+  s.tools.edit([{ op: 'addMissingAnchors', glyph: 'U', args: {} }], { why: 'Again' });
+  assert.deepEqual(anchorsOf(s, 'U'), before);
+  // On a glyph with none, it adds top at x-height for a lowercase letter and bottom on the baseline, centred on the ink.
+  s.tools.edit([{ op: 'addMissingAnchors', glyph: 'n', args: {} }], { why: 'Anchors for n' });
+  const n = anchorsOf(s, 'n');
+  assert.deepEqual(n.map((a) => a[0]), ['top', 'bottom']);
+  assert.equal(n[0][2], 500);
+  assert.equal(n[1][2], 0);
+  s.tools.edit([{ op: 'addMissingAnchors', glyph: 'n', args: {} }], { why: 'Again' });
+  assert.deepEqual(anchorsOf(s, 'n'), n);
+});
+
+test('the left sidebearing moves anchors by the ink\'s displacement; the advance alone does not', () => {
+  const { session: s } = withU();
+  const r = s.tools.edit([{ op: 'setSidebearings', glyph: 'U', master: 'Light', args: { left: 72 } }], { why: 'Looser' });
+  assert.deepEqual(anchorsOf(s, 'U'), [['top', 312, 700], ['bottom', 299, -5]]);
+  assert.ok(!(r.warnings ?? []).some((w) => /anchor/i.test(w)), 'no warning about anchors left behind');
+  assert.deepEqual(anchorsOf(s, 'U', B), [['top', 300, 700], ['bottom', 291, -5]], 'Bold is untouched');
+  s.tools.edit([{ op: 'setWidth', glyph: 'U', master: 'Light', args: { width: 700 } }], { why: 'Wider' });
+  assert.deepEqual(anchorsOf(s, 'U'), [['top', 312, 700], ['bottom', 299, -5]]);
+});
+
+test('rename keeps the id and position and refuses a name in use; delete then undo restores the same id', () => {
+  const { session: s } = withU();
+  const top = byName(s, 'U', 'top');
+  s.tools.edit([{ op: 'renameAnchor', glyph: 'U', args: { id: top.id, name: 'top_1' } }], { why: 'Rename' });
+  assert.deepEqual(s.font.glyphs.U.layers[L].anchors.find((a) => a.id === top.id), { ...top, name: 'top_1' });
+  assert.equal(s.font.glyphs.U.layers[B].anchors.find((a) => a.id === top.id).name, 'top_1', 'renamed in every master');
+  assert.throws(() => s.tools.edit([{ op: 'renameAnchor', glyph: 'U', args: { id: top.id, name: 'bottom' } }]), /already has an anchor named bottom/);
+  s.tools.edit([{ op: 'deleteAnchor', glyph: 'U', args: { id: top.id } }], { why: 'Delete' });
+  assert.equal(anchorsOf(s, 'U').length, 1);
+  s.tools.history('undo');
+  assert.equal(byName(s, 'U', 'top_1').id, top.id);
+});
+
+test('anchors survive save and reopen with ids, positions and unknown attributes', async () => {
+  const c = withU();
+  const top = byName(c.session, 'U', 'top');
+  // A colour from another editor, and an attribute Stemma does not know.
+  c.session.font.glyphs.U.layers[L].anchors[0].attrs = { color: '1,0,0,1', 'org.example': 'x' };
+  await c.run('save');
+  const d = setup({ rootFS: c.rootFS });
+  await d.run(`open ${(await d.run('projects'))[0].id}`);
+  const back = d.session.font.glyphs.U.layers[L].anchors;
+  assert.deepEqual(back, c.session.font.glyphs.U.layers[L].anchors);
+  assert.equal(back[0].id, top.id);
+});
+
+test('glif: an anchor is read once into the layer and written once', () => {
+  const src = '<glyph name="a" format="2"><advance width="500"/><anchor x="250" y="500" name="top" color="0,0,1,1"/><outline><contour><point x="0" y="0" type="line"/><point x="10" y="0" type="line"/><point x="10" y="10" type="line"/></contour></outline></glyph>';
+  const r = readGlif(src, 'm');
+  assert.deepEqual(r.layer.anchors.map(({ name, x, y, attrs }) => ({ name, x, y, attrs })), [{ name: 'top', x: 250, y: 500, attrs: { color: '0,0,1,1' } }]);
+  assert.equal(r.layer.ufoExtra, undefined, 'not kept as raw XML as well');
+  const bare = readGlif(src.replace(/<anchor[^>]*>/, ''), 'm');
+  assert.deepEqual(r.layer.paths, bare.layer.paths, 'point ids do not depend on anchors');
+  const out = writeGlif({ name: 'a', unicodes: [] }, r.layer);
+  assert.equal(out.match(/<anchor/g).length, 1);
+  assert.deepEqual(readGlif(out, 'm').layer.anchors, r.layer.anchors);
+});
