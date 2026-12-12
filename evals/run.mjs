@@ -28,6 +28,8 @@ import { checkContract } from '../test/support/contracts.js';
 import { applyCalt } from '../src/core/alternates.js';
 import { textToGlyphs } from '../src/core/text.js';
 import { exportTargets } from '../src/export/sources.js';
+import { explainPair } from '../src/core/kerning.js';
+import { axesOf } from '../src/core/designspace.js';
 
 // Operation contracts from the prototype's sourced ontology, as snapshotted in
 // test/fixtures/prototype/operations.json (scripts/export-prototype-fixtures.py).
@@ -99,6 +101,65 @@ export function assertOne(a, ctx) {
     if ('atLeast' in a && !(v >= a.atLeast)) return `result.${a.result} is ${v}, expected at least ${a.atLeast}`;
     if ('exists' in a && (v !== undefined) !== a.exists) return `result.${a.result} ${a.exists ? 'is missing' : 'should be absent'}`;
     return null;
+  }
+  // Kinds that carry a glyph or master key go before the glyph and master kinds, which would read them first.
+  if ('kerning' in a) {
+    // { kerning: 'v/o', master: 'Light', value: -30, grouped, exists }: the value a glyph pair resolves to in one
+    // master, through exceptions and groups alike, so a group kern and a glyph kern both pass.
+    // grouped: true also asks that the value comes from a group record, not a glyph-pair exception;
+    // exists: false that no record applies at all (an explicit 0 is a record: it suppresses inherited kerning).
+    const [l, r] = a.kerning.split('/');
+    const m = masterById(font, a.master ?? font.masters[0].name);
+    if (!m) return `no master ${a.master}`;
+    const ex = explainPair(m.kerning ?? {}, m.groups ?? {}, l, r);
+    if ('exists' in a && (ex.winner != null) !== a.exists) return `${l} ${r} in ${m.name} ${a.exists ? 'has no kerning record' : `still has a kerning record (${ex.winner.scope})`}`;
+    if ('value' in a && !close(ex.value, a.value, tol)) return `${l} ${r} kerns ${ex.value} in ${m.name}, expected ${a.value}`;
+    if ('grouped' in a && (ex.winner != null && ex.winner.scope !== 'exact') !== a.grouped) return `${l} ${r} in ${m.name} comes from ${ex.winner?.scope ?? 'no record'}, expected ${a.grouped ? 'a group' : 'a glyph pair'}`;
+    return null;
+  }
+  if ('metricsKey' in a) {
+    // { metricsKey: 'o', side: 'right', master, exists, source: 'o', keySide: 'left', factor }: the spacing link in force,
+    // a master's own rule or else the glyph's shared one (as src/core/spacing.js reads it), in the named master or,
+    // without master, in every master; the source glyph by name.
+    const g = font.glyphs[a.metricsKey];
+    if (!g) return `glyph ${a.metricsKey} does not exist`;
+    const ms = a.master ? [masterById(font, a.master)] : font.masters;
+    if (ms.some((m) => !m)) return `no master ${a.master}`;
+    for (const m of ms) {
+      const rule = g.layers[m.id]?.metricsKeys?.[a.side] ?? g.metricsKeys?.[a.side] ?? null;
+      const at = `${a.metricsKey} ${a.side} in ${m.name}`;
+      if ('exists' in a && !!rule !== a.exists) return `${at} ${a.exists ? 'has no' : 'still has a'} spacing link`;
+      if (!rule) { if ('exists' in a) continue; return `${at} has no spacing link`; }
+      const src = rule.glyph ? Object.values(font.glyphs).find((x) => x.id === rule.glyph)?.name : null;
+      if ('source' in a && src !== a.source) return `${at} follows ${src ?? JSON.stringify(rule)}, expected ${a.source}`;
+      if ('keySide' in a && (rule.side ?? a.side) !== a.keySide) return `${at} follows the ${rule.side ?? a.side} side, expected ${a.keySide}`;
+      if ('factor' in a && !close(rule.factor ?? 1, a.factor, 1e-6)) return `${at}: factor is ${rule.factor ?? 1}, expected ${a.factor}`;
+    }
+    return null;
+  }
+  if ('designAxis' in a) {
+    // { designAxis: 'wdth', exists, name, minimum, default, maximum }: an axis of the designspace, by tag (user coordinates)
+    const ax = axesOf(font).find((x) => x.tag === a.designAxis);
+    if ('exists' in a && !!ax !== a.exists) return `axis ${a.designAxis} ${a.exists ? 'is missing' : 'still exists'}`;
+    if (!ax) return 'exists' in a ? null : `no ${a.designAxis} axis (axes: ${axesOf(font).map((x) => x.tag).join(', ') || 'none'})`;
+    for (const k of ['minimum', 'default', 'maximum']) if (k in a && !close(ax[k], a[k], tol)) return `${a.designAxis} ${k} is ${ax[k]}, expected ${a[k]}`;
+    if ('name' in a && ax.name !== a.name) return `${a.designAxis} is named ${ax.name}, expected ${a.name}`;
+    return null;
+  }
+  if ('derived' in a) {
+    // { derived: 'Light', exists, angle, styleName }: the derived italic recipe on an upright master or instance, by name
+    const up = font.masters.find((m) => m.name === a.derived) ?? (font.designspace?.instances ?? []).find((i) => i.styleName === a.derived);
+    if (!up) return `no master or instance ${a.derived}`;
+    const r = font.settings?.font?.derivedStyles?.[up.id] ?? null;
+    if ('exists' in a && !!r !== a.exists) return `${a.derived} ${a.exists ? 'has no' : 'still has a'} derived italic`;
+    if (!r) return 'exists' in a ? null : `${a.derived} has no derived italic`;
+    if ('angle' in a && !close(r.angle, a.angle, 1e-6)) return `${a.derived} italic slants ${r.angle}°, expected ${a.angle}°`;
+    if ('styleName' in a && r.styleName !== a.styleName) return `${a.derived} italic is called ${r.styleName}, expected ${a.styleName}`;
+    return null;
+  }
+  if ('unchanged' in a) {
+    const same = a.glyph ? font.glyphs[a.glyph] === startFont.glyphs[a.glyph] : font === startFont;
+    return same === a.unchanged ? null : `${a.glyph ?? 'font'} ${a.unchanged ? 'changed' : 'did not change'}`;
   }
   if ('point' in a) {
     const { layer, id } = locate(font, a.point);
@@ -174,6 +235,28 @@ export function assertOne(a, ctx) {
         if (allowed.has(`${name}/${m.name}`)) continue;
         if (JSON.stringify(stripSeq(l0[m.id])) !== JSON.stringify(stripSeq(l1[m.id]))) bad.push(`${name}/${m.name}`);
       }
+    }
+    return bad.length ? `changed outside the request: ${bad.join(', ')}` : null;
+  }
+  if ('fontOnlyChanged' in a) {
+    // The font's own records outside the glyphs are identical to the start, except the parts named:
+    // 'family', 'designspace' (axes, instances, default master), 'settings' (font settings such as
+    // derived italics), 'kerning' (every master's pairs and groups) and 'master:Bold' (one master's
+    // name, location and metrics; also allows adding or removing it). Catches font-level over-editing.
+    const allowed = new Set(a.fontOnlyChanged);
+    const bad = [];
+    const same = (x, y) => JSON.stringify(x ?? null) === JSON.stringify(y ?? null);
+    if (!allowed.has('family') && !same(startFont.familyName, font.familyName)) bad.push('family name');
+    if (!allowed.has('designspace') && !(same(startFont.designspace, font.designspace) && same(startFont.defaultMaster, font.defaultMaster))) bad.push('designspace');
+    if (!allowed.has('settings') && !same(startFont.settings?.font, font.settings?.font)) bad.push('font settings');
+    const ids = new Set([...startFont.masters.map((m) => m.id), ...font.masters.map((m) => m.id)]);
+    for (const id of ids) {
+      const m0 = startFont.masters.find((m) => m.id === id), m1 = font.masters.find((m) => m.id === id);
+      const name = (m1 ?? m0).name;
+      if (!m0 || !m1) { if (!allowed.has(`master:${name}`)) bad.push(`master ${name} ${m1 ? 'was added' : 'was removed'}`); continue; }
+      const { kerning: k0, groups: g0, ...r0 } = m0, { kerning: k1, groups: g1, ...r1 } = m1;
+      if (!allowed.has(`master:${name}`) && !same(r0, r1)) bad.push(`master ${name}`);
+      if (!allowed.has('kerning') && !(same(k0, k1) && same(g0, g1))) bad.push(`${name} kerning`);
     }
     return bad.length ? `changed outside the request: ${bad.join(', ')}` : null;
   }
@@ -307,10 +390,6 @@ export function assertOne(a, ctx) {
     const bad = Object.values(font.glyphs).flatMap((g) => checkGlyph(g).filter((w) => w.code === 'incompatible').map((w) => `${g.name}: ${w.message}`));
     return (bad.length === 0) === a.compatible ? null : `compatibility: ${bad.join('; ') || 'compatible'}`;
   }
-  if ('unchanged' in a) {
-    const same = a.glyph ? font.glyphs[a.glyph] === startFont.glyphs[a.glyph] : font === startFont;
-    return same === a.unchanged ? null : `${a.glyph ?? 'font'} ${a.unchanged ? 'changed' : 'did not change'}`;
-  }
   if ('undo' in a) {
     const top = session.tools.history().undo.at(-1) ?? null;
     return top === a.undo ? null : `top undo step is ${JSON.stringify(top)}, expected ${JSON.stringify(a.undo)}`;
@@ -318,6 +397,10 @@ export function assertOne(a, ctx) {
   if ('undoDepth' in a) {
     const n = session.tools.history().undo.length;
     return n === a.undoDepth ? null : `undo depth ${n}, expected ${a.undoDepth}`;
+  }
+  if ('redoDepth' in a) {
+    const n = session.state.redoStack.length;
+    return n === a.redoDepth ? null : `redo depth ${n}, expected ${a.redoDepth}`;
   }
   if ('openProposals' in a) {
     const n = session.state.proposals.size;

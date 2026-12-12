@@ -1,0 +1,465 @@
+{
+ "run": "2026-12-12T06:57:06.988Z",
+ "model": "claude-opus-5-5",
+ "git": "743b2ac",
+ "dirty": true,
+ "config": "c0033655b1f7",
+ "system": "4150ae27ce0a",
+ "casesFile": "evals/agent-hard.json",
+ "cases": "6a3c7af4c634",
+ "effort": "medium",
+ "repeats": [
+  {
+   "repeat": 1,
+   "summary": {
+    "cases": 3,
+    "scored": 3,
+    "infraErrors": 0,
+    "passed": 3,
+    "byCategory": {
+     "multistep": [
+      3,
+      3
+     ]
+    },
+    "askedWhenVague": "0/0",
+    "askedWhenClear": 0,
+    "fallbacks": 0,
+    "toolCalls": 22,
+    "toolErrors": 2,
+    "modelCalls": 21,
+    "medianSeconds": 8.1,
+    "medianCost": 0.11404660000000001,
+    "totalCost": 0.38020180000000003,
+    "outputTokens": 3230
+   },
+   "records": [
+    {
+     "id": "hard-counter-wider",
+     "category": "multistep",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 12,
+     "toolErrors": 2,
+     "modelCalls": 12,
+     "usage": {
+      "input_tokens": 26,
+      "cache_creation_input_tokens": 19051,
+      "cache_read_input_tokens": 181947,
+      "output_tokens": 1864
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "The o's counter in Light is now 20 units wider and still centred. It used to run from x 90 to 470 and now runs from 80 to 480. The centre is still at 280, and the height hasn't changed (y 30 to 470).\n\n- **Sides:** the left side of the counter moved 10 units left and the right side moved 10 units right.\n- **Curve shape:** I also lengthened the handles at the top and bottom of the counter from 120 to 126. That keeps the curve tension the same as before: 0.63 on those handles and 0.59 on the side ones.\n- **Rest of the glyph:** the outer outline, the width (560) and the sidebearings didn't change, so the stroke on each side is now 10 units thinner. Bold didn't change.\n\nIt's one undo step, labelled \"Widen the o's counter by 20 in Light, centred\"."
+     ],
+     "ms": 20284,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 1,
+     "undo": [
+      "Widen the o's counter by 20 in Light, centred"
+     ],
+     "script": [
+      "status",
+      "anatomy o",
+      "✗ find o / Light >> path[id=p14] >> node",
+      "inspect o/Light/p14 --full",
+      "find o / Light >> node[role=counter] --as $counter",
+      "inspect $counter --full",
+      "help transformPoints",
+      "✗ edit [{\"op\":\"transformPoints\",\"master\":\"Light\",\"args\":{\"ids\":[\"p14\"],\"matrix\":[1.0526315789,0,0,1,-14.7368421,0]}}] -- Widen the o's counter by 20 in Light, centred",
+      "find o / Light >> handle[role=counter] --as $ch",
+      "inspect $ch --full",
+      "edit [{\"op\":\"transformPoints\",\"master\":\"Light\",\"args\":{\"ids\":[\"n18\",\"h17\",\"h19\"],\"matrix\":[1,0,0,1,-10,0]}},{\"op\":\"transformPoints\",\"master\":\"Light\",\"args\":{\"ids\":[\"n24\",\"h23\",\"h25\"],\"matrix\":[1,0,0,1,10,0]}},{\"op\":\"transformPoints\",\"master\":\"Light\",\"args\":{\"ids\":[\"h16\",\"h20\"],\"matrix\":[1,0,0,1,-6,0]}},{\"op\":\"transformPoints\",\"master\":\"Light\",\"args\":{\"ids\":[\"h22\",\"h26\"],\"matrix\":[1,0,0,1,6,0]}}] -- Widen the o's counter by 20 in Light, centred",
+      "measure tension $ch"
+     ],
+     "unknownWords": []
+    },
+    {
+     "id": "hard-space-v-like-o",
+     "category": "multistep",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 7,
+     "toolErrors": 0,
+     "modelCalls": 5,
+     "usage": {
+      "input_tokens": 12,
+      "cache_creation_input_tokens": 17079,
+      "cache_read_input_tokens": 63018,
+      "output_tokens": 800
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "Using the spacing-from-sides skill, I gave the v the same sidebearings as the o, one master at a time:\n\n| Master | o (left / right) | v now (left / right) | v width |\n|---|---|---|---|\n| Light | 50 / 50 | 50 / 50 | 500 → 600 |\n| Bold | 40 / 40 | 40 / 40 | 540 → 620 |\n\nThe outline didn't change, only the space around it. Each master was its own undo step. The outline check on v found no problems.\n\nDiagonal letters like v usually need less sidebearing than round ones, so this may look loose. If it does, tell me a smaller value per master and I'll set it."
+     ],
+     "ms": 8100,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 2,
+     "undo": [
+      "Give the v the o's sidebearings (Light)",
+      "Give the v the o's sidebearings (Bold)"
+     ],
+     "script": [
+      "skill spacing-from-sides",
+      "status",
+      "metrics o,v",
+      "edit [{\"op\":\"setSidebearings\",\"args\":{\"left\":50,\"right\":50},\"master\":\"Light\"}] -- Give the v the o's sidebearings (Light)",
+      "edit [{\"op\":\"setSidebearings\",\"args\":{\"left\":40,\"right\":40},\"master\":\"Bold\"}] -- Give the v the o's sidebearings (Bold)",
+      "metrics v",
+      "check v"
+     ],
+     "unknownWords": []
+    },
+    {
+     "id": "hard-v-as-wide-as-o",
+     "category": "multistep",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 3,
+     "toolErrors": 0,
+     "modelCalls": 4,
+     "usage": {
+      "input_tokens": 10,
+      "cache_creation_input_tokens": 15384,
+      "cache_read_input_tokens": 44234,
+      "output_tokens": 566
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "The v is now as wide as the o in both masters, with its outline centred. It's one undo step.\n\n- **Light:** the width went from 500 to 560. The 500-unit outline now has 30 units of space on each side.\n- **Bold:** the width went from 540 to 600. The 540-unit outline now has 30 units of space on each side.\n\nI only moved the outline; I didn't change its shape. The v's outline is wider than the o's in both masters (500 vs 460 in Light, 540 vs 520 in Bold). So the v ends up with less space on each side than the o, which has 50 units in Light and 40 in Bold."
+     ],
+     "ms": 6053,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 1,
+     "undo": [
+      "Make v as wide as o, outline centred"
+     ],
+     "script": [
+      "metrics v,o",
+      "edit [{\"op\":\"setSidebearings\",\"glyph\":\"v\",\"master\":\"Light\",\"args\":{\"left\":30,\"right\":30}},{\"op\":\"setSidebearings\",\"glyph\":\"v\",\"master\":\"Bold\",\"args\":{\"left\":30,\"right\":30}}] -- Make v as wide as o, outline centred",
+      "metrics v"
+     ],
+     "unknownWords": []
+    }
+   ]
+  },
+  {
+   "repeat": 2,
+   "summary": {
+    "cases": 3,
+    "scored": 3,
+    "infraErrors": 0,
+    "passed": 3,
+    "byCategory": {
+     "multistep": [
+      3,
+      3
+     ]
+    },
+    "askedWhenVague": "0/0",
+    "askedWhenClear": 0,
+    "fallbacks": 0,
+    "toolCalls": 22,
+    "toolErrors": 1,
+    "modelCalls": 21,
+    "medianSeconds": 7.959,
+    "medianCost": 0.0411722,
+    "totalCost": 0.15659579999999998,
+    "outputTokens": 2802
+   },
+   "records": [
+    {
+     "id": "hard-counter-wider",
+     "category": "multistep",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 12,
+     "toolErrors": 1,
+     "modelCalls": 11,
+     "usage": {
+      "input_tokens": 24,
+      "cache_creation_input_tokens": 3440,
+      "cache_read_input_tokens": 179485,
+      "output_tokens": 1442
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "preserveCurvature kinked the top and bottom nodes (a 2.79° turn), so I'll undo and move the nodes with their own handles only.The o's counter in Light is now 20 units wider and still centred. The inner left extreme moved from x 90 to 80 and the inner right from 470 to 480. The counter now spans 400 units instead of 380, centred on x 280 as before.\n\nI first tried a move that also scaled the nearby handles. It put a 2.79° kink at the top and bottom of the counter, so I undid it. I then moved the two side points with only their own handles. All four counter points are smooth again, and the top and bottom are still the highest and lowest points of the curve.\n\nThis makes the side strokes 10 units thinner each. The outer outline, the width (560), Bold and the sidebearings are unchanged. It's one undo step: \"Widen the o's counter by 20 in Light, centred\"."
+     ],
+     "ms": 15408,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 1,
+     "undo": [
+      "Widen the o's counter by 20 in Light, centred"
+     ],
+     "script": [
+      "status",
+      "anatomy o",
+      "✗ find o / Light >> node[path=p14] --as $counter",
+      "inspect o/Light/p14 --full",
+      "find o / Light >> node[role=counter] --as $counter",
+      "inspect $counter --full",
+      "help moveNodes",
+      "edit [{\"op\":\"moveNodes\",\"glyph\":\"o\",\"master\":\"Light\",\"args\":{\"ids\":[\"n18\"],\"dx\":-10,\"dy\":0,\"preserveCurvature\":true}},{\"op\":\"moveNodes\",\"glyph\":\"o\",\"master\":\"Light\",\"args\":{\"ids\":[\"n24\"],\"dx\":10,\"dy\":0,\"preserveCurvature\":true}}] -- Widen the o's counter by 20 in Light, centred",
+      "inspect $counter",
+      "undo",
+      "edit [{\"op\":\"moveNodes\",\"glyph\":\"o\",\"master\":\"Light\",\"args\":{\"ids\":[\"n18\"],\"dx\":-10,\"dy\":0}},{\"op\":\"moveNodes\",\"glyph\":\"o\",\"master\":\"Light\",\"args\":{\"ids\":[\"n24\"],\"dx\":10,\"dy\":0}}] -- Widen the o's counter by 20 in Light, centred",
+      "inspect $counter"
+     ],
+     "unknownWords": []
+    },
+    {
+     "id": "hard-space-v-like-o",
+     "category": "multistep",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 6,
+     "toolErrors": 0,
+     "modelCalls": 5,
+     "usage": {
+      "input_tokens": 12,
+      "cache_creation_input_tokens": 2133,
+      "cache_read_input_tokens": 75496,
+      "output_tokens": 768
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "I used the spacing-from-sides skill. The v now has the same sidebearings as the o in both masters:\n\n| Master | o (left / right) | v before | v now | v width |\n|---|---|---|---|---|\n| Light | 50 / 50 | 0 / 0 | 50 / 50 | 500 → 600 |\n| Bold | 40 / 40 | 0 / 0 | 40 / 40 | 540 → 620 |\n\nThe outline itself is unchanged. The outline check on the v found no problems.\n\nThe v's sides are diagonal, and a diagonal usually needs less space than a round side. Seeing the v next to the o in a word will show whether it needs tightening."
+     ],
+     "ms": 7959,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 2,
+     "undo": [
+      "Give the v the o's sidebearings (Light)",
+      "Give the v the o's sidebearings (Bold)"
+     ],
+     "script": [
+      "skill spacing-from-sides",
+      "metrics o,v",
+      "edit [{\"op\":\"setSidebearings\",\"glyph\":\"v\",\"master\":\"Light\",\"args\":{\"left\":50,\"right\":50}}] -- Give the v the o's sidebearings (Light)",
+      "edit [{\"op\":\"setSidebearings\",\"glyph\":\"v\",\"master\":\"Bold\",\"args\":{\"left\":40,\"right\":40}}] -- Give the v the o's sidebearings (Bold)",
+      "metrics v",
+      "check v"
+     ],
+     "unknownWords": []
+    },
+    {
+     "id": "hard-v-as-wide-as-o",
+     "category": "multistep",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 4,
+     "toolErrors": 0,
+     "modelCalls": 5,
+     "usage": {
+      "input_tokens": 12,
+      "cache_creation_input_tokens": 1340,
+      "cache_read_input_tokens": 74013,
+      "output_tokens": 592
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "The v now has the same width as the o in both masters, with its outline centred:\n\n- **Light:** the width went from 500 to 560, matching the o. The outline is 500 wide, so each side gets 30.\n- **Bold:** the width went from 540 to 600, matching the o. The outline is 540 wide, so each side also gets 30.\n\nThe outline wasn't changed, only moved over by 30. Both masters were changed in one step, which you can undo as \"Make v as wide as o, outline centred\"."
+     ],
+     "ms": 6646,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 1,
+     "undo": [
+      "Make v as wide as o, outline centred"
+     ],
+     "script": [
+      "metrics v,o",
+      "help setSidebearings",
+      "edit [{\"op\":\"setSidebearings\",\"glyph\":\"v\",\"master\":\"Light\",\"args\":{\"left\":30,\"right\":30}},{\"op\":\"setSidebearings\",\"glyph\":\"v\",\"master\":\"Bold\",\"args\":{\"left\":30,\"right\":30}}] -- Make v as wide as o, outline centred",
+      "metrics v"
+     ],
+     "unknownWords": []
+    }
+   ]
+  },
+  {
+   "repeat": 3,
+   "summary": {
+    "cases": 3,
+    "scored": 3,
+    "infraErrors": 0,
+    "passed": 3,
+    "byCategory": {
+     "multistep": [
+      3,
+      3
+     ]
+    },
+    "askedWhenVague": "0/0",
+    "askedWhenClear": 0,
+    "fallbacks": 0,
+    "toolCalls": 18,
+    "toolErrors": 1,
+    "modelCalls": 19,
+    "medianSeconds": 8.592,
+    "medianCost": 0.043304199999999994,
+    "totalCost": 0.1532818,
+    "outputTokens": 2698
+   },
+   "records": [
+    {
+     "id": "hard-counter-wider",
+     "category": "multistep",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 8,
+     "toolErrors": 1,
+     "modelCalls": 9,
+     "usage": {
+      "input_tokens": 20,
+      "cache_creation_input_tokens": 4673,
+      "cache_read_input_tokens": 142616,
+      "output_tokens": 1248
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "The o's counter in Light is now 20 units wider: it measures 400 instead of 380.\n\n- I moved the left side of the counter (n18 and its two handles) 10 units left, from x 90 to 80.\n- I moved the right side (n24 and its two handles) 10 units right, from x 470 to 480.\n- It stays centred on x 280, where it was before.\n\nAs a result, each side stroke of the o is 10 units thinner in Light. Bold, the outer shape and the advance width (560) are unchanged. The edit gave no warnings, and it's one undo step: \"Widen o counter by 20 in Light, centred\"."
+     ],
+     "ms": 13595,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 1,
+     "undo": [
+      "Widen o counter by 20 in Light, centred"
+     ],
+     "script": [
+      "status",
+      "anatomy o",
+      "✗ find o / Light >> p14 node --as $counter",
+      "inspect o/Light/p14 --full",
+      "find o / Light >> point --as $opts",
+      "inspect $opts --full",
+      "help transformPoints",
+      "edit [{\"op\":\"transformPoints\",\"master\":\"Light\",\"args\":{\"ids\":[\"n18\",\"h17\",\"h19\"],\"matrix\":[1,0,0,1,-10,0]}},{\"op\":\"transformPoints\",\"master\":\"Light\",\"args\":{\"ids\":[\"n24\",\"h23\",\"h25\"],\"matrix\":[1,0,0,1,10,0]}}] -- Widen o counter by 20 in Light, centred"
+     ],
+     "unknownWords": []
+    },
+    {
+     "id": "hard-space-v-like-o",
+     "category": "multistep",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 6,
+     "toolErrors": 0,
+     "modelCalls": 5,
+     "usage": {
+      "input_tokens": 12,
+      "cache_creation_input_tokens": 2171,
+      "cache_read_input_tokens": 75606,
+      "output_tokens": 864
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "I used the spacing-from-sides skill and copied the o's sidebearings onto the v, one master at a time:\n\n| Master | o (L / R) | v before (L / R, width) | v now (L / R, width) |\n|---|---|---|---|\n| Light | 50 / 50 | 0 / 0, 500 | 50 / 50, 600 |\n| Bold | 40 / 40 | 0 / 0, 540 | 40 / 40, 620 |\n\nThe v's shape didn't change. Its width grew by the new sidebearings. The outline check on the v found no problems.\n\nThe v's sides are diagonals, and those usually need less space than round sides. The v may look a little loose next to n and o, so look at it in text before moving on. Each master is its own undo step."
+     ],
+     "ms": 8592,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 2,
+     "undo": [
+      "Give the v the o's sidebearings (Light)",
+      "Give the v the o's sidebearings (Bold)"
+     ],
+     "script": [
+      "skill spacing-from-sides",
+      "metrics o,v",
+      "edit [{\"op\":\"setSidebearings\",\"args\":{\"left\":50,\"right\":50},\"glyph\":\"v\",\"master\":\"Light\"}] -- Give the v the o's sidebearings (Light)",
+      "edit [{\"op\":\"setSidebearings\",\"args\":{\"left\":40,\"right\":40},\"glyph\":\"v\",\"master\":\"Bold\"}] -- Give the v the o's sidebearings (Bold)",
+      "metrics v",
+      "check v"
+     ],
+     "unknownWords": []
+    },
+    {
+     "id": "hard-v-as-wide-as-o",
+     "category": "multistep",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 4,
+     "toolErrors": 0,
+     "modelCalls": 5,
+     "usage": {
+      "input_tokens": 12,
+      "cache_creation_input_tokens": 1299,
+      "cache_read_input_tokens": 73932,
+      "output_tokens": 586
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "The v is now as wide as the o in both masters, with the outline centred:\n\n- **Light:** the width went from 500 to 560, the same as the o. The sidebearings are 30 on each side and the outline spans 30 to 530.\n- **Bold:** the width went from 540 to 600, the same as the o. The sidebearings are 30 on each side and the outline spans 30 to 570.\n\nThe v's outline didn't change shape, it only moved. Before this, the v had no sidebearings, so its outline touched both edges of its width. All of this is one undo step, \"Make v as wide as o, outline centred\"."
+     ],
+     "ms": 6400,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 1,
+     "undo": [
+      "Make v as wide as o, outline centred"
+     ],
+     "script": [
+      "metrics v,o",
+      "help setSidebearings",
+      "edit [{\"op\":\"setSidebearings\",\"glyph\":\"v\",\"master\":\"Light\",\"args\":{\"left\":30,\"right\":30}},{\"op\":\"setSidebearings\",\"glyph\":\"v\",\"master\":\"Bold\",\"args\":{\"left\":30,\"right\":30}}] -- Make v as wide as o, outline centred",
+      "metrics v"
+     ],
+     "unknownWords": []
+    }
+   ]
+  }
+ ]
+}
