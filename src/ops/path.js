@@ -208,7 +208,8 @@ export function register(registry) {
     effects: { structural: true, destructive: true },
     masters: 'all',
     example: {},
-    run(layer, { paths }) {
+    run(layer, { paths }, ctx) {
+      if (paths) mustPaths(layer, paths, ctx);
       const removed = [];
       for (const path of layer.paths) {
         if (paths && !paths.includes(path.id)) continue;

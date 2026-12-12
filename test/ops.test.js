@@ -262,3 +262,7 @@ test('known ids still work: a point named twice moves once, and deleteNodes take
   // No ids at all: the whole layer, as before.
   assert.equal(pt(apply(L, 'transformPoints', { matrix: [1, 0, 0, 1, 10, 0] }).layer, 'n5').x, x + 10);
 });
+
+test('tidyPaths refuses a path the layer does not have', () => {
+  assert.throws(() => apply(squareLayer(), 'tidyPaths', { paths: ['p99'] }), /no path p99 on this layer/);
+});

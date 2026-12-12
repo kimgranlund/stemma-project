@@ -71,7 +71,7 @@ export function register(registry) {
       const removed = [];
       for (const id of ids) {
         const hit = findPoint(layer, id);
-        // Named twice: it went the first time.
+        // Checked above, so it went earlier in this call: named twice, or a handle an earlier delete took with its node.
         if (!hit) continue;
         if (hit.point.kind === 'handle') { ctx.warn('notANode', `${id} is a handle; use retract to remove handles`, [id]); continue; }
         deleteOneNode(layer, hit, ctx);
