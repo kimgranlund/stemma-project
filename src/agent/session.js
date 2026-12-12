@@ -523,9 +523,10 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
         for (const m of ms) {
           const e = explainPair(m.kerning, m.groups, parts[0], parts[1]);
           perMaster[m.name] = {
-            value: e.value, rightGroup: e.rightGroup && groupName(e.rightGroup), leftGroup: e.leftGroup && groupName(e.leftGroup),
+            // stored: false means no record applies (the pair is unkerned), which differs from a stored 0.
+            value: e.value, stored: !!e.winner, rightGroup: e.rightGroup && groupName(e.rightGroup), leftGroup: e.leftGroup && groupName(e.leftGroup),
             winner: e.winner ? { scope: e.winner.scope, first: e.winner.first, second: e.winner.second, value: e.winner.value } : null,
-            candidates: e.candidates.map((c) => ({ scope: c.scope, first: c.first, second: c.second, value: c.value ?? null })),
+            candidates: e.candidates.map((c) => ({ scope: c.scope, first: c.first, second: c.second, stored: c.value !== undefined, value: c.value ?? null, ...(c.missing ? { missing: c.missing } : {}) })),
             ...(e.ambiguous.length ? { ambiguous: e.ambiguous } : {}),
           };
         }

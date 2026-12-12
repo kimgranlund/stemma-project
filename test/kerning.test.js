@@ -184,3 +184,33 @@ test('spacing links: saved in the glyph lib, refreshed again after reopening wit
   assert.equal(s2.tools.spacing({}).stale.length, 0);
   assert.equal(s2.tools.spacing({ action: 'refresh' }).refreshed, false);
 });
+
+test('kerning explain (#72a): all four levels, absent differs from a stored zero, reverse pairs inherit nothing', async () => {
+  const font = kernFont();
+  for (const m of font.masters) {
+    m.kerning = { 'public.kern1.T': { 'public.kern2.o': -60, odieresis: -35 }, T: { 'public.kern2.o': -45, odieresis: 0 } };
+  }
+  const s = createSession({ font });
+  const before = s.font;
+  const e = (await runCommand(s, 'kerning T odieresis --master Bold')).perMaster.Bold;
+  assert.equal(e.value, 0);
+  assert.equal(e.stored, true);
+  assert.equal(e.winner.scope, 'exact');
+  assert.deepEqual(e.candidates.map((c) => [c.scope, c.first, c.second, c.value]), [
+    ['exact', 'T', 'odieresis', 0], ['glyphGroup', 'T', 'public.kern2.o', -45], ['groupGlyph', 'public.kern1.T', 'odieresis', -35], ['groupGroup', 'public.kern1.T', 'public.kern2.o', -60]]);
+  assert.equal(value(s, 'T', 'o'), -45);
+  assert.equal(value(s, 'Tcaron', 'odieresis'), -35);
+  assert.equal(value(s, 'Tcaron', 'o'), -60);
+  // Reverse order inherits nothing: no record applies, so stored is false, unlike T odieresis's stored 0.
+  const rev = s.tools.kerning(['odieresis', 'T'], { master: 'Light' }).perMaster.Light;
+  assert.equal(rev.value, 0);
+  assert.equal(rev.stored, false);
+  assert.equal(rev.winner, null);
+  assert.match(rev.candidates[3].missing, /odieresis has no right group; T has no left group/);
+  assert.equal(s.font, before, 'the query changes nothing');
+  // Negative control: in a copy without the exact zero, the trace reveals -45, and it agrees with the export's flattening.
+  const m = { ...font.masters[0], kerning: { ...font.masters[0].kerning, T: { 'public.kern2.o': -45 } } };
+  assert.equal(explainPair(m.kerning, m.groups, 'T', 'odieresis').value, -45);
+  assert.equal(flattenKerning(m.kerning, m.groups).get('T odieresis'), -45);
+  for (const [k, v] of flattenKerning(font.masters[0].kerning, font.masters[0].groups)) assert.equal(explainPair(font.masters[0].kerning, font.masters[0].groups, ...k.split(' ')).value, v, k);
+});

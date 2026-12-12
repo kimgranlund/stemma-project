@@ -65,7 +65,7 @@ export function explainPair(kerning = {}, groups = {}, first, second) {
   const g1 = m1.get(first)?.[0] ?? null, g2 = m2.get(second)?.[0] ?? null;
   const candidates = PAIR_SCOPES.map(({ scope, first: a, second: b }) => {
     const l = a ? g1 : first, r = b ? g2 : second;
-    if (l == null || r == null) return { scope, first: l, second: r, value: undefined, missing: a && !g1 ? 'no right group' : 'no left group' };
+    if (l == null || r == null) return { scope, first: l, second: r, value: undefined, missing: [a && !g1 ? `${first} has no right group` : null, b && !g2 ? `${second} has no left group` : null].filter(Boolean).join('; ') };
     const v = kerning?.[l]?.[r];
     return { scope, first: l, second: r, value: v === undefined ? undefined : Number(v) };
   });
