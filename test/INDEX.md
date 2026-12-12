@@ -18,6 +18,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `components.test.js` | Tests `src/core/model.js`, `src/core/checks.js`, `src/store/glif.js`. |
 | `contracts.test.js` | The prototype's operation contracts as property tests. |
 | `cornerComponent.test.js` | Corner components (#84): one designer-drawn open profile fitted live to corners of several glyphs. |
+| `correspondence.test.js` | Tests `src/agent/session.js`, `src/agent/cli.js`, `src/ops/index.js`. |
 | `cuts.test.js` | Live cuts on the canvas (#83): pick a treatment target, change one param, see every master. |
 | `decisions.test.js` | The decision cards' state (src/ui/decisions.js) and the layout helpers (src/ui/layout.js), against a real session: no DOM. |
 | `designspace.test.js` | Tests `src/agent/session.js`, `src/agent/cli.js`, `src/tools/modelTools.js`. |

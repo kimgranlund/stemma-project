@@ -1,0 +1,148 @@
+// Which point of one master pairs with which point of another: the landmark
+// report behind master compatibility (GitHub issues #58 and #65). Read-only.
+//
+// Interpolation pairs points by position in each path. When a master's matching
+// contour starts at another corner, runs the other way or sits at another place
+// in the path order, every check that counts points passes and the instance
+// still draws the wrong shape (a rectangle can blend to a point). The report
+// finds, per master and path, the start shift, direction and path order that fit
+// the reference master's shape best, and names the steps that would repair that
+// one master: reversePath, then setStartNode. It never applies them.
+//
+//   correspondence(font, glyph, { reference }) -> { reference, masters: [{ master, paths, order, findings }] }
+//
+// Shapes are compared after each path is scaled to its own node box, so a bold
+// and a light master of one design still match; a candidate is tied when another
+// fits within TIE of the best, and a tied, open or mismatched path is reported
+// without a repair.
+
+import { pathDirection, defaultMasterOf } from './model.js';
+import { reversedPoints } from './geometry.js';
+
+const TIE = 1e-6;
+
+/** Points scaled to the box of the path's nodes: x and y in 0..1 (a flat side stays 0). */
+function normalized(points) {
+  const nodes = points.filter((p) => p.kind === 'node');
+  const xs = nodes.map((p) => p.x), ys = nodes.map((p) => p.y);
+  const x0 = Math.min(...xs), y0 = Math.min(...ys);
+  const w = Math.max(...xs) - x0 || 1, h = Math.max(...ys) - y0 || 1;
+  return points.map((p) => [(p.x - x0) / w, (p.y - y0) / h]);
+}
+
+const kindsOf = (points) => points.map((p) => p.kind).join(',');
+const rotate = (points, k) => points.slice(k).concat(points.slice(0, k));
+
+/** Every start node and direction of `path` whose point kinds line up with `ref`, best fit first. */
+function candidates(ref, path) {
+  const target = normalized(ref.points);
+  const kinds = kindsOf(ref.points);
+  const out = [];
+  for (const reversed of [false, true]) {
+    const pts = reversed ? reversedPoints(path.points, true) : path.points;
+    pts.forEach((p, k) => {
+      if (p.kind !== 'node') return;
+      const q = rotate(pts, k);
+      if (kindsOf(q) !== kinds) return;
+      const n = normalized(q);
+      const cost = n.reduce((s, [x, y], i) => s + (x - target[i][0]) ** 2 + (y - target[i][1]) ** 2, 0) / n.length;
+      out.push({ reversed, start: q[0].id, shift: reversed ? null : k, points: q, cost });
+    });
+  }
+  return out.sort((a, b) => a.cost - b.cost);
+}
+
+/** The path of `paths` whose centre, in the glyph's node box, is nearest each reference path's: master path index per reference index. */
+function pathOrder(refPaths, paths) {
+  const centre = (ps) => {
+    const nodes = ps.flatMap((p) => p.points.filter((q) => q.kind === 'node'));
+    const xs = nodes.map((p) => p.x), ys = nodes.map((p) => p.y);
+    const x0 = Math.min(...xs), y0 = Math.min(...ys), w = Math.max(...xs) - x0 || 1, h = Math.max(...ys) - y0 || 1;
+    return ps.map((p) => {
+      const n = p.points.filter((q) => q.kind === 'node');
+      return [n.reduce((s, q) => s + (q.x - x0) / w, 0) / n.length, n.reduce((s, q) => s + (q.y - y0) / h, 0) / n.length];
+    });
+  };
+  const a = centre(refPaths), b = centre(paths);
+  const taken = new Set();
+  return a.map(([x, y], i) => {
+    let best = -1, bestD = Infinity;
+    b.forEach(([u, v], j) => {
+      if (taken.has(j) || paths[j].points.length !== refPaths[i].points.length || paths[j].closed !== refPaths[i].closed) return;
+      const d = (u - x) ** 2 + (v - y) ** 2;
+      if (d < bestD) { bestD = d; best = j; }
+    });
+    if (best >= 0) taken.add(best);
+    return best;
+  });
+}
+
+/**
+ * The landmark report for one glyph: each master against the reference master (the default master
+ * unless named). Per master: every path's start node, direction and point count; `pairs` maps each
+ * of the master's point ids to the reference point it interpolates with now; `order` is the master
+ * path that best fits each reference path; findings name a start, direction or order mismatch with
+ * the one-master steps that would repair it, or why no repair is offered.
+ */
+export function correspondence(font, glyph, { reference = /** @type {string | undefined} */ (undefined) } = {}) {
+  const g = font.glyphs[glyph];
+  if (!g) throw new Error(`No glyph ${glyph}.`);
+  const refMaster = reference ? font.masters.find((m) => m.id === reference || m.name === reference) : defaultMasterOf(font);
+  if (!refMaster) throw new Error(`No master ${reference}. Masters: ${font.masters.map((m) => m.name).join(', ')}`);
+  const ref = g.layers[refMaster.id];
+  if (!ref) throw new Error(`${glyph} has no layer in ${refMaster.name}.`);
+  const masters = [];
+  for (const m of font.masters) {
+    if (m.id === refMaster.id || !g.layers[m.id]) continue;
+    const layer = g.layers[m.id];
+    const findings = [];
+    const paths = layer.paths.map((p) => ({ path: p.id, closed: p.closed, start: p.points.find((q) => q.kind === 'node')?.id ?? null, direction: p.closed ? pathDirection(p) : 'open', points: p.points.length }));
+    const pairs = {};
+    layer.paths.forEach((p, i) => p.points.forEach((q, j) => { const r = ref.paths[i]?.points[j]; if (r) pairs[q.id] = r.id; }));
+    let order = null;
+    if (layer.paths.length !== ref.paths.length) {
+      findings.push({ kind: 'paths', problem: `${layer.paths.length} paths here, ${ref.paths.length} in ${refMaster.name}`, repair: null, why: 'path counts differ, so no point pairs can be trusted' });
+    } else {
+      order = pathOrder(ref.paths, layer.paths);
+      if (order.every((j) => j >= 0) && order.some((j, i) => j !== i)) {
+        findings.push({ kind: 'order', problem: `paths fit ${refMaster.name}'s in the order ${order.map((j) => layer.paths[j]?.id ?? '?').join(', ')}, not ${layer.paths.map((p) => p.id).join(', ')}`, repair: null, why: 'reordering paths has no single-master step yet' });
+      }
+      ref.paths.forEach((rp, i) => {
+        const p = layer.paths[order[i] >= 0 ? order[i] : i];
+        if (!p) return;
+        if (!rp.closed || !p.closed) {
+          if (rp.closed !== p.closed) findings.push({ kind: 'paths', path: p.id, problem: `${p.id} is ${p.closed ? 'closed' : 'open'} here and ${rp.closed ? 'closed' : 'open'} in ${refMaster.name}`, repair: null, why: 'open and closed paths do not interpolate' });
+          return;
+        }
+        if (p.points.length !== rp.points.length) {
+          findings.push({ kind: 'points', path: p.id, problem: `${p.id} has ${p.points.length} points here, ${rp.points.length} in ${refMaster.name}`, repair: null, why: 'point counts differ' });
+          return;
+        }
+        const c = candidates(rp, p);
+        if (!c.length) { findings.push({ kind: 'points', path: p.id, problem: `no start or direction lines up the node and handle pattern of ${p.id} with ${rp.id}`, repair: null, why: 'segment types differ' }); return; }
+        const [best, next] = c;
+        const asIs = c.find((x) => !x.reversed && x.shift === 0);
+        if (asIs && asIs.cost - best.cost <= TIE) return;
+        const tied = next && next.cost - best.cost <= TIE;
+        const problem = [
+          best.reversed ? `${p.id} runs the other way from ${rp.id}` : null,
+          best.start !== p.points[0].id ? `${p.id} should start at ${best.start}, the point that pairs with ${rp.points[0].id}` : null,
+        ].filter(Boolean).join('; ');
+        findings.push({
+          kind: best.reversed ? 'direction' : 'start', path: p.id, problem,
+          fit: { now: asIs ? round(asIs.cost) : null, best: round(best.cost) },
+          // In this master only: reversePath keeps the start node, so it runs before setStartNode.
+          repair: tied ? null : [...(best.reversed ? [{ op: 'reversePath', args: { path: p.id } }] : []), ...(best.start !== (best.reversed ? reversedPoints(p.points, true) : p.points)[0].id ? [{ op: 'setStartNode', args: { id: best.start } }] : [])],
+          masters: [m.name],
+          // After the repair each point pairs with the reference point at its new position.
+          pairsAfter: tied ? null : Object.fromEntries(best.points.map((q, j) => [q.id, rp.points[j].id])),
+          ...(tied ? { why: `tied: ${next.reversed ? 'reversed, ' : ''}starting at ${next.start} fits as well, so the landmark is ambiguous` } : {}),
+        });
+      });
+    }
+    masters.push({ master: m.name, paths, order: order && order.map((j) => layer.paths[j]?.id ?? null), pairs, findings });
+  }
+  return { glyph, reference: refMaster.name, referencePaths: ref.paths.map((p) => ({ path: p.id, start: p.points.find((q) => q.kind === 'node')?.id ?? null, direction: p.closed ? pathDirection(p) : 'open', points: p.points.length })), masters };
+}
+
+const round = (v) => Math.round(v * 1e6) / 1e6;

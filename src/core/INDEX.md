@@ -9,6 +9,7 @@ The model and the machinery every other folder builds on: plain-data font model,
 | `alternates.js` | Contextual alternates (calt): one bounded rule family per font, kept on the glyphs. |
 | `checks.js` | Checks are rules that return warnings. |
 | `compose.js` | Operations compose. |
+| `correspondence.js` | Which point of one master pairs with which point of another: the landmark report behind master compatibility (GitHub issues #58 and #65). |
 | `geometry.js` | Pure Bezier and vector math. |
 | `html.js` | Text placed into HTML or SVG markup. |
 | `ids.js` | Stable ids for glyphs, and the lookups between a glyph's id and its name. |

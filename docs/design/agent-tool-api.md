@@ -110,6 +110,7 @@ The model sees 18 tools (`src/agent/modelTools.js`). Operation and treatment nam
 | `context` | Current font, glyph, master, selection, glyphs in view (`inView`), what "this" and "these" point at (`referents`) and open proposals | read-only | `stemma status` |
 | `metrics` | Advance width, sidebearings and outline bounds of any glyphs, per master | read-only | `stemma metrics o,v --master Bold` |
 | `interpolate` | A glyph at designspace places (an axis location, a master or a named instance): weights, width, bounds, each contour's area against its masters | read-only | `stemma interpolate n wght=550` |
+| `landmarks` | Which point of each master pairs with which point of the reference master, and the one-master steps (reversePath, setStartNode) that would fix a wrong start, direction or path order | read-only | `stemma landmarks n --reference Light` |
 | `find` | Runs a selector; returns a handle, count, per-glyph breakdown, the parsed reading; highlights matches on the canvas | read-only | `stemma find '<selector>'` |
 | `inspect` | Details for ids or a handle: coordinates, types, angles, tensions, AnatomyPart tags | read-only | `stemma inspect $traps --full` |
 | `measure` | Stem widths, distances, overshoots, curvature, metrics, per master | read-only | `stemma measure stems n,o` |
@@ -316,3 +317,7 @@ Added on 12 December 2026, for GitHub issue #68 (designspace scrubbing; the slid
 
 - **One way to draw a location.** Axes, named instances, user-to-design mapping and place names (`resolveLocation`) live in `src/formats/designspace.js` (moved from `src/export/sources.js`; the agent reads them through `src/store/ufo.js`). Blending a glyph at a location lives in `src/core/interpolate.js` (`glyphAt`, `mastersAt`, `glyphAtPlaces`), which export now calls too, so the canvas, the agent, the workers and the binaries draw a location the same way. Export keeps its own collapse guard (#58) on top.
 - **`interpolate` is its own read-only tool.** It reports a glyph at any axis location, master or instance in user coordinates, and lists contours whose area falls near 0 between masters that all draw them (`collapsed`). It changes nothing and runs in the worker pool when there is one; `latestOnly` drops a worker reply that a newer slider position has overtaken.
+
+Added on 12 December 2026, for GitHub issue #65 (landmarks across masters; the Masters scene inspector waits for the Solid 2.0 move):
+
+- **`landmarks` reports, it does not repair.** For each master and path it finds the start node and direction that fit the reference master's shape best (each path scaled to its own node box, so weights still compare) and names the steps that would repair that one master. A tie, an open path, a differing point count or a path order mismatch gets no repair. Applying a repair in one master waits for the explicit master scope of issue #61 (decision 3, recommended yes, labelled), and remapping point ids to the reference waits for the id refactor's contract for local ids; until then the report's `pairsAfter` shows the bijection a repair would need.
