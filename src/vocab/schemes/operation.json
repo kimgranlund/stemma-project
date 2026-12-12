@@ -848,6 +848,24 @@
       ]
     },
     {
+      "id": "setComponentBinding",
+      "prefLabel": "set component binding",
+      "definition": "Set how a component follows its sources, in every master: live (moves with the anchors it attaches by, and the base's width when it took it), manual (stays where it is now and keeps the link), or none (an ordinary placement).",
+      "namespace": "component",
+      "effects": {
+        "structural": false,
+        "readOnly": false,
+        "destructive": false,
+        "idempotent": true
+      },
+      "masters": "all",
+      "altLabel": [
+        "pin a component",
+        "make a component live",
+        "automatic alignment"
+      ]
+    },
+    {
       "id": "deleteComponent",
       "prefLabel": "delete component",
       "definition": "Remove a component.",

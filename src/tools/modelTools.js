@@ -379,6 +379,25 @@ function specs(registry) {
       run: (s, i) => s.tools.interpolate(i.glyph, { at: i.at?.length === 1 ? i.at[0] : i.at?.length ? i.at : undefined, design: !!i.design, outline: !!i.outline }),
       cli: (i) => `interpolate ${quote(i.glyph ?? '')}${(i.at ?? []).map((x) => ` ${quote(x)}`).join('')}${i.design ? ' --design' : ''}${i.outline ? ' --outline' : ''}`.replace('interpolate  ', 'interpolate ').trimEnd(),
     },
+    {
+      name: 'recipes',
+      effect: 'edits',
+      description: 'Plan or build accented letters from components, with recipes spelled base+mark+mark=target (U+dieresiscomb+acutecomb=Udieresisacute; mark@bottom names the anchor). Each recipe comes back ready or blocked, per master: cycle, missing (glyph), empty (draws nothing), dotless (i or j under a top mark needs idotless), missingAnchor, ambiguous (two anchors of one name), custom (the target has its own drawing; replace rebuilds it). With build: true the ready ones are built as one edit: the base takes its width live and each mark follows the anchor it attaches by, so moving an anchor later moves the marks stacked on it. Blocked recipes are never built. Plan first and show the designer what is blocked.',
+      input_schema: {
+        type: 'object',
+        properties: {
+          recipes: { type: 'array', items: { type: 'string' }, minItems: 1, description: 'Recipes such as U+dieresiscomb=Udieresis' },
+          build: { type: 'boolean', description: 'Build the ready recipes. Default: plan only.' },
+          replace: { type: 'boolean', description: 'Rebuild targets that have their own drawing.' },
+          why: str('One line for the undo label.'),
+          propose: { type: 'boolean', description: 'Return a proposal instead of applying.' },
+        },
+        required: ['recipes'],
+        additionalProperties: false,
+      },
+      run: (s, i) => s.tools.recipes(i.recipes, { build: !!i.build, replace: !!i.replace, propose: !!i.propose, ...(i.why ? { why: i.why } : {}) }),
+      cli: (i) => ['recipes', ...i.recipes, i.build ? '--build' : '', i.replace ? '--replace' : '', i.propose ? '--propose' : '', i.why ? `-- ${i.why}` : ''].filter(Boolean).join(' '),
+    },
   ];
 }
 

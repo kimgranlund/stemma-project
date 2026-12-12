@@ -4290,6 +4290,44 @@
      "error": "outside the axis \\(300 to 700\\)"
     }
    ]
+  },
+  {
+   "id": "recipe-stacked-marks-follow",
+   "category": "anchor",
+   "request": "Build U-dieresis-acute from U and its marks, then move the dieresis's top anchor 12 to the right in Light; the acute follows.",
+   "calls": [
+    "edit [{\"op\":\"createGlyph\",\"args\":{\"char\":\"U\"}},{\"op\":\"addRectangle\",\"args\":{\"x\":60,\"y\":0,\"width\":480,\"height\":700}},{\"op\":\"addAnchor\",\"args\":{\"name\":\"top\",\"x\":300,\"y\":700}},{\"op\":\"createGlyph\",\"args\":{\"name\":\"dieresiscomb\",\"unicodes\":[\"U+0308\"],\"category\":\"Mark\",\"width\":0}},{\"op\":\"addRectangle\",\"args\":{\"x\":40,\"y\":40,\"width\":120,\"height\":40}},{\"op\":\"addAnchor\",\"args\":{\"name\":\"_top\",\"x\":100,\"y\":0}},{\"op\":\"addAnchor\",\"args\":{\"name\":\"top\",\"x\":100,\"y\":120}},{\"op\":\"createGlyph\",\"args\":{\"name\":\"acutecomb\",\"unicodes\":[\"U+0301\"],\"category\":\"Mark\",\"width\":0}},{\"op\":\"addRectangle\",\"args\":{\"x\":20,\"y\":20,\"width\":40,\"height\":80}},{\"op\":\"addAnchor\",\"args\":{\"name\":\"_top\",\"x\":40,\"y\":0}}] -- Parts",
+    "recipes U+dieresiscomb+acutecomb=Udieresisacute --build -- Build Udieresisacute",
+    "edit moveAnchor id=a7 dx=12 --glyph dieresiscomb -- Nudge top"
+   ],
+   "expect": [
+    {
+     "component": "Udieresisacute/Light",
+     "base": "dieresiscomb",
+     "x": 200,
+     "y": 700,
+     "bind": "live"
+    },
+    {
+     "component": "Udieresisacute/Light",
+     "base": "acutecomb",
+     "x": 272,
+     "y": 820
+    },
+    {
+     "component": "Udieresisacute/Bold",
+     "base": "acutecomb",
+     "x": 260,
+     "y": 820
+    },
+    {
+     "metrics": "Udieresisacute/Light",
+     "width": 600
+    },
+    {
+     "undo": "Nudge top"
+    }
+   ]
   }
  ]
 }

@@ -8,12 +8,18 @@
 
 import { newId, makePath, normalizeStart, componentClosure, componentPaths } from '../core/model.js';
 import { valueFor } from './shape.js';
+import { resolveLayerBindings } from '../core/bindings.js';
 
 const transformSchema = { type: 'array', items: { type: 'number' }, minItems: 6, description: '[xScale, xyScale, yxScale, yScale, xOffset, yOffset], as UFO writes it' };
 const perMasterNumber = {
   description: 'A number, or one per master keyed by master name',
   anyOf: [{ type: 'number' }, { type: 'object' }],
 };
+
+/** A placement that follows an anchor is moved by its anchors; moving it by hand needs it set to manual first. */
+function mustBeMovable(c, ctx) {
+  if (c.bind?.mode === 'live' && c.bind.anchor) ctx.fail(`${c.id} (${c.base}) follows the ${c.bind.anchor} anchor, so it moves with it; set it to manual first (setComponentBinding id=${c.id} mode=manual) or move the anchor`);
+}
 
 function mustComponent(layer, id, ctx) {
   const c = (layer.components ?? []).find((x) => x.id === id);
@@ -36,6 +42,8 @@ export function register(registry) {
         scale: { type: 'number', description: 'Uniform scale, default 1' },
         transform: transformSchema,
         useWidth: { type: 'boolean', description: 'Also set this layer\'s advance width to the base glyph\'s width in each master' },
+        anchor: { type: 'string', description: 'Attach by anchor: put the base\'s _top (for anchor "top") on the top anchor of the nearest earlier component, as in a stacked accent. Replaces x and y.' },
+        live: { type: 'boolean', description: 'Keep following: with anchor, the anchors it attaches by; with useWidth, the base\'s width. Default true with anchor, false otherwise. live: false with anchor places it once by the anchor and then leaves it.' },
       },
       required: ['base'],
       additionalProperties: false,
@@ -61,8 +69,23 @@ export function register(registry) {
         transform = [s, 0, 0, s, x, y];
       }
       const comp = { id: newId(layer, 'c'), base: args.base, transform };
+      const live = args.live ?? args.anchor !== undefined;
+      if (args.anchor !== undefined) {
+        if (args.transform || (args.scale ?? 1) !== 1) ctx.fail('a component attached by anchor is only moved, not scaled; leave out scale and transform');
+        if (args.x !== undefined || args.y !== undefined) ctx.fail('a component attached by anchor takes its offset from the anchors; leave out x and y');
+        comp.bind = { mode: live ? 'live' : 'manual', anchor: args.anchor };
+      }
+      if (live && args.useWidth) comp.bind = { ...(comp.bind ?? { mode: 'live' }), width: true };
       (layer.components ??= []).push(comp);
       if (args.useWidth) layer.width = font.glyphs[args.base].layers[layer.masterId].width;
+      if (comp.bind?.anchor) {
+        // Place it now, even when it is not live: a one-time placement by anchor.
+        const probe = { ...layer, components: layer.components.map((c) => (c === comp ? { ...c, bind: { mode: 'live', anchor: comp.bind.anchor } } : c)) };
+        const r = resolveLayerBindings(probe, font);
+        const problem = r.problems.find((p) => p.id === comp.id);
+        if (problem) ctx.fail(`can't attach ${args.base} by its _${args.anchor} anchor: ${problem.reason}`);
+        comp.transform = r.layer.components.find((c) => c.id === comp.id).transform.slice();
+      }
       return { created: [comp.id] };
     },
   });
@@ -77,6 +100,7 @@ export function register(registry) {
     example: { id: 'c3', dx: 20, dy: 0 },
     run(layer, { id, dx = 0, dy = 0 }, ctx) {
       const c = mustComponent(layer, id, ctx);
+      mustBeMovable(c, ctx);
       c.transform[4] += dx;
       c.transform[5] += dy;
     },
@@ -91,7 +115,39 @@ export function register(registry) {
     masters: 'local',
     example: { id: 'c3', transform: [1, 0, 0, 1, 120, 0] },
     run(layer, { id, transform }, ctx) {
-      mustComponent(layer, id, ctx).transform = transform.slice(0, 6);
+      const c = mustComponent(layer, id, ctx);
+      mustBeMovable(c, ctx);
+      c.transform = transform.slice(0, 6);
+    },
+  });
+
+  registry.define({
+    name: 'setComponentBinding',
+    namespace: 'component',
+    summary: 'Set how a component follows its sources, in every master: live (moves with the anchors it attaches by, and the base\'s width when it took it), manual (stays where it is now and keeps the link), or none (an ordinary placement).',
+    args: {
+      type: 'object',
+      properties: {
+        id: { type: 'string' },
+        mode: { enum: ['live', 'manual', 'none'] },
+        anchor: { type: 'string', description: 'The anchor to attach by, such as top; needed to go live when the component has none yet' },
+      },
+      required: ['id', 'mode'],
+      additionalProperties: false,
+    },
+    effects: { idempotent: true },
+    masters: 'all',
+    strictMasters: true,
+    example: { id: 'c3', mode: 'manual' },
+    run(layer, { id, mode, anchor }, ctx) {
+      const c = mustComponent(layer, id, ctx);
+      const before = c.bind?.mode ?? 'none';
+      if (mode === 'none') { delete c.bind; return { before, after: mode }; }
+      const bind = { ...(c.bind ?? {}), mode };
+      if (anchor !== undefined) bind.anchor = anchor;
+      if (mode === 'live' && !bind.anchor && !bind.width) ctx.fail(`${c.id} (${c.base}) has no anchor to follow; give anchor, such as top`);
+      c.bind = bind;
+      return { before, after: mode };
     },
   });
 
