@@ -108,6 +108,16 @@ export function canvasSide(shared) {
     },
     /** The picked gap as it stands now, { index, pair } with current names, or null. */
     proofGap: currentGap,
+    /**
+     * The active occurrence of the sample showing in Proof (#86): { sample, index, text }, an index
+     * into the text's characters, or null. The files service sets it on recall, step and cancel; it
+     * shows only while the proof text is the sample's text.
+     */
+    setProofOccurrence(occ) {
+      const next = occ && occ.index != null ? { sample: String(occ.sample), index: Number(occ.index), text: String(occ.text) } : null;
+      if (JSON.stringify(next) !== JSON.stringify(s.proofOccurrence)) { s.proofOccurrence = next; emit('scene'); }
+      return next;
+    },
     /** Kerning in the Proof scene on or off. Off is a view switch: the kerning data stays as it is. */
     setProofKerning(on) { if (s.proofKerning !== !!on) { s.proofKerning = !!on; emit('scene'); } return s.proofKerning; },
     setGlyph(name) { if (s.font.glyphs[name]) { s.glyph = name; s.selection.clear(); s.highlight = null; emit('glyph'); } },

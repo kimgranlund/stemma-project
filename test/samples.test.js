@@ -239,3 +239,34 @@ test('samples: a derived italic build still compares once its recipe is cleared,
   assert.match(r.targetNote, /recipe is cleared or off now/);
   assert.equal(r.differences, 2, 'without the swaps, n and v differ from the build');
 });
+
+test('samples: recall, step, cancel and delete keep the Proof scene\'s active occurrence, and it maps to the run under it', async () => {
+  const { occurrenceRun, occurrenceLabel } = await import('../src/ui/sceneViews.js');
+  const { textToGlyphs } = await import('../src/core/text.js');
+  const { session, run } = setup();
+  await run('sample save NV "no\nvon" --at "last o"');
+  assert.equal(session.state.proofOccurrence, null, 'saving shows nothing');
+  await run('sample recall NV');
+  assert.deepEqual(session.state.proofOccurrence, { sample: 'NV', index: 3, text: 'no\nvon' });
+  await run('sample next');
+  await run('sample next');
+  assert.equal(session.state.proofOccurrence.index, 0, 'stepping wraps around the characters');
+  await run('sample prev');
+  await run('sample prev');
+  await run('sample prev');
+  assert.equal(session.state.proofOccurrence.index, 2);
+
+  // Characters skip the newline; runs do not. Character 2 is the v on the second line, run 2 is the newline.
+  const runs = textToGlyphs(session.font, 'no\nvon').map((r, index) => ({ ...r, index }));
+  assert.equal(occurrenceRun(runs, 2), 3);
+  assert.equal(runs[occurrenceRun(runs, 2)].glyph, 'v');
+  assert.equal(occurrenceRun(runs, 9), null);
+  assert.equal(occurrenceLabel('no\nvon', 2), 'v, 3 of 5');
+  assert.equal(occurrenceLabel('<a>', 0), '&lt;, 1 of 3', 'the label is escaped');
+
+  await run('sample cancel');
+  assert.equal(session.state.proofOccurrence, null, 'cancel puts back the view before the recall');
+  await run('sample recall NV');
+  await run('sample delete NV');
+  assert.equal(session.state.proofOccurrence, null, 'deleting the sample showing clears its mark');
+});

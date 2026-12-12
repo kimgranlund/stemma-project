@@ -73,6 +73,7 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
     proofText: null, // the Proof scene's text; null means a text made from the glyphs in view
     proofGap: null, // the gap picked in Proof, { index, ids }: an index into the proof text's runs and the pair's glyph ids (#72)
     proofKerning: true, // Proof draws with kerning; off is a view switch that leaves the data alone
+    proofOccurrence: null, // the active occurrence of the sample showing in Proof, { sample, index, text } (#86)
     split: null, // the scene in the split half beside the canvas (proof, grid or table), or null with no split
     focus: 'main', // which half the scene buttons change: 'main' or 'split'
     selectionInChat: true, // false after the person removes the selection chip from the composer, until the selection changes
@@ -560,7 +561,7 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
       s.glyph = glyph && font.glyphs[glyph] ? glyph : Object.keys(font.glyphs)[0];
       s.master = font.masters[0].id;
       s.selection.clear(); s.sets.clear(); s.proposals.clear(); s.exports.clear(); s.questions.clear();
-      s.undoStack = []; s.redoStack = []; s.preview = null; s.highlight = null; s.lastFind = null; s.line = null; s.proofText = null; s.proofGap = null; s.selectionInChat = true;
+      s.undoStack = []; s.redoStack = []; s.preview = null; s.highlight = null; s.lastFind = null; s.line = null; s.proofText = null; s.proofGap = null; s.proofOccurrence = null; s.selectionInChat = true;
       s.allMasters = settingsOf(font).font.moveInAllMasters;
       s.log.push({ tool: 'open', font: font.familyName });
       emit('font');

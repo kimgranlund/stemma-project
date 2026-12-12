@@ -436,7 +436,16 @@ export function createFileService({ store, session, download = () => {}, now = (
    * Recall shows the sample's text in the Proof scene; cancel puts back what showed before.
    * @param {{ action?: string, name?: string, by?: number, occurrence?: string | number | null, [field: string]: any }} [input]
    */
-  function sample({ action = 'list', name, by = 1, occurrence, ...rest } = {}) {
+  function sample(input = {}) {
+    const r = sampleAction(input);
+    // The Proof scene marks the active occurrence of the sample showing (view state, like the text).
+    const v = samples.view;
+    const s = v ? samples.list().find((x) => x.name === v.sample) : null;
+    session.canvas.setProofOccurrence?.(s && v.occurrence != null ? { sample: s.name, index: v.occurrence, text: s.text } : null);
+    return r;
+  }
+  /** @param {{ action?: string, name?: string, by?: number, occurrence?: string | number | null, [field: string]: any }} [input] */
+  function sampleAction({ action = 'list', name, by = 1, occurrence, ...rest } = {}) {
     if (action === 'list') return { samples: samples.list(), groups: samples.groups(), showing: samples.view };
     if (action === 'save') {
       const r = samples.save({ name, occurrence, ...rest }, { font: session.font });

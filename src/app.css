@@ -351,6 +351,8 @@ svg.proof { display: block; margin: 10px 16px 24px; overflow: visible; }
 .proof-gap-caret { stroke: var(--accent-text); stroke-width: 2; pointer-events: none; }
 .proof-gap-caret.other { stroke-dasharray: 3 3; }
 .proof-gap-readout { margin: 6px 16px 0; }
+.proof-occurrence { fill: var(--accent-text); pointer-events: none; }
+.proof-occurrence-bar { margin: 6px 16px 0; display: flex; gap: 10px; align-items: baseline; }
 .kern-candidates { border-collapse: collapse; width: 100%; }
 .kern-candidates th, .kern-candidates td { padding: 2px 6px; text-align: left; }
 .kern-candidates tr.win { background: var(--panel); font-weight: 600; }
