@@ -36,6 +36,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `faces.test.js` | The faces measure: which white space each segment looks onto (counter or outside), and the tools that surface it to the agent (anatomy, inspect, find), metrics for any glyph, … |
 | `features.test.js` | The feature compiler (src/formats/fea.js, src/export/feaBuild.js, src/export/layout.js): features.fea compiled into the fonts Stemma exports, merged with its own kern, mark, mkmk … |
 | `files.test.js` | The files service and its commands: save, projects, open, export, accept. |
+| `fsDirectory.test.js` | createDirectoryFS over a stand-in for a FileSystemDirectoryHandle (OPFS). |
 | `gateway.test.js` | Tests `src/agent/session.js`, `src/agent/chat.js`, `src/agent/cli.js`. |
 | `geometry-parity.test.js` | Parity with the prototype's reference geometry (tools/svg/geom.py in kimgranlund/stemma-prototype), through the JSON snapshot in test/fixtures/prototype/geom-reference.json. |
 | `geometry.test.js` | Tests `src/core/geometry.js`. |

@@ -53,7 +53,8 @@ export function createDirectoryFS(root, { syncAccess = false } = {}) {
   const split = (path) => normalize(path).split('/').filter(Boolean);
 
   // Folder handles by path, so a write does not walk every folder from the root again (issue #190).
-  // Only folders that exist are kept; removeTree forgets the ones it takes away.
+  // Only folders that exist are kept; removeTree forgets the ones it takes away, and fresh() below
+  // drops the ones another tab took away.
   const dirs = new Map();
   const forget = (prefix) => { for (const k of [...dirs.keys()]) if (!prefix || k === prefix || k.startsWith(prefix + '/')) dirs.delete(k); };
   async function dirAt(parts, create) {
@@ -82,6 +83,22 @@ export function createDirectoryFS(root, { syncAccess = false } = {}) {
       throw e;
     }
   }
+  // Another tab can remove a folder this cache holds a handle to. The old handle then answers
+  // "not found" for everything under it, even after the folder is made again, so a miss or a
+  // NotFoundError that came through a cached folder drops the path's cached folders and runs the
+  // lookup once more from the root (issue #214). missed(r) says whether a result was a miss.
+  async function fresh(parts, op, missed = (r) => r == null) {
+    const used = parts.some((_, i) => dirs.has(parts.slice(0, i + 1).join('/')));
+    try {
+      const r = await op();
+      if (!used || !missed(r)) return r;
+    } catch (e) {
+      if (!used || e?.name !== 'NotFoundError') throw e;
+    }
+    for (let i = 1; i <= parts.length; i++) dirs.delete(parts.slice(0, i).join('/'));
+    return op();
+  }
+  const dirOf = (path) => split(path).slice(0, -1);
   async function walk(dir, base, out) {
     for await (const [name, h] of dir.entries()) {
       const p = base ? `${base}/${name}` : name;
@@ -93,50 +110,50 @@ export function createDirectoryFS(root, { syncAccess = false } = {}) {
   const fs = {
     async list(prefix = '') {
       const parts = split(prefix);
-      const dir = await dirAt(parts, false);
-      if (!dir) return [];
-      const out = [];
-      await walk(dir, parts.join('/'), out);
-      return out.sort();
+      const found = await fresh(parts, async () => {
+        const dir = await dirAt(parts, false);
+        if (!dir) return null;
+        const out = [];
+        await walk(dir, parts.join('/'), out);
+        return out;
+      });
+      return (found ?? []).sort();
     },
     async read(path) {
-      const f = await fileAt(path, false);
-      if (!f) return null;
-      return new Uint8Array(await (await f.handle.getFile()).arrayBuffer());
+      return fresh(dirOf(path), async () => {
+        const f = await fileAt(path, false);
+        if (!f) return null;
+        return new Uint8Array(await (await f.handle.getFile()).arrayBuffer());
+      });
     },
     async write(path, data) {
-      const bytes = toBytes(data);
-      const { handle } = await fileAt(path, true);
-      // createWritable() first: with many writes in flight it measured about
-      // twice as fast as a sync access handle per file in Chromium (#190).
-      if (typeof handle.createWritable !== 'function' && syncAccess) {
-        const h = await handle.createSyncAccessHandle();
-        try { h.truncate(0); h.write(bytes, { at: 0 }); h.flush(); } finally { h.close(); }
-        return;
-      }
-      const w = await handle.createWritable();
-      await w.write(bytes);
-      await w.close();
+      await fresh(dirOf(path), () => writeFile(path, data), () => false);
     },
     async remove(path) {
       const parts = split(path);
-      const dir = await dirAt(parts.slice(0, -1), false);
-      if (!dir) return;
-      try { await dir.removeEntry(parts[parts.length - 1]); } catch (e) { if (e.name !== 'NotFoundError') throw e; }
+      await fresh(parts.slice(0, -1), async () => {
+        const dir = await dirAt(parts.slice(0, -1), false);
+        if (!dir) return null;
+        try { await dir.removeEntry(parts[parts.length - 1]); } catch (e) { if (e.name !== 'NotFoundError') throw e; return null; }
+        return true;
+      });
     },
     async removeTree(prefix) {
       const parts = split(prefix);
-      forget(parts.join('/'));
-      if (!parts.length) { for await (const [name] of root.entries()) await root.removeEntry(name, { recursive: true }); return; }
-      const dir = await dirAt(parts.slice(0, -1), false);
-      if (!dir) return;
-      try { await dir.removeEntry(parts[parts.length - 1], { recursive: true }); } catch (e) { if (e.name !== 'NotFoundError') throw e; }
+      if (!parts.length) { forget(''); for await (const [name] of root.entries()) await root.removeEntry(name, { recursive: true }); return; }
+      await fresh(parts.slice(0, -1), async () => {
+        forget(parts.join('/'));
+        const dir = await dirAt(parts.slice(0, -1), false);
+        if (!dir) return null;
+        try { await dir.removeEntry(parts[parts.length - 1], { recursive: true }); } catch (e) { if (e.name !== 'NotFoundError') throw e; return null; }
+        return true;
+      });
     },
     async rename(from, to) {
-      const src = await fileAt(from, false);
+      const src = await fresh(dirOf(from), () => fileAt(from, false));
       if (!src) throw new Error(`rename: ${from} does not exist`);
       const toParts = split(to);
-      const destDir = await dirAt(toParts.slice(0, -1), true);
+      const destDir = await fresh(toParts.slice(0, -1), () => dirAt(toParts.slice(0, -1), true), () => false);
       await fs.remove(to);
       if (typeof src.handle.move === 'function') {
         try { await src.handle.move(destDir, toParts[toParts.length - 1]); return; } catch { /* fall back to copy */ }
@@ -145,6 +162,22 @@ export function createDirectoryFS(root, { syncAccess = false } = {}) {
       await fs.remove(from);
     },
   };
+
+  /** Write one file through the cached folders (fs.write retries it once when a folder went stale). */
+  async function writeFile(path, data) {
+    const bytes = toBytes(data);
+    const { handle } = await fileAt(path, true);
+    // createWritable() first: with many writes in flight it measured about
+    // twice as fast as a sync access handle per file in Chromium (#190).
+    if (typeof handle.createWritable !== 'function' && syncAccess) {
+      const h = await handle.createSyncAccessHandle();
+      try { h.truncate(0); h.write(bytes, { at: 0 }); h.flush(); } finally { h.close(); }
+      return;
+    }
+    const w = await handle.createWritable();
+    await w.write(bytes);
+    await w.close();
+  }
   return fs;
 }
 
