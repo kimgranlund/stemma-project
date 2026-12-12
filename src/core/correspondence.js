@@ -7,7 +7,8 @@
 // still draws the wrong shape (a rectangle can blend to a point). The report
 // finds, per master and path, the start shift, direction and path order that fit
 // the reference master's shape best, and names the steps that would repair that
-// one master: reversePath, then setStartNode. It never applies them.
+// one master: reversePath, then setStartNode, as edit steps with scope "this"
+// (Kim's decision of 12 December 2026). It never applies them; edit does, as a proposal.
 //
 //   correspondence(font, glyph, { reference }) -> { reference, masters: [{ master, paths, order, findings }] }
 //
@@ -132,7 +133,9 @@ export function correspondence(font, glyph, { reference = /** @type {string | un
           kind: best.reversed ? 'direction' : 'start', path: p.id, problem,
           fit: { now: asIs ? round(asIs.cost) : null, best: round(best.cost) },
           // In this master only: reversePath keeps the start node, so it runs before setStartNode.
-          repair: tied ? null : [...(best.reversed ? [{ op: 'reversePath', args: { path: p.id } }] : []), ...(best.start !== (best.reversed ? reversedPoints(p.points, true) : p.points)[0].id ? [{ op: 'setStartNode', args: { id: best.start } }] : [])],
+          // Edit steps for this master only (scope "this"): pass them to edit as they are, which proposes them.
+          repair: tied ? null : [...(best.reversed ? [{ op: 'reversePath', args: { path: p.id } }] : []), ...(best.start !== (best.reversed ? reversedPoints(p.points, true) : p.points)[0].id ? [{ op: 'setStartNode', args: { id: best.start } }] : [])]
+            .map((st) => ({ ...st, glyph, master: m.name, scope: 'this' })),
           masters: [m.name],
           // After the repair each point pairs with the reference point at its new position.
           pairsAfter: tied ? null : Object.fromEntries(best.points.map((q, j) => [q.id, rp.points[j].id])),
