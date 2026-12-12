@@ -5,6 +5,7 @@
 // Glyphs, in this order.
 
 import layers from './layers.js';
+import components from './components.js';
 import samples from './samples.js';
 import italic from './italic.js';
 import recipes from './recipes.js';
@@ -15,10 +16,13 @@ import recipes from './recipes.js';
  * @property {any} ui        the view state's Solid accessors and ui.effect (src/ui/viewState.js)
  * @property {(name: string | null) => void} openPane   open another rail pane (or null to close)
  * @property {(name: string) => void} selectTab  show a right-pane tab
+ * @property {import('./componentsModel.js').Viewport} [viewport]
+ *   the canvas zoom and pan (get, set, fit), for a panel that navigates and must put the view back
  *
  * @typedef {object} Panel
  * @property {string} id      the rail id, also the pane's data-pane and the saved layout's rail value
  * @property {string} label   the rail label and the pane heading
+ * @property {string} [railLabel]  a shorter rail label when label is too wide for the 48 px rail (the pane heading keeps label)
  * @property {string} icon    one short glyph for the rail button
  * @property {string} title   the rail button's tooltip
  * @property {(el: HTMLElement, ctx: PanelContext) => (void | (() => void))} mount
@@ -28,6 +32,7 @@ import recipes from './recipes.js';
 /** @type {Panel[]} */
 export const PANELS = [
   layers,
+  components,
   samples,
   italic,
   recipes,
