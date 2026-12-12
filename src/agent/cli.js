@@ -435,6 +435,7 @@ export async function runCommand(session, line) {
       // scene split proof|grid|table   scene split off   scene focus main|split
       // scene features calt on|off      (what the Proof simulates; the font is not changed)
       // scene trace [TEXT]              the calt trace of TEXT (default the proof's text) in the master in view
+      // scene zones on|off              draw the master's overshoot zones on the canvas (the Zones pane's switch)
       const sp2 = rest.indexOf(' ');
       const name = sp2 < 0 ? rest : rest.slice(0, sp2);
       if (name === 'features') {
@@ -442,6 +443,13 @@ export async function runCommand(session, line) {
         if (sp2 < 0 || value === undefined) return { proofFeatures: session.state.proofFeatures };
         if (!['on', 'off'].includes(value)) throw new Error('scene features: give a feature and on or off, such as "scene features calt off"');
         return { proofFeatures: session.canvas.setProofFeature(tag, value === 'on') };
+      }
+      if (name === 'zones') {
+        const value = sp2 < 0 ? '' : rest.slice(sp2 + 1).trim();
+        if (!value) return { showZones: !!session.state.showZones };
+        if (!['on', 'off'].includes(value)) throw new Error('scene zones: give on or off, such as "scene zones on"');
+        session.canvas.setShowZones(value === 'on');
+        return { showZones: !!session.state.showZones };
       }
       if (name === 'trace') {
         // With no text, the Proof's own: its typed text, or the glyphs in view and then the font.
