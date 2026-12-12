@@ -10,10 +10,10 @@ The window is a 44 px header over four columns: the rail, its pane, the canvas a
 
 | Region | Holds | Size |
 |---|---|---|
-| Header | Stemma file menu, project name, Saved dot, the Problems bell, undo and redo | 44 px high |
+| Header | Stemma file menu, project name, the six scene buttons, Saved dot, the Problems bell, undo and redo | 44 px high |
 | Rail | Glyphs, Layers, Selection and Find. Clicking one opens its pane; clicking it again closes it | 48 px wide |
 | Left pane | The open rail item. The selection's numbers are pinned at its foot, with the same point in the other masters | 240 px, 160 to 360 |
-| Canvas | The glyph. The master axis (masters, All masters, Fit) floats at its bottom | The rest |
+| Canvas | The scene. In Letter, Line and Masters the master axis (masters, All masters, Fit) floats at its bottom | The rest |
 | Right pane | Tabs: Chat, Decisions, Changes, Problems | 360 px, 280 to 480 |
 
 The widths, the open rail item and the tab are kept in `localStorage` (`stemma.layout.v1`). Measured in Chromium at a 1280 × 800 window, the canvas is 872 × 756 px with the rail closed and 632 px wide with it open, as in the mock-ups.
@@ -25,6 +25,23 @@ The widths, the open rail item and the tab are kept in `localStorage` (`stemma.l
 - **Decisions** lists open proposals and exports with Accept and Reject, and shows their count on the tab.
 - **The composer** holds the message, and above it a chip for the canvas selection ("16 points selected · n / Light") that follows the selection live and goes with the next message; its × leaves the selection out until it changes. Under a sent message the log notes what went with it. The model and effort pickers and Send sit along the bottom.
 - **Changes** lists the session's undo steps, newest first, the chat's tool calls as a script (`chat.script()`), and the step log.
+
+## Scenes
+
+The header's scene buttons choose what the canvas shows. The scene is session state (`session.state.scene`), set through `session.canvas.setScene`, the call the command `scene NAME [text]` makes, so a transcript that changes scenes replays. The scene, the proof text and the line text are kept in `localStorage` (`stemma.scenes.v1`).
+
+| Scene | Shows | Click | Fits |
+|---|---|---|---|
+| Letter | One glyph, its neighbours in the line (or in font order) as ghosts at 18% | Edits points | The glyph between descender and ascender |
+| Line | A line typed in a field at the top of the canvas; every other glyph in full ink, the edited one as an outline | On another glyph: edits it, the view held still | The whole line |
+| Masters | The glyph in every master, in master order, 160 units apart, named under the baseline; the selected points' twins ringed in the other masters | On another master: edits that master, the view held still | Every master |
+| Proof | What you type, in every master at three sizes (the largest scaled to the height, then 45% of it, then 14 px), wrapped at spaces; a dashed box for a character the font lacks, named in the bar | Selects the glyph (and its master); double-click opens it in Letter | — |
+| Grid | Every glyph as a 96 px cell with its live outline, name and unicode | Selects; double-click or Enter opens in Letter | — |
+| Table | A row per glyph: unicode, width and nodes per master, compatible across masters (with the first problem as a tooltip), components, live treatments | Selects; double-click or Enter opens in Letter | — |
+
+Text maps to glyphs by code point first, then by the name for that character (`src/core/text.js`). `/name` spells a glyph by name, ended by a space or the next slash, and `//` is a literal slash. Glyphs uses a slash before a glyph name the same way in its edit text, going by a search-result summary of a Glyphs forum thread ([Copy paste / (slash)](https://forum.glyphsapp.com/t/copy-paste-slash/11721)), checked 11 December 2026. The thread itself could not be read from here, so treat the match with Glyphs as unverified; the `//` spelling is Stemma's own. In Line, characters the font lacks are dropped from the line and the field is marked with them; in Proof they are boxes.
+
+Letter, Line and Masters each keep their own zoom and pan while the glyph and master stay the same; otherwise a scene fits on arrival. Proof, Grid and Table redraw only when the font, master or text changes; changing glyph only moves the highlight.
 
 ## Decision cards
 
@@ -42,7 +59,6 @@ While another tab shows, new chat lines put a dot on the Chat tab, because the c
 
 These are in the spec and come in later pull requests:
 
-- **Scenes.** Six header buttons (Letter, Line, Masters, Proof, Grid, Table), each remembering its zoom and selection. Today the canvas is the Letter scene.
 - **Split.** Two scenes side by side at 55% and 45%, the focused half with a 2 px accent edge.
 - **⌘K.** A small "Go, do or ask" button that opens one field for going to a glyph, running a command or asking the agent.
 - **Canvas threads.** A decision tied to one place opens as a thread pinned beside it, with 3 or 4 variants as a strip of close-ups, its own comment field and "Use B". Tagging a thread from the main chat with `/`.
@@ -61,6 +77,8 @@ These are in the spec and come in later pull requests:
 
 ## Checks
 
+`test/scenes.test.js` runs the scene helpers and the `scene` command against a real session: text to glyphs with `/name`, the Line and Masters layouts and hit boxes, the table rows, the saved scene, and proof wrapping. `scripts/scenes-smoke.cjs` checks the scenes in Chromium in both themes (see the README).
+
 `test/decisions.test.js` runs the card states against a real session: arrive, shrink, expand, apply, partial accept, stale, reject from the CLI and the agent, exports, another project opening, Undo binding and undo and redo, and the pane width limits and saved layout. `scripts/layout-smoke.cjs` drives the page in Chromium in the light and the dark theme: the rail, the resizers by pointer and keyboard, canvas sizes at 1440, 1280, 1024 and 720 px, the decision flow, and 4.5:1 contrast for every visible piece of text in every tab and pane.
 
 ## Decisions
@@ -72,3 +90,6 @@ These are in the spec and come in later pull requests:
 - **2026-12-11.** The left pane opens on Glyphs by default; the glyph and master pickers left the header for the Glyphs pane and the master axis.
 - **2026-12-11.** The canvas selection shows as a removable chip in the composer and is sent with the message, so "these" in a message means what was selected when it was sent (Kim, from the chat screenshot of 11 December).
 - **2026-12-11.** The right pane gains a fourth tab, Problems, and the header a bell before Undo ([problems and diagnostics](problems-and-diagnostics.md)).
+- **2026-12-11.** Scenes (Letter, Line, Masters, Proof, Grid, Table) are built as header buttons over one canvas. The scene lives in the session and has a command (`scene`), so the CLI and a replayed transcript can switch it. The agent's context does not report the scene yet; that is agent-facing and needs its own eval case.
+- **2026-12-11.** Each scene keeps its own zoom, but the selection stays one selection across scenes. The spec said each scene remembers its selection; one shared selection keeps "these" in a message meaning what is selected now, whichever scene shows it. Revisit with split view, where two scenes are visible at once.
+- **2026-12-11.** In Line and Masters the glyph being edited is an outline and the rest are drawn in full ink, so the editable one stands out; Letter keeps its neighbours as ghosts.

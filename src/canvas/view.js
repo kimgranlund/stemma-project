@@ -14,6 +14,8 @@ export function createView({ zoom = 0.6, tx = 100, ty = 600 } = {}) {
     /** Screen pixels to font units at the current zoom. */
     units(px) { return px / v.zoom; },
     pan(dx, dy) { v.tx += dx; v.ty += dy; },
+    /** Put back a zoom and pan kept earlier (a scene's own view). */
+    set({ zoom: z, tx, ty }) { if ([z, tx, ty].every(Number.isFinite) && z > 0) Object.assign(v, { zoom: z, tx, ty }); },
     zoomAt(factor, sx, sy) {
       const z = Math.min(20, Math.max(0.05, v.zoom * factor));
       const f = z / v.zoom;

@@ -13,7 +13,7 @@ import { hitTest, pointsInRect } from './hittest.js';
 const IS_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
 const cmdKey = (e) => (IS_MAC ? e.metaKey : e.ctrlKey);
 
-export function createSelectTool({ session, view, input, requestRender, onStatus }) {
+export function createSelectTool({ session, view, input, requestRender, onStatus, onEmptyClick }) {
   let drag = null; // { kind, start, startGlyph, hit, step, moved, ... }
   let spaceDown = false;
   let lastClick = { time: 0, id: null };
@@ -134,6 +134,12 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
     drag = null;
     ui.marquee = null;
     ui.triangle = null;
+    // A click on empty canvas (a marquee that never grew) may land on another glyph of the scene:
+    // the Line and Masters scenes make that glyph or master the one being edited.
+    if (d.kind === 'marquee' && onEmptyClick && !e.shiftKey) {
+      const p = modelPoint(e);
+      if (Math.hypot(p.x - d.start.x, p.y - d.start.y) < view.units(3)) onEmptyClick(d.start);
+    }
     if (d.kind === 'pan' || d.kind === 'marquee') { requestRender(); return; }
     if (d.moved && d.step) {
       const r = session.canvas.commitSteps([d.step], labelFor(d.step));

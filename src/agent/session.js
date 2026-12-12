@@ -37,6 +37,7 @@ import { treatments, liveLayer, treatmentEnv, treatmentDefaults, targetId } from
 import { compileSkeleton, SKELETONS, SKELETON_FORMAT } from '../draw/index.js';
 import { createModelTools } from './modelTools.js';
 import { glyphNameFor, codePointForName } from '../core/unicode.js';
+import { SCENES, sceneById } from '../canvas/scenes.js';
 import { skillsFor, skillText, checkWrittenSkill, textHash, lineChanges, lineDiff, LIMITS as SKILL_LIMITS, ALWAYS_ALLOWED } from '../skills/index.js';
 
 export function createSession({ font, pool = null, glyph, master, unknownWords = null, skills = [] } = {}) {
@@ -57,6 +58,8 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
     highlight: null, // ids from the last find, drawn on the canvas
     lastFind: null, // { handle, glyphs, count } of the last find, while its highlight shows
     line: null, // glyph names in the edit view's text line; null means the glyph in view and its neighbours in font order
+    scene: 'letter', // what the canvas shows: one of SCENES (src/canvas/scenes.js)
+    proofText: null, // the Proof scene's text; null means a text made from the glyphs in view
     selectionInChat: true, // false after the person removes the selection chip from the composer, until the selection changes
     allMasters: settingsOf(font).font.moveInAllMasters, // opt-in mode: canvas gestures edit every master at once
     // Words the vocabulary did not know, with the request each came from. Kept in .stemma/vocab/unknown.json.
@@ -1039,6 +1042,15 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
     setSelectionInChat(on) { s.selectionInChat = !!on; emit('chat-context'); },
     /** The edit view's text line (glyph names); null goes back to the glyph in view and its neighbours. */
     setLine(names) { s.line = Array.isArray(names) && names.length ? [...names] : null; emit('glyph'); },
+    /** The scene the canvas shows (src/canvas/scenes.js): letter, line, masters, proof, grid or table. */
+    setScene(id) {
+      const sc = sceneById(id);
+      if (!sc) throw new Error(`Unknown scene "${id}". Scenes: ${SCENES.map((x) => x.id).join(', ')}.`);
+      if (s.scene !== sc.id) { s.scene = sc.id; emit('scene'); }
+      return sc.id;
+    },
+    /** The Proof scene's text; empty or null goes back to the glyphs in view. */
+    setProofText(text) { s.proofText = typeof text === 'string' && text.length ? text : null; emit('scene'); },
     setGlyph(name) { if (s.font.glyphs[name]) { s.glyph = name; s.selection.clear(); s.highlight = null; emit('glyph'); } },
     setMaster(id) { if (masterById(s.font, id)) { s.master = masterById(s.font, id).id; s.selection.clear(); emit('master'); } },
     clearHighlight() { s.highlight = null; s.lastFind = null; emit('highlight'); },
@@ -1157,7 +1169,7 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
       s.glyph = glyph && font.glyphs[glyph] ? glyph : Object.keys(font.glyphs)[0];
       s.master = font.masters[0].id;
       s.selection.clear(); s.sets.clear(); s.proposals.clear(); s.exports.clear();
-      s.undoStack = []; s.redoStack = []; s.preview = null; s.highlight = null; s.lastFind = null; s.line = null; s.selectionInChat = true;
+      s.undoStack = []; s.redoStack = []; s.preview = null; s.highlight = null; s.lastFind = null; s.line = null; s.proofText = null; s.selectionInChat = true;
       s.allMasters = settingsOf(font).font.moveInAllMasters;
       s.log.push({ tool: 'open', font: font.familyName });
       emit('font');

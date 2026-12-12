@@ -198,6 +198,10 @@ select { border: 1px solid var(--line); background: var(--panel); border-radius:
 .metric.baseline { stroke: var(--muted); }
 .sidebearing { stroke: var(--metric); stroke-width: 1; stroke-dasharray: 4 4; }
 .context { fill: var(--ink); opacity: 0.18; }
+.context.solid { opacity: 0.82; }
+.linked-mark { fill: none; stroke: var(--selection); stroke-width: 1.5; }
+.scene-label { fill: var(--muted); font-size: 12px; }
+.scene-label.active { fill: var(--ink); font-weight: 600; }
 .outline { fill: var(--outline-fill); stroke: var(--outline-stroke); stroke-width: 1; }
 .outline.open { fill: none; }
 .outline.live { stroke: none; fill: var(--outline-stroke); fill-opacity: 0.18; }
@@ -286,3 +290,42 @@ select { border: 1px solid var(--line); background: var(--panel); border-radius:
 .report-preview { padding: 10px 12px; display: grid; grid-template-rows: auto 1fr; gap: 8px; min-height: 0; }
 .report-preview .out { max-height: none; height: min(52vh, 460px); margin: 0; }
 @media (max-width: 720px) { .report-body { grid-template-columns: 1fr; overflow: auto; } .report-fields { border-right: 0; } }
+
+/* Scenes (docs/design/screen-layout.md): the buttons in the header, the Line scene's text, and
+   Proof, Grid and Table, which cover the stage with HTML. */
+.scenes button { padding: 3px 9px; }
+.canvas-wrap:not([data-scene="letter"]):not([data-scene="line"]):not([data-scene="masters"]) > #stage,
+.canvas-wrap:not([data-scene="letter"]):not([data-scene="line"]):not([data-scene="masters"]) > .axis-bar,
+.canvas-wrap:not([data-scene="letter"]):not([data-scene="line"]):not([data-scene="masters"]) > .status { display: none; }
+.line-bar { position: absolute; top: 30px; left: 50%; transform: translateX(-50%); width: min(420px, calc(100% - 24px)); }
+.line-bar[hidden] { display: none; }
+.line-bar input { width: 100%; padding: 5px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--ink); font-size: 14px; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.08); }
+.line-bar input:invalid { border-color: var(--warn); }
+.scene-view { position: absolute; inset: 0; overflow: auto; background: var(--bg); }
+.scene-view[hidden] { display: none; }
+.proof-bar { position: sticky; top: 0; z-index: 1; display: flex; gap: 10px; align-items: center; padding: 8px 16px; background: var(--bg); border-bottom: 1px solid var(--line); }
+.proof-bar input { flex: 0 1 360px; min-width: 0; padding: 4px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--ink); }
+.proof-bar span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+svg.proof { display: block; margin: 10px 16px 24px; overflow: visible; }
+.proof-glyph { fill: var(--ink); cursor: pointer; }
+.proof-glyph:hover { fill: var(--accent-text); }
+.proof-missing { fill: none; stroke: var(--muted); stroke-dasharray: 3 3; }
+.proof-master { fill: var(--muted); font-size: 12px; }
+.scene-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; padding: 14px; }
+.grid-cell { display: grid; grid-template-rows: 1fr auto auto; justify-items: center; gap: 1px; padding: 6px 4px 4px; border-radius: 8px; background: var(--panel); }
+.grid-cell svg { width: 100%; height: 84px; color: var(--ink); }
+.grid-name { font-size: 12px; }
+.grid-code { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.grid-cell[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.scene-table-wrap { padding: 10px 14px; }
+.scene-table { border-collapse: collapse; width: 100%; font-size: 12.5px; background: var(--panel); }
+.scene-table th, .scene-table td { text-align: start; padding: 5px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.scene-table thead th { position: sticky; top: 0; background: var(--panel); color: var(--muted); font-weight: 600; }
+.scene-table tbody th { font-weight: 600; }
+.scene-table .num { font-variant-numeric: tabular-nums; }
+.scene-table tr[data-glyph] { cursor: pointer; }
+.scene-table tr[aria-selected="true"] { background: var(--selection-fill); box-shadow: inset 3px 0 0 var(--accent); }
+.scene-table tr.empty td { color: var(--muted); }
+.scene-table .ok { color: var(--ink); }
+.scene-table tr:focus-visible { outline: 2px solid var(--accent-text); outline-offset: -2px; }
+.scene-table .warn { color: var(--warn); }

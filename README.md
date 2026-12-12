@@ -24,6 +24,8 @@ npm run kb-coverage   # which operations link to the prototype's sourced ontolog
 
 `scripts/browser-smoke.cjs` drives the page in Chromium with Playwright (not a dependency), runs a find in real workers, drags a node and a handle, and times a 500-node glyph against the 4 ms frame budget. The drag is a real mouse drag of 20 selected nodes, and each frame counts the whole main-thread cost: the pointermove handler (build the step, run `moveNodes` through the registry, hand over the preview) plus the render. It fails when the median drag frame or the median pan render goes over 4 ms, or when the drag does not commit as one undo step. On the cloud test machine a drag frame takes about 3 ms (0.7 ms pointermove, 2.2 ms render) and a pan 0.1 ms.
 
+`scripts/scenes-smoke.cjs` checks the six scenes in both themes: which surface each shows, editing inside a typed line, the linked Masters scene, the proof, opening a glyph from Grid and Table, each scene's own zoom, and contrast.
+
 `scripts/layout-smoke.cjs` checks the screen layout in the light and the dark theme: the rail and its pane, the pane resizers by pointer and keyboard, canvas sizes at four window widths, a decision card from arrival to Undo, and 4.5:1 contrast for every visible piece of text.
 
 ## The screen
@@ -32,7 +34,9 @@ npm run kb-coverage   # which operations link to the prototype's sourced ontolog
 
 The layout Kim chose in the screens exploration (11 December 2026). The **header** carries the file menu under the Stemma name (Save, Open, Export), the font's name, a Saved dot, the Problems bell, and Undo and Redo. The **rail** on the left opens one pane at a time: Glyphs, Layers (masters, paths, live treatments), Selection (the keys) and Find (the command line). The selection's numbers are pinned at the foot of that pane, with the same point in the other masters; type a coordinate to move it. The **master axis** floats at the bottom of the canvas. The **right pane** has four tabs: Chat, Decisions (open proposals and exports, with a count), Changes (the undo steps, the chat's tool calls as a script, and the step log) and Problems (below). Both panes resize from their inner edge, and the layout is remembered.
 
-A decision (a proposal or an export) arrives in the chat as a full card. Once you send anything else it shrinks to a one-line link, with an "1 open" chip above the input, and once answered it reads "Decided: …" with Undo. Scenes, split view, ⌘K, canvas threads and agent annotations come next; the spec, what is built and what is not are in [screen layout](docs/design/screen-layout.md).
+The **scene buttons** in the header choose what the canvas shows. **Letter** is one glyph with its neighbours as ghosts. **Line** is a line of text you type (`/name` spells a glyph by name); every glyph is drawn in full and a click on one edits it, without the view moving. **Masters** puts the glyph in every master side by side, labelled, with the selected points marked in the other masters; a click on another master edits it. **Proof** draws what you type in every master at three sizes and names any character the font lacks. **Grid** shows every glyph as a cell, and **Table** lists each glyph's unicode, widths, nodes, master compatibility, components and live treatments. In Proof, Grid and Table a click selects a glyph and a double-click (or Enter) opens it in Letter. Letter, Line and Masters each keep their own zoom, and the scene is remembered. The command line spells it too: `scene line nonvon`, `scene proof "von nov"`, `scene table`.
+
+A decision (a proposal or an export) arrives in the chat as a full card. Once you send anything else it shrinks to a one-line link, with an "1 open" chip above the input, and once answered it reads "Decided: …" with Undo. Split view, ⌘K, canvas threads and agent annotations come next; the spec, what is built and what is not are in [screen layout](docs/design/screen-layout.md).
 
 ## Problems and diagnostics
 

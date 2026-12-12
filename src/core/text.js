@@ -1,0 +1,63 @@
+// Text to glyphs, for the Line and Proof scenes (docs/design/screen-layout.md).
+//
+// A character maps to the glyph that carries its code point, then to the glyph
+// named for it (glyphNameFor). As in Glyphs' edit text, "/name" spells a glyph
+// by name, ended by a space or the next slash; a space after a name is eaten.
+// A character with no glyph comes back as { missing } so a proof can draw a
+// box for it instead of dropping it.
+
+import { glyphNameFor } from './unicode.js';
+
+/** A map from code point to glyph name, first glyph wins. */
+export function cmapOf(font) {
+  const map = new Map();
+  for (const [name, g] of Object.entries(font.glyphs)) {
+    for (const cp of g.unicodes ?? []) if (!map.has(cp)) map.set(cp, name);
+  }
+  return map;
+}
+
+/**
+ * The runs of a text: [{ glyph }] for a glyph in the font, [{ space: true }]
+ * for a space the font cannot draw, [{ missing: 'K' }] for anything else.
+ */
+export function textToGlyphs(font, text, cmap = cmapOf(font)) {
+  const out = [];
+  const s = String(text ?? '');
+  for (let i = 0; i < s.length;) {
+    if (s[i] === '/' && i + 1 < s.length && s[i + 1] !== '/' && s[i + 1] !== ' ') {
+      let j = i + 1;
+      while (j < s.length && s[j] !== '/' && s[j] !== ' ' && s[j] !== '\n') j++;
+      const name = s.slice(i + 1, j);
+      out.push(font.glyphs[name] ? { glyph: name } : { missing: `/${name}` });
+      i = s[j] === ' ' ? j + 1 : j;
+      continue;
+    }
+    if (s[i] === '/' && s[i + 1] === '/') { i++; } // "//" is a literal slash
+    const cp = s.codePointAt(i);
+    const ch = String.fromCodePoint(cp);
+    i += ch.length;
+    if (ch === '\n') { out.push({ newline: true }); continue; }
+    const name = cmap.get(cp) ?? (font.glyphs[glyphNameFor(cp)] ? glyphNameFor(cp) : null);
+    if (name) out.push({ glyph: name });
+    else if (/\s/.test(ch)) out.push({ space: true });
+    else out.push({ missing: ch });
+  }
+  return out;
+}
+
+/** The glyph names a text spells, dropping what the font lacks: for the Line scene's text line. */
+export function namesForText(font, text) {
+  return textToGlyphs(font, text).filter((r) => r.glyph).map((r) => r.glyph);
+}
+
+/** A text that spells these glyph names: characters where they have one, /name otherwise. */
+export function textForNames(font, names) {
+  let out = '';
+  for (const n of names ?? []) {
+    const cp = font.glyphs[n]?.unicodes?.[0];
+    if (cp != null && cp !== 0x2f) out += String.fromCodePoint(cp);
+    else out += `/${n} `;
+  }
+  return out.replace(/ $/, '');
+}
