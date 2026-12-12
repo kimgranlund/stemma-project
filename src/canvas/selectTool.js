@@ -9,23 +9,27 @@ import { runOnGlyph } from '../core/compose.js';
 import { findPoint, segmentsOf, segmentById, segmentCubic, nodeIndices } from '../core/model.js';
 import { handleOwner } from '../ops/util.js';
 import { hitTest, pointsInRect, hitTreatment } from './hittest.js';
+import { runsAsSteps } from '../core/runs.js';
+import { selectedClosedPaths } from './selectionActions.js';
 
 const IS_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
 const cmdKey = (e) => (IS_MAC ? e.metaKey : e.ctrlKey);
 
-export function createSelectTool({ session, view, input, requestRender, onStatus, onEmptyClick }) {
+/**
+ * isActive: false while another tool (Pen, Measure) has the pointer; panning,
+ * zooming and undo work whatever the tool.
+ */
+export function createSelectTool({ session, view, input, requestRender, onStatus, onEmptyClick, isActive = () => true }) {
   let drag = null; // { kind, start, startGlyph, hit, step, moved, ... }
   let spaceDown = false;
   let lastClick = { time: 0, id: null };
   const ui = { marquee: null, triangle: null };
+  let clipboard = null; // { steps, from } from Cmd-C: addPath steps with x and y per master
 
   const layer = () => session.layer;
   const sel = () => session.state.selection;
 
-  function modelPoint(e) {
-    const r = input.ownerSVGElement.getBoundingClientRect();
-    return view.toModel(e.clientX - r.left, e.clientY - r.top);
-  }
+  const modelPoint = (e) => view.eventToModel(e, input);
 
   function constrain(dx, dy, e) {
     if (!e.shiftKey) return { dx, dy };
@@ -59,6 +63,7 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
     input.setPointerCapture(e.pointerId);
     const p = modelPoint(e);
     if (spaceDown || e.button === 1) { drag = { kind: 'pan', last: { x: e.clientX, y: e.clientY } }; return; }
+    if (!isActive()) return;
     // Treatment editing mode: a click picks a junction or a placed treatment; the outline stays put.
     if (session.state.cutMode) { pickCut(p); return; }
     const hit = hitTest(layer(), p, { r: view.units(6), rs: view.units(4), selection: sel() });
@@ -201,6 +206,11 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
   function onKeyDown(e) {
     if (e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
     if (e.key === ' ') { spaceDown = true; e.preventDefault(); return; }
+    if (cmdKey(e) && e.key.toLowerCase() === 'z') { e.preventDefault(); session.tools.history(e.shiftKey ? 'redo' : 'undo'); return; }
+    if (!isActive()) return;
+    if (cmdKey(e) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'c') { if (sel().size) { e.preventDefault(); copy(); } return; }
+    if (cmdKey(e) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'v') { if (clipboard) { e.preventDefault(); paste(); } return; }
+    if (cmdKey(e) && e.shiftKey && e.key.toLowerCase() === 'o') { e.preventDefault(); unionSelected(); return; }
     if (session.state.cutMode && (e.key === 'Escape' || e.key.toLowerCase() === 'j') && !cmdKey(e)) { session.canvas.setCutMode(false); requestRender(); return; }
     if (e.key.toLowerCase() === 'j' && !cmdKey(e) && !e.altKey) { session.canvas.setCutMode(true); onStatus?.({ error: 'Treatment editing: click a marked corner or junction; J or Escape leaves' }); requestRender(); return; }
     if (e.key === 'Escape') {
@@ -215,7 +225,6 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
     if (arrows[e.key]) { e.preventDefault(); nudge(...arrows[e.key], e); return; }
     if (e.key === 'Tab') { e.preventDefault(); nextNode(e.shiftKey ? -1 : 1); return; }
     if (cmdKey(e) && e.key.toLowerCase() === 'a') { e.preventDefault(); session.canvas.setSelection(layer().paths.flatMap((p) => p.points.map((q) => q.id))); return; }
-    if (cmdKey(e) && e.key.toLowerCase() === 'z') { e.preventDefault(); session.tools.history(e.shiftKey ? 'redo' : 'undo'); return; }
     if (cmdKey(e) && e.shiftKey && e.key.toLowerCase() === 'r') { e.preventDefault(); session.canvas.commitSteps([{ op: 'correctDirection', args: {} }], 'Correct path direction'); return; }
     if (cmdKey(e) && e.shiftKey && e.key.toLowerCase() === 't') { e.preventDefault(); session.canvas.commitSteps([{ op: 'tidyPaths', args: {} }], 'Tidy up paths'); return; }
     if (cmdKey(e) && e.altKey && e.key.toLowerCase() === 'p') {
@@ -237,6 +246,40 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
       else if (cmdKey(e) && handles.length) session.canvas.commitSteps([{ op: 'deleteHandles', args: { ids: handles } }], 'Retract handles');
       else if (nodes.length) session.canvas.commitSteps([{ op: 'deleteNodes', args: { ids: nodes } }], 'Delete nodes');
     }
+  }
+
+  /** Cmd-C: the selected runs, read in every master, as addPath steps. Nothing changes. */
+  function copy() {
+    const r = runsAsSteps(session.font, session.glyph, sel());
+    if ('error' in r) { onStatus?.({ error: `Copy: ${r.error}` }); return; }
+    clipboard = { steps: r.steps, from: session.state.glyph };
+    const closed = r.steps.filter((st) => st.args.closed).length;
+    onStatus?.({ error: `Copied ${r.steps.length} ${r.steps.length > 1 ? 'runs' : 'run'} from ${clipboard.from} (${closed} closed, ${r.steps.length - closed} open)` });
+  }
+
+  /** Cmd-V: the copied runs as new paths with fresh ids, in every master, as one undo step; the paste is selected. */
+  function paste() {
+    const before = new Set(layer().paths.map((p) => p.id));
+    try {
+      const r = session.canvas.commitSteps(clipboard.steps, `Paste from ${clipboard.from}`);
+      const added = layer().paths.filter((p) => !before.has(p.id));
+      session.canvas.setSelection(added.flatMap((p) => p.points.map((q) => q.id)));
+      onStatus?.({ warnings: r.warnings, error: r.warnings?.length ? undefined : `Pasted ${added.length} ${added.length > 1 ? 'paths' : 'path'} into ${session.state.glyph}` });
+    } catch (err) { onStatus?.({ error: `Paste: ${err.message}` }); }
+  }
+
+  /**
+   * Cmd-Shift-O: union only the whole closed paths selected, proposed for review like
+   * every removeOverlap. A selection that does not resolve never becomes a whole-layer union.
+   */
+  function unionSelected() {
+    const r = selectedClosedPaths(layer(), sel());
+    if ('error' in r) { onStatus?.({ error: `Union: ${r.error}` }); return; }
+    const masters = session.font.masters.filter((m) => session.glyph.layers[m.id]).map((m) => m.name);
+    try {
+      const p = session.tools.edit([{ op: 'removeOverlap', args: { paths: r.paths } }], { why: `Join ${r.paths.join(', ')} (only these paths)`, propose: true });
+      onStatus?.({ error: `Union of ${r.paths.join(', ')} proposed${p?.proposal ? ` as ${p.proposal}` : ''} in ${masters.join(' and ')}: accept or reject it under Decisions` });
+    } catch (err) { onStatus?.({ error: `Union: ${err.message}` }); }
   }
 
   function onKeyUp(e) {
