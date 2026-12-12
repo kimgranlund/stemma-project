@@ -12,10 +12,10 @@
 // and fontinfo keys with no Glyphs field. The summary lists them.
 
 import { write } from './openstep.js';
-import { parsePlist } from '../plist.js';
-import { parseXML, elements } from '../xml.js';
-import { toText, join } from '../paths.js';
-import { defaultMasterOf } from '../ufo.js';
+import { parsePlist } from '../../formats/plist.js';
+import { parseXML, elements } from '../../formats/xml.js';
+import { toText, join } from '../../formats/filePaths.js';
+import { defaultMasterOf } from '../../core/model.js';
 import { liveLayer, treatmentEnv } from '../../treatments/index.js';
 
 const r5 = (v) => Math.round(v * 1e5) / 1e5;
@@ -156,7 +156,7 @@ function glyphsLayer(masterId, layer, base, notes) {
     if (c.values && Object.keys(c.values).length) shape.piece = c.values;
     shapes.push(shape);
   }
-  const anchors = [];
+  const anchors = (base.anchors ?? []).map((a) => ({ name: a.name, pos: [r5(a.x), r5(a.y)] }));
   for (const raw of [...(base.ufoExtra?.top ?? []), ...(base.ufoExtra?.outline ?? [])]) {
     let el;
     try { el = parseXML(raw); } catch { continue; }

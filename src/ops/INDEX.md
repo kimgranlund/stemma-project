@@ -7,6 +7,7 @@ The L0 operations: the only code that changes geometry. Each file registers one 
 | File | What it is |
 |---|---|
 | `anatomy.js` | anatomy namespace: tagEndings, a font operation on one glyph's anatomy tags. |
+| `anchor.js` | anchor namespace: addAnchor, moveAnchor, setAnchor, renameAnchor, deleteAnchor, addMissingAnchors. |
 | `component.js` | component namespace: addComponent, moveComponent, setComponentTransform, deleteComponent, decomposeComponents. |
 | `glyph.js` | glyph namespace: createGlyph, deleteGlyph, renameGlyph, setUnicodes, restoreGlyphs. |
 | `handle.js` | handle namespace: moveHandle, balanceHandles, setTension, deleteHandles, addHandle |
@@ -17,7 +18,6 @@ The L0 operations: the only code that changes geometry. Each file registers one 
 | `segment.js` | segment namespace: lineToCurve, curveToLine, reshapeSegment, splitPath |
 | `shape.js` | shape namespace: addRectangle, addEllipse, addStroke. |
 | `smart.js` | smart namespace: addGlyphAxis, setGlyphAxis, deleteGlyphAxis, addSmartLayer, setSmartLayerLocation, deleteSmartLayer (font operations on a part glyph), and setComponentValues (a … |
-| `treatment.js` | treatment namespace: attachTreatment, detachTreatment, bakeTreatments, removeOverlap Treatments are stored on the layer and drawn live; these operations add, remove and bake them, … |
 | `util.js` | Shared helpers for L0 operations. |
 
 <!-- end of generated part -->

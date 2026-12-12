@@ -2,7 +2,7 @@
 // registry, and the dispatcher that runs a model tool call against a session.
 //
 // The model sees the same tools the CLI spells (context, find, inspect, measure, anatomy, draw,
-// edit, apply, check, commit, history, describe, project, skill, writeSkill). Each tool here declares:
+// edit, apply, check, commit, history, describe, project, skill, writeSkill, ask). Each tool here declares:
 //   - its Messages API definition (name, description, input_schema),
 //   - its effect (read-only, edits, changes the font), stated in the description,
 //   - run(session, input): the call into session.tools,
@@ -13,7 +13,7 @@
 // tool list it sends upstream, and the page imports it to run the calls.
 
 import { validate } from '../core/schema.js';
-import { EXPORT_FORMATS } from '../store/files.js';
+import { EXPORT_FORMATS } from '../export/formats.js';
 
 const MAX_RESULT_CHARS = 16000;
 
@@ -189,47 +189,6 @@ function specs(registry) {
       ].filter(Boolean).join(' '),
     },
     {
-      name: 'cuts',
-      effect: 'read-only',
-      description: 'Treatment targets of a glyph in one master: the inside corners of its ink outline where an ink trap can go (a junction id such as nx4x7 where overlapping strokes cross, or a node id), and every placed treatment with drawn: false and a reason when it cannot be drawn. The canvas\'s treatment editing mode shows the same targets. at with r picks the target at a point as a click does; two candidates there come back as ambiguous.',
-      input_schema: {
-        type: 'object',
-        properties: {
-          glyph: str('A glyph name; the glyph in view by default.'),
-          master: str('A master name; the current master by default.'),
-          at: { type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' } }, required: ['x', 'y'], additionalProperties: false, description: 'A point in font units to pick at.' },
-          r: { type: 'number', description: 'Pick radius in font units (default 12).' },
-        },
-        additionalProperties: false,
-      },
-      run: (s, i) => s.tools.cuts(i.glyph, { ...(i.master ? { master: i.master } : {}), ...(i.at ? { at: i.at } : {}), ...(i.r ? { r: i.r } : {}) }),
-      cli: (i) => ['cuts', i.glyph ? quote(i.glyph) : '', i.master ? `--master ${quote(i.master)}` : '', i.at ? `--at ${i.at.x},${i.at.y}` : '', i.r ? `--r ${i.r}` : ''].filter(Boolean).join(' '),
-    },
-    {
-      name: 'tune',
-      effect: 'edits',
-      description: 'Change some params of placed treatments (ids from cuts, such as t1, or their target ids) and keep everything else: set merges into the params they override, clear removes overrides so the font default applies again. Every master is checked first; if a placement would not be drawn in a master, nothing changes and the answer names the master and why (give a per-master value such as { Light: 20, Bold: 40 }). The answer shows explicit and inherited params, resolved values per master and which masters change; several placements that disagree show mixed. preview returns an open proposal to accept or reject instead.',
-      input_schema: {
-        type: 'object',
-        properties: {
-          targets: { type: 'array', items: { type: 'string' }, description: 'Treatment ids (t1), target ids (nx4x7) or addresses (T/Light/nx4x7).' },
-          glyph: str('The glyph, when targets are bare ids; the glyph in view by default.'),
-          set: { type: 'object', description: 'Params to override, such as { depth: 40 }.' },
-          clear: { type: 'array', items: { type: 'string' }, description: 'Params to stop overriding.' },
-          preview: { type: 'boolean', description: 'Return a proposal instead of applying.' },
-          why: str('One line for the undo label.'),
-        },
-        required: ['targets'],
-        additionalProperties: false,
-      },
-      run: (s, i) => s.tools.tune(i.targets, { set: i.set ?? {}, clear: i.clear ?? [], ...(i.glyph ? { glyph: i.glyph } : {}), ...(i.preview ? { preview: true } : {}), ...(i.why ? { why: i.why } : {}) }),
-      cli: (i) => [
-        'tune', i.targets.join(','), i.glyph ? `--glyph ${quote(i.glyph)}` : '',
-        ...Object.entries(i.set ?? {}).map(([k, v]) => `--${k} ${quote(typeof v === 'string' ? v : JSON.stringify(v))}`),
-        i.clear?.length ? `--clear ${i.clear.join(',')}` : '', i.preview ? '--preview' : '', i.why ? `-- ${i.why}` : '',
-      ].filter(Boolean).join(' '),
-    },
-    {
       name: 'check',
       effect: 'read-only',
       description: 'Outline checks (direction, compatibility between masters, open paths, handle problems) on the glyph in view or on an open proposal.',
@@ -341,6 +300,67 @@ function specs(registry) {
       run: (s, i) => s.tools.writeSkill(i.action, { text: i.text, name: i.name, why: i.why }),
       // One JSON object, so a skill body that quotes "edit ... -- why" never splits the line.
       cli: (i) => (i.action === 'draft' ? `writeSkill draft${i.name ? ` ${i.name}` : ''}` : `writeSkill ${JSON.stringify(i)}`),
+    },
+    {
+      // After writeSkill, so the earlier definitions keep their cache prefix.
+      name: 'ask',
+      effect: 'read-only',
+      description: 'Ask the designer a question with 2 to 6 choices when the request leaves a real choice open (which corner, which of several ways), instead of guessing. at: the points it is about (addresses such as n/Bold/n19), numbered on the canvas; one per choice to mark each choice. fields: values they can change before answering, such as {"Depth":"0.6stem"}. variants: 2 to 4 open proposals made first with propose: true; the question then shows as a thread on the canvas with the variants side by side, and their answer accepts the chosen one and rejects the rest. After asking, end your turn: the answer comes as their next message.',
+      input_schema: {
+        type: 'object',
+        properties: {
+          question: str('One line.'),
+          choices: strList('2 to 6 short labels. With variants, one per variant, or leave out for A, B, C, D.'),
+          at: strList('Point addresses the question is about.'),
+          fields: { type: 'object', description: 'Editable values, name to value.', additionalProperties: { type: ['string', 'number'] } },
+          variants: strList('2 to 4 open proposal handles, such as $p2.'),
+        },
+        required: ['question'],
+        additionalProperties: false,
+      },
+      run: (s, i) => s.tools.ask(i),
+      cli: (i) => `ask ${JSON.stringify(i)}`,
+    },
+    {
+      name: 'cuts',
+      effect: 'read-only',
+      description: 'Treatment targets of a glyph in one master: the inside corners of its ink outline where an ink trap can go (a junction id such as nx4x7 where overlapping strokes cross, or a node id), and every placed treatment with drawn: false and a reason when it cannot be drawn. The canvas\'s treatment editing mode shows the same targets. at with r picks the target at a point as a click does; two candidates there come back as ambiguous.',
+      input_schema: {
+        type: 'object',
+        properties: {
+          glyph: str('A glyph name; the glyph in view by default.'),
+          master: str('A master name; the current master by default.'),
+          at: { type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' } }, required: ['x', 'y'], additionalProperties: false, description: 'A point in font units to pick at.' },
+          r: { type: 'number', description: 'Pick radius in font units (default 12).' },
+        },
+        additionalProperties: false,
+      },
+      run: (s, i) => s.tools.cuts(i.glyph, { ...(i.master ? { master: i.master } : {}), ...(i.at ? { at: i.at } : {}), ...(i.r ? { r: i.r } : {}) }),
+      cli: (i) => ['cuts', i.glyph ? quote(i.glyph) : '', i.master ? `--master ${quote(i.master)}` : '', i.at ? `--at ${i.at.x},${i.at.y}` : '', i.r ? `--r ${i.r}` : ''].filter(Boolean).join(' '),
+    },
+    {
+      name: 'tune',
+      effect: 'edits',
+      description: 'Change some params of placed treatments (ids from cuts, such as t1, or their target ids) and keep everything else: set merges into the params they override, clear removes overrides so the font default applies again. Every master is checked first; if a placement would not be drawn in a master, nothing changes and the answer names the master and why (give a per-master value such as { Light: 20, Bold: 40 }). The answer shows explicit and inherited params, resolved values per master and which masters change; several placements that disagree show mixed. preview returns an open proposal to accept or reject instead.',
+      input_schema: {
+        type: 'object',
+        properties: {
+          targets: { type: 'array', items: { type: 'string' }, description: 'Treatment ids (t1), target ids (nx4x7) or addresses (T/Light/nx4x7).' },
+          glyph: str('The glyph, when targets are bare ids; the glyph in view by default.'),
+          set: { type: 'object', description: 'Params to override, such as { depth: 40 }.' },
+          clear: { type: 'array', items: { type: 'string' }, description: 'Params to stop overriding.' },
+          preview: { type: 'boolean', description: 'Return a proposal instead of applying.' },
+          why: str('One line for the undo label.'),
+        },
+        required: ['targets'],
+        additionalProperties: false,
+      },
+      run: (s, i) => s.tools.tune(i.targets, { set: i.set ?? {}, clear: i.clear ?? [], ...(i.glyph ? { glyph: i.glyph } : {}), ...(i.preview ? { preview: true } : {}), ...(i.why ? { why: i.why } : {}) }),
+      cli: (i) => [
+        'tune', i.targets.join(','), i.glyph ? `--glyph ${quote(i.glyph)}` : '',
+        ...Object.entries(i.set ?? {}).map(([k, v]) => `--${k} ${quote(typeof v === 'string' ? v : JSON.stringify(v))}`),
+        i.clear?.length ? `--clear ${i.clear.join(',')}` : '', i.preview ? '--preview' : '', i.why ? `-- ${i.why}` : '',
+      ].filter(Boolean).join(' '),
     },
   ];
 }

@@ -11,8 +11,8 @@ import { exportTargets, resolveExportTarget, exportAxes, skipExportGlyphs, selec
 import { glyphOutline } from './outlines.js';
 import { makeHead, makeHhea, makeHmtx, makeMaxp, makeOS2, makeCmap, makeName, makePost, makeGlyfLoca, makeGPOS, otRound } from './tables.js';
 import { writeSfnt, readSfnt } from './sfnt.js';
-import { num } from '../store/plist.js';
-import { defaultMasterOf } from '../store/ufo.js';
+import { num } from '../formats/plist.js';
+import { defaultMasterOf } from '../core/model.js';
 
 let opentype = null;
 async function loadOpentype() {
@@ -263,7 +263,7 @@ export async function compileTarget(font, target, { format, tree = null, srcDir 
     const list = resolved.problems.slice(0, 5).map((p) => `${p.glyph} (${p.problem})`).join(', ');
     throw new Error(`${target.styleName}: ${resolved.problems.length} glyph${resolved.problems.length === 1 ? ' is' : 's are'} not compatible between the masters it interpolates: ${list}${resolved.problems.length > 5 ? ' ...' : ''}`);
   }
-  const notes = new Set(skippedTreatments(target.styleName, resolved.skipped, { omitSkipped }));
+  const notes = new Set([...skippedTreatments(target.styleName, resolved.skipped, { omitSkipped }), ...(resolved.hints ?? [])]);
   const rule = weightRule(axes);
   const info = resolveInfo(font, target, { ...resolved, weightRule: rule });
   if (rule.note && !(target.kind === 'master' && resolved.info.openTypeOS2WeightClass != null)) notes.add(rule.note);

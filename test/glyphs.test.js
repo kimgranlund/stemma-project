@@ -8,7 +8,7 @@ import { glyphNameFor, codePointForName, parseCodePoint, guessCategory } from '.
 import { createSampleFont } from '../src/data/sampleFont.js';
 import { createSession } from '../src/agent/session.js';
 import { runCommand } from '../src/agent/cli.js';
-import { createModelTools } from '../src/agent/modelTools.js';
+import { createModelTools } from '../src/tools/modelTools.js';
 import { createMemoryFS } from '../src/store/fs.js';
 import { saveProject, loadProject } from '../src/store/project.js';
 

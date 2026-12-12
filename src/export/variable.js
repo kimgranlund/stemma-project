@@ -22,7 +22,7 @@ import { resolveInfo, postscriptName, notdefLayer } from './compile.js';
 import { makeHead, makeHhea, makeHmtx, makeMaxp, makeOS2, makeCmap, makeName, makePost, makeGlyfLoca, makeGPOS, otRound } from './tables.js';
 import { makeFvar, makeAvar, makeSTAT, makeGvar, makeHvar, makeMvar, makeVarStore, makeGdefVarStore } from './vartables.js';
 import { writeSfnt } from './sfnt.js';
-import { defaultMasterOf } from '../store/ufo.js';
+import { defaultMasterOf } from '../core/model.js';
 
 /** The axis <map> pairs, [user, design], sorted by user value. */
 function axisMap(axis) {
@@ -142,6 +142,22 @@ export async function compileVariable(font, { tree = null, srcDir = '', omitSkip
   const defIdx = font.masters.indexOf(def);
   const resolved = masterTargets.map((t) => resolveExportTarget(font, t, { tree, srcDir, axes }));
   skippedTreatments('export variable', resolved.flatMap((r) => r.skipped), { omitSkipped }).forEach((n) => notes.add(n));
+  // A contour that collapses between the masters (they start it at different points) exports blank
+  // there. Check the named instances and the midpoint of every pair of masters; a finite sample.
+  const samples = [
+    ...targets.filter((t) => t.kind === 'instance').map((t) => ({ label: t.styleName, location: t.location })),
+    ...font.masters.flatMap((a, i) => font.masters.slice(i + 1).map((b) => ({
+      label: `between ${a.name} and ${b.name}`,
+      location: Object.fromEntries(axes.map((x) => [x.tag, ((a.location?.[x.tag] ?? x.default) + (b.location?.[x.tag] ?? x.default)) / 2])),
+    }))),
+  ];
+  const collapses = [];
+  for (const smp of samples) {
+    const r = resolveExportTarget(font, { kind: 'instance', styleName: smp.label, location: smp.location }, { tree, srcDir, axes });
+    for (const p of r.problems) if (p.collapse) collapses.push(`${p.glyph} ${smp.label} (${p.problem})`);
+    for (const h of r.hints ?? []) notes.add(`${h} (${smp.label})`);
+  }
+  if (collapses.length) throw new Error(`export variable: ${collapses.length} contour${collapses.length === 1 ? '' : 's'} collapse between the masters (sampled ${samples.length} locations: the named instances and the midpoint of each pair of masters): ${collapses.slice(0, 5).join(', ')}${collapses.length > 5 ? ' ...' : ''}`);
   const locations = font.masters.map((m) => m.location ?? {});
   const model = designModel(locations, axes);
   const upm = font.unitsPerEm ?? 1000;

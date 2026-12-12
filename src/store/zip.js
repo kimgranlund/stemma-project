@@ -5,7 +5,7 @@
 // Entries are deflated with CompressionStream('deflate-raw') where it helps,
 // stored otherwise. Timestamps are fixed, so the same tree gives the same bytes.
 
-import { toBytes } from './paths.js';
+import { toBytes } from '../formats/filePaths.js';
 
 const CRC_TABLE = (() => {
   const t = new Uint32Array(256);

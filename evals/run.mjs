@@ -15,7 +15,7 @@ import { createSampleFont } from '../src/data/sampleFont.js';
 import { createSession } from '../src/agent/session.js';
 import { runCommand } from '../src/agent/cli.js';
 import { registry } from '../src/ops/index.js';
-import { createModelTools } from '../src/agent/modelTools.js';
+import { createModelTools } from '../src/tools/modelTools.js';
 import { checkGlyph } from '../src/core/checks.js';
 import { findPoint, findPath, masterById, pathDirection, layerMetrics } from '../src/core/model.js';
 import { measures } from '../src/measure/index.js';
@@ -35,7 +35,7 @@ const modelTools = createModelTools(registry);
 
 /**
  * One call: a CLI line, or a model tool call { tool, input } run through the
- * same dispatcher the chat agent uses (src/agent/modelTools.js). A tool error
+ * same dispatcher the chat agent uses (src/tools/modelTools.js). A tool error
  * fails the call the way a thrown CLI error does.
  */
 async function runCall(session, call) {
@@ -191,6 +191,15 @@ export function assertOne(a, ctx) {
     const n = layer.paths.reduce((k, p) => k + p.points.filter((q) => q.kind === 'node').length, 0);
     if ('atLeast' in a) return n >= a.atLeast ? null : `${a.nodeCount} has ${n} nodes, expected at least ${a.atLeast}`;
     return n === a.equals ? null : `${a.nodeCount} has ${n} nodes, expected ${a.equals}`;
+  }
+  if ('anchor' in a) {
+    // { anchor: 'U/Light/top', x, y, exists }: a named anchor on one layer
+    const [glyph, master, name] = a.anchor.split('/');
+    const anc = (locate(font, `${glyph}/${master}/`).layer.anchors ?? []).filter((x) => x.name === name);
+    if ('exists' in a) return (anc.length > 0) === a.exists ? null : `${a.anchor} ${a.exists ? 'is missing' : 'still exists'}`;
+    if (anc.length !== 1) return `${a.anchor}: ${anc.length} anchors with that name`;
+    for (const k of ['x', 'y']) if (k in a && !close(anc[0][k], a[k], tol)) return `${a.anchor} ${k} is ${anc[0][k]}, expected ${a[k]}`;
+    return null;
   }
   if ('pathCount' in a) {
     const { layer } = locate(font, a.pathCount + '/');
