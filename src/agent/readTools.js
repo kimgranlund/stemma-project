@@ -5,8 +5,8 @@
 
 import { registry } from '../ops/index.js';
 import { parseAddress, masterById, resolveTarget, layerMetrics, componentPaths, componentUses } from '../core/model.js';
-import { checkGlyph } from '../core/checks.js';
 import { proofRunsOf, proofGapAt } from '../core/scenes.js';
+import { checkGlyph, checkZones } from '../core/checks.js';
 import { find as findSync } from '../select/selector.js';
 import { measureLayer, measures } from '../measure/index.js';
 import { anatomyOf } from '../measure/anatomy.js';
@@ -276,6 +276,11 @@ export function readTools(shared) {
       const skipped = (g) => Object.entries(g.layers).flatMap(([mid, layer]) => liveOf(layer, mid).skipped.map((sk) => ({
         glyph: g.name, master: masterName(mid), code: 'treatmentSkipped', message: `${sk.id} at ${sk.target} is not drawn: ${sk.reason}`,
       })));
+      // Nodes that overshoot past an overshoot zone of their master (issue #78). Cheap, so read here.
+      const zones = (g) => Object.entries(g.layers).flatMap(([mid, layer]) => {
+        const m = masterById(s.font, mid);
+        return m?.zones ? checkZones(layer, m).map((w) => ({ glyph: g.name, master: m.name, code: w.code, message: w.message })) : [];
+      });
       const names = p || ref === undefined ? null
         : ref === 'all' ? Object.keys(s.font.glyphs)
           : (Array.isArray(ref) ? ref : String(ref).split(/[\s,]+/)).filter(Boolean);
@@ -289,7 +294,7 @@ export function readTools(shared) {
           warnings: results.flatMap((r) => {
             const g = s.font.glyphs[r.glyph];
             const live = g && Object.values(g.layers).some((l) => l.treatments?.length) ? skipped(g) : [];
-            return [...r.warnings.map((w) => ({ glyph: r.glyph, master: masterName(w.master), code: w.code, message: w.message })), ...live];
+            return [...r.warnings.map((w) => ({ glyph: r.glyph, master: masterName(w.master), code: w.code, message: w.message })), ...(g ? zones(g) : []), ...live];
           }),
           ranIn: s.pool ? 'workers' : 'main thread',
         }));
@@ -297,6 +302,7 @@ export function readTools(shared) {
       const glyphs = p ? Object.values(p.after).filter(Boolean) : [currentGlyph()];
       return glyphs.flatMap((g) => [
         ...checkGlyph(g).map((w) => ({ glyph: g.name, master: masterName(w.master), code: w.code, message: w.message })),
+        ...zones(g),
         ...skipped(g),
       ]);
     },
