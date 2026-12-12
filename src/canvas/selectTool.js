@@ -202,6 +202,7 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
     const anchorIds = new Set((layer().anchors ?? []).map((a) => a.id));
     const anchors = [...sel()].filter((id) => anchorIds.has(id));
     if (anchors.length) {
+      /** @type {{ op: string, args: Record<string, any> }[]} */
       const steps = anchors.map((id) => ({ op: 'moveAnchor', args: { id, dx, dy } }));
       const points = [...sel()].filter((id) => !anchorIds.has(id));
       if (points.length) steps.push({ op: 'nudgeNodes', args: { ids: points, dx, dy } });
