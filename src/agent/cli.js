@@ -17,6 +17,8 @@
 //   apply inkTrap $c1 --depth 0.5stem --shape round      apply inkTrap 'all / all >> corner[concave][sharp]'
 //   apply inkTrap $c1 depth=30 aperture=20 --bake --propose
 //   apply serif 'n,i / all >> ending' --extend 0.75stem --thickness 0.3stem --bracket 0.4stem --sides left
+//   cuts T --master Bold      cuts T --at 210,600     (treatment targets; the same list the canvas picks from)
+//   tune t1 --depth 40 --clear aperture [--preview]     (change some params of placed treatments, every master checked)
 //   anatomy n --tag    (propose the inferred stroke endings as n's tags; only the designer's accept confirms them)
 //   save              projects          open Atlas [--discard]          (the browser's project store)
 //   checkpoint "before serifs" -- why      checkpoints      restore "before serifs"
@@ -211,6 +213,36 @@ export async function runCommand(session, line) {
       return t.describe(rest);
     case 'apply':
       return t.apply(...parseApply(rest));
+    case 'cuts': {
+      // cuts [glyph] [--master Bold] [--at 210,600] [--r 12]
+      const toks = tokenize(rest);
+      const opts = {};
+      let glyph;
+      for (let i = 0; i < toks.length; i++) {
+        if (toks[i] === '--master') opts.master = toks[++i];
+        else if (toks[i] === '--r') opts.r = Number(toks[++i]);
+        else if (toks[i] === '--at') { const [x, y] = toks[++i].split(',').map(Number); opts.at = { x, y }; }
+        else glyph ??= toks[i];
+      }
+      return t.cuts(glyph, opts);
+    }
+    case 'tune': {
+      // tune t1,t2 [--glyph T] --depth 40 [--clear aperture] [--preview] [-- why]
+      const [body, why] = rest.split(/\s+--\s+/);
+      const toks = tokenize(body ?? '');
+      const set = {}, opts = why ? { why } : {};
+      let clear = [], refs = [];
+      for (let i = 0; i < toks.length; i++) {
+        const tok = toks[i];
+        if (tok === '--preview') opts.preview = true;
+        else if (tok === '--glyph') opts.glyph = toks[++i];
+        else if (tok === '--clear') clear = toks[++i].split(',');
+        else if (tok.startsWith('--')) { if (toks[i + 1] === undefined) throw new Error(`tune: ${tok} needs a value`); set[tok.slice(2)] = coerce(toks[++i]); }
+        else if (/^\w+=/.test(tok)) set[tok.slice(0, tok.indexOf('='))] = coerce(tok.slice(tok.indexOf('=') + 1));
+        else refs.push(...tok.split(','));
+      }
+      return t.tune(refs, { ...opts, set, clear });
+    }
     case 'draw': {
       // draw K [--replace] [--propose] [--skeleton '{...}'] [-- why]
       let [body, why] = rest.split(/\s+--\s+/);

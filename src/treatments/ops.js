@@ -90,6 +90,36 @@ export function register(registry) {
   });
 
   registry.define({
+    name: 'setTreatmentParams',
+    namespace: 'treatment',
+    summary: 'Change some params of a live treatment and keep the rest: set merges into the params it already overrides, clear removes overrides so those params follow the font defaults again.',
+    args: {
+      type: 'object',
+      properties: {
+        id: { type: 'string', description: 'The treatment, such as t3' },
+        set: { type: 'object', description: 'Params to override, such as { depth: 40 }; the others are kept' },
+        clear: { type: 'array', items: { type: 'string' }, description: 'Params to stop overriding, such as ["aperture"]' },
+      },
+      required: ['id'],
+      additionalProperties: false,
+    },
+    effects: { structural: false, idempotent: true },
+    masters: 'all',
+    example: { id: 't1', set: { depth: 40 }, clear: ['aperture'] },
+    run(layer, { id, set = {}, clear = [] }, ctx) {
+      const list = layer.treatments ?? [];
+      const t = list.find((x) => x.id === id);
+      if (!t) ctx.fail(`no treatment ${id} on this layer. Treatments: ${list.map((x) => x.id).join(', ') || 'none'}`);
+      const both = clear.filter((k) => k in set);
+      if (both.length) ctx.fail(`${both.join(', ')} is both set and cleared`);
+      const params = { ...(t.params ?? {}), ...set };
+      for (const k of clear) delete params[k];
+      layer.treatments = list.map((x) => (x === t ? { ...t, params } : x));
+      return { id, set: Object.keys(set), cleared: clear.filter((k) => k in (t.params ?? {})) };
+    },
+  });
+
+  registry.define({
     name: 'bakeTreatments',
     namespace: 'treatment',
     summary: 'Turn live treatments into ordinary nodes (all of them, or ids). Baking a junction treatment removes overlap first. Export always bakes.',

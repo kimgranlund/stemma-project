@@ -444,3 +444,77 @@ function pairPos(firsts, pairs) {
   }
   return w.toBytes();
 }
+
+// ---------------------------------------------------------------- GSUB
+
+/** A Coverage table, format 1 (glyph list); gids are sorted here. */
+function coverage(gids) {
+  const sorted = [...gids].sort((a, b) => a - b);
+  const w = new BinWriter(4 + sorted.length * 2);
+  w.u16(1).u16(sorted.length);
+  for (const g of sorted) w.u16(g);
+  return w.toBytes();
+}
+
+/** ChainContextSubst format 3: one backtrack glyph and one input glyph, the input sent to lookup `then`. */
+function chainOne(backtrack, input, then) {
+  const back = coverage(backtrack), inp = coverage(input);
+  const w = new BinWriter();
+  w.u16(3).u16(1).u16(18).u16(1).u16(18 + back.length).u16(0).u16(1).u16(0).u16(then);
+  w.bytes(back).bytes(inp);
+  return w.toBytes();
+}
+
+/** A Lookup table of one type over its subtables (16-bit offsets from the lookup). */
+function lookupOf(type, subtables) {
+  const w = new BinWriter();
+  w.u16(type).u16(0).u16(subtables.length);
+  let off = 6 + subtables.length * 2;
+  for (const t of subtables) { w.u16(off); off += t.length; }
+  for (const t of subtables) w.bytes(t);
+  if (w.length > 0xffff) throw new Error('GSUB: the contextual alternates rule is too large for one lookup (over 64 KB)');
+  return w.toBytes();
+}
+
+/**
+ * GSUB for Stemma's contextual alternates rule (src/core/alternates.js): one `calt` feature,
+ * registered for the DFLT and latn scripts (default language), with
+ *   lookup 0  ChainContextSubst (type 6) format 3: backtrack = the defaults (class mode) or the
+ *             same default (repeat mode, one subtable per pair), input = the default, then lookup 1;
+ *   lookup 1  SingleSubst (type 1) format 2: each default -> its alternate, reached only from lookup 0.
+ * A shaper matches the backtrack against glyphs it has already substituted, so a glyph turned
+ * into its alternate no longer counts as a default for the glyph after it.
+ * rule: { mode: 'class' | 'repeat', pairs: [{ from: gid, to: gid }] }. Null with no pairs.
+ * Spec: OpenType 1.9.1 GSUB chapter, LookupType 1 and 6, read 12 December 2026
+ * (https://learn.microsoft.com/en-us/typography/opentype/spec/gsub).
+ */
+export function makeGSUB(rule) {
+  const pairs = [...(rule?.pairs ?? [])].sort((a, b) => a.from - b.from);
+  if (!pairs.length) return null;
+  const froms = pairs.map((p) => p.from);
+  const contexts = rule.mode === 'repeat' ? froms.map((g) => chainOne([g], [g], 1)) : [chainOne(froms, froms, 1)];
+  const cov = coverage(froms);
+  const single = new BinWriter();
+  single.u16(2).u16(6 + pairs.length * 2).u16(pairs.length);
+  for (const p of pairs) single.u16(p.to);
+  single.bytes(cov);
+  const lookups = [lookupOf(6, contexts), lookupOf(1, [single.toBytes()])];
+
+  const scripts = new BinWriter();
+  scripts.u16(2);
+  scripts.tag('DFLT').u16(14).tag('latn').u16(14 + 12);
+  for (let i = 0; i < 2; i++) scripts.u16(4).u16(0).u16(0).u16(0xffff).u16(1).u16(0); // Script (4 bytes) + LangSys (8)
+  const features = new BinWriter();
+  features.u16(1).tag('calt').u16(8).u16(0).u16(1).u16(0);
+  const list = new BinWriter();
+  list.u16(lookups.length);
+  let off = 2 + lookups.length * 2;
+  for (const l of lookups) { list.u16(off); off += l.length; }
+  for (const l of lookups) list.bytes(l);
+
+  const sl = scripts.toBytes(), fl = features.toBytes(), ll = list.toBytes();
+  const w = new BinWriter();
+  w.u16(1).u16(0).u16(10).u16(10 + sl.length).u16(10 + sl.length + fl.length);
+  w.bytes(sl).bytes(fl).bytes(ll);
+  return w.toBytes();
+}

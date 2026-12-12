@@ -7,10 +7,11 @@
 // Every table but CFF is written by src/export/tables.js. The CFF table is
 // built by opentype.js (src/vendor/opentype), loaded on first use.
 
-import { exportTargets, resolveExportTarget, skipExportGlyphs, selectTargets, fileNameClashes, skippedTreatments } from './sources.js';
+import { exportTargets, resolveExportTarget, skipExportGlyphs, selectTargets, fileNameClashes, skippedTreatments, featuresText } from './sources.js';
 import { designAxes } from '../formats/designspace.js';
 import { glyphOutline } from './outlines.js';
-import { makeHead, makeHhea, makeHmtx, makeMaxp, makeOS2, makeCmap, makeName, makePost, makeGlyfLoca, makeGPOS, otRound } from './tables.js';
+import { makeHead, makeHhea, makeHmtx, makeMaxp, makeOS2, makeCmap, makeName, makePost, makeGlyfLoca, makeGPOS, makeGSUB, otRound } from './tables.js';
+import { caltRule, caltFeatureText, feaDefinesCalt } from '../core/alternates.js';
 import { writeSfnt, readSfnt } from './sfnt.js';
 import { num } from '../formats/plist.js';
 import { defaultMasterOf } from '../core/model.js';
@@ -256,6 +257,22 @@ function kerningPairs(kerning, gidOf) {
   return { pairs, n };
 }
 
+/**
+ * The contextual alternates rule by glyph id in this font, or null with no rule. Throws when the
+ * rule cannot build what the editor shows: a problem in the rule, a glyph of it left out of this
+ * font, or calt code of the font's own in features.fea (only one of the two can define calt).
+ */
+export function caltForExport(font, gidOf, fea) {
+  const rule = caltRule(font);
+  if (!rule) return null;
+  const fail = (why) => { throw new Error(`contextual alternates (calt): ${why}. The rule is:\n${caltFeatureText(rule)}`); };
+  if (rule.problems.length) fail(rule.problems.join('; '));
+  if (feaDefinesCalt(fea)) fail('features.fea defines calt too; delete one of the two (deleteAlternates, or the calt block in features.fea) so the font has one definition');
+  const out = rule.pairs.filter((p) => !gidOf.has(p.default) || !gidOf.has(p.alternate)).flatMap((p) => [p.default, p.alternate].filter((n) => !gidOf.has(n)));
+  if (out.length) fail(`${[...new Set(out)].join(', ')} ${out.length === 1 ? 'is' : 'are'} not in this font (left out of export, or not drawn in the masters it needs)`);
+  return { mode: rule.mode, pairs: rule.pairs.map((p) => ({ from: gidOf.get(p.default), to: gidOf.get(p.alternate) })), count: rule.pairs.length };
+}
+
 /** One font file for one target. */
 export async function compileTarget(font, target, { format, tree = null, srcDir = '', keepOverlaps = false, omitSkipped = false, now = Date.now(), axes = designAxes(font) } = {}) {
   const flavor = format === 'otf' ? 'cff' : 'ttf';
@@ -272,9 +289,11 @@ export async function compileTarget(font, target, { format, tree = null, srcDir 
   const { glyphs, gidOf } = buildGlyphs(font, resolved, flavor, { keepOverlaps, maxErr }, notes);
   const { pairs, n: kernPairs } = kerningPairs(resolved.kerning, gidOf);
   const gpos = makeGPOS(pairs);
+  const calt = caltForExport(font, gidOf, featuresText(font, tree, srcDir));
+  const gsub = makeGSUB(calt);
   const headInfo = { ...info, created: info.created ?? now, modified: now };
   const tables = {
-    'OS/2': makeOS2(info, glyphs, { maxContext: gpos ? 2 : 0 }),
+    'OS/2': makeOS2(info, glyphs, { maxContext: gpos || gsub ? 2 : 0 }),
     cmap: makeCmap(glyphs),
     hhea: makeHhea(info, glyphs),
     hmtx: makeHmtx(glyphs),
@@ -282,6 +301,7 @@ export async function compileTarget(font, target, { format, tree = null, srcDir 
     name: makeName(info.names),
     post: makePost(info, glyphs, flavor === 'ttf'),
     ...(gpos ? { GPOS: gpos } : {}),
+    ...(gsub ? { GSUB: gsub } : {}),
   };
   const bbox = fontBBox(glyphs);
   if (flavor === 'cff') {
@@ -292,7 +312,7 @@ export async function compileTarget(font, target, { format, tree = null, srcDir 
     Object.assign(tables, { glyf, loca, head: makeHead(headInfo, bbox, long) });
   }
   const bytes = writeSfnt(tables, flavor === 'cff' ? 'OTTO' : 'ttf');
-  return { fileName: `${info.psName}.${format}`, bytes, target: { kind: target.kind, id: target.id, styleName: target.styleName }, glyphs: glyphs.length, kernPairs, notes: [...notes] };
+  return { fileName: `${info.psName}.${format}`, bytes, target: { kind: target.kind, id: target.id, styleName: target.styleName }, glyphs: glyphs.length, kernPairs, caltPairs: calt?.count ?? 0, notes: [...notes] };
 }
 
 /**
@@ -319,7 +339,9 @@ export async function compileFonts(font, { format, tree = null, srcDir = '', onl
     throw new Error(`export: ${clashes.map((c) => `${c.targets.join(' and ')} would both be written as ${c.fileName}`).join('; ')}. Give one a different style name or postscriptFontName, or export one with --only <id>.`);
   }
   notes.add(keepOverlaps ? 'Overlapping contours are kept.' : 'Overlapping contours are merged (overlap removal), as fontmake does for static fonts.');
-  notes.add('features.fea is not compiled: kerning is built from kerning.plist and groups.plist; other OpenType features are left out.');
+  notes.add(fonts.some((f) => f.caltPairs)
+    ? 'features.fea is not compiled: kerning is built from kerning.plist and groups.plist, and contextual alternates (calt) from the rule set in Stemma; other OpenType features are left out.'
+    : 'features.fea is not compiled: kerning is built from kerning.plist and groups.plist; other OpenType features are left out.');
   if (format === 'ttf') notes.add('Curves are converted to quadratics within 0.001 em (1 unit at 1000 units per em), and the fonts carry no hinting.');
   const def = defaultMasterOf(font);
   return { fonts, failed, notes: [...notes], defaultMaster: def?.name };

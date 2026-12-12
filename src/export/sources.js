@@ -67,12 +67,26 @@ function masterKerning(m, tree, srcDir) {
   return flattenKerning(read('kerning.plist') ?? {}, read('groups.plist') ?? {});
 }
 
+/** The default master's features.fea as text, or null when there is none (or no tree to read it from). */
+export function featuresText(font, tree, srcDir = '') {
+  const def = defaultMasterOf(font);
+  if (!tree || !def?.ufo?.dir) return null;
+  return toText(tree.get(join(srcDir, def.ufo.dir, 'features.fea'))) ?? null;
+}
+
 /**
  * Glyphs left out of binaries: public.skipExportGlyphs from the designspace
  * <lib>, as fontmake reads it when it builds from a designspace, else from the
- * default master's UFO lib.
+ * default master's UFO lib. Profile glyphs of corner components are always left out.
  */
 export function skipExportGlyphs(font) {
+  // A corner component's profile glyph is a drawing tool, not a letter: it is never exported.
+  const profiles = new Set(Object.values(font.glyphs ?? {}).flatMap((g) => Object.values(g.layers).flatMap((l) => (l.treatments ?? []).filter((t) => t.type === 'cornerComponent').map((t) => t.params?.source))));
+  const names = Object.values(font.glyphs ?? {}).filter((g) => profiles.has(g.id) || profiles.has(g.name)).map((g) => g.name);
+  return new Set([...listedSkips(font), ...names]);
+}
+
+function listedSkips(font) {
   for (const xml of font.designspace?.extra ?? []) {
     if (!/^\s*<lib[\s>]/.test(xml)) continue;
     const dict = firstElement(parseXML(xml), 'dict');
