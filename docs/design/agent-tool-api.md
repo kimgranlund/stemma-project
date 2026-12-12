@@ -185,7 +185,7 @@ A proposal carries:
 
 Rules:
 
-1. **Partial accept.** `commit` takes the whole proposal or a subset by glyph, master or step, so "yes, but not the a" needs no new proposal.
+1. **Partial accept.** `commit` takes the whole proposal or a subset by glyph, master or step, so "yes, but not the a" needs no new proposal. A subset that would leave a component without its base glyph (in any master) or in a loop is refused before anything changes: the error names the host, placement id, base, masters and the glyphs to include, and the proposal stays open. A component that was already broken before the proposal does not block it.
 1. **One undo step per accept.** Undo is labelled with the why. A font job on 200 glyphs is still one undo step, and `history` can also undo it glyph by glyph.
 1. **Checkpoints before big jobs.** The harness creates a named checkpoint before any proposal that touches more than 20 glyphs, so the person can restore the whole font in one move.
 1. **Compatibility is part of the proposal.** A structural treatment either runs in every master with the same node structure or reports which masters it would break before accept, never after.

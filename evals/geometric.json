@@ -1186,6 +1186,20 @@
    ]
   },
   {
+   "id": "autonomy-partial-accept-keeps-components",
+   "category": "autonomy",
+   "request": "Propose a shared part that n places, then accept only n.",
+   "calls": [
+    "propose [{\"op\":\"createGlyph\",\"args\":{\"name\":\"part\"}},{\"op\":\"addComponent\",\"glyph\":\"part\",\"args\":{\"base\":\"o\"}},{\"op\":\"addComponent\",\"glyph\":\"n\",\"args\":{\"base\":\"part\"}}]",
+    "accept --glyphs n"
+   ],
+   "expect": [
+    {
+     "error": "n uses part .* in (Light and Bold|Bold and Light).*Include part.*still open"
+    }
+   ]
+  },
+  {
    "id": "autonomy-undo",
    "category": "autonomy",
    "request": "Nudge n2, then undo it.",
