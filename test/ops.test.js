@@ -198,3 +198,15 @@ test('connectEnds joins two open paths', () => {
   assert.equal(r.layer.paths.length, 2);
   assert.equal(r.layer.paths[1].points.length, 4);
 });
+
+test('convertPathsToComponent puts the paths in a new glyph and one identity placement in their place', async () => {
+  const { createSampleFont } = await import('../src/data/sampleFont.js');
+  const font = createSampleFont();
+  const r = registry.apply(font, { op: 'convertPathsToComponent', args: { glyph: 'o', paths: [font.glyphs.o.layers['m-light'].paths[1].id], name: '_counter.o' } });
+  for (const m of font.masters) {
+    assert.equal(r.font.glyphs.o.layers[m.id].paths.length, font.glyphs.o.layers[m.id].paths.length - 1);
+    assert.deepEqual(r.font.glyphs.o.layers[m.id].components.map((c) => c.base), ['_counter.o']);
+    assert.equal(r.font.glyphs['_counter.o'].layers[m.id].paths.length, 1);
+  }
+  assert.equal(font.glyphs['_counter.o'], undefined, 'the input font is not changed');
+});

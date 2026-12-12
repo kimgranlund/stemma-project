@@ -47,7 +47,7 @@
 import { registry } from '../ops/index.js';
 import { vocab } from '../vocab/index.js';
 import { COMMANDS } from '../tools/commands.js';
-import { SCENES } from '../core/scenes.js';
+import { SCENES, sceneById } from '../core/scenes.js';
 import { namesForText, defaultProofText } from '../core/text.js';
 import { proofTrace } from '../core/alternates.js';
 
@@ -417,6 +417,7 @@ export async function runCommand(session, line) {
       // scene                     the scene the canvas shows
       // scene letter|line|masters|proof|grid|table [text]
       //   line TEXT sets the text line; proof TEXT sets the proof's text ("/name" spells a glyph by name).
+      //   line [TEXT] --at N edits occurrence N of the line, counted from 0 (the second V of AVAV is 3).
       // scene split proof|grid|table   scene split off   scene focus main|split
       // scene features calt on|off      (what the Proof simulates; the font is not changed)
       // scene trace [TEXT]              the calt trace of TEXT (default the proof's text) in the master in view
@@ -444,19 +445,36 @@ export async function runCommand(session, line) {
         const st = session.state;
         return { scene: st.scene, split: st.split, focus: st.focus };
       }
-      const body = sp2 < 0 ? '' : rest.slice(sp2 + 1).trim().replace(/^(["'])(.*)\1$/s, '$2');
+      let tail = sp2 < 0 ? '' : rest.slice(sp2 + 1).trim();
+      // --at N comes after the text, outside its quotes: "vo --at o" is a text.
+      const close = /^["']/.test(tail) ? tail.indexOf(tail[0], 1) : -1;
+      const atMatch = /(?:^|\s)--at(?:\s+(\S+))?\s*$/.exec(tail.slice(close + 1));
+      let at = null;
+      if (atMatch) {
+        if (!/^\d+$/.test(atMatch[1] ?? '')) throw new Error('scene line --at takes an occurrence counted from 0, as in: scene line "AVAV" --at 3');
+        at = Number(atMatch[1]);
+        tail = tail.slice(0, close + 1 + atMatch.index).trim();
+        if (sceneById(name)?.id !== 'line') throw new Error('scene: --at picks an occurrence in the line, as in: scene line "AVAV" --at 3');
+      }
+      const body = tail.replace(/^(["'])(.*)\1$/s, '$2');
+      // Refuse an occurrence the new line does not have before anything changes.
+      if (at !== null && body) {
+        const count = namesForText(session.font, body).length;
+        if (count && at >= count) throw new Error(`No occurrence ${at}: "${body}" spells ${count} glyphs, counted from 0.`);
+      }
       if (name) {
         const id = session.canvas.setScene(name);
         if (body && id === 'line') {
           const names = namesForText(session.font, body);
           if (!names.length) throw new Error(`scene line: no glyph in this font spells "${body}"`);
-          session.canvas.setLine(names);
+          session.canvas.setLine(names, { text: body });
           if (!names.includes(session.state.glyph)) session.canvas.setGlyph(names[0]);
         } else if (body && id === 'proof') session.canvas.setProofText(body);
         else if (body) throw new Error(`scene ${id} takes no text; only line and proof do`);
+        if (id === 'line' && at !== null) session.canvas.setOccurrence(at);
       }
       const st = session.state;
-      return { scene: st.scene, scenes: SCENES.map((x) => x.id), split: st.split, focus: st.focus, glyph: st.glyph, inView: session.glyphsInView(), ...(st.scene === 'proof' || st.split === 'proof' ? { proofText: st.proofText } : {}) };
+      return { scene: st.scene, scenes: SCENES.map((x) => x.id), split: st.split, focus: st.focus, glyph: st.glyph, inView: session.glyphsInView(), ...(st.scene === 'line' ? { occurrence: session.occurrence() } : {}), ...(st.scene === 'proof' || st.split === 'proof' ? { proofText: st.proofText } : {}) };
     }
     default: {
       const k = session.skills?.get(cmd);

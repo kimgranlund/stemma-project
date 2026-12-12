@@ -55,6 +55,38 @@ export function namesForText(font, text) {
   return textToGlyphs(font, text).filter((r) => r.glyph).map((r) => r.glyph);
 }
 
+/**
+ * Which occurrence of a glyph a text line's index points at (issue #63): the glyph, which of
+ * its occurrences it is (nth of `of`, counting from 1), and its left and right neighbours.
+ * With the line's text, neighbours come from the text's runs, so a space, a line break or a
+ * character the font lacks is a boundary (null), never a pair, and span is the literal input
+ * range (a /name or a supplementary code point keeps its whole span). Without it, neighbours
+ * are the adjacent names. Index counts from 0, as the canvas does. Null for an index past the end.
+ * @param {any} font
+ * @param {string[]} names    the glyphs in view, in order
+ * @param {string | null} text  the text that spelled them, when it did
+ * @param {number} index
+ * When the text does not spell the glyph at that index (the glyph in view shown after the
+ * line), neighbours are null and appended is true.
+ * @returns {{ index: number, glyph: string, nth: number, of: number, left: string | null, right: string | null, span: number[] | null, appended?: boolean } | null}
+ */
+export function lineOccurrence(font, names, text, index) {
+  const glyph = names[index];
+  if (glyph === undefined) return null;
+  const nth = names.slice(0, index + 1).filter((n) => n === glyph).length;
+  const of = names.filter((n) => n === glyph).length;
+  if (text) {
+    const runs = textToGlyphs(font, text, cmapOf(font), { spans: true });
+    const at = runs.map((r, i) => (r.glyph ? i : -1)).filter((i) => i >= 0)[index];
+    if (at !== undefined && runs[at].glyph === glyph) {
+      return { index, glyph, nth, of, left: runs[at - 1]?.glyph ?? null, right: runs[at + 1]?.glyph ?? null, span: runs[at].span };
+    }
+    // The text does not spell this glyph here (the glyph in view, shown after the line): no pair.
+    return { index, glyph, nth, of, left: null, right: null, span: null, appended: true };
+  }
+  return { index, glyph, nth, of, left: names[index - 1] ?? null, right: names[index + 1] ?? null, span: null };
+}
+
 /** A text that spells these glyph names: characters where they have one, /name otherwise. */
 export function textForNames(font, names) {
   let out = '';

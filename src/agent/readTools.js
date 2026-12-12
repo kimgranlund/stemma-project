@@ -27,7 +27,7 @@ import { EXAMPLES, SERIF_TARGETS, round } from './toolOutput.js';
 
 /** shared: the session's state and helpers, built by createSession in session.js. */
 export function readTools(shared) {
-  const { s, whileCurrent, emit, highlightSet, currentGlyph, glyphsInView, referents, parseQueued, masterName, resolveIds, designspaceContext, liveOf, inkOf, inferredEndings, proofGapNow } = shared;
+  const { s, whileCurrent, emit, highlightSet, currentGlyph, glyphsInView, occurrenceInView, referents, parseQueued, masterName, resolveIds, designspaceContext, liveOf, inkOf, inferredEndings, proofGapNow } = shared;
 
   /** The model's tool definitions, for describe(<tool>). */
   function modelToolDocs() {
@@ -67,6 +67,8 @@ export function readTools(shared) {
         ...designspaceContext(),
         inView: glyphsInView(),
         ...(gap ? { proofGap: { pair: gap.pair, index: gap.index, kerningShown: s.proofKerning, explain: `kerning ${gap.pair.join(' ')}` } } : {}),
+        // Which occurrence in the line the canvas edits, and its neighbours: the same one the person sees.
+        occurrence: occurrenceInView(),
         selection: [...s.selection],
         ...(s.selection.size && !s.selectionInChat ? { selectionLeftOutOfChat: true } : {}),
         referents: referents(),
@@ -378,8 +380,10 @@ export function readTools(shared) {
       const axes = designAxes(s.font);
       if (!axes.length) throw new Error('The font has no axes: it has one master, so there is nothing to interpolate.');
       const { instances } = readInstances(s.font, axes);
-      const named = at === undefined || at === null || at === '' ? [...s.font.masters.map((m) => m.name), ...instances.map((i) => i.styleName)]
-        : at === 'instances' ? instances.map((i) => i.styleName)
+      // Every master and instance is looked up by its id, never its name (two may share one).
+      const instanceIds = instances.map((i) => i.instanceId ?? i.id);
+      const named = at === undefined || at === null || at === '' ? [...s.font.masters.map((m) => m.id), ...instanceIds]
+        : at === 'instances' ? instanceIds
         : Array.isArray(at) ? at : [at];
       if (!named.length) throw new Error('The designspace names no instances. Give axis values instead, such as wght=550.');
       const places = named.map((x) => resolveLocation(s.font, x, { axes, instances, design }));

@@ -46,7 +46,7 @@ export function register(registry) {
     name: 'setFamilyName',
     namespace: 'font',
     scope: 'font',
-    summary: 'Rename the family: the family name every master, instance and exported font uses unless an instance names its own. No outline moves.',
+    summary: 'Rename the family, used by every master, instance and exported font. No outline moves.',
     args: { type: 'object', properties: { familyName: { type: 'string', minLength: 1 } }, required: ['familyName'], additionalProperties: false },
     effects: { idempotent: true },
     masters: 'all',
@@ -63,7 +63,7 @@ export function register(registry) {
     name: 'setDerivedStyle',
     namespace: 'font',
     scope: 'font',
-    summary: 'Set or clear (recipe null) the derived italic of a master or instance, by its id: the slant, style name, overlap policy and glyph swaps an export builds beside the upright. The derive command checks swaps against the glyphs first. No outline moves.',
+    summary: 'Set or clear (recipe null) the derived italic of a master or instance: slant, style name, overlap and swaps. No outline moves.',
     args: {
       type: 'object',
       properties: { target: { type: 'string', description: 'The upright master or instance, by id or style name' }, recipe },
@@ -91,7 +91,7 @@ export function register(registry) {
     name: 'restoreProject',
     namespace: 'font',
     scope: 'font',
-    summary: 'Put the masters (with their metrics, zones, locations, kerning and groups), the family name, the default master, the axes and instances, and the derived italics back as given. The restore command reads a checkpoint and makes this step before restoreGlyphs; a master given that the font lacks gets empty layers, and a master the font has that is not given loses its layers.',
+    summary: 'Put the masters (metrics, zones, locations, kerning), family name, default master, axes, instances and derived italics back as a checkpoint holds them. The restore command makes this step before restoreGlyphs.',
     args: {
       type: 'object',
       properties: {

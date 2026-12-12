@@ -9,7 +9,7 @@ The L0 operations: the only code that changes geometry. Each file registers one 
 | `alternates.js` | alternates namespace: setAlternates, deleteAlternates. |
 | `anatomy.js` | anatomy namespace: tagEndings, a font operation on one glyph's anatomy tags. |
 | `anchor.js` | anchor namespace: addAnchor, moveAnchor, setAnchor, renameAnchor, deleteAnchor, addMissingAnchors. |
-| `component.js` | component namespace: addComponent, moveComponent, setComponentTransform, deleteComponent, decomposeComponents. |
+| `component.js` | component namespace: addComponent, moveComponent, setComponentTransform, setComponentBinding, deleteComponent, decomposeComponents, convertPathsToComponent. |
 | `designspace.js` | designspace namespace: addAxis, setAxis, deleteAxis, addInstance, setInstance, deleteInstance. |
 | `font.js` | font namespace: setFamilyName, setDerivedStyle, restoreProject. |
 | `glyph.js` | glyph namespace: createGlyph, deleteGlyph, renameGlyph, setUnicodes, restoreGlyphs. |
