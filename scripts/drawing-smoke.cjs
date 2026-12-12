@@ -73,6 +73,16 @@ const check = (cond, msg) => (cond ? ok(msg) : fail(msg));
   check(cont && cont.n === 3 && !cont.closed, 'clicking an open end continues that path');
   if (shots) await page.screenshot({ path: path.join(shots, 'pen-drawn.png') });
 
+  // ---- Space-drag pans with the Pen in hand and places no node
+  const panPaths = await counts('n');
+  const tx0 = await page.evaluate(() => window.stemma.view.tx);
+  const a = await screen(700, 300);
+  await page.keyboard.down(' ');
+  await page.mouse.move(a.x, a.y); await page.mouse.down(); await page.mouse.move(a.x + 40, a.y + 10); await page.mouse.up();
+  await page.keyboard.up(' ');
+  await page.keyboard.press('Enter');
+  check(await page.evaluate(() => window.stemma.view.tx) !== tx0 && JSON.stringify(await counts('n')) === JSON.stringify(panPaths) && !(await page.evaluate(() => document.querySelector('#selection .pen-draft'))), 'Space-drag pans with the Pen and starts no draft');
+
   // ---- Measure: a slice at the pointer
   await page.keyboard.press('l');
   const m = await screen(250, 250);
@@ -118,6 +128,17 @@ const check = (cond, msg) => (cond ? ok(msg) : fail(msg));
   await page.evaluate(() => { const i = document.querySelector('#tension-control input'); i.value = '0.8'; i.dispatchEvent(new Event('input')); i.dispatchEvent(new Event('change')); });
   check(await undoDepth() === d1 + 1, 'releasing the slider commits one undo step');
   if (shots) await page.screenshot({ path: path.join(shots, 'tension.png') });
+
+  // A real drag released on its starting value leaves no preview, and the canvas keys work again.
+  const box = await page.locator('#tension-control input').boundingBox();
+  const d2 = await undoDepth();
+  const cy = box.y + box.height / 2, cx = box.x + box.width / 2;
+  await page.mouse.move(cx, cy); await page.mouse.down(); await page.mouse.move(cx + 30, cy); await page.mouse.move(cx, cy); await page.mouse.up();
+  check(await page.evaluate(() => !window.stemma.session.state.preview), 'a drag released on its start value leaves no preview');
+  await page.keyboard.press('p');
+  check(await page.evaluate(() => document.querySelector('#tool-palette [data-tool="pen"]').getAttribute('aria-pressed') === 'true'), 'canvas keys work after using the slider');
+  await page.keyboard.press('v');
+  void d2;
 
   check(!errors.length, `no page errors${errors.length ? `: ${errors.join(' | ')}` : ''}`);
   await browser.close();

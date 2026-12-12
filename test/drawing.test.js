@@ -234,15 +234,55 @@ test('splitCorner keeps the closed silhouette; an edge then moves alone; joinCor
 });
 
 test('splitCorner refuses convex, covered convex, parallel and too-long cuts; joinCorner refuses a plain edge', () => {
-  assert.throws(() => apply(ell(), 'splitCorner', { id: 'n3', distance: 20 }), /convex/);
+  assert.throws(() => apply(ell(), 'splitCorner', { id: 'n3', distance: 20 }), /inside \(concave\)/);
   const covered = makeLayer('S', 'm1', 300, [rect(0, 0, 100, 100), rect(50, 50, 150, 150)]);
-  assert.throws(() => apply(covered, 'splitCorner', { id: 'n4', distance: 20 }), /convex/);
+  assert.throws(() => apply(covered, 'splitCorner', { id: 'n4', distance: 20 }), /inside \(concave\)/);
   const straight = makeLayer('S', 'm1', 300, [{ closed: true, points: [[0, 0], [100, 0], [200, 0], [200, 100], [0, 100]] }]);
   assert.throws(() => apply(straight, 'splitCorner', { id: 'n3', distance: 20 }), /parallel/);
   assert.throws(() => apply(ell(), 'splitCorner', { id: 'n5', distance: 250 }), /as long as an edge/);
   assert.throws(() => apply(ell(), 'splitCorner', { id: 'n5', distance: 150 }), /would cross/);
   const trapezoid = makeLayer('T', 'm1', 300, [{ closed: true, points: [[0, 0], [300, 0], [250, 200], [50, 200]] }]);
   assert.throws(() => apply(trapezoid, 'joinCorner', { ids: ['n4', 'n5'] }), /not a crossover/);
+});
+
+test('splitCorner works on a counter: the corners of a clockwise hole are inside corners of the ink', () => {
+  const box = makeLayer('O', 'm1', 400, [rect(0, 0, 400, 400), { closed: true, points: [[100, 100], [100, 300], [300, 300], [300, 100]] }]);
+  const hole = box.paths[1].points.at(0).id;
+  const r = apply(box, 'splitCorner', { id: hole, distance: 20 });
+  for (const y of [50, 99, 101, 150, 299, 301]) assert.deepEqual(inkRuns(r.layer, { y }), inkRuns(box, { y }), `y ${y}`);
+});
+
+test('pen: a dragged first node closed by a different drag becomes a corner, by its own drag stays smooth', () => {
+  const draw = (closeAt) => {
+    const d = startDraft({ glyph: 'n', master: 'm1', at: { x: 0, y: 0 } });
+    dragNode(d, { x: 50, y: 0 });
+    addNode(d, { x: 100, y: 100 }); addNode(d, { x: 0, y: 100 });
+    d.closing = true;
+    dragNode(d, closeAt);
+    return toStep(d, { closed: true }).args.points[0][2];
+  };
+  assert.equal(draw({ x: 30, y: 30 }), 'corner');
+  assert.equal(draw({ x: 0, y: 0.5 }) , 'corner');
+  // The closing drag pulls the incoming handle along the first node's own line: smooth.
+  assert.equal(draw({ x: 40, y: 0 }), 'smooth');
+});
+
+test('pen: resuming an end and clicking the other end closes it with a line', () => {
+  const base = makeLayer('n', 'm1', 300, [{ closed: false, points: [[0, 0], [100, 0], [100, 100]] }]);
+  const end = base.paths[0].points.at(-1), start = base.paths[0].points.at(0);
+  const d = startDraft({ glyph: 'n', master: 'm1', at: end, resume: { id: end.id, x: end.x, y: end.y, other: start } });
+  d.closing = true;
+  const step = toStep(d, { closed: true });
+  assert.equal(apply(base, step.op, step.args).layer.paths[0].closed, true);
+});
+
+test('paste survives a master rename between copy and paste', () => {
+  const s = createSession({ font: createSampleFont(), glyph: 'n' });
+  const r = runsAsSteps(s.font, s.glyph, new Set(s.layer.paths[0].points.map((q) => q.id)));
+  const m = s.font.masters[0];
+  s.tools.edit([{ op: 'setMaster', args: { master: m.name, name: 'Thin' } }], { why: 'rename' });
+  assert.equal(s.font.masters[0].name, 'Thin');
+  assert.doesNotThrow(() => s.canvas.commitSteps(r.steps, 'Paste'));
 });
 
 test('splitCorner that fails in one master changes no master', () => {

@@ -208,7 +208,8 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
     if (e.key === ' ') { spaceDown = true; e.preventDefault(); return; }
     if (cmdKey(e) && e.key.toLowerCase() === 'z') { e.preventDefault(); session.tools.history(e.shiftKey ? 'redo' : 'undo'); return; }
     if (!isActive()) return;
-    if (cmdKey(e) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'c') { if (sel().size) { e.preventDefault(); copy(); } return; }
+    // Text selected on the page (the chat, the log) copies as text, not as outline.
+    if (cmdKey(e) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'c') { if (sel().size && !String(window.getSelection?.() ?? '')) { e.preventDefault(); copy(); } return; }
     if (cmdKey(e) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'v') { if (clipboard) { e.preventDefault(); paste(); } return; }
     if (cmdKey(e) && e.shiftKey && e.key.toLowerCase() === 'o') { e.preventDefault(); unionSelected(); return; }
     if (session.state.cutMode && (e.key === 'Escape' || e.key.toLowerCase() === 'j') && !cmdKey(e)) { session.canvas.setCutMode(false); requestRender(); return; }
@@ -311,7 +312,7 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
   window.addEventListener('keydown', onKeyDown);
   window.addEventListener('keyup', onKeyUp);
 
-  return { ui, get dragging() { return !!drag; } };
+  return { ui, get dragging() { return !!drag; }, /** Space held or a pan under way: other tools leave the pointer alone. */ get panning() { return spaceDown || drag?.kind === 'pan'; } };
 }
 
 function toggle(set, ids) {

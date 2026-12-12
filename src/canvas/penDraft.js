@@ -64,6 +64,14 @@ function segmentRows(a, aOut, b, bIn) {
 
 const typeOf = (n) => (n.smooth ? 'smooth' : 'corner');
 
+/** Whether handles a and b leave node n in opposite directions (collinear through n). */
+function opposite(n, a, b) {
+  const u = { x: a.x - n.x, y: a.y - n.y }, v = { x: b.x - n.x, y: b.y - n.y };
+  const lu = Math.hypot(u.x, u.y), lv = Math.hypot(v.x, v.y);
+  if (!lu || !lv) return false;
+  return Math.abs(u.x * v.y - u.y * v.x) / (lu * lv) < 1e-3 && u.x * v.x + u.y * v.y < 0;
+}
+
 /**
  * The draft as one step. A draft whose first node is dragged has an incoming
  * handle too; it only counts when the path closes (the closing curve).
@@ -81,16 +89,19 @@ export function toStep(d, { closed = false } = {}) {
   if (d.resume) {
     const last = N[N.length - 1];
     if (closed) rows.push(...segmentRows(last, last.out, d.resume.other, d.closeIn));
-    if (!rows.length) return { error: 'nothing drawn yet: click to place a node' };
+    if (!rows.length && !closed) return { error: 'nothing drawn yet: click to place a node' };
     const args = { id: d.resume.id, points: rows };
     if (closed) args.closed = true;
     return { op: 'addPathPoints', args };
   }
   const first = N[0];
-  const all = [[first.x, first.y, closed ? typeOf(first) : 'corner'], ...rows];
+  // A dragged first node stays smooth on closing only when the closing curve arrives along its own handle.
+  const firstIn = d.closeIn ?? (first.smooth ? first.in : null);
+  const smoothFirst = first.smooth && (!d.closeIn || opposite(first, first.out, d.closeIn));
+  const all = [[first.x, first.y, closed && smoothFirst ? 'smooth' : 'corner'], ...rows];
   if (closed) {
     const last = N[N.length - 1];
-    all.push(...segmentRows(last, last.out, first, d.closeIn ?? (first.smooth ? first.in : null)));
+    all.push(...segmentRows(last, last.out, first, firstIn));
     const curved = all.some((r) => r[2] === 'o');
     if (N.length < 3 && !curved) return { error: 'a closed path needs three nodes, or a curve: place another node first' };
   } else {

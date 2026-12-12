@@ -331,7 +331,8 @@ export function register(registry) {
       checkPointRun(pts, closed, ctx);
       const nodes = P.filter((q) => q.kind === 'node').length + pts.filter((q) => q[2] !== 'o').length;
       if (!closed && !pts.length) ctx.fail('no points to add');
-      if (closed && nodes < 3) ctx.fail(`a closed path needs at least three nodes; ${path.id} would have ${nodes}`);
+      const curved = pts.some((q) => q[2] === 'o') || P.some((q) => q.kind === 'handle');
+      if (closed && (nodes < 2 || (nodes < 3 && !curved))) ctx.fail(`a closed path needs three nodes, or two with a curve; ${path.id} would have ${nodes}`);
       const added = pts.map(([x, y, t = 'corner']) => (t === 'o'
         ? { id: newId(layer, 'h'), x, y, kind: 'handle' }
         : { id: newId(layer, 'n'), x, y, kind: 'node', nodeType: t }));
@@ -368,11 +369,11 @@ export function register(registry) {
       const uIn = norm(sub(point, prev)), uOut = norm(sub(next, point));
       const turn = cross(uIn, uOut);
       if (Math.abs(turn) < 1e-3) ctx.fail(`the edges at ${id} are parallel; there is no corner to separate`);
-      // Concave by the path's own turn: a right turn on a counterclockwise contour, a left turn on a clockwise one.
-      const dir = pathDirection(path);
-      if (dir === 'undefined' || (dir === 'counterclockwise') === (turn > 0)) ctx.fail(`${id} is a convex corner of ${path.id}; splitCorner separates concave joins (inside corners) only`);
       if (distance >= dist(prev, point) || distance >= dist(point, next)) ctx.fail(`distance ${distance} is as long as an edge at ${id} (${Math.round(dist(prev, point))} and ${Math.round(dist(point, next))} units); give a shorter distance`);
       const a = add(point, scale(uIn, distance)), b = sub(point, scale(uOut, distance));
+      // Inside corner: the small triangle the edges run on into is ink. Winding decides, so outers, counters and misdirected paths all read right.
+      const centroid = scale(add(add(point, a), b), 1 / 3);
+      if (windingNumber(layer.paths.filter((q) => q.closed).flatMap(pathCubics), centroid) === 0) ctx.fail(`${id} is not an inside (concave) corner of the ink; splitCorner only cuts inside the ink`);
       // The crossover's three new edges (corner to a, a to b, b to corner) must cross no other edge.
       const chords = [];
       for (const q of layer.paths) for (const seg of segmentsOf(q)) {
@@ -389,12 +390,12 @@ export function register(registry) {
       }
       // The fill must not change: the little triangle stays inked after the split.
       const before = layer.paths.filter((q) => q.closed).flatMap(pathCubics);
-      const c = scale(add(add(point, a), b), 1 / 3);
+      const c = centroid;
       point.x = a.x; point.y = a.y; point.nodeType = 'corner';
       const twin = { id: newId(layer, 'n'), x: b.x, y: b.y, kind: 'node', nodeType: 'corner' };
       P.splice(index + 1, 0, twin);
       const after = layer.paths.filter((q) => q.closed).flatMap(pathCubics);
-      if (windingNumber(before, c) === 0 || windingNumber(after, c) === 0) ctx.fail(`splitting ${id} would open a hole in the ink; it is not an inside corner of the filled shape`);
+      if (windingNumber(before, c) === 0 || windingNumber(after, c) === 0) ctx.fail(`${id} is not an inside (concave) corner of the ink; splitCorner only cuts inside the ink`);
       return { created: [twin.id], crossover: [id, twin.id] };
     },
   });

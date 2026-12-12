@@ -6,6 +6,7 @@
 // addPathPoints step through session.canvas.commitSteps: one undo step per
 // finished path. A change of glyph or master while drawing drops the draft.
 
+import { findPoint } from '../core/model.js';
 import { startDraft, addNode, dragNode, closeTarget, lastNode, toStep, previewRows } from './penDraft.js';
 
 /** Open-path end nodes, for resuming: [{ id, x, y, other }]. */
@@ -36,7 +37,8 @@ export function createPenTool({ session, view, input, requestRender, onStatus, i
     return names.length > 1 ? `adds to ${names.join(' and ')}` : `adds to ${names[0] ?? 'this master'}`;
   };
   const hint = () => `Pen: click a corner, drag a curve, click the first node to close, Enter ends open, Escape cancels; ${masters()}`;
-  const stale = () => draft && (draft.glyph !== s().glyph || draft.master !== s().master);
+  // Another glyph or master, or (after an undo) the end being continued is gone.
+  const stale = () => draft && (draft.glyph !== s().glyph || draft.master !== s().master || (draft.resume && !findPoint(session.layer, draft.resume.id)));
 
   function cancel(why) {
     if (!draft) return;
@@ -55,6 +57,8 @@ export function createPenTool({ session, view, input, requestRender, onStatus, i
       const r = session.canvas.commitSteps([step], d.resume ? 'Continue path' : 'Draw path');
       onStatus?.({ warnings: r.warnings, error: r.warnings?.length ? undefined : `${d.resume ? 'Continued' : 'Drew'} a${closed ? ' closed' : 'n open'} path` });
     } catch (err) {
+      // Keep the draft: the person can fix it (another click, Escape) instead of losing it.
+      draft = d; draft.closing = false; draft.closeIn = null;
       onStatus?.({ error: err.message });
     }
     requestRender();
@@ -62,7 +66,7 @@ export function createPenTool({ session, view, input, requestRender, onStatus, i
 
   function onPointerDown(e) {
     if (!isActive() || e.button !== 0) return;
-    if (stale()) cancel('The glyph or master changed: the draft was dropped');
+    if (stale()) cancel('The glyph, the master or the path being continued changed: the draft was dropped');
     const p = view.eventToModel(e, input);
     const r = view.units(6);
     if (!draft) {
@@ -106,6 +110,7 @@ export function createPenTool({ session, view, input, requestRender, onStatus, i
 
   function onKeyDown(e) {
     if (!isActive() || (e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName))) return;
+    if (stale()) cancel('The glyph, the master or the path being continued changed: the draft was dropped');
     if (!draft) return;
     // The Pen answers first: Enter and Escape mean something else to the Select tool.
     if (e.key === 'Escape') { e.stopImmediatePropagation(); e.preventDefault(); cancel('Pen: draft cancelled'); }

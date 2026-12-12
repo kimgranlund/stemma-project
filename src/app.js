@@ -77,14 +77,16 @@ const tool = createSelectTool({
   onEmptyClick: (p) => switchInScene(p),
   isActive: () => activeTool === 'select',
 });
-const pen = createPenTool({ session, view, input: stage.input, requestRender, onStatus, isActive: () => activeTool === 'pen' });
-const measure = createMeasureTool({ session, view, input: stage.input, requestRender, onStatus, isActive: () => activeTool === 'measure' });
+const pen = createPenTool({ session, view, input: stage.input, requestRender, onStatus, isActive: () => activeTool === 'pen' && !tool.panning });
+const measure = createMeasureTool({ session, view, input: stage.input, requestRender, onStatus, isActive: () => activeTool === 'measure' && !tool.panning });
 const tension = mountTensionControl({ session, root: $('tension-control'), onStatus });
 
 function setTool(id) {
   if (id === activeTool) return;
   if (activeTool === 'pen') pen.cancel();
   if (activeTool === 'measure') measure.reset();
+  // Treatment editing mode belongs to the Select tool's clicks.
+  if (id !== 'select' && session.state.cutMode) session.canvas.setCutMode(false);
   activeTool = id;
   $('canvas-wrap').dataset.tool = id;
   for (const b of $('tool-palette').querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.tool === id));

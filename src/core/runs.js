@@ -65,7 +65,7 @@ function extractRuns(layer, selection) {
 
 /**
  * The selection as addPath steps that paste it into any glyph of the same font:
- * the same runs read in every master, x and y given per master, so the paste
+ * the same runs read in every master, x and y given per master (by master id, so a rename between copy and paste is harmless), so the paste
  * keeps the masters compatible. dx and dy move the paste (font units).
  */
 export function runsAsSteps(font, glyph, selection, { dx = 0, dy = 0 } = {}) {
@@ -88,7 +88,7 @@ export function runsAsSteps(font, glyph, selection, { dx = 0, dy = 0 } = {}) {
       closed: run.closed,
       points: run.points.map((p, j) => {
         const xs = {}, ys = {};
-        for (const { m, runs } of per) { xs[m.name] = runs[i].points[j][0] + dx; ys[m.name] = runs[i].points[j][1] + dy; }
+        for (const { m, runs } of per) { xs[m.id] = runs[i].points[j][0] + dx; ys[m.id] = runs[i].points[j][1] + dy; }
         const one = (v) => { const vals = Object.values(v); return vals.every((x) => x === vals[0]) ? vals[0] : v; };
         return [one(xs), one(ys), p[2]];
       }),
