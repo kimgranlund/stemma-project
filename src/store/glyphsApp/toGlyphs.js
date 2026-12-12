@@ -7,6 +7,9 @@
 //   kerning.plist -> kerningLTR per master; public.kern1. -> @MMK_L_, public.kern2. -> @MMK_R_
 //   features.fea -> one feature prefix, written as it is
 //   default master -> the Variable Font Origin custom parameter (its id)
+//   axis maps    -> the Axis Mappings custom parameter (user -> design per axis tag), when any axis has one or there are instances
+//   instances    -> instances with axesValues (design), isBold / isItalic / linkStyle from the style map
+//                   names, and familyNames / postscriptFontName properties when they differ from the font's
 // What does not go: Stemma's own lib data (glyph ids, anatomy, node types,
 // the treatment stack), background layers, guidelines, images, and UFO lib
 // and fontinfo keys with no Glyphs field. The summary lists them.
@@ -18,6 +21,8 @@ import { toText, join } from '../../formats/filePaths.js';
 import { defaultMasterOf } from '../../core/model.js';
 import { liveLayer, treatmentEnv } from '../../treatments/index.js';
 import { skippedTreatments } from '../../export/sources.js';
+import { readInstances, designAxes } from '../../formats/designspace.js';
+import { axisMap } from '../../core/designspace.js';
 
 const r5 = (v) => Math.round(v * 1e5) / 1e5;
 
@@ -115,6 +120,8 @@ export function fontToGlyphs(font, tree, sourcesDir, { now = Date.now(), omitSki
   single('designerURL', info.openTypeNameDesignerURL);
   single('manufacturerURL', info.openTypeNameManufacturerURL);
 
+  const { customParameters, instances } = axesAndInstances(font, axes, def, notes);
+
   const d = new Date(now);
   const date = `${d.toISOString().slice(0, 10)} ${d.toISOString().slice(11, 19)} +0000`;
   const doc = {
@@ -122,13 +129,13 @@ export function fontToGlyphs(font, tree, sourcesDir, { now = Date.now(), omitSki
     '.formatVersion': 3,
     axes: axes.length ? axes.map((a) => ({ name: a.name, tag: a.tag })) : undefined,
     classes: classes.length ? classes : undefined,
-    // The default master by id, so a reader need not guess it from the names (glyphsLib's get_regular_master reads this first).
-    customParameters: [{ name: 'Variable Font Origin', value: def.id }],
+    customParameters,
     date,
     familyName: font.familyName,
     featurePrefixes: fea && fea.trim() ? [{ code: fea, name: 'features.fea' }] : undefined,
     fontMaster,
     glyphs,
+    instances,
     kerningLTR: Object.keys(kerningLTR).length ? kerningLTR : undefined,
     metrics: [{ type: 'ascender' }, { type: 'cap height' }, { type: 'x-height' }, { type: 'baseline' }, { type: 'descender' }],
     properties: properties.length ? properties : undefined,
@@ -214,4 +221,49 @@ function componentShape(a, notes) {
   if (dx || dy) out.pos = [r5(dx), r5(dy)];
   if (Math.abs(sx - 1) > 1e-9 || Math.abs(sy - 1) > 1e-9) out.scale = [r5(sx), r5(sy)];
   return out;
+}
+
+/**
+ * The font's custom parameters (Variable Font Origin, and Axis Mappings when an axis has a map or the font has instances) and
+ * its instances, as toUFO.js and glyphsLib read them back: with Axis Mappings present glyphsLib takes
+ * each axis' map from it, and skips an axis it leaves out (builder/axes.py, glyphsLib 6.17.2, read 12
+ * December 2026), so every axis gets an entry, identity at its masters when it has no map.
+ * @param {any} font @param {any[]} axes @param {any} def @param {Set<string>} notes
+ */
+function axesAndInstances(font, axes, def, notes) {
+  // The default master by id, so a reader need not guess it from the names (glyphsLib's get_regular_master reads this first).
+  const customParameters = [{ name: 'Variable Font Origin', value: def.id }];
+  const dAxes = designAxes(font);
+  const { instances: read, problems } = readInstances(font, dAxes);
+  // Without Axis Mappings, glyphsLib maps an axis from its instances' weight and width classes,
+  // which a design location need not match; so any map or any instance writes them out.
+  if (axes.length && (read.length || axes.some((a) => axisMap(a).length))) {
+    const mappings = {};
+    for (const a of axes) {
+      const pairs = axisMap(a);
+      const m = pairs.length ? pairs : font.masters.map((ms) => [ms.location?.[a.tag] ?? 0, ms.location?.[a.tag] ?? 0]);
+      mappings[a.tag] = Object.fromEntries(m.map(([u, dv]) => [String(r5(u)), r5(dv)]));
+    }
+    customParameters.push({ name: 'Axis Mappings', value: mappings });
+  }
+  for (const p of problems) notes.add(p);
+  const familyName = font.familyName;
+  const instances = read.map((inst) => {
+    const style = String(inst.styleMapStyleName ?? '');
+    const prop = [];
+    if (inst.familyName && inst.familyName !== familyName) prop.push({ key: 'familyNames', values: [{ language: 'dflt', value: inst.familyName }] });
+    if (inst.postscriptFontName) prop.push({ key: 'postscriptFontName', value: inst.postscriptFontName });
+    const fam = inst.familyName ?? familyName;
+    const smf = inst.styleMapFamilyName;
+    const linkStyle = smf && smf !== fam && smf.startsWith(`${fam} `) ? smf.slice(fam.length + 1) : undefined;
+    return {
+      axesValues: axes.length ? axes.map((a) => r5(inst.location?.[a.tag] ?? 0)) : undefined,
+      isBold: /bold/.test(style) ? 1 : undefined,
+      isItalic: /italic/.test(style) ? 1 : undefined,
+      linkStyle,
+      name: inst.styleName,
+      properties: prop.length ? prop : undefined,
+    };
+  });
+  return { customParameters, instances: instances.length ? instances : undefined };
 }

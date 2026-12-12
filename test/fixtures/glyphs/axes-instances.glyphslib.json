@@ -1,0 +1,1004 @@
+{
+ "glyphsLib": "6.17.2",
+ "files": {
+  "GlyphsUnitTestSans3.glyphs": {
+   "axes": [
+    {
+     "tag": "wght",
+     "name": "Weight",
+     "min": 100,
+     "default": 400,
+     "max": 900,
+     "map": [
+      [
+       100.0,
+       17.0
+      ],
+      [
+       200.0,
+       30.0
+      ],
+      [
+       300.0,
+       55.0
+      ],
+      [
+       357.0,
+       75.0
+      ],
+      [
+       400.0,
+       90.0
+      ],
+      [
+       500.0,
+       133.0
+      ],
+      [
+       700.0,
+       179.0
+      ],
+      [
+       900.0,
+       220.0
+      ]
+     ]
+    }
+   ],
+   "instances": [
+    {
+     "familyName": "Glyphs Unit Test Sans",
+     "styleName": "Thin",
+     "postscriptFontName": null,
+     "styleMapFamilyName": "Glyphs Unit Test Sans Thin",
+     "styleMapStyleName": "regular",
+     "location": {
+      "Weight": 17.0
+     }
+    },
+    {
+     "familyName": "Glyphs Unit Test Sans",
+     "styleName": "Extra Light",
+     "postscriptFontName": null,
+     "styleMapFamilyName": "Glyphs Unit Test Sans Extra Light",
+     "styleMapStyleName": "regular",
+     "location": {
+      "Weight": 30.0
+     }
+    },
+    {
+     "familyName": "Glyphs Unit Test Sans",
+     "styleName": "Light",
+     "postscriptFontName": null,
+     "styleMapFamilyName": "Glyphs Unit Test Sans Light",
+     "styleMapStyleName": "regular",
+     "location": {
+      "Weight": 55.0
+     }
+    },
+    {
+     "familyName": "Glyphs Unit Test Sans",
+     "styleName": "Regular",
+     "postscriptFontName": null,
+     "styleMapFamilyName": "Glyphs Unit Test Sans",
+     "styleMapStyleName": "regular",
+     "location": {
+      "Weight": 90.0
+     }
+    },
+    {
+     "familyName": "Glyphs Unit Test Sans",
+     "styleName": "Medium",
+     "postscriptFontName": null,
+     "styleMapFamilyName": "Glyphs Unit Test Sans Medium",
+     "styleMapStyleName": "regular",
+     "location": {
+      "Weight": 133.0
+     }
+    },
+    {
+     "familyName": "Glyphs Unit Test Sans",
+     "styleName": "Bold",
+     "postscriptFontName": null,
+     "styleMapFamilyName": "Glyphs Unit Test Sans Bold",
+     "styleMapStyleName": "regular",
+     "location": {
+      "Weight": 179.0
+     }
+    },
+    {
+     "familyName": "Glyphs Unit Test Sans",
+     "styleName": "Black",
+     "postscriptFontName": null,
+     "styleMapFamilyName": "Glyphs Unit Test Sans Black",
+     "styleMapStyleName": "regular",
+     "location": {
+      "Weight": 220.0
+     }
+    },
+    {
+     "familyName": "Glyphs Unit Test Sans",
+     "styleName": "Web",
+     "postscriptFontName": null,
+     "styleMapFamilyName": "Glyphs Unit Test Sans Web",
+     "styleMapStyleName": "regular",
+     "location": {
+      "Weight": 75.0
+     }
+    }
+   ]
+  },
+  "GlyphsUnitTestSans.glyphs": {
+   "axes": [
+    {
+     "tag": "wght",
+     "name": "Weight",
+     "min": 100,
+     "default": 400,
+     "max": 900,
+     "map": [
+      [
+       100.0,
+       17.0
+      ],
+      [
+       200.0,
+       30.0
+      ],
+      [
+       300.0,
+       55.0
+      ],
+      [
+       357.0,
+       75.0
+      ],
+      [
+       400.0,
+       90.0
+      ],
+      [
+       500.0,
+       133.0
+      ],
+      [
+       700.0,
+       179.0
+      ],
+      [
+       900.0,
+       220.0
+      ]
+     ]
+    }
+   ],
+   "instances": [
+    {
+     "familyName": "Glyphs Unit Test Sans",
+     "styleName": "Thin",
+     "postscriptFontName": null,
+     "styleMapFamilyName": "Glyphs Unit Test Sans Thin",
+     "styleMapStyleName": "regular",
+     "location": {
+      "Weight": 17.0
+     }
+    },
+    {
+     "familyName": "Glyphs Unit Test Sans",
+     "styleName": "Extra Light",
+     "postscriptFontName": null,
+     "styleMapFamilyName": "Glyphs Unit Test Sans Extra Light",
+     "styleMapStyleName": "regular",
+     "location": {
+      "Weight": 30.0
+     }
+    },
+    {
+     "familyName": "Glyphs Unit Test Sans",
+     "styleName": "Light",
+     "postscriptFontName": null,
+     "styleMapFamilyName": "Glyphs Unit Test Sans Light",
+     "styleMapStyleName": "regular",
+     "location": {
+      "Weight": 55.0
+     }
+    },
+    {
+     "familyName": "Glyphs Unit Test Sans",
+     "styleName": "Regular",
+     "postscriptFontName": null,
+     "styleMapFamilyName": "Glyphs Unit Test Sans",
+     "styleMapStyleName": "regular",
+     "location": {
+      "Weight": 90.0
+     }
+    },
+    {
+     "familyName": "Glyphs Unit Test Sans",
+     "styleName": "Medium",
+     "postscriptFontName": null,
+     "styleMapFamilyName": "Glyphs Unit Test Sans Medium",
+     "styleMapStyleName": "regular",
+     "location": {
+      "Weight": 133.0
+     }
+    },
+    {
+     "familyName": "Glyphs Unit Test Sans",
+     "styleName": "Bold",
+     "postscriptFontName": null,
+     "styleMapFamilyName": "Glyphs Unit Test Sans Bold",
+     "styleMapStyleName": "regular",
+     "location": {
+      "Weight": 179.0
+     }
+    },
+    {
+     "familyName": "Glyphs Unit Test Sans",
+     "styleName": "Black",
+     "postscriptFontName": null,
+     "styleMapFamilyName": "Glyphs Unit Test Sans Black",
+     "styleMapStyleName": "regular",
+     "location": {
+      "Weight": 220.0
+     }
+    },
+    {
+     "familyName": "Glyphs Unit Test Sans",
+     "styleName": "Web",
+     "postscriptFontName": null,
+     "styleMapFamilyName": "Glyphs Unit Test Sans Web",
+     "styleMapStyleName": "regular",
+     "location": {
+      "Weight": 75.0
+     }
+    }
+   ]
+  },
+  "GlyphsUnitTestSans3.glyphspackage": {
+   "axes": [
+    {
+     "tag": "wght",
+     "name": "Weight",
+     "min": 100,
+     "default": 400,
+     "max": 900,
+     "map": [
+      [
+       100.0,
+       17.0
+      ],
+      [
+       200.0,
+       30.0
+      ],
+      [
+       300.0,
+       55.0
+      ],
+      [
+       357.0,
+       75.0
+      ],
+      [
+       400.0,
+       90.0
+      ],
+      [
+       500.0,
+       133.0
+      ],
+      [
+       700.0,
+       179.0
+      ],
+      [
+       900.0,
+       220.0
+      ]
+     ]
+    }
+   ],
+   "instances": [
+    {
+     "familyName": "Glyphs Unit Test Sans",
+     "styleName": "Thin",
+     "postscriptFontName": null,
+     "styleMapFamilyName": "Glyphs Unit Test Sans Thin",
+     "styleMapStyleName": "regular",
+     "location": {
+      "Weight": 17.0
+     }
+    },
+    {
+     "familyName": "Glyphs Unit Test Sans",
+     "styleName": "Extra Light",
+     "postscriptFontName": null,
+     "styleMapFamilyName": "Glyphs Unit Test Sans Extra Light",
+     "styleMapStyleName": "regular",
+     "location": {
+      "Weight": 30.0
+     }
+    },
+    {
+     "familyName": "Glyphs Unit Test Sans",
+     "styleName": "Light",
+     "postscriptFontName": null,
+     "styleMapFamilyName": "Glyphs Unit Test Sans Light",
+     "styleMapStyleName": "regular",
+     "location": {
+      "Weight": 55.0
+     }
+    },
+    {
+     "familyName": "Glyphs Unit Test Sans",
+     "styleName": "Regular",
+     "postscriptFontName": null,
+     "styleMapFamilyName": "Glyphs Unit Test Sans",
+     "styleMapStyleName": "regular",
+     "location": {
+      "Weight": 90.0
+     }
+    },
+    {
+     "familyName": "Glyphs Unit Test Sans",
+     "styleName": "Medium",
+     "postscriptFontName": null,
+     "styleMapFamilyName": "Glyphs Unit Test Sans Medium",
+     "styleMapStyleName": "regular",
+     "location": {
+      "Weight": 133.0
+     }
+    },
+    {
+     "familyName": "Glyphs Unit Test Sans",
+     "styleName": "Bold",
+     "postscriptFontName": null,
+     "styleMapFamilyName": "Glyphs Unit Test Sans Bold",
+     "styleMapStyleName": "regular",
+     "location": {
+      "Weight": 179.0
+     }
+    },
+    {
+     "familyName": "Glyphs Unit Test Sans",
+     "styleName": "Black",
+     "postscriptFontName": null,
+     "styleMapFamilyName": "Glyphs Unit Test Sans Black",
+     "styleMapStyleName": "regular",
+     "location": {
+      "Weight": 220.0
+     }
+    },
+    {
+     "familyName": "Glyphs Unit Test Sans",
+     "styleName": "Web",
+     "postscriptFontName": null,
+     "styleMapFamilyName": "Glyphs Unit Test Sans Web",
+     "styleMapStyleName": "regular",
+     "location": {
+      "Weight": 75.0
+     }
+    }
+   ]
+  },
+  "Playfair-dollar.glyphspackage": {
+   "axes": [
+    {
+     "tag": "opsz",
+     "name": "Optical size",
+     "min": 5.0,
+     "default": 5.0,
+     "max": 1200.0,
+     "map": [
+      [
+       5.0,
+       5.0
+      ],
+      [
+       6.0,
+       200.0
+      ],
+      [
+       7.0,
+       325.0
+      ],
+      [
+       8.0,
+       400.0
+      ],
+      [
+       12.0,
+       550.0
+      ],
+      [
+       16.0,
+       640.0
+      ],
+      [
+       21.0,
+       700.0
+      ],
+      [
+       32.0,
+       800.0
+      ],
+      [
+       41.0,
+       860.0
+      ],
+      [
+       48.0,
+       900.0
+      ],
+      [
+       72.0,
+       980.0
+      ],
+      [
+       96.0,
+       1020.0
+      ],
+      [
+       1200.0,
+       1200.0
+      ]
+     ]
+    },
+    {
+     "tag": "wdth",
+     "name": "Width",
+     "min": 87.5,
+     "default": 112.5,
+     "max": 112.5,
+     "map": [
+      [
+       87.5,
+       95.0
+      ],
+      [
+       100.0,
+       100.0
+      ],
+      [
+       112.5,
+       114.0
+      ]
+     ]
+    },
+    {
+     "tag": "wght",
+     "name": "Weight",
+     "min": 300.0,
+     "default": 300.0,
+     "max": 900.0,
+     "map": [
+      [
+       300.0,
+       360.0
+      ],
+      [
+       400.0,
+       400.0
+      ],
+      [
+       500.0,
+       475.0
+      ],
+      [
+       600.0,
+       550.0
+      ],
+      [
+       700.0,
+       650.0
+      ],
+      [
+       800.0,
+       750.0
+      ],
+      [
+       900.0,
+       900.0
+      ]
+     ]
+    }
+   ],
+   "instances": []
+  },
+  "Alternate-g3-axis1.glyphs": {
+   "axes": [
+    {
+     "tag": "wght",
+     "name": "Weight",
+     "min": 400.0,
+     "default": 400.0,
+     "max": 700.0,
+     "map": []
+    }
+   ],
+   "instances": [
+    {
+     "familyName": "Alternate",
+     "styleName": "Regular",
+     "postscriptFontName": null,
+     "styleMapFamilyName": "Alternate",
+     "styleMapStyleName": "regular",
+     "location": {
+      "Weight": 400.0
+     }
+    },
+    {
+     "familyName": "Alternate",
+     "styleName": "Bold",
+     "postscriptFontName": null,
+     "styleMapFamilyName": "Alternate",
+     "styleMapStyleName": "bold",
+     "location": {
+      "Weight": 700.0
+     }
+    }
+   ]
+  },
+  "Glyphs3Instances.glyphs": {
+   "axes": [
+    {
+     "tag": "wght",
+     "name": "Weight",
+     "min": 400,
+     "default": 400,
+     "max": 900,
+     "map": [
+      [
+       400.0,
+       200.0
+      ],
+      [
+       600.0,
+       650.0
+      ],
+      [
+       900.0,
+       800.0
+      ]
+     ]
+    }
+   ],
+   "instances": [
+    {
+     "familyName": "New Font",
+     "styleName": "Regular",
+     "postscriptFontName": null,
+     "styleMapFamilyName": "New Font",
+     "styleMapStyleName": "regular",
+     "location": {
+      "Weight": 200.0
+     }
+    },
+    {
+     "familyName": "New Font",
+     "styleName": "Heavy",
+     "postscriptFontName": null,
+     "styleMapFamilyName": "New Font Heavy",
+     "styleMapStyleName": "regular",
+     "location": {
+      "Weight": 800.0
+     }
+    },
+    {
+     "familyName": "New Font",
+     "styleName": "SemiBold",
+     "postscriptFontName": null,
+     "styleMapFamilyName": "New Font SemiBold",
+     "styleMapStyleName": "regular",
+     "location": {
+      "Weight": 650.0
+     }
+    }
+   ]
+  },
+  "InstanceFamilyName-G3.glyphs": {
+   "axes": [
+    {
+     "tag": "wght",
+     "name": "Weight",
+     "min": 100,
+     "default": 100,
+     "max": 900,
+     "map": [
+      [
+       100.0,
+       40.0
+      ],
+      [
+       900.0,
+       84.0
+      ]
+     ]
+    },
+    {
+     "tag": "opsz",
+     "name": "Optical size",
+     "min": 12,
+     "default": 72,
+     "max": 72,
+     "map": []
+    }
+   ],
+   "instances": [
+    {
+     "familyName": "MyFamily",
+     "styleName": "Thin",
+     "postscriptFontName": null,
+     "styleMapFamilyName": "MyFamily Thin",
+     "styleMapStyleName": "regular",
+     "location": {
+      "Weight": 40.0,
+      "Optical size": 12.0
+     }
+    },
+    {
+     "familyName": "MyFamily",
+     "styleName": "Black",
+     "postscriptFontName": null,
+     "styleMapFamilyName": "MyFamily Black",
+     "styleMapStyleName": "regular",
+     "location": {
+      "Weight": 84.0,
+      "Optical size": 12.0
+     }
+    },
+    {
+     "familyName": "MyFamily 12pt",
+     "styleName": "Thin",
+     "postscriptFontName": null,
+     "styleMapFamilyName": "MyFamily 12pt Thin",
+     "styleMapStyleName": "regular",
+     "location": {
+      "Weight": 40.0,
+      "Optical size": 12.0
+     }
+    },
+    {
+     "familyName": "MyFamily 12pt",
+     "styleName": "Black",
+     "postscriptFontName": null,
+     "styleMapFamilyName": "MyFamily 12pt Black",
+     "styleMapStyleName": "regular",
+     "location": {
+      "Weight": 84.0,
+      "Optical size": 12.0
+     }
+    },
+    {
+     "familyName": "MyFamily 72pt",
+     "styleName": "Thin",
+     "postscriptFontName": null,
+     "styleMapFamilyName": "MyFamily 72pt Thin",
+     "styleMapStyleName": "regular",
+     "location": {
+      "Weight": 40.0,
+      "Optical size": 72.0
+     }
+    },
+    {
+     "familyName": "MyFamily 72pt",
+     "styleName": "Black",
+     "postscriptFontName": null,
+     "styleMapFamilyName": "MyFamily 72pt Black",
+     "styleMapStyleName": "regular",
+     "location": {
+      "Weight": 84.0,
+      "Optical size": 72.0
+     }
+    }
+   ]
+  },
+  "MontserratStrippedDown.glyphs": {
+   "axes": [
+    {
+     "tag": "wght",
+     "name": "Weight",
+     "min": 100,
+     "default": 100,
+     "max": 900,
+     "map": [
+      [
+       100.0,
+       20.0
+      ],
+      [
+       275.0,
+       33.0
+      ],
+      [
+       300.0,
+       50.0
+      ],
+      [
+       400.0,
+       71.0
+      ],
+      [
+       500.0,
+       96.0
+      ],
+      [
+       600.0,
+       125.0
+      ],
+      [
+       700.0,
+       156.0
+      ],
+      [
+       800.0,
+       190.0
+      ],
+      [
+       900.0,
+       226.0
+      ]
+     ]
+    }
+   ],
+   "instances": [
+    {
+     "familyName": "Montserrat",
+     "styleName": "Thin",
+     "postscriptFontName": null,
+     "styleMapFamilyName": "Montserrat Thin",
+     "styleMapStyleName": "regular",
+     "location": {
+      "Weight": 20.0
+     }
+    },
+    {
+     "familyName": "Montserrat",
+     "styleName": "ExtraLight",
+     "postscriptFontName": null,
+     "styleMapFamilyName": "Montserrat ExtraLight",
+     "styleMapStyleName": "regular",
+     "location": {
+      "Weight": 33.0
+     }
+    },
+    {
+     "familyName": "Montserrat",
+     "styleName": "Light",
+     "postscriptFontName": null,
+     "styleMapFamilyName": "Montserrat Light",
+     "styleMapStyleName": "regular",
+     "location": {
+      "Weight": 50.0
+     }
+    },
+    {
+     "familyName": "Montserrat",
+     "styleName": "Regular",
+     "postscriptFontName": null,
+     "styleMapFamilyName": "Montserrat",
+     "styleMapStyleName": "regular",
+     "location": {
+      "Weight": 71.0
+     }
+    },
+    {
+     "familyName": "Montserrat",
+     "styleName": "Medium",
+     "postscriptFontName": null,
+     "styleMapFamilyName": "Montserrat Medium",
+     "styleMapStyleName": "regular",
+     "location": {
+      "Weight": 96.0
+     }
+    },
+    {
+     "familyName": "Montserrat",
+     "styleName": "SemiBold",
+     "postscriptFontName": null,
+     "styleMapFamilyName": "Montserrat SemiBold",
+     "styleMapStyleName": "regular",
+     "location": {
+      "Weight": 125.0
+     }
+    },
+    {
+     "familyName": "Montserrat",
+     "styleName": "Bold",
+     "postscriptFontName": null,
+     "styleMapFamilyName": "Montserrat",
+     "styleMapStyleName": "bold",
+     "location": {
+      "Weight": 156.0
+     }
+    },
+    {
+     "familyName": "Montserrat",
+     "styleName": "ExtraBold",
+     "postscriptFontName": null,
+     "styleMapFamilyName": "Montserrat ExtraBold",
+     "styleMapStyleName": "regular",
+     "location": {
+      "Weight": 190.0
+     }
+    },
+    {
+     "familyName": "Montserrat",
+     "styleName": "Black",
+     "postscriptFontName": null,
+     "styleMapFamilyName": "Montserrat Black",
+     "styleMapStyleName": "regular",
+     "location": {
+      "Weight": 226.0
+     }
+    },
+    {
+     "familyName": "Montserrat Alternates",
+     "styleName": "Thin",
+     "postscriptFontName": null,
+     "styleMapFamilyName": "Montserrat Alternates Thin",
+     "styleMapStyleName": "regular",
+     "location": {
+      "Weight": 20.0
+     }
+    },
+    {
+     "familyName": "Montserrat Alternates",
+     "styleName": "ExtraLight",
+     "postscriptFontName": null,
+     "styleMapFamilyName": "Montserrat Alternates ExtraLight",
+     "styleMapStyleName": "regular",
+     "location": {
+      "Weight": 33.0
+     }
+    },
+    {
+     "familyName": "Montserrat Alternates",
+     "styleName": "Light",
+     "postscriptFontName": null,
+     "styleMapFamilyName": "Montserrat Alternates Light",
+     "styleMapStyleName": "regular",
+     "location": {
+      "Weight": 50.0
+     }
+    },
+    {
+     "familyName": "Montserrat Alternates",
+     "styleName": "Regular",
+     "postscriptFontName": null,
+     "styleMapFamilyName": "Montserrat Alternates",
+     "styleMapStyleName": "regular",
+     "location": {
+      "Weight": 71.0
+     }
+    },
+    {
+     "familyName": "Montserrat Alternates",
+     "styleName": "Medium",
+     "postscriptFontName": null,
+     "styleMapFamilyName": "Montserrat Alternates Medium",
+     "styleMapStyleName": "regular",
+     "location": {
+      "Weight": 96.0
+     }
+    },
+    {
+     "familyName": "Montserrat Alternates",
+     "styleName": "SemiBold",
+     "postscriptFontName": null,
+     "styleMapFamilyName": "Montserrat Alternates SemiBold",
+     "styleMapStyleName": "regular",
+     "location": {
+      "Weight": 125.0
+     }
+    },
+    {
+     "familyName": "Montserrat Alternates",
+     "styleName": "Bold",
+     "postscriptFontName": null,
+     "styleMapFamilyName": "Montserrat Alternates",
+     "styleMapStyleName": "bold",
+     "location": {
+      "Weight": 156.0
+     }
+    },
+    {
+     "familyName": "Montserrat Alternates",
+     "styleName": "ExtraBold",
+     "postscriptFontName": null,
+     "styleMapFamilyName": "Montserrat Alternates ExtraBold",
+     "styleMapStyleName": "regular",
+     "location": {
+      "Weight": 190.0
+     }
+    },
+    {
+     "familyName": "Montserrat Alternates",
+     "styleName": "Black",
+     "postscriptFontName": null,
+     "styleMapFamilyName": "Montserrat Alternates Black",
+     "styleMapStyleName": "regular",
+     "location": {
+      "Weight": 226.0
+     }
+    }
+   ]
+  },
+  "UFOInstancePropertiesTest.glyphs": {
+   "axes": [
+    {
+     "tag": "wght",
+     "name": "Weight",
+     "min": 100,
+     "default": 100,
+     "max": 900,
+     "map": [
+      [
+       100.0,
+       0.0
+      ],
+      [
+       400.0,
+       500.0
+      ],
+      [
+       900.0,
+       1000.0
+      ]
+     ]
+    }
+   ],
+   "instances": [
+    {
+     "familyName": "Neue",
+     "styleName": "Thin",
+     "postscriptFontName": null,
+     "styleMapFamilyName": "Neue Thin",
+     "styleMapStyleName": "regular",
+     "location": {
+      "Weight": 0.0
+     }
+    },
+    {
+     "familyName": "Neue",
+     "styleName": "Regular",
+     "postscriptFontName": null,
+     "styleMapFamilyName": "Neue",
+     "styleMapStyleName": "regular",
+     "location": {
+      "Weight": 500.0
+     }
+    },
+    {
+     "familyName": "Neue",
+     "styleName": "Black",
+     "postscriptFontName": null,
+     "styleMapFamilyName": "Neue Black",
+     "styleMapStyleName": "regular",
+     "location": {
+      "Weight": 1000.0
+     }
+    }
+   ]
+  },
+  "WghtVar_AxisLocationFloat.glyphs": {
+   "axes": [
+    {
+     "tag": "wght",
+     "name": "Weight",
+     "min": 400.75,
+     "default": 400.75,
+     "max": 400.75,
+     "map": [
+      [
+       400.75,
+       0.0
+      ]
+     ]
+    }
+   ],
+   "instances": []
+  }
+ }
+}

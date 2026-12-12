@@ -16,7 +16,10 @@
 import { parse } from './openstep.js';
 
 const AXIS_KEYS = ['weightValue', 'widthValue', 'customValue', 'customValue1', 'customValue2', 'customValue3'];
-const DEFAULT_AXES = [{ name: 'Weight', tag: 'wght', def: 100 }, { name: 'Width', tag: 'wdth', def: 100 }, { name: 'Custom', tag: 'XXXX', def: 0 }];
+// An instance's design location in a Glyphs 2 file (glyphsLib classes.py GSInstance, 6.17.2, read 12 December 2026).
+const INSTANCE_AXIS_KEYS = ['interpolationWeight', 'interpolationWidth', 'interpolationCustom', 'interpolationCustom1', 'interpolationCustom2', 'interpolationCustom3'];
+// def: the design value a master without the field has; user: glyphsLib's default_user_loc (builder/axes.py, 6.17.2, read 12 December 2026).
+const DEFAULT_AXES = [{ name: 'Weight', tag: 'wght', def: 100, user: 400 }, { name: 'Width', tag: 'wdth', def: 100, user: 100 }, { name: 'Custom', tag: 'XXXX', def: 0, user: 0 }];
 const MASTER_USED = new Set(['id', 'name', 'weight', 'width', 'custom', 'italicAngle', 'ascender', 'capHeight', 'xHeight', 'descender', 'customParameters', 'iconName', 'visible', ...AXIS_KEYS]);
 const NODE_TYPES = { LINE: 'l', CURVE: 'c', QCURVE: 'q', OFFCURVE: 'o' };
 const PROPERTIES = [['copyright', 'copyrights', true], ['designer', 'designers', true], ['designerURL', 'designerURL', false], ['manufacturer', 'manufacturers', true], ['manufacturerURL', 'manufacturerURL', false]];
@@ -65,10 +68,12 @@ export function upgradeGlyphs2(src) {
   if (Array.isArray(axesParam)) {
     axes = axesParam.map((a, i) => ({ name: a.Name ?? `Axis ${i + 1}`, tag: a.Tag ?? (i === 0 ? 'XXXX' : `XXX${i}`), def: i < 2 ? 100 : 0, index: i, hidden: String(a.Hidden) === '1' }));
   } else {
-    // glyphsLib's defaults, kept when the masters use them: they differ, or sit off the axis default.
-    axes = DEFAULT_AXES.map((a, i) => ({ ...a, index: i })).filter((a) => {
+    // glyphsLib's defaults, dropped here only when no master can use them: every master at the
+    // missing-field value, which is also the axis's default user location. Whether a weight axis at 400
+    // does anything depends on the instances, so designspaceAxes (axes.js) decides that, from `implicit`.
+    axes = DEFAULT_AXES.map((a, i) => ({ ...a, index: i, implicit: a.user })).filter((a) => {
       const vals = masters2.map((m) => numberOr(m[AXIS_KEYS[a.index]], a.def));
-      return Math.min(...vals) !== Math.max(...vals) || vals[0] !== a.def;
+      return Math.min(...vals) !== Math.max(...vals) || vals[0] !== a.def || vals[0] !== a.user;
     });
     if (!axes.length) axes = [{ ...DEFAULT_AXES[0], index: 0 }];
   }
@@ -101,11 +106,13 @@ export function upgradeGlyphs2(src) {
     ...out,
     '.formatVersion': '3',
     '.upgradedFrom': '2',
-    axes: axes.map((a) => ({ name: a.name, tag: a.tag, ...(a.hidden ? { hidden: '1' } : {}) })),
+    // implicit: not a Glyphs key; the axis came from no Axes parameter, so glyphsLib may drop it (axes.js).
+    axes: axes.map((a) => ({ name: a.name, tag: a.tag, ...(a.hidden ? { hidden: '1' } : {}), ...(a.implicit != null ? { implicit: a.implicit } : {}) })),
     customParameters: withoutParams(src.customParameters, ['Axes']),
     features: src.features?.map(({ name, ...f }) => ({ ...f, tag: name })),
     fontMaster,
     glyphs: (src.glyphs ?? []).map(upgradeGlyph),
+    instances: src.instances?.map((inst) => ({ ...Object.fromEntries(Object.entries(inst).filter(([k]) => !INSTANCE_AXIS_KEYS.includes(k))), axesValues: axes.map((a) => numberOr(inst[INSTANCE_AXIS_KEYS[a.index]], a.def)) })),
     kerningLTR: src.kerning,
     kerningVertical: src.vertKerning,
     metrics,

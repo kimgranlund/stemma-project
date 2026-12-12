@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { parse, write } from '../src/store/glyphsApp/openstep.js';
 import { glyphsToUFO, glyphsDataToUFO, regularMaster } from '../src/store/glyphsApp/toUFO.js';
 import { legacyNode } from '../src/store/glyphsApp/glyphs2.js';
+import { piecewiseLinearMap } from '../src/store/glyphsApp/axes.js';
 import { findPackage, readPackage } from '../src/store/glyphsApp/package.js';
 import { createMemoryFS } from '../src/store/fs.js';
 import { createProjectStore } from '../src/store/store.js';
@@ -16,6 +17,8 @@ import { unzipTree } from '../src/store/zip.js';
 import { defaultMasterOf } from '../src/core/model.js';
 import { componentPaths } from '../src/core/model.js';
 import { parseXML, elements, firstElement } from '../src/formats/xml.js';
+import { readInstances } from '../src/formats/designspace.js';
+import { axisMap } from '../src/core/designspace.js';
 import { createSampleFont } from '../src/data/sampleFont.js';
 import { createSession } from '../src/agent/session.js';
 import { setup } from './support/files.js';
@@ -86,7 +89,9 @@ function compareWithGlyphsLib(tree, ref, skip, { ignore = null } = {}) {
   const ds = parseXML([...tree].find(([p]) => p.endsWith('.designspace'))[1]);
   const sources = elements(firstElement(ds, 'sources'), 'source');
   const axisNames = elements(firstElement(ds, 'axes'), 'axis').map((a) => a.attrs.name);
-  const defaults = Object.fromEntries(elements(firstElement(ds, 'axes'), 'axis').map((a) => [a.attrs.name, Number(a.attrs.default)]));
+  // The axis default is a user value; the sources sit at design values, through the axis map when there is one.
+  const toDesign = (a, u) => { const m = elements(a, 'map').map((x) => [Number(x.attrs.input), Number(x.attrs.output)]); return m.length ? piecewiseLinearMap(u, Object.fromEntries(m)) : u; };
+  const defaults = Object.fromEntries(elements(firstElement(ds, 'axes'), 'axis').map((a) => [a.attrs.name, toDesign(a, Number(a.attrs.default))]));
   const at = (src) => Object.fromEntries(elements(firstElement(src, 'location'), 'dimension').map((d) => [d.attrs.name, Number(d.attrs.xvalue)]));
   const isDefault = sources.filter((src) => axisNames.every((n) => at(src)[n] === defaults[n]));
   assert.deepEqual(isDefault.map((src) => src.attrs.stylename), [ref.default], 'the default master');
@@ -259,7 +264,7 @@ test('import opens as a project; export and import again keep the outlines', asy
   const r = await store.importGlyphs({ bytes: await readFile(FIX('GlyphsUnitTestSans3.glyphs')), fileName: 'GlyphsUnitTestSans3.glyphs' });
   assert.equal(r.font.familyName, 'Glyphs Unit Test Sans');
   assert.equal(r.font.masters.length, 3);
-  assert.ok(r.report.problems.some((p) => /not imported from Glyphs: .*instances/.test(p.problem)));
+  assert.ok(!r.report.problems.some((p) => /not imported from Glyphs: .*instances/.test(p.problem)), 'instances are imported');
   const e = await store.exportFile({ projectId: r.projectId, format: 'glyphs' });
   assert.equal(e.fileName, 'GlyphsUnitTestSans.glyphs');
   const again = await store.importGlyphs({ bytes: e.bytes, fileName: e.fileName });
@@ -270,6 +275,13 @@ test('import opens as a project; export and import again keep the outlines', asy
   assert.deepEqual(again.font.masters.map((m) => [m.id, m.name, m.location, m.metrics]), r.font.masters.map((m) => [m.id, m.name, m.location, m.metrics]));
   assert.equal(defaultMasterOf(again.font).name, 'Regular');
   assert.equal(defaultMasterOf(again.font).id, defaultMasterOf(r.font).id, 'the default master survives the round trip');
+  // The axis map (from the instances' weight classes) and the instances come back as they went out.
+  const axesOf = (f) => f.designspace.axes.map((a) => [a.tag, a.minimum, a.default, a.maximum, axisMap(a)]);
+  assert.ok(axisMap(r.font.designspace.axes[0]).length > 2, 'the fixture has a weight map');
+  assert.deepEqual(axesOf(again.font), axesOf(r.font));
+  const instOf = (f) => readInstances(f).instances.map((i) => [i.styleName, i.familyName, i.styleMapFamilyName, i.styleMapStyleName, i.location]);
+  assert.ok(instOf(r.font).length >= 5);
+  assert.deepEqual(instOf(again.font), instOf(r.font));
 });
 
 test('export of the sample font: masters, kerning sides, live treatments drawn in, and it reads back', async () => {
@@ -398,4 +410,41 @@ test('smart components: an incompatible smart layer is reported on open and the 
   assert.deepEqual(smartProblems(bad).map((p) => p.glyph), ['_part.shoulder']);
   assert.match(smartProblems(bad)[0].problem, new RegExp(`not compatible.*${m.name}`));
   assert.deepEqual(smartBase(bad, '_part.shoulder', m.id, { crotchDepth: -50 }).paths, part.layers[m.id].paths);
+});
+
+test('axes and instances: the designspace glyphsLib gives, for Axis Mappings, Axis Location, weight classes and instance names (#187, #188)', async () => {
+  const ref = JSON.parse(await readFile(FIX('axes-instances.glyphslib.json'), 'utf8'));
+  const round = (x) => JSON.parse(JSON.stringify(x), (k, v) => (typeof v === 'number' ? Math.round(v * 1000) / 1000 : v));
+  let checked = 0;
+  for (const [name, want] of Object.entries(ref.files)) {
+    const r = name.endsWith('.glyphspackage')
+      ? glyphsDataToUFO(readPackage(await fixtureTree(name)), { fileName: name })
+      : glyphsToUFO(await readFile(FIX(name), 'utf8'), { fileName: name });
+    const text = r.tree.get(r.designspace);
+    const doc = parseXML(typeof text === 'string' ? text : new TextDecoder().decode(text));
+    const axesEl = firstElement(doc, 'axes');
+    const axes = elements(axesEl, 'axis').map((a) => ({
+      tag: a.attrs.tag, name: a.attrs.name, min: Number(a.attrs.minimum), default: Number(a.attrs.default), max: Number(a.attrs.maximum),
+      map: elements(a, 'map').map((m) => [Number(m.attrs.input), Number(m.attrs.output)]),
+    }));
+    assert.deepEqual(round(axes), round(want.axes), `${name} axes`);
+    const instEl = firstElement(doc, 'instances');
+    const instances = (instEl ? elements(instEl, 'instance') : []).map((i) => ({
+      familyName: i.attrs.familyname, styleName: i.attrs.stylename, postscriptFontName: i.attrs.postscriptfontname ?? null,
+      styleMapFamilyName: i.attrs.stylemapfamilyname ?? null, styleMapStyleName: i.attrs.stylemapstylename ?? null,
+      location: Object.fromEntries(elements(firstElement(i, 'location'), 'dimension').map((d) => [d.attrs.name, Number(d.attrs.xvalue)])),
+    }));
+    assert.deepEqual(round(instances), round(want.instances), `${name} instances`);
+    checked += instances.length;
+  }
+  assert.ok(checked >= 40, `${checked} instances checked`);
+});
+
+test('glyphs 2 axes: a weight axis at 400 is dropped unless an instance moves it, as glyphsLib does (Fuggles, DotGothic16)', () => {
+  const g2 = (inst) => `{ familyName = T; unitsPerEm = 1000; fontMaster = ({ id = m1; weightValue = 400; widthValue = 5; }); glyphs = (); instances = ({ name = Regular; ${inst} }); }`;
+  const tags = (inst) => { const r = glyphsToUFO(g2(inst), { fileName: 'T.glyphs' }); return [...r.tree.get(r.designspace).matchAll(/<axis tag="(\w+)"/g)].map((m) => m[1]); };
+  // Width 5 sits off its default user location (100), so it stays; Weight 400 is that location, so it goes.
+  assert.deepEqual(tags('interpolationWeight = 400; interpolationWidth = 5;'), ['wdth']);
+  // An instance with no interpolationWeight sits at design 100 with weight class 400: a map the master cannot give, so Weight stays.
+  assert.deepEqual(tags('interpolationWidth = 5;'), ['wght', 'wdth']);
 });

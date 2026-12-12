@@ -16,12 +16,17 @@
 //   default master        -> glyphsLib's get_regular_master (builder/axes.py): "Variable Font Origin"
 //                            (a master id), the old "Variation Font Origin" (a master name), the master
 //                            named by the style all masters share ("Regular" when none), else the first
+//   axes, instances       -> designspace axes (user range and <map>) and instances, as glyphsLib's
+//                            to_designspace_axes and to_designspace_instances give them (axes.js, 6.17.2,
+//                            read 12 December 2026): Axis Mappings, else Axis Location on every master,
+//                            else the active instances' weight and width classes
 // Everything else (brace, bracket and colour layers, backgrounds, hints, guides,
-// instances, custom parameters, RTL kerning, user data) is listed in the
-// report as not imported. Glyphs 2 files come in through glyphs2.js and
+// other custom parameters, RTL kerning, user data) is listed in the report as
+// not imported. Glyphs 2 files come in through glyphs2.js and
 // .glyphspackage folders through package.js, both as Glyphs 3-shaped data.
 
 import { parse } from './openstep.js';
+import { designspaceAxes, designspaceInstances } from './axes.js';
 import { isGlyphs2, upgradeGlyphs2, numberOr } from './glyphs2.js';
 import { writePlist, toPlistLines } from '../../formats/plist.js';
 import { escapeAttr, formatNumber } from '../../formats/xml.js';
@@ -32,7 +37,7 @@ import { MASTER_ID_KEY, SMART_LAYER } from '../ufo.js';
 const METRIC_KEYS = { ascender: 'ascender', 'cap height': 'capHeight', 'x-height': 'xHeight', descender: 'descender' };
 const NODE_TYPES = { l: 'line', c: 'curve', q: 'qcurve', o: null };
 const PROPERTY_KEYS = { copyrights: 'copyright', designers: 'openTypeNameDesigner', designer: 'openTypeNameDesigner', manufacturers: 'openTypeNameManufacturer', manufacturer: 'openTypeNameManufacturer', designerURL: 'openTypeNameDesignerURL', manufacturerURL: 'openTypeNameManufacturerURL', licenses: 'openTypeNameLicense', licenseURL: 'openTypeNameLicenseURL', trademarks: 'trademark', descriptions: 'openTypeNameDescription' };
-const KNOWN_FONT_KEYS = new Set(['.appVersion', '.formatVersion', '.upgradedFrom', 'kerningRTL', 'kerningVertical', 'axes', 'classes', 'date', 'familyName', 'featurePrefixes', 'features', 'fontMaster', 'glyphs', 'kerningLTR', 'metrics', 'properties', 'unitsPerEm', 'versionMajor', 'versionMinor', 'DisplayStrings', 'customParameters']);
+const KNOWN_FONT_KEYS = new Set(['.appVersion', '.formatVersion', '.upgradedFrom', 'kerningRTL', 'kerningVertical', 'axes', 'classes', 'date', 'familyName', 'featurePrefixes', 'features', 'fontMaster', 'glyphs', 'kerningLTR', 'metrics', 'properties', 'unitsPerEm', 'versionMajor', 'versionMinor', 'DisplayStrings', 'customParameters', 'instances']);
 const KNOWN_GLYPH_KEYS = new Set(['glyphname', 'unicode', 'category', 'subCategory', 'export', 'kernLeft', 'kernRight', 'layers', 'lastChange', 'color', 'case', 'script', 'production', 'partsSettings']);
 const KNOWN_LAYER_KEYS = new Set(['layerId', 'associatedMasterId', 'width', 'shapes', 'anchors', 'name', 'partSelection']);
 
@@ -54,13 +59,13 @@ export function glyphsDataToUFO(doc, { fileName = 'Font.glyphs' } = {}) {
   const notImported = {};
   const skip = (what, k = 1) => { notImported[what] = (notImported[what] ?? 0) + k; };
   for (const k of Object.keys(src)) if (!KNOWN_FONT_KEYS.has(k)) skip(`font ${k}`);
-  for (const p of src.customParameters ?? []) if (p.name !== 'Variable Font Origin') skip(`font custom parameter ${p.name}`);
+  for (const p of src.customParameters ?? []) if (!['Variable Font Origin', 'Axis Mappings'].includes(p.name)) skip(`font custom parameter ${p.name}`);
   if (src.kerningRTL) skip('right-to-left kerning');
   if (src.kerningVertical) skip('vertical kerning');
 
   const family = src.familyName ?? fileName.replace(/\.glyphs$/i, '');
   const base = safeName(family, 'Font');
-  const axes = (src.axes ?? []).map((a) => ({ name: a.name, tag: a.tag }));
+  const axes = (src.axes ?? []).map((a) => ({ name: a.name, tag: a.tag, hidden: String(a.hidden ?? '0') === '1', implicit: a.implicit }));
   // The first metric of each type, as glyphsLib's GSFontMaster._get_metric takes it (a filter does not count).
   const seenTypes = new Set();
   const metricTypes = (src.metrics ?? []).map((m) => { const k = METRIC_KEYS[m.type]; if (!k || seenTypes.has(k)) return null; seenTypes.add(k); return k; });
@@ -81,12 +86,18 @@ export function glyphsDataToUFO(doc, { fileName = 'Font.glyphs' } = {}) {
     const metrics = {};
     (m.metricValues ?? []).forEach((v, k) => { if (metricTypes[k]) metrics[metricTypes[k]] = numberOr(v.pos); });
     const location = Object.fromEntries(axes.map((a, k) => [a.name, numberOr(m.axesValues?.[k])]));
-    for (const k of Object.keys(m)) if (!['id', 'name', 'axesValues', 'metricValues', 'iconName', 'visible'].includes(k)) skip(`master ${k}`);
+    for (const k of Object.keys(m)) if (!['id', 'name', 'axesValues', 'metricValues', 'iconName', 'visible', 'customParameters'].includes(k)) skip(`master ${k}`);
+    for (const p of m.customParameters ?? []) if (p.name !== 'Axis Location') skip(`master custom parameter ${p.name}`);
     return { id: String(m.id), name: m.name ?? `Master ${i + 1}`, metrics, location, dir: `${base}-${safeName(m.name, `Master${i + 1}`)}.ufo` };
   });
   const taken = new Set();
   for (const m of masters) { while (taken.has(m.dir.toLowerCase())) m.dir = m.dir.replace(/\.ufo$/, '-2.ufo'); taken.add(m.dir.toLowerCase()); }
   const defaultMaster = regularMaster(src.customParameters, masters);
+  // User-space axes and instances, as glyphsLib builds them (axes.js).
+  const srcMasters = src.fontMaster.map((m) => ({ ...m, id: String(m.id) }));
+  const { axes: dsAxes, unmapped } = designspaceAxes(src, axes, srcMasters, srcMasters.find((m) => m.id === defaultMaster.id));
+  const dsInstances = designspaceInstances(src, axes, dsAxes, unmapped, family);
+  for (const inst of src.instances ?? []) for (const p of inst.customParameters ?? []) if (!['Axis Location', 'familyName', 'postscriptFontName', 'weightClass', 'widthClass'].includes(p.name)) skip(`instance custom parameter ${p.name}`);
 
   // Glyphs, kerning groups and the glyph order.
   const order = [];
@@ -145,7 +156,7 @@ export function glyphsDataToUFO(doc, { fileName = 'Font.glyphs' } = {}) {
   // Write the tree.
   const tree = new Map();
   const dsPath = `${base}.designspace`;
-  tree.set(dsPath, designspace(axes, masters, defaultMaster));
+  tree.set(dsPath, designspace(dsAxes, masters, dsInstances));
   for (const m of masters) {
     const ufo = m.dir;
     tree.set(`${ufo}/metainfo.plist`, writePlist({ creator: 'app.stemma', formatVersion: 3 }));
@@ -211,23 +222,32 @@ function convertKerning(k) {
   return out;
 }
 
-function designspace(axes, masters, def) {
+function designspace(axes, masters, instances) {
   const lines = ['<?xml version="1.0" encoding="UTF-8"?>', '<designspace format="5.0">'];
+  const n = formatNumber;
   if (axes.length) {
     lines.push('  <axes>');
     for (const a of axes) {
-      const vals = masters.map((m) => m.location[a.name]);
-      lines.push(`    <axis tag="${escapeAttr(a.tag)}" name="${escapeAttr(a.name)}" minimum="${formatNumber(Math.min(...vals))}" maximum="${formatNumber(Math.max(...vals))}" default="${formatNumber(def.location[a.name])}"/>`);
+      const head = `    <axis tag="${escapeAttr(a.tag)}" name="${escapeAttr(a.name)}" minimum="${n(a.min)}" maximum="${n(a.max)}" default="${n(a.default)}"${a.hidden ? ' hidden="1"' : ''}`;
+      if (!a.map) { lines.push(`${head}/>`); continue; }
+      lines.push(`${head}>`, ...a.map.map(([u, d]) => `      <map input="${n(u)}" output="${n(d)}"/>`), '    </axis>');
     }
     lines.push('  </axes>');
   }
+  const loc = (location) => ['      <location>', ...axes.map((a) => `        <dimension name="${escapeAttr(a.name)}" xvalue="${n(location[a.name])}"/>`), '      </location>'];
   lines.push('  <sources>');
-  for (const m of masters) {
-    lines.push(`    <source filename="${escapeAttr(m.dir)}" name="${escapeAttr(m.id)}" stylename="${escapeAttr(m.name)}">`);
-    lines.push('      <location>', ...axes.map((a) => `        <dimension name="${escapeAttr(a.name)}" xvalue="${formatNumber(m.location[a.name])}"/>`), '      </location>');
-    lines.push('    </source>');
+  for (const m of masters) lines.push(`    <source filename="${escapeAttr(m.dir)}" name="${escapeAttr(m.id)}" stylename="${escapeAttr(m.name)}">`, ...loc(m.location), '    </source>');
+  lines.push('  </sources>');
+  if (instances.length) {
+    lines.push('  <instances>');
+    for (const i of instances) {
+      const attrs = [['familyname', i.familyName], ['stylename', i.styleName], ['postscriptfontname', i.postscriptFontName], ['stylemapfamilyname', i.styleMapFamilyName], ['stylemapstylename', i.styleMapStyleName]]
+        .filter(([, v]) => v != null).map(([k, v]) => ` ${k}="${escapeAttr(v)}"`).join('');
+      lines.push(`    <instance name="${escapeAttr(`${i.familyName} ${i.styleName}`)}"${attrs}>`, ...loc(i.location), '    </instance>');
+    }
+    lines.push('  </instances>');
   }
-  lines.push('  </sources>', '</designspace>', '');
+  lines.push('</designspace>', '');
   return lines.join('\n');
 }
 
