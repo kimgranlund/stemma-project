@@ -11,7 +11,7 @@
 
 import { parseXML, firstElement } from '../formats/xml.js';
 import { parsePlist, num } from '../formats/plist.js';
-import { join, toText } from '../formats/filePaths.js';
+import { join, dirname, toText } from '../formats/filePaths.js';
 import { defaultMasterOf } from '../core/model.js';
 import { designAxes, readInstances, mapToUser } from '../formats/designspace.js';
 import { glyphAt, mastersAt } from '../core/interpolate.js';
@@ -48,9 +48,34 @@ function masterKerning(m, tree, srcDir) {
 
 /** The default master's features.fea as text, or null when there is none (or no tree to read it from). */
 export function featuresText(font, tree, srcDir = '') {
+  return featuresSource(font, tree, srcDir)?.text ?? null;
+}
+
+/**
+ * The default master's features.fea, as fontmake compiles it for every font of a family: its text,
+ * its path, and a reader for include(). An included path is read relative to the folder that holds
+ * the UFO, then to the UFO itself, as ufo2ft 3.11.0 does (featureCompiler.parseLayoutFeatures,
+ * read 12 December 2026); an absolute path is read from the tree's root. Null with no file.
+ * @param {any} font
+ * @param {Map<string, any> | null} tree
+ * @param {string} [srcDir]
+ * @returns {{ text: string, file: string, include: (path: string) => { text: string, file: string } | null } | null}
+ */
+export function featuresSource(font, tree, srcDir = '') {
   const def = defaultMasterOf(font);
   if (!tree || !def?.ufo?.dir) return null;
-  return toText(tree.get(join(srcDir, def.ufo.dir, 'features.fea'))) ?? null;
+  const ufo = join(srcDir, def.ufo.dir);
+  const file = join(ufo, 'features.fea');
+  const text = toText(tree.get(file));
+  if (text == null) return null;
+  const include = (path) => {
+    for (const p of path.startsWith('/') ? [path.slice(1)] : [join(dirname(ufo), path), join(ufo, path)]) {
+      const t = toText(tree.get(p));
+      if (t != null) return { text: t, file: p };
+    }
+    return null;
+  };
+  return { text, file, include };
 }
 
 /**

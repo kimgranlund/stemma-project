@@ -100,6 +100,7 @@ export function readGDEFClasses(bytes) {
   const o = u16(v, 4), out = new Map();
   if (!o) return out;
   if (u16(v, o) === 2) for (let i = 0, n = u16(v, o + 2); i < n; i++) { const a = u16(v, o + 4 + i * 6), b = u16(v, o + 6 + i * 6), c = u16(v, o + 8 + i * 6); for (let g = a; g <= b; g++) out.set(g, c); }
+  else for (let i = 0, start = u16(v, o + 2), n = u16(v, o + 4); i < n; i++) { const c = u16(v, o + 6 + i * 2); if (c) out.set(start + i, c); }
   return out;
 }
 
