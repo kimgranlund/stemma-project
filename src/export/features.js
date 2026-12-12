@@ -33,7 +33,7 @@ export function fontLayout({ source, gidOf, pairs, marks, calt, store = null, fi
     { tag: 'kern', lookups: kern, skipNote: `features.fea has a kern feature of its own, so the kerning in kerning.plist and groups.plist is not added, as ufo2ft does; ${AUTOMATIC}.` },
     { tag: 'mark', lookups: m.mark, skipNote: `features.fea has a mark feature of its own, so mark positioning is not built from the anchors, as ufo2ft does; ${AUTOMATIC}.` },
     { tag: 'mkmk', lookups: m.mkmk, skipNote: `features.fea has an mkmk feature of its own, so mark-to-mark positioning is not built from the anchors, as ufo2ft does; ${AUTOMATIC}.` },
-    { tag: 'calt', lookups: caltL, inFeature: caltL.slice(0, 1) },
+    { tag: 'calt', lookups: caltL, inFeature: caltL.slice(0, 1), exclusive: true }, // a calt block beside the rule is refused
   ];
   const out = compileFeatures({
     fea: source?.text ?? null,
@@ -41,7 +41,7 @@ export function fontLayout({ source, gidOf, pairs, marks, calt, store = null, fi
     include: source?.include ?? null,
     gidOf,
     generated,
-    gdef: { classes: marks?.classes ?? new Map(), store },
+    gdef: { store },
     firstNameID,
   });
   const notes = [...out.notes];

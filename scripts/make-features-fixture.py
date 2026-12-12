@@ -43,6 +43,7 @@ def facts(path):
         if getattr(g, 'MarkGlyphSetsDef', None):
             out['markSets'] = [sorted(c.glyphs) for c in g.MarkGlyphSetsDef.Coverage]
     out['name9'] = name(tt, 9)
+    out['name9mac'] = [r.toUnicode() for r in tt['name'].names if r.nameID == 9 and r.platformID == 1]
     out['maxContext'] = tt['OS/2'].usMaxContext
     for tag in ('GSUB', 'GPOS'):
         if tag not in tt:

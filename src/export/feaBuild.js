@@ -200,8 +200,8 @@ class PairPosB extends LookupB {
   maxContext() { return 2; }
   subtables() {
     const out = [];
-    if (this.glyphPairs.size) out.push(...pairGlyphSubtables([...this.glyphPairs.values()].map(([a, b, v1, v2]) => [this.gid(a), this.gid(b), v1, v2])));
-    for (const seg of segments(this.classPairs)) if (seg.length) out.push(...pairClassSubtables(seg.map(([c1, v1, c2, v2]) => [c1.map((g) => this.gid(g)), v1, c2.map((g) => this.gid(g)), v2])));
+    if (this.glyphPairs.size) out.push(...pairGlyphsByFormat([...this.glyphPairs.values()].map(([a, b, v1, v2]) => [this.gid(a), this.gid(b), v1, v2])));
+    for (const seg of segments(this.classPairs)) if (seg.length) out.push(...pairClassRun(seg.map(([c1, v1, c2, v2]) => [c1.map((g) => this.gid(g)), v1, c2.map((g) => this.gid(g)), v2])));
     return out;
   }
 }
@@ -209,7 +209,7 @@ class PairPosB extends LookupB {
 class CursiveB extends LookupB {
   constructor(b) { super('GPOS', 3, b); this.attach = new Map(); }
   breakHere() {}
-  maxContext() { return 2; }
+  maxContext() { return 0; } // fontTools 4.69.1 maxCtxSubtable counts no context for cursive or mark attachment
   subtables() {
     const rows = [...this.attach].map(([g, e]) => [this.gid(g), e]).sort((a, b) => a[0] - b[0]);
     const cov = coverageTable(rows.map(([g]) => g));
@@ -234,7 +234,7 @@ class MarkB extends LookupB {
   constructor(type, b) { super('GPOS', type, b); this.done = []; this.marks = new Map(); this.bases = new Map(); }
   breakHere() { if (this.marks.size || this.bases.size) this.done.push([this.marks, this.bases]); this.marks = new Map(); this.bases = new Map(); }
   parts() { return [...this.done, ...(this.marks.size || this.bases.size ? [[this.marks, this.bases]] : [])]; }
-  maxContext() { return 2; }
+  maxContext() { return 0; }
   inferGlyphClasses() {
     const out = new Map();
     for (const [marks, bases] of this.parts()) {
@@ -360,10 +360,24 @@ function chainFormat3(back, input, ahead, records) {
 
 const valueSize = (f) => 2 * [1, 2, 4, 8].filter((b) => f & b).length;
 
-/** PairPos format 1 from [gid1, gid2, value1, value2], split so each subtable stays under 64 KB. */
-function pairGlyphSubtables(pairs) {
-  const vf1 = valueFormat(pairs.map((p) => p[2])) || (pairs.some((p) => p[2]) ? 4 : 0);
-  const vf2 = valueFormat(pairs.map((p) => p[3])) || (pairs.some((p) => p[3]) ? 4 : 0);
+/**
+ * Glyph pairs as PairPos format 1, one subtable (or more, past 64 KB) per pair of value formats,
+ * in format order, as fontTools 4.69.1 buildPairPosGlyphs does. Keeping the formats apart
+ * matters: a non-zero ValueFormat2 makes the shaper skip the second glyph of every pair in the
+ * subtable, even a pair whose second value is zero.
+ */
+function pairGlyphsByFormat(pairs) {
+  const by = new Map();
+  for (const p of pairs) {
+    const k = valueFormat([p[2]]) * 256 + valueFormat([p[3]]);
+    if (!by.has(k)) by.set(k, []);
+    by.get(k).push(p);
+  }
+  return [...by.keys()].sort((a, b) => a - b).flatMap((k) => pairGlyphSubtables(by.get(k), k >> 8, k & 255));
+}
+
+/** PairPos format 1 from [gid1, gid2, value1, value2] of one value format pair, split to stay under 64 KB. */
+function pairGlyphSubtables(pairs, vf1, vf2) {
   const byFirst = new Map();
   for (const p of pairs) { if (!byFirst.has(p[0])) byFirst.set(p[0], []); byFirst.get(p[0]).push(p); }
   const firsts = [...byFirst.keys()].sort((a, b) => a - b);
@@ -399,13 +413,98 @@ function pairGlyphSubtables(pairs) {
 }
 
 /**
- * PairPos format 2 for one run of class rules (between subtable breaks). The first glyphs are cut
+ * One run of class rules (between subtable breaks), as fontTools 4.69.1 ClassPairPosSubtableBuilder
+ * builds it. Rules go into batches whose classes do not overlap on either side (a class written
+ * again is the same class); batches whose first glyphs overlap are built together, so the first
+ * rule covering a pair wins, with one-sided rules (no second value) and two-sided rules in
+ * separate subtables and, where a two-sided rule reaches a pair a one-sided batch started,
+ * glyph pairs ahead of them. A batch on its own is one subtable.
+ * @param {[number[], any, number[], any][]} rules
+ */
+function pairClassRun(rules) {
+  const key = (c) => [...new Set(c)].sort((a, b) => a - b).join(',');
+  const batches = [];
+  let values = null, seen1 = null, seen2 = null;
+  const canAdd = (seen, c) => seen.classes.has(key(c)) || !c.some((g) => seen.glyphs.has(g));
+  const add = (seen, c) => { if (seen.classes.has(key(c))) return; seen.classes.add(key(c)); for (const g of c) seen.glyphs.add(g); };
+  for (const r of rules) {
+    if (!values || !canAdd(seen1, r[0]) || !canAdd(seen2, r[2])) {
+      if (values) batches.push([...values.values()]);
+      values = new Map(); seen1 = { classes: new Set(), glyphs: new Set() }; seen2 = { classes: new Set(), glyphs: new Set() };
+    }
+    add(seen1, r[0]); add(seen2, r[2]);
+    const k = `${key(r[0])}|${key(r[2])}`;
+    values.set(k, r); // the same class pair again: the later rule, as a dict assignment
+  }
+  if (values) batches.push([...values.values()]);
+  // Batches joined by shared first glyphs (union-find, lowest index as root).
+  const parent = batches.map((_, i) => i);
+  const find = (i) => { while (parent[i] !== i) i = parent[i] = parent[parent[i]]; return i; };
+  const owner = new Map();
+  batches.forEach((b, i) => { for (const r of b) for (const g of r[0]) {
+    if (!owner.has(g)) owner.set(g, i);
+    const x = find(i), y = find(owner.get(g));
+    if (x !== y) parent[Math.max(x, y)] = Math.min(x, y);
+  } });
+  const groups = new Map();
+  batches.forEach((b, i) => { const r = find(i); if (!groups.has(r)) groups.set(r, []); groups.get(r).push(b); });
+  const out = [];
+  for (const group of groups.values()) {
+    if (group.length === 1) out.push(...pairClassSubtables(group[0]));
+    else out.push(...overlappingClassSubtables(group));
+  }
+  return out;
+}
+
+/** fontTools 4.69.1 ClassPairPosSubtableBuilder.buildOverlappingSubtables_, on gids. */
+function overlappingClassSubtables(batches) {
+  const all = batches.flat();
+  const atoms = (side) => {
+    const sig = new Map();
+    all.forEach((r, i) => { for (const g of r[side]) { if (!sig.has(g)) sig.set(g, []); const s = sig.get(g); if (s.at(-1) !== i) s.push(i); } });
+    const by = new Map();
+    for (const [g, s] of sig) { const k = s.join(','); if (!by.has(k)) by.set(k, []); by.get(k).push(g); }
+    const list = [...by.values()].map((gs) => gs.sort((a, b) => a - b));
+    const of = new Map();
+    list.forEach((gs, i) => { for (const g of gs) of.set(g, i); });
+    return { list, of };
+  };
+  const A1 = atoms(0), A2 = atoms(2);
+  const cells = new Map();
+  for (const r of all) {
+    const xs = new Set(r[0].map((g) => A1.of.get(g))), ys = new Set(r[2].map((g) => A2.of.get(g)));
+    for (const x of xs) for (const y of ys) { const k = `${x} ${y}`; if (!cells.has(k)) cells.set(k, [x, y, r[1], r[3]]); }
+  }
+  const format2 = new Map();
+  for (const b of batches) {
+    const vf2 = valueFormat(b.map((r) => r[3]));
+    for (const r of b) for (const g of r[0]) if (!format2.has(g)) format2.set(g, vf2);
+  }
+  const oneSided = [], twoSided = [], exceptions = new Map();
+  let twoFormat = 0;
+  for (const [x, y, v1, v2] of cells.values()) {
+    const c1 = A1.list[x], c2 = A2.list[y];
+    const vf2 = format2.get(c1[0]);
+    if (vf2) { twoSided.push([c1, v1, c2, v2]); twoFormat |= vf2; }
+    else {
+      oneSided.push([c1, v1, c2, null]);
+      if (valueFormat([v2])) for (const a of c1) for (const b of c2) exceptions.set(`${a} ${b}`, [a, b, v1, v2]);
+    }
+  }
+  const out = pairGlyphsByFormat([...exceptions.values()]);
+  if (oneSided.length) out.push(...pairClassSubtables(oneSided, 0));
+  if (twoSided.length) out.push(...pairClassSubtables(twoSided, twoFormat | valueFormat(twoSided.map((r) => r[3]))));
+  return out;
+}
+
+/**
+ * PairPos format 2 for class rules whose classes do not overlap on either side. The first glyphs are cut
  * into disjoint classes by which rules name them, and so are the second glyphs, so a pair takes
  * the first rule that covers it even when the written classes overlap (fontTools 4.69.1 does the
  * same in ClassPairPosSubtableBuilder.buildOverlappingSubtables_). Rows are split across
  * subtables to stay under 64 KB.
  */
-function pairClassSubtables(rules) {
+function pairClassSubtables(rules, format2 = undefined) {
   const atoms = (side) => {
     const sig = new Map();
     rules.forEach((r, i) => { for (const g of r[side]) { if (!sig.has(g)) sig.set(g, []); const s = sig.get(g); if (s.at(-1) !== i) s.push(i); } });
@@ -415,7 +514,7 @@ function pairClassSubtables(rules) {
   };
   const a1 = atoms(0), a2 = atoms(2);
   const vf1 = valueFormat(rules.map((r) => r[1])) || 4;
-  const vf2 = valueFormat(rules.map((r) => r[3]));
+  const vf2 = format2 ?? valueFormat(rules.map((r) => r[3]));
   const cell = (x, y) => { const i = x.rules.find((k) => y.rules.includes(k)); return i == null ? null : rules[i]; };
   // Class 0 of ClassDef2 is every glyph not named, so the second-glyph atoms are 1..n.
   const cd2 = new Map();
@@ -511,9 +610,10 @@ class Builder {
   checkAll(classes, loc) { for (const c of classes) this.check(c, loc); }
 
   defaults() {
-    // No languagesystem statement: DFLT and latn, the default language each, which is what Stemma
-    // registers its generated features under. feaLib would use DFLT alone; shapers fall back to
-    // DFLT for a script the font does not list, so both shape the same.
+    // No languagesystem statement: DFLT and latn, the default language each. feaLib would use DFLT
+    // alone, but ufo2ft's kern writer then adds `script latn` for Latin kerning, so in fontmake's
+    // font Latin text finds a latn script with kern alone and loses mark, mkmk and every feature of
+    // the file. Registering everything under both keeps them (a deliberate difference).
     return this.declared.length ? this.declared : [['DFLT', 'dflt'], ['latn', 'dflt']];
   }
 
@@ -597,14 +697,43 @@ class Builder {
     this.declared.push([script, lang]);
   }
 
+  /**
+   * A feature block. Its registrations go into a map of their own and join the font's after the
+   * block, so `language X` inherits (or `exclude_dflt` drops) only this block's default lookups,
+   * as feaLib 4.69.1 FeatureBlock.build does. A `# Automatic Code` line for a feature Stemma
+   * generates splits the block there, as ufo2ft 3.11.0 `_insert` does: the generated lookups are a
+   * block of their own, and the statements after the line start a new block (script, language
+   * and lookupflag back to their defaults).
+   */
   featureBlock(s) {
     if (s.useExtension && s.tag !== 'aalt') throw new FeaError("'useExtension' keyword for feature blocks is allowed only for 'aalt' feature", s.loc);
+    if (s.tag === 'aalt') { this.aaltLoc = s.loc; this.aaltExtension = s.useExtension; }
+    const tag = s.tag.trim();
+    const marker = s.statements.findIndex((x) => x.type === 'automatic');
+    const g = this.generated.find((x) => x.tag === tag);
+    const split = marker >= 0 && g && !g.exclusive && g.lookups.length && !this.inserted.has(tag);
+    const parts = split ? [s.statements.slice(0, marker), null, s.statements.slice(marker + 1)] : [s.statements];
+    for (const part of parts) this.inBlock(s, () => {
+      if (part) { for (const x of part) this.statement(x); return; }
+      this.inserted.add(tag);
+      this.addGenerated(g.lookups);
+      for (const l of g.inFeature ?? g.lookups) this.register(l, this.feature);
+    });
+  }
+
+  inBlock(s, body) {
     this.feature = s.tag;
     this.langSystems = this.defaults();
     [this.script, this.language] = [...this.langSystems].sort((a, b) => (a[0] + a[1] < b[0] + b[1] ? -1 : 1))[0];
     this.cur = null; this.flag = 0; this.filterSet = null; this.useExtension = s.useExtension;
-    if (s.tag === 'aalt') { this.aaltLoc = s.loc; this.aaltExtension = s.useExtension; }
-    for (const x of s.statements) this.statement(x);
+    const outer = this.features;
+    this.features = new Map();
+    body();
+    for (const [k, f] of this.features) {
+      if (!outer.has(k)) outer.set(k, { ...f, lookups: [] });
+      outer.get(k).lookups.push(...f.lookups);
+    }
+    this.features = outer;
     this.reset();
   }
 
@@ -635,7 +764,7 @@ class Builder {
       case 'featureRef':
         if (this.feature !== 'aalt') throw new FeaError('Feature references are only allowed inside "feature aalt"', loc);
         this.aaltFeatures.push(s.tag); return;
-      case 'automatic': return this.insertGeneratedHere();
+      case 'automatic': return; // handled by featureBlock, which splits the block there
       case 'featureNames': return this.featureNames(s);
       case 'cvParameters': return this.cvParameters(s);
       case 'sizeParameters': return this.sizeParameters(s);
@@ -663,25 +792,28 @@ class Builder {
   setScript(script, loc) {
     if (this.feature === 'aalt' || this.feature === 'size') throw new FeaError(`Script statements are not allowed within "feature ${this.feature}"`, loc);
     if (!this.feature) throw new FeaError('Script statements are not allowed within standalone lookup blocks', loc);
-    if (script === this.script && this.language === 'dflt') return this.setLanguage('dflt', true, false, loc);
+    if (script === this.script && this.language === 'dflt') return this.setLanguage(['dflt'], true, false, loc);
     this.cur = null; this.script = script; this.flag = 0; this.filterSet = null;
-    this.setLanguage('dflt', true, false, loc);
+    this.setLanguage(['dflt'], true, false, loc);
   }
 
-  setLanguage(lang, includeDefault, required, loc) {
+  /** @param {string[]} langs */
+  setLanguage(langs, includeDefault, required, loc) {
     if (this.feature === 'aalt' || this.feature === 'size') throw new FeaError(`Language statements are not allowed within "feature ${this.feature}"`, loc);
     if (!this.feature) throw new FeaError('Language statements are not allowed within standalone lookup blocks', loc);
     this.cur = null;
-    if (required && this.required.has(`${this.script}|${lang}`)) throw new FeaError(`Language ${lang.trim()} (script ${this.script.trim()}) has already specified feature ${this.required.get(`${this.script}|${lang}`).trim()} as its required feature`, loc);
-    const k = keyOf(this.script, lang, this.feature);
-    const defaults = this.features.get(keyOf(this.script, 'dflt', this.feature))?.lookups ?? [];
-    if (!this.features.has(k)) this.features.set(k, { script: this.script, lang, tag: this.feature, lookups: [] });
-    const entry = this.features.get(k);
-    if (lang === 'dflt' || includeDefault) { for (const x of defaults) if (!entry.lookups.includes(x)) entry.lookups.push(x); }
-    else entry.lookups = entry.lookups.filter((x) => !defaults.includes(x));
-    if (required) this.required.set(`${this.script}|${lang}`, this.feature);
-    this.langSystems = [[this.script, lang]];
-    this.language = lang;
+    if (required) for (const lang of langs) if (this.required.has(`${this.script}|${lang}`)) throw new FeaError(`Language ${lang.trim()} (script ${this.script.trim()}) has already specified feature ${this.required.get(`${this.script}|${lang}`).trim()} as its required feature`, loc);
+    for (const lang of langs) {
+      const k = keyOf(this.script, lang, this.feature);
+      const defaults = this.features.get(keyOf(this.script, 'dflt', this.feature))?.lookups ?? [];
+      if (!this.features.has(k)) this.features.set(k, { script: this.script, lang, tag: this.feature, lookups: [] });
+      const entry = this.features.get(k);
+      if (lang === 'dflt' || includeDefault) { for (const x of defaults) if (!entry.lookups.includes(x)) entry.lookups.push(x); }
+      else entry.lookups = entry.lookups.filter((x) => !defaults.includes(x));
+      if (required) this.required.set(`${this.script}|${lang}`, this.feature);
+    }
+    this.langSystems = langs.map((lang) => [this.script, lang]);
+    this.language = langs.length === 1 ? langs[0] : null;
   }
 
   setFlag(s, loc) {
@@ -699,7 +831,7 @@ class Builder {
         }
       }
       value |= id << 8;
-    } else value |= s.value & 0xff00;
+    }
     if (s.markFilter) {
       this.check(s.markFilter, loc);
       value |= 0x10;
@@ -955,21 +1087,11 @@ class Builder {
 
   // Generated features and aalt
 
-  /** `# Automatic Code` in a feature block: Stemma's lookups for that feature go here. */
-  insertGeneratedHere() {
-    const tag = this.feature?.trim();
-    const g = this.generated.find((x) => x.tag === tag);
-    if (!g || this.inserted.has(tag)) return;
-    this.cur = null;
-    this.inserted.add(tag);
-    this.addGenerated(g.lookups);
-    for (const l of g.inFeature ?? g.lookups) this.register(l, this.feature, this.defaults());
-  }
-
   insertGenerated() {
     const defined = new Set(this.ast.statements.filter((s) => s.type === 'feature').map((s) => s.tag.trim()));
     for (const g of this.generated) {
       if (this.inserted.has(g.tag) || !g.lookups.length) continue;
+      if (defined.has(g.tag) && g.exclusive) throw new Error(`features.fea (or a file it includes) defines ${g.tag} too, beside the ${g.tag} rule set in Stemma; delete one of the two so the font has one definition`);
       if (defined.has(g.tag)) { if (g.skipNote) this.notes.push(g.skipNote); continue; }
       this.inserted.add(g.tag);
       this.addGenerated(g.lookups);
@@ -1001,12 +1123,23 @@ class Builder {
     for (const l of made) this.register(l, 'aalt', this.defaults());
   }
 
+  /**
+   * GDEF glyph classes by glyph id: the file's GlyphClassDef when it has one; otherwise what feaLib
+   * infers from every lookup in the font, in lookup order, the generated mark lookups Stemma placed
+   * included (ufo2ft writes those as feature code, so feaLib infers from them too), and then the
+   * marks of every mark class, 3.
+   */
   glyphClasses() {
-    if (this.glyphClassDefs) return { explicit: true, classes: this.glyphClassDefs };
-    const out = new Map();
-    for (const l of this.lookups) if (l instanceof LookupB) for (const [g, c] of l.inferGlyphClasses()) out.set(g, c);
-    for (const defs of this.ast.markClasses.values()) for (const d of defs) for (const g of d.glyphs) out.set(g, 3);
-    return { explicit: false, classes: out };
+    const gid = (g) => this.gidOf.get(g);
+    if (this.glyphClassDefs) return new Map([...this.glyphClassDefs].map(([g, c]) => [gid(g), c]));
+    const out = new Map(), marks = [];
+    for (const l of this.lookups) {
+      if (l instanceof LookupB) for (const [g, c] of l.inferGlyphClasses()) out.set(gid(g), c);
+      else if (l.classes) for (const [g, c] of l.classes) { out.set(g, c); if (c === 3 && l.type !== 2) marks.push(g); }
+    }
+    for (const defs of this.ast.markClasses.values()) for (const d of defs) for (const g of d.glyphs) out.set(gid(g), 3);
+    for (const g of marks) out.set(g, 3);
+    return out;
   }
 }
 
@@ -1021,8 +1154,8 @@ function product(classes) {
 /**
  * Compile features.fea and Stemma's generated features into GSUB, GPOS and GDEF.
  * generated: [{ tag, lookups: [GeneratedLookup], inFeature (those the feature lists, default all), skipNote }] in the order ufo2ft writes them (kern,
- * mark, mkmk, then calt); gdef: the glyph classes and item variation store Stemma derived.
- * @param {{ fea?: string | null, file?: string, include?: ((path: string, from: string) => { text: string, file: string } | null) | null, gidOf: Map<string, number>, generated?: { tag: string, lookups: GeneratedLookup[], inFeature?: GeneratedLookup[], skipNote?: string }[], gdef?: { classes?: Map<number, number>, store?: Uint8Array | null }, firstNameID?: number }} opts
+ * mark, mkmk, then calt), each carrying the GDEF classes it implies; gdef: the item variation store Stemma derived.
+ * @param {{ fea?: string | null, file?: string, include?: ((path: string, from: string) => { text: string, file: string } | null) | null, gidOf: Map<string, number>, generated?: { tag: string, lookups: GeneratedLookup[], inFeature?: GeneratedLookup[], skipNote?: string, exclusive?: boolean }[], gdef?: { store?: Uint8Array | null }, firstNameID?: number }} opts
  * @returns {{ GSUB: Uint8Array | null, GPOS: Uint8Array | null, GDEF: Uint8Array | null, names: { nameID: number, platformID: number, encodingID: number, languageID: number, string: string }[], maxContext: number, notes: string[], ast: any }}
  */
 export function compileFeatures({ fea = null, file = 'features.fea', include = null, gidOf, generated = [], gdef = {}, firstNameID = 256 }) {
@@ -1045,11 +1178,7 @@ export function compileFeatures({ fea = null, file = 'features.fea', include = n
     out[table] = assembleLayout(lookups, feats, { params, keepEmpty: table === 'GPOS' ? new Set(['size']) : new Set() });
     out.maxContext = Math.max(out.maxContext, maxContext(lookups));
   }
-  // GDEF: the file's own GlyphClassDef wins; otherwise Stemma's anchor classes, with what feaLib
-  // infers from the file's mark classes and mark lookups laid over them.
-  const { explicit, classes } = b.glyphClasses();
-  const glyphClasses = new Map(explicit ? [] : gdef.classes ?? []);
-  for (const [g, c] of classes) glyphClasses.set(gidOf.get(g), c);
+  const glyphClasses = b.glyphClasses();
   const byGid = (m) => new Map([...m].map(([g, v]) => [gidOf.get(g), v]));
   out.GDEF = buildGDEF({
     glyphClasses,

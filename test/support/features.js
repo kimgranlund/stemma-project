@@ -6,6 +6,8 @@
 //         merged in through "# Automatic Code"; anchors on a, e, o, A and the marks
 //   FeaB  test/fixtures/features/FeaB.fea: an include from the folder that holds the UFO, an
 //         explicit GDEF, its own kern and mark (Stemma's are left out), size, a name override
+//   FeaC  test/fixtures/features/FeaC.fea: the cases a review found (value formats in pair rules,
+//         language inheritance per block, several language tags, a marker mid-block, a BOM)
 // Each glyph is a rectangle of its own height, so a wrong glyph is visible. Both have
 // kerning.plist pairs T a -70 and A V -80.
 
@@ -55,7 +57,7 @@ function glyphFont(familyName) {
   return font;
 }
 
-export const FIXTURES = { FeaA: 'FeaA.fea', FeaB: 'FeaB.fea' };
+export const FIXTURES = { FeaA: 'FeaA.fea', FeaB: 'FeaB.fea', FeaC: 'FeaC.fea' };
 
 /** One fixture as UFO sources with its features.fea (and the shared include beside the UFO), read back: { font, tree, ufoDir }. */
 export async function fixtureSources(family) {
@@ -94,4 +96,5 @@ export const CASES = [
   ['act ctt cttt', { dlig: true }, 'en'],
   ['Ta To. 1. 0. --- T.', { ss02: true }, 'en'],
   ['Te Va', { cpsp: true }, 'en'],
+  ...['TaT Toa aTo', 'WWW eb ft cW aW Wb', 'f\u0323i fi', 'To Vo Ta AV A\u0308', 'fit flit ffi ii'].flatMap((t) => [[t, {}, 'en'], [t, {}, 'tr'], [t, {}, 'az']]),
 ];

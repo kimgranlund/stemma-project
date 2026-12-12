@@ -15,6 +15,7 @@
 //     components: [{ gid, transform: [a, b, c, d, dx, dy] }]   (TrueType composites)
 //     points, contourCount, depth   (filled in for maxp) }
 
+import { MAC_ROMAN_HIGH } from '../formats/fea.js';
 import { BinWriter } from './sfnt.js';
 import { UNICODE_RANGES, MAC_GLYPH_NAMES } from './data.js';
 import { coverageTable, assembleLayout, buildGDEF, GeneratedLookup } from './layout.js';
@@ -234,7 +235,8 @@ export function makeName(names, extra = []) {
   const list = [...records.values()].sort((a, b) => a.platformID - b.platformID || a.encodingID - b.encodingID || a.languageID - b.languageID || a.nameID - b.nameID);
   const strings = list.map(({ platformID, string: s }) => {
     const out = new BinWriter(s.length * 2);
-    for (let i = 0; i < s.length; i++) platformID === 1 ? out.u8(s.charCodeAt(i) < 128 ? s.charCodeAt(i) : 0x3f) : out.u16(s.charCodeAt(i));
+    const mac = (c) => (c.charCodeAt(0) < 128 ? c.charCodeAt(0) : MAC_ROMAN_HIGH.indexOf(c) >= 0 ? 128 + MAC_ROMAN_HIGH.indexOf(c) : 0x3f);
+    for (let i = 0; i < s.length; i++) platformID === 1 ? out.u8(mac(s[i])) : out.u16(s.charCodeAt(i));
     return out.toBytes();
   });
   const w = new BinWriter();
@@ -398,7 +400,11 @@ export function markLookups(marks) {
     for (const c of list) if (c.marks.length && c.bases.length) {
       const sub = markSubtable(type, c);
       const filter = type === 6 ? [...new Set([...c.marks, ...c.bases].map(([g]) => g))] : null;
-      out[tag].push(new GeneratedLookup('GPOS', type, () => [sub], { maxContext: 2, filter }));
+      // The GDEF classes feaLib infers from this lookup: its bases 1 (3 for mark-to-mark), its marks 3.
+      const classes = new Map();
+      for (const [g] of c.bases) if (g) classes.set(g, type === 6 ? 3 : 1);
+      for (const [g] of c.marks) if (g) classes.set(g, 3);
+      out[tag].push(new GeneratedLookup('GPOS', type, () => [sub], { maxContext: 0, filter, classes }));
     }
   }
   return out;

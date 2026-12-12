@@ -26,7 +26,7 @@ const MAX_INCLUDE_DEPTH = 50;
 /** Tokens of one file, includes expanded in place: { t: name|class|num|float|str|sym|comment, v, loc }. */
 function lex(text, file, include, depth = 0) {
   const out = [];
-  let i = 0, line = 1;
+  let i = text.charCodeAt(0) === 0xfeff ? 1 : 0, line = 1; // a UTF-8 byte order mark, as feaLib skips it
   const n = text.length;
   const loc = () => ({ file, line });
   while (i < n) {
@@ -461,7 +461,13 @@ class Parser {
 
   language() {
     const loc = this.keyword('language').loc;
-    const lang = this.tag();
+    // Several tags in one statement (`language TRK AZE CRT;`) name several language systems, as
+    // feaLib 4.69.1 parse_language_ reads them.
+    const langs = [this.tag()];
+    const flags = ['exclude_dflt', 'excludeDFLT', 'include_dflt', 'includeDFLT', 'required'];
+    while (this.peek()?.t === 'name' && !flags.includes(this.peek().v)) langs.push(this.tag());
+    if (langs.length > 1 && langs.includes('dflt')) throw new FeaError('"dflt" must be the only tag in a language statement', loc);
+    const lang = [...new Set(langs)];
     let includeDefault = true, required = false;
     if (this.isName(['exclude_dflt', 'excludeDFLT'])) { this.i++; includeDefault = false; }
     else if (this.isName(['include_dflt', 'includeDFLT'])) this.i++;
@@ -813,10 +819,19 @@ class Parser {
   }
 }
 
-/** Name strings: \XXXX (Windows, UTF-16 code units in hex) or \XX (Macintosh) escapes. */
+/**
+ * Mac OS Roman, bytes 0x80 to 0xFF, as Python's mac_roman codec has them (checked 12 December 2026),
+ * which fontTools uses for Macintosh name records with encoding 0.
+ */
+export const MAC_ROMAN_HIGH = 'ÄÅÇÉÑÖÜáàâäãåçéèêëíìîïñóòôöõúùûü†°¢£§•¶ß®©™´¨≠ÆØ∞±≤≥¥µ∂∑∏π∫ªºΩæø¿¡¬√ƒ≈∆«»…\u00a0ÀÃÕŒœ–—“”‘’÷◊ÿŸ⁄€‹›\ufb01\ufb02‡·‚„‰ÂÊÁËÈÍÎÏÌÓÔ\uf8ffÒÚÛÙıˆ˜¯˘˙˚¸˝˛ˇ';
+
+/**
+ * Name strings: \\XXXX (Windows, UTF-16 code units in hex) or \\XX (Macintosh, one byte, read as
+ * Mac OS Roman, as feaLib does) escapes.
+ */
 function unescapeName(s, platformID) {
   if (platformID === 3) return s.replace(/\\([0-9a-fA-F]{4})/g, (_, h) => String.fromCharCode(parseInt(h, 16)));
-  return s.replace(/\\([0-9a-fA-F]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16)));
+  return s.replace(/\\([0-9a-fA-F]{2})/g, (_, h) => { const b = parseInt(h, 16); return b < 128 ? String.fromCharCode(b) : MAC_ROMAN_HIGH[b - 128]; });
 }
 
 /** The syntax tree of a feature file. include(path, fromFile) returns { text, file } or null. */

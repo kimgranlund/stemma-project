@@ -14,7 +14,7 @@ import { compileVariable } from '../src/export/variable.js';
 import { parseFea, FeaError } from '../src/formats/fea.js';
 import { compileFeatures } from '../src/export/feaBuild.js';
 import { kernLookup } from '../src/export/tables.js';
-import { buildFeatureFonts, fixtureSources, CASES, NOW } from './support/features.js';
+import { buildFeatureFonts, fixtureSources, FIXTURES, CASES, NOW } from './support/features.js';
 import { readKernPairs, readGDEFClasses } from './support/gpos.js';
 
 const expected = JSON.parse(await readFile(new URL('./fixtures/features/expected.json', import.meta.url), 'utf8'));
@@ -23,7 +23,7 @@ const sha = (b) => createHash('sha256').update(b).digest('hex');
 
 test('GSUB, GPOS and GDEF are byte for byte the tables HarfBuzz shaped the same as fontmake\'s', () => {
   let n = 0;
-  for (const family of ['FeaA', 'FeaB']) {
+  for (const family of Object.keys(FIXTURES)) {
     for (const format of ['otf', 'ttf']) {
       const exp = expected.fonts[`${family}.${format}`];
       const { tables } = readSfnt(built[family][format]);
@@ -35,7 +35,7 @@ test('GSUB, GPOS and GDEF are byte for byte the tables HarfBuzz shaped the same 
       assert.equal(exp.cases.length, CASES.length, 'every case was shaped');
     }
   }
-  assert.equal(n, 12);
+  assert.equal(n, Object.keys(FIXTURES).length * 6);
 });
 
 test('the shaped cases cover each rule kind (the fixture is not vacuous)', () => {
@@ -156,4 +156,11 @@ test('explicit GDEF classes replace the anchor classes; otherwise feaLib\'s infe
   assert.equal(a.get(gid('acutecomb')), 3);
   assert.equal(a.get(gid('T')), undefined, 'a glyph no mark lookup uses stays unclassified, as in fontmake');
   assert.equal(b.get(gid('c_t')), 2, 'FeaB lists c_t as a ligature');
+});
+
+test('Stemma\'s calt rule beside a calt block in an included file is refused, not dropped', () => {
+  const gidOf = new Map([['.notdef', 0], ['a', 1], ['b', 2]]);
+  const calt = new (class { constructor() { this.table = 'GSUB'; this.type = 1; this.flag = 0; this.classes = null; } subtables() { return []; } maxContext() { return 1; } alternateGlyphs() { return new Map(); } })();
+  const include = () => ({ text: 'feature calt { sub a by b; } calt;', file: 'more.fea' });
+  assert.throws(() => compileFeatures({ fea: 'include(more.fea);', include, gidOf, generated: [{ tag: 'calt', lookups: [calt], exclusive: true }] }), /defines calt too/);
 });

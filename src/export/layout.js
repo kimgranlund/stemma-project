@@ -113,11 +113,12 @@ export class GeneratedLookup {
    * @param {'GSUB' | 'GPOS'} table
    * @param {number} type
    * @param {(ctx: { index: (l: any) => number }) => Uint8Array[]} build
-   * @param {{ flag?: number, maxContext?: number, filter?: number[] | null }} [opts] filter: the glyph ids of a mark
-   *   filtering set, which the feature compiler numbers and sets (UseMarkFilteringSet) when it places the lookup
+   * @param {{ flag?: number, maxContext?: number, filter?: number[] | null, classes?: Map<number, number> | null }} [opts] filter: the glyph ids of a mark
+   *   filtering set, which the feature compiler numbers and sets (UseMarkFilteringSet) when it places the lookup;
+   *   classes: the GDEF glyph classes (gid -> 1 base, 3 mark) the lookup implies, used only when it is placed
    */
-  constructor(table, type, build, { flag = 0, maxContext: mc = 1, filter = null } = {}) {
-    this.table = table; this.type = type; this.build = build; this.flag = flag; this.markFilterSet = null; this.extension = false; this.mc = mc; this.filter = filter;
+  constructor(table, type, build, { flag = 0, maxContext: mc = 1, filter = null, classes = null } = {}) {
+    this.table = table; this.type = type; this.build = build; this.flag = flag; this.markFilterSet = null; this.extension = false; this.mc = mc; this.filter = filter; this.classes = classes;
   }
   /** @param {{ index: (l: any) => number }} ctx */
   subtables(ctx) { return this.build(ctx); }
@@ -199,6 +200,7 @@ export function assembleLayout(lookups, features, { params = new Map(), keepEmpt
   const slb = sl.toBytes(), flb = fl.toBytes();
   let llb = lookupList(built, false, tableTag);
   if (!llb) llb = lookupList(built, true, tableTag);
+  if (!llb) throw new RangeError(`${tableTag}: ${lookups.length} lookups do not fit 16-bit offsets even as extension lookups; split the features across fewer lookups`);
   if (10 + slb.length + flb.length > 0xffff) throw new RangeError(`${tableTag}: the script and feature lists pass 64 KB`);
   const w = new BinWriter();
   w.u16(1).u16(0).u16(10).u16(10 + slb.length).u16(10 + slb.length + flb.length);
