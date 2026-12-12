@@ -18,6 +18,7 @@
 
 import { parseXML, elements, firstElement, sourceOf, attrString, formatNumber } from '../formats/xml.js';
 import { fromElement, toPlistLines } from '../formats/plist.js';
+import { storedId, codeName, mapAnatomy, mapTreatments } from './storedIds.js';
 
 /** Glyph lib keys Stemma owns. Glyph-level keys are written to the default master's .glif only. */
 export const LIB = {
@@ -67,7 +68,8 @@ export function readGlif(text, masterId) {
   let componentBindings = null;
   const layerFields = {};
   for (const [k, v] of Object.entries(lib)) {
-    if (k in GLYPH_KEYS) glyphFields[GLYPH_KEYS[k]] = v;
+    if (k === LIB.anatomy) glyphFields.anatomy = mapAnatomy(v, codeName);
+    else if (k in GLYPH_KEYS) glyphFields[GLYPH_KEYS[k]] = v;
     else if (k in LAYER_KEYS) layerFields[LAYER_KEYS[k]] = v;
     else if (k === LIB.componentValues) componentValues = v;
     else if (k === LIB.componentBindings) componentBindings = v;
@@ -146,7 +148,7 @@ export function readGlif(text, masterId) {
   layer.seq = max;
   for (const path of layer.paths) rotateToNode(path);
 
-  if (Array.isArray(treatmentStack) && treatmentStack.length) layer.treatments = treatmentStack;
+  if (Array.isArray(treatmentStack) && treatmentStack.length) layer.treatments = mapTreatments(treatmentStack, codeName);
   Object.assign(layer, layerFields);
   if (componentValues) for (const c of layer.components ?? []) if (componentValues[c.id]) c.values = componentValues[c.id];
   if (componentBindings) for (const c of layer.components ?? []) if (componentBindings[c.id]) c.bind = componentBindings[c.id];
@@ -198,10 +200,10 @@ export function writeGlif(glyph, layer, { isDefault = true } = {}) {
 
   const lib = { ...(layer.lib ?? {}) };
   if (isDefault) {
-    for (const [key, field] of Object.entries(GLYPH_KEYS)) if (glyph[field] !== undefined && glyph[field] !== null) lib[key] = glyph[field];
+    for (const [key, field] of Object.entries(GLYPH_KEYS)) if (glyph[field] !== undefined && glyph[field] !== null) lib[key] = key === LIB.anatomy ? mapAnatomy(glyph[field], storedId) : glyph[field];
   }
   if (Object.keys(nodeTypes).length) lib[LIB.nodeTypes] = nodeTypes;
-  if (layer.treatments?.length) lib[LIB.treatments] = layer.treatments;
+  if (layer.treatments?.length) lib[LIB.treatments] = mapTreatments(layer.treatments, storedId);
   for (const [key, field] of Object.entries(LAYER_KEYS)) if (layer[field] != null) lib[key] = layer[field];
   const values = Object.fromEntries((layer.components ?? []).filter((c) => c.values && Object.keys(c.values).length).map((c) => [c.id, c.values]));
   if (Object.keys(values).length) lib[LIB.componentValues] = values;

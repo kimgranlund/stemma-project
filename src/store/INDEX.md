@@ -16,6 +16,7 @@ Saving and opening: UFO 3 and the designspace, the .stemma project folder, zip, 
 | `samples.js` | Saved proof samples and the receipts of built fonts (issue #86). |
 | `store.js` | The project store: every project's working copy, in one file system. |
 | `storeWorker.js` | The store worker: the only code that writes to OPFS. |
+| `storedIds.js` | Vocabulary names in saved fonts: the model and the code use code names (inkTrap, serifPart), and files store the concept's id (treatment:ink-trap, anatomy:serif-part). |
 | `ufo.js` | UFO 3 masters and the designspace <-> the Stemma font model. |
 | `zip.js` | .stemma.zip: the project tree as one file, for sharing and for saving in browsers that cannot write a folder (Firefox, Safari). |
 
