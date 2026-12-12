@@ -10,8 +10,8 @@
 // placement by typed offsets, and decompose one. Each is one op through the registry, so one
 // undo step; handlers read session.state, not the memos, so they never act on a stale view.
 
-import { render } from '../../vendor/solid/web/web.js';
-import { For, Show, createMemo, createSignal } from '../../vendor/solid/solid-js/solid.js';
+import { createMemo, createSignal } from '../../vendor/solid/solid-js/solid.js';
+import { solidPanel, tpl } from './solid.js';
 import { usesModel, placementsModel, resolveTrail, goToGlyph, goBack, selectedPaths, partName, editWords, offsetSteps, decomposeStep } from './componentsModel.js';
 
 // The return trail outlives a mount, so closing and reopening the pane keeps the way back.
@@ -32,19 +32,11 @@ export default {
   railLabel: 'Comp.',
   icon: '⧉',
   title: 'Components: where this glyph is used, and its own placements',
-  mount(el, ctx) {
-    // html templates need a document when their module loads, and the panel list is imported by
-    // node tests, so the template module is loaded here, on first mount (cached after that).
-    let stop = null, stopped = false;
-    import('../../vendor/solid/html/html.js')
-      .then(({ default: html }) => { if (!stopped) stop = mountPane(html.define({ For, Show }), el, ctx); })
-      .catch((err) => { if (!stopped) el.textContent = `The Components pane could not start: ${err.message}`; });
-    return () => { stopped = true; stop?.(); };
-  },
+  mount: solidPanel(Pane),
 };
 
-/** Draw the pane into el with the template tag tpl. Returns dispose. */
-function mountPane(tpl, el, ctx) {
+/** The pane, a Solid component. */
+function Pane(ctx) {
   const { session, ui } = ctx;
   const [trail, setTrail] = trailOf(session);
   const go = (name) => setTrail(goToGlyph(session, trail(), name, ctx.viewport));
@@ -80,56 +72,52 @@ function mountPane(tpl, el, ctx) {
     if ('problem' in d) return d.problem;
     return editWords(session.tools.edit([d.step], { why: `Decompose ${id}` }));
   });
-  function Pane() {
-    const uses = createMemo(() => usesModel(ui.font(), ui.glyph(), ui.master()));
-    const placements = createMemo(() => placementsModel(ui.font(), ui.glyph(), ui.master()));
-    const placementIds = createMemo(() => placements().map((p) => p.id));
-    const backTo = createMemo(() => resolveTrail(ui.font(), trail()).stop);
-    const picked = createMemo(() => selectedPaths(ui.font().glyphs[ui.glyph()]?.layers[ui.master()], ui.selection()));
-    const offsetField = (p, axis) => tpl`<label class="small">${axis}
-      <input type="text" inputmode="numeric" size="5" value=${() => String(p()[axis])} data-offset=${axis}
-        aria-label=${`${p().id} ${axis} offset in font units`}
-        onKeyDown=${(e) => {
-          if (e.key === 'Enter') { offset(p().id, axis, e.currentTarget.value); e.currentTarget.value = String(p()[axis]); }
-          if (e.key === 'Escape') e.currentTarget.value = String(p()[axis]);
-        }}
-        onBlur=${(e) => { e.currentTarget.value = String(p()[axis]); }} /></label>`;
-    return tpl`
-      <Show when=${backTo}>
-        <p><button type="button" class="link-btn" data-components-back onClick=${back}>${() => `← Back to ${backTo()?.glyph}`}</button></p>
-      </Show>
-      <h3>Used in</h3>
-      <p class="small" data-components-verdict>${() => uses().verdict}</p>
+  const uses = createMemo(() => usesModel(ui.font(), ui.glyph(), ui.master()));
+  const placements = createMemo(() => placementsModel(ui.font(), ui.glyph(), ui.master()));
+  const placementIds = createMemo(() => placements().map((p) => p.id));
+  const backTo = createMemo(() => resolveTrail(ui.font(), trail()).stop);
+  const picked = createMemo(() => selectedPaths(ui.font().glyphs[ui.glyph()]?.layers[ui.master()], ui.selection()));
+  const offsetField = (p, axis) => tpl`<label class="small">${axis}
+    <input type="text" inputmode="numeric" size="5" value=${() => String(p()[axis])} data-offset=${axis}
+      aria-label=${`${p().id} ${axis} offset in font units`}
+      onKeyDown=${(e) => {
+        if (e.key === 'Enter') { offset(p().id, axis, e.currentTarget.value); e.currentTarget.value = String(p()[axis]); }
+        if (e.key === 'Escape') e.currentTarget.value = String(p()[axis]);
+      }}
+      onBlur=${(e) => { e.currentTarget.value = String(p()[axis]); }} /></label>`;
+  return tpl`
+    <Show when=${backTo}>
+      <p><button type="button" class="link-btn" data-components-back onClick=${back}>${() => `← Back to ${backTo()?.glyph}`}</button></p>
+    </Show>
+    <h3>Used in</h3>
+    <p class="small" data-components-verdict>${() => uses().verdict}</p>
+    <ul class="plain small">
+      <For each=${() => uses().rows}>${(row) => {
+        const r = typeof row === 'function' ? row() : row;
+        return tpl`<li><button type="button" class="link-btn" data-host=${r.host} data-placement=${r.placement} onClick=${() => go(r.host)}>${r.host}</button> <code>${r.placement}</code> ${r.via ? `through ${r.via}, ` : ''}${r.where}</li>`;
+      }}</For>
+    </ul>
+    <For each=${() => uses().notes}>${(n) => tpl`<p class="warn small">${typeof n === 'function' ? n() : n}</p>`}</For>
+    <h3>${() => `Components in ${ui.glyph()}`}</h3>
+    <Show when=${() => placements().length} fallback=${tpl`<p class="muted small">None</p>`}>
       <ul class="plain small">
-        <For each=${() => uses().rows}>${(row) => {
-          const r = typeof row === 'function' ? row() : row;
-          return tpl`<li><button type="button" class="link-btn" data-host=${r.host} data-placement=${r.placement} onClick=${() => go(r.host)}>${r.host}</button> <code>${r.placement}</code> ${r.via ? `through ${r.via}, ` : ''}${r.where}</li>`;
+        <For each=${placementIds}>${(row) => {
+          // Rows are keyed by placement id, so a commit updates a row in place and the field
+          // being typed in keeps its focus.
+          const id = typeof row === 'function' ? row() : row;
+          const p = () => placements().find((x) => x.id === id) ?? { id, base: '', where: '', exists: false, x: 0, y: 0 };
+          return tpl`<li class="placement-row" data-placement-row=${id}><code>${id}</code>${' '}<Show when=${() => p().exists} fallback=${tpl`<span class="warn">${() => `${p().base} (missing)`}</span>`}><button type="button" class="link-btn" data-source=${() => p().base} title=${() => `Go to ${p().base}`} onClick=${() => go(p().base)}>${() => p().base}</button></Show>${' '}${() => p().where}
+            <span class="placement-edit">${offsetField(p, 'x')}${offsetField(p, 'y')}
+              <button type="button" data-decompose=${id} disabled=${() => !p().exists} onClick=${() => decompose(id)}>Decompose</button></span></li>`;
         }}</For>
       </ul>
-      <For each=${() => uses().notes}>${(n) => tpl`<p class="warn small">${typeof n === 'function' ? n() : n}</p>`}</For>
-      <h3>${() => `Components in ${ui.glyph()}`}</h3>
-      <Show when=${() => placements().length} fallback=${tpl`<p class="muted small">None</p>`}>
-        <ul class="plain small">
-          <For each=${placementIds}>${(row) => {
-            // Rows are keyed by placement id, so a commit updates a row in place and the field
-            // being typed in keeps its focus.
-            const id = typeof row === 'function' ? row() : row;
-            const p = () => placements().find((x) => x.id === id) ?? { id, base: '', where: '', exists: false, x: 0, y: 0 };
-            return tpl`<li class="placement-row" data-placement-row=${id}><code>${id}</code>${' '}<Show when=${() => p().exists} fallback=${tpl`<span class="warn">${() => `${p().base} (missing)`}</span>`}><button type="button" class="link-btn" data-source=${() => p().base} title=${() => `Go to ${p().base}`} onClick=${() => go(p().base)}>${() => p().base}</button></Show>${' '}${() => p().where}
-              <span class="placement-edit">${offsetField(p, 'x')}${offsetField(p, 'y')}
-                <button type="button" data-decompose=${id} disabled=${() => !p().exists} onClick=${() => decompose(id)}>Decompose</button></span></li>`;
-          }}</For>
-        </ul>
-      </Show>
-      <h3>Extract</h3>
-      <Show when=${() => picked().paths.length} fallback=${tpl`<p class="muted small">Select closed contours to make them a component.</p>`}>
-        <form class="extract-row small" onSubmit=${(e) => { e.preventDefault(); extract(e.currentTarget.elements.namedItem('part')); }}>
-          <input name="part" type="text" size="12" data-extract-name placeholder=${() => partName(ui.font(), ui.glyph())} aria-label="Name of the new component glyph" />
-          <button type="submit" data-extract>${() => `Extract ${picked().paths.length} contour${picked().paths.length > 1 ? 's' : ''}`}</button>
-        </form>
-      </Show>
-      <p class="warn small" data-components-status>${status}</p>`;
-  }
-  el.textContent = '';
-  return render(Pane, el);
+    </Show>
+    <h3>Extract</h3>
+    <Show when=${() => picked().paths.length} fallback=${tpl`<p class="muted small">Select closed contours to make them a component.</p>`}>
+      <form class="extract-row small" onSubmit=${(e) => { e.preventDefault(); extract(e.currentTarget.elements.namedItem('part')); }}>
+        <input name="part" type="text" size="12" data-extract-name placeholder=${() => partName(ui.font(), ui.glyph())} aria-label="Name of the new component glyph" />
+        <button type="submit" data-extract>${() => `Extract ${picked().paths.length} contour${picked().paths.length > 1 ? 's' : ''}`}</button>
+      </form>
+    </Show>
+    <p class="warn small" data-components-status>${status}</p>`;
 }

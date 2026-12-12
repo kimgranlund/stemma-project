@@ -13,10 +13,20 @@ function coverage(v, o) {
   else for (let i = 0, n = u16(v, o + 2); i < n; i++) { const a = u16(v, o + 4 + i * 6), b = u16(v, o + 6 + i * 6); for (let g = a; g <= b; g++) out.push(g); }
   return out;
 }
-const anchor = (v, o) => [i16(v, o + 2), i16(v, o + 4)];
+/** An anchor's [x, y]; a format 3 anchor's VariationIndex deltas are added through vary(outer, inner) when given. */
+function anchor(v, o, vary) {
+  let x = i16(v, o + 2), y = i16(v, o + 4);
+  if (u16(v, o) === 3 && vary) {
+    const dev = (off) => (off ? vary(u16(v, o + off), u16(v, o + off + 2)) : 0);
+    const xo = u16(v, o + 6), yo = u16(v, o + 8);
+    for (const off of [xo, yo]) if (off && u16(v, o + off + 4) !== 0x8000) throw new Error('not a VariationIndex table');
+    x += dev(xo); y += dev(yo);
+  }
+  return [x, y];
+}
 
 /** { features: { tag: [lookup index] }, lookups: [{ type, marks: Map(gid -> [cls, x, y]), bases: Map(gid -> [[x, y] per class]) }] } */
-export function readGPOS(bytes) {
+export function readGPOS(bytes, vary = null) {
   const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const fl = u16(v, 6), ll = u16(v, 8);
   const features = {};
@@ -35,16 +45,53 @@ export function readGPOS(bytes) {
         const s = l + u16(v, l + 6 + k * 2);
         const markCov = coverage(v, s + u16(v, s + 2)), baseCov = coverage(v, s + u16(v, s + 4));
         const classes = u16(v, s + 6), ma = s + u16(v, s + 8), ba = s + u16(v, s + 10);
-        markCov.forEach((g, j) => look.marks.set(g, [u16(v, ma + 2 + j * 4), ...anchor(v, ma + u16(v, ma + 4 + j * 4))]));
+        markCov.forEach((g, j) => look.marks.set(g, [u16(v, ma + 2 + j * 4), ...anchor(v, ma + u16(v, ma + 4 + j * 4), vary)]));
         baseCov.forEach((g, j) => look.bases.set(g, Array.from({ length: classes }, (_, c) => {
           const off = u16(v, ba + 2 + (j * classes + c) * 2);
-          return off ? anchor(v, ba + off) : null;
+          return off ? anchor(v, ba + off, vary) : null;
         })));
       }
     }
     lookups.push(look);
   }
   return { features, lookups };
+}
+
+/**
+ * GDEF 1.3's item variation store read at a normalized location (one value per
+ * axis, -1 to 1): returns (outer, inner) => the interpolated delta, rounded.
+ */
+export function readGDEFVariation(bytes, location) {
+  const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  if (u16(v, 2) < 3) throw new Error('GDEF has no item variation store');
+  const store = v.getUint32(14);
+  const rl = store + v.getUint32(store + 2);
+  const axes = u16(v, rl), nRegions = u16(v, rl + 2);
+  const f2 = (o) => v.getInt16(o) / 16384;
+  const scalars = Array.from({ length: nRegions }, (_, r) => {
+    let s = 1;
+    for (let a = 0; a < axes; a++) {
+      const o = rl + 4 + (r * axes + a) * 6, [lo, peak, hi] = [f2(o), f2(o + 2), f2(o + 4)], c = location[a] ?? 0;
+      if (peak === 0) continue;
+      if (c < lo || c > hi) return 0;
+      if (c === peak) continue;
+      s *= c < peak ? (c - lo) / (peak - lo) : (hi - c) / (hi - peak);
+    }
+    return s;
+  });
+  return (outer, inner) => {
+    const d = store + v.getUint32(store + 8 + outer * 4);
+    const words = u16(v, d + 2) & 0x7fff, n = u16(v, d + 4);
+    const regionOf = Array.from({ length: n }, (_, k) => u16(v, d + 6 + k * 2));
+    let o = d + 6 + n * 2 + inner * (words * 2 + (n - words));
+    let sum = 0;
+    for (let k = 0; k < n; k++) {
+      const delta = k < words ? v.getInt16(o) : v.getInt8(o);
+      o += k < words ? 2 : 1;
+      sum += delta * scalars[regionOf[k]];
+    }
+    return Math.round(sum);
+  };
 }
 
 /** GDEF glyph classes: Map(gid -> class), from a format 1 or 2 ClassDef. */

@@ -435,7 +435,9 @@ export function editTools(shared) {
       const moved = renamed ? names : names.filter((name) => s.font.glyphs[name] !== p.before[name]);
       // Kerning or masters changed since the proposal was made: run the edit again on the masters as they are now.
       const mastersMoved = !!p.masters && s.font.masters !== p.masters.before;
-      if ((moved.length && (p.hasFontOps || renamed)) || mastersMoved || metaStale(p.meta)) {
+      // A font op reads the whole font (a code point another glyph took meanwhile), so any change since counts.
+      const fontMoved = p.hasFontOps && s.font.rev !== p.fontRev;
+      if ((moved.length && (p.hasFontOps || renamed)) || fontMoved || mastersMoved || metaStale(p.meta)) {
         // The font changed while the proposal was open: run the whole edit again on it,
         // with the glyphs it names followed to their current names.
         const steps = renamed ? p.steps.map((st) => (st.glyph ? { ...st, glyph: follow(st.glyph) } : st)) : p.steps;

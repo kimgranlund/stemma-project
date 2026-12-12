@@ -13,7 +13,7 @@
 // default master's outlines and metrics fill the static tables; the other
 // masters become deltas through the variation model (designModel in src/core/variation.js),
 // region by region, in gvar (outlines and phantom points), HVAR (advances),
-// MVAR (vertical metrics) and GDEF + GPOS (kerning).
+// MVAR (vertical metrics) and GDEF + GPOS (kerning, and mark and mkmk from the anchors, varying with the masters).
 
 import { exportTargets, resolveExportTarget, skipExportGlyphs, skippedTreatments, featuresText } from './sources.js';
 import { designAxes, mapToUser } from '../formats/designspace.js';
@@ -21,8 +21,9 @@ import { flatPaths, directionFlips, reversed, segmentList, compositeOK } from '.
 import { curvesToQuadratic } from './cu2qu.js';
 import { designModel, normalizeValue } from '../core/variation.js';
 import { resolveInfo, postscriptName, notdefLayer, caltForExport } from './compile.js';
-import { makeHead, makeHhea, makeHmtx, makeMaxp, makeOS2, makeCmap, makeName, makePost, makeGlyfLoca, makeGPOS, makeGSUB, otRound } from './tables.js';
-import { makeFvar, makeAvar, makeSTAT, makeGvar, makeHvar, makeMvar, makeVarStore, makeGdefVarStore } from './vartables.js';
+import { makeHead, makeHhea, makeHmtx, makeMaxp, makeOS2, makeCmap, makeName, makePost, makeGlyfLoca, makeGPOS, makeGSUB, makeGDEF, otRound } from './tables.js';
+import { variableMarkAttachment } from './marks.js';
+import { makeFvar, makeAvar, makeSTAT, makeGvar, makeHvar, makeMvar, makeVarStore } from './vartables.js';
 import { writeSfnt } from './sfnt.js';
 import { defaultMasterOf } from '../core/model.js';
 import { variableItalicRecipe, derivedTarget, italicStyleName, italicSuffix, swapLayers, shearLayers, italicAngleOf } from './derive.js';
@@ -308,6 +309,18 @@ export async function compileVariable(font, { tree = null, srcDir = '', omitSkip
     supports.forEach((s, k) => { if (k) row[regionIndex(s)] += deltas[k]; });
     return row;
   };
+  // Mark and mkmk from the anchors, each coordinate varying as the masters' anchors do.
+  const attach = variableMarkAttachment(glyphs.map((g) => g.name), resolved.map((r) => r.layers), defIdx, gidOf, (vals, has) => {
+    const idx = has.map((h, i) => (h ? i : -1)).filter((i) => i >= 0);
+    const m = modelFor(has);
+    m.supports.forEach((sp, k) => { if (k) regionIndex(sp); }); // a sparse anchor's own model may add regions
+    const deltas = m.deltas(idx.map((i) => vals[i]), otRound);
+    const row = rowOver(m.supports, deltas);
+    return row.some((d) => d) ? row : null;
+  });
+  attach.notes.forEach((n) => notes.add(n));
+  const fea = featuresText(font, tree, srcDir);
+  if (attach.count && fea && /\bfeature\s+(mark|mkmk)\s*\{/.test(fea)) notes.add('The mark and mkmk features are built from the anchors; the ones in features.fea are not compiled.');
   // Kerning: every master's pairs, the default's value plus deltas.
   const kern = variableKerning(resolved.map((r) => r.kerning), gidOf, model, defIdx, (s) => regionIndex(s), regions.length);
   const hvar = hvarRows.map((r) => rowOver(r.supports, r.deltas));
@@ -364,10 +377,14 @@ export async function compileVariable(font, { tree = null, srcDir = '', omitSkip
   }
   if (axes.some((a) => /<labels[\s>]/.test(a.inner ?? ''))) notes.add('The designspace axis labels are not read yet; STAT names each axis value from the named instances instead.');
 
-  const gdefStore = kern.rows.length ? makeVarStore(regions, kern.rows.map(pad)) : null;
+  // One item variation store in GDEF for kerning and anchors.
+  const varRows = [...kern.rows, ...attach.refs.map((r) => r.row)];
+  const gdefStore = varRows.length ? makeVarStore(regions, varRows.map(pad)) : null;
   kern.refs.forEach((v, i) => { v.device = gdefStore.index[i]; });
-  const gpos = makeGPOS(kern.pairs);
-  const calt = caltForExport(font, gidOf, featuresText(font, tree, srcDir));
+  attach.refs.forEach((v, i) => { v.device = gdefStore.index[kern.rows.length + i]; });
+  const gpos = makeGPOS(kern.pairs, attach.count ? attach.marks : null);
+  const gdef = attach.count || gdefStore ? makeGDEF(attach.count ? attach.classes : new Map(), gdefStore?.bytes ?? null) : null;
+  const calt = caltForExport(font, gidOf, fea);
   const gsub = makeGSUB(calt);
   const avar = makeAvar(fvarAxes.map((a) => a.segment));
   const mvar = makeMvar(regions, mvarRecords);
@@ -392,7 +409,7 @@ export async function compileVariable(font, { tree = null, srcDir = '', omitSkip
     ...(mvar ? { MVAR: mvar } : {}),
     ...(gpos ? { GPOS: gpos } : {}),
     ...(gsub ? { GSUB: gsub } : {}),
-    ...(gdefStore ? { GDEF: makeGdefVarStore(gdefStore.bytes) } : {}),
+    ...(gdef ? { GDEF: gdef } : {}),
   };
 
   if (open) notes.add(`${open} glyph${open === 1 ? ' has' : 's have'} open paths, which are left out: fonts hold closed outlines only.`);

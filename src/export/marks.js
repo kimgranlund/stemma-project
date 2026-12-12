@@ -13,6 +13,11 @@ import { otRound } from './tables.js';
 
 const UNSUPPORTED = /^(caret_|vcaret_|entry$|exit$)|_\d+$/;
 
+/** A row [gid, x, y], carrying the glyph and anchor it came from for the variable writer. */
+function anchorRow(gid, glyph, a) {
+  return Object.assign([gid, otRound(a.x), otRound(a.y)], { glyph, anchor: a.name });
+}
+
 /**
  * marks: { base: [{ name, marks, bases }], mark: [{ name, marks, bases }] } with
  * rows [gid, x, y]; classes: Map(gid -> 1 base | 3 mark); notes: strings.
@@ -42,8 +47,8 @@ export function markAttachment(names, layers, gidOf) {
         return found[0];
       };
       const incoming = one('_' + x), outgoing = one(x);
-      if (incoming) { const row = [gid, otRound(incoming.x), otRound(incoming.y)]; b.marks.push(row); m.marks.push(row); }
-      if (outgoing) (isMark.get(n) ? m.bases : b.bases).push([gid, otRound(outgoing.x), otRound(outgoing.y)]);
+      if (incoming) { const row = anchorRow(gid, n, incoming); b.marks.push(row); m.marks.push(row); }
+      if (outgoing) (isMark.get(n) ? m.bases : b.bases).push(anchorRow(gid, n, outgoing));
     }
     if (!b.bases.length && !m.bases.length) notes.add(`Marks with _${x} have nothing to attach to: no glyph has a ${x} anchor.`);
     base.push(b);
@@ -53,4 +58,45 @@ export function markAttachment(names, layers, gidOf) {
   const classes = new Map();
   if (chains.size) for (const n of names) if (gidOf.get(n)) classes.set(gidOf.get(n), isMark.get(n) ? 3 : 1);
   return { marks: { base, mark }, classes, notes: [...notes], count: chains.size };
+}
+
+/**
+ * Mark attachment for a variable font: the default master's lookups, with each
+ * anchor's x and y varying as the masters' anchors do. deltas(values, has)
+ * returns a row of deltas over the font's regions for one value per master
+ * (has[i] false where master i lacks it), or null when it does not vary. A
+ * varying coordinate gets row[3] (x) or row[4] (y) = { row }, which the caller
+ * fills with a device { outer, inner } once the item variation store is built.
+ * Returns markAttachment's result plus refs: [{ row, device? }] in store order.
+ */
+export function variableMarkAttachment(names, masterLayers, defIdx, gidOf, deltas) {
+  const attach = markAttachment(names, masterLayers[defIdx], gidOf);
+  const refs = [];
+  const missing = new Set();
+  const seen = new Set();
+  for (const list of [...attach.marks.base, ...attach.marks.mark]) {
+    for (const row of [...list.marks, ...list.bases]) {
+      if (seen.has(row)) continue;
+      seen.add(row);
+      const found = masterLayers.map((layers) => layers[row.glyph]?.anchors?.find((a) => a.name === row.anchor));
+      const has = found.map(Boolean);
+      if (masterLayers.some((layers, i) => layers[row.glyph] && !found[i])) missing.add(`${row.glyph} ${row.anchor}`);
+      for (const [k, axis] of [[3, 'x'], [4, 'y']]) {
+        const d = deltas(found.map((a) => (a ? otRound(a[axis]) : 0)), has);
+        if (!d) continue;
+        row[k] = { row: d };
+        refs.push(row[k]);
+      }
+    }
+  }
+  // Lookups and classes come from the default master, as fontmake takes them; say what other masters add.
+  const known = new Set([...seen].map((r) => `${r.glyph} ${r.anchor}`));
+  const extra = new Set();
+  masterLayers.forEach((layers, i) => {
+    if (i === defIdx) return;
+    for (const n of names) for (const a of layers[n]?.anchors ?? []) if (!known.has(`${n} ${a.name}`) && !masterLayers[defIdx][n]?.anchors?.some((d) => d.name === a.name)) extra.add(`${n} ${a.name}`);
+  });
+  if (extra.size) attach.notes.push(`Mark positioning follows the default master's anchors; ${[...extra].slice(0, 5).join(', ')}${extra.size > 5 ? ' ...' : ''} ${extra.size === 1 ? 'is' : 'are'} only in other masters and left out.`);
+  if (missing.size) attach.notes.push(`Some masters lack an anchor the default master has (${[...missing].slice(0, 5).join(', ')}${missing.size > 5 ? ' ...' : ''}); it is interpolated from the masters that have it.`);
+  return { ...attach, refs };
 }
