@@ -1,10 +1,18 @@
 // W6: interactive work on the glyph in view fits the 4 ms frame budget. Each live
-// feature adds its budget case here; the browser smoke measures the full frame.
+// feature adds its budget case here (ink traps, serifs, corner components, smart
+// components); the browser smoke measures the full frame.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createSampleFont } from '../src/data/sampleFont.js';
 import { createSession } from '../src/agent/session.js';
 import { registry } from '../src/ops/index.js';
+import { runCommand } from '../src/agent/cli.js';
+import { profileFont } from './helpers.js';
+import { readFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import { createProjectStore } from '../src/store/store.js';
+import { createMemoryFS } from '../src/store/fs.js';
+import { componentPaths } from '../src/core/model.js';
 
 const BUDGET_MS = 4;
 const median = (a) => [...a].sort((x, y) => x - y)[a.length >> 1];
@@ -26,4 +34,58 @@ test('a drag frame on a glyph with live ink traps redraws the treated outline in
   }
   const ms = median(times.slice(5));
   assert.ok(ms < BUDGET_MS, `live ink traps took ${ms.toFixed(2)} ms a frame (median), over the ${BUDGET_MS} ms budget`);
+});
+
+/** The median of a frame's work over 40 frames, after five to warm up: one op on the layer (or op(frame)), then what redraws. */
+function frameMedian(layer, op, redraw) {
+  const times = [];
+  for (let i = 0; i < 40; i++) {
+    layer = registry.apply(layer, typeof op === 'function' ? op(i) : op).layer;
+    const t0 = performance.now();
+    redraw(layer);
+    times.push(performance.now() - t0);
+  }
+  return median(times.slice(5));
+}
+
+test('a drag frame on a glyph with live serifs redraws the treated outline inside the budget', async () => {
+  const s = createSession({ font: createSampleFont(), glyph: 'n' });
+  await s.tools.apply('serif');
+  await runCommand(s, 'accept'); // the first serifs on an untagged glyph come as a proposal with its ending tags
+  const master = s.state.master;
+  assert.ok(s.layer.treatments?.some((t) => t.type === 'serif'), 'the n carries live serifs');
+  // Back and forth, so the stem never collapses and both serifs stay placed on every frame.
+  const ms = frameMedian(s.layer, (i) => ({ op: 'moveNodes', args: { ids: ['n2'], dx: i % 2 ? -1 : 1, dy: 0 } }), (layer) => s.live(layer, master));
+  assert.equal(s.live(registry.apply(s.layer, { op: 'moveNodes', args: { ids: ['n2'], dx: 1, dy: 0 } }).layer, master).applied.length, 2, 'both serifs are drawn on a moved frame');
+  assert.ok(ms < BUDGET_MS, `live serifs took ${ms.toFixed(2)} ms a frame (median), over the ${BUDGET_MS} ms budget`);
+});
+
+test('a drag frame on a glyph with a live corner component redraws the fitted profile inside the budget', async () => {
+  const s = createSession({ font: profileFont(), glyph: 'F' });
+  const r = await s.tools.apply('cornerComponent', ['F/Light/p1/n2'], { source: '_corner.round', scaleX: 1.5, scaleY: 1 });
+  assert.equal(r.corners, 1);
+  const master = 'm-light';
+  const layer = s.font.glyphs.F.layers[master];
+  const ms = frameMedian(layer, { op: 'moveNodes', args: { ids: ['n2'], dx: 1, dy: 0 } }, (l) => assert.equal(s.live(l, master).applied.length, 1));
+  assert.ok(ms < BUDGET_MS, `a live corner component took ${ms.toFixed(2)} ms a frame (median), over the ${BUDGET_MS} ms budget`);
+});
+
+test('a frame that slides a smart component\'s value redraws the interpolated part inside the budget', async () => {
+  const store = createProjectStore(createMemoryFS());
+  const r = await store.importGlyphs({ bytes: await readFile(fileURLToPath(new URL('fixtures/glyphs/GlyphsUnitTestSans3.glyphs', import.meta.url))), fileName: 'GlyphsUnitTestSans3.glyphs' });
+  const s = createSession({ font: r.font, glyph: 'h' });
+  const master = s.font.masters[0].id;
+  const stem = s.font.glyphs.h.layers[master].components.find((c) => c.base === '_part.stem');
+  const times = [];
+  for (let i = 0; i < 40; i++) {
+    // What a slider does each frame: set the value, then draw the placements at it.
+    s.tools.edit([{ op: 'setComponentValues', args: { id: stem.id, values: { height: 40 + i } } }], { glyph: 'h', why: 'slide' });
+    const layer = s.font.glyphs.h.layers[master];
+    const t0 = performance.now();
+    const drawn = componentPaths(layer, s.font);
+    times.push(performance.now() - t0);
+    assert.ok(drawn.length);
+  }
+  const ms = median(times.slice(5));
+  assert.ok(ms < BUDGET_MS, `a smart component took ${ms.toFixed(2)} ms a frame (median), over the ${BUDGET_MS} ms budget`);
 });
