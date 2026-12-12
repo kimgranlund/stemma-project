@@ -596,7 +596,7 @@ test('new: a family with one named master, its units per em and an empty encoded
   assert.deepEqual(session.font.glyphs.Q.unicodes, [0x51]);
   assert.ok(Object.values(session.font.glyphs).every((g) => g.layers[session.font.masters[0].id].paths.length === 0));
   assert.equal(session.state.undoStack.length, 0);
-  assert.equal(files.dirty(), false);
+  assert.equal(files.dirty(), true, 'a new family is unsaved until its first save');
   // Running the set again in the open family creates none.
   const again = session.tools.edit([{ op: 'createGlyphs', args: { chars: 'A-Z' } }], { why: 'again' });
   assert.deepEqual(again.glyphs ?? [], []);
@@ -604,7 +604,8 @@ test('new: a family with one named master, its units per em and an empty encoded
   assert.match(saved.saved, /\.stemma$/);
   await run('new "Other" --chars a-c');
   assert.deepEqual(Object.keys(session.font.glyphs), ['a', 'b', 'c']);
-  const back = await run('open Brisa');
+  await assert.rejects(run('open Brisa'), /unsaved changes/, 'the unsaved Other is guarded too');
+  const back = await run('open Brisa --discard');
   assert.equal(back.opened, 'Brisa');
   assert.equal(Object.keys(session.font.glyphs).length, 26);
   assert.deepEqual(session.font.glyphs.A.unicodes, [0x41]);
@@ -618,4 +619,21 @@ test('new: refuses a missing name, a bad units per em and an empty set, leaving 
   await assert.rejects(run('new "X" --chars ""'), /give the characters/);
   await assert.rejects(run('new "X" --chars Z-A'), /runs backwards/);
   assert.equal(session.font.familyName, 'Stemma Test');
+});
+
+test('new: an unsaved new family counts as unsaved work, and its first save is a new project beside the old one', async () => {
+  const { session, run, files } = setup();
+  await run('save');
+  await run('new "Brisa"');
+  assert.equal(files.dirty(), true, 'nothing of it is on disk yet');
+  await assert.rejects(run('open "Stemma Test"'), /unsaved changes/);
+  assert.equal(session.font.familyName, 'Brisa');
+  await run('save');
+  assert.equal(files.dirty(), false);
+  const list = await run('projects');
+  assert.deepEqual(list.map((p) => p.name).sort(), ['Brisa', 'Stemma Test']);
+  await run('open "Stemma Test"');
+  assert.equal(Object.keys(session.font.glyphs).length, 3, 'the old project is as it was');
+  await assert.rejects(run('new "X" --master A/B --discard'), /can't hold "\/"/);
+  await assert.rejects(run('new "X" --mastr Bold'), /unknown option --mastr/);
 });

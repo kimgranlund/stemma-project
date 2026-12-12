@@ -3,7 +3,7 @@
 // written; and start a new family (one master, a units-per-em and a set) from the same bar.
 // Adding is one createGlyphs edit, so one undo step; a new family goes through the files
 // service, which refuses over unsaved work unless the person saves first or discards.
-// The preview model is pure, so node tests read it; the bar draws plain DOM.
+// The plan is planGlyphSet in core/unicode.js, which node tests read; the bar draws plain DOM.
 
 import { planGlyphSet } from '../core/unicode.js';
 import { escapeHtml } from '../core/html.js';
@@ -36,7 +36,7 @@ function glyphSetPreview(font, chars) {
 export function createGridBar({ session }) {
   const service = () => session.files ?? null;
   // The bar's own view state, kept across redraws of the Grid.
-  const st = { chars: 'A-Z', preview: null, message: '', form: null };
+  const st = { chars: 'A-Z', preview: null, previewRev: null, message: '', form: null, busy: false };
   let host = null;
   const redraw = () => { if (host?.isConnected) draw(host); };
   const list = (label, items, cls = '') => (items.length
@@ -45,6 +45,8 @@ export function createGridBar({ session }) {
 
   function draw(el) {
     host = el;
+    // A preview is of the font as it was: after any change (an undo, the agent) it is worked out again.
+    if (st.preview && st.previewRev !== session.font.rev) { st.preview = glyphSetPreview(session.font, st.chars); st.previewRev = session.font.rev; }
     const p = st.preview;
     const f = st.form;
     el.innerHTML = `
@@ -74,15 +76,26 @@ export function createGridBar({ session }) {
 
   function bind(el) {
     const add = el.querySelector('[data-grid-add]');
+    // Typed text outlives a redraw of the Grid.
+    add.elements.namedItem('chars').addEventListener('input', (e) => { st.chars = e.currentTarget.value; });
     add.addEventListener('submit', (e) => {
       e.preventDefault();
       st.chars = add.elements.namedItem('chars').value;
       st.preview = glyphSetPreview(session.font, st.chars);
+      st.previewRev = session.font.rev;
       st.message = '';
       redraw();
     });
     el.querySelector('[data-grid-create]')?.addEventListener('click', () => {
       const chars = st.chars;
+      // Add makes exactly what the preview showed: if the font has moved on, show the new plan instead.
+      const now = glyphSetPreview(session.font, chars);
+      if (st.previewRev !== session.font.rev || JSON.stringify(now) !== JSON.stringify(st.preview)) {
+        st.preview = now; st.previewRev = session.font.rev;
+        st.message = 'The font changed since the preview; check it again, then Add.';
+        redraw();
+        return;
+      }
       try {
         // The person saw the preview and pressed Add: that is the review, so the edit is made as a
         // proposal and accepted at once, one undo step, whatever its size.
@@ -104,12 +117,15 @@ export function createGridBar({ session }) {
     });
     const form = el.querySelector('[data-grid-new-form]');
     if (!form) return;
+    for (const name of ['family', 'master', 'upm', 'chars']) form.elements.namedItem(name).addEventListener('input', () => read());
     const read = () => {
       const v = (n) => form.elements.namedItem(n).value;
       Object.assign(st.form, { family: v('family'), master: v('master'), upm: v('upm'), chars: v('chars') });
     };
     const create = async ({ save = false, discard = false } = {}) => {
       read();
+      if (st.busy) return;
+      st.busy = true;
       try {
         if (save) await service().save();
         const r = await service().newFamily({ familyName: st.form.family, master: st.form.master, unitsPerEm: st.form.upm, chars: st.form.chars, discard });
@@ -118,6 +134,8 @@ export function createGridBar({ session }) {
         st.message = `${r.opened}: ${r.created} glyph${r.created === 1 ? '' : 's'} in ${r.masters.join(', ')}. ${r.note}`;
       } catch (err) {
         st.message = err.message;
+      } finally {
+        st.busy = false;
       }
       redraw();
     };

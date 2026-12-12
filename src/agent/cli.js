@@ -341,6 +341,7 @@ export async function runCommand(session, line) {
       for (let i = 0; i < toks.length; i++) {
         if (toks[i] === '--discard') opts.discard = true;
         else if (FLAGS[toks[i]]) { if (toks[i + 1] === undefined) throw new Error(`new: ${toks[i]} needs a value`); opts[FLAGS[toks[i]]] = toks[++i]; }
+        else if (toks[i].startsWith('--')) throw new Error(`new: unknown option ${toks[i]}; use --master, --upm, --chars or --discard`);
         else words.push(toks[i]);
       }
       return files(session).newFamily({ familyName: words.join(' '), ...opts });

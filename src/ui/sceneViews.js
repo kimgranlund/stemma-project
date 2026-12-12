@@ -248,8 +248,9 @@ export function mountScenes({ session, root = document, storage = globalThis.loc
   }
 
   // ------------------------------------------------------------ Grid
-  // The glyph-set bar over the Grid (src/ui/gridPrepare.js).
-  const drawGridBar = createGridBar({ session });
+  // The glyph-set bar over the Grid (src/ui/gridPrepare.js), one per half, so a Grid in the main
+  // half and one in the split each keep their own field and preview.
+  const gridBars = new WeakMap();
   function renderGrid(view) {
     const s = session.state;
     const m = masterById(session.font, s.master);
@@ -260,7 +261,8 @@ export function mountScenes({ session, root = document, storage = globalThis.loc
       return `<button type="button" role="listitem" class="grid-cell" data-glyph="${escapeHtml(name)}" aria-pressed="${name === s.glyph}" title="${escapeHtml(name)}: click to select, double-click or Enter to open">${svg}<span class="grid-name">${escapeHtml(name)}</span><span class="grid-code">${u}</span></button>`;
     }).join('')}</div>`;
     bindOpen(view.querySelectorAll('.grid-cell'));
-    drawGridBar(view.querySelector('[data-grid-bar]'));
+    if (!gridBars.has(view)) gridBars.set(view, createGridBar({ session }));
+    gridBars.get(view)(view.querySelector('[data-grid-bar]'));
   }
 
   // ------------------------------------------------------------ Table
