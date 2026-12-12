@@ -11,10 +11,12 @@ The model and the machinery every other folder builds on: plain-data font model,
 | `geometry.js` | Pure Bezier and vector math. |
 | `html.js` | Text placed into HTML or SVG markup. |
 | `ids.js` | Stable ids for glyphs, and the lookups between a glyph's id and its name. |
+| `kerning.js` | Kerning in the font model: each master's groups and pairs, as UFO 3 holds them. |
 | `model.js` | The font model is plain data: JSON-shaped objects with no classes, methods or DOM references, so any part of it can be structured-cloned to a worker. |
 | `registry.js` | The operation registry. |
 | `schema.js` | A small JSON Schema subset validator, enough for operation arguments. |
 | `smart.js` | Live smart components: a part glyph with axes, smart layers at locations on them, and placements (components) with values. |
+| `spacing.js` | Spacing links: a sidebearing that follows another glyph's (Glyphs calls these metrics keys). |
 | `stroke.js` | Stroke expansion: a skeleton (an open or closed path of lines and cubics) expanded to an outline of a given width, with caps and joins. |
 | `svgpath.js` | Model -> SVG path data. |
 | `text.js` | Text to glyphs, for the Line and Proof scenes (docs/design/screen-layout.md). |

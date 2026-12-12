@@ -12,7 +12,8 @@ The L0 operations: the only code that changes geometry. Each file registers one 
 | `glyph.js` | glyph namespace: createGlyph, deleteGlyph, renameGlyph, setUnicodes, restoreGlyphs. |
 | `handle.js` | handle namespace: moveHandle, balanceHandles, setTension, deleteHandles, addHandle |
 | `index.js` | Registers every L0 operation on the shared registry. |
-| `metrics.js` | metrics namespace: setWidth, setSidebearings. |
+| `kerning.js` | kerning namespace: setKerningPair, deleteKerningPair, setKerningGroup. |
+| `metrics.js` | metrics namespace: setWidth, setSidebearings, setMetricsKey. |
 | `node.js` | node namespace: insertNode, insertNodeAtExtremum, deleteNodes, moveNodes, nudgeNodes, setNodeType, alignPoints |
 | `path.js` | path namespace: openPathAtNode, connectEnds, closePath, setStartNode, reversePath, correctDirection, addExtremes, tidyPaths, addPath, deletePath, transformPoints |
 | `segment.js` | segment namespace: lineToCurve, curveToLine, reshapeSegment, splitPath |
