@@ -22,6 +22,7 @@ import { mountFileControls } from './ui/fileMenu.js';
 import { replayTransport } from './agent/chat.js';
 import { previewConfig, loadPreview } from './preview.js';
 import { mountLayout } from './ui/layout.js';
+import { PANELS } from './ui/panels/index.js';
 import { mountDecisionCards } from './ui/decisionCards.js';
 import { mountQuestionCards } from './ui/questionCards.js';
 import { layerToSVG } from './core/svgpath.js';
@@ -286,7 +287,6 @@ function fillPickers() {
   for (const b of $('master-axis').querySelectorAll('[data-master]')) b.onclick = () => session.canvas.setMaster(b.dataset.master);
   $('project-name').textContent = session.font.familyName ?? '';
   renderGlyphList();
-  renderLayers();
 }
 
 // ---------------------------------------------------------------- left pane
@@ -309,25 +309,6 @@ function renderGlyphList() {
   for (const b of $('glyph-list').querySelectorAll('[data-glyph]')) b.onclick = () => { session.canvas.setGlyph(b.dataset.glyph); fit(); };
 }
 
-function renderLayers() {
-  if (layout?.state.rail !== 'layers') return;
-  const s = session.state;
-  const layer = session.font.glyphs[s.glyph].layers[s.master];
-  const masters = session.font.masters.map((m) => `<li><button type="button" class="link-btn" data-master="${escapeHtml(m.id)}" aria-pressed="${m.id === s.master}">${escapeHtml(m.name)}</button></li>`).join('');
-  const paths = layer.paths.map((p) => `<li><code>${escapeHtml(p.id)}</code> ${p.points.filter((q) => q.kind === 'node').length} nodes${p.closed ? '' : ', open'}</li>`).join('') || '<li class="muted">No paths</li>';
-  const comps = (layer.components ?? []).map((c) => `<li><code>${escapeHtml(c.id)}</code> component of ${escapeHtml(c.base)}</li>`).join('');
-  const live = (layer.treatments ?? []).map((tr) => `<li><code>${escapeHtml(tr.id ?? tr.type)}</code> ${escapeHtml(tr.type)} at ${escapeHtml(typeof tr.target === 'string' ? tr.target : JSON.stringify(tr.target))}</li>`).join('') || '<li class="muted">None</li>';
-  // Ending tags are the designer's confirmed ones; until then the agent only infers endings.
-  const tags = session.font.glyphs[s.glyph].anatomy?.endings;
-  const endings = !tags ? '<li class="muted">Not confirmed yet</li>'
-    : tags.map((e) => `<li><code>${escapeHtml(e.segment)}</code> ${escapeHtml(e.part)} (${escapeHtml((e.nodes ?? []).join(' to '))})</li>`).join('') || '<li class="muted">None (confirmed)</li>';
-  $('layers').innerHTML = `
-    <h3>Masters</h3><ul class="plain">${masters}</ul>
-    <h3>Paths in ${escapeHtml(s.glyph)}</h3><ul class="plain small">${paths}${comps}</ul>
-    <h3>Live treatments</h3><ul class="plain small">${live}</ul>
-    <h3>Stroke endings</h3><ul class="plain small">${endings}</ul>`;
-  for (const b of $('layers').querySelectorAll('[data-master]')) b.onclick = () => session.canvas.setMaster(b.dataset.master);
-}
 
 /** A slider per glyph axis for each smart component in this layer (docs/design/smart-components.md). */
 function smartSliders(layer) {
@@ -478,7 +459,9 @@ function setupCli() {
 
 let problems = null; // mounted below; the saved tab can be Problems, so onTab may run before it exists
 layout = mountLayout({
-  onPane(name) { if (name === 'glyphs') { glyphListKey = ''; renderGlyphList(); } if (name === 'layers') renderLayers(); },
+  panels: PANELS,
+  panelContext: { session, ui },
+  onPane(name) { if (name === 'glyphs') { glyphListKey = ''; renderGlyphList(); } },
   onTab(name) { if (name === 'changes') renderChanges(); problems?.onTab(name); },
   onResize: requestRender,
 });
@@ -507,7 +490,7 @@ resized.observe($('split-half'));
 
 // Each panel redraws when the roots it reads change, and only then (.claude/rules/state.md).
 // Effects run after Solid flushes, once per batch of session changes.
-ui.effect(() => [ui.font(), ui.glyph(), ui.master()], () => { fillPickers(); renderLayers(); });
+ui.effect(() => [ui.font(), ui.glyph(), ui.master()], () => { fillPickers(); });
 ui.effect(() => ui.glyph(), () => {
   // A glyph the agent created, renamed or deleted, or one picked in a pane, fits; a click in the line keeps the view.
   if (keepView) keepView = false; else requestAnimationFrame(fit);

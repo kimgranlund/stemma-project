@@ -13,7 +13,7 @@ import { glyphOutline } from './outlines.js';
 import { makeHead, makeHhea, makeHmtx, makeMaxp, makeOS2, makeCmap, makeName, makePost, makeGlyfLoca, makeGPOS, makeGSUB, makeGDEF, otRound } from './tables.js';
 import { caltRule, caltFeatureText, feaDefinesCalt } from '../core/alternates.js';
 import { markAttachment } from './marks.js';
-import { derivedTargets, shearLayers, italicAngleOf } from './derive.js';
+import { derivedTargets, shearLayers, swapLayers, italicAngleOf } from './derive.js';
 import { writeSfnt, readSfnt } from './sfnt.js';
 import { num } from '../formats/plist.js';
 import { defaultMasterOf } from '../core/model.js';
@@ -167,7 +167,8 @@ function buildGlyphs(font, resolved, flavor, { keepOverlaps, maxErr }, notes) {
   const skip = skipExportGlyphs(font);
   const order = Object.keys(font.glyphs).filter((n) => resolved.layers[n] && !skip.has(n));
   const flat = { glyphs: Object.fromEntries(Object.entries(resolved.layers).map(([n, l]) => [n, { layers: { export: l } }])) };
-  if (!order.includes('.notdef')) {
+  // A derived italic brings its own slanted box (a .notdef layer the font's glyphs lack).
+  if (!order.includes('.notdef') && !resolved.notdefAdded) {
     const m = resolved.metrics, upm = font.unitsPerEm ?? 1000;
     flat.glyphs['.notdef'] = { layers: { export: notdefLayer(upm, otRound(m.ascender ?? upm * 0.8), otRound(m.descender ?? -upm * 0.2)) } };
     notes.add('A .notdef glyph (an empty box) was added, as fontmake does for a UFO without one.');
@@ -285,15 +286,27 @@ export async function compileTarget(font, target, { format, tree = null, srcDir 
   // overlaps handled once and sheared; the masters are never touched. Overlap removal is not
   // run again when the glyphs are emitted.
   let overlapsDone = false;
+  const derivedNotes = [];
   if (target.kind === 'derived' && !resolved.problems.length) {
-    resolved = { ...resolved, layers: shearLayers(resolved.layers, target.recipe), info: { ...resolved.info, italicAngle: italicAngleOf(target.recipe) } };
-    overlapsDone = target.recipe.overlap === 'remove';
+    const { recipe } = target;
+    let layers = swapLayers(font, resolved.layers, recipe.swaps, { skip: skipExportGlyphs(font), styleName: target.styleName });
+    let notdefAdded = false;
+    if (recipe.swaps?.length) derivedNotes.push(`${target.styleName}: ${recipe.swaps.map((p) => p.join(' and ')).join(', ')} swapped drawings, advances and anchors; Unicode, export and kerning stay with the names.`);
+    // The .notdef box is slanted with the rest when the font has none of its own.
+    if (!layers['.notdef'] || skipExportGlyphs(font).has('.notdef')) {
+      const m = resolved.metrics, upm = font.unitsPerEm ?? 1000;
+      layers = { ...layers, '.notdef': notdefLayer(upm, otRound(m.ascender ?? upm * 0.8), otRound(m.descender ?? -upm * 0.2)) };
+      notdefAdded = true;
+      derivedNotes.push('A .notdef glyph (an empty box) was added, as fontmake does for a UFO without one.');
+    }
+    resolved = { ...resolved, notdefAdded, layers: shearLayers(layers, recipe), info: { ...resolved.info, italicAngle: italicAngleOf(recipe) } };
+    overlapsDone = recipe.overlap === 'remove';
   }
   if (resolved.problems.length) {
     const list = resolved.problems.slice(0, 5).map((p) => `${p.glyph} (${p.problem})`).join(', ');
     throw new Error(`${target.styleName}: ${resolved.problems.length} glyph${resolved.problems.length === 1 ? ' is' : 's are'} not compatible between the masters it interpolates: ${list}${resolved.problems.length > 5 ? ' ...' : ''}`);
   }
-  const notes = new Set([...skippedTreatments(target.styleName, resolved.skipped, { omitSkipped }), ...(resolved.hints ?? [])]);
+  const notes = new Set([...skippedTreatments(target.styleName, resolved.skipped, { omitSkipped }), ...(resolved.hints ?? []), ...derivedNotes]);
   const rule = weightRule(axes);
   const info = resolveInfo(font, target, { ...resolved, weightRule: rule });
   if (rule.note && !((target.kind === 'master' || target.source?.kind === 'master') && resolved.info.openTypeOS2WeightClass != null)) notes.add(rule.note);

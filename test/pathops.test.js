@@ -155,10 +155,11 @@ test('the backend is swappable behind one interface', () => {
   assert.throws(() => pathOps.use({ name: 'x' }), /needs boolean/);
 });
 
-test('the ink-outline worker task returns junctions, not a model', () => {
+test('the ink-targets worker task answers junction targets, not a model', () => {
   const L = makeLayer('t', 'm', 600, [rect(0, 0, 100, 300), rect(50, 100, 200, 80)]);
   const { data } = encodeLayers([{ glyph: 't', master: 'm', layer: L }]);
-  const [r] = handleTask({ type: 'inkOutline', layers: data });
-  assert.equal(r.changed, true);
-  assert.deepEqual(r.junctions.map((j) => j.id).sort(), ['nx10x4', 'nx4x8']);
+  const selector = { glyphs: { all: true }, masters: { all: true }, element: 'corner', preds: [], not: [] };
+  const [r] = handleTask({ type: 'inkTargets', selector, layers: data });
+  assert.deepEqual(Object.keys(r).sort(), ['glyph', 'master', 'targets']);
+  assert.deepEqual(r.targets.filter((t) => t.junction).map((t) => t.junction).sort(), ['nx10x4', 'nx4x8']);
 });

@@ -1110,6 +1110,47 @@
    ]
   },
   {
+   "id": "masters-scope-this-repair",
+   "category": "masters",
+   "request": "Move the start of n's outline to n4 in Light only, to repair that master.",
+   "calls": [
+    "edit setStartNode id=n4 --glyph n --this-master -- Repair the Light start"
+   ],
+   "expect": [
+    {
+     "result": "masters",
+     "equals": [
+      [
+       "m-light"
+      ]
+     ]
+    },
+    {
+     "result": "reason",
+     "matches": "one master only"
+    },
+    {
+     "result": "proposal",
+     "exists": true
+    }
+   ]
+  },
+  {
+   "id": "masters-scope-all-strict",
+   "category": "masters",
+   "request": "Delete n's point n22 in every master, when only Light has it.",
+   "calls": [
+    "edit insertNode segment=s7 at.arc=0.5 --glyph n --this-master -- Light only",
+    "accept",
+    "edit deleteNodes ids=n22 --glyph n --every-master -- Delete everywhere"
+   ],
+   "expect": [
+    {
+     "error": "no point n22 \\(in master Bold\\)"
+    }
+   ]
+  },
+  {
    "id": "autonomy-direct",
    "category": "autonomy",
    "request": "Nudge n2 up by 5.",
@@ -1455,6 +1496,25 @@
    "expect": [
     {
      "result": "0.code",
+     "matches": "incompatible"
+    }
+   ]
+  },
+  {
+   "id": "check-whole-font",
+   "category": "check",
+   "request": "Draw a square in the o's Light master only, then check the whole font.",
+   "calls": [
+    "edit [{\"op\":\"addPath\",\"glyph\":\"o\",\"master\":\"Light\",\"args\":{\"points\":[[200,200],[300,200],[300,300],[200,300]]}}]",
+    "check all"
+   ],
+   "expect": [
+    {
+     "result": "warnings.0.glyph",
+     "equals": "o"
+    },
+    {
+     "result": "warnings.0.code",
      "matches": "incompatible"
     }
    ]
@@ -2735,6 +2795,42 @@
     },
     {
      "compatible": true
+    }
+   ]
+  },
+  {
+   "id": "component-uses-nested",
+   "category": "component",
+   "request": "Which glyphs change if I change the o?",
+   "calls": [
+    "edit [{\"op\":\"createGlyph\",\"args\":{\"name\":\"o.copy\"}},{\"op\":\"addComponent\",\"args\":{\"base\":\"o\",\"useWidth\":true}}] -- o by reference",
+    "edit [{\"op\":\"createGlyph\",\"args\":{\"name\":\"oo\"}},{\"op\":\"addComponent\",\"args\":{\"base\":\"o.copy\",\"x\":40}},{\"op\":\"addComponent\",\"args\":{\"base\":\"o\",\"x\":560}}] -- Two o",
+    "uses o"
+   ],
+   "expect": [
+    {
+     "result": "hosts",
+     "equals": 2
+    },
+    {
+     "result": "occurrences",
+     "equals": {
+      "direct": 2,
+      "indirect": 1,
+      "total": 3
+     }
+    },
+    {
+     "result": "complete",
+     "equals": true
+    },
+    {
+     "result": "uses.1.transform.4",
+     "equals": 40
+    },
+    {
+     "result": "uses.2.transform.4",
+     "equals": 560
     }
    ]
   },
@@ -4481,6 +4577,33 @@
     {
      "path": "n/Bold/p1",
      "direction": "counterclockwise"
+    }
+   ]
+  },
+  {
+   "id": "variation-landmarks-repair-one-master",
+   "category": "variation",
+   "request": "The Bold o starts at another node than the Light o. Find the node that pairs with Light's start and make it Bold's start, in Bold only.",
+   "calls": [
+    "edit [{\"op\":\"setStartNode\",\"args\":{\"id\":\"n8\"},\"glyph\":\"o\",\"master\":\"Bold\",\"scope\":\"this\"}] -- Start the Bold o elsewhere (setup)",
+    "accept",
+    "landmarks o",
+    "edit [{\"op\":\"setStartNode\",\"args\":{\"id\":\"n2\"},\"glyph\":\"o\",\"master\":\"Bold\",\"scope\":\"this\"}] -- Repair the start of o's p1 in Bold",
+    "accept",
+    "landmarks o"
+   ],
+   "expect": [
+    {
+     "path": "o/Bold/p1",
+     "startsAt": "n2"
+    },
+    {
+     "path": "o/Light/p1",
+     "startsAt": "n2"
+    },
+    {
+     "result": "count",
+     "equals": 0
     }
    ]
   },

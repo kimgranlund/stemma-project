@@ -97,3 +97,12 @@ test('glif: an anchor is read once into the layer and written once', () => {
   assert.equal(out.match(/<anchor/g).length, 1);
   assert.deepEqual(readGlif(out, 'm').layer.anchors, r.layer.anchors);
 });
+
+test('the canvas draws each anchor as a diamond with its name; attaching anchors hollow, selected ones marked', async () => {
+  const { anchorMarks } = await import('../src/canvas/render.js');
+  const local = (x, y) => ({ x: x * 0.5, y: -y * 0.5 });
+  const html = anchorMarks([{ id: 'a1', name: 'top', x: 300, y: 700 }, { id: 'a2', name: '_top', x: 100, y: 0 }], local, new Set(['a1']));
+  assert.match(html, /<g class="anchor selected" data-id="a1"><path d="M150 -354.5L154.5 -350L150 -345.5L145.5 -350Z"\/><text x="157" y="-357">top<\/text>/);
+  assert.match(html, /<g class="anchor attach" data-id="a2">/);
+  assert.equal(anchorMarks(undefined, local), '');
+});

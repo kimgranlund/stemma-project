@@ -19,4 +19,12 @@ Page chrome outside the canvas: layout, the File menu, decision cards, problems,
 | `skillProposal.js` | The body of a skill proposal, shared by the chat's decision card and the Decisions tab: what the person approves, shown before they click. |
 | `viewState.js` | The view state as Solid signals, set from the session one way. |
 
+### `panels/`
+
+| File | What it is |
+|---|---|
+| `index.js` | The panel host's list: every left-rail panel that lives in its own file. |
+| `layers.js` | The Layers pane: the masters, the paths and components of the glyph in view, its live treatments and its confirmed stroke endings. |
+| `recipes.js` | The Recipes pane: type recipes such as U+dieresiscomb+acutecomb=Udieresisacute, see each one classified (ready, or what blocks it) and a ready one drawn in the master in view, its … |
+
 <!-- end of generated part -->

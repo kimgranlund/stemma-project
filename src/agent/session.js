@@ -4,7 +4,7 @@
 //
 // Tools (the agent's surface; each has a CLI spelling in cli.js) live in one
 // file per family, and this file composes them over the shared state:
-//   readTools.js      read-only and view tools (context, find, inspect, measure, check ...)
+//   readTools.js      read-only and view tools (context, find, inspect, measure, uses, check ...)
 //   editTools.js      tools that change the font (edit, apply, draw, commit, history ...)
 //   projectTools.js   project, skill, writeSkill
 //   questionTools.js  ask, answer
@@ -43,6 +43,9 @@ import { ensureGlyphIds, glyphIdOf, glyphNameOf } from '../core/ids.js';
 import { kerningChanges } from '../core/kerning.js';
 import { axesOf, axisMap, instanceLocation } from '../core/designspace.js';
 import { skillsFor } from '../skills/index.js';
+
+/** Operation namespaces whose structural edits may run in one master, as a repair. */
+const LOCAL_REPAIR = new Set(['node', 'handle', 'segment', 'path']);
 
 /**
  * @param {{ font?: any, pool?: any, glyph?: string, master?: string, unknownWords?: any, skills?: { path: string, text: string }[] }} [opts]
@@ -208,15 +211,42 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
       const glyph = step.glyph ?? addr?.glyph ?? undefined;
       let master = step.master ? resolveTarget(s.font, step.master) ?? step.master : undefined;
       if (!master && addr?.master && addr.master !== '*') master = resolveTarget(s.font, addr.master) ?? undefined;
-      const allMasters = step.allMasters ?? (addr?.master === '*' ? true : undefined);
+      const allMasters = stepScope(step) ?? step.allMasters ?? (addr?.master === '*' ? true : undefined);
       const out = { op: step.op, args: registry.has(step.op) && registry.get(step.op).scope === 'font' ? args : localizeArgs(args) };
       if (glyph !== undefined) out.glyph = glyph;
       if (master !== undefined) out.master = master;
+      if (step.scope !== undefined) out.scope = step.scope;
       if (allMasters !== undefined) out.allMasters = allMasters;
       // Drawing one master at a time: an addPath that names its master adds the path there only.
       else if (step.op === 'addPath' && step.master) out.allMasters = false;
       return out;
     });
+  }
+
+  /**
+   * A step's explicit master scope: "this" (its master only) or "all" (every master,
+   * failing whole if any master cannot take it), as allMasters; undefined for the
+   * operation's own default. "this" on a structural operation is a repair of one
+   * master, allowed for nodes, handles, segments and paths only.
+   */
+  function stepScope(step) {
+    if (step.scope === undefined) return undefined;
+    if (step.scope !== 'this' && step.scope !== 'all') throw new Error(`${step.op}: scope is "this" (the step's master only) or "all" (every master), not "${step.scope}"`);
+    if (step.allMasters !== undefined && step.allMasters !== (step.scope === 'all')) throw new Error(`${step.op}: scope "${step.scope}" and allMasters ${step.allMasters} disagree; give one`);
+    const def = registry.get(step.op);
+    if (step.scope === 'this' && def.masters === 'all' && !LOCAL_REPAIR.has(def.namespace)) {
+      throw new Error(`${step.op} runs in every master, so the masters stay compatible; scope "this" is for repairing one master's nodes, handles, segments or paths`);
+    }
+    return step.scope === 'all';
+  }
+
+  /** The master ids a step runs in, in font order: what scope resolves to. */
+  function stepMasters(step, m, allMasters) {
+    const def = registry.get(step.op);
+    const ids = s.font.masters.map((x) => x.id);
+    if (def.scope === 'font') return ids;
+    const all = step.allMasters ?? allMasters ?? (def.masters === 'all' && ids.length > 1);
+    return all ? ids : [step.master ?? m];
   }
 
   /** The glyphs that differ between two fonts, by identity: { before, after } with undefined for absent. */
@@ -364,6 +394,20 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
     return true;
   }
 
+  /**
+   * Run a worker job until its answer is for the font as it is now: a job carries the font
+   * revision it read, and an edit that lands while it runs makes it run again (P6).
+   * @param {() => Promise<{ rev: number }>} run
+   * @param {string} what what the job does, for the error
+   */
+  async function whileCurrent(run, what) {
+    for (let i = 0; i < 3; i++) {
+      const r = await run();
+      if (r.rev === (s.font.rev ?? 0)) return r;
+    }
+    throw new Error(`${what}: the font changed three times while it ran. Run it again once edits settle.`);
+  }
+
   function summarizeWarnings(warnings) {
     const seen = new Set();
     return warnings.filter((w) => {
@@ -380,11 +424,11 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
   const nextId = (prefix) => `${prefix}${++counters[prefix]}`;
   // What the tool families and the canvas side share. tools and api are set below.
   const shared = {
-    applyGlyphChanges, applyMeta, componentRefusal, currentGlyph, designspaceContext, diffGlyphs, emit, ensureView, finish, glyphsInView, highlightSet, inferredEndings, inkOf, keepMasterInView, kerningPreview, liveOf, masterName, metaDiff, metaStale, newlyBrokenComponents, normalizeSteps, parseQueued, pruneSelection, referents, replaceGlyph, resolveIds, s, summarizeWarnings,
+    whileCurrent, applyGlyphChanges, applyMeta, componentRefusal, currentGlyph, designspaceContext, diffGlyphs, emit, ensureView, finish, glyphsInView, highlightSet, inferredEndings, inkOf, keepMasterInView, kerningPreview, liveOf, masterName, metaDiff, metaStale, newlyBrokenComponents, normalizeSteps, parseQueued, pruneSelection, referents, replaceGlyph, resolveIds, s, stepMasters, summarizeWarnings,
     nextId, tools: null, api: null,
   };
   const families = { ...readTools(shared), ...editTools(shared), ...projectTools(shared), ...questionTools(shared) };
-  const tools = Object.fromEntries(['context', 'find', 'inspect', 'measure', 'metrics', 'spacing', 'kerning', 'interpolate', 'landmarks', 'anatomy', 'edit', 'apply', 'cuts', 'tune', 'recipes', 'draw', 'script', 'render', 'check', 'commit', 'history', 'project', 'sample', 'skill', 'writeSkill', 'ask', 'answer', 'describe'].map((name) => [name, families[name]]));
+  const tools = Object.fromEntries(['context', 'find', 'inspect', 'measure', 'metrics', 'uses', 'spacing', 'kerning', 'interpolate', 'landmarks', 'anatomy', 'edit', 'apply', 'cuts', 'tune', 'recipes', 'draw', 'script', 'render', 'check', 'commit', 'history', 'project', 'sample', 'skill', 'writeSkill', 'ask', 'answer', 'describe'].map((name) => [name, families[name]]));
   shared.tools = tools;
 
 
