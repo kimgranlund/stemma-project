@@ -343,6 +343,22 @@ const unusedExports = {
         }
       }
     }
+    // export * from './x.js' passes every name through: a name used from the barrel is used in x.js.
+    const star = [];
+    for (const { file, text } of users) {
+      for (const m of text.matchAll(/export\s*\*\s*from\s*['"]([^'"]+)['"]/g)) star.push([file, posix.normalize(posix.join(posix.dirname(file), m[1]))]);
+    }
+    for (let changed = true; changed;) {
+      changed = false;
+      for (const [barrel, inner] of star) {
+        if (whole.has(barrel) && !whole.has(inner)) { whole.add(inner); changed = true; }
+        for (const key of [...used]) {
+          if (!key.startsWith(`${barrel}#`)) continue;
+          const k = `${inner}#${key.slice(barrel.length + 1)}`;
+          if (!used.has(k)) { used.add(k); changed = true; }
+        }
+      }
+    }
     const out = [];
     for (const { file, text } of src) {
       if (whole.has(file)) continue;
@@ -354,7 +370,15 @@ const unusedExports = {
     }
     return out;
   },
-  bad: { src: [{ file: 'src/a.js', text: 'export function lonely() {}\n' }], users: [] },
+  // A barrel passes names through, but only the names someone imports from it: lonely stays unused.
+  bad: (() => {
+    const src = [
+      { file: 'src/a.js', text: 'export function lonely() {}\nexport function used() {}\n' },
+      { file: 'src/b.js', text: "export * from './a.js';\n" },
+    ];
+    return { src, users: [...src, { file: 'src/c.js', text: "import { used } from './b.js';\n" }] };
+  })(),
+  expect: ['src/a.js#lonely'],
 };
 
 // ------------------------------------------------------------ C1, C4, I3, A1: greps
@@ -473,17 +497,28 @@ const glossary = {
       // Messages, labels and help the designer or the agent reads, in every folder but the format ones.
       strings: readSources(root, ['src']).filter((f) => !UFO_FOLDERS.test(f.file))
         .flatMap((f) => proseStrings(f.text).map((x) => ({ key: `text ${f.file}`, where: `${f.file}:${x.line}`, text: x.text }))),
+      // Keys of the results the agent's tools return: the model reads them as words too.
+      keys: readSources(root, ['src/agent', 'src/tools']).flatMap((f) => resultKeys(f.file, f.text)),
     };
   },
-  scan: ({ ops, labels, strings = [] }) => [...ops, ...labels, ...strings].filter((x) => UFO_ONLY.test(x.text))
+  scan: ({ ops, labels, strings = [], keys = [] }) => [...ops, ...labels, ...strings, ...keys].filter((x) => UFO_ONLY.test(x.text))
     .map((x) => ({ key: x.key, message: `${x.where ?? x.key}: "${x.text.match(UFO_ONLY)[0]}" is a UFO word; say it the Glyphs way (path, handle) and keep the UFO word as an altLabel` })),
   bad: {
     ops: [{ key: 'op x', text: 'Reverse a contour.' }],
     labels: [],
     strings: proseStrings("// a contour in a comment is fine\nconst id = 'contour';\nshow(tpl`<Show fallback=${tpl`<p>Select closed contours</p>`}>`);\n").map((x) => ({ key: 'text src/ui/x.js', where: `src/ui/x.js:${x.line}`, text: x.text })),
+    keys: resultKeys('src/agent/x.js', '// contours: in a comment is fine\nreturn {\n  contours: r.contours.map(f),\n};\n'),
   },
-  expect: ['op x', 'text src/ui/x.js'],
+  expect: ['op x', 'text src/ui/x.js', 'key src/agent/x.js'],
 };
+
+/** Object keys written as `name:` in code (comments left out), as glossary entries. */
+function resultKeys(file, text) {
+  return text.split('\n').flatMap((line, i) => {
+    const code = line.replace(/\/\/.*$/, '');
+    return [...code.matchAll(/(?:^|[{,])\s*([A-Za-z_$][\w$]*)\s*:(?!:)/g)].map((m) => ({ key: `key ${file}`, where: `${file}:${i + 1}`, text: m[1] }));
+  });
+}
 
 function dedupe(list) {
   const seen = new Set();

@@ -4,10 +4,10 @@
 
 import { redactOutline, redactResult, redactText, redactValue } from './redact.js';
 
-export const SCHEMA_ID = 'stemma.report/1';
-export const ISSUE_REPO = 'kimgranlund/stemma-project';
+const SCHEMA_ID = 'stemma.report/1';
+const ISSUE_REPO = 'kimgranlund/stemma-project';
 export const MAX_URL = 8000; // GitHub answers 414 to an over-long URL; the limit is not documented, so this is a safe guess
-export const MAX_OPS = 50;
+const MAX_OPS = 50;
 export const GROUPS = ['chat', 'ops', 'errors', 'env'];
 
 const iso = (t) => new Date(t).toISOString();

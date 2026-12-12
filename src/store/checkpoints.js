@@ -29,7 +29,7 @@ import { guessCategory } from '../core/unicode.js';
 import { FIELD_HASH, PROJECT_FIELDS } from '../core/projectFields.js';
 
 export const objectPath = (hash) => `objects/${hash.slice(0, 2)}/${hash.slice(2)}.glif`;
-export const checkpointPath = (id) => `history/checkpoints/${id}.json`;
+const checkpointPath = (id) => `history/checkpoints/${id}.json`;
 const projectObjectPath = (hash) => `objects/${hash.slice(0, 2)}/${hash.slice(2)}.json`;
 
 /** The checkpoint format this Stemma writes; 1 (no version field) held glyphs only. */
@@ -91,7 +91,7 @@ export async function makeCheckpoint(font, { name, why = '', now = Date.now(), i
 }
 
 /** Rebuild a glyph from its objects: texts = { [masterId]: glif text }. */
-export function glyphFromObjects(texts, defaultMasterId) {
+function glyphFromObjects(texts, defaultMasterId) {
   let glyph = null;
   const layers = {};
   const order = [defaultMasterId, ...Object.keys(texts).filter((m) => m !== defaultMasterId)];

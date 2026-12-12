@@ -25,7 +25,7 @@ import { sub, add, scale, norm, len, dot, cross, dist, cubicAt, cubicDerivative,
 import { splitSegmentAt } from '../core/pathEdit.js';
 import { resolveLength, rayCast, dropHandlesBetween } from './inkTrap.js';
 
-export const SIDES = ['both', 'left', 'right', 'above', 'below'];
+const SIDES = ['both', 'left', 'right', 'above', 'below'];
 const K = 0.55; // handle length of the bracket curve, as a share of the distance to the corner it rounds
 
 export const serif = {
@@ -108,7 +108,7 @@ const round = (x) => (Number.isFinite(x) ? Math.round(x * 10) / 10 : x);
  * Check one ending and resolve its numbers. Changes nothing.
  * Returns { ok: true, extend, thickness, bracket, sides, a, b, stem } or { ok: false, reason }.
  */
-export function plan(layer, segId, params = {}, env = {}) {
+function plan(layer, segId, params = {}, env = {}) {
   const g = endingGeometry(layer, segId);
   if (g.reason) return { ok: false, reason: g.reason };
   const ctx = { stem: g.stem, unitsPerEm: env.unitsPerEm ?? 1000, master: env.master };
@@ -146,7 +146,7 @@ export function plan(layer, segId, params = {}, env = {}) {
  * Add the serif to a draft layer (mutates it). `r` is a successful plan().
  * Returns { ok, added: [new node ids], reason }.
  */
-export function apply(draft, segId, r) {
+function apply(draft, segId, r) {
   const g = endingGeometry(draft, segId);
   if (g.reason) return { ok: false, reason: g.reason };
   const { d, n, A, B } = g;

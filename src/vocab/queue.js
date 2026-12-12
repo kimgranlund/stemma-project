@@ -14,7 +14,7 @@
 
 import { normalizeLabel } from './index.js';
 
-export const QUEUE_VERSION = 1;
+const QUEUE_VERSION = 1;
 const KEEP_REQUESTS = 5;
 
 const MAX_TERM = 60;

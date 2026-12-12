@@ -9,7 +9,7 @@ import { layerBounds, settingsOf, masterById } from '../core/model.js';
 import { ruleProblem, resolveSpacing, SPACING_SIDES } from '../core/spacing.js';
 
 /** Move everything a layer draws sideways: points, components and anchors. */
-export function shiftLayer(layer, dx) {
+function shiftLayer(layer, dx) {
   if (dx === 0) return;
   for (const path of layer.paths) for (const p of path.points) p.x += dx;
   for (const c of layer.components ?? []) c.transform[4] += dx;

@@ -22,7 +22,7 @@ const unit = (v) => { const l = len(v); return l === 0 ? { x: 0, y: 0 } : { x: v
 const leftNormal = (v) => { const u = unit(v); return { x: -u.y, y: u.x }; };
 
 /** Largest distance of a segment's control points from its chord (0 for a line). */
-export function flatness(c) {
+function flatness(c) {
   const ch = sub(c[3], c[0]), L = len(ch);
   if (L === 0) return Math.max(...c.map((p) => len(sub(p, c[0]))));
   return Math.max(Math.abs(cross(ch, sub(c[1], c[0]))) / L, Math.abs(cross(ch, sub(c[2], c[0]))) / L);
@@ -97,7 +97,7 @@ function sides(layer, flatTol, mergeDeg) {
   return out;
 }
 
-export const STEM_DEFAULTS = Object.freeze({ widthRange: [0.02, 0.5], angleTol: 2, minOverlap: 0.5, flatTol: 1, minAspect: 1, horizontal: false });
+const STEM_DEFAULTS = Object.freeze({ widthRange: [0.02, 0.5], angleTol: 2, minOverlap: 0.5, flatTol: 1, minAspect: 1, horizontal: false });
 
 /**
  * Stems of a layer (anatomy:stem). Options: italicAngle in UFO's sign (negative leans
@@ -181,7 +181,7 @@ export function anatomyOf(layer, opts = {}) {
  * "ending" reads; flared, round and angled endings are not found.
  *   endings(layer, { stems, upm }) -> [{ path, segment, from, to, length, direction }]
  */
-export function endings(layer, { stems: st = null, upm = 1000, italicAngle = 0 } = {}) {
+function endings(layer, { stems: st = null, upm = 1000, italicAngle = 0 } = {}) {
   const found = st ?? stems(layer, { upm, italicAngle });
   const widest = Math.max(0, ...found.map((s) => s.width));
   const limit = widest > 0 ? 1.5 * widest : 0.15 * upm;

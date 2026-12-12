@@ -22,7 +22,7 @@ import { SKELETONS, SKELETON_FORMAT } from '../draw/index.js';
 import { createModelTools } from '../tools/modelTools.js';
 import { glyphIdOf } from '../core/ids.js';
 import { explainPair, groupName, groupProblems, kerningMembership } from '../core/kerning.js';
-import { EXAMPLES, SERIF_TARGETS, round } from './toolOutput.js';
+import { EXAMPLES, SERIF_TARGETS, round, noGlyph } from './toolOutput.js';
 import { proofTrace } from '../core/alternates.js';
 import { defaultProofText } from '../core/text.js';
 
@@ -157,7 +157,7 @@ export function readTools(shared) {
       if (glyphs.length > 1) {
         // Ids in many glyphs (a font-wide find): measured in the worker pool, inline with none.
         const unknown = glyphs.filter((n) => !s.font.glyphs[n]);
-        if (unknown.length) throw new Error(`No glyph ${unknown.join(', ')}. Glyphs: ${Object.keys(s.font.glyphs).join(', ')}`);
+        if (unknown.length) throw noGlyph(s.font, unknown);
         const idsByGlyph = Object.fromEntries(glyphs.map((n) => [n, [...new Set(addrs.filter((a) => (a.glyph ?? s.glyph) === n).map((a) => a.id ?? a.path))]]));
         const key = Object.keys(measures).find((k) => measures[k] === m);
         return whileCurrent(() => measureInPool(s.pool, s.font, key, idsByGlyph), 'measure').then(({ results }) => {
@@ -168,7 +168,7 @@ export function readTools(shared) {
       }
       const glyphName = glyphs[0] ?? s.glyph;
       const g = s.font.glyphs[glyphName];
-      if (!g) throw new Error(`No glyph ${glyphName}. Glyphs: ${Object.keys(s.font.glyphs).join(', ')}`);
+      if (!g) throw noGlyph(s.font, glyphName);
       const ids = [...new Set(addrs.map((a) => a.id ?? a.path))];
       const per = {};
       for (const mid of Object.keys(g.layers)) {
@@ -184,7 +184,7 @@ export function readTools(shared) {
      * @param {{ master?: string }} [opts]
      */
     uses(glyph = s.glyph, { master } = {}) {
-      if (!s.font.glyphs[glyph]) throw new Error(`No glyph ${glyph}. Glyphs: ${Object.keys(s.font.glyphs).join(', ')}`);
+      if (!s.font.glyphs[glyph]) throw noGlyph(s.font, glyph);
       const mm = master ? masterById(s.font, master) : masterById(s.font, s.master);
       if (!mm) throw new Error(`No master ${master ?? s.master}. Masters: ${s.font.masters.map((x) => x.name).join(', ')}`);
       const r = componentUses(s.font, glyph, mm.id);
@@ -206,7 +206,7 @@ export function readTools(shared) {
       if (!names.length) names = [s.glyph];
       if (names.includes('all')) names = Object.keys(s.font.glyphs);
       const missing = names.filter((n) => !s.font.glyphs[n]);
-      if (missing.length) throw new Error(`No glyph ${missing.join(', ')}. Glyphs: ${Object.keys(s.font.glyphs).join(', ')}`);
+      if (missing.length) throw noGlyph(s.font, missing);
       let mids = s.font.masters.map((mm) => mm.id);
       if (master) {
         const mm = masterById(s.font, master);
@@ -242,7 +242,7 @@ export function readTools(shared) {
      */
     anatomy(glyphName = s.glyph, { horizontal = false, tag = false, why } = {}) {
       const g = s.font.glyphs[glyphName];
-      if (!g) throw new Error(`No glyph ${glyphName}`);
+      if (!g) throw noGlyph(s.font, glyphName);
       if (tag) {
         const found = inferredEndings(g);
         const r = shared.tools.edit([{ op: 'tagEndings', args: { glyph: g.name, endings: found.map((e) => ({ segment: e.segment })) } }], {
@@ -360,7 +360,7 @@ export function readTools(shared) {
      */
     cuts(glyphName = s.glyph, { master, at, r = 12 } = {}) {
       const g = s.font.glyphs[glyphName];
-      if (!g) throw new Error(`No glyph ${glyphName}`);
+      if (!g) throw noGlyph(s.font, glyphName);
       const mid = master ? resolveTarget(s.font, master) ?? master : s.master;
       const layer = g.layers[mid];
       if (!layer) throw new Error(`${g.name} has no layer in master ${master}`);
@@ -393,7 +393,7 @@ export function readTools(shared) {
      * Runs in the worker pool when there is one; nothing is stored or changed.
      */
     async interpolate(glyphName = s.glyph, { at = /** @type {any} */ (undefined), design = false, outline = false } = {}) {
-      if (!s.font.glyphs[glyphName]) throw new Error(`No glyph ${glyphName}. Glyphs: ${Object.keys(s.font.glyphs).join(', ')}`);
+      if (!s.font.glyphs[glyphName]) throw noGlyph(s.font, glyphName);
       const axes = designAxes(s.font);
       if (!axes.length) throw new Error('The font has no axes: it has one master, so there is nothing to interpolate.');
       const { instances } = readInstances(s.font, axes);
@@ -420,7 +420,7 @@ export function readTools(shared) {
         return {
           place: r.label, kind: r.kind, location: round(r.userLocation), weights: round(r.weights), width: round(r.width),
           bounds: b ? round({ xMin: b.xMin, xMax: b.xMax, yMin: b.yMin, yMax: b.yMax }) : null,
-          contours: r.contours.map((c) => ({ path: c.path, direction: c.direction, area: round(c.area), areaRatio: round(c.areaRatio) })),
+          paths: r.contours.map((c) => ({ path: c.path, direction: c.direction, area: round(c.area), areaRatio: round(c.areaRatio) })),
           ...(outline ? { d: layerToD(r.layer) } : {}),
         };
       });
@@ -445,7 +445,7 @@ export function readTools(shared) {
         if (!mm) throw new Error(`No master ${master ?? s.master}. Masters: ${s.font.masters.map((x) => x.name).join(', ')}`);
         ms = [mm];
       }
-      for (const g of parts) if (!s.font.glyphs[g]) throw new Error(`No glyph ${g}.`);
+      for (const g of parts) if (!s.font.glyphs[g]) throw noGlyph(s.font, g);
       const note = 'Right group: the glyph\'s group when it comes first in a pair (UFO public.kern1). Left group: when it comes second (public.kern2). Precedence: exact pair, glyph-group, group-glyph, group-group; an explicit 0 suppresses inheritance.';
       if (parts.length === 2) {
         const perMaster = {};
@@ -519,7 +519,7 @@ export function readTools(shared) {
      * is offered (tied candidates, open paths, mismatched counts). Nothing is applied.
      */
     landmarks(glyphName = s.glyph, { reference = /** @type {string | undefined} */ (undefined) } = {}) {
-      if (!s.font.glyphs[glyphName]) throw new Error(`No glyph ${glyphName}. Glyphs: ${Object.keys(s.font.glyphs).join(', ')}`);
+      if (!s.font.glyphs[glyphName]) throw noGlyph(s.font, glyphName);
       const r = correspondence(s.font, glyphName, { reference });
       const count = r.masters.reduce((n, m) => n + m.findings.length, 0);
       const repairs = r.masters.flatMap((m) => m.findings.filter((f) => f.repair?.length).map((f) => ({ master: m.master, path: f.path, steps: f.repair })));

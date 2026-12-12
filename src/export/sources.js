@@ -119,18 +119,20 @@ const INFO_NUMBERS = ['italicAngle', 'postscriptUnderlinePosition', 'postscriptU
 const METRICS = ['ascender', 'descender', 'xHeight', 'capHeight'];
 
 /**
- * A layer as the font binary draws it: live treatments drawn in, then smart placements drawn out at their values.
+ * A layer with its live treatments drawn in, as every export target draws it (the binary, and .glyphs).
  * A treatment that could not be drawn (its target is gone) is added to `skipped`, so export can name it.
  */
+export function treatedLayer(font, layer, masterId, skipped = null, glyph = layer.glyph) {
+  if (!layer.treatments?.length) return layer;
+  const r = liveLayer(layer, treatmentEnv(font, masterId));
+  const master = font.masters.find((m) => m.id === masterId)?.name ?? masterId;
+  for (const s of r.skipped) skipped?.push({ glyph, master, id: s.id, target: s.target, reason: s.reason, ...(s.ambiguous ? { ambiguous: true } : {}) });
+  return r.layer;
+}
+
+/** A layer as the font binary draws it: live treatments drawn in, then smart placements drawn out at their values. */
 function drawn(font, layer, masterId, skipped = null, glyph = layer.glyph) {
-  let treated = layer;
-  if (layer.treatments?.length) {
-    const r = liveLayer(layer, treatmentEnv(font, masterId));
-    treated = r.layer;
-    const master = font.masters.find((m) => m.id === masterId)?.name ?? masterId;
-    for (const s of r.skipped) skipped?.push({ glyph, master, id: s.id, target: s.target, reason: s.reason, ...(s.ambiguous ? { ambiguous: true } : {}) });
-  }
-  return drawOutSmart(font, { ...treated, masterId });
+  return drawOutSmart(font, { ...treatedLayer(font, layer, masterId, skipped, glyph), masterId });
 }
 
 /**
