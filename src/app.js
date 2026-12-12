@@ -26,7 +26,7 @@ import { installGlobalCapture } from './diag/hooks.js';
 import { mountProblems } from './ui/problems.js';
 import { mountScenes } from './ui/sceneViews.js';
 import { mountCmdk } from './ui/cmdk.js';
-import { sceneById, lineEntries, masterEntries, entryAt, sceneBox } from './canvas/scenes.js';
+import { SCENES, sceneById, lineEntries, masterEntries, entryAt, sceneBox } from './canvas/scenes.js';
 
 const $ = (id) => document.getElementById(id);
 const preview = previewConfig(document); // null unless this is a static preview
@@ -526,6 +526,7 @@ problems = mountProblems({
 });
 const cmdk = mountCmdk({
   font: () => session.font,
+  scenes: SCENES,
   async run(it) {
     if (it.kind === 'glyph') { session.canvas.setGlyph(it.value); return null; }
     if (it.kind === 'scene') { session.canvas.setScene(it.value); return null; }
@@ -535,8 +536,8 @@ const cmdk = mountCmdk({
     }
     // Ask: the question goes through the chat's own composer, as if typed there.
     layout.selectTab('chat');
-    const form = $('chat').querySelector('form.composer');
-    form.querySelector('textarea').value = it.value;
+    const form = /** @type {HTMLFormElement} */ ($('chat').querySelector('form.composer'));
+    /** @type {HTMLTextAreaElement} */ (form.querySelector('textarea')).value = it.value;
     form.requestSubmit();
     return null;
   },

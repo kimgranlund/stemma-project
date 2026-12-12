@@ -1715,6 +1715,46 @@
    ]
   },
   {
+   "id": "model-named-set-survives-rename",
+   "category": "model",
+   "request": "Find the outer shoulder notch of n as a named set, rename n to n.alt, then put the default ink trap on that set: the set follows the glyph to its new name.",
+   "calls": [
+    {
+     "tool": "find",
+     "input": {
+      "selector": "n / all >> corner[concave][turnAngle>=100]",
+      "name": "$trap"
+     }
+    },
+    "edit renameGlyph name=n to=n.alt -- Rename n",
+    {
+     "tool": "apply",
+     "input": {
+      "treatment": "inkTrap",
+      "target": "$trap",
+      "why": "Ink trap on the renamed n"
+     }
+    }
+   ],
+   "expect": [
+    {
+     "glyph": "n",
+     "exists": false
+    },
+    {
+     "result": "traps",
+     "equals": 1
+    },
+    {
+     "nodeCount": "n.alt/Light",
+     "equals": 12
+    },
+    {
+     "undo": "Ink trap on the renamed n"
+    }
+   ]
+  },
+  {
    "id": "glyph-create-letter",
    "category": "glyph",
    "request": "Create the letter K.",

@@ -6,15 +6,16 @@ Stemma is an agentic type design editor that runs in the web browser. This is th
 
 ## Run it
 
-No build step and no dependencies. You need Node 22 or later.
+No build step and no runtime dependencies. You need Node 22 or later; `npm install` adds the one devDependency, TypeScript, which only checks types (Kim approved it on 12 December 2026).
 
 ```sh
 npm start          # http://localhost:5173, with the chat live if ANTHROPIC_API_KEY is set
 npm start -- --replay gateway/replay   # the chat replays the recorded live run: no key, no network
 node scripts/chat-run.mjs "request" ...   # chat requests headlessly through the gateway; prints every tool call
-npm test           # 518 unit tests (node:test)
-npm run validate   # vocabulary and skill checks
-npm run eval       # 145 geometric eval cases (evals/geometric.json)
+npm test           # unit tests (node:test)
+npm run validate   # vocabulary, skills, lint checks and types (scripts/lint/); only violations newer than scripts/lint/baseline.json fail
+npm run lint -- --selftest   # each lint check must flag its negative control
+npm run eval       # geometric eval cases (evals/geometric.json)
 node evals/agent-run.mjs --reference   # the agent request set: every case solvable, none vacuous (no key)
 npm run eval:agent -- --effort medium  # score the live agent on 58 plain-language requests (needs a key)
 npm run eval:agent -- --cases evals/agent-hard.json  # 12 multi-step requests, built to separate effort levels
@@ -73,7 +74,7 @@ gateway/       the model gateway (Node): holds the API key, adds the model, syst
 - **Vocabulary as data.** Each scheme is a JSON module the app imports at startup. Tool enums come from scheme notations, and selector words resolve through the lexicon ("BCPs", "inside corners", "ink-bleed well"). A word may have one sense per scheme, and the slot it appears in picks the sense (`resolve('serif', { expect: 'anatomy' })`); ids always resolve to themselves, and a tie with no context is never guessed. `vocab.scan(sentence)` finds the known phrases in a request. Unknown words are queued, not guessed. `npm run validate` checks record shape (unknown keys, typed `default` and `params`, parseable `test`), labels within a scheme, dangling links, cycles, and that `operation.json` matches the registry's operations, effects and master scope.
 - **Selectors.** `glyphs(all) / masters(all) >> corner[concave][turnAngle>=80]` reads back as "inside corners where the outline turns 80° or more (an opening of 100° or less) in all glyphs, every master". The lexicon spelling `glyphs(case=lower).masters(all).corners(side=concave, turnAngle>=80)` parses to the same thing.
 - **Workers.** A font-wide find splits glyphs across `hardwareConcurrency - 1` workers (at most 4). Layers go as transferable typed arrays; workers send back ids, never a model.
-- **Direct edits, with undo.** An agent `edit` applies directly as one undo step labelled with its why. It becomes a proposal instead when it touches more glyphs than the review threshold (20), when its operation is listed in `alwaysPropose`, or when the caller asks (`propose ...` or `--propose`). The canvas draws a proposal as a dashed ghost. An accepted proposal is one undo step, partial accept works by glyph, and a proposal rebases by stable id if the glyph changed while it was open.
+- **Direct edits, with undo.** An agent `edit` applies directly as one undo step labelled with its why. It becomes a proposal instead when it touches more glyphs than the review threshold (20), when its operation is listed in `alwaysPropose`, or when the caller asks (`propose ...` or `--propose`). The canvas draws a proposal as a dashed ghost. An accepted proposal is one undo step, partial accept works by glyph, and a proposal rebases by stable id if the glyph changed while it was open. It follows a glyph that was renamed meanwhile, and named sets (`$c1`) do too: they hold each glyph's id and print its current name.
 - **Keyed redraws.** The canvas keeps one SVG element per contour, handle line and point, keyed by id, and writes an attribute only when its value changed. Screen layers sit under one pan transform. On a 500-node glyph in headless Chromium, a 20-node drag preview renders in about 1.6 ms (142 DOM writes) and a pan in about 1.5 ms (5 writes), down from 7 to 9 ms.
 - **Masters.** Structural edits always run in every master. Moves stay in the current master unless the **All masters** toggle is on (`masters all` in the CLI, `--all-masters` on one edit).
 - **Font settings.** `font.settings` follows the `.stemma` project folder draft: `font.rounding {enabled, grid}` (on, grid 1: committed coordinates are rounded, but only the points an edit moved or added, so off-grid points it did not touch stay put; a point moved by whole grid steps keeps its offset, and setting the left sidebearing shifts the outline by whole grid steps), `font.sharpCornerTurn` (85), `font.moveInAllMasters` (off), `agent.reviewThreshold.glyphs` (20) and `agent.alwaysPropose` (`removeOverlap` and `export`; delete and decompose stay direct with undo).
@@ -192,7 +193,7 @@ The **Chat** tab in the right pane talks to Claude. A line that starts with `>` 
 - **Any glyph's metrics.** `metrics o,v --master Bold` (CLI) or the `metrics` tool reads advance width, sidebearings and outline bounds of any glyph in any master, so "How wide is the Bold o?" doesn't need the o on screen. Width means the advance width, as in Glyphs. `measure` also takes full addresses of another glyph (`measure tension o/Bold/p1/s5`).
 - **Long tool lines are cut.** A tool line longer than 140 characters (a skeleton, a long edit) shows its start and its error; a click shows the whole line.
 
-The design and its open questions are in [the model gateway](docs/design/model-gateway.md).
+The design and its decisions, including why the API key stays in this local gateway, are in [the model gateway](docs/design/model-gateway.md).
 
 ## Skills
 
@@ -225,6 +226,10 @@ A preview is the same app with no gateway and no key: the chat replays the recor
 - **Geometry.** `test/geometry-parity.test.js` checks `src/core/geometry.js` against `geom.py` function by function, with the tolerance and the deliberate differences written in the test. Contour area is now exact (Green's theorem on the curves, not a flattened polygon), a closed path with no area has no direction (`zeroArea` in check), and containment casts a ray against the curves from a point inside the longest segment.
 - **Anatomy.** `anatomy n` (CLI) or the `anatomy` model tool returns the counters and stems of a glyph in every master, with stem widths and their sides as node addresses. The detectors are ports of the prototype's, matched to its outputs: they find straight stems (vertical, horizontal with `--horizontal`, diagonal) and closed counters, not curved stems, and they read overlapping strokes as drawn.
 - **Counter side and outer side.** Every segment faces either a counter, open (n, u, v, c) or closed (o), or the space around the letter. `anatomy` lists them as `counterSide` and `outerSide`, `inspect` shows `faces` on a segment, and selectors take `segment[faces=counter]`, `[counter side]` and `[outer side]`. It is read from the glyph's white space (`src/measure/whitespace.js`): a white area with ink on at least three of its four sides, and big enough not to be a notch, is a counter. So "the counter side of the n's arch" is the curve under it, never the outer curve. On a segment, `[counter]` alone is refused with a hint, since it would mean the contour's role.
+
+## Code checks
+
+`npm run validate` runs 15 checks from the [code rubric](https://claude.ai/artifact/776jwKuDJ5cdP2HFfRPsxG) (`scripts/lint/checks.mjs`): layering between folders, op and argument names, structural ops in every master, inverse ops, model tools with a CLI command of the same name, one meaning per exported name, copied functions, unused exports, runtime dependencies, silent catches, points read by index, direct geometry writes outside the ops, UFO words in Glyphs labels, and TypeScript over `src/` with `checkJs` (`tsconfig.json`, no emit). Each check flags an inline negative control under `--selftest`. `scripts/lint/baseline.json` lists the violations main had when the checks were added; only new ones fail, and each cleanup slice shrinks the list (`npm run lint -- --update-baseline` after fixing some). File and function size have no check: Kim chose review by judgement (12 December 2026).
 
 ## Design docs
 

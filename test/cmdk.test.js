@@ -3,10 +3,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createSampleFont } from '../src/data/sampleFont.js';
 import { cmdkItems } from '../src/ui/cmdk.js';
+import { SCENES } from '../src/canvas/scenes.js';
 import { NARROW_MAX, PANES } from '../src/ui/layout.js';
 
 const font = createSampleFont();
-const kinds = (q) => cmdkItems(q, { font }).map((i) => `${i.kind}:${i.value}`);
+const kinds = (q) => cmdkItems(q, { font, scenes: SCENES }).map((i) => `${i.kind}:${i.value}`);
 
 test('an empty field offers the scenes', () => {
   assert.deepEqual(kinds(''), ['scene:letter', 'scene:line', 'scene:masters', 'scene:proof', 'scene:grid', 'scene:table']);

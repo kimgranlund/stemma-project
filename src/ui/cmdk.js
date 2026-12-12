@@ -6,7 +6,6 @@
 //
 // cmdkItems is pure and runs in Node tests.
 
-import { SCENES } from '../canvas/scenes.js';
 import { COMMANDS } from '../agent/commands.js';
 
 const MAX_GLYPHS = 8;
@@ -16,8 +15,11 @@ const MAX_GLYPHS = 8;
  * kind is glyph, scene, run or ask. A query that starts with a command name
  * runs first; an exact glyph name or character goes first otherwise; asking
  * the agent is always there for anything that is not a bare name.
+ * scenes is the list from src/canvas/scenes.js, passed in (ui/ does not import canvas/).
+ * @param {string} query
+ * @param {{ font?: any, scenes?: Array<{ id: string, label: string }>, commands?: string[] }} [o]
  */
-export function cmdkItems(query, { font, commands = COMMANDS } = {}) {
+export function cmdkItems(query, { font, scenes = [], commands = COMMANDS } = {}) {
   const q = String(query ?? '').trim();
   const out = [];
   const lower = q.toLowerCase();
@@ -39,12 +41,12 @@ export function cmdkItems(query, { font, commands = COMMANDS } = {}) {
       const u = font.glyphs[name].unicodes?.[0];
       out.push({ kind: 'glyph', label: `Go to ${name}`, hint: u != null ? `U+${u.toString(16).toUpperCase().padStart(4, '0')}` : 'glyph', value: name });
     }
-    for (const s of SCENES) {
+    for (const s of scenes) {
       if (s.label.toLowerCase().startsWith(lower) || `scene ${s.label.toLowerCase()}`.startsWith(lower)) out.push({ kind: 'scene', label: `Show ${s.label}`, hint: 'scene', value: s.id });
     }
   }
   if (!q) {
-    for (const s of SCENES) out.push({ kind: 'scene', label: `Show ${s.label}`, hint: 'scene', value: s.id });
+    for (const s of scenes) out.push({ kind: 'scene', label: `Show ${s.label}`, hint: 'scene', value: s.id });
   }
   if (q && !isCommand) {
     // A single word that names a glyph or scene is a place to go; anything longer is probably a question.
@@ -58,17 +60,17 @@ export function cmdkItems(query, { font, commands = COMMANDS } = {}) {
  * Wire the dialog. run(item) carries a choice out and returns text to show
  * (a command's result) or null to close.
  */
-export function mountCmdk({ root = document, font, run, onOpen = () => {} }) {
+export function mountCmdk({ root = document, font, scenes, run, onOpen = () => {} }) {
   const $ = (id) => root.getElementById(id);
-  const dialog = $('cmdk');
-  const input = $('cmdk-input');
+  const dialog = /** @type {HTMLDialogElement} */ ($('cmdk'));
+  const input = /** @type {HTMLInputElement} */ ($('cmdk-input'));
   const list = $('cmdk-list');
   const out = $('cmdk-out');
   let items = [];
   let active = 0;
 
   function show() {
-    items = cmdkItems(input.value, { font: font() });
+    items = cmdkItems(input.value, { font: font(), scenes });
     active = Math.min(active, Math.max(0, items.length - 1));
     list.innerHTML = items.map((it, i) => `<li role="option" id="cmdk-opt-${i}" data-i="${i}" aria-selected="${i === active}"><span class="cmdk-kind cmdk-${it.kind}">${esc(it.hint)}</span><span class="cmdk-label">${esc(it.label)}</span></li>`).join('');
     input.setAttribute('aria-activedescendant', items.length ? `cmdk-opt-${active}` : '');
@@ -107,7 +109,7 @@ export function mountCmdk({ root = document, font, run, onOpen = () => {} }) {
       show();
     } else if (e.key === 'Enter') { e.preventDefault(); choose(active); }
   });
-  list.addEventListener('click', (e) => { const li = e.target.closest('[data-i]'); if (li) choose(Number(li.dataset.i)); });
+  list.addEventListener('click', (e) => { const li = /** @type {HTMLElement} */ (/** @type {Element} */ (e.target).closest('[data-i]')); if (li) choose(Number(li.dataset.i)); });
   // A click on the backdrop (the dialog element itself, outside its box) closes it.
   dialog.addEventListener('click', (e) => { if (e.target === dialog) close(); });
   $('cmdk-open').addEventListener('click', () => open());
