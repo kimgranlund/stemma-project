@@ -378,15 +378,21 @@ test('export: OTF and TTF draw smart components out at each placement\'s values 
   assert.equal(compared, 18);
 });
 
-test('export: usWeightClass for a wght axis with no map (GlyphsUnitTestSans3: masters at 17, 90, 220)', async () => {
+test('export: usWeightClass for a wght axis with and without a map (GlyphsUnitTestSans3: masters at 17, 90, 220)', async () => {
   const { createProjectStore } = await import('../src/store/store.js');
   const { createMemoryFS } = await import('../src/store/fs.js');
   const { weightRule, weightClassFromName } = await import('../src/export/compile.js');
   const GLYPHS = fileURLToPath(new URL('./fixtures/glyphs/', import.meta.url));
   const store = createProjectStore(createMemoryFS());
   const r = await store.importGlyphs({ bytes: await readFile(join(GLYPHS, 'GlyphsUnitTestSans3.glyphs')), fileName: 'GlyphsUnitTestSans3.glyphs' });
-  const font = r.font;
   const weightOf = (f) => new DataView(readSfnt(f.bytes).tables.get('OS/2').buffer).getUint16(4);
+  // As glyphsLib reads it, the instances' weight classes map the axis (100 -> 17 ... 900 -> 220), so each master gets its user value.
+  const mapped = await compileFonts(r.font, { format: 'otf', masters: true });
+  assert.deepEqual(Object.fromEntries(mapped.fonts.map((f) => [f.target.styleName, weightOf(f)])), { Light: 100, Regular: 400, Bold: 900 });
+  // With the map taken out, the design values (17 to 220) are not weight classes, so the style names give them.
+  const font = structuredClone(r.font);
+  for (const a of font.designspace.axes) a.inner = '';
+  font.designspace.axes[0].minimum = 17; font.designspace.axes[0].maximum = 220; font.designspace.axes[0].default = 90;
   const want = { Light: 300, Regular: 400, Bold: 700 };
   for (const format of ['otf', 'ttf']) {
     const built = await compileFonts(font, { format, masters: true });

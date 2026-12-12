@@ -27,6 +27,7 @@ Saving and opening: UFO 3 and the designspace, the .stemma project folder, zip, 
 
 | File | What it is |
 |---|---|
+| `axes.js` | Axis mappings and instances of a .glyphs file (Glyphs 3 shape; Glyphs 2 files arrive upgraded by glyphs2.js), as glyphsLib 6.17.2 builds them for fontmake (minimal mode). |
 | `glyphs2.js` | A Glyphs 2 file (format "version 1" in the Glyphs SDK: no .formatVersion key), parsed, -> the Glyphs 3 shape that toUFO.js reads. |
 | `openstep.js` | The ASCII property list that .glyphs files use (the OpenStep format): { key = value; "quoted key" = "a \"string\""; list = (1, (2,3,l), ""); data = <4142>; } parse() keeps every … |
 | `package.js` | A .glyphspackage folder <-> the same data as one .glyphs file. |
