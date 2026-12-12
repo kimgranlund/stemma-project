@@ -7,7 +7,7 @@ import { createSession } from '../src/agent/session.js';
 import { COMMANDS } from '../src/tools/commands.js';
 
 const NOT_BUILT = new Set(['script']); // code mode: a tool with no CLI spelling until it runs
-const FAMILIES = ['readTools', 'editTools', 'projectTools', 'questionTools'];
+const FAMILIES = ['readTools', 'editTools', 'commitTools', 'tuneTools', 'projectTools', 'questionTools'];
 
 test('every session tool has a CLI command of the same name', () => {
   const s = createSession({ font: createSampleFont(), glyph: 'n' });
