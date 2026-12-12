@@ -288,3 +288,32 @@ test('derive: a .notdef left out of the export gives the italic a slanted box, n
   const [lo, hi] = [Math.min(...ys), Math.max(...ys)];
   assert.ok(Math.abs((left(hi) - left(lo)) - (hi - lo) * TAN9) <= 1);
 });
+
+test('derive: a mirrored placement drawn in from a swap partner keeps its area under overlap removal', async () => {
+  const { tree, font } = await fixture();
+  // Hdup becomes a mirrored H overlapping an O: the swap draws the H in, still mirrored.
+  for (const l of Object.values(font.glyphs.Hdup.layers)) l.components = [{ ...l.components[0], transform: [-1, 0, 0, 1, 600, 0] }, { id: 'cO', base: 'O', transform: [1, 0, 0, 1, 0, 0] }];
+  const area = (g) => { let a = 0; const pts = []; for (const c of g.path.commands) { if (c.type === 'M') pts.push([[c.x, c.y]]); else if (c.x != null) pts.at(-1).push([c.x, c.y]); } for (const p of pts) for (let i = 0; i < p.length; i++) { const [x0, y0] = p[i], [x1, y1] = p[(i + 1) % p.length]; a += x0 * y1 - x1 * y0; } return Math.abs(a) / 2; };
+  font.settings = { font: { derivedStyles: { [font.masters[0].id]: { angle: 9 } } }, agent: {} };
+  const plain = parse((await compileFonts(font, { format: 'otf', tree, srcDir: 'src', only: 'Italic' })).fonts[0].bytes);
+  font.settings.font.derivedStyles[font.masters[0].id].swaps = [['H', 'Hdup']];
+  const swapped = parse((await compileFonts(font, { format: 'otf', tree, srcDir: 'src', only: 'Italic' })).fonts[0].bytes);
+  // The on-curve polygon area is a stable proxy: the same drawing, sheared the same way, encloses the same polygon.
+  assert.ok(Math.abs(area(swapped.charToGlyph('H')) - area(byName(plain, 'Hdup'))) < 1, 'the swapped H is the old Hdup, area for area');
+});
+
+test('derive: a binding that could not follow before the swap does not block the italic', async () => {
+  const { tree, font } = await fixture();
+  const masters = font.masters.map((m) => m.id);
+  for (const m of masters) { font.glyphs.H.layers[m].anchors = [{ id: 'a1', name: 'top', x: 300, y: 700 }]; font.glyphs.O.layers[m].anchors = [{ id: 'a2', name: 'top', x: 100, y: 900 }]; }
+  // q has no _top, so this placement never resolved, upright or italic.
+  font.glyphs.Hq = { name: 'Hq', unicodes: [], layers: Object.fromEntries(masters.map((m) => [m, { glyph: 'Hq', masterId: m, width: 600, paths: [], components: [
+    { id: 'c1', base: 'H', transform: [1, 0, 0, 1, 0, 0] }, { id: 'c2', base: 'q', transform: [1, 0, 0, 1, 300, 700], bind: { mode: 'live', anchor: 'top' } }] }])) };
+  font.settings = { font: { derivedStyles: { [masters[0]]: { angle: 9, swaps: [['H', 'O']] } } }, agent: {} };
+  const r = await compileFonts(font, { format: 'ttf', tree, srcDir: 'src', only: 'Italic' });
+  assert.deepEqual(r.failed, []);
+  // A negative control: O loses its top, so the bound q can no longer follow H's drawing after the swap.
+  for (const m of masters) { font.glyphs.q.layers[m].anchors = [{ id: 'a3', name: '_top', x: 0, y: 0 }]; delete font.glyphs.O.layers[m].anchors; }
+  const bad = await compileFonts(font, { format: 'ttf', tree, srcDir: 'src', masters: true });
+  assert.match(bad.failed.find((f) => f.font === 'Italic')?.reason ?? '', /Hq: nothing placed before q has a top anchor/);
+});
