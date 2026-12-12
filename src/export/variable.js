@@ -17,7 +17,7 @@
 
 import { exportTargets, resolveExportTarget, skipExportGlyphs, skippedTreatments, featuresText } from './sources.js';
 import { designAxes, mapToUser } from '../formats/designspace.js';
-import { flatPaths, directionFlips, reversed, segmentList, compositeOK } from './outlines.js';
+import { flatPaths, directionFlips, reversed, segmentList, compositeOK, asF2Dot14 } from './outlines.js';
 import { curvesToQuadratic } from './cu2qu.js';
 import { designModel, normalizeValue } from '../core/variation.js';
 import { resolveInfo, postscriptName, notdefLayer, caltForExport } from './compile.js';
@@ -58,7 +58,7 @@ function compatibleGlyph(name, layers, flats, exported, maxErr) {
   if (sameBases && layers.every((l, k) => compositeOK(l, flats[k], exported))) {
     const lin = (c) => c.transform.slice(0, 4).map((v) => Math.round(v * 16384)).join(',');
     if (comps.every((c) => c.every((x, i) => lin(x) === lin(comps[0][i])))) {
-      return { kind: 'composite', comps: comps.map((c) => c.map((x) => ({ base: x.base, transform: [...x.transform.slice(0, 4), otRound(x.transform[4]), otRound(x.transform[5])] }))) };
+      return { kind: 'composite', comps: comps.map((c) => c.map((x) => ({ base: x.base, transform: [...x.transform.slice(0, 4).map(asF2Dot14), otRound(x.transform[4]), otRound(x.transform[5])] }))) };
     }
   }
   const paths = layers.map((l, k) => flatPaths(l, flats[k]).closed);
@@ -299,7 +299,8 @@ export async function compileVariable(font, { tree = null, srcDir = '', omitSkip
   };
   for (const g of glyphs) {
     const s = stats(g);
-    if (g.components) { g.points = s.points; g.contourCount = s.contours; g.depth = s.depth; g.bounds = boundsOfPoints(s.pts); }
+    // A composite of empty glyphs gets fontTools' 0, 0, 0, 0 box (see compile.js).
+    if (g.components) { g.points = s.points; g.contourCount = s.contours; g.depth = s.depth; g.bounds = boundsOfPoints(s.pts) ?? { xMin: 0, yMin: 0, xMax: 0, yMax: 0 }; }
     else g.depth = 0;
   }
 
