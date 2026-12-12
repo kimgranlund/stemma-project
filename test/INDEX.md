@@ -48,6 +48,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `inspection.test.js` | The Masters scene's inspector (GitHub issue #65): the read-only report, its CLI spelling, the guides the stage draws, and the pane's text. |
 | `kerning.test.js` | Kerning groups and pairs in the session model (issue #73) and spacing links (issue #71). |
 | `keyed.test.js` | Tests `src/canvas/keyed.js`. |
+| `keymap.test.js` | The canvas keyboard map (src/canvas/keymap.js) against Glyphs' shortcuts, as compared in the Keyboard shortcuts section of docs/design/bezier-editor-spec.md: no DOM, a key event's … |
 | `lint.test.js` | The lint checks' helpers that have logic of their own: proseStrings, the string reader behind the glossary check (N1). |
 | `markdown.test.js` | Tests `src/agent/markdown.js`. |
 | `marks.test.js` | Mark and mkmk positioning in exported static fonts (src/export/marks.js, src/export/tables.js), with the fixture of issue #81 and no precomposed glyph, so only GPOS can stack the … |
