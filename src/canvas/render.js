@@ -4,8 +4,9 @@
 //
 //   #metrics     font units  baseline, x-height, cap height, ascender, descender, sidebearings
 //   #context     font units  neighbouring glyphs in the line
-//   #outline     font units  the active layer, one <path> per contour, fill-rule nonzero;
-//                            with live treatments, the treated outline filled under the source line
+//   #outline     font units  the active layer: one compound <path> fills every closed contour (nonzero, so a
+//                            wrong direction shows), one stroke <path> per contour; with live treatments,
+//                            the treated outline filled under the source line
 //   #handles     screen*     node-to-handle lines, handle triangle while dragging
 //   #nodes       screen*     node glyphs by type, start arrows
 //   #selection   screen*     selected points, find highlights, marquee, treatment targets (cuts), anchors, tool overlays
@@ -54,7 +55,8 @@ export function createStage(svg) {
   input.setAttribute('height', '100%');
   input.setAttribute('fill', 'transparent');
   svg.appendChild(input);
-  // The live (treated) outline has its own group, first in #outline, so it always paints under the source line.
+  // The fill (the treated outline when treatments are live) has its own group, first in #outline,
+  // so it always paints under the strokes.
   const liveGroup = document.createElementNS(NS, 'g');
   groups.outline.appendChild(liveGroup);
   const keyed = { live: createKeyed(liveGroup), outline: createKeyed(groups.outline), handles: createKeyed(groups.handles), nodes: createKeyed(groups.nodes) };
@@ -171,32 +173,15 @@ export function renderFrame(stage, st) {
     stage.writes += 2;
   }
 
-  // #outline: one <path> per contour, keyed by path id. With live treatments,
-  // the treated outline is filled and the editable source outline is drawn
-  // over it as a thin line.
+  // #outline: strokes are one <path> per contour, keyed by path id. With live
+  // treatments, the treated outline is filled and the editable source outline is
+  // drawn over it as a thin line.
   const live = st.live && st.live !== layer ? st.live : null;
-  const KL = stage.keyed.live;
-  KL.begin();
-  if (live) for (const p of live.paths) {
-    const r = KL.get(p.id, 'path');
-    KL.set(r, 'class', p.closed ? 'outline live' : 'outline live open');
-    KL.set(r, 'fill-rule', 'nonzero');
-    KL.set(r, 'vector-effect', 'non-scaling-stroke');
-    if (r.src !== p) { r.src = p; KL.set(r, 'd', pathToD(p)); }
-  }
-  stage.writes += KL.end();
-  const KO = stage.keyed.outline;
-  KO.begin();
-  for (const p of layer.paths) {
-    const r = KO.get(p.id, 'path');
-    KO.set(r, 'class', live ? 'outline source' : p.closed ? 'outline' : 'outline open');
-    KO.set(r, 'data-path', p.id);
-    KO.set(r, 'fill-rule', 'nonzero');
-    KO.set(r, 'vector-effect', 'non-scaling-stroke');
-    // The model never mutates a path in place, so the same path object has the same outline.
-    if (r.src !== p) { r.src = p; KO.set(r, 'd', pathToD(p)); }
-  }
-  stage.writes += KO.end();
+  const dOf = (stage.dOf ??= pathDataCache());
+  // The fill is one compound path of every closed contour, nonzero, so a contour
+  // running the wrong way shows (no hole where a counter should be) and an
+  // unfinished open path never fills. Strokes stay one element per contour.
+  stage.writes += drawOutline(stage.keyed.live, stage.keyed.outline, layer, live, dOf);
 
   // #handles and #nodes, keyed by point id.
   const KH = stage.keyed.handles, KN = stage.keyed.nodes;
@@ -316,6 +301,55 @@ export function renderFrame(stage, st) {
   }
   setHTML(stage, 'agent', al.join(''));
   return performance.now() - t0;
+}
+
+/**
+ * #outline for one frame: the compound fill in the live pool KL (the first child of
+ * #outline) and one stroke per path in KO. Returns the DOM writes.
+ * @param {any} KL @param {any} KO @param {any} layer @param {any} live
+ * @param {(p: any) => string} dOf
+ */
+export function drawOutline(KL, KO, layer, live, dOf) {
+  // The fill lives in the live pool, the first child of #outline, whether or not
+  // treatments are live, so it always paints under the strokes and keeps one
+  // element across the switch; every child of #outline itself is a stroke.
+  KL.begin();
+  const filled = live ? live.paths : layer.paths;
+  const f = KL.get(':fill', 'path');
+  KL.set(f, 'class', live ? 'outline live' : 'outline-fill');
+  KL.set(f, 'fill-rule', 'nonzero');
+  if (!sameRefs(f.src, filled)) { f.src = filled; KL.set(f, 'd', compoundFillD(filled, dOf)); }
+  let writes = KL.end();
+  KO.begin();
+  for (const p of layer.paths) {
+    const r = KO.get(p.id, 'path');
+    KO.set(r, 'class', live ? 'outline source' : p.closed ? 'outline' : 'outline open');
+    KO.set(r, 'data-path', p.id);
+    KO.set(r, 'vector-effect', 'non-scaling-stroke');
+    // The model never mutates a path in place, so the same path object has the same outline.
+    if (r.src !== p) { r.src = p; KO.set(r, 'd', dOf(p)); }
+  }
+  return writes + KO.end();
+}
+
+/** Path data per path object, computed once: the model never mutates a path in place. */
+function pathDataCache() {
+  const cache = new WeakMap();
+  return (p) => { let d = cache.get(p); if (d === undefined) { d = pathToD(p); cache.set(p, d); } return d; };
+}
+
+/** Whether two arrays hold the same items in the same order (a layer's paths between frames). */
+const sameRefs = (a, b) => !!a && a.length === b.length && a.every((x, i) => x === b[i]);
+
+/**
+ * The d of one compound path holding every closed contour, for a nonzero fill.
+ * Open paths are left out: an unfinished path is a line, never a filled shape.
+ * @param {any[]} paths
+ * @param {(p: any) => string} [dOf]
+ * @returns {string}
+ */
+export function compoundFillD(paths, dOf = pathToD) {
+  return paths.filter((p) => p.closed).map(dOf).join('');
 }
 
 function startArrow(path, local) {
