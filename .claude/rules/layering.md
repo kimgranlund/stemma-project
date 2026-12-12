@@ -7,7 +7,7 @@ paths:
 
 Only L0 ops change geometry. Measures (L1), treatments (L2), font jobs (L3) and intent (L4) compile down to them. Imports point down the stack.
 
-- **A1, blocker.** Font data changes only through `registry.apply`. Outside `src/ops/`, `src/store/` (readers) and `src/treatments/` (L2 drafts), never assign to `paths`, `points`, `x`, `y`, `components` or `layers` of a live font. Good: `src/canvas/selectTool.js` turns a drag into `moveNodes` steps. *Check:* `no-direct-geometry`.
+- **A1, blocker.** Font data changes only through `registry.apply`. Outside `src/ops/`, `src/store/` (readers) and `src/treatments/` (L2 drafts), never assign to `paths`, `points`, `x`, `y`, `components` or `layers` of a live font. Good: `src/canvas/selectTool.js` turns a drag into `moveNodes` steps. *Check:* `no-direct-geometry` (agent, ui, canvas, select, measure, workers, draw; `paths`, `points`, `components`, `x`, `y`).
 - **A2, blocker.** An edit is `{ op, args }`. Routing is one envelope, `{ op, args, glyph, master, allMasters }`, the same from the canvas, the CLI, the agent and a worker. Never invent a second routing field beside `args`.
 - **A3, major.** A folder imports only from the folders its `module.json` lists in `mayImport`, and there are no cycles. To share code upward, move it down; never widen `mayImport` to make a lint error go away. *Check:* `layers`.
 - **A4, major.** Geometry two layers need lives in `src/core/geometry.js` or `src/core/model.js`, not in `ops/util.js`. Good: `tunni` in `core/geometry.js`.
