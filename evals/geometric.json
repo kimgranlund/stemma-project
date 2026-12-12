@@ -4620,7 +4620,7 @@
    ],
    "expect": [
     {
-     "error": "convex"
+     "error": "inside \\(concave\\)"
     }
    ]
   },
