@@ -25,7 +25,7 @@
     "src/agent/chat.js": 4,
     "src/agent/chatPanel.js": 5,
     "src/agent/chatSettings.js": 1,
-    "src/app.js": 24,
+    "src/app.js": 22,
     "src/core/checks.js": 2,
     "src/core/compose.js": 2,
     "src/core/geometry.js": 4,
@@ -120,7 +120,6 @@
     "src/treatments/serif.js#SIDES": 1,
     "src/treatments/serif.js#plan": 1,
     "src/treatments/serif.js#apply": 1,
-    "src/ui/layout.js#RAIL_ITEMS": 1,
     "src/vocab/queue.js#QUEUE_VERSION": 1,
     "src/workers/jobs.js#inkOutlineInPool": 1
   }

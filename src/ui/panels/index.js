@@ -1,0 +1,28 @@
+// The panel host's list: every left-rail panel that lives in its own file.
+// A panel is a module whose default export is a Panel; adding one is a new
+// file here and one line in PANELS, never an edit to app.js, layout.js or
+// index.html (src/ui/panels/INSTRUCTIONS.md). The rail shows them after
+// Glyphs, in this order.
+
+import layers from './layers.js';
+
+/**
+ * @typedef {object} PanelContext
+ * @property {any} session   the session: tools, canvas and state (read state through ui, not here)
+ * @property {any} ui        the view state's Solid accessors and ui.effect (src/ui/viewState.js)
+ * @property {(name: string) => void} openPane   open another rail pane (or null to close)
+ * @property {(name: string) => void} selectTab  show a right-pane tab
+ *
+ * @typedef {object} Panel
+ * @property {string} id      the rail id, also the pane's data-pane and the saved layout's rail value
+ * @property {string} label   the rail label and the pane heading
+ * @property {string} icon    one short glyph for the rail button
+ * @property {string} title   the rail button's tooltip
+ * @property {(el: HTMLElement, ctx: PanelContext) => (void | (() => void))} mount
+ *   draw into el while the pane is open; return a function that stops it (ui.effect returns one)
+ */
+
+/** @type {Panel[]} */
+export const PANELS = [
+  layers,
+];

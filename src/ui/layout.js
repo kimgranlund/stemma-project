@@ -8,7 +8,8 @@ export const PANES = {
   left: { min: 160, max: 360, start: 240 },
   right: { min: 280, max: 480, start: 360 },
 };
-export const RAIL_ITEMS = ['glyphs', 'layers', 'selection', 'find'];
+/** The rail items written into index.html; panels from src/ui/panels/ join them after Glyphs. */
+export const RAIL_ITEMS = ['glyphs', 'selection', 'find'];
 export const TABS = ['chat', 'decisions', 'changes', 'problems'];
 /** The widest window that floats the panes: 48 + 240 + 360 + 400 px of canvas is 1048. */
 export const NARROW_MAX = 1047;
@@ -21,15 +22,15 @@ export function clampWidth(side, px) {
   return Math.round(Math.min(p.max, Math.max(p.min, px)));
 }
 
-/** The saved layout, with every field checked: a bad or old value falls back to the default. */
-export function readLayout(storage) {
+/** The saved layout, with every field checked: a bad or old value falls back to the default. items: every rail id. */
+export function readLayout(storage, items = RAIL_ITEMS) {
   let raw = null;
   try { raw = JSON.parse(storage?.getItem(KEY) ?? 'null'); } catch { raw = null; }
   const r = raw && typeof raw === 'object' ? raw : {};
   return {
     left: clampWidth('left', r.left),
     right: clampWidth('right', r.right),
-    rail: RAIL_ITEMS.includes(r.rail) ? r.rail : r.rail === null ? null : 'glyphs',
+    rail: items.includes(r.rail) ? r.rail : r.rail === null ? null : 'glyphs',
     tab: TABS.includes(r.tab) ? r.tab : 'chat',
   };
 }
@@ -39,14 +40,57 @@ export function writeLayout(storage, layout) {
 }
 
 /**
- * Wire the chrome. onPane(name|null) and onTab(name) let the app render a
- * pane only while it shows; onResize() runs after a width changes.
+ * Add a rail button and a pane section for each panel (src/ui/panels/), after Glyphs.
+ * Returns each panel's body element by id. The panels' own code mounts into these.
  */
-export function mountLayout({ root = document, storage = globalThis.localStorage, onPane = () => {}, onTab = () => {}, onResize = () => {} } = {}) {
+function addPanels(root, panels) {
+  const rail = root.querySelector('.rail');
+  const body = root.querySelector('#left-pane .pane-body');
+  const doc = root.ownerDocument ?? root;
+  let afterButton = rail.querySelector('[data-rail="glyphs"]');
+  let afterPane = body.querySelector('[data-pane="glyphs"]');
+  const bodies = {};
+  for (const p of panels) {
+    const b = doc.createElement('button');
+    b.type = 'button';
+    b.dataset.rail = p.id;
+    b.setAttribute('aria-controls', 'left-pane');
+    b.setAttribute('aria-expanded', 'false');
+    b.title = p.title;
+    const icon = doc.createElement('span'); icon.setAttribute('aria-hidden', 'true'); icon.textContent = p.icon;
+    const label = doc.createElement('span'); label.className = 'rail-label'; label.textContent = p.label;
+    b.append(icon, label);
+    afterButton.after(b); afterButton = b;
+    const sec = doc.createElement('section');
+    sec.className = 'pane'; sec.dataset.pane = p.id; sec.setAttribute('aria-label', p.label); sec.hidden = true;
+    const h = doc.createElement('h2'); h.textContent = p.label;
+    const div = doc.createElement('div'); div.className = 'panel-body';
+    sec.append(h, div);
+    afterPane.after(sec); afterPane = sec;
+    bodies[p.id] = div;
+  }
+  return bodies;
+}
+
+/**
+ * Wire the chrome. onPane(name|null) and onTab(name) let the app render a
+ * pane only while it shows; onResize() runs after a width changes. panels
+ * (src/ui/panels/) get a rail button and a pane each, mounted while open.
+ */
+export function mountLayout({ root = document, storage = globalThis.localStorage, panels = [], panelContext = {}, onPane = () => {}, onTab = () => {}, onResize = () => {} } = {}) {
   const $ = (sel) => root.querySelector(sel);
   const layout = $('#layout');
   const left = $('#left-pane');
-  const state = readLayout(storage);
+  const bodies = addPanels(root, panels);
+  const state = readLayout(storage, [...RAIL_ITEMS, ...panels.map((p) => p.id)]);
+  // A panel draws only while its pane is open: mounted on open, stopped on close.
+  let stopPanel = null;
+  function mountPanel(name) {
+    stopPanel?.();
+    stopPanel = null;
+    const p = panels.find((x) => x.id === name);
+    if (p) stopPanel = p.mount(bodies[name], { ...panelContext, openPane: (n) => openPane(n), selectTab: (n) => selectTab(n) }) ?? null;
+  }
   const save = () => writeLayout(storage, state);
 
   // ---------------------------------------------------------------- widths
@@ -100,6 +144,7 @@ export function mountLayout({ root = document, storage = globalThis.localStorage
     left.hidden = !name;
     layout.classList.toggle('rail-open', Boolean(name));
     save();
+    mountPanel(name);
     onPane(name);
     onResize();
   }
