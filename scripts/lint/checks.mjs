@@ -43,15 +43,16 @@ export function importsOf(text) {
 
 const folderOf = (file) => file.split('/')[1] && file.startsWith('src/') ? (file.split('/').length > 2 ? file.split('/')[1] : '(root)') : null;
 
-// ------------------------------------------------------------ A3, A4, A7, M3: layers
+// ------------------------------------------------------------ A3, A4, A7, A8, M3: layers
 
 // Which src folders each folder may import from lives in that folder's
 // module.json (`mayImport`), with whether it may touch the DOM (`dom`) and
-// where it runs (`runsIn`: page, worker, node). Imports point down the stack:
+// where it runs (`runsIn`: page, worker, node), and which of its files other
+// folders may import (`public`). Imports point down the stack:
 // core, then ops (L0), measure (L1), treatments (L2), jobs and tools, the
 // agent, the UI. app.js and preview.js, at the root, wire everything together.
 
-const MODULE_KEYS = { id: 'string', layer: 'string', mayImport: 'array', runsIn: 'array', dom: 'boolean', note: 'string' };
+const MODULE_KEYS = { id: 'string', layer: 'string', mayImport: 'array', runsIn: 'array', dom: 'boolean', public: 'array', note: 'string' };
 const LAYERS = ['foundation', 'L0', 'L1', 'L2', 'L3', 'L4', 'io', 'app', 'ui', 'vendor'];
 const RUNS_IN = ['page', 'worker', 'node'];
 // The files a Web Worker starts from: everything they reach must run in a worker.
@@ -72,16 +73,16 @@ export function readModules(root) {
   return out;
 }
 
-/** R3: every src folder has a well-formed module.json, and its mayImport names real folders. */
+/** R3: every src folder has a well-formed module.json, and its mayImport names real folders and its public list names real files. */
 const modules = {
   name: 'modules',
   criteria: 'R3',
-  input: (root) => readModules(root),
-  scan(mods) {
+  input: (root) => ({ mods: readModules(root), files: new Set(walk(join(root, 'src'), { ext: /./, skip: /\/node_modules\// }).map((p) => relative(join(root, 'src'), p).split('\\').join('/'))) }),
+  scan({ mods, files }) {
     const out = [];
     for (const [name, rec] of Object.entries(mods)) {
       const at = `src/${name}/module.json`;
-      if (!rec) { out.push({ key: `missing ${name}`, message: `${at} is missing. Copy src/core/module.json and set id (${name}), layer (${LAYERS.join(' | ')}), mayImport (the src folders it imports), runsIn (${RUNS_IN.join(' | ')}) and dom (true only for code that touches the page). Rule R3, .claude/rules/modules.md.` }); continue; }
+      if (!rec) { out.push({ key: `missing ${name}`, message: `${at} is missing. Copy src/core/module.json and set id (${name}), layer (${LAYERS.join(' | ')}), mayImport (the src folders it imports), runsIn (${RUNS_IN.join(' | ')}), dom (true only for code that touches the page) and public (the files other folders may import, [] if none). Rule R3, .claude/rules/modules.md.` }); continue; }
       if (rec.error) { out.push({ key: `json ${name}`, message: `${at} is not JSON: ${rec.error}` }); continue; }
       for (const [k, type] of Object.entries(MODULE_KEYS)) {
         const ok = type === 'array' ? Array.isArray(rec[k]) : typeof rec[k] === type;
@@ -93,22 +94,31 @@ const modules = {
       for (const r of Array.isArray(rec.runsIn) ? rec.runsIn : []) if (!RUNS_IN.includes(r)) out.push({ key: `${name}.runsIn`, message: `${at}: runsIn ${r} is not one of ${RUNS_IN.join(', ')}` });
       for (const m of Array.isArray(rec.mayImport) ? rec.mayImport : []) if (m === name) out.push({ key: `${name}.mayImport.${m}`, message: `${at}: a folder does not list itself in mayImport` });
       else if (!Object.hasOwn(mods, m)) out.push({ key: `${name}.mayImport.${m}`, message: `${at}: mayImport names ${m}, which is not a folder in src/` });
+      const pub = Array.isArray(rec.public) ? rec.public : [];
+      for (const f of pub) {
+        if (typeof f !== 'string' || f.startsWith('/') || f.split('/').includes('..')) out.push({ key: `${name}.public.${f}`, message: `${at}: public entry ${JSON.stringify(f)} must be a path inside src/${name}/, such as index.js` });
+        else if (!files.has(`${name}/${f}`)) out.push({ key: `${name}.public.${f}`, message: `${at}: public lists ${f}, but src/${name}/${f} does not exist. Remove it, or fix the path after a move.` });
+      }
+      if (new Set(pub).size !== pub.length) out.push({ key: `${name}.public.duplicate`, message: `${at}: public lists a file twice` });
       if (rec.dom && rec.runsIn?.includes('worker')) out.push({ key: `${name}.dom`, message: `${at}: a folder that runs in a worker cannot touch the DOM` });
     }
     return out;
   },
   bad: {
-    core: { id: 'core', layer: 'L9', mayImport: ['nowhere', 'core'], runsIn: ['moon'], dom: false, extra: 1 },
-    ops: null,
-    pathops: { id: 'path', layer: 'L0', mayImport: 'core', runsIn: ['worker'], dom: true },
-    draw: { error: 'Unexpected token' },
+    mods: {
+      core: { id: 'core', layer: 'L9', mayImport: ['nowhere', 'core'], runsIn: ['moon'], dom: false, public: ['model.js', 'gone.js', '../ops/index.js', 'model.js', 3, '/abs.js', 'data.json'], extra: 1 },
+      ops: null,
+      pathops: { id: 'path', layer: 'L0', mayImport: 'core', runsIn: ['worker'], dom: true },
+      draw: { error: 'Unexpected token' },
+    },
+    files: new Set(['core/model.js', 'core/data.json']),
   },
-  expect: ['missing ops', 'json draw', 'core.layer', 'core.runsIn', 'core.extra', 'core.mayImport.nowhere', 'core.mayImport.core', 'pathops.id', 'pathops.mayImport', 'pathops.dom'],
+  expect: ['missing ops', 'json draw', 'core.layer', 'core.runsIn', 'core.extra', 'core.mayImport.nowhere', 'core.mayImport.core', 'core.public.gone.js', 'core.public.../ops/index.js', 'core.public.duplicate', 'core.public.3', 'core.public./abs.js', 'pathops.id', 'pathops.mayImport', 'pathops.public', 'pathops.dom'],
 };
 
 const layers = {
   name: 'layers',
-  criteria: 'A3 A4 A7 M3 R3',
+  criteria: 'A3 A4 A7 A8 M3 R3',
   input: (root) => ({ files: readSources(root, ['src']), modules: readModules(root) }),
   scan({ files, modules: mods }) {
     const out = [];
@@ -128,6 +138,9 @@ const layers = {
         if (!edges.has(key)) edges.set(key, file);
         const allowed = from === '(root)' ? null : mods[from]?.mayImport;
         if (allowed && !allowed.includes(to)) out.push({ key, message: `${file} imports ${spec}: ${from}/ may import only ${allowed.join(', ') || 'nothing in src'} (src/${from}/module.json)` });
+        const pub = mods[to]?.public;
+        const rel = target.slice(`src/${to}/`.length);
+        if (Array.isArray(pub) && !pub.includes(rel)) out.push({ key: `${from} -> ${to}/${rel}`, message: `${file} imports ${spec}, which src/${to}/module.json does not list in public. Import one of ${pub.join(', ') || '(nothing)'}, or add ${rel} to public if other folders should use it (rule A8).` });
       }
       deps.set(file, mine);
       if (/\b(document|window)\./.test(text) && from !== '(root)' && !mods[from]?.dom) {
@@ -159,9 +172,9 @@ const layers = {
       { file: 'src/workers/worker.js', text: "import '../ui/y.js';\nimport '../vendor/v.js';\nconst m = await import(name);\n" },
       { file: 'src/ui/y.js', text: '' },
     ],
-    modules: { core: { mayImport: [], dom: false, runsIn: ['page'] }, ops: { mayImport: [] }, workers: { mayImport: ['core', 'ui', 'vendor'], runsIn: ['worker'] }, ui: { mayImport: [], runsIn: ['page'], dom: true }, vendor: { mayImport: [], runsIn: ['page'] } },
+    modules: { core: { mayImport: [], dom: false, runsIn: ['page'] }, ops: { mayImport: [], public: ['index.js'] }, workers: { mayImport: ['core', 'ui', 'vendor'], runsIn: ['worker'] }, ui: { mayImport: [], runsIn: ['page'], dom: true }, vendor: { mayImport: [], runsIn: ['page'] } },
   },
-  expect: ['core -> ops', 'dom in src/core/x.js', 'worker loads ui', 'worker loads vendor', 'worker import in src/workers/worker.js'],
+  expect: ['core -> ops', 'core -> ops/util.js', 'dom in src/core/x.js', 'worker loads ui', 'worker loads vendor', 'worker import in src/workers/worker.js'],
 };
 
 // ------------------------------------------------------------ N2, N3, S1, S2: ops

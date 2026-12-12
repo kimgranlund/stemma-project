@@ -9,5 +9,8 @@
     "page",
     "node"
   ],
-  "dom": false
+  "dom": false,
+  "public": [
+    "sampleFont.js"
+  ]
 }

@@ -14,5 +14,13 @@
     "worker",
     "node"
   ],
-  "dom": false
+  "dom": false,
+  "public": [
+    "compile.js",
+    "derive.js",
+    "formats.js",
+    "proof.js",
+    "sources.js",
+    "variable.js"
+  ]
 }

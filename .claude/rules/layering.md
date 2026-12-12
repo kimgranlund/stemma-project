@@ -14,3 +14,4 @@ Only L0 ops change geometry. Measures (L1), treatments (L2), font jobs (L3) and 
 - **A5, major.** An L2 treatment has a `plan()` that only reads, and its bake is an L0 op. Live treatments are derived output, never saved geometry.
 - **A6, major.** A session tool (`draw`, `apply`, `script`) produces L0 steps and runs them through `edit`. It never writes to a layer itself.
 - **A7, minor.** A file syntax (XML, plist, designspace) lives in `src/formats/`; reading and writing files lives in `src/store/`; font binaries in `src/export/`. No adapter imports another adapter's internals.
+- **A8, major.** Another folder under `src/` imports only the files a folder lists in `public` in its `module.json`. To share a new file, add it to `public` in the PR that needs it, so the widening is visible in review; prefer importing the folder's `index.js`. Tests and scripts may import any file. *Check:* `layers` (and `modules` for entries that name no file).

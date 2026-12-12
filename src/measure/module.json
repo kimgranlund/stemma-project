@@ -10,5 +10,10 @@
     "worker",
     "node"
   ],
-  "dom": false
+  "dom": false,
+  "public": [
+    "anatomy.js",
+    "index.js",
+    "ink.js"
+  ]
 }

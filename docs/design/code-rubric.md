@@ -28,6 +28,7 @@ Only L0 operations change geometry, and every higher layer compiles down to them
 | A5 | Major | An L2 treatment has a `plan()` that reads only, and its bake is an L0 op. Live treatments are derived output, never saved geometry. | `inkTrap.plan` / `bakeTreatments` | none today; this guards new treatments | test per treatment: `plan()` leaves its input deep-equal |
 | A6 | Major | A session tool (draw, apply, script) returns L0 steps and runs them through `edit`. It never writes to a layer itself. | `draw` compiles a skeleton to `createGlyph` and `addStroke` steps (`docs/design/glyph-creation.md:96`) | none today | test: each tool's undo entry holds only registry ops |
 | A7 | Minor | Every format (UFO, .glyphs, designspace, OTF) maps to and from the model in one adapter folder, and no adapter imports another's internals. | `src/store/glif.js` | `src/export/sources.js:15-18` imports `store/xml`, `store/plist`, `store/ufo`, while `src/store/store.js:20` imports `export/compile` | covered by `layers` |
+| A8 | Major | Another folder under `src/` imports only the files a folder lists in its `module.json` `public`. To share a new file, add it to `public` in the same PR, on purpose. | `ops/index.js` | (seeded from today's imports, so none) | **check** `layers` |
 
 ## I. Stable ids and addressing
 
@@ -180,7 +181,8 @@ Each folder under `src/` gets a `module.json`, the one home for facts about the 
   "layer": "L1",
   "mayImport": ["core", "vocab"],
   "runsIn": ["page", "worker", "node"],
-  "dom": false
+  "dom": false,
+  "public": ["anatomy.js", "index.js", "ink.js"]
 }
 ```
 
@@ -189,13 +191,13 @@ Each folder under `src/` gets a `module.json`, the one home for facts about the 
 - `runsIn` lists where the code runs (page, worker, node). `layers` walks the imports from the Web Worker entries and fails a folder they reach that does not list `worker` (R3).
 - An optional `note` says why a dependency is there.
 - The folder's job is not repeated here: it lives in the hand part of the folder's `INDEX.md` (F5).
-- Not yet: a `public` list of what other folders may import (waits for Kim's decision; see Decisions).
+- `public` lists the files, relative to the folder, that other folders may import. `layers` fails an import of any other file (A8), and `modules` fails an entry that names no file. It was seeded from the imports of 12 December 2026, so it records what is shared today; it shrinks as folders grow an `index.js`.
 
 | Id | Severity | Passes when | Check |
 | --- | --- | --- | --- |
 | R1 | Major | Every registry item is declared once, beside its code; no hand-typed second list. | **check** `registries`: the hand lists in `treatments/index.js`, `vocab/index.js` and `agent/commands.js` are gone |
 | R2 | Major | Every generated index is fresh and says it is generated in its first key or line. | `build-registries.mjs --check` |
-| R3 | Major | Every folder in `src/` has a valid `module.json`, and its `mayImport`, `dom` and `runsIn` hold. | `modules`, `layers` |
+| R3 | Major | Every folder in `src/` has a valid `module.json`, and its `mayImport`, `dom`, `runsIn` and `public` hold. | `modules`, `layers` |
 | R4 | Major | Registries agree with each other (ops and concepts, tools and CLI, skills and tools). | `registries` |
 
 ## F. Folder structure and entry files
@@ -360,7 +362,7 @@ Thirteen checks cover 23 of the first 44 criteria; sections T, R, F and X add `t
 
 | Check | Criteria | How it works | Today |
 | --- | --- | --- | --- |
-| `layers` | A3, A4, A7, M3 | A table of the folders each folder may import from, plus cycle detection on the import graph, plus DOM globals refused outside the UI folders | 5 |
+| `layers` | A3, A4, A7, A8, M3 | A table of the folders each folder may import from, plus cycle detection on the import graph, plus DOM globals refused outside the UI folders | 5 |
 | `no-direct-geometry` | A1 | Assignments to geometry fields outside `src/ops/`, `src/store/` and `src/treatments/` | 0 |
 | `op-names` | N2, N3, N7 | Op names against a verbNoun pattern and the verb list in `operation.json`; skill names against kebab-case concept ids | 11 |
 | `arg-names` | N4 | Each op's argument keys against the `S` dictionary plus the op's declared own parameters | 6 |
@@ -394,7 +396,7 @@ Each slice is one pull request, scored against the rubric in its body, and shrin
 2. **Checks, types and registries harness** (all lint checks, T, R2, X1, X3). Adds `scripts/lint/` with negative controls, `tsconfig.json` with `typescript` as a devDependency (approved by Kim, 12 December 2026), `scripts/build-registries.mjs`, and a baseline so only new violations fail. No size checks, per Kim's answer on limits.
 3. **One copy of everything** (M4, N6, C5). One VariationModel module, shared `esc`, `mustGlyph`, `reversePoints` and point lookups; distinct names for the two `resolveTarget` and two `checkCompatibility`.
 4. **Op and argument names** (N2, N3, N4, N7, S1, S2, S5). Renames with aliases, an `inverse` field per op, `addPath` in every master, and the operation scheme updated to match.
-5. **Layers, folders and manifests** (A3, A4, A7, M3, M5, R1, R3). `module.json` per folder; shared geometry from `ops/util.js` to core; `store/ui.js` to `ui/`; shared format code in one place; hand-written lists replaced by registries.
+5. **Layers, folders and manifests** (A3, A4, A7, A8, M3, M5, R1, R3). `module.json` per folder; shared geometry from `ops/util.js` to core; `store/ui.js` to `ui/`; shared format code in one place; hand-written lists replaced by registries.
 6. **Split the session and align the CLI** (M1, M2, N5, N8, S4, C2). `session.js` into tool families; one CLI verb per tool; errors that say what to do.
 7. **State and signals** (P1 to P8). Solid 2.0 vendored with an import map, the session-to-signals bridge, and the first panels as html components (later panels follow one PR each); view state as signals; the 14 event reasons and app.js's blanket redraw replaced by memos and per-panel effects; dispose on every mount; a deep-frozen font in tests; the font revision on worker jobs.
 8. **Workers** (W1, W4, W5, W6). Font-wide `apply`, `measure` and `check` in the pool; dead jobs removed; budget tests for live treatments.
@@ -404,7 +406,7 @@ Each slice is one pull request, scored against the rubric in its body, and shrin
 
 ## Not built yet
 
-Named above, not in the repo as of 12 December 2026: `src/types/` and `scripts/build-types.mjs` (T2, T3), `scripts/build-registries.mjs` and generated registry indexes (R2's per-registry part, F3), per-folder `CONTEXT.md` files (folded into each `INDEX.md`'s hand part by Kim's entry-file decision), a `public` list in `module.json`, and the checks `registries`, `entry-files` (its job is done by `build-indexes.mjs --check`) and `signal-writes`. The rule files say which of their rules have no check yet.
+Named above, not in the repo as of 12 December 2026: `src/types/` and `scripts/build-types.mjs` (T2, T3), `scripts/build-registries.mjs` and generated registry indexes (R2's per-registry part, F3), per-folder `CONTEXT.md` files (folded into each `INDEX.md`'s hand part by Kim's entry-file decision) and the checks `registries`, `entry-files` (its job is done by `build-indexes.mjs --check`) and `signal-writes`. The rule files say which of their rules have no check yet.
 
 ## Decisions on the open questions
 
@@ -428,7 +430,7 @@ Updated 12 December 2026, when this doc landed in the repo.
 | 2. Checks, types and the lint harness | Merged, PR #91 |
 | 3. One copy of everything | Merged, PR #93 |
 | 4. Op and argument names | Merged, PR #95 |
-| 5. Layers and folders (`formats/`, `tools/`) | Merged, PR #109; `module.json` manifests in review |
+| 5. Layers and folders (`formats/`, `tools/`) | Merged, PRs #109 and #152; `public` lists in review |
 | 6. Split the session | Merged, PR #118 |
 | 7. Solid 2.0 and signals | Part 1 merged, PR #117. Part 2 in review: Info, Log, Changes and Layers as components, `solidPanel` for rail panels, tests on a deep-frozen font. The chat, the glyph list and the scene views still draw by hand |
 | 8. Workers | Merged, PR #119 |
@@ -446,3 +448,4 @@ Updated 12 December 2026, when this doc landed in the repo.
 - **2026-12-12. Rail panels mount through `solidPanel`, and Solid's `html` module loads only where there is a DOM.** Slice 7, second part. Info, Log, Changes and Layers are now Solid components that draw a pure model (`infoModel`, `logLines`, `undoItems`, `layersModel`), and those models are tested on a deep-frozen font (`test/support/freeze.js`), so a panel that writes to the font fails at once (P4). `@solidjs/html` 2.0.3 creates a template element as it loads, so importing it in Node throws `document is not defined`; `src/ui/panels/solid.js` imports it with a top-level `await import()` only when `document` exists and exports the one `tpl` tag and `solidPanel(Component)`, which returns the disposer from `render` as the panel host expects. A panel file therefore loads in Node for its model tests. Measures stay out of `ui/` (MAY_IMPORT): `app.js` passes `measureLayer` to the Info panel. The chat, the glyph list, the scene views and the problems list still draw by hand; each moves when its thread next changes it.
 - **2026-12-12. Each folder's rules live in its `module.json`; `public` waits.** The rest of slice 5. `src/<folder>/module.json` holds `id`, `layer`, `mayImport`, `runsIn` (page, worker, node), `dom` and an optional `note`, written from the old `MAY_IMPORT` table with no change in what may import what. The `layers` check reads them, so the table in `scripts/lint/checks.mjs` is gone; it also refuses DOM use where `dom` is false (the hard-coded folder list before), and walks the imports from the two worker entries (`workers/worker.js`, `store/storeWorker.js`) to fail a folder a worker loads that does not list `worker`. A new `modules` check (R3) refuses a missing manifest, unknown keys, a layer or place outside the lists, an id that is not the folder name, `mayImport` naming no folder, and `dom` with `worker`. The manifest has no `summary`: the folder's job already has its home in the hand part of its `INDEX.md` (F5). The `public` list from the design above is not in it yet: enforcing it would fail many deep imports that parallel threads write every day, so it waits for Kim's call.
 - **2026-12-12. Closing pass: rules re-distilled from this doc, and `CLAUDE.md` only routes.** After slices 5 to 11, every rule file, `CLAUDE.md`, the folder `INDEX.md` hand parts and the `INSTRUCTIONS.md` files were checked against this doc and the code (Fable audit). Rules that named unbuilt things (`src/types/`, generated types) now say so; each `*Check:*` names what the check really covers; facts with two homes keep one (C6 points to X10, P6 to W1, the verb list to `VERBS`, the panel recipe to `src/ui/panels/INSTRUCTIONS.md`); `paths` front matter covers every folder a rule governs (workers.md gains the folders workers load, state.md the agent, ops and workers, naming.md all of `src/`); X4 and X8 get a line in `entry-files.md`. `CLAUDE.md` drops its "Rules that hold everywhere" list, which repeated rule files, and keeps the routes and the pointer to `.claude/rules/`. A "Not built yet" section above lists what the rubric names that does not exist.
+- **2026-12-12. Each folder lists its public files, seeded from today's imports.** Kim's call on the open question above. `module.json` gains `public`, the files other folders may import, written by a one-off script from every cross-folder import in `src/` that day, so nothing fails on the day it lands. The `layers` check fails an import of a file not listed (A8), naming the file to import instead or the line to add; `modules` fails an entry that is not a file in the folder, or is listed twice. Listing a file is a deliberate act in the PR that shares it. The lists are wide (core lists 26 files): they record the surface as it is, and shrink as folders put their API behind an `index.js`.

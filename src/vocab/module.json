@@ -7,5 +7,9 @@
     "worker",
     "node"
   ],
-  "dom": false
+  "dom": false,
+  "public": [
+    "index.js",
+    "queue.js"
+  ]
 }

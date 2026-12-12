@@ -20,5 +20,13 @@
     "page",
     "node"
   ],
-  "dom": true
+  "dom": true,
+  "public": [
+    "chat.js",
+    "chatPanel.js",
+    "cli.js",
+    "designspacePreview.js",
+    "recipes.js",
+    "session.js"
+  ]
 }

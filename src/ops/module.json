@@ -13,5 +13,9 @@
     "node"
   ],
   "dom": false,
+  "public": [
+    "index.js",
+    "util.js"
+  ],
   "note": "ops/index.js composes the registry, treatment ops included."
 }
