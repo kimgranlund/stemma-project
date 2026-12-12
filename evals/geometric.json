@@ -4807,6 +4807,79 @@
    ]
   },
   {
+   "id": "add-master-interpolated",
+   "category": "masters",
+   "request": "Add a Medium master at weight 500, blended from Light and Bold.",
+   "glyph": "n",
+   "calls": [
+    "edit addMaster name=Medium location.wght=500 copy=interpolate -- Add Medium"
+   ],
+   "expect": [
+    {
+     "master": "Medium",
+     "location": {
+      "wght": 500
+     }
+    },
+    {
+     "metrics": "n/Medium",
+     "width": 580
+    },
+    {
+     "point": "n/Medium/n4",
+     "x": 140,
+     "y": 375
+    },
+    {
+     "point": "n/Medium/n16",
+     "x": 305,
+     "y": 510
+    },
+    {
+     "metrics": "v/Medium",
+     "width": 520
+    },
+    {
+     "compatible": true
+    },
+    {
+     "point": "n/Light/n4",
+     "x": 120,
+     "y": 390
+    },
+    {
+     "onlyChanged": [
+      "n",
+      "o",
+      "v"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "add-master-interpolated-outside",
+   "category": "masters",
+   "request": "Add a Black master at weight 900, blended from the others.",
+   "glyph": "n",
+   "calls": [
+    "edit addMaster name=Black location.wght=900 copy=interpolate"
+   ],
+   "expect": [
+    {
+     "error": "outside the axis \\(300 to 700"
+    },
+    {
+     "master": "Black",
+     "exists": false,
+     "afterError": true
+    },
+    {
+     "undoDepth": 0,
+     "afterError": true
+    }
+   ]
+  },
+  {
    "id": "master-xheight-only",
    "category": "masters",
    "request": "Raise Bold's x-height to 520 without moving any outline.",

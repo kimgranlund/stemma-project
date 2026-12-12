@@ -62,7 +62,11 @@ export async function snapshotGlyph(font, glyph) {
 /** Does a snapshot entry match a recorded hash, in either format's spelling? */
 export const sameHash = (snap, hash) => snap != null && (snap.hash === hash || snap.legacyHash === hash);
 
-/** A checkpoint of every glyph. Returns { checkpoint, files: { path: text } } for saveProject's extraFiles. */
+/**
+ * A checkpoint of every glyph. Returns { checkpoint, files: { path: text } } for saveProject's extraFiles.
+ * @param {any} font
+ * @param {{ name?: string, why?: string, now?: number, id?: string }} [opts]
+ */
 export async function makeCheckpoint(font, { name, why = '', now = Date.now(), id = ulid(now) } = {}) {
   const files = {};
   const glyphs = {};

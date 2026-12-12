@@ -1,0 +1,316 @@
+{
+ "run": "2026-12-12T07:22:41.426Z",
+ "model": "claude-opus-5-5",
+ "git": "197cea1",
+ "dirty": false,
+ "config": "c0033655b1f7",
+ "system": "4150ae27ce0a",
+ "casesFile": "evals/agent.json",
+ "cases": "2a781fb2bc0b",
+ "effort": "medium",
+ "repeats": [
+  {
+   "repeat": 1,
+   "summary": {
+    "cases": 2,
+    "scored": 2,
+    "infraErrors": 0,
+    "passed": 2,
+    "byCategory": {
+     "designspace": [
+      2,
+      2
+     ]
+    },
+    "askedWhenVague": "0/0",
+    "askedWhenClear": 0,
+    "fallbacks": 0,
+    "toolCalls": 6,
+    "toolErrors": 0,
+    "modelCalls": 6,
+    "medianSeconds": 4.335,
+    "medianCost": 0.096414,
+    "totalCost": 0.192828,
+    "outputTokens": 775
+   },
+   "records": [
+    {
+     "id": "masters-add-medium",
+     "category": "designspace",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 3,
+     "toolErrors": 0,
+     "modelCalls": 3,
+     "usage": {
+      "input_tokens": 8,
+      "cache_creation_input_tokens": 16506,
+      "cache_read_input_tokens": 29997,
+      "output_tokens": 399
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "Design coordinates appear to match user (300–700). Interpolating is the sensible start.I added a Medium master at wght 500. Its outlines are a 50/50 blend of Light and Bold, so it matches the other masters point for point.\n\n- All 3 glyphs (n, o, v) were blended. None were missing or left out.\n- The n in Medium has a width of 580, halfway between Light (560) and Bold (600).\n- The new master is saved as StemmaTest-Medium.ufo. There were no warnings.\n\nLight is still the default master. You can now adjust the Medium outlines on their own if the blended weight isn't what you want."
+     ],
+     "ms": 4599,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 1,
+     "undo": [
+      "Add a Medium master at weight 500"
+     ],
+     "script": [
+      "status",
+      "help addMaster",
+      "edit [{\"op\":\"addMaster\",\"args\":{\"name\":\"Medium\",\"location\":{\"wght\":500},\"copy\":\"interpolate\"}}] -- Add a Medium master at weight 500"
+     ],
+     "unknownWords": []
+    },
+    {
+     "id": "masters-add-blended",
+     "category": "designspace",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 3,
+     "toolErrors": 0,
+     "modelCalls": 3,
+     "usage": {
+      "input_tokens": 8,
+      "cache_creation_input_tokens": 16546,
+      "cache_read_input_tokens": 30023,
+      "output_tokens": 376
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "Design and user coordinates match here (axis 300–700, masters at 300 and 700).I added a Medium master at wght 500. Each glyph is drawn as a 50/50 blend of Light and Bold. All 3 glyphs (n, o, v) were blended, so the new master interpolates with the other two.\n\nFor example, the Medium n is 580 wide, halfway between Light's 560 and Bold's 600. Light is still the default master.\n\nIt's one undo step: \"Add Medium master at weight 500, blended from Light and Bold\"."
+     ],
+     "ms": 4071,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 1,
+     "undo": [
+      "Add Medium master at weight 500, blended from Light and Bold"
+     ],
+     "script": [
+      "status",
+      "help addMaster",
+      "edit [{\"op\":\"addMaster\",\"args\":{\"name\":\"Medium\",\"location\":{\"wght\":500},\"copy\":\"interpolate\"}}] -- Add Medium master at weight 500, blended from Light and Bold"
+     ],
+     "unknownWords": []
+    }
+   ]
+  },
+  {
+   "repeat": 2,
+   "summary": {
+    "cases": 2,
+    "scored": 2,
+    "infraErrors": 0,
+    "passed": 2,
+    "byCategory": {
+     "designspace": [
+      2,
+      2
+     ]
+    },
+    "askedWhenVague": "0/0",
+    "askedWhenClear": 0,
+    "fallbacks": 0,
+    "toolCalls": 6,
+    "toolErrors": 0,
+    "modelCalls": 6,
+    "medianSeconds": 3.8914999999999997,
+    "medianCost": 0.024169299999999998,
+    "totalCost": 0.048338599999999995,
+    "outputTokens": 746
+   },
+   "records": [
+    {
+     "id": "masters-add-medium",
+     "category": "designspace",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 3,
+     "toolErrors": 0,
+     "modelCalls": 3,
+     "usage": {
+      "input_tokens": 8,
+      "cache_creation_input_tokens": 886,
+      "cache_read_input_tokens": 45628,
+      "output_tokens": 350
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "I added a Medium master at wght 500, between Light (300) and Bold (700). I made each glyph a 50/50 blend of the two, so all 3 glyphs (n, o, v) start compatible. The Medium n now has an advance width of 580, halfway between Light's 560 and Bold's 600. There were no warnings, and Light is still the default master."
+     ],
+     "ms": 3786,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 1,
+     "undo": [
+      "Add Medium master at weight 500"
+     ],
+     "script": [
+      "status",
+      "help addMaster",
+      "edit [{\"op\":\"addMaster\",\"args\":{\"name\":\"Medium\",\"location\":{\"wght\":500},\"copy\":\"interpolate\"}}] -- Add Medium master at weight 500"
+     ],
+     "unknownWords": []
+    },
+    {
+     "id": "masters-add-blended",
+     "category": "designspace",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 3,
+     "toolErrors": 0,
+     "modelCalls": 3,
+     "usage": {
+      "input_tokens": 8,
+      "cache_creation_input_tokens": 2183,
+      "cache_read_input_tokens": 44420,
+      "output_tokens": 396
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "Axis user range 300–700 matches master locations, so design 500 = user 500.I added a Medium master at wght 500. Each glyph is drawn as an even blend of Light and Bold (50% each).\n\n- All 3 glyphs (n, o, v) were blended, and none were skipped.\n- The n in Medium has an advance width of 580, halfway between Light (560) and Bold (600).\n- No warnings came back. Light is still the default master.\n\nIt's one undo step: \"Add Medium master at weight 500, blended from Light and Bold\"."
+     ],
+     "ms": 3997,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 1,
+     "undo": [
+      "Add Medium master at weight 500, blended from Light and Bold"
+     ],
+     "script": [
+      "status",
+      "help addMaster",
+      "edit [{\"op\":\"addMaster\",\"args\":{\"name\":\"Medium\",\"location\":{\"wght\":500},\"copy\":\"interpolate\"}}] -- Add Medium master at weight 500, blended from Light and Bold"
+     ],
+     "unknownWords": []
+    }
+   ]
+  },
+  {
+   "repeat": 3,
+   "summary": {
+    "cases": 2,
+    "scored": 2,
+    "infraErrors": 0,
+    "passed": 2,
+    "byCategory": {
+     "designspace": [
+      2,
+      2
+     ]
+    },
+    "askedWhenVague": "0/0",
+    "askedWhenClear": 0,
+    "fallbacks": 0,
+    "toolCalls": 6,
+    "toolErrors": 0,
+    "modelCalls": 6,
+    "medianSeconds": 4.377000000000001,
+    "medianCost": 0.0218326,
+    "totalCost": 0.0436652,
+    "outputTokens": 820
+   },
+   "records": [
+    {
+     "id": "masters-add-medium",
+     "category": "designspace",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 3,
+     "toolErrors": 0,
+     "modelCalls": 3,
+     "usage": {
+      "input_tokens": 8,
+      "cache_creation_input_tokens": 879,
+      "cache_read_input_tokens": 45628,
+      "output_tokens": 409
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "Design coords appear to equal user coords (300–700). Interpolate makes sense for a middle master.I added a Medium master at wght 500, between Light (300) and Bold (700). Its outlines are an even 50/50 blend of Light and Bold, so it lines up point for point with the other two masters.\n\n- **Glyphs:** n, o and v all have Medium layers. Every one was blended and none were missing.\n- **n:** its width in Medium is 580, halfway between Light's 560 and Bold's 600.\n- **Font:** Light is still the default master. The edit reported no warnings.\n\nYou can now redraw the Medium layers independently. One undo removes the master."
+     ],
+     "ms": 4541,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 1,
+     "undo": [
+      "Add a Medium master at weight 500"
+     ],
+     "script": [
+      "status",
+      "help addMaster",
+      "edit [{\"op\":\"addMaster\",\"args\":{\"name\":\"Medium\",\"location\":{\"wght\":500},\"copy\":\"interpolate\"}}] -- Add a Medium master at weight 500"
+     ],
+     "unknownWords": []
+    },
+    {
+     "id": "masters-add-blended",
+     "category": "designspace",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 3,
+     "toolErrors": 0,
+     "modelCalls": 3,
+     "usage": {
+      "input_tokens": 8,
+      "cache_creation_input_tokens": 908,
+      "cache_read_input_tokens": 45703,
+      "output_tokens": 411
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "I added a Medium master at wght 500, halfway between Light and Bold. All 3 glyphs (n, o, v) were drawn as a 50/50 blend of Light and Bold, so the new master matches the other two point for point. For example, the n in Medium is 580 wide, between Light's 560 and Bold's 600.\n\nNothing failed to blend and there were no warnings. Light is still the default master. Medium is its own master now, so you can edit it separately from Light and Bold."
+     ],
+     "ms": 4213,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 1,
+     "undo": [
+      "Add Medium master at weight 500, blended from Light and Bold"
+     ],
+     "script": [
+      "status",
+      "help addMaster",
+      "edit [{\"op\":\"addMaster\",\"args\":{\"name\":\"Medium\",\"location\":{\"wght\":500},\"copy\":\"interpolate\"}}] -- Add Medium master at weight 500, blended from Light and Bold"
+     ],
+     "unknownWords": []
+    }
+   ]
+  }
+ ]
+}

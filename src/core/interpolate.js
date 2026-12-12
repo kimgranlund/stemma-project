@@ -6,13 +6,14 @@
 //   mastersAt(font, location, axes)       -> [{ m, w }] the masters a location draws from
 //   glyphAt(font, glyph, location, opts)  -> { layer, weights } or { problem }
 //   glyphAtPlaces(font, glyph, places)    -> one read-only report per place
+//   blendLayers(layers, weights, glyph)   -> { layer } or { reason }: compatible layers mixed by weight
 
 import { designModel } from './variation.js';
 import { drawOutSmart } from './smart.js';
 import { pathArea, pathDirection, layerBounds, ZERO_AREA } from './model.js';
 
 /** Interpolate layers that share their structure; a reason when they do not. */
-function blendLayers(layers, weights, glyph) {
+export function blendLayers(layers, weights, glyph) {
   const [first] = layers;
   for (const l of layers.slice(1)) {
     if (l.paths.length !== first.paths.length) return { reason: 'path counts differ between masters' };

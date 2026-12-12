@@ -3,7 +3,7 @@ name: spacing-from-sides
 description: Set a glyph's sidebearings from the font's straight and round sides, one master at a time.
 tags: [property:sidebearing, property:spacing, anatomy:stem]
 triggers: ["space the", "sidebearings", "fix the spacing", "too tight", "too loose"]
-tools: [context, anatomy, inspect, measure, edit, check]
+tools: [context, metrics, anatomy, inspect, measure, edit, check]
 ops: [setSidebearings, setWidth]
 ---
 # Spacing from sides
@@ -15,7 +15,8 @@ one (o, O). A straight side of a new glyph takes the control's straight sidebear
 
 1. Call `context`. It lists the width and the left and right sidebearings of the glyph in view in every master.
    Ask which glyph to space if the request does not say and nothing is in view.
-2. Read the control glyphs' sidebearings per master: `context` with the control glyph in view, or `inspect`.
+2. Read the control glyphs' sidebearings per master with `metrics` (any glyph, every master, without changing the
+   view). To give one glyph another's sidebearings ("space the v like the o"), read the other glyph the same way.
    If a control glyph does not exist, say so and ask which glyph to take the values from. Never invent a value.
 3. Decide each side of the target from its shape: `anatomy` reports vertical stems; a side whose outermost points sit
    on a vertical stem is straight, and a side made of a curve's extreme is round. When a side is neither (a diagonal,

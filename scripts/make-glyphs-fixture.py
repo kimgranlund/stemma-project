@@ -12,11 +12,22 @@ test/fixtures/glyphs/, unchanged:
     GlyphsUnitTestSans3.glyphspackage   Glyphs 3 package
     Playfair-dollar.glyphspackage       Glyphs 3 package with no UIState.plist
 
+and, for the axes and instances only (#187, #188):
+
+    Alternate-g3-axis1.glyphs           Axis Mappings custom parameter
+    Glyphs3Instances.glyphs             instances with weight classes
+    InstanceFamilyName-G3.glyphs        instance family names, two axes
+    MontserratStrippedDown.glyphs       Glyphs 2, eighteen instances, weight classes as names
+    UFOInstancePropertiesTest.glyphs    instance properties
+    WghtVar_AxisLocationFloat.glyphs    Axis Location with fractions
+
 and writes, for each, <name>.glyphslib.json: what glyphsLib's to_ufos makes of
 it (minimal, no anchor propagation, skipped glyphs in public.skipExportGlyphs),
 reduced to metrics, kerning, groups, glyph order and each glyph's outline, plus
 the designspace's default source and each master's design location. The
-Stemma tests compare their own import against it.
+Stemma tests compare their own import against it. axes-instances.glyphslib.json holds,
+for every file above, the designspace's axes (user min, default, max, map) and
+instances (names, style map names, design location), as glyphsLib's to_designspace gives them.
 """
 import json, shutil, sys
 from pathlib import Path
@@ -24,6 +35,7 @@ import glyphsLib
 from glyphsLib import GSFont, to_designspace
 
 FILES = ["GlyphsUnitTestSans3.glyphs", "GlyphsUnitTestSans.glyphs", "GlyphsUnitTestSans3.glyphspackage", "Playfair-dollar.glyphspackage"]
+AXES_FILES = ["Alternate-g3-axis1.glyphs", "Glyphs3Instances.glyphs", "InstanceFamilyName-G3.glyphs", "MontserratStrippedDown.glyphs", "UFOInstancePropertiesTest.glyphs", "WghtVar_AxisLocationFloat.glyphs"]
 
 data = Path(sys.argv[1])
 out = Path(__file__).resolve().parent.parent / "test" / "fixtures" / "glyphs"
@@ -67,3 +79,18 @@ for name in FILES:
         ref["masters"][u.info.styleName] = m
     (out / f"{name}.glyphslib.json").write_text(json.dumps(ref, indent=1) + "\n")
     print("wrote", name)
+
+def axes_and_instances(path):
+    ds = to_designspace(GSFont(str(path)), minimal=True, propagate_anchors=False)
+    return {
+        "axes": [{"tag": a.tag, "name": a.name, "min": a.minimum, "default": a.default, "max": a.maximum, "map": [[float(i), float(o)] for i, o in (a.map or [])]} for a in ds.axes if hasattr(a, "minimum")],
+        "instances": [{"familyName": i.familyName, "styleName": i.styleName, "postscriptFontName": i.postScriptFontName,
+                       "styleMapFamilyName": i.styleMapFamilyName, "styleMapStyleName": i.styleMapStyleName,
+                       "location": {k: float(v) for k, v in (i.designLocation or {}).items()}} for i in ds.instances],
+    }
+
+for name in AXES_FILES:
+    shutil.copy(data / name, out / name)
+both = {"glyphsLib": glyphsLib.__version__, "files": {name: axes_and_instances(data / name) for name in FILES + AXES_FILES}}
+(out / "axes-instances.glyphslib.json").write_text(json.dumps(both, indent=1) + "\n")
+print("wrote axes-instances.glyphslib.json")

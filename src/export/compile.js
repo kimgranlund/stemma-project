@@ -50,16 +50,28 @@ export function weightClassFromName(styleName) {
 }
 
 /**
+ * Do unmapped wght values read as weight classes? All from 100 to 1000, and either the default
+ * from 300 to 500 or every master on a hundred (Outfit: Thin 100, Medium 500, Black 900, default Thin).
+ * @param {{ min: number, max: number, default: number }} a
+ * @param {number[]} [masterValues]
+ */
+export function weightValuesAreClasses(a, masterValues = []) {
+  return a.min >= 100 && a.max <= 1000 && ((a.default >= 300 && a.default <= 500) || (masterValues.length > 0 && masterValues.every((v) => v % 100 === 0)));
+}
+
+/**
  * Where usWeightClass comes from when a font's info does not set it. A wght axis with a <map>
  * gives user-space values, which are weight classes. Without a map, the design values are taken
- * as weight classes only if they look like them: all from 100 to 1000, with the default master
- * from 300 to 500. Otherwise (Glyphs' stem-like master values, say 17 to 220) the style name decides.
+ * as weight classes only if they look like them (weightValuesAreClasses). Otherwise (Glyphs'
+ * stem-like master values, say 17 to 220) the style name decides. masterValues: the masters' wght.
+ * @param {Array<{ tag: string, inner?: string, min: number, max: number, default: number }>} axes
+ * @param {number[]} [masterValues]
  */
-export function weightRule(axes) {
+export function weightRule(axes, masterValues = []) {
   const a = axes.find((x) => x.tag === 'wght');
   if (!a) return { kind: 'none', note: null };
   if (/<map\s/.test(a.inner ?? '')) return { kind: 'map', note: 'OS/2 weight class is the user-space wght value of each font, through the axis map.' };
-  const looks = a.min >= 100 && a.max <= 1000 && a.default >= 300 && a.default <= 500;
+  const looks = weightValuesAreClasses(a, masterValues);
   if (looks) return { kind: 'values', note: `OS/2 weight class is the wght value of each font: the axis has no map, and its values (${a.min} to ${a.max}) read as weight classes.` };
   return { kind: 'names', note: `OS/2 weight class comes from each style name (Thin 100, Light 300, Regular 400, Bold 700, Black 900 and so on): the wght axis has no map, and its values (${a.min} to ${a.max}) are not weight classes. Add an axis map, or set the weight class in font info, to choose it.` };
 }
@@ -100,7 +112,7 @@ export function resolveInfo(font, target, resolved) {
   const subX = otRound(v('openTypeOS2SubscriptXSize', upm * 0.65));
   const subYS = otRound(v('openTypeOS2SubscriptYSize', upm * 0.6));
   // Weight: the UFO's openTypeOS2WeightClass for a master, else by the rule weightRule() picked.
-  const rule = resolved.weightRule ?? weightRule(designAxes(font));
+  const rule = resolved.weightRule ?? weightRule(designAxes(font), font.masters.map((m) => m.location?.wght).filter((v) => v != null));
   const wght = target.userLocation?.wght;
   const fromMaster = target.kind === 'master' || target.source?.kind === 'master';
   const weightClass = fromMaster && info.openTypeOS2WeightClass != null ? v('openTypeOS2WeightClass')
@@ -314,7 +326,7 @@ export async function compileTarget(font, target, { format, tree = null, srcDir 
     throw new Error(`${target.styleName}: ${resolved.problems.length} glyph${resolved.problems.length === 1 ? ' is' : 's are'} not compatible between the masters it interpolates: ${list}${resolved.problems.length > 5 ? ' ...' : ''}`);
   }
   const notes = new Set([...skippedTreatments(target.styleName, resolved.skipped, { omitSkipped }), ...(resolved.hints ?? []), ...derivedNotes]);
-  const rule = weightRule(axes);
+  const rule = weightRule(axes, font.masters.map((m) => m.location?.wght).filter((v) => v != null));
   const info = resolveInfo(font, target, { ...resolved, weightRule: rule });
   if (rule.note && !((target.kind === 'master' || target.source?.kind === 'master') && resolved.info.openTypeOS2WeightClass != null)) notes.add(rule.note);
   const maxErr = (font.unitsPerEm ?? 1000) / 1000;

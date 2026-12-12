@@ -25,11 +25,9 @@
 import { inkOutline } from '../pathops/index.js';
 import { clone, settingsOf, masterById } from '../core/model.js';
 import { vocab } from '../vocab/index.js';
-import { inkTrap } from './inkTrap.js';
-import { serif } from './serif.js';
-import { cornerComponent } from './cornerComponent.js';
+import { treatments } from './registry.generated.js';
 
-export const treatments = { inkTrap, serif, cornerComponent };
+export { treatments };
 
 export function getTreatment(type) {
   const t = treatments[type];

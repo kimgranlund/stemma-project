@@ -6,7 +6,7 @@ These hold everywhere, so this file has no `paths`. The files in `.claude/rules/
 - **F2, major.** Every file, function and command an entry file names exists. *Check:* the same.
 - **F4, minor.** Entry files stay short enough to read in one go.
 - **F5, major.** A fact has one home: a rule in `.claude/rules/`, a decision in `docs/design/` (dated, in its Decisions section), a recipe in an `INSTRUCTIONS.md`.
-- **X1, X2.** Run `npm run validate` (about a second) while working and `npm run check` before pushing. A `Stop` hook runs validate before a session ends, and the Check workflow (`.github/workflows/check.yml`) runs the same `npm run check` on every pull request and push to main.
+- **X1, X2.** Run `npm run validate` (under two seconds) while working and `npm run check` before pushing. A `Stop` hook runs validate before a session ends, and the Check workflow (`.github/workflows/check.yml`) runs the same `npm run check` on every pull request and push to main.
 - **X3.** Every lint check ships a fixture that must fail; `node scripts/lint/index.mjs --selftest` runs them. A check that never fails proves nothing.
 - **X7.** Generated files say so and are rebuilt, never edited by hand.
 - **X4.** Keep the agent's prompt to names and one-line summaries; arguments, examples and recipes load on demand (`describe`, skills, folder entry files).

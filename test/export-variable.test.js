@@ -413,11 +413,13 @@ test('variable export: a Glyphs file with smart components builds, drawn out at 
   const ref = JSON.parse(await readFile(join(GLYPHS, 'GlyphsUnitTestSans3.glyphs.glyphslib.json'), 'utf8'));
   const ex = await store.exportFile({ projectId: r.projectId, format: 'variable' });
   assert.equal(ex.fileName, 'GlyphsUnitTestSans-VF.ttf');
-  // No axis map and stem-like master values: the note says the weight axis runs in design values.
-  assert.ok(ex.notes.some((n) => /weight axis has no axis map, so it runs from 17 to 220/.test(n)));
+  // The instances' weight classes give the axis its map, as glyphsLib reads them: user 100 to 900, no design-values note.
+  assert.ok(!ex.notes.some((n) => /weight axis has no axis map/.test(n)), ex.notes.join('\n'));
+  const userAt = Object.fromEntries((r.font.designspace.axes[0].inner.match(/<map [^>]+>/g) ?? []).map((t) => [Number(/output="([^"]+)"/.exec(t)[1]), Number(/input="([^"]+)"/.exec(t)[1])]));
+  assert.deepEqual(r.font.masters.map((m) => userAt[m.location.wght]), [100, 400, 900]);
   let compared = 0;
   for (const m of r.font.masters) {
-    const got = describeAt(ex.bytes, { wght: m.location.wght });
+    const got = describeAt(ex.bytes, { wght: userAt[m.location.wght] });
     for (const g of ['h', 'm', 'n']) {
       // glyphsLib's drawn-out contours, as cubics and lines: area and bounds against the variable font's at this master.
       const want = ref.masters[m.name].glyphs[g].contours;
