@@ -13,7 +13,7 @@
 // packages): the glyph's file is its name with a _ after each capital letter, as in
 // UFO (A_.glyph, A_dieresis.glyph). Glyphs reads every *.glyph whatever its name.
 
-import { parse, write } from './openstep.js';
+import { parseOpenStep, writeOpenStep } from './openstep.js';
 import { basename, dirname, join, toText } from '../../formats/filePaths.js';
 import { glyphFileName } from '../glif.js';
 
@@ -37,7 +37,7 @@ export function findPackage(paths) {
 /** A package (tree: Map of path -> bytes or text, root from findPackage) -> parsed .glyphs data. */
 export function readPackage(tree, root = findPackage([...tree.keys()])) {
   if (root == null) throw new Error('No .glyphspackage here: it needs fontinfo.plist and a glyphs folder of .glyph files.');
-  const read = (p) => { const t = toText(tree.get(join(root, p))); return t == null ? null : parse(t); };
+  const read = (p) => { const t = toText(tree.get(join(root, p))); return t == null ? null : parseOpenStep(t); };
   const doc = read('fontinfo.plist');
   if (!doc || typeof doc !== 'object') throw new Error(`${root || 'The package'}: fontinfo.plist is not a Glyphs font.`);
   const order = read('order.plist') ?? [];
@@ -50,7 +50,7 @@ export function readPackage(tree, root = findPackage([...tree.keys()])) {
   const prefix = join(root, 'glyphs') + '/';
   for (const [p, data] of tree) {
     if (!p.startsWith(prefix) || !p.endsWith('.glyph') || p.slice(prefix.length).includes('/')) continue;
-    const g = parse(toText(data));
+    const g = parseOpenStep(toText(data));
     if (!g || typeof g !== 'object' || g.glyphname == null) throw new Error(`${p} is not a Glyphs glyph.`);
     glyphs.push(g);
   }
@@ -62,16 +62,16 @@ export function readPackage(tree, root = findPackage([...tree.keys()])) {
 }
 
 /**
- * Glyphs 3 data (as toGlyphs.js builds it) -> the files of Name.glyphspackage,
+ * Glyphs 3 data (as writeGlyphs.js builds it) -> the files of Name.glyphspackage,
  * as a Map of path (inside the package) -> text.
  */
 export function writePackage(doc) {
   const { glyphs = [], DisplayStrings, ...info } = doc;
   const files = new Map();
-  files.set('fontinfo.plist', write(info));
-  files.set('order.plist', write(glyphs.map((g) => String(g.glyphname))));
-  if (DisplayStrings?.length) files.set('UIState.plist', write({ displayStrings: DisplayStrings }));
+  files.set('fontinfo.plist', writeOpenStep(info));
+  files.set('order.plist', writeOpenStep(glyphs.map((g) => String(g.glyphname))));
+  if (DisplayStrings?.length) files.set('UIState.plist', writeOpenStep({ displayStrings: DisplayStrings }));
   const taken = new Set();
-  for (const g of glyphs) files.set(`glyphs/${glyphFileName(String(g.glyphname), taken, '.glyph')}`, write(g));
+  for (const g of glyphs) files.set(`glyphs/${glyphFileName(String(g.glyphname), taken, '.glyph')}`, writeOpenStep(g));
   return files;
 }

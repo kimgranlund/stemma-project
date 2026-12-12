@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 
-import { glyphsToUFO } from '../src/store/glyphsApp/toUFO.js';
+import { readGlyphs } from '../src/store/glyphsApp/readGlyphs.js';
 import { axisRules } from '../src/store/glyphsApp/brackets.js';
 import { readSources } from '../src/store/ufo.js';
 import { exportTargets, resolveExportTarget, dropUnusedBrackets } from '../src/export/sources.js';
@@ -17,7 +17,7 @@ import { parseXML, elements, firstElement } from '../src/formats/xml.js';
 const FIX = fileURLToPath(new URL('./fixtures/glyphs/Brackets.glyphs', import.meta.url));
 
 async function convert() {
-  const r = glyphsToUFO(await readFile(FIX, 'utf8'), { fileName: 'Brackets.glyphs' });
+  const r = readGlyphs(await readFile(FIX, 'utf8'), { fileName: 'Brackets.glyphs' });
   const text = (p) => r.tree.get(p);
   const ufo = (style) => [...r.tree.keys()].find((p) => p.endsWith(`-${style}.ufo/fontinfo.plist`)).split('/')[0];
   const glyph = (style, name) => {
@@ -113,11 +113,11 @@ test('brackets: a bracket glyph a kept glyph places, or the features name, stays
 test('brackets: a .glyphs export writes bracket glyphs back as bracket layers, and importing it again gives the same rules and glyphs', async () => {
   const { createProjectStore } = await import('../src/store/store.js');
   const { createMemoryFS } = await import('../src/store/fs.js');
-  const { parse } = await import('../src/store/glyphsApp/openstep.js');
+  const { parseOpenStep } = await import('../src/store/glyphsApp/openstep.js');
   const store = createProjectStore(createMemoryFS());
   const first = await store.importGlyphs({ bytes: await readFile(FIX), fileName: 'Brackets.glyphs' });
   const e = await store.exportFile({ projectId: first.projectId, format: 'glyphs' });
-  const doc = parse(new TextDecoder().decode(e.bytes));
+  const doc = parseOpenStep(new TextDecoder().decode(e.bytes));
   assert.ok(!doc.glyphs.some((g) => String(g.glyphname).includes('.BRACKET.')), 'no bracket glyph is written as a glyph');
   const layersOf = (name) => doc.glyphs.find((g) => g.glyphname === name).layers.filter((l) => l.attr?.axisRules).map((l) => [l.associatedMasterId, l.name, l.attr.axisRules.map((r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, Number(v)]))), (l.shapes ?? []).map((s) => s.ref).filter(Boolean)]);
   const [thin, black] = first.font.masters.map((m) => m.id);

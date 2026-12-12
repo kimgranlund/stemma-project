@@ -65,6 +65,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `referents.test.js` | "This", "these" and "it" with and without a selection, and the selection as chat context. |
 | `registries.test.js` | The generated registries (scripts/build-registries.mjs): each list is read from where its items are declared, and the committed modules match what the builder would write now. |
 | `registry.test.js` | Tests `src/ops/index.js`, `src/core/registry.js`, `src/core/compose.js`. |
+| `roundTrip.test.js` | S3: every file format has a reader and a writer with mirror names, and survives a round trip. |
 | `samples.test.js` | Saved proof samples and comparison against the exact bytes of a build (issue #86). |
 | `scenes.test.js` | Scenes (src/core/scenes.js), text to glyphs (src/core/text.js) and the "scene" command, against a real session: no DOM. |
 | `serifs.test.js` | Tests `src/agent/session.js`, `src/agent/cli.js`, `src/core/checks.js`. |

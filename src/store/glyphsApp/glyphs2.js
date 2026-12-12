@@ -1,6 +1,6 @@
 // A Glyphs 2 file (format "version 1" in the Glyphs SDK: no .formatVersion key),
-// parsed, -> the Glyphs 3 shape that toUFO.js reads. One mapping to UFO stays
-// (toUFO.js); this only renames and reshapes.
+// parsed, -> the Glyphs 3 shape that readGlyphs.js reads. One mapping to UFO stays
+// (readGlyphs.js); this only renames and reshapes.
 //
 // Sources, checked on 11 December 2026:
 //   GlyphsSDK, GlyphsFileFormat/GlyphsFileFormatv2.md (branch Glyphs3): the keys below.
@@ -13,7 +13,7 @@
 //   Glyphs 2 kerning groups: leftKerningGroup is the glyph's left side (Glyphs 3 kernLeft,
 //   UFO public.kern2), rightKerningGroup its right side (kernRight, public.kern1).
 
-import { parse } from './openstep.js';
+import { parseOpenStep } from './openstep.js';
 
 const AXIS_KEYS = ['weightValue', 'widthValue', 'customValue', 'customValue1', 'customValue2', 'customValue3'];
 // An instance's design location in a Glyphs 2 file (glyphsLib classes.py GSInstance, 6.17.2, read 12 December 2026).
@@ -40,7 +40,7 @@ export function legacyNode(s) {
   if (!m) throw new Error(`.glyphs: cannot read the node "${s}"`);
   const t = NODE_TYPES[m[3]] + (m[4] ? 's' : '');
   const out = [Number(m[1]), Number(m[2]), t];
-  if (m[5]) out.push(parse(m[5]));
+  if (m[5]) out.push(parseOpenStep(m[5]));
   return out;
 }
 
