@@ -12,7 +12,7 @@ const fresh = () => createSession({ font: createSampleFont(), glyph: 'n' });
 
 test('the tool list comes from the session tools and the registry', () => {
   const defs = tools.definitions();
-  assert.deepEqual(defs.map((d) => d.name), ['context', 'metrics', 'kerning', 'spacing', 'find', 'inspect', 'measure', 'anatomy', 'edit', 'draw', 'apply', 'check', 'commit', 'history', 'describe', 'project', 'skill', 'writeSkill', 'ask', 'cuts', 'tune', 'interpolate', 'recipes', 'sample']);
+  assert.deepEqual(defs.map((d) => d.name), ['context', 'metrics', 'find', 'inspect', 'measure', 'anatomy', 'edit', 'draw', 'apply', 'check', 'commit', 'history', 'describe', 'project', 'skill', 'writeSkill', 'ask', 'cuts', 'tune', 'interpolate', 'recipes', 'sample', 'kerning', 'spacing']);
   const s = fresh();
   for (const d of defs) {
     assert.ok(typeof s.tools[d.name] === 'function', `${d.name} is a session tool`);
@@ -31,7 +31,7 @@ test('dispatch validates input and returns teaching errors instead of throwing',
   const s = fresh();
   const unknown = await tools.dispatch(s, 'delete_everything', {});
   assert.equal(unknown.isError, true);
-  assert.match(unknown.content, /Unknown tool .*Tools: context, metrics, kerning, spacing, find/);
+  assert.match(unknown.content, /Unknown tool .*Tools: context, metrics, find/);
   const missing = await tools.dispatch(s, 'edit', { steps: [{ op: 'insertNode', args: {} }] });
   assert.equal(missing.isError, true);
   assert.match(missing.content, /input\.why is required/);
