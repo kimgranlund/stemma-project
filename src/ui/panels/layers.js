@@ -1,28 +1,50 @@
 // The Layers pane: the masters, the paths and components of the glyph in view,
 // its live treatments and its confirmed stroke endings. The first panel on the
 // panel host (src/ui/panels/index.js); it redraws only when the font, the
-// glyph or the master in view changes.
+// glyph or the master in view changes. A Solid component (./solid.js).
 
-import { escapeHtml } from '../../core/html.js';
+import { createMemo, Show } from '../../vendor/solid/solid-js/solid.js';
+import { tpl, solidPanel } from './solid.js';
 
-/** The pane's markup for one glyph and master. Pure, so tests can read it without a DOM. */
-export function layersHtml(font, glyphName, masterId) {
+/**
+ * What the pane shows for one glyph and master, as plain data. Pure, so tests read it without a DOM.
+ * @param {any} font
+ * @param {string} glyphName
+ * @param {string} masterId
+ */
+export function layersModel(font, glyphName, masterId) {
   const glyph = font.glyphs[glyphName];
   const layer = glyph?.layers[masterId];
-  if (!layer) return '<p class="muted small">No layer in this master.</p>';
-  const masters = font.masters.map((m) => `<li><button type="button" class="link-btn" data-master="${escapeHtml(m.id)}" aria-pressed="${m.id === masterId}">${escapeHtml(m.name)}</button></li>`).join('');
-  const paths = layer.paths.map((p) => `<li><code>${escapeHtml(p.id)}</code> ${p.points.filter((q) => q.kind === 'node').length} nodes${p.closed ? '' : ', open'}</li>`).join('') || '<li class="muted">No paths</li>';
-  const comps = (layer.components ?? []).map((c) => `<li><code>${escapeHtml(c.id)}</code> component of ${escapeHtml(c.base)}</li>`).join('');
-  const live = (layer.treatments ?? []).map((tr) => `<li><code>${escapeHtml(tr.id ?? tr.type)}</code> ${escapeHtml(tr.type)} at ${escapeHtml(typeof tr.target === 'string' ? tr.target : JSON.stringify(tr.target))}</li>`).join('') || '<li class="muted">None</li>';
-  // Ending tags are the designer's confirmed ones; until then the agent only infers endings.
+  if (!layer) return null;
   const tags = glyph.anatomy?.endings;
-  const endings = !tags ? '<li class="muted">Not confirmed yet</li>'
-    : tags.map((e) => `<li><code>${escapeHtml(e.segment)}</code> ${escapeHtml(e.part)} (${escapeHtml((e.nodes ?? []).join(' to '))})</li>`).join('') || '<li class="muted">None (confirmed)</li>';
-  return `
-    <h3>Masters</h3><ul class="plain">${masters}</ul>
-    <h3>Paths in ${escapeHtml(glyphName)}</h3><ul class="plain small">${paths}${comps}</ul>
-    <h3>Live treatments</h3><ul class="plain small">${live}</ul>
-    <h3>Stroke endings</h3><ul class="plain small">${endings}</ul>`;
+  return {
+    glyph: glyphName,
+    masters: font.masters.map((m) => ({ id: m.id, name: m.name, current: m.id === masterId })),
+    paths: [
+      ...layer.paths.map((p) => ({ id: p.id, text: `${p.points.filter((q) => q.kind === 'node').length} nodes${p.closed ? '' : ', open'}` })),
+      ...(layer.components ?? []).map((c) => ({ id: c.id, text: `component of ${c.base}` })),
+    ],
+    hasPaths: layer.paths.length > 0,
+    live: (layer.treatments ?? []).map((tr) => ({ id: tr.id ?? tr.type, text: `${tr.type} at ${typeof tr.target === 'string' ? tr.target : JSON.stringify(tr.target)}` })),
+    // Ending tags are the designer's confirmed ones; until then the agent only infers endings.
+    endings: tags ? tags.map((e) => ({ id: e.segment, text: `${e.part} (${(e.nodes ?? []).join(' to ')})` })) : null,
+  };
+}
+
+const Item = (it) => tpl`<li><code>${it.id}</code> ${it.text}</li>`;
+
+/** The pane as a Solid component: redraws only when the font, the glyph or the master in view changes. */
+function Layers({ session, ui }) {
+  const m = createMemo(() => layersModel(ui.font(), ui.glyph(), ui.master()));
+  return tpl`<${Show} when=${m} fallback=${() => tpl`<p class="muted small">No layer in this master.</p>`}>${() => tpl`
+    <h3>Masters</h3>
+    <ul class="plain">${() => m().masters.map((ms) => tpl`<li><button type="button" class="link-btn" data-master=${ms.id} aria-pressed=${String(ms.current)} onClick=${() => session.canvas.setMaster(ms.id)}>${ms.name}</button></li>`)}</ul>
+    <h3>${() => `Paths in ${m().glyph}`}</h3>
+    <ul class="plain small">${() => m().hasPaths ? '' : tpl`<li class="muted">No paths</li>`}${() => m().paths.map(Item)}</ul>
+    <h3>Live treatments</h3>
+    <ul class="plain small">${() => m().live.length ? m().live.map(Item) : tpl`<li class="muted">None</li>`}</ul>
+    <h3>Stroke endings</h3>
+    <ul class="plain small">${() => !m().endings ? tpl`<li class="muted">Not confirmed yet</li>` : m().endings.length ? m().endings.map(Item) : tpl`<li class="muted">None (confirmed)</li>`}</ul>`}</${Show}>`;
 }
 
 /** @type {import('./index.js').Panel} */
@@ -31,10 +53,5 @@ export default {
   label: 'Layers',
   icon: '≡',
   title: 'Layers: masters, paths and live treatments',
-  mount(el, { session, ui }) {
-    return ui.effect(() => [ui.font(), ui.glyph(), ui.master()], ([font, glyph, master]) => {
-      el.innerHTML = layersHtml(font, glyph, master);
-      for (const b of el.querySelectorAll('button')) b.onclick = () => session.canvas.setMaster(b.dataset.master);
-    });
-  },
+  mount: solidPanel(Layers),
 };
