@@ -4,14 +4,14 @@ import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { parseXML, textOf } from '../src/store/xml.js';
-import { parsePlist, writePlist } from '../src/store/plist.js';
+import { parseXML, textOf } from '../src/formats/xml.js';
+import { parsePlist, writePlist } from '../src/formats/plist.js';
 import { readGlif, writeGlif, glyphFileName } from '../src/store/glif.js';
 import { createMemoryFS } from '../src/store/fs.js';
 import { saveProject, loadProject, recoverJournal } from '../src/store/project.js';
 import { createProjectStore } from '../src/store/store.js';
 import { zipTree, unzipTree } from '../src/store/zip.js';
-import { ulid } from '../src/store/paths.js';
+import { ulid } from '../src/formats/filePaths.js';
 import { createSampleFont } from '../src/data/sampleFont.js';
 import { createSession } from '../src/agent/session.js';
 

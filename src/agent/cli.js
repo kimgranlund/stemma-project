@@ -28,8 +28,8 @@
 
 import { registry } from '../ops/index.js';
 import { vocab } from '../vocab/index.js';
-import { COMMANDS } from './commands.js';
-import { SCENES } from '../canvas/scenes.js';
+import { COMMANDS } from '../tools/commands.js';
+import { SCENES } from '../core/scenes.js';
 import { namesForText } from '../core/text.js';
 
 export { COMMANDS };

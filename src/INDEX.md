@@ -6,7 +6,7 @@ The app's code, one folder per layer or job. Lower folders never import higher o
 
 | Folder | What it is |
 |---|---|
-| [`agent/`](agent/INDEX.md) | The session and everything that talks to the model: the tools, the CLI, the model's tool list and the chat loop. |
+| [`agent/`](agent/INDEX.md) | The session and everything that talks to the model: the session tools, the CLI and the chat loop. |
 | `app.css` |  |
 | `app.js` | Stemma prototype: boots the session, the worker pool and the SVG canvas, and wires the panels. |
 | [`canvas/`](canvas/INDEX.md) | The SVG editing surface: viewport, rendering, hit testing, the Select tool and the scenes. |
@@ -15,6 +15,7 @@ The app's code, one folder per layer or job. Lower folders never import higher o
 | [`diag/`](diag/INDEX.md) | The problems buffer and the problem report. |
 | [`draw/`](draw/INDEX.md) | `draw`: letters built from skeletons and the font's own measurements (L3 and L4). |
 | [`export/`](export/INDEX.md) | Font binaries from a Stemma font: static OTF and TTF per master and instance, and one variable TTF. |
+| [`formats/`](formats/INDEX.md) | File syntaxes with no model and no I/O: XML, plist (OpenStep and XML), designspace axis mapping and UFO file names. |
 | [`measure/`](measure/INDEX.md) | L1 measures: properties derived from a layer's geometry as pure functions, never stored. |
 | [`ops/`](ops/INDEX.md) | The L0 operations: the only code that changes geometry. |
 | [`pathops/`](pathops/INDEX.md) | Path booleans and curve fitting behind one interface, with a pure-JS backend in `js/`. |
@@ -22,8 +23,9 @@ The app's code, one folder per layer or job. Lower folders never import higher o
 | [`select/`](select/INDEX.md) | The selector language: where words meet geometry. |
 | [`skills/`](skills/INDEX.md) | Chat skills: the built-in Markdown files in `builtin/`, their generated `registry.json`, and the parser and checker. |
 | [`store/`](store/INDEX.md) | Saving and opening: UFO 3 and the designspace, the .stemma project folder, zip, .glyphs import and export, and the OPFS store worker. |
+| [`tools/`](tools/INDEX.md) | The tool surface every caller shares: the tool list the model sees (`modelTools.js`) and the CLI command table (`commands.js`). |
 | [`treatments/`](treatments/INDEX.md) | L2 treatments: named, parametric design moves (ink trap, serif) that stay live until baked. |
-| [`ui/`](ui/INDEX.md) | Page chrome outside the canvas: layout, decision cards, problems, ⌘K, scene views. |
+| [`ui/`](ui/INDEX.md) | Page chrome outside the canvas: layout, the File menu, decision cards, problems, ⌘K, scene views. |
 | [`vendor/`](vendor/INDEX.md) | Third-party code, vendored as is. |
 | [`vocab/`](vocab/INDEX.md) | The vocabulary as runtime data: SKOS-style JSON schemes in `schemes/`, the term resolver and the unknown-word queue. |
 | [`workers/`](workers/INDEX.md) | Web Workers for font-wide work. |

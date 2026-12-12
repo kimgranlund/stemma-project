@@ -8,7 +8,7 @@
 // from the allow-list in gateway/config.json (choices); anything else is refused.
 // The gateway adds everything else from gateway/config.json and gateway/system.md:
 // the API version, betas, thinking, fallbacks, max_tokens, the system prompt, and
-// the tool list built from the operation registry (src/agent/modelTools.js). So
+// the tool list built from the operation registry (src/tools/modelTools.js). So
 // the page can't name a model or effort outside the list, the endpoint or the
 // tools, and the key never reaches it.
 //
@@ -21,7 +21,7 @@ import { readFileSync, readdirSync, createWriteStream, mkdirSync, existsSync } f
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { registry } from '../src/ops/index.js';
-import { createModelTools } from '../src/agent/modelTools.js';
+import { createModelTools } from '../src/tools/modelTools.js';
 import * as upstream from './upstream.mjs';
 
 export const HERE = dirname(fileURLToPath(import.meta.url));

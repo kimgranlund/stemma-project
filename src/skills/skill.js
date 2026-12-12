@@ -19,8 +19,8 @@
 
 import { registry } from '../ops/index.js';
 import { vocab as defaultVocab, normalizeLabel } from '../vocab/index.js';
-import { createModelTools } from '../agent/modelTools.js';
-import { isCommand } from '../agent/commands.js';
+import { createModelTools } from '../tools/modelTools.js';
+import { isCommand } from '../tools/commands.js';
 import { parseSelector } from '../select/selector.js';
 export { textHash } from './hash.js';
 

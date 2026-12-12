@@ -11,7 +11,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as g from '../src/core/geometry.js';
 import { pathArea, pathDirection, layerBounds } from '../src/core/model.js';
-import { tunni } from '../src/ops/util.js';
+import { tunni } from '../src/core/geometry.js';
 import { loadFixture, layerFromContours, P } from './support/prototype.js';
 
 const ref = loadFixture('geom-reference');
