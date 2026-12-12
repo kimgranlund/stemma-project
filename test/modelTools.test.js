@@ -111,3 +111,61 @@ test('long results are cut with a note', async () => {
   assert.ok(r.content.length <= 16200);
   if (r.content.length > 16000) assert.match(r.content, /cut at 16000/);
 });
+
+// #61: an explicit per-step master scope, the same from the model and from its CLI line.
+test('a step scope resolves to the same master ids from the model tool and its CLI replay', async () => {
+  const cases = [
+    { steps: [{ op: 'setStartNode', glyph: 'n', args: { id: 'n4' } }], masters: [['m-light', 'm-bold']] },
+    { steps: [{ op: 'setStartNode', glyph: 'n', master: 'Light', args: { id: 'n4' }, scope: 'this' }], masters: [['m-light']], proposal: true },
+    { steps: [{ op: 'nudgeNodes', glyph: 'n', args: { ids: ['n3'], dx: 10, dy: 0 } }], masters: [['m-light']] },
+    { steps: [{ op: 'nudgeNodes', glyph: 'n', args: { ids: ['n3'], dx: 10, dy: 0 }, scope: 'all' }], masters: [['m-light', 'm-bold']] },
+  ];
+  for (const c of cases) {
+    const input = { steps: c.steps, why: 'Scope' };
+    const a = fresh(), b = fresh();
+    const r = await tools.dispatch(a, 'edit', input);
+    assert.equal(r.isError, false, r.content);
+    const got = JSON.parse(r.content);
+    assert.deepEqual(got.masters, c.masters, JSON.stringify(c.steps));
+    assert.equal(!!got.proposal, !!c.proposal);
+    const replayed = await runCommand(b, tools.cliLine('edit', input));
+    assert.deepEqual(replayed.masters, c.masters, 'the CLI line touches the same masters');
+    assert.deepEqual(glyphsJSON(a.font), glyphsJSON(b.font));
+  }
+});
+
+test('a one-master structural repair is a proposal that changes only that master, and undoes in one step', () => {
+  const s = fresh();
+  const before = s.font.glyphs.n;
+  const p = s.tools.edit([{ op: 'setStartNode', glyph: 'n', master: 'Light', args: { id: 'n4' }, scope: 'this' }], { why: 'Fix the Light start' });
+  assert.match(p.reason, /one master only; check compatibility/);
+  s.tools.commit(p.proposal, { reject: true });
+  assert.equal(s.font.glyphs.n, before, 'rejecting it is a no-op');
+  const q = s.tools.edit([{ op: 'setStartNode', glyph: 'n', master: 'Light', args: { id: 'n4' }, scope: 'this' }], { why: 'Fix the Light start' });
+  s.tools.commit(q.proposal);
+  assert.notDeepEqual(s.font.glyphs.n.layers['m-light'], before.layers['m-light']);
+  assert.equal(s.font.glyphs.n.layers['m-bold'], before.layers['m-bold'], 'Bold is untouched');
+  s.tools.history('undo');
+  assert.equal(s.font.glyphs.n, before);
+  // The same edit without a scope still runs in every master.
+  s.tools.edit([{ op: 'setStartNode', glyph: 'n', args: { id: 'n4' } }], { why: 'Start' });
+  assert.notEqual(s.font.glyphs.n.layers['m-bold'], before.layers['m-bold']);
+});
+
+test('scope "all" fails whole when a master cannot take the step; scope "this" is refused where it would break the masters', () => {
+  const s = fresh();
+  // A node only Light has, from a one-master repair.
+  const p = s.tools.edit([{ op: 'insertNode', glyph: 'n', master: 'Light', args: { segment: 's7', at: { arc: 0.5 } }, scope: 'this' }], { why: 'Light only' });
+  s.tools.commit(p.proposal);
+  const ids = new Set(s.font.glyphs.n.layers['m-bold'].paths.flatMap((x) => x.points.map((pt) => pt.id)));
+  const extra = s.font.glyphs.n.layers['m-light'].paths.flatMap((x) => x.points).find((pt) => pt.kind === 'node' && !ids.has(pt.id)).id;
+  const font = s.font;
+  assert.throws(() => s.tools.edit([{ op: 'deleteNodes', glyph: 'n', args: { ids: [extra] }, scope: 'all' }], { why: 'Delete everywhere' }), /in master Bold/);
+  assert.equal(s.font, font, 'nothing changed');
+  for (const op of [
+    { op: 'addComponent', glyph: 'n', args: { base: 'o' } },
+    { op: 'tagEndings', args: { glyph: 'n', endings: [{ segment: 's3' }] } },
+    { op: 'bakeTreatments', glyph: 'n', args: {} },
+  ]) assert.throws(() => s.tools.edit([{ ...op, scope: 'this' }], { why: 'x' }), /scope "this" is for repairing one master/);
+  assert.throws(() => s.tools.edit([{ op: 'nudgeNodes', glyph: 'n', args: { ids: ['n3'], dx: 1, dy: 0 }, scope: 'some' }], { why: 'x' }), /scope is "this"/);
+});

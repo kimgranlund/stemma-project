@@ -21,7 +21,7 @@ import { EXAMPLES, fmtLength, kerningSummary, describeSteps, round } from './too
 
 /** shared: the session's state and helpers, built by createSession in session.js. */
 export function editTools(shared) {
-  const { s, emit, parseQueued, masterName, finish, normalizeSteps, diffGlyphs, kerningPreview, applyGlyphChanges, newlyBrokenComponents, componentRefusal, metaDiff, metaStale, applyMeta, keepMasterInView, ensureView, summarizeWarnings, inferredEndings, pruneSelection } = shared;
+  const { s, emit, parseQueued, masterName, finish, normalizeSteps, diffGlyphs, kerningPreview, applyGlyphChanges, newlyBrokenComponents, componentRefusal, stepMasters, metaDiff, metaStale, applyMeta, keepMasterInView, ensureView, summarizeWarnings, inferredEndings, pruneSelection } = shared;
 
   /**
    * The glyph a corner component draws from, by name or id: one open path in every master,
@@ -149,7 +149,7 @@ export function editTools(shared) {
      * A list of L0 steps on ids. Applies directly as one undo step when it touches
      * reviewThreshold glyphs or fewer; otherwise, or with propose: true, it returns a
      * proposal and nothing changes until commit.
-     * @param {{ op: string, args?: Record<string, any>, glyph?: string, master?: string, allMasters?: boolean }[]} steps
+     * @param {{ op: string, args?: Record<string, any>, glyph?: string, master?: string, allMasters?: boolean, scope?: 'this' | 'all' }[]} steps
      * @param {{ why?: string, glyph?: string, master?: string, allMasters?: boolean, propose?: boolean, proposeReason?: string }} [opts]
      */
     edit(steps, { why = '', glyph, master, allMasters, propose = false, proposeReason } = {}) {
@@ -184,6 +184,10 @@ export function editTools(shared) {
       };
       const agent = settingsOf(s.font).agent;
       const limit = agent.reviewThreshold.glyphs;
+      const masters = normalized.map((st) => stepMasters(st, m, allMasters));
+      // A structural edit in one master of several is an exception: the person sees its compatibility first.
+      const local = s.font.masters.length > 1 && normalized.find((st) => st.scope === 'this' && registry.get(st.op).masters === 'all');
+      if (local) propose = true;
       const glyphCount = Object.keys(after).length;
       // A kerning edit counts the glyph pairs it changes against the same threshold.
       const pairCount = proposal.kerning?.pairs ?? 0;
@@ -212,15 +216,17 @@ export function editTools(shared) {
         s.proposals.set(id, proposal);
         s.log.push({ tool: 'edit', proposal: id, steps, why: proposal.why, direct: true });
         const c = shared.tools.commit(id);
-        return { applied: true, why: proposal.why, glyphs: c.accepted, ...extra, stale: c.stale, steps: steps.length, undoLabel: c.undoLabel, glyphInView: s.glyph, warnings: warningText };
+        return { applied: true, why: proposal.why, glyphs: c.accepted, ...extra, masters, stale: c.stale, steps: steps.length, undoLabel: c.undoLabel, glyphInView: s.glyph, warnings: warningText };
       }
       s.proposals.set(id, proposal);
       s.log.push({ tool: 'edit', proposal: id, steps, why: proposal.why });
       emit('proposal');
       const reason = tags ? 'anatomy tags are confirmed by the designer, once per glyph'
-        : listed ? `${listed.op} always asks for review` : proposeReason ?? (propose ? 'asked to propose' : glyphCount > limit ? `touches ${glyphCount} glyphs, more than ${limit}` : `changes ${pairCount} kerning pairs, more than ${limit}`);
+        : listed ? `${listed.op} always asks for review`
+          : local ? `${local.op} changes the structure of one master only; check compatibility before accepting`
+            : proposeReason ?? (propose ? 'asked to propose' : glyphCount > limit ? `touches ${glyphCount} glyphs, more than ${limit}` : `changes ${pairCount} kerning pairs, more than ${limit}`);
       return {
-        proposal: id, reason, why: proposal.why, glyphs: Object.keys(after), ...extra, steps: steps.length, warnings: warningText,
+        proposal: id, reason, why: proposal.why, glyphs: Object.keys(after), ...extra, masters, steps: steps.length, warnings: warningText,
         ...(tags ? { accept: `Only the designer can confirm it: the Confirm button, or accept ${id}. Ask them to check the tagged endings.` } : {}),
       };
     },

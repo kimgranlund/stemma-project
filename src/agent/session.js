@@ -44,6 +44,9 @@ import { kerningChanges } from '../core/kerning.js';
 import { axesOf, axisMap, instanceLocation } from '../core/designspace.js';
 import { skillsFor } from '../skills/index.js';
 
+/** Operation namespaces whose structural edits may run in one master, as a repair. */
+const LOCAL_REPAIR = new Set(['node', 'handle', 'segment', 'path']);
+
 /**
  * @param {{ font?: any, pool?: any, glyph?: string, master?: string, unknownWords?: any, skills?: { path: string, text: string }[] }} [opts]
  */
@@ -208,15 +211,42 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
       const glyph = step.glyph ?? addr?.glyph ?? undefined;
       let master = step.master ? resolveTarget(s.font, step.master) ?? step.master : undefined;
       if (!master && addr?.master && addr.master !== '*') master = resolveTarget(s.font, addr.master) ?? undefined;
-      const allMasters = step.allMasters ?? (addr?.master === '*' ? true : undefined);
+      const allMasters = stepScope(step) ?? step.allMasters ?? (addr?.master === '*' ? true : undefined);
       const out = { op: step.op, args: registry.has(step.op) && registry.get(step.op).scope === 'font' ? args : localizeArgs(args) };
       if (glyph !== undefined) out.glyph = glyph;
       if (master !== undefined) out.master = master;
+      if (step.scope !== undefined) out.scope = step.scope;
       if (allMasters !== undefined) out.allMasters = allMasters;
       // Drawing one master at a time: an addPath that names its master adds the path there only.
       else if (step.op === 'addPath' && step.master) out.allMasters = false;
       return out;
     });
+  }
+
+  /**
+   * A step's explicit master scope: "this" (its master only) or "all" (every master,
+   * failing whole if any master cannot take it), as allMasters; undefined for the
+   * operation's own default. "this" on a structural operation is a repair of one
+   * master, allowed for nodes, handles, segments and paths only.
+   */
+  function stepScope(step) {
+    if (step.scope === undefined) return undefined;
+    if (step.scope !== 'this' && step.scope !== 'all') throw new Error(`${step.op}: scope is "this" (the step's master only) or "all" (every master), not "${step.scope}"`);
+    if (step.allMasters !== undefined && step.allMasters !== (step.scope === 'all')) throw new Error(`${step.op}: scope "${step.scope}" and allMasters ${step.allMasters} disagree; give one`);
+    const def = registry.get(step.op);
+    if (step.scope === 'this' && def.masters === 'all' && !LOCAL_REPAIR.has(def.namespace)) {
+      throw new Error(`${step.op} runs in every master, so the masters stay compatible; scope "this" is for repairing one master's nodes, handles, segments or paths`);
+    }
+    return step.scope === 'all';
+  }
+
+  /** The master ids a step runs in, in font order: what scope resolves to. */
+  function stepMasters(step, m, allMasters) {
+    const def = registry.get(step.op);
+    const ids = s.font.masters.map((x) => x.id);
+    if (def.scope === 'font') return ids;
+    const all = step.allMasters ?? allMasters ?? (def.masters === 'all' && ids.length > 1);
+    return all ? ids : [step.master ?? m];
   }
 
   /** The glyphs that differ between two fonts, by identity: { before, after } with undefined for absent. */
@@ -380,7 +410,7 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
   const nextId = (prefix) => `${prefix}${++counters[prefix]}`;
   // What the tool families and the canvas side share. tools and api are set below.
   const shared = {
-    applyGlyphChanges, applyMeta, componentRefusal, currentGlyph, designspaceContext, diffGlyphs, emit, ensureView, finish, glyphsInView, highlightSet, inferredEndings, inkOf, keepMasterInView, kerningPreview, liveOf, masterName, metaDiff, metaStale, newlyBrokenComponents, normalizeSteps, parseQueued, pruneSelection, referents, replaceGlyph, resolveIds, s, summarizeWarnings,
+    applyGlyphChanges, applyMeta, componentRefusal, currentGlyph, designspaceContext, diffGlyphs, emit, ensureView, finish, glyphsInView, highlightSet, inferredEndings, inkOf, keepMasterInView, kerningPreview, liveOf, masterName, metaDiff, metaStale, newlyBrokenComponents, normalizeSteps, parseQueued, pruneSelection, referents, replaceGlyph, resolveIds, s, stepMasters, summarizeWarnings,
     nextId, tools: null, api: null,
   };
   const families = { ...readTools(shared), ...editTools(shared), ...projectTools(shared), ...questionTools(shared) };
