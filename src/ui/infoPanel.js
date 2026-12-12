@@ -4,12 +4,11 @@
 // (docs/design/code-rubric.md, section P). It draws infoModel (infoModel.js)
 // and turns typing into the same operations a drag or the agent uses.
 
-import html from '../vendor/solid/html/html.js';
 import { render } from '../vendor/solid/web/web.js';
-import { For, Show, Switch, Match, createMemo } from '../vendor/solid/solid-js/solid.js';
+import { Switch, Match, createMemo } from '../vendor/solid/solid-js/solid.js';
+import { tpl } from './panels/solid.js';
 import { infoModel } from './infoModel.js';
 
-const tpl = html.define({ For, Show, Switch, Match });
 
 /**
  * Mount the panel into root. Returns dispose.
@@ -38,7 +37,7 @@ export function mountInfo({ ui, session, root, measure }) {
   }
 
   function SmartRow(c) {
-    return tpl`<h3 class="smart-head"><code>${c.id}</code> ${c.base}</h3>
+    return tpl`<h3 class="smart-head"><code>${c.id}</code>${` ${c.base}`}</h3>
       <div class="info-grid smart-grid">${c.axes.map((a) => {
         const id = `smart-${c.id}-${a.name}`;
         let out;

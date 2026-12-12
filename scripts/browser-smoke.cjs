@@ -8,7 +8,9 @@
 // while proposals wait for Accept, live ink traps draw and follow a dragged
 // corner, and on a 500-node glyph a real mouse drag of 20 nodes (pointermove
 // handler plus render) and a pan each fit the 4 ms frame budget, the drag
-// committing as one undo step.
+// committing as one undo step. The Solid panels: Info shows a selected
+// node's fields and typing x moves it, Changes lists the step, and Layers
+// lists the glyph's paths and switches master.
 
 const { chromium } = require('playwright');
 
@@ -22,6 +24,21 @@ const { chromium } = require('playwright');
   await page.goto(url);
   await page.waitForFunction(() => window.stemma);
   const fail = (msg) => { console.error('FAIL', msg); process.exitCode = 1; };
+
+  // The Solid panels (src/ui/infoPanel.js, logPanel.js, panels/layers.js) draw what the session holds.
+  const node = await page.evaluate(() => { const s = stemma.session; const n = s.layer.paths[0].points.find((q) => q.kind === 'node'); s.canvas.setSelection([n.id]); return { id: n.id, x: n.x }; });
+  await page.waitForSelector('#info input[data-axis="x"]');
+  await page.fill('#info input[data-axis="x"]', String(node.x + 10));
+  await page.press('#info input[data-axis="x"]', 'Tab');
+  await page.waitForFunction((n) => stemma.session.layer.paths[0].points.find((q) => q.id === n.id).x === n.x + 10, node, { timeout: 2000 }).catch(() => fail('Info: typing x did not move the node'));
+  await page.click('[data-tab="changes"]');
+  await page.waitForFunction(() => /Set position/.test(document.querySelector('#undo-list').textContent), null, { timeout: 2000 }).catch(() => fail('Changes: the step is not listed'));
+  await page.evaluate(() => stemma.session.tools.history('undo'));
+  await page.waitForFunction(() => /\(undone\)/.test(document.querySelector('#undo-list').textContent), null, { timeout: 2000 }).catch(() => fail('Changes: undo is not shown'));
+  await page.click('[data-rail="layers"]');
+  await page.waitForFunction(() => /p\d+ \d+ nodes/.test(document.querySelector('[data-pane="layers"]')?.textContent ?? ''), null, { timeout: 2000 }).catch(() => fail('Layers: the paths are not listed'));
+  await page.evaluate(() => stemma.session.canvas.setSelection([]));
+  await page.click('[data-rail="glyphs"]');
 
   const found = await page.evaluate(() => stemma.tools.find('all / all >> corner[concave][turnAngle>=80]'));
   if (found.ranIn !== 'workers' || found.count !== 4) fail(`find: ${JSON.stringify(found)}`);

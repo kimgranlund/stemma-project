@@ -325,7 +325,9 @@ function setupCli() {
 
 let problems = null; // mounted below; the saved tab can be Problems, so onTab may run before it exists
 layout = mountLayout({
-  onPane(name) { if (name === 'glyphs') { glyphListKey = ''; renderGlyphList(); } if (name === 'layers') renderLayers(); },
+  panels: PANELS,
+  panelContext: { session, ui },
+  onPane(name) { if (name === 'glyphs') { glyphListKey = ''; renderGlyphList(); } },
   onTab(name) { logPanel?.show(name === 'changes'); problems?.onTab(name); },
   onResize: requestRender,
 });

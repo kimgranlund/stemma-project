@@ -2,13 +2,12 @@
 // section P), drawing logLines and undoItems from logModel.js. Log shows the session's last tool calls; Changes shows the undo steps,
 // newest first, and the chat's tool calls as a script.
 
-import html from '../vendor/solid/html/html.js';
 import { render } from '../vendor/solid/web/web.js';
 import { For, createMemo, createSignal, createRoot } from '../vendor/solid/solid-js/solid.js';
+import { tpl } from './panels/solid.js';
 
 import { logLines, undoItems } from './logModel.js';
 
-const tpl = html.define({ For });
 
 /**
  * Mount the Log into logRoot, and the Changes list and script into undoRoot and scriptRoot.
@@ -34,8 +33,8 @@ function mountIn({ ui, session, logRoot, undoRoot, scriptRoot, script }) {
 
   const items = createMemo(() => { ui.log(); ui.font(); return open() ? undoItems(session.tools.history()) : []; });
   undoRoot.textContent = '';
-  const stopUndo = render(() => tpl`<${For} each=${items} fallback=${tpl`<li class="muted">No changes yet</li>`}>${(get) => {
-    const it = typeof get === 'function' ? get() : get;
+  const stopUndo = render(() => tpl`<${For} each=${items} fallback=${() => tpl`<li class="muted">No changes yet</li>`}>${(it) => {
+    // With For's default keyed mapping, Solid 2.0.5 passes the item itself (checked 12 December 2026).
     return it.undone
       ? tpl`<li class="muted" title="Undone; Redo brings it back">${`${it.label} (undone)`}</li>`
       : tpl`<li aria-current=${it.current ? 'step' : undefined}>${it.label}</li>`;

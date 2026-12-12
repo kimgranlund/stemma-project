@@ -53,3 +53,28 @@ test('Log keeps the last twelve lines; Changes lists undone steps, then the newe
     { label: 'a', undone: false, current: false },
   ]);
 });
+
+test('one handle: its length and tension', () => {
+  const handle = layer.paths[0].points.find((p) => p.kind === 'handle');
+  const m = at([handle.id]);
+  assert.equal(m.kind, 'one');
+  assert.deepEqual(m.rows.map(([k]) => k), ['length', 'tension']);
+  assert.match(m.rows[0][1], /^\d+(\.\d+)? u$/);
+});
+
+test('a layer with smart components gets a slider row per axis, at the placement values', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const { createProjectStore } = await import('../src/store/store.js');
+  const { createMemoryFS } = await import('../src/store/fs.js');
+  const store = createProjectStore(createMemoryFS());
+  const r = await store.importGlyphs({ bytes: await readFile(new URL('./fixtures/glyphs/GlyphsUnitTestSans3.glyphs', import.meta.url)), fileName: 'GlyphsUnitTestSans3.glyphs' });
+  const f = deepFreeze(r.font);
+  const master = f.masters[0].id;
+  const m = infoModel({ font: f, glyph: 'h', master, layer: f.glyphs.h.layers[master], selection: [], measure: measureLayer });
+  assert.ok(m.smart.length, 'h places a smart component');
+  for (const row of m.smart) {
+    const part = f.glyphs[row.base];
+    assert.deepEqual(row.axes.map((a) => a.name), part.axes.map((a) => a.name));
+    for (const a of row.axes) assert.ok(a.value >= a.min && a.value <= a.max && a.shown === Math.round(a.value * 100) / 100);
+  }
+});

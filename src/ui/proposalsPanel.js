@@ -4,12 +4,11 @@
 // section P): it reads the view state's signals and redraws only when the
 // open decisions change.
 
-import html from '../vendor/solid/html/html.js';
 import { render } from '../vendor/solid/web/web.js';
 import { For, Show, createMemo } from '../vendor/solid/solid-js/solid.js';
+import { tpl } from './panels/solid.js';
 import { skillProposalHtml, skillButtonLabel } from './skillProposal.js';
 
-const tpl = html.define({ For, Show });
 
 const EMPTY = 'None open. Edits apply directly with undo; edits over 20 glyphs, operations that always ask (overlap removal, export), or edits with --propose wait here for Accept.';
 
@@ -24,12 +23,11 @@ export function mountProposals({ ui, session, root, accept, acceptExport, reject
     const edits = createMemo(() => { ui.decisions(); return [...session.state.proposals.values()]; });
     const count = createMemo(() => edits().length + exports().length);
     return tpl`
-      <Show when=${() => count() > 0} fallback=${tpl`<p class="muted">${EMPTY}</p>`}>
+      <Show when=${() => count() > 0} fallback=${() => tpl`<p class="muted">${EMPTY}</p>`}>
         <For each=${exports}>${(p) => ExportCard(p)}</For>
         <For each=${edits}>${(p) => EditCard(p)}</For>
       </Show>`;
-    function ExportCard(get) {
-      const p = typeof get === 'function' ? get() : get;
+    function ExportCard(p) {
       if (p.kind === 'skill') {
         return tpl`<div class="proposal" data-proposal=${p.id}>
           <div class="why">${p.why}</div>
@@ -44,8 +42,7 @@ export function mountProposals({ ui, session, root, accept, acceptExport, reject
         <div class="actions"><button class="primary" data-accept-export=${p.id} onClick=${(e) => acceptExport(p.id)}>Accept and download</button><button data-reject=${p.id} onClick=${(e) => reject(p.id)}>Reject</button></div>
       </div>`;
     }
-    function EditCard(get) {
-      const p = typeof get === 'function' ? get() : get;
+    function EditCard(p) {
       return tpl`<div class="proposal" data-proposal=${p.id}>
         <div class="why">${p.why}</div>
         <div class="muted small">${`${p.id} · ${Object.keys(p.after).join(', ')} · ${p.steps.length} step(s)`}</div>

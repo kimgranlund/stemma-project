@@ -31,7 +31,8 @@ export function layersModel(font, glyphName, masterId) {
   };
 }
 
-const Item = (it) => tpl`<li><code>${it.id}</code> ${it.text}</li>`;
+// The space after </code> goes inside the expression: html templates drop whitespace between a tag and an expression.
+const Item = (it) => tpl`<li><code>${it.id}</code>${` ${it.text}`}</li>`;
 
 /** The pane as a Solid component: redraws only when the font, the glyph or the master in view changes. */
 function Layers({ session, ui }) {
