@@ -16,3 +16,5 @@ Copied unchanged from glyphsLib 6.17.2, `tests/data/`, in the sdist on PyPI (htt
 | `WghtVar_AxisLocationFloat.glyphs` | Axis Location with fractional values |
 
 `<file>.glyphslib.json` is what glyphsLib 6.17.2 makes of each file (`to_designspace`, minimal, no anchor propagation), reduced to the default master, master locations and the values the tests compare. `axes-instances.glyphslib.json` holds, for every file, the designspace axes (user minimum, default, maximum and map) and instances glyphsLib gives. All of them are written by `scripts/make-glyphs-fixture.py`.
+
+`Brackets.glyphs` is Stemma's own (written 12 December 2026, not from glyphsLib): two masters on a Weight axis, an ordinary bracket layer pair on A, a reverse bracket on B (the master layer carries the rule, a blank alternate the default drawing), a composite Adieresis that gets A's bracket from glyphsLib's `align_alternate_layers`, class and glyph kerning on A, and `Feature for Feature Variations = rclt`. `test/glyphs-brackets.test.js` holds what glyphsLib 6.17.2's `to_designspace` makes of it.

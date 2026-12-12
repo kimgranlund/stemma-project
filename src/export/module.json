@@ -18,6 +18,7 @@
   "public": [
     "compile.js",
     "derive.js",
+    "featureVars.js",
     "formats.js",
     "proof.js",
     "sources.js",

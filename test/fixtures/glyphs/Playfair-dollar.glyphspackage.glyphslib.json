@@ -5293,5 +5293,54 @@
     }
    }
   }
- }
+ },
+ "rules": [
+  {
+   "name": "BRACKET.Optical size_900_1200.Weight_360_500.Width_100_114",
+   "conditionSets": [
+    [
+     [
+      "Optical size",
+      900,
+      1200
+     ],
+     [
+      "Width",
+      100,
+      114
+     ],
+     [
+      "Weight",
+      360,
+      500
+     ]
+    ]
+   ],
+   "subs": [
+    [
+     "dollar",
+     "dollar.BRACKET.varAlt02"
+    ]
+   ]
+  },
+  {
+   "name": "BRACKET.Optical size_5_600",
+   "conditionSets": [
+    [
+     [
+      "Optical size",
+      5,
+      600
+     ]
+    ]
+   ],
+   "subs": [
+    [
+     "dollar",
+     "dollar.BRACKET.varAlt01"
+    ]
+   ]
+  }
+ ],
+ "rulesProcessingLast": false
 }

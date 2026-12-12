@@ -207,8 +207,9 @@ export function resolveExportTarget(font, target, { tree = null, srcDir = '', ax
   // Designspace rules swap glyphs at the instance's location, as fontmake's instantiator does.
   const swaps = ruleSwapsAt(readRules(font, axes).rules, target.location, new Set(Object.keys(layers)));
   const swapped = swaps.length ? swapRuleGlyphs(layers, kerning, swaps) : { layers, kerning, missing: [] };
+  const kept = dropUnusedBrackets(swapped.layers, swapped.kerning, featuresText(font, tree, srcDir) ?? '');
   for (const m of swapped.missing) problems.push({ glyph: m, problem: `a designspace rule swaps ${m}, which this font does not have` });
-  return { layers: swapped.layers, metrics, info, kerning: swapped.kerning, problems, skipped, hints, swaps: swaps.filter(([a, b]) => a !== b && !swapped.missing.includes(b)), weights: Object.fromEntries(used.map(({ m }, i) => [m.name, weights[i]])) };
+  return { layers: kept.layers, metrics, info, kerning: kept.kerning, problems, skipped, hints, swaps: swaps.filter(([a, b]) => a !== b && !swapped.missing.includes(b)), weights: Object.fromEntries(used.map(({ m }, i) => [m.name, weights[i]])) };
 }
 
 /**
@@ -242,6 +243,37 @@ export function swapRuleGlyphs(layers, kerning, swaps) {
     kern = next;
   }
   return { layers: out, kerning: kern, missing };
+}
+
+/** Glyphs glyphsLib makes from bracket layers: <glyph>.BRACKET.<box> (builder/constants.py BRACKET_GLYPH_RE). */
+export const BRACKET_GLYPH_RE = /^(.+)\.BRACKET\.(.*)$/;
+
+/**
+ * A static instance keeps only the bracket glyphs it still uses, as glyphsLib's
+ * remove_unused_bracket_glyphs (6.17.2, read 12 December 2026) does for fontmake's instances of a
+ * Glyphs source: the rules have swapped in the ones for this location, and a static font has no
+ * feature variations to reach the rest. One that a kept glyph's component or the features name stays.
+ * @param {Record<string, any>} layers
+ * @param {Map<string, number>} kerning
+ * @param {string} features
+ * @returns {{ layers: Record<string, any>, kerning: Map<string, number>, removed: string[] }}
+ */
+export function dropUnusedBrackets(layers, kerning, features) {
+  const brackets = new Set(Object.keys(layers).filter((n) => BRACKET_GLYPH_RE.test(n)));
+  if (!brackets.size) return { layers, kerning, removed: [] };
+  const used = new Set([...brackets].filter((n) => features.includes(n)));
+  const todo = [...Object.keys(layers).filter((n) => !brackets.has(n)), ...used];
+  while (todo.length) {
+    for (const c of layers[todo.pop()]?.components ?? []) {
+      if (brackets.has(c.base) && !used.has(c.base)) { used.add(c.base); todo.push(c.base); }
+    }
+  }
+  const removed = [...brackets].filter((n) => !used.has(n));
+  if (!removed.length) return { layers, kerning, removed };
+  const gone = new Set(removed);
+  const out = Object.fromEntries(Object.entries(layers).filter(([n]) => !gone.has(n)));
+  const kern = new Map([...kerning].filter(([k]) => !k.split(' ').some((n) => gone.has(n))));
+  return { layers: out, kerning: kern, removed };
 }
 
 /** One line naming a target, for choosing between targets: "m-bold (master Bold, wght 700)". */
