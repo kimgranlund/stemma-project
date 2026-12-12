@@ -423,7 +423,8 @@ function setupCli() {
 let problems = null; // mounted below; the saved tab can be Problems, so onTab may run before it exists
 layout = mountLayout({
   panels: PANELS,
-  panelContext: { session, ui },
+  // A panel that navigates (Components' Back) puts the viewport back as the designer left it.
+  panelContext: { session, ui, viewport: { get: () => ({ zoom: view.zoom, tx: view.tx, ty: view.ty }), set: (v) => { view.set(v); requestRender(); } } },
   onPane(name) { if (name === 'glyphs') { glyphListKey = ''; renderGlyphList(); } },
   onTab(name) { if (name === 'changes') renderChanges(); problems?.onTab(name); },
   onResize: requestRender,

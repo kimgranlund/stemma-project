@@ -5,6 +5,7 @@
 // Glyphs, in this order.
 
 import layers from './layers.js';
+import components from './components.js';
 
 /**
  * @typedef {object} PanelContext
@@ -12,10 +13,13 @@ import layers from './layers.js';
  * @property {any} ui        the view state's Solid accessors and ui.effect (src/ui/viewState.js)
  * @property {(name: string | null) => void} openPane   open another rail pane (or null to close)
  * @property {(name: string) => void} selectTab  show a right-pane tab
+ * @property {{ get: () => { zoom: number, tx: number, ty: number }, set: (v: { zoom: number, tx: number, ty: number }) => void }} [viewport]
+ *   the canvas zoom and pan, for a panel that navigates and must put the view back
  *
  * @typedef {object} Panel
  * @property {string} id      the rail id, also the pane's data-pane and the saved layout's rail value
  * @property {string} label   the rail label and the pane heading
+ * @property {string} [railLabel]  a shorter rail label when label is too wide for the 48 px rail (the pane heading keeps label)
  * @property {string} icon    one short glyph for the rail button
  * @property {string} title   the rail button's tooltip
  * @property {(el: HTMLElement, ctx: PanelContext) => (void | (() => void))} mount
@@ -25,4 +29,5 @@ import layers from './layers.js';
 /** @type {Panel[]} */
 export const PANELS = [
   layers,
+  components,
 ];
