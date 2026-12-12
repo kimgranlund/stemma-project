@@ -167,6 +167,8 @@ function elementFor(id, word) {
   if ((c.scheme === 'vague' || c.scheme === 'geometricDetail') && c.test && c.appliesTo?.length) return { element: c.appliesTo[0], preds: [resolveBareWord(word)] };
   if (c.scheme === 'nodeType') return { element: 'node', preds: [{ prop: 'type', op: '=', value: c.notation }] };
   if (c.scheme === 'segmentType') return { element: 'segment', preds: [{ prop: 'type', op: '=', value: c.notation }] };
+  // Endings are tagged by segment: "n >> ending" lists the flat segments, one per stroke end.
+  if (c.scheme === 'anatomy' && vocab.isA(id, 'ending')) return { element: 'segment', preds: [{ tag: id }] };
   if (c.scheme === 'anatomy') return { element: 'point', preds: [{ tag: id }] };
   if (c.scheme === 'contour') return { element: 'path', preds: [resolveBareWord(word, 'path')] };
   throw new SelectorError(`"${word}" (${c.prefLabel}) is not something a selector can enumerate.`);
@@ -378,9 +380,19 @@ function enumerate(layer, element) {
   }
 }
 
-function pointTags(layer) {
+/**
+ * Anatomy tags by id: tags stored on points, and the glyph's confirmed ending tags
+ * (glyph.anatomy.endings, src/ops/anatomy.js) on both nodes and on the segment itself.
+ */
+function pointTags(layer, anatomy = null) {
   const tags = new Map();
-  for (const path of layer.paths) for (const p of path.points) if (p.tags?.length) tags.set(p.id, p.tags);
+  const put = (id, t) => { if (!tags.has(id)) tags.set(id, []); tags.get(id).push(...t); };
+  for (const path of layer.paths) for (const p of path.points) if (p.tags?.length) put(p.id, p.tags);
+  for (const e of anatomy?.endings ?? []) {
+    const part = e.part ?? 'terminal';
+    put(e.segment, [part]);
+    for (const id of e.nodes ?? []) put(id, [part]);
+  }
   return tags;
 }
 
@@ -397,10 +409,10 @@ function testPred(layer, element, id, pred, tags) {
   return compare(m.fn(layer, id), pred.op, pred.value, pred.prop);
 }
 
-/** Run a parsed selector's element part over one layer. Returns local ids. */
-export function selectInLayer(sel, layer) {
+/** Run a parsed selector's element part over one layer. Returns local ids. anatomy: the glyph's tags (glyph.anatomy). */
+export function selectInLayer(sel, layer, anatomy = null) {
   const s = parseSelector(sel);
-  const tags = pointTags(layer);
+  const tags = pointTags(layer, anatomy);
   return enumerate(layer, s.element).filter((id) =>
     s.preds.every((p) => testPred(layer, s.element, id, p, tags)) && !s.not.some((p) => testPred(layer, s.element, id, p, tags)));
 }
@@ -456,7 +468,7 @@ export function find(font, selector, ctx = {}) {
     const layer = font.glyphs[g].layers[mid];
     if (layer) entries.push({ glyph: g, master: mid, layer });
   }
-  return summarize(font, sel, entries.map((e) => ({ ...e, ids: selectInLayer(sel, e.layer) })));
+  return summarize(font, sel, entries.map((e) => ({ ...e, ids: selectInLayer(sel, e.layer, font.glyphs[e.glyph].anatomy) })));
 }
 
 /** Build the result record from per-layer matches (shared with the worker path). */

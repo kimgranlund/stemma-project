@@ -26,6 +26,8 @@ export const SHAPES = ['notch', 'round', 'slot'];
 
 export const inkTrap = {
   id: 'inkTrap',
+  label: 'Ink traps',
+  targetKind: 'corner',
   summary: 'Cut a notch into an inside corner so ink spread does not fill it.',
   appliesTo: 'concave corners',
   params: {
@@ -69,7 +71,7 @@ function dirOut(c) { for (const k of [1, 2, 3]) { const v = sub(c[k], c[0]); if 
 const segLength = (seg, c) => (seg.type === 'line' ? dist(c[0], c[3]) : cubicLength(c));
 
 /** Distance along a ray to the first crossing with any closed path, beyond `skip`. */
-function rayCast(layer, from, dir, skip = 0.5) {
+export function rayCast(layer, from, dir, skip = 0.5) {
   let best = Infinity;
   for (const path of layer.paths) {
     if (!path.closed) continue;
@@ -219,7 +221,7 @@ export function apply(draft, nodeId, r) {
   return { ok: true, added };
 }
 
-function dropHandlesBetween(path, fromId, toId) {
+export function dropHandlesBetween(path, fromId, toId) {
   const P = path.points;
   const n = P.length;
   const a = P.findIndex((p) => p.id === fromId);

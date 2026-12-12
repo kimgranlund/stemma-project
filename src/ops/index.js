@@ -12,6 +12,7 @@ import { register as metrics } from './metrics.js';
 import { register as shape } from './shape.js';
 import { register as component } from './component.js';
 import { register as smart } from './smart.js';
+import { register as anatomy } from './anatomy.js';
 
 export function registerAll(reg) {
   node(reg);
@@ -24,6 +25,7 @@ export function registerAll(reg) {
   shape(reg);
   component(reg);
   smart(reg);
+  anatomy(reg);
   return reg;
 }
 

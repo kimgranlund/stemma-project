@@ -62,7 +62,7 @@ export function mountDecisionCards({ session, chatRoot, accept, reject, showInDe
         <div class="muted small">${meta}</div>
         ${v.warnings.map((w) => `<div class="warn small">${esc(w)}</div>`).join('')}
         <div class="actions">
-          <button type="button" class="primary" data-act="accept">${v.kind === 'export' ? 'Accept and download' : 'Apply'}</button>
+          <button type="button" class="primary" data-act="accept">${v.kind === 'export' ? 'Accept and download' : v.confirm ? 'Confirm' : 'Apply'}</button>
           <button type="button" data-act="reject">Reject</button>
           <button type="button" class="link-btn" data-act="show">In Decisions</button>
         </div>`;

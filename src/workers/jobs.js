@@ -19,7 +19,9 @@ export async function findInPool(pool, font, selector, ctx = {}) {
   const parsed = { glyphs: sel.glyphs, masters: sel.masters, element: sel.element, preds: sel.preds, not: sel.not };
   const results = await Promise.all(chunks.filter((c) => c.length).map((entries) => {
     const { data, transfer } = encodeLayers(entries);
-    return pool.run({ type: 'find', selector: parsed, layers: data }, transfer);
+    // Ending tags live on the glyph, not the layer: send them along for the tag predicates.
+    const anatomy = Object.fromEntries(entries.filter((e) => font.glyphs[e.glyph].anatomy).map((e) => [e.glyph, font.glyphs[e.glyph].anatomy]));
+    return pool.run({ type: 'find', selector: parsed, layers: data, anatomy }, transfer);
   }));
   const perLayer = results.flat().map((r) => ({ ...r, layer: font.glyphs[r.glyph].layers[r.master] }));
   return summarize(font, { ...sel }, perLayer);
