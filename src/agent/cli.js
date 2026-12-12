@@ -7,6 +7,7 @@
 //   edit insertNode segment=s7 at.arc=0.5 -- Add a point in the middle
 //   edit [{"op":"moveNodes","args":{"ids":["n4"],"dx":0,"dy":8}}]
 //   edit ... --propose        propose ...     (a proposal instead of a direct edit)
+//   edit setStartNode id=n4 --this-master    edit ... --every-master   (a step's scope: "this" or "all")
 //   edit createGlyph char=K -- New K            edit setSidebearings left=60 right=60 --glyph K
 //   accept            reject            accept $p2 --glyphs n,o
 //   masters all       masters current   (gestures move every master, or only the current one)
@@ -152,13 +153,17 @@ export async function runCommand(session, line) {
       const opts = { why, propose: cmd === 'propose' };
       body = body.replace(/(^|\s)--propose(?=\s|$)/, () => { opts.propose = true; return ' '; });
       body = body.replace(/(^|\s)--all-masters(?=\s|$)/, () => { opts.allMasters = true; return ' '; });
+      // --this-master / --every-master: the step's explicit scope (scope "this" / "all"), as the model's edit tool spells it.
+      let scope;
+      body = body.replace(/(^|\s)--(this|every)-master(?=\s|$)/, (_, pre, w) => { scope = w === 'this' ? 'this' : 'all'; return ' '; });
+      const scoped = (list) => (scope ? list.map((st) => ({ scope, ...st })) : list);
       body = body.replace(/(^|\s)--glyph\s+(\S+)(?=\s|$)/, (_, pre, g) => { opts.glyph = g; return ' '; }).trim();
-      if (body.startsWith('[') || body.startsWith('{')) return t.edit(JSON.parse(body), opts);
+      if (body.startsWith('[') || body.startsWith('{')) { const parsed = JSON.parse(body); return t.edit(scoped(Array.isArray(parsed) ? parsed : [parsed]), opts); }
       const [op, ...tokens] = tokenize(body);
       const args = parseArgs(op, tokens);
       const given = Object.keys(args).map((k) => registry.argName(op, k)); // an old op name may spell ids another way
       if (!given.includes('ids') && registry.get(op).args.properties?.ids && registry.get(op).args.required?.includes('ids')) args.ids = [...session.state.selection];
-      return t.edit([{ op, args }], opts);
+      return t.edit(scoped([{ op, args }]), opts);
     }
     case 'masters': {
       // masters all | masters current: the opt-in "move in all masters" mode for gestures.

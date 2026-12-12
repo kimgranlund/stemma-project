@@ -1110,6 +1110,47 @@
    ]
   },
   {
+   "id": "masters-scope-this-repair",
+   "category": "masters",
+   "request": "Move the start of n's outline to n4 in Light only, to repair that master.",
+   "calls": [
+    "edit setStartNode id=n4 --glyph n --this-master -- Repair the Light start"
+   ],
+   "expect": [
+    {
+     "result": "masters",
+     "equals": [
+      [
+       "m-light"
+      ]
+     ]
+    },
+    {
+     "result": "reason",
+     "matches": "one master only"
+    },
+    {
+     "result": "proposal",
+     "exists": true
+    }
+   ]
+  },
+  {
+   "id": "masters-scope-all-strict",
+   "category": "masters",
+   "request": "Delete n's point n22 in every master, when only Light has it.",
+   "calls": [
+    "edit insertNode segment=s7 at.arc=0.5 --glyph n --this-master -- Light only",
+    "accept",
+    "edit deleteNodes ids=n22 --glyph n --every-master -- Delete everywhere"
+   ],
+   "expect": [
+    {
+     "error": "no point n22 \\(in master Bold\\)"
+    }
+   ]
+  },
+  {
    "id": "autonomy-direct",
    "category": "autonomy",
    "request": "Nudge n2 up by 5.",

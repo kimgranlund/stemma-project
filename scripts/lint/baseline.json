@@ -34,7 +34,7 @@
     "src/agent/session.js": 28,
     "src/app.js": 33,
     "src/core/checks.js": 2,
-    "src/core/compose.js": 5,
+    "src/core/compose.js": 2,
     "src/core/geometry.js": 4,
     "src/core/model.js": 1,
     "src/core/stroke.js": 2,

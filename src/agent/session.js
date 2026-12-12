@@ -42,6 +42,9 @@ import { glyphNameFor, codePointForName } from '../core/unicode.js';
 import { SCENES, sceneById } from '../canvas/scenes.js';
 import { skillsFor, skillText, checkWrittenSkill, textHash, lineChanges, lineDiff, LIMITS as SKILL_LIMITS, ALWAYS_ALLOWED } from '../skills/index.js';
 
+/** Operation namespaces whose structural edits may run in one master, as a repair. */
+const LOCAL_REPAIR = new Set(['node', 'handle', 'segment', 'path']);
+
 export function createSession({ font, pool = null, glyph, master, unknownWords = null, skills = [] } = {}) {
   const s = {
     font,
@@ -203,15 +206,42 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
       const glyph = step.glyph ?? addr?.glyph ?? undefined;
       let master = step.master ? resolveTarget(s.font, step.master) ?? step.master : undefined;
       if (!master && addr?.master && addr.master !== '*') master = resolveTarget(s.font, addr.master) ?? undefined;
-      const allMasters = step.allMasters ?? (addr?.master === '*' ? true : undefined);
+      const allMasters = stepScope(step) ?? step.allMasters ?? (addr?.master === '*' ? true : undefined);
       const out = { op: step.op, args: registry.has(step.op) && registry.get(step.op).scope === 'font' ? args : localizeArgs(args) };
       if (glyph !== undefined) out.glyph = glyph;
       if (master !== undefined) out.master = master;
+      if (step.scope !== undefined) out.scope = step.scope;
       if (allMasters !== undefined) out.allMasters = allMasters;
       // Drawing one master at a time: an addPath that names its master adds the path there only.
       else if (step.op === 'addPath' && step.master) out.allMasters = false;
       return out;
     });
+  }
+
+  /**
+   * A step's explicit master scope: "this" (its master only) or "all" (every master,
+   * failing whole if any master cannot take it), as allMasters; undefined for the
+   * operation's own default. "this" on a structural operation is a repair of one
+   * master, allowed for nodes, handles, segments and paths only.
+   */
+  function stepScope(step) {
+    if (step.scope === undefined) return undefined;
+    if (step.scope !== 'this' && step.scope !== 'all') throw new Error(`${step.op}: scope is "this" (the step's master only) or "all" (every master), not "${step.scope}"`);
+    if (step.allMasters !== undefined && step.allMasters !== (step.scope === 'all')) throw new Error(`${step.op}: scope "${step.scope}" and allMasters ${step.allMasters} disagree; give one`);
+    const def = registry.get(step.op);
+    if (step.scope === 'this' && def.masters === 'all' && !LOCAL_REPAIR.has(def.namespace)) {
+      throw new Error(`${step.op} runs in every master, so the masters stay compatible; scope "this" is for repairing one master's nodes, handles, segments or paths`);
+    }
+    return step.scope === 'all';
+  }
+
+  /** The master ids a step runs in, in font order: what scope resolves to. */
+  function stepMasters(step, m, allMasters) {
+    const def = registry.get(step.op);
+    const ids = s.font.masters.map((x) => x.id);
+    if (def.scope === 'font') return ids;
+    const all = step.allMasters ?? allMasters ?? (def.masters === 'all' && ids.length > 1);
+    return all ? ids : [step.master ?? m];
   }
 
   /** The glyphs that differ between two fonts, by identity: { before, after } with undefined for absent. */
@@ -519,6 +549,10 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
       };
       const agent = settingsOf(s.font).agent;
       const limit = agent.reviewThreshold.glyphs;
+      const masters = normalized.map((st) => stepMasters(st, m, allMasters));
+      // A structural edit in one master of several is an exception: the person sees its compatibility first.
+      const local = s.font.masters.length > 1 && normalized.find((st) => st.scope === 'this' && registry.get(st.op).masters === 'all');
+      if (local) propose = true;
       const glyphCount = Object.keys(after).length;
       const listed = steps.find((st) => agent.alwaysPropose.includes(st.op));
       if (listed) propose = true;
@@ -533,15 +567,17 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
         s.proposals.set(id, proposal);
         s.log.push({ tool: 'edit', proposal: id, steps, why: proposal.why, direct: true });
         const c = tools.commit(id);
-        return { applied: true, why: proposal.why, glyphs: c.accepted, ...extra, stale: c.stale, steps: steps.length, undoLabel: c.undoLabel, glyphInView: s.glyph, warnings: warningText };
+        return { applied: true, why: proposal.why, glyphs: c.accepted, ...extra, masters, stale: c.stale, steps: steps.length, undoLabel: c.undoLabel, glyphInView: s.glyph, warnings: warningText };
       }
       s.proposals.set(id, proposal);
       s.log.push({ tool: 'edit', proposal: id, steps, why: proposal.why });
       emit('proposal');
       const reason = tags ? 'anatomy tags are confirmed by the designer, once per glyph'
-        : listed ? `${listed.op} always asks for review` : proposeReason ?? (propose ? 'asked to propose' : `touches ${glyphCount} glyphs, more than ${limit}`);
+        : listed ? `${listed.op} always asks for review`
+          : local ? `${local.op} changes the structure of one master only; check compatibility before accepting`
+            : proposeReason ?? (propose ? 'asked to propose' : `touches ${glyphCount} glyphs, more than ${limit}`);
       return {
-        proposal: id, reason, why: proposal.why, glyphs: Object.keys(after), ...extra, steps: steps.length, warnings: warningText,
+        proposal: id, reason, why: proposal.why, glyphs: Object.keys(after), ...extra, masters, steps: steps.length, warnings: warningText,
         ...(tags ? { accept: `Only the designer can confirm it: the Confirm button, or accept ${id}. Ask them to check the tagged endings.` } : {}),
       };
     },

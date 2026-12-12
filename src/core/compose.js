@@ -60,10 +60,16 @@ export function withConstraint(fn, extra) {
 /**
  * Lift a layer operation to a glyph operation that runs on every master's layer.
  * Ids are matched by local id, which stays equal across masters while they are compatible.
+ * strict: a master that cannot take the step (or lacks a point it names) fails the whole step.
  */
 export function forAllMasters(registry, opName) {
   const def = registry.get(opName);
-  return (glyph, args = {}, { masters, primary, env } = {}) => {
+  /** @param {{ masters?: string[], primary?: string, env?: any, strict?: boolean }} [opts] */
+  const run = (glyph, args = {}, opts = {}) => {
+    const { masters, primary, env, strict = false } = opts;
+    return runIn(glyph, args, masters, primary, env, strict);
+  };
+  const runIn = (glyph, args, masters, primary, env, strict) => {
     const next = { ...glyph, layers: { ...glyph.layers } };
     const warnings = [];
     const infos = {};
@@ -77,12 +83,16 @@ export function forAllMasters(registry, opName) {
       if (!layer) continue;
       try {
         const r = def.fn(layer, localizeArgs(args), env);
+        // Asked for every master: a point this master does not have is a failure, not a warning.
+        const absent = strict && r.warnings.find((w) => w.code === 'missing');
+        if (absent) throw new Error(absent.message);
         next.layers[mid] = r.layer;
         infos[mid] = r.info;
         warnings.push(...r.warnings.map((w) => ({ ...w, master: mid })));
       } catch (err) {
         // A shape that cannot be drawn in one master is not drawn at all, so the masters stay compatible.
-        if (def.strictMasters) throw new Error(`${err.message} (in master ${env?.font ? masterById(env.font, mid)?.name ?? mid : mid})`);
+        // A step that asked for every master (scope "all") fails whole too: a skipped master is not success.
+        if (def.strictMasters || strict) throw new Error(`${err.message} (in master ${env?.font ? masterById(env.font, mid)?.name ?? mid : mid})`);
         warnings.push({ code: 'skippedMaster', message: `${opName} did not run in ${mid}: ${err.message}`, ids: [], master: mid });
       }
     }
@@ -108,6 +118,7 @@ export function forAllMasters(registry, opName) {
     warnings.push(...checkCompatibility(next.layers));
     return { glyph: next, undo: { op: opName, args, before: glyph }, warnings, info: infos };
   };
+  return run;
 }
 
 /**
@@ -120,7 +131,7 @@ export function runOnGlyph(registry, glyph, masterId, step, { allMasters, env } 
   if (def.scope === 'font') throw new Error(`${step.op} works on the font, not one glyph; run it with runStepsOnFont`);
   const [mid, sid] = splitTarget(masterId);
   const all = allMasters ?? (def.masters === 'all' && (Object.keys(glyph.layers).length > 1 || !!glyph.smartLayers));
-  if (all) return forAllMasters(registry, step.op)(glyph, step.args, { primary: mid, env });
+  if (all) return forAllMasters(registry, step.op)(glyph, step.args, { primary: mid, env, strict: step.scope === 'all' });
   const layer = targetLayer(glyph, masterId);
   if (!layer) throw new Error(sid ? `Glyph ${glyph.name} has no smart layer ${sid} in master ${mid}` : `Glyph ${glyph.name} has no layer for master ${masterId}`);
   const r = def.fn(layer, localizeArgs(step.args), env);
