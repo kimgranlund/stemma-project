@@ -23,7 +23,7 @@ Undo entries and proposals carry a `meta` record, the before and after of `font.
 - **Instances keep their coordinate space (12 December 2026).** A fixed instance stays where it was put in the space it was given in; changing a map moves the design location of a user-space instance. Only an instance linked to a master follows it.
 - **A swap is one operation (12 December 2026).** `setLocations` moves several masters and the default in one step, because a designspace check after each single move would see two masters at one location halfway through.
 - **Duplicates copy unmodelled UFO files on save (12 December 2026).** Kerning, groups, features and background layers are copied once from the donor's folder; a file already in the new folder is never overwritten, and no folder is deleted.
-- **Structural edits in one master (open, 12 December 2026).** Nothing here relies on decision 3 (a structural edit in one master as an explicit opt-in). The master operations run on the whole font.
+- **Structural edits in one master (12 December 2026).** Kim decided that a structural edit may run in one master as an explicit opt-in (the step's scope "this"; the decision is in `agent-tool-api.md`, PR #107). The master and designspace operations are not affected: they always run on the whole font, and a duplicated master starts compatible with its donor, so a one-master edit after it is what the opt-in is for.
 
 ## Not done yet
 
