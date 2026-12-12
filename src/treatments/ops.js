@@ -69,7 +69,8 @@ export function register(registry) {
       // A new treatment needs its target on this layer: one stored on nothing draws nothing and reports success.
       if (tgt.node != null && findPoint(layer, tgt.node)?.point.kind !== 'node') ctx.fail(`no node ${tgt.node} on this layer; cuts lists the corners a treatment can go on`);
       if (tgt.ending != null && !segmentById(layer, tgt.ending)) ctx.fail(`no segment ${tgt.ending} on this layer; a stroke ending is named by its segment, such as s3`);
-      if (tgt.junction != null && crossings == null) ctx.fail(`no junction ${tgt.junction} where this layer's outlines cross; cuts lists the junctions there are`);
+      // After removeOverlap a junction id names an ordinary node, and the trap goes on that node.
+      if (tgt.junction != null && crossings == null && findPoint(layer, tgt.junction)?.point.kind !== 'node') ctx.fail(`no junction ${tgt.junction} where this layer's outlines cross; cuts lists the junctions there are`);
       if (!id) {
         const used = new Set(list.map((t) => t.id));
         let k = list.length + 1;
@@ -142,7 +143,8 @@ export function register(registry) {
       const have = layer.treatments ?? [];
       // Named treatments must be here; with no ids, baking a layer that has none is a no-op with a warning (export always bakes).
       const unknown = (ids ?? []).filter((id) => !have.some((t) => t.id === id));
-      if (unknown.length) ctx.fail(`no treatment ${unknown.join(', ')} on this layer. Treatments: ${have.map((t) => t.id).join(', ') || 'none'}`);
+      // A smart layer never holds treatments (attaching is not structural), so there the ids are simply not here.
+      if (unknown.length && !layer.smartId) ctx.fail(`no treatment ${unknown.join(', ')} on this layer. Treatments: ${have.map((t) => t.id).join(', ') || 'none'}`);
       if (!have.length) { ctx.warn('noTreatments', 'this layer has no live treatments to bake'); return { baked: [] }; }
       const r = bakeLayer(layer, e, ids);
       // A treatment whose target is gone is not baked away: refuse, so the layer and history stay as they are.
