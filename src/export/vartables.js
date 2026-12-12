@@ -179,6 +179,7 @@ export const MAX_VARDATA_ITEMS = 0xffff;
  * and each row's { outer, inner }.
  */
 export function makeVarStore(regions, rows, { direct = false, maxItems = MAX_VARDATA_ITEMS } = {}) {
+  if (!(maxItems >= 1 && maxItems <= MAX_VARDATA_ITEMS)) throw new RangeError(`item variation store: maxItems must be 1 to ${MAX_VARDATA_ITEMS}`);
   const axisCount = regions[0]?.length ?? 0;
   const chunks = [[]], index = [];
   const seen = new Map();
