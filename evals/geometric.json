@@ -3966,6 +3966,32 @@
    ]
   },
   {
+   "id": "question-variants-thread",
+   "category": "autonomy",
+   "request": "Show me two depths of ink trap on the n side by side and let me pick.",
+   "calls": [
+    "apply inkTrap 'n / all >> corner[concave][turnAngle>=80]' --depth 0.4stem --propose",
+    "apply inkTrap 'n / all >> corner[concave][turnAngle>=80]' --depth 0.8stem --propose",
+    "ask {\"question\":\"Which trap depth?\",\"variants\":[\"$p1\",\"$p2\"],\"at\":[\"n/Light/n19\"]}",
+    "answer $q1 2 -- deeper reads better at small sizes"
+   ],
+   "expect": [
+    {
+     "treatment": "n/Light",
+     "type": "inkTrap",
+     "count": 1,
+     "target": "n19",
+     "params": {
+      "depth": "0.8stem"
+     }
+    },
+    {
+     "result": "accepted",
+     "equals": "$p2"
+    }
+   ]
+  },
+  {
    "id": "variation-scrub-location",
    "category": "variation",
    "request": "What does the n look like halfway in weight, at 500? Don't change anything.",

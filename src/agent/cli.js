@@ -279,6 +279,22 @@ export async function runCommand(session, line) {
       if (!i || typeof i !== 'object') throw new Error('writeSkill: the argument must be a JSON object');
       return t.writeSkill(i.action, { text: i.text, name: i.name, why: i.why });
     }
+    case 'ask': {
+      // ask {"question":"…","choices":["…","…"],"at":["n/Bold/n19"],"fields":{"Depth":"0.6stem"},"variants":["$p2","$p3"]}
+      let i;
+      try { i = JSON.parse(rest); } catch { throw new Error('ask: give one JSON object, such as {"question":"Which corner?","choices":["n4","n19"]}'); }
+      return t.ask(i);
+    }
+    case 'answer': {
+      // answer [$qN] CHOICE [Field=value …] [-- comment]: the person's answer; CHOICE is a number or the start of a label.
+      const [head, comment] = rest.split(/\s--\s/);
+      const toks = tokenize(head ?? '');
+      const id = toks[0]?.startsWith('$q') ? toks.shift() : undefined;
+      const fields = Object.fromEntries(toks.filter((x) => x.includes('=')).map((x) => [x.slice(0, x.indexOf('=')), x.slice(x.indexOf('=') + 1)]));
+      const choice = toks.filter((x) => !x.includes('=')).join(' ');
+      if (!choice) throw new Error('answer: give the choice, by number or label, as in: answer $q1 2');
+      return t.answer(id, { choice, fields, ...(comment ? { comment: comment.trim() } : {}) });
+    }
     case 'scene': {
       // scene                     the scene the canvas shows
       // scene letter|line|masters|proof|grid|table [text]
