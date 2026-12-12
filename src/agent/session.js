@@ -1440,6 +1440,12 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
     files: null,
     /** Record where the font is saved (project id and folder) without touching history. */
     setProject(project) { s.font = { ...s.font, project }; },
+    /** Replace one key of the font settings (settings/font.json) as a new revision; not an undo step (issue #60). */
+    setFontSetting(key, value) {
+      const font = { ...(s.font.settings?.font ?? {}) };
+      if (value === undefined) delete font[key]; else font[key] = value;
+      s.font = { ...s.font, settings: { ...(s.font.settings ?? {}), font }, rev: (s.font.rev ?? 0) + 1 };
+    },
   };
   return api;
 }

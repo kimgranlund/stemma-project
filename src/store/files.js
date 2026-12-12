@@ -26,7 +26,8 @@ import { ensureGlyphIds } from './project.js';
 import { makeCheckpoint, planRestore, proposalRecord, proposalPath, snapshotGlyph } from './checkpoints.js';
 import { ulid } from './paths.js';
 import { isSmart } from '../core/smart.js';
-import { exportTargets, selectTargets } from '../export/sources.js';
+import { exportTargets, selectTargets, resolveExportTarget } from '../export/sources.js';
+import { derivedTargets, normalizeDerived, shearLayers, derivedSummary } from '../export/derive.js';
 import { textHash } from '../skills/hash.js';
 import { createSampleBook, occurrenceIndex, SAMPLES_FILE, BUILDS_FILE } from './samples.js';
 import { textCharacters } from '../core/text.js';
@@ -44,7 +45,8 @@ export const EXPORT_FORMATS = Object.freeze({
 
 /** The font binaries an otf or ttf export builds, by style name. Refuses a style name two targets share. */
 function fontNames(font, { only, masters }) {
-  return selectTargets(exportTargets(font).targets, { only, masters }).map((t) => t.styleName);
+  const { targets: own } = exportTargets(font);
+  return selectTargets([...own, ...derivedTargets(font, own).targets], { only, masters }).map((t) => t.styleName);
 }
 
 export function createFileService({ store, session, download = () => {}, now = () => Date.now(), newSessionId = () => globalThis.crypto.randomUUID().slice(0, 8) }) {
@@ -344,6 +346,59 @@ export function createFileService({ store, session, download = () => {}, now = (
     if (reopened.length) out.proposals = reopened;
   });
 
+  // ---------------------------------------------------------------- derived italics
+
+  /**
+   * Derived italic siblings (issue #85), one recipe per export target, saved in
+   * settings/font.json under derivedStyles:
+   *   list                                            the recipes, resolved names and what each derives from
+   *   set { target, angle, styleName, overlap, styleMapStyleName, postscriptFontName, enabled }
+   *   clear { target }
+   *   preview { target, angle, glyph }                a glyph sheared on a private copy; nothing is kept
+   * target is a master or instance, by style name or id.
+   * @param {{ action?: string, target?: string, angle?: number | string, glyph?: string, [field: string]: any }} [input]
+   */
+  function derive({ action = 'list', target: ref, angle, glyph = 'H', ...rest } = {}) {
+    const font = session.font;
+    const { targets } = exportTargets(font);
+    const find = () => {
+      if (!ref) throw new Error(`derive ${action}: name the upright, a master or instance: ${targets.map((t) => t.styleName).join(', ')}`);
+      const t = targets.find((x) => x.id === ref) ?? targets.find((x) => x.styleName.toLowerCase() === String(ref).toLowerCase());
+      if (!t) throw new Error(`derive: no master or instance "${ref}". Fonts: ${targets.map((x) => x.styleName).join(', ')}`);
+      return t;
+    };
+    const recipes = font.settings?.font?.derivedStyles ?? {};
+    if (action === 'list') {
+      const d = derivedTargets(font, targets);
+      return { derived: d.targets.map(derivedSummary), disabled: Object.entries(recipes).filter(([, r]) => r.enabled === false).map(([id]) => id), problems: d.problems };
+    }
+    if (action === 'set') {
+      const t = find();
+      const recipe = normalizeDerived({ ...(recipes[t.id] ?? {}), ...rest, ...(angle != null ? { angle: Number(angle) } : {}) }, t);
+      session.setFontSetting('derivedStyles', { ...recipes, [t.id]: recipe });
+      const d = derivedTargets(session.font, targets).targets.find((x) => x.source.id === t.id);
+      return { set: t.styleName, recipe, ...(d ? { builds: derivedSummary(d) } : { builds: null, note: 'Disabled: the recipe is kept and nothing is built.' }), note2: 'Saved with the project settings on the next save. Undo of settings changes waits on issue #60; set it back or clear it to undo.' };
+    }
+    if (action === 'clear') {
+      const t = find();
+      if (!recipes[t.id]) return { cleared: null, note: `${t.styleName} has no derived italic.` };
+      const { [t.id]: gone, ...restRecipes } = recipes;
+      session.setFontSetting('derivedStyles', Object.keys(restRecipes).length ? restRecipes : undefined);
+      return { cleared: t.styleName, recipe: gone };
+    }
+    if (action === 'preview') {
+      // A trial on a private copy: the master and the saved recipe stay as they are.
+      const t = find();
+      const recipe = normalizeDerived({ ...(recipes[t.id] ?? {}), ...rest, ...(angle != null ? { angle: Number(angle) } : {}) }, t);
+      const resolved = resolveExportTarget(font, t, {});
+      if (!resolved.layers[glyph]) throw new Error(`derive preview: ${t.styleName} has no glyph ${glyph}`);
+      const sheared = shearLayers({ [glyph]: resolved.layers[glyph] }, recipe)[glyph];
+      const ys = (l) => l.paths.flatMap((p) => p.points).filter((p) => p.kind === 'node');
+      return { glyph, from: t.styleName, angle: recipe.angle, width: sheared.width, nodes: ys(sheared).map((p) => ({ x: Math.round(p.x * 100) / 100, y: Math.round(p.y * 100) / 100 })), note: 'A preview: nothing was saved or changed.' };
+    }
+    throw new Error(`derive: the actions are list, set, clear and preview, not ${action}`);
+  }
+
   // ---------------------------------------------------------------- proof samples
 
   hooks.beforeSave.push(async (extra) => {
@@ -486,7 +541,7 @@ export function createFileService({ store, session, download = () => {}, now = (
   }
 
   const api = {
-    save, list, open, checkpoint, checkpoints, restore, openFiles, openZip, openGlyphs, link, export: exportFont, accept, dirty, pendingHistory, formats, hooks, sample, compare,
+    save, list, open, checkpoint, checkpoints, restore, openFiles, openZip, openGlyphs, link, export: exportFont, accept, dirty, pendingHistory, formats, hooks, sample, compare, derive,
     get samples() { return samples; },
     get linked() { return linked; },
     get projectId() { return projectId(); },

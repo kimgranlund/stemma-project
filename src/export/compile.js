@@ -9,6 +9,7 @@
 
 import { exportTargets, resolveExportTarget, exportAxes, skipExportGlyphs, selectTargets, fileNameClashes, skippedTreatments } from './sources.js';
 import { glyphOutline } from './outlines.js';
+import { derivedTargets, shearLayers, italicAngleOf } from './derive.js';
 import { makeHead, makeHhea, makeHmtx, makeMaxp, makeOS2, makeCmap, makeName, makePost, makeGlyfLoca, makeGPOS, otRound } from './tables.js';
 import { writeSfnt, readSfnt } from './sfnt.js';
 import { num } from '../store/plist.js';
@@ -97,14 +98,15 @@ export function resolveInfo(font, target, resolved) {
   // Weight: the UFO's openTypeOS2WeightClass for a master, else by the rule weightRule() picked.
   const rule = resolved.weightRule ?? weightRule(exportAxes(font));
   const wght = target.userLocation?.wght;
-  const weightClass = target.kind === 'master' && info.openTypeOS2WeightClass != null ? v('openTypeOS2WeightClass')
+  const fromMaster = target.kind === 'master' || target.source?.kind === 'master';
+  const weightClass = fromMaster && info.openTypeOS2WeightClass != null ? v('openTypeOS2WeightClass')
     : rule.kind !== 'names' && wght != null ? Math.max(1, Math.min(1000, otRound(wght)))
     : rule.kind === 'names' ? weightClassFromName(styleName)
     : v('openTypeOS2WeightClass', 400);
   // Width: the UFO's openTypeOS2WidthClass, else the user-space wdth mapped to the OS/2 classes
   // (ufo2ft instantiator width_class_from_wdth_value: piecewise linear over the class percentages, rounded).
   const wdth = target.userLocation?.wdth;
-  const widthClass = target.kind === 'master' && info.openTypeOS2WidthClass != null ? v('openTypeOS2WidthClass')
+  const widthClass = fromMaster && info.openTypeOS2WidthClass != null ? v('openTypeOS2WidthClass')
     : wdth != null ? widthClassOf(wdth) : v('openTypeOS2WidthClass', 5);
   const bit = (list) => (list ?? []).reduce((s, b) => s | (1 << b), 0);
   let fsSelection = bit(info.openTypeOS2Selection);
@@ -259,7 +261,15 @@ function kerningPairs(kerning, gidOf) {
 /** One font file for one target. */
 export async function compileTarget(font, target, { format, tree = null, srcDir = '', keepOverlaps = false, omitSkipped = false, now = Date.now(), axes = exportAxes(font) } = {}) {
   const flavor = format === 'otf' ? 'cff' : 'ttf';
-  const resolved = resolveExportTarget(font, target, { tree, srcDir, axes });
+  let resolved = resolveExportTarget(font, target.kind === 'derived' ? target.source : target, { tree, srcDir, axes });
+  // A derived italic (src/export/derive.js): its own copy of the source's layers, decomposed,
+  // overlaps handled once and sheared; the masters are never touched. Overlap removal is not
+  // run again when the glyphs are emitted.
+  let overlapsDone = false;
+  if (target.kind === 'derived' && !resolved.problems.length) {
+    resolved = { ...resolved, layers: shearLayers(resolved.layers, target.recipe), info: { ...resolved.info, italicAngle: italicAngleOf(target.recipe) } };
+    overlapsDone = target.recipe.overlap === 'remove';
+  }
   if (resolved.problems.length) {
     const list = resolved.problems.slice(0, 5).map((p) => `${p.glyph} (${p.problem})`).join(', ');
     throw new Error(`${target.styleName}: ${resolved.problems.length} glyph${resolved.problems.length === 1 ? ' is' : 's are'} not compatible between the masters it interpolates: ${list}${resolved.problems.length > 5 ? ' ...' : ''}`);
@@ -267,9 +277,10 @@ export async function compileTarget(font, target, { format, tree = null, srcDir 
   const notes = new Set([...skippedTreatments(target.styleName, resolved.skipped, { omitSkipped }), ...(resolved.hints ?? [])]);
   const rule = weightRule(axes);
   const info = resolveInfo(font, target, { ...resolved, weightRule: rule });
-  if (rule.note && !(target.kind === 'master' && resolved.info.openTypeOS2WeightClass != null)) notes.add(rule.note);
+  if (rule.note && !((target.kind === 'master' || target.source?.kind === 'master') && resolved.info.openTypeOS2WeightClass != null)) notes.add(rule.note);
   const maxErr = (font.unitsPerEm ?? 1000) / 1000;
-  const { glyphs, gidOf } = buildGlyphs(font, resolved, flavor, { keepOverlaps, maxErr }, notes);
+  const keep = target.kind === 'derived' ? target.recipe.overlap === 'keep' : keepOverlaps;
+  const { glyphs, gidOf } = buildGlyphs(font, resolved, flavor, { keepOverlaps: keep || overlapsDone, maxErr }, notes);
   const { pairs, n: kernPairs } = kerningPairs(resolved.kerning, gidOf);
   const gpos = makeGPOS(pairs);
   const headInfo = { ...info, created: info.created ?? now, modified: now };
@@ -288,11 +299,11 @@ export async function compileTarget(font, target, { format, tree = null, srcDir 
     tables['CFF '] = await cffTable(glyphs, info);
     tables.head = makeHead(headInfo, bbox, false);
   } else {
-    const { glyf, loca, long } = makeGlyfLoca(glyphs, { overlaps: keepOverlaps });
+    const { glyf, loca, long } = makeGlyfLoca(glyphs, { overlaps: keep });
     Object.assign(tables, { glyf, loca, head: makeHead(headInfo, bbox, long) });
   }
   const bytes = writeSfnt(tables, flavor === 'cff' ? 'OTTO' : 'ttf');
-  return { fileName: `${info.psName}.${format}`, bytes, target: { kind: target.kind, id: target.id, styleName: target.styleName }, glyphs: glyphs.length, kernPairs, notes: [...notes] };
+  return { fileName: `${info.psName}.${format}`, bytes, target: { kind: target.kind, id: target.id, styleName: target.styleName, ...(target.kind === 'derived' ? { from: target.source.id, angle: target.recipe.angle } : {}) }, glyphs: glyphs.length, kernPairs, notes: [...notes] };
 }
 
 /**
@@ -301,7 +312,10 @@ export async function compileTarget(font, target, { format, tree = null, srcDir 
  */
 export async function compileFonts(font, { format, tree = null, srcDir = '', only = null, masters = false, keepOverlaps = false, omitSkipped = false, now = Date.now() } = {}) {
   if (format !== 'otf' && format !== 'ttf') throw new Error(`compileFonts: format is otf or ttf, not ${format}`);
-  const { axes, targets, problems } = exportTargets(font);
+  const { axes, targets: own, problems } = exportTargets(font);
+  const derived = derivedTargets(font, own);
+  problems.push(...derived.problems);
+  const targets = [...own, ...derived.targets];
   const chosen = selectTargets(targets, { only, masters });
   const fonts = [], failed = [], notes = new Set(problems);
   for (const t of chosen) {

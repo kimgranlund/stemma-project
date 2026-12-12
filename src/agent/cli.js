@@ -28,6 +28,8 @@
 //   sample recall EVE [--at 0]   sample next   sample prev   sample cancel   sample delete EVE
 //   sample compare EVE [--build sha256:...] [--target m-bold] [--at "last E"]    sample compare --text HOH
 //                     (saved proof samples, view state; compare reads the exact bytes of the last build)
+//   derive            derive set Medium --angle 9 [--style "Medium Italic"] [--overlap keep] [--off]   derive clear Medium
+//   derive preview Medium --angle 9 --glyph E      (a derived italic sibling, sheared at export; never drawn into the masters)
 //   draw K            draw K --replace          draw Q --skeleton '{"case":"upper",...}' -- Draw Q
 
 import { registry } from '../ops/index.js';
@@ -289,6 +291,8 @@ export async function runCommand(session, line) {
     }
     case 'sample':
       return runSample(session, rest);
+    case 'derive':
+      return runDerive(session, rest);
     case 'scene': {
       // scene                     the scene the canvas shows
       // scene letter|line|masters|proof|grid|table [text]
@@ -372,4 +376,28 @@ async function runSample(session, rest) {
   };
   if (!Object.hasOwn(actions, action)) throw new Error(`sample: the actions are ${Object.keys(actions).join(', ')}, not ${action}`);
   return actions[action]();
+}
+
+/** "derive set Medium --angle 9 --style 'Medium Italic'", list, clear and preview, as files.derive takes them. */
+function runDerive(session, rest) {
+  const f = session.files;
+  if (!f) throw new Error('derive: no project store is attached to this session.');
+  const toks = tokenize(rest);
+  const opts = {};
+  const words = [];
+  for (let i = 0; i < toks.length; i++) {
+    const t = toks[i];
+    if (t === '--off' || t === '--on') { opts.enabled = t === '--on'; continue; }
+    if (t.startsWith('--')) {
+      const v = toks[i + 1];
+      if (v == null || v.startsWith('--')) throw new Error(`derive: ${t} needs a value`);
+      opts[t.slice(2)] = v;
+      i++;
+      continue;
+    }
+    words.push(t);
+  }
+  const [action = 'list', ...target] = words;
+  const { style, ps, ...other } = opts;
+  return f.derive({ action, target: target.join(' ') || undefined, ...other, ...(style ? { styleName: style } : {}), ...(ps ? { postscriptFontName: ps } : {}) });
 }

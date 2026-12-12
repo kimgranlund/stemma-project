@@ -294,7 +294,7 @@ function describeTarget(t) {
  * keeps the masters only.
  */
 export function selectTargets(targets, { only = null, masters = false } = {}) {
-  if (!only) return masters ? targets.filter((t) => t.kind === 'master') : targets;
+  if (!only) return masters ? targets.filter((t) => t.kind === 'master' || t.source?.kind === 'master') : targets;
   const byId = targets.filter((t) => t.id === String(only));
   if (byId.length) return byId;
   const byName = targets.filter((t) => t.styleName.toLowerCase() === String(only).toLowerCase());
