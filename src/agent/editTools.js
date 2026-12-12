@@ -20,6 +20,7 @@ import { glyphNameFor, codePointForName } from '../core/unicode.js';
 import { readField, fieldChanges, fieldLabel, labelledFields } from '../core/projectFields.js';
 import { EXAMPLES, fmtLength, kerningSummary, describeSteps, round } from './toolOutput.js';
 import { pathOps } from '../pathops/index.js';
+import { designspacePreview, designspaceLines } from './designspacePreview.js';
 
 /** Namespaces whose ops put stored values back or copy them: committed exactly, never rounded. */
 const EXACT_NAMESPACES = ['master', 'designspace', 'font'];
@@ -268,6 +269,16 @@ export function editTools(shared) {
       if (proposal.kerning) extra.kerning = kerningSummary(proposal.kerning);
       const union = unionPreview(normalized, before, after, defaultGlyph, (mid) => s.font.masters.find((x) => x.id === mid)?.name ?? mid, allMasters);
       if (union.length) extra.union = union;
+      // An edit to the axes, master places or default shows what moves, with proofs (#88).
+      const ds = proposal.masters || proposal.meta ? designspacePreview(s.font, r.font, defaultGlyph) : null;
+      if (ds) {
+        extra.designspace = ds;
+        proposal.designspace = ds;
+        proposal.warnings.push(...ds.warnings.map((message) => ({ code: 'sizeOrder', message, ids: [] })));
+        // Names that disagree with measured heights are the person's to review: never applied directly.
+        warningText.push(...ds.warnings.map((w) => `sizeOrder: ${w}`));
+        if (ds.held.length) { propose = true; proposeReason ??= `review: ${ds.held[0]}`; }
+      }
       if (!propose && glyphCount <= limit && pairCount <= limit) {
         s.proposals.set(id, proposal);
         s.log.push({ tool: 'edit', proposal: id, steps, why: proposal.why, direct: true });
@@ -476,6 +487,8 @@ export function editTools(shared) {
       let names = Object.keys(p.after).filter(wanted).map(follow);
       const stale = [];
       let after = p.after, order = p.order, mastersAfter = p.masters?.after ?? null, meta = p.meta;
+      /** @type {any} */
+      let staleDesignspace;
       const renamed = Object.keys(renamedSince).length > 0;
       const moved = renamed ? names : names.filter((name) => s.font.glyphs[name] !== p.before[name]);
       // Point ids were renamed in a glyph since the proposal was made (or the renaming was undone):
@@ -497,7 +510,8 @@ export function editTools(shared) {
       const mastersMoved = !!p.masters && s.font.masters !== p.masters.before;
       // A font op reads the whole font (a code point another glyph took meanwhile), so any change since counts.
       const fontMoved = p.hasFontOps && s.font.rev !== p.fontRev;
-      if ((moved.length && (p.hasFontOps || renamed)) || fontMoved || mastersMoved || metaStale(p.meta)) {
+      const rerun = (moved.length && (p.hasFontOps || renamed)) || fontMoved || mastersMoved || metaStale(p.meta);
+      if (rerun) {
         // The font changed while the proposal was open: run the whole edit again on it,
         // with the glyphs it names followed to their current names.
         const steps = renamed ? p.steps.map((st) => (st.glyph ? { ...st, glyph: follow(st.glyph) } : st)) : p.steps;
@@ -507,11 +521,23 @@ export function editTools(shared) {
           order = Object.keys(r.font.glyphs);
           mastersAfter = r.font.masters !== s.font.masters ? r.font.masters : null;
           meta = metaDiff(s.font, r.font);
+          // A designspace preview the person saw no longer says what would land (#88): not accepted silently.
+          if (p.designspace) {
+            const now = designspacePreview(s.font, r.font, follow(p.defaultGlyph));
+            // What the edit itself changes, and what it would hold for review: not the places it leaves alone.
+            const shown = (d) => JSON.stringify([designspaceLines(d).filter((l) => !/^Proof of |other places? unchanged$/.test(l)), d?.held ?? []]);
+            if (shown(now) !== shown(p.designspace)) staleDesignspace = now;
+          }
         } catch {
           stale.push(...names, ...(p.masters ? [p.meta ? '(masters)' : 'kerning'] : []), ...(p.meta ? p.meta.keys.map((k) => `(${k})`) : []));
           names = []; mastersAfter = null; meta = null;
         }
-      } else if (moved.length) {
+      }
+      if (staleDesignspace !== undefined) {
+        const why = staleDesignspace?.held.length ? ` It would now need review: ${staleDesignspace.held[0]}.` : '';
+        throw Object.assign(new Error(`${p.id} is stale: the masters, instances or axes changed since its designspace preview was shown, so it would land differently.${why} Reject it and make the edit again. ${p.id} is still open.`), { code: 'stale-designspace', proposal: p.id });
+      }
+      if (!rerun && moved.length) {
         // The person edited a glyph while the proposal was open: rebase that glyph by stable id.
         after = { ...p.after };
         for (const name of moved) {

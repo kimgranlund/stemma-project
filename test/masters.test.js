@@ -422,3 +422,123 @@ test('#88: an unscoped setLayerFrom in a three-master font changes only the dest
   assert.equal(after[black], before[black], 'Black is untouched');
   await assert.rejects(runCommand(s, 'edit setLayerFrom from=Light to=Light -- nothing'), /both Light/);
 });
+
+// #88: an edit to the designspace shows what moves, with proofs; names that rank places by height
+// against what they measure are flagged for review, never renamed.
+function heightsFont(names, { composite = false } = {}) {
+  const font = {
+    familyName: 'Heights', unitsPerEm: 1000, rev: 0, defaultMaster: 'Condensed',
+    masters: [
+      { id: 'Condensed', name: 'Condensed', location: { wdth: 25 }, metrics: { ...metrics } },
+      { id: 'Wide', name: 'Wide', location: { wdth: 100 }, metrics: { ...metrics, xHeight: 120 } },
+    ],
+    designspace: { axes: [{ id: 'axis1', tag: 'wdth', name: 'Width', minimum: 25, default: 25, maximum: 100, inner: '' }], instances: names.map(([n, at], k) => ({ id: `instance${k + 1}`, name: n, familyName: 'Heights', styleName: n, location: { wdth: { user: at } }, extra: [] })), extra: [], extraSources: [] },
+    glyphs: { i: { name: 'i', unicodes: [0x69], layers: {
+      Condensed: makeLayer('i', 'Condensed', 156, [rect(26, 0, 106, 500)]),
+      Wide: makeLayer('i', 'Wide', 156, [rect(26, 0, 106, 120)]),
+    } } },
+  };
+  // j is i as a component, so its proof is i's ink.
+  if (composite) font.glyphs.j = { name: 'j', unicodes: [0x6a], layers: Object.fromEntries(['Condensed', 'Wide'].map((m) => [m, { ...makeLayer('j', m, 156, []), components: [{ id: 'c1', base: 'i', transform: [1, 0, 0, 1, 0, 0] }] }])) };
+  return createSession({ font, glyph: composite ? 'j' : 'i' });
+}
+const retag = [
+  { op: 'setAxis', args: { axis: 'wdth', tag: 'HGHT', name: 'Height' } },
+  { op: 'setLocations', args: { masters: { Wide: { HGHT: 25 }, Condensed: { HGHT: 100 } }, defaultMaster: 'Wide' } },
+];
+
+test('#88: the retag-and-swap edit previews tags, places, the default and proofs at each named place', async () => {
+  const s = heightsFont([['SemiTall', 50], ['Medium', 75]]);
+  const r = await runCommand(s, `edit ${JSON.stringify(retag)} -- Width as Height`);
+  assert.ok(r.applied, JSON.stringify(r));
+  const d = r.designspace;
+  assert.deepEqual(d.axes, [{ id: 'axis1', before: { tag: 'wdth', name: 'Width' }, after: { tag: 'HGHT', name: 'Height' } }]);
+  assert.deepEqual(d.places.map((p) => [p.name, p.before, p.after]), [
+    ['Condensed', { wdth: 25 }, { HGHT: 100 }], ['Wide', { wdth: 100 }, { HGHT: 25 }],
+    ['SemiTall', { wdth: 50 }, { HGHT: 50 }], ['Medium', { wdth: 75 }, { HGHT: 75 }],
+  ]);
+  assert.deepEqual(d.defaultMaster, { before: 'Condensed', after: 'Wide' });
+  assert.deepEqual(d.proofs.map((p) => [p.name, p.default, Math.round(p.height), p.advance, p.baseline]), [
+    ['Condensed', false, 500, 156, 0], ['Wide', true, 120, 156, 0], ['SemiTall', false, 247, 156, 0], ['Medium', false, 373, 156, 0],
+  ]);
+  assert.deepEqual(d.warnings, [], 'SemiTall at 50 is shorter than Medium, but "semitall" is not a size word');
+  // A label-only edit still previews (the name), and an edit that moves nothing in the designspace has none.
+  assert.deepEqual((await runCommand(s, `edit ${JSON.stringify([{ op: 'setAxis', args: { axis: 'HGHT', name: 'Height (draft)' } }])} -- Label`)).designspace.axes[0].after, { tag: 'HGHT', name: 'Height (draft)' });
+  assert.equal((await runCommand(s, 'edit moveNodes ids=n2 dx=1 dy=0 -- Nudge')).designspace, undefined);
+});
+
+test('#88: Tall at 50 measuring shorter than Medium at 75 makes the retag a proposal with a warning, and renames nothing', async () => {
+  const s = heightsFont([['Tall', 50], ['Medium', 75]]);
+  const r = await runCommand(s, `edit ${JSON.stringify(retag)} -- Width as Height`);
+  assert.ok(r.proposal, 'held for review');
+  assert.match(r.reason, /review: Tall \(HGHT 50\) measures 246\.67 on i, shorter than Medium \(HGHT 75\) at 373\.33/);
+  assert.ok(r.warnings.some((w) => /^sizeOrder: Tall .*Stemma does not rename them/.test(w)));
+  assert.equal(s.font.designspace.axes[0].tag, 'wdth', 'nothing applied before accept');
+  await runCommand(s, `accept ${r.proposal}`);
+  assert.equal(s.font.designspace.axes[0].tag, 'HGHT');
+  assert.deepEqual(s.font.designspace.instances.map((i) => i.name), ['Tall', 'Medium'], 'the names are left as they are');
+});
+
+test('#88: the retag preview reads as lines on the decision card', async () => {
+  const { designspaceLines } = await import('../src/agent/designspacePreview.js');
+  const s = heightsFont([['Tall', 50], ['Medium', 75]]);
+  const r = await runCommand(s, `edit ${JSON.stringify(retag)} -- Width as Height`);
+  const p = s.state.proposals.get(r.proposal);
+  assert.deepEqual(designspaceLines(p.designspace), [
+    'Axis Width (wdth) → Height (HGHT)',
+    'Master Condensed: wdth 25 → HGHT 100', 'Master Wide: wdth 100 → HGHT 25',
+    'Instance Tall: wdth 50 → HGHT 50', 'Instance Medium: wdth 75 → HGHT 75',
+    'Default master: Condensed → Wide',
+    'Proof of i (top of the ink, advance): Condensed 500, 156; Wide (default) 120, 156; Tall 246.67, 156; Medium 373.33, 156',
+  ]);
+  assert.ok(p.warnings.some((w) => w.code === 'sizeOrder'));
+  assert.deepEqual(designspaceLines(null), []);
+});
+
+test('#88: names in the right order give no warning; a mismatch that was already there is warned about, not held again', async () => {
+  const ok = heightsFont([['Medium', 50], ['Tall', 75]]);
+  const r = await runCommand(ok, `edit ${JSON.stringify(retag)} -- Width as Height`);
+  assert.ok(r.applied);
+  assert.deepEqual(r.designspace.warnings, [], 'Medium below Tall measures below it');
+  const s = heightsFont([['Tall', 50], ['Medium', 75]]);
+  await runCommand(s, `accept ${(await runCommand(s, `edit ${JSON.stringify(retag)} -- Width as Height`)).proposal}`);
+  const label = await runCommand(s, `edit ${JSON.stringify([{ op: 'setAxis', args: { axis: 'HGHT', name: 'Height (draft)' } }])} -- Label`);
+  assert.ok(label.applied, 'the same mismatch does not hold a later edit');
+  assert.ok(label.warnings.some((w) => /^sizeOrder: Tall/.test(w)), 'but it is still named');
+  // Renaming is a way to make the mismatch too, and it is caught.
+  const t = heightsFont([['Short', 50], ['Medium', 75]]);
+  assert.ok((await runCommand(t, `edit ${JSON.stringify(retag)} -- Width as Height`)).applied);
+  const renamed = await runCommand(t, `edit ${JSON.stringify([{ op: 'setInstance', args: { instance: 'Short', styleName: 'Tall' } }])} -- Rename`);
+  assert.ok(renamed.proposal, JSON.stringify(renamed));
+  assert.ok(renamed.designspace.places.some((p) => p.nameBefore === 'Short' && p.name === 'Tall'));
+  // A width axis is not a height axis: the same names are not compared there.
+  const w = heightsFont([['Tall', 50], ['Medium', 75]]);
+  const wr = await runCommand(w, `edit ${JSON.stringify([{ op: 'setLocations', args: { masters: { Wide: { wdth: 25 }, Condensed: { wdth: 100 } }, defaultMaster: 'Wide' } }])} -- Swap on Width`);
+  assert.ok(wr.applied);
+  assert.deepEqual(wr.designspace.warnings, []);
+});
+
+test('#88: the preview gives user coordinates through an axis map, deleted places, and proofs that count components', async () => {
+  const s = heightsFont([['Tall', 50], ['Medium', 75]], { composite: true });
+  const r = await runCommand(s, `edit ${JSON.stringify(retag)} -- Width as Height`);
+  assert.deepEqual(r.designspace.proofs.map((p) => [p.glyph, Math.round(p.height)]), [['j', 500], ['j', 120], ['j', 247], ['j', 373]]);
+  assert.ok(r.proposal, 'the composite in view still finds the mismatch');
+  await runCommand(s, `accept ${r.proposal}`);
+  // A map: user 25 to 100 is design 0 to 1000. Places print in user coordinates.
+  await runCommand(s, `edit ${JSON.stringify([{ op: 'setAxis', args: { axis: 'HGHT', map: [[25, 25], [50, 60], [100, 100]] } }])} -- Map`);
+  const m = await runCommand(s, `edit ${JSON.stringify([{ op: 'setInstance', args: { instance: 'Tall', location: { HGHT: 40 } } }])} -- Move Tall`);
+  const tall = m.designspace.places.find((p) => p.name === 'Tall');
+  assert.deepEqual([tall.before, tall.after], [{ HGHT: 50 }, { HGHT: 40 }], 'the person\'s coordinates, not the design ones (60 and 46)');
+  const d = await runCommand(s, `edit ${JSON.stringify([{ op: 'deleteInstance', args: { instance: 'Medium' } }])} -- Drop Medium`);
+  const { designspaceLines } = await import('../src/agent/designspacePreview.js');
+  assert.ok(designspaceLines(d.designspace).includes('Instance deleted: Medium (HGHT 75)'), designspaceLines(d.designspace).join(' | '));
+});
+
+test('#88: a held retag goes stale when the places it previewed change before accept', async () => {
+  const s = heightsFont([['Tall', 50], ['Medium', 75]]);
+  const r = await runCommand(s, `edit ${JSON.stringify(retag)} -- Width as Height`);
+  assert.ok(r.proposal);
+  await runCommand(s, `edit ${JSON.stringify([{ op: 'setInstance', args: { instance: 'Tall', location: { wdth: 30 } } }])} -- Move Tall`);
+  await assert.rejects(runCommand(s, `accept ${r.proposal}`), /stale: the masters, instances or axes changed since its designspace preview/);
+  assert.equal(s.font.designspace.axes[0].tag, 'wdth', 'nothing landed');
+});
