@@ -235,7 +235,7 @@ function parseGlyphScope(text) {
   if (t === 'letters') return { filter: { category: 'Letter' } };
   const kv = t.match(/^(\w+)\s*=\s*(.+)$/);
   if (kv) {
-    const filter = {};
+    const filter = /** @type {Record<string, any>} */ ({});
     for (const part of splitTop(t, ',')) {
       const [k, v] = part.split('=').map((x) => x.trim());
       filter[k] = v;
@@ -481,7 +481,7 @@ export function find(font, selector, ctx = {}) {
 export function summarize(font, sel, perLayer) {
   const ids = [];
   const byGlyph = {}, byMaster = {};
-  const sets = {};
+  const sets = /** @type {Record<string, any>} */ ({});
   let junctionCount = 0;
   for (const { glyph, master, ids: drawn, junctions = [], layer } of perLayer) {
     const mName = masterById(font, master)?.name ?? master;

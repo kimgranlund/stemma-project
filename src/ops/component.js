@@ -13,6 +13,7 @@ import { isSmart } from '../core/smart.js';
 import { glyphNameProblem } from '../core/unicode.js';
 import { mustGlyph } from './util.js';
 import { parseUnicodes, warnTaken } from './glyph.js';
+/** @import { Registry } from '../core/registry.js' */
 
 /**
  * The ids a value names (a treatment's target, say): every string in it, and for a junction
@@ -30,15 +31,16 @@ const perMasterNumber = {
 
 /** A placement that follows an anchor is moved by its anchors; moving it by hand needs it set to manual first. */
 function mustBeMovable(c, ctx) {
-  if (c.bind?.mode === 'live' && c.bind.anchor) ctx.fail(`${c.id} (${c.base}) follows the ${c.bind.anchor} anchor, so it moves with it; set it to manual first (setComponentBinding id=${c.id} mode=manual) or move the anchor`);
+  if (c.bind?.mode === 'live' && c.bind.anchor) return ctx.fail(`${c.id} (${c.base}) follows the ${c.bind.anchor} anchor, so it moves with it; set it to manual first (setComponentBinding id=${c.id} mode=manual) or move the anchor`);
 }
 
 function mustComponent(layer, id, ctx) {
   const c = (layer.components ?? []).find((x) => x.id === id);
-  if (!c) ctx.fail(`no component ${id} on this layer. Components: ${(layer.components ?? []).map((x) => `${x.id} (${x.base})`).join(', ') || 'none'}`);
+  if (!c) return ctx.fail(`no component ${id} on this layer. Components: ${(layer.components ?? []).map((x) => `${x.id} (${x.base})`).join(', ') || 'none'}`);
   return c;
 }
 
+/** @param {Registry} registry */
 export function register(registry) {
   registry.define({
     name: 'addComponent',
@@ -66,12 +68,12 @@ export function register(registry) {
     example: { base: 'acutecomb', x: 120, y: 0 },
     run(layer, args, ctx) {
       const font = ctx.env.font;
-      if (!font) ctx.fail('needs the font to check the base glyph; run it through an edit');
-      if (!font.glyphs[args.base]) ctx.fail(`no glyph ${args.base} to place. Create it first, or pick one of: ${Object.keys(font.glyphs).slice(0, 30).join(', ')}`);
-      if (args.base === layer.glyph || componentClosure(font, args.base).has(layer.glyph)) {
+      if (!font) return ctx.fail('needs the font to check the base glyph; run it through an edit');
+      if (!font.glyphs[args.base]) return ctx.fail(`no glyph ${args.base} to place. Create it first, or pick one of: ${Object.keys(font.glyphs).slice(0, 30).join(', ')}`);
+      if (args.base === layer.glyph || componentClosure(font, args.base).has(/** @type {string} */ (layer.glyph))) {
         ctx.fail(`${args.base} contains ${layer.glyph} (directly or through its components), so placing it here would make a loop`);
       }
-      if (!font.glyphs[args.base].layers[layer.masterId]) ctx.fail(`${args.base} has no layer in this master`);
+      if (!font.glyphs[args.base].layers[/** @type {string} */ (layer.masterId)]) return ctx.fail(`${args.base} has no layer in this master`);
       let transform;
       if (args.transform) transform = args.transform.slice(0, 6);
       else {
@@ -83,19 +85,19 @@ export function register(registry) {
       const comp = { id: newId(layer, 'c'), base: args.base, transform };
       const live = args.live ?? args.anchor !== undefined;
       if (args.anchor !== undefined) {
-        if (args.transform || (args.scale ?? 1) !== 1) ctx.fail('a component attached by anchor is only moved, not scaled; leave out scale and transform');
-        if (args.x !== undefined || args.y !== undefined) ctx.fail('a component attached by anchor takes its offset from the anchors; leave out x and y');
+        if (args.transform || (args.scale ?? 1) !== 1) return ctx.fail('a component attached by anchor is only moved, not scaled; leave out scale and transform');
+        if (args.x !== undefined || args.y !== undefined) return ctx.fail('a component attached by anchor takes its offset from the anchors; leave out x and y');
         comp.bind = { mode: live ? 'live' : 'manual', anchor: args.anchor };
       }
       if (live && args.useWidth) comp.bind = { ...(comp.bind ?? { mode: 'live' }), width: true };
       (layer.components ??= []).push(comp);
-      if (args.useWidth) layer.width = font.glyphs[args.base].layers[layer.masterId].width;
+      if (args.useWidth) layer.width = font.glyphs[args.base].layers[/** @type {string} */ (layer.masterId)].width;
       if (comp.bind?.anchor) {
         // Place it now, even when it is not live: a one-time placement by anchor.
         const probe = { ...layer, components: layer.components.map((c) => (c === comp ? { ...c, bind: { mode: 'live', anchor: comp.bind.anchor } } : c)) };
         const r = resolveLayerBindings(probe, font);
         const problem = r.problems.find((p) => p.id === comp.id);
-        if (problem) ctx.fail(`can't attach ${args.base} by its _${args.anchor} anchor: ${problem.reason}`);
+        if (problem) return ctx.fail(`can't attach ${args.base} by its _${args.anchor} anchor: ${problem.reason}`);
         comp.transform = r.layer.components.find((c) => c.id === comp.id).transform.slice();
       }
       return { created: [comp.id] };
@@ -157,7 +159,7 @@ export function register(registry) {
       if (mode === 'none') { delete c.bind; return { before, after: mode }; }
       const bind = { ...(c.bind ?? {}), mode };
       if (anchor !== undefined) bind.anchor = anchor;
-      if (mode === 'live' && !bind.anchor && !bind.width) ctx.fail(`${c.id} (${c.base}) has no anchor to follow; give anchor, such as top`);
+      if (mode === 'live' && !bind.anchor && !bind.width) return ctx.fail(`${c.id} (${c.base}) has no anchor to follow; give anchor, such as top`);
       c.bind = bind;
       return { before, after: mode };
     },
@@ -175,7 +177,7 @@ export function register(registry) {
     example: { id: 'c3' },
     run(layer, { id }, ctx) {
       mustComponent(layer, id, ctx);
-      layer.components = layer.components.filter((c) => c.id !== id);
+      layer.components = (layer.components ?? []).filter((c) => c.id !== id);
       if (!layer.components.length) delete layer.components;
     },
   });
@@ -191,7 +193,7 @@ export function register(registry) {
     example: { ids: ['c3'] },
     run(layer, { ids }, ctx) {
       const font = ctx.env.font;
-      if (!font) ctx.fail('needs the font to read the base glyphs; run it through an edit');
+      if (!font) return ctx.fail('needs the font to read the base glyphs; run it through an edit');
       const all = layer.components ?? [];
       if (ids) for (const id of ids) mustComponent(layer, id, ctx);
       const chosen = all.filter((c) => !ids || ids.includes(c.id));
@@ -237,30 +239,30 @@ export function register(registry) {
     run(font, { glyph, paths, name, unicodes = [] }, ctx) {
       const host = mustGlyph(font, glyph, ctx);
       const problem = glyphNameProblem(name);
-      if (problem) ctx.fail(problem);
-      if (font.glyphs[name]) ctx.fail(`${name} already exists; give the new glyph another name`);
-      if (new Set(paths).size !== paths.length) ctx.fail(`a path is named twice in ${JSON.stringify(paths)}`);
-      if (isSmart(host) || Object.values(host.smartLayers ?? {}).some((l) => l?.length)) ctx.fail(`${glyph} is a smart part; its smart layers would lose these paths. Convert paths of a glyph without glyph axes`);
+      if (problem) return ctx.fail(problem);
+      if (font.glyphs[name]) return ctx.fail(`${name} already exists; give the new glyph another name`);
+      if (new Set(paths).size !== paths.length) return ctx.fail(`a path is named twice in ${JSON.stringify(paths)}`);
+      if (isSmart(host) || Object.values(host.smartLayers ?? {}).some((l) => l?.length)) return ctx.fail(`${glyph} is a smart part; its smart layers would lose these paths. Convert paths of a glyph without glyph axes`);
       // A corner component's profile must keep its one path where the corners read it.
       const profileOf = Object.values(font.glyphs).find((g) => Object.values(g.layers).some((l) => (l.treatments ?? []).some((t) => t.params?.source != null && (t.params.source === host.id || t.params.source === glyph))));
-      if (profileOf) ctx.fail(`${glyph} is the profile of corner components in ${profileOf.name}; moving its paths would leave those corners without a profile`);
+      if (profileOf) return ctx.fail(`${glyph} is the profile of corner components in ${profileOf.name}; moving its paths would leave those corners without a profile`);
       // Every id inside the chosen paths: path, point and segment ids, to find what refers to them.
       const owned = new Set();
-      const hostLayers = {};
-      const newLayers = {};
+      const hostLayers = /** @type {Record<string, any>} */ ({});
+      const newLayers = /** @type {Record<string, any>} */ ({});
       for (const m of font.masters) {
         const layer = host.layers[m.id];
-        if (!layer) ctx.fail(`${glyph} has no layer in ${m.name}, so its paths can't move there; every master needs them`);
+        if (!layer) return ctx.fail(`${glyph} has no layer in ${m.name}, so its paths can't move there; every master needs them`);
         const chosen = paths.map((id) => layer.paths.find((p) => p.id === id) ?? ctx.fail(`${glyph} has no path ${id} in ${m.name}. Paths there: ${layer.paths.map((p) => p.id).join(', ') || 'none'}. Select the paths again, or run check to see how the masters differ`));
         for (const p of chosen) {
-          if (!p.closed) ctx.fail(`${p.id} is open; only closed paths become a part`);
+          if (!p.closed) return ctx.fail(`${p.id} is open; only closed paths become a part`);
           const first = host.layers[font.masters[0].id]?.paths.find((x) => x.id === p.id);
-          if (first && first.points.length !== p.points.length) ctx.fail(`${p.id} has ${p.points.length} points in ${m.name} and ${first.points.length} in ${font.masters[0].name}; make the masters compatible first (check)`);
+          if (first && first.points.length !== p.points.length) return ctx.fail(`${p.id} has ${p.points.length} points in ${m.name} and ${first.points.length} in ${font.masters[0].name}; make the masters compatible first (check)`);
           owned.add(p.id);
           for (const q of p.points) { owned.add(q.id); if (q.kind === 'node') owned.add(segIdFor(q.id)); }
         }
         const live = (layer.treatments ?? []).filter((t) => idsIn(t.target).some((x) => owned.has(x)));
-        if (live.length) ctx.fail(`${live.map((t) => t.id).join(', ')} in ${m.name} ${live.length === 1 ? 'is a live treatment' : 'are live treatments'} on these paths and can't follow them into ${name}; bake it (bakeTreatments) or take it off (detachTreatment) first`);
+        if (live.length) return ctx.fail(`${live.map((t) => t.id).join(', ')} in ${m.name} ${live.length === 1 ? 'is a live treatment' : 'are live treatments'} on these paths and can't follow them into ${name}; bake it (bakeTreatments) or take it off (detachTreatment) first`);
         const { paths: kept, components = [], ...rest } = layer;
         const part = { ...structuredClone(rest), glyph: name, paths: structuredClone(chosen), components: [], anchors: [], treatments: [] };
         // Ids stay as they are (the new glyph has only these paths), and later ids come after them.
@@ -276,7 +278,7 @@ export function register(registry) {
       // The part starts with one counter too (ahead of the ids it keeps), so its later ids match across masters.
       for (const l of Object.values(newLayers)) l.seq = seq;
       const tags = (host.anatomy?.endings ?? []).filter((e) => [e.segment, ...(e.nodes ?? [])].some((x) => owned.has(x)));
-      if (tags.length) ctx.fail(`${glyph}'s confirmed stroke endings ${tags.map((e) => e.segment).join(', ')} are on these paths and would be lost; tag the endings again without them (tagEndings) first, and tag the part after`);
+      if (tags.length) return ctx.fail(`${glyph}'s confirmed stroke endings ${tags.map((e) => e.segment).join(', ')} are on these paths and would be lost; tag the endings again without them (tagEndings) first, and tag the part after`);
       const cps = parseUnicodes(unicodes, ctx);
       warnTaken(font, name, cps, ctx);
       font.glyphs[name] = { name, unicodes: cps, layers: newLayers };

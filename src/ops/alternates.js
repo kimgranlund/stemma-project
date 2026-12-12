@@ -7,6 +7,7 @@
 
 import { checkPairs, FEATURE, MODES } from '../core/alternates.js';
 import { glyphIdOf } from '../core/ids.js';
+/** @import { Registry } from '../core/registry.js' */
 
 const nameList = (what) => ({ type: 'array', items: { type: 'string' }, minItems: 1, description: what });
 
@@ -24,6 +25,7 @@ function clearRule(font) {
   return cleared;
 }
 
+/** @param {Registry} registry */
 export function register(registry) {
   registry.define({
     name: 'setAlternates',
@@ -44,10 +46,10 @@ export function register(registry) {
     example: { defaults: ['B', 'C'], alternates: ['B.ss01', 'C.ss01'], mode: 'class' },
     run(font, { defaults, alternates, mode = 'class' }, ctx) {
       const { problems, review } = checkPairs(font, defaults, alternates);
-      if (problems.length) ctx.fail(problems.join('; '));
+      if (problems.length) return ctx.fail(problems.join('; '));
       const ids = alternates.map((n) => glyphIdOf(font, n));
       const noId = alternates.filter((n, i) => !ids[i]);
-      if (noId.length) ctx.fail(`${noId.join(', ')} ha${noId.length === 1 ? 's' : 've'} no glyph id yet; open the font in a session first`);
+      if (noId.length) return ctx.fail(`${noId.join(', ')} ha${noId.length === 1 ? 's' : 've'} no glyph id yet; open the font in a session first`);
       const before = clearRule(font);
       defaults.forEach((name, i) => {
         const g = font.glyphs[name];

@@ -38,9 +38,10 @@ const types = {
   bad: { text: 'src/a.js(1,2): error TS2339: Property \'x\' does not exist on type \'{}\'.\n' },
 };
 
-// T1, strict: the model and the operations (tsconfig.strict.json) under strict TypeScript. Errors that
-// files outside src/core/ and src/ops/ get from being imported are left to the types check. Keys are a
+// T1, strict: the folders tsconfig.strict.json includes (everything below the session) under strict
+// TypeScript. Errors that other files get from being imported are left to the types check. Keys are a
 // file and an error code, so fixing one kind of error cannot pay for adding another.
+const STRICT_FOLDERS = JSON.parse(readFileSync(join(root, 'tsconfig.strict.json'), 'utf8')).include.map((g) => g.split('/')[1]);
 const typesStrict = {
   name: 'types-strict',
   criteria: 'T1',
@@ -57,9 +58,10 @@ const typesStrict = {
       return { text };
     }
   },
-  scan: ({ text }) => [...text.matchAll(/^(src\/(?:core|ops)\/\S+?)\(\d+,\d+\): error (TS\d+): ([^\n]*)/gm)]
-    .map((m) => ({ key: `${m[1]} ${m[2]}`, message: `${m[1]}: ${m[2]} ${m[3]} (strict; tsconfig.strict.json)` })),
-  bad: { text: "src/core/a.js(1,2): error TS7006: Parameter 'a' implicitly has an 'any' type.\nsrc/ui/b.js(1,2): error TS7006: Parameter 'b' implicitly has an 'any' type.\n" },
+  scan: ({ text, folders = STRICT_FOLDERS }) => [...text.matchAll(/^(src\/([^/\s(]+)\/\S+?)\(\d+,\d+\): error (TS\d+): ([^\n]*)/gm)]
+    .filter((m) => folders.includes(m[2]))
+    .map((m) => ({ key: `${m[1]} ${m[3]}`, message: `${m[1]}: ${m[3]} ${m[4]} (strict; tsconfig.strict.json)` })),
+  bad: { text: "src/core/a.js(1,2): error TS7006: Parameter 'a' implicitly has an 'any' type.\nsrc/ui/b.js(1,2): error TS7006: Parameter 'b' implicitly has an 'any' type.\n", folders: ['core'] },
   expect: ['src/core/a.js TS7006'],
 };
 

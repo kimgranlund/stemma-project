@@ -22,7 +22,7 @@ export function parsePlist(text) {
 export function fromElement(el) {
   switch (el.name) {
     case 'dict': {
-      const out = {};
+      const out = /** @type {Record<string, any>} */ ({});
       const kids = elements(el);
       for (let k = 0; k < kids.length; k += 2) {
         if (kids[k].name !== 'key') throw new Error(`plist: expected <key> in <dict>, found <${kids[k].name}>`);

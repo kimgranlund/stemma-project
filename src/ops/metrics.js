@@ -7,8 +7,11 @@
 
 import { layerBounds, settingsOf, masterById } from '../core/model.js';
 import { ruleProblem, resolveSpacing, SPACING_SIDES } from '../core/spacing.js';
+/** @import { Registry } from '../core/registry.js' */
+/** @import { Layer } from '../core/types.js' */
 
 /** Move everything a layer draws sideways: points, components and anchors. */
+/** @param {Layer} layer @param {number} dx */
 function shiftLayer(layer, dx) {
   if (dx === 0) return;
   for (const path of layer.paths) for (const p of path.points) p.x += dx;
@@ -16,6 +19,7 @@ function shiftLayer(layer, dx) {
   for (const a of layer.anchors ?? []) a.x += dx;
 }
 
+/** @param {Registry} registry */
 export function register(registry) {
   registry.define({
     name: 'setWidth',
@@ -48,9 +52,9 @@ export function register(registry) {
     masters: 'local',
     example: { left: 60, right: 60 },
     run(layer, { left, right }, ctx) {
-      if (left === undefined && right === undefined) ctx.fail('give left, right or both');
+      if (left === undefined && right === undefined) return ctx.fail('give left, right or both');
       const box = layerBounds(layer, ctx.env?.font);
-      if (!box) ctx.fail(`${layer.glyph} draws nothing in this master, so it has no sidebearings; set its width with setWidth`);
+      if (!box) return ctx.fail(`${layer.glyph} draws nothing in this master, so it has no sidebearings; set its width with setWidth`);
       const before = { left: box.xMin, right: layer.width - box.xMax };
       let rsb = before.right;
       if (left !== undefined) {
@@ -98,32 +102,32 @@ export function register(registry) {
     example: { glyph: 'O', side: 'left', key: { glyph: 'H', factor: 0.5 } },
     run(font, { glyph, side, key, master }, ctx) {
       const g = font.glyphs[glyph];
-      if (!g) ctx.fail(`no glyph ${glyph}`);
+      if (!g) return ctx.fail(`no glyph ${glyph}`);
       let rule = null;
       if (key) {
         if ('value' in key) rule = { value: key.value };
         else {
           const src = font.glyphs[key.glyph];
-          if (!src) ctx.fail(`no glyph ${key.glyph}`);
-          if (!src.id) ctx.fail(`${key.glyph} has no glyph id yet; save or reopen the font first`);
+          if (!src) return ctx.fail(`no glyph ${key.glyph}`);
+          if (!src.id) return ctx.fail(`${key.glyph} has no glyph id yet; save or reopen the font first`);
           rule = { glyph: src.id, side: key.side ?? side, ...(key.factor !== undefined ? { factor: key.factor } : {}), ...(key.offset !== undefined ? { offset: key.offset } : {}) };
-          if (key.glyph === glyph && rule.side === side) ctx.fail('a sidebearing cannot follow itself; link the other side (side: "' + (side === 'left' ? 'right' : 'left') + '") to mirror it');
+          if (key.glyph === glyph && rule.side === side) return ctx.fail('a sidebearing cannot follow itself; link the other side (side: "' + (side === 'left' ? 'right' : 'left') + '") to mirror it');
         }
         const problem = ruleProblem(rule);
-        if (problem) ctx.fail(problem);
+        if (problem) return ctx.fail(problem);
       }
       let next;
       if (master) {
         const m = masterById(font, master);
-        if (!m) ctx.fail(`no master ${master}; masters: ${font.masters.map((x) => x.name).join(', ')}`);
+        if (!m) return ctx.fail(`no master ${master}; masters: ${font.masters.map((x) => x.name).join(', ')}`);
         const layer = g.layers[m.id];
-        if (!layer) ctx.fail(`${glyph} has no layer in ${m.name}`);
-        const keys = { ...(layer.metricsKeys ?? {}) };
+        if (!layer) return ctx.fail(`${glyph} has no layer in ${m.name}`);
+        const keys = /** @type {Record<string, any>} */ ({ ...(layer.metricsKeys ?? {}) });
         if (rule) keys[side] = rule; else delete keys[side];
         const { metricsKeys: _old, ...rest } = layer;
         next = { ...g, layers: { ...g.layers, [m.id]: Object.keys(keys).length ? { ...rest, metricsKeys: keys } : rest } };
       } else {
-        const keys = { ...(g.metricsKeys ?? {}) };
+        const keys = /** @type {Record<string, any>} */ ({ ...(g.metricsKeys ?? {}) });
         if (rule) keys[side] = rule; else delete keys[side];
         const { metricsKeys: _old, ...rest } = g;
         next = Object.keys(keys).length ? { ...rest, metricsKeys: keys } : rest;
@@ -132,7 +136,7 @@ export function register(registry) {
       // A link that closes a loop is refused here, so no refresh ever meets one made in Stemma.
       for (const m of font.masters) {
         const f = resolveSpacing(font, m.id).fields.find((x) => x.glyph === glyph && x.side === side);
-        if (f?.status === 'unresolved' && /cycle|cannot follow itself/.test(f.reason ?? '')) ctx.fail(`${glyph} ${side} would ${f.reason.replace(/^cycle: /, 'go round in a loop: ')} in ${m.name}`);
+        if (f?.status === 'unresolved' && /cycle|cannot follow itself/.test(f.reason ?? '')) return ctx.fail(`${glyph} ${side} would ${f.reason.replace(/^cycle: /, 'go round in a loop: ')} in ${m.name}`);
       }
       return { glyph, side, key: key ?? null, master: master ?? null };
     },

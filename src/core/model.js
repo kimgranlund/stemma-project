@@ -38,7 +38,7 @@ export function clone(x) {
   const proto = Object.getPrototypeOf(x);
   if (proto !== Object.prototype && proto !== null) return structuredClone(x);
   /** @type {Record<string, any>} */
-  const out = {};
+  const out = /** @type {Record<string, any>} */ ({});
   for (const k in x) out[k] = clone(x[k]);
   return out;
 }
@@ -802,7 +802,7 @@ export function roundLayer(layer, grid = 1, before = null) {
 export function roundChangedLayers(before, after, grid = 1) {
   let changed = false;
   /** @type {Record<string, Layer>} */
-  const layers = {};
+  const layers = /** @type {Record<string, any>} */ ({});
   for (const [mid, layer] of Object.entries(after.layers)) {
     const prev = before?.layers?.[mid];
     const r = prev === layer ? layer : roundLayer(layer, grid, prev ?? null);

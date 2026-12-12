@@ -7,6 +7,8 @@
 
 import { IMAGE_REF } from '../core/backgroundImage.js';
 import { masterById } from '../core/model.js';
+/** @import { Registry } from '../core/registry.js' */
+/** @import { Layer } from '../core/types.js' */
 
 const REF = { type: 'string', description: 'The image, by the SHA-256 of its bytes: sha256: and 64 hex digits, as the chat names it' };
 const PLACE = {
@@ -17,6 +19,7 @@ const PLACE = {
 };
 
 /** Where an image goes when nothing says: from the descender to the ascender, at the origin, half strength. */
+/** @param {Layer} layer @param {any} font the font, or { masters: [] } when the step has none */
 function defaultPlacement(layer, font) {
   const m = masterById(font ?? { masters: [] }, layer.masterId)?.metrics ?? {};
   const bottom = m.descender ?? -250;
@@ -24,6 +27,7 @@ function defaultPlacement(layer, font) {
   return { x: 0, y: bottom, height: top > bottom ? top - bottom : 1000, opacity: 0.5 };
 }
 
+/** @param {Registry} registry */
 export function register(registry) {
   registry.define({
     name: 'addImage',
@@ -34,7 +38,7 @@ export function register(registry) {
     masters: 'local',
     example: { image: `sha256:${'0'.repeat(64)}`, height: 700 },
     run(layer, { image, ...place }, ctx) {
-      if (!IMAGE_REF.test(image.toLowerCase())) ctx.fail(`image must be sha256: and 64 hex digits, as the chat names an image it was sent; got ${image}`);
+      if (!IMAGE_REF.test(image.toLowerCase())) return ctx.fail(`image must be sha256: and 64 hex digits, as the chat names an image it was sent; got ${image}`);
       const before = layer.backgroundImage ?? null;
       const next = { image: image.toLowerCase(), ...defaultPlacement(layer, ctx.env?.font), ...place };
       layer.backgroundImage = next;
@@ -52,8 +56,8 @@ export function register(registry) {
     example: { x: 40, y: -20, height: 760, opacity: 0.3 },
     run(layer, place, ctx) {
       const before = layer.backgroundImage;
-      if (!before) ctx.fail(`${layer.glyph} has no background image in this master; place one with addImage`);
-      if (!Object.keys(place).length) ctx.fail('give x, y, height or opacity');
+      if (!before) return ctx.fail(`${layer.glyph} has no background image in this master; place one with addImage`);
+      if (!Object.keys(place).length) return ctx.fail('give x, y, height or opacity');
       layer.backgroundImage = { ...before, ...place };
       return { placement: layer.backgroundImage, before };
     },
@@ -69,7 +73,7 @@ export function register(registry) {
     example: {},
     run(layer, _args, ctx) {
       const before = layer.backgroundImage;
-      if (!before) ctx.fail(`${layer.glyph} has no background image in this master`);
+      if (!before) return ctx.fail(`${layer.glyph} has no background image in this master`);
       delete layer.backgroundImage;
       return { removed: before.image };
     },
