@@ -174,7 +174,7 @@ export class VariationModel {
 
 function sortKey(locations, axisOrder) {
   if (!locations.some((l) => Object.keys(l).length === 0)) throw new Error('VariationModel: base master not found');
-  const axisPoints = {};
+  const axisPoints = /** @type {Record<string, any>} */ ({});
   for (const loc of locations) {
     const ks = Object.keys(loc);
     if (ks.length !== 1) continue;
@@ -216,7 +216,7 @@ function normalizeLocation(loc, axes) {
  */
 export function designModel(locations, axes) {
   const norm = locations.map((l) => strip(normalizeLocation(l, axes)));
-  const axisRanges = {};
+  const axisRanges = /** @type {Record<string, any>} */ ({});
   for (const l of norm) for (const [k, v] of Object.entries(l)) axisRanges[k] = [Math.min(v, axisRanges[k]?.[0] ?? v), Math.max(v, axisRanges[k]?.[1] ?? v)];
   let model;
   try { model = new VariationModel(norm, { axisOrder: axes.map((a) => a.tag), axisRanges }); } catch (err) {

@@ -73,7 +73,7 @@ export function forAllMasters(registry, opName) {
   const runIn = (glyph, args, masters, primary, env, strict) => {
     const next = { ...glyph, layers: { ...glyph.layers } };
     const warnings = [];
-    const infos = {};
+    const infos = /** @type {Record<string, any>} */ ({});
     const ids = masters ?? Object.keys(glyph.layers);
     // Some operations resolve their arguments once, in the master being edited
     // (insertNode turns an arc-length position into t), then run that same t everywhere.
@@ -163,7 +163,7 @@ export function runStepsOnFont(registry, font, masterId, steps, opts = {}) {
   let current = font;
   const warnings = [];
   const created = [];
-  const renamed = {};
+  const renamed = /** @type {Record<string, any>} */ ({});
   const results = [];
   let lastCreated = null;
   for (const step of steps) {

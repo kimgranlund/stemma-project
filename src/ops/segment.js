@@ -7,9 +7,11 @@ import { mustPoint, mustSegment, resolveT } from './util.js';
 import { splitSegmentAt } from '../core/pathEdit.js';
 import { fixTypesAfterLine } from './handle.js';
 import { breakPathAt } from './path.js';
+/** @import { Registry } from '../core/registry.js' */
 
 /** @import { Point } from '../core/types.js' */
 
+/** @param {Registry} registry */
 export function register(registry) {
   registry.define({
     name: 'lineToCurve',
@@ -66,7 +68,7 @@ export function register(registry) {
     example: { segment: 's7', dx: 0, dy: 10, keepAngles: true },
     run(layer, { segment, dx, dy, keepAngles = false }, ctx) {
       const { path, seg } = mustSegment(layer, segment, ctx);
-      if (seg.type !== 'cubic') ctx.fail(`${segment} is a ${seg.type}; Option-click a line to make it a curve first`);
+      if (seg.type !== 'cubic') return ctx.fail(`${segment} is a ${seg.type}; Option-click a line to make it a curve first`);
       const [p0, h0, h1, p3] = segmentCubic(path, seg);
       const d = { x: dx, y: dy };
       // A point dragged at the middle of a cubic moves 3/4 as far as both handles do.
@@ -103,7 +105,7 @@ export function register(registry) {
     run(layer, { segment, at }, ctx) {
       const { path, seg } = mustSegment(layer, segment, ctx);
       const t = resolveT(segmentCubic(path, seg), at, seg.type === 'line');
-      if (!(t > 0 && t < 1)) ctx.fail(`t=${t} is outside 0..1`);
+      if (!(t > 0 && t < 1)) return ctx.fail(`t=${t} is outside 0..1`);
       const node = splitSegmentAt(layer, path, seg, t);
       node.nodeType = 'corner';
       const created = breakPathAt(layer, mustPoint(layer, node.id, ctx), ctx);

@@ -98,7 +98,7 @@ export function correspondence(font, glyph, { reference = /** @type {string | un
     const layer = g.layers[m.id];
     const findings = [];
     const paths = layer.paths.map((p) => ({ path: p.id, closed: p.closed, start: p.points.find((q) => q.kind === 'node')?.id ?? null, direction: p.closed ? pathDirection(p) : 'open', points: p.points.length }));
-    const pairs = {};
+    const pairs = /** @type {Record<string, any>} */ ({});
     layer.paths.forEach((p, i) => p.points.forEach((q, j) => { const r = ref.paths[i]?.points[j]; if (r) pairs[q.id] = r.id; }));
     let order = null;
     if (layer.paths.length !== ref.paths.length) {

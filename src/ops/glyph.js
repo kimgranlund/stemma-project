@@ -8,6 +8,7 @@ import { makeLayer, componentUsers } from '../core/model.js';
 import { glyphNameFor, codePointForName, parseCodePoint, guessCategory, glyphNameProblem, planGlyphSet } from '../core/unicode.js';
 import { mustGlyph } from './util.js';
 import { renameInKerning, deleteFromKerning } from '../core/kerning.js';
+/** @import { Registry } from '../core/registry.js' */
 
 /** Apply a change to every master's kerning groups and pairs, replacing only the masters it changes. */
 function updateKerning(font, fn) {
@@ -27,7 +28,7 @@ const glyphName = { type: 'string', description: 'A glyph name, such as K, zero 
 export function parseUnicodes(list, ctx) {
   return list.map((v) => {
     const cp = parseCodePoint(v);
-    if (cp === null) ctx.fail(`${JSON.stringify(v)} is not a code point; use a number (75) or hex ("004B", "U+004B")`);
+    if (cp === null) return ctx.fail(`${JSON.stringify(v)} is not a code point; use a number (75) or hex ("004B", "U+004B")`);
     return cp;
   });
 }
@@ -42,11 +43,12 @@ export function warnTaken(font, name, unicodes, ctx) {
 
 /** Replace the glyphs map keeping its order, with `from` renamed to `to`. */
 function renameKey(glyphs, from, to, value) {
-  const out = {};
+  const out = /** @type {Record<string, any>} */ ({});
   for (const [k, v] of Object.entries(glyphs)) out[k === from ? to : k] = k === from ? value : v;
   return out;
 }
 
+/** @param {Registry} registry */
 export function register(registry) {
   registry.define({
     name: 'createGlyph',
@@ -73,20 +75,20 @@ export function register(registry) {
       let { name, unicodes } = args;
       if (args.char !== undefined) {
         const chars = [...args.char];
-        if (chars.length !== 1) ctx.fail(`char must be one character, got ${JSON.stringify(args.char)}`);
+        if (chars.length !== 1) return ctx.fail(`char must be one character, got ${JSON.stringify(args.char)}`);
         const cp = chars[0].codePointAt(0);
         name ??= glyphNameFor(cp);
         unicodes ??= [cp];
       }
-      if (name === undefined) ctx.fail('give char (such as "K") or a name');
+      if (name === undefined) return ctx.fail('give char (such as "K") or a name');
       const problem = glyphNameProblem(name);
-      if (problem) ctx.fail(problem);
-      if (font.glyphs[name]) ctx.fail(`${name} already exists. Draw in it, or delete it first with deleteGlyph`);
+      if (problem) return ctx.fail(problem);
+      if (font.glyphs[name]) return ctx.fail(`${name} already exists. Draw in it, or delete it first with deleteGlyph`);
       const cps = unicodes !== undefined ? parseUnicodes(unicodes, ctx) : [codePointForName(name)].filter((x) => x !== null);
       warnTaken(font, name, cps, ctx);
       const guessed = guessCategory(cps);
       const width = args.width ?? Math.round((font.unitsPerEm ?? 1000) * 0.6);
-      const layers = {};
+      const layers = /** @type {Record<string, any>} */ ({});
       for (const m of font.masters) layers[m.id] = makeLayer(name, m.id, width);
       const glyph = { name, unicodes: cps, layers };
       const category = args.category ?? guessed.category;
@@ -118,14 +120,14 @@ export function register(registry) {
     example: { chars: 'A-Z' },
     run(font, { chars, width }, ctx) {
       let plan;
-      try { plan = planGlyphSet(font, chars); } catch (err) { ctx.fail(err.message); }
-      if (plan.conflicts.length) ctx.fail(`nothing was created: ${plan.conflicts.map((c) => c.message).join('; ')}`);
+      try { plan = planGlyphSet(font, chars); } catch (err) { return ctx.fail(err.message); }
+      if (plan.conflicts.length) return ctx.fail(`nothing was created: ${plan.conflicts.map((c) => c.message).join('; ')}`);
       const w = width ?? Math.round((font.unitsPerEm ?? 1000) * 0.6);
       for (const { name, cp } of plan.missing) {
-        const layers = {};
+        const layers = /** @type {Record<string, any>} */ ({});
         for (const m of font.masters) layers[m.id] = makeLayer(name, m.id, w);
         const guessed = guessCategory([cp]);
-        font.glyphs[name] = { name, unicodes: [cp], layers, ...(guessed.category ? { category: guessed.category } : {}), ...(guessed.case ? { case: guessed.case } : {}) };
+        font.glyphs[name] = { name, unicodes: [/** @type {number} */ (cp)], layers, ...(guessed.category ? { category: guessed.category } : {}), ...(guessed.case ? { case: /** @type {any} */ (guessed.case) } : {}) };
       }
       if (plan.existing.length) ctx.warn('existing', `${plan.existing.length} already there and kept: ${plan.existing.map((e) => e.name).join(', ')}`);
       return { created: plan.missing.map((m) => m.name), existing: plan.existing.map((e) => e.name) };
@@ -143,9 +145,9 @@ export function register(registry) {
     example: { name: 'K' },
     run(font, { name }, ctx) {
       mustGlyph(font, name, ctx);
-      if (Object.keys(font.glyphs).length === 1) ctx.fail('a font keeps at least one glyph');
+      if (Object.keys(font.glyphs).length === 1) return ctx.fail('a font keeps at least one glyph');
       const users = componentUsers(font, name).filter((u) => u !== name);
-      if (users.length) ctx.fail(`${users.join(', ')} use${users.length === 1 ? 's' : ''} ${name} as a component; decompose ${users.length === 1 ? 'it' : 'them'} first (decomposeComponents), then delete ${name}`);
+      if (users.length) return ctx.fail(`${users.join(', ')} use${users.length === 1 ? 's' : ''} ${name} as a component; decompose ${users.length === 1 ? 'it' : 'them'} first (decomposeComponents), then delete ${name}`);
       delete font.glyphs[name];
       // It leaves its kerning groups, and its exact kerning pairs go with it.
       updateKerning(font, (m) => deleteFromKerning(m, name));
@@ -165,9 +167,9 @@ export function register(registry) {
     run(font, { name, to }, ctx) {
       const g = mustGlyph(font, name, ctx);
       const problem = glyphNameProblem(to);
-      if (problem) ctx.fail(problem);
+      if (problem) return ctx.fail(problem);
       if (to === name) { ctx.warn('sameName', `${name} already has that name`); return {}; }
-      if (font.glyphs[to]) ctx.fail(`${to} already exists`);
+      if (font.glyphs[to]) return ctx.fail(`${to} already exists`);
       const layers = Object.fromEntries(Object.entries(g.layers).map(([mid, l]) => [mid, { ...l, glyph: to }]));
       font.glyphs = renameKey(font.glyphs, name, to, { ...g, name: to, layers });
       // Components that place this glyph follow the new name.
@@ -209,9 +211,9 @@ export function register(registry) {
           if (font.glyphs[name]) { delete font.glyphs[name]; deleted.push(name); }
           continue;
         }
-        if (!g || typeof g !== 'object' || !g.layers) ctx.fail(`${name}: give a glyph with layers, or null`);
+        if (!g || typeof g !== 'object' || !g.layers) return ctx.fail(`${name}: give a glyph with layers, or null`);
         const now = font.glyphs[name];
-        const layers = {};
+        const layers = /** @type {Record<string, any>} */ ({});
         for (const m of font.masters) {
           let layer = g.layers[m.id];
           if (!layer) {
@@ -225,12 +227,12 @@ export function register(registry) {
         restored.push(name);
       }
       if (order) {
-        const out = {};
+        const out = /** @type {Record<string, any>} */ ({});
         for (const n of order) if (font.glyphs[n]) out[n] = font.glyphs[n];
         for (const [n, g] of Object.entries(font.glyphs)) if (!(n in out)) out[n] = g;
         font.glyphs = out;
       }
-      if (Object.keys(font.glyphs).length === 0) ctx.fail('a font keeps at least one glyph');
+      if (Object.keys(font.glyphs).length === 0) return ctx.fail('a font keeps at least one glyph');
       return { restored, deleted, exact: true };
     },
   });

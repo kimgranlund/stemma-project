@@ -7,6 +7,7 @@
 
 import { makePath, normalizeStart, masterById } from '../core/model.js';
 import { expandStroke, strokePlan } from '../core/stroke.js';
+/** @import { Registry } from '../core/registry.js' */
 
 const perMasterNumber = {
   description: 'A number, or one per master keyed by master name: { "Light": 40, "Bold": 110 }',
@@ -28,7 +29,7 @@ export function valueFor(v, layer, env, name, ctx) {
 /** Resolve [x, y, type] points whose x and y may be per master. */
 export function pointsFor(points, layer, env, ctx) {
   return points.map((pt, i) => {
-    if (!Array.isArray(pt) || pt.length < 2) ctx.fail(`points[${i}] must be [x, y] or [x, y, type]`);
+    if (!Array.isArray(pt) || pt.length < 2) return ctx.fail(`points[${i}] must be [x, y] or [x, y, type]`);
     const [x, y, t] = pt;
     return t === undefined ? [valueFor(x, layer, env, `points[${i}][0]`, ctx), valueFor(y, layer, env, `points[${i}][1]`, ctx)]
       : [valueFor(x, layer, env, `points[${i}][0]`, ctx), valueFor(y, layer, env, `points[${i}][1]`, ctx), t];
@@ -42,7 +43,7 @@ function strokeOptions(layer, args, env, ctx) {
   const nodeCount = points.filter((p) => p[2] !== 'o').length;
   let widths;
   if (args.widths !== undefined) {
-    if (args.widths.length !== nodeCount) ctx.fail(`widths has ${args.widths.length} values; the skeleton has ${nodeCount} nodes (handles do not count)`);
+    if (args.widths.length !== nodeCount) return ctx.fail(`widths has ${args.widths.length} values; the skeleton has ${nodeCount} nodes (handles do not count)`);
     widths = args.widths.map((w, i) => valueFor(w, layer, env, `widths[${i}]`, ctx));
   } else if (args.width !== undefined) {
     const w = valueFor(args.width, layer, env, 'width', ctx);
@@ -53,6 +54,7 @@ function strokeOptions(layer, args, env, ctx) {
   return { skeleton: { points, closed: !!args.closed }, widths, cap, join: args.join ?? 'miter' };
 }
 
+/** @param {Registry} registry */
 export function register(registry) {
   registry.define({
     name: 'addRectangle',
@@ -71,7 +73,7 @@ export function register(registry) {
     example: { x: 60, y: 0, width: { Light: 40, Bold: 110 }, height: 700 },
     run(layer, args, ctx) {
       let [x, y, w, h] = ['x', 'y', 'width', 'height'].map((k) => valueFor(args[k], layer, ctx.env, k, ctx));
-      if (w === 0 || h === 0) ctx.fail('a rectangle needs a width and a height');
+      if (w === 0 || h === 0) return ctx.fail('a rectangle needs a width and a height');
       if (w < 0) { x += w; w = -w; }
       if (h < 0) { y += h; h = -h; }
       const path = makePath(layer, { closed: true, points: [[x, y], [x + w, y], [x + w, y + h], [x, y + h]] });
@@ -101,7 +103,7 @@ export function register(registry) {
     run(layer, args, ctx) {
       const [cx, cy, rx0, ry0] = ['cx', 'cy', 'rx', 'ry'].map((k) => valueFor(args[k], layer, ctx.env, k, ctx));
       const rx = Math.abs(rx0), ry = Math.abs(ry0);
-      if (rx === 0 || ry === 0) ctx.fail('an ellipse needs both radii above 0');
+      if (rx === 0 || ry === 0) return ctx.fail('an ellipse needs both radii above 0');
       const k = args.squareness ?? 0.5523;
       const path = makePath(layer, { closed: true, points: [
         [cx, cy - ry, 'smooth'], [cx + k * rx, cy - ry, 'o'], [cx + rx, cy - k * ry, 'o'],

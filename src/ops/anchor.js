@@ -10,6 +10,7 @@
 
 import { newId, layerBounds } from '../core/model.js';
 import { valueFor } from './shape.js';
+/** @import { Registry } from '../core/registry.js' */
 
 const perMasterNumber = {
   description: 'A number, or one per master keyed by master name',
@@ -18,7 +19,7 @@ const perMasterNumber = {
 
 function mustAnchor(layer, id, ctx) {
   const a = (layer.anchors ?? []).find((x) => x.id === id);
-  if (!a) ctx.fail(`no anchor ${id} on this layer. Anchors: ${listAnchors(layer) || 'none'}`);
+  if (!a) return ctx.fail(`no anchor ${id} on this layer. Anchors: ${listAnchors(layer) || 'none'}`);
   return a;
 }
 
@@ -27,9 +28,9 @@ function listAnchors(layer) {
 }
 
 function mustFreeName(layer, name, ctx, except = null) {
-  if (!name) ctx.fail('an anchor needs a name, such as top or _top');
+  if (!name) return ctx.fail('an anchor needs a name, such as top or _top');
   const other = (layer.anchors ?? []).find((a) => a.name === name && a.id !== except);
-  if (other) ctx.fail(`${layer.glyph} already has an anchor named ${name} (${other.id}); move or rename that one instead`);
+  if (other) return ctx.fail(`${layer.glyph} already has an anchor named ${name} (${other.id}); move or rename that one instead`);
 }
 
 /**
@@ -51,6 +52,7 @@ function defaultAnchors(glyph, layer, master, font) {
   return [{ name: 'top', x: cx, y: top ?? Math.round(box.yMax) }, { name: 'bottom', x: cx, y: m.baseline ?? 0 }];
 }
 
+/** @param {Registry} registry */
 export function register(registry) {
   registry.define({
     name: 'addAnchor',
@@ -104,7 +106,7 @@ export function register(registry) {
     example: { id: 'a4', x: 300, y: 700 },
     run(layer, { id, x, y }, ctx) {
       const a = mustAnchor(layer, id, ctx);
-      if (x === undefined && y === undefined) ctx.fail('give x, y or both');
+      if (x === undefined && y === undefined) return ctx.fail('give x, y or both');
       const before = { x: a.x, y: a.y };
       if (x !== undefined) a.x = x;
       if (y !== undefined) a.y = y;
@@ -139,7 +141,7 @@ export function register(registry) {
     example: { id: 'a4' },
     run(layer, { id }, ctx) {
       mustAnchor(layer, id, ctx);
-      layer.anchors = layer.anchors.filter((a) => a.id !== id);
+      layer.anchors = (layer.anchors ?? []).filter((a) => a.id !== id);
       if (!layer.anchors.length) delete layer.anchors;
     },
   });
@@ -156,8 +158,8 @@ export function register(registry) {
     example: {},
     run(layer, _args, ctx) {
       const font = ctx.env.font;
-      if (!font) ctx.fail('needs the font to read the glyph and its master; run it through an edit');
-      const glyph = font.glyphs[layer.glyph] ?? { name: layer.glyph };
+      if (!font) return ctx.fail('needs the font to read the glyph and its master; run it through an edit');
+      const glyph = font.glyphs[/** @type {string} */ (layer.glyph)] ?? { name: layer.glyph };
       const master = font.masters.find((m) => m.id === layer.masterId);
       const have = new Set((layer.anchors ?? []).map((a) => a.name));
       const created = [];

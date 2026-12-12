@@ -34,7 +34,7 @@ function fnv1a(text) {
  */
 export function breakPathAt(layer, hit, ctx) {
   const { path, index: i, point } = hit;
-  if (point.kind !== 'node') ctx.fail(`${point.id} is a handle; break a path at a node`);
+  if (point.kind !== 'node') return ctx.fail(`${point.id} is a handle; break a path at a node`);
   const P = path.points;
   /** @type {Point} */
   const copy = { ...point, id: newId(layer, 'n'), nodeType: 'corner' };
@@ -107,7 +107,7 @@ export function register(registry) {
     run(layer, { a, b }, ctx) {
       const A = mustPoint(layer, a, ctx), B = mustPoint(layer, b, ctx);
       for (const h of [A, B]) {
-        if (h.path.closed || (h.index !== 0 && h.index !== h.path.points.length - 1)) ctx.fail(`${h.point.id} is not an end of an open path`);
+        if (h.path.closed || (h.index !== 0 && h.index !== h.path.points.length - 1)) return ctx.fail(`${h.point.id} is not an end of an open path`);
       }
       if (A.path === B.path) {
         const path = A.path;
@@ -135,8 +135,8 @@ export function register(registry) {
     example: { id: 'n4' },
     run(layer, { id }, ctx) {
       const { path, index, point } = mustPoint(layer, id, ctx);
-      if (!path.closed) ctx.fail(`${path.id} is open; an open path starts at its first node`);
-      if (point.kind !== 'node') ctx.fail(`${id} is a handle`);
+      if (!path.closed) return ctx.fail(`${path.id} is open; an open path starts at its first node`);
+      if (point.kind !== 'node') return ctx.fail(`${id} is a handle`);
       path.points = path.points.slice(index).concat(path.points.slice(0, index));
     },
   });
@@ -296,7 +296,7 @@ export function register(registry) {
     masters: 'all',
     example: { path: 'p2' },
     run(layer, { path: pathId }, ctx) {
-      if (!findPath(layer, pathId)) ctx.fail(`no path ${pathId}`);
+      if (!findPath(layer, pathId)) return ctx.fail(`no path ${pathId}`);
       layer.paths = layer.paths.filter((p) => p.id !== pathId);
     },
   });
@@ -352,14 +352,14 @@ export function register(registry) {
     run(layer, { id, points, closed = false }, ctx) {
       const { path, index, point } = mustPoint(layer, id, ctx);
       const P = path.points;
-      if (path.closed) ctx.fail(`${path.id} is closed; open it first with openPathAtNode, or draw a new path with addPath`);
-      if (point.kind !== 'node' || (index !== 0 && index !== P.length - 1)) ctx.fail(`${id} is not an end node of ${path.id}; its ends are ${P[0].id} and ${P[P.length - 1].id}`);
+      if (path.closed) return ctx.fail(`${path.id} is closed; open it first with openPathAtNode, or draw a new path with addPath`);
+      if (point.kind !== 'node' || (index !== 0 && index !== P.length - 1)) return ctx.fail(`${id} is not an end node of ${path.id}; its ends are ${P[0].id} and ${P[P.length - 1].id}`);
       const pts = /** @type {PointRun} */ (pointsFor(points, layer, ctx.env, ctx));
       checkPointRun(pts, closed, ctx);
       const nodes = P.filter((q) => q.kind === 'node').length + pts.filter((q) => q[2] !== 'o').length;
-      if (!closed && !pts.length) ctx.fail('no points to add');
+      if (!closed && !pts.length) return ctx.fail('no points to add');
       const curved = pts.some((q) => q[2] === 'o') || P.some((q) => q.kind === 'handle');
-      if (closed && (nodes < 2 || (nodes < 3 && !curved))) ctx.fail(`a closed path needs three nodes, or two with a curve; ${path.id} would have ${nodes}`);
+      if (closed && (nodes < 2 || (nodes < 3 && !curved))) return ctx.fail(`a closed path needs three nodes, or two with a curve; ${path.id} would have ${nodes}`);
       /** @type {Point[]} */
       const added = pts.map(([x, y, t = 'corner']) => (t === 'o'
         ? { id: newId(layer, 'h'), x, y, kind: 'handle' }
@@ -388,20 +388,20 @@ export function register(registry) {
     example: { id: 'n7', distance: 20 },
     run(layer, { id, distance }, ctx) {
       const { path, index, point } = mustPoint(layer, id, ctx);
-      if (!path.closed) ctx.fail(`${path.id} is open; splitCorner keeps a closed path closed, so it needs one`);
-      if (point.kind !== 'node') ctx.fail(`${id} is a handle; name the corner node`);
+      if (!path.closed) return ctx.fail(`${path.id} is open; splitCorner keeps a closed path closed, so it needs one`);
+      if (point.kind !== 'node') return ctx.fail(`${id} is a handle; name the corner node`);
       const { incoming, outgoing } = segmentsAtNode(path, index);
       if (incoming?.type !== 'line' || outgoing?.type !== 'line') return ctx.fail(`${id} is not a join of two straight edges; curved joins are not supported yet`);
       const P = path.points;
       const prev = P[incoming.start], next = P[outgoing.end];
       const uIn = norm(sub(point, prev)), uOut = norm(sub(next, point));
       const turn = cross(uIn, uOut);
-      if (Math.abs(turn) < 1e-3) ctx.fail(`the edges at ${id} are parallel; there is no corner to separate`);
-      if (distance >= dist(prev, point) || distance >= dist(point, next)) ctx.fail(`distance ${distance} is as long as an edge at ${id} (${Math.round(dist(prev, point))} and ${Math.round(dist(point, next))} units); give a shorter distance`);
+      if (Math.abs(turn) < 1e-3) return ctx.fail(`the edges at ${id} are parallel; there is no corner to separate`);
+      if (distance >= dist(prev, point) || distance >= dist(point, next)) return ctx.fail(`distance ${distance} is as long as an edge at ${id} (${Math.round(dist(prev, point))} and ${Math.round(dist(point, next))} units); give a shorter distance`);
       const a = add(point, scale(uIn, distance)), b = sub(point, scale(uOut, distance));
       // Inside corner: the small triangle the edges run on into is ink. Winding decides, so outers, counters and misdirected paths all read right.
       const centroid = scale(add(add(point, a), b), 1 / 3);
-      if (windingNumber(layer.paths.filter((q) => q.closed).flatMap(pathCubics), centroid) === 0) ctx.fail(`${id} is not an inside (concave) corner of the ink; splitCorner only cuts inside the ink`);
+      if (windingNumber(layer.paths.filter((q) => q.closed).flatMap(pathCubics), centroid) === 0) return ctx.fail(`${id} is not an inside (concave) corner of the ink; splitCorner only cuts inside the ink`);
       // The crossover's three new edges (corner to a, a to b, b to corner) must cross no other edge.
       const chords = [];
       for (const q of layer.paths) for (const seg of segmentsOf(q)) {
@@ -413,7 +413,7 @@ export function register(registry) {
       for (const [u, v] of [[point, a], [a, b], [b, point]]) {
         for (const [p0, p1, pid] of chords) {
           const hit = lineIntersection(u, sub(v, u), p0, sub(p1, p0));
-          if (hit && hit.s > 1e-6 && hit.s < 1 - 1e-6 && hit.u >= 0 && hit.u <= 1) ctx.fail(`the crossover at ${id} would cross ${pid}; give a shorter distance`);
+          if (hit && hit.s > 1e-6 && hit.s < 1 - 1e-6 && hit.u >= 0 && hit.u <= 1) return ctx.fail(`the crossover at ${id} would cross ${pid}; give a shorter distance`);
         }
       }
       // The fill must not change: the little triangle stays inked after the split.
@@ -424,7 +424,7 @@ export function register(registry) {
       const twin = { id: newId(layer, 'n'), x: b.x, y: b.y, kind: 'node', nodeType: 'corner' };
       P.splice(index + 1, 0, twin);
       const after = layer.paths.filter((q) => q.closed).flatMap(pathCubics);
-      if (windingNumber(before, c) === 0 || windingNumber(after, c) === 0) ctx.fail(`${id} is not an inside (concave) corner of the ink; splitCorner only cuts inside the ink`);
+      if (windingNumber(before, c) === 0 || windingNumber(after, c) === 0) return ctx.fail(`${id} is not an inside (concave) corner of the ink; splitCorner only cuts inside the ink`);
       return { created: [twin.id], crossover: [id, twin.id] };
     },
   });
@@ -440,11 +440,11 @@ export function register(registry) {
     example: { ids: ['n7', 'n31'] },
     run(layer, { ids: [aId, bId] }, ctx) {
       const A = mustPoint(layer, aId, ctx), B = mustPoint(layer, bId, ctx);
-      if (A.path !== B.path) ctx.fail(`${aId} and ${bId} are on different paths`);
+      if (A.path !== B.path) return ctx.fail(`${aId} and ${bId} are on different paths`);
       const path = A.path;
       const segs = segmentsOf(path);
       const mid = segs.find((s) => s.start === A.index && s.end === B.index);
-      if (!mid || mid.type !== 'line') ctx.fail(`${bId} must follow ${aId} on a straight line, as splitCorner leaves them`);
+      if (!mid || mid.type !== 'line') return ctx.fail(`${bId} must follow ${aId} on a straight line, as splitCorner leaves them`);
       const inSeg = segs.find((s) => s.end === A.index), outSeg = segs.find((s) => s.start === B.index);
       if (inSeg?.type !== 'line' || outSeg?.type !== 'line') return ctx.fail(`the edges into ${aId} and out of ${bId} must be straight`);
       const P = path.points;
@@ -452,7 +452,7 @@ export function register(registry) {
       const hit = lineIntersection(p, sub(A.point, p), q, sub(B.point, q));
       if (!hit) return ctx.fail(`the edges into ${aId} and out of ${bId} are parallel; they never meet`);
       // A crossover: the edges meet inside both of them. Anything else would delete a real edge.
-      if (!(hit.s > 0 && hit.s < 1 && hit.u > 0 && hit.u < 1)) ctx.fail(`${aId} and ${bId} are not a crossover (the edges do not cross before their ends); joinCorner only rejoins what splitCorner separated`);
+      if (!(hit.s > 0 && hit.s < 1 && hit.u > 0 && hit.u < 1)) return ctx.fail(`${aId} and ${bId} are not a crossover (the edges do not cross before their ends); joinCorner only rejoins what splitCorner separated`);
       A.point.x = hit.point.x; A.point.y = hit.point.y;
       path.points = P.filter((x) => x !== B.point);
       normalizeStart(path);
@@ -484,10 +484,10 @@ export function register(registry) {
       for (const [from, to] of pairs) {
         const q = own.get(from);
         if (!q) return ctx.fail(`${from} is not a point of ${pathId}`);
-        if (!/^[nh]\w+$/.test(to) || to[0] !== (q.kind === 'node' ? 'n' : 'h')) ctx.fail(`${from} is a ${q.kind}, so its new id starts with ${q.kind === 'node' ? 'n' : 'h'}, not ${to}`);
+        if (!/^[nh]\w+$/.test(to) || to[0] !== (q.kind === 'node' ? 'n' : 'h')) return ctx.fail(`${from} is a ${q.kind}, so its new id starts with ${q.kind === 'node' ? 'n' : 'h'}, not ${to}`);
       }
       const targets = pairs.map(([, to]) => to);
-      if (new Set(targets).size !== targets.length) ctx.fail('two points would get the same id; the map must be one to one');
+      if (new Set(targets).size !== targets.length) return ctx.fail('two points would get the same id; the map must be one to one');
       // A new id must be free once the renamed points have let go of theirs.
       const leaving = new Set(pairs.map(([from]) => from));
       const used = new Set(layer.paths.flatMap((p) => p.points.map((q) => q.id)).filter((id) => !leaving.has(id)));
@@ -502,7 +502,7 @@ export function register(registry) {
         const tg = t.target ?? {};
         if (tg.junction != null) {
           const m = /^nx(\d+)x(\d+)/.exec(tg.junction);
-          if (m && (nodeMap.has(`n${m[1]}`) || nodeMap.has(`n${m[2]}`))) ctx.fail(`treatment ${t.id} sits at junction ${tg.junction}, which these segments make; detach it or bake it before renaming`);
+          if (m && (nodeMap.has(`n${m[1]}`) || nodeMap.has(`n${m[2]}`))) return ctx.fail(`treatment ${t.id} sits at junction ${tg.junction}, which these segments make; detach it or bake it before renaming`);
           return t;
         }
         if (tg.node != null && nodeMap.has(tg.node)) return { ...t, target: { node: nodeMap.get(tg.node) } };
@@ -546,17 +546,17 @@ export function register(registry) {
       if (!font || !donorMaster) return ctx.fail(`no master ${from}${font ? `. Masters: ${font.masters.map((m) => m.name).join(', ')}` : ''}`);
       const toMaster = masterById(font, to);
       if (!toMaster) return ctx.fail(`no master ${to}. Masters: ${font.masters.map((m) => m.name).join(', ')}`);
-      if (toMaster.id === donorMaster.id) ctx.fail(`from and to are both ${donorMaster.name}; name the master to change in to`);
+      if (toMaster.id === donorMaster.id) return ctx.fail(`from and to are both ${donorMaster.name}; name the master to change in to`);
       // The op runs in every master so it stays structural, but only the destination's layer changes.
       if (layer.masterId !== toMaster.id) return { from: donorMaster.name, to: toMaster.name, changed: false };
       const glyph = font.glyphs[/** @type {string} */ (layer.glyph)];
       const donor = glyph?.layers[donorMaster.id];
       if (!donor) return ctx.fail(`${layer.glyph} has no layer in ${donorMaster.name}`);
       // A smart layer would keep its old drawing under a transferred master (or get the master's): refused, not guessed.
-      if (layer.smartId || Object.values(glyph.smartLayers ?? {}).some((ls) => ls?.length)) ctx.fail(`${layer.glyph} has smart layers, which a transfer would leave behind; copying them is not built yet, so remove them or copy them by hand first`);
-      if (mode === 'replace' && !donor.paths.length && !(take === 'layer' && donor.components?.length)) ctx.fail(`${donorMaster.name}'s ${layer.glyph} is empty, so a replace would only wipe this layer; use deletePath if that is meant`);
-      if (mode === 'append' && take !== 'outlines') ctx.fail(`append brings paths only; take "${take}" replaces this layer's ${take === 'layer' ? 'contents' : 'spacing'}, so use mode "replace"`);
-      if (take !== 'layer' && donor.components?.length) ctx.fail(`${donorMaster.name}'s ${layer.glyph} has components (${donor.components.map((c) => c.base).join(', ')}), which take "${take}" does not bring; use take "layer", or decompose them there first`);
+      if (layer.smartId || Object.values(glyph.smartLayers ?? {}).some((ls) => ls?.length)) return ctx.fail(`${layer.glyph} has smart layers, which a transfer would leave behind; copying them is not built yet, so remove them or copy them by hand first`);
+      if (mode === 'replace' && !donor.paths.length && !(take === 'layer' && donor.components?.length)) return ctx.fail(`${donorMaster.name}'s ${layer.glyph} is empty, so a replace would only wipe this layer; use deletePath if that is meant`);
+      if (mode === 'append' && take !== 'outlines') return ctx.fail(`append brings paths only; take "${take}" replaces this layer's ${take === 'layer' ? 'contents' : 'spacing'}, so use mode "replace"`);
+      if (take !== 'layer' && donor.components?.length) return ctx.fail(`${donorMaster.name}'s ${layer.glyph} has components (${donor.components.map((c) => c.base).join(', ')}), which take "${take}" does not bring; use take "layer", or decompose them there first`);
       /** @param {Layer} l */
       const describe = (l) => {
         const box = layerBounds(l, font);
@@ -587,7 +587,7 @@ export function register(registry) {
             }
             return true; // a junction depends on how the new paths cross: not guessed
           });
-          if (lost.length) ctx.fail(`${lost.map((t) => `treatment ${t.id} on ${Object.values(t.target)[0]}`).join(', ')} would lose ${lost.length === 1 ? 'its target' : 'their targets'} on the new paths; take "layer" brings ${donorMaster.name}'s treatments instead, or detach or bake ${lost.length === 1 ? 'it' : 'them'} first`);
+          if (lost.length) return ctx.fail(`${lost.map((t) => `treatment ${t.id} on ${Object.values(t.target)[0]}`).join(', ')} would lose ${lost.length === 1 ? 'its target' : 'their targets'} on the new paths; take "layer" brings ${donorMaster.name}'s treatments instead, or detach or bake ${lost.length === 1 ? 'it' : 'them'} first`);
         }
         // Ids that now name other points: anything holding the old ones (a selection, an open proposal)
         // must let go, as after renamePoints. The token is a pure function of the ids (rule C3).
@@ -624,12 +624,12 @@ export function register(registry) {
 function checkPointRun(pts, closed, ctx) {
   let h = 0;
   for (const [, , t] of pts) {
-    if (t === 'o') { h++; if (h > 2) ctx.fail('more than two handles in a row; a cubic segment has two'); continue; }
-    if (h === 1) ctx.fail('a lone handle; a cubic segment has two handles, a line none');
+    if (t === 'o') { h++; if (h > 2) return ctx.fail('more than two handles in a row; a cubic segment has two'); continue; }
+    if (h === 1) return ctx.fail('a lone handle; a cubic segment has two handles, a line none');
     h = 0;
   }
-  if (h === 1) ctx.fail('a lone handle at the end; a cubic segment has two handles, a line none');
-  if (h === 2 && !closed) ctx.fail('the points end on handles; end on a node, or close the path (closed: true) to curve onto the other end');
+  if (h === 1) return ctx.fail('a lone handle at the end; a cubic segment has two handles, a line none');
+  if (h === 2 && !closed) return ctx.fail('the points end on handles; end on a node, or close the path (closed: true) to curve onto the other end');
 }
 
 export { findPoint };
