@@ -16,15 +16,14 @@ const scope = new URL(self.location.href).searchParams.get('scope');
 const store = () => (storePromise ??= opfsRoot(scope).then((root) => createProjectStore(createDirectoryFS(root, { syncAccess: true }), { deferCopy: true })));
 
 let queue = Promise.resolve();
-// A failed deferred copy (see settle() in store.js) is reported on the next request, which then
-// fails with what to do: the person's font is still open on the page.
-let copyFailed = null;
 self.onmessage = (event) => {
   const { id, method, args = {} } = event.data;
   queue = queue.then(async () => {
     try {
       const s = await store();
-      if (copyFailed) { const err = copyFailed; copyFailed = null; if (method !== 'save') throw err; }
+      // An import copy that failed (settle() below) is written again first; while it still fails,
+      // every request fails with what to do, a save included, so nothing passes silently.
+      await s.retryCopy();
       if (typeof s[method] !== 'function') throw new Error(`Unknown store method ${method}`);
       if (args.handle) args.linkedFS = createDirectoryFS(args.handle);
       delete args.handle;
@@ -35,6 +34,7 @@ self.onmessage = (event) => {
       self.postMessage({ id, ok: false, error: { message: err.message, name: err.name } });
     }
     // Hold the queue until an import's files are in storage, after the font has gone to the page.
-    await store().then((s) => s.settle()).catch((err) => { copyFailed = err; });
+    // A copy that fails is kept and written again by retryCopy() before the next request.
+    await store().then((s) => s.settle()).catch(() => {});
   });
 };

@@ -38,7 +38,11 @@ export function createProjectStore(rootFS, { deferCopy = false } = {}) {
   // its files are written to storage afterwards; the worker awaits settle() before its next request,
   // so nothing reads a half-written project. stemma.json goes last: until it is written the folder is
   // not a project, and an interrupted copy leaves nothing that list() or load() would open (issue #190).
+  // A copy that fails keeps its files in memory: save writes only what the model holds, and an import
+  // carries more (features.fea, background layers, images, data), so retryCopy() writes them all again
+  // before the worker's next request, and that request fails, saying so, until it works.
   let copying = null;
+  let unwritten = null; // { id, copy } of a copy that failed
   async function writeProject(id, entries) {
     const fs = projectFS(id);
     const isManifest = (p) => basename(p) === 'stemma.json';
@@ -48,10 +52,9 @@ export function createProjectStore(rootFS, { deferCopy = false } = {}) {
       await eachFile(entries.filter(([p]) => isManifest(p)), put);
     };
     if (!deferCopy) return copy();
-    copying = copy().catch(async (err) => {
-      // Remove the part that was written; a removal that fails too leaves a folder list() skips.
-      await rootFS.removeTree(`projects/${id}`).catch(() => {});
-      throw new Error(`Writing the opened font to browser storage failed (${err.message}). The font is still open; save it to write it again.`);
+    copying = copy().catch((err) => {
+      unwritten = { id, copy };
+      throw new Error(`Writing the opened font to browser storage failed (${err.message}). The font is still open; Stemma writes it again before its next request. If that fails too, free some browser storage and open the file again.`);
     });
   }
 
@@ -131,6 +134,15 @@ export function createProjectStore(rootFS, { deferCopy = false } = {}) {
       await c;
     },
 
+    /** Write a failed import copy again, every file of it; throws, with what to do, while it still fails. */
+    async retryCopy() {
+      if (!unwritten) return;
+      try { await unwritten.copy(); } catch (err) {
+        throw new Error(`The opened font is still not in browser storage (${err.message}), so nothing can be saved or read from it there. Free some browser storage, then try again, or open the file again.`);
+      }
+      unwritten = null;
+    },
+
     /** Projects in the store: [{ id, name, root }]. */
     async list() {
       const ids = [...new Set((await rootFS.list('projects')).map((p) => p.split('/')[1]))];
@@ -138,7 +150,9 @@ export function createProjectStore(rootFS, { deferCopy = false } = {}) {
       for (const id of ids) {
         const fs = projectFS(id);
         const root = findProjectRoot(await fs.list());
-        if (root == null) continue; // no stemma.json: a copy that was cut short, not a project
+        // No stemma.json: an import copy cut short or still being written (perhaps by another tab's
+        // worker, so it is not removed here), not a project.
+        if (root == null) continue;
         let name = id;
         try { name = JSON.parse(toText(await fs.read(join(root, 'stemma.json')))).name ?? id; } catch { /* unreadable manifest */ }
         out.push({ id, name, root });
