@@ -39,6 +39,29 @@ test('save, projects and open are commands; history is written once whoever save
   await assert.rejects(run('open Nothing'), /no project "Nothing"/);
 });
 
+test('delete and storage are commands: the open project is refused, the trash keeps a deleted one until storage free', async () => {
+  const { run, rootFS } = setup();
+  await run('save');
+  await run('save --as "Spare"');
+  await run('save --as "Gone"');
+  const names = (await run('projects')).map((p) => p.name);
+  assert.equal(names.length, 3);
+  await assert.rejects(run('delete Gone'), /Gone is the open project; open another one first/);
+  await assert.rejects(run('delete Nothing'), /delete: no project "Nothing"/);
+  await assert.rejects(run('delete Spare --soon'), /unknown option --soon/);
+  await run(`open "${names.find((n) => n !== 'Spare' && n !== 'Gone')}"`);
+  const d = await run('delete Gone');
+  assert.deepEqual([d.deleted, d.permanently], ['Gone', false]);
+  assert.match(d.note, /storage free/);
+  assert.equal((await run('storage')).trash.entries, 1);
+  const p = await run('delete Spare --permanently');
+  assert.equal(p.permanently, true);
+  assert.deepEqual((await run('projects')).map((x) => x.current), [true]);
+  assert.equal((await run('storage free')).trashEmptied, 1);
+  assert.equal([...rootFS.files.keys()].filter((k) => k.startsWith('trash/')).length, 0);
+  await assert.rejects(run('storage now'), /storage free/);
+});
+
 test('export is a proposal while alwaysPropose lists it; accept writes the file', async () => {
   const { session, run, downloads } = setup();
   const p = await run('export ufo');

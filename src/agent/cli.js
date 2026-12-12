@@ -29,6 +29,7 @@
 //   tune t1 --depth 40 --clear aperture [--preview]     (change some params of placed treatments, every master checked)
 //   anatomy n --tag    (propose the inferred stroke endings as n's tags; only the designer's accept confirms them)
 //   save [--as "Family"]  projects          open Atlas [--discard]          (the browser's project store)
+//   delete Atlas [--permanently]      storage      storage free      (make room: a project to the trash or gone; empty the trash and unfinished copies)
 //   new "Brisa" [--master Regular] [--upm 1000] [--chars A-Z] [--discard]   (a new family: one master, the set empty and encoded)
 //   checkpoint "before serifs" -- why      checkpoints      restore "before serifs"
 //   export zip|ufo|glyphs|glyphspackage|otf|ttf|variable [--propose]   (a proposal while alwaysPropose lists export; accept $p3 writes the file)
@@ -362,6 +363,20 @@ export const COMMAND_TABLE = {
     const toks = tokenize(rest);
     const discard = toks.includes('--discard');
     return files(session).open({ project: toks.filter((x) => x !== '--discard').join(' ') || undefined, discard });
+  },
+  delete({ session, rest }) {
+    // delete Atlas [--permanently]: the person's step; the agent's project tool has no delete
+    const toks = tokenize(rest);
+    const bad = toks.find((t) => t.startsWith('--') && t !== '--permanently');
+    if (bad) throw new Error(`delete: unknown option ${bad}; use --permanently to free its room now instead of moving it to the trash`);
+    return files(session).remove({ project: toks.filter((x) => x !== '--permanently').join(' ') || undefined, permanently: toks.includes('--permanently') });
+  },
+  storage({ session, rest }) {
+    // storage: what takes room; storage free: empty the trash and remove unfinished copies no tab is writing
+    const arg = rest.trim();
+    if (arg === 'free') return files(session).freeStorage();
+    if (arg) throw new Error(`storage: say storage to see what takes room, or storage free to empty the trash and remove unfinished copies, not ${arg}`);
+    return files(session).storage();
   },
   checkpoint({ session, rest }) {
     const [name, why] = rest.split(/\s+--\s+|^--\s+/);

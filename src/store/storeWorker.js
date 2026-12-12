@@ -13,7 +13,9 @@ import { createProjectStore } from './store.js';
 let storePromise = null;
 // A static preview's storage scope comes in the worker URL (?scope=pr-12); see opfsRoot.
 const scope = new URL(self.location.href).searchParams.get('scope');
-const store = () => (storePromise ??= opfsRoot(scope).then((root) => createProjectStore(createDirectoryFS(root, { syncAccess: true }), { deferCopy: true })));
+// Folder locks are shared by every tab of the origin, so a preview's scope goes in their names too.
+const options = { deferCopy: true, locks: navigator.locks ?? null, lockPrefix: `stemma-store${scope ? `:${scope}` : ''}`, estimate: navigator.storage?.estimate ? () => navigator.storage.estimate() : null };
+const store = () => (storePromise ??= opfsRoot(scope).then((root) => createProjectStore(createDirectoryFS(root, { syncAccess: true }), options)));
 
 let queue = Promise.resolve();
 self.onmessage = (event) => {
@@ -21,13 +23,12 @@ self.onmessage = (event) => {
   queue = queue.then(async () => {
     try {
       const s = await store();
-      // An import copy that failed (settle() below) is written again first; while it still fails,
-      // every request fails with what to do, a save included, so nothing passes silently.
-      await s.retryCopy();
-      if (typeof s[method] !== 'function') throw new Error(`Unknown store method ${method}`);
       if (args.handle) args.linkedFS = createDirectoryFS(args.handle);
       delete args.handle;
-      const result = await s[method](args);
+      // An import copy that failed (settle() below) is written again first; while it still fails,
+      // every request fails with what to do, a save included, so nothing passes silently. Listing,
+      // deleting and freeing storage still run (RUNS_WHILE_COPY_FAILS), so the person can make room.
+      const result = await s.request(method, args);
       const transfer = result?.bytes instanceof Uint8Array ? [result.bytes.buffer] : [];
       self.postMessage({ id, ok: true, result }, transfer);
     } catch (err) {
