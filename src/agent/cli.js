@@ -12,6 +12,7 @@
 //   accept            reject            accept $p2 --glyphs n,o
 //   masters all       masters current   (gestures move every master, or only the current one)
 //   metrics o,n --master Bold      (advance width, sidebearings and bounds of any glyph)
+//   gap 3     gap off     gap kerning off      (Proof: pick the gap after run 3, from 0, and explain its kerning; draw without kerning)
 //   kerning T odieresis [--master Bold]   kerning W   kerning      (why a pair kerns as it does; a glyph's groups; every group)
 //   edit setKerningGroup glyphs=W side=right group=W -- W leaves V      edit setKerningPair first=@T second=odieresis value=-35
 //   spacing [O,W] [--master Bold]      spacing refresh [--master Bold] [-- why]   (spacing links: status; refresh stale sidebearings as one edit)
@@ -390,6 +391,25 @@ export async function runCommand(session, line) {
       return runSample(session, rest);
     case 'derive':
       return runDerive(session, rest);
+    case 'gap': {
+      // gap 3 | gap off | gap kerning on|off: pick the gap after the proof text's run 3 (from 0) and explain its kerning;
+      // "gap kerning off" draws Proof without kerning (a view switch: the data stays).
+      const words = rest.trim().toLowerCase().split(/\s+/).filter(Boolean);
+      const usage = 'gap <n> | gap off | gap kerning on|off, where n counts the proof text from 0 (a character, a space or one /name each)';
+      if (words[0] === 'kerning') {
+        if (words.length !== 2 || !['on', 'off'].includes(words[1])) throw new Error(usage);
+        return { proofKerning: session.canvas.setProofKerning(words[1] === 'on') };
+      }
+      if (words.length > 1) throw new Error(usage);
+      if (words[0] === 'off') { session.canvas.setProofGap(null); return { proofGap: null }; }
+      if (words.length) {
+        if (!/^\d+$/.test(words[0])) throw new Error(usage);
+        session.canvas.setProofGap(Number(words[0]));
+      }
+      const g = session.canvas.proofGap();
+      if (!g) return { proofGap: null, note: 'No gap picked. Click between two letters in Proof, or run "gap <n>"; "gap 99" lists the gaps.' };
+      return { proofGap: g, proofKerning: session.state.proofKerning, ...t.kerning(g.pair, { master: masterNameOf(session) }) };
+    }
     case 'scene': {
       // scene                     the scene the canvas shows
       // scene letter|line|masters|proof|grid|table [text]
@@ -488,7 +508,7 @@ async function runSample(session, rest) {
   return actions[action]();
 }
 
-/** "derive set Medium --angle 9 --style 'Medium Italic'", list, clear and preview, as files.derive takes them. */
+/** "derive set Medium --angle 9 --style 'Medium Italic'", list, clear and preview, through the session's derive tool. */
 function runDerive(session, rest) {
   const f = session.files;
   if (!f) throw new Error('derive: no project store is attached to this session.');
@@ -509,5 +529,10 @@ function runDerive(session, rest) {
   }
   const [action = 'list', ...target] = words;
   const { style, ps, swap, ...other } = opts;
-  return f.derive({ action, target: target.join(' ') || undefined, ...other, ...(style ? { styleName: style } : {}), ...(ps ? { postscriptFontName: ps } : {}), ...(swap != null ? { swaps: swap === 'none' ? [] : swap.split(',') } : {}) });
+  return session.tools.derive({ action, target: target.join(' ') || undefined, ...other, ...(style ? { styleName: style } : {}), ...(ps ? { postscriptFontName: ps } : {}), ...(swap != null ? { swaps: swap === 'none' ? [] : swap.split(',') } : {}) });
+}
+
+/** The name of the master in view, for commands that answer for one master. */
+function masterNameOf(session) {
+  return session.font.masters.find((m) => m.id === session.state.master)?.name;
 }

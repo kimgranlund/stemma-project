@@ -256,3 +256,44 @@ test('the CLI spells master and instance edits; layer steps can name a master ad
   assert.equal(x(layerOf(s, 'n', 'Regular'), 'n3'), 150);
   assert.ok(registry.get('addMaster').inverse === 'deleteMaster');
 });
+
+// ---------------------------------------------------------------- overshoot zones (#78)
+import { zoneHits, checkZones } from '../src/core/checks.js';
+import { createSampleFont } from '../src/data/sampleFont.js';
+
+const zoneLayer = (ys) => ({ paths: [{ id: 'p1', points: ys.map((y, i) => ({ id: `n${i + 1}`, kind: 'node', x: i * 10, y })).concat([{ id: 'h9', kind: 'offcurve', x: 0, y: 717 }]) }] });
+
+test('zones: cap 700 +16 takes 700 on the line, 716 inside and 717 outside; baseline -16 takes -16 inside and -17 outside', () => {
+  const master = { metrics: { capHeight: 700 }, zones: { capHeight: 16, baseline: -16 } };
+  const hits = zoneHits(zoneLayer([700, 716, 717, -16, -17, 0, 350, 690]), master);
+  const by = Object.fromEntries(hits.map((h) => [h.y, [h.metric, h.place, h.off]]));
+  assert.deepEqual(by[700], ['capHeight', 'on', 0]);
+  assert.deepEqual(by[716], ['capHeight', 'inside', 0]);
+  assert.deepEqual(by[717], ['capHeight', 'outside', 1]);
+  assert.deepEqual(by[0], ['baseline', 'on', 0], 'a master with no baseline metric has its baseline at 0');
+  assert.deepEqual(by[-16], ['baseline', 'inside', 0]);
+  assert.deepEqual(by[-17], ['baseline', 'outside', 1]);
+  assert.deepEqual(by[690], ['capHeight', 'outside', 10], 'below the line, on the side away from the zone, is outside');
+  assert.equal(by[350], undefined, 'a node far from every zone is not listed');
+  assert.ok(!hits.some((h) => h.id === 'h9'), 'handles are not listed');
+  assert.deepEqual(checkZones(zoneLayer([717]), master).map((w) => [w.code, w.ids[0]]), [['outsideZone', 'n1']]);
+  assert.deepEqual(zoneHits(zoneLayer([700]), { metrics: { capHeight: 700 } }), [], 'no zones, nothing listed');
+});
+
+test('zones: between two close zones a node belongs to the one it is in, and check reports only overshoots past an edge', () => {
+  const master = { metrics: { capHeight: 700, ascender: 720 }, zones: { capHeight: 16, ascender: 12, baseline: -12 } };
+  const by = Object.fromEntries(zoneHits(zoneLayer([712, 716, 733, 8, 716.004]), master).map((h) => [h.y, [h.metric, h.place]]));
+  assert.deepEqual(by[712], ['capHeight', 'inside']);
+  assert.deepEqual(by[716], ['capHeight', 'inside']);
+  assert.deepEqual(by[716.004], ['capHeight', 'inside'], 'within the shared tolerance is inside, never "0 units outside"');
+  assert.deepEqual(by[733], ['ascender', 'outside']);
+  assert.deepEqual(by[8], ['baseline', 'outside'], 'the pane lists a node on the other side of the line');
+  assert.deepEqual(checkZones(zoneLayer([8, 733]), master).map((w) => w.ids[0]), ['n2'], 'check leaves the other side of the line to the pane');
+});
+
+test('zones: check on named glyphs or the whole font reports overshoots too', async () => {
+  const s = createSession({ font: createSampleFont() });
+  await runCommand(s, 'edit setMaster master=Light zones.xHeight=4 -- zone');
+  const r = await s.tools.check('n');
+  assert.deepEqual(r.warnings.filter((w) => w.code === 'outsideZone').map((w) => [w.glyph, w.master]), [['n', 'Light']]);
+});

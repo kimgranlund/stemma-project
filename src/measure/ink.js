@@ -63,3 +63,22 @@ export function inkRuns(layer, line, font) {
 
 /** Widths of the runs. */
 export const runWidths = (runs) => runs.map(([a, b]) => b - a);
+
+/**
+ * A slice across the ink for the Measure tool: the runs of ink and the gaps
+ * between them along one horizontal ({ y }) or vertical ({ x }) line. Widths
+ * are along the line, in font units: an oblique stroke reads wider than its
+ * thickness, so callers label this a slice, never a thickness.
+ * @param {any} layer
+ * @param {{ x: number } | { y: number }} line
+ * @param {any} [font]
+ * @returns {{ axis: 'x' | 'y', at: number, runs: { from: number, to: number, width: number }[], gaps: { from: number, to: number, width: number }[] }}
+ */
+export function inkSlice(layer, line, font) {
+  const axis = 'y' in line ? 'y' : 'x';
+  const at = axis === 'y' ? /** @type {{ y: number }} */ (line).y : /** @type {{ x: number }} */ (line).x;
+  const span = ([a, b]) => ({ from: a, to: b, width: b - a });
+  const runs = inkRuns(layer, line, font).map(span);
+  const gaps = runs.slice(1).map((r, i) => span([runs[i].to, r.from]));
+  return { axis, at, runs, gaps };
+}

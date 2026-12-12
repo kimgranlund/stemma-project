@@ -10,6 +10,10 @@ import { createWorkerPool } from './workers/pool.js';
 import { createView } from './canvas/view.js';
 import { createStage, renderFrame, movedIds } from './canvas/render.js';
 import { createSelectTool } from './canvas/selectTool.js';
+import { createPenTool } from './canvas/penTool.js';
+import { createMeasureTool } from './canvas/measureTool.js';
+import { mountTensionControl } from './canvas/tensionControl.js';
+import { mountBoundsControl, boundsOverlay } from './canvas/boundsControl.js';
 import { bboxOf } from './core/geometry.js';
 import { findPoint, masterById } from './core/model.js';
 import { isSmart, layerLocation } from './core/smart.js';
@@ -59,15 +63,49 @@ let scenes = null; // the scene buttons and the Proof, Grid and Table scenes (sr
 let lineIndex = -1; // which occurrence of the glyph in the text line is being edited ("nonvon" has three n)
 let keepView = false; // set while a click in the Line scene switches glyph: the view stays put
 
+function onStatus({ pointer: p, warnings, error }) {
+  if (p) pointer = p;
+  if (warnings?.length) statusMsg = warnings.map((w) => w.message).join(' · ');
+  if (error) statusMsg = error;
+  updateStatus();
+}
+
+// The tool palette: Select (V), Pen (P) and Measure (L). The tool in hand is canvas
+// state, not font state; every tool edits through the same operations.
+const TOOLS = [{ id: 'select', key: 'v', label: 'Select' }, { id: 'pen', key: 'p', label: 'Pen' }, { id: 'measure', key: 'l', label: 'Measure' }];
+let activeTool = 'select';
 const tool = createSelectTool({
-  session, view, input: stage.input, requestRender,
+  session, view, input: stage.input, requestRender, onStatus,
   onEmptyClick: (p) => switchInScene(p),
-  onStatus({ pointer: p, warnings, error }) {
-    if (p) pointer = p;
-    if (warnings?.length) statusMsg = warnings.map((w) => w.message).join(' · ');
-    if (error) statusMsg = error;
-    updateStatus();
-  },
+  isActive: () => activeTool === 'select',
+});
+const pen = createPenTool({ session, view, input: stage.input, requestRender, onStatus, isActive: () => activeTool === 'pen' && !tool.panning });
+const measure = createMeasureTool({ session, view, input: stage.input, requestRender, onStatus, isActive: () => activeTool === 'measure' && !tool.panning });
+const tension = mountTensionControl({ session, root: $('tension-control'), onStatus });
+const bounds = mountBoundsControl({ session, root: $('bounds-control'), onStatus });
+
+function setTool(id) {
+  if (id === activeTool) return;
+  if (activeTool === 'pen') pen.cancel();
+  if (activeTool === 'measure') measure.reset();
+  // Treatment editing mode belongs to the Select tool's clicks.
+  if (id !== 'select' && session.state.cutMode) session.canvas.setCutMode(false);
+  activeTool = id;
+  $('canvas-wrap').dataset.tool = id;
+  for (const b of $('tool-palette').querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.tool === id));
+  statusMsg = id === 'pen' ? pen.hint() : id === 'measure' ? 'Measure: move over the glyph for a horizontal slice, Option for vertical; click pins it' : '';
+  updateStatus();
+  requestRender();
+}
+
+$('tool-palette').innerHTML = TOOLS.map((t) => `<button type="button" data-tool="${t.id}" aria-pressed="${t.id === activeTool}" title="${t.label} (${t.key.toUpperCase()})">${t.label}</button>`).join('');
+for (const b of $('tool-palette').querySelectorAll('button')) b.onclick = () => setTool(b.dataset.tool);
+window.addEventListener('keydown', (e) => {
+  const el = /** @type {HTMLElement | null} */ (e.target instanceof HTMLElement ? e.target : null);
+  if (e.metaKey || e.ctrlKey || e.altKey || (el && (/INPUT|TEXTAREA|SELECT/.test(el.tagName) || el.isContentEditable))) return;
+  if (!sceneById(session.state.scene).canvas || pen.drawing) return;
+  const t = TOOLS.find((x) => x.key === e.key.toLowerCase());
+  if (t) { e.preventDefault(); setTool(t.id); }
 });
 
 // ---------------------------------------------------------------- render loop
@@ -201,6 +239,7 @@ function drawFrame() {
     contextKey: `${s.scene}|${s.glyph}|${s.master}|${lineIndex}|${session.font.rev}|${session.glyphsInView().join(',')}|${s.scene === 'masters' ? [...s.selection].join(',') : ''}`,
     drag: tool.ui.triangle ? { triangle: tool.ui.triangle } : null,
     marquee: tool.ui.marquee,
+    overlay: activeTool === 'pen' ? pen.overlay() : activeTool === 'measure' ? measure.overlay() : boundsOverlay(layer, s.selection),
     cuts: s.cutMode ? { targets: treatmentTargets(layer), pick: s.cutPick } : null,
   });
   placePin();
@@ -371,6 +410,7 @@ function renderLog() {
     if (e.tool === 'edit') return `agent ${e.direct ? 'edit' : e.proposal}: ${JSON.stringify(e.steps)}`;
     if (e.tool === 'find') return `find ${e.handle} (${e.count}): ${e.selector}`;
     if (e.tool === 'writeSkill') return `skill ${e.action} ${e.name} proposed as ${e.proposal}`;
+    if (e.tool === 'derive') return e.line;
     if (e.tool === 'export') return `export ${e.format}${e.proposal ? ` proposed as ${e.proposal}` : ` written to ${e.fileName}`}`;
     return `${e.tool} ${e.proposal ?? ''} ${e.rejected ? 'rejected' : e.accepted ? 'accepted ' + e.accepted.join(',') : ''}`;
   });
@@ -423,7 +463,8 @@ function setupCli() {
 let problems = null; // mounted below; the saved tab can be Problems, so onTab may run before it exists
 layout = mountLayout({
   panels: PANELS,
-  panelContext: { session, ui },
+  // A panel that navigates (Components' Back) puts the viewport back as the designer left it.
+  panelContext: { session, ui, viewport: { get: () => ({ zoom: view.zoom, tx: view.tx, ty: view.ty }), set: (v) => { view.set(v); requestRender(); }, fit: () => fit() } },
   onPane(name) { if (name === 'glyphs') { glyphListKey = ''; renderGlyphList(); } },
   onTab(name) { if (name === 'changes') renderChanges(); problems?.onTab(name); },
   onResize: requestRender,
@@ -459,11 +500,13 @@ ui.effect(() => ui.glyph(), () => {
   if (keepView) keepView = false; else requestAnimationFrame(fit);
 });
 ui.effect(() => [ui.glyph(), ui.scene(), ui.split(), ui.focus()], () => questions?.drawPin());
-ui.effect(() => [ui.scene(), ui.split(), ui.focus(), ui.proofText(), ui.proofFeatures()], () => scenes?.update());
+ui.effect(() => [ui.scene(), ui.split(), ui.focus(), ui.proofText(), ui.proofGap(), ui.proofKerning(), ui.proofFeatures()], () => scenes?.update());
 ui.effect(() => [ui.font(), ui.glyph(), ui.master(), ui.line(), ui.selection(), ui.highlight()], () => scenes?.render());
 ui.effect(() => ui.allMasters(), (on) => { $('all-masters').checked = on; });
 // The Info pane follows a drag only when one point is selected (its coordinates move).
 ui.effect(() => [ui.font(), ui.glyph(), ui.master(), ui.selection(), ui.allMasters(), ui.selection().length === 1 ? ui.preview() : null], () => renderInfo());
+// The tension slider follows the selection (and a pinned Measure slice re-reads after an edit).
+ui.effect(() => [ui.font(), ui.glyph(), ui.master(), ui.selection(), ui.scene(), ui.preview()], () => { tension.update(); bounds.update(); if (activeTool === 'measure') { const t = measure.status(); if (t) { statusMsg = t; updateStatus(); } } });
 ui.effect(() => [ui.log(), ui.font()], () => renderLog());
 // The canvas redraws on any change; the keyed pool writes only what moved.
 ui.effect(() => Object.keys(ui).filter((k) => !['sync', 'dispose', 'effect'].includes(k)).map((k) => ui[k]()), () => requestRender());

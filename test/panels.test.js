@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { PANELS } from '../src/ui/panels/index.js';
 import { layersHtml } from '../src/ui/panels/layers.js';
+import { mastersModel, locationText, outOfStepText, freeMasterName, shortError } from '../src/ui/panels/masters.js';
 import { readLayout, RAIL_ITEMS } from '../src/ui/layout.js';
 import { createSampleFont } from '../src/data/sampleFont.js';
 
@@ -73,6 +74,141 @@ test('the Alternates pane checks a draft as typed: pairs, review flags, refusals
   assert.equal(feaCaltPath(font, [{ ufo: 'Other.ufo', path: 'x', definesCalt: true }]), dir === 'Other.ufo' ? 'x' : null, 'another master\'s file is not the one export reads');
   assert.equal(feaCaltPath(font, [{ ufo: dir, path: 'x', definesCalt: false }]), null);
 });
+
+test('the Masters panel lists masters, axes and instances, and the glyphs out of step', async () => {
+  const font = createSampleFont();
+  const m = mastersModel(font);
+  assert.deepEqual(m.masters.map((x) => x.id), font.masters.map((x) => x.id));
+  assert.equal(m.masters.filter((x) => x.isDefault).length, 1);
+  assert.equal(m.axes.length, new Set(font.masters.flatMap((x) => Object.keys(x.location ?? {}))).size);
+  assert.deepEqual(m.problems, []);
+  for (const x of m.masters) assert.equal(outOfStepText(x), null, `${x.name} starts in step`);
+  assert.match(locationText(m.masters[0].location), /^\w+ -?\d/);
+  assert.equal(freeMasterName(font, 'Bold'), 'Bold 2');
+  assert.equal(freeMasterName(font, 'Heavy'), 'Heavy');
+
+  // A one-master repair that drops a node leaves n out of step in that master only.
+  const other = m.masters.find((x) => !x.isDefault).id;
+  const glyph = font.glyphs.n;
+  const layer = glyph.layers[other];
+  const path = layer.paths[0];
+  const cut = { ...glyph, layers: { ...glyph.layers, [other]: { ...layer, paths: [{ ...path, points: path.points.slice(1) }, ...layer.paths.slice(1)] } } };
+  const after = mastersModel({ ...font, glyphs: { ...font.glyphs, n: cut } });
+  assert.deepEqual(after.masters.find((x) => x.id === other).incompatible, ['n']);
+  assert.match(outOfStepText(after.masters.find((x) => x.id === other)), /1 glyph out of step/);
+  for (const x of after.masters.filter((y) => y.id !== other)) assert.deepEqual(x.incompatible, []);
+
+  // A glyph with no layer in a master is listed as missing there, not as out of step.
+  const { [other]: _gone, ...rest } = glyph.layers;
+  const gap = mastersModel({ ...font, glyphs: { ...font.glyphs, n: { ...glyph, layers: rest } } }).masters.find((x) => x.id === other);
+  assert.deepEqual([gap.incompatible, gap.missing], [[], ['n']]);
+  assert.match(outOfStepText(gap), /1 with no layer/);
+  assert.equal(shortError('deleteMaster: no master X\nExample: {}'), 'deleteMaster: no master X');
+});
+
+test('the Masters panel shows instances in user coordinates, and a linked one by its master', async () => {
+  const { createSession } = await import('../src/agent/session.js');
+  const session = createSession({ font: createSampleFont() });
+  const def = mastersModel(session.state.font).masters.find((x) => x.isDefault);
+  const tag = def.location[0].tag;
+  session.tools.edit([{ op: 'addInstance', args: { styleName: 'Mid', location: { [tag]: def.location[0].user } } }, { op: 'addInstance', args: { styleName: 'Same', linkedMaster: def.id } }], { why: 'test' });
+  const m = mastersModel(session.state.font);
+  assert.deepEqual(m.instances.map((i) => i.styleName), ['Mid', 'Same']);
+  assert.equal(m.instances[0].location[0].user, def.location[0].user);
+  assert.equal(m.instances[1].linkedMaster.id, def.id);
+
+  // With a map, a master's design location shows its user value beside it, and the instance stays in user space.
+  const axis = m.axes[0];
+  const map = [[axis.minimum, axis.minimum], [axis.maximum, axis.maximum * 2]]; // the default (the minimum) stays put
+  const r = session.tools.edit([{ op: 'setAxis', args: { axis: axis.id, map } }], { why: 'map' });
+  assert.ok(r.applied, JSON.stringify(r));
+  const mapped = mastersModel(session.state.font);
+  const other = mapped.masters.find((x) => !x.isDefault);
+  assert.equal(other.location[0].mapped, true);
+  const d = other.location[0].design;
+  assert.ok(Math.abs(other.location[0].user - (axis.minimum + (d - axis.minimum) * (axis.maximum - axis.minimum) / (2 * axis.maximum - axis.minimum))) < 1e-9);
+  assert.match(locationText(other.location), /\(user \d+(\.\d+)?\)/);
+  assert.deepEqual(mapped.axes[0].map, map);
+  assert.equal(mapped.instances[0].location[0].user, def.location[0].user, 'a user-space instance keeps its user value');
+  assert.match(locationText(mapped.instances[0].location, 'user'), new RegExp(`^${tag} ${def.location[0].user}$`));
+});
+
+// ---------------------------------------------------------------- Components (#62)
+import { usesModel, placementsModel, transformWords, resolveTrail, goToGlyph, goBack, TRAIL_LIMIT } from '../src/ui/panels/componentsModel.js';
+import { createSession } from '../src/agent/session.js';
+import { runCommand } from '../src/agent/cli.js';
+
+async function usesSession() {
+  const s = createSession({ font: createSampleFont() });
+  const edit = (steps) => runCommand(s, `edit ${JSON.stringify(steps)} -- build`);
+  await edit([{ op: 'createGlyph', args: { name: 'linked' } }, { op: 'addComponent', args: { base: 'o' } }]);
+  await edit([{ op: 'createGlyph', args: { name: 'nested' } }, { op: 'addComponent', args: { base: 'linked', x: 20 } }]);
+  await edit([{ op: 'createGlyph', args: { name: 'twice' } }, { op: 'addComponent', args: { base: 'o' } }, { op: 'addComponent', args: { base: 'o', x: 650 } }]);
+  return s;
+}
+
+test('Components: "Used in" lists each route once, nested ones with the glyph they pass through', async () => {
+  const s = await usesSession();
+  const m = usesModel(s.font, 'o', 'm-light');
+  assert.equal(m.complete, true);
+  assert.match(m.verdict, /changes 3 glyphs, 4 placements \(1 through another component\)/);
+  assert.deepEqual(m.rows.map((r) => [r.host, r.via, r.where]), [
+    ['linked', '', 'at 0, 0'], ['nested', 'linked', 'at 20, 0'], ['twice', '', 'at 0, 0'], ['twice', '', 'at 650, 0'],
+  ]);
+  assert.match(usesModel(s.font, 'n', 'm-light').verdict, /n is not placed as a component in Light/);
+  assert.deepEqual(placementsModel(s.font, 'twice', 'm-light').map((p) => [p.base, p.where, p.exists]), [['o', 'at 0, 0', true], ['o', 'at 650, 0', true]]);
+});
+
+test('Components: a transform reads in words, and a mirrored placement says so', () => {
+  assert.equal(transformWords([1, 0, 0, -1, 0, 700]), 'at 0, 700, mirrored top to bottom');
+  assert.equal(transformWords([-1, 0, 0, 1, 500, 0]), 'at 500, 0, mirrored left to right');
+  assert.equal(transformWords([0.5, 0, 0, 0.5, 1.25, 0]), 'at 1.25, 0, scaled 0.5 × 0.5');
+});
+
+test('Components: going to a host and back restores glyph, master, selection and viewport, and never touches the font', async () => {
+  const s = await usesSession();
+  s.canvas.setGlyph('o');
+  s.canvas.setMaster('m-bold');
+  const ids = s.font.glyphs.o.layers['m-bold'].paths[0].points.slice(0, 2).map((p) => p.id);
+  s.canvas.setSelection(ids);
+  const rev = s.font.rev, undo = s.state.undoStack.length;
+  let vp = { zoom: 2, tx: 10, ty: 20 }, fits = 0;
+  const viewport = { get: () => vp, set: (v) => { vp = v; }, fit: () => { fits++; vp = { zoom: 1, tx: 0, ty: 0 }; } };
+  let trail = goToGlyph(s, [], 'nested', viewport);
+  assert.equal(s.state.glyph, 'nested');
+  assert.equal(fits, 1, 'the host is fitted in view');
+  assert.equal(trail.length, 1);
+  trail = goBack(s, trail, viewport);
+  assert.deepEqual([s.state.glyph, s.state.master, [...s.state.selection].sort()], ['o', 'm-bold', [...ids].sort()]);
+  assert.deepEqual(vp, { zoom: 2, tx: 10, ty: 20 });
+  assert.deepEqual(trail, []);
+  assert.equal(s.font.rev, rev, 'going and coming back made no revision');
+  assert.equal(s.state.undoStack.length, undo, 'and no undo step');
+});
+
+test('Components: the way back survives a rename, drops deleted points and dead stops, and is capped', async () => {
+  const s = await usesSession();
+  s.canvas.setGlyph('o');
+  const ids = s.font.glyphs.o.layers['m-light'].paths[0].points.slice(0, 2).map((p) => p.id);
+  s.canvas.setSelection([...ids, 'n999']);
+  const trail = goToGlyph(s, [], 'twice');
+  await runCommand(s, `edit ${JSON.stringify([{ op: 'renameGlyph', args: { name: 'o', to: 'o.round' } }])} -- rename`);
+  const { stop } = resolveTrail(s.font, trail);
+  assert.equal(stop.glyph, 'o.round', 'the stop holds the glyph id, so a rename keeps the way back');
+  assert.deepEqual(stop.selection.sort(), [...ids].sort(), 'a point that is gone is not selected again');
+  assert.equal(resolveTrail(s.font, [{ ...trail[0], glyphId: 'gone' }]).stop, null, 'a stop whose glyph is gone is dropped');
+  let long = [];
+  for (let i = 0; i < TRAIL_LIMIT + 5; i++) long = goToGlyph(s, long, i % 2 ? 'twice' : 'nested');
+  assert.equal(long.length, TRAIL_LIMIT);
+});
+
+test('Components: the list follows an edit and its undo', async () => {
+  const s = await usesSession();
+  await runCommand(s, `edit ${JSON.stringify([{ op: 'createGlyph', args: { name: 'thrice' } }, { op: 'addComponent', args: { base: 'o', x: 5 } }])} -- more`);
+  assert.equal(usesModel(s.font, 'o', 'm-light').rows.length, 5);
+  await runCommand(s, 'undo');
+  assert.equal(usesModel(s.font, 'o', 'm-light').rows.length, 4);
+});
 // ---------------------------------------------------------------- Samples and Italic (issues #86, #85)
 
 test('the Samples panel lists samples, marks the one showing and offers to save the proof text', async () => {
@@ -129,11 +265,11 @@ test('the Italic panel turns a recipe off and on again, and escapes what the per
   const { setup } = await import('./support/files.js');
   const { session } = setup();
   const f = session.files;
-  f.derive(recipeInput('m-light', { angle: '9', styleName: 'Lean "<i>"' }));
+  f.derive(recipeInput('m-light', { angle: '9', styleName: 'Lean <i> & co' }));
   let html = italicHtml(f.derive({ action: 'list' }));
   assert.match(html, /Off: the recipe is kept/, 'an unchecked Build it box keeps the recipe and builds nothing');
   assert.match(html, /<input name="enabled" type="checkbox" >/);
-  assert.match(html, /value="Lean &quot;&lt;i&gt;&quot;"/);
+  assert.match(html, /value="Lean &lt;i&gt; &amp; co"/);
   assert.doesNotMatch(html, /<i>/);
   f.derive(recipeInput('m-light', { angle: '9', styleName: 'Light Italic', enabled: 'on' }));
   html = italicHtml(f.derive({ action: 'list' }));
@@ -179,3 +315,18 @@ test('the Recipes panel classifies each line and draws a ready one on its anchor
   assert.match(twice, /Build 0 ready/);
 });
 
+// ---------------------------------------------------------------- Zones (#78)
+import { zonesModel } from '../src/ui/panels/zonesModel.js';
+
+test('Zones: each master lists its misses first, the master in view on top, and a master without zones says so', () => {
+  const font = createSampleFont();
+  font.masters = font.masters.map((m) => (m.id === 'm-light' ? { ...m, zones: { xHeight: 4, baseline: -12 } } : m));
+  const [first, second] = zonesModel(font, 'n', 'm-bold');
+  assert.equal(first.master, 'm-bold');
+  assert.equal(first.zones, '');
+  assert.deepEqual(first.rows, []);
+  assert.equal(second.zones, 'xHeight +4, baseline -12');
+  assert.deepEqual(second.rows[0], { id: 'n16', y: 505, metric: 'xHeight', place: 'outside', words: 'outside the zone at xHeight, 1 off' });
+  assert.equal(second.counts.outside, 1);
+  assert.ok(second.counts.on >= 4, 'the nodes on the baseline and the x-height line');
+});

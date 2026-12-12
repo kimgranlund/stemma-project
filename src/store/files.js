@@ -351,7 +351,7 @@ export function createFileService({ store, session, download = () => {}, now = (
    * target is a master or instance, by style name or id.
    * @param {{ action?: string, target?: string, angle?: number | string, glyph?: string, [field: string]: any }} [input]
    */
-  function derive({ action = 'list', target: ref, angle, glyph = 'H', ...rest } = {}) {
+  function derive({ action = 'list', target: ref, angle, glyph = session.state.glyph, ...rest } = {}) {
     const font = session.font;
     const { targets } = exportTargets(font);
     const find = () => {
