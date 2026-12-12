@@ -54,7 +54,7 @@ src/
   core/        model (plain data), geometry, registry, schema checks, compose, checks, SVG path data
   ops/         60 L0 operations in twelve namespaces: node, handle, segment, path, treatment, glyph, metrics, shape, component, smart, anatomy, anchor
   pathops/     path booleans and curve fitting behind one interface (pure JS backend), and the ink outline
-  treatments/  L2 treatments (inkTrap), live outlines and baking
+  treatments/  L2 treatments (inkTrap), their ops, live outlines and baking
   vocab/       15 SKOS-style JSON schemes + the term resolver, taxonomy and glossary
   measure/     L1 measures (turnAngle, cornerAngle, side, continuity, tension ...) as pure functions, and ink runs along a line
   draw/        letter skeletons, font measurement and the skeleton compiler behind draw
@@ -62,9 +62,12 @@ src/
   workers/     snapshot (typed arrays, transferable), pool, worker entry, font-wide jobs
   diag/        problems: the buffer, redaction, the stemma.report/1 report and its schema, page hooks
   skills/      chat skills: the built-in Markdown files, their generated registry, the parser and checker
-  agent/       session (the 17 tools, direct edits, proposals, history), the CLI, the model's tool list and the chat loop
+  tools/       the tool surface every caller shares: the model's tool list and the CLI command table
+  agent/       session (the 17 tools, direct edits, proposals, history), the CLI and the chat loop
   canvas/      view, render layers, hit testing, Select tool
-  store/       save and load: UFO 3 + designspace, the .stemma project folder, zip, OPFS store worker
+  formats/     file syntaxes with no model: XML, plist, designspace axis mapping, UFO file names
+  store/       save and load: UFO 3 + designspace, the .stemma project folder, zip, .glyphs, OPFS store worker
+  ui/          page chrome: layout, the File menu, decision cards, problems, ⌘K
   export/      font binaries: OTF (CFF) and TTF per master and instance, a variable TTF, the OpenType tables, cu2qu, the variation model
   vendor/      opentype.js 2.0.1 (MIT), which builds the CFF table
   data/        a two-master test font (n, o, v in Light and Bold)
@@ -181,7 +184,7 @@ Atlas.stemma/
 The **Chat** tab in the right pane talks to Claude. A line that starts with `>` runs as a command instead, so the chat box is also the command line; a line that starts with `/` runs a command when it names one (`/undo`) and otherwise calls a skill (`/ink-traps on the n`, see [Skills](#skills)).
 
 - **The page runs the tools; the gateway holds the key.** `npm start` also serves a model gateway at `/api/messages`. The page sends the conversation and the model and effort picked in the chat composer; the gateway accepts only picks on the allow-list in `gateway/config.json` (Opus 5.5, Sonnet 5.5 or Haiku 5.5; low, medium or high), and the default stays Opus 5.5 at medium. The pick is kept in this browser and named in the chat header. The gateway (`gateway/`) adds the system prompt (`gateway/system.md`), the tool list and the request settings (`gateway/config.json`), and streams the answer back. Each tool call runs in the page against the same session the canvas uses, so a chat edit is the same registry operation as a drag, with the same undo.
-- **Tools, from the registry.** The model sees `context`, `metrics`, `find`, `inspect`, `measure`, `anatomy`, `edit`, `draw`, `apply`, `check`, `commit`, `history`, `describe`, `project`, `skill`, `writeSkill` and `ask` (`src/agent/modelTools.js`). `edit`'s operation list is the registry's, so a new operation reaches the model with no extra code. A bad call comes back as a teaching error the model can fix.
+- **Tools, from the registry.** The model sees `context`, `metrics`, `find`, `inspect`, `measure`, `anatomy`, `edit`, `draw`, `apply`, `check`, `commit`, `history`, `describe`, `project`, `skill`, `writeSkill` and `ask` (`src/tools/modelTools.js`). `edit`'s operation list is the registry's, so a new operation reaches the model with no extra code. A bad call comes back as a teaching error the model can fix.
 - **"This" and "these" always mean something.** `context` returns `inView`, the glyphs the canvas shows (the text line; for now the glyph in view between its neighbours in font order, such as v n o), and `referents`, what "these" and "this" point at: the selection; else the result of the last `find` while it is highlighted; else the glyphs in view for "these" and the glyph in view for "this" or "it". The agent states its reading in a few words ("Taking 'these' as v, n and o") and carries on, instead of stopping because nothing is selected.
 - **The selection goes with the message.** When points, segments or components are selected, the composer shows a chip such as "16 points selected · n / Light" that follows the selection as it changes. Sending puts a note listing the selection by address ahead of the message, and the log shows "with 16 points selected · n / Light" under it. The chip's × leaves the selection out (the agent then reads "these" as the glyphs in view) until the selection changes.
 - **Endings: the agent infers them, you confirm them once per glyph.** `anatomy` lists the square stroke endings it infers from the outline (the flat end of a stem, where the outline turns back) and `endingTags`, the ones you have confirmed. `anatomy n --tag` proposes the inferred endings as n's tags. Tags are always a proposal that only you can accept, with **Confirm** on the card or `accept $p1`: the agent's `commit` (and a replayed `commit` line) is refused, though it may reject one. Tags live on the glyph by segment id (`com.stemma.anatomy` in the default master's glif lib), since ids match across masters; an empty list confirms a glyph has none (an o). `find n / all >> ending` lists the tagged ending segments, and `node[ending]` their corners. The layers panel lists a glyph's confirmed endings.

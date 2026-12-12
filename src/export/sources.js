@@ -12,10 +12,11 @@
 // minimum, default and maximum are user coordinates. Master locations in the
 // model are design coordinates (src/store/ufo.js).
 
-import { parseXML, elements, firstElement } from '../store/xml.js';
-import { parsePlist, num } from '../store/plist.js';
-import { join, toText } from '../store/paths.js';
-import { defaultMasterOf, mapToDesign } from '../store/ufo.js';
+import { parseXML, elements, firstElement } from '../formats/xml.js';
+import { parsePlist, num } from '../formats/plist.js';
+import { join, toText } from '../formats/filePaths.js';
+import { defaultMasterOf } from '../core/model.js';
+import { mapToDesign } from '../formats/designspace.js';
 import { liveLayer, treatmentEnv } from '../treatments/index.js';
 import { drawOutSmart } from '../core/smart.js';
 import { designModel } from '../core/variation.js';

@@ -10,19 +10,19 @@
 import { subFS, createMemoryFS } from './fs.js';
 import { loadProject, saveProject, exportTree, findProjectRoot, findSources, ensureGlyphIds } from './project.js';
 import { zipTree, unzipTree } from './zip.js';
-import { join, dirname, basename, hashBytes, toText, ulid, safeName } from './paths.js';
-import { glyphsDataToUFO } from './glyphs/toUFO.js';
+import { join, dirname, basename, hashBytes, toText, ulid, safeName } from '../formats/filePaths.js';
+import { glyphsDataToUFO } from './glyphsApp/toUFO.js';
 import { drawOutSmart } from '../core/smart.js';
 import { writeGlif } from './glif.js';
-import { fontToGlyphs } from './glyphs/toGlyphs.js';
-import { findPackage, readPackage, writePackage } from './glyphs/package.js';
-import { parse as parseGlyphs } from './glyphs/openstep.js';
+import { fontToGlyphs } from './glyphsApp/toGlyphs.js';
+import { findPackage, readPackage, writePackage } from './glyphsApp/package.js';
+import { parse as parseGlyphs } from './glyphsApp/openstep.js';
 import { compileFonts } from '../export/compile.js';
 import { compileVariable } from '../export/variable.js';
 import { compareSample } from '../export/proof.js';
 import { digestOf } from '../core/digest.js';
 import { exportTargets } from '../export/sources.js';
-import { defaultMasterOf } from './ufo.js';
+import { defaultMasterOf } from '../core/model.js';
 
 /** A receipt for each built font: its file name, the SHA-256 of its exact bytes and the target it came from. */
 async function buildsOf(fonts, format) {
@@ -165,7 +165,7 @@ export function createProjectStore(rootFS) {
      * A file to hand to the person, built from the saved project:
      *   zip     the .stemma folder as a .stemma.zip (cache/ left out)
      *   ufo     the designspace and its UFOs only, as Family-ufo.zip, for fontmake and other UFO tools
-     *   glyphs         a Glyphs 3 .glyphs file (src/store/glyphs/toGlyphs.js)
+     *   glyphs         a Glyphs 3 .glyphs file (src/store/glyphsApp/toGlyphs.js)
      *   glyphspackage  the same as a Glyphs 3 package folder, Name.glyphspackage, in a zip
      * Returns { bytes, fileName, files }.
      * @param {{ projectId: string, format?: string, options?: { only?: string, masters?: boolean, keepOverlaps?: boolean, omitSkipped?: boolean } }} req

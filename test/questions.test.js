@@ -78,7 +78,7 @@ test('a message tagged /$q1 carries the question as context', () => {
 });
 
 test('only the person answers: the model has ask but no answer, and exports and skills are never variants', async () => {
-  const { createModelTools } = await import('../src/agent/modelTools.js');
+  const { createModelTools } = await import('../src/tools/modelTools.js');
   const s = fresh();
   const names = createModelTools(s.registry).names();
   assert.ok(names.includes('ask'));

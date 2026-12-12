@@ -146,7 +146,7 @@ test('samples: saved with the project and read back on open; cancel restores the
 
 test('samples: the agent sample tool and its CLI line reach the same result', async () => {
   const { session, run } = setup();
-  const { createModelTools } = await import('../src/agent/modelTools.js');
+  const { createModelTools } = await import('../src/tools/modelTools.js');
   const { registry } = await import('../src/ops/index.js');
   const tools = createModelTools(registry);
   const input = { action: 'save', name: 'nov', text: 'nov', at: 'last n', size: 48 };
@@ -203,4 +203,11 @@ test('samples: one isolated face per build; replacing releases the old one, a fa
   assert.match(bad.error, /did not load/);
   assert.equal(set.size, 0);
   assert.equal(slot.current, null);
+});
+
+test('samples: the agent cannot delete a saved sample; the designer can, on the command line', async () => {
+  const { session, run } = setup();
+  await run('sample save nov nov');
+  await assert.rejects(session.tools.sample({ action: 'delete', name: 'nov' }), /designer's own step/);
+  assert.equal((await run('sample delete nov')).deleted, 'nov');
 });

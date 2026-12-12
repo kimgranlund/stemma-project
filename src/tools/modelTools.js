@@ -13,7 +13,7 @@
 // tool list it sends upstream, and the page imports it to run the calls.
 
 import { validate } from '../core/schema.js';
-import { EXPORT_FORMATS } from '../store/files.js';
+import { EXPORT_FORMATS } from '../export/formats.js';
 
 const MAX_RESULT_CHARS = 16000;
 
@@ -329,8 +329,8 @@ function specs(registry) {
       input_schema: {
         type: 'object',
         properties: {
-          action: { type: 'string', enum: ['list', 'save', 'recall', 'next', 'prev', 'cancel', 'delete', 'compare'] },
-          name: str('save, recall, delete, compare: the sample name.'),
+          action: { type: 'string', enum: ['list', 'save', 'recall', 'next', 'prev', 'cancel', 'compare'] },
+          name: str('save, recall, compare: the sample name. Deleting a saved sample is the designer\'s own step (sample delete NAME).'),
           text: str('save: the literal text. compare: a text to compare instead of a saved sample.'),
           size: { type: 'number', description: 'save: the size in points (default 72).' },
           group: str('save: a group to file it under.'),

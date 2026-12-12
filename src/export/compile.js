@@ -12,8 +12,8 @@ import { glyphOutline } from './outlines.js';
 import { derivedTargets, shearLayers, italicAngleOf } from './derive.js';
 import { makeHead, makeHhea, makeHmtx, makeMaxp, makeOS2, makeCmap, makeName, makePost, makeGlyfLoca, makeGPOS, otRound } from './tables.js';
 import { writeSfnt, readSfnt } from './sfnt.js';
-import { num } from '../store/plist.js';
-import { defaultMasterOf } from '../store/ufo.js';
+import { num } from '../formats/plist.js';
+import { defaultMasterOf } from '../core/model.js';
 
 let opentype = null;
 /** The vendored opentype.js, loaded on first use. */
