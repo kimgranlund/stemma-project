@@ -64,6 +64,7 @@ export function readTools(shared) {
         master: masterName(s.master),
         ...designspaceContext(),
         inView: glyphsInView(),
+        ...(s.proofGap ? { proofGap: { pair: s.proofGap.pair, index: s.proofGap.index, kerningShown: s.proofKerning, explain: `kerning ${s.proofGap.pair.join(' ')}` } } : {}),
         selection: [...s.selection],
         ...(s.selection.size && !s.selectionInChat ? { selectionLeftOutOfChat: true } : {}),
         referents: referents(),

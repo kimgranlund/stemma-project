@@ -24,6 +24,7 @@ Page chrome outside the canvas: layout, the File menu, decision cards, problems,
 | File | What it is |
 |---|---|
 | `index.js` | The panel host's list: every left-rail panel that lives in its own file. |
+| `kerning.js` | The Kerning pane (#72): the gap picked in Proof, explained in every master. |
 | `layers.js` | The Layers pane: the masters, the paths and components of the glyph in view, its live treatments and its confirmed stroke endings. |
 | `recipes.js` | The Recipes pane: type recipes such as U+dieresiscomb+acutecomb=Udieresisacute, see each one classified (ready, or what blocks it) and a ready one drawn in the master in view, its … |
 

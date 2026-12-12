@@ -4,6 +4,7 @@
 // helpers lay glyphs out in font units and run in Node tests.
 
 import { checkCompatibility } from './checks.js';
+import { textForNames } from './text.js';
 
 export const SCENES = [
   { id: 'letter', label: 'Letter', canvas: true, title: 'One glyph, its neighbours as ghosts' },
@@ -15,6 +16,12 @@ export const SCENES = [
 ];
 
 export const sceneById = (id) => SCENES.find((s) => s.id === String(id ?? '').toLowerCase() || s.label.toLowerCase() === String(id ?? '').toLowerCase()) ?? null;
+
+/** The Proof scene's text: what the person typed, else the glyphs in view and then every glyph. */
+export function proofTextOf(font, proofText, inView) {
+  if (proofText) return proofText;
+  return `${textForNames(font, inView)} ${textForNames(font, Object.keys(font.glyphs))}`.trim();
+}
 
 /** The gap between masters in the Masters scene, in font units. */
 export const MASTER_GAP = 160;

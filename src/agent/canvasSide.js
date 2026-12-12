@@ -5,11 +5,13 @@
 import { registry } from '../ops/index.js';
 import { runStepsOnGlyph } from '../core/compose.js';
 import { masterById } from '../core/model.js';
-import { SCENES, sceneById } from '../core/scenes.js';
+import { SCENES, sceneById, proofTextOf } from '../core/scenes.js';
+import { textToGlyphs } from '../core/text.js';
+import { kerningGaps } from '../core/kerning.js';
 
 /** shared: the session's state and helpers, built by createSession in session.js. */
 export function canvasSide(shared) {
-  const { s, emit, currentGlyph, finish, replaceGlyph, summarizeWarnings, pruneSelection } = shared;
+  const { s, emit, currentGlyph, finish, replaceGlyph, summarizeWarnings, pruneSelection, glyphsInView } = shared;
 
   return {
     /** Show a transient glyph during a drag; nothing reaches history. */
@@ -82,7 +84,28 @@ export function canvasSide(shared) {
       return h;
     },
     /** The Proof scene's text; empty or null goes back to the glyphs in view. */
-    setProofText(text) { s.proofText = typeof text === 'string' && text.length ? text : null; emit('scene'); },
+    setProofText(text) {
+      const next = typeof text === 'string' && text.length ? text : null;
+      if (next !== s.proofText) s.proofGap = null; // a gap is an index into the text, so a new text drops it
+      s.proofText = next;
+      emit('scene');
+    },
+    /**
+     * Pick the gap between two letters of the Proof text (#72): index i is the gap after the
+     * text's i-th run (counting glyphs, spaces and missing characters from 0), and both sides
+     * must be glyphs. null clears it. Returns { index, pair } or null.
+     */
+    setProofGap(index) {
+      if (index == null) { if (s.proofGap) { s.proofGap = null; emit('scene'); } return null; }
+      const runs = textToGlyphs(s.font, proofTextOf(s.font, s.proofText, glyphsInView()));
+      const gaps = kerningGaps(runs);
+      if (!gaps.includes(index)) throw new Error(`No gap ${index} between two letters in the proof text. Gaps: ${gaps.slice(0, 40).map((i) => `${i} (${runs[i].glyph} ${runs[i + 1].glyph})`).join(', ') || 'none'}`);
+      s.proofGap = { index, pair: [runs[index].glyph, runs[index + 1].glyph] };
+      emit('scene');
+      return s.proofGap;
+    },
+    /** Kerning in the Proof scene on or off. Off is a view switch: the kerning data stays as it is. */
+    setProofKerning(on) { if (s.proofKerning !== !!on) { s.proofKerning = !!on; emit('scene'); } return s.proofKerning; },
     setGlyph(name) { if (s.font.glyphs[name]) { s.glyph = name; s.selection.clear(); s.highlight = null; emit('glyph'); } },
     setMaster(id) { if (masterById(s.font, id)) { s.master = masterById(s.font, id).id; s.selection.clear(); emit('master'); } },
     clearHighlight() { s.highlight = null; s.lastFind = null; emit('highlight'); },

@@ -345,6 +345,13 @@ svg.proof { display: block; margin: 10px 16px 24px; overflow: visible; }
 .proof-glyph:hover { fill: var(--accent-text); }
 .proof-missing { fill: none; stroke: var(--muted); stroke-dasharray: 3 3; }
 .proof-master { fill: var(--muted); font-size: 12px; }
+.proof-gap { fill: transparent; cursor: col-resize; }
+.proof-gap:hover, .proof-gap:focus-visible { fill: var(--accent-text); fill-opacity: 0.25; outline: none; }
+.proof-gap-caret { stroke: var(--accent-text); stroke-width: 2; pointer-events: none; }
+.proof-gap-readout { margin: 6px 16px 0; }
+.kern-candidates { border-collapse: collapse; width: 100%; }
+.kern-candidates th, .kern-candidates td { padding: 2px 6px; text-align: left; }
+.kern-candidates tr.win { background: var(--panel); font-weight: 600; }
 .scene-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; padding: 14px; }
 .grid-cell { display: grid; grid-template-rows: 1fr auto auto; justify-items: center; gap: 1px; padding: 6px 4px 4px; border-radius: 8px; background: var(--panel); }
 .grid-cell svg { width: 100%; height: 84px; color: var(--ink); }
