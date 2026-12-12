@@ -21,7 +21,8 @@ export function zonesModel(font, glyph, masterInView) {
     const hits = zoneHits(g.layers[m.id], m);
     const counts = { on: 0, inside: 0, outside: 0 };
     for (const h of hits) counts[h.place]++;
-    const zones = Object.entries(m.zones ?? {}).filter(([, z]) => z).map(([k, z]) => `${k} ${z > 0 ? '+' : ''}${z}`).join(', ');
+    const zones = Object.entries(m.zones ?? {}).filter(([, z]) => z)
+      .map(([k, z]) => `${k} ${z > 0 ? '+' : ''}${z}${m.metrics?.[k] == null && k !== 'baseline' ? ' (no metric, not checked)' : ''}`).join(', ');
     return {
       master: m.id, name: m.name, inView: m.id === masterInView, zones, counts,
       // Misses first: they are what the designer came to fix.

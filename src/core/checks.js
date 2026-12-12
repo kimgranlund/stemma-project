@@ -148,7 +148,9 @@ export function zoneHits(layer, master) {
     .filter((z) => Number.isFinite(z.line));
   const out = [];
   if (!zones.length) return out;
-  const eps = 1e-6;
+  // One tolerance for every class, so a node is never "0 units outside" (offsets print to 0.01).
+  const eps = 0.005;
+  const rank = { on: 0, inside: 1, outside: 2 };
   for (const path of layer.paths ?? []) {
     for (const p of path.points) {
       if (p.kind !== 'node') continue;
@@ -160,7 +162,8 @@ export function zoneHits(layer, master) {
         const place = Math.abs(d) <= eps ? 'on' : d > 0 && d <= depth + eps ? 'inside' : 'outside';
         const off = place === 'outside' ? Math.round((d > 0 ? d - depth : -d) * 100) / 100 : 0;
         const hit = { id: p.id, path: path.id, y: p.y, metric: z.metric, line: z.line, zone: z.zone, place, off };
-        if (!best || Math.abs(p.y - z.line) < Math.abs(best.y - best.line)) best = hit;
+        // Between two close zones a node belongs to the one it is in, then to the nearer line.
+        if (!best || rank[place] < rank[best.place] || (rank[place] === rank[best.place] && Math.abs(p.y - z.line) < Math.abs(best.y - best.line))) best = hit;
       }
       if (best) out.push(/** @type {any} */ (best));
     }
@@ -168,9 +171,12 @@ export function zoneHits(layer, master) {
   return out;
 }
 
-/** Nodes that just miss an overshoot zone, as check warnings (code outsideZone). */
+/**
+ * Nodes that overshoot past a zone's edge, as check warnings (code outsideZone). A node on the
+ * other side of the line is left to the Zones pane: serifs and brackets sit there on purpose.
+ */
 export function checkZones(layer, master) {
-  return zoneHits(layer, master).filter((h) => h.place === 'outside').map((h) => {
+  return zoneHits(layer, master).filter((h) => h.place === 'outside' && (h.y - h.line) * Math.sign(h.zone) > 0).map((h) => {
     const edge = h.line + h.zone;
     return { code: 'outsideZone', message: `${h.id} at y ${h.y} is ${h.off} unit${h.off === 1 ? '' : 's'} outside the ${h.metric} zone (${Math.min(h.line, edge)} to ${Math.max(h.line, edge)})`, ids: [h.id] };
   });

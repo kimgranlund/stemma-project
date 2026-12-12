@@ -278,3 +278,14 @@ test('zones: cap 700 +16 takes 700 on the line, 716 inside and 717 outside; base
   assert.deepEqual(checkZones(zoneLayer([717]), master).map((w) => [w.code, w.ids[0]]), [['outsideZone', 'n1']]);
   assert.deepEqual(zoneHits(zoneLayer([700]), { metrics: { capHeight: 700 } }), [], 'no zones, nothing listed');
 });
+
+test('zones: between two close zones a node belongs to the one it is in, and check reports only overshoots past an edge', () => {
+  const master = { metrics: { capHeight: 700, ascender: 720 }, zones: { capHeight: 16, ascender: 12, baseline: -12 } };
+  const by = Object.fromEntries(zoneHits(zoneLayer([712, 716, 733, 8, 716.004]), master).map((h) => [h.y, [h.metric, h.place]]));
+  assert.deepEqual(by[712], ['capHeight', 'inside']);
+  assert.deepEqual(by[716], ['capHeight', 'inside']);
+  assert.deepEqual(by[716.004], ['capHeight', 'inside'], 'within the shared tolerance is inside, never "0 units outside"');
+  assert.deepEqual(by[733], ['ascender', 'outside']);
+  assert.deepEqual(by[8], ['baseline', 'outside'], 'the pane lists a node on the other side of the line');
+  assert.deepEqual(checkZones(zoneLayer([8, 733]), master).map((w) => w.ids[0]), ['n2'], 'check leaves the other side of the line to the pane');
+});
