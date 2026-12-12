@@ -644,6 +644,24 @@
       ]
     },
     {
+      "id": "operation:create-glyphs", "code": "createGlyphs",
+      "prefLabel": "create glyphs",
+      "definition": "Create the missing glyphs of a set such as \"A-Z\", one per character. Glyphs that hold a code point are kept; a clashing name refuses all.",
+      "namespace": "glyph",
+      "effects": {
+        "structural": true,
+        "readOnly": false,
+        "destructive": false,
+        "idempotent": true
+      },
+      "masters": "all",
+      "altLabel": [
+        "prepare a glyph set",
+        "add a character set",
+        "set up A to Z"
+      ]
+    },
+    {
       "id": "operation:create-glyph", "code": "createGlyph",
       "prefLabel": "create glyph",
       "definition": "Create a glyph with an empty layer in every master. Give char (such as \"K\") to fill in the name, unicode, category and case, or give name and unicodes.",

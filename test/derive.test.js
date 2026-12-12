@@ -486,14 +486,14 @@ async function readStat(bytes) {
   };
 }
 
-test('derive: STAT pairs the variable upright and italic through an ital axis value; an upright with no italic names its axes only', async () => {
+test('derive: STAT pairs the variable upright and italic through an ital axis value; an upright with no italic has no ital axis', async () => {
   const { compileVariable } = await import('../src/export/variable.js');
   const { tree, font: base } = await fixture();
   const withRecipe = (r) => ({ ...base, settings: { ...(base.settings ?? {}), font: { ...(base.settings?.font ?? {}), derivedStyles: { 'master.Regular': r } } } });
   const font = withRecipe({ angle: 9 });
   const plain = await readStat((await compileVariable(font, { tree, srcDir: 'src' })).font.bytes);
   assert.deepEqual(plain.axes.map((a) => a[0]), ['wght', 'wdth'], 'no italic built beside it, no ital axis');
-  assert.deepEqual(plain.values, []);
+  assert.ok(plain.values.every((v) => v.axis < 2), 'and no ital value');
 
   const up = await readStat((await compileVariable(font, { tree, srcDir: 'src', linkItalic: true })).font.bytes);
   const it = await readStat((await compileVariable(font, { tree, srcDir: 'src', italic: true })).font.bytes);
@@ -503,11 +503,12 @@ test('derive: STAT pairs the variable upright and italic through an ital axis va
     assert.equal(s.fallback, 'Regular', 'the elided fallback says Regular, in the italic too');
     assert.deepEqual(s.fvarAxes, ['wght', 'wdth'], 'ital is in STAT only, not a variation axis');
   }
-  assert.deepEqual(up.values, [{ format: 3, axis: 2, flags: 2, name: 'Roman', value: 0, linked: 1 }], 'the upright: Roman, elidable, linked to ital 1');
-  assert.deepEqual(it.values, [{ format: 1, axis: 2, flags: 0, name: 'Italic', value: 1 }], 'the italic: ital 1, named');
+  assert.deepEqual(up.values.filter((v) => v.axis === 2), [{ format: 3, axis: 2, flags: 2, name: 'Roman', value: 0, linked: 1 }], 'the upright: Roman, elidable, linked to ital 1');
+  assert.deepEqual(it.values.filter((v) => v.axis === 2), [{ format: 1, axis: 2, flags: 0, name: 'Italic', value: 1 }], 'the italic: ital 1, named');
 
+  assert.deepEqual(it.values.filter((v) => v.axis < 2), up.values.filter((v) => v.axis < 2), 'the italic names its weights and widths as the upright does');
   const slanted = await readStat((await compileVariable(withRecipe({ angle: 9, styleName: 'Slanted' }), { tree, srcDir: 'src', italic: true })).font.bytes);
-  assert.deepEqual(slanted.values, [{ format: 1, axis: 2, flags: 0, name: 'Slanted', value: 1 }], 'the value takes what the recipe adds to the name');
+  assert.deepEqual(slanted.values.filter((v) => v.axis === 2), [{ format: 1, axis: 2, flags: 0, name: 'Slanted', value: 1 }], 'the value takes what the recipe adds to the name');
   assert.equal(slanted.fallback, 'Regular');
 
   // Through the store: the upright links only when its italic was built.
@@ -523,7 +524,61 @@ test('derive: STAT pairs the variable upright and italic through an ital axis va
   await run('derive set Light --angle 9');
   session.tools.edit([{ op: 'setDerivedStyle', args: { target: 'm-light', recipe: { angle: 9, swaps: [['n', 'gone']] } } }]);
   await run('save');
-  assert.deepEqual((await exportUpright()).values, [], 'the italic failed, so the upright links to nothing');
+  assert.deepEqual((await exportUpright()).values.filter((v) => v.linked === 1), [], 'the italic failed, so the upright links to nothing');
   await run('derive set Light --angle 9 --swap none');
-  assert.equal((await exportUpright()).values[0]?.name, 'Roman', 'the italic was built, so the upright links to it');
+  const paired = await exportUpright();
+  assert.equal(paired.values.find((v) => v.linked === 1)?.name, 'Roman', 'the italic was built, so the upright links to it');
+  assert.deepEqual(paired.values.filter((v) => v.axis === 0).map((v) => [v.name, v.value, v.flags]), [['Light', 300, 0]], 'no instances: the default master names the default, Light, not Regular');
+});
+
+test('derive: STAT names weights and widths from the named instances; a word that belongs to no one axis names nothing', async () => {
+  const { compileVariable } = await import('../src/export/variable.js');
+  const { tree } = await fixture();
+  const ds = new TextDecoder().decode(tree.get('src/Exp.designspace'));
+  const t2 = new Map(tree);
+  t2.set('src/Exp.designspace', new TextEncoder().encode(ds.replace('"Bold SemiCondensed"', '"Bold Display"').replace('"Heavy Condensed"', '"Heavy Display"')));
+  const { font } = readSources(t2, 'src/Exp.designspace');
+  const r = await compileVariable(font, { tree: t2, srcDir: 'src' });
+  const s = await readStat(r.font.bytes);
+  const byAxis = (k) => s.values.filter((v) => v.axis === k).map((v) => [v.name, v.value]);
+  assert.deepEqual(byAxis(0), [['Regular', 400], ['Medium', 500], ['Bold', 700], ['Heavy', 800]], 'weight words still name weights');
+  assert.deepEqual(byAxis(1), [['Normal', 100]], 'Display sits at two widths and two weights, so it names no width');
+  assert.equal([...r.notes].filter((n) => /STAT has no name for wdth (75|85)\b/.test(n)).length, 2, r.notes.join('\n'));
+});
+
+test('derive: an italic named as its upright is refused, and a variable italic that adds a weight word to every instance is not built', async () => {
+  const target = { styleName: 'Light' };
+  for (const name of ['Light', 'light', 'Light Regular', 'Roman', 'Upright']) {
+    assert.throws(() => normalizeDerived({ angle: 9, styleName: name }, target), /names the upright, not its italic/, name);
+  }
+  for (const name of ['Light Italic', 'Italic', 'Light Slanted', 'Oblique']) assert.equal(normalizeDerived({ angle: 9, styleName: name }, target).styleName, name);
+
+  const { compileVariable } = await import('../src/export/variable.js');
+  const { tree, font: base } = await fixture();
+  const font = { ...base, settings: { ...(base.settings ?? {}), font: { ...(base.settings?.font ?? {}), derivedStyles: { 'master.Regular': { angle: 9, styleName: 'Bold Italic' } } } } };
+  await assert.rejects(compileVariable(font, { tree, srcDir: 'src', italic: true }), /adds "Bold Italic" to every named instance, and "Bold" already names an upright style/);
+});
+
+test('derive: STAT names spaced weight names, links 400 only to a named 700, and gives a lone word to the axis it sits off the default on', async () => {
+  const { statValuesFromInstances } = await import('../src/export/variable.js');
+  const wght = [{ tag: 'wght', default: 400 }];
+  const one = (names) => statValuesFromInstances(wght, names.map(([upright, v]) => ({ upright, coords: [v] })));
+  const spaced = one([['Extra Light', 200], ['Light', 300], ['Regular', 400], ['Semi Bold', 600], ['Bold', 700], ['Extra Bold', 800], ['Bold Bold', 700]]);
+  assert.deepEqual(spaced.values.map((v) => [v.name, v.value, v.flags, v.linkedValue]), [
+    ['Extra Light', 200, 0, undefined], ['Light', 300, 0, undefined], ['Regular', 400, 2, 700], ['Semi Bold', 600, 0, undefined], ['Bold', 700, 0, undefined], ['Extra Bold', 800, 0, undefined],
+  ]);
+  const two = [{ tag: 'wght', default: 400 }, { tag: 'wdth', default: 100 }];
+  const noBold = statValuesFromInstances(two, [{ upright: 'Light', coords: [300, 100] }, { upright: 'Regular', coords: [400, 100] }, { upright: 'Display', coords: [700, 75] }]);
+  assert.ok(!noBold.values.some((v) => v.value === 700), 'Display names no weight');
+  assert.equal(noBold.values.find((v) => v.value === 400).linkedValue, undefined, 'so Regular links to nothing');
+  const opsz = statValuesFromInstances([{ tag: 'wght', default: 400 }, { tag: 'opsz', default: 12 }], [{ upright: 'Regular', coords: [400, 12] }, { upright: 'Bold', coords: [700, 12] }, { upright: 'Display', coords: [400, 72] }]);
+  assert.deepEqual(opsz.values.filter((v) => v.axisIndex === 1).map((v) => [v.name, v.value]), [['Regular', 12], ['Display', 72]]);
+});
+
+test('derive: an italic of a two-word upright adds only its own words; an upright already named italic keeps its default', async () => {
+  const { italicSuffix } = await import('../src/export/derive.js');
+  assert.equal(italicSuffix('Text Regular', 'Text Italic'), 'Italic');
+  assert.equal(italicSuffix('Light', 'Light Slanted'), 'Slanted');
+  const stored = normalizeDerived({ angle: 9 }, { styleName: 'Bold Italic' });
+  assert.equal(normalizeDerived(stored, { styleName: 'Bold Italic' }).styleName, 'Bold Italic', 'a stored default reads back');
 });

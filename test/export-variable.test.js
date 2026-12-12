@@ -315,7 +315,7 @@ test('variable export: the fixture builds one font with the tables fontmake writ
   assert.ok(built.notes.some((n) => /skipExportGlyphs/.test(n)));
 });
 
-test('variable export: fvar axes and named instances, avar and STAT match fontmake', async () => {
+test('variable export: fvar axes and named instances, avar and STAT axes match fontmake; STAT values come from the instances', async () => {
   const { built, expected } = await loadFixture();
   const got = describeAt(built.font.bytes, {});
   const names = readNames(got.tables.get('name'));
@@ -326,8 +326,20 @@ test('variable export: fvar axes and named instances, avar and STAT match fontma
   const stat = got.tables.get('STAT');
   assert.equal(u16(stat, 2), 1, 'STAT 1.1');
   assert.deepEqual(Array.from({ length: u16(stat, 6) }, (_, i) => tagAt(stat, 20 + i * 8)), expected.stat.axes);
-  assert.equal(u16(stat, 12), expected.stat.axisValues);
   assert.equal(u16(stat, 18), expected.stat.elidedFallbackNameID);
+  // fontmake writes no axis values with no designspace labels (expected.stat.axisValues is 0); Stemma names
+  // them from the named instances (Medium, Bold SemiCondensed, Heavy Condensed), with the defaults elidable.
+  assert.equal(expected.stat.axisValues, 0);
+  const at = u32(stat, 14);
+  const values = Array.from({ length: u16(stat, 12) }, (_, i) => {
+    const o = at + u16(stat, at + i * 2);
+    const fixed = (p) => ((u16(stat, p) << 16) | u16(stat, p + 2)) / 65536;
+    return [u16(stat, o), tagAt(stat, 20 + u16(stat, o + 2) * 8), u16(stat, o + 4), names[u16(stat, o + 6)], fixed(o + 8), ...(u16(stat, o) === 3 ? [fixed(o + 12)] : [])];
+  });
+  assert.deepEqual(values, [
+    [3, 'wght', 2, 'Regular', 400, 700], [1, 'wght', 0, 'Medium', 500], [1, 'wght', 0, 'Bold', 700], [1, 'wght', 0, 'Heavy', 800],
+    [1, 'wdth', 0, 'Condensed', 75], [1, 'wdth', 0, 'SemiCondensed', 85], [1, 'wdth', 2, 'Normal', 100],
+  ]);
 });
 
 function readNames(b) {
