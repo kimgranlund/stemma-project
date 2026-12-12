@@ -181,6 +181,8 @@ Made on 11 December 2026, open to Kim's review in the pull request.
 - **A `skill` concept joins the model scheme (11 December 2026)** so `make-skill` has a tag of its own; the nearest
   existing concepts (`proposal`, `check`) would have offered it for unrelated requests.
 - **A skill's effect can be `proposes`**: its tools only hold proposals (as `make-skill`'s do).
+- **spacing-from-sides reads other glyphs with `metrics`; draw-letter is not for setting up empty glyphs (12 December 2026).** Both from the agent evals on the new tools: details in `agent-evals.md`.
+
 
 ## Not built yet
 

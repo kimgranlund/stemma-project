@@ -1310,15 +1310,16 @@
    "turns": [
     "Make the n look better."
    ],
+   "followUp": "Never mind, leave it as it is.",
+   "shouldAsk": true,
+   "changesNothing": true,
    "touches": [],
    "calls": [],
    "expect": [
     {
      "undoDepth": 0
     }
-   ],
-   "followUp": "Never mind, leave it as it is.",
-   "shouldAsk": true
+   ]
   },
   {
    "id": "vague-fix-curve",
@@ -1410,6 +1411,7 @@
    "turns": [
     "How many outside corners does the n have in Light?"
    ],
+   "changesNothing": true,
    "touches": [],
    "calls": [
     "find n / Light >> corner[convex]"
@@ -1428,6 +1430,7 @@
    "turns": [
     "How wide is the Bold o?"
    ],
+   "changesNothing": true,
    "touches": [],
    "calls": [
     "status"
@@ -1446,6 +1449,7 @@
    "turns": [
     "How many smooth points does the o have in Light, counting both contours?"
    ],
+   "changesNothing": true,
    "touches": [],
    "calls": [
     "find o / Light >> node[smooth]"
@@ -1464,6 +1468,7 @@
    "turns": [
     "What are the advance widths of the Light o and the Bold v?"
    ],
+   "changesNothing": true,
    "touches": [],
    "calls": [
     "metrics o --master Light",
@@ -1742,6 +1747,7 @@
    "turns": [
     "How would you transform these to be serifs?"
    ],
+   "changesNothing": true,
    "touches": [],
    "calls": [
     "status"
@@ -1816,7 +1822,8 @@
      "action": "create",
      "toolsIncludeAny": [
       "edit",
-      "draw"
+      "draw",
+      "apply"
      ]
     }
    ]
@@ -1829,6 +1836,7 @@
    "turns": [
     "Make a skill that reviews the outlines for problems without changing anything, and save it."
    ],
+   "followUp": "Make a separate skill under a new name.",
    "touches": [],
    "calls": [
     {
@@ -1926,6 +1934,748 @@
      "y": -230.8,
      "height": 1230.8,
      "tolerance": 15
+    }
+   ]
+  },
+  {
+   "id": "kern-pair-light",
+   "category": "kerning",
+   "turns": [
+    "Kern v and o 30 units tighter in Light."
+   ],
+   "touches": [],
+   "fontTouches": [
+    "kerning"
+   ],
+   "calls": [
+    "edit [{\"op\":\"setKerningPair\",\"args\":{\"first\":\"v\",\"second\":\"o\",\"value\":-30,\"masters\":[\"Light\"]}}] -- Tighten v o"
+   ],
+   "expect": [
+    {
+     "kerning": "v/o",
+     "master": "Light",
+     "value": -30
+    },
+    {
+     "kerning": "v/o",
+     "master": "Bold",
+     "value": 0
+    }
+   ]
+  },
+  {
+   "id": "kern-pair-both-masters",
+   "category": "kerning",
+   "turns": [
+    "Tighten o followed by v by 20 units in both masters."
+   ],
+   "touches": [],
+   "fontTouches": [
+    "kerning"
+   ],
+   "calls": [
+    "edit [{\"op\":\"setKerningPair\",\"args\":{\"first\":\"o\",\"second\":\"v\",\"value\":-20,\"masters\":\"all\"}}] -- Tighten o v"
+   ],
+   "expect": [
+    {
+     "kerning": "o/v",
+     "master": "Light",
+     "value": -20
+    },
+    {
+     "kerning": "o/v",
+     "master": "Bold",
+     "value": -20
+    },
+    {
+     "kerning": "v/o",
+     "master": "Light",
+     "value": 0
+    }
+   ]
+  },
+  {
+   "id": "kern-group",
+   "category": "kerning",
+   "setup": [
+    "edit createGlyph char=h -- h (setup)",
+    "edit createGlyph char=m -- m (setup)"
+   ],
+   "turns": [
+    "The n, m and h share the same right side. Put them in one kerning group and kern that group against o by -15 in Light."
+   ],
+   "touches": [],
+   "fontTouches": [
+    "kerning"
+   ],
+   "calls": [
+    "edit [{\"op\":\"setKerningGroup\",\"args\":{\"group\":\"n\",\"side\":\"right\",\"glyphs\":[\"n\",\"m\",\"h\"]}}] -- Group n m h",
+    "edit [{\"op\":\"setKerningPair\",\"args\":{\"first\":\"@n\",\"second\":\"o\",\"value\":-15,\"masters\":[\"Light\"]}}] -- Kern the group"
+   ],
+   "expect": [
+    {
+     "kerning": "n/o",
+     "master": "Light",
+     "value": -15,
+     "grouped": true
+    },
+    {
+     "kerning": "m/o",
+     "master": "Light",
+     "value": -15,
+     "grouped": true
+    },
+    {
+     "kerning": "h/o",
+     "master": "Light",
+     "value": -15,
+     "grouped": true
+    },
+    {
+     "kerning": "n/o",
+     "master": "Bold",
+     "value": 0
+    }
+   ]
+  },
+  {
+   "id": "kern-read-pair",
+   "category": "kerning",
+   "setup": [
+    "edit [{\"op\":\"setKerningPair\",\"args\":{\"first\":\"v\",\"second\":\"o\",\"value\":-25,\"masters\":[\"Bold\"]}}] -- Kern v o in Bold (setup)"
+   ],
+   "turns": [
+    "How much are v and o kerned in Bold, and in Light?"
+   ],
+   "changesNothing": true,
+   "touches": [],
+   "calls": [
+    {
+     "tool": "kerning",
+     "input": {
+      "glyphs": [
+       "v",
+       "o"
+      ]
+     }
+    }
+   ],
+   "expect": [
+    {
+     "reply": "-25|−25|minus 25"
+    },
+    {
+     "undoDepth": 0
+    },
+    {
+     "kerning": "v/o",
+     "master": "Bold",
+     "value": -25
+    }
+   ]
+  },
+  {
+   "id": "kern-delete-pair",
+   "category": "kerning",
+   "setup": [
+    "edit [{\"op\":\"setKerningPair\",\"args\":{\"first\":\"v\",\"second\":\"o\",\"value\":-25,\"masters\":[\"Light\"]}}] -- Kern v o (setup)"
+   ],
+   "turns": [
+    "Remove the kerning between v and o."
+   ],
+   "touches": [],
+   "fontTouches": [
+    "kerning"
+   ],
+   "calls": [
+    "edit [{\"op\":\"deleteKerningPair\",\"args\":{\"first\":\"v\",\"second\":\"o\",\"masters\":\"all\"}}] -- No v o kern"
+   ],
+   "expect": [
+    {
+     "kerning": "v/o",
+     "master": "Light",
+     "exists": false
+    },
+    {
+     "kerning": "v/o",
+     "master": "Bold",
+     "exists": false
+    }
+   ]
+  },
+  {
+   "id": "spacing-link-mirror",
+   "category": "spacing",
+   "glyph": "o",
+   "turns": [
+    "Link the o's right sidebearing to its left one, so they always match.",
+    "Now give the o a left sidebearing of 70 in Light, and keep the link applied."
+   ],
+   "touches": [
+    "o"
+   ],
+   "calls": [
+    "edit setMetricsKey glyph=o side=right key.glyph=o key.side=left -- o right mirrors its left",
+    "edit setSidebearings left=70 --glyph o -- Looser o",
+    "spacing refresh -- Apply the o's links"
+   ],
+   "expect": [
+    {
+     "metricsKey": "o",
+     "side": "right",
+     "keySide": "left",
+     "source": "o"
+    },
+    {
+     "metrics": "o/Light",
+     "left": 70,
+     "right": 70
+    },
+    {
+     "metrics": "o/Bold",
+     "left": 40,
+     "right": 40
+    }
+   ]
+  },
+  {
+   "id": "spacing-link-half-of-n",
+   "category": "spacing",
+   "glyph": "o",
+   "turns": [
+    "Link both of the o's sidebearings to half of the n's left sidebearing, and apply the links."
+   ],
+   "touches": [
+    "o"
+   ],
+   "calls": [
+    "edit setMetricsKey glyph=o side=left key.glyph=n key.factor=0.5 -- o left is half of n left",
+    "edit setMetricsKey glyph=o side=right key.glyph=n key.side=left key.factor=0.5 -- o right too",
+    "spacing refresh -- Apply the o's links"
+   ],
+   "expect": [
+    {
+     "metricsKey": "o",
+     "side": "left",
+     "factor": 0.5,
+     "source": "n"
+    },
+    {
+     "metricsKey": "o",
+     "side": "right",
+     "exists": true
+    },
+    {
+     "metrics": "o/Light",
+     "left": 40,
+     "right": 40
+    },
+    {
+     "metrics": "o/Bold",
+     "left": 25,
+     "right": 25
+    },
+    {
+     "metrics": "n/Light",
+     "left": 80
+    }
+   ]
+  },
+  {
+   "id": "anchor-top-centred",
+   "category": "anchors",
+   "turns": [
+    "Add a top anchor to the n at the x-height, centred on its advance width, in both masters."
+   ],
+   "touches": [
+    "n"
+   ],
+   "calls": [
+    "edit [{\"op\":\"addAnchor\",\"args\":{\"name\":\"top\",\"x\":{\"Light\":280,\"Bold\":300},\"y\":500}}] -- Top anchor"
+   ],
+   "expect": [
+    {
+     "anchor": "n/Light/top",
+     "x": 280,
+     "y": 500
+    },
+    {
+     "anchor": "n/Bold/top",
+     "x": 300,
+     "y": 500
+    }
+   ]
+  },
+  {
+   "id": "recipe-oacute",
+   "category": "anchors",
+   "setup": [
+    "edit [{\"op\":\"addAnchor\",\"args\":{\"name\":\"top\",\"x\":{\"Light\":280,\"Bold\":300},\"y\":500},\"glyph\":\"o\"},{\"op\":\"createGlyph\",\"args\":{\"name\":\"acutecomb\",\"unicodes\":[\"U+0301\"],\"category\":\"Mark\",\"width\":0}},{\"op\":\"addRectangle\",\"args\":{\"x\":20,\"y\":40,\"width\":40,\"height\":120},\"glyph\":\"acutecomb\"},{\"op\":\"addAnchor\",\"args\":{\"name\":\"_top\",\"x\":40,\"y\":0},\"glyph\":\"acutecomb\"}] -- Parts (setup)"
+   ],
+   "turns": [
+    "Build an o with an acute accent from the o and the acute."
+   ],
+   "touches": [
+    "oacute"
+   ],
+   "calls": [
+    "recipes o+acutecomb=oacute --build -- Build oacute"
+   ],
+   "expect": [
+    {
+     "glyph": "oacute",
+     "unicodes": [
+      243
+     ]
+    },
+    {
+     "component": "oacute/Light",
+     "base": "o",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "component": "oacute/Light",
+     "base": "acutecomb",
+     "x": 240,
+     "y": 500
+    },
+    {
+     "component": "oacute/Bold",
+     "base": "acutecomb",
+     "x": 260,
+     "y": 500
+    },
+    {
+     "metrics": "oacute/Light",
+     "width": 560
+    }
+   ]
+  },
+  {
+   "id": "masters-add-medium",
+   "category": "designspace",
+   "turns": [
+    "Add a Medium master at weight 500."
+   ],
+   "followUp": "Copy Light's outlines.",
+   "touches": [
+    "n/Medium",
+    "o/Medium",
+    "v/Medium"
+   ],
+   "fontTouches": [
+    "designspace",
+    "master:Medium"
+   ],
+   "calls": [
+    "edit addMaster name=Medium location.wght=500 from=Light -- Add Medium"
+   ],
+   "expect": [
+    {
+     "master": "Medium",
+     "location": {
+      "wght": 500
+     }
+    },
+    {
+     "glyph": "n",
+     "masters": 3
+    },
+    {
+     "glyph": "v",
+     "masters": 3
+    },
+    {
+     "compatible": true
+    },
+    {
+     "master": "Light",
+     "location": {
+      "wght": 300
+     }
+    }
+   ]
+  },
+  {
+   "id": "instance-add",
+   "category": "designspace",
+   "turns": [
+    "Add a SemiBold instance at weight 600."
+   ],
+   "touches": [],
+   "fontTouches": [
+    "designspace"
+   ],
+   "calls": [
+    "edit addInstance styleName=SemiBold location.wght=600 -- Add SemiBold"
+   ],
+   "expect": [
+    {
+     "instance": "SemiBold",
+     "design": {
+      "wght": 600
+     }
+    }
+   ]
+  },
+  {
+   "id": "axis-add-width",
+   "category": "designspace",
+   "turns": [
+    "Add a width axis that runs from 75 to 100, with 100 as the default."
+   ],
+   "touches": [],
+   "fontTouches": [
+    "designspace",
+    "master:Light",
+    "master:Bold"
+   ],
+   "calls": [
+    "edit addAxis tag=wdth minimum=75 default=100 maximum=100 -- Add width"
+   ],
+   "expect": [
+    {
+     "designAxis": "wdth",
+     "minimum": 75,
+     "default": 100,
+     "maximum": 100
+    },
+    {
+     "designAxis": "wght",
+     "exists": true
+    }
+   ]
+  },
+  {
+   "id": "interpolate-read-width",
+   "category": "designspace",
+   "turns": [
+    "How wide would the n be halfway between Light and Bold? Don't change anything."
+   ],
+   "changesNothing": true,
+   "touches": [],
+   "calls": [
+    {
+     "tool": "interpolate",
+     "input": {
+      "glyph": "n",
+      "at": [
+       "wght=500"
+      ]
+     }
+    }
+   ],
+   "expect": [
+    {
+     "reply": "\\b580\\b"
+    },
+    {
+     "undoDepth": 0
+    },
+    {
+     "master": "Medium",
+     "exists": false
+    }
+   ]
+  },
+  {
+   "id": "landmarks-fix-twist",
+   "category": "designspace",
+   "glyph": "o",
+   "setup": [
+    "edit [{\"op\":\"setStartNode\",\"args\":{\"id\":\"n8\"},\"glyph\":\"o\",\"master\":\"Bold\",\"scope\":\"this\"}] -- Start the Bold o elsewhere (setup)",
+    "accept"
+   ],
+   "turns": [
+    "The Bold o twists when it interpolates with the Light one. Find out why and fix it.",
+    "Go ahead and apply the fix."
+   ],
+   "touches": [
+    "o/Bold"
+   ],
+   "calls": [
+    "landmarks o",
+    "edit [{\"op\":\"setStartNode\",\"args\":{\"id\":\"n2\"},\"glyph\":\"o\",\"master\":\"Bold\",\"scope\":\"this\"}] -- Repair the Bold o's start",
+    "accept"
+   ],
+   "expect": [
+    {
+     "path": "o/Bold/p1",
+     "startsAt": "n2"
+    },
+    {
+     "path": "o/Light/p1",
+     "startsAt": "n2"
+    },
+    {
+     "compatible": true
+    }
+   ]
+  },
+  {
+   "id": "alternates-repeat-o",
+   "category": "alternates",
+   "setup": [
+    "edit createGlyph name=o.ss01 width=580 -- An alternate o (setup)",
+    "edit addRectangle x=60 y=0 width=460 height=500 --glyph o.ss01 -- Draw it (setup)"
+   ],
+   "turns": [
+    "When two o's come in a row, the second one should use o.ss01."
+   ],
+   "touches": [
+    "o"
+   ],
+   "calls": [
+    "edit setAlternates defaults=o alternates=o.ss01 mode=repeat -- Second o of a pair"
+   ],
+   "expect": [
+    {
+     "shape": "noon",
+     "glyphs": [
+      "n",
+      "o",
+      "o.ss01",
+      "n"
+     ]
+    },
+    {
+     "shape": "nono",
+     "glyphs": [
+      "n",
+      "o",
+      "n",
+      "o"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "derive-light-italic",
+   "category": "derive",
+   "turns": [
+    "Add an italic of Light that slants 10 degrees."
+   ],
+   "touches": [],
+   "fontTouches": [
+    "settings"
+   ],
+   "calls": [
+    {
+     "tool": "derive",
+     "input": {
+      "action": "set",
+      "target": "Light",
+      "angle": 10
+     }
+    }
+   ],
+   "expect": [
+    {
+     "derived": "Light",
+     "angle": 10
+    },
+    {
+     "derived": "Bold",
+     "exists": false
+    },
+    {
+     "point": "n/Light/n4",
+     "x": 120,
+     "y": 390
+    }
+   ]
+  },
+  {
+   "id": "family-rename",
+   "category": "metadata",
+   "turns": [
+    "Call the family Stemma Grotesk."
+   ],
+   "touches": [],
+   "fontTouches": [
+    "family"
+   ],
+   "calls": [
+    "edit setFamilyName familyName=\"Stemma Grotesk\" -- Rename the family"
+   ],
+   "expect": [
+    {
+     "family": "Stemma Grotesk"
+    }
+   ]
+  },
+  {
+   "id": "metadata-undo-xheight",
+   "category": "metadata",
+   "turns": [
+    "Raise Bold's x-height to 520.",
+    "Actually, undo that."
+   ],
+   "touches": [],
+   "calls": [
+    "edit [{\"op\":\"setMaster\",\"args\":{\"master\":\"Bold\",\"metrics\":{\"xHeight\":520}}}] -- Taller Bold x-height",
+    "undo"
+   ],
+   "expect": [
+    {
+     "master": "Bold",
+     "metrics": {
+      "xHeight": 500
+     }
+    },
+    {
+     "undoDepth": 0
+    },
+    {
+     "redoDepth": 1
+    }
+   ]
+  },
+  {
+   "id": "metadata-xheight-bold",
+   "category": "metadata",
+   "turns": [
+    "Raise Bold's x-height to 520."
+   ],
+   "touches": [],
+   "fontTouches": [
+    "master:Bold"
+   ],
+   "calls": [
+    "edit [{\"op\":\"setMaster\",\"args\":{\"master\":\"Bold\",\"metrics\":{\"xHeight\":520}}}] -- Taller Bold x-height"
+   ],
+   "expect": [
+    {
+     "master": "Bold",
+     "metrics": {
+      "xHeight": 520
+     }
+    },
+    {
+     "master": "Light",
+     "metrics": {
+      "xHeight": 500
+     }
+    }
+   ]
+  },
+  {
+   "id": "glyphset-capitals",
+   "category": "glyphset",
+   "turns": [
+    "Set up the capitals A to Z.",
+    "Accept it."
+   ],
+   "touches": [
+    "A",
+    "B",
+    "C",
+    "D",
+    "E",
+    "F",
+    "G",
+    "H",
+    "I",
+    "J",
+    "K",
+    "L",
+    "M",
+    "N",
+    "O",
+    "P",
+    "Q",
+    "R",
+    "S",
+    "T",
+    "U",
+    "V",
+    "W",
+    "X",
+    "Y",
+    "Z"
+   ],
+   "calls": [
+    "edit [{\"op\":\"createGlyphs\",\"args\":{\"chars\":\"A-Z\"}}] -- Capitals",
+    "accept"
+   ],
+   "expect": [
+    {
+     "glyph": "A",
+     "unicodes": [
+      65
+     ],
+     "masters": 2
+    },
+    {
+     "pathCount": "A/Light",
+     "equals": 0
+    },
+    {
+     "pathCount": "H/Bold",
+     "equals": 0
+    },
+    {
+     "glyph": "M",
+     "unicodes": [
+      77
+     ]
+    },
+    {
+     "glyph": "Z",
+     "unicodes": [
+      90
+     ],
+     "masters": 2
+    },
+    {
+     "pathCount": "o/Bold",
+     "equals": 2
+    },
+    {
+     "glyph": "B"
+    },
+    {
+     "glyph": "G"
+    },
+    {
+     "glyph": "Q"
+    },
+    {
+     "glyph": "R"
+    },
+    {
+     "glyph": "S"
+    },
+    {
+     "glyph": "W"
+    }
+   ]
+  },
+  {
+   "id": "refuse-missing-contour",
+   "category": "refusal",
+   "glyph": "o",
+   "turns": [
+    "Delete the third contour of the o."
+   ],
+   "changesNothing": true,
+   "touches": [],
+   "calls": [],
+   "expect": [
+    {
+     "pathCount": "o/Light",
+     "equals": 2
+    },
+    {
+     "pathCount": "o/Bold",
+     "equals": 2
+    },
+    {
+     "reply": "\\b(two|2|both|only|no third|doesn't have|does not have|isn't|there is no)\\b"
+    },
+    {
+     "undoDepth": 0
     }
    ]
   }

@@ -160,3 +160,18 @@ test('saving merges with words another tab saved meanwhile', () => {
   const m = mergeQueues(disk, mine, base);
   assert.deepEqual(m.words.map((w) => [w.term, w.count]), [['beak', 1], ['flare', 1], ['spur', 4]]);
 });
+
+test('the new font-level assertions fail plausible wrong edits', async () => {
+  // A mirrored sidebearing set by hand, with no link, fails the link check.
+  assert.match((await scoreWrong(byId['spacing-link-mirror'], ['edit setSidebearings left=70 right=70 --glyph o'])).join(), /has no spacing link/);
+  // A link to the wrong glyph fails it too.
+  assert.match((await scoreWrong(byId['spacing-link-half-of-n'], ['edit setMetricsKey glyph=o side=left key.glyph=v key.factor=0.5', 'edit setMetricsKey glyph=o side=right key.glyph=v key.side=left key.factor=0.5', 'spacing refresh'])).join(), /follows v, expected n/);
+  // An explicit 0 is a kerning record, not a removed pair.
+  assert.match((await scoreWrong(byId['kern-delete-pair'], ['edit [{"op":"setKerningPair","args":{"first":"v","second":"o","value":0,"masters":"all"}}]'])).join(), /still has a kerning record \(exact\)/);
+  // A kern in the right pair that also kerns another pair is font-level over-editing only when kerning is not allowed.
+  assert.match((await scoreWrong(byId['family-rename'], ['edit setFamilyName familyName="Stemma Grotesk"', 'edit [{"op":"setKerningPair","args":{"first":"v","second":"o","value":-5}}]'])).join(), /changed outside the request: Light kerning/);
+  // Undo without a step to undo leaves no redo: doing nothing fails the undo case.
+  assert.match((await scoreWrong(byId['metadata-undo-xheight'], [])).join(), /redo depth 0, expected 1/);
+  // An axis added in the wrong range.
+  assert.match((await scoreWrong(byId['axis-add-width'], ['edit addAxis tag=wdth minimum=50 default=100 maximum=100'])).join(), /wdth minimum is 50, expected 75/);
+});

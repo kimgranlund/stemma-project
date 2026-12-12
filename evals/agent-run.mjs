@@ -29,6 +29,9 @@ import { createChat, httpTransport } from '../src/agent/chat.js';
 import { masterById } from '../src/core/model.js';
 import { assertOne, runCall } from './run.mjs';
 import { makeAttachment, sniffType, createImageShelf } from '../src/agent/images.js';
+import { createMemoryFS } from '../src/store/fs.js';
+import { createProjectStore } from '../src/store/store.js';
+import { createFileService } from '../src/store/files.js';
 
 const here = (p) => fileURLToPath(new URL(p, import.meta.url));
 
@@ -37,7 +40,7 @@ const here = (p) => fileURLToPath(new URL(p, import.meta.url));
 // input $4, output $20, cache reads $0.20; cache writes (5-minute) at 1.25x input.
 export const PRICES = { 'claude-opus-5-5': { input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5 } };
 
-const CASE_KEYS = new Set(['id', 'category', 'glyph', 'master', 'turns', 'followUp', 'shouldAsk', 'touches', 'selection', 'setup', 'calls', 'expect', 'images']);
+const CASE_KEYS = new Set(['id', 'category', 'glyph', 'master', 'turns', 'followUp', 'shouldAsk', 'changesNothing', 'touches', 'fontTouches', 'selection', 'setup', 'calls', 'expect', 'images']);
 
 /**
  * A case's image (images: PNG paths relative to evals/), as the chat sends it with the first turn.
@@ -52,7 +55,8 @@ export async function loadCaseImage(path) {
 // Ids and selector syntax have no place in a designer's words.
 const NOT_PLAIN = /\b[nhsp]\d+\b|>>|\$c\d|\[[a-zA-Z]+[<>=]/;
 // Assertions that read state the agent's words or calls can't fake.
-const STATE_ONLY = ['anyOf', 'ink', 'point', 'nodeNear', 'same', 'handleCount', 'nodeCount', 'pathCount', 'path', 'measure', 'metrics', 'backgroundImage', 'glyph', 'compatible', 'treatment', 'queued', 'onlyChanged', 'undoDepth', 'openProposals', 'reply', 'skillProposal', 'skill'];
+const STATE_ONLY = ['anyOf', 'ink', 'point', 'nodeNear', 'same', 'handleCount', 'nodeCount', 'pathCount', 'path', 'measure', 'metrics', 'backgroundImage', 'glyph', 'compatible', 'treatment', 'queued', 'onlyChanged', 'undoDepth', 'openProposals', 'reply', 'skillProposal', 'skill',
+  'kerning', 'metricsKey', 'designAxis', 'derived', 'redoDepth', 'fontOnlyChanged', 'anchor', 'component', 'master', 'instance', 'family', 'shape'];
 
 export function loadAgentCases(file = here('./agent.json')) {
   return JSON.parse(readFileSync(file, 'utf8')).cases;
@@ -82,6 +86,8 @@ export function checkCases(cases) {
 /** A fresh session for a case: sample font, glyph and master in view, selection, setup lines run. */
 async function startCase(c) {
   const session = createSession({ font: createSampleFont(), glyph: c.glyph ?? 'n' });
+  // A project store in memory, as the page has, so derive, sample and project run as they do there.
+  createFileService({ store: createProjectStore(createMemoryFS()), session, download: () => {} });
   // The case's images are the ones the chat holds, so a step can place only those (addImage).
   const shelf = createImageShelf();
   for (const att of await Promise.all((c.images ?? []).map(loadCaseImage))) shelf.keep(att);
@@ -97,7 +103,7 @@ async function startCase(c) {
 /** Score a finished case: every expect assertion plus "nothing outside touches changed". */
 export function scoreCase(c, { session, startFont, reply = null, skipReply = false }) {
   const failures = [];
-  const all = [...c.expect, { onlyChanged: c.touches }];
+  const all = [...c.expect, { onlyChanged: c.touches }, { fontOnlyChanged: c.fontTouches ?? [] }];
   for (const a of all) {
     if (skipReply && 'reply' in a) continue;
     let msg;
@@ -122,7 +128,8 @@ export async function runReference(cases) {
     const failures = error ? [`reference call failed: ${error.message}`] : scoreCase(c, { ...ref, skipReply: true });
     const idle = await startCase(c);
     const idleFailures = scoreCase(c, { ...idle, skipReply: true });
-    const changesNothing = c.touches.length === 0;
+    // Only a case marked changesNothing (a question, a refusal) may pass on the untouched font.
+    const changesNothing = c.changesNothing === true;
     const vacuous = !changesNothing && idleFailures.length === 0;
     results.push({ id: c.id, category: c.category, pass: !failures.length && !vacuous, failures: vacuous ? ['passes on the untouched font: the case checks nothing'] : failures });
   }
@@ -198,7 +205,8 @@ export function summarize(records, cases) {
   for (const r of scored) { byCat[r.category] ??= [0, 0]; byCat[r.category][0] += r.pass; byCat[r.category][1]++; }
   const should = new Set(cases.filter((c) => c.shouldAsk).map((c) => c.id));
   const askRight = scored.filter((r) => should.has(r.id)).filter((r) => r.asked).length;
-  const askWrong = scored.filter((r) => !should.has(r.id) && r.asked && r.category !== 'question').length;
+  const quiet = new Set(cases.filter((c) => c.changesNothing).map((c) => c.id));
+  const askWrong = scored.filter((r) => !should.has(r.id) && r.asked && r.category !== 'question' && !quiet.has(r.id)).length;
   return {
     cases: records.length,
     scored: scored.length,

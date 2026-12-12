@@ -3,7 +3,7 @@
   "skills": [
     {
       "name": "draw-letter",
-      "description": "Create a whole letter from the font's own measurements in every master, and report what was measured or assumed.",
+      "description": "Create a whole letter from the font's own measurements in every master, and report what was measured or assumed. Not for setting up empty glyphs (\"set up A to Z\").",
       "tags": [
         "glyph",
         "stem",
@@ -121,6 +121,7 @@
       ],
       "tools": [
         "context",
+        "metrics",
         "anatomy",
         "inspect",
         "measure",
@@ -133,7 +134,7 @@
       ],
       "scope": null,
       "effect": "edits",
-      "body": "# Spacing from sides\n\nClassic spacing starts from two control glyphs: a straight-sided one (n for lowercase, H for capitals) and a round\none (o, O). A straight side of a new glyph takes the control's straight sidebearing; a round side takes the round one.\n\n## Steps\n\n1. Call `context`. It lists the width and the left and right sidebearings of the glyph in view in every master.\n   Ask which glyph to space if the request does not say and nothing is in view.\n2. Read the control glyphs' sidebearings per master: `context` with the control glyph in view, or `inspect`.\n   If a control glyph does not exist, say so and ask which glyph to take the values from. Never invent a value.\n3. Decide each side of the target from its shape: `anatomy` reports vertical stems; a side whose outermost points sit\n   on a vertical stem is straight, and a side made of a curve's extreme is round. When a side is neither (a diagonal,\n   as in v), say so and ask, or use the value the designer gave.\n4. Apply with one `edit` per master: `setSidebearings` with `left` and `right`, the step's `master` set to that\n   master's name. Sidebearings are measured on the outline's exact bounding box, and setting the left moves the\n   outline and keeps the right.\n5. Report the values per master, which control each came from, and `check` the glyph.\n\n## Rules\n\n- Each master is edited on its own; that is why there is one edit per master.\n- A number in the request is a parameter: \"60 on the left\" means left 60, whatever the controls say.\n- Only setSidebearings and setWidth may change the font while this skill is active."
+      "body": "# Spacing from sides\n\nClassic spacing starts from two control glyphs: a straight-sided one (n for lowercase, H for capitals) and a round\none (o, O). A straight side of a new glyph takes the control's straight sidebearing; a round side takes the round one.\n\n## Steps\n\n1. Call `context`. It lists the width and the left and right sidebearings of the glyph in view in every master.\n   Ask which glyph to space if the request does not say and nothing is in view.\n2. Read the control glyphs' sidebearings per master with `metrics` (any glyph, every master, without changing the\n   view). To give one glyph another's sidebearings (\"space the v like the o\"), read the other glyph the same way.\n   If a control glyph does not exist, say so and ask which glyph to take the values from. Never invent a value.\n3. Decide each side of the target from its shape: `anatomy` reports vertical stems; a side whose outermost points sit\n   on a vertical stem is straight, and a side made of a curve's extreme is round. When a side is neither (a diagonal,\n   as in v), say so and ask, or use the value the designer gave.\n4. Apply with one `edit` per master: `setSidebearings` with `left` and `right`, the step's `master` set to that\n   master's name. Sidebearings are measured on the outline's exact bounding box, and setting the left moves the\n   outline and keeps the right.\n5. Report the values per master, which control each came from, and `check` the glyph.\n\n## Rules\n\n- Each master is edited on its own; that is why there is one edit per master.\n- A number in the request is a parameter: \"60 on the left\" means left 60, whatever the controls say.\n- Only setSidebearings and setWidth may change the font while this skill is active."
     }
   ]
 }
