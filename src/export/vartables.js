@@ -219,11 +219,3 @@ export function makeMvar(regions, records) {
   w.bytes(store.bytes);
   return w.toBytes();
 }
-
-/** GDEF 1.3 holding only an item variation store (for the kerning deltas GPOS points into). */
-export function makeGdefVarStore(storeBytes) {
-  const w = new BinWriter();
-  w.u16(1).u16(3).u16(0).u16(0).u16(0).u16(0).u16(0).u32(18);
-  w.bytes(storeBytes);
-  return w.toBytes();
-}
