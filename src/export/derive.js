@@ -111,13 +111,16 @@ export function normalizeDerived(input, target) {
   const swaps = normalizeSwaps(input.swaps ?? [], target);
   const overlap = input.overlap ?? 'remove';
   if (overlap !== 'remove' && overlap !== 'keep') throw new Error(`derive ${target.styleName}: overlap is remove or keep, not ${overlap}`);
+  const name = input.styleName == null ? null : String(input.styleName).trim();
+  // A style name is one CLI value: no double quotes, nothing that reads as an option.
+  if (name != null && (!name || name.includes('"') || name.startsWith('--'))) throw new Error(`derive ${target.styleName}: the style name ${JSON.stringify(input.styleName)} is empty, holds a double quote or starts with --; give one such as "${target.styleName} Italic"`);
   const upright = String(target.styleName ?? 'Regular').trim();
   const defaultStyle = /^(regular|roman|upright)$/i.test(upright) ? 'Italic' : `${upright} Italic`;
   const styleMapStyleName = input.styleMapStyleName ?? null;
   if (styleMapStyleName != null && !['italic', 'bold italic'].includes(styleMapStyleName)) throw new Error(`derive ${target.styleName}: the style map style of an italic is italic or bold italic, not ${styleMapStyleName}`);
   return {
     enabled: input.enabled !== false, angle, overlap, ...(swaps.length ? { swaps } : {}),
-    styleName: String(input.styleName ?? defaultStyle).trim(),
+    styleName: name ?? defaultStyle,
     ...(styleMapStyleName ? { styleMapStyleName } : {}),
     ...(input.postscriptFontName ? { postscriptFontName: String(input.postscriptFontName) } : {}),
   };

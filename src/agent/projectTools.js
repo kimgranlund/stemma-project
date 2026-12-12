@@ -1,11 +1,24 @@
-// The session's project and skill tools: project, skill and writeSkill. project
-// saves, opens and exports through the files service; skill reads one skill;
-// writeSkill proposes a project skill.
+// The session's project and skill tools: project, derive, skill and writeSkill.
+// project saves, opens and exports through the files service; derive keeps the
+// derived italic recipes; skill reads one skill; writeSkill proposes a project skill.
 
 import { vocab } from '../vocab/index.js';
 import { registry } from '../ops/index.js';
 import { createModelTools } from '../tools/modelTools.js';
 import { skillsFor, skillText, checkWrittenSkill, textHash, lineChanges, lineDiff, LIMITS as SKILL_LIMITS, ALWAYS_ALLOWED } from '../skills/index.js';
+
+// Style names never hold a double quote or start with -- (normalizeDerived refuses both), so quoting is enough.
+const quoteArg = (v) => (/\s/.test(v) ? `"${v}"` : v);
+
+/** The CLI line that sets a recipe exactly as it is stored, on an upright by id. */
+function deriveSetLine(id, r) {
+  return [
+    'derive set', id, `--angle ${r.angle}`, `--style ${quoteArg(r.styleName)}`,
+    `--swap ${r.swaps?.length ? r.swaps.map((p) => p.join('=')).join(',') : 'none'}`,
+    r.overlap === 'keep' ? '--overlap keep' : '--overlap remove', r.enabled === false ? '--off' : '--on',
+    r.styleMapStyleName ? `--styleMapStyleName ${quoteArg(r.styleMapStyleName)}` : '', r.postscriptFontName ? `--ps ${quoteArg(r.postscriptFontName)}` : '',
+  ].filter(Boolean).join(' ');
+}
 
 /** shared: the session's state and helpers, built by createSession in session.js. */
 export function projectTools(shared) {
@@ -80,6 +93,7 @@ export function projectTools(shared) {
       case 'draw': return `draw ${e.glyph}${e.skeleton === 'given' ? ' --skeleton ...' : ''}`;
       case 'commit': return e.rejected ? `reject ${e.proposal}` : `accept ${e.proposal}`;
       case 'checkpoint': return `checkpoint ${json(e.name)}`;
+      case 'derive': return e.line;
       default: return null;
     }
   }
@@ -106,6 +120,38 @@ export function projectTools(shared) {
         case 'restore': return f.restore({ checkpoint: name });
         default: throw new Error(`project: action is save, list, open, export, checkpoint, checkpoints or restore, not ${action}`);
       }
+    },
+    /**
+     * Derived italic recipes (issue #85), through the files service: list, set, clear and preview.
+     * A recipe is a font setting that only export reads; no drawing changes. Until project settings
+     * have undo (issue #60), set and clear answer with `restore`, the command that puts the recipe
+     * back as it was.
+     * The CLI runs through here too, so a typed line gets the same restore and record.
+     * @param {{ action?: string, target?: string, angle?: number | string, styleName?: string, swaps?: string[], overlap?: string, enabled?: boolean, glyph?: string, styleMapStyleName?: string, postscriptFontName?: string }} [req]
+     */
+    derive({ action = 'list', target, angle, styleName, swaps, overlap, enabled, glyph, styleMapStyleName, postscriptFontName } = {}) {
+      const f = shared.api.files;
+      if (!f) throw new Error('derive: no project store is attached to this session.');
+      const given = { styleName, swaps, overlap, enabled, styleMapStyleName, postscriptFontName };
+      const fields = Object.fromEntries(Object.entries(given).filter(([, v]) => v != null));
+      if (action === 'list') return f.derive({ action });
+      if (action === 'preview') {
+        // The SVGs are for the Italic pane; the model reads the points.
+        const { svg, ...r } = f.derive({ action, target, angle, glyph: glyph ?? s.glyph, ...fields });
+        return r;
+      }
+      if (action !== 'set' && action !== 'clear') throw new Error(`derive: action is list, set, clear or preview, not ${action}`);
+      const before = f.derive({ action: 'list' }).uprights;
+      const r = action === 'set' ? f.derive({ action, target, angle, ...fields }) : f.derive({ action, target });
+      if (action === 'clear' && r.cleared == null) return r; // nothing changed, so nothing to restore or record
+      // The id, not the style name: an instance can share a master's style name.
+      const up = before.find((u) => u.id === target) ?? before.find((u) => u.styleName.toLowerCase() === String(target).toLowerCase());
+      const was = up?.recipe ?? null;
+      const restore = !was ? `derive clear ${up.id}` : deriveSetLine(up.id, was);
+      const line = action === 'set' ? deriveSetLine(up.id, r.recipe) : `derive clear ${up.id}`;
+      s.log.push({ tool: 'derive', action, target: up.id, line });
+      emit('derive');
+      return { ...r, restore, restoreNote: 'Recipes have no undo yet (issue #60): run restore to put this one back as it was.' };
     },
     /**
      * Skills (src/skills): with a name, the skill's text (steps, rules, the tools it allows);

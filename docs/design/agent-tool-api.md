@@ -129,8 +129,9 @@ The model sees 18 tools (`src/agent/modelTools.js`). Operation and treatment nam
 | `skill` | Loads a skill (a short how-to guide) and makes it active for the request, limiting the tools to the ones it lists; or lists and matches skills. Added 11 December 2026; see [skills](skills.md) | read-only | `stemma skill ink-traps`, `stemma skills ink trap` |
 | `writeSkill` | Drafts, checks and proposes a project skill (create, update, delete). Writes are always a proposal only the person saves; `commit` refuses them. Added 11 December 2026; see [skills](skills.md) | proposes a project change | `stemma writeskill draft`, `stemma writeskill {"action":"delete","name":"slab-serifs","why":"..."}` |
 | `sample` | Saves, recalls and steps through named proof samples (view state, never an undo step), and compares a sample in the source with the exact bytes of the last build, named by SHA-256 digest: glyph, advance and offset per character, missing characters, and whether the build is stale or superseded. Added 12 December 2026 (issue #86); see [the project folder](stemma-project-folder.md#proof-samples-and-exact-builds) | read-only | `stemma sample save EVE EVE --at "last E"`, `stemma sample compare EVE` |
+| `derive` | Lists, sets, clears and previews derived italic recipes: a slanted sibling of a master or instance, built at export from a private copy, with glyph swaps. Set and clear answer with `restore`, the command that puts the recipe back, until project settings have undo (#60). Added 12 December 2026 (issue #85); see [derived italics](stemma-project-folder.md#derived-italics) | changes the font (its export settings, never a drawing) | `stemma derive set Light --angle 9 --swap a=a.italic` |
 
-`commit` and `history` are the only tools that change the font, and the harness can require the person's click for `commit` while letting the agent call everything else freely.
+`commit` and `history` are the only tools that change the drawings (`derive` changes only export settings), and the harness can require the person's click for `commit` while letting the agent call everything else freely.
 
 ### L0 operations, by namespace
 
@@ -330,3 +331,7 @@ Added on 12 December 2026, for GitHub issue #65 (landmarks across masters; the M
 Added on 12 December 2026, after Kim allowed one-master structural edits as an explicit opt-in (batch question 3, built in #107):
 
 - **A landmarks repair is an edit.** Each repair `landmarks` offers is a list of edit steps with `glyph`, `master` and `scope: "this"`, and the result's `cli` gives the matching `edit` line, so the agent passes them to `edit` unchanged and a transcript replays them. `edit` always proposes a one-master structural change, so the designer sees the compatibility warning and accepts it; undo restores the old start. Point ids still follow their points, so after a repair a master's ids differ from the reference's until the id refactor remaps them (`pairsAfter` is that bijection).
+
+Added on 12 December 2026, for GitHub issue #85 (the derive model tool):
+
+- **The agent sets derived italic recipes directly, with a restore line instead of undo.** A recipe changes what export builds, never a drawing, and every export is still a proposal the person accepts, so nothing leaves the editor on the agent's word. Settings have no undo until #60, so `derive set` and `derive clear` answer with `restore`: the exact command that puts the recipe back (`derive clear Light` when there was none). The preview leaves out the Italic pane's SVGs and gives the slanted points.

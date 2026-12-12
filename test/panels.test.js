@@ -168,11 +168,11 @@ test('the Italic panel turns a recipe off and on again, and escapes what the per
   const { setup } = await import('./support/files.js');
   const { session } = setup();
   const f = session.files;
-  f.derive(recipeInput('m-light', { angle: '9', styleName: 'Lean "<i>"' }));
+  f.derive(recipeInput('m-light', { angle: '9', styleName: 'Lean <i> & co' }));
   let html = italicHtml(f.derive({ action: 'list' }));
   assert.match(html, /Off: the recipe is kept/, 'an unchecked Build it box keeps the recipe and builds nothing');
   assert.match(html, /<input name="enabled" type="checkbox" >/);
-  assert.match(html, /value="Lean &quot;&lt;i&gt;&quot;"/);
+  assert.match(html, /value="Lean &lt;i&gt; &amp; co"/);
   assert.doesNotMatch(html, /<i>/);
   f.derive(recipeInput('m-light', { angle: '9', styleName: 'Light Italic', enabled: 'on' }));
   html = italicHtml(f.derive({ action: 'list' }));

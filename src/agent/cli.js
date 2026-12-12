@@ -494,7 +494,7 @@ async function runSample(session, rest) {
   return actions[action]();
 }
 
-/** "derive set Medium --angle 9 --style 'Medium Italic'", list, clear and preview, as files.derive takes them. */
+/** "derive set Medium --angle 9 --style 'Medium Italic'", list, clear and preview, through the session's derive tool. */
 function runDerive(session, rest) {
   const f = session.files;
   if (!f) throw new Error('derive: no project store is attached to this session.');
@@ -515,7 +515,7 @@ function runDerive(session, rest) {
   }
   const [action = 'list', ...target] = words;
   const { style, ps, swap, ...other } = opts;
-  return f.derive({ action, target: target.join(' ') || undefined, ...other, ...(style ? { styleName: style } : {}), ...(ps ? { postscriptFontName: ps } : {}), ...(swap != null ? { swaps: swap === 'none' ? [] : swap.split(',') } : {}) });
+  return session.tools.derive({ action, target: target.join(' ') || undefined, ...other, ...(style ? { styleName: style } : {}), ...(ps ? { postscriptFontName: ps } : {}), ...(swap != null ? { swaps: swap === 'none' ? [] : swap.split(',') } : {}) });
 }
 
 /** The name of the master in view, for commands that answer for one master. */
