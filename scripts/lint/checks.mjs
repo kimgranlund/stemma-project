@@ -50,20 +50,22 @@ export const MAY_IMPORT = {
   core: [],
   vocab: [],
   pathops: ['core'],
-  ops: ['core', 'pathops', 'vocab'],
+  formats: [], // file syntaxes (XML, plist, designspace, file names): no model, no I/O
+  ops: ['core', 'pathops', 'vocab', 'treatments'], // ops/index.js composes the registry, treatment ops included
   measure: ['core', 'vocab'],
   select: ['core', 'measure', 'vocab'],
   treatments: ['core', 'measure', 'pathops', 'vocab'],
   draw: ['core', 'measure', 'vocab'],
   workers: ['core', 'measure', 'pathops', 'select', 'treatments', 'vocab'],
-  store: ['core', 'vocab', 'skills', 'export'],
-  export: ['core', 'pathops', 'treatments', 'vocab', 'vendor'],
-  skills: ['core', 'ops', 'select', 'vocab'],
+  store: ['core', 'vocab', 'skills', 'export', 'formats'],
+  export: ['core', 'pathops', 'treatments', 'vocab', 'vendor', 'formats'],
+  tools: ['core', 'export'], // the model-facing tool list and the CLI command table
+  skills: ['core', 'ops', 'select', 'vocab', 'tools'],
   diag: ['core'],
   data: ['core', 'ops'],
-  agent: ['core', 'ops', 'measure', 'select', 'treatments', 'draw', 'workers', 'store', 'vocab', 'skills', 'pathops', 'diag'],
+  agent: ['core', 'ops', 'measure', 'select', 'treatments', 'draw', 'workers', 'store', 'vocab', 'skills', 'pathops', 'diag', 'tools'],
   canvas: ['core', 'ops', 'measure', 'treatments', 'pathops', 'vocab'],
-  ui: ['core', 'agent', 'store', 'diag', 'vocab', 'skills'],
+  ui: ['core', 'agent', 'store', 'diag', 'vocab', 'skills', 'tools'],
   vendor: [],
   '(root)': null, // app.js and preview.js wire everything together
 };
@@ -162,8 +164,8 @@ const cliParity = {
   criteria: 'N5',
   input: async () => {
     const { registry } = await import('../../src/ops/index.js');
-    const { createModelTools } = await import('../../src/agent/modelTools.js');
-    const { COMMANDS } = await import('../../src/agent/commands.js');
+    const { createModelTools } = await import('../../src/tools/modelTools.js');
+    const { COMMANDS } = await import('../../src/tools/commands.js');
     return { tools: createModelTools(registry).names(), commands: COMMANDS };
   },
   scan: ({ tools, commands }) => tools.filter((t) => !commands.includes(t))

@@ -25,7 +25,7 @@ The page owns the conversation and the font; the gateway owns everything that co
 | Part | Owns | File |
 |---|---|---|
 | Page | The conversation (append-only), the tool loop, every tool call, the font and its undo history | `src/agent/chat.js`, `src/agent/chatPanel.js` |
-| Tool table | The 10 model tools, their JSON Schemas, effects and CLI spellings, built from the session tools and the operation registry | `src/agent/modelTools.js` |
+| Tool table | The 10 model tools, their JSON Schemas, effects and CLI spellings, built from the session tools and the operation registry | `src/tools/modelTools.js` |
 | Gateway | The API key, the pinned endpoint, retries before the first byte, timeouts, request limits, replay and record | `gateway/gateway.mjs`, `gateway/upstream.mjs` |
 | Config | Default model `claude-opus-5-5` and effort `medium`, the models and efforts the page may pick (`choices`), API version `2026-10-21`, betas, adaptive thinking with progress updates, server-side fallbacks, prompt caching, limits | `gateway/config.json` |
 | Pickers | The model and effort menus in the composer, the pick kept in this browser's localStorage (`stemma.chat.pick`) | `src/agent/chatSettings.js` |

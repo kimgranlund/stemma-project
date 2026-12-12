@@ -9,7 +9,6 @@ The SVG editing surface: viewport, rendering, hit testing, the Select tool and t
 | `hittest.js` | Hit testing in model space. |
 | `keyed.js` | A keyed element pool for one SVG group. |
 | `render.js` | One SVG document draws the editor. |
-| `scenes.js` | Scenes: what the canvas shows (docs/design/screen-layout.md). |
 | `selectTool.js` | The Select tool. |
 | `view.js` | The viewport: zoom and pan. |
 

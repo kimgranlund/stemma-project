@@ -13,7 +13,7 @@
 // tool list it sends upstream, and the page imports it to run the calls.
 
 import { validate } from '../core/schema.js';
-import { EXPORT_FORMATS } from '../store/files.js';
+import { EXPORT_FORMATS } from '../export/formats.js';
 
 const MAX_RESULT_CHARS = 16000;
 
