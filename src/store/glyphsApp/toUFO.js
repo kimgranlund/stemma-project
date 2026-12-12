@@ -20,13 +20,18 @@
 //                            to_designspace_axes and to_designspace_instances give them (axes.js, 6.17.2,
 //                            read 12 December 2026): Axis Mappings, else Axis Location on every master,
 //                            else the active instances' weight and width classes
-// Everything else (brace, bracket and colour layers, backgrounds, hints, guides,
+//   bracket layers        -> <glyph>.BRACKET.varAltNN glyphs and designspace <rules> (brackets.js, glyphsLib
+//                            6.17.2 builder/bracket_layers.py and its preflight transformations, read 12 December 2026);
+//                            the "Feature for Feature Variations" parameter -> processing="last" (rclt) or the
+//                            varLib feature tag lib key
+// Everything else (brace and colour layers, backgrounds, hints, guides,
 // other custom parameters, RTL kerning, user data) is listed in the report as
 // not imported. Glyphs 2 files come in through glyphs2.js and
 // .glyphspackage folders through package.js, both as Glyphs 3-shaped data.
 
 import { parse } from './openstep.js';
 import { designspaceAxes, designspaceInstances } from './axes.js';
+import { preflightBrackets, bracketGlyphs, expandKerning, BRACKET_LAYER_KEY } from './brackets.js';
 import { isGlyphs2, upgradeGlyphs2, numberOr } from './glyphs2.js';
 import { writePlist, toPlistLines } from '../../formats/plist.js';
 import { escapeAttr, formatNumber } from '../../formats/xml.js';
@@ -59,7 +64,7 @@ export function glyphsDataToUFO(doc, { fileName = 'Font.glyphs' } = {}) {
   const notImported = {};
   const skip = (what, k = 1) => { notImported[what] = (notImported[what] ?? 0) + k; };
   for (const k of Object.keys(src)) if (!KNOWN_FONT_KEYS.has(k)) skip(`font ${k}`);
-  for (const p of src.customParameters ?? []) if (!['Variable Font Origin', 'Axis Mappings'].includes(p.name)) skip(`font custom parameter ${p.name}`);
+  for (const p of src.customParameters ?? []) if (!['Variable Font Origin', 'Axis Mappings', 'Feature for Feature Variations'].includes(p.name)) skip(`font custom parameter ${p.name}`);
   if (src.kerningRTL) skip('right-to-left kerning');
   if (src.kerningVertical) skip('vertical kerning');
 
@@ -108,7 +113,12 @@ export function glyphsDataToUFO(doc, { fileName = 'Font.glyphs' } = {}) {
   const masterIds = new Set(masters.map((m) => m.id));
   // Smart parts (partsSettings) whose placements Stemma draws live: src/core/smart.js.
   const parts = new Set((src.glyphs ?? []).filter((g) => g.partsSettings?.length).map((g) => String(g.glyphname)));
-  for (const g of src.glyphs ?? []) {
+  // Bracket layers, after glyphsLib's preflight: reverse brackets resolved, composites given their components' brackets.
+  const pre = preflightBrackets(src.glyphs ?? [], masterIds, formatVersion);
+  const brackets = [];
+  const masterLayers = new Map(); // glyph -> master id -> master layer, for implicit bracket layers
+  const glyphLibs = new Map();
+  for (const g of pre.glyphs) {
     const name = String(g.glyphname);
     order.push(name);
     for (const k of Object.keys(g)) if (!KNOWN_GLYPH_KEYS.has(k)) skip(`glyph ${k}`);
@@ -123,6 +133,7 @@ export function glyphsDataToUFO(doc, { fileName = 'Font.glyphs' } = {}) {
     if (axes.length) glyphLib['com.stemma.glyphAxes'] = axes;
     // Glyphs poles (1 = bottom, 2 = top) -> values on the axes.
     const location = (sel) => Object.fromEntries(axes.filter((a) => sel?.[a.name] !== undefined).map((a) => [a.name, String(sel[a.name]) === '1' ? a.min : a.max]));
+    glyphLibs.set(name, glyphLib);
     const smartCount = new Map();
     for (const layer of g.layers ?? []) {
       const lid = String(layer.layerId);
@@ -135,13 +146,37 @@ export function glyphsDataToUFO(doc, { fileName = 'Font.glyphs' } = {}) {
         list[k].set(name, layerGlif(name, unicodes, layer, { 'com.stemma.glyphLocation': location(layer.partSelection), 'com.stemma.smartLayerId': `s${k + 1}` }, skip, parts));
         continue;
       }
-      if (layer.associatedMasterId || !masterIds.has(lid)) { skip(layer.attr?.coordinates || /[[{]/.test(layer.name ?? '') ? 'brace or bracket layers' : 'other layers (alternates, colour layers)'); continue; }
-      for (const k of Object.keys(layer)) if (!KNOWN_LAYER_KEYS.has(k)) skip(`layer ${k}`);
+      if (layer._rules && masterIds.has(owner) && !masterIds.has(lid) && !String(layer.name ?? '').includes('.background')) {
+        brackets.push({ glyph: name, layer, master: owner, exported: String(g.export) !== '0' });
+        continue;
+      }
+      if (layer.associatedMasterId || !masterIds.has(lid)) { skip(layer.attr?.coordinates || /[{]/.test(layer.name ?? '') ? 'brace layers' : 'other layers (alternates, colour layers)'); continue; }
+      if (!masterLayers.has(name)) masterLayers.set(name, new Map());
+      masterLayers.get(name).set(lid, layer);
+      for (const k of Object.keys(layer)) if (!KNOWN_LAYER_KEYS.has(k) && !k.startsWith('_')) skip(`layer ${k}`); // _rules: added by preflightBrackets
       const lib = lid === defaultMaster.id ? { ...glyphLib } : {};
       if (axes.length && layer.partSelection) lib['com.stemma.glyphLocation'] = location(layer.partSelection);
       glifs.get(lid).set(name, layerGlif(name, unicodes, layer, lib, skip, parts));
     }
   }
+
+  // Bracket glyphs: written to each master, kerned as their parent, swapped in by the rules.
+  const kerns = new Map(masters.map((m) => [m.id, convertKerning(src.kerningLTR?.[m.id])]));
+  const extraNames = [];
+  const { glyphs: bracketed, rules } = brackets.length ? bracketGlyphs(brackets, dsAxes, masters.map((m) => m.id), masterLayers) : { glyphs: [], rules: [] };
+  let nonExportBracket = false;
+  for (const b of bracketed) {
+    if (!extraNames.includes(b.name)) extraNames.push(b.name);
+    const lib = b.master === defaultMaster.id ? { ...glyphLibs.get(b.parent) } : {};
+    // Where the glyph came from, so a .glyphs export writes it back as a bracket layer (toGlyphs.js).
+    lib[BRACKET_LAYER_KEY] = { glyph: b.parent, ...(b.implicit || b.layer._synthesized ? { implicit: true } : { name: String(b.layer.name ?? ''), axisRules: (b.layer._rules ?? []).map(([lo, hi]) => ({ ...(lo != null ? { min: lo } : {}), ...(hi != null ? { max: hi } : {}) })) }) };
+    glifs.get(b.master).set(b.name, layerGlif(b.name, [], b.layer, lib, skip, parts));
+    if (skipExport.includes(b.parent)) { if (!skipExport.includes(b.name)) skipExport.push(b.name); nonExportBracket = true; }
+    expandKerning(b.parent, b.name, groups, kerns.get(b.master));
+  }
+  if (nonExportBracket) skipExport.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  const featureTag = (src.customParameters ?? []).find((p) => p.name === 'Feature for Feature Variations' && String(p.disabled) !== '1')?.value;
+  const dsRules = { rules, last: featureTag === 'rclt', tag: featureTag && featureTag !== 'rclt' && featureTag !== 'rvrn' ? String(featureTag) : null };
 
   // features.fea: classes, prefixes, then features, as glyphsLib writes them.
   const fea = [];
@@ -156,7 +191,7 @@ export function glyphsDataToUFO(doc, { fileName = 'Font.glyphs' } = {}) {
   // Write the tree.
   const tree = new Map();
   const dsPath = `${base}.designspace`;
-  tree.set(dsPath, designspace(dsAxes, masters, dsInstances));
+  tree.set(dsPath, designspace(dsAxes, masters, dsInstances, dsRules));
   for (const m of masters) {
     const ufo = m.dir;
     tree.set(`${ufo}/metainfo.plist`, writePlist({ creator: 'app.stemma', formatVersion: 3 }));
@@ -178,12 +213,12 @@ export function glyphsDataToUFO(doc, { fileName = 'Font.glyphs' } = {}) {
       tree.set(`${folder}/contents.plist`, writePlist(c));
     });
     if (Object.keys(groups).length) tree.set(`${ufo}/groups.plist`, writePlist(groups));
-    const kern = convertKerning(src.kerningLTR?.[m.id]);
+    const kern = kerns.get(m.id);
     if (kern) tree.set(`${ufo}/kerning.plist`, writePlist(kern));
     if (fea.length) tree.set(`${ufo}/features.fea`, fea.join('\n\n') + '\n');
     const contents = {};
     const usedFiles = new Set();
-    for (const name of order) {
+    for (const name of [...order, ...extraNames]) {
       const glif = glifs.get(m.id).get(name);
       if (glif == null) continue;
       contents[name] = glyphFileName(name, usedFiles);
@@ -191,7 +226,7 @@ export function glyphsDataToUFO(doc, { fileName = 'Font.glyphs' } = {}) {
     }
     tree.set(`${ufo}/glyphs/contents.plist`, writePlist(contents));
   }
-  return { tree, designspace: dsPath, formatVersion, report: { problems: [], notImported } };
+  return { tree, designspace: dsPath, formatVersion, report: { problems: pre.warnings, notImported } };
 }
 
 /** glyphsLib's get_regular_master (builder/axes.py), on { id, name } masters. */
@@ -222,7 +257,7 @@ function convertKerning(k) {
   return out;
 }
 
-function designspace(axes, masters, instances) {
+function designspace(axes, masters, instances, { rules = [], last = false, tag = null } = {}) {
   const lines = ['<?xml version="1.0" encoding="UTF-8"?>', '<designspace format="5.0">'];
   const n = formatNumber;
   if (axes.length) {
@@ -233,6 +268,15 @@ function designspace(axes, masters, instances) {
       lines.push(`${head}>`, ...a.map.map(([u, d]) => `      <map input="${n(u)}" output="${n(d)}"/>`), '    </axis>');
     }
     lines.push('  </axes>');
+  }
+  if (rules.length) {
+    lines.push(last ? '  <rules processing="last">' : '  <rules>');
+    for (const r of rules) {
+      lines.push(`    <rule name="${escapeAttr(r.name)}">`, '      <conditionset>');
+      for (const [axisName, [lo, hi]] of Object.entries(r.box)) lines.push(`        <condition name="${escapeAttr(axisName)}" minimum="${n(lo)}" maximum="${n(hi)}"/>`);
+      lines.push('      </conditionset>', ...r.subs.map(([a, b]) => `      <sub name="${escapeAttr(a)}" with="${escapeAttr(b)}"/>`), '    </rule>');
+    }
+    lines.push('  </rules>');
   }
   const loc = (location) => ['      <location>', ...axes.map((a) => `        <dimension name="${escapeAttr(a.name)}" xvalue="${n(location[a.name])}"/>`), '      </location>'];
   lines.push('  <sources>');
@@ -247,6 +291,7 @@ function designspace(axes, masters, instances) {
     }
     lines.push('  </instances>');
   }
+  if (tag) lines.push('  <lib>', '    <dict>', '      <key>com.github.fonttools.varLib.featureVarsFeatureTag</key>', `      <string>${escapeAttr(tag)}</string>`, '    </dict>', '  </lib>');
   lines.push('</designspace>', '');
   return lines.join('\n');
 }

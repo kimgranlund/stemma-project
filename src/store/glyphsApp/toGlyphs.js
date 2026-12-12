@@ -8,6 +8,9 @@
 //   features.fea -> one feature prefix, written as it is
 //   default master -> the Variable Font Origin custom parameter (its id)
 //   axis maps    -> the Axis Mappings custom parameter (user -> design per axis tag), when any axis has one or there are instances
+//   bracket glyphs -> <glyph>.BRACKET.varAltNN glyphs made from bracket layers on import (glyph lib
+//                   com.stemma.bracketLayer) go back as bracket layers of their glyph, with their axis rules;
+//                   the ones that stood in for a master layer are left out, as glyphsLib's to_glyphs does
 //   instances    -> instances with axesValues (design), isBold / isItalic / linkStyle from the style map
 //                   names, and familyNames / postscriptFontName properties when they differ from the font's
 // What does not go: Stemma's own lib data (glyph ids, anatomy, node types,
@@ -21,8 +24,10 @@ import { toText, join } from '../../formats/filePaths.js';
 import { defaultMasterOf } from '../../core/model.js';
 import { liveLayer, treatmentEnv } from '../../treatments/index.js';
 import { skippedTreatments } from '../../export/sources.js';
-import { readInstances, designAxes } from '../../formats/designspace.js';
+import { readInstances, designAxes, readRules } from '../../formats/designspace.js';
 import { axisMap } from '../../core/designspace.js';
+import { BRACKET_LAYER_KEY } from './brackets.js';
+import { BRACKET_GLYPH_RE } from '../../export/sources.js';
 
 const r5 = (v) => Math.round(v * 1e5) / 1e5;
 
@@ -43,12 +48,28 @@ export function fontToGlyphs(font, tree, sourcesDir, { now = Date.now(), omitSki
   const fea = toText(tree.get(join(ufoDir(def), 'features.fea')));
   const skipExport = new Set(defLib['public.skipExportGlyphs'] ?? []);
 
+  // Bracket glyphs go back as layers of their glyph: glyph name -> [{ master id, layer, info }].
+  const bracketOf = (g) => Object.values(g.layers).map((l) => l?.lib?.[BRACKET_LAYER_KEY]).find(Boolean);
+  const bracketLayers = new Map();
+  for (const g of Object.values(font.glyphs)) {
+    const info = bracketOf(g);
+    if (!info || !font.glyphs[info.glyph]) continue;
+    for (const m of font.masters) {
+      const l = g.layers[m.id];
+      const here = l?.lib?.[BRACKET_LAYER_KEY];
+      if (!l || !here || here.implicit) continue;
+      if (!bracketLayers.has(info.glyph)) bracketLayers.set(info.glyph, []);
+      bracketLayers.get(info.glyph).push({ m, layer: l, info: here });
+    }
+  }
+  const isBracket = (name) => BRACKET_GLYPH_RE.test(name) && Boolean(font.glyphs[name] && bracketOf(font.glyphs[name]));
+
   const kernSide = {};
   const classes = [];
   for (const [g, members] of Object.entries(groups)) {
     const m = /^public\.kern([12])\.(.+)$/.exec(g);
     if (!m) { classes.push({ code: members.join(' '), name: g }); continue; }
-    for (const name of members) (kernSide[name] ??= {})[m[1] === '1' ? 'kernRight' : 'kernLeft'] = m[2];
+    for (const name of members) if (!isBracket(name)) (kernSide[name] ??= {})[m[1] === '1' ? 'kernRight' : 'kernLeft'] = m[2];
   }
 
   const fontMaster = font.masters.map((m) => {
@@ -64,6 +85,7 @@ export function fontToGlyphs(font, tree, sourcesDir, { now = Date.now(), omitSki
   const glyphs = [];
   let treated = 0;
   for (const g of Object.values(font.glyphs)) {
+    if (isBracket(g.name)) continue;
     const layers = [];
     let anyTreated = false;
     for (const m of font.masters) {
@@ -84,6 +106,12 @@ export function fontToGlyphs(font, tree, sourcesDir, { now = Date.now(), omitSki
         layers.push({ ...glyphsLayer(m.id, sl, sl, notes), associatedMasterId: m.id, layerId: `${m.id}.${sl.smartId}`, name: smartLayerName(g, sl), partSelection: poles(g, sl, notes) });
       });
     }
+    (bracketLayers.get(g.name) ?? []).forEach(({ m, layer, info }, i) => {
+      const gl = glyphsLayer(m.id, layer, layer, notes);
+      // A component placing another bracket glyph places its glyph again; the bracket layer of that glyph swaps in.
+      for (const sh of gl.shapes ?? []) if (sh.ref !== undefined) { const b = BRACKET_GLYPH_RE.exec(String(sh.ref)); if (b) sh.ref = b[1]; }
+      layers.push({ ...gl, associatedMasterId: m.id, attr: { axisRules: info.axisRules ?? [] }, layerId: `${m.id}.bracket${i + 1}`, name: info.name || `[${i + 1}]` });
+    });
     if (anyTreated) treated++;
     const exportFlag = skipExport.has(g.name) || g.layers[def.id]?.lib?.['com.schriftgestaltung.Glyphs.Export'] === false ? 0 : undefined;
     const u = g.unicodes ?? [];
@@ -107,7 +135,8 @@ export function fontToGlyphs(font, tree, sourcesDir, { now = Date.now(), omitSki
     const k = plistAt(join(ufoDir(m), 'kerning.plist'));
     if (!k) continue;
     const side = (key, first) => String(key).replace(first ? /^public\.kern1\./ : /^public\.kern2\./, first ? '@MMK_L_' : '@MMK_R_');
-    kerningLTR[m.id] = Object.fromEntries(Object.entries(k).map(([a, row]) => [side(a, true), Object.fromEntries(Object.entries(row).map(([b, v]) => [side(b, false), v]))]));
+    // Pairs a bracket glyph inherited from its glyph on import are left out (glyphsLib's to_glyphs_kerning).
+    kerningLTR[m.id] = Object.fromEntries(Object.entries(k).filter(([a]) => !isBracket(a)).map(([a, row]) => [side(a, true), Object.fromEntries(Object.entries(row).filter(([b]) => !isBracket(b)).map(([b, v]) => [side(b, false), v]))]));
   }
 
   const info = def.ufo?.fontinfo ?? {};
@@ -143,6 +172,8 @@ export function fontToGlyphs(font, tree, sourcesDir, { now = Date.now(), omitSki
     versionMajor: info.versionMajor ?? 1,
     versionMinor: info.versionMinor ?? 0,
   };
+  const lostRules = readRules(font).rules.filter((r) => r.subs.some(([, to]) => !isBracket(to)));
+  if (lostRules.length) notes.add(`${lostRules.length} designspace rule${lostRules.length === 1 ? ' is' : 's are'} not written: Glyphs keeps glyph swaps as bracket layers, and only the ones Stemma made from bracket layers go back as such.`);
   if (fea && fea.trim()) notes.add('Features go in as one prefix (features.fea, as written); Glyphs shows them as code, not as separate classes and features.');
   if (font.masters.some((m) => m.ufo?.layers?.length)) notes.add('Background and other UFO layers are not exported.');
   const linked = Object.values(font.glyphs).filter((g) => g.metricsKeys || Object.values(g.layers).some((l) => l.metricsKeys)).length;

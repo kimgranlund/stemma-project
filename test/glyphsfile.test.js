@@ -80,10 +80,19 @@ function assertGlyph(got, want, where) {
   assert.deepEqual(got.anchors, want.anchors, `${where} anchors`);
 }
 
+/** The designspace rules of a converted tree, as the reference stores them (conditions sorted by axis name). */
+function designspaceRules(tree) {
+  const ds = parseXML([...tree].find(([p]) => p.endsWith('.designspace'))[1]);
+  const rules = firstElement(ds, 'rules');
+  return rules ? elements(rules, 'rule').map((r) => ({
+    name: r.attrs.name,
+    conditionSets: elements(r, 'conditionset').map((cs) => elements(cs, 'condition').map((c) => [c.attrs.name, Number(c.attrs.minimum), Number(c.attrs.maximum)]).sort()),
+    subs: elements(r, 'sub').map((x) => [x.attrs.name, x.attrs.with]),
+  })) : [];
+}
+
 /** Compare a converted tree against glyphsLib's reference; returns the number of glyphs compared. */
-function compareWithGlyphsLib(tree, ref, skip, { ignore = null } = {}) {
-  // ignore: glyphs glyphsLib makes from layers Stemma does not import yet (bracket layers -> name.BRACKET.x).
-  const keep = (n) => !ignore?.test(n);
+function compareWithGlyphsLib(tree, ref, skip) {
   const dirs = [...new Set([...tree.keys()].filter((p) => p.includes('.ufo/')).map((p) => p.split('/')[0]))];
   assert.equal(dirs.length, Object.keys(ref.masters).length, 'one UFO per master');
   const ds = parseXML([...tree].find(([p]) => p.endsWith('.designspace'))[1]);
@@ -103,8 +112,8 @@ function compareWithGlyphsLib(tree, ref, skip, { ignore = null } = {}) {
     assert.ok(r, `${d}: glyphsLib has a master ${info.styleName}`);
     for (const k of ['familyName', 'unitsPerEm', 'ascender', 'descender', 'xHeight', 'capHeight']) assert.equal(info[k], r.info[k], `${d} ${k}`);
     const lib = parsePlist(tree.get(`${d}/lib.plist`));
-    assert.deepEqual(lib['public.glyphOrder'], r.order.filter(keep));
-    assert.deepEqual(lib['public.skipExportGlyphs'], r.skipExport?.filter(keep));
+    assert.deepEqual(lib['public.glyphOrder'], r.order);
+    assert.deepEqual(lib['public.skipExportGlyphs'], r.skipExport);
     const kern = tree.has(`${d}/kerning.plist`) ? parsePlist(tree.get(`${d}/kerning.plist`)) : {};
     const flat = {};
     for (const [a, row] of Object.entries(kern)) for (const [b, v] of Object.entries(row)) flat[`${a}|${b}`] = v;
@@ -113,7 +122,7 @@ function compareWithGlyphsLib(tree, ref, skip, { ignore = null } = {}) {
     assert.deepEqual(Object.entries(groups).sort(), Object.entries(r.groups).sort(), `${d} groups`);
     const contents = parsePlist(tree.get(`${d}/glyphs/contents.plist`));
     for (const [name, want] of Object.entries(r.glyphs)) {
-      if (skip.has(name) || !keep(name)) continue;
+      if (skip.has(name)) continue;
       const g = parseXML(tree.get(`${d}/glyphs/${contents[name]}`));
       const outline = firstElement(g, 'outline');
       assertGlyph({
@@ -156,14 +165,17 @@ test('import: a Glyphs 2 file gives the UFOs glyphsLib gives', async () => {
 });
 
 test('import: .glyphspackage folders give the UFOs glyphsLib gives', async () => {
-  for (const [name, smart, count, ignore] of [['GlyphsUnitTestSans3.glyphspackage', ['h', 'm', 'n'], 3 * 8], ['Playfair-dollar.glyphspackage', [], 8 * 3, /\.BRACKET\./]]) {
+  // Playfair's _dollar-bar has bracket layers and dollar places it, so dollar gets bracket glyphs of its own (glyphsLib's align_alternate_layers).
+  for (const [name, smart, count] of [['GlyphsUnitTestSans3.glyphspackage', ['h', 'm', 'n'], 3 * 8], ['Playfair-dollar.glyphspackage', [], 8 * 7]]) {
     const tree = await fixtureTree(name);
     assert.equal(findPackage([...tree.keys()]), name);
     const doc = readPackage(tree);
     assert.deepEqual([...smartUsers(doc)].sort(), smart);
     const r = glyphsDataToUFO(doc, { fileName: name });
-    assert.equal(compareWithGlyphsLib(r.tree, await reference(name), smartUsers(doc), { ignore }), count, name);
-    if (ignore) assert.ok(r.report.notImported['brace or bracket layers'] > 0, 'bracket layers are reported');
+    const ref = await reference(name);
+    assert.equal(compareWithGlyphsLib(r.tree, ref, smartUsers(doc)), count, name);
+    assert.ok(!Object.keys(r.report.notImported).some((k) => /bracket/.test(k)), `${name}: bracket layers are imported`);
+    assert.deepEqual(designspaceRules(r.tree), ref.rules.map((x) => ({ ...x, conditionSets: x.conditionSets.map((cs) => [...cs].sort()) })), `${name} rules`);
   }
   const playfair = await fixtureTree('Playfair-dollar.glyphspackage');
   assert.ok(![...playfair.keys()].some((p) => p.endsWith('UIState.plist')), 'Playfair has no UIState.plist');

@@ -39,6 +39,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `gateway.test.js` | Tests `src/agent/session.js`, `src/agent/chat.js`, `src/agent/cli.js`. |
 | `geometry-parity.test.js` | Parity with the prototype's reference geometry (tools/svg/geom.py in kimgranlund/stemma-prototype), through the JSON snapshot in test/fixtures/prototype/geom-reference.json. |
 | `geometry.test.js` | Tests `src/core/geometry.js`. |
+| `glyphs-brackets.test.js` | Glyphs bracket layers -> <glyph>.BRACKET.varAltNN glyphs and designspace rules, and what a static instance keeps of them. |
 | `glyphs.test.js` | Tests `src/ops/index.js`, `src/core/compose.js`, `src/core/model.js`. |
 | `glyphsfile.test.js` | .glyphs and .glyphspackage import and export (Glyphs 2 and 3), checked against glyphsLib 6.17.2's reading of the same files. |
 | `helpers.js` |  |

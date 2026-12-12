@@ -1,0 +1,133 @@
+{
+.formatVersion = 3;
+axes = (
+{
+name = Weight;
+tag = wght;
+}
+);
+customParameters = (
+{
+name = "Feature for Feature Variations";
+value = rclt;
+}
+);
+familyName = Brackets;
+fontMaster = (
+{
+axesValues = (100);
+id = m1;
+name = Thin;
+},
+{
+axesValues = (900);
+id = m2;
+name = Black;
+}
+);
+glyphs = (
+{
+glyphname = A;
+kernRight = A;
+layers = (
+{
+layerId = m1;
+shapes = ({closed = 1; nodes = ((0,0,l),(100,0,l),(50,100,l));});
+width = 500;
+},
+{
+layerId = m2;
+shapes = ({closed = 1; nodes = ((0,0,l),(200,0,l),(100,100,l));});
+width = 600;
+},
+{
+associatedMasterId = m1;
+attr = {axisRules = ({min = 500;});};
+layerId = b1;
+name = "Thin [500]";
+shapes = ({closed = 1; nodes = ((0,0,l),(110,0,l),(55,90,l));});
+width = 510;
+},
+{
+associatedMasterId = m2;
+attr = {axisRules = ({min = 500;});};
+layerId = b2;
+name = "Black [500]";
+shapes = ({closed = 1; nodes = ((0,0,l),(210,0,l),(105,90,l));});
+width = 610;
+}
+);
+unicode = 65;
+},
+{
+glyphname = B;
+layers = (
+{
+attr = {axisRules = ({max = 300;});};
+layerId = m1;
+shapes = ({closed = 1; nodes = ((0,0,l),(120,0,l),(60,200,l));});
+width = 520;
+},
+{
+associatedMasterId = m1;
+attr = {axisRules = ({});};
+layerId = r1;
+name = "Thin []";
+shapes = ({closed = 1; nodes = ((0,0,l),(130,0,l),(65,210,l));});
+width = 530;
+},
+{
+layerId = m2;
+shapes = ({closed = 1; nodes = ((0,0,l),(220,0,l),(110,200,l));});
+width = 620;
+}
+);
+unicode = 66;
+},
+{
+glyphname = Adieresis;
+layers = (
+{
+layerId = m1;
+shapes = ({ref = A;});
+width = 500;
+},
+{
+layerId = m2;
+shapes = ({ref = A;});
+width = 600;
+}
+);
+unicode = 196;
+},
+{
+glyphname = V;
+kernLeft = V;
+layers = (
+{
+layerId = m1;
+shapes = ({closed = 1; nodes = ((0,100,l),(100,100,l),(50,0,l));});
+width = 500;
+},
+{
+layerId = m2;
+shapes = ({closed = 1; nodes = ((0,100,l),(200,100,l),(100,0,l));});
+width = 600;
+}
+);
+unicode = 86;
+}
+);
+kerningLTR = {
+m1 = {
+"@MMK_L_A" = {"@MMK_R_V" = -50;};
+A = {A = -5;};
+};
+m2 = {
+"@MMK_L_A" = {"@MMK_R_V" = -80;};
+};
+};
+unitsPerEm = 1000;
+versionMajor = 1;
+versionMinor = 0;
+}

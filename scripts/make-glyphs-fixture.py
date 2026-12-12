@@ -24,7 +24,8 @@ and, for the axes and instances only (#187, #188):
 and writes, for each, <name>.glyphslib.json: what glyphsLib's to_ufos makes of
 it (minimal, no anchor propagation, skipped glyphs in public.skipExportGlyphs),
 reduced to metrics, kerning, groups, glyph order and each glyph's outline, plus
-the designspace's default source and each master's design location. The
+the designspace's default source, each master's design location and the
+rules glyphsLib makes from bracket layers. The
 Stemma tests compare their own import against it. axes-instances.glyphslib.json holds,
 for every file above, the designspace's axes (user min, default, max, map) and
 instances (names, style map names, design location), as glyphsLib's to_designspace gives them.
@@ -57,6 +58,8 @@ for name in FILES:
         "default": ds.findDefault().styleName,
         "locations": {s.styleName: dict(s.location) for s in sources},
         "masters": {},
+        "rules": [{"name": r.name, "conditionSets": [[[c["name"], c.get("minimum"), c.get("maximum")] for c in cs] for cs in r.conditionSets], "subs": [list(x) for x in r.subs]} for r in ds.rules],
+        "rulesProcessingLast": ds.rulesProcessingLast,
     }
     for s in sources:
         u = s.font
