@@ -12,7 +12,7 @@
 
 import { render } from '../../vendor/solid/web/web.js';
 import { For, Show, createMemo, createSignal } from '../../vendor/solid/solid-js/solid.js';
-import { usesModel, placementsModel, resolveTrail, goToGlyph, goBack, selectedPaths, partName, editWords } from './componentsModel.js';
+import { usesModel, placementsModel, resolveTrail, goToGlyph, goBack, selectedPaths, partName, editWords, offsetSteps, decomposeStep } from './componentsModel.js';
 
 // The return trail outlives a mount, so closing and reopening the pane keeps the way back.
 // It is this pane's own view state (glyph, master and point ids and a viewport), never font
@@ -59,43 +59,41 @@ function mountPane(tpl, el, ctx) {
     const name = input.value.trim() || partName(s.font, s.glyph);
     const r = session.tools.edit([{ op: 'convertPathsToComponent', args: { glyph: s.glyph, paths, name } }], { why: `Extract ${paths.length} contour${paths.length > 1 ? 's' : ''} of ${s.glyph} as ${name}` });
     input.value = '';
-    if (r.applied) {
-      // An edit that makes a glyph shows it; here the designer stays on the host, with the
-      // new placement selected, and the part is one click away in the list above.
-      if (session.state.glyph !== s.glyph) session.canvas.setGlyph(s.glyph);
-      const placed = (layerNow()?.components ?? []).findLast((c) => c.base === name);
-      if (placed) session.canvas.setSelection([placed.id]);
-    }
+    // An edit that makes a glyph shows it; here the designer stays on the host, and the part is
+    // one click away in the list above. The moved contours are gone, so the selection empties.
+    if (r.applied && session.state.glyph !== s.glyph) session.canvas.setGlyph(s.glyph);
+    if (r.applied) session.canvas.setSelection([]);
     return editWords(r) || `${name} made, and placed in ${s.glyph}.${open.length ? ' Open contours stayed.' : ''}`;
   });
   // Offsets: a typed x or y moves the placement by the difference in the master in view;
   // with "All masters" on, every master moves by the same amount.
+  // Through tools.edit, so live-bound marks follow the moved placement in the same undo step.
   const offset = (id, axis, text) => run(() => {
-    const v = Number(text.trim());
-    const c = (layerNow()?.components ?? []).find((x) => x.id === id);
-    if (!text.trim() || !Number.isFinite(v) || !c) return '';
-    const d = v - c.transform[axis === 'x' ? 4 : 5];
-    if (!d) return '';
-    const r = session.canvas.commitSteps([{ op: 'moveComponent', args: { id, dx: axis === 'x' ? d : 0, dy: axis === 'y' ? d : 0 } }], `Move ${id} (${c.base}) ${axis} to ${v}`);
-    return (r?.warnings ?? []).map((w) => w.message ?? String(w)).join(' ');
+    const s = session.state, v = Number(text.trim());
+    if (!text.trim()) return '';
+    const steps = offsetSteps(s.font, s.glyph, s.master, id, axis, v, s.allMasters);
+    if (!steps.length) return '';
+    return editWords(session.tools.edit(steps, { why: `Move ${id} ${axis} to ${v}${steps.length > 1 ? ' (all masters)' : ''}` }));
   });
   const decompose = (id) => run(() => {
-    const c = (layerNow()?.components ?? []).find((x) => x.id === id);
-    return editWords(session.tools.edit([{ op: 'decomposeComponents', args: { ids: [id] } }], { why: `Decompose ${id}${c ? ` (${c.base})` : ''}` }));
+    const s = session.state, d = decomposeStep(s.font, s.glyph, s.master, id);
+    if ('problem' in d) return d.problem;
+    return editWords(session.tools.edit([d.step], { why: `Decompose ${id}` }));
   });
   function Pane() {
     const uses = createMemo(() => usesModel(ui.font(), ui.glyph(), ui.master()));
     const placements = createMemo(() => placementsModel(ui.font(), ui.glyph(), ui.master()));
+    const placementIds = createMemo(() => placements().map((p) => p.id));
     const backTo = createMemo(() => resolveTrail(ui.font(), trail()).stop);
     const picked = createMemo(() => selectedPaths(ui.font().glyphs[ui.glyph()]?.layers[ui.master()], ui.selection()));
     const offsetField = (p, axis) => tpl`<label class="small">${axis}
-      <input type="text" inputmode="numeric" size="5" value=${String(p[axis])} data-offset=${axis}
-        aria-label=${`${p.id} ${axis} offset in font units`}
+      <input type="text" inputmode="numeric" size="5" value=${() => String(p()[axis])} data-offset=${axis}
+        aria-label=${`${p().id} ${axis} offset in font units`}
         onKeyDown=${(e) => {
-          if (e.key === 'Enter') { offset(p.id, axis, e.currentTarget.value); e.currentTarget.value = String(p[axis]); }
-          if (e.key === 'Escape') e.currentTarget.value = String(p[axis]);
+          if (e.key === 'Enter') { offset(p().id, axis, e.currentTarget.value); e.currentTarget.value = String(p()[axis]); }
+          if (e.key === 'Escape') e.currentTarget.value = String(p()[axis]);
         }}
-        onBlur=${(e) => { e.currentTarget.value = String(p[axis]); }} /></label>`;
+        onBlur=${(e) => { e.currentTarget.value = String(p()[axis]); }} /></label>`;
     return tpl`
       <Show when=${backTo}>
         <p><button type="button" class="link-btn" data-components-back onClick=${back}>${() => `← Back to ${backTo()?.glyph}`}</button></p>
@@ -112,13 +110,14 @@ function mountPane(tpl, el, ctx) {
       <h3>${() => `Components in ${ui.glyph()}`}</h3>
       <Show when=${() => placements().length} fallback=${tpl`<p class="muted small">None</p>`}>
         <ul class="plain small">
-          <For each=${placements}>${(row) => {
-            const p = typeof row === 'function' ? row() : row;
-            return tpl`<li class="placement-row" data-placement-row=${p.id}><code>${p.id}</code> ${p.exists
-              ? tpl`<button type="button" class="link-btn" data-source=${p.base} title=${`Go to ${p.base}`} onClick=${() => go(p.base)}>${p.base}</button>`
-              : tpl`<span class="warn">${`${p.base} (missing)`}</span>`} ${p.where}
+          <For each=${placementIds}>${(row) => {
+            // Rows are keyed by placement id, so a commit updates a row in place and the field
+            // being typed in keeps its focus.
+            const id = typeof row === 'function' ? row() : row;
+            const p = () => placements().find((x) => x.id === id) ?? { id, base: '', where: '', exists: false, x: 0, y: 0 };
+            return tpl`<li class="placement-row" data-placement-row=${id}><code>${id}</code>${' '}<Show when=${() => p().exists} fallback=${tpl`<span class="warn">${() => `${p().base} (missing)`}</span>`}><button type="button" class="link-btn" data-source=${() => p().base} title=${() => `Go to ${p().base}`} onClick=${() => go(p().base)}>${() => p().base}</button></Show>${' '}${() => p().where}
               <span class="placement-edit">${offsetField(p, 'x')}${offsetField(p, 'y')}
-                <button type="button" data-decompose=${p.id} disabled=${!p.exists} onClick=${() => decompose(p.id)}>Decompose</button></span></li>`;
+                <button type="button" data-decompose=${id} disabled=${() => !p().exists} onClick=${() => decompose(id)}>Decompose</button></span></li>`;
           }}</For>
         </ul>
       </Show>

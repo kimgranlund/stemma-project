@@ -64,7 +64,7 @@ export function placementsModel(font, glyph, masterId) {
   const layer = font.glyphs[glyph]?.layers[masterId];
   return (layer?.components ?? []).map((c) => ({
     id: c.id, base: c.base, where: transformWords(c.transform), exists: !!font.glyphs[c.base],
-    x: c.transform?.[4] ?? 0, y: c.transform?.[5] ?? 0,
+    x: Math.round((c.transform?.[4] ?? 0) * 100) / 100, y: Math.round((c.transform?.[5] ?? 0) * 100) / 100,
   }));
 }
 
@@ -163,6 +163,7 @@ export function goBack(session, trail, viewport) {
  */
 export function selectedPaths(layer, selection) {
   const hit = new Set();
+  if (!layer) return { paths: [], open: [] };
   for (const raw of selection) {
     const id = String(raw);
     if (id[0] === 'p' && findPath(layer, id)) { hit.add(id); continue; }
@@ -186,4 +187,52 @@ export function editWords(r) {
   if (!r) return '';
   if (!r.applied) return `Proposed for review${r.reason ? `: ${r.reason}` : ''}.`;
   return (r.warnings ?? []).join(' ');
+}
+
+/**
+ * One placement in each master. Placement ids are given per layer, so the same placement can
+ * carry another id in another master; it is matched by its base and its place among the
+ * layer's placements of that base (the second o.part1 is the second o.part1 everywhere).
+ * @returns {{ ids: Record<string, string>, missing: string[] }}
+ */
+export function placementAcross(font, glyph, masterId, id, masterIds) {
+  const comps = (mid) => font.glyphs[glyph]?.layers[mid]?.components ?? [];
+  const c = comps(masterId).find((x) => x.id === id);
+  const ids = {}, missing = [];
+  if (!c) return { ids, missing: masterIds };
+  const nth = comps(masterId).filter((x) => x.base === c.base).indexOf(c);
+  for (const mid of masterIds) {
+    const there = comps(mid).filter((x) => x.base === c.base)[nth];
+    if (there) ids[mid] = there.id; else missing.push(mid);
+  }
+  return { ids, missing };
+}
+
+/**
+ * The steps a typed x or y offset makes: a moveComponent by the difference from the master in
+ * view, in that master or (all) in every master, each naming that master's own placement id.
+ * Empty when nothing would move.
+ */
+export function offsetSteps(font, glyph, masterId, id, axis, value, all = false) {
+  const c = (font.glyphs[glyph]?.layers[masterId]?.components ?? []).find((x) => x.id === id);
+  if (!c || !Number.isFinite(value)) return [];
+  const d = value - c.transform[axis === 'x' ? 4 : 5];
+  if (!d) return [];
+  const { ids } = placementAcross(font, glyph, masterId, id, all ? font.masters.map((m) => m.id) : [masterId]);
+  return Object.entries(ids).map(([mid, cid]) => ({ op: 'moveComponent', glyph, args: { id: cid, dx: axis === 'x' ? d : 0, dy: axis === 'y' ? d : 0 }, master: mid, allMasters: false }));
+}
+
+/**
+ * The step that decomposes one placement in every master, or the reason it can't be one step:
+ * decomposeComponents runs in every master with the same ids.
+ * @returns {{ step: { op: string, glyph: string, args: { ids: string[] } } } | { problem: string }}
+ */
+export function decomposeStep(font, glyph, masterId, id) {
+  const all = font.masters.map((m) => m.id);
+  const { ids, missing } = placementAcross(font, glyph, masterId, id, all);
+  const name = (mid) => font.masters.find((m) => m.id === mid)?.name ?? mid;
+  if (missing.length) return { problem: `${id} has no matching placement in ${missing.map(name).join(', ')}.` };
+  const other = all.find((mid) => ids[mid] !== id);
+  if (other) return { problem: `${id} is ${ids[other]} in ${name(other)}; placements with different ids in different masters can't be decomposed in one step yet.` };
+  return { step: { op: 'decomposeComponents', glyph, args: { ids: [id] } } };
 }
