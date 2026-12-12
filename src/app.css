@@ -241,6 +241,19 @@ select { border: 1px solid var(--line); background: var(--panel); border-radius:
 .cut.ambiguous { stroke: var(--warn, var(--highlight)); stroke-width: 3; stroke-dasharray: 3 2; }
 .ghost { fill: none; stroke: var(--agent); stroke-width: 1.5; stroke-dasharray: 6 4; }
 .ghost-point { fill: none; stroke: var(--agent); stroke-width: 1.5; }
+/* Anchors (src/canvas/render.js anchorMarks): a filled diamond and its name; attaching anchors (_top) hollow. */
+.anchor path { fill: var(--anchor, #d9480f); stroke: var(--anchor, #d9480f); stroke-width: 1.2; }
+.anchor.attach path { fill: var(--panel, #fff); }
+.anchor.selected path { fill: var(--selection); stroke: var(--selection); }
+.recipe-input { width: 100%; box-sizing: border-box; font: 12px ui-monospace, monospace; }
+.recipes .recipe { margin: 6px 0; }
+.recipes .recipe code { overflow-wrap: anywhere; }
+.recipe.blocked .recipe-status { color: var(--warn, var(--highlight)); }
+.recipe.ready .recipe-status { color: var(--muted); }
+.recipe-preview { display: block; height: 72px; max-width: 100%; margin: 4px 0; }
+.recipe-preview path { fill: var(--ink); }
+.recipe-baseline { stroke: var(--line); stroke-width: 4; }
+.anchor text { fill: var(--anchor, #d9480f); font-size: 10px; pointer-events: none; }
 
 /* File controls: Save, Open and Export menus (src/store/ui.js). Kept self-contained so the header can be redesigned around them. */
 .file-controls { display: flex; gap: 6px; align-items: center; white-space: nowrap; }

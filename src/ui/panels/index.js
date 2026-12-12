@@ -5,6 +5,7 @@
 // Glyphs, in this order.
 
 import layers from './layers.js';
+import recipes from './recipes.js';
 
 /**
  * @typedef {object} PanelContext
@@ -25,4 +26,5 @@ import layers from './layers.js';
 /** @type {Panel[]} */
 export const PANELS = [
   layers,
+  recipes,
 ];

@@ -8,7 +8,7 @@
 //                            with live treatments, the treated outline filled under the source line
 //   #handles     screen*     node-to-handle lines, handle triangle while dragging
 //   #nodes       screen*     node glyphs by type, start arrows
-//   #selection   screen*     selected points, find highlights, marquee, treatment targets (cuts)
+//   #selection   screen*     selected points, find highlights, marquee, treatment targets (cuts), anchors
 //   #agent       screen*     proposal ghost outline (dashed) and moved-point markers
 //
 // * Screen layers draw at zoom scale under one translate(tx ty) for the pan.
@@ -121,7 +121,7 @@ function setHTML(stage, id, html) {
  *
  * st: { view, layer, live: treated layer|null, metrics, selection:Set, agentSelection, highlight:Set, ghost: layer|null, notes: [{ question, n, x, y }] (numbered marks),
  *       ghostMoved:Set, context: [{ layer, offset }], drag: { segment points for the triangle } | null,
- *       marquee: { a, b } | null, width }
+ *       marquee: { a, b } | null, width, anchors: false hides the layer's anchors }
  * Returns the time spent in ms; stage.writes holds the DOM writes of the frame.
  */
 export function renderFrame(stage, st) {
@@ -293,6 +293,7 @@ export function renderFrame(stage, st) {
     const a = local(st.marquee.a.x, st.marquee.a.y), b = local(st.marquee.b.x, st.marquee.b.y);
     sl.push(`<rect class="marquee" x="${f1(Math.min(a.x, b.x))}" y="${f1(Math.min(a.y, b.y))}" width="${f1(Math.abs(a.x - b.x))}" height="${f1(Math.abs(a.y - b.y))}"/>`);
   }
+  if (st.anchors !== false) sl.push(anchorMarks(layer.anchors, local, st.selection));
   setHTML(stage, 'selection', sl.join(''));
 
   // #agent: proposal ghost and moved points
@@ -340,3 +341,19 @@ export function movedIds(before, after) {
   return out;
 }
 
+/**
+ * A layer's anchors as screen markup: a small diamond with the name beside it,
+ * as Glyphs draws them. Attaching anchors (_top) are hollow, so a mark's own
+ * anchor reads apart from the ones marks attach to. Pure: model anchors in,
+ * markup out, so it is tested without a DOM.
+ */
+export function anchorMarks(anchors, local, selection = new Set()) {
+  let out = '';
+  for (const a of anchors ?? []) {
+    const s = local(a.x, a.y), x = f1(s.x), y = f1(s.y), r = 4.5;
+    const cls = `anchor${a.name.startsWith('_') ? ' attach' : ''}${selection.has(a.id) ? ' selected' : ''}`;
+    out += `<g class="${cls}" data-id="${escapeHtml(a.id)}"><path d="M${x} ${f1(y - r)}L${f1(x + r)} ${y}L${x} ${f1(y + r)}L${f1(x - r)} ${y}Z"/>` +
+      `<text x="${f1(s.x + 7)}" y="${f1(s.y - 7)}">${escapeHtml(a.name)}</text></g>`;
+  }
+  return out;
+}
