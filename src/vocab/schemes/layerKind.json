@@ -4,14 +4,14 @@
   "definition": "What a glyph layer is for.",
   "kind": "taxonomy",
   "concepts": [
-    { "id": "masterLayer", "notation": "master", "prefLabel": "master layer", "altLabel": ["master drawing"], "definition": "One per master per glyph; the drawing interpolation uses." },
-    { "id": "smartLayer", "notation": "smart", "prefLabel": "smart layer", "altLabel": ["pole layer", "part layer"],
+    { "id": "layer-kind:master-layer", "code": "masterLayer", "notation": "master", "prefLabel": "master layer", "altLabel": ["master drawing"], "definition": "One per master per glyph; the drawing interpolation uses." },
+    { "id": "layer-kind:smart-layer", "code": "smartLayer", "notation": "smart", "prefLabel": "smart layer", "altLabel": ["pole layer", "part layer"],
       "definition": "A layer of a part glyph at a location on its glyph axes, for one master; placements interpolate between it and the master layer.", "exactMatch": ["glyphs:partSelection layer"] },
-    { "id": "intermediateLayer", "notation": "intermediate", "prefLabel": "intermediate layer", "altLabel": ["brace layer", "brace", "intermediate master", "sparse layer"],
+    { "id": "layer-kind:intermediate-layer", "code": "intermediateLayer", "notation": "intermediate", "prefLabel": "intermediate layer", "altLabel": ["brace layer", "brace", "intermediate master", "sparse layer"],
       "definition": "A sparse source at a design-space point.", "exactMatch": ["glyphs:brace layer", "designspace:sparse source"] },
-    { "id": "alternateLayer", "notation": "alternate", "prefLabel": "alternate layer", "altLabel": ["bracket layer", "bracket", "switching shapes"],
+    { "id": "layer-kind:alternate-layer", "code": "alternateLayer", "notation": "alternate", "prefLabel": "alternate layer", "altLabel": ["bracket layer", "bracket", "switching shapes"],
       "definition": "Swaps shapes past an axis threshold.", "exactMatch": ["glyphs:bracket layer", "designspace:rule"] },
-    { "id": "backgroundLayer", "notation": "background", "prefLabel": "background layer", "altLabel": ["background", "reference layer"], "definition": "Reference drawing, never exported." },
-    { "id": "colorLayer", "notation": "color", "prefLabel": "color layer", "altLabel": ["colour layer", "COLR layer"], "definition": "A palette layer of a color glyph." }
+    { "id": "layer-kind:background-layer", "code": "backgroundLayer", "notation": "background", "prefLabel": "background layer", "altLabel": ["background", "reference layer"], "definition": "Reference drawing, never exported." },
+    { "id": "layer-kind:color-layer", "code": "colorLayer", "notation": "color", "prefLabel": "color layer", "altLabel": ["colour layer", "COLR layer"], "definition": "A palette layer of a color glyph." }
   ]
 }

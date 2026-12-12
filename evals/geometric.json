@@ -1501,6 +1501,25 @@
    ]
   },
   {
+   "id": "check-whole-font",
+   "category": "check",
+   "request": "Draw a square in the o's Light master only, then check the whole font.",
+   "calls": [
+    "edit [{\"op\":\"addPath\",\"glyph\":\"o\",\"master\":\"Light\",\"args\":{\"points\":[[200,200],[300,200],[300,300],[200,300]]}}]",
+    "check all"
+   ],
+   "expect": [
+    {
+     "result": "warnings.0.glyph",
+     "equals": "o"
+    },
+    {
+     "result": "warnings.0.code",
+     "matches": "incompatible"
+    }
+   ]
+  },
+  {
    "id": "treat-ink-traps-80",
    "category": "treatment",
    "request": "Add ink-bleed wells to all sharp corners 80 deg or more.",
@@ -4558,6 +4577,33 @@
     {
      "path": "n/Bold/p1",
      "direction": "counterclockwise"
+    }
+   ]
+  },
+  {
+   "id": "variation-landmarks-repair-one-master",
+   "category": "variation",
+   "request": "The Bold o starts at another node than the Light o. Find the node that pairs with Light's start and make it Bold's start, in Bold only.",
+   "calls": [
+    "edit [{\"op\":\"setStartNode\",\"args\":{\"id\":\"n8\"},\"glyph\":\"o\",\"master\":\"Bold\",\"scope\":\"this\"}] -- Start the Bold o elsewhere (setup)",
+    "accept",
+    "landmarks o",
+    "edit [{\"op\":\"setStartNode\",\"args\":{\"id\":\"n2\"},\"glyph\":\"o\",\"master\":\"Bold\",\"scope\":\"this\"}] -- Repair the start of o's p1 in Bold",
+    "accept",
+    "landmarks o"
+   ],
+   "expect": [
+    {
+     "path": "o/Bold/p1",
+     "startsAt": "n2"
+    },
+    {
+     "path": "o/Light/p1",
+     "startsAt": "n2"
+    },
+    {
+     "result": "count",
+     "equals": 0
     }
    ]
   }

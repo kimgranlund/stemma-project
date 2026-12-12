@@ -3,8 +3,8 @@
 
 import { decodeLayer } from './snapshot.js';
 import { selectInLayer } from '../select/selector.js';
-import { measureLayer } from '../measure/index.js';
-import { checkLayer } from '../core/checks.js';
+import { measures } from '../measure/index.js';
+import { checkGlyph } from '../core/checks.js';
 import { inkOutline } from '../pathops/index.js';
 import { glyphAtPlaces } from '../core/interpolate.js';
 
@@ -15,21 +15,33 @@ export function handleTask(task) {
     case 'find':
       // Returns local ids per layer; the main thread builds addresses and the summary.
       return task.layers.map((rec) => ({ glyph: rec.glyph, master: rec.master, ids: selectInLayer(task.selector, decodeLayer(rec), task.anatomy?.[rec.glyph]) }));
-    case 'measure':
+    case 'checkGlyphs': {
+      // Whole glyphs (every master's layer), so the compatibility checks see all masters.
+      const byGlyph = new Map();
+      for (const rec of task.layers) {
+        if (!byGlyph.has(rec.glyph)) byGlyph.set(rec.glyph, { name: rec.glyph, layers: {} });
+        byGlyph.get(rec.glyph).layers[rec.master] = decodeLayer(rec);
+      }
+      return [...byGlyph.values()].map((g) => ({ glyph: g.name, warnings: checkGlyph(g).map((w) => ({ master: w.master, code: w.code, message: w.message })) }));
+    }
+    case 'measureIds':
+      // One measure at the ids each glyph names: numbers only, keyed by id.
       return task.layers.map((rec) => {
-        const m = measureLayer(decodeLayer(rec));
-        return { glyph: rec.glyph, master: rec.master, nodes: [...m.nodes.values()], paths: [...m.paths.values()] };
+        const layer = decodeLayer(rec);
+        const fn = measures[task.measure].fn;
+        return { glyph: rec.glyph, master: rec.master, values: Object.fromEntries(task.ids[rec.glyph].map((id) => [id, fn(layer, id)])) };
       });
-    case 'check':
-      return task.layers.map((rec) => ({ glyph: rec.glyph, master: rec.master, warnings: checkLayer(decodeLayer(rec)) }));
-    case 'inkOutline':
-      // The union of each layer's paths. Returns the junction corners and their
-      // source segments, not the outline itself; the main thread recomputes the
-      // outline of a glyph it needs (cached per layer).
+    case 'inkTargets':
+      // A selector run on each layer's ink outline (the union of its paths), answered as
+      // treatment targets: a corner where strokes cross is a junction, any other a node.
       return task.layers.map((rec) => {
-        const r = inkOutline(decodeLayer(rec));
-        const junctions = [...r.source].filter(([, s]) => s.junction).map(([id, s]) => ({ id, ...s.junction }));
-        return { glyph: rec.glyph, master: rec.master, changed: r.changed, paths: r.layer.paths.length, junctions };
+        const ink = inkOutline(decodeLayer(rec));
+        const ids = selectInLayer(task.selector, ink.layer, task.anatomy?.[rec.glyph]);
+        const targets = ids.map((id) => {
+          const src = ink.source.get(id);
+          return src?.junction ? { junction: id } : { node: src?.node ?? id };
+        });
+        return { glyph: rec.glyph, master: rec.master, targets };
       });
     case 'glyphAt': {
       // One glyph at several designspace places. The main thread sends each master's layer as

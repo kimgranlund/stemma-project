@@ -64,7 +64,7 @@ test('every rule of a skill file is checked', () => {
     [skill({ description: undefined }), /description is required/],
     [skill({ description: 'x'.repeat(LIMITS.description + 1) }), /the limit is 250/],
     [skill({ tags: '[]' }), /tags needs at least one/],
-    [skill({ tags: '[ink trap]' }), /not a vocabulary concept id; did you mean inkTrap\?/],
+    [skill({ tags: '[ink trap]' }), /not a vocabulary concept id; did you mean treatment:ink-trap\?/],
     [skill({ tags: '[blorp]' }), /add the term to src\/vocab\/schemes/],
     [skill({ tools: '[]' }), /tools needs at least one tool/],
     [skill({ tools: '[context, hammer]' }), /"hammer" is not a tool/],
@@ -326,4 +326,27 @@ test('COMMANDS lists every command the CLI answers, so no skill can take a comma
   const cases = [...src.matchAll(/^ {4}case '([a-z-]+)':/gm)].map((m) => m[1]);
   // The CLI reads a command in any case, so its case labels are lower case.
   assert.deepEqual([...new Set(cases)].sort(), COMMANDS.map((c) => c.toLowerCase()).sort());
+});
+
+test('tags are stored ids; a code name is still read for one release, with a warning each time', () => {
+  const s = fresh({ skills: [
+    { path: 'skills/tidy-n.md', text: skill({ tags: '[treatment:ink-trap]' }) },
+    { path: 'skills/tidy-o.md', text: skill({ name: 'tidy-o', tags: '[inkTrap]' }) },
+  ] });
+  assert.deepEqual(s.skills.get('tidy-n').tags, ['inkTrap']);
+  assert.deepEqual(s.skills.get('tidy-o').tags, ['inkTrap']);
+  const warned = s.skills.warnings.filter((w) => /code name; write treatment:ink-trap/.test(w));
+  assert.equal(warned.length, 1);
+  assert.match(warned[0], /tidy-o\.md/);
+});
+
+test("a built-in skill's draft writes stored ids, so it reads back with no warning", () => {
+  const s = fresh();
+  const draft = s.tools.writeSkill('draft', { name: 'ink-traps' });
+  const text = String(draft.text ?? draft);
+  assert.match(text, /tags: \[treatment:ink-trap, geometric-detail:concave-corner, anatomy:crotch\]/);
+  const body = text.slice(text.indexOf('---'), text.lastIndexOf('</skill-draft>'));
+  const front = body.slice(0, body.indexOf('---', 3) + 3);
+  const r = readSkill(`${front}\nDo the thing.\n`, 'skills/ink-traps.md', { strict: false });
+  assert.deepEqual(r.warnings ?? [], []);
 });

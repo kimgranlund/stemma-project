@@ -204,10 +204,10 @@ function specs(registry) {
     {
       name: 'check',
       effect: 'read-only',
-      description: 'Outline checks (direction, compatibility between masters, open paths, handle problems) on the glyph in view or on an open proposal.',
-      input_schema: { type: 'object', properties: { proposal: str('A proposal handle such as $p1.') }, additionalProperties: false },
-      run: (s, i) => s.tools.check(i.proposal),
-      cli: (i) => `check${i.proposal ? ` ${i.proposal}` : ''}`,
+      description: 'Outline checks (direction, compatibility between masters, open paths, handle problems) on the glyph in view, on an open proposal, or on named glyphs or the whole font (run in the worker pool; named glyphs or the whole font return { glyphs, warnings, ranIn }).',
+      input_schema: { type: 'object', properties: { proposal: str('A proposal handle such as $p1.'), glyphs: str("Glyph names separated by spaces, or 'all' for every glyph.") }, additionalProperties: false },
+      run: (s, i) => s.tools.check(i.proposal ?? i.glyphs),
+      cli: (i) => `check${i.proposal ?? i.glyphs ? ` ${i.proposal ?? i.glyphs}` : ''}`,
     },
     {
       name: 'commit',
@@ -472,7 +472,7 @@ function specs(registry) {
     {
       name: 'landmarks',
       effect: 'read-only',
-      description: 'Which point of each master interpolates with which point of the reference master (the default master unless named), for master compatibility: per master and path the start node, direction and point count, the current pairs, and findings where another start node, the other direction or another path order fits the reference shape better. Each finding names the steps that would repair that one master (reversePath, then setStartNode), or says why none is offered (tied candidates, open paths, differing point counts). Use it when an instance or interpolate shows a contour collapsing or twisting. Nothing is applied: show the finding and ask before repairing.',
+      description: 'Which point of each master interpolates with which point of the reference master (the default master unless named), for master compatibility: per master and path the start node, direction and point count, the current pairs, and findings where another start node, the other direction or another path order fits the reference shape better. Each finding names the steps that would repair that one master (reversePath, then setStartNode), or says why none is offered (tied candidates, open paths, differing point counts). Use it when an instance or interpolate shows a contour collapsing or twisting. Nothing is applied here: repairs lists each fix as edit steps for one master (scope "this"); pass them to edit as they are, which proposes them for the designer to accept.',
       input_schema: {
         type: 'object',
         properties: { glyph: str('A glyph name; the glyph in view by default.'), reference: str('The master to compare against, by name; the default master by default.') },

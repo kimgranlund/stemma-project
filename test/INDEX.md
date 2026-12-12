@@ -10,6 +10,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `alternates.test.js` | Contextual alternates (calt): the rule on the glyphs, the editor's evaluator and trace, and the GSUB that export writes, checked against HarfBuzz through … |
 | `anatomy.test.js` | The counter and stem detectors (src/measure/anatomy.js) against the prototype's geom.counters and geom.stems, through test/fixtures/prototype/detectors.json: the prototype's test … |
 | `anchors.test.js` | Anchors: named attachment points per layer (src/ops/anchor.js), read from and written to .glif (src/store/glif.js), moved with the outline by the left sidebearing … |
+| `budget.test.js` | W6: interactive work on the glyph in view fits the 4 ms frame budget. |
 | `canvas.test.js` | Tests `src/canvas/hittest.js`, `src/canvas/view.js`, `src/core/svgpath.js`. |
 | `chat.test.js` | Tests `src/agent/session.js`, `src/agent/chat.js`, `src/agent/stream.js`. |
 | `chatSettings.test.js` | Tests `src/agent/chatSettings.js`, `src/agent/chat.js`. |

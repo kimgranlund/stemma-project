@@ -118,7 +118,9 @@ The starter set is H I L T E F K V A X Y Z N O and l i v x z k o n h m u r. For 
 
 ## Decisions
 
-- **Marks follow anchors only when bound (12 December 2026)**, per placement, live or manual, and the resolved offset is written into the UFO (issue #81). Old placements are never reinterpreted as automatic. Bindings resolve inside the edit that moved a source, so one undo step covers the stack. Only translation is followed in this slice; the recipe preview UI waits for the move to Solid.
+- **The recipe preview resolves a throwaway layer (12 December 2026).** The Recipes pane draws a ready recipe by placing its components on a layer that is never added to the font and resolving it with the same `resolveLayerBindings` the build uses, so the preview and the built glyph can't disagree. Which glyphs have a live placement is cached per glyph object and, per font, carried from the font before an edit by looking only at the glyphs it touched (`liveGlyphs` in `src/core/bindings.js`), in place of walking every placement on every edit. Anchors are drawn on the canvas in the screen layer that holds the selection; dragging them is a later canvas-tool slice.
+
+- **Marks follow anchors only when bound (12 December 2026)**, per placement, live or manual, and the resolved offset is written into the UFO (issue #81). Old placements are never reinterpreted as automatic. Bindings resolve inside the edit that moved a source, so one undo step covers the stack. Only translation is followed in this slice.
 
 - **Anchors are model data (12 December 2026)**, edited by id through the six anchor operations, in place of raw XML kept on the layer (issue #80). Adding, renaming and deleting run in every master so the masters keep the same set; positions are per master. The left sidebearing moves them with the ink, so the warning that they stayed behind is gone. Canvas display and mark previews wait for the move to Solid.
 

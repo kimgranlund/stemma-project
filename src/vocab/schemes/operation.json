@@ -5,7 +5,7 @@
   "definition": "L0 operations: the only code that changes geometry. Owned jointly with the agent tool API; the validator checks this scheme against the operation registry.",
   "concepts": [
     {
-      "id": "insertNode",
+      "id": "operation:insert-node", "code": "insertNode",
       "prefLabel": "insert node",
       "definition": "Insert a node on a segment without changing its shape. at defaults to the arc-length midpoint.",
       "namespace": "node",
@@ -28,7 +28,7 @@
       ]
     },
     {
-      "id": "insertNodeAtExtremum",
+      "id": "operation:insert-node-at-extremum", "code": "insertNodeAtExtremum",
       "prefLabel": "insert node at extremum",
       "definition": "Insert a node at the first horizontal or vertical extremum inside a curve segment.",
       "namespace": "node",
@@ -44,7 +44,7 @@
       ]
     },
     {
-      "id": "deleteNodes",
+      "id": "operation:delete-nodes", "code": "deleteNodes",
       "prefLabel": "delete nodes",
       "definition": "Delete nodes, keep the path closed and refit one curve through the removed span (least squares on 32 samples).",
       "namespace": "node",
@@ -66,7 +66,7 @@
       ]
     },
     {
-      "id": "moveNodes",
+      "id": "operation:move-nodes", "code": "moveNodes",
       "prefLabel": "move nodes",
       "definition": "Move points by dx, dy. Nodes carry their handles unless keepHandles is false; a selected handle moves once.",
       "namespace": "node",
@@ -88,7 +88,7 @@
       ]
     },
     {
-      "id": "nudgeNodes",
+      "id": "operation:nudge-nodes", "code": "nudgeNodes",
       "prefLabel": "nudge",
       "definition": "Nudge points with the arrow keys: 1 unit, Shift 10, Cmd 100.",
       "namespace": "node",
@@ -104,7 +104,7 @@
       ]
     },
     {
-      "id": "setNodeType",
+      "id": "operation:set-node-type", "code": "setNodeType",
       "prefLabel": "set node type",
       "definition": "Set nodes to corner, smooth or g2 (super-smooth). Smooth snaps both handles to their length-weighted mean angle; keepShape only marks nodes that are already within 0.5 degrees.",
       "namespace": "node",
@@ -126,7 +126,7 @@
       ]
     },
     {
-      "id": "alignPoints",
+      "id": "operation:align-points", "code": "alignPoints",
       "prefLabel": "align points",
       "definition": "Align points on one axis to their mean position.",
       "namespace": "node",
@@ -145,7 +145,7 @@
       ]
     },
     {
-      "id": "moveHandle",
+      "id": "operation:move-handle", "code": "moveHandle",
       "prefLabel": "move handle",
       "definition": "Move a handle to x, y (or by dx, dy). The node constraint then fixes the opposite handle: smooth rotates it to stay collinear, keeping its length.",
       "namespace": "handle",
@@ -161,7 +161,7 @@
       ]
     },
     {
-      "id": "balanceHandles",
+      "id": "operation:balance-handles", "code": "balanceHandles",
       "prefLabel": "balance handles",
       "definition": "Set both handle tensions of each curve segment to their mean, without moving nodes (Opt-Cmd-P).",
       "namespace": "handle",
@@ -181,7 +181,7 @@
       ]
     },
     {
-      "id": "setTension",
+      "id": "operation:set-tension", "code": "setTension",
       "prefLabel": "set tension",
       "definition": "Set the handle tension (Tunni ratio) of curve segments, keeping nodes and handle angles. \"Rounder\" raises it toward 0.75, \"flatter\" lowers it toward 0.55.",
       "namespace": "handle",
@@ -198,7 +198,7 @@
       ]
     },
     {
-      "id": "deleteHandles",
+      "id": "operation:delete-handles", "code": "deleteHandles",
       "prefLabel": "delete handles",
       "definition": "Retract handles onto their nodes. A curve whose two handles are both retracted becomes a line.",
       "namespace": "handle",
@@ -214,7 +214,7 @@
       ]
     },
     {
-      "id": "addHandle",
+      "id": "operation:add-handle", "code": "addHandle",
       "prefLabel": "add handle",
       "definition": "Pull a handle out of a node on one side. On a line, this turns the line into a curve first.",
       "namespace": "handle",
@@ -230,7 +230,7 @@
       ]
     },
     {
-      "id": "lineToCurve",
+      "id": "operation:line-to-curve", "code": "lineToCurve",
       "prefLabel": "line to curve",
       "definition": "Turn a line into a curve by inserting handles at one third and two thirds, so the shape does not change (Option-click a line).",
       "namespace": "segment",
@@ -247,7 +247,7 @@
       ]
     },
     {
-      "id": "curveToLine",
+      "id": "operation:curve-to-line", "code": "curveToLine",
       "prefLabel": "curve to line",
       "definition": "Remove both handles of a curve, making it a line.",
       "namespace": "segment",
@@ -265,7 +265,7 @@
       ]
     },
     {
-      "id": "reshapeSegment",
+      "id": "operation:reshape-segment", "code": "reshapeSegment",
       "prefLabel": "reshape segment",
       "definition": "Drag a curve segment. With keepAngles (Option), handle lengths change and angles stay (fullness); without it both handles move by the drag.",
       "namespace": "segment",
@@ -278,7 +278,7 @@
       "masters": "local"
     },
     {
-      "id": "splitPath",
+      "id": "operation:split-path", "code": "splitPath",
       "prefLabel": "split",
       "definition": "Insert a node on a segment and break the path there (Knife click on one segment).",
       "namespace": "segment",
@@ -298,7 +298,7 @@
       ]
     },
     {
-      "id": "openPathAtNode",
+      "id": "operation:open-path-at-node", "code": "openPathAtNode",
       "prefLabel": "open at node",
       "definition": "Open a closed path at a node, or split an open path in two there (Shift-Delete).",
       "namespace": "path",
@@ -319,7 +319,7 @@
       ]
     },
     {
-      "id": "closePath",
+      "id": "operation:close-path", "code": "closePath",
       "prefLabel": "close path",
       "definition": "Close an open path with a line from its last node to its first; coincident end nodes merge.",
       "namespace": "path",
@@ -335,7 +335,7 @@
       ]
     },
     {
-      "id": "connectEnds",
+      "id": "operation:connect-ends", "code": "connectEnds",
       "prefLabel": "connect ends",
       "definition": "Connect two end nodes of open paths with a line, joining the paths (or closing one path).",
       "namespace": "path",
@@ -348,7 +348,7 @@
       "masters": "all"
     },
     {
-      "id": "setStartNode",
+      "id": "operation:set-start-node", "code": "setStartNode",
       "prefLabel": "set start node",
       "definition": "Make a node the start node of its closed path.",
       "namespace": "path",
@@ -364,7 +364,7 @@
       ]
     },
     {
-      "id": "reversePath",
+      "id": "operation:reverse-path", "code": "reversePath",
       "prefLabel": "reverse path",
       "definition": "Reverse the direction of a path, keeping its start node.",
       "namespace": "path",
@@ -384,7 +384,7 @@
       ]
     },
     {
-      "id": "correctDirection",
+      "id": "operation:correct-direction", "code": "correctDirection",
       "prefLabel": "correct direction",
       "definition": "Make outer contours run counterclockwise and counters clockwise (Cmd-Shift-R).",
       "namespace": "path",
@@ -401,7 +401,7 @@
       ]
     },
     {
-      "id": "addExtremes",
+      "id": "operation:add-extremes", "code": "addExtremes",
       "prefLabel": "add extremes",
       "definition": "Insert nodes at every horizontal and vertical extremum inside curve segments.",
       "namespace": "path",
@@ -421,7 +421,7 @@
       ]
     },
     {
-      "id": "tidyPaths",
+      "id": "operation:tidy-paths", "code": "tidyPaths",
       "prefLabel": "tidy up paths",
       "definition": "Remove duplicate nodes and redundant nodes in the middle of straight lines (Cmd-Shift-T).",
       "namespace": "path",
@@ -443,7 +443,7 @@
       ]
     },
     {
-      "id": "export",
+      "id": "operation:export", "code": "export",
       "prefLabel": "export",
       "altLabel": [
         "generate fonts",
@@ -464,7 +464,7 @@
       ]
     },
     {
-      "id": "addPath",
+      "id": "operation:add-path", "code": "addPath",
       "prefLabel": "add path",
       "definition": "Add a path from a list of [x, y, type] points, where type is corner, smooth, tangent, g2, or o for a handle. Runs in every master, with the same points and ids.",
       "namespace": "path",
@@ -480,7 +480,7 @@
       ]
     },
     {
-      "id": "deletePath",
+      "id": "operation:delete-path", "code": "deletePath",
       "prefLabel": "delete path",
       "definition": "Delete a whole path.",
       "namespace": "path",
@@ -493,7 +493,7 @@
       "masters": "all"
     },
     {
-      "id": "transformPoints",
+      "id": "operation:transform-points", "code": "transformPoints",
       "prefLabel": "transform",
       "definition": "Apply an affine matrix [a, b, c, d, e, f] (x' = a x + c y + e, y' = b x + d y + f) to points, or to the whole layer.",
       "namespace": "path",
@@ -515,7 +515,7 @@
       ]
     },
     {
-      "id": "attachTreatment",
+      "id": "operation:attach-treatment", "code": "attachTreatment",
       "prefLabel": "attach treatment",
       "definition": "Attach a live treatment, such as an ink trap, to a corner or junction. It is drawn and re-applied on every edit until baked.",
       "namespace": "treatment",
@@ -532,7 +532,7 @@
       ]
     },
     {
-      "id": "detachTreatment",
+      "id": "operation:detach-treatment", "code": "detachTreatment",
       "prefLabel": "detach treatment",
       "definition": "Remove live treatments by id.",
       "namespace": "treatment",
@@ -548,7 +548,7 @@
       ]
     },
     {
-      "id": "setTreatmentParams",
+      "id": "operation:set-treatment-params", "code": "setTreatmentParams",
       "prefLabel": "set treatment params",
       "definition": "Change some params of a live treatment and keep the rest. Set merges into its overrides; clear removes overrides so those params follow the font defaults again.",
       "namespace": "treatment",
@@ -566,7 +566,7 @@
       ]
     },
     {
-      "id": "bakeTreatments",
+      "id": "operation:bake-treatments", "code": "bakeTreatments",
       "prefLabel": "bake treatments",
       "definition": "Turn live treatments into ordinary nodes. Baking a junction treatment removes overlap first.",
       "namespace": "treatment",
@@ -584,7 +584,7 @@
       ]
     },
     {
-      "id": "removeOverlap",
+      "id": "operation:remove-overlap", "code": "removeOverlap",
       "prefLabel": "remove overlap",
       "definition": "Merge overlapping closed paths into one outline (path union under nonzero winding). Always proposed first.",
       "namespace": "path",
@@ -605,7 +605,7 @@
       ]
     },
     {
-      "id": "createGlyph",
+      "id": "operation:create-glyph", "code": "createGlyph",
       "prefLabel": "create glyph",
       "definition": "Create a glyph with an empty layer in every master. Give char (such as \"K\") to fill in the name, unicode, category and case, or give name and unicodes.",
       "namespace": "glyph",
@@ -625,7 +625,7 @@
       ]
     },
     {
-      "id": "restoreGlyphs",
+      "id": "operation:restore-glyphs", "code": "restoreGlyphs",
       "prefLabel": "restore glyphs",
       "definition": "Put glyphs back as they were at a checkpoint: each glyph is replaced whole in every master, glyphs made since are deleted and glyphs deleted since come back. Exact: no rounding on commit.",
       "namespace": "glyph",
@@ -644,7 +644,7 @@
       ]
     },
     {
-      "id": "deleteGlyph",
+      "id": "operation:delete-glyph", "code": "deleteGlyph",
       "prefLabel": "delete glyph",
       "definition": "Delete a glyph and its layers in every master. A glyph other glyphs use as a component cannot be deleted until they are decomposed.",
       "namespace": "glyph",
@@ -661,7 +661,7 @@
       ]
     },
     {
-      "id": "renameGlyph",
+      "id": "operation:rename-glyph", "code": "renameGlyph",
       "prefLabel": "rename glyph",
       "definition": "Rename a glyph, keeping its place in the glyph order. Its unicodes stay as they are; components that place it follow the new name.",
       "namespace": "glyph",
@@ -677,7 +677,7 @@
       ]
     },
     {
-      "id": "setUnicodes",
+      "id": "operation:set-unicodes", "code": "setUnicodes",
       "prefLabel": "set unicodes",
       "definition": "Set the code points of a glyph. The first is its primary unicode; an empty list removes them.",
       "namespace": "glyph",
@@ -694,7 +694,7 @@
       ]
     },
     {
-      "id": "setWidth",
+      "id": "operation:set-width", "code": "setWidth",
       "prefLabel": "set width",
       "definition": "Set the advance width. The outline stays where it is, so the right sidebearing changes.",
       "namespace": "metrics",
@@ -711,7 +711,7 @@
       ]
     },
     {
-      "id": "setSidebearings",
+      "id": "operation:set-sidebearings", "code": "setSidebearings",
       "prefLabel": "set sidebearings",
       "definition": "Set the left sidebearing, the right one, or both. Setting the left moves the outline and keeps the right; setting the right changes the width.",
       "namespace": "metrics",
@@ -733,7 +733,7 @@
       ]
     },
     {
-      "id": "addRectangle",
+      "id": "operation:add-rectangle", "code": "addRectangle",
       "prefLabel": "add rectangle",
       "definition": "Add a rectangle: one closed path of 4 corner nodes, counterclockwise, from its bottom-left corner (x, y), width and height.",
       "namespace": "shape",
@@ -754,7 +754,7 @@
       ]
     },
     {
-      "id": "addEllipse",
+      "id": "operation:add-ellipse", "code": "addEllipse",
       "prefLabel": "add ellipse",
       "definition": "Add an ellipse: one closed path of 4 smooth nodes at its extremes, counterclockwise from the bottom. squareness sets the handle length (0.552 is a circle; larger is squarer).",
       "namespace": "shape",
@@ -776,7 +776,7 @@
       ]
     },
     {
-      "id": "addStroke",
+      "id": "operation:add-stroke", "code": "addStroke",
       "prefLabel": "add stroke",
       "definition": "Add the outline of a stroke: a skeleton of [x, y, type] points (o for a handle, as in addPath) expanded to a width. width is one number or one per master; widths gives one per skeleton node, for contrast. cap: butt, square, round, horizontal or vertical (cut along y or x at the end), or [start, end]. join: miter (default), bevel or round. A closed skeleton gives an outer and an inner path.",
       "namespace": "shape",
@@ -795,7 +795,7 @@
       ]
     },
     {
-      "id": "addComponent",
+      "id": "operation:add-component", "code": "addComponent",
       "prefLabel": "add component",
       "definition": "Place another glyph (base) in this one by reference, offset by x and y (one value or one per master), optionally scaled, or with a full transform. useWidth: true also takes the base's advance width.",
       "namespace": "component",
@@ -816,7 +816,7 @@
       ]
     },
     {
-      "id": "moveComponent",
+      "id": "operation:move-component", "code": "moveComponent",
       "prefLabel": "move component",
       "definition": "Move a component by dx and dy.",
       "namespace": "component",
@@ -832,7 +832,7 @@
       ]
     },
     {
-      "id": "setComponentTransform",
+      "id": "operation:set-component-transform", "code": "setComponentTransform",
       "prefLabel": "set component transform",
       "definition": "Set a component's whole transform [xScale, xyScale, yxScale, yScale, xOffset, yOffset].",
       "namespace": "component",
@@ -848,7 +848,7 @@
       ]
     },
     {
-      "id": "setComponentBinding",
+      "id": "operation:set-component-binding", "code": "setComponentBinding",
       "prefLabel": "set component binding",
       "definition": "Set how a component follows its sources, in every master: live (moves with the anchors it attaches by, and the base's width when it took it), manual (stays where it is now and keeps the link), or none (an ordinary placement).",
       "namespace": "component",
@@ -866,7 +866,7 @@
       ]
     },
     {
-      "id": "deleteComponent",
+      "id": "operation:delete-component", "code": "deleteComponent",
       "prefLabel": "delete component",
       "definition": "Remove a component.",
       "namespace": "component",
@@ -883,7 +883,7 @@
       ]
     },
     {
-      "id": "decomposeComponents",
+      "id": "operation:decompose-components", "code": "decomposeComponents",
       "prefLabel": "decompose components",
       "definition": "Turn components into ordinary paths (nested components included), all of them or the ids given.",
       "namespace": "component",
@@ -904,7 +904,7 @@
       ]
     },
     {
-      "id": "addGlyphAxis",
+      "id": "operation:add-glyph-axis", "code": "addGlyphAxis",
       "prefLabel": "add glyph axis",
       "definition": "Give a part glyph a new axis (a smart component property) with its range. The master layers sit at max on it until a smart layer is added.",
       "namespace": "smart",
@@ -922,7 +922,7 @@
       ]
     },
     {
-      "id": "setGlyphAxis",
+      "id": "operation:set-glyph-axis", "code": "setGlyphAxis",
       "prefLabel": "set glyph axis",
       "definition": "Rename a part glyph's axis or change its range. Locations and placement values follow a rename; values outside a new range are clamped to it.",
       "namespace": "smart",
@@ -940,7 +940,7 @@
       ]
     },
     {
-      "id": "deleteGlyphAxis",
+      "id": "operation:delete-glyph-axis", "code": "deleteGlyphAxis",
       "prefLabel": "delete glyph axis",
       "definition": "Remove an axis from a part glyph, and its values from every placement. Refused while a smart layer sits anywhere on it but where the master layer sits.",
       "namespace": "smart",
@@ -957,7 +957,7 @@
       ]
     },
     {
-      "id": "addSmartLayer",
+      "id": "operation:add-smart-layer", "code": "addSmartLayer",
       "prefLabel": "add smart layer",
       "definition": "Add a smart layer to a part glyph in every master: a copy of the master layer at a location on its axes, to be reshaped by editing it (address its points as glyph/Master~s2/p1/n4).",
       "namespace": "smart",
@@ -975,7 +975,7 @@
       ]
     },
     {
-      "id": "setSmartLayerLocation",
+      "id": "operation:set-smart-layer-location", "code": "setSmartLayerLocation",
       "prefLabel": "set smart layer location",
       "definition": "Move a part glyph's smart layer to another location on its axes, in every master.",
       "namespace": "smart",
@@ -991,7 +991,7 @@
       ]
     },
     {
-      "id": "deleteSmartLayer",
+      "id": "operation:delete-smart-layer", "code": "deleteSmartLayer",
       "prefLabel": "delete smart layer",
       "definition": "Remove a smart layer from a part glyph, in every master.",
       "namespace": "smart",
@@ -1008,7 +1008,7 @@
       ]
     },
     {
-      "id": "setComponentValues",
+      "id": "operation:set-component-values", "code": "setComponentValues",
       "prefLabel": "set component values",
       "definition": "Set a smart component's values on its part's axes, such as { \"Height\": 80 }; null removes a value, so the axis sits at the part's default. In this master unless all masters is asked for.",
       "namespace": "smart",
@@ -1027,7 +1027,7 @@
       ]
     },
     {
-      "id": "tagEndings",
+      "id": "operation:tag-endings", "code": "tagEndings",
       "prefLabel": "tag endings",
       "altLabel": [
         "tag stroke endings",
@@ -1045,7 +1045,7 @@
       "masters": "all"
     },
     {
-      "id": "addAnchor",
+      "id": "operation:add-anchor", "code": "addAnchor",
       "prefLabel": "add anchor",
       "definition": "Add a named anchor, such as top or _top, at x and y (one value or one per master). It is added in every master; a name the glyph already uses is refused.",
       "namespace": "anchor",
@@ -1065,7 +1065,7 @@
       ]
     },
     {
-      "id": "moveAnchor",
+      "id": "operation:move-anchor", "code": "moveAnchor",
       "prefLabel": "move anchor",
       "definition": "Move an anchor by dx and dy in this master.",
       "namespace": "anchor",
@@ -1085,7 +1085,7 @@
       ]
     },
     {
-      "id": "setAnchor",
+      "id": "operation:set-anchor", "code": "setAnchor",
       "prefLabel": "set anchor",
       "definition": "Put an anchor at x and y in this master.",
       "namespace": "anchor",
@@ -1105,7 +1105,7 @@
       ]
     },
     {
-      "id": "renameAnchor",
+      "id": "operation:rename-anchor", "code": "renameAnchor",
       "prefLabel": "rename anchor",
       "definition": "Rename an anchor in every master, keeping its id and position. A name the glyph already uses is refused.",
       "namespace": "anchor",
@@ -1124,7 +1124,7 @@
       ]
     },
     {
-      "id": "deleteAnchor",
+      "id": "operation:delete-anchor", "code": "deleteAnchor",
       "prefLabel": "delete anchor",
       "definition": "Delete an anchor in every master.",
       "namespace": "anchor",
@@ -1141,7 +1141,7 @@
       ]
     },
     {
-      "id": "addMissingAnchors",
+      "id": "operation:add-missing-anchors", "code": "addMissingAnchors",
       "prefLabel": "add missing anchors",
       "definition": "Add the anchors a glyph is expected to have and does not: top and bottom on a letter, _top and top on a mark, centred on the ink. Anchors that already exist keep their place, so running it again changes nothing.",
       "namespace": "anchor",
@@ -1158,7 +1158,7 @@
       ]
     },
     {
-      "id": "setAlternates",
+      "id": "operation:set-alternates", "code": "setAlternates",
       "prefLabel": "set alternates",
       "altLabel": [
         "set contextual alternates",
@@ -1176,7 +1176,7 @@
       "masters": "all"
     },
     {
-      "id": "deleteAlternates",
+      "id": "operation:delete-alternates", "code": "deleteAlternates",
       "prefLabel": "delete alternates",
       "altLabel": [
         "delete contextual alternates",
@@ -1193,7 +1193,7 @@
       "masters": "all"
     },
     {
-      "id": "setKerningPair",
+      "id": "operation:set-kerning-pair", "code": "setKerningPair",
       "prefLabel": "set kerning pair",
       "altLabel": [
         "kern a pair",
@@ -1212,7 +1212,7 @@
       "masters": "local"
     },
     {
-      "id": "deleteKerningPair",
+      "id": "operation:delete-kerning-pair", "code": "deleteKerningPair",
       "prefLabel": "delete kerning pair",
       "altLabel": [
         "remove a kerning exception",
@@ -1230,7 +1230,7 @@
       "masters": "local"
     },
     {
-      "id": "setKerningGroup",
+      "id": "operation:set-kerning-group", "code": "setKerningGroup",
       "prefLabel": "set kerning group",
       "altLabel": [
         "move to a kerning group",
@@ -1249,7 +1249,7 @@
       "masters": "all"
     },
     {
-      "id": "setMetricsKey",
+      "id": "operation:set-metrics-key", "code": "setMetricsKey",
       "prefLabel": "set metrics key",
       "altLabel": [
         "link spacing",
@@ -1268,7 +1268,7 @@
       "masters": "all"
     },
     {
-      "id": "addMaster",
+      "id": "operation:add-master", "code": "addMaster",
       "prefLabel": "add master",
       "definition": "Add a master at a location on the existing axes. copy \"outlines\" (default) duplicates another master (from; default the default master) as an independent copy: every layer, smart layer, component, anchor and live treatment, with the same point ids. copy \"empty\" gives every glyph an empty layer with the donor's width. The new master gets its own id and UFO folder; nothing is shared with the donor.",
       "namespace": "master",
@@ -1288,7 +1288,7 @@
       ]
     },
     {
-      "id": "deleteMaster",
+      "id": "operation:delete-master", "code": "deleteMaster",
       "prefLabel": "delete master",
       "definition": "Delete a master and its layer in every glyph. The default master cannot be deleted (make another the default first), nor the last one. Its UFO folder is left on disk.",
       "namespace": "master",
@@ -1305,7 +1305,7 @@
       ]
     },
     {
-      "id": "setMaster",
+      "id": "operation:set-master", "code": "setMaster",
       "prefLabel": "set master",
       "definition": "Change a master's name, location (design coordinates), vertical metrics or overshoot zones. Metrics and zones move reference lines only: no outline moves. Values not given stay as they are.",
       "namespace": "master",
@@ -1325,7 +1325,7 @@
       ]
     },
     {
-      "id": "setDefaultMaster",
+      "id": "operation:set-default-master", "code": "setDefaultMaster",
       "prefLabel": "set default master",
       "definition": "Make a master the default (the origin of the designspace). Each axis' default becomes that master's location, in user coordinates through the axis map.",
       "namespace": "master",
@@ -1343,7 +1343,7 @@
       ]
     },
     {
-      "id": "setLocations",
+      "id": "operation:set-locations", "code": "setLocations",
       "prefLabel": "set locations",
       "definition": "Move several masters at once, and optionally change the default master, as one change: swapping two masters' locations passes through no conflict. masters maps a master to its new design location. Instances that follow a master move with it; other instances keep their place.",
       "namespace": "master",
@@ -1360,7 +1360,7 @@
       ]
     },
     {
-      "id": "addAxis",
+      "id": "operation:add-axis", "code": "addAxis",
       "prefLabel": "add axis",
       "definition": "Add an axis. minimum, default and maximum are user coordinates; map gives [user, design] pairs. Every master and instance sits at the axis default until moved. Registered tags (wght, wdth, opsz, ital, slnt) are lowercase; a custom tag is usually uppercase, such as HGHT.",
       "namespace": "designspace",
@@ -1377,7 +1377,7 @@
       ]
     },
     {
-      "id": "setAxis",
+      "id": "operation:set-axis", "code": "setAxis",
       "prefLabel": "set axis",
       "definition": "Change an axis: its tag (masters and instances follow the retag), name, user minimum, default and maximum, visibility or map ([user, design] pairs). Master locations are design coordinates and do not move; the default must still map onto the default master.",
       "namespace": "designspace",
@@ -1396,7 +1396,7 @@
       ]
     },
     {
-      "id": "deleteAxis",
+      "id": "operation:delete-axis", "code": "deleteAxis",
       "prefLabel": "delete axis",
       "definition": "Delete an axis. Every master must sit at its default first, or two masters could collapse onto one location; instances drop their coordinate on it.",
       "namespace": "designspace",
@@ -1412,7 +1412,7 @@
       ]
     },
     {
-      "id": "addInstance",
+      "id": "operation:add-instance", "code": "addInstance",
       "prefLabel": "add instance",
       "definition": "Add a named instance (a style the font exports, such as Condensed at Width 50). It may share its name or location with a master; it stays where it is put unless linkedMaster makes it follow a master. location is in user coordinates unless space is design.",
       "namespace": "designspace",
@@ -1431,7 +1431,7 @@
       ]
     },
     {
-      "id": "setInstance",
+      "id": "operation:set-instance", "code": "setInstance",
       "prefLabel": "set instance",
       "definition": "Change a named instance: its style or family name, its location (user coordinates unless space is design; axes not given keep their value), or the master it follows (linkedMaster; null unlinks it and keeps it where it is now).",
       "namespace": "designspace",
@@ -1450,7 +1450,7 @@
       ]
     },
     {
-      "id": "deleteInstance",
+      "id": "operation:delete-instance", "code": "deleteInstance",
       "prefLabel": "delete instance",
       "definition": "Delete a named instance. Masters and other instances are not touched.",
       "namespace": "designspace",
