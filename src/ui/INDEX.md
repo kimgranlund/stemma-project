@@ -25,5 +25,6 @@ Page chrome outside the canvas: layout, the File menu, decision cards, problems,
 |---|---|
 | `index.js` | The panel host's list: every left-rail panel that lives in its own file. |
 | `layers.js` | The Layers pane: the masters, the paths and components of the glyph in view, its live treatments and its confirmed stroke endings. |
+| `masters.js` | The Masters pane: the font's masters, axes and named instances, and which glyphs are out of step with the default master. |
 
 <!-- end of generated part -->

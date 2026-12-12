@@ -24,10 +24,12 @@ Undo entries and proposals carry a `meta` record, the before and after of `font.
 - **A swap is one operation (12 December 2026).** `setLocations` moves several masters and the default in one step, because a designspace check after each single move would see two masters at one location halfway through.
 - **Duplicates copy unmodelled UFO files on save (12 December 2026).** Kerning, groups, features and background layers are copied once from the donor's folder; a file already in the new folder is never overwritten, and no folder is deleted.
 - **Structural edits in one master (12 December 2026).** Kim decided that a structural edit may run in one master as an explicit opt-in (the step's scope "this"; the decision is in `agent-tool-api.md`, PR #107). The master and designspace operations are not affected: they always run on the whole font, and a duplicated master starts compatible with its donor, so a one-master edit after it is what the opt-in is for.
+- **The Masters pane (12 December 2026).** A rail panel (`src/ui/panels/masters.js`, Solid) lists the masters with their design locations (and user values where a map makes them differ), the axes with their user ranges and maps, the named instances in user coordinates or the master they follow, and any designspace problem. Each change in it is one of the operations above through `edit`, so it is one undo step with a CLI spelling, and a failure is shown in the pane rather than changing anything. Because a structural repair may now run in one master, the pane also lists, per master, the glyphs whose layer is out of step with the default master's (or missing), and a click opens that glyph in that master. Compatibility is judged against the default master and cached per glyph record, so an unchanged glyph is not checked again. An axis' default is not edited here: it follows the default master (Make default). New axes are added by the agent or the CLI for now.
 
 ## Not done yet
 
-- The master and designspace panels (after the Solid migration).
+- The Masters pane has no form for a new axis or an axis map, and no interpolation scrubber yet (the landmarks thread adds it).
+
 - The active master is not saved with the project, so reopening starts on the default master.
 - Discrete axes (`values=`) are read as they were before and refused by the designspace check when an operation runs.
 - Unregistered-tag and range advice is from the OpenType axis registry as summarised in the code; learn.microsoft.com is not reachable from this environment, so the registry page itself was not re-read for this change.

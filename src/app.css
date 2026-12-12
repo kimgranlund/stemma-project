@@ -393,3 +393,11 @@ svg.proof { display: block; margin: 10px 16px 24px; overflow: visible; }
 body:has(.layout.narrow) .agent-toggle { display: inline-flex; gap: 4px; align-items: center; }
 body:has(.layout.narrow) .project-name, body:has(.layout.narrow) .cmdk-open-label { display: none; }
 @media (max-width: 860px) { .scenes button { padding: 3px 6px; font-size: 12px; } .bar { gap: 6px; } }
+
+/* The Masters pane (src/ui/panels/masters.js): rows, out-of-step lines and the small edit forms. */
+.pane .master-row { padding: 4px 0; border-bottom: 1px solid var(--line); }
+.pane .warn { color: var(--warn); margin: 0; overflow-wrap: anywhere; }
+.pane .stack { display: flex; flex-direction: column; gap: 4px; margin: 4px 0 8px; }
+.pane .stack label { display: flex; gap: 6px; align-items: center; justify-content: space-between; }
+.pane .stack input[type="number"], .pane .stack input:not([type]) { width: 9em; }
+.pane .actions { display: flex; flex-wrap: wrap; gap: 6px; }
