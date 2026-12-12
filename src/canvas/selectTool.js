@@ -8,24 +8,28 @@
 import { runOnGlyph } from '../core/compose.js';
 import { findPoint, segmentsOf, segmentById, segmentCubic, nodeIndices } from '../core/model.js';
 import { handleOwner } from '../ops/util.js';
-import { hitTest, pointsInRect, hitTreatment } from './hittest.js';
+import { hitTest, pointsInRect, hitTreatment, hitAnchor } from './hittest.js';
+import { runsAsSteps } from '../core/runs.js';
+import { selectedClosedPaths } from './selectionActions.js';
 
 const IS_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
 const cmdKey = (e) => (IS_MAC ? e.metaKey : e.ctrlKey);
 
-export function createSelectTool({ session, view, input, requestRender, onStatus, onEmptyClick }) {
+/**
+ * isActive: false while another tool (Pen, Measure) has the pointer; panning,
+ * zooming and undo work whatever the tool.
+ */
+export function createSelectTool({ session, view, input, requestRender, onStatus, onEmptyClick, isActive = () => true }) {
   let drag = null; // { kind, start, startGlyph, hit, step, moved, ... }
   let spaceDown = false;
   let lastClick = { time: 0, id: null };
   const ui = { marquee: null, triangle: null };
+  let clipboard = null; // { steps, from } from Cmd-C: addPath steps with x and y per master
 
   const layer = () => session.layer;
   const sel = () => session.state.selection;
 
-  function modelPoint(e) {
-    const r = input.ownerSVGElement.getBoundingClientRect();
-    return view.toModel(e.clientX - r.left, e.clientY - r.top);
-  }
+  const modelPoint = (e) => view.eventToModel(e, input);
 
   function constrain(dx, dy, e) {
     if (!e.shiftKey) return { dx, dy };
@@ -41,6 +45,10 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
     const r2 = (n) => Math.round(n * 100) / 100;
     const d = constrain(r2(p.x - drag.start.x), r2(p.y - drag.start.y), e);
     const alt = e.altKey, ctrlAlt = e.ctrlKey && e.altKey;
+    if (drag.kind === 'anchor') {
+      // Anchors move with the same op the agent and the CLI use, in this master (or all, with All masters on).
+      return { op: 'moveAnchor', args: { id: drag.hit.id, dx: d.dx, dy: d.dy } };
+    }
     if (drag.kind === 'handle') {
       const h = drag.origin;
       return { op: 'moveHandle', args: { id: drag.hit.id, x: r2(h.x + d.dx), y: r2(h.y + d.dy), keepAngle: alt && !ctrlAlt, mirror: ctrlAlt, snap: e.shiftKey } };
@@ -48,20 +56,33 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
     if (drag.kind === 'segment' && alt && drag.hit.segType === 'cubic') {
       return { op: 'reshapeSegment', args: { segment: drag.hit.id, dx: d.dx, dy: d.dy, keepAngles: true } };
     }
-    return { op: 'moveNodes', args: { ids: [...sel()], dx: d.dx, dy: d.dy, keepHandles: !alt || ctrlAlt, preserveCurvature: ctrlAlt } };
+    const anchorIds = new Set((layer().anchors ?? []).map((a) => a.id));
+    return { op: 'moveNodes', args: { ids: [...sel()].filter((id) => !anchorIds.has(id)), dx: d.dx, dy: d.dy, keepHandles: !alt || ctrlAlt, preserveCurvature: ctrlAlt } };
   }
 
   function labelFor(step) {
-    return { moveHandle: 'Move handle', moveNodes: 'Move', reshapeSegment: 'Reshape curve' }[step.op] ?? step.op;
+    return { moveHandle: 'Move handle', moveNodes: 'Move', reshapeSegment: 'Reshape curve', moveAnchor: 'Move anchor' }[step.op] ?? step.op;
   }
 
   function onPointerDown(e) {
     input.setPointerCapture(e.pointerId);
     const p = modelPoint(e);
     if (spaceDown || e.button === 1) { drag = { kind: 'pan', last: { x: e.clientX, y: e.clientY } }; return; }
+    if (!isActive()) return;
     // Treatment editing mode: a click picks a junction or a placed treatment; the outline stays put.
     if (session.state.cutMode) { pickCut(p); return; }
-    const hit = hitTest(layer(), p, { r: view.units(6), rs: view.units(4), selection: sel() });
+    let hit = hitTest(layer(), p, { r: view.units(6), rs: view.units(4), selection: sel() });
+    // Anchors come after nodes and handles, before segments: an anchor on a node leaves the node grabbable.
+    if (!hit || hit.kind === 'segment') {
+      const a = hitAnchor(layer(), p, view.units(6));
+      if (a) {
+        if (e.shiftKey) session.canvas.setSelection(toggle(sel(), [a.id]));
+        else if (!sel().has(a.id)) session.canvas.setSelection([a.id]);
+        drag = { kind: 'anchor', start: p, hit: a, origin: { x: a.x, y: a.y }, startGlyph: session.glyph, moved: false };
+        lastClick = { time: performance.now(), id: a.id };
+        return;
+      }
+    }
     const now = performance.now();
     const isDouble = hit && lastClick.id === hit.id && now - lastClick.time < 350;
     lastClick = { time: now, id: hit?.id ?? null };
@@ -177,6 +198,17 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
 
   function nudge(dx, dy, e) {
     if (!sel().size) return;
+    // Selected anchors nudge with moveAnchor, points with nudgeNodes, as one undo step.
+    const anchorIds = new Set((layer().anchors ?? []).map((a) => a.id));
+    const anchors = [...sel()].filter((id) => anchorIds.has(id));
+    if (anchors.length) {
+      /** @type {{ op: string, args: Record<string, any> }[]} */
+      const steps = anchors.map((id) => ({ op: 'moveAnchor', args: { id, dx, dy } }));
+      const points = [...sel()].filter((id) => !anchorIds.has(id));
+      if (points.length) steps.push({ op: 'nudgeNodes', args: { ids: points, dx, dy } });
+      session.canvas.commitSteps(steps, 'Nudge');
+      return;
+    }
     const step = e.ctrlKey && e.altKey
       ? { op: 'nudgeNodes', args: { ids: [...sel()], dx, dy, preserveCurvature: true } }
       : { op: 'nudgeNodes', args: { ids: [...sel()], dx, dy } };
@@ -201,6 +233,12 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
   function onKeyDown(e) {
     if (e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
     if (e.key === ' ') { spaceDown = true; e.preventDefault(); return; }
+    if (cmdKey(e) && e.key.toLowerCase() === 'z') { e.preventDefault(); session.tools.history(e.shiftKey ? 'redo' : 'undo'); return; }
+    if (!isActive()) return;
+    // Text selected on the page (the chat, the log) copies as text, not as outline.
+    if (cmdKey(e) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'c') { if (sel().size && !String(window.getSelection?.() ?? '')) { e.preventDefault(); copy(); } return; }
+    if (cmdKey(e) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'v') { if (clipboard) { e.preventDefault(); paste(); } return; }
+    if (cmdKey(e) && e.shiftKey && e.key.toLowerCase() === 'o') { e.preventDefault(); unionSelected(); return; }
     if (session.state.cutMode && (e.key === 'Escape' || e.key.toLowerCase() === 'j') && !cmdKey(e)) { session.canvas.setCutMode(false); requestRender(); return; }
     if (e.key.toLowerCase() === 'j' && !cmdKey(e) && !e.altKey) { session.canvas.setCutMode(true); onStatus?.({ error: 'Treatment editing: click a marked corner or junction; J or Escape leaves' }); requestRender(); return; }
     if (e.key === 'Escape') {
@@ -215,7 +253,6 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
     if (arrows[e.key]) { e.preventDefault(); nudge(...arrows[e.key], e); return; }
     if (e.key === 'Tab') { e.preventDefault(); nextNode(e.shiftKey ? -1 : 1); return; }
     if (cmdKey(e) && e.key.toLowerCase() === 'a') { e.preventDefault(); session.canvas.setSelection(layer().paths.flatMap((p) => p.points.map((q) => q.id))); return; }
-    if (cmdKey(e) && e.key.toLowerCase() === 'z') { e.preventDefault(); session.tools.history(e.shiftKey ? 'redo' : 'undo'); return; }
     if (cmdKey(e) && e.shiftKey && e.key.toLowerCase() === 'r') { e.preventDefault(); session.canvas.commitSteps([{ op: 'correctDirection', args: {} }], 'Correct path direction'); return; }
     if (cmdKey(e) && e.shiftKey && e.key.toLowerCase() === 't') { e.preventDefault(); session.canvas.commitSteps([{ op: 'tidyPaths', args: {} }], 'Tidy up paths'); return; }
     if (cmdKey(e) && e.altKey && e.key.toLowerCase() === 'p') {
@@ -237,6 +274,40 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
       else if (cmdKey(e) && handles.length) session.canvas.commitSteps([{ op: 'deleteHandles', args: { ids: handles } }], 'Retract handles');
       else if (nodes.length) session.canvas.commitSteps([{ op: 'deleteNodes', args: { ids: nodes } }], 'Delete nodes');
     }
+  }
+
+  /** Cmd-C: the selected runs, read in every master, as addPath steps. Nothing changes. */
+  function copy() {
+    const r = runsAsSteps(session.font, session.glyph, sel());
+    if ('error' in r) { onStatus?.({ error: `Copy: ${r.error}` }); return; }
+    clipboard = { steps: r.steps, from: session.state.glyph };
+    const closed = r.steps.filter((st) => st.args.closed).length;
+    onStatus?.({ error: `Copied ${r.steps.length} ${r.steps.length > 1 ? 'runs' : 'run'} from ${clipboard.from} (${closed} closed, ${r.steps.length - closed} open)` });
+  }
+
+  /** Cmd-V: the copied runs as new paths with fresh ids, in every master, as one undo step; the paste is selected. */
+  function paste() {
+    const before = new Set(layer().paths.map((p) => p.id));
+    try {
+      const r = session.canvas.commitSteps(clipboard.steps, `Paste from ${clipboard.from}`);
+      const added = layer().paths.filter((p) => !before.has(p.id));
+      session.canvas.setSelection(added.flatMap((p) => p.points.map((q) => q.id)));
+      onStatus?.({ warnings: r.warnings, error: r.warnings?.length ? undefined : `Pasted ${added.length} ${added.length > 1 ? 'paths' : 'path'} into ${session.state.glyph}` });
+    } catch (err) { onStatus?.({ error: `Paste: ${err.message}` }); }
+  }
+
+  /**
+   * Cmd-Shift-O: union only the whole closed paths selected, proposed for review like
+   * every removeOverlap. A selection that does not resolve never becomes a whole-layer union.
+   */
+  function unionSelected() {
+    const r = selectedClosedPaths(layer(), sel());
+    if ('error' in r) { onStatus?.({ error: `Union: ${r.error}` }); return; }
+    const masters = session.font.masters.filter((m) => session.glyph.layers[m.id]).map((m) => m.name);
+    try {
+      const p = session.tools.edit([{ op: 'removeOverlap', args: { paths: r.paths } }], { why: `Join ${r.paths.join(', ')} (only these paths)`, propose: true });
+      onStatus?.({ error: `Union of ${r.paths.join(', ')} proposed${p?.proposal ? ` as ${p.proposal}` : ''} in ${masters.join(' and ')}: accept or reject it under Decisions` });
+    } catch (err) { onStatus?.({ error: `Union: ${err.message}` }); }
   }
 
   function onKeyUp(e) {
@@ -268,7 +339,7 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
   window.addEventListener('keydown', onKeyDown);
   window.addEventListener('keyup', onKeyUp);
 
-  return { ui, get dragging() { return !!drag; } };
+  return { ui, get dragging() { return !!drag; }, /** Space held or a pan under way: other tools leave the pointer alone. */ get panning() { return spaceDown || drag?.kind === 'pan'; } };
 }
 
 function toggle(set, ids) {
