@@ -28,7 +28,7 @@ Only L0 operations change geometry, and every higher layer compiles down to them
 | A5 | Major | An L2 treatment has a `plan()` that reads only, and its bake is an L0 op. Live treatments are derived output, never saved geometry. | `inkTrap.plan` / `bakeTreatments` | none today; this guards new treatments | test per treatment: `plan()` leaves its input deep-equal |
 | A6 | Major | A session tool (draw, apply, script) returns L0 steps and runs them through `edit`. It never writes to a layer itself. | `draw` compiles a skeleton to `createGlyph` and `addStroke` steps (`docs/design/glyph-creation.md:96`) | none today | test: each tool's undo entry holds only registry ops |
 | A7 | Minor | Every format (UFO, .glyphs, designspace, OTF) maps to and from the model in one adapter folder, and no adapter imports another's internals. | `src/store/glif.js` | `src/export/sources.js:15-18` imports `store/xml`, `store/plist`, `store/ufo`, while `src/store/store.js:20` imports `export/compile` | covered by `layers` |
-| A8 | Major | Another folder imports only the files a folder lists in its `module.json` `public`. To share a new file, add it to `public` in the same PR, on purpose. | `ops/index.js` | (seeded from today's imports, so none) | **check** `layers` |
+| A8 | Major | Another folder under `src/` imports only the files a folder lists in its `module.json` `public`. To share a new file, add it to `public` in the same PR, on purpose. | `ops/index.js` | (seeded from today's imports, so none) | **check** `layers` |
 
 ## I. Stable ids and addressing
 
@@ -182,7 +182,7 @@ Each folder under `src/` gets a `module.json`, the one home for facts about the 
   "mayImport": ["core", "vocab"],
   "runsIn": ["page", "worker", "node"],
   "dom": false,
-  "public": ["index.js", "pinch.js"]
+  "public": ["anatomy.js", "index.js", "ink.js"]
 }
 ```
 
@@ -396,7 +396,7 @@ Each slice is one pull request, scored against the rubric in its body, and shrin
 2. **Checks, types and registries harness** (all lint checks, T, R2, X1, X3). Adds `scripts/lint/` with negative controls, `tsconfig.json` with `typescript` as a devDependency (approved by Kim, 12 December 2026), `scripts/build-registries.mjs`, and a baseline so only new violations fail. No size checks, per Kim's answer on limits.
 3. **One copy of everything** (M4, N6, C5). One VariationModel module, shared `esc`, `mustGlyph`, `reversePoints` and point lookups; distinct names for the two `resolveTarget` and two `checkCompatibility`.
 4. **Op and argument names** (N2, N3, N4, N7, S1, S2, S5). Renames with aliases, an `inverse` field per op, `addPath` in every master, and the operation scheme updated to match.
-5. **Layers, folders and manifests** (A3, A4, A7, M3, M5, R1, R3). `module.json` per folder; shared geometry from `ops/util.js` to core; `store/ui.js` to `ui/`; shared format code in one place; hand-written lists replaced by registries.
+5. **Layers, folders and manifests** (A3, A4, A7, A8, M3, M5, R1, R3). `module.json` per folder; shared geometry from `ops/util.js` to core; `store/ui.js` to `ui/`; shared format code in one place; hand-written lists replaced by registries.
 6. **Split the session and align the CLI** (M1, M2, N5, N8, S4, C2). `session.js` into tool families; one CLI verb per tool; errors that say what to do.
 7. **State and signals** (P1 to P8). Solid 2.0 vendored with an import map, the session-to-signals bridge, and the first panels as html components (later panels follow one PR each); view state as signals; the 14 event reasons and app.js's blanket redraw replaced by memos and per-panel effects; dispose on every mount; a deep-frozen font in tests; the font revision on worker jobs.
 8. **Workers** (W1, W4, W5, W6). Font-wide `apply`, `measure` and `check` in the pool; dead jobs removed; budget tests for live treatments.

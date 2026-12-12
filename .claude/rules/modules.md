@@ -15,5 +15,5 @@ A file does one job, which its name says. Shared code exists once. Every list th
 - **M5, minor.** A folder or file name does not reuse a domain word for something else. Good: `store/glyphsApp/` (the Glyphs app format), `formats/filePaths.js` (file paths, not Bezier paths).
 - **R1, major.** Every registry item is declared once, beside its code; no hand-typed second list.
 - **R2, major.** A generated index is fresh and says it is generated in its first key or line. Good: `src/skills/registry.json` with `build-skills.mjs --check`.
-- **R3, major.** Folder rules have one home, the folder's `module.json`: `id`, `layer`, `mayImport`, `runsIn` (page, worker, node), `dom` and an optional `note`. A folder a Web Worker loads lists `worker` and has `dom: false`. *Check:* `modules` (shape) and `layers` (imports, DOM, worker reach).
+- **R3, major.** Folder rules have one home, the folder's `module.json`: `id`, `layer`, `mayImport`, `runsIn` (page, worker, node), `dom`, `public` (the files other folders may import, `[]` if none) and an optional `note`. A folder a Web Worker loads lists `worker` and has `dom: false`. *Check:* `modules` (shape) and `layers` (imports, public files, DOM, worker reach).
 - **R4, major.** Registries agree with each other: ops and concepts (`validate-vocab`), tools and CLI commands, skills and tools.

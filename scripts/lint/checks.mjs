@@ -43,11 +43,12 @@ export function importsOf(text) {
 
 const folderOf = (file) => file.split('/')[1] && file.startsWith('src/') ? (file.split('/').length > 2 ? file.split('/')[1] : '(root)') : null;
 
-// ------------------------------------------------------------ A3, A4, A7, M3: layers
+// ------------------------------------------------------------ A3, A4, A7, A8, M3: layers
 
 // Which src folders each folder may import from lives in that folder's
 // module.json (`mayImport`), with whether it may touch the DOM (`dom`) and
-// where it runs (`runsIn`: page, worker, node). Imports point down the stack:
+// where it runs (`runsIn`: page, worker, node), and which of its files other
+// folders may import (`public`). Imports point down the stack:
 // core, then ops (L0), measure (L1), treatments (L2), jobs and tools, the
 // agent, the UI. app.js and preview.js, at the root, wire everything together.
 
@@ -72,16 +73,16 @@ export function readModules(root) {
   return out;
 }
 
-/** R3: every src folder has a well-formed module.json, and its mayImport names real folders. */
+/** R3: every src folder has a well-formed module.json, and its mayImport names real folders and its public list names real files. */
 const modules = {
   name: 'modules',
   criteria: 'R3',
-  input: (root) => ({ mods: readModules(root), files: new Set(walk(join(root, 'src'), { skip: /\/node_modules\// }).map((p) => relative(join(root, 'src'), p).split('\\').join('/'))) }),
+  input: (root) => ({ mods: readModules(root), files: new Set(walk(join(root, 'src'), { ext: /./, skip: /\/node_modules\// }).map((p) => relative(join(root, 'src'), p).split('\\').join('/'))) }),
   scan({ mods, files }) {
     const out = [];
     for (const [name, rec] of Object.entries(mods)) {
       const at = `src/${name}/module.json`;
-      if (!rec) { out.push({ key: `missing ${name}`, message: `${at} is missing. Copy src/core/module.json and set id (${name}), layer (${LAYERS.join(' | ')}), mayImport (the src folders it imports), runsIn (${RUNS_IN.join(' | ')}) and dom (true only for code that touches the page). Rule R3, .claude/rules/modules.md.` }); continue; }
+      if (!rec) { out.push({ key: `missing ${name}`, message: `${at} is missing. Copy src/core/module.json and set id (${name}), layer (${LAYERS.join(' | ')}), mayImport (the src folders it imports), runsIn (${RUNS_IN.join(' | ')}), dom (true only for code that touches the page) and public (the files other folders may import, [] if none). Rule R3, .claude/rules/modules.md.` }); continue; }
       if (rec.error) { out.push({ key: `json ${name}`, message: `${at} is not JSON: ${rec.error}` }); continue; }
       for (const [k, type] of Object.entries(MODULE_KEYS)) {
         const ok = type === 'array' ? Array.isArray(rec[k]) : typeof rec[k] === type;
@@ -105,14 +106,14 @@ const modules = {
   },
   bad: {
     mods: {
-      core: { id: 'core', layer: 'L9', mayImport: ['nowhere', 'core'], runsIn: ['moon'], dom: false, public: ['model.js', 'gone.js', '../ops/index.js', 'model.js'], extra: 1 },
+      core: { id: 'core', layer: 'L9', mayImport: ['nowhere', 'core'], runsIn: ['moon'], dom: false, public: ['model.js', 'gone.js', '../ops/index.js', 'model.js', 3, '/abs.js', 'data.json'], extra: 1 },
       ops: null,
-      pathops: { id: 'path', layer: 'L0', mayImport: 'core', runsIn: ['worker'], dom: true, public: [] },
+      pathops: { id: 'path', layer: 'L0', mayImport: 'core', runsIn: ['worker'], dom: true },
       draw: { error: 'Unexpected token' },
     },
-    files: new Set(['core/model.js']),
+    files: new Set(['core/model.js', 'core/data.json']),
   },
-  expect: ['missing ops', 'json draw', 'core.layer', 'core.runsIn', 'core.extra', 'core.mayImport.nowhere', 'core.mayImport.core', 'core.public.gone.js', 'core.public.../ops/index.js', 'core.public.duplicate', 'pathops.id', 'pathops.mayImport', 'pathops.dom'],
+  expect: ['missing ops', 'json draw', 'core.layer', 'core.runsIn', 'core.extra', 'core.mayImport.nowhere', 'core.mayImport.core', 'core.public.gone.js', 'core.public.../ops/index.js', 'core.public.duplicate', 'core.public.3', 'core.public./abs.js', 'pathops.id', 'pathops.mayImport', 'pathops.public', 'pathops.dom'],
 };
 
 const layers = {
