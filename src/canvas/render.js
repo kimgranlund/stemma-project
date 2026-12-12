@@ -119,7 +119,7 @@ function setHTML(stage, id, html) {
  * Screen layers draw in zoom-scaled coordinates under one translate(tx ty),
  * so a pan rewrites four transforms and nothing else.
  *
- * st: { view, layer, live: treated layer|null, metrics, selection:Set, agentSelection, highlight:Set, ghost: layer|null,
+ * st: { view, layer, live: treated layer|null, metrics, selection:Set, agentSelection, highlight:Set, ghost: layer|null, notes: [{ question, n, x, y }] (numbered marks),
  *       ghostMoved:Set, context: [{ layer, offset }], drag: { segment points for the triangle } | null,
  *       marquee: { a, b } | null, width }
  * Returns the time spent in ms; stage.writes holds the DOM writes of the frame.
@@ -294,6 +294,11 @@ export function renderFrame(stage, st) {
       const s = local(p.x, p.y);
       al.push(`<circle class="ghost-point" cx="${f1(s.x)}" cy="${f1(s.y)}" r="4"/>`);
     }
+  }
+  // Agent annotations: numbered marks at the points an open question asks about.
+  for (const m of st.notes ?? []) {
+    const s = local(m.x, m.y);
+    al.push(`<g class="note-mark" data-question="${m.question}"><circle cx="${f1(s.x + 12)}" cy="${f1(s.y - 12)}" r="8"/><text x="${f1(s.x + 12)}" y="${f1(s.y - 12)}" dy="0.35em">${m.n}</text></g>`);
   }
   setHTML(stage, 'agent', al.join(''));
   return performance.now() - t0;

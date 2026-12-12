@@ -163,6 +163,23 @@ select { border: 1px solid var(--line); background: var(--panel); border-radius:
 .decision.link .decision-line { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .decision.link:not(.open) { border-left-color: var(--line); }
 .decision.link:not(.open) .decision-line { color: var(--muted); }
+/* Questions with choices, and the canvas thread (questionCards.js). */
+.question .choices { display: grid; gap: 2px; margin: 6px 0; }
+.question .choice { display: flex; gap: 6px; align-items: baseline; cursor: pointer; }
+.question .fields { display: flex; flex-wrap: wrap; gap: 4px 10px; margin: 4px 0; }
+.question .fields input { width: 7em; }
+.question .comment, .thread-pin .comment { width: 100%; box-sizing: border-box; resize: vertical; margin-top: 4px; }
+.question [data-error]:empty { display: none; }
+.note-num { display: inline-grid; place-items: center; min-width: 16px; height: 16px; border-radius: 8px; background: var(--agent); color: var(--bg); font-size: 10.5px; }
+.variant-strip { display: flex; gap: 4px; margin: 6px 0; }
+.variant { flex: 1 1 0; min-width: 0; display: grid; justify-items: center; gap: 2px; padding: 4px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); }
+.variant[aria-checked="true"] { border-color: var(--agent); box-shadow: inset 0 0 0 1px var(--agent); }
+.variant-thumb { width: 100%; height: 56px; }
+.variant-thumb path { fill: currentColor; }
+.thread-pin { position: absolute; z-index: 3; width: 240px; background: var(--panel, var(--bg)); box-shadow: 0 4px 16px rgb(0 0 0 / 0.25); }
+.thread-pin .variant-thumb { height: 44px; }
+.note-mark circle { fill: var(--agent); }
+.note-mark text { fill: var(--bg); font-size: 10.5px; text-anchor: middle; font-weight: 600; }
 .skill-text { margin-top: 4px; }
 .skill-text pre { max-height: 220px; overflow: auto; margin: 4px 0 0; padding: 6px; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; font: 11.5px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; }
 .open-chips { display: flex; gap: 6px; margin-top: 6px; }
