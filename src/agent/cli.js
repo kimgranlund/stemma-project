@@ -7,6 +7,7 @@
 //   edit insertNode segment=s7 at.arc=0.5 -- Add a point in the middle
 //   edit [{"op":"moveNodes","args":{"ids":["n4"],"dx":0,"dy":8}}]
 //   edit ... --propose        propose ...     (a proposal instead of a direct edit)
+//   edit setStartNode id=n4 --this-master    edit ... --every-master   (a step's scope: "this" or "all")
 //   edit createGlyph char=K -- New K            edit setSidebearings left=60 right=60 --glyph K
 //   accept            reject            accept $p2 --glyphs n,o
 //   masters all       masters current   (gestures move every master, or only the current one)
@@ -17,6 +18,7 @@
 //   edit setMetricsKey glyph=O side=left key.glyph=H key.factor=0.5 -- O borrows half of H
 //   interpolate n wght=550         interpolate n instances --outline      (a glyph at designspace places, read-only)
 //   landmarks n --reference Light   (which point pairs with which across masters, and one-master repairs; read-only)
+//   uses o --master Light          (the glyphs that draw o through components, direct and nested)
 //   undo  redo  history  status  check  help [name]  define <word>  select <selector>
 //   words             words all         (the unknown-word queue)
 //   apply inkTrap $c1 --depth 0.5stem --shape round      apply inkTrap 'all / all >> corner[concave][sharp]'
@@ -36,7 +38,7 @@
 //   sample recall EVE [--at 0]   sample next   sample prev   sample cancel   sample delete EVE
 //   sample compare EVE [--build sha256:...] [--target m-bold] [--at "last E"]    sample compare --text HOH
 //                     (saved proof samples, view state; compare reads the exact bytes of the last build)
-//   derive            derive set Medium --angle 9 [--style "Medium Italic"] [--overlap keep] [--off]   derive clear Medium
+//   derive            derive set Medium --angle 9 [--style "Medium Italic"] [--swap zero=zero.slash,a=a.ss01|none] [--overlap keep] [--off]   derive clear Medium
 //   derive preview Medium --angle 9 --glyph E      (a derived italic sibling, sheared at export; never drawn into the masters)
 //   draw K            draw K --replace          draw Q --skeleton '{"case":"upper",...}' -- Draw Q
 //   recipes U+dieresiscomb+acutecomb=Udieresisacute --build -- Stacked accents
@@ -147,6 +149,12 @@ export async function runCommand(session, line) {
       const [prop, ref] = tokenize(rest);
       return t.measure(prop, ref ?? '@selection');
     }
+    case 'uses': {
+      // uses [glyph] [--master Bold]: the glyphs that draw this one through components, direct and nested
+      const m = rest.match(/(^|\s)--master\s+(\S+)/);
+      const name = rest.replace(/(^|\s)--master\s+\S+/, '').trim();
+      return t.uses(name || undefined, m ? { master: m[2] } : {});
+    }
     case 'metrics': {
       // metrics [o,n|all] [--master Bold]: advance width, sidebearings and bounds of any glyph
       const m = rest.match(/(^|\s)--master\s+(\S+)/);
@@ -199,13 +207,17 @@ export async function runCommand(session, line) {
       const opts = { why, propose: cmd === 'propose' };
       body = body.replace(/(^|\s)--propose(?=\s|$)/, () => { opts.propose = true; return ' '; });
       body = body.replace(/(^|\s)--all-masters(?=\s|$)/, () => { opts.allMasters = true; return ' '; });
+      // --this-master / --every-master: the step's explicit scope (scope "this" / "all"), as the model's edit tool spells it.
+      let scope;
+      body = body.replace(/(^|\s)--(this|every)-master(?=\s|$)/, (_, pre, w) => { scope = w === 'this' ? 'this' : 'all'; return ' '; });
+      const scoped = (list) => (scope ? list.map((st) => ({ scope, ...st })) : list);
       body = body.replace(/(^|\s)--glyph\s+(\S+)(?=\s|$)/, (_, pre, g) => { opts.glyph = g; return ' '; }).trim();
-      if (body.startsWith('[') || body.startsWith('{')) return t.edit(JSON.parse(body), opts);
+      if (body.startsWith('[') || body.startsWith('{')) { const parsed = JSON.parse(body); return t.edit(scoped(Array.isArray(parsed) ? parsed : [parsed]), opts); }
       const [op, ...tokens] = tokenize(body);
       const args = parseArgs(op, tokens);
       const given = Object.keys(args).map((k) => registry.argName(op, k)); // an old op name may spell ids another way
       if (!given.includes('ids') && registry.get(op).args.properties?.ids && registry.get(op).args.required?.includes('ids')) args.ids = [...session.state.selection];
-      return t.edit([{ op, args }], opts);
+      return t.edit(scoped([{ op, args }]), opts);
     }
     case 'masters': {
       // masters all | masters current: the opt-in "move in all masters" mode for gestures.
@@ -482,6 +494,6 @@ function runDerive(session, rest) {
     words.push(t);
   }
   const [action = 'list', ...target] = words;
-  const { style, ps, ...other } = opts;
-  return f.derive({ action, target: target.join(' ') || undefined, ...other, ...(style ? { styleName: style } : {}), ...(ps ? { postscriptFontName: ps } : {}) });
+  const { style, ps, swap, ...other } = opts;
+  return f.derive({ action, target: target.join(' ') || undefined, ...other, ...(style ? { styleName: style } : {}), ...(ps ? { postscriptFontName: ps } : {}), ...(swap != null ? { swaps: swap === 'none' ? [] : swap.split(',') } : {}) });
 }
