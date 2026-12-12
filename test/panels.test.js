@@ -330,3 +330,38 @@ test('Zones: each master lists its misses first, the master in view on top, and 
   assert.equal(second.counts.outside, 1);
   assert.ok(second.counts.on >= 4, 'the nodes on the baseline and the x-height line');
 });
+
+// ---------------------------------------------------------------- Spacing (#63)
+import { spacingModel, spacingStep, keyNudge } from '../src/ui/panels/spacingModel.js';
+
+test('Spacing: the occurrence, its neighbours and pairs, and a left nudge that moves the ink, grows the advance and undoes in one step', async () => {
+  const s = createSession({ font: createSampleFont() });
+  await runCommand(s, 'scene line "vo vo" --at 3');
+  let m = spacingModel(s.font, s.occurrence(), s.state.master, s.glyphsInView());
+  assert.equal(m.where, 'o, 2 of 2 in the line');
+  assert.deepEqual([m.left, m.right], ['v', null]);
+  assert.deepEqual(m.pairs.left, { pair: ['v', 'o'], value: 0, from: 'no kerning record' });
+  assert.equal(m.pairs.right, null, 'no pair at the end of the line');
+  assert.deepEqual(m.others, [1, 3]);
+  const before = { ...m.metrics };
+  const undo = s.state.undoStack.length;
+  s.canvas.commitSteps([spacingStep(m, 'left', { value: before.lsb + 10 })], 'left');
+  m = spacingModel(s.font, s.occurrence(), s.state.master, s.glyphsInView());
+  assert.deepEqual([m.metrics.lsb, m.metrics.rsb, m.metrics.width], [before.lsb + 10, before.rsb, before.width + 10], 'the ink shifts 10 and the advance grows 10');
+  assert.equal(s.occurrence().index, 3, 'the edit keeps the occurrence');
+  assert.equal(s.state.undoStack.length, undo + 1);
+  await runCommand(s, 'undo');
+  m = spacingModel(s.font, s.occurrence(), s.state.master, s.glyphsInView());
+  assert.deepEqual(m.metrics, before, 'one undo restores it');
+});
+
+test('Spacing: an empty glyph takes a width but no bearings, and keys nudge by 1 or 10', async () => {
+  const s = createSession({ font: createSampleFont() });
+  await runCommand(s, `edit ${JSON.stringify([{ op: 'createGlyph', args: { name: 'space.alt', width: 200 } }])} -- empty`);
+  s.canvas.setGlyph('space.alt');
+  const m = spacingModel(s.font, s.occurrence(), s.state.master, s.glyphsInView());
+  assert.equal(m.empty, true);
+  assert.equal(spacingStep(m, 'left', { delta: 1 }), null);
+  assert.deepEqual(spacingStep(m, 'width', { delta: 10 }), { op: 'setWidth', args: { width: 210 } });
+  assert.deepEqual([keyNudge('ArrowUp', false), keyNudge('ArrowDown', true), keyNudge('a', false)], [1, -10, 0]);
+});
