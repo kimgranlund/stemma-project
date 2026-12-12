@@ -20,6 +20,9 @@ import { liveLayer, treatmentEnv } from '../treatments/index.js';
 import { drawOutSmart } from '../core/smart.js';
 import { designModel } from '../core/variation.js';
 import { pathArea } from '../core/model.js';
+import { flattenKerning } from '../core/kerning.js';
+
+export { flattenKerning };
 
 /** Design-space value -> user-space value, inverting the axis map (piecewise linear). */
 export function mapToUser(axis, value) {
@@ -99,33 +102,9 @@ export function exportTargets(font) {
 
 // ---------------------------------------------------------------- kerning
 
-/** One master's kerning, flattened to glyph pairs by the UFO 3 lookup rules. */
-export function flattenKerning(kerning, groups) {
-  const side = (key, first) => {
-    const prefix = first ? 'public.kern1.' : 'public.kern2.';
-    if (key.startsWith(prefix)) return { glyphs: groups[key] ?? [], group: true };
-    if (key.startsWith('public.kern')) return { glyphs: [], group: true }; // a group on the wrong side
-    return { glyphs: [key], group: false };
-  };
-  // glyph-glyph beats glyph-group beats group-glyph beats group-group (UFO 3 kerning.plist, "Kerning Pair Types").
-  const out = new Map(), rank = new Map();
-  for (const [l, row] of Object.entries(kerning ?? {})) {
-    const L = side(l, true);
-    for (const [r, v] of Object.entries(row ?? {})) {
-      const R = side(r, false);
-      const pr = (L.group ? 0 : 2) + (R.group ? 0 : 1);
-      for (const a of L.glyphs) for (const b of R.glyphs) {
-        const k = `${a} ${b}`;
-        if ((rank.get(k) ?? -1) >= pr) continue;
-        rank.set(k, pr);
-        out.set(k, num(v));
-      }
-    }
-  }
-  return out;
-}
-
+/** One master's kerning as glyph pairs: from the model when the master holds it, else from its UFO on disk. */
 function masterKerning(m, tree, srcDir) {
+  if (m.kerning || m.groups) return flattenKerning(m.kerning ?? {}, m.groups ?? {});
   if (!tree || !m.ufo?.dir) return new Map();
   const read = (f) => { const t = toText(tree.get(join(srcDir, m.ufo.dir, f))); return t ? parsePlist(t) : null; };
   return flattenKerning(read('kerning.plist') ?? {}, read('groups.plist') ?? {});

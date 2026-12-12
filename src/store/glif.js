@@ -32,9 +32,11 @@ export const LIB = {
   glyphLocation: 'com.stemma.glyphLocation', // per layer: where a part's master or smart layer sits, { Height: 100 }
   componentValues: 'com.stemma.componentValues', // per layer: smart placements' values by component id, { c3: { Height: 80 } }
   smartLayerId: 'com.stemma.smartLayerId', // per smart layer: its id (s1, s2 ...)
+  metricsKeys: 'com.stemma.metricsKeys', // per glyph: spacing links shared by every master, { left: rule, right: rule } (src/core/spacing.js)
+  masterMetricsKeys: 'com.stemma.masterMetricsKeys', // per layer: this master's own spacing links, over the shared ones
 };
-const GLYPH_KEYS = { [LIB.glyphId]: 'id', [LIB.anatomy]: 'anatomy', [LIB.category]: 'category', [LIB.subCategory]: 'subCategory', [LIB.case]: 'case', [LIB.glyphAxes]: 'axes' };
-const LAYER_KEYS = { [LIB.glyphLocation]: 'location', [LIB.smartLayerId]: 'smartId' };
+const GLYPH_KEYS = { [LIB.glyphId]: 'id', [LIB.anatomy]: 'anatomy', [LIB.category]: 'category', [LIB.subCategory]: 'subCategory', [LIB.case]: 'case', [LIB.glyphAxes]: 'axes', [LIB.metricsKeys]: 'metricsKeys' };
+const LAYER_KEYS = { [LIB.glyphLocation]: 'location', [LIB.smartLayerId]: 'smartId', [LIB.masterMetricsKeys]: 'metricsKeys' };
 
 const NODE_TYPES = new Set(['move', 'line', 'curve', 'qcurve']);
 const ID_RE = { node: /^n(\d+)$/, handle: /^h(\d+)$/, path: /^p(\d+)$/, component: /^c(\d+)$/, anchor: /^a(\d+)$/ };

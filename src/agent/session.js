@@ -38,6 +38,8 @@ import { compileSkeleton, SKELETONS, SKELETON_FORMAT } from '../draw/index.js';
 import { createModelTools } from './modelTools.js';
 import { createResultSets } from './resultSets.js';
 import { ensureGlyphIds, glyphIdOf, glyphNameOf } from '../core/ids.js';
+import { resolveSpacing, refreshSteps } from '../core/spacing.js';
+import { kerningChanges, explainPair, groupName, groupProblems, kerningMembership } from '../core/kerning.js';
 import { glyphNameFor, codePointForName } from '../core/unicode.js';
 import { SCENES, sceneById } from '../canvas/scenes.js';
 import { skillsFor, skillText, checkWrittenSkill, textHash, lineChanges, lineDiff, LIMITS as SKILL_LIMITS, ALWAYS_ALLOWED } from '../skills/index.js';
@@ -225,8 +227,25 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
     return { before, after };
   }
 
+  /**
+   * The glyph pairs whose kerning an edit changes, per master: { pairs: n, masters: { Bold: [{ pair, before, after }] } },
+   * or null when no master's groups or pairs changed.
+   */
+  function kerningPreview(beforeMasters, afterMasters) {
+    if (beforeMasters === afterMasters) return null;
+    const out = {};
+    let pairs = 0;
+    for (const m of afterMasters) {
+      const was = beforeMasters.find((x) => x.id === m.id);
+      if (!was || (was.groups === m.groups && was.kerning === m.kerning)) continue;
+      const changes = kerningChanges(was, m);
+      if (changes.length) { out[m.name] = changes; pairs += changes.length; }
+    }
+    return { pairs, masters: out };
+  }
+
   /** Set, add or (with undefined) remove glyphs as one font revision; order sets the glyph order. */
-  function applyGlyphChanges(changes, order) {
+  function applyGlyphChanges(changes, order, masters) {
     const glyphs = { ...s.font.glyphs };
     for (const [name, g] of Object.entries(changes)) {
       if (g === undefined) delete glyphs[name];
@@ -238,7 +257,7 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
       for (const name of order) if (name in glyphs) ordered[name] = glyphs[name];
       for (const name of Object.keys(glyphs)) if (!(name in ordered)) ordered[name] = glyphs[name];
     }
-    s.font = { ...s.font, glyphs: ordered, rev: (s.font.rev ?? 0) + 1 };
+    s.font = { ...s.font, glyphs: ordered, ...(masters ? { masters } : {}), rev: (s.font.rev ?? 0) + 1 };
     ensureGlyphIds(s.font); // a glyph an edit created gets its id here, not in the op, so ops stay deterministic
   }
 
@@ -439,6 +458,104 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
     },
 
     /**
+     * Spacing links (metrics keys). action 'status' (read-only): every linked sidebearing per master,
+     * with its rule, where it reads from (chain), the actual and target values, and its status, listed
+     * as stale, unresolved, overridden (a master's own link over the shared one) and ok.
+     * action 'refresh': bring every stale sidebearing to its target as one edit (one undo step),
+     * in dependency order; any unresolved link stops the whole refresh and nothing changes.
+     */
+    spacing({ action = 'status', glyphs = undefined, master = undefined, why = undefined } = {}) {
+      let names = typeof glyphs === 'string' ? glyphs.split(',').map((x) => x.trim()).filter(Boolean) : glyphs ?? null;
+      if (names && !names.length) names = null;
+      const missing = (names ?? []).filter((n) => !s.font.glyphs[n]);
+      if (missing.length) throw new Error(`No glyph ${missing.join(', ')}.`);
+      let mids = s.font.masters.map((m) => m.id);
+      if (master) {
+        const mm = masterById(s.font, master);
+        if (!mm) throw new Error(`No master ${master}. Masters: ${s.font.masters.map((x) => x.name).join(', ')}`);
+        mids = [mm.id];
+      }
+      if (action === 'refresh') {
+        const { steps, blocked } = refreshSteps(s.font, mids, { glyphs: names });
+        if (blocked.length) return { refreshed: false, blocked: blocked.map((b) => ({ ...b, master: masterName(b.master) })), note: 'Nothing changed: fix or remove these links, then refresh again.' };
+        if (!steps.length) return { refreshed: false, note: 'Every linked sidebearing already matches its link.' };
+        const r = /** @type {any} */ (tools.edit(steps, { why: why || 'Refresh spacing links' }));
+        const achieved = {};
+        for (const st of steps) {
+          const m = layerMetrics(s.font.glyphs[st.glyph].layers[st.master], s.font);
+          (achieved[st.glyph] ??= {})[masterName(st.master)] = { left: round(m.left), right: round(m.right), target: st.args };
+        }
+        return { refreshed: !!r.applied, ...(r.proposal ? { proposal: r.proposal, reason: r.reason } : {}), undoLabel: r.undoLabel, order: steps.map((st) => `${st.glyph}/${masterName(st.master)}`), achieved, warnings: r.warnings };
+      }
+      if (action !== 'status') throw new Error(`spacing: action is status or refresh, not ${action}`);
+      const out = { stale: [], unresolved: [], overridden: [], ok: [] };
+      for (const mid of mids) {
+        for (const f of resolveSpacing(s.font, mid).fields) {
+          if (names && !names.includes(f.glyph)) continue;
+          const row = { glyph: f.glyph, master: masterName(mid), side: f.side, rule: f.rule, scope: f.scope, actual: f.actual == null ? null : round(f.actual), target: f.target == null ? null : round(f.target), chain: f.chain, ...(f.reason ? { reason: f.reason } : {}) };
+          if (f.status === 'unresolved') out.unresolved.push(row);
+          else if (f.status === 'stale') out.stale.push(row);
+          else out.ok.push(row);
+          if (f.overridden) out.overridden.push(row);
+        }
+      }
+      return { unit: 'fontUnit', note: 'A rule\'s target is factor × the source sidebearing + offset, read in the same master. Stale sidebearings change only when refreshed (spacing refresh).', ...out };
+    },
+
+    /**
+     * Kerning, read-only. pair "T odieresis" (or ["T", "odieresis"]): why the pair has its value in
+     * each master (the first glyph's right group, the second's left group, the four candidate records
+     * strongest first, the winner). One glyph name: its groups in each master. Nothing: every kerning
+     * group with its members, glyphs in two groups on one side, and groups that differ between masters.
+     */
+    kerning(query, { master = undefined } = {}) {
+      const parts = Array.isArray(query) ? query : String(query ?? '').trim().split(/\s+/).filter(Boolean);
+      let ms = s.font.masters;
+      if (master) {
+        const mm = masterById(s.font, master);
+        if (!mm) throw new Error(`No master ${master}. Masters: ${s.font.masters.map((x) => x.name).join(', ')}`);
+        ms = [mm];
+      }
+      for (const g of parts) if (!s.font.glyphs[g]) throw new Error(`No glyph ${g}.`);
+      const note = 'Right group: the glyph\'s group when it comes first in a pair (UFO public.kern1). Left group: when it comes second (public.kern2). Precedence: exact pair, glyph-group, group-glyph, group-group; an explicit 0 suppresses inheritance.';
+      if (parts.length === 2) {
+        const perMaster = {};
+        for (const m of ms) {
+          const e = explainPair(m.kerning, m.groups, parts[0], parts[1]);
+          perMaster[m.name] = {
+            value: e.value, rightGroup: e.rightGroup && groupName(e.rightGroup), leftGroup: e.leftGroup && groupName(e.leftGroup),
+            winner: e.winner ? { scope: e.winner.scope, first: e.winner.first, second: e.winner.second, value: e.winner.value } : null,
+            candidates: e.candidates.map((c) => ({ scope: c.scope, first: c.first, second: c.second, value: c.value ?? null })),
+            ...(e.ambiguous.length ? { ambiguous: e.ambiguous } : {}),
+          };
+        }
+        return { pair: parts, unit: 'fontUnit', note, perMaster };
+      }
+      if (parts.length === 1) {
+        const g = parts[0];
+        const perMaster = {};
+        for (const m of ms) {
+          const { first, second } = kerningMembership(m.groups);
+          const rows = Object.entries(m.kerning ?? {});
+          perMaster[m.name] = {
+            rightGroup: (first.get(g) ?? []).map(groupName), leftGroup: (second.get(g) ?? []).map(groupName),
+            exceptions: rows.filter(([l, row]) => l === g || (row && g in row)).reduce((n, [l, row]) => n + (l === g ? Object.keys(row).length : 1), 0),
+          };
+        }
+        return { glyph: g, note, perMaster };
+      }
+      if (parts.length) throw new Error('Give one glyph, two glyphs (a pair), or nothing.');
+      const perMaster = {};
+      const sigs = new Map();
+      for (const m of ms) {
+        const groups = Object.fromEntries(Object.entries(m.groups ?? {}).filter(([k]) => k.startsWith('public.kern')).map(([k, l]) => [k, l]));
+        sigs.set(m.name, JSON.stringify(Object.keys(groups).sort().map((k) => [k, [...groups[k]].sort()])));
+        perMaster[m.name] = { groups, pairs: Object.values(m.kerning ?? {}).reduce((n, row) => n + Object.keys(row ?? {}).length, 0), problems: groupProblems(m.groups) };
+      }
+      return { note, groupsDiffer: new Set(sigs.values()).size > 1, perMaster };
+    },
+
+    /**
      * Counters and stems of a glyph in every master, found from its geometry (L1, read-only).
      * Sides and paths come back as stable addresses. horizontal: true also returns horizontal
      * pairs such as crossbars. Overlapping strokes are read as drawn, not merged.
@@ -516,10 +633,15 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
         exact: normalized.every((st) => st.op === 'restoreGlyphs'),
         before, after, order: Object.keys(r.font.glyphs), created: r.created, renamed: r.renamed,
         warnings: summarizeWarnings(warnings), fontRev: s.font.rev,
+        // Kerning groups and pairs live on the masters: the edit carries the masters before and after.
+        masters: r.font.masters !== s.font.masters ? { before: s.font.masters, after: r.font.masters } : null,
+        kerning: kerningPreview(s.font.masters, r.font.masters),
       };
       const agent = settingsOf(s.font).agent;
       const limit = agent.reviewThreshold.glyphs;
       const glyphCount = Object.keys(after).length;
+      // A kerning edit counts the glyph pairs it changes against the same threshold.
+      const pairCount = proposal.kerning?.pairs ?? 0;
       const listed = steps.find((st) => agent.alwaysPropose.includes(st.op));
       if (listed) propose = true;
       // Anatomy tags are the designer's to confirm, once per glyph: never applied directly.
@@ -529,7 +651,8 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
       const extra = {};
       if (r.created.length) extra.created = r.created;
       if (Object.keys(r.renamed).length) extra.renamed = r.renamed;
-      if (!propose && glyphCount <= limit) {
+      if (proposal.kerning) extra.kerning = kerningSummary(proposal.kerning);
+      if (!propose && glyphCount <= limit && pairCount <= limit) {
         s.proposals.set(id, proposal);
         s.log.push({ tool: 'edit', proposal: id, steps, why: proposal.why, direct: true });
         const c = tools.commit(id);
@@ -539,7 +662,7 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
       s.log.push({ tool: 'edit', proposal: id, steps, why: proposal.why });
       emit('proposal');
       const reason = tags ? 'anatomy tags are confirmed by the designer, once per glyph'
-        : listed ? `${listed.op} always asks for review` : proposeReason ?? (propose ? 'asked to propose' : `touches ${glyphCount} glyphs, more than ${limit}`);
+        : listed ? `${listed.op} always asks for review` : proposeReason ?? (propose ? 'asked to propose' : glyphCount > limit ? `touches ${glyphCount} glyphs, more than ${limit}` : `changes ${pairCount} kerning pairs, more than ${limit}`);
       return {
         proposal: id, reason, why: proposal.why, glyphs: Object.keys(after), ...extra, steps: steps.length, warnings: warningText,
         ...(tags ? { accept: `Only the designer can confirm it: the Confirm button, or accept ${id}. Ask them to check the tagged endings.` } : {}),
@@ -736,10 +859,12 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
       const wanted = (name) => (!glyphs || glyphs.includes(name) || glyphs.includes(follow(name))) && !exceptGlyphs?.includes(name) && !exceptGlyphs?.includes(follow(name));
       let names = Object.keys(p.after).filter(wanted).map(follow);
       const stale = [];
-      let after = p.after, order = p.order;
+      let after = p.after, order = p.order, mastersAfter = p.masters?.after ?? null;
       const renamed = Object.keys(renamedSince).length > 0;
       const moved = renamed ? names : names.filter((name) => s.font.glyphs[name] !== p.before[name]);
-      if (moved.length && (p.hasFontOps || renamed)) {
+      // Kerning changed since the proposal was made: run the edit again on the masters as they are now.
+      const mastersMoved = !!p.masters && s.font.masters !== p.masters.before;
+      if ((moved.length && (p.hasFontOps || renamed)) || mastersMoved) {
         // The font changed while the proposal was open: run the whole edit again on it,
         // with the glyphs it names followed to their current names.
         const steps = renamed ? p.steps.map((st) => (st.glyph ? { ...st, glyph: follow(st.glyph) } : st)) : p.steps;
@@ -747,7 +872,8 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
           const r = runStepsOnFont(registry, s.font, p.master, steps, { allMasters: p.allMasters, defaultGlyph: follow(p.defaultGlyph) });
           after = diffGlyphs(s.font, r.font).after;
           order = Object.keys(r.font.glyphs);
-        } catch { stale.push(...names); names = []; }
+          mastersAfter = r.font.masters !== s.font.masters ? r.font.masters : null;
+        } catch { stale.push(...names, ...(p.masters ? ['kerning'] : [])); names = []; mastersAfter = null; }
       } else if (moved.length) {
         // The person edited a glyph while the proposal was open: rebase that glyph by stable id.
         after = { ...p.after };
@@ -777,9 +903,10 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
       if (broken.length) throw componentRefusal(p, broken, new Set(Object.keys(after).map(follow)), changes);
       s.proposals.delete(p.id);
       const accepted = Object.keys(changes);
-      if (accepted.length) {
+      if (mastersAfter) entry.masters = { before: s.font.masters, after: mastersAfter };
+      if (accepted.length || entry.masters) {
         const orderBefore = Object.keys(s.font.glyphs);
-        applyGlyphChanges(changes, order);
+        applyGlyphChanges(changes, order, mastersAfter);
         const orderAfter = Object.keys(s.font.glyphs);
         if (orderBefore.join('\n') !== orderAfter.join('\n')) entry.order = { before: orderBefore, after: orderAfter };
         s.undoStack.push(entry); s.redoStack = [];
@@ -791,7 +918,7 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
       s.log.push({ tool: 'commit', proposal: p.id, accepted });
       emit('commit');
       if (viewChanged || entry.order) emit('glyph');
-      return { accepted, stale, undoLabel: p.why };
+      return { accepted, stale, undoLabel: p.why, kerningChanged: !!entry.masters };
     },
 
     /** Undo, redo, list. Changes the font. */
@@ -804,7 +931,7 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
         const changes = Object.fromEntries(Object.entries(entry.glyphs).map(([name, { before, after }]) => [name, action === 'undo' ? before : after]));
         const had = new Set(Object.keys(s.font.glyphs));
         const viewId = glyphIdOf(s.font, s.glyph);
-        applyGlyphChanges(changes, entry.order?.[action === 'undo' ? 'before' : 'after']);
+        applyGlyphChanges(changes, entry.order?.[action === 'undo' ? 'before' : 'after'], entry.masters?.[action === 'undo' ? 'before' : 'after']);
         to.push(entry);
         // A glyph that reappears (undoing a rename or a delete, redoing a create) comes into view.
         const appeared = Object.keys(changes).filter((n) => changes[n] && !had.has(n));
@@ -1331,6 +1458,16 @@ function fmtLength(v) {
   if (typeof v === 'string') return v.replace(/^(\d*\.?\d+)\s*stems?$/, '$1 stem').replace(/^(\d*\.?\d+)\s*%\s*em$/, '$1% of the em');
   if (v && typeof v === 'object') return Object.entries(v).map(([k, x]) => `${fmtLength(x)} in ${k}`).join(', ');
   return String(v);
+}
+
+/** An edit's kerning preview for a reply: the pair count and each master's changes, as "A W: -40 → -30". */
+function kerningSummary(k, max = 60) {
+  const masters = {};
+  for (const [name, list] of Object.entries(k.masters)) {
+    masters[name] = list.slice(0, max).map((c) => `${c.pair.join(' ')}: ${c.before} → ${c.after}`);
+    if (list.length > max) masters[name].push(`… and ${list.length - max} more`);
+  }
+  return { pairs: k.pairs, masters };
 }
 
 function describeSteps(steps) {

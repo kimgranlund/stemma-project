@@ -129,6 +129,8 @@ export function fontToGlyphs(font, tree, sourcesDir, { now = Date.now() } = {}) 
   };
   if (fea && fea.trim()) notes.add('Features go in as one prefix (features.fea, as written); Glyphs shows them as code, not as separate classes and features.');
   if (font.masters.some((m) => m.ufo?.layers?.length)) notes.add('Background and other UFO layers are not exported.');
+  const linked = Object.values(font.glyphs).filter((g) => g.metricsKeys || Object.values(g.layers).some((l) => l.metricsKeys)).length;
+  if (linked) notes.add(`${linked} glyph${linked === 1 ? ' has' : 's have'} spacing links; they are written as their current sidebearings, not as Glyphs metrics keys.`);
   return { text: write(doc), doc, notes: [...notes] };
 }
 

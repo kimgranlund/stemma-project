@@ -3964,6 +3964,39 @@
      "compatible": true
     }
    ]
+  },
+  {
+   "id": "spacing-link-half-of-n",
+   "category": "metrics",
+   "request": "Link the o's left sidebearing to half of the n's, mirror it on the right, and apply it.",
+   "calls": [
+    "edit setMetricsKey glyph=o side=left key.glyph=n key.factor=0.5 -- o left is half of n left",
+    "edit setMetricsKey glyph=o side=right key.glyph=o key.side=left -- o right mirrors its left",
+    "spacing refresh -- Apply the o's spacing links"
+   ],
+   "expect": [
+    {
+     "metrics": "o/Light",
+     "left": 40,
+     "right": 40
+    },
+    {
+     "metrics": "o/Bold",
+     "left": 25,
+     "right": 25
+    },
+    {
+     "glyph": "n",
+     "unchanged": true
+    },
+    {
+     "undo": "Apply the o's spacing links"
+    },
+    {
+     "result": "refreshed",
+     "equals": true
+    }
+   ]
   }
  ]
 }

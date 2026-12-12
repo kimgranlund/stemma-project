@@ -98,6 +98,8 @@ Existing UFO repositories can be opened in linked mode. There, `stemma.json` poi
 | Eval set and runs | `eval/cases/*.json`, `eval/runs/*.json` | JSON |
 | Glyph id, anatomy tags | glyph lib `com.stemma.glyphId`, `com.stemma.anatomy`, default master | plist in .glif |
 | Live treatments | glyph lib `com.stemma.treatments`, every master | plist in .glif |
+| Kerning groups and pairs | each UFO's `groups.plist` and `kerning.plist`, read into `master.groups` and `master.kerning` and written back on save | plist |
+| Spacing links | glyph lib `com.stemma.metricsKeys` (default master, shared), `com.stemma.masterMetricsKeys` (each master's own) | plist in .glif |
 | Smart components | glyph lib `com.stemma.glyphAxes` (default master), `com.stemma.glyphLocation`, `com.stemma.componentValues`; smart layers in UFO layers `com.stemma.smart.N` | plist in .glif |
 
 `settings/font.json` holds `rounding`, `sharpCornerTurn` (85) and `moveInAllMasters` (off). `settings/agent.json` holds `autonomy`, `reviewThreshold.glyphs` (20), `autoAccept` and `alwaysPropose` (`removeOverlap`, `export`). In the model, the two files are read as `font.settings = { font, agent }`, and the treatment defaults as `font.settings.font.treatments`.
@@ -268,6 +270,11 @@ Decided on 11 December 2026 while building variable font export (working choices
 - **The variable font is TrueType (`glyf` and `gvar`).** It is fontmake's default for `-o variable`, every browser and OS reads it, and it needs nothing beyond what Stemma already writes. CFF2 would need a CFF2 writer; opentype.js does not write one.
 - **Variable export follows fontmake**: overlaps kept, cu2qu across masters at 0.001 em, the default master's static tables, and a `STAT` that names the axes only. A glyph that is not compatible between masters stops the export, as fontmake does, rather than being left out.
 - **Every point's delta is written (no IUP optimisation).** The font draws the same and is larger; optimising is a later step that the fontmake comparison can check.
+
+Decided on 12 December 2026 while adding kerning groups (#73) and spacing links (#71) (working choices open to review):
+
+- **Kerning lives on the masters, by glyph name.** `master.groups` and `master.kerning` are `groups.plist` and `kerning.plist` as read, so the round trip is lossless and the export, the `.glyphs` converters and the resolver read one shape. Names, not glyph ids, because UFO groups may list glyphs the font does not have; `renameGlyph` and `deleteGlyph` keep the names in step. A kerning edit carries the masters before and after, so it is one undo step like a glyph edit. This is the first slice of #60's project transaction: it covers kerning only.
+- **Spacing links point at glyph ids and live in the glyph lib.** A shared link goes in the default master's glif (`com.stemma.metricsKeys`), a master's own link in that master's glif (`com.stemma.masterMetricsKeys`). The sidebearing numbers are written as before, so any UFO tool reads the spacing; only a refresh changes them.
 
 ## Built so far
 

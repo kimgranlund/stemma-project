@@ -1,11 +1,12 @@
-// metrics namespace: setWidth, setSidebearings.
+// metrics namespace: setWidth, setSidebearings, setMetricsKey.
 //
 // The left sidebearing is the distance from the origin to the left edge of the
 // outline's bounding box (xMin); the right sidebearing is from the right edge
 // (xMax) to the advance width. The box is exact: curve extrema count, handles
 // that stick out do not.
 
-import { layerBounds, settingsOf } from '../core/model.js';
+import { layerBounds, settingsOf, masterById } from '../core/model.js';
+import { ruleProblem, resolveSpacing, SPACING_SIDES } from '../core/spacing.js';
 
 /** Move everything a layer draws sideways: points, components and anchors. */
 export function shiftLayer(layer, dx) {
@@ -66,6 +67,74 @@ export function register(registry) {
       layer.width = box.xMax + rsb;
       if (layer.width < 0) ctx.warn('negativeWidth', `the advance width is now ${layer.width}`);
       return { before, after: { left: box.xMin, right: rsb }, width: layer.width };
+    },
+  });
+
+  registry.define({
+    name: 'setMetricsKey',
+    namespace: 'metrics',
+    scope: 'font',
+    summary: 'Link a sidebearing to another glyph\'s (a spacing link; Glyphs calls it a metrics key): key { glyph: "H", side, factor, offset } makes the target factor × that sidebearing + offset, key { value: 60 } fixes it, key null removes the link. side defaults to the same side; the glyph itself with the other side mirrors it. Without master the link is shared by every master; with master it is that master\'s own and wins over the shared one. The sidebearing itself changes only on a refresh (spacing refresh).',
+    args: {
+      type: 'object',
+      properties: {
+        glyph: { type: 'string', description: 'The glyph whose sidebearing follows, such as O' },
+        side: { type: 'string', enum: SPACING_SIDES },
+        key: {
+          anyOf: [
+            { type: 'object', properties: { glyph: { type: 'string' }, side: { type: 'string', enum: SPACING_SIDES }, factor: { type: 'number' }, offset: { type: 'number' } }, required: ['glyph'], additionalProperties: false },
+            { type: 'object', properties: { value: { type: 'number' } }, required: ['value'], additionalProperties: false },
+            { type: 'null' },
+          ],
+          description: 'The link, a fixed value, or null to remove it',
+        },
+        master: { type: 'string', description: 'One master by name: the link is that master\'s own. Default: shared by every master' },
+      },
+      required: ['glyph', 'side', 'key'],
+      additionalProperties: false,
+    },
+    effects: { idempotent: true },
+    masters: 'all',
+    example: { glyph: 'O', side: 'left', key: { glyph: 'H', factor: 0.5 } },
+    run(font, { glyph, side, key, master }, ctx) {
+      const g = font.glyphs[glyph];
+      if (!g) ctx.fail(`no glyph ${glyph}`);
+      let rule = null;
+      if (key) {
+        if ('value' in key) rule = { value: key.value };
+        else {
+          const src = font.glyphs[key.glyph];
+          if (!src) ctx.fail(`no glyph ${key.glyph}`);
+          if (!src.id) ctx.fail(`${key.glyph} has no glyph id yet; save or reopen the font first`);
+          rule = { glyph: src.id, side: key.side ?? side, ...(key.factor !== undefined ? { factor: key.factor } : {}), ...(key.offset !== undefined ? { offset: key.offset } : {}) };
+          if (key.glyph === glyph && rule.side === side) ctx.fail('a sidebearing cannot follow itself; link the other side (side: "' + (side === 'left' ? 'right' : 'left') + '") to mirror it');
+        }
+        const problem = ruleProblem(rule);
+        if (problem) ctx.fail(problem);
+      }
+      let next;
+      if (master) {
+        const m = masterById(font, master);
+        if (!m) ctx.fail(`no master ${master}; masters: ${font.masters.map((x) => x.name).join(', ')}`);
+        const layer = g.layers[m.id];
+        if (!layer) ctx.fail(`${glyph} has no layer in ${m.name}`);
+        const keys = { ...(layer.metricsKeys ?? {}) };
+        if (rule) keys[side] = rule; else delete keys[side];
+        const { metricsKeys: _old, ...rest } = layer;
+        next = { ...g, layers: { ...g.layers, [m.id]: Object.keys(keys).length ? { ...rest, metricsKeys: keys } : rest } };
+      } else {
+        const keys = { ...(g.metricsKeys ?? {}) };
+        if (rule) keys[side] = rule; else delete keys[side];
+        const { metricsKeys: _old, ...rest } = g;
+        next = Object.keys(keys).length ? { ...rest, metricsKeys: keys } : rest;
+      }
+      font.glyphs[glyph] = next;
+      // A link that closes a loop is refused here, so no refresh ever meets one made in Stemma.
+      for (const m of font.masters) {
+        const f = resolveSpacing(font, m.id).fields.find((x) => x.glyph === glyph && x.side === side);
+        if (f?.status === 'unresolved' && /cycle|cannot follow itself/.test(f.reason ?? '')) ctx.fail(`${glyph} ${side} would ${f.reason.replace(/^cycle: /, 'go round in a loop: ')} in ${m.name}`);
+      }
+      return { glyph, side, key: key ?? null, master: master ?? null };
     },
   });
 }

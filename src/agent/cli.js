@@ -11,6 +11,10 @@
 //   accept            reject            accept $p2 --glyphs n,o
 //   masters all       masters current   (gestures move every master, or only the current one)
 //   metrics o,n --master Bold      (advance width, sidebearings and bounds of any glyph)
+//   kerning T odieresis [--master Bold]   kerning W   kerning      (why a pair kerns as it does; a glyph's groups; every group)
+//   edit setKerningGroup glyphs=W side=right group=W -- W leaves V      edit setKerningPair first=@T second=odieresis value=-35
+//   spacing [O,W] [--master Bold]      spacing refresh [--master Bold] [-- why]   (spacing links: status; refresh stale sidebearings as one edit)
+//   edit setMetricsKey glyph=O side=left key.glyph=H key.factor=0.5 -- O borrows half of H
 //   undo  redo  history  status  check  help [name]  define <word>  select <selector>
 //   words             words all         (the unknown-word queue)
 //   apply inkTrap $c1 --depth 0.5stem --shape round      apply inkTrap 'all / all >> corner[concave][sharp]'
@@ -37,6 +41,7 @@ export { COMMANDS };
 function coerce(v) {
   if (v === 'true') return true;
   if (v === 'false') return false;
+  if (v === 'null') return null;
   if (/^-?\d+(\.\d+)?$/.test(v)) return Number(v);
   if (v.startsWith('[') || v.startsWith('{')) { try { return JSON.parse(v); } catch { /* fall through */ } }
   return v;
@@ -136,6 +141,20 @@ export async function runCommand(session, line) {
       const m = rest.match(/(^|\s)--master\s+(\S+)/);
       const names = rest.replace(/(^|\s)--master\s+\S+/, '').trim();
       return t.metrics(names || undefined, m ? { master: m[2] } : {});
+    }
+    case 'kerning': {
+      // kerning [T odieresis | W] [--master Bold]: why a pair has its value, a glyph's groups, or every group
+      const m = rest.match(/(^|\s)--master\s+(\S+)/);
+      const names = rest.replace(/(^|\s)--master\s+\S+/, '').trim();
+      return t.kerning(names ? names.split(/\s+/) : [], m ? { master: m[2] } : {});
+    }
+    case 'spacing': {
+      // spacing [refresh] [O,W] [--master Bold] [-- why]
+      const [head = '', why] = (' ' + rest).split(/\s+--\s+/);
+      const m = head.match(/(^|\s)--master\s+(\S+)/);
+      const words = head.replace(/(^|\s)--master\s+\S+/, '').trim().split(/\s+/).filter(Boolean);
+      const action = words[0] === 'refresh' || words[0] === 'status' ? words.shift() : 'status';
+      return t.spacing({ action, glyphs: words.join(',') || undefined, master: m?.[2], why });
     }
     case 'anatomy': {
       // anatomy [glyph] [--horizontal]: counters, stems and endings in every master
