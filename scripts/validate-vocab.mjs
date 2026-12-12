@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // Validates the vocabulary files. One check per rule:
+//   - every concept id is `scheme:kebab-id`, made from its scheme and its camelCase `code`
 //   - every scheme and concept record has the right shape: known keys, right types
 //     (so a typo such as "altLabels" fails instead of being ignored)
 //   - no duplicate concept ids; within a scheme, no label that names two concepts
@@ -21,7 +22,7 @@
 // Exits 1 on any failure.
 
 import { readFileSync } from 'node:fs';
-import { schemes, buildVocabulary, normalizeLabel } from '../src/vocab/index.js';
+import { files, buildVocabulary, normalizeLabel, idProblems } from '../src/vocab/index.js';
 import { registry } from '../src/ops/index.js';
 import { measures } from '../src/measure/index.js';
 import { ELEMENTS, parsePredicate, parseSelector } from '../src/select/selector.js';
@@ -29,7 +30,11 @@ import { DEFAULT_SETTINGS } from '../src/core/model.js';
 
 const errors = [];
 const fail = (msg) => errors.push(msg);
-const vocab = buildVocabulary(schemes);
+const vocab = buildVocabulary(files);
+// Below, concepts are read with their code name as `id` and their stored id as `uid`;
+// graph links are already code names.
+const schemes = vocab.schemes;
+for (const p of idProblems(files)) fail(p);
 
 // ------------------------------------------------------------------ record shape
 
@@ -39,7 +44,7 @@ const bool = (v) => typeof v === 'boolean';
 const obj = (v) => v && typeof v === 'object' && !Array.isArray(v);
 const SCHEME_KEYS = { id: str, prefLabel: str, definition: str, kind: (v) => ['controlledVocabulary', 'taxonomy', 'thesaurus', 'ontology'].includes(v), concepts: Array.isArray };
 const CONCEPT_KEYS = {
-  id: (v) => str(v) && /^[A-Za-z][A-Za-z0-9]*$/.test(v), prefLabel: str, altLabel: strList, hiddenLabel: strList,
+  id: (v) => str(v) && /^[A-Za-z][A-Za-z0-9]*$/.test(v), uid: (v) => str(v) && /^[a-z][a-z0-9-]*:[a-z0-9][a-z0-9-]*$/.test(v), prefLabel: str, altLabel: strList, hiddenLabel: strList,
   definition: str, scopeNote: str, notation: str, excludes: str,
   broader: strList, related: strList, appliesTo: strList, of: strList,
   exactMatch: strList, closeMatch: strList, kb: (v) => strList(v) && v.every((k) => /^[a-z][a-z0-9-]*:[a-z0-9][a-z0-9-]*$/.test(k)),

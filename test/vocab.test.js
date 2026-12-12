@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { vocab, buildVocabulary } from '../src/vocab/index.js';
+import { vocab, buildVocabulary, files, idProblems } from '../src/vocab/index.js';
 
 test('the vocabulary validates', () => {
   const out = execFileSync(process.execPath, ['scripts/validate-vocab.mjs'], { encoding: 'utf8' });
@@ -108,4 +108,50 @@ test('the glossary is compact enough to load every session', () => {
   const g = vocab.glossary();
   assert.ok(g.includes('inkTrap: ink trap'));
   assert.ok(g.length < 40000);
+});
+
+test('a concept is stored as scheme:kebab-id and named in code by its camelCase code', () => {
+  const c = vocab.get('treatment:ink-trap');
+  assert.equal(c, vocab.get('inkTrap'));
+  assert.equal(c.id, 'inkTrap');
+  assert.equal(c.uid, 'treatment:ink-trap');
+  assert.equal(vocab.uid('advanceWidth'), 'property:advance-width');
+  assert.equal(vocab.code('property:advance-width'), 'advanceWidth');
+  assert.equal(vocab.code('nonsense'), null);
+  assert.equal(vocab.resolve('geometric-detail:concave-corner'), 'concaveCorner');
+  assert.equal(vocab.describe('treatment:ink-trap').uid, 'treatment:ink-trap');
+  // Graph links in the files use stored ids; code reads them as code names.
+  assert.ok(vocab.get('crotch').broader.every((b) => vocab.get(b)?.id === b));
+  assert.ok(vocab.isA('anatomy:crotch', vocab.get('crotch').broader[0]));
+  assert.deepEqual(vocab.enumOf('node-type'), vocab.enumOf('nodeType'));
+});
+
+test('a stored id that does not match its scheme and code is a problem', () => {
+  assert.deepEqual(idProblems(files), []);
+  const bad = structuredClone(files);
+  const t = bad.find((s) => s.id === 'treatment');
+  t.concepts[0].id = 'treatment:wrong';
+  t.concepts[1].code = 'Bad-Name';
+  const out = idProblems(bad);
+  assert.equal(out.length, 2);
+  assert.match(out[0], /id treatment:wrong should be treatment:/);
+  assert.match(out[1], /code must be a camelCase name/);
+});
+
+test('graph links must be stored ids and code-read fields code names', () => {
+  const bad = structuredClone(files);
+  const t = bad.find((s) => s.id === 'treatment').concepts.find((c) => c.code === 'inkTrap');
+  t.broader = ['cornerTreatment'];
+  t.appliesTo = ['geometric-detail:concave-corner'];
+  const out = idProblems(bad);
+  assert.ok(out.some((p) => /link cornerTreatment is a code name; write treatment:corner-treatment/.test(p)), out.join('\n'));
+  assert.ok(out.some((p) => /appliesTo geometric-detail:concave-corner is a stored id/.test(p)), out.join('\n'));
+  const twin = structuredClone(files);
+  twin[0].concepts.push({ ...twin[0].concepts[0] });
+  assert.ok(idProblems(twin).some((p) => /is also/.test(p)));
+});
+
+test('a scheme may be named in kebab case wherever code names one', () => {
+  assert.equal(vocab.resolve('corner node', { expect: 'node-type' }), vocab.resolve('corner node', { expect: 'nodeType' }));
+  assert.ok(vocab.resolve('corner node', { expect: 'node-type' }));
 });

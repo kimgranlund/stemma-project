@@ -1,7 +1,7 @@
 ---
 name: draw-letter
 description: Create a whole letter from the font's own measurements in every master, and report what was measured or assumed.
-tags: [glyph, stem, overshoot]
+tags: [model:glyph, anatomy:stem, anatomy:overshoot]
 triggers: ["create the letter", "draw the letter", "make a new glyph", "add the letter"]
 tools: [context, draw, anatomy, check]
 ---

@@ -5,7 +5,7 @@
   "kind": "ontology",
   "concepts": [
     {
-      "id": "font",
+      "id": "model:font", "code": "font",
       "prefLabel": "font",
       "altLabel": [
         "typeface",
@@ -24,23 +24,23 @@
       "relations": [
         {
           "id": "hasAxis",
-          "to": "axis",
+          "to": "model:axis",
           "count": "0..*"
         },
         {
           "id": "hasMaster",
-          "to": "master",
+          "to": "model:master",
           "count": "1..*"
         },
         {
           "id": "hasGlyph",
-          "to": "glyph",
+          "to": "model:glyph",
           "count": "0..*"
         }
       ]
     },
     {
-      "id": "axis",
+      "id": "model:axis", "code": "axis",
       "prefLabel": "axis",
       "altLabel": [
         "dimension",
@@ -59,7 +59,7 @@
       ]
     },
     {
-      "id": "master",
+      "id": "model:master", "code": "master",
       "prefLabel": "master",
       "altLabel": [
         "source",
@@ -80,13 +80,13 @@
       "relations": [
         {
           "id": "locatedAt",
-          "to": "axis",
+          "to": "model:axis",
           "count": "one value per axis"
         }
       ]
     },
     {
-      "id": "instance",
+      "id": "model:instance", "code": "instance",
       "prefLabel": "instance",
       "altLabel": [
         "style",
@@ -101,7 +101,7 @@
       ]
     },
     {
-      "id": "glyph",
+      "id": "model:glyph", "code": "glyph",
       "prefLabel": "glyph",
       "hiddenLabel": [
         "character",
@@ -122,18 +122,18 @@
       "relations": [
         {
           "id": "hasLayer",
-          "to": "layer",
+          "to": "model:layer",
           "count": "one per master, plus extra layers"
         },
         {
           "id": "memberOf",
-          "to": "kerningGroup",
+          "to": "model:kerning-group",
           "count": "0..*"
         }
       ]
     },
     {
-      "id": "layer",
+      "id": "model:layer", "code": "layer",
       "prefLabel": "layer",
       "altLabel": [
         "glyph layer"
@@ -151,18 +151,18 @@
       "relations": [
         {
           "id": "drawnFor",
-          "to": "master",
+          "to": "model:master",
           "count": "1"
         },
         {
           "id": "hasShape",
-          "to": "path",
+          "to": "model:path",
           "count": "ordered"
         }
       ]
     },
     {
-      "id": "path",
+      "id": "model:path", "code": "path",
       "prefLabel": "path",
       "altLabel": [
         "contour",
@@ -185,13 +185,13 @@
       "relations": [
         {
           "id": "hasPoint",
-          "to": "point",
+          "to": "model:point",
           "count": "ordered, cyclic if closed"
         }
       ]
     },
     {
-      "id": "point",
+      "id": "model:point", "code": "point",
       "prefLabel": "point",
       "definition": "Either a node or a handle.",
       "scopeNote": "Use node or handle when the difference matters.",
@@ -202,7 +202,7 @@
       ]
     },
     {
-      "id": "node",
+      "id": "model:node", "code": "node",
       "prefLabel": "node",
       "altLabel": [
         "on-curve point",
@@ -210,7 +210,7 @@
         "anchor point"
       ],
       "broader": [
-        "point"
+        "model:point"
       ],
       "definition": "An on-curve point.",
       "exactMatch": [
@@ -224,18 +224,18 @@
       "relations": [
         {
           "id": "boundsSegment",
-          "to": "segment",
+          "to": "model:segment",
           "count": "2 per segment"
         },
         {
           "id": "correspondsTo",
-          "to": "node",
+          "to": "model:node",
           "count": "1 to 1 in each other master"
         }
       ]
     },
     {
-      "id": "handle",
+      "id": "model:handle", "code": "handle",
       "prefLabel": "handle",
       "altLabel": [
         "BCP",
@@ -244,7 +244,7 @@
         "control point"
       ],
       "broader": [
-        "point"
+        "model:point"
       ],
       "definition": "An off-curve control point of a curve segment.",
       "exactMatch": [
@@ -254,7 +254,7 @@
       ]
     },
     {
-      "id": "segment",
+      "id": "model:segment", "code": "segment",
       "prefLabel": "segment",
       "definition": "The run between two consecutive nodes; derived, never stored.",
       "scopeNote": "Addressed by the id of the node that ends it: s7 ends at n7.",
@@ -263,7 +263,7 @@
       ]
     },
     {
-      "id": "component",
+      "id": "model:component", "code": "component",
       "prefLabel": "component",
       "altLabel": [
         "reference",
@@ -278,7 +278,7 @@
       ]
     },
     {
-      "id": "smartComponent",
+      "id": "model:smart-component", "code": "smartComponent",
       "prefLabel": "smart component",
       "altLabel": [
         "smart part"
@@ -289,7 +289,7 @@
       ]
     },
     {
-      "id": "glyphAxis",
+      "id": "model:glyph-axis", "code": "glyphAxis",
       "prefLabel": "glyph axis",
       "altLabel": [
         "smart property",
@@ -303,7 +303,7 @@
       ]
     },
     {
-      "id": "anchor",
+      "id": "model:anchor", "code": "anchor",
       "prefLabel": "anchor",
       "altLabel": [
         "attachment point"
@@ -315,7 +315,7 @@
       ]
     },
     {
-      "id": "guide",
+      "id": "model:guide", "code": "guide",
       "prefLabel": "guide",
       "altLabel": [
         "guideline"
@@ -327,7 +327,7 @@
       ]
     },
     {
-      "id": "kerningGroup",
+      "id": "model:kerning-group", "code": "kerningGroup",
       "prefLabel": "kerning group",
       "altLabel": [
         "kerning class",
@@ -336,7 +336,7 @@
       "definition": "Glyphs that kern alike on one side."
     },
     {
-      "id": "openTypeFeature",
+      "id": "model:open-type-feature", "code": "openTypeFeature",
       "prefLabel": "OpenType feature",
       "altLabel": [
         "feature",
@@ -347,12 +347,12 @@
       "excludes": "shape parts (anatomy) and added geometry (treatments)"
     },
     {
-      "id": "selection",
+      "id": "model:selection", "code": "selection",
       "prefLabel": "selection",
       "definition": "A set of point ids on one layer."
     },
     {
-      "id": "operation",
+      "id": "model:operation", "code": "operation",
       "prefLabel": "operation",
       "altLabel": [
         "op",
@@ -361,17 +361,17 @@
       "definition": "A named pure function from one layer state to the next."
     },
     {
-      "id": "proposal",
+      "id": "model:proposal", "code": "proposal",
       "prefLabel": "proposal",
       "definition": "A list of steps waiting for the person to accept or reject."
     },
     {
-      "id": "check",
+      "id": "model:check", "code": "check",
       "prefLabel": "check",
       "definition": "A rule that returns warnings and never edits."
     },
     {
-      "id": "skill",
+      "id": "model:skill", "code": "skill",
       "prefLabel": "skill",
       "altLabel": [
         "chat skill",

@@ -1,7 +1,7 @@
 ---
 name: outline-review
 description: Review a glyph's outlines without changing them - direction, compatibility, open paths, handles and missing extremes.
-tags: [check, wrongDirection, incompatible, missingExtremum]
+tags: [model:check, check:wrong-direction, check:incompatible, check:missing-extremum]
 triggers: ["review the outline", "anything wrong with", "is this ready", "check the glyph", "health check"]
 tools: [context, check, find, inspect, measure]
 ---
