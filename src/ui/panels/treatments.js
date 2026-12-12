@@ -35,7 +35,7 @@ export function treatmentsModel(cuts, report, schemas = {}) {
   for (const t of cuts?.targets ?? []) {
     const where = Object.values(t.target)[0];
     const at = { target: t.target, x: t.x, y: t.y };
-    for (const p of t.placed) rows.push({ key: p.id, id: p.id, type: p.type, where, at, drawn: p.drawn, reason: p.reason ?? null, stale: !!t.stale, picked: picked.has(p.id) });
+    for (const p of t.placed) rows.push({ key: p.id, id: p.id, type: p.type, where, at, drawn: p.drawn, reason: p.reason ?? null, stale: !!t.stale, ambiguous: !!t.ambiguous, picked: picked.has(p.id) });
     if (!t.placed.length && t.eligible) rows.push({ key: where, id: null, type: null, where, at, drawn: null, reason: null, stale: false, picked: false });
   }
   const placements = report?.placements ?? [];
@@ -203,7 +203,8 @@ export default {
                     <button type="button" class="link-btn" aria-pressed=${() => String(row().picked)} title="Shift-click (or Shift-Enter) adds it to the selection" onClick=${(e) => pick(row(), e.shiftKey)}>${() => row().id}</button>
                     ${() => ` ${row().type ?? ''} at `}<code>${() => row().where}</code>
                     <Show when=${() => row().stale}><span class="warn"> its node is gone</span></Show>
-                    <Show when=${() => row().drawn === false}><span class="warn">${() => ` not drawn: ${row().reason ?? ''}`}</span></Show>
+                    <Show when=${() => row().ambiguous}><span class="warn"> its crossing is ambiguous: attach it again or detach it</span></Show>
+                    <Show when=${() => row().drawn === false && !row().ambiguous}><span class="warn">${() => ` not drawn: ${row().reason ?? ''}`}</span></Show>
                   </Show>
                 </li>`}</For>
             </ul>

@@ -262,7 +262,7 @@ export function createFileService({ store, session, download = () => {}, now = (
    * Export the font. When the font's alwaysPropose lists export (the default),
    * or propose is set, nothing is written: an export proposal is held for the
    * person to accept. direct: true is the person's own click in the header.
-   * omitSkipped builds a font binary without live treatments whose target is gone, naming each.
+   * omitSkipped builds a font binary without live treatments whose target is gone or ambiguous, naming each.
    * @param {{ format?: string, propose?: boolean, direct?: boolean, only?: string | null, masters?: boolean, keepOverlaps?: boolean, omitSkipped?: boolean }} [req]
    */
   async function exportFont({ format = 'zip', propose = false, direct = false, only = null, masters = false, keepOverlaps = false, omitSkipped = false } = {}) {

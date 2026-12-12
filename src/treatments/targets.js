@@ -10,7 +10,10 @@
 // layer's paths), so the corner where two overlapping strokes cross is a
 // junction target and the strokes themselves stay editable. A placed treatment
 // whose target no longer exists on the outline is listed with stale: true and
-// no position: it cannot be picked, but it is not lost.
+// no position: it cannot be picked, but it is not lost. A junction treatment whose
+// segments now cross a different number of times than when it was attached is
+// listed the same way with ambiguous: true (GitHub #98), never at the crossing
+// that now carries its id.
 //
 // pickTarget is hit testing in model space: the same point picks the same
 // target at every zoom and pan. Two candidates under the pointer are not
@@ -19,7 +22,7 @@
 import { inkOutline } from '../pathops/index.js';
 import { findPoint, segmentById } from '../core/model.js';
 import { measureLayer } from '../measure/index.js';
-import { targetId } from './index.js';
+import { targetId, ambiguousJunction } from './index.js';
 
 /** Pickable targets of one layer: eligible inside corners and every placed treatment. */
 export function treatmentTargets(layer) {
@@ -33,6 +36,12 @@ export function treatmentTargets(layer) {
   }
   for (const t of layer.treatments ?? []) {
     const id = targetId(t.target);
+    if (ambiguousJunction(t, ink.source)) {
+      const key = `${id}?ambiguous`;
+      if (!byId.has(key)) byId.set(key, { target: { ...t.target }, x: null, y: null, eligible: false, ambiguous: true, placed: [] });
+      byId.get(key).placed.push({ id: t.id, type: t.type });
+      continue;
+    }
     let entry = byId.get(id);
     if (!entry) {
       const at = positionOf(layer, ink.layer, t.target);

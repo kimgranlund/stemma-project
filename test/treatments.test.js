@@ -10,6 +10,10 @@ import { registry } from '../src/ops/index.js';
 import { inkTrap, resolveLength } from '../src/treatments/inkTrap.js';
 import { liveLayer, bakeLayer, treatmentEnv } from '../src/treatments/index.js';
 import { overlapFont } from './helpers.js';
+import { treatmentTargets } from '../src/treatments/targets.js';
+import { inkOutline } from '../src/pathops/index.js';
+
+const inkOutlineOf = (layer) => inkOutline(layer).layer;
 
 const fresh = (glyph = 'v') => createSession({ font: createSampleFont(), glyph });
 const SHARP = 'all / all >> corner[concave][sharp]';
@@ -265,4 +269,96 @@ test('static and variable export refuse a skipped treatment unless the omission 
   const v = await compileVariable(s.font, { omitSkipped: true });
   assert.ok(v.notes.some((n) => /Omitted live treatment .*in Bold/.test(n)));
   assert.ok(s.font.glyphs.h.layers['m-light'].treatments.some((t) => t.id === 't1'), 'the project keeps it');
+});
+
+// #98: repeat crossings of one segment pair are told apart only by their order along the first
+// segment, so a change in how many there are makes a junction treatment ambiguous, never moved.
+function bowlFont() {
+  const rect = { closed: true, points: [[0, 0], [100, 0], [100, 500], [0, 500]] };
+  // A bowl whose curved left side crosses the stem's right edge (s4) once; its start node n7 sits inside the stem.
+  const bowl = { closed: true, points: [[60, 150], [400, 150], [400, 350], [150, 350], [40, 350, 'o'], [40, 150, 'o']] };
+  const metrics = { ascender: 750, capHeight: 700, xHeight: 500, baseline: 0, descender: -250 };
+  const g = { name: 'b', unicodes: [0x62], category: 'Letter', case: 'lower', layers: { m1: makeLayer('b', 'm1', 500, [rect, bowl]) } };
+  return { familyName: 'Stemma Bowl', unitsPerEm: 1000, masters: [{ id: 'm1', name: 'Regular', location: {}, metrics }], glyphs: { b: g }, rev: 0 };
+}
+
+function trappedBowl() {
+  const s = createSession({ font: bowlFont(), glyph: 'b' });
+  s.tools.edit([{ op: 'attachTreatment', glyph: 'b', args: { type: 'inkTrap', target: { junction: 'nx4x7' }, params: { depth: 20, aperture: 16 } } }], { why: 'Trap the crotch' });
+  return s;
+}
+
+const liveOf = (s) => liveLayer(s.font.glyphs.b.layers.m1, treatmentEnv(s.font, 'm1'));
+
+test('#98: a junction treatment records how many times its segments cross', () => {
+  const s = trappedBowl();
+  const t = s.font.glyphs.b.layers.m1.treatments[0];
+  assert.deepEqual({ target: t.target, crossings: t.crossings }, { target: { junction: 'nx4x7' }, crossings: 1 });
+  const live = liveOf(s);
+  assert.deepEqual(live.skipped, []);
+  assert.equal(live.applied[0].id, 't1');
+});
+
+test('#98: a move that adds a crossing before the trapped one makes it ambiguous, and nothing is cut at the new crossing', () => {
+  const s = trappedBowl();
+  const untreated = s.font.glyphs.b.layers.m1;
+  s.tools.edit([{ op: 'moveNodes', glyph: 'b', args: { ids: ['n7'], dx: 90, dy: 0 } }], { why: 'Pull the bowl out of the stem' });
+  const layer = s.font.glyphs.b.layers.m1;
+  // The id now names the new, lower crossing; the old one is nx4x7_1.
+  const ink = treatmentTargets({ ...layer, treatments: undefined });
+  assert.deepEqual(ink.map((t) => t.target.junction).sort(), ['nx4x7', 'nx4x7_1']);
+  const lower = ink.find((t) => t.target.junction === 'nx4x7').y;
+  assert.ok(lower < 300, `the id moved to the new, lower crossing at y ${lower} (the trapped one is near y 332)`);
+  const live = liveOf(s);
+  assert.equal(live.applied.length, 0);
+  assert.equal(live.skipped.length, 1);
+  assert.equal(live.skipped[0].ambiguous, true);
+  assert.match(live.skipped[0].reason, /^ambiguous: its two segments crossed 1 time when it was attached and now cross 2 times, so nx4x7 may name another crossing/);
+  // Negative control: without the recorded count the trap would be cut at the new crossing.
+  const legacy = liveLayer({ ...layer, treatments: layer.treatments.map(({ crossings, ...t }) => t) }, treatmentEnv(s.font, 'm1'));
+  assert.equal(legacy.applied.length, 1, 'an old treatment with no count is still drawn (at the new crossing)');
+  const cutY = legacy.layer.paths.flatMap((p) => p.points).filter((q) => legacy.applied[0].added.includes(q.id)).map((q) => q.y);
+  assert.ok(cutY.every((y) => Math.abs(y - lower) < 40), `the legacy cut lands at the new crossing near y ${lower} (${cutY})`);
+  // Drawn: the ink outline with no notch anywhere.
+  const nodes = (l) => l.paths.flatMap((p) => p.points.map((q) => [Math.round(q.x), Math.round(q.y)]));
+  assert.deepEqual(nodes(live.layer), nodes(inkOutlineOf(layer)));
+  // Targets list it apart, with no position, and the cuts tool says why.
+  const entry = treatmentTargets(layer).find((t) => t.placed.some((p) => p.id === 't1'));
+  assert.deepEqual({ ambiguous: entry.ambiguous, x: entry.x, eligible: entry.eligible }, { ambiguous: true, x: null, eligible: false });
+  const cuts = s.tools.cuts('b');
+  const row = cuts.targets.find((t) => t.placed.some((p) => p.id === 't1'));
+  assert.equal(row.ambiguous, true);
+  assert.equal(row.placed[0].drawn, false);
+  // Baking refuses with no change.
+  const before = s.font;
+  assert.throws(() => s.tools.edit([{ op: 'bakeTreatments', glyph: 'b', args: {} }], { why: 'Bake' }), /cannot bake t1 at nx4x7 \(ambiguous/);
+  assert.equal(s.font, before);
+  // Undo brings the drawn trap back; attaching again at the crossing meant resolves it.
+  s.tools.history('undo');
+  assert.equal(s.font.glyphs.b.layers.m1, untreated);
+  assert.equal(liveOf(s).applied.length, 1);
+  s.tools.history('redo');
+  s.tools.edit([{ op: 'attachTreatment', glyph: 'b', args: { type: 'inkTrap', target: { junction: 'nx4x7_1' }, params: { depth: 20, aperture: 16 } } }, { op: 'detachTreatment', glyph: 'b', args: { ids: ['t1'] } }], { why: 'Trap the upper crossing again' });
+  const again = liveOf(s);
+  assert.deepEqual(again.skipped, []);
+  assert.equal(again.applied[0].target, 'nx4x7_1');
+});
+
+test('#98: a move that keeps the crossing count keeps the attachment', () => {
+  const s = trappedBowl();
+  s.tools.edit([{ op: 'moveNodes', glyph: 'b', args: { ids: ['n7'], dx: 10, dy: 0 } }], { why: 'Nudge the bowl' });
+  const live = liveOf(s);
+  assert.deepEqual(live.skipped, []);
+  assert.equal(live.applied[0].target, 'nx4x7');
+});
+
+test('#98: export names an ambiguous treatment as ambiguous, and a saved project keeps the count', async () => {
+  const { compileFonts } = await import('../src/export/compile.js');
+  const s = trappedBowl();
+  s.tools.edit([{ op: 'moveNodes', glyph: 'b', args: { ids: ['n7'], dx: 90, dy: 0 } }], { why: 'Pull the bowl out' });
+  const r = await compileFonts(s.font, { format: 'otf' });
+  assert.match(r.failed[0].reason, /cannot be drawn because the crossing is ambiguous: b t1 at nx4x7 in Regular \(its crossing is ambiguous\)/);
+  const { writeGlif, readGlif } = await import('../src/store/glif.js');
+  const back = readGlif(writeGlif(s.font.glyphs.b, s.font.glyphs.b.layers.m1), 'm1');
+  assert.equal(back.layer.treatments[0].crossings, 1);
 });

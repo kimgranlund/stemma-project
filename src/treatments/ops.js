@@ -7,8 +7,8 @@
 
 import { S } from '../core/schema.js';
 import { localId } from '../core/model.js';
-import { pathOps } from '../pathops/index.js';
-import { treatments, bakeLayer, targetId } from './index.js';
+import { pathOps, inkOutline } from '../pathops/index.js';
+import { treatments, bakeLayer, targetId, junctionCrossings } from './index.js';
 
 const target = {
   description: "What the treatment is attached to: { node: 'n18' } for a corner node, { junction: 'nx7x22' } for the corner where two overlapping outlines cross, or { ending: 's3' } for a stroke ending (a serif)",
@@ -52,10 +52,17 @@ export function register(registry) {
     run(layer, { id, type, target: tg, params = {} }, ctx) {
       const tgt = localTarget(tg);
       const list = layer.treatments ?? [];
+      // A junction records how often its two segments cross now, so a later change in that
+      // count makes it ambiguous rather than moving it to another crossing (#98).
+      const crossings = tgt.junction != null ? junctionCrossings(inkOutline(layer).source, tgt.junction) : null;
       const same = list.find((t) => t.type === type && targetId(t.target) === targetId(tgt));
       if (same) {
         same.params = { ...params };
-        ctx.warn('treatmentReplaced', `${targetId(tgt)} already had ${type} ${same.id}; its params were replaced`, [same.id]);
+        const was = same.crossings;
+        if (crossings != null) same.crossings = crossings;
+        const settled = typeof was === 'number' && crossings != null && was !== crossings
+          ? `; it was ambiguous (its segments crossed ${was} times, now ${crossings}) and is now attached to the crossing ${targetId(tgt)} names today` : '';
+        ctx.warn('treatmentReplaced', `${targetId(tgt)} already had ${type} ${same.id}; its params were replaced${settled}`, [same.id]);
         layer.treatments = list;
         return { id: same.id, replaced: true };
       }
@@ -65,7 +72,7 @@ export function register(registry) {
         while (used.has(`t${k}`)) k++;
         id = `t${k}`;
       } else if (list.some((t) => t.id === id)) ctx.fail(`treatment id ${id} is already used on this layer`);
-      layer.treatments = [...list, { id, type, target: tgt, params: { ...params } }];
+      layer.treatments = [...list, { id, type, target: tgt, params: { ...params }, ...(crossings != null ? { crossings } : {}) }];
       return { id };
     },
   });
@@ -133,7 +140,7 @@ export function register(registry) {
       // A treatment whose target is gone is not baked away: refuse, so the layer and history stay as they are.
       if (r.skipped.length) {
         const list = r.skipped.map((s) => `${s.id} at ${s.target} (${s.reason})`).join(', ');
-        ctx.fail(`cannot bake ${list}: its target is no longer on the outline. Undo the edit that removed it, move the treatment to a node that exists, remove it with detachTreatment ids=${r.skipped.map((s) => s.id).join(',')}, or bake only the others with ids`);
+        ctx.fail(`cannot bake ${list}: its target is no longer on the outline, or is ambiguous. Undo the edit that removed it, attach it again at the crossing or node meant, remove it with detachTreatment ids=${r.skipped.map((s) => s.id).join(',')}, or bake only the others with ids`);
       }
       for (const k of Object.keys(layer)) delete layer[k];
       Object.assign(layer, r.layer);

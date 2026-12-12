@@ -91,7 +91,7 @@ function drawn(font, layer, masterId, skipped = null, glyph = layer.glyph) {
     const r = liveLayer(layer, treatmentEnv(font, masterId));
     treated = r.layer;
     const master = font.masters.find((m) => m.id === masterId)?.name ?? masterId;
-    for (const s of r.skipped) skipped?.push({ glyph, master, id: s.id, target: s.target, reason: s.reason });
+    for (const s of r.skipped) skipped?.push({ glyph, master, id: s.id, target: s.target, reason: s.reason, ...(s.ambiguous ? { ambiguous: true } : {}) });
   }
   return drawOutSmart(font, { ...treated, masterId });
 }
@@ -102,9 +102,11 @@ function drawn(font, layer, masterId, skipped = null, glyph = layer.glyph) {
  */
 export function skippedTreatments(label, skipped, { omitSkipped = false } = {}) {
   if (!skipped?.length) return [];
-  const list = skipped.map((s) => `${s.glyph} ${s.id} at ${s.target} in ${s.master}`);
-  if (omitSkipped) return list.map((x) => `Omitted live treatment (its target is gone): ${x}. The project keeps it.`);
-  throw new Error(`${label}: ${skipped.length} live treatment${skipped.length === 1 ? '' : 's'} cannot be drawn because the target is gone: ${list.slice(0, 5).join(', ')}${list.length > 5 ? ' ...' : ''}. Undo the edit that removed it, move or remove the treatment, or export with --omit-skipped to build without it. The project can still be saved.`);
+  const list = skipped.map((s) => `${s.glyph} ${s.id} at ${s.target} in ${s.master}${s.ambiguous ? ' (its crossing is ambiguous)' : ''}`);
+  const why = skipped.every((s) => s.ambiguous) ? 'its crossing is ambiguous' : skipped.some((s) => s.ambiguous) ? 'its target is gone or ambiguous' : 'its target is gone';
+  if (omitSkipped) return list.map((x) => `Omitted live treatment (${why}): ${x}. The project keeps it.`);
+  const lead = why === 'its target is gone' ? 'the target is gone' : why.replace(/^its/, 'the');
+  throw new Error(`${label}: ${skipped.length} live treatment${skipped.length === 1 ? '' : 's'} cannot be drawn because ${lead}: ${list.slice(0, 5).join(', ')}${list.length > 5 ? ' ...' : ''}. Undo the edit that changed it, attach it again, move or remove the treatment, or export with --omit-skipped to build without it. The project can still be saved.`);
 }
 
 /** Below this many square units a blended contour has collapsed (a point or a line). */
