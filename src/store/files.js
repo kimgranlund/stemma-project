@@ -15,7 +15,9 @@
 //   files.sample({ action: 'save', name: 'EVE', text: 'EVE', occurrence: 'last E' });   saved proof samples (view state)
 //   await files.compare({ sample: 'EVE' });      the sample in the source against the exact bytes of the last build
 //
-// Open edit proposals are saved in proposals/ and rebuilt from their steps on open.
+// Open edit proposals are saved in proposals/ and rebuilt from their steps on open (savedProposals.js).
+// derive is in derivedStyles.js and checkpoint, checkpoints and restore in checkpointFiles.js; this
+// file composes them over its store, session and save.
 //
 // `store` is a project store (createProjectStore) or the page's store client;
 // both take and return plain data. `download(bytes, fileName)` hands a file to
@@ -26,18 +28,18 @@ import { feaDefinesCalt } from '../core/alternates.js';
 import { ensureGlyphIds } from './project.js';
 import { writeSources } from './ufo.js';
 import { runStepsOnFont } from '../core/compose.js';
-import { makeCheckpoint, planRestore, proposalRecord, proposalPath, snapshotGlyph, sameHash, checkpointScope } from './checkpoints.js';
-import { ulid, join, dirname } from '../formats/filePaths.js';
+import { join, dirname } from '../formats/filePaths.js';
 import { isSmart } from '../core/smart.js';
-import { exportTargets, selectTargets, resolveExportTarget, skipExportGlyphs } from '../export/sources.js';
-import { derivedTargets, normalizeDerived, shearLayers, swapLayers, derivedSummary } from '../export/derive.js';
+import { exportTargets, selectTargets } from '../export/sources.js';
+import { derivedTargets } from '../export/derive.js';
 import { EXPORT_FORMATS } from '../export/formats.js';
 import { textHash } from '../skills/hash.js';
 import { createSampleBook, occurrenceIndex, SAMPLES_FILE, BUILDS_FILE } from './samples.js';
 import { textCharacters } from '../core/text.js';
 import { digestOf } from '../core/digest.js';
-import { layerToSVG } from '../core/svgpath.js';
-import { FIELD_HASH } from '../core/projectFields.js';
+import { keepProposals } from './savedProposals.js';
+import { createDerive } from './derivedStyles.js';
+import { checkpointTools } from './checkpointFiles.js';
 import { backgroundImageHashes, attachmentCandidates } from '../core/backgroundImage.js';
 
 /** The font binaries an otf or ttf export builds, by style name. Refuses a style name two targets share. */
@@ -59,7 +61,7 @@ export function createFileService({ store, session, download = () => {}, now = (
   let sessionId = null;
   let savedRev = null;
   let linked = null; // { handle, name }
-  const hooks = { beforeSave: [], afterOpen: [] }; // parts B and C extend save and open
+  const hooks = { beforeSave: [], afterOpen: [] }; // savedProposals.js and the sections below extend save and open
 
   const projectId = () => session.font.project?.manifest?.id ?? null;
   let samples = createSampleBook(); // saved proof samples and build receipts (src/store/samples.js)
@@ -408,122 +410,13 @@ export function createFileService({ store, session, download = () => {}, now = (
     return { accepted: id, ...r };
   }
 
-  // ---------------------------------------------------------------- saved proposals
+  // ---------------------------------------------------------------- saved proposals (savedProposals.js)
 
-  const knownProposalFiles = new Set(); // proposal files this session wrote or opened
+  keepProposals({ session, store, now, hooks });
 
-  hooks.beforeSave.push(async (extra) => {
-    const open = new Set();
-    for (const p of session.state.proposals.values()) {
-      p.fileId ??= ulid(now());
-      p.createdAt ??= new Date(now()).toISOString().replace(/\.\d+Z$/, 'Z');
-      open.add(p.fileId);
-      extra.extraFiles[proposalPath(p.fileId)] = JSON.stringify(await proposalRecord(session.font, p, { now: now() }), null, 2) + '\n';
-    }
-    // Only files of proposals this session closed are removed; one that failed to open stays on disk.
-    for (const id of knownProposalFiles) if (!open.has(id)) extra.removeFiles.push(proposalPath(id));
-    for (const id of open) knownProposalFiles.add(id);
-  });
+  // ---------------------------------------------------------------- derived italics (derivedStyles.js)
 
-  hooks.afterOpen.push(async (out, { projectId: id }) => {
-    knownProposalFiles.clear();
-    if (!id || !store.readFiles) return;
-    const saved = await store.readFiles({ projectId: id, prefix: 'proposals/' });
-    const reopened = [];
-    for (const [path, text] of saved.filter(([p]) => p.endsWith('.json')).sort()) {
-      let rec;
-      try { rec = JSON.parse(text); } catch { out.problems.push({ file: path, problem: 'not valid JSON', fix: 'Fix or delete the file.' }); continue; }
-      try {
-        const r = session.tools.edit(rec.steps, { why: rec.why, propose: true, proposeReason: 'saved proposal', master: rec.master, allMasters: rec.allMasters, glyph: rec.defaultGlyph });
-        const p = session.state.proposals.get(r.proposal);
-        p.fileId = rec.id; p.createdAt = rec.created;
-        // The leaves as they were when it was proposed, not as the re-run read them: a field changed
-        // since is then stale, and commit refuses it rather than overwrite the change (issue #60).
-        if (rec.reads && rec.fieldHash === FIELD_HASH) p.reads = { ...p.reads, ...rec.reads };
-        knownProposalFiles.add(rec.id);
-        // A glyph that changed since the proposal was made: accept rebases it by stable id.
-        const changedSince = [];
-        for (const { name, glyphId } of rec.glyphs ?? []) {
-          const g = glyphId && Object.values(session.font.glyphs).find((x) => x.id === glyphId);
-          if (!g || !rec.base?.[glyphId]) continue;
-          const snap = await snapshotGlyph(session.font, g);
-          if (Object.entries(rec.base[glyphId]).some(([m, h]) => snap[m] && !sameHash(snap[m], h))) changedSince.push(name);
-        }
-        for (const f of session.staleReads(p)) changedSince.push(`(${f.key})`);
-        reopened.push({ proposal: r.proposal, why: rec.why, glyphs: r.glyphs, ...(changedSince.length ? { changedSince } : {}) });
-      } catch (err) {
-        out.problems.push({ file: path, problem: `the saved proposal "${rec.why}" no longer applies: ${err.message}`, fix: 'It is left on disk; delete the file to drop it.' });
-      }
-    }
-    if (reopened.length) out.proposals = reopened;
-  });
-
-  // ---------------------------------------------------------------- derived italics
-
-  /**
-   * Derived italic siblings (issue #85), one recipe per export target, saved in
-   * settings/font.json under derivedStyles:
-   *   list                                            the recipes, resolved names and what each derives from
-   *   set { target, angle, styleName, overlap, styleMapStyleName, postscriptFontName, enabled }
-   *   clear { target }
-   *   preview { target, angle, glyph }                a glyph sheared on a private copy; nothing is kept
-   * target is a master or instance, by style name or id.
-   * @param {{ action?: string, target?: string, angle?: number | string, glyph?: string, [field: string]: any }} [input]
-   */
-  function derive({ action = 'list', target: ref, angle, glyph = session.state.glyph, ...rest } = {}) {
-    const font = session.font;
-    const { targets } = exportTargets(font);
-    const find = () => {
-      if (!ref) throw new Error(`derive ${action}: name the upright, a master or instance: ${targets.map((t) => t.styleName).join(', ')}`);
-      const t = targets.find((x) => x.id === ref) ?? targets.find((x) => x.styleName.toLowerCase() === String(ref).toLowerCase());
-      if (!t) throw new Error(`derive: no master or instance "${ref}". Fonts: ${targets.map((x) => x.styleName).join(', ')}`);
-      return t;
-    };
-    const recipes = font.settings?.font?.derivedStyles ?? {};
-    if (action === 'list') {
-      const d = derivedTargets(font, targets);
-      return {
-        derived: d.targets.map((x) => ({ ...derivedSummary(x), sourceId: x.source.id })),
-        uprights: targets.map((t) => ({ id: t.id, styleName: t.styleName, kind: t.kind, ...(recipes[t.id] ? { recipe: recipes[t.id] } : {}) })),
-        disabled: Object.entries(recipes).filter(([, r]) => r.enabled === false).map(([id]) => id), problems: d.problems,
-      };
-    }
-    if (action === 'set') {
-      const t = find();
-      const recipe = normalizeDerived({ ...(recipes[t.id] ?? {}), ...rest, ...(angle != null ? { angle: Number(angle) } : {}) }, t);
-      // Swaps are checked against the glyphs now, so a bad name is refused here and not only at export.
-      if (recipe.swaps) swapLayers(font, resolveExportTarget(font, t, {}).layers, recipe.swaps, { skip: skipExportGlyphs(font), styleName: recipe.styleName });
-      // One edit through the registry: one undo step, reviewed and saved like any edit (issue #60).
-      const e = session.tools.edit([{ op: 'setDerivedStyle', args: { target: t.id, recipe } }], { why: `Derive ${recipe.styleName} from ${t.styleName} at ${recipe.angle}°` });
-      const d = derivedTargets(session.font, targets).targets.find((x) => x.source.id === t.id);
-      return { set: t.styleName, recipe, ...(e.proposal ? { proposal: e.proposal, reason: e.reason } : { undoLabel: e.undoLabel }), ...(d ? { builds: derivedSummary(d) } : { builds: null, note: e.proposal ? 'Waiting for review.' : 'Disabled: the recipe is kept and nothing is built.' }) };
-    }
-    if (action === 'clear') {
-      const t = find();
-      if (!recipes[t.id]) return { cleared: null, note: `${t.styleName} has no derived italic.` };
-      const gone = recipes[t.id];
-      const e = session.tools.edit([{ op: 'setDerivedStyle', args: { target: t.id, recipe: null } }], { why: `Clear the derived ${gone.styleName ?? 'italic'} of ${t.styleName}` });
-      return { cleared: t.styleName, recipe: gone, ...(e.proposal ? { proposal: e.proposal, reason: e.reason } : { undoLabel: e.undoLabel }) };
-    }
-    if (action === 'preview') {
-      // A trial on a private copy: the master and the saved recipe stay as they are.
-      const t = find();
-      const recipe = normalizeDerived({ ...(recipes[t.id] ?? {}), ...rest, ...(angle != null ? { angle: Number(angle) } : {}) }, t);
-      const resolved = resolveExportTarget(font, t, {});
-      if (!resolved.layers[glyph]) throw new Error(`derive preview: ${t.styleName} has no glyph ${glyph}`);
-      const swapped = swapLayers(font, resolved.layers, recipe.swaps, { skip: skipExportGlyphs(font), styleName: recipe.styleName });
-      const sheared = shearLayers(swapped, recipe, { only: [glyph] })[glyph];
-      const ys = (l) => l.paths.flatMap((p) => p.points).filter((p) => p.kind === 'node');
-      // Both drawings as standalone SVGs (filled with currentColor), so a panel can show them side by side.
-      const metrics = (font.masters.find((m) => m.id === t.id) ?? font.masters[0])?.metrics;
-      const svg = (layer) => layerToSVG(layer, { metrics, fill: 'currentColor' });
-      return {
-        glyph, from: t.styleName, angle: recipe.angle, width: sheared.width, nodes: ys(sheared).map((p) => ({ x: Math.round(p.x * 100) / 100, y: Math.round(p.y * 100) / 100 })),
-        svg: { upright: svg(resolved.layers[glyph]), derived: svg(sheared) }, note: 'A preview: nothing was saved or changed.',
-      };
-    }
-    throw new Error(`derive: the actions are list, set, clear and preview, not ${action}`);
-  }
+  const derive = createDerive(session);
 
   // ---------------------------------------------------------------- feature code
 
@@ -653,57 +546,9 @@ export function createFileService({ store, session, download = () => {}, now = (
     };
   }
 
-  // ---------------------------------------------------------------- checkpoints
+  // ---------------------------------------------------------------- checkpoints (checkpointFiles.js)
 
-  const requireStore = (what) => { if (!store.readFiles) throw new Error(`${what}: this store cannot read project files.`); };
-
-  async function readCheckpoints() {
-    requireStore('checkpoints');
-    if (!projectId()) return [];
-    const files = await store.readFiles({ projectId: projectId(), prefix: 'history/checkpoints/' });
-    return files.filter(([p]) => p.endsWith('.json')).map(([, t]) => JSON.parse(t)).sort((a, b) => (a.t < b.t ? -1 : a.t > b.t ? 1 : a.id < b.id ? -1 : 1));
-  }
-
-  /** Save, and snapshot every glyph under a name, in the same journaled write. */
-  async function checkpoint({ name, why = '' } = {}) {
-    requireStore('checkpoint');
-    ensureGlyphIds(session.font);
-    const { checkpoint: c, files } = await makeCheckpoint(session.font, { name, why, now: now(), id: ulid(now()) });
-    const r = await save({ extraFiles: files });
-    session.state.log.push({ tool: 'checkpoint', name: c.name });
-    return { checkpoint: c.name, id: c.id, glyphs: Object.keys(c.glyphs).length, saved: r.saved };
-  }
-
-  /** The project's checkpoints, oldest first. */
-  async function checkpoints() {
-    return (await readCheckpoints()).map((c) => ({ id: c.id, name: c.name, t: c.t, why: c.why, glyphs: Object.keys(c.glyphs).length, scope: checkpointScope(c) }));
-  }
-
-  /**
-   * Put the glyphs back as they were at a checkpoint (by name, the newest with
-   * that name, or by id), as one edit: restoreGlyphs. A "Before restore"
-   * checkpoint is taken first, so the restore can be undone after a reload too.
-   * Over the review threshold the edit is a proposal, like any edit.
-   */
-  async function restore({ checkpoint: ref } = {}) {
-    const all = await readCheckpoints();
-    if (!ref) throw new Error(`restore: name a checkpoint. Checkpoints: ${all.map((c) => c.name).join(', ') || 'none yet'}`);
-    const c = all.find((x) => x.id === ref) ?? all.filter((x) => x.name.toLowerCase() === String(ref).toLowerCase()).pop();
-    if (!c) throw new Error(`restore: no checkpoint "${ref}". Checkpoints: ${all.map((x) => x.name).join(', ') || 'none yet'}`);
-    const plan = await planRestore(session.font, c, async (paths) => new Map(await store.readFiles({ projectId: projectId(), paths })));
-    if (!plan.project && !Object.keys(plan.args.glyphs).length && Object.keys(session.font.glyphs).join('\n') === c.order.filter((n) => session.font.glyphs[n]).join('\n')) {
-      return { restored: c.name, unchanged: true, scope: plan.scope, note: `Every glyph${plan.scope === 'glyphs only' ? '' : ' and project field'} is already as it was at this checkpoint.`, notes: plan.notes };
-    }
-    const before = await checkpoint({ name: `Before restore ${c.name}`, why: `Taken automatically before restoring ${c.name}` });
-    // The masters go back first, so restoreGlyphs finds a layer slot for every master it restores.
-    const steps = [...(plan.project ? [{ op: 'restoreProject', args: plan.project }] : []), { op: 'restoreGlyphs', args: plan.args }];
-    const r = session.tools.edit(steps, { why: `Restore ${c.name}` });
-    return {
-      restored: c.name, scope: plan.scope, ...(r.fields ? { fields: r.fields } : {}), ...(r.proposal ? { proposal: r.proposal, reason: r.reason } : { applied: true, undoLabel: r.undoLabel }),
-      changed: plan.changed, created: plan.created, deleted: plan.deleted, ...(Object.keys(plan.renamed).length ? { renamed: plan.renamed } : {}),
-      safety: before.checkpoint, notes: plan.notes, warnings: r.warnings,
-    };
-  }
+  const { checkpoint, checkpoints, restore } = checkpointTools({ session, store, now, save, projectId });
 
   const api = {
     save, saveAs, list, open, newFamily, checkpoint, checkpoints, restore, openFiles, openZip, openGlyphs, link, export: exportFont, accept, dirty, pendingHistory, formats, hooks, sample, compare, derive,
