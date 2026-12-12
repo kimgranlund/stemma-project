@@ -2,8 +2,13 @@
 // It holds the font, the current glyph, master and selection, named result
 // sets ($c1), open proposals ($p1), the undo history and a log of every step.
 //
-// Tools (the agent's surface; each has a CLI spelling in cli.js):
-//   context  find  inspect  measure  anatomy  edit  apply  script  render  check  commit  history  describe
+// Tools (the agent's surface; each has a CLI spelling in cli.js) live in one
+// file per family, and this file composes them over the shared state:
+//   readTools.js      read-only and view tools (context, find, inspect, measure, check ...)
+//   editTools.js      tools that change the font (edit, apply, draw, commit, history ...)
+//   projectTools.js   project, skill, writeSkill
+//   questionTools.js  ask, answer
+//   canvasSide.js     what the canvas calls while the person edits
 //
 // apply attaches an L2 treatment (inkTrap) as live data on each layer; the
 // canvas, render and check read the live outline (session.live). Treatments
@@ -21,30 +26,30 @@
 // Canvas drags go through the same operations via preview() and commitSteps().
 
 import { registry } from '../ops/index.js';
-import { runStepsOnGlyph, runStepsOnFont, localizeArgs } from '../core/compose.js';
-import { parseAddress, masterById, resolveTarget, findPoint, settingsOf, roundChangedLayers, layerMetrics, componentPaths, brokenComponents } from '../core/model.js';
-import { checkGlyph } from '../core/checks.js';
-import { find as findSync, parseSelector, selectorOptions, scopeGlyphs } from '../select/selector.js';
-import { measureLayer, measures } from '../measure/index.js';
+import { localizeArgs } from '../core/compose.js';
+import { parseAddress, masterById, resolveTarget, findPoint, settingsOf, roundChangedLayers, componentPaths, brokenComponents, defaultMasterOf } from '../core/model.js';
+import { parseSelector, selectorOptions } from '../select/selector.js';
 import { anatomyOf } from '../measure/anatomy.js';
-import { layerToSVG } from '../core/svgpath.js';
 import { vocab } from '../vocab/index.js';
 import { createWordQueue } from '../vocab/queue.js';
-import { findInPool } from '../workers/jobs.js';
-import { validate } from '../core/schema.js';
-import { inkOutline } from '../pathops/index.js';
-import { treatments, liveLayer, treatmentEnv, treatmentDefaults, targetId } from '../treatments/index.js';
-import { compileSkeleton, SKELETONS, SKELETON_FORMAT } from '../draw/index.js';
-import { createModelTools } from '../tools/modelTools.js';
+import { liveLayer, treatmentEnv } from '../treatments/index.js';
+import { readTools } from './readTools.js';
+import { editTools } from './editTools.js';
+import { projectTools } from './projectTools.js';
+import { questionTools } from './questionTools.js';
+import { canvasSide } from './canvasSide.js';
 import { createResultSets } from './resultSets.js';
 import { ensureGlyphIds, glyphIdOf, glyphNameOf } from '../core/ids.js';
-import { glyphNameFor, codePointForName } from '../core/unicode.js';
-import { SCENES, sceneById } from '../core/scenes.js';
-import { skillsFor, skillText, checkWrittenSkill, textHash, lineChanges, lineDiff, LIMITS as SKILL_LIMITS, ALWAYS_ALLOWED } from '../skills/index.js';
+import { kerningChanges } from '../core/kerning.js';
+import { axesOf, axisMap, instanceLocation } from '../core/designspace.js';
+import { skillsFor } from '../skills/index.js';
 
 /** Operation namespaces whose structural edits may run in one master, as a repair. */
 const LOCAL_REPAIR = new Set(['node', 'handle', 'segment', 'path']);
 
+/**
+ * @param {{ font?: any, pool?: any, glyph?: string, master?: string, unknownWords?: any, skills?: { path: string, text: string }[] }} [opts]
+ */
 export function createSession({ font, pool = null, glyph, master, unknownWords = null, skills = [] } = {}) {
   const s = {
     font,
@@ -87,7 +92,6 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
   const highlightSet = (handle) => { highlightHandle = handle; };
   s.projectSkills = [...(skills ?? [])];
   s.skills = skillsFor({ project: s.projectSkills, words: s.words });
-  let setCounter = 0, proposalCounter = 0, questionCounter = 0;
   const listeners = new Set();
   const emit = (why) => { for (const fn of listeners) fn(why); };
 
@@ -256,8 +260,25 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
     return { before, after };
   }
 
+  /**
+   * The glyph pairs whose kerning an edit changes, per master: { pairs: n, masters: { Bold: [{ pair, before, after }] } },
+   * or null when no master's groups or pairs changed.
+   */
+  function kerningPreview(beforeMasters, afterMasters) {
+    if (beforeMasters === afterMasters) return null;
+    const out = {};
+    let pairs = 0;
+    for (const m of afterMasters) {
+      const was = beforeMasters.find((x) => x.id === m.id);
+      if (!was || (was.groups === m.groups && was.kerning === m.kerning)) continue;
+      const changes = kerningChanges(was, m);
+      if (changes.length) { out[m.name] = changes; pairs += changes.length; }
+    }
+    return { pairs, masters: out };
+  }
+
   /** Set, add or (with undefined) remove glyphs as one font revision; order sets the glyph order. */
-  function applyGlyphChanges(changes, order) {
+  function applyGlyphChanges(changes, order, masters) {
     const glyphs = { ...s.font.glyphs };
     for (const [name, g] of Object.entries(changes)) {
       if (g === undefined) delete glyphs[name];
@@ -269,7 +290,7 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
       for (const name of order) if (name in glyphs) ordered[name] = glyphs[name];
       for (const name of Object.keys(glyphs)) if (!(name in ordered)) ordered[name] = glyphs[name];
     }
-    s.font = { ...s.font, glyphs: ordered, rev: (s.font.rev ?? 0) + 1 };
+    s.font = { ...s.font, glyphs: ordered, ...(masters ? { masters } : {}), rev: (s.font.rev ?? 0) + 1 };
     ensureGlyphIds(s.font); // a glyph an edit created gets its id here, not in the op, so ops stay deterministic
   }
 
@@ -319,6 +340,49 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
     return err;
   }
 
+  /**
+   * The font fields that master and designspace operations change (src/ops/master.js,
+   * src/ops/designspace.js): a first slice of #60's typed project changes. A proposal and an
+   * undo entry carry their before and after next to the glyph changes, as one step.
+   */
+  // font.masters is carried by the edit's masters record (with kerning, which lives on the masters).
+  const META_KEYS = ['defaultMaster', 'designspace'];
+  function metaDiff(a, b) {
+    const keys = META_KEYS.filter((k) => a[k] !== b[k]);
+    if (!keys.length) return null;
+    const pick = (f) => Object.fromEntries(keys.map((k) => [k, f[k]]));
+    return { keys, before: pick(a), after: pick(b) };
+  }
+  const metaStale = (meta) => !!meta && meta.keys.some((k) => s.font[k] !== meta.before[k]);
+  function applyMeta(values) {
+    s.font = { ...s.font, ...values, rev: (s.font.rev ?? 0) + 1 };
+    for (const k of Object.keys(values)) if (values[k] === undefined) delete s.font[k];
+  }
+  /** After masters change (a master added, deleted, undone), keep the view on a master that exists. */
+  function keepMasterInView() {
+    if (!masterById(s.font, s.master)) s.master = s.font.masters.find((m) => m.id === s.font.defaultMaster)?.id ?? s.font.masters[0].id;
+  }
+
+  /**
+   * Masters, axes and instances with their ids, for context: only when the font has more than one
+   * master or any axis, so a single-master font's context stays short.
+   */
+  function designspaceContext() {
+    const axes = axesOf(s.font);
+    if (s.font.masters.length < 2 && !axes.length) return {};
+    const def = defaultMasterOf(s.font);
+    return {
+      designspace: {
+        unitsPerEm: s.font.unitsPerEm ?? 1000,
+        defaultMaster: def.id,
+        masters: s.font.masters.map((m) => ({ id: m.id, name: m.name, location: m.location ?? {}, metrics: m.metrics ?? {}, ...(m.zones ? { zones: m.zones } : {}) })),
+        axes: axes.map((a) => ({ id: a.id, tag: a.tag, name: a.name, user: [a.minimum, a.default, a.maximum], ...(axisMap(a).length ? { map: axisMap(a) } : {}), ...(a.hidden ? { hidden: true } : {}) })),
+        instances: (s.font.designspace?.instances ?? []).map((i) => (i.unsupported ? { id: i.id, styleName: i.styleName, keptAsWritten: i.unsupported }
+          : { id: i.id, styleName: i.styleName, design: instanceLocation(s.font, i, axes), ...(i.linkedMaster ? { linkedMaster: i.linkedMaster } : {}) })),
+      },
+    };
+  }
+
   /** Keep the view on a glyph that exists; returns true when the glyph in view changed. */
   function ensureView(prefer, { beforeId = null } = {}) {
     const before = s.glyph;
@@ -342,738 +406,17 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
 
   // ---------------------------------------------------------------- tools
 
-  const tools = {
-    /** Current font, glyph, master, selection and open proposals. Read-only. */
-    context() {
-      return {
-        font: s.font.familyName,
-        masters: s.font.masters.map((m) => m.name),
-        glyphs: Object.keys(s.font.glyphs),
-        glyph: s.glyph,
-        unicodes: (currentGlyph().unicodes ?? []).map((u) => `U+${u.toString(16).toUpperCase().padStart(4, '0')}`),
-        metrics: Object.fromEntries(Object.entries(currentGlyph().layers).map(([mid, layer]) => {
-          const mm = layerMetrics(layer, s.font);
-          return [masterName(mid), { width: mm.width, left: round(mm.left), right: round(mm.right) }];
-        })),
-        components: (currentGlyph().layers[s.master].components ?? []).map((c) => ({ id: c.id, base: c.base, transform: c.transform })),
-        anchors: (currentGlyph().layers[s.master].anchors ?? []).map((a) => ({ id: a.id, name: a.name, x: a.x, y: a.y })),
-        master: masterName(s.master),
-        inView: glyphsInView(),
-        selection: [...s.selection],
-        ...(s.selection.size && !s.selectionInChat ? { selectionLeftOutOfChat: true } : {}),
-        referents: referents(),
-        sets: Object.fromEntries([...s.sets].map(([k, v]) => [k, v.count])),
-        proposals: [
-          ...[...s.proposals.values()].map((p) => ({ id: p.id, why: p.why, glyphs: Object.keys(p.after) })),
-          ...[...s.exports.values()].map((p) => (p.kind === 'skill' ? { id: p.id, why: p.why, skill: p.name, action: p.action } : { id: p.id, why: p.why, export: p.format })),
-        ],
-        canUndo: s.undoStack.length > 0,
-        ...(s.questions.size ? { questions: [...s.questions.values()].map((q) => ({ id: q.id, question: q.question, status: q.status, ...(q.answer ? { answer: q.answer.text } : {}) })) } : {}),
-      };
-    },
-
-    /** Run a selector; store the matches as a named set; highlight them. Read-only. */
-    async find(selector, { name, inPool = true } = {}) {
-      const ctx = { glyph: s.glyph, master: s.master };
-      const sel = parseQueued(selector, 'find');
-      const fontWide = !sel.glyphs.current;
-      const result = fontWide && inPool && s.pool ? await findInPool(s.pool, s.font, sel, ctx) : findSync(s.font, sel, ctx);
-      const handle = name ?? `$c${++setCounter}`;
-      s.sets.set(handle, result);
-      highlightSet(handle);
-      const names = [...new Set(result.ids.map((a) => parseAddress(a).glyph).filter(Boolean))];
-      s.lastFind = { handle, count: result.count, glyphIds: names.map((n) => glyphIdOf(s.font, n)).filter(Boolean) };
-      s.log.push({ tool: 'find', selector: String(selector), handle, count: result.count });
-      emit('find');
-      const { ids, parsed, ...concise } = result;
-      return { handle, ...concise, ranIn: fontWide && inPool && s.pool ? 'workers' : 'main thread' };
-    },
-
-    /** Details for ids or a set handle: coordinates, types, angles, tensions. Read-only. */
-    inspect(ref = '@selection', { full = false } = {}) {
-      const out = [];
-      const addrs = typeof ref === 'string' && ref.startsWith('$') ? s.sets.get(ref)?.ids ?? [] : null;
-      const items = addrs ? addrs.map(parseAddress) : resolveIds(ref).map((id) => ({ glyph: s.glyph, master: masterName(s.master), id }));
-      for (const a of items.slice(0, full ? 500 : 20)) {
-        const g = s.font.glyphs[a.glyph ?? s.glyph];
-        const mid = masterById(s.font, a.master)?.id ?? s.master;
-        const layer = g.layers[mid];
-        const m = measureLayer(layer);
-        let rec = m.nodes.get(a.id) ?? m.handles.get(a.id) ?? m.segments.get(a.id) ?? m.paths.get(a.id);
-        // Segments say which white space they face, so "the counter side" is read, not guessed from coordinates.
-        if (m.segments.has(a.id)) rec = { ...rec, faces: measures.faces.fn(layer, a.id) };
-        out.push({ address: `${g.name}/${masterName(mid)}/${rec?.path ?? ''}/${a.id}`, ...round(rec) });
-      }
-      return { count: items.length, shown: out.length, items: out };
-    },
-
-    /**
-     * Measures with units, per master. Read-only. Full addresses (o/Bold/p1/s5) or a $set
-     * from find can name another glyph than the one in view; ids alone mean the glyph in view.
-     */
-    measure(prop, ref = '@selection') {
-      const m = measures[vocab.resolve(prop, { expect: 'property' }) ?? prop];
-      if (!m) throw new Error(`Unknown measure ${prop}. Measures: ${Object.keys(measures).join(', ')}`);
-      let list = ref;
-      if (typeof list === 'string' && list.startsWith('$')) {
-        const set = s.sets.get(list);
-        if (!set) throw new Error(`No result set ${list}. Sets: ${[...s.sets.keys()].join(', ') || 'none yet'}`);
-        list = set.ids;
-      }
-      if (list === undefined || list === '@selection') list = [...s.selection];
-      if (typeof list === 'string') list = [list];
-      const addrs = list.map(parseAddress);
-      const glyphs = [...new Set(addrs.map((a) => a.glyph ?? s.glyph))];
-      if (glyphs.length > 1) throw new Error(`measure: one glyph at a time; these name ${glyphs.join(', ')}. Measure each glyph's ids separately.`);
-      const glyphName = glyphs[0] ?? s.glyph;
-      const g = s.font.glyphs[glyphName];
-      if (!g) throw new Error(`No glyph ${glyphName}. Glyphs: ${Object.keys(s.font.glyphs).join(', ')}`);
-      const ids = [...new Set(addrs.map((a) => a.id ?? a.path))];
-      const per = {};
-      for (const mid of Object.keys(g.layers)) {
-        per[masterName(mid)] = Object.fromEntries(ids.map((id) => [id, round(m.fn(g.layers[mid], id))]));
-      }
-      return { measure: prop, unit: m.unit, glyph: glyphName, perMaster: per };
-    },
-
-    /**
-     * Spacing metrics of any glyphs, per master (read-only): advance width, left and right
-     * sidebearings and the outline's bounds. glyphs: names, "all", or none for the glyph in view.
-     */
-    metrics(glyphs, { master } = {}) {
-      let names = typeof glyphs === 'string' ? glyphs.split(',').map((x) => x.trim()).filter(Boolean) : glyphs ?? [];
-      if (!names.length) names = [s.glyph];
-      if (names.includes('all')) names = Object.keys(s.font.glyphs);
-      const missing = names.filter((n) => !s.font.glyphs[n]);
-      if (missing.length) throw new Error(`No glyph ${missing.join(', ')}. Glyphs: ${Object.keys(s.font.glyphs).join(', ')}`);
-      let mids = s.font.masters.map((mm) => mm.id);
-      if (master) {
-        const mm = masterById(s.font, master);
-        if (!mm) throw new Error(`No master ${master}. Masters: ${s.font.masters.map((x) => x.name).join(', ')}`);
-        mids = [mm.id];
-      }
-      const out = {};
-      for (const name of names) {
-        const g = s.font.glyphs[name];
-        out[name] = {};
-        for (const mid of mids) {
-          const layer = g.layers[mid];
-          if (!layer) continue;
-          const mm = layerMetrics(layer, s.font);
-          const b = mm.bounds;
-          out[name][masterName(mid)] = {
-            width: mm.width, left: round(mm.left), right: round(mm.right),
-            bounds: b ? { xMin: round(b.xMin), xMax: round(b.xMax), yMin: round(b.yMin), yMax: round(b.yMax), outlineWidth: round(b.xMax - b.xMin) } : null,
-          };
-        }
-      }
-      return { unit: 'fontUnit', note: 'width is the advance width (what "how wide" means in Glyphs); left and right are the sidebearings; bounds is the outline box.', glyphs: out };
-    },
-
-    /**
-     * Counters and stems of a glyph in every master, found from its geometry (L1, read-only).
-     * Sides and paths come back as stable addresses. horizontal: true also returns horizontal
-     * pairs such as crossbars. Overlapping strokes are read as drawn, not merged.
-     * Endings are inferred square stroke ends; endingTags are the designer's confirmed ones.
-     * tag: true proposes the inferred endings as the glyph's tags (tagEndings), which only the
-     * designer can accept; nothing else changes.
-     */
-    anatomy(glyphName = s.glyph, { horizontal = false, tag = false, why } = {}) {
-      const g = s.font.glyphs[glyphName];
-      if (!g) throw new Error(`No glyph ${glyphName}`);
-      if (tag) {
-        const found = inferredEndings(g);
-        const r = tools.edit([{ op: 'tagEndings', args: { glyph: g.name, endings: found.map((e) => ({ segment: e.segment })) } }], {
-          why: why ?? (found.length
-            ? `Tag ${found.length} stroke ending${found.length === 1 ? '' : 's'} of ${g.name} (${found.map((e) => e.segment).join(', ')})`
-            : `Confirm that ${g.name} has no stroke endings`),
-        });
-        return { glyph: g.name, endings: found.map((e) => e.segment), ...r };
-      }
-      const tagged = new Set((g.anatomy?.endings ?? []).map((e) => e.segment));
-      const perMaster = {};
-      for (const [mid, layer] of Object.entries(g.layers)) {
-        const mname = masterName(mid);
-        const at = (path, id) => `${g.name}/${mname}/${path}${id ? `/${id}` : ''}`;
-        const italicAngle = masterById(s.font, mid)?.metrics?.italicAngle ?? 0;
-        const a = anatomyOf(layer, { upm: s.font.unitsPerEm ?? 1000, italicAngle, horizontal });
-        perMaster[mname] = {
-          counters: a.counters.found.map((c) => ({ path: at(c.path), enclosing: at(c.enclosing), area: round(c.area) })),
-          stems: a.stems.map((st) => ({
-            direction: st.direction, width: round(st.width), overlap: round(st.overlap), pieces: st.pieces,
-            sides: [st.a, st.b].map((sd) => [at(sd.path, sd.from), at(sd.path, sd.to)]),
-          })),
-          reports: a.counters.reports.map((r) => ({ path: at(r.path), reason: r.reason })),
-          // Inferred from geometry, not the designer's ending tags (find ">> ending" reads only those).
-          endings: a.endings.map((e) => ({ segment: at(e.path, e.segment), nodes: [at(e.path, e.from), at(e.path, e.to)], length: round(e.length), direction: e.direction, confirmed: tagged.has(e.segment) })),
-          // Each segment by the white space it faces: counter (open or closed) or outside.
-          ...sidesOf(layer, (path, id) => at(path, id)),
-        };
-      }
-      const tags = g.anatomy?.endings;
-      return {
-        glyph: g.name, unit: 'fontUnit', perMaster,
-        // The designer's confirmed ending tags; null until they confirm (anatomy --tag proposes them).
-        endingTags: tags ? tags.map((e) => ({ segment: e.segment, nodes: e.nodes, part: e.part })) : null,
-      };
-    },
-
-    /**
-     * A list of L0 steps on ids. Applies directly as one undo step when it touches
-     * reviewThreshold glyphs or fewer; otherwise, or with propose: true, it returns a
-     * proposal and nothing changes until commit.
-     */
-    edit(steps, { why = '', glyph, master, allMasters, propose = false, proposeReason } = {}) {
-      if (!Array.isArray(steps)) steps = [steps];
-      // Baking needs the font's units per em, treatment defaults and master names.
-      steps = steps.map((st) => (st.op === 'bakeTreatments' && !st.args?.env ? { ...st, args: { ...st.args, env: bakeEnv() } } : st));
-      for (const st of steps) registry.get(st.op); // an unknown operation fails before anything runs
-      // An old op name still works for one release; the step's result says what it is called now.
-      const renames = [];
-      steps = steps.map((st) => { const r = registry.renamed(st); if (!r) return st; renames.push({ ...r.warning, glyph: null }); return r.step; });
-      const normalized = normalizeSteps(steps);
-      const defaultGlyph = glyph ?? s.glyph;
-      if (!s.font.glyphs[defaultGlyph] && !normalized.some((st) => registry.get(st.op).scope === 'font')) throw new Error(`No glyph ${defaultGlyph}`);
-      const m = master ? resolveTarget(s.font, master) ?? master : s.master;
-      const r = runStepsOnFont(registry, s.font, m, normalized, { allMasters, defaultGlyph });
-      const { before, after } = diffGlyphs(s.font, r.font);
-      // Compatibility is judged on the result, not between steps: a glyph drawn one master at a time is incompatible halfway.
-      const warnings = [...renames, ...r.warnings.filter((w) => w.code !== 'incompatible').map((w) => ({ ...w, glyph: w.glyph ?? null }))];
-      for (const [name, g] of Object.entries(after)) if (g) warnings.push(...checkGlyph(g).filter((w) => w.code === 'incompatible').map((w) => ({ ...w, glyph: name })));
-      const id = `$p${++proposalCounter}`;
-      const proposal = {
-        id, why: why || describeSteps(steps), steps: normalized, master: m, allMasters, defaultGlyph,
-        hasFontOps: normalized.some((st) => registry.get(st.op).scope === 'font'),
-        // A restore puts back stored coordinates as they were: rounding would change them.
-        exact: normalized.every((st) => st.op === 'restoreGlyphs'),
-        before, after, order: Object.keys(r.font.glyphs), created: r.created, renamed: r.renamed,
-        warnings: summarizeWarnings(warnings), fontRev: s.font.rev,
-      };
-      const agent = settingsOf(s.font).agent;
-      const limit = agent.reviewThreshold.glyphs;
-      const masters = normalized.map((st) => stepMasters(st, m, allMasters));
-      // A structural edit in one master of several is an exception: the person sees its compatibility first.
-      const local = s.font.masters.length > 1 && normalized.find((st) => st.scope === 'this' && registry.get(st.op).masters === 'all');
-      if (local) propose = true;
-      const glyphCount = Object.keys(after).length;
-      const listed = steps.find((st) => agent.alwaysPropose.includes(st.op));
-      if (listed) propose = true;
-      // Anatomy tags are the designer's to confirm, once per glyph: never applied directly.
-      const tags = normalized.find((st) => registry.get(st.op).namespace === 'anatomy');
-      if (tags) { propose = true; proposal.personOnly = 'anatomy'; }
-      const warningText = proposal.warnings.map((w) => `${w.code}: ${w.message}`);
-      const extra = {};
-      if (r.created.length) extra.created = r.created;
-      if (Object.keys(r.renamed).length) extra.renamed = r.renamed;
-      if (!propose && glyphCount <= limit) {
-        s.proposals.set(id, proposal);
-        s.log.push({ tool: 'edit', proposal: id, steps, why: proposal.why, direct: true });
-        const c = tools.commit(id);
-        return { applied: true, why: proposal.why, glyphs: c.accepted, ...extra, masters, stale: c.stale, steps: steps.length, undoLabel: c.undoLabel, glyphInView: s.glyph, warnings: warningText };
-      }
-      s.proposals.set(id, proposal);
-      s.log.push({ tool: 'edit', proposal: id, steps, why: proposal.why });
-      emit('proposal');
-      const reason = tags ? 'anatomy tags are confirmed by the designer, once per glyph'
-        : listed ? `${listed.op} always asks for review`
-          : local ? `${local.op} changes the structure of one master only; check compatibility before accepting`
-            : proposeReason ?? (propose ? 'asked to propose' : `touches ${glyphCount} glyphs, more than ${limit}`);
-      return {
-        proposal: id, reason, why: proposal.why, glyphs: Object.keys(after), ...extra, masters, steps: steps.length, warnings: warningText,
-        ...(tags ? { accept: `Only the designer can confirm it: the Confirm button, or accept ${id}. Ask them to check the tagged endings.` } : {}),
-      };
-    },
-
-    /**
-     * Apply an L2 treatment. target: a $set handle, a selector (run on the ink
-     * outline, so junctions of overlapping strokes count) or ids in the current
-     * glyph; default 'sharp inside corners in this glyph'. params override the
-     * font's defaults. mode 'live' (default) attaches the treatment; 'bake' also
-     * turns it into nodes. Targets that fail in any master are skipped with a reason.
-     * Goes through edit, so it applies directly with undo up to the review
-     * threshold and becomes a proposal above it.
-     */
-    async apply(treatment, target, params = {}, { masters = 'all', mode = 'live', why, propose = false } = {}) {
-      const type = vocab.resolve(treatment) ?? treatment;
-      const T = treatments[type];
-      if (!T) {
-        const c = vocab.get(type);
-        if (!c) s.words.add(treatment, { source: 'apply' });
-        throw new Error(`apply: ${c ? `${c.prefLabel} (${type})` : treatment} is not built yet. Treatments: ${Object.keys(treatments).join(', ')}. Use find and edit with L0 steps meanwhile.`);
-      }
-      if (masters !== 'all') throw new Error(`apply: ${type} adds nodes, so it runs in every master to keep them compatible. Leave masters as 'all'.`);
-      if (!['live', 'bake'].includes(mode)) throw new Error(`apply: mode is 'live' (default: attached and re-applied on every edit) or 'bake' (ordinary nodes), not ${mode}`);
-      const problems = validate(T.params, params, 'params');
-      if (problems.length) throw new Error(`apply ${type}: ${problems.join('; ')}\nExample: ${EXAMPLES[type]}`);
-
-      const ending = T.targetKind === 'ending';
-      const collected = ending ? collectEndings(target) : await collectTargets(target);
-      const { byGlyph, selector } = collected;
-      const skipped = [...(collected.skipped ?? [])];
-      const steps = [];
-      let count = 0, inkedAny = false;
-      const masterIds = s.font.masters.map((m) => m.id);
-      for (const [gname, wanted] of byGlyph) {
-        const g = s.font.glyphs[gname];
-        const existing = masterIds.flatMap((mid) => g.layers[mid]?.treatments ?? []);
-        const taken = new Set(existing.map((t) => t.id));
-        let n = 0;
-        const nextId = () => { do n++; while (taken.has(`t${n}`)); taken.add(`t${n}`); return `t${n}`; };
-        // A target that already carries this treatment keeps its id; its params are replaced.
-        const reuse = (tg) => existing.find((t) => t.type === type && targetId(t.target) === targetId(tg))?.id;
-        let fresh = [...wanted.values()].map((tg) => ({ id: reuse(tg) ?? nextId(), type, target: tg, params: { ...params } }));
-        // Dry-run in every master; drop targets that fail anywhere, then run again
-        // so neighbours are judged without them.
-        for (let round = 0; round < 3 && fresh.length; round++) {
-          const fail = new Map();
-          for (const mid of masterIds) {
-            const layer = g.layers[mid];
-            if (!layer) continue;
-            const hyp = { ...layer, treatments: [...(layer.treatments ?? []).filter((t) => !fresh.some((f) => f.type === t.type && targetId(f.target) === targetId(t.target))), ...fresh] };
-            const r = liveLayer(hyp, treatmentEnv(s.font, mid));
-            for (const sk of r.skipped) if (fresh.some((f) => f.id === sk.id) && !fail.has(sk.id)) fail.set(sk.id, `${masterName(mid)}: ${sk.reason}`);
-          }
-          if (!fail.size) break;
-          for (const f of fresh) if (fail.has(f.id)) skipped.push({ glyph: gname, target: targetId(f.target), reason: fail.get(f.id) });
-          fresh = fresh.filter((f) => !fail.has(f.id));
-        }
-        if (!fresh.length) continue;
-        count += fresh.length;
-        if (fresh.some((f) => f.target.junction)) inkedAny = true;
-        // Endings inferred for this glyph become its tags in the same edit, which the designer confirms.
-        if (collected.tags?.has(gname)) steps.push({ op: 'tagEndings', args: { glyph: gname, endings: collected.tags.get(gname).map((e) => ({ segment: e.segment })) } });
-        for (const f of fresh) steps.push({ op: 'attachTreatment', glyph: gname, args: { id: f.id, type, target: f.target, params: f.params }, allMasters: true });
-        if (mode === 'bake') steps.push({ op: 'bakeTreatments', glyph: gname, args: { ids: fresh.map((f) => f.id) }, allMasters: true });
-      }
-
-      const defaults = treatmentDefaults(s.font, type);
-      const effective = { ...defaults, ...params };
-      const summary = {
-        treatment: type,
-        mode,
-        selector,
-        ...(ending ? { serifs: count } : { traps: count }),
-        glyphs: [...new Set(steps.map((st) => st.glyph).filter(Boolean))],
-        params: effective,
-        fromFontDefaults: Object.keys(defaults).filter((k) => !(k in params)),
-        ...(ending
-          ? { tagged: [...(collected.tags?.keys() ?? [])].filter((g) => steps.some((st) => st.glyph === g)) }
-          : { nodesPerTrap: { notch: 2, round: 2, slot: 3 }[effective.shape] ?? 2 }),
-        skipped: skipped.slice(0, 20),
-        skippedCount: skipped.length,
-      };
-      if (!steps.length) {
-        s.log.push({ tool: 'apply', treatment: type, placed: 0, skipped: skipped.length });
-        return { ...summary, applied: false, note: skipped.length ? 'every target was skipped; see skipped for the reasons' : 'no targets matched' };
-      }
-      const label = why ?? (ending
-        ? `Serifs ${fmtLength(effective.thickness)} thick reaching ${fmtLength(effective.extend)}${effective.bracket ? `, bracket ${fmtLength(effective.bracket)}` : ''} on ${count} ending${count === 1 ? '' : 's'}`
-        : `${T.label ?? 'Ink traps'} at ${fmtLength(effective.depth)} deep on ${count} inside corner${count === 1 ? '' : 's'}`);
-      const bakeJunctions = mode === 'bake' && inkedAny;
-      const r = tools.edit(steps, {
-        why: label,
-        propose: propose || bakeJunctions,
-        proposeReason: bakeJunctions ? 'baking traps at junctions removes overlap, which always asks for review' : undefined,
-      });
-      s.log.push({ tool: 'apply', treatment: type, selector: typeof selector === 'string' ? selector : (typeof target === 'string' ? target : undefined), params: effective, placed: count, mode, result: r.proposal ?? 'applied' });
-      // Re-applying to a corner that already has a trap replaces its params; say so once.
-      const replaced = r.warnings.filter((w) => w.startsWith('treatmentReplaced')).length;
-      return { ...summary, ...r, replaced, warnings: r.warnings.filter((w) => !w.startsWith('treatmentReplaced')) };
-    },
-
-    /**
-     * Draw a letter from a skeleton and the font's own measurements, in every master,
-     * as one edit (one undo step). target: a character ("K") or a glyph name. With no
-     * skeleton the built-in one for that letter is used. A glyph that already has an
-     * outline is drawn over only with replace: true.
-     */
-    draw(target, { skeleton, replace = false, why, propose = false } = {}) {
-      if (!target) return { skeletons: Object.keys(SKELETONS), note: 'draw <letter> uses one of these, or pass your own skeleton' };
-      const chars = [...String(target)];
-      const name = chars.length === 1 ? glyphNameFor(chars[0].codePointAt(0)) : String(target);
-      if (typeof skeleton === 'string') {
-        try { skeleton = JSON.parse(skeleton); } catch (err) { throw new Error(`draw: the skeleton is not valid JSON: ${err.message}`); }
-      }
-      const sk = skeleton ?? SKELETONS[name];
-      if (!sk) throw new Error(`draw: there is no built-in skeleton for ${name}. Built in: ${Object.keys(SKELETONS).join(' ')}. Pass one as skeleton: { case: "upper", width: 0.7, sides: ["straight", "round"], strokes: [{ points: [["stem/2", 0], ["stem/2", "H"]], width: "stem", cap: "horizontal" }] } (expressions use W, H, stem, roundStem, thin, diag, os, xh, cap, asc).`);
-      const steps = [];
-      const g = s.font.glyphs[name];
-      if (!g) {
-        const cp = chars.length === 1 ? chars[0].codePointAt(0) : codePointForName(name);
-        steps.push({ op: 'createGlyph', args: { name, ...(cp != null ? { unicodes: [cp] } : {}) } });
-      } else {
-        const ink = Object.values(g.layers).some((l) => l.paths.length || l.components?.length);
-        if (ink && !replace) throw new Error(`draw: ${name} already has an outline. Draw over it with replace: true (CLI: draw ${target} --replace), or edit it instead.`);
-        const first = g.layers[s.master] ?? Object.values(g.layers)[0];
-        for (const p of first.paths) steps.push({ op: 'deletePath', glyph: name, args: { path: p.id }, allMasters: true });
-        for (const c of first.components ?? []) steps.push({ op: 'deleteComponent', glyph: name, args: { id: c.id } });
-      }
-      // Measure the font without the glyph being drawn, so a redrawn H does not measure its old self.
-      const { [name]: _self, ...others } = s.font.glyphs;
-      const font = { ...s.font, glyphs: others };
-      const compiled = compileSkeleton(font, sk, { glyph: name });
-      steps.push(...compiled.steps);
-      const list = (k) => s.font.masters.map((m) => compiled.report[m.name][k]).join('/');
-      const label = why ?? `Draw ${name} from ${skeleton ? 'a given' : 'its'} skeleton: stem ${list('stem')}, diagonal ${list('diagonal')}, thin ${list('thin')}`;
-      const r = tools.edit(steps, { why: label, glyph: name, propose });
-      s.log.push({ tool: 'draw', glyph: name, skeleton: skeleton ? 'given' : 'built-in' });
-      return { ...r, glyph: name, skeleton: skeleton ? 'given' : 'built-in', measurements: compiled.report, measuredOn: compiled.from, assumed: compiled.assumed };
-    },
-
-    /** Code mode runs in a fresh worker; not in this prototype yet. */
-    script() {
-      throw new Error('script: code mode is not implemented in this prototype yet.');
-    },
-
-    /** SVG of the current glyph or a proposal's after state, for the model to look at. Read-only. */
-    render(ref) {
-      const p = typeof ref === 'string' && s.proposals.get(ref);
-      const g = p ? Object.values(p.after).find(Boolean) ?? currentGlyph() : currentGlyph();
-      const m = masterById(s.font, s.master);
-      return layerToSVG(inkOf(g.layers[s.master], s.master).layer, { metrics: m.metrics });
-    },
-
-    /** Checks on the current glyph or a proposal. Read-only. */
-    check(ref) {
-      const p = typeof ref === 'string' && s.proposals.get(ref);
-      const glyphs = p ? Object.values(p.after).filter(Boolean) : [currentGlyph()];
-      return glyphs.flatMap((g) => [
-        ...checkGlyph(g).map((w) => ({ glyph: g.name, master: masterName(w.master), code: w.code, message: w.message })),
-        ...Object.entries(g.layers).flatMap(([mid, layer]) => liveOf(layer, mid).skipped.map((sk) => ({
-          glyph: g.name, master: masterName(mid), code: 'treatmentSkipped', message: `${sk.id} at ${sk.target} is not drawn: ${sk.reason}`,
-        }))),
-      ]);
-    },
-
-    /**
-     * Accept a proposal (whole or by glyph), or reject it. Changes the font.
-     * byPerson: the person's own accept (a button or the CLI's accept), which anatomy tags need.
-     */
-    commit(id, { reject = false, glyphs, exceptGlyphs, byPerson = false } = {}) {
-      if (id && s.exports.has(id)) {
-        const what = s.exports.get(id).kind === 'skill' ? 'a skill file' : 'an export';
-        if (!reject) throw new Error(`${id} is ${what}. The person accepts it with the button or the command "accept ${id}"; commit cannot write files.`);
-        s.exports.delete(id);
-        s.log.push({ tool: 'commit', proposal: id, rejected: true });
-        emit('commit');
-        return { rejected: id };
-      }
-      const p = s.proposals.get(id ?? [...s.proposals.keys()].pop());
-      if (!p) throw new Error(`No open proposal ${id ?? ''}`.trim());
-      if (p.personOnly && !reject && !byPerson) {
-        throw new Error(`${p.id} tags stroke endings, which the designer confirms. They accept it with the Confirm button or the command "accept ${p.id}"; commit cannot. Ask them to check the tags.`);
-      }
-      if (reject) { s.proposals.delete(p.id); s.log.push({ tool: 'commit', proposal: p.id, rejected: true }); emit('commit'); return { rejected: p.id }; }
-      // A glyph renamed while the proposal was open is found by its id and the edit follows it to its new name.
-      const renamedSince = {};
-      for (const [name, g] of Object.entries(p.before)) {
-        const now = g?.id ? glyphNameOf(s.font, g.id) : null;
-        if (now && now !== name) renamedSince[name] = now;
-      }
-      const follow = (name) => renamedSince[name] ?? name;
-      const wanted = (name) => (!glyphs || glyphs.includes(name) || glyphs.includes(follow(name))) && !exceptGlyphs?.includes(name) && !exceptGlyphs?.includes(follow(name));
-      let names = Object.keys(p.after).filter(wanted).map(follow);
-      const stale = [];
-      let after = p.after, order = p.order;
-      const renamed = Object.keys(renamedSince).length > 0;
-      const moved = renamed ? names : names.filter((name) => s.font.glyphs[name] !== p.before[name]);
-      if (moved.length && (p.hasFontOps || renamed)) {
-        // The font changed while the proposal was open: run the whole edit again on it,
-        // with the glyphs it names followed to their current names.
-        const steps = renamed ? p.steps.map((st) => (st.glyph ? { ...st, glyph: follow(st.glyph) } : st)) : p.steps;
-        try {
-          const r = runStepsOnFont(registry, s.font, p.master, steps, { allMasters: p.allMasters, defaultGlyph: follow(p.defaultGlyph) });
-          after = diffGlyphs(s.font, r.font).after;
-          order = Object.keys(r.font.glyphs);
-        } catch { stale.push(...names); names = []; }
-      } else if (moved.length) {
-        // The person edited a glyph while the proposal was open: rebase that glyph by stable id.
-        after = { ...p.after };
-        for (const name of moved) {
-          const steps = p.steps.filter((st) => (st.glyph ?? p.defaultGlyph) === name);
-          try { after[name] = runStepsOnGlyph(registry, s.font.glyphs[name], p.master, steps, { allMasters: p.allMasters, env: { font: s.font } }).glyph; }
-          catch { stale.push(name); }
-        }
-        names = names.filter((n) => !stale.includes(n));
-      }
-      const viewId = glyphIdOf(s.font, s.glyph);
-      const entry = { label: p.why, glyphs: {} };
-      const changes = {};
-      // A renamed glyph is rounded against the glyph it was before the rename.
-      const renamedFrom = Object.fromEntries(Object.entries(p.renamed ?? {}).map(([from, to]) => [to, from]));
-      for (const name of names) {
-        const now = s.font.glyphs[name];
-        let next = name in after ? after[name] : now;
-        if (next === now) continue;
-        if (next && !p.exact) next = finish(now ?? s.font.glyphs[renamedFrom[name]], next);
-        entry.glyphs[name] = { before: now, after: next };
-        changes[name] = next;
-      }
-      // Accepting part of a proposal must not leave a component pointing at a glyph
-      // the person left out: refuse before anything changes, and keep the proposal open.
-      const broken = newlyBrokenComponents(changes);
-      if (broken.length) throw componentRefusal(p, broken, new Set(Object.keys(after).map(follow)), changes);
-      s.proposals.delete(p.id);
-      const accepted = Object.keys(changes);
-      if (accepted.length) {
-        const orderBefore = Object.keys(s.font.glyphs);
-        applyGlyphChanges(changes, order);
-        const orderAfter = Object.keys(s.font.glyphs);
-        if (orderBefore.join('\n') !== orderAfter.join('\n')) entry.order = { before: orderBefore, after: orderAfter };
-        s.undoStack.push(entry); s.redoStack = [];
-      }
-      // Show the glyph the edit created; follow a rename of the glyph in view.
-      const made = (p.created ?? []).filter((n) => s.font.glyphs[n]).pop();
-      const viewChanged = ensureView(made ?? p.renamed?.[s.glyph], { beforeId: viewId });
-      pruneSelection();
-      s.log.push({ tool: 'commit', proposal: p.id, accepted });
-      emit('commit');
-      if (viewChanged || entry.order) emit('glyph');
-      return { accepted, stale, undoLabel: p.why };
-    },
-
-    /** Undo, redo, list. Changes the font. */
-    history(action = 'list') {
-      if (action === 'undo' || action === 'redo') {
-        const from = action === 'undo' ? s.undoStack : s.redoStack;
-        const to = action === 'undo' ? s.redoStack : s.undoStack;
-        const entry = from.pop();
-        if (!entry) return { [action]: null };
-        const changes = Object.fromEntries(Object.entries(entry.glyphs).map(([name, { before, after }]) => [name, action === 'undo' ? before : after]));
-        const had = new Set(Object.keys(s.font.glyphs));
-        const viewId = glyphIdOf(s.font, s.glyph);
-        applyGlyphChanges(changes, entry.order?.[action === 'undo' ? 'before' : 'after']);
-        to.push(entry);
-        // A glyph that reappears (undoing a rename or a delete, redoing a create) comes into view.
-        const appeared = Object.keys(changes).filter((n) => changes[n] && !had.has(n));
-        const viewChanged = ensureView(appeared.length === 1 && (!s.font.glyphs[s.glyph] || action === 'redo') ? appeared[0] : undefined, { beforeId: viewId });
-        pruneSelection();
-        emit('history');
-        if (viewChanged || entry.order) emit('glyph');
-        return { [action]: entry.label };
-      }
-      return { undo: s.undoStack.map((e) => e.label), redo: s.redoStack.map((e) => e.label) };
-    },
-
-    /**
-     * The project's files, through the files service the page or a test attached:
-     * { action: save | list | open | export | checkpoint | checkpoints | restore, ... }.
-     * An export from here is always a proposal; only the person accepts it.
-     * @param {{ action?: string, project?: string, discard?: boolean, format?: string, name?: string, why?: string, only?: string, keepOverlaps?: boolean, omitSkipped?: boolean }} [req]
-     */
-    async project({ action, project, discard, format = 'zip', name, why, only, keepOverlaps, omitSkipped } = {}) {
-      const f = api.files;
-      if (!f) throw new Error('project: no project store is attached to this session.');
-      // Dropping unsaved changes cannot be undone, so it is the person's step, like accepting an export.
-      if (discard) throw new Error(`project: the agent cannot drop unsaved changes. Save first (action save), or ask the person to run "open ${project ?? 'NAME'} --discard".`);
-      switch (action) {
-        case 'save': return f.save();
-        case 'list': return f.list();
-        case 'open': return f.open({ project });
-        case 'export': return f.export({ format, propose: true, only, keepOverlaps, omitSkipped });
-        case 'checkpoint': return f.checkpoint({ name, why });
-        case 'checkpoints': return f.checkpoints();
-        case 'restore': return f.restore({ checkpoint: name });
-        default: throw new Error(`project: action is save, list, open, export, checkpoint, checkpoints or restore, not ${action}`);
-      }
-    },
-
-    /**
-     * Skills (src/skills): with a name, the skill's text (steps, rules, the tools it allows);
-     * with a query, the skills that match it; with neither, every skill. Read-only. The chat
-     * makes a loaded skill active for the rest of the request (src/agent/chat.js).
-     */
-    skill(name, { query } = {}) {
-      const set = s.skills;
-      if (name) {
-        const k = set.get(name);
-        if (!k) {
-          const near = set.match(String(name).replace(/-/g, ' ')).slice(0, 3).map((x) => x.name);
-          throw new Error(`No skill called "${name}".${near.length ? ` Did you mean ${near.join(', ')}?` : ''} Skills: ${set.list().map((x) => x.name).join(', ') || 'none'}.`);
-        }
-        return skillText(k);
-      }
-      const list = query ? set.match(query) : set.list();
-      const out = { count: list.length, skills: list.map(({ name: n, description, tags, triggers, tools: tl, ops, effect, source, overrides }) => ({ name: n, description, tags, triggers, tools: tl, ...(ops.length ? { ops } : {}), effect, source, ...(overrides ? { overrides } : {}) })) };
-      if (!query && (set.problems.length || set.warnings.length)) out.problems = [...set.problems, ...set.warnings];
-      return out;
-    },
-
-    /**
-     * Write a project skill (.stemma/skills/<name>.md), always as a proposal the
-     * person accepts (files.accept): the agent never makes its own instructions
-     * active. draft and check are read-only.
-     *   draft [name]          the format, the tools and operations, the skills, and the record of
-     *                          this session's work; with a name, that skill's current text
-     *   check { text }        validate a draft as a save would
-     *   create|update { text, why }   delete { name, why }   hold a proposal ($pN)
-     */
-    writeSkill(action, { text, name, why } = {}) {
-      const set = s.skills;
-      const projectFile = (n) => s.projectSkills.find((f) => f.path.replace(/^.*\//, '') === `${n}.md`) ?? null;
-      if (action === 'draft') return skillDraft(name);
-      if (action === 'check') {
-        if (typeof text !== 'string' || !text.trim()) throw new Error('writeSkill check: give text, the whole skill file (frontmatter and body).');
-        const r = checkWrittenSkill(text, { words: s.words });
-        if (r.problems.length) throw new Error(`The skill has ${r.problems.length} problem${r.problems.length === 1 ? '' : 's'}:\n- ${r.problems.join('\n- ')}`);
-        const { body, ...rec } = r.record;
-        return { ok: true, ...rec, bodyChars: body.length, existing: set.get(rec.name)?.source ?? null, warnings: r.warnings };
-      }
-      if (!['create', 'update', 'delete'].includes(action)) throw new Error(`writeSkill: action is draft, check, create, update or delete, not ${action}`);
-      if (!why || !String(why).trim()) throw new Error(`writeSkill ${action}: give why, one line in the designer's words; it labels the proposal.`);
-      let rec = null, skillName = name;
-      if (action !== 'delete') {
-        if (typeof text !== 'string' || !text.trim()) throw new Error(`writeSkill ${action}: give text, the whole skill file (frontmatter and body).`);
-        const r = checkWrittenSkill(text, { words: s.words });
-        if (r.problems.length) throw new Error(`Nothing was proposed. The skill has ${r.problems.length} problem${r.problems.length === 1 ? '' : 's'}:\n- ${r.problems.join('\n- ')}`);
-        rec = r.record;
-        skillName = rec.name;
-      } else if (!skillName) throw new Error('writeSkill delete: give name, the project skill to delete.');
-      const file = projectFile(skillName);
-      const builtIn = set.get(skillName)?.source === 'built-in' || set.get(skillName)?.overrides === 'built-in';
-      if (action === 'create' && file) throw new Error(`There is already a project skill called ${skillName}. Use update to change it, or pick another name.`);
-      if (action === 'create' && builtIn) throw new Error(`${skillName} is a built-in skill. Use update to replace it with a project copy, or pick another name.`);
-      if (action === 'update' && !file && !builtIn) throw new Error(`No skill called ${skillName} to update. Use create. Skills: ${set.list().map((k) => k.name).join(', ')}.`);
-      if (action === 'delete' && !file) throw new Error(builtIn ? `${skillName} is a built-in skill; only project skills can be deleted. Update it to replace it with a project copy.` : `No project skill called ${skillName}. Project skills: ${s.projectSkills.map((f) => f.path.replace(/^.*\//, '').replace(/\.md$/, '')).join(', ') || 'none'}.`);
-      const other = [...s.exports.values()].find((p) => p.kind === 'skill' && p.name === skillName);
-      const before = file?.text ?? (action === 'update' ? builtinText(skillName) : null);
-      const newText = action === 'delete' ? null : (text.endsWith('\n') ? text : `${text}\n`);
-      const replaces = file ? 'project' : builtIn ? 'built-in' : null;
-      const id = `$p${++proposalCounter}`;
-      const p = {
-        id, kind: 'skill', action, name: skillName, path: `skills/${skillName}.md`, why: String(why).trim(),
-        text: newText, before, baseHash: textHash(file?.text ?? null), replaces,
-        record: rec ? { description: rec.description, tags: rec.tags, tools: rec.tools, ops: rec.ops, effect: rec.effect, scope: rec.scope, triggers: rec.triggers } : null,
-        lines: lineChanges(before, newText ?? ''),
-        diff: action === 'update' ? lineDiff(before, newText) : null,
-        notes: [
-          ...(other ? [`${other.id} also changes ${skillName}; accepting one makes the other stale.`] : []),
-          ...(action === 'delete' && builtIn ? [`Deleting this project copy brings back the built-in ${skillName}.`] : []),
-          ...(action === 'update' && !file ? [`This project copy will replace the built-in ${skillName} in this project.`] : []),
-        ],
-      };
-      s.exports.set(id, p);
-      s.log.push({ tool: 'writeSkill', proposal: id, action, name: skillName });
-      emit('proposal');
-      return {
-        proposal: id, action, name: skillName, why: p.why, replaces, ...(p.record ?? {}), lines: p.lines,
-        ...(p.notes.length ? { notes: p.notes } : {}),
-        accept: `Only the designer can save it: the Save skill button, or accept ${id}. It is not active until then.`,
-      };
-    },
-
-    /**
-     * Ask the person a question with choices, and wait for their answer. Nothing changes in the font.
-     *   question   one line
-     *   choices    2 to 6 short labels; with variants, one per variant (default A, B, C, D)
-     *   at         point addresses the question is about (n/Bold/n19): numbered on the canvas;
-     *              with one address per choice, label i marks choice i
-     *   fields     editable values the person can change before answering: { Depth: '0.6stem' }
-     *   variants   2 to 4 open proposal handles ($p2 ...): the question becomes a thread on the
-     *              canvas with the variants side by side; answering accepts the chosen one and
-     *              rejects the rest
-     * The answer arrives as the person's next message.
-     * @param {{ question?: string, choices?: string[] | string, at?: string[] | string, fields?: Record<string, string | number>, variants?: string[] | string }} [input]
-     */
-    ask({ question, choices, at, fields, variants } = {}) {
-      if (typeof question !== 'string' || !question.trim()) throw new Error('ask: give question, one line.');
-      const vs = variants == null ? [] : Array.isArray(variants) ? variants : [variants];
-      if (vs.length && (vs.length < 2 || vs.length > 4)) throw new Error(`ask: give 2 to 4 variants, not ${vs.length}.`);
-      for (const v of vs) if (!s.proposals.has(v)) throw new Error(`ask: ${v} is not an open proposal. Make each variant with propose (or apply/edit with propose: true) first.`);
-      let cs = choices == null ? [] : Array.isArray(choices) ? choices.map(String) : [String(choices)];
-      if (vs.length && !cs.length) cs = vs.map((v, i) => `${'ABCD'[i]} · ${s.proposals.get(v).why ?? v}`);
-      if (vs.length && cs.length !== vs.length) throw new Error(`ask: ${cs.length} choices for ${vs.length} variants; give one choice per variant, or none.`);
-      if (cs.length < 2 || cs.length > 6) throw new Error(`ask: give 2 to 6 choices, not ${cs.length}.`);
-      const points = (at == null ? [] : Array.isArray(at) ? at : [at]).map(String);
-      for (const a of points) {
-        const r = parseAddress(a);
-        const g = s.font.glyphs[r.glyph ?? s.glyph];
-        const m = r.master ? masterById(s.font, r.master)?.id : s.master;
-        const id = r.id ?? r.path;
-        if (!g || !m || !findPoint(g.layers[m], id)) throw new Error(`ask: ${a} is not a point; use an address such as ${s.glyph}/${masterName(s.master)}/n4.`);
-      }
-      const fs = fields && typeof fields === 'object' ? Object.fromEntries(Object.entries(fields).map(([k, v]) => [k, String(v)])) : {};
-      const id = `$q${++questionCounter}`;
-      const q = { id, question: question.trim(), choices: cs, at: points, fields: fs, variants: vs, status: 'open', answer: null, glyph: s.glyph, master: s.master };
-      s.questions.set(id, q);
-      s.log.push({ tool: 'ask', question: id });
-      emit('question');
-      return { question: id, choices: cs.map((c, i) => `${i + 1}. ${c}`), ...(vs.length ? { thread: `shown on the canvas with ${vs.length} variants` } : {}), next: 'End your turn: the answer arrives as the person\'s next message.' };
-    },
-
-    /**
-     * The person's answer to a question: choice by number (1-based) or label, fields changed,
-     * an optional comment. With variants, the chosen proposal is accepted and the others rejected.
-     * Returns { text }, the answer as a line for the chat.
-     * @param {string} [id]
-     * @param {{ choice?: number | string, fields?: Record<string, string | number>, comment?: string }} [input]
-     */
-    answer(id, { choice, fields = {}, comment } = {}) {
-      const q = s.questions.get(id ?? [...s.questions.keys()].pop());
-      if (!q) throw new Error(`No question ${id ?? ''}`.trim());
-      if (q.status !== 'open') throw new Error(`${q.id} is already answered: ${q.answer.text}`);
-      let i = typeof choice === 'number' || /^\d+$/.test(String(choice)) ? Number(choice) - 1 : q.choices.findIndex((c) => c.toLowerCase().startsWith(String(choice).toLowerCase()));
-      if (!(i >= 0 && i < q.choices.length)) throw new Error(`${q.id}: choose 1 to ${q.choices.length} (${q.choices.join(' | ')})`);
-      const vals = { ...q.fields };
-      for (const [k, v] of Object.entries(fields ?? {})) { if (!(k in q.fields)) throw new Error(`${q.id} has no field ${k}; fields: ${Object.keys(q.fields).join(', ') || 'none'}`); vals[k] = String(v); }
-      let applied = null;
-      if (q.variants.length) {
-        q.variants.forEach((v, j) => { if (j !== i && s.proposals.has(v)) tools.commit(v, { reject: true }); });
-        if (s.proposals.has(q.variants[i])) applied = tools.commit(q.variants[i], { byPerson: true });
-      }
-      const changed = Object.entries(vals).filter(([k, v]) => v !== q.fields[k]);
-      const text = `Answer to ${q.id} (${q.question}): ${i + 1}. ${q.choices[i]}` +
-        (Object.keys(vals).length ? `; ${Object.entries(vals).map(([k, v]) => `${k} ${v}`).join(', ')}${changed.length ? ' (changed by me)' : ''}` : '') +
-        (applied ? `; I accepted ${q.variants[i]}` : '') + (comment ? `. ${comment}` : '');
-      q.status = 'answered';
-      q.answer = { choice: i + 1, fields: vals, comment: comment ?? null, text };
-      s.log.push({ tool: 'answer', question: q.id, choice: i + 1 });
-      emit('question');
-      return { question: q.id, choice: i + 1, label: q.choices[i], fields: vals, ...(applied ? { accepted: q.variants[i] } : {}), text };
-    },
-
-    /** Operations, vocabulary terms and the glossary. Read-only. */
-    describe(name) {
-      if (!name) return { operations: registry.list().map((o) => `${o.namespace}.${o.name}: ${o.summary}`), tools: modelToolDocs().map((d) => d.name), more: 'describe(<tool>) explains a tool; describe("skeleton") the format draw takes.' };
-      if (registry.has(name)) return registry.describe(name);
-      // The agent's own tools (draw, find, metrics ...) and the skeleton format that draw takes.
-      const tool = modelToolDocs().find((d) => d.name === name || (name === 'help' && d.name === 'describe') || (name === 'status' && d.name === 'context'));
-      if (tool) return { tool: tool.name, description: tool.description, input: tool.input_schema.properties ?? {}, ...(tool.name === 'draw' ? { skeletons: Object.keys(SKELETONS), skeletonFormat: SKELETON_FORMAT } : {}) };
-      if (/^skeletons?$/i.test(name)) return { skeletonFormat: SKELETON_FORMAT, builtIn: Object.keys(SKELETONS), example: { glyph: 'n', skeleton: SKELETONS.n } };
-      const id = vocab.resolve(name);
-      if (id) {
-        const c = vocab.get(id);
-        if (c.scheme === 'operation' && registry.has(id)) return registry.describe(id);
-        const other = vocab.senses(name).filter((x) => x.id !== id).map((x) => `${x.id} (${x.scheme})`);
-        const more = other.length ? { otherSenses: other } : {};
-        if (treatments[id]) {
-          return { ...vocab.describe(id), appliesTo: treatments[id].appliesTo, params: treatments[id].params, defaults: treatmentDefaults(s.font, id), modes: ['live (default)', 'bake'], example: EXAMPLES[id], ...(id === 'serif' ? { targets: SERIF_TARGETS } : {}), ...more };
-        }
-        return { ...vocab.describe(id), ...more };
-      }
-      const senses = vocab.senses(name);
-      if (senses.length) return { ambiguous: name, senses: senses.map((x) => vocab.describe(x.id)) };
-      s.words.add(name, { source: 'describe' });
-      throw new Error(`Nothing called "${name}". Try describe() for the list.`);
-    },
+  const counters = { $c: 0, $p: 0, $q: 0 };
+  const nextId = (prefix) => `${prefix}${++counters[prefix]}`;
+  // What the tool families and the canvas side share. tools and api are set below.
+  const shared = {
+    applyGlyphChanges, applyMeta, componentRefusal, currentGlyph, designspaceContext, diffGlyphs, emit, ensureView, finish, glyphsInView, highlightSet, inferredEndings, inkOf, keepMasterInView, kerningPreview, liveOf, masterName, metaDiff, metaStale, newlyBrokenComponents, normalizeSteps, parseQueued, pruneSelection, referents, replaceGlyph, resolveIds, s, stepMasters, summarizeWarnings,
+    nextId, tools: null, api: null,
   };
+  const families = { ...readTools(shared), ...editTools(shared), ...projectTools(shared), ...questionTools(shared) };
+  const tools = Object.fromEntries(['context', 'find', 'inspect', 'measure', 'metrics', 'spacing', 'kerning', 'interpolate', 'landmarks', 'anatomy', 'edit', 'apply', 'cuts', 'tune', 'recipes', 'draw', 'script', 'render', 'check', 'commit', 'history', 'project', 'sample', 'skill', 'writeSkill', 'ask', 'answer', 'describe'].map((name) => [name, families[name]]));
+  shared.tools = tools;
 
-  let toolDocs = null;
-  /** The model's tool definitions, for describe(<tool>). */
-  function modelToolDocs() {
-    toolDocs ??= createModelTools(registry).definitions({ eagerInputStreaming: false });
-    return toolDocs;
-  }
-
-  /** Segments of a layer grouped by the side they face: { counterSide: [...], outerSide: [...] } as addresses. */
-  function sidesOf(layer, at) {
-    const out = { counterSide: [], outerSide: [] };
-    for (const seg of measureLayer(layer).segments.values()) {
-      const f = measures.faces.fn(layer, seg.id);
-      if (f) out[f === 'counter' ? 'counterSide' : 'outerSide'].push(at(seg.path, seg.id));
-    }
-    return out;
-  }
 
   /** The live outline of a layer: its treatments applied. Cached per layer. */
   function liveOf(layer, masterId = s.master) {
@@ -1087,10 +430,7 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
     return { ...live, layer: { ...live.layer, paths: [...live.layer.paths, ...componentPaths(layer, s.font)] } };
   }
 
-  function bakeEnv() {
-    const e = treatmentEnv(s.font, s.master);
-    return { unitsPerEm: e.unitsPerEm, defaults: e.defaults, masters: Object.fromEntries(s.font.masters.map((m) => [m.id, { id: m.id, name: m.name }])) };
-  }
+
 
   /** Targets for apply, grouped by glyph: Map(glyph -> Map(key -> { node } | { junction })). */
   /**
@@ -1108,98 +448,7 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
       .map((e) => ({ segment: e.segment, nodes: [e.from, e.to], part: 'terminal' }));
   }
 
-  /**
-   * Targets for an ending treatment (serif). Endings the designer has tagged are used as they
-   * are; a glyph with no tags gets the endings inferred from its outline, and tags lists the
-   * glyphs whose tags must be confirmed with the edit. target: a selector (default: the
-   * endings of the glyph in view), a $set, or ids in the glyph in view (segments, or nodes of
-   * an ending).
-   */
-  function collectEndings(target) {
-    const byGlyph = new Map();
-    const tags = new Map();
-    const skipped = [];
-    const anatomyFor = (name) => {
-      const g = s.font.glyphs[name];
-      if (g.anatomy?.endings) return g.anatomy;
-      if (!tags.has(name)) tags.set(name, inferredEndings(g));
-      return { ...(g.anatomy ?? {}), endings: tags.get(name) };
-    };
-    const add = (gname, seg) => {
-      if (!byGlyph.has(gname)) byGlyph.set(gname, new Map());
-      byGlyph.get(gname).set(seg, { ending: seg });
-    };
-    const byId = (gname, id) => {
-      const list = anatomyFor(gname).endings;
-      const e = list.find((x) => x.segment === id || x.nodes?.includes(id));
-      if (e) add(gname, e.segment);
-      else skipped.push({ glyph: gname, target: id, reason: `${id} is not a stroke ending of ${gname}${s.font.glyphs[gname].anatomy?.endings ? ' (the confirmed tags are ' + (list.map((x) => x.segment).join(', ') || 'none') + ')' : ''}` });
-    };
-    if (target === undefined) target = '@current / all >> ending';
-    if (typeof target === 'string' && target.startsWith('$')) {
-      const set = s.sets.get(target);
-      if (!set) throw new Error(`No result set ${target}. Sets: ${[...s.sets.keys()].join(', ') || 'none yet'}`);
-      for (const a of set.ids.map(parseAddress)) byId(a.glyph ?? s.glyph, a.id ?? a.path);
-      return { byGlyph, tags, skipped, selector: set.selector ?? null };
-    }
-    if (Array.isArray(target)) {
-      for (const a of target.map(parseAddress)) byId(a.glyph ?? s.glyph, a.id);
-      return { byGlyph, tags, skipped, selector: null };
-    }
-    const sel = parseQueued(target, 'apply');
-    if (!sel.preds.some((p) => p.tag && vocab.isA(p.tag, 'ending'))) {
-      throw new Error(`apply serif: serifs go on stroke endings. Use a selector that ends in ">> ending", such as 'n,i / all >> ending', or segment ids. Got: ${target}`);
-    }
-    const ctx = { glyph: s.glyph, master: s.master };
-    const names = scopeGlyphs(s.font, sel.glyphs, ctx);
-    // Run the selector on the font as it would be with inferred tags on untagged glyphs.
-    const hypo = { ...s.font, glyphs: { ...s.font.glyphs } };
-    for (const name of names) hypo.glyphs[name] = { ...s.font.glyphs[name], anatomy: anatomyFor(name) };
-    const result = findSync(hypo, sel, ctx);
-    for (const a of result.ids.map(parseAddress)) byId(a.glyph, a.id);
-    return { byGlyph, tags, skipped, selector: String(target) };
-  }
 
-  async function collectTargets(target) {
-    const byGlyph = new Map();
-    const add = (g, tg) => {
-      if (!byGlyph.has(g)) byGlyph.set(g, new Map());
-      byGlyph.get(g).set(targetId(tg), tg);
-    };
-    const toTarget = (g, mid, id) => {
-      const src = inkOutline(s.font.glyphs[g].layers[mid]).source.get(id);
-      if (src?.junction) return { junction: id };
-      return { node: src?.node ?? id };
-    };
-    if (target === undefined) target = '@current / all >> corner[concave][sharp]';
-    if (typeof target === 'string' && target.startsWith('$')) {
-      const set = s.sets.get(target);
-      if (!set) throw new Error(`No result set ${target}. Sets: ${[...s.sets.keys()].join(', ') || 'none yet'}`);
-      for (const a of set.ids.map(parseAddress)) {
-        const g = a.glyph ?? s.glyph;
-        const layer = s.font.glyphs[g]?.layers[masterById(s.font, a.master)?.id ?? s.master];
-        const id = a.id ?? a.path;
-        add(g, id.startsWith('nx') && layer && !findPoint(layer, id) ? { junction: id } : { node: id });
-      }
-      return { byGlyph, selector: set.selector ?? null };
-    }
-    if (Array.isArray(target)) {
-      for (const id of target.map((x) => parseAddress(x).id)) add(s.glyph, id.startsWith('nx') ? { junction: id } : { node: id });
-      return { byGlyph, selector: null };
-    }
-    // A selector: run it on the ink outline of every layer in scope.
-    const sel = parseQueued(target, 'apply');
-    const ctx = { glyph: s.glyph, master: s.master };
-    const inkFont = { ...s.font, glyphs: Object.fromEntries(Object.entries(s.font.glyphs).map(([name, g]) => [name, {
-      ...g, layers: Object.fromEntries(Object.entries(g.layers).map(([mid, layer]) => [mid, inkOutline(layer).layer])),
-    }])) };
-    const result = findSync(inkFont, sel, ctx);
-    for (const a of result.ids.map(parseAddress)) {
-      const mid = masterById(s.font, a.master)?.id ?? s.master;
-      add(a.glyph, toTarget(a.glyph, mid, a.id));
-    }
-    return { byGlyph, selector: String(target) };
-  }
 
   function pruneSelection() {
     const layer = currentGlyph().layers[s.master];
@@ -1208,150 +457,10 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
 
   // ---------------------------------------------------------------- canvas side
 
-  const canvas = {
-    /** Show a transient glyph during a drag; nothing reaches history. */
-    preview(glyphData) {
-      s.preview = glyphData ? { glyph: s.glyph, data: glyphData } : null;
-      emit('preview');
-    },
-    /** Run steps from the canvas as one undo step (a gesture). Same operations, same log. */
-    commitSteps(steps, label, { allMasters = s.allMasters || undefined } = {}) {
-      const g = currentGlyph();
-      const r = runStepsOnGlyph(registry, g, s.master, steps, { allMasters, env: { font: s.font } });
-      const next = finish(g, r.glyph);
-      s.preview = null;
-      replaceGlyph(s.glyph, next);
-      if (allMasters && registry.get(steps[0]?.op)?.masters !== 'all') label = `${label} (all masters)`;
-      s.undoStack.push({ label, glyphs: { [s.glyph]: { before: g, after: next } } });
-      s.redoStack = [];
-      pruneSelection();
-      s.log.push({ tool: 'gesture', label, steps });
-      emit('gesture');
-      return { warnings: summarizeWarnings(r.warnings) };
-    },
-    setSelection(ids, { byAgent = false } = {}) {
-      s.selection = new Set(ids);
-      s.agentSelection = byAgent;
-      s.selectionInChat = true;
-      emit('selection');
-    },
-    /** The composer's selection chip: false leaves the selection out of the chat until it changes. */
-    setSelectionInChat(on) { s.selectionInChat = !!on; emit('chat-context'); },
-    /** The edit view's text line (glyph names); null goes back to the glyph in view and its neighbours. */
-    setLine(names) { s.line = Array.isArray(names) && names.length ? [...names] : null; emit('glyph'); },
-    /**
-     * The scene of the focused half (src/core/scenes.js): letter, line, masters, proof, grid or table.
-     * The split half shows only proof, grid or table; the editing scenes stay in the main half.
-     */
-    setScene(id) {
-      const sc = sceneById(id);
-      if (!sc) throw new Error(`Unknown scene "${id}". Scenes: ${SCENES.map((x) => x.id).join(', ')}.`);
-      if (s.split && s.focus === 'split') {
-        if (sc.canvas) throw new Error(`The split half shows proof, grid or table; ${sc.label} edits, so it goes in the main half (click it first).`);
-        if (s.split !== sc.id) { s.split = sc.id; emit('scene'); }
-        return sc.id;
-      }
-      if (s.scene !== sc.id) { s.scene = sc.id; emit('scene'); }
-      return sc.id;
-    },
-    /** Split the canvas: id is the split half's scene (proof, grid or table); null or false closes the split. */
-    setSplit(id) {
-      if (id == null || id === false) {
-        if (s.split) { s.split = null; s.focus = 'main'; emit('scene'); }
-        return null;
-      }
-      const sc = sceneById(id);
-      if (!sc || sc.canvas) throw new Error(`The split half shows proof, grid or table, not "${id}".`);
-      s.split = sc.id; emit('scene');
-      return sc.id;
-    },
-    /** Which half the scene buttons change: 'main' or 'split'. */
-    setFocus(half) {
-      const h = half === 'split' && s.split ? 'split' : 'main';
-      if (s.focus !== h) { s.focus = h; emit('scene'); }
-      return h;
-    },
-    /** The Proof scene's text; empty or null goes back to the glyphs in view. */
-    setProofText(text) { s.proofText = typeof text === 'string' && text.length ? text : null; emit('scene'); },
-    setGlyph(name) { if (s.font.glyphs[name]) { s.glyph = name; s.selection.clear(); s.highlight = null; emit('glyph'); } },
-    setMaster(id) { if (masterById(s.font, id)) { s.master = masterById(s.font, id).id; s.selection.clear(); emit('master'); } },
-    clearHighlight() { s.highlight = null; s.lastFind = null; emit('highlight'); },
-    /** The opt-in "move in all masters" mode for gestures. */
-    setAllMasters(on) { s.allMasters = !!on; emit('mode'); },
-  };
+  const canvas = canvasSide(shared);
 
-  /** The built-in text of a skill, rebuilt from its record, for an update's diff. */
-  function builtinText(name) {
-    const k = skillsFor({ project: [] }).get(name);
-    if (!k) return null;
-    const list = (xs) => `[${xs.map((x) => (/[,\s"']/.test(x) ? JSON.stringify(x) : x)).join(', ')}]`;
-    return ['---', `name: ${k.name}`, `description: ${JSON.stringify(k.description)}`, `tags: ${list(k.tags)}`,
-      ...(k.triggers.length ? [`triggers: ${list(k.triggers)}`] : []), `tools: ${list(k.tools)}`,
-      ...(k.ops.length ? [`ops: ${list(k.ops)}`] : []), ...(k.scope ? [`scope: ${k.scope}`] : []), '---', k.body, ''].join('\n');
-  }
 
-  /** One line of the session's record for a skill draft, or null for entries that are not work. */
-  function recordLine(e) {
-    const json = (x) => JSON.stringify(x);
-    switch (e.tool) {
-      case 'find': return `find ${e.selector}    (${e.count} matches, ${e.handle})`;
-      case 'edit': return `edit ${json(e.steps)}${e.direct ? '' : ' --propose'} -- ${e.why ?? ''}`;
-      case 'gesture': return `(canvas) ${e.label}: ${json(e.steps)}`;
-      case 'apply': return e.placed ? `apply ${e.treatment}${e.selector ? ` '${e.selector}'` : ''} ${Object.entries(e.params ?? {}).map(([k, v]) => `--${k} ${typeof v === 'string' ? v : json(v)}`).join(' ')}    (${e.placed} placed, ${e.result})` : `apply ${e.treatment}    (nothing placed)`;
-      case 'draw': return `draw ${e.glyph}${e.skeleton === 'given' ? ' --skeleton ...' : ''}`;
-      case 'commit': return e.rejected ? `reject ${e.proposal}` : `accept ${e.proposal}`;
-      case 'checkpoint': return `checkpoint ${json(e.name)}`;
-      default: return null;
-    }
-  }
 
-  /** What writeSkill draft returns: plain text, so nothing is escaped, and capped well under the result limit. */
-  function skillDraft(name) {
-    const mt = createModelTools(registry);
-    const since = s.log.map((e) => e.tool).lastIndexOf('open') + 1;
-    const direct = new Set(s.log.filter((e) => e.tool === 'edit' && e.direct).map((e) => e.proposal));
-    // A direct edit commits its own proposal at once: that commit is not a step of its own.
-    const lines = s.log.slice(since).filter((e) => !(e.tool === 'commit' && direct.has(e.proposal))).map(recordLine).filter(Boolean);
-    const shown = [];
-    let chars = 0;
-    for (const l of lines.reverse()) {
-      const cut = l.length > 400 ? `${l.slice(0, 400)}...` : l;
-      if (shown.length >= 40 || chars + cut.length > 6000) break;
-      shown.unshift(cut); chars += cut.length;
-    }
-    const left = lines.length - shown.length;
-    const out = [
-      '<skill-draft>',
-      'A skill is one Markdown file: frontmatter between --- lines, then the steps.',
-      '---',
-      'name: lower-case-words      (the file name; not a command or tool name; at most 40 characters)',
-      'description: One sentence on what it does and when to use it (at most 250 characters).',
-      'tags: [conceptId, ...]      (vocabulary concept ids; describe(<word>) finds them; never invent one)',
-      'triggers: ["phrase a designer says", ...]   (optional, up to 12)',
-      `tools: [...]                (the tools its steps call; ${ALWAYS_ALLOWED.join(', ')} are always allowed)`,
-      'ops: [...]                  (optional: the operations edit may use; needs edit in tools)',
-      'scope: case=lower           (optional glyph filter, advice only)',
-      '---',
-      `Body: numbered steps, rules and an example, at most ${SKILL_LIMITS.body} characters. Address things by selector`,
-      'or measure, never by point id or index; a number the designer gave once is a default the skill states or asks for.',
-      '',
-      `Tools: ${mt.names().filter((n) => !ALWAYS_ALLOWED.includes(n) && n !== 'writeSkill').map((n) => `${n} (${mt.effect(n)})`).join(', ')}.`,
-      `Operations for ops: ${registry.names().join(', ')}.`,
-      `Skills now: ${s.skills.list().map((k) => `${k.name} (${k.source})`).join(', ') || 'none'}.`,
-      '',
-      `What was done since the project opened (${lines.length ? `${shown.length} of ${lines.length} entries, oldest first${left ? `; ${left} earlier ones left out` : ''}` : 'nothing yet'}):`,
-      ...shown,
-      ...(s.undoStack.length || s.redoStack.length ? ['', `Undo steps: ${s.undoStack.map((e) => e.label).join('; ') || 'none'}.`, ...(s.redoStack.length ? [`Undone since (left out of the skill unless asked): ${s.redoStack.map((e) => e.label).join('; ')}.`] : [])] : []),
-    ];
-    if (name) {
-      const k = s.skills.get(name);
-      const file = s.projectSkills.find((f) => f.path.replace(/^.*\//, '') === `${name}.md`);
-      if (!k && !file) out.push('', `No skill called ${name} yet.`);
-      else out.push('', `Current text of ${name} (${file ? 'project' : 'built-in'}):`, file ? file.text.trimEnd() : builtinText(name).trimEnd());
-    }
-    out.push('', 'Next: writeSkill check with the text, fix each problem, then writeSkill create (or update) with a why. It comes back as a proposal only the designer can save.', '</skill-draft>');
-    return out.join('\n');
-  }
 
   const api = {
     state: s,
@@ -1412,7 +521,11 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
       const note = `[This message is about ${q.id}, "${q.question}" (${state}). Choices: ${q.choices.map((c, i) => `${i + 1}. ${c}`).join('; ')}${q.variants.length ? `. Variants: ${q.variants.join(', ')}` : ''}${q.at.length ? `. Points: ${q.at.join(' ')}` : ''}.]`;
       return { label: `${q.id} · ${q.question}`, note };
     },
-    /** Replace the font with one opened from a file. Clears undo, proposals, sets and selection; the unknown-word queue becomes the project's. */
+    /**
+     * Replace the font with one opened from a file. Clears undo, proposals, sets and selection; the unknown-word queue becomes the project's.
+     * @param {any} font
+     * @param {{ glyph?: string, unknownWords?: any, skills?: { path: string, text: string }[] }} [opts]
+     */
     loadFont(font, { glyph, unknownWords = null, skills = [] } = {}) {
       s.font = font;
       ensureGlyphIds(s.font);
@@ -1433,7 +546,7 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
     get skills() { return s.skills; },
     /** Hold an export for the person to accept; returns its $p id (shared with edit proposals). */
     holdExport(data) {
-      const id = `$p${++proposalCounter}`;
+      const id = nextId('$p');
       s.exports.set(id, { id, kind: 'export', ...data });
       s.log.push({ tool: 'export', proposal: id, format: data.format });
       emit('proposal');
@@ -1454,31 +567,13 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
     files: null,
     /** Record where the font is saved (project id and folder) without touching history. */
     setProject(project) { s.font = { ...s.font, project }; },
+    /** Replace one key of the font settings (settings/font.json) as a new revision; not an undo step (issue #60). */
+    setFontSetting(key, value) {
+      const font = { ...(s.font.settings?.font ?? {}) };
+      if (value === undefined) delete font[key]; else font[key] = value;
+      s.font = { ...s.font, settings: { ...(s.font.settings ?? {}), font }, rev: (s.font.rev ?? 0) + 1 };
+    },
   };
+  shared.api = api;
   return api;
-}
-
-const EXAMPLES = {
-  inkTrap: "apply('inkTrap', '$c1', { depth: '0.5stem', shape: 'notch' })",
-  serif: "apply('serif', 'n / all >> ending', { extend: '0.75stem', thickness: '0.3stem', bracket: '0.4stem' })",
-};
-const SERIF_TARGETS = 'Stroke endings: the designer\'s confirmed ending tags (endingTags in anatomy). A glyph with none gets the endings inferred from its outline, and the edit becomes a proposal that tags them too; only the designer can accept it (Confirm, or accept $pN). sides: left or right puts a serif on one side only, as on the top of an n\'s stem.';
-
-function fmtLength(v) {
-  if (typeof v === 'number') return `${v} units`;
-  if (typeof v === 'string') return v.replace(/^(\d*\.?\d+)\s*stems?$/, '$1 stem').replace(/^(\d*\.?\d+)\s*%\s*em$/, '$1% of the em');
-  if (v && typeof v === 'object') return Object.entries(v).map(([k, x]) => `${fmtLength(x)} in ${k}`).join(', ');
-  return String(v);
-}
-
-function describeSteps(steps) {
-  return steps.map((st) => st.op).join(', ');
-}
-
-function round(rec) {
-  if (rec == null) return rec;
-  if (typeof rec === 'number') return Math.round(rec * 100) / 100;
-  if (Array.isArray(rec)) return rec.map(round);
-  if (typeof rec === 'object') return Object.fromEntries(Object.entries(rec).map(([k, v]) => [k, round(v)]));
-  return rec;
 }

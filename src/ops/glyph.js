@@ -7,6 +7,15 @@
 import { makeLayer, componentUsers } from '../core/model.js';
 import { glyphNameFor, codePointForName, parseCodePoint, guessCategory, glyphNameProblem } from '../core/unicode.js';
 import { mustGlyph } from './util.js';
+import { renameInKerning, deleteFromKerning } from '../core/kerning.js';
+
+/** Apply a change to every master's kerning groups and pairs, replacing only the masters it changes. */
+function updateKerning(font, fn) {
+  font.masters = font.masters.map((m) => {
+    const { groups, kerning } = fn(m);
+    return groups === m.groups && kerning === m.kerning ? m : { ...m, groups, kerning };
+  });
+}
 
 const unicodeList = {
   type: 'array',
@@ -104,6 +113,8 @@ export function register(registry) {
       const users = componentUsers(font, name).filter((u) => u !== name);
       if (users.length) ctx.fail(`${users.join(', ')} use${users.length === 1 ? 's' : ''} ${name} as a component; decompose ${users.length === 1 ? 'it' : 'them'} first (decomposeComponents), then delete ${name}`);
       delete font.glyphs[name];
+      // It leaves its kerning groups, and its exact kerning pairs go with it.
+      updateKerning(font, (m) => deleteFromKerning(m, name));
       return { deleted: [name] };
     },
   });
@@ -134,6 +145,8 @@ export function register(registry) {
         font.glyphs[user] = { ...ug, layers: ul };
         updated.push(user);
       }
+      // Kerning groups and pairs follow the new name.
+      updateKerning(font, (m) => renameInKerning(m, name, to));
       return { renamed: { [name]: to }, componentsUpdated: updated };
     },
   });

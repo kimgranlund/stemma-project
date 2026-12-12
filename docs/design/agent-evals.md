@@ -58,6 +58,7 @@ The earlier round found a tool gap that main has since closed: the agent couldn'
 | selection | 4 | "This point", "the selected points", every smooth point |
 | glyph | 6 | Create H, é and I (with a drawn stem), rename, delete, add a code point |
 | metrics | 5 | Width and sidebearings, one master or both |
+| variation | 3 | A glyph at an axis location, read-only; a location outside the axis is refused; landmarks of a compatible glyph |
 | treatment | 5 | Ink traps (default, depth, baked) and overlap removal with accept |
 | segment | 4 | Straighten, curve, add points by halves |
 | handle | 3 | Rounder, tension 0.6, longer at the same angle |

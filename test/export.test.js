@@ -12,7 +12,8 @@ import { createHash } from 'node:crypto';
 
 import { readSources } from '../src/store/ufo.js';
 import { compileFonts, compileTarget } from '../src/export/compile.js';
-import { exportTargets, resolveExportTarget, flattenKerning } from '../src/export/sources.js';
+import { exportTargets, resolveExportTarget } from '../src/export/sources.js';
+import { flattenKerning } from '../src/core/kerning.js';
 import { designModel } from '../src/core/variation.js';
 import { cubicToQuadratic } from '../src/export/cu2qu.js';
 import { readSfnt, checksum } from '../src/export/sfnt.js';

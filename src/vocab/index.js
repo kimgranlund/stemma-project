@@ -140,6 +140,8 @@ export function buildVocabulary(schemeList) {
      * for review; a word with two equally good senses is never guessed: it returns
      * null and is recorded in `ambiguous`, and `senses()` lists the candidates.
      * opts.expect picks the sense: resolve('serif', { expect: 'anatomy' }).
+     * @param {string} term
+     * @param {{ log?: boolean, expect?: string }} [opts]
      */
     resolve(term, { log = true, expect } = {}) {
       const ranked = rankSenses(term, expect);

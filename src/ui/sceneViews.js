@@ -11,6 +11,7 @@ import { textToGlyphs, textForNames, cmapOf } from '../core/text.js';
 import { layerToSVG, layerToD } from '../core/svgpath.js';
 import { masterById } from '../core/model.js';
 import { escapeHtml } from '../core/html.js';
+import { flush } from './viewState.js';
 
 
 /**
@@ -181,6 +182,7 @@ export function mountScenes({ session, root = document, storage = globalThis.loc
     input.addEventListener('input', () => {
       const pos = input.selectionStart;
       session.canvas.setProofText(input.value);
+      flush(); // run the redraw now (Solid holds effects to a microtask), so the focus lands on the new input
       // The proof redraws from scratch: keep typing where it was.
       const again = view.querySelector('[data-proof-text]');
       again.focus(); again.setSelectionRange(pos, pos);

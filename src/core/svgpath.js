@@ -33,7 +33,11 @@ export function layerToD(layer) {
   return layer.paths.map(pathToD).join('');
 }
 
-/** A standalone SVG of one layer, y flipped, for export or for the agent to look at. */
+/**
+ * A standalone SVG of one layer, y flipped, for export or for the agent to look at.
+ * @param {any} layer
+ * @param {{ metrics?: { ascender: number, descender: number, width?: number, [k: string]: any }, pad?: number, fill?: string }} [opts]
+ */
 export function layerToSVG(layer, { metrics, pad = 50, fill = '#111' } = {}) {
   const top = (metrics?.ascender ?? 800) + pad, bottom = (metrics?.descender ?? -200) - pad;
   const w = layer.width + 2 * pad, h = top - bottom;

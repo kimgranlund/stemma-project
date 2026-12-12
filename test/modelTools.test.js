@@ -12,7 +12,7 @@ const fresh = () => createSession({ font: createSampleFont(), glyph: 'n' });
 
 test('the tool list comes from the session tools and the registry', () => {
   const defs = tools.definitions();
-  assert.deepEqual(defs.map((d) => d.name), ['context', 'metrics', 'find', 'inspect', 'measure', 'anatomy', 'edit', 'draw', 'apply', 'check', 'commit', 'history', 'describe', 'project', 'skill', 'writeSkill', 'ask']);
+  assert.deepEqual(defs.map((d) => d.name), ['context', 'metrics', 'find', 'inspect', 'measure', 'anatomy', 'edit', 'draw', 'apply', 'check', 'commit', 'history', 'describe', 'project', 'skill', 'writeSkill', 'ask', 'cuts', 'tune', 'interpolate', 'recipes', 'sample', 'kerning', 'spacing', 'landmarks']);
   const s = fresh();
   for (const d of defs) {
     assert.ok(typeof s.tools[d.name] === 'function', `${d.name} is a session tool`);
@@ -81,6 +81,7 @@ test('every model call has a CLI line that replays to the same font', async () =
     ['draw', { glyph: 'o', replace: true }],
     ['draw', { glyph: 'J', skeleton: { case: 'upper', width: 'stem', sides: ['straight', 'straight'], strokes: [{ points: [['stem/2', 0], ['stem/2', 'H']], width: 'stem', cap: 'horizontal' }] }, propose: true }],
     ['draw', {}],
+    ['recipes', { recipes: ['n+acutecomb=nacute'], build: true, why: 'Build nacute' }],
   ];
   const a = fresh(), b = fresh();
   for (const [name, input] of calls) {

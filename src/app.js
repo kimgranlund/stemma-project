@@ -5,7 +5,6 @@
 import { createSampleFont } from './data/sampleFont.js';
 import { createSession } from './agent/session.js';
 import { runCommand } from './agent/cli.js';
-import { skillProposalHtml, skillButtonLabel } from './ui/skillProposal.js';
 import { mountChat } from './agent/chatPanel.js';
 import { createWorkerPool } from './workers/pool.js';
 import { createView } from './canvas/view.js';
@@ -15,6 +14,7 @@ import { bboxOf } from './core/geometry.js';
 import { findPoint, masterById } from './core/model.js';
 import { isSmart, layerLocation } from './core/smart.js';
 import { measureLayer } from './measure/index.js';
+import { treatmentTargets } from './treatments/targets.js';
 import { mountFileControls } from './ui/fileMenu.js';
 import { replayTransport } from './agent/chat.js';
 import { previewConfig, loadPreview } from './preview.js';
@@ -27,6 +27,8 @@ import { installGlobalCapture } from './diag/hooks.js';
 import { mountProblems } from './ui/problems.js';
 import { mountScenes } from './ui/sceneViews.js';
 import { mountCmdk } from './ui/cmdk.js';
+import { createViewState } from './ui/viewState.js';
+import { mountProposals } from './ui/proposalsPanel.js';
 import { SCENES, sceneById, lineEntries, masterEntries, entryAt, sceneBox } from './core/scenes.js';
 import { escapeHtml } from './core/html.js';
 
@@ -45,6 +47,8 @@ try {
 } catch (err) { console.warn('Workers unavailable, font-wide jobs run on the main thread', err); }
 
 const session = createSession({ font: createSampleFont(), pool, glyph: 'n' });
+// The view state as Solid signals, set from the session one way (src/ui/viewState.js).
+const ui = createViewState(session);
 const view = createView();
 const stage = createStage($('stage'));
 const frames = []; // { ms, writes } of recent frames, for the benchmark
@@ -196,6 +200,7 @@ function drawFrame() {
     contextKey: `${s.scene}|${s.glyph}|${s.master}|${lineIndex}|${session.font.rev}|${session.glyphsInView().join(',')}|${s.scene === 'masters' ? [...s.selection].join(',') : ''}`,
     drag: tool.ui.triangle ? { triangle: tool.ui.triangle } : null,
     marquee: tool.ui.marquee,
+    cuts: s.cutMode ? { targets: treatmentTargets(layer), pick: s.cutPick } : null,
   });
   placePin();
   frames.push({ ms: frameMs, writes: stage.writes ?? 0 });
@@ -379,38 +384,6 @@ async function acceptExport(id) {
   updateStatus();
 }
 
-function renderProposals() {
-  const props = [...session.state.proposals.values()];
-  const exportsHtml = [...session.state.exports.values()].map((p) => p.kind === 'skill' ? `
-    <div class="proposal" data-proposal="${p.id}">
-      <div class="why">${escapeHtml(p.why)}</div>
-      ${skillProposalHtml(p)}
-      <div class="actions"><button class="primary" data-accept-export="${p.id}">${skillButtonLabel(p)}</button><button data-reject="${p.id}">Reject</button></div>
-    </div>` : `
-    <div class="proposal" data-proposal="${p.id}">
-      <div class="why">${escapeHtml(p.why)}</div>
-      <div class="muted small">${p.id} · ${escapeHtml(p.summary.contents)} · ${p.summary.glyphs} glyphs, ${p.summary.masters.length} master(s)</div>
-      ${p.summary.notes.map((n) => `<div class="warn small">${escapeHtml(n)}</div>`).join('')}
-      <div class="actions"><button class="primary" data-accept-export="${p.id}">Accept and download</button><button data-reject="${p.id}">Reject</button></div>
-    </div>`).join('');
-  if (!props.length && !exportsHtml) {
-    $('proposals').innerHTML = '<p class="muted">None open. Edits apply directly with undo; edits over 20 glyphs, operations that always ask (overlap removal, export), or edits with --propose wait here for Accept.</p>';
-    layout?.badge('decisions', null);
-    return;
-  }
-  $('proposals').innerHTML = exportsHtml + props.map((p) => `
-    <div class="proposal" data-proposal="${p.id}">
-      <div class="why">${escapeHtml(p.why)}</div>
-      <div class="muted small">${p.id} · ${escapeHtml(Object.keys(p.after).join(', '))} · ${p.steps.length} step(s)</div>
-      ${p.warnings.map((w) => `<div class="warn small">${escapeHtml(w.code)}: ${escapeHtml(w.message)}</div>`).join('')}
-      <div class="actions"><button class="primary" data-accept="${p.id}">${p.personOnly ? 'Confirm' : 'Accept'}</button><button data-reject="${p.id}">Reject</button></div>
-    </div>`).join('');
-  layout?.badge('decisions', props.length + session.state.exports.size);
-  for (const b of $('proposals').querySelectorAll('[data-accept]')) b.onclick = () => acceptDecision(b.dataset.accept);
-  for (const b of $('proposals').querySelectorAll('[data-accept-export]')) b.onclick = () => acceptExport(b.dataset.acceptExport);
-  for (const b of $('proposals').querySelectorAll('[data-reject]')) b.onclick = () => rejectDecision(b.dataset.reject);
-}
-
 function renderLog() {
   const lines = session.state.log.slice(-12).map((e) => {
     if (e.tool === 'gesture') return `gesture "${e.label}": ${JSON.stringify(e.steps)}`;
@@ -495,22 +468,22 @@ const resized = new ResizeObserver(() => { requestRender(); scenes?.render(); })
 resized.observe($('canvas-wrap'));
 resized.observe($('split-half'));
 
-session.subscribe((why) => {
-  if (why === 'glyph' || why === 'master') fillPickers();
-  if (why === 'master' || why === 'glyph') for (const b of document.querySelectorAll('#master-axis [data-master]')) b.setAttribute('aria-pressed', String(b.dataset.master === session.state.master));
-  if (why !== 'preview') { renderGlyphList(); renderLayers(); }
-  if (why === 'glyph') {
-    // A glyph the agent created, renamed or deleted, or one picked in a pane, fits; a click in the line keeps the view.
-    if (keepView) keepView = false; else requestAnimationFrame(fit);
-  }
-  if (why === 'glyph' || why === 'scene') questions?.drawPin();
-  if (why === 'scene') { scenes?.update(); return; }
-  if (why !== 'preview') scenes?.render();
-  if (why === 'mode') $('all-masters').checked = session.state.allMasters;
-  if (why !== 'preview') { renderInfo(); renderProposals(); renderLog(); }
-  if (why === 'preview' && session.state.selection.size === 1) renderInfo();
-  requestRender();
+// Each panel redraws when the roots it reads change, and only then (.claude/rules/state.md).
+// Effects run after Solid flushes, once per batch of session changes.
+ui.effect(() => [ui.font(), ui.glyph(), ui.master()], () => { fillPickers(); renderLayers(); });
+ui.effect(() => ui.glyph(), () => {
+  // A glyph the agent created, renamed or deleted, or one picked in a pane, fits; a click in the line keeps the view.
+  if (keepView) keepView = false; else requestAnimationFrame(fit);
 });
+ui.effect(() => [ui.glyph(), ui.scene(), ui.split(), ui.focus()], () => questions?.drawPin());
+ui.effect(() => [ui.scene(), ui.split(), ui.focus(), ui.proofText()], () => scenes?.update());
+ui.effect(() => [ui.font(), ui.glyph(), ui.master(), ui.line(), ui.selection(), ui.highlight()], () => scenes?.render());
+ui.effect(() => ui.allMasters(), (on) => { $('all-masters').checked = on; });
+// The Info pane follows a drag only when one point is selected (its coordinates move).
+ui.effect(() => [ui.font(), ui.glyph(), ui.master(), ui.selection(), ui.allMasters(), ui.selection().length === 1 ? ui.preview() : null], () => renderInfo());
+ui.effect(() => [ui.log(), ui.font()], () => renderLog());
+// The canvas redraws on any change; the keyed pool writes only what moved.
+ui.effect(() => Object.keys(ui).filter((k) => !['sync', 'dispose', 'effect'].includes(k)).map((k) => ui[k]()), () => requestRender());
 
 $('fit').onclick = fit;
 $('all-masters').onchange = (e) => session.canvas.setAllMasters(e.target.checked);
@@ -529,6 +502,12 @@ const decisions = mountDecisionCards({
   },
 });
 
+mountProposals({
+  ui, session, root: $('proposals'),
+  accept: acceptDecision, acceptExport, reject: rejectDecision,
+  badge: (n) => layout?.badge('decisions', n),
+});
+
 const files = mountFileControls({
   session, el: $('file-controls'), storageScope: preview?.scope ?? null,
   // Resolved on click: the Problems UI is mounted after the menu.
@@ -537,13 +516,10 @@ const files = mountFileControls({
     { label: 'Export diagnostics…', act: 'export-diagnostics', run: () => problems?.exportAll() },
   ],
   onStatus(msg) { statusMsg = msg; updateStatus(); },
-  onOpened() { decisions.seed(); fillPickers(); renderInfo(); renderProposals(); renderLog(); requestAnimationFrame(fit); },
+  onOpened() { decisions.seed(); requestAnimationFrame(fit); },
 });
 
-fillPickers();
-setupCli();
-renderInfo();
-renderLog();
+setupCli(); // the panels draw from their effects above
 requestAnimationFrame(fit);
 
 // Expose the agent surface for the console and for tests: stemma.tools.find(...), stemma.run('find ...').
@@ -590,7 +566,7 @@ function sendToChat(text) {
   /** @type {HTMLTextAreaElement} */ (form.querySelector('textarea')).value = text;
   form.requestSubmit();
 }
-window.stemma = { cmdk, questions, session, tools: session.tools, run: (line) => runCommand(session, line), chat, view, pool, frames, files, layout, decisions, diagnostics, problems };
+window.stemma = { ui, requestRender, cmdk, questions, session, tools: session.tools, run: (line) => runCommand(session, line), chat, view, pool, frames, files, layout, decisions, diagnostics, problems };
 
 /** What a problem report needs from the page: the chat as seen, the script, the session log, where and what this is. */
 function reportInputs(chatMode) {

@@ -7,15 +7,20 @@
 // Every table but CFF is written by src/export/tables.js. The CFF table is
 // built by opentype.js (src/vendor/opentype), loaded on first use.
 
-import { exportTargets, resolveExportTarget, exportAxes, skipExportGlyphs, selectTargets, fileNameClashes, skippedTreatments } from './sources.js';
+import { exportTargets, resolveExportTarget, skipExportGlyphs, selectTargets, fileNameClashes, skippedTreatments, featuresText } from './sources.js';
+import { designAxes } from '../formats/designspace.js';
 import { glyphOutline } from './outlines.js';
-import { makeHead, makeHhea, makeHmtx, makeMaxp, makeOS2, makeCmap, makeName, makePost, makeGlyfLoca, makeGPOS, otRound } from './tables.js';
+import { makeHead, makeHhea, makeHmtx, makeMaxp, makeOS2, makeCmap, makeName, makePost, makeGlyfLoca, makeGPOS, makeGSUB, makeGDEF, otRound } from './tables.js';
+import { caltRule, caltFeatureText, feaDefinesCalt } from '../core/alternates.js';
+import { markAttachment } from './marks.js';
+import { derivedTargets, shearLayers, italicAngleOf } from './derive.js';
 import { writeSfnt, readSfnt } from './sfnt.js';
 import { num } from '../formats/plist.js';
 import { defaultMasterOf } from '../core/model.js';
 
 let opentype = null;
-async function loadOpentype() {
+/** The vendored opentype.js, loaded on first use. */
+export async function loadOpentype() {
   opentype ??= await import('../vendor/opentype/opentype.min.mjs');
   return opentype;
 }
@@ -94,16 +99,17 @@ export function resolveInfo(font, target, resolved) {
   const subX = otRound(v('openTypeOS2SubscriptXSize', upm * 0.65));
   const subYS = otRound(v('openTypeOS2SubscriptYSize', upm * 0.6));
   // Weight: the UFO's openTypeOS2WeightClass for a master, else by the rule weightRule() picked.
-  const rule = resolved.weightRule ?? weightRule(exportAxes(font));
+  const rule = resolved.weightRule ?? weightRule(designAxes(font));
   const wght = target.userLocation?.wght;
-  const weightClass = target.kind === 'master' && info.openTypeOS2WeightClass != null ? v('openTypeOS2WeightClass')
+  const fromMaster = target.kind === 'master' || target.source?.kind === 'master';
+  const weightClass = fromMaster && info.openTypeOS2WeightClass != null ? v('openTypeOS2WeightClass')
     : rule.kind !== 'names' && wght != null ? Math.max(1, Math.min(1000, otRound(wght)))
     : rule.kind === 'names' ? weightClassFromName(styleName)
     : v('openTypeOS2WeightClass', 400);
   // Width: the UFO's openTypeOS2WidthClass, else the user-space wdth mapped to the OS/2 classes
   // (ufo2ft instantiator width_class_from_wdth_value: piecewise linear over the class percentages, rounded).
   const wdth = target.userLocation?.wdth;
-  const widthClass = target.kind === 'master' && info.openTypeOS2WidthClass != null ? v('openTypeOS2WidthClass')
+  const widthClass = fromMaster && info.openTypeOS2WidthClass != null ? v('openTypeOS2WidthClass')
     : wdth != null ? widthClassOf(wdth) : v('openTypeOS2WidthClass', 5);
   const bit = (list) => (list ?? []).reduce((s, b) => s | (1 << b), 0);
   let fsSelection = bit(info.openTypeOS2Selection);
@@ -255,10 +261,34 @@ function kerningPairs(kerning, gidOf) {
   return { pairs, n };
 }
 
+/**
+ * The contextual alternates rule by glyph id in this font, or null with no rule. Throws when the
+ * rule cannot build what the editor shows: a problem in the rule, a glyph of it left out of this
+ * font, or calt code of the font's own in features.fea (only one of the two can define calt).
+ */
+export function caltForExport(font, gidOf, fea) {
+  const rule = caltRule(font);
+  if (!rule) return null;
+  const fail = (why) => { throw new Error(`contextual alternates (calt): ${why}. The rule is:\n${caltFeatureText(rule)}`); };
+  if (rule.problems.length) fail(rule.problems.join('; '));
+  if (feaDefinesCalt(fea)) fail('features.fea defines calt too; delete one of the two (deleteAlternates, or the calt block in features.fea) so the font has one definition');
+  const out = rule.pairs.filter((p) => !gidOf.has(p.default) || !gidOf.has(p.alternate)).flatMap((p) => [p.default, p.alternate].filter((n) => !gidOf.has(n)));
+  if (out.length) fail(`${[...new Set(out)].join(', ')} ${out.length === 1 ? 'is' : 'are'} not in this font (left out of export, or not drawn in the masters it needs)`);
+  return { mode: rule.mode, pairs: rule.pairs.map((p) => ({ from: gidOf.get(p.default), to: gidOf.get(p.alternate) })), count: rule.pairs.length };
+}
+
 /** One font file for one target. */
-export async function compileTarget(font, target, { format, tree = null, srcDir = '', keepOverlaps = false, omitSkipped = false, now = Date.now(), axes = exportAxes(font) } = {}) {
+export async function compileTarget(font, target, { format, tree = null, srcDir = '', keepOverlaps = false, omitSkipped = false, now = Date.now(), axes = designAxes(font) } = {}) {
   const flavor = format === 'otf' ? 'cff' : 'ttf';
-  const resolved = resolveExportTarget(font, target, { tree, srcDir, axes });
+  let resolved = resolveExportTarget(font, target.kind === 'derived' ? target.source : target, { tree, srcDir, axes });
+  // A derived italic (src/export/derive.js): its own copy of the source's layers, decomposed,
+  // overlaps handled once and sheared; the masters are never touched. Overlap removal is not
+  // run again when the glyphs are emitted.
+  let overlapsDone = false;
+  if (target.kind === 'derived' && !resolved.problems.length) {
+    resolved = { ...resolved, layers: shearLayers(resolved.layers, target.recipe), info: { ...resolved.info, italicAngle: italicAngleOf(target.recipe) } };
+    overlapsDone = target.recipe.overlap === 'remove';
+  }
   if (resolved.problems.length) {
     const list = resolved.problems.slice(0, 5).map((p) => `${p.glyph} (${p.problem})`).join(', ');
     throw new Error(`${target.styleName}: ${resolved.problems.length} glyph${resolved.problems.length === 1 ? ' is' : 's are'} not compatible between the masters it interpolates: ${list}${resolved.problems.length > 5 ? ' ...' : ''}`);
@@ -266,14 +296,22 @@ export async function compileTarget(font, target, { format, tree = null, srcDir 
   const notes = new Set([...skippedTreatments(target.styleName, resolved.skipped, { omitSkipped }), ...(resolved.hints ?? [])]);
   const rule = weightRule(axes);
   const info = resolveInfo(font, target, { ...resolved, weightRule: rule });
-  if (rule.note && !(target.kind === 'master' && resolved.info.openTypeOS2WeightClass != null)) notes.add(rule.note);
+  if (rule.note && !((target.kind === 'master' || target.source?.kind === 'master') && resolved.info.openTypeOS2WeightClass != null)) notes.add(rule.note);
   const maxErr = (font.unitsPerEm ?? 1000) / 1000;
-  const { glyphs, gidOf } = buildGlyphs(font, resolved, flavor, { keepOverlaps, maxErr }, notes);
+  const keep = target.kind === 'derived' ? target.recipe.overlap === 'keep' : keepOverlaps;
+  const { glyphs, gidOf } = buildGlyphs(font, resolved, flavor, { keepOverlaps: keep || overlapsDone, maxErr }, notes);
   const { pairs, n: kernPairs } = kerningPairs(resolved.kerning, gidOf);
-  const gpos = makeGPOS(pairs);
+  const attach = markAttachment(glyphs.map((g) => g.name), resolved.layers, gidOf);
+  attach.notes.forEach((n) => notes.add(n));
+  const fea = featuresText(font, tree, srcDir);
+  if (attach.count && fea && /\bfeature\s+(mark|mkmk)\s*\{/.test(fea)) notes.add('The mark and mkmk features are built from the anchors; the ones in features.fea are not compiled.');
+  const gpos = makeGPOS(pairs, attach.count ? attach.marks : null);
+  const gdef = attach.count ? makeGDEF(attach.classes) : null;
+  const calt = caltForExport(font, gidOf, fea);
+  const gsub = makeGSUB(calt);
   const headInfo = { ...info, created: info.created ?? now, modified: now };
   const tables = {
-    'OS/2': makeOS2(info, glyphs, { maxContext: gpos ? 2 : 0 }),
+    'OS/2': makeOS2(info, glyphs, { maxContext: gpos || gsub ? 2 : 0 }),
     cmap: makeCmap(glyphs),
     hhea: makeHhea(info, glyphs),
     hmtx: makeHmtx(glyphs),
@@ -281,17 +319,19 @@ export async function compileTarget(font, target, { format, tree = null, srcDir 
     name: makeName(info.names),
     post: makePost(info, glyphs, flavor === 'ttf'),
     ...(gpos ? { GPOS: gpos } : {}),
+    ...(gsub ? { GSUB: gsub } : {}),
+    ...(gdef ? { GDEF: gdef } : {}),
   };
   const bbox = fontBBox(glyphs);
   if (flavor === 'cff') {
     tables['CFF '] = await cffTable(glyphs, info);
     tables.head = makeHead(headInfo, bbox, false);
   } else {
-    const { glyf, loca, long } = makeGlyfLoca(glyphs, { overlaps: keepOverlaps });
+    const { glyf, loca, long } = makeGlyfLoca(glyphs, { overlaps: keep });
     Object.assign(tables, { glyf, loca, head: makeHead(headInfo, bbox, long) });
   }
   const bytes = writeSfnt(tables, flavor === 'cff' ? 'OTTO' : 'ttf');
-  return { fileName: `${info.psName}.${format}`, bytes, target: { kind: target.kind, id: target.id, styleName: target.styleName }, glyphs: glyphs.length, kernPairs, notes: [...notes] };
+  return { fileName: `${info.psName}.${format}`, bytes, target: { kind: target.kind, id: target.id, styleName: target.styleName, ...(target.kind === 'derived' ? { from: target.source.id, angle: target.recipe.angle } : {}) }, glyphs: glyphs.length, kernPairs, caltPairs: calt?.count ?? 0, notes: [...notes] };
 }
 
 /**
@@ -300,7 +340,10 @@ export async function compileTarget(font, target, { format, tree = null, srcDir 
  */
 export async function compileFonts(font, { format, tree = null, srcDir = '', only = null, masters = false, keepOverlaps = false, omitSkipped = false, now = Date.now() } = {}) {
   if (format !== 'otf' && format !== 'ttf') throw new Error(`compileFonts: format is otf or ttf, not ${format}`);
-  const { axes, targets, problems } = exportTargets(font);
+  const { axes, targets: own, problems } = exportTargets(font);
+  const derived = derivedTargets(font, own);
+  problems.push(...derived.problems);
+  const targets = [...own, ...derived.targets];
   const chosen = selectTargets(targets, { only, masters });
   const fonts = [], failed = [], notes = new Set(problems);
   for (const t of chosen) {
@@ -318,7 +361,9 @@ export async function compileFonts(font, { format, tree = null, srcDir = '', onl
     throw new Error(`export: ${clashes.map((c) => `${c.targets.join(' and ')} would both be written as ${c.fileName}`).join('; ')}. Give one a different style name or postscriptFontName, or export one with --only <id>.`);
   }
   notes.add(keepOverlaps ? 'Overlapping contours are kept.' : 'Overlapping contours are merged (overlap removal), as fontmake does for static fonts.');
-  notes.add('features.fea is not compiled: kerning is built from kerning.plist and groups.plist; other OpenType features are left out.');
+  notes.add(fonts.some((f) => f.caltPairs)
+    ? 'features.fea is not compiled: kerning is built from kerning.plist and groups.plist, and contextual alternates (calt) from the rule set in Stemma; other OpenType features are left out.'
+    : 'features.fea is not compiled: kerning is built from kerning.plist and groups.plist; other OpenType features are left out.');
   if (format === 'ttf') notes.add('Curves are converted to quadratics within 0.001 em (1 unit at 1000 units per em), and the fonts carry no hinting.');
   const def = defaultMasterOf(font);
   return { fonts, failed, notes: [...notes], defaultMaster: def?.name };

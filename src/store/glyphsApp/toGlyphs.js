@@ -129,6 +129,8 @@ export function fontToGlyphs(font, tree, sourcesDir, { now = Date.now() } = {}) 
   };
   if (fea && fea.trim()) notes.add('Features go in as one prefix (features.fea, as written); Glyphs shows them as code, not as separate classes and features.');
   if (font.masters.some((m) => m.ufo?.layers?.length)) notes.add('Background and other UFO layers are not exported.');
+  const linked = Object.values(font.glyphs).filter((g) => g.metricsKeys || Object.values(g.layers).some((l) => l.metricsKeys)).length;
+  if (linked) notes.add(`${linked} glyph${linked === 1 ? ' has' : 's have'} spacing links; they are written as their current sidebearings, not as Glyphs metrics keys.`);
   return { text: write(doc), doc, notes: [...notes] };
 }
 
@@ -154,6 +156,7 @@ function glyphsLayer(masterId, layer, base, notes) {
     const [xScale, xyScale, yxScale, yScale, xOffset, yOffset] = c.transform;
     const shape = componentShape({ base: c.base, xScale, xyScale, yxScale, yScale, xOffset, yOffset }, notes);
     if (c.values && Object.keys(c.values).length) shape.piece = c.values;
+    if (c.bind) notes.add('Components that follow anchors live are exported at their current positions; the live link stays in Stemma.');
     shapes.push(shape);
   }
   const anchors = (base.anchors ?? []).map((a) => ({ name: a.name, pos: [r5(a.x), r5(a.y)] }));

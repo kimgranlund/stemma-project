@@ -25,6 +25,9 @@ import { createFileService } from '../src/store/files.js';
 import { inkRuns } from '../src/measure/ink.js';
 import { liveLayer, treatmentEnv } from '../src/treatments/index.js';
 import { checkContract } from '../test/support/contracts.js';
+import { applyCalt } from '../src/core/alternates.js';
+import { textToGlyphs } from '../src/core/text.js';
+import { exportTargets } from '../src/export/sources.js';
 
 // Operation contracts from the prototype's sourced ontology, as snapshotted in
 // test/fixtures/prototype/operations.json (scripts/export-prototype-fixtures.py).
@@ -186,11 +189,29 @@ export function assertOne(a, ctx) {
     if ('atMost' in a && ![v].flat().every((x) => x <= a.atMost)) return `${a.measure}(${a.at}) is ${v}, expected at most ${a.atMost}`;
     return null;
   }
+  if ('shape' in a) {
+    // The text as the font's contextual alternates shape it: glyph names and origins (font units, before kerning).
+    const { runs } = applyCalt(font, textToGlyphs(font, a.shape, undefined, { spans: true }), { master: font.masters[0].id, enabled: a.calt ?? true });
+    const got = runs.map((r) => r.glyph ?? (r.space ? 'space' : '?'));
+    if ('glyphs' in a && JSON.stringify(got) !== JSON.stringify(a.glyphs)) return `"${a.shape}" shapes as ${got.join(' ')}, expected ${a.glyphs.join(' ')}`;
+    if ('origins' in a && JSON.stringify(runs.map((r) => r.x)) !== JSON.stringify(a.origins)) return `"${a.shape}" origins are ${runs.map((r) => r.x).join(', ')}, expected ${a.origins.join(', ')}`;
+    return null;
+  }
   if ('nodeCount' in a) {
     const { layer } = locate(font, a.nodeCount + '/');
     const n = layer.paths.reduce((k, p) => k + p.points.filter((q) => q.kind === 'node').length, 0);
     if ('atLeast' in a) return n >= a.atLeast ? null : `${a.nodeCount} has ${n} nodes, expected at least ${a.atLeast}`;
     return n === a.equals ? null : `${a.nodeCount} has ${n} nodes, expected ${a.equals}`;
+  }
+  if ('component' in a) {
+    // { component: 'Udieresis/Light', base: 'dieresiscomb', x, y, bind }: where a placement of that base sits, and how it is bound
+    const cs = (locate(font, a.component + '/').layer.components ?? []).filter((c) => c.base === a.base);
+    if (cs.length !== 1) return `${a.component}: ${cs.length} placements of ${a.base}`;
+    const [c] = cs;
+    if ('x' in a && !close(c.transform[4], a.x, tol)) return `${a.component} ${a.base} x is ${c.transform[4]}, expected ${a.x}`;
+    if ('y' in a && !close(c.transform[5], a.y, tol)) return `${a.component} ${a.base} y is ${c.transform[5]}, expected ${a.y}`;
+    if ('bind' in a && (c.bind?.mode ?? 'none') !== a.bind) return `${a.component} ${a.base} is bound ${c.bind?.mode ?? 'none'}, expected ${a.bind}`;
+    return null;
   }
   if ('anchor' in a) {
     // { anchor: 'U/Light/top', x, y, exists }: a named anchor on one layer
@@ -227,6 +248,24 @@ export function assertOne(a, ctx) {
       const order = Object.keys(font.glyphs);
       if (order.indexOf(a.glyph) + 1 !== order.indexOf(a.before)) return `glyph order is ${order.join(', ')}; expected ${a.glyph} just before ${a.before}`;
     }
+    return null;
+  }
+  if ('master' in a) {
+    // { master: 'Medium', exists, location: { wght: 500 }, metrics: { xHeight: 520 }, isDefault }: a master's record, by name
+    const m = font.masters.find((x) => x.name === a.master);
+    if ('exists' in a && !!m !== a.exists) return `master ${a.master} ${a.exists ? 'is missing' : 'still exists'}`;
+    if (!m) return 'exists' in a ? null : `master ${a.master} does not exist (masters: ${font.masters.map((x) => x.name).join(', ')})`;
+    for (const [k, v] of Object.entries(a.location ?? {})) if (!close(m.location?.[k], v, tol)) return `${a.master} sits at ${k} ${m.location?.[k]}, expected ${v}`;
+    for (const [k, v] of Object.entries(a.metrics ?? {})) if (m.metrics?.[k] !== v) return `${a.master} ${k} is ${m.metrics?.[k]}, expected ${v}`;
+    if ('isDefault' in a && (font.defaultMaster === m.id) !== a.isDefault) return `${a.master} is ${a.isDefault ? 'not ' : ''}the default master`;
+    return null;
+  }
+  if ('instance' in a) {
+    // { instance: 'Regular', design: { wght: 400 }, user: { wght: 400 } }: a named instance's location
+    const t = exportTargets(font).targets.find((x) => x.kind === 'instance' && x.styleName === a.instance);
+    if (!t) return `no instance ${a.instance}`;
+    for (const [k, v] of Object.entries(a.design ?? {})) if (!close(t.location[k], v, tol)) return `${a.instance} is at design ${k} ${t.location[k]}, expected ${v}`;
+    for (const [k, v] of Object.entries(a.user ?? {})) if (!close(t.userLocation[k], v, tol)) return `${a.instance} is at user ${k} ${t.userLocation[k]}, expected ${v}`;
     return null;
   }
   if ('metrics' in a) {
