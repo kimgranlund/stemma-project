@@ -1,0 +1,24 @@
+{
+  "id": "agent",
+  "layer": "L4",
+  "mayImport": [
+    "core",
+    "ops",
+    "measure",
+    "select",
+    "treatments",
+    "draw",
+    "workers",
+    "store",
+    "vocab",
+    "skills",
+    "pathops",
+    "diag",
+    "tools"
+  ],
+  "runsIn": [
+    "page",
+    "node"
+  ],
+  "dom": true
+}

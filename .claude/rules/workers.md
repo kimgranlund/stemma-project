@@ -1,6 +1,10 @@
 ---
 paths:
   - "src/workers/**"
+  - "src/store/storeWorker.js"
+  - "src/select/**"
+  - "src/pathops/**"
+  - "test/budget.test.js"
   - "src/agent/**"
   - "src/measure/**"
   - "src/treatments/**"
@@ -15,6 +19,5 @@ The main thread owns the model, history and SVG and stays inside the 4 ms frame 
 - **W3, major.** A task handler is a pure function of its message, so the same code runs in a worker, in tests and inline as a fallback.
 - **W4, major.** No job or task exists without a caller in `src/`. *Check:* `unused-exports`.
 - **W5, minor.** Snapshot encodings come from the vocabulary, not from a list typed again.
-- **W6, major.** An interactive op on the glyph in view fits the 4 ms budget, measured by a test. A new live feature adds its budget test.
+- **W6, major.** An interactive op on the glyph in view fits the 4 ms budget, measured by a test. A new live feature adds its budget test in `test/budget.test.js`.
 - A job carries the font revision; wrap it in the session's `whileCurrent`, which reruns a job an edit overtook, never applying a stale answer (P6).
-- **W6** cases live in `test/budget.test.js`.

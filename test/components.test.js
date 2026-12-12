@@ -313,6 +313,29 @@ test('convertPathsToComponent moves paths into a new glyph in every master and l
   for (const m of s.font.masters) assert.deepEqual(ink(s.font, 'n', m.id), before[m.id]);
 });
 
+test('convertPathsToComponent gives the placement one id in every master, even when the masters\' id counters differ, so decompose names it once', async () => {
+  const s = createSession({ font: createSampleFont() });
+  s.canvas.setGlyph('o');
+  const [light, bold] = s.font.masters.map((m) => m.id);
+  // A path drawn and removed in Light only moves Light's id counter ahead of Bold's.
+  s.canvas.commitSteps([{ op: 'addPath', args: { points: [[900, 900], [950, 900], [950, 950]] }, master: light }], 'spend an id', { allMasters: false });
+  s.canvas.commitSteps([{ op: 'deletePath', args: { path: s.font.glyphs.o.layers[light].paths.at(-1).id }, master: light }], 'tidy', { allMasters: false });
+  assert.notEqual(s.font.glyphs.o.layers[light].seq, s.font.glyphs.o.layers[bold].seq);
+  const inner = s.font.glyphs.o.layers[light].paths[1].id;
+  await build(s, [{ op: 'convertPathsToComponent', args: { glyph: 'o', paths: [inner], name: 'o.part1' } }], 'extract');
+  const ids = [light, bold].map((mid) => s.font.glyphs.o.layers[mid].components[0].id);
+  assert.equal(ids[0], ids[1]);
+  // A later id in either master comes after it.
+  assert.equal(s.font.glyphs.o.layers[light].seq, s.font.glyphs.o.layers[bold].seq);
+  assert.equal(`c${s.font.glyphs.o.layers[bold].seq}`, ids[0]);
+  // The part's counters match too: a path drawn in every master gets one id.
+  await build(s, [{ op: 'addPath', glyph: 'o.part1', args: { points: [[10, 10], [20, 10], [20, 20]] } }], 'draw in the part');
+  assert.equal(s.font.glyphs['o.part1'].layers[light].paths.at(-1).id, s.font.glyphs['o.part1'].layers[bold].paths.at(-1).id);
+  const r = s.tools.edit([{ op: 'decomposeComponents', glyph: 'o', args: { ids: [ids[0]] } }], { why: 'decompose' });
+  assert.equal(r.applied, true, JSON.stringify(r.reason));
+  for (const mid of [light, bold]) assert.equal(s.font.glyphs.o.layers[mid].components?.length ?? 0, 0);
+});
+
 test('convertPathsToComponent: placed again mirrored, the part maps (30, 700) to (30, 0); the links survive save and reopen', async () => {
   const s = createSession({ font: createSampleFont() });
   await build(s, [{ op: 'convertPathsToComponent', args: { glyph: 'n', paths: ['p1'], name: '_part.n' } }], 'extract');

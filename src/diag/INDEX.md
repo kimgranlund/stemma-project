@@ -8,6 +8,7 @@ The problems buffer and the problem report. Design: `docs/design/problems-and-di
 |---|---|
 | `capture.js` | The problems buffer (docs/design/problems-and-diagnostics.md): every error the page, the workers, the chat, the gateway and the canvas report, in one ring buffer the Problems tab, … |
 | `hooks.js` | Browser glue for the problems buffer: uncaught errors and unhandled promise rejections on the page become "page" entries. |
+| `module.json` | The folder's manifest: layer app, may import core; runs in page, node; touches the DOM. |
 | `redact.js` | Redaction for problem reports (docs/design/problems-and-diagnostics.md). |
 | `report.js` | The problem report, stemma.report/1 (docs/design/problems-and-diagnostics.md): what the report form previews and copies, what Export all saves, and what the GitHub link carries. |
 | `reportSchema.js` | The JSON Schema of stemma.report/1, in the subset src/core/schema.js checks (type, enum, const, required, properties, additionalProperties, items, minimum, minItems). |

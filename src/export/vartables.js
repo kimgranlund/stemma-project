@@ -59,11 +59,27 @@ export function makeAvar(segments) {
 
 // ---------------------------------------------------------------- STAT
 
-/** STAT 1.1 with a design axis record per axis and no axis values (fontTools varLib's fallback). */
-export function makeSTAT(axes, elidedFallbackNameID = 2) {
+/**
+ * STAT 1.1 with a design axis record per axis and the given axis values: none names the axes only
+ * (fontTools varLib's fallback); the italic link adds an `ital` axis with one value (issue #85).
+ * @param {{ tag: string, nameID: number }[]} axes
+ * @param {number} [elidedFallbackNameID]
+ * @param {{ axisIndex: number, nameID: number, value: number, flags?: number, linkedValue?: number }[]} [values]
+ */
+export function makeSTAT(axes, elidedFallbackNameID = 2, values = []) {
+  // STAT 1.1: header (20 bytes), design axis records (8 bytes each), then the axis value offsets
+  // (Offset16, from the start of that array) and the axis value tables. Format 1 names one value
+  // of one axis; format 3 adds linkedValue, the style it links to (ital 0 links to ital 1).
   const w = new BinWriter();
-  w.u16(1).u16(1).u16(8).u16(axes.length).u32(20).u16(0).u32(0).u16(elidedFallbackNameID);
+  const valuesAt = values.length ? 20 + axes.length * 8 : 0;
+  w.u16(1).u16(1).u16(8).u16(axes.length).u32(20).u16(values.length).u32(valuesAt).u16(elidedFallbackNameID);
   axes.forEach((a, i) => w.tag(a.tag).u16(a.nameID).u16(i));
+  let at = values.length * 2;
+  for (const v of values) { w.u16(at); at += v.linkedValue === undefined ? 12 : 16; }
+  for (const v of values) {
+    w.u16(v.linkedValue === undefined ? 1 : 3).u16(v.axisIndex).u16(v.flags ?? 0).u16(v.nameID).fixed(v.value);
+    if (v.linkedValue !== undefined) w.fixed(v.linkedValue);
+  }
   return w.toBytes();
 }
 

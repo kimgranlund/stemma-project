@@ -1,0 +1,17 @@
+{
+  "id": "store",
+  "layer": "io",
+  "mayImport": [
+    "core",
+    "vocab",
+    "skills",
+    "export",
+    "formats"
+  ],
+  "runsIn": [
+    "page",
+    "worker",
+    "node"
+  ],
+  "dom": false
+}

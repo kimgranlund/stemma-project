@@ -50,7 +50,10 @@ if (args.includes('--selftest')) {
   let failed = 0;
   for (const c of checks) {
     const found = c.scan(c.bad);
+    // A check with several rules lists the key each rule must produce, so every rule is proven, not just one.
+    const missed = (c.expect ?? []).filter((k) => !found.some((v) => v.key === k));
     if (!found.length) { failed++; console.error(`selftest: ${c.name} did not flag its negative control`); }
+    else if (missed.length) { failed++; console.error(`selftest: ${c.name} missed ${missed.join(', ')} in its negative control`); }
     else console.log(`selftest: ${c.name} flags its negative control (${found.length})`);
   }
   process.exit(failed ? 1 : 0);

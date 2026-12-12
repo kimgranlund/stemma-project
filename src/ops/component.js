@@ -267,10 +267,14 @@ export function register(registry) {
         part.seq = layer.seq ?? 0;
         delete part.guides;
         newLayers[m.id] = part;
-        const next = { ...layer, paths: kept.filter((p) => !paths.includes(p.id)), components: [...components] };
-        next.components.push({ id: newId(next, 'c'), base: name, transform: [1, 0, 0, 1, 0, 0] });
-        hostLayers[m.id] = next;
+        hostLayers[m.id] = { ...layer, paths: kept.filter((p) => !paths.includes(p.id)), components: [...components] };
       }
+      // One placement id in every master, past every master's counter, so a step that names it
+      // (decomposeComponents, moveComponent in all masters) finds the same placement everywhere.
+      const seq = Math.max(...Object.values(hostLayers).map((l) => l.seq ?? 0)) + 1;
+      for (const l of Object.values(hostLayers)) { l.seq = seq; l.components.push({ id: `c${seq}`, base: name, transform: [1, 0, 0, 1, 0, 0] }); }
+      // The part starts with one counter too (ahead of the ids it keeps), so its later ids match across masters.
+      for (const l of Object.values(newLayers)) l.seq = seq;
       const tags = (host.anatomy?.endings ?? []).filter((e) => [e.segment, ...(e.nodes ?? [])].some((x) => owned.has(x)));
       if (tags.length) ctx.fail(`${glyph}'s confirmed stroke endings ${tags.map((e) => e.segment).join(', ')} are on these paths and would be lost; tag the endings again without them (tagEndings) first, and tag the part after`);
       const cps = parseUnicodes(unicodes, ctx);
