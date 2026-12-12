@@ -54,8 +54,21 @@ export function register(registry) {
     run(font, { familyName }, ctx) {
       const name = String(familyName).trim();
       if (!name) ctx.fail('setFamilyName: give a name with at least one letter, such as "Stemma Sans"');
+      const old = font.familyName;
       Object.assign(font, applyFields(font, { familyName: name }));
-      return { familyName: name };
+      // An instance that named the old family follows the rename (#88: a copy's exports must not keep
+      // the original's family); one that names another family keeps it. Its source text is dropped so
+      // the designspace writer writes it again.
+      let instances = 0;
+      if (old !== name && font.designspace?.instances?.length) {
+        font.designspace = { ...font.designspace, instances: font.designspace.instances.map((i) => {
+          if (i.unsupported || i.familyName !== old) return i;
+          instances++;
+          const { src, ...rest } = i;
+          return { ...rest, familyName: name };
+        }) };
+      }
+      return { familyName: name, ...(instances ? { instances } : {}) };
     },
   });
 

@@ -515,3 +515,105 @@ test('variable export: a synthetic font with 72,900 varying kerning pairs splits
     assert.equal(bad, 0, `${m.name}: every pair`);
   }
 });
+
+// #88 part 2: a Width family turned into a separate Height experiment. The copy gets its own name
+// and folder, takes one drawing into both masters, shortens one, retags wdth to HGHT and swaps the
+// endpoints in one edit; the variable binary is then read back independently at HGHT 25, 62.5, 100.
+test('#88: Width to Height in a project copy: one-edit retag and swap, HGHT 25/62.5/100 give stem tops 120/310/500 on 156', async () => {
+  const { createSession } = await import('../src/agent/session.js');
+  const { runCommand } = await import('../src/agent/cli.js');
+  const { makeLayer } = await import('../src/core/model.js');
+  const { createMemoryFS } = await import('../src/store/fs.js');
+  const { saveProject, loadProject } = await import('../src/store/project.js');
+  const metrics = { ascender: 750, capHeight: 700, xHeight: 500, baseline: 0, descender: -250 };
+  const rect = (x, y, w, h) => ({ closed: true, points: [[x, y], [x + w, y], [x + w, y + h], [x, y + h]] });
+  const widths = {
+    familyName: 'Widths', unitsPerEm: 1000, rev: 0, defaultMaster: 'Condensed',
+    masters: [
+      { id: 'Condensed', name: 'Condensed', location: { wdth: 25 }, metrics: { ...metrics } },
+      { id: 'Wide', name: 'Wide', location: { wdth: 100 }, metrics: { ...metrics } },
+    ],
+    designspace: { axes: [{ id: 'axis1', tag: 'wdth', name: 'Width', minimum: 25, default: 25, maximum: 100, inner: '' }], instances: [
+      { name: 'SemiCondensed', familyName: 'Widths', styleName: 'SemiCondensed', location: { wdth: { user: 50 } }, extra: [] },
+      { name: 'Medium', familyName: 'Widths', styleName: 'Medium', location: { wdth: { user: 75 } }, extra: [] },
+    ], extra: [], extraSources: [] },
+    glyphs: { i: { name: 'i', unicodes: [0x69], layers: {
+      Condensed: makeLayer('i', 'Condensed', 156, [rect(26, 0, 106, 500)]),
+      Wide: makeLayer('i', 'Wide', 600, [rect(100, 0, 400, 500)]),
+    } } },
+  };
+  const fs = createMemoryFS();
+  await saveProject(fs, widths, { now: NOW });
+  const originalFiles = new Map(await Promise.all((await fs.list()).map(async (p) => [p, Buffer.from(await fs.read(p)).toString('base64')])));
+
+  // The copy: its own family name, so its own folder; the original is never relinked.
+  const s = createSession({ font: (await loadProject(fs)).font, master: 'Wide' });
+  // There is no copy command yet (listed in the decision): unlinking the loaded font stands in for it,
+  // and setFamilyName then gives the copy its own folder name and its instances their family.
+  delete s.font.project;
+  const edit = (steps, why, opts = '') => runCommand(s, `edit ${JSON.stringify(steps)}${opts} -- ${why}`);
+  await edit([{ op: 'setFamilyName', args: { familyName: 'Heights' } }], 'A separate Height experiment');
+  // Both masters take the narrow drawing with its bearings, then Wide's stem top comes down 380.
+  const t = await edit([{ op: 'setLayerFrom', args: { from: 'Condensed', to: 'Wide', take: 'bearings' }, glyph: 'i' }], 'Narrow drawing in Wide too');
+  await runCommand(s, `accept ${t.proposal}`);
+  await edit([{ op: 'transformPoints', args: { ids: ['n4', 'n5'], matrix: [1, 0, 0, 1, 0, -380] }, glyph: 'i', master: 'Wide' }], 'Short stem');
+  await edit([{ op: 'setMaster', args: { master: 'Wide', metrics: { xHeight: 120 } } }], 'Short x-height');
+  const geometry = JSON.stringify(s.font.glyphs);
+
+  // Negative control: before the retag and swap, the low end of the axis is still the tall drawing.
+  const unswapped = (await compileVariable(s.font, { now: NOW })).font.bytes;
+  assert.equal(Math.round(describeAt(unswapped, { wdth: 25 }).glyphs.i.bounds[3]), 500);
+  // A label-only draft leaves geometry and the old tag alone.
+  await edit([{ op: 'setAxis', args: { axis: 'wdth', name: 'Height (draft)' } }], 'Label only');
+  assert.equal(s.font.designspace.axes[0].name, 'Height (draft)');
+  assert.deepEqual(readFvar(readSfnt((await compileVariable(s.font, { now: NOW })).font.bytes).tables.get('fvar')).axes.map((a) => a.tag), ['wdth'], 'the draft still exports the old tag');
+  assert.equal(s.font.designspace.axes[0].tag, 'wdth');
+  assert.equal(JSON.stringify(s.font.glyphs), geometry);
+  await runCommand(s, 'undo');
+  // A partial edit that puts Wide on Condensed's position is refused; the atomic swap is not.
+  await assert.rejects(edit([{ op: 'setMaster', args: { master: 'Wide', location: { wdth: 25 } } }], 'Half a swap'), /same location/);
+  assert.deepEqual(s.font.masters.map((m) => m.location), [{ wdth: 25 }, { wdth: 100 }], 'the refused half swap changed nothing');
+  const r = await edit([
+    { op: 'setAxis', args: { axis: 'wdth', tag: 'HGHT', name: 'Height' } },
+    { op: 'setLocations', args: { masters: { Wide: { HGHT: 25 }, Condensed: { HGHT: 100 } }, defaultMaster: 'Wide' } },
+  ], 'Retag Width as Height and swap the ends');
+  assert.ok(r.applied, JSON.stringify(r));
+  assert.deepEqual(s.font.masters.map((m) => [m.name, m.location]), [['Condensed', { HGHT: 100 }], ['Wide', { HGHT: 25 }]]);
+  assert.deepEqual(s.font.designspace.instances.map((i) => [i.name, i.location]), [['SemiCondensed', { HGHT: { user: 50 } }], ['Medium', { HGHT: { user: 75 } }]], 'named targets stay at 50 and 75');
+  assert.equal(JSON.stringify(s.font.glyphs), geometry, 'the retag moves no outline');
+  // Undo takes back the tag and the swap together.
+  const done = JSON.stringify([s.font.designspace, s.font.masters, s.font.defaultMaster]);
+  await runCommand(s, 'undo');
+  assert.deepEqual([s.font.designspace.axes[0].tag, s.font.designspace.axes[0].name, s.font.masters.map((m) => m.location.wdth), s.font.defaultMaster, s.font.designspace.instances.map((i) => Object.keys(i.location))], ['wdth', 'Width', [25, 100], 'Condensed', [['wdth'], ['wdth']]]);
+  await runCommand(s, 'redo');
+  assert.equal(JSON.stringify([s.font.designspace, s.font.masters, s.font.defaultMaster]), done, 'redo brings back the tag, the swap and the default together');
+
+  // Save the copy beside the original, reopen it, and export both.
+  await saveProject(fs, s.font, { now: NOW });
+  const dirs = [...new Set((await fs.list()).map((p) => p.split('/')[0]))].sort();
+  assert.deepEqual(dirs, ['Heights.stemma', 'Widths.stemma']);
+  for (const [p, b64] of originalFiles) assert.equal(Buffer.from(await fs.read(p)).toString('base64'), b64, `the original keeps ${p} byte for byte`);
+  const sub = (dir) => ({ list: async () => (await fs.list()).filter((p) => p.startsWith(`${dir}/`)), read: (p) => fs.read(p), write: (p, d) => fs.write(p, d), remove: (p) => fs.remove(p) });
+  const heights = (await loadProject(sub('Heights.stemma'))).font;
+  const original = (await loadProject(sub('Widths.stemma'))).font;
+  assert.deepEqual(heights.designspace.axes.map((a) => a.tag), ['HGHT']);
+  assert.ok(!JSON.stringify(heights.designspace).includes('wdth') && !JSON.stringify(heights.masters).includes('wdth'), 'no wdth mapping remains');
+  assert.deepEqual(heights.designspace.instances.map((i) => [i.name, i.location]), [['SemiCondensed', { HGHT: { user: 50 } }], ['Medium', { HGHT: { user: 75 } }]]);
+
+  const bytes = (await compileVariable(heights, { now: NOW })).font.bytes;
+  const fvar = readFvar(readSfnt(bytes).tables.get('fvar'));
+  assert.deepEqual(fvar.axes.map((a) => [a.tag, a.min, a.default, a.max]), [['HGHT', 25, 25, 100]]);
+  assert.deepEqual(fvar.instances.map((i) => i.coords), [{ HGHT: 50 }, { HGHT: 75 }], 'the named targets stay at 50 and 75 in the binary');
+  assert.deepEqual(heights.designspace.instances.map((i) => i.familyName), ['Heights', 'Heights'], 'the copy\'s instances name its own family');
+  for (const [h, top] of [[25, 120], [62.5, 310], [100, 500]]) {
+    const g = describeAt(bytes, { HGHT: h }).glyphs.i;
+    assert.ok(Math.abs(g.bounds[3] - top) <= 1, `HGHT ${h}: stem top ${g.bounds[3]}, want ${top}`);
+    assert.equal(g.advance, 156, `HGHT ${h}: advance`);
+    assert.ok(Math.abs(g.bounds[1]) < 1e-9, `HGHT ${h}: baseline corners fixed`);
+  }
+  const wfvar = readFvar(readSfnt((await compileVariable(original, { now: NOW })).font.bytes).tables.get('fvar'));
+  assert.deepEqual(wfvar.axes.map((a) => a.tag), ['wdth'], 'the original still exports as Width');
+  const wide = describeAt((await compileVariable(original, { now: NOW })).font.bytes, { wdth: 100 }).glyphs.i;
+  assert.deepEqual([wide.advance, Math.round(wide.bounds[3])], [600, 500], 'and its Wide drawing is the wide one');
+  assert.deepEqual(original.designspace.instances.map((i) => i.familyName), ['Widths', 'Widths']);
+});
