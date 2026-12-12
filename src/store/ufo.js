@@ -210,7 +210,7 @@ export function readSources(tree, designspacePath) {
     }
     font.glyphs[name] = glyph;
   }
-  checkCompatibility(font, report);
+  reportIncompatibleLayers(font, report);
   return { font, report };
 }
 
@@ -249,7 +249,7 @@ function readUFO(tree, ufo, report) {
 }
 
 /** Compatible masters must carry the same path and point ids in the same order. */
-function checkCompatibility(font, report) {
+function reportIncompatibleLayers(font, report) {
   for (const g of Object.values(font.glyphs)) {
     const sigs = Object.entries(g.layers).map(([mid, l]) => [mid, l.paths.map((p) => p.id + ':' + p.points.map((pt) => pt.id).join(',')).join('|')]);
     if (sigs.length < 2) continue;

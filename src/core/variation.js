@@ -129,12 +129,31 @@ export class VariationModel {
   }
 
   /** Deltas, in the model's order, from master values (numbers, or arrays of numbers of one length) in the caller's order. */
-  getDeltas(masterValues) {
+  getDeltas(masterValues, { round = null } = {}) {
+    // With round, each delta is rounded before later ones are computed from it (fontTools getDeltas(round=...)),
+    // so rounded deltas add up to the rounded master values exactly.
     const out = [];
     this.deltaWeights.forEach((weights, i) => {
       let delta = masterValues[this.reverseMapping[i]];
-      for (const [j, w] of weights) delta = sub(delta, scale(out[j], w));
-      out.push(delta);
+      for (const [j, w] of weights) delta = sub(delta, w === 1 ? out[j] : scale(out[j], w));
+      out.push(round ? round(delta) : delta);
+    });
+    return out;
+  }
+
+  /** One weight per master, in the caller's order, at a normalised location: the value there is sum(weight * master). */
+  weights(location) {
+    const scalars = this.getScalars(location);
+    const n = this.locations.length;
+    const combos = [];
+    const out = new Array(n).fill(0);
+    this.deltaWeights.forEach((weights, k) => {
+      // delta_k as a combination of masters: master[reverseMapping[k]] - sum_j w_kj delta_j.
+      const d = new Array(n).fill(0);
+      d[this.reverseMapping[k]] = 1;
+      for (const [j, w] of weights) for (let m = 0; m < n; m++) d[m] -= w * combos[j][m];
+      combos.push(d);
+      for (let m = 0; m < n; m++) out[m] += scalars[k] * d[m];
     });
     return out;
   }
@@ -180,4 +199,34 @@ export function normalizeValue(v, [lower, def, upper], extrapolate = false) {
   if (v === def || lower === upper) return 0;
   if ((v < def && lower !== def) || (v > def && upper === def)) return (v - def) / (def - lower);
   return (v - def) / (upper - def);
+}
+
+/** A design-space location normalised to -1..0..1 per axis, clamped (fontTools normalizeLocation, no avar). axes: [{ tag, min, default, max }]. */
+function normalizeLocation(loc, axes) {
+  return Object.fromEntries(axes.map((a) => [a.tag, normalizeValue(loc[a.tag] ?? a.default, [a.min, a.default, a.max])]));
+}
+
+/**
+ * The model fontmake builds instances and variable fonts with: masters at `locations` (design coordinates keyed
+ * by axis tag) on `axes` ([{ tag, min, default, max }]). As fontTools does without extrapolation, regions reach
+ * the furthest master on each axis, not the axis end.
+ *   supports              one region per master, in the model's order; the first (the base master) is empty
+ *   deltas(values, round) one delta per support, for gvar and item variation stores
+ *   weights(designLoc)    one weight per master, in the order given, summing to 1
+ */
+export function designModel(locations, axes) {
+  const norm = locations.map((l) => strip(normalizeLocation(l, axes)));
+  const axisRanges = {};
+  for (const l of norm) for (const [k, v] of Object.entries(l)) axisRanges[k] = [Math.min(v, axisRanges[k]?.[0] ?? v), Math.max(v, axisRanges[k]?.[1] ?? v)];
+  let model;
+  try { model = new VariationModel(norm, { axisOrder: axes.map((a) => a.tag), axisRanges }); } catch (err) {
+    if (/unique/.test(err.message)) throw new Error('Two masters sit at the same location.');
+    if (/base master/.test(err.message)) throw new Error('No master at the default location of every axis (the base master).');
+    throw err;
+  }
+  return {
+    supports: model.supports,
+    deltas: (values, round = null) => model.getDeltas(values, { round }),
+    weights: (designLoc) => model.weights(normalizeLocation(designLoc, axes)),
+  };
 }

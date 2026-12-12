@@ -1,7 +1,7 @@
 // handle namespace: moveHandle, balanceHandles, setTension, retract, pullOut
 
 import { S } from '../core/schema.js';
-import { segmentCubic, segmentsAtNode } from '../core/model.js';
+import { segmentCubic, segmentsAtNode, newId } from '../core/model.js';
 import { sub, add, scale, len, norm, dot, dist, lerp } from '../core/geometry.js';
 import { mustPoint, mustSegment, handleOwner, nodeSides, enforceNode, tunni, setHandleLength, snap45, solveG2 } from './util.js';
 
@@ -156,8 +156,8 @@ export function register(registry) {
       let h;
       if (seg.type === 'line') {
         const a = P[seg.start], b = P[seg.end];
-        const h0 = { id: nextId(layer, 'h'), ...lerp(a, b, 1 / 3), kind: 'handle' };
-        const h1 = { id: nextId(layer, 'h'), ...lerp(a, b, 2 / 3), kind: 'handle' };
+        const h0 = { id: newId(layer, 'h'), ...lerp(a, b, 1 / 3), kind: 'handle' };
+        const h1 = { id: newId(layer, 'h'), ...lerp(a, b, 2 / 3), kind: 'handle' };
         insertHandles(path, seg, [h0, h1]);
         // Retract the far handle onto its node so only the pulled one shows.
         const far = side === 'out' ? h1 : h0;
@@ -170,11 +170,6 @@ export function register(registry) {
       return { handle: h.id };
     },
   });
-}
-
-function nextId(layer, prefix) {
-  layer.seq = (layer.seq ?? 0) + 1;
-  return `${prefix}${layer.seq}`;
 }
 
 function insertHandles(path, seg, handles) {

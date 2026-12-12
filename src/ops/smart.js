@@ -10,16 +10,11 @@
 
 import { clone } from '../core/model.js';
 import { isSmart, layerLocation } from '../core/smart.js';
+import { mustGlyph } from './util.js';
 
 const glyphName = { type: 'string', description: 'The part glyph, such as _part.stem' };
 const axisName = { type: 'string', description: 'An axis name, such as Height' };
 const location = { type: 'object', additionalProperties: { type: 'number' }, description: 'Values by axis name, such as { "Height": 100 }; an axis left out sits where the master layer sits' };
-
-function mustGlyph(font, name, ctx) {
-  const g = font.glyphs[name];
-  if (!g) ctx.fail(`no glyph ${name}. Glyphs: ${Object.keys(font.glyphs).slice(0, 30).join(', ')}`);
-  return g;
-}
 
 function mustAxis(glyph, name, ctx) {
   const a = (glyph.axes ?? []).find((x) => x.name === name);

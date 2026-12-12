@@ -17,7 +17,7 @@
 
 import { findPoint, segmentsAtNode, segmentCubic, flattenPath, newId } from '../core/model.js';
 import {
-  sub, add, scale, norm, len, dot, cross, dist, cubicTAtArc, cubicLength, signedTurn,
+  sub, add, scale, norm, len, dot, cross, dist, cubicTAtArc, cubicLength, signedTurn, unitTangentIn, unitTangentOut,
 } from '../core/geometry.js';
 import { splitSegmentAt } from '../ops/util.js';
 import { measureLayer } from '../measure/index.js';
@@ -66,8 +66,6 @@ export function resolveLength(value, { stem, unitsPerEm = 1000, master } = {}) {
 
 // ------------------------------------------------------------ measuring
 
-function dirIn(c) { for (const k of [2, 1, 0]) { const v = sub(c[3], c[k]); if (len(v) > 1e-6) return norm(v); } return null; }
-function dirOut(c) { for (const k of [1, 2, 3]) { const v = sub(c[k], c[0]); if (len(v) > 1e-6) return norm(v); } return null; }
 const segLength = (seg, c) => (seg.type === 'line' ? dist(c[0], c[3]) : cubicLength(c));
 
 /** Distance along a ray to the first crossing with any closed path, beyond `skip`. */
@@ -96,7 +94,7 @@ function cornerGeometry(layer, nodeId) {
   const { incoming, outgoing } = segmentsAtNode(hit.path, hit.index);
   if (!incoming || !outgoing) return { reason: `${nodeId} is the end of an open path, not a corner` };
   const cin = segmentCubic(hit.path, incoming), cout = segmentCubic(hit.path, outgoing);
-  const din = dirIn(cin), dout = dirOut(cout);
+  const din = unitTangentIn(cin), dout = unitTangentOut(cout);
   if (!din || !dout) return { reason: `${nodeId} sits on a zero-length segment` };
   const u = norm(sub(din, dout));
   return { hit, incoming, outgoing, cin, cout, din, dout, u, C: hit.point, lenIn: segLength(incoming, cin), lenOut: segLength(outgoing, cout) };

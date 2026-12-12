@@ -114,13 +114,13 @@ function str(s) {
   return `"${s.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
 }
 
-function num(x) {
+function openstepNumber(x) {
   if (!Number.isFinite(x)) throw new Error(`.glyphs: cannot write ${x}`);
   return String(Math.round(x * 1e5) / 1e5);
 }
 
 function scalar(v) {
-  if (typeof v === 'number') return num(v);
+  if (typeof v === 'number') return openstepNumber(v);
   if (typeof v === 'boolean') return v ? '1' : '0';
   if (typeof v === 'string') return str(v);
   if (v && v.data instanceof Uint8Array) return `<${[...v.data].map((b) => b.toString(16).padStart(2, '0')).join('')}>`;

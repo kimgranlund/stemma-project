@@ -5,6 +5,7 @@
 // src/diag/report.js; nothing here holds data of its own.
 
 import { buildReport, issueText, issueUrl, exportFileName, noticeText, GROUPS } from '../diag/report.js';
+import { escapeHtml } from '../core/html.js';
 
 const NOTICE_MS = 6000;
 
@@ -29,7 +30,6 @@ export function mountProblems({ diagnostics, layout, inputs, download, status = 
   let opener = null, only = null, view = 'json', lastErrorCount = 0, noticeRun = { count: 0, since: 0 }, noticeTimer = 0, pendingRender = false;
 
   const tabShowing = () => layout.state.tab === 'problems';
-  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const time = (t) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
 
   // ---------------------------------------------------------------- bell and tab count
@@ -51,10 +51,10 @@ export function mountProblems({ diagnostics, layout, inputs, download, status = 
       return `<li class="problem ${e.level}" data-entry="${e.id}">
         <button type="button" class="problem-row" data-act="toggle" aria-expanded="${unfolded}"${trace.length ? '' : ' disabled'}>
           <span class="when">${time(e.last)}</span><span class="source">${e.source}</span>
-          <span class="message">${esc(e.message.split('\n')[0])}</span>
+          <span class="message">${escapeHtml(e.message.split('\n')[0])}</span>
           <span class="repeats">${e.count > 1 ? `×${e.count}` : e.level === 'warn' ? 'warning' : ''}</span>
         </button>
-        ${unfolded ? `<pre class="trace">${esc(trace.join('\n'))}</pre>` : ''}
+        ${unfolded ? `<pre class="trace">${escapeHtml(trace.join('\n'))}</pre>` : ''}
         <button type="button" class="link-btn small" data-act="report-one">Report just this</button>
       </li>`;
     }).join('') : '<li class="muted empty">No problems. Errors from the page, the workers, the chat and the canvas collect here.</li>';

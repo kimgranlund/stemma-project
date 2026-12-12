@@ -14,6 +14,7 @@
 
 import { createStoreClient, readDirectoryHandle, readFileList } from './client.js';
 import { createFileService } from './files.js';
+import { escapeHtml } from '../core/html.js';
 
 /** extraItems: [{ label, act, run }] added at the foot of the menu (the Problems commands); run is called on click. */
 export function mountFileControls({ session, el, storageScope = null, onStatus = () => {}, onOpened = () => {}, extraItems = [] }) {
@@ -36,7 +37,7 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
         <hr>
         <div class="menu-label muted small">Export</div>
         <div data-act="formats" class="menu-group"></div>
-        ${extraItems.length ? `<hr>${extraItems.map((it) => `<button type="button" role="menuitem" data-extra="${esc(it.act)}">${esc(it.label)}</button>`).join('')}` : ''}
+        ${extraItems.length ? `<hr>${extraItems.map((it) => `<button type="button" role="menuitem" data-extra="${escapeHtml(it.act)}">${escapeHtml(it.label)}</button>`).join('')}` : ''}
       </div>
     </details>
     <span class="save-state muted small" data-act="save-state" aria-live="polite"></span>
@@ -55,7 +56,7 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
   }
 
   function fillFormats() {
-    q('formats').innerHTML = Object.entries(files.formats).map(([k, f]) => `<button type="button" role="menuitem" data-format="${k}" title="${esc(f.summary)}">${esc(f.label)}</button>`).join('');
+    q('formats').innerHTML = Object.entries(files.formats).map(([k, f]) => `<button type="button" role="menuitem" data-format="${k}" title="${escapeHtml(f.summary)}">${escapeHtml(f.label)}</button>`).join('');
     for (const b of q('formats').querySelectorAll('[data-format]')) b.onclick = () => run(() => files.export({ format: b.dataset.format, direct: true }), (r) => `Exported ${r.exported}${r.notes.length ? ` · ${r.notes.join(' ')}` : ''}`);
   }
 
@@ -63,7 +64,7 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
     try {
       const list = await files.list();
       q('projects').innerHTML = list.length
-        ? list.map((p) => `<button type="button" role="menuitem" data-project="${p.id}"${p.current ? ' aria-current="true"' : ''}>${esc(p.name)}${p.current ? ' (open)' : ''}</button>`).join('')
+        ? list.map((p) => `<button type="button" role="menuitem" data-project="${p.id}"${p.current ? ' aria-current="true"' : ''}>${escapeHtml(p.name)}${p.current ? ' (open)' : ''}</button>`).join('')
         : '<span class="muted small">None yet</span>';
       for (const b of q('projects').querySelectorAll('[data-project]')) b.onclick = () => { if (b.dataset.project !== files.projectId && confirmDiscard()) run(() => files.open({ project: b.dataset.project, discard: true }), openedMsg); };
     } catch (err) { status(`Browser storage is unavailable: ${err.message}`); }
@@ -153,4 +154,3 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
   return { store, files, save, download, refreshFormats: fillFormats, get linked() { return files.linked; } };
 }
 
-const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));

@@ -10,27 +10,19 @@
 // directions are set from the default master, and cubics become quadratics
 // with the same number of pieces in every master (curvesToQuadratic). The
 // default master's outlines and metrics fill the static tables; the other
-// masters become deltas through the variation model (src/export/varmodel.js),
+// masters become deltas through the variation model (designModel in src/core/variation.js),
 // region by region, in gvar (outlines and phantom points), HVAR (advances),
 // MVAR (vertical metrics) and GDEF + GPOS (kerning).
 
-import { exportTargets, resolveTarget, exportAxes, skipExportGlyphs, mapToUser } from './sources.js';
+import { exportTargets, resolveExportTarget, exportAxes, skipExportGlyphs, mapToUser } from './sources.js';
 import { flatPaths, directionFlips, reversed, segmentList, compositeOK } from './outlines.js';
 import { curvesToQuadratic } from './cu2qu.js';
-import { variationModel } from './varmodel.js';
+import { designModel, normalizeValue } from '../core/variation.js';
 import { resolveInfo, postscriptName, notdefLayer } from './compile.js';
 import { makeHead, makeHhea, makeHmtx, makeMaxp, makeOS2, makeCmap, makeName, makePost, makeGlyfLoca, makeGPOS, otRound } from './tables.js';
 import { makeFvar, makeAvar, makeSTAT, makeGvar, makeHvar, makeMvar, makeVarStore, makeGdefVarStore } from './vartables.js';
 import { writeSfnt } from './sfnt.js';
 import { defaultMasterOf } from '../store/ufo.js';
-
-/** A value normalized to -1..0..1 against min, default and max (fontTools normalizeValue). */
-export function normalizeValue(v, min, def, max) {
-  v = Math.max(Math.min(v, max), min);
-  if (v < def) return def === min ? 0 : (v - def) / (def - min);
-  if (v > def) return max === def ? 0 : (v - def) / (max - def);
-  return 0;
-}
 
 /** The axis <map> pairs, [user, design], sorted by user value. */
 function axisMap(axis) {
@@ -41,7 +33,7 @@ function axisMap(axis) {
 function axesForFvar(axes) {
   return axes.map((a) => {
     const user = { min: mapToUser(a, a.min), default: mapToUser(a, a.default), max: mapToUser(a, a.max) };
-    const segment = axisMap(a).map(([u, d]) => [normalizeValue(u, user.min, user.default, user.max), normalizeValue(d, a.min, a.default, a.max)]);
+    const segment = axisMap(a).map(([u, d]) => [normalizeValue(u, [user.min, user.default, user.max]), normalizeValue(d, [a.min, a.default, a.max])]);
     return { ...a, user, segment };
   });
 }
@@ -148,9 +140,9 @@ export async function compileVariable(font, { tree = null, srcDir = '', now = Da
   const masterTargets = targets.filter((t) => t.kind === 'master');
   const def = defaultMasterOf(font);
   const defIdx = font.masters.indexOf(def);
-  const resolved = masterTargets.map((t) => resolveTarget(font, t, { tree, srcDir, axes }));
+  const resolved = masterTargets.map((t) => resolveExportTarget(font, t, { tree, srcDir, axes }));
   const locations = font.masters.map((m) => m.location ?? {});
-  const model = variationModel(locations, axes);
+  const model = designModel(locations, axes);
   const upm = font.unitsPerEm ?? 1000;
   const maxErr = upm / 1000;
 
@@ -167,7 +159,7 @@ export async function compileVariable(font, { tree = null, srcDir = '', now = Da
   const modelFor = (has) => {
     if (has.every(Boolean)) return model;
     const key = has.map(Number).join('');
-    if (!submodels.has(key)) submodels.set(key, variationModel(locations.filter((_, i) => has[i]), axes));
+    if (!submodels.has(key)) submodels.set(key, designModel(locations.filter((_, i) => has[i]), axes));
     return submodels.get(key);
   };
 

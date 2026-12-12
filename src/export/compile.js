@@ -7,7 +7,7 @@
 // Every table but CFF is written by src/export/tables.js. The CFF table is
 // built by opentype.js (src/vendor/opentype), loaded on first use.
 
-import { exportTargets, resolveTarget, exportAxes, skipExportGlyphs } from './sources.js';
+import { exportTargets, resolveExportTarget, exportAxes, skipExportGlyphs } from './sources.js';
 import { glyphOutline } from './outlines.js';
 import { makeHead, makeHhea, makeHmtx, makeMaxp, makeOS2, makeCmap, makeName, makePost, makeGlyfLoca, makeGPOS, otRound } from './tables.js';
 import { writeSfnt, readSfnt } from './sfnt.js';
@@ -258,7 +258,7 @@ function kerningPairs(kerning, gidOf) {
 /** One font file for one target. */
 export async function compileTarget(font, target, { format, tree = null, srcDir = '', keepOverlaps = false, now = Date.now(), axes = exportAxes(font) } = {}) {
   const flavor = format === 'otf' ? 'cff' : 'ttf';
-  const resolved = resolveTarget(font, target, { tree, srcDir, axes });
+  const resolved = resolveExportTarget(font, target, { tree, srcDir, axes });
   if (resolved.problems.length) {
     const list = resolved.problems.slice(0, 5).map((p) => `${p.glyph} (${p.problem})`).join(', ');
     throw new Error(`${target.styleName}: ${resolved.problems.length} glyph${resolved.problems.length === 1 ? ' is' : 's are'} not compatible between the masters it interpolates: ${list}${resolved.problems.length > 5 ? ' ...' : ''}`);

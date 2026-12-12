@@ -12,8 +12,8 @@ import { createHash } from 'node:crypto';
 
 import { readSources } from '../src/store/ufo.js';
 import { compileFonts, compileTarget } from '../src/export/compile.js';
-import { exportTargets, resolveTarget, flattenKerning } from '../src/export/sources.js';
-import { variationModel } from '../src/export/varmodel.js';
+import { exportTargets, resolveExportTarget, flattenKerning } from '../src/export/sources.js';
+import { designModel } from '../src/core/variation.js';
 import { cubicToQuadratic } from '../src/export/cu2qu.js';
 import { readSfnt, checksum } from '../src/export/sfnt.js';
 import { cubicSignedArea, cubicBBox, cubicAt } from '../src/core/geometry.js';
@@ -118,7 +118,7 @@ test('export: the variation model matches fontTools on five masters and two axes
   // fontTools 4.69.1 VariationModel(...).getMasterScalars(normalizeLocation(loc, axes)), run in Python on 11 December 2026.
   const axes = [{ tag: 'wght', min: 40, default: 80, max: 200 }, { tag: 'wdth', min: 75, default: 100, max: 100 }];
   const masters = [{ wght: 80, wdth: 100 }, { wght: 140, wdth: 100 }, { wght: 200, wdth: 100 }, { wght: 80, wdth: 75 }, { wght: 200, wdth: 75 }];
-  const model = variationModel(masters, axes);
+  const model = designModel(masters, axes);
   const cases = [
     [{ wght: 110, wdth: 100 }, [0.5, 0.5, 0, 0, 0]],
     [{ wght: 160, wdth: 85 }, [-0.19999999999999996, 0.6666666666666667, -0.06666666666666671, 0.2, 0.39999999999999997]],
@@ -284,7 +284,7 @@ test('export: instances read user and design coordinates through the axis map', 
   assert.equal(medium.userLocation.wght, 500);
   const bold = targets.find((t) => t.styleName === 'Bold SemiCondensed');
   assert.deepEqual(bold.location, { wght: 160, wdth: 85 });
-  const r = resolveTarget(font, medium, {});
+  const r = resolveExportTarget(font, medium, {});
   assert.deepEqual(r.weights, { Regular: 0.5, SemiBold: 0.5 });
 });
 
