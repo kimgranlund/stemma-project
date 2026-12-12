@@ -26,6 +26,8 @@ const ROOTS = {
   preview: (s) => s.preview,
   highlight: (s) => s.highlight,
   line: (s) => s.line,
+  // The index set by a click or --at (null: the glyph's first); session.occurrence() resolves it.
+  occurrence: (s) => s.occurrence?.index ?? null,
   scene: (s) => s.scene,
   split: (s) => s.split,
   focus: (s) => s.focus,
@@ -34,6 +36,7 @@ const ROOTS = {
   featureCode: (s) => s.featureCode,
   proofGap: (s) => s.proofGap,
   proofKerning: (s) => s.proofKerning,
+  proofOccurrence: (s) => s.proofOccurrence,
   allMasters: (s) => s.allMasters,
   decisions: (s) => `${s.proposals.size}|${[...s.proposals.keys()].join(',')}|${s.exports.size}|${[...s.exports.keys()].join(',')}`,
   questions: (s) => `${s.questions?.size ?? 0}|${[...(s.questions?.values() ?? [])].map((q) => `${q.id}:${q.answered ? 1 : 0}`).join(',')}`,

@@ -50,7 +50,33 @@ export function canvasSide(shared) {
     /** The composer's selection chip: false leaves the selection out of the chat until it changes. */
     setSelectionInChat(on) { s.selectionInChat = !!on; emit('chat-context'); },
     /** The edit view's text line (glyph names); null goes back to the glyph in view and its neighbours. */
-    setLine(names) { s.line = Array.isArray(names) && names.length ? [...names] : null; emit('glyph'); },
+    /**
+     * The edit view's text line: glyph names, and the text that spelled them when one did (its
+     * spaces and missing characters break pairs). The occurrence goes back to the glyph's first.
+     * @param {string[] | null} names
+     * @param {{ text?: string | null }} [opts]
+     */
+    setLine(names, { text = null } = {}) {
+      s.line = Array.isArray(names) && names.length ? [...names] : null;
+      s.lineText = s.line && typeof text === 'string' ? text : null;
+      s.occurrence = null;
+      emit('glyph');
+    },
+    /**
+     * Edit one occurrence in the line (issue #63): index counts from 0 over the glyphs in view,
+     * so the second V of "AVAV" (index 3) stays apart from the first (index 1). A view change:
+     * no op, no undo step. Another occurrence of the same glyph keeps the selection, because the
+     * points are the same points.
+     * @param {number} index
+     */
+    setOccurrence(index) {
+      const names = shared.glyphsInView();
+      if (!Number.isInteger(index) || !names[index]) throw new Error(`No occurrence ${index}: the line has ${names.length} glyphs (${names.join(' ')}), counted from 0.`);
+      if (names[index] !== s.glyph) { s.glyph = names[index]; s.selection.clear(); s.highlight = null; }
+      s.occurrence = { index, glyphId: glyphIdOf(s.font, s.glyph) };
+      emit('glyph');
+      return index;
+    },
     /**
      * The scene of the focused half (src/core/scenes.js): letter, line, masters, proof, grid or table.
      * The split half shows only proof, grid or table; the editing scenes stay in the main half.
@@ -107,6 +133,16 @@ export function canvasSide(shared) {
     },
     /** The picked gap as it stands now, { index, pair } with current names, or null. */
     proofGap: currentGap,
+    /**
+     * The active occurrence of the sample showing in Proof (#86): { sample, index, text }, index
+     * into the text's characters (null when the sample has no active letter yet), or null. The files service sets it on recall, step and cancel; it
+     * shows only while the proof text is the sample's text.
+     */
+    setProofOccurrence(occ) {
+      const next = occ ? { sample: String(occ.sample), index: occ.index == null ? null : Number(occ.index), text: String(occ.text) } : null;
+      if (JSON.stringify(next) !== JSON.stringify(s.proofOccurrence)) { s.proofOccurrence = next; emit('scene'); }
+      return next;
+    },
     /** Kerning in the Proof scene on or off. Off is a view switch: the kerning data stays as it is. */
     setProofKerning(on) { if (s.proofKerning !== !!on) { s.proofKerning = !!on; emit('scene'); } return s.proofKerning; },
     /** The project's features.fea files, one { ufo, path, definesCalt } per master's UFO that has one; null when none was read. */
@@ -117,7 +153,7 @@ export function canvasSide(shared) {
       if (s.proofFeatures[tag] !== !!on) { s.proofFeatures = { ...s.proofFeatures, [tag]: !!on }; emit('scene'); }
       return s.proofFeatures;
     },
-    setGlyph(name) { if (s.font.glyphs[name]) { s.glyph = name; s.selection.clear(); s.highlight = null; emit('glyph'); } },
+    setGlyph(name) { if (s.font.glyphs[name]) { s.glyph = name; s.occurrence = null; s.selection.clear(); s.highlight = null; emit('glyph'); } },
     setMaster(id) { if (masterById(s.font, id)) { s.master = masterById(s.font, id).id; s.selection.clear(); emit('master'); } },
     clearHighlight() { s.highlight = null; s.lastFind = null; emit('highlight'); },
     /** The opt-in "move in all masters" mode for gestures. */
