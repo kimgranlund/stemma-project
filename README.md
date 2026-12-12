@@ -63,7 +63,7 @@ src/
   diag/        problems: the buffer, redaction, the stemma.report/1 report and its schema, page hooks
   skills/      chat skills: the built-in Markdown files, their generated registry, the parser and checker
   tools/       the tool surface every caller shares: the model's tool list and the CLI command table
-  agent/       session (the 17 tools, direct edits, proposals, history), the CLI and the chat loop
+  agent/       session (shared state; tools in one file per family: read, edit, project, questions), the CLI and the chat loop
   canvas/      view, render layers, hit testing, Select tool
   formats/     file syntaxes with no model: XML, plist, designspace axis mapping, UFO file names
   store/       save and load: UFO 3 + designspace, the .stemma project folder, zip, .glyphs, OPFS store worker
