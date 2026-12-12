@@ -15,7 +15,7 @@
 // by the normal emission. Glyph swaps (zero <-> zero.slash) run first, on the
 // same private copy, before decomposition (swapLayers).
 
-import { flatPaths } from './outlines.js';
+import { flatPaths, reversed } from './outlines.js';
 import { pathOps } from '../pathops/index.js';
 import { isSmart } from '../core/smart.js';
 import { resolveBindings } from '../core/bindings.js';
@@ -67,7 +67,7 @@ export function swapLayers(font, layers, swaps, { skip = new Set(), styleName = 
     const comps = l.components ?? [];
     const inner = comps.filter((c) => participants.has(c.base));
     if (!inner.length) return { paths: l.paths, components: comps };
-    const drawnIn = componentPaths({ ...l, components: inner, masterId: 'export' }, before).map(({ mirrored, ...p }) => p);
+    const drawnIn = componentPaths({ ...l, components: inner, masterId: 'export' }, before).map(({ mirrored, ...p }) => (mirrored ? reversed(p) : p));
     return { paths: [...l.paths, ...drawnIn], components: comps.filter((c) => !participants.has(c.base)) };
   };
   for (const [a, b] of swaps) {
@@ -93,9 +93,13 @@ export function swapLayers(font, layers, swaps, { skip = new Set(), styleName = 
   if (!Object.values(flat.glyphs).some((g) => g.layers.export.components?.some((c) => c.bind?.mode === 'live'))) return out;
   const r = resolveBindings(flat, swaps.flat());
   for (const n of r.changed) out[n] = r.font.glyphs[n].layers.export;
-  if (r.problems.length) {
-    const list = r.problems.slice(0, 5).map((q) => `${q.glyph}: ${q.reason}`).join('; ');
-    bad(`leaves ${r.problems.length} live placement${r.problems.length === 1 ? '' : 's'} unable to follow the new drawing: ${list}`);
+  // Only problems the swap made count: a placement that could not follow before is left as the upright has it.
+  const key = (q) => `${q.glyph}|${q.id}|${q.reason}`;
+  const old = new Set(resolveBindings(before, swaps.flat()).problems.map(key));
+  const fresh = r.problems.filter((q) => !old.has(key(q)));
+  if (fresh.length) {
+    const list = fresh.slice(0, 5).map((q) => `${q.glyph}: ${q.reason}`).join('; ');
+    bad(`leaves ${fresh.length} live placement${fresh.length === 1 ? '' : 's'} unable to follow the new drawing: ${list}`);
   }
   return out;
 }
