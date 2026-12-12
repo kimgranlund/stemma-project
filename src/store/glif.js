@@ -158,7 +158,8 @@ export function readGlif(text, masterId) {
 }
 
 /** Write one layer as a .glif. Glyph-level fields go in when isDefault is true. */
-export function writeGlif(glyph, layer, { isDefault = true } = {}) {
+export function writeGlif(glyph, layer, { isDefault = true, codeNames = false } = {}) {
+  const toFile = codeNames ? (_scheme, name) => name : storedId;
   const out = ['<?xml version="1.0" encoding="UTF-8"?>', `<glyph${attrString({ name: glyph.name, format: '2' })}>`];
   out.push(`\t<advance${attrString({ width: formatNumber(layer.width ?? 0), height: layer.height != null ? formatNumber(layer.height) : undefined })}/>`);
   for (const u of glyph.unicodes ?? []) out.push(`\t<unicode hex="${u.toString(16).toUpperCase().padStart(4, '0')}"/>`);
@@ -200,10 +201,10 @@ export function writeGlif(glyph, layer, { isDefault = true } = {}) {
 
   const lib = { ...(layer.lib ?? {}) };
   if (isDefault) {
-    for (const [key, field] of Object.entries(GLYPH_KEYS)) if (glyph[field] !== undefined && glyph[field] !== null) lib[key] = key === LIB.anatomy ? mapAnatomy(glyph[field], storedId) : glyph[field];
+    for (const [key, field] of Object.entries(GLYPH_KEYS)) if (glyph[field] !== undefined && glyph[field] !== null) lib[key] = key === LIB.anatomy ? mapAnatomy(glyph[field], toFile) : glyph[field];
   }
   if (Object.keys(nodeTypes).length) lib[LIB.nodeTypes] = nodeTypes;
-  if (layer.treatments?.length) lib[LIB.treatments] = mapTreatments(layer.treatments, storedId);
+  if (layer.treatments?.length) lib[LIB.treatments] = mapTreatments(layer.treatments, toFile);
   for (const [key, field] of Object.entries(LAYER_KEYS)) if (layer[field] != null) lib[key] = layer[field];
   const values = Object.fromEntries((layer.components ?? []).filter((c) => c.values && Object.keys(c.values).length).map((c) => [c.id, c.values]));
   if (Object.keys(values).length) lib[LIB.componentValues] = values;

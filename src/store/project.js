@@ -87,7 +87,7 @@ export async function loadProject(fs) {
       report.problems.push({ file: 'stemma.json', problem: `made by a newer Stemma (format ${manifest.formatVersion})`, fix: 'Opened read-only. Update Stemma to edit it.' });
     } else if (major < Number(FORMAT_VERSION.split('.')[0])) {
       // Older majors read as they are (storedIds.js accepts code names); the next save writes FORMAT_VERSION.
-      report.migratedFrom = String(manifest.formatVersion ?? '1.0');
+      report.migratedFrom = String(manifest.formatVersion || '1.0');
     }
     dsPath = join(root, manifest.sources?.designspace ?? '');
   } else {
@@ -111,7 +111,9 @@ export async function loadProject(fs) {
 
   if (root != null) {
     const read = async (p) => { const t = toText(await fs.read(join(root, p))); return t == null ? undefined : JSON.parse(t); };
-    const treatmentDefaults = mapTreatmentKeys((await read('settings/treatments.json')) ?? {}, codeName);
+    const storedDefaults = (await read('settings/treatments.json')) ?? {};
+    const treatmentDefaults = mapTreatmentKeys(storedDefaults, codeName);
+    if (Object.keys(treatmentDefaults).length < Object.keys(storedDefaults).length) report.problems.push({ file: 'settings/treatments.json', problem: 'a treatment is listed twice, once by its id and once by its code name', fix: 'The id spelling was kept; delete the other key.' });
     font.settings = { font: { ...((await read('settings/font.json')) ?? {}), ...(Object.keys(treatmentDefaults).length ? { treatments: treatmentDefaults } : {}) }, agent: (await read('settings/agent.json')) ?? {} };
     unknownWords = (await read('vocab/unknown.json')) ?? null;
     for (const p of paths.filter((x) => x.startsWith(join(root, 'skills') + '/') && /^[^/]+\.md$/i.test(x.slice(join(root, 'skills').length + 1))).sort()) {

@@ -46,5 +46,7 @@ export function mapTreatments(stack, fn) {
 /** Treatment defaults keyed by type ({ inkTrap: {...} }) with each key mapped by `fn`. */
 export function mapTreatmentKeys(defaults, fn) {
   if (!defaults || typeof defaults !== 'object' || Array.isArray(defaults)) return defaults;
-  return Object.fromEntries(Object.entries(defaults).map(([k, v]) => [fn('treatment', k), v]));
+  // A key spelled both ways (a merge of a 1.x and a 2.0 branch): the stored id wins, whatever the order.
+  const entries = Object.entries(defaults).sort(([a], [b]) => Number(a.includes(':')) - Number(b.includes(':')));
+  return Object.fromEntries(entries.map(([k, v]) => [fn('treatment', k), v]));
 }
