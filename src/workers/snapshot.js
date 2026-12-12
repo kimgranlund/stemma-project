@@ -35,7 +35,7 @@ export function encodeLayers(entries) {
     }
     // Components travel as plain records: the compatibility check compares their bases.
     const components = (layer.components ?? []).map((c) => ({ id: c.id, base: c.base }));
-    data.push({ glyph, master, width: layer.width, paths, ids, coords, kinds, types, tags, components });
+    data.push({ glyph, master, width: layer.width, seq: layer.seq ?? 0, paths, ids, coords, kinds, types, tags, components });
     transfer.push(coords.buffer, kinds.buffer, types.buffer);
   }
   return { data, transfer };
@@ -43,7 +43,8 @@ export function encodeLayers(entries) {
 
 /** Rebuild a plain layer from one snapshot record. */
 export function decodeLayer(rec) {
-  const layer = { glyph: rec.glyph, masterId: rec.master, width: rec.width, paths: [], seq: 0 };
+  // seq is the highest id number used, so ids a worker makes (a treatment's new nodes) don't collide.
+  const layer = { glyph: rec.glyph, masterId: rec.master, width: rec.width, paths: [], seq: rec.seq ?? 0 };
   if (rec.components?.length) layer.components = rec.components;
   let k = 0;
   for (const p of rec.paths) {
