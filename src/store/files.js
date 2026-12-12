@@ -190,6 +190,8 @@ export function createFileService({ store, session, download = () => {}, now = (
       const { axes, targets } = exportTargets(font);
       out.axes = axes.map((a) => a.tag);
       out.namedInstances = targets.filter((t) => t.kind === 'instance').map((t) => t.styleName);
+      const italic = font.settings?.font?.derivedStyles?.[defaultMasterOf(font).id];
+      if (italic && italic.enabled !== false) out.notes.push(`The default master has a derived italic, so a variable italic is built too, every master slanted by ${italic.angle}°; the two fonts come in one zip.`);
     }
     return out;
   }

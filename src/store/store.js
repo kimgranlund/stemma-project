@@ -218,17 +218,21 @@ export function createProjectStore(rootFS) {
         const { font } = await loadProject(fs);
         const r = await compileVariable(font, { tree, srcDir, omitSkipped: !!options.omitSkipped });
         const def = defaultMasterOf(font);
-        // The variable italic, when the default master has a derived italic recipe (issue #85).
-        const it = await compileVariable(font, { tree, srcDir, omitSkipped: !!options.omitSkipped, italic: true });
+        // The variable italic, when the default master has a derived italic recipe (issue #85). It never
+        // takes the upright down with it: a failure is a note, as a static font that is not built.
+        let it = null, failed = [];
+        try { it = await compileVariable(font, { tree, srcDir, omitSkipped: !!options.omitSkipped, italic: true }); }
+        catch (err) { failed = [{ font: 'the variable italic', reason: err.message }]; }
+        // The upright last, so "the last build" (a bare sample compare) is the upright.
         const built = [
+          ...(it ? [{ ...it.font, target: { kind: 'derived', id: `derived:${def.id}`, styleName: it.font.styleName } }] : []),
           { ...r.font, target: { kind: 'master', id: def.id, styleName: def.name } },
-          ...(it ? [{ ...it.font, target: { kind: 'derived', id: `derived:${def.id}`, styleName: font.settings.font.derivedStyles[def.id].styleName } }] : []),
         ];
         const builds = await buildsOf(built, 'variable');
-        const notes = [...r.notes, ...(it ? it.notes.filter((n) => !r.notes.includes(n)).map((n) => `${it.font.fileName}: ${n}`) : [])];
-        if (!it) return { bytes: r.font.bytes, fileName: r.font.fileName, files: null, fonts: [r.font.fileName], builds, notes };
+        const notes = [...failed.map((f) => `Not built: ${f.font}: ${f.reason}`), ...r.notes, ...(it ? it.notes.filter((n) => !r.notes.includes(n)).map((n) => `${it.font.fileName}: ${n}`) : [])];
+        if (!it) return { bytes: r.font.bytes, fileName: r.font.fileName, files: null, fonts: [r.font.fileName], builds, failed, notes };
         const out = new Map(built.map((f) => [join(`${name}-variable`, f.fileName), f.bytes]));
-        return { bytes: await zipTree(out), fileName: `${name}-variable.zip`, files: out.size, fonts: built.map((f) => f.fileName), builds, notes };
+        return { bytes: await zipTree(out), fileName: `${name}-variable.zip`, files: out.size, fonts: built.map((f) => f.fileName), builds, failed, notes };
       }
       throw new Error(`export: unknown format ${format}. Formats: zip, ufo, glyphs, glyphspackage, otf, ttf, variable`);
     },

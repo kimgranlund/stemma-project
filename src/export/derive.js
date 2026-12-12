@@ -105,10 +105,21 @@ export function swapLayers(font, layers, swaps, { skip = new Set(), styleName = 
   return out;
 }
 
-/** The italic's style name by default: "Italic" for Regular (or Roman, Upright), else "<style> Italic". */
-export function italicStyleName(uprightStyle) {
+/**
+ * The italic's style name: "Italic" for Regular (or Roman, Upright), else "<style> Italic". A name
+ * that already says italic is kept. suffix replaces "Italic" (a variable italic named "Slanted").
+ */
+export function italicStyleName(uprightStyle, suffix = 'Italic') {
   const upright = String(uprightStyle ?? 'Regular').trim();
-  return /^(regular|roman|upright)$/i.test(upright) ? 'Italic' : `${upright} Italic`;
+  if (new RegExp(`\\b${suffix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(upright) || /\bitalic\b/i.test(upright)) return upright;
+  return /^(regular|roman|upright)$/i.test(upright) ? suffix : `${upright} ${suffix}`;
+}
+
+/** What a recipe's style name adds to its upright's ("Light Slanted" over "Light" adds "Slanted"). */
+export function italicSuffix(uprightStyle, styleName) {
+  const upright = String(uprightStyle ?? 'Regular').trim();
+  const name = String(styleName).trim();
+  return name.toLowerCase().startsWith(`${upright.toLowerCase()} `) ? name.slice(upright.length + 1).trim() : name;
 }
 
 /** A recipe as stored. angle is the slant in degrees, positive leaning right (Glyphs' "Italic Angle"). */

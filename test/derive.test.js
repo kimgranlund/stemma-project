@@ -393,6 +393,16 @@ test('derive: a variable italic slants every master by the default master\'s rec
   assert.deepEqual(it.font.instances, up.font.instances.map((s) => (/^(regular|roman|upright)$/i.test(s) ? 'Italic' : `${s} Italic`)));
 
   const fu = parse(up.font.bytes), fi = parse(it.font.bytes);
+  // The fvar named instances themselves, through the name table.
+  const { readSfnt } = await import('../src/export/sfnt.js');
+  const fvarNames = (bytes, f) => {
+    const t = readSfnt(bytes).tables.get('fvar');
+    const dv = new DataView(t.buffer, t.byteOffset, t.byteLength);
+    const [axesOff, axisCount, axisSize, count, size] = [dv.getUint16(4), dv.getUint16(8), dv.getUint16(10), dv.getUint16(12), dv.getUint16(14)];
+    return Array.from({ length: count }, (_, i) => f.names.windows?.[dv.getUint16(axesOff + axisCount * axisSize + i * size)]?.en ?? f.names[dv.getUint16(axesOff + axisCount * axisSize + i * size)]?.en);
+  };
+  assert.deepEqual(fvarNames(it.font.bytes, fi), it.font.instances, 'fvar names the italic instances');
+  assert.ok(fvarNames(it.font.bytes, fi).every((n) => /Italic$/.test(n)));
   assert.equal(fi.tables.post.italicAngle, -9);
   assert.equal(fi.tables.os2.fsSelection & 1, 1, 'fsSelection italic');
   assert.equal(fi.tables.head.macStyle & 2, 2, 'macStyle italic');
@@ -412,3 +422,33 @@ test('derive: a variable italic slants every master by the default master\'s rec
   }
   assert.ok(glyph(fi, 'H').unicodes.includes(0x48), 'H keeps U+0048');
 });
+
+test('derive: the variable italic takes a custom name, never fails the upright, and the upright stays the last build', async () => {
+  const { compileVariable } = await import('../src/export/variable.js');
+  const { tree, font: base } = await fixture();
+  const withRecipe = (r) => ({ ...base, settings: { ...(base.settings ?? {}), font: { ...(base.settings?.font ?? {}), derivedStyles: { 'master.Regular': r } } } });
+  const it = await compileVariable(withRecipe({ angle: 9, styleName: 'Slanted' }), { tree, srcDir: 'src', italic: true });
+  assert.equal(it.font.fileName, 'Exp-Slanted-VF.ttf');
+  assert.ok(it.font.instances.every((n) => /Slanted$/.test(n)), it.font.instances.join(', '));
+
+  // Through the store: a swap that cannot be made leaves the upright built, with a note.
+  const { session, run } = setup();
+  await run('derive set Light --angle 9');
+  session.setFontSetting('derivedStyles', { 'm-light': { angle: 9, swaps: [['n', 'gone']] } });
+  await run('save');
+  const p = await run('export variable');
+  assert.match(p.notes.join(' '), /variable italic is built too/);
+  const bad = await run(`accept ${p.proposal}`);
+  assert.equal(bad.exported, 'StemmaTest-VF.ttf');
+  assert.match(JSON.stringify(bad), /Not built: the variable italic: .*gone/);
+
+  await run('derive set Light --angle 9 --swap none');
+  const p2 = await run('export variable');
+  const good = await run(`accept ${p2.proposal}`);
+  assert.equal(good.exported, 'StemmaTest-variable.zip');
+  assert.deepEqual(good.builds.map((b) => b.fileName), ['StemmaTest-Italic-VF.ttf', 'StemmaTest-VF.ttf'], 'the upright is the last build');
+  const c = await session.files.compare({ text: 'nov' });
+  assert.equal(c.target.id, 'm-light', 'a bare compare checks the upright');
+  assert.equal(c.differences, 0);
+});
+
