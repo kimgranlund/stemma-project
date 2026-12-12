@@ -342,7 +342,7 @@ export function makeGlyfLoca(glyphs, { overlaps = false } = {}) {
 const MAX_SUBTABLE = 0xfff0;
 
 /**
- * GPOS with one `kern` lookup of PairPos format 1 subtables (x advance of the
+ * GPOS with a `kern` lookup of PairPos format 1 subtables (x advance of the
  * first glyph), registered for the DFLT and latn scripts. pairs: Map(gid1 ->
  * Map(gid2 -> value)), where a value of a variable font is { value, device:
  * { outer, inner } }: the x advance plus a VariationIndex into GDEF's item
@@ -350,7 +350,56 @@ const MAX_SUBTABLE = 0xfff0;
  * PairSet offsets are 16-bit); when the lookup as a whole would pass 64 KB its
  * subtables go through Extension lookups (type 9), which have 32-bit offsets.
  */
-export function makeGPOS(pairs) {
+export function makeGPOS(pairs, marks = null) {
+  const lookups = [], features = [];
+  const kern = kernLookup(pairs);
+  const markLookups = [];
+  for (const [tag, type, list] of [['mark', 4, marks?.base ?? []], ['mkmk', 6, marks?.mark ?? []]]) {
+    for (const c of list) if (c.marks.length && c.bases.length) markLookups.push({ tag, bytes: markLookup(type, c) });
+  }
+  // Kerning first, as ufo2ft orders them, unless it is so large that the lookups after it
+  // would be out of reach of the LookupList's 16-bit offsets; then the mark lookups go first.
+  const kernFirst = !kern || kern.length < 0xf000;
+  const order = kernFirst ? [...(kern ? [{ tag: 'kern', bytes: kern }] : []), ...markLookups] : [...markLookups, { tag: 'kern', bytes: kern }];
+  for (const tag of ['kern', 'mark', 'mkmk']) {
+    const ids = order.map((l, i) => (l.tag === tag ? i : -1)).filter((i) => i >= 0);
+    if (ids.length) features.push({ tag, lookups: ids });
+  }
+  lookups.push(...order.map((l) => l.bytes));
+  if (!lookups.length) return null;
+
+  // ScriptList: DFLT and latn, each a default LangSys with every feature.
+  const n = features.length;
+  const langSys = 6 + 2 * n;
+  const scripts = new BinWriter();
+  scripts.u16(2);
+  scripts.tag('DFLT').u16(14).tag('latn').u16(14 + 4 + langSys);
+  for (let i = 0; i < 2; i++) {
+    scripts.u16(4).u16(0); // Script: default LangSys right after it, no other languages
+    scripts.u16(0).u16(0xffff).u16(n);
+    for (let k = 0; k < n; k++) scripts.u16(k);
+  }
+  // FeatureList, by tag (kern, mark, mkmk are already in order).
+  const fl = new BinWriter();
+  fl.u16(n);
+  let off = 2 + 6 * n;
+  for (const f of features) { fl.tag(f.tag).u16(off); off += 4 + 2 * f.lookups.length; }
+  for (const f of features) { fl.u16(0).u16(f.lookups.length); for (const i of f.lookups) fl.u16(i); }
+  const ll = new BinWriter();
+  ll.u16(lookups.length);
+  let loff = 2 + 2 * lookups.length;
+  for (const l of lookups) { ll.u16(loff); loff += l.length; }
+  for (const l of lookups) ll.bytes(l);
+
+  const sl = scripts.toBytes(), flb = fl.toBytes(), llb = ll.toBytes();
+  const w = new BinWriter();
+  w.u16(1).u16(0).u16(10).u16(10 + sl.length).u16(10 + sl.length + flb.length);
+  w.bytes(sl).bytes(flb).bytes(llb);
+  return w.toBytes();
+}
+
+/** The kern lookup: PairPos format 1 subtables, through Extension lookups past 64 KB. */
+function kernLookup(pairs) {
   const firsts = [...pairs.keys()].filter((g) => pairs.get(g).size).sort((a, b) => a - b);
   if (!firsts.length) return null;
   const subtables = [];
@@ -383,22 +432,54 @@ export function makeGPOS(pairs) {
   } else {
     subtables.forEach((t, i) => { lookup.setU16(offAt + i * 2, lookup.length); lookup.bytes(t); });
   }
-  const lookupBytes = lookup.toBytes();
+  return lookup.toBytes();
 
-  // ScriptList: DFLT and latn, each a default LangSys with feature 0.
-  const scripts = new BinWriter();
-  scripts.u16(2);
-  scripts.tag('DFLT').u16(14).tag('latn').u16(14 + 12);
-  for (let i = 0; i < 2; i++) scripts.u16(4).u16(0).u16(0).u16(0xffff).u16(1).u16(0); // Script (4 bytes) + LangSys (8)
-  const features = new BinWriter();
-  features.u16(1).tag('kern').u16(8).u16(0).u16(1).u16(0);
-  const lookups = new BinWriter();
-  lookups.u16(1).u16(4).bytes(lookupBytes);
+}
 
-  const sl = scripts.toBytes(), fl = features.toBytes(), ll = lookups.toBytes();
+/**
+ * One MarkBasePos (type 4) or MarkMarkPos (type 6) lookup, format 1, for one
+ * anchor name: c = { marks: [[gid, x, y]] (where each mark's _top is),
+ * bases: [[gid, x, y]] (where each base's, or each earlier mark's, top is) }.
+ * Both lay out alike: coverage of the marks, coverage of the bases, one mark
+ * class, a MarkArray and a BaseArray (Mark2Array) of format 1 anchors.
+ */
+function markLookup(type, c) {
+  const marks = [...c.marks].sort((a, b) => a[0] - b[0]);
+  const bases = [...c.bases].sort((a, b) => a[0] - b[0]);
+  const coverage = (rows) => { const w = new BinWriter(); w.u16(1).u16(rows.length); for (const [g] of rows) w.u16(g); return w.toBytes(); };
+  const markArray = new BinWriter();
+  markArray.u16(marks.length);
+  marks.forEach((_, i) => markArray.u16(0).u16(2 + marks.length * 4 + i * 6)); // class 0, anchor offset from the MarkArray
+  for (const [, x, y] of marks) markArray.u16(1).i16(x).i16(y);
+  const baseArray = new BinWriter();
+  baseArray.u16(bases.length);
+  bases.forEach((_, i) => baseArray.u16(2 + bases.length * 2 + i * 6));
+  for (const [, x, y] of bases) baseArray.u16(1).i16(x).i16(y);
+  const parts = [coverage(marks), coverage(bases), markArray.toBytes(), baseArray.toBytes()];
+  const sub = new BinWriter();
+  let o = 12;
+  const offs = parts.map((p) => { const at = o; o += p.length; return at; });
+  sub.u16(1).u16(offs[0]).u16(offs[1]).u16(1).u16(offs[2]).u16(offs[3]);
+  for (const p of parts) sub.bytes(p);
+  const lookup = new BinWriter();
+  lookup.u16(type).u16(0).u16(1).u16(8).bytes(sub.toBytes());
+  return lookup.toBytes();
+}
+
+/** GDEF 1.0 with only a glyph class definition: 1 base, 3 mark, by glyph id. */
+export function makeGDEF(classes) {
+  const rows = [...classes].filter(([, c]) => c).sort((a, b) => a[0] - b[0]);
+  if (!rows.length) return null;
+  const ranges = [];
+  for (const [g, c] of rows) {
+    const last = ranges.at(-1);
+    if (last && last[1] === g - 1 && last[2] === c) last[1] = g;
+    else ranges.push([g, g, c]);
+  }
   const w = new BinWriter();
-  w.u16(1).u16(0).u16(10).u16(10 + sl.length).u16(10 + sl.length + fl.length);
-  w.bytes(sl).bytes(fl).bytes(ll);
+  w.u16(1).u16(0).u16(12).u16(0).u16(0).u16(0);
+  w.u16(2).u16(ranges.length);
+  for (const [a, b, c] of ranges) w.u16(a).u16(b).u16(c);
   return w.toBytes();
 }
 

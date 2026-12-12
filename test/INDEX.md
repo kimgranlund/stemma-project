@@ -40,6 +40,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `kerning.test.js` | Kerning groups and pairs in the session model (issue #73) and spacing links (issue #71). |
 | `keyed.test.js` | Tests `src/canvas/keyed.js`. |
 | `markdown.test.js` | Tests `src/agent/markdown.js`. |
+| `marks.test.js` | Mark and mkmk positioning in exported static fonts (src/export/marks.js, src/export/tables.js), with the fixture of issue #81 and no precomposed glyph, so only GPOS can stack the … |
 | `masters.test.js` | Masters, axes and named instances (#66, #67): the operations, undo and redo, proposals, and the designspace round trip. |
 | `measure-select.test.js` | Tests `src/measure/index.js`, `src/select/selector.js`, `src/ops/index.js`. |
 | `modelTools.test.js` | Tests `src/agent/session.js`, `src/agent/cli.js`, `src/ops/index.js`. |
@@ -73,6 +74,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `alternates.js` | The contextual-alternates fixture fonts, built the same way by the tests and by scripts/make-alternates-fixture.py (which shapes them with HarfBuzz). |
 | `contracts.js` | Checkers for the invariant and effect kinds of the prototype's operation contracts (kimgranlund/stemma-prototype ontology/schemes/operation.json; the kinds are listed in its … |
 | `files.js` | A session with a files service on a project store in memory, for the files and .glyphs tests. |
+| `gpos.js` | A small reader for the GPOS and GDEF tables the static writer emits, kept apart from src/export/tables.js so the tests do not read the bytes through the code that wrote them. |
 | `prototype.js` | Reads the prototype snapshots in test/fixtures/prototype (written by scripts/export-prototype-fixtures.py) and turns their contours into our layers. |
 | `random.js` | Seeded random layers for property tests. |
 | `sse.js` | Build Messages API event streams by hand for tests: blocks in, SSE text or event objects out. |

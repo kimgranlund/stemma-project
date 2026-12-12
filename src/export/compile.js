@@ -10,8 +10,9 @@
 import { exportTargets, resolveExportTarget, skipExportGlyphs, selectTargets, fileNameClashes, skippedTreatments, featuresText } from './sources.js';
 import { designAxes } from '../formats/designspace.js';
 import { glyphOutline } from './outlines.js';
-import { makeHead, makeHhea, makeHmtx, makeMaxp, makeOS2, makeCmap, makeName, makePost, makeGlyfLoca, makeGPOS, makeGSUB, otRound } from './tables.js';
+import { makeHead, makeHhea, makeHmtx, makeMaxp, makeOS2, makeCmap, makeName, makePost, makeGlyfLoca, makeGPOS, makeGSUB, makeGDEF, otRound } from './tables.js';
 import { caltRule, caltFeatureText, feaDefinesCalt } from '../core/alternates.js';
+import { markAttachment } from './marks.js';
 import { derivedTargets, shearLayers, italicAngleOf } from './derive.js';
 import { writeSfnt, readSfnt } from './sfnt.js';
 import { num } from '../formats/plist.js';
@@ -300,8 +301,13 @@ export async function compileTarget(font, target, { format, tree = null, srcDir 
   const keep = target.kind === 'derived' ? target.recipe.overlap === 'keep' : keepOverlaps;
   const { glyphs, gidOf } = buildGlyphs(font, resolved, flavor, { keepOverlaps: keep || overlapsDone, maxErr }, notes);
   const { pairs, n: kernPairs } = kerningPairs(resolved.kerning, gidOf);
-  const gpos = makeGPOS(pairs);
-  const calt = caltForExport(font, gidOf, featuresText(font, tree, srcDir));
+  const attach = markAttachment(glyphs.map((g) => g.name), resolved.layers, gidOf);
+  attach.notes.forEach((n) => notes.add(n));
+  const fea = featuresText(font, tree, srcDir);
+  if (attach.count && fea && /\bfeature\s+(mark|mkmk)\s*\{/.test(fea)) notes.add('The mark and mkmk features are built from the anchors; the ones in features.fea are not compiled.');
+  const gpos = makeGPOS(pairs, attach.count ? attach.marks : null);
+  const gdef = attach.count ? makeGDEF(attach.classes) : null;
+  const calt = caltForExport(font, gidOf, fea);
   const gsub = makeGSUB(calt);
   const headInfo = { ...info, created: info.created ?? now, modified: now };
   const tables = {
@@ -314,6 +320,7 @@ export async function compileTarget(font, target, { format, tree = null, srcDir 
     post: makePost(info, glyphs, flavor === 'ttf'),
     ...(gpos ? { GPOS: gpos } : {}),
     ...(gsub ? { GSUB: gsub } : {}),
+    ...(gdef ? { GDEF: gdef } : {}),
   };
   const bbox = fontBBox(glyphs);
   if (flavor === 'cff') {

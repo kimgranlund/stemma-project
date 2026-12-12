@@ -32,6 +32,13 @@ function blendLayers(layers, weights, glyph) {
         id: p.id, closed: p.closed,
         points: p.points.map((pt, j) => ({ ...pt, x: mix((l) => l.paths[i].points[j].x), y: mix((l) => l.paths[i].points[j].y) })),
       })),
+      // Anchors interpolate by name when every master has exactly one of that name.
+      ...(first.anchors?.length ? {
+        anchors: first.anchors.filter((a) => layers.every((l) => (l.anchors ?? []).filter((b) => b.name === a.name).length === 1)).map((a) => {
+          const at = (l) => l.anchors.find((b) => b.name === a.name);
+          return { id: a.id, name: a.name, x: mix((l) => at(l).x), y: mix((l) => at(l).y) };
+        }),
+      } : {}),
       ...(first.components?.length ? {
         components: first.components.map((c, i) => ({ ...c, transform: c.transform.map((_, t) => mix((l) => l.components[i].transform[t])) })),
       } : {}),
