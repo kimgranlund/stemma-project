@@ -293,6 +293,8 @@ export function brokenComponents(font, names) {
 
 /** How deep a chain of components componentUses follows before it calls the search incomplete. */
 const USES_DEPTH = 16;
+/** How many routes componentUses lists before it calls the search incomplete. */
+const USES_LIMIT = 2000;
 
 /**
  * Every place `name` is drawn through components in one master: the hosts that
@@ -306,6 +308,7 @@ const USES_DEPTH = 16;
  */
 export function componentUses(font, name, masterId) {
   if (!font.glyphs[name]) throw new Error(`No glyph ${name}`);
+  if (!font.masters.some((m) => m.id === masterId)) throw new Error(`No master ${masterId}. Masters: ${font.masters.map((m) => m.id).join(', ')}`);
   // Reverse edges in this master: base -> placements of it.
   const into = new Map();
   for (const g of Object.values(font.glyphs)) {
@@ -315,6 +318,8 @@ export function componentUses(font, name, masterId) {
     }
   }
   const uses = [], diagnostics = [];
+  const noted = new Set();
+  const note = (d) => { const k = JSON.stringify(d); if (!noted.has(k)) { noted.add(k); diagnostics.push(d); } };
   let complete = true;
   const walk = (base, below, matrix, seen) => {
     for (const e of into.get(base) ?? []) {
@@ -324,24 +329,31 @@ export function componentUses(font, name, masterId) {
         complete = false;
         continue;
       }
+      if (uses.length >= USES_LIMIT) {
+        if (!noted.has('limit')) { noted.add('limit'); diagnostics.push({ kind: 'limit', note: `stopped after ${USES_LIMIT} routes` }); }
+        complete = false;
+        return;
+      }
       const m = composeTransforms(e.transform, matrix);
       const baseGlyph = font.glyphs[base];
-      if (!baseGlyph.layers[masterId] && !isSmart(baseGlyph)) diagnostics.push({ kind: 'missingLayer', glyph: base, host: e.host, placement: e.placement });
-      if (isSmart(baseGlyph)) diagnostics.push({ kind: 'smart', glyph: base, host: e.host, placement: e.placement, note: 'a smart placement draws an interpolation of the part, so its points do not move one for one' });
+      // The base draws nothing in this master, so the route is reported but the answer is not complete.
+      if (!baseGlyph.layers[masterId] && !isSmart(baseGlyph)) { note({ kind: 'missingLayer', glyph: base, host: e.host, placement: e.placement }); complete = false; }
+      if (isSmart(baseGlyph)) note({ kind: 'smart', glyph: base, host: e.host, placement: e.placement, note: 'a smart placement draws an interpolation of the part, so its points do not move one for one' });
       uses.push({ host: e.host, hostId: font.glyphs[e.host].id ?? null, chain, depth: chain.length, transform: m });
-      if (chain.length >= USES_DEPTH) { complete = false; diagnostics.push({ kind: 'truncated', chain: chain.map((c) => `${c.glyph}:${c.placement}`) }); continue; }
+      if (chain.length >= USES_DEPTH && into.get(e.host)?.length) { complete = false; diagnostics.push({ kind: 'truncated', chain: chain.map((c) => `${c.glyph}:${c.placement}`) }); continue; }
       walk(e.host, chain, m, new Set([...seen, e.host]));
     }
   };
   walk(name, [], [1, 0, 0, 1, 0, 0], new Set([name]));
   const key = (u) => `${u.host}\u0000${u.chain.map((c) => c.placement).join('/')}`;
-  uses.sort((a, b) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0));
+  const collator = new Intl.Collator('en', { numeric: true });
+  uses.sort((a, b) => collator.compare(key(a), key(b)));
   const direct = uses.filter((u) => u.depth === 1).length;
   return {
     source: name, sourceId: font.glyphs[name].id ?? null, master: masterId, rev: font.rev ?? 0,
     hosts: new Set(uses.map((u) => u.host)).size,
     occurrences: { direct, indirect: uses.length - direct, total: uses.length },
-    uses, diagnostics, complete,
+    complete, diagnostics, uses,
   };
 }
 

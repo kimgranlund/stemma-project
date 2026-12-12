@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { componentPaths, layerBounds, brokenComponents } from '../src/core/model.js';
+import { componentPaths, layerBounds, brokenComponents, componentUses } from '../src/core/model.js';
 import { checkCompatibility } from '../src/core/checks.js';
 import { readGlif, writeGlif } from '../src/store/glif.js';
 import { createSampleFont } from '../src/data/sampleFont.js';
@@ -244,4 +244,34 @@ test('uses: a valid unused glyph is complete with no matches; a loop ends and is
   assert.equal(r.complete, false);
   assert.ok(r.diagnostics.some((x) => x.kind === 'cycle' && x.chain.join(' ') === 'o:c9 linked:c1'));
   assert.match(r.reading, /incomplete/);
+});
+
+/** A one-master font of glyphs from { name: [[base, transform], ...] }; a name mapped to null has no layer. */
+function chainFont(spec) {
+  const glyphs = {};
+  for (const [name, comps] of Object.entries(spec)) {
+    glyphs[name] = { name, id: `g-${name}`, layers: comps === null ? {} : { m: { paths: [], components: comps.map(([base, transform], i) => ({ id: `c${i + 1}`, base, transform })) } } };
+  }
+  return { masters: [{ id: 'm', name: 'Regular' }], glyphs };
+}
+
+test('uses: nested transforms compose in order, so a scaled and rotated route maps points as componentPaths draws them', () => {
+  const font = chainFont({ o: [], A: [['o', [2, 0, 0, 3, 10, 20]]], B: [['A', [0, 1, -1, 0, 100, 0]]] });
+  const u = componentUses(font, 'o', 'm').uses.find((x) => x.host === 'B');
+  assert.deepEqual(u.transform, [0, 2, -3, 0, 80, 10]);
+  assert.throws(() => componentUses(font, 'o', 'nope'), /No master nope/);
+});
+
+test('uses: a chain of exactly 16 is complete, 17 is truncated, and a missing layer makes the answer incomplete', () => {
+  const t = [1, 0, 0, 1, 0, 0];
+  const chain = (n) => Object.fromEntries([['g0', []], ...Array.from({ length: n }, (_, i) => [`g${i + 1}`, [[`g${i}`, t]]])]);
+  const sixteen = componentUses(chainFont(chain(16)), 'g0', 'm');
+  assert.equal(sixteen.complete, true);
+  assert.equal(sixteen.occurrences.total, 16);
+  const seventeen = componentUses(chainFont(chain(17)), 'g0', 'm');
+  assert.equal(seventeen.complete, false);
+  assert.ok(seventeen.diagnostics.some((d) => d.kind === 'truncated'));
+  const missing = componentUses(chainFont({ o: null, A: [['o', t]], B: [['o', t]] }), 'o', 'm');
+  assert.equal(missing.complete, false);
+  assert.equal(missing.diagnostics.filter((d) => d.kind === 'missingLayer').length, 2);
 });

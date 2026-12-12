@@ -2785,7 +2785,7 @@
    "request": "Which glyphs change if I change the o?",
    "calls": [
     "edit [{\"op\":\"createGlyph\",\"args\":{\"name\":\"o.copy\"}},{\"op\":\"addComponent\",\"args\":{\"base\":\"o\",\"useWidth\":true}}] -- o by reference",
-    "edit [{\"op\":\"createGlyph\",\"args\":{\"name\":\"oo\"}},{\"op\":\"addComponent\",\"args\":{\"base\":\"o.copy\"}},{\"op\":\"addComponent\",\"args\":{\"base\":\"o\",\"x\":560}}] -- Two o",
+    "edit [{\"op\":\"createGlyph\",\"args\":{\"name\":\"oo\"}},{\"op\":\"addComponent\",\"args\":{\"base\":\"o.copy\",\"x\":40}},{\"op\":\"addComponent\",\"args\":{\"base\":\"o\",\"x\":560}}] -- Two o",
     "uses o"
    ],
    "expect": [
@@ -2804,6 +2804,14 @@
     {
      "result": "complete",
      "equals": true
+    },
+    {
+     "result": "uses.1.transform.4",
+     "equals": 40
+    },
+    {
+     "result": "uses.2.transform.4",
+     "equals": 560
     }
    ]
   },
