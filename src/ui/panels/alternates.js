@@ -20,6 +20,7 @@ import { render } from '../../vendor/solid/web/web.js';
 import { For, Show, createSignal, createMemo } from '../../vendor/solid/solid-js/solid.js';
 import { caltRule, checkPairs, proofTrace, MODES } from '../../core/alternates.js';
 import { defaultProofText } from '../../core/text.js';
+import { defaultMasterOf } from '../../core/model.js';
 
 // Solid's html templates build a <template> when they load, so they load only where there is a
 // document; Node tests import this file for its pure functions.
@@ -44,11 +45,25 @@ export function draftModel(font, { defaults, alternates, mode }, { featureCode =
   const pairs = d.map((x, i) => ({ default: x, alternate: a[i] ?? null, review: review.some((r) => r.default === x) }));
   return {
     pairs, problems, review, same,
-    // calt code of the project's own beside a Stemma rule cannot both build the font: resolve it first.
-    blockedBy: featureCode?.definesCalt ? featureCode.path : null,
-    canSet: d.length > 0 && !problems.length && !same && !featureCode?.definesCalt,
+    // calt in the default master's features.fea and a Stemma rule cannot both build the font: export
+    // refuses. The pane warns; Set stays open, since the CLI and the agent can set the rule anyway.
+    feaCalt: feaCaltPath(font, featureCode),
+    canSet: d.length > 0 && !problems.length && !same,
     step: { op: 'setAlternates', args: { defaults: d, alternates: a, mode } },
   };
+}
+
+/** The features.fea export reads (the default master's) when it defines calt, or null. Pure. */
+export function feaCaltPath(font, featureCode) {
+  const dir = defaultMasterOf(font)?.ufo?.dir;
+  const hit = (featureCode ?? []).find((f) => f.definesCalt && (!f.ufo || f.ufo === dir));
+  return hit ? hit.path : null;
+}
+
+/** Defaults typed so far plus more names, each once, keeping the order. Pure. */
+export function addNames(defaults, names) {
+  const have = parseNames(defaults);
+  return [...have, ...names.filter((n, i) => n && !have.includes(n) && names.indexOf(n) === i)].join(' ');
 }
 
 /** Glyph names from addresses (a find's result, n/Bold/p1/n4 or n), each once, in the order found. */
@@ -93,7 +108,7 @@ export default {
       const draft = createMemo(() => draftModel(ui.font(), fields(), { featureCode: ui.featureCode() }));
       const [suffix, setSuffix] = createSignal('.ss01');
       const found = createMemo(() => namesFromAddresses(ui.highlight() ?? []));
-      const add = (names) => edit('defaults', [...parseNames(fields().defaults), ...names.filter((n) => !parseNames(fields().defaults).includes(n))].join(' '));
+      const add = (names) => edit('defaults', addNames(fields().defaults, names));
       // A setAlternates proposal already waiting: Set would file a second one.
       const waiting = createMemo(() => { ui.decisions(); return [...session.state.proposals.values()].some((p) => p.steps.some((st) => st.op === 'setAlternates')); });
       const shownNote = createMemo(() => { const n = note(); return n && n.font === ui.font() ? n.text : ''; });
@@ -123,15 +138,16 @@ export default {
             <input data-alt-defaults spellcheck="false" autocomplete="off" placeholder="B C Ccedilla" value=${() => fields().defaults} onInput=${(e) => edit('defaults', e.target.value)} />
           </label>
           <div class="actions small">
-            <button type="button" data-alt-add-view onClick=${() => add([ui.glyph()])}>${() => `Add ${ui.glyph()}`}</button>
-            <button type="button" data-alt-add-found disabled=${() => !found().length} title="The glyphs of the last find, in the order found" onClick=${() => add(found())}>${() => (found().length ? `Add found (${found().length})` : 'Add found')}</button>
+            <button type="button" data-alt-add-view onClick=${() => add([ui.glyph()])}>${() => `Add ${ui.glyph()} to defaults`}</button>
+            <button type="button" data-alt-add-found disabled=${() => !found().length} aria-describedby="alt-found-hint" onClick=${() => add(found())}>${() => (found().length ? `Add found glyphs (${found().length})` : 'Add found glyphs')}</button>
           </div>
+          <p class="muted small" id="alt-found-hint">${() => (found().length ? `The glyphs of the last find: ${found().join(' ')}` : 'Find glyphs (⌘K, or find in the chat) to add them all at once.')}</p>
           <label class="small">Alternates, in the same order
             <input data-alt-alternates spellcheck="false" autocomplete="off" placeholder="B.ss01 C.ss01 Ccedilla.ss01" value=${() => fields().alternates} onInput=${(e) => edit('alternates', e.target.value)} />
           </label>
           <div class="actions small">
             <label class="suffix">Suffix <input data-alt-suffix spellcheck="false" autocomplete="off" size="6" value=${suffix} onInput=${(e) => setSuffix(e.target.value)} /></label>
-            <button type="button" data-alt-by-suffix disabled=${() => !parseNames(fields().defaults).length || !suffix().trim()} onClick=${() => edit('alternates', alternatesBySuffix(fields().defaults, suffix()))}>Name alternates by suffix</button>
+            <button type="button" data-alt-by-suffix disabled=${() => !parseNames(fields().defaults).length || !suffix().trim()} onClick=${() => edit('alternates', alternatesBySuffix(fields().defaults, suffix()))}>Replace alternates with defaults + suffix</button>
           </div>
           <label class="small">Mode
             <select data-alt-mode onChange=${(e) => edit('mode', e.target.value)}>
@@ -143,9 +159,9 @@ export default {
           </ol>
           <For each=${() => draft().problems}>${(p) => tpl`<p class="warn small">${p}</p>`}</For>
           <Show when=${() => draft().review.length}><p class="small">${() => 'A pairing whose names differ goes to Decisions for review before it applies.'}</p></Show>
-          <Show when=${() => draft().blockedBy}><p class="warn small" data-alt-fea>${() => `${draft().blockedBy} defines calt itself. A font can hold one calt definition, so export refuses both: delete the calt block from that file first.`}</p></Show>
+          <Show when=${() => draft().feaCalt}><p class="warn small" id="alt-fea" role="status" data-alt-fea>${() => `${draft().feaCalt} defines calt too, and export refuses a font with both. Delete the calt block in that file outside Stemma and reopen the project, or delete this rule.`}</p></Show>
           <div class="actions">
-            <button type="submit" class="primary" data-alt-set disabled=${() => !draft().canSet || waiting()}>Set rule</button>
+            <button type="submit" class="primary" data-alt-set aria-describedby=${() => (draft().feaCalt ? 'alt-fea' : null)} disabled=${() => !draft().canSet || waiting()}>Set rule</button>
             <button type="button" data-alt-cancel disabled=${() => !edits()} onClick=${cancel}>Cancel</button>
             <button type="button" data-alt-delete disabled=${() => !rule()} onClick=${del}>Delete rule</button>
           </div>

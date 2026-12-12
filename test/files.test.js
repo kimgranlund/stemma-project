@@ -359,19 +359,34 @@ test('export: a proposal is refused after the font changes, and stays open when 
   assert.ok(!session.state.exports.has(q.proposal));
 });
 
-test('opening a project reads whether its features.fea defines calt, for the Alternates pane', async () => {
+test('opening a project reads each master\'s features.fea, and the pane follows the default master', async () => {
+  const { feaCaltPath } = await import('../src/ui/panels/alternates.js');
   const rootFS = createMemoryFS();
   const a = setup({ rootFS });
   await a.run('save');
-  assert.equal(a.session.state.featureCode, null);
-  const fea = [...rootFS.files.keys()].find((k) => /\.ufo\/fontinfo\.plist$/.test(k)).replace(/fontinfo\.plist$/, 'features.fea');
-  await rootFS.write(fea, 'feature calt {\n  sub n by o;\n} calt;\n');
-  const b = setup({ rootFS });
-  await b.run(`open ${(await b.run('projects'))[0].id}`);
-  assert.equal(b.session.state.featureCode.definesCalt, true);
-  assert.match(b.session.state.featureCode.path, /\.ufo\/features\.fea$/);
-  await rootFS.write(fea, '# feature calt { } calt;\nfeature liga { sub f i by f_i; } liga;\n');
-  const c = setup({ rootFS });
-  await c.run(`open ${(await c.run('projects'))[0].id}`);
-  assert.equal(c.session.state.featureCode.definesCalt, false, 'a commented-out block and another feature do not count');
+  assert.equal(a.session.state.featureCode, null, 'a font never opened from a project has none');
+  const reopen = async () => { const b = setup({ rootFS }); await b.run(`open ${(await b.run('projects'))[0].id}`); return b; };
+  const font = (await reopen()).session.state.font;
+  const def = font.masters.find((m) => m.id === font.defaultMaster) ?? font.masters[0];
+  const other = font.masters.find((m) => m !== def);
+  assert.ok(other, 'the sample font has two masters');
+  const feaOf = (m) => [...rootFS.files.keys()].find((k) => k.includes(`/${m.ufo.dir}/fontinfo.plist`)).replace(/fontinfo\.plist$/, 'features.fea');
+
+  // calt in a master export does not read: listed, but no warning.
+  await rootFS.write(feaOf(other), 'feature calt {\n  sub n by o;\n} calt;\n');
+  let b = await reopen();
+  assert.equal(b.session.state.featureCode.length, 1);
+  assert.equal(feaCaltPath(b.session.state.font, b.session.state.featureCode), null);
+  // Making that master the default makes it the file export reads, with no reopen.
+  await b.run(`edit setDefaultMaster master=${other.name} -- test`);
+  assert.match(feaCaltPath(b.session.state.font, b.session.state.featureCode) ?? '', new RegExp(`${other.ufo.dir}/features\\.fea$`));
+
+  // In the default master: warned. A commented-out block and another feature do not count.
+  await rootFS.write(feaOf(def), 'feature calt {\n  sub n by o;\n} calt;\n');
+  b = await reopen();
+  assert.match(feaCaltPath(b.session.state.font, b.session.state.featureCode) ?? '', new RegExp(`${def.ufo.dir}/features\\.fea$`));
+  await rootFS.write(feaOf(def), '# feature calt { } calt;\nfeature liga { sub f i by f_i; } liga;\n');
+  b = await reopen();
+  assert.equal(feaCaltPath(b.session.state.font, b.session.state.featureCode), null);
+  assert.equal(b.session.state.featureCode.find((f) => f.ufo === def.ufo.dir).definesCalt, false);
 });

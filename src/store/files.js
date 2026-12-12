@@ -407,18 +407,19 @@ export function createFileService({ store, session, download = () => {}, now = (
 
   // ---------------------------------------------------------------- feature code
 
-  // The default master's features.fea is kept as written and never compiled; the Alternates pane
-  // needs to know whether it defines calt itself, since export refuses that beside a Stemma rule.
+  // Each master's features.fea is kept as written and never compiled. Export reads the default
+  // master's, and refuses a calt block there beside a Stemma rule, so the Alternates pane needs to
+  // know which files define calt. All masters are read, so a later change of default master shows.
   hooks.afterOpen.push(async (out, { font, projectId: id }) => {
     const ds = font.project?.manifest?.sources?.designspace;
-    const dir = defaultMasterOf(font)?.ufo?.dir;
-    let info = null;
-    if (id && store.readFiles && ds && dir) {
-      const path = join(dirname(ds), dir, 'features.fea');
-      const [hit] = await store.readFiles({ projectId: id, paths: [path] });
-      if (hit) info = { path, definesCalt: feaDefinesCalt(hit[1]) };
+    let files = null;
+    if (id && store.readFiles && ds) {
+      const wanted = [...new Set(Object.values(font.masters ?? {}).map((m) => m.ufo?.dir).filter(Boolean))].map((ufo) => ({ ufo, path: join(dirname(ds), ufo, 'features.fea') }));
+      const hits = new Map(await store.readFiles({ projectId: id, paths: wanted.map((w) => w.path) }));
+      if (projectId() !== id) return; // another project opened meanwhile
+      files = wanted.filter((w) => hits.has(w.path)).map((w) => ({ ...w, definesCalt: feaDefinesCalt(hits.get(w.path)) }));
     }
-    session.canvas.setFeatureCode(info);
+    session.canvas.setFeatureCode(files);
   });
 
   // ---------------------------------------------------------------- proof samples

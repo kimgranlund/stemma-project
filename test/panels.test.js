@@ -37,7 +37,7 @@ test('the Layers panel lists masters, paths, treatments and endings for the glyp
 });
 
 test('the Alternates pane checks a draft as typed: pairs, review flags, refusals, and nothing to set when it matches the rule', async () => {
-  const { draftModel, draftFromRule, parseNames, namesFromAddresses, alternatesBySuffix } = await import('../src/ui/panels/alternates.js');
+  const { draftModel, draftFromRule, parseNames, namesFromAddresses, alternatesBySuffix, addNames, feaCaltPath } = await import('../src/ui/panels/alternates.js');
   const { baseFont, withRule } = await import('./support/alternates.js');
   const font = baseFont('T');
   assert.deepEqual(parseNames(' B, C\n/Ccedilla '), ['B', 'C', 'Ccedilla']);
@@ -62,11 +62,16 @@ test('the Alternates pane checks a draft as typed: pairs, review flags, refusals
   assert.equal(alternatesBySuffix('B C', '.ss01'), 'B.ss01 C.ss01');
   assert.equal(alternatesBySuffix('B C', 'alt'), 'B.alt C.alt');
   assert.equal(alternatesBySuffix('B C', ' '), '');
-  // features.fea with its own calt stops Set and says which file.
-  const fea = draftModel(font, { defaults: 'B', alternates: 'B.ss01', mode: 'class' }, { featureCode: { path: 'sources/T.ufo/features.fea', definesCalt: true } });
-  assert.equal(fea.canSet, false);
-  assert.equal(fea.blockedBy, 'sources/T.ufo/features.fea');
-  assert.equal(draftModel(font, { defaults: 'B', alternates: 'B.ss01', mode: 'class' }, { featureCode: { path: 'x', definesCalt: false } }).canSet, true);
+  assert.deepEqual(namesFromAddresses(null), []);
+  assert.equal(addNames('B C', ['C', 'D', 'D', 'B', 'E']), 'B C D E', 'each once, in order');
+  // calt in the default master's features.fea: a warning, and Set stays open (the CLI can set the rule too).
+  const dir = font.masters[0].ufo?.dir ?? null;
+  const code = [{ ufo: dir, path: 'sources/T.ufo/features.fea', definesCalt: true }];
+  const fea = draftModel(font, { defaults: 'B', alternates: 'B.ss01', mode: 'class' }, { featureCode: code });
+  assert.equal(fea.feaCalt, 'sources/T.ufo/features.fea');
+  assert.equal(fea.canSet, true);
+  assert.equal(feaCaltPath(font, [{ ufo: 'Other.ufo', path: 'x', definesCalt: true }]), dir === 'Other.ufo' ? 'x' : null, 'another master\'s file is not the one export reads');
+  assert.equal(feaCaltPath(font, [{ ufo: dir, path: 'x', definesCalt: false }]), null);
 });
 // ---------------------------------------------------------------- Samples and Italic (issues #86, #85)
 
