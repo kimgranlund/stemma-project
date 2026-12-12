@@ -28,7 +28,7 @@ import { createSession } from '../src/agent/session.js';
 import { createChat, httpTransport } from '../src/agent/chat.js';
 import { masterById } from '../src/core/model.js';
 import { assertOne, runCall } from './run.mjs';
-import { makeAttachment, sniffType } from '../src/agent/images.js';
+import { makeAttachment, sniffType, createImageShelf } from '../src/agent/images.js';
 
 const here = (p) => fileURLToPath(new URL(p, import.meta.url));
 
@@ -52,7 +52,7 @@ export async function loadCaseImage(path) {
 // Ids and selector syntax have no place in a designer's words.
 const NOT_PLAIN = /\b[nhsp]\d+\b|>>|\$c\d|\[[a-zA-Z]+[<>=]/;
 // Assertions that read state the agent's words or calls can't fake.
-const STATE_ONLY = ['anyOf', 'ink', 'point', 'nodeNear', 'same', 'handleCount', 'nodeCount', 'pathCount', 'path', 'measure', 'metrics', 'glyph', 'compatible', 'treatment', 'queued', 'onlyChanged', 'undoDepth', 'openProposals', 'reply', 'skillProposal', 'skill'];
+const STATE_ONLY = ['anyOf', 'ink', 'point', 'nodeNear', 'same', 'handleCount', 'nodeCount', 'pathCount', 'path', 'measure', 'metrics', 'backgroundImage', 'glyph', 'compatible', 'treatment', 'queued', 'onlyChanged', 'undoDepth', 'openProposals', 'reply', 'skillProposal', 'skill'];
 
 export function loadAgentCases(file = here('./agent.json')) {
   return JSON.parse(readFileSync(file, 'utf8')).cases;
@@ -82,6 +82,10 @@ export function checkCases(cases) {
 /** A fresh session for a case: sample font, glyph and master in view, selection, setup lines run. */
 async function startCase(c) {
   const session = createSession({ font: createSampleFont(), glyph: c.glyph ?? 'n' });
+  // The case's images are the ones the chat holds, so a step can place only those (addImage).
+  const shelf = createImageShelf();
+  for (const att of await Promise.all((c.images ?? []).map(loadCaseImage))) shelf.keep(att);
+  session.useImages(shelf);
   if (c.master) session.canvas.setMaster(masterById(session.font, c.master).id);
   for (const line of c.setup ?? []) await runCall(session, line);
   if (c.selection) session.canvas.setSelection(c.selection);

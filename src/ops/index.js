@@ -16,6 +16,7 @@ import { register as anatomy } from './anatomy.js';
 import { register as anchor } from './anchor.js';
 import { register as kerning } from './kerning.js';
 import { register as alternates } from './alternates.js';
+import { register as image } from './image.js';
 import { register as master } from './master.js';
 import { register as designspace } from './designspace.js';
 import { register as font } from './font.js';
@@ -35,6 +36,7 @@ export function registerAll(reg) {
   anchor(reg);
   kerning(reg);
   alternates(reg);
+  image(reg);
   master(reg);
   designspace(reg);
   font(reg);

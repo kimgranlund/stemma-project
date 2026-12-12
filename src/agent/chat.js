@@ -29,7 +29,7 @@ import { createModelTools } from '../tools/modelTools.js';
 import { SSEParser, StreamError, Turn, echo } from './stream.js';
 import { isCommand } from '../tools/commands.js';
 import { ALWAYS_ALLOWED, skillText } from '../skills/skill.js';
-import { IMAGE_LIMITS, countImages, imageChars, imageBlock, imageInfo, imageLine } from './images.js';
+import { IMAGE_LIMITS, countImages, imageChars, imageBlock, imageInfo, imageLabel, imageLine } from './images.js';
 
 // maxRounds: model calls per request. warnRounds: how many calls before that limit the model is
 // told how many it has left, so a long request ends with an answer instead of being cut off.
@@ -280,7 +280,8 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
     const imageAt = chat.transcript.length;
     const imageLines = images.map((img) => ({ tool: 'image', input: imageInfo(img), cli: imageLine(img), isError: false }));
     const keepImages = () => { if (imageLines.length) chat.transcript.splice(imageAt, 0, ...imageLines); };
-    for (const img of images) blocks.push(imageBlock(img));
+    // Each is followed by its name, so a step can place it to trace over (addImage).
+    for (const img of images) blocks.push(imageBlock(img), { type: 'text', text: imageLabel(img) });
     if (typeof context === 'string' && context.trim()) blocks.push({ type: 'text', text: context });
     if (request) blocks.push({ type: 'text', text: request });
     else if (slash) blocks.push({ type: 'text', text: `Use the ${slash.skill.name} skill on what is in view.` });

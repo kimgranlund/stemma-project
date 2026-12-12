@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   IMAGE_LIMITS, fitSize, visualTokens, toBase64, fromBase64, sniffType, makeAttachment, attachmentPath,
-  imageBlock, imageInfo, imageLine, countImages, createImageDraft, createImageShelf,
+  imageBlock, imageInfo, imageLabel, imageLine, countImages, createImageDraft, createImageShelf,
 } from '../src/agent/images.js';
 import { createChat } from '../src/agent/chat.js';
 import { createSession } from '../src/agent/session.js';
@@ -123,9 +123,12 @@ test('images go ahead of the words as base64 image blocks, and the script names 
   assert.equal(first.role, 'user');
   // After the skill catalog (it opens a chat's first request), the image, then the words.
   const blocks = first.content.filter((b) => !(b.type === 'text' && b.text.startsWith('<skills')));
-  assert.deepEqual(blocks.map((b) => b.type), ['image', 'text']);
+  assert.deepEqual(blocks.map((b) => b.type), ['image', 'text', 'text']);
   assert.equal(blocks[0].source.data, toBase64(PNG));
-  assert.equal(blocks[1].text, 'match this terminal');
+  // Its name follows it, so a step can place it to trace over.
+  assert.equal(blocks[1].text, imageLabel(a));
+  assert.match(blocks[1].text, new RegExp(`sha256:${a.hash}`));
+  assert.equal(blocks[2].text, 'match this terminal');
   // The image stays in the history, so the next call still sees it.
   assert.equal(countImages(requests[1]), 1);
   assert.equal(countImages(chat.messages), 1);
@@ -140,7 +143,7 @@ test('an image alone is a message; a chat stops at 20 images and refuses before 
   const { chat, requests } = chatWith([turnEvents([{ type: 'text', text: 'A sketch of a g.' }])]);
   const a = await png();
   assert.equal(await chat.send('', { images: [a] }), true);
-  assert.deepEqual(requests[0][0].content.filter((b) => !b.text?.startsWith('<skills')).map((b) => b.type), ['image']);
+  assert.deepEqual(requests[0][0].content.filter((b) => !b.text?.startsWith('<skills')).map((b) => b.type), ['image', 'text']);
   await assert.rejects(chat.send(''), /empty/);
   await assert.rejects(chat.send('x', { images: Array(5).fill(a) }), /can carry 4 images/);
   // Fill the history to 20 images by hand: the 21st is refused and nothing is sent.

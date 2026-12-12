@@ -5580,6 +5580,77 @@
      "undoDepth": 3
     }
    ]
+  },
+  {
+   "id": "image-trace-default",
+   "category": "image",
+   "request": "Put this sketch behind the n in Light so I can trace it.",
+   "calls": [
+    "edit addImage image=sha256:5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e -- Trace over the sketch"
+   ],
+   "expect": [
+    {
+     "backgroundImage": "n/Light",
+     "image": "sha256:5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e",
+     "x": 0,
+     "y": -250,
+     "height": 1000,
+     "opacity": 0.5
+    },
+    {
+     "backgroundImage": "n/Bold",
+     "none": true
+    },
+    {
+     "metrics": "n/Light",
+     "width": 560
+    },
+    {
+     "undo": "Trace over the sketch"
+    }
+   ]
+  },
+  {
+   "id": "image-trace-placed",
+   "category": "image",
+   "request": "Trace this sketch over the n in Bold: x-height to baseline, faint, starting at the left sidebearing.",
+   "calls": [
+    "edit addImage image=sha256:5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e x=80 y=0 height=500 opacity=0.2 -- Trace over the sketch"
+   ],
+   "expect": [
+    {
+     "backgroundImage": "n/Bold",
+     "image": "sha256:5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e",
+     "x": 80,
+     "y": 0,
+     "height": 500,
+     "opacity": 0.2
+    },
+    {
+     "backgroundImage": "n/Light",
+     "none": true
+    }
+   ],
+   "master": "Bold"
+  },
+  {
+   "id": "image-move-and-remove",
+   "category": "image",
+   "request": "Move the sketch behind the n up 20 and make it fainter, then take it off again in Light.",
+   "calls": [
+    "edit addImage image=sha256:5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e",
+    "edit setImage y=-230 opacity=0.3",
+    "edit deleteImage -- No sketch"
+   ],
+   "expect": [
+    {
+     "backgroundImage": "n/Light",
+     "none": true
+    },
+    {
+     "undo": "No sketch"
+    }
+   ]
   }
  ]
 }

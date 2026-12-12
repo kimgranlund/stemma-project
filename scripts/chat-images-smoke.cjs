@@ -87,8 +87,8 @@ async function run(browser, scheme, schemaCheck) {
   const body = JSON.parse((await posted).postData());
   const content = body.messages.at(-1).content.filter((b) => !(b.type === 'text' && b.text.startsWith('<skills')));
   const img = content[0];
-  if (content.map((b) => b.type).join() !== 'image,text' || img.source.type !== 'base64' || !/^image\/(png|jpeg)$/.test(img.source.media_type) || /\s/.test(img.source.data)) fail(`${scheme}: sent ${JSON.stringify(content.map((b) => b.type))}`);
-  else ok(`${scheme}: Send posts the image as a base64 ${img.source.media_type} block ahead of the words (${Math.round(img.source.data.length * 3 / 4 / 1024)} KB)`);
+  if (content.map((b) => b.type).join() !== 'image,text,text' || !content[1].text.includes(img && 'sha256:') || img.source.type !== 'base64' || !/^image\/(png|jpeg)$/.test(img.source.media_type) || /\s/.test(img.source.data)) fail(`${scheme}: sent ${JSON.stringify(content.map((b) => b.type))}`);
+  else ok(`${scheme}: Send posts the image as a base64 ${img.source.media_type} block, named by its hash, ahead of the words (${Math.round(img.source.data.length * 3 / 4 / 1024)} KB)`);
   await page.waitForFunction(() => !stemma.chat.busy);
   const chipsAfter = await page.$$eval('[data-chat-images] .image-chip', (els) => els.length);
   if (chipsAfter) fail(`${scheme}: ${chipsAfter} chips stayed after sending`);
@@ -141,6 +141,30 @@ async function run(browser, scheme, schemaCheck) {
   await shot('report');
   for (const c of await page.evaluate(contrastReport)) if (c.ratio < 4.5) fail(`${scheme}: form text under 4.5:1: ${c.sel} "${c.text}" ${c.ratio}:1`);
   await page.keyboard.press('Escape');
+
+  // Trace: the log's button places the image behind the glyph in view, in this master, as one undo step.
+  await page.click('#chat .msg.images .image-sent:last-child .image-trace');
+  await page.waitForFunction(() => document.querySelector('#background image.bg-image'), null, { timeout: 5000 }).catch(() => {});
+  const placed = await page.evaluate(() => ({ bg: stemma.session.layer.backgroundImage, href: document.querySelector('#background image')?.getAttribute('href') ?? '', box: document.querySelector('#background image')?.getBBox().height ?? 0, label: stemma.session.state.undoStack.at(-1)?.label }));
+  if (placed.bg?.image !== ref?.[1] || !placed.href.startsWith('blob:') || !placed.box || !/^Trace over/.test(placed.label ?? '')) fail(`${scheme}: trace ${JSON.stringify(placed)}`);
+  else ok(`${scheme}: Trace places the image behind the n (y ${placed.bg.y}, height ${placed.bg.height}) as the undo step "${placed.label}"`);
+  await page.evaluate(() => stemma.run('edit setImage opacity=0.3'));
+  await page.waitForFunction(() => document.querySelector('#background image')?.getAttribute('opacity') === '0.3', null, { timeout: 3000 }).catch(() => {});
+  const op = await page.$eval('#background image', (e) => e.getAttribute('opacity'));
+  if (op !== '0.3') fail(`${scheme}: opacity ${op}`); else ok(`${scheme}: setImage fades it`);
+  await shot('trace');
+
+  // Saved and opened on a fresh page, the image is read back from attachments/ and drawn again.
+  await page.evaluate(() => stemma.run('save'));
+  const pid = await page.evaluate(() => stemma.session.font.project.manifest.id);
+  await page.reload();
+  await page.waitForFunction(() => window.stemma?.chat);
+  if (await page.$('#background image')) fail(`${scheme}: an image before the project is open`);
+  await page.evaluate((id) => stemma.run(`open ${id} --discard`), pid);
+  await page.waitForFunction(() => document.querySelector('#background image.bg-image'), null, { timeout: 5000 }).catch(() => {});
+  const again = await page.evaluate(() => ({ href: document.querySelector('#background image')?.getAttribute('href') ?? '', box: document.querySelector('#background image')?.getBBox().height ?? 0, op: document.querySelector('#background image')?.getAttribute('opacity') }));
+  if (!again.href.startsWith('blob:') || !again.box || again.op !== '0.3') fail(`${scheme}: reopened ${JSON.stringify(again)}`); else ok(`${scheme}: reopened, the project's own copy of the image is drawn behind the n`);
+  await shot('reopened');
 
   if (errors.length) fail(`${scheme}: page errors: ${errors.join(' | ')}`); else ok(`${scheme}: no page errors`);
   await context.close();

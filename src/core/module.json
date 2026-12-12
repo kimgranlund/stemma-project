@@ -10,6 +10,7 @@
   "dom": false,
   "public": [
     "alternates.js",
+    "backgroundImage.js",
     "bindings.js",
     "checks.js",
     "compose.js",

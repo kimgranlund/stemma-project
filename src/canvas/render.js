@@ -2,6 +2,7 @@
 // change and SVG is never read back. Each frame writes only the elements
 // whose attributes changed (see keyed.js). Render layers, bottom to top:
 //
+//   #background  font units  the layer's background image to trace over (src/core/backgroundImage.js), faded
 //   #metrics     font units  baseline, x-height, cap height, ascender, descender, sidebearings, overshoot zone bands
 //   #context     font units  neighbouring glyphs in the line
 //   #outline     font units  the active layer: one compound <path> fills every closed contour (nonzero, so a
@@ -29,7 +30,7 @@ import { guideToSVG } from './inspectGuides.js';
 import { zoneHits, zonesOf } from '../core/checks.js';
 
 const NS = 'http://www.w3.org/2000/svg';
-const LAYERS = ['metrics', 'context', 'outline'];
+const LAYERS = ['background', 'metrics', 'context', 'outline'];
 const SCREEN = ['handles', 'nodes', 'selection', 'agent'];
 
 export function createStage(svg) {
@@ -129,7 +130,8 @@ function setHTML(stage, id, html) {
  *       ghostMoved:Set, context: [{ layer, offset }], drag: { segment points for the triangle } | null,
  *       marquee: { a, b } | null, overlay: tool overlay items (overlay.js) | null, width, anchors: false hides the layer's anchors,
  *       zones: the master in view ({ zones, metrics }) to draw its overshoot zones and mark nodes against them | null,
- *       guides: the Masters scene inspector's guides (inspectGuides.js), drawn with #context, never hit }
+ *       guides: the Masters scene inspector's guides (inspectGuides.js), drawn with #context, never hit,
+ *       background: the layer's background image to trace over (backgroundMarkup) | null }
  * Returns the time spent in ms; stage.writes holds the DOM writes of the frame.
  */
 export function renderFrame(stage, st) {
@@ -149,6 +151,9 @@ export function renderFrame(stage, st) {
     for (const id of SCREEN) g[id].setAttribute('transform', pan);
     stage.writes += 1 + SCREEN.length;
   }
+
+  // #background: written only when the image or its placement changes.
+  setHTML(stage, 'background', backgroundMarkup(st.background));
 
   // #metrics and #context change only with the glyph, master or width, not during a drag.
   const m = st.metrics ?? {};
@@ -334,6 +339,23 @@ export function renderFrame(stage, st) {
  * @param {any} KL @param {any} KO @param {any} layer @param {any} live
  * @param {(p: any) => string} dOf
  */
+/**
+ * The background image as SVG in font units: { href, x, y, height, opacity } with href an object URL,
+ * or null while the image is not in the chat or the project, which draws a dashed square in its place.
+ * The image keeps its proportions: it is fitted to its height and set from its left edge.
+ */
+export function backgroundMarkup(bg) {
+  if (!bg) return '';
+  const { x, y, height: h, opacity } = bg;
+  // Font space runs y up; flipping back here draws the picture (and the note) upright.
+  const at = `translate(${f1(x)} ${f1(y + h)}) scale(1 -1)`;
+  if (!bg.href) {
+    return `<g class="bg-image missing" transform="${at}"><rect width="${f1(h)}" height="${f1(h)}" vector-effect="non-scaling-stroke"/>` +
+      `<text x="${f1(h / 2)}" y="${f1(h / 2)}" font-size="${f1(h / 16)}" text-anchor="middle">image not found</text></g>`;
+  }
+  return `<image class="bg-image" transform="${at}" href="${escapeHtml(bg.href)}" width="${f1(h * 20)}" height="${f1(h)}" preserveAspectRatio="xMinYMin meet" opacity="${opacity}"/>`;
+}
+
 export function drawOutline(KL, KO, layer, live, dOf) {
   // The fill lives in the live pool, the first child of #outline, whether or not
   // treatments are live, so it always paints under the strokes and keeps one

@@ -18,6 +18,7 @@ import { mountTensionControl } from './canvas/tensionControl.js';
 import { mountBoundsControl, boundsOverlay } from './canvas/boundsControl.js';
 import { bboxOf } from './core/geometry.js';
 import { findPoint, masterById } from './core/model.js';
+import { imageHash } from './core/backgroundImage.js';
 import { measureLayer } from './measure/index.js';
 import { treatmentTargets } from './treatments/targets.js';
 import { mountFileControls } from './ui/fileMenu.js';
@@ -57,6 +58,9 @@ try {
 } catch (err) { console.warn('Workers unavailable, font-wide jobs run on the main thread', err); }
 
 const session = createSession({ font: createSampleFont(), pool, glyph: 'n' });
+// The chat's images, and the images the open project's layers trace over (src/agent/images.js).
+const chatImages = { draft: createImageDraft(), shelf: createImageShelf() };
+session.useImages(chatImages.shelf);
 // The view state as Solid signals, set from the session one way (src/ui/viewState.js).
 const ui = createViewState(session);
 const view = createView();
@@ -122,6 +126,8 @@ function requestRender() {
   scheduled = true;
   requestAnimationFrame(() => { scheduled = false; draw(); });
 }
+// An image that arrives (sent in the chat, or read from the opened project) may be one a layer traces over.
+chatImages.shelf.subscribe(requestRender);
 
 /**
  * What the stage draws around the glyph being edited, by scene:
@@ -255,11 +261,26 @@ function drawFrame() {
     overlay: activeTool === 'pen' ? pen.overlay() : activeTool === 'measure' ? measure.overlay() : boundsOverlay(layer, s.selection),
     cuts: s.cutMode ? { targets: treatmentTargets(layer), pick: s.cutPick } : null,
     zones: s.showZones ? masterById(session.font, s.master) : null,
+    background: backgroundOf(layer),
   });
   placePin();
   frames.push({ ms: frameMs, writes: stage.writes ?? 0 });
   if (frames.length > 120) frames.shift();
   updateStatus();
+}
+
+/** Object URLs of the images layers trace over, by hash; an image's bytes never change, so its URL is kept. */
+const imageUrls = new Map();
+
+/** The layer's background image for the stage, with an object URL once its bytes are here. */
+function backgroundOf(layer) {
+  const bg = layer.backgroundImage;
+  if (!bg) return null;
+  const hash = imageHash(bg.image);
+  let href = imageUrls.get(hash) ?? null;
+  const att = href ? null : chatImages.shelf.get(hash);
+  if (att) { href = URL.createObjectURL(new Blob([att.bytes], { type: att.mediaType })); imageUrls.set(hash, href); }
+  return { href, x: bg.x, y: bg.y, height: bg.height, opacity: bg.opacity };
 }
 
 function sceneParts() {
@@ -456,7 +477,6 @@ mountProposals({
 });
 
 // Images in the chat: the composer's draft, and the shelf of those sent, which each save writes to attachments/.
-const chatImages = { draft: createImageDraft(), shelf: createImageShelf() };
 const files = mountFileControls({
   session, el: $('file-controls'), storageScope: preview?.scope ?? null, attachments: chatImages.shelf,
   // Resolved on click: the Problems UI is mounted after the menu.

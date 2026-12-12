@@ -130,16 +130,22 @@ export function createProjectStore(rootFS) {
     /**
      * Text files of a saved project, by folder or by path, relative to the project
      * folder: readFiles({ projectId, prefix: 'history/checkpoints/' }) or
-     * readFiles({ projectId, paths: ['objects/ab/cd….glif'] }). Returns [[path, text]].
+     * readFiles({ projectId, paths: ['objects/ab/cd….glif'] }). Returns [[path, text]], or
+     * [[path, bytes]] with bytes: true (the chat's images in attachments/). A path that is not
+     * there is left out.
      */
-    async readFiles({ projectId, prefix = null, paths = null }) {
+    async readFiles({ projectId, prefix = null, paths = null, bytes = false }) {
       const fs = projectFS(projectId);
       const all = await fs.list();
       const root = findProjectRoot(all);
       const strip = (p) => (root ? p.slice(root.length + 1) : p);
       const wanted = paths ? paths.map((p) => join(root, p)) : all.filter((p) => strip(p).startsWith(prefix ?? ''));
       const out = [];
-      for (const p of wanted) { const t = toText(await fs.read(p)); if (t != null) out.push([strip(p), t]); }
+      for (const p of wanted) {
+        const data = await fs.read(p);
+        if (data == null) continue;
+        out.push([strip(p), bytes ? (typeof data === 'string' ? new TextEncoder().encode(data) : data) : toText(data)]);
+      }
       return out;
     },
 
