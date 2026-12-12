@@ -525,6 +525,9 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
       const glyphCount = Object.keys(after).length;
       const listed = steps.find((st) => agent.alwaysPropose.includes(st.op));
       if (listed) propose = true;
+      // An op that asks for review (a calt pairing whose names do not match) becomes a proposal.
+      const review = r.warnings.find((w) => w.code === 'needsReview');
+      if (review && !propose) { propose = true; proposeReason ??= `review: ${review.message}`; }
       // Anatomy tags are the designer's to confirm, once per glyph: never applied directly.
       const tags = normalized.find((st) => registry.get(st.op).namespace === 'anatomy');
       if (tags) { propose = true; proposal.personOnly = 'anatomy'; }

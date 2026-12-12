@@ -4095,6 +4095,70 @@
      "equals": "$p2"
     }
    ]
+  },
+  {
+   "id": "alternates-repeat-o",
+   "category": "alternates",
+   "request": "When two o's come in a row, give the second one an alternate drawing, 20 units wider.",
+   "calls": [
+    "edit createGlyph name=o.ss01 width=580 -- An alternate o",
+    "edit addRectangle x=60 y=0 width=460 height=500 --glyph o.ss01 -- Draw the alternate o",
+    "edit setAlternates defaults=o alternates=o.ss01 mode=repeat -- The second o of a pair takes o.ss01"
+   ],
+   "expect": [
+    {
+     "shape": "noon",
+     "glyphs": [
+      "n",
+      "o",
+      "o.ss01",
+      "n"
+     ],
+     "origins": [
+      0,
+      560,
+      1120,
+      1700
+     ]
+    },
+    {
+     "shape": "noon",
+     "calt": false,
+     "glyphs": [
+      "n",
+      "o",
+      "o",
+      "n"
+     ]
+    },
+    {
+     "shape": "nono",
+     "glyphs": [
+      "n",
+      "o",
+      "n",
+      "o"
+     ]
+    },
+    {
+     "undo": "The second o of a pair takes o.ss01"
+    }
+   ]
+  },
+  {
+   "id": "alternates-class-refuses-unequal",
+   "category": "alternates",
+   "request": "Pair n and o with one alternate.",
+   "calls": [
+    "edit createGlyph name=o.ss01 -- An alternate o",
+    "edit addRectangle x=60 y=0 width=400 height=500 --glyph o.ss01 -- Draw it",
+    "edit setAlternates defaults=n,o alternates=o.ss01 -- Pair them"
+   ],
+   "expect": [
+    {
+     "error": "same length"
+    }
+   ]
   }
  ]
 }
