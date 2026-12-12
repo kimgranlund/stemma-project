@@ -428,8 +428,13 @@ body:has(.layout.narrow) .project-name, body:has(.layout.narrow) .cmdk-open-labe
 #selection .probe-label { fill: var(--warn); font-size: 11px; font-variant-numeric: tabular-nums; paint-order: stroke; stroke: var(--bg); stroke-width: 3px; }
 #selection .probe-label.gap { fill: var(--muted); }
 .canvas-wrap[data-tool="pen"] #input, .canvas-wrap[data-tool="measure"] #input { cursor: crosshair; }
-.tension-control { position: absolute; top: 12px; right: 12px; display: flex; gap: 8px; align-items: center; padding: 4px 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.12); font-size: 12px; color: var(--muted); }
+.canvas-controls { position: absolute; top: 12px; right: 12px; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.tension-control { display: flex; gap: 8px; align-items: center; padding: 4px 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.12); font-size: 12px; color: var(--muted); }
 .tension-control[hidden] { display: none; }
 .tension-control label { display: flex; gap: 6px; align-items: center; }
 .tension-control input[hidden] { display: none; }
 .tension-control output { min-width: 7ch; font-variant-numeric: tabular-nums; color: var(--ink); }
+.bounds-control input { width: 6ch; font-variant-numeric: tabular-nums; }
+.bounds-control select { font-size: 12px; }
+#selection .bounds-points { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 3 3; }
+#selection .bounds-ink { stroke: var(--accent); stroke-width: 1; opacity: 0.7; }

@@ -6,6 +6,7 @@ The SVG editing surface: viewport, rendering, hit testing, the Select tool and t
 
 | File | What it is |
 |---|---|
+| `boundsControl.js` | The selection's two boxes and a resize. |
 | `hittest.js` | Hit testing in model space. |
 | `keyed.js` | A keyed element pool for one SVG group. |
 | `measureTool.js` | The Measure tool (L): a slice across the ink at the pointer, horizontal by default and vertical with Option held. |
