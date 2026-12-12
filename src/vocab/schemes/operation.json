@@ -1120,6 +1120,204 @@
         "add missing anchors",
         "set anchors"
       ]
+    },
+    {
+      "id": "addMaster",
+      "prefLabel": "add master",
+      "definition": "Add a master at a location on the existing axes. copy \"outlines\" (default) duplicates another master (from; default the default master) as an independent copy: every layer, smart layer, component, anchor and live treatment, with the same point ids. copy \"empty\" gives every glyph an empty layer with the donor's width. The new master gets its own id and UFO folder; nothing is shared with the donor.",
+      "namespace": "master",
+      "effects": {
+        "structural": true,
+        "readOnly": false,
+        "destructive": false,
+        "idempotent": false
+      },
+      "masters": "all",
+      "altLabel": [
+        "new master",
+        "duplicate master",
+        "duplicate a master",
+        "add a master",
+        "add source"
+      ]
+    },
+    {
+      "id": "deleteMaster",
+      "prefLabel": "delete master",
+      "definition": "Delete a master and its layer in every glyph. The default master cannot be deleted (make another the default first), nor the last one. Its UFO folder is left on disk.",
+      "namespace": "master",
+      "effects": {
+        "structural": true,
+        "readOnly": false,
+        "destructive": true,
+        "idempotent": false
+      },
+      "masters": "all",
+      "altLabel": [
+        "remove master",
+        "delete a master"
+      ]
+    },
+    {
+      "id": "setMaster",
+      "prefLabel": "set master",
+      "definition": "Change a master's name, location (design coordinates), vertical metrics or overshoot zones. Metrics and zones move reference lines only: no outline moves. Values not given stay as they are.",
+      "namespace": "master",
+      "effects": {
+        "structural": false,
+        "readOnly": false,
+        "destructive": false,
+        "idempotent": true
+      },
+      "masters": "all",
+      "altLabel": [
+        "edit master",
+        "rename master",
+        "master metrics",
+        "move master",
+        "alignment zones"
+      ]
+    },
+    {
+      "id": "setDefaultMaster",
+      "prefLabel": "set default master",
+      "definition": "Make a master the default (the origin of the designspace). Each axis' default becomes that master's location, in user coordinates through the axis map.",
+      "namespace": "master",
+      "effects": {
+        "structural": false,
+        "readOnly": false,
+        "destructive": false,
+        "idempotent": true
+      },
+      "masters": "all",
+      "altLabel": [
+        "default master",
+        "origin master",
+        "make default"
+      ]
+    },
+    {
+      "id": "setLocations",
+      "prefLabel": "set locations",
+      "definition": "Move several masters at once, and optionally change the default master, as one change: swapping two masters' locations passes through no conflict. masters maps a master to its new design location. Instances that follow a master move with it; other instances keep their place.",
+      "namespace": "master",
+      "effects": {
+        "structural": false,
+        "readOnly": false,
+        "destructive": false,
+        "idempotent": true
+      },
+      "masters": "all",
+      "altLabel": [
+        "swap masters",
+        "move masters"
+      ]
+    },
+    {
+      "id": "addAxis",
+      "prefLabel": "add axis",
+      "definition": "Add an axis. minimum, default and maximum are user coordinates; map gives [user, design] pairs. Every master and instance sits at the axis default until moved. Registered tags (wght, wdth, opsz, ital, slnt) are lowercase; a custom tag is usually uppercase, such as HGHT.",
+      "namespace": "designspace",
+      "effects": {
+        "structural": false,
+        "readOnly": false,
+        "destructive": false,
+        "idempotent": false
+      },
+      "masters": "all",
+      "altLabel": [
+        "new axis",
+        "add an axis"
+      ]
+    },
+    {
+      "id": "setAxis",
+      "prefLabel": "set axis",
+      "definition": "Change an axis: its tag (masters and instances follow the retag), name, user minimum, default and maximum, visibility or map ([user, design] pairs). Master locations are design coordinates and do not move; the default must still map onto the default master.",
+      "namespace": "designspace",
+      "effects": {
+        "structural": false,
+        "readOnly": false,
+        "destructive": false,
+        "idempotent": true
+      },
+      "masters": "all",
+      "altLabel": [
+        "edit axis",
+        "retag axis",
+        "axis mapping",
+        "axis map"
+      ]
+    },
+    {
+      "id": "deleteAxis",
+      "prefLabel": "delete axis",
+      "definition": "Delete an axis. Every master must sit at its default first, or two masters could collapse onto one location; instances drop their coordinate on it.",
+      "namespace": "designspace",
+      "effects": {
+        "structural": false,
+        "readOnly": false,
+        "destructive": true,
+        "idempotent": false
+      },
+      "masters": "all",
+      "altLabel": [
+        "remove axis"
+      ]
+    },
+    {
+      "id": "addInstance",
+      "prefLabel": "add instance",
+      "definition": "Add a named instance (a style the font exports, such as Condensed at Width 50). It may share its name or location with a master; it stays where it is put unless linkedMaster makes it follow a master. location is in user coordinates unless space is design.",
+      "namespace": "designspace",
+      "effects": {
+        "structural": false,
+        "readOnly": false,
+        "destructive": false,
+        "idempotent": false
+      },
+      "masters": "all",
+      "altLabel": [
+        "new instance",
+        "add an instance",
+        "add style",
+        "add export"
+      ]
+    },
+    {
+      "id": "setInstance",
+      "prefLabel": "set instance",
+      "definition": "Change a named instance: its style or family name, its location (user coordinates unless space is design; axes not given keep their value), or the master it follows (linkedMaster; null unlinks it and keeps it where it is now).",
+      "namespace": "designspace",
+      "effects": {
+        "structural": false,
+        "readOnly": false,
+        "destructive": false,
+        "idempotent": true
+      },
+      "masters": "all",
+      "altLabel": [
+        "edit instance",
+        "rename instance",
+        "move instance",
+        "link instance"
+      ]
+    },
+    {
+      "id": "deleteInstance",
+      "prefLabel": "delete instance",
+      "definition": "Delete a named instance. Masters and other instances are not touched.",
+      "namespace": "designspace",
+      "effects": {
+        "structural": false,
+        "readOnly": false,
+        "destructive": true,
+        "idempotent": false
+      },
+      "masters": "all",
+      "altLabel": [
+        "remove instance"
+      ]
     }
   ]
 }

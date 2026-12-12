@@ -15,23 +15,15 @@
 import { parseXML, elements, firstElement } from '../store/xml.js';
 import { parsePlist, num } from '../store/plist.js';
 import { join, toText } from '../store/paths.js';
-import { defaultMasterOf, mapToDesign } from '../store/ufo.js';
+import { defaultMasterOf, mapToDesign, instancesOf } from '../store/ufo.js';
+import { designToUser, instanceLocation } from '../core/designspace.js';
 import { liveLayer, treatmentEnv } from '../treatments/index.js';
 import { drawOutSmart } from '../core/smart.js';
 import { designModel } from '../core/variation.js';
 import { pathArea } from '../core/model.js';
 
 /** Design-space value -> user-space value, inverting the axis map (piecewise linear). */
-export function mapToUser(axis, value) {
-  const maps = [...(axis.inner ?? '').matchAll(/<map\s+input="([^"]+)"\s+output="([^"]+)"/g)].map((m) => [Number(m[2]), Number(m[1])]).sort((p, q) => p[0] - q[0]);
-  if (!maps.length) return value;
-  if (value <= maps[0][0]) return maps[0][1];
-  for (let i = 1; i < maps.length; i++) {
-    const [x0, y0] = maps[i - 1], [x1, y1] = maps[i];
-    if (value <= x1) return x1 === x0 ? y1 : y0 + ((value - x0) / (x1 - x0)) * (y1 - y0);
-  }
-  return maps[maps.length - 1][1];
-}
+export const mapToUser = designToUser;
 
 /** Axes in design coordinates: [{ tag, name, min, default, max, inner }]. */
 export function exportAxes(font) {
@@ -49,36 +41,30 @@ export function exportAxes(font) {
   });
 }
 
-/** The designspace's <instances>, read from the elements the model keeps as written. */
+/**
+ * The designspace's instances, from the records src/store/ufo.js reads (each coordinate in the
+ * space it was written in, or following a linked master). An instance Stemma keeps only as
+ * written (a location label, a yvalue) is reported and not exported.
+ */
 export function readInstances(font, axes = exportAxes(font)) {
   const out = [];
   const problems = [];
-  for (const xml of font.designspace?.extra ?? []) {
-    if (!/^\s*<instances[\s>]/.test(xml)) continue;
-    const root = parseXML(xml);
-    for (const el of elements(root, 'instance')) {
-      const styleName = el.attrs.stylename ?? el.attrs.name ?? 'Instance';
-      const loc = {};
-      const locEl = firstElement(el, 'location');
-      if (!locEl && el.attrs.location) { problems.push(`Instance ${styleName} uses a location label (${el.attrs.location}); labels are not read yet, so it is not exported.`); continue; }
-      for (const d of locEl ? elements(locEl, 'dimension') : []) {
-        const axis = axes.find((a) => a.name === d.attrs.name || a.tag === d.attrs.name);
-        if (!axis) continue;
-        if (d.attrs.xvalue != null) loc[axis.tag] = Number(d.attrs.xvalue);
-        else if (d.attrs.uservalue != null) loc[axis.tag] = mapToDesign(axis, Number(d.attrs.uservalue));
-      }
-      for (const a of axes) loc[a.tag] ??= a.default;
-      // Two instances with one style name still get ids of their own, so either can be chosen.
-      let id = `instance:${styleName}`;
-      for (let k = 2; out.some((t) => t.id === id); k++) id = `instance:${styleName}:${k}`;
-      out.push({
-        kind: 'instance', id, name: el.attrs.name ?? null,
-        familyName: el.attrs.familyname ?? font.familyName, styleName,
-        styleMapFamilyName: el.attrs.stylemapfamilyname, styleMapStyleName: el.attrs.stylemapstylename,
-        postscriptFontName: el.attrs.postscriptfontname,
-        location: loc, userLocation: Object.fromEntries(axes.map((a) => [a.tag, mapToUser(a, loc[a.tag])])),
-      });
-    }
+  for (const inst of instancesOf(font)) {
+    const styleName = inst.styleName ?? inst.name ?? 'Instance';
+    if (inst.unsupported) { problems.push(`Instance ${styleName} uses ${inst.unsupported}, which Stemma does not read yet, so it is not exported.`); continue; }
+    const at = instanceLocation(font, inst, axes.map((a) => ({ ...a, minimum: a.min, maximum: a.max, default: mapToUser(a, a.default) })));
+    const loc = Object.fromEntries(axes.map((a) => [a.tag, at[a.tag] ?? a.default]));
+    const attrs = inst.attrs ?? {};
+    // Two instances with one style name still get ids of their own, so either can be chosen.
+    let id = `instance:${styleName}`;
+    for (let k = 2; out.some((t) => t.id === id); k++) id = `instance:${styleName}:${k}`;
+    out.push({
+      kind: 'instance', id, instanceId: inst.id, name: inst.name ?? null,
+      familyName: inst.familyName ?? font.familyName, styleName,
+      styleMapFamilyName: attrs.stylemapfamilyname, styleMapStyleName: attrs.stylemapstylename,
+      postscriptFontName: attrs.postscriptfontname,
+      location: loc, userLocation: Object.fromEntries(axes.map((a) => [a.tag, mapToUser(a, loc[a.tag])])),
+    });
   }
   return { instances: out, problems };
 }

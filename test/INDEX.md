@@ -33,6 +33,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `ids.test.js` | Stable glyph ids: references made before a rename still point at the same glyph after it. |
 | `keyed.test.js` | Tests `src/canvas/keyed.js`. |
 | `markdown.test.js` | Tests `src/agent/markdown.js`. |
+| `masters.test.js` | Masters, axes and named instances (#66, #67): the operations, undo and redo, proposals, and the designspace round trip. |
 | `measure-select.test.js` | Tests `src/measure/index.js`, `src/select/selector.js`, `src/ops/index.js`. |
 | `modelTools.test.js` | Tests `src/agent/session.js`, `src/agent/cli.js`, `src/ops/index.js`. |
 | `move-speed.test.js` | Tests `src/ops/index.js`, `src/core/compose.js`, `src/core/model.js`. |

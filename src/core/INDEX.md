@@ -8,6 +8,7 @@ The model and the machinery every other folder builds on: plain-data font model,
 |---|---|
 | `checks.js` | Checks are rules that return warnings. |
 | `compose.js` | Operations compose. |
+| `designspace.js` | Masters, axes and instances as editable records: the pure logic the master and designspace operations (src/ops/master.js, src/ops/designspace.js) and the designspace reader and … |
 | `geometry.js` | Pure Bezier and vector math. |
 | `html.js` | Text placed into HTML or SVG markup. |
 | `ids.js` | Stable ids for glyphs, and the lookups between a glyph's id and its name. |

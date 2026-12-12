@@ -3964,6 +3964,101 @@
      "compatible": true
     }
    ]
+  },
+  {
+   "id": "add-master-copy",
+   "category": "masters",
+   "request": "Add a Medium master at weight 500, copied from Light.",
+   "glyph": "n",
+   "calls": [
+    "edit addMaster name=Medium location.wght=500 from=Light -- Add Medium"
+   ],
+   "expect": [
+    {
+     "master": "Medium",
+     "location": {
+      "wght": 500
+     }
+    },
+    {
+     "glyph": "n",
+     "masters": 3
+    },
+    {
+     "metrics": "n/Medium",
+     "width": 560
+    },
+    {
+     "onlyChanged": [
+      "n",
+      "o",
+      "v"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "master-xheight-only",
+   "category": "masters",
+   "request": "Raise Bold's x-height to 520 without moving any outline.",
+   "glyph": "n",
+   "calls": [
+    "edit setMaster master=Bold metrics.xHeight=520 -- Taller x-height in Bold"
+   ],
+   "expect": [
+    {
+     "master": "Bold",
+     "metrics": {
+      "xHeight": 520
+     }
+    },
+    {
+     "master": "Light",
+     "metrics": {
+      "xHeight": 500
+     }
+    },
+    {
+     "onlyChanged": []
+    }
+   ]
+  },
+  {
+   "id": "add-named-instance",
+   "category": "masters",
+   "request": "Add a Regular instance at weight 400.",
+   "glyph": "n",
+   "calls": [
+    "edit addInstance styleName=Regular location.wght=400 -- Add Regular"
+   ],
+   "expect": [
+    {
+     "instance": "Regular",
+     "design": {
+      "wght": 400
+     },
+     "user": {
+      "wght": 400
+     }
+    },
+    {
+     "onlyChanged": []
+    }
+   ]
+  },
+  {
+   "id": "refuse-master-on-master",
+   "category": "masters",
+   "request": "Add a master called Heavy at weight 700.",
+   "glyph": "n",
+   "calls": [
+    "edit addMaster name=Heavy location.wght=700"
+   ],
+   "expect": [
+    {
+     "error": "same location"
+    }
+   ]
   }
  ]
 }
