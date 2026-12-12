@@ -15,7 +15,7 @@
 import { validate } from '../core/schema.js';
 import { EXPORT_FORMATS } from '../export/formats.js';
 
-const MAX_RESULT_CHARS = 16000;
+export const MAX_RESULT_CHARS = 16000;
 
 const str = (description) => ({ type: 'string', description });
 const strList = (description) => ({ type: 'array', items: { type: 'string' }, description });
@@ -245,7 +245,7 @@ function specs(registry) {
     {
       name: 'describe',
       effect: 'read-only',
-      description: "Look up an operation (its arguments, effects and an example), a treatment, or a word in Stemma's vocabulary (definition and synonyms). With no name, lists every operation. Words the vocabulary does not know are reported, never guessed.",
+      description: "Look up an operation (its arguments, effects and an example), a treatment, or a word in Stemma's vocabulary (definition and synonyms). With no name, lists every operation by family, one line each; name one to get the rest. Words the vocabulary does not know are reported, never guessed.",
       input_schema: { type: 'object', properties: { name: str('An operation, treatment or word.') }, additionalProperties: false },
       run: (s, i) => s.tools.describe(i.name || undefined),
       cli: (i) => `help${i.name ? ` ${i.name}` : ''}`,

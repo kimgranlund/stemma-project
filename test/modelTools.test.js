@@ -5,7 +5,7 @@ import { createSampleFont } from '../src/data/sampleFont.js';
 import { createSession } from '../src/agent/session.js';
 import { runCommand } from '../src/agent/cli.js';
 import { registry } from '../src/ops/index.js';
-import { createModelTools } from '../src/tools/modelTools.js';
+import { createModelTools, MAX_RESULT_CHARS } from '../src/tools/modelTools.js';
 
 const tools = createModelTools(registry);
 const fresh = () => createSession({ font: createSampleFont(), glyph: 'n' });
@@ -168,4 +168,20 @@ test('scope "all" fails whole when a master cannot take the step; scope "this" i
     { op: 'bakeTreatments', glyph: 'n', args: {} },
   ]) assert.throws(() => s.tools.edit([{ ...op, scope: 'this' }], { why: 'x' }), /scope "this" is for repairing one master/);
   assert.throws(() => s.tools.edit([{ op: 'nudgeNodes', glyph: 'n', args: { ids: ['n3'], dx: 1, dy: 0 }, scope: 'some' }], { why: 'x' }), /scope is "this"/);
+});
+
+test('describe() lists every operation in well under the result cap; describe(op) keeps the whole summary', async () => {
+  const s = createSession({ font: createSampleFont(), glyph: 'n' });
+  const r = await createModelTools(registry).dispatch(s, 'describe', {});
+  assert.equal(r.isError, false);
+  // A quarter of the cap is kept free, so a new operation fails here long before the list is cut.
+  assert.ok(r.content.length <= MAX_RESULT_CHARS * 0.75, `describe() is ${r.content.length} characters; keep it under ${MAX_RESULT_CHARS * 0.75}`);
+  const all = JSON.parse(r.content);
+  const listed = Object.values(all.operations).flat().map((line) => line.split(':')[0]);
+  assert.deepEqual(listed.sort(), registry.list().map((o) => o.name).sort(), 'every operation is listed once');
+  // The list gives the first sentence; describe(<operation>) still gives the whole summary.
+  const op = registry.list().find((o) => o.name === 'insertNode');
+  assert.equal(all.operations.node.find((l) => l.startsWith('insertNode:')), 'insertNode: Insert a node on a segment without changing its shape.');
+  assert.equal(s.tools.describe('insertNode').summary, op.summary);
+  assert.match(op.summary, /arc-length midpoint/);
 });
