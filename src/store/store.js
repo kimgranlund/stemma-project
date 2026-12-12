@@ -145,6 +145,45 @@ export function createProjectStore(rootFS) {
 
     async remove({ projectId }) { await trash(projectId); return { trashed: projectId }; },
 
+    /**
+     * A copy of a saved project as a new project with its own id, name and folder (#88: a Height
+     * experiment made from a Width family). Sources, settings, skills and samples come along; history,
+     * checkpoint objects and open proposals stay with the original. The original is only read: a
+     * copy that fails part way is removed again and the original is untouched.
+     * Returns { projectId, root, manifest }.
+     */
+    async copy({ projectId, familyName, now = Date.now() }) {
+      const name = String(familyName ?? '').trim();
+      if (!name) throw new Error('copy: give the copy a family name');
+      const tree = await exportTree(projectFS(projectId));
+      const root = findProjectRoot([...tree.keys()]);
+      if (root == null) throw new Error(`copy: ${projectId} has no stemma.json`);
+      const manifest = JSON.parse(toText(tree.get(join(root, 'stemma.json'))));
+      const id = ulid(now);
+      const newRoot = `${safeName(name, 'Untitled')}.stemma`;
+      const iso = new Date(now).toISOString().replace(/\.\d+Z$/, 'Z');
+      const next = { ...manifest, id, name, created: iso, copiedFrom: { id: manifest.id ?? projectId, name: manifest.name ?? null, at: iso } };
+      const fs = projectFS(id);
+      try {
+        // The tree is re-based on the folder that holds the .stemma folder, so sources kept beside it
+        // (sources.designspace "../src/…") land beside the copy's folder in the same place.
+        const parent = dirname(root);
+        for (const [p, d] of tree) {
+          const q = parent && parent !== '.' ? (p.startsWith(parent + '/') ? p.slice(parent.length + 1) : p) : p;
+          const inRoot = q.startsWith(basename(root) + '/');
+          const rel = inRoot ? q.slice(basename(root).length + 1) : null;
+          // History, checkpoint objects, saved proposals and build receipts stay with the original.
+          if (rel != null && (/^(history|objects|proposals)\//.test(rel) || rel === 'stemma.json' || rel === 'proof/builds.json')) continue;
+          await fs.write(rel != null ? join(newRoot, rel) : q, d);
+        }
+        await fs.write(join(newRoot, 'stemma.json'), new TextEncoder().encode(JSON.stringify(next, null, 2) + '\n'));
+      } catch (err) {
+        await trash(id).catch(() => {});
+        throw err;
+      }
+      return { projectId: id, root: newRoot, manifest: next };
+    },
+
     /** The project as a .stemma.zip (cache/ left out). */
     async exportZip({ projectId }) {
       const tree = await exportTree(projectFS(projectId));

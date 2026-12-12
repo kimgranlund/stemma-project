@@ -24,6 +24,7 @@
 import { settingsOf, defaultMasterOf } from '../core/model.js';
 import { feaDefinesCalt } from '../core/alternates.js';
 import { ensureGlyphIds } from './project.js';
+import { writeSources } from './ufo.js';
 import { runStepsOnFont } from '../core/compose.js';
 import { makeCheckpoint, planRestore, proposalRecord, proposalPath, snapshotGlyph, checkpointScope } from './checkpoints.js';
 import { ulid, join, dirname } from '../formats/filePaths.js';
@@ -102,6 +103,55 @@ export function createFileService({ store, session, download = () => {}, now = (
     }
     if (store.persisted && !(await store.persisted())) out.notice = 'The browser has not agreed to keep this data; download a zip to be safe.';
     return out;
+  }
+
+  /**
+   * Save as a new project (#88: a Height experiment made from a Width family). The open font, with
+   * any unsaved changes, is written as a copy with its own id, family name and folder, and the copy
+   * is then opened as if from the project list (a fresh undo history, no linked folder). The
+   * original stays exactly as it was last saved, with its link. Nothing in the session changes
+   * until the copy is saved; if anything fails, the half-made copy is removed and the session is
+   * left on the original as it was.
+   * @param {{ familyName?: string }} [req]
+   */
+  async function saveAs({ familyName } = {}) {
+    const name = String(familyName ?? '').trim();
+    if (!name) throw new Error('save --as: give the copy a family name, such as save --as "Brisa Height"');
+    if (name === session.font.familyName) throw new Error(`save --as: the copy needs a name other than ${name}, so its folder and exports are its own`);
+    if (session.font.project?.readOnly) throw new Error('save --as: this project is open read-only.');
+    const taken = (await store.list()).find((p) => p.name === name);
+    if (taken) throw new Error(`save --as: a project called ${name} is already saved here (${taken.id}); pick another name, or open that one`);
+    const from = projectId();
+    ensureGlyphIds(session.font);
+    // The copy keeps the source file names the original uses, so its sources folder holds one set:
+    // a font never reloaded from disk has no file names yet and would get new ones from the new family.
+    const { designspace, ufoDirs } = writeSources(session.font, '');
+    const pinned = {
+      ...session.font,
+      masters: session.font.masters.map((m) => ({ ...m, ufo: { ...(m.ufo ?? {}), dir: ufoDirs.get(m.id) } })),
+      designspace: { ...(session.font.designspace ?? {}), file: designspace },
+    };
+    // The rename runs on the copy only, outside the undo history and never as a proposal.
+    const renamed = runStepsOnFont(session.registry, pinned, defaultMasterOf(pinned).id, [{ op: 'setFamilyName', args: { familyName: name } }]).font;
+    const pending = pendingHistory();
+    let copy = null;
+    try {
+      if (from) copy = await store.copy({ projectId: from, familyName: name, now: now() });
+      const font = { ...renamed, project: copy ? { dir: copy.root, manifest: copy.manifest } : null };
+      const extra = { extraFiles: {}, removeFiles: [] };
+      for (const fn of hooks.beforeSave) await fn(extra);
+      const words = session.words;
+      const r = await store.save({ font, history: [...pending.map((x) => x.line), { why: `Save as ${name}`, glyphs: [], masters: [], fields: ['familyName'], outcome: 'applied' }], sessionId: newSessionId(), now: now(), ...extra, ...(words ? { unknownWords: words.toJSON(), unknownWordsBase: words.base() } : {}) });
+      const loaded = await store.load({ projectId: r.projectId });
+      const out = await opened(loaded, from ? `a copy of ${session.font.familyName}` : 'a new project');
+      return { ...out, saved: r.root, copiedFrom: from, familyName: name, note: from ? 'The copy is open now; the original is unchanged.' : 'Saved as a new project.' };
+    } catch (err) {
+      const id = copy?.projectId;
+      if (id) {
+        try { await store.remove({ projectId: id }); } catch (e) { err.message += ` (the half-made copy ${id} could not be removed: ${e.message}; delete it from the project list)`; }
+      }
+      throw err;
+    }
   }
 
   /** Projects saved in this browser: [{ id, name, current }]. */
@@ -626,7 +676,7 @@ export function createFileService({ store, session, download = () => {}, now = (
   }
 
   const api = {
-    save, list, open, newFamily, checkpoint, checkpoints, restore, openFiles, openZip, openGlyphs, link, export: exportFont, accept, dirty, pendingHistory, formats, hooks, sample, compare, derive,
+    save, saveAs, list, open, newFamily, checkpoint, checkpoints, restore, openFiles, openZip, openGlyphs, link, export: exportFont, accept, dirty, pendingHistory, formats, hooks, sample, compare, derive,
     get samples() { return samples; },
     get linked() { return linked; },
     get projectId() { return projectId(); },

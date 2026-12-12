@@ -5,6 +5,7 @@
 // use, so a header Save and a typed "save" share their history.
 //
 //   Save            to this browser (OPFS); also syncs the linked folder. Cmd-S.
+//   Save as a copy  the open font as a new project under another family name (#88); the copy stays open.
 //   Open            projects saved in this browser, a folder (also a .glyphspackage), a .stemma.zip, a Glyphs file
 //                   (.glyphs, Glyphs 2 or 3, or a zipped .glyphspackage), (Chromium) link a folder
 //   Export          .stemma.zip, UFO zip, .glyphs, .glyphspackage, .otf, .ttf, variable .ttf; a click here is the person's own act, so it downloads now
@@ -27,6 +28,10 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
       <summary class="brand" title="File: save, open and export (Cmd-S saves)">Stemma</summary>
       <div class="menu-items" role="menu">
         <button type="button" role="menuitem" data-act="save" title="Save to this browser; also writes to the linked folder">Save <kbd>⌘S</kbd></button>
+        <form data-act="save-as" class="menu-group" title="Save the open font as a new project with its own family name and folder; the copy stays open and the original is unchanged">
+          <input name="family" type="text" placeholder="Family name of the copy" aria-label="Family name of the copy" autocomplete="off">
+          <button type="submit" role="menuitem">Save as a copy</button>
+        </form>
         <hr>
         <div class="menu-label muted small">Open, saved in this browser</div>
         <div data-act="projects" class="menu-group"></div>
@@ -101,6 +106,11 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
 
   const save = () => run(() => files.save(), savedMsg);
   q('save').onclick = save;
+  q('save-as').onsubmit = (e) => {
+    e.preventDefault();
+    const input = q('save-as').elements.family;
+    run(() => files.saveAs({ familyName: input.value }), (r) => { input.value = ''; return `Saved a copy as ${r.familyName} (${r.saved}); ${r.copiedFrom ? 'the original is unchanged' : 'it is a new project'}`; });
+  };
   el.querySelector('[data-menu="app"]').addEventListener('toggle', (e) => { if (e.target.open) refreshProjects(); });
   // The save state stays on show beside the menu.
   const showState = () => {
