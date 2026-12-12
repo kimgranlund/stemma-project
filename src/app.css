@@ -416,6 +416,14 @@ body:has(.layout.narrow) .agent-toggle { display: inline-flex; gap: 4px; align-i
 body:has(.layout.narrow) .project-name, body:has(.layout.narrow) .cmdk-open-label { display: none; }
 @media (max-width: 860px) { .scenes button { padding: 3px 6px; font-size: 12px; } .bar { gap: 6px; } }
 
+/* The Masters pane (src/ui/panels/masters.js): rows, out-of-step lines and the small edit forms. */
+[data-pane="masters"] .master-row { padding: 4px 0; border-bottom: 1px solid var(--line); }
+[data-pane="masters"] .warn { color: var(--warn); margin: 0; overflow-wrap: anywhere; }
+[data-pane="masters"] .stack { display: flex; flex-direction: column; gap: 4px; margin: 4px 0 8px; }
+[data-pane="masters"] .stack label { display: flex; gap: 6px; align-items: center; justify-content: space-between; }
+[data-pane="masters"] .stack input[type="number"], [data-pane="masters"] .stack input:not([type]) { width: 9em; }
+[data-pane="masters"] .actions { display: flex; flex-wrap: wrap; gap: 6px; }
+
 /* Tool overlays (src/canvas/overlay.js), in the screen layer. */
 #selection .pen-draft { fill: none; stroke: var(--accent); stroke-width: 1.5; }
 #selection .pen-handle-line { stroke: var(--accent); stroke-width: 1; opacity: 0.6; }

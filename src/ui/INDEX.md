@@ -29,6 +29,7 @@ Page chrome outside the canvas: layout, the File menu, decision cards, problems,
 | `italic.js` | The Italic pane (issue #85): a derived italic recipe per master or instance, its angle, style name and glyph swaps, and a preview of one glyph slanted on a private copy. |
 | `kerning.js` | The Kerning pane (#72): the gap picked in Proof, explained in every master. |
 | `layers.js` | The Layers pane: the masters, the paths and components of the glyph in view, its live treatments and its confirmed stroke endings. |
+| `masters.js` | The Masters pane: the font's masters, axes and named instances, and which glyphs are out of step with the default master. |
 | `recipes.js` | The Recipes pane: type recipes such as U+dieresiscomb+acutecomb=Udieresisacute, see each one classified (ready, or what blocks it) and a ready one drawn in the master in view, its … |
 | `samples.js` | The Samples pane (issue #86): saved proof samples, recalled into the Proof scene, and compared against the exact bytes of a build, the last one made in this session or a file the … |
 | `zones.js` | The Zones pane: for the glyph in view, in each master, the nodes that sit on a metric line, inside its overshoot zone, or just outside it (issue #78). |

@@ -11,7 +11,7 @@ The window is a 44 px header over four columns: the rail, its pane, the canvas a
 | Region | Holds | Size |
 |---|---|---|
 | Header | Stemma file menu, project name, the six scene buttons, Saved dot, the Problems bell, undo and redo | 44 px high |
-| Rail | Glyphs, Layers, Selection and Find. Clicking one opens its pane; clicking it again closes it | 48 px wide |
+| Rail | Glyphs, Layers, Masters, Selection and Find. Clicking one opens its pane; clicking it again closes it | 48 px wide |
 | Left pane | The open rail item. The selection's numbers are pinned at its foot, with the same point in the other masters | 240 px, 160 to 360 |
 | Canvas | The scene. In Letter, Line and Masters the master axis (masters, All masters, Fit) floats at its bottom | The rest |
 | Right pane | Tabs: Chat, Decisions, Changes, Problems | 360 px, 280 to 480 |
@@ -22,6 +22,7 @@ The widths, the open rail item and the tab are kept in `localStorage` (`stemma.l
 
 - **Glyphs** lists every glyph with its live outline in the current master; a click opens it.
 - **Layers** lists the masters, the current glyph's paths and components, and its live treatments.
+- **Masters** lists the masters, axes and named instances, edits them, and shows the glyphs each master holds out of step with the default master (`docs/design/masters-and-axes.md`).
 - **Selection** holds the keys for selecting and editing.
 - **Find** is the command line with its examples and output.
 - **Decisions** lists open proposals and exports with Accept and Reject, and shows their count on the tab.
