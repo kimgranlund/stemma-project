@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { PANELS } from '../src/ui/panels/index.js';
-import { layersHtml } from '../src/ui/panels/layers.js';
+import { layersModel } from '../src/ui/panels/layers.js';
 import { mastersModel, locationText, outOfStepText, freeMasterName, shortError, scrubPlace, scrubStart, previewBox, scrubText } from '../src/ui/panels/masters.js';
 import { readLayout, RAIL_ITEMS } from '../src/ui/layout.js';
 import { layerMetrics } from '../src/core/model.js';
@@ -29,13 +29,18 @@ test('the saved layout keeps a panel rail only when that panel is registered', (
 
 test('the Layers panel lists masters, paths, treatments and endings for the glyph in view', () => {
   const font = createSampleFont();
-  const html = layersHtml(font, 'n', 'm-bold');
-  assert.match(html, /data-master="m-bold" aria-pressed="true">Bold/);
-  assert.match(html, /data-master="m-light" aria-pressed="false">Light/);
-  assert.match(html, /Paths in n/);
-  assert.match(html, /<code>p\d+<\/code> \d+ nodes/);
-  assert.match(html, /Not confirmed yet/);
-  assert.match(layersHtml(font, 'n', 'nope'), /No layer in this master/);
+  const m = layersModel(font, 'n', 'm-bold');
+  assert.deepEqual(m.masters.map((x) => [x.id, x.current]), font.masters.map((x) => [x.id, x.id === 'm-bold']));
+  assert.equal(m.glyph, 'n');
+  assert.ok(m.paths.length && m.paths.every((p) => /^p\d+$/.test(p.id) && /^\d+ nodes/.test(p.text)));
+  assert.equal(m.endings, null, 'not confirmed yet');
+  assert.equal(layersModel(font, 'n', 'nope'), null);
+});
+
+test("a panel file loads in Node: Solid's html tag is loaded only where there is a DOM", async () => {
+  const { tpl, solidPanel } = await import('../src/ui/panels/solid.js');
+  assert.throws(() => tpl`<p></p>`, /needs a DOM/);
+  assert.equal(typeof solidPanel(() => null), 'function');
 });
 
 test('the Alternates pane checks a draft as typed: pairs, review flags, refusals, and nothing to set when it matches the rule', async () => {

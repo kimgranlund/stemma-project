@@ -1,0 +1,73 @@
+// The Info panel under the canvas: what is selected, its coordinates as
+// fields, its measures, the same point in the other masters, and a slider
+// per smart-component axis. A Solid component with html templates
+// (docs/design/code-rubric.md, section P). It draws infoModel (infoModel.js)
+// and turns typing into the same operations a drag or the agent uses.
+
+import { render } from '../vendor/solid/web/web.js';
+import { Switch, Match, createMemo } from '../vendor/solid/solid-js/solid.js';
+import { tpl } from './panels/solid.js';
+import { infoModel } from './infoModel.js';
+
+
+/**
+ * Mount the panel into root. Returns dispose.
+ * @param {{ ui: any, session: any, root: Element, measure: (layer: any) => any }} opts
+ */
+export function mountInfo({ ui, session, root, measure }) {
+  const commit = (steps, label) => session.canvas.commitSteps(steps, label);
+  function Panel() {
+    const model = createMemo(() => {
+      // The preview matters only with one point selected: its coordinates follow a drag.
+      ui.font(); ui.glyph(); ui.master(); ui.allMasters();
+      if (ui.selection().length === 1) ui.preview();
+      const s = session.state;
+      return infoModel({ font: session.font, glyph: s.glyph, master: s.master, layer: session.layer, selection: ui.selection(), agentSelection: s.agentSelection, measure });
+    });
+    return tpl`<${Switch}>
+      <${Match} when=${() => model().kind === 'layer'}>${() => Layer(model())}</${Match}>
+      <${Match} when=${() => model().kind === 'many'}>${() => tpl`<p>${`${model().count} points selected${model().byAgent ? ' by the agent' : ''}.`}</p>`}</${Match}>
+      <${Match} when=${() => model().kind === 'one'}>${() => One(model())}</${Match}>
+    </${Switch}>`;
+  }
+
+  function Layer(m) {
+    return tpl`<p class="muted">${`${m.paths} paths, ${m.nodes} nodes. Click a node or handle, or drag a marquee.`}</p>
+      ${m.smart.length ? tpl`<h3>Smart components</h3>${m.smart.map(SmartRow)}` : ''}`;
+  }
+
+  function SmartRow(c) {
+    return tpl`<h3 class="smart-head"><code>${c.id}</code>${` ${c.base}`}</h3>
+      <div class="info-grid smart-grid">${c.axes.map((a) => {
+        const id = `smart-${c.id}-${a.name}`;
+        let out;
+        // Releasing the slider runs the same operation the agent and the CLI use, as one undo step.
+        return [
+          tpl`<label class="muted" for=${id}>${a.name}</label>`,
+          tpl`<span class="smart-slider"><input id=${id} type="range" data-comp=${c.id} data-smart-axis=${a.name} min=${a.min} max=${a.max} step="1" value=${a.value}
+            onInput=${(e) => { out.value = e.currentTarget.value; }}
+            onChange=${(e) => commit([{ op: 'setComponentValues', args: { id: c.id, values: { [a.name]: Number(e.currentTarget.value) } } }], `Set ${a.name}`)} /><output ref=${(el) => { out = el; }}>${a.shown}</output></span>`,
+        ];
+      })}</div>`;
+  }
+
+  function One(m) {
+    const p = m.point;
+    // The numeric twin of a drag: typing a coordinate runs the same operation.
+    const set = (axis) => (e) => {
+      const v = Number(e.currentTarget.value);
+      const d = axis === 'x' ? { dx: v - p.rawX, dy: 0 } : { dx: 0, dy: v - p.rawY };
+      const step = p.kind === 'handle' ? { op: 'moveHandle', args: { id: p.id, ...d } } : { op: 'moveNodes', args: { ids: [p.id], ...d } };
+      commit([step], 'Set position');
+    };
+    return tpl`<div class="info-grid">
+      <span class="muted">id</span><span>${m.address}</span>
+      <span class="muted">x</span><span><input data-axis="x" type="number" step="1" value=${p.x} onChange=${set('x')} /></span>
+      <span class="muted">y</span><span><input data-axis="y" type="number" step="1" value=${p.y} onChange=${set('y')} /></span>
+      ${[...m.rows, ...m.others].map(([k, v]) => [tpl`<span class="muted">${k}</span>`, tpl`<span>${v}</span>`])}
+    </div>`;
+  }
+
+  root.textContent = '';
+  return render(Panel, root);
+}

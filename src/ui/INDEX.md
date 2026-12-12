@@ -11,7 +11,11 @@ Page chrome outside the canvas: layout, the File menu, decision cards, problems,
 | `decisionCards.js` | Decision cards in the chat log: a full card when a decision arrives, a one-line link once the talk moves on, and "Decided … Undo" once answered. |
 | `decisions.js` | Decision cards: the state behind the chat's cards that shrink (docs/design/screen-layout.md, "A decision's states in the chat"). |
 | `fileMenu.js` | File controls in the top bar: one menu under the Stemma name (Kim's pick in the round 3 screens exploration) holding Save, Open and Export, and the save state beside it. |
+| `infoModel.js` | What the Info panel shows, as plain data: pure, so tests read it without a DOM (src/ui/infoPanel.js draws it). |
+| `infoPanel.js` | The Info panel under the canvas: what is selected, its coordinates as fields, its measures, the same point in the other masters, and a slider per smart-component axis. |
 | `layout.js` | The screen layout's chrome: the rail and its left pane, the two pane resizers, and the right pane's tabs (docs/design/screen-layout.md). |
+| `logModel.js` | The Log and Changes tabs' content as plain data: pure, so tests read it without a DOM (src/ui/logPanel.js draws it). |
+| `logPanel.js` | The Log and Changes tabs as Solid components (docs/design/code-rubric.md, section P), drawing logLines and undoItems from logModel.js. |
 | `problems.js` | The Problems UI (docs/design/problems-and-diagnostics.md): the bell in the header, the notice at the foot of the canvas, the Problems tab, the report form (a modal dialog with a … |
 | `proposalsPanel.js` | The Decisions tab's list: open edit proposals, export proposals and skill proposals, each with Accept (or Confirm) and Reject. |
 | `questionCards.js` | Questions with choices, and canvas threads. |
@@ -33,6 +37,7 @@ Page chrome outside the canvas: layout, the File menu, decision cards, problems,
 | `masters.js` | The Masters pane: the font's masters, axes and named instances, and which glyphs are out of step with the default master. |
 | `recipes.js` | The Recipes pane: type recipes such as U+dieresiscomb+acutecomb=Udieresisacute, see each one classified (ready, or what blocks it) and a ready one drawn in the master in view, its … |
 | `samples.js` | The Samples pane (issue #86): saved proof samples, recalled into the Proof scene, and compared against the exact bytes of a build, the last one made in this session or a file the … |
+| `solid.js` | Solid for rail panels: one html template tag and a mount wrapper, so a panel is a component and its file still loads in Node tests. |
 | `spacing.js` | The Spacing pane (issue #63): the occurrence of the glyph in view that the line edits, its neighbours and the kerning of each adjacent pair, and its left and right sidebearings … |
 | `spacingModel.js` | The Spacing pane's model, pure and free of Solid so node tests can read it (issue #63): the occurrence of the glyph in view that the line edits, its neighbours with the kerning of … |
 | `treatments.js` | The Cuts pane: the live cuts of the glyph in view (ink traps, serifs, corner components) and the free inside corners where one can go. |
