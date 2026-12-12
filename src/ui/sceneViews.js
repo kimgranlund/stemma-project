@@ -57,7 +57,7 @@ export function mountScenes({ session, root = document, storage = globalThis.loc
     const missing = runs.filter((r) => r.missing).map((r) => r.missing);
     lineInput.setCustomValidity(missing.length ? `Not in this font: ${missing.join(' ')}` : '');
     lineInput.title = missing.length ? `Not in this font: ${missing.join(' ')}` : 'Type a line; /name spells a glyph by name';
-    session.canvas.setLine(names.length ? names : null);
+    session.canvas.setLine(names.length ? names : null, { text: lineText });
     if (names.length && !names.includes(session.state.glyph)) session.canvas.setGlyph(names[0]);
     save();
   });

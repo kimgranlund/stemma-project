@@ -3650,6 +3650,33 @@
    ]
   },
   {
+   "id": "context-occurrence",
+   "category": "context",
+   "request": "In the line vovo, which o am I editing, and what is beside it?",
+   "calls": [
+    "scene line \"vovo\" --at 3",
+    "context"
+   ],
+   "expect": [
+    {
+     "result": "occurrence.index",
+     "equals": 3
+    },
+    {
+     "result": "occurrence.nth",
+     "equals": 2
+    },
+    {
+     "result": "occurrence.left",
+     "equals": "v"
+    },
+    {
+     "result": "occurrence.right",
+     "equals": null
+    }
+   ]
+  },
+  {
    "id": "anatomy-endings-inferred",
    "category": "anatomy",
    "request": "Where would serifs go on the n? Find its stroke endings from the outline.",

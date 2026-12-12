@@ -27,6 +27,7 @@
 
 import { registry } from '../ops/index.js';
 import { localizeArgs } from '../core/compose.js';
+import { lineOccurrence } from '../core/text.js';
 import { parseAddress, masterById, resolveTarget, findPoint, settingsOf, roundChangedLayers, componentPaths, brokenComponents, defaultMasterOf } from '../core/model.js';
 import { parseSelector, selectorOptions } from '../select/selector.js';
 import { anatomyOf } from '../measure/anatomy.js';
@@ -69,6 +70,8 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
     preview: null, // { glyph: name, data: glyph } while a drag is in progress
     lastFind: null, // { handle, glyphIds, count } of the last find, while its highlight shows
     line: null, // glyph names in the edit view's text line; null means the glyph in view and its neighbours in font order
+    lineText: null, // the text that spelled the line, when one did: its runs say where a space or a missing character breaks a pair
+    occurrence: null, // { index, glyphId }: which entry of the glyphs in view is edited ("nonvon" has three n); null means the glyph's first
     scene: 'letter', // what the canvas shows: one of SCENES (src/core/scenes.js)
     proofText: null, // the Proof scene's text; null means a text made from the glyphs in view
     proofFeatures: { calt: true }, // features the Proof simulates (replaced, never mutated); off shows the text unshaped
@@ -138,6 +141,19 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
     const prev = names[(i - 1 + names.length) % names.length];
     const next = names[(i + 1) % names.length];
     return [...new Set([prev, s.glyph, next])];
+  }
+
+  /**
+   * The occurrence being edited (issue #63): its index in the glyphs in view, which of the
+   * glyph's occurrences it is, and its neighbours (src/core/text.js lineOccurrence).
+   */
+  function occurrenceInView() {
+    const names = glyphsInView();
+    // The index holds only while it still points at the glyph in view, checked by id.
+    const o = s.occurrence;
+    let i = o && names[o.index] === s.glyph && glyphIdOf(s.font, s.glyph) === o.glyphId ? o.index : -1;
+    if (i < 0) i = names.indexOf(s.glyph);
+    return lineOccurrence(s.font, names, s.line ? s.lineText : null, i);
   }
 
   /**
@@ -451,7 +467,7 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
   const nextId = (prefix) => `${prefix}${++counters[prefix]}`;
   // What the tool families and the canvas side share. tools and api are set below.
   const shared = {
-    whileCurrent, applyGlyphChanges, applyMeta, componentRefusal, currentGlyph, designspaceContext, diffGlyphs, emit, ensureView, finish, glyphsInView, highlightSet, proofRuns, proofGapNow, inferredEndings, inkOf, keepMasterInView, kerningPreview, liveOf, masterName, metaDiff, metaStale, newlyBrokenComponents, normalizeSteps, parseQueued, pruneSelection, referents, replaceGlyph, resolveIds, s, stepMasters, summarizeWarnings,
+    whileCurrent, occurrenceInView, applyGlyphChanges, applyMeta, componentRefusal, currentGlyph, designspaceContext, diffGlyphs, emit, ensureView, finish, glyphsInView, highlightSet, proofRuns, proofGapNow, inferredEndings, inkOf, keepMasterInView, kerningPreview, liveOf, masterName, metaDiff, metaStale, newlyBrokenComponents, normalizeSteps, parseQueued, pruneSelection, referents, replaceGlyph, resolveIds, s, stepMasters, summarizeWarnings,
     nextId, tools: null, api: null,
   };
   const families = { ...readTools(shared), ...editTools(shared), ...projectTools(shared), ...questionTools(shared) };
@@ -519,6 +535,8 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     /** The glyph names the edit view shows, in order. */
     glyphsInView,
+    /** The occurrence of the glyph in view being edited, with its neighbours (issue #63). */
+    occurrence: occurrenceInView,
     /** The Proof text's runs (textToGlyphs), frozen, cached while the glyphs, the typed text and the glyphs in view stay the same. */
     proofRuns,
     /**
@@ -580,7 +598,7 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
       s.glyph = glyph && font.glyphs[glyph] ? glyph : Object.keys(font.glyphs)[0];
       s.master = font.masters[0].id;
       s.selection.clear(); s.sets.clear(); s.proposals.clear(); s.exports.clear(); s.questions.clear();
-      s.undoStack = []; s.redoStack = []; s.preview = null; s.highlight = null; s.lastFind = null; s.line = null; s.proofText = null; s.proofGap = null; s.proofOccurrence = null; s.proofFeatures = { calt: true }; s.featureCode = null; s.selectionInChat = true;
+      s.undoStack = []; s.redoStack = []; s.preview = null; s.highlight = null; s.lastFind = null; s.line = null; s.lineText = null; s.occurrence = null; s.proofText = null; s.proofGap = null; s.proofOccurrence = null; s.proofFeatures = { calt: true }; s.featureCode = null; s.selectionInChat = true;
       s.allMasters = settingsOf(font).font.moveInAllMasters;
       s.log.push({ tool: 'open', font: font.familyName });
       emit('font');
