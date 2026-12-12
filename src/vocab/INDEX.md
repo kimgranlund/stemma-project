@@ -17,7 +17,7 @@ The vocabulary as runtime data: SKOS-style JSON schemes in `schemes/`, the term 
 | `anatomy.json` | letterform anatomy: Roles of points and segments in a letterform. |
 | `case.json` | case: The case facet of glyph classification. |
 | `check.json` | check: Rules that return warnings. |
-| `contour.json` | contour: Kinds of path by closure and role. |
+| `contour.json` | path kind: Kinds of path by closure and role. |
 | `geometricDetail.json` | geometric detail: Details derived from points by measurement. |
 | `glyphCategory.json` | glyph category: The category and subcategory facets of glyph classification, after Glyphs glyph data. |
 | `layerKind.json` | layer kind: What a glyph layer is for. |

@@ -425,7 +425,7 @@ export function readTools(shared) {
         glyph: glyphName, axes: axes.map((a) => ({ tag: a.tag, min: round(mapToUser(a, a.min)), default: round(mapToUser(a, a.default)), max: round(mapToUser(a, a.max)) })),
         places: out, collapsed,
         ranIn: s.pool ? 'workers' : 'main thread',
-        note: 'Locations are user coordinates. areaRatio is a contour\'s area over its smallest master area: near 0 means it collapses there although every master draws it.',
+        note: 'Locations are user coordinates. areaRatio is a path\'s area over its smallest master area: near 0 means it collapses there although every master draws it.',
       };
     },
     /**

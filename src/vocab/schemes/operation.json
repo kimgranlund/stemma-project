@@ -386,7 +386,7 @@
     {
       "id": "operation:correct-direction", "code": "correctDirection",
       "prefLabel": "correct direction",
-      "definition": "Make outer contours run counterclockwise and counters clockwise (Cmd-Shift-R).",
+      "definition": "Make outer paths run counterclockwise and counters clockwise (Cmd-Shift-R).",
       "namespace": "path",
       "effects": {
         "structural": true,

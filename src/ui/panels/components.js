@@ -47,15 +47,15 @@ function Pane(ctx) {
   // Extract: the closed paths the selection touches become a new glyph, placed back where they were.
   const extract = (input) => run(() => {
     const s = { ...session.state }, { paths, open } = selectedPaths(layerNow(), s.selection);
-    if (!paths.length) return open.length ? 'Only closed contours can become a component.' : 'Select a contour first.';
+    if (!paths.length) return open.length ? 'Only closed paths can become a component.' : 'Select a path first.';
     const name = input.value.trim() || partName(s.font, s.glyph);
-    const r = session.tools.edit([{ op: 'convertPathsToComponent', args: { glyph: s.glyph, paths, name } }], { why: `Extract ${paths.length} contour${paths.length > 1 ? 's' : ''} of ${s.glyph} as ${name}` });
+    const r = session.tools.edit([{ op: 'convertPathsToComponent', args: { glyph: s.glyph, paths, name } }], { why: `Extract ${paths.length} path${paths.length > 1 ? 's' : ''} of ${s.glyph} as ${name}` });
     input.value = '';
     // An edit that makes a glyph shows it; here the designer stays on the host, and the part is
-    // one click away in the list above. The moved contours are gone, so the selection empties.
+    // one click away in the list above. The moved paths are gone, so the selection empties.
     if (r.applied && session.state.glyph !== s.glyph) session.canvas.setGlyph(s.glyph);
     if (r.applied) session.canvas.setSelection([]);
-    return editWords(r) || `${name} made, and placed in ${s.glyph}.${open.length ? ' Open contours stayed.' : ''}`;
+    return editWords(r) || `${name} made, and placed in ${s.glyph}.${open.length ? ' Open paths stayed.' : ''}`;
   });
   // Offsets: a typed x or y moves the placement by the difference in the master in view;
   // with "All masters" on, every master moves by the same amount.
@@ -113,10 +113,10 @@ function Pane(ctx) {
       </ul>
     </Show>
     <h3>Extract</h3>
-    <Show when=${() => picked().paths.length} fallback=${tpl`<p class="muted small">Select closed contours to make them a component.</p>`}>
+    <Show when=${() => picked().paths.length} fallback=${tpl`<p class="muted small">Select closed paths to make them a component.</p>`}>
       <form class="extract-row small" onSubmit=${(e) => { e.preventDefault(); extract(e.currentTarget.elements.namedItem('part')); }}>
         <input name="part" type="text" size="12" data-extract-name placeholder=${() => partName(ui.font(), ui.glyph())} aria-label="Name of the new component glyph" />
-        <button type="submit" data-extract>${() => `Extract ${picked().paths.length} contour${picked().paths.length > 1 ? 's' : ''}`}</button>
+        <button type="submit" data-extract>${() => `Extract ${picked().paths.length} path${picked().paths.length > 1 ? 's' : ''}`}</button>
       </form>
     </Show>
     <p class="warn small" data-components-status>${status}</p>`;

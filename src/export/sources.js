@@ -127,9 +127,9 @@ function collapsedContours(sources, blended, weights, hints, glyph) {
     const area = Math.abs(pathArea(p));
     const expected = Math.abs(areas.reduce((s, a, k) => s + weights[k] * a, 0));
     if (area < COLLAPSED) {
-      reasons.push(`contour ${p.id} collapses to no area here although every source has area (${areas.map((a) => Math.round(a)).join(', ')}); the masters probably start it at different points`);
+      reasons.push(`path ${p.id} collapses to no area here although every source has area (${areas.map((a) => Math.round(a)).join(', ')}); the masters probably start it at different points`);
     } else if (hints && area < 0.75 * expected) {
-      hints.push(`${glyph}: contour ${p.id} keeps ${Math.round(area)} of the ${Math.round(expected)} square units its sources predict; check that the masters start it at the same point.`);
+      hints.push(`${glyph}: path ${p.id} keeps ${Math.round(area)} of the ${Math.round(expected)} square units its sources predict; check that the masters start it at the same point.`);
     }
   });
   return reasons;
