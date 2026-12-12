@@ -13,6 +13,7 @@ import recipes from './recipes.js';
 import alternates from './alternates.js';
 import kerning from './kerning.js';
 import zones from './zones.js';
+import spacing from './spacing.js';
 import treatments from './treatments.js';
 
 /**
@@ -45,5 +46,6 @@ export const PANELS = [
   alternates,
   kerning,
   zones,
+  spacing,
   treatments,
 ];
