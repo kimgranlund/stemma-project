@@ -1,6 +1,6 @@
 {
   "id": "contour",
-  "prefLabel": "contour",
+  "prefLabel": "path kind",
   "definition": "Kinds of path by closure and role.",
   "kind": "taxonomy",
   "concepts": [
@@ -16,9 +16,10 @@
     {
       "id": "contour:outer-contour", "code": "outerContour",
       "notation": "outer",
-      "prefLabel": "outer contour",
+      "prefLabel": "outer path",
       "altLabel": [
         "outer",
+        "outer contour",
         "outside contour"
       ],
       "broader": [
@@ -29,8 +30,9 @@
     {
       "id": "contour:counter-contour", "code": "counterContour",
       "notation": "counter",
-      "prefLabel": "counter contour",
+      "prefLabel": "counter path",
       "altLabel": [
+        "counter contour",
         "inner contour",
         "hole"
       ],

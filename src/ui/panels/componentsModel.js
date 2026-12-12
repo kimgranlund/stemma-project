@@ -154,7 +154,7 @@ export function goBack(session, trail, viewport) {
 }
 
 /**
- * The closed paths a selection touches in one layer, for "Extract selected contours" (#79):
+ * The closed paths a selection touches in one layer, for "Extract selected paths" (#79):
  * a path id counts itself, a node, handle or segment id counts the path it is on. Paths keep
  * the layer's order. Open paths are listed apart, because the operation refuses them.
  * @param {any} layer

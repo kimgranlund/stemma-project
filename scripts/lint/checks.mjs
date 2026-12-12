@@ -399,20 +399,48 @@ const noDirectGeometry = {
 
 const UFO_ONLY = /\b(contours?|offcurves?|off-curve points?|glif|glyph ?sets?)\b/i;
 
+// Folders whose job is the file formats, where the UFO words are the right ones.
+const UFO_FOLDERS = /^src\/(store|formats|export|vendor|vocab)\//;
+
+/**
+ * The prose string literals of a source file: quoted or template strings with a space in them
+ * (one-word strings are ids, such as a scheme name), comments stripped first. Approximate: a
+ * template's ${...} parts are read as text.
+ */
+export function proseStrings(text) {
+  const src = text.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, ' ')).replace(/(^|[^:'"`\\])\/\/.*$/gm, '$1');
+  const out = [];
+  const re = /'((?:[^'\\\n]|\\.)*)'|"((?:[^"\\\n]|\\.)*)"|`((?:[^`\\]|\\.)*)`/g;
+  let m;
+  while ((m = re.exec(src))) {
+    const body = m[1] ?? m[2] ?? m[3];
+    if (/\s/.test(body.trim())) out.push({ line: src.slice(0, m.index).split('\n').length, text: body });
+  }
+  return out;
+}
+
 const glossary = {
   name: 'glossary',
   criteria: 'N1',
-  input: async () => {
+  input: async (root) => {
     const { registry } = await import('../../src/ops/index.js');
     const { schemes } = await import('../../src/vocab/index.js');
     return {
       ops: registry.list().map((o) => ({ key: `op ${o.name}`, text: o.summary })),
       labels: schemes.flatMap((s) => [{ key: `scheme ${s.id}`, text: s.prefLabel ?? '' }, ...(s.concepts ?? []).map((c) => ({ key: `concept ${c.id}`, text: c.prefLabel ?? '' }))]),
+      // Messages, labels and help the designer or the agent reads, in every folder but the format ones.
+      strings: readSources(root, ['src']).filter((f) => !UFO_FOLDERS.test(f.file))
+        .flatMap((f) => proseStrings(f.text).map((x) => ({ key: `text ${f.file}`, where: `${f.file}:${x.line}`, text: x.text }))),
     };
   },
-  scan: ({ ops, labels }) => [...ops, ...labels].filter((x) => UFO_ONLY.test(x.text))
-    .map((x) => ({ key: x.key, message: `${x.key}: "${x.text.match(UFO_ONLY)[0]}" is a UFO word; say it the Glyphs way (path, handle) and keep the UFO word as an altLabel` })),
-  bad: { ops: [{ key: 'op x', text: 'Reverse a contour.' }], labels: [] },
+  scan: ({ ops, labels, strings = [] }) => [...ops, ...labels, ...strings].filter((x) => UFO_ONLY.test(x.text))
+    .map((x) => ({ key: x.key, message: `${x.where ?? x.key}: "${x.text.match(UFO_ONLY)[0]}" is a UFO word; say it the Glyphs way (path, handle) and keep the UFO word as an altLabel` })),
+  bad: {
+    ops: [{ key: 'op x', text: 'Reverse a contour.' }],
+    labels: [],
+    strings: proseStrings("// a contour in a comment is fine\nconst id = 'contour';\nshow(`Extract ${n} contours`);\n").map((x) => ({ key: 'text src/ui/x.js', where: `src/ui/x.js:${x.line}`, text: x.text })),
+  },
+  expect: ['op x', 'text src/ui/x.js'],
 };
 
 function dedupe(list) {

@@ -122,7 +122,7 @@ function resolveBareWord(word, element) {
   if (element === 'segment') {
     const role = vocab.schemes.find((x) => x.id === 'contour').concepts.find((c) => c.notation === normalizeLabel(word) || normalizeLabel(c.prefLabel) === normalizeLabel(word));
     if (role && ['counter', 'outer'].includes(role.notation)) {
-      throw new SelectorError(`On segments, [${word}] is ambiguous.`, `For the edge of a stroke that faces a counter use [faces=counter] (or [counter side]); for the outside edge use [faces=outside] ([outer side]). For segments on a ${role.notation} contour use [role=${role.notation}].`);
+      throw new SelectorError(`On segments, [${word}] is ambiguous.`, `For the edge of a stroke that faces a counter use [faces=counter] (or [counter side]); for the outside edge use [faces=outside] ([outer side]). For segments on a ${role.notation} path use [role=${role.notation}].`);
     }
   }
   // Type notations work as bare words on their element: node[smooth], node[corner],
@@ -311,7 +311,7 @@ export function readSelector(sel) {
   const typeP = flat.find((p) => p.prop === 'type' && p.op === '=');
   if (typeP) noun = `${typeP.value} ${noun}`;
   const roleP = flat.find((p) => p.prop === 'role' && p.op === '=');
-  if (roleP) noun = `${noun} on ${roleP.value} contours`;
+  if (roleP) noun = `${noun} on ${roleP.value} paths`;
   const clauses = [];
   for (const p of flat) {
     if (p === sideP || p === typeP || p === roleP) continue;

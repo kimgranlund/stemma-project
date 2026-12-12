@@ -29,8 +29,8 @@ for (const c of cases) {
     const got = counters(layer);
     assert.deepEqual(got.found.map((f) => [f.path, f.enclosing]), c.counters.found.map((f) => [id(f.contour), id(f.enclosing)]));
     got.found.forEach((f, k) => assert.ok(close(f.area, c.counters.found[k].area, 1e-3), `area ${f.area} vs ${c.counters.found[k].area}`));
-    // The reasons name contours by index there and paths by id here.
-    const reason = (r) => r.reason.replace(/(?:contour |counter )(\d+)/g, (m, n) => m.replace(n, id(+n)).replace('contour ', ''));
+    // The reasons name contours by index there and paths by id here, and say "path" for the prototype's "contour".
+    const reason = (r) => r.reason.replace(/(?:contour |counter )(\d+)/g, (m, n) => m.replace(n, id(+n)).replace('contour ', '')).replace(/^open contour$/, 'open path');
     assert.deepEqual(got.reports.map((r) => [r.path, r.reason]), c.counters.reports.map((r) => [id(r.contour), reason(r)]));
   });
 

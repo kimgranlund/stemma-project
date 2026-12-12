@@ -193,8 +193,11 @@
     },
     {
       "id": "treatment:contour-treatment", "code": "contourTreatment",
-      "prefLabel": "contour treatment",
-      "definition": "A treatment applied to whole contours.",
+      "prefLabel": "path treatment",
+      "altLabel": [
+        "contour treatment"
+      ],
+      "definition": "A treatment applied to whole paths.",
       "appliesTo": [
         "path"
       ]
