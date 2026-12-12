@@ -101,17 +101,7 @@ The starter set is H I L T E F K V A X Y Z N O and l i v x z k o n h m u r. For 
 - **Mirroring is judged on the composed transform (11 December 2026).** A component path is reversed on decompose when an odd number of the transforms that place it mirror it, so a mirrored component nested in an unmirrored one comes out counter-clockwise, and two mirrors cancel.
 - **Names outside ASCII and Latin-1 are `uniXXXX` (11 December 2026).** `createGlyph` with ń names the glyph `uni0144`, not `nacute`, because the name table covers only what was checked against AGLFN. Pass `name` to choose another.
 - **Shapes are all or nothing across masters (11 December 2026).** Other structural operations skip a master where they fail, with a warning; a shape that skipped a master would leave the masters incompatible, so it fails instead.
-
-## Open questions for Kim
-
-The build goes ahead on the recommended answer to each; any can change later.
-
-| Question | Recommended | Alternative |
-| --- | --- | --- |
-| Should `draw` leave overlapping strokes, or remove overlap? | Leave them, like drawn strokes in Glyphs; overlap removal stays a proposal | Remove overlap at the end of every draw |
-| Should the canvas switch to a glyph the agent just created? | Yes, so the next request ("make it wider") applies to it | Stay on the glyph in view |
-| What width does an empty new glyph get? | 60% of the em | 0, or the width of n |
-| Which letters get a skeleton in the starter set? | The 23 listed above; the agent writes others | All of A to Z and a to z now |
+- **Kim confirmed the four glyph-creation defaults (11 December 2026)**, which the build already used: `draw` leaves overlapping strokes, as drawn strokes in Glyphs do, and overlap removal stays a proposal; the canvas switches to a glyph the agent just created, so the next request applies to it; an empty new glyph is 60% of the em wide; and the starter set has skeletons for the 23 letters listed above, the agent writing the others.
 
 ## Sources
 

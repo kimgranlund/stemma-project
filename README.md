@@ -192,7 +192,7 @@ The **Chat** tab in the right pane talks to Claude. A line that starts with `>` 
 - **Any glyph's metrics.** `metrics o,v --master Bold` (CLI) or the `metrics` tool reads advance width, sidebearings and outline bounds of any glyph in any master, so "How wide is the Bold o?" doesn't need the o on screen. Width means the advance width, as in Glyphs. `measure` also takes full addresses of another glyph (`measure tension o/Bold/p1/s5`).
 - **Long tool lines are cut.** A tool line longer than 140 characters (a skeleton, a long edit) shows its start and its error; a click shows the whole line.
 
-The design and its open questions are in [the model gateway](docs/design/model-gateway.md).
+The design and its decisions, including why the API key stays in this local gateway, are in [the model gateway](docs/design/model-gateway.md).
 
 ## Skills
 
