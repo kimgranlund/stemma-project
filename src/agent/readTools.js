@@ -4,14 +4,14 @@
 // Each has a CLI spelling in cli.js.
 
 import { registry } from '../ops/index.js';
-import { parseAddress, masterById, resolveTarget, layerMetrics, componentPaths } from '../core/model.js';
+import { parseAddress, masterById, resolveTarget, layerMetrics, componentPaths, componentUses } from '../core/model.js';
 import { checkGlyph } from '../core/checks.js';
 import { find as findSync } from '../select/selector.js';
 import { measureLayer, measures } from '../measure/index.js';
 import { anatomyOf } from '../measure/anatomy.js';
 import { layerToSVG, layerToD } from '../core/svgpath.js';
 import { vocab } from '../vocab/index.js';
-import { findInPool, glyphAtInPool } from '../workers/jobs.js';
+import { findInPool, glyphAtInPool, checkInPool, measureInPool } from '../workers/jobs.js';
 import { designAxes, readInstances, resolveLocation, mapToUser } from '../store/ufo.js';
 import { glyphAtPlaces } from '../core/interpolate.js';
 import { drawOutSmart } from '../core/smart.js';
@@ -26,7 +26,7 @@ import { EXAMPLES, SERIF_TARGETS, round } from './toolOutput.js';
 
 /** shared: the session's state and helpers, built by createSession in session.js. */
 export function readTools(shared) {
-  const { s, emit, highlightSet, currentGlyph, glyphsInView, referents, parseQueued, masterName, resolveIds, designspaceContext, liveOf, inkOf, inferredEndings } = shared;
+  const { s, whileCurrent, emit, highlightSet, currentGlyph, glyphsInView, referents, parseQueued, masterName, resolveIds, designspaceContext, liveOf, inkOf, inferredEndings } = shared;
 
   /** The model's tool definitions, for describe(<tool>). */
   function modelToolDocs() {
@@ -85,7 +85,7 @@ export function readTools(shared) {
       const ctx = { glyph: s.glyph, master: s.master };
       const sel = parseQueued(selector, 'find');
       const fontWide = !sel.glyphs.current;
-      const result = fontWide && inPool && s.pool ? await findInPool(s.pool, s.font, sel, ctx) : findSync(s.font, sel, ctx);
+      const result = fontWide && inPool && s.pool ? await whileCurrent(() => findInPool(s.pool, s.font, sel, ctx), 'find') : findSync(s.font, sel, ctx);
       const handle = name ?? shared.nextId('$c');
       s.sets.set(handle, result);
       highlightSet(handle);
@@ -132,7 +132,18 @@ export function readTools(shared) {
       if (typeof list === 'string') list = [list];
       const addrs = list.map(parseAddress);
       const glyphs = [...new Set(addrs.map((a) => a.glyph ?? s.glyph))];
-      if (glyphs.length > 1) throw new Error(`measure: one glyph at a time; these name ${glyphs.join(', ')}. Measure each glyph's ids separately.`);
+      if (glyphs.length > 1) {
+        // Ids in many glyphs (a font-wide find): measured in the worker pool, inline with none.
+        const unknown = glyphs.filter((n) => !s.font.glyphs[n]);
+        if (unknown.length) throw new Error(`No glyph ${unknown.join(', ')}. Glyphs: ${Object.keys(s.font.glyphs).join(', ')}`);
+        const idsByGlyph = Object.fromEntries(glyphs.map((n) => [n, [...new Set(addrs.filter((a) => (a.glyph ?? s.glyph) === n).map((a) => a.id ?? a.path))]]));
+        const key = Object.keys(measures).find((k) => measures[k] === m);
+        return whileCurrent(() => measureInPool(s.pool, s.font, key, idsByGlyph), 'measure').then(({ results }) => {
+          const perGlyph = {};
+          for (const r of results) (perGlyph[r.glyph] ??= {})[masterName(r.master)] = Object.fromEntries(Object.entries(r.values).map(([id, v]) => [id, round(v)]));
+          return { measure: prop, unit: m.unit, perGlyph, ranIn: s.pool ? 'workers' : 'main thread' };
+        });
+      }
       const glyphName = glyphs[0] ?? s.glyph;
       const g = s.font.glyphs[glyphName];
       if (!g) throw new Error(`No glyph ${glyphName}. Glyphs: ${Object.keys(s.font.glyphs).join(', ')}`);
@@ -142,6 +153,25 @@ export function readTools(shared) {
         per[masterName(mid)] = Object.fromEntries(ids.map((id) => [id, round(m.fn(g.layers[mid], id))]));
       }
       return { measure: prop, unit: m.unit, glyph: glyphName, perMaster: per };
+    },
+    /**
+     * Where a glyph is used through components in one master (default the master in view):
+     * direct and nested hosts, each route once, with the transform from the glyph into the host.
+     * Read-only: no proposal, no undo step, the revision stays.
+     * @param {string} [glyph]
+     * @param {{ master?: string }} [opts]
+     */
+    uses(glyph = s.glyph, { master } = {}) {
+      if (!s.font.glyphs[glyph]) throw new Error(`No glyph ${glyph}. Glyphs: ${Object.keys(s.font.glyphs).join(', ')}`);
+      const mm = master ? masterById(s.font, master) : masterById(s.font, s.master);
+      if (!mm) throw new Error(`No master ${master ?? s.master}. Masters: ${s.font.masters.map((x) => x.name).join(', ')}`);
+      const r = componentUses(s.font, glyph, mm.id);
+      const reading = r.occurrences.total
+        ? `${glyph} is drawn in ${r.hosts} glyph${r.hosts === 1 ? '' : 's'} in ${mm.name}, ${r.occurrences.total} time${r.occurrences.total === 1 ? '' : 's'} (${r.occurrences.indirect} through another component)`
+        : `${glyph} is not used as a component in ${mm.name}`;
+      const { uses, ...rest } = r;
+      // The verdict and diagnostics come first, so a long answer cut for the model still says whether it is complete.
+      return { reading: r.complete ? reading : `${reading}; the search is incomplete (see diagnostics)`, ...rest, master: mm.name, masterId: mm.id, uses };
     },
     /**
      * Spacing metrics of any glyphs, per master (read-only): advance width, left and right
@@ -158,7 +188,7 @@ export function readTools(shared) {
       let mids = s.font.masters.map((mm) => mm.id);
       if (master) {
         const mm = masterById(s.font, master);
-        if (!mm) throw new Error(`No master ${master}. Masters: ${s.font.masters.map((x) => x.name).join(', ')}`);
+        if (!mm) throw new Error(`No master ${master ?? s.master}. Masters: ${s.font.masters.map((x) => x.name).join(', ')}`);
         mids = [mm.id];
       }
       const out = {};
@@ -235,14 +265,36 @@ export function readTools(shared) {
       return layerToSVG(inkOf(g.layers[s.master], s.master).layer, { metrics: m.metrics });
     },
     /** Checks on the current glyph or a proposal. Read-only. */
+    /**
+     * @param {string | string[]} [ref] a proposal ($p1), glyph names ('n o', ['n', 'o']) or 'all'; default the glyph in view
+     */
     check(ref) {
       const p = typeof ref === 'string' && s.proposals.get(ref);
+      const skipped = (g) => Object.entries(g.layers).flatMap(([mid, layer]) => liveOf(layer, mid).skipped.map((sk) => ({
+        glyph: g.name, master: masterName(mid), code: 'treatmentSkipped', message: `${sk.id} at ${sk.target} is not drawn: ${sk.reason}`,
+      })));
+      const names = p || ref === undefined ? null
+        : ref === 'all' ? Object.keys(s.font.glyphs)
+          : (Array.isArray(ref) ? ref : String(ref).split(/[\s,]+/)).filter(Boolean);
+      if (names) {
+        // Many glyphs: the geometry checks run in the worker pool (inline with none); the skipped
+        // treatments need the whole font, so they are read here, only for glyphs that have treatments.
+        const unknown = names.filter((n) => !s.font.glyphs[n]);
+        if (unknown.length) throw new Error(`check: no glyph ${unknown.join(', ')}. Name glyphs, 'all', a proposal ($p1), or nothing for the glyph in view.`);
+        return whileCurrent(() => checkInPool(s.pool, s.font, names), 'check').then(({ results }) => ({
+          glyphs: results.length,
+          warnings: results.flatMap((r) => {
+            const g = s.font.glyphs[r.glyph];
+            const live = g && Object.values(g.layers).some((l) => l.treatments?.length) ? skipped(g) : [];
+            return [...r.warnings.map((w) => ({ glyph: r.glyph, master: masterName(w.master), code: w.code, message: w.message })), ...live];
+          }),
+          ranIn: s.pool ? 'workers' : 'main thread',
+        }));
+      }
       const glyphs = p ? Object.values(p.after).filter(Boolean) : [currentGlyph()];
       return glyphs.flatMap((g) => [
         ...checkGlyph(g).map((w) => ({ glyph: g.name, master: masterName(w.master), code: w.code, message: w.message })),
-        ...Object.entries(g.layers).flatMap(([mid, layer]) => liveOf(layer, mid).skipped.map((sk) => ({
-          glyph: g.name, master: masterName(mid), code: 'treatmentSkipped', message: `${sk.id} at ${sk.target} is not drawn: ${sk.reason}`,
-        }))),
+        ...skipped(g),
       ]);
     },
     /** Operations, vocabulary terms and the glossary. Read-only. */
@@ -360,7 +412,7 @@ export function readTools(shared) {
       let ms = s.font.masters;
       if (master) {
         const mm = masterById(s.font, master);
-        if (!mm) throw new Error(`No master ${master}. Masters: ${s.font.masters.map((x) => x.name).join(', ')}`);
+        if (!mm) throw new Error(`No master ${master ?? s.master}. Masters: ${s.font.masters.map((x) => x.name).join(', ')}`);
         ms = [mm];
       }
       for (const g of parts) if (!s.font.glyphs[g]) throw new Error(`No glyph ${g}.`);
@@ -434,7 +486,14 @@ export function readTools(shared) {
       if (!s.font.glyphs[glyphName]) throw new Error(`No glyph ${glyphName}. Glyphs: ${Object.keys(s.font.glyphs).join(', ')}`);
       const r = correspondence(s.font, glyphName, { reference });
       const count = r.masters.reduce((n, m) => n + m.findings.length, 0);
-      return { ...r, count, note: count ? 'Repairs run in the named master only and are not applied here; the other masters stay as they are.' : 'Every master pairs its points with the reference as drawn.' };
+      const repairs = r.masters.flatMap((m) => m.findings.filter((f) => f.repair?.length).map((f) => ({ master: m.master, path: f.path, steps: f.repair })));
+      return {
+        ...r, count,
+        ...(repairs.length ? { repairs, cli: repairs.map((x) => `edit ${JSON.stringify(x.steps)} -- Repair the start of ${glyphName}'s ${x.path} in ${x.master}`) } : {}),
+        note: !count ? 'Every master pairs its points with the reference as drawn.'
+          : repairs.length ? 'Nothing is applied here. Each repair is edit steps for one master (scope "this"): pass them to edit, which always proposes a one-master structural change for the designer to accept; the other masters stay as they are. Point ids follow their points, so ids differ between masters until they are remapped.'
+            : 'No repair is offered for these findings; show them to the designer.',
+      };
     },
   };
 }

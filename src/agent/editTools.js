@@ -8,10 +8,10 @@ import { runStepsOnGlyph, runStepsOnFont } from '../core/compose.js';
 import { planRecipes } from './recipes.js';
 import { parseAddress, masterById, resolveTarget, findPoint, settingsOf, layerMetrics } from '../core/model.js';
 import { checkGlyph } from '../core/checks.js';
+import { inkTargetsInPool } from '../workers/jobs.js';
 import { find as findSync, scopeGlyphs } from '../select/selector.js';
 import { vocab } from '../vocab/index.js';
 import { validate } from '../core/schema.js';
-import { inkOutline } from '../pathops/index.js';
 import { treatments, liveLayer, treatmentEnv, treatmentDefaults, targetId, effectiveParams } from '../treatments/index.js';
 import { compileSkeleton, SKELETONS } from '../draw/index.js';
 import { glyphIdOf, glyphNameOf } from '../core/ids.js';
@@ -21,7 +21,7 @@ import { EXAMPLES, fmtLength, kerningSummary, describeSteps, round } from './too
 
 /** shared: the session's state and helpers, built by createSession in session.js. */
 export function editTools(shared) {
-  const { s, emit, parseQueued, masterName, finish, normalizeSteps, diffGlyphs, kerningPreview, applyGlyphChanges, newlyBrokenComponents, componentRefusal, stepMasters, metaDiff, metaStale, applyMeta, keepMasterInView, ensureView, summarizeWarnings, inferredEndings, pruneSelection } = shared;
+  const { s, whileCurrent, emit, parseQueued, masterName, finish, normalizeSteps, diffGlyphs, kerningPreview, applyGlyphChanges, newlyBrokenComponents, componentRefusal, stepMasters, metaDiff, metaStale, applyMeta, keepMasterInView, ensureView, summarizeWarnings, inferredEndings, pruneSelection } = shared;
 
   /**
    * The glyph a corner component draws from, by name or id: one open path in every master,
@@ -108,11 +108,6 @@ export function editTools(shared) {
       if (!byGlyph.has(g)) byGlyph.set(g, new Map());
       byGlyph.get(g).set(targetId(tg), tg);
     };
-    const toTarget = (g, mid, id) => {
-      const src = inkOutline(s.font.glyphs[g].layers[mid]).source.get(id);
-      if (src?.junction) return { junction: id };
-      return { node: src?.node ?? id };
-    };
     if (target === undefined) target = '@current / all >> corner[concave][sharp]';
     if (typeof target === 'string' && target.startsWith('$')) {
       const set = s.sets.get(target);
@@ -130,18 +125,13 @@ export function editTools(shared) {
       for (const a of target.map(parseAddress)) add(a.glyph ?? s.glyph, (a.id ?? a.path).startsWith('nx') ? { junction: a.id ?? a.path } : { node: a.id ?? a.path });
       return { byGlyph, selector: null };
     }
-    // A selector: run it on the ink outline of every layer in scope.
+    // A selector: run it on the ink outline of every layer in scope, in the worker pool when
+    // there is one (the same task inline when not), and only on the glyphs it names.
     const sel = parseQueued(target, 'apply');
     const ctx = { glyph: s.glyph, master: s.master };
-    const inkFont = { ...s.font, glyphs: Object.fromEntries(Object.entries(s.font.glyphs).map(([name, g]) => [name, {
-      ...g, layers: Object.fromEntries(Object.entries(g.layers).map(([mid, layer]) => [mid, inkOutline(layer).layer])),
-    }])) };
-    const result = findSync(inkFont, sel, ctx);
-    for (const a of result.ids.map(parseAddress)) {
-      const mid = masterById(s.font, a.master)?.id ?? s.master;
-      add(a.glyph, toTarget(a.glyph, mid, a.id));
-    }
-    return { byGlyph, selector: String(target) };
+    const { results } = await whileCurrent(() => inkTargetsInPool(s.pool, s.font, sel, ctx), 'apply');
+    for (const r of results) for (const tg of r.targets) add(r.glyph, tg);
+    return { byGlyph, selector: String(target), ranIn: s.pool ? 'workers' : 'main thread' };
   }
 
   return {
@@ -315,6 +305,8 @@ export function editTools(shared) {
           : profile ? {} : { nodesPerTrap: { notch: 2, round: 2, slot: 3 }[effective.shape] ?? 2 }),
         skipped: skipped.slice(0, 20),
         skippedCount: skipped.length,
+        // Where the selector's targets were found (W1); ids and endings need no search.
+        ...(collected.ranIn ? { ranIn: collected.ranIn } : {}),
       };
       if (!steps.length) {
         s.log.push({ tool: 'apply', treatment: type, placed: 0, skipped: skipped.length });

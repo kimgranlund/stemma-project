@@ -4,14 +4,14 @@
   "definition": "Rules that return warnings. Warning codes are these ids.",
   "kind": "controlledVocabulary",
   "concepts": [
-    { "id": "incompatible", "prefLabel": "incompatible masters", "altLabel": ["incompatibility", "not compatible"], "definition": "Masters differ in paths, point counts, kinds, node types or start nodes." },
-    { "id": "wrongDirection", "prefLabel": "wrong direction", "altLabel": ["path direction"], "definition": "An outer contour runs clockwise or a counter runs counterclockwise." },
-    { "id": "zeroArea", "prefLabel": "zero-area path", "altLabel": ["flat path", "path with no area"], "definition": "A closed path encloses no area, so it has no direction and is neither outer nor counter." },
-    { "id": "openPathCheck", "notation": "openPath", "prefLabel": "open path warning", "definition": "A path is open and will be dropped at export." },
-    { "id": "zeroHandle", "prefLabel": "zero-length handle", "altLabel": ["retracted handle on a curve"], "definition": "A curve handle sits on its node." },
-    { "id": "handleTriangle", "prefLabel": "handle triangle", "altLabel": ["triangle rule"], "definition": "A handle reaches past the point where the two handle extensions cross." },
-    { "id": "missingExtremum", "prefLabel": "missing extremum", "altLabel": ["missing extremes", "no extremes"], "definition": "A curve has a horizontal or vertical extreme inside it with no node there." },
-    { "id": "tensionRange", "prefLabel": "uneven tension", "definition": "Handle tension outside 0.55 to 0.75, or two tensions differing by more than 0.15." },
-    { "id": "treatmentSkipped", "prefLabel": "treatment skipped", "altLabel": ["suspended treatment", "trap not drawn"], "definition": "A live treatment that cannot be drawn on the current outline, with the reason: the corner is gone, is no longer an inside corner, or is too shallow for the trap." }
+    { "id": "check:incompatible", "code": "incompatible", "prefLabel": "incompatible masters", "altLabel": ["incompatibility", "not compatible"], "definition": "Masters differ in paths, point counts, kinds, node types or start nodes." },
+    { "id": "check:wrong-direction", "code": "wrongDirection", "prefLabel": "wrong direction", "altLabel": ["path direction"], "definition": "An outer contour runs clockwise or a counter runs counterclockwise." },
+    { "id": "check:zero-area", "code": "zeroArea", "prefLabel": "zero-area path", "altLabel": ["flat path", "path with no area"], "definition": "A closed path encloses no area, so it has no direction and is neither outer nor counter." },
+    { "id": "check:open-path-check", "code": "openPathCheck", "notation": "openPath", "prefLabel": "open path warning", "definition": "A path is open and will be dropped at export." },
+    { "id": "check:zero-handle", "code": "zeroHandle", "prefLabel": "zero-length handle", "altLabel": ["retracted handle on a curve"], "definition": "A curve handle sits on its node." },
+    { "id": "check:handle-triangle", "code": "handleTriangle", "prefLabel": "handle triangle", "altLabel": ["triangle rule"], "definition": "A handle reaches past the point where the two handle extensions cross." },
+    { "id": "check:missing-extremum", "code": "missingExtremum", "prefLabel": "missing extremum", "altLabel": ["missing extremes", "no extremes"], "definition": "A curve has a horizontal or vertical extreme inside it with no node there." },
+    { "id": "check:tension-range", "code": "tensionRange", "prefLabel": "uneven tension", "definition": "Handle tension outside 0.55 to 0.75, or two tensions differing by more than 0.15." },
+    { "id": "check:treatment-skipped", "code": "treatmentSkipped", "prefLabel": "treatment skipped", "altLabel": ["suspended treatment", "trap not drawn"], "definition": "A live treatment that cannot be drawn on the current outline, with the reason: the corner is gone, is no longer an inside corner, or is too shallow for the trap." }
   ]
 }

@@ -111,6 +111,7 @@ The model sees 18 tools (`src/agent/modelTools.js`). Operation and treatment nam
 | `metrics` | Advance width, sidebearings and outline bounds of any glyphs, per master | read-only | `stemma metrics o,v --master Bold` |
 | `interpolate` | A glyph at designspace places (an axis location, a master or a named instance): weights, width, bounds, each contour's area against its masters | read-only | `stemma interpolate n wght=550` |
 | `landmarks` | Which point of each master pairs with which point of the reference master, and the one-master steps (reversePath, setStartNode) that would fix a wrong start, direction or path order | read-only | `stemma landmarks n --reference Light` |
+| `uses` | Which glyphs draw a glyph through components in one master, direct and nested, each route once, with the composed transform | read-only | `stemma uses o --master Light` |
 | `find` | Runs a selector; returns a handle, count, per-glyph breakdown, the parsed reading; highlights matches on the canvas | read-only | `stemma find '<selector>'` |
 | `inspect` | Details for ids or a handle: coordinates, types, angles, tensions, AnatomyPart tags | read-only | `stemma inspect $traps --full` |
 | `measure` | Stem widths, distances, overshoots, curvature, metrics, per master | read-only | `stemma measure stems n,o` |
@@ -325,3 +326,7 @@ Added on 12 December 2026, for GitHub issue #68 (designspace scrubbing; the slid
 Added on 12 December 2026, for GitHub issue #65 (landmarks across masters; the Masters scene inspector waits for the Solid 2.0 move):
 
 - **`landmarks` reports, it does not repair.** For each master and path it finds the start node and direction that fit the reference master's shape best (each path scaled to its own node box, so weights still compare) and names the steps that would repair that one master. A tie, an open path, a differing point count or a path order mismatch gets no repair. Applying a repair in one master waits for the explicit master scope of issue #61 (decision 3, recommended yes, labelled), and remapping point ids to the reference waits for the id refactor's contract for local ids; until then the report's `pairsAfter` shows the bijection a repair would need.
+
+Added on 12 December 2026, after Kim allowed one-master structural edits as an explicit opt-in (batch question 3, built in #107):
+
+- **A landmarks repair is an edit.** Each repair `landmarks` offers is a list of edit steps with `glyph`, `master` and `scope: "this"`, and the result's `cli` gives the matching `edit` line, so the agent passes them to `edit` unchanged and a transcript replays them. `edit` always proposes a one-master structural change, so the designer sees the compatibility warning and accepts it; undo restores the old start. Point ids still follow their points, so after a repair a master's ids differ from the reference's until the id refactor remaps them (`pairsAfter` is that bijection).

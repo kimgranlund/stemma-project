@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { componentPaths, layerBounds, brokenComponents } from '../src/core/model.js';
+import { componentPaths, layerBounds, brokenComponents, componentUses } from '../src/core/model.js';
 import { checkCompatibility } from '../src/core/checks.js';
 import { readGlif, writeGlif } from '../src/store/glif.js';
 import { createSampleFont } from '../src/data/sampleFont.js';
@@ -178,4 +178,100 @@ test('brokenComponents reports a missing base and a loop', () => {
   font.glyphs.v = layerWith(font.glyphs.v, [{ id: 'c2', base: 'n', transform: t }, { id: 'c3', base: 'ghost', transform: t }]);
   const reasons = brokenComponents(font, ['v']).map((b) => `${b.placement}:${b.reason}`);
   assert.deepEqual([...new Set(reasons)].sort(), ['c2:cycle', 'c3:missing']);
+});
+
+// #62: which glyphs change if this glyph changes in one master.
+function usesFixture() {
+  const s = createSession({ font: createSampleFont(), glyph: 'o' });
+  const steps = [
+    { op: 'createGlyph', args: { name: 'linked' } }, { op: 'createGlyph', args: { name: 'nested' } },
+    { op: 'createGlyph', args: { name: 'twice' } }, { op: 'createGlyph', args: { name: 'detached' } },
+    { op: 'createGlyph', args: { name: 'mirror' } }, { op: 'createGlyph', args: { name: 'boldonly' } },
+  ];
+  s.tools.edit(steps, { why: 'Hosts' });
+  const t = [1, 0, 0, 1, 0, 0];
+  const put = (host, master, comps) => {
+    const g = s.font.glyphs[host];
+    s.font.glyphs[host] = { ...g, layers: { ...g.layers, [master]: { ...g.layers[master], components: comps } } };
+  };
+  put('linked', 'm-light', [{ id: 'c1', base: 'o', transform: t }]);
+  put('nested', 'm-light', [{ id: 'c1', base: 'linked', transform: [1, 0, 0, 1, 20, 0] }]);
+  put('twice', 'm-light', [{ id: 'c1', base: 'o', transform: t }, { id: 'c2', base: 'o', transform: [1, 0, 0, 1, 650, 0] }]);
+  put('detached', 'm-light', []);
+  put('mirror', 'm-light', [{ id: 'c1', base: 'o', transform: [-1, 0, 0, 1, 600, 0] }]);
+  put('boldonly', 'm-bold', [{ id: 'c1', base: 'o', transform: t }]);
+  return s;
+}
+
+test('uses: direct and nested hosts of o in Light, each route once, with composed transforms', async () => {
+  const s = usesFixture();
+  const rev = s.font.rev;
+  const r = await runCommand(s, 'uses o --master Light');
+  assert.equal(r.complete, true);
+  assert.deepEqual([...new Set(r.uses.map((u) => u.host))], ['linked', 'mirror', 'nested', 'twice']);
+  assert.equal(r.hosts, 4);
+  assert.deepEqual(r.occurrences, { direct: 4, indirect: 1, total: 5 });
+  const nested = r.uses.find((u) => u.host === 'nested');
+  assert.deepEqual(nested.chain.map((c) => c.glyph), ['nested', 'linked']);
+  assert.equal(nested.transform[4], 20);
+  const twice = r.uses.filter((u) => u.host === 'twice');
+  assert.equal(twice.length, 2);
+  assert.equal(twice[1].transform[4] - twice[0].transform[4], 650);
+  // A +10 move of a source point moves the mirrored occurrence by -10.
+  const m = r.uses.find((u) => u.host === 'mirror').transform;
+  assert.equal(m[0] * 10 + m[2] * 0, -10);
+  assert.ok(!r.uses.some((u) => ['detached', 'boldonly', 'n'].includes(u.host)), 'detached, Bold-only and unrelated glyphs stay out');
+  assert.equal(s.font.rev, rev, 'reading never advances the revision');
+  assert.deepEqual(s.tools.history().undo, ['Hosts']);
+  // From the model tool, the same answer.
+  const { createModelTools } = await import('../src/tools/modelTools.js');
+  const { registry } = await import('../src/ops/index.js');
+  const d = await createModelTools(registry).dispatch(s, 'uses', { glyph: 'o', master: 'Light' });
+  assert.equal(JSON.parse(d.content).occurrences.total, 5);
+});
+
+test('uses: a valid unused glyph is complete with no matches; a loop ends and is reported', () => {
+  const s = usesFixture();
+  const none = s.tools.uses('v', { master: 'Light' });
+  assert.equal(none.complete, true);
+  assert.equal(none.occurrences.total, 0);
+  assert.match(none.reading, /not used as a component in Light/);
+  const t = [1, 0, 0, 1, 0, 0];
+  // A malformed file: o places linked, which places o.
+  const o = s.font.glyphs.o;
+  s.font.glyphs.o = { ...o, layers: { ...o.layers, 'm-light': { ...o.layers['m-light'], components: [{ id: 'c9', base: 'linked', transform: t }] } } };
+  const r = s.tools.uses('o', { master: 'Light' });
+  assert.equal(r.complete, false);
+  assert.ok(r.diagnostics.some((x) => x.kind === 'cycle' && x.chain.join(' ') === 'o:c9 linked:c1'));
+  assert.match(r.reading, /incomplete/);
+});
+
+/** A one-master font of glyphs from { name: [[base, transform], ...] }; a name mapped to null has no layer. */
+function chainFont(spec) {
+  const glyphs = {};
+  for (const [name, comps] of Object.entries(spec)) {
+    glyphs[name] = { name, id: `g-${name}`, layers: comps === null ? {} : { m: { paths: [], components: comps.map(([base, transform], i) => ({ id: `c${i + 1}`, base, transform })) } } };
+  }
+  return { masters: [{ id: 'm', name: 'Regular' }], glyphs };
+}
+
+test('uses: nested transforms compose in order, so a scaled and rotated route maps points as componentPaths draws them', () => {
+  const font = chainFont({ o: [], A: [['o', [2, 0, 0, 3, 10, 20]]], B: [['A', [0, 1, -1, 0, 100, 0]]] });
+  const u = componentUses(font, 'o', 'm').uses.find((x) => x.host === 'B');
+  assert.deepEqual(u.transform, [0, 2, -3, 0, 80, 10]);
+  assert.throws(() => componentUses(font, 'o', 'nope'), /No master nope/);
+});
+
+test('uses: a chain of exactly 16 is complete, 17 is truncated, and a missing layer makes the answer incomplete', () => {
+  const t = [1, 0, 0, 1, 0, 0];
+  const chain = (n) => Object.fromEntries([['g0', []], ...Array.from({ length: n }, (_, i) => [`g${i + 1}`, [[`g${i}`, t]]])]);
+  const sixteen = componentUses(chainFont(chain(16)), 'g0', 'm');
+  assert.equal(sixteen.complete, true);
+  assert.equal(sixteen.occurrences.total, 16);
+  const seventeen = componentUses(chainFont(chain(17)), 'g0', 'm');
+  assert.equal(seventeen.complete, false);
+  assert.ok(seventeen.diagnostics.some((d) => d.kind === 'truncated'));
+  const missing = componentUses(chainFont({ o: null, A: [['o', t]], B: [['o', t]] }), 'o', 'm');
+  assert.equal(missing.complete, false);
+  assert.equal(missing.diagnostics.filter((d) => d.kind === 'missingLayer').length, 2);
 });

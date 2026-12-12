@@ -4,7 +4,7 @@
 //
 // Tools (the agent's surface; each has a CLI spelling in cli.js) live in one
 // file per family, and this file composes them over the shared state:
-//   readTools.js      read-only and view tools (context, find, inspect, measure, check ...)
+//   readTools.js      read-only and view tools (context, find, inspect, measure, uses, check ...)
 //   editTools.js      tools that change the font (edit, apply, draw, commit, history ...)
 //   projectTools.js   project, skill, writeSkill
 //   questionTools.js  ask, answer
@@ -394,6 +394,20 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
     return true;
   }
 
+  /**
+   * Run a worker job until its answer is for the font as it is now: a job carries the font
+   * revision it read, and an edit that lands while it runs makes it run again (P6).
+   * @param {() => Promise<{ rev: number }>} run
+   * @param {string} what what the job does, for the error
+   */
+  async function whileCurrent(run, what) {
+    for (let i = 0; i < 3; i++) {
+      const r = await run();
+      if (r.rev === (s.font.rev ?? 0)) return r;
+    }
+    throw new Error(`${what}: the font changed three times while it ran. Run it again once edits settle.`);
+  }
+
   function summarizeWarnings(warnings) {
     const seen = new Set();
     return warnings.filter((w) => {
@@ -410,11 +424,11 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
   const nextId = (prefix) => `${prefix}${++counters[prefix]}`;
   // What the tool families and the canvas side share. tools and api are set below.
   const shared = {
-    applyGlyphChanges, applyMeta, componentRefusal, currentGlyph, designspaceContext, diffGlyphs, emit, ensureView, finish, glyphsInView, highlightSet, inferredEndings, inkOf, keepMasterInView, kerningPreview, liveOf, masterName, metaDiff, metaStale, newlyBrokenComponents, normalizeSteps, parseQueued, pruneSelection, referents, replaceGlyph, resolveIds, s, stepMasters, summarizeWarnings,
+    whileCurrent, applyGlyphChanges, applyMeta, componentRefusal, currentGlyph, designspaceContext, diffGlyphs, emit, ensureView, finish, glyphsInView, highlightSet, inferredEndings, inkOf, keepMasterInView, kerningPreview, liveOf, masterName, metaDiff, metaStale, newlyBrokenComponents, normalizeSteps, parseQueued, pruneSelection, referents, replaceGlyph, resolveIds, s, stepMasters, summarizeWarnings,
     nextId, tools: null, api: null,
   };
   const families = { ...readTools(shared), ...editTools(shared), ...projectTools(shared), ...questionTools(shared) };
-  const tools = Object.fromEntries(['context', 'find', 'inspect', 'measure', 'metrics', 'spacing', 'kerning', 'interpolate', 'landmarks', 'anatomy', 'edit', 'apply', 'cuts', 'tune', 'recipes', 'draw', 'script', 'render', 'check', 'commit', 'history', 'project', 'sample', 'skill', 'writeSkill', 'ask', 'answer', 'describe'].map((name) => [name, families[name]]));
+  const tools = Object.fromEntries(['context', 'find', 'inspect', 'measure', 'metrics', 'uses', 'spacing', 'kerning', 'interpolate', 'landmarks', 'anatomy', 'edit', 'apply', 'cuts', 'tune', 'recipes', 'draw', 'script', 'render', 'check', 'commit', 'history', 'project', 'sample', 'skill', 'writeSkill', 'ask', 'answer', 'describe'].map((name) => [name, families[name]]));
   shared.tools = tools;
 
 

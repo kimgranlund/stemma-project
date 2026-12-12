@@ -5,7 +5,7 @@
   "kind": "taxonomy",
   "concepts": [
     {
-      "id": "corner",
+      "id": "geometric-detail:corner", "code": "corner",
       "prefLabel": "corner",
       "altLabel": [
         "kink"
@@ -13,11 +13,11 @@
       "definition": "A node seen with its in and out tangents, where the direction changes by more than 0.5 degrees.",
       "excludes": "corner component (a part placed on a node) and the corner node type",
       "related": [
-        "node"
+        "model:node"
       ]
     },
     {
-      "id": "convexCorner",
+      "id": "geometric-detail:convex-corner", "code": "convexCorner",
       "prefLabel": "outside corner",
       "altLabel": [
         "convex corner",
@@ -26,12 +26,12 @@
         "outside"
       ],
       "broader": [
-        "corner"
+        "geometric-detail:corner"
       ],
       "definition": "A corner that bends toward the ink; signedTurn is positive."
     },
     {
-      "id": "concaveCorner",
+      "id": "geometric-detail:concave-corner", "code": "concaveCorner",
       "prefLabel": "inside corner",
       "altLabel": [
         "concave corner",
@@ -41,47 +41,47 @@
         "inside"
       ],
       "broader": [
-        "corner"
+        "geometric-detail:corner"
       ],
       "definition": "A corner that bends away from the ink, such as the crotch where the arms of v meet; signedTurn is negative."
     },
     {
-      "id": "acuteCorner",
+      "id": "geometric-detail:acute-corner", "code": "acuteCorner",
       "prefLabel": "acute corner",
       "broader": [
-        "corner"
+        "geometric-detail:corner"
       ],
       "definition": "cornerAngle under 85 degrees, the strict geometric term. Acute, right-angle and obtuse corners do not overlap. For \"sharp\", see the vague word sharp (a turn of 85 degrees or more).",
       "test": "cornerAngle<85"
     },
     {
-      "id": "rightCorner",
+      "id": "geometric-detail:right-corner", "code": "rightCorner",
       "prefLabel": "right-angle corner",
       "altLabel": [
         "square corner",
         "right angle"
       ],
       "broader": [
-        "corner"
+        "geometric-detail:corner"
       ],
       "definition": "cornerAngle from 85 to 95 degrees.",
       "test": "cornerAngle>=85,cornerAngle<=95"
     },
     {
-      "id": "obtuseCorner",
+      "id": "geometric-detail:obtuse-corner", "code": "obtuseCorner",
       "prefLabel": "obtuse corner",
       "altLabel": [
         "open corner",
         "blunt corner"
       ],
       "broader": [
-        "corner"
+        "geometric-detail:corner"
       ],
       "definition": "cornerAngle over 95 degrees.",
       "test": "cornerAngle>95"
     },
     {
-      "id": "extremum",
+      "id": "geometric-detail:extremum", "code": "extremum",
       "prefLabel": "extremum",
       "altLabel": [
         "extreme",
@@ -91,7 +91,7 @@
       "definition": "A node at a horizontal or vertical extreme of its curve."
     },
     {
-      "id": "inflection",
+      "id": "geometric-detail:inflection", "code": "inflection",
       "prefLabel": "inflection",
       "altLabel": [
         "inflection point"
@@ -99,12 +99,12 @@
       "definition": "A point where curvature changes sign."
     },
     {
-      "id": "straightRun",
+      "id": "geometric-detail:straight-run", "code": "straightRun",
       "prefLabel": "straight run",
       "definition": "A line segment, or a curve within tolerance of one."
     },
     {
-      "id": "overlap",
+      "id": "geometric-detail:overlap", "code": "overlap",
       "prefLabel": "overlap",
       "altLabel": [
         "overlapping contours"
@@ -112,7 +112,7 @@
       "definition": "Two contours that intersect."
     },
     {
-      "id": "counterSide",
+      "id": "geometric-detail:counter-side", "code": "counterSide",
       "prefLabel": "counter side",
       "altLabel": [
         "counter-side"
@@ -124,7 +124,7 @@
       ]
     },
     {
-      "id": "outerSide",
+      "id": "geometric-detail:outer-side", "code": "outerSide",
       "prefLabel": "outer side",
       "altLabel": [
         "outer edge",

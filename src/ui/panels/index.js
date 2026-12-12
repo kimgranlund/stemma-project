@@ -6,6 +6,7 @@
 
 import layers from './layers.js';
 import masters from './masters.js';
+import recipes from './recipes.js';
 
 /**
  * @typedef {object} PanelContext
@@ -27,4 +28,5 @@ import masters from './masters.js';
 export const PANELS = [
   layers,
   masters,
+  recipes,
 ];

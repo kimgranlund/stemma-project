@@ -1,7 +1,7 @@
 ---
 name: spacing-from-sides
 description: Set a glyph's sidebearings from the font's straight and round sides, one master at a time.
-tags: [sidebearing, spacing, stem]
+tags: [property:sidebearing, property:spacing, anatomy:stem]
 triggers: ["space the", "sidebearings", "fix the spacing", "too tight", "too loose"]
 tools: [context, anatomy, inspect, measure, edit, check]
 ops: [setSidebearings, setWidth]
