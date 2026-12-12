@@ -145,7 +145,7 @@ export function mountScenes({ session, root = document, storage = globalThis.loc
     // Contextual alternates, simulated as the font's calt rule reads (src/core/alternates.js); the toggle changes the proof only.
     const rule = caltRule(font);
     const caltOn = session.state.proofFeatures?.calt !== false;
-    let swapped = 0;
+    let swapped = 0, shown = runs;
     // Three sizes per master, the largest scaled to the scene's height.
     const big = Math.max(28, Math.min(120, (h - 60) / masters.length * 0.42));
     const sizes = [big, Math.max(18, Math.round(big * 0.45)), 14];
@@ -158,6 +158,7 @@ export function mountScenes({ session, root = document, storage = globalThis.loc
       y += 22;
       // Contextual alternates first (one glyph for one, so a run keeps its index), then kerning on what is drawn.
       const drawn = rule ? applyCalt(font, runs, { master: m.id, enabled: caltOn, rule }).runs : runs;
+      if (m.id === s.master) shown = drawn; // the gap readout names the pair as drawn, after calt
       if (m === masters[0]) swapped = drawn.filter((r) => r.input).length; // the label counts the first master; the rule is the same in every master
       // Kerning by the same resolver as the export, added once between neighbours on one line.
       const kern = s.proofKerning ? runKerning(m, drawn) : drawn.map(() => 0);
@@ -198,7 +199,7 @@ export function mountScenes({ session, root = document, storage = globalThis.loc
         <span class="muted small">${masters.map((m) => escapeHtml(m.name)).join(', ')}${missing.length ? ` · not in this font: ${escapeHtml(missing.join(' '))}` : ''}</span>
         ${rule ? `<label class="small" title="Simulates the font's contextual alternates rule as export writes it; the font is not changed"><input type="checkbox" data-proof-calt${caltOn ? ' checked' : ''}> calt (simulated${caltOn ? `, ${swapped} swapped` : ''})</label>` : ''}
       </form>
-      ${gap != null ? `<p class="proof-gap-readout small" data-proof-readout>${proofGapReadout(font, runs[gap].glyph, runs[gap + 1].glyph, s.master)}</p>` : ''}
+      ${gap != null ? `<p class="proof-gap-readout small" data-proof-readout>${proofGapReadout(font, shown[gap].glyph, shown[gap + 1].glyph, s.master)}</p>` : ''}
       <svg class="proof" width="${Math.round(width)}" height="${Math.ceil(y + 8)}" role="group" aria-label="Proof of ${escapeHtml(text)}">${svg}${gaps}</svg>`;
     const input = view.querySelector('[data-proof-text]');
     view.querySelector('[data-proof-form]').addEventListener('submit', (e) => e.preventDefault());
