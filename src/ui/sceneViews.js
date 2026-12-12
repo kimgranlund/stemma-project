@@ -46,6 +46,7 @@ export function mountScenes({ session, root = document, storage = globalThis.loc
 
   // The saved scene and texts come back before the first draw.
   if (saved.proofText) session.canvas.setProofText(saved.proofText);
+  if (!saved.proofFeatures.calt) session.canvas.setProofFeature('calt', false);
   if (saved.scene !== 'letter') session.canvas.setScene(saved.scene);
   if (saved.split) { session.canvas.setSplit(saved.split); session.canvas.setFocus(saved.focus); }
 
@@ -63,7 +64,7 @@ export function mountScenes({ session, root = document, storage = globalThis.loc
     save();
   });
 
-  function save() { const s = session.state; writeScenes(storage, { scene: s.scene, proofText: s.proofText, lineText, split: s.split, focus: s.focus }); }
+  function save() { const s = session.state; writeScenes(storage, { scene: s.scene, proofText: s.proofText, lineText, split: s.split, focus: s.focus, proofFeatures: s.proofFeatures }); }
 
   /** Show the parts the current scene needs. Cheap when nothing changed. */
   function update() {

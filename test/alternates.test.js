@@ -187,3 +187,28 @@ test('the CLI turns the proof simulation on and off and prints the trace of a te
   await runCommand(s, 'scene proof BOOK');
   assert.equal((await runCommand(s, 'scene trace')).text, 'BOOK');
 });
+
+test('#69: the agent traces from chat through the sample tool, and its CLI line replays to the same trace', async () => {
+  const { createModelTools } = await import('../src/tools/modelTools.js');
+  const tools = createModelTools(registry);
+  const s = createSession({ font: withRule(baseFont('T'), ['O', 'K', 'E'], 'repeat'), glyph: 'B' });
+  const input = { action: 'trace', text: 'BOOKKEEPER' };
+  const r = JSON.parse((await tools.dispatch(s, 'sample', input)).content);
+  assert.equal(r.changed, 3);
+  assert.equal(r.simulated, true);
+  const line = tools.cliLine('sample', input);
+  assert.equal(line, 'scene trace "BOOKKEEPER"');
+  for (const text of ['"BOOK"', "'OO'", 'B O  O', 'B"O']) {
+    const one = { action: 'trace', text };
+    assert.equal((await runCommand(s, tools.cliLine('sample', one))).text, text, `round trip of ${text}`);
+  }
+  assert.equal(tools.cliLine('sample', { action: 'trace', text: '' }), 'scene trace', 'an empty text is no text');
+  assert.deepEqual(await runCommand(s, line), r);
+  // With no text, the Proof's own; with the switch off, unshaped; no store is needed for any of it.
+  await runCommand(s, 'scene proof BOOK');
+  assert.equal(JSON.parse((await tools.dispatch(s, 'sample', { action: 'trace' })).content).text, 'BOOK');
+  await runCommand(s, 'scene features calt off');
+  const off = JSON.parse((await tools.dispatch(s, 'sample', { action: 'trace' })).content);
+  assert.deepEqual([off.enabled, off.changed], [false, 0]);
+  assert.equal(tools.cliLine('sample', { action: 'trace' }), 'scene trace');
+});

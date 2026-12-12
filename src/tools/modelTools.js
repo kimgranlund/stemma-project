@@ -415,13 +415,13 @@ function specs(registry) {
       // After recipes, so the earlier definitions keep their cache prefix.
       name: 'sample',
       effect: 'read-only',
-      description: 'Saved proof samples (view state, never an undo step) and comparison with a built font. save: a named sample of literal text, with size, direction, language, feature switches and an active occurrence ("last E", "2 E" or an index into the characters). list. recall: show a sample in the Proof scene; cancel puts back what showed before. next and prev: step the active occurrence. compare: the sample (or text) in the saved source against the exact bytes of the last build, named by SHA-256 digest; it reports the glyph, advance and offset to the next glyph of each character on both sides, characters the binary lacks, and whether the build is stale or superseded by a later build of the same file name. No shaping engine runs: it measures a sequence of advances.',
+      description: 'Saved proof samples (view state, never an undo step) and comparison with a built font. save: a named sample of literal text, with size, direction, language, feature switches and an active occurrence ("last E", "2 E" or an index into the characters). list. recall: show a sample in the Proof scene; cancel puts back what showed before. next and prev: step the active occurrence. compare: the sample (or text) in the saved source against the exact bytes of the last build, named by SHA-256 digest; it reports the glyph, advance and offset to the next glyph of each character on both sides, characters the binary lacks, and whether the build is stale or superseded by a later build of the same file name. No shaping engine runs: it measures a sequence of advances. trace: the Proof\'s simulated calt for text (default the Proof\'s own text), one row per glyph with input, context, rule, output and origin; simulated, not the built font.',
       input_schema: {
         type: 'object',
         properties: {
-          action: { type: 'string', enum: ['list', 'save', 'recall', 'next', 'prev', 'cancel', 'compare'] },
+          action: { type: 'string', enum: ['list', 'save', 'recall', 'next', 'prev', 'cancel', 'compare', 'trace'] },
           name: str('save, recall, compare: the sample name. Deleting a saved sample is the designer\'s own step (sample delete NAME).'),
-          text: str('save: the literal text. compare: a text to compare instead of a saved sample.'),
+          text: str('save: the literal text. compare: a text to compare instead of a saved sample. trace: the text to trace.'),
           size: { type: 'number', description: 'save: the size in points (default 72).' },
           group: str('save: a group to file it under.'),
           at: str('save, recall, compare: the active occurrence, such as "last E", "2 E" or "0".'),
@@ -437,6 +437,8 @@ function specs(registry) {
         if (i.action === 'save') return `sample save${name} ${quote(i.text ?? '')}${opt('size', i.size)}${opt('group', i.group)}${opt('at', i.at)}${opt('build', i.build)}`;
         if (i.action === 'compare') return `sample compare${name}${i.name ? '' : opt('text', i.text)}${opt('build', i.build)}${opt('at', i.at)}`;
         if (i.action === 'recall') return `sample recall${name}${opt('at', i.at)}`;
+        // The trace's CLI spelling is the scene command the Proof bar uses, so a transcript replays.
+        if (i.action === 'trace') return `scene trace${i.text ? ` "${i.text}"` : ''}`; // always quoted: scene trace strips one outer pair
         return `sample ${i.action}${name}`.trimEnd();
       },
     },
