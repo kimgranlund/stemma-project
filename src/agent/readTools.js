@@ -4,7 +4,7 @@
 // Each has a CLI spelling in cli.js.
 
 import { registry } from '../ops/index.js';
-import { parseAddress, masterById, resolveTarget, layerMetrics, componentPaths } from '../core/model.js';
+import { parseAddress, masterById, resolveTarget, layerMetrics, componentPaths, componentUses } from '../core/model.js';
 import { checkGlyph } from '../core/checks.js';
 import { find as findSync } from '../select/selector.js';
 import { measureLayer, measures } from '../measure/index.js';
@@ -142,6 +142,23 @@ export function readTools(shared) {
         per[masterName(mid)] = Object.fromEntries(ids.map((id) => [id, round(m.fn(g.layers[mid], id))]));
       }
       return { measure: prop, unit: m.unit, glyph: glyphName, perMaster: per };
+    },
+    /**
+     * Where a glyph is used through components in one master (default the master in view):
+     * direct and nested hosts, each route once, with the transform from the glyph into the host.
+     * Read-only: no proposal, no undo step, the revision stays.
+     * @param {string} [glyph]
+     * @param {{ master?: string }} [opts]
+     */
+    uses(glyph = s.glyph, { master } = {}) {
+      if (!s.font.glyphs[glyph]) throw new Error(`No glyph ${glyph}. Glyphs: ${Object.keys(s.font.glyphs).join(', ')}`);
+      const mm = master ? masterById(s.font, master) : masterById(s.font, s.master);
+      if (!mm) throw new Error(`No master ${master}. Masters: ${s.font.masters.map((x) => x.name).join(', ')}`);
+      const r = componentUses(s.font, glyph, mm.id);
+      const reading = r.occurrences.total
+        ? `${glyph} is drawn in ${r.hosts} glyph${r.hosts === 1 ? '' : 's'} in ${mm.name}, ${r.occurrences.total} time${r.occurrences.total === 1 ? '' : 's'} (${r.occurrences.indirect} through another component)`
+        : `${glyph} is not used as a component in ${mm.name}`;
+      return { ...r, master: mm.name, masterId: mm.id, reading: r.complete ? reading : `${reading}; the search is incomplete (see diagnostics)` };
     },
     /**
      * Spacing metrics of any glyphs, per master (read-only): advance width, left and right

@@ -2780,6 +2780,34 @@
    ]
   },
   {
+   "id": "component-uses-nested",
+   "category": "component",
+   "request": "Which glyphs change if I change the o?",
+   "calls": [
+    "edit [{\"op\":\"createGlyph\",\"args\":{\"name\":\"o.copy\"}},{\"op\":\"addComponent\",\"args\":{\"base\":\"o\",\"useWidth\":true}}] -- o by reference",
+    "edit [{\"op\":\"createGlyph\",\"args\":{\"name\":\"oo\"}},{\"op\":\"addComponent\",\"args\":{\"base\":\"o.copy\"}},{\"op\":\"addComponent\",\"args\":{\"base\":\"o\",\"x\":560}}] -- Two o",
+    "uses o"
+   ],
+   "expect": [
+    {
+     "result": "hosts",
+     "equals": 2
+    },
+    {
+     "result": "occurrences",
+     "equals": {
+      "direct": 2,
+      "indirect": 1,
+      "total": 3
+     }
+    },
+    {
+     "result": "complete",
+     "equals": true
+    }
+   ]
+  },
+  {
    "id": "model-add-component",
    "category": "model",
    "request": "Put the v inside a new glyph, 30 units to the right.",

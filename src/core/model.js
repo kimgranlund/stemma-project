@@ -291,6 +291,60 @@ export function brokenComponents(font, names) {
   return out;
 }
 
+/** How deep a chain of components componentUses follows before it calls the search incomplete. */
+const USES_DEPTH = 16;
+
+/**
+ * Every place `name` is drawn through components in one master: the hosts that
+ * place it directly, and those that place a glyph that places it, each route
+ * counted once (two placements, or two routes through one glyph, are two
+ * occurrences). Each occurrence has its chain of { glyph, placement } from the
+ * host down to the source and the composed transform that maps a source point
+ * into the host. Read-only.
+ * Returns { source, master, rev, hosts, occurrences: { direct, indirect, total },
+ * uses: [...], diagnostics: [...], complete }.
+ */
+export function componentUses(font, name, masterId) {
+  if (!font.glyphs[name]) throw new Error(`No glyph ${name}`);
+  // Reverse edges in this master: base -> placements of it.
+  const into = new Map();
+  for (const g of Object.values(font.glyphs)) {
+    for (const c of g.layers[masterId]?.components ?? []) {
+      if (!into.has(c.base)) into.set(c.base, []);
+      into.get(c.base).push({ host: g.name, placement: c.id, transform: c.transform });
+    }
+  }
+  const uses = [], diagnostics = [];
+  let complete = true;
+  const walk = (base, below, matrix, seen) => {
+    for (const e of into.get(base) ?? []) {
+      const chain = [{ glyph: e.host, placement: e.placement }, ...below];
+      if (seen.has(e.host)) {
+        diagnostics.push({ kind: 'cycle', chain: chain.map((c) => `${c.glyph}:${c.placement}`) });
+        complete = false;
+        continue;
+      }
+      const m = composeTransforms(e.transform, matrix);
+      const baseGlyph = font.glyphs[base];
+      if (!baseGlyph.layers[masterId] && !isSmart(baseGlyph)) diagnostics.push({ kind: 'missingLayer', glyph: base, host: e.host, placement: e.placement });
+      if (isSmart(baseGlyph)) diagnostics.push({ kind: 'smart', glyph: base, host: e.host, placement: e.placement, note: 'a smart placement draws an interpolation of the part, so its points do not move one for one' });
+      uses.push({ host: e.host, hostId: font.glyphs[e.host].id ?? null, chain, depth: chain.length, transform: m });
+      if (chain.length >= USES_DEPTH) { complete = false; diagnostics.push({ kind: 'truncated', chain: chain.map((c) => `${c.glyph}:${c.placement}`) }); continue; }
+      walk(e.host, chain, m, new Set([...seen, e.host]));
+    }
+  };
+  walk(name, [], [1, 0, 0, 1, 0, 0], new Set([name]));
+  const key = (u) => `${u.host}\u0000${u.chain.map((c) => c.placement).join('/')}`;
+  uses.sort((a, b) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0));
+  const direct = uses.filter((u) => u.depth === 1).length;
+  return {
+    source: name, sourceId: font.glyphs[name].id ?? null, master: masterId, rev: font.rev ?? 0,
+    hosts: new Set(uses.map((u) => u.host)).size,
+    occurrences: { direct, indirect: uses.length - direct, total: uses.length },
+    uses, diagnostics, complete,
+  };
+}
+
 /** Glyphs that use `name` as a component directly. */
 export function componentUsers(font, name) {
   return Object.values(font.glyphs)

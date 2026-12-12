@@ -52,6 +52,18 @@ function specs(registry) {
       cli: (i) => `metrics${i.glyphs?.length ? ` ${i.glyphs.join(',')}` : ''}${i.master ? ` --master ${quote(i.master)}` : ''}`,
     },
     {
+      name: 'uses',
+      effect: 'read-only',
+      description: 'Which glyphs would change if this glyph changes in one master: every host that draws it through a component, directly or through another component, each route once, with the chain of placements and the transform from the glyph into the host (a mirrored placement moves the other way). Use it before editing a glyph other glyphs are built from.',
+      input_schema: {
+        type: 'object',
+        properties: { glyph: str('The glyph. Default: the glyph in view.'), master: str('One master by name. Default: the master in view.') },
+        additionalProperties: false,
+      },
+      run: (s, i) => s.tools.uses(i.glyph, i.master ? { master: i.master } : {}),
+      cli: (i) => `uses${i.glyph ? ` ${i.glyph}` : ''}${i.master ? ` --master ${quote(i.master)}` : ''}`,
+    },
+    {
       name: 'find',
       effect: 'read-only',
       description: 'Run a selector and store the matches as a named set ($c1, $c2...). Returns the handle, a count, a per-glyph breakdown and a plain-English reading; the canvas highlights the matches. Selector: "<glyphs> / <masters> >> <element>[predicates]", for example "all / all >> corner[concave][turnAngle>=80]" (inside corners turning 80 degrees or more) or "o / all >> handle[tension<0.55]". Use describe(<word>) to look up a term.',
