@@ -453,3 +453,77 @@ test('derive: the variable italic takes a custom name, never fails the upright, 
   assert.equal(c.differences, 0);
 });
 
+
+// STAT as written: the design axes by tag and name, the elided fallback name, and each axis value.
+async function readStat(bytes) {
+  const { readSfnt } = await import('../src/export/sfnt.js');
+  const tables = readSfnt(bytes).tables;
+  // The name table's Windows records (platform 3), by name ID.
+  const nb = tables.get('name'), nv = new DataView(nb.buffer, nb.byteOffset, nb.byteLength), names = {};
+  for (let i = 0; i < nv.getUint16(2); i++) {
+    const o = 6 + i * 12;
+    if (nv.getUint16(o) !== 3) continue;
+    const at = nv.getUint16(4) + nv.getUint16(o + 10);
+    names[nv.getUint16(o + 6)] = Array.from({ length: nv.getUint16(o + 8) / 2 }, (_, k) => String.fromCharCode(nv.getUint16(at + k * 2))).join('');
+  }
+  const name = (id) => names[id];
+  const t = tables.get('STAT');
+  const dv = new DataView(t.buffer, t.byteOffset, t.byteLength);
+  const tag = (o) => String.fromCharCode(...t.subarray(o, o + 4));
+  const fixed = (o) => dv.getInt32(o) / 65536;
+  const [axisCount, axesOff, valueCount, valuesOff] = [dv.getUint16(6), dv.getUint32(8), dv.getUint16(12), dv.getUint32(14)];
+  const fb = tables.get('fvar'), fv = new DataView(fb.buffer, fb.byteOffset, fb.byteLength);
+  return {
+    fvarAxes: Array.from({ length: fv.getUint16(8) }, (_, i) => String.fromCharCode(...fb.subarray(fv.getUint16(4) + i * fv.getUint16(10), fv.getUint16(4) + i * fv.getUint16(10) + 4))),
+    version: [dv.getUint16(0), dv.getUint16(2)],
+    axes: Array.from({ length: axisCount }, (_, i) => [tag(axesOff + i * 8), name(dv.getUint16(axesOff + i * 8 + 4)), dv.getUint16(axesOff + i * 8 + 6)]),
+    fallback: name(dv.getUint16(18)),
+    values: Array.from({ length: valueCount }, (_, i) => {
+      const o = valuesOff + dv.getUint16(valuesOff + i * 2);
+      const format = dv.getUint16(o);
+      return { format, axis: dv.getUint16(o + 2), flags: dv.getUint16(o + 4), name: name(dv.getUint16(o + 6)), value: fixed(o + 8), ...(format === 3 ? { linked: fixed(o + 12) } : {}) };
+    }),
+  };
+}
+
+test('derive: STAT pairs the variable upright and italic through an ital axis value; an upright with no italic names its axes only', async () => {
+  const { compileVariable } = await import('../src/export/variable.js');
+  const { tree, font: base } = await fixture();
+  const withRecipe = (r) => ({ ...base, settings: { ...(base.settings ?? {}), font: { ...(base.settings?.font ?? {}), derivedStyles: { 'master.Regular': r } } } });
+  const font = withRecipe({ angle: 9 });
+  const plain = await readStat((await compileVariable(font, { tree, srcDir: 'src' })).font.bytes);
+  assert.deepEqual(plain.axes.map((a) => a[0]), ['wght', 'wdth'], 'no italic built beside it, no ital axis');
+  assert.deepEqual(plain.values, []);
+
+  const up = await readStat((await compileVariable(font, { tree, srcDir: 'src', linkItalic: true })).font.bytes);
+  const it = await readStat((await compileVariable(font, { tree, srcDir: 'src', italic: true })).font.bytes);
+  for (const s of [up, it]) {
+    assert.deepEqual(s.version, [1, 1]);
+    assert.deepEqual(s.axes, [['wght', 'Weight', 0], ['wdth', 'Width', 1], ['ital', 'Italic', 2]], 'ital follows the design axes in both files');
+    assert.equal(s.fallback, 'Regular', 'the elided fallback says Regular, in the italic too');
+    assert.deepEqual(s.fvarAxes, ['wght', 'wdth'], 'ital is in STAT only, not a variation axis');
+  }
+  assert.deepEqual(up.values, [{ format: 3, axis: 2, flags: 2, name: 'Roman', value: 0, linked: 1 }], 'the upright: Roman, elidable, linked to ital 1');
+  assert.deepEqual(it.values, [{ format: 1, axis: 2, flags: 0, name: 'Italic', value: 1 }], 'the italic: ital 1, named');
+
+  const slanted = await readStat((await compileVariable(withRecipe({ angle: 9, styleName: 'Slanted' }), { tree, srcDir: 'src', italic: true })).font.bytes);
+  assert.deepEqual(slanted.values, [{ format: 1, axis: 2, flags: 0, name: 'Slanted', value: 1 }], 'the value takes what the recipe adds to the name');
+  assert.equal(slanted.fallback, 'Regular');
+
+  // Through the store: the upright links only when its italic was built.
+  const { unzipTree } = await import('../src/store/zip.js');
+  const { session, run, downloads } = setup();
+  const exportUpright = async () => {
+    const p = await run('export variable');
+    const a = await run(`accept ${p.proposal}`);
+    const d = downloads.at(-1);
+    const bytes = a.exported.endsWith('.zip') ? [...(await unzipTree(d.bytes))].find(([k]) => k.endsWith('StemmaTest-VF.ttf'))[1] : d.bytes;
+    return readStat(bytes);
+  };
+  await run('derive set Light --angle 9');
+  session.tools.edit([{ op: 'setDerivedStyle', args: { target: 'm-light', recipe: { angle: 9, swaps: [['n', 'gone']] } } }]);
+  await run('save');
+  assert.deepEqual((await exportUpright()).values, [], 'the italic failed, so the upright links to nothing');
+  await run('derive set Light --angle 9 --swap none');
+  assert.equal((await exportUpright()).values[0]?.name, 'Roman', 'the italic was built, so the upright links to it');
+});
