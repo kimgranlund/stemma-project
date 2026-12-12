@@ -323,6 +323,35 @@ test('an interrupted save is finished on the next open once every temp file was 
   assert.ok(Object.values(back.glyphs).every((g) => g.layers['m-light'].width === 777));
 });
 
+// ---------------------------------------------------------------- deferred import copy (issue #190)
+
+test('store: with deferCopy an import answers first, writes stemma.json last, and a failed copy leaves no project', async () => {
+  const files = (await readDir(FIXTURE)).map(([p, d]) => [`Ext/${p}`, d]);
+  const root = createMemoryFS();
+  const order = [];
+  const write = root.write.bind(root);
+  root.write = async (p, d) => { order.push(p); return write(p, d); };
+  const store = createProjectStore(root, { deferCopy: true });
+  const r = await store.importFiles({ files });
+  assert.deepEqual(Object.keys(r.font.glyphs), ['a', 'A', 'acomb', 'q']);
+  await store.settle();
+  assert.ok(order.length > 10);
+  assert.match(order.at(-1), /stemma\.json$/, 'the manifest is written after every other file');
+  assert.deepEqual((await store.list()).map((p) => p.id), [r.projectId]);
+  const back = await store.load({ projectId: r.projectId });
+  assert.equal(geometry(back.font), geometry(r.font));
+
+  // A copy cut short before the manifest: settle() says what to do, and list() shows no project.
+  const broken = createMemoryFS();
+  let n = 0;
+  const bwrite = broken.write.bind(broken);
+  broken.write = async (p, d) => { if (++n > 5) throw new Error('quota exceeded'); return bwrite(p, d); };
+  const s2 = createProjectStore(broken, { deferCopy: true });
+  await s2.importFiles({ files });
+  await assert.rejects(s2.settle(), /browser storage failed \(quota exceeded\).*save it to write it again/);
+  assert.deepEqual(await s2.list(), []);
+});
+
 // ---------------------------------------------------------------- UFOs from other tools
 
 test('UFOs written by fontTools open, keep what Stemma does not model, and save back in place', async () => {

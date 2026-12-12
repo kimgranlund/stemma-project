@@ -13,14 +13,18 @@ import { createProjectStore } from './store.js';
 let storePromise = null;
 // A static preview's storage scope comes in the worker URL (?scope=pr-12); see opfsRoot.
 const scope = new URL(self.location.href).searchParams.get('scope');
-const store = () => (storePromise ??= opfsRoot(scope).then((root) => createProjectStore(createDirectoryFS(root, { syncAccess: true }))));
+const store = () => (storePromise ??= opfsRoot(scope).then((root) => createProjectStore(createDirectoryFS(root, { syncAccess: true }), { deferCopy: true })));
 
 let queue = Promise.resolve();
+// A failed deferred copy (see settle() in store.js) is reported on the next request, which then
+// fails with what to do: the person's font is still open on the page.
+let copyFailed = null;
 self.onmessage = (event) => {
   const { id, method, args = {} } = event.data;
   queue = queue.then(async () => {
     try {
       const s = await store();
+      if (copyFailed) { const err = copyFailed; copyFailed = null; if (method !== 'save') throw err; }
       if (typeof s[method] !== 'function') throw new Error(`Unknown store method ${method}`);
       if (args.handle) args.linkedFS = createDirectoryFS(args.handle);
       delete args.handle;
@@ -30,5 +34,7 @@ self.onmessage = (event) => {
     } catch (err) {
       self.postMessage({ id, ok: false, error: { message: err.message, name: err.name } });
     }
+    // Hold the queue until an import's files are in storage, after the font has gone to the page.
+    await store().then((s) => s.settle()).catch((err) => { copyFailed = err; });
   });
 };

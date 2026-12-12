@@ -29,6 +29,7 @@ import { settingsOf } from '../core/model.js';
 import { join, dirname, basename, normalize, relative, safeName, toText, toBytes } from '../formats/filePaths.js';
 import { ensureGlyphIds, ulid } from '../core/ids.js';
 import { storedId, codeName, mapTreatmentKeys } from './storedIds.js';
+import { eachFile } from './fs.js';
 
 export const FORMAT = 'stemma-project';
 // 2.0 (12 December 2026): treatment types and anatomy tags are stored as scheme:kebab ids (storedIds.js).
@@ -254,10 +255,11 @@ export async function saveProject(fs, font, { history = [], sessionId = null, un
   // Skip files whose bytes did not change.
   const changes = new Map();
   let unchanged = 0;
+  const same = new Set();
+  await eachFile([...files.keys()].filter((p) => existing.has(p)), async (p) => { if (sameBytes(await fs.read(p), toBytes(files.get(p)))) same.add(p); });
   for (const [p, data] of files) {
-    const bytes = toBytes(data);
-    if (existing.has(p) && sameBytes(await fs.read(p), bytes)) { unchanged++; continue; }
-    changes.set(p, bytes);
+    if (same.has(p)) { unchanged++; continue; }
+    changes.set(p, toBytes(data));
   }
   await writeBatch(fs, root, changes, removals);
   return { root, written: [...changes.keys()], unchanged, removed: removals, manifest, unknownWords: mergedWords, glyphIds: Object.fromEntries(Object.values(font.glyphs).map((g) => [g.name, g.id])) };
@@ -272,10 +274,10 @@ async function writeBatch(fs, root, changes, removals) {
   const journal = join(root, 'cache/journal.jsonl');
   const files = [...changes.keys()];
   await fs.write(journal, JSON.stringify({ begin: Date.now(), files, remove: removals }) + '\n');
-  for (const [p, bytes] of changes) await fs.write(p + TMP, bytes);
+  await eachFile(changes, ([p, bytes]) => fs.write(p + TMP, bytes));
   await fs.write(journal, JSON.stringify({ begin: Date.now(), files, remove: removals }) + '\n' + JSON.stringify({ ready: true }) + '\n');
-  for (const p of files) await fs.rename(p + TMP, p);
-  for (const p of removals) await fs.remove(p);
+  await eachFile(files, (p) => fs.rename(p + TMP, p));
+  await eachFile(removals, (p) => fs.remove(p));
   await fs.remove(journal);
 }
 
@@ -303,9 +305,10 @@ export async function recoverJournal(fs, root) {
 
 /** Read files into a Map of path -> bytes. */
 export async function readTree(fs, paths) {
-  const tree = new Map();
-  for (const p of paths) { const d = await fs.read(p); if (d != null) tree.set(p, d); }
-  return tree;
+  const read = new Map();
+  await eachFile(paths, async (p) => { const d = await fs.read(p); if (d != null) read.set(p, d); });
+  // In the order asked for, whatever order the reads finished in.
+  return new Map(paths.filter((p) => read.has(p)).map((p) => [p, read.get(p)]));
 }
 
 /** Every file of the workspace except cache/ and temp files: what a zip or a linked folder gets. */

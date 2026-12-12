@@ -192,21 +192,31 @@ function intersectEdges(e, f, junctions) {
 // ------------------------------------------------------------ vertex merging
 
 function vertexIndex() {
+  // Cells by column, then row: number keys, as a string key per probe made this the export's hottest
+  // function (issue #190).
+  /** @type {Map<number, Map<number, any[]>>} */
   const cells = new Map();
   const list = [];
-  const key = (x, y) => `${Math.floor(x / (MERGE * 4))},${Math.floor(y / (MERGE * 4))}`;
+  const SIZE = MERGE * 4;
   return {
     list,
     get(p) {
-      const cx = Math.floor(p.x / (MERGE * 4)), cy = Math.floor(p.y / (MERGE * 4));
-      for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
-        for (const v of cells.get(`${cx + dx},${cy + dy}`) ?? []) if (dist(v, p) <= MERGE) return v;
+      const cx = Math.floor(p.x / SIZE), cy = Math.floor(p.y / SIZE);
+      for (let dx = -1; dx <= 1; dx++) {
+        const col = cells.get(cx + dx);
+        if (!col) continue;
+        for (let dy = -1; dy <= 1; dy++) {
+          const cell = col.get(cy + dy);
+          if (cell) for (const v of cell) if (dist(v, p) <= MERGE) return v;
+        }
       }
       const v = { id: list.length, x: p.x, y: p.y, junction: false, tags: [] };
       list.push(v);
-      const k = key(p.x, p.y);
-      if (!cells.has(k)) cells.set(k, []);
-      cells.get(k).push(v);
+      let col = cells.get(cx);
+      if (!col) cells.set(cx, (col = new Map()));
+      let cell = col.get(cy);
+      if (!cell) col.set(cy, (cell = []));
+      cell.push(v);
       return v;
     },
   };
