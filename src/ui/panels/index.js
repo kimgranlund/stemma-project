@@ -9,6 +9,7 @@ import components from './components.js';
 import samples from './samples.js';
 import italic from './italic.js';
 import recipes from './recipes.js';
+import kerning from './kerning.js';
 
 /**
  * @typedef {object} PanelContext
@@ -36,4 +37,5 @@ export const PANELS = [
   samples,
   italic,
   recipes,
+  kerning,
 ];

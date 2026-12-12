@@ -97,6 +97,19 @@ async function run(browser, scheme) {
   if (proof.glyphs !== 3 * 3 * masters || proof.missing !== 3 * masters || !/not in this font: x/.test(proof.note) || !proof.focused) fail(`${scheme}: proof ${JSON.stringify(proof)}`);
   else ok(`${scheme}: the proof draws what is typed at three sizes in ${masters} masters, names x as missing, and keeps the focus`);
   await contrast();
+  // A gap between two letters (#72): Enter on it picks it, keeps the focus there and marks it; the
+  // Kerning button redraws without kerning; the same gap in another master moves the pick there.
+  await page.locator('#scene-view .proof-gap[tabindex]').first().focus();
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(100);
+  const gap = await page.evaluate(() => ({ index: stemma.session.state.proofGap?.index, pressed: document.activeElement?.getAttribute('aria-pressed'), carets: document.querySelectorAll('#scene-view .proof-gap-caret').length, readout: document.querySelector('#scene-view [data-proof-readout]')?.textContent ?? '' }));
+  await page.click('#scene-view [data-proof-kerning]');
+  await page.waitForTimeout(100);
+  const off = await page.evaluate(() => ({ kerning: stemma.session.state.proofKerning, pressed: document.querySelector('#scene-view [data-proof-kerning]').getAttribute('aria-pressed'), focused: document.activeElement?.matches('[data-proof-kerning]') }));
+  await page.click('#scene-view [data-proof-kerning]');
+  if (gap.index !== 0 || gap.pressed !== 'true' || gap.carets !== 3 * masters || !/n \| o in /.test(gap.readout) || off.kerning !== false || off.pressed !== 'false' || !off.focused) fail(`${scheme}: proof gap ${JSON.stringify({ gap, off })}`);
+  else ok(`${scheme}: a gap picked with Enter keeps the focus, is marked in every master and explained; the Kerning button draws without kerning`);
+  await page.evaluate(() => stemma.session.canvas.setProofGap(null));
 
   // Grid: double-click v opens it in Letter. Table: Enter on o opens it.
   await scene('grid');
