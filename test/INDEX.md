@@ -7,6 +7,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | File | What it is |
 |---|---|
 | `agent-evals.test.js` | Tests `src/agent/session.js`, `src/agent/cli.js`, `src/vocab/queue.js`. |
+| `alternates.test.js` | Contextual alternates (calt): the rule on the glyphs, the editor's evaluator and trace, and the GSUB that export writes, checked against HarfBuzz through … |
 | `anatomy.test.js` | The counter and stem detectors (src/measure/anatomy.js) against the prototype's geom.counters and geom.stems, through test/fixtures/prototype/detectors.json: the prototype's test … |
 | `anchors.test.js` | Anchors: named attachment points per layer (src/ops/anchor.js), read from and written to .glif (src/store/glif.js), moved with the outline by the left sidebearing … |
 | `canvas.test.js` | Tests `src/canvas/hittest.js`, `src/canvas/view.js`, `src/core/svgpath.js`. |
@@ -57,6 +58,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 
 | File | What it is |
 |---|---|
+| `alternates.js` | The contextual-alternates fixture fonts, built the same way by the tests and by scripts/make-alternates-fixture.py (which shapes them with HarfBuzz). |
 | `contracts.js` | Checkers for the invariant and effect kinds of the prototype's operation contracts (kimgranlund/stemma-prototype ontology/schemes/operation.json; the kinds are listed in its … |
 | `files.js` | A session with a files service on a project store in memory, for the files and .glyphs tests. |
 | `prototype.js` | Reads the prototype snapshots in test/fixtures/prototype (written by scripts/export-prototype-fixtures.py) and turns their contours into our layers. |

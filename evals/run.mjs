@@ -25,6 +25,8 @@ import { createFileService } from '../src/store/files.js';
 import { inkRuns } from '../src/measure/ink.js';
 import { liveLayer, treatmentEnv } from '../src/treatments/index.js';
 import { checkContract } from '../test/support/contracts.js';
+import { applyCalt } from '../src/core/alternates.js';
+import { textToGlyphs } from '../src/core/text.js';
 
 // Operation contracts from the prototype's sourced ontology, as snapshotted in
 // test/fixtures/prototype/operations.json (scripts/export-prototype-fixtures.py).
@@ -184,6 +186,14 @@ export function assertOne(a, ctx) {
     if ('approx' in a && ![v].flat().every((x) => close(x, a.approx, a.tolerance ?? 1))) return `${a.measure}(${a.at}) is ${v}, expected about ${a.approx}`;
     if ('atLeast' in a && ![v].flat().every((x) => x >= a.atLeast)) return `${a.measure}(${a.at}) is ${v}, expected at least ${a.atLeast}`;
     if ('atMost' in a && ![v].flat().every((x) => x <= a.atMost)) return `${a.measure}(${a.at}) is ${v}, expected at most ${a.atMost}`;
+    return null;
+  }
+  if ('shape' in a) {
+    // The text as the font's contextual alternates shape it: glyph names and origins (font units, before kerning).
+    const { runs } = applyCalt(font, textToGlyphs(font, a.shape, undefined, { spans: true }), { master: font.masters[0].id, enabled: a.calt ?? true });
+    const got = runs.map((r) => r.glyph ?? (r.space ? 'space' : '?'));
+    if ('glyphs' in a && JSON.stringify(got) !== JSON.stringify(a.glyphs)) return `"${a.shape}" shapes as ${got.join(' ')}, expected ${a.glyphs.join(' ')}`;
+    if ('origins' in a && JSON.stringify(runs.map((r) => r.x)) !== JSON.stringify(a.origins)) return `"${a.shape}" origins are ${runs.map((r) => r.x).join(', ')}, expected ${a.origins.join(', ')}`;
     return null;
   }
   if ('nodeCount' in a) {

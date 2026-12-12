@@ -14,12 +14,12 @@
 // region by region, in gvar (outlines and phantom points), HVAR (advances),
 // MVAR (vertical metrics) and GDEF + GPOS (kerning).
 
-import { exportTargets, resolveExportTarget, exportAxes, skipExportGlyphs, mapToUser, skippedTreatments } from './sources.js';
+import { exportTargets, resolveExportTarget, exportAxes, skipExportGlyphs, mapToUser, skippedTreatments, featuresText } from './sources.js';
 import { flatPaths, directionFlips, reversed, segmentList, compositeOK } from './outlines.js';
 import { curvesToQuadratic } from './cu2qu.js';
 import { designModel, normalizeValue } from '../core/variation.js';
-import { resolveInfo, postscriptName, notdefLayer } from './compile.js';
-import { makeHead, makeHhea, makeHmtx, makeMaxp, makeOS2, makeCmap, makeName, makePost, makeGlyfLoca, makeGPOS, otRound } from './tables.js';
+import { resolveInfo, postscriptName, notdefLayer, caltForExport } from './compile.js';
+import { makeHead, makeHhea, makeHmtx, makeMaxp, makeOS2, makeCmap, makeName, makePost, makeGlyfLoca, makeGPOS, makeGSUB, otRound } from './tables.js';
 import { makeFvar, makeAvar, makeSTAT, makeGvar, makeHvar, makeMvar, makeVarStore, makeGdefVarStore } from './vartables.js';
 import { writeSfnt } from './sfnt.js';
 import { defaultMasterOf } from '../store/ufo.js';
@@ -303,13 +303,15 @@ export async function compileVariable(font, { tree = null, srcDir = '', omitSkip
   const gdefStore = kern.rows.length ? makeVarStore(regions, kern.rows.map(pad)) : null;
   kern.refs.forEach((v, i) => { v.device = gdefStore.index[i]; });
   const gpos = makeGPOS(kern.pairs);
+  const calt = caltForExport(font, gidOf, featuresText(font, tree, srcDir));
+  const gsub = makeGSUB(calt);
   const avar = makeAvar(fvarAxes.map((a) => a.segment));
   const mvar = makeMvar(regions, mvarRecords);
   const { glyf, loca, long } = makeGlyfLoca(glyphs, { overlaps: false });
   const b = glyphs.filter((g) => g.bounds).map((g) => g.bounds);
   const bbox = b.length ? { xMin: Math.min(...b.map((x) => x.xMin)), yMin: Math.min(...b.map((x) => x.yMin)), xMax: Math.max(...b.map((x) => x.xMax)), yMax: Math.max(...b.map((x) => x.yMax)) } : { xMin: 0, yMin: 0, xMax: 0, yMax: 0 };
   const tables = {
-    'OS/2': makeOS2(info, glyphs, { maxContext: gpos ? 2 : 0 }),
+    'OS/2': makeOS2(info, glyphs, { maxContext: gpos || gsub ? 2 : 0 }),
     cmap: makeCmap(glyphs),
     hhea: makeHhea(info, glyphs),
     hmtx: makeHmtx(glyphs),
@@ -325,6 +327,7 @@ export async function compileVariable(font, { tree = null, srcDir = '', omitSkip
     ...(avar ? { avar } : {}),
     ...(mvar ? { MVAR: mvar } : {}),
     ...(gpos ? { GPOS: gpos } : {}),
+    ...(gsub ? { GSUB: gsub } : {}),
     ...(gdefStore ? { GDEF: makeGdefVarStore(gdefStore.bytes) } : {}),
   };
 
@@ -334,7 +337,9 @@ export async function compileVariable(font, { tree = null, srcDir = '', omitSkip
   if (skip.size) notes.add(`${[...skip].filter((n) => font.glyphs[n]).length} glyph${skip.size === 1 ? ' is' : 's are'} left out as public.skipExportGlyphs asks.`);
   notes.add('Overlapping contours are kept, as fontmake does for variable fonts: each master is interpolated as drawn.');
   notes.add('Curves are converted to quadratics within 0.001 em with the same number of points in every master, and the font carries no hinting.');
-  notes.add('features.fea is not compiled: kerning is built from kerning.plist and groups.plist of every master; other OpenType features are left out.');
+  notes.add(calt
+    ? 'features.fea is not compiled: kerning is built from kerning.plist and groups.plist of every master, and contextual alternates (calt) from the rule set in Stemma; other OpenType features are left out.'
+    : 'features.fea is not compiled: kerning is built from kerning.plist and groups.plist of every master; other OpenType features are left out.');
 
   const bytes = writeSfnt(tables, 'ttf');
   const familyName = font.familyName ?? info.familyName;

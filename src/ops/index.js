@@ -14,6 +14,7 @@ import { register as component } from './component.js';
 import { register as smart } from './smart.js';
 import { register as anatomy } from './anatomy.js';
 import { register as anchor } from './anchor.js';
+import { register as alternates } from './alternates.js';
 
 export function registerAll(reg) {
   node(reg);
@@ -28,6 +29,7 @@ export function registerAll(reg) {
   smart(reg);
   anatomy(reg);
   anchor(reg);
+  alternates(reg);
   return reg;
 }
 

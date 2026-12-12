@@ -8,6 +8,7 @@ Everything you run that is not the app: the dev server, validators, the lint che
 |---|---|
 | `bench-ink-outline.mjs` | Times the ink-outline pass: the union of every layer's paths, on 200 glyphs in 2 masters drawn as overlapping strokes (stems, bowls, arches, bars). |
 | `browser-smoke.cjs` | Browser smoke test and frame-budget check. |
+| `build-alternates-fonts.mjs` | Writes the contextual-alternates fixture fonts (test/support/alternates.js) to a folder, for scripts/make-alternates-fixture.py to shape with HarfBuzz. |
 | `build-indexes.mjs` | Builds the file lists in the folders' INDEX.md entry files, and checks every entry file's routes. |
 | `build-preview.mjs` | Build one static preview of the app from a source tree: the page, its modules and the recorded model run, with no gateway and never a key. |
 | `build-skills.mjs` | Builds the built-in skills registry: reads src/skills/builtin/*.md, checks each strictly (tags are vocabulary concept ids, tools and ops exist, names don't clash with commands or … |
@@ -18,6 +19,7 @@ Everything you run that is not the app: the dev server, validators, the lint che
 | `export-smoke.cjs` | Browser check of OTF and TTF export. |
 | `kb-coverage.mjs` | Which of our operations link to an operation concept in the prototype's sourced ontology (kimgranlund/stemma-prototype), and which prototype operations nothing here implements yet. |
 | `layout-smoke.cjs` | Screen layout smoke test (docs/design/screen-layout.md). |
+| `make-alternates-fixture.py` | Regenerates test/fixtures/alternates/expected.json: what HarfBuzz makes of the contextual-alternates fixture fonts (test/support/alternates.js), as Stemma exports them. |
 | `make-export-fixture.py` | Regenerates test/fixtures/export: a five-master, two-axis designspace written by fontTools for the OTF and TTF export tests, then builds it with fontmake and writes what fontmake … |
 | `make-glyphs-fixture.py` |  |
 | `make-ufo-fixture.py` | Regenerates test/fixtures/external: two UFO 3 masters and a designspace written by fontTools, with components, anchors, guidelines, a qcurve, a background layer, an axis map, an … |

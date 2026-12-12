@@ -130,6 +130,13 @@ function masterKerning(m, tree, srcDir) {
   return flattenKerning(read('kerning.plist') ?? {}, read('groups.plist') ?? {});
 }
 
+/** The default master's features.fea as text, or null when there is none (or no tree to read it from). */
+export function featuresText(font, tree, srcDir = '') {
+  const def = defaultMasterOf(font);
+  if (!tree || !def?.ufo?.dir) return null;
+  return toText(tree.get(join(srcDir, def.ufo.dir, 'features.fea'))) ?? null;
+}
+
 /**
  * Glyphs left out of binaries: public.skipExportGlyphs from the designspace
  * <lib>, as fontmake reads it when it builds from a designspace, else from the
