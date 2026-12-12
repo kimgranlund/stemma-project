@@ -31,7 +31,10 @@ test('landmarks: a two-corner rotation is found, and its one-master repair recov
   const r = correspondence(font, 'stem');
   const [f] = r.masters[0].findings;
   assert.equal(f.kind, 'start');
-  assert.deepEqual(f.repair, [{ op: 'setStartNode', args: { id: 'n3' }, glyph: 'stem', master: 'Bold', scope: 'this' }]);
+  assert.deepEqual(f.repair, [
+    { op: 'setStartNode', args: { id: 'n3' }, glyph: 'stem', master: 'Bold', scope: 'this' },
+    { op: 'renamePoints', args: { path: 'p1', map: { n3: 'n1', n4: 'n2', n1: 'n3', n2: 'n4' } }, glyph: 'stem', master: 'Bold', scope: 'this' },
+  ]);
   assert.deepEqual(f.masters, ['Bold']);
   const light = JSON.stringify(font.glyphs.stem.layers['m-light']);
   const boldPts = font.glyphs.stem.layers['m-bold'].paths[0].points.map(({ x, y }) => `${x},${y}`).sort();
@@ -41,6 +44,10 @@ test('landmarks: a two-corner rotation is found, and its one-master repair recov
   assert.deepEqual(g.layers['m-bold'].paths[0].points.map(({ x, y }) => `${x},${y}`).sort(), boldPts, 'Bold keeps its coordinates');
   assert.ok(Math.abs(midArea(font) - 50000) < 1e-6, `midpoint area is ${midArea(font)}`);
   assert.deepEqual(correspondence(font, 'stem').masters[0].findings, [], 'nothing left to repair');
+  // The ids line up with Light's again: each id names the same corner in both masters (#65).
+  const ids = (m) => g.layers[m].paths[0].points.map((q) => q.id);
+  assert.deepEqual(ids('m-bold'), ids('m-light'));
+  assert.deepEqual(g.layers['m-bold'].paths[0].points.map((q) => [q.id, q.x, q.y]), [['n1', 50, 0], ['n2', 150, 0], ['n3', 150, 500], ['n4', 50, 500]]);
 });
 
 test('landmarks: a reversed contour is repaired by reversePath and keeps its winding elsewhere', () => {
@@ -48,7 +55,10 @@ test('landmarks: a reversed contour is repaired by reversePath and keeps its win
   const font = stemFont([rect(reversed)]);
   const [f] = correspondence(font, 'stem').masters[0].findings;
   assert.equal(f.kind, 'direction');
-  assert.deepEqual(f.repair, [{ op: 'reversePath', args: { path: 'p1' }, glyph: 'stem', master: 'Bold', scope: 'this' }]);
+  assert.deepEqual(f.repair, [
+    { op: 'reversePath', args: { path: 'p1' }, glyph: 'stem', master: 'Bold', scope: 'this' },
+    { op: 'renamePoints', args: { path: 'p1', map: { n4: 'n2', n2: 'n4' } }, glyph: 'stem', master: 'Bold', scope: 'this' },
+  ]);
   font.glyphs.stem = runStepsOnGlyph(registry, font.glyphs.stem, 'm-bold', f.repair.map(({ op, args }) => ({ op, args })), { allMasters: false }).glyph;
   assert.ok(Math.abs(midArea(font) - 50000) < 1e-6);
 });
@@ -75,7 +85,8 @@ test('landmarks: the sample font is compatible, and the tool, CLI and font agree
   const before = JSON.stringify(t.font);
   const r = await runCommand(t, 'landmarks stem --reference Bold');
   assert.equal(r.reference, 'Bold');
-  assert.deepEqual(r.masters[0].findings[0].repair, [{ op: 'setStartNode', args: { id: 'n3' }, glyph: 'stem', master: 'Light', scope: 'this' }]);
+  assert.deepEqual(r.masters[0].findings[0].repair.map((st) => [st.op, st.master, st.scope]), [['setStartNode', 'Light', 'this'], ['renamePoints', 'Light', 'this']]);
+  assert.deepEqual(r.masters[0].findings[0].repair[0].args, { id: 'n3' });
   assert.deepEqual(r.masters[0].findings[0].masters, ['Light']);
   assert.equal(JSON.stringify(t.font), before, 'read-only');
 });
@@ -111,3 +122,113 @@ test('landmarks: the repair goes through edit as a one-master proposal, and undo
   assert.equal(s.font.glyphs.stem.layers['m-bold'].paths[0].points[0].id, 'n1', 'undo puts the old start back');
   assert.ok(Math.abs(midArea(s.font)) < 1e-9);
 });
+
+// Rule C3: renamePoints is pure, so two fresh sessions replaying the same transcript end with equal
+// fonts, including the id epoch, and the epoch never reaches the saved .glif text.
+test('#65: two fresh sessions running the same repair and rename give equal fonts', async () => {
+  const { writeGlif } = await import('../src/store/glif.js');
+  const replay = async () => {
+    const s = createSession({ font: stemFont([rect([STEM[2], STEM[3], STEM[0], STEM[1]])]), glyph: 'stem' });
+    const report = await runCommand(s, 'landmarks stem');
+    await runCommand(s, `accept ${(await runCommand(s, report.cli[0])).proposal}`);
+    return s.font;
+  };
+  const a = await replay(), b = await replay();
+  const bold = (f) => f.glyphs.stem.layers['m-bold'];
+  assert.ok(bold(a).idEpoch, 'the rename set an id epoch');
+  // Glyph ids are fresh ULIDs per font, so they are left out; everything the ops wrote must match.
+  const body = (f) => JSON.stringify(Object.values(f.glyphs).map(({ id, ...g }) => g));
+  assert.equal(body(a), body(b));
+  const glif = writeGlif(a.glyphs.stem, bold(a), { isDefault: false });
+  assert.ok(!glif.includes('idEpoch') && !glif.includes(bold(a).idEpoch), 'the epoch is not saved');
+});
+
+// #65: the repair renames the repaired master's point ids to the reference's, so a saved project
+// lines up by id again, and ids that were held before (a selection, an open proposal) are let go.
+test('#65: repair and rename as one accepted edit; Light byte-identical; reopen with no id warning; an all-master move moves the same corner', async () => {
+  const { writeSources, readSources } = await import('../src/store/ufo.js');
+  const font = stemFont([rect([STEM[2], STEM[3], STEM[0], STEM[1]])]);
+  const s = createSession({ font, glyph: 'stem', master: 'm-bold' });
+  const light = JSON.stringify(s.font.glyphs.stem.layers['m-light']);
+  // Before: the saved project reports the id order problem for this glyph.
+  const reopen = (f = s.font) => { const w = writeSources(f, 'src'); return readSources(w.files, w.designspace); };
+  const report = await runCommand(s, 'landmarks stem');
+  // Negative control: the repair without the rename (as before #65) saves ids in another order than Light's.
+  const startOnly = report.repairs[0].steps.filter((st) => st.op !== 'renamePoints').map(({ op, args }) => ({ op, args }));
+  const unrenamed = { ...s.font, glyphs: { ...s.font.glyphs, stem: runStepsOnGlyph(registry, s.font.glyphs.stem, 'm-bold', startOnly, { allMasters: false }).glyph } };
+  assert.ok(reopen(unrenamed).report.problems.some((p) => p.glyph === 'stem' && /node ids differ/.test(p.problem)), 'negative control: without the rename, reopening reports the id order');
+  s.canvas.setSelection(['n1']);
+  const other = s.tools.edit([{ op: 'moveNodes', glyph: 'stem', args: { ids: ['n2'], dx: 5, dy: 0 } }], { why: 'An edit made before the repair', propose: true });
+  const proposed = await runCommand(s, report.cli[0]);
+  await runCommand(s, `accept ${proposed.proposal}`);
+  assert.ok(Math.abs(midArea(s.font) - 50000) < 1e-6);
+  assert.equal(JSON.stringify(s.font.glyphs.stem.layers['m-light']), light, 'Light is byte-identical');
+  const bold = s.font.glyphs.stem.layers['m-bold'].paths[0];
+  assert.deepEqual(bold.points.map((q) => [q.id, q.x, q.y]), [['n1', 50, 0], ['n2', 150, 0], ['n3', 150, 500], ['n4', 50, 500]], 'Bold keeps its coordinates and winding, with Light\'s ids');
+  // Held ids are let go: the selection named the corner n1 was before; the open proposal is stale.
+  assert.equal(s.state.selection.size, 0, 'the selection is cleared');
+  assert.throws(() => s.tools.commit(other.proposal), (e) => e.code === 'stale-ids');
+  s.tools.commit(other.proposal, { reject: true });
+  // Save and reopen: no id order warning for this glyph.
+  const after = reopen();
+  assert.deepEqual(after.report.problems.filter((p) => p.glyph === 'stem'), []);
+  // The lower-left corner, moved in every master, is the same corner in both.
+  s.tools.edit([{ op: 'moveNodes', glyph: 'stem', args: { ids: ['n1'], dx: -10, dy: 0 }, allMasters: true }], { why: 'Move the lower left out' });
+  for (const m of ['m-light', 'm-bold']) assert.deepEqual(s.font.glyphs.stem.layers[m].paths[0].points.find((q) => q.id === 'n1'), { id: 'n1', x: 40, y: 0, kind: 'node', nodeType: 'corner' }, m);
+  // Separate undo: first the move, then the repair (the old start and ids).
+  await runCommand(s, 'undo');
+  assert.equal(s.font.glyphs.stem.layers['m-bold'].paths[0].points[0].x, 50);
+  await runCommand(s, 'undo');
+  assert.deepEqual(s.font.glyphs.stem.layers['m-bold'].paths[0].points.map((q) => [q.id, q.x, q.y])[0], ['n1', 150, 500], 'the old start and ids are back');
+  assert.ok(Math.abs(midArea(s.font)) < 1e-9);
+});
+
+test('#65: a junction treatment on the path, a clash with another path\'s ids or a tie keeps the report read-only', () => {
+  const font = stemFont([rect([STEM[2], STEM[3], STEM[0], STEM[1]])]);
+  font.glyphs.stem.layers['m-bold'].treatments = [{ id: 't1', type: 'inkTrap', target: { junction: 'nx3x9' }, params: {} }];
+  const [f] = correspondence(font, 'stem').masters[0].findings;
+  assert.equal(f.repair, null);
+  assert.match(f.why, /treatment t1 sits at junction nx3x9/);
+  // Another path in Bold already holds an id the rename would give.
+  const clash = stemFont([rect([STEM[2], STEM[3], STEM[0], STEM[1]], 'p1', 'm'), rect([[300, 0], [400, 0], [400, 100], [300, 100]], 'p2')]);
+  clash.glyphs.stem.layers['m-light'].paths.push(rect([[300, 0], [400, 0], [400, 100], [300, 100]], 'p2', 'k'));
+  const g = correspondence(clash, 'stem').masters[0].findings.find((x) => x.path === 'p1');
+  assert.equal(g.repair, null);
+  assert.match(g.why, /used by another path/);
+});
+
+test('#65: a reversed repair with a stroke ending or junction treatment on the path, or smart layers, stays read-only', () => {
+  const reversed = [STEM[0], STEM[3], STEM[2], STEM[1]];
+  const end = stemFont([rect(reversed)]);
+  end.glyphs.stem.layers['m-bold'].treatments = [{ id: 't1', type: 'serif', target: { ending: 's2' }, params: {} }];
+  const [f] = correspondence(end, 'stem').masters[0].findings;
+  assert.equal(f.repair, null);
+  assert.match(f.why, /reversing p1 changes which segment that names/);
+  // A node target follows its node through a reversal, so it does not block.
+  const node = stemFont([rect(reversed)]);
+  node.glyphs.stem.layers['m-bold'].treatments = [{ id: 't1', type: 'inkTrap', target: { node: 'n2' }, params: {} }];
+  assert.ok(correspondence(node, 'stem').masters[0].findings[0].repair);
+  const smart = stemFont([rect([STEM[2], STEM[3], STEM[0], STEM[1]])]);
+  smart.glyphs.stem.smartLayers = { 'm-bold': [{ glyph: 'stem', masterId: 'm-bold', smartId: 'wide', paths: [] }] };
+  assert.match(correspondence(smart, 'stem').masters[0].findings[0].why, /smart layers/);
+});
+
+test('#65: after a rename, a find highlight and a result set made before it are let go; a later rename is never mistaken for an undone one', async () => {
+  const font = stemFont([rect([STEM[2], STEM[3], STEM[0], STEM[1]])]);
+  const s = createSession({ font, glyph: 'stem', master: 'm-bold' });
+  const found = await s.tools.find('stem / Bold >> node');
+  assert.ok(found.count > 0 && s.state.highlight);
+  const repair = (await runCommand(s, 'landmarks stem')).cli[0];
+  const p = await runCommand(s, repair);
+  await runCommand(s, `accept ${p.proposal}`);
+  assert.equal(s.state.highlight, null, 'the highlight is dropped with no selection held before');
+  const set = s.state.sets.get(found.handle);
+  assert.equal(set.ids.length, 0, 'the result set no longer names the renamed points');
+  // Propose at the repaired ids, undo the repair, rename differently, accept: refused, not landed elsewhere.
+  const moved = s.tools.edit([{ op: 'moveNodes', glyph: 'stem', args: { ids: ['n1'], dx: -10, dy: 0 } }], { why: 'Move the lower left', propose: true });
+  await runCommand(s, 'undo');
+  s.tools.edit([{ op: 'renamePoints', glyph: 'stem', args: { path: 'p1', map: { n1: 'n2', n2: 'n1' } } }], { why: 'Another renaming' });
+  await runCommand(s, 'accept');
+  assert.throws(() => s.tools.commit(moved.proposal), (e) => e.code === 'stale-ids');
+});
+

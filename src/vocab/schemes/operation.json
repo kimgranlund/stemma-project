@@ -554,6 +554,19 @@
       "masters": "all"
     },
     {
+      "id": "operation:rename-points", "code": "renamePoints",
+      "prefLabel": "rename points",
+      "definition": "Give the points of one path other ids in one master, so they match the master they interpolate with; nothing moves, and live treatments on those points follow.",
+      "namespace": "path",
+      "effects": {
+        "structural": false,
+        "readOnly": false,
+        "destructive": false,
+        "idempotent": false
+      },
+      "masters": "local"
+    },
+    {
       "id": "operation:attach-treatment", "code": "attachTreatment",
       "prefLabel": "attach treatment",
       "definition": "Attach a live treatment, such as an ink trap, to a corner or junction. It is drawn and re-applied on every edit until baked.",

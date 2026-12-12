@@ -125,6 +125,10 @@ export function correspondence(font, glyph, { reference = /** @type {string | un
         const asIs = c.find((x) => !x.reversed && x.shift === 0);
         if (asIs && asIs.cost - best.cost <= TIE) return;
         const tied = next && next.cost - best.cost <= TIE;
+        // After the repair each point pairs with the reference point at its new position; the repair
+        // also gives the points those ids (renamePoints), so a saved project lines up by id again.
+        const pairsAfter = tied ? null : Object.fromEntries(best.points.map((q, j) => [q.id, rp.points[j].id]));
+        const blocked = pairsAfter && (renameBlocked(layer, p, pairsAfter, best.reversed) ?? (g.smartLayers?.[m.id]?.length ? `${glyph} has smart layers in ${m.name}, which a one-master repair would leave behind` : null));
         const problem = [
           best.reversed ? `${p.id} runs the other way from ${rp.id}` : null,
           best.start !== p.points[0].id ? `${p.id} should start at ${best.start}, the point that pairs with ${rp.points[0].id}` : null,
@@ -134,12 +138,14 @@ export function correspondence(font, glyph, { reference = /** @type {string | un
           fit: { now: asIs ? round(asIs.cost) : null, best: round(best.cost) },
           // In this master only: reversePath keeps the start node, so it runs before setStartNode.
           // Edit steps for this master only (scope "this"): pass them to edit as they are, which proposes them.
-          repair: tied ? null : [...(best.reversed ? [{ op: 'reversePath', args: { path: p.id } }] : []), ...(best.start !== (best.reversed ? reversedPoints(p.points, true) : p.points)[0].id ? [{ op: 'setStartNode', args: { id: best.start } }] : [])]
-            .map((st) => ({ ...st, glyph, master: m.name, scope: 'this' })),
+          repair: tied || blocked ? null : [
+            ...(best.reversed ? [{ op: 'reversePath', args: { path: p.id } }] : []),
+            ...(best.start !== (best.reversed ? reversedPoints(p.points, true) : p.points)[0].id ? [{ op: 'setStartNode', args: { id: best.start } }] : []),
+            ...(Object.entries(pairsAfter).some(([a, b]) => a !== b) ? [{ op: 'renamePoints', args: { path: p.id, map: Object.fromEntries(Object.entries(pairsAfter).filter(([a, b]) => a !== b)) } }] : []),
+          ].map((st) => ({ ...st, glyph, master: m.name, scope: 'this' })),
           masters: [m.name],
-          // After the repair each point pairs with the reference point at its new position.
-          pairsAfter: tied ? null : Object.fromEntries(best.points.map((q, j) => [q.id, rp.points[j].id])),
-          ...(tied ? { why: `tied: ${next.reversed ? 'reversed, ' : ''}starting at ${next.start} fits as well, so the landmark is ambiguous` } : {}),
+          pairsAfter,
+          ...(tied ? { why: `tied: ${next.reversed ? 'reversed, ' : ''}starting at ${next.start} fits as well, so the landmark is ambiguous` } : blocked ? { why: blocked } : {}),
         });
       });
     }
@@ -149,3 +155,29 @@ export function correspondence(font, glyph, { reference = /** @type {string | un
 }
 
 const round = (v) => Math.round(v * 1e6) / 1e6;
+
+/**
+ * Why the points of `path` cannot take the reference's ids, or null when they can: an id another
+ * path of the layer keeps, or a junction treatment built from the path's segments (its ordinal
+ * could name another crossing). Never guessed around; the repair is then not offered (#65).
+ */
+function renameBlocked(layer, path, map, reversed) {
+  const leaving = new Set(path.points.map((q) => q.id));
+  const elsewhere = new Set(layer.paths.filter((x) => x !== path).flatMap((x) => x.points.map((q) => q.id)));
+  const clash = Object.values(map).find((id) => elsewhere.has(id) && !leaving.has(id));
+  if (clash) return `${clash} is used by another path in this master, so ${path.id} cannot take the reference's ids`;
+  const bad = Object.entries(map).find(([a, b]) => a !== b && (!/^[nh]\w+$/.test(b) || a[0] !== b[0]));
+  if (bad) return `${bad[0]} cannot take the id ${bad[1]}`;
+  // Reversing a path changes which segment each sN names (a segment is named by the node that ends it),
+  // so a stroke ending or junction treatment on it would follow the wrong side: not guessed at.
+  if (reversed) {
+    const segs = new Set(path.points.filter((q) => q.kind === 'node').map((q) => q.id.slice(1)));
+    const onPath = (layer.treatments ?? []).find((t) => (t.target?.ending != null && segs.has(t.target.ending.slice(1)))
+      || (t.target?.junction != null && (/^nx(\d+)x(\d+)/.exec(t.target.junction) ?? []).slice(1).some((k) => segs.has(k))));
+    if (onPath) return `treatment ${onPath.id} sits on ${onPath.target.ending ?? onPath.target.junction}, and reversing ${path.id} changes which segment that names; detach or bake it first`;
+  }
+  const renamed = new Set(Object.entries(map).filter(([a, b]) => a !== b && a[0] === 'n').map(([a]) => a.slice(1)));
+  const junction = (layer.treatments ?? []).find((t) => { const m = /^nx(\d+)x(\d+)/.exec(t.target?.junction ?? ''); return m && (renamed.has(m[1]) || renamed.has(m[2])); });
+  if (junction) return `treatment ${junction.id} sits at junction ${junction.target.junction}, made by ${path.id}'s segments; renaming them could point it at another crossing, so detach or bake it first`;
+  return null;
+}

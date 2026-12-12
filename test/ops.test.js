@@ -210,3 +210,27 @@ test('convertPathsToComponent puts the paths in a new glyph and one identity pla
   }
   assert.equal(font.glyphs['_counter.o'], undefined, 'the input font is not changed');
 });
+
+// ---------------------------------------------------------------- renamePoints (#65)
+
+const rectPath = (pts, id = 'p1', prefix = 'n') => ({ id, closed: true, points: pts.map(([x, y], i) => ({ id: `${prefix}${i + 1}`, x, y, kind: 'node', nodeType: 'corner' })) });
+const STEM65 = [[50, 0], [150, 0], [150, 500], [50, 500]];
+
+test('#65: renamePoints refuses a map that is not one to one, a handle id for a node, an id in use, and a junction it would break', () => {
+  const L = { glyph: 'x', masterId: 'm', width: 200, paths: [rectPath(STEM65), rectPath([[300, 0], [400, 0], [400, 100], [300, 100]], 'p2', 'k')] };
+  L.paths[1].points.forEach((q, i) => { q.id = `n${10 + i}`; });
+  const run = (map, layer = L) => registry.apply(structuredClone(layer), { op: 'renamePoints', args: { path: 'p1', map } });
+  assert.throws(() => run({ n1: 'n2' }), /already used/);
+  assert.throws(() => run({ n1: 'n3', n2: 'n3' }), /one to one/);
+  assert.throws(() => run({ n1: 'h7' }), /is a node/);
+  assert.deepEqual(run({ n1: 'nx3x6', n2: 'n1' }).layer.paths[0].points.map((q) => q.id).slice(0, 2), ['nx3x6', 'n1'], 'an id removeOverlap made is a valid name');
+  assert.throws(() => run({ n10: 'n1' }), /not a point of p1/);
+  const ok = run({ n1: 'n2', n2: 'n1' });
+  assert.deepEqual(ok.layer.paths[0].points.map((q) => [q.id, q.x]), [['n2', 50], ['n1', 150], ['n3', 150], ['n4', 50]]);
+  // A node target follows its node; an ending follows its segment; a junction on these segments refuses.
+  const T = { ...L, treatments: [{ id: 't1', type: 'inkTrap', target: { node: 'n1' } }, { id: 't2', type: 'serif', target: { ending: 's2' } }] };
+  const moved = run({ n1: 'n2', n2: 'n1' }, T);
+  assert.deepEqual(moved.layer.treatments.map((t) => t.target), [{ node: 'n2' }, { ending: 's1' }]);
+  assert.throws(() => run({ n1: 'n2', n2: 'n1' }, { ...L, treatments: [{ id: 't3', type: 'inkTrap', target: { junction: 'nx2x11' } }] }), /junction nx2x11/);
+  assert.ok(moved.layer.seq >= 2);
+});

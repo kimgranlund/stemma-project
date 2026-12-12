@@ -4901,6 +4901,46 @@
    ]
   },
   {
+   "id": "variation-landmarks-repair-renames-ids",
+   "category": "variation",
+   "request": "The Bold o's points pair with the wrong points of the Light o, so it collapses between them. Repair Bold only, so each point also has the id of the Light point it pairs with.",
+   "calls": [
+    "edit [{\"op\":\"setStartNode\",\"args\":{\"id\":\"n8\"},\"glyph\":\"o\",\"master\":\"Bold\",\"scope\":\"this\"}] -- Start the Bold o elsewhere (setup)",
+    "accept",
+    "edit [{\"op\":\"renamePoints\",\"args\":{\"path\":\"p1\",\"map\":{\"n8\":\"n2\",\"h9\":\"h3\",\"h10\":\"h4\",\"n11\":\"n5\",\"h12\":\"h6\",\"h13\":\"h7\",\"n2\":\"n8\",\"h3\":\"h9\",\"h4\":\"h10\",\"n5\":\"n11\",\"h6\":\"h12\",\"h7\":\"h13\"}},\"glyph\":\"o\",\"master\":\"Bold\",\"scope\":\"this\"}] -- Give them the old ids in order (setup)",
+    "accept",
+    "landmarks o",
+    "edit [{\"op\":\"setStartNode\",\"args\":{\"id\":\"n8\"},\"glyph\":\"o\",\"master\":\"Bold\",\"scope\":\"this\"},{\"op\":\"renamePoints\",\"args\":{\"path\":\"p1\",\"map\":{\"n8\":\"n2\",\"h9\":\"h3\",\"h10\":\"h4\",\"n11\":\"n5\",\"h12\":\"h6\",\"h13\":\"h7\",\"n2\":\"n8\",\"h3\":\"h9\",\"h4\":\"h10\",\"n5\":\"n11\",\"h6\":\"h12\",\"h7\":\"h13\"}},\"glyph\":\"o\",\"master\":\"Bold\",\"scope\":\"this\"}] -- Repair the start of o's p1 in Bold",
+    "accept",
+    "landmarks o"
+   ],
+   "expect": [
+    {
+     "result": "count",
+     "equals": 0
+    },
+    {
+     "point": "o/Bold/n2",
+     "x": 300,
+     "y": -12
+    },
+    {
+     "point": "o/Bold/n8",
+     "x": 300,
+     "y": 512
+    },
+    {
+     "path": "o/Bold/p1",
+     "startsAt": "n2"
+    },
+    {
+     "point": "o/Light/n2",
+     "x": 280,
+     "y": -10
+    }
+   ]
+  },
+  {
    "id": "draw-continue-open-path",
    "category": "drawing",
    "request": "Continue the open stroke in D from its end and close it back onto its start, as the Pen does when you click an end node.",

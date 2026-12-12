@@ -474,7 +474,7 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
   const nextId = (prefix) => `${prefix}${++counters[prefix]}`;
   // What the tool families and the canvas side share. tools and api are set below.
   const shared = {
-    whileCurrent, occurrenceInView, applyGlyphChanges, componentRefusal, currentGlyph, designspaceContext, diffGlyphs, emit, ensureView, finish, glyphsInView, highlightSet, proofRuns, proofGapNow, inferredEndings, inkOf, keepMasterInView, kerningPreview, liveOf, masterName, metaDiff, metaStale, staleReads, fieldRecord, newlyBrokenComponents, normalizeSteps, parseQueued, pruneSelection, referents, replaceGlyph, resolveIds, s, stepMasters, summarizeWarnings,
+    whileCurrent, occurrenceInView, applyGlyphChanges, componentRefusal, currentGlyph, designspaceContext, diffGlyphs, emit, ensureView, finish, glyphsInView, viewIdEpoch, highlightSet, proofRuns, proofGapNow, inferredEndings, inkOf, keepMasterInView, kerningPreview, liveOf, masterName, metaDiff, metaStale, staleReads, fieldRecord, newlyBrokenComponents, normalizeSteps, parseQueued, pruneSelection, referents, replaceGlyph, resolveIds, s, stepMasters, summarizeWarnings,
     nextId, tools: null, api: null,
   };
   const families = { ...readTools(shared), ...editTools(shared), ...projectTools(shared), ...questionTools(shared) };
@@ -514,8 +514,17 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
 
 
 
-  function pruneSelection() {
+  /** The point-id renaming the layer in view is at (renamePoints marks it), for pruneSelection. */
+  function viewIdEpoch() { return currentGlyph()?.layers[s.master]?.idEpoch ?? 0; }
+
+  /**
+   * Drop selected ids that no longer exist. epochBefore: the view's viewIdEpoch() before the change;
+   * when point ids were renamed since (renamePoints, or its undo) they name other points, so the
+   * selection, highlight and picked cut are dropped whole (#65).
+   */
+  function pruneSelection(epochBefore) {
     const layer = currentGlyph().layers[s.master];
+    if (epochBefore !== undefined && epochBefore !== (layer.idEpoch ?? 0)) { s.selection.clear(); s.highlight = null; s.cutPick = null; }
     // A selected anchor stays selected while it exists, like a point.
     const anchors = new Set((layer.anchors ?? []).map((a) => a.id));
     for (const id of [...s.selection]) if (!findPoint(layer, id) && !anchors.has(id)) s.selection.delete(id);
