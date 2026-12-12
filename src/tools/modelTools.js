@@ -398,6 +398,64 @@ function specs(registry) {
       run: (s, i) => s.tools.recipes(i.recipes, { build: !!i.build, replace: !!i.replace, propose: !!i.propose, ...(i.why ? { why: i.why } : {}) }),
       cli: (i) => ['recipes', ...i.recipes, i.build ? '--build' : '', i.replace ? '--replace' : '', i.propose ? '--propose' : '', i.why ? `-- ${i.why}` : ''].filter(Boolean).join(' '),
     },
+    {
+      // After recipes, so the earlier definitions keep their cache prefix.
+      name: 'sample',
+      effect: 'read-only',
+      description: 'Saved proof samples (view state, never an undo step) and comparison with a built font. save: a named sample of literal text, with size, direction, language, feature switches and an active occurrence ("last E", "2 E" or an index into the characters). list. recall: show a sample in the Proof scene; cancel puts back what showed before. next and prev: step the active occurrence. compare: the sample (or text) in the saved source against the exact bytes of the last build, named by SHA-256 digest; it reports the glyph, advance and offset to the next glyph of each character on both sides, characters the binary lacks, and whether the build is stale or superseded by a later build of the same file name. No shaping engine runs: it measures a sequence of advances.',
+      input_schema: {
+        type: 'object',
+        properties: {
+          action: { type: 'string', enum: ['list', 'save', 'recall', 'next', 'prev', 'cancel', 'compare'] },
+          name: str('save, recall, compare: the sample name. Deleting a saved sample is the designer\'s own step (sample delete NAME).'),
+          text: str('save: the literal text. compare: a text to compare instead of a saved sample.'),
+          size: { type: 'number', description: 'save: the size in points (default 72).' },
+          group: str('save: a group to file it under.'),
+          at: str('save, recall, compare: the active occurrence, such as "last E", "2 E" or "0".'),
+          build: str('save, compare: a build by digest (sha256:...), instead of the last build.'),
+        },
+        required: ['action'],
+        additionalProperties: false,
+      },
+      run: (s, i) => s.tools.sample(i),
+      cli: (i) => {
+        const opt = (k, v) => (v == null ? '' : ` --${k} ${quote(String(v))}`);
+        const name = i.name ? ` ${quote(i.name)}` : '';
+        if (i.action === 'save') return `sample save${name} ${quote(i.text ?? '')}${opt('size', i.size)}${opt('group', i.group)}${opt('at', i.at)}${opt('build', i.build)}`;
+        if (i.action === 'compare') return `sample compare${name}${i.name ? '' : opt('text', i.text)}${opt('build', i.build)}${opt('at', i.at)}`;
+        if (i.action === 'recall') return `sample recall${name}${opt('at', i.at)}`;
+        return `sample ${i.action}${name}`.trimEnd();
+      },
+    },
+    {
+      name: 'kerning',
+      effect: 'read-only',
+      description: 'Kerning, per master. Two glyphs ("T odieresis"): why the pair has its value: the first glyph\'s right group, the second\'s left group, the four candidate records strongest first (exact, glyph-group, group-glyph, group-group) and the winner. One glyph: its kerning groups. Nothing: every group with its members and any conflicts. Change kerning with edit: setKerningPair, deleteKerningPair, setKerningGroup; the edit reports every pair it changes in every master.',
+      input_schema: {
+        type: 'object',
+        properties: { glyphs: strList('Nothing, one glyph name, or two (a pair, first then second).'), master: str('One master by name. Default: every master.') },
+        additionalProperties: false,
+      },
+      run: (s, i) => s.tools.kerning(i.glyphs ?? [], i.master ? { master: i.master } : {}),
+      cli: (i) => `kerning${i.glyphs?.length ? ` ${i.glyphs.join(' ')}` : ''}${i.master ? ` --master ${quote(i.master)}` : ''}`,
+    },
+    {
+      name: 'spacing',
+      effect: 'changes the font',
+      description: 'Spacing links (metrics keys): sidebearings that follow another glyph\'s, such as O left = half of H left. status lists each linked sidebearing per master with its rule, source chain, actual and target values, grouped as stale, unresolved, overridden (a master\'s own link) and ok. refresh sets every stale sidebearing to its target as one undo step, in dependency order; an unresolved link (a loop, a missing glyph) stops it and nothing changes. Make links with edit setMetricsKey.',
+      input_schema: {
+        type: 'object',
+        properties: {
+          action: { type: 'string', enum: ['status', 'refresh'], description: 'Default status.' },
+          glyphs: strList('Only these glyphs. Default: every linked glyph.'),
+          master: str('One master by name. Default: every master.'),
+          why: str('For refresh: the undo label.'),
+        },
+        additionalProperties: false,
+      },
+      run: (s, i) => s.tools.spacing({ action: i.action ?? 'status', glyphs: i.glyphs, master: i.master, why: i.why }),
+      cli: (i) => `spacing${i.action === 'refresh' ? ' refresh' : ''}${i.glyphs?.length ? ` ${i.glyphs.join(',')}` : ''}${i.master ? ` --master ${quote(i.master)}` : ''}${i.why ? ` -- ${i.why}` : ''}`,
+    },
   ];
 }
 

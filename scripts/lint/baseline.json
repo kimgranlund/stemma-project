@@ -26,7 +26,7 @@
     "src/agent/chatPanel.js": 5,
     "src/agent/chatSettings.js": 1,
     "src/agent/session.js": 28,
-    "src/app.js": 33,
+    "src/app.js": 26,
     "src/core/checks.js": 2,
     "src/core/compose.js": 5,
     "src/core/geometry.js": 4,

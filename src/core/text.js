@@ -65,3 +65,27 @@ export function textForNames(font, names) {
   }
   return out.replace(/ $/, '');
 }
+
+/**
+ * The characters of a text as a proof sample counts them (issue #86): one per
+ * code point, a "/name" spelling as one, "//" as one slash, newlines left out.
+ * A sample's active occurrence is an index into this list.
+ */
+export function textCharacters(text) {
+  const s = String(text ?? '');
+  const out = [];
+  for (let i = 0; i < s.length;) {
+    if (s[i] === '/' && i + 1 < s.length && s[i + 1] !== '/' && s[i + 1] !== ' ') {
+      let j = i + 1;
+      while (j < s.length && s[j] !== '/' && s[j] !== ' ' && s[j] !== '\n') j++;
+      out.push(s.slice(i, j));
+      i = s[j] === ' ' ? j + 1 : j;
+      continue;
+    }
+    if (s[i] === '/' && s[i + 1] === '/') i++;
+    const ch = String.fromCodePoint(s.codePointAt(i));
+    i += ch.length;
+    if (ch !== '\n') out.push(ch);
+  }
+  return out;
+}

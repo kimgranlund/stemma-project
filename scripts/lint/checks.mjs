@@ -64,8 +64,8 @@ export const MAY_IMPORT = {
   diag: ['core'],
   data: ['core', 'ops'],
   agent: ['core', 'ops', 'measure', 'select', 'treatments', 'draw', 'workers', 'store', 'vocab', 'skills', 'pathops', 'diag', 'tools'],
-  canvas: ['core', 'ops', 'measure', 'treatments', 'pathops', 'vocab'],
-  ui: ['core', 'agent', 'store', 'diag', 'vocab', 'skills', 'tools'],
+  canvas: ['core', 'ops', 'measure', 'treatments', 'pathops', 'vocab', 'vendor'],
+  ui: ['core', 'agent', 'store', 'diag', 'vocab', 'skills', 'tools', 'vendor'], // vendor: Solid, for panels
   vendor: [],
   '(root)': null, // app.js and preview.js wire everything together
 };

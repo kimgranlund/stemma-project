@@ -27,6 +27,7 @@ import { liveLayer, treatmentEnv } from '../src/treatments/index.js';
 import { checkContract } from '../test/support/contracts.js';
 import { applyCalt } from '../src/core/alternates.js';
 import { textToGlyphs } from '../src/core/text.js';
+import { exportTargets } from '../src/export/sources.js';
 
 // Operation contracts from the prototype's sourced ontology, as snapshotted in
 // test/fixtures/prototype/operations.json (scripts/export-prototype-fixtures.py).
@@ -247,6 +248,24 @@ export function assertOne(a, ctx) {
       const order = Object.keys(font.glyphs);
       if (order.indexOf(a.glyph) + 1 !== order.indexOf(a.before)) return `glyph order is ${order.join(', ')}; expected ${a.glyph} just before ${a.before}`;
     }
+    return null;
+  }
+  if ('master' in a) {
+    // { master: 'Medium', exists, location: { wght: 500 }, metrics: { xHeight: 520 }, isDefault }: a master's record, by name
+    const m = font.masters.find((x) => x.name === a.master);
+    if ('exists' in a && !!m !== a.exists) return `master ${a.master} ${a.exists ? 'is missing' : 'still exists'}`;
+    if (!m) return 'exists' in a ? null : `master ${a.master} does not exist (masters: ${font.masters.map((x) => x.name).join(', ')})`;
+    for (const [k, v] of Object.entries(a.location ?? {})) if (!close(m.location?.[k], v, tol)) return `${a.master} sits at ${k} ${m.location?.[k]}, expected ${v}`;
+    for (const [k, v] of Object.entries(a.metrics ?? {})) if (m.metrics?.[k] !== v) return `${a.master} ${k} is ${m.metrics?.[k]}, expected ${v}`;
+    if ('isDefault' in a && (font.defaultMaster === m.id) !== a.isDefault) return `${a.master} is ${a.isDefault ? 'not ' : ''}the default master`;
+    return null;
+  }
+  if ('instance' in a) {
+    // { instance: 'Regular', design: { wght: 400 }, user: { wght: 400 } }: a named instance's location
+    const t = exportTargets(font).targets.find((x) => x.kind === 'instance' && x.styleName === a.instance);
+    if (!t) return `no instance ${a.instance}`;
+    for (const [k, v] of Object.entries(a.design ?? {})) if (!close(t.location[k], v, tol)) return `${a.instance} is at design ${k} ${t.location[k]}, expected ${v}`;
+    for (const [k, v] of Object.entries(a.user ?? {})) if (!close(t.userLocation[k], v, tol)) return `${a.instance} is at user ${k} ${t.userLocation[k]}, expected ${v}`;
     return null;
   }
   if ('metrics' in a) {

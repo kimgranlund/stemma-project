@@ -4328,6 +4328,134 @@
      "undo": "Nudge top"
     }
    ]
+  },
+  {
+   "id": "spacing-link-half-of-n",
+   "category": "metrics",
+   "request": "Link the o's left sidebearing to half of the n's, mirror it on the right, and apply it.",
+   "calls": [
+    "edit setMetricsKey glyph=o side=left key.glyph=n key.factor=0.5 -- o left is half of n left",
+    "edit setMetricsKey glyph=o side=right key.glyph=o key.side=left -- o right mirrors its left",
+    "spacing refresh -- Apply the o's spacing links"
+   ],
+   "expect": [
+    {
+     "metrics": "o/Light",
+     "left": 40,
+     "right": 40
+    },
+    {
+     "metrics": "o/Bold",
+     "left": 25,
+     "right": 25
+    },
+    {
+     "glyph": "n",
+     "unchanged": true
+    },
+    {
+     "undo": "Apply the o's spacing links"
+    },
+    {
+     "result": "refreshed",
+     "equals": true
+    }
+   ]
+  },
+  {
+   "id": "add-master-copy",
+   "category": "masters",
+   "request": "Add a Medium master at weight 500, copied from Light.",
+   "glyph": "n",
+   "calls": [
+    "edit addMaster name=Medium location.wght=500 from=Light -- Add Medium"
+   ],
+   "expect": [
+    {
+     "master": "Medium",
+     "location": {
+      "wght": 500
+     }
+    },
+    {
+     "glyph": "n",
+     "masters": 3
+    },
+    {
+     "metrics": "n/Medium",
+     "width": 560
+    },
+    {
+     "onlyChanged": [
+      "n",
+      "o",
+      "v"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "master-xheight-only",
+   "category": "masters",
+   "request": "Raise Bold's x-height to 520 without moving any outline.",
+   "glyph": "n",
+   "calls": [
+    "edit setMaster master=Bold metrics.xHeight=520 -- Taller x-height in Bold"
+   ],
+   "expect": [
+    {
+     "master": "Bold",
+     "metrics": {
+      "xHeight": 520
+     }
+    },
+    {
+     "master": "Light",
+     "metrics": {
+      "xHeight": 500
+     }
+    },
+    {
+     "onlyChanged": []
+    }
+   ]
+  },
+  {
+   "id": "add-named-instance",
+   "category": "masters",
+   "request": "Add a Regular instance at weight 400.",
+   "glyph": "n",
+   "calls": [
+    "edit addInstance styleName=Regular location.wght=400 -- Add Regular"
+   ],
+   "expect": [
+    {
+     "instance": "Regular",
+     "design": {
+      "wght": 400
+     },
+     "user": {
+      "wght": 400
+     }
+    },
+    {
+     "onlyChanged": []
+    }
+   ]
+  },
+  {
+   "id": "refuse-master-on-master",
+   "category": "masters",
+   "request": "Add a master called Heavy at weight 700.",
+   "glyph": "n",
+   "calls": [
+    "edit addMaster name=Heavy location.wght=700"
+   ],
+   "expect": [
+    {
+     "error": "same location"
+    }
+   ]
   }
  ]
 }

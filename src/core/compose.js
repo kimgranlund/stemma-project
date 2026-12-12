@@ -8,7 +8,7 @@
 //   runStepsOnFont(registry, font, masterId, steps, opts)        steps that may create, rename or delete glyphs
 
 import { checkCompatibility } from './checks.js';
-import { localId, masterById } from './model.js';
+import { localId, masterById, resolveTarget } from './model.js';
 import { resolveBindings, hasLiveBindings } from './bindings.js';
 
 /**
@@ -156,6 +156,7 @@ export function runStepsOnFont(registry, font, masterId, steps, opts = {}) {
   const warnings = [];
   const created = [];
   const renamed = {};
+  const results = [];
   let lastCreated = null;
   for (const step of steps) {
     const def = registry.get(step.op);
@@ -163,6 +164,7 @@ export function runStepsOnFont(registry, font, masterId, steps, opts = {}) {
       const r = def.fn(current, step.args ?? {}, { font: current, masterId });
       current = r.font;
       warnings.push(...r.warnings);
+      results.push({ op: step.op, ...r.info });
       for (const name of r.info.created ?? []) { created.push(name); lastCreated = name; }
       for (const [from, to] of Object.entries(r.info.renamed ?? {})) {
         renamed[from] = to;
@@ -174,7 +176,9 @@ export function runStepsOnFont(registry, font, masterId, steps, opts = {}) {
     const name = step.glyph ?? lastCreated ?? opts.defaultGlyph;
     const g = current.glyphs[name];
     if (!g) throw new Error(`No glyph ${name}. Create it first with createGlyph, or name an existing glyph.`);
-    const r = runOnGlyph(registry, g, step.master ?? masterId, step, { allMasters: step.allMasters ?? opts.allMasters, env: { font: current, masterId } });
+    // A master this run added is named by its name or id only once it exists.
+    const target = step.master != null && !g.layers[step.master] ? resolveTarget(current, step.master) ?? step.master : step.master;
+    const r = runOnGlyph(registry, g, target ?? masterId, step, { allMasters: step.allMasters ?? opts.allMasters, env: { font: current, masterId } });
     current = { ...current, glyphs: { ...current.glyphs, [name]: r.glyph } };
     warnings.push(...r.warnings.map((w) => ({ ...w, glyph: name })));
   }
@@ -185,5 +189,5 @@ export function runStepsOnFont(registry, font, masterId, steps, opts = {}) {
     current = b.font;
     for (const p of b.problems) warnings.push({ code: 'bindingUnresolved', message: `${p.glyph} ${p.id}: ${p.reason}; it stays where it is`, glyph: p.glyph });
   }
-  return { font: current, warnings, created, renamed };
+  return { font: current, warnings, created, renamed, results };
 }
