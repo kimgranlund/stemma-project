@@ -1460,6 +1460,25 @@
    ]
   },
   {
+   "id": "check-whole-font",
+   "category": "check",
+   "request": "Draw a square in the o's Light master only, then check the whole font.",
+   "calls": [
+    "edit [{\"op\":\"addPath\",\"glyph\":\"o\",\"master\":\"Light\",\"args\":{\"points\":[[200,200],[300,200],[300,300],[200,300]]}}]",
+    "check all"
+   ],
+   "expect": [
+    {
+     "result": "0.glyph",
+     "equals": "o"
+    },
+    {
+     "result": "0.code",
+     "matches": "incompatible"
+    }
+   ]
+  },
+  {
    "id": "treat-ink-traps-80",
    "category": "treatment",
    "request": "Add ink-bleed wells to all sharp corners 80 deg or more.",

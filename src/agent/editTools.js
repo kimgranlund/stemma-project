@@ -8,6 +8,7 @@ import { runStepsOnGlyph, runStepsOnFont } from '../core/compose.js';
 import { planRecipes } from './recipes.js';
 import { parseAddress, masterById, resolveTarget, findPoint, settingsOf, layerMetrics } from '../core/model.js';
 import { checkGlyph } from '../core/checks.js';
+import { inkTargetsInPool } from '../workers/jobs.js';
 import { find as findSync, scopeGlyphs } from '../select/selector.js';
 import { vocab } from '../vocab/index.js';
 import { validate } from '../core/schema.js';
@@ -21,7 +22,7 @@ import { EXAMPLES, fmtLength, kerningSummary, describeSteps, round } from './too
 
 /** shared: the session's state and helpers, built by createSession in session.js. */
 export function editTools(shared) {
-  const { s, emit, parseQueued, masterName, finish, normalizeSteps, diffGlyphs, kerningPreview, applyGlyphChanges, newlyBrokenComponents, componentRefusal, metaDiff, metaStale, applyMeta, keepMasterInView, ensureView, summarizeWarnings, inferredEndings, pruneSelection } = shared;
+  const { s, whileCurrent, emit, parseQueued, masterName, finish, normalizeSteps, diffGlyphs, kerningPreview, applyGlyphChanges, newlyBrokenComponents, componentRefusal, metaDiff, metaStale, applyMeta, keepMasterInView, ensureView, summarizeWarnings, inferredEndings, pruneSelection } = shared;
 
   /**
    * The glyph a corner component draws from, by name or id: one open path in every master,
@@ -130,17 +131,12 @@ export function editTools(shared) {
       for (const a of target.map(parseAddress)) add(a.glyph ?? s.glyph, (a.id ?? a.path).startsWith('nx') ? { junction: a.id ?? a.path } : { node: a.id ?? a.path });
       return { byGlyph, selector: null };
     }
-    // A selector: run it on the ink outline of every layer in scope.
+    // A selector: run it on the ink outline of every layer in scope, in the worker pool when
+    // there is one (the same task inline when not), and only on the glyphs it names.
     const sel = parseQueued(target, 'apply');
     const ctx = { glyph: s.glyph, master: s.master };
-    const inkFont = { ...s.font, glyphs: Object.fromEntries(Object.entries(s.font.glyphs).map(([name, g]) => [name, {
-      ...g, layers: Object.fromEntries(Object.entries(g.layers).map(([mid, layer]) => [mid, inkOutline(layer).layer])),
-    }])) };
-    const result = findSync(inkFont, sel, ctx);
-    for (const a of result.ids.map(parseAddress)) {
-      const mid = masterById(s.font, a.master)?.id ?? s.master;
-      add(a.glyph, toTarget(a.glyph, mid, a.id));
-    }
+    const { results } = await whileCurrent(() => inkTargetsInPool(s.pool, s.font, sel, ctx), 'apply');
+    for (const r of results) for (const tg of r.targets) add(r.glyph, tg);
     return { byGlyph, selector: String(target) };
   }
 

@@ -1,46 +1,75 @@
 // Font-wide jobs split by glyph across the worker pool. The main thread picks
-// the layers in scope, sends snapshots, and merges the answers.
+// the layers in scope, sends snapshots, and merges the answers. With no pool
+// the same task handler runs inline, so a result never depends on where it ran.
 
 import { encodeLayers } from './snapshot.js';
+import { handleTask } from './tasks.js';
 import { parseSelector, selectorOptions, scopeGlyphs, scopeMasters, summarize } from '../select/selector.js';
 
-/** Run a selector over the font in the pool. Same result shape as selector.find. */
-export async function findInPool(pool, font, selector, ctx = {}) {
-  const sel = parseSelector(selector, selectorOptions(font));
-  const glyphs = scopeGlyphs(font, sel.glyphs, ctx);
-  const masters = scopeMasters(font, sel.masters, ctx);
-  const chunks = Array.from({ length: Math.max(1, pool.size) }, () => []);
-  glyphs.forEach((g, i) => {
-    for (const mid of masters) {
-      const layer = font.glyphs[g].layers[mid];
-      if (layer) chunks[i % chunks.length].push({ glyph: g, master: mid, layer });
-    }
-  });
-  const parsed = { glyphs: sel.glyphs, masters: sel.masters, element: sel.element, preds: sel.preds, not: sel.not };
-  const results = await Promise.all(chunks.filter((c) => c.length).map((entries) => {
-    const { data, transfer } = encodeLayers(entries);
+/**
+ * Run one task over many layers: split by glyph across the pool's workers, or, with no pool,
+ * through the same handler inline, so both paths give the same answer (W3). The answer carries
+ * the font revision it was computed from; the caller drops or reruns a stale one (P6).
+ * Entries are { glyph, master, layer }; a glyph's layers stay in one chunk.
+ * @param {any} pool
+ * @param {any} font
+ * @param {{ glyph: string, master: string, layer: any }[]} entries
+ * @param {Record<string, any>} message
+ * @param {{ anatomy?: boolean }} [opts]
+ */
+export async function runOverLayers(pool, font, entries, message, { anatomy = false } = {}) {
+  const chunks = Array.from({ length: Math.max(1, pool?.size ?? 1) }, () => []);
+  const slot = new Map();
+  for (const e of entries) {
+    if (!slot.has(e.glyph)) slot.set(e.glyph, slot.size % chunks.length);
+    chunks[slot.get(e.glyph)].push(e);
+  }
+  const results = await Promise.all(chunks.filter((c) => c.length).map((part) => {
+    const { data, transfer } = encodeLayers(part);
     // Ending tags live on the glyph, not the layer: send them along for the tag predicates.
-    const anatomy = Object.fromEntries(entries.filter((e) => font.glyphs[e.glyph].anatomy).map((e) => [e.glyph, font.glyphs[e.glyph].anatomy]));
-    return pool.run({ type: 'find', selector: parsed, layers: data, anatomy }, transfer);
+    const tags = anatomy ? Object.fromEntries(part.filter((e) => font.glyphs[e.glyph]?.anatomy).map((e) => [e.glyph, font.glyphs[e.glyph].anatomy])) : null;
+    const task = { ...message, layers: data, ...(tags ? { anatomy: tags } : {}) };
+    return pool ? pool.run(task, transfer) : Promise.resolve(handleTask(task));
   }));
-  const perLayer = results.flat().map((r) => ({ ...r, layer: font.glyphs[r.glyph].layers[r.master] }));
-  return summarize(font, { ...sel }, perLayer);
+  return { rev: font.rev ?? 0, results: results.flat() };
 }
 
-/** The ink-outline pass over many glyphs in the pool: junctions per layer. */
-export async function inkOutlineInPool(pool, font, glyphs = Object.keys(font.glyphs), masters = font.masters.map((m) => m.id)) {
-  const chunks = Array.from({ length: Math.max(1, pool.size) }, () => []);
-  glyphs.forEach((g, i) => {
-    for (const mid of masters) {
-      const layer = font.glyphs[g]?.layers[mid];
-      if (layer) chunks[i % chunks.length].push({ glyph: g, master: mid, layer });
-    }
-  });
-  const results = await Promise.all(chunks.filter((c) => c.length).map((entries) => {
-    const { data, transfer } = encodeLayers(entries);
-    return pool.run({ type: 'inkOutline', layers: data }, transfer);
-  }));
-  return results.flat();
+/** The layers a parsed selector scopes: every glyph and master it names. */
+function layersInScope(font, sel, ctx) {
+  const masters = scopeMasters(font, sel.masters, ctx);
+  return scopeGlyphs(font, sel.glyphs, ctx).flatMap((g) => masters
+    .filter((mid) => font.glyphs[g].layers[mid])
+    .map((mid) => ({ glyph: g, master: mid, layer: font.glyphs[g].layers[mid] })));
+}
+
+const wire = (sel) => ({ glyphs: sel.glyphs, masters: sel.masters, element: sel.element, preds: sel.preds, not: sel.not });
+
+/** Run a selector over the font in the pool. Same result shape as selector.find, plus rev. */
+export async function findInPool(pool, font, selector, ctx = {}) {
+  const sel = typeof selector === 'string' ? parseSelector(selector, selectorOptions(font)) : selector;
+  const { rev, results } = await runOverLayers(pool, font, layersInScope(font, sel, ctx), { type: 'find', selector: wire(sel) }, { anatomy: true });
+  const perLayer = results.map((r) => ({ ...r, layer: font.glyphs[r.glyph].layers[r.master] }));
+  return { ...summarize(font, { ...sel }, perLayer), rev };
+}
+
+/**
+ * Treatment targets for a parsed selector, found on each layer's ink outline (apply).
+ * Returns { rev, results: [{ glyph, master, targets: [{ node } | { junction }] }] }.
+ */
+export async function inkTargetsInPool(pool, font, sel, ctx = {}) {
+  return runOverLayers(pool, font, layersInScope(font, sel, ctx), { type: 'inkTargets', selector: wire(sel) }, { anatomy: true });
+}
+
+/** checkGlyph over whole glyphs: { rev, results: [{ glyph, warnings }] }. */
+export async function checkInPool(pool, font, glyphs) {
+  const entries = glyphs.flatMap((g) => Object.entries(font.glyphs[g].layers).map(([master, layer]) => ({ glyph: g, master, layer })));
+  return runOverLayers(pool, font, entries, { type: 'checkGlyphs' });
+}
+
+/** One measure at given ids per glyph, every master: { rev, results: [{ glyph, master, values }] }. */
+export async function measureInPool(pool, font, measure, idsByGlyph) {
+  const entries = Object.keys(idsByGlyph).flatMap((g) => Object.entries(font.glyphs[g].layers).map(([master, layer]) => ({ glyph: g, master, layer })));
+  return runOverLayers(pool, font, entries, { type: 'measureIds', measure, ids: idsByGlyph });
 }
 
 /**

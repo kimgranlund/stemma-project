@@ -59,3 +59,56 @@ test('a font-wide find in workers matches the main-thread find and transfers coo
   assert.equal(inPool.reading, main.reading);
   assert.ok(log.every((m) => m.transfer > 0));
 });
+
+// W1: font-wide work goes to the pool when there is one, and says so.
+test('font-wide find, apply, measure and check each run in the pool', async () => {
+  const { createSession } = await import('../src/agent/session.js');
+  const runs = [];
+  const real = createWorkerPool({ size: 2, factory: fakeWorkerFactory() });
+  const pool = { size: real.size, run: (task, transfer) => { runs.push(task.type); return real.run(task, transfer); } };
+  const s = createSession({ font: createSampleFont(), pool, glyph: 'n' });
+  const found = await s.tools.find('glyphs(all) / masters(all) >> corner[concave][turnAngle>=80]');
+  assert.equal(found.ranIn, 'workers');
+  await s.tools.measure('turnAngle', found.handle);
+  await s.tools.check('all');
+  await s.tools.apply('inkTrap', 'glyphs(all) / masters(all) >> corner[concave][turnAngle>=80]', { depth: '0.5stem' });
+  assert.deepEqual([...new Set(runs)].sort(), ['checkGlyphs', 'find', 'inkTargets', 'measureIds']);
+});
+
+// W2: workers send back ids, numbers, warnings and targets, never a model.
+test('no worker task answers with paths, layers or glyphs', async () => {
+  const { runOverLayers } = await import('../src/workers/jobs.js');
+  const font = createSampleFont();
+  const entries = Object.values(font.glyphs).flatMap((g) => Object.entries(g.layers).map(([master, layer]) => ({ glyph: g.name, master, layer })));
+  const selector = { glyphs: { all: true }, masters: { all: true }, element: 'corner', preds: [], not: [] };
+  const ids = Object.fromEntries(Object.values(font.glyphs).map((g) => [g.name, ['n1']]));
+  const messages = [{ type: 'find', selector }, { type: 'inkTargets', selector }, { type: 'checkGlyphs' }, { type: 'measureIds', measure: 'turnAngle', ids }];
+  const walk = (v, path) => {
+    if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) {
+      assert.ok(!['paths', 'layers', 'glyphs', 'points'].includes(k), `${path}.${k}`);
+      walk(x, `${path}.${k}`);
+    }
+  };
+  for (const m of messages) walk((await runOverLayers(null, font, entries, m)).results, m.type);
+});
+
+// P6: an edit that lands while a job runs makes the job run again on the new font.
+test('a find that a commit overtakes runs again on the new font', async () => {
+  const { createSession } = await import('../src/agent/session.js');
+  const real = createWorkerPool({ size: 1, factory: fakeWorkerFactory() });
+  let s, first = true, finds = 0;
+  const pool = {
+    size: 1,
+    run: async (task, transfer) => {
+      if (task.type === 'find') finds++;
+      const r = real.run(task, transfer);
+      if (first) { first = false; s.tools.edit([{ op: 'nudgeNodes', args: { ids: ['n2'], dx: -40, dy: 0 } }], { why: 'during the job' }); }
+      return r;
+    },
+  };
+  s = createSession({ font: createSampleFont(), pool, glyph: 'n' });
+  const sel = 'glyphs(all) / masters(all) >> corner[concave][turnAngle>=80]';
+  const found = await s.tools.find(sel);
+  assert.equal(finds, 2, 'the first answer was for the font before the edit, so the job ran again');
+  assert.equal(found.count, find(s.font, sel).count);
+});

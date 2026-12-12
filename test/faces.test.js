@@ -141,12 +141,15 @@ test('metrics reads any glyph and master, not only the one in view', async () =>
   assert.equal((await runCommand(s, 'metrics o,v --master Bold')).glyphs.v.Bold.width, 540);
 });
 
-test('measure takes full addresses of another glyph, and refuses a mix of glyphs', () => {
+test('measure takes full addresses of another glyph, and ids in many glyphs at once', async () => {
   const s = fresh('n');
   const r = s.tools.measure('tension', 'o/Bold/p1/s5');
   assert.equal(r.glyph, 'o');
   assert.ok(Array.isArray(r.perMaster.Bold.s5));
-  assert.throws(() => s.tools.measure('tension', ['o/Bold/p1/s5', 'n/Bold/p1/s7']), /one glyph at a time/);
+  const many = await s.tools.measure('tension', ['o/Bold/p1/s5', 'n/Bold/p1/s7']);
+  assert.deepEqual(Object.keys(many.perGlyph).sort(), ['n', 'o']);
+  assert.ok(Array.isArray(many.perGlyph.o.Bold.s5));
+  assert.equal(many.ranIn, 'main thread');
 });
 
 test('describe knows the tools and the skeleton format; draw has m, u and r built in', async () => {

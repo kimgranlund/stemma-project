@@ -11,7 +11,7 @@ import { measureLayer, measures } from '../measure/index.js';
 import { anatomyOf } from '../measure/anatomy.js';
 import { layerToSVG, layerToD } from '../core/svgpath.js';
 import { vocab } from '../vocab/index.js';
-import { findInPool, glyphAtInPool } from '../workers/jobs.js';
+import { findInPool, glyphAtInPool, checkInPool, measureInPool } from '../workers/jobs.js';
 import { designAxes, readInstances, resolveLocation, mapToUser } from '../store/ufo.js';
 import { glyphAtPlaces } from '../core/interpolate.js';
 import { drawOutSmart } from '../core/smart.js';
@@ -26,7 +26,7 @@ import { EXAMPLES, SERIF_TARGETS, round } from './toolOutput.js';
 
 /** shared: the session's state and helpers, built by createSession in session.js. */
 export function readTools(shared) {
-  const { s, emit, highlightSet, currentGlyph, glyphsInView, referents, parseQueued, masterName, resolveIds, designspaceContext, liveOf, inkOf, inferredEndings } = shared;
+  const { s, whileCurrent, emit, highlightSet, currentGlyph, glyphsInView, referents, parseQueued, masterName, resolveIds, designspaceContext, liveOf, inkOf, inferredEndings } = shared;
 
   /** The model's tool definitions, for describe(<tool>). */
   function modelToolDocs() {
@@ -85,7 +85,7 @@ export function readTools(shared) {
       const ctx = { glyph: s.glyph, master: s.master };
       const sel = parseQueued(selector, 'find');
       const fontWide = !sel.glyphs.current;
-      const result = fontWide && inPool && s.pool ? await findInPool(s.pool, s.font, sel, ctx) : findSync(s.font, sel, ctx);
+      const result = fontWide && inPool && s.pool ? await whileCurrent(() => findInPool(s.pool, s.font, sel, ctx), 'find') : findSync(s.font, sel, ctx);
       const handle = name ?? shared.nextId('$c');
       s.sets.set(handle, result);
       highlightSet(handle);
@@ -132,7 +132,18 @@ export function readTools(shared) {
       if (typeof list === 'string') list = [list];
       const addrs = list.map(parseAddress);
       const glyphs = [...new Set(addrs.map((a) => a.glyph ?? s.glyph))];
-      if (glyphs.length > 1) throw new Error(`measure: one glyph at a time; these name ${glyphs.join(', ')}. Measure each glyph's ids separately.`);
+      if (glyphs.length > 1) {
+        // Ids in many glyphs (a font-wide find): measured in the worker pool, inline with none.
+        const unknown = glyphs.filter((n) => !s.font.glyphs[n]);
+        if (unknown.length) throw new Error(`No glyph ${unknown.join(', ')}. Glyphs: ${Object.keys(s.font.glyphs).join(', ')}`);
+        const idsByGlyph = Object.fromEntries(glyphs.map((n) => [n, [...new Set(addrs.filter((a) => (a.glyph ?? s.glyph) === n).map((a) => a.id ?? a.path))]]));
+        const key = Object.keys(measures).find((k) => measures[k] === m);
+        return whileCurrent(() => measureInPool(s.pool, s.font, key, idsByGlyph), 'measure').then(({ results }) => {
+          const perGlyph = {};
+          for (const r of results) (perGlyph[r.glyph] ??= {})[masterName(r.master)] = Object.fromEntries(Object.entries(r.values).map(([id, v]) => [id, round(v)]));
+          return { measure: prop, unit: m.unit, perGlyph, ranIn: s.pool ? 'workers' : 'main thread' };
+        });
+      }
       const glyphName = glyphs[0] ?? s.glyph;
       const g = s.font.glyphs[glyphName];
       if (!g) throw new Error(`No glyph ${glyphName}. Glyphs: ${Object.keys(s.font.glyphs).join(', ')}`);
@@ -235,14 +246,32 @@ export function readTools(shared) {
       return layerToSVG(inkOf(g.layers[s.master], s.master).layer, { metrics: m.metrics });
     },
     /** Checks on the current glyph or a proposal. Read-only. */
+    /**
+     * @param {string | string[]} [ref] a proposal ($p1), glyph names ('n o', ['n', 'o']) or 'all'; default the glyph in view
+     */
     check(ref) {
       const p = typeof ref === 'string' && s.proposals.get(ref);
+      const skipped = (g) => Object.entries(g.layers).flatMap(([mid, layer]) => liveOf(layer, mid).skipped.map((sk) => ({
+        glyph: g.name, master: masterName(mid), code: 'treatmentSkipped', message: `${sk.id} at ${sk.target} is not drawn: ${sk.reason}`,
+      })));
+      const names = p || ref === undefined ? null
+        : ref === 'all' ? Object.keys(s.font.glyphs)
+          : (Array.isArray(ref) ? ref : String(ref).split(/[\s,]+/)).filter(Boolean);
+      if (names) {
+        // Many glyphs: the geometry checks run in the worker pool (inline with none); the skipped
+        // treatments need the whole font, so they are read here, only for glyphs that have treatments.
+        const unknown = names.filter((n) => !s.font.glyphs[n]);
+        if (unknown.length) throw new Error(`check: no glyph ${unknown.join(', ')}. Name glyphs, 'all', a proposal ($p1), or nothing for the glyph in view.`);
+        return whileCurrent(() => checkInPool(s.pool, s.font, names), 'check').then(({ results }) => results.flatMap((r) => {
+          const g = s.font.glyphs[r.glyph];
+          const live = Object.values(g.layers).some((l) => l.treatments?.length) ? skipped(g) : [];
+          return [...r.warnings.map((w) => ({ glyph: r.glyph, master: masterName(w.master), code: w.code, message: w.message })), ...live];
+        }));
+      }
       const glyphs = p ? Object.values(p.after).filter(Boolean) : [currentGlyph()];
       return glyphs.flatMap((g) => [
         ...checkGlyph(g).map((w) => ({ glyph: g.name, master: masterName(w.master), code: w.code, message: w.message })),
-        ...Object.entries(g.layers).flatMap(([mid, layer]) => liveOf(layer, mid).skipped.map((sk) => ({
-          glyph: g.name, master: masterName(mid), code: 'treatmentSkipped', message: `${sk.id} at ${sk.target} is not drawn: ${sk.reason}`,
-        }))),
+        ...skipped(g),
       ]);
     },
     /** Operations, vocabulary terms and the glossary. Read-only. */
