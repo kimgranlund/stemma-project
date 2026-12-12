@@ -4,7 +4,7 @@
 
 import { registry } from '../ops/index.js';
 import { runStepsOnGlyph } from '../core/compose.js';
-import { masterById } from '../core/model.js';
+import { masterById, defaultMasterOf } from '../core/model.js';
 import { SCENES, sceneById } from '../core/scenes.js';
 import { glyphIdOf } from '../core/ids.js';
 import { kerningGaps } from '../core/kerning.js';
@@ -41,6 +41,30 @@ export function canvasSide(shared) {
     setCutMode(on) { s.cutMode = !!on; if (!on) s.cutPick = null; emit('selection'); },
     /** Show the master's overshoot zones on the canvas, with the nodes inside or outside them marked (#78). */
     setShowZones(on) { s.showZones = !!on; emit('selection'); },
+    /**
+     * The Masters scene's inspector (#65): on, it draws each source's path order, first nodes and
+     * direction, the actual midpoint, and (each switch on its own) segment types and displaced
+     * landmarks. A view change: no op, no undo step, so picking another comparison source never
+     * moves a point. null turns it off; fields left out keep their value. compare is a master id
+     * or name, or null for the master in view (or the first master with a finding).
+     * @param {{ compare?: string | null, segments?: boolean, landmarks?: boolean } | null} next
+     */
+    setInspect(next) {
+      if (next == null) { if (s.inspect) { s.inspect = null; emit('selection'); } return null; }
+      const was = s.inspect ?? { compare: null, segments: true, landmarks: true };
+      let compare = next.compare === undefined ? was.compare : next.compare;
+      if (compare != null) {
+        const m = masterById(s.font, compare);
+        if (!m) throw new Error(`No master ${compare}. Masters: ${s.font.masters.map((x) => x.name).join(', ')}; or "auto" for the master in view.`);
+        if (m.id === defaultMasterOf(s.font).id) throw new Error(`${m.name} is the default master, the reference the inspector compares against; pick another master, or "auto".`);
+        compare = m.id;
+      }
+      s.inspect = { compare, segments: next.segments ?? was.segments, landmarks: next.landmarks ?? was.landmarks };
+      // Turning it on opens the Masters scene, where it draws (the pane, the CLI and the agent alike).
+      if (s.scene !== 'masters' && !(s.split && s.focus === 'split')) { s.scene = 'masters'; emit('scene'); }
+      emit('selection');
+      return s.inspect;
+    },
     /** The result of a pick in treatment editing mode: { hit } | { ambiguous } | null. */
     pickCut(result) { s.cutPick = result ?? null; emit('selection'); },
     setSelection(ids, { byAgent = false } = {}) {

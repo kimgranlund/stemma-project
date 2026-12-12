@@ -20,6 +20,7 @@ Everything you run that is not the app: the dev server, validators, the lint che
 | `export-fonts.mjs` | Build OTF, TTF or variable TTF files from a designspace on disk, for checking by hand: node scripts/export-fonts.mjs path/to/Font.designspace --format otf\|ttf\|variable --out … |
 | `export-prototype-fixtures.py` | Regenerates test/fixtures/prototype: JSON snapshots of the knowledge in kimgranlund/stemma-prototype that this repo tests against. |
 | `export-smoke.cjs` | Browser check of OTF and TTF export. |
+| `inspector-smoke.cjs` | Masters scene inspector smoke test (GitHub issue #65, docs/design/masters-and-axes.md). |
 | `kb-coverage.mjs` | Which of our operations link to an operation concept in the prototype's sourced ontology (kimgranlund/stemma-prototype), and which prototype operations nothing here implements yet. |
 | `layout-smoke.cjs` | Screen layout smoke test (docs/design/screen-layout.md). |
 | `make-alternates-fixture.py` | Regenerates test/fixtures/alternates/expected.json: what HarfBuzz makes of the contextual-alternates fixture fonts (test/support/alternates.js), as Stemma exports them. |

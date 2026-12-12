@@ -225,6 +225,18 @@ select { border: 1px solid var(--line); background: var(--panel); border-radius:
 .context.solid { opacity: 0.82; }
 .linked-mark { fill: none; stroke: var(--selection); stroke-width: 1.5; }
 .scene-label { fill: var(--muted); font-size: 12px; }
+/* The Masters scene's inspector (#65): drawn in font space, which takes no pointer (render.js), so never hit. */
+.insp-first { fill: none; stroke: var(--accent-text); stroke-width: 2; }
+.insp-arrow { fill: none; stroke: var(--accent-text); stroke-width: 1.5; }
+.insp-order { fill: var(--accent-text); font-size: 11px; font-weight: 600; }
+.insp-seg { fill: none; stroke-width: 3; opacity: 0.7; }
+.insp-line { stroke: #1c7ed6; }
+.insp-cubic { stroke: #2f9e44; }
+.insp-quadratic { stroke: #ae3ec9; stroke-dasharray: 4 3; }
+.insp-displaced { fill: none; stroke: var(--highlight); stroke-width: 2.5; stroke-dasharray: 3 2; }
+.insp-omitted { fill: none; stroke: var(--muted); stroke-width: 1.5; stroke-dasharray: 5 4; }
+.context.midpoint { opacity: 0.5; }
+.context.midpoint.collapsed { fill: var(--highlight); stroke: var(--highlight); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; opacity: 0.9; }
 .scene-label.active { fill: var(--ink); font-weight: 600; }
 .outline { fill: none; stroke: var(--outline-stroke); stroke-width: 1; }
 .outline-fill { fill: var(--outline-fill); stroke: none; }

@@ -61,6 +61,7 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
     master: master ?? font.masters[0].id,
     selection: new Set(),
     showZones: false, // draw the master's overshoot zones on the canvas (the Zones pane's switch)
+    inspect: null, // the Masters scene's inspector (#65): { compare: master id | null, segments, landmarks }, or null when off
     agentSelection: false,
     sets: null, // named result sets ($c1), held by glyph and master id; see resultSets.js
     proposals: new Map(),
