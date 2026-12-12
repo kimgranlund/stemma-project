@@ -8,7 +8,9 @@
 // place); a value typed in "Add a master" survives a master switch; a master
 // without a location is refused in the pane with nothing changed, then added
 // with one; a rename keeps the Edit form open and Undo takes it back; Delete is
-// off on the default master; an instance is added and deleted; there are no page
+// off on the default master; an instance is added and deleted, and while it
+// exists the scrubber's slider redraws the preview, an instance button jumps to
+// it and Compare draws a row; there are no page
 // errors; and all visible text in the pane keeps 4.5:1 contrast.
 
 const { chromium } = require('playwright');
@@ -80,6 +82,27 @@ async function run(browser, scheme) {
   await page.waitForTimeout(150);
   const inst = page.locator(`${P} [data-instance-row]`);
   if (await inst.count() !== 1) fail(`${scheme}: Add instance gave ${await inst.count()} rows: ${await status()}`);
+
+  const S = `${P} section.scrub`;
+  const cap = () => page.locator(`${S} [data-scrub-preview] figcaption`).textContent();
+  const shape = () => page.locator(`${S} [data-scrub-preview] path`).getAttribute('d');
+  await page.waitForFunction((sel) => document.querySelector(sel)?.getAttribute('d'), `${S} [data-scrub-preview] path`, { timeout: 3000 }).catch(() => {});
+  const d0 = await shape();
+  const slider = page.locator(`${S} input[type=range]`).first();
+  await slider.focus();
+  for (let i = 0; i < 20; i++) await page.keyboard.press('ArrowRight');
+  await page.waitForTimeout(300);
+  const d1 = await shape();
+  if (!d0 || !d1 || d0 === d1) fail(`${scheme}: moving the scrub slider should redraw the preview (${!!d0}, ${!!d1}): ${await cap()}`); else ok(`${scheme}: the scrub slider redraws the preview`);
+  const jump = page.locator(`${S} [data-scrub-instance]`).first();
+  if (await jump.count()) {
+    await jump.click();
+    await page.waitForTimeout(300);
+    if (!/\d/.test(await cap() ?? '')) fail(`${scheme}: an instance button should label the place: ${await cap()}`); else ok(`${scheme}: an instance button jumps the scrubber`);
+  } else fail(`${scheme}: the scrubber shows no instance buttons`);
+  await page.click(`${S} button:has-text("Compare the instances")`);
+  await page.waitForTimeout(300);
+  if (!(await page.locator(`${S} [data-scrub-compare] svg`).count())) fail(`${scheme}: Compare the instances drew nothing`); else ok(`${scheme}: Compare the instances draws a row`);
   await inst.first().locator('button[aria-label^="Delete instance"]').click();
   await page.waitForTimeout(150);
   if (await inst.count() !== 0) fail(`${scheme}: Delete instance left a row`); else ok(`${scheme}: an instance is added and deleted`);
