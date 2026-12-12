@@ -88,6 +88,17 @@ An anchor is stored on the layer as `{ id, name, x, y }`, plus `attrs` for UFO a
 - `setSidebearings` with `left` moves the anchors by the outline's rounded displacement; `setWidth`, and `right`, leave them in place.
 - `.glyphs` export writes the model's anchors as `anchors` with `pos`; import goes through the glif, so names and positions round-trip.
 
+### Anchored composites
+
+A placement can carry `bind: { mode, anchor?, width? }` (`src/core/bindings.js`). With `anchor: 'top'` the placed glyph's `_top` is put on the `top` anchor of the nearest earlier placement, in the host's coordinates, so U, dieresis and acute stack: dieresis `_top` (100, 0) on U `top` (300, 700) gives (200, 700); its `top` (100, 120) is then at (300, 820) and the acute's `_top` (40, 0) lands at (260, 820). Marks below use `bottom`, a separate chain. With `width: true` the host's advance is the placed glyph's. Only moves are resolved; a placement that scales or skews is reported and left alone.
+
+- **When it runs.** After the steps of every edit (`runStepsOnFont`), every glyph with a live placement that the edit can reach, through any depth of components, is resolved, users after the glyphs they use. The moves are part of the same edit, so one undo step takes them back, and a proposal shows them.
+- **Modes.** `live` follows; `manual` keeps the binding but freezes the offset (the base is still a reference, so drawing in it still shows); no `bind` is an ordinary placement and is never moved. A live placement can't be moved by hand until it is set to manual.
+- **Unresolved.** A missing `_top`, no earlier `top`, or two anchors of one name leave the placement where it is, with a `bindingUnresolved` warning.
+- **Stored.** The resolved offset is in the `<component>` transform, so other readers see it; the binding is in the layer lib under `com.stemma.componentBindings`. A `.glyphs` export writes the positions and notes that the live link stays in Stemma.
+
+Recipes (`src/agent/recipes.js`) use Glyphs' recipe form, `U+dieresiscomb+acutecomb=Udieresisacute`: components joined by `+` on the left of `=`, the glyph to build on the right. `mark@bottom` names the anchor; that part is Stemma's own spelling, since the Glyphs page does not describe one. `recipes` classifies each one, in this order, and only a `ready` one gets steps: `invalid`, `cycle`, `missing` (a glyph; a `...comb` name is suggested as a combining slot), `empty` (draws nothing in a master), `dotless` (i or j under a top mark), `missingAnchor`, `ambiguous` (two anchors of one name, or a different anchor per master), `custom` (the target has its own drawing; `replace` rebuilds it), `ready`. A build is `createGlyph` (with the code point from the name when it has one), the base with `useWidth` and `live`, then each mark with its anchor.
+
 ## Draw letter
 
 `draw` is a session tool (L3 and L4) like `apply`: it changes nothing itself and emits one edit of L0 steps, so it lands as one undo step labelled with the numbers it used.
@@ -107,6 +118,8 @@ The starter set is H I L T E F K V A X Y Z N O and l i v x z k o n h m u r. For 
 
 ## Decisions
 
+- **Marks follow anchors only when bound (12 December 2026)**, per placement, live or manual, and the resolved offset is written into the UFO (issue #81). Old placements are never reinterpreted as automatic. Bindings resolve inside the edit that moved a source, so one undo step covers the stack. Only translation is followed in this slice; the recipe preview UI waits for the move to Solid.
+
 - **Anchors are model data (12 December 2026)**, edited by id through the six anchor operations, in place of raw XML kept on the layer (issue #80). Adding, renaming and deleting run in every master so the masters keep the same set; positions are per master. The left sidebearing moves them with the ink, so the warning that they stayed behind is gone. Canvas display and mark previews wait for the move to Solid.
 
 - **The plan (11 December 2026).** Kim approved building glyph creation in this order: glyph operations, metrics, shapes and strokes, components, then a draw-letter tool that reads the font's own measurements and works across masters.
@@ -125,6 +138,7 @@ The starter set is H I L T E F K V A X Y Z N O and l i v x z k o n h m u r. For 
 
 ## Sources
 
+- [Recipes, Glyphs Learn](https://glyphsapp.com/learn/recipes), checked 12 December 2026 through a search summary only, not read in full: the glyph to build is right of `=`, and `+` joins the components on the left.
 - [GLIF format, UFO 3 specification, anchor](https://github.com/unified-font-object/ufo-spec/blob/gh-pages/versions/ufo3/glyphs/glif.md), read 12 December 2026: `<anchor>` has `x`, `y`, an optional `name`, `color` and `identifier`; an identifier, once assigned, must not be changed and is unique among all the glyph's identifiers.
 - [GLIF format, UFO 3 specification](https://github.com/unified-font-object/ufo-spec/blob/gh-pages/versions/ufo3/glyphs/glif.md), read 11 December 2026: `<component>` attributes and defaults (identity matrix `[1 0 0 1 0 0]`), no circular references, `<advance width>`; glyph names need at least one character and no control characters.
 - [Glyphs study for Stemma](glyphs-study.md): components by reference, Glyphs 4 strokes, and the decision that smart and corner components come before multiple masters. The Glyphs Handbook itself could not be reached from the build session on 11 December 2026.

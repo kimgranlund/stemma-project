@@ -6,6 +6,7 @@ import { selectInLayer } from '../select/selector.js';
 import { measureLayer } from '../measure/index.js';
 import { checkLayer } from '../core/checks.js';
 import { inkOutline } from '../pathops/index.js';
+import { glyphAtPlaces } from '../core/interpolate.js';
 
 export function handleTask(task) {
   switch (task.type) {
@@ -30,6 +31,13 @@ export function handleTask(task) {
         const junctions = [...r.source].filter(([, s]) => s.junction).map(([id, s]) => ({ id, ...s.junction }));
         return { glyph: rec.glyph, master: rec.master, changed: r.changed, paths: r.layer.paths.length, junctions };
       });
+    case 'glyphAt': {
+      // One glyph at several designspace places. The main thread sends each master's layer as
+      // drawn (treatments and components in), so the worker blends and measures only.
+      const layers = Object.fromEntries(task.layers.map((rec) => [rec.master, decodeLayer(rec)]));
+      const font = { masters: task.masters, defaultMaster: task.defaultMaster, glyphs: { [task.glyph]: { name: task.glyph, layers } } };
+      return { request: task.request, reports: glyphAtPlaces(font, task.glyph, task.places, { axes: task.axes, draw: (l) => l }) };
+    }
     default:
       throw new Error(`Unknown worker task ${task.type}`);
   }

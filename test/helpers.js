@@ -44,3 +44,39 @@ export function overlapFont() {
  * agree on everything but the ids; compare outlines with this.
  */
 export const glyphsJSON = (font) => JSON.stringify(font.glyphs, (k, v) => (k === 'id' && typeof v === 'string' && /^[0-9A-Z]{26}$/.test(v) ? undefined : v));
+
+/**
+ * A T drawn as two overlapping rectangles (stem, then bar) in Light and Bold. Its two
+ * inside corners exist only on the ink outline: junctions nx2x8 (left) and nx4x8 (right).
+ */
+export function teeFont() {
+  const metrics = { ascender: 750, capHeight: 700, xHeight: 500, baseline: 0, descender: -250 };
+  const masters = [{ id: 'm-light', name: 'Light', location: { wght: 300 }, metrics }, { id: 'm-bold', name: 'Bold', location: { wght: 700 }, metrics }];
+  const T = { name: 'T', unicodes: [0x54], category: 'Letter', case: 'upper', layers: {
+    'm-light': makeLayer('T', 'm-light', 520, [rectSpec(230, 0, 60, 700), rectSpec(20, 640, 480, 60)]),
+    'm-bold': makeLayer('T', 'm-bold', 560, [rectSpec(210, 0, 140, 700), rectSpec(20, 590, 520, 110)]),
+  } };
+  return { familyName: 'Stemma Tee', unitsPerEm: 1000, masters, glyphs: { T }, rev: 0 };
+}
+
+/**
+ * F and L drawn as single outlines (counterclockwise, bottom-left corner n2 at 60,0) in Light
+ * and Bold, and two corner profiles: _corner.round, a rounded corner as one open path from
+ * (0, 40) to (40, 0) with the corner at the origin, and _corner.copy, an independent copy
+ * drawn the other way round.
+ */
+export function profileFont() {
+  const metrics = { ascender: 750, capHeight: 700, xHeight: 500, baseline: 0, descender: -250 };
+  const masters = [{ id: 'm-light', name: 'Light', location: { wght: 300 }, metrics }, { id: 'm-bold', name: 'Bold', location: { wght: 700 }, metrics }];
+  const L = (st) => ({ closed: true, points: [[60, 0], [460, 0], [460, st], [60 + st, st], [60 + st, 700], [60, 700]] });
+  const F = (st) => ({ closed: true, points: [[60, 0], [60 + st, 0], [60 + st, 300], [360, 300], [360, 300 + st], [60 + st, 300 + st], [60 + st, 700 - st], [420, 700 - st], [420, 700], [60, 700]] });
+  const round = { closed: false, points: [[0, 40], [0, 18, 'o'], [18, 0, 'o'], [40, 0]] };
+  const copy = { closed: false, points: [[40, 0], [18, 0, 'o'], [0, 18, 'o'], [0, 40]] };
+  const glyph = (name, width, specs, extra = {}) => ({ name, ...extra, layers: Object.fromEntries(masters.map((m, i) => [m.id, makeLayer(name, m.id, width, specs[i])])) });
+  return { familyName: 'Stemma Profiles', unitsPerEm: 1000, masters, rev: 0, glyphs: {
+    F: glyph('F', 480, [[F(120)], [F(160)]], { unicodes: [0x46] }),
+    L: glyph('L', 500, [[L(120)], [L(160)]], { unicodes: [0x4c] }),
+    '_corner.round': glyph('_corner.round', 0, [[round], [round]]),
+    '_corner.copy': glyph('_corner.copy', 0, [[copy], [copy]]),
+  } };
+}

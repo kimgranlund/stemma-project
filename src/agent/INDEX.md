@@ -11,6 +11,7 @@ The session and everything that talks to the model: the session tools, the CLI a
 | `chatSettings.js` | The chat's model and effort pickers. |
 | `cli.js` | The CLI: the chat box with a prefix, parsed by the same registry the agent uses. |
 | `markdown.js` | A small, safe reader for the Markdown the model writes in chat replies: **bold**, __bold__, `code` and *italic*. |
+| `recipes.js` | Recipes: accented letters built from components bound to anchors (issue #81). |
 | `resultSets.js` | Named result sets ($c1, $c2...) from find, held by stable id. |
 | `session.js` | The session: the harness state that the canvas, the agent and the CLI share. |
 | `stream.js` | The Messages API event stream, read without an SDK: an incremental parser for server-sent events and a Turn that rebuilds each content block from its events, so the assistant … |

@@ -15,6 +15,7 @@ import { register as smart } from './smart.js';
 import { register as anatomy } from './anatomy.js';
 import { register as anchor } from './anchor.js';
 import { register as kerning } from './kerning.js';
+import { register as alternates } from './alternates.js';
 
 export function registerAll(reg) {
   node(reg);
@@ -30,6 +31,7 @@ export function registerAll(reg) {
   anatomy(reg);
   anchor(reg);
   kerning(reg);
+  alternates(reg);
   return reg;
 }
 

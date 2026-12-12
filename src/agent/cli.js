@@ -15,11 +15,14 @@
 //   edit setKerningGroup glyphs=W side=right group=W -- W leaves V      edit setKerningPair first=@T second=odieresis value=-35
 //   spacing [O,W] [--master Bold]      spacing refresh [--master Bold] [-- why]   (spacing links: status; refresh stale sidebearings as one edit)
 //   edit setMetricsKey glyph=O side=left key.glyph=H key.factor=0.5 -- O borrows half of H
+//   interpolate n wght=550         interpolate n instances --outline      (a glyph at designspace places, read-only)
 //   undo  redo  history  status  check  help [name]  define <word>  select <selector>
 //   words             words all         (the unknown-word queue)
 //   apply inkTrap $c1 --depth 0.5stem --shape round      apply inkTrap 'all / all >> corner[concave][sharp]'
 //   apply inkTrap $c1 depth=30 aperture=20 --bake --propose
 //   apply serif 'n,i / all >> ending' --extend 0.75stem --thickness 0.3stem --bracket 0.4stem --sides left
+//   cuts T --master Bold      cuts T --at 210,600     (treatment targets; the same list the canvas picks from)
+//   tune t1 --depth 40 --clear aperture [--preview]     (change some params of placed treatments, every master checked)
 //   anatomy n --tag    (propose the inferred stroke endings as n's tags; only the designer's accept confirms them)
 //   save              projects          open Atlas [--discard]          (the browser's project store)
 //   checkpoint "before serifs" -- why      checkpoints      restore "before serifs"
@@ -28,7 +31,14 @@
 //     otf, ttf and variable: [--omit-skipped] build without live treatments whose target is gone, naming each
 //   skills [words]    skill ink-traps     (list or match skills; print one)
 //   writeSkill draft [name]    writeSkill {"action":"create","text":"---...","why":"..."}   (a project skill: always a proposal; accept $p4 saves it)
+//   sample            sample save EVE EVE --at "last E" [--size 96] [--group caps] [--build sha256:...] [--rtl] [--lang en] [--features kern=1,liga=0]
+//   sample recall EVE [--at 0]   sample next   sample prev   sample cancel   sample delete EVE
+//   sample compare EVE [--build sha256:...] [--target m-bold] [--at "last E"]    sample compare --text HOH
+//                     (saved proof samples, view state; compare reads the exact bytes of the last build)
+//   derive            derive set Medium --angle 9 [--style "Medium Italic"] [--overlap keep] [--off]   derive clear Medium
+//   derive preview Medium --angle 9 --glyph E      (a derived italic sibling, sheared at export; never drawn into the masters)
 //   draw K            draw K --replace          draw Q --skeleton '{"case":"upper",...}' -- Draw Q
+//   recipes U+dieresiscomb+acutecomb=Udieresisacute --build -- Stacked accents
 
 import { registry } from '../ops/index.js';
 import { vocab } from '../vocab/index.js';
@@ -156,6 +166,17 @@ export async function runCommand(session, line) {
       const action = words[0] === 'refresh' || words[0] === 'status' ? words.shift() : 'status';
       return t.spacing({ action, glyphs: words.join(',') || undefined, master: m?.[2], why });
     }
+    case 'interpolate': {
+      // interpolate [glyph] [place ...] [--design] [--outline]: a glyph at designspace places, read-only.
+      // A place is a master or instance name, axis values (wght=550,wdth=90) or "instances"; none means
+      // every master and instance. Values are user coordinates unless --design.
+      const toks = tokenize(rest);
+      const design = toks.includes('--design'), outline = toks.includes('--outline');
+      const words = toks.filter((x) => x !== '--design' && x !== '--outline');
+      const glyph = words.length && session.font.glyphs[words[0]] ? words.shift() : undefined;
+      const at = !words.length ? undefined : words.length === 1 ? words[0] : words;
+      return t.interpolate(glyph, { at, design, outline });
+    }
     case 'anatomy': {
       // anatomy [glyph] [--horizontal]: counters, stems and endings in every master
       // anatomy [glyph] --tag [-- why]: propose the inferred endings as the glyph's tags (the designer accepts)
@@ -218,6 +239,49 @@ export async function runCommand(session, line) {
       return t.describe(rest);
     case 'apply':
       return t.apply(...parseApply(rest));
+    case 'cuts': {
+      // cuts [glyph] [--master Bold] [--at 210,600] [--r 12]
+      const toks = tokenize(rest);
+      const opts = {};
+      let glyph;
+      for (let i = 0; i < toks.length; i++) {
+        if (toks[i] === '--master') opts.master = toks[++i];
+        else if (toks[i] === '--r') opts.r = Number(toks[++i]);
+        else if (toks[i] === '--at') { const [x, y] = toks[++i].split(',').map(Number); opts.at = { x, y }; }
+        else glyph ??= toks[i];
+      }
+      return t.cuts(glyph, opts);
+    }
+    case 'tune': {
+      // tune t1,t2 [--glyph T] --depth 40 [--clear aperture] [--preview] [-- why]
+      const [body, why] = rest.split(/\s+--\s+/);
+      const toks = tokenize(body ?? '');
+      const set = {}, opts = why ? { why } : {};
+      let clear = [], refs = [];
+      for (let i = 0; i < toks.length; i++) {
+        const tok = toks[i];
+        if (tok === '--preview') opts.preview = true;
+        else if (tok === '--glyph') opts.glyph = toks[++i];
+        else if (tok === '--clear') clear = toks[++i].split(',');
+        else if (tok.startsWith('--')) { if (toks[i + 1] === undefined) throw new Error(`tune: ${tok} needs a value`); set[tok.slice(2)] = coerce(toks[++i]); }
+        else if (/^\w+=/.test(tok)) set[tok.slice(0, tok.indexOf('='))] = coerce(tok.slice(tok.indexOf('=') + 1));
+        else refs.push(...tok.split(','));
+      }
+      return t.tune(refs, { ...opts, set, clear });
+    }
+    case 'recipes': {
+      // recipes U+dieresiscomb=Udieresis U+dieresiscomb+acutecomb=Udieresisacute [--build] [--replace] [--propose] [-- why]
+      const [body, why] = rest.split(/\s+--\s+/);
+      const opts = why ? { why } : {};
+      const lines = [];
+      for (const tok of tokenize(body ?? '')) {
+        if (tok === '--build') opts.build = true;
+        else if (tok === '--replace') opts.replace = true;
+        else if (tok === '--propose') opts.propose = true;
+        else lines.push(tok);
+      }
+      return t.recipes(lines, opts);
+    }
     case 'draw': {
       // draw K [--replace] [--propose] [--skeleton '{...}'] [-- why]
       let [body, why] = rest.split(/\s+--\s+/);
@@ -302,6 +366,10 @@ export async function runCommand(session, line) {
       if (!choice) throw new Error('answer: give the choice, by number or label, as in: answer $q1 2');
       return t.answer(id, { choice, fields, ...(comment ? { comment: comment.trim() } : {}) });
     }
+    case 'sample':
+      return runSample(session, rest);
+    case 'derive':
+      return runDerive(session, rest);
     case 'scene': {
       // scene                     the scene the canvas shows
       // scene letter|line|masters|proof|grid|table [text]
@@ -340,4 +408,73 @@ export async function runCommand(session, line) {
       throw new Error(`Unknown command "${cmd}". Commands: ${COMMANDS.join(', ')}.`);
     }
   }
+}
+
+/** "sample save EVE EVE --at 'last E' --size 96" and the other sample actions, as files.sample and files.compare take them. */
+function parseSample(rest) {
+  const toks = tokenize(rest);
+  const opts = {};
+  const words = [];
+  for (let i = 0; i < toks.length; i++) {
+    const t = toks[i];
+    if (t === '--rtl') { opts.direction = 'rtl'; continue; }
+    if (t.startsWith('--')) {
+      const v = toks[i + 1];
+      if (v == null || v.startsWith('--')) throw new Error(`sample: ${t} needs a value`);
+      opts[t.slice(2)] = v;
+      i++;
+      continue;
+    }
+    words.push(t);
+  }
+  const [action = 'list', ...args] = words;
+  const features = opts.features ? Object.fromEntries(opts.features.split(',').map((kv) => {
+    const [tag, on = '1'] = kv.split('=');
+    return [tag, !['0', 'off', 'false'].includes(on)];
+  })) : undefined;
+  const from = opts.build ? { kind: 'build', digest: opts.build } : opts.target ? { kind: 'source', targetId: opts.target } : undefined;
+  return { action, args, opts, features, from };
+}
+
+async function runSample(session, rest) {
+  const f = session.files;
+  if (!f) throw new Error('sample: no project store is attached to this session.');
+  const { action, args, opts, features, from } = parseSample(rest);
+  const name = args.join(' ');
+  const actions = {
+    list: () => f.sample({ action: 'list' }),
+    save: () => f.sample({ action: 'save', name: args[0], text: args.slice(1).join(' '), size: opts.size, group: opts.group, language: opts.lang, direction: opts.direction, features, from, occurrence: opts.at }),
+    recall: () => f.sample({ action: 'recall', name, occurrence: opts.at }),
+    next: () => f.sample({ action: 'step', by: 1 }),
+    prev: () => f.sample({ action: 'step', by: -1 }),
+    cancel: () => f.sample({ action: 'cancel' }),
+    delete: () => f.sample({ action: 'delete', name }),
+    compare: () => f.compare({ sample: name || null, text: opts.text ?? null, digest: opts.build ?? null, targetId: opts.target ?? null, occurrence: opts.at ?? null }),
+  };
+  if (!Object.hasOwn(actions, action)) throw new Error(`sample: the actions are ${Object.keys(actions).join(', ')}, not ${action}`);
+  return actions[action]();
+}
+
+/** "derive set Medium --angle 9 --style 'Medium Italic'", list, clear and preview, as files.derive takes them. */
+function runDerive(session, rest) {
+  const f = session.files;
+  if (!f) throw new Error('derive: no project store is attached to this session.');
+  const toks = tokenize(rest);
+  const opts = {};
+  const words = [];
+  for (let i = 0; i < toks.length; i++) {
+    const t = toks[i];
+    if (t === '--off' || t === '--on') { opts.enabled = t === '--on'; continue; }
+    if (t.startsWith('--')) {
+      const v = toks[i + 1];
+      if (v == null || v.startsWith('--')) throw new Error(`derive: ${t} needs a value`);
+      opts[t.slice(2)] = v;
+      i++;
+      continue;
+    }
+    words.push(t);
+  }
+  const [action = 'list', ...target] = words;
+  const { style, ps, ...other } = opts;
+  return f.derive({ action, target: target.join(' ') || undefined, ...other, ...(style ? { styleName: style } : {}), ...(ps ? { postscriptFontName: ps } : {}) });
 }

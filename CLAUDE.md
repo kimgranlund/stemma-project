@@ -38,4 +38,4 @@ npm run check          # everything that needs no key
 - Claims about Glyphs, UFO, OpenType or browser APIs cite a source with the date checked.
 - Work on a branch and open a PR for Kim; never push to main.
 
-The code rubric these rules come from: [docs/INDEX.md](docs/INDEX.md) lists it.
+The code rubric, one file per group, is in `.claude/rules/`; each loads for the files it covers. The reasons and history are in [docs/design/code-rubric.md](docs/design/code-rubric.md).

@@ -1,0 +1,213 @@
+// Saved proof samples and comparison against the exact bytes of a build (issue #86).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile, readdir } from 'node:fs/promises';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { setup } from './support/files.js';
+import { createSampleBook, occurrenceIndex, normalizeSample } from '../src/store/samples.js';
+import { compareSample } from '../src/export/proof.js';
+import { digestOf } from '../src/core/digest.js';
+import { readSources } from '../src/store/ufo.js';
+import { exportTargets } from '../src/export/sources.js';
+import { createSession } from '../src/agent/session.js';
+import { createSampleFont } from '../src/data/sampleFont.js';
+import { createFileService } from '../src/store/files.js';
+import { textCharacters } from '../src/core/text.js';
+
+test('samples: an occurrence is an index into the characters, found by "last E", "2 E" or a number', () => {
+  assert.deepEqual(textCharacters('E/V E\nx//'), ['E', '/V', 'E', 'x', '/']);
+  assert.equal(occurrenceIndex('EVE', 'last E'), 2);
+  assert.equal(occurrenceIndex('EVE', 'E'), 0);
+  assert.equal(occurrenceIndex('EVE', '2 E'), 2);
+  assert.equal(occurrenceIndex('EVE', 1), 1);
+  assert.throws(() => occurrenceIndex('EVE', '3 E'), /no number 3/);
+  assert.throws(() => occurrenceIndex('EVE', 'K'), /not in the text/);
+  assert.throws(() => occurrenceIndex('EVE', 5), /outside the text/);
+  assert.throws(() => normalizeSample({ name: 'x', text: 'a', features: { lig: true } }), /four-letter/);
+  assert.throws(() => normalizeSample({ name: 'x', text: 'a', from: { kind: 'build', digest: 'Font.ttf' } }), /digest/);
+});
+
+test('samples: recall keeps the occurrence through a change of size; cancel puts back the view before', () => {
+  const book = createSampleBook();
+  book.save({ name: 'EVE', text: 'EVE', occurrence: 'last E' });
+  book.save({ name: 'HOH', text: 'HOH', group: 'caps' });
+  assert.equal(book.recall('HOH').occurrence, null);
+  const r = book.recall('EVE');
+  assert.equal(r.occurrence, 2);
+  assert.equal(r.replaced.sample, 'HOH');
+  // A new size is a new save of the same sample: the occurrence is kept, as it is an index, not a position.
+  book.save({ ...book.get('EVE'), size: 240 });
+  assert.equal(book.get('EVE').occurrence, 2);
+  assert.equal(book.step(1).occurrence, 0, 'stepping wraps around');
+  assert.equal(book.step(-1).occurrence, 2);
+  assert.deepEqual(book.cancel(), { sample: 'HOH', occurrence: null });
+  assert.deepEqual(book.groups(), { '': ['EVE'], caps: ['HOH'] });
+});
+
+/** The sample font with an E (a copy of n under U+0045) and no V. */
+function withE(session) {
+  const n = session.font.glyphs.n;
+  const E = structuredClone(n);
+  delete E.id;
+  E.name = 'E';
+  E.unicodes = [0x45];
+  for (const l of Object.values(E.layers)) l.glyph = 'E';
+  session.font.glyphs.E = E;
+}
+
+test('samples: EVE against the exact bytes; a second build under the same name is told apart by digest', async () => {
+  const { session, run, downloads } = setup();
+  withE(session);
+  await run('save');
+
+  // The first build.
+  const p1 = await run('export ttf --only Light');
+  const b1 = await run(`accept ${p1.proposal}`);
+  assert.equal(b1.exported, 'StemmaTest-Light.ttf');
+  assert.equal(b1.builds.length, 1);
+  assert.equal(b1.builds[0].digest, await digestOf(downloads[0].bytes), 'the receipt is the digest of the bytes handed over');
+
+  const undoBefore = session.state.undoStack.length;
+  await run('sample save EVE EVE --at "last E" --size 96');
+  const shown = await run('sample recall EVE');
+  assert.deepEqual([shown.occurrence, shown.char], [2, 'E']);
+  assert.equal(session.state.proofText, 'EVE');
+
+  const c1 = await run('sample compare EVE');
+  assert.equal(c1.measured, 'advances');
+  assert.equal(c1.digest, b1.builds[0].digest);
+  assert.equal(c1.identity.known, true);
+  assert.equal(c1.identity.superseded, false);
+  assert.equal(c1.identity.stale, false);
+  assert.deepEqual(c1.runs.map((r) => r.char), ['E', 'V', 'E']);
+  assert.equal(c1.runs[2].active, true);
+  assert.equal(c1.active.index, 2);
+  assert.deepEqual(c1.active.gaps.map((g) => g.between), [['V', 'E']], 'the gap into the last E');
+  // V is missing from the binary's own cmap, whatever a fallback font could draw.
+  assert.deepEqual(c1.missingInBinary, ['V']);
+  assert.equal(c1.runs[1].binary.gid, 0);
+  assert.equal(c1.runs[0].binary.glyph, 'E');
+  assert.equal(c1.runs[0].binary.advance, c1.runs[0].source.advance);
+  assert.equal(c1.differences, 0, 'source and binary agree at the same settings');
+
+  // Shorten E, then build again under the same file name.
+  const E = session.font.glyphs.E.layers['m-light'];
+  const right = E.paths[0].points.filter((q) => q.kind === 'node').sort((a, b) => b.x - a.x)[0];
+  await run(`edit moveNodes ids=${right.id} dx=-40 dy=0 --glyph E -- Shorten the arm`);
+  const p2 = await run('export ttf --only Light');
+  const b2 = await run(`accept ${p2.proposal}`);
+  assert.equal(b2.exported, b1.exported, 'the same file name');
+  assert.notEqual(b2.builds[0].digest, b1.builds[0].digest);
+
+  // The first build, handed back deliberately: its digest names it, not its file name.
+  const old = await session.files.compare({ sample: 'EVE', bytes: downloads[0].bytes, fileName: 'StemmaTest-Light.ttf' });
+  assert.equal(old.digest, b1.builds[0].digest);
+  assert.equal(old.identity.superseded, true);
+  assert.equal(old.identity.stale, true);
+  assert.equal(old.identity.latestDigest, b2.builds[0].digest);
+  assert.match(old.identity.note, /later build/);
+
+  // A negative control: bytes Stemma never built are not passed off as a build.
+  const tampered = downloads[1].bytes.slice();
+  tampered[tampered.length - 1] ^= 1;
+  const unknown = await session.files.compare({ sample: 'EVE', bytes: tampered, fileName: 'StemmaTest-Light.ttf' });
+  assert.equal(unknown.identity.known, false);
+  assert.equal(unknown.identity.latestDigest, b2.builds[0].digest);
+  await assert.rejects(session.files.compare({ sample: 'EVE', bytes: new Uint8Array([1, 2, 3, 4]) }), /not a font/);
+
+  // Samples and compare never touch undo; only the edit did.
+  assert.equal(session.state.undoStack.length, undoBefore + 1);
+  assert.deepEqual(session.state.undoStack.map((e) => e.label).slice(-1), ['Shorten the arm']);
+});
+
+test('samples: saved with the project and read back on open; cancel restores the proof text', async () => {
+  const { session, run, store } = setup();
+  withE(session);
+  session.canvas.setProofText('nono');
+  await run('sample save EVE EVE --at "last E" --group caps');
+  await run('sample recall EVE');
+  assert.equal(session.state.proofText, 'EVE');
+  const back = await run('sample cancel');
+  assert.equal(back.text, 'nono');
+  const p = await run('export otf --only Bold');
+  const built = await run(`accept ${p.proposal}`);
+
+  const again = createSession({ font: createSampleFont(), glyph: 'n' });
+  const files = createFileService({ store, session: again, newSessionId: () => 'test0002' });
+  await files.open({ project: session.files.projectId });
+  const list = files.sample({ action: 'list' });
+  assert.deepEqual(list.samples.map((s) => [s.name, s.occurrence, s.group]), [['EVE', 2, 'caps']]);
+  assert.deepEqual(files.samples.builds.map((b) => b.digest), [built.builds[0].digest]);
+  // The bytes themselves are not kept across a reopen: compare asks for the file.
+  await assert.rejects(files.compare({ sample: 'EVE' }), /no build yet in this session/);
+});
+
+test('samples: the agent sample tool and its CLI line reach the same result', async () => {
+  const { session, run } = setup();
+  const { createModelTools } = await import('../src/tools/modelTools.js');
+  const { registry } = await import('../src/ops/index.js');
+  const tools = createModelTools(registry);
+  const input = { action: 'save', name: 'nov', text: 'nov', at: 'last n', size: 48 };
+  const r = JSON.parse((await tools.dispatch(session, 'sample', input)).content);
+  const line = tools.cliLine('sample', input);
+  assert.equal(line, 'sample save nov nov --size 48 --at "last n"');
+  const again = await run(line);
+  assert.deepEqual(again.sample, r.sample);
+});
+
+// ------------------------------------------------------------ kerning, against the export fixture
+
+const FIXTURE = fileURLToPath(new URL('./fixtures/export/', import.meta.url));
+async function readDir(dir, prefix = '') {
+  const out = [];
+  for (const e of await readdir(dir, { withFileTypes: true })) {
+    const p = prefix ? `${prefix}/${e.name}` : e.name;
+    if (e.isDirectory()) out.push(...(await readDir(join(dir, e.name), p)));
+    else out.push([p, new Uint8Array(await readFile(join(dir, e.name)))]);
+  }
+  return out;
+}
+
+test('samples: both ordered gaps around the active O come from the binary\'s own kerning', async () => {
+  const tree = new Map((await readDir(FIXTURE)).map(([p, d]) => [`src/${p}`, d]));
+  const { font } = readSources(tree, 'src/Exp.designspace');
+  const { compileTarget } = await import('../src/export/compile.js');
+  const target = exportTargets(font).targets.find((t) => t.styleName === 'Regular');
+  const built = await compileTarget(font, target, { format: 'otf', tree, srcDir: 'src' });
+  const r = await compareSample({ font, tree, srcDir: 'src', target, text: 'HOH', bytes: built.bytes, active: 1 });
+  assert.deepEqual(r.active.gaps.map((g) => [g.between.join(''), g.source, g.binary]), [['HO', 0, 0], ['OH', -15, -15]]);
+  assert.equal(r.differences, 0);
+
+  // A negative control: the same text against the bytes of another master shows the advances that differ.
+  const black = exportTargets(font).targets.find((t) => t.styleName === 'Black');
+  const other = await compileTarget(font, black, { format: 'otf', tree, srcDir: 'src' });
+  const d = await compareSample({ font, tree, srcDir: 'src', target, text: 'HOH', bytes: other.bytes, active: 1 });
+  assert.ok(d.differences > 0);
+  assert.ok(d.runs.some((x) => x.differences?.some((m) => /advance/.test(m))));
+});
+
+test('samples: one isolated face per build; replacing releases the old one, a failed load leaves none', async () => {
+  const { createBinaryFaceSlot } = await import('../src/ui/binaryFace.js');
+  const set = new Set();
+  const fontSet = { add: (f) => set.add(f), delete: (f) => set.delete(f) };
+  class FakeFace { constructor(family, bytes) { this.family = family; this.bytes = bytes; } async load() { if (this.bytes[0] === 0) throw new Error('bad'); } }
+  const slot = createBinaryFaceSlot({ FontFaceClass: FakeFace, fontSet });
+  const a = await slot.load(new Uint8Array([1]), `sha256:${'a'.repeat(64)}`);
+  assert.equal(a.family, 'stemma-build-aaaaaaaaaaaaaaaa');
+  assert.equal(set.size, 1);
+  await slot.load(new Uint8Array([2]), `sha256:${'b'.repeat(64)}`);
+  assert.deepEqual([...set].map((f) => f.family), ['stemma-build-bbbbbbbbbbbbbbbb'], 'the first face is released');
+  const bad = await slot.load(new Uint8Array([0]), `sha256:${'c'.repeat(64)}`);
+  assert.match(bad.error, /did not load/);
+  assert.equal(set.size, 0);
+  assert.equal(slot.current, null);
+});
+
+test('samples: the agent cannot delete a saved sample; the designer can, on the command line', async () => {
+  const { session, run } = setup();
+  await run('sample save nov nov');
+  await assert.rejects(session.tools.sample({ action: 'delete', name: 'nov' }), /designer's own step/);
+  assert.equal((await run('sample delete nov')).deleted, 'nov');
+});

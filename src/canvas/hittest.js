@@ -5,6 +5,7 @@
 import { segmentsOf, segmentCubic, segIdFor } from '../core/model.js';
 import { dist, cubicNearest, lineNearest } from '../core/geometry.js';
 import { handleOwner } from '../ops/util.js';
+import { treatmentTargets, pickTarget } from '../treatments/targets.js';
 
 /**
  * Which handles can be grabbed: with no selection, all of them; otherwise
@@ -66,4 +67,12 @@ export function pointsInRect(layer, a, b, { onlyNodes = false, selection = new S
     if (p.x >= xMin && p.x <= xMax && p.y >= yMin && p.y <= yMax) out.push(p.id);
   }
   return out;
+}
+
+/**
+ * Treatment editing mode: the treatment target under a model point (r in font units), from
+ * the same list the agent's cuts tool reads. { hit } | { ambiguous: [candidates] } | null.
+ */
+export function hitTreatment(layer, pt, { r }) {
+  return pickTarget(treatmentTargets(layer), pt, r);
 }
