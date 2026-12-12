@@ -10,6 +10,8 @@ export const PANES = {
 };
 export const RAIL_ITEMS = ['glyphs', 'layers', 'selection', 'find'];
 export const TABS = ['chat', 'decisions', 'changes', 'problems'];
+/** The widest window that floats the panes: 48 + 240 + 360 + 400 px of canvas is 1048. */
+export const NARROW_MAX = 1047;
 const KEY = 'stemma.layout.v1';
 
 /** A pane width kept inside its range; anything not a number gives the start width. */
@@ -148,7 +150,36 @@ export function mountLayout({ root = document, storage = globalThis.localStorage
     new MutationObserver(() => { if (state.tab !== 'chat') badge('chat', true); }).observe(log, { childList: true });
   }
 
+  // ---------------------------------------------------------------- narrow windows
+  // Below NARROW_MAX px the panes float over the canvas; the right pane opens from the Agent button.
+  const agentBtn = $('#agent-toggle');
+  const right = $('#right-pane');
+  let agentOpen = false;
+  function setAgentOpen(on) {
+    agentOpen = Boolean(on);
+    layout.classList.toggle('agent-open', agentOpen);
+    agentBtn?.setAttribute('aria-expanded', String(agentOpen || !state.narrow));
+    if (agentOpen) badge('agent', null);
+    onResize();
+  }
+  function setNarrow(on) {
+    state.narrow = Boolean(on);
+    layout.classList.toggle('narrow', state.narrow);
+    setAgentOpen(false);
+  }
+  agentBtn?.addEventListener('click', () => setAgentOpen(!agentOpen));
+  right?.addEventListener('keydown', (e) => { if (e.key === 'Escape' && state.narrow && agentOpen) { setAgentOpen(false); agentBtn.focus(); } });
+  // With the right pane folded away, a new chat line marks the Agent button.
+  if (log && typeof MutationObserver === 'function') {
+    new MutationObserver(() => { if (state.narrow && !agentOpen) badge('agent', true); }).observe(log, { childList: true });
+  }
+  const mq = typeof matchMedia === 'function' ? matchMedia(`(max-width: ${NARROW_MAX}px)`) : null;
+  if (mq) { setNarrow(mq.matches); mq.addEventListener('change', (e) => setNarrow(e.matches)); }
+
   openPane(state.rail);
   selectTab(state.tab);
-  return { state, openPane, selectTab, badge, setWidth };
+  /** Show the right pane on a narrow window (a no-op when it is docked). */
+  function showAgent() { if (state.narrow) setAgentOpen(true); }
+  // Asking for a tab from elsewhere (a decision's link, the bell) shows the right pane on a narrow window.
+  return { state, openPane, selectTab: (name, o) => { showAgent(); selectTab(name, o); }, badge, setWidth, showAgent, setAgentOpen };
 }
