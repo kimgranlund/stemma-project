@@ -101,7 +101,7 @@ export function projectTools(shared) {
   return {
     /**
      * The project's files, through the files service the page or a test attached:
-     * { action: save | list | open | export | checkpoint | checkpoints | restore, ... }.
+     * { action: save | copy | list | open | export | checkpoint | checkpoints | restore, ... }.
      * An export from here is always a proposal; only the person accepts it.
      * @param {{ action?: string, project?: string, discard?: boolean, format?: string, name?: string, why?: string, only?: string, keepOverlaps?: boolean, omitSkipped?: boolean }} [req]
      */
@@ -112,13 +112,14 @@ export function projectTools(shared) {
       if (discard) throw new Error(`project: the agent cannot drop unsaved changes. Save first (action save), or ask the person to run "open ${project ?? 'NAME'} --discard".`);
       switch (action) {
         case 'save': return f.save();
+        case 'copy': return f.saveAs({ familyName: name });
         case 'list': return f.list();
         case 'open': return f.open({ project });
         case 'export': return f.export({ format, propose: true, only, keepOverlaps, omitSkipped });
         case 'checkpoint': return f.checkpoint({ name, why });
         case 'checkpoints': return f.checkpoints();
         case 'restore': return f.restore({ checkpoint: name });
-        default: throw new Error(`project: action is save, list, open, export, checkpoint, checkpoints or restore, not ${action}`);
+        default: throw new Error(`project: action is save, copy, list, open, export, checkpoint, checkpoints or restore, not ${action}`);
       }
     },
     /**

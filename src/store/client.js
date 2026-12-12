@@ -62,6 +62,7 @@ export function createStoreClient({ scope = null, factory = () => new Worker(sto
     save: (args) => call('save', args),
     load: (args) => call('load', args),
     remove: (args) => call('remove', args),
+    copy: (args) => call('copy', args),
     exportZip: (args) => call('exportZip', args),
     exportFile: (args) => call('exportFile', args),
     compareSample: (args) => call('compareSample', args),

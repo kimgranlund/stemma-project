@@ -28,7 +28,7 @@
 //   cuts T --master Bold      cuts T --at 210,600     (treatment targets; the same list the canvas picks from)
 //   tune t1 --depth 40 --clear aperture [--preview]     (change some params of placed treatments, every master checked)
 //   anatomy n --tag    (propose the inferred stroke endings as n's tags; only the designer's accept confirms them)
-//   save              projects          open Atlas [--discard]          (the browser's project store)
+//   save [--as "Family"]  projects          open Atlas [--discard]          (the browser's project store)
 //   new "Brisa" [--master Regular] [--upm 1000] [--chars A-Z] [--discard]   (a new family: one master, the set empty and encoded)
 //   checkpoint "before serifs" -- why      checkpoints      restore "before serifs"
 //   export zip|ufo|glyphs|glyphspackage|otf|ttf|variable [--propose]   (a proposal while alwaysPropose lists export; accept $p3 writes the file)
@@ -322,15 +322,25 @@ export async function runCommand(session, line) {
       return t.draw(target, opts);
     }
     case 'project': {
-      // The model tool's spelling: project save | list | open NAME | export FORMAT | checkpoint NAME | checkpoints | restore NAME.
+      // The model tool's spelling: project save | copy NAME | list | open NAME | export FORMAT | checkpoint NAME | checkpoints | restore NAME.
       const sp2 = rest.indexOf(' ');
       const action = (sp2 < 0 ? rest : rest.slice(0, sp2)).toLowerCase();
-      const ACTIONS = { save: 'save', list: 'projects', open: 'open', export: 'export', checkpoint: 'checkpoint', checkpoints: 'checkpoints', restore: 'restore' };
+      const ACTIONS = { save: 'save', copy: 'save --as', list: 'projects', open: 'open', export: 'export', checkpoint: 'checkpoint', checkpoints: 'checkpoints', restore: 'restore' };
       if (!ACTIONS[action]) throw new Error(`project: give one of ${Object.keys(ACTIONS).join(', ')}, such as project save`);
       return runCommand(session, `${ACTIONS[action]}${sp2 < 0 ? '' : rest.slice(sp2)}`);
     }
-    case 'save':
+    case 'save': {
+      // save | save --as "New family": a copy as a new project, which stays open (#88)
+      const toks = tokenize(rest);
+      const usage = 'save takes no arguments, or --as "Family" to save a copy as a new project';
+      if (toks[0] === '--as') {
+        const name = toks.slice(1);
+        if (name.some((t) => t.startsWith('--'))) throw new Error(`${usage}; ${name.find((t) => t.startsWith('--'))} is not an option of save --as`);
+        return files(session).saveAs({ familyName: name.join(' ') });
+      }
+      if (toks.length) throw new Error(usage);
       return files(session).save();
+    }
     case 'projects':
       return files(session).list();
     case 'new': {

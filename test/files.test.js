@@ -650,3 +650,91 @@ test('a .glyphs export with a treatment whose target is gone is refused on accep
   assert.equal(downloads.length, 1);
   assert.ok(JSON.stringify(a).includes('Omitted live treatment (its target is gone): n t9 at n999 in Bold'), JSON.stringify(a));
 });
+
+// #88: save --as makes a separate project copy; the original is never relinked or rewritten.
+test('save --as copies the project under a new family and keeps the original byte for byte; a failed copy changes nothing', async () => {
+  const { session, run, rootFS, store } = setup();
+  const original = session.font.familyName;
+  await run('edit moveNodes ids=n2 dx=10 dy=0 -- Widen the stem');
+  const saved = await run('save');
+  const filesOf = (id) => new Map([...rootFS.files].filter(([p]) => p.includes(`/${id}/`)).map(([p, d]) => [p.slice(p.indexOf(`/${id}/`) + id.length + 2), Buffer.from(d).toString('base64')]));
+  const originalFiles = filesOf(saved.projectId);
+  assert.ok(originalFiles.size > 0);
+  await run('edit moveNodes ids=n2 dx=5 dy=0 -- Unsaved before the copy');
+  const unsaved = session.font.glyphs.n.layers['m-light'].paths[0].points.find((q) => q.id === 'n2').x;
+  const undoBefore = session.tools.history().undo;
+  // Settings that would turn a family rename into a proposal do not reach the copy's own rename.
+  session.font.settings.agent.alwaysPropose.push('setFamilyName');
+
+  // A failed copy, at either step: the session is untouched and no half-made copy is listed.
+  for (const [method, fail] of [['save', async () => { throw new Error('disk full'); }], ['copy', async () => { throw new Error('quota'); }]]) {
+    const real = store[method];
+    store[method] = fail;
+    await assert.rejects(run('save --as "Stemma Height"'), method === 'save' ? /disk full/ : /quota/);
+    store[method] = real;
+    assert.equal(session.font.familyName, original);
+    assert.equal(session.font.project.manifest.id, saved.projectId, 'still linked to the original');
+    assert.deepEqual(session.tools.history().undo, undoBefore, 'the undo history is as it was');
+    assert.equal((await run('projects')).length, 1, 'the half-made copy is gone');
+  }
+
+  const r = await run('save --as "Stemma Height"');
+  assert.notEqual(r.projectId, saved.projectId);
+  assert.equal(r.copiedFrom, saved.projectId);
+  assert.equal(r.saved, 'StemmaHeight.stemma', 'its own folder');
+  assert.equal(session.font.familyName, 'Stemma Height', 'renamed, not proposed');
+  assert.equal(session.font.project.manifest.id, r.projectId, 'the copy is what is open');
+  assert.equal(session.font.project.manifest.copiedFrom.id, saved.projectId);
+  assert.deepEqual(session.tools.history().undo, [], 'the copy opens with a fresh history');
+  assert.equal(session.font.glyphs.n.layers['m-light'].paths[0].points.find((q) => q.id === 'n2').x, unsaved, 'the unsaved move went to the copy');
+  const list = await run('projects');
+  assert.deepEqual(list.map((p) => [p.name, p.current]).sort(), [[original, false], ['Stemma Height', true]].sort());
+  assert.deepEqual(filesOf(saved.projectId), originalFiles, 'the original is untouched, byte for byte');
+  // One set of sources in the copy, under the original's file names, with the new family inside.
+  const copyFiles = [...filesOf(r.projectId).keys()];
+  const designspaces = copyFiles.filter((p) => p.endsWith('.designspace'));
+  assert.equal(designspaces.length, 1, designspaces.join(', '));
+  const ufos = new Set(copyFiles.map((p) => p.match(/[^/]+\.ufo(?=\/)/)?.[0]).filter(Boolean));
+  assert.equal(ufos.size, session.font.masters.length, [...ufos].join(', '));
+  assert.ok(!copyFiles.some((p) => /^StemmaHeight\.stemma\/(history\/checkpoints|objects|proposals)\//.test(p) || p.endsWith('proof/builds.json')));
+  const ds = Buffer.from(filesOf(r.projectId).get(designspaces[0]), 'base64').toString();
+  assert.ok(!ds.includes(`familyname="${original}"`), 'no instance keeps the old family');
+  // Later saves go to the copy.
+  await run('edit moveNodes ids=n2 dx=1 dy=0 -- After the copy');
+  await run('save');
+  assert.deepEqual(filesOf(saved.projectId), originalFiles);
+  await assert.rejects(run(`save --as "${original}"`), /already saved here/);
+  await assert.rejects(run(`save --as "${'Stemma Height'}" --discard`), /not an option/);
+  await assert.rejects(run('save extra'), /takes no arguments/);
+  // The model tool's copy action is the same command.
+  const tools = createModelTools(registry);
+  assert.equal(tools.cliLine('project', { action: 'copy', name: 'Stemma Tall' }), 'save --as "Stemma Tall"');
+  const viaTool = JSON.parse((await tools.dispatch(session, 'project', { action: 'copy', name: 'Stemma Tall' })).content);
+  assert.equal(viaTool.familyName, 'Stemma Tall');
+  assert.equal((await run('projects')).length, 3);
+});
+
+test('save --as: sources kept beside the .stemma folder land beside the copy, unmodelled files included', async () => {
+  const { run, rootFS, store } = setup();
+  const { projectId: id } = await run('save');
+  const pre = `projects/${id}/`;
+  // Move the saved project to Pick/A.stemma with its sources in Pick/src, as a picked folder can be.
+  const entries = [...rootFS.files].filter(([p]) => p.startsWith(pre));
+  for (const [p] of entries) rootFS.files.delete(p);
+  for (const [p, d] of entries) {
+    const rel = p.slice(pre.length);
+    if (rel.endsWith('.stemma/stemma.json')) {
+      const m = JSON.parse(Buffer.from(d).toString());
+      m.sources.designspace = `../src/${m.sources.designspace.split('/').pop()}`;
+      rootFS.files.set(`${pre}Pick/A.stemma/stemma.json`, new TextEncoder().encode(JSON.stringify(m)));
+    } else rootFS.files.set(pre + rel.replace(/^[^/]+\.stemma\/sources\//, 'Pick/src/').replace(/^[^/]+\.stemma\//, 'Pick/A.stemma/'), d);
+  }
+  rootFS.files.set(`${pre}Pick/src/StemmaTest-Light.ufo/features.fea`, new TextEncoder().encode('# fea\n'));
+  const c = await store.copy({ projectId: id, familyName: 'Out Height' });
+  const paths = [...rootFS.files.keys()].filter((p) => p.startsWith(`projects/${c.projectId}/`)).map((p) => p.slice(`projects/${c.projectId}/`.length));
+  assert.ok(paths.includes('src/StemmaTest-Light.ufo/features.fea'), 'the unmodelled file sits where the manifest points');
+  assert.ok(paths.includes('OutHeight.stemma/stemma.json'));
+  assert.ok(!paths.some((p) => /^OutHeight\.stemma\/(StemmaTest|src)/.test(p)), 'nothing is mangled into the project folder');
+  const loaded = await store.load({ projectId: c.projectId });
+  assert.deepEqual([Object.keys(loaded.font.glyphs).length, loaded.report.problems], [3, []]);
+});
