@@ -335,3 +335,24 @@ test('tension: one handle resolves to its curve; setTension 0.65 sets both; para
   assert.match(tensionTarget(flat, new Set([flat.paths[0].points[1].id])).error, /no Tunni point/);
   assert.equal(tensionTarget(L, new Set(['n2', 'n8'])), null);
 });
+
+// ---------------------------------------------------------------- anchors on the canvas
+
+test('anchors: hit an anchor; dragging is one moveAnchor step in this master, and the anchor stays selected', async () => {
+  const { hitAnchor } = await import('../src/canvas/hittest.js');
+  const s = createSession({ font: createSampleFont(), glyph: 'n' });
+  s.tools.edit([{ op: 'addAnchor', args: { name: 'top', x: 250, y: 700 } }], { why: 'anchor' });
+  const a = s.layer.anchors.find((x) => x.name === 'top');
+  assert.equal(hitAnchor(s.layer, { x: 253, y: 702 }, 6).id, a.id);
+  assert.equal(hitAnchor(s.layer, { x: 300, y: 702 }, 6), null);
+  const other = s.font.masters.find((m) => m.id !== s.state.master);
+  const otherBefore = JSON.stringify(s.font.glyphs.n.layers[other.id].anchors);
+  s.canvas.setSelection([a.id]);
+  s.canvas.commitSteps([{ op: 'moveAnchor', args: { id: a.id, dx: 10, dy: -5 } }], 'Move anchor');
+  const moved = s.layer.anchors.find((x) => x.id === a.id);
+  assert.deepEqual([moved.x, moved.y], [260, 695]);
+  assert.equal(JSON.stringify(s.font.glyphs.n.layers[other.id].anchors), otherBefore);
+  assert.ok(s.state.selection.has(a.id));
+  s.tools.history('undo');
+  assert.deepEqual(((l) => [l.x, l.y])(s.layer.anchors.find((x) => x.id === a.id)), [250, 700]);
+});

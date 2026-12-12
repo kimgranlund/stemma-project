@@ -8,7 +8,7 @@
 import { runOnGlyph } from '../core/compose.js';
 import { findPoint, segmentsOf, segmentById, segmentCubic, nodeIndices } from '../core/model.js';
 import { handleOwner } from '../ops/util.js';
-import { hitTest, pointsInRect, hitTreatment } from './hittest.js';
+import { hitTest, pointsInRect, hitTreatment, hitAnchor } from './hittest.js';
 import { runsAsSteps } from '../core/runs.js';
 import { selectedClosedPaths } from './selectionActions.js';
 
@@ -45,6 +45,10 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
     const r2 = (n) => Math.round(n * 100) / 100;
     const d = constrain(r2(p.x - drag.start.x), r2(p.y - drag.start.y), e);
     const alt = e.altKey, ctrlAlt = e.ctrlKey && e.altKey;
+    if (drag.kind === 'anchor') {
+      // Anchors move with the same op the agent and the CLI use, in this master (or all, with All masters on).
+      return { op: 'moveAnchor', args: { id: drag.hit.id, dx: d.dx, dy: d.dy } };
+    }
     if (drag.kind === 'handle') {
       const h = drag.origin;
       return { op: 'moveHandle', args: { id: drag.hit.id, x: r2(h.x + d.dx), y: r2(h.y + d.dy), keepAngle: alt && !ctrlAlt, mirror: ctrlAlt, snap: e.shiftKey } };
@@ -52,11 +56,12 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
     if (drag.kind === 'segment' && alt && drag.hit.segType === 'cubic') {
       return { op: 'reshapeSegment', args: { segment: drag.hit.id, dx: d.dx, dy: d.dy, keepAngles: true } };
     }
-    return { op: 'moveNodes', args: { ids: [...sel()], dx: d.dx, dy: d.dy, keepHandles: !alt || ctrlAlt, preserveCurvature: ctrlAlt } };
+    const anchorIds = new Set((layer().anchors ?? []).map((a) => a.id));
+    return { op: 'moveNodes', args: { ids: [...sel()].filter((id) => !anchorIds.has(id)), dx: d.dx, dy: d.dy, keepHandles: !alt || ctrlAlt, preserveCurvature: ctrlAlt } };
   }
 
   function labelFor(step) {
-    return { moveHandle: 'Move handle', moveNodes: 'Move', reshapeSegment: 'Reshape curve' }[step.op] ?? step.op;
+    return { moveHandle: 'Move handle', moveNodes: 'Move', reshapeSegment: 'Reshape curve', moveAnchor: 'Move anchor' }[step.op] ?? step.op;
   }
 
   function onPointerDown(e) {
@@ -66,7 +71,18 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
     if (!isActive()) return;
     // Treatment editing mode: a click picks a junction or a placed treatment; the outline stays put.
     if (session.state.cutMode) { pickCut(p); return; }
-    const hit = hitTest(layer(), p, { r: view.units(6), rs: view.units(4), selection: sel() });
+    let hit = hitTest(layer(), p, { r: view.units(6), rs: view.units(4), selection: sel() });
+    // Anchors come after nodes and handles, before segments: an anchor on a node leaves the node grabbable.
+    if (!hit || hit.kind === 'segment') {
+      const a = hitAnchor(layer(), p, view.units(6));
+      if (a) {
+        if (e.shiftKey) session.canvas.setSelection(toggle(sel(), [a.id]));
+        else if (!sel().has(a.id)) session.canvas.setSelection([a.id]);
+        drag = { kind: 'anchor', start: p, hit: a, origin: { x: a.x, y: a.y }, startGlyph: session.glyph, moved: false };
+        lastClick = { time: performance.now(), id: a.id };
+        return;
+      }
+    }
     const now = performance.now();
     const isDouble = hit && lastClick.id === hit.id && now - lastClick.time < 350;
     lastClick = { time: now, id: hit?.id ?? null };
@@ -182,6 +198,16 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
 
   function nudge(dx, dy, e) {
     if (!sel().size) return;
+    // Selected anchors nudge with moveAnchor, points with nudgeNodes, as one undo step.
+    const anchorIds = new Set((layer().anchors ?? []).map((a) => a.id));
+    const anchors = [...sel()].filter((id) => anchorIds.has(id));
+    if (anchors.length) {
+      const steps = anchors.map((id) => ({ op: 'moveAnchor', args: { id, dx, dy } }));
+      const points = [...sel()].filter((id) => !anchorIds.has(id));
+      if (points.length) steps.push({ op: 'nudgeNodes', args: { ids: points, dx, dy } });
+      session.canvas.commitSteps(steps, 'Nudge');
+      return;
+    }
     const step = e.ctrlKey && e.altKey
       ? { op: 'nudgeNodes', args: { ids: [...sel()], dx, dy, preserveCurvature: true } }
       : { op: 'nudgeNodes', args: { ids: [...sel()], dx, dy } };

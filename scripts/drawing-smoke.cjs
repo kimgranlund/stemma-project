@@ -8,7 +8,8 @@
 // the Pen continues an open path from its end; the Measure tool reads the slice
 // at the pointer; Cmd-C and Cmd-V paste a whole path into another glyph in every
 // master; Cmd-Shift-O proposes a union of the selected paths only; the tension
-// slider previews, commits once and Escape restores. No page errors.
+// slider previews, commits once and Escape restores; an anchor drags and
+// nudges with moveAnchor. No page errors.
 
 const { chromium } = require('playwright');
 const path = require('node:path');
@@ -139,6 +140,17 @@ const check = (cond, msg) => (cond ? ok(msg) : fail(msg));
   check(await page.evaluate(() => document.querySelector('#tool-palette [data-tool="pen"]').getAttribute('aria-pressed') === 'true'), 'canvas keys work after using the slider');
   await page.keyboard.press('v');
   void d2;
+
+  // ---- Drag an anchor with the pointer: one moveAnchor step in this master
+  await page.evaluate(() => { const s = window.stemma.session; s.canvas.setGlyph('n'); s.tools.edit([{ op: 'addAnchor', args: { name: 'top', x: 250, y: 760 } }], { why: 'anchor' }); s.canvas.setSelection([]); });
+  await page.waitForTimeout(100);
+  const d3 = await undoDepth();
+  const from = await screen(250, 760), to = await screen(270, 760);
+  await page.mouse.move(from.x, from.y); await page.mouse.down(); await page.mouse.move((from.x + to.x) / 2, from.y); await page.mouse.move(to.x, to.y); await page.mouse.up();
+  const anc = await page.evaluate(() => { const s = window.stemma.session; const a = s.layer.anchors.find((x) => x.name === 'top'); return { x: Math.round(a.x), sel: s.state.selection.has(a.id) }; });
+  check(anc.x === 270 && anc.sel && await undoDepth() === d3 + 1, `dragging an anchor moves it as one undo step and keeps it selected (x ${anc.x})`);
+  await page.keyboard.press('ArrowRight');
+  check(await page.evaluate(() => Math.round(window.stemma.session.layer.anchors.find((x) => x.name === 'top').x)) === 271, 'an arrow nudges the selected anchor');
 
   check(!errors.length, `no page errors${errors.length ? `: ${errors.join(' | ')}` : ''}`);
   await browser.close();
