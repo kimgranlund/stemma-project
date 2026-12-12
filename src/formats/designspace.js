@@ -123,7 +123,7 @@ export function resolveLocation(font, at, { axes = designAxes(font), instances =
  * with only <instances> XML in designspace.extra gets them parsed from it (not stored);
  * axes ({ tag, name }) name the dimensions.
  */
-export function instancesOf(font, axes) {
+function instancesOf(font, axes) {
   if (font.designspace?.instances) return font.designspace.instances;
   const out = [];
   for (const xml of font.designspace?.extra ?? []) {
