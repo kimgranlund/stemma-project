@@ -562,13 +562,15 @@ export function editTools(shared) {
      * evaluated first: if a placement would not be drawn in any master, nothing changes and the
      * answer names the master and the reason. preview: true returns the same report with an
      * open proposal (the canvas shows its ghost) to accept or reject. Otherwise one undo step.
+     * With no set and no clear it changes nothing and reports the current values (inspect: true).
      * @param {string | string[]} refs
      * @param {{ set?: Record<string, any>, clear?: string[], glyph?: string, preview?: boolean, why?: string }} [o]
      */
     tune(refs, { set = {}, clear = [], glyph, preview = false, why } = {}) {
       const list = (Array.isArray(refs) ? refs : String(refs ?? '').split(/[\s,]+/)).filter(Boolean);
       if (!list.length) throw new Error('tune: name the treatments to change, such as tune t1 --depth 40 (cuts lists them)');
-      if (!Object.keys(set).length && !clear.length) throw new Error('tune: set or clear at least one param, such as --depth 40 or --clear aperture');
+      // With nothing to set or clear, tune only reports: the current values, per master.
+      const inspect = !Object.keys(set).length && !clear.length;
       const both = clear.filter((k) => k in set);
       if (both.length) throw new Error(`tune: ${both.join(', ')} is both set and cleared`);
       const byGlyph = new Map();
@@ -608,12 +610,13 @@ export function editTools(shared) {
             const layer = g.layers[m.id];
             if (!layer?.treatments?.some((t) => t.id === id)) continue;
             const env = treatmentEnv(s.font, m.id);
-            const before = liveLayer(layer, env);
-            const hyp = { ...layer, treatments: layer.treatments.map((t) => (t.id === id ? { ...t, params } : t)) };
+            // Inspecting changes nothing, so the layer as it stands is both before and after.
+            const hyp = inspect ? layer : { ...layer, treatments: layer.treatments.map((t) => (t.id === id ? { ...t, params } : t)) };
             const after = liveLayer(hyp, env);
+            const before = inspect ? after : liveLayer(layer, env);
             const done = after.applied.find((a) => a.id === id);
             const wasDrawn = before.applied.some((a) => a.id === id);
-            if (JSON.stringify(after.layer.paths) !== JSON.stringify(before.layer.paths)) affected.add(`${gname}/${m.name}`);
+            if (!inspect && JSON.stringify(after.layer.paths) !== JSON.stringify(before.layer.paths)) affected.add(`${gname}/${m.name}`);
             if (done) {
               const resolved = Object.fromEntries(['depth', 'aperture', 'extend', 'thickness', 'bracket', 'stem'].filter((k) => typeof done[k] === 'number').map((k) => [k, round(done[k])]));
               perMaster[m.name] = { drawn: true, ...resolved };
@@ -642,6 +645,7 @@ export function editTools(shared) {
       }));
       const skippedMasters = placements.flatMap((p) => Object.entries(p.perMaster).filter(([, v]) => !v.drawn).map(([mname, v]) => ({ glyph: p.glyph, id: p.id, master: mname, reason: v.reason, ...(v.invalidated ? { invalidated: true } : {}) })));
       const report = { placements, values, skippedMasters, affected: [...affected] };
+      if (inspect) return { inspect: true, placements, values, skippedMasters };
       if (rejected) {
         s.log.push({ tool: 'tune', refs: list, set, clear, result: 'rejected' });
         return { applied: false, rejected: true, ...report, note: 'Nothing changed: every placement must still be drawn in every master. Change the value for the masters named (a length can be per master, such as { Light: 20, Bold: 40 }) or pick other targets.' };
