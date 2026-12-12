@@ -14,6 +14,7 @@ The model and the machinery every other folder builds on: plain-data font model,
 | `kerning.js` | Kerning in the font model: each master's groups and pairs, as UFO 3 holds them. |
 | `model.js` | The font model is plain data: JSON-shaped objects with no classes, methods or DOM references, so any part of it can be structured-cloned to a worker. |
 | `registry.js` | The operation registry. |
+| `scenes.js` | Scenes: what the canvas shows (docs/design/screen-layout.md). |
 | `schema.js` | A small JSON Schema subset validator, enough for operation arguments. |
 | `smart.js` | Live smart components: a part glyph with axes, smart layers at locations on them, and placements (components) with values. |
 | `spacing.js` | Spacing links: a sidebearing that follows another glyph's (Glyphs calls these metrics keys). |

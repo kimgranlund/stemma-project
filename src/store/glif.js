@@ -16,8 +16,8 @@
 // image, note, unknown lib keys) is kept as source text or plain data on the
 // layer and written back unchanged.
 
-import { parseXML, elements, firstElement, sourceOf, attrString, formatNumber } from './xml.js';
-import { fromElement, toPlistLines } from './plist.js';
+import { parseXML, elements, firstElement, sourceOf, attrString, formatNumber } from '../formats/xml.js';
+import { fromElement, toPlistLines } from '../formats/plist.js';
 
 /** Glyph lib keys Stemma owns. Glyph-level keys are written to the default master's .glif only. */
 export const LIB = {

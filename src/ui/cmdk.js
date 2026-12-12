@@ -6,7 +6,7 @@
 //
 // cmdkItems is pure and runs in Node tests.
 
-import { COMMANDS } from '../agent/commands.js';
+import { COMMANDS } from '../tools/commands.js';
 import { escapeHtml as esc } from '../core/html.js';
 
 const MAX_GLYPHS = 8;
@@ -16,7 +16,7 @@ const MAX_GLYPHS = 8;
  * kind is glyph, scene, run or ask. A query that starts with a command name
  * runs first; an exact glyph name or character goes first otherwise; asking
  * the agent is always there for anything that is not a bare name.
- * scenes is the list from src/canvas/scenes.js, passed in (ui/ does not import canvas/).
+ * scenes is the list from src/core/scenes.js, passed in.
  * @param {string} query
  * @param {{ font?: any, scenes?: Array<{ id: string, label: string }>, commands?: string[] }} [o]
  */

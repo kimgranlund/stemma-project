@@ -12,8 +12,8 @@
 // The markup hangs off data-act hooks, so the header can be restyled or moved
 // without changing the behaviour here.
 
-import { createStoreClient, readDirectoryHandle, readFileList } from './client.js';
-import { createFileService } from './files.js';
+import { createStoreClient, readDirectoryHandle, readFileList } from '../store/client.js';
+import { createFileService } from '../store/files.js';
 import { escapeHtml } from '../core/html.js';
 
 /** extraItems: [{ label, act, run }] added at the foot of the menu (the Problems commands); run is called on click. */
