@@ -354,7 +354,7 @@ function specs(registry) {
     {
       name: 'tune',
       effect: 'edits',
-      description: 'Change some params of placed treatments (ids from cuts, such as t1, or their target ids) and keep everything else: set merges into the params they override, clear removes overrides so the font default applies again. Every master is checked first; if a placement would not be drawn in a master, nothing changes and the answer names the master and why (give a per-master value such as { Light: 20, Bold: 40 }). The answer shows explicit and inherited params, resolved values per master and which masters change; several placements that disagree show mixed. preview returns an open proposal to accept or reject instead.',
+      description: 'Change some params of placed treatments (ids from cuts, such as t1, or their target ids) and keep everything else: set merges into the params they override, clear removes overrides so the font default applies again. Every master is checked first; if a placement would not be drawn in a master, nothing changes and the answer names the master and why (give a per-master value such as { Light: 20, Bold: 40 }). The answer shows explicit and inherited params, resolved values per master and which masters change; several placements that disagree show mixed. preview returns an open proposal to accept or reject instead. With no set and no clear it only reports the current values.',
       input_schema: {
         type: 'object',
         properties: {

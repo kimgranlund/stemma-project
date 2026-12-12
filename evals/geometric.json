@@ -1733,6 +1733,45 @@
    ]
   },
   {
+   "id": "treat-tune-inspect",
+   "category": "treatment",
+   "request": "What depth is the ink trap on the n's shoulder at in each master? Don't change it.",
+   "glyph": "n",
+   "calls": [
+    "apply inkTrap @current / all >> corner[concave][sharp] --shape round",
+    {
+     "tool": "tune",
+     "input": {
+      "targets": [
+       "n19"
+      ]
+     }
+    }
+   ],
+   "expect": [
+    {
+     "result": "inspect",
+     "equals": true
+    },
+    {
+     "result": "placements.0.perMaster.Bold.depth",
+     "equals": 60.49
+    },
+    {
+     "treatment": "n/Bold",
+     "type": "inkTrap",
+     "count": 1,
+     "target": "n19",
+     "params": {
+      "shape": "round"
+     }
+    },
+    {
+     "undoDepth": 1
+    }
+   ]
+  },
+  {
    "id": "treat-tune-rejected-in-one-master",
    "category": "treatment",
    "request": "Open the n's ink trap to 200 units in Bold only.",

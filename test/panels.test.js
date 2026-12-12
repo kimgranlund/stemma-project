@@ -142,3 +142,50 @@ test('the Recipes panel classifies each line and draws a ready one on its anchor
   assert.match(twice, /Build 0 ready/);
 });
 
+test('the Cuts panel model: rows for placed and free corners, explicit and inherited params, mixed values, per master', async () => {
+  const { createSession } = await import('../src/agent/session.js');
+  const { treatmentsModel, parseParam } = await import('../src/ui/panels/treatments.js');
+  const { teeFont } = await import('./helpers.js');
+  const s = createSession({ font: teeFont(), glyph: 'T' });
+  await s.tools.apply('inkTrap', ['nx4x8'], { shape: 'round', depth: 15 });
+  const schemas = { inkTrap: s.tools.describe('inkTrap').params.properties };
+  // Nothing picked: one placed row and one free corner, no params.
+  const none = treatmentsModel(s.tools.cuts('T'), null, schemas);
+  assert.deepEqual(none.rows.map((r) => [r.id, r.where]), [['t1', 'nx4x8'], [null, 'nx2x8']]);
+  assert.deepEqual(none.params, []);
+  // t1 picked: depth and shape are set here, aperture comes from the font default.
+  const one = treatmentsModel(s.tools.cuts('T'), s.tools.tune(['t1']), schemas);
+  const p = Object.fromEntries(one.params.map((x) => [x.name, x]));
+  assert.equal(p.depth.value, '15');
+  assert.equal(p.depth.explicit, 'all');
+  assert.equal(p.aperture.explicit, 'none');
+  assert.equal(p.aperture.inherited, '0.35stem');
+  assert.deepEqual(p.shape.choices, ['notch', 'round', 'slot']);
+  assert.deepEqual(one.masters.map((m) => [m.name, m.drawn]), [['Light', true], ['Bold', true]]);
+  assert.match(one.masters[1].facts, /depth 15, aperture 38\.5, stem 110/);
+  // Two placements that disagree on depth: mixed, and "set on some" where only one overrides.
+  await s.tools.apply('inkTrap', ['nx2x8'], { depth: 25 });
+  const two = treatmentsModel(s.tools.cuts('T'), s.tools.tune(['t1', 't2']), schemas);
+  const q = Object.fromEntries(two.params.map((x) => [x.name, x]));
+  assert.equal(q.depth.mixed, true);
+  assert.equal(q.shape.explicit, 'some');
+  assert.deepEqual(two.picked, ['t1', 't2']);
+  // Field text back to values.
+  assert.equal(parseParam('40'), 40);
+  assert.equal(parseParam('0.5stem'), '0.5stem');
+  assert.deepEqual(parseParam('{"Light": 20, "Bold": 40}'), { Light: 20, Bold: 40 });
+  assert.throws(() => parseParam('{Light: 20}'), /not valid JSON/);
+});
+
+test('tune with nothing to set only reports, and changes nothing', async () => {
+  const { createSession } = await import('../src/agent/session.js');
+  const { teeFont } = await import('./helpers.js');
+  const s = createSession({ font: teeFont(), glyph: 'T' });
+  await s.tools.apply('inkTrap', ['nx4x8'], { depth: 15 });
+  const before = s.font.glyphs.T, undo = s.state.undoStack.length;
+  const r = s.tools.tune(['t1']);
+  assert.equal(r.inspect, true);
+  assert.equal(r.placements[0].explicit.depth, 15);
+  assert.equal(s.font.glyphs.T, before);
+  assert.equal(s.state.undoStack.length, undo);
+});

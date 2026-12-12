@@ -28,5 +28,6 @@ Page chrome outside the canvas: layout, the File menu, decision cards, problems,
 | `layers.js` | The Layers pane: the masters, the paths and components of the glyph in view, its live treatments and its confirmed stroke endings. |
 | `recipes.js` | The Recipes pane: type recipes such as U+dieresiscomb+acutecomb=Udieresisacute, see each one classified (ready, or what blocks it) and a ready one drawn in the master in view, its … |
 | `samples.js` | The Samples pane (issue #86): saved proof samples, recalled into the Proof scene, and compared against the exact bytes of a build, the last one made in this session or a file the … |
+| `treatments.js` | The Cuts pane: the live cuts of the glyph in view (ink traps, serifs, corner components) and the free inside corners where one can go. |
 
 <!-- end of generated part -->

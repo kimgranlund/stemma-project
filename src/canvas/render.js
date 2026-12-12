@@ -281,11 +281,12 @@ export function renderFrame(stage, st) {
   }
   // Treatment editing mode: eligible targets as rings, placed treatments as dots, the pick ringed twice.
   if (st.cuts) {
-    const picked = new Set((st.cuts.pick?.hit ? [st.cuts.pick.hit] : st.cuts.pick?.ambiguous ?? []).map((c) => `${c.x},${c.y}`));
+    // By target, not position: a pick made in the Cuts pane carries rounded coordinates.
+    const picked = new Set((st.cuts.pick?.hit ? [st.cuts.pick.hit] : st.cuts.pick?.ambiguous ?? []).map((c) => JSON.stringify(c.target)));
     for (const t of st.cuts.targets) {
       if (t.x == null) continue;
       const s = local(t.x, t.y);
-      const cls = `cut${t.placed.length ? ' placed' : ''}${picked.has(`${t.x},${t.y}`) ? (st.cuts.pick?.ambiguous ? ' ambiguous' : ' picked') : ''}`;
+      const cls = `cut${t.placed.length ? ' placed' : ''}${picked.has(JSON.stringify(t.target)) ? (st.cuts.pick?.ambiguous ? ' ambiguous' : ' picked') : ''}`;
       sl.push(`<circle class="${cls}" cx="${f1(s.x)}" cy="${f1(s.y)}" r="7"/>`);
     }
   }
