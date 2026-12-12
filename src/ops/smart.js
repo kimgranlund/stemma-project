@@ -73,6 +73,7 @@ const withLocation = (layer, loc) => {
 export function register(registry) {
   registry.define({
     name: 'addGlyphAxis',
+    inverse: 'deleteGlyphAxis',
     namespace: 'smart',
     scope: 'font',
     summary: 'Give a part glyph a new axis (a smart component property) with its range. The master layers sit at max on it until a smart layer is added.',
@@ -132,7 +133,8 @@ export function register(registry) {
   });
 
   registry.define({
-    name: 'removeGlyphAxis',
+    name: 'deleteGlyphAxis',
+    aliases: ['removeGlyphAxis'],
     namespace: 'smart',
     scope: 'font',
     summary: 'Remove an axis from a part glyph, and its values from every placement. Refused while a smart layer sits anywhere on it but where the master layer sits.',
@@ -160,6 +162,7 @@ export function register(registry) {
 
   registry.define({
     name: 'addSmartLayer',
+    inverse: 'deleteSmartLayer',
     namespace: 'smart',
     scope: 'font',
     summary: 'Add a smart layer to a part glyph in every master: a copy of the master layer at a location on its axes, to be reshaped by editing it (address its points as glyph/Master~s2/p1/n4).',
@@ -215,7 +218,8 @@ export function register(registry) {
   });
 
   registry.define({
-    name: 'removeSmartLayer',
+    name: 'deleteSmartLayer',
+    aliases: ['removeSmartLayer'],
     namespace: 'smart',
     scope: 'font',
     summary: 'Remove a smart layer from a part glyph, in every master.',

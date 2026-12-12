@@ -26,7 +26,7 @@ export function valueFor(v, layer, env, name, ctx) {
 }
 
 /** Resolve [x, y, type] points whose x and y may be per master. */
-function pointsFor(points, layer, env, ctx) {
+export function pointsFor(points, layer, env, ctx) {
   return points.map((pt, i) => {
     if (!Array.isArray(pt) || pt.length < 2) ctx.fail(`points[${i}] must be [x, y] or [x, y, type]`);
     const [x, y, t] = pt;
@@ -56,6 +56,7 @@ function strokeOptions(layer, args, env, ctx) {
 export function register(registry) {
   registry.define({
     name: 'addRectangle',
+    inverse: 'deletePath',
     namespace: 'shape',
     summary: 'Add a rectangle: one closed path of 4 corner nodes, counterclockwise, from its bottom-left corner (x, y), width and height.',
     args: {
@@ -81,6 +82,7 @@ export function register(registry) {
 
   registry.define({
     name: 'addEllipse',
+    inverse: 'deletePath',
     namespace: 'shape',
     summary: 'Add an ellipse: one closed path of 4 smooth nodes at its extremes, counterclockwise from the bottom. squareness sets the handle length (0.552 is a circle; larger is squarer).',
     args: {
@@ -114,6 +116,7 @@ export function register(registry) {
 
   registry.define({
     name: 'addStroke',
+    inverse: 'deletePath',
     namespace: 'shape',
     summary: 'Add the outline of a stroke: a skeleton of [x, y, type] points (o for a handle, as in addPath) expanded to a width. width is one number or one per master; widths gives one per skeleton node, for contrast. cap: butt, square, round, horizontal or vertical (cut along y or x at the end), or [start, end]. join: miter (default), bevel or round. A closed skeleton gives an outer and an inner path.',
     args: {

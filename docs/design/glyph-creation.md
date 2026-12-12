@@ -60,7 +60,7 @@ A component is stored on the layer as `{ id, base, transform }`, with the transf
 | addComponent | base, x, y, scale or transform, useWidth | all |
 | moveComponent | id, dx, dy | local |
 | setComponentTransform | id, transform | local |
-| removeComponent | id | all |
+| deleteComponent | id | all |
 | decomposeComponents | ids (all when left out) | all (font) |
 
 - Operations get the font through their context, so `addComponent` refuses a base that does not exist or that would make a loop (a glyph that ends up containing itself).

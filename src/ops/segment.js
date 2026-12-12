@@ -81,7 +81,8 @@ export function register(registry) {
   });
 
   registry.define({
-    name: 'split',
+    name: 'splitPath',
+    aliases: ['split'],
     namespace: 'segment',
     summary: 'Insert a node on a segment and break the path there (Knife click on one segment).',
     args: { type: 'object', properties: { segment: S.segment, at: S.at }, required: ['segment'], additionalProperties: false },

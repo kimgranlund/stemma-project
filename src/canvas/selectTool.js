@@ -166,8 +166,8 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
   function nudge(dx, dy, e) {
     if (!sel().size) return;
     const step = e.ctrlKey && e.altKey
-      ? { op: 'nudge', args: { ids: [...sel()], dx, dy, preserveCurvature: true } }
-      : { op: 'nudge', args: { ids: [...sel()], dx, dy } };
+      ? { op: 'nudgeNodes', args: { ids: [...sel()], dx, dy, preserveCurvature: true } }
+      : { op: 'nudgeNodes', args: { ids: [...sel()], dx, dy } };
     session.canvas.commitSteps([step], 'Nudge');
   }
 
@@ -203,7 +203,7 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
     if (cmdKey(e) && e.key.toLowerCase() === 'a') { e.preventDefault(); session.canvas.setSelection(layer().paths.flatMap((p) => p.points.map((q) => q.id))); return; }
     if (cmdKey(e) && e.key.toLowerCase() === 'z') { e.preventDefault(); session.tools.history(e.shiftKey ? 'redo' : 'undo'); return; }
     if (cmdKey(e) && e.shiftKey && e.key.toLowerCase() === 'r') { e.preventDefault(); session.canvas.commitSteps([{ op: 'correctDirection', args: {} }], 'Correct path direction'); return; }
-    if (cmdKey(e) && e.shiftKey && e.key.toLowerCase() === 't') { e.preventDefault(); session.canvas.commitSteps([{ op: 'tidy', args: {} }], 'Tidy up paths'); return; }
+    if (cmdKey(e) && e.shiftKey && e.key.toLowerCase() === 't') { e.preventDefault(); session.canvas.commitSteps([{ op: 'tidyPaths', args: {} }], 'Tidy up paths'); return; }
     if (cmdKey(e) && e.altKey && e.key.toLowerCase() === 'p') {
       e.preventDefault();
       const segs = selectedCurveSegments();
@@ -219,8 +219,8 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
       e.preventDefault();
       const nodes = [...sel()].filter((id) => findPoint(layer(), id)?.point.kind === 'node');
       const handles = [...sel()].filter((id) => findPoint(layer(), id)?.point.kind === 'handle');
-      if (e.shiftKey && nodes.length === 1) session.canvas.commitSteps([{ op: 'breakAt', args: { id: nodes[0] } }], 'Break path');
-      else if (cmdKey(e) && handles.length) session.canvas.commitSteps([{ op: 'retract', args: { handleIds: handles } }], 'Retract handles');
+      if (e.shiftKey && nodes.length === 1) session.canvas.commitSteps([{ op: 'openPathAtNode', args: { id: nodes[0] } }], 'Break path');
+      else if (cmdKey(e) && handles.length) session.canvas.commitSteps([{ op: 'deleteHandles', args: { ids: handles } }], 'Retract handles');
       else if (nodes.length) session.canvas.commitSteps([{ op: 'deleteNodes', args: { ids: nodes } }], 'Delete nodes');
     }
   }

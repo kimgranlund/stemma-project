@@ -24,6 +24,7 @@ function mustComponent(layer, id, ctx) {
 export function register(registry) {
   registry.define({
     name: 'addComponent',
+    inverse: 'deleteComponent',
     namespace: 'component',
     summary: 'Place another glyph (base) in this one by reference, offset by x and y (one value or one per master), optionally scaled, or with a full transform. useWidth: true also takes the base\'s advance width.',
     args: {
@@ -95,7 +96,8 @@ export function register(registry) {
   });
 
   registry.define({
-    name: 'removeComponent',
+    name: 'deleteComponent',
+    aliases: ['removeComponent'],
     namespace: 'component',
     summary: 'Remove a component.',
     args: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'], additionalProperties: false },

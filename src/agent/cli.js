@@ -22,7 +22,7 @@
 //   export zip|ufo|glyphs|glyphspackage|otf|ttf|variable [--propose]   (a proposal while alwaysPropose lists export; accept $p3 writes the file)
 //     otf and ttf: [--only STYLE] one master or instance, [--masters] no instances, [--keep-overlaps]
 //   skills [words]    skill ink-traps     (list or match skills; print one)
-//   writeskill draft [name]    writeskill {"action":"create","text":"---...","why":"..."}   (a project skill: always a proposal; accept $p4 saves it)
+//   writeSkill draft [name]    writeSkill {"action":"create","text":"---...","why":"..."}   (a project skill: always a proposal; accept $p4 saves it)
 //   draw K            draw K --replace          draw Q --skeleton '{"case":"upper",...}' -- Draw Q
 
 import { registry } from '../ops/index.js';
@@ -52,7 +52,7 @@ export function parseArgs(op, tokens) {
     const key = tok.slice(0, eq), raw = tok.slice(eq + 1);
     const [head, ...rest] = key.split('.');
     let value = coerce(raw);
-    if (props[head]?.type === 'array' && typeof value === 'string') value = value.split(',').map(coerce);
+    if (props[registry.argName(op, head)]?.type === 'array' && typeof value === 'string') value = value.split(',').map(coerce);
     if (rest.length) {
       args[head] ??= {};
       args[head][rest.join('.')] = value;
@@ -155,7 +155,8 @@ export async function runCommand(session, line) {
       if (body.startsWith('[') || body.startsWith('{')) return t.edit(JSON.parse(body), opts);
       const [op, ...tokens] = tokenize(body);
       const args = parseArgs(op, tokens);
-      if (args.ids === undefined && registry.get(op).args.properties?.ids && registry.get(op).args.required?.includes('ids')) args.ids = [...session.state.selection];
+      const given = Object.keys(args).map((k) => registry.argName(op, k)); // an old op name may spell ids another way
+      if (!given.includes('ids') && registry.get(op).args.properties?.ids && registry.get(op).args.required?.includes('ids')) args.ids = [...session.state.selection];
       return t.edit([{ op, args }], opts);
     }
     case 'masters': {
@@ -211,6 +212,14 @@ export async function runCommand(session, line) {
       }
       return t.draw(target, opts);
     }
+    case 'project': {
+      // The model tool's spelling: project save | list | open NAME | export FORMAT | checkpoint NAME | checkpoints | restore NAME.
+      const sp2 = rest.indexOf(' ');
+      const action = (sp2 < 0 ? rest : rest.slice(0, sp2)).toLowerCase();
+      const ACTIONS = { save: 'save', list: 'projects', open: 'open', export: 'export', checkpoint: 'checkpoint', checkpoints: 'checkpoints', restore: 'restore' };
+      if (!ACTIONS[action]) throw new Error(`project: give one of ${Object.keys(ACTIONS).join(', ')}, such as project save`);
+      return runCommand(session, `${ACTIONS[action]}${sp2 < 0 ? '' : rest.slice(sp2)}`);
+    }
     case 'save':
       return files(session).save();
     case 'projects':
@@ -249,12 +258,12 @@ export async function runCommand(session, line) {
     case 'skills':
       return t.skill(undefined, rest ? { query: rest } : {});
     case 'writeskill': {
-      // writeskill draft [name] | writeskill {"action":"create","text":"...","why":"..."}: always a proposal.
+      // writeSkill draft [name] | writeSkill {"action":"create","text":"...","why":"..."}: always a proposal.
       const r = rest.trim();
       if (!r || r.startsWith('draft')) return t.writeSkill('draft', { name: r.slice(5).trim() || undefined });
       let i;
-      try { i = JSON.parse(r); } catch { throw new Error('writeskill: give draft [name], or one JSON object such as {"action":"delete","name":"slab-serifs","why":"Not needed"}'); }
-      if (!i || typeof i !== 'object') throw new Error('writeskill: the argument must be a JSON object');
+      try { i = JSON.parse(r); } catch { throw new Error('writeSkill: give draft [name], or one JSON object such as {"action":"delete","name":"slab-serifs","why":"Not needed"}'); }
+      if (!i || typeof i !== 'object') throw new Error('writeSkill: the argument must be a JSON object');
       return t.writeSkill(i.action, { text: i.text, name: i.name, why: i.why });
     }
     case 'scene': {

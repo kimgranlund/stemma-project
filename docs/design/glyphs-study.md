@@ -155,7 +155,7 @@ Stemma should build a small, typed set of path operations first. Both the canvas
 ### Recommended build order
 
 1. **Data model.** Font, master, glyph, layer, path and node, mirroring the v4 shapes and node types (`l`, `c`, `o`, smooth flag). Read and write `.glyphs` v3 and v4 through the published JSON Schema.
-2. **Operation layer.** Pure functions from one layer state to the next, such as `setNodeType`, `moveNode(keepHandles)`, `moveHandle(keepAngle)`, `nudge`, `insertNodeAtExtremum`, `addExtremes`, `correctDirection`, `tidy`, `balanceHandles` and `breakAt`. Each takes an `allMasters` flag and an undo record.
+2. **Operation layer.** Pure functions from one layer state to the next, such as `setNodeType`, `moveNode(keepHandles)`, `moveHandle(keepAngle)`, `nudgeNodes`, `insertNodeAtExtremum`, `addExtremes`, `correctDirection`, `tidyPaths`, `balanceHandles` and `openPathAtNode`. Each takes an `allMasters` flag and an undo record.
 3. **Canvas.** Gestures map to the same operations: drag, the modifier keys from the Bezier editing tables, and the Info box as typed input.
 4. **Checks.** Compatibility across masters, the triangle rule, missing extremes, inflections and zero handles. These are the same checks Glyphs marks on the canvas.
 5. **SVG canvas.** A layered scene that renders the model, with a screen-space overlay for controls and hit testing in model space. Build it together with step 3, because every gesture draws through it.

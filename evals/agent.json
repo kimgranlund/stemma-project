@@ -146,7 +146,7 @@
     "n/Light"
    ],
    "calls": [
-    "edit nudge ids=n2 dx=10 dy=0"
+    "edit nudgeNodes ids=n2 dx=10 dy=0"
    ],
    "expect": [
     {
@@ -1182,7 +1182,7 @@
     "n/Bold"
    ],
    "calls": [
-    "edit [{\"op\":\"nudge\",\"master\":\"Bold\",\"args\":{\"ids\":[\"n2\"],\"dx\":-10,\"dy\":0}}]"
+    "edit [{\"op\":\"nudgeNodes\",\"master\":\"Bold\",\"args\":{\"ids\":[\"n2\"],\"dx\":-10,\"dy\":0}}]"
    ],
    "expect": [
     {

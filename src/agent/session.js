@@ -197,7 +197,7 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
   function normalizeSteps(steps) {
     return steps.map((step) => {
       const args = step.args ?? {};
-      const first = [args.ids?.[0], args.segments?.[0], args.handleIds?.[0], args.id, args.segment, args.nodeId, args.path]
+      const first = [args.ids?.[0], args.segments?.[0], args.id, args.segment, args.path]
         .find((x) => typeof x === 'string' && x.includes('/'));
       const addr = first ? parseAddress(first) : null;
       const glyph = step.glyph ?? addr?.glyph ?? undefined;
@@ -208,6 +208,8 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
       if (glyph !== undefined) out.glyph = glyph;
       if (master !== undefined) out.master = master;
       if (allMasters !== undefined) out.allMasters = allMasters;
+      // Drawing one master at a time: an addPath that names its master adds the path there only.
+      else if (step.op === 'addPath' && step.master) out.allMasters = false;
       return out;
     });
   }
@@ -493,6 +495,9 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
       // Baking needs the font's units per em, treatment defaults and master names.
       steps = steps.map((st) => (st.op === 'bakeTreatments' && !st.args?.env ? { ...st, args: { ...st.args, env: bakeEnv() } } : st));
       for (const st of steps) registry.get(st.op); // an unknown operation fails before anything runs
+      // An old op name still works for one release; the step's result says what it is called now.
+      const renames = [];
+      steps = steps.map((st) => { const r = registry.renamed(st); if (!r) return st; renames.push({ ...r.warning, glyph: null }); return r.step; });
       const normalized = normalizeSteps(steps);
       const defaultGlyph = glyph ?? s.glyph;
       if (!s.font.glyphs[defaultGlyph] && !normalized.some((st) => registry.get(st.op).scope === 'font')) throw new Error(`No glyph ${defaultGlyph}`);
@@ -500,7 +505,7 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
       const r = runStepsOnFont(registry, s.font, m, normalized, { allMasters, defaultGlyph });
       const { before, after } = diffGlyphs(s.font, r.font);
       // Compatibility is judged on the result, not between steps: a glyph drawn one master at a time is incompatible halfway.
-      const warnings = r.warnings.filter((w) => w.code !== 'incompatible').map((w) => ({ ...w, glyph: w.glyph ?? null }));
+      const warnings = [...renames, ...r.warnings.filter((w) => w.code !== 'incompatible').map((w) => ({ ...w, glyph: w.glyph ?? null }))];
       for (const [name, g] of Object.entries(after)) if (g) warnings.push(...checkGlyph(g).filter((w) => w.code === 'incompatible').map((w) => ({ ...w, glyph: name })));
       const id = `$p${++proposalCounter}`;
       const proposal = {
@@ -662,7 +667,7 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
         if (ink && !replace) throw new Error(`draw: ${name} already has an outline. Draw over it with replace: true (CLI: draw ${target} --replace), or edit it instead.`);
         const first = g.layers[s.master] ?? Object.values(g.layers)[0];
         for (const p of first.paths) steps.push({ op: 'deletePath', glyph: name, args: { path: p.id }, allMasters: true });
-        for (const c of first.components ?? []) steps.push({ op: 'removeComponent', glyph: name, args: { id: c.id } });
+        for (const c of first.components ?? []) steps.push({ op: 'deleteComponent', glyph: name, args: { id: c.id } });
       }
       // Measure the font without the glyph being drawn, so a redrawn H does not measure its old self.
       const { [name]: _self, ...others } = s.font.glyphs;
