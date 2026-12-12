@@ -6,7 +6,6 @@
 import { registry } from '../ops/index.js';
 import { parseAddress, masterById, resolveTarget, layerMetrics, componentPaths, componentUses } from '../core/model.js';
 import { checkGlyph } from '../core/checks.js';
-import { proofRunsOf, proofGapAt } from '../core/scenes.js';
 import { find as findSync } from '../select/selector.js';
 import { measureLayer, measures } from '../measure/index.js';
 import { anatomyOf } from '../measure/anatomy.js';
@@ -27,7 +26,7 @@ import { EXAMPLES, SERIF_TARGETS, round } from './toolOutput.js';
 
 /** shared: the session's state and helpers, built by createSession in session.js. */
 export function readTools(shared) {
-  const { s, whileCurrent, emit, highlightSet, currentGlyph, glyphsInView, referents, parseQueued, masterName, resolveIds, designspaceContext, liveOf, inkOf, inferredEndings } = shared;
+  const { s, whileCurrent, emit, highlightSet, currentGlyph, glyphsInView, referents, parseQueued, masterName, resolveIds, designspaceContext, liveOf, inkOf, inferredEndings, proofGapNow } = shared;
 
   /** The model's tool definitions, for describe(<tool>). */
   function modelToolDocs() {
@@ -50,7 +49,7 @@ export function readTools(shared) {
   return {
     /** Current font, glyph, master, selection and open proposals. Read-only. */
     context() {
-      const gap = proofGapAt(s.font, proofRunsOf(s.font, s.proofText, glyphsInView()), s.proofGap);
+      const gap = proofGapNow();
       return {
         font: s.font.familyName,
         masters: s.font.masters.map((m) => m.name),
