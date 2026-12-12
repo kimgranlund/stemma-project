@@ -37,3 +37,10 @@ export function overlapFont() {
   } };
   return { familyName: 'Stemma Overlap', unitsPerEm: 1000, masters, glyphs: { h }, rev: 0 };
 }
+
+/**
+ * A font's glyphs as JSON without their stable ids. Each session gives its glyphs
+ * fresh random ids (src/core/ids.js), so two sessions that replay the same steps
+ * agree on everything but the ids; compare outlines with this.
+ */
+export const glyphsJSON = (font) => JSON.stringify(font.glyphs, (k, v) => (k === 'id' && typeof v === 'string' && /^[0-9A-Z]{26}$/.test(v) ? undefined : v));

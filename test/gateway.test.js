@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import { glyphsJSON } from './helpers.js';
 import assert from 'node:assert/strict';
 import { request } from 'node:http';
 import { mkdtempSync, writeFileSync } from 'node:fs';
@@ -291,7 +292,7 @@ test('replay: the live recording of 11 December 2026 drives the real chat loop w
     // The transcript replays as a script to the same font and the same history.
     const script = createSession({ font: createSampleFont(), glyph: 'n' });
     for (const t of chat.transcript) await runCommand(script, t.cli);
-    assert.equal(JSON.stringify(script.font.glyphs), JSON.stringify(session.font.glyphs));
+    assert.equal(glyphsJSON(script.font), glyphsJSON(session.font));
     assert.deepEqual(script.tools.history().undo, undo());
 
     const more = await call(app, { method: 'POST', path: '/api/messages', body: { messages: hi } });

@@ -38,18 +38,8 @@ export function hashBytes(data) {
   return (h >>> 0).toString(16).padStart(8, '0') + b.length.toString(16);
 }
 
-const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
-
-/** A ULID: 48 bits of milliseconds and 80 random bits, in Crockford base 32. */
-export function ulid(now = Date.now()) {
-  let t = '';
-  for (let i = 0, ms = now; i < 10; i++) { t = CROCKFORD[ms % 32] + t; ms = Math.floor(ms / 32); }
-  const rnd = new Uint8Array(16);
-  globalThis.crypto.getRandomValues(rnd);
-  let r = '';
-  for (let i = 0; i < 16; i++) r += CROCKFORD[rnd[i] % 32];
-  return t + r;
-}
+// ulid moved to src/core/ids.js, where the glyph ids that use it live; re-exported here for the store.
+export { ulid } from '../core/ids.js';
 
 /** SHA-256 of text or bytes as 64 hex digits (Web Crypto: browser, worker and Node 22). Names content-addressed objects. */
 export async function sha256Hex(data) {
