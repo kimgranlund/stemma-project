@@ -46,6 +46,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `modelTools.test.js` | Tests `src/agent/session.js`, `src/agent/cli.js`, `src/ops/index.js`. |
 | `move-speed.test.js` | Tests `src/ops/index.js`, `src/core/compose.js`, `src/core/model.js`. |
 | `ops.test.js` | Tests `src/ops/index.js`, `src/core/model.js`, `src/core/geometry.js`. |
+| `panels.test.js` | The panel host (src/ui/panels/): every panel is a well-formed module, the saved layout accepts panel ids, and the Layers panel's markup is pure. |
 | `pathops.test.js` | Tests `src/core/model.js`, `src/core/geometry.js`, `src/core/checks.js`. |
 | `preview.test.js` | Tests `src/agent/session.js`, `src/agent/chat.js`, `src/preview.js`. |
 | `questions.test.js` | Questions with choices and canvas threads (tools.ask / tools.answer), against a real session: no DOM. |

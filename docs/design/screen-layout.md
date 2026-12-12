@@ -16,6 +16,8 @@ The window is a 44 px header over four columns: the rail, its pane, the canvas a
 | Canvas | The scene. In Letter, Line and Masters the master axis (masters, All masters, Fit) floats at its bottom | The rest |
 | Right pane | Tabs: Chat, Decisions, Changes, Problems | 360 px, 280 to 480 |
 
+**Panels.** A rail panel other than Glyphs, Selection and Find lives in its own file under `src/ui/panels/` and is listed once in `src/ui/panels/index.js`; the rail button and the pane come from that list, after Glyphs, and the panel is mounted while its pane is open and stopped when it closes. Layers is the first. The recipe is `src/ui/panels/INSTRUCTIONS.md`.
+
 The widths, the open rail item and the tab are kept in `localStorage` (`stemma.layout.v1`). Measured in Chromium at a 1280 × 800 window, the canvas is 872 × 756 px with the rail closed and 632 px wide with it open, as in the mock-ups.
 
 - **Glyphs** lists every glyph with its live outline in the current master; a click opens it.
@@ -131,3 +133,4 @@ The agent asks with its `ask` tool (CLI `ask {json}`): a question, 2 to 6 choice
 - **2026-12-12.** A canvas thread is a question with variants, and the variants are ordinary proposals: the thread adds no second way to accept an edit, and Decisions still lists each variant. Answering accepts one and rejects the rest, recorded as the person's choice.
 - **2026-12-12.** One canvas thread is pinned at a time (the newest open one for the glyph in view); older ones stay as chat cards. Round 3 showed one thread; several pinned at once would cover the letter.
 - **2026-12-12.** The variant close-ups are cropped around the question's first point (180 by 120 font units), since a whole-glyph thumbnail hides the difference between two ink-trap depths.
+- **2026-12-12. Each rail panel is its own file on one panel host.** So the UI work that waited for Solid 2.0 (drawing tools aside, about ten panels across eight threads) can land without every thread editing `app.js`, `layout.js` and `index.html`: a panel is a module with `id`, `label`, `icon`, `title` and `mount(el, { session, ui, openPane, selectTab })`, and adding one is one file and one line. Layers moved onto it first. Right-pane tabs stay as they are until a thread needs a new one.
