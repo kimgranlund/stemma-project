@@ -62,6 +62,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `scenes.test.js` | Scenes (src/core/scenes.js), text to glyphs (src/core/text.js) and the "scene" command, against a real session: no DOM. |
 | `serifs.test.js` | Tests `src/agent/session.js`, `src/agent/cli.js`, `src/core/checks.js`. |
 | `session.test.js` | Tests `src/agent/session.js`, `src/agent/cli.js`. |
+| `sharedPaths.test.js` | Rule X9's changed-paths report (scripts/shared-paths.mjs). |
 | `skills.test.js` | Tests `src/agent/session.js`, `src/agent/chat.js`, `src/agent/cli.js`. |
 | `smart-ops.test.js` | Editing live smart components: axes, smart layers, placement values and smart-layer addressing. |
 | `store.test.js` | Tests `src/formats/xml.js`, `src/formats/plist.js`, `src/store/glif.js`. |

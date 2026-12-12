@@ -35,6 +35,7 @@ Everything you run that is not the app: the dev server, validators, the lint che
 | `questions-smoke.cjs` | Questions and canvas threads smoke test (docs/design/screen-layout.md). |
 | `scenes-smoke.cjs` | Scenes smoke test (docs/design/screen-layout.md). |
 | `serve.mjs` | The local dev server: serves the app (no build step; the browser loads the ES modules and JSON modules directly) and the model gateway under /api/. |
+| `shared-paths.mjs` | Rule X9 (.claude/rules/entry-files.md): a change to a shared contract goes in its own small PR, so other threads can rebase on it. |
 | `skills-smoke.cjs` | Skills smoke test in a real browser. |
 | `smoke-contrast.cjs` | Shared by the browser smokes: a contrast report run in the page (WCAG ratio of each visible element's own text against the first opaque background behind it). |
 | `stop-hook.mjs` | Claude Code's Stop hook (.claude/settings.json): before an agent ends its turn with code changed, npm run validate must pass. |
