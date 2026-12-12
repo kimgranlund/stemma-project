@@ -12,7 +12,7 @@ import { ensureGlyphIds } from '../../src/core/ids.js';
 import { registry } from '../../src/ops/index.js';
 import { runStepsOnFont } from '../../src/core/compose.js';
 import { writeSources, readSources } from '../../src/store/ufo.js';
-import { writePlist } from '../../src/store/plist.js';
+import { writePlist } from '../../src/formats/plist.js';
 import { compileFonts } from '../../src/export/compile.js';
 
 export const NOW = Date.UTC(2026, 11, 12);

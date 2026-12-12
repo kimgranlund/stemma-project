@@ -21,9 +21,9 @@
 // transcript replays as a script through runCommand.
 
 import { registry } from '../ops/index.js';
-import { createModelTools } from './modelTools.js';
+import { createModelTools } from '../tools/modelTools.js';
 import { SSEParser, StreamError, Turn, echo } from './stream.js';
-import { isCommand } from './commands.js';
+import { isCommand } from '../tools/commands.js';
 import { ALWAYS_ALLOWED, skillText } from '../skills/skill.js';
 
 // maxRounds: model calls per request. warnRounds: how many calls before that limit the model is

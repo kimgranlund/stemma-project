@@ -12,13 +12,15 @@
 // minimum, default and maximum are user coordinates. Master locations in the
 // model are design coordinates (src/store/ufo.js).
 
-import { parseXML, elements, firstElement } from '../store/xml.js';
-import { parsePlist, num } from '../store/plist.js';
-import { join, toText } from '../store/paths.js';
-import { defaultMasterOf, mapToDesign } from '../store/ufo.js';
+import { parseXML, elements, firstElement } from '../formats/xml.js';
+import { parsePlist, num } from '../formats/plist.js';
+import { join, toText } from '../formats/filePaths.js';
+import { defaultMasterOf } from '../core/model.js';
+import { mapToDesign } from '../formats/designspace.js';
 import { liveLayer, treatmentEnv } from '../treatments/index.js';
 import { drawOutSmart } from '../core/smart.js';
 import { designModel } from '../core/variation.js';
+import { pathArea } from '../core/model.js';
 
 /** Design-space value -> user-space value, inverting the axis map (piecewise linear). */
 export function mapToUser(axis, value) {
@@ -184,8 +186,34 @@ export function skippedTreatments(label, skipped, { omitSkipped = false } = {}) 
   throw new Error(`${label}: ${skipped.length} live treatment${skipped.length === 1 ? '' : 's'} cannot be drawn because the target is gone: ${list.slice(0, 5).join(', ')}${list.length > 5 ? ' ...' : ''}. Undo the edit that removed it, move or remove the treatment, or export with --omit-skipped to build without it. The project can still be saved.`);
 }
 
+/** Below this many square units a blended contour has collapsed (a point or a line). */
+const COLLAPSED = 1;
+
+/**
+ * Closed contours whose every source has area but whose blend has none, as when
+ * the masters start a contour at different corners and opposite corners meet: a
+ * reason for each (blocks the target). `hints` gets contours that kept less than three
+ * quarters of the area their sources predict (a review hint only, never a block).
+ */
+function collapsedContours(sources, blended, weights, hints, glyph) {
+  const reasons = [];
+  blended.paths.forEach((p, i) => {
+    if (!p.closed || p.points.filter((q) => q.kind === 'node').length < 3) return;
+    const areas = sources.map((l) => Math.abs(pathArea(l.paths[i])));
+    if (areas.some((a) => a < COLLAPSED)) return;
+    const area = Math.abs(pathArea(p));
+    const expected = Math.abs(areas.reduce((s, a, k) => s + weights[k] * a, 0));
+    if (area < COLLAPSED) {
+      reasons.push(`contour ${p.id} collapses to no area here although every source has area (${areas.map((a) => Math.round(a)).join(', ')}); the masters probably start it at different points`);
+    } else if (hints && area < 0.75 * expected) {
+      hints.push(`${glyph}: contour ${p.id} keeps ${Math.round(area)} of the ${Math.round(expected)} square units its sources predict; check that the masters start it at the same point.`);
+    }
+  });
+  return reasons;
+}
+
 /** Interpolate layers that share their structure; null and a reason when they do not. */
-function blendLayers(layers, weights, glyph) {
+function blendLayers(layers, weights, glyph, hints = null) {
   const [first] = layers;
   for (const l of layers.slice(1)) {
     if (l.paths.length !== first.paths.length) return { reason: 'path counts differ between masters' };
@@ -198,18 +226,19 @@ function blendLayers(layers, weights, glyph) {
     if (ca.length !== cb.length || ca.some((c, i) => c.base !== cb[i].base)) return { reason: 'components differ between masters' };
   }
   const mix = (get) => layers.reduce((s, l, k) => s + weights[k] * get(l), 0);
-  return {
-    layer: {
-      glyph, masterId: 'export', width: mix((l) => l.width),
-      paths: first.paths.map((p, i) => ({
-        id: p.id, closed: p.closed,
-        points: p.points.map((pt, j) => ({ ...pt, x: mix((l) => l.paths[i].points[j].x), y: mix((l) => l.paths[i].points[j].y) })),
-      })),
-      ...(first.components?.length ? {
-        components: first.components.map((c, i) => ({ ...c, transform: c.transform.map((_, t) => mix((l) => l.components[i].transform[t])) })),
-      } : {}),
-    },
+  const layer = {
+    glyph, masterId: 'export', width: mix((l) => l.width),
+    paths: first.paths.map((p, i) => ({
+      id: p.id, closed: p.closed,
+      points: p.points.map((pt, j) => ({ ...pt, x: mix((l) => l.paths[i].points[j].x), y: mix((l) => l.paths[i].points[j].y) })),
+    })),
+    ...(first.components?.length ? {
+      components: first.components.map((c, i) => ({ ...c, transform: c.transform.map((_, t) => mix((l) => l.components[i].transform[t])) })),
+    } : {}),
   };
+  const collapsed = collapsedContours(layers, layer, weights, hints, glyph);
+  if (collapsed.length) return { reason: collapsed.join('; '), collapse: true };
+  return { layer };
 }
 
 /**
@@ -234,12 +263,12 @@ export function resolveExportTarget(font, target, { tree = null, srcDir = '', ax
   const all = model.weights(target.location);
   const used = font.masters.map((m, i) => ({ m, w: all[i] })).filter(({ w }) => Math.abs(w) > 1e-12);
   const weights = used.map((u) => u.w);
-  const layers = {}, skipped = [];
+  const layers = {}, skipped = [], hints = [];
   for (const [name, g] of Object.entries(font.glyphs)) {
     const src = used.map(({ m }) => g.layers[m.id]);
     if (src.some((l) => !l)) { problems.push({ glyph: name, problem: 'missing in a master this instance needs' }); continue; }
-    const r = blendLayers(used.map(({ m }, k) => drawn(font, src[k], m.id, skipped, name)), weights, name);
-    if (r.reason) problems.push({ glyph: name, problem: r.reason });
+    const r = blendLayers(used.map(({ m }, k) => drawn(font, src[k], m.id, skipped, name)), weights, name, hints);
+    if (r.reason) problems.push({ glyph: name, problem: r.reason, ...(r.collapse ? { collapse: true } : {}) });
     else layers[name] = r.layer;
   }
   const metrics = {};
@@ -257,7 +286,7 @@ export function resolveExportTarget(font, target, { tree = null, srcDir = '', ax
   used.forEach(({ m }, i) => {
     for (const [k, v] of masterKerning(m, tree, srcDir)) kerning.set(k, (kerning.get(k) ?? 0) + weights[i] * v);
   });
-  return { layers, metrics, info, kerning, problems, skipped, weights: Object.fromEntries(used.map(({ m }, i) => [m.name, weights[i]])) };
+  return { layers, metrics, info, kerning, problems, skipped, hints, weights: Object.fromEntries(used.map(({ m }, i) => [m.name, weights[i]])) };
 }
 
 /** One line naming a target, for choosing between targets: "m-bold (master Bold, wght 700)". */

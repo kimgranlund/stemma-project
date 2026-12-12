@@ -2,7 +2,7 @@
 // registry, and the dispatcher that runs a model tool call against a session.
 //
 // The model sees the same tools the CLI spells (context, find, inspect, measure, anatomy, draw,
-// edit, apply, check, commit, history, describe, project, skill, writeSkill). Each tool here declares:
+// edit, apply, check, commit, history, describe, project, skill, writeSkill, ask). Each tool here declares:
 //   - its Messages API definition (name, description, input_schema),
 //   - its effect (read-only, edits, changes the font), stated in the description,
 //   - run(session, input): the call into session.tools,
@@ -13,7 +13,7 @@
 // tool list it sends upstream, and the page imports it to run the calls.
 
 import { validate } from '../core/schema.js';
-import { EXPORT_FORMATS } from '../store/files.js';
+import { EXPORT_FORMATS } from '../export/formats.js';
 
 const MAX_RESULT_CHARS = 16000;
 
@@ -300,6 +300,26 @@ function specs(registry) {
       run: (s, i) => s.tools.writeSkill(i.action, { text: i.text, name: i.name, why: i.why }),
       // One JSON object, so a skill body that quotes "edit ... -- why" never splits the line.
       cli: (i) => (i.action === 'draft' ? `writeSkill draft${i.name ? ` ${i.name}` : ''}` : `writeSkill ${JSON.stringify(i)}`),
+    },
+    {
+      // After writeSkill, so the earlier definitions keep their cache prefix.
+      name: 'ask',
+      effect: 'read-only',
+      description: 'Ask the designer a question with 2 to 6 choices when the request leaves a real choice open (which corner, which of several ways), instead of guessing. at: the points it is about (addresses such as n/Bold/n19), numbered on the canvas; one per choice to mark each choice. fields: values they can change before answering, such as {"Depth":"0.6stem"}. variants: 2 to 4 open proposals made first with propose: true; the question then shows as a thread on the canvas with the variants side by side, and their answer accepts the chosen one and rejects the rest. After asking, end your turn: the answer comes as their next message.',
+      input_schema: {
+        type: 'object',
+        properties: {
+          question: str('One line.'),
+          choices: strList('2 to 6 short labels. With variants, one per variant, or leave out for A, B, C, D.'),
+          at: strList('Point addresses the question is about.'),
+          fields: { type: 'object', description: 'Editable values, name to value.', additionalProperties: { type: ['string', 'number'] } },
+          variants: strList('2 to 4 open proposal handles, such as $p2.'),
+        },
+        required: ['question'],
+        additionalProperties: false,
+      },
+      run: (s, i) => s.tools.ask(i),
+      cli: (i) => `ask ${JSON.stringify(i)}`,
     },
   ];
 }

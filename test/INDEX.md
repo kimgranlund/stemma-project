@@ -14,6 +14,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `chat.test.js` | Tests `src/agent/session.js`, `src/agent/chat.js`, `src/agent/stream.js`. |
 | `chatSettings.test.js` | Tests `src/agent/chatSettings.js`, `src/agent/chat.js`. |
 | `cmdk.test.js` | ⌘K's choices (src/ui/cmdk.js): no DOM. |
+| `collapse.test.js` | Export guard for contours that collapse between masters (fixture G3, #58): the masters start a contour at different points, so it blends to nothing; static and variable export … |
 | `components.test.js` | Tests `src/core/model.js`, `src/core/checks.js`, `src/store/glif.js`. |
 | `contracts.test.js` | The prototype's operation contracts as property tests. |
 | `decisions.test.js` | The decision cards' state (src/ui/decisions.js) and the layout helpers (src/ui/layout.js), against a real session: no DOM. |
@@ -39,14 +40,15 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `ops.test.js` | Tests `src/ops/index.js`, `src/core/model.js`, `src/core/geometry.js`. |
 | `pathops.test.js` | Tests `src/core/model.js`, `src/core/geometry.js`, `src/core/checks.js`. |
 | `preview.test.js` | Tests `src/agent/session.js`, `src/agent/chat.js`, `src/preview.js`. |
+| `questions.test.js` | Questions with choices and canvas threads (tools.ask / tools.answer), against a real session: no DOM. |
 | `referents.test.js` | "This", "these" and "it" with and without a selection, and the selection as chat context. |
 | `registry.test.js` | Tests `src/ops/index.js`, `src/core/registry.js`, `src/core/compose.js`. |
-| `scenes.test.js` | Scenes (src/canvas/scenes.js), text to glyphs (src/core/text.js) and the "scene" command, against a real session: no DOM. |
+| `scenes.test.js` | Scenes (src/core/scenes.js), text to glyphs (src/core/text.js) and the "scene" command, against a real session: no DOM. |
 | `serifs.test.js` | Tests `src/agent/session.js`, `src/agent/cli.js`, `src/core/checks.js`. |
 | `session.test.js` | Tests `src/agent/session.js`, `src/agent/cli.js`. |
 | `skills.test.js` | Tests `src/agent/session.js`, `src/agent/chat.js`, `src/agent/cli.js`. |
 | `smart-ops.test.js` | Editing live smart components: axes, smart layers, placement values and smart-layer addressing. |
-| `store.test.js` | Tests `src/store/xml.js`, `src/store/plist.js`, `src/store/glif.js`. |
+| `store.test.js` | Tests `src/formats/xml.js`, `src/formats/plist.js`, `src/store/glif.js`. |
 | `stroke.test.js` | Tests `src/core/stroke.js`, `src/ops/index.js`, `src/core/model.js`. |
 | `treatments.test.js` | Tests `src/agent/session.js`, `src/agent/cli.js`, `src/core/checks.js`. |
 | `variation.test.js` | The VariationModel port against fontTools 4.69.1's own results (test/fixtures/variation, made by running fontTools). |

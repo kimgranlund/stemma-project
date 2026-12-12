@@ -85,13 +85,14 @@ The cards' state (`src/ui/decisions.js`) is read from the session's own records:
 
 While another tab shows, new chat lines put a dot on the Chat tab, because the chat log's live region is hidden then.
 
-## Not built yet
+## Questions and canvas threads
 
-These are in the spec and come in later pull requests:
+The agent asks with its `ask` tool (CLI `ask {json}`): a question, 2 to 6 choices, optional editable fields (`{"Depth": "0.6stem"}`), the points it is about (`at`, as addresses) and optional variants (2 to 4 open proposals, `$p2 …`). It then ends its turn.
 
-- **Canvas threads.** A decision tied to one place opens as a thread pinned beside it, with 3 or 4 variants as a strip of close-ups, its own comment field and "Use B". Tagging a thread from the main chat with `/`.
-- **Agent annotations.** Numbered labels pinned to points the agent asks about.
-- **Questions with choices.** The agent has no tool yet to ask a question with choices and editable values (the ink-trap corner question in the spec), so today only proposals and exports become cards.
+- **Question card.** The question arrives in the chat as a card: the choices as radio buttons, the fields as inputs, a comment and Answer. Answering calls `answer` (CLI `answer $q1 2 Depth=0.5stem -- comment`) and sends the answer into the chat as the person's next message, so the agent reads it like anything typed.
+- **Agent annotations.** Each point in `at` gets a numbered mark on the canvas while the question is open, in the glyph and master it names. With one point per choice, mark 2 is choice 2.
+- **Canvas thread.** A question with variants is also pinned on the canvas, level with its first point and clear of the glyph where there is room. It shows the variants as a strip of close-ups around that point (A to D), its own comment field and "Use B". Clicking a variant shows it as the ghost. Using one accepts that proposal and rejects the others. The chat card and the pinned thread share one draft, so a pick or a comment in one shows in the other.
+- **Tagging.** A message that starts `/$q1` (or `/q1`) is about that question: the question, its state and choices go with it as context, as the selection does. "Tag in chat" on a card starts such a message.
 
 ## Accepted risks and fallbacks
 
@@ -105,6 +106,8 @@ These are in the spec and come in later pull requests:
 ## Checks
 
 `test/scenes.test.js` runs the scene helpers and the `scene` command against a real session: text to glyphs with `/name`, the Line and Masters layouts and hit boxes, the table rows, the saved scene, and proof wrapping. `scripts/scenes-smoke.cjs` checks the scenes in Chromium in both themes (see the README).
+
+`test/questions.test.js` runs `ask` and `answer` against a real session: refusals, answering by number or label with fields and a comment, variants accepted and rejected, the canvas marks and the tag context. `scripts/questions-smoke.cjs` checks the cards, the pinned thread, the marks, the ghost, tagging and answering in Chromium in both themes.
 
 `test/decisions.test.js` runs the card states against a real session: arrive, shrink, expand, apply, partial accept, stale, reject from the CLI and the agent, exports, another project opening, Undo binding and undo and redo, and the pane width limits and saved layout. `scripts/layout-smoke.cjs` drives the page in Chromium in the light and the dark theme: the rail, the resizers by pointer and keyboard, canvas sizes at 1440, 1280, 1024 and 720 px, the decision flow, and 4.5:1 contrast for every visible piece of text in every tab and pane.
 
@@ -124,3 +127,7 @@ These are in the spec and come in later pull requests:
 - **2026-12-12.** The selection stays one selection with a split, as decided for scenes: both halves show the same glyph and its selection.
 - **2026-12-12.** ⌘K reuses what exists instead of growing its own engine: glyphs and scenes through `session.canvas`, commands through `runCommand`, questions through the chat's composer. A command name as the first word always runs, so `scene table` runs the command rather than asking about it.
 - **2026-12-12.** The narrow breakpoint is 1048 px: the narrowest window that keeps 400 px of canvas between both panes at their start widths (round 3's 400 px floor for a letter). Below it the panes float rather than fold the rail, because the rail is the left side's way in and costs only 48 px.
+- **2026-12-12.** Questions are a tool (`ask`), not free text, so the card, the canvas marks and the answer are data the CLI and a replayed transcript share. `ask` is always allowed, like `context`, since it changes nothing. The answer goes back as the person's message rather than a tool result, because the agent's turn has ended by then.
+- **2026-12-12.** A canvas thread is a question with variants, and the variants are ordinary proposals: the thread adds no second way to accept an edit, and Decisions still lists each variant. Answering accepts one and rejects the rest, recorded as the person's choice.
+- **2026-12-12.** One canvas thread is pinned at a time (the newest open one for the glyph in view); older ones stay as chat cards. Round 3 showed one thread; several pinned at once would cover the letter.
+- **2026-12-12.** The variant close-ups are cropped around the question's first point (180 by 120 font units), since a whole-glyph thumbnail hides the difference between two ink-trap depths.

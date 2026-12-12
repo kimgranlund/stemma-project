@@ -11,8 +11,7 @@
 import {
   segmentsOf, segmentsAtNode, segmentCubic, pathRoles, pathDirection, pathArea, segIdFor,
 } from '../core/model.js';
-import { sub, len, signedTurn, cubicLength, cubicCurvature, dist, tangentIn, tangentOut } from '../core/geometry.js';
-import { tunni } from '../ops/util.js';
+import { sub, len, signedTurn, cubicLength, cubicCurvature, dist, tangentIn, tangentOut, tunni } from '../core/geometry.js';
 import { faces as facesOf } from './whitespace.js';
 
 export const CORNER_TOLERANCE = 0.5; // degrees of turn below which a node is not a corner
