@@ -25,7 +25,7 @@ export function checkpointTools({ session, store, now, save, projectId }) {
     ensureGlyphIds(session.font);
     const { checkpoint: c, files } = await makeCheckpoint(session.font, { name, why, now: now(), id: ulid(now()) });
     const r = await save({ extraFiles: files });
-    session.state.log.push({ tool: 'checkpoint', name: c.name });
+    session.record({ tool: 'checkpoint', name: c.name });
     return { checkpoint: c.name, id: c.id, glyphs: Object.keys(c.glyphs).length, saved: r.saved };
   }
 

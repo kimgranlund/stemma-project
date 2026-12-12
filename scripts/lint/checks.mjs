@@ -419,6 +419,38 @@ const noDirectGeometry = {
   bad: [{ file: 'src/agent/a.js', text: 'layer.paths = [];\n' }],
 };
 
+// ------------------------------------------------------------ P1: signal-writes
+
+// Only the session writes state; the view state's signals are copies of it, set in one place.
+// Three rules, each keyed by file and rule:
+//   state  - session.state written (assigned, or a list or map changed in place) outside src/agent/,
+//            the session's own folder: other code calls a session method that writes and emits.
+//   solid  - Solid imported outside the render edges (src/ui/, src/canvas/, src/app.js,
+//            src/agent/chatPanel.js), so nothing below the screen can make or set a signal.
+//   root   - a signal seeded from the session's state outside src/ui/viewState.js, the one bridge
+//            that copies the state roots into signals on each emit.
+// Reads through an alias (const s = session.state; s.log.push(...)) are not seen; review catches those.
+const RENDER_EDGES = /^src\/(ui|canvas)\/|^src\/app\.js$|^src\/agent\/chatPanel\.js$/;
+const STATE_WRITE = /\bsession\.state\.([A-Za-z_$][\w$]*)(?:\s*(?:[+\-*/]?=(?!=)|\+\+|--)|\.(?:push|pop|shift|unshift|splice|sort|reverse|delete|set|add|clear)\()/g;
+const signalWrites = {
+  name: 'signal-writes',
+  criteria: 'P1',
+  input: (root) => readSources(root, ['src']),
+  scan: (files) => files.flatMap(({ file, text }) => {
+    const out = [];
+    if (!file.startsWith('src/agent/')) for (const m of text.matchAll(STATE_WRITE)) out.push({ key: `${file} state`, message: `${file}: writes session.state.${m[1]}; only the session writes its state, so call a session method that writes and emits` });
+    if (!RENDER_EDGES.test(file) && importsOf(text).some((s) => /\/vendor\/solid\//.test(s))) out.push({ key: `${file} solid`, message: `${file}: imports Solid outside the render edges; signals are made and read only in src/ui/, src/canvas/ and src/app.js` });
+    if (file !== 'src/ui/viewState.js') for (const m of text.matchAll(/\bcreateSignal\s*\(([^;]*?\bstate\b[^;]*?)\)/g)) out.push({ key: `${file} root`, message: `${file}: a signal seeded from the session's state (${m[1].trim().slice(0, 40)}); state roots live in src/ui/viewState.js, set from the session's emits` });
+    return out;
+  }),
+  bad: [
+    { file: 'src/store/a.js', text: 'session.state.log.push({ tool: "x" });\nsession.state.glyph = "n";\n' },
+    { file: 'src/export/b.js', text: "import { createSignal } from '../vendor/solid/solid-js/solid.js';\n" },
+    { file: 'src/ui/c.js', text: 'const [g, setG] = createSignal(session.state.glyph);\n' },
+  ],
+  expect: ['src/store/a.js state', 'src/export/b.js solid', 'src/ui/c.js root'],
+};
+
 // ------------------------------------------------------------ N1: glossary
 
 export const UFO_ONLY = /\b(contours?|offcurves?|off-curve points?|glif|glyph ?sets?)\b/i;
@@ -526,4 +558,4 @@ function dedupe(list) {
 }
 
 export const CHECKS = [layers, modules, opNames, argNames, opEffects, opPairs, cliParity, uniqueExports, duplicates,
-  unusedExports, deps, silentCatch, noIndexAddress, noDirectGeometry, glossary];
+  unusedExports, deps, silentCatch, noIndexAddress, noDirectGeometry, signalWrites, glossary];
