@@ -1,14 +1,26 @@
 // component namespace: addComponent, moveComponent, setComponentTransform,
-// deleteComponent, decomposeComponents.
+// setComponentBinding, deleteComponent, decomposeComponents, convertPathsToComponent.
 //
 // A component places another glyph (its base) in this one by reference, with a
 // UFO transform [xScale, xyScale, yxScale, yScale, xOffset, yOffset]. Editing
 // the base changes every glyph that uses it. Operations read other glyphs
 // through ctx.env.font.
 
-import { newId, makePath, normalizeStart, componentClosure, componentPaths } from '../core/model.js';
+import { newId, makePath, normalizeStart, componentClosure, componentPaths, segIdFor } from '../core/model.js';
 import { valueFor } from './shape.js';
 import { resolveLayerBindings } from '../core/bindings.js';
+import { isSmart } from '../core/smart.js';
+import { glyphNameProblem } from '../core/unicode.js';
+import { mustGlyph } from './util.js';
+import { parseUnicodes, warnTaken } from './glyph.js';
+
+/**
+ * The ids a value names (a treatment's target, say): every string in it, and for a junction
+ * (nx2x3, where the segments ending at n2 and n3 meet) the two segment ids too.
+ */
+const idsIn = (v) => (typeof v === 'string'
+  ? [v, ...(/^nx(\d+)x(\d+)$/.exec(v)?.slice(1).map((k) => `s${k}`) ?? [])]
+  : v && typeof v === 'object' ? Object.values(v).flatMap(idsIn) : []);
 
 const transformSchema = { type: 'array', items: { type: 'number' }, minItems: 6, description: '[xScale, xyScale, yxScale, yScale, xOffset, yOffset], as UFO writes it' };
 const perMasterNumber = {
@@ -200,6 +212,72 @@ export function register(registry) {
       layer.components = all.filter((c) => !chosen.includes(c));
       if (!layer.components.length) delete layer.components;
       return { created };
+    },
+  });
+
+  registry.define({
+    name: 'convertPathsToComponent',
+    namespace: 'component',
+    scope: 'font',
+    summary: 'Move paths of a glyph, by path id and in every master, into a new glyph, and place that glyph where they were, so the shape can be edited once and placed again. The host keeps its width, unicodes and ink; the new glyph has no unicode unless given. Refused when a path is missing in a master, or carries a live treatment or a confirmed stroke-ending tag.',
+    args: {
+      type: 'object',
+      properties: {
+        glyph: { type: 'string', description: 'The glyph the paths are in, such as A' },
+        paths: { type: 'array', items: { type: 'string' }, minItems: 1, description: 'Path ids, such as ["p1", "p2"]' },
+        name: { type: 'string', description: 'The new glyph\'s name, such as _part.A.stems' },
+        unicodes: { type: 'array', items: { type: ['integer', 'string'] }, description: 'Unicode values for the new glyph; default none' },
+      },
+      required: ['glyph', 'paths', 'name'],
+      additionalProperties: false,
+    },
+    effects: { structural: true },
+    masters: 'all',
+    example: { glyph: 'A', paths: ['p1', 'p2'], name: '_part.A.stems' },
+    run(font, { glyph, paths, name, unicodes = [] }, ctx) {
+      const host = mustGlyph(font, glyph, ctx);
+      const problem = glyphNameProblem(name);
+      if (problem) ctx.fail(problem);
+      if (font.glyphs[name]) ctx.fail(`${name} already exists; give the new glyph another name`);
+      if (new Set(paths).size !== paths.length) ctx.fail(`a path is named twice in ${JSON.stringify(paths)}`);
+      if (isSmart(host) || Object.values(host.smartLayers ?? {}).some((l) => l?.length)) ctx.fail(`${glyph} is a smart part; its smart layers would lose these paths. Convert paths of a glyph without glyph axes`);
+      // A corner component's profile must keep its one path where the corners read it.
+      const profileOf = Object.values(font.glyphs).find((g) => Object.values(g.layers).some((l) => (l.treatments ?? []).some((t) => t.params?.source != null && (t.params.source === host.id || t.params.source === glyph))));
+      if (profileOf) ctx.fail(`${glyph} is the profile of corner components in ${profileOf.name}; moving its paths would leave those corners without a profile`);
+      // Every id inside the chosen paths: path, point and segment ids, to find what refers to them.
+      const owned = new Set();
+      const hostLayers = {};
+      const newLayers = {};
+      for (const m of font.masters) {
+        const layer = host.layers[m.id];
+        if (!layer) ctx.fail(`${glyph} has no layer in ${m.name}, so its paths can't move there; every master needs them`);
+        const chosen = paths.map((id) => layer.paths.find((p) => p.id === id) ?? ctx.fail(`${glyph} has no path ${id} in ${m.name}. Paths there: ${layer.paths.map((p) => p.id).join(', ') || 'none'}. Select the paths again, or run check to see how the masters differ`));
+        for (const p of chosen) {
+          if (!p.closed) ctx.fail(`${p.id} is open; only closed paths become a part`);
+          const first = host.layers[font.masters[0].id]?.paths.find((x) => x.id === p.id);
+          if (first && first.points.length !== p.points.length) ctx.fail(`${p.id} has ${p.points.length} points in ${m.name} and ${first.points.length} in ${font.masters[0].name}; make the masters compatible first (check)`);
+          owned.add(p.id);
+          for (const q of p.points) { owned.add(q.id); if (q.kind === 'node') owned.add(segIdFor(q.id)); }
+        }
+        const live = (layer.treatments ?? []).filter((t) => idsIn(t.target).some((x) => owned.has(x)));
+        if (live.length) ctx.fail(`${live.map((t) => t.id).join(', ')} in ${m.name} ${live.length === 1 ? 'is a live treatment' : 'are live treatments'} on these paths and can't follow them into ${name}; bake it (bakeTreatments) or take it off (detachTreatment) first`);
+        const { paths: kept, components = [], ...rest } = layer;
+        const part = { ...structuredClone(rest), glyph: name, paths: structuredClone(chosen), components: [], anchors: [], treatments: [] };
+        // Ids stay as they are (the new glyph has only these paths), and later ids come after them.
+        part.seq = layer.seq ?? 0;
+        delete part.guides;
+        newLayers[m.id] = part;
+        const next = { ...layer, paths: kept.filter((p) => !paths.includes(p.id)), components: [...components] };
+        next.components.push({ id: newId(next, 'c'), base: name, transform: [1, 0, 0, 1, 0, 0] });
+        hostLayers[m.id] = next;
+      }
+      const tags = (host.anatomy?.endings ?? []).filter((e) => [e.segment, ...(e.nodes ?? [])].some((x) => owned.has(x)));
+      if (tags.length) ctx.fail(`${glyph}'s confirmed stroke endings ${tags.map((e) => e.segment).join(', ')} are on these paths and would be lost; tag the endings again without them (tagEndings) first, and tag the part after`);
+      const cps = parseUnicodes(unicodes, ctx);
+      warnTaken(font, name, cps, ctx);
+      font.glyphs[name] = { name, unicodes: cps, layers: newLayers };
+      font.glyphs[glyph] = { ...host, layers: { ...host.layers, ...hostLayers } };
+      return { created: [name], placed: Object.fromEntries(Object.entries(hostLayers).map(([mid, l]) => [mid, l.components.at(-1).id])), ids: paths };
     },
   });
 }

@@ -2877,6 +2877,55 @@
    ]
   },
   {
+   "id": "component-convert-paths",
+   "category": "component",
+   "request": "Make the o's counter its own component, called _counter.o, so I can edit it once.",
+   "calls": [
+    "edit [{\"op\":\"convertPathsToComponent\",\"args\":{\"glyph\":\"o\",\"paths\":[\"p14\"],\"name\":\"_counter.o\"}}] -- counter as a part"
+   ],
+   "expect": [
+    {
+     "pathCount": "o/Light",
+     "equals": 1
+    },
+    {
+     "pathCount": "o/Bold",
+     "equals": 1
+    },
+    {
+     "pathCount": "_counter.o/Bold",
+     "equals": 1
+    },
+    {
+     "point": "_counter.o/Bold/n15",
+     "x": 300,
+     "y": 95
+    },
+    {
+     "point": "_counter.o/Light/n24",
+     "x": 470,
+     "y": 250
+    },
+    {
+     "glyph": "_counter.o",
+     "unicodes": []
+    }
+   ]
+  },
+  {
+   "id": "component-convert-stale",
+   "category": "component",
+   "request": "Make the o's path p9 a component called _x.",
+   "calls": [
+    "edit [{\"op\":\"convertPathsToComponent\",\"args\":{\"glyph\":\"o\",\"paths\":[\"p9\"],\"name\":\"_x\"}}] -- part"
+   ],
+   "expect": [
+    {
+     "error": "o has no path p9 in Light"
+    }
+   ]
+  },
+  {
    "id": "model-add-component",
    "category": "model",
    "request": "Put the v inside a new glyph, 30 units to the right.",
