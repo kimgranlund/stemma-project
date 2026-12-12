@@ -1,5 +1,5 @@
-// smart namespace: addGlyphAxis, setGlyphAxis, removeGlyphAxis, addSmartLayer,
-// setSmartLayerLocation, removeSmartLayer (font operations on a part glyph),
+// smart namespace: addGlyphAxis, setGlyphAxis, deleteGlyphAxis, addSmartLayer,
+// setSmartLayerLocation, deleteSmartLayer (font operations on a part glyph),
 // and setComponentValues (a layer operation on a placement).
 //
 // A part glyph has axes ([{ name, min, max }]) and, in every master, smart

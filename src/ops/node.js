@@ -1,4 +1,4 @@
-// node namespace: insertNode, insertNodeAtExtremum, deleteNodes, moveNodes, nudge, setNodeType, alignPoints
+// node namespace: insertNode, insertNodeAtExtremum, deleteNodes, moveNodes, nudgeNodes, setNodeType, alignPoints
 
 import { S } from '../core/schema.js';
 import { segmentsOf, segmentsAtNode, segmentCubic, findPoint, pointIndex } from '../core/model.js';
