@@ -36,7 +36,7 @@ export function layerToD(layer) {
 /**
  * A standalone SVG of one layer, y flipped, for export or for the agent to look at.
  * @param {any} layer
- * @param {{ metrics?: { ascender: number, descender: number, width?: number, [k: string]: any }, pad?: number, fill?: string }} [opts]
+ * @param {{ metrics?: Record<string, number>, pad?: number, fill?: string }} [opts] metrics: ascender, descender and width are read
  */
 export function layerToSVG(layer, { metrics, pad = 50, fill = '#111' } = {}) {
   const top = (metrics?.ascender ?? 800) + pad, bottom = (metrics?.descender ?? -200) - pad;

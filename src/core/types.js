@@ -27,6 +27,14 @@
  */
 
 /**
+ * A segment, derived from a path's point list and never stored: point indices of its two nodes
+ * and its handles. Its id is 's' and the number of the node that ends it.
+ * @typedef {{ id: string, type: 'line' | 'cubic' | 'quadratic', start: number, end: number, handles: number[] }} Segment
+ */
+
+/** A UFO transform [xx, xy, yx, yy, dx, dy]. @typedef {number[]} Transform */
+
+/**
  * @typedef {object} Path
  * @property {string} id
  * @property {boolean} closed
@@ -101,10 +109,11 @@
  * @property {string} id
  * @property {string} name
  * @property {Record<string, number>} [location]
- * @property {Record<string, number>} [metrics]
+ * @property {Record<string, number>} [metrics] ascender, capHeight, xHeight, baseline, descender
  * @property {Record<string, number>} [zones]
  * @property {Record<string, Record<string, number>>} [kerning] first, then second side, by name or group
  * @property {Record<string, string[]>} [groups]
+ * @property {{ dir?: string, [key: string]: any }} [ufo] where the master's UFO sits in the project, and what it kept
  */
 
 /**

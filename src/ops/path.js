@@ -12,6 +12,8 @@ import { mustPoint, mustPoints, mustPaths } from './util.js';
 import { replaceBetween, splitSegmentAt } from '../core/pathEdit.js';
 import { pointsFor } from './shape.js';
 
+/** @import { Point } from '../core/types.js' */
+
 /** A 32-bit FNV-1a hash of a string, as base-36 text. */
 function fnv1a(text) {
   let h = 0x811c9dc5;
@@ -403,6 +405,7 @@ export function register(registry) {
       const before = layer.paths.filter((q) => q.closed).flatMap(pathCubics);
       const c = centroid;
       point.x = a.x; point.y = a.y; point.nodeType = 'corner';
+      /** @type {Point} */
       const twin = { id: newId(layer, 'n'), x: b.x, y: b.y, kind: 'node', nodeType: 'corner' };
       P.splice(index + 1, 0, twin);
       const after = layer.paths.filter((q) => q.closed).flatMap(pathCubics);

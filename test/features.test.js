@@ -14,6 +14,7 @@ import { compileVariable } from '../src/export/variable.js';
 import { parseFea, FeaError } from '../src/formats/fea.js';
 import { compileFeatures } from '../src/export/feaBuild.js';
 import { kernLookup } from '../src/export/tables.js';
+import { fontLayout } from '../src/export/features.js';
 import { buildFeatureFonts, fixtureSources, FIXTURES, CASES, NOW } from './support/features.js';
 import { readKernPairs, readGDEFClasses } from './support/gpos.js';
 
@@ -163,4 +164,21 @@ test('Stemma\'s calt rule beside a calt block in an included file is refused, no
   const calt = new (class { constructor() { this.table = 'GSUB'; this.type = 1; this.flag = 0; this.classes = null; } subtables() { return []; } maxContext() { return 1; } alternateGlyphs() { return new Map(); } })();
   const include = () => ({ text: 'feature calt { sub a by b; } calt;', file: 'more.fea' });
   assert.throws(() => compileFeatures({ fea: 'include(more.fea);', include, gidOf, generated: [{ tag: 'calt', lookups: [calt], exclusive: true }] }), /defines calt too/);
+});
+
+test('a kerning pair with a mark gets a lookup of its own without IgnoreMarks, so it applies (a deliberate difference from ufo2ft)', () => {
+  // ufo2ft 3.11.0 knows marks only from a GDEF table in features.fea or public.openTypeCategories;
+  // without either it puts T acutecomb in the IgnoreMarks lookup, where it never applies. Stemma
+  // knows the marks from the anchors (marks.js), so the pair is kept apart and applies.
+  const gidOf = new Map([['.notdef', 0], ['T', 1], ['a', 2], ['acutecomb', 3]]);
+  const pairs = new Map([[1, new Map([[2, -70], [3, -5]])]]);
+  const marks = { marks: { base: [], mark: [] }, classes: new Map([[1, 1], [2, 1], [3, 3]]) };
+  const { GPOS } = fontLayout({ source: null, gidOf, pairs, marks, calt: null });
+  const v = new DataView(GPOS.buffer, GPOS.byteOffset);
+  const ll = v.getUint16(8);
+  const flags = Array.from({ length: v.getUint16(ll) }, (_, i) => { const at = ll + v.getUint16(ll + 2 + i * 2); return [v.getUint16(at), v.getUint16(at + 2)]; });
+  assert.deepEqual(flags, [[2, 8], [2, 0]], 'base pairs ignore marks; the mark pair is in a second lookup that does not');
+  const read = readKernPairs(GPOS);
+  assert.equal(read.get('1 2'), -70);
+  assert.equal(read.get('1 3'), -5);
 });

@@ -5,12 +5,7 @@
 import { segmentCubic, newId, normalizeStart } from './model.js';
 import { lerp } from './geometry.js';
 
-/** @import { Layer, Path, Point, NodeType } from './types.js' */
-
-/**
- * A segment of a path by point index, as segmentsOf returns it.
- * @typedef {{ type: string, start: number, end: number, handles: number[] }} Segment
- */
+/** @import { Layer, Path, Point, NodeType, Segment } from './types.js' */
 
 /**
  * Replace the points strictly between point indices `a` and `b` (walking forward, cyclic)

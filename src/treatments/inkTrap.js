@@ -22,6 +22,8 @@ import {
 import { splitSegmentAt } from '../core/pathEdit.js';
 import { measureLayer } from '../measure/index.js';
 
+/** @import { Vec, Point } from '../core/types.js' */
+
 export const SHAPES = ['notch', 'round', 'slot'];
 
 export const inkTrap = {
@@ -198,6 +200,7 @@ export function apply(draft, nodeId, r) {
     const a2 = add(A, scale(u, dot(sub(T, A), u)));
     const b2 = add(B, scale(u, dot(sub(T, B), u)));
     Object.assign(C, { x: a2.x, y: a2.y });
+    /** @type {Point} */
     const B2 = { id: newId(draft, 'n'), x: b2.x, y: b2.y, kind: 'node', nodeType: 'corner' };
     const i = path.points.findIndex((p) => p.id === nodeId);
     path.points.splice(i + 1, 0, B2);
@@ -208,6 +211,7 @@ export function apply(draft, nodeId, r) {
     const half = dist(A, B) / 2;
     const k1 = Math.max(1, dot(sub(T, A), u)) * 0.55, k2 = half * 0.55;
     Object.assign(C, { x: T.x, y: T.y, nodeType: 'smooth' });
+    /** @type {(p: Vec) => Point} */
     const mk = (p) => ({ id: newId(draft, 'h'), x: p.x, y: p.y, kind: 'handle' });
     const h1 = mk(add(A, scale(u, k1))), h2 = mk(sub(T, scale(v, k2)));
     const h3 = mk(add(T, scale(v, k2))), h4 = mk(add(B, scale(u, k1)));
