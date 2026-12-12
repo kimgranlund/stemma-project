@@ -1,7 +1,9 @@
 // The lint checks behind `npm run validate`, one per rubric rule that a script
 // can decide. Each check is
 //
-//   { name, criteria, scan(input) -> [{ key, message }], input(root) -> what scan reads, bad }
+//   { name, criteria, scan(input) -> [{ key, message }], input(root) -> what scan reads, bad, expect? }
+//
+// expect, for a check with several rules, lists a key per rule that `bad` must produce.
 //
 // scan is pure, so a check's negative control (`bad`, an input it must flag) runs
 // without touching the repo: `node scripts/lint/index.mjs --selftest`.
@@ -55,6 +57,8 @@ const RUNS_IN = ['page', 'worker', 'node'];
 // The files a Web Worker starts from: everything they reach must run in a worker.
 const WORKER_ENTRIES = ['src/workers/worker.js', 'src/store/storeWorker.js'];
 
+const existsIn = (root, name) => { try { return statSync(join(root, 'src', name, 'module.json')).isFile(); } catch { return false; } };
+
 /** { folder: manifest } for every folder under src/. A folder with no module.json maps to null. */
 export function readModules(root) {
   const out = {};
@@ -62,6 +66,7 @@ export function readModules(root) {
     if (!statSync(join(root, 'src', name)).isDirectory()) continue;
     let rec = null;
     try { rec = JSON.parse(readFileSync(join(root, 'src', name, 'module.json'), 'utf8')); } catch (err) { if (err.code !== 'ENOENT') rec = { error: err.message }; }
+    if (rec === null || typeof rec !== 'object' || Array.isArray(rec)) rec = rec === null && existsIn(root, name) ? { error: 'it must be one JSON object' } : rec;
     out[name] = rec;
   }
   return out;
@@ -76,7 +81,7 @@ const modules = {
     const out = [];
     for (const [name, rec] of Object.entries(mods)) {
       const at = `src/${name}/module.json`;
-      if (!rec) { out.push({ key: `missing ${name}`, message: `${at} is missing: every folder in src/ says what it may import, where it runs and whether it touches the DOM` }); continue; }
+      if (!rec) { out.push({ key: `missing ${name}`, message: `${at} is missing. Copy src/core/module.json and set id (${name}), layer (${LAYERS.join(' | ')}), mayImport (the src folders it imports), runsIn (${RUNS_IN.join(' | ')}) and dom (true only for code that touches the page). Rule R3, .claude/rules/modules.md.` }); continue; }
       if (rec.error) { out.push({ key: `json ${name}`, message: `${at} is not JSON: ${rec.error}` }); continue; }
       for (const [k, type] of Object.entries(MODULE_KEYS)) {
         const ok = type === 'array' ? Array.isArray(rec[k]) : typeof rec[k] === type;
@@ -86,17 +91,24 @@ const modules = {
       if (rec.id !== name) out.push({ key: `${name}.id`, message: `${at}: id is ${rec.id}; it must be the folder name, ${name}` });
       if (typeof rec.layer === 'string' && !LAYERS.includes(rec.layer)) out.push({ key: `${name}.layer`, message: `${at}: layer ${rec.layer} is not one of ${LAYERS.join(', ')}` });
       for (const r of Array.isArray(rec.runsIn) ? rec.runsIn : []) if (!RUNS_IN.includes(r)) out.push({ key: `${name}.runsIn`, message: `${at}: runsIn ${r} is not one of ${RUNS_IN.join(', ')}` });
-      for (const m of Array.isArray(rec.mayImport) ? rec.mayImport : []) if (!(m in mods)) out.push({ key: `${name}.mayImport.${m}`, message: `${at}: mayImport names ${m}, which is not a folder in src/` });
+      for (const m of Array.isArray(rec.mayImport) ? rec.mayImport : []) if (m === name) out.push({ key: `${name}.mayImport.${m}`, message: `${at}: a folder does not list itself in mayImport` });
+      else if (!Object.hasOwn(mods, m)) out.push({ key: `${name}.mayImport.${m}`, message: `${at}: mayImport names ${m}, which is not a folder in src/` });
       if (rec.dom && rec.runsIn?.includes('worker')) out.push({ key: `${name}.dom`, message: `${at}: a folder that runs in a worker cannot touch the DOM` });
     }
     return out;
   },
-  bad: { core: { id: 'core', layer: 'L9', mayImport: ['nowhere'], runsIn: ['page'], dom: false, extra: 1 }, ops: null },
+  bad: {
+    core: { id: 'core', layer: 'L9', mayImport: ['nowhere', 'core'], runsIn: ['moon'], dom: false, extra: 1 },
+    ops: null,
+    pathops: { id: 'path', layer: 'L0', mayImport: 'core', runsIn: ['worker'], dom: true },
+    draw: { error: 'Unexpected token' },
+  },
+  expect: ['missing ops', 'json draw', 'core.layer', 'core.runsIn', 'core.extra', 'core.mayImport.nowhere', 'core.mayImport.core', 'pathops.id', 'pathops.mayImport', 'pathops.dom'],
 };
 
 const layers = {
   name: 'layers',
-  criteria: 'A3 A4 A7 M3 W3',
+  criteria: 'A3 A4 A7 M3 R3',
   input: (root) => ({ files: readSources(root, ['src']), modules: readModules(root) }),
   scan({ files, modules: mods }) {
     const out = [];
@@ -122,19 +134,34 @@ const layers = {
         out.push({ key: `dom in ${file}`, message: `${file} touches the DOM, but src/${from}/module.json says dom: false` });
       }
     }
-    // W3: what a worker loads must say it runs in a worker.
-    const seen = new Set();
-    const visit = (f) => { if (seen.has(f) || !byFile.has(f)) return; seen.add(f); for (const d of deps.get(f) ?? []) visit(d); };
-    for (const e of WORKER_ENTRIES) visit(e);
-    for (const folder of new Set([...seen].map(folderOf))) {
-      if (folder && folder !== '(root)' && mods[folder] && !mods[folder].runsIn?.includes('worker')) out.push({ key: `worker loads ${folder}`, message: `a Web Worker loads src/${folder}/, but its module.json runsIn does not list worker` });
+    // R3: what a Web Worker loads must say it runs in a worker. `via` keeps the chain for the message.
+    const via = new Map();
+    const reached = new Set();
+    const visit = (f, from) => {
+      const folder = folderOf(f);
+      if (folder && !reached.has(folder)) { reached.add(folder); via.set(folder, [from, f].filter(Boolean)); }
+      if (via.has(f) || !byFile.has(f)) return; // vendor files are not read, but their folder counts
+      via.set(f, from);
+      for (const d of deps.get(f) ?? []) visit(d, f);
+      if (/import\(\s*[^'"\s]/.test(byFile.get(f).text)) out.push({ key: `worker import in ${f}`, message: `${f} is loaded by a Web Worker and imports a computed path; write the path as a string so the checks can follow it` });
+    };
+    for (const e of WORKER_ENTRIES) visit(e, null);
+    for (const folder of reached) {
+      if (folder === '(root)' || !mods[folder] || mods[folder].runsIn?.includes('worker')) continue;
+      const [from, to] = via.get(folder);
+      out.push({ key: `worker loads ${folder}`, message: `a Web Worker loads src/${folder}/ (${from ?? 'entry'} imports ${to}), but src/${folder}/module.json runsIn does not list worker. Add "worker" to runsIn and set dom: false, or stop importing it from worker code.` });
     }
     return dedupe(out);
   },
   bad: {
-    files: [{ file: 'src/core/x.js', text: "import { a } from '../ops/util.js';\ndocument.body;\n" }, { file: 'src/workers/worker.js', text: "import '../ui/y.js';\n" }, { file: 'src/ui/y.js', text: '' }],
-    modules: { core: { mayImport: [], dom: false, runsIn: ['page'] }, ops: { mayImport: [] }, workers: { mayImport: ['core'], runsIn: ['worker'] }, ui: { mayImport: [], runsIn: ['page'], dom: true } },
+    files: [
+      { file: 'src/core/x.js', text: "import { a } from '../ops/util.js';\ndocument.body;\n" },
+      { file: 'src/workers/worker.js', text: "import '../ui/y.js';\nimport '../vendor/v.js';\nconst m = await import(name);\n" },
+      { file: 'src/ui/y.js', text: '' },
+    ],
+    modules: { core: { mayImport: [], dom: false, runsIn: ['page'] }, ops: { mayImport: [] }, workers: { mayImport: ['core', 'ui', 'vendor'], runsIn: ['worker'] }, ui: { mayImport: [], runsIn: ['page'], dom: true }, vendor: { mayImport: [], runsIn: ['page'] } },
   },
+  expect: ['core -> ops', 'dom in src/core/x.js', 'worker loads ui', 'worker loads vendor', 'worker import in src/workers/worker.js'],
 };
 
 // ------------------------------------------------------------ N2, N3, S1, S2: ops

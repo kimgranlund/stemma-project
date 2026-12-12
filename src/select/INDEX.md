@@ -6,7 +6,7 @@ The selector language: where words meet geometry.
 
 | File | What it is |
 |---|---|
-| `module.json` |  |
+| `module.json` | The folder's manifest: layer L1, may import core, measure, vocab; runs in page, worker, node. |
 | `selector.js` | The selector language: where words meet geometry. |
 
 <!-- end of generated part -->

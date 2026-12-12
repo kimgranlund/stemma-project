@@ -9,7 +9,7 @@ L1 measures: properties derived from a layer's geometry as pure functions, never
 | `anatomy.js` | L1 anatomy detectors: counters and stems of one glyph layer, read from its geometry. |
 | `index.js` | L1 measures: derived properties as pure functions of a layer. |
 | `ink.js` | L1: rays across the ink. |
-| `module.json` |  |
+| `module.json` | The folder's manifest: layer L1, may import core, vocab; runs in page, worker, node. |
 | `whitespace.js` | L1: the white space of a glyph layer, and which side of each segment faces a counter. |
 
 <!-- end of generated part -->

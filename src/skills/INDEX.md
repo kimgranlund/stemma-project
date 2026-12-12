@@ -8,7 +8,7 @@ Chat skills: the built-in Markdown files in `builtin/`, their generated `registr
 |---|---|
 | `hash.js` | A short stable hash (FNV-1a) of a skill file's text, so accepting a skill proposal can tell the file changed since it was proposed. |
 | `index.js` | The built-in skills (src/skills/registry.json, generated from src/skills/builtin/*.md by scripts/build-skills.mjs) and the skill set helpers. |
-| `module.json` |  |
+| `module.json` | The folder's manifest: layer L4, may import core, ops, select, vocab, tools; runs in page, node. |
 | `registry.json` |  |
 | `skill.js` | Skills: one Markdown file per skill, with a small frontmatter block. |
 

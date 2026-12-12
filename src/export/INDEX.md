@@ -12,7 +12,7 @@ Font binaries from a Stemma font: static OTF and TTF per master and instance, an
 | `derive.js` | A derived italic sibling of an export target (issue #85): built from the same source at export time, never drawn into the masters. |
 | `formats.js` | The formats a project exports to, with the label and summary the menu, the CLI and the model's project tool show. |
 | `marks.js` | Mark attachment for the static writer (issue #82): GPOS mark-to-base and mark-to-mark lookups and GDEF glyph classes, built from the anchors of the layers being exported, the same … |
-| `module.json` |  |
+| `module.json` | The folder's manifest: layer io, may import core, pathops, treatments, vocab, vendor, formats; runs in page, worker, node. |
 | `outlines.js` | Font outlines from Stemma layers: components resolved, quadratic source curves read as TrueType splines, overlaps removed, directions set, and the result rounded for CFF (cubic, … |
 | `proof.js` | A proof sample compared against the exact bytes of a built font (issue #86). |
 | `sfnt.js` | Big-endian binary writing and the sfnt wrapper (the table directory every OpenType font starts with). |

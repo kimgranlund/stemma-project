@@ -178,25 +178,24 @@ Each folder under `src/` gets a `module.json`, the one home for facts about the 
 {
   "id": "measure",
   "layer": "L1",
-  "summary": "Derived properties of a layer as pure functions: angles, tension, ink runs, counters and stems.",
-  "entry": "index.js",
-  "public": ["measureLayer", "measures", "inkRuns", "anatomyOf"],
   "mayImport": ["core", "vocab"],
-  "runsIn": ["main", "worker"],
-  "registries": ["measures"]
+  "runsIn": ["page", "worker", "node"],
+  "dom": false
 }
 ```
 
-- The `layers` check (A3) reads `mayImport` from here instead of a table in the script.
-- `public` lists what other folders may import; importing anything else from the folder fails `layers`.
-- `runsIn` says whether code may touch the DOM (`main`) or must stay pure for workers (`worker`), which M3 and W3 check.
-- `scripts/build-registries.mjs` also writes `src/modules.generated.json` and the module table in `docs/MODULES.md`, so the map of the code is never written by hand.
+- The `layers` check (A3) reads `mayImport` from here; there is no table in the script.
+- `dom` says whether the folder's code may touch the page; `layers` refuses `document` and `window` elsewhere (M3).
+- `runsIn` lists where the code runs (page, worker, node). `layers` walks the imports from the Web Worker entries and fails a folder they reach that does not list `worker` (R3).
+- An optional `note` says why a dependency is there.
+- The folder's job is not repeated here: it lives in the hand part of the folder's `INDEX.md` (F5).
+- Not yet: a `public` list of what other folders may import (waits for Kim's decision; see Decisions).
 
 | Id | Severity | Passes when | Check |
 | --- | --- | --- | --- |
 | R1 | Major | Every registry item is declared once, beside its code; no hand-typed second list. | **check** `registries`: the hand lists in `treatments/index.js`, `vocab/index.js` and `agent/commands.js` are gone |
 | R2 | Major | Every generated index is fresh and says it is generated in its first key or line. | `build-registries.mjs --check` |
-| R3 | Major | Every folder in `src/` has a valid `module.json`, and its `public` and `mayImport` hold. | `layers` |
+| R3 | Major | Every folder in `src/` has a valid `module.json`, and its `mayImport`, `dom` and `runsIn` hold. | `modules`, `layers` |
 | R4 | Major | Registries agree with each other (ops and concepts, tools and CLI, skills and tools). | `registries` |
 
 ## F. Folder structure and entry files
