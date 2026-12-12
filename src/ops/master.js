@@ -3,13 +3,15 @@
 // Font operations (scope 'font') on the font's masters. A master's id never
 // changes; its name is a label. addMaster makes either an independent duplicate
 // of another master (every layer, smart layer, component, anchor and live
-// treatment deep-copied, so point ids still match across masters) or empty
-// layers in every glyph slot. A metric or zone edit moves reference lines only,
+// treatment deep-copied, so point ids still match across masters), empty
+// layers in every glyph slot, or the blend of the masters at its location
+// (the blend interpolate and export draw; issue #196). A metric or zone edit moves reference lines only,
 // never artwork. Every operation checks the final designspace
 // (src/core/designspace.js) and fails with no change when it is invalid.
 
 import { clone, makeLayer, defaultMasterOf } from '../core/model.js';
-import { axesOf, designspaceProblems, designToUser, freeId } from '../core/designspace.js';
+import { axesOf, designspaceProblems, designToUser, userToDesign, freeId } from '../core/designspace.js';
+import { mastersAt, glyphAt } from '../core/interpolate.js';
 
 const METRICS = ['ascender', 'capHeight', 'xHeight', 'baseline', 'descender'];
 const masterRef = { type: 'string', description: 'A master, by id or name' };
@@ -76,20 +78,83 @@ function followOrigin(font) {
   });
 }
 
+
+/** The axes in design coordinates as the variation model takes them, ranges reaching every master (as export reads them). */
+/** @param {any} font @returns {{ tag: string, min: number, max: number, default: number }[]} */
+function designAxesOf(font) {
+  const def = defaultMasterOf(font);
+  return axesOf(font).map((/** @type {any} */ a) => {
+    const vals = font.masters.map((/** @type {any} */ m) => m.location?.[a.tag]).filter((/** @type {any} */ v) => v != null);
+    return { tag: a.tag, min: Math.min(userToDesign(a, a.minimum), ...vals), max: Math.max(userToDesign(a, a.maximum), ...vals), default: def.location?.[a.tag] ?? userToDesign(a, a.default) };
+  });
+}
+
+/**
+ * The blend of the existing masters at a design location, for addMaster copy "interpolate": the masters it
+ * draws from and, per glyph, a layer (outlines, anchors, components and width blended; the donor's other
+ * fields such as live treatments kept) or the reason it can't be blended. Metrics and kerning blend too.
+ * @param {any} font @param {Record<string, number>} location @param {any} donor @param {string} id @param {any} ctx
+ */
+function blendAt(font, location, donor, id, ctx) {
+  const axes = designAxesOf(font);
+  for (const a of axes) {
+    const v = location[a.tag];
+    if (v != null && (v < a.min - 1e-9 || v > a.max + 1e-9)) ctx.fail(`${a.tag} ${v} is outside the axis (${a.min} to ${a.max}, design coordinates); interpolate blends inside it only. Use copy "outlines" to start from one master`);
+  }
+  const at = Object.fromEntries(axes.map((a) => [a.tag, location[a.tag] ?? a.default]));
+  /** @type {{ m: any, w: number }[]} */
+  const used = mastersAt(font, at, axes);
+  /** @param {(m: any) => number} get */
+  const mix = (get) => used.reduce((s, { m, w }) => s + w * get(m), 0);
+  /** @type {Record<string, any>} */
+  const layers = {};
+  /** @type {string[]} */
+  const unblended = [];
+  for (const [name, g] of Object.entries(font.glyphs)) {
+    const r = glyphAt(font, name, at, { axes, used, draw: (l) => l });
+    const base = g.layers[donor.id];
+    if (r.problem) { unblended.push(`${name} (${r.problem})`); continue; }
+    const { paths, anchors, components, width } = /** @type {any} */ (r.layer);
+    const round = (/** @type {number} */ x) => Math.round(x * 1000) / 1000;
+    layers[name] = {
+      ...clone(base ?? makeLayer(name, id, width)), masterId: id, width: round(width),
+      paths: paths.map((/** @type {any} */ p) => ({ ...p, points: p.points.map((/** @type {any} */ q) => ({ ...q, x: round(q.x), y: round(q.y) })) })),
+      ...(anchors ? { anchors: anchors.map((/** @type {any} */ a) => ({ ...a, x: round(a.x), y: round(a.y) })) } : {}),
+      ...(components ? { components } : {}),
+    };
+  }
+  const metricKeys = METRICS.filter((k) => used.every(({ m }) => Number.isFinite(m.metrics?.[k])));
+  const metricsAt = Object.fromEntries(metricKeys.map((k) => [k, Math.round(mix((m) => m.metrics[k]))]));
+  // Kerning blends record by record when every master holds its kerning in the model with the same groups.
+  /** @type {Record<string, Record<string, number>> | null} */
+  let kerning = null;
+  const sameGroups = used.every(({ m }) => JSON.stringify(m.groups ?? {}) === JSON.stringify(used[0].m.groups ?? {}));
+  if (used.every(({ m }) => m.kerning) && sameGroups) {
+    /** @type {Record<string, Record<string, number>>} */
+    const k = {};
+    for (const { m } of used) for (const [l, row] of Object.entries(m.kerning)) for (const r of Object.keys(row)) {
+      k[l] ??= {};
+      k[l][r] ??= Math.round(mix((x) => Number(x.kerning[l]?.[r] ?? 0)));
+    }
+    kerning = k;
+  }
+  return { used, layers, unblended, metrics: metricsAt, kerning, groups: kerning ? clone(used[0].m.groups ?? {}) : null };
+}
+
 export function register(registry) {
   registry.define({
     name: 'addMaster',
     namespace: 'master',
     scope: 'font',
     inverse: 'deleteMaster',
-    summary: 'Add a master at a location on the existing axes. copy "outlines" (default) duplicates another master (from; default the default master) as an independent copy: every layer, smart layer, component, anchor and live treatment, with the same point ids. copy "empty" gives every glyph an empty layer with the donor\'s width. The new master gets its own id and UFO folder; nothing is shared with the donor.',
+    summary: 'Add a master at a location on the existing axes. copy "outlines" (default) duplicates another master (from; default the default master) as an independent copy: every layer, smart layer, component, anchor and live treatment, with the same point ids. copy "empty" gives every glyph an empty layer with the donor\'s width. copy "interpolate" draws each glyph as the existing masters blend at the new location (outlines, anchors, components, widths, vertical metrics and kerning), with the masters\' point ids, so it is compatible from the start; live treatments and smart layers come from the donor, and a glyph that cannot be blended gets the donor\'s layer and a warning. The new master gets its own id and UFO folder; nothing is shared with the donor.',
     args: {
       type: 'object',
       properties: {
         name: { type: 'string', description: 'The new master\'s name, such as Condensed' },
         location,
         from: masterRef,
-        copy: { enum: ['outlines', 'empty'], description: 'outlines (default): an independent duplicate; empty: empty layers in every glyph' },
+        copy: { enum: ['outlines', 'empty', 'interpolate'], description: 'outlines (default): an independent duplicate; empty: empty layers in every glyph; interpolate: the blend of the masters at the location' },
         metrics,
         id: { type: 'string', description: 'The new master id; default from the name' },
       },
@@ -106,22 +171,25 @@ export function register(registry) {
       const id = args.id ?? (font.masters.some((m) => m.id === slug(args.name)) ? freeId(font.masters.map((m) => m.id), `${slug(args.name)}-`) : slug(args.name));
       if (font.masters.some((m) => m.id === id)) ctx.fail(`a master already has the id ${id}`);
       checkTags(font, args.location, ctx, 'addMaster');
+      const blend = copy === 'interpolate' ? blendAt(font, { ...(donor.location ?? {}), ...args.location }, donor, id, ctx) : null;
+      const duplicate = copy !== 'empty';
       const master = {
         id, name: args.name,
         location: { ...(donor.location ?? {}), ...args.location },
-        metrics: { ...clone(donor.metrics ?? {}), ...(args.metrics ?? {}) },
+        metrics: { ...clone(donor.metrics ?? {}), ...(blend?.metrics ?? {}), ...(args.metrics ?? {}) },
         ...(donor.zones ? { zones: clone(donor.zones) } : {}),
         // Kerning lives on the master: a duplicate starts with the donor's groups and pairs.
-        ...(copy === 'outlines' && donor.groups ? { groups: clone(donor.groups) } : {}),
-        ...(copy === 'outlines' && donor.kerning ? { kerning: clone(donor.kerning) } : {}),
+        ...(blend?.kerning ? { groups: blend.groups, kerning: blend.kerning } : {}),
+        ...(!blend?.kerning && duplicate && donor.groups ? { groups: clone(donor.groups) } : {}),
+        ...(!blend?.kerning && duplicate && donor.kerning ? { kerning: clone(donor.kerning) } : {}),
         ufo: {
           dir: freshDir(font, args.name),
-          fontinfo: copy === 'outlines' ? clone(donor.ufo?.fontinfo ?? {}) : {},
-          lib: copy === 'outlines' ? clone(donor.ufo?.lib ?? {}) : {},
-          layers: copy === 'outlines' ? clone(donor.ufo?.layers ?? []) : [],
+          fontinfo: duplicate ? clone(donor.ufo?.fontinfo ?? {}) : {},
+          lib: duplicate ? clone(donor.ufo?.lib ?? {}) : {},
+          layers: duplicate ? clone(donor.ufo?.layers ?? []) : [],
           contents: {},
           // Files Stemma does not model (kerning, groups, features, backgrounds) are copied from the donor's folder on save.
-          ...(copy === 'outlines' && donor.ufo?.dir ? { copyFrom: donor.ufo.dir } : {}),
+          ...(duplicate && donor.ufo?.dir ? { copyFrom: donor.ufo.dir } : {}),
         },
       };
       const missing = [], smart = [];
@@ -130,10 +198,10 @@ export function register(registry) {
         const from = g.layers[donor.id];
         if (!from) missing.push(name);
         const width = from?.width ?? Object.values(g.layers)[0]?.width ?? 0;
-        const layer = copy === 'outlines' && from ? { ...clone(from), masterId: id } : makeLayer(name, id, width);
+        const layer = blend?.layers[name] ?? (duplicate && from ? { ...clone(from), masterId: id } : makeLayer(name, id, width));
         const next = { ...g, layers: { ...g.layers, [id]: layer } };
         const sl = g.smartLayers?.[donor.id];
-        if (sl?.length && copy === 'outlines') {
+        if (sl?.length && duplicate) {
           next.smartLayers = { ...g.smartLayers, [id]: sl.map((l) => ({ ...clone(l), masterId: id })) };
           smart.push(name);
         } else if (sl?.length) smart.push(name);
@@ -144,10 +212,13 @@ export function register(registry) {
       font.designspace = withAxes(font);
       mustBeValid(font, ctx);
       if (missing.length) ctx.warn('incompleteCoverage', `${missing.length} glyph${missing.length === 1 ? ' has' : 's have'} no ${donor.name} layer, so ${missing.length === 1 ? 'it gets' : 'they get'} an empty one in ${args.name}: ${missing.slice(0, 20).join(', ')}`);
+      if (blend?.unblended.length) ctx.warn('notBlended', `${blend.unblended.length} glyph${blend.unblended.length === 1 ? '' : 's'} could not be blended, so ${blend.unblended.length === 1 ? 'it has' : 'they have'} ${donor.name}'s drawing in ${args.name}: ${blend.unblended.slice(0, 20).join(', ')}`);
+      if (blend && !blend.kerning && blend.used.some(({ m }) => m.kerning || m.groups)) ctx.warn('kerningCopied', `kerning was copied from ${donor.name}, not blended: the masters' kerning groups differ or one keeps its kerning only on disk`);
       if (copy === 'empty' && smart.length) ctx.warn('smartLayersEmpty', `${smart.join(', ')} ${smart.length === 1 ? 'is a smart part' : 'are smart parts'}; ${args.name} has no smart layers for ${smart.length === 1 ? 'it' : 'them'} until you draw them`);
       return {
         created: [], master: { id, name: args.name, location: master.location, from: donor.id, copy, dir: master.ufo.dir },
-        glyphs: Object.keys(glyphs).length, missing, smartLayers: copy === 'outlines' ? smart : [],
+        ...(blend ? { blendedFrom: Object.fromEntries(blend.used.map(({ m, w }) => [m.name, Math.round(w * 1e6) / 1e6])), unblended: blend.unblended } : {}),
+        glyphs: Object.keys(glyphs).length, missing, smartLayers: duplicate ? smart : [],
       };
     },
   });

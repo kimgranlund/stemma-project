@@ -542,3 +542,48 @@ test('#88: a held retag goes stale when the places it previewed change before ac
   await assert.rejects(runCommand(s, `accept ${r.proposal}`), /stale: the masters, instances or axes changed since its designspace preview/);
   assert.equal(s.font.designspace.axes[0].tag, 'wdth', 'nothing landed');
 });
+
+/** Light at wght 300 and Bold at 700, with one compatible glyph, one that is not, kerning and anchors. */
+function weightFont() {
+  const light = makeLayer('n', 'Light', 560, [rect(80, 0, 40, 500)]);
+  light.anchors = [{ id: 'a1', name: 'top', x: 280, y: 500 }];
+  light.treatments = [{ id: 't1', type: 'inkTrap', target: 'n3', params: { depth: 20 } }];
+  const bold = makeLayer('n', 'Bold', 600, [rect(50, 0, 110, 520)]);
+  bold.anchors = [{ id: 'a1', name: 'top', x: 300, y: 520 }];
+  const oL = makeLayer('o', 'Light', 560, [rect(50, 0, 460, 500)]);
+  const oB = makeLayer('o', 'Bold', 600, [rect(40, 0, 520, 500), rect(200, 100, 200, 300)]);
+  return {
+    familyName: 'Weights', unitsPerEm: 1000, rev: 0, defaultMaster: 'Light',
+    masters: [
+      { id: 'Light', name: 'Light', location: { wght: 300 }, metrics: { ...metrics }, kerning: { n: { o: -10 } } },
+      { id: 'Bold', name: 'Bold', location: { wght: 700 }, metrics: { ...metrics, xHeight: 520 }, kerning: { n: { o: -30 }, o: { n: -8 } } },
+    ],
+    designspace: { axes: [{ id: 'axis1', tag: 'wght', name: 'Weight', minimum: 300, default: 300, maximum: 700, inner: '' }], instances: [], extra: [], extraSources: [] },
+    glyphs: { n: { name: 'n', unicodes: [0x6e], layers: { Light: light, Bold: bold } }, o: { name: 'o', unicodes: [0x6f], layers: { Light: oL, Bold: oB } } },
+  };
+}
+
+test('#196: a master interpolated at 400 draws the 3:1 blend with the masters\' ids; an incompatible glyph gets the donor\'s drawing and a warning', () => {
+  const s = createSession({ font: weightFont() });
+  const r = s.tools.edit([{ op: 'addMaster', args: { name: 'Regular', location: { wght: 400 }, copy: 'interpolate' } }], { why: 'Add Regular' });
+  assert.equal(r.applied, true);
+  assert.deepEqual(r.results[0].blendedFrom, { Light: 0.75, Bold: 0.25 });
+  const n = layerOf(s, 'n', 'Regular'), l = layerOf(s, 'n', 'Light');
+  assert.equal(n.width, 570);
+  assert.deepEqual(n.paths[0].points.map((p) => [p.id, p.x, p.y]), l.paths[0].points.map((p, i) => [p.id, 0.75 * p.x + 0.25 * layerOf(s, 'n', 'Bold').paths[0].points[i].x, 0.75 * p.y + 0.25 * layerOf(s, 'n', 'Bold').paths[0].points[i].y]));
+  assert.deepEqual(n.anchors.map((a) => [a.name, a.x, a.y]), [['top', 285, 505]]);
+  assert.deepEqual(n.treatments, l.treatments);
+  const regular = s.font.masters.find((m) => m.id === 'Regular');
+  assert.equal(regular.metrics.xHeight, 505);
+  assert.deepEqual(regular.kerning, { n: { o: -15 }, o: { n: -2 } });
+  assert.deepEqual(layerOf(s, 'o', 'Regular').paths.map((p) => p.points.length), [4]);
+  assert.match(JSON.stringify(r.warnings), /1 glyph could not be blended.*o \(path counts differ/);
+  assert.deepEqual(layerOf(s, 'n', 'Light'), l);
+});
+
+test('#196: interpolate refuses a location outside the axis and changes nothing', () => {
+  const s = createSession({ font: weightFont() });
+  const before = s.font;
+  assert.throws(() => s.tools.edit([{ op: 'addMaster', args: { name: 'Black', location: { wght: 900 }, copy: 'interpolate' } }]), /wght 900 is outside the axis \(300 to 700/);
+  assert.equal(s.font, before);
+});
