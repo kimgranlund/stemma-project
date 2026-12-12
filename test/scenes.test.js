@@ -125,6 +125,7 @@ import { lineOccurrence } from '../src/core/text.js';
 
 test('occurrence: index 1 and 3 of "vovo" stay apart through a master switch and a replay, and the agent sees the same one', async () => {
   const s = createSession({ font: createSampleFont() });
+  const rev = s.font.rev, undo = s.state.undoStack.length;
   let r = await runCommand(s, 'scene line "vovo" --at 3');
   assert.deepEqual([r.occurrence.index, r.occurrence.glyph, r.occurrence.nth, r.occurrence.of], [3, 'o', 2, 2]);
   s.canvas.setMaster('m-bold');
@@ -132,7 +133,6 @@ test('occurrence: index 1 and 3 of "vovo" stay apart through a master switch and
   assert.deepEqual(s.tools.context().occurrence, s.occurrence(), 'the agent reports the occurrence the canvas edits');
   s.canvas.setOccurrence(1);
   assert.equal(s.occurrence().index, 1, 'same glyph, other occurrence');
-  const rev = s.font.rev, undo = s.state.undoStack.length;
   assert.equal(s.font.rev, rev); assert.equal(s.state.undoStack.length, undo, 'viewing leaves history clean');
   // Replay: the same commands on a fresh session land on the same occurrence.
   const t = createSession({ font: createSampleFont() });
@@ -141,6 +141,15 @@ test('occurrence: index 1 and 3 of "vovo" stay apart through a master switch and
   assert.equal(t.occurrence().index, 1);
   s.canvas.setGlyph('n');
   assert.equal(s.occurrence().index, s.glyphsInView().indexOf('n'), 'choosing a glyph goes back to its first occurrence');
+  assert.deepEqual([s.occurrence().left, s.occurrence().right, s.occurrence().appended], [null, null, true], 'a glyph shown after the line is no pair');
+  // --at is checked before anything changes, and is read only outside the text's quotes.
+  await assert.rejects(runCommand(s, 'scene line "nn" --at 9'), /No occurrence 9: "nn" spells 2 glyphs/);
+  assert.deepEqual(s.state.line, ['v', 'o', 'v', 'o'], 'a refused --at leaves the line as it was');
+  await assert.rejects(runCommand(s, 'scene line "vovo" --at'), /--at takes an occurrence counted from 0/);
+  r = await runCommand(s, 'scene line "vo --at o"');
+  assert.equal(s.state.lineText, 'vo --at o');
+  r = await runCommand(s, 'scene Line "vovo" --at 1');
+  assert.equal(r.occurrence.index, 1, 'the scene name is read in any case');
   await assert.rejects(runCommand(s, 'scene line --at 40'), /No occurrence 40: the line has/);
   await assert.rejects(runCommand(s, 'scene proof "no" --at 1'), /--at picks an occurrence in the line/);
 });
@@ -156,4 +165,7 @@ test('occurrence: a space, a line break or a missing character is a boundary, ne
   assert.deepEqual([at(0).left, at(1).left], [null, 'n']);
   assert.equal(lineOccurrence(font, names, null, 2).left, 'o', 'without the text, neighbours are the adjacent names');
   assert.equal(at(9), null);
+  const astral = 'o\u{1D400}v';
+  const occ = lineOccurrence(font, namesForText(font, astral), astral, 1);
+  assert.deepEqual([occ.glyph, occ.left, occ.span], ['v', null, [3, 4]], 'a supplementary character the font lacks keeps its two-unit span and breaks the pair');
 });

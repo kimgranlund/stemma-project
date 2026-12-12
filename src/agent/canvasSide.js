@@ -66,14 +66,15 @@ export function canvasSide(shared) {
     /**
      * Edit one occurrence in the line (issue #63): index counts from 0 over the glyphs in view,
      * so the second V of "AVAV" (index 3) stays apart from the first (index 1). A view change:
-     * no op, no undo step. The selection stays when the glyph does.
+     * no op, no undo step. Another occurrence of the same glyph keeps the selection, because the
+     * points are the same points.
      * @param {number} index
      */
     setOccurrence(index) {
       const names = shared.glyphsInView();
       if (!Number.isInteger(index) || !names[index]) throw new Error(`No occurrence ${index}: the line has ${names.length} glyphs (${names.join(' ')}), counted from 0.`);
       if (names[index] !== s.glyph) { s.glyph = names[index]; s.selection.clear(); s.highlight = null; }
-      s.occurrence = index;
+      s.occurrence = { index, glyphId: glyphIdOf(s.font, s.glyph) };
       emit('glyph');
       return index;
     },

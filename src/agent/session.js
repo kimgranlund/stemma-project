@@ -71,7 +71,7 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
     lastFind: null, // { handle, glyphIds, count } of the last find, while its highlight shows
     line: null, // glyph names in the edit view's text line; null means the glyph in view and its neighbours in font order
     lineText: null, // the text that spelled the line, when one did: its runs say where a space or a missing character breaks a pair
-    occurrence: null, // which entry of the glyphs in view is being edited ("nonvon" has three n); null means the glyph's first
+    occurrence: null, // { index, glyphId }: which entry of the glyphs in view is edited ("nonvon" has three n); null means the glyph's first
     scene: 'letter', // what the canvas shows: one of SCENES (src/core/scenes.js)
     proofText: null, // the Proof scene's text; null means a text made from the glyphs in view
     proofGap: null, // the gap picked in Proof, { index, ids }: an index into the proof text's runs and the pair's glyph ids (#72)
@@ -131,8 +131,10 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
    */
   function occurrenceInView() {
     const names = glyphsInView();
-    let i = s.occurrence;
-    if (i == null || names[i] !== s.glyph) i = names.indexOf(s.glyph);
+    // The index holds only while it still points at the glyph in view, checked by id.
+    const o = s.occurrence;
+    let i = o && names[o.index] === s.glyph && glyphIdOf(s.font, s.glyph) === o.glyphId ? o.index : -1;
+    if (i < 0) i = names.indexOf(s.glyph);
     return lineOccurrence(s.font, names, s.line ? s.lineText : null, i);
   }
 

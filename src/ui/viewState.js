@@ -26,7 +26,8 @@ const ROOTS = {
   preview: (s) => s.preview,
   highlight: (s) => s.highlight,
   line: (s) => s.line,
-  occurrence: (s) => s.occurrence,
+  // The index set by a click or --at (null: the glyph's first); session.occurrence() resolves it.
+  occurrence: (s) => s.occurrence?.index ?? null,
   scene: (s) => s.scene,
   split: (s) => s.split,
   focus: (s) => s.focus,

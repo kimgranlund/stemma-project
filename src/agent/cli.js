@@ -47,7 +47,7 @@
 import { registry } from '../ops/index.js';
 import { vocab } from '../vocab/index.js';
 import { COMMANDS } from '../tools/commands.js';
-import { SCENES } from '../core/scenes.js';
+import { SCENES, sceneById } from '../core/scenes.js';
 import { namesForText } from '../core/text.js';
 
 export { COMMANDS };
@@ -429,11 +429,22 @@ export async function runCommand(session, line) {
         return { scene: st.scene, split: st.split, focus: st.focus };
       }
       let tail = sp2 < 0 ? '' : rest.slice(sp2 + 1).trim();
-      const atMatch = / ?--at (\S+)$/.exec(tail);
-      if (atMatch) tail = tail.slice(0, atMatch.index).trim();
-      const at = atMatch ? Number(atMatch[1]) : null;
+      // --at N comes after the text, outside its quotes: "vo --at o" is a text.
+      const close = /^["']/.test(tail) ? tail.indexOf(tail[0], 1) : -1;
+      const atMatch = /(?:^|\s)--at(?:\s+(\S+))?\s*$/.exec(tail.slice(close + 1));
+      let at = null;
+      if (atMatch) {
+        if (!/^\d+$/.test(atMatch[1] ?? '')) throw new Error('scene line --at takes an occurrence counted from 0, as in: scene line "AVAV" --at 3');
+        at = Number(atMatch[1]);
+        tail = tail.slice(0, close + 1 + atMatch.index).trim();
+        if (sceneById(name)?.id !== 'line') throw new Error('scene: --at picks an occurrence in the line, as in: scene line "AVAV" --at 3');
+      }
       const body = tail.replace(/^(["'])(.*)\1$/s, '$2');
-      if (atMatch && name !== 'line') throw new Error('scene: --at picks an occurrence in the line, as in: scene line "AVAV" --at 3');
+      // Refuse an occurrence the new line does not have before anything changes.
+      if (at !== null && body) {
+        const count = namesForText(session.font, body).length;
+        if (count && at >= count) throw new Error(`No occurrence ${at}: "${body}" spells ${count} glyphs, counted from 0.`);
+      }
       if (name) {
         const id = session.canvas.setScene(name);
         if (body && id === 'line') {

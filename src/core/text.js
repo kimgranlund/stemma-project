@@ -66,7 +66,9 @@ export function namesForText(font, text) {
  * @param {string[]} names    the glyphs in view, in order
  * @param {string | null} text  the text that spelled them, when it did
  * @param {number} index
- * @returns {{ index: number, glyph: string, nth: number, of: number, left: string | null, right: string | null, span: number[] | null } | null}
+ * When the text does not spell the glyph at that index (the glyph in view shown after the
+ * line), neighbours are null and appended is true.
+ * @returns {{ index: number, glyph: string, nth: number, of: number, left: string | null, right: string | null, span: number[] | null, appended?: boolean } | null}
  */
 export function lineOccurrence(font, names, text, index) {
   const glyph = names[index];
@@ -79,6 +81,8 @@ export function lineOccurrence(font, names, text, index) {
     if (at !== undefined && runs[at].glyph === glyph) {
       return { index, glyph, nth, of, left: runs[at - 1]?.glyph ?? null, right: runs[at + 1]?.glyph ?? null, span: runs[at].span };
     }
+    // The text does not spell this glyph here (the glyph in view, shown after the line): no pair.
+    return { index, glyph, nth, of, left: null, right: null, span: null, appended: true };
   }
   return { index, glyph, nth, of, left: names[index - 1] ?? null, right: names[index + 1] ?? null, span: null };
 }
