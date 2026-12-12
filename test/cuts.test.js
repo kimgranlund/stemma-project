@@ -163,3 +163,51 @@ test('the canvas mode: picking sets the pick and never the outline', async () =>
   assert.equal(s.state.cutPick, null);
   assert.equal(s.font.glyphs.T, before);
 });
+
+test('find and apply read one selector alike: junctions are listed by find, and drawn corners an overlap covers are skipped by apply with a reason (#191)', async () => {
+  const s = createSession({ font: teeFont(), glyph: 'T' });
+  const sel = 'T / Light >> corner[concave][sharp]';
+  const f = await s.tools.find(sel);
+  assert.equal(f.count, 2, 'the T has no drawn inside corner; its two junctions are found');
+  assert.equal(f.junctions, 2);
+  assert.deepEqual(s.state.sets.get(f.handle).ids.sort(), ['T/Light/ink/nx2x8', 'T/Light/ink/nx4x8']);
+  const viaSet = await s.tools.apply('inkTrap', f.handle, { depth: 15 });
+  assert.equal(viaSet.traps, f.count, 'apply on the found set cuts what find found');
+  s.tools.history('undo');
+  const viaSelector = await s.tools.apply('inkTrap', sel, { depth: 15 });
+  assert.equal(viaSelector.traps, f.count, 'apply on the same selector cuts the same corners');
+  // A drawn path with no overlap: no ink pass is needed and nothing is listed as a junction.
+  const plain = await s.tools.find('T / Light >> corner[convex]');
+  assert.equal(plain.junctions, undefined);
+
+  // An L whose inside corner (n5, at 50,50) a square covers: find lists the drawn corner, apply says why it skips it.
+  s.tools.edit([{ op: 'createGlyph', args: { name: 'Lsq' } }]);
+  s.tools.edit([
+    { op: 'addPath', glyph: 'Lsq', args: { points: [[0, 0], [200, 0], [200, 50], [50, 50], [50, 300], [0, 300]], closed: true }, allMasters: true },
+    { op: 'addPath', glyph: 'Lsq', args: { points: [[30, 30], [80, 30], [80, 80], [30, 80]], closed: true }, allMasters: true },
+  ]);
+  const hidden = await s.tools.find('Lsq / Light >> corner[concave][sharp]');
+  const r = await s.tools.apply('inkTrap', 'Lsq / Light >> corner[concave][sharp]', { depth: 10 });
+  assert.equal(r.traps + r.skippedCount, hidden.count, `found ${hidden.count}: ${r.traps} cut, ${r.skippedCount} skipped`);
+  assert.ok(r.skipped.some((k) => /inside where paths overlap/.test(k.reason)), JSON.stringify(r.skipped));
+});
+
+test('select, edit, inspect and measure on a found set take drawn points only; junctions go to apply (#191 review)', async () => {
+  const s = createSession({ font: teeFont(), glyph: 'T' });
+  const concave = await runCommand(s, 'select corner[concave]');
+  assert.equal(concave.selected, 0, 'the T has no drawn inside corner');
+  assert.equal(concave.junctionsNotSelected, 2);
+  assert.deepEqual([...s.state.selection], []);
+  const all = await runCommand(s, 'select corner');
+  assert.equal(all.selected, 8);
+  assert.ok([...s.state.selection].every((id) => !id.startsWith('nx')), 'no junction id in the selection');
+  const moved = s.tools.edit([{ op: 'moveNodes', args: { ids: [...s.state.selection], dx: 0, dy: 5 } }]);
+  assert.equal(moved.applied, true, 'the selection select made is all movable points');
+  // A found set with junctions and drawn corners: inspect and measure skip the junctions.
+  const f = await s.tools.find('T / Light >> corner');
+  assert.equal(f.count, 10);
+  const ins = s.tools.inspect(f.handle);
+  assert.equal(ins.count, 8);
+  assert.ok(ins.items.every((it) => !/\/nx/.test(it.address)));
+  assert.deepEqual(Object.keys(s.tools.measure('turnAngle', f.handle).perMaster.Light).length, 8);
+});

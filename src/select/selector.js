@@ -12,7 +12,7 @@
 
 import { vocab, normalizeLabel } from '../vocab/index.js';
 import { measureLayer, measures } from '../measure/index.js';
-import { segmentsOf, segmentCubic, segIdFor, masterById, settingsOf } from '../core/model.js';
+import { segmentsOf, segmentCubic, segIdFor, masterById, settingsOf, INK_PATH } from '../core/model.js';
 import { cubicInflections } from '../core/geometry.js';
 
 export class SelectorError extends Error {
@@ -482,16 +482,23 @@ export function summarize(font, sel, perLayer) {
   const ids = [];
   const byGlyph = {}, byMaster = {};
   const sets = {};
-  for (const { glyph, master, ids: local, layer } of perLayer) {
+  let junctionCount = 0;
+  for (const { glyph, master, ids: drawn, junctions = [], layer } of perLayer) {
     const mName = masterById(font, master)?.name ?? master;
     const pathOf = layer ? idToPath(layer) : new Map();
-    for (const id of local) ids.push(`${glyph}/${mName}/${pathOf.get(id) ?? '?'}/${id}`);
+    for (const id of drawn) ids.push(`${glyph}/${mName}/${pathOf.get(id) ?? '?'}/${id}`);
+    // A junction is a corner of the ink outline (the union of the paths), not a drawn node: its
+    // address names the ink outline in place of a path.
+    for (const id of junctions) ids.push(`${glyph}/${mName}/${INK_PATH}/${id}`);
+    junctionCount += junctions.length;
+    const local = [...drawn, ...junctions];
     if (local.length) byGlyph[glyph] = (byGlyph[glyph] ?? 0) + local.length;
     byMaster[mName] = (byMaster[mName] ?? 0) + local.length;
     (sets[glyph] ??= []).push(local.slice().sort().join(','));
   }
   const sameInAllMasters = Object.values(sets).every((s) => s.every((x) => x === s[0]));
   return {
+    ...(junctionCount ? { junctions: junctionCount, junctionNote: 'Junctions (ids nx…, path "ink") are corners where paths overlap, on the ink outline: apply and cuts treat them; edit cannot move them, since no drawn node is there.' } : {}),
     selector: sel.source ?? null,
     parsed: { glyphs: sel.glyphs, masters: sel.masters, element: sel.element, preds: sel.preds, not: sel.not },
     reading: readSelector(sel),

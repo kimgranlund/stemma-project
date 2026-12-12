@@ -2064,6 +2064,49 @@
    ]
   },
   {
+   "id": "treat-self-overlap-find-matches-apply",
+   "category": "treatment",
+   "request": "This n is one path whose arm runs back into the stem. Find its sharp inside corners, then put ink traps on what you found.",
+   "glyph": "selfn",
+   "calls": [
+    "edit createGlyph name=selfn -- New selfn",
+    "edit [{\"op\":\"addPath\",\"glyph\":\"selfn\",\"args\":{\"points\":[[0,0],[100,0],[100,700],[0,700],[0,410],[300,400],[300,460],[40,460],[20,380]],\"closed\":true},\"allMasters\":true}] -- Draw one path that overlaps itself",
+    "find selfn / Light >> corner[concave][sharp]",
+    "apply inkTrap $c1 --depth 20"
+   ],
+   "expect": [
+    {
+     "result": "traps",
+     "equals": 3
+    },
+    {
+     "result": "skippedCount",
+     "equals": 0
+    },
+    {
+     "ink": "selfn/Light",
+     "y": 455,
+     "live": true,
+     "runs": 2,
+     "first": [
+      0,
+      91.3
+     ],
+     "tolerance": 1
+    },
+    {
+     "ink": "selfn/Light",
+     "x": 103,
+     "live": true,
+     "runs": 1,
+     "widths": [
+      45.6
+     ],
+     "tolerance": 1
+    }
+   ]
+  },
+  {
    "id": "model-edit-middle",
    "category": "model",
    "request": "Add a point in the middle of n's shoulder (as the chat agent's edit tool call).",

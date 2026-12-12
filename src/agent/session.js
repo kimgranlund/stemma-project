@@ -30,7 +30,7 @@
 
 import { registry } from '../ops/index.js';
 import { lineOccurrence } from '../core/text.js';
-import { parseAddress, masterById, findPoint, settingsOf, roundChangedLayers, componentPaths, defaultMasterOf } from '../core/model.js';
+import { parseAddress, masterById, findPoint, settingsOf, roundChangedLayers, componentPaths, defaultMasterOf, isInkAddress } from '../core/model.js';
 import { parseSelector, selectorOptions } from '../select/selector.js';
 import { anatomyOf } from '../measure/anatomy.js';
 import { vocab } from '../vocab/index.js';
@@ -238,7 +238,9 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
     if (ref === undefined || ref === '@selection') return [...s.selection];
     if (typeof ref === 'string') ref = [ref];
     const mName = masterName(masterId);
+    // A junction (path "ink") is no point of the layer, so no op can take it.
     return ref
+      .filter((addr) => !isInkAddress(addr))
       .map(parseAddress)
       .filter((a) => (a.glyph == null || a.glyph === glyphName) && (a.master == null || a.master === '*' || a.master === mName || a.master === masterId))
       .map((a) => a.id ?? a.path);
