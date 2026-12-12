@@ -23,7 +23,7 @@
 import { registry } from '../ops/index.js';
 import { runStepsOnGlyph, runStepsOnFont, localizeArgs } from '../core/compose.js';
 import { planRecipes } from './recipes.js';
-import { parseAddress, masterById, resolveTarget, findPoint, settingsOf, roundChangedLayers, layerMetrics, componentPaths, brokenComponents } from '../core/model.js';
+import { parseAddress, masterById, resolveTarget, findPoint, settingsOf, roundChangedLayers, layerMetrics, componentPaths, brokenComponents, defaultMasterOf } from '../core/model.js';
 import { checkGlyph } from '../core/checks.js';
 import { find as findSync, parseSelector, selectorOptions, scopeGlyphs } from '../select/selector.js';
 import { measureLayer, measures } from '../measure/index.js';
@@ -45,6 +45,7 @@ import { createResultSets } from './resultSets.js';
 import { ensureGlyphIds, glyphIdOf, glyphNameOf } from '../core/ids.js';
 import { resolveSpacing, refreshSteps } from '../core/spacing.js';
 import { kerningChanges, explainPair, groupName, groupProblems, kerningMembership } from '../core/kerning.js';
+import { axesOf, axisMap, instanceLocation } from '../core/designspace.js';
 import { glyphNameFor, codePointForName } from '../core/unicode.js';
 import { SCENES, sceneById } from '../core/scenes.js';
 import { skillsFor, skillText, checkWrittenSkill, textHash, lineChanges, lineDiff, LIMITS as SKILL_LIMITS, ALWAYS_ALLOWED } from '../skills/index.js';
@@ -313,6 +314,49 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
     return err;
   }
 
+  /**
+   * The font fields that master and designspace operations change (src/ops/master.js,
+   * src/ops/designspace.js): a first slice of #60's typed project changes. A proposal and an
+   * undo entry carry their before and after next to the glyph changes, as one step.
+   */
+  // font.masters is carried by the edit's masters record (with kerning, which lives on the masters).
+  const META_KEYS = ['defaultMaster', 'designspace'];
+  function metaDiff(a, b) {
+    const keys = META_KEYS.filter((k) => a[k] !== b[k]);
+    if (!keys.length) return null;
+    const pick = (f) => Object.fromEntries(keys.map((k) => [k, f[k]]));
+    return { keys, before: pick(a), after: pick(b) };
+  }
+  const metaStale = (meta) => !!meta && meta.keys.some((k) => s.font[k] !== meta.before[k]);
+  function applyMeta(values) {
+    s.font = { ...s.font, ...values, rev: (s.font.rev ?? 0) + 1 };
+    for (const k of Object.keys(values)) if (values[k] === undefined) delete s.font[k];
+  }
+  /** After masters change (a master added, deleted, undone), keep the view on a master that exists. */
+  function keepMasterInView() {
+    if (!masterById(s.font, s.master)) s.master = s.font.masters.find((m) => m.id === s.font.defaultMaster)?.id ?? s.font.masters[0].id;
+  }
+
+  /**
+   * Masters, axes and instances with their ids, for context: only when the font has more than one
+   * master or any axis, so a single-master font's context stays short.
+   */
+  function designspaceContext() {
+    const axes = axesOf(s.font);
+    if (s.font.masters.length < 2 && !axes.length) return {};
+    const def = defaultMasterOf(s.font);
+    return {
+      designspace: {
+        unitsPerEm: s.font.unitsPerEm ?? 1000,
+        defaultMaster: def.id,
+        masters: s.font.masters.map((m) => ({ id: m.id, name: m.name, location: m.location ?? {}, metrics: m.metrics ?? {}, ...(m.zones ? { zones: m.zones } : {}) })),
+        axes: axes.map((a) => ({ id: a.id, tag: a.tag, name: a.name, user: [a.minimum, a.default, a.maximum], ...(axisMap(a).length ? { map: axisMap(a) } : {}), ...(a.hidden ? { hidden: true } : {}) })),
+        instances: (s.font.designspace?.instances ?? []).map((i) => (i.unsupported ? { id: i.id, styleName: i.styleName, keptAsWritten: i.unsupported }
+          : { id: i.id, styleName: i.styleName, design: instanceLocation(s.font, i, axes), ...(i.linkedMaster ? { linkedMaster: i.linkedMaster } : {}) })),
+      },
+    };
+  }
+
   /** Keep the view on a glyph that exists; returns true when the glyph in view changed. */
   function ensureView(prefer, { beforeId = null } = {}) {
     const before = s.glyph;
@@ -352,13 +396,14 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
         components: (currentGlyph().layers[s.master].components ?? []).map((c) => ({ id: c.id, base: c.base, transform: c.transform })),
         anchors: (currentGlyph().layers[s.master].anchors ?? []).map((a) => ({ id: a.id, name: a.name, x: a.x, y: a.y })),
         master: masterName(s.master),
+        ...designspaceContext(),
         inView: glyphsInView(),
         selection: [...s.selection],
         ...(s.selection.size && !s.selectionInChat ? { selectionLeftOutOfChat: true } : {}),
         referents: referents(),
         sets: Object.fromEntries([...s.sets].map(([k, v]) => [k, v.count])),
         proposals: [
-          ...[...s.proposals.values()].map((p) => ({ id: p.id, why: p.why, glyphs: Object.keys(p.after) })),
+          ...[...s.proposals.values()].map((p) => ({ id: p.id, why: p.why, glyphs: Object.keys(p.after), ...(p.meta || p.masters ? { changes: [...(p.masters ? ['masters'] : []), ...(p.meta?.keys ?? [])] } : {}) })),
           ...[...s.exports.values()].map((p) => (p.kind === 'skill' ? { id: p.id, why: p.why, skill: p.name, action: p.action } : { id: p.id, why: p.why, export: p.format })),
         ],
         canUndo: s.undoStack.length > 0,
@@ -683,8 +728,9 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
       const proposal = {
         id, why: why || describeSteps(steps), steps: normalized, master: m, allMasters, defaultGlyph,
         hasFontOps: normalized.some((st) => registry.get(st.op).scope === 'font'),
-        // A restore puts back stored coordinates as they were: rounding would change them.
-        exact: normalized.every((st) => st.op === 'restoreGlyphs'),
+        // A restore puts back stored coordinates as they were, and a duplicated master copies them: rounding would change them.
+        exact: normalized.every((st) => st.op === 'restoreGlyphs' || ['master', 'designspace'].includes(registry.get(st.op).namespace)),
+        meta: metaDiff(s.font, r.font),
         before, after, order: Object.keys(r.font.glyphs), created: r.created, renamed: r.renamed,
         warnings: summarizeWarnings(warnings), fontRev: s.font.rev,
         // Kerning groups and pairs live on the masters: the edit carries the masters before and after.
@@ -712,6 +758,10 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
       const extra = {};
       if (r.created.length) extra.created = r.created;
       if (Object.keys(r.renamed).length) extra.renamed = r.renamed;
+      if (r.results?.length) extra.results = r.results.filter((x) => ['master', 'designspace'].includes(registry.get(x.op).namespace));
+      if (!extra.results?.length) delete extra.results;
+      if (proposal.meta && proposal.masters) extra.changes = ['masters', ...proposal.meta.keys];
+      else if (proposal.meta) extra.changes = proposal.meta.keys;
       if (proposal.kerning) extra.kerning = kerningSummary(proposal.kerning);
       if (!propose && glyphCount <= limit && pairCount <= limit) {
         s.proposals.set(id, proposal);
@@ -1061,6 +1111,8 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
       }
       const p = s.proposals.get(id ?? [...s.proposals.keys()].pop());
       if (!p) throw new Error(`No open proposal ${id ?? ''}`.trim());
+      const masterSetChanged = !!p.masters && p.masters.before.map((m) => m.id).join('\n') !== p.masters.after.map((m) => m.id).join('\n');
+      if ((p.meta || masterSetChanged) && !reject && (glyphs || exceptGlyphs)) throw new Error(`${p.id} changes the masters or the designspace; accept or reject it whole, since a part of it would leave glyphs without a layer in a master`);
       if (p.personOnly && !reject && !byPerson) {
         throw new Error(`${p.id} tags stroke endings, which the designer confirms. They accept it with the Confirm button or the command "accept ${p.id}"; commit cannot. Ask them to check the tags.`);
       }
@@ -1075,12 +1127,12 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
       const wanted = (name) => (!glyphs || glyphs.includes(name) || glyphs.includes(follow(name))) && !exceptGlyphs?.includes(name) && !exceptGlyphs?.includes(follow(name));
       let names = Object.keys(p.after).filter(wanted).map(follow);
       const stale = [];
-      let after = p.after, order = p.order, mastersAfter = p.masters?.after ?? null;
+      let after = p.after, order = p.order, mastersAfter = p.masters?.after ?? null, meta = p.meta;
       const renamed = Object.keys(renamedSince).length > 0;
       const moved = renamed ? names : names.filter((name) => s.font.glyphs[name] !== p.before[name]);
-      // Kerning changed since the proposal was made: run the edit again on the masters as they are now.
+      // Kerning or masters changed since the proposal was made: run the edit again on the masters as they are now.
       const mastersMoved = !!p.masters && s.font.masters !== p.masters.before;
-      if ((moved.length && (p.hasFontOps || renamed)) || mastersMoved) {
+      if ((moved.length && (p.hasFontOps || renamed)) || mastersMoved || metaStale(p.meta)) {
         // The font changed while the proposal was open: run the whole edit again on it,
         // with the glyphs it names followed to their current names.
         const steps = renamed ? p.steps.map((st) => (st.glyph ? { ...st, glyph: follow(st.glyph) } : st)) : p.steps;
@@ -1089,7 +1141,11 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
           after = diffGlyphs(s.font, r.font).after;
           order = Object.keys(r.font.glyphs);
           mastersAfter = r.font.masters !== s.font.masters ? r.font.masters : null;
-        } catch { stale.push(...names, ...(p.masters ? ['kerning'] : [])); names = []; mastersAfter = null; }
+          meta = metaDiff(s.font, r.font);
+        } catch {
+          stale.push(...names, ...(p.masters ? [p.meta ? '(masters)' : 'kerning'] : []), ...(p.meta ? p.meta.keys.map((k) => `(${k})`) : []));
+          names = []; mastersAfter = null; meta = null;
+        }
       } else if (moved.length) {
         // The person edited a glyph while the proposal was open: rebase that glyph by stable id.
         after = { ...p.after };
@@ -1120,9 +1176,11 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
       s.proposals.delete(p.id);
       const accepted = Object.keys(changes);
       if (mastersAfter) entry.masters = { before: s.font.masters, after: mastersAfter };
-      if (accepted.length || entry.masters) {
+      if (accepted.length || entry.masters || meta) {
         const orderBefore = Object.keys(s.font.glyphs);
         applyGlyphChanges(changes, order, mastersAfter);
+        if (meta) { applyMeta(meta.after); entry.meta = meta; }
+        keepMasterInView();
         const orderAfter = Object.keys(s.font.glyphs);
         if (orderBefore.join('\n') !== orderAfter.join('\n')) entry.order = { before: orderBefore, after: orderAfter };
         s.undoStack.push(entry); s.redoStack = [];
@@ -1133,8 +1191,8 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
       pruneSelection();
       s.log.push({ tool: 'commit', proposal: p.id, accepted });
       emit('commit');
-      if (viewChanged || entry.order) emit('glyph');
-      return { accepted, stale, undoLabel: p.why, kerningChanged: !!entry.masters };
+      if (viewChanged || entry.order || entry.meta || entry.masters) emit('glyph');
+      return { accepted, stale, undoLabel: p.why, kerningChanged: !!entry.masters, changed: [...(entry.masters && entry.meta ? ['masters'] : []), ...(entry.meta?.keys ?? [])] };
     },
 
     /** Undo, redo, list. Changes the font. */
@@ -1148,13 +1206,15 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
         const had = new Set(Object.keys(s.font.glyphs));
         const viewId = glyphIdOf(s.font, s.glyph);
         applyGlyphChanges(changes, entry.order?.[action === 'undo' ? 'before' : 'after'], entry.masters?.[action === 'undo' ? 'before' : 'after']);
+        if (entry.meta) applyMeta(entry.meta[action === 'undo' ? 'before' : 'after']);
+        keepMasterInView();
         to.push(entry);
         // A glyph that reappears (undoing a rename or a delete, redoing a create) comes into view.
         const appeared = Object.keys(changes).filter((n) => changes[n] && !had.has(n));
         const viewChanged = ensureView(appeared.length === 1 && (!s.font.glyphs[s.glyph] || action === 'redo') ? appeared[0] : undefined, { beforeId: viewId });
         pruneSelection();
         emit('history');
-        if (viewChanged || entry.order) emit('glyph');
+        if (viewChanged || entry.order || entry.meta) emit('glyph');
         return { [action]: entry.label };
       }
       return { undo: s.undoStack.map((e) => e.label), redo: s.redoStack.map((e) => e.label) };

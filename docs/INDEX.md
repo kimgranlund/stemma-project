@@ -22,6 +22,7 @@ Design docs. Each covers one area, says why, cites its sources with dates, and e
 | `glyph-creation.md` | > Exported from the live design doc: https://claude.ai/artifact/RWg36e4gxe1kxRWULLiw81 |
 | `glyphs-study.md` | > Exported from the live design doc: https://claude.ai/artifact/6V18yvyABXMcUy8xxdH4er |
 | `lexicon-taxonomy-ontology.md` | > Exported from the live design doc: https://claude.ai/artifact/NkyTa6VNcfjKBbiSDQLD4S |
+| `masters-and-axes.md` | Issues #66 (create or duplicate a master, edit its metrics) and #67 (author axes, mappings and named instances). |
 | `model-gateway.md` | > Exported from the live design doc: https://claude.ai/artifact/BLybMBWEArfK4Ne4SdkN1x |
 | `problems-and-diagnostics.md` | Stemma collects every error in one Problems tab on the right, after Changes. |
 | `screen-layout.md` | Stemma's editor window has five parts. |

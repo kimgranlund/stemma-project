@@ -1,0 +1,34 @@
+# Masters, axes and named instances
+
+Issues #66 (create or duplicate a master, edit its metrics) and #67 (author axes, mappings and named instances). The logic, the agent and the CLI are built; the master and designspace panels wait for the Solid migration.
+
+## Model
+
+- **Master** `{ id, name, location, metrics, zones?, ufo }`. The id is fixed (UFO lib `com.stemma.masterId`); the name is a label. `location` is in design coordinates. `zones` holds a signed overshoot per metric (`xHeight: 12` reaches 12 units above the x-height, `baseline: -12` 12 below); it is read from and written to `postscriptBlueValues` and `postscriptOtherBlues` when every zone has an end on a metric, and otherwise those keys stay as written in `fontinfo`.
+- **Axis** `{ id, tag, name, minimum, default, maximum, hidden?, inner }`. Range and default are user coordinates; the `<map>` elements in `inner` turn user into design coordinates (designspace format 5, fontTools `Doc/source/designspaceLib/xml.rst`, read 12 December 2026). Other children (`<labelname>`, `<labels>`) are kept.
+- **Instance** `{ id, styleName, familyName?, location: { tag: { user } | { design } }, linkedMaster?, attrs, extra, src? }`. Each coordinate stays in the space it was written in, so a `uservalue` is written back as a `uservalue`. `src` is the element as read and is written back byte for byte until an operation replaces the record. An instance placed by a location label or a `yvalue` is kept as written, marked unsupported, reported by export and never edited.
+- **Ids** for axes and instances are written to the designspace `<lib>` under `com.stemma.designspace` (`axisIds`, `instanceIds`, `links`), and only when they differ from the ones a reader assigns (`axis1`, `inst1` ... in order), so an untouched file stays as it was. A new id is past every id in use, so a deleted instance's id is never reused.
+
+## Operations
+
+`master` namespace: `addMaster`, `deleteMaster`, `setMaster`, `setDefaultMaster`, `setLocations`. `designspace` namespace: `addAxis`, `setAxis`, `deleteAxis`, `addInstance`, `setInstance`, `deleteInstance`. All are font operations in the one registry, so `describe`, the CLI (`edit addMaster name=Condensed location.wdth=25 from=Regular`) and the model's `edit` tool spell them with no extra code. Every one checks the final designspace (`designspaceProblems` in `src/core/designspace.js`) and fails with no change. Lowercase tags outside the registered five, and registered axes outside their usual range, are warnings.
+
+## Undo and proposals
+
+Undo entries and proposals carry a `meta` record, the before and after of `font.masters`, `font.defaultMaster` and `font.designspace`, next to the glyph changes, so adding a master and its layers in every glyph is one step. This is a first slice of #60's typed project changes, limited to the fields these operations change; #60 can generalise it. A proposal with a `meta` record is accepted or rejected whole, and re-runs on the current font when the masters or designspace changed while it was open (stale when the re-run fails). Master and designspace edits are exact: rounding does not touch duplicated outlines.
+
+## Decisions
+
+- **One master at a location (12 December 2026).** Two masters at the same final location are refused, as the issue asks; a named instance may share a master's location and name.
+- **Instances keep their coordinate space (12 December 2026).** A fixed instance stays where it was put in the space it was given in; changing a map moves the design location of a user-space instance. Only an instance linked to a master follows it.
+- **A swap is one operation (12 December 2026).** `setLocations` moves several masters and the default in one step, because a designspace check after each single move would see two masters at one location halfway through.
+- **Duplicates copy unmodelled UFO files on save (12 December 2026).** Kerning, groups, features and background layers are copied once from the donor's folder; a file already in the new folder is never overwritten, and no folder is deleted.
+- **Structural edits in one master (open, 12 December 2026).** Nothing here relies on decision 3 (a structural edit in one master as an explicit opt-in). The master operations run on the whole font.
+
+## Not done yet
+
+- The master and designspace panels (after the Solid migration).
+- The active master is not saved with the project, so reopening starts on the default master.
+- Discrete axes (`values=`) are read as they were before and refused by the designspace check when an operation runs.
+- Unregistered-tag and range advice is from the OpenType axis registry as summarised in the code; learn.microsoft.com is not reachable from this environment, so the registry page itself was not re-read for this change.
+- Glyphs custom parameters for axes and instances are not converted.

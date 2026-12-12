@@ -10,6 +10,7 @@ The model and the machinery every other folder builds on: plain-data font model,
 | `bindings.js` | Live anchor bindings on component placements (issue #81). |
 | `checks.js` | Checks are rules that return warnings. |
 | `compose.js` | Operations compose. |
+| `designspace.js` | Masters, axes and instances as editable records: the pure logic the master and designspace operations (src/ops/master.js, src/ops/designspace.js) and the designspace reader and … |
 | `digest.js` | The SHA-256 of some bytes, as 'sha256:<64 hex>', through Web Crypto, so it runs in the page, a worker and Node 22. |
 | `geometry.js` | Pure Bezier and vector math. |
 | `html.js` | Text placed into HTML or SVG markup. |
