@@ -108,10 +108,12 @@ export function resizeStep(layer, selection, { width, height, pivot = 'center' }
   if (!b) return { error: 'select two or more points to resize' };
   const at = PIVOTS[pivot];
   if (!at) return { error: `pivot must be one of ${PIVOT_NAMES.join(', ')}` };
+  // A span under a twentieth of a unit shows as 0 and has no meaningful scale.
+  const FLAT = 0.05;
   const scaleFor = (want, span, axis) => {
     if (want == null || !Number.isFinite(want)) return 1;
+    if (span < FLAT) return Math.abs(want - span) < FLAT ? 1 : { error: `the selection has no ${axis} (its points line up), so no scale gives it ${want}; select points that span it` };
     if (want <= 0) return { error: `${axis} must be more than 0` };
-    if (span < 1e-9) return Math.abs(want - span) < 1e-9 ? 1 : { error: `the selection has no ${axis} (its points line up), so no scale gives it ${want}; select points that span it` };
     return want / span;
   };
   const w = b.points.xMax - b.points.xMin, h = b.points.yMax - b.points.yMin;
@@ -119,8 +121,53 @@ export function resizeStep(layer, selection, { width, height, pivot = 'center' }
   if (typeof sx === 'object') return sx;
   if (typeof sy === 'object') return sy;
   const px = b.points.xMin + at[0] * w, py = b.points.yMin + at[1] * h;
-  const ids = [...selection].filter((id) => findPoint(layer, id));
-  return { op: 'transformPoints', args: { ids, matrix: [sx, 0, 0, sy, px - sx * px, py - sy * py] } };
+  // A selected node brings its handles, so a curve keeps its shape as it scales.
+  const ids = new Set([...selection].filter((id) => findPoint(layer, id)));
+  for (const path of layer.paths) {
+    const P = path.points;
+    for (const seg of segmentsOf(path)) {
+      if (seg.type === 'line') continue;
+      const [first, ...rest] = seg.handles;
+      if (ids.has(P[seg.start].id) && first != null) ids.add(P[first].id);
+      const last = rest.length ? rest[rest.length - 1] : first;
+      if (ids.has(P[seg.end].id) && last != null) ids.add(P[last].id);
+    }
+  }
+  return { op: 'transformPoints', args: { ids: [...ids], matrix: [sx, 0, 0, sy, px - sx * px, py - sy * py] } };
+}
+
+/**
+ * resizeStep for each master, each from that master's own bounds, so every master
+ * keeps its own size and pivot: one step per master, pinned to it.
+ * @param {any} font
+ * @param {any} glyph
+ * @param {Set<string>} selection
+ * @param {{ width?: number, height?: number, pivot?: string }} o
+ * @param {string[]} masterIds  the masters to resize, the current one first
+ * @returns {{ steps: any[] } | { error: string }}
+ */
+export function resizeSteps(font, glyph, selection, o, masterIds) {
+  const first = glyph.layers[masterIds[0]];
+  const b = selectionBounds(first, selection);
+  if (!b) return { error: 'select two or more points to resize' };
+  // The size typed is for the master in view; the others scale by the same factor around their own pivot.
+  const sx = o.width != null && b.points.xMax - b.points.xMin >= 0.05 ? o.width / (b.points.xMax - b.points.xMin) : null;
+  const sy = o.height != null && b.points.yMax - b.points.yMin >= 0.05 ? o.height / (b.points.yMax - b.points.yMin) : null;
+  const steps = [];
+  for (const mid of masterIds) {
+    const layer = glyph.layers[mid];
+    const lb = selectionBounds(layer, selection);
+    if (!lb) continue;
+    const want = mid === masterIds[0] ? o : {
+      pivot: o.pivot,
+      width: sx == null ? o.width : sx * (lb.points.xMax - lb.points.xMin),
+      height: sy == null ? o.height : sy * (lb.points.yMax - lb.points.yMin),
+    };
+    const st = resizeStep(layer, selection, want);
+    if ('error' in st) return { error: `${st.error} (in ${font.masters.find((m) => m.id === mid)?.name ?? mid})` };
+    steps.push({ ...st, master: mid, allMasters: false });
+  }
+  return { steps };
 }
 
 /**

@@ -240,7 +240,7 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
     if (cmdKey(e) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'v') { if (clipboard) { e.preventDefault(); paste(); } return; }
     if (cmdKey(e) && e.shiftKey && e.key.toLowerCase() === 'o') { e.preventDefault(); unionSelected(); return; }
     // Option-J (by key code: Option changes the character on a Mac): split an inside corner, or rejoin a split one.
-    if (e.altKey && !cmdKey(e) && !e.ctrlKey && e.code === 'KeyJ') { e.preventDefault(); splitOrJoin(); return; }
+    if (e.altKey && !cmdKey(e) && !e.ctrlKey && e.code === 'KeyJ' && !session.state.cutMode) { e.preventDefault(); splitOrJoin(); return; }
     if (session.state.cutMode && (e.key === 'Escape' || e.key.toLowerCase() === 'j') && !cmdKey(e)) { session.canvas.setCutMode(false); requestRender(); return; }
     if (e.key.toLowerCase() === 'j' && !cmdKey(e) && !e.altKey) { session.canvas.setCutMode(true); onStatus?.({ error: 'Treatment editing: click a marked corner or junction; J or Escape leaves' }); requestRender(); return; }
     if (e.key === 'Escape') {

@@ -5,7 +5,7 @@
 // op the agent and the CLI use. A side whose points line up cannot be scaled to
 // another size, and the control says so instead of editing.
 
-import { selectionBounds, resizeStep, PIVOT_NAMES } from './selectionActions.js';
+import { selectionBounds, resizeSteps, PIVOT_NAMES } from './selectionActions.js';
 
 const fmt = (n) => String(Math.round(n * 10) / 10);
 const LABELS = { center: 'Center', bottomLeft: 'Bottom left', bottom: 'Bottom', bottomRight: 'Bottom right', left: 'Left', right: 'Right', topLeft: 'Top left', top: 'Top', topRight: 'Top right' };
@@ -23,16 +23,31 @@ export function mountBoundsControl({ session, root, onStatus, signal }) {
   const h = /** @type {HTMLInputElement} */ (root.querySelector('[data-axis="height"]'));
   const pivot = /** @type {HTMLSelectElement} */ (root.querySelector('select'));
 
+  let cancelled = false;
   function resize(axis) {
-    const v = Number(axis === 'width' ? w.value : h.value);
-    const step = resizeStep(session.layer, session.state.selection, { [axis]: v, pivot: pivot.value });
-    if ('error' in step) { onStatus?.({ error: `Resize: ${step.error}` }); update(); return; }
-    const r = session.canvas.commitSteps([step], axis === 'width' ? 'Set width of selection' : 'Set height of selection');
-    onStatus?.({ warnings: r.warnings });
+    const el = axis === 'width' ? w : h;
+    if (cancelled || el.value.trim() === '') { cancelled = false; update(); return; }
+    const v = Number(el.value);
+    const b = selectionBounds(session.layer, session.state.selection);
+    const span = b ? (axis === 'width' ? b.points.xMax - b.points.xMin : b.points.yMax - b.points.yMin) : null;
+    if (span != null && fmt(span) === fmt(v)) return; // the shown value: nothing to do
+    const s = session.state;
+    const masters = s.allMasters ? [s.master, ...session.font.masters.map((m) => m.id).filter((id) => id !== s.master && session.glyph.layers[id])] : [s.master];
+    const r = resizeSteps(session.font, session.glyph, s.selection, { [axis]: v, pivot: pivot.value }, masters);
+    if ('error' in r) { onStatus?.({ error: `Resize: ${r.error}` }); update(); return; }
+    try {
+      const done = session.canvas.commitSteps(r.steps, axis === 'width' ? 'Set width of selection' : 'Set height of selection');
+      onStatus?.({ warnings: done.warnings });
+    } catch (err) { onStatus?.({ error: `Resize: ${err.message.split('\n')[0]}` }); update(); }
   }
-  w.addEventListener('change', () => resize('width'), { signal });
-  h.addEventListener('change', () => resize('height'), { signal });
-  for (const el of [w, h]) el.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); update(); el.blur(); } }, { signal });
+  // Enter or leaving the field resizes once; arrow steps in the field only change the number.
+  for (const [el, axis] of /** @type {[HTMLInputElement, string][]} */ ([[w, 'width'], [h, 'height']])) {
+    el.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); el.blur(); }
+      else if (e.key === 'Escape') { e.stopPropagation(); cancelled = true; el.blur(); }
+    }, { signal });
+    el.addEventListener('blur', () => resize(axis), { signal });
+  }
 
   function update() {
     const s = session.state;
