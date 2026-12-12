@@ -4456,6 +4456,33 @@
      "error": "same location"
     }
    ]
+  },
+  {
+   "id": "variation-landmarks-compatible",
+   "category": "variation",
+   "request": "Do the n's points line up between Light and Bold? Don't change anything.",
+   "calls": [
+    {
+     "tool": "landmarks",
+     "input": {
+      "glyph": "n"
+     }
+    }
+   ],
+   "expect": [
+    {
+     "result": "count",
+     "equals": 0
+    },
+    {
+     "result": "reference",
+     "equals": "Light"
+    },
+    {
+     "path": "n/Bold/p1",
+     "direction": "counterclockwise"
+    }
+   ]
   }
  ]
 }

@@ -2,7 +2,7 @@
 // registry, and the dispatcher that runs a model tool call against a session.
 //
 // The model sees the same tools the CLI spells (context, find, inspect, measure, anatomy, draw,
-// edit, apply, check, commit, history, describe, project, skill, writeSkill, ask, cuts, tune, interpolate). Each tool here declares:
+// edit, apply, check, commit, history, describe, project, skill, writeSkill, ask, cuts, tune, interpolate, landmarks). Each tool here declares:
 //   - its Messages API definition (name, description, input_schema),
 //   - its effect (read-only, edits, changes the font), stated in the description,
 //   - run(session, input): the call into session.tools,
@@ -455,6 +455,18 @@ function specs(registry) {
       },
       run: (s, i) => s.tools.spacing({ action: i.action ?? 'status', glyphs: i.glyphs, master: i.master, why: i.why }),
       cli: (i) => `spacing${i.action === 'refresh' ? ' refresh' : ''}${i.glyphs?.length ? ` ${i.glyphs.join(',')}` : ''}${i.master ? ` --master ${quote(i.master)}` : ''}${i.why ? ` -- ${i.why}` : ''}`,
+    },
+    {
+      name: 'landmarks',
+      effect: 'read-only',
+      description: 'Which point of each master interpolates with which point of the reference master (the default master unless named), for master compatibility: per master and path the start node, direction and point count, the current pairs, and findings where another start node, the other direction or another path order fits the reference shape better. Each finding names the steps that would repair that one master (reversePath, then setStartNode), or says why none is offered (tied candidates, open paths, differing point counts). Use it when an instance or interpolate shows a contour collapsing or twisting. Nothing is applied: show the finding and ask before repairing.',
+      input_schema: {
+        type: 'object',
+        properties: { glyph: str('A glyph name; the glyph in view by default.'), reference: str('The master to compare against, by name; the default master by default.') },
+        additionalProperties: false,
+      },
+      run: (s, i) => s.tools.landmarks(i.glyph, i.reference ? { reference: i.reference } : {}),
+      cli: (i) => `landmarks${i.glyph ? ` ${quote(i.glyph)}` : ''}${i.reference ? ` --reference ${quote(i.reference)}` : ''}`,
     },
   ];
 }

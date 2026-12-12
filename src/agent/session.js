@@ -3,7 +3,7 @@
 // sets ($c1), open proposals ($p1), the undo history and a log of every step.
 //
 // Tools (the agent's surface; each has a CLI spelling in cli.js):
-//   context  find  inspect  measure  metrics  interpolate  anatomy  edit  apply  script  render  check  commit  history  describe
+//   context  find  inspect  measure  metrics  interpolate  landmarks  anatomy  edit  apply  script  render  check  commit  history  describe
 //
 // apply attaches an L2 treatment (inkTrap) as live data on each layer; the
 // canvas, render and check read the live outline (session.live). Treatments
@@ -35,6 +35,7 @@ import { findInPool, glyphAtInPool } from '../workers/jobs.js';
 import { designAxes, readInstances, resolveLocation, mapToUser } from '../store/ufo.js';
 import { glyphAtPlaces } from '../core/interpolate.js';
 import { drawOutSmart } from '../core/smart.js';
+import { correspondence } from '../core/correspondence.js';
 import { validate } from '../core/schema.js';
 import { inkOutline } from '../pathops/index.js';
 import { treatments, liveLayer, treatmentEnv, treatmentDefaults, targetId, effectiveParams } from '../treatments/index.js';
@@ -652,6 +653,20 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
         ranIn: s.pool ? 'workers' : 'main thread',
         note: 'Locations are user coordinates. areaRatio is a contour\'s area over its smallest master area: near 0 means it collapses there although every master draws it.',
       };
+    },
+
+    /**
+     * Which point of each master pairs with which point of the reference master (the default one
+     * unless named), read-only: per master and path the start node, direction and point count, the
+     * current pairs, and findings where a start, direction or path order fits the reference better,
+     * each with the steps that would repair that one master (reversePath, setStartNode), or why none
+     * is offered (tied candidates, open paths, mismatched counts). Nothing is applied.
+     */
+    landmarks(glyphName = s.glyph, { reference = /** @type {string | undefined} */ (undefined) } = {}) {
+      if (!s.font.glyphs[glyphName]) throw new Error(`No glyph ${glyphName}. Glyphs: ${Object.keys(s.font.glyphs).join(', ')}`);
+      const r = correspondence(s.font, glyphName, { reference });
+      const count = r.masters.reduce((n, m) => n + m.findings.length, 0);
+      return { ...r, count, note: count ? 'Repairs run in the named master only and are not applied here; the other masters stay as they are.' : 'Every master pairs its points with the reference as drawn.' };
     },
 
     /**

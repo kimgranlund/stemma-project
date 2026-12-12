@@ -16,6 +16,7 @@
 //   spacing [O,W] [--master Bold]      spacing refresh [--master Bold] [-- why]   (spacing links: status; refresh stale sidebearings as one edit)
 //   edit setMetricsKey glyph=O side=left key.glyph=H key.factor=0.5 -- O borrows half of H
 //   interpolate n wght=550         interpolate n instances --outline      (a glyph at designspace places, read-only)
+//   landmarks n --reference Light   (which point pairs with which across masters, and one-master repairs; read-only)
 //   undo  redo  history  status  check  help [name]  define <word>  select <selector>
 //   words             words all         (the unknown-word queue)
 //   apply inkTrap $c1 --depth 0.5stem --shape round      apply inkTrap 'all / all >> corner[concave][sharp]'
@@ -176,6 +177,12 @@ export async function runCommand(session, line) {
       const glyph = words.length && session.font.glyphs[words[0]] ? words.shift() : undefined;
       const at = !words.length ? undefined : words.length === 1 ? words[0] : words;
       return t.interpolate(glyph, { at, design, outline });
+    }
+    case 'landmarks': {
+      // landmarks [glyph] [--reference Bold]: point pairs across masters and one-master repairs, read-only.
+      const m = rest.match(/(^|\s)--reference\s+(\S+)/);
+      const [glyph] = tokenize(rest.replace(/(^|\s)--reference\s+\S+/, '').trim());
+      return t.landmarks(glyph ?? undefined, m ? { reference: m[2] } : {});
     }
     case 'anatomy': {
       // anatomy [glyph] [--horizontal]: counters, stems and endings in every master
