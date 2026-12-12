@@ -33,8 +33,9 @@ export const LIB = {
   componentValues: 'com.stemma.componentValues', // per layer: smart placements' values by component id, { c3: { Height: 80 } }
   componentBindings: 'com.stemma.componentBindings', // per layer: placements bound to anchors, by component id, { c3: { mode: 'live', anchor: 'top' } }
   smartLayerId: 'com.stemma.smartLayerId', // per smart layer: its id (s1, s2 ...)
+  alternates: 'com.stemma.alternates', // per glyph: the alternate it takes, by feature: { calt: { glyph: id, mode } } (src/core/alternates.js)
 };
-const GLYPH_KEYS = { [LIB.glyphId]: 'id', [LIB.anatomy]: 'anatomy', [LIB.category]: 'category', [LIB.subCategory]: 'subCategory', [LIB.case]: 'case', [LIB.glyphAxes]: 'axes' };
+const GLYPH_KEYS = { [LIB.glyphId]: 'id', [LIB.anatomy]: 'anatomy', [LIB.category]: 'category', [LIB.subCategory]: 'subCategory', [LIB.case]: 'case', [LIB.glyphAxes]: 'axes', [LIB.alternates]: 'alternates' };
 const LAYER_KEYS = { [LIB.glyphLocation]: 'location', [LIB.smartLayerId]: 'smartId' };
 
 const NODE_TYPES = new Set(['move', 'line', 'curve', 'qcurve']);

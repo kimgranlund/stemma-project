@@ -1608,6 +1608,188 @@
    ]
   },
   {
+   "id": "treat-tune-one-param",
+   "category": "treatment",
+   "request": "Make the ink trap on the n's shoulder deeper, 30 units, and keep everything else about it.",
+   "glyph": "n",
+   "calls": [
+    "apply inkTrap @current / all >> corner[concave][sharp] --shape round",
+    {
+     "tool": "cuts",
+     "input": {}
+    },
+    {
+     "tool": "tune",
+     "input": {
+      "targets": [
+       "n19"
+      ],
+      "set": {
+       "depth": 30
+      },
+      "why": "Deeper shoulder trap"
+     }
+    }
+   ],
+   "expect": [
+    {
+     "result": "applied",
+     "equals": true
+    },
+    {
+     "result": "placements.0.perMaster.Bold.depth",
+     "equals": 30
+    },
+    {
+     "result": "skippedMasters",
+     "equals": []
+    },
+    {
+     "treatment": "n/Light",
+     "type": "inkTrap",
+     "count": 1,
+     "target": "n19",
+     "params": {
+      "shape": "round",
+      "depth": 30
+     }
+    },
+    {
+     "treatment": "n/Bold",
+     "type": "inkTrap",
+     "count": 1,
+     "target": "n19",
+     "params": {
+      "shape": "round",
+      "depth": 30
+     }
+    },
+    {
+     "undo": "Deeper shoulder trap"
+    },
+    {
+     "undoDepth": 2
+    }
+   ]
+  },
+  {
+   "id": "treat-tune-rejected-in-one-master",
+   "category": "treatment",
+   "request": "Open the n's ink trap to 200 units in Bold only.",
+   "glyph": "n",
+   "calls": [
+    "apply inkTrap @current / all >> corner[concave][sharp]",
+    {
+     "tool": "tune",
+     "input": {
+      "targets": [
+       "n19"
+      ],
+      "set": {
+       "aperture": {
+        "Light": "0.35stem",
+        "Bold": 200
+       }
+      }
+     }
+    }
+   ],
+   "expect": [
+    {
+     "result": "applied",
+     "equals": false
+    },
+    {
+     "result": "skippedMasters.0.master",
+     "equals": "Bold"
+    },
+    {
+     "result": "skippedMasters.0.reason",
+     "matches": "wider than the sides"
+    },
+    {
+     "undoDepth": 1
+    }
+   ]
+  },
+  {
+   "id": "treat-corner-component-shared",
+   "category": "treatment",
+   "request": "Round the outside corners of the n with the _corner.round profile, then make the profile taller: every corner that uses it follows.",
+   "glyph": "n",
+   "calls": [
+    "edit createGlyph name=_corner.round -- New corner profile",
+    "edit [{\"op\":\"addPath\",\"glyph\":\"_corner.round\",\"args\":{\"points\":[[0,20],[0,9,\"o\"],[9,0,\"o\"],[20,0]],\"closed\":false},\"allMasters\":true}] -- Draw the profile",
+    "apply cornerComponent 'n / all >> corner[convex]' --source _corner.round",
+    "edit [{\"op\":\"moveNodes\",\"glyph\":\"_corner.round\",\"args\":{\"ids\":[\"n2\"],\"dx\":0,\"dy\":10},\"allMasters\":true}] -- Taller profile"
+   ],
+   "expect": [
+    {
+     "treatment": "n/Light",
+     "type": "cornerComponent",
+     "count": 3
+    },
+    {
+     "treatment": "n/Bold",
+     "type": "cornerComponent",
+     "count": 3
+    },
+    {
+     "ink": "n/Light",
+     "live": true,
+     "y": 5,
+     "first": [
+      90.2,
+      120
+     ],
+     "tolerance": 0.2
+    },
+    {
+     "ink": "n/Light",
+     "live": true,
+     "y": 25,
+     "first": [
+      80.5,
+      120
+     ],
+     "tolerance": 0.2
+    },
+    {
+     "ink": "n/Light",
+     "y": 5,
+     "first": [
+      80,
+      120
+     ]
+    }
+   ]
+  },
+  {
+   "id": "treat-corner-component-wrong-hand",
+   "category": "treatment",
+   "request": "Put the _corner.round profile in the v's crotch.",
+   "glyph": "v",
+   "calls": [
+    "edit createGlyph name=_corner.round -- New corner profile",
+    "edit [{\"op\":\"addPath\",\"glyph\":\"_corner.round\",\"args\":{\"points\":[[0,20],[0,9,\"o\"],[9,0,\"o\"],[20,0]],\"closed\":false},\"allMasters\":true}] -- Draw the profile",
+    "apply cornerComponent 'v / all >> corner[concave]' --source _corner.round"
+   ],
+   "expect": [
+    {
+     "result": "corners",
+     "equals": 0
+    },
+    {
+     "result": "skipped.0.reason",
+     "matches": "other hand; set mirror: true"
+    },
+    {
+     "unchanged": true,
+     "glyph": "v"
+    }
+   ]
+  },
+  {
    "id": "treat-remove-overlap-proposes",
    "category": "treatment",
    "request": "Remove overlap in n.",
@@ -3988,6 +4170,124 @@
     {
      "result": "accepted",
      "equals": "$p2"
+    }
+   ]
+  },
+  {
+   "id": "alternates-repeat-o",
+   "category": "alternates",
+   "request": "When two o's come in a row, give the second one an alternate drawing, 20 units wider.",
+   "calls": [
+    "edit createGlyph name=o.ss01 width=580 -- An alternate o",
+    "edit addRectangle x=60 y=0 width=460 height=500 --glyph o.ss01 -- Draw the alternate o",
+    "edit setAlternates defaults=o alternates=o.ss01 mode=repeat -- The second o of a pair takes o.ss01"
+   ],
+   "expect": [
+    {
+     "shape": "noon",
+     "glyphs": [
+      "n",
+      "o",
+      "o.ss01",
+      "n"
+     ],
+     "origins": [
+      0,
+      560,
+      1120,
+      1700
+     ]
+    },
+    {
+     "shape": "noon",
+     "calt": false,
+     "glyphs": [
+      "n",
+      "o",
+      "o",
+      "n"
+     ]
+    },
+    {
+     "shape": "nono",
+     "glyphs": [
+      "n",
+      "o",
+      "n",
+      "o"
+     ]
+    },
+    {
+     "undo": "The second o of a pair takes o.ss01"
+    }
+   ]
+  },
+  {
+   "id": "alternates-class-refuses-unequal",
+   "category": "alternates",
+   "request": "Pair n and o with one alternate.",
+   "calls": [
+    "edit createGlyph name=o.ss01 -- An alternate o",
+    "edit addRectangle x=60 y=0 width=400 height=500 --glyph o.ss01 -- Draw it",
+    "edit setAlternates defaults=n,o alternates=o.ss01 -- Pair them"
+   ],
+   "expect": [
+    {
+     "error": "same length"
+    }
+   ]
+  },
+  {
+   "id": "variation-scrub-location",
+   "category": "variation",
+   "request": "What does the n look like halfway in weight, at 500? Don't change anything.",
+   "calls": [
+    {
+     "tool": "interpolate",
+     "input": {
+      "glyph": "n",
+      "at": [
+       "wght=500"
+      ]
+     }
+    }
+   ],
+   "expect": [
+    {
+     "result": "places.0.weights",
+     "equals": {
+      "Light": 0.5,
+      "Bold": 0.5
+     }
+    },
+    {
+     "result": "places.0.width",
+     "equals": 580
+    },
+    {
+     "result": "places.0.contours.0.direction",
+     "equals": "counterclockwise"
+    },
+    {
+     "result": "collapsed",
+     "equals": []
+    },
+    {
+     "metrics": "n/Light",
+     "width": 560
+    }
+   ]
+  },
+  {
+   "id": "variation-scrub-outside",
+   "category": "variation",
+   "request": "Show the n at weight 900.",
+   "calls": [
+    "interpolate n wght=900"
+   ],
+   "expect": [
+    {
+     "error": "outside the axis \\(300 to 700\\)"
     }
    ]
   },

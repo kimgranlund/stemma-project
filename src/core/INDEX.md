@@ -6,12 +6,14 @@ The model and the machinery every other folder builds on: plain-data font model,
 
 | File | What it is |
 |---|---|
+| `alternates.js` | Contextual alternates (calt): one bounded rule family per font, kept on the glyphs. |
 | `bindings.js` | Live anchor bindings on component placements (issue #81). |
 | `checks.js` | Checks are rules that return warnings. |
 | `compose.js` | Operations compose. |
 | `geometry.js` | Pure Bezier and vector math. |
 | `html.js` | Text placed into HTML or SVG markup. |
 | `ids.js` | Stable ids for glyphs, and the lookups between a glyph's id and its name. |
+| `interpolate.js` | A glyph blended at any designspace location from its masters, and read-only reports of it for scrubbing and comparing instances. |
 | `model.js` | The font model is plain data: JSON-shaped objects with no classes, methods or DOM references, so any part of it can be structured-cloned to a worker. |
 | `registry.js` | The operation registry. |
 | `scenes.js` | Scenes: what the canvas shows (docs/design/screen-layout.md). |

@@ -2,7 +2,7 @@
 // registry, and the dispatcher that runs a model tool call against a session.
 //
 // The model sees the same tools the CLI spells (context, find, inspect, measure, anatomy, draw,
-// edit, apply, check, commit, history, describe, project, skill, writeSkill, ask). Each tool here declares:
+// edit, apply, check, commit, history, describe, project, skill, writeSkill, ask, cuts, tune, interpolate). Each tool here declares:
 //   - its Messages API definition (name, description, input_schema),
 //   - its effect (read-only, edits, changes the font), stated in the description,
 //   - run(session, input): the call into session.tools,
@@ -320,6 +320,64 @@ function specs(registry) {
       },
       run: (s, i) => s.tools.ask(i),
       cli: (i) => `ask ${JSON.stringify(i)}`,
+    },
+    {
+      name: 'cuts',
+      effect: 'read-only',
+      description: 'Treatment targets of a glyph in one master: the inside corners of its ink outline where an ink trap can go (a junction id such as nx4x7 where overlapping strokes cross, or a node id), and every placed treatment with drawn: false and a reason when it cannot be drawn. The canvas\'s treatment editing mode shows the same targets. at with r picks the target at a point as a click does; two candidates there come back as ambiguous.',
+      input_schema: {
+        type: 'object',
+        properties: {
+          glyph: str('A glyph name; the glyph in view by default.'),
+          master: str('A master name; the current master by default.'),
+          at: { type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' } }, required: ['x', 'y'], additionalProperties: false, description: 'A point in font units to pick at.' },
+          r: { type: 'number', description: 'Pick radius in font units (default 12).' },
+        },
+        additionalProperties: false,
+      },
+      run: (s, i) => s.tools.cuts(i.glyph, { ...(i.master ? { master: i.master } : {}), ...(i.at ? { at: i.at } : {}), ...(i.r ? { r: i.r } : {}) }),
+      cli: (i) => ['cuts', i.glyph ? quote(i.glyph) : '', i.master ? `--master ${quote(i.master)}` : '', i.at ? `--at ${i.at.x},${i.at.y}` : '', i.r ? `--r ${i.r}` : ''].filter(Boolean).join(' '),
+    },
+    {
+      name: 'tune',
+      effect: 'edits',
+      description: 'Change some params of placed treatments (ids from cuts, such as t1, or their target ids) and keep everything else: set merges into the params they override, clear removes overrides so the font default applies again. Every master is checked first; if a placement would not be drawn in a master, nothing changes and the answer names the master and why (give a per-master value such as { Light: 20, Bold: 40 }). The answer shows explicit and inherited params, resolved values per master and which masters change; several placements that disagree show mixed. preview returns an open proposal to accept or reject instead.',
+      input_schema: {
+        type: 'object',
+        properties: {
+          targets: { type: 'array', items: { type: 'string' }, description: 'Treatment ids (t1), target ids (nx4x7) or addresses (T/Light/nx4x7).' },
+          glyph: str('The glyph, when targets are bare ids; the glyph in view by default.'),
+          set: { type: 'object', description: 'Params to override, such as { depth: 40 }.' },
+          clear: { type: 'array', items: { type: 'string' }, description: 'Params to stop overriding.' },
+          preview: { type: 'boolean', description: 'Return a proposal instead of applying.' },
+          why: str('One line for the undo label.'),
+        },
+        required: ['targets'],
+        additionalProperties: false,
+      },
+      run: (s, i) => s.tools.tune(i.targets, { set: i.set ?? {}, clear: i.clear ?? [], ...(i.glyph ? { glyph: i.glyph } : {}), ...(i.preview ? { preview: true } : {}), ...(i.why ? { why: i.why } : {}) }),
+      cli: (i) => [
+        'tune', i.targets.join(','), i.glyph ? `--glyph ${quote(i.glyph)}` : '',
+        ...Object.entries(i.set ?? {}).map(([k, v]) => `--${k} ${quote(typeof v === 'string' ? v : JSON.stringify(v))}`),
+        i.clear?.length ? `--clear ${i.clear.join(',')}` : '', i.preview ? '--preview' : '', i.why ? `-- ${i.why}` : '',
+      ].filter(Boolean).join(' '),
+    },
+    {
+      name: 'interpolate',
+      effect: 'read-only',
+      description: 'A glyph at places in the designspace, as an instance or the variable font draws it there, without changing anything: scrub to any axis location, or compare a glyph across the named instances. Per place: the masters it draws from and their weights, advance width, bounds, and each closed contour\'s area and direction with areaRatio (its area over the smallest master area; near 0 means the contour collapses there although every master draws it, listed in collapsed). Use it for "What does the n look like at weight 550?" or "Compare the o across the instances". Locations are user coordinates (the numbers a designer sees, such as wght 400) unless design is true.',
+      input_schema: {
+        type: 'object',
+        properties: {
+          glyph: str('A glyph name; the glyph in view by default.'),
+          at: strList('Places: master or instance names, axis values such as "wght=550" or "wght=550,wdth=90", or ["instances"] for every named instance. Default: every master and instance.'),
+          design: { type: 'boolean', description: 'Axis values are design coordinates (as master locations are stored), not user coordinates.' },
+          outline: { type: 'boolean', description: 'Also return each place\'s outline as SVG path data.' },
+        },
+        additionalProperties: false,
+      },
+      run: (s, i) => s.tools.interpolate(i.glyph, { at: i.at?.length === 1 ? i.at[0] : i.at?.length ? i.at : undefined, design: !!i.design, outline: !!i.outline }),
+      cli: (i) => `interpolate ${quote(i.glyph ?? '')}${(i.at ?? []).map((x) => ` ${quote(x)}`).join('')}${i.design ? ' --design' : ''}${i.outline ? ' --outline' : ''}`.replace('interpolate  ', 'interpolate ').trimEnd(),
     },
     {
       name: 'recipes',

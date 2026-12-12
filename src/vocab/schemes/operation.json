@@ -548,6 +548,24 @@
       ]
     },
     {
+      "id": "setTreatmentParams",
+      "prefLabel": "set treatment params",
+      "definition": "Change some params of a live treatment and keep the rest. Set merges into its overrides; clear removes overrides so those params follow the font defaults again.",
+      "namespace": "treatment",
+      "effects": {
+        "structural": false,
+        "readOnly": false,
+        "destructive": false,
+        "idempotent": true
+      },
+      "masters": "all",
+      "altLabel": [
+        "tune treatment",
+        "adjust cut",
+        "patch treatment"
+      ]
+    },
+    {
       "id": "bakeTreatments",
       "prefLabel": "bake treatments",
       "definition": "Turn live treatments into ordinary nodes. Baking a junction treatment removes overlap first.",
@@ -1138,6 +1156,41 @@
         "add missing anchors",
         "set anchors"
       ]
+    },
+    {
+      "id": "setAlternates",
+      "prefLabel": "set alternates",
+      "altLabel": [
+        "set contextual alternates",
+        "contextual alternates",
+        "calt rule"
+      ],
+      "definition": "Set the font's contextual alternates (calt) rule: ordered default glyphs, each taking the alternate at the same place in the second list when the glyph before it, as already shaped, is a default (class mode) or the same default (repeat mode). Replaces the rule there was.",
+      "namespace": "alternates",
+      "effects": {
+        "structural": false,
+        "readOnly": false,
+        "destructive": false,
+        "idempotent": false
+      },
+      "masters": "all"
+    },
+    {
+      "id": "deleteAlternates",
+      "prefLabel": "delete alternates",
+      "altLabel": [
+        "delete contextual alternates",
+        "remove the calt rule"
+      ],
+      "definition": "Delete the contextual alternates (calt) rule from every glyph. The alternate glyphs stay in the font.",
+      "namespace": "alternates",
+      "effects": {
+        "structural": false,
+        "readOnly": false,
+        "destructive": true,
+        "idempotent": false
+      },
+      "masters": "all"
     }
   ]
 }

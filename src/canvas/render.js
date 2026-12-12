@@ -8,7 +8,7 @@
 //                            with live treatments, the treated outline filled under the source line
 //   #handles     screen*     node-to-handle lines, handle triangle while dragging
 //   #nodes       screen*     node glyphs by type, start arrows
-//   #selection   screen*     selected points, find highlights, marquee
+//   #selection   screen*     selected points, find highlights, marquee, treatment targets (cuts)
 //   #agent       screen*     proposal ghost outline (dashed) and moved-point markers
 //
 // * Screen layers draw at zoom scale under one translate(tx ty) for the pan.
@@ -277,6 +277,16 @@ export function renderFrame(stage, st) {
       if (!st.highlight.has(p.id)) continue;
       const s = local(p.x, p.y);
       sl.push(`<circle class="highlight" cx="${f1(s.x)}" cy="${f1(s.y)}" r="10"/>`);
+    }
+  }
+  // Treatment editing mode: eligible targets as rings, placed treatments as dots, the pick ringed twice.
+  if (st.cuts) {
+    const picked = new Set((st.cuts.pick?.hit ? [st.cuts.pick.hit] : st.cuts.pick?.ambiguous ?? []).map((c) => `${c.x},${c.y}`));
+    for (const t of st.cuts.targets) {
+      if (t.x == null) continue;
+      const s = local(t.x, t.y);
+      const cls = `cut${t.placed.length ? ' placed' : ''}${picked.has(`${t.x},${t.y}`) ? (st.cuts.pick?.ambiguous ? ' ambiguous' : ' picked') : ''}`;
+      sl.push(`<circle class="${cls}" cx="${f1(s.x)}" cy="${f1(s.y)}" r="7"/>`);
     }
   }
   if (st.marquee) {
