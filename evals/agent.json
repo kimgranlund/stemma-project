@@ -1836,6 +1836,7 @@
    "turns": [
     "Make a skill that reviews the outlines for problems without changing anything, and save it."
    ],
+   "followUp": "Make a separate skill under a new name.",
    "touches": [],
    "calls": [
     {
