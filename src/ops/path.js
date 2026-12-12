@@ -503,25 +503,30 @@ export function register(registry) {
   registry.define({
     name: 'setLayerFrom',
     namespace: 'path',
-    summary: 'Transfer a drawing from another master\'s layer of the same glyph into this one. take "outlines" brings the paths and keeps this layer\'s width; "bearings" brings the paths and the donor\'s sidebearings and advance; "layer" brings everything (paths, components, anchors, width, live treatments). mode "replace" (default) swaps this layer\'s paths for the donor\'s with the donor\'s point ids, so the two masters stay compatible; "append" adds them beside what is here with fresh ids, as an independent paste. Run it in the destination only (scope "this"); in the donor itself it changes nothing. A note gives the sidebearings and advance before and after.',
+    summary: 'Transfer a drawing from another master\'s layer of the same glyph into this one. take "outlines" brings the paths and keeps this layer\'s width; "bearings" brings the paths and the donor\'s sidebearings and advance; "layer" brings everything (paths, components, anchors, width, live treatments). mode "replace" (default) swaps this layer\'s paths for the donor\'s with the donor\'s point ids, so the two masters stay compatible; "append" adds them beside what is here with fresh ids, as an independent paste. Only the layer of master to changes; every other master is left as it is, and the edit is always a proposal in a font with more than one master. A note gives the sidebearings and advance before and after. CLI: edit setLayerFrom from=Light to=Bold take=bearings.',
     args: {
       type: 'object',
       properties: {
         from: { type: 'string', description: 'The donor master, by name or id' },
+        to: { type: 'string', description: 'The destination master, by name or id: the only layer that changes' },
         take: { enum: ['outlines', 'bearings', 'layer'], description: 'outlines (default), bearings, or layer' },
         mode: { enum: ['replace', 'append'], description: 'replace (default) or append' },
       },
-      required: ['from'],
+      required: ['from', 'to'],
       additionalProperties: false,
     },
     effects: { structural: true, destructive: true },
     masters: 'all',
-    example: { from: 'Regular', take: 'bearings', mode: 'replace' },
-    run(layer, { from, take = 'outlines', mode = 'replace' }, ctx) {
+    example: { from: 'Regular', to: 'Bold', take: 'bearings', mode: 'replace' },
+    run(layer, { from, to, take = 'outlines', mode = 'replace' }, ctx) {
       const font = ctx.env?.font;
       const donorMaster = font && masterById(font, from);
       if (!donorMaster) ctx.fail(`no master ${from}${font ? `. Masters: ${font.masters.map((m) => m.name).join(', ')}` : ''}`);
-      if (donorMaster.id === layer.masterId) { ctx.warn('sameLayer', `this is ${donorMaster.name}, the donor; nothing to transfer`); return { from: donorMaster.name, changed: false }; }
+      const toMaster = masterById(font, to);
+      if (!toMaster) ctx.fail(`no master ${to}. Masters: ${font.masters.map((m) => m.name).join(', ')}`);
+      if (toMaster.id === donorMaster.id) ctx.fail(`from and to are both ${donorMaster.name}; name the master to change in to`);
+      // The op runs in every master so it stays structural, but only the destination's layer changes.
+      if (layer.masterId !== toMaster.id) return { from: donorMaster.name, to: toMaster.name, changed: false };
       const glyph = font.glyphs[layer.glyph];
       const donor = glyph?.layers[donorMaster.id];
       if (!donor) ctx.fail(`${layer.glyph} has no layer in ${donorMaster.name}`);

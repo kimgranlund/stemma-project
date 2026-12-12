@@ -324,7 +324,7 @@ test('#88: a path-only transfer keeps the destination advance (right 468); a bea
     return createSession({ font, glyph: 'i', master: 'm-bold' });
   };
   const transfer = async (s, take, mode = 'replace') => {
-    const r = await runCommand(s, `edit ${JSON.stringify([{ op: 'setLayerFrom', args: { from: 'Light', take, mode }, glyph: 'i', master: 'Bold', scope: 'this' }])} -- Bring Light's i into Bold`);
+    const r = await runCommand(s, `edit ${JSON.stringify([{ op: 'setLayerFrom', args: { from: 'Light', to: 'Bold', take, mode }, glyph: 'i', master: 'Bold', scope: 'this' }])} -- Bring Light's i into Bold`);
     if (r.proposal) await runCommand(s, `accept ${r.proposal}`);
     return s.font.glyphs.i.layers['m-bold'];
   };
@@ -344,7 +344,7 @@ test('#88: a path-only transfer keeps the destination advance (right 468); a bea
   const held = await runCommand(s2, `edit ${JSON.stringify([{ op: 'moveNodes', args: { ids: ['n3'], dx: 7, dy: 7 }, glyph: 'i', master: 'Bold', scope: 'this' }])} --propose -- Nudge the box`);
   assert.ok(held.proposal, 'the nudge is held open');
   const epoch = s2.font.glyphs.i.layers['m-bold'].idEpoch;
-  const r2 = await runCommand(s2, `edit ${JSON.stringify([{ op: 'setLayerFrom', args: { from: 'Light', take: 'bearings' }, glyph: 'i', master: 'Bold', scope: 'this' }])} -- Bring Light's i into Bold`);
+  const r2 = await runCommand(s2, `edit ${JSON.stringify([{ op: 'setLayerFrom', args: { from: 'Light', to: 'Bold', take: 'bearings' }, glyph: 'i', master: 'Bold', scope: 'this' }])} -- Bring Light's i into Bold`);
   assert.ok(r2.warnings.some((w) => /^transferred: .*2 path\(s\), left 0, right 100, advance 600 → 1 path\(s\), left 26, right 24, advance 156/.test(w)), JSON.stringify(r2.warnings));
   await runCommand(s2, `accept ${r2.proposal}`);
   assert.deepEqual(side(s2.font.glyphs.i.layers['m-bold']), [26, 24, 156], 'bearings: 26 and 24 with advance 156');
@@ -401,4 +401,24 @@ test('#88: moving the upper 16 points of n down 380 keeps the baseline corners; 
   assert.equal(s.font.masters.find((m) => m.name === 'Light').metrics.xHeight, 120);
   assert.equal(s.font.masters.find((m) => m.name === 'Bold').metrics.xHeight, 500, 'the other master keeps 500');
   assert.equal(JSON.stringify(s.font.glyphs), outline, 'a reference line edit moves no outline');
+});
+
+test('#88: an unscoped setLayerFrom in a three-master font changes only the destination, and only after review', async () => {
+  const { createSampleFont } = await import('../src/data/sampleFont.js');
+  const s = createSession({ font: createSampleFont(), glyph: 'n', master: 'm-light' });
+  await runCommand(s, `edit ${JSON.stringify([{ op: 'addMaster', args: { name: 'Black', location: { wght: 900 }, from: 'Bold' } }])} -- A third master`);
+  const black = s.font.masters.find((m) => m.name === 'Black').id;
+  const snap = () => Object.fromEntries(Object.entries(s.font.glyphs.n.layers).map(([m, l]) => [m, JSON.stringify(l.paths) + l.width]));
+  const before = snap();
+  // The flat CLI spelling, with no scope: a proposal that names the destination, and nothing changes yet.
+  const r = await runCommand(s, 'edit setLayerFrom from=Light to=Bold take=bearings -- Light\'s n into Bold');
+  assert.ok(r.proposal, JSON.stringify(r));
+  assert.match(r.reason, /replaces Bold's drawing with Light's/);
+  assert.deepEqual(snap(), before, 'nothing is overwritten before accept');
+  await runCommand(s, `accept ${r.proposal}`);
+  const after = snap();
+  assert.equal(after['m-bold'], before['m-light'], 'Bold now has Light\'s drawing and advance');
+  assert.equal(after['m-light'], before['m-light']);
+  assert.equal(after[black], before[black], 'Black is untouched');
+  await assert.rejects(runCommand(s, 'edit setLayerFrom from=Light to=Light -- nothing'), /both Light/);
 });

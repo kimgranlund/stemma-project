@@ -5343,7 +5343,7 @@
     "edit createGlyph name=i -- New i",
     "edit [{\"op\":\"addPath\",\"glyph\":\"i\",\"args\":{\"points\":[[100,0],[500,0],[500,500],[100,500]],\"closed\":true},\"allMasters\":true},{\"op\":\"setWidth\",\"glyph\":\"i\",\"args\":{\"width\":600},\"allMasters\":true}] -- A wide i in both masters",
     "edit [{\"op\":\"transformPoints\",\"glyph\":\"i\",\"master\":\"Light\",\"args\":{\"ids\":[\"n2\",\"n5\"],\"matrix\":[1,0,0,1,-74,0]}},{\"op\":\"transformPoints\",\"glyph\":\"i\",\"master\":\"Light\",\"args\":{\"ids\":[\"n3\",\"n4\"],\"matrix\":[1,0,0,1,-368,0]}},{\"op\":\"setWidth\",\"glyph\":\"i\",\"master\":\"Light\",\"args\":{\"width\":156}}] -- Narrow Light's i to ink 26 to 132 on 156",
-    "edit [{\"op\":\"setLayerFrom\",\"glyph\":\"i\",\"master\":\"Bold\",\"scope\":\"this\",\"args\":{\"from\":\"Light\",\"take\":\"outlines\"}}] -- Bring Light's i into Bold",
+    "edit [{\"op\":\"setLayerFrom\",\"glyph\":\"i\",\"master\":\"Bold\",\"scope\":\"this\",\"args\":{\"from\":\"Light\",\"to\":\"Bold\",\"take\":\"outlines\"}}] -- Bring Light's i into Bold",
     "accept"
    ],
    "expect": [
@@ -5378,7 +5378,7 @@
     "edit createGlyph name=i -- New i",
     "edit [{\"op\":\"addPath\",\"glyph\":\"i\",\"args\":{\"points\":[[100,0],[500,0],[500,500],[100,500]],\"closed\":true},\"allMasters\":true},{\"op\":\"setWidth\",\"glyph\":\"i\",\"args\":{\"width\":600},\"allMasters\":true}] -- A wide i in both masters",
     "edit [{\"op\":\"transformPoints\",\"glyph\":\"i\",\"master\":\"Light\",\"args\":{\"ids\":[\"n2\",\"n5\"],\"matrix\":[1,0,0,1,-74,0]}},{\"op\":\"transformPoints\",\"glyph\":\"i\",\"master\":\"Light\",\"args\":{\"ids\":[\"n3\",\"n4\"],\"matrix\":[1,0,0,1,-368,0]}},{\"op\":\"setWidth\",\"glyph\":\"i\",\"master\":\"Light\",\"args\":{\"width\":156}}] -- Narrow Light's i to ink 26 to 132 on 156",
-    "edit [{\"op\":\"setLayerFrom\",\"glyph\":\"i\",\"master\":\"Bold\",\"scope\":\"this\",\"args\":{\"from\":\"Light\",\"take\":\"bearings\"}}] -- Bring Light's i into Bold",
+    "edit [{\"op\":\"setLayerFrom\",\"glyph\":\"i\",\"master\":\"Bold\",\"scope\":\"this\",\"args\":{\"from\":\"Light\",\"to\":\"Bold\",\"take\":\"bearings\"}}] -- Bring Light's i into Bold",
     "accept"
    ],
    "expect": [
