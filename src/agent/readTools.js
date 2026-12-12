@@ -29,6 +29,18 @@ import { EXAMPLES, SERIF_TARGETS, round } from './toolOutput.js';
 export function readTools(shared) {
   const { s, whileCurrent, emit, highlightSet, currentGlyph, glyphsInView, occurrenceInView, referents, parseQueued, masterName, resolveIds, designspaceContext, liveOf, inkOf, inferredEndings, proofGapNow } = shared;
 
+  /**
+   * describe() with no name: every operation by namespace with the first sentence of its summary,
+   * and the tool names. The whole summary, arguments and an example come from describe(<op>), so
+   * the list grows by one short line per operation and stays well under the model's result cap
+   * (test/modelTools.test.js holds it to three quarters of MAX_RESULT_CHARS).
+   */
+  function describeAll() {
+    const operations = {};
+    for (const o of registry.list()) (operations[o.namespace] ??= []).push(`${o.name}: ${firstSentence(o.summary)}`);
+    return { operations, tools: modelToolDocs().map((d) => d.name), more: 'describe(<operation>) gives its whole summary, arguments and an example; describe(<tool>) explains a tool; describe("skeleton") the format draw takes.' };
+  }
+
   /** The model's tool definitions, for describe(<tool>). */
   function modelToolDocs() {
     toolDocs ??= createModelTools(registry).definitions({ eagerInputStreaming: false });
@@ -310,7 +322,7 @@ export function readTools(shared) {
     },
     /** Operations, vocabulary terms and the glossary. Read-only. */
     describe(name) {
-      if (!name) return { operations: registry.list().map((o) => `${o.namespace}.${o.name}: ${o.summary}`), tools: modelToolDocs().map((d) => d.name), more: 'describe(<tool>) explains a tool; describe("skeleton") the format draw takes.' };
+      if (!name) return describeAll();
       if (registry.has(name)) return registry.describe(name);
       // The agent's own tools (draw, find, metrics ...) and the skeleton format that draw takes.
       const tool = modelToolDocs().find((d) => d.name === name || (name === 'help' && d.name === 'describe') || (name === 'status' && d.name === 'context'));
@@ -509,4 +521,10 @@ export function readTools(shared) {
       };
     },
   };
+}
+
+/** The first sentence of a summary: up to the first . ! or ? that ends the text or comes before a space (not the one in e.g., i.e., etc. or vs.), or all of it. */
+function firstSentence(text) {
+  const m = /^[\s\S]*?(?<!\b(?:e\.g|i\.e|etc|vs))[.!?](?=\s|$)/.exec(text);
+  return m ? m[0] : text;
 }
