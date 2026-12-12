@@ -25,6 +25,7 @@
 //   skills [words]    skill ink-traps     (list or match skills; print one)
 //   writeSkill draft [name]    writeSkill {"action":"create","text":"---...","why":"..."}   (a project skill: always a proposal; accept $p4 saves it)
 //   draw K            draw K --replace          draw Q --skeleton '{"case":"upper",...}' -- Draw Q
+//   recipes U+dieresiscomb+acutecomb=Udieresisacute --build -- Stacked accents
 
 import { registry } from '../ops/index.js';
 import { vocab } from '../vocab/index.js';
@@ -199,6 +200,19 @@ export async function runCommand(session, line) {
       return t.describe(rest);
     case 'apply':
       return t.apply(...parseApply(rest));
+    case 'recipes': {
+      // recipes U+dieresiscomb=Udieresis U+dieresiscomb+acutecomb=Udieresisacute [--build] [--replace] [--propose] [-- why]
+      const [body, why] = rest.split(/\s+--\s+/);
+      const opts = why ? { why } : {};
+      const lines = [];
+      for (const tok of tokenize(body ?? '')) {
+        if (tok === '--build') opts.build = true;
+        else if (tok === '--replace') opts.replace = true;
+        else if (tok === '--propose') opts.propose = true;
+        else lines.push(tok);
+      }
+      return t.recipes(lines, opts);
+    }
     case 'draw': {
       // draw K [--replace] [--propose] [--skeleton '{...}'] [-- why]
       let [body, why] = rest.split(/\s+--\s+/);

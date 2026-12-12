@@ -163,6 +163,25 @@ function specs(registry) {
       ].filter(Boolean).join(' '),
     },
     {
+      name: 'recipes',
+      effect: 'edits',
+      description: 'Plan or build accented letters from components, with recipes spelled base+mark+mark=target (U+dieresiscomb+acutecomb=Udieresisacute; mark@bottom names the anchor). Each recipe comes back ready or blocked, per master: cycle, missing (glyph), empty (draws nothing), dotless (i or j under a top mark needs idotless), missingAnchor, ambiguous (two anchors of one name), custom (the target has its own drawing; replace rebuilds it). With build: true the ready ones are built as one edit: the base takes its width live and each mark follows the anchor it attaches by, so moving an anchor later moves the marks stacked on it. Blocked recipes are never built. Plan first and show the designer what is blocked.',
+      input_schema: {
+        type: 'object',
+        properties: {
+          recipes: { type: 'array', items: { type: 'string' }, minItems: 1, description: 'Recipes such as U+dieresiscomb=Udieresis' },
+          build: { type: 'boolean', description: 'Build the ready recipes. Default: plan only.' },
+          replace: { type: 'boolean', description: 'Rebuild targets that have their own drawing.' },
+          why: str('One line for the undo label.'),
+          propose: { type: 'boolean', description: 'Return a proposal instead of applying.' },
+        },
+        required: ['recipes'],
+        additionalProperties: false,
+      },
+      run: (s, i) => s.tools.recipes(i.recipes, { build: !!i.build, replace: !!i.replace, propose: !!i.propose, ...(i.why ? { why: i.why } : {}) }),
+      cli: (i) => ['recipes', ...i.recipes, i.build ? '--build' : '', i.replace ? '--replace' : '', i.propose ? '--propose' : '', i.why ? `-- ${i.why}` : ''].filter(Boolean).join(' '),
+    },
+    {
       name: 'apply',
       effect: 'edits',
       description: 'Apply an L2 treatment to a result set or selector, with parameters in font units or relative units like 0.6stem. inkTrap goes on inside corners; serif goes on stroke endings (target such as "n,i / all >> ending"; extend, thickness, bracket, sides). A glyph whose endings the designer has not confirmed gets its inferred endings tagged in the same edit, which makes it a proposal only the designer can accept: tell them, and do not commit it. Treatments run in every master. If a treatment is not built yet the error says so; use find and edit meanwhile.',

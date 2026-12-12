@@ -154,6 +154,7 @@ function glyphsLayer(masterId, layer, base, notes) {
     const [xScale, xyScale, yxScale, yScale, xOffset, yOffset] = c.transform;
     const shape = componentShape({ base: c.base, xScale, xyScale, yxScale, yScale, xOffset, yOffset }, notes);
     if (c.values && Object.keys(c.values).length) shape.piece = c.values;
+    if (c.bind) notes.add('Components that follow anchors live are exported at their current positions; the live link stays in Stemma.');
     shapes.push(shape);
   }
   const anchors = (base.anchors ?? []).map((a) => ({ name: a.name, pos: [r5(a.x), r5(a.y)] }));

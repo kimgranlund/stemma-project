@@ -13,6 +13,7 @@ The session and everything that talks to the model: the tools, the CLI, the mode
 | `commands.js` | The CLI's command names, in one list, spelled as the model tools are (the CLI reads them in any case). |
 | `markdown.js` | A small, safe reader for the Markdown the model writes in chat replies: **bold**, __bold__, `code` and *italic*. |
 | `modelTools.js` | The model's tool list, built from the session's tools and the operation registry, and the dispatcher that runs a model tool call against a session. |
+| `recipes.js` | Recipes: accented letters built from components bound to anchors (issue #81). |
 | `resultSets.js` | Named result sets ($c1, $c2...) from find, held by stable id. |
 | `session.js` | The session: the harness state that the canvas, the agent and the CLI share. |
 | `stream.js` | The Messages API event stream, read without an SDK: an incremental parser for server-sent events and a Turn that rebuilds each content block from its events, so the assistant … |

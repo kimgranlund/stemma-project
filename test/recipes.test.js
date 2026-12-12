@@ -1,0 +1,149 @@
+// Anchored composites: recipes classified before building, and marks bound to
+// anchors that follow a moved anchor live (src/agent/recipes.js,
+// src/core/bindings.js). Issue #81, with its fixture: U top (300,700),
+// dieresiscomb _top (100,0) and top (100,120), acutecomb _top (40,0).
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { setup } from './support/files.js';
+import { componentPaths } from '../src/core/model.js';
+
+const L = 'm-light', B = 'm-bold';
+const comps = (s, g, mid = L) => s.font.glyphs[g].layers[mid].components.map((c) => [c.base, c.transform[4], c.transform[5]]);
+const anchorId = (s, g, name) => s.font.glyphs[g].layers[L].anchors.find((a) => a.name === name).id;
+
+function fixture() {
+  const c = setup();
+  const s = c.session;
+  s.tools.edit([
+    { op: 'createGlyph', args: { char: 'U' } },
+    { op: 'addRectangle', args: { x: 60, y: 0, width: 480, height: 700 } },
+    { op: 'addAnchor', args: { name: 'top', x: 300, y: 700 } },
+    { op: 'addAnchor', args: { name: 'bottom', x: { Light: 287, Bold: 291 }, y: -5 } },
+    { op: 'createGlyph', args: { name: 'dieresiscomb', unicodes: ['U+0308'], category: 'Mark', width: 0 } },
+    { op: 'addRectangle', args: { x: 40, y: 40, width: 40, height: 40 } },
+    { op: 'addRectangle', args: { x: 120, y: 40, width: 40, height: 40 } },
+    { op: 'addAnchor', args: { name: '_top', x: 100, y: 0 } },
+    { op: 'addAnchor', args: { name: 'top', x: 100, y: 120 } },
+    { op: 'createGlyph', args: { name: 'acutecomb', unicodes: ['U+0301'], category: 'Mark', width: 0 } },
+    { op: 'addRectangle', args: { x: 20, y: 20, width: 40, height: 80 } },
+    { op: 'addAnchor', args: { name: '_top', x: 40, y: 0 } },
+    { op: 'createGlyph', args: { name: 'ringcomb', unicodes: ['U+030A'], category: 'Mark', width: 0 } },
+  ], { why: 'Fixture' });
+  return c;
+}
+
+const RECIPES = ['U+dieresiscomb=Udieresis', 'U+dieresiscomb+acutecomb=Udieresisacute', 'U+ringcomb=Uring'];
+
+test('the plan classifies ready, empty, missing, cycle, custom and dotless recipes before anything is built', () => {
+  const { session: s } = fixture();
+  const font = s.font;
+  const r = s.tools.recipes([...RECIPES, 'U+gravecomb=Ugrave', 'Udieresis+U=U', 'i+acutecomb=iacute', 'n+acutecomb=n.x']);
+  const by = Object.fromEntries(r.recipes.map((p) => [p.target, p.status]));
+  assert.deepEqual(by, { Udieresis: 'ready', Udieresisacute: 'ready', Uring: 'empty', Ugrave: 'missing', U: 'cycle', iacute: 'missing', 'n.x': 'missingAnchor' });
+  assert.equal(s.font, font, 'planning changes nothing');
+  assert.deepEqual(r.recipes[1].ingredients, [{ glyph: 'U' }, { glyph: 'dieresiscomb', anchor: 'top' }, { glyph: 'acutecomb', anchor: 'top' }]);
+  // Custom artwork is kept unless replace is asked for.
+  s.tools.edit([{ op: 'createGlyph', args: { name: 'Udieresis' } }, { op: 'addRectangle', args: { x: 0, y: 0, width: 10, height: 10 } }], { why: 'Own drawing' });
+  assert.equal(s.tools.recipes(['U+dieresiscomb=Udieresis']).recipes[0].status, 'custom');
+  assert.equal(s.tools.recipes(['U+dieresiscomb=Udieresis'], { replace: true }).recipes[0].status, 'ready');
+});
+
+test('a dotless base is required under a top mark', () => {
+  const { session: s } = fixture();
+  s.tools.edit([{ op: 'createGlyph', args: { char: 'i' } }, { op: 'addRectangle', args: { x: 60, y: 0, width: 80, height: 500 } }, { op: 'addAnchor', args: { name: 'top', x: 100, y: 500 } }], { why: 'i' });
+  assert.equal(s.tools.recipes(['i+acutecomb=iacute']).recipes[0].status, 'dotless');
+});
+
+test('built stacks sit on the anchors; raising the outgoing dieresis anchor moves only the acute', () => {
+  const { session: s } = fixture();
+  const r = s.tools.recipes(RECIPES, { build: true });
+  assert.deepEqual(r.built, ['Udieresis', 'Udieresisacute']);
+  assert.equal(r.blocked, 1);
+  assert.equal(s.font.glyphs.Uring, undefined, 'a blocked recipe is never built');
+  assert.equal(s.tools.history().undo.length, 2, 'one undo step for the build');
+  assert.deepEqual(comps(s, 'Udieresis'), [['U', 0, 0], ['dieresiscomb', 200, 700]]);
+  assert.deepEqual(comps(s, 'Udieresisacute'), [['U', 0, 0], ['dieresiscomb', 200, 700], ['acutecomb', 260, 820]]);
+  assert.deepEqual(s.font.glyphs.Udieresis.unicodes, [0xdc]);
+
+  s.tools.edit([{ op: 'moveAnchor', glyph: 'dieresiscomb', master: 'Light', args: { id: anchorId(s, 'dieresiscomb', 'top'), dx: 12, dy: 0 } }], { why: 'Nudge top' });
+  assert.deepEqual(comps(s, 'Udieresisacute'), [['U', 0, 0], ['dieresiscomb', 200, 700], ['acutecomb', 272, 820]]);
+  assert.deepEqual(comps(s, 'Udieresis'), [['U', 0, 0], ['dieresiscomb', 200, 700]]);
+  assert.deepEqual(comps(s, 'Udieresisacute', B), [['U', 0, 0], ['dieresiscomb', 200, 700], ['acutecomb', 260, 820]], 'Bold keeps its own');
+  assert.equal(s.font.glyphs.U.layers[L].anchors.find((a) => a.name === 'bottom').x, 287, 'the custom bottom anchor is untouched');
+  assert.equal(s.tools.history().undo.at(-1), 'Nudge top', 'the stacks moved in the same undo step');
+
+  // Undo puts the acute back.
+  s.tools.history('undo');
+  assert.deepEqual(comps(s, 'Udieresisacute').at(-1), ['acutecomb', 260, 820]);
+});
+
+test('the base\'s advance flows to every bound host', () => {
+  const { session: s } = fixture();
+  s.tools.recipes(RECIPES, { build: true });
+  s.tools.edit([{ op: 'setWidth', glyph: 'U', master: 'Light', args: { width: 640 } }], { why: 'Wider U' });
+  assert.equal(s.font.glyphs.Udieresis.layers[L].width, 640);
+  assert.equal(s.font.glyphs.Udieresisacute.layers[L].width, 640);
+  // Moving U's top moves both stacks.
+  s.tools.edit([{ op: 'moveAnchor', glyph: 'U', master: 'Light', args: { id: anchorId(s, 'U', 'top'), dx: 20, dy: 0 } }], { why: 'Top right' });
+  assert.deepEqual(comps(s, 'Udieresis').at(-1), ['dieresiscomb', 220, 700]);
+  assert.deepEqual(comps(s, 'Udieresisacute').at(-1), ['acutecomb', 280, 820]);
+});
+
+test('a manual placement keeps its offset while its source shape still changes it', () => {
+  const { session: s } = fixture();
+  s.tools.recipes(RECIPES, { build: true });
+  const acute = s.font.glyphs.Udieresisacute.layers[L].components[2];
+  assert.throws(() => s.tools.edit([{ op: 'moveComponent', glyph: 'Udieresisacute', args: { id: acute.id, dx: 5 } }]), /follows the top anchor/);
+  s.tools.edit([{ op: 'setComponentBinding', glyph: 'Udieresisacute', args: { id: acute.id, mode: 'manual' } }], { why: 'Pin acute' });
+  s.tools.edit([{ op: 'moveAnchor', glyph: 'dieresiscomb', master: 'Light', args: { id: anchorId(s, 'dieresiscomb', 'top'), dx: 12, dy: 0 } }], { why: 'Nudge top' });
+  assert.deepEqual(comps(s, 'Udieresisacute').at(-1), ['acutecomb', 260, 820], 'frozen');
+  assert.equal(s.font.glyphs.Udieresisacute.layers[L].components[2].bind.mode, 'manual');
+  // It is still a reference: drawing in acutecomb changes the composite's ink.
+  const ink = () => componentPaths(s.font.glyphs.Udieresisacute.layers[L], s.font).length;
+  const n = ink();
+  s.tools.edit([{ op: 'addRectangle', glyph: 'acutecomb', args: { x: 100, y: 100, width: 10, height: 10 } }], { why: 'More acute' });
+  assert.equal(ink(), n + 1);
+  // Back to live: it catches up.
+  s.tools.edit([{ op: 'setComponentBinding', glyph: 'Udieresisacute', args: { id: acute.id, mode: 'live' } }], { why: 'Unpin' });
+  assert.deepEqual(comps(s, 'Udieresisacute').at(-1), ['acutecomb', 272, 820]);
+});
+
+test('without the dieresis top, the acute falls to the next anchor down the stack; with no _top it stays, with a warning', () => {
+  const { session: s } = fixture();
+  s.tools.recipes(RECIPES, { build: true });
+  s.tools.edit([{ op: 'deleteAnchor', glyph: 'dieresiscomb', args: { id: anchorId(s, 'dieresiscomb', 'top') } }], { why: 'Drop top' });
+  assert.deepEqual(comps(s, 'Udieresisacute').at(-1), ['acutecomb', 260, 700], 'on U\'s top, the nearest earlier top');
+  const r = s.tools.edit([{ op: 'deleteAnchor', glyph: 'acutecomb', args: { id: anchorId(s, 'acutecomb', '_top') } }], { why: 'Drop _top' });
+  assert.deepEqual(comps(s, 'Udieresisacute').at(-1), ['acutecomb', 260, 700]);
+  assert.ok(JSON.stringify(r.warnings).includes('no _top anchor'), JSON.stringify(r.warnings));
+});
+
+test('old placements without a binding are never moved by anchors', () => {
+  const { session: s } = fixture();
+  s.tools.edit([{ op: 'createGlyph', args: { name: 'Uold' } }, { op: 'addComponent', args: { base: 'U', useWidth: true } }, { op: 'addComponent', args: { base: 'dieresiscomb', x: 150, y: 650 } }], { why: 'Old' });
+  s.tools.recipes(RECIPES, { build: true });
+  s.tools.edit([{ op: 'moveAnchor', glyph: 'U', master: 'Light', args: { id: anchorId(s, 'U', 'top'), dx: 20, dy: 0 } }], { why: 'Top right' });
+  assert.deepEqual(comps(s, 'Uold'), [['U', 0, 0], ['dieresiscomb', 150, 650]]);
+});
+
+test('binding modes and resolved offsets survive save and reopen; a rejected build leaves the font as it was', async () => {
+  const c = fixture();
+  c.session.tools.recipes(RECIPES, { build: true });
+  const acute = c.session.font.glyphs.Udieresisacute.layers[L].components[2];
+  c.session.tools.edit([{ op: 'setComponentBinding', glyph: 'Udieresisacute', args: { id: acute.id, mode: 'manual' } }], { why: 'Pin acute' });
+  await c.run('save');
+  const d = setup({ rootFS: c.rootFS });
+  await d.run(`open ${(await d.run('projects'))[0].id}`);
+  assert.deepEqual(d.session.font.glyphs.Udieresisacute.layers[L].components, c.session.font.glyphs.Udieresisacute.layers[L].components);
+  assert.deepEqual(d.session.font.glyphs.Udieresisacute.layers[L].components.map((x) => x.bind?.mode), ['live', 'live', 'manual']);
+  // Still live after the reopen.
+  d.session.tools.edit([{ op: 'moveAnchor', glyph: 'U', master: 'Light', args: { id: anchorId(d.session, 'U', 'top'), dx: 0, dy: 10 } }], { why: 'Up' });
+  assert.deepEqual(comps(d.session, 'Udieresis').at(-1), ['dieresiscomb', 200, 710]);
+
+  const e = fixture();
+  const font = e.session.font;
+  const p = e.session.tools.recipes(RECIPES, { build: true, propose: true });
+  e.session.tools.commit(p.proposal, { reject: true });
+  assert.equal(e.session.font, font);
+});

@@ -22,6 +22,7 @@
 
 import { registry } from '../ops/index.js';
 import { runStepsOnGlyph, runStepsOnFont, localizeArgs } from '../core/compose.js';
+import { planRecipes } from './recipes.js';
 import { parseAddress, masterById, resolveTarget, findPoint, settingsOf, roundChangedLayers, layerMetrics, componentPaths, brokenComponents } from '../core/model.js';
 import { checkGlyph } from '../core/checks.js';
 import { find as findSync, parseSelector, selectorOptions, scopeGlyphs } from '../select/selector.js';
@@ -649,6 +650,22 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
      * skeleton the built-in one for that letter is used. A glyph that already has an
      * outline is drawn over only with replace: true.
      */
+    /**
+     * Plan accented letters from recipes ("U+dieresiscomb+acutecomb=Udieresisacute"),
+     * classifying each as ready or by what blocks it (src/agent/recipes.js). With
+     * build: true, the ready ones are built as one edit, their marks bound live to
+     * the anchors they attach by; blocked ones are reported and never built.
+     */
+    recipes(lines, { build = false, replace = false, why = '', propose = false } = {}) {
+      const plans = planRecipes(s.font, lines, { replace });
+      const shown = plans.map(({ steps, ...p }) => p);
+      const ready = plans.filter((p) => p.status === 'ready');
+      if (!build) return { recipes: shown, ready: ready.length, blocked: plans.length - ready.length };
+      if (!ready.length) return { recipes: shown, ready: 0, blocked: plans.length, built: [] };
+      const r = tools.edit(ready.flatMap((p) => p.steps), { why: why || `Build ${ready.map((p) => p.target).join(', ')} from components`, propose });
+      return { recipes: shown, ready: ready.length, blocked: plans.length - ready.length, built: ready.map((p) => p.target), ...r };
+    },
+
     draw(target, { skeleton, replace = false, why, propose = false } = {}) {
       if (!target) return { skeletons: Object.keys(SKELETONS), note: 'draw <letter> uses one of these, or pass your own skeleton' };
       const chars = [...String(target)];

@@ -6,6 +6,7 @@ The model and the machinery every other folder builds on: plain-data font model,
 
 | File | What it is |
 |---|---|
+| `bindings.js` | Live anchor bindings on component placements (issue #81). |
 | `checks.js` | Checks are rules that return warnings. |
 | `compose.js` | Operations compose. |
 | `geometry.js` | Pure Bezier and vector math. |

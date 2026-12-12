@@ -39,6 +39,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `ops.test.js` | Tests `src/ops/index.js`, `src/core/model.js`, `src/core/geometry.js`. |
 | `pathops.test.js` | Tests `src/core/model.js`, `src/core/geometry.js`, `src/core/checks.js`. |
 | `preview.test.js` | Tests `src/agent/session.js`, `src/agent/chat.js`, `src/preview.js`. |
+| `recipes.test.js` | Anchored composites: recipes classified before building, and marks bound to anchors that follow a moved anchor live (src/agent/recipes.js, src/core/bindings.js). |
 | `referents.test.js` | "This", "these" and "it" with and without a selection, and the selection as chat context. |
 | `registry.test.js` | Tests `src/ops/index.js`, `src/core/registry.js`, `src/core/compose.js`. |
 | `scenes.test.js` | Scenes (src/canvas/scenes.js), text to glyphs (src/core/text.js) and the "scene" command, against a real session: no DOM. |

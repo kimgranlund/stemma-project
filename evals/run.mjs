@@ -192,6 +192,16 @@ export function assertOne(a, ctx) {
     if ('atLeast' in a) return n >= a.atLeast ? null : `${a.nodeCount} has ${n} nodes, expected at least ${a.atLeast}`;
     return n === a.equals ? null : `${a.nodeCount} has ${n} nodes, expected ${a.equals}`;
   }
+  if ('component' in a) {
+    // { component: 'Udieresis/Light', base: 'dieresiscomb', x, y, bind }: where a placement of that base sits, and how it is bound
+    const cs = (locate(font, a.component + '/').layer.components ?? []).filter((c) => c.base === a.base);
+    if (cs.length !== 1) return `${a.component}: ${cs.length} placements of ${a.base}`;
+    const [c] = cs;
+    if ('x' in a && !close(c.transform[4], a.x, tol)) return `${a.component} ${a.base} x is ${c.transform[4]}, expected ${a.x}`;
+    if ('y' in a && !close(c.transform[5], a.y, tol)) return `${a.component} ${a.base} y is ${c.transform[5]}, expected ${a.y}`;
+    if ('bind' in a && (c.bind?.mode ?? 'none') !== a.bind) return `${a.component} ${a.base} is bound ${c.bind?.mode ?? 'none'}, expected ${a.bind}`;
+    return null;
+  }
   if ('anchor' in a) {
     // { anchor: 'U/Light/top', x, y, exists }: a named anchor on one layer
     const [glyph, master, name] = a.anchor.split('/');
