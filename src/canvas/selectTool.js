@@ -10,7 +10,7 @@ import { findPoint, segmentsOf, segmentById, segmentCubic, nodeIndices } from '.
 import { handleOwner } from '../ops/util.js';
 import { hitTest, pointsInRect, hitTreatment, hitAnchor } from './hittest.js';
 import { runsAsSteps } from '../core/runs.js';
-import { selectedClosedPaths } from './selectionActions.js';
+import { selectedClosedPaths, cornerAction } from './selectionActions.js';
 
 const IS_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
 const cmdKey = (e) => (IS_MAC ? e.metaKey : e.ctrlKey);
@@ -239,6 +239,8 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
     if (cmdKey(e) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'c') { if (sel().size && !String(window.getSelection?.() ?? '')) { e.preventDefault(); copy(); } return; }
     if (cmdKey(e) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'v') { if (clipboard) { e.preventDefault(); paste(); } return; }
     if (cmdKey(e) && e.shiftKey && e.key.toLowerCase() === 'o') { e.preventDefault(); unionSelected(); return; }
+    // Option-J (by key code: Option changes the character on a Mac): split an inside corner, or rejoin a split one.
+    if (e.altKey && !cmdKey(e) && !e.ctrlKey && e.code === 'KeyJ') { e.preventDefault(); splitOrJoin(); return; }
     if (session.state.cutMode && (e.key === 'Escape' || e.key.toLowerCase() === 'j') && !cmdKey(e)) { session.canvas.setCutMode(false); requestRender(); return; }
     if (e.key.toLowerCase() === 'j' && !cmdKey(e) && !e.altKey) { session.canvas.setCutMode(true); onStatus?.({ error: 'Treatment editing: click a marked corner or junction; J or Escape leaves' }); requestRender(); return; }
     if (e.key === 'Escape') {
@@ -308,6 +310,19 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
       const p = session.tools.edit([{ op: 'removeOverlap', args: { paths: r.paths } }], { why: `Join ${r.paths.join(', ')} (only these paths)`, propose: true });
       onStatus?.({ error: `Union of ${r.paths.join(', ')} proposed${p?.proposal ? ` as ${p.proposal}` : ''} in ${masters.join(' and ')}: accept or reject it under Decisions` });
     } catch (err) { onStatus?.({ error: `Union: ${err.message}` }); }
+  }
+
+  function splitOrJoin() {
+    const step = cornerAction(layer(), sel());
+    if (!step) { onStatus?.({ error: 'Option-J: select one inside corner node to split it, or the two nodes of a split corner to rejoin them' }); return; }
+    if ('error' in step) { onStatus?.({ error: `Option-J: ${step.error}` }); return; }
+    const had = new Set(layer().paths.flatMap((p) => p.points.map((q) => q.id)));
+    try {
+      const r = session.canvas.commitSteps([step], step.op === 'splitCorner' ? 'Split corner' : 'Join corner');
+      // After a split the crossover's two nodes stay selected, so Option-J again rejoins them.
+      if (step.op === 'splitCorner') session.canvas.setSelection([step.args.id, ...layer().paths.flatMap((p) => p.points.map((q) => q.id)).filter((id) => !had.has(id))]);
+      onStatus?.({ warnings: r.warnings, error: r.warnings?.length ? undefined : step.op === 'splitCorner' ? `Split ${step.args.id}: each edge now moves on its own; Option-J on its two nodes rejoins it` : `Rejoined ${step.args.ids.join(' and ')}` });
+    } catch (err) { onStatus?.({ error: `Option-J: ${err.message.split('\n')[0]}` }); }
   }
 
   function onKeyUp(e) {

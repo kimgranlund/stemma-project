@@ -356,3 +356,46 @@ test('anchors: hit an anchor; dragging is one moveAnchor step in this master, an
   s.tools.history('undo');
   assert.deepEqual(((l) => [l.x, l.y])(s.layer.anchors.find((x) => x.id === a.id)), [250, 700]);
 });
+
+// ---------------------------------------------------------------- bounds, resize, corner key (#64, #77)
+
+test('bounds: points and ink boxes differ when a handle reaches past the curve', async () => {
+  const { selectionBounds } = await import('../src/canvas/selectionActions.js');
+  const L = makeLayer('b', 'm1', 300, [{ closed: false, points: [[0, 0], [0, 200, 'o'], [100, 200, 'o'], [100, 0]] }]);
+  const b = selectionBounds(L, new Set(L.paths[0].points.map((q) => q.id)));
+  assert.equal(b.points.yMax, 200);
+  assert.ok(Math.abs(b.ink.yMax - 150) < 1e-6, `ink top ${b.ink.yMax}`);
+  assert.equal(selectionBounds(L, new Set([L.paths[0].points[0].id])), null);
+});
+
+test('resize: around a pivot by one transformPoints step; a zero span refuses another size and keeps its own', async () => {
+  const { resizeStep } = await import('../src/canvas/selectionActions.js');
+  const L = H();
+  const stem = new Set(L.paths[0].points.map((q) => q.id));
+  const step = resizeStep(L, stem, { width: 80, pivot: 'bottomLeft' });
+  const r = apply(L, step.op, step.args);
+  assert.deepEqual(r.layer.paths[0].points.map((q) => [q.x, q.y]), [[0, 0], [80, 0], [80, 700], [0, 700]]);
+  assert.equal(JSON.stringify(r.layer.paths[1]), JSON.stringify(L.paths[1]));
+  const c = apply(L, ...((st) => [st.op, st.args])(resizeStep(L, stem, { height: 350, pivot: 'center' })));
+  assert.deepEqual(c.layer.paths[0].points.map((q) => q.y), [175, 175, 525, 525]);
+  const edge = new Set(L.paths[0].points.filter((q) => q.x === 0).map((q) => q.id));
+  assert.match(resizeStep(L, edge, { width: 50 }).error, /no width/);
+  assert.equal(resizeStep(L, edge, { width: 0 }).error, 'width must be more than 0');
+  const same = resizeStep(L, edge, { height: 350, pivot: 'bottom' });
+  assert.deepEqual(same.args.matrix.slice(0, 4), [1, 0, 0, 0.5]);
+  assert.match(resizeStep(L, stem, { width: 50, pivot: 'middle' }).error, /pivot must be/);
+});
+
+test('corner key: one node splits, the crossover pair rejoins, anything else explains', async () => {
+  const { cornerAction } = await import('../src/canvas/selectionActions.js');
+  const L = ell();
+  const split = cornerAction(L, new Set(['n5']));
+  assert.deepEqual(split, { op: 'splitCorner', args: { id: 'n5', distance: 20 } });
+  const r = apply(L, split.op, split.args);
+  const twin = r.info.created[0];
+  const join = cornerAction(r.layer, new Set([twin, 'n5']));
+  assert.deepEqual(join, { op: 'joinCorner', args: { ids: ['n5', twin] } });
+  assert.deepEqual(xy(apply(r.layer, join.op, join.args).layer), xy(L));
+  assert.match(cornerAction(L, new Set(['n2', 'n5'])).error, /not neighbours/);
+  assert.equal(cornerAction(L, new Set()), null);
+});

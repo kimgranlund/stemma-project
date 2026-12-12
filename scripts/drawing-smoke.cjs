@@ -152,6 +152,26 @@ const check = (cond, msg) => (cond ? ok(msg) : fail(msg));
   await page.keyboard.press('ArrowRight');
   check(await page.evaluate(() => Math.round(window.stemma.session.layer.anchors.find((x) => x.name === 'top').x)) === 271, 'an arrow nudges the selected anchor');
 
+  // ---- Bounds and resize: the drawn square from the Pen, 200 wide, to 100 around its left edge
+  await page.evaluate(() => { const s = window.stemma.session; const q = s.layer.paths.find((p) => p.closed && p.points.length === 4 && p.points.every((r) => r.y >= 600)); s.canvas.setSelection(q.points.map((r) => r.id)); });
+  await page.waitForTimeout(100);
+  check(await page.isVisible('#bounds-control') && await page.inputValue('#bounds-control [data-axis="width"]') === '200', 'the bounds control reads the selection (W 200)');
+  check(await page.evaluate(() => document.querySelectorAll('#selection .bounds-points').length === 4), 'the points box is drawn');
+  await page.selectOption('#bounds-control select', 'left');
+  await page.fill('#bounds-control [data-axis="width"]', '100');
+  await page.press('#bounds-control [data-axis="width"]', 'Enter');
+  await page.waitForTimeout(100);
+  const sq = await page.evaluate(() => { const s = window.stemma.session; const q = s.layer.paths.find((p) => p.closed && p.points.length === 4 && p.points.every((r) => r.y >= 600)); return q.points.map((r) => Math.round(r.x)); });
+  check(JSON.stringify(sq) === '[100,200,200,100]', `typing W 100 resizes around the left edge (${sq})`);
+
+  // ---- Option-J splits an inside corner and rejoins it
+  await page.evaluate(() => { const s = window.stemma.session; s.tools.edit([{ op: 'addPath', args: { points: [[1000, 0], [1300, 0], [1300, 100], [1100, 100], [1100, 500], [1000, 500]] } }], { why: 'L' }); const q = s.layer.paths.at(-1).points.find((r) => r.x === 1100 && r.y === 100); s.canvas.setSelection([q.id]); });
+  const nodes = () => page.evaluate(() => window.stemma.session.layer.paths.at(-1).points.length);
+  await page.keyboard.press('Alt+KeyJ');
+  check(await nodes() === 7, 'Option-J splits the selected inside corner');
+  await page.keyboard.press('Alt+KeyJ');
+  check(await nodes() === 6, 'Option-J again rejoins it');
+
   check(!errors.length, `no page errors${errors.length ? `: ${errors.join(' | ')}` : ''}`);
   await browser.close();
 })();

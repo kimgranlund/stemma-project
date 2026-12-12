@@ -6,9 +6,12 @@
 //
 //   selectedClosedPaths(layer, selection) -> { paths } | { error }
 //   tensionTarget(layer, selection)       -> { segment, tensions } | { error } | null
+//   selectionBounds(layer, selection)     -> { points, ink } | null   (control points vs the curves)
+//   resizeStep(layer, selection, { width, height, pivot }) -> { op, args } | { error }
+//   cornerAction(layer, selection)        -> { op, args } | { error } | null   (split or rejoin)
 
 import { segmentsOf, segmentCubic, findPoint, segIdFor } from '../core/model.js';
-import { tunni } from '../core/geometry.js';
+import { tunni, cubicBBox, bboxOf } from '../core/geometry.js';
 
 /**
  * Paths whose every point is selected. A union needs two or more, all closed;
@@ -59,6 +62,87 @@ export function tensionTarget(layer, selection) {
       if (!tn) return { segment, error: `${segment} has no Tunni point (its handles are parallel or cross); tension is undefined there` };
       return { segment, tensions: [tn.t1, tn.t2] };
     }
+  }
+  return null;
+}
+
+/**
+ * Two boxes for the selection. points: every selected point, handles included,
+ * the box a transform scales. ink: the exact extent of the selected segments'
+ * curves (extrema included), the box the letter shows; a handle that reaches
+ * past the curve makes points larger than ink. null with fewer than two points.
+ * @param {any} layer
+ * @param {Set<string>} selection
+ */
+export function selectionBounds(layer, selection) {
+  const pts = [], boxes = [];
+  for (const path of layer.paths) {
+    const P = path.points;
+    for (const p of P) if (selection.has(p.id)) pts.push(p);
+    for (const seg of segmentsOf(path)) {
+      if (selection.has(P[seg.start].id) && selection.has(P[seg.end].id)) boxes.push(cubicBBox(segmentCubic(path, seg)));
+    }
+  }
+  if (pts.length < 2) return null;
+  const points = bboxOf(pts);
+  const ink = boxes.length ? bboxOf(boxes.flatMap((b) => [{ x: b.xMin, y: b.yMin }, { x: b.xMax, y: b.yMax }])) : null;
+  return { points, ink };
+}
+
+const PIVOTS = { center: [0.5, 0.5], bottomLeft: [0, 0], bottom: [0.5, 0], bottomRight: [1, 0], left: [0, 0.5], right: [1, 0.5], topLeft: [0, 1], top: [0.5, 1], topRight: [1, 1] };
+export const PIVOT_NAMES = Object.keys(PIVOTS);
+
+/**
+ * Scale the selected points to a new width and/or height of their point bounds,
+ * around a pivot of that box (center, bottomLeft ... topRight), as one
+ * transformPoints step. A side with no span (all points on one vertical line,
+ * say) has no scale that reaches another size: that is refused, never a divide
+ * by zero; keeping the size on such a side is a no-op for it.
+ * @param {any} layer
+ * @param {Set<string>} selection
+ * @param {{ width?: number, height?: number, pivot?: string }} o
+ * @returns {{ op: string, args: { ids: string[], matrix: number[] } } | { error: string }}
+ */
+export function resizeStep(layer, selection, { width, height, pivot = 'center' }) {
+  const b = selectionBounds(layer, selection);
+  if (!b) return { error: 'select two or more points to resize' };
+  const at = PIVOTS[pivot];
+  if (!at) return { error: `pivot must be one of ${PIVOT_NAMES.join(', ')}` };
+  const scaleFor = (want, span, axis) => {
+    if (want == null || !Number.isFinite(want)) return 1;
+    if (want <= 0) return { error: `${axis} must be more than 0` };
+    if (span < 1e-9) return Math.abs(want - span) < 1e-9 ? 1 : { error: `the selection has no ${axis} (its points line up), so no scale gives it ${want}; select points that span it` };
+    return want / span;
+  };
+  const w = b.points.xMax - b.points.xMin, h = b.points.yMax - b.points.yMin;
+  const sx = scaleFor(width, w, 'width'), sy = scaleFor(height, h, 'height');
+  if (typeof sx === 'object') return sx;
+  if (typeof sy === 'object') return sy;
+  const px = b.points.xMin + at[0] * w, py = b.points.yMin + at[1] * h;
+  const ids = [...selection].filter((id) => findPoint(layer, id));
+  return { op: 'transformPoints', args: { ids, matrix: [sx, 0, 0, sy, px - sx * px, py - sy * py] } };
+}
+
+/**
+ * The corner key: one selected node that is a straight join splits; the two
+ * nodes of a splitCorner crossover (one following the other on a short line)
+ * rejoin. distance: how far the edges run on, in font units. The ops decide
+ * whether the geometry allows it and say why not.
+ * @param {any} layer
+ * @param {Set<string>} selection
+ * @param {number} [distance]
+ * @returns {{ op: string, args: Record<string, any> } | { error: string } | null}
+ */
+export function cornerAction(layer, selection, distance = 20) {
+  const ids = [...selection].filter((id) => findPoint(layer, id)?.point.kind === 'node');
+  if (ids.length === 1) return { op: 'splitCorner', args: { id: ids[0], distance } };
+  if (ids.length === 2) {
+    for (const path of layer.paths) {
+      const P = path.points;
+      const seg = segmentsOf(path).find((s) => s.type === 'line' && ids.includes(P[s.start].id) && ids.includes(P[s.end].id));
+      if (seg) return { op: 'joinCorner', args: { ids: [P[seg.start].id, P[seg.end].id] } };
+    }
+    return { error: 'the two nodes are not neighbours on a straight line; select the two nodes of a split corner' };
   }
   return null;
 }
