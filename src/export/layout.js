@@ -304,8 +304,10 @@ function featureVariationsTable(recs, featureRecords, index) {
   const w = new BinWriter();
   w.u16(1).u16(0).u32(recs.length);
   let off = 8 + recs.length * 8;
-  for (const [cs, fts] of parts) { w.u32(off); off += cs.length; w.u32(off); off += fts.length; }
-  for (const [cs, fts] of parts) w.bytes(cs).bytes(fts);
+  // A record with no conditions matches everywhere; fontTools writes it with a null ConditionSet offset.
+  const always = (r) => r.conditions.length === 0;
+  parts.forEach(([cs, fts], k) => { if (always(recs[k])) w.u32(0); else { w.u32(off); off += cs.length; } w.u32(off); off += fts.length; });
+  parts.forEach(([cs, fts], k) => { if (!always(recs[k])) w.bytes(cs); w.bytes(fts); });
   return w.toBytes();
 }
 

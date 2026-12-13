@@ -242,3 +242,61 @@ function parseGlyphsWidths(result) {
   for (const m of src.matchAll(/glyphname = "?([^";\n]+)"?;[\s\S]*?width = ([\d.]+);/g)) out[m[1]] = Number(m[2]);
   return out;
 }
+
+// ---------------------------------------------------------------- #237: export file names
+
+const designspaceWith = (instances) => `<?xml version='1.0' encoding='UTF-8'?>
+<designspace format="5.0">
+  <axes><axis tag="wght" name="Weight" minimum="300" maximum="700" default="300"/></axes>
+  ${sources}
+  <instances>${instances}</instances>
+</designspace>`;
+const inst = (style, wght, attrs = '') => `<instance familyname="Probe" stylename="${style}"${attrs}><location><dimension name="Weight" xvalue="${wght}"/></location></instance>`;
+
+test('#237: a static instance is named after its designspace filename, as fontmake names it; otherwise after its PostScript name', async () => {
+  const { compileFonts: build, plannedFiles } = await import('../src/export/compile.js');
+  const { exportTargets } = await import('../src/export/sources.js');
+  const { tree, font } = family(designspaceWith(inst('Thin Text', 400, ' filename="instances/Probe-Thin.ufo" postscriptfontname="Probe-9ptThin"') + inst('Medium', 500, ' filename="..\\\\up\\\\Probe-Mid.ufo"') + inst('SemiBold', 600)));
+  const r = await build(font, { format: 'ttf', tree, srcDir: 'src' });
+  assert.deepEqual(r.failed, []);
+  const names = r.fonts.map((f) => f.fileName).sort();
+  assert.ok(names.includes('Probe-Thin.ttf'), names.join(', '));
+  assert.ok(names.includes('Probe-Mid.ttf'), 'only the last part of the path names the file, never a folder');
+  assert.ok(names.includes('Probe-SemiBold.ttf'), 'no filename: the PostScript name');
+  // The plan, made before anything is built, names the same files.
+  const planned = plannedFiles(font, exportTargets(font).targets, 'ttf').map((p) => p.fileName).sort();
+  for (const n of names) assert.ok(planned.includes(n), n);
+});
+
+test('#237: two instances with one file name are named on open, in the export plan, and refused before anything is built', async () => {
+  const { compileFonts: build, exportNameProblems } = await import('../src/export/compile.js');
+  const { plannedExportFiles } = await import('../src/store/files.js');
+  // Plus Jakarta Sans' second "Regular" at 200; Mutator Sans' shared postscriptfontname.
+  const { tree, font } = family(designspaceWith(inst('Regular', 400) + inst('Regular', 350) + inst('Medium', 500, ' postscriptfontname="Probe-Same"') + inst('Book', 450, ' postscriptfontname="Probe-Same"')));
+  const problems = exportNameProblems(font).map((p) => p.problem);
+  assert.deepEqual(problems, ['instance:Regular and instance:Regular:2 would both be exported as Probe-Regular', 'instance:Medium and instance:Book would both be exported as Probe-Same']);
+  const plan = plannedExportFiles(font, 'otf');
+  assert.deepEqual(plan.clashes.map((c) => c.fileName), ['Probe-Regular.otf', 'Probe-Same.otf']);
+  const t0 = performance.now();
+  await assert.rejects(build(font, { format: 'ttf', tree, srcDir: 'src' }), /instance:Regular and instance:Regular:2 would both be written as Probe-Regular\.ttf; instance:Medium and instance:Book would both be written as Probe-Same\.ttf/);
+  assert.ok(performance.now() - t0 < 200, 'refused before any font is built');
+  // --only picks one of them, which builds.
+  const one = await build(font, { format: 'ttf', tree, srcDir: 'src', only: 'instance:Regular:2' });
+  assert.deepEqual(one.fonts.map((f) => f.fileName), ['Probe-Regular.ttf']);
+});
+
+test('#237: a filename a file system cannot store is refused for that instance, and the others build', async () => {
+  const { compileFonts: build, exportNameProblems } = await import('../src/export/compile.js');
+  const { tree, font } = family(designspaceWith(inst('Regular', 400, ' filename="Probe:Regular.ufo"') + inst('Medium', 500)));
+  assert.match(exportNameProblems(font)[0].problem, /instance Regular: its designspace filename "Probe:Regular\.ufo" gives the file name "Probe:Regular", which macOS or Windows cannot store/);
+  const r = await build(font, { format: 'ttf', tree, srcDir: 'src' });
+  assert.deepEqual(r.failed.map((f) => f.font), ['Regular']);
+  assert.ok(r.fonts.some((f) => f.fileName === 'Probe-Medium.ttf'));
+});
+
+test('#237: a master whose file name an instance\'s filename repeats is built once, from the instance', async () => {
+  const { compileFonts: build } = await import('../src/export/compile.js');
+  const { tree, font } = family(designspaceWith(inst('Light Text', 300, ' filename="instances/Probe-Light.ufo"')));
+  const r = await build(font, { format: 'ttf', tree, srcDir: 'src' });
+  assert.deepEqual(r.fonts.map((f) => [f.fileName, f.target.kind]).sort(), [['Probe-Bold.ttf', 'master'], ['Probe-Light.ttf', 'instance']]);
+});

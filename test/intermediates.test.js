@@ -122,6 +122,31 @@ test('intermediates: .glyphs brace layers come in as intermediates and go back o
   assert.deepEqual(w(again).paths.map((p) => p.points.map((q) => [q.x, q.y])), w(font).paths.map((p) => p.points.map((q) => [q.x, q.y])));
 });
 
+test('intermediates: the variable font varies a glyph through its intermediate, and a glyph drawn out of it too, as fontmake does', async () => {
+  const hb = await import('harfbuzzjs');
+  const { compileVariable } = await import('../src/export/variable.js');
+  const font = braceFont();
+  // so: a contour of its own plus s as a component, so it is drawn out (decomposed) and its s part follows s's intermediate.
+  const so = (m) => ({ ...makeLayer('so', m, 700, [rect(500, 0, 50, 500)]), components: [{ id: 'c1', base: 's', transform: [1, 0, 0, 1, 0, 0] }] });
+  font.glyphs.so = { name: 'so', unicodes: [0x24], layers: { Light: so('Light'), Bold: so('Bold') } };
+  const v = await compileVariable(font, {});
+  assert.ok([...v.notes].some((n) => /1 intermediate layer \(\{500\}\) vary 1 glyphs/.test(n)), [...v.notes].join('\n'));
+  const face = new hb.Face(new hb.Blob(v.font.bytes));
+  const at = (wght) => {
+    const f = new hb.Font(face);
+    f.setVariations([new hb.Variation('wght', wght)]);
+    const s = f.glyphFromName('s'), so2 = f.glyphFromName('so');
+    return { s: f.glyphHAdvance(s), sBox: f.glyphExtents(s).width, so: f.glyphToPath(so2) };
+  };
+  assert.deepEqual([300, 400, 500, 700].map((w) => at(w).s), [400, 425, 450, 600], 's advances through {500}: halfway between Light and it at 400');
+  assert.deepEqual([300, 400, 500, 700].map((w) => at(w).sBox), [60, 75, 90, 160], 's stem width');
+  // so's drawn-out s stem is 90 wide at 500 (its right edge at x 140), as s is there, not the masters' midpoint (x 160).
+  const xs = (path) => [...path.matchAll(/[ML](-?[\d.]+),/g)].map((m) => Number(m[1]));
+  assert.ok(xs(at(500).so).includes(140), at(500).so);
+  assert.ok(!xs(at(500).so).includes(160), at(500).so);
+  assert.ok(xs(at(400).so).includes(125), at(400).so);
+});
+
 test('intermediates: addIntermediate draws the glyph as it blends there, and its points are edited by address', () => {
   const s = createSession({ font: braceFont() });
   const r = s.tools.edit([{ op: 'addIntermediate', args: { glyph: 'o', master: 'Light', location: { wght: 400 } } }], { why: 'Brace o' });

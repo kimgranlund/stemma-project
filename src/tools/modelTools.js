@@ -260,7 +260,7 @@ function specs(registry) {
           action: { enum: ['save', 'copy', 'list', 'open', 'export', 'checkpoint', 'checkpoints', 'restore'] },
           project: str('open: the project name or id.'),
           format: { enum: Object.keys(EXPORT_FORMATS), description: 'export: zip (.stemma.zip, default), ufo (designspace and UFOs), glyphs (Glyphs 3 file), glyphspackage (Glyphs 3 package folder, zipped), otf (CFF fonts), ttf (TrueType fonts) or variable (one variable TrueType font).' },
-          only: str('export otf or ttf: build only this master or instance, by its style name (e.g. "Bold").'),
+          only: str('export otf or ttf: build only this master or instance, by its style name (e.g. "Bold"). export variable: build only this one of the variable fonts the designspace describes, by name.'),
           keepOverlaps: { type: 'boolean', description: 'export otf or ttf: keep overlapping paths instead of merging them (default false).' },
           omitSkipped: { type: 'boolean', description: 'export otf, ttf, variable, glyphs or glyphspackage: build without live treatments whose target is gone or ambiguous, naming each in the result (default false: such a font is not built). Only when the person asked for it.' },
           name: str('copy: the new family name. checkpoint: a name for it. restore: the checkpoint name or id.'),
