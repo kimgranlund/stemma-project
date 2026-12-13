@@ -43,6 +43,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `glyphs-brackets.test.js` | Glyphs bracket layers -> <glyph>.BRACKET.varAltNN glyphs and designspace rules, and what a static instance keeps of them. |
 | `glyphs.test.js` | Tests `src/kernel/index.js`, `src/core/compose.js`, `src/core/model.js`. |
 | `glyphsfile.test.js` | .glyphs and .glyphspackage import and export (Glyphs 2 and 3), checked against glyphsLib 6.17.2's reading of the same files. |
+| `gradeRuns.test.js` | The independent grader for recorded agent runs (evals/grade-runs.mjs, rule X10): it replays a record's script and scores it, and a recorded verdict that the replay does not … |
 | `helpers.js` |  |
 | `ids.test.js` | Stable glyph ids: references made before a rename still point at the same glyph after it. |
 | `images.test.js` | Images in the chat (docs/design/chat-images.md): the pure helpers, the chat's image blocks and script lines, the gateway's checks, the save to attachments/ and the problem report. |

@@ -6,3 +6,5 @@
 4. `npm run eval`.
 
 A case whose calls must be refused asserts `error`, and can check what the refusal left behind by adding `"afterError": true` to a font assertion (`unchanged`, `point`, `undoDepth`); without it, every other assertion fails once a call has failed.
+
+A recorded live run (`node evals/agent-run.mjs --json evals/runs/<date>-<topic>-<effort>.json`) is graded again in CI by `grade-runs.mjs`, which replays its scripts against the base branch's cases. Run `node evals/grade-runs.mjs evals/runs/<file>.json` before you push to see the same verdict. Record the run on a clean tree, so its `system` and `config` hashes match the prompt it was run with.
