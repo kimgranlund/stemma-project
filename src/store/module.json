@@ -5,7 +5,8 @@
     "core",
     "vocab",
     "export",
-    "formats"
+    "formats",
+    "vendor"
   ],
   "runsIn": [
     "page",
