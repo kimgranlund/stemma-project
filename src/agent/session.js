@@ -35,7 +35,7 @@
 // are rounded, so off-grid points it did not touch stay where they were.
 // Canvas drags go through the same operations via preview() and commitSteps().
 
-import { parseAddress, masterById, settingsOf, roundChangedLayers, isInkAddress } from '../core/model.js';
+import { parseAddress, masterById, targetSpelling, settingsOf, roundChangedLayers, isInkAddress } from '../core/model.js';
 import { parseSelector, selectorOptions } from '../select/selector.js';
 import { vocab } from '../vocab/index.js';
 import { readTools } from './readTools.js';
@@ -62,7 +62,8 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
   const { s, highlightSet } = createState({ font, pool, glyph, master, unknownWords, skills });
   const listeners = new Set();
   const emit = (why) => { dropStaleProofGap(); for (const fn of listeners) fn(why); };
-  const masterName = (id) => masterById(s.font, id)?.name ?? id;
+  // A layer target as an address spells it: the master's name, with '~i1' kept for an intermediate layer (s/Light~i1/n4).
+  const masterName = (id) => targetSpelling(s.font, id);
   const view = viewHelpers(s, { masterName });
   const { screenNow, screenManifest, screenNote } = screenHelpers(s);
   const { currentGlyph, glyphsInView, occurrenceInView, referents, proofRuns, proofGapNow, dropStaleProofGap, keepMasterInView, designspaceContext, ensureView, liveOf, inkOf, inferredEndings, viewIdEpoch, pruneSelection } = view;

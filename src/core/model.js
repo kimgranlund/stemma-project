@@ -681,6 +681,116 @@ export function resolveTarget(font, spec) {
   return m ? (smart ? `${m.id}~${smart}` : m.id) : null;
 }
 
+// ------------------------------------------------------------ layer targets
+
+/**
+ * A layer target names one layer of a glyph: a master id ('m1'), or the master id
+ * with a tilde and the id of one of the glyph's smart layers ('m1~s2') or of an
+ * intermediate layer ('m1~i1'). The layer in view (session state.master) is one,
+ * and so is the master part of a point address (s/Light~i1/p1/n4).
+ * @param {unknown} target
+ * @returns {[string, string | null]} the master id and the sub-layer id, or null
+ */
+export function splitTarget(target) {
+  const t = String(target ?? '');
+  const i = t.indexOf('~');
+  return i < 0 ? [t, null] : [t.slice(0, i), t.slice(i + 1)];
+}
+
+/**
+ * The master a layer target belongs to: 'm1~i1' -> 'm1', 'm1' -> 'm1'. For what
+ * stays per master while an intermediate layer is in view: metrics, zones,
+ * kerning, treatment defaults, names.
+ * @param {string} target
+ */
+export const masterOfTarget = (target) => splitTarget(target)[0];
+
+/**
+ * The glyph's intermediate layer sid in master mid, or null (a smart layer of the same id wins).
+ * @param {any} glyph @param {string} mid @param {string} sid
+ */
+function intermediateOf(glyph, mid, sid) {
+  const l = glyph?.intermediates?.[sid];
+  return l && (l.masterId == null || l.masterId === mid) && !glyph.smartLayers?.[mid]?.some((/** @type {any} */ x) => x.smartId === sid) ? l : null;
+}
+
+/**
+ * The layer a target names in a glyph: a master layer, a smart layer or an
+ * intermediate layer; undefined when the glyph has none there.
+ * @param {any} glyph
+ * @param {string} target
+ * @returns {Layer | undefined}
+ */
+export function layerInView(glyph, target) {
+  if (!glyph) return undefined;
+  const [mid, sid] = splitTarget(target);
+  if (!sid) return glyph.layers[mid];
+  return glyph.smartLayers?.[mid]?.find((/** @type {any} */ l) => l.smartId === sid) ?? intermediateOf(glyph, mid, sid) ?? undefined;
+}
+
+/**
+ * The layer a target names, or, for a glyph with no drawing there, its master's layer: for
+ * reads over many glyphs (a find in "the current master" while an intermediate layer is in view),
+ * where a glyph without that intermediate is drawn by its master. null when neither exists.
+ * @param {any} glyph
+ * @param {string} target
+ * @returns {{ target: string, layer: Layer } | null}
+ */
+export function layerOrMaster(glyph, target) {
+  const own = layerInView(glyph, target);
+  if (own) return { target, layer: own };
+  const mid = masterOfTarget(target);
+  const layer = glyph?.layers[mid];
+  return layer ? { target: mid, layer } : null;
+}
+
+/**
+ * The glyph with the layer a target names replaced.
+ * @param {any} glyph @param {string} target @param {Layer} layer
+ */
+export function withLayerInView(glyph, target, layer) {
+  const [mid, sid] = splitTarget(target);
+  if (!sid) return { ...glyph, layers: { ...glyph.layers, [mid]: layer } };
+  if (intermediateOf(glyph, mid, sid)) return { ...glyph, intermediates: { ...glyph.intermediates, [sid]: layer } };
+  return { ...glyph, smartLayers: { ...glyph.smartLayers, [mid]: glyph.smartLayers[mid].map((/** @type {any} */ l) => (l.smartId === sid ? layer : l)) } };
+}
+
+/**
+ * Every layer target of a glyph that interpolates: its master layers, then its
+ * intermediate layers ('m1~i1'), in font order. What "move in all masters" runs in.
+ * @param {any} glyph
+ * @returns {string[]}
+ */
+export function sourceTargets(glyph) {
+  return [...Object.keys(glyph.layers), ...Object.entries(glyph.intermediates ?? {}).map(([iid, /** @type {any} */ l]) => `${l.masterId}~${iid}`)];
+}
+
+/**
+ * A layer target as an address spells it: the master's name, with the sub-layer id kept
+ * ('Light~i1', as in s/Light~i1/p1/n4).
+ * @param {Font} font
+ * @param {string} target
+ */
+export function targetSpelling(font, target) {
+  const [mid, sid] = splitTarget(target);
+  const name = masterById(font, mid)?.name ?? mid;
+  return sid ? `${name}~${sid}` : name;
+}
+
+/**
+ * A layer target as people read it: the master's name, then an intermediate's
+ * name ('Light {500}'); a smart layer's id stays as typed ('Light~s1').
+ * @param {Font} font
+ * @param {string} target
+ */
+export function targetLabel(font, target) {
+  const [mid, sid] = splitTarget(target);
+  const name = masterById(font, mid)?.name ?? mid;
+  if (!sid) return name;
+  const im = (font.designspace?.intermediates ?? []).find((/** @type {any} */ x) => x.id === sid && x.master === mid);
+  return im ? `${name} ${im.name}` : `${name}~${sid}`;
+}
+
 // ------------------------------------------------------------ font settings
 
 // Per-font settings and their defaults (decided 11 December 2026). The shape

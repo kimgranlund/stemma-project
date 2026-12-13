@@ -2,7 +2,7 @@
 // DOM (src/ui/infoPanel.js draws it). The measures come in as an argument,
 // since ui/ may not import measure/ (src/ui/module.json); app.js passes measureLayer.
 
-import { findPoint, masterById } from '../core/model.js';
+import { findPoint, masterOfTarget, targetSpelling } from '../core/model.js';
 import { isSmart, layerLocation } from '../core/smart.js';
 import { round2 } from '../core/geometry.js';
 
@@ -15,7 +15,7 @@ import { round2 } from '../core/geometry.js';
 export function infoModel({ font, glyph, master, layer, selection, agentSelection = false, measure }) {
   if (!selection.length) {
     const m = measure(layer);
-    return { kind: 'layer', paths: layer.paths.length, nodes: m.nodes.size, smart: smartRows(font, master, layer) };
+    return { kind: 'layer', paths: layer.paths.length, nodes: m.nodes.size, smart: smartRows(font, masterOfTarget(master), layer) };
   }
   if (selection.length > 1) return { kind: 'many', count: selection.length, byAgent: !!agentSelection };
   const hit = findPoint(layer, selection[0]);
@@ -31,7 +31,8 @@ export function infoModel({ font, glyph, master, layer, selection, agentSelectio
   } else if (rec) {
     rows.push(['length', `${round2(rec.length)} u`], ['tension', rec.tension == null ? '—' : String(round2(rec.tension))]);
   }
-  // The same point in the other masters (ids are shared across masters).
+  // The same point in the other masters (ids are shared across masters); with an intermediate
+  // layer in view (#251) every master is another, its own master too.
   const others = font.masters.filter((mm) => mm.id !== master).map((mm) => {
     const other = findPoint(font.glyphs[glyph].layers[mm.id], p.id)?.point;
     return [mm.name, other ? `${round2(other.x)}, ${round2(other.y)}` : '—'];
@@ -39,7 +40,7 @@ export function infoModel({ font, glyph, master, layer, selection, agentSelectio
   return {
     kind: 'one',
     point: { id: p.id, kind: p.kind, x: round2(p.x), y: round2(p.y), rawX: p.x, rawY: p.y },
-    address: `${glyph}/${masterById(font, master).name}/${hit.path.id}/${p.id}`,
+    address: `${glyph}/${targetSpelling(font, master)}/${hit.path.id}/${p.id}`,
     rows,
     others,
   };

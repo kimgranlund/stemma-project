@@ -3,7 +3,7 @@
 // crosses), interpolate (the glyph at designspace places) and landmarks (whether its masters'
 // points correspond). Split from readTools.js. Each has a CLI spelling in cli.js.
 
-import { masterById, resolveTarget, componentPaths, unitsPerEmOf } from '../core/model.js';
+import { masterById, resolveTarget, componentPaths, unitsPerEmOf, layerInView } from '../core/model.js';
 import { measureLayer, measures } from '../measure/index.js';
 import { anatomyOf } from '../measure/anatomy.js';
 import { layerToD } from '../core/svgpath.js';
@@ -94,8 +94,8 @@ export function outlineTools(shared) {
       const g = s.font.glyphs[glyphName];
       if (!g) throw noGlyph(s.font, glyphName);
       const mid = master ? resolveTarget(s.font, master) ?? master : s.master;
-      const layer = g.layers[mid];
-      if (!layer) throw new Error(`${g.name} has no layer in master ${master}`);
+      const layer = layerInView(g, mid);
+      if (!layer) throw new Error(`${g.name} has no layer in master ${master ?? mid}`);
       const mname = masterName(mid);
       const skipped = new Map(liveOf(layer, mid).skipped.map((k) => [k.id, k.reason]));
       const address = (tg) => `${g.name}/${mname}/${targetId(tg)}`;

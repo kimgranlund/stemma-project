@@ -13,6 +13,7 @@
 import { createMemo, createSignal } from '../../vendor/solid/solid-js/solid.js';
 import { solidPanel, tpl } from './solid.js';
 import { usesModel, placementsModel, resolveTrail, goToGlyph, goBack, selectedPaths, partName, editWords, offsetSteps, decomposeStep } from './componentsModel.js';
+import { layerInView } from '../../core/model.js';
 
 // The return trail outlives a mount, so closing and reopening the pane keeps the way back.
 // It is this pane's own view state (glyph, master and point ids and a viewport), never font
@@ -43,7 +44,7 @@ function Pane(ctx) {
   const back = () => setTrail(goBack(session, trail(), ctx.viewport));
   const [status, setStatus] = createSignal('');
   const run = (fn) => { try { setStatus(fn() ?? ''); } catch (err) { setStatus(err.message); } };
-  const layerNow = () => session.state.font.glyphs[session.state.glyph]?.layers[session.state.master];
+  const layerNow = () => layerInView(session.state.font.glyphs[session.state.glyph], session.state.master);
   // Extract: the closed paths the selection touches become a new glyph, placed back where they were.
   const extract = (input) => run(() => {
     const s = { ...session.state }, { paths, open } = selectedPaths(layerNow(), s.selection);
@@ -76,7 +77,7 @@ function Pane(ctx) {
   const placements = createMemo(() => placementsModel(ui.font(), ui.glyph(), ui.master()));
   const placementIds = createMemo(() => placements().map((p) => p.id));
   const backTo = createMemo(() => resolveTrail(ui.font(), trail()).stop);
-  const picked = createMemo(() => selectedPaths(ui.font().glyphs[ui.glyph()]?.layers[ui.master()], ui.selection()));
+  const picked = createMemo(() => selectedPaths(layerInView(ui.font().glyphs[ui.glyph()], ui.master()), ui.selection()));
   const offsetField = (p, axis) => tpl`<label class="small">${axis}
     <input type="text" inputmode="numeric" size="5" value=${() => String(p()[axis])} data-offset=${axis}
       aria-label=${`${p().id} ${axis} offset in font units`}

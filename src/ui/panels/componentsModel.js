@@ -4,7 +4,7 @@
 // src/core/model.js), the placements it holds itself, and the return trail that
 // takes the designer back after they go to a host or a source.
 
-import { componentUses, findPath, findPoint, isSegId, nodeIdForSeg } from '../../core/model.js';
+import { componentUses, findPath, findPoint, isSegId, nodeIdForSeg, layerInView, masterOfTarget, sourceTargets } from '../../core/model.js';
 import { glyphIdOf, glyphNameOf } from '../../core/ids.js';
 
 const fmt = (n) => String(Math.round(n * 100) / 100);
@@ -38,6 +38,7 @@ const DIAGNOSTIC_WORDS = {
  * @returns {{ verdict: string, complete: boolean, rows: { host: string, direct: boolean, placement: string, via: string, where: string, key: string }[], notes: string[] }}
  */
 export function usesModel(font, glyph, masterId) {
+  masterId = masterOfTarget(masterId); // where a glyph is placed is per master, also with an intermediate layer in view
   if (!font.glyphs[glyph]) return { verdict: `No glyph ${glyph}.`, complete: true, rows: [], notes: [] };
   if (!font.masters.some((m) => m.id === masterId)) return { verdict: 'No master in view.', complete: true, rows: [], notes: [] };
   const r = componentUses(font, glyph, masterId);
@@ -61,7 +62,7 @@ export function usesModel(font, glyph, masterId) {
 
 /** The placements the glyph in view holds in one master: id, base, where, and whether the base exists. */
 export function placementsModel(font, glyph, masterId) {
-  const layer = font.glyphs[glyph]?.layers[masterId];
+  const layer = layerInView(font.glyphs[glyph], masterId);
   return (layer?.components ?? []).map((c) => ({
     id: c.id, base: c.base, where: transformWords(c.transform), exists: !!font.glyphs[c.base],
     x: Math.round((c.transform?.[4] ?? 0) * 100) / 100, y: Math.round((c.transform?.[5] ?? 0) * 100) / 100,
@@ -196,7 +197,7 @@ export function editWords(r) {
  * @returns {{ ids: Record<string, string>, missing: string[] }}
  */
 export function placementAcross(font, glyph, masterId, id, masterIds) {
-  const comps = (mid) => font.glyphs[glyph]?.layers[mid]?.components ?? [];
+  const comps = (mid) => layerInView(font.glyphs[glyph], mid)?.components ?? [];
   const c = comps(masterId).find((x) => x.id === id);
   const ids = {}, missing = [];
   if (!c) return { ids, missing: masterIds };
@@ -214,11 +215,11 @@ export function placementAcross(font, glyph, masterId, id, masterIds) {
  * Empty when nothing would move.
  */
 export function offsetSteps(font, glyph, masterId, id, axis, value, all = false) {
-  const c = (font.glyphs[glyph]?.layers[masterId]?.components ?? []).find((x) => x.id === id);
+  const c = (layerInView(font.glyphs[glyph], masterId)?.components ?? []).find((x) => x.id === id);
   if (!c || !Number.isFinite(value)) return [];
   const d = value - c.transform[axis === 'x' ? 4 : 5];
   if (!d) return [];
-  const { ids } = placementAcross(font, glyph, masterId, id, all ? font.masters.map((m) => m.id) : [masterId]);
+  const { ids } = placementAcross(font, glyph, masterId, id, all ? (font.glyphs[glyph] ? sourceTargets(font.glyphs[glyph]) : []) : [masterId]);
   return Object.entries(ids).map(([mid, cid]) => ({ op: 'moveComponent', glyph, args: { id: cid, dx: axis === 'x' ? d : 0, dy: axis === 'y' ? d : 0 }, master: mid, scope: 'this' }));
 }
 

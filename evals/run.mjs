@@ -17,7 +17,7 @@ import { runCommand } from '../src/agent/cli.js';
 import { registry } from '../src/ops/index.js';
 import { createModelTools } from '../src/tools/modelTools.js';
 import { checkGlyph } from '../src/core/checks.js';
-import { findPoint, findPath, masterById, pathDirection, layerMetrics } from '../src/core/model.js';
+import { findPoint, findPath, masterById, pathDirection, layerMetrics, resolveTarget } from '../src/core/model.js';
 import { measures } from '../src/measure/index.js';
 import { createMemoryFS } from '../src/store/fs.js';
 import { createProjectStore } from '../src/store/store.js';
@@ -489,7 +489,10 @@ export async function runCase(c) {
   const session = createSession({ font, glyph: c.glyph ?? 'n' });
   // Save, checkpoint, restore and export run on a project store in memory; exported files are dropped.
   createFileService({ store: createProjectStore(createMemoryFS()), session, download: () => {} });
-  if (c.master) session.canvas.setMaster(masterById(font, c.master).id);
+  // Setup the request assumes has happened (an intermediate layer to put in view), run before the master is set and not scored.
+  for (const line of c.setup ?? []) await runCall(session, line);
+  // The layer in view: a master's name, or an intermediate layer of one ('Light~i1', #251).
+  if (c.master) session.canvas.setMaster(resolveTarget(session.font, c.master) ?? c.master);
   const startFont = session.font;
   let last = null, error = null;
   for (const line of c.calls) {

@@ -6,6 +6,7 @@
 import { checkCompatibility } from './checks.js';
 import { textForNames, textToGlyphs } from './text.js';
 import { glyphNameOf } from './ids.js';
+import { layerInView, masterOfTarget } from './model.js';
 
 export const SCENES = [
   { id: 'letter', label: 'Letter', canvas: true, title: 'One glyph, its neighbours as ghosts' },
@@ -48,11 +49,13 @@ export const MASTER_GAP = 160;
 export function lineEntries(font, names, index, master) {
   const i = Math.min(Math.max(0, index), names.length - 1);
   const active = names[i];
-  const width = (n) => font.glyphs[n]?.layers[master]?.width ?? 0;
+  // master may be an intermediate layer in view ('m1~i1', #251): the glyph edited is drawn from it, its neighbours from the master.
+  const mid = masterOfTarget(master);
+  const width = (n) => font.glyphs[n]?.layers[mid]?.width ?? 0;
   const out = [];
   let x = 0;
   for (let j = i - 1; j >= 0; j--) { x -= width(names[j]); out.push({ name: names[j], index: j, offset: x, width: width(names[j]) }); }
-  x = width(active);
+  x = layerInView(font.glyphs[active], master)?.width ?? width(active);
   for (let j = i + 1; j < names.length; j++) { out.push({ name: names[j], index: j, offset: x, width: width(names[j]) }); x += width(names[j]); }
   return out;
 }
@@ -60,16 +63,19 @@ export function lineEntries(font, names, index, master) {
 /**
  * The other masters of a glyph, laid out in master order with a gap between
  * them, in font units from the current master's origin: [{ master, name, offset, width }].
+ * With an intermediate layer in view (current 'm1~i1', #251) it sits right after its master,
+ * which is then one of the others.
  */
 export function masterEntries(font, glyph, current) {
   const g = font.glyphs[glyph];
   const ms = font.masters;
-  const i = Math.max(0, ms.findIndex((m) => m.id === current));
+  const sub = String(current).includes('~');
+  const i = Math.max(0, ms.findIndex((m) => m.id === masterOfTarget(current)));
   const width = (m) => g?.layers[m.id]?.width ?? 0;
   const out = [];
   let x = 0;
-  for (let j = i - 1; j >= 0; j--) { x -= width(ms[j]) + MASTER_GAP; out.push({ master: ms[j].id, name: ms[j].name, offset: x, width: width(ms[j]) }); }
-  x = width(ms[i]) + MASTER_GAP;
+  for (let j = sub ? i : i - 1; j >= 0; j--) { x -= width(ms[j]) + MASTER_GAP; out.push({ master: ms[j].id, name: ms[j].name, offset: x, width: width(ms[j]) }); }
+  x = (sub ? layerInView(g, current)?.width ?? 0 : width(ms[i])) + MASTER_GAP;
   for (let j = i + 1; j < ms.length; j++) { out.push({ master: ms[j].id, name: ms[j].name, offset: x, width: width(ms[j]) }); x += width(ms[j]) + MASTER_GAP; }
   return out;
 }
