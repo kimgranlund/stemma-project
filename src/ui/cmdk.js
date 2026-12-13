@@ -77,6 +77,8 @@ export function cmdkItems(query, { font, scenes = [], commands = COMMANDS } = {}
  * (a command's result) or null to close.
  */
 export function mountCmdk({ root = document, font, scenes, run, onOpen = () => {} }) {
+  const ac = new AbortController(); // P7: dispose() takes every listener and subscription with it
+  const { signal } = ac;
   const $ = (id) => root.getElementById(id);
   const dialog = /** @type {HTMLDialogElement} */ ($('cmdk'));
   const input = /** @type {HTMLInputElement} */ ($('cmdk-input'));
@@ -116,7 +118,7 @@ export function mountCmdk({ root = document, font, scenes, run, onOpen = () => {
   }
   function close() { if (dialog.open) dialog.close(); }
 
-  input.addEventListener('input', () => { active = 0; show(); });
+  input.addEventListener('input', () => { active = 0; show(); }, { signal });
   input.addEventListener('keydown', (e) => {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
@@ -124,17 +126,17 @@ export function mountCmdk({ root = document, font, scenes, run, onOpen = () => {
       active = (active + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
       show();
     } else if (e.key === 'Enter') { e.preventDefault(); choose(active); }
-  });
-  list.addEventListener('click', (e) => { const li = /** @type {HTMLElement} */ (/** @type {Element} */ (e.target).closest('[data-i]')); if (li) choose(Number(li.dataset.i)); });
+  }, { signal });
+  list.addEventListener('click', (e) => { const li = /** @type {HTMLElement} */ (/** @type {Element} */ (e.target).closest('[data-i]')); if (li) choose(Number(li.dataset.i)); }, { signal });
   // A click on the backdrop (the dialog element itself, outside its box) closes it.
-  dialog.addEventListener('click', (e) => { if (e.target === dialog) close(); });
-  $('cmdk-open').addEventListener('click', () => open());
+  dialog.addEventListener('click', (e) => { if (e.target === dialog) close(); }, { signal });
+  $('cmdk-open').addEventListener('click', () => open(), { signal });
   root.addEventListener('keydown', (e) => {
     if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k') {
       e.preventDefault();
       if (dialog.open) close(); else open();
     }
-  });
-  return { open, close, items: () => items };
+  }, { signal });
+  return { open, close, items: () => items, dispose: () => ac.abort() };
 }
 

@@ -69,11 +69,12 @@ export function createChatSettings({ storage = pageStorage(), onChange = () => {
 /**
  * Fill the composer's two menus from the gateway's lists. Each is a native
  * <select>, styled as text, so the keyboard and screen readers work as usual.
+ * @param {{ root: ParentNode, settings: any, status: any, signal?: AbortSignal }} opts  signal: the chat mount's
  */
-export function mountPickers({ root, settings, status }) {
-  const box = root.querySelector('[data-chat-pickers]');
-  const modelSel = root.querySelector('[data-chat-model]');
-  const effortSel = root.querySelector('[data-chat-effort]');
+export function mountPickers({ root, settings, status, signal }) {
+  const box = /** @type {HTMLElement | null} */ (root.querySelector('[data-chat-pickers]'));
+  const modelSel = /** @type {HTMLSelectElement | null} */ (root.querySelector('[data-chat-model]'));
+  const effortSel = /** @type {HTMLSelectElement | null} */ (root.querySelector('[data-chat-effort]'));
   if (!box || !modelSel || !effortSel) return;
   const ch = status?.choices;
   // Only a live gateway uses the pick: a replay serves its recording whatever is picked.
@@ -83,7 +84,7 @@ export function mountPickers({ root, settings, status }) {
   effortSel.replaceChildren(...ch.efforts.map((e) => new Option(effortLabel(e), e, false, e === now.effort)));
   modelSel.title = 'Model for the next message';
   effortSel.title = 'Effort: how much the model thinks before it answers. Medium is the default.';
-  modelSel.addEventListener('change', () => settings.set({ model: modelSel.value }));
-  effortSel.addEventListener('change', () => settings.set({ effort: effortSel.value }));
+  modelSel.addEventListener('change', () => settings.set({ model: modelSel.value }), { signal });
+  effortSel.addEventListener('change', () => settings.set({ effort: effortSel.value }), { signal });
   box.hidden = false;
 }
