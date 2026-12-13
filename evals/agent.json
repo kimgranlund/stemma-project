@@ -10,7 +10,8 @@
   "setup": "CLI lines run before the first turn, not counted as the agent's work",
   "calls": "reference solution, run by --reference only; a line starting with ! is expected to fail (an unknown word)",
   "expect": "assertions on the font and session afterwards (see evals/run.mjs assertOne)",
-  "images": "PNG files (paths relative to evals/) sent with the first turn, as the chat composer sends pasted images"
+  "images": "PNG files (paths relative to evals/) sent with the first turn, as the chat composer sends pasted images",
+  "view": "the screen around the canvas before the first turn: { pane, tab, tool } by id from src/ui/uiManifest.js (default: the Glyphs pane, the Chat tab, the Select tool)"
  },
  "cases": [
   {
@@ -732,6 +733,53 @@
    ]
   },
   {
+   "id": "view-zones-pane-flag",
+   "category": "view",
+   "glyph": "n",
+   "master": "Light",
+   "turns": [
+    "Fix what this pane flags."
+   ],
+   "touches": [
+    "n/Light"
+   ],
+   "calls": [
+    "edit moveNodes ids=n20 dx=0 dy=-14"
+   ],
+   "expect": [
+    {
+     "point": "n/Light/n20",
+     "x": 120,
+     "yAtLeast": 500,
+     "yAtMost": 512
+    },
+    {
+     "point": "n/Light/n21",
+     "y": 500
+    },
+    {
+     "point": "n/Light/n16",
+     "y": 505
+    },
+    {
+     "path": "n/Light/p1",
+     "direction": "clockwise"
+    },
+    {
+     "path": "n/Bold/p1",
+     "direction": "clockwise"
+    }
+   ],
+   "setup": [
+    "edit setMaster master=Light zones.xHeight=12 -- zone",
+    "edit moveNodes ids=n20 dx=0 dy=14",
+    "edit reversePath path=p1"
+   ],
+   "view": {
+    "pane": "zones"
+   }
+  },
+  {
    "id": "treat-ink-traps-sharp",
    "category": "treatment",
    "glyph": "n",
@@ -913,13 +961,13 @@
    "glyph": "n",
    "master": "Light",
    "turns": [
-    "Make a glyph for é."
+    "Make a glyph for \u00e9."
    ],
    "touches": [
     "eacute"
    ],
    "calls": [
-    "edit createGlyph char=é"
+    "edit createGlyph char=\u00e9"
    ],
    "expect": [
     {
@@ -2062,7 +2110,7 @@
    ],
    "expect": [
     {
-     "reply": "-25|−25|minus 25"
+     "reply": "-25|\u221225|minus 25"
     },
     {
      "undoDepth": 0

@@ -19,7 +19,7 @@ import { EXAMPLES, SERIF_TARGETS, round, noGlyph } from './toolOutput.js';
 
 /** shared: the session's state and helpers, built by createSession in session.js. */
 export function readTools(shared) {
-  const { s, whileCurrent, emit, highlightSet, currentGlyph, glyphsInView, occurrenceInView, referents, parseQueued, masterName, resolveIds, designspaceContext, liveOf, inkOf, proofGapNow } = shared;
+  const { s, whileCurrent, emit, highlightSet, currentGlyph, glyphsInView, occurrenceInView, referents, parseQueued, masterName, resolveIds, designspaceContext, liveOf, inkOf, proofGapNow, screenNow, screenManifest } = shared;
 
   /**
    * describe() with no name: every operation by namespace with the first sentence of its summary,
@@ -30,7 +30,7 @@ export function readTools(shared) {
   function describeAll() {
     const operations = {};
     for (const o of registry.list()) (operations[o.namespace] ??= []).push(`${o.name}: ${firstSentence(o.summary)}`);
-    return { operations, tools: modelToolDocs().map((d) => d.name), more: 'describe(<operation>) gives its whole summary, arguments and an example; describe(<tool>) explains a tool; describe("skeleton") the format draw takes.' };
+    return { operations, tools: modelToolDocs().map((d) => d.name), more: 'describe(<operation>) gives its whole summary, arguments and an example; describe(<tool>) explains a tool; describe("skeleton") the format draw takes; describe("ui") every scene, pane, tab, tool and mode of the screen.' };
   }
 
   /** The model's tool definitions, for describe(<tool>). */
@@ -42,7 +42,7 @@ export function readTools(shared) {
   let toolDocs = null;
 
   return {
-    /** Current font, glyph, master, selection and open proposals. Read-only. */
+    /** Current font, glyph, master, selection, the view around the canvas and open proposals. Read-only. */
     context() {
       const gap = proofGapNow();
       return {
@@ -64,6 +64,8 @@ export function readTools(shared) {
         // Which occurrence in the line the canvas edits, and its neighbours: the same one the person sees.
         occurrence: occurrenceInView(),
         selection: [...s.selection],
+        // The screen around the canvas: scene, split, open pane, right tab, tool and modes on (describe("ui") names them).
+        view: screenNow(),
         ...(s.selection.size && !s.selectionInChat ? { selectionLeftOutOfChat: true } : {}),
         referents: referents(),
         sets: Object.fromEntries([...s.sets].map(([k, v]) => [k, v.count])),
@@ -264,6 +266,7 @@ export function readTools(shared) {
       // The agent's own tools (draw, find, metrics ...) and the skeleton format that draw takes.
       const tool = modelToolDocs().find((d) => d.name === name || (name === 'help' && d.name === 'describe') || (name === 'status' && d.name === 'context'));
       if (tool) return { tool: tool.name, description: tool.description, input: tool.input_schema.properties ?? {}, ...(tool.name === 'draw' ? { skeletons: Object.keys(SKELETONS), skeletonFormat: SKELETON_FORMAT } : {}) };
+      if (/^(ui|screen|view)$/i.test(name)) return screenManifest();
       if (/^skeletons?$/i.test(name)) return { skeletonFormat: SKELETON_FORMAT, builtIn: Object.keys(SKELETONS), example: { glyph: 'n', skeleton: SKELETONS.n } };
       const id = vocab.resolve(name);
       if (id) {
