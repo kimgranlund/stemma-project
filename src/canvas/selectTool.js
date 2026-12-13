@@ -21,6 +21,8 @@ import { canvasKey } from './keymap.js';
  * focused half (two stages each hold a Select tool).
  */
 export function createSelectTool({ session, view, input, requestRender, onStatus, onEmptyClick, isActive = () => true, hasKeys = () => true }) {
+  const ac = new AbortController(); // P7: dispose() takes every listener and subscription with it
+  const { signal } = ac;
   let drag = null; // { kind, start, startGlyph, hit, step, moved, ... }
   let spaceDown = false;
   let lastClick = { time: 0, id: null };
@@ -362,13 +364,13 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
     requestRender();
   }
 
-  input.addEventListener('pointerdown', onPointerDown);
-  input.addEventListener('pointermove', onPointerMove);
-  input.addEventListener('pointerup', onPointerUp);
-  input.addEventListener('pointercancel', onPointerUp);
-  input.addEventListener('wheel', onWheel, { passive: false });
-  window.addEventListener('keydown', onKeyDown);
-  window.addEventListener('keyup', onKeyUp);
+  input.addEventListener('pointerdown', onPointerDown, { signal });
+  input.addEventListener('pointermove', onPointerMove, { signal });
+  input.addEventListener('pointerup', onPointerUp, { signal });
+  input.addEventListener('pointercancel', onPointerUp, { signal });
+  input.addEventListener('wheel', onWheel, { passive: false, signal });
+  window.addEventListener('keydown', onKeyDown, { signal });
+  window.addEventListener('keyup', onKeyUp, { signal });
 
   /** Balance handles of the selected curves, as one undo step: ⌘K's "Balance handles". */
   function balanceSelected() {
@@ -383,7 +385,7 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
     else if (id === 'unionThisMaster') unionSelected('this');
   }
 
-  return { ui, action, get dragging() { return !!drag; }, /** Space held or a pan under way: other tools leave the pointer alone. */ get panning() { return spaceDown || drag?.kind === 'pan'; } };
+  return { ui, action, dispose: () => ac.abort(), get dragging() { return !!drag; }, /** Space held or a pan under way: other tools leave the pointer alone. */ get panning() { return spaceDown || drag?.kind === 'pan'; } };
 }
 
 function toggle(set, ids) {

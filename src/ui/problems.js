@@ -19,6 +19,8 @@ const NOTICE_MS = 6000;
  *   download: (bytes: Uint8Array, name: string) => void, status?: (msg: string) => void, root?: Document, isDragging?: () => boolean }} opts
  */
 export function mountProblems({ diagnostics, layout, inputs, download, status = () => {}, root = document, isDragging = () => false }) {
+  const ac = new AbortController(); // P7: dispose() takes every listener and subscription with it
+  const { signal } = ac;
   const $ = (sel) => root.querySelector(sel);
   const bell = $('#problems-bell');
   const bellBadge = bell.querySelector('.badge');
@@ -72,7 +74,7 @@ export function mountProblems({ diagnostics, layout, inputs, download, status = 
     const id = b.closest('[data-entry]').dataset.entry;
     if (b.dataset.act === 'toggle') { open.has(id) ? open.delete(id) : open.add(id); renderList(); list.querySelector(`[data-entry="${id}"] [data-act="toggle"]`)?.focus(); }
     else openForm({ only: [id], from: b });
-  });
+  }, { signal });
 
   // ---------------------------------------------------------------- notice
   function showNotice(newErrors, latest) {
@@ -94,10 +96,10 @@ export function mountProblems({ diagnostics, layout, inputs, download, status = 
     if (act === 'view') { hideNotice(); showTab(); }
     else if (act === 'report') { hideNotice(); openForm({ from: bell }); }
     else if (act === 'dismiss') hideNotice();
-  });
+  }, { signal });
 
   // ---------------------------------------------------------------- updates
-  diagnostics.subscribe(() => {
+  const unsubscribe = diagnostics.subscribe(() => {
     const errs = diagnostics.unseen();
     const grew = errs - lastErrorCount;
     lastErrorCount = errs;
@@ -116,7 +118,7 @@ export function mountProblems({ diagnostics, layout, inputs, download, status = 
     if (name !== 'problems') return;
     diagnostics.markSeen(); lastErrorCount = 0; counts(); renderList(); hideNotice();
   }
-  bell.addEventListener('click', showTab);
+  bell.addEventListener('click', showTab, { signal });
 
   // ---------------------------------------------------------------- report form
   function included() { return Object.fromEntries(GROUPS.map((g) => [g, form.elements[`inc-${g}`].checked])); }
@@ -141,7 +143,7 @@ export function mountProblems({ diagnostics, layout, inputs, download, status = 
       const chip = document.createElement('span');
       chip.className = 'context-chip image-chip';
       chip.innerHTML = `<span class="context-label">${escapeHtml(`${att.name || 'Screenshot'} · ${att.width}×${att.height}`)}</span><button type="button" class="context-remove" aria-label="Remove this screenshot">×</button>`;
-      chip.querySelector('button').addEventListener('click', () => { shots = shots.filter((a) => a !== att); renderShots(); renderPreview(); });
+      chip.querySelector('button').addEventListener('click', () => { shots = shots.filter((a) => a !== att); renderShots(); renderPreview(); }, { signal });
       return chip;
     }));
     shotRow.hidden = !shots.length;
@@ -163,18 +165,18 @@ export function mountProblems({ diagnostics, layout, inputs, download, status = 
     if (!files.length) return;
     e.preventDefault();
     addShots(files);
-  });
-  form.addEventListener('dragover', (e) => { if ([...(e.dataTransfer?.types ?? [])].includes('Files')) e.preventDefault(); });
+  }, { signal });
+  form.addEventListener('dragover', (e) => { if ([...(e.dataTransfer?.types ?? [])].includes('Files')) e.preventDefault(); }, { signal });
   form.addEventListener('drop', (e) => {
     if (![...(e.dataTransfer?.types ?? [])].includes('Files')) return;
     // Any file dropped on the form is ours: left to the browser, it would open the file and leave the page.
     e.preventDefault();
     const files = imageFiles(e.dataTransfer);
     if (files.length) addShots(files); else status('Only images can go in a report: JPEG, PNG, GIF or WebP.');
-  });
+  }, { signal });
   const shotChooser = Object.assign(document.createElement('input'), { type: 'file', accept: 'image/png,image/jpeg,image/gif,image/webp', multiple: true, hidden: true });
   shotRow.after(shotChooser);
-  shotChooser.addEventListener('change', () => { addShots([...(shotChooser.files ?? [])]); shotChooser.value = ''; });
+  shotChooser.addEventListener('change', () => { addShots([...(shotChooser.files ?? [])]); shotChooser.value = ''; }, { signal });
   /** The preview shows each image's size, not its base64: the bytes are in what is copied. */
   const shortData = (k, v) => (k === 'data' && typeof v === 'string' && v.length > 80 ? `[${Math.round(v.length * 3 / 4).toLocaleString('en')} bytes of base64, in the copied JSON]` : v);
   let previewTimer = 0;
@@ -207,16 +209,16 @@ export function mountProblems({ diagnostics, layout, inputs, download, status = 
     for (const b of seg) b.setAttribute('aria-pressed', String(b.dataset.view === v));
     renderPreview();
   }
-  seg.forEach((b) => b.addEventListener('click', () => setView(b.dataset.view)));
-  form.addEventListener('input', renderPreview);
-  form.addEventListener('submit', (e) => e.preventDefault());
+  seg.forEach((b) => b.addEventListener('click', () => setView(b.dataset.view), { signal }));
+  form.addEventListener('input', renderPreview, { signal });
+  form.addEventListener('submit', (e) => e.preventDefault(), { signal });
   dialog.addEventListener('close', () => {
     // Focus goes back to what opened the form; if that is gone (a closed menu, a hidden notice, a redrawn row), to the bell.
     const visible = opener?.isConnected && !opener.closest('[hidden]') && (opener.matches('summary') || !opener.closest('details:not([open])'));
     const back = visible ? opener : bell;
     back.focus();
     opener = null;
-  });
+  }, { signal });
   dialog.addEventListener('click', async (e) => {
     const b = e.target.closest('[data-act]');
     if (!b) return;
@@ -233,7 +235,7 @@ export function mountProblems({ diagnostics, layout, inputs, download, status = 
       window.open(issueUrl(r), '_blank', 'noopener');
       status('Opened a GitHub issue; the full report JSON is on the clipboard to paste in.');
     }
-  });
+  }, { signal });
 
   async function copy(text, button) {
     try {
@@ -270,11 +272,12 @@ export function mountProblems({ diagnostics, layout, inputs, download, status = 
     if (act === 'report') openForm({ from: e.target.closest('button') });
     else if (act === 'export') exportAll();
     else if (act === 'clear') { diagnostics.clearView(); open.clear(); renderList(); }
-  });
+  }, { signal });
 
   counts();
   if (tabShowing()) onTab('problems');
-  return { openForm, exportAll, showTab, onTab, renderList, menuItems: [
+  signal.addEventListener('abort', () => { unsubscribe(); clearTimeout(noticeTimer); clearTimeout(previewTimer); });
+  return { dispose: () => ac.abort(), openForm, exportAll, showTab, onTab, renderList, menuItems: [
     { label: 'Report a problem…', act: 'report-problem', run: () => openForm({ from: bell }) },
     { label: 'Export diagnostics…', act: 'export-diagnostics', run: () => exportAll() },
   ] };

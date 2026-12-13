@@ -29,6 +29,8 @@ const TOOL_LINE_CHARS = 140;
  * @param {{ session: any, root: HTMLElement, statusUrl?: string, fetchImpl?: typeof fetch, transport?: any, status?: any, storage?: Storage | null, onSubmit?: (text: string) => void, diagnostics?: any, images?: any }} options
  */
 export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl = globalThis.fetch, transport, status, storage, onSubmit = () => {}, diagnostics = null, images = null }) {
+  const ac = new AbortController(); // P7: dispose() takes every listener and subscription with it
+  const { signal } = ac;
   const log = /** @type {HTMLElement} */ (root.querySelector('[data-chat-log]'));
   const form = root.querySelector('form');
   const input = root.querySelector('textarea');
@@ -64,7 +66,7 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
       el.addEventListener('click', () => {
         const open = el.classList.toggle('open');
         el.textContent = (open ? cli : short) + tail;
-      });
+      }, { signal });
     }
   }
 
@@ -128,14 +130,14 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
       img.title = `${att.name ? `${att.name}, ` : ''}${att.width}×${att.height}, ${att.ref.slice(0, 19)}…`;
       img.src = URL.createObjectURL(new Blob([att.bytes], { type: att.mediaType }));
       // Once drawn the picture stays; the URL can go.
-      img.addEventListener('load', () => URL.revokeObjectURL(img.src), { once: true });
+      img.addEventListener('load', () => URL.revokeObjectURL(img.src), { once: true, signal });
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'link-btn image-trace';
       btn.textContent = 'Trace';
       btn.title = 'Place this image behind the glyph in view, in this master, to trace over';
       btn.setAttribute('aria-label', `Trace over ${att.name || 'this image'}`);
-      btn.addEventListener('click', () => trace(att));
+      btn.addEventListener('click', () => trace(att), { signal });
       fig.append(img, btn);
       el.append(fig);
     }
@@ -215,16 +217,16 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
     remove.setAttribute('aria-label', `Remove "${c.label}" from the message`);
     remove.title = 'Leave the selection out of the message';
     remove.textContent = '×';
-    remove.addEventListener('click', () => { session.canvas.setSelectionInChat(false); input.focus(); });
+    remove.addEventListener('click', () => { session.canvas.setSelectionInChat(false); input.focus(); }, { signal });
     chip.append(label, remove);
     contextRow.append(chip);
   }
-  if (session.subscribe) session.subscribe((why) => { if (why !== 'preview') showContext(); });
+  if (session.subscribe) signal.addEventListener('abort', session.subscribe((why) => { if (why !== 'preview') showContext(); }));
   showContext();
 
-  form.addEventListener('submit', (e) => { e.preventDefault(); submit(); });
-  input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); } });
-  stopBtn.addEventListener('click', () => chat.stop());
+  form.addEventListener('submit', (e) => { e.preventDefault(); submit(); }, { signal });
+  input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); } }, { signal });
+  stopBtn.addEventListener('click', () => chat.stop(), { signal });
 
   // The header names the model the next message goes to, and its effort.
   function showMode(s) {
@@ -245,5 +247,5 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
     diagnostics?.record({ source: 'gateway', level: 'warn', message: `The model gateway is not reachable (${err?.message ?? err}): the chat runs commands only.` });
   });
 
-  return chat;
+  return Object.assign(chat, { dispose: () => ac.abort() });
 }

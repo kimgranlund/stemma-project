@@ -92,6 +92,8 @@ function addPanels(root, panels) {
  * @param {{ root?: Document | HTMLElement, storage?: Storage, panels?: any[], panelContext?: object, onPane?: (name: string | null) => void, onTab?: (name: string) => void, onResize?: () => void }} [options]
  */
 export function mountLayout({ root = document, storage = globalThis.localStorage, panels = [], panelContext = {}, onPane = () => {}, onTab = () => {}, onResize = () => {} } = {}) {
+  const ac = new AbortController(); // P7: dispose() takes every listener and subscription with it
+  const { signal } = ac;
   /** @param {string} sel */
   const $ = (sel) => /** @type {HTMLElement} */ (root.querySelector(sel));
   /** @param {string} sel */
@@ -157,10 +159,10 @@ export function mountLayout({ root = document, storage = globalThis.localStorage
         layout.classList.remove('resizing');
         save();
       };
-      sep.addEventListener('pointermove', move);
-      sep.addEventListener('pointerup', up, { once: true });
-      sep.addEventListener('pointercancel', up, { once: true });
-    });
+      sep.addEventListener('pointermove', move, { signal });
+      sep.addEventListener('pointerup', up, { once: true, signal });
+      sep.addEventListener('pointercancel', up, { once: true, signal });
+    }, { signal });
     sep.addEventListener('keydown', (e) => {
       const step = e.shiftKey ? 40 : 8;
       let w = null;
@@ -171,7 +173,7 @@ export function mountLayout({ root = document, storage = globalThis.localStorage
       if (w == null) return;
       e.preventDefault();
       setWidth(side, w); save(); onResize();
-    });
+    }, { signal });
   }
 
   // ---------------------------------------------------------------- rail
@@ -188,7 +190,7 @@ export function mountLayout({ root = document, storage = globalThis.localStorage
   }
   for (const b of $$('[data-rail]')) {
     // Clicking an item opens its pane; clicking it again closes the pane.
-    b.addEventListener('click', () => openPane(state.rail === b.dataset.rail ? null : b.dataset.rail));
+    b.addEventListener('click', () => openPane(state.rail === b.dataset.rail ? null : b.dataset.rail), { signal });
   }
 
   // ---------------------------------------------------------------- tabs
@@ -207,7 +209,7 @@ export function mountLayout({ root = document, storage = globalThis.localStorage
     onTab(name);
   }
   for (const t of tabs) {
-    t.addEventListener('click', () => selectTab(t.dataset.tab));
+    t.addEventListener('click', () => selectTab(t.dataset.tab), { signal });
     // Arrow keys move between tabs (WAI-ARIA tabs pattern, automatic activation).
     t.addEventListener('keydown', (/** @type {KeyboardEvent} */ e) => {
       const i = tabs.indexOf(t);
@@ -215,7 +217,7 @@ export function mountLayout({ root = document, storage = globalThis.localStorage
       if (next == null) return;
       e.preventDefault();
       selectTab(tabs[(next + tabs.length) % tabs.length].dataset.tab, { focus: true });
-    });
+    }, { signal });
   }
 
   /** Show a count (a number) or a dot (true) on a tab; null hides it. */
@@ -250,19 +252,19 @@ export function mountLayout({ root = document, storage = globalThis.localStorage
     layout.classList.toggle('narrow', state.narrow);
     setAgentOpen(false);
   }
-  agentBtn?.addEventListener('click', () => setAgentOpen(!agentOpen));
-  right?.addEventListener('keydown', (e) => { if (e.key === 'Escape' && state.narrow && agentOpen) { setAgentOpen(false); agentBtn.focus(); } });
+  agentBtn?.addEventListener('click', () => setAgentOpen(!agentOpen), { signal });
+  right?.addEventListener('keydown', (e) => { if (e.key === 'Escape' && state.narrow && agentOpen) { setAgentOpen(false); agentBtn.focus(); } }, { signal });
   // With the right pane folded away, a new chat line marks the Agent button.
   if (log && typeof MutationObserver === 'function') {
     new MutationObserver(() => { if (state.narrow && !agentOpen) badge('agent', true); }).observe(log, { childList: true });
   }
   const mq = typeof matchMedia === 'function' ? matchMedia(`(max-width: ${NARROW_MAX}px)`) : null;
-  if (mq) { setNarrow(mq.matches); mq.addEventListener('change', (e) => setNarrow(e.matches)); }
+  if (mq) { setNarrow(mq.matches); mq.addEventListener('change', (e) => setNarrow(e.matches), { signal }); }
 
   openPane(state.rail);
   selectTab(state.tab);
   /** Show the right pane on a narrow window (a no-op when it is docked). */
   function showAgent() { if (state.narrow) setAgentOpen(true); }
   // Asking for a tab from elsewhere (a decision's link, the bell) shows the right pane on a narrow window.
-  return { state, openPane, selectTab: (name, o) => { showAgent(); selectTab(name, o); }, badge, setWidth, showAgent, setAgentOpen };
+  return { state, openPane, selectTab: (name, o) => { showAgent(); selectTab(name, o); }, badge, setWidth, showAgent, setAgentOpen, dispose: () => { ac.abort(); stopMounted(); } };
 }

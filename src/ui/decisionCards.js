@@ -21,7 +21,7 @@ export function mountDecisionCards({ session, chatRoot, accept, reject, showInDe
 
   // Sync after the current task: a proposal reopened from a saved project gets
   // its file id right after it is made, and is then known not to be news.
-  session.subscribe((why) => {
+  const unsubscribe = session.subscribe((why) => {
     if (why === 'preview' || queued) return;
     queued = true;
     queueMicrotask(() => { queued = false; refresh(); });
@@ -106,6 +106,8 @@ export function mountDecisionCards({ session, chatRoot, accept, reject, showInDe
 
   return {
     tracker,
+    /** P7: stop following the session. */
+    dispose: unsubscribe,
     /** The person sent a message: open cards shrink to links. */
     userSent() { tracker.userSent(); for (const id of els.keys()) draw(id); drawChips(); },
     refresh,

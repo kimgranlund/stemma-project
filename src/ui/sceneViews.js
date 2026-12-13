@@ -24,6 +24,8 @@ import { createGridBar } from './gridPrepare.js';
  * changed the main half's width, so the app can fit and redraw that half's stage.
  */
 export function mountScenes({ session, root = document, storage = globalThis.localStorage, onShow = () => {} }) {
+  const ac = new AbortController(); // P7: dispose() takes every listener and subscription with it
+  const { signal } = ac;
   const $ = (id) => root.getElementById(id);
   const saved = readScenes(storage);
   const buttons = $('scenes');
@@ -43,9 +45,9 @@ export function mountScenes({ session, root = document, storage = globalThis.loc
   /** @type {(half: 'main' | 'split', o?: { resized?: boolean }) => void} */
   const show = onShow;
   // A press anywhere in a half focuses it: the scene buttons then change that half.
-  $('canvas-wrap').addEventListener('pointerdown', () => session.canvas.setFocus('main'), true);
-  $('split-half').addEventListener('pointerdown', () => session.canvas.setFocus('split'), true);
-  $('split-half').addEventListener('focusin', () => session.canvas.setFocus('split'));
+  $('canvas-wrap').addEventListener('pointerdown', () => session.canvas.setFocus('main'), { capture: true, signal });
+  $('split-half').addEventListener('pointerdown', () => session.canvas.setFocus('split'), { capture: true, signal });
+  $('split-half').addEventListener('focusin', () => session.canvas.setFocus('split'), { signal });
 
   // The saved scene and texts come back before the first draw.
   if (saved.proofText) session.canvas.setProofText(saved.proofText);
@@ -54,7 +56,7 @@ export function mountScenes({ session, root = document, storage = globalThis.loc
   if (saved.split) { session.canvas.setSplit(saved.split); session.canvas.setFocus(saved.focus); }
 
   // ------------------------------------------------------------ the Line scene's text
-  lineBar.addEventListener('submit', (e) => e.preventDefault());
+  lineBar.addEventListener('submit', (e) => e.preventDefault(), { signal });
   lineInput.addEventListener('input', () => {
     lineText = lineInput.value;
     const runs = textToGlyphs(session.font, lineText);
@@ -65,7 +67,7 @@ export function mountScenes({ session, root = document, storage = globalThis.loc
     session.canvas.setLine(names.length ? names : null, { text: lineText });
     if (names.length && !names.includes(session.state.glyph)) session.canvas.setGlyph(names[0]);
     save();
-  });
+  }, { signal });
 
   function save() { const s = session.state; writeScenes(storage, { scene: s.scene, proofText: s.proofText, lineText, split: s.split, focus: s.focus, proofFeatures: s.proofFeatures }); }
 
@@ -214,7 +216,7 @@ export function mountScenes({ session, root = document, storage = globalThis.loc
       ${gap != null ? `<p class="proof-gap-readout small" data-proof-readout>${proofGapReadout(font, shown[gap].glyph, shown[gap + 1].glyph, s.master)}</p>` : ''}
       <svg class="proof" width="${Math.round(width)}" height="${Math.ceil(y + 8)}" role="group" aria-label="Proof of ${escapeHtml(text)}">${svg}${gaps}</svg>`;
     const input = view.querySelector('[data-proof-text]');
-    view.querySelector('[data-proof-form]').addEventListener('submit', (e) => e.preventDefault());
+    view.querySelector('[data-proof-form]').addEventListener('submit', (e) => e.preventDefault(), { signal });
     input.addEventListener('input', () => {
       const pos = input.selectionStart;
       session.canvas.setProofText(input.value);
@@ -222,10 +224,10 @@ export function mountScenes({ session, root = document, storage = globalThis.loc
       // The proof redraws from scratch: keep typing where it was.
       const again = view.querySelector('[data-proof-text]');
       again.focus(); again.setSelectionRange(pos, pos);
-    });
+    }, { signal });
     if (!session.state.proofText) input.placeholder = text;
     const calt = view.querySelector('[data-proof-calt]');
-    if (calt) calt.addEventListener('change', () => session.canvas.setProofFeature('calt', calt.checked));
+    if (calt) calt.addEventListener('change', () => session.canvas.setProofFeature('calt', calt.checked), { signal });
     bindOpen(view.querySelectorAll('.proof-glyph'));
     // Picking redraws the proof from scratch: put the focus back on what was used.
     const refocus = (sel) => { flush(); view.querySelector(sel)?.focus(); };
@@ -237,7 +239,7 @@ export function mountScenes({ session, root = document, storage = globalThis.loc
         // The sample can be gone under the bar (deleted elsewhere): then the bar goes too.
         try { session.files?.sample({ action: 'step', by }); } catch { session.canvas.setProofOccurrence(null); return; }
         refocus(`[data-proof-step="${by}"]`);
-      });
+      }, { signal });
     }
     for (const el of view.querySelectorAll('.proof-gap')) {
       const pick = () => {
@@ -248,8 +250,8 @@ export function mountScenes({ session, root = document, storage = globalThis.loc
         session.canvas.setProofGap(same ? null : i);
         refocus(`.proof-gap[data-gap="${i}"][data-master="${CSS.escape(m)}"][tabindex]`);
       };
-      el.addEventListener('click', pick);
-      el.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); } });
+      el.addEventListener('click', pick, { signal });
+      el.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); } }, { signal });
     }
   }
 
@@ -293,9 +295,9 @@ export function mountScenes({ session, root = document, storage = globalThis.loc
       el.addEventListener('click', () => {
         if (el.dataset.master && el.dataset.master !== session.state.master) session.canvas.setMaster(el.dataset.master);
         session.canvas.setGlyph(el.dataset.glyph);
-      });
-      el.addEventListener('dblclick', () => open(el.dataset.glyph));
-      el.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); open(el.dataset.glyph); } });
+      }, { signal });
+      el.addEventListener('dblclick', () => open(el.dataset.glyph), { signal });
+      el.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); open(el.dataset.glyph); } }, { signal });
     }
   }
   function open(name) {
@@ -310,7 +312,7 @@ export function mountScenes({ session, root = document, storage = globalThis.loc
     session.canvas.setScene('letter');
   }
 
-  return { update, render, get lineText() { return lineText; } };
+  return { update, render, get lineText() { return lineText; }, dispose: () => ac.abort() };
 }
 
 const r1 = (n) => Math.round(n * 10) / 10;
