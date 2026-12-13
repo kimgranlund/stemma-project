@@ -89,6 +89,7 @@ async function* readEvents(res) {
  * against its allow-list); an undefined value leaves the gateway's default.
  */
 export function httpTransport(url = '/api/messages', fetchImpl = globalThis.fetch, pick = () => ({})) {
+  /** @param {unknown[]} messages @param {{ signal?: AbortSignal }} [options] */
   return async function* transport(messages, { signal } = {}) {
     let res;
     try {
@@ -119,6 +120,7 @@ export function httpTransport(url = '/api/messages', fetchImpl = globalThis.fetc
  */
 export function replayTransport(urls, fetchImpl = globalThis.fetch) {
   let next = 0;
+  /** @param {unknown[]} messages @param {{ signal?: AbortSignal }} [options] */
   const transport = async function* (messages, { signal } = {}) {
     if (next >= urls.length) throw new StreamError('The recording has no more turns. Reload the page to replay it again.', { status: 409 });
     const url = urls[next++];
@@ -134,6 +136,9 @@ export function replayTransport(urls, fetchImpl = globalThis.fetch) {
   return transport;
 }
 
+/**
+ * @param {{ session?: any, transport?: (messages: unknown[], options?: { signal?: AbortSignal }) => AsyncIterable<any>, limits?: object, onEvent?: (event: any) => void, tools?: ReturnType<typeof createModelTools> }} [options]
+ */
 export function createChat({ session, transport = httpTransport(), limits = {}, onEvent = () => {}, tools = createModelTools(registry) } = {}) {
   const lim = { ...DEFAULT_LIMITS, ...limits };
   const chat = {

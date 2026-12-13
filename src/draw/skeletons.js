@@ -29,6 +29,7 @@ function oval(k = 0.56) {
 
 const stemAt = (x, top = 'H') => ({ points: [[x, 0], [x, top]], width: 'stem', cap: 'horizontal' });
 const bar = (y, x0, x1) => ({ points: [[x0, y], [x1, y]], width: 'thin', cap: 'butt' });
+/** @param {string | number} x0 @param {string | number} y0 @param {string | number} x1 @param {string | number} y1 @param {string | string[]} [cap] */
 const diagonal = (x0, y0, x1, y1, cap = 'horizontal') => ({ points: [[x0, y0], [x1, y1]], width: 'diag', cap });
 
 // Where a diagonal's centre line ends so its outer edge lands near the box edge.

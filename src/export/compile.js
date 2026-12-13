@@ -40,6 +40,7 @@ function widthClassOf(wdth) {
 // Weight classes by style-name word (OpenType 1.9.1 OS/2 usWeightClass, checked 11 December 2026:
 // https://learn.microsoft.com/en-us/typography/opentype/spec/os2#usweightclass). Compound words first,
 // so "ExtraLight" is 200 and not Light's 300.
+/** @type {Array<[RegExp, number]>} */
 const WEIGHT_WORDS = [
   [/(extra|ultra)[\s-]*light/, 200], [/(semi|demi)[\s-]*bold/, 600], [/(extra|ultra)[\s-]*bold/, 800],
   [/hairline|thin/, 100], [/light/, 300], [/medium/, 500], [/bold/, 700], [/black|heavy/, 900],
@@ -211,6 +212,7 @@ function buildGlyphs(font, resolved, flavor, { keepOverlaps, maxErr }, notes) {
   const exported = new Set(names);
   const gidOf = new Map(names.map((n, i) => [n, i]));
   let open = 0, decomposedCount = 0;
+  /** @type {Array<Record<string, any> & { name: string, points?: number, contourCount?: number, depth?: number }>} */
   const glyphs = names.map((name) => {
     const layer = flat.glyphs[name].layers.export;
     const o = glyphOutline(flat, name, { flavor, keepOverlaps, exported, maxErr });
@@ -318,7 +320,12 @@ export function caltForExport(font, gidOf, fea) {
   return { mode: rule.mode, pairs: rule.pairs.map((p) => ({ from: gidOf.get(p.default), to: gidOf.get(p.alternate) })), count: rule.pairs.length };
 }
 
-/** One font file for one target. */
+/**
+ * One font file for one target.
+ * @param {any} font
+ * @param {any} target
+ * @param {{ format?: 'otf' | 'ttf', tree?: Map<string, string> | null, srcDir?: string, keepOverlaps?: boolean, omitSkipped?: boolean, now?: number, axes?: ReturnType<typeof designAxes> }} [options]
+ */
 export async function compileTarget(font, target, { format, tree = null, srcDir = '', keepOverlaps = false, omitSkipped = false, now = Date.now(), axes = designAxes(font) } = {}) {
   const flavor = format === 'otf' ? 'cff' : 'ttf';
   let resolved = resolveExportTarget(font, target.kind === 'derived' ? target.source : target, { tree, srcDir, axes });
@@ -364,6 +371,7 @@ export async function compileTarget(font, target, { format, tree = null, srcDir 
   layout.notes.forEach((n) => notes.add(n));
   const { GPOS: gpos, GSUB: gsub, GDEF: gdef } = layout;
   const headInfo = { ...info, created: info.created ?? now, modified: now };
+  /** @type {Record<string, Uint8Array>} */
   const tables = {
     'OS/2': makeOS2(info, glyphs, { maxContext: layout.maxContext }),
     cmap: makeCmap(glyphs),
@@ -413,6 +421,8 @@ export function clashMessage(clashes) {
 /**
  * Fonts for every master and instance (or `only` one, by style name), with
  * notes and the targets that could not be built.
+ * @param {any} font
+ * @param {{ format?: 'otf' | 'ttf', tree?: Map<string, string> | null, srcDir?: string, only?: string | null, masters?: boolean, keepOverlaps?: boolean, omitSkipped?: boolean, now?: number }} [options]
  */
 export async function compileFonts(font, { format, tree = null, srcDir = '', only = null, masters = false, keepOverlaps = false, omitSkipped = false, now = Date.now() } = {}) {
   if (format !== 'otf' && format !== 'ttf') throw new Error(`compileFonts: format is otf or ttf, not ${format}`);

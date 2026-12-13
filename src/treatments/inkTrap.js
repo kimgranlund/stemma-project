@@ -49,7 +49,11 @@ export const inkTrap = {
 
 // ------------------------------------------------------------ lengths
 
-/** Resolve a Length to font units. */
+/**
+ * Resolve a Length to font units.
+ * @param {any} value
+ * @param {{ stem?: any, unitsPerEm?: number, master?: any }} [options]
+ */
 export function resolveLength(value, { stem, unitsPerEm = 1000, master } = {}) {
   if (value == null) return null;
   if (typeof value === 'number') return value;
