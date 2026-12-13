@@ -15,7 +15,7 @@ import { mustGlyph } from './util.js';
 
 /** @import { Glyph } from '../core/types.js' */
 
-const glyphName = { type: 'string', description: 'The part glyph, such as _part.stem' };
+const glyphName = { type: 'string', format: 'glyph-name', description: 'The part glyph, such as _part.stem' };
 const axisName = { type: 'string', description: 'An axis name, such as Height' };
 const location = { type: 'object', additionalProperties: { type: 'number' }, description: 'Values by axis name, such as { "Height": 100 }; an axis left out sits where the master layer sits' };
 

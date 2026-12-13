@@ -8,6 +8,12 @@ import {
   cubicNearest, lineIntersection, angleOf, rad,
 } from '../core/geometry.js';
 
+/** The schema of an argument that takes a number, or one per master keyed by master name. */
+export const perMasterNumber = {
+  description: 'A number, or one per master keyed by master name: { "Light": 40, "Bold": 110 }',
+  anyOf: [{ type: 'number' }, { type: 'object' }],
+};
+
 /** @import { Font, Glyph, Layer, OpContext, Point, Path, Segment } from '../core/types.js' */
 
 /**

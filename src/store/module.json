@@ -4,9 +4,9 @@
   "mayImport": [
     "core",
     "vocab",
-    "skills",
     "export",
-    "formats"
+    "formats",
+    "vendor"
   ],
   "runsIn": [
     "page",

@@ -71,7 +71,9 @@ test('the saved scene is checked: an unknown scene falls back to Letter', () => 
   writeScenes(st, { scene: 'proof', proofText: 'nonvon', lineText: 'von', split: 'grid', focus: 'split', proofFeatures: { calt: false } });
   assert.deepEqual(readScenes(st), { scene: 'proof', proofText: 'nonvon', lineText: 'von', split: 'grid', focus: 'split', proofFeatures: { calt: false } });
   st.setItem('stemma.scenes.v1', JSON.stringify({ scene: 'line', split: 'masters', focus: 'split' }));
-  assert.deepEqual([readScenes(st).split, readScenes(st).focus], [null, 'main'], 'an editing scene cannot be the split half');
+  assert.deepEqual([readScenes(st).split, readScenes(st).focus], ['masters', 'split'], 'an editing scene can be the split half: a second editing canvas');
+  st.setItem('stemma.scenes.v1', JSON.stringify({ scene: 'line', split: 'console', focus: 'split' }));
+  assert.deepEqual([readScenes(st).split, readScenes(st).focus], [null, 'main'], 'an unknown split is none');
   st.setItem('stemma.scenes.v1', JSON.stringify({ scene: 'console' }));
   assert.equal(readScenes(st).scene, 'letter');
   st.setItem('stemma.scenes.v1', '{not json');
@@ -103,7 +105,7 @@ test('a proof wraps at spaces, and breaks a word only when it is wider than the 
   assert.deepEqual(long.map((l) => l.length), [2, 2, 2]);
 });
 
-test('split: the split half shows proof, grid or table, and the scene buttons change the focused half', async () => {
+test('split: the split half shows any scene, and the scene buttons change the focused half', async () => {
   const session = fresh();
   await runCommand(session, 'scene split proof');
   assert.deepEqual([session.state.scene, session.state.split, session.state.focus], ['letter', 'proof', 'main']);
@@ -112,12 +114,13 @@ test('split: the split half shows proof, grid or table, and the scene buttons ch
   await runCommand(session, 'scene focus split');
   await runCommand(session, 'scene table');
   assert.deepEqual([session.state.scene, session.state.split], ['line', 'table'], 'with the split half focused, a scene changes the split half');
-  await assert.rejects(() => runCommand(session, 'scene masters'), /goes in the main half/);
-  assert.throws(() => session.canvas.setSplit('letter'), /proof, grid or table/);
+  await runCommand(session, 'scene masters');
+  assert.deepEqual([session.state.scene, session.state.split], ['line', 'masters'], 'an editing scene can show in the split half too');
+  assert.throws(() => session.canvas.setSplit('console'), /not "console"; as in "scene split masters"/);
   await runCommand(session, 'scene split off');
   assert.deepEqual([session.state.split, session.state.focus], [null, 'main']);
   await assert.rejects(() => runCommand(session, 'scene focus split'), /there is no split/);
-  await assert.rejects(() => runCommand(session, 'scene split'), /give proof, grid, table or off/);
+  await assert.rejects(() => runCommand(session, 'scene split'), /give a scene \(letter, line, masters, proof, grid or table\) or off/);
 });
 
 // ---------------------------------------------------------------- occurrences (#63)

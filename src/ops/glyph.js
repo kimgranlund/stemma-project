@@ -4,7 +4,7 @@
 // whose glyphs map is new, and they always cover every master. A glyph object
 // is replaced, never changed in place, so undo keeps the old one.
 
-import { makeLayer, componentUsers } from '../core/model.js';
+import { makeLayer, componentUsers, unitsPerEmOf } from '../core/model.js';
 import { glyphNameFor, codePointForName, parseCodePoint, guessCategory, glyphNameProblem, planGlyphSet } from '../core/unicode.js';
 import { mustGlyph } from './util.js';
 import { renameInKerning, deleteFromKerning } from '../core/kerning.js';
@@ -23,7 +23,8 @@ const unicodeList = {
   items: { type: ['integer', 'string'] },
   description: 'Code points, as numbers (75) or hex strings ("004B", "U+004B")',
 };
-const glyphName = { type: 'string', description: 'A glyph name, such as K, zero or Aacute' };
+// format: 'glyph-name' marks an argument that names a glyph, so a proposal made before a rename follows it (I2).
+const glyphName = { type: 'string', format: 'glyph-name', description: 'A glyph name, such as K, zero or Aacute' };
 
 export function parseUnicodes(list, ctx) {
   return list.map((v) => {
@@ -87,7 +88,7 @@ export function register(registry) {
       const cps = unicodes !== undefined ? parseUnicodes(unicodes, ctx) : [codePointForName(name)].filter((x) => x !== null);
       warnTaken(font, name, cps, ctx);
       const guessed = guessCategory(cps);
-      const width = args.width ?? Math.round((font.unitsPerEm ?? 1000) * 0.6);
+      const width = args.width ?? Math.round(unitsPerEmOf(font) * 0.6);
       const layers = /** @type {Record<string, any>} */ ({});
       for (const m of font.masters) layers[m.id] = makeLayer(name, m.id, width);
       const glyph = { name, unicodes: cps, layers };
@@ -122,7 +123,7 @@ export function register(registry) {
       let plan;
       try { plan = planGlyphSet(font, chars); } catch (err) { return ctx.fail(err.message); }
       if (plan.conflicts.length) return ctx.fail(`nothing was created: ${plan.conflicts.map((c) => c.message).join('; ')}`);
-      const w = width ?? Math.round((font.unitsPerEm ?? 1000) * 0.6);
+      const w = width ?? Math.round(unitsPerEmOf(font) * 0.6);
       for (const { name, cp } of plan.missing) {
         const layers = /** @type {Record<string, any>} */ ({});
         for (const m of font.masters) layers[m.id] = makeLayer(name, m.id, w);

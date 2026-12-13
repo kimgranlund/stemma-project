@@ -6,6 +6,7 @@
 // another size, and the control says so instead of editing.
 
 import { selectionBounds, resizeSteps, PIVOT_NAMES } from './selectionActions.js';
+import { editingInView } from '../core/scenes.js';
 
 const fmt = (n) => String(Math.round(n * 10) / 10);
 const LABELS = { center: 'Center', bottomLeft: 'Bottom left', bottom: 'Bottom', bottomRight: 'Bottom right', left: 'Left', right: 'Right', topLeft: 'Top left', top: 'Top', topRight: 'Top right' };
@@ -51,7 +52,7 @@ export function mountBoundsControl({ session, root, onStatus, signal }) {
 
   function update() {
     const s = session.state;
-    const b = s.scene === 'letter' || s.scene === 'line' || s.scene === 'masters' ? selectionBounds(session.layer, s.selection) : null;
+    const b = editingInView(s) ? selectionBounds(session.layer, s.selection) : null;
     if (!b) { root.hidden = true; return; }
     root.hidden = false;
     const P = b.points;

@@ -21,7 +21,9 @@
     "measureTool.js",
     "penTool.js",
     "render.js",
+    "sceneContext.js",
     "selectTool.js",
+    "stageHalf.js",
     "tensionControl.js",
     "view.js"
   ]

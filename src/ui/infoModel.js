@@ -4,8 +4,8 @@
 
 import { findPoint, masterById } from '../core/model.js';
 import { isSmart, layerLocation } from '../core/smart.js';
+import { round2 } from '../core/geometry.js';
 
-const round = (n) => Math.round(n * 100) / 100;
 
 /**
  * What the Info panel shows, as plain data.
@@ -26,19 +26,19 @@ export function infoModel({ font, glyph, master, layer, selection, agentSelectio
   const rows = [];
   if (p.kind === 'node') {
     rows.push(['type', p.nodeType]);
-    if (rec?.isCorner) rows.push(['turn', `${round(rec.turnAngle)}° (${rec.side})`], ['opening', `${round(rec.cornerAngle)}°`]);
+    if (rec?.isCorner) rows.push(['turn', `${round2(rec.turnAngle)}° (${rec.side})`], ['opening', `${round2(rec.cornerAngle)}°`]);
     else rows.push(['continuity', rec?.continuity ?? '']);
   } else if (rec) {
-    rows.push(['length', `${round(rec.length)} u`], ['tension', rec.tension == null ? '—' : String(round(rec.tension))]);
+    rows.push(['length', `${round2(rec.length)} u`], ['tension', rec.tension == null ? '—' : String(round2(rec.tension))]);
   }
   // The same point in the other masters (ids are shared across masters).
   const others = font.masters.filter((mm) => mm.id !== master).map((mm) => {
     const other = findPoint(font.glyphs[glyph].layers[mm.id], p.id)?.point;
-    return [mm.name, other ? `${round(other.x)}, ${round(other.y)}` : '—'];
+    return [mm.name, other ? `${round2(other.x)}, ${round2(other.y)}` : '—'];
   });
   return {
     kind: 'one',
-    point: { id: p.id, kind: p.kind, x: round(p.x), y: round(p.y), rawX: p.x, rawY: p.y },
+    point: { id: p.id, kind: p.kind, x: round2(p.x), y: round2(p.y), rawX: p.x, rawY: p.y },
     address: `${glyph}/${masterById(font, master).name}/${hit.path.id}/${p.id}`,
     rows,
     others,
@@ -52,7 +52,7 @@ function smartRows(font, master, layer) {
     const part = font.glyphs[c.base];
     if (!isSmart(part)) continue;
     const at = layerLocation(part, part.layers[master] ?? {});
-    out.push({ id: c.id, base: c.base, axes: part.axes.map((a) => ({ name: a.name, min: a.min, max: a.max, value: c.values?.[a.name] ?? at[a.name], shown: round(c.values?.[a.name] ?? at[a.name]) })) });
+    out.push({ id: c.id, base: c.base, axes: part.axes.map((a) => ({ name: a.name, min: a.min, max: a.max, value: c.values?.[a.name] ?? at[a.name], shown: round2(c.values?.[a.name] ?? at[a.name]) })) });
   }
   return out;
 }

@@ -35,7 +35,7 @@ export function mapToUser(axis, value) {
   return maps[maps.length - 1][1];
 }
 
-/** Axes in design coordinates: [{ tag, name, min, default, max, inner }]. */
+/** Axes in design coordinates: [{ tag, name, min, default, max, inner, discrete? }]. */
 export function designAxes(font) {
   const def = font.masters.find((m) => m.id === font.defaultMaster) ?? font.masters[0];
   const ds = font.designspace?.axes ?? [];
@@ -45,7 +45,7 @@ export function designAxes(font) {
     const vals = font.masters.map((m) => m.location?.[tag]).filter((v) => v != null);
     if (a) {
       const lo = mapToDesign(a, a.minimum), hi = mapToDesign(a, a.maximum);
-      return { tag, name: a.name, inner: a.inner, min: Math.min(lo, ...vals), max: Math.max(hi, ...vals), default: def.location?.[tag] ?? mapToDesign(a, a.default) };
+      return { tag, name: a.name, inner: a.inner, min: Math.min(lo, ...vals), max: Math.max(hi, ...vals), default: def.location?.[tag] ?? mapToDesign(a, a.default), ...(a.values ? { discrete: true } : {}) };
     }
     return { tag, name: tag, inner: '', min: Math.min(...vals), max: Math.max(...vals), default: def.location?.[tag] ?? vals[0] };
   });
@@ -77,6 +77,7 @@ export function readInstances(font, axes = designAxes(font)) {
       familyName: inst.familyName ?? font.familyName, styleName,
       styleMapFamilyName: attrs.stylemapfamilyname, styleMapStyleName: attrs.stylemapstylename,
       postscriptFontName: attrs.postscriptfontname,
+      ...(attrs.filename != null ? { fileName: attrs.filename } : {}),
       location: loc, userLocation: Object.fromEntries(axes.map((a) => [a.tag, mapToUser(a, loc[a.tag])])),
     });
   }

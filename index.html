@@ -14,7 +14,7 @@
     <span id="file-controls" class="file-controls"></span>
     <span id="project-name" class="project-name" title="The open font"></span>
     <span id="scenes" class="segmented scenes" role="group" aria-label="Scene"></span>
-    <button id="split-toggle" type="button" class="split-toggle" aria-pressed="false" aria-controls="split-half" title="Split: a proof, grid or table beside the canvas. Click a half, then a scene button, to change that half">Split</button>
+    <button id="split-toggle" type="button" class="split-toggle" aria-pressed="false" aria-controls="split-half" title="Split: a second half beside the canvas, a proof at first. Click a half, then a scene button, to change that half; Letter, Line and Masters edit in either half">Split</button>
     <span class="spacer"></span>
     <button id="cmdk-open" type="button" class="cmdk-open" aria-haspopup="dialog" aria-controls="cmdk" title="Go to a glyph or scene, run a command, or ask the agent (Cmd-K, Ctrl-K)"><kbd>⌘K</kbd><span class="cmdk-open-label">Go, do or ask</span></button>
     <button id="agent-toggle" type="button" class="agent-toggle" aria-controls="right-pane" aria-expanded="false" title="Show the agent's chat, decisions, changes and problems">Agent <span class="badge dot" data-badge="agent" hidden></span></button>
@@ -70,7 +70,7 @@
     </aside>
     <div class="scene-area" id="scene-area">
     <section class="canvas-wrap" id="canvas-wrap" aria-label="Main half">
-      <svg id="stage" xmlns="http://www.w3.org/2000/svg" role="application" aria-label="Glyph editing canvas"></svg>
+      <svg id="stage" class="stage" xmlns="http://www.w3.org/2000/svg" role="application" aria-label="Glyph editing canvas"></svg>
       <div id="status" class="status" aria-live="polite"></div>
       <form id="line-bar" class="line-bar" hidden>
         <input id="line-text" aria-label="Text line" spellcheck="false" autocomplete="off" placeholder="Type a line; /name spells a glyph by name">
@@ -90,6 +90,7 @@
       </div>
     </section>
     <section class="split-half" id="split-half" aria-label="Split half" hidden>
+      <svg id="stage-split" class="stage" xmlns="http://www.w3.org/2000/svg" role="application" aria-label="Second glyph editing canvas"></svg>
       <span class="split-label" id="split-label"></span>
       <div id="split-view" class="scene-view"></div>
     </section>

@@ -61,14 +61,18 @@ function dig(obj, path) {
   return path.split('.').reduce((o, k) => (o == null ? undefined : o[k]), obj);
 }
 
-/** "n/Light/n2" or "n/Light/p1" -> { layer, id } in the session's font. */
+/** "n/Light/n2", "n/Light/p1", or "n/Light~i1/n2" (an intermediate or smart layer) -> { layer, id } in the session's font. */
 function locate(font, address) {
-  const [glyph, master, id] = address.split('/');
+  const [glyph, target, id] = address.split('/');
+  const [master, sub] = target.split('~');
   const g = font.glyphs[glyph];
   if (!g) throw new Error(`no glyph ${glyph}`);
   const m = masterById(font, master);
   if (!m) throw new Error(`no master ${master}`);
-  return { layer: g.layers[m.id], id, glyph: g };
+  if (!sub) return { layer: g.layers[m.id], id, glyph: g };
+  const layer = g.smartLayers?.[m.id]?.find((l) => l.smartId === sub) ?? g.intermediates?.[sub];
+  if (!layer) throw new Error(`${glyph} has no layer ${sub} in ${master}`);
+  return { layer, id, glyph: g };
 }
 
 const close = (a, b, tol) => Math.abs(a - b) <= tol;

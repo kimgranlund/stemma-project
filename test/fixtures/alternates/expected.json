@@ -1,9 +1,8 @@
 {
- "harfbuzz": "0.57.0",
- "fonttools": "4.69.1",
+ "harfbuzz": "15.0.0",
+ "harfbuzzjs": "1.6.4",
  "fonts": {
   "class.otf": {
-   "gsubSha256": "3b32741ed9f2635d76f4e66d9f6cee106759fd0a47108ee4046a7f6cc5b6ee6c",
    "glyphOrder": [
     ".notdef",
     "B",
@@ -717,7 +716,6 @@
    }
   },
   "class.ttf": {
-   "gsubSha256": "3b32741ed9f2635d76f4e66d9f6cee106759fd0a47108ee4046a7f6cc5b6ee6c",
    "glyphOrder": [
     ".notdef",
     "B",
@@ -1431,7 +1429,6 @@
    }
   },
   "repeat.otf": {
-   "gsubSha256": "55d85a6b182c8673913710385595a1657378a2d11068d1935284a8201b5ce80a",
    "glyphOrder": [
     ".notdef",
     "B",
@@ -2145,7 +2142,6 @@
    }
   },
   "repeat.ttf": {
-   "gsubSha256": "55d85a6b182c8673913710385595a1657378a2d11068d1935284a8201b5ce80a",
    "glyphOrder": [
     ".notdef",
     "B",

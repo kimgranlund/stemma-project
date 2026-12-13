@@ -17,8 +17,10 @@ The SVG editing surface: viewport, rendering, hit testing, the Select tool and t
 | `penDraft.js` | The Pen's draft: the path being drawn, in font units, before it exists. |
 | `penTool.js` | The Pen tool (P). |
 | `render.js` | One SVG document draws the editor. |
+| `sceneContext.js` | What an editing stage draws around the glyph being edited, by scene. |
 | `selectTool.js` | The Select tool. |
 | `selectionActions.js` | What a canvas selection resolves to for the actions that need whole things: the closed paths a union takes, the curve a tension preview tunes. |
+| `stageHalf.js` | One editing half of the scene area (docs/design/screen-layout.md, "Split"): its own SVG stage, viewport, Select, Pen and Measure tools, and the zoom it keeps per scene. |
 | `tensionControl.js` | The tension slider: when the selection is one curve (one of its handles, or its two nodes), a slider over the canvas sets both handle tensions of that segment. |
 | `view.js` | The viewport: zoom and pan. |
 

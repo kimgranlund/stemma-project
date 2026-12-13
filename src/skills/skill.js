@@ -22,7 +22,7 @@ import { vocab as defaultVocab, normalizeLabel } from '../vocab/index.js';
 import { createModelTools } from '../tools/modelTools.js';
 import { isCommand } from '../tools/commands.js';
 import { parseSelector } from '../select/selector.js';
-export { textHash } from './hash.js';
+export { textHash } from '../core/digest.js';
 
 export const LIMITS = { name: 40, description: 250, body: 10000, triggers: 12, trigger: 60, catalog: 8000, skills: 100 };
 const KEYS = new Set(['name', 'description', 'tags', 'triggers', 'tools', 'ops', 'scope']);

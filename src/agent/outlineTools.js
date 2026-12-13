@@ -3,7 +3,7 @@
 // crosses), interpolate (the glyph at designspace places) and landmarks (whether its masters'
 // points correspond). Split from readTools.js. Each has a CLI spelling in cli.js.
 
-import { masterById, resolveTarget, componentPaths } from '../core/model.js';
+import { masterById, resolveTarget, componentPaths, unitsPerEmOf } from '../core/model.js';
 import { measureLayer, measures } from '../measure/index.js';
 import { anatomyOf } from '../measure/anatomy.js';
 import { layerToD } from '../core/svgpath.js';
@@ -60,7 +60,7 @@ export function outlineTools(shared) {
         const mname = masterName(mid);
         const at = (path, id) => `${g.name}/${mname}/${path}${id ? `/${id}` : ''}`;
         const italicAngle = masterById(s.font, mid)?.metrics?.italicAngle ?? 0;
-        const a = anatomyOf(layer, { upm: s.font.unitsPerEm ?? 1000, italicAngle, horizontal });
+        const a = anatomyOf(layer, { upm: unitsPerEmOf(s.font), italicAngle, horizontal });
         perMaster[mname] = {
           counters: a.counters.found.map((c) => ({ path: at(c.path), enclosing: at(c.enclosing), area: round(c.area) })),
           stems: a.stems.map((st) => ({

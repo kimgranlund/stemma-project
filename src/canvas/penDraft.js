@@ -11,6 +11,8 @@
 //                    move { dx, dy } (Space held) moves the node with its handles
 //   toStep(d, { closed })  -> { op, args } | { error }
 
+import { round2 } from '../core/geometry.js';
+
 /** @typedef {{ x: number, y: number }} Pt */
 /** @typedef {{ x: number, y: number, in: Pt | null, out: Pt | null, smooth: boolean }} DraftNode */
 /**
@@ -18,10 +20,9 @@
  *   closing: boolean, closeIn: Pt | null, cursor: Pt | null }} Draft
  */
 
-const r2 = (n) => Math.round(n * 100) / 100;
-const pt = (p) => ({ x: r2(p.x), y: r2(p.y) });
+const pt = (p) => ({ x: round2(p.x), y: round2(p.y) });
 const node = (p) => ({ ...pt(p), in: null, out: null, smooth: false });
-const mirror = (n, p) => ({ x: r2(2 * n.x - p.x), y: r2(2 * n.y - p.y) });
+const mirror = (n, p) => ({ x: round2(2 * n.x - p.x), y: round2(2 * n.y - p.y) });
 
 /**
  * @param {{ glyph: string, master: string, at: Pt, resume?: { id: string, x: number, y: number, other: Pt } | null }} o

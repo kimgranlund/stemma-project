@@ -21,6 +21,8 @@ import { UNICODE_RANGES, MAC_GLYPH_NAMES } from './data.js';
 import { coverageTable, assembleLayout, buildGDEF, GeneratedLookup } from './layout.js';
 
 export const otRound = (v) => Math.floor(v + 0.5);
+/** A point with both coordinates rounded as OpenType rounds. */
+export const otRoundPoint = (p) => ({ x: otRound(p.x), y: otRound(p.y) });
 
 // ---------------------------------------------------------------- head
 
@@ -372,17 +374,23 @@ const DEFAULT_SYSTEMS = [['DFLT', 'dflt'], ['latn', 'dflt']];
 export function kernLookup(pairs, { flag = 0 } = {}) {
   const firsts = [...pairs.keys()].filter((g) => pairs.get(g).size).sort((a, b) => a - b);
   if (!firsts.length) return null;
-  const subtables = [];
-  let chunk = [], size = 10;
-  // A pair with a device takes 2 bytes more, and at most 6 for its VariationIndex table.
-  const pairSetSize = (g) => 2 + [...pairs.get(g).values()].map((v) => (typeof v === 'object' ? 12 : 4)).reduce((a, b) => a + b, 0);
-  for (const g of firsts) {
-    const s = 2 + 2 + pairSetSize(g); // offset + coverage entry + pair set
-    if (chunk.length && size + s > MAX_SUBTABLE) { subtables.push(pairPos(chunk, pairs)); chunk = []; size = 10; }
-    chunk.push(g); size += s;
-  }
-  subtables.push(pairPos(chunk, pairs));
-  return new GeneratedLookup('GPOS', 2, () => subtables, { maxContext: 2, flag });
+  // Built when the table is assembled: a variable font's devices get their indices only once the GDEF store is complete.
+  let subtables = null;
+  const build = () => {
+    if (subtables) return subtables;
+    subtables = [];
+    let chunk = [], size = 10;
+    // A pair with a device takes 2 bytes more, and at most 6 for its VariationIndex table.
+    const pairSetSize = (g) => 2 + [...pairs.get(g).values()].map((v) => (typeof v === 'object' ? 12 : 4)).reduce((a, b) => a + b, 0);
+    for (const g of firsts) {
+      const s = 2 + 2 + pairSetSize(g); // offset + coverage entry + pair set
+      if (chunk.length && size + s > MAX_SUBTABLE) { subtables.push(pairPos(chunk, pairs)); chunk = []; size = 10; }
+      chunk.push(g); size += s;
+    }
+    subtables.push(pairPos(chunk, pairs));
+    return subtables;
+  };
+  return new GeneratedLookup('GPOS', 2, build, { maxContext: 2, flag });
 }
 
 /**
@@ -398,13 +406,13 @@ export function markLookups(marks) {
   const out = { mark: [], mkmk: [] };
   for (const [tag, type, list] of /** @type {['mark' | 'mkmk', number, any[]][]} */ ([['mark', 4, marks?.base ?? []], ['mkmk', 6, marks?.mark ?? []]])) {
     for (const c of list) if (c.marks.length && c.bases.length) {
-      const sub = markSubtable(type, c);
+      let sub = null; // built when the table is assembled, once a variable font's devices have their indices
       const filter = type === 6 ? [...new Set([...c.marks, ...c.bases].map(([g]) => g))] : null;
       // The GDEF classes feaLib infers from this lookup: its bases 1 (3 for mark-to-mark), its marks 3.
       const classes = new Map();
       for (const [g] of c.bases) if (g) classes.set(g, type === 6 ? 3 : 1);
       for (const [g] of c.marks) if (g) classes.set(g, 3);
-      out[tag].push(new GeneratedLookup('GPOS', type, () => [sub], { maxContext: 0, filter, classes }));
+      out[tag].push(new GeneratedLookup('GPOS', type, () => [sub ??= markSubtable(type, c)], { maxContext: 0, filter, classes }));
     }
   }
   return out;

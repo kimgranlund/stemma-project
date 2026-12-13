@@ -14,7 +14,7 @@ import { skillsFor } from '../skills/index.js';
  * @param {{ listeners: Set<(why: string) => void>, canvas: any, selectionSummary: () => string | null, selectionCounts: () => { total: number } }} parts
  */
 export function sessionApi(shared, { listeners, canvas, selectionSummary, selectionCounts }) {
-  const { s, tools, emit, nextId, currentGlyph, inkOf, glyphsInView, staleReads, occurrenceInView, proofRuns, masterName } = shared;
+  const { s, tools, emit, nextId, currentGlyph, inkOf, glyphsInView, staleReads, occurrenceInView, proofRuns, masterName, screenNote } = shared;
   const api = {
     state: s,
     tools,
@@ -54,6 +54,14 @@ export function sessionApi(shared, { listeners, canvas, selectionSummary, select
       const more = ids.length > shown.length ? ` and ${ids.length - shown.length} more (context lists them all)` : '';
       const note = `[Selection when this message was sent] ${label.replace(' selected · ', ' in ')}: ${shown.join(' ')}${more}. "This" and "these" in this message mean this selection. A message with no such note was sent with nothing attached.`;
       return { label, note, count: c.total };
+    },
+    /**
+     * The view as chat context for one message: { note }, or null outside the page (no UI manifest).
+     * The chat sends the note only when the view changed since the newest one it sent.
+     */
+    viewContext() {
+      const note = screenNote();
+      return note ? { note } : null;
     },
     /**
      * Numbered marks for the canvas: the points open questions ask about, in the shown glyph and

@@ -5,7 +5,7 @@
 // families, the canvas side and the API share one copy (passed on in `shared`).
 
 import { lineOccurrence } from '../core/text.js';
-import { masterById, findPoint, componentPaths, defaultMasterOf } from '../core/model.js';
+import { masterById, findPoint, componentPaths, defaultMasterOf, unitsPerEmOf } from '../core/model.js';
 import { anatomyOf } from '../measure/anatomy.js';
 import { liveLayer, treatmentEnv } from '../treatments/index.js';
 import { glyphIdOf, glyphNameOf } from '../core/ids.js';
@@ -131,7 +131,7 @@ export function viewHelpers(s, { masterName }) {
     const def = defaultMasterOf(s.font);
     return {
       designspace: {
-        unitsPerEm: s.font.unitsPerEm ?? 1000,
+        unitsPerEm: unitsPerEmOf(s.font),
         defaultMaster: def.id,
         masters: s.font.masters.map((m) => ({ id: m.id, name: m.name, location: m.location ?? {}, metrics: m.metrics ?? {}, ...(m.zones ? { zones: m.zones } : {}) })),
         axes: axes.map((a) => ({ id: a.id, tag: a.tag, name: a.name, user: [a.minimum, a.default, a.maximum], ...(axisMap(a).length ? { map: axisMap(a) } : {}), ...(a.hidden ? { hidden: true } : {}) })),
@@ -173,7 +173,7 @@ export function viewHelpers(s, { masterName }) {
     if (!mids.length) return [];
     const per = mids.map((mid) => {
       const italicAngle = masterById(s.font, mid)?.metrics?.italicAngle ?? 0;
-      return anatomyOf(g.layers[mid], { upm: s.font.unitsPerEm ?? 1000, italicAngle }).endings;
+      return anatomyOf(g.layers[mid], { upm: unitsPerEmOf(s.font), italicAngle }).endings;
     });
     return per[0].filter((e) => per.every((list) => list.some((x) => x.segment === e.segment)))
       .map((e) => ({ segment: e.segment, nodes: [e.from, e.to], part: 'terminal' }));

@@ -15,7 +15,7 @@ import { KERN1, KERN2, groupKey, groupName, isGroupKey, kerningMembership } from
 import { masterById } from '../core/model.js';
 /** @import { Registry } from '../core/registry.js' */
 
-const side = { type: 'string', description: 'A glyph name, @name for a kerning group, or a public.kern1./public.kern2. key' };
+const side = { type: 'string', format: 'glyph-name', description: 'A glyph name, @name for a kerning group, or a public.kern1./public.kern2. key' };
 const mastersArg = {
   description: 'Masters to change: "all", or names. Default: the master being edited.',
   anyOf: [{ type: 'string', enum: ['all'] }, { type: 'array', items: { type: 'string' } }],

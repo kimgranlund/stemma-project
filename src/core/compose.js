@@ -13,22 +13,43 @@ import { resolveBindings, liveGlyphs } from './bindings.js';
 
 /**
  * A layer target: a master id, or `${masterId}~${smartId}` for one of a part
- * glyph's smart layers in that master (addressed as glyph/Bold~s2/p1/n4).
+ * glyph's smart layers in that master (addressed as glyph/Bold~s2/p1/n4), or
+ * `${masterId}~${intermediateId}` for the glyph's intermediate layer (glyph/Light~i1/p1/n4).
  */
 function splitTarget(target) {
   const i = String(target).indexOf('~');
   return i < 0 ? [target, null] : [target.slice(0, i), target.slice(i + 1)];
 }
 
+/**
+ * An intermediate layer of this master, by id (a smart layer of the same id wins).
+ * @param {any} glyph @param {string} mid @param {string} sid
+ */
+const intermediateOf = (glyph, mid, sid) => {
+  const l = glyph.intermediates?.[sid];
+  return l && (l.masterId == null || l.masterId === mid) && !glyph.smartLayers?.[mid]?.some((/** @type {any} */ x) => x.smartId === sid) ? l : null;
+};
+
 function targetLayer(glyph, target) {
   const [mid, sid] = splitTarget(target);
-  return sid ? glyph.smartLayers?.[mid]?.find((l) => l.smartId === sid) : glyph.layers[mid];
+  if (!sid) return glyph.layers[mid];
+  return glyph.smartLayers?.[mid]?.find((l) => l.smartId === sid) ?? intermediateOf(glyph, mid, sid);
 }
 
 function withTargetLayer(glyph, target, layer) {
   const [mid, sid] = splitTarget(target);
   if (!sid) return { ...glyph, layers: { ...glyph.layers, [mid]: layer } };
+  if (intermediateOf(glyph, mid, sid)) return { ...glyph, intermediates: { ...glyph.intermediates, [sid]: layer } };
   return { ...glyph, smartLayers: { ...glyph.smartLayers, [mid]: glyph.smartLayers[mid].map((l) => (l.smartId === sid ? layer : l)) } };
+}
+
+/**
+ * The master layers and intermediate layers of a glyph, keyed as layer targets, for one compatibility check.
+ * @param {any} glyph
+ */
+function withIntermediates(glyph) {
+  if (!glyph.intermediates) return glyph.layers;
+  return { ...glyph.layers, ...Object.fromEntries(Object.entries(glyph.intermediates).map(([iid, /** @type {any} */ l]) => [`${l.masterId}~${iid}`, l])) };
 }
 
 /** Strip full addresses down to local ids in the usual id-bearing arguments. */
@@ -109,11 +130,24 @@ export function forAllMasters(registry, opName) {
         });
       }
     }
+    // ...and in its intermediate layers, which interpolate with the masters.
+    if (def.effects.structural && glyph.intermediates && !masters) {
+      next.intermediates = {};
+      for (const [iid, /** @type {any} */ l] of Object.entries(glyph.intermediates)) {
+        try {
+          const r = def.fn(l, localizeArgs(args), env);
+          warnings.push(...r.warnings.map((/** @type {any} */ w) => ({ ...w, master: `${l.masterId}~${iid}` })));
+          next.intermediates[iid] = r.layer;
+        } catch (/** @type {any} */ err) {
+          throw new Error(`${err.message} (in intermediate layer ${iid} of master ${env?.font ? masterById(env.font, l.masterId)?.name ?? l.masterId : l.masterId})`);
+        }
+      }
+    }
     if (Object.keys(infos).length === 0 && ids.length) {
       // Nothing ran anywhere: that is an error in the call, not a warning.
       throw new Error(warnings[0]?.message.replace(/^.*?did not run in [^:]+: /, '') ?? `${opName} did not run`);
     }
-    warnings.push(...checkCompatibility(next.layers));
+    warnings.push(...checkCompatibility(withIntermediates(next)));
     return { glyph: next, undo: { op: opName, args, before: glyph }, warnings, info: infos };
   };
   return run;
@@ -128,14 +162,14 @@ export function runOnGlyph(registry, glyph, masterId, step, { allMasters, env } 
   const def = registry.get(step.op);
   if (def.scope === 'font') throw new Error(`${step.op} works on the font, not one glyph; run it with runStepsOnFont`);
   const [mid, sid] = splitTarget(masterId);
-  const all = allMasters ?? (def.masters === 'all' && (Object.keys(glyph.layers).length > 1 || !!glyph.smartLayers));
+  const all = allMasters ?? (def.masters === 'all' && (Object.keys(glyph.layers).length > 1 || !!glyph.smartLayers || !!glyph.intermediates));
   if (all) return forAllMasters(registry, step.op)(glyph, step.args, { primary: mid, env, strict: step.scope === 'all' });
   const layer = targetLayer(glyph, masterId);
-  if (!layer) throw new Error(sid ? `Glyph ${glyph.name} has no smart layer ${sid} in master ${mid}` : `Glyph ${glyph.name} has no layer for master ${masterId}`);
+  if (!layer) throw new Error(sid ? `Glyph ${glyph.name} has no smart layer or intermediate layer ${sid} in master ${mid}` : `Glyph ${glyph.name} has no layer for master ${masterId}`);
   const r = def.fn(layer, localizeArgs(step.args), env);
   const next = withTargetLayer(glyph, masterId, r.layer);
   const warnings = r.warnings.map((w) => ({ ...w, master: masterId }));
-  if (def.effects.structural) warnings.push(...checkCompatibility(next.layers));
+  if (def.effects.structural) warnings.push(...checkCompatibility(withIntermediates(next)));
   return { glyph: next, undo: { op: step.op, args: step.args, before: glyph }, warnings, info: { [masterId]: r.info } };
 }
 
