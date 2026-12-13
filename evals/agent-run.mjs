@@ -205,14 +205,6 @@ async function runLive(c, { url }) {
 }
 
 /**
- * Replay the recorded runs: each record's script, line by line on a fresh start of its case, must
- * leave the same undo steps and the same unknown words the live run left, and every line the live
- * run ran must run again (a line a call failed on, "✗ " in older runs and "# failed" now, must fail
- * again). That checks the transcript replays, whatever the case asks today: a case can change after
- * its run was recorded. A record whose case is gone is skipped and counted.
- * @param {string} dir @param {Map<string, any[]>} casesByFile
- */
-/**
  * Replay one recorded record's script on a fresh case: failed calls must fail again and the rest
  * must run. Returns the session, its start font and what did not replay. runReplays compares the
  * undo steps and words; evals/grade-runs.mjs scores the case on the result.
@@ -237,6 +229,14 @@ export async function replayRecord(c, r) {
   return { session, startFont, failures };
 }
 
+/**
+ * Replay the recorded runs: each record's script, line by line on a fresh start of its case, must
+ * leave the same undo steps and the same unknown words the live run left, and every line the live
+ * run ran must run again (a line a call failed on, "✗ " in older runs and "# failed" now, must fail
+ * again). That checks the transcript replays, whatever the case asks today: a case can change after
+ * its run was recorded. A record whose case is gone is skipped and counted.
+ * @param {string} dir @param {Map<string, any[]>} casesByFile
+ */
 export async function runReplays(dir, casesByFile) {
   const out = { replayed: 0, passed: 0, skipped: 0, failures: [] };
   for (const f of readdirSync(dir).filter((x) => x.endsWith('.json')).sort()) {
