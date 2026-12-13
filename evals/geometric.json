@@ -3921,6 +3921,54 @@
    ]
   },
   {
+   "id": "split-edit-from-masters-half",
+   "category": "context",
+   "request": "Put Masters beside the glyph and, from there, move the n's left stem node 10 to the right.",
+   "glyph": "n",
+   "calls": [
+    "scene split masters",
+    "scene focus split",
+    "edit nudgeNodes ids=n2 dx=10 dy=0 -- From the Masters half"
+   ],
+   "expect": [
+    {
+     "point": "n/Light/n2",
+     "x": 90,
+     "y": 0
+    },
+    {
+     "point": "n/Bold/n2",
+     "x": 50,
+     "y": 0
+    },
+    {
+     "undoDepth": 1
+    }
+   ]
+  },
+  {
+   "id": "split-undo-from-other-half",
+   "category": "context",
+   "request": "With the n in both halves, undo from the other half what I just did.",
+   "glyph": "n",
+   "calls": [
+    "scene split letter",
+    "edit nudgeNodes ids=n2 dx=10 dy=0 -- Nudge",
+    "scene focus split",
+    "undo"
+   ],
+   "expect": [
+    {
+     "point": "n/Light/n2",
+     "x": 80,
+     "y": 0
+    },
+    {
+     "undoDepth": 0
+    }
+   ]
+  },
+  {
    "id": "anatomy-endings-inferred",
    "category": "anatomy",
    "request": "Where would serifs go on the n? Find its stroke endings from the outline.",

@@ -117,6 +117,8 @@ function listedSkips(font) {
 
 const INFO_NUMBERS = ['italicAngle', 'postscriptUnderlinePosition', 'postscriptUnderlineThickness', 'openTypeOS2TypoAscender', 'openTypeOS2TypoDescender', 'openTypeOS2TypoLineGap', 'openTypeOS2WinAscent', 'openTypeOS2WinDescent', 'openTypeHheaAscender', 'openTypeHheaDescender', 'openTypeHheaLineGap', 'openTypeOS2StrikeoutPosition', 'openTypeOS2StrikeoutSize'];
 const METRICS = ['ascender', 'descender', 'xHeight', 'capHeight'];
+/** The font info ufo2ft's instantiator copies from the default source to an instance (UFO_INFO_ATTRIBUTES_TO_COPY_TO_INSTANCES, ufo2ft 3.11.0, read 13 December 2026). */
+const COPIED_INFO = new Set(['copyright', 'familyName', 'note', 'openTypeGaspRangeRecords', 'openTypeHeadCreated', 'openTypeHeadFlags', 'openTypeNameDescription', 'openTypeNameDesigner', 'openTypeNameDesignerURL', 'openTypeNameLicense', 'openTypeNameLicenseURL', 'openTypeNameManufacturer', 'openTypeNameManufacturerURL', 'openTypeNameRecords', 'openTypeNameSampleText', 'openTypeNameVersion', 'openTypeOS2CodePageRanges', 'openTypeOS2FamilyClass', 'openTypeOS2Panose', 'openTypeOS2Selection', 'openTypeOS2Type', 'openTypeOS2UnicodeRanges', 'openTypeOS2VendorID', 'postscriptDefaultCharacter', 'postscriptForceBold', 'postscriptIsFixedPitch', 'postscriptWindowsCharacterSet', 'trademark', 'versionMajor', 'versionMinor', 'woffMajorVersion', 'woffMetadataCopyright', 'woffMetadataCredits', 'woffMetadataDescription', 'woffMetadataExtensions', 'woffMetadataLicense', 'woffMetadataLicensee', 'woffMetadataTrademark', 'woffMetadataVendor', 'woffMinorVersion']);
 
 /**
  * A layer with its live treatments drawn in, as every export target draws it (the binary, and .glyphs).
@@ -208,12 +210,14 @@ export function resolveExportTarget(font, target, { tree = null, srcDir = '', ax
     const vals = used.map(({ m }) => m.metrics?.[k]);
     if (vals.every((v) => v != null)) metrics[k] = vals.reduce((s, v, i) => s + weights[i] * v, 0);
   }
-  const info = { ...(def.ufo?.fontinfo ?? {}) };
+  // An instance takes from the default master only the info ufo2ft's instantiator copies, and numbers
+  // (interpolated below, or kept as the closest guess); names such as the default master's preferred
+  // subfamily or full name are its own, so they would name every instance after the default master.
+  const info = Object.fromEntries(Object.entries(def.ufo?.fontinfo ?? {}).filter(([k, v]) => COPIED_INFO.has(k) || typeof v === 'number' || (Array.isArray(v) && v.every((x) => typeof x === 'number'))));
   for (const k of INFO_NUMBERS) {
     const vals = used.map(({ m }) => num(m.ufo?.fontinfo?.[k] ?? def.ufo?.fontinfo?.[k]));
     if (vals.every((v) => typeof v === 'number')) info[k] = vals.reduce((s, v, i) => s + weights[i] * v, 0);
   }
-  for (const k of ['styleMapFamilyName', 'styleMapStyleName', 'postscriptFontName']) delete info[k];
   const kerning = new Map();
   used.forEach(({ m }, i) => {
     for (const [k, v] of masterKerning(m, tree, srcDir)) kerning.set(k, (kerning.get(k) ?? 0) + weights[i] * v);
@@ -326,10 +330,12 @@ export function selectTargets(targets, { only = null, masters = false } = {}) {
 }
 
 /**
- * Masters that an instance repeats: same file name (family and style, or PostScript name; any case) at the same design location, so
- * both would build the same font under one file name (a designspace that lists an instance on
- * each master, as Intel One Mono's does). Map of master id -> that instance's id. A build of
- * every target builds the instance only, as fontmake -i does; --masters or --only <master id> still reach the master.
+ * Masters whose font an instance would overwrite: the same file name (family and style, or PostScript
+ * name; any case). Map of master id -> that instance's id. Usually the instance sits on the master (a
+ * designspace that lists an instance on each master, as Intel One Mono's does); in a Glyphs family the
+ * master is often named after the instance near it but sits elsewhere (Atkinson Hyperlegible Next's
+ * "Bold" master is at 158, its Bold instance at 146). Either way a build of every target builds the
+ * instance only, as fontmake -i and Glyphs' own export do; --masters or --only <master id> still reach the master.
  */
 export function instanceTwins(targets) {
   // The name the font file takes: an instance with a family or PostScript name of its own is a different font.
@@ -337,9 +343,7 @@ export function instanceTwins(targets) {
   const twins = new Map();
   const instances = targets.filter((t) => t.kind === 'instance');
   for (const m of targets.filter((t) => t.kind === 'master')) {
-    const keys = Object.keys(m.location ?? {});
-    const twin = instances.find((i) => psKey(i) === psKey(m)
-      && keys.every((k) => Math.abs((i.location?.[k] ?? NaN) - m.location[k]) < 1e-6));
+    const twin = instances.find((i) => psKey(i) === psKey(m));
     if (twin) twins.set(m.id, twin.id);
   }
   return twins;

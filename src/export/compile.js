@@ -378,7 +378,7 @@ export async function compileFonts(font, { format, tree = null, srcDir = '', onl
   const twins = only || masters ? new Map() : instanceTwins(targets);
   if (twins.size) {
     const names = targets.filter((t) => twins.has(t.id)).map((t) => t.styleName);
-    notes.add(`${names.join(', ')}: built once, from the instance${names.length === 1 ? '' : 's'} at the same place and with the same name as the master${names.length === 1 ? '' : 's'} (--masters builds the masters).`);
+    notes.add(`${names.join(', ')}: built once, from the instance${names.length === 1 ? '' : 's'} with the same name as the master${names.length === 1 ? '' : 's'}, as fontmake -i and Glyphs do (--masters builds the masters).`);
   }
   for (const t of chosen) {
     try {

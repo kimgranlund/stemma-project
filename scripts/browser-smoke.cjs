@@ -141,28 +141,36 @@ const { chromium } = require('playwright');
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
     return { node: { x: nodes[0].x, y: nodes[0].y }, ids: nodes.map((p) => p.id), undoDepth: stemma.tools.history().undo.length };
   });
-  const start = await at(benchSetup.node.x, benchSetup.node.y);
-  await page.mouse.move(start.x, start.y);
-  await page.mouse.down();
-  const frameOf = () => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
-  await page.evaluate(() => { stemma.frames.length = 0; window.__moves.length = 0; });
-  const work = [];
-  for (let i = 1; i <= 40; i++) {
-    await page.mouse.move(start.x + i * 3, start.y - i);
-    await frameOf();
-    const f = await page.evaluate(() => ({ move: window.__moves.at(-1), render: stemma.frames.at(-1)?.ms }));
-    if (f.move != null && f.render != null) work.push(f);
-  }
-  await page.mouse.up();
-  const ended = await page.evaluate(() => ({ log: stemma.session.state.log.at(-1), undoDepth: stemma.tools.history().undo.length }));
   const median = (a) => { const b = [...a].sort((x, y) => x - y); return b[b.length >> 1]; };
-  const steady = work.slice(5);
-  const bench = {
-    move: median(steady.map((f) => f.move)),
-    render: median(steady.map((f) => f.render)),
-    frame: median(steady.map((f) => f.move + f.render)),
-    worst: Math.max(...steady.map((f) => f.move + f.render)),
-  };
+  // One drag of the 20 nodes; with two editing halves the render is both stages.
+  async function dragBench(dx) {
+    const before = await page.evaluate(() => stemma.tools.history().undo.length);
+    const node = await page.evaluate((ids) => { const p = stemma.session.layer.paths[0].points.find((q) => q.id === ids[0]); return { x: p.x, y: p.y }; }, benchSetup.ids);
+    const start = await at(node.x, node.y);
+    await page.mouse.move(start.x, start.y);
+    await page.mouse.down();
+    const frameOf = () => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+    await page.evaluate(() => { stemma.frames.length = 0; window.__moves.length = 0; });
+    const work = [];
+    for (let i = 1; i <= 40; i++) {
+      await page.mouse.move(start.x + i * dx, start.y - i);
+      await frameOf();
+      const f = await page.evaluate(() => ({ move: window.__moves.at(-1), render: stemma.frames.at(-1)?.ms, halves: stemma.frames.at(-1)?.halves }));
+      if (f.move != null && f.render != null) work.push(f);
+    }
+    await page.mouse.up();
+    const ended = await page.evaluate(() => ({ log: stemma.session.state.log.at(-1), undoDepth: stemma.tools.history().undo.length }));
+    const steady = work.slice(5);
+    return {
+      steady, ended, before, both: steady.filter((f) => f.halves === 2).length,
+      move: median(steady.map((f) => f.move)),
+      render: median(steady.map((f) => f.render)),
+      frame: median(steady.map((f) => f.move + f.render)),
+      worst: Math.max(...steady.map((f) => f.move + f.render)),
+    };
+  }
+  const bench = await dragBench(3);
+  const { steady, ended } = bench;
   // Pan: no model change.
   const pan = await page.evaluate(async () => {
     const s = stemma.session;
@@ -174,12 +182,25 @@ const { chromium } = require('playwright');
     return { render: median(f.map((x) => x.ms)), writes: median(f.map((x) => x.writes)) };
   });
   const gestureOk = ended.log?.tool === 'gesture' && ended.log.steps.length === 1 && ended.log.steps[0].op === 'moveNodes'
-    && ended.log.steps[0].args.ids.length === 20 && ended.undoDepth === benchSetup.undoDepth + 1;
+    && ended.log.steps[0].args.ids.length === 20 && ended.undoDepth === bench.before + 1;
   if (!gestureOk || steady.length < 20) fail(`500-node drag: ${JSON.stringify({ log: ended.log, undo: [benchSetup.undoDepth, ended.undoDepth], frames: steady.length })}`);
   console.log(`500-node glyph, drag of 20 nodes over ${steady.length} frames: pointermove (op + preview) median ${bench.move.toFixed(2)} ms, render median ${bench.render.toFixed(2)} ms, frame work median ${bench.frame.toFixed(2)} ms, worst ${bench.worst.toFixed(2)} ms (budget 4 ms); committed as one undo step`);
   console.log(`500-node glyph, pan: render median ${pan.render.toFixed(2)} ms, ${pan.writes} DOM writes`);
   if (bench.frame > 4) fail(`drag frame work ${bench.frame.toFixed(2)} ms (pointermove ${bench.move.toFixed(2)} + render ${bench.render.toFixed(2)}) is over the 4 ms budget`);
   if (pan.render > 4) fail(`pan render ${pan.render.toFixed(2)} ms is over the 4 ms budget`);
+
+  // The same drag with the split half as a second editing canvas (Letter beside Letter): one frame draws both stages.
+  await page.evaluate(() => { stemma.session.canvas.setSplit('letter'); stemma.session.canvas.setFocus('main'); });
+  await page.evaluate(() => new Promise((r) => setTimeout(r, 300)));
+  const two = await dragBench(-3);
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  // After the release both stages draw the committed outline: the half that waited has caught up.
+  const same = await page.evaluate(() => { const p = stemma.session.layer.paths[0].id; const d = (id) => document.querySelector(`#${id} [data-path="${p}"]`)?.getAttribute('d'); return Boolean(d('outline')) && d('outline') === d('split-outline'); });
+  const twoOk = same && two.steady.length >= 20 && two.ended.undoDepth === two.before + 1;
+  console.log(`500-node glyph in two editing halves, drag of 20 nodes over ${two.steady.length} frames (${two.both} sampled frames drew both stages): pointermove median ${two.move.toFixed(2)} ms, render median ${two.render.toFixed(2)} ms, frame work median ${two.frame.toFixed(2)} ms, worst ${two.worst.toFixed(2)} ms (budget 4 ms); both stages match after the release`);
+  if (!twoOk) fail(`two-half drag: ${JSON.stringify({ same, frames: two.steady.length, undo: [two.before, two.ended.undoDepth] })}`);
+  if (two.frame > 4) fail(`two-half drag frame work ${two.frame.toFixed(2)} ms (pointermove ${two.move.toFixed(2)} + render ${two.render.toFixed(2)}) is over the 4 ms budget`);
+  await page.evaluate(() => stemma.session.canvas.setSplit(null));
 
   if (errors.length) fail(`page errors: ${errors.join(' | ')}`);
   await browser.close();

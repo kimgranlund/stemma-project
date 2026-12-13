@@ -62,6 +62,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `pathops.test.js` | Tests `src/core/model.js`, `src/core/geometry.js`, `src/core/checks.js`. |
 | `preview.test.js` | Tests `src/agent/session.js`, `src/agent/chat.js`, `src/preview.js`. |
 | `questions.test.js` | Questions with choices and canvas threads (tools.ask / tools.answer), against a real session: no DOM. |
+| `real-fonts-round2.test.js` | What the second hands-on test with real families found (13 December 2026: Fraunces, Plus Jakarta Sans, Rubik, Atkinson Hyperlegible Next and Figtree, each built by Stemma and by … |
 | `recipes.test.js` | Anchored composites: recipes classified before building, and marks bound to anchors that follow a moved anchor live (src/agent/recipes.js, src/core/bindings.js). |
 | `referents.test.js` | "This", "these" and "it" with and without a selection, and the selection as chat context. |
 | `registries.test.js` | The generated registries (scripts/build-registries.mjs): each list is read from where its items are declared, and the committed modules match what the builder would write now. |
@@ -76,6 +77,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `sharedPaths.test.js` | Rule X9's changed-paths report (scripts/shared-paths.mjs). |
 | `skills.test.js` | Tests `src/agent/session.js`, `src/agent/chat.js`, `src/agent/cli.js`. |
 | `smart-ops.test.js` | Editing live smart components: axes, smart layers, placement values and smart-layer addressing. |
+| `splitCanvas.test.js` | The split half as a second editing canvas (docs/design/screen-layout.md, "Split"): both halves read one session, so an edit in either shows in both and is one undo step; the … |
 | `store.test.js` | Tests `src/formats/xml.js`, `src/formats/plist.js`, `src/store/glif.js`. |
 | `stroke.test.js` | Tests `src/core/stroke.js`, `src/ops/index.js`, `src/core/model.js`. |
 | `toolFamilies.test.js` | The session's tools come from one file per family (src/agent/*Tools.js), and every tool has a CLI spelling, so a chat transcript replays as a script. |

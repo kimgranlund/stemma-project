@@ -540,7 +540,7 @@ function specs(registry) {
         type: 'object',
         properties: {
           scene: { type: 'string', enum: ['letter', 'line', 'masters', 'proof', 'grid', 'table'] },
-          split: { type: 'string', enum: ['proof', 'grid', 'table', 'off'], description: 'The scene beside the canvas, or off.' },
+          split: { type: 'string', enum: ['letter', 'line', 'masters', 'proof', 'grid', 'table', 'off'], description: 'The scene beside the canvas (letter, line or masters makes a second editing canvas on the same glyph), or off.' },
           focus: { type: 'string', enum: ['main', 'split'], description: 'Which half the scene field changes.' },
           line: str('The text line the Line scene shows ("/name" spells a glyph by name); empty goes back to the glyph and its neighbours.'),
           at: { type: 'integer', minimum: 0, description: 'Which occurrence of the line is edited, counted from 0 (the second V of AVAV is 3).' },

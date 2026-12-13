@@ -9,15 +9,12 @@ import { mountChat } from './agent/chatPanel.js';
 import { createImageDraft, createImageShelf } from './agent/images.js';
 import { mountChatImages } from './ui/chatImages.js';
 import { createWorkerPool } from './workers/pool.js';
-import { createView } from './canvas/view.js';
-import { createStage, renderFrame, movedIds } from './canvas/render.js';
-import { createSelectTool } from './canvas/selectTool.js';
-import { createPenTool } from './canvas/penTool.js';
-import { createMeasureTool } from './canvas/measureTool.js';
+import { movedIds } from './canvas/render.js';
+import { createStageHalf, drawHalf, fitHalf } from './canvas/stageHalf.js';
+import { sceneEntryAt } from './canvas/sceneContext.js';
 import { mountTensionControl } from './canvas/tensionControl.js';
-import { mountBoundsControl, boundsOverlay } from './canvas/boundsControl.js';
-import { bboxOf } from './core/geometry.js';
-import { findPoint, masterById } from './core/model.js';
+import { mountBoundsControl } from './canvas/boundsControl.js';
+import { masterById } from './core/model.js';
 import { imageHash } from './core/backgroundImage.js';
 import { measureLayer } from './measure/index.js';
 import { treatmentTargets } from './treatments/targets.js';
@@ -39,10 +36,8 @@ import { createViewState } from './ui/viewState.js';
 import { mountProposals } from './ui/proposalsPanel.js';
 import { mountInfo } from './ui/infoPanel.js';
 import { mountLog } from './ui/logPanel.js';
-import { SCENES, sceneById, lineEntries, masterEntries, entryAt, sceneBox } from './core/scenes.js';
+import { SCENES, sceneById } from './core/scenes.js';
 import { escapeHtml } from './core/html.js';
-import { inspectionInView } from './core/inspection.js';
-import { inspectGuides } from './canvas/inspectGuides.js';
 
 const $ = (id) => document.getElementById(id);
 const preview = previewConfig(document); // null unless this is a static preview
@@ -64,15 +59,14 @@ const chatImages = { draft: createImageDraft(), shelf: createImageShelf() };
 session.useImages(chatImages.shelf);
 // The view state as Solid signals, set from the session one way (src/ui/viewState.js).
 const ui = createViewState(session);
-const view = createView();
-const stage = createStage($('stage'));
-const frames = []; // { ms, writes } of recent frames, for the benchmark
+const frames = []; // { ms, writes, halves } of recent frames, for the benchmark
 let frameMs = 0, statusMsg = '', pointer = null;
 let shownInspectError = null;
 let layout = null; // the panes and tabs (src/ui/layout.js), mounted below
 let logPanel = null; // the Log and Changes tabs (src/ui/logPanel.js), mounted below; onTab may run first
 let scenes = null; // the scene buttons and the Proof, Grid and Table scenes (src/ui/sceneViews.js), mounted below
-let keepView = false; // set while a click in the Line scene switches glyph: the view stays put
+/** @type {import('./canvas/stageHalf.js').StageHalf | null} */
+let keepView = null; // the half whose Line click switches glyph: its view stays put
 
 function onStatus({ pointer: p, warnings, error }) {
   if (p) pointer = p;
@@ -84,27 +78,44 @@ function onStatus({ pointer: p, warnings, error }) {
 // The tool palette: Select (V), Pen (P) and Measure (L). The tool in hand is canvas
 // state, not font state; every tool edits through the same operations.
 let activeTool = 'select';
-const tool = createSelectTool({
-  session, view, input: stage.input, requestRender, onStatus,
-  onEmptyClick: (p) => switchInScene(p),
-  isActive: () => activeTool === 'select',
-});
-const pen = createPenTool({ session, view, input: stage.input, requestRender, onStatus, isActive: () => activeTool === 'pen' && (!tool.panning || pen.pressing) });
-const measure = createMeasureTool({ session, view, input: stage.input, requestRender, onStatus, isActive: () => activeTool === 'measure' && !tool.panning });
+
+// Two editing halves (docs/design/screen-layout.md, "Split"): the main half shows session.state.scene,
+// the split half session.state.split, each on its own stage with its own zoom and tools. Both read and
+// edit the one session, so they share the font, the history, the glyph, the master and the selection.
+const editingScene = (id) => (sceneById(id)?.canvas ? sceneById(id).id : null);
+const halfOptions = { session, tool: () => activeTool, requestRender, onStatus, onEmptyClick: switchInScene };
+const halves = {
+  main: createStageHalf({ ...halfOptions, name: 'main', svg: /** @type {SVGSVGElement} */ (/** @type {unknown} */ ($('stage'))), scene: () => editingScene(session.state.scene), focused: () => workHalf() === halves.main }),
+  split: createStageHalf({ ...halfOptions, name: 'split', svg: /** @type {SVGSVGElement} */ (/** @type {unknown} */ ($('stage-split'))), scene: () => editingScene(session.state.split), focused: () => workHalf() === halves.split }),
+};
+const HALF_EL = { main: 'canvas-wrap', split: 'split-half' };
+const editingHalves = () => [halves.main, halves.split].filter((h) => h.scene());
+/**
+ * The half the tools, keys and the floating bar work in: the focused half when it edits, else the
+ * other half when that one does (a press in a split proof keeps the keys on the glyph beside it).
+ */
+function workHalf() {
+  const f = session.state.split && session.state.focus === 'split' ? halves.split : halves.main;
+  if (f.scene()) return f;
+  const other = f === halves.main ? halves.split : halves.main;
+  return other.scene() ? other : halves.main;
+}
 const tension = mountTensionControl({ session, root: $('tension-control'), onStatus });
 const bounds = mountBoundsControl({ session, root: $('bounds-control'), onStatus });
 
 function setTool(id) {
   if (id === activeTool) return;
-  if (activeTool === 'pen') pen.cancel();
-  if (activeTool === 'measure') measure.reset();
+  for (const h of [halves.main, halves.split]) {
+    if (activeTool === 'pen') h.pen.cancel();
+    if (activeTool === 'measure') h.measure.reset();
+  }
   // Treatment editing mode belongs to the Select tool's clicks.
   if (id !== 'select' && session.state.cutMode) session.canvas.setCutMode(false);
   activeTool = id;
   session.canvas.setUi({ tool: id });
-  $('canvas-wrap').dataset.tool = id;
+  $('scene-area').dataset.tool = id;
   for (const b of $('tool-palette').querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.tool === id));
-  statusMsg = id === 'pen' ? pen.hint() : id === 'measure' ? 'Measure: move over the glyph for a horizontal slice, Option for vertical; click pins it' : '';
+  statusMsg = id === 'pen' ? halves.main.pen.hint() : id === 'measure' ? 'Measure: move over the glyph for a horizontal slice, Option for vertical; click pins it' : '';
   updateStatus();
   requestRender();
 }
@@ -116,7 +127,7 @@ for (const b of $('tool-palette').querySelectorAll('button')) b.onclick = () => 
 window.addEventListener('keydown', (e) => {
   const el = /** @type {HTMLElement | null} */ (e.target instanceof HTMLElement ? e.target : null);
   if (e.metaKey || e.ctrlKey || e.altKey || (el && (/INPUT|TEXTAREA|SELECT/.test(el.tagName) || el.isContentEditable))) return;
-  if (!sceneById(session.state.scene).canvas || pen.drawing) return;
+  if (!workHalf().scene() || halves.main.pen.drawing || halves.split.pen.drawing) return;
   const t = TOOLS.find((x) => x.key === e.key.toLowerCase());
   if (t) { e.preventDefault(); setTool(t.id); }
 });
@@ -132,66 +143,14 @@ function requestRender() {
 // An image that arrives (sent in the chat, or read from the opened project) may be one a layer traces over.
 chatImages.shelf.subscribe(requestRender);
 
-/**
- * What the stage draws around the glyph being edited, by scene:
- *   letter   its neighbours in the text line (or font order) as ghosts
- *   line     the whole text line in full ink; a click on a glyph edits it
- *   masters  the glyph in every other master, labelled, the selection linked; a click edits that master
- * Entries are in font units from the edited glyph's origin.
- */
-function sceneContext() {
-  const s = session.state;
-  const m = s.master;
-  const font = session.font;
-  // Neighbours draw what they draw: treatments and components included.
-  const ink = (name, mid = m) => session.live(font.glyphs[name].layers[mid], mid).layer;
-  const metrics = masterById(font, m).metrics;
-  if (s.scene === 'masters') {
-    const entries = masterEntries(font, s.glyph, m);
-    const base = metrics.descender ?? -250;
-    const labels = [{ x: session.layer.width / 2, y: base - 90, text: masterById(font, m).name, active: true },
-      ...entries.map((e) => ({ x: e.offset + e.width / 2, y: base - 90, text: e.name }))];
-    // Linked: the selected points' twins (ids are shared across masters).
-    const marks = [];
-    for (const e of entries) {
-      const layer = font.glyphs[s.glyph].layers[e.master];
-      for (const id of s.selection) {
-        const p = findPoint(layer, id)?.point;
-        if (p) marks.push({ x: p.x + e.offset, y: p.y });
-      }
-    }
-    const context = entries.map((e) => ({ layer: ink(s.glyph, e.master), offset: e.offset, cls: 'solid' }));
-    if (!s.inspect) return { entries, context, labels, marks, span: spanOf(entries) };
-    // The inspector (#65): guides over the sources, and the actual midpoint after the last master.
-    let report = null;
-    try { report = inspectionInView(font, s); } catch (err) { return { entries, context, labels, marks, span: spanOf(entries), inspectError: `Inspector: ${err.message}` }; }
-    const widths = Object.fromEntries(font.masters.map((x) => [x.id, font.glyphs[s.glyph].layers[x.id]?.width ?? 0]));
-    const g = inspectGuides(report, { inspect: s.inspect, master: m, entries, width: session.layer.width, metrics, widths });
-    const fitted = g.box ? [...entries, { master: null, name: 'midpoint', offset: g.box.xMin, width: g.box.xMax - g.box.xMin }] : entries;
-    return { entries, fitted, context: [...context, ...g.context], labels: [...labels, ...g.labels], marks, guides: g.guides, span: spanOf(fitted) };
-  }
-  const names = session.glyphsInView();
-  // Which occurrence is edited is session state (issue #63), so the agent and the canvas agree.
-  const entries = lineEntries(font, names, session.occurrence()?.index ?? names.indexOf(s.glyph), m);
-  const solid = s.scene === 'line' ? 'solid' : null;
-  return { entries, context: entries.map((e) => ({ layer: ink(e.name), offset: e.offset, cls: solid })), span: spanOf(entries) };
-}
-
-function spanOf(entries) {
-  const box = sceneBox(entries, session.layer.width);
-  return [Math.round(box.xMin - 2000), Math.round(box.xMax + 2000)];
-}
-
-/** A click on empty canvas in the Line or Masters scene: edit the glyph or master under it, the view held still. */
-function switchInScene(p) {
-  const s = session.state;
-  if (s.scene !== 'line' && s.scene !== 'masters') return;
-  const { entries } = sceneContext();
-  const hit = entryAt(entries, p, masterById(session.font, s.master).metrics);
+/** A click on empty canvas in the Line or Masters scene: edit the glyph or master under it, that half's view held still. */
+function switchInScene(half, p) {
+  const scene = half.scene();
+  const hit = sceneEntryAt(session, scene, p);
   if (!hit) return;
-  view.pan(hit.offset * view.zoom, 0);
-  if (s.scene === 'masters') { session.canvas.setMaster(hit.master); return; }
-  keepView = true;
+  half.view.pan(hit.offset * half.view.zoom, 0);
+  if (scene === 'masters') { session.canvas.setMaster(hit.master); return; }
+  keepView = half;
   session.canvas.setOccurrence(hit.index);
 }
 
@@ -212,6 +171,7 @@ function placePin() {
   const pin = $('thread-pin');
   if (pin.hidden) return;
   const wrap = $('canvas-wrap');
+  const view = halves.main.view; // the thread sits in the main half
   const mark = session.questionMarks().find((m) => m.question === pin.dataset.question);
   const w = pin.offsetWidth, h = pin.offsetHeight;
   let x = wrap.clientWidth - w - 12, y = 12;
@@ -229,15 +189,28 @@ function placePin() {
 
 function draw() {
   try { drawFrame(); } catch (err) {
-    // A frame that throws may leave the stage half written: forget what it cached, so the next frame redraws it all.
-    stage.cache = {}; stage.staticKey = null;
+    // A frame that throws may leave a stage half written: forget what they cached, so the next frame redraws it all.
+    for (const h of [halves.main, halves.split]) { h.stage.cache = {}; h.stage.staticKey = null; }
     diagnostics.record({ source: 'render', message: `${err?.name ?? 'Error'}: ${err?.message ?? err}`, stack: err?.stack, detail: `glyph ${session.state.glyph}, master ${masterById(session.font, session.state.master)?.name ?? session.state.master}` });
   }
 }
 
+// Of the 4 ms frame budget, what the render may take; the pointermove handler (the op and the preview) takes the rest.
+const RENDER_BUDGET_MS = 3;
+
+/**
+ * One frame draws every editing half. What they share (the live outline, the ghost, the highlight) is
+ * worked out once; each half adds its own scene, view and tool overlays. The half you work in draws
+ * first. During a drag, the other half draws in the same frame only when its last render fits what is
+ * left of the budget; otherwise it waits for the next frame (one frame at most), so a heavy glyph in two
+ * halves does not push every frame over budget, and the waiting half is never more than a frame behind.
+ * frameMs is the whole frame's render.
+ */
 function drawFrame() {
   const s = session.state;
-  if (!sceneById(s.scene).canvas) return; // Proof, Grid and Table are HTML, not the stage
+  const shown = editingHalves();
+  if (!shown.length) return; // Proof, Grid and Table are HTML, not a stage
+  const t0 = performance.now();
   const layer = session.layer;
   const proposal = currentProposal();
   // The ghost shows the proposal's live outline, so an attached treatment shows as its shape.
@@ -247,8 +220,8 @@ function drawFrame() {
   const highlight = new Set((s.highlight ?? [])
     .filter((a) => a.startsWith(`${s.glyph}/${mName}/`))
     .map((a) => a.split('/').pop()));
-  frameMs = renderFrame(stage, {
-    view, layer,
+  const shared = {
+    layer,
     live: session.live(layer).layer,
     metrics: masterById(session.font, s.master).metrics,
     selection: s.selection,
@@ -257,17 +230,29 @@ function drawFrame() {
     ghost,
     ghostMoved: ghost ? movedIds(base, ghost) : null,
     notes: session.questionMarks(),
-    ...sceneParts(),
-    contextKey: `${s.scene}|${s.glyph}|${s.master}|${session.occurrence()?.index ?? -1}|${session.font.rev}|${session.glyphsInView().join(',')}|${s.scene === 'masters' ? `${[...s.selection].join(',')}|${JSON.stringify(s.inspect)}` : ''}`,
-    drag: tool.ui.triangle ? { triangle: tool.ui.triangle } : null,
-    marquee: tool.ui.marquee,
-    overlay: activeTool === 'pen' ? pen.overlay() : activeTool === 'measure' ? measure.overlay() : boundsOverlay(layer, s.selection),
+    contextKey: `${s.glyph}|${s.master}|${session.occurrence()?.index ?? -1}|${session.font.rev}|${session.glyphsInView().join(',')}|${shown.some((h) => h.scene() === 'masters') ? `${[...s.selection].join(',')}|${JSON.stringify(s.inspect)}` : ''}`,
+    tool: activeTool,
     cuts: s.cutMode ? { targets: treatmentTargets(layer), pick: s.cutPick } : null,
     zones: s.showZones ? masterById(session.font, s.master) : null,
     background: backgroundOf(layer),
-  });
+  };
+  let inspectError = null, drawn = 0, waiting = false;
+  const first = workHalf();
+  for (const h of [first, ...shown.filter((x) => x !== first)]) {
+    if (!h.scene()) continue;
+    // A half waits one frame at most, so it never falls more than a frame behind.
+    if (drawn && s.preview && !h.waited && performance.now() - t0 + h.frameMs > RENDER_BUDGET_MS) { h.waited = waiting = true; continue; }
+    h.waited = false;
+    inspectError = drawHalf(h, session, shared)?.inspectError ?? inspectError;
+    drawn++;
+  }
+  if (waiting) requestRender();
+  // Said once, when it first appears, so it does not overwrite other status text every frame.
+  if (inspectError && inspectError !== shownInspectError) statusMsg = inspectError;
+  shownInspectError = inspectError;
+  frameMs = performance.now() - t0;
   placePin();
-  frames.push({ ms: frameMs, writes: stage.writes ?? 0 });
+  frames.push({ ms: frameMs, writes: shown.reduce((n, h) => n + (h.stage.writes ?? 0), 0), halves: drawn, waiting });
   if (frames.length > 120) frames.shift();
   updateStatus();
 }
@@ -288,41 +273,41 @@ function backgroundOf(layer) {
   return { href, x: bg.x, y: bg.y, height: bg.height, opacity: bg.opacity };
 }
 
-function sceneParts() {
-  const { context, labels, marks, guides, span, inspectError } = sceneContext();
-  // Said once, when it first appears, so it does not overwrite other status text every frame.
-  if (inspectError && inspectError !== shownInspectError) statusMsg = inspectError;
-  shownInspectError = inspectError ?? null;
-  return { context, labels, marks, guides, span };
-}
-
 function updateStatus() {
   const p = pointer ? `x ${Math.round(pointer.x)}  y ${Math.round(pointer.y)}` : '';
   const el = $('status');
-  el.textContent = [statusMsg, p, `zoom ${Math.round(view.zoom * 100)}%`, `render ${frameMs.toFixed(1)} ms`, pool ? `${pool.size} workers` : 'no workers'].filter(Boolean).join('   ');
+  el.textContent = [statusMsg, p, `zoom ${Math.round(workHalf().view.zoom * 100)}%`, `render ${frameMs.toFixed(1)} ms`, pool ? `${pool.size} workers` : 'no workers'].filter(Boolean).join('   ');
   el.title = el.textContent;
 }
 
-function fit() {
-  if (!sceneById(session.state.scene).canvas) return;
-  const layer = session.layer;
-  const m = masterById(session.font, session.state.master).metrics;
-  let box;
-  if (session.state.scene === 'letter') {
-    const pts = layer.paths.flatMap((p) => p.points);
-    box = bboxOf([...pts, { x: 0, y: m.descender }, { x: layer.width, y: m.ascender }]);
-  } else {
-    // Line and Masters fit everything in the scene, with room for the master names under the baseline.
-    const sc = sceneContext();
-    box = sceneBox(sc.fitted ?? sc.entries, layer.width, m);
-    if (session.state.scene === 'masters') box.yMin -= 140;
-  }
-  const r = $('stage').getBoundingClientRect();
-  // The floating master axis covers the bottom of the canvas: fit above it.
-  const bar = document.querySelector('.axis-bar')?.getBoundingClientRect();
-  const below = bar ? Math.max(0, r.bottom - bar.top) : 0;
-  view.fit(box, r.width, r.height - below);
+/** Fit one half's scene to its box; the floating bar covers the foot of the half it sits in. */
+function fit(half = workHalf()) {
+  if (!half.scene()) return;
+  const bar = $(HALF_EL[half.name]).querySelector(':scope > .axis-bar')?.getBoundingClientRect();
+  const r = half.svg.getBoundingClientRect();
+  fitHalf(half, session, bar ? Math.max(0, r.bottom - bar.top) : 0);
   requestRender();
+}
+
+/** Fit every editing half but one (the half whose own click changed what it shows). */
+function fitAll(except = null) {
+  for (const h of editingHalves()) if (h !== except) fit(h);
+}
+
+/**
+ * The editing chrome (the tool and master bar, the status line, the tension and size controls) stays in
+ * the main half while it edits, since the split half is narrower than the bar; it moves to the split half
+ * only when the main half shows Proof, Grid or Table. The Line scene's text sits in a half that shows Line,
+ * the focused one first.
+ */
+function placeChrome() {
+  const work = $(HALF_EL[halves.main.scene() || !halves.split.scene() ? 'main' : 'split']);
+  for (const el of [$('status'), document.querySelector('.canvas-controls'), document.querySelector('.axis-bar')]) {
+    if (el && el.parentElement !== work) work.appendChild(el);
+  }
+  const lines = [workHalf(), halves.main, halves.split].filter((h) => h.scene() === 'line');
+  const lineHome = $(HALF_EL[(lines[0] ?? halves.main).name]);
+  if ($('line-bar').parentElement !== lineHome) lineHome.appendChild($('line-bar'));
 }
 
 // ---------------------------------------------------------------- panels
@@ -352,7 +337,7 @@ function renderGlyphList() {
     try { svg = layerToSVG(session.live(layer, s.master).layer, { metrics: m.metrics, pad: 40, fill: 'currentColor' }); } catch { svg = ''; }
     return `<button type="button" class="glyph-cell" data-glyph="${escapeHtml(name)}" aria-pressed="${name === s.glyph}" title="${escapeHtml(name)}">${svg}<span>${escapeHtml(name)}</span></button>`;
   }).join('');
-  for (const b of $('glyph-list').querySelectorAll('[data-glyph]')) b.onclick = () => { session.canvas.setGlyph(b.dataset.glyph); fit(); };
+  for (const b of $('glyph-list').querySelectorAll('[data-glyph]')) b.onclick = () => { session.canvas.setGlyph(b.dataset.glyph); fitAll(); };
 }
 
 
@@ -410,7 +395,7 @@ let problems = null; // mounted below; the saved tab can be Problems, so onTab m
 layout = mountLayout({
   panels: PANELS,
   // A panel that navigates (Components' Back) puts the viewport back as the designer left it.
-  panelContext: { session, ui, viewport: { get: () => ({ zoom: view.zoom, tx: view.tx, ty: view.ty }), set: (v) => { view.set(v); requestRender(); }, fit: () => fit() } },
+  panelContext: { session, ui, viewport: { get: () => { const v = workHalf().view; return { zoom: v.zoom, tx: v.tx, ty: v.ty }; }, set: (v) => { workHalf().view.set(v); requestRender(); }, fit: () => fit() } },
   onPane(name) { session.canvas.setUi({ pane: name }); if (name === 'glyphs') { glyphListKey = ''; renderGlyphList(); } },
   onTab(name) { session.canvas.setUi({ tab: name }); logPanel?.show(name === 'changes'); problems?.onTab(name); },
   onResize: requestRender,
@@ -426,8 +411,9 @@ session.canvas.handleUiRequests((req) => {
   if (req.offer) chat.offer({ label: req.offer.label, why: req.offer.why, run: () => pageAction(req.offer.id) });
   if (req.zoom === 'fit') fit();
   else if (typeof req.zoom === 'number') {
-    const r = $('canvas-wrap').getBoundingClientRect();
-    view.zoomAt(req.zoom / view.zoom, r.width / 2, r.height / 2);
+    const half = workHalf();
+    const r = half.svg.getBoundingClientRect();
+    half.view.zoomAt(req.zoom / half.view.zoom, r.width / 2, r.height / 2);
     requestRender();
   }
 });
@@ -437,21 +423,22 @@ function pageAction(id) {
   else if (id === 'export-diagnostics') problems?.exportAll();
   else /** @type {HTMLElement | null} */ (document.querySelector(`[data-act="${id === 'link-folder' ? 'link' : id}"]`))?.click();
 }
-// Each canvas scene keeps its own zoom and pan while the glyph and master stay the same.
-const sceneViews = new Map();
-let lastScene = session.state.scene;
+// Each half keeps each editing scene's own zoom and pan while the glyph and master stay the same.
 scenes = mountScenes({
   session,
-  onShow(id, { splitChanged = false } = {}) {
+  onShow(name, { resized = false } = {}) {
     const s = session.state;
-    // Opening or closing the split changes the canvas's width: fit the scene to its new box.
-    if (splitChanged && id === lastScene) { if (sceneById(id).canvas) requestAnimationFrame(fit); return; }
-    sceneViews.set(lastScene, { zoom: view.zoom, tx: view.tx, ty: view.ty, glyph: s.glyph, master: s.master });
-    lastScene = id;
-    const kept = sceneViews.get(id);
-    if (!sceneById(id).canvas) return;
-    if (kept && kept.glyph === s.glyph && kept.master === s.master) { view.set(kept); requestRender(); }
-    else requestAnimationFrame(fit);
+    const half = halves[name];
+    const id = half.scene();
+    placeChrome();
+    // Opening or closing the split changes the main half's width: fit its scene to its new box.
+    if (resized && id === half.lastScene) { if (id) requestAnimationFrame(() => fit(half)); return; }
+    if (half.lastScene) half.kept.set(half.lastScene, { zoom: half.view.zoom, tx: half.view.tx, ty: half.view.ty, glyph: s.glyph, master: s.master });
+    half.lastScene = id;
+    if (!id) return;
+    const kept = half.kept.get(id);
+    if (kept && kept.glyph === s.glyph && kept.master === s.master) { half.view.set(kept); requestRender(); }
+    else requestAnimationFrame(() => fit(half));
   },
 });
 scenes.update();
@@ -464,11 +451,15 @@ resized.observe($('split-half'));
 // Effects run after Solid flushes, once per batch of session changes.
 ui.effect(() => [ui.font(), ui.glyph(), ui.master()], () => { fillPickers(); });
 // Turning the inspector on, or picking another comparison source, adds or moves the midpoint: fit it in view.
-ui.effect(() => { const i = ui.inspect(); return i ? `on|${i.compare ?? ''}` : 'off'; }, () => { if (session.state.scene === 'masters') requestAnimationFrame(fit); });
+ui.effect(() => { const i = ui.inspect(); return i ? `on|${i.compare ?? ''}` : 'off'; }, () => requestAnimationFrame(() => { for (const h of editingHalves()) if (h.scene() === 'masters') fit(h); }));
 ui.effect(() => ui.glyph(), () => {
-  // A glyph the agent created, renamed or deleted, or one picked in a pane, fits; a click in the line keeps the view.
-  if (keepView) keepView = false; else requestAnimationFrame(fit);
+  // A glyph the agent created, renamed or deleted, or one picked in a pane, fits; a click in a line keeps that half's view.
+  const keep = keepView;
+  keepView = null;
+  requestAnimationFrame(() => fitAll(keep));
 });
+// The tools and the bar follow the half you work in.
+ui.effect(() => [ui.scene(), ui.split(), ui.focus()], () => placeChrome());
 ui.effect(() => [ui.glyph(), ui.scene(), ui.split(), ui.focus()], () => questions?.drawPin());
 ui.effect(() => [ui.scene(), ui.split(), ui.focus(), ui.proofText(), ui.proofGap(), ui.proofKerning(), ui.proofFeatures(), ui.proofOccurrence()], () => scenes?.update());
 ui.effect(() => [ui.font(), ui.glyph(), ui.master(), ui.line(), ui.selection(), ui.highlight()], () => scenes?.render());
@@ -478,11 +469,11 @@ mountInfo({ ui, session, root: $('info'), measure: measureLayer });
 logPanel = mountLog({ ui, session, logRoot: $('log'), undoRoot: $('undo-list'), scriptRoot: $('script'), script: () => window.stemma?.chat?.script() ?? '' });
 logPanel.show(layout?.state.tab === 'changes');
 // The tension slider follows the selection (and a pinned Measure slice re-reads after an edit).
-ui.effect(() => [ui.font(), ui.glyph(), ui.master(), ui.selection(), ui.scene(), ui.preview()], () => { tension.update(); bounds.update(); if (activeTool === 'measure') { const t = measure.status(); if (t) { statusMsg = t; updateStatus(); } } });
+ui.effect(() => [ui.font(), ui.glyph(), ui.master(), ui.selection(), ui.scene(), ui.split(), ui.preview()], () => { tension.update(); bounds.update(); if (activeTool === 'measure') { const t = workHalf().measure.status(); if (t) { statusMsg = t; updateStatus(); } } });
 // The canvas redraws on any change; the keyed pool writes only what moved.
 ui.effect(() => Object.keys(ui).filter((k) => !['sync', 'dispose', 'effect'].includes(k)).map((k) => ui[k]()), () => requestRender());
 
-$('fit').onclick = fit;
+$('fit').onclick = () => fit();
 $('all-masters').onchange = (e) => session.canvas.setAllMasters(e.target.checked);
 $('undo').onclick = () => session.recorded('undo', () => session.tools.history('undo'));
 $('redo').onclick = () => session.recorded('redo', () => session.tools.history('redo'));
@@ -514,11 +505,11 @@ const files = mountFileControls({
     { label: 'Export diagnostics…', act: 'export-diagnostics', run: () => problems?.exportAll() },
   ],
   onStatus(msg) { statusMsg = msg; updateStatus(); },
-  onOpened() { decisions.seed(); requestAnimationFrame(fit); },
+  onOpened() { decisions.seed(); requestAnimationFrame(() => fitAll()); },
 });
 
 setupCli(); // the panels draw from their effects above
-requestAnimationFrame(fit);
+requestAnimationFrame(() => fitAll());
 
 // Expose the agent surface for the console and for tests: stemma.tools.find(...), stemma.run('find ...').
 const chatOptions = await previewChat();
@@ -569,7 +560,7 @@ function sendToChat(text) {
   /** @type {HTMLTextAreaElement} */ (form.querySelector('textarea')).value = text;
   form.requestSubmit();
 }
-window.stemma = { ui, requestRender, cmdk, questions, session, tools: session.tools, run: (line) => runCommand(session, line), chat, view, pool, frames, files, layout, decisions, diagnostics, problems };
+window.stemma = { ui, requestRender, cmdk, questions, session, tools: session.tools, run: (line) => runCommand(session, line), chat, view: halves.main.view, halves, pool, frames, files, layout, decisions, diagnostics, problems };
 
 /** What a problem report needs from the page: the chat as seen, the script, the session log, where and what this is. */
 function reportInputs(chatMode) {

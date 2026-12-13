@@ -53,7 +53,7 @@ export function viewTools(shared) {
       const notes = [];
       if (req.split !== undefined) c.setSplit(req.split === 'off' ? null : req.split);
       if (req.focus !== undefined) {
-        if (req.focus === 'split' && !s.split) throw new Error('view: focus split needs a split; give split proof, grid or table first');
+        if (req.focus === 'split' && !s.split) throw new Error('view: focus split needs a split; give a split scene first');
         c.setFocus(req.focus);
       }
       if (req.scene !== undefined) c.setScene(req.scene);

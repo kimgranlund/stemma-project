@@ -1,0 +1,95 @@
+// One editing half of the scene area (docs/design/screen-layout.md, "Split"):
+// its own SVG stage, viewport, Select, Pen and Measure tools, and the zoom it
+// keeps per scene. Both halves edit through the one session, so they share the
+// font, the history, the glyph, the master and the selection; what differs is
+// the scene each shows and how close it is. createStageHalf builds one;
+// drawHalf renders it from a frame's shared parts, so the work both halves
+// need (the live outline, the ghost) is done once per frame.
+
+import { createView } from './view.js';
+import { createStage, renderFrame } from './render.js';
+import { createSelectTool } from './selectTool.js';
+import { createPenTool } from './penTool.js';
+import { createMeasureTool } from './measureTool.js';
+import { boundsOverlay } from './boundsControl.js';
+import { sceneContext, sceneFitBox } from './sceneContext.js';
+
+/**
+ * @typedef {object} StageHalf
+ * @property {'main' | 'split'} name which half of the scene area
+ * @property {SVGSVGElement} svg
+ * @property {ReturnType<typeof createView>} view
+ * @property {ReturnType<typeof createStage>} stage
+ * @property {ReturnType<typeof createSelectTool>} select
+ * @property {ReturnType<typeof createPenTool>} pen
+ * @property {ReturnType<typeof createMeasureTool>} measure
+ * @property {() => string | null} scene the editing scene this half shows, or null when it shows Proof, Grid, Table or nothing
+ * @property {Map<string, { zoom: number, tx: number, ty: number, glyph: string, master: string }>} kept each scene's own zoom and pan
+ * @property {string | null} lastScene the scene the view was last set for
+ * @property {number} frameMs the last frame's render time
+ * @property {boolean} [waited] it waited out the last frame of a drag for the budget (app.js), so it draws in this one
+ */
+
+/**
+ * @param {{ name: 'main' | 'split', svg: SVGSVGElement, session: any, scene: () => string | null, focused: () => boolean,
+ *   tool: () => string, requestRender: () => void, onStatus: (s: any) => void, onEmptyClick: (half: StageHalf, p: { x: number, y: number }) => void }} o
+ * @returns {StageHalf}
+ */
+export function createStageHalf({ name, svg, session, scene, focused, tool, requestRender, onStatus, onEmptyClick }) {
+  const view = createView();
+  const stage = createStage(svg, { idPrefix: name === 'main' ? '' : `${name}-` });
+  const input = stage.input;
+  // Pointer presses reach only the half they land in; a key press goes to the focused half's tools alone.
+  const select = createSelectTool({
+    session, view, input, requestRender, onStatus,
+    onEmptyClick: (p) => onEmptyClick(half, p),
+    isActive: () => focused() && tool() === 'select',
+    hasKeys: focused,
+  });
+  const pen = createPenTool({ session, view, input, requestRender, onStatus, isActive: () => focused() && tool() === 'pen' && (!select.panning || pen.pressing) });
+  const measure = createMeasureTool({ session, view, input, requestRender, onStatus, isActive: () => focused() && tool() === 'measure' && !select.panning });
+  /** @type {StageHalf} */
+  const half = { name, svg, view, stage, select, pen, measure, scene, kept: new Map(), lastScene: null, frameMs: 0 };
+  return half;
+}
+
+/**
+ * Render one half from the parts every half shares this frame. Returns what the scene said
+ * (an inspector error, the fitted box), or null when the half shows no editing scene.
+ * @param {StageHalf} half
+ * @param {any} session
+ * @param {{ layer: any, live: any, metrics: any, selection: Set<string>, agentSelection: boolean, highlight: Set<string>, ghost: any, ghostMoved: any,
+ *   notes: any[], cuts: any, zones: any, background: any, tool: string, contextKey: string }} shared
+ */
+export function drawHalf(half, session, shared) {
+  const scene = half.scene();
+  if (!scene) return null;
+  const { context, labels, marks, guides, span, inspectError } = sceneContext(session, scene);
+  const { select, pen, measure } = half;
+  half.frameMs = renderFrame(half.stage, {
+    view: half.view,
+    layer: shared.layer, live: shared.live, metrics: shared.metrics,
+    selection: shared.selection, agentSelection: shared.agentSelection, highlight: shared.highlight,
+    ghost: shared.ghost, ghostMoved: shared.ghostMoved, notes: shared.notes,
+    context, labels, marks, guides, span,
+    contextKey: `${scene}|${shared.contextKey}`,
+    drag: select.ui.triangle ? { triangle: select.ui.triangle } : null,
+    marquee: select.ui.marquee,
+    // A tool's working overlay shows where it works; the bounds of the selection show in both.
+    overlay: shared.tool === 'pen' ? pen.overlay() : shared.tool === 'measure' ? measure.overlay() : boundsOverlay(shared.layer, shared.selection),
+    cuts: shared.cuts, zones: shared.zones, background: shared.background,
+  });
+  return { inspectError: inspectError ?? null };
+}
+
+/**
+ * Fit the half's scene into its own box, above the floating bar when the bar sits in this half.
+ * @param {StageHalf} half @param {any} session @param {number} below pixels the bar covers at the foot
+ */
+export function fitHalf(half, session, below = 0) {
+  const scene = half.scene();
+  if (!scene) return;
+  const r = half.svg.getBoundingClientRect();
+  if (!r.width || !r.height) return;
+  half.view.fit(sceneFitBox(session, scene), r.width, r.height - below);
+}

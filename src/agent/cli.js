@@ -572,7 +572,7 @@ export const COMMAND_TABLE = {
     }
     if (name === 'split' || name === 'focus') {
       const arg = rest.slice(sp2 + 1).trim();
-      if (sp2 < 0 || !arg) throw new Error(`scene ${name}: give ${name === 'split' ? 'proof, grid, table or off' : 'main or split'}`);
+      if (sp2 < 0 || !arg) throw new Error(`scene ${name}: give ${name === 'split' ? 'a scene (letter, line, masters, proof, grid or table) or off' : 'main or split'}`);
       if (name === 'split') session.canvas.setSplit(arg === 'off' ? null : arg);
       else {
         if (arg === 'split' && !session.state.split) throw new Error('scene focus split: there is no split; run "scene split proof" first');
