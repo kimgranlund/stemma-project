@@ -71,7 +71,7 @@ export function writeSources(font, dir) {
   for (const m of font.masters) {
     const ufo = join(dir, ufoDirs.get(m.id));
     files.set(join(ufo, 'metainfo.plist'), writePlist({ creator: 'app.stemma', formatVersion: 3 }));
-    const info = { ...(m.ufo?.fontinfo ?? {}), familyName: font.familyName, styleName: m.name, unitsPerEm: font.unitsPerEm };
+    const info = { ...(m.ufo?.fontinfo ?? {}), familyName: m.ufo?.fontinfo?.familyName ?? font.familyName, styleName: m.name, unitsPerEm: font.unitsPerEm };
     for (const k of METRIC_KEYS) if (m.metrics?.[k] != null) info[k] = m.metrics[k];
     if (m.zones) Object.assign(info, zonesToBlues(m));
     files.set(join(ufo, 'fontinfo.plist'), writePlist(sortKeys(info)));
@@ -174,7 +174,7 @@ function writeDesignspace(font, ufoDirs) {
   }
   out.push('  <sources>');
   for (const m of font.masters) {
-    out.push(`    <source${attrString({ filename: ufoDirs.get(m.id), name: m.name, familyname: font.familyName, stylename: m.name })}>`);
+    out.push(`    <source${attrString({ filename: ufoDirs.get(m.id), name: m.name, familyname: m.ufo?.fontinfo?.familyName ?? font.familyName, stylename: m.name })}>`);
     out.push('      <location>');
     for (const a of axes) out.push(`        <dimension${attrString({ name: a.name, xvalue: formatNumber(m.location?.[a.tag] ?? userToDesign(a, a.default)) })}/>`);
     out.push('      </location>');
@@ -320,6 +320,7 @@ export function readSources(tree, designspacePath) {
   for (const a of axes) for (const s of [...sources, ...layerSources]) if (s.location[a.tag] == null) s.location[a.tag] = a.designDefault;
 
   const font = { familyName: null, unitsPerEm: 1000, masters: [], glyphs: {}, rev: 0 };
+  const sourceFamilies = new Map(); // master id -> its UFO's familyName
   const perMaster = [];
   let defaultId = null;
   const usedIds = new Set();
@@ -335,7 +336,7 @@ export function readSources(tree, designspacePath) {
     for (const k of METRIC_KEYS) { if (infoRest[k] != null) metrics[k] = num(infoRest[k]); delete infoRest[k]; }
     const zones = bluesToZones(infoRest, metrics);
     if (zones) { delete infoRest.postscriptBlueValues; delete infoRest.postscriptOtherBlues; }
-    font.familyName ??= familyName ?? null;
+    if (familyName != null) sourceFamilies.set(id, familyName);
     if (unitsPerEm != null) font.unitsPerEm = num(unitsPerEm);
     const master = {
       id, name: s.styleName ?? styleName ?? s.name ?? id, location: s.location, metrics, ...(zones ? { zones } : {}),
@@ -348,7 +349,13 @@ export function readSources(tree, designspacePath) {
     if (axes.every((a) => s.location[a.tag] === a.designDefault)) defaultId ??= id;
   }
   font.defaultMaster = defaultId ?? font.masters[0].id;
-  font.familyName ??= basename(designspacePath).replace(/\.designspace$/, '');
+  // The family is the default source's, as fontmake names a font after it (issue #252); a source in another
+  // family keeps its own name in its font info (Mutator Slab's masters in Mutator Sans and Slab).
+  font.familyName = sourceFamilies.get(font.defaultMaster) ?? [...sourceFamilies.values()][0] ?? basename(designspacePath).replace(/\.designspace$/, '');
+  for (const m of font.masters) {
+    const own = sourceFamilies.get(m.id);
+    if (own != null && own !== font.familyName) m.ufo.fontinfo.familyName = own;
+  }
   // Intermediates: each sparse layer source whose UFO is a master's; one in any other UFO is kept as written.
   const intermediates = [];
   const intermediateGlyphs = new Map();

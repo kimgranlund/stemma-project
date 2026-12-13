@@ -74,7 +74,7 @@ export function readInstances(font, axes = designAxes(font)) {
     for (let k = 2; out.some((t) => t.id === id); k++) id = `instance:${styleName}:${k}`;
     out.push({
       kind: 'instance', id, instanceId: inst.id, name: inst.name ?? null,
-      familyName: inst.familyName ?? font.familyName, styleName,
+      familyName: inst.familyName ?? font.masters.find((/** @type {any} */ m) => m.id === font.defaultMaster)?.ufo?.fontinfo?.familyName ?? font.familyName, styleName,
       styleMapFamilyName: attrs.stylemapfamilyname, styleMapStyleName: attrs.stylemapstylename,
       postscriptFontName: attrs.postscriptfontname,
       ...(attrs.filename != null ? { fileName: attrs.filename } : {}),

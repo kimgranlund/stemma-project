@@ -8,6 +8,13 @@ import assert from 'node:assert/strict';
 import { readSources } from '../src/store/ufo.js';
 import { shaper } from './support/harfbuzz.js';
 import { variableFontPlan, plannedVariableFiles, compileVariableFonts } from '../src/export/variableFonts.js';
+import { compileVariable } from '../src/export/variable.js';
+import { readSfnt } from '../src/export/sfnt.js';
+import { readGlyphs } from '../src/store/glyphsApp/readGlyphs.js';
+import { writeGlyphs } from '../src/store/glyphsApp/writeGlyphs.js';
+import { writeSources } from '../src/store/ufo.js';
+import { registry } from '../src/ops/index.js';
+import { runStepsOnFont } from '../src/core/compose.js';
 
 const enc = (s) => new TextEncoder().encode(s);
 const plist = (body) => `<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0">\n${body}\n</plist>\n`;
@@ -181,5 +188,278 @@ test('variable fonts: --only builds one by name or file name, an unknown name li
 
 test('variable fonts: with no <variable-fonts> and no discrete axis there is the one font Stemma always built', () => {
   const { font } = mutatorLike('');
-  assert.deepEqual(variableFontPlan(font), { single: true, fonts: [], problems: [] });
+  assert.deepEqual(variableFontPlan(font), { single: true, fontInfo: null, fonts: [], problems: [] });
+});
+
+// ---------------------------------------------------------------- issue #252: the last differences from fontmake
+
+/** The Windows English name records of a font, by name ID. */
+function nameRecords(bytes) {
+  const t = readSfnt(bytes).tables.get('name');
+  const v = new DataView(t.buffer, t.byteOffset, t.byteLength);
+  const count = v.getUint16(2), strings = v.getUint16(4), out = {};
+  for (let i = 0; i < count; i++) {
+    const at = 6 + i * 12;
+    if (v.getUint16(at) !== 3 || v.getUint16(at + 4) !== 0x409) continue;
+    const id = v.getUint16(at + 6), len = v.getUint16(at + 8), off = v.getUint16(at + 10);
+    let str = '';
+    for (let k = 0; k < len; k += 2) str += String.fromCharCode(v.getUint16(strings + off + k));
+    out[id] = str;
+  }
+  return out;
+}
+const os2 = (bytes) => { const t = readSfnt(bytes).tables.get('OS/2'); const v = new DataView(t.buffer, t.byteOffset, t.byteLength); return { weightClass: v.getUint16(4), typoAscender: v.getInt16(68) }; };
+/** fvar's named instances as [coordinates, subfamily name]. */
+function fvarNames(bytes) {
+  const names = nameRecords(bytes);
+  const t = readSfnt(bytes).tables.get('fvar');
+  const v = new DataView(t.buffer, t.byteOffset, t.byteLength);
+  const axesAt = v.getUint16(4), axisCount = v.getUint16(8), axisSize = v.getUint16(10), count = v.getUint16(12), size = v.getUint16(14);
+  return Array.from({ length: count }, (_, i) => {
+    const at = axesAt + axisCount * axisSize + i * size;
+    return [Array.from({ length: axisCount }, (__, k) => v.getInt32(at + 4 + k * 4) / 65536), names[v.getUint16(at)]];
+  });
+}
+
+// The fixture checked against fontmake 3.12.2 on 13 December 2026: two masters in Probe and two in Probe Wide,
+// a font of every axis with its own font info, one pinned at the wide end, and font info in the root <lib>.
+const VF_INFO = `  <variable-fonts>
+    <variable-font name="All" filename="All.ttf">
+      <axis-subsets><axis-subset name="weight"/><axis-subset name="width"/></axis-subsets>
+      <lib><dict><key>public.fontInfo</key><dict>
+        <key>styleName</key><string>Roman</string>
+        <key>openTypeNameDesigner</key><string>Kim</string>
+        <key>openTypeOS2WeightClass</key><integer>555</integer>
+        <key>openTypeOS2TypoAscender</key><integer>900</integer>
+      </dict></dict></lib>
+    </variable-font>
+    <variable-font name="Wide" filename="Wide.ttf">
+      <axis-subsets><axis-subset name="weight"/><axis-subset name="width" uservalue="1000"/></axis-subsets>
+    </variable-font>
+  </variable-fonts>
+  <lib><dict><key>public.fontInfo</key><dict><key>copyright</key><string>Root copyright</string></dict></dict></lib>`;
+
+function twoFamilies(vfs = VF_INFO) {
+  const { font: _f, tree } = mutatorLike(vfs);
+  for (const dir of ['LW', 'BW']) {
+    const style = dir === 'LW' ? 'LightWide' : 'BoldWide';
+    for (const [k, v] of ufo(`src/${dir}.ufo`, style, dir === 'LW' ? 600 : 800, dir === 'LW' ? 60 : 200, 'Probe Wide')) tree.set(k, enc(v));
+  }
+  return { tree, font: readSources(tree, 'src/Probe.designspace').font };
+}
+
+test('#252: a <variable-font>\'s own font info (public.fontInfo, over the root <lib>\'s) names the font, as fontmake applies it', async () => {
+  const { tree, font } = twoFamilies();
+  const plan = variableFontPlan(font);
+  assert.deepEqual(plan.fonts.map((vf) => vf.fontInfo), [
+    { copyright: 'Root copyright', styleName: 'Roman', openTypeNameDesigner: 'Kim', openTypeOS2WeightClass: 555, openTypeOS2TypoAscender: 900 },
+    { copyright: 'Root copyright' },
+  ]);
+  const r = await compileVariableFonts(font, { tree, srcDir: 'src' });
+  assert.deepEqual(r.failed, []);
+  const [all] = r.fonts;
+  // fontmake 3.12.2's All.ttf, read with fontTools: these name records, typo ascender 900, weight class left at the default's.
+  const n = nameRecords(all.bytes);
+  assert.deepEqual([n[0], n[1], n[2], n[4], n[6], n[9], n[16], n[17]], ['Root copyright', 'Probe Roman', 'Regular', 'Probe Roman', 'Probe-Roman', 'Kim', 'Probe', 'Roman']);
+  assert.equal(os2(all.bytes).typoAscender, 900);
+  assert.notEqual(os2(all.bytes).weightClass, 555, 'openTypeOS2WeightClass is not applied, as ufo2ft 3.11.0 restores it');
+  assert.ok(r.notes.some((x) => /All\.ttf: .*weight and width class stay the default master's/.test(x)));
+  assert.ok(!r.notes.some((x) => /not applied yet/.test(x)), 'the old note is gone');
+  // fontTools names the instance at the default by name ID 17, so fontmake's fvar shows the renamed style there.
+  assert.deepEqual(fvarNames(all.bytes).map(([, s]) => s), ['Roman', 'BoldCondensed', 'MediumCondensed', 'BoldWide', 'LightWide']);
+});
+
+test('#252: the single variable font takes the root <lib>\'s font info, and a <lib> that is not a plist is that font\'s problem', async () => {
+  const single = mutatorLike('  <lib><dict><key>public.fontInfo</key><dict><key>openTypeNameDesigner</key><string>Root</string></dict></dict></lib>');
+  assert.equal(variableFontPlan(single.font).single, true);
+  const r = await compileVariable(single.font, { tree: single.tree, srcDir: 'src' });
+  assert.equal(nameRecords(r.font.bytes)[9], 'Root');
+  const bad = mutatorLike(MUTATOR_VFS.replace('<axis-subsets><axis-subset name="weight"/><axis-subset name="width"/></axis-subsets>', '<axis-subsets><axis-subset name="weight"/><axis-subset name="width"/></axis-subsets><lib><dict><key>public.fontInfo</key><string>x</string></dict></lib>'));
+  assert.equal(variableFontPlan(bad.font).fonts[0].problem, 'its public.fontInfo is not a dictionary');
+});
+
+test('#252: a sub-font is named after its default master\'s family, which a master in another family keeps through save and rename', async () => {
+  const { tree, font } = twoFamilies();
+  assert.deepEqual(font.masters.map((m) => m.ufo.fontinfo.familyName ?? null), [null, null, 'Probe Wide', 'Probe Wide']);
+  const r = await compileVariableFonts(font, { tree, srcDir: 'src' });
+  const wide = r.fonts.find((f) => f.fileName === 'Wide.ttf');
+  // fontmake 3.12.2's Wide.ttf: Probe Wide, from LightWide's UFO (it said Probe in Stemma before).
+  const n = nameRecords(wide.bytes);
+  assert.deepEqual([n[1], n[4], n[6], n[16], n[17]], ['Probe Wide LightWide', 'Probe Wide LightWide', 'ProbeWide-LightWide', 'Probe Wide', 'LightWide']);
+  // Saved back: each UFO and <source> keeps its own family.
+  const w = writeSources(font, 'out');
+  const str = (v) => (typeof v === 'string' ? v : new TextDecoder().decode(v));
+  const info = (dir) => str(w.files.get([...w.files.keys()].find((k) => k.endsWith(`${dir}/fontinfo.plist`))));
+  assert.match(info('LW.ufo'), /<string>Probe Wide<\/string>/);
+  assert.match(info('LC.ufo'), /<string>Probe<\/string>/);
+  assert.match(str(w.files.get(w.designspace)), /filename="LW\.ufo"[^>]*familyname="Probe Wide"/);
+  // A rename moves the font's family; the masters in another family keep theirs, and one now in the new family drops its own.
+  const rename = (familyName) => runStepsOnFont(registry, font, font.defaultMaster, [{ op: 'setFamilyName', args: { familyName } }]);
+  assert.deepEqual(rename('Probe Wide').font.masters.map((m) => m.ufo.fontinfo.familyName ?? null), [null, null, null, null]);
+  const other = rename('Other');
+  assert.deepEqual(other.font.masters.map((m) => m.ufo.fontinfo.familyName ?? null), [null, null, 'Probe Wide', 'Probe Wide']);
+  assert.equal(other.results[0].mastersInOtherFamilies, 2);
+});
+
+/** GlyphsUnitTestSans3 with variable font settings: Regular (a property and a parameter), one with its own file name, one turned off. */
+async function withVariableSettings() {
+  const { readFile } = await import('node:fs/promises');
+  const text = await readFile(new URL('./fixtures/glyphs/GlyphsUnitTestSans3.glyphs', import.meta.url), 'utf8');
+  const settings = `{
+customParameters = (
+{
+name = typoAscender;
+value = 900;
+},
+{
+name = "Variable Font Origin";
+value = x;
+}
+);
+name = Regular;
+properties = (
+{
+key = preferredFamilyNames;
+values = (
+{
+language = dflt;
+value = "Unit Sans";
+}
+);
+}
+);
+type = variable;
+},
+{
+customParameters = (
+{
+name = fileName;
+value = "UnitSans-Var";
+}
+);
+name = "Second One";
+type = variable;
+},
+{
+exports = 0;
+name = Off;
+type = variable;
+},
+`;
+  return text.replace('instances = (\n', `instances = (\n${settings}`);
+}
+
+test('#252: Glyphs 3 variable font settings become <variable-font>s named as glyphsLib names them, so the file is GlyphsUnitTestSansVF.ttf', async () => {
+  const r = readGlyphs(await withVariableSettings(), { fileName: 'U.glyphs' });
+  const { font } = readSources(r.tree, r.designspace);
+  const plan = variableFontPlan(font);
+  assert.deepEqual(plan.fonts.map((vf) => [vf.name, vf.fileName, vf.ranges.length, vf.pinned.length]), [['Regular', 'GlyphsUnitTestSansVF.ttf', 1, 0], ['Second One', 'UnitSans-Var.ttf', 1, 0]]);
+  assert.deepEqual(plan.fonts[0].fontInfo, { openTypeOS2TypoAscender: 900, openTypeNamePreferredFamilyName: 'Unit Sans' }, 'no Glyphs defaults added');
+  assert.equal(plan.fonts[1].fontInfo, null);
+  assert.equal(r.report.notImported['variable font setting custom parameter typoAscender'], undefined);
+  assert.ok(r.report.notImported['variable font setting custom parameter Variable Font Origin'], 'ignored by builds, as fontmake ignores it');
+  const out = await compileVariableFonts(font, { tree: r.tree, srcDir: '', only: 'Regular' });
+  assert.deepEqual(out.failed, []);
+  assert.equal(nameRecords(out.fonts[0].bytes)[1], 'Unit Sans', 'the preferred family, from the setting\'s property');
+  assert.equal(os2(out.fonts[0].bytes).typoAscender, 900);
+});
+
+test('#252: .glyphs export writes the variable font settings back, so a round trip keeps their file names and font info', async () => {
+  const r = readGlyphs(await withVariableSettings(), { fileName: 'U.glyphs' });
+  const { font } = readSources(r.tree, r.designspace);
+  const w = writeGlyphs(font, r.tree, '');
+  assert.match(w.text, /name = "Second One";\ntype = variable;/);
+  assert.match(w.text, /name = fileName;\nvalue = "UnitSans-Var";/);
+  assert.equal((w.text.match(/name = fileName;/g) ?? []).length, 1, 'Regular\'s file name is the one Glyphs makes, so it gets none');
+  const again = readGlyphs(w.text, { fileName: 'again.glyphs' });
+  const back = readSources(again.tree, again.designspace).font;
+  assert.deepEqual(variableFontPlan(back).fonts.map((vf) => [vf.fileName, vf.fontInfo]), variableFontPlan(font).fonts.map((vf) => [vf.fileName, vf.fontInfo]));
+});
+
+// ---------------------------------------------------------------- review of #255
+
+test('#252 review: a Glyphs variable font setting still gets the derived variable italic beside it, named the Glyphs way', async () => {
+  const r = readGlyphs(await withVariableSettings(), { fileName: 'U.glyphs' });
+  const { font } = readSources(r.tree, r.designspace);
+  // Only the Regular setting, so it is the designspace's one font of every axis.
+  font.designspace = { ...font.designspace, extra: font.designspace.extra.map((x) => x.replace(/<variable-font name="Second One"[\s\S]*?<\/variable-font>\s*/, '')) };
+  font.settings = { font: { derivedStyles: { [font.defaultMaster]: { angle: 9 } } }, agent: {} };
+  const out = await compileVariableFonts(font, { tree: r.tree, srcDir: '' });
+  assert.deepEqual(out.failed, []);
+  assert.deepEqual(out.fonts.map((f) => [f.fileName, !!f.derived]), [['GlyphsUnitTestSans-ItalicVF.ttf', true], ['GlyphsUnitTestSansVF.ttf', false]]);
+  const [italic, upright] = out.fonts.map((f) => nameRecords(f.bytes));
+  assert.equal(upright[1], 'Unit Sans', 'the setting\'s preferred family, on both');
+  assert.equal(italic[16] ?? italic[1], 'Unit Sans');
+  // With two settings the designspace names its fonts itself, and no italic is built.
+  const two = readSources(r.tree, r.designspace).font;
+  two.settings = font.settings;
+  assert.equal((await compileVariableFonts(two, { tree: r.tree, srcDir: '' })).fonts.some((f) => f.derived), false);
+});
+
+test('#252 review: the root <lib>\'s style names stay off the derived italic', async () => {
+  const single = mutatorLike('  <lib><dict><key>public.fontInfo</key><dict><key>styleName</key><string>Roman</string><key>openTypeNameDesigner</key><string>Root</string></dict></dict></lib>');
+  single.font.settings = { font: { derivedStyles: { [single.font.defaultMaster]: { angle: 9 } } }, agent: {} };
+  const up = await compileVariable(single.font, { tree: single.tree, srcDir: 'src' });
+  const it = await compileVariable(single.font, { tree: single.tree, srcDir: 'src', italic: true });
+  const [u, i] = [nameRecords(up.font.bytes), nameRecords(it.font.bytes)];
+  assert.equal(u[17] ?? u[2], 'Roman');
+  assert.notEqual(i[17] ?? i[2], 'Roman', 'the italic names its own style');
+  assert.equal(i[9], 'Root', 'family-wide values still apply');
+  assert.ok(it.notes.some((n) => /keeps its own style names/.test(n)));
+});
+
+test('#252 review: renaming the family renames a variable font named the Glyphs way, so .glyphs export does not pin the old name', async () => {
+  const r = readGlyphs(await withVariableSettings(), { fileName: 'U.glyphs' });
+  const { font } = readSources(r.tree, r.designspace);
+  const renamed = runStepsOnFont(registry, font, font.defaultMaster, [{ op: 'setFamilyName', args: { familyName: 'Other Sans' } }]);
+  assert.deepEqual(variableFontPlan(renamed.font).fonts.map((vf) => vf.fileName), ['OtherSansVF.ttf', 'UnitSans-Var.ttf'], 'its own fileName stays');
+  assert.equal(renamed.results[0].variableFonts, 1);
+  const w = writeGlyphs(renamed.font, r.tree, '');
+  assert.equal((w.text.match(/name = fileName;/g) ?? []).length, 1);
+});
+
+test('#252 review: the family is the default source\'s, not the first-listed source\'s', () => {
+  // LW (Probe Wide) is listed first; LC (Probe) is the default.
+  const { tree } = twoFamilies();
+  const ds = new TextDecoder().decode(tree.get('src/Probe.designspace'));
+  const lw = ds.match(/ {4}<source filename="LW\.ufo"[^\n]*\n/)[0];
+  tree.set('src/Probe.designspace', enc(ds.replace(lw, '').replace('  <sources>\n', `  <sources>\n${lw}`)));
+  const font = readSources(tree, 'src/Probe.designspace').font;
+  assert.equal(font.masters[0].name, 'LightWide');
+  assert.equal(font.familyName, 'Probe');
+  assert.deepEqual(font.masters.map((m) => m.ufo.fontinfo.familyName ?? null), ['Probe Wide', null, null, 'Probe Wide']);
+});
+
+test('#252 review: a dot in a family name stays in the variable font\'s file name; only a font extension comes off', () => {
+  const plan = (filename) => variableFontPlan(mutatorLike(`  <variable-fonts><variable-font name="A" filename="${filename}"><axis-subsets><axis-subset name="weight"/><axis-subset name="width"/></axis-subsets></variable-font></variable-fonts>`).font).fonts[0].fileName;
+  assert.equal(plan('St.MarieVF'), 'St.MarieVF.ttf');
+  assert.equal(plan('Probe.ttf'), 'Probe.ttf');
+  assert.equal(plan('fonts/Probe-VF.otf'), 'Probe-VF.ttf');
+});
+
+test('#252 review 2: the italic keeps its recipe\'s slant over font info, is in the planned files, and only a whole font gets one', async () => {
+  const r = readGlyphs(await withVariableSettings(), { fileName: 'U.glyphs' });
+  const { font } = readSources(r.tree, r.designspace);
+  font.designspace = { ...font.designspace, extra: [
+    ...font.designspace.extra.map((x) => x.replace(/<variable-font name="Second One"[\s\S]*?<\/variable-font>\s*/, '')),
+    '<lib><dict><key>public.fontInfo</key><dict><key>italicAngle</key><integer>0</integer><key>openTypeHheaCaretSlopeRun</key><integer>0</integer></dict></dict></lib>',
+  ] };
+  font.settings = { font: { derivedStyles: { [font.defaultMaster]: { angle: 9 } } }, agent: {} };
+  const plan = variableFontPlan(font);
+  assert.deepEqual(plannedVariableFiles(plan).files, ['GlyphsUnitTestSans-ItalicVF.ttf', 'GlyphsUnitTestSansVF.ttf'], 'the proposal lists the italic');
+  const out = await compileVariableFonts(font, { tree: r.tree, srcDir: '', plan });
+  const post = (bytes) => { const t = readSfnt(bytes).tables.get('post'); return new DataView(t.buffer, t.byteOffset, t.byteLength).getInt32(4) / 65536; };
+  const [italic, upright] = out.fonts;
+  assert.equal(italic.fileName, 'GlyphsUnitTestSans-ItalicVF.ttf');
+  assert.equal(post(italic.bytes), -9, 'the recipe\'s angle, not the font info\'s 0');
+  assert.equal(post(upright.bytes), 0);
+  // A <variable-font> with a narrowed range is not the whole font: no italic.
+  const narrow = mutatorLike('  <variable-fonts><variable-font name="A" filename="A.ttf"><axis-subsets><axis-subset name="weight" usermaximum="500"/><axis-subset name="width"/></axis-subsets></variable-font></variable-fonts>');
+  narrow.font.settings = { font: { derivedStyles: { [narrow.font.defaultMaster]: { angle: 9 } } }, agent: {} };
+  const np = variableFontPlan(narrow.font);
+  assert.equal(np.italic, undefined);
+  assert.deepEqual(plannedVariableFiles(np).files, ['A.ttf']);
+  const whole = mutatorLike('  <variable-fonts><variable-font name="A" filename="A.ttf"><axis-subsets><axis-subset name="weight"/><axis-subset name="width"/></axis-subsets></variable-font></variable-fonts>');
+  whole.font.settings = narrow.font.settings;
+  assert.deepEqual(variableFontPlan(whole.font).italic, { fileName: 'A-Italic.ttf' });
 });
