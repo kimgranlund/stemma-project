@@ -29,6 +29,8 @@ const TOOL_LINE_CHARS = 140;
  * @param {{ session: any, root: HTMLElement, statusUrl?: string, fetchImpl?: typeof fetch, transport?: any, status?: any, storage?: Storage | null, onSubmit?: (text: string) => void, diagnostics?: any, images?: any }} options
  */
 export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl = globalThis.fetch, transport, status, storage, onSubmit = () => {}, diagnostics = null, images = null }) {
+  const ac = new AbortController(); // P7: dispose() takes every listener and subscription with it
+  const { signal } = ac;
   const log = /** @type {HTMLElement} */ (root.querySelector('[data-chat-log]'));
   const form = root.querySelector('form');
   const input = root.querySelector('textarea');
@@ -39,6 +41,17 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
   // The pick is read once per message, so every model call of one turn uses the same model.
   const settings = createChatSettings({ ...(storage !== undefined ? { storage } : {}), onChange: () => showMode(settings.status) });
   let turnPick = {};
+
+  // Lines in the log stay until the log is emptied, so they take no listener of their own: one
+  // listener on the log runs the handler of the nearest line or button that has one.
+  /** @type {WeakMap<Node, () => void>} */
+  const onClick = new WeakMap();
+  log.addEventListener('click', (e) => {
+    for (let n = /** @type {Node | null} */ (e.target); n && n !== log; n = n.parentNode) {
+      const run = onClick.get(n);
+      if (run) { run(); return; }
+    }
+  }, { signal });
 
   function line(cls, text) {
     const el = document.createElement('div');
@@ -61,7 +74,7 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
     if (short !== cli) {
       el.classList.add('cut');
       el.title = 'Click to show the whole command';
-      el.addEventListener('click', () => {
+      onClick.set(el, () => {
         const open = el.classList.toggle('open');
         el.textContent = (open ? cli : short) + tail;
       });
@@ -128,14 +141,14 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
       img.title = `${att.name ? `${att.name}, ` : ''}${att.width}×${att.height}, ${att.ref.slice(0, 19)}…`;
       img.src = URL.createObjectURL(new Blob([att.bytes], { type: att.mediaType }));
       // Once drawn the picture stays; the URL can go.
-      img.addEventListener('load', () => URL.revokeObjectURL(img.src), { once: true });
+      img.decode().catch(() => {}).finally(() => URL.revokeObjectURL(img.src));
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'link-btn image-trace';
       btn.textContent = 'Trace';
       btn.title = 'Place this image behind the glyph in view, in this master, to trace over';
       btn.setAttribute('aria-label', `Trace over ${att.name || 'this image'}`);
-      btn.addEventListener('click', () => trace(att));
+      onClick.set(btn, () => trace(att));
       fig.append(img, btn);
       el.append(fig);
     }
@@ -215,16 +228,20 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
     remove.setAttribute('aria-label', `Remove "${c.label}" from the message`);
     remove.title = 'Leave the selection out of the message';
     remove.textContent = '×';
-    remove.addEventListener('click', () => { session.canvas.setSelectionInChat(false); input.focus(); });
     chip.append(label, remove);
     contextRow.append(chip);
   }
-  if (session.subscribe) session.subscribe((why) => { if (why !== 'preview') showContext(); });
+  // One delegated listener: the chip is drawn again on every selection change (P7).
+  contextRow?.addEventListener('click', (e) => {
+    if (!(/** @type {Element} */ (e.target)).closest?.('.context-remove')) return;
+    session.canvas.setSelectionInChat(false); input.focus();
+  }, { signal });
+  if (session.subscribe) signal.addEventListener('abort', session.subscribe((why) => { if (why !== 'preview') showContext(); }));
   showContext();
 
-  form.addEventListener('submit', (e) => { e.preventDefault(); submit(); });
-  input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); } });
-  stopBtn.addEventListener('click', () => chat.stop());
+  form.addEventListener('submit', (e) => { e.preventDefault(); submit(); }, { signal });
+  input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); } }, { signal });
+  stopBtn.addEventListener('click', () => chat.stop(), { signal });
 
   // The header names the model the next message goes to, and its effort.
   function showMode(s) {
@@ -235,8 +252,9 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
     mode.textContent = s.label ? `${s.label} · ${text}` : text;
   }
   function useStatus(s) {
+    if (signal.aborted) return; // the status came back after dispose
     settings.useStatus(s);
-    mountPickers({ root, settings, status: s });
+    mountPickers({ root, settings, status: s, signal });
     showMode(s);
   }
   if (status) useStatus(status);
@@ -245,5 +263,6 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
     diagnostics?.record({ source: 'gateway', level: 'warn', message: `The model gateway is not reachable (${err?.message ?? err}): the chat runs commands only.` });
   });
 
-  return chat;
+  // Dispose also stops a request still in flight, so no reply lands in a panel that has gone.
+  return Object.assign(chat, { dispose: () => { ac.abort(); chat.stop(); } });
 }
