@@ -36,6 +36,7 @@ import { exportTargets, selectTargets, fileNameClashes } from '../export/sources
 import { plannedFiles, clashMessage } from '../export/compile.js';
 import { derivedTargets } from '../export/derive.js';
 import { EXPORT_FORMATS } from '../export/formats.js';
+import { variableFontPlan, plannedVariableFiles } from '../export/variableFonts.js';
 import { textHash } from '../core/digest.js';
 import { createSampleBook, occurrenceIndex, SAMPLES_FILE, BUILDS_FILE } from './samples.js';
 import { textCharacters } from '../core/text.js';
@@ -358,6 +359,22 @@ export function createFileService({ store, session, download = () => {}, now = (
     }
     if (f.variable) {
       if (font.masters.length < 2) throw new Error('export variable: a variable font needs at least two masters; this font has one. Export otf or ttf instead.');
+      const plan = variableFontPlan(font);
+      out.notes.push(...plan.problems);
+      if (!plan.single) {
+        // Several variable fonts (issue #236): each file with the axes it varies along and where the rest are pinned.
+        const p = plannedVariableFiles(plan, options.only ?? null);
+        out.files = p.files;
+        out.variableFonts = p.lines;
+        out.notes.push(`The designspace describes ${plan.fonts.length} variable font${plan.fonts.length === 1 ? '' : 's'}${options.only ? `; ${p.lines.length} is built` : ''}: ${p.lines.join('; ')}.${p.files.length > 1 ? ' They come in one zip.' : ''}`);
+        if (p.clashes.length) {
+          out.clashes = p.clashes;
+          out.notes.push(`${p.clashes.map((c) => `${c.targets.join(' and ')} would both be written as ${c.fileName}`).join('; ')}. Accepting as it is builds nothing.`);
+        }
+        out.notes.push(...p.refused.map((r) => `Not built: ${r}`));
+        if (font.settings?.font?.derivedStyles?.[defaultMasterOf(font).id]) out.notes.push('The default master has a derived italic, but no variable italic is built, since the designspace names the variable fonts itself.');
+        return out;
+      }
       const { axes, targets } = exportTargets(font);
       out.axes = axes.map((a) => a.tag);
       out.namedInstances = targets.filter((t) => t.kind === 'instance').map((t) => t.styleName);
@@ -395,7 +412,8 @@ export function createFileService({ store, session, download = () => {}, now = (
    * @param {{ format?: string, propose?: boolean, direct?: boolean, only?: string | null, masters?: boolean, keepOverlaps?: boolean, omitSkipped?: boolean }} [req]
    */
   async function exportFont({ format = 'zip', propose = false, direct = false, only = null, masters = false, keepOverlaps = false, omitSkipped = false } = {}) {
-    if (formats[format]?.variable && (only || masters || keepOverlaps)) throw new Error('export variable builds one font from every master, with overlaps kept; --only, --masters and --keep-overlaps are for otf and ttf.');
+    if (formats[format]?.variable && (masters || keepOverlaps)) throw new Error('export variable builds its fonts from every master, with overlaps kept; --masters and --keep-overlaps are for otf and ttf.');
+    if (formats[format]?.variable && only && variableFontPlan(session.font).single) throw new Error('export variable --only picks one of the variable fonts a designspace describes (<variable-fonts>, or one per discrete axis value); this one describes a single variable font, so export variable without --only.');
     const binary = formats[format]?.fonts || formats[format]?.variable;
     const drawsTreatments = binary || format === 'glyphs' || format === 'glyphspackage';
     const options = binary ? { ...(only ? { only } : {}), ...(masters ? { masters: true } : {}), ...(keepOverlaps ? { keepOverlaps: true } : {}), ...(omitSkipped ? { omitSkipped: true } : {}) } : drawsTreatments && omitSkipped ? { omitSkipped: true } : {};
