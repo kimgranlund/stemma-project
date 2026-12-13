@@ -105,6 +105,11 @@ const liveCache = new WeakMap();
  * Returns { layer, applied: [{ id, target, added }], skipped: [{ id, target, reason }], inked }.
  * The returned layer carries no treatments. Same layer and env give the same object.
  */
+/**
+ * @param {any} layer
+ * @param {object} [env]
+ * @param {{ only?: string[] }} [options]
+ */
 export function liveLayer(layer, env = {}, { only } = {}) {
   const list = (layer.treatments ?? []).filter((t) => !only || only.includes(t.id));
   if (!list.length) return { layer, applied: [], skipped: [], inked: false };
