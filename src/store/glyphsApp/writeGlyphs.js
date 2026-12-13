@@ -1,5 +1,5 @@
 // A Stemma font, opened from its saved UFOs, -> a Glyphs 3 .glyphs file.
-// The reverse of toUFO.js, on the same glyphsLib mapping:
+// The reverse of readGlyphs.js, on the same glyphsLib mapping:
 //   masters      -> fontMaster with axesValues and metricValues (ascender, cap height, x-height, baseline, descender)
 //   glyphs       -> glyphname, unicode (decimal), category, subCategory, export = 0 from public.skipExportGlyphs
 //                   or the com.schriftgestaltung.Glyphs.Export glyph lib key, kernLeft / kernRight from groups.plist
@@ -17,7 +17,7 @@
 // the treatment stack), background layers, guidelines, images, and UFO lib
 // and fontinfo keys with no Glyphs field. The summary lists them.
 
-import { write } from './openstep.js';
+import { writeOpenStep } from './openstep.js';
 import { parsePlist } from '../../formats/plist.js';
 import { parseXML, elements } from '../../formats/xml.js';
 import { toText, join } from '../../formats/filePaths.js';
@@ -33,7 +33,7 @@ const r5 = (v) => Math.round(v * 1e5) / 1e5;
  * font: from loadProject. tree: Map(path -> bytes) of the project. sourcesDir:
  * the folder the designspace is in. Returns { text, doc, notes }: doc is the data, for a package.
  */
-export function fontToGlyphs(font, tree, sourcesDir, { now = Date.now(), omitSkipped = false, label = 'export glyphs' } = {}) {
+export function writeGlyphs(font, tree, sourcesDir, { now = Date.now(), omitSkipped = false, label = 'export glyphs' } = {}) {
   const notes = new Set();
   // Live treatments that cannot be drawn (target gone or ambiguous): refused, or named with omitSkipped (#59).
   const skipped = [];
@@ -171,7 +171,7 @@ export function fontToGlyphs(font, tree, sourcesDir, { now = Date.now(), omitSki
   if (font.masters.some((m) => m.ufo?.layers?.length)) notes.add('Background and other UFO layers are not exported.');
   const linked = Object.values(font.glyphs).filter((g) => g.metricsKeys || Object.values(g.layers).some((l) => l.metricsKeys)).length;
   if (linked) notes.add(`${linked} glyph${linked === 1 ? ' has' : 's have'} spacing links; they are written as their current sidebearings, not as Glyphs metrics keys.`);
-  return { text: write(doc), doc, notes: [...notes] };
+  return { text: writeOpenStep(doc), doc, notes: [...notes] };
 }
 
 /** A layer's place on a part's axes as Glyphs poles: 1 at the bottom value, 2 at the top; an axis in between has no pole. */
@@ -249,7 +249,7 @@ function componentShape(a, notes) {
 
 /**
  * The font's custom parameters (Variable Font Origin, and Axis Mappings when an axis has a map or the font has instances) and
- * its instances, as toUFO.js and glyphsLib read them back: with Axis Mappings present glyphsLib takes
+ * its instances, as readGlyphs.js and glyphsLib read them back: with Axis Mappings present glyphsLib takes
  * each axis' map from it, and skips an axis it leaves out (builder/axes.py, glyphsLib 6.17.2, read 12
  * December 2026), so every axis gets an entry, identity at its masters when it has no map.
  * @param {any} font @param {any[]} axes @param {any} def @param {Set<string>} notes

@@ -346,7 +346,7 @@ export function createFileService({ store, session, download = () => {}, now = (
     if (!projectId() || dirty()) await save();
     const { bytes, fileName, files, notes, fonts, failed, builds } = await store.exportFile({ projectId: projectId(), format, options });
     await download(bytes, fileName);
-    session.state.log.push({ tool: 'export', format, fileName });
+    session.record({ tool: 'export', format, fileName });
     let receipts = null;
     if (builds?.length) {
       // The digest of each font handed over, and its bytes until the next build replaces them.
@@ -397,12 +397,10 @@ export function createFileService({ store, session, download = () => {}, now = (
     }
     if (session.font.project?.readOnly) throw new Error('This project is open read-only, so its skills cannot be saved.');
     const r = await save(p.text == null ? { removeFiles: [p.path] } : { extraFiles: { [p.path]: p.text } });
-    session.state.exports.delete(p.id);
     const next = files.filter((f) => f !== current);
     if (p.text != null) next.push({ path: current?.path ?? p.path, text: p.text });
     session.setProjectSkills(next.sort((a, b) => a.path.localeCompare(b.path)));
-    session.state.log.push({ tool: 'commit', proposal: p.id, accepted: [p.path] });
-    session.notify('commit');
+    session.settleExport(p.id, { tool: 'commit', proposal: p.id, accepted: [p.path] });
     const conflicts = (r.conflicts ?? []).filter((c) => c === p.path || c.endsWith(`/${p.path}`));
     return {
       accepted: p.id, skill: p.name, action: p.action, file: p.path, saved: r.saved,
@@ -435,9 +433,7 @@ export function createFileService({ store, session, download = () => {}, now = (
       if (what.length) throw new Error(`${id} is stale: ${what.join(' and ')} changed since it was proposed, so it would not build what was reviewed. Reject it and export again to review the new fonts.`);
     }
     const r = await writeExport(p.format, p.options ?? {});
-    session.state.exports.delete(id);
-    session.state.log.push({ tool: 'commit', proposal: id, accepted: [r.exported] });
-    session.notify('commit');
+    session.settleExport(id, { tool: 'commit', proposal: id, accepted: [r.exported] });
     return { accepted: id, ...r };
   }
 

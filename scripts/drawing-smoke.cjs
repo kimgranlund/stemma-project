@@ -9,7 +9,9 @@
 // at the pointer; Cmd-C and Cmd-V paste a whole path into another glyph in every
 // master; Cmd-Shift-O proposes a union of the selected paths only (Cmd-Option-Shift-O in this master only); the tension
 // slider previews, commits once and Escape restores; an anchor drags and
-// nudges with moveAnchor. No page errors.
+// nudges with moveAnchor; the Glyphs keys (Cmd-1 and Cmd-2 pick a master, Delete
+// retracts selected handles, Option and Space during a Pen drag) do what Glyphs
+// does. No page errors.
 
 const { chromium } = require('playwright');
 const path = require('node:path');
@@ -197,6 +199,37 @@ const check = (cond, msg) => (cond ? ok(msg) : fail(msg));
   check(await nodes() === 7, 'Option-J splits the selected inside corner');
   await page.keyboard.press('Alt+KeyJ');
   check(await nodes() === 6, 'Option-J again rejoins it');
+
+  // ---- Glyphs keys (docs/design/bezier-editor-spec.md, Keyboard shortcuts)
+  const mastersIds = await page.evaluate(() => window.stemma.session.font.masters.map((m) => m.id));
+  await page.keyboard.press(`${mod}+Digit2`);
+  check(await page.evaluate(() => window.stemma.session.state.master) === mastersIds[1], 'Cmd-2 shows the second master');
+  await page.keyboard.press(`${mod}+Digit1`);
+  check(await page.evaluate(() => window.stemma.session.state.master) === mastersIds[0], 'Cmd-1 shows the first master');
+  const retract = await page.evaluate(() => {
+    const s = window.stemma.session;
+    const path = s.layer.paths.find((p) => p.points.some((q) => q.kind === 'handle'));
+    const i = path.points.findIndex((q) => q.kind === 'handle');
+    s.canvas.setSelection([path.points[i].id, path.points[i + 1].id]);
+    return { path: path.id, before: path.points.filter((q) => q.kind === 'handle').length };
+  });
+  await page.keyboard.press('Backspace');
+  const handlesAfter = await page.evaluate((id) => window.stemma.session.layer.paths.find((p) => p.id === id).points.filter((q) => q.kind === 'handle').length, retract.path);
+  check(handlesAfter === retract.before - 2, `Delete with only handles selected retracts them (${retract.before} to ${handlesAfter} handles)`);
+  await page.keyboard.press('p');
+  const p0 = await screen(0, -150), p1 = await screen(200, -150);
+  await page.mouse.click(p0.x, p0.y);
+  await page.mouse.move(p1.x, p1.y); await page.mouse.down(); await page.mouse.move(p1.x + 30, p1.y, { steps: 3 });
+  await page.keyboard.down('Alt'); await page.mouse.move(p1.x + 30, p1.y - 40, { steps: 3 }); await page.keyboard.up('Alt');
+  await page.keyboard.down(' '); await page.mouse.move(p1.x + 50, p1.y - 40, { steps: 3 }); await page.keyboard.up(' ');
+  await page.mouse.up();
+  await page.keyboard.press('Enter');
+  const penPath = await page.evaluate(() => { const q = window.stemma.session.layer.paths.at(-1).points; return q.map((r) => [r.kind, r.nodeType ?? '', Math.round(r.x), Math.round(r.y)]); });
+  const penEnd = penPath.filter((r) => r[0] === 'node').at(-1);
+  const penIn = penPath.filter((r) => r[0] === 'handle').at(-1);
+  // The incoming handle stays level: Option moved only the outgoing one (dropped at the open end); Space then moved the node and both along.
+  check(penIn[3] === -150 && penEnd[2] - penIn[2] > 40 && penEnd[2] > 215, `Option keeps only the outgoing handle and Space moves the node during a Pen drag (${JSON.stringify(penPath)})`);
+  await page.keyboard.press('v');
 
   check(!errors.length, `no page errors${errors.length ? `: ${errors.join(' | ')}` : ''}`);
   await browser.close();

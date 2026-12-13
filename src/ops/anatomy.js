@@ -14,9 +14,11 @@
 // 'n >> ending' matches the nodes of tagged endings, and apply serif goes on them.
 
 import { segmentById, localId } from '../core/model.js';
+/** @import { Registry } from '../core/registry.js' */
 
 const PARTS = ['ending', 'terminal', 'serifPart'];
 
+/** @param {Registry} registry */
 export function register(registry) {
   registry.define({
     name: 'tagEndings',
@@ -46,24 +48,25 @@ export function register(registry) {
     example: { glyph: 'n', endings: [{ segment: 's3' }, { segment: 's12' }, { segment: 's21' }] },
     run(font, { glyph, endings }, ctx) {
       const g = font.glyphs[glyph];
-      if (!g) ctx.fail(`no glyph ${glyph}`);
+      if (!g) return ctx.fail(`no glyph ${glyph}`);
       const layers = Object.entries(g.layers);
-      if (!layers.length) ctx.fail(`${glyph} has no layers`);
+      if (!layers.length) return ctx.fail(`${glyph} has no layers`);
       const seen = new Set();
+      /** @type {{ segment: string, nodes?: string[], part?: string }[]} */
       const out = [];
       for (const e of endings) {
         const segment = localId(e.segment);
-        if (!/^s\d+$/.test(segment ?? '')) ctx.fail(`${e.segment} is not a segment id (s plus the number of the node that ends it, such as s3)`);
-        if (seen.has(segment)) ctx.fail(`${segment} is listed twice`);
+        if (!segment || !/^s\d+$/.test(segment)) return ctx.fail(`${e.segment} is not a segment id (s plus the number of the node that ends it, such as s3)`);
+        if (seen.has(segment)) return ctx.fail(`${segment} is listed twice`);
         seen.add(segment);
         let nodes = null;
         for (const [mid, layer] of layers) {
           const hit = segmentById(layer, segment);
-          if (!hit) ctx.fail(`${glyph} has no segment ${segment} in master ${mid}`);
-          if (hit.seg.type !== 'line') ctx.fail(`${glyph} ${segment} is a curve in master ${mid}; an ending tag goes on a flat segment`);
+          if (!hit) return ctx.fail(`${glyph} has no segment ${segment} in master ${mid}`);
+          if (hit.seg.type !== 'line') return ctx.fail(`${glyph} ${segment} is a curve in master ${mid}; an ending tag goes on a flat segment`);
           nodes ??= [hit.path.points[hit.seg.start].id, hit.path.points[hit.seg.end].id];
         }
-        out.push({ segment, nodes, part: e.part ?? 'terminal' });
+        out.push({ segment, nodes: /** @type {string[]} */ (nodes), part: e.part ?? 'terminal' });
       }
       font.glyphs[glyph] = { ...g, anatomy: { ...(g.anatomy ?? {}), endings: out } };
       return { glyph, endings: out.map((e) => e.segment) };

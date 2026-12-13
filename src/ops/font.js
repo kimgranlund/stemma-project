@@ -7,6 +7,8 @@
 import { makeLayer } from '../core/model.js';
 import { applyFields } from '../core/projectFields.js';
 import { mustBeValid } from './master.js';
+/** @import { Registry } from '../core/registry.js' */
+/** @import { Master } from '../core/types.js' */
 
 /** The closed shape of one derived-italic recipe (export/derive.js normalizeDerived checks the rest). */
 const recipe = {
@@ -41,6 +43,7 @@ const masterRecord = {
   additionalProperties: false,
 };
 
+/** @param {Registry} registry */
 export function register(registry) {
   registry.define({
     name: 'setFamilyName',
@@ -53,7 +56,7 @@ export function register(registry) {
     example: { familyName: 'Stemma Sans' },
     run(font, { familyName }, ctx) {
       const name = String(familyName).trim();
-      if (!name) ctx.fail('setFamilyName: give a name with at least one letter, such as "Stemma Sans"');
+      if (!name) return ctx.fail('setFamilyName: give a name with at least one letter, such as "Stemma Sans"');
       const old = font.familyName;
       Object.assign(font, applyFields(font, { familyName: name }));
       // An instance that named the old family follows the rename (#88: a copy's exports must not keep
@@ -61,7 +64,7 @@ export function register(registry) {
       // the designspace writer writes it again.
       let instances = 0;
       if (old !== name && font.designspace?.instances?.length) {
-        font.designspace = { ...font.designspace, instances: font.designspace.instances.map((i) => {
+        font.designspace = { ...font.designspace, instances: font.designspace.instances.map((/** @type {any} */ i) => {
           if (i.unsupported || i.familyName !== old) return i;
           instances++;
           const { src, ...rest } = i;
@@ -87,12 +90,12 @@ export function register(registry) {
     masters: 'all',
     example: { target: 'Regular', recipe: { angle: 9, styleName: 'Italic', overlap: 'remove' } },
     run(font, { target: ref, recipe: r }, ctx) {
-      const uprights = [...font.masters.map((m) => ({ id: m.id, name: m.name })), ...(font.designspace?.instances ?? []).map((i) => ({ id: i.id, name: i.styleName }))];
+      const uprights = [...font.masters.map((m) => ({ id: m.id, name: m.name })), ...(font.designspace?.instances ?? []).map((/** @type {any} */ i) => ({ id: i.id, name: i.styleName }))];
       const now = font.settings?.font?.derivedStyles ?? {};
       // A name is resolved once, here; the recipe is kept by id.
       const target = uprights.find((u) => u.id === ref)?.id ?? uprights.find((u) => String(u.name).toLowerCase() === String(ref).toLowerCase())?.id ?? (r === null && now[ref] ? ref : null);
-      if (!target) ctx.fail(`setDerivedStyle: no master or instance ${ref}. Uprights: ${uprights.map((u) => `${u.name} (${u.id})`).join(', ')}`);
-      if (r && (!Number.isFinite(r.angle) || r.angle === 0 || Math.abs(r.angle) > 45)) ctx.fail(`setDerivedStyle: the angle is a slant in degrees, not 0, from -45 to 45 (9 leans right by 9°); got ${r.angle}`);
+      if (!target) return ctx.fail(`setDerivedStyle: no master or instance ${ref}. Uprights: ${uprights.map((u) => `${u.name} (${u.id})`).join(', ')}`);
+      if (r && (!Number.isFinite(r.angle) || r.angle === 0 || Math.abs(r.angle) > 45)) return ctx.fail(`setDerivedStyle: the angle is a slant in degrees, not 0, from -45 to 45 (9 leans right by 9°); got ${r.angle}`);
       const { [target]: _old, ...rest } = now;
       const next = r ? { ...now, [target]: r } : rest;
       Object.assign(font, applyFields(font, { derivedStyles: Object.keys(next).length ? next : undefined }));
@@ -122,14 +125,14 @@ export function register(registry) {
     example: { masters: [{ id: 'm-light', name: 'Light', location: { wght: 300 }, metrics: { ascender: 750, capHeight: 700, xHeight: 500, baseline: 0, descender: -250 } }], familyName: 'Stemma Sans' },
     run(font, args, ctx) {
       for (const m of args.masters) if (!m || typeof m.id !== 'string' || typeof m.name !== 'string') ctx.fail('restoreProject: every master needs an id and a name, such as { id: "m-light", name: "Light", location: { wght: 300 }, metrics: { xHeight: 500 } }; the restore command reads them from a checkpoint');
-      const keep = new Set(args.masters.map((m) => m.id));
+      const keep = new Set(args.masters.map((/** @type {Master} */ m) => m.id));
       const had = new Set(font.masters.map((m) => m.id));
       // Glyphs are touched only when the master set changes, so a restore of the family name alone
       // changes no glyph (and stays under the review threshold).
       if ([...keep].join('\n') !== [...had].join('\n')) {
-        const glyphs = {};
+        const glyphs = /** @type {Record<string, any>} */ ({});
         for (const [name, g] of Object.entries(font.glyphs)) {
-          const layers = {};
+          const layers = /** @type {Record<string, any>} */ ({});
           for (const m of args.masters) layers[m.id] = g.layers[m.id] ?? makeLayer(name, m.id, Object.values(g.layers)[0]?.width ?? 0);
           const next = { ...g, layers };
           if (g.smartLayers) next.smartLayers = Object.fromEntries(Object.entries(g.smartLayers).filter(([mid]) => keep.has(mid)));
@@ -139,12 +142,12 @@ export function register(registry) {
       }
       font.masters = args.masters;
       // null in a saved checkpoint means the field was absent then.
-      const fields = {};
+      const fields = /** @type {Record<string, any>} */ ({});
       for (const k of ['familyName', 'defaultMaster', 'designspace', 'derivedStyles']) if (k in args) fields[k] = args[k] ?? undefined;
       Object.assign(font, applyFields(font, fields));
-      for (const k of Object.keys(fields)) if (fields[k] === undefined) delete font[k];
+      for (const k of Object.keys(fields)) if (fields[k] === undefined) delete /** @type {Record<string, any>} */ (font)[k];
       mustBeValid(font, ctx);
-      return { masters: args.masters.map((m) => m.id), added: [...keep].filter((id) => !had.has(id)), removed: [...had].filter((id) => !keep.has(id)), exact: true };
+      return { masters: args.masters.map((/** @type {Master} */ m) => m.id), added: [...keep].filter((id) => !had.has(id)), removed: [...had].filter((id) => !keep.has(id)), exact: true };
     },
   });
 }

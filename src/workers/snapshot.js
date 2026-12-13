@@ -19,7 +19,7 @@ export function encodeLayers(entries) {
     const types = new Uint8Array(n);
     const ids = new Array(n);
     const paths = [];
-    const tags = {};
+    const tags = /** @type {Record<string, any>} */ ({});
     let k = 0;
     for (const path of layer.paths) {
       paths.push({ id: path.id, closed: path.closed, count: path.points.length });

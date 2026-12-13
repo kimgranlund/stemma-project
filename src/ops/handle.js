@@ -4,7 +4,9 @@ import { S } from '../core/schema.js';
 import { segmentCubic, segmentsAtNode, newId } from '../core/model.js';
 import { sub, add, scale, len, norm, dot, dist, lerp, tunni } from '../core/geometry.js';
 import { mustPoint, mustSegment, handleOwner, nodeSides, enforceNode, setHandleLength, snap45, solveG2 } from './util.js';
+/** @import { Registry } from '../core/registry.js' */
 
+/** @param {Registry} registry */
 export function register(registry) {
   registry.define({
     name: 'moveHandle',
@@ -29,9 +31,9 @@ export function register(registry) {
       const { path, index } = mustPoint(layer, args.id, ctx);
       const P = path.points;
       const h = P[index];
-      if (h.kind !== 'handle') ctx.fail(`${args.id} is a node; use moveNodes to move nodes`);
+      if (h.kind !== 'handle') return ctx.fail(`${args.id} is a node; use moveNodes to move nodes`);
       const own = handleOwner(path, index);
-      if (!own) ctx.fail(`${args.id} belongs to no segment`);
+      if (!own) return ctx.fail(`${args.id} belongs to no segment`);
       const node = P[own.nodeIndex];
       let target = args.x !== undefined && args.y !== undefined ? { x: args.x, y: args.y } : { x: h.x + (args.dx ?? 0), y: h.y + (args.dy ?? 0) };
       let v = sub(target, node);
@@ -154,7 +156,7 @@ export function register(registry) {
       const { path, index } = mustPoint(layer, nodeId, ctx);
       const { incoming, outgoing } = segmentsAtNode(path, index);
       const seg = side === 'in' ? incoming : outgoing;
-      if (!seg) ctx.fail(`${nodeId} has no ${side === 'in' ? 'incoming' : 'outgoing'} segment`);
+      if (!seg) return ctx.fail(`${nodeId} has no ${side === 'in' ? 'incoming' : 'outgoing'} segment`);
       const P = path.points;
       let h;
       if (seg.type === 'line') {

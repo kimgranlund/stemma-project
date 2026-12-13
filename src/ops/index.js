@@ -21,6 +21,7 @@ import { register as master } from './master.js';
 import { register as designspace } from './designspace.js';
 import { register as font } from './font.js';
 
+/** @param {import('../core/registry.js').Registry} reg */
 export function registerAll(reg) {
   node(reg);
   handle(reg);

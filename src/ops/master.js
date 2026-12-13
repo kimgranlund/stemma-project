@@ -13,6 +13,7 @@ import { clone, makeLayer, defaultMasterOf } from '../core/model.js';
 import { axesOf, designspaceProblems, designToUser, userToDesign, freeId } from '../core/designspace.js';
 import { mastersAt, blendLayers } from '../core/interpolate.js';
 import { kerningMembership, isGroupKey } from '../core/kerning.js';
+/** @import { Registry } from '../core/registry.js' */
 
 const METRICS = ['ascender', 'capHeight', 'xHeight', 'baseline', 'descender'];
 const masterRef = { type: 'string', description: 'A master, by id or name' };
@@ -33,14 +34,14 @@ const zones = {
 /** A master by id or name, or a failure that lists the masters. */
 export function mustMaster(font, ref, ctx) {
   const m = font.masters.find((x) => x.id === ref) ?? font.masters.find((x) => x.name === ref);
-  if (!m) ctx.fail(`no master ${ref}. Masters: ${font.masters.map((x) => `${x.name} (${x.id})`).join(', ')}`);
+  if (!m) return ctx.fail(`no master ${ref}. Masters: ${font.masters.map((x) => `${x.name} (${x.id})`).join(', ')}`);
   return m;
 }
 
 /** Fail with every problem of the final designspace. */
 export function mustBeValid(font, ctx) {
   const problems = designspaceProblems(font);
-  if (problems.length) ctx.fail(`the designspace would be invalid: ${problems.join('; ')}`);
+  if (problems.length) return ctx.fail(`the designspace would be invalid: ${problems.join('; ')}`);
 }
 
 /** The designspace record with every axis described (new objects; the input is not changed). */
@@ -51,8 +52,8 @@ export function withAxes(font) {
 function checkTags(font, loc, ctx, who) {
   const tags = new Set(axesOf(font).map((a) => a.tag));
   for (const [tag, v] of Object.entries(loc ?? {})) {
-    if (!tags.has(tag)) ctx.fail(`${who}: ${tag} is not an axis of this font (axes: ${[...tags].join(', ') || 'none'}). Add it first with addAxis`);
-    if (!Number.isFinite(v)) ctx.fail(`${who}: ${tag} must be a number`);
+    if (!tags.has(tag)) return ctx.fail(`${who}: ${tag} is not an axis of this font (axes: ${[...tags].join(', ') || 'none'}). Add it first with addAxis`);
+    if (!Number.isFinite(v)) return ctx.fail(`${who}: ${tag} must be a number`);
   }
 }
 
@@ -113,12 +114,13 @@ function effectiveKern(/** @type {any} */ m, /** @type {string} */ l, /** @type 
  * blended, donor (not compatible: the donor's drawing) or empty (not compatible and no donor layer).
  * Vertical metrics, zones and kerning blend too. Live treatments, layer libs and other fields come from the donor.
  * @param {any} font @param {Record<string, number>} location @param {string | undefined} from @param {string} id @param {any} ctx
+ * @returns {any}
  */
 function blendAt(font, location, from, id, ctx) {
   const axes = designAxesOf(font);
   for (const a of axes) {
     const v = location[a.tag];
-    if (v != null && (v < a.min - 1e-9 || v > a.max + 1e-9)) ctx.fail(`${a.tag} ${v} is outside the axis (${a.min} to ${a.max}, design coordinates); interpolate blends inside it only. Use copy "outlines" to start from one master`);
+    if (v != null && (v < a.min - 1e-9 || v > a.max + 1e-9)) return ctx.fail(`${a.tag} ${v} is outside the axis (${a.min} to ${a.max}, design coordinates); interpolate blends inside it only. Use copy "outlines" to start from one master`);
   }
   const at = Object.fromEntries(axes.map((a) => [a.tag, location[a.tag] ?? a.default]));
   /** @type {{ m: any, w: number }[]} */
@@ -129,7 +131,7 @@ function blendAt(font, location, from, id, ctx) {
   /** @param {(m: any) => number} get */
   const mix = (get) => used.reduce((s, { m, w }) => s + w * get(m), 0);
   /** @type {Record<string, any>} */
-  const glyphs = {};
+  const glyphs = /** @type {Record<string, any>} */ ({});
   /** @type {string[]} */
   const notBlended = [], treatmentsDiffer = [], anchorsDropped = [];
   for (const [name, g] of Object.entries(font.glyphs)) {
@@ -195,7 +197,7 @@ function blendAt(font, location, from, id, ctx) {
   const sameGroups = used.every(({ m }) => canon(m.groups ?? {}) === canon(used[0].m.groups ?? {}));
   if (used.every(({ m }) => m.kerning) && sameGroups) {
     /** @type {Record<string, Record<string, number>>} */
-    const k = {};
+    const k = /** @type {Record<string, any>} */ ({});
     for (const { m } of used) for (const [l, row] of Object.entries(m.kerning)) for (const r of Object.keys(row)) {
       k[l] ??= {};
       k[l][r] ??= roundOut(mix((x) => effectiveKern(x, l, r)));
@@ -206,6 +208,7 @@ function blendAt(font, location, from, id, ctx) {
   return { used, donor, glyphs, notBlended, treatmentsDiffer, anchorsDropped, metrics: metricsAt, zones: zonesAt, kerning, kerningOnDisk, groups: kerning ? clone(used[0].m.groups ?? {}) : null };
 }
 
+/** @param {Registry} registry */
 export function register(registry) {
   registry.define({
     name: 'addMaster',
@@ -231,9 +234,9 @@ export function register(registry) {
     example: { name: 'Condensed', location: { wdth: 25 }, from: 'Regular', copy: 'outlines' },
     run(font, args, ctx) {
       const copy = args.copy ?? 'outlines';
-      if (font.masters.some((m) => m.name === args.name)) ctx.fail(`a master is already called ${args.name}; give the new one another name`);
+      if (font.masters.some((m) => m.name === args.name)) return ctx.fail(`a master is already called ${args.name}; give the new one another name`);
       const id = args.id ?? (font.masters.some((m) => m.id === slug(args.name)) ? freeId(font.masters.map((m) => m.id), `${slug(args.name)}-`) : slug(args.name));
-      if (font.masters.some((m) => m.id === id)) ctx.fail(`a master already has the id ${id}`);
+      if (font.masters.some((m) => m.id === id)) return ctx.fail(`a master already has the id ${id}`);
       checkTags(font, args.location, ctx, 'addMaster');
       const fill = args.from != null ? mustMaster(font, args.from, ctx) : defaultMasterOf(font);
       const location = { ...(fill.location ?? {}), ...args.location };
@@ -259,7 +262,7 @@ export function register(registry) {
         },
       };
       const missing = [], smart = [];
-      const glyphs = {};
+      const glyphs = /** @type {Record<string, any>} */ ({});
       for (const [name, g] of Object.entries(font.glyphs)) {
         const from = g.layers[donor.id];
         const b = blend?.glyphs[name];
@@ -287,11 +290,11 @@ export function register(registry) {
       if (blend?.treatmentsDiffer.length) ctx.warn('treatmentsFromDonor', `live treatments differ between the masters ${args.name} blends; it has ${donor.name}'s in ${list(blend.treatmentsDiffer)}`);
       if (blend?.anchorsDropped.length) ctx.warn('anchorsDropped', `anchors not in every master ${args.name} blends were left out: ${list(blend.anchorsDropped)}`);
       if (blend?.kerningOnDisk) ctx.warn('kerningCopied', `kerning was copied from ${donor.name}, not blended: the masters' kerning groups differ or a master keeps its kerning only in its UFO`);
-      if (blend?.used.some(({ w }) => w < -1e-9)) ctx.warn('extrapolated', `${args.name} sits outside the region its masters span, so its blend extrapolates (weights ${blend.used.map(({ m, w }) => `${m.name} ${+w.toFixed(3)}`).join(', ')})`);
+      if (blend?.used.some((/** @type {{ w: number }} */ { w }) => w < -1e-9)) ctx.warn('extrapolated', `${args.name} sits outside the region its masters span, so its blend extrapolates (weights ${blend.used.map((/** @type {{ m: any, w: number }} */ { m, w }) => `${m.name} ${+w.toFixed(3)}`).join(', ')})`);
       if (copy === 'empty' && smart.length) ctx.warn('smartLayersEmpty', `${smart.join(', ')} ${smart.length === 1 ? 'is a smart part' : 'are smart parts'}; ${args.name} has no smart layers for ${smart.length === 1 ? 'it' : 'them'} until you draw them`);
       return {
         created: [], master: { id, name: args.name, location: master.location, from: donor.id, copy, dir: master.ufo.dir },
-        ...(blend ? { blendedFrom: Object.fromEntries(blend.used.map(({ m, w }) => [m.name, Math.round(w * 1e6) / 1e6])), notBlended: blend.notBlended } : {}),
+        ...(blend ? { blendedFrom: Object.fromEntries(blend.used.map((/** @type {{ m: any, w: number }} */ { m, w }) => [m.name, Math.round(w * 1e6) / 1e6])), notBlended: blend.notBlended } : {}),
         glyphs: Object.keys(glyphs).length, missing, smartLayers: duplicate ? smart : [],
       };
     },
@@ -308,11 +311,11 @@ export function register(registry) {
     example: { master: 'Condensed' },
     run(font, { master }, ctx) {
       const m = mustMaster(font, master, ctx);
-      if (font.masters.length === 1) ctx.fail('a font keeps at least one master');
-      if (defaultMasterOf(font).id === m.id) ctx.fail(`${m.name} is the default master; make another master the default first (setDefaultMaster)`);
+      if (font.masters.length === 1) return ctx.fail('a font keeps at least one master');
+      if (defaultMasterOf(font).id === m.id) return ctx.fail(`${m.name} is the default master; make another master the default first (setDefaultMaster)`);
       const followers = (font.designspace?.instances ?? []).filter((i) => i.linkedMaster === m.id);
-      if (followers.length) ctx.fail(`instance${followers.length === 1 ? '' : 's'} ${followers.map((i) => i.styleName).join(', ')} follow${followers.length === 1 ? 's' : ''} ${m.name}; unlink ${followers.length === 1 ? 'it' : 'them'} first (setInstance linkedMaster null)`);
-      const glyphs = {};
+      if (followers.length) return ctx.fail(`instance${followers.length === 1 ? '' : 's'} ${followers.map((i) => i.styleName).join(', ')} follow${followers.length === 1 ? 's' : ''} ${m.name}; unlink ${followers.length === 1 ? 'it' : 'them'} first (setInstance linkedMaster null)`);
+      const glyphs = /** @type {Record<string, any>} */ ({});
       for (const [name, g] of Object.entries(font.glyphs)) {
         const { [m.id]: _gone, ...layers } = g.layers;
         const next = { ...g, layers };
@@ -342,7 +345,7 @@ export function register(registry) {
     example: { master: 'Condensed', metrics: { xHeight: 520 }, zones: { xHeight: 12 } },
     run(font, args, ctx) {
       const m = mustMaster(font, args.master, ctx);
-      if (args.name != null && args.name !== m.name && font.masters.some((x) => x.name === args.name)) ctx.fail(`a master is already called ${args.name}`);
+      if (args.name != null && args.name !== m.name && font.masters.some((x) => x.name === args.name)) return ctx.fail(`a master is already called ${args.name}`);
       if (args.location) checkTags(font, args.location, ctx, 'setMaster');
       const next = { ...m };
       if (args.name != null) next.name = args.name;
@@ -375,7 +378,7 @@ export function register(registry) {
       font.defaultMaster = m.id;
       followOrigin(font);
       mustBeValid(font, ctx);
-      return { defaultMaster: m.id, axes: Object.fromEntries(font.designspace.axes.map((a) => [a.tag, a.default])) };
+      return { defaultMaster: m.id, axes: Object.fromEntries((font.designspace?.axes ?? []).map((/** @type {any} */ a) => [a.tag, a.default])) };
     },
   });
 

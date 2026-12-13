@@ -1,0 +1,152 @@
+// The session's API: what the page, the CLI, the chat and the file service call, beside the
+// tools. Split from session.js; it reads the state and helpers the tool families share.
+
+import { registry } from '../ops/index.js';
+import { parseAddress, masterById, findPoint, settingsOf } from '../core/model.js';
+import { vocab } from '../vocab/index.js';
+import { createWordQueue } from '../vocab/queue.js';
+import { ensureGlyphIds } from '../core/ids.js';
+import { skillsFor } from '../skills/index.js';
+
+/**
+ * Build the API object for a session.
+ * @param {any} shared the state and helpers session.js shares with the tool families
+ * @param {{ listeners: Set<(why: string) => void>, canvas: any, selectionSummary: () => string | null, selectionCounts: () => { total: number } }} parts
+ */
+export function sessionApi(shared, { listeners, canvas, selectionSummary, selectionCounts }) {
+  const { s, tools, emit, nextId, currentGlyph, inkOf, glyphsInView, staleReads, occurrenceInView, proofRuns, masterName } = shared;
+  const api = {
+    state: s,
+    tools,
+    canvas,
+    registry,
+    vocab,
+    get font() { return s.font; },
+    get glyph() { return s.preview?.data ?? currentGlyph(); },
+    get layer() { return (s.preview?.data ?? currentGlyph()).layers[s.master]; },
+    /** The live outline (treatments applied) of a layer, the current one by default. */
+    live(layer = (s.preview?.data ?? currentGlyph()).layers[s.master], masterId = s.master) { return inkOf(layer, masterId); },
+    subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
+    /**
+     * Where the images a layer can trace over are found: { get(hash) } (the chat's image shelf,
+     * src/agent/images.js). With one set, an edit that places an image it does not hold is refused.
+     */
+    useImages(lookup) { s.images = lookup; },
+    /** The glyph names the edit view shows, in order. */
+    glyphsInView,
+    /** The project leaves an open proposal writes that changed since it read them: [{ key, label }]. */
+    staleReads,
+    /** The occurrence of the glyph in view being edited, with its neighbours (issue #63). */
+    occurrence: occurrenceInView,
+    /** The Proof text's runs (textToGlyphs), frozen, cached while the glyphs, the typed text and the glyphs in view stay the same. */
+    proofRuns,
+    /**
+     * The selection as chat context for one message: { label, note, count }, or null when nothing
+     * is selected or the person took the chip off.
+     */
+    selectionContext() {
+      if (!s.selection.size || !s.selectionInChat) return null;
+      const label = selectionSummary();
+      const c = selectionCounts();
+      const mName = masterName(s.master);
+      const ids = [...s.selection];
+      const shown = ids.slice(0, 40).map((id) => `${s.glyph}/${mName}/${id}`);
+      const more = ids.length > shown.length ? ` and ${ids.length - shown.length} more (context lists them all)` : '';
+      const note = `[Selection when this message was sent] ${label.replace(' selected · ', ' in ')}: ${shown.join(' ')}${more}. "This" and "these" in this message mean this selection. A message with no such note was sent with nothing attached.`;
+      return { label, note, count: c.total };
+    },
+    /**
+     * Numbered marks for the canvas: the points open questions ask about, in the shown glyph and
+     * master. With one address per choice, mark i is choice i. [{ question, n, x, y }]
+     */
+    questionMarks() {
+      const out = [];
+      for (const q of s.questions.values()) {
+        if (q.status !== 'open') continue;
+        q.at.forEach((a, i) => {
+          const r = parseAddress(a);
+          if ((r.glyph ?? q.glyph) !== s.glyph) return;
+          const m = r.master ? masterById(s.font, r.master)?.id : q.master;
+          if (m !== s.master) return;
+          const p = findPoint(currentGlyph().layers[m], r.id ?? r.path)?.point;
+          if (p) out.push({ question: q.id, n: i + 1, x: p.x, y: p.y });
+        });
+      }
+      return out;
+    },
+    /**
+     * A question as chat context, for a message tagged /$q1: { label, note }, or null.
+     * @param {string} id
+     */
+    questionContext(id) {
+      const q = s.questions.get(id);
+      if (!q) return null;
+      const state = q.status === 'open' ? 'open' : `answered: ${q.answer.text}`;
+      const note = `[This message is about ${q.id}, "${q.question}" (${state}). Choices: ${q.choices.map((c, i) => `${i + 1}. ${c}`).join('; ')}${q.variants.length ? `. Variants: ${q.variants.join(', ')}` : ''}${q.at.length ? `. Points: ${q.at.join(' ')}` : ''}.]`;
+      return { label: `${q.id} · ${q.question}`, note };
+    },
+    /**
+     * Replace the font with one opened from a file. Clears undo, proposals, sets and selection; the unknown-word queue becomes the project's.
+     * @param {any} font
+     * @param {{ glyph?: string, unknownWords?: any, skills?: { path: string, text: string }[] }} [opts]
+     */
+    loadFont(font, { glyph, unknownWords = null, skills = [] } = {}) {
+      s.font = font;
+      ensureGlyphIds(s.font);
+      s.words = createWordQueue(unknownWords, { vocab });
+      s.projectSkills = [...(skills ?? [])];
+      s.skills = skillsFor({ project: s.projectSkills, words: s.words });
+      s.glyph = glyph && font.glyphs[glyph] ? glyph : Object.keys(font.glyphs)[0];
+      s.master = font.masters[0].id;
+      s.selection.clear(); s.sets.clear(); s.proposals.clear(); s.exports.clear(); s.questions.clear();
+      s.undoStack = []; s.redoStack = []; s.preview = null; s.highlight = null; s.lastFind = null; s.line = null; s.lineText = null; s.occurrence = null; s.proofText = null; s.proofGap = null; s.proofOccurrence = null; s.proofFeatures = { calt: true }; s.featureCode = null; s.selectionInChat = true;
+      s.allMasters = settingsOf(font).font.moveInAllMasters;
+      s.log.push({ tool: 'open', font: font.familyName });
+      emit('font');
+    },
+    /** The unknown-word queue (src/vocab/queue.js): note(request), add(word), open(), toJSON(). */
+    get words() { return s.words; },
+    /** The skill set (src/skills/skill.js): list(), get(name), catalog(), match(text), problems. */
+    get skills() { return s.skills; },
+    /** Hold an export for the person to accept; returns its $p id (shared with edit proposals). */
+    holdExport(data) {
+      const id = nextId('$p');
+      s.exports.set(id, { id, kind: 'export', ...data });
+      s.log.push({ tool: 'export', proposal: id, format: data.format });
+      emit('proposal');
+      return id;
+    },
+    /**
+     * The project's skill files changed (an accepted skill proposal was saved): rebuild the
+     * skill set. The chat sees a new signature and sends a fresh catalog with the next message.
+     */
+    setProjectSkills(files) {
+      s.projectSkills = [...files];
+      s.skills = skillsFor({ project: s.projectSkills, words: s.words });
+      emit('skills');
+    },
+    /** Tell listeners something changed outside the tools (an export was written). */
+    notify(why) { emit(why); },
+    /**
+     * Add an entry to the session log for work done outside the tools (a file written, a checkpoint).
+     * Only the session writes its state (P1), so the file service calls this instead of pushing.
+     * @param {Record<string, any>} entry
+     */
+    record(entry) { s.log.push(entry); },
+    /**
+     * Close an export or skill proposal the person accepted: drop it, log the entry, and emit 'commit'.
+     * @param {string} id
+     * @param {Record<string, any>} entry
+     */
+    settleExport(id, entry) {
+      s.exports.delete(id);
+      s.log.push(entry);
+      emit('commit');
+    },
+    /** The files service (save, open, export), attached by the page or a test. */
+    files: null,
+    /** Record where the font is saved (project id and folder) without touching history. */
+    setProject(project) { s.font = { ...s.font, project }; },
+  };
+  return api;
+}

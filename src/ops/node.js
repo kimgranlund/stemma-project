@@ -7,7 +7,9 @@ import {
   mustPoint, mustPoints, mustSegment, nodeSides, nodeSidesTable, enforceNode, resolveT, solveG2,
 } from './util.js';
 import { splitSegmentAt, replaceBetween } from '../core/pathEdit.js';
+/** @import { Registry } from '../core/registry.js' */
 
+/** @param {Registry} registry */
 export function register(registry) {
   registry.define({
     name: 'insertNode',
@@ -27,10 +29,10 @@ export function register(registry) {
     },
     run(layer, { segment, at }, ctx) {
       const { path, seg } = mustSegment(layer, segment, ctx);
-      if (seg.type === 'quadratic') ctx.fail('quadratic segments are read and preserved but not editable in v1');
+      if (seg.type === 'quadratic') return ctx.fail('quadratic segments are read and preserved but not editable in v1');
       const t = resolveT(segmentCubic(path, seg), at, seg.type === 'line');
-      if (t == null) ctx.fail(`segment ${segment} has no extremum on that axis`);
-      if (t <= 0 || t >= 1) ctx.fail(`t=${t} is outside 0..1 (exclusive). To place a node halfway along its length use { at: { arc: 0.5 } }`);
+      if (t == null) return ctx.fail(`segment ${segment} has no extremum on that axis`);
+      if (t <= 0 || t >= 1) return ctx.fail(`t=${t} is outside 0..1 (exclusive). To place a node halfway along its length use { at: { arc: 0.5 } }`);
       const node = splitSegmentAt(layer, path, seg, t);
       return { created: [node.id], t };
     },
@@ -47,7 +49,7 @@ export function register(registry) {
     example: { segment: 's7', axis: 'any' },
     run(layer, { segment, axis = 'any' }, ctx) {
       const { path, seg } = mustSegment(layer, segment, ctx);
-      if (seg.type !== 'cubic') ctx.fail(`segment ${segment} is a ${seg.type}; only curves have interior extrema`);
+      if (seg.type !== 'cubic') return ctx.fail(`segment ${segment} is a ${seg.type}; only curves have interior extrema`);
       const c = segmentCubic(path, seg);
       const ts = (axis === 'any' ? [...cubicExtrema(c, 'x'), ...cubicExtrema(c, 'y')] : cubicExtrema(c, /** @type {'x' | 'y'} */ (axis))).sort((a, b) => a - b);
       if (!ts.length) {
@@ -159,7 +161,7 @@ export function register(registry) {
     effects: {},
     masters: 'local',
     example: { ids: ['n3'], dx: 0, dy: 8, keepHandles: true },
-    run: (layer, args, ctx) => moveRun(layer, args, ctx),
+    run: (layer, args, ctx) => moveRun(layer, /** @type {any} */ (args), ctx),
   });
 
   registry.define({
@@ -176,7 +178,7 @@ export function register(registry) {
     effects: {},
     masters: 'local',
     example: { ids: ['n3'], dx: 10, dy: 0 },
-    run: (layer, args, ctx) => moveRun(layer, { ...args, keepHandles: true }, ctx),
+    run: (layer, args, ctx) => moveRun(layer, /** @type {any} */ ({ ...args, keepHandles: true }), ctx),
   });
 
   registry.define({
@@ -250,7 +252,7 @@ export function register(registry) {
     run(layer, { ids, axis }, ctx) {
       const idx = pointIndex(layer);
       const pts = ids.map((id) => idx.get(id)).filter(Boolean).map(([pi, i]) => layer.paths[pi].points[i]);
-      if (pts.length < 2) ctx.fail('needs at least two existing points');
+      if (pts.length < 2) return ctx.fail('needs at least two existing points');
       const mean = pts.reduce((s, p) => s + p[axis], 0) / pts.length;
       for (const p of pts) p[axis] = mean;
       return { value: mean };

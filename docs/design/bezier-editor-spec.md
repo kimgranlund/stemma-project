@@ -84,7 +84,7 @@ Rules:
 - Toggling corner to smooth snaps both handles onto their mean angle, weighted by length. With Option held, the node keeps its handles and is marked smooth only if they are already within 0.5 degrees of collinear.
 - A smooth node with zero-length handles on both sides is allowed but flagged by the checks.
 - Converting a line segment to a curve inserts two handles at one third and two thirds along the line, so the shape does not change.
-- Retracting a handle (dragging it onto its node, or Cmd-Delete on a selected handle) turns a curve segment into a line only when both of its handles are retracted. This is the retract operation.
+- Retracting a handle (dragging it onto its node, or Delete with only handles selected; Cmd-Delete in a mixed selection) turns a curve segment into a line only when both of its handles are retracted. This is the retract operation.
 
 ## Handle behavior
 
@@ -139,7 +139,7 @@ A selection is a set of point ids on one layer. Segments and paths are never sel
 | Double-click a segment | Selects the whole path |
 | Drag on empty canvas | Rectangle marquee; selects every point inside |
 | Option-marquee | Selects on-curve nodes only |
-| Shift-V, then drag | Lasso marquee |
+| Shift-V, then drag | Lasso marquee (not built yet; see Keyboard shortcuts) |
 | Shift-click or Shift-marquee | Toggles points in or out of the selection |
 | Tab, Shift-Tab | Moves the selection to the next or previous on-curve node along the path |
 | Cmd-A | Selects all points on the layer |
@@ -177,7 +177,7 @@ Every gesture below maps to one operation, named in the last column. Modifiers a
 
 A drag commits one undo step on release. Frames during the drag are previews: they update the model in a transient state and re-render, but nothing reaches the undo stack or other masters until release. Escape during a drag cancels it and restores the start state.
 
-With the Draw tool (P): click places a corner node; drag pulls out a smooth node's handles; Option while dragging moves only the outgoing handle; Cmd changes only its length; Space moves the node; clicking the first node closes the path.
+With the Pen (P): click places a corner node; drag pulls out a smooth node's handles; Option while dragging moves only the outgoing handle and makes the node a corner; Cmd changes only its length at the same angle; Space pressed during the drag moves the node with its handles (Space held before the press pans); clicking the first node closes the path.
 
 ## Path operations
 
@@ -198,7 +198,7 @@ v1 ships 22 operations, the path, node, handle and segment namespaces of the age
 | `tidyPaths(paths)` (remove duplicate and redundant nodes) | Cmd-Shift-T | Yes | Cmd-Opt-Shift-T runs in all masters |
 | `setNodeType(ids, type)` | Double-click, Return | Yes (types) | Runs in all masters |
 | `lineToCurve(segment)` / `curveToLine(segment)` | Option-click / retract both handles | Yes | Runs in all masters |
-| `deleteHandles(ids)` | Drag a handle onto its node, Cmd-Delete | Yes, once both handles of a segment are retracted | Runs in all masters |
+| `deleteHandles(ids)` | Drag a handle onto its node, Delete with only handles selected, Cmd-Delete | Yes, once both handles of a segment are retracted | Runs in all masters |
 | `addHandle(id, side)` | Option-drag from a node with no handle | Yes | Runs in all masters |
 | `addPath(points)` | Draw, Primitives | Yes | Warns; this master only unless drawn in all |
 | `deletePath(path)` | Select the path, Delete | Yes | Runs in all masters |
@@ -272,6 +272,38 @@ commit($p1, { reject: true })
 - **Warnings block nothing but are shown.** A proposal that breaks compatibility or adds a check warning lists it before accept.
 - **Same names everywhere.** Operation names and arguments in the agent API are the ones in the Path operations and Modifier gestures tables, so a gesture log can be replayed as agent steps and the other way round. Only correctDirection and setStartNode may skip the accept click, and only when the person turns that on.
 
+## Keyboard shortcuts
+
+Every key the canvas answers to, compared with Glyphs on 12 December 2026. The keys are read in one pure table, `src/canvas/keymap.js` (`canvasKey`), tested in `test/keymap.test.js`; the tool letters are read in `src/app.js`. Mac keys are listed; off the Mac, Cmd is Ctrl and Option is Alt. A shortcut with Option is matched by key code, because on a Mac Option changes the character (Option-P types "π").
+
+**Where Glyphs' keys come from.** The Glyphs Handbook ([single-page edition](https://handbook.glyphsapp.com/single-page), which now covers Glyphs 4 and still shows Glyphs 3 traces) as read in full on 10 December 2026 into the stemma-prototype registry, one record per feature with the handbook section named. handbook.glyphsapp.com was not reachable from this build environment on 12 December 2026, so the rows below cite those records, and a row marked *not in the sources* is a key the records don't name: it still needs reading against the Handbook (follow-up issue).
+
+| Keys | Stemma | Glyphs | Verdict |
+|---|---|---|---|
+| V, P, L | Select, Pen, Measure tools | Select V, Draw P, Measurement L ([select-and-lasso-tools](https://github.com/kimgranlund/stemma-prototype/blob/main/registry/features/glyphs/select-and-lasso-tools.json), [draw-tool](https://github.com/kimgranlund/stemma-prototype/blob/main/registry/features/glyphs/draw-tool.json), [measurement-tool](https://github.com/kimgranlund/stemma-prototype/blob/main/registry/features/glyphs/measurement-tool.json)) | Match |
+| Shift-V | Select tool | Lasso tool ([select-and-lasso-tools](https://github.com/kimgranlund/stemma-prototype/blob/main/registry/features/glyphs/select-and-lasso-tools.json)) | Not built; the lasso is a follow-up |
+| Arrow keys | Nudge 1, Shift 10, Cmd 100 | The same, per font settable ([keyboard-increments](https://github.com/kimgranlund/stemma-prototype/blob/main/registry/features/glyphs/keyboard-increments.json)) | Match (fixed steps) |
+| Ctrl-Option arrows | Nudge keeping curvature | The same ([move-nodes-and-handles](https://github.com/kimgranlund/stemma-prototype/blob/main/registry/features/glyphs/move-nodes-and-handles.json)) | Match |
+| Tab, Shift-Tab | Next or previous node on the path | Next or previous point ([select-and-lasso-tools](https://github.com/kimgranlund/stemma-prototype/blob/main/registry/features/glyphs/select-and-lasso-tools.json)) | Match |
+| Return; Option-Shift-Return | Toggle smooth and corner; super-smooth | The same ([smooth-and-corner-nodes](https://github.com/kimgranlund/stemma-prototype/blob/main/registry/features/glyphs/smooth-and-corner-nodes.json), [super-smooth-nodes](https://github.com/kimgranlund/stemma-prototype/blob/main/registry/features/glyphs/super-smooth-nodes.json)) | Match |
+| Delete; Shift-Delete | Delete nodes, path stays closed; break the path at one node | The same; Option does either in all masters ([delete-and-break-nodes](https://github.com/kimgranlund/stemma-prototype/blob/main/registry/features/glyphs/delete-and-break-nodes.json)) | Match; Option changes nothing, structural edits always run in every master |
+| Delete with handles selected | **Changed:** retracts them (before, only Cmd-Delete did) | Deleting a curve's handles turns it into a line ([smooth-and-corner-nodes](https://github.com/kimgranlund/stemma-prototype/blob/main/registry/features/glyphs/smooth-and-corner-nodes.json)) | Fixed; Cmd-Delete still retracts handles in a mixed selection |
+| Cmd-1 to Cmd-9 | **New:** show master 1 to 9 | The same ([preview-area](https://github.com/kimgranlund/stemma-prototype/blob/main/registry/features/glyphs/preview-area.json)) | Added |
+| Pen: Option, Cmd, Space while dragging | **New:** only the outgoing handle; only its length; moves the node | The same ([draw-tool](https://github.com/kimgranlund/stemma-prototype/blob/main/registry/features/glyphs/draw-tool.json)) | Added; Space held before the press still pans |
+| Cmd-Shift-R, Cmd-Option-Shift-R | Correct Path Direction | Correct Path Direction, Option for all masters ([correct-path-direction](https://github.com/kimgranlund/stemma-prototype/blob/main/registry/features/glyphs/correct-path-direction.json) names the Option variant); the letters are not in the sources | Both spellings bound, since Stemma runs it in every master either way |
+| Cmd-Shift-T, Cmd-Option-Shift-T | Tidy Up Paths | Tidy Up Paths, Option for all masters ([tidy-up-paths](https://github.com/kimgranlund/stemma-prototype/blob/main/registry/features/glyphs/tidy-up-paths.json)); the letters are not in the sources | Both spellings bound; the Option one is the browser fallback (below) |
+| Cmd-Option-P | Balance handles | Not in the sources; the Glyphs study gives the same keys for the Palette | **Fixed:** it never fired on a Mac (matched "p", got "π"); the clash with the Palette is unverified |
+| Cmd-Shift-O, Cmd-Option-Shift-O | Union of the selected paths; this master only | Remove Overlap is a Path menu command ([boolean-operations](https://github.com/kimgranlund/stemma-prototype/blob/main/registry/features/glyphs/boolean-operations.json)); the letters are not in the sources | Unverified |
+| Option-J; J | Split or rejoin a corner; treatment editing | Open Corner and Reconnect Nodes are context-menu commands | Stemma's own |
+| Cmd-Z, Cmd-Shift-Z, Cmd-C, Cmd-V, Cmd-A, Escape, Space | Undo, redo, copy, paste, select all, clear the selection, pan | Standard Mac keys; not in the sources | Unverified |
+
+**Keys the browser keeps.** In a normal Chrome tab a page never sees Cmd-Shift-T (reopen closed tab), Cmd-T, Cmd-N, Cmd-W, Cmd-Shift-N, Cmd-Shift-W, Ctrl-Tab and on a Mac Cmd-Option-Left and Right (next and previous tab); in an installed app window none are kept (Chromium `kReservedCommandIds` in [accelerator_table.cc](https://github.com/chromium/chromium/blob/f99eef41713bd177077c5722b3f8e7764c76b716/chrome/browser/ui/accelerator_table.cc), `IsReservedCommandOrKey` in [browser_command_controller.cc](https://github.com/chromium/chromium/blob/f99eef41713bd177077c5722b3f8e7764c76b716/chrome/browser/ui/browser_command_controller.cc), Mac tab keys in [global_keyboard_shortcuts_mac.mm](https://github.com/chromium/chromium/blob/f99eef41713bd177077c5722b3f8e7764c76b716/chrome/browser/global_keyboard_shortcuts_mac.mm); read 12 December 2026). Firefox keeps Cmd-N, Cmd-T, Cmd-W and Cmd-Shift-W but not Cmd-Shift-T or Cmd-1 to Cmd-9 (`reserved="true"` in [browser-sets.inc](https://github.com/mozilla-firefox/firefox/blob/935724ec422abe78319df96b43da22a28b2f6b7d/browser/base/content/browser-sets.inc), read 12 December 2026). Safari was not checked. So:
+
+- **Tidy Up Paths** in a Chrome tab: use Cmd-Option-Shift-T, Glyphs' own all-masters spelling, which is what Stemma does anyway. Cmd-Shift-T works in the installed app and in Firefox.
+- **Cmd-1 to Cmd-9** are tab keys in Chrome and Firefox but not reserved, so the canvas takes them while it has focus and leaves them to the browser when a text field has it.
+- **Cmd-Option arrows** on a Mac are left to Chrome's tab switching and do nothing on the canvas; Glyphs gives them no meaning in the sources either.
+- Cmd-Shift-R (Correct Path Direction) is a hard reload in Chrome and Firefox; neither reserves it, so the canvas takes it.
+
 ## Sources
 
 Each source below was read on 11 December 2026, and each line says what the spec takes from it. Where the published page could not be opened from Stemma's build environment, the source file it is built from was read instead, and that file is the one linked.
@@ -281,7 +313,7 @@ Each source below was read on 11 December 2026, and each line says what the spec
 - **Curvature.** [Curvature of a curve](https://github.com/Pomax/BezierInfo-2/blob/master/docs/chapters/curvature/content.en-GB.md), A Primer on Bézier Curves (Pomax/BezierInfo-2): κ(t) = (x′y″ − x″y′) / (x′² + y′²)^(3/2). The spec's κ(0) for a cubic follows from it with B′(0) = 3·d1 and B″(0) = 6·(d2 − d1), which gives 18/27 = 2/3. Used in Curve continuity. Checked 11 December 2026.
 - **SVG rendering.** MDN, read as source on [mdn/content](https://github.com/mdn/content): [vector-effect](https://github.com/mdn/content/blob/main/files/en-us/web/svg/reference/attribute/vector-effect/index.md) (`non-scaling-stroke`), [fill-rule](https://github.com/mdn/content/blob/main/files/en-us/web/svg/reference/attribute/fill-rule/index.md) (`nonzero`) and [pointer-events](https://github.com/mdn/content/blob/main/files/en-us/web/svg/reference/attribute/pointer-events/index.md) (`none`). Used in SVG rendering. Checked 11 December 2026.
 - **Browser APIs.** MDN on mdn/content: [Element.setPointerCapture()](https://github.com/mdn/content/blob/main/files/en-us/web/api/element/setpointercapture/index.md) (pointer capture), [Navigator.hardwareConcurrency](https://github.com/mdn/content/blob/main/files/en-us/web/api/navigator/hardwareconcurrency/index.md) (logical processors, used for the pool size), [Transferable objects](https://github.com/mdn/content/blob/main/files/en-us/web/api/web_workers_api/transferable_objects/index.md) (worker snapshots) and [Origin private file system](https://github.com/mdn/content/blob/main/files/en-us/web/api/file_system_api/origin_private_file_system/index.md) (offline storage, synchronous access in workers only). Used in Runtime architecture and Decisions. Checked 11 December 2026.
-- **Glyphs editing behaviour.** Node types, handle behaviour, modifier gestures, keyboard shortcuts, Tunni lines and path operations follow Glyphs as described in the Glyphs Handbook ([Editing Paths](https://handbook.glyphsapp.com/editing-paths/), [Drawing Paths](https://handbook.glyphsapp.com/drawing-paths/), [Edit View](https://handbook.glyphsapp.com/edit-view/)), which the [Glyphs study](glyphs-study.md) lists among its sources checked on 11 December 2026. **Not rechecked for this spec:** handbook.glyphsapp.com was not reachable from the build environment on 11 December 2026, so the shortcut and modifier tables are unverified against the Handbook until someone reads those pages against them.
+- **Glyphs editing behaviour.** Node types, handle behaviour, modifier gestures, keyboard shortcuts, Tunni lines and path operations follow Glyphs as described in the Glyphs Handbook ([Editing Paths](https://handbook.glyphsapp.com/editing-paths/), [Drawing Paths](https://handbook.glyphsapp.com/drawing-paths/), [Edit View](https://handbook.glyphsapp.com/edit-view/)), which the [Glyphs study](glyphs-study.md) lists among its sources checked on 11 December 2026. **Shortcuts rechecked 12 December 2026** against the stemma-prototype registry's full read of the [single-page Handbook](https://handbook.glyphsapp.com/single-page) (10 December 2026), since handbook.glyphsapp.com was again unreachable from the build environment; the Keyboard shortcuts section says which keys that settled and which are still unverified.
 
 Stemma's own choices, with no outside source: the tension band of 0.55 to 0.75 and the 0.15 difference that the checks flag, the 0.5° tolerance for marking a node smooth, the 6 and 4 px hit radii, the 32-sample least-squares refit, bisection to 0.01 units for G2, the 4 ms frame budget, the pool limit of 4 workers, and rounding only the points an edit moved.
 
@@ -305,7 +337,7 @@ Added on 11 December 2026, from the geometry parity tests against stemma-prototy
 
 Added on 12 December 2026, with the canvas drawing tools (#74 to #77, #64a to c). These are Stemma's choices; the shortcuts and labels are not yet checked against the Glyphs Handbook (unreachable on 11 December 2026, see Sources), so they are marked unverified until it is read:
 
-- **Tools.** The canvas has a tool in hand: Select (V), Pen (P) and Measure (L), in the axis bar. The tool is canvas state, not font state, and every tool edits through the registry. Panning, zooming and undo work with any tool. Shortcut letters unverified against Glyphs.
+- **Tools.** The canvas has a tool in hand: Select (V), Pen (P) and Measure (L), in the axis bar. The tool is canvas state, not font state, and every tool edits through the registry. Panning, zooming and undo work with any tool. The letters match Glyphs (checked 12 December 2026, see Keyboard shortcuts).
 - **Pen.** The draft lives in font units outside the font and reaches it once, on finishing, as one `addPath` (a new path) or one `addPathPoints` (continuing an open path from an end node) step: one undo step per finished path, in every master like any structural edit. Click places a corner, drag a smooth node with symmetric handles, a click on the first node closes without repeating it, Enter ends it open, Escape or a pointer cancel drops it, and a change of glyph or master drops it too. Continuing a path keeps its direction: points drawn from the start node are prepended reversed, never by reversing the path.
 - **addPathPoints takes its structure from its arguments only:** its points never repeat an existing node, and `closed` alone means "run on to the other end", so every master gets the same points and ids.
 - **Copy and paste** carry runs of selected segments: a segment is selected when both its nodes are. A closed path with every node selected stays closed; other runs paste open, walked across the start seam, and separate runs stay separate. A lone handle or a node with no selected segment is refused. Copy reads the same ids in every master, and paste is plain `addPath` steps with x and y per master, so a paste keeps the masters compatible and replays from a transcript like any other edit.
@@ -317,5 +349,13 @@ Added on 12 December 2026, with the canvas drawing tools (#74 to #77, #64a to c)
 - **Selection bounds and resize.** With two or more points selected the canvas draws two boxes: the control points, handles included (dashed), and the exact extent of the selected curves (solid). A handle that reaches past its curve makes the first larger. Typing a width or height resizes the points box around a chosen pivot with one `transformPoints` step. A side whose points line up has no scale that reaches another size, so that is refused rather than divided by zero; keeping its own size is a no-op for that side.
 - **Tension slider.** One selected handle, or the two nodes of one curve, shows a slider that previews `setTension` with nothing in history, commits once on release and puts the curve back on Escape. A curve with parallel handles has no Tunni point and shows why.
 - **The fill is one compound path (#64a).** Every closed path of the layer goes into one `<path>` filled by nonzero winding, so the canvas fills what a rasterizer would: two nested paths running the same way show no counter until Correct Path Direction, and a missing inner path never makes a hole. Open paths are never filled; each path keeps its own stroke element for hit testing and selection. Each path's data is computed once per path object, so a drag rebuilds only the joined string.
+
+Added on 12 December 2026, from comparing the canvas shortcuts with Glyphs (see Keyboard shortcuts):
+
+- **One key map.** Canvas keys are read in one pure table, `src/canvas/keymap.js`, so they are tested without a DOM and the Select tool only carries the command out. Option shortcuts match by key code.
+- **Glyphs' all-masters spellings are aliases.** Cmd-Option-Shift-R and Cmd-Option-Shift-T do what Cmd-Shift-R and Cmd-Shift-T do, because Stemma runs structural edits in every master. Cmd-Option-Shift-T is the documented fallback where Chrome keeps Cmd-Shift-T.
+- **Delete retracts selected handles** when no node is selected, as in Glyphs; Cmd-Delete keeps doing it in a mixed selection.
+- **Cmd-1 to Cmd-9 show masters 1 to 9**, taken from the browser's tab keys while the canvas has focus.
+- **The Pen's modifiers follow Glyphs' Draw tool**: Option moves only the outgoing handle, Cmd only its length, Space during the drag moves the node.
 
 Next step: prototype the model, the 22 operations, one worker and the SVG canvas in the browser for one glyph with two masters, and test the 4 ms frame budget on a 500-node glyph.

@@ -189,3 +189,38 @@ test("apply's dry run reruns on the new font when an edit lands while it runs", 
   const ids = s.font.glyphs.n.layers[s.font.masters[0].id].treatments.map((t) => t.id);
   assert.equal(new Set(ids).size, ids.length, 'no id is used twice');
 });
+
+// P6: a worker answer for an older font revision is never used. With an edit landing during every
+// job, each pooled tool gives up after three runs and says so, and apply changes nothing.
+test('every pooled tool drops an answer an edit has overtaken', async () => {
+  const { createSession } = await import('../src/agent/session.js');
+  const sel = 'glyphs(all) / masters(all) >> corner[concave][turnAngle>=80]';
+  const calls = {
+    find: (s) => s.tools.find(sel),
+    measure: (s) => s.tools.measure('turnAngle', ['o/Bold/p1/n2', 'n/Bold/p1/n2']),
+    check: (s) => s.tools.check('all'),
+    apply: (s) => s.tools.apply('inkTrap', sel, { depth: '0.5stem' }),
+    interpolate: (s) => s.tools.interpolate('n'),
+  };
+  for (const [name, call] of Object.entries(calls)) {
+    const real = createWorkerPool({ size: 2, factory: fakeWorkerFactory() });
+    let s, jobs = 0;
+    const pool = {
+      size: real.size,
+      run: (task, transfer) => {
+        jobs++;
+        const r = real.run(task, transfer);
+        s.tools.edit([{ op: 'nudgeNodes', args: { ids: ['n2'], dx: -1, dy: 0 } }], { why: 'during the job' });
+        return r;
+      },
+    };
+    s = createSession({ font: createSampleFont(), pool, glyph: 'n' });
+    const edits = s.state.undoStack.length;
+    await assert.rejects(Promise.resolve().then(() => call(s)), /changed three times/, `${name} refuses a stale answer`);
+    assert.ok(jobs >= 3, `${name} ran its job again after each edit (${jobs} jobs)`);
+    const treatments = Object.values(s.font.glyphs).flatMap((g) => Object.values(g.layers).flatMap((l) => l.treatments ?? []));
+    assert.equal(treatments.length, 0, `${name} applied nothing from a stale answer`);
+    assert.equal(s.state.undoStack.length, edits + jobs, `${name}: the only edits are the ones made during its jobs`);
+    real.terminate?.();
+  }
+});

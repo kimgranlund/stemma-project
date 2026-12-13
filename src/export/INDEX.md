@@ -11,6 +11,9 @@ Font binaries from a Stemma font: static OTF and TTF per master and instance, an
 | `data.js` | Data tables for the OpenType writers, generated from fontTools 4.69.1 on 11 December 2026 (fontTools.ttLib.tables.O_S_2f_2.OS2_UNICODE_RANGES and … |
 | `derive.js` | A derived italic sibling of an export target (issue #85): built from the same source at export time, never drawn into the masters. |
 | `feaBuild.js` | The feature compiler: a features.fea syntax tree (src/formats/fea.js) to GSUB, GPOS and GDEF, merged with the features Stemma generates (kern, mark, mkmk, calt). |
+| `feaLookups.js` | The lookups the feature compiler builds, by glyph name: substitution (single, multiple, ligature and alternate, promoted as feaLib's AnySubstBuilder does), chained and reverse … |
+| `feaRules.js` | The feature compiler's state and its rule statements: where a rule's lookup goes (a new one when the rule type or lookupflag changes), how lookups register under scripts and … |
+| `feaSubtables.js` | Binary OpenType layout subtables, by glyph id, for the feature compiler (feaBuild.js): single, multiple and ligature substitution, chained contexts (format 3), and pair, class and … |
 | `featureVars.js` | Designspace rules -> GSUB FeatureVariations, as fontTools varLib builds them (varLib/__init__.py _add_GSUB_feature_variations and varLib/featureVars.py, fontTools 4.69.1, read 12 … |
 | `features.js` | One font's OpenType layout: the default master's features.fea compiled (feaBuild.js) and merged with the features Stemma generates from the font's data: kern from kerning.plist … |
 | `formats.js` | The formats a project exports to, with the label and summary the menu, the CLI and the model's project tool show. |

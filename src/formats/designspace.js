@@ -109,7 +109,7 @@ export function resolveLocation(font, at, { axes = designAxes(font), instances =
   const given = typeof at === 'string'
     ? Object.fromEntries(at.split(/[,\s]+/).filter(Boolean).map((kv) => { const [k, v] = kv.split('='); return [k, Number(v)]; }))
     : { ...(at ?? {}) };
-  const location = {};
+  const location = /** @type {Record<string, any>} */ ({});
   for (const [k, v] of Object.entries(given)) {
     const a = axes.find((x) => x.tag === k || x.name === k);
     if (!a) throw new Error(`No axis ${k}. Axes: ${axes.map((x) => x.tag).join(', ') || 'none'}.`);
@@ -151,7 +151,7 @@ export function readInstance(text, el, axes, id, links) {
   const dims = locEl ? elements(locEl, 'dimension') : [];
   if (!locEl && el.attrs.location) return { ...base, unsupported: `placed by the location label ${el.attrs.location}` };
   if (dims.some((d) => d.attrs.yvalue != null)) return { ...base, unsupported: 'a yvalue (anisotropic location)' };
-  const location = {};
+  const location = /** @type {Record<string, any>} */ ({});
   for (const d of dims) {
     const axis = axes.find((a) => a.name === d.attrs.name || a.tag === d.attrs.name);
     if (!axis) return { ...base, unsupported: `a dimension ${d.attrs.name} that names no axis` };

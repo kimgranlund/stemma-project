@@ -1,4 +1,5 @@
 // The Pen tool (P). Click places a corner node, drag pulls symmetric handles
+// (Option: only the outgoing one; Cmd: only its length; Space: moves the node)
 // and makes the node smooth, a click on the first node closes the path, Enter
 // ends it open, Escape cancels. Clicking an end node of an open path first
 // resumes that path from that end. The draft lives in penDraft.js, in font
@@ -8,6 +9,7 @@
 
 import { findPoint } from '../core/model.js';
 import { startDraft, addNode, dragNode, closeTarget, lastNode, toStep, previewRows } from './penDraft.js';
+import { cmdKey } from './keymap.js';
 
 /** Open-path end nodes, for resuming: [{ id, x, y, other }]. */
 function openEnds(layer) {
@@ -28,7 +30,8 @@ const near = (a, b, r) => Math.hypot(a.x - b.x, a.y - b.y) <= r;
 export function createPenTool({ session, view, input, requestRender, onStatus, isActive, signal }) {
   /** @type {import('./penDraft.js').Draft | null} */
   let draft = null;
-  let press = null; // { at, dragged } while the pointer is down
+  let press = null; // { at, dragged, last } while the pointer is down
+  let space = false; // Space held: a drag moves the node instead (Glyphs' Draw tool)
 
   const s = () => session.state;
   const masters = () => {
@@ -72,7 +75,7 @@ export function createPenTool({ session, view, input, requestRender, onStatus, i
     if (!draft) {
       const end = openEnds(session.layer).find((q) => near(q, p, r));
       draft = startDraft({ glyph: s().glyph, master: s().master, at: p, resume: end ?? null });
-      press = { at: p, dragged: false };
+      press = { at: p, dragged: false, last: null };
       onStatus?.({ error: end ? `Pen: continuing from ${end.id}; ${masters()}` : hint() });
       requestRender();
       return;
@@ -82,12 +85,12 @@ export function createPenTool({ session, view, input, requestRender, onStatus, i
       draft.closing = true;
     } else if (near(lastNode(draft), p, r)) {
       // A second click on the node just placed: no zero-length segment.
-      press = { at: p, dragged: false, repeat: true };
+      press = { at: p, dragged: false, repeat: true, last: null };
       return;
     } else {
       addNode(draft, p);
     }
-    press = { at: p, dragged: false };
+    press = { at: p, dragged: false, last: null };
     requestRender();
   }
 
@@ -95,8 +98,10 @@ export function createPenTool({ session, view, input, requestRender, onStatus, i
     if (!isActive() || !draft) return;
     const p = view.eventToModel(e, input);
     if (press && !press.repeat && (press.dragged || !near(press.at, p, view.units(3)))) {
+      const last = press.last ?? press.at;
       press.dragged = true;
-      dragNode(draft, p);
+      press.last = p;
+      dragNode(draft, p, { alt: e.altKey, cmd: cmdKey(e), move: space ? { dx: p.x - last.x, dy: p.y - last.y } : null });
     }
     draft.cursor = { x: p.x, y: p.y };
     requestRender();
@@ -106,6 +111,10 @@ export function createPenTool({ session, view, input, requestRender, onStatus, i
     if (!isActive() || !draft || !press) return;
     press = null;
     if (draft.closing) finish(true);
+  }
+
+  function onSpace(e) {
+    if (e.key === ' ') space = e.type === 'keydown';
   }
 
   function onKeyDown(e) {
@@ -122,8 +131,12 @@ export function createPenTool({ session, view, input, requestRender, onStatus, i
   input.addEventListener('pointerup', onPointerUp, { signal });
   input.addEventListener('pointercancel', () => cancel('Pen: draft cancelled'), { signal });
   window.addEventListener('keydown', onKeyDown, { capture: true, signal });
+  window.addEventListener('keydown', onSpace, { signal });
+  window.addEventListener('keyup', onSpace, { signal });
 
   return {
+    /** The pointer is down on a draft: Space then moves the node, so the Select tool's Space-pan must not take the pointer. */
+    get pressing() { return !!(draft && press); },
     /** The overlay items for this frame (font units). */
     overlay() {
       if (stale()) { draft = null; press = null; return null; }

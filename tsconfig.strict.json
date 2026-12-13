@@ -1,7 +1,26 @@
 {
-  "//": "Strict TypeScript for the model and the operations (rule T1): the lint check types-strict runs it, and counts errors per file in src/core/ and src/ops/ only. The baseline holds today's counts; a file may only go down, and a new file starts at zero.",
+  "//": "Strict TypeScript (rule T1) for every folder below the session: the model, the operations, measures, treatments, selectors, workers and the leaf folders they use. The lint check types-strict runs it and reads the folders from include. The baseline holds each file's count per error code; a count may only go down, and a new file starts at zero.",
   "extends": "./tsconfig.json",
-  "compilerOptions": { "strict": true },
-  "include": ["src/core/**/*.js", "src/ops/**/*.js"],
-  "exclude": ["src/vendor/**"]
+  "compilerOptions": {
+    "strict": true
+  },
+  "include": [
+    "src/core/**/*.js",
+    "src/ops/**/*.js",
+    "src/measure/**/*.js",
+    "src/treatments/**/*.js",
+    "src/select/**/*.js",
+    "src/workers/**/*.js",
+    "src/pathops/**/*.js",
+    "src/formats/**/*.js",
+    "src/draw/**/*.js",
+    "src/vocab/**/*.js",
+    "src/skills/**/*.js",
+    "src/tools/**/*.js",
+    "src/diag/**/*.js",
+    "src/data/**/*.js"
+  ],
+  "exclude": [
+    "src/vendor/**"
+  ]
 }

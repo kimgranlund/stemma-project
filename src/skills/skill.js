@@ -74,7 +74,7 @@ export function parseSkillText(text, path = 'skill.md') {
   if (lines[0].trim() !== '---') throw new SkillError(`${path}: a skill starts with a --- line, then its frontmatter`);
   const end = lines.findIndex((l, i) => i > 0 && l.trim() === '---');
   if (end < 0) throw new SkillError(`${path}: the frontmatter has no closing --- line`);
-  const meta = {};
+  const meta = /** @type {Record<string, any>} */ ({});
   let listKey = null;
   for (let i = 1; i < end; i++) {
     const at = `${path}:${i + 1}`;

@@ -6,7 +6,9 @@
 //
 //   startDraft({ glyph, master, at, resume })  a new draft; resume: { id, x, y, other: { x, y } }
 //   addNode(d, p)    a click: a corner node
-//   dragNode(d, p)   a drag after a click: symmetric handles, a smooth node
+//   dragNode(d, p, mods)  a drag after a click: symmetric handles, a smooth node; mods as in Glyphs'
+//                    Draw tool: alt moves only the outgoing handle, cmd changes only its length,
+//                    move { dx, dy } (Space held) moves the node with its handles
 //   toStep(d, { closed })  -> { op, args } | { error }
 
 /** @typedef {{ x: number, y: number }} Pt */
@@ -33,15 +35,40 @@ export function startDraft({ glyph, master, at, resume = null }) {
 /** @param {Draft} d @param {Pt} p */
 export function addNode(d, p) { d.nodes.push(node(p)); }
 
-/** The pointer is down and moving: the node just placed (or the closing node) gets handles toward p and mirrored behind. @param {Draft} d @param {Pt} p */
-export function dragNode(d, p) {
+/**
+ * The pointer is down and moving: the node just placed (or the closing node) gets handles toward p and mirrored behind.
+ * The modifiers follow the Glyphs Handbook's Draw tool (read 10 December 2026, see docs/design/bezier-editor-spec.md).
+ * @param {Draft} d @param {Pt} p
+ * @param {{ alt?: boolean, cmd?: boolean, move?: { dx: number, dy: number } | null }} [mods]
+ */
+export function dragNode(d, p, { alt = false, cmd = false, move = null } = {}) {
   if (d.closing) {
     const target = d.resume ? d.resume.other : d.nodes[0];
     d.closeIn = mirror(target, p);
     return;
   }
   const n = d.nodes[d.nodes.length - 1];
+  if (move) {
+    // Space: the node moves and its handles come along.
+    const shift = (q) => (q ? pt({ x: q.x + move.dx, y: q.y + move.dy }) : null);
+    Object.assign(n, pt({ x: n.x + move.dx, y: n.y + move.dy }), { in: shift(n.in), out: shift(n.out) });
+    return;
+  }
+  if (cmd && n.out) {
+    // Command: only the outgoing handle's length, at the angle it has.
+    const ux = n.out.x - n.x, uy = n.out.y - n.y, len = Math.hypot(ux, uy);
+    if (len > 0) {
+      const t = Math.max(0, ((p.x - n.x) * ux + (p.y - n.y) * uy) / len);
+      n.out = pt({ x: n.x + (ux / len) * t, y: n.y + (uy / len) * t });
+      return;
+    }
+  }
   n.out = pt(p);
+  if (alt) {
+    // Option: only the outgoing handle; the node becomes a corner, since its handles no longer line up.
+    n.smooth = false;
+    return;
+  }
   n.in = mirror(n, p);
   n.smooth = true;
 }

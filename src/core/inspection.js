@@ -110,7 +110,7 @@ export function inspection(font, glyph, { reference = /** @type {string | null} 
   const entry = report.masters.find((x) => x.master === picked.name);
   const findings = entry?.findings ?? [];
   // A point whose landmark sits elsewhere: interpolation pairs it with one reference point and its shape fits another.
-  const displaced = {};
+  const displaced = /** @type {Record<string, any>} */ ({});
   for (const f of findings) {
     for (const [id, fits] of Object.entries(f.pairsAfter ?? {})) {
       if (entry.pairs[id] !== fits) displaced[id] = { now: entry.pairs[id] ?? null, fits };

@@ -2,19 +2,19 @@
 //
 //   { key = value; "quoted key" = "a \"string\""; list = (1, (2,3,l), ""); data = <4142>; }
 //
-// parse() keeps every scalar as a string, quoted or not, so the caller decides
+// parseOpenStep() keeps every scalar as a string, quoted or not, so the caller decides
 // by key what is a number: Glyphs 2 writes unicodes as hex text ("0041") and
 // Glyphs 3 as decimal (65), and a glyph called 1 is still a name.
 // Data (<hex>) comes back as { data: Uint8Array }.
 //
-// write() takes plain objects, arrays, strings, numbers and booleans, and
+// writeOpenStep() takes plain objects, arrays, strings, numbers and booleans, and
 // writes them the way Glyphs 3 does: one key per line, arrays of scalars
 // inline ("(329,0)"), keys in the order given.
 
 const UNQUOTED = /[A-Za-z0-9_.$/+-]/;
 
 /** Parse .glyphs text into plain data. Throws with a line number on a syntax error. */
-export function parse(text) {
+export function parseOpenStep(text) {
   let i = 0;
   const n = text.length;
   const fail = (msg) => {
@@ -100,7 +100,7 @@ export function parse(text) {
 }
 
 /** Write plain data as .glyphs text. Values that are undefined or null are left out. */
-export function write(value) {
+export function writeOpenStep(value) {
   return `${val(value)}\n`;
 }
 

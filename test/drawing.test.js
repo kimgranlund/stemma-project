@@ -578,3 +578,18 @@ test('zones overlay (#78): bands for each zone with a line, and marks only for n
   assert.deepEqual(marks, [[20, 716, 'inside', 'capHeight'], [30, 717, 'outside', 'capHeight'], [40, -16, 'inside', 'baseline'], [50, -17, 'outside', 'baseline']]);
   assert.deepEqual(zoneMarks(layer, { metrics: master.metrics }), [], 'a master with no zones marks nothing');
 });
+
+test("pen modifiers follow Glyphs' Draw tool: Option moves only the outgoing handle, Cmd only its length, Space the node", () => {
+  const d = startDraft({ glyph: 'n', master: 'm1', at: { x: 0, y: 0 } });
+  addNode(d, { x: 100, y: 0 });
+  dragNode(d, { x: 150, y: 0 });
+  const n = d.nodes[1];
+  assert.deepEqual([n.in, n.out, n.smooth], [{ x: 50, y: 0 }, { x: 150, y: 0 }, true]);
+  dragNode(d, { x: 100, y: 50 }, { alt: true });
+  assert.deepEqual([n.in, n.out, n.smooth], [{ x: 50, y: 0 }, { x: 100, y: 50 }, false]);
+  dragNode(d, { x: 140, y: 120 }, { cmd: true });
+  // Same angle (straight up), new length: the pointer projected onto the handle's line.
+  assert.deepEqual([n.in, n.out], [{ x: 50, y: 0 }, { x: 100, y: 120 }]);
+  dragNode(d, { x: 0, y: 0 }, { move: { dx: 10, dy: -5 } });
+  assert.deepEqual([n.x, n.y, n.in, n.out], [110, -5, { x: 60, y: -5 }, { x: 110, y: 115 }]);
+});

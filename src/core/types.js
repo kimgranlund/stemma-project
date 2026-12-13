@@ -48,7 +48,7 @@
  * @property {string} base
  * @property {number[]} transform [xx, xy, yx, yy, dx, dy]
  * @property {Record<string, number>} [values] smart component axis values
- * @property {{ mode: string, anchor: string }} [bind]
+ * @property {{ mode: string, anchor?: string, width?: boolean }} [bind] attached by anchor (mode live or manual), and/or taking the base's width
  */
 
 /**
@@ -88,6 +88,7 @@
  * @property {{ left?: string, right?: string, width?: string }} [metricsKeys]
  * @property {Record<string, any>} [lib] the glif lib, less the com.stemma.* keys the model reads
  * @property {Record<string, any>} [ufoExtra] glif content kept as read and written back
+ * @property {Record<string, any>} [backgroundImage] the image the layer traces over (src/core/backgroundImage.js)
  */
 
 /**

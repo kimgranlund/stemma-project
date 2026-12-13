@@ -23,7 +23,7 @@ export const isSmart = (glyph) => !!glyph?.axes?.length;
 
 /** Where a layer sits, every axis filled in. */
 export function layerLocation(glyph, layer, master = layer) {
-  const out = {};
+  const out = /** @type {Record<string, any>} */ ({});
   for (const a of glyph.axes ?? []) {
     const own = layer.location?.[a.name];
     out[a.name] = own ?? (layer === master ? a.max : layerLocation(glyph, master)[a.name]);

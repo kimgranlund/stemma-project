@@ -19,7 +19,7 @@ import {
  */
 export function mustGlyph(font, name, ctx) {
   const g = font.glyphs[name];
-  if (!g) ctx.fail(`no glyph ${name}. Glyphs: ${Object.keys(font.glyphs).slice(0, 30).join(', ')}`);
+  if (!g) return ctx.fail(`no glyph ${name}. Glyphs: ${Object.keys(font.glyphs).slice(0, 30).join(', ')}`);
   return g;
 }
 
@@ -32,7 +32,7 @@ export function mustGlyph(font, name, ctx) {
  */
 export function mustPoint(layer, id, ctx) {
   const hit = findPoint(layer, id);
-  if (!hit) ctx.fail(`no point ${id} on this layer`);
+  if (!hit) return ctx.fail(`no point ${id} on this layer`);
   return hit;
 }
 
@@ -47,7 +47,7 @@ export function mustPoints(layer, ids, ctx) {
   const have = new Set();
   for (const path of layer.paths) for (const p of path.points) have.add(p.id);
   const missing = [...new Set(ids)].filter((id) => !have.has(id));
-  if (missing.length) ctx.fail(`no point ${missing.join(', ')} on this layer; find lists the points it has`);
+  if (missing.length) return ctx.fail(`no point ${missing.join(', ')} on this layer; find lists the points it has`);
 }
 
 /**
@@ -58,7 +58,7 @@ export function mustPoints(layer, ids, ctx) {
  */
 export function mustPaths(layer, paths, ctx) {
   const missing = [...new Set(paths)].filter((id) => !layer.paths.some((p) => p.id === id));
-  if (missing.length) ctx.fail(`no path ${missing.join(', ')} on this layer; find lists the paths it has`);
+  if (missing.length) return ctx.fail(`no path ${missing.join(', ')} on this layer; find lists the paths it has`);
 }
 
 /**
@@ -70,7 +70,7 @@ export function mustPaths(layer, paths, ctx) {
  */
 export function mustSegment(layer, segId, ctx) {
   const hit = segmentById(layer, segId);
-  if (!hit) ctx.fail(`no segment ${segId} on this layer (a segment id is s plus the number of the node that ends it, such as s7 for the segment ending at n7)`);
+  if (!hit) return ctx.fail(`no segment ${segId} on this layer (a segment id is s plus the number of the node that ends it, such as s7 for the segment ending at n7)`);
   return hit;
 }
 

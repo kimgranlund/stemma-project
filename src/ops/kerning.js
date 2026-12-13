@@ -13,6 +13,7 @@
 
 import { KERN1, KERN2, groupKey, groupName, isGroupKey, kerningMembership } from '../core/kerning.js';
 import { masterById } from '../core/model.js';
+/** @import { Registry } from '../core/registry.js' */
 
 const side = { type: 'string', description: 'A glyph name, @name for a kerning group, or a public.kern1./public.kern2. key' };
 const mastersArg = {
@@ -27,7 +28,7 @@ function pairKey(raw, first, font, groupsByMaster, ctx) {
   else if (isGroupKey(raw) && !raw.startsWith(prefix)) ctx.fail(`${raw} is a ${first ? 'second' : 'first'}-side group; the ${first ? 'first' : 'second'} side takes ${prefix}<name> or @name`);
   if (isGroupKey(key)) {
     const missing = groupsByMaster.filter(([, g]) => !g?.[key]).map(([m]) => m.name);
-    if (missing.length) ctx.fail(`no ${first ? 'right' : 'left'} kerning group ${groupName(key)} (${key}) in ${missing.join(', ')}; make it with setKerningGroup`);
+    if (missing.length) return ctx.fail(`no ${first ? 'right' : 'left'} kerning group ${groupName(key)} (${key}) in ${missing.join(', ')}; make it with setKerningGroup`);
   } else if (!font.glyphs[key]) ctx.fail(`no glyph ${key}`);
   return key;
 }
@@ -45,6 +46,7 @@ function replaceMasters(font, changed) {
   font.masters = font.masters.map((m) => changed.get(m.id) ?? m);
 }
 
+/** @param {Registry} registry */
 export function register(registry) {
   registry.define({
     name: 'setKerningPair',
@@ -65,7 +67,7 @@ export function register(registry) {
       const l = pairKey(first, true, font, ms.map((m) => [m, m.groups]), ctx);
       const r = pairKey(second, false, font, ms.map((m) => [m, m.groups]), ctx);
       const changed = new Map();
-      const before = {};
+      const before = /** @type {Record<string, any>} */ ({});
       for (const m of ms) {
         before[m.name] = m.kerning?.[l]?.[r] ?? null;
         changed.set(m.id, { ...m, kerning: { ...(m.kerning ?? {}), [l]: { ...(m.kerning?.[l] ?? {}), [r]: value } } });
@@ -107,7 +109,7 @@ export function register(registry) {
         changed.set(m.id, { ...m, kerning });
         deleted.push(m.name);
       }
-      if (!deleted.length) ctx.fail(`no kerning record ${l} ${r} in ${ms.map((m) => m.name).join(', ')}`);
+      if (!deleted.length) return ctx.fail(`no kerning record ${l} ${r} in ${ms.map((m) => m.name).join(', ')}`);
       replaceMasters(font, changed);
       return { pair: [l, r], deleted };
     },

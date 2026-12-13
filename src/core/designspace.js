@@ -25,6 +25,7 @@
 import { defaultMasterOf } from './model.js';
 
 /** Axes registered in the OpenType axis registry, with their names. */
+/** @type {Record<string, string>} */
 export const REGISTERED_AXES = { wght: 'Weight', wdth: 'Width', opsz: 'Optical size', ital: 'Italic', slnt: 'Slant' };
 
 const EPS = 1e-9;

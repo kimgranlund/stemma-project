@@ -89,7 +89,7 @@ const tool = createSelectTool({
   onEmptyClick: (p) => switchInScene(p),
   isActive: () => activeTool === 'select',
 });
-const pen = createPenTool({ session, view, input: stage.input, requestRender, onStatus, isActive: () => activeTool === 'pen' && !tool.panning });
+const pen = createPenTool({ session, view, input: stage.input, requestRender, onStatus, isActive: () => activeTool === 'pen' && (!tool.panning || pen.pressing) });
 const measure = createMeasureTool({ session, view, input: stage.input, requestRender, onStatus, isActive: () => activeTool === 'measure' && !tool.panning });
 const tension = mountTensionControl({ session, root: $('tension-control'), onStatus });
 const bounds = mountBoundsControl({ session, root: $('bounds-control'), onStatus });

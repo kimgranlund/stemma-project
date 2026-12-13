@@ -20,4 +20,4 @@ The main thread owns the model, history and SVG and stays inside the 4 ms frame 
 - **W4, major.** No job or task exists without a caller in `src/`. *Check:* `unused-exports`.
 - **W5, minor.** Snapshot encodings come from the vocabulary, not from a list typed again.
 - **W6, major.** An interactive op on the glyph in view fits the 4 ms budget, measured by a test. A new live feature adds its budget test in `test/budget.test.js`.
-- A job carries the font revision; wrap it in the session's `whileCurrent`, which reruns a job an edit overtook, never applying a stale answer (P6).
+- A job carries the font revision (every `*InPool` job returns `rev`); wrap it in the session's `whileCurrent`, which reruns a job an edit overtook, never applying a stale answer (P6).
