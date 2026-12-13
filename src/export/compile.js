@@ -8,6 +8,7 @@
 // built by opentype.js (src/vendor/opentype), loaded on first use.
 
 import { exportTargets, resolveExportTarget, skipExportGlyphs, selectTargets, instanceTwins, fileNameClashes, skippedTreatments, featuresSource } from './sources.js';
+import { staticScalars } from './feaScalars.js';
 import { fontLayout } from './features.js';
 import { designAxes } from '../formats/designspace.js';
 import { glyphOutline } from './outlines.js';
@@ -335,7 +336,9 @@ export async function compileTarget(font, target, { format, tree = null, srcDir 
   attach.notes.forEach((n) => notes.add(n));
   const source = featuresSource(font, tree, srcDir);
   const calt = caltForExport(font, gidOf, source?.text ?? null);
-  const layout = fontLayout({ source, gidOf, pairs, marks: attach.count ? attach : null, calt });
+  // features.fea's variation blocks and variable values, at this instance's location.
+  const userLocation = (target.kind === 'derived' ? target.source : target).userLocation ?? {};
+  const layout = fontLayout({ source, gidOf, pairs, marks: attach.count ? attach : null, calt, axes, location: userLocation, scalars: staticScalars(axes, userLocation) });
   layout.notes.forEach((n) => notes.add(n));
   const { GPOS: gpos, GSUB: gsub, GDEF: gdef } = layout;
   const headInfo = { ...info, created: info.created ?? now, modified: now };

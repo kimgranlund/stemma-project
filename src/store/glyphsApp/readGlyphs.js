@@ -12,7 +12,7 @@
 //   node (x,y,t[s])       -> l line, c curve, q qcurve, o off-curve; s smooth
 //   kernRight / kernLeft  -> public.kern1.<group> / public.kern2.<group> (builder/groups.py)
 //   kerningLTR[master]    -> that UFO's kerning.plist; @MMK_L_ -> public.kern1., @MMK_R_ -> public.kern2.
-//   classes, featurePrefixes, features -> features.fea
+//   classes, featurePrefixes, features -> features.fea (Glyphs' variable syntax converted: variableFeatures.js)
 //   default master        -> glyphsLib's get_regular_master (builder/axes.py): "Variable Font Origin"
 //                            (a master id), the old "Variation Font Origin" (a master name), the master
 //                            named by the style all masters share ("Regular" when none), else the first
@@ -34,6 +34,7 @@ import { designspaceAxes, designspaceInstances } from './axes.js';
 import { preflightBrackets, bracketGlyphs, expandKerning, BRACKET_LAYER_KEY } from './brackets.js';
 import { isGlyphs2, upgradeGlyphs2, numberOr } from './glyphs2.js';
 import { infoFromParams, GLYPHS_DEFAULT_INFO } from './customParams.js';
+import { convertVariableFeatures } from './variableFeatures.js';
 import { writePlist, toPlistLines } from '../../formats/plist.js';
 import { escapeAttr, formatNumber } from '../../formats/xml.js';
 import { glyphFileName } from '../glif.js';
@@ -195,6 +196,19 @@ export function readGlyphsData(doc, { fileName = 'Font.glyphs' } = {}) {
     if (f.automatic === '1') skip('automatic features (kept as their last generated code)');
     fea.push(commentIf(f.disabled, `feature ${tag} {\n${f.automatic === '1' ? '# automatic\n' : ''}${f.code ?? ''}\n} ${tag};`));
   }
+  // Glyphs' variable syntax (condition, #ifdef VARIABLE, (wght:900) values) in feaLib's, as glyphsLib writes it.
+  // Code the converter refuses stays as written, and the report says why: the export names the line.
+  const problems = [...pre.warnings];
+  let feaText = fea.length ? fea.join('\n\n') + '\n' : '';
+  if (feaText) {
+    try {
+      const converted = convertVariableFeatures(feaText, dsAxes);
+      feaText = converted.fea;
+      problems.push(...converted.warnings);
+    } catch (e) {
+      problems.push(`features: ${/** @type {Error} */ (e).message}; the feature code is kept as written`);
+    }
+  }
 
   // Write the tree.
   const tree = new Map();
@@ -223,7 +237,7 @@ export function readGlyphsData(doc, { fileName = 'Font.glyphs' } = {}) {
     if (Object.keys(groups).length) tree.set(`${ufo}/groups.plist`, writePlist(groups));
     const kern = kerns.get(m.id);
     if (kern) tree.set(`${ufo}/kerning.plist`, writePlist(kern));
-    if (fea.length) tree.set(`${ufo}/features.fea`, fea.join('\n\n') + '\n');
+    if (feaText) tree.set(`${ufo}/features.fea`, feaText);
     const contents = {};
     const usedFiles = new Set();
     for (const name of [...order, ...extraNames]) {
@@ -234,7 +248,7 @@ export function readGlyphsData(doc, { fileName = 'Font.glyphs' } = {}) {
     }
     tree.set(`${ufo}/glyphs/contents.plist`, writePlist(contents));
   }
-  return { tree, designspace: dsPath, formatVersion, report: { problems: pre.warnings, notImported } };
+  return { tree, designspace: dsPath, formatVersion, report: { problems, notImported } };
 }
 
 /** glyphsLib's get_regular_master (builder/axes.py), on { id, name } masters. */

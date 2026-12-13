@@ -29,6 +29,16 @@ export class RuleBuilder {
     this.nameRecords = []; this.params = new Map(); this.nextName = 256; this.featureNameIds = new Map();
     this.notes = [];
     this.inserted = new Set();
+    // Feature variations (conditionset and variation blocks): variation is { axes, location? } for a
+    // font with axes (location: a static instance's user location), null without.
+    /** @type {{ axes: { tag: string, min: number, max: number, default: number, inner?: string }[], location?: Record<string, number> | null } | null} */
+    this.variation = null;
+    /** @type {Map<string, Record<string, [number, number]>>} */
+    this.conditionsets = new Map();
+    /** @type {Map<string, { tag: string, sets: Map<string, any[]> }>} feature key -> conditionset name -> lookups */
+    this.featureVariations = new Map();
+    /** @type {Set<string>} */
+    this.variationTags = new Set();
     this.reset();
   }
 

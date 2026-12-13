@@ -4,7 +4,7 @@
 // feaBuild.js; the lookup builders in feaLookups.js call these as they build.
 
 import { BinWriter } from './sfnt.js';
-import { coverageTable, classDefTable, valueFormat, writeValue, anchorTable } from './layout.js';
+import { coverageTable, classDefTable, valueFormat, writeValue, anchorTable, coordinateKey, DeviceSink } from './layout.js';
 
 export const BREAK = Symbol('subtable break');
 const MAX = 0xfff0;
@@ -19,7 +19,7 @@ export function segments(list) {
 
 export const same = (a, b) => a.length === b.length && a.every((c, i) => c.join(' ') === b[i].join(' '));
 export const sameLookups = (a, b) => a.length === b.length && a.every((l, i) => (l ?? []).length === (b[i] ?? []).length && (l ?? []).every((x, k) => x === b[i][k]));
-export const sameValue = (a, b) => ['xPlacement', 'yPlacement', 'xAdvance', 'yAdvance'].every((k) => (a?.[k] ?? 0) === (b?.[k] ?? 0));
+export const sameValue = (a, b) => ['xPlacement', 'yPlacement', 'xAdvance', 'yAdvance'].every((k) => coordinateKey(a?.[k]) === coordinateKey(b?.[k]));
 
 export function u16list(list) { const w = new BinWriter(2 + list.length * 2); w.u16(list.length); for (const x of list) w.u16(x); return w.toBytes(); }
 
@@ -95,7 +95,7 @@ export function chainFormat3(back, input, ahead, records) {
   return w.toBytes();
 }
 
-const valueSize = (f) => 2 * [1, 2, 4, 8].filter((b) => f & b).length;
+const valueSize = (f) => 2 * [1, 2, 4, 8, 0x10, 0x20, 0x40, 0x80].filter((b) => f & b).length;
 
 /**
  * Glyph pairs as PairPos format 1, one subtable (or more, past 64 KB) per pair of value formats,
@@ -126,7 +126,10 @@ function pairGlyphSubtables(pairs, vf1, vf2) {
     const sets = chunk.map((g) => {
       const row = byFirst.get(g).sort((a, b) => a[1] - b[1]);
       const w = new BinWriter(); w.u16(row.length);
-      for (const [, g2, v1, v2] of row) { w.u16(g2); writeValue(w, v1, vf1); writeValue(w, v2, vf2); }
+      // Device offsets count from the start of the PairSet.
+      const devices = new DeviceSink(0);
+      for (const [, g2, v1, v2] of row) { w.u16(g2); writeValue(w, v1, vf1, devices); writeValue(w, v2, vf2, devices); }
+      devices.flush(w);
       return w.toBytes();
     });
     const cov = coverageTable(chunk);
@@ -268,10 +271,12 @@ function pairClassSubtables(rules, format2 = undefined) {
     const cd1b = classDefTable(cd1);
     const w = new BinWriter();
     w.u16(2).u16(0).u16(vf1).u16(vf2).u16(0).u16(0).u16(chunk.length).u16(a2.length + 1);
+    const devices = new DeviceSink(0);
     for (const x of chunk) {
       writeValue(w, null, vf1); writeValue(w, null, vf2);
-      for (const y of a2) { const r = cell(x, y); writeValue(w, r?.[1], vf1); writeValue(w, r?.[3], vf2); }
+      for (const y of a2) { const r = cell(x, y); writeValue(w, r?.[1], vf1, devices); writeValue(w, r?.[3], vf2, devices); }
     }
+    devices.flush(w);
     w.setU16(2, w.length); w.bytes(cov);
     w.setU16(8, w.length); w.bytes(cd1b);
     w.setU16(10, w.length); w.bytes(cd2b);
