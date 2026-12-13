@@ -108,6 +108,24 @@ test('real fonts 2: a master named after an instance elsewhere gives way to it (
   assert.ok(m.fonts.some((f) => f.target.kind === 'master' && f.target.styleName === 'Bold'), '--masters still builds the master');
 });
 
+test('#239: a mistake in features.fea is reported for every font before any is built (Mona Sans took 170 s to report one)', async () => {
+  const { tree } = family(`<?xml version='1.0' encoding='UTF-8'?>
+<designspace format="4.1">
+  <axes><axis tag="wght" name="Weight" minimum="300" maximum="700" default="300"/></axes>
+  ${sources}
+  <instances><instance familyname="Probe" stylename="Regular"><location><dimension name="Weight" xvalue="400"/></location></instance></instances>
+</designspace>`);
+  tree.set('src/Light.ufo/features.fea', enc('feature liga {\n  sub A by A\n} liga;\n'));
+  // Bold's A has three points against Light's four: building any instance would fail on that instead.
+  tree.set('src/Bold.ufo/glyphs/A.glif', enc('<?xml version="1.0" encoding="UTF-8"?>\n<glyph name="A" format="2"><advance width="500"/><unicode hex="0041"/><outline><contour><point x="0" y="0" type="line"/><point x="100" y="0" type="line"/><point x="0" y="100" type="line"/></contour></outline></glyph>'));
+  const font = readSources(tree, 'src/Probe.designspace').font;
+  const r = await compileFonts(font, { format: 'ttf', tree, srcDir: 'src' });
+  assert.deepEqual(r.fonts, []);
+  assert.ok(r.failed.length >= 3);
+  for (const f of r.failed) assert.match(f.reason, /^src\/Light\.ufo\/features\.fea line 3: /, `${f.font}: the features error, not the incompatible A`);
+  await assert.rejects(compileVariable(font, { tree, srcDir: 'src' }), /^Error: export variable: src\/Light\.ufo\/features\.fea line 3/);
+});
+
 // ---------------------------------------------------------------- .glyphs
 
 const glyph = (name, { unicode, width = 500, category, subCategory } = {}) => `{
@@ -163,16 +181,37 @@ test('real fonts 2: Glyphs vertical metric parameters and Use Typo Metrics reach
   assert.ok(!r.report.notImported['master custom parameter typoAscender'] && !r.report.notImported['font custom parameter Use Typo Metrics'], 'no longer listed as not imported');
 });
 
+test('#238: .glyphs export writes vertical metrics back as custom parameters, so a round trip keeps them', () => {
+  const r = readGlyphs(glyphsFile({
+    fontParams: '{ name = "Use Typo Metrics"; value = 1; }',
+    masterParams: '{ name = typoAscender; value = 950; }, { name = typoDescender; value = -250; }, { name = typoLineGap; value = 0; }, { name = winAscent; value = 979; }, { name = winDescent; value = 222; }, { name = hheaAscender; value = 950; }, { name = panose; value = (2,11,5,2,4,5,4,2,2,4); }',
+    glyphs: [glyph('a', { unicode: 97 })],
+  }));
+  const font = readSources(r.tree, r.designspace).font;
+  const out = writeGlyphs(font, r.tree, '');
+  const again = readGlyphs(out.text);
+  const before = parsePlist(ufoText(r, 'fontinfo.plist')), after = parsePlist(ufoText(again, 'fontinfo.plist'));
+  for (const k of ['openTypeOS2TypoAscender', 'openTypeOS2TypoDescender', 'openTypeOS2TypoLineGap', 'openTypeOS2WinAscent', 'openTypeOS2WinDescent', 'openTypeHheaAscender', 'openTypeOS2Panose', 'openTypeOS2Selection', 'openTypeOS2Type', 'postscriptUnderlinePosition']) {
+    assert.deepEqual(after[k], before[k], k);
+  }
+  assert.equal(after.openTypeOS2TypoAscender, 950);
+  assert.ok(!/fsType|underlinePosition/.test(out.text), "Glyphs' own defaults are not written out");
+  assert.match(out.text, /name = "Use Typo Metrics";\nvalue = 1;/);
+});
+
 test('real fonts 2: nonspacing marks get no width, as Glyphs exports them, and their width comes back in .glyphs (Figtree acutecomb)', async () => {
   const r = readGlyphs(glyphsFile({ glyphs: [
     glyph('acutecomb', { unicode: 769, width: 300 }), glyph('acutecomb.case', { width: 310 }), glyph('acutecomb-cy', { width: 320 }),
     glyph('dieresiscomb', { unicode: 776, width: 300 }), glyph('dieresiscomb_acutecomb', { width: 330 }),
-    glyph('acute', { unicode: 180, width: 300 }), glyph('dotabove-ar', { width: 400 }), glyph('ring', { width: 250, category: 'Mark', subCategory: 'Nonspacing' }),
+    glyph('acute', { unicode: 180, width: 300 }), glyph('dotabove-ar', { width: 400 }), glyph('dotabove-ar.ss01', { width: 400 }),
+    glyph('dieresiscmb', { width: 300 }), glyph('dotabove-ar_dotabove-ar', { width: 500 }), glyph('dot-xx', { width: 200 }), glyph('ring', { width: 250, category: 'Mark', subCategory: 'Nonspacing' }),
   ] }));
   const width = (n) => Number(/<advance width="([\d.]+)"/.exec(ufoText(r, `/${n.replace(/[A-Z]/g, (c) => `${c}_`)}.glif`))[1]);
   for (const n of ['acutecomb', 'acutecomb.case', 'acutecomb-cy', 'dieresiscomb_acutecomb', 'ring']) assert.equal(width(n), 0, `${n} has no width`);
   assert.equal(width('acute'), 300, 'a spacing accent keeps its width');
-  assert.equal(width('dotabove-ar'), 400, 'a mark with no code point anywhere keeps its width (no glyph data in Stemma)');
+  // #235: Glyphs' glyph data names these marks, by name, alternative name, base name or first ligature part.
+  for (const n of ['dotabove-ar', 'dotabove-ar.ss01', 'dieresiscmb', 'dotabove-ar_dotabove-ar']) assert.equal(width(n), 0, `${n} is a mark by its name`);
+  assert.equal(width('dot-xx'), 200, 'a name the glyph data does not know keeps its width');
   assert.match(ufoText(r, '/acutecomb.case.glif'), /com\.schriftgestaltung\.Glyphs\.originalWidth<\/key>\s*<integer>310</);
   const font = readSources(r.tree, r.designspace).font;
   const back = parseGlyphsWidths(writeGlyphs(font, r.tree, ''));
@@ -203,3 +242,61 @@ function parseGlyphsWidths(result) {
   for (const m of src.matchAll(/glyphname = "?([^";\n]+)"?;[\s\S]*?width = ([\d.]+);/g)) out[m[1]] = Number(m[2]);
   return out;
 }
+
+// ---------------------------------------------------------------- #237: export file names
+
+const designspaceWith = (instances) => `<?xml version='1.0' encoding='UTF-8'?>
+<designspace format="5.0">
+  <axes><axis tag="wght" name="Weight" minimum="300" maximum="700" default="300"/></axes>
+  ${sources}
+  <instances>${instances}</instances>
+</designspace>`;
+const inst = (style, wght, attrs = '') => `<instance familyname="Probe" stylename="${style}"${attrs}><location><dimension name="Weight" xvalue="${wght}"/></location></instance>`;
+
+test('#237: a static instance is named after its designspace filename, as fontmake names it; otherwise after its PostScript name', async () => {
+  const { compileFonts: build, plannedFiles } = await import('../src/export/compile.js');
+  const { exportTargets } = await import('../src/export/sources.js');
+  const { tree, font } = family(designspaceWith(inst('Thin Text', 400, ' filename="instances/Probe-Thin.ufo" postscriptfontname="Probe-9ptThin"') + inst('Medium', 500, ' filename="..\\\\up\\\\Probe-Mid.ufo"') + inst('SemiBold', 600)));
+  const r = await build(font, { format: 'ttf', tree, srcDir: 'src' });
+  assert.deepEqual(r.failed, []);
+  const names = r.fonts.map((f) => f.fileName).sort();
+  assert.ok(names.includes('Probe-Thin.ttf'), names.join(', '));
+  assert.ok(names.includes('Probe-Mid.ttf'), 'only the last part of the path names the file, never a folder');
+  assert.ok(names.includes('Probe-SemiBold.ttf'), 'no filename: the PostScript name');
+  // The plan, made before anything is built, names the same files.
+  const planned = plannedFiles(font, exportTargets(font).targets, 'ttf').map((p) => p.fileName).sort();
+  for (const n of names) assert.ok(planned.includes(n), n);
+});
+
+test('#237: two instances with one file name are named on open, in the export plan, and refused before anything is built', async () => {
+  const { compileFonts: build, exportNameProblems } = await import('../src/export/compile.js');
+  const { plannedExportFiles } = await import('../src/store/files.js');
+  // Plus Jakarta Sans' second "Regular" at 200; Mutator Sans' shared postscriptfontname.
+  const { tree, font } = family(designspaceWith(inst('Regular', 400) + inst('Regular', 350) + inst('Medium', 500, ' postscriptfontname="Probe-Same"') + inst('Book', 450, ' postscriptfontname="Probe-Same"')));
+  const problems = exportNameProblems(font).map((p) => p.problem);
+  assert.deepEqual(problems, ['instance:Regular and instance:Regular:2 would both be exported as Probe-Regular', 'instance:Medium and instance:Book would both be exported as Probe-Same']);
+  const plan = plannedExportFiles(font, 'otf');
+  assert.deepEqual(plan.clashes.map((c) => c.fileName), ['Probe-Regular.otf', 'Probe-Same.otf']);
+  const t0 = performance.now();
+  await assert.rejects(build(font, { format: 'ttf', tree, srcDir: 'src' }), /instance:Regular and instance:Regular:2 would both be written as Probe-Regular\.ttf; instance:Medium and instance:Book would both be written as Probe-Same\.ttf/);
+  assert.ok(performance.now() - t0 < 200, 'refused before any font is built');
+  // --only picks one of them, which builds.
+  const one = await build(font, { format: 'ttf', tree, srcDir: 'src', only: 'instance:Regular:2' });
+  assert.deepEqual(one.fonts.map((f) => f.fileName), ['Probe-Regular.ttf']);
+});
+
+test('#237: a filename a file system cannot store is refused for that instance, and the others build', async () => {
+  const { compileFonts: build, exportNameProblems } = await import('../src/export/compile.js');
+  const { tree, font } = family(designspaceWith(inst('Regular', 400, ' filename="Probe:Regular.ufo"') + inst('Medium', 500)));
+  assert.match(exportNameProblems(font)[0].problem, /instance Regular: its designspace filename "Probe:Regular\.ufo" gives the file name "Probe:Regular", which macOS or Windows cannot store/);
+  const r = await build(font, { format: 'ttf', tree, srcDir: 'src' });
+  assert.deepEqual(r.failed.map((f) => f.font), ['Regular']);
+  assert.ok(r.fonts.some((f) => f.fileName === 'Probe-Medium.ttf'));
+});
+
+test('#237: a master whose file name an instance\'s filename repeats is built once, from the instance', async () => {
+  const { compileFonts: build } = await import('../src/export/compile.js');
+  const { tree, font } = family(designspaceWith(inst('Light Text', 300, ' filename="instances/Probe-Light.ufo"')));
+  const r = await build(font, { format: 'ttf', tree, srcDir: 'src' });
+  assert.deepEqual(r.fonts.map((f) => [f.fileName, f.target.kind]).sort(), [['Probe-Bold.ttf', 'master'], ['Probe-Light.ttf', 'instance']]);
+});

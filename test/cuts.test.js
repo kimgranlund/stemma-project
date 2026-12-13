@@ -181,7 +181,7 @@ test('find and apply read one selector alike: junctions are listed by find, and 
   assert.equal(plain.junctions, undefined);
 
   // An L whose inside corner (n5, at 50,50) a square covers: find lists the drawn corner, apply says why it skips it.
-  s.tools.edit([{ op: 'createGlyph', args: { name: 'Lsq' } }]);
+  s.tools.edit([{ op: 'createGlyph', args: { glyph: 'Lsq' } }]);
   s.tools.edit([
     { op: 'addPath', glyph: 'Lsq', args: { points: [[0, 0], [200, 0], [200, 50], [50, 50], [50, 300], [0, 300]], closed: true }, allMasters: true },
     { op: 'addPath', glyph: 'Lsq', args: { points: [[30, 30], [80, 30], [80, 80], [30, 80]], closed: true }, allMasters: true },

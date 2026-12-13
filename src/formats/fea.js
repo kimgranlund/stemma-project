@@ -7,6 +7,8 @@
 //
 // Glyph classes come out resolved: { glyphs: [names in order], single: true for a bare glyph name }.
 // Named anchors and value records are resolved too, so the builder (src/export/feaBuild.js) sees plain data.
+// A variable value in an anchor or value record is { type: 'scalar', values: [{ location, value }], loc },
+// and `conditionset` and `variation` blocks are statements of their own (feaLib 4.69.1 syntax).
 // Syntax: the OpenType Feature File Specification, document version 1.27 (adobe-type-tools/afdko,
 // docs/OpenTypeFeatureFileSpecification.md, read 12 December 2026); where the spec leaves a choice
 // open, fontTools feaLib 4.69.1 (feaLib/lexer.py and parser.py) decides, since fontmake uses it.
@@ -164,9 +166,55 @@ class Parser {
   keyword(v) { const t = this.next(); if (t.t !== 'name' || t.v !== v) throw new FeaError(`Expected "${v}"`, t.loc); return t; }
   number() {
     const t = this.next();
-    if (t.t === 'sym' && t.v === '(') throw new FeaError('Variable values (axis=value:number) are not compiled yet', t.loc);
+    if (t.t === 'sym' && t.v === '(') throw new FeaError('A variable value (axis=value:number) is allowed only in an anchor or a value record', t.loc);
     if (t.t !== 'num') throw new FeaError('Expected a number', t.loc);
     return t.v;
+  }
+  /** A number, or a variable scalar `(wght=200:10 wght=900,wdth=75:20)` in an anchor or value record. */
+  coordinate() {
+    return this.isSym('(') ? this.scalar() : this.number();
+  }
+  /**
+   * A variable scalar, as feaLib 4.69.1 expect_variable_scalar_ and expect_master_ read it: each master is
+   * axis=value pairs (user coordinates) joined by commas, then :number, which lexes as a name (":10"); a
+   * bare number is the default location's value.
+   */
+  scalar() {
+    const loc = this.sym('(').loc;
+    const values = [];
+    let sawDefault = false;
+    while (!this.isSym(')')) {
+      const t = this.next();
+      if (t.t === 'num') {
+        if (sawDefault) throw new FeaError('Duplicate value for the default location', t.loc);
+        sawDefault = true;
+        values.push({ location: {}, value: t.v });
+        continue;
+      }
+      /** @type {Record<string, number>} */
+      const location = {};
+      let cur = t;
+      for (;;) {
+        if (cur.t !== 'name') throw new FeaError('Expected an axis name', cur.loc);
+        const axis = cur.v;
+        this.sym('=');
+        const v = this.next();
+        if (v.t !== 'num' && v.t !== 'float') throw new FeaError('Expected a number after =', v.loc);
+        if (Object.prototype.hasOwnProperty.call(location, axis)) throw new FeaError(`Axis ${axis} is named twice in one location`, v.loc);
+        location[axis] = v.v;
+        const after = this.peek();
+        if (after?.t === 'name' && after.v.startsWith(':')) break;
+        this.sym(',');
+        cur = this.next();
+      }
+      const valueTok = this.next();
+      const value = Number(valueTok.v.slice(1));
+      if (!Number.isInteger(value)) throw new FeaError(`Expected a whole number after :, not "${valueTok.v.slice(1)}"`, valueTok.loc);
+      values.push({ location, value });
+    }
+    this.sym(')');
+    if (!values.length) throw new FeaError('An empty variable value', loc);
+    return { type: 'scalar', values, loc };
   }
   /** A size in decipoints: an integer is decipoints already, a decimal number is points (feaLib's expect_decipoint_). */
   decipoints() {
@@ -207,8 +255,8 @@ class Parser {
         case 'markClass': statements.push(this.markClass()); break;
         case 'anchorDef': this.anchorDef(); break;
         case 'valueRecordDef': this.valueRecordDef(); break;
-        case 'conditionset': case 'variation':
-          throw new FeaError(`"${t.v}" (feature variations) is not compiled yet`, t.loc);
+        case 'conditionset': statements.push(this.conditionset()); break;
+        case 'variation': statements.push(this.feature(true)); break;
         case 'anonymous': case 'anon':
           throw new FeaError('Anonymous data blocks are not compiled', t.loc);
         default: throw new FeaError(`Expected a feature, lookup, table, languagesystem or glyph class definition, not "${t.v}"`, t.loc);
@@ -344,7 +392,7 @@ class Parser {
       if (!a) throw new FeaError(`Unknown anchor "${name}"`, loc);
       return { x: a.x, y: a.y, point: a.point };
     }
-    const x = this.number(), y = this.number();
+    const x = this.coordinate(), y = this.coordinate();
     let point = null;
     if (this.isName('contourpoint')) { this.i++; point = this.number(); }
     if (this.isSym('<')) throw new FeaError('Device tables in anchors are not compiled yet', this.loc);
@@ -355,11 +403,10 @@ class Parser {
   /** A value record: a number (format A) or <x y xAdv yAdv>, <NULL>, <name>. */
   valueRecord(vertical) {
     const t = this.peek();
-    if (t.t === 'num') {
-      this.i++;
-      return vertical ? { yAdvance: t.v, vertical } : { xAdvance: t.v, vertical };
+    if (t.t === 'num' || (t.t === 'sym' && t.v === '(')) {
+      const v = this.coordinate();
+      return vertical ? { yAdvance: v, vertical } : { xAdvance: v, vertical };
     }
-    if (t.t === 'sym' && t.v === '(') throw new FeaError('Variable values (axis=value:number) are not compiled yet', t.loc);
     const loc = this.sym('<').loc;
     if (this.isName()) {
       const name = this.name();
@@ -369,7 +416,7 @@ class Parser {
       if (!v) throw new FeaError(`Unknown valueRecordDef "${name}"`, loc);
       return { ...v, vertical };
     }
-    const xPlacement = this.number(), yPlacement = this.number(), xAdvance = this.number(), yAdvance = this.number();
+    const xPlacement = this.coordinate(), yPlacement = this.coordinate(), xAdvance = this.coordinate(), yAdvance = this.coordinate();
     if (this.isSym('<')) throw new FeaError('Device tables in value records are not compiled yet', this.loc);
     this.sym('>');
     return { xPlacement, yPlacement, xAdvance, yAdvance, vertical };
@@ -381,9 +428,36 @@ class Parser {
     return t?.t === 'sym' && t.v === '<' && !(this.peek(1)?.t === 'name' && this.peek(1).v === 'anchor');
   }
 
-  feature() {
-    const loc = this.keyword('feature').loc;
+  /**
+   * conditionset NAME { tag min max; ... } NAME; with user coordinates, as feaLib 4.69.1
+   * parse_conditionset_ reads it.
+   */
+  conditionset() {
+    const loc = this.keyword('conditionset').loc;
+    const name = this.name();
+    this.sym('{');
+    /** @type {Record<string, [number, number]>} */
+    const conditions = {};
+    while (!this.isSym('}')) {
+      const t = this.next();
+      if (t.t !== 'name') throw new FeaError('Expected an axis name', t.loc);
+      if (Object.prototype.hasOwnProperty.call(conditions, t.v)) throw new FeaError(`Repeated condition for axis ${t.v}`, t.loc);
+      const bound = () => { const n = this.next(); if (n.t !== 'num' && n.t !== 'float') throw new FeaError('Expected a number', n.loc); return n.v; };
+      conditions[t.v] = [bound(), bound()];
+      this.semi();
+    }
+    this.sym('}');
+    const end = this.name();
+    if (end !== name) throw new FeaError(`Expected "${name}" to close the conditionset`, loc);
+    this.semi();
+    return { type: 'conditionset', name, conditions, loc };
+  }
+
+  /** A feature block, or with variation, `variation TAG CONDITIONSET { ... } TAG;` (feaLib parse_feature_block_). */
+  feature(variation = false) {
+    const loc = this.keyword(variation ? 'variation' : 'feature').loc;
     const tag = this.tag();
+    const conditionset = variation ? this.name() : null;
     let useExtension = false;
     if (this.isName('useExtension')) { this.i++; useExtension = true; }
     this.sym('{');
@@ -394,9 +468,9 @@ class Parser {
     this.vertical = false;
     this.sym('}');
     const end = this.tag();
-    if (end !== tag) throw new FeaError(`Expected "${tag.trim()}" to close the feature block`, loc);
+    if (end !== tag) throw new FeaError(`Expected "${tag.trim()}" to close the ${variation ? 'variation' : 'feature'} block`, loc);
     this.semi();
-    return { type: 'feature', tag, useExtension, statements, loc };
+    return variation ? { type: 'variation', tag, conditionset, useExtension, statements, loc } : { type: 'feature', tag, useExtension, statements, loc };
   }
 
   lookupBlockOrRef(feature) {
@@ -455,7 +529,7 @@ class Parser {
       else if (v === 'sizemenuname') { this.i++; out.push({ type: 'sizemenuname', ...this.nameRecord(), loc: t.loc }); this.semi(); }
       else if (v === 'featureNames') out.push(this.featureNames());
       else if (v === 'cvParameters') out.push(this.cvParameters());
-      else if (v === 'conditionset' || v === 'variation') throw new FeaError(`"${v}" (feature variations) is not compiled yet`, t.loc);
+      else if (v === 'conditionset' || v === 'variation') throw new FeaError(`"${v}" goes at the top level of the file, outside any feature or lookup block`, t.loc);
       else throw new FeaError(`Unexpected "${v}" in a ${inLookup ? 'lookup' : 'feature'} block`, t.loc);
     }
     return out;

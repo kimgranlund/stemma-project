@@ -25,13 +25,16 @@ const TOOL_LINE_CHARS = 140;
  * images: { draft, shelf } from src/agent/images.js. The draft's images go with the next message
  * (src/ui/chatImages.js fills it), and each one sent is kept on the shelf so a save writes it.
  */
+/**
+ * @param {{ session: any, root: HTMLElement, statusUrl?: string, fetchImpl?: typeof fetch, transport?: any, status?: any, storage?: Storage | null, onSubmit?: (text: string) => void, diagnostics?: any, images?: any }} options
+ */
 export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl = globalThis.fetch, transport, status, storage, onSubmit = () => {}, diagnostics = null, images = null }) {
-  const log = root.querySelector('[data-chat-log]');
+  const log = /** @type {HTMLElement} */ (root.querySelector('[data-chat-log]'));
   const form = root.querySelector('form');
   const input = root.querySelector('textarea');
-  const stopBtn = root.querySelector('[data-chat-stop]');
-  const mode = root.querySelector('[data-chat-mode]');
-  const contextRow = root.querySelector('[data-chat-context]');
+  const stopBtn = /** @type {HTMLElement} */ (root.querySelector('[data-chat-stop]'));
+  const mode = /** @type {HTMLElement} */ (root.querySelector('[data-chat-mode]'));
+  const contextRow = /** @type {HTMLElement} */ (root.querySelector('[data-chat-context]'));
   let reply = null;
   // The pick is read once per message, so every model call of one turn uses the same model.
   const settings = createChatSettings({ ...(storage !== undefined ? { storage } : {}), onChange: () => showMode(settings.status) });

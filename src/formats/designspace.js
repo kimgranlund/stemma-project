@@ -77,6 +77,7 @@ export function readInstances(font, axes = designAxes(font)) {
       familyName: inst.familyName ?? font.familyName, styleName,
       styleMapFamilyName: attrs.stylemapfamilyname, styleMapStyleName: attrs.stylemapstylename,
       postscriptFontName: attrs.postscriptfontname,
+      ...(attrs.filename != null ? { fileName: attrs.filename } : {}),
       location: loc, userLocation: Object.fromEntries(axes.map((a) => [a.tag, mapToUser(a, loc[a.tag])])),
     });
   }

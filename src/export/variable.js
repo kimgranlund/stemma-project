@@ -15,7 +15,7 @@
 // region by region, in gvar (outlines and phantom points), HVAR (advances),
 // MVAR (vertical metrics) and GDEF + GPOS (kerning, and mark and mkmk from the anchors, varying with the masters).
 
-import { exportTargets, resolveExportTarget, skipExportGlyphs, skippedTreatments, featuresSource } from './sources.js';
+import { exportTargets, resolveExportTarget, skipExportGlyphs, skippedTreatments, featuresSource, featureSyntaxProblem } from './sources.js';
 import { fontLayout } from './features.js';
 import { designAxes, mapToUser, readRules } from '../formats/designspace.js';
 import { featureVariations, variationLookups } from './featureVars.js';
@@ -28,6 +28,7 @@ import { variableMarkAttachment } from './marks.js';
 import { makeFvar, makeAvar, makeSTAT, makeGvar, makeHvar, makeMvar, makeVarStore } from './vartables.js';
 import { writeSfnt } from './sfnt.js';
 import { defaultMasterOf, unitsPerEmOf } from '../core/model.js';
+import { variableScalars } from './feaScalars.js';
 import { variableItalicRecipe, derivedTarget, italicStyleName, italicSuffix, swapLayers, shearLayers, italicAngleOf } from './derive.js';
 
 /** The axis <map> pairs, [user, design], sorted by user value. */
@@ -51,6 +52,11 @@ function variableAxes(font) {
 
 function axesForFvar(axes) {
   return axes.map((a) => {
+    // An axis map must rise: avar cannot hold one that turns back, and fontTools varLib refuses it
+    // ("mapping output values must be in ascending order", varLib/__init__.py _add_avar, 4.69.1, read 13 December 2026).
+    const pairs = axisMap(a);
+    const back = pairs.findIndex(([, d], i) => i > 0 && d < pairs[i - 1][1]);
+    if (back > 0) throw new Error(`export variable: the ${a.name ?? a.tag} axis map goes back down (user ${pairs[back - 1][0]} is design ${pairs[back - 1][1]}, user ${pairs[back][0]} is design ${pairs[back][1]}); fontmake refuses it too. Fix the axis map (in Glyphs, the masters' and instances' Axis Location values) so design values rise with user values.`);
     const user = { min: mapToUser(a, a.min), default: mapToUser(a, a.default), max: mapToUser(a, a.max) };
     const segment = axisMap(a).map(([u, d]) => [normalizeValue(u, [user.min, user.default, user.max]), normalizeValue(d, [a.min, a.default, a.max])]);
     return { ...a, user, segment };
@@ -155,6 +161,8 @@ const MVAR_TAGS = {
  */
 export async function compileVariable(font, { tree = null, srcDir = '', omitSkipped = false, now = Date.now(), italic = false, linkItalic = false } = {}) {
   if (font.masters.length < 2) throw new Error('export variable: a variable font needs at least two masters; this font has one. Export otf or ttf instead.');
+  const feaProblem = featureSyntaxProblem(font, tree, srcDir);
+  if (feaProblem) throw new Error(`export variable: ${feaProblem}`);
   const notes = new Set();
   const axes = variableAxes(font);
   const fvarAxes = axesForFvar(axes);
@@ -176,6 +184,17 @@ export async function compileVariable(font, { tree = null, srcDir = '', omitSkip
     return slant ? { ...r, layers: swapLayers(font, r.layers, slant.recipe.swaps, { skip: skipped, styleName: `${italicName(t.styleName)} (variable italic)` }) } : r;
   });
   skippedTreatments('export variable', resolved.flatMap((r) => r.skipped), { omitSkipped }).forEach((n) => notes.add(n));
+  // Intermediate layers (Glyphs brace layers) are sparse sources: each holds only the glyphs drawn there, and
+  // varies them through a model of the sources that have them, as varLib does (docs/design/masters-and-axes.md).
+  // A composite there finds its components as drawn at that location.
+  const braced = (font.designspace?.intermediates ?? []).filter((im) => font.masters.some((m) => m.id === im.master)).map((im) => {
+    const at = resolveExportTarget(font, { kind: 'instance', styleName: im.name, location: { ...Object.fromEntries(axes.map((a) => [a.tag, a.default])), ...im.location } }, { tree, srcDir, axes });
+    const swap = (/** @type {Record<string, any>} */ ls) => (slant ? swapLayers(font, ls, slant.recipe.swaps, { skip: skipped, styleName: `${im.name} (variable italic)` }) : ls);
+    const flat = swap(at.layers);
+    const own = Object.fromEntries(Object.entries(flat).filter(([n]) => font.glyphs[n]?.intermediates?.[im.id]));
+    return { name: im.name, location: { ...Object.fromEntries(axes.map((a) => [a.tag, a.default])), ...im.location }, layers: own, flat };
+  }).filter((b) => Object.keys(b.layers).length);
+  if (braced.length) notes.add(`${braced.length} intermediate layer${braced.length === 1 ? '' : 's'} (${braced.map((b) => b.name).join(', ')}) vary ${new Set(braced.flatMap((b) => Object.keys(b.layers))).size} glyphs as sparse sources, as fontmake builds brace layers.`);
   // A contour that collapses between the masters (they start it at different points) exports blank
   // there. Check the named instances and the midpoint of every pair of masters; a finite sample.
   const samples = [
@@ -207,10 +226,12 @@ export async function compileVariable(font, { tree = null, srcDir = '', omitSkip
   };
   model.supports.slice(1).forEach(regionIndex);
   const submodels = new Map();
+  const allLocations = [...locations, ...braced.map((b) => b.location)];
+  const mastersOnly = allLocations.map((_, i) => (i < locations.length ? '1' : '0')).join('');
   const modelFor = (has) => {
-    if (has.every(Boolean)) return model;
     const key = has.map(Number).join('');
-    if (!submodels.has(key)) submodels.set(key, designModel(locations.filter((_, i) => has[i]), axes));
+    if (key === mastersOnly) return model;
+    if (!submodels.has(key)) submodels.set(key, designModel(allLocations.filter((_, i) => has[i]), axes));
     return submodels.get(key);
   };
 
@@ -233,25 +254,49 @@ export async function compileVariable(font, { tree = null, srcDir = '', omitSkip
   if (slant) {
     // Every master slanted by the same recipe, overlaps kept: merging them per master would break point compatibility.
     for (const r of resolved) r.layers = shearLayers(r.layers, { ...slant.recipe, overlap: 'keep' });
+    for (const b of braced) { b.layers = shearLayers(b.layers, { ...slant.recipe, overlap: 'keep' }); b.flat = shearLayers(b.flat, { ...slant.recipe, overlap: 'keep' }); }
     if (slant.recipe.swaps?.length) notes.add(`${slant.recipe.swaps.map((p) => p.join(' and ')).join(', ')} swapped drawings, advances and anchors in every master; Unicode, export and kerning stay with the names.`);
     notes.add(`Every master is slanted by ${slant.recipe.angle}° with components decomposed and overlaps kept, as a variable font interpolates each master as drawn.`);
   }
   const glyphNames = ['.notdef', ...names.filter((n) => n !== '.notdef')];
   const exported = new Set(glyphNames);
   const gidOf = new Map(glyphNames.map((n, i) => [n, i]));
-  const flats = resolved.map((r) => ({ glyphs: Object.fromEntries(Object.entries(r.layers).map(([n, l]) => [n, { layers: { export: l } }])) }));
+  const sources = [...resolved.map((r) => ({ layers: r.layers, flat: r.layers })), ...braced];
+  const flats = sources.map((r) => ({ glyphs: Object.fromEntries(Object.entries(r.flat).map(([n, l]) => [n, { layers: { export: l } }])) }));
 
   const problems = [];
   let open = 0, decomposed = 0, sparse = 0;
   const glyphs = [], gvarGlyphs = [], hvarRows = [];
+  // Whether a glyph's components, at any depth, are drawn in an intermediate source.
+  const braceUse = braced.map(() => new Map());
+  const usesBraced = (name, k, seen = new Set()) => {
+    if (braceUse[k].has(name)) return braceUse[k].get(name);
+    if (seen.has(name)) return false;
+    seen.add(name);
+    const bases = new Set(resolved.flatMap((r) => (r.layers[name]?.components ?? []).map((c) => c.base)));
+    const out = [...bases].some((b) => Boolean(braced[k].layers[b]) || usesBraced(b, k, seen));
+    braceUse[k].set(name, out);
+    return out;
+  };
   for (const name of glyphNames) {
-    const has = resolved.map((r) => !!r.layers[name]);
-    if (!has.every(Boolean)) sparse++;
-    const idx = has.map((h, i) => (h ? i : -1)).filter((i) => i >= 0);
-    const layers = idx.map((i) => resolved[i].layers[name]);
-    const flatsFor = idx.map((i) => flats[i]);
+    let has = sources.map((r) => !!r.layers[name]);
+    if (!has.slice(0, locations.length).every(Boolean)) sparse++;
+    let idx = [], layers = [], flatsFor = [];
+    const pick = () => {
+      idx = has.map((h, i) => (h ? i : -1)).filter((i) => i >= 0);
+      layers = idx.map((i) => sources[i].layers[name] ?? sources[i].flat[name]);
+      flatsFor = idx.map((i) => flats[i]);
+      return compatibleGlyph(name, layers, flatsFor, exported, maxErr);
+    };
     if (openNames.has(name)) open++;
-    const g = compatibleGlyph(name, layers, flatsFor, exported, maxErr);
+    let g = pick();
+    // A glyph drawn out of its components is defined wherever one of them is (ufo2ft's
+    // ensureCompositeDefinedAtComponentLocations, 3.11.0, read 13 December 2026): at an intermediate
+    // it lacks, it takes its own drawing blended there, with the components as drawn there.
+    if (!g.problem && g.kind === 'simple' && braced.length && layers.some((l) => l.components?.length)) {
+      const more = has.map((h, i) => h || (i >= resolved.length && Boolean(sources[i].flat[name]) && usesBraced(name, i - resolved.length)));
+      if (more.some((h, i) => h !== has[i])) { has = more; g = pick(); }
+    }
     if (g.problem) { problems.push(`${name} (${g.problem})`); continue; }
     const d = idx.indexOf(defIdx);
     const advances = layers.map((l) => Math.max(0, otRound(l.width ?? 0)));
@@ -324,7 +369,7 @@ export async function compileVariable(font, { tree = null, srcDir = '', omitSkip
     return row;
   };
   // Mark and mkmk from the anchors, each coordinate varying as the masters' anchors do.
-  const attach = variableMarkAttachment(glyphs.map((g) => g.name), resolved.map((r) => r.layers), defIdx, gidOf, (vals, has) => {
+  const attach = variableMarkAttachment(glyphs.map((g) => g.name), sources.map((r) => r.layers), defIdx, gidOf, (vals, has) => {
     const idx = has.map((h, i) => (h ? i : -1)).filter((i) => i >= 0);
     const m = modelFor(has);
     m.supports.forEach((sp, k) => { if (k) regionIndex(sp); }); // a sparse anchor's own model may add regions
@@ -392,9 +437,30 @@ export async function compileVariable(font, { tree = null, srcDir = '', omitSkip
 
   // One item variation store in GDEF for kerning and anchors.
   const varRows = [...kern.rows, ...attach.refs.map((r) => r.row)];
-  const gdefStore = varRows.length ? makeVarStore(regions, varRows.map(pad)) : null;
-  kern.refs.forEach((v, i) => { v.device = gdefStore.index[i]; });
-  attach.refs.forEach((v, i) => { v.device = gdefStore.index[kern.rows.length + i]; });
+  // features.fea's variable values join the store too; their own models may need regions of their own,
+  // which only GDEF's region list gets (gvar, HVAR and MVAR keep the shared one).
+  const featureScalars = variableScalars(axes);
+  // The kerning and anchor lookups see that they carry devices now; the indices come when the store is built.
+  for (const v of [...kern.refs, ...attach.refs]) v.device = { outer: 0, inner: 0 };
+  const finishStore = () => {
+    const gRegions = regions.slice(), gIds = new Map(regionIds);
+    const gIndex = (support) => {
+      const r = regionOf(support, axes), k = regionKey(r);
+      if (!gIds.has(k)) { gIds.set(k, gRegions.length); gRegions.push(r); }
+      return gIds.get(k);
+    };
+    const scalarRows = featureScalars.items.map(({ supports, deltas }) => {
+      const at = supports.map((sp, k) => (k ? gIndex(sp) : -1));
+      return { at, deltas };
+    }).map(({ at, deltas }) => { const row = new Array(gRegions.length).fill(0); at.forEach((i, k) => { if (k) row[i] += deltas[k]; }); return row; });
+    const rows = [...varRows, ...scalarRows].map((r) => [...r, ...new Array(gRegions.length - r.length).fill(0)]);
+    if (!rows.length) return null;
+    const store = makeVarStore(gRegions, rows);
+    kern.refs.forEach((v, i) => Object.assign(v.device, store.index[i]));
+    attach.refs.forEach((v, i) => Object.assign(v.device, store.index[kern.rows.length + i]));
+    featureScalars.items.forEach((item, i) => Object.assign(item.device, store.index[varRows.length + i]));
+    return store.bytes;
+  };
   const calt = caltForExport(font, gidOf, source?.text ?? null);
   // Designspace rules: glyph swaps by location, as GSUB feature variations (rvrn), the way varLib builds them.
   const { rules, featureTags, problems: ruleProblems } = readRules(font, axes);
@@ -402,7 +468,7 @@ export async function compileVariable(font, { tree = null, srcDir = '', omitSkip
   const fvars = rules.length ? featureVariations(rules, fvarAxes, gidOf) : null;
   if (fvars?.skipped.length) notes.add(`Rule substitutions left out, naming glyphs the font does not have: ${fvars.skipped.slice(0, 5).join('; ')}${fvars.skipped.length > 5 ? ' ...' : ''}`);
   if (fvars?.records.length) notes.add(`${rules.length} designspace rule${rules.length === 1 ? '' : 's'} became glyph swaps by location (${featureTags.join(', ')} feature variations).`);
-  const layout = fontLayout({ source, gidOf, pairs: kern.pairs, marks: attach.count ? attach : null, calt, store: gdefStore?.bytes ?? null, firstNameID: 256 + extra.size, variations: variationLookups(fvars, featureTags) });
+  const layout = fontLayout({ source, gidOf, pairs: kern.pairs, marks: attach.count ? attach : null, calt, firstNameID: 256 + extra.size, variations: variationLookups(fvars, featureTags), axes, scalars: { resolve: featureScalars.resolve, finish: finishStore } });
   layout.notes.forEach((n) => notes.add(n));
   const { GPOS: gpos, GSUB: gsub, GDEF: gdef } = layout;
   const avar = makeAvar(fvarAxes.map((a) => a.segment));
@@ -437,7 +503,7 @@ export async function compileVariable(font, { tree = null, srcDir = '', omitSkip
   if (skip.size) notes.add(`${[...skip].filter((n) => font.glyphs[n]).length} glyph${skip.size === 1 ? ' is' : 's are'} left out as public.skipExportGlyphs asks.`);
   notes.add('Overlapping paths are kept, as fontmake does for variable fonts: each master is interpolated as drawn.');
   notes.add('Curves are converted to quadratics within 0.001 em with the same number of points in every master, and the font carries no hinting.');
-  if (source) notes.add('features.fea comes from the default master, as fontmake takes it; its positions do not vary between masters.');
+  if (source) notes.add('features.fea comes from the default master, as fontmake takes it; its positions vary only where it writes variable values, (wght=400:10 wght=700:20).');
 
   const bytes = writeSfnt(tables, 'ttf');
   const familyName = font.familyName ?? info.familyName;

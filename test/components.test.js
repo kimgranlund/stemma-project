@@ -27,8 +27,8 @@ test('glif: a component with a transform reads into the model and writes back', 
 
 test('componentPaths flattens nested components with their transforms composed', async () => {
   const s = createSession({ font: createSampleFont() });
-  await build(s, [{ op: 'createGlyph', args: { name: 'v.one' } }, { op: 'addComponent', args: { base: 'v', x: 100 } }]);
-  await build(s, [{ op: 'createGlyph', args: { name: 'v.two' } }, { op: 'addComponent', args: { base: 'v.one', x: 10, y: 5 } }]);
+  await build(s, [{ op: 'createGlyph', args: { glyph: 'v.one' } }, { op: 'addComponent', args: { base: 'v', x: 100 } }]);
+  await build(s, [{ op: 'createGlyph', args: { glyph: 'v.two' } }, { op: 'addComponent', args: { base: 'v.one', x: 10, y: 5 } }]);
   const layer = s.font.glyphs['v.two'].layers['m-light'];
   const paths = componentPaths(layer, s.font);
   assert.equal(paths.length, 1);
@@ -39,14 +39,14 @@ test('componentPaths flattens nested components with their transforms composed',
 
 test('a component cycle through another glyph is refused', async () => {
   const s = createSession({ font: createSampleFont() });
-  await build(s, [{ op: 'createGlyph', args: { name: 'a1' } }, { op: 'addComponent', args: { base: 'o' } }]);
+  await build(s, [{ op: 'createGlyph', args: { glyph: 'a1' } }, { op: 'addComponent', args: { base: 'o' } }]);
   await assert.rejects(build(s, [{ op: 'addComponent', glyph: 'o', args: { base: 'a1' } }]), /loop/);
 });
 
 test('undoing a rename puts the components back on the old name', async () => {
   const s = createSession({ font: createSampleFont() });
-  await build(s, [{ op: 'createGlyph', args: { name: 'o.copy' } }, { op: 'addComponent', args: { base: 'o' } }]);
-  await runCommand(s, 'edit renameGlyph name=o to=o.ss01 -- Rename');
+  await build(s, [{ op: 'createGlyph', args: { glyph: 'o.copy' } }, { op: 'addComponent', args: { base: 'o' } }]);
+  await runCommand(s, 'edit renameGlyph glyph=o to=o.ss01 -- Rename');
   assert.equal(s.font.glyphs['o.copy'].layers['m-bold'].components[0].base, 'o.ss01');
   await runCommand(s, 'undo');
   assert.equal(s.font.glyphs['o.copy'].layers['m-bold'].components[0].base, 'o');
@@ -61,7 +61,7 @@ test('compatibility checks compare components across masters', () => {
 
 test('the canvas outline and render include components', async () => {
   const s = createSession({ font: createSampleFont() });
-  await build(s, [{ op: 'createGlyph', args: { name: 'o.copy' } }, { op: 'addComponent', args: { base: 'o' } }]);
+  await build(s, [{ op: 'createGlyph', args: { glyph: 'o.copy' } }, { op: 'addComponent', args: { base: 'o' } }]);
   assert.equal(s.state.glyph, 'o.copy');
   assert.equal(s.live().layer.paths.length, 2);
   assert.match(s.tools.render(), /d="M/);
@@ -70,7 +70,7 @@ test('the canvas outline and render include components', async () => {
 
 test('components save to UFO and open again', async () => {
   const s = createSession({ font: createSampleFont() });
-  await build(s, [{ op: 'createGlyph', args: { name: 'o.copy' } }, { op: 'addComponent', args: { base: 'o', x: { Light: 10, Bold: 20 } } }]);
+  await build(s, [{ op: 'createGlyph', args: { glyph: 'o.copy' } }, { op: 'addComponent', args: { base: 'o', x: { Light: 10, Bold: 20 } } }]);
   const fs = createMemoryFS();
   await saveProject(fs, s.font);
   const { font } = await loadProject(fs);
@@ -80,7 +80,7 @@ test('components save to UFO and open again', async () => {
 
 // #56: accepting part of a proposal must not leave a component pointing at a glyph left out.
 const partProposal = (s) => s.tools.edit([
-  { op: 'createGlyph', args: { name: 'part' } },
+  { op: 'createGlyph', args: { glyph: 'part' } },
   { op: 'addComponent', glyph: 'part', args: { base: 'o' } },
   { op: 'addComponent', glyph: 'n', args: { base: 'part' } },
 ], { why: 'Share the bowl', propose: true });
@@ -133,8 +133,8 @@ test('the refusal follows a rebase onto a glyph the person edited meanwhile', ()
 
 test('accepting a rename without the glyphs that follow it is refused', async () => {
   const s = createSession({ font: createSampleFont() });
-  await build(s, [{ op: 'createGlyph', args: { name: 'o.copy' } }, { op: 'addComponent', args: { base: 'o' } }]);
-  const draft = s.tools.edit([{ op: 'renameGlyph', args: { name: 'o', to: 'o.ss01' } }], { why: 'Rename', propose: true });
+  await build(s, [{ op: 'createGlyph', args: { glyph: 'o.copy' } }, { op: 'addComponent', args: { base: 'o' } }]);
+  const draft = s.tools.edit([{ op: 'renameGlyph', args: { glyph: 'o', to: 'o.ss01' } }], { why: 'Rename', propose: true });
   assert.throws(() => s.tools.commit(draft.proposal, { exceptGlyphs: ['o.copy'] }), (e) => e.code === 'component-broken' && e.required.includes('o.copy'));
   assert.ok(s.state.proposals.has(draft.proposal));
   s.tools.commit(draft.proposal);
@@ -143,10 +143,10 @@ test('accepting a rename without the glyphs that follow it is refused', async ()
 
 test('accepting a deletion without the decompose that frees it is refused', async () => {
   const s = createSession({ font: createSampleFont() });
-  await build(s, [{ op: 'createGlyph', args: { name: 'o.copy' } }, { op: 'addComponent', args: { base: 'o' } }]);
+  await build(s, [{ op: 'createGlyph', args: { glyph: 'o.copy' } }, { op: 'addComponent', args: { base: 'o' } }]);
   const draft = s.tools.edit([
     { op: 'decomposeComponents', glyph: 'o.copy', args: {} },
-    { op: 'deleteGlyph', args: { name: 'o' } },
+    { op: 'deleteGlyph', args: { glyph: 'o' } },
   ], { why: 'Drop o', propose: true });
   assert.throws(() => s.tools.commit(draft.proposal, { glyphs: ['o'] }), (e) => e.code === 'component-broken' && e.required.includes('o.copy'));
   assert.ok(s.font.glyphs.o, 'o is still there');
@@ -184,9 +184,9 @@ test('brokenComponents reports a missing base and a loop', () => {
 function usesFixture() {
   const s = createSession({ font: createSampleFont(), glyph: 'o' });
   const steps = [
-    { op: 'createGlyph', args: { name: 'linked' } }, { op: 'createGlyph', args: { name: 'nested' } },
-    { op: 'createGlyph', args: { name: 'twice' } }, { op: 'createGlyph', args: { name: 'detached' } },
-    { op: 'createGlyph', args: { name: 'mirror' } }, { op: 'createGlyph', args: { name: 'boldonly' } },
+    { op: 'createGlyph', args: { glyph: 'linked' } }, { op: 'createGlyph', args: { glyph: 'nested' } },
+    { op: 'createGlyph', args: { glyph: 'twice' } }, { op: 'createGlyph', args: { glyph: 'detached' } },
+    { op: 'createGlyph', args: { glyph: 'mirror' } }, { op: 'createGlyph', args: { glyph: 'boldonly' } },
   ];
   s.tools.edit(steps, { why: 'Hosts' });
   const t = [1, 0, 0, 1, 0, 0];

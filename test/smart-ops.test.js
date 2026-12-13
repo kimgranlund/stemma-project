@@ -66,7 +66,7 @@ test('addGlyphAxis and addSmartLayer make a new part smart; editing the smart la
   assert.equal(top(s.font.glyphs.A.smartLayers[m.id][0].paths), top(A.layers[m.id].paths) - 100);
   assert.equal(top(s.font.glyphs.A.layers[m.id].paths), top(A.layers[m.id].paths), 'the master layer did not move');
   // A placement of A at Tall = 50 draws half way.
-  s.tools.edit([{ op: 'createGlyph', args: { name: 'Asmall' } }, { op: 'addComponent', args: { base: 'A' } }], { why: 'place' });
+  s.tools.edit([{ op: 'createGlyph', args: { glyph: 'Asmall' } }, { op: 'addComponent', args: { base: 'A' } }], { why: 'place' });
   const comp = s.font.glyphs.Asmall.layers[m.id].components[0];
   assert.equal(top(drawn(s.font, 'Asmall', m.id)), top(A.layers[m.id].paths), 'no values: the master shape');
   s.tools.edit([{ op: 'setComponentValues', args: { id: comp.id, values: { Tall: 50 } } }], { glyph: 'Asmall' });

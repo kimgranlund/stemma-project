@@ -10,14 +10,21 @@ Saving and opening: UFO 3 and the designspace, the .stemma project folder, zip, 
 | `checkpoints.js` | Checkpoints and saved proposals in the .stemma folder. |
 | `client.js` | The page's handle on the project store. |
 | `derivedStyles.js` | The derive tool, split from files.js; the file service exposes it as derive. |
+| `fileExport.js` | Export in the files service: what an export would write (exportSummary), the export tool, which holds a proposal when alwaysPropose lists export, and accept, which writes an … |
+| `fileOpen.js` | Opening in the files service: the projects saved in this browser (list, open, delete, storage), picked folders, .glyphs files and zips, a new family, save as, and loading an … |
+| `fileSave.js` | The save state of the files service: which undo steps are already in history/index.jsonl, the session id, the revision last saved, the linked folder, and save itself. |
 | `files.js` | The files service: save, open and export, shared by the header, the CLI and the agent. |
 | `fs.js` | File system adapters with one small async interface, so the project code runs the same on OPFS, a folder the person linked, and memory (tests): list(prefix) every file path under … |
 | `glif.js` | .glif (UFO 3 glyph format 2) <-> one Stemma layer. |
-| `module.json` | The folder's manifest: layer io, may import core, vocab, export, formats; runs in page, worker, node. |
+| `module.json` | The folder's manifest: layer io, may import core, vocab, export, formats, vendor; runs in page, worker, node. |
 | `project.js` | The .stemma project folder: save and load a font with its settings and history, on any adapter from fs.js. |
+| `proofSamples.js` | Saved proof samples and the receipts of built fonts, in the files service: the sample book (samples.js) of the open project, the bytes of the last build kept in memory, the sample … |
 | `samples.js` | Saved proof samples and the receipts of built fonts (issue #86). |
 | `savedProposals.js` | Open edit proposals kept in the project's proposals/ folder: written by each save and rebuilt from their steps on open, so a proposal survives a reload. |
 | `store.js` | The project store: every project's working copy, in one file system. |
+| `storeExport.js` | Files built from a saved project for the person: the .stemma.zip, the UFO zip, a .glyphs file or package, OpenType fonts with a receipt for each, and a sample compared against a … |
+| `storeImport.js` | Importing into the project store: picked folders, zips and .glyphs files become projects. |
+| `storeLinked.js` | A linked folder on disk kept in step with the project in the store (Chromium's File System Access): only changed files are written, and a file changed on disk since the last sync … |
 | `storeWorker.js` | The store worker: the only code that writes to OPFS. |
 | `storedIds.js` | Vocabulary names in saved fonts: the model and the code use code names (inkTrap, serifPart), and files store the concept's id (treatment:ink-trap, anatomy:serif-part). |
 | `ufo.js` | UFO 3 masters and the designspace <-> the Stemma font model. |
@@ -34,6 +41,7 @@ Saving and opening: UFO 3 and the designspace, the .stemma project folder, zip, 
 | `openstep.js` | The ASCII property list that .glyphs files use (the OpenStep format): { key = value; "quoted key" = "a \"string\""; list = (1, (2,3,l), ""); data = <4142>; } parseOpenStep() keeps … |
 | `package.js` | A .glyphspackage folder <-> the same data as one .glyphs file. |
 | `readGlyphs.js` | A Glyphs 3 .glyphs file -> a designspace and one UFO 3 per master, as a tree of files (Map of path -> text). |
+| `variableFeatures.js` | Glyphs' variable feature syntax -> feaLib's, as glyphsLib 6.17.2 converts it when it writes features.fea (builder/variable_features.py, VariableFeatureConverter, read 13 December … |
 | `writeGlyphs.js` | A Stemma font, opened from its saved UFOs, -> a Glyphs 3 .glyphs file. |
 
 <!-- end of generated part -->

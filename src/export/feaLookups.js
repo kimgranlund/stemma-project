@@ -5,7 +5,7 @@
 
 import { FeaError } from '../formats/fea.js';
 import { BinWriter } from './sfnt.js';
-import { coverageTable, valueFormat, writeValue, anchorTable } from './layout.js';
+import { coverageTable, valueFormat, writeValue, anchorTable, DeviceSink } from './layout.js';
 import { segments, same, sameLookups, sameValue, u16list, withSets, singleSubst, multipleSubst, ligatureSubst, chainFormat3, anchorMatrix, ligatureArray, pairGlyphsByFormat, pairClassRun, BREAK } from './feaSubtables.js';
 
 // ---------------------------------------------------------------- lookups by glyph name
@@ -164,11 +164,13 @@ export class SinglePosB extends LookupB {
         rows.sort((a, b) => a[0] - b[0]);
         const cov = coverageTable(rows.map(([g]) => g));
         const w = new BinWriter();
+        const devices = new DeviceSink(0);
         if (rows.every(([, v]) => sameValue(v, rows[0][1]))) {
-          w.u16(1).u16(0).u16(f); writeValue(w, rows[0][1], f);
+          w.u16(1).u16(0).u16(f); writeValue(w, rows[0][1], f, devices);
         } else {
-          w.u16(2).u16(0).u16(f).u16(rows.length); for (const [, v] of rows) writeValue(w, v, f);
+          w.u16(2).u16(0).u16(f).u16(rows.length); for (const [, v] of rows) writeValue(w, v, f, devices);
         }
+        devices.flush(w);
         w.setU16(2, w.length);
         w.bytes(cov);
         return w.toBytes();

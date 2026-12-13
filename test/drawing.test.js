@@ -294,10 +294,10 @@ test('#76: the stale-inputs refusal holds when the edit would be run again whole
   const renamed = createSession({ font: hFont(), glyph: 'H', master: 'm-light' });
   const r = renamed.tools.edit(unionOf('this'), { why: 'Join', propose: true });
   renamed.tools.edit([{ op: 'moveNodes', args: { ids: ['n12'], dx: 5, dy: 0 } }], { why: 'Nudge the bar' });
-  renamed.tools.edit([{ op: 'renameGlyph', args: { name: 'H', to: 'Hh' } }], { why: 'Rename' });
+  renamed.tools.edit([{ op: 'renameGlyph', args: { glyph: 'H', to: 'Hh' } }], { why: 'Rename' });
   assert.throws(() => renamed.tools.commit(r.proposal), (e) => e.code === 'stale-inputs' && /in Hh changed/.test(e.message));
   const withFontOp = createSession({ font: hFont(), glyph: 'H', master: 'm-light' });
-  const r2 = withFontOp.tools.edit([...unionOf('this'), { op: 'createGlyph', args: { name: 'X' } }], { why: 'Join and add X', propose: true });
+  const r2 = withFontOp.tools.edit([...unionOf('this'), { op: 'createGlyph', args: { glyph: 'X' } }], { why: 'Join and add X', propose: true });
   withFontOp.tools.edit([{ op: 'moveNodes', glyph: 'H', args: { ids: ['n12'], dx: 5, dy: 0 } }], { why: 'Nudge the bar' });
   assert.throws(() => withFontOp.tools.commit(r2.proposal), (e) => e.code === 'stale-inputs');
 });

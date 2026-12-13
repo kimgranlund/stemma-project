@@ -52,7 +52,7 @@ export function logLine(e) {
  * They go in Copy JSON and Export all only, never in the issue text or link.
  */
 export function buildReport({ entries = [], turns = [], script = '', log = [], env = null, context = null, app = null,
-  include = {}, only = null, title, expected = '', now = Date.now(), kind = 'report', outlines = false, images = [] } = {}) {
+  include = {}, only = null, title = '', expected = '', now = Date.now(), kind = 'report', outlines = false, images = [] } = {}) {
   const inc = Object.fromEntries(GROUPS.map((g) => [g, include[g] !== false]));
   const cmd = outlines ? redactText : redactOutline;
   const picked = only ? entries.filter((e) => only.includes(e.id)) : entries;
@@ -126,7 +126,11 @@ export function exportFileName(date = new Date()) {
   return `stemma-diagnostics-${date.getFullYear()}-${p(date.getMonth() + 1)}-${p(date.getDate())}-${p(date.getHours())}${p(date.getMinutes())}.json`;
 }
 
-/** The notice's one line for a run of new errors. */
+/**
+ * The notice's one line for a run of new errors.
+ * @param {number} newErrors
+ * @param {{ latest?: string, seconds?: number }} [options]
+ */
 export function noticeText(newErrors, { latest, seconds } = {}) {
   if (newErrors <= 1) return latest ? latest.split('\n')[0].slice(0, 120) : 'Something failed';
   return seconds ? `${newErrors} errors in ${seconds} s` : `${newErrors} errors`;

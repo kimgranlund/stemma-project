@@ -1059,7 +1059,7 @@
     "o.ss01"
    ],
    "calls": [
-    "edit renameGlyph name=o to=o.ss01"
+    "edit renameGlyph glyph=o to=o.ss01"
    ],
    "expect": [
     {
@@ -1085,7 +1085,7 @@
     "v"
    ],
    "calls": [
-    "edit deleteGlyph name=v"
+    "edit deleteGlyph glyph=v"
    ],
    "expect": [
     {
@@ -1110,7 +1110,7 @@
     "n"
    ],
    "calls": [
-    "edit setUnicodes name=n unicodes=U+006E,U+0272"
+    "edit setUnicodes glyph=n unicodes=U+006E,U+0272"
    ],
    "expect": [
     {
@@ -2324,7 +2324,7 @@
    "id": "recipe-oacute",
    "category": "anchors",
    "setup": [
-    "edit [{\"op\":\"addAnchor\",\"args\":{\"name\":\"top\",\"x\":{\"Light\":280,\"Bold\":300},\"y\":500},\"glyph\":\"o\"},{\"op\":\"createGlyph\",\"args\":{\"name\":\"acutecomb\",\"unicodes\":[\"U+0301\"],\"category\":\"Mark\",\"width\":0}},{\"op\":\"addRectangle\",\"args\":{\"x\":20,\"y\":40,\"width\":40,\"height\":120},\"glyph\":\"acutecomb\"},{\"op\":\"addAnchor\",\"args\":{\"name\":\"_top\",\"x\":40,\"y\":0},\"glyph\":\"acutecomb\"}] -- Parts (setup)"
+    "edit [{\"op\":\"addAnchor\",\"args\":{\"name\":\"top\",\"x\":{\"Light\":280,\"Bold\":300},\"y\":500},\"glyph\":\"o\"},{\"op\":\"createGlyph\",\"args\":{\"glyph\":\"acutecomb\",\"unicodes\":[\"U+0301\"],\"category\":\"Mark\",\"width\":0}},{\"op\":\"addRectangle\",\"args\":{\"x\":20,\"y\":40,\"width\":40,\"height\":120},\"glyph\":\"acutecomb\"},{\"op\":\"addAnchor\",\"args\":{\"name\":\"_top\",\"x\":40,\"y\":0},\"glyph\":\"acutecomb\"}] -- Parts (setup)"
    ],
    "turns": [
     "Build an o with an acute accent from the o and the acute."
@@ -2574,7 +2574,7 @@
    "id": "alternates-repeat-o",
    "category": "alternates",
    "setup": [
-    "edit createGlyph name=o.ss01 width=580 -- An alternate o (setup)",
+    "edit createGlyph glyph=o.ss01 width=580 -- An alternate o (setup)",
     "edit addRectangle x=60 y=0 width=460 height=500 --glyph o.ss01 -- Draw it (setup)"
    ],
    "turns": [

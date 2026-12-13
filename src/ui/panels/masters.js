@@ -7,11 +7,13 @@
 // out of step until the other masters follow; this pane lists them, and a
 // click opens the glyph in that master. Its Scrub section previews the glyph
 // in view at any axis location or named instance (GitHub issue #68), through
-// the read-only interpolate tool, which runs in the worker pool.
+// the read-only interpolate tool, which runs in the worker pool. Its Intermediate layers section
+// (Glyphs brace layers, issue #234) lists them with the glyphs that have one, adds one to the
+// glyph in view, moves and deletes them, through addIntermediate, setIntermediate and deleteIntermediate.
 
 import { render } from '../../vendor/solid/web/web.js';
 import { For, Show, createMemo, createSignal, createEffect } from '../../vendor/solid/solid-js/solid.js';
-import { axesOf, axisMap, designToUser, instanceLocation, designspaceProblems, tagAdvice, rangeAdvice } from '../../core/designspace.js';
+import { axesOf, axisMap, designToUser, userToDesign, instanceLocation, designspaceProblems, tagAdvice, rangeAdvice } from '../../core/designspace.js';
 import { defaultMasterOf } from '../../core/model.js';
 import { checkCompatibility } from '../../core/checks.js';
 import { inspectionInView } from '../../core/inspection.js';
@@ -87,7 +89,24 @@ export function mastersModel(font) {
       location: axes.map((a) => ({ tag: a.tag, user: designToUser(a, loc[a.tag]) })),
     };
   });
-  return { masters, axes: axisRows, instances, problems: designspaceProblems(font), defaultMaster: def.id };
+  const holders = new Map();
+  for (const [name, glyph] of Object.entries(font.glyphs)) for (const iid of Object.keys(glyph.intermediates ?? {})) {
+    if (!holders.has(iid)) holders.set(iid, []);
+    holders.get(iid).push(name);
+  }
+  const intermediates = (font.designspace?.intermediates ?? []).map((im) => {
+    const m = font.masters.find((x) => x.id === im.master);
+    return {
+      id: im.id, name: im.name, master: { id: im.master, name: m?.name ?? im.master },
+      location: axes.map((a) => {
+        const design = im.location?.[a.tag] ?? m?.location?.[a.tag] ?? null;
+        const user = design == null ? null : designToUser(a, design);
+        return { tag: a.tag, design, user, mapped: user != null && Math.abs(user - design) > 1e-9 };
+      }),
+      glyphs: holders.get(im.id) ?? [],
+    };
+  });
+  return { masters, axes: axisRows, instances, intermediates, problems: designspaceProblems(font), defaultMaster: def.id };
 }
 
 /** "wght 400 · wdth 100" in the given space; for design, the user value follows in brackets where a map makes them differ. */
@@ -325,6 +344,56 @@ function mountPanel(html, el, { session, ui }) {
       </li>`;
     }
 
+    function IntermediateRow(get) {
+      const has = () => get().glyphs.includes(ui.glyph());
+      const submit = (e) => {
+        e.preventDefault();
+        const im = get();
+        const location = numbersFrom(e.currentTarget, 'iloc-');
+        const changed = Object.fromEntries(Object.entries(location).filter(([tag, v]) => im.location.find((c) => c.tag === tag)?.design !== v));
+        if (!Object.keys(changed).length) return unchanged();
+        run([{ op: 'setIntermediate', args: { id: im.id, location: changed } }], `Move intermediate layer ${im.name}`);
+      };
+      return tpl`<li data-intermediate-row=${() => get().id}>
+        <div>${() => get().name}<span class="muted small">${() => ` in ${get().master.name}`}</span></div>
+        <div class="muted small">${() => `${locationText(get().location)} (design)`}</div>
+        <div class="small">
+          <For each=${() => get().glyphs.slice(0, LIST_LIMIT)}>${(g) => tpl`<button type="button" class="link-btn" data-open-glyph=${g} aria-pressed=${() => String(g === ui.glyph())} aria-label=${() => `Open ${g}`} onClick=${() => session.canvas.setGlyph(g)}>${g}</button> `}</For>
+          ${() => (get().glyphs.length > LIST_LIMIT ? `and ${get().glyphs.length - LIST_LIMIT} more` : '')}
+        </div>
+        <details class="small">
+          <summary aria-label=${() => `Edit intermediate layer ${get().name}`}>Edit</summary>
+          <form class="stack" onSubmit=${submit}>
+            <For each=${() => get().location} keyed=${byTag}>${(c) => tpl`<label>${() => `${c().tag} (design)`} <input name=${() => `iloc-${c().tag}`} type="number" step="any" value=${() => c().design ?? ''} /></label>`}</For>
+            <div class="actions">
+              <button type="submit" aria-label=${() => `Move intermediate layer ${get().name}`}>Move</button>
+              <Show when=${has}>
+                <button type="button" aria-label=${() => `Delete ${ui.glyph()}'s intermediate layer ${get().name}`} onClick=${() => run([{ op: 'deleteIntermediate', args: { id: get().id, glyph: ui.glyph() } }], `Delete ${ui.glyph()}'s intermediate layer ${get().name}`)}>${() => `Delete from ${ui.glyph()}`}</button>
+              </Show>
+              <button type="button" aria-label=${() => `Delete intermediate layer ${get().name} from every glyph`} onClick=${() => run([{ op: 'deleteIntermediate', args: { id: get().id } }], `Delete intermediate layer ${get().name}`)}>Delete everywhere</button>
+            </div>
+          </form>
+        </details>
+      </li>`;
+    }
+    const addIntermediate = (e) => {
+      e.preventDefault();
+      const f = e.currentTarget;
+      const location = numbersFrom(f, 'iloc-');
+      const m = inView();
+      if (!Object.keys(location).length) return setNote(() => ({ text: `Give the intermediate layer a location between the masters, or use the scrub position.`, warn: true }));
+      const copy = f.elements.namedItem('copy').checked ? 'master' : 'interpolate';
+      if (run([{ op: 'addIntermediate', args: { glyph: ui.glyph(), master: m.id, location, copy } }], `Add an intermediate layer to ${ui.glyph()}`)) f.reset();
+    };
+    /** The scrub sliders' place in design coordinates, into the add form's fields. */
+    const fillFromScrub = (e) => {
+      const f = e.currentTarget.form;
+      for (const a of axesOf(ui.font())) {
+        const field = f.elements.namedItem(`iloc-${a.tag}`);
+        if (field) field.value = fmt(userToDesign(a, at()[a.tag] ?? a.default));
+      }
+    };
+
     const addMaster = (e) => {
       e.preventDefault();
       const f = e.currentTarget;
@@ -499,6 +568,21 @@ function mountPanel(html, el, { session, ui }) {
           <div class="actions"><button type="submit">Add instance</button></div>
         </form>
       </details>
+      <h3>Intermediate layers</h3>
+      <Show when=${() => model().intermediates.length} fallback=${tpl`<p class="muted small">No intermediate layers. One gives a glyph its own drawing between the masters (a brace layer in Glyphs).</p>`}>
+        <ul class="plain"><For each=${() => model().intermediates} keyed=${byId}>${IntermediateRow}</For></ul>
+      </Show>
+      <Show when=${() => model().axes.length && !one()}>
+        <details class="small">
+          <summary>${() => `Add an intermediate layer to ${ui.glyph()}`}</summary>
+          <form class="stack" onSubmit=${addIntermediate} data-add-intermediate>
+            <p class="muted small">${() => `Belongs to ${inView().name}, the master in view, and starts as ${ui.glyph()} blends there. An axis left empty sits where ${inView().name} sits.`}</p>
+            <For each=${() => model().axes} keyed=${byId}>${(a) => tpl`<label>${() => `${a().tag} (design)`} <input name=${() => `iloc-${a().tag}`} type="number" step="any" /></label>`}</For>
+            <label><input name="copy" type="checkbox" /> Start from the master's drawing instead</label>
+            <div class="actions"><button type="button" onClick=${fillFromScrub}>Use the scrub position</button><button type="submit">Add intermediate layer</button></div>
+          </form>
+        </details>
+      </Show>
       ${Inspector}
       <Show when=${() => model().axes.length}>${Scrub}</Show>
       <Show when=${() => model().problems.length}>

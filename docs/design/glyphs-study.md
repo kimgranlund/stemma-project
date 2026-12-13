@@ -61,7 +61,7 @@ In Glyphs, handles belong to a segment, not to a node. Every curve segment has e
 | Tidy up paths (remove extra and duplicate nodes) | Cmd-Shift-T | Cmd-Opt-Shift-T |
 | Align selected points | Cmd-Shift-A | None |
 | Make a node the first node, reverse contours | Context menu | None |
-| Balance handles without changing the curve | Opt-Cmd-P, or Fit Curve in the Palette | None |
+| Set handle lengths for even curvature | Fit Curve in the Palette, Option-Ctrl-1 to 8 (Handbook, Palette > Fit Curve, checked 13 December 2026); the Handbook names no balance-handles key | None |
 | Fit Curve presets (curve tension) | Ctrl-Opt with 1 to 8 | None |
 | Connect two open ends, or close open paths | Context menu | None |
 | Cut with the Knife | E | None |

@@ -163,7 +163,7 @@
     {
       "id": "operation:balance-handles", "code": "balanceHandles",
       "prefLabel": "balance handles",
-      "definition": "Set both handle tensions of each curve segment to their mean, without moving nodes (Opt-Cmd-P).",
+      "definition": "Set both handle tensions of each curve segment to their mean, without moving nodes (in ⌘K).",
       "namespace": "handle",
       "effects": {
         "structural": false,
@@ -691,7 +691,7 @@
     {
       "id": "operation:create-glyph", "code": "createGlyph",
       "prefLabel": "create glyph",
-      "definition": "Create a glyph with an empty layer in every master. Give char (such as \"K\") to fill in the name, unicode, category and case, or give name and unicodes.",
+      "definition": "Create a glyph with an empty layer in every master. Give char (such as \"K\") for its name, unicode, category and case, or give glyph and unicodes.",
       "namespace": "glyph",
       "effects": {
         "structural": true,
@@ -1405,6 +1405,45 @@
         "remove master",
         "delete a master"
       ]
+    },
+    {
+      "id": "operation:add-intermediate", "code": "addIntermediate",
+      "prefLabel": "add intermediate layer",
+      "definition": "A glyph's drawing between masters, at g/Master~i1/n4.",
+      "namespace": "master",
+      "effects": {
+        "structural": true,
+        "readOnly": false,
+        "destructive": false,
+        "idempotent": false
+      },
+      "masters": "all"
+    },
+    {
+      "id": "operation:set-intermediate", "code": "setIntermediate",
+      "prefLabel": "set intermediate layer",
+      "definition": "Move or rename.",
+      "namespace": "master",
+      "effects": {
+        "structural": true,
+        "readOnly": false,
+        "destructive": false,
+        "idempotent": true
+      },
+      "masters": "all"
+    },
+    {
+      "id": "operation:delete-intermediate", "code": "deleteIntermediate",
+      "prefLabel": "delete intermediate layer",
+      "definition": "From one glyph or all.",
+      "namespace": "master",
+      "effects": {
+        "structural": true,
+        "readOnly": false,
+        "destructive": true,
+        "idempotent": false
+      },
+      "masters": "all"
     },
     {
       "id": "operation:set-master", "code": "setMaster",

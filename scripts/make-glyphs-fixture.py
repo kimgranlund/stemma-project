@@ -80,6 +80,16 @@ for name in FILES:
                 "anchors": sorted([a.name, a.x, a.y] for a in g.anchors),
             }
         ref["masters"][u.info.styleName] = m
+    # Sparse layer sources (brace layers): which master's UFO, the layer, the location, and each glyph there.
+    ref["layerSources"] = []
+    for s in ds.sources:
+        if s.layerName is None:
+            continue
+        layer = s.font.layers[s.layerName]
+        ref["layerSources"].append({
+            "master": s.font.info.styleName, "layer": s.layerName, "name": s.name, "location": dict(s.location),
+            "glyphs": {g.name: {"width": g.width, "contours": [[[p.x, p.y, p.type if p.type != "offcurve" else None] for p in c] for c in g]} for g in sorted(layer, key=lambda g: g.name)},
+        })
     (out / f"{name}.glyphslib.json").write_text(json.dumps(ref, indent=1) + "\n")
     print("wrote", name)
 

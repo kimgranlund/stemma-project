@@ -7,7 +7,8 @@
 // Every table but CFF is written by src/export/tables.js. The CFF table is
 // built by opentype.js (src/vendor/opentype), loaded on first use.
 
-import { exportTargets, resolveExportTarget, skipExportGlyphs, selectTargets, instanceTwins, fileNameClashes, skippedTreatments, featuresSource } from './sources.js';
+import { exportTargets, resolveExportTarget, skipExportGlyphs, selectTargets, instanceTwins, fileNameClashes, skippedTreatments, featuresSource, featureSyntaxProblem, fileStemOf, targetNameInfo } from './sources.js';
+import { staticScalars } from './feaScalars.js';
 import { fontLayout } from './features.js';
 import { designAxes } from '../formats/designspace.js';
 import { glyphOutline } from './outlines.js';
@@ -39,6 +40,7 @@ function widthClassOf(wdth) {
 // Weight classes by style-name word (OpenType 1.9.1 OS/2 usWeightClass, checked 11 December 2026:
 // https://learn.microsoft.com/en-us/typography/opentype/spec/os2#usweightclass). Compound words first,
 // so "ExtraLight" is 200 and not Light's 300.
+/** @type {Array<[RegExp, number]>} */
 const WEIGHT_WORDS = [
   [/(extra|ultra)[\s-]*light/, 200], [/(semi|demi)[\s-]*bold/, 600], [/(extra|ultra)[\s-]*bold/, 800],
   [/hairline|thin/, 100], [/light/, 300], [/medium/, 500], [/bold/, 700], [/black|heavy/, 900],
@@ -82,6 +84,28 @@ export function postscriptName(s) {
   return s.normalize('NFKD').replace(/[^\x21-\x7e]|[[\](){}<>/%]/g, '').slice(0, 63);
 }
 
+/** A target's PostScript name, as resolveInfo makes it: its own, else the preferred family and subfamily. */
+export function psNameOf(font, target, info) {
+  const prefFamily = info.openTypeNamePreferredFamilyName ?? target.familyName ?? font.familyName ?? 'New Font';
+  const prefSub = info.openTypeNamePreferredSubfamilyName ?? target.styleName ?? 'Regular';
+  return target.postscriptFontName ?? postscriptName(`${prefFamily}-${prefSub}`);
+}
+
+/**
+ * The file each target will be written as, before anything is built: the instance's designspace
+ * filename stem (fileStemOf) or the PostScript name, with the format's extension; or the reason the
+ * name is refused. Export proposals and the open check show these, so a clash is seen before accepting.
+ * @param {any} font @param {any[]} targets @param {string} format
+ * @returns {{ target: any, fileName?: string, problem?: string }[]}
+ */
+export function plannedFiles(font, targets, format) {
+  return targets.map((target) => {
+    const own = fileStemOf(target);
+    if (own && 'problem' in own) return { target, problem: own.problem };
+    return { target, fileName: `${own && 'stem' in own ? own.stem : psNameOf(font, target, targetNameInfo(font, target))}.${format}` };
+  });
+}
+
 /** Font info resolved with ufo2ft's fallbacks (fontInfoData.py). */
 export function resolveInfo(font, target, resolved) {
   const info = resolved.info;
@@ -98,7 +122,7 @@ export function resolveInfo(font, target, resolved) {
   const styleMapFamily = target.styleMapFamilyName ?? (STYLE_MAP.includes(prefSub.trim().toLowerCase()) ? prefFamily : `${prefFamily} ${prefSub}`).trim();
   const typoLineGap = otRound(v('openTypeOS2TypoLineGap', Math.max(Math.trunc(upm * 1.2) - ascender + descender, 0)));
   const versionMajor = v('versionMajor', 0), versionMinor = v('versionMinor', 0);
-  const psName = target.postscriptFontName ?? postscriptName(`${prefFamily}-${prefSub}`);
+  const psName = psNameOf(font, target, info);
   const version = `Version ${versionMajor}.${String(versionMinor).padStart(3, '0')}`;
   const vendorID = String(info.openTypeOS2VendorID ?? '    ').padEnd(4, ' ').slice(0, 4);
   const italicAngle = v('italicAngle', 0);
@@ -188,6 +212,7 @@ function buildGlyphs(font, resolved, flavor, { keepOverlaps, maxErr }, notes) {
   const exported = new Set(names);
   const gidOf = new Map(names.map((n, i) => [n, i]));
   let open = 0, decomposedCount = 0;
+  /** @type {Array<Record<string, any> & { name: string, points?: number, contourCount?: number, depth?: number }>} */
   const glyphs = names.map((name) => {
     const layer = flat.glyphs[name].layers.export;
     const o = glyphOutline(flat, name, { flavor, keepOverlaps, exported, maxErr });
@@ -295,7 +320,12 @@ export function caltForExport(font, gidOf, fea) {
   return { mode: rule.mode, pairs: rule.pairs.map((p) => ({ from: gidOf.get(p.default), to: gidOf.get(p.alternate) })), count: rule.pairs.length };
 }
 
-/** One font file for one target. */
+/**
+ * One font file for one target.
+ * @param {any} font
+ * @param {any} target
+ * @param {{ format?: 'otf' | 'ttf', tree?: Map<string, string> | null, srcDir?: string, keepOverlaps?: boolean, omitSkipped?: boolean, now?: number, axes?: ReturnType<typeof designAxes> }} [options]
+ */
 export async function compileTarget(font, target, { format, tree = null, srcDir = '', keepOverlaps = false, omitSkipped = false, now = Date.now(), axes = designAxes(font) } = {}) {
   const flavor = format === 'otf' ? 'cff' : 'ttf';
   let resolved = resolveExportTarget(font, target.kind === 'derived' ? target.source : target, { tree, srcDir, axes });
@@ -335,10 +365,13 @@ export async function compileTarget(font, target, { format, tree = null, srcDir 
   attach.notes.forEach((n) => notes.add(n));
   const source = featuresSource(font, tree, srcDir);
   const calt = caltForExport(font, gidOf, source?.text ?? null);
-  const layout = fontLayout({ source, gidOf, pairs, marks: attach.count ? attach : null, calt });
+  // features.fea's variation blocks and variable values, at this instance's location.
+  const userLocation = (target.kind === 'derived' ? target.source : target).userLocation ?? {};
+  const layout = fontLayout({ source, gidOf, pairs, marks: attach.count ? attach : null, calt, axes, location: userLocation, scalars: staticScalars(axes, userLocation) });
   layout.notes.forEach((n) => notes.add(n));
   const { GPOS: gpos, GSUB: gsub, GDEF: gdef } = layout;
   const headInfo = { ...info, created: info.created ?? now, modified: now };
+  /** @type {Record<string, Uint8Array>} */
   const tables = {
     'OS/2': makeOS2(info, glyphs, { maxContext: layout.maxContext }),
     cmap: makeCmap(glyphs),
@@ -360,12 +393,36 @@ export async function compileTarget(font, target, { format, tree = null, srcDir 
     Object.assign(tables, { glyf, loca, head: makeHead(headInfo, bbox, long) });
   }
   const bytes = writeSfnt(tables, flavor === 'cff' ? 'OTTO' : 'ttf');
-  return { fileName: `${info.psName}.${format}`, bytes, target: { kind: target.kind, id: target.id, styleName: target.styleName, ...(target.kind === 'derived' ? { from: target.source.id, angle: target.recipe.angle } : {}) }, glyphs: glyphs.length, kernPairs, caltPairs: calt?.count ?? 0, notes: [...notes] };
+  const own = fileStemOf(target);
+  if (own && 'problem' in own) throw new Error(`${target.styleName}: ${own.problem}`);
+  return { fileName: `${own && 'stem' in own ? own.stem : info.psName}.${format}`, bytes, target: { kind: target.kind, id: target.id, styleName: target.styleName, ...(target.kind === 'derived' ? { from: target.source.id, angle: target.recipe.angle } : {}) }, glyphs: glyphs.length, kernPairs, caltPairs: calt?.count ?? 0, notes: [...notes] };
+}
+
+/**
+ * For the open check: instances (and masters) a static export would write to one file, and instance
+ * filenames a file system cannot store, before anyone asks for an export (#237). [{ file, problem, fix }]
+ * @param {any} font
+ */
+export function exportNameProblems(font) {
+  const { targets } = exportTargets(font);
+  const planned = plannedFiles(font, selectTargets(targets), 'ttf');
+  const file = font.designspace?.file ?? 'designspace';
+  return [
+    ...fileNameClashes(planned.filter((p) => p.fileName)).map((c) => ({ file, problem: `${c.targets.join(' and ')} would both be exported as ${c.fileName.replace(/\.ttf$/, '')}`, fix: 'Give one a different style name, postscriptFontName or filename in the designspace, or export one with --only <id>; fontmake writes one over the other.' })),
+    ...planned.filter((p) => p.problem).map((p) => ({ file, problem: `instance ${p.target.styleName}: ${p.problem}`, fix: 'Change the filename attribute of the instance.' })),
+  ];
+}
+
+/** The refusal for fonts that would share a file name. */
+export function clashMessage(clashes) {
+  return `export: ${clashes.map((c) => `${c.targets.join(' and ')} would both be written as ${c.fileName}`).join('; ')}. Give one a different style name, postscriptFontName or filename, or export one with --only <id>.`;
 }
 
 /**
  * Fonts for every master and instance (or `only` one, by style name), with
  * notes and the targets that could not be built.
+ * @param {any} font
+ * @param {{ format?: 'otf' | 'ttf', tree?: Map<string, string> | null, srcDir?: string, only?: string | null, masters?: boolean, keepOverlaps?: boolean, omitSkipped?: boolean, now?: number }} [options]
  */
 export async function compileFonts(font, { format, tree = null, srcDir = '', only = null, masters = false, keepOverlaps = false, omitSkipped = false, now = Date.now() } = {}) {
   if (format !== 'otf' && format !== 'ttf') throw new Error(`compileFonts: format is otf or ttf, not ${format}`);
@@ -380,7 +437,14 @@ export async function compileFonts(font, { format, tree = null, srcDir = '', onl
     const names = targets.filter((t) => twins.has(t.id)).map((t) => t.styleName);
     notes.add(`${names.join(', ')}: built once, from the instance${names.length === 1 ? '' : 's'} with the same name as the master${names.length === 1 ? '' : 's'}, as fontmake -i and Glyphs do (--masters builds the masters).`);
   }
+  // Two fonts with one file name would overwrite each other: refused before anything is built, naming both.
+  const planned = plannedFiles(font, chosen, format);
+  const early = fileNameClashes(planned.filter((p) => p.fileName));
+  if (early.length) throw new Error(clashMessage(early));
+  // A mistake in features.fea would fail every target alike: report it once, before any is built.
+  const feaProblem = featureSyntaxProblem(font, tree, srcDir);
   for (const t of chosen) {
+    if (feaProblem) { failed.push({ font: t.styleName, reason: feaProblem }); continue; }
     try {
       const f = await compileTarget(font, t, { format, tree, srcDir, keepOverlaps, omitSkipped, now, axes });
       f.notes.forEach((n) => notes.add(n));
@@ -391,9 +455,7 @@ export async function compileFonts(font, { format, tree = null, srcDir = '', onl
   }
   // Two fonts with one file name would overwrite each other in the zip (or on disk): refuse, naming both.
   const clashes = fileNameClashes(fonts);
-  if (clashes.length) {
-    throw new Error(`export: ${clashes.map((c) => `${c.targets.join(' and ')} would both be written as ${c.fileName}`).join('; ')}. Give one a different style name or postscriptFontName, or export one with --only <id>.`);
-  }
+  if (clashes.length) throw new Error(clashMessage(clashes));
   notes.add(keepOverlaps ? 'Overlapping paths are kept.' : 'Overlapping paths are merged (overlap removal), as fontmake does for static fonts.');
   if (format === 'ttf') notes.add('Curves are converted to quadratics within 0.001 em (1 unit at 1000 units per em), and the fonts carry no hinting.');
   const def = defaultMasterOf(font);
