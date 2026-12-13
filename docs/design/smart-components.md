@@ -29,7 +29,18 @@ How glyphsLib 6.17.2 draws a placement (`builder/smart_components.py`):
 
 If no layer of a part has poles, glyphsLib uses it as a plain component. It raises an error when some masters have poles and others do not.
 
-Sources (checked 11 December 2026): [GlyphsFileFormatv3.md and GlyphsFileFormatv2.md](https://github.com/schriftgestalt/GlyphsSDK/tree/Glyphs3/GlyphsFileFormat) in the Glyphs SDK; [glyphsLib 6.17.2](https://pypi.org/project/glyphsLib/6.17.2/), `builder/smart_components.py` and `classes.py`. The Glyphs Handbook page on [smart components](https://handbook.glyphsapp.com/components/smart/) could not be reached from the build session, so its UI details are unverified here.
+Sources (checked 11 December 2026): [GlyphsFileFormatv3.md and GlyphsFileFormatv2.md](https://github.com/schriftgestalt/GlyphsSDK/tree/Glyphs3/GlyphsFileFormat) in the Glyphs SDK; [glyphsLib 6.17.2](https://pypi.org/project/glyphsLib/6.17.2/), `builder/smart_components.py` and `classes.py`. The [Glyphs Handbook](https://handbook.glyphsapp.com/en/single-page/), section Reusing Shapes > Smart Components, read in full on 13 December 2026, for how Glyphs presents them.
+
+What the Handbook says Glyphs does (13 December 2026):
+
+- A part is a *smart glyph*: any CJK radical or Korean base glyph, or one named `_smart.` or `_part.`. Its forms sit on *smart layers*, which must be compatible with the master layer.
+- *Smart glyph properties* have a name and a minimum and maximum, any range, negative values allowed; the Handbook calls them properties, not glyph axes. A layer is marked as belonging to a property's minimum or maximum, or to neither. Not every corner of the design space needs a layer: Glyphs infers a missing one from the others.
+- Placements interpolate and extrapolate: a value below the minimum or above the maximum is allowed, as Stemma does.
+- A selected smart component shows a Smart badge in the Info box. The settings, also at the foot of the Palette, are a slider per property plus a number field that may extrapolate; a property ranging 0 to 1 shows a checkbox instead.
+- Properties named Width and Height follow the bounding box: resizing it changes them.
+- *Smart handles*: an anchor named after a property on every smart layer shows a gray handle on the placed component, and dragging it sets that property.
+
+Stemma has the sliders; the number field, the 0-to-1 checkbox, Width and Height on the bounding box, and smart handles are not built (see Build order).
 
 ## The model
 
@@ -95,7 +106,7 @@ Open questions for Kim. Work goes ahead on the recommendation until you say othe
 1. **UFO export: draw smart placements out?** Recommended: yes, so fontmake builds what the canvas shows. The other choice is to keep them as plain components plus Stemma lib keys, which other tools draw at the default shape.
 2. **Values per master or shared?** Recommended: per master, as in Glyphs, with setting them in every master as an opt-in.
 3. **Smart layers between poles?** Recommended: allow them, as Glyphs 4 does. The Glyphs 3 export then draws them out at the nearest pole and notes it.
-4. **Sliders in the UI.** Recommended: a slider per axis in the info panel when a placement is selected, as Glyphs 4's sidebar does, and nothing else new in the UI.
+4. **Sliders in the UI.** Recommended: a slider per axis in the info panel when a placement is selected, as Glyphs' Info box and Palette do (Handbook, checked 13 December 2026), and nothing else new in the UI.
 
 ## Decisions
 
@@ -107,6 +118,7 @@ Open questions for Kim. Work goes ahead on the recommendation until you say othe
 - **11 December 2026: sliders show for every smart component in the glyph while no point is selected,** because components cannot be selected on the canvas yet. Releasing a slider runs `setComponentValues` in the master in view, as one undo step.
 - **11 December 2026: structural edits to a part glyph run in its smart layers too** (insert or delete a node, add a path …), the same way they run in every master, so smart layers stay compatible. Geometry edits with "all masters" do not reach smart layers; a smart layer is edited through its address.
 - **11 December 2026: values outside an axis's range are allowed and extrapolate,** as glyphsLib does, with an `outsideAxis` warning. `setGlyphAxis` clamps placement values to a new range, and refuses a range that would leave a smart layer outside it.
+- **13 December 2026: the Handbook's UI is now checked** (Reusing Shapes > Smart Components). Stemma's sliders and extrapolation match it. Glyphs also has a number field per property, a checkbox for 0-to-1 properties, Width and Height driven by the bounding box, and smart handles from anchors named after properties; these are follow-ups, not built.
 
 ## Built so far
 

@@ -35,3 +35,9 @@ test('a sentence is a question for the agent first', () => {
 test('the narrow breakpoint leaves 400 px of canvas between both panes at their start widths', () => {
   assert.equal(NARROW_MAX + 1, 48 + PANES.left.start + PANES.right.start + 400);
 });
+
+test('canvas actions with no key of their own are ⌘K choices, matched word by word', () => {
+  assert.ok(kinds('balance').includes('action:balanceHandles'));
+  assert.equal(kinds('union this')[0], 'action:unionThisMaster');
+  assert.ok(!kinds('union this').includes('action:balanceHandles'));
+});
