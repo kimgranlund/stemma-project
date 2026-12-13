@@ -204,7 +204,7 @@ test('setting the left sidebearing shifts an off-grid outline without reshaping 
 
 test('a renamed glyph is rounded against itself before the rename', () => {
   const s = createSession({ font: offGridFont(), glyph: 'n' });
-  s.tools.edit([{ op: 'renameGlyph', args: { name: 'n', to: 'n.alt' } }]);
+  s.tools.edit([{ op: 'renameGlyph', args: { glyph: 'n', to: 'n.alt' } }]);
   assert.equal(ptOf(s, 'n2', 'm-light', 'n.alt').x, 80.37);
   assert.equal(s.font.glyphs['n.alt'].layers['m-light'].width, 560.5);
 });

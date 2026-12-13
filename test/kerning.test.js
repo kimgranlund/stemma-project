@@ -88,7 +88,7 @@ test('kerning: a group edit stops when the masters\' memberships differ', async 
 test('kerning: renaming a glyph renames it in groups and pairs; save, reopen and export read the model', async () => {
   const s = createSession({ font: kernFont() });
   await runCommand(s, 'edit setKerningPair first=@T second=odieresis value=-35');
-  await runCommand(s, 'edit renameGlyph name=odieresis to=odieresis.alt');
+  await runCommand(s, 'edit renameGlyph glyph=odieresis to=odieresis.alt');
   assert.ok(s.font.masters[0].groups['public.kern2.o'].includes('odieresis.alt'));
   assert.equal(value(s, 'Tcaron', 'odieresis.alt'), -35);
   const fs = createMemoryFS();
@@ -277,7 +277,7 @@ test('Proof: a gap in the default text is dropped when the glyphs in view move u
   const r = await runCommand(s, 'gap 0');
   assert.deepEqual(r.proofGap.pair, ['v', 'n']);
   assert.equal(r.perMaster.Light.value, -20);
-  await runCommand(s, 'edit renameGlyph name=n to=n.alt');
+  await runCommand(s, 'edit renameGlyph glyph=n to=n.alt');
   assert.deepEqual(s.canvas.proofGap()?.pair, ['v', 'n.alt'], 'a rename keeps the gap, under the new name');
   assert.deepEqual(s.tools.context().proofGap.pair, ['v', 'n.alt']);
   assert.match(kerningHtml(s.font, s.state.proofGap), /v \| n\.alt/);
@@ -307,7 +307,7 @@ test('Proof: the gap check reuses the proof runs until the font, the text or the
   s.canvas.setGlyph('o');
   assert.equal(s.proofRuns(), typed, 'a typed text does not depend on the glyph in view');
   await runCommand(s, 'gap 0');
-  await runCommand(s, 'edit renameGlyph name=o to=o.alt');
+  await runCommand(s, 'edit renameGlyph glyph=o to=o.alt');
   assert.notEqual(s.proofRuns(), typed, 'an edit makes a new font, so the runs are rebuilt');
   assert.deepEqual(s.canvas.proofGap().pair, ['v', 'o.alt'], 'the o keeps its unicode, so the typed o is still that glyph');
 });

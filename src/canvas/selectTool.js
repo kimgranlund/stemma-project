@@ -6,11 +6,11 @@
 // restarting the drag. On Windows and Linux, Cmd is Ctrl.
 
 import { runOnGlyph } from '../core/compose.js';
-import { findPoint, segmentsOf, segmentById, segmentCubic, nodeIndices, segIdFor, layerInView, targetSpelling } from '../core/model.js';
+import { findPoint, segmentsOf, segmentById, segmentCubic, segIdFor, layerInView, targetSpelling } from '../core/model.js';
 import { handleOwner } from '../ops/util.js';
 import { hitTest, pointsInRect, hitTreatment, hitAnchor } from './hittest.js';
 import { runsAsSteps } from '../core/runs.js';
-import { selectedClosedPaths, cornerAction } from './selectionActions.js';
+import { selectedClosedPaths, cornerAction, nextPoint } from './selectionActions.js';
 import { canvasKey } from './keymap.js';
 
 
@@ -226,21 +226,6 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
     session.canvas.commitSteps([step], 'Nudge');
   }
 
-  function nextNode(dir) {
-    const l = layer();
-    const nodes = l.paths.flatMap((path) => nodeIndices(path).map((i) => ({ path, id: path.points[i].id })));
-    if (!nodes.length) return;
-    const cur = [...sel()].find((id) => nodes.some((n) => n.id === id));
-    let k = cur ? nodes.findIndex((n) => n.id === cur) : -1;
-    if (k < 0) k = dir > 0 ? -1 : 0;
-    // Stay on the same path, wrapping.
-    const path = cur ? nodes[k].path : nodes[0].path;
-    const onPath = nodes.filter((n) => n.path === path);
-    const j = onPath.findIndex((n) => n.id === cur);
-    const next = onPath[((j < 0 ? 0 : j + dir) % onPath.length + onPath.length) % onPath.length];
-    session.canvas.setSelection([next.id]);
-  }
-
   function onKeyDown(e) {
     if (e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
     // Space is tracked in both halves, so Space-drag pans whichever half the press lands in.
@@ -261,7 +246,7 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
       // Text selected on the page (the chat, the log) copies as text, not as outline.
       case 'copy': if (sel().size && !String(window.getSelection?.() ?? '')) { e.preventDefault(); copy(); } return;
       case 'paste': if (clipboard) { e.preventDefault(); paste(); } return;
-      case 'union': e.preventDefault(); unionSelected(k.scope); return;
+      case 'union': e.preventDefault(); unionSelected(); return;
       case 'splitCorner': if (!cutMode) { e.preventDefault(); splitOrJoin(); } return;
       case 'cutMode':
         session.canvas.setCutMode(!cutMode);
@@ -275,16 +260,11 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
         session.canvas.clearHighlight();
         return;
       case 'nudge': e.preventDefault(); nudge(k.dx, k.dy, k.keepCurvature); return;
-      case 'nextNode': e.preventDefault(); nextNode(k.dir); return;
+      case 'nextPoint': { e.preventDefault(); const id = nextPoint(layer(), sel(), k.dir); if (id) session.canvas.setSelection([id]); return; }
+      case 'deselectAll': e.preventDefault(); session.canvas.setSelection([]); return;
       case 'selectAll': e.preventDefault(); session.canvas.setSelection(layer().paths.flatMap((p) => p.points.map((q) => q.id))); return;
       case 'correctDirection': e.preventDefault(); session.canvas.commitSteps([{ op: 'correctDirection', args: {} }], 'Correct path direction'); return;
       case 'tidyPaths': e.preventDefault(); session.canvas.commitSteps([{ op: 'tidyPaths', args: {} }], 'Tidy up paths'); return;
-      case 'balanceHandles': {
-        e.preventDefault();
-        const segs = selectedCurveSegments();
-        if (segs.length) session.canvas.commitSteps([{ op: 'balanceHandles', args: { segments: segs } }], 'Balance handles');
-        return;
-      }
       case 'nodeType': {
         if (!sel().size) return;
         const ids = [...sel()].filter((id) => findPoint(layer(), id)?.point.kind === 'node');
@@ -390,7 +370,20 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
   window.addEventListener('keydown', onKeyDown);
   window.addEventListener('keyup', onKeyUp);
 
-  return { ui, get dragging() { return !!drag; }, /** Space held or a pan under way: other tools leave the pointer alone. */ get panning() { return spaceDown || drag?.kind === 'pan'; } };
+  /** Balance handles of the selected curves, as one undo step: ⌘K's "Balance handles". */
+  function balanceSelected() {
+    const segs = selectedCurveSegments();
+    if (!segs.length) { onStatus?.({ error: 'Balance handles: select a curve, or both nodes of one' }); return; }
+    session.canvas.commitSteps([{ op: 'balanceHandles', args: { segments: segs } }], 'Balance handles');
+  }
+
+  /** The canvas actions ⌘K lists, by id (src/ui/cmdk.js CANVAS_ACTIONS). @param {string} id */
+  function action(id) {
+    if (id === 'balanceHandles') balanceSelected();
+    else if (id === 'unionThisMaster') unionSelected('this');
+  }
+
+  return { ui, action, get dragging() { return !!drag; }, /** Space held or a pan under way: other tools leave the pointer alone. */ get panning() { return spaceDown || drag?.kind === 'pan'; } };
 }
 
 function toggle(set, ids) {

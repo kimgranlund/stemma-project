@@ -9,6 +9,7 @@
 //   selectionBounds(layer, selection)     -> { points, ink } | null   (control points vs the curves)
 //   resizeStep(layer, selection, { width, height, pivot }) -> { op, args } | { error }
 //   cornerAction(layer, selection)        -> { op, args } | { error } | null   (split or rejoin)
+//   nextPoint(layer, selection, dir)      -> id | null   (Tab and Shift-Tab)
 
 import { segmentsOf, segmentCubic, findPoint, segIdFor, layerInView, targetLabel } from '../core/model.js';
 import { tunni, cubicBBox, bboxOf } from '../core/geometry.js';
@@ -192,4 +193,25 @@ export function cornerAction(layer, selection, distance = 20) {
     return { error: 'the two nodes are not neighbours on a straight line; select the two nodes of a split corner' };
   }
   return null;
+}
+
+/**
+ * Tab and Shift-Tab, as in the Glyphs Handbook (Editing Paths > Selecting Paths, read 13 December 2026): with one
+ * node or handle selected, the following or previous point on its path, handles included, wrapping at the ends.
+ * With no point or several selected, the first (or last) node of the first path, so Tab always lands somewhere.
+ * @param {any} layer @param {Set<string>} selection @param {1 | -1} dir
+ * @returns {string | null}
+ */
+export function nextPoint(layer, selection, dir) {
+  const paths = layer.paths.filter((/** @type {any} */ p) => p.points.length);
+  if (!paths.length) return null;
+  // Step from the first selected point in path order, on its own path, so a node and its handle
+  // selected together still move along the path being worked on.
+  for (const path of paths) {
+    const ids = path.points.map((/** @type {any} */ q) => q.id);
+    const k = ids.findIndex((/** @type {string} */ id) => selection.has(id));
+    if (k >= 0) return ids[(k + dir + ids.length) % ids.length];
+  }
+  const nodes = paths[0].points.filter((/** @type {any} */ q) => q.kind === 'node');
+  return (dir > 0 ? nodes.at(0) : nodes.at(-1))?.id ?? null;
 }

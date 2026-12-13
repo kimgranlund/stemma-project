@@ -130,6 +130,11 @@ export function forAllMasters(registry, opName) {
  * Run one step on a glyph with the right master scope. Structural operations
  * run in every master by default (the person can ask for this master only);
  * geometry edits stay in the current master unless allMasters is set.
+ * @param {any} registry
+ * @param {any} glyph
+ * @param {string} masterId
+ * @param {{ op: string, args?: object, scope?: string }} step
+ * @param {{ allMasters?: boolean, env?: object }} [options]
  */
 export function runOnGlyph(registry, glyph, masterId, step, { allMasters, env } = {}) {
   const def = registry.get(step.op);

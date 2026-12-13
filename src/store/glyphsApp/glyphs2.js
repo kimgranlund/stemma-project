@@ -22,6 +22,7 @@ const INSTANCE_AXIS_KEYS = ['interpolationWeight', 'interpolationWidth', 'interp
 const DEFAULT_AXES = [{ name: 'Weight', tag: 'wght', def: 100, user: 400 }, { name: 'Width', tag: 'wdth', def: 100, user: 100 }, { name: 'Custom', tag: 'XXXX', def: 0, user: 0 }];
 const MASTER_USED = new Set(['id', 'name', 'weight', 'width', 'custom', 'italicAngle', 'ascender', 'capHeight', 'xHeight', 'descender', 'customParameters', 'iconName', 'visible', ...AXIS_KEYS]);
 const NODE_TYPES = { LINE: 'l', CURVE: 'c', QCURVE: 'q', OFFCURVE: 'o' };
+/** Glyphs 2 font key, Glyphs 3 property key, and whether the value is localised. @type {Array<[string, string, boolean]>} */
 const PROPERTIES = [['copyright', 'copyrights', true], ['designer', 'designers', true], ['designerURL', 'designerURL', false], ['manufacturer', 'manufacturers', true], ['manufacturerURL', 'manufacturerURL', false]];
 
 /** A .glyphs number field, or fallback when it is missing or empty. */

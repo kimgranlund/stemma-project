@@ -63,7 +63,7 @@ export function register(registry) {
   registry.define({
     name: 'balanceHandles',
     namespace: 'handle',
-    summary: 'Set both handle tensions of each curve segment to their mean, without moving nodes (Opt-Cmd-P).',
+    summary: 'Set both handle tensions of each curve segment to their mean, without moving nodes (⌘K: Balance handles).',
     args: { type: 'object', properties: { segments: S.segments }, required: ['segments'], additionalProperties: false },
     effects: { idempotent: true },
     masters: 'local',
