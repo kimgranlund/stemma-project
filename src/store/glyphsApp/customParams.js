@@ -5,6 +5,8 @@
 // Font parameters apply to every master; a master's own parameters then win, as glyphsLib's builder applies
 // them in that order (builders.py). A disabled parameter counts as absent (fontmake builds in minimal mode).
 //   infoFromParams(params, info) -> the names it mapped, so the importer lists only the rest as not imported
+//   paramsFromInfo(info)         -> the same fields back as custom parameters, for .glyphs export (#238): a
+//                                   master's own fields, and Use Typo Metrics and Has WWS Names for the font
 
 import { numberOr } from './glyphs2.js';
 
@@ -55,4 +57,37 @@ export function infoFromParams(params, info) {
     }
   }
   return mapped;
+}
+
+/** fontinfo.plist key -> the Glyphs parameter that writes it (the first name, where two Glyphs names map to one key). */
+const INFO_PARAM = Object.fromEntries(Object.entries(PARAM_INFO).reverse().map(([param, key]) => [key, param]));
+
+const sameValue = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+/**
+ * A master's fontinfo.plist fields that have a Glyphs custom parameter, as master custom parameters,
+ * in PARAM_INFO's order; a value equal to Glyphs' own default (GLYPHS_DEFAULT_INFO) is left out, so it
+ * reads back the same.
+ * @param {Record<string, any>} info
+ * @returns {{ name: string, value: any }[]}
+ */
+export function paramsFromInfo(info) {
+  const out = [];
+  for (const [key, param] of Object.entries(INFO_PARAM).reverse()) {
+    const v = info?.[key];
+    if (v == null || (Array.isArray(v) && !v.length)) continue;
+    if (key in GLYPHS_DEFAULT_INFO && sameValue(GLYPHS_DEFAULT_INFO[key], v)) continue;
+    out.push({ name: param, value: v });
+  }
+  return out;
+}
+
+/**
+ * The fsSelection bits Glyphs keeps as font parameters (Use Typo Metrics, Has WWS Names), from the default master's info.
+ * @param {Record<string, any>} info
+ * @returns {{ name: string, value: number }[]}
+ */
+export function selectionParams(info) {
+  const bits = new Set(info?.openTypeOS2Selection ?? []);
+  return Object.entries(SELECTION_BITS).filter(([, bit]) => bits.has(bit)).map(([name]) => ({ name, value: 1 }));
 }
