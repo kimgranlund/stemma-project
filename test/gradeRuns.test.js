@@ -88,3 +88,23 @@ test('the reply is scored on every turn joined, as the live run scored it', asyn
   assert.equal(g.graded, 1);
   assert.deepEqual(g.mismatches, []);
 });
+
+test('a change to what the model sees needs a clean run recorded with the new view (Kim, 13 December 2026)', async () => {
+  const { needsFreshRun, modelView, VIEW_KEYS } = await import('../evals/modelView.mjs');
+  const view = await modelView(new URL('..', import.meta.url).pathname);
+  assert.deepEqual(Object.keys(view), VIEW_KEYS);
+  const head = { ...view, tools: 'new' };
+  const records = [{ repeat: 1, records: [{ id: 'x' }] }];
+  const fresh = { dirty: false, ...head, repeats: records };
+  // Unchanged view: nothing needed.
+  assert.equal(needsFreshRun(view, view, []).missing, false);
+  // Changed view: a clean run with the new view and a record satisfies it.
+  assert.deepEqual(needsFreshRun(view, head, [fresh]), { changed: true, missing: false, keys: ['tools'] });
+  // Negative controls: no run, a dirty run, a run with the old view, an empty run.
+  assert.equal(needsFreshRun(view, head, []).missing, true);
+  assert.equal(needsFreshRun(view, head, [{ ...fresh, dirty: true }]).missing, true);
+  assert.equal(needsFreshRun(view, head, [{ ...fresh, tools: view.tools }]).missing, true);
+  assert.equal(needsFreshRun(view, head, [{ ...fresh, repeats: [] }]).missing, true);
+  // An unreadable base view counts as changed.
+  assert.equal(needsFreshRun(null, view, []).missing, true);
+});

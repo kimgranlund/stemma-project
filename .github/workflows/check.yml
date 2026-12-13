@@ -50,6 +50,8 @@ jobs:
         if: github.event_name == 'pull_request'
         # Replays each added run's scripts and scores them against the base branch's cases;
         # a recorded pass the replay does not reproduce fails (docs/design/agent-evals.md).
+        # A change to what the model sees fails without a fresh clean run; fetch-depth 2
+        # gives the merge commit's parents for the base view and the branch head.
         run: node evals/grade-runs.mjs --base HEAD^1
 
       - name: Shared contracts changed with other code (X9, report only)

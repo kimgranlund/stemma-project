@@ -29,6 +29,7 @@ import { createChat, httpTransport } from '../src/agent/chat.js';
 import { runCommand } from '../src/agent/cli.js';
 import { masterById } from '../src/core/model.js';
 import { assertOne, runCall } from './run.mjs';
+import { modelView } from './modelView.mjs';
 import { makeAttachment, sniffType, createImageShelf } from '../src/agent/images.js';
 import { createMemoryFS } from '../src/store/fs.js';
 import { createProjectStore } from '../src/store/store.js';
@@ -307,13 +308,14 @@ async function pool(items, k, fn) {
   return out;
 }
 
-function provenance(effort, casesFile) {
+async function provenance(effort, casesFile) {
   const sh = (...a) => { try { return execFileSync('git', a, { cwd: here('..'), encoding: 'utf8' }).trim(); } catch { return null; } };
   const cfg = readFileSync(here('../gateway/config.json'));
   const sys = readFileSync(here('../gateway/system.md'));
   const cases = readFileSync(casesFile);
   const h = (b) => createHash('sha256').update(b).digest('hex').slice(0, 12);
-  return { git: sh('rev-parse', '--short', 'HEAD'), dirty: !!sh('status', '--porcelain'), config: h(cfg), system: h(sys), casesFile: relative(here('..'), casesFile), cases: h(cases), effort: effort ?? JSON.parse(cfg).request.output_config.effort };
+  const view = await modelView(here('..'));
+  return { git: sh('rev-parse', '--short', 'HEAD'), dirty: !!sh('status', '--porcelain'), config: h(cfg), system: h(sys), tools: view.tools, skills: view.skills, casesFile: relative(here('..'), casesFile), cases: h(cases), effort: effort ?? JSON.parse(cfg).request.output_config.effort };
 }
 
 async function main() {
@@ -383,7 +385,7 @@ async function main() {
   }
   if (values.json) {
     mkdirSync(dirname(values.json), { recursive: true });
-    writeFileSync(values.json, JSON.stringify({ run: new Date().toISOString(), model: app.gateway.status().model, ...provenance(values.effort, casesFile), repeats: runs }, null, 1) + '\n');
+    writeFileSync(values.json, JSON.stringify({ run: new Date().toISOString(), model: app.gateway.status().model, ...(await provenance(values.effort, casesFile)), repeats: runs }, null, 1) + '\n');
   }
 }
 

@@ -11,28 +11,43 @@
 //                                                    (--head defaults to HEAD^2 on a merge commit, else HEAD)
 //   node evals/grade-runs.mjs evals/runs/x.json      grade one file against the cases in the tree
 //
-// With --base it also warns (exit code 0) when the change edits or deletes an existing case,
-// and when it changes what the model sees (system prompt, gateway config, tools, skills,
-// cases) without adding a clean run recorded with today's prompt and config.
+// With --base it also warns (exit code 0) when the change edits or deletes an existing case, and
+// fails when it changes what the model sees (system prompt, gateway config, tool list or built-in
+// skills, hashed by evals/modelView.mjs) without adding a clean run recorded with the new ones
+// (Kim, 13 December 2026).
 //
 // What it cannot show: that a model wrote the script. A session can hand-write one; only a
 // run recorded by a keyed job outside the session closes that.
 
-import { readFileSync } from 'node:fs';
+import { readFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { replayRecord, scoreCase } from './agent-run.mjs';
+import { needsFreshRun } from './modelView.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const CASE_FILES = ['evals/agent.json', 'evals/agent-hard.json'];
-// What the model sees: a change here needs a fresh recorded run.
-const PROMPT_PATHS = [/^gateway\/system\.md$/, /^gateway\/config\.json$/, /^src\/tools\/modelTools\.js$/, /^src\/agent\/[A-Za-z]+Tools\.js$/, /^src\/skills\/builtin\//, /^evals\/agent(-hard)?\.json$/];
+// Where what the model sees is written. Used only when the base branch's view cannot be computed.
+const PROMPT_PATHS = [/^gateway\/system\.md$/, /^gateway\/config\.json$/, /^src\/tools\/modelTools\.js$/, /^src\/agent\/[A-Za-z]+Tools\.js$/, /^src\/skills\/builtin\//];
+const VIEW_SCRIPT = fileURLToPath(new URL('./modelView.mjs', import.meta.url));
 
 const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8', maxBuffer: 64 << 20, stdio: ['ignore', 'pipe', 'pipe'] });
 const gitShow = (ref, path) => { try { return git('show', `${ref}:${path}`); } catch { return null; } };
-const hash = (text) => createHash('sha256').update(text).digest('hex').slice(0, 12);
+
+/** The model view of the tree at ref, from a temporary worktree, or null if it cannot be read. */
+function viewAt(ref) {
+  if (ref === 'HEAD') return JSON.parse(execFileSync(process.execPath, [VIEW_SCRIPT, root], { encoding: 'utf8' }));
+  const dir = mkdtempSync(join(tmpdir(), 'stemma-view-'));
+  try {
+    git('worktree', 'add', '--detach', '--quiet', dir, ref);
+    return JSON.parse(execFileSync(process.execPath, [VIEW_SCRIPT, dir], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }));
+  } catch { return null; } finally {
+    try { git('worktree', 'remove', '--force', dir); } catch { rmSync(dir, { recursive: true, force: true }); }
+  }
+}
 
 /** { id: case } from one case file given as text (an empty map for a file that does not exist there). */
 export function casesById(text) {
@@ -160,12 +175,20 @@ async function main() {
   const headCases = new Map([...headByFile.values()].flatMap((m) => [...m]));
   const edits = changedCases(baseCases, headCases);
   if (edits.length) warn(`this change edits or deletes existing agent cases, the bar its runs are graded on: ${edits.join('; ')}. Say why in the pull request.`);
-  const promptChanged = changed.some(([, p]) => PROMPT_PATHS.some((r) => r.test(p)));
-  if (promptChanged) {
-    const sys = hash(gitShow(head, 'gateway/system.md') ?? ''), cfg = hash(gitShow(head, 'gateway/config.json') ?? '');
-    const fresh = runs.some(([, p]) => { const r = JSON.parse(gitShow(head, p) ?? '{}'); return r.system === sys && r.config === cfg && r.dirty === false; });
-    if (!fresh) warn('this change alters what the model sees (system prompt, gateway config, tools, skills or cases) and adds no clean run recorded with this prompt and config. Record one: node evals/agent-run.mjs --json evals/runs/<date>-<topic>-<effort>.json');
-  }
+  // What the model sees, before and after. CI's checkout is the merge commit, so the change is
+  // base to HEAD; a run recorded on the branch matches the branch head (HEAD^2) instead.
+  const baseView = viewAt(base);
+  const mergedView = viewAt('HEAD');
+  const branchView = head === 'HEAD' ? mergedView : viewAt(head);
+  const added = runs.map(([, p]) => JSON.parse(gitShow(head, p) ?? '{}'));
+  const pathChanged = changed.some(([, p]) => PROMPT_PATHS.some((r) => r.test(p)));
+  const fresh = [mergedView, branchView].filter(Boolean).map((v) => needsFreshRun(baseView ?? (pathChanged ? null : v), v, added));
+  const view = fresh[0];
+  if (view?.changed && fresh.every((f) => f.missing)) {
+    const what = baseView ? view.keys.join(', ') : 'files the model reads (the base view could not be computed)';
+    console.log(`::error::this change alters what the model sees (${what}) and adds no clean run recorded with it. Commit the change, then record one on a clean tree: node evals/agent-run.mjs --json evals/runs/<date>-<topic>-<effort>.json`);
+    failed = true;
+  } else if (view?.changed) console.log(`What the model sees changed (${view.keys.join(', ')}); a fresh clean run is recorded.`);
   if (!runs.length) console.log('No recorded runs added or changed.');
   process.exitCode = failed ? 1 : 0;
 }
