@@ -30,22 +30,26 @@ import { needsFreshRun } from './modelView.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const CASE_FILES = ['evals/agent.json', 'evals/agent-hard.json'];
-// Where what the model sees is written. Used only when the base branch's view cannot be computed.
-const PROMPT_PATHS = [/^gateway\/system\.md$/, /^gateway\/config\.json$/, /^src\/tools\/modelTools\.js$/, /^src\/agent\/[A-Za-z]+Tools\.js$/, /^src\/skills\/builtin\//];
+// Used only when the base branch's view cannot be computed: then any change to the app or the
+// gateway counts as a change to what the model sees.
+const PROMPT_PATHS = [/^src\//, /^gateway\//];
 const VIEW_SCRIPT = fileURLToPath(new URL('./modelView.mjs', import.meta.url));
 
 const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8', maxBuffer: 64 << 20, stdio: ['ignore', 'pipe', 'pipe'] });
 const gitShow = (ref, path) => { try { return git('show', `${ref}:${path}`); } catch { return null; } };
 
-/** The model view of the tree at ref, from a temporary worktree, or null if it cannot be read. */
+/** The model view of the tree at ref (HEAD: the working tree), from a temporary worktree; throws with the reason. */
 function viewAt(ref) {
-  if (ref === 'HEAD') return JSON.parse(execFileSync(process.execPath, [VIEW_SCRIPT, root], { encoding: 'utf8' }));
+  const view = (dir) => {
+    try { return JSON.parse(execFileSync(process.execPath, [VIEW_SCRIPT, dir], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })); } catch (err) { const lines = String(err.stderr || err.message).split('\n').map((l) => l.trim()).filter(Boolean); throw new Error(lines.find((l) => /\b\w*Error\b/.test(l)) ?? lines[0] ?? 'no output'); }
+  };
+  if (ref === 'HEAD') return view(root);
   const dir = mkdtempSync(join(tmpdir(), 'stemma-view-'));
   try {
     git('worktree', 'add', '--detach', '--quiet', dir, ref);
-    return JSON.parse(execFileSync(process.execPath, [VIEW_SCRIPT, dir], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }));
-  } catch { return null; } finally {
-    try { git('worktree', 'remove', '--force', dir); } catch { rmSync(dir, { recursive: true, force: true }); }
+    return view(dir);
+  } finally {
+    try { git('worktree', 'remove', '--force', dir); } catch { rmSync(dir, { recursive: true, force: true }); try { git('worktree', 'prune'); } catch { /* nothing to prune */ } }
   }
 }
 
@@ -177,9 +181,10 @@ async function main() {
   if (edits.length) warn(`this change edits or deletes existing agent cases, the bar its runs are graded on: ${edits.join('; ')}. Say why in the pull request.`);
   // What the model sees, before and after. CI's checkout is the merge commit, so the change is
   // base to HEAD; a run recorded on the branch matches the branch head (HEAD^2) instead.
-  const baseView = viewAt(base);
-  const mergedView = viewAt('HEAD');
-  const branchView = head === 'HEAD' ? mergedView : viewAt(head);
+  let baseView = null, mergedView = null, branchView = null;
+  try { baseView = viewAt(base); } catch (err) { warn(`could not compute what the model sees at ${base}, so any change under src/ or gateway/ counts as a change to it: ${err.message}`); }
+  try { mergedView = viewAt('HEAD'); } catch (err) { console.log(`::error::could not compute what the model sees in this change: ${err.message}`); failed = true; }
+  try { branchView = head === 'HEAD' ? mergedView : viewAt(head); } catch (err) { warn(`could not compute what the model sees at ${head}: ${err.message}`); }
   const added = runs.map(([, p]) => JSON.parse(gitShow(head, p) ?? '{}'));
   const pathChanged = changed.some(([, p]) => PROMPT_PATHS.some((r) => r.test(p)));
   const fresh = [mergedView, branchView].filter(Boolean).map((v) => needsFreshRun(baseView ?? (pathChanged ? null : v), v, added));

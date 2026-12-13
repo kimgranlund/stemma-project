@@ -311,11 +311,10 @@ async function pool(items, k, fn) {
 async function provenance(effort, casesFile) {
   const sh = (...a) => { try { return execFileSync('git', a, { cwd: here('..'), encoding: 'utf8' }).trim(); } catch { return null; } };
   const cfg = readFileSync(here('../gateway/config.json'));
-  const sys = readFileSync(here('../gateway/system.md'));
   const cases = readFileSync(casesFile);
   const h = (b) => createHash('sha256').update(b).digest('hex').slice(0, 12);
   const view = await modelView(here('..'));
-  return { git: sh('rev-parse', '--short', 'HEAD'), dirty: !!sh('status', '--porcelain'), config: h(cfg), system: h(sys), tools: view.tools, skills: view.skills, casesFile: relative(here('..'), casesFile), cases: h(cases), effort: effort ?? JSON.parse(cfg).request.output_config.effort };
+  return { git: sh('rev-parse', '--short', 'HEAD'), dirty: sh('status', '--porcelain') !== '', config: view.config, system: view.system, tools: view.tools, skills: view.skills, casesFile: relative(here('..'), casesFile), cases: h(cases), effort: effort ?? JSON.parse(cfg).request.output_config.effort };
 }
 
 async function main() {

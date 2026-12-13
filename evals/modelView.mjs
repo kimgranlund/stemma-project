@@ -1,4 +1,4 @@
-// What the model sees, as hashes: the system prompt, the gateway config, the tool list (names,
+// What the model sees, as hashes: the system prompt (the file gateway/config.json names), the gateway config, the tool list (names,
 // descriptions and input schemas, as the chat sends them) and the built-in skills. A recorded run
 // stores these (evals/agent-run.mjs), and evals/grade-runs.mjs fails a change that alters any of
 // them without a clean run recorded with the new ones (rule X10, docs/design/agent-evals.md).
@@ -29,9 +29,10 @@ export async function modelView(root) {
   const { createModelTools } = await import(pathToFileURL(join(root, 'src/tools/modelTools.js')).href);
   const dir = join(root, 'src/skills/builtin');
   const skills = existsSync(dir) ? readdirSync(dir).filter((n) => n.endsWith('.md')).sort().map((n) => `${n}\n${readFileSync(join(dir, n), 'utf8')}`).join('\n\0\n') : '';
+  const config = read('gateway/config.json');
   return {
-    system: hash(read('gateway/system.md')),
-    config: hash(read('gateway/config.json')),
+    system: hash(read(join('gateway', JSON.parse(config.toString('utf8')).systemFile ?? 'system.md'))),
+    config: hash(config),
     tools: hash(JSON.stringify(createModelTools(registry).definitions())),
     skills: hash(skills),
   };

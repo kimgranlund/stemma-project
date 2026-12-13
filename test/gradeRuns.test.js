@@ -3,6 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { casesById, gradeRun, changedCases, driftOf } from '../evals/grade-runs.mjs';
 
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
@@ -91,8 +92,11 @@ test('the reply is scored on every turn joined, as the live run scored it', asyn
 
 test('a change to what the model sees needs a clean run recorded with the new view (Kim, 13 December 2026)', async () => {
   const { needsFreshRun, modelView, VIEW_KEYS } = await import('../evals/modelView.mjs');
-  const view = await modelView(new URL('..', import.meta.url).pathname);
+  const view = await modelView(fileURLToPath(new URL('..', import.meta.url)));
   assert.deepEqual(Object.keys(view), VIEW_KEYS);
+  // The system prompt hashed is the file the gateway config names, as the gateway sends it.
+  const { hash } = await import('../evals/modelView.mjs');
+  assert.equal(view.system, hash(readFileSync(new URL(`../gateway/${JSON.parse(read('gateway/config.json')).systemFile}`, import.meta.url))));
   const head = { ...view, tools: 'new' };
   const records = [{ repeat: 1, records: [{ id: 'x' }] }];
   const fresh = { dirty: false, ...head, repeats: records };
