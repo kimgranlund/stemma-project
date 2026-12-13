@@ -111,6 +111,12 @@ export function tableRows(font) {
 
 const KEY = 'stemma.scenes.v1';
 
+/**
+ * Whether a half shows an editing scene (Letter, Line or Masters): the main half's or, with a split, the split half's.
+ * @param {{ scene: string, split?: string | null }} s
+ */
+export const editingInView = (s) => Boolean(sceneById(s.scene)?.canvas || sceneById(s.split)?.canvas);
+
 /** The saved scenes, split and texts, checked: an unknown scene falls back to Letter, an unknown split to none. */
 export function readScenes(storage) {
   let raw = null;
@@ -120,8 +126,8 @@ export function readScenes(storage) {
     scene: sceneById(r.scene)?.id ?? 'letter',
     proofText: typeof r.proofText === 'string' && r.proofText.length ? r.proofText.slice(0, 2000) : null,
     lineText: typeof r.lineText === 'string' && r.lineText.length ? r.lineText.slice(0, 500) : null,
-    split: sceneById(r.split) && !sceneById(r.split).canvas ? sceneById(r.split).id : null,
-    focus: r.focus === 'split' && sceneById(r.split) && !sceneById(r.split).canvas ? 'split' : 'main',
+    split: sceneById(r.split)?.id ?? null,
+    focus: r.focus === 'split' && sceneById(r.split) ? 'split' : 'main',
     // The Proof's simulated features (#69): only calt so far, on unless saved off.
     proofFeatures: { calt: r.proofFeatures?.calt !== false },
   };

@@ -10,7 +10,11 @@
 // draws what is typed and names what the font lacks; a double-click in Grid
 // and Enter in Table open the glyph in Letter; each canvas scene keeps its own
 // zoom; Split puts a proof, grid or table beside the canvas, a click focuses a
-// half and the buttons change that half; the scene and split are kept across a reload; every visible piece of text in each
+// half and the buttons change that half; the split half as a second editing
+// canvas (Masters beside Letter): both stages draw the glyph, the bar moves to
+// the half you work in, a drag there moves the point in both and is one undo
+// step, a key acts once, each half zooms on its own, and a two-stage drag frame
+// fits the 4 ms budget; the scene and split are kept across a reload; every visible piece of text in each
 // scene has 4.5:1 contrast; no page errors.
 
 const { chromium } = require('playwright');
@@ -146,9 +150,9 @@ async function run(browser, scheme) {
   await page.click('#split-half', { position: { x: 30, y: 300 } });
   await page.click('[data-scene="grid"]');
   await page.waitForTimeout(150);
-  const f = await page.evaluate(() => ({ scene: stemma.session.state.scene, split: stemma.session.state.split, focus: stemma.session.state.focus, letterOff: document.querySelector('[data-scene="letter"]').disabled, edge: getComputedStyle(document.getElementById('split-half'), '::after').boxShadow }));
-  if (f.scene !== 'letter' || f.split !== 'grid' || f.focus !== 'split' || !f.letterOff || !/inset/.test(f.edge)) fail(`${scheme}: focused split ${JSON.stringify(f)}`);
-  else ok(`${scheme}: clicking the split half focuses it (accent edge), Grid then changes that half, and the editing scenes are off there`);
+  const f = await page.evaluate(() => ({ scene: stemma.session.state.scene, split: stemma.session.state.split, focus: stemma.session.state.focus, letterOn: !document.querySelector('[data-scene="letter"]').disabled, edge: getComputedStyle(document.getElementById('split-half'), '::after').boxShadow }));
+  if (f.scene !== 'letter' || f.split !== 'grid' || f.focus !== 'split' || !f.letterOn || !/inset/.test(f.edge)) fail(`${scheme}: focused split ${JSON.stringify(f)}`);
+  else ok(`${scheme}: clicking the split half focuses it (accent edge), Grid then changes that half, and the editing scenes stay on there`);
   await contrast();
   await shot('split-grid');
   await page.dblclick('#split-view .grid-cell[data-glyph="v"]');
@@ -165,6 +169,85 @@ async function run(browser, scheme) {
   await page.waitForTimeout(150);
   const closed = await page.evaluate(() => ({ hidden: document.getElementById('split-half').hidden, split: stemma.session.state.split }));
   if (!closed.hidden || closed.split) fail(`${scheme}: Split did not close`); else ok(`${scheme}: the split is kept across a reload and closes again`);
+
+  // The split half as a second editing canvas: Masters beside Letter, one glyph, one history.
+  await scene('letter');
+  await page.evaluate(() => { stemma.session.canvas.setGlyph('n'); stemma.session.canvas.setSelection([]); });
+  await page.click('#split-toggle');
+  await page.waitForTimeout(150);
+  await page.click('#split-half', { position: { x: 30, y: 300 } });
+  await scene('masters');
+  await page.waitForTimeout(250);
+  const two = await page.evaluate(() => ({
+    scene: stemma.session.state.scene, split: stemma.session.state.split,
+    shown: getComputedStyle(document.getElementById('stage-split')).display !== 'none' && document.getElementById('split-view').hidden,
+    main: document.querySelectorAll('#nodes > *').length, second: document.querySelectorAll('#split-nodes > *').length,
+    labels: document.querySelectorAll('#split-context .scene-label').length,
+    bar: document.querySelector('.axis-bar').parentElement.id,
+  }));
+  if (two.scene !== 'letter' || two.split !== 'masters' || !two.shown || !two.main || two.main !== two.second || two.labels < 2 || two.bar !== 'canvas-wrap') fail(`${scheme}: second editing canvas ${JSON.stringify(two)}`);
+  else ok(`${scheme}: Masters edits in the split half beside Letter: both stages draw the n's ${two.main} points`);
+  await shot('split-edit');
+  // Drag a node in the split half: it moves in both halves, as one undo step.
+  const target = await page.evaluate(() => {
+    const layer = stemma.session.layer, h = stemma.halves.split, r = document.getElementById('stage-split').getBoundingClientRect();
+    const p = layer.paths[0].points.find((q) => q.kind === 'node');
+    const sp = h.view.toScreen(p.x, p.y);
+    return { id: p.id, x: p.x, y: p.y, sx: r.left + sp.x, sy: r.top + sp.y, undo: stemma.session.state.undoStack.length };
+  });
+  await page.evaluate(() => { stemma.frames.length = 0; });
+  await page.mouse.move(target.sx, target.sy);
+  await page.mouse.down();
+  for (let i = 1; i <= 12; i++) { await page.mouse.move(target.sx + i * 2, target.sy); await page.waitForTimeout(16); }
+  await page.mouse.up();
+  await page.waitForTimeout(150);
+  const moved = await page.evaluate((t) => {
+    const at = (svgId, h) => { const el = document.querySelector(`#${svgId}`); const n = [...el.querySelectorAll('[data-layer="nodes"] > *')]; return n.length; };
+    const p = stemma.session.layer.paths[0].points.find((q) => q.id === t.id);
+    const ms = stemma.frames.filter((f) => f.halves === 2).map((f) => f.ms).sort((a, b) => a - b);
+    return { x: p.x, undo: stemma.session.state.undoStack.length - t.undo, frames: ms.length, median: ms[ms.length >> 1] ?? null, main: at('stage'), second: at('stage-split') };
+  }, target);
+  if (!(moved.x > target.x) || moved.undo !== 1 || moved.main !== moved.second) fail(`${scheme}: drag in the split half ${JSON.stringify(moved)}`);
+  else ok(`${scheme}: a drag in the split half moves ${target.id} by ${Math.round(moved.x - target.x)} in both halves as one undo step`);
+  if (!moved.frames || !(moved.median < 4)) fail(`${scheme}: two-stage drag frames ${JSON.stringify(moved)}`);
+  else ok(`${scheme}: ${moved.frames} drag frames drew both stages, median ${moved.median.toFixed(2)} ms (budget 4 ms)`);
+  // A key acts once, in the half you work in; undo from there takes back the one step.
+  await page.evaluate((id) => stemma.session.canvas.setSelection([id]), target.id);
+  const x0 = await page.evaluate((id) => stemma.session.layer.paths[0].points.find((q) => q.id === id).x, target.id);
+  await page.keyboard.press('ArrowRight');
+  await page.waitForTimeout(100);
+  const x1 = await page.evaluate((id) => stemma.session.layer.paths[0].points.find((q) => q.id === id).x, target.id);
+  await page.keyboard.press(process.platform === 'darwin' ? 'Meta+z' : 'Control+z');
+  await page.waitForTimeout(100);
+  const x2 = await page.evaluate((id) => stemma.session.layer.paths[0].points.find((q) => q.id === id).x, target.id);
+  if (x1 - x0 !== 1 || x2 !== x0) fail(`${scheme}: a nudge in two halves moved ${x1 - x0}, undo left ${x2 - x0}`);
+  else ok(`${scheme}: an arrow key nudges once and undo takes back one step, with two editing halves`);
+  await page.evaluate(() => stemma.session.tools.history('undo')); // and the drag, so later scenes draw the n as it was
+  // Each half zooms on its own.
+  const z0 = await page.evaluate(() => [stemma.halves.main.view.zoom, stemma.halves.split.view.zoom]);
+  const sr = await page.locator('#stage-split').boundingBox();
+  await page.mouse.move(sr.x + sr.width / 2, sr.y + sr.height / 3);
+  await page.keyboard.down('Control');
+  await page.mouse.wheel(0, -200);
+  await page.keyboard.up('Control');
+  await page.waitForTimeout(100);
+  const z1 = await page.evaluate(() => [stemma.halves.main.view.zoom, stemma.halves.split.view.zoom]);
+  if (z1[0] !== z0[0] || !(z1[1] > z0[1])) fail(`${scheme}: zoom ${JSON.stringify({ z0, z1 })}`);
+  else ok(`${scheme}: zooming the split half leaves the main half's zoom`);
+  await contrast();
+  // With a proof in the main half, the bar moves to the split half, which still edits.
+  await page.click('#canvas-wrap', { position: { x: 200, y: 200 } });
+  await scene('proof');
+  await page.waitForTimeout(150);
+  const moves = await page.evaluate(() => ({ bar: document.querySelector('.axis-bar').parentElement.id, second: document.querySelectorAll('#split-nodes > *').length }));
+  if (moves.bar !== 'split-half' || !moves.second) fail(`${scheme}: with a proof in the main half ${JSON.stringify(moves)}`);
+  else ok(`${scheme}: with a proof in the main half, the tool bar moves to the editing split half`);
+  await shot('split-proof-beside-edit');
+  await scene('letter');
+  await page.click('#split-toggle');
+  await page.waitForTimeout(150);
+  const back = await page.evaluate(() => document.querySelector('.axis-bar').parentElement.id);
+  if (back !== 'canvas-wrap') fail(`${scheme}: the bar stayed in ${back} after the split closed`);
 
   // The scene survives a reload.
   await scene('table');

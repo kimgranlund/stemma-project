@@ -7,6 +7,7 @@
 
 import { runOnGlyph } from '../core/compose.js';
 import { tensionTarget } from './selectionActions.js';
+import { editingInView } from '../core/scenes.js';
 
 const fmt = (n) => (Math.round(n * 100) / 100).toFixed(2);
 
@@ -65,7 +66,7 @@ export function mountTensionControl({ session, root, onStatus, signal }) {
     /** Follow the selection: show, refill or hide the slider. Never during its own preview. */
     update() {
       const s = session.state;
-      const t = s.scene === 'letter' || s.scene === 'line' || s.scene === 'masters' ? tensionTarget(session.layer, s.selection) : null;
+      const t = editingInView(s) ? tensionTarget(session.layer, s.selection) : null;
       // Still tuning the same curve: leave the slider alone. Anything else ends the preview first.
       if (previewing && t && target && 'segment' in t && t.segment === target.segment) return;
       cancel();

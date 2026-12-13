@@ -1,0 +1,137 @@
+// The split half as a second editing canvas (docs/design/screen-layout.md, "Split"):
+// both halves read one session, so an edit in either shows in both and is one undo
+// step; the session commands spell it; and a drag frame that redraws two stages
+// stays inside the 4 ms frame budget (W6). The browser smoke (scripts/scenes-smoke.cjs)
+// drags on the real page.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createSampleFont } from '../src/data/sampleFont.js';
+import { createSession } from '../src/agent/session.js';
+import { runCommand } from '../src/agent/cli.js';
+import { registry } from '../src/ops/index.js';
+import { createView } from '../src/canvas/view.js';
+import { createStage } from '../src/canvas/render.js';
+import { drawHalf } from '../src/canvas/stageHalf.js';
+import { sceneContext, sceneEntryAt, sceneFitBox } from '../src/canvas/sceneContext.js';
+import { masterById, findPoint } from '../src/core/model.js';
+import { editingInView } from '../src/core/scenes.js';
+
+const BUDGET_MS = 4;
+const median = (a) => [...a].sort((x, y) => x - y)[a.length >> 1];
+
+// Just enough SVG for createStage and renderFrame: elements that take attributes, children and markup.
+function fakeSvg() {
+  const doc = { createElementNS: (_ns, tag) => el(tag) };
+  function el(tag) {
+    return {
+      tag, attrs: {}, children: [], dataset: {}, ownerDocument: doc, innerHTML: '', parent: null,
+      setAttribute(k, v) { this.attrs[k] = String(v); },
+      appendChild(c) { c.parent = this; this.children.push(c); return c; },
+      remove() { if (this.parent) this.parent.children.splice(this.parent.children.indexOf(this), 1); },
+    };
+  }
+  globalThis.document = /** @type {any} */ (doc);
+  return el('svg');
+}
+
+/** A half as drawHalf reads it, with no pointer tools (they need a window). */
+function fakeHalf(name, scene) {
+  const view = createView();
+  return { name, scene, view, stage: createStage(/** @type {any} */ (fakeSvg()), { idPrefix: name === 'main' ? '' : `${name}-` }), select: { ui: { marquee: null, triangle: null } }, pen: { overlay: () => null }, measure: { overlay: () => null }, kept: new Map(), lastScene: null, frameMs: 0 };
+}
+
+/** What app.js shares between the halves each frame. */
+function sharedParts(s, layer = s.layer) {
+  return {
+    layer, live: s.live(layer).layer, metrics: masterById(s.font, s.state.master).metrics,
+    selection: s.state.selection, agentSelection: false, highlight: new Set(), ghost: null, ghostMoved: null, notes: [],
+    contextKey: `${s.state.glyph}|${s.state.master}|${s.font.rev}`, tool: 'select', cuts: null, zones: null, background: null,
+  };
+}
+
+/** Every keyed element a stage holds for an id, with its attributes. */
+function nodeAttrs(stage, id) {
+  const out = [];
+  const walk = (e) => { for (const c of e.children) { if (c.attrs && (c.attrs.cx !== undefined || c.attrs.x !== undefined)) out.push(c.attrs); walk(c); } };
+  walk(stage.groups.nodes);
+  return { count: out.length, id };
+}
+
+test('the split half takes an editing scene; the focused half changes, and Masters opens where you are', async () => {
+  const s = createSession({ font: createSampleFont(), glyph: 'n' });
+  const r = await runCommand(s, 'scene split masters');
+  assert.deepEqual([r.scene, r.split, r.focus], ['letter', 'masters', 'main']);
+  assert.ok(editingInView(s.state));
+  await runCommand(s, 'scene focus split');
+  await runCommand(s, 'scene line "nonv"');
+  assert.deepEqual([s.state.scene, s.state.split], ['letter', 'line'], 'the focused split half changes, the main half keeps Letter');
+  // Turning the inspector on opens Masters in the focused half; with Masters in a half already, nothing moves.
+  s.canvas.setInspect({ on: true });
+  assert.deepEqual([s.state.scene, s.state.split], ['letter', 'masters']);
+  await runCommand(s, 'scene focus main');
+  s.canvas.setInspect(null);
+  s.canvas.setInspect({ on: true });
+  assert.deepEqual([s.state.scene, s.state.split], ['letter', 'masters'], 'Masters already shows in the split half');
+  // The same editing scene in both halves is allowed: a close-up beside the whole glyph.
+  await runCommand(s, 'scene split letter');
+  assert.deepEqual([s.state.scene, s.state.split], ['letter', 'letter']);
+  await runCommand(s, 'scene split off');
+  assert.ok(editingInView(s.state));
+  await runCommand(s, 'scene proof');
+  assert.equal(editingInView(s.state), false);
+});
+
+test('two editing halves draw the one model: an edit shows in both and is one undo step', async () => {
+  const s = createSession({ font: createSampleFont(), glyph: 'n' });
+  await runCommand(s, 'scene split masters');
+  const main = fakeHalf('main', () => 'letter');
+  const split = fakeHalf('split', () => 'masters');
+  for (const h of [main, split]) drawHalf(h, s, sharedParts(s));
+  const nodes = (h) => nodeAttrs(h.stage, 'n2').count;
+  assert.ok(nodes(main) > 0 && nodes(main) === nodes(split), 'both stages draw the same points of the glyph in view');
+  assert.equal(split.stage.groups.nodes.attrs.id, 'split-nodes', 'the second stage has ids of its own');
+  assert.equal(main.stage.groups.nodes.attrs.id, 'nodes');
+  const before = findPoint(s.layer, 'n2').point.x;
+  const depth = s.state.undoStack.length;
+  s.tools.edit([{ op: 'moveNodes', args: { ids: ['n2'], dx: 10, dy: 0 } }], { why: 'From the split half' });
+  assert.equal(findPoint(s.layer, 'n2').point.x, before + 10);
+  assert.equal(s.state.undoStack.length, depth + 1, 'one undo step, whichever half the edit came from');
+  // The Masters half's own glyph is the edited layer, and its neighbours are the other masters' layers.
+  const ctx = sceneContext(s, 'masters');
+  assert.deepEqual(ctx.entries.map((e) => e.master).sort(), s.font.masters.filter((m) => m.id !== s.state.master).map((m) => m.id).sort());
+  for (const h of [main, split]) drawHalf(h, s, sharedParts(s));
+  assert.equal(main.stage.cache.matrix, split.stage.cache.matrix, 'both views start alike; each zooms on its own');
+  s.tools.history('undo');
+  assert.equal(findPoint(s.layer, 'n2').point.x, before, 'undo from either half undoes the one step');
+});
+
+test('each half fits its own scene, and a click on another master in the Masters half reads that half', async () => {
+  const s = createSession({ font: createSampleFont(), glyph: 'n' });
+  const letter = sceneFitBox(s, 'letter');
+  const masters = sceneFitBox(s, 'masters');
+  assert.ok(masters.xMax - masters.xMin > letter.xMax - letter.xMin, 'Masters fits every master, Letter one glyph');
+  assert.ok(masters.yMin < letter.yMin, 'with room for the master names');
+  const other = sceneContext(s, 'masters').entries[0];
+  const hit = sceneEntryAt(s, 'masters', { x: other.offset + other.width / 2, y: 100 });
+  assert.equal(hit.master, other.master);
+  assert.equal(sceneEntryAt(s, 'letter', { x: 10, y: 10 }), null, 'Letter has nothing to switch to');
+});
+
+test('a drag frame that redraws two editing halves stays inside the frame budget', () => {
+  const s = createSession({ font: createSampleFont(), glyph: 'n' });
+  s.canvas.setSplit('masters');
+  s.canvas.setSelection(['n2']);
+  const halves = [fakeHalf('main', () => 'letter'), fakeHalf('split', () => 'masters')];
+  let layer = s.layer;
+  const times = [];
+  for (let i = 0; i < 45; i++) {
+    // What a drag does each frame: one op on the layer, then every editing half redraws from it.
+    layer = registry.apply(layer, { op: 'moveNodes', args: { ids: ['n2'], dx: i % 2 ? -1 : 1, dy: 0 } }).layer;
+    const t0 = performance.now();
+    const shared = sharedParts(s, layer);
+    for (const h of halves) drawHalf(h, s, shared);
+    times.push(performance.now() - t0);
+  }
+  const ms = median(times.slice(5));
+  assert.ok(ms < BUDGET_MS, `two halves took ${ms.toFixed(2)} ms a frame (median), over the ${BUDGET_MS} ms budget`);
+});
