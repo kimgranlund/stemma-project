@@ -13,6 +13,7 @@ import { parseXML, firstElement } from '../formats/xml.js';
 import { parsePlist, num } from '../formats/plist.js';
 import { join, dirname, toText } from '../formats/filePaths.js';
 import { defaultMasterOf } from '../core/model.js';
+import { parseFea, FeaError } from '../formats/fea.js';
 import { designAxes, readInstances, mapToUser, readRules, ruleSwapsAt } from '../formats/designspace.js';
 import { glyphAt, mastersAt } from '../core/interpolate.js';
 import { liveLayer, treatmentEnv } from '../treatments/index.js';
@@ -88,6 +89,26 @@ export function featuresSource(font, tree, srcDir = '') {
     return null;
   };
   return { text, file, include };
+}
+
+/**
+ * features.fea read once for syntax before any font is built (issue #239): a mistake in it fails
+ * every target the same way, so the export reports it at once instead of after building each
+ * outline. Returns the error message, or null when the file parses (or there is none). Problems
+ * that depend on the glyphs of one target (a glyph left out of it) still come from the build.
+ * @param {any} font @param {any} tree @param {string} [srcDir]
+ * @returns {string | null}
+ */
+export function featureSyntaxProblem(font, tree, srcDir = '') {
+  const source = featuresSource(font, tree, srcDir);
+  if (!source) return null;
+  try {
+    parseFea(source.text, { glyphs: new Set(Object.keys(font.glyphs ?? {})), file: source.file, include: source.include });
+    return null;
+  } catch (err) {
+    if (err instanceof FeaError) return err.message;
+    throw err;
+  }
 }
 
 /**
