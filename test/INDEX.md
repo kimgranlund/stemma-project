@@ -84,6 +84,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `uiContext.test.js` | What the chat agent sees of the screen: the UI manifest (src/ui/uiManifest.js), context.view, describe("ui") and the view note the chat sends when the view changed … |
 | `uiPanels.test.js` | The Info, Log and Changes panels' pure models (src/ui/infoModel.js, src/ui/logModel.js), read on a deep-frozen font: a panel only reads. |
 | `variable-features.test.js` | Variable features (issue #233): Glyphs' condition, #ifdef VARIABLE and variable positions, converted as glyphsLib 6.17.2 converts them, and feaLib's conditionset, variation blocks … |
+| `variable-fonts.test.js` | Every variable font a designspace describes (issue #236): a <variable-fonts> element, as in Mutator Sans (LettError/mutatorSans), and one font per value of a discrete axis, each … |
 | `variation.test.js` | The VariationModel port against fontTools 4.69.1's own results (test/fixtures/variation, made by running fontTools). |
 | `viewState.test.js` | The view state bridge (src/ui/viewState.js): the session stays synchronous and the source of truth; signals follow it one way, and effects rerun only for the roots they read. |
 | `vocab.test.js` | Tests `src/vocab/index.js`. |

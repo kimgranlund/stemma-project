@@ -34,6 +34,7 @@
 //   checkpoint "before serifs" -- why      checkpoints      restore "before serifs"
 //   export zip|ufo|glyphs|glyphspackage|otf|ttf|variable [--propose]   (a proposal while alwaysPropose lists export; accept $p3 writes the file)
 //     otf and ttf: [--only STYLE|ID] one master or instance, [--masters] no instances, [--keep-overlaps]
+//     variable: [--only NAME] one of the variable fonts the designspace describes (<variable-fonts>, or one per discrete axis value)
 //     otf, ttf, variable, glyphs and glyphspackage: [--omit-skipped] build without live treatments whose target is gone or ambiguous, naming each
 //   skills [words]    skill ink-traps     (list or match skills; print one)
 //   writeSkill draft [name]    writeSkill {"action":"create","text":"---...","why":"..."}   (a project skill: always a proposal; accept $p4 saves it)
@@ -389,7 +390,7 @@ export const COMMAND_TABLE = {
     const propose = toks.includes('--propose');
     const at = toks.indexOf('--only');
     const only = at >= 0 ? toks[at + 1] : null;
-    if (at >= 0 && (!only || only.startsWith('--'))) throw new Error('export: --only needs a master or instance name, as in: export otf --only Bold');
+    if (at >= 0 && (!only || only.startsWith('--'))) throw new Error('export: --only needs a master or instance name, as in: export otf --only Bold (or, for export variable, a variable font name)');
     const format = toks.find((x, i) => !x.startsWith('--') && (at < 0 || i !== at + 1)) ?? 'zip';
     return files(session).export({ format, propose, only, masters: toks.includes('--masters'), keepOverlaps: toks.includes('--keep-overlaps'), omitSkipped: toks.includes('--omit-skipped') });
   },

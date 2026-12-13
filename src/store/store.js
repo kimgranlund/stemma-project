@@ -24,6 +24,7 @@ import { findPackage, readPackage, writePackage } from './glyphsApp/package.js';
 import { parseOpenStep } from './glyphsApp/openstep.js';
 import { compileFonts } from '../export/compile.js';
 import { compileVariable } from '../export/variable.js';
+import { variableFontPlan, compileVariableFonts } from '../export/variableFonts.js';
 import { compareSample } from '../export/proof.js';
 import { digestOf } from '../core/digest.js';
 import { exportTargets } from '../export/sources.js';
@@ -430,6 +431,22 @@ export function createProjectStore(rootFS, { deferCopy = false, locks = globalTh
       }
       if (format === 'variable') {
         const { font } = await loadProject(saved);
+        const plan = variableFontPlan(font);
+        if (!plan.single) {
+          // The designspace describes its variable fonts (<variable-fonts>, or one per discrete value): each is built (issue #236).
+          const r = await compileVariableFonts(font, { tree, srcDir, omitSkipped: !!options.omitSkipped, only: options.only ?? null, plan });
+          if (!r.fonts.length) throw new Error(`export variable: no font was built. ${r.failed.map((f) => `${f.font}: ${f.reason}`).join(' ')}`);
+          const notes = [...r.failed.map((f) => `Not built: ${f.font}: ${f.reason}`), ...r.notes];
+          const built = r.fonts.map((f) => {
+            const m = font.masters.find((x) => x.id === f.defaultMaster);
+            return { ...f, target: { kind: 'master', id: f.defaultMaster, styleName: m?.name ?? f.styleName } };
+          });
+          const builds = await buildsOf(built, 'variable');
+          const fonts = built.map((f) => f.fileName);
+          if (built.length === 1) return { bytes: built[0].bytes, fileName: built[0].fileName, files: null, fonts, builds, failed: r.failed, notes };
+          const out = new Map(built.map((f) => [join(`${name}-variable`, f.fileName), f.bytes]));
+          return { bytes: await zipTree(out), fileName: `${name}-variable.zip`, files: out.size, fonts, builds, failed: r.failed, notes };
+        }
         const def = defaultMasterOf(font);
         // The variable italic, when the default master has a derived italic recipe (issue #85). It never
         // takes the upright down with it: a failure is a note, as a static font that is not built.
