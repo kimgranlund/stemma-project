@@ -17,16 +17,33 @@
 
 import { add, sub, scale, len, norm, dot, cross, dist, lerp, signedTurn, lineIntersection, cubicAt, cubicDerivative } from './geometry.js';
 
+/** @import { Vec } from './types.js' */
+/** A skeleton point: x, y and its type ('o' for a handle; corner when left out). @typedef {[number, number, string?]} SkeletonPoint */
+/** An outline point as addPath takes it. @typedef {[number, number, string]} OutlinePoint */
+/** A skeleton segment as a cubic, between nodes a and b. @typedef {{ type: 'line' | 'cubic', c: Vec[], a: number, b: number }} SkeletonSegment */
+/** One side's offset of a segment. @typedef {{ type: 'line' | 'cubic', p0: Vec, p3: Vec, t0: Vec, t1: Vec, c1?: Vec | null, c2?: Vec | null }} Piece */
+/** @typedef {'merge' | 'intersect' | 'pivot' | 'round' | 'bevel' | 'miter'} JoinKind */
+/** The structural choices, passed from one master to the others. @typedef {{ joins: { left: JoinKind, right: JoinKind }[], caps: string[] | null }} StrokePlan */
+/** @typedef {{ points: SkeletonPoint[], closed?: boolean }} Skeleton */
+
 const MITER_LIMIT = 4; // a miter longer than 4 stroke widths becomes a bevel
 const SMOOTH_TURN = 1; // degrees: a turn this small joins without a corner
 
+/** @param {number} x @param {number} y @returns {Vec} */
 const P = (x, y) => ({ x, y });
+/** @param {Vec} d @returns {Vec} */
 const left = (d) => ({ x: -d.y, y: d.x });
 
-/** Skeleton segments: [{ type: 'line'|'cubic', c: [p0, p1, p2, p3], a, b }] with a, b node indices. */
+/** Skeleton segments: [{ type: 'line'|'cubic', c: [p0, p1, p2, p3], a, b }] with a, b node indices.
+ * @param {SkeletonPoint[]} points
+ * @param {boolean} [closed]
+ */
 function skeletonSegments(points, closed) {
+  /** @type {{ p: Vec, type: string }[]} */
   const nodes = [];
+  /** @type {SkeletonSegment[]} */
   const segs = [];
+  /** @type {Vec[]} */
   let pending = [];
   for (const [x, y, t] of points) {
     if (t === 'o') { pending.push(P(x, y)); continue; }
@@ -41,6 +58,7 @@ function skeletonSegments(points, closed) {
   else if (pending.length) throw new Error('an open skeleton cannot end with a handle');
   return { nodes, segs };
 
+  /** @param {number} a @param {number} b @param {Vec} p0 @param {Vec[]} hs @param {Vec} p3 */
   function addSeg(a, b, p0, hs, p3) {
     if (hs.length === 0) segs.push({ type: 'line', c: [p0, lerp(p0, p3, 1 / 3), lerp(p0, p3, 2 / 3), p3], a, b });
     else if (hs.length === 1) segs.push({ type: 'cubic', c: [p0, lerp(p0, hs[0], 2 / 3), lerp(p3, hs[0], 2 / 3), p3], a, b });
@@ -50,7 +68,11 @@ function skeletonSegments(points, closed) {
   }
 }
 
-/** Unit tangent of a cubic at t = 0 or 1, robust to handles that sit on their node. */
+/** Unit tangent of a cubic at t = 0 or 1, robust to handles that sit on their node.
+ * @param {Vec[]} c
+ * @param {0 | 1} t
+ * @returns {Vec}
+ */
 function tangent(c, t) {
   const d = cubicDerivative(c, t);
   if (len(d) > 1e-9) return norm(d);
@@ -58,7 +80,13 @@ function tangent(c, t) {
   return norm(t === 0 ? sub(len(sub(p2, p0)) > 1e-9 ? p2 : p3, p0) : sub(p3, len(sub(p3, p1)) > 1e-9 ? p1 : p0));
 }
 
-/** Offset of one segment on one side (sign +1 left, -1 right), half-widths h0 and h1 at its ends. */
+/** Offset of one segment on one side (sign +1 left, -1 right), half-widths h0 and h1 at its ends.
+ * @param {SkeletonSegment} seg
+ * @param {number} sign
+ * @param {number} h0
+ * @param {number} h1
+ * @returns {Piece}
+ */
 function offsetSegment(seg, sign, h0, h1) {
   const c = seg.c;
   const t0 = tangent(c, 0), t1 = tangent(c, 1);
@@ -80,11 +108,13 @@ function offsetSegment(seg, sign, h0, h1) {
     if (a > 0 && b > 0 && a < 2 * span && b < 2 * span) return { type: 'cubic', p0: q0, c1: add(q0, scale(t0, a)), c2: sub(q3, scale(t1, b)), p3: q3, t0, t1 };
   }
   // Tiller-Hanson: offset each leg of the control polygon and intersect neighbours.
+  /** @param {number} k */
   const hAt = (k) => h0 + (h1 - h0) * (k / 3);
-  const legs = [[c[0], c[1], 0, 1], [c[1], c[2], 1, 2], [c[2], c[3], 2, 3]].map(([a, b, i, j]) => {
+  const legs = /** @type {[Vec, Vec, number, number][]} */ ([[c[0], c[1], 0, 1], [c[1], c[2], 1, 2], [c[2], c[3], 2, 3]]).map(([a, b, i, j]) => {
     const d = len(sub(b, a)) > 1e-9 ? norm(sub(b, a)) : (i === 0 ? t0 : j === 3 ? t1 : norm(sub(c[3], c[0])));
     return { a: add(a, scale(left(d), sign * hAt(i))), b: add(b, scale(left(d), sign * hAt(j))), d };
   });
+  /** @param {{ a: Vec, d: Vec }} L @param {{ a: Vec, d: Vec }} M @param {Vec} fallback @returns {Vec} */
   const meet = (L, M, fallback) => {
     const hit = lineIntersection(L.a, L.d, M.a, M.d);
     return hit && Math.abs(cross(L.d, M.d)) > 1e-6 ? hit.point : fallback;
@@ -94,7 +124,12 @@ function offsetSegment(seg, sign, h0, h1) {
   return { type: 'cubic', p0: q0, c1, c2, p3: q3, t0, t1 };
 }
 
-/** One cubic arc from a to b around center, turning by `turn` degrees (sign gives the direction). */
+/** One cubic arc from a to b around center, turning by `turn` degrees (sign gives the direction).
+ * @param {Vec} center
+ * @param {Vec} a
+ * @param {Vec} b
+ * @returns {[Vec, Vec]}
+ */
 function arc(center, a, b) {
   const ra = sub(a, center), rb = sub(b, center);
   const theta = Math.atan2(cross(ra, rb), dot(ra, rb));
@@ -102,7 +137,14 @@ function arc(center, a, b) {
   return [add(a, scale(left(ra), k)), sub(b, scale(left(rb), k))];
 }
 
-/** The structural choice for a join on one side. */
+/**
+ * The structural choice for a join on one side.
+ * @param {SkeletonSegment} segIn
+ * @param {SkeletonSegment} segOut
+ * @param {'left' | 'right'} side
+ * @param {string} join
+ * @returns {JoinKind}
+ */
 function joinKind(segIn, segOut, side, join) {
   const tIn = tangent(segIn.c, 1), tOut = tangent(segOut.c, 0);
   const turn = signedTurn(tIn, tOut); // positive: the skeleton turns left
@@ -117,10 +159,16 @@ function joinKind(segIn, segOut, side, join) {
   return lines ? 'intersect' : 'miter';
 }
 
-/** Decide joins and caps from geometry. */
+/**
+ * Decide joins and caps from geometry.
+ * @param {Skeleton} skeleton
+ * @param {{ cap?: string[], join?: string }} [options]
+ * @returns {StrokePlan}
+ */
 export function strokePlan(skeleton, { cap = ['butt', 'butt'], join = 'miter' } = {}) {
   const { segs } = skeletonSegments(skeleton.points, skeleton.closed);
   const n = segs.length;
+  /** @type {StrokePlan['joins']} */
   const joins = [];
   const count = skeleton.closed ? n : n - 1;
   for (let j = 0; j < count; j++) {
@@ -143,30 +191,42 @@ export function strokePlan(skeleton, { cap = ['butt', 'butt'], join = 'miter' } 
  * Expand a skeleton. widths: one width per skeleton node. Returns { paths, plan }
  * where each path is an addPath spec { closed: true, points: [[x, y, type], ...] },
  * outer contours counterclockwise and inner ones clockwise.
- * @param {{ points: any[], closed?: boolean }} skeleton
- * @param {{ widths: number[], cap?: string[], join?: string, plan?: any }} options
+ * @param {Skeleton} skeleton
+ * @param {{ widths: number[], cap?: string[], join?: string, plan?: StrokePlan }} options
+ * @returns {{ paths: { closed: boolean, points: OutlinePoint[] }[], plan: StrokePlan }}
  */
 export function expandStroke(skeleton, { widths, cap = ['butt', 'butt'], join = 'miter', plan }) {
   const { nodes, segs } = skeletonSegments(skeleton.points, skeleton.closed);
   if (widths.length !== nodes.length) throw new Error(`widths has ${widths.length} values for ${nodes.length} skeleton nodes`);
   if (widths.some((w) => !(w > 0))) throw new Error('every stroke width must be above 0');
-  plan ??= strokePlan(skeleton, { cap, join });
-  if (plan.joins.length !== (skeleton.closed ? segs.length : segs.length - 1)) throw new Error('the stroke plan does not fit this skeleton; the masters differ in structure');
+  const thePlan = plan ?? strokePlan(skeleton, { cap, join });
+  if (thePlan.joins.length !== (skeleton.closed ? segs.length : segs.length - 1)) throw new Error('the stroke plan does not fit this skeleton; the masters differ in structure');
   const half = widths.map((w) => w / 2);
+  /** @param {number} sign @param {'left' | 'right'} side */
   const sideOf = (sign, side) => segs.map((seg) => ({ ...offsetSegment(seg, sign, half[seg.a], half[seg.b]), seg, side }));
   const L = sideOf(1, 'left'), R = sideOf(-1, 'right');
 
-  /** Points of one side: [[x, y, type]], joins applied; closed sides wrap. */
+  /**
+   * Points of one side: [[x, y, type]], joins applied; closed sides wrap.
+   * @param {(Piece & { seg: SkeletonSegment })[]} pieces
+   * @param {'left' | 'right'} side
+   * @returns {OutlinePoint[]}
+   */
   function walk(pieces, side) {
+    /** @type {OutlinePoint[]} */
     const out = [];
+    /** @param {Vec} p @param {string} [t] */
     const node = (p, t = 'corner') => out.push([p.x, p.y, t]);
-    const handles = (pc) => { if (pc.type === 'cubic') { out.push([pc.c1.x, pc.c1.y, 'o'], [pc.c2.x, pc.c2.y, 'o']); } };
+    /** @param {Piece} pc */
+    const handles = (pc) => { if (pc.type === 'cubic' && pc.c1 && pc.c2) { out.push([pc.c1.x, pc.c1.y, 'o'], [pc.c2.x, pc.c2.y, 'o']); } };
     const n = pieces.length;
     // Where each piece starts and ends, after joins move them.
     const start = pieces.map((pc) => pc.p0), end = pieces.map((pc) => pc.p3);
-    const joinAt = (j) => plan.joins[j][side];
+    /** @param {number} j */
+    const joinAt = (j) => thePlan.joins[j][side];
+    /** @type {{ skipStart?: boolean, type?: string, extra?: OutlinePoint[], arc?: OutlinePoint[] }[]} */
     const between = []; // extra points after piece j's end, before piece j+1's start
-    for (let j = 0; j < plan.joins.length; j++) {
+    for (let j = 0; j < thePlan.joins.length; j++) {
       const a = pieces[j], b = pieces[(j + 1) % n];
       const kind = joinAt(j);
       const centerNode = nodes[a.seg.b];
@@ -180,7 +240,8 @@ export function expandStroke(skeleton, { widths, cap = ['butt', 'butt'], join = 
         end[j] = m; start[(j + 1) % n] = m; between[j] = { skipStart: true, type: 'corner' };
       } else if (kind === 'miter') {
         const hit = lineIntersection(a.p3, a.t1, b.p0, b.t0);
-        between[j] = { extra: [[...(hit ? [hit.point.x, hit.point.y] : [a.p3.x, a.p3.y]), 'corner']] };
+        const at = hit ? hit.point : a.p3;
+        between[j] = { extra: [[at.x, at.y, 'corner']] };
       } else if (kind === 'pivot') {
         between[j] = { extra: [[centerNode.p.x, centerNode.p.y, 'corner']] };
       } else if (kind === 'round') {
@@ -195,7 +256,7 @@ export function expandStroke(skeleton, { widths, cap = ['butt', 'butt'], join = 
         // The closing join merged into this start: it becomes the first node.
         node(start[0], between[n - 1].type);
       } else if (!skip) node(start[j]);
-      handles({ ...pc, c1: pc.type === 'cubic' ? shiftHandle(pc.c1, pc.p0, start[j]) : null, c2: pc.type === 'cubic' ? shiftHandle(pc.c2, pc.p3, end[j]) : null });
+      handles({ ...pc, c1: pc.c1 ? shiftHandle(pc.c1, pc.p0, start[j]) : null, c2: pc.c2 ? shiftHandle(pc.c2, pc.p3, end[j]) : null });
       const last = j === n - 1;
       const b = last ? (skeleton.closed ? between[n - 1] : null) : between[j];
       if (b?.skipStart) { if (!last) node(end[j], b.type); }
@@ -210,11 +271,11 @@ export function expandStroke(skeleton, { widths, cap = ['butt', 'butt'], join = 
 
   if (skeleton.closed) {
     const a = walk(L, 'left'), b = walk(R, 'right');
-    return { paths: orient([{ closed: true, points: a }, { closed: true, points: b }]), plan };
+    return { paths: orient([{ closed: true, points: a }, { closed: true, points: b }]), plan: thePlan };
   }
   // Open: right side forward, end cap, left side backward, start cap.
   const right = walk(R, 'right'), leftSide = walk(L, 'left');
-  const [capStart, capEnd] = plan.caps;
+  const [capStart, capEnd] = thePlan.caps ?? ['butt', 'butt'];
   const endNode = nodes[nodes.length - 1].p, startNode = nodes[0].p;
   const tEnd = tangent(segs[segs.length - 1].c, 1), tStart = tangent(segs[0].c, 0);
   applyCut(right, 'end', capEnd, endNode, tEnd);
@@ -225,15 +286,26 @@ export function expandStroke(skeleton, { widths, cap = ['butt', 'butt'], join = 
   points.push(...capPoints(capEnd, endNode, tEnd, half[nodes.length - 1], right[right.length - 1], leftSide[leftSide.length - 1]));
   points.push(...reverseSide(leftSide));
   points.push(...capPoints(capStart, startNode, scale(tStart, -1), half[0], leftSide[0], right[0]));
-  return { paths: orient([{ closed: true, points }]), plan };
+  return { paths: orient([{ closed: true, points }]), plan: thePlan };
 }
 
-/** Keep a handle's offset from its node when the node moved. */
+/**
+ * Keep a handle's offset from its node when the node moved.
+ * @param {Vec} h
+ * @param {Vec} from
+ * @param {Vec} to
+ */
 function shiftHandle(h, from, to) {
   return add(h, sub(to, from));
 }
 
-/** Move an open side's first or last node along its tangent onto the cut line (y or x of the skeleton end). */
+/** Move an open side's first or last node along its tangent onto the cut line (y or x of the skeleton end).
+ * @param {OutlinePoint[]} side
+ * @param {'start' | 'end'} which
+ * @param {string} cap
+ * @param {Vec} at
+ * @param {Vec} t
+ */
 function applyCut(side, which, cap, at, t) {
   if (cap !== 'horizontal' && cap !== 'vertical') return;
   const i = which === 'end' ? side.length - 1 : 0;
@@ -249,7 +321,15 @@ function applyCut(side, which, cap, at, t) {
   if (side[j]?.[2] === 'o') side[j] = [side[j][0] + dx, side[j][1] + dy, 'o'];
 }
 
-/** Points between one side's last node and the other side's first, going around an end. */
+/** Points between one side's last node and the other side's first, going around an end.
+ * @param {string} cap
+ * @param {Vec} at
+ * @param {Vec} t
+ * @param {number} h
+ * @param {OutlinePoint} fromPt
+ * @param {OutlinePoint} toPt
+ * @returns {OutlinePoint[]}
+ */
 function capPoints(cap, at, t, h, fromPt, toPt) {
   if (cap === 'square') {
     const a = add(P(fromPt[0], fromPt[1]), scale(t, h)), b = add(P(toPt[0], toPt[1]), scale(t, h));
@@ -264,13 +344,18 @@ function capPoints(cap, at, t, h, fromPt, toPt) {
   return []; // butt, horizontal, vertical: a straight line across
 }
 
-/** A side's points in reverse order, keeping each handle with its segment. */
+/** A side's points in reverse order, keeping each handle with its segment.
+ * @param {OutlinePoint[]} points
+ */
 function reverseSide(points) {
   return points.slice().reverse();
 }
 
-/** Outer contours counterclockwise, inner clockwise: the largest by area is outer. */
+/** Outer contours counterclockwise, inner clockwise: the largest by area is outer.
+ * @param {{ closed: boolean, points: OutlinePoint[] }[]} paths
+ */
 function orient(paths) {
+  /** @param {OutlinePoint[]} pts */
   const area = (pts) => {
     const nodes = pts.filter((p) => p[2] !== 'o');
     let a = 0;

@@ -14,7 +14,7 @@ The session and everything that talks to the model: the session tools, the CLI a
 | `cli.js` | The CLI: the chat box with a prefix, parsed by the same registry the agent uses. |
 | `commitTools.js` | The session's tools that settle changes: commit (accept or reject a proposal, whole or by glyph) and history (undo, redo, list). |
 | `designspacePreview.js` | The preview an edit to the designspace carries (#88): each axis's tag and name, each master's and named instance's place before and after (in user coordinates, as the Masters pane … |
-| `editTools.js` | The session's tools that change the font: edit, apply, draw and script. |
+| `editTools.js` | The session's tools that change the font: edit, apply and draw. |
 | `images.js` | Images in the chat: a picture pasted, dropped or picked in the composer goes with the next message as a Messages API image block (docs/design/chat-images.md). |
 | `markdown.js` | A small, safe reader for the Markdown the model writes in chat replies: the GitHub-flavoured subset a reply uses. |
 | `module.json` | The folder's manifest: layer L4, may import core, ops, measure, select, treatments, kernel, draw, workers, store, vocab, skills, pathops, diag, tools; runs in page, node; touches the DOM. |
@@ -25,6 +25,7 @@ The session and everything that talks to the model: the session tools, the CLI a
 | `recipes.js` | Recipes: accented letters built from components bound to anchors (issue #81). |
 | `resultSets.js` | Named result sets ($c1, $c2...) from find, held by stable id. |
 | `screenView.js` | What the agent sees of the screen around the canvas (docs/design/agent-tool-api.md, "What the agent sees of the screen"): the scene and split, the open left pane, the right tab, … |
+| `script.js` | The session script: one CLI line per act, whoever made it (the agent's tool calls, a command typed in the chat, the CLI box or ⌘K, a pane's button, a canvas gesture), so a session … |
 | `session.js` | The session: the harness state that the canvas, the agent and the CLI share. |
 | `sessionApi.js` | The session's API: what the page, the CLI, the chat and the file service call, beside the tools. |
 | `sessionState.js` | The session's state: one plain object that the tools, the canvas side and the API read and write, and the find highlight kept by result-set handle. |
@@ -33,5 +34,6 @@ The session and everything that talks to the model: the session tools, the CLI a
 | `textTools.js` | The session's read-only tools about text: kerning (pairs, groups and why a pair has the value it has) and sample (saved proof samples, their text and the fonts built for them). |
 | `toolOutput.js` | Shared text and number formatting for the session's tools: examples the teaching errors quote, and how numbers and step lists print. |
 | `tuneTools.js` | The session's tools that adjust what is already drawn: recipes (accented letters built from components), spacing (metrics-key links) and tune (a treatment placement's parameters). |
+| `viewTools.js` | The session's view tool: what the canvas and the page show, set by the agent, the CLI or a script (docs/design/agent-tool-api.md, "The agent changes the view"). |
 
 <!-- end of generated part -->

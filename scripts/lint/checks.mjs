@@ -431,6 +431,70 @@ const silentCatch = {
   bad: [{ file: 'src/a.js', text: 'try { f(); } catch {}\n' }],
 };
 
+/**
+ * The calls to addEventListener in a source file, each with its argument text (strings,
+ * template literals and comments skipped while matching brackets).
+ * @param {string} text
+ */
+export function listenerCalls(text) {
+  const out = [];
+  for (const m of text.matchAll(/addEventListener\(/g)) {
+    let depth = 0, i = m.index + m[0].length - 1, quote = null, line = false, block = false;
+    const commas = [];
+    for (; i < text.length; i++) {
+      const c = text[i], n = text[i + 1];
+      if (line) { if (c === '\n') line = false; continue; }
+      if (block) { if (c === '*' && n === '/') { block = false; i++; } continue; }
+      if (quote) { if (c === '\\') i++; else if (c === quote) quote = null; continue; }
+      if (c === '/' && n === '/') { line = true; continue; }
+      if (c === '/' && n === '*') { block = true; continue; }
+      if (c === '"' || c === "'" || c === '`') { quote = c; continue; }
+      if ('([{'.includes(c)) depth++;
+      else if (')]}'.includes(c)) { depth--; if (depth === 0) break; }
+      else if (c === ',' && depth === 1) commas.push(i);
+    }
+    const args = text.slice(m.index + m[0].length, i);
+    const third = commas.length >= 2 ? text.slice(commas[1] + 1, i) : '';
+    const receiver = text.slice(Math.max(0, m.index - 30), m.index).match(/([\w$]+)\??\.$/)?.[1] ?? null;
+    out.push({ args, third, receiver, line: text.slice(0, m.index).split('\n').length });
+  }
+  return out;
+}
+
+/** The text with its comments taken out (roughly: a // inside a string is kept when a : or \\ comes before it). @param {string} text */
+const withoutComments = (text) => text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:\\'"`])\/\/.*$/gm, '$1');
+
+// P7: a listener at a render edge goes with its mount's dispose, through an AbortSignal (the
+// options object names signal, or is the mount's own { signal } object, spelled on).
+// A file that exports a mount (mount*, or a create* that adds listeners) hands back a dispose
+// (a property or method named dispose, not the word in a comment) or takes its owner's signal.
+const MOUNT_EXPORT = /export\s+(?:async\s+)?(?:function\s+|const\s+)(mount[A-Z]\w*|create[A-Z]\w*)/g;
+const listenerSignal = {
+  name: 'listener-signal',
+  criteria: 'P7',
+  input: (root) => readSources(root, ['src/ui', 'src/canvas']).concat(readSources(root, ['src/agent']).filter((f) => /^src\/agent\/(chatPanel|chatSettings)\.js$/.test(f.file))),
+  scan: (files) => files.flatMap(({ file, text }) => {
+    const calls = listenerCalls(text);
+    const missing = calls
+      // An abort listener on the signal itself is how dispose() reaches a subscription.
+      .filter((c) => c.receiver !== 'signal' && !/\bsignal\b/.test(c.third) && c.third.trim() !== 'on')
+      .map((c) => ({ key: `${file}:${c.line}`, message: `${file}:${c.line}: addEventListener without an AbortSignal; pass { signal } from the mount's AbortController, so dispose() removes it` }));
+    const code = withoutComments(text);
+    const mounts = [...code.matchAll(MOUNT_EXPORT)].map((m) => m[1]).filter((n) => n.startsWith('mount') || calls.length);
+    const stops = /\bdispose\s*[:(]|\bdispose\s*=|return render\(/.test(code) || /export\s+function\s+(?:mount|create)\w*\(\{[^)]*\bsignal\b/.test(code);
+    return mounts.length && !stops ? [...missing, { key: `${file}:dispose`, message: `${file}: a mount (${mounts.join(', ')}) that returns no dispose (P7); return one that aborts its listeners and stops its effects` }] : missing;
+  }),
+  bad: [
+    { file: 'src/ui/a.js', text: "el.addEventListener('click', () => go(1, 2));\nel.addEventListener('keydown', f, { once: true });\nel.addEventListener('input', f, { signal });\nsignal.addEventListener('abort', stop);\nexport function mountThing() {}\n" },
+    // The word in a comment is not a dispose.
+    { file: 'src/ui/b.js', text: "// dispose() would go here\nexport function mountOther() { return {}; }\n" },
+    // A create* that adds listeners is a mount too, and so is an exported const.
+    { file: 'src/ui/c.js', text: "export function createBar(el) { el.addEventListener('x', f, { signal: s }); return {}; }\n" },
+    { file: 'src/ui/d.js', text: "export const mountArrow = () => ({});\n" },
+  ],
+  expect: ['src/ui/a.js:1', 'src/ui/a.js:2', 'src/ui/a.js:dispose', 'src/ui/b.js:dispose', 'src/ui/c.js:dispose', 'src/ui/d.js:dispose'],
+};
+
 const noIndexAddress = {
   name: 'no-index-address',
   criteria: 'I3',
@@ -589,4 +653,4 @@ function dedupe(list) {
 }
 
 export const CHECKS = [layers, modules, opNames, argNames, opEffects, opPairs, cliParity, uniqueExports, duplicates,
-  unusedExports, deps, silentCatch, noIndexAddress, noDirectGeometry, signalWrites, glossary];
+  unusedExports, deps, silentCatch, noIndexAddress, noDirectGeometry, signalWrites, listenerSignal, glossary];

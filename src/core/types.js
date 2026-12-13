@@ -15,6 +15,12 @@
 /** @typedef {'corner' | 'smooth' | 'tangent' | 'g2'} NodeType */
 
 /**
+ * A spacing link (Glyphs: a metrics key): target = factor * the source glyph's side + offset, or a fixed value.
+ * The source glyph is held by its id.
+ * @typedef {{ glyph: string, side?: 'left' | 'right', factor?: number, offset?: number } | { value: number }} SpacingRule
+ */
+
+/**
  * A point on a path: an on-curve node or an off-curve handle, with a stable id (n7).
  * @typedef {object} Point
  * @property {string} id
@@ -85,7 +91,7 @@
  * @property {string} [idEpoch] changes when ids come to name other points (renamePoints, setLayerFrom)
  * @property {Record<string, number>} [location] a part layer's place on its glyph axes
  * @property {string} [smartId] the id that ties a part layer to its master layer
- * @property {{ left?: string, right?: string, width?: string }} [metricsKeys]
+ * @property {{ left?: SpacingRule, right?: SpacingRule }} [metricsKeys] spacing links (src/core/spacing.js)
  * @property {Record<string, any>} [lib] the glif lib, less the com.stemma.* keys the model reads
  * @property {Record<string, any>} [ufoExtra] glif content kept as read and written back
  * @property {Record<string, any>} [backgroundImage] the image the layer traces over (src/core/backgroundImage.js)
@@ -105,7 +111,7 @@
  * @property {Record<string, Layer[]>} [smartLayers] a part glyph's layers at other places on its axes, by master id
  * @property {Record<string, Layer>} [intermediates] intermediate (Glyphs brace) layers, by intermediate id (font.designspace.intermediates)
  * @property {Record<string, { glyph: string, mode: string }>} [alternates] by feature tag (calt)
- * @property {{ left?: string, right?: string, width?: string }} [metricsKeys]
+ * @property {{ left?: SpacingRule, right?: SpacingRule }} [metricsKeys] spacing links (src/core/spacing.js)
  */
 
 /**

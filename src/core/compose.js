@@ -10,28 +10,46 @@
 import { checkCompatibility } from './checks.js';
 import { localId, masterById, resolveTarget, splitTarget, masterOfTarget, layerInView as targetLayer, withLayerInView as withTargetLayer } from './model.js';
 import { resolveBindings, liveGlyphs } from './bindings.js';
+/** @import { Layer, Glyph, Font } from './types.js' */
+/** @import { Registry } from './registry.js' */
+
+/** A step as edit, the agent and the CLI pass it. @typedef {{ op: string, args?: Record<string, any>, glyph?: string, master?: string, scope?: string, allMasters?: boolean }} Step */
+/** A warning an op or check gives, with where it came from. @typedef {{ code: string, message: string, ids?: string[], master?: string, glyph?: string, [key: string]: any }} StepWarning */
 
 /**
  * The master layers and intermediate layers of a glyph, keyed as layer targets, for one compatibility check.
- * @param {any} glyph
+ * @param {Glyph} glyph
+ * @returns {Record<string, Layer>}
  */
 function withIntermediates(glyph) {
   if (!glyph.intermediates) return glyph.layers;
-  return { ...glyph.layers, ...Object.fromEntries(Object.entries(glyph.intermediates).map(([iid, /** @type {any} */ l]) => [`${l.masterId}~${iid}`, l])) };
+  return { ...glyph.layers, ...Object.fromEntries(Object.entries(glyph.intermediates).map(([iid, l]) => [`${l.masterId}~${iid}`, l])) };
 }
 
-/** Strip full addresses down to local ids in the usual id-bearing arguments. */
+/**
+ * Strip full addresses down to local ids in the usual id-bearing arguments.
+ * @param {Record<string, any>} [args]
+ * @returns {Record<string, any>}
+ */
 export function localizeArgs(args = {}) {
+  /** @type {Record<string, any>} */
   const out = { ...args };
   for (const key of ['ids', 'segments']) if (Array.isArray(out[key])) out[key] = out[key].map(localId);
   for (const key of ['id', 'segment', 'nodeId', 'path', 'a', 'b']) if (typeof out[key] === 'string') out[key] = localId(out[key]);
   return out;
 }
 
+/**
+ * Run a list of layer steps as one, with one merged undo record.
+ * @param {Registry} registry
+ */
 export function pipe(registry) {
+  /** @param {Layer} layer @param {Step[]} steps */
   return (layer, steps) => {
     let current = layer;
+    /** @type {StepWarning[]} */
     const warnings = [];
+    /** @type {any[]} */
     const infos = [];
     for (const step of steps) {
       const r = registry.apply(current, { op: step.op, args: localizeArgs(step.args) });
@@ -43,7 +61,14 @@ export function pipe(registry) {
   };
 }
 
+/**
+ * A modifier key: fixed extra arguments.
+ * @template R
+ * @param {(layer: Layer, args: Record<string, any>) => R} fn
+ * @param {Record<string, any>} extra
+ */
 export function withConstraint(fn, extra) {
+  /** @param {Layer} layer @param {Record<string, any>} [args] */
   return (layer, args = {}) => fn(layer, { ...args, ...extra });
 }
 
@@ -51,16 +76,28 @@ export function withConstraint(fn, extra) {
  * Lift a layer operation to a glyph operation that runs on every master's layer.
  * Ids are matched by local id, which stays equal across masters while they are compatible.
  * strict: a master that cannot take the step (an op fails on a point it names and the layer lacks) fails the whole step.
+ * @param {Registry} registry
+ * @param {string} opName
  */
 export function forAllMasters(registry, opName) {
   const def = registry.get(opName);
-  /** @param {{ masters?: string[], primary?: string, env?: any, strict?: boolean }} [opts] */
+  /** @param {Glyph} glyph @param {Record<string, any>} [args] @param {{ masters?: string[], primary?: string, env?: any, strict?: boolean }} [opts] */
   const run = (glyph, args = {}, opts = {}) => {
     const { masters, primary, env, strict = false } = opts;
     return runIn(glyph, args, masters, primary, env, strict);
   };
+  /**
+   * @param {Glyph} glyph
+   * @param {Record<string, any>} args
+   * @param {string[] | undefined} masters
+   * @param {string | undefined} primary
+   * @param {any} env
+   * @param {boolean} strict
+   */
   const runIn = (glyph, args, masters, primary, env, strict) => {
+    /** @type {Glyph} */
     const next = { ...glyph, layers: { ...glyph.layers } };
+    /** @type {StepWarning[]} */
     const warnings = [];
     const infos = /** @type {Record<string, any>} */ ({});
     const ids = masters ?? Object.keys(glyph.layers);
@@ -75,8 +112,8 @@ export function forAllMasters(registry, opName) {
         const r = def.fn(layer, localizeArgs(args), env);
         next.layers[mid] = r.layer;
         infos[mid] = r.info;
-        warnings.push(...r.warnings.map((w) => ({ ...w, master: mid })));
-      } catch (err) {
+        warnings.push(...r.warnings.map((/** @type {StepWarning} */ w) => ({ ...w, master: mid })));
+      } catch (/** @type {any} */ err) {
         // A shape that cannot be drawn in one master is not drawn at all, so the masters stay compatible.
         // A step that asked for every master (scope "all") fails whole too: a skipped master is not success.
         if (def.strictMasters || strict) throw new Error(`${err.message} (in master ${env?.font ? masterById(env.font, mid)?.name ?? mid : mid})`);
@@ -85,14 +122,16 @@ export function forAllMasters(registry, opName) {
     }
     // A structural edit to a part glyph runs in its smart layers too, so they stay compatible with their masters.
     if (def.effects.structural && glyph.smartLayers && !masters) {
-      next.smartLayers = {};
+      /** @type {Record<string, Layer[]>} */
+      const smartLayers = {};
+      next.smartLayers = smartLayers;
       for (const [mid, ls] of Object.entries(glyph.smartLayers)) {
-        next.smartLayers[mid] = ls.map((l) => {
+        smartLayers[mid] = ls.map((l) => {
           try {
             const r = def.fn(l, localizeArgs(args), env);
-            warnings.push(...r.warnings.map((w) => ({ ...w, master: `${mid}~${l.smartId}` })));
+            warnings.push(...r.warnings.map((/** @type {StepWarning} */ w) => ({ ...w, master: `${mid}~${l.smartId}` })));
             return r.layer;
-          } catch (err) {
+          } catch (/** @type {any} */ err) {
             throw new Error(`${err.message} (in smart layer ${l.smartId} of master ${env?.font ? masterById(env.font, mid)?.name ?? mid : mid})`);
           }
         });
@@ -130,11 +169,12 @@ export function forAllMasters(registry, opName) {
  * Run one step on a glyph with the right master scope. Structural operations
  * run in every master by default (the person can ask for this master only);
  * geometry edits stay in the current master unless allMasters is set.
- * @param {any} registry
- * @param {any} glyph
+ * @param {Registry} registry
+ * @param {Glyph} glyph
  * @param {string} masterId
- * @param {{ op: string, args?: object, scope?: string }} step
+ * @param {Step} step
  * @param {{ allMasters?: boolean, env?: object }} [options]
+ * @returns {{ glyph: Glyph, undo: { op: string, args?: Record<string, any>, before: Glyph }, warnings: StepWarning[], info: Record<string, any> }}
  */
 export function runOnGlyph(registry, glyph, masterId, step, { allMasters, env } = {}) {
   const def = registry.get(step.op);
@@ -146,14 +186,23 @@ export function runOnGlyph(registry, glyph, masterId, step, { allMasters, env } 
   if (!layer) throw new Error(sid ? `Glyph ${glyph.name} has no smart layer or intermediate layer ${sid} in master ${mid}` : `Glyph ${glyph.name} has no layer for master ${masterId}`);
   const r = def.fn(layer, localizeArgs(step.args), env);
   const next = withTargetLayer(glyph, masterId, r.layer);
-  const warnings = r.warnings.map((w) => ({ ...w, master: masterId }));
+  /** @type {StepWarning[]} */
+  const warnings = r.warnings.map((/** @type {StepWarning} */ w) => ({ ...w, master: masterId }));
   if (def.effects.structural) warnings.push(...checkCompatibility(withIntermediates(next)));
   return { glyph: next, undo: { op: step.op, args: step.args, before: glyph }, warnings, info: { [masterId]: r.info } };
 }
 
-/** Run a list of steps on a glyph, each with its declared scope, as one unit. */
+/**
+ * Run a list of steps on a glyph, each with its declared scope, as one unit.
+ * @param {Registry} registry
+ * @param {Glyph} glyph
+ * @param {string} masterId
+ * @param {Step[]} steps
+ * @param {{ allMasters?: boolean, env?: object }} [opts]
+ */
 export function runStepsOnGlyph(registry, glyph, masterId, steps, opts = {}) {
   let current = glyph;
+  /** @type {StepWarning[]} */
   const warnings = [];
   for (const step of steps) {
     const r = runOnGlyph(registry, current, step.master ?? masterId, step, { allMasters: step.allMasters ?? opts.allMasters, env: opts.env });
@@ -170,18 +219,22 @@ export function runStepsOnGlyph(registry, glyph, masterId, steps, opts = {}) {
  * most recently, else on opts.defaultGlyph. Layer operations get { font } in
  * their env, so they can read other glyphs. Returns the new font, the warnings
  * (each with its glyph) and the names created and renamed.
- * @param {any} registry
- * @param {any} font
+ * @param {Registry} registry
+ * @param {Font} font
  * @param {string} masterId the default layer target
- * @param {any[]} steps
+ * @param {Step[]} steps
  * @param {{ allMasters?: boolean, defaultGlyph?: string, viewDefault?: boolean }} [opts] viewDefault: masterId is only the layer in view, so a glyph without that layer runs in its master
  */
 export function runStepsOnFont(registry, font, masterId, steps, opts = {}) {
   let current = font;
+  /** @type {StepWarning[]} */
   const warnings = [];
+  /** @type {string[]} */
   const created = [];
-  const renamed = /** @type {Record<string, any>} */ ({});
+  const renamed = /** @type {Record<string, string>} */ ({});
+  /** @type {Record<string, any>[]} */
   const results = [];
+  /** @type {string | null} */
   let lastCreated = null;
   for (const step of steps) {
     const def = registry.get(step.op);
@@ -191,7 +244,7 @@ export function runStepsOnFont(registry, font, masterId, steps, opts = {}) {
       warnings.push(...r.warnings);
       results.push({ op: step.op, ...r.info });
       for (const name of r.info.created ?? []) { created.push(name); lastCreated = name; }
-      for (const [from, to] of Object.entries(r.info.renamed ?? {})) {
+      for (const [from, to] of /** @type {[string, string][]} */ (Object.entries(r.info.renamed ?? {}))) {
         renamed[from] = to;
         if (lastCreated === from) lastCreated = to;
         if (opts.defaultGlyph === from) opts = { ...opts, defaultGlyph: to };
@@ -199,8 +252,8 @@ export function runStepsOnFont(registry, font, masterId, steps, opts = {}) {
       continue;
     }
     const name = step.glyph ?? lastCreated ?? opts.defaultGlyph;
-    const g = current.glyphs[name];
-    if (!g) throw new Error(`No glyph ${name}. Create it first with createGlyph, or name an existing glyph.`);
+    const g = name == null ? undefined : current.glyphs[name];
+    if (!g || name == null) throw new Error(`No glyph ${name}. Create it first with createGlyph, or name an existing glyph.`);
     // A master this run added is named by its name or id only once it exists.
     const target = step.master != null && !g.layers[step.master] ? resolveTarget(current, step.master) ?? step.master : step.master;
     // A default that is only the layer in view ('m1~i1', opts.viewDefault) runs in the master for a glyph with no drawing there (#251).

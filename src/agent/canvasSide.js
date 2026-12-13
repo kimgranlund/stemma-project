@@ -8,19 +8,30 @@ import { masterById, defaultMasterOf, splitTarget, layerInView } from '../core/m
 import { SCENES, sceneById } from '../core/scenes.js';
 import { glyphIdOf } from '../core/ids.js';
 import { kerningGaps } from '../core/kerning.js';
+import { PAGE_ACTIONS } from '../tools/modelTools.js';
 
 /** shared: the session's state and helpers, built by createSession in session.js. */
+
 export function canvasSide(shared) {
   const { s, emit, currentGlyph, keepMasterInView, finish, replaceGlyph, summarizeWarnings, pruneSelection, proofRuns, proofGapNow: currentGap } = shared;
 
-  return {
+  /** The page's handler for requestUi, or null outside the page. */
+  let pageHandler = null;
+
+  const side = {
     /** Show a transient glyph during a drag; nothing reaches history. */
     preview(glyphData) {
       s.preview = glyphData ? { glyph: s.glyph, data: glyphData } : null;
       emit('preview');
     },
-    /** Run steps from the canvas as one undo step (a gesture). Same operations, same log. */
-    commitSteps(steps, label, { allMasters = s.allMasters || undefined } = {}) {
+    /**
+     * Run steps from the canvas as one undo step (a gesture). Same operations, same log, and a
+     * `gesture` line in the session script (record: false when the gesture command itself runs it).
+     * @param {any[]} steps @param {string} label @param {{ allMasters?: boolean, record?: boolean }} [opts]
+     */
+    commitSteps(steps, label, { allMasters = s.allMasters || undefined, record = true } = {}) {
+      const before = shared.script.begin();
+      const given = label;
       const g = currentGlyph();
       const r = runStepsOnGlyph(registry, g, s.master, steps, { allMasters, env: { font: s.font } });
       const next = finish(g, r.glyph);
@@ -30,7 +41,10 @@ export function canvasSide(shared) {
       s.undoStack.push({ label, glyphs: { [s.glyph]: { before: g, after: next } } });
       s.redoStack = [];
       pruneSelection();
-      s.log.push({ tool: 'gesture', label, steps });
+      s.log.push({ tool: 'gesture', label, steps, glyph: s.glyph, master: s.master, ...(allMasters !== undefined ? { allMasters } : {}) });
+      // The script line replays the gesture through the same method, on the glyph and master the view lines name.
+      const scope = allMasters === true ? ' --all-masters' : allMasters === false ? ' --this-master' : '';
+      if (record) shared.script.record(`gesture ${JSON.stringify(steps)}${scope} -- ${given}`, { by: 'person', before });
       emit('gesture');
       return { warnings: summarizeWarnings(r.warnings) };
     },
@@ -229,9 +243,38 @@ export function canvasSide(shared) {
       s.ui = ui;
       return ui;
     },
+    /**
+     * Ask the page to open a pane, show a tab, take a tool or zoom (the view tool; docs/design/agent-tool-api.md).
+     * In the page a handler (src/app.js) carries it out and reports back through setUi; with no page
+     * (a test, the command line) pane, tab and tool are recorded as they are and zoom has nothing to do.
+     * Ids are checked against the UI manifest when there is one. Returns { ui, note? }.
+     * offer puts a button for a PAGE_ACTIONS step in the chat; run (the person's CLI only) starts one.
+     * @param {{ pane?: string | null, tab?: string, tool?: string, zoom?: 'fit' | number, offer?: string, run?: string, why?: string }} next
+     */
+    requestUi(next) {
+      const { zoom, offer, run, why, ...parts } = next;
+      if (parts.pane === 'closed') parts.pane = null;
+      if (zoom !== undefined && zoom !== 'fit' && !(typeof zoom === 'number' && zoom > 0)) throw new Error(`zoom is "fit" or a scale above 0 (1 is 100%), not ${zoom}`);
+      for (const a of [offer, run]) if (a !== undefined && !Object.hasOwn(PAGE_ACTIONS, a)) throw new Error(`no page action "${a}". Page actions: ${Object.keys(PAGE_ACTIONS).join(', ')}.`);
+      // Checked first, so a bad id changes nothing on the page either.
+      side.setUi(parts);
+      if (!pageHandler) {
+        if (run !== undefined) throw new Error(`${PAGE_ACTIONS[run]} needs the page: it is a step in the browser, not in the font.`);
+        const notes = [...(zoom !== undefined ? ['No page is attached, so there is no zoom to set.'] : []), ...(offer !== undefined ? [`No page is attached, so there is no button to offer; the person picks "${PAGE_ACTIONS[offer]}" in the app.`] : [])];
+        return { ui: s.ui, ...(notes.length ? { note: notes.join(' ') } : {}) };
+      }
+      pageHandler({ ...parts, ...(zoom !== undefined ? { zoom } : {}), ...(offer !== undefined ? { offer: { id: offer, label: PAGE_ACTIONS[offer], why } } : {}), ...(run !== undefined ? { run } : {}) });
+      return { ui: s.ui, ...(offer !== undefined ? { offered: PAGE_ACTIONS[offer] } : {}) };
+    },
+    /**
+     * The page's handler for requestUi: it opens the pane, selects the tab, takes the tool and zooms.
+     * @param {((req: { pane?: string | null, tab?: string, tool?: string, zoom?: 'fit' | number, offer?: { id: string, label: string, why?: string }, run?: string }) => void) | null} fn
+     */
+    handleUiRequests(fn) { pageHandler = fn; },
     /** The opt-in "move in all masters" mode for gestures. */
     setAllMasters(on) { s.allMasters = !!on; emit('mode'); },
   };
+  return side;
 }
 
 /** The gaps a person can pick, for an error message: "Gaps: 0 (T o), 2 (o n)" or "No gaps". */

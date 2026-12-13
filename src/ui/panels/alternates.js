@@ -119,7 +119,7 @@ export default {
       /** Send steps as one edit; the note says what happened. Returns true when it applied. */
       const run = (steps, why) => {
         try {
-          const r = session.tools.edit(steps, { why });
+          const r = session.act('edit', { steps, why });
           setNote({ text: r.proposal ? `Waiting in Decisions as ${r.proposal}: ${r.reason}` : `Done: ${why}. Undo takes it back.`, font: session.state.font });
           return !r.proposal;
         } catch (err) { setNote({ text: err.message, font: session.state.font }); return false; }

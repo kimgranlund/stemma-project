@@ -12,10 +12,15 @@
 //
 // Keys are made here from the font, never taken from a caller: there are no raw property paths.
 
+/** @import { Font, Master } from './types.js' */
+/** A whole-value field: how to read it from a font and write it into a copy. @typedef {{ get: (f: Font) => any, set: (f: Font, v: any) => Font }} ProjectField */
+/** One changed leaf; before or after is left out when absent. @typedef {{ key: string, before?: any, after?: any }} FieldChange */
+
 /** The change record's version, written into saved proposals and checkpoints. */
 export const CHANGE_VERSION = 1;
 
 /** Whole-value fields: how to read one from a font and write it into a copy. */
+/** @type {Record<string, ProjectField>} */
 export const PROJECT_FIELDS = {
   familyName: { get: (f) => f.familyName, set: (f, v) => setKey(f, 'familyName', v) },
   defaultMaster: { get: (f) => f.defaultMaster, set: (f, v) => setKey(f, 'defaultMaster', v) },
@@ -30,21 +35,30 @@ export const PROJECT_FIELDS = {
   },
 };
 
+/** @param {Font} f @param {'familyName' | 'defaultMaster' | 'designspace'} k @param {any} v @returns {Font} */
 function setKey(f, k, v) {
-  const out = { ...f };
+  const out = /** @type {Record<string, any>} */ ({ ...f });
   if (v === undefined) delete out[k]; else out[k] = v;
-  return out;
+  return /** @type {Font} */ (out);
 }
 
-/** The whole-value fields that differ between two fonts: { version, keys, before, after }, or null. */
+/** The whole-value fields that differ between two fonts: { version, keys, before, after }, or null.
+ * @param {Font} a
+ * @param {Font} b
+ */
 export function fieldsDiff(a, b) {
   const keys = Object.keys(PROJECT_FIELDS).filter((k) => PROJECT_FIELDS[k].get(a) !== PROJECT_FIELDS[k].get(b));
   if (!keys.length) return null;
+  /** @param {Font} f */
   const pick = (f) => Object.fromEntries(keys.map((k) => [k, PROJECT_FIELDS[k].get(f)]));
   return { version: CHANGE_VERSION, keys, before: pick(a), after: pick(b) };
 }
 
-/** A copy of font with whole-value fields set; an undefined value removes the field. */
+/** A copy of font with whole-value fields set; an undefined value removes the field.
+ * @param {Font} font
+ * @param {Record<string, any>} values
+ * @returns {Font}
+ */
 export function applyFields(font, values) {
   let out = font;
   for (const [k, v] of Object.entries(values)) {
@@ -54,17 +68,24 @@ export function applyFields(font, values) {
   return out;
 }
 
+/** @type {('metrics' | 'zones' | 'location')[]} */
 const MASTER_PARTS = ['metrics', 'zones', 'location'];
 /** Glyphs' words for the master metrics, for labels. */
+/** @type {Record<string, string>} */
 const METRIC_WORDS = { ascender: 'ascender', capHeight: 'cap height', xHeight: 'x-height', baseline: 'baseline', descender: 'descender', italicAngle: 'italic angle' };
 
 /**
  * The leaves that differ between two fonts, in a fixed order: [{ key, before?, after? }], with
  * before or after left out when absent. Kerning and groups are not listed here: the kerning
  * preview counts them by pair. Labels are made when shown (fieldLabel), from the font as it is then.
+ * @param {Font} a
+ * @param {Font} b
+ * @returns {FieldChange[]}
  */
 export function fieldChanges(a, b) {
+  /** @type {FieldChange[]} */
   const out = [];
+  /** @param {string} key @param {any} before @param {any} after */
   const push = (key, before, after) => {
     if (same(before, after)) return;
     out.push({ key, ...(before !== undefined ? { before } : {}), ...(after !== undefined ? { after } : {}) });
@@ -79,6 +100,7 @@ export function fieldChanges(a, b) {
       if (x === y) continue;
       push(`masters/${id}/name`, x.name, y.name);
       for (const part of MASTER_PARTS) {
+        /** @type {Record<string, number>} */
         const p = x[part] ?? {}, q = y[part] ?? {};
         if (p === q) continue;
         for (const k of new Set([...Object.keys(p), ...Object.keys(q)])) push(`masters/${id}/${part}/${k}`, p[k], q[k]);
@@ -95,14 +117,19 @@ export function fieldChanges(a, b) {
   return out;
 }
 
-/** A leaf key in Glyphs' words, with master and instance names from the font as it is now. */
+/** A leaf key in Glyphs' words, with master and instance names from the font as it is now.
+ * @param {Font} font
+ * @param {string} key
+ * @returns {string}
+ */
 export function fieldLabel(font, key) {
   const [head, id, part, k] = key.split('/');
+  /** @param {string} mid */
   const masterName = (mid) => font.masters.find((m) => m.id === mid)?.name ?? mid;
   if (head === 'familyName') return 'family name';
   if (head === 'defaultMaster') return 'default master';
   if (head === 'designspace') return 'axes and instances';
-  if (head === 'derivedStyles') return `${font.masters.find((m) => m.id === id)?.name ?? (font.designspace?.instances ?? []).find((i) => i.id === id)?.styleName ?? id} italic`;
+  if (head === 'derivedStyles') return `${font.masters.find((m) => m.id === id)?.name ?? (font.designspace?.instances ?? []).find((/** @type {{ id?: string, styleName?: string }} */ i) => i.id === id)?.styleName ?? id} italic`;
   if (head === 'masters' && !part) return `master ${masterName(id)}`;
   if (head === 'masters' && part === 'name') return `${masterName(id)} master name`;
   if (head === 'masters' && part === 'metrics') return `${masterName(id)} ${METRIC_WORDS[k] ?? k}`;
@@ -111,12 +138,19 @@ export function fieldLabel(font, key) {
   return key;
 }
 
-/** The leaves with their labels, for output: [{ key, label, before?, after? }]. */
-export const labelledFields = (font, fields) => (fields ?? []).map((f) => ({ key: f.key, label: fieldLabel(font, f.key), ...f }));
+/**
+ * The leaves with their labels, for output: [{ key, label, before?, after? }].
+ * @param {Font} font
+ * @param {FieldChange[] | undefined} fields
+ */
+export const labelledFields = (font, fields) => (fields ?? []).map(({ key, ...rest }) => ({ key, label: fieldLabel(font, key), ...rest }));
 
 /**
  * Read one leaf key (as fieldChanges makes them) from a font; undefined when absent.
  * Unknown key shapes throw: a key is never a free path.
+ * @param {Font} font
+ * @param {string} key
+ * @returns {any}
  */
 export function readField(font, key) {
   const parts = key.split('/');
@@ -125,7 +159,8 @@ export function readField(font, key) {
   if (parts[0] === 'masters') {
     const m = font.masters.find((x) => x.id === parts[1]);
     if (parts.length === 2 || (parts.length === 3 && parts[2] === 'name')) return m?.name;
-    if (parts.length === 4 && MASTER_PARTS.includes(parts[2])) return m?.[parts[2]]?.[parts[3]];
+    const part = MASTER_PARTS.find((x) => x === parts[2]);
+    if (parts.length === 4 && part) return m?.[part]?.[parts[3]];
   }
   throw new Error(`not a project field key: ${key}. Keys look like familyName, defaultMaster, designspace, derivedStyles/<id> or masters/<id>/metrics/xHeight`);
 }
@@ -133,6 +168,7 @@ export function readField(font, key) {
 /**
  * Leaves whose stale value is refused at commit rather than re-run: a re-run of a set there
  * always succeeds and would overwrite the other change. Master sets and the designspace re-run.
+ * @param {string} key
  */
 export function isScalarLeaf(key) {
   return key === 'familyName' || key === 'defaultMaster' || /^derivedStyles\/[^/]+$/.test(key) || /^masters\/[^/]+\/(name|metrics\/[^/]+|zones\/[^/]+|location\/[^/]+)$/.test(key);
@@ -141,20 +177,25 @@ export function isScalarLeaf(key) {
 /** The algorithm fieldHash uses, recorded next to the hashes. */
 export const FIELD_HASH = 'cyrb53-canonical-json';
 
-/** A stable hash of a value: canonical JSON (sorted keys) with absent kept apart from null. */
+/** A stable hash of a value: canonical JSON (sorted keys) with absent kept apart from null.
+ * @param {any} value
+ */
 export function fieldHash(value) {
   return cyrb53(value === undefined ? '\u0000absent' : canonical(value));
 }
 
+/** @param {any} v @returns {string} */
 function canonical(v) {
   if (v === null || typeof v !== 'object') return JSON.stringify(v) ?? 'null';
   if (Array.isArray(v)) return `[${v.map((x) => (x === undefined ? 'null' : canonical(x))).join(',')}]`;
   return `{${Object.keys(v).filter((k) => v[k] !== undefined).sort().map((k) => `${JSON.stringify(k)}:${canonical(v[k])}`).join(',')}}`;
 }
 
+/** @param {any} a @param {any} b */
 const same = (a, b) => a === b || (a !== undefined && b !== undefined && typeof a === 'object' && typeof b === 'object' && canonical(a) === canonical(b));
 
 // cyrb53 (public domain, bryc): a fast 53-bit string hash, as 14 hex digits.
+/** @param {string} str */
 function cyrb53(str) {
   let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
   for (let i = 0; i < str.length; i++) {
@@ -167,8 +208,12 @@ function cyrb53(str) {
   return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(16).padStart(14, '0');
 }
 
-/** One line per changed leaf, for cards and lists: 'family name: "Old" → "New"'. */
+/** One line per changed leaf, for cards and lists: 'family name: "Old" → "New"'.
+ * @param {Font} font
+ * @param {FieldChange[] | undefined} fields
+ */
 export function fieldLines(font, fields) {
+  /** @param {any} v */
   const show = (v) => (v === undefined ? 'none' : JSON.stringify(v));
   return labelledFields(font, fields).map((f) => (f.key === 'designspace' ? `${f.label} changed` : `${f.label}: ${show(f.before)} → ${show(f.after)}`));
 }

@@ -13,11 +13,21 @@
 // so the resolver here is read-only.
 
 import { layerMetrics, settingsOf } from './model.js';
+/** @import { Glyph, Font, SpacingRule } from './types.js' */
 
+/** @typedef {'left' | 'right'} Side */
+/** A field's value once refreshed, and why it has none. @typedef {{ value: number | null, reason: string | null, chain: string[], cycle?: boolean }} Target */
+
+/** @type {Side[]} */
 export const SPACING_SIDES = ['left', 'right'];
 const EPS = 1e-6;
 
-/** The rule in force for one field: { rule, scope: 'master' | 'shared' | null, overridden }. */
+/** The rule in force for one field: { rule, scope: 'master' | 'shared' | null, overridden }.
+ * @param {Glyph} glyph
+ * @param {string} masterId
+ * @param {Side} side
+ * @returns {{ rule: SpacingRule | null, scope: 'master' | 'shared' | null, overridden: boolean }}
+ */
 function fieldRule(glyph, masterId, side) {
   const local = glyph.layers?.[masterId]?.metricsKeys?.[side];
   const shared = glyph.metricsKeys?.[side];
@@ -26,7 +36,11 @@ function fieldRule(glyph, masterId, side) {
   return { rule: null, scope: null, overridden: false };
 }
 
-/** A rule's arithmetic checked: a problem string, or null. */
+/**
+ * A rule's arithmetic checked: a problem string, or null.
+ * @param {any} rule
+ * @returns {string | null}
+ */
 export function ruleProblem(rule) {
   if (!rule || typeof rule !== 'object') return 'a rule is { glyph, side, factor, offset } or { value }';
   if ('value' in rule) return Number.isFinite(Number(rule.value)) ? null : `value ${rule.value} is not a finite number`;
@@ -44,12 +58,17 @@ export function ruleProblem(rule) {
  * (missing source, a cycle, bad arithmetic, nothing drawn). target is rounded to the font's
  * rounding grid when rounding is on; chain is the fields it reads, nearest first
  * (['H/left']); order lists the fields so that each comes after the fields it reads.
+ * @param {Font} font
+ * @param {string} masterId
  */
 export function resolveSpacing(font, masterId) {
   const byId = new Map(Object.values(font.glyphs).map((g) => [g.id, g.name]));
   const { rounding } = settingsOf(font).font;
+  /** @param {number} v */
   const snap = (v) => (rounding.enabled ? Math.round(v / rounding.grid) * rounding.grid : v);
+  /** @type {Map<string, number | null>} */
   const actualOf = new Map();
+  /** @param {string} name @param {Side} side @returns {number | null} */
   const actual = (name, side) => {
     const k = `${name}/${side}`;
     if (!actualOf.has(k)) {
@@ -57,16 +76,27 @@ export function resolveSpacing(font, masterId) {
       const m = layer ? layerMetrics(layer, font) : null;
       actualOf.set(k, m ? m[side] : null);
     }
-    return actualOf.get(k);
+    return actualOf.get(k) ?? null;
   };
-  const memo = new Map(), visiting = new Set(), order = [];
-  // The value a field will have once refreshed: { value, reason, chain }.
+  /** @type {Map<string, Target>} */
+  const memo = new Map();
+  const visiting = new Set();
+  /** @type {string[]} */
+  const order = [];
+  /**
+   * The value a field will have once refreshed: { value, reason, chain }.
+   * @param {string} name
+   * @param {Side} side
+   * @returns {Target}
+   */
   function target(name, side) {
     const k = `${name}/${side}`;
-    if (memo.has(k)) return memo.get(k);
+    const known = memo.get(k);
+    if (known) return known;
     if (visiting.has(k)) return { value: null, reason: `cycle through ${k}`, chain: [], cycle: true };
     const g = font.glyphs[name];
     const { rule } = g ? fieldRule(g, masterId, side) : { rule: null };
+    /** @type {Target} */
     let out;
     if (!rule) {
       const a = actual(name, side);
@@ -78,6 +108,7 @@ export function resolveSpacing(font, masterId) {
     const problem = ruleProblem(rule);
     if (problem) out = { value: null, reason: problem, chain: [] };
     else if ('value' in rule) out = { value: snap(Number(rule.value)), reason: null, chain: [] };
+    else if (!('glyph' in rule)) out = { value: null, reason: 'a linked rule names its source glyph', chain: [] };
     else {
       const src = byId.get(rule.glyph);
       const srcSide = rule.side ?? side;
@@ -98,6 +129,7 @@ export function resolveSpacing(font, masterId) {
     order.push(k);
     return out;
   }
+  /** @type {{ glyph: string, side: Side, rule: SpacingRule | null, scope: 'master' | 'shared' | null, overridden: boolean, actual: number | null, target: number | null, status: 'ok' | 'stale' | 'unresolved', reason: string | null, chain: string[] }[]} */
   const fields = [];
   for (const [name, g] of Object.entries(font.glyphs)) {
     if (!g.layers[masterId]) continue;
@@ -113,7 +145,12 @@ export function resolveSpacing(font, masterId) {
   return { fields, order: order.filter((k) => fields.some((f) => `${f.glyph}/${f.side}` === k)) };
 }
 
-/** A rule with its source glyph by name, for people and the agent. */
+/**
+ * A rule with its source glyph by name, for people and the agent.
+ * @param {SpacingRule | null} rule
+ * @param {Map<string | undefined, string>} byId
+ * @returns {SpacingRule | null}
+ */
 function printRule(rule, byId) {
   if (!rule || 'value' in rule) return rule;
   return { ...rule, glyph: byId.get(rule.glyph) ?? rule.glyph };
@@ -123,20 +160,28 @@ function printRule(rule, byId) {
  * The setSidebearings steps that bring stale fields to their targets, one step per glyph
  * and master, in dependency order: { steps, blocked }. blocked lists the unresolved fields;
  * when there are any, steps is empty, so a refresh changes all or nothing.
+ * @param {Font} font
+ * @param {string[]} masterIds
+ * @param {{ glyphs?: string[] | null }} [options]
  */
 export function refreshSteps(font, masterIds, { glyphs = null } = {}) {
-  const steps = [], blocked = [];
+  /** @type {{ op: string, glyph: string, master: string, args: Partial<Record<Side, number | null>> }[]} */
+  const steps = [];
+  /** @type {{ master: string, glyph: string, side: Side, reason: string | null }[]} */
+  const blocked = [];
   for (const mid of masterIds) {
     const { fields, order } = resolveSpacing(font, mid);
     const inScope = fields.filter((f) => !glyphs || glyphs.includes(f.glyph));
     for (const f of inScope) if (f.status === 'unresolved') blocked.push({ master: mid, glyph: f.glyph, side: f.side, reason: f.reason });
     const stale = new Map(inScope.filter((f) => f.status === 'stale').map((f) => [`${f.glyph}/${f.side}`, f]));
+    /** @type {Map<string, Partial<Record<Side, number | null>>>} */
     const byGlyph = new Map();
     for (const k of order) {
       const f = stale.get(k);
       if (!f) continue;
-      if (!byGlyph.has(f.glyph)) byGlyph.set(f.glyph, {});
-      byGlyph.get(f.glyph)[f.side] = f.target;
+      const args = byGlyph.get(f.glyph) ?? {};
+      byGlyph.set(f.glyph, args);
+      args[f.side] = f.target;
     }
     for (const [glyph, args] of byGlyph) steps.push({ op: 'setSidebearings', glyph, master: mid, args });
   }

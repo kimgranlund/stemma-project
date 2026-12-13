@@ -21,6 +21,6 @@ One model, changed one way, everything else derived. Ops are the only writers, S
 - **P4, major.** A committed record is never changed; a change builds new records and shares the rest. Tests run on a deep-frozen font.
 - **P5, major.** State roots are few and coarse (font, glyph in view by id, master, selection as a frozen set, preview, highlight, line, panes). Detail is a memo keyed by stable id; never a signal per point.
 - **P6, major.** Worker jobs carry the font revision; see W1 and `whileCurrent` in `workers.md`. *Check:* `test/workers.test.js`, where an edit lands during every job and each pooled tool (find, measure, check, apply, interpolate) must refuse the stale answer.
-- **P7, minor.** Every mount, subscription and effect root returns `dispose`; DOM listeners take an `AbortSignal`.
+- **P7, minor.** Every mount, subscription and effect root returns `dispose`; DOM listeners take an `AbortSignal`, and markup that is drawn again takes a signal of its own, aborted on the next drawing. The recipe is in `src/ui/INSTRUCTIONS.md`. *Check:* `listener-signal` (in `src/ui/`, `src/canvas/`, `chatPanel.js` and `chatSettings.js`).
 - **P8, major.** Every op's args survive `JSON.stringify` and `structuredClone` unchanged.
 - The canvas keeps its keyed element pool (`src/canvas/keyed.js`): one effect per canvas layer decides when to draw, the pool decides what to write.

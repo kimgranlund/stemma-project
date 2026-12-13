@@ -10,6 +10,8 @@
 //   ensureGlyphIds(font)      give every glyph an id; mutates the glyph records, returns how many
 //   glyphIdOf(font, name)     the id of the glyph called name, or null
 //   glyphNameOf(font, id)     the current name of the glyph with that id, or null
+/** @import { Font } from './types.js' */
+
 
 const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 
@@ -28,6 +30,7 @@ export function ulid(now = Date.now()) {
  * Give every glyph a stable id. The id is set on the glyph record in place, so
  * the record keeps its identity: undo entries and proposals that hold the same
  * record see the id too. Returns the number of ids assigned.
+ * @param {{ glyphs: Font['glyphs'] }} font
  */
 export function ensureGlyphIds(font) {
   let n = 0;
@@ -36,8 +39,10 @@ export function ensureGlyphIds(font) {
 }
 
 // id -> name, per glyphs map. A font revision makes a new glyphs map, so the cache never goes stale.
+/** @type {WeakMap<Font['glyphs'], Map<string, string>>} */
 const byId = new WeakMap();
 
+/** @param {{ glyphs: Font['glyphs'] }} font */
 function index(font) {
   let m = byId.get(font.glyphs);
   if (!m) {
@@ -48,12 +53,23 @@ function index(font) {
   return m;
 }
 
-/** The id of the glyph called name, or null. */
+/**
+ * The id of the glyph called name, or null.
+ * @param {{ glyphs: Font['glyphs'] }} font
+ * @param {string} name
+ * @returns {string | null}
+ */
 export function glyphIdOf(font, name) {
   return font.glyphs[name]?.id ?? null;
 }
 
-/** The current name of the glyph with this id, or null when no glyph has it. */
+/**
+ * The current name of the glyph with this id, or null when no glyph has it.
+ * @param {{ glyphs: Font['glyphs'] }} font
+ * @param {string | null | undefined} id
+ * @returns {string | null}
+ */
 export function glyphNameOf(font, id) {
+  if (id == null) return null;
   return index(font).get(id) ?? null;
 }

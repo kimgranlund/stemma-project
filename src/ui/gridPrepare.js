@@ -8,6 +8,7 @@
 import { planGlyphSet } from '../core/unicode.js';
 import { escapeHtml } from '../core/html.js';
 import { unitsPerEmOf } from '../core/model.js';
+import { redrawScope, childController } from './redraw.js';
 
 const hex = (cp) => `U+${cp.toString(16).toUpperCase().padStart(4, '0')}`;
 
@@ -32,9 +33,14 @@ function glyphSetPreview(font, chars) {
 /**
  * The bar's drawing function. New family uses the session's files service (newFamily, dirty,
  * save), read on use, since the app attaches it after the scenes; with none it is not offered.
+ * @param {{ session: any, signal?: AbortSignal }} opts  signal: the mount's, whose abort disposes the bar
  * @returns {(el: HTMLElement) => void}
  */
-export function createGridBar({ session }) {
+export function createGridBar({ session, signal: parent }) {
+  // P7: dispose(), or the mount's signal, takes every listener with it. The bar is drawn from
+  // scratch, so each drawing's listeners get their own signal, aborted by the next drawing.
+  const ac = childController(parent);
+  const drawSignal = redrawScope(ac.signal);
   const service = () => session.files ?? null;
   // The bar's own view state, kept across redraws of the Grid.
   const st = { chars: 'A-Z', preview: null, previewRev: null, message: '', form: null, busy: false };
@@ -76,9 +82,11 @@ export function createGridBar({ session }) {
   }
 
   function bind(el) {
+    // Keyed by the bar's state, not its element: renderGrid makes a new element on every redraw.
+    const signal = drawSignal(st);
     const add = el.querySelector('[data-grid-add]');
     // Typed text outlives a redraw of the Grid.
-    add.elements.namedItem('chars').addEventListener('input', (e) => { st.chars = e.currentTarget.value; });
+    add.elements.namedItem('chars').addEventListener('input', (e) => { st.chars = e.currentTarget.value; }, { signal });
     add.addEventListener('submit', (e) => {
       e.preventDefault();
       st.chars = add.elements.namedItem('chars').value;
@@ -86,7 +94,7 @@ export function createGridBar({ session }) {
       st.previewRev = session.font.rev;
       st.message = '';
       redraw();
-    });
+    }, { signal });
     el.querySelector('[data-grid-create]')?.addEventListener('click', () => {
       const chars = st.chars;
       // Add makes exactly what the preview showed: if the font has moved on, show the new plan instead.
@@ -100,8 +108,8 @@ export function createGridBar({ session }) {
       try {
         // The person saw the preview and pressed Add: that is the review, so the edit is made as a
         // proposal and accepted at once, one undo step, whatever its size.
-        const r = session.tools.edit([{ op: 'createGlyphs', args: { chars } }], { why: `Add ${chars}`, propose: true });
-        const c = session.tools.commit(r.proposal);
+        const r = session.act('edit', { steps: [{ op: 'createGlyphs', args: { chars } }], why: `Add ${chars}`, propose: true });
+        const c = session.act('commit', { proposal: r.proposal });
         st.message = `Added ${c.accepted?.length ?? 0} glyph${c.accepted?.length === 1 ? '' : 's'} (${chars}); one undo takes them back.`;
         st.preview = null;
       } catch (err) {
@@ -109,16 +117,16 @@ export function createGridBar({ session }) {
         st.preview = glyphSetPreview(session.font, chars);
       }
       redraw();
-    });
+    }, { signal });
     el.querySelector('[data-grid-new]')?.addEventListener('click', () => {
       st.form = st.form ? null : { family: '', master: 'Regular', upm: String(unitsPerEmOf(session.font)), chars: 'A-Z', unsaved: false };
       st.message = '';
       redraw();
       if (st.form) el.querySelector('[data-grid-new-form] [name="family"]')?.focus();
-    });
+    }, { signal });
     const form = el.querySelector('[data-grid-new-form]');
     if (!form) return;
-    for (const name of ['family', 'master', 'upm', 'chars']) form.elements.namedItem(name).addEventListener('input', () => read());
+    for (const name of ['family', 'master', 'upm', 'chars']) form.elements.namedItem(name).addEventListener('input', () => read(), { signal });
     const read = () => {
       const v = (n) => form.elements.namedItem(n).value;
       Object.assign(st.form, { family: v('family'), master: v('master'), upm: v('upm'), chars: v('chars') });
@@ -146,11 +154,11 @@ export function createGridBar({ session }) {
       // Cancel must leave the work as it is: over unsaved changes, ask how first.
       if (service().dirty()) { st.form.unsaved = true; redraw(); return; }
       create();
-    });
-    form.querySelector('[data-grid-new-save]')?.addEventListener('click', () => create({ save: true }));
-    form.querySelector('[data-grid-new-discard]')?.addEventListener('click', () => create({ discard: true }));
-    form.querySelector('[data-grid-new-cancel]').addEventListener('click', () => { st.form = null; st.message = ''; redraw(); });
+    }, { signal });
+    form.querySelector('[data-grid-new-save]')?.addEventListener('click', () => create({ save: true }), { signal });
+    form.querySelector('[data-grid-new-discard]')?.addEventListener('click', () => create({ discard: true }), { signal });
+    form.querySelector('[data-grid-new-cancel]').addEventListener('click', () => { st.form = null; st.message = ''; redraw(); }, { signal });
   }
 
-  return draw;
+  return Object.assign(draw, { dispose: () => ac.abort() });
 }

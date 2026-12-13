@@ -5,14 +5,25 @@ import {
   segmentsOf, segmentCubic, pathDirection, pathRoles, findPoint,
 } from './model.js';
 import { dist, sub, lineIntersection, cubicExtrema } from './geometry.js';
+/** @import { Layer, Glyph, Path } from './types.js' */
 
-/** Compatibility across masters: same components, paths, point counts, kinds, node types and start nodes. */
+/** A check's warning; master says which master's layer it is about. @typedef {{ code: string, message: string, ids: string[], master?: string }} CheckWarning */
+/** What the zone checks read of a master. @typedef {{ metrics?: Record<string, number>, zones?: Record<string, number> }} ZoneMaster */
+/** @typedef {{ id: string, path: string, y: number, metric: string, line: number, zone: number, place: 'on' | 'inside' | 'outside', off: number }} ZoneHit */
+/** What the layer checks read of a layer. @typedef {{ paths: Path[], components?: { id: string, base: string }[] }} CheckedLayer */
+
+/** Compatibility across masters: same components, paths, point counts, kinds, node types and start nodes.
+ * @param {Record<string, CheckedLayer>} layers
+ * @returns {CheckWarning[]}
+ */
 export function checkCompatibility(layers) {
+  /** @type {CheckWarning[]} */
   const warnings = [];
   const entries = Object.entries(layers);
   if (entries.length < 2) return warnings;
   const [refId, ref] = entries[0];
   for (const [mid, layer] of entries.slice(1)) {
+    /** @param {CheckedLayer} l */
     const bases = (l) => (l.components ?? []).map((c) => c.base).join(',');
     if (bases(layer) !== bases(ref)) {
       warnings.push({ code: 'incompatible', message: `Master ${mid} has components [${bases(layer)}], ${refId} has [${bases(ref)}]`, ids: (layer.components ?? []).map((c) => c.id) });
@@ -38,9 +49,14 @@ export function checkCompatibility(layers) {
   return warnings;
 }
 
-/** Outer contours counterclockwise, counters clockwise. */
+/**
+ * Outer contours counterclockwise, counters clockwise.
+ * @param {CheckedLayer} layer
+ * @returns {CheckWarning[]}
+ */
 export function checkDirection(layer) {
   const roles = pathRoles(layer);
+  /** @type {CheckWarning[]} */
   const out = [];
   layer.paths.forEach((path, i) => {
     if (!path.closed) return;
@@ -52,12 +68,21 @@ export function checkDirection(layer) {
   return out;
 }
 
+/**
+ * Open paths.
+ * @param {CheckedLayer} layer
+ * @returns {CheckWarning[]}
+ */
 export function checkOpenPaths(layer) {
   return layer.paths.filter((p) => !p.closed).map((p) => ({ code: 'openPath', message: `${p.id} is open`, ids: [p.id] }));
 }
 
-/** Smooth nodes with zero-length handles, and handles sitting on their node. */
+/** Smooth nodes with zero-length handles, and handles sitting on their node.
+ * @param {CheckedLayer} layer
+ * @returns {CheckWarning[]}
+ */
 export function checkZeroHandles(layer) {
+  /** @type {CheckWarning[]} */
   const out = [];
   for (const path of layer.paths) {
     for (const seg of segmentsOf(path)) {
@@ -73,8 +98,11 @@ export function checkZeroHandles(layer) {
 /**
  * Handle triangle rule: both handles should stay inside the triangle formed by
  * the two nodes and the point where the handle extensions cross.
+ * @param {CheckedLayer} layer
+ * @returns {CheckWarning[]}
  */
 export function checkHandleTriangle(layer) {
+  /** @type {CheckWarning[]} */
   const out = [];
   for (const path of layer.paths) {
     for (const seg of segmentsOf(path)) {
@@ -92,8 +120,12 @@ export function checkHandleTriangle(layer) {
   return out;
 }
 
-/** Missing extremes: a curve segment with an interior horizontal or vertical extremum. */
+/** Missing extremes: a curve segment with an interior horizontal or vertical extremum.
+ * @param {CheckedLayer} layer
+ * @returns {CheckWarning[]}
+ */
 export function checkExtremes(layer) {
+  /** @type {CheckWarning[]} */
   const out = [];
   for (const path of layer.paths) {
     for (const seg of segmentsOf(path)) {
@@ -106,7 +138,10 @@ export function checkExtremes(layer) {
   return out;
 }
 
-/** All single-layer checks. */
+/**
+ * All single-layer checks.
+ * @param {CheckedLayer} layer
+ */
 function checkLayer(layer) {
   return [
     ...checkDirection(layer),
@@ -117,6 +152,11 @@ function checkLayer(layer) {
   ];
 }
 
+/**
+ * Every check on a glyph: compatibility, then each master's layer checks.
+ * @param {Glyph} glyph
+ * @returns {CheckWarning[]}
+ */
 export function checkGlyph(glyph) {
   const out = checkCompatibility(glyph.layers);
   for (const [mid, layer] of Object.entries(glyph.layers)) {
@@ -129,18 +169,9 @@ export function checkGlyph(glyph) {
 const ZONE_METRICS = ['ascender', 'capHeight', 'xHeight', 'baseline', 'descender'];
 
 /**
- * Where each node of a layer sits against its master's overshoot zones (issue #78): `on` the
- * metric line, `inside` the zone (from the line to the zone's edge, both ends included), or
- * `outside` it. A zone is signed: +16 at the cap height reaches from 700 to 716, -16 at the
- * baseline from 0 to -16. Only nodes near a zone are listed, so the list is short: within the
- * zone's own depth beyond its edge, or the same depth on the other side of the line. Handles
- * are not listed; smoothness plays no part. The drawn outline is read (not components or live
- * treatments), so every listed id can be selected. Read-only.
- * @param {{ paths: { id: string, points: { id: string, kind: string, x: number, y: number }[] }[] }} layer
- * @param {{ metrics?: Record<string, number>, zones?: Record<string, number> }} master
- * @returns {{ id: string, path: string, y: number, metric: string, line: number, zone: number, place: 'on' | 'inside' | 'outside', off: number }[]}
+ * A master's overshoot zones that hang on a line it has: [{ metric, line, zone }].
+ * @param {ZoneMaster} master
  */
-/** A master's overshoot zones that hang on a line it has: [{ metric, line, zone }]. */
 export function zonesOf(master) {
   return Object.entries(master.zones ?? {})
     .filter(([k, z]) => ZONE_METRICS.includes(k) && Number.isFinite(z) && z !== 0)
@@ -149,28 +180,44 @@ export function zonesOf(master) {
     .filter((z) => Number.isFinite(z.line));
 }
 
+/**
+ * Where each node of a layer sits against its master's overshoot zones (issue #78): `on` the
+ * metric line, `inside` the zone (from the line to the zone's edge, both ends included), or
+ * `outside` it. A zone is signed: +16 at the cap height reaches from 700 to 716, -16 at the
+ * baseline from 0 to -16. Only nodes near a zone are listed, so the list is short: within the
+ * zone's own depth beyond its edge, or the same depth on the other side of the line. Handles
+ * are not listed; smoothness plays no part. The drawn outline is read (not components or live
+ * treatments), so every listed id can be selected. Read-only.
+ * @param {{ paths?: { id: string, points: { id: string, kind: string, x: number, y: number }[] }[] }} layer
+ * @param {ZoneMaster} master
+ * @returns {ZoneHit[]}
+ */
 export function zoneHits(layer, master) {
   const zones = zonesOf(master);
+  /** @type {ZoneHit[]} */
   const out = [];
   if (!zones.length) return out;
   // One tolerance for every class, so a node is never "0 units outside" (offsets print to 0.01).
   const eps = 0.005;
+  /** @type {Record<ZoneHit['place'], number>} */
   const rank = { on: 0, inside: 1, outside: 2 };
   for (const path of layer.paths ?? []) {
     for (const p of path.points) {
       if (p.kind !== 'node') continue;
+      /** @type {ZoneHit | null} */
       let best = null;
       for (const z of zones) {
         // d: how far the node is from the line, measured toward the zone (positive inside the zone's side).
         const d = (p.y - z.line) * Math.sign(z.zone), depth = Math.abs(z.zone);
         if (d < -depth - eps || d > 2 * depth + eps) continue;
+        /** @type {ZoneHit['place']} */
         const place = Math.abs(d) <= eps ? 'on' : d > 0 && d <= depth + eps ? 'inside' : 'outside';
         const off = place === 'outside' ? Math.round((d > 0 ? d - depth : -d) * 100) / 100 : 0;
         const hit = { id: p.id, path: path.id, y: p.y, metric: z.metric, line: z.line, zone: z.zone, place, off };
         // Between two close zones a node belongs to the one it is in, then to the nearer line.
         if (!best || rank[place] < rank[best.place] || (rank[place] === rank[best.place] && Math.abs(p.y - z.line) < Math.abs(best.y - best.line))) best = hit;
       }
-      if (best) out.push(/** @type {any} */ (best));
+      if (best) out.push(best);
     }
   }
   return out;
@@ -179,6 +226,9 @@ export function zoneHits(layer, master) {
 /**
  * Nodes that overshoot past a zone's edge, as check warnings (code outsideZone). A node on the
  * other side of the line is left to the Zones pane: serifs and brackets sit there on purpose.
+ * @param {{ paths?: Path[] }} layer
+ * @param {ZoneMaster} master
+ * @returns {CheckWarning[]}
  */
 export function checkZones(layer, master) {
   return zoneHits(layer, master).filter((h) => h.place === 'outside' && (h.y - h.line) * Math.sign(h.zone) > 0).map((h) => {

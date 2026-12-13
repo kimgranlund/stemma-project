@@ -140,7 +140,7 @@ export function createDecisionTracker(session) {
   function undo(id) {
     const v = view(id);
     if (!v?.canUndo) throw new Error(v?.undoNote ?? `No undo for ${id}`);
-    return session.tools.history('undo');
+    return session.recorded('undo', () => session.tools.history('undo'));
   }
 
   return {

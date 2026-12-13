@@ -19,10 +19,21 @@
 
 import { pathDirection, defaultMasterOf } from './model.js';
 import { reversedPoints } from './geometry.js';
+/** @import { Point, Path, Layer, Font } from './types.js' */
+
+/**
+ * A landmark finding: what is off, the one-master steps that would repair it, or why none is offered.
+ * @typedef {{ kind: string, path?: string, problem: string, repair: Record<string, any>[] | null, why?: string, fit?: { now: number | null, best: number }, masters?: string[], pairsAfter?: Record<string, string> | null }} Finding
+ */
+/** A start node and direction of a path, and how far its shape is from the reference's. @typedef {{ reversed: boolean, start: string, shift: number | null, points: Point[], cost: number }} Candidate */
 
 const TIE = 1e-6;
 
-/** Points scaled to the box of the path's nodes: x and y in 0..1 (a flat side stays 0). */
+/**
+ * Points scaled to the box of the path's nodes: x and y in 0..1 (a flat side stays 0).
+ * @param {Point[]} points
+ * @returns {[number, number][]}
+ */
 function normalized(points) {
   const nodes = points.filter((p) => p.kind === 'node');
   const xs = nodes.map((p) => p.x), ys = nodes.map((p) => p.y);
@@ -31,13 +42,20 @@ function normalized(points) {
   return points.map((p) => [(p.x - x0) / w, (p.y - y0) / h]);
 }
 
+/** @param {Point[]} points */
 const kindsOf = (points) => points.map((p) => p.kind).join(',');
+/** @param {Point[]} points @param {number} k */
 const rotate = (points, k) => points.slice(k).concat(points.slice(0, k));
 
-/** Every start node and direction of `path` whose point kinds line up with `ref`, best fit first. */
+/** Every start node and direction of `path` whose point kinds line up with `ref`, best fit first.
+ * @param {Path} ref
+ * @param {Path} path
+ * @returns {Candidate[]}
+ */
 function candidates(ref, path) {
   const target = normalized(ref.points);
   const kinds = kindsOf(ref.points);
+  /** @type {Candidate[]} */
   const out = [];
   for (const reversed of [false, true]) {
     const pts = reversed ? reversedPoints(path.points, true) : path.points;
@@ -53,8 +71,13 @@ function candidates(ref, path) {
   return out.sort((a, b) => a.cost - b.cost);
 }
 
-/** The path of `paths` whose centre, in the glyph's node box, is nearest each reference path's: master path index per reference index. */
+/** The path of `paths` whose centre, in the glyph's node box, is nearest each reference path's: master path index per reference index.
+ * @param {Path[]} refPaths
+ * @param {Path[]} paths
+ * @returns {number[]}
+ */
 function pathOrder(refPaths, paths) {
+  /** @param {Path[]} ps @returns {[number, number][]} */
   const centre = (ps) => {
     const nodes = ps.flatMap((p) => p.points.filter((q) => q.kind === 'node'));
     const xs = nodes.map((p) => p.x), ys = nodes.map((p) => p.y);
@@ -84,6 +107,10 @@ function pathOrder(refPaths, paths) {
  * of the master's point ids to the reference point it interpolates with now; `order` is the master
  * path that best fits each reference path; findings name a start, direction or order mismatch with
  * the one-master steps that would repair it, or why no repair is offered.
+
+ * @param {Font} font
+ * @param {string} glyph
+ * @param {{ reference?: string }} [options]
  */
 export function correspondence(font, glyph, { reference = /** @type {string | undefined} */ (undefined) } = {}) {
   const g = font.glyphs[glyph];
@@ -96,20 +123,23 @@ export function correspondence(font, glyph, { reference = /** @type {string | un
   for (const m of font.masters) {
     if (m.id === refMaster.id || !g.layers[m.id]) continue;
     const layer = g.layers[m.id];
+    /** @type {Finding[]} */
     const findings = [];
     const paths = layer.paths.map((p) => ({ path: p.id, closed: p.closed, start: p.points.find((q) => q.kind === 'node')?.id ?? null, direction: p.closed ? pathDirection(p) : 'open', points: p.points.length }));
     const pairs = /** @type {Record<string, any>} */ ({});
     layer.paths.forEach((p, i) => p.points.forEach((q, j) => { const r = ref.paths[i]?.points[j]; if (r) pairs[q.id] = r.id; }));
+    /** @type {number[] | null} */
     let order = null;
     if (layer.paths.length !== ref.paths.length) {
       findings.push({ kind: 'paths', problem: `${layer.paths.length} paths here, ${ref.paths.length} in ${refMaster.name}`, repair: null, why: 'path counts differ, so no point pairs can be trusted' });
     } else {
-      order = pathOrder(ref.paths, layer.paths);
+      const ord = pathOrder(ref.paths, layer.paths);
+      order = ord;
       if (order.every((j) => j >= 0) && order.some((j, i) => j !== i)) {
         findings.push({ kind: 'order', problem: `paths fit ${refMaster.name}'s in the order ${order.map((j) => layer.paths[j]?.id ?? '?').join(', ')}, not ${layer.paths.map((p) => p.id).join(', ')}`, repair: null, why: 'reordering paths has no single-master step yet' });
       }
       ref.paths.forEach((rp, i) => {
-        const p = layer.paths[order[i] >= 0 ? order[i] : i];
+        const p = layer.paths[ord[i] >= 0 ? ord[i] : i];
         if (!p) return;
         if (!rp.closed || !p.closed) {
           if (rp.closed !== p.closed) findings.push({ kind: 'paths', path: p.id, problem: `${p.id} is ${p.closed ? 'closed' : 'open'} here and ${rp.closed ? 'closed' : 'open'} in ${refMaster.name}`, repair: null, why: 'open and closed paths do not interpolate' });
@@ -141,7 +171,7 @@ export function correspondence(font, glyph, { reference = /** @type {string | un
           repair: tied || blocked ? null : [
             ...(best.reversed ? [{ op: 'reversePath', args: { path: p.id } }] : []),
             ...(best.start !== (best.reversed ? reversedPoints(p.points, true) : p.points)[0].id ? [{ op: 'setStartNode', args: { id: best.start } }] : []),
-            ...(Object.entries(pairsAfter).some(([a, b]) => a !== b) ? [{ op: 'renamePoints', args: { path: p.id, map: Object.fromEntries(Object.entries(pairsAfter).filter(([a, b]) => a !== b)) } }] : []),
+            ...(Object.entries(pairsAfter ?? {}).some(([a, b]) => a !== b) ? [{ op: 'renamePoints', args: { path: p.id, map: Object.fromEntries(Object.entries(pairsAfter ?? {}).filter(([a, b]) => a !== b)) } }] : []),
           ].map((st) => ({ ...st, glyph, master: m.name, scope: 'this' })),
           masters: [m.name],
           pairsAfter,
@@ -154,12 +184,19 @@ export function correspondence(font, glyph, { reference = /** @type {string | un
   return { glyph, reference: refMaster.name, referencePaths: ref.paths.map((p) => ({ path: p.id, start: p.points.find((q) => q.kind === 'node')?.id ?? null, direction: p.closed ? pathDirection(p) : 'open', points: p.points.length })), masters };
 }
 
+/** @param {number} v */
 const round = (v) => Math.round(v * 1e6) / 1e6;
 
 /**
  * Why the points of `path` cannot take the reference's ids, or null when they can: an id another
  * path of the layer keeps, or a junction treatment built from the path's segments (its ordinal
  * could name another crossing). Never guessed around; the repair is then not offered (#65).
+
+ * @param {Layer} layer
+ * @param {Path} path
+ * @param {Record<string, string>} map
+ * @param {boolean} reversed
+ * @returns {string | null}
  */
 function renameBlocked(layer, path, map, reversed) {
   const leaving = new Set(path.points.map((q) => q.id));

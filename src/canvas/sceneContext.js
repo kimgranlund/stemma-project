@@ -7,6 +7,7 @@ import { findPoint, masterById, masterOfTarget, targetLabel } from '../core/mode
 import { lineEntries, masterEntries, entryAt, sceneBox } from '../core/scenes.js';
 import { inspectionInView } from '../core/inspection.js';
 import { inspectGuides } from './inspectGuides.js';
+/** @import { SceneEntry } from '../core/scenes.js' */
 
 /**
  * The scene around the edited glyph, in font units from its origin:
@@ -69,7 +70,7 @@ export function sceneContext(session, scene) {
 export function sceneEntryAt(session, scene, p) {
   if (scene !== 'line' && scene !== 'masters') return null;
   const { entries } = sceneContext(session, scene);
-  return entryAt(entries, p, masterById(session.font, masterOfTarget(session.state.master)).metrics);
+  return entryAt(/** @type {SceneEntry[]} */ (entries), p, masterById(session.font, masterOfTarget(session.state.master)).metrics);
 }
 
 /**

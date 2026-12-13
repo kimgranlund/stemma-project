@@ -5,6 +5,8 @@
 // Font parameters apply to every master; a master's own parameters then win, as glyphsLib's builder applies
 // them in that order (builders.py). A disabled parameter counts as absent (fontmake builds in minimal mode).
 //   infoFromParams(params, info) -> the names it mapped, so the importer lists only the rest as not imported
+//   variableSettingInfo(inst)    -> a variable font setting's public.fontInfo (#252), and the parameters it mapped
+//   variableSettingFromInfo(info) -> that public.fontInfo back as properties and parameters, for .glyphs export
 //   paramsFromInfo(info)         -> the same fields back as custom parameters, for .glyphs export (#238): a
 //                                   master's own fields, and Use Typo Metrics and Has WWS Names for the font
 
@@ -90,4 +92,78 @@ export function paramsFromInfo(info) {
 export function selectionParams(info) {
   const bits = new Set(info?.openTypeOS2Selection ?? []);
   return Object.entries(SELECTION_BITS).filter(([, bit]) => bits.has(bit)).map(([name]) => ({ name, value: 1 }));
+}
+
+/**
+ * Glyphs 3 properties (and their custom parameter names) with a fontinfo.plist field, as glyphsLib 6.17.2 maps them
+ * (custom_params.py GLYPHS_UFO_CUSTOM_PARAMS_GLYPHS3_PROPERTIES, read 13 December 2026): [parameter, fontinfo key, property].
+ * familyNames, styleNames, the style map names and variableStyleNames are left out there, so here too.
+ */
+const PROPERTY_INFO = [
+  ['versionString', 'openTypeNameVersion', 'versionString'], ['vendorID', 'openTypeOS2VendorID', 'vendorID'], ['uniqueID', 'openTypeNameUniqueID', 'uniqueID'],
+  ['license', 'openTypeNameLicense', 'licenses'], ['licenseURL', 'openTypeNameLicenseURL', 'licenseURL'], ['trademark', 'trademark', 'trademarks'],
+  ['description', 'openTypeNameDescription', 'descriptions'], ['sampleText', 'openTypeNameSampleText', 'sampleTexts'],
+  ['postscriptFullName', 'postscriptFullName', 'postscriptFullName'], ['postscriptFontName', 'postscriptFontName', 'postscriptFontName'],
+  ['preferredFamilyName', 'openTypeNamePreferredFamilyName', 'preferredFamilyNames'], ['preferredSubfamilyName', 'openTypeNamePreferredSubfamilyName', 'preferredSubfamilyNames'],
+  ['WWSFamilyName', 'openTypeNameWWSFamilyName', 'WWSFamilyName'], ['WWSSubfamilyName', 'openTypeNameWWSSubfamilyName', 'WWSSubfamilyName'],
+];
+/** Custom parameters glyphsLib copies to the fontinfo key of the same name (GLYPHS_UFO_CUSTOM_PARAMS_NO_SHORT_NAME), the ones that are text. */
+const SAME_NAME_INFO = ['styleMapFamilyName', 'styleMapStyleName', 'postscriptWeightName'];
+
+/** A localised property's value as glyphsLib reads it (classes.py GSFontInfoValue.value): dflt, default, ENG, else the first. */
+export function propertyValue(list, key) {
+  const p = (list ?? []).find((x) => x.key === key);
+  if (!p) return undefined;
+  if (!p.values?.length) return p.value;
+  for (const lang of ['dflt', 'default', 'ENG']) { const v = p.values.find((x) => x.language === lang); if (v) return v.value; }
+  return p.values[0].value;
+}
+
+/**
+ * A Glyphs 3 variable font setting's font info (public.fontInfo of its <variable-font>), as glyphsLib 6.17.2's
+ * _to_designspace_varfont builds it (builder/instances.py, read 13 December 2026): its custom parameters and
+ * properties through the same mapping as a master's, with none of Glyphs' defaults added (set_default_params=False).
+ * @param {{ customParameters?: any[], properties?: any[] }} inst
+ * @returns {{ info: Record<string, any>, mapped: Set<string> }}
+ */
+export function variableSettingInfo(inst) {
+  const info = /** @type {Record<string, any>} */ ({});
+  const mapped = infoFromParams(inst.customParameters, info);
+  const params = (inst.customParameters ?? []).filter(enabled);
+  for (const [name, key, prop] of PROPERTY_INFO) {
+    const fromProp = propertyValue(inst.properties, prop);
+    const p = params.find((x) => x.name === name) ?? params.find((x) => x.name === key);
+    if (p) mapped.add(p.name);
+    const v = fromProp ?? p?.value;
+    if (v != null) info[key] = String(v);
+  }
+  for (const name of SAME_NAME_INFO) {
+    const p = params.find((x) => x.name === name);
+    if (p) { mapped.add(name); info[name] = String(p.value); }
+  }
+  return { info, mapped };
+}
+
+const LOCALISED = new Set(['licenses', 'trademarks', 'descriptions', 'sampleTexts', 'preferredFamilyNames', 'preferredSubfamilyNames']);
+
+/**
+ * A variable font's public.fontInfo back as a Glyphs 3 variable font setting's properties and custom parameters,
+ * the reverse of variableSettingInfo; `left` names the keys Glyphs has no field for.
+ * @param {Record<string, any>} info
+ * @returns {{ properties: any[], customParameters: { name: string, value: any }[], left: string[] }}
+ */
+export function variableSettingFromInfo(info) {
+  const properties = [], used = new Set();
+  for (const [, key, prop] of PROPERTY_INFO) {
+    if (info?.[key] == null) continue;
+    used.add(key);
+    properties.push(LOCALISED.has(prop) ? { key: prop, values: [{ language: 'dflt', value: String(info[key]) }] } : { key: prop, value: String(info[key]) });
+  }
+  const customParameters = [];
+  for (const name of SAME_NAME_INFO) if (info?.[name] != null) { used.add(name); customParameters.push({ name, value: String(info[name]) }); }
+  // Every value, Glyphs' defaults too: a variable font setting starts from none (variableSettingInfo).
+  for (const [key, param] of Object.entries(INFO_PARAM).reverse()) if (info?.[key] != null) { used.add(key); customParameters.push({ name: param, value: info[key] }); }
+  for (const p of selectionParams(info)) customParameters.push(p);
+  if (info?.openTypeOS2Selection) used.add('openTypeOS2Selection');
+  return { properties, customParameters, left: Object.keys(info ?? {}).filter((k) => !used.has(k)) };
 }

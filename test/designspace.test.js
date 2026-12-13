@@ -180,3 +180,10 @@ test('interpolate: instances are looked up by id, so shared names still draw at 
   // A name still works where it is unique; a master's name wins over an instance with the same name.
   assert.equal(resolveLocation(font, 'Bold').kind, 'master');
 });
+
+test('an instance coordinate with neither design nor user sits at the axis default, not at user 0 (review of #260)', async () => {
+  const { instanceLocation } = await import('../src/core/designspace.js');
+  const axes = [{ tag: 'wght', name: 'Weight', minimum: 100, default: 400, maximum: 900 }];
+  const loc = instanceLocation({ masters: [] }, { location: { wght: {} } }, axes);
+  assert.equal(loc.wght, 400);
+});

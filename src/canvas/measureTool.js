@@ -13,7 +13,11 @@ const fmt = (n) => String(Math.round(n * 10) / 10);
  * @param {{ session: any, view: any, input: SVGElement, requestRender: () => void, onStatus?: (s: any) => void, isActive: () => boolean, signal?: AbortSignal }} o
  */
 export function createMeasureTool(o) {
-  const { session, view, input, requestRender, onStatus, isActive, signal } = o;
+  const { session, view, input, requestRender, onStatus, isActive } = o;
+  // P7: dispose(), or the owner's signal when one is passed, removes the listeners.
+  const ac = new AbortController();
+  o.signal?.addEventListener('abort', () => ac.abort(), { once: true, signal: ac.signal });
+  const { signal } = ac;
   let line = null; // { x } or { y }
   let pinned = false;
 
@@ -52,6 +56,7 @@ export function createMeasureTool(o) {
   input.addEventListener('pointerdown', onPointerDown, { signal });
 
   return {
+    dispose: () => ac.abort(),
     /** The slice drawn as overlay items: the line, each run and gap with its width. */
     overlay() {
       const sl = slice();

@@ -1,0 +1,176 @@
+// The session script (src/agent/script.js): every caller's acts as CLI lines, with the view
+// lines they read, so a session replays on a fresh session whatever that one shows.
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { glyphsJSON } from './helpers.js';
+import { createSampleFont } from '../src/data/sampleFont.js';
+import { createSession } from '../src/agent/session.js';
+import { runCommand } from '../src/agent/cli.js';
+import { registry } from '../src/kernel/index.js';
+import { createModelTools } from '../src/tools/modelTools.js';
+import { logLines } from '../src/ui/logModel.js';
+
+const tools = createModelTools(registry);
+const fresh = (glyph = 'n') => createSession({ font: createSampleFont(), glyph });
+const bold = (s) => s.font.masters.find((m) => m.name === 'Bold').id;
+const point = (s, g, master, id) => s.font.glyphs[g].layers[master].paths.flatMap((p) => p.points).find((p) => p.id === id);
+
+/** Replay a script line by line on a session. */
+async function replay(session, script) {
+  for (const line of script.split('\n')) await runCommand(session, line, { record: false });
+}
+
+test('a model edit line names the glyph and master in view, so it replays alone on a session that shows another', async () => {
+  const a = fresh();
+  a.canvas.setGlyph('o');
+  a.canvas.setMaster(bold(a));
+  const r = await tools.dispatch(a, 'edit', { steps: [{ op: 'nudgeNodes', args: { ids: ['n2'], dx: 4, dy: 0 } }], why: 'Nudge' });
+  assert.equal(r.isError, false, r.content);
+  assert.match(r.cli, / --glyph o --master Bold -- Nudge$/);
+  const b = fresh(); // shows n in Light
+  await runCommand(b, r.cli);
+  assert.equal(point(b, 'o', bold(b), 'n2').x, point(a, 'o', bold(a), 'n2').x);
+  assert.deepEqual(glyphsJSON(b.font), glyphsJSON(a.font));
+});
+
+test('the script holds every caller: the agent, typed commands, gestures, with the view lines each act reads', async () => {
+  const a = fresh();
+  // The person looks at o in Bold, selects two points and drags them.
+  a.canvas.setGlyph('o');
+  a.canvas.setMaster(bold(a));
+  a.canvas.setSelection(['n2', 'h3']);
+  a.canvas.commitSteps([{ op: 'moveNodes', args: { ids: ['n2', 'h3'], dx: 0, dy: 6 } }], 'Drag');
+  // The agent measures "these" (the selection) and edits.
+  await tools.dispatch(a, 'measure', { measure: 'length', target: '@selection' });
+  await tools.dispatch(a, 'edit', { steps: [{ op: 'nudgeNodes', args: { ids: ['n2'], dx: 3, dy: 0 } }], why: 'Agent nudge' });
+  // The person goes to v in Light and types a command; then switches the scene.
+  a.canvas.setGlyph('v');
+  a.canvas.setMaster(a.font.masters[0].id);
+  await runCommand(a, 'edit setSidebearings left=55 right=55 -- Space v');
+  a.canvas.setScene('line');
+  await tools.dispatch(a, 'context', {});
+
+  const script = a.scriptText();
+  assert.deepEqual(script.split('\n'), [
+    'glyph o',
+    'master Bold',
+    'select --ids n2,h3',
+    'gesture [{"op":"moveNodes","args":{"ids":["n2","h3"],"dx":0,"dy":6}}] -- Drag',
+    'measure length @selection',
+    'edit [{"op":"nudgeNodes","args":{"ids":["n2"],"dx":3,"dy":0}}] --glyph o --master Bold -- Agent nudge',
+    'glyph v',
+    'master Light',
+    'edit setSidebearings left=55 right=55 -- Space v',
+    'scene line',
+    'status',
+  ]);
+  // A fresh session that shows n replays to the same font and the same undo history.
+  const b = fresh('n');
+  await replay(b, script);
+  assert.deepEqual(glyphsJSON(b.font), glyphsJSON(a.font));
+  assert.deepEqual(b.tools.history(), a.tools.history());
+  assert.equal(b.state.scene, 'line');
+  // Each caller's acts can be read alone; the view lines stay, since the acts read them.
+  assert.ok(!a.scriptText({ by: 'agent' }).includes('gesture'));
+  assert.ok(a.scriptText({ by: 'person' }).includes('gesture'));
+});
+
+test('a failed act is a comment in the script, so the script still replays', async () => {
+  const a = fresh();
+  await assert.rejects(runCommand(a, 'edit moveNodes ids=n999 dx=1 dy=0 -- Nope'), /n999/);
+  const r = await tools.dispatch(a, 'edit', { steps: [{ op: 'moveNodes', args: { ids: ['n998'], dx: 1, dy: 0 } }], why: 'Nope' });
+  assert.equal(r.isError, true);
+  const script = a.scriptText();
+  assert.match(script, /^# failed \(person\): edit moveNodes ids=n999/m);
+  assert.match(script, /^# failed \(agent\): edit /m);
+  await replay(fresh(), script);
+});
+
+test('the Log says whose edit it was', async () => {
+  const a = fresh();
+  await runCommand(a, 'edit nudgeNodes ids=n2 dx=1 dy=0 -- Mine');
+  await tools.dispatch(a, 'edit', { steps: [{ op: 'nudgeNodes', args: { ids: ['n2'], dx: 1, dy: 0 } }], why: 'Agent' });
+  const lines = logLines(a.state.log).filter((l) => /edit:/.test(l));
+  assert.match(lines[0], /^person edit:/);
+  assert.match(lines[1], /^agent edit:/);
+});
+
+test('glyph, master and select --ids are the view lines, with teaching errors', async () => {
+  const s = fresh();
+  assert.deepEqual(await runCommand(s, 'glyph o'), { glyph: 'o' });
+  assert.deepEqual(await runCommand(s, 'master bold'), { master: 'Bold' });
+  assert.deepEqual(await runCommand(s, 'select --ids n2'), { selected: 1 });
+  assert.deepEqual([...s.state.selection], ['n2']);
+  assert.deepEqual(await runCommand(s, 'select --none'), { selected: 0 });
+  await assert.rejects(runCommand(s, 'glyph Q'), /no glyph Q/);
+  await assert.rejects(runCommand(s, 'master Black'), /Masters: Light, Bold/);
+  await assert.rejects(runCommand(s, 'select --ids n999'), /no n999 in o/);
+});
+
+test('a gesture line replays through the same method, with its scope', async () => {
+  const a = fresh(), b = fresh();
+  a.canvas.setAllMasters(true);
+  a.canvas.commitSteps([{ op: 'nudgeNodes', args: { ids: ['n2'], dx: 2, dy: 0 } }], 'Nudge');
+  const line = a.scriptText().split('\n').at(-1);
+  assert.equal(line, 'gesture [{"op":"nudgeNodes","args":{"ids":["n2"],"dx":2,"dy":0}}] --all-masters -- Nudge');
+  await replay(b, a.scriptText());
+  assert.deepEqual(glyphsJSON(b.font), glyphsJSON(a.font));
+  assert.deepEqual(b.tools.history(), a.tools.history());
+});
+
+test('a "# request:" line brings back the request, so a replay queues the same unknown words', async () => {
+  const s = createSession({ font: createSampleFont(), glyph: 'n' });
+  await runCommand(s, '# request: make the spur longer', { record: false });
+  await assert.rejects(runCommand(s, 'help spur', { record: false }));
+  await assert.rejects(runCommand(s, 'help zorbit', { record: false }));
+  assert.deepEqual(s.words.open().map((w) => w.term), ['spur'], 'only words from the request are queued');
+  await runCommand(s, '# end of request', { record: false });
+  await assert.rejects(runCommand(s, 'help zorbit', { record: false }));
+  assert.deepEqual(s.words.open().map((w) => w.term), ['spur', 'zorbit'], 'outside a request, a typed word is queued');
+});
+
+test('the Cuts pane\'s Add ink trap: a bare corner id goes as ids, adds one trap, and its line replays', async () => {
+  const s = fresh();
+  const r = await s.act('apply', { treatment: 'inkTrap', ids: ['n4'] });
+  assert.equal(r.traps, 1, 'one trap on the free corner n4');
+  const c = fresh();
+  for (const line of s.scriptText().split('\n')) await runCommand(c, line, { record: false });
+  assert.equal(glyphsJSON(c.font), glyphsJSON(s.font));
+});
+
+test('a typed delete, storage free, open --discard or export accept is a note, never a replayable line', async () => {
+  const { setup } = await import('./support/files.js');
+  const { session, run } = setup();
+  await run('save');
+  await run('save --as "Spare"');
+  const spare = (await run('projects')).find((p) => p.name === 'Spare' || p.familyName === 'Spare' || p.current);
+  await run('edit nudgeNodes ids=n2 dx=4 dy=0');
+  await run(`open ${(await run('projects')).find((p) => !p.current).id} --discard`);
+  await run(`delete ${spare.id} --permanently`);
+  await run('storage free');
+  const exp = await run('export zip --propose');
+  await run(`accept ${exp.proposal ?? [...session.state.exports.keys()][0]}`);
+  const lines = session.scriptText().split('\n');
+  const live = lines.filter((l) => !l.startsWith('#'));
+  for (const bad of [/^open .*--discard/, /^delete /, /^storage free/, /^accept \$/]) assert.ok(!live.some((l) => bad.test(l)), `${bad} must not replay: ${live.join(' | ')}`);
+  assert.ok(lines.some((l) => /^# delete .* --permanently \(deletes a project; not replayed\)$/.test(l)));
+  assert.ok(lines.some((l) => /^# storage free \(frees storage for good; not replayed\)$/.test(l)));
+  assert.ok(lines.some((l) => /^# open .* --discard \(drops unsaved changes; not replayed\)$/.test(l)));
+  assert.ok(lines.some((l) => /^# accept \$\S+ \(writes outside the editor; not replayed\)$/.test(l)));
+});
+
+test('a change from one split scene to another keeps the focus on the split half, and the script replays it so', async () => {
+  const s = fresh();
+  await runCommand(s, 'scene split proof');
+  await runCommand(s, 'scene focus split');
+  await runCommand(s, 'edit nudgeNodes ids=n2 dx=1 dy=0');
+  s.canvas.setSplit('grid'); // another split scene: the focus stays on the split half
+  s.canvas.setFocus('main');
+  s.canvas.setScene('line'); // the main half changes; the split stays grid
+  await runCommand(s, 'edit nudgeNodes ids=n2 dx=1 dy=0');
+  const c = fresh();
+  for (const line of s.scriptText().split('\n')) await runCommand(c, line, { record: false });
+  assert.deepEqual([c.state.scene, c.state.split, c.state.focus], [s.state.scene, s.state.split, s.state.focus]);
+  assert.deepEqual([s.state.scene, s.state.split, s.state.focus], ['line', 'grid', 'main']);
+});

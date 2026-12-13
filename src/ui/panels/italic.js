@@ -1,8 +1,10 @@
 // The Italic pane (issue #85): a derived italic recipe per master or instance,
 // its angle, style name and glyph swaps, and a preview of one glyph slanted on
 // a private copy. Each form is the same call as the CLI's `derive set`,
-// `derive clear` and `derive preview` lines (src/store/files.js); a recipe is a
-// font setting, saved with the project, and nothing here touches a drawing.
+// `derive clear` and `derive preview` lines. set and clear go through the
+// session's derive tool (session.act), so they are one undo step and a line in
+// the session script; list and preview only read (src/store/files.js). A recipe
+// is a font setting, saved with the project, and nothing here touches a drawing.
 
 import { escapeHtml } from '../../core/html.js';
 
@@ -55,7 +57,7 @@ function previewHtml(p) {
 export function recipeInput(target, fields) {
   const swaps = String(fields.swaps ?? '').split(',').map((s) => s.trim()).filter(Boolean);
   return {
-    action: 'set', target, angle: fields.angle, enabled: Boolean(fields.enabled),
+    action: 'set', target, ...(String(fields.angle ?? '').trim() ? { angle: Number(fields.angle) } : {}), enabled: Boolean(fields.enabled),
     ...(String(fields.styleName ?? '').trim() ? { styleName: String(fields.styleName).trim() } : {}),
     swaps,
   };
@@ -107,14 +109,14 @@ export default {
       e.preventDefault();
       const form = /** @type {HTMLFormElement} */ (e.target);
       const target = form.closest('[data-target]')?.getAttribute('data-target');
-      act(() => files.derive(recipeInput(target, fieldsOf(form))), form);
+      act(() => session.act('derive', recipeInput(target, fieldsOf(form))), form);
     }, on);
     el.addEventListener('click', (e) => {
       const b = /** @type {HTMLElement} */ (e.target).closest('button[data-act]');
       if (!b) return;
       const form = /** @type {HTMLFormElement} */ (b.closest('form'));
       const target = b.closest('[data-target]')?.getAttribute('data-target');
-      if (b.getAttribute('data-act') === 'clear') act(() => { files.derive({ action: 'clear', target }); preview = null; });
+      if (b.getAttribute('data-act') === 'clear') act(() => { session.act('derive', { action: 'clear', target }); preview = null; });
       else {
         const { swaps, styleName, angle } = recipeInput(target, fieldsOf(form));
         act(() => { preview = files.derive({ action: 'preview', target, glyph: glyph(), angle: angle || 9, swaps, ...(styleName ? { styleName } : {}) }); }, form);

@@ -72,7 +72,7 @@ export default {
       list.innerHTML = recipesHtml(current.font, input.value, current.master);
       const b = /** @type {HTMLButtonElement | null} */ (list.querySelector('[data-build]'));
       if (b) b.onclick = () => {
-        try { session.tools.recipes(input.value.split(/\n|,/).map((l) => l.trim()).filter(Boolean), { build: true }); } catch (err) {
+        try { session.act('recipes', { recipes: input.value.split(/\n|,/).map((l) => l.trim()).filter(Boolean), build: true }); } catch (err) {
           list.insertAdjacentHTML('beforeend', `<p class="small recipe-error">${escapeHtml(err?.message ?? String(err))}</p>`);
         }
       };

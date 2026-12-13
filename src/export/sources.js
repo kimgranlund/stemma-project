@@ -27,7 +27,7 @@ export { flattenKerning };
 export function exportTargets(font) {
   const axes = designAxes(font);
   const masters = font.masters.map((m) => ({
-    kind: 'master', id: m.id, familyName: font.familyName, styleName: m.name,
+    kind: 'master', id: m.id, familyName: m.ufo?.fontinfo?.familyName ?? font.familyName, styleName: m.name,
     styleMapFamilyName: m.ufo?.fontinfo?.styleMapFamilyName, styleMapStyleName: m.ufo?.fontinfo?.styleMapStyleName,
     postscriptFontName: m.ufo?.fontinfo?.postscriptFontName,
     location: { ...Object.fromEntries(axes.map((a) => [a.tag, a.default])), ...(m.location ?? {}) },

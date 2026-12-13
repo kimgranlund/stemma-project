@@ -283,6 +283,15 @@ export function readTools(shared) {
         ...skipped(g),
       ]);
     },
+    /**
+     * The unknown-word queue (never guessed; the person teaches or dismisses each word): open
+     * words by default, every word with all. Read-only.
+     * @param {{ all?: boolean }} [opts]
+     */
+    words({ all = false } = {}) {
+      const list = all ? s.words.all() : s.words.open();
+      return { count: list.length, words: list.map(({ term, count, status, requests }) => ({ term, count, status, lastRequest: requests.at(-1) ?? null })) };
+    },
     /** Operations, vocabulary terms and the glossary. Read-only. */
     describe(name) {
       if (!name) return describeAll();

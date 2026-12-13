@@ -7,16 +7,18 @@
 //   readTools.js      read-only and view tools (context, find, inspect, measure, uses, metrics, render, check, describe)
 //   outlineTools.js   read-only tools about one glyph's outline: anatomy, cuts, interpolate, landmarks
 //   textTools.js      read-only tools about text: kerning, sample
-//   editTools.js      tools that change the font (edit, apply, draw, script)
+//   editTools.js      tools that change the font (edit, apply, draw)
 //   commitTools.js    commit and history: settle proposals, undo and redo
 //   tuneTools.js      recipes, spacing and tune: adjust what is drawn, through edit
 //   projectTools.js   project, skill, writeSkill
 //   questionTools.js  ask, answer
+//   viewTools.js      view: what the canvas and the page show (scene, glyph and master in view, selection, modes, panes)
 //   canvasSide.js     what the canvas calls while the person edits
 //   changes.js        what an edit changes: step addresses, diffs, undo entries, broken components
 //   sessionState.js   the state object and the find highlight
 //   sessionView.js    what is in view and pointed at, the Proof runs, the live outline
 //   sessionApi.js     the API beside the tools: subscribe, loadFont, contexts for the chat, exports
+//   script.js         the session script: every caller's acts as CLI lines, with the view lines they read
 //
 // apply attaches an L2 treatment (inkTrap) as live data on each layer; the
 // canvas, render and check read the live outline (session.live). Treatments
@@ -44,12 +46,14 @@ import { commitTools } from './commitTools.js';
 import { tuneTools } from './tuneTools.js';
 import { projectTools } from './projectTools.js';
 import { questionTools } from './questionTools.js';
+import { viewTools } from './viewTools.js';
 import { canvasSide } from './canvasSide.js';
 import { changeHelpers } from './changes.js';
 import { createState } from './sessionState.js';
 import { viewHelpers } from './sessionView.js';
 import { screenHelpers } from './screenView.js';
 import { sessionApi } from './sessionApi.js';
+import { scriptRecorder } from './script.js';
 
 /**
  * @param {{ font?: any, pool?: any, glyph?: string, master?: string, unknownWords?: any, skills?: { path: string, text: string }[] }} [opts]
@@ -140,10 +144,11 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
   const shared = {
     whileCurrent, occurrenceInView, applyGlyphChanges, componentRefusal, currentGlyph, designspaceContext, diffGlyphs, emit, ensureView, finish, glyphsInView, viewIdEpoch, highlightSet, proofRuns, proofGapNow, inferredEndings, inkOf, keepMasterInView, kerningPreview, liveOf, masterName, metaDiff, metaStale, staleReads, fieldRecord, newlyBrokenComponents, normalizeSteps, parseQueued, pruneSelection, referents, replaceGlyph, resolveIds, s, stepMasters, summarizeWarnings,
     screenNow, screenManifest, screenNote,
+    script: scriptRecorder(s, { masterName }),
     nextId, tools: null, api: null,
   };
-  const families = { ...readTools(shared), ...outlineTools(shared), ...textTools(shared), ...editTools(shared), ...commitTools(shared), ...tuneTools(shared), ...projectTools(shared), ...questionTools(shared) };
-  const tools = Object.fromEntries(['context', 'find', 'inspect', 'measure', 'metrics', 'uses', 'spacing', 'kerning', 'interpolate', 'landmarks', 'anatomy', 'edit', 'apply', 'cuts', 'tune', 'recipes', 'draw', 'script', 'render', 'check', 'commit', 'history', 'project', 'derive', 'sample', 'skill', 'writeSkill', 'ask', 'answer', 'describe'].map((name) => [name, families[name]]));
+  const families = { ...readTools(shared), ...outlineTools(shared), ...textTools(shared), ...editTools(shared), ...commitTools(shared), ...tuneTools(shared), ...projectTools(shared), ...questionTools(shared), ...viewTools(shared) };
+  const tools = Object.fromEntries(['context', 'find', 'inspect', 'measure', 'metrics', 'uses', 'spacing', 'kerning', 'interpolate', 'landmarks', 'anatomy', 'edit', 'apply', 'cuts', 'tune', 'recipes', 'draw', 'render', 'check', 'commit', 'history', 'project', 'derive', 'sample', 'skill', 'writeSkill', 'ask', 'answer', 'describe', 'view', 'words'].map((name) => [name, families[name]]));
   shared.tools = tools;
 
 

@@ -13,6 +13,7 @@
 // Disabled custom parameters count as absent, as in glyphsLib's minimal mode.
 
 import { numberOr } from './glyphs2.js';
+import { propertyValue, variableSettingInfo } from './customParams.js';
 
 const WEIGHT_CODES = { Thin: 100, ExtraLight: 200, UltraLight: 200, Light: 300, Normal: 400, Regular: 400, Medium: 500, DemiBold: 600, SemiBold: 600, Bold: 700, UltraBold: 800, ExtraBold: 800, Black: 900, Heavy: 900 };
 const WIDTH_CODES = { 'Ultra Condensed': 1, 'Extra Condensed': 2, Condensed: 3, SemiCondensed: 4, 'Medium (normal)': 5, 'Semi Expanded': 6, Expanded: 7, 'Extra Expanded': 8, 'Ultra Expanded': 9 };
@@ -205,9 +206,7 @@ function stylemapNames(familyName, styleName, isBold, isItalic, linkStyle) {
 
 /** A localised property's value (dflt or ENG first), or a plain one. */
 function property(list, key) {
-  const p = (list ?? []).find((x) => x.key === key);
-  if (!p) return undefined;
-  return p.value ?? (p.values ?? []).find((x) => x.language === 'dflt' || x.language === 'ENG')?.value ?? p.values?.[0]?.value;
+  return propertyValue(list, key);
 }
 
 /**
@@ -240,3 +239,26 @@ export function designspaceInstances(src, axes, kept, unmapped, family) {
     };
   });
 }
+
+/**
+ * The Glyphs 3 variable font settings (instances with type = variable) as designspace <variable-font>s, as
+ * glyphsLib 6.17.2 _to_designspace_varfont makes them (builder/instances.py, read 13 December 2026): one per
+ * active setting, named after it, over every designspace axis in full, with the file name of its fileName
+ * parameter, else the family name, "-" and the setting's name unless it is Regular, and "VF", spaces taken out
+ * (Rubik's Regular gives RubikVF). Its parameters and properties become its public.fontInfo.
+ * @param {any} src the .glyphs document
+ * @param {{ name: string }[]} kept the designspace axes
+ * @param {string} family the font's family name
+ * @returns {{ name: string, filename: string, axes: string[], info: Record<string, any>, mapped: Set<string> }[]}
+ */
+export function variableFontSettings(src, kept, family) {
+  return (src.instances ?? []).filter((inst) => inst.type === 'variable' && String(inst.exports ?? '1') !== '0' && String(inst.active ?? '1') !== '0').map((inst) => {
+    const name = String(inst.name ?? 'Regular');
+    const fileParam = (inst.customParameters ?? []).find((p) => p.name === 'fileName' && String(p.disabled ?? '0') !== '1');
+    const filename = fileParam ? String(fileParam.value) : `${family}${name !== 'Regular' ? `-${name}` : ''}VF`.replace(/ /g, '');
+    const { info, mapped } = variableSettingInfo(inst);
+    if (fileParam) mapped.add('fileName');
+    return { name, filename, axes: kept.map((a) => a.name), info, mapped };
+  });
+}
+

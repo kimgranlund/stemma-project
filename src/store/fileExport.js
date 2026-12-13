@@ -8,7 +8,7 @@ import { exportTargets, selectTargets, fileNameClashes } from '../export/sources
 import { plannedFiles, clashMessage } from '../export/compile.js';
 import { derivedTargets } from '../export/derive.js';
 import { EXPORT_FORMATS } from '../export/formats.js';
-import { variableFontPlan, plannedVariableFiles } from '../export/variableFonts.js';
+import { variableFontPlan, plannedVariableFiles, wholeFont } from '../export/variableFonts.js';
 import { textHash } from '../core/digest.js';
 
 /** @param {any} font @param {{ only?: string | null, masters?: boolean }} options */
@@ -85,7 +85,12 @@ export function exportTools({ store, session, download, now, saved, proof, proje
           out.notes.push(`${p.clashes.map((c) => `${c.targets.join(' and ')} would both be written as ${c.fileName}`).join('; ')}. Accepting as it is builds nothing.`);
         }
         out.notes.push(...p.refused.map((r) => `Not built: ${r}`));
-        if (font.settings?.font?.derivedStyles?.[defaultMasterOf(font).id]) out.notes.push('The default master has a derived italic, but no variable italic is built, since the designspace names the variable fonts itself.');
+        const recipe = font.settings?.font?.derivedStyles?.[defaultMasterOf(font).id];
+        if (recipe && recipe.enabled !== false) {
+          out.notes.push(plan.italic && !plan.fonts[0].problem
+            ? `The default master has a derived italic, so a variable italic is built beside ${plan.fonts[0].fileName}, every master slanted by ${recipe.angle}°; the two fonts come in one zip.`
+            : 'The default master has a derived italic, but no variable italic is built: the designspace names its variable fonts itself, and only one font over every axis in full gets an italic beside it.');
+        }
         return out;
       }
       const { axes, targets } = exportTargets(font);

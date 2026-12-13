@@ -7,6 +7,9 @@ import { vocab } from '../vocab/index.js';
 import { createWordQueue } from '../vocab/queue.js';
 import { ensureGlyphIds } from '../core/ids.js';
 import { skillsFor } from '../skills/index.js';
+import { createModelTools } from '../tools/modelTools.js';
+
+const modelTools = createModelTools(registry);
 
 /**
  * Build the API object for a session.
@@ -14,7 +17,7 @@ import { skillsFor } from '../skills/index.js';
  * @param {{ listeners: Set<(why: string) => void>, canvas: any, selectionSummary: () => string | null, selectionCounts: () => { total: number } }} parts
  */
 export function sessionApi(shared, { listeners, canvas, selectionSummary, selectionCounts }) {
-  const { s, tools, emit, nextId, currentGlyph, inkOf, glyphsInView, staleReads, occurrenceInView, proofRuns, masterName, screenNote } = shared;
+  const { s, tools, emit, nextId, currentGlyph, inkOf, glyphsInView, staleReads, occurrenceInView, proofRuns, masterName, screenNote, script } = shared;
   const api = {
     state: s,
     tools,
@@ -133,6 +136,56 @@ export function sessionApi(shared, { listeners, canvas, selectionSummary, select
       s.projectSkills = [...files];
       s.skills = skillsFor({ project: s.projectSkills, words: s.words });
       emit('skills');
+    },
+    /**
+     * The session script (src/agent/script.js): scriptBegin() before an act, recordLine(line, { by, before })
+     * after it, scriptText() for the whole script. runCommand, the model's tool dispatch and canvas
+     * gestures write to it; nothing else needs to.
+     */
+    scriptBegin: () => script.begin(),
+    /** @param {string | null | undefined} line @param {{ by?: 'agent' | 'person', before?: any, error?: string }} [opts] */
+    recordLine: (line, opts) => script.record(line, opts),
+    /** @param {string | null | undefined} line a comment line (# …) @param {number} [at] where it goes; scriptLength() taken earlier */
+    noteLine: (line, at) => script.note(line, at),
+    scriptLength: () => script.length,
+    /** @param {{ by?: 'agent' | 'person' }} [opts] */
+    scriptText: (opts) => script.text(opts),
+    /**
+     * A pane's or button's act, as the model tool `name` with the same input: run, logged as the
+     * person's, and written to the script with the line the agent's call would have. Synchronous for
+     * a synchronous tool. Use it for anything a model tool can do; recorded() for the person's own steps.
+     * @param {string} name @param {any} input
+     */
+    act(name, input) { return modelTools.act(api, name, input); },
+    /**
+     * Run a step only the person takes (accept a proposal, answer a question, undo) and write its
+     * command line to the script. Returns what fn returns.
+     * @template T @param {string} line the command that does the same, such as "accept $p1" @param {() => T} fn @returns {T}
+     */
+    recorded(line, fn) {
+      const before = script.begin();
+      let r;
+      try { r = fn(); } catch (err) { script.record(line, { by: 'person', before, error: String(/** @type {any} */ (err)?.message ?? err) }); throw err; }
+      if (r && typeof (/** @type {any} */ (r)).then === 'function') {
+        return /** @type {any} */ (r).then((/** @type {any} */ v) => { script.record(line, { by: 'person', before }); return v; }, (/** @type {any} */ err) => { script.record(line, { by: 'person', before, error: String(err?.message ?? err) }); throw err; });
+      }
+      script.record(line, { by: 'person', before });
+      return r;
+    },
+    /**
+     * Run fn as the agent: edits it makes are logged as the agent's. The model's tool dispatch wraps each call in it.
+     * @template T @param {() => T} fn @returns {T}
+     */
+    asAgent(fn) {
+      const was = s.actor;
+      s.actor = 'agent';
+      const done = () => { s.actor = was; };
+      try {
+        const r = fn();
+        if (r && typeof (/** @type {any} */ (r)).then === 'function') return /** @type {any} */ (r).finally(done);
+        done();
+        return r;
+      } catch (err) { done(); throw err; }
     },
     /** Tell listeners something changed outside the tools (an export was written). */
     notify(why) { emit(why); },

@@ -22,14 +22,24 @@
 
 import { glyphNameOf } from './ids.js';
 import { textToGlyphs } from './text.js';
+/** @import { Glyph, Font } from './types.js' */
+/** @import { TextRun } from './text.js' */
+
+/** The font's calt rule. @typedef {{ feature: string, mode: string, pairs: { default: string, alternate: string }[], problems: string[] }} CaltRule */
+/** A run after the rule: its origin and advance, and its input when it was replaced. @typedef {TextRun & { x: number, advance: number, input?: string }} ShapedRun */
+/** @typedef {{ index: number, span: [number, number] | null, input: string, output: string | undefined, context: string | null, rule: string | null, mode: string | null, x: number, advance: number }} TraceRow */
 
 export const FEATURE = 'calt';
 export const MODES = ['class', 'repeat'];
 
 /** A glyph name's base: C for C, C.ss01 and C.alt.2. Pairs whose bases differ need review. */
+/** @param {string} name */
 const baseOf = (name) => String(name).split('.')[0] || String(name);
 
-/** Does this glyph draw anything in some master? */
+/**
+ * Does this glyph draw anything in some master?
+ * @param {Glyph | undefined} glyph
+ */
 function hasDrawing(glyph) {
   return Object.values(glyph?.layers ?? {}).some((l) => l.paths?.length || l.components?.length);
 }
@@ -38,13 +48,20 @@ function hasDrawing(glyph) {
  * Check a proposed rule. defaults and alternates are ordered glyph names; the i-th default takes
  * the i-th alternate. Returns { problems, review }: problems stop the rule, review lists pairs a
  * person should look at (an alternate whose base name is not its default's, such as C -> Ccedilla.ss01).
+ * @param {Font} font
+ * @param {string[]} defaults
+ * @param {string[]} alternates
  */
 export function checkPairs(font, defaults, alternates) {
-  const problems = [], review = [];
+  /** @type {string[]} */
+  const problems = [];
+  /** @type {{ default: string, alternate: string }[]} */
+  const review = [];
   if (!Array.isArray(defaults) || !defaults.length) problems.push('give at least one default glyph');
   if (!Array.isArray(alternates) || !alternates.length) problems.push('give at least one alternate glyph');
   if (problems.length) return { problems, review };
   if (defaults.length !== alternates.length) problems.push(`${defaults.length} default${defaults.length === 1 ? '' : 's'} and ${alternates.length} alternate${alternates.length === 1 ? '' : 's'}: the lists pair up in order, so they need the same length`);
+  /** @param {string[]} list */
   const dup = (list) => list.filter((n, i) => list.indexOf(n) !== i);
   for (const n of new Set(dup(defaults))) problems.push(`${n} is listed twice as a default`);
   for (const n of new Set(dup(alternates))) problems.push(`${n} is listed twice as an alternate`);
@@ -63,9 +80,16 @@ export function checkPairs(font, defaults, alternates) {
  *   { feature: 'calt', mode, pairs: [{ default, alternate }] in glyph order, problems: [string] }
  * problems lists what would make the rule wrong (an alternate that is gone, mixed modes, an
  * alternate that is also a default); export refuses a rule with problems.
+ * @param {Font} font
+ * @returns {CaltRule | null}
  */
 export function caltRule(font) {
-  const pairs = [], problems = [], modes = new Set();
+  /** @type {CaltRule['pairs']} */
+  const pairs = [];
+  /** @type {string[]} */
+  const problems = [];
+  /** @type {Set<string>} */
+  const modes = new Set();
   for (const [name, g] of Object.entries(font.glyphs)) {
     const a = g.alternates?.[FEATURE];
     if (!a) continue;
@@ -83,7 +107,10 @@ export function caltRule(font) {
   return { feature: FEATURE, mode: [...modes][0], pairs, problems };
 }
 
-/** The rule in feature-file syntax, for people and for the trace. */
+/**
+ * The rule in feature-file syntax, for people and for the trace.
+ * @param {CaltRule | null | undefined} rule
+ */
 export function caltFeatureText(rule) {
   if (!rule?.pairs.length) return '';
   const D = rule.pairs.map((p) => p.default).join(' '), A = rule.pairs.map((p) => p.alternate).join(' ');
@@ -93,7 +120,9 @@ export function caltFeatureText(rule) {
   return `feature calt {\n${body}\n} calt;`;
 }
 
-/** Does feature code (a features.fea) define calt itself? Its code and a Stemma rule cannot both build it. */
+/** Does feature code (a features.fea) define calt itself? Its code and a Stemma rule cannot both build it.
+ * @param {string | null | undefined} fea
+ */
 export function feaDefinesCalt(fea) {
   const text = String(fea ?? '').replace(/#[^\n]*/g, '');
   return /\bfeature\s+calt\s*\{/.test(text);
@@ -108,25 +137,37 @@ export function feaDefinesCalt(fea) {
  * where context is the preceding glyph as shaped (null when nothing adjacent), and rule is 'calt'
  * when the rule replaced it, else null.
  * Options: master (for advances), enabled (false shows the text unshaped, for a toggle), rule.
+ * @template {TextRun} R
+ * @param {Font} font
+ * @param {R[]} runs
+ * @param {{ master?: string, enabled?: boolean, rule?: CaltRule | null }} [options]
+ * @returns {{ runs: (R & ShapedRun)[], trace: TraceRow[] }}
  */
 export function applyCalt(font, runs, { master = font.masters?.[0]?.id, enabled = true, rule = caltRule(font) } = {}) {
   const index = new Map((rule?.pairs ?? []).map((p) => [p.default, p.alternate]));
   const on = enabled && index.size > 0;
-  const out = [], trace = [];
-  let x = 0, prev = null;
+  /** @type {(R & ShapedRun)[]} */
+  const out = [];
+  /** @type {TraceRow[]} */
+  const trace = [];
+  let x = 0;
+  /** @type {string | null} */
+  let prev = null;
+  const mode = rule?.mode ?? null;
   runs.forEach((run, i) => {
     if (run.newline) { out.push({ ...run, x: 0, advance: 0 }); x = 0; prev = null; return; }
+    /** @type {R & { input?: string }} */
     let r = run;
     const context = run.glyph ? prev : null;
     let fired = false;
     if (on && run.glyph && index.has(run.glyph) && prev) {
-      fired = rule.mode === 'repeat' ? prev === run.glyph : index.has(prev);
+      fired = mode === 'repeat' ? prev === run.glyph : index.has(prev);
       if (fired) r = { ...run, glyph: index.get(run.glyph), input: run.glyph };
     }
     const advance = advanceOf(font, r, master);
     out.push({ ...r, x, advance });
     if (run.glyph) {
-      trace.push({ index: i, span: run.span ?? null, input: run.glyph, output: r.glyph, context, rule: fired ? FEATURE : null, mode: fired ? rule.mode : null, x, advance });
+      trace.push({ index: i, span: run.span ?? null, input: run.glyph, output: r.glyph, context, rule: fired ? FEATURE : null, mode: fired ? mode : null, x, advance });
     }
     x += advance;
     prev = r.glyph ?? null;
@@ -134,10 +175,15 @@ export function applyCalt(font, runs, { master = font.masters?.[0]?.id, enabled 
   return { runs: out, trace };
 }
 
-/** A run's advance in font units, as the Proof scene sets it: a glyph's width, a space (the font's, or 250), a missing box (560). */
+/** A run's advance in font units, as the Proof scene sets it: a glyph's width, a space (the font's, or 250), a missing box (560).
+ * @param {Font} font
+ * @param {TextRun} run
+ * @param {string | undefined} master
+ */
 function advanceOf(font, run, master) {
-  if (run.glyph) return font.glyphs[run.glyph]?.layers[master]?.width ?? 0;
-  if (run.space) return font.glyphs.space?.layers[master]?.width ?? 250;
+  const layerOf = (/** @type {string} */ name) => (master === undefined ? undefined : font.glyphs[name]?.layers[master]);
+  if (run.glyph) return layerOf(run.glyph)?.width ?? 0;
+  if (run.space) return layerOf('space')?.width ?? 250;
   if (run.missing) return 560;
   return 0;
 }
@@ -148,6 +194,9 @@ function advanceOf(font, run, master) {
  * rows are applyCalt's trace (span, input, context, rule, output, origin, advance); changed counts
  * the glyphs the rule replaced, missing the characters the font cannot draw. simulated says this is the editor's evaluation, not the shaped
  * binary (export writes the same rule as GSUB, which test/alternates.test.js holds to HarfBuzz).
+ * @param {Font} font
+ * @param {string} text
+ * @param {{ master?: string, enabled?: boolean }} [options]
  */
 export function proofTrace(font, text, { master = font.masters?.[0]?.id, enabled = true } = {}) {
   const rule = caltRule(font);
