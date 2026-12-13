@@ -14,5 +14,5 @@ import { register as registerTreatmentOps } from '../treatments/ops.js';
 
 /** The shared registry, complete: every L0 and treatment operation. */
 export const registry = createRegistry();
-registerAll(registry);
-registerTreatmentOps(registry);
+// The treatment ops go where they always stood, after the path ops, so describe and the tool list keep their order.
+registerAll(registry, { treatment: registerTreatmentOps });

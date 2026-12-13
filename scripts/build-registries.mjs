@@ -8,6 +8,7 @@
 //   src/tools/commands.generated.js       every command cli.js answers (the keys of its COMMAND_TABLE,
 //                                          in order), spelled as the model tool of that name
 //
+// It also writes src/kernel/steps.generated.js, the argument types of every operation (T3).
 // It also checks the treatments against the vocabulary (R4): each one built has a concept in
 // src/vocab/schemes/treatment.json with the same code.
 //
@@ -93,6 +94,43 @@ function buildData() {
   ];
 }
 
+// T3: the argument types of every operation, generated from the JSON Schemas the registry holds,
+// so a JSDoc type for a step is never written by hand. Unknown schema shapes become any.
+const typeName = (op) => `${op[0].toUpperCase()}${op.slice(1)}Args`;
+const propKey = (k) => (/^[A-Za-z_$][\w$]*$/.test(k) ? k : JSON.stringify(k));
+/** @param {any} s */
+export function schemaType(s) {
+  if (!s || typeof s !== 'object') return 'any';
+  if (Array.isArray(s.enum)) return s.enum.map((v) => JSON.stringify(v)).join(' | ') || 'never';
+  if (Array.isArray(s.anyOf) || Array.isArray(s.oneOf)) return [...new Set((s.anyOf ?? s.oneOf).map(schemaType))].join(' | ');
+  const types = Array.isArray(s.type) ? s.type : [s.type];
+  const one = (t) => {
+    if (t === 'string') return 'string';
+    if (t === 'number' || t === 'integer') return 'number';
+    if (t === 'boolean') return 'boolean';
+    if (t === 'null') return 'null';
+    if (t === 'array') return `Array<${schemaType(s.items)}>`;
+    if (t === 'object' && s.properties) {
+      const req = new Set(s.required ?? []);
+      const props = Object.entries(s.properties).map(([k, v]) => `${propKey(k)}${req.has(k) ? '' : '?'}: ${schemaType(v)}`);
+      return props.length ? `{ ${props.join(', ')} }` : 'Record<string, any>';
+    }
+    if (t === 'object') return 'Record<string, any>';
+    return 'any';
+  };
+  return [...new Set(types.map(one))].join(' | ');
+}
+
+/** @param {{ name: string, args: any }[]} defs */
+export function stepsModule(defs) {
+  const sorted = [...defs].sort((a, b) => a.name.localeCompare(b.name));
+  const lines = [HEAD, '// The argument types of every operation in the shared registry (src/kernel/index.js), from each', '// operation\'s JSON Schema, and OpStep, a step typed by its operation (rule A2). Rule T3.', ''];
+  for (const d of sorted) lines.push(`/** @typedef {${schemaType(d.args)}} ${typeName(d.name)} */`);
+  lines.push('', '/** @typedef {{ glyph?: string, master?: string, scope?: \'this\' | \'all\', allMasters?: boolean }} StepRouting */', '');
+  lines.push('/**', ' * @typedef {StepRouting & (', ...sorted.map((d, i) => ` *   ${i ? '| ' : ''}{ op: ${JSON.stringify(d.name)}, args: ${typeName(d.name)} }`), ' * )} OpStep', ' */', '', 'export {};', '');
+  return lines.join('\n');
+}
+
 // cli.js imports the very list it is read for, so a missing list gets an empty stub before the import
 // (or, with --check, is reported stale), and a list that does not load says how to get it back.
 async function buildCommands(check) {
@@ -107,7 +145,10 @@ async function buildCommands(check) {
   try { ({ COMMAND_TABLE: table } = await import('../src/agent/cli.js')); } catch (err) {
     throw new Error(`registries: src/agent/cli.js did not load, so its command table cannot be read (${err.message}). If ${rel} is broken, delete it and run node scripts/build-registries.mjs again.`);
   }
-  return [[rel, commandsModule(Object.keys(table), createModelTools(registry).names())]];
+  return [
+    [rel, commandsModule(Object.keys(table), createModelTools(registry).names())],
+    ['src/kernel/steps.generated.js', stepsModule(registry.names().map((n) => registry.describe(n)))],
+  ];
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
@@ -130,5 +171,5 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     console.error(`registries: stale ${stale.join(', ')}; run node scripts/build-registries.mjs`);
     process.exit(1);
   }
-  console.log(check ? 'registries: 3 generated registries up to date' : 'registries: written');
+  console.log(check ? 'registries: 4 generated registries up to date' : 'registries: written');
 }

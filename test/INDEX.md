@@ -71,6 +71,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `registry.test.js` | Tests `src/kernel/index.js`, `src/core/registry.js`, `src/core/compose.js`. |
 | `replayAll.test.js` | Every model tool replays from its CLI line (docs/design/agent-tool-api.md, "Every tool has a CLI spelling"). |
 | `roundTrip.test.js` | S3: every file format has a reader and a writer with mirror names, and survives a round trip. |
+| `rubric.test.js` | Rubric rules that only a run can check (docs/design/code-rubric.md, decision of 13 December 2026): A2, the one step envelope, and A5, a treatment's plan() only reads and its bake … |
 | `samples.test.js` | Saved proof samples and comparison against the exact bytes of a build (issue #86). |
 | `scenes.test.js` | Scenes (src/core/scenes.js), text to glyphs (src/core/text.js) and the "scene" command, against a real session: no DOM. |
 | `script.test.js` | The session script (src/agent/script.js): every caller's acts as CLI lines, with the view lines they read, so a session replays on a fresh session whatever that one shows. |
