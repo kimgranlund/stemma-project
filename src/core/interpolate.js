@@ -5,6 +5,7 @@
 //
 //   mastersAt(font, location, axes)       -> [{ m, w }] the masters a location draws from
 //   glyphSources(font, glyph)            -> the masters and intermediate layers a glyph is drawn from
+//   weightedSources(font, g, loc, axes, used) -> those a glyph at a location draws from, with weights
 //   glyphAt(font, glyph, location, opts)  -> { layer, weights, sources } or { problem }
 //   glyphAtPlaces(font, glyph, places)    -> one read-only report per place
 //   blendLayers(layers, weights, glyph)   -> { layer } or { reason }: compatible layers mixed by weight
@@ -82,7 +83,7 @@ export function glyphSources(font, g) {
  * @param {any} axes
  * @param {{ m: any, w: number }[]} used
  */
-function weightedSources(font, g, location, axes, used) {
+export function weightedSources(font, g, location, axes, used) {
   if (!g.intermediates || !Object.keys(g.intermediates).length) return used.map(({ m, w }) => ({ layer: g.layers[m.id], masterId: m.id, label: m.name, w }));
   const all = glyphSources(font, g);
   const ws = designModel(all.map((s) => s.location), axes).weights(location);

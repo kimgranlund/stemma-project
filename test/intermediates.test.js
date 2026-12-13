@@ -100,3 +100,24 @@ test('intermediates: deleting a master deletes its intermediates, and undo bring
   assert.equal(s.font.designspace.intermediates.length, 1);
   assert.equal(s.font.glyphs.s.intermediates.i1.width, 450);
 });
+
+test('intermediates: .glyphs brace layers come in as intermediates and go back out as brace layers', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const { readGlyphs } = await import('../src/store/glyphsApp/readGlyphs.js');
+  const { writeGlyphs } = await import('../src/store/glyphsApp/writeGlyphs.js');
+  const text = await readFile(new URL('./fixtures/glyphs/GlyphsUnitTestSans3.glyphs', import.meta.url), 'utf8');
+  const r = readGlyphs(text, { fileName: 'GlyphsUnitTestSans3.glyphs' });
+  assert.equal(r.report.notImported['brace layers'], undefined, 'brace layers are no longer listed as not imported');
+  const font = readSources(r.tree, r.designspace).font;
+  const pick = (f) => f.designspace.intermediates.map(({ name, location }) => ({ name, master: f.masters.find((m) => m.id === f.designspace.intermediates[0].master).name, location }));
+  assert.deepEqual(pick(font), [{ name: '{155}', master: 'Regular', location: { wght: 155 } }]);
+  assert.deepEqual(Object.values(font.glyphs).filter((g) => g.intermediates).map((g) => g.name), ['a']);
+  const out = writeGlyphs(font, r.tree, '');
+  assert.match(out.text, /associatedMasterId = [^;]+;\nattr = \{\ncoordinates = \(155\);\n\};\nname = "\{155\}";/);
+  const back = readGlyphs(out.text, { fileName: 'again.glyphs' });
+  const again = readSources(back.tree, back.designspace).font;
+  assert.deepEqual(pick(again), pick(font));
+  const w = (f) => f.glyphs.a.intermediates[f.designspace.intermediates[0].id];
+  assert.equal(w(again).width, w(font).width);
+  assert.deepEqual(w(again).paths.map((p) => p.points.map((q) => [q.x, q.y])), w(font).paths.map((p) => p.points.map((q) => [q.x, q.y])));
+});
