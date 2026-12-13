@@ -100,30 +100,49 @@ export function projectTools(shared) {
 
   return {
     /**
-     * The project's files, through the files service the page or a test attached:
-     * { action: save | copy | list | open | new | storage | export | checkpoint | checkpoints | restore, ... }.
-     * An export from here is always a proposal; only the person accepts it.
-     * new starts a blank family (refused over unsaved changes, like open); storage reads what takes
-     * room, and freeing it stays the person's step.
-     * @param {{ action?: string, project?: string, discard?: boolean, format?: string, name?: string, why?: string, only?: string, keepOverlaps?: boolean, omitSkipped?: boolean, master?: string, unitsPerEm?: number, chars?: string }} [req]
+     * The project's files, through the files service the page or a test attached. This is the one
+     * session method behind every file act (rubric S4): the model tool project, the CLI's save, open,
+     * new, projects, delete, storage, checkpoint, checkpoints, restore and export, and the File menu
+     * all call it, so the same act takes the same path whoever asks.
+     * { action: save | copy | list | open | new | delete | storage | free | export | accept | checkpoint | checkpoints | restore, ... }
+     * by says who asks. The agent (the default) cannot drop unsaved changes, delete a project, free
+     * storage or accept an export (id: its $p), and its export is always a proposal: those steps cannot be undone, or write outside the
+     * editor, so they are the person's.
+     * @param {{ action?: string, id?: string, project?: string, discard?: boolean, format?: string, name?: string, why?: string, only?: string | null, keepOverlaps?: boolean, omitSkipped?: boolean, masters?: boolean, propose?: boolean, direct?: boolean, permanently?: boolean, master?: string, unitsPerEm?: number | string, chars?: string }} [req]
+     * @param {{ by?: 'agent' | 'person' }} [who]
      */
-    async project({ action, project, discard, format = 'zip', name, why, only, keepOverlaps, omitSkipped, master, unitsPerEm, chars } = {}) {
+    async project({ action, id, project, discard, format = 'zip', name, why, only, keepOverlaps, omitSkipped, masters, propose, direct, permanently, master, unitsPerEm, chars } = {}, { by = 'agent' } = {}) {
       const f = shared.api.files;
-      if (!f) throw new Error('project: no project store is attached to this session.');
+      if (!f) throw new Error(`${action ?? 'project'}: saving and opening are not available here: no project store is attached to this session.`);
+      const person = by === 'person';
       // Dropping unsaved changes cannot be undone, so it is the person's step, like accepting an export.
-      if (discard) throw new Error(`project: the agent cannot drop unsaved changes. Save first (action save), or ask the person to run "open ${project ?? 'NAME'} --discard".`);
+      if (discard && !person) throw new Error(`project: the agent cannot drop unsaved changes. Save first (action save), or ask the person to run "${action === 'new' ? `new ${name ?? 'NAME'}` : `open ${project ?? 'NAME'}`} --discard".`);
+      if (action === 'accept' && !person) throw new Error('project: accepting an export writes a file outside the editor, so only the person accepts it (the Accept button, or "accept $p3").');
+      if ((action === 'delete' || action === 'free') && !person) throw new Error(`project: ${action === 'delete' ? 'deleting a project' : 'freeing storage'} is the person's step; ask them to run "${action === 'delete' ? `delete ${project ?? 'NAME'}` : 'storage free'}".`);
       switch (action) {
         case 'save': return f.save();
         case 'copy': return f.saveAs({ familyName: name });
         case 'list': return f.list();
-        case 'open': return f.open({ project });
-        case 'new': return f.newFamily({ familyName: name, ...(master ? { master } : {}), ...(unitsPerEm ? { unitsPerEm } : {}), ...(chars ? { chars } : {}) });
+        case 'open': return f.open({ project, ...(discard ? { discard } : {}) });
+        case 'new': {
+          // The model often sends empty fields for "use the default"; a person's typed empty value is passed on, so newFamily can say what is wrong.
+          const given = (/** @type {unknown} */ v) => (person ? v != null : !!v);
+          return f.newFamily({ familyName: name, ...(given(master) ? { master } : {}), ...(given(unitsPerEm) ? { unitsPerEm } : {}), ...(given(chars) ? { chars } : {}), ...(discard ? { discard } : {}) });
+        }
+        case 'delete': return f.remove({ project, permanently: !!permanently });
         case 'storage': return f.storage();
-        case 'export': return f.export({ format, propose: true, only, keepOverlaps, omitSkipped });
+        case 'free': return f.freeStorage();
+        case 'export': return f.export({
+          format, only, keepOverlaps, omitSkipped,
+          ...(masters ? { masters } : {}),
+          // The agent's export waits for the person; the person's can be direct (the File menu) or a proposal (--propose).
+          ...(person ? { propose: !!propose, ...(direct ? { direct } : {}) } : { propose: true }),
+        });
+        case 'accept': return f.accept(id);
         case 'checkpoint': return f.checkpoint({ name, why });
         case 'checkpoints': return f.checkpoints();
         case 'restore': return f.restore({ checkpoint: name });
-        default: throw new Error(`project: action is save, copy, list, open, new, storage, export, checkpoint, checkpoints or restore, not ${action}`);
+        default: throw new Error(`project: action is save, copy, list, open, new, delete, storage, free, export, accept, checkpoint, checkpoints or restore, not ${action}`);
       }
     },
     /**

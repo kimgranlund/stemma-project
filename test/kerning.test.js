@@ -218,7 +218,7 @@ test('kerning explain (#72a): all four levels, absent differs from a stored zero
 // ---------------------------------------------------------------- picking a gap in Proof (#72b)
 
 import { proofLines, proofGapReadout } from '../src/ui/sceneViews.js';
-import { kerningHtml } from '../src/ui/panels/kerning.js';
+import { kerningModel } from '../src/ui/panels/kerning.js';
 import { runKerning } from '../src/core/kerning.js';
 import { textToGlyphs } from '../src/core/text.js';
 import { proofRunsOf } from '../src/core/scenes.js';
@@ -259,10 +259,11 @@ test('Proof: a picked gap explains its pair, survives a redraw, is dropped with 
   assert.equal(s.state.proofGap.index, 3);
   assert.match(proofGapReadout(s.font, 'T', 'odieresis', 'm-light'), /T \| odieresis<\/strong> in Light: 0 · from the exception \(glyph pair\) T odieresis/);
   assert.match(proofGapReadout(s.font, 'odieresis', 'T', 'm-light'), /not kerned · no kerning record applies/);
-  const html = kerningHtml(s.font, s.state.proofGap);
-  assert.match(html, /Light: −35/);
-  assert.match(html, /<tr class="win"><th scope="row">Group, glyph<\/th><td><code>@T odieresis<\/code><\/td><td class="num">−35/);
-  assert.match(kerningHtml(s.font, null), /Pick the gap/);
+  const model = kerningModel(s.font, s.state.proofGap);
+  const light = model?.masters.find((m) => m.title.startsWith('Light'));
+  assert.equal(light?.title, 'Light: −35');
+  assert.deepEqual(light?.candidates.find((c) => c.win), { scope: 'Group, glyph', pair: '@T odieresis', value: '−35', missing: null, win: true });
+  assert.equal(kerningModel(s.font, null), null, 'no gap: the pane asks for one');
   await runCommand(s, 'scene proof oT');
   assert.equal(s.state.proofGap, null, 'a new text drops the gap');
   assert.equal(s.tools.context().proofGap, undefined);
@@ -280,7 +281,7 @@ test('Proof: a gap in the default text is dropped when the glyphs in view move u
   await runCommand(s, 'edit renameGlyph glyph=n to=n.alt');
   assert.deepEqual(s.canvas.proofGap()?.pair, ['v', 'n.alt'], 'a rename keeps the gap, under the new name');
   assert.deepEqual(s.tools.context().proofGap.pair, ['v', 'n.alt']);
-  assert.match(kerningHtml(s.font, s.state.proofGap), /v \| n\.alt/);
+  assert.equal(kerningModel(s.font, s.state.proofGap)?.pair, 'v | n.alt');
   s.canvas.setGlyph('v'); // the glyphs in view lead the default text, so the runs shift
   assert.equal(s.state.proofGap, null, 'a gap the text moved away from is dropped, not left pointing at another pair');
   await runCommand(s, 'scene proof vo');
