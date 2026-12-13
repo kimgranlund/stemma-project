@@ -29,6 +29,7 @@
     "proposalsPanel.js",
     "questionCards.js",
     "sceneViews.js",
+    "uiManifest.js",
     "viewState.js"
   ],
   "note": "vendor: Solid, for panels."

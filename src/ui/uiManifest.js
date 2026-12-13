@@ -1,0 +1,70 @@
+// The UI manifest: every part of the screen the designer can point at (scenes, left-rail panes,
+// right-pane tabs, canvas tools and view modes), as plain data the chat agent reads through
+// describe("ui") and the view note (docs/design/agent-tool-api.md, "What the agent sees of the
+// screen"). It is assembled from the lists that build the screen, never typed a second time: the
+// scenes from src/core/scenes.js, the rail panes from index.html's items (RAIL_INFO) and the panel
+// host's list (src/ui/panels/index.js), the tabs from layout.js and the tools from TOOLS below.
+// Pure, so Node tests and the agent evals build the same manifest the page does.
+
+import { SCENES } from '../core/scenes.js';
+import { RAIL_ITEMS, RAIL_INFO, TAB_INFO, TABS } from './layout.js';
+
+/** The canvas tools in the tool palette, with their keys. app.js draws the palette from this list. */
+export const TOOLS = [
+  { id: 'select', key: 'v', label: 'Select', title: 'Select, drag and nudge points, handles and components' },
+  { id: 'pen', key: 'p', label: 'Pen', title: 'Draw a new path: click for corners, drag for curves' },
+  { id: 'measure', key: 'l', label: 'Measure', title: 'Drag a line to read distances and the crossings with the outline' },
+];
+
+/**
+ * The view modes the context reports when on: each is a switch in the session state that changes
+ * what the canvas shows or what a gesture does, never the font by itself.
+ */
+const VIEW_MODES = [
+  { id: 'allMasters', label: 'All masters', title: 'Drags, nudges and node edits apply to every master at once' },
+  { id: 'cutMode', label: 'Cut editing', title: 'Clicks on the canvas pick a cut target (a corner or ending) instead of points' },
+  { id: 'showZones', label: 'Zones shown', title: 'The master\'s overshoot zones are drawn on the canvas, nodes inside or outside them marked', cli: 'scene zones on|off' },
+  { id: 'inspect', label: 'Masters inspector', title: 'The Masters scene draws path order, first nodes, direction, segment types and displaced landmarks', cli: 'scene inspect on|off' },
+  { id: 'proofUnkerned', label: 'Proof without kerning', title: 'The Proof scene draws the text with kerning off; the kerning data is unchanged' },
+  { id: 'proofUnshaped', label: 'Proof without calt', title: 'The Proof scene shows the text without contextual alternates; the font is unchanged', cli: 'scene features calt on|off' },
+];
+
+/**
+ * The agent's tools that read what each pane shows, so "this pane" or "what the Zones pane flags"
+ * becomes a call. Keyed by pane id; test/uiContext.test.js holds every key to a real pane and
+ * every tool to a real model tool.
+ */
+const PANE_READS = {
+  glyphs: ['context'],
+  selection: ['context', 'inspect'],
+  find: ['find', 'describe'],
+  layers: ['context', 'cuts'],
+  masters: ['context', 'interpolate', 'check'],
+  components: ['uses'],
+  samples: ['sample'],
+  italic: ['derive'],
+  recipes: ['recipes'],
+  alternates: ['sample'],
+  kerning: ['kerning'],
+  zones: ['check'],
+  spacing: ['metrics', 'spacing'],
+  treatments: ['cuts', 'tune'],
+};
+
+/**
+ * The manifest for a set of panels (the panel host's list, PANELS).
+ * @param {ReadonlyArray<{ id: string, label: string, title: string }>} panels
+ */
+export function uiManifest(panels) {
+  const pane = (id, label, title) => ({ id, label, title, ...(PANE_READS[id] ? { reads: PANE_READS[id] } : {}) });
+  return {
+    scenes: SCENES.map((s) => ({ id: s.id, label: s.label, title: s.title, edits: s.canvas })),
+    panes: [
+      ...RAIL_ITEMS.map((id) => pane(id, RAIL_INFO[id].label, RAIL_INFO[id].title)),
+      ...panels.map((p) => pane(p.id, p.label, p.title)),
+    ],
+    tabs: TABS.map((id) => ({ id, ...TAB_INFO[id] })),
+    tools: TOOLS.map(({ id, key, label, title }) => ({ id, key: key.toUpperCase(), label, title })),
+    modes: VIEW_MODES.map((m) => ({ ...m })),
+  };
+}
