@@ -34,6 +34,7 @@ Saving and opening: UFO 3 and the designspace, the .stemma project folder, zip, 
 | `openstep.js` | The ASCII property list that .glyphs files use (the OpenStep format): { key = value; "quoted key" = "a \"string\""; list = (1, (2,3,l), ""); data = <4142>; } parseOpenStep() keeps … |
 | `package.js` | A .glyphspackage folder <-> the same data as one .glyphs file. |
 | `readGlyphs.js` | A Glyphs 3 .glyphs file -> a designspace and one UFO 3 per master, as a tree of files (Map of path -> text). |
+| `variableFeatures.js` | Glyphs' variable feature syntax -> feaLib's, as glyphsLib 6.17.2 converts it when it writes features.fea (builder/variable_features.py, VariableFeatureConverter, read 13 December … |
 | `writeGlyphs.js` | A Stemma font, opened from its saved UFOs, -> a Glyphs 3 .glyphs file. |
 
 <!-- end of generated part -->
