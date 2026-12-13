@@ -14,7 +14,7 @@
 import { render } from '../../vendor/solid/web/web.js';
 import { For, Show, createMemo, createSignal, createEffect } from '../../vendor/solid/solid-js/solid.js';
 import { axesOf, axisMap, designToUser, userToDesign, instanceLocation, designspaceProblems, tagAdvice, rangeAdvice } from '../../core/designspace.js';
-import { defaultMasterOf } from '../../core/model.js';
+import { defaultMasterOf, masterOfTarget } from '../../core/model.js';
 import { checkCompatibility } from '../../core/checks.js';
 import { inspectionInView } from '../../core/inspection.js';
 
@@ -239,7 +239,7 @@ function mountPanel(html, el, { session, ui }) {
     const unchanged = () => setNote(() => ({ text: 'Nothing changed.', warn: false }));
     const open = (glyph, master) => { session.canvas.setMaster(master); session.canvas.setGlyph(glyph); };
     const one = () => model().masters.length < 2;
-    const inView = () => model().masters.find((m) => m.id === ui.master()) ?? model().masters[0];
+    const inView = () => model().masters.find((m) => m.id === masterOfTarget(ui.master())) ?? model().masters[0];
 
     function MasterRow(get) {
       const names = () => [...get().incompatible, ...get().missing];
@@ -260,7 +260,7 @@ function mountPanel(html, el, { session, ui }) {
         : get().isDefault ? 'Make another master the default first' : 'Delete this master and its layers (undo brings them back)');
       return tpl`<li class="master-row" data-master-row=${() => get().id}>
         <div>
-          <button type="button" class="link-btn" data-master=${() => get().id} aria-pressed=${() => String(get().id === ui.master())} onClick=${() => session.canvas.setMaster(get().id)}>${() => get().name}</button>
+          <button type="button" class="link-btn" data-master=${() => get().id} aria-pressed=${() => String(get().id === masterOfTarget(ui.master()))} onClick=${() => session.canvas.setMaster(get().id)}>${() => get().name}</button>
           <Show when=${() => get().isDefault}><span class="muted small"> default</span></Show>
         </div>
         <div class="muted small">${() => locationText(get().location)} (design)</div>
@@ -346,6 +346,9 @@ function mountPanel(html, el, { session, ui }) {
 
     function IntermediateRow(get) {
       const has = () => get().glyphs.includes(ui.glyph());
+      const target = () => `${get().master.id}~${get().id}`;
+      // A glyph's button opens that glyph with this intermediate layer in view, on the canvas (#251).
+      const openAt = (g) => { session.canvas.setGlyph(g); session.canvas.setMaster(target()); };
       const submit = (e) => {
         e.preventDefault();
         const im = get();
@@ -354,11 +357,11 @@ function mountPanel(html, el, { session, ui }) {
         if (!Object.keys(changed).length) return unchanged();
         run([{ op: 'setIntermediate', args: { id: im.id, location: changed } }], `Move intermediate layer ${im.name}`);
       };
-      return tpl`<li data-intermediate-row=${() => get().id}>
-        <div>${() => get().name}<span class="muted small">${() => ` in ${get().master.name}`}</span></div>
+      return tpl`<li data-intermediate-row=${() => get().id} data-in-view=${() => String(ui.master() === target())}>
+        <div>${() => get().name}<span class="muted small">${() => ` in ${get().master.name}`}</span><Show when=${() => ui.master() === target()}><span class="small"> in view</span></Show></div>
         <div class="muted small">${() => `${locationText(get().location)} (design)`}</div>
         <div class="small">
-          <For each=${() => get().glyphs.slice(0, LIST_LIMIT)}>${(g) => tpl`<button type="button" class="link-btn" data-open-glyph=${g} aria-pressed=${() => String(g === ui.glyph())} aria-label=${() => `Open ${g}`} onClick=${() => session.canvas.setGlyph(g)}>${g}</button> `}</For>
+          <For each=${() => get().glyphs.slice(0, LIST_LIMIT)}>${(g) => tpl`<button type="button" class="link-btn" data-open-glyph=${g} aria-pressed=${() => String(g === ui.glyph() && ui.master() === target())} aria-label=${() => `Open ${g} at ${get().master.name} ${get().name}`} onClick=${() => openAt(g)}>${g}</button> `}</For>
           ${() => (get().glyphs.length > LIST_LIMIT ? `and ${get().glyphs.length - LIST_LIMIT} more` : '')}
         </div>
         <details class="small">

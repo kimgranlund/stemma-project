@@ -11,7 +11,7 @@
 //   cornerAction(layer, selection)        -> { op, args } | { error } | null   (split or rejoin)
 //   nextPoint(layer, selection, dir)      -> id | null   (Tab and Shift-Tab)
 
-import { segmentsOf, segmentCubic, findPoint, segIdFor } from '../core/model.js';
+import { segmentsOf, segmentCubic, findPoint, segIdFor, layerInView, targetLabel } from '../core/model.js';
 import { tunni, cubicBBox, bboxOf } from '../core/geometry.js';
 
 /**
@@ -148,7 +148,7 @@ export function resizeStep(layer, selection, { width, height, pivot = 'center' }
  * @returns {{ steps: any[] } | { error: string }}
  */
 export function resizeSteps(font, glyph, selection, o, masterIds) {
-  const first = glyph.layers[masterIds[0]];
+  const first = layerInView(glyph, masterIds[0]);
   const b = selectionBounds(first, selection);
   if (!b) return { error: 'select two or more points to resize' };
   // The size typed is for the master in view; the others scale by the same factor around their own pivot.
@@ -156,7 +156,7 @@ export function resizeSteps(font, glyph, selection, o, masterIds) {
   const sy = o.height != null && b.points.yMax - b.points.yMin >= 0.05 ? o.height / (b.points.yMax - b.points.yMin) : null;
   const steps = [];
   for (const mid of masterIds) {
-    const layer = glyph.layers[mid];
+    const layer = layerInView(glyph, mid);
     const lb = selectionBounds(layer, selection);
     if (!lb) continue;
     const want = mid === masterIds[0] ? o : {
@@ -165,7 +165,7 @@ export function resizeSteps(font, glyph, selection, o, masterIds) {
       height: sy == null ? o.height : sy * (lb.points.yMax - lb.points.yMin),
     };
     const st = resizeStep(layer, selection, want);
-    if ('error' in st) return { error: `${st.error} (in ${font.masters.find((m) => m.id === mid)?.name ?? mid})` };
+    if ('error' in st) return { error: `${st.error} (in ${targetLabel(font, mid)})` };
     steps.push({ ...st, master: mid, allMasters: false });
   }
   return { steps };

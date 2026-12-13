@@ -6,6 +6,7 @@ import { runStepsOnGlyph, runStepsOnFont } from '../core/compose.js';
 import { glyphIdOf, glyphNameOf } from '../core/ids.js';
 import { readField, fieldChanges, fieldLabel, labelledFields } from '../core/projectFields.js';
 import { designspacePreview, designspaceLines } from './designspacePreview.js';
+import { layerInView, masterOfTarget } from '../core/model.js';
 
 
 /**
@@ -153,7 +154,7 @@ export function commitTools(shared) {
         // with the glyphs it names followed to their current names.
         const steps = renamed ? p.steps.map((st) => followStep(st, follow)) : p.steps;
         try {
-          const r = runStepsOnFont(registry, s.font, p.master, steps, { allMasters: p.allMasters, defaultGlyph: follow(p.defaultGlyph) });
+          const r = runStepsOnFont(registry, s.font, p.master, steps, { allMasters: p.allMasters, defaultGlyph: follow(p.defaultGlyph), viewDefault: p.viewDefault });
           after = diffGlyphs(s.font, r.font).after;
           order = Object.keys(r.font.glyphs);
           mastersAfter = r.font.masters !== s.font.masters ? r.font.masters : null;
@@ -179,7 +180,9 @@ export function commitTools(shared) {
         after = { ...p.after };
         for (const name of moved) {
           const steps = p.steps.filter((st) => (st.glyph ?? p.defaultGlyph) === name);
-          try { after[name] = runStepsOnGlyph(registry, s.font.glyphs[name], p.master, steps, { allMasters: p.allMasters, env: { font: s.font } }).glyph; }
+          const g = s.font.glyphs[name];
+          const m = p.viewDefault && !layerInView(g, p.master) ? masterOfTarget(p.master) : p.master; // as runStepsOnFont's viewDefault
+          try { after[name] = runStepsOnGlyph(registry, g, m, steps, { allMasters: p.allMasters, env: { font: s.font } }).glyph; }
           catch { stale.push(name); }
         }
         names = names.filter((n) => !stale.includes(n));
@@ -212,7 +215,7 @@ export function commitTools(shared) {
         if (meta) entry.meta = meta;
         const fields = fieldChanges(fontBefore, s.font);
         if (fields.length) entry.fields = fields;
-        keepMasterInView();
+        if (keepMasterInView()) emit('master');
         const orderAfter = Object.keys(s.font.glyphs);
         if (orderBefore.join('\n') !== orderAfter.join('\n')) entry.order = { before: orderBefore, after: orderAfter };
         s.undoStack.push(entry); s.redoStack = [];
@@ -238,13 +241,14 @@ export function commitTools(shared) {
         const viewId = glyphIdOf(s.font, s.glyph);
         const viewEpoch = viewIdEpoch();
         applyGlyphChanges(changes, entry.order?.[action === 'undo' ? 'before' : 'after'], entry.masters?.[action === 'undo' ? 'before' : 'after'], entry.meta?.[action === 'undo' ? 'before' : 'after']);
-        keepMasterInView();
+        const fell = keepMasterInView();
         to.push(entry);
         // A glyph that reappears (undoing a rename or a delete, redoing a create) comes into view.
         const appeared = Object.keys(changes).filter((n) => changes[n] && !had.has(n));
         const viewChanged = ensureView(appeared.length === 1 && (!s.font.glyphs[s.glyph] || action === 'redo') ? appeared[0] : undefined, { beforeId: viewId });
         pruneSelection(glyphIdOf(s.font, s.glyph) === viewId ? viewEpoch : undefined);
         emit('history');
+        if (fell) emit('master');
         if (viewChanged || entry.order || entry.meta) emit('glyph');
         return { [action]: entry.label };
       }

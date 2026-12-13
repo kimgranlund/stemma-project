@@ -3,7 +3,7 @@
 // editing halves always read the same glyph, master, selection and occurrence
 // (docs/design/screen-layout.md, "Split"). No DOM here: Node tests call it.
 
-import { findPoint, masterById } from '../core/model.js';
+import { findPoint, masterById, masterOfTarget, targetLabel } from '../core/model.js';
 import { lineEntries, masterEntries, entryAt, sceneBox } from '../core/scenes.js';
 import { inspectionInView } from '../core/inspection.js';
 import { inspectGuides } from './inspectGuides.js';
@@ -19,11 +19,13 @@ import { inspectGuides } from './inspectGuides.js';
  */
 export function sceneContext(session, scene) {
   const s = session.state;
-  const m = s.master;
+  const m = s.master; // the layer in view: a master, or an intermediate layer of one ('m1~i1', #251)
+  const mid0 = masterOfTarget(m);
   const font = session.font;
-  // Neighbours draw what they draw: treatments and components included.
-  const ink = (/** @type {string} */ name, mid = m) => session.live(font.glyphs[name].layers[mid], mid).layer;
-  const metrics = masterById(font, m).metrics;
+  // Neighbours draw what they draw: treatments and components included. They stay on the master
+  // when an intermediate layer is in view: only the glyph being edited is drawn from it.
+  const ink = (/** @type {string} */ name, mid = mid0) => session.live(font.glyphs[name].layers[mid], mid).layer;
+  const metrics = masterById(font, mid0).metrics;
   const spanOf = (/** @type {any[]} */ entries) => {
     const box = sceneBox(entries, session.layer.width);
     return [Math.round(box.xMin - 2000), Math.round(box.xMax + 2000)];
@@ -31,7 +33,7 @@ export function sceneContext(session, scene) {
   if (scene === 'masters') {
     const entries = masterEntries(font, s.glyph, m);
     const base = metrics.descender ?? -250;
-    const labels = [{ x: session.layer.width / 2, y: base - 90, text: masterById(font, m).name, active: true },
+    const labels = [{ x: session.layer.width / 2, y: base - 90, text: targetLabel(font, m), active: true },
       ...entries.map((e) => ({ x: e.offset + e.width / 2, y: base - 90, text: e.name }))];
     // Linked: the selected points' twins (ids are shared across masters).
     const marks = [];
@@ -67,7 +69,7 @@ export function sceneContext(session, scene) {
 export function sceneEntryAt(session, scene, p) {
   if (scene !== 'line' && scene !== 'masters') return null;
   const { entries } = sceneContext(session, scene);
-  return entryAt(entries, p, masterById(session.font, session.state.master).metrics);
+  return entryAt(entries, p, masterById(session.font, masterOfTarget(session.state.master)).metrics);
 }
 
 /**
@@ -77,7 +79,7 @@ export function sceneEntryAt(session, scene, p) {
  */
 export function sceneFitBox(session, scene) {
   const layer = session.layer;
-  const m = masterById(session.font, session.state.master).metrics;
+  const m = masterById(session.font, masterOfTarget(session.state.master)).metrics;
   if (scene === 'letter') {
     const pts = layer.paths.flatMap((/** @type {any} */ p) => p.points);
     let xMin = 0, xMax = layer.width, yMin = m.descender ?? -250, yMax = m.ascender ?? 750;
