@@ -108,6 +108,24 @@ test('real fonts 2: a master named after an instance elsewhere gives way to it (
   assert.ok(m.fonts.some((f) => f.target.kind === 'master' && f.target.styleName === 'Bold'), '--masters still builds the master');
 });
 
+test('#239: a mistake in features.fea is reported for every font before any is built (Mona Sans took 170 s to report one)', async () => {
+  const { tree } = family(`<?xml version='1.0' encoding='UTF-8'?>
+<designspace format="4.1">
+  <axes><axis tag="wght" name="Weight" minimum="300" maximum="700" default="300"/></axes>
+  ${sources}
+  <instances><instance familyname="Probe" stylename="Regular"><location><dimension name="Weight" xvalue="400"/></location></instance></instances>
+</designspace>`);
+  tree.set('src/Light.ufo/features.fea', enc('feature liga {\n  sub A by A\n} liga;\n'));
+  // Bold's A has three points against Light's four: building any instance would fail on that instead.
+  tree.set('src/Bold.ufo/glyphs/A.glif', enc('<?xml version="1.0" encoding="UTF-8"?>\n<glyph name="A" format="2"><advance width="500"/><unicode hex="0041"/><outline><contour><point x="0" y="0" type="line"/><point x="100" y="0" type="line"/><point x="0" y="100" type="line"/></contour></outline></glyph>'));
+  const font = readSources(tree, 'src/Probe.designspace').font;
+  const r = await compileFonts(font, { format: 'ttf', tree, srcDir: 'src' });
+  assert.deepEqual(r.fonts, []);
+  assert.ok(r.failed.length >= 3);
+  for (const f of r.failed) assert.match(f.reason, /^src\/Light\.ufo\/features\.fea line 3: /, `${f.font}: the features error, not the incompatible A`);
+  await assert.rejects(compileVariable(font, { tree, srcDir: 'src' }), /^Error: export variable: src\/Light\.ufo\/features\.fea line 3/);
+});
+
 // ---------------------------------------------------------------- .glyphs
 
 const glyph = (name, { unicode, width = 500, category, subCategory } = {}) => `{

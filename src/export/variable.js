@@ -15,7 +15,7 @@
 // region by region, in gvar (outlines and phantom points), HVAR (advances),
 // MVAR (vertical metrics) and GDEF + GPOS (kerning, and mark and mkmk from the anchors, varying with the masters).
 
-import { exportTargets, resolveExportTarget, skipExportGlyphs, skippedTreatments, featuresSource } from './sources.js';
+import { exportTargets, resolveExportTarget, skipExportGlyphs, skippedTreatments, featuresSource, featureSyntaxProblem } from './sources.js';
 import { fontLayout } from './features.js';
 import { designAxes, mapToUser, readRules } from '../formats/designspace.js';
 import { featureVariations, variationLookups } from './featureVars.js';
@@ -161,6 +161,8 @@ const MVAR_TAGS = {
  */
 export async function compileVariable(font, { tree = null, srcDir = '', omitSkipped = false, now = Date.now(), italic = false, linkItalic = false } = {}) {
   if (font.masters.length < 2) throw new Error('export variable: a variable font needs at least two masters; this font has one. Export otf or ttf instead.');
+  const feaProblem = featureSyntaxProblem(font, tree, srcDir);
+  if (feaProblem) throw new Error(`export variable: ${feaProblem}`);
   const notes = new Set();
   const axes = variableAxes(font);
   const fvarAxes = axesForFvar(axes);
