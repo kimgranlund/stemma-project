@@ -7,7 +7,8 @@ import { createSampleFont } from '../src/data/sampleFont.js';
 import { createSession } from '../src/agent/session.js';
 import { registry } from '../src/kernel/index.js';
 import { runOnGlyph, checkStep, STEP_KEYS } from '../src/core/compose.js';
-import { treatments } from '../src/treatments/index.js';
+import { treatments, treatmentEnv } from '../src/treatments/index.js';
+import { profileFont } from './helpers.js';
 
 test('A2: a step with a routing field beside args is refused, on the shared path and through edit', async () => {
   assert.deepEqual([...STEP_KEYS], ['op', 'args', 'glyph', 'master', 'scope', 'allMasters']);
@@ -27,28 +28,39 @@ function deepFreeze(o) {
   return o;
 }
 
-/** Plan every node and segment of a frozen layer; return the writes a plan tried. */
-function writesOf(plan, layer, env) {
+/** Plan every node and segment of a frozen layer; return the writes a plan tried and how many plans succeeded. */
+function writesOf(plan, layer, params, env) {
   const frozen = deepFreeze(structuredClone(layer));
   const ids = frozen.paths.flatMap((p) => p.points.map((pt) => pt.id)).filter(Boolean);
   const segs = frozen.paths.flatMap((p) => p.points.filter((pt) => pt.kind === 'node').map((pt) => `s${pt.id.slice(1)}`));
   const writes = [];
+  let ok = 0;
   for (const id of [...ids, ...segs]) {
-    try { plan(frozen, id, {}, env); } catch (err) { if (err instanceof TypeError && /read only|read-only|not extensible|Cannot (assign|add|delete|define)/.test(err.message)) writes.push(`${id}: ${err.message}`); }
+    try { if (plan(frozen, id, params, env)?.ok) ok++; } catch (err) { if (err instanceof TypeError && /read only|read-only|not extensible|Cannot (assign|add|delete|define)/.test(err.message)) writes.push(`${id}: ${err.message}`); }
   }
-  return writes;
+  return { writes, ok };
 }
 
 test('A5: every treatment plan() only reads, and every treatment bakes through the L0 op bakeTreatments', () => {
-  const font = createSampleFont();
+  // profileFont has straight corners for serifs and ink traps and a profile glyph for corner components.
+  const font = profileFont();
   const master = font.masters[0];
-  const env = { font, unitsPerEm: font.unitsPerEm ?? 1000, master: { id: master.id, name: master.name } };
+  const env = treatmentEnv(font, master.id);
+  const extra = { cornerComponent: { source: '_corner.round' } };
   assert.ok(Object.keys(treatments).length >= 3, 'the treatment registry is read');
   for (const [type, t] of Object.entries(treatments)) {
-    for (const g of ['n', 'o', 'v']) assert.deepEqual(writesOf(t.plan, font.glyphs[g].layers[master.id], env), [], `${type}.plan wrote to its layer in ${g}`);
+    const params = { ...env.defaults?.[type], ...extra[type] };
+    let ok = 0;
+    for (const g of ['F', 'L']) {
+      const r = writesOf(t.plan, font.glyphs[g].layers[master.id], params, env);
+      assert.deepEqual(r.writes, [], `${type}.plan wrote to its layer in ${g}`);
+      ok += r.ok;
+    }
+    // A plan that refuses before measuring proves nothing about writes.
+    assert.ok(ok > 0, `${type}.plan succeeded on no corner, so the read-only check did not run its measuring code`);
   }
   assert.equal(registry.get('bakeTreatments').namespace, 'treatment', 'the bake is a registered operation');
   // Negative control: a plan that writes is caught.
   const writer = (layer, id) => { layer.paths[0].points[0].x += 1; return { id }; };
-  assert.ok(writesOf(writer, font.glyphs.n.layers[master.id], env).length > 0);
+  assert.ok(writesOf(writer, font.glyphs.L.layers[master.id], {}, env).writes.length > 0);
 });

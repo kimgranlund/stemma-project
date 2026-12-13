@@ -662,9 +662,9 @@ const fontWriters = {
   criteria: 'A6',
   input: (root) => readSources(root, ['src/agent']),
   scan: (files) => files.filter(({ file }) => /^src\/agent\/[A-Za-z]+Tools\.js$/.test(file)).flatMap(({ file, text }) =>
-    [...text.matchAll(/\bs\.font\s*=(?!=)|\breplaceGlyph\s*\(|\.layers\s*(?:\[[^\]]*\])?\s*=(?!=)/g)]
+    [...text.matchAll(/\b(?:s|session|state|this)\.font\s*=(?!=)|\b(?:s|session|state)\.font\.(?:glyphs|masters)\s*(?:\[[^\]]*\])?\s*=(?!=)|Object\.assign\(\s*(?:s|session|state)\.font\b|\breplaceGlyph\s*\(|\.layers\s*(?:\[[^\]]*\])?\s*=(?!=)/g)]
       .map((m) => ({ key: `${file} writes the font`, message: `${file}: ${m[0].trim()} writes the font from a session tool. Build L0 steps and run them through edit (rule A6), so they get one undo step, proposals and rounding.` }))),
-  bad: [{ file: 'src/agent/editTools.js', text: 's.font = next;\nreplaceGlyph(name, g);\n' }],
+  bad: [{ file: 'src/agent/editTools.js', text: 's.font = next;\nreplaceGlyph(name, g);\nsession.font.glyphs[n] = g;\nObject.assign(s.font, x);\n' }],
 };
 
 // P2: derived state is a memo, not a copy kept in sync by a switch on event names. A render edge
@@ -675,9 +675,13 @@ const eventSwitch = {
   criteria: 'P2',
   input: (root) => readSources(root, ['src']),
   scan: (files) => files.filter(({ file }) => file !== 'src/ui/viewState.js').flatMap(({ file, text }) =>
-    [...text.matchAll(/\bsubscribe\s*\(\s*\(?\s*(\w+)\s*\)?\s*=>[\s\S]{0,200}?\b\1\s*[!=]==?\s*['"`]|\bswitch\s*\(\s*why\s*\)/g)]
+    [...text.matchAll(/\bsubscribe\s*\(\s*(?:async\s*)?(?:function\s*\w*\s*)?\(?\s*(\w+)[^)=]*\)?\s*(?:=>)?\s*\{?[\s\S]{0,300}?(?:\b\1\s*[!=]==?\s*['"`]|['"`]\w[\w-]*['"`]\s*[!=]==?\s*\1\b|\[[^\]]*\]\.includes\(\s*\1\s*\)|switch\s*\(\s*\1\s*\))|\bswitch\s*\(\s*why\s*\)/g)]
       .map(() => ({ key: `${file} event switch`, message: `${file}: a session subscriber tests the event name. Derived state is a memo over the view state's roots (src/ui/viewState.js, ui.effect), not a switch on why (rule P2).` }))),
-  bad: [{ file: 'src/ui/a.js', text: "session.subscribe((why) => { if (why === 'preview') return; draw(); });\n" }],
+  bad: [
+    { file: 'src/ui/a.js', text: "session.subscribe((why) => { if (why === 'preview') return; draw(); });\n" },
+    { file: 'src/ui/b.js', text: "session.subscribe(function (reason) { if (['gesture', 'commit'].includes(reason)) draw(); });\n" },
+    { file: 'src/ui/c.js', text: "session.subscribe((e) => { switch (e) { case 'x': draw(); } });\n" },
+  ],
 };
 
 // T2: the model's shapes are typed once, in src/core/types.js, and imported.
@@ -733,12 +737,15 @@ const citations = {
     const out = [];
     lines.forEach((line, i) => {
       if (!/^\s*(\/\/|\*|\/\*)/.test(line) || !/https?:\/\/[^\s)…]+\.[a-z]/i.test(line)) return;
-      const near = lines.slice(Math.max(0, i - 3), i + 4).filter((l) => /^\s*(\/\/|\*|\/\*)/.test(l)).join(' ');
+      const near = lines.slice(Math.max(0, i - 3), i + 4).filter((l) => /^\s*(\/\/|\*|\/\*)/.test(l)).join(' ').replace(/https?:\/\/\S+/g, ''); // a year inside an address is not a date checked
       if (!/\b(19|20)\d\d\b/.test(near)) out.push({ key: `${file} citation`, message: `${file}:${i + 1}: a source cited with no version or date; add the date you checked it ("checked 13 December 2026") or the spec version (rule C7)` });
     });
     return out;
   }),
-  bad: [{ file: 'src/export/a.js', text: '// Spec: https://example.org/spec/table.html\nexport const a = 1;\n' }],
+  bad: [
+    { file: 'src/export/a.js', text: '// Spec: https://example.org/spec/table.html\nexport const a = 1;\n' },
+    { file: 'src/export/b.js', text: '// Spec: https://example.org/2024/spec.html\nexport const b = 1;\n' },
+  ],
 };
 
 // F5: a decision has one home, dated, in its design doc's Decisions section.
@@ -748,12 +755,14 @@ const decisions = {
   criteria: 'F5',
   input: (root) => readdirSync(join(root, 'docs', 'design')).filter((n) => n.endsWith('.md')).map((n) => ({ file: `docs/design/${n}`, text: readFileSync(join(root, 'docs', 'design', n), 'utf8') })),
   scan: (files) => files.flatMap(({ file, text }) => {
-    const m = text.match(/^## Decisions[^\n]*\n([\s\S]*?)(?=^## |(?![\s\S]))/m);
-    if (!m) return [{ key: `${file} no decisions`, message: `${file} has no "## Decisions" section; add one, and record each decision there, dated (rule F5)` }];
-    return m[1].split('\n').filter((l) => /^- /.test(l) && !DATED.test(l.slice(0, 160)))
+    // Every section whose heading starts "## Decisions" (a doc may have more than one, such as
+    // "## Decisions on the open questions" beside "## Decisions").
+    const sections = [...text.matchAll(/^## Decisions[^\n]*\n([\s\S]*?)(?=^## |(?![\s\S]))/gm)].map((m) => m[1]);
+    if (!sections.length) return [{ key: `${file} no decisions`, message: `${file} has no "## Decisions" section; add one, and record each decision there, dated (rule F5)` }];
+    return sections.flatMap((body) => body.split('\n')).filter((l) => /^- /.test(l) && !DATED.test(l.slice(0, 160)))
       .map((l) => ({ key: `${file} undated decision`, message: `${file}: a decision with no date near its start ("${l.slice(2, 60)}…"); start it with the date, such as **2026-12-13.** (rule F5)` }));
   }),
-  bad: [{ file: 'docs/design/a.md', text: '# A\n\n## Decisions\n\n- **Use X.** Because.\n- **2026-12-13. Use Y.** Because.\n' }, { file: 'docs/design/b.md', text: '# B\n' }],
+  bad: [{ file: 'docs/design/a.md', text: '# A\n\n## Decisions on the open questions\n\n- **2026-12-12. Use W.** Because.\n\n## Decisions\n\n- **Use X.** Because.\n- **2026-12-13. Use Y.** Because.\n' }, { file: 'docs/design/b.md', text: '# B\n' }],
   expect: ['docs/design/a.md undated decision', 'docs/design/b.md no decisions'],
 };
 
