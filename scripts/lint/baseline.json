@@ -37,7 +37,6 @@
   "silent-catch": {},
   "types": {},
   "types-strict": {
-    "src/core/registry.js TS7006": 17,
     "src/data/sampleFont.js TS7053": 3,
     "src/diag/capture.js TS7034": 2,
     "src/diag/capture.js TS7006": 7,
