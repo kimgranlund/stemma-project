@@ -42,8 +42,8 @@ test('createGlyph is a font operation: a new glyph with a layer in every master,
 
 test('createGlyph refuses a name in use, a bad name and a missing name', () => {
   const font = createSampleFont();
-  assert.throws(() => registry.apply(font, { op: 'createGlyph', args: { name: 'n' } }), /already exists/);
-  assert.throws(() => registry.apply(font, { op: 'createGlyph', args: { name: 'a/b' } }), /cannot contain \//);
+  assert.throws(() => registry.apply(font, { op: 'createGlyph', args: { glyph: 'n' } }), /already exists/);
+  assert.throws(() => registry.apply(font, { op: 'createGlyph', args: { glyph: 'a/b' } }), /cannot contain \//);
   assert.throws(() => registry.apply(font, { op: 'createGlyph', args: {} }), /give char/);
   assert.throws(() => registry.apply(font, { op: 'createGlyph', args: { char: 'KL' } }), /one character/);
 });
@@ -51,7 +51,7 @@ test('createGlyph refuses a name in use, a bad name and a missing name', () => {
 test('a step with no glyph runs on the glyph the same run created', () => {
   const font = createSampleFont();
   const r = runStepsOnFont(registry, font, 'm-light', [
-    { op: 'createGlyph', args: { name: 'I' } },
+    { op: 'createGlyph', args: { glyph: 'I' } },
     { op: 'addPath', args: { points: [[0, 0], [40, 0], [40, 700], [0, 700]] } },
     { op: 'setSidebearings', args: { left: 50, right: 50 } },
   ], { defaultGlyph: 'n' });
@@ -63,13 +63,37 @@ test('a step with no glyph runs on the glyph the same run created', () => {
 test('renameGlyph keeps the glyph order and follows into later steps', () => {
   const font = createSampleFont();
   const r = runStepsOnFont(registry, font, 'm-light', [
-    { op: 'renameGlyph', args: { name: 'o', to: 'o.ss01' } },
+    { op: 'renameGlyph', args: { glyph: 'o', to: 'o.ss01' } },
     { op: 'setWidth', glyph: 'o.ss01', args: { width: 500 } },
   ], { defaultGlyph: 'n' });
   assert.deepEqual(Object.keys(r.font.glyphs), ['n', 'o.ss01', 'v']);
   assert.equal(r.font.glyphs['o.ss01'].layers['m-light'].glyph, 'o.ss01');
   assert.equal(r.font.glyphs['o.ss01'].layers['m-light'].width, 500);
   assert.deepEqual(r.renamed, { o: 'o.ss01' });
+});
+
+test('glyph operations take the glyph as glyph; the old argument name still works, with a renamed warning', async () => {
+  // N4: every op that names a glyph calls it glyph. name worked until 13 December 2026, and saved
+  // history, proposals and recorded runs still use it, so it is rewritten wherever the op runs.
+  for (const op of ['createGlyph', 'deleteGlyph', 'renameGlyph', 'setUnicodes']) {
+    const props = registry.describe(op).args.properties;
+    assert.ok(props.glyph && !props.name, `${op} names its glyph glyph`);
+  }
+  const font = createSampleFont();
+  const viaApply = registry.apply(font, { op: 'renameGlyph', args: { name: 'o', to: 'o.alt' } });
+  assert.ok(viaApply.font.glyphs['o.alt']);
+  assert.equal(viaApply.warnings[0].code, 'renamed');
+  assert.match(viaApply.warnings[0].message, /name is now glyph/);
+  const viaRun = runStepsOnFont(registry, font, 'm-light', [{ op: 'createGlyph', args: { name: 'K.alt' } }, { op: 'setUnicodes', args: { name: 'K.alt', unicodes: ['E000'] } }]);
+  assert.deepEqual(viaRun.created, ['K.alt']);
+  assert.deepEqual(viaRun.font.glyphs['K.alt'].unicodes, [0xe000]);
+  assert.equal(viaRun.warnings.filter((w) => w.code === 'renamed').length, 2);
+  assert.equal(registry.argName('deleteGlyph', 'name'), 'glyph');
+  // The CLI spelling and a proposal: the step is stored with the new name.
+  const s = createSession({ font: createSampleFont() });
+  const r = await runCommand(s, 'edit renameGlyph name=o to=o.alt --propose -- Rename');
+  const p = s.state.proposals.get(r.proposal ?? [...s.state.proposals.keys()].at(-1));
+  assert.deepEqual(p.steps[0].args, { glyph: 'o', to: 'o.alt' });
 });
 
 test('layerBounds counts curve extrema, not handles', () => {
@@ -82,7 +106,7 @@ test('session: create, rename and delete undo and redo as single steps, with the
   const s = createSession({ font: createSampleFont() });
   await runCommand(s, 'edit createGlyph char=K -- New K');
   assert.equal(s.state.glyph, 'K');
-  await runCommand(s, 'edit renameGlyph name=K to=K.alt -- Rename');
+  await runCommand(s, 'edit renameGlyph glyph=K to=K.alt -- Rename');
   assert.equal(s.state.glyph, 'K.alt');
   await runCommand(s, 'undo');
   assert.equal(s.state.glyph, 'K');
@@ -91,7 +115,7 @@ test('session: create, rename and delete undo and redo as single steps, with the
   assert.equal(s.state.glyph, 'n');
   await runCommand(s, 'redo');
   assert.equal(s.state.glyph, 'K');
-  await runCommand(s, 'edit deleteGlyph name=o -- Drop o');
+  await runCommand(s, 'edit deleteGlyph glyph=o -- Drop o');
   await runCommand(s, 'undo');
   assert.deepEqual(Object.keys(s.font.glyphs), ['n', 'o', 'v', 'K'], 'undo puts a deleted glyph back in its place');
 });
@@ -168,12 +192,12 @@ test('createGlyphs keeps existing artwork, and refuses the whole set, naming nam
   assert.equal(s.font.glyphs.B.layers[s.state.master].paths.length, 1, 'B keeps its drawing');
   assert.ok(s.font.glyphs.A && s.font.glyphs.D);
   // A glyph under another name that holds U+0045 counts as E; a glyph named F with no code point clashes, so nothing is made.
-  s.tools.edit([{ op: 'createGlyph', args: { name: 'E.cy', unicodes: [0x45] } }], { why: 'E.cy' });
-  s.tools.edit([{ op: 'createGlyph', args: { name: 'F', unicodes: [] } }], { why: 'F' });
+  s.tools.edit([{ op: 'createGlyph', args: { glyph: 'E.cy', unicodes: [0x45] } }], { why: 'E.cy' });
+  s.tools.edit([{ op: 'createGlyph', args: { glyph: 'F', unicodes: [] } }], { why: 'F' });
   const count = Object.keys(s.font.glyphs).length;
   assert.throws(() => s.tools.edit([{ op: 'createGlyphs', args: { chars: 'E-H' } }], { why: 'E to H' }), /nothing was created: F exists with no code point, not U\+0046\n/);
   assert.equal(Object.keys(s.font.glyphs).length, count, 'nothing created');
-  s.tools.edit([{ op: 'setUnicodes', args: { name: 'F', unicodes: [0x46] } }], { why: 'encode F' });
+  s.tools.edit([{ op: 'setUnicodes', args: { glyph: 'F', unicodes: [0x46] } }], { why: 'encode F' });
   const r2 = s.tools.edit([{ op: 'createGlyphs', args: { chars: 'E-H' } }], { why: 'E to H' });
   assert.deepEqual(Object.keys(s.font.glyphs).filter((n) => ['E', 'G', 'H'].includes(n)), ['G', 'H'], 'E.cy stands for E');
   assert.match(r2.warnings.join(' '), /E\.cy, F/);
@@ -193,7 +217,7 @@ test('createGlyphs: a proposal accepted after another glyph took one of its code
   const s = createSession({ font: createSampleFont() });
   const p = s.tools.edit([{ op: 'createGlyphs', args: { chars: 'a-z' } }], { why: 'lowercase' });
   assert.ok(p.proposal);
-  s.tools.edit([{ op: 'createGlyph', args: { name: 'b.alt', unicodes: [0x62] } }], { why: 'an alternate' });
+  s.tools.edit([{ op: 'createGlyph', args: { glyph: 'b.alt', unicodes: [0x62] } }], { why: 'an alternate' });
   await runCommand(s, `accept ${p.proposal}`);
   const holders = Object.values(s.font.glyphs).filter((g) => (g.unicodes ?? []).includes(0x62)).map((g) => g.name);
   assert.deepEqual(holders, ['b.alt'], 'no second glyph takes U+0062');
@@ -225,4 +249,15 @@ test('planGlyphSet, the plan the Grid previews: missing, existing (under any nam
   assert.deepEqual(plan.conflicts.map((x) => x.message), ['p exists with no code point, not U+0070']);
   assert.equal(Object.keys(font.glyphs).length, 5, 'planning writes nothing');
   assert.throws(() => planGlyphSet(font, ''), /give characters/);
+});
+
+test('a step that gives both the old and the new argument name is refused, not silently merged', () => {
+  // From the review of #256: name and glyph together used to collapse to whichever came last,
+  // so deleteGlyph { glyph: 'o', name: 'v' } deleted v.
+  const font = createSampleFont();
+  for (const step of [{ op: 'deleteGlyph', args: { glyph: 'o', name: 'v' } }, { op: 'renameGlyph', args: { glyph: 'n', name: 'o', to: 'x' } }]) {
+    assert.throws(() => registry.apply(font, step), /name and glyph name the same argument/);
+    assert.throws(() => runStepsOnFont(registry, font, 'm-light', [step]), /name and glyph name the same argument/);
+  }
+  assert.ok(registry.apply(font, { op: 'deleteGlyph', args: { name: 'o' } }).font, 'the old name alone still works');
 });

@@ -434,7 +434,7 @@ export function editTools(shared) {
       const g = s.font.glyphs[name];
       if (!g) {
         const cp = chars.length === 1 ? chars[0].codePointAt(0) : codePointForName(name);
-        steps.push({ op: 'createGlyph', args: { name, ...(cp != null ? { unicodes: [cp] } : {}) } });
+        steps.push({ op: 'createGlyph', args: { glyph: name, ...(cp != null ? { unicodes: [cp] } : {}) } });
       } else {
         const ink = Object.values(g.layers).some((l) => l.paths.length || l.components?.length);
         if (ink && !replace) throw new Error(`draw: ${name} already has an outline. Draw over it with replace: true (CLI: draw ${target} --replace), or edit it instead.`);

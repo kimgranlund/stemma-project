@@ -84,7 +84,7 @@ test('decomposing a mirrored component keeps outer paths counter-clockwise', asy
   const s = createSession({ font: createSampleFont(), glyph: 'n' });
   const before = layerOf(s.font, 'o', 'Light').paths.map(pathDirection);
   await runCommand(s, `edit ${JSON.stringify([
-    { op: 'createGlyph', args: { name: 'o.flip' } },
+    { op: 'createGlyph', args: { glyph: 'o.flip' } },
     { op: 'addComponent', args: { base: 'o', transform: [-1, 0, 0, 1, 600, 0] } },
     { op: 'decomposeComponents', args: {} },
   ])} -- Mirror o`);
@@ -97,9 +97,9 @@ test('a mirrored component nested in an unmirrored one decomposes counter-clockw
   const s = createSession({ font: createSampleFont(), glyph: 'n' });
   const before = layerOf(s.font, 'o', 'Light').paths.map(pathDirection);
   await runCommand(s, `edit ${JSON.stringify([
-    { op: 'createGlyph', args: { name: 'o.flip' } },
+    { op: 'createGlyph', args: { glyph: 'o.flip' } },
     { op: 'addComponent', args: { base: 'o', transform: [-1, 0, 0, 1, 600, 0] } },
-    { op: 'createGlyph', args: { name: 'o.outer' } },
+    { op: 'createGlyph', args: { glyph: 'o.outer' } },
     { op: 'addComponent', args: { base: 'o.flip', x: 20 } },
     { op: 'decomposeComponents', args: {} },
   ])} -- Nest a mirrored o`);
@@ -110,9 +110,9 @@ test('two mirrors cancel: a mirrored component inside a mirrored one keeps its d
   const s = createSession({ font: createSampleFont(), glyph: 'n' });
   const before = layerOf(s.font, 'o', 'Light').paths.map(pathDirection);
   await runCommand(s, `edit ${JSON.stringify([
-    { op: 'createGlyph', args: { name: 'o.flip' } },
+    { op: 'createGlyph', args: { glyph: 'o.flip' } },
     { op: 'addComponent', args: { base: 'o', transform: [-1, 0, 0, 1, 600, 0] } },
-    { op: 'createGlyph', args: { name: 'o.back' } },
+    { op: 'createGlyph', args: { glyph: 'o.back' } },
     { op: 'addComponent', args: { base: 'o.flip', transform: [1, 0, 0, -1, 0, 500] } },
     { op: 'decomposeComponents', args: {} },
   ])} -- Mirror twice`);
@@ -143,7 +143,7 @@ test('n, h, m, u and r drawn on the bare sample font pass check in both masters'
 test('component offsets round on commit like points do', async () => {
   const s = createSession({ font: createSampleFont(), glyph: 'n' });
   await runCommand(s, `edit ${JSON.stringify([
-    { op: 'createGlyph', args: { name: 'o.copy' } },
+    { op: 'createGlyph', args: { glyph: 'o.copy' } },
     { op: 'addComponent', args: { base: 'o', x: 100.4, y: -20.6 } },
   ])} -- Place o`);
   const [c] = layerOf(s.font, 'o.copy', 'Light').components;
