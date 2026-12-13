@@ -273,8 +273,10 @@ test('the Italic panel shows a form per upright, and its fields become the same 
   assert.match(html, /<strong>Bold<\/strong>.*No italic/s);
 
   const input = recipeInput('m-bold', { angle: '12', styleName: ' ', swaps: 'o=v , ', enabled: 'on' });
-  assert.deepEqual(input, { action: 'set', target: 'm-bold', angle: '12', enabled: true, swaps: ['o=v'] });
-  const set = session.files.derive(input);
+  assert.deepEqual(input, { action: 'set', target: 'm-bold', angle: 12, enabled: true, swaps: ['o=v'] });
+  const set = session.act('derive', input);
+  assert.match(session.scriptText(), /^derive set m-bold --angle 12 --swap o=v --on$/m, 'the pane\'s set is a line in the session script');
+  assert.equal(typeof set.undoLabel, 'string', 'and one undo step');
   assert.equal(set.builds.styleName, 'Bold Italic');
   assert.equal(set.recipe.angle, 12);
   const p = session.files.derive({ action: 'preview', target: 'm-bold', glyph: 'n' });

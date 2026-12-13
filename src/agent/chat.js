@@ -291,18 +291,23 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
     chat.active.clear();
     // Words the vocabulary doesn't know are queued with the request they came from (the designer's words, not the skill's).
     session.words?.note(request || null);
+    // In the script too, so a replay queues the same words (runCommand reads "# request:" lines);
+    // written at the end, and only around a turn that left lines in the script.
+    const requestAt = session.scriptLength?.() ?? 0;
     /** @type {any[]} */
     const blocks = catalogBlocks();
     if (slash) {
       blocks.push({ type: 'text', text: skillText(slash.skill) });
       chat.transcript.push({ tool: 'skill', input: { name: slash.skill.name }, cli: `skill ${slash.skill.name}`, isError: false });
+      session.recordLine?.(`skill ${slash.skill.name}`, { by: 'person' });
       activate(slash.skill);
     }
     // Images go ahead of the words that talk about them, as the API's vision guide advises.
     // Their script lines join the transcript only if the turn is kept, ahead of its tool calls.
     const imageAt = chat.transcript.length;
     const imageLines = images.map((img) => ({ tool: 'image', input: imageInfo(img), cli: imageLine(img), isError: false }));
-    const keepImages = () => { if (imageLines.length) chat.transcript.splice(imageAt, 0, ...imageLines); };
+    const scriptAt = session.scriptLength?.() ?? 0;
+    const keepImages = () => { if (imageLines.length) { chat.transcript.splice(imageAt, 0, ...imageLines); imageLines.forEach((l, k) => session.noteLine?.(l.cli, scriptAt + k)); } };
     // Each is followed by its name, so a step can place it to trace over (addImage).
     for (const img of images) blocks.push(imageBlock(img), { type: 'text', text: imageLabel(img) });
     blocks.push(...viewBlocks(view));
@@ -385,6 +390,10 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
       return false;
     } finally {
       session.words?.note(null);
+      if (request && (session.scriptLength?.() ?? 0) > requestAt) {
+        session.noteLine?.(`# request: ${request.replace(/\s+/g, ' ').trim()}`, requestAt);
+        session.noteLine?.('# end of request');
+      }
       chat.active.clear();
       chat.busy = false;
       chat.controller = null;
@@ -400,8 +409,8 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
     get busy() { return chat.busy; },
     /** Names of the skills active in the request being answered. */
     get activeSkills() { return [...chat.active.keys()]; },
-    /** The tool calls so far as CLI lines: a replayable script. */
-    script() { return chat.transcript.filter((t) => t.cli).map((t) => t.cli).join('\n'); },
+    /** The session script (every caller's acts as CLI lines, src/agent/script.js); the chat's own tool calls when the session keeps none. */
+    script() { return session.scriptText ? session.scriptText() : chat.transcript.filter((t) => t.cli).map((t) => t.cli).join('\n'); },
   };
 }
 

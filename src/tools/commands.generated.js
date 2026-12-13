@@ -3,8 +3,8 @@
 
 export const COMMANDS = [
   'status', 'context', 'find', 'select', 'inspect', 'measure', 'uses', 'metrics', 'kerning', 'spacing', 'interpolate', 'landmarks',
-  'anatomy', 'edit', 'propose', 'masters', 'accept', 'commit', 'reject', 'undo', 'redo', 'history', 'check', 'render',
-  'help', 'describe', 'define', 'apply', 'cuts', 'tune', 'recipes', 'draw', 'project', 'save', 'projects', 'new',
-  'open', 'delete', 'storage', 'checkpoint', 'checkpoints', 'restore', 'export', 'words', 'skill', 'skills', 'writeSkill', 'ask',
-  'answer', 'sample', 'derive', 'gap', 'scene',
+  'anatomy', 'edit', 'propose', 'glyph', 'master', 'gesture', 'masters', 'accept', 'commit', 'reject', 'undo', 'redo',
+  'history', 'check', 'render', 'help', 'describe', 'define', 'apply', 'cuts', 'tune', 'recipes', 'draw', 'project',
+  'save', 'projects', 'new', 'open', 'delete', 'storage', 'checkpoint', 'checkpoints', 'restore', 'export', 'words', 'skill',
+  'skills', 'writeSkill', 'ask', 'answer', 'sample', 'derive', 'gap', 'report', 'diagnostics', 'view', 'scene',
 ];

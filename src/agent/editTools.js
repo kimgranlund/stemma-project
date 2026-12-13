@@ -1,6 +1,6 @@
-// The session's tools that change the font: edit, apply, draw and script. Every change is
+// The session's tools that change the font: edit, apply and draw. Every change is
 // { op, args } steps through the registry, applied directly as one undo step or held as a
-// proposal ($pN); script is not built yet. commitTools.js settles proposals and history;
+// proposal ($pN). Code mode (a script tool) is a later slice (docs/design/agent-tool-api.md). commitTools.js settles proposals and history;
 // tuneTools.js holds recipes, spacing and tune.
 
 import { registry } from '../ops/index.js';
@@ -280,12 +280,12 @@ export function editTools(shared) {
       }
       if (!propose && glyphCount <= limit && pairCount <= limit) {
         s.proposals.set(id, proposal);
-        s.log.push({ tool: 'edit', proposal: id, steps, why: proposal.why, direct: true });
+        s.log.push({ tool: 'edit', proposal: id, steps, why: proposal.why, direct: true, by: s.actor ?? 'person' });
         const c = shared.tools.commit(id);
         return { applied: true, why: proposal.why, glyphs: c.accepted, ...extra, masters, stale: c.stale, steps: steps.length, undoLabel: c.undoLabel, glyphInView: s.glyph, warnings: warningText };
       }
       s.proposals.set(id, proposal);
-      s.log.push({ tool: 'edit', proposal: id, steps, why: proposal.why });
+      s.log.push({ tool: 'edit', proposal: id, steps, why: proposal.why, by: s.actor ?? 'person' });
       emit('proposal');
       const reason = tags ? 'anatomy tags are confirmed by the designer, once per glyph'
         : listed ? `${listed.op} always asks for review`
@@ -453,10 +453,6 @@ export function editTools(shared) {
       const r = shared.tools.edit(steps, { why: label, glyph: name, propose });
       s.log.push({ tool: 'draw', glyph: name, skeleton: skeleton ? 'given' : 'built-in' });
       return { ...r, glyph: name, skeleton: skeleton ? 'given' : 'built-in', measurements: compiled.report, measuredOn: compiled.from, assumed: compiled.assumed };
-    },
-    /** Code mode runs in a fresh worker; not in this prototype yet. */
-    script() {
-      throw new Error('script: code mode is not implemented in this prototype yet.');
     },
   };
 }

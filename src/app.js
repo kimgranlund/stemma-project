@@ -359,15 +359,17 @@ function renderGlyphList() {
 function acceptDecision(id) {
   if (session.state.exports.has(id)) return acceptExport(id);
   // A click here is the person's own accept, which anatomy tags (tagEndings) need.
-  try { session.tools.commit(id, { byPerson: true }); } catch (err) { statusMsg = err.message; updateStatus(); }
+  try { session.recorded(`accept ${id}`, () => session.tools.commit(id, { byPerson: true })); } catch (err) { statusMsg = err.message; updateStatus(); }
 }
 function rejectDecision(id) {
-  try { session.tools.commit(id, { reject: true }); } catch (err) { statusMsg = err.message; updateStatus(); }
+  try { session.recorded(`reject ${id}`, () => session.tools.commit(id, { reject: true })); } catch (err) { statusMsg = err.message; updateStatus(); }
 }
 // Accepting an export writes a file: the click is the person's own, so the download is allowed.
 async function acceptExport(id) {
   try {
     const r = await session.files.accept(id);
+    // Writing a file is never replayed: the script keeps a comment that says it happened.
+    session.noteLine(`# accepted ${id}: ${r.skill ? `skill ${r.skill}` : `exported ${r.exported}`} (not replayed)`);
     statusMsg = r.skill ? `${r.action === 'delete' ? 'Deleted' : 'Saved'} skill ${r.skill}${r.note ? `. ${r.note}` : ''}` : `Exported ${r.exported}`;
   } catch (err) { statusMsg = err.message; }
   updateStatus();
@@ -412,6 +414,29 @@ layout = mountLayout({
   onTab(name) { session.canvas.setUi({ tab: name }); logPanel?.show(name === 'changes'); problems?.onTab(name); },
   onResize: requestRender,
 });
+// The view tool asks the page for what only the page holds (src/agent/canvasSide.js requestUi): the
+// open pane, the right tab, the canvas tool and the zoom. Each goes through the same call a click makes.
+session.canvas.handleUiRequests((req) => {
+  if (req.pane !== undefined) layout.openPane(req.pane);
+  if (req.tab !== undefined) layout.selectTab(req.tab);
+  if (req.tool !== undefined) setTool(req.tool);
+  if (req.run) pageAction(req.run);
+  // The button runs inside the person's click, so a file picker may open.
+  if (req.offer) chat.offer({ label: req.offer.label, why: req.offer.why, run: () => pageAction(req.offer.id) });
+  if (req.zoom === 'fit') fit();
+  else if (typeof req.zoom === 'number') {
+    const half = workHalf();
+    const r = half.svg.getBoundingClientRect();
+    half.view.zoomAt(req.zoom / half.view.zoom, r.width / 2, r.height / 2);
+    requestRender();
+  }
+});
+/** A step in the browser (PAGE_ACTIONS): a File menu item, or the Problems form or bundle. */
+function pageAction(id) {
+  if (id === 'report-problem') problems?.openForm({});
+  else if (id === 'export-diagnostics') problems?.exportAll();
+  else /** @type {HTMLElement | null} */ (document.querySelector(`[data-act="${id === 'link-folder' ? 'link' : id}"]`))?.click();
+}
 // Each half keeps each editing scene's own zoom and pan while the glyph and master stay the same.
 scenes = mountScenes({
   session,
@@ -466,8 +491,8 @@ ui.effect(() => Object.keys(ui).filter((k) => !['sync', 'dispose', 'effect'].inc
 
 $('fit').onclick = () => fit();
 $field('all-masters').onchange = (e) => session.canvas.setAllMasters(/** @type {HTMLInputElement} */ (e.target).checked);
-$('undo').onclick = () => session.tools.history('undo');
-$('redo').onclick = () => session.tools.history('redo');
+$('undo').onclick = () => session.recorded('undo', () => session.tools.history('undo'));
+$('redo').onclick = () => session.recorded('redo', () => session.tools.history('redo'));
 window.addEventListener('resize', requestRender);
 
 const decisions = mountDecisionCards({

@@ -17,8 +17,8 @@
 // --record DIR, --replay DIR, --json FILE.
 // The key is read only by the gateway (STEMMA_ANTHROPIC_API_KEY or ANTHROPIC_API_KEY) and is never printed.
 
-import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
-import { dirname, relative, resolve } from 'node:path';
+import { readFileSync, writeFileSync, mkdirSync, readdirSync } from 'node:fs';
+import { dirname, relative, resolve, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { createHash } from 'node:crypto';
@@ -26,6 +26,7 @@ import { execFileSync } from 'node:child_process';
 import { createSampleFont } from '../src/data/sampleFont.js';
 import { createSession } from '../src/agent/session.js';
 import { createChat, httpTransport } from '../src/agent/chat.js';
+import { runCommand } from '../src/agent/cli.js';
 import { masterById } from '../src/core/model.js';
 import { assertOne, runCall } from './run.mjs';
 import { makeAttachment, sniffType, createImageShelf } from '../src/agent/images.js';
@@ -58,7 +59,7 @@ export async function loadCaseImage(path) {
 const NOT_PLAIN = /\b[nhsp]\d+\b|>>|\$c\d|\[[a-zA-Z]+[<>=]/;
 // Assertions that read state the agent's words or calls can't fake.
 const STATE_ONLY = ['anyOf', 'ink', 'point', 'nodeNear', 'same', 'handleCount', 'nodeCount', 'pathCount', 'path', 'measure', 'metrics', 'backgroundImage', 'glyph', 'compatible', 'treatment', 'queued', 'onlyChanged', 'undoDepth', 'openProposals', 'reply', 'skillProposal', 'skill',
-  'kerning', 'metricsKey', 'designAxis', 'derived', 'redoDepth', 'fontOnlyChanged', 'anchor', 'component', 'master', 'instance', 'family', 'shape'];
+  'kerning', 'metricsKey', 'designAxis', 'derived', 'redoDepth', 'fontOnlyChanged', 'anchor', 'component', 'master', 'instance', 'family', 'shape', 'screen'];
 
 export function loadAgentCases(file = here('./agent.json')) {
   return JSON.parse(readFileSync(file, 'utf8')).cases;
@@ -97,7 +98,8 @@ async function startCase(c) {
   if (c.master) session.canvas.setMaster(masterById(session.font, c.master).id);
   // The screen the page has (src/app.js): the manifest, the Glyphs pane, the Chat tab and the Select tool, unless the case says otherwise.
   session.canvas.setUi({ manifest: uiManifest(PANELS), pane: 'glyphs', tab: 'chat', tool: 'select', ...(c.view ?? {}) });
-  for (const line of c.setup ?? []) await runCall(session, line);
+  // Setup is the case's start, not the agent's work, so it stays out of the session script.
+  for (const line of c.setup ?? []) await (typeof line === 'string' ? runCommand(session, line, { record: false }) : runCall(session, line));
   if (c.selection) session.canvas.setSelection(c.selection);
   // Setup is not the agent's work: its undo steps are dropped and the start state is after it.
   session.state.undoStack = [];
@@ -145,6 +147,12 @@ export async function runReference(cases) {
 const INFRA = /\b(429|5\d\d|529|overloaded|rate.?limit|gateway_error|terminated|No data from the API|ended before it was complete|fetch failed|ECONNRESET|socket)\b/i;
 
 /** One live run of a case. Returns a record with pass, failures, asked, usage, calls and time. */
+/** What the screen shows, as one string: a view request changes it and leaves the font alone. */
+function viewKey(session) {
+  const st = session.state;
+  return JSON.stringify([st.scene, st.split, st.focus, st.glyph, st.master, st.proofText, st.proofKerning, st.proofFeatures, st.showZones, !!st.inspect, st.allMasters, [...st.selection], st.ui?.pane, st.ui?.tab, st.ui?.tool]);
+}
+
 async function runLive(c, { url }) {
   const { session, startFont } = await startCase(c);
   const rec = { id: c.id, category: c.category, turnsSent: 0, asked: null, calls: 0, toolErrors: 0, modelCalls: 0, usage: {}, models: [], fallback: false, errors: [], replies: [] };
@@ -163,6 +171,7 @@ async function runLive(c, { url }) {
       else if (e.type === 'error' || e.type === 'refusal') rec.errors.push(e.message);
     },
   });
+  const startView = viewKey(session);
   const t0 = Date.now();
   // A case's images go with its first turn, as the composer's image chips send them.
   let images = await Promise.all((c.images ?? []).map(loadCaseImage));
@@ -177,7 +186,8 @@ async function runLive(c, { url }) {
   };
   let ok = await send(c.turns[0]);
   // Did the agent stop to ask? Nothing changed and nothing proposed after the first turn.
-  rec.asked = ok && session.font === startFont && session.state.proposals.size === 0;
+  // A view request changes the screen, not the font, so a changed view is not asking either.
+  rec.asked = ok && session.font === startFont && session.state.proposals.size === 0 && viewKey(session) === startView;
   if (ok && rec.asked && c.followUp) ok = await send(c.followUp);
   for (const t of c.turns.slice(1)) if (ok) ok = await send(t);
   rec.ms = Date.now() - t0;
@@ -187,10 +197,56 @@ async function runLive(c, { url }) {
   rec.pass = ok && rec.failures.length === 0;
   rec.undoDepth = session.state.undoStack.length;
   rec.undo = session.state.undoStack.map((e) => e.label);
-  // The tool calls as CLI lines, to diagnose a failure; never scored.
-  rec.script = chat.transcript.map((t) => `${t.isError ? '✗ ' : ''}${t.cli ?? t.tool}`);
+  // The session script: every call as a CLI line, with the view lines it read, failed calls as
+  // "# failed" comments. --replay-runs replays it on a fresh case to check transcripts replay.
+  rec.script = session.scriptText().split('\n').filter(Boolean);
   rec.unknownWords = session.words.open().map((e) => e.term);
   return rec;
+}
+
+/**
+ * Replay the recorded runs: each record's script, line by line on a fresh start of its case, must
+ * leave the same undo steps and the same unknown words the live run left, and every line the live
+ * run ran must run again (a line a call failed on, "✗ " in older runs and "# failed" now, must fail
+ * again). That checks the transcript replays, whatever the case asks today: a case can change after
+ * its run was recorded. A record whose case is gone is skipped and counted.
+ * @param {string} dir @param {Map<string, any[]>} casesByFile
+ */
+export async function runReplays(dir, casesByFile) {
+  const out = { replayed: 0, passed: 0, skipped: 0, failures: [] };
+  for (const f of readdirSync(dir).filter((x) => x.endsWith('.json')).sort()) {
+    const run = JSON.parse(readFileSync(join(dir, f), 'utf8'));
+    const cases = casesByFile.get(run.casesFile ?? 'evals/agent.json');
+    for (const rep of run.repeats ?? []) {
+      for (const r of rep.records ?? []) {
+        const c = cases?.find((x) => x.id === r.id);
+        if (!Array.isArray(r.script) || !Array.isArray(r.undo) || r.infra) continue;
+        if (!c) { out.skipped++; continue; }
+        const { session } = await startCase(c);
+        const failures = [];
+        // A script recorded before "# request:" lines: the case's turns stand in for the requests.
+        if (!r.script.some((l) => l.startsWith('# request:'))) session.words.note([...c.turns, c.followUp ?? ''].join(' '));
+        for (const raw of r.script) {
+          const failed = raw.match(/^(?:✗ |# failed \([^)]*\): )(.*)$/);
+          // Comments run nothing, except the request brackets, which set the word queue's request.
+          if (!failed && raw.startsWith('#') && !/^#\s*(request:|end of request)/.test(raw)) continue;
+          const line = failed ? failed[1] : raw;
+          let err = null;
+          try { await runCommand(session, line, { record: false }); } catch (x) { err = x; }
+          if (err && !failed) { failures.push(`${line} failed on replay: ${err.message}`); break; }
+          if (!err && failed) failures.push(`${line} failed live but ran on replay`);
+        }
+        const undo = session.state.undoStack.map((e) => e.label);
+        if (!failures.length && JSON.stringify(undo) !== JSON.stringify(r.undo)) failures.push(`undo steps ${JSON.stringify(undo)}, live ${JSON.stringify(r.undo)}`);
+        const words = session.words.open().map((e) => e.term);
+        if (!failures.length && r.unknownWords && JSON.stringify(words) !== JSON.stringify(r.unknownWords)) failures.push(`unknown words ${JSON.stringify(words)}, live ${JSON.stringify(r.unknownWords)}`);
+        out.replayed++;
+        if (failures.length) out.failures.push({ run: f, repeat: rep.repeat, id: r.id, failures });
+        else out.passed++;
+      }
+    }
+  }
+  return out;
 }
 
 /** Cost of one record's usage at published prices, in dollars. */
@@ -251,7 +307,7 @@ function provenance(effort, casesFile) {
 async function main() {
   const { values } = parseArgs({ options: {
     reference: { type: 'boolean' }, cases: { type: 'string' }, effort: { type: 'string' }, repeat: { type: 'string', default: '1' }, concurrency: { type: 'string', default: '4' },
-    filter: { type: 'string' }, 'max-cases': { type: 'string' }, 'max-calls': { type: 'string' }, record: { type: 'string' }, replay: { type: 'string' }, json: { type: 'string' },
+    filter: { type: 'string' }, 'max-cases': { type: 'string' }, 'max-calls': { type: 'string' }, record: { type: 'string' }, replay: { type: 'string' }, json: { type: 'string' }, 'replay-runs': { type: 'string' },
   } });
   const casesFile = values.cases ? resolve(values.cases) : here('./agent.json');
   const all = loadAgentCases(casesFile);
@@ -261,6 +317,20 @@ async function main() {
   let cases = all.filter((c) => !filter || filter.test(c.id) || filter.test(c.category));
   if (values['max-cases']) cases = cases.slice(0, Number(values['max-cases']));
 
+  if (values['replay-runs']) {
+    const casesByFile = new Map(['evals/agent.json', 'evals/agent-hard.json'].map((f) => [f, loadAgentCases(here(`../${f}`))]));
+    const r = await runReplays(resolve(values['replay-runs']), casesByFile);
+    const known = JSON.parse(readFileSync(here('./replay-drift.json'), 'utf8')).drift;
+    const isDrift = (x) => known.some((k) => k.run === x.run && k.id === x.id);
+    const drift = r.failures.filter(isDrift);
+    r.failures = r.failures.filter((x) => !isDrift(x));
+    for (const x of r.failures) console.log(`FAIL ${x.run} #${x.repeat} ${x.id}\n  ${x.failures.join('\n  ')}`);
+    if (drift.length) console.log(`${drift.length} known drift (evals/replay-drift.json): ${[...new Set(drift.map((x) => x.id))].join(', ')}`);
+    r.replayed -= drift.length;
+    console.log(`Recorded runs (replayed): ${r.passed}/${r.replayed} recorded transcripts replay to the same undo steps and unknown words${r.skipped ? `; ${r.skipped} skipped (case gone)` : ''}`);
+    if (r.failures.length) process.exitCode = 1;
+    return;
+  }
   if (values.reference) {
     const results = await runReference(cases);
     for (const r of results) if (!r.pass) console.log(`FAIL ${r.id}\n  ${r.failures.join('\n  ')}`);

@@ -1,0 +1,35 @@
+{
+ "description": "Recorded runs (evals/runs) whose transcripts no longer replay because the code changed on purpose after they were recorded. evals/agent-run.mjs --replay-runs counts these as drift, not failures; anything else that stops replaying fails the check. Add an entry only with the change that caused it.",
+ "drift": [
+  {
+   "run": "2026-12-11-fixes-hard-medium.json",
+   "id": "hard-counter-wider",
+   "reason": "Gave a path id (p14) to transform as a point id. Since 2026-12-12 an operation that names a point the layer does not have is refused whole (agent-tool-api.md Decisions)."
+  },
+  {
+   "run": "2026-12-11-hard-high.json",
+   "id": "hard-counter-wider",
+   "reason": "Gave a path id (p14) to transform as a point id. Since 2026-12-12 an operation that names a point the layer does not have is refused whole (agent-tool-api.md Decisions)."
+  },
+  {
+   "run": "2026-12-11-hard-medium.json",
+   "id": "hard-counter-wider",
+   "reason": "Gave a path id (p14) to transform as a point id. Since 2026-12-12 an operation that names a point the layer does not have is refused whole (agent-tool-api.md Decisions)."
+  },
+  {
+   "run": "2026-12-11-make-skill-medium.json",
+   "id": "skill-create-slab-serifs",
+   "reason": "describe(\"slab serif\") failed then; the vocabulary has learned the term since, so it answers."
+  },
+  {
+   "run": "2026-12-11-skills-draw-medium.json",
+   "id": "glyph-draw-I",
+   "reason": "describe(\"draw\") failed then; describe now documents the model's own tools, draw among them."
+  },
+  {
+   "run": "2026-12-11-medium.json",
+   "id": "glyph-delete",
+   "reason": "Called deleteGlyph with glyph, which failed then and the agent retried with name. Since PR 256 (13 December 2026) every op takes glyph, so the first call deletes v and the retry finds no v."
+  }
+ ]
+}
