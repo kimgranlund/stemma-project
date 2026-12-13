@@ -228,7 +228,8 @@ export async function runReplays(dir, casesByFile) {
         if (!r.script.some((l) => l.startsWith('# request:'))) session.words.note([...c.turns, c.followUp ?? ''].join(' '));
         for (const raw of r.script) {
           const failed = raw.match(/^(?:✗ |# failed \([^)]*\): )(.*)$/);
-          if (!failed && raw.startsWith('#')) continue;
+          // Comments run nothing, except the request brackets, which set the word queue's request.
+          if (!failed && raw.startsWith('#') && !/^#\s*(request:|end of request)/.test(raw)) continue;
           const line = failed ? failed[1] : raw;
           let err = null;
           try { await runCommand(session, line, { record: false }); } catch (x) { err = x; }
