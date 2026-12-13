@@ -13,7 +13,7 @@ Saving and opening: UFO 3 and the designspace, the .stemma project folder, zip, 
 | `files.js` | The files service: save, open and export, shared by the header, the CLI and the agent. |
 | `fs.js` | File system adapters with one small async interface, so the project code runs the same on OPFS, a folder the person linked, and memory (tests): list(prefix) every file path under … |
 | `glif.js` | .glif (UFO 3 glyph format 2) <-> one Stemma layer. |
-| `module.json` | The folder's manifest: layer io, may import core, vocab, skills, export, formats; runs in page, worker, node. |
+| `module.json` | The folder's manifest: layer io, may import core, vocab, export, formats; runs in page, worker, node. |
 | `project.js` | The .stemma project folder: save and load a font with its settings and history, on any adapter from fs.js. |
 | `samples.js` | Saved proof samples and the receipts of built fonts (issue #86). |
 | `savedProposals.js` | Open edit proposals kept in the project's proposals/ folder: written by each save and rebuilt from their steps on open, so a proposal survives a reload. |
@@ -29,6 +29,7 @@ Saving and opening: UFO 3 and the designspace, the .stemma project folder, zip, 
 |---|---|
 | `axes.js` | Axis mappings and instances of a .glyphs file (Glyphs 3 shape; Glyphs 2 files arrive upgraded by glyphs2.js), as glyphsLib 6.17.2 builds them for fontmake (minimal mode). |
 | `brackets.js` | Glyphs bracket (alternate) layers -> free-standing glyphs named <glyph>.BRACKET.varAltNN plus designspace rules that swap them in by location, as glyphsLib 6.17.2 builds them … |
+| `customParams.js` | Font and master custom parameters of a .glyphs file -> UFO font info, as glyphsLib 6.17.2 maps them (builder/custom_params.py, read 13 December 2026): the parameters with a … |
 | `glyphs2.js` | A Glyphs 2 file (format "version 1" in the Glyphs SDK: no .formatVersion key), parsed, -> the Glyphs 3 shape that readGlyphs.js reads. |
 | `openstep.js` | The ASCII property list that .glyphs files use (the OpenStep format): { key = value; "quoted key" = "a \"string\""; list = (1, (2,3,l), ""); data = <4142>; } parseOpenStep() keeps … |
 | `package.js` | A .glyphspackage folder <-> the same data as one .glyphs file. |

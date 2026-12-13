@@ -4,13 +4,13 @@
 // Each has a CLI spelling in cli.js.
 
 import { registry } from '../ops/index.js';
-import { parseAddress, masterById, layerMetrics, componentUses, isInkAddress } from '../core/model.js';
+import { parseAddress, masterById, layerMetrics, layerBounds, componentUses, isInkAddress } from '../core/model.js';
 import { checkGlyph, checkZones } from '../core/checks.js';
 import { fieldLines } from '../core/projectFields.js';
 import { measureLayer, measures } from '../measure/index.js';
 import { layerToSVG } from '../core/svgpath.js';
 import { vocab } from '../vocab/index.js';
-import { findInPool, checkInPool, measureInPool } from '../workers/jobs.js';
+import { findInPool, checkInPool, measureInPool, boundsInPool } from '../workers/jobs.js';
 import { treatments, treatmentDefaults } from '../treatments/index.js';
 import { SKELETONS, SKELETON_FORMAT } from '../draw/index.js';
 import { createModelTools } from '../tools/modelTools.js';
@@ -19,7 +19,7 @@ import { EXAMPLES, SERIF_TARGETS, round, noGlyph } from './toolOutput.js';
 
 /** shared: the session's state and helpers, built by createSession in session.js. */
 export function readTools(shared) {
-  const { s, whileCurrent, emit, highlightSet, currentGlyph, glyphsInView, occurrenceInView, referents, parseQueued, masterName, resolveIds, designspaceContext, liveOf, inkOf, proofGapNow } = shared;
+  const { s, whileCurrent, emit, highlightSet, currentGlyph, glyphsInView, occurrenceInView, referents, parseQueued, masterName, resolveIds, designspaceContext, liveOf, inkOf, proofGapNow, screenNow, screenManifest } = shared;
 
   /**
    * describe() with no name: every operation by namespace with the first sentence of its summary,
@@ -30,7 +30,7 @@ export function readTools(shared) {
   function describeAll() {
     const operations = {};
     for (const o of registry.list()) (operations[o.namespace] ??= []).push(`${o.name}: ${firstSentence(o.summary)}`);
-    return { operations, tools: modelToolDocs().map((d) => d.name), more: 'describe(<operation>) gives its whole summary, arguments and an example; describe(<tool>) explains a tool; describe("skeleton") the format draw takes.' };
+    return { operations, tools: modelToolDocs().map((d) => d.name), more: 'describe(<operation>) gives its whole summary, arguments and an example; describe(<tool>) explains a tool; describe("skeleton") the format draw takes; describe("ui") every scene, pane, tab, tool and mode of the screen.' };
   }
 
   /** The model's tool definitions, for describe(<tool>). */
@@ -42,7 +42,7 @@ export function readTools(shared) {
   let toolDocs = null;
 
   return {
-    /** Current font, glyph, master, selection and open proposals. Read-only. */
+    /** Current font, glyph, master, selection, the view around the canvas and open proposals. Read-only. */
     context() {
       const gap = proofGapNow();
       return {
@@ -64,6 +64,8 @@ export function readTools(shared) {
         // Which occurrence in the line the canvas edits, and its neighbours: the same one the person sees.
         occurrence: occurrenceInView(),
         selection: [...s.selection],
+        // The screen around the canvas: scene, split, open pane, right tab, tool and modes on (describe("ui") names them).
+        view: screenNow(),
         ...(s.selection.size && !s.selectionInChat ? { selectionLeftOutOfChat: true } : {}),
         referents: referents(),
         sets: Object.fromEntries([...s.sets].map(([k, v]) => [k, v.count])),
@@ -179,37 +181,56 @@ export function readTools(shared) {
     /**
      * Spacing metrics of any glyphs, per master (read-only): advance width, left and right
      * sidebearings and the outline's bounds. glyphs: names, "all", or none for the glyph in view.
+     * Named glyphs are measured in the worker pool (W1) and the answer is a promise; the glyph in
+     * view is measured here.
      * @param {string | string[]} [glyphs]
      * @param {{ master?: string }} [opts]
      */
     metrics(glyphs, { master } = {}) {
       let names = typeof glyphs === 'string' ? glyphs.split(',').map((x) => x.trim()).filter(Boolean) : glyphs ?? [];
-      if (!names.length) names = [s.glyph];
+      const inView = !names.length;
+      if (inView) names = [s.glyph];
       if (names.includes('all')) names = Object.keys(s.font.glyphs);
       const missing = names.filter((n) => !s.font.glyphs[n]);
       if (missing.length) throw noGlyph(s.font, missing);
       let mids = s.font.masters.map((mm) => mm.id);
       if (master) {
         const mm = masterById(s.font, master);
-        if (!mm) throw new Error(`No master ${master ?? s.master}. Masters: ${s.font.masters.map((x) => x.name).join(', ')}`);
+        if (!mm) throw new Error(`No master ${master}. Masters: ${s.font.masters.map((x) => x.name).join(', ')}`);
         mids = [mm.id];
       }
-      const out = {};
-      for (const name of names) {
-        const g = s.font.glyphs[name];
-        out[name] = {};
-        for (const mid of mids) {
-          const layer = g.layers[mid];
+      const note = 'width is the advance width (what "how wide" means in Glyphs); left and right are the sidebearings; bounds is the outline box.';
+      /** @param {string} name @param {string} mid @param {any} bounds */
+      const row = (name, mid, bounds) => {
+        const layer = s.font.glyphs[name].layers[mid];
+        const mm = layerMetrics(layer, s.font, bounds);
+        const b = mm.bounds;
+        return {
+          width: mm.width, left: round(mm.left), right: round(mm.right),
+          bounds: b ? { xMin: round(b.xMin), xMax: round(b.xMax), yMin: round(b.yMin), yMax: round(b.yMax), outlineWidth: round(b.xMax - b.xMin) } : null,
+        };
+      };
+      /** @param {{ glyph: string, master: string, bounds: any }[]} results */
+      const answer = (results) => {
+        const out = Object.fromEntries(names.filter((n) => s.font.glyphs[n]).map((n) => [n, {}]));
+        for (const r of results) {
+          const g = s.font.glyphs[r.glyph];
+          const layer = g?.layers[r.master];
           if (!layer) continue;
-          const mm = layerMetrics(layer, s.font);
-          const b = mm.bounds;
-          out[name][masterName(mid)] = {
-            width: mm.width, left: round(mm.left), right: round(mm.right),
-            bounds: b ? { xMin: round(b.xMin), xMax: round(b.xMax), yMin: round(b.yMin), yMax: round(b.yMax), outlineWidth: round(b.xMax - b.xMin) } : null,
-          };
+          // A worker sees only the layer's own paths: components are added here, from the font.
+          const bounds = layer.components?.length ? layerBounds(layer, s.font) : r.bounds;
+          out[r.glyph][masterName(r.master)] = row(r.glyph, r.master, bounds);
         }
+        return out;
+      };
+      if (inView) {
+        const g = s.font.glyphs[names[0]];
+        const results = mids.filter((mid) => g.layers[mid]).map((mid) => ({ glyph: names[0], master: mid, bounds: layerBounds(g.layers[mid], s.font) }));
+        return { unit: 'fontUnit', note, glyphs: answer(results) };
       }
-      return { unit: 'fontUnit', note: 'width is the advance width (what "how wide" means in Glyphs); left and right are the sidebearings; bounds is the outline box.', glyphs: out };
+      return whileCurrent(() => boundsInPool(s.pool, s.font, names, mids), 'metrics').then(({ results }) => ({
+        unit: 'fontUnit', note, glyphs: answer(results), ranIn: s.pool ? 'workers' : 'main thread',
+      }));
     },
     /** SVG of the current glyph or a proposal's after state, for the model to look at. Read-only. */
     render(ref) {
@@ -264,6 +285,7 @@ export function readTools(shared) {
       // The agent's own tools (draw, find, metrics ...) and the skeleton format that draw takes.
       const tool = modelToolDocs().find((d) => d.name === name || (name === 'help' && d.name === 'describe') || (name === 'status' && d.name === 'context'));
       if (tool) return { tool: tool.name, description: tool.description, input: tool.input_schema.properties ?? {}, ...(tool.name === 'draw' ? { skeletons: Object.keys(SKELETONS), skeletonFormat: SKELETON_FORMAT } : {}) };
+      if (/^(ui|screen|view)$/i.test(name)) return screenManifest();
       if (/^skeletons?$/i.test(name)) return { skeletonFormat: SKELETON_FORMAT, builtIn: Object.keys(SKELETONS), example: { glyph: 'n', skeleton: SKELETONS.n } };
       const id = vocab.resolve(name);
       if (id) {

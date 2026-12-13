@@ -26,8 +26,11 @@ import { skippedTreatments, treatedLayer, BRACKET_GLYPH_RE } from '../../export/
 import { readInstances, designAxes, readRules } from '../../formats/designspace.js';
 import { axisMap } from '../../core/designspace.js';
 import { BRACKET_LAYER_KEY } from './brackets.js';
+import { ORIGINAL_WIDTH_KEY } from './readGlyphs.js';
 
 const r5 = (v) => Math.round(v * 1e5) / 1e5;
+/** A layer's width in Glyphs: a nonspacing mark read with no width gets its width from Glyphs back (glyphsLib builder/glyph.py, to_glyphs). */
+const glyphsWidth = (layer) => (!layer.width && typeof layer.lib?.[ORIGINAL_WIDTH_KEY] === 'number' ? layer.lib[ORIGINAL_WIDTH_KEY] : layer.width ?? 0);
 
 /**
  * font: from loadProject. tree: Map(path -> bytes) of the project. sourcesDir:
@@ -208,7 +211,7 @@ function glyphsLayer(masterId, layer, base, notes) {
     else if (el.name === 'guideline') notes.add('Guidelines are not exported.');
     else if (el.name === 'image') notes.add('Background images are not exported.');
   }
-  return { anchors: anchors.length ? anchors : undefined, layerId: masterId, shapes: shapes.length ? shapes : undefined, width: r5(layer.width ?? 0) };
+  return { anchors: anchors.length ? anchors : undefined, layerId: masterId, shapes: shapes.length ? shapes : undefined, width: r5(glyphsWidth(layer)) };
 }
 
 /** A Stemma path -> Glyphs nodes. The UFO start node goes last, as Glyphs stores closed paths. */

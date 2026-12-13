@@ -338,6 +338,16 @@ function fitWithParams(samples, u, t0dir, t1dir) {
   return [p0, add(p0, scale(t1, alpha1)), add(p3, scale(t2, alpha2)), p3];
 }
 
+/**
+ * To one decimal; a value that is not a finite number passes through.
+ * @template T
+ * @param {T} n
+ * @returns {T}
+ */
+export function round1(n) {
+  return /** @type {T} */ (typeof n === 'number' && Number.isFinite(n) ? Math.round(n * 10) / 10 : n);
+}
+
 /** @param {number} n */
 export function round2(n) {
   return Math.round(n * 100) / 100;

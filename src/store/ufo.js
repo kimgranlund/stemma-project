@@ -6,7 +6,7 @@
 //
 // Model fields this module adds, all plain data and all optional:
 //   font.defaultMaster   id of the master at the designspace default
-//   font.designspace     { file, axes: [{ id, tag, name, minimum, maximum, default, hidden?, inner }], instances: [Instance], extra: [xml] }
+//   font.designspace     { file, axes: [{ id, tag, name, minimum, maximum, default, values? (a discrete axis), hidden?, inner }], instances: [Instance], extra: [xml] }
 //   master.ufo           { dir, fontinfo, lib, layers: [[name, dir]], contents: { glyph: file }, sourceExtra: [xml], copyFrom? }
 //   master.zones         { metric: overshoot } signed alignment-zone sizes at the metrics, from and to
 //                        postscriptBlueValues / postscriptOtherBlues when every zone sits on a metric
@@ -20,7 +20,7 @@
 
 import { parseXML, elements, firstElement, sourceOf, attrString, formatNumber } from '../formats/xml.js';
 import { parsePlist, writePlist, num } from '../formats/plist.js';
-import { readGlif, writeGlif, glyphFileName } from './glif.js';
+import { readGlif, writeGlif, glyphFileName, sortKeys } from './glif.js';
 import { join, dirname, basename, safeName, toText } from '../formats/filePaths.js';
 import { mapToDesign } from '../formats/designspace.js';
 
@@ -109,6 +109,21 @@ export function writeSources(font, dir) {
   return { files, designspace: join(dir, dsFile), ufoDirs };
 }
 
+/**
+ * An axis element's user range. A discrete axis (designspace 5) lists its values instead of a minimum
+ * and maximum (fontTools designspaceLib DiscreteAxisDescriptor, 4.62, read 13 December 2026): its range
+ * runs from the smallest value to the largest, and the values are kept so the axis is written back as it was.
+ * @param {Record<string, string>} attrs
+ * @returns {{ minimum: number, maximum: number, default: number, values?: number[] }}
+ */
+function axisRange(attrs) {
+  if (attrs.values != null && attrs.minimum == null && attrs.maximum == null) {
+    const values = attrs.values.trim().split(/\s+/).map(Number).filter((v) => Number.isFinite(v));
+    return { minimum: Math.min(...values), maximum: Math.max(...values), default: Number(attrs.default), values };
+  }
+  return { minimum: Number(attrs.minimum), maximum: Number(attrs.maximum), default: Number(attrs.default) };
+}
+
 function writeDesignspace(font, ufoDirs) {
   const def = defaultMasterOf(font);
   const tags = new Set(font.masters.flatMap((m) => Object.keys(m.location ?? {})));
@@ -127,7 +142,8 @@ function writeDesignspace(font, ufoDirs) {
   if (axes.length) {
     out.push('  <axes>');
     for (const a of axes) {
-      const attrs = attrString({ tag: a.tag, name: a.name, minimum: formatNumber(a.minimum), maximum: formatNumber(a.maximum), default: formatNumber(a.default), hidden: a.hidden ? '1' : undefined });
+      const range = a.values ? { values: a.values.map(formatNumber).join(' ') } : { minimum: formatNumber(a.minimum), maximum: formatNumber(a.maximum) };
+      const attrs = attrString({ tag: a.tag, name: a.name, ...range, default: formatNumber(a.default), hidden: a.hidden ? '1' : undefined });
       out.push(a.inner ? `    <axis${attrs}>${a.inner}</axis>` : `    <axis${attrs}/>`);
     }
     out.push('  </axes>');
@@ -241,7 +257,7 @@ export function readSources(tree, designspacePath) {
   const ids = libDict[DESIGNSPACE_LIB_KEY] ?? {};
   const axes = (axesEl ? elements(axesEl, 'axis') : []).map((el, i) => ({
     id: ids.axisIds?.[i] ?? `axis${i + 1}`, tag: el.attrs.tag, name: el.attrs.name,
-    minimum: Number(el.attrs.minimum), maximum: Number(el.attrs.maximum), default: Number(el.attrs.default),
+    ...axisRange(el.attrs),
     ...(el.attrs.hidden === '1' || el.attrs.hidden === 'true' ? { hidden: true } : {}),
     inner: el.children.length ? text.slice(text.indexOf('>', el.start) + 1, text.lastIndexOf('</axis>', el.end)) : '',
   }));
@@ -371,4 +387,3 @@ function reportIncompatibleLayers(font, report) {
 
 
 const pick = (o, keys) => Object.fromEntries(keys.filter((k) => o[k] != null).map((k) => [k, o[k]]));
-const sortKeys = (o) => Object.fromEntries(Object.keys(o).sort().map((k) => [k, o[k]]));

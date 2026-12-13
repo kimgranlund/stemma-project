@@ -329,11 +329,16 @@ test('export: a style name two fonts share is refused with their ids, and either
   session.font.designspace = { extra: [`<instances>${boldInstance('Bold')}</instances>`] };
   await assert.rejects(run('export ttf --only Bold'), (e) => /"Bold" names 2 fonts: m-bold \(master Bold, wght 700\); instance:Bold \(instance Bold, wght 400\)/.test(e.message));
   await assert.rejects(run('export ttf --only bold --propose'), /names 2 fonts/);
-  // Every font at once: the master and the instance would both be StemmaTest-Bold.ttf.
+  // Every font at once: the master and the instance would both be StemmaTest-Bold.ttf, so the instance is
+  // built, as fontmake -i and Glyphs do, even though it sits elsewhere (wght 400, the master 700).
   const all = await run('export ttf');
-  await assert.rejects(run(`accept ${all.proposal}`), /m-bold and instance:Bold would both be written as StemmaTest-Bold\.ttf/);
-  assert.equal(downloads.length, 0, 'nothing is downloaded');
-  assert.ok(session.state.exports.has(all.proposal), 'the proposal stays open after a refused build');
+  const built = await run(`accept ${all.proposal}`);
+  assert.deepEqual(all.fonts, ['Light', 'Bold'], 'one Bold, not two');
+  assert.equal(built.fonts.length, 2);
+  const tree = await unzipTree(downloads.at(-1).bytes);
+  const bold = [...tree].filter(([n]) => n.endsWith('StemmaTest-Bold.ttf'));
+  assert.equal(bold.length, 1);
+  assert.equal(weightOf(bold[0][1]), 400, 'the instance is the font built');
   for (const [id, weight] of [['m-bold', 700], ['instance:Bold', 400]]) {
     const p = await run(`export ttf --only ${id}`);
     assert.deepEqual(p.fonts, ['Bold']);
@@ -356,10 +361,12 @@ test('export: distinct names build every font, and the zip holds exactly the pla
 });
 
 test('export: names that differ only in case clash', async () => {
-  const { session, run } = setup();
-  session.font.designspace = { extra: [`<instances>${boldInstance('Book', ' postscriptfontname="StemmaTest-BOLD"')}</instances>`] };
+  const { session, run, downloads } = setup();
+  session.font.designspace = { extra: [`<instances>${boldInstance('Book', ' postscriptfontname="StemmaTest-Book"')}${boldInstance('Text', ' postscriptfontname="StemmaTest-BOOK"')}</instances>`] };
   const p = await run('export otf');
-  await assert.rejects(run(`accept ${p.proposal}`), /m-bold and instance:Book would both be written as StemmaTest-Bold\.otf/);
+  await assert.rejects(run(`accept ${p.proposal}`), /instance:Book and instance:Text would both be written as StemmaTest-Book\.otf/);
+  assert.equal(downloads.length, 0, 'nothing is downloaded');
+  assert.ok(session.state.exports.has(p.proposal), 'the proposal stays open after a refused build');
 });
 
 test('export: a proposal is refused after the font changes, and stays open when the write fails', async () => {

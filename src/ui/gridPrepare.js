@@ -7,6 +7,7 @@
 
 import { planGlyphSet } from '../core/unicode.js';
 import { escapeHtml } from '../core/html.js';
+import { unitsPerEmOf } from '../core/model.js';
 
 const hex = (cp) => `U+${cp.toString(16).toUpperCase().padStart(4, '0')}`;
 
@@ -110,7 +111,7 @@ export function createGridBar({ session }) {
       redraw();
     });
     el.querySelector('[data-grid-new]')?.addEventListener('click', () => {
-      st.form = st.form ? null : { family: '', master: 'Regular', upm: String(session.font.unitsPerEm ?? 1000), chars: 'A-Z', unsaved: false };
+      st.form = st.form ? null : { family: '', master: 'Regular', upm: String(unitsPerEmOf(session.font)), chars: 'A-Z', unsaved: false };
       st.message = '';
       redraw();
       if (st.form) el.querySelector('[data-grid-new-form] [name="family"]')?.focus();

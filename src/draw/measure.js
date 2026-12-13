@@ -11,7 +11,7 @@
 // Anything the font cannot show falls back to a ratio of the em, or to the other
 // case, and is listed in `assumed` with the reason.
 
-import { layerBounds, masterById } from '../core/model.js';
+import { layerBounds, masterById, unitsPerEmOf } from '../core/model.js';
 import { inkRuns } from '../measure/ink.js';
 
 const SOURCES = {
@@ -82,7 +82,7 @@ function measureCase(font, masterId, kase, out) {
  * plus `from` (which glyph each came from) and `assumed` (what fell back, and why).
  */
 export function measureFont(font, masterId) {
-  const upm = font.unitsPerEm ?? 1000;
+  const upm = unitsPerEmOf(font);
   const m = masterById(font, masterId).metrics;
   const out = { from: {}, assumed: [] };
   const lower = measureCase(font, masterId, 'lower', out);

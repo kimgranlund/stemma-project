@@ -136,3 +136,21 @@ test('after a glyph rename and a master rename, sets, proposals and history step
   assert.equal(x0(), before);
   assert.equal(t.inspect('$k').count, f.count);
 });
+
+// I2: a proposal whose arguments name a glyph (a component's base, setUnicodes' name) follows a
+// rename made while it was open, as renameGlyph itself rewrites component bases.
+test('a proposal that names a glyph in its arguments follows a rename made while it is open', async () => {
+  const s = session();
+  const t = s.tools;
+  const light = s.font.masters[0].id;
+  const placed = t.edit([{ op: 'addComponent', args: { base: 'n', x: 0 } }], { why: 'Place n in o', glyph: 'o', propose: true });
+  const coded = t.edit([{ op: 'setUnicodes', args: { name: 'n', unicodes: ['E000'] } }], { why: 'Give n a private code point', propose: true });
+  rename(t, 'n', 'n.alt');
+  const c1 = t.commit(placed.proposal);
+  assert.deepEqual(c1.accepted, ['o']);
+  assert.deepEqual(s.font.glyphs.o.layers[light].components.map((k) => k.base), ['n.alt']);
+  const c2 = t.commit(coded.proposal);
+  assert.deepEqual(c2.stale, []);
+  assert.deepEqual(s.font.glyphs['n.alt'].unicodes, [0xE000]);
+  assert.equal(s.font.glyphs.n, undefined, 'the old name is not brought back');
+});

@@ -61,7 +61,11 @@ export function canvasSide(shared) {
       }
       s.inspect = { compare, segments: next.segments ?? was.segments, landmarks: next.landmarks ?? was.landmarks };
       // Turning it on opens the Masters scene, where it draws (the pane, the CLI and the agent alike).
-      if (s.scene !== 'masters' && !(s.split && s.focus === 'split')) { s.scene = 'masters'; emit('scene'); }
+      // Unless a half shows it already: the focused half's scene becomes Masters.
+      if (s.scene !== 'masters' && s.split !== 'masters') {
+        if (s.split && s.focus === 'split') s.split = 'masters'; else s.scene = 'masters';
+        emit('scene');
+      }
       emit('selection');
       return s.inspect;
     },
@@ -105,27 +109,29 @@ export function canvasSide(shared) {
     },
     /**
      * The scene of the focused half (src/core/scenes.js): letter, line, masters, proof, grid or table.
-     * The split half shows only proof, grid or table; the editing scenes stay in the main half.
+     * Either half can show any scene; two editing halves edit the same glyph, master and selection.
      */
     setScene(id) {
       const sc = sceneById(id);
       if (!sc) throw new Error(`Unknown scene "${id}". Scenes: ${SCENES.map((x) => x.id).join(', ')}.`);
       if (s.split && s.focus === 'split') {
-        if (sc.canvas) throw new Error(`The split half shows proof, grid or table; ${sc.label} edits, so it goes in the main half (click it first).`);
         if (s.split !== sc.id) { s.split = sc.id; emit('scene'); }
         return sc.id;
       }
       if (s.scene !== sc.id) { s.scene = sc.id; emit('scene'); }
       return sc.id;
     },
-    /** Split the canvas: id is the split half's scene (proof, grid or table); null or false closes the split. */
+    /**
+     * Split the canvas: id is the split half's scene (any scene; letter, line or masters makes it a
+     * second editing canvas on the same glyph); null or false closes the split.
+     */
     setSplit(id) {
       if (id == null || id === false) {
         if (s.split) { s.split = null; s.focus = 'main'; emit('scene'); }
         return null;
       }
       const sc = sceneById(id);
-      if (!sc || sc.canvas) throw new Error(`The split half shows proof, grid or table, not "${id}".`);
+      if (!sc) throw new Error(`The split half shows a scene (${SCENES.map((x) => x.id).join(', ')}), not "${id}"; as in "scene split masters".`);
       s.split = sc.id; emit('scene');
       return sc.id;
     },
@@ -182,6 +188,26 @@ export function canvasSide(shared) {
     setGlyph(name) { if (s.font.glyphs[name]) { s.glyph = name; s.occurrence = null; s.selection.clear(); s.highlight = null; s.cutPick = null; emit('glyph'); } },
     setMaster(id) { if (masterById(s.font, id)) { s.master = masterById(s.font, id).id; s.selection.clear(); emit('master'); } },
     clearHighlight() { s.highlight = null; s.lastFind = null; emit('highlight'); },
+    /**
+     * What the page shows around the canvas, for the agent's context (docs/design/agent-tool-api.md,
+     * "What the agent sees of the screen"). The page sets the manifest once and then the pane, tab or
+     * tool as each changes; fields left out keep their value, and pane null means the left pane is
+     * closed. A view record only: no op, no undo step, no emit, since nothing on screen redraws from it.
+     * @param {{ manifest?: any, pane?: string | null, tab?: string, tool?: string }} next
+     */
+    setUi(next) {
+      const ui = { ...s.ui, ...(next.manifest !== undefined ? { manifest: next.manifest } : {}) };
+      const known = (kind, list, value) => {
+        if (value == null || !ui.manifest) return value ?? null;
+        if (!ui.manifest[list].some((x) => x.id === value)) throw new Error(`setUi: no ${kind} "${value}". ${kind[0].toUpperCase()}${kind.slice(1)}s: ${ui.manifest[list].map((x) => x.id).join(', ')}.`);
+        return value;
+      };
+      if (next.pane !== undefined) ui.pane = known('pane', 'panes', next.pane);
+      if (next.tab !== undefined) ui.tab = known('tab', 'tabs', next.tab);
+      if (next.tool !== undefined) ui.tool = known('tool', 'tools', next.tool);
+      s.ui = ui;
+      return ui;
+    },
     /** The opt-in "move in all masters" mode for gestures. */
     setAllMasters(on) { s.allMasters = !!on; emit('mode'); },
   };
