@@ -36,6 +36,19 @@ function axisMap(axis) {
 }
 
 /** fvar axes in user coordinates and the avar segment of each (fontTools varLib _add_fvar and _add_avar). */
+/**
+ * The axes a variable font varies along. A discrete axis (designspace 5 values=) is not in fvar: fontmake
+ * builds one variable font per discrete value (fontTools varLib.build_vf, 4.62, read 13 December 2026). One
+ * value is left out quietly; several are refused until Stemma builds a font per value.
+ * @param {any} font
+ */
+function variableAxes(font) {
+  const all = designAxes(font);
+  const split = all.filter((a) => a.discrete && a.min !== a.max);
+  if (split.length) throw new Error(`export variable: the discrete axis ${split.map((a) => a.name).join(', ')} has more than one value, and Stemma builds one variable font per value only for a single value so far. Export otf or ttf, or open each value's masters as a font of its own.`);
+  return all.filter((a) => !a.discrete);
+}
+
 function axesForFvar(axes) {
   return axes.map((a) => {
     const user = { min: mapToUser(a, a.min), default: mapToUser(a, a.default), max: mapToUser(a, a.max) };
@@ -145,7 +158,7 @@ const MVAR_TAGS = {
 export async function compileVariable(font, { tree = null, srcDir = '', omitSkipped = false, now = Date.now(), italic = false, linkItalic = false } = {}) {
   if (font.masters.length < 2) throw new Error('export variable: a variable font needs at least two masters; this font has one. Export otf or ttf instead.');
   const notes = new Set();
-  const axes = designAxes(font);
+  const axes = variableAxes(font);
   const fvarAxes = axesForFvar(axes);
   const { targets, problems: targetProblems } = exportTargets(font);
   targetProblems.forEach((p) => notes.add(p));
