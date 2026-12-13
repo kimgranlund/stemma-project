@@ -1,0 +1,120 @@
+// The session script (src/agent/script.js): every caller's acts as CLI lines, with the view
+// lines they read, so a session replays on a fresh session whatever that one shows.
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { glyphsJSON } from './helpers.js';
+import { createSampleFont } from '../src/data/sampleFont.js';
+import { createSession } from '../src/agent/session.js';
+import { runCommand } from '../src/agent/cli.js';
+import { registry } from '../src/ops/index.js';
+import { createModelTools } from '../src/tools/modelTools.js';
+import { logLines } from '../src/ui/logModel.js';
+
+const tools = createModelTools(registry);
+const fresh = (glyph = 'n') => createSession({ font: createSampleFont(), glyph });
+const bold = (s) => s.font.masters.find((m) => m.name === 'Bold').id;
+const point = (s, g, master, id) => s.font.glyphs[g].layers[master].paths.flatMap((p) => p.points).find((p) => p.id === id);
+
+/** Replay a script line by line on a session. */
+async function replay(session, script) {
+  for (const line of script.split('\n')) await runCommand(session, line, { record: false });
+}
+
+test('a model edit line names the glyph and master in view, so it replays alone on a session that shows another', async () => {
+  const a = fresh();
+  a.canvas.setGlyph('o');
+  a.canvas.setMaster(bold(a));
+  const r = await tools.dispatch(a, 'edit', { steps: [{ op: 'nudgeNodes', args: { ids: ['n2'], dx: 4, dy: 0 } }], why: 'Nudge' });
+  assert.equal(r.isError, false, r.content);
+  assert.match(r.cli, / --glyph o --master Bold -- Nudge$/);
+  const b = fresh(); // shows n in Light
+  await runCommand(b, r.cli);
+  assert.equal(point(b, 'o', bold(b), 'n2').x, point(a, 'o', bold(a), 'n2').x);
+  assert.deepEqual(glyphsJSON(b.font), glyphsJSON(a.font));
+});
+
+test('the script holds every caller: the agent, typed commands, gestures, with the view lines each act reads', async () => {
+  const a = fresh();
+  // The person looks at o in Bold, selects two points and drags them.
+  a.canvas.setGlyph('o');
+  a.canvas.setMaster(bold(a));
+  a.canvas.setSelection(['n2', 'h3']);
+  a.canvas.commitSteps([{ op: 'moveNodes', args: { ids: ['n2', 'h3'], dx: 0, dy: 6 } }], 'Drag');
+  // The agent measures "these" (the selection) and edits.
+  await tools.dispatch(a, 'measure', { measure: 'length', target: '@selection' });
+  await tools.dispatch(a, 'edit', { steps: [{ op: 'nudgeNodes', args: { ids: ['n2'], dx: 3, dy: 0 } }], why: 'Agent nudge' });
+  // The person goes to v in Light and types a command; then switches the scene.
+  a.canvas.setGlyph('v');
+  a.canvas.setMaster(a.font.masters[0].id);
+  await runCommand(a, 'edit setSidebearings left=55 right=55 -- Space v');
+  a.canvas.setScene('line');
+  await tools.dispatch(a, 'context', {});
+
+  const script = a.scriptText();
+  assert.deepEqual(script.split('\n'), [
+    'glyph o',
+    'master Bold',
+    'select --ids n2,h3',
+    'gesture [{"op":"moveNodes","args":{"ids":["n2","h3"],"dx":0,"dy":6}}] -- Drag',
+    'measure length @selection',
+    'edit [{"op":"nudgeNodes","args":{"ids":["n2"],"dx":3,"dy":0}}] --glyph o --master Bold -- Agent nudge',
+    'glyph v',
+    'master Light',
+    'edit setSidebearings left=55 right=55 -- Space v',
+    'scene line',
+    'status',
+  ]);
+  // A fresh session that shows n replays to the same font and the same undo history.
+  const b = fresh('n');
+  await replay(b, script);
+  assert.deepEqual(glyphsJSON(b.font), glyphsJSON(a.font));
+  assert.deepEqual(b.tools.history(), a.tools.history());
+  assert.equal(b.state.scene, 'line');
+  // Each caller's acts can be read alone; the view lines stay, since the acts read them.
+  assert.ok(!a.scriptText({ by: 'agent' }).includes('gesture'));
+  assert.ok(a.scriptText({ by: 'person' }).includes('gesture'));
+});
+
+test('a failed act is a comment in the script, so the script still replays', async () => {
+  const a = fresh();
+  await assert.rejects(runCommand(a, 'edit moveNodes ids=n999 dx=1 dy=0 -- Nope'), /n999/);
+  const r = await tools.dispatch(a, 'edit', { steps: [{ op: 'moveNodes', args: { ids: ['n998'], dx: 1, dy: 0 } }], why: 'Nope' });
+  assert.equal(r.isError, true);
+  const script = a.scriptText();
+  assert.match(script, /^# failed \(person\): edit moveNodes ids=n999/m);
+  assert.match(script, /^# failed \(agent\): edit /m);
+  await replay(fresh(), script);
+});
+
+test('the Log says whose edit it was', async () => {
+  const a = fresh();
+  await runCommand(a, 'edit nudgeNodes ids=n2 dx=1 dy=0 -- Mine');
+  await tools.dispatch(a, 'edit', { steps: [{ op: 'nudgeNodes', args: { ids: ['n2'], dx: 1, dy: 0 } }], why: 'Agent' });
+  const lines = logLines(a.state.log).filter((l) => /edit:/.test(l));
+  assert.match(lines[0], /^person edit:/);
+  assert.match(lines[1], /^agent edit:/);
+});
+
+test('glyph, master and select --ids are the view lines, with teaching errors', async () => {
+  const s = fresh();
+  assert.deepEqual(await runCommand(s, 'glyph o'), { glyph: 'o' });
+  assert.deepEqual(await runCommand(s, 'master bold'), { master: 'Bold' });
+  assert.deepEqual(await runCommand(s, 'select --ids n2'), { selected: 1 });
+  assert.deepEqual([...s.state.selection], ['n2']);
+  assert.deepEqual(await runCommand(s, 'select --none'), { selected: 0 });
+  await assert.rejects(runCommand(s, 'glyph Q'), /no glyph Q/);
+  await assert.rejects(runCommand(s, 'master Black'), /Masters: Light, Bold/);
+  await assert.rejects(runCommand(s, 'select --ids n999'), /no n999 in o/);
+});
+
+test('a gesture line replays through the same method, with its scope', async () => {
+  const a = fresh(), b = fresh();
+  a.canvas.setAllMasters(true);
+  a.canvas.commitSteps([{ op: 'nudgeNodes', args: { ids: ['n2'], dx: 2, dy: 0 } }], 'Nudge');
+  const line = a.scriptText().split('\n').at(-1);
+  assert.equal(line, 'gesture [{"op":"nudgeNodes","args":{"ids":["n2"],"dx":2,"dy":0}}] --all-masters -- Nudge');
+  await replay(b, a.scriptText());
+  assert.deepEqual(glyphsJSON(b.font), glyphsJSON(a.font));
+  assert.deepEqual(b.tools.history(), a.tools.history());
+});

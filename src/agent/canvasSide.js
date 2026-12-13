@@ -19,8 +19,14 @@ export function canvasSide(shared) {
       s.preview = glyphData ? { glyph: s.glyph, data: glyphData } : null;
       emit('preview');
     },
-    /** Run steps from the canvas as one undo step (a gesture). Same operations, same log. */
-    commitSteps(steps, label, { allMasters = s.allMasters || undefined } = {}) {
+    /**
+     * Run steps from the canvas as one undo step (a gesture). Same operations, same log, and a
+     * `gesture` line in the session script (record: false when the gesture command itself runs it).
+     * @param {any[]} steps @param {string} label @param {{ allMasters?: boolean, record?: boolean }} [opts]
+     */
+    commitSteps(steps, label, { allMasters = s.allMasters || undefined, record = true } = {}) {
+      const before = shared.script.begin();
+      const given = label;
       const g = currentGlyph();
       const r = runStepsOnGlyph(registry, g, s.master, steps, { allMasters, env: { font: s.font } });
       const next = finish(g, r.glyph);
@@ -30,7 +36,10 @@ export function canvasSide(shared) {
       s.undoStack.push({ label, glyphs: { [s.glyph]: { before: g, after: next } } });
       s.redoStack = [];
       pruneSelection();
-      s.log.push({ tool: 'gesture', label, steps });
+      s.log.push({ tool: 'gesture', label, steps, glyph: s.glyph, master: s.master, ...(allMasters !== undefined ? { allMasters } : {}) });
+      // The script line replays the gesture through the same method, on the glyph and master the view lines name.
+      const scope = allMasters === true ? ' --all-masters' : allMasters === false ? ' --this-master' : '';
+      if (record) shared.script.record(`gesture ${JSON.stringify(steps)}${scope} -- ${given}`, { by: 'person', before });
       emit('gesture');
       return { warnings: summarizeWarnings(r.warnings) };
     },

@@ -360,15 +360,17 @@ function renderGlyphList() {
 function acceptDecision(id) {
   if (session.state.exports.has(id)) return acceptExport(id);
   // A click here is the person's own accept, which anatomy tags (tagEndings) need.
-  try { session.tools.commit(id, { byPerson: true }); } catch (err) { statusMsg = err.message; updateStatus(); }
+  try { session.recorded(`accept ${id}`, () => session.tools.commit(id, { byPerson: true })); } catch (err) { statusMsg = err.message; updateStatus(); }
 }
 function rejectDecision(id) {
-  try { session.tools.commit(id, { reject: true }); } catch (err) { statusMsg = err.message; updateStatus(); }
+  try { session.recorded(`reject ${id}`, () => session.tools.commit(id, { reject: true })); } catch (err) { statusMsg = err.message; updateStatus(); }
 }
 // Accepting an export writes a file: the click is the person's own, so the download is allowed.
 async function acceptExport(id) {
   try {
     const r = await session.files.accept(id);
+    // Writing a file is never replayed: the script keeps a comment that says it happened.
+    session.noteLine(`# accepted ${id}: ${r.skill ? `skill ${r.skill}` : `exported ${r.exported}`} (not replayed)`);
     statusMsg = r.skill ? `${r.action === 'delete' ? 'Deleted' : 'Saved'} skill ${r.skill}${r.note ? `. ${r.note}` : ''}` : `Exported ${r.exported}`;
   } catch (err) { statusMsg = err.message; }
   updateStatus();
@@ -460,8 +462,8 @@ ui.effect(() => Object.keys(ui).filter((k) => !['sync', 'dispose', 'effect'].inc
 
 $('fit').onclick = fit;
 $('all-masters').onchange = (e) => session.canvas.setAllMasters(e.target.checked);
-$('undo').onclick = () => session.tools.history('undo');
-$('redo').onclick = () => session.tools.history('redo');
+$('undo').onclick = () => session.recorded('undo', () => session.tools.history('undo'));
+$('redo').onclick = () => session.recorded('redo', () => session.tools.history('redo'));
 window.addEventListener('resize', requestRender);
 
 const decisions = mountDecisionCards({

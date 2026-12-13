@@ -32,6 +32,8 @@ export function createState(opts) {
     undoStack: [],
     redoStack: [],
     log: [],
+    script: [], // the session script: one CLI line per act, whoever made it, with the view lines before it (script.js)
+    actor: null, // who is acting while a tool runs: 'agent' during a model call, else the person
     preview: null, // { glyph: name, data: glyph } while a drag is in progress
     lastFind: null, // { handle, glyphIds, count } of the last find, while its highlight shows
     line: null, // glyph names in the edit view's text line; null means the glyph in view and its neighbours in font order

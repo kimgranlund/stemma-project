@@ -48,7 +48,7 @@ test('a tool call runs against the session and the answer completes the turn', a
   assert.equal(chat.messages.length, 4);
   assert.equal(events.filter((e) => e.type === 'delta').map((e) => e.text).join(''), 'Adding it.Done.');
   assert.equal(events.at(-1).type, 'complete');
-  assert.match(chat.script(), /^edit \[\{"op":"insertNode".* -- Add a point in the middle of the shoulder$/);
+  assert.match(chat.script(), /^glyph n\nmaster Light\nedit \[\{"op":"insertNode".* --glyph n --master Light -- Add a point in the middle of the shoulder$/);
 });
 
 test('history is append-only: each request starts with the last one unchanged', async () => {

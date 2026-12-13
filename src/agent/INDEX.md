@@ -25,6 +25,7 @@ The session and everything that talks to the model: the session tools, the CLI a
 | `recipes.js` | Recipes: accented letters built from components bound to anchors (issue #81). |
 | `resultSets.js` | Named result sets ($c1, $c2...) from find, held by stable id. |
 | `screenView.js` | What the agent sees of the screen around the canvas (docs/design/agent-tool-api.md, "What the agent sees of the screen"): the scene and split, the open left pane, the right tab, … |
+| `script.js` | The session script: one CLI line per act, whoever made it (the agent's tool calls, a command typed in the chat, the CLI box or ⌘K, a pane's button, a canvas gesture), so a session … |
 | `session.js` | The session: the harness state that the canvas, the agent and the CLI share. |
 | `sessionApi.js` | The session's API: what the page, the CLI, the chat and the file service call, beside the tools. |
 | `sessionState.js` | The session's state: one plain object that the tools, the canvas side and the API read and write, and the find highlight kept by result-set handle. |

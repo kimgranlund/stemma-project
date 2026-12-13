@@ -279,12 +279,12 @@ export function editTools(shared) {
       }
       if (!propose && glyphCount <= limit && pairCount <= limit) {
         s.proposals.set(id, proposal);
-        s.log.push({ tool: 'edit', proposal: id, steps, why: proposal.why, direct: true });
+        s.log.push({ tool: 'edit', proposal: id, steps, why: proposal.why, direct: true, by: s.actor ?? 'person' });
         const c = shared.tools.commit(id);
         return { applied: true, why: proposal.why, glyphs: c.accepted, ...extra, masters, stale: c.stale, steps: steps.length, undoLabel: c.undoLabel, glyphInView: s.glyph, warnings: warningText };
       }
       s.proposals.set(id, proposal);
-      s.log.push({ tool: 'edit', proposal: id, steps, why: proposal.why });
+      s.log.push({ tool: 'edit', proposal: id, steps, why: proposal.why, by: s.actor ?? 'person' });
       emit('proposal');
       const reason = tags ? 'anatomy tags are confirmed by the designer, once per glyph'
         : listed ? `${listed.op} always asks for review`

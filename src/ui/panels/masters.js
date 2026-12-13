@@ -211,7 +211,7 @@ function mountPanel(html, el, { session, ui }) {
     /** Run steps as one edit and say what happened in the note line. True when it applied or waits in Decisions. */
     const run = (steps, why) => {
       try {
-        const r = session.tools.edit(steps, { why });
+        const r = session.act('edit', { steps, why });
         if (r.proposal) setNote(() => ({ text: `Waiting in Decisions: ${r.reason}.`, warn: false }));
         else setNote(() => ({ text: r.warnings?.length ? r.warnings.join(' · ') : `${why}.`, warn: !!r.warnings?.length }));
         return true;

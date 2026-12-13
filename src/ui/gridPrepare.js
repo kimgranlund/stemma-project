@@ -100,8 +100,8 @@ export function createGridBar({ session }) {
       try {
         // The person saw the preview and pressed Add: that is the review, so the edit is made as a
         // proposal and accepted at once, one undo step, whatever its size.
-        const r = session.tools.edit([{ op: 'createGlyphs', args: { chars } }], { why: `Add ${chars}`, propose: true });
-        const c = session.tools.commit(r.proposal);
+        const r = session.act('edit', { steps: [{ op: 'createGlyphs', args: { chars } }], why: `Add ${chars}`, propose: true });
+        const c = session.act('commit', { proposal: r.proposal });
         st.message = `Added ${c.accepted?.length ?? 0} glyph${c.accepted?.length === 1 ? '' : 's'} (${chars}); one undo takes them back.`;
         st.preview = null;
       } catch (err) {

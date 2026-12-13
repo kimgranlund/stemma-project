@@ -149,7 +149,8 @@ function specs(registry) {
         additionalProperties: false,
       },
       run: (s, i) => s.tools.edit(i.steps, { why: i.why, propose: !!i.propose }),
-      cli: (i) => `edit ${JSON.stringify(i.steps)}${i.propose ? ' --propose' : ''} -- ${i.why}`,
+      // Pinned to the glyph and master in view when the call ran (view), so the line replays alone on any session.
+      cli: (i, view) => `edit ${JSON.stringify(i.steps)}${view ? ` --glyph ${quote(view.glyph)} --master ${quote(view.master)}` : ''}${i.propose ? ' --propose' : ''} -- ${i.why}`,
     },
     {
       name: 'draw',
@@ -184,6 +185,7 @@ function specs(registry) {
         properties: {
           treatment: str('The treatment name or a lexicon word for it, such as inkTrap, "ink-bleed well" or serif.'),
           target: str('A $set handle or a selector.'),
+          ids: strList('Instead of target: stable ids or addresses of the corners or endings (n4, nx4x7, n/Light/n4); a bare id means the glyph in view.'),
           params: { type: 'object', description: "The treatment's parameters, as describe(treatment) shows them." },
           mode: { type: 'string', enum: ['live', 'bake'], description: 'live (default) stays attached and re-applies on edits; bake makes ordinary nodes.' },
           why: str('One line for the undo label.'),
@@ -192,11 +194,11 @@ function specs(registry) {
         required: ['treatment'],
         additionalProperties: false,
       },
-      run: (s, i) => s.tools.apply(i.treatment, i.target, i.params ?? {}, {
+      run: (s, i) => s.tools.apply(i.treatment, i.ids ?? i.target, i.params ?? {}, {
         ...(i.mode ? { mode: i.mode } : {}), ...(i.why ? { why: i.why } : {}), ...(i.propose ? { propose: true } : {}),
       }),
       cli: (i) => [
-        'apply', quote(i.treatment), i.target ?? '',
+        'apply', quote(i.treatment), i.ids ? `--ids ${i.ids.join(',')}` : i.target ?? '',
         ...Object.entries(i.params ?? {}).map(([k, v]) => `--${k} ${quote(typeof v === 'string' ? v : JSON.stringify(v))}`),
         i.mode ? `--${i.mode}` : '', i.propose ? '--propose' : '', i.why ? `--why ${JSON.stringify(i.why)}` : '',
       ].filter(Boolean).join(' '),
@@ -542,29 +544,70 @@ export function createModelTools(registry) {
     return problems.length ? `${name}: ${problems.join('; ')}` : null;
   }
 
-  /** The CLI line for a call, or null for a tool with no spelling. */
-  function cliLine(name, input) {
+  /**
+   * The CLI line for a call, or null for a tool with no spelling. view: the glyph and master in view
+   * (names) when the call runs; a line that would otherwise default to them names them, so it replays alone.
+   * @param {string} name @param {any} input @param {{ glyph: string, master: string } | null} [view]
+   */
+  function cliLine(name, input, view = null) {
     const t = byName.get(name);
-    return t ? t.cli(input ?? {}) : null;
+    return t ? t.cli(input ?? {}, view ?? undefined) : null;
   }
 
   /**
    * Run one tool call. Never throws: a bad input or a failing tool comes back as
    * { isError: true, content } so the model reads the teaching error and retries.
    */
-  async function dispatch(session, name, input) {
+  async function dispatch(session, name, input, { by = 'agent' } = {}) {
     const problem = checkInput(name, input);
     if (problem) return { isError: true, content: problem, cli: null };
-    const cli = cliLine(name, input);
+    const cli = cliLine(name, input, viewOf(session));
+    const before = session.scriptBegin?.();
     try {
-      const result = await byName.get(name).run(session, input);
+      const tool = /** @type {any} */ (byName.get(name));
+      const run = () => tool.run(session, input);
+      const result = await (by === 'agent' && session.asAgent ? session.asAgent(run) : run());
+      session.recordLine?.(cli, { by, before });
       return { isError: false, content: serialize(result), cli };
     } catch (err) {
-      return { isError: true, content: String(err?.message ?? err), cli };
+      const content = String(err?.message ?? err);
+      session.recordLine?.(cli, { by, before, error: content });
+      return { isError: true, content, cli };
     }
   }
 
-  return { names: () => [...byName.keys()], definitions, checkInput, cliLine, dispatch, effect: (n) => byName.get(n)?.effect };
+  /**
+   * Run one call for the person (a pane's button): the same input, run and script line as the
+   * agent's, logged as the person's. Returns the tool's result (a promise only for a tool that is
+   * asynchronous) and throws its error.
+   * @param {any} session @param {string} name @param {any} input
+   */
+  function act(session, name, input) {
+    const problem = checkInput(name, input);
+    if (problem) throw new Error(problem);
+    const cli = cliLine(name, input, viewOf(session));
+    const before = session.scriptBegin?.();
+    const failed = (/** @type {any} */ err) => { session.recordLine?.(cli, { by: 'person', before, error: String(err?.message ?? err) }); throw err; };
+    let result;
+    try { result = /** @type {any} */ (byName.get(name)).run(session, input); } catch (err) { return failed(err); }
+    // A synchronous tool (edit, commit) answers at once, so a pane keeps its synchronous code.
+    if (result && typeof result.then === 'function') return result.then((r) => { session.recordLine?.(cli, { by: 'person', before }); return r; }, failed);
+    session.recordLine?.(cli, { by: 'person', before });
+    return result;
+  }
+
+  return { names: () => [...byName.keys()], definitions, checkInput, cliLine, dispatch, act, effect: (n) => byName.get(n)?.effect };
+}
+
+/**
+ * The glyph and master in view, by name, for pinning a line; null for a session without a font (a stub in a test).
+ * @param {any} session @returns {{ glyph: string, master: string } | null}
+ */
+function viewOf(session) {
+  const st = session?.state;
+  if (!st?.glyph || !session.font?.masters) return null;
+  const m = session.font.masters.find((/** @type {any} */ x) => x.id === st.master);
+  return { glyph: st.glyph, master: m?.name ?? st.master };
 }
 
 function serialize(result) {

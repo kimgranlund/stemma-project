@@ -219,7 +219,7 @@ test('/name sends the skill text with the request and makes it active; the trans
   assert.equal(first.at(-1).text, 'on the n');
   assert.ok(events.some((e) => e.type === 'step' && e.skill === 'ink-traps'));
   assert.equal(traps(session), 1);
-  assert.equal(chat.script(), `skill ink-traps\napply inkTrap ${TRAPS}`);
+  assert.equal(chat.script(), `glyph n\nmaster Light\nskill ink-traps\napply inkTrap ${TRAPS}`);
   // Only the designer's words go to the unknown-word queue, not the skill's.
   assert.equal(session.words.open().length, 0);
 });
@@ -240,7 +240,7 @@ test('an active skill refuses tools it does not list; the font and undo stay as 
   assert.match(refused.content, /edit is not allowed while the skill ink-traps is active\. Allowed: context, find, inspect, apply, check, skill, describe/);
   assert.ok(events.some((e) => e.type === 'tool' && e.refused));
   // The refused edit changed nothing and has no CLI line, so a replayed script never runs it.
-  assert.equal(chat.script(), `skill ink-traps\napply inkTrap ${TRAPS}`);
+  assert.equal(chat.script(), `glyph n\nmaster Light\nskill ink-traps\napply inkTrap ${TRAPS}`);
   assert.equal(traps(session), 1);
   assert.equal(session.state.undoStack.length, 1);
   assert.notEqual(JSON.stringify(session.font.glyphs.n), before);

@@ -17,6 +17,7 @@
 //   sessionState.js   the state object and the find highlight
 //   sessionView.js    what is in view and pointed at, the Proof runs, the live outline
 //   sessionApi.js     the API beside the tools: subscribe, loadFont, contexts for the chat, exports
+//   script.js         the session script: every caller's acts as CLI lines, with the view lines they read
 //
 // apply attaches an L2 treatment (inkTrap) as live data on each layer; the
 // canvas, render and check read the live outline (session.live). Treatments
@@ -50,6 +51,7 @@ import { createState } from './sessionState.js';
 import { viewHelpers } from './sessionView.js';
 import { screenHelpers } from './screenView.js';
 import { sessionApi } from './sessionApi.js';
+import { scriptRecorder } from './script.js';
 
 /**
  * @param {{ font?: any, pool?: any, glyph?: string, master?: string, unknownWords?: any, skills?: { path: string, text: string }[] }} [opts]
@@ -139,6 +141,7 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
   const shared = {
     whileCurrent, occurrenceInView, applyGlyphChanges, componentRefusal, currentGlyph, designspaceContext, diffGlyphs, emit, ensureView, finish, glyphsInView, viewIdEpoch, highlightSet, proofRuns, proofGapNow, inferredEndings, inkOf, keepMasterInView, kerningPreview, liveOf, masterName, metaDiff, metaStale, staleReads, fieldRecord, newlyBrokenComponents, normalizeSteps, parseQueued, pruneSelection, referents, replaceGlyph, resolveIds, s, stepMasters, summarizeWarnings,
     screenNow, screenManifest, screenNote,
+    script: scriptRecorder(s, { masterName }),
     nextId, tools: null, api: null,
   };
   const families = { ...readTools(shared), ...outlineTools(shared), ...textTools(shared), ...editTools(shared), ...commitTools(shared), ...tuneTools(shared), ...projectTools(shared), ...questionTools(shared) };

@@ -11,6 +11,9 @@
 //   edit createGlyph char=K -- New K            edit setSidebearings left=60 right=60 --glyph K
 //   accept            reject            accept $p2 --glyphs n,o
 //   masters all       masters current   (gestures move every master, or only the current one)
+//   glyph o           master Bold       (the glyph and master in view)
+//   select --ids n2,n4    select --none     (the selection by id, as the session script writes it)
+//   gesture [{"op":"moveNodes","args":{"ids":["n4"],"dx":0,"dy":8}}] -- Drag   (a canvas gesture, as the script writes it)
 //   metrics o,n --master Bold      (advance width, sidebearings and bounds of any glyph)
 //   gap 3     gap off     gap kerning off      (Proof: pick the gap after run 3, from 0, and explain its kerning; draw without kerning)
 //   kerning T odieresis [--master Bold]   kerning W   kerning      (why a pair kerns as it does; a glyph's groups; every group)
@@ -24,6 +27,7 @@
 //   words             words all         (the unknown-word queue)
 //   apply inkTrap $c1 --depth 0.5stem --shape round      apply inkTrap 'all / all >> corner[concave][sharp]'
 //   apply inkTrap $c1 depth=30 aperture=20 --bake --propose
+//   apply inkTrap --ids n4,nx4x7      (corners by id; a bare id is in the glyph in view)
 //   apply serif 'n,i / all >> ending' --extend 0.75stem --thickness 0.3stem --bracket 0.4stem --sides left
 //   cuts T --master Bold      cuts T --at 210,600     (treatment targets; the same list the canvas picks from)
 //   tune t1 --depth 40 --clear aperture [--preview]     (change some params of placed treatments, every master checked)
@@ -93,7 +97,7 @@ function tokenize(s) {
   return s.match(/(?:"[^"]*"|'[^']*'|[^\s"']+|["'])+/g)?.map((t) => t.replace(/^(["'])([^]*)\1$/, '$2').replace(/^([^"'=\s]+=)(["'])([^]*)\2$/, '$1$3')) ?? [];
 }
 
-const APPLY_OPTIONS = new Set(['mode', 'why', 'masters']);
+const APPLY_OPTIONS = new Set(['mode', 'why']);
 
 /** "inkTrap $c1 --depth 0.5stem --bake" -> [treatment, target, params, options] */
 export function parseApply(rest) {
@@ -107,6 +111,7 @@ export function parseApply(rest) {
   }
   const treatment = toks.splice(0, take).join(' ');
   const params = {}, options = {}, target = [];
+  let ids = null;
   for (let i = 0; i < toks.length; i++) {
     const tok = toks[i];
     let key, value;
@@ -114,6 +119,7 @@ export function parseApply(rest) {
       key = tok.slice(2);
       if (key === 'bake' || key === 'live') { options.mode = key; continue; }
       if (key === 'propose') { options.propose = true; continue; }
+      if (key === 'ids') { if (toks[i + 1] === undefined) throw new Error('apply: --ids needs ids, as in apply inkTrap --ids n4,n7'); ids = toks[++i].split(','); continue; }
       value = toks[++i];
     } else if (/^\w+=/.test(tok)) {
       [key, value] = [tok.slice(0, tok.indexOf('=')), tok.slice(tok.indexOf('=') + 1)];
@@ -121,7 +127,7 @@ export function parseApply(rest) {
     if (value === undefined) throw new Error(`apply: --${key} needs a value`);
     (APPLY_OPTIONS.has(key) ? options : params)[key] = coerce(value);
   }
-  return [treatment, target.length ? target.join(' ') : undefined, params, options];
+  return [treatment, ids ?? (target.length ? target.join(' ') : undefined), params, options];
 }
 
 function files(session) {
@@ -150,6 +156,18 @@ export const COMMAND_TABLE = {
     return m ? t.find(m[1], { name: m[2] }) : t.find(rest);
   },
   async select({ session, t, rest }) {
+    // select --ids n2,n4 | select --none: the selection by id, as the script writes it before an act that reads it.
+    if (rest.trim() === '--none') { session.canvas.setSelection([]); return { selected: 0 }; }
+    const byIds = rest.match(/^--ids\s+(\S+)$/);
+    if (byIds) {
+      const ids = byIds[1].split(',');
+      const layer = session.layer;
+      const have = new Set([...(layer?.paths ?? []).flatMap((/** @type {any} */ p) => p.points.map((/** @type {any} */ q) => q.id)), ...(layer?.anchors ?? []).map((/** @type {any} */ a) => a.id)]);
+      const missing = ids.filter((id) => !have.has(id));
+      if (missing.length) throw new Error(`select --ids: no ${missing.join(', ')} in ${session.state.glyph}; give ids of points in the glyph in view, or "select --none"`);
+      session.canvas.setSelection(ids);
+      return { selected: ids.length };
+    }
     const r = await t.find(rest.includes('>>') ? rest : `@current / @current >> ${rest}`, { inPool: false });
     const set = session.state.sets.get(r.handle);
     // Junctions of the ink outline are not drawn points, so they are not selected (apply and cuts take them).
@@ -224,7 +242,9 @@ export const COMMAND_TABLE = {
     let scope;
     body = body.replace(/(^|\s)--(this|every)-master(?=\s|$)/, (_, pre, w) => { scope = w === 'this' ? 'this' : 'all'; return ' '; });
     const scoped = (list) => (scope ? list.map((st) => ({ scope, ...st })) : list);
-    body = body.replace(/(^|\s)--glyph\s+(\S+)(?=\s|$)/, (_, pre, g) => { opts.glyph = g; return ' '; }).trim();
+    // --glyph and --master: the glyph and master the steps default to (the model's lines name the ones in view).
+    body = body.replace(/(^|\s)--glyph\s+("[^"]*"|\S+)(?=\s|$)/, (_, pre, g) => { opts.glyph = g.replace(/^"(.*)"$/, '$1'); return ' '; });
+    body = body.replace(/(^|\s)--master\s+("[^"]*"|\S+)(?=\s|$)/, (_, pre, m) => { opts.master = m.replace(/^"(.*)"$/, '$1'); return ' '; }).trim();
     if (body.startsWith('[') || body.startsWith('{')) { const parsed = JSON.parse(body); return t.edit(scoped(Array.isArray(parsed) ? parsed : [parsed]), opts); }
     const [op, ...tokens] = tokenize(body);
     const args = parseArgs(op, tokens);
@@ -237,6 +257,38 @@ export const COMMAND_TABLE = {
     return t.edit(scoped([{ op, args }]), opts);
   },
   propose: (c) => COMMAND_TABLE.edit(c),
+  glyph({ session, rest }) {
+    // glyph NAME: the glyph in view (the canvas edits it; tools default to it). No name: which one it is.
+    const name = tokenize(rest)[0];
+    if (name) {
+      if (!session.font.glyphs[name]) throw new Error(`glyph: no glyph ${name} in this font. "glyph" alone names the glyph in view; context lists the glyphs.`);
+      session.canvas.setGlyph(name);
+    }
+    return { glyph: session.state.glyph };
+  },
+  master({ session, rest }) {
+    // master NAME: the master in view, by name or id. No name: which one it is.
+    const name = tokenize(rest).join(' ');
+    if (name) {
+      const ms = session.font.masters;
+      const m = ms.find((/** @type {any} */ x) => x.name === name || x.id === name) ?? ms.find((/** @type {any} */ x) => x.name.toLowerCase() === name.toLowerCase());
+      if (!m) throw new Error(`master: no master ${name}. Masters: ${ms.map((/** @type {any} */ x) => x.name).join(', ')}.`);
+      session.canvas.setMaster(m.id);
+    }
+    return { master: masterNameOf(session) };
+  },
+  gesture({ session, rest }) {
+    // gesture [steps] [--all-masters|--this-master] -- Label: a canvas gesture as the script writes it; one undo
+    // step on the glyph and master in view through canvas.commitSteps, exactly as the drag made it.
+    let [body, label] = rest.split(/\s+--\s+/);
+    let allMasters;
+    body = body.replace(/(^|\s)--(all|this)-masters?(?=\s|$)/, (_, pre, w) => { allMasters = w === 'all'; return ' '; }).trim();
+    let steps;
+    try { steps = JSON.parse(body); } catch { throw new Error('gesture: give the steps as JSON, such as gesture [{"op":"moveNodes","args":{"ids":["n4"],"dx":0,"dy":8}}] -- Drag'); }
+    if (!Array.isArray(steps) || !steps.length) throw new Error('gesture: the steps are a JSON list of { op, args }');
+    for (const st of steps) registry.get(st.op);
+    return session.canvas.commitSteps(steps, label?.trim() || 'Gesture', { allMasters, record: false });
+  },
   masters({ session, rest }) {
     // masters all | masters current: the opt-in "move in all masters" mode for gestures.
     if (rest === 'all' || rest === 'current') session.canvas.setAllMasters(rest === 'all');
@@ -331,7 +383,7 @@ export const COMMAND_TABLE = {
     const action = (sp2 < 0 ? rest : rest.slice(0, sp2)).toLowerCase();
     const ACTIONS = { save: 'save', copy: 'save --as', list: 'projects', open: 'open', export: 'export', checkpoint: 'checkpoint', checkpoints: 'checkpoints', restore: 'restore' };
     if (!ACTIONS[action]) throw new Error(`project: give one of ${Object.keys(ACTIONS).join(', ')}, such as project save`);
-    return runCommand(session, `${ACTIONS[action]}${sp2 < 0 ? '' : rest.slice(sp2)}`);
+    return runCommand(session, `${ACTIONS[action]}${sp2 < 0 ? '' : rest.slice(sp2)}`, { record: false });
   },
   save({ session, rest }) {
     // save | save --as "New family": a copy as a new project, which stays open (#88)
@@ -526,15 +578,30 @@ export const COMMAND_TABLE = {
   },
 };
 
-/** Run one command line against a session. Returns a result object. */
-export async function runCommand(session, line) {
+/**
+ * Run one command line against a session. Returns a result object. The line goes in the session
+ * script (src/agent/script.js) as the person's, after the view lines it reads; record: false runs it
+ * unwritten (a command that runs another, such as project).
+ * @param {any} session @param {string} line @param {{ record?: boolean }} [opts]
+ */
+export async function runCommand(session, line, { record = true } = {}) {
   const text = line.trim().replace(/^[/>]\s*/, '').replace(/^stemma\s+/, '');
   // "# …" is a comment: a script's notes, such as the image a request carried ("# image sha256:…").
   if (!text || text.startsWith('#')) return null;
   const sp = text.indexOf(' ');
   const cmd = (sp < 0 ? text : text.slice(0, sp)).toLowerCase();
   const rest = sp < 0 ? '' : text.slice(sp + 1).trim();
-  if (Object.hasOwn(COMMAND_TABLE, cmd)) return COMMAND_TABLE[cmd]({ session, t: session.tools, rest, cmd });
+  if (Object.hasOwn(COMMAND_TABLE, cmd)) {
+    const before = record ? session.scriptBegin?.() : undefined;
+    try {
+      const r = await COMMAND_TABLE[cmd]({ session, t: session.tools, rest, cmd });
+      if (record) session.recordLine?.(text, { by: 'person', before });
+      return r;
+    } catch (err) {
+      if (record) session.recordLine?.(text, { by: 'person', before, error: String(/** @type {any} */ (err)?.message ?? err) });
+      throw err;
+    }
+  }
   const k = session.skills?.get(cmd);
   if (k) throw new Error(`"${cmd}" is a skill, not a command. Send /${cmd} in the chat to use it, or run "skill ${cmd}" to read it.`);
   throw new Error(`Unknown command "${cmd}". Commands: ${COMMANDS.join(', ')}.`);
