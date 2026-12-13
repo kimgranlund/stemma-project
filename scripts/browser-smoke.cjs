@@ -1,6 +1,7 @@
 #!/usr/bin/env node
-// Browser smoke test and frame-budget check. Needs Playwright with Chromium
-// (not a dependency of this repo). Start the server first: npm start
+// Browser smoke test and frame-budget check. Needs Playwright's Chromium
+// (npx playwright install chromium). Start the server first (npm start), or
+// run npm run smoke:timing, which starts it
 //   node scripts/browser-smoke.cjs [url]
 // Checks: the page loads without errors, a font-wide find runs in real Web
 // Workers, a node drag and a handle drag commit one step each, the All
