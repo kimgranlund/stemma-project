@@ -14,7 +14,7 @@ The session and everything that talks to the model: the session tools, the CLI a
 | `cli.js` | The CLI: the chat box with a prefix, parsed by the same registry the agent uses. |
 | `commitTools.js` | The session's tools that settle changes: commit (accept or reject a proposal, whole or by glyph) and history (undo, redo, list). |
 | `designspacePreview.js` | The preview an edit to the designspace carries (#88): each axis's tag and name, each master's and named instance's place before and after (in user coordinates, as the Masters pane … |
-| `editTools.js` | The session's tools that change the font: edit, apply, draw and script. |
+| `editTools.js` | The session's tools that change the font: edit, apply and draw. |
 | `images.js` | Images in the chat: a picture pasted, dropped or picked in the composer goes with the next message as a Messages API image block (docs/design/chat-images.md). |
 | `markdown.js` | A small, safe reader for the Markdown the model writes in chat replies: the GitHub-flavoured subset a reply uses. |
 | `module.json` | The folder's manifest: layer L4, may import core, ops, measure, select, treatments, draw, workers, store, vocab, skills, pathops, diag, tools; runs in page, node; touches the DOM. |

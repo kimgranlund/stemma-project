@@ -1,6 +1,6 @@
-// The session's tools that change the font: edit, apply, draw and script. Every change is
+// The session's tools that change the font: edit, apply and draw. Every change is
 // { op, args } steps through the registry, applied directly as one undo step or held as a
-// proposal ($pN); script is not built yet. commitTools.js settles proposals and history;
+// proposal ($pN). Code mode (a script tool) is a later slice (docs/design/agent-tool-api.md). commitTools.js settles proposals and history;
 // tuneTools.js holds recipes, spacing and tune.
 
 import { registry } from '../ops/index.js';
@@ -452,10 +452,6 @@ export function editTools(shared) {
       const r = shared.tools.edit(steps, { why: label, glyph: name, propose });
       s.log.push({ tool: 'draw', glyph: name, skeleton: skeleton ? 'given' : 'built-in' });
       return { ...r, glyph: name, skeleton: skeleton ? 'given' : 'built-in', measurements: compiled.report, measuredOn: compiled.from, assumed: compiled.assumed };
-    },
-    /** Code mode runs in a fresh worker; not in this prototype yet. */
-    script() {
-      throw new Error('script: code mode is not implemented in this prototype yet.');
     },
   };
 }

@@ -7,7 +7,7 @@
 //   readTools.js      read-only and view tools (context, find, inspect, measure, uses, metrics, render, check, describe)
 //   outlineTools.js   read-only tools about one glyph's outline: anatomy, cuts, interpolate, landmarks
 //   textTools.js      read-only tools about text: kerning, sample
-//   editTools.js      tools that change the font (edit, apply, draw, script)
+//   editTools.js      tools that change the font (edit, apply, draw)
 //   commitTools.js    commit and history: settle proposals, undo and redo
 //   tuneTools.js      recipes, spacing and tune: adjust what is drawn, through edit
 //   projectTools.js   project, skill, writeSkill
@@ -147,7 +147,7 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
     nextId, tools: null, api: null,
   };
   const families = { ...readTools(shared), ...outlineTools(shared), ...textTools(shared), ...editTools(shared), ...commitTools(shared), ...tuneTools(shared), ...projectTools(shared), ...questionTools(shared), ...viewTools(shared) };
-  const tools = Object.fromEntries(['context', 'find', 'inspect', 'measure', 'metrics', 'uses', 'spacing', 'kerning', 'interpolate', 'landmarks', 'anatomy', 'edit', 'apply', 'cuts', 'tune', 'recipes', 'draw', 'script', 'render', 'check', 'commit', 'history', 'project', 'derive', 'sample', 'skill', 'writeSkill', 'ask', 'answer', 'describe', 'view', 'words'].map((name) => [name, families[name]]));
+  const tools = Object.fromEntries(['context', 'find', 'inspect', 'measure', 'metrics', 'uses', 'spacing', 'kerning', 'interpolate', 'landmarks', 'anatomy', 'edit', 'apply', 'cuts', 'tune', 'recipes', 'draw', 'render', 'check', 'commit', 'history', 'project', 'derive', 'sample', 'skill', 'writeSkill', 'ask', 'answer', 'describe', 'view', 'words'].map((name) => [name, families[name]]));
   shared.tools = tools;
 
 

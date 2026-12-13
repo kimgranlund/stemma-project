@@ -118,7 +118,7 @@ The model sees 18 tools (`src/agent/modelTools.js`). Operation and treatment nam
 | `anatomy` | Counters and straight stems of a glyph, per master, with widths and sides as addresses, and every segment as counter side or outer side | read-only | `stemma anatomy n --horizontal` |
 | `edit` | A list of L0 steps on ids, in one proposal | proposes | `stemma edit insertNode a/Bold/p0/s3 --arc 0.5` |
 | `apply` | An L2 treatment on a handle or selector, with params, scope and live or bake mode | proposes | `stemma apply inkTrap $traps --depth 0.6stem` |
-| `script` | JavaScript against the SDK in a sandboxed Web Worker; can only emit steps into a proposal | proposes | `stemma run traps.``j``s --dry-run` |
+| `script` | **Not built yet.** JavaScript against the SDK in a sandboxed Web Worker; can only emit steps into a proposal. Its own slice; until then no session tool or command stands in for it | proposes | `stemma run traps.``j``s --dry-run` (planned) |
 | `render` | PNG or SVG of a glyph, a proposal's before and after, or a grid of glyphs, for the model to look at | read-only | `stemma render $p1 --grid` |
 | `cuts` | Treatment targets of a glyph in one master: inside corners and junctions of the ink outline, and each placed treatment with whether it is drawn; `at` picks one at a point as a canvas click does, and refuses to guess between two. Added 12 December 2026 | read-only | `stemma cuts T --at 290,640` |
 | `tune` | Changes some params of placed treatments (`set` merges into overrides, `clear` restores inheritance), after checking every master; refuses if any placement would not be drawn. Added 12 December 2026 | edits, or proposes with `preview` | `stemma tune t1 --depth 40 --clear aperture` |
