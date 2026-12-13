@@ -96,7 +96,8 @@ function compareWithGlyphsLib(tree, ref, skip) {
   const dirs = [...new Set([...tree.keys()].filter((p) => p.includes('.ufo/')).map((p) => p.split('/')[0]))];
   assert.equal(dirs.length, Object.keys(ref.masters).length, 'one UFO per master');
   const ds = parseXML([...tree].find(([p]) => p.endsWith('.designspace'))[1]);
-  const sources = elements(firstElement(ds, 'sources'), 'source');
+  // Sparse layer sources (brace layers) are checked in test/intermediates.test.js; the reference lists masters only.
+  const sources = elements(firstElement(ds, 'sources'), 'source').filter((src) => !src.attrs.layer);
   const axisNames = elements(firstElement(ds, 'axes'), 'axis').map((a) => a.attrs.name);
   // The axis default is a user value; the sources sit at design values, through the axis map when there is one.
   const toDesign = (a, u) => { const m = elements(a, 'map').map((x) => [Number(x.attrs.input), Number(x.attrs.output)]); return m.length ? piecewiseLinearMap(u, Object.fromEntries(m)) : u; };
@@ -135,6 +136,24 @@ function compareWithGlyphsLib(tree, ref, skip) {
       compared++;
     }
   }
+  // Brace layers: a sparse source per layer, named and placed as glyphsLib places it, and the glyphs in that UFO layer.
+  const layerSources = elements(firstElement(ds, 'sources'), 'source').filter((src) => src.attrs.layer);
+  assert.deepEqual(layerSources.map((src) => [src.attrs.layer, src.attrs.name, at(src)]), (ref.layerSources ?? []).map((l) => [l.layer, l.name, l.location]), 'brace layer sources');
+  for (const want of ref.layerSources ?? []) {
+    const src = layerSources.find((x) => x.attrs.layer === want.layer);
+    const d = src.attrs.filename;
+    assert.equal(parsePlist(tree.get(`${d}/fontinfo.plist`)).styleName, want.master, `${want.layer} sits in ${want.master}'s UFO`);
+    const folder = parsePlist(tree.get(`${d}/layercontents.plist`)).find(([n]) => n === want.layer)[1];
+    const contents = parsePlist(tree.get(`${d}/${folder}/contents.plist`));
+    assert.deepEqual(Object.keys(contents).sort(), Object.keys(want.glyphs), `${want.layer} glyphs`);
+    for (const [name, g] of Object.entries(want.glyphs)) {
+      const x = parseXML(tree.get(`${d}/${folder}/${contents[name]}`));
+      const outline = firstElement(x, 'outline');
+      assert.equal(Number(firstElement(x, 'advance').attrs.width), g.width, `${want.layer} ${name} width`);
+      assert.deepEqual(outline ? elements(outline, 'contour').map((c) => elements(c, 'point').map((p) => [Number(p.attrs.x), Number(p.attrs.y), p.attrs.type ?? null])) : [], g.contours, `${want.layer} ${name} contours`);
+      compared++;
+    }
+  }
   return compared;
 }
 
@@ -146,7 +165,7 @@ test('import: a Glyphs 3 file gives the UFOs glyphsLib gives', async () => {
   assert.equal(report.notImported['smart component settings'], undefined);
   const skip = smartUsers(parseOpenStep(text));
   assert.deepEqual([...skip].sort(), ['h', 'm', 'n']);
-  assert.equal(compareWithGlyphsLib(tree, await reference('GlyphsUnitTestSans3.glyphs'), skip), 3 * 8);
+  assert.equal(compareWithGlyphsLib(tree, await reference('GlyphsUnitTestSans3.glyphs'), skip), 3 * 8 + 1, 'and the a of the {155} brace layer');
 });
 
 test('import: a Glyphs 2 file gives the UFOs glyphsLib gives', async () => {
@@ -158,7 +177,7 @@ test('import: a Glyphs 2 file gives the UFOs glyphsLib gives', async () => {
   const skip = smartUsers(doc);
   assert.deepEqual([...skip].sort(), ['h', 'm', 'n']);
   // 12 glyphs (I has two unicodes, 0049 and 0069), 3 smart users left out, 3 masters.
-  assert.equal(compareWithGlyphsLib(tree, await reference('GlyphsUnitTestSans.glyphs'), skip), 3 * 9);
+  assert.equal(compareWithGlyphsLib(tree, await reference('GlyphsUnitTestSans.glyphs'), skip), 3 * 9 + 1, 'and the a of the {155, 100} brace layer');
   const I = parseXML(tree.get(`${[...tree.keys()].find((p) => p.endsWith('/glyphs/I_.glif'))}`));
   assert.deepEqual(elements(I, 'unicode').map((e) => e.attrs.hex), ['0049', '0069']);
   assert.ok(!Object.keys(report.notImported).some((k) => /^font (copyright|designer|manufacturer|kerning)/.test(k)), 'Glyphs 2 font keys are read, not reported');
@@ -166,7 +185,7 @@ test('import: a Glyphs 2 file gives the UFOs glyphsLib gives', async () => {
 
 test('import: .glyphspackage folders give the UFOs glyphsLib gives', async () => {
   // Playfair's _dollar-bar has bracket layers and dollar places it, so dollar gets bracket glyphs of its own (glyphsLib's align_alternate_layers).
-  for (const [name, smart, count] of [['GlyphsUnitTestSans3.glyphspackage', ['h', 'm', 'n'], 3 * 8], ['Playfair-dollar.glyphspackage', [], 8 * 7]]) {
+  for (const [name, smart, count] of [['GlyphsUnitTestSans3.glyphspackage', ['h', 'm', 'n'], 3 * 8 + 1], ['Playfair-dollar.glyphspackage', [], 8 * 7]]) {
     const tree = await fixtureTree(name);
     assert.equal(findPackage([...tree.keys()]), name);
     const doc = readPackage(tree);
