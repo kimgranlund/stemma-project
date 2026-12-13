@@ -97,3 +97,23 @@ test('an agent view change goes in the script, so the person\'s next act replays
   for (const line of a.scriptText().split('\n')) await runCommand(b, line, { record: false });
   assert.deepEqual(glyphsJSON(b.font), glyphsJSON(a.font));
 });
+
+test('the agent offers a page step as a button, and the person runs report and diagnostics only in the page', async () => {
+  const s = fresh();
+  const off = await tools.dispatch(s, 'view', { offer: 'open-folder', why: 'To bring in your UFOs' });
+  assert.equal(off.cli, 'view --offer open-folder --why "To bring in your UFOs"');
+  assert.match(JSON.parse(off.content).notes.join(' '), /no button to offer; the person picks "Open folder…"/);
+  const bad = await tools.dispatch(s, 'view', { offer: 'delete-project' });
+  assert.ok(bad.isError);
+  await assert.rejects(runCommand(s, 'report'), /needs the page/);
+
+  const asked = [];
+  s.canvas.handleUiRequests((req) => asked.push(req));
+  const on = await tools.dispatch(s, 'view', { offer: 'link-folder', why: 'Save to disk' });
+  assert.match(JSON.parse(on.content).offered, /Link a folder for saving…/);
+  await runCommand(s, 'report');
+  await runCommand(s, 'diagnostics export');
+  assert.deepEqual(asked, [{ offer: { id: 'link-folder', label: 'Link a folder for saving…', why: 'Save to disk' } }, { run: 'report-problem' }, { run: 'export-diagnostics' }]);
+  assert.match(s.scriptText(), /^# report \(a browser step, not replayed\)$/m);
+  assert.match(s.scriptText(), /^# diagnostics export \(a browser step, not replayed\)$/m);
+});

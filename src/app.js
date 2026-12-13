@@ -421,6 +421,9 @@ session.canvas.handleUiRequests((req) => {
   if (req.pane !== undefined) layout.openPane(req.pane);
   if (req.tab !== undefined) layout.selectTab(req.tab);
   if (req.tool !== undefined) setTool(req.tool);
+  if (req.run) pageAction(req.run);
+  // The button runs inside the person's click, so a file picker may open.
+  if (req.offer) chat.offer({ label: req.offer.label, why: req.offer.why, run: () => pageAction(req.offer.id) });
   if (req.zoom === 'fit') fit();
   else if (typeof req.zoom === 'number') {
     const r = $('canvas-wrap').getBoundingClientRect();
@@ -428,6 +431,12 @@ session.canvas.handleUiRequests((req) => {
     requestRender();
   }
 });
+/** A step in the browser (PAGE_ACTIONS): a File menu item, or the Problems form or bundle. */
+function pageAction(id) {
+  if (id === 'report-problem') problems?.openForm({});
+  else if (id === 'export-diagnostics') problems?.exportAll();
+  else /** @type {HTMLElement | null} */ (document.querySelector(`[data-act="${id === 'link-folder' ? 'link' : id}"]`))?.click();
+}
 // Each canvas scene keeps its own zoom and pan while the glyph and master stay the same.
 const sceneViews = new Map();
 let lastScene = session.state.scene;

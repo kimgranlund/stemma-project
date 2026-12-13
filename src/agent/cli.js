@@ -13,6 +13,8 @@
 //   masters all       masters current   (gestures move every master, or only the current one)
 //   glyph o           master Bold       (the glyph and master in view)
 //   view --scene proof --proof HOH --kerning off --glyph o --master Bold --pane zones --zoom fit   (the model's view tool)
+//   view --offer open-folder --why "To bring in your UFOs"   (a button in the chat the person clicks; a file picker needs their click)
+//   report            diagnostics export   (the Report a problem form and the diagnostics bundle; browser steps, never replayed)
 //   select --ids n2,n4    select --none     (the selection by id, as the session script writes it)
 //   gesture [{"op":"moveNodes","args":{"ids":["n4"],"dx":0,"dy":8}}] -- Drag   (a canvas gesture, as the script writes it)
 //   metrics o,n --master Bold      (advance width, sidebearings and bounds of any glyph)
@@ -505,6 +507,16 @@ export const COMMAND_TABLE = {
     if (!g) return { proofGap: null, note: 'No gap picked. Click between two letters in Proof, or run "gap <n>"; "gap 99" lists the gaps.' };
     return { proofGap: g, proofKerning: session.state.proofKerning, ...t.kerning(g.pair, { master: masterNameOf(session) }) };
   },
+  report({ session, rest }) {
+    // report: open the Report a problem form in the page (a browser step, never replayed).
+    if (rest.trim()) throw new Error('report: takes nothing; the form asks what happened');
+    return session.canvas.requestUi({ run: 'report-problem' });
+  },
+  diagnostics({ session, rest }) {
+    // diagnostics export: download the diagnostics bundle, as the Problems tab's Export does (never replayed).
+    if (rest.trim() !== 'export') throw new Error('diagnostics: say diagnostics export to download the bundle');
+    return session.canvas.requestUi({ run: 'export-diagnostics' });
+  },
   view({ t, rest }) {
     // view --scene proof --glyph n --master Bold --kerning off ...: the model's view tool, flag for field (VIEW_FLAGS).
     const toks = tokenize(rest);
@@ -608,6 +620,9 @@ export const COMMAND_TABLE = {
  * unwritten (a command that runs another, such as project).
  * @param {any} session @param {string} line @param {{ record?: boolean }} [opts]
  */
+/** Commands that act in the browser and leave the font and the view alone. */
+const BROWSER_ONLY = new Set(['report', 'diagnostics']);
+
 export async function runCommand(session, line, { record = true } = {}) {
   const text = line.trim().replace(/^[/>]\s*/, '').replace(/^stemma\s+/, '');
   // "# …" is a comment: a script's notes, such as the image a request carried ("# image sha256:…").
@@ -616,6 +631,12 @@ export async function runCommand(session, line, { record = true } = {}) {
   const cmd = (sp < 0 ? text : text.slice(0, sp)).toLowerCase();
   const rest = sp < 0 ? '' : text.slice(sp + 1).trim();
   if (Object.hasOwn(COMMAND_TABLE, cmd)) {
+    // A browser step (a form, a download) is a note in the script, so a replay does not repeat it.
+    if (BROWSER_ONLY.has(cmd)) {
+      const r = await COMMAND_TABLE[cmd]({ session, t: session.tools, rest, cmd });
+      if (record) session.noteLine?.(`# ${text} (a browser step, not replayed)`);
+      return r;
+    }
     const before = record ? session.scriptBegin?.() : undefined;
     try {
       const r = await COMMAND_TABLE[cmd]({ session, t: session.tools, rest, cmd });

@@ -25,6 +25,16 @@ function target(t) {
   return t === undefined || t === null || t === '' ? '@selection' : String(t);
 }
 
+/**
+ * Steps in the browser that need the person's click (a file picker opens only on one) or that
+ * leave the font alone (reporting a problem). The agent offers one as a button in the chat
+ * (view offer); the person runs one with the CLI (report, diagnostics export) or the menu.
+ */
+export const PAGE_ACTIONS = Object.freeze({
+  'open-folder': 'Open folder…', 'open-zip': 'Open .stemma.zip…', 'open-glyphs': 'Import Glyphs file…', 'link-folder': 'Link a folder for saving…',
+  'report-problem': 'Report a problem…', 'export-diagnostics': 'Export diagnostics…',
+});
+
 function quote(s) {
   return /\s/.test(s) ? `"${s}"` : s;
 }
@@ -525,7 +535,7 @@ function specs(registry) {
       // Last, so the earlier tool definitions keep their cache prefix.
       name: 'view',
       effect: 'changes the view',
-      description: 'Change what the canvas and the page show, as the person would by clicking: the scene (letter, line, masters, proof, grid, table) and split, the text line and which occurrence is edited, the Proof text, the gap picked in Proof, Proof kerning and calt on or off, the glyph and master in view, the selection (ids in the glyph in view; [] clears it), the all-masters mode, the zones overlay, the Masters inspector and its comparison master, cut mode and a picked cut (t1), and in the page the left pane (closed closes it), the right tab, the canvas tool and the zoom. describe("ui") lists the ids. Use it when the person asks to see something ("show me the Bold n in Proof"), or to point at what you are talking about; a tool that takes a glyph or master never needs the view changed first. Never an undo step; the font does not change. Returns the view afterwards.',
+      description: 'Change what the canvas and the page show, as the person would by clicking: the scene (letter, line, masters, proof, grid, table) and split, the text line and which occurrence is edited, the Proof text, the gap picked in Proof, Proof kerning and calt on or off, the glyph and master in view, the selection (ids in the glyph in view; [] clears it), the all-masters mode, the zones overlay, the Masters inspector and its comparison master, cut mode and a picked cut (t1), and in the page the left pane (closed closes it), the right tab, the canvas tool and the zoom, and a button for a step only the person can start (offer). describe("ui") lists the ids. Use it when the person asks to see something ("show me the Bold n in Proof"), or to point at what you are talking about; a tool that takes a glyph or master never needs the view changed first. Never an undo step; the font does not change. Returns the view afterwards.',
       input_schema: {
         type: 'object',
         properties: {
@@ -551,6 +561,8 @@ function specs(registry) {
           tab: str('The right tab to show, by id.'),
           tool: { type: 'string', enum: ['select', 'pen', 'measure'] },
           zoom: { description: '"fit", or a scale (1 is 100%).', anyOf: [{ type: 'string', enum: ['fit'] }, { type: 'number', minimum: 0.01 }] },
+          offer: { type: 'string', enum: Object.keys(PAGE_ACTIONS), description: 'Put a button in the chat for a step only the person\'s click can start: a file picker (open-folder, open-zip, open-glyphs, link-folder) or reporting a problem (report-problem, export-diagnostics). Nothing happens until they click.' },
+          why: str('offer: one line on the button, saying why.'),
         },
         additionalProperties: false,
       },
@@ -672,7 +684,7 @@ export const VIEW_FLAGS = [
   ['split', 'split'], ['focus', 'focus'], ['scene', 'scene'], ['line', 'line'], ['at', 'at'], ['proofText', 'proof'],
   ['glyph', 'glyph'], ['master', 'master'], ['select', 'select'], ['allMasters', 'all-masters'],
   ['gap', 'gap'], ['kerning', 'kerning'], ['calt', 'calt'], ['zones', 'zones'], ['inspect', 'inspect'], ['compare', 'compare'],
-  ['cutMode', 'cut-mode'], ['cut', 'cut'], ['pane', 'pane'], ['tab', 'tab'], ['tool', 'tool'], ['zoom', 'zoom'],
+  ['cutMode', 'cut-mode'], ['cut', 'cut'], ['pane', 'pane'], ['tab', 'tab'], ['tool', 'tool'], ['zoom', 'zoom'], ['offer', 'offer'], ['why', 'why'],
 ];
 
 /**

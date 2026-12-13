@@ -8,8 +8,10 @@ import { masterById, defaultMasterOf } from '../core/model.js';
 import { SCENES, sceneById } from '../core/scenes.js';
 import { glyphIdOf } from '../core/ids.js';
 import { kerningGaps } from '../core/kerning.js';
+import { PAGE_ACTIONS } from '../tools/modelTools.js';
 
 /** shared: the session's state and helpers, built by createSession in session.js. */
+
 export function canvasSide(shared) {
   const { s, emit, currentGlyph, finish, replaceGlyph, summarizeWarnings, pruneSelection, proofRuns, proofGapNow: currentGap } = shared;
 
@@ -219,21 +221,27 @@ export function canvasSide(shared) {
      * In the page a handler (src/app.js) carries it out and reports back through setUi; with no page
      * (a test, the command line) pane, tab and tool are recorded as they are and zoom has nothing to do.
      * Ids are checked against the UI manifest when there is one. Returns { ui, note? }.
-     * @param {{ pane?: string | null, tab?: string, tool?: string, zoom?: 'fit' | number }} next
+     * offer puts a button for a PAGE_ACTIONS step in the chat; run (the person's CLI only) starts one.
+     * @param {{ pane?: string | null, tab?: string, tool?: string, zoom?: 'fit' | number, offer?: string, run?: string, why?: string }} next
      */
     requestUi(next) {
-      const { zoom, ...parts } = next;
+      const { zoom, offer, run, why, ...parts } = next;
       if (parts.pane === 'closed') parts.pane = null;
       if (zoom !== undefined && zoom !== 'fit' && !(typeof zoom === 'number' && zoom > 0)) throw new Error(`zoom is "fit" or a scale above 0 (1 is 100%), not ${zoom}`);
+      for (const a of [offer, run]) if (a !== undefined && !Object.hasOwn(PAGE_ACTIONS, a)) throw new Error(`no page action "${a}". Page actions: ${Object.keys(PAGE_ACTIONS).join(', ')}.`);
       // Checked first, so a bad id changes nothing on the page either.
       side.setUi(parts);
-      if (!pageHandler) { return { ui: s.ui, ...(zoom !== undefined ? { note: 'No page is attached, so there is no zoom to set.' } : {}) }; }
-      pageHandler({ ...parts, ...(zoom !== undefined ? { zoom } : {}) });
-      return { ui: s.ui };
+      if (!pageHandler) {
+        if (run !== undefined) throw new Error(`${PAGE_ACTIONS[run]} needs the page: it is a step in the browser, not in the font.`);
+        const notes = [...(zoom !== undefined ? ['No page is attached, so there is no zoom to set.'] : []), ...(offer !== undefined ? [`No page is attached, so there is no button to offer; the person picks "${PAGE_ACTIONS[offer]}" in the app.`] : [])];
+        return { ui: s.ui, ...(notes.length ? { note: notes.join(' ') } : {}) };
+      }
+      pageHandler({ ...parts, ...(zoom !== undefined ? { zoom } : {}), ...(offer !== undefined ? { offer: { id: offer, label: PAGE_ACTIONS[offer], why } } : {}), ...(run !== undefined ? { run } : {}) });
+      return { ui: s.ui, ...(offer !== undefined ? { offered: PAGE_ACTIONS[offer] } : {}) };
     },
     /**
      * The page's handler for requestUi: it opens the pane, selects the tab, takes the tool and zooms.
-     * @param {((req: { pane?: string | null, tab?: string, tool?: string, zoom?: 'fit' | number }) => void) | null} fn
+     * @param {((req: { pane?: string | null, tab?: string, tool?: string, zoom?: 'fit' | number, offer?: { id: string, label: string, why?: string }, run?: string }) => void) | null} fn
      */
     handleUiRequests(fn) { pageHandler = fn; },
     /** The opt-in "move in all masters" mode for gestures. */

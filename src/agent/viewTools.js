@@ -20,7 +20,7 @@ import { namesForText } from '../core/text.js';
  *   gap?: number | 'off', kerning?: boolean, calt?: boolean,
  *   zones?: boolean, inspect?: boolean, compare?: string, allMasters?: boolean,
  *   cutMode?: boolean, cut?: string,
- *   pane?: string, tab?: string, tool?: string, zoom?: 'fit' | number,
+ *   pane?: string, tab?: string, tool?: string, zoom?: 'fit' | number, offer?: string, why?: string,
  * }} ViewRequest
  */
 
@@ -99,12 +99,14 @@ export function viewTools(shared) {
         c.pickCut({ hit: { target: t.target, treatment: t.id, type: t.type, distance: 0 } });
       }
       const page = {};
-      for (const k of /** @type {const} */ (['pane', 'tab', 'tool', 'zoom'])) if (req[k] !== undefined) page[k] = req[k];
+      for (const k of /** @type {const} */ (['pane', 'tab', 'tool', 'zoom', 'offer', 'why'])) if (req[k] !== undefined) page[k] = req[k];
+      let offered = null;
       if (Object.keys(page).length) {
         const r = c.requestUi(page);
         if (r.note) notes.push(r.note);
+        offered = r.offered ?? null;
       }
-      return summary(notes);
+      return { ...summary(notes), ...(offered ? { offered: `A button "${offered}" is in the chat; the person clicks it.` } : {}) };
     },
   };
 }
