@@ -20,7 +20,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `components.test.js` | Tests `src/core/model.js`, `src/core/checks.js`, `src/store/glif.js`. |
 | `contracts.test.js` | The prototype's operation contracts as property tests. |
 | `cornerComponent.test.js` | Corner components (#84): one designer-drawn open profile fitted live to corners of several glyphs. |
-| `correspondence.test.js` | Tests `src/agent/session.js`, `src/agent/cli.js`, `src/ops/index.js`. |
+| `correspondence.test.js` | Tests `src/agent/session.js`, `src/agent/cli.js`, `src/kernel/index.js`. |
 | `cuts.test.js` | Live cuts on the canvas (#83): pick a treatment target, change one param, see every master. |
 | `decisions.test.js` | The decision cards' state (src/ui/decisions.js) and the layout helpers (src/ui/layout.js), against a real session: no DOM. |
 | `derive.test.js` | A derived italic sibling, sheared at export from the same source (issue #85). |
@@ -41,7 +41,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `geometry-parity.test.js` | Parity with the prototype's reference geometry (tools/svg/geom.py in kimgranlund/stemma-prototype), through the JSON snapshot in test/fixtures/prototype/geom-reference.json. |
 | `geometry.test.js` | Tests `src/core/geometry.js`. |
 | `glyphs-brackets.test.js` | Glyphs bracket layers -> <glyph>.BRACKET.varAltNN glyphs and designspace rules, and what a static instance keeps of them. |
-| `glyphs.test.js` | Tests `src/ops/index.js`, `src/core/compose.js`, `src/core/model.js`. |
+| `glyphs.test.js` | Tests `src/kernel/index.js`, `src/core/compose.js`, `src/core/model.js`. |
 | `glyphsfile.test.js` | .glyphs and .glyphspackage import and export (Glyphs 2 and 3), checked against glyphsLib 6.17.2's reading of the same files. |
 | `helpers.js` |  |
 | `ids.test.js` | Stable glyph ids: references made before a rename still point at the same glyph after it. |
@@ -55,10 +55,10 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `markdown.test.js` | Tests `src/agent/markdown.js`. |
 | `marks.test.js` | Mark and mkmk positioning in exported static fonts (src/export/marks.js, src/export/tables.js), with the fixture of issue #81 and no precomposed glyph, so only GPOS can stack the … |
 | `masters.test.js` | Masters, axes and named instances (#66, #67): the operations, undo and redo, proposals, and the designspace round trip. |
-| `measure-select.test.js` | Tests `src/measure/index.js`, `src/select/selector.js`, `src/ops/index.js`. |
+| `measure-select.test.js` | Tests `src/measure/index.js`, `src/select/selector.js`, `src/kernel/index.js`. |
 | `modelTools.test.js` | Tests `src/agent/session.js`, `src/agent/cli.js`, `src/agent/toolOutput.js`. |
-| `move-speed.test.js` | Tests `src/ops/index.js`, `src/core/compose.js`, `src/core/model.js`. |
-| `ops.test.js` | Tests `src/ops/index.js`, `src/core/model.js`, `src/core/geometry.js`. |
+| `move-speed.test.js` | Tests `src/kernel/index.js`, `src/core/compose.js`, `src/core/model.js`. |
+| `ops.test.js` | Tests `src/kernel/index.js`, `src/core/model.js`, `src/core/geometry.js`. |
 | `panels.test.js` | The panel host (src/ui/panels/): every panel is a well-formed module, the saved layout accepts panel ids, and the Layers panel's markup is pure. |
 | `pathops.test.js` | Tests `src/core/model.js`, `src/core/geometry.js`, `src/core/checks.js`. |
 | `preview.test.js` | Tests `src/agent/session.js`, `src/agent/chat.js`, `src/preview.js`. |
@@ -68,7 +68,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `redraw.test.js` | Tests `src/ui/redraw.js`. |
 | `referents.test.js` | "This", "these" and "it" with and without a selection, and the selection as chat context. |
 | `registries.test.js` | The generated registries (scripts/build-registries.mjs): each list is read from where its items are declared, and the committed modules match what the builder would write now. |
-| `registry.test.js` | Tests `src/ops/index.js`, `src/core/registry.js`, `src/core/compose.js`. |
+| `registry.test.js` | Tests `src/kernel/index.js`, `src/core/registry.js`, `src/core/compose.js`. |
 | `replayAll.test.js` | Every model tool replays from its CLI line (docs/design/agent-tool-api.md, "Every tool has a CLI spelling"). |
 | `roundTrip.test.js` | S3: every file format has a reader and a writer with mirror names, and survives a round trip. |
 | `samples.test.js` | Saved proof samples and comparison against the exact bytes of a build (issue #86). |
@@ -81,7 +81,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `smart-ops.test.js` | Editing live smart components: axes, smart layers, placement values and smart-layer addressing. |
 | `splitCanvas.test.js` | The split half as a second editing canvas (docs/design/screen-layout.md, "Split"): both halves read one session, so an edit in either shows in both and is one undo step; the … |
 | `store.test.js` | Tests `src/formats/xml.js`, `src/formats/plist.js`, `src/store/glif.js`. |
-| `stroke.test.js` | Tests `src/core/stroke.js`, `src/ops/index.js`, `src/core/model.js`. |
+| `stroke.test.js` | Tests `src/core/stroke.js`, `src/kernel/index.js`, `src/core/model.js`. |
 | `toolFamilies.test.js` | The session's tools come from one file per family (src/agent/*Tools.js), and every tool has a CLI spelling, so a chat transcript replays as a script. |
 | `treatments.test.js` | Tests `src/agent/session.js`, `src/agent/cli.js`, `src/core/checks.js`. |
 | `uiContext.test.js` | What the chat agent sees of the screen: the UI manifest (src/ui/uiManifest.js), context.view, describe("ui") and the view note the chat sends when the view changed … |

@@ -10,7 +10,7 @@ import { createMemoryFS } from '../src/store/fs.js';
 import { saveProject, loadProject } from '../src/store/project.js';
 import { readSources, writeSources } from '../src/store/ufo.js';
 import { exportTargets, resolveExportTarget } from '../src/export/sources.js';
-import { registry } from '../src/ops/index.js';
+import { registry } from '../src/kernel/index.js';
 import { designspaceProblems } from '../src/core/designspace.js';
 
 const metrics = { ascender: 750, capHeight: 700, xHeight: 500, baseline: 0, descender: -250 };

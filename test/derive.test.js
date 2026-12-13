@@ -321,7 +321,7 @@ test('derive: a binding that could not follow before the swap does not block the
 test('derive as a model tool: set answers with a restore line that puts the recipe back exactly, and each call replays as its CLI line', async () => {
   const { session, run } = setup();
   const { createModelTools } = await import('../src/tools/modelTools.js');
-  const { registry } = await import('../src/ops/index.js');
+  const { registry } = await import('../src/kernel/index.js');
   const mt = createModelTools(registry);
   const recipes = () => JSON.stringify(session.font.settings?.font?.derivedStyles ?? null);
 

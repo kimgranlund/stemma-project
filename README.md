@@ -59,6 +59,7 @@ src/
   ops/         60 L0 operations in twelve namespaces: node, handle, segment, path, treatment, glyph, metrics, shape, component, smart, anatomy, anchor
   pathops/     path booleans and curve fitting behind one interface (pure JS backend), and the ink outline
   treatments/  L2 treatments (inkTrap), their ops, live outlines and baking
+  kernel/      the one shared registry: the L0 ops and the treatment ops, composed at L2 so ops/ imports nothing above it
   vocab/       15 SKOS-style JSON schemes + the term resolver, taxonomy and glossary
   measure/     L1 measures (turnAngle, cornerAngle, side, continuity, tension ...) as pure functions, and ink runs along a line
   draw/        letter skeletons, font measurement and the skeleton compiler behind draw

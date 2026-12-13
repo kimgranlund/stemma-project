@@ -5,7 +5,7 @@ import { createSession } from '../src/agent/session.js';
 import { runCommand } from '../src/agent/cli.js';
 import { createView } from '../src/canvas/view.js';
 import { hitTreatment } from '../src/canvas/hittest.js';
-import { registry } from '../src/ops/index.js';
+import { registry } from '../src/kernel/index.js';
 import { findPoint } from '../src/core/model.js';
 import { teeFont } from './helpers.js';
 

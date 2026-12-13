@@ -225,7 +225,7 @@ test('uses: direct and nested hosts of o in Light, each route once, with compose
   assert.deepEqual(s.tools.history().undo, ['Hosts']);
   // From the model tool, the same answer.
   const { createModelTools } = await import('../src/tools/modelTools.js');
-  const { registry } = await import('../src/ops/index.js');
+  const { registry } = await import('../src/kernel/index.js');
   const d = await createModelTools(registry).dispatch(s, 'uses', { glyph: 'o', master: 'Light' });
   assert.equal(JSON.parse(d.content).occurrences.total, 5);
 });
@@ -277,7 +277,7 @@ test('uses: a chain of exactly 16 is complete, 17 is truncated, and a missing la
 });
 
 // ---------------------------------------------------------------- #79: convert paths to a component
-import { registry } from '../src/ops/index.js';
+import { registry } from '../src/kernel/index.js';
 
 /** A layer's ink as point lists, components flattened, in a stable order. */
 const ink = (font, glyph, mid) => {

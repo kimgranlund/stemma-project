@@ -4,8 +4,7 @@
   "mayImport": [
     "core",
     "pathops",
-    "vocab",
-    "treatments"
+    "vocab"
   ],
   "runsIn": [
     "page",
@@ -16,6 +15,5 @@
   "public": [
     "index.js",
     "util.js"
-  ],
-  "note": "ops/index.js composes the registry, treatment ops included."
+  ]
 }

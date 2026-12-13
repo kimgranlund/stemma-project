@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { registry } from '../src/ops/index.js';
+import { registry } from '../src/kernel/index.js';
 import { runOnGlyph } from '../src/core/compose.js';
 import { makeLayer, clone } from '../src/core/model.js';
 import { nodeSides, nodeSidesTable } from '../src/ops/util.js';

@@ -1,6 +1,6 @@
 {
   "id": "diag",
-  "layer": "app",
+  "layer": "foundation",
   "mayImport": [
     "core"
   ],

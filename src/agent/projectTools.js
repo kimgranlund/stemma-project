@@ -3,7 +3,7 @@
 // derived italic recipes; skill reads one skill; writeSkill proposes a project skill.
 
 import { vocab } from '../vocab/index.js';
-import { registry } from '../ops/index.js';
+import { registry } from '../kernel/index.js';
 import { createModelTools } from '../tools/modelTools.js';
 import { skillsFor, skillText, checkWrittenSkill, textHash, lineChanges, lineDiff, LIMITS as SKILL_LIMITS, ALWAYS_ALLOWED } from '../skills/index.js';
 

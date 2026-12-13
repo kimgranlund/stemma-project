@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { expandStroke, strokePlan } from '../src/core/stroke.js';
-import { registry } from '../src/ops/index.js';
+import { registry } from '../src/kernel/index.js';
 import { makeLayer, pathDirection, layerBounds } from '../src/core/model.js';
 import { cubicAt } from '../src/core/geometry.js';
 

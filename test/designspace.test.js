@@ -6,7 +6,7 @@ import { createSampleFont } from '../src/data/sampleFont.js';
 import { createSession } from '../src/agent/session.js';
 import { runCommand } from '../src/agent/cli.js';
 import { createModelTools } from '../src/tools/modelTools.js';
-import { registry } from '../src/ops/index.js';
+import { registry } from '../src/kernel/index.js';
 import { designAxes, readInstances, resolveLocation, mapToDesign, mapToUser } from '../src/formats/designspace.js';
 import { glyphAt, glyphAtPlaces } from '../src/core/interpolate.js';
 import { handleTask } from '../src/workers/tasks.js';

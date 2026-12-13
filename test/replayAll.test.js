@@ -11,7 +11,7 @@ import assert from 'node:assert/strict';
 import { glyphsJSON } from './helpers.js';
 import { setup } from './support/files.js';
 import { runCommand } from '../src/agent/cli.js';
-import { registry } from '../src/ops/index.js';
+import { registry } from '../src/kernel/index.js';
 import { createModelTools } from '../src/tools/modelTools.js';
 
 const tools = createModelTools(registry);

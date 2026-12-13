@@ -7,7 +7,7 @@ import { createSampleFont } from '../src/data/sampleFont.js';
 import { createSession } from '../src/agent/session.js';
 import { createChat } from '../src/agent/chat.js';
 import { createModelTools } from '../src/tools/modelTools.js';
-import { registry } from '../src/ops/index.js';
+import { registry } from '../src/kernel/index.js';
 import { SCENES } from '../src/core/scenes.js';
 import { RAIL_ITEMS, RAIL_INFO, TABS } from '../src/ui/layout.js';
 import { PANELS } from '../src/ui/panels/index.js';

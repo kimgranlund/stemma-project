@@ -1,7 +1,7 @@
 // The session's tools that settle changes: commit (accept or reject a proposal, whole or by
 // glyph) and history (undo, redo, list). Split from editTools.js, which makes the changes.
 
-import { registry } from '../ops/index.js';
+import { registry } from '../kernel/index.js';
 import { runStepsOnGlyph, runStepsOnFont } from '../core/compose.js';
 import { glyphIdOf, glyphNameOf } from '../core/ids.js';
 import { readField, fieldChanges, fieldLabel, labelledFields } from '../core/projectFields.js';

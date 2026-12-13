@@ -14,7 +14,7 @@ import { readSources, writeSources, designAxes } from '../src/store/ufo.js';
 import { resolveExportTarget } from '../src/export/sources.js';
 import { createSession } from '../src/agent/session.js';
 import { forAllMasters } from '../src/core/compose.js';
-import { registry } from '../src/ops/index.js';
+import { registry } from '../src/kernel/index.js';
 
 const metrics = { ascender: 750, capHeight: 700, xHeight: 500, baseline: 0, descender: -250 };
 const rect = (x, y, w, h) => ({ closed: true, points: [[x, y], [x + w, y], [x + w, y + h], [x, y + h]] });

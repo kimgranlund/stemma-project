@@ -9,7 +9,7 @@ import { createSession } from '../src/agent/session.js';
 import { createChat } from '../src/agent/chat.js';
 import { runCommand } from '../src/agent/cli.js';
 import { createModelTools } from '../src/tools/modelTools.js';
-import { registry } from '../src/ops/index.js';
+import { registry } from '../src/kernel/index.js';
 import { checkWrittenSkill, lineDiff, BUILTIN_SKILLS } from '../src/skills/index.js';
 import { createProjectStore } from '../src/store/store.js';
 import { createMemoryFS } from '../src/store/fs.js';

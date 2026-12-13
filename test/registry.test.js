@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { registry } from '../src/ops/index.js';
+import { registry } from '../src/kernel/index.js';
 import { createRegistry, OperationError } from '../src/core/registry.js';
 import { pipe, withConstraint, forAllMasters, runOnGlyph } from '../src/core/compose.js';
 import { createSampleFont } from '../src/data/sampleFont.js';

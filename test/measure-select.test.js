@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createSampleFont } from '../src/data/sampleFont.js';
 import { measureLayer, measures, cornerAngle, turnAngle, side } from '../src/measure/index.js';
 import { find, parseSelector, readSelector, selectInLayer, SelectorError } from '../src/select/selector.js';
-import { registry } from '../src/ops/index.js';
+import { registry } from '../src/kernel/index.js';
 import { squareLayer } from './helpers.js';
 
 const font = createSampleFont();

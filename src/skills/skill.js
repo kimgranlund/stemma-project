@@ -17,7 +17,7 @@
 // No DOM, no network: the page, the session, the tests and the build script share it.
 // Design: docs/design/skills.md.
 
-import { registry } from '../ops/index.js';
+import { registry } from '../kernel/index.js';
 import { vocab as defaultVocab, normalizeLabel } from '../vocab/index.js';
 import { createModelTools } from '../tools/modelTools.js';
 import { isCommand } from '../tools/commands.js';

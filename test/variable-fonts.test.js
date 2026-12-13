@@ -13,7 +13,7 @@ import { readSfnt } from '../src/export/sfnt.js';
 import { readGlyphs } from '../src/store/glyphsApp/readGlyphs.js';
 import { writeGlyphs } from '../src/store/glyphsApp/writeGlyphs.js';
 import { writeSources } from '../src/store/ufo.js';
-import { registry } from '../src/ops/index.js';
+import { registry } from '../src/kernel/index.js';
 import { runStepsOnFont } from '../src/core/compose.js';
 
 const enc = (s) => new TextEncoder().encode(s);

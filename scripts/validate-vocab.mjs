@@ -23,7 +23,7 @@
 
 import { readFileSync } from 'node:fs';
 import { files, buildVocabulary, normalizeLabel, idProblems } from '../src/vocab/index.js';
-import { registry } from '../src/ops/index.js';
+import { registry } from '../src/kernel/index.js';
 import { measures } from '../src/measure/index.js';
 import { ELEMENTS, parsePredicate, parseSelector } from '../src/select/selector.js';
 import { DEFAULT_SETTINGS } from '../src/core/model.js';

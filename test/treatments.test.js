@@ -6,7 +6,7 @@ import { parseApply, runCommand } from '../src/agent/cli.js';
 import { checkCompatibility } from '../src/core/checks.js';
 import { findPoint, makeLayer } from '../src/core/model.js';
 import { measureLayer } from '../src/measure/index.js';
-import { registry } from '../src/ops/index.js';
+import { registry } from '../src/kernel/index.js';
 import { inkTrap, resolveLength } from '../src/treatments/inkTrap.js';
 import { liveLayer, bakeLayer, treatmentEnv } from '../src/treatments/index.js';
 import { overlapFont } from './helpers.js';

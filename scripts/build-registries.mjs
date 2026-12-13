@@ -101,7 +101,7 @@ async function buildCommands(check) {
     if (check) return [[rel, '']];
     writeFileSync(join(root, rel), `${HEAD}\nexport const COMMANDS = [];\n`);
   }
-  const { registry } = await import('../src/ops/index.js');
+  const { registry } = await import('../src/kernel/index.js');
   const { createModelTools } = await import('../src/tools/modelTools.js');
   let table;
   try { ({ COMMAND_TABLE: table } = await import('../src/agent/cli.js')); } catch (err) {

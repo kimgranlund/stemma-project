@@ -24,7 +24,7 @@
 // ahead of the text, and the script gets a comment line naming it by hash
 // ("# image sha256:… attachments/….png 1200x800"), since an image changes no geometry.
 
-import { registry } from '../ops/index.js';
+import { registry } from '../kernel/index.js';
 import { createModelTools } from '../tools/modelTools.js';
 import { SSEParser, StreamError, Turn, echo } from './stream.js';
 import { isCommand } from '../tools/commands.js';

@@ -5,7 +5,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { registry } from '../src/ops/index.js';
+import { registry } from '../src/kernel/index.js';
 import { makeLayer, segmentsOf, segmentCubic, pathDirection } from '../src/core/model.js';
 import { tunni } from '../src/core/geometry.js';
 import { runsAsSteps } from '../src/core/runs.js';
