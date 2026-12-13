@@ -184,7 +184,7 @@ test('a linked folder loses a file Stemma removed, unless it changed on disk', a
   await store.syncLinked({ projectId: linked, linkedFS: disk });
   const glif = [...disk.files.keys()].find((p) => p.endsWith('/v.glif'));
   assert.ok(glif);
-  await runCommand(session, 'edit deleteGlyph name=v');
+  await runCommand(session, 'edit deleteGlyph glyph=v');
   await files.save();
   const s = await store.syncLinked({ projectId: linked, linkedFS: disk });
   assert.ok(s.removed.some((p) => p.endsWith('/v.glif')), 'the deleted glyph leaves the disk folder too');
@@ -192,7 +192,7 @@ test('a linked folder loses a file Stemma removed, unless it changed on disk', a
   // A file Stemma removes that was changed on disk since the last sync is kept and reported.
   const o = [...disk.files.keys()].find((p) => p.endsWith('/o.glif'));
   disk.files.set(o, new TextEncoder().encode('<glyph name="o" format="2"/>'));
-  await runCommand(session, 'edit deleteGlyph name=o');
+  await runCommand(session, 'edit deleteGlyph glyph=o');
   await files.save();
   const s2 = await store.syncLinked({ projectId: linked, linkedFS: disk });
   assert.ok(s2.conflicts.some((p) => p.endsWith('/o.glif')));
@@ -216,8 +216,8 @@ test('checkpoint, edit, restore: every glyph comes back exactly, as one undo ste
   assert.equal(objects.length, 6, 'three glyphs in two masters');
 
   await run('edit moveNodes ids=n2 dx=40 dy=0 -- Wider');
-  await run('edit renameGlyph name=o to=o.alt');
-  await run('edit deleteGlyph name=v');
+  await run('edit renameGlyph glyph=o to=o.alt');
+  await run('edit deleteGlyph glyph=v');
   await run('edit createGlyph char=K -- New K');
   assert.notEqual(fullGlyphs(session.font), at);
   ensureGlyphIds(session.font); // the restore's safety checkpoint gives K its id
@@ -251,7 +251,7 @@ test('checkpoint, edit, restore: every glyph comes back exactly, as one undo ste
 test('restore over the review threshold is a proposal', async () => {
   const { session, run } = setup();
   await run('checkpoint base');
-  for (let i = 0; i < 21; i++) await run(`edit createGlyph name=g${i} unicodes=${(0xE000 + i).toString(16)}`);
+  for (let i = 0; i < 21; i++) await run(`edit createGlyph glyph=g${i} unicodes=${(0xE000 + i).toString(16)}`);
   const r = await run('restore base');
   assert.ok(r.proposal, 'deleting 21 glyphs waits for review');
   assert.equal(Object.keys(session.font.glyphs).length, 24);
@@ -300,7 +300,7 @@ test('a reopened proposal says when its glyph changed since; one that no longer 
   for (const pid of [...c.session.state.proposals.keys()]) c.session.tools.commit(pid, { reject: true });
   // Save with the store directly, so the proposal files stay as they were.
   c.session.tools.edit([{ op: 'moveNodes', args: { ids: ['n4'], dx: 0, dy: 3 } }], { glyph: 'n' });
-  c.session.tools.edit([{ op: 'deleteGlyph', args: { name: 'K' } }]);
+  c.session.tools.edit([{ op: 'deleteGlyph', args: { glyph: 'K' } }]);
   await c.store.save({ font: c.session.font });
 
   const b = setup({ rootFS });
@@ -562,7 +562,7 @@ test('a version 2 restore across a deleted master brings back the master, its la
 
 test('restoring only project fields touches no glyph, so a large font restores directly', async () => {
   const { session, run } = setup();
-  for (let i = 0; i < 24; i++) await run(`edit createGlyph name=g${i} unicodes=${(0xE000 + i).toString(16)}`);
+  for (let i = 0; i < 24; i++) await run(`edit createGlyph glyph=g${i} unicodes=${(0xE000 + i).toString(16)}`);
   await run('checkpoint many');
   await run('edit setFamilyName familyName=Other');
   const r = await run('restore many');

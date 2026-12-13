@@ -21,10 +21,10 @@ Glyph operations act on the font, not a layer, so the registry has a second scop
 
 | Operation | Namespace | Arguments | Masters |
 | --- | --- | --- | --- |
-| createGlyph | glyph | name or char, unicodes, category, case, width | all (font) |
-| deleteGlyph | glyph | name | all (font) |
-| renameGlyph | glyph | name, to | all (font) |
-| setUnicodes | glyph | name, unicodes | all (font) |
+| createGlyph | glyph | glyph or char, unicodes, category, case, width | all (font) |
+| deleteGlyph | glyph | glyph | all (font) |
+| renameGlyph | glyph | glyph, to | all (font) |
+| setUnicodes | glyph | glyph, unicodes | all (font) |
 | setWidth | metrics | width | local |
 | setSidebearings | metrics | left, right (either or both) | local |
 
@@ -33,7 +33,7 @@ Glyph operations act on the font, not a layer, so the registry has a second scop
 - An edit step may name its glyph and master (`{ op, glyph, master, args }`). A step with no glyph runs on the glyph the same edit created last, else on the glyph in view, so `createGlyph` then `addPath` reads naturally. Layer operations get the font in their context (`ctx.env.font`), for operations that need other glyphs.
 - After an edit that creates a glyph, the canvas shows it. Undoing a rename or a delete brings the glyph back into view.
 - `context` reports the unicodes, width and both sidebearings of the glyph in view, per master.
-- CLI: `edit createGlyph char=K -- New K`, `edit setSidebearings left=60 right=60 --glyph K`, `edit renameGlyph name=K to=K.alt`.
+- CLI: `edit createGlyph char=K -- New K`, `edit setSidebearings left=60 right=60 --glyph K`, `edit renameGlyph glyph=K to=K.alt`.
 
 ## Shapes and strokes
 

@@ -208,11 +208,14 @@ const argNames = {
     for (const o of ops) {
       for (const k of Object.keys(o.args?.properties ?? {})) {
         if (/[a-z](Id|Ids)$/.test(k)) out.push({ key: `${o.name}.${k}`, message: `${o.name}: argument ${k} should be id or ids (the kind of thing is in the op name)` });
+        // The glyph an op works on is glyph, never name: name is a label of the thing the op makes (an axis, an anchor).
+        if (k === 'name' && o.args.properties[k]?.format === 'glyph-name') out.push({ key: `${o.name}.${k}`, message: `${o.name}: the glyph it works on is the argument glyph, not name (keep name in formerArgs for one release)` });
       }
     }
     return out;
   },
-  bad: [{ name: 'retract', args: { properties: { handleIds: {} } } }],
+  bad: [{ name: 'retract', args: { properties: { handleIds: {} } } }, { name: 'deleteGlyph', args: { properties: { name: { format: 'glyph-name' } } } }],
+  expect: ['retract.handleIds', 'deleteGlyph.name'],
 };
 
 const opEffects = {

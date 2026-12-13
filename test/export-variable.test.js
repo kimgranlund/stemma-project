@@ -487,7 +487,7 @@ test('variable export: a synthetic font with 72,900 varying kerning pairs splits
   const { session: s } = setup();
   s.font.settings.agent.reviewThreshold.glyphs = 1e6;
   const N = 270;
-  s.tools.edit(Array.from({ length: N }, (_, i) => ({ op: 'createGlyph', args: { name: `g${i}`, width: 500 } })), { why: 'Glyphs' });
+  s.tools.edit(Array.from({ length: N }, (_, i) => ({ op: 'createGlyph', args: { glyph: `g${i}`, width: 500 } })), { why: 'Glyphs' });
   // A third master: with two, one region allows at most 65,535 distinct non-zero rows, so the limit can't be passed.
   s.tools.edit([{ op: 'addMaster', args: { name: 'Medium', location: { wght: 500 }, from: 'Light', copy: 'outlines' } }], { why: 'Medium' });
   const font = structuredClone(s.font);
