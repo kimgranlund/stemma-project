@@ -235,17 +235,16 @@ test('Components: the list follows an edit and its undo', async () => {
 // ---------------------------------------------------------------- Samples and Italic (issues #86, #85)
 
 test('the Samples panel lists samples, marks the one showing and offers to save the proof text', async () => {
-  const { samplesHtml, compareHtml } = await import('../src/ui/panels/samples.js');
+  const { samplesModel, compareModel } = await import('../src/ui/panels/samples.js');
   const samples = [{ name: 'EVE', text: 'EVE', occurrence: 2, from: { kind: 'source' } }, { name: 'Ho', text: 'Ho', occurrence: null, from: { kind: 'build', digest: `sha256:${'ab'.repeat(32)}` } }];
-  const html = samplesHtml({ samples, showing: { sample: 'EVE', occurrence: 2 }, proofText: 'HOH' });
-  assert.match(html, /data-act="recall" aria-pressed="true">EVE/);
-  assert.match(html, /data-act="recall" aria-pressed="false">Ho/);
-  assert.match(html, /at E \(2\)/);
-  assert.match(html, /from build abababab/);
-  assert.match(html, /Back to the text before the recall/);
-  assert.doesNotMatch(html, /<button type="submit" disabled/);
-  assert.match(samplesHtml({ samples: [], showing: null, proofText: null }), /<button type="submit" disabled/, 'nothing to save without a proof text');
-  assert.match(samplesHtml({ samples: [], showing: null, proofText: '<b>' }), /&lt;b&gt;/, 'the text is escaped');
+  const m = samplesModel({ samples, showing: { sample: 'EVE', occurrence: 2 }, proofText: 'HOH' });
+  assert.deepEqual(m.rows.map((r) => [r.name, r.on]), [['EVE', true], ['Ho', false]]);
+  assert.equal(m.rows[0].occurrence, 'at E (2)');
+  assert.equal(m.rows[1].build?.short, 'from build abababab');
+  assert.equal(m.showing, true, 'the pane offers the way back to the text before the recall');
+  assert.equal(m.canSave, true);
+  assert.equal(samplesModel({ samples: [], showing: null, proofText: null }).canSave, false, 'nothing to save without a proof text');
+  assert.equal(samplesModel({ samples: [], showing: null, proofText: '<b>' }).saveText, '“<b>”', 'the text is kept as typed; the template sets it as text, never as markup');
 
   const r = {
     sample: 'EVE', text: 'AV', digest: `sha256:${'cd'.repeat(32)}`, identity: { known: true, superseded: false, stale: true, note: 'The font has changed.' },
@@ -253,24 +252,27 @@ test('the Samples panel lists samples, marks the one showing and offers to save 
     runs: [{ char: 'A', differences: ['offset to the next glyph -40 in the source, -30 in the binary'] }, { char: 'V' }],
     active: { index: 1, char: 'V', gaps: [{ between: ['A', 'V'], at: [0, 1], source: -40, binary: -30 }] },
   };
-  const c = compareHtml(r, 'stemma-build-cdcd');
-  assert.match(c, /built before the last change/);
-  assert.match(c, /1 character differ/);
-  assert.match(c, /AV: -40 in the source, -30 in the binary <strong>differs/);
-  assert.match(c, /font-family: 'stemma-build-cdcd'/);
+  const c = compareModel(r);
+  assert.equal(c.status, 'built before the last change');
+  assert.equal(c.differs, '1 character differ');
+  assert.deepEqual(c.active?.gaps, [{ text: 'AV: -40 in the source, -30 in the binary', differs: true }]);
+  assert.deepEqual(c.diffs, [{ char: 'A', text: 'offset to the next glyph -40 in the source, -30 in the binary' }]);
 });
 
 test('the Italic panel shows a form per upright, and its fields become the same derive call as the CLI', async () => {
-  const { italicHtml, recipeInput } = await import('../src/ui/panels/italic.js');
+  const { italicModel, recipeInput } = await import('../src/ui/panels/italic.js');
   const { setup } = await import('./support/files.js');
   const { session, run } = setup();
   await run('derive set Light --angle 9 --swap n=o');
   const list = session.files.derive({ action: 'list' });
   assert.deepEqual(list.uprights.map((u) => u.styleName), ['Light', 'Bold']);
-  const html = italicHtml(list);
-  assert.match(html, /<strong>Light<\/strong>.*Builds <strong>Light Italic<\/strong>/s);
-  assert.match(html, /name="swaps" size="16" value="n=o"/);
-  assert.match(html, /<strong>Bold<\/strong>.*No italic/s);
+  const [light, bold] = italicModel(list).rows;
+  assert.equal(light.styleName, 'Light');
+  assert.deepEqual(light.status, { kind: 'builds', styleName: 'Light Italic', styleMap: light.status.styleMap });
+  assert.equal(light.swaps, 'n=o');
+  assert.equal(light.angle, '9');
+  assert.deepEqual(bold.status, { kind: 'none' });
+  assert.equal(bold.placeholder, 'Bold Italic');
 
   const input = recipeInput('m-bold', { angle: '12', styleName: ' ', swaps: 'o=v , ', enabled: 'on' });
   assert.deepEqual(input, { action: 'set', target: 'm-bold', angle: 12, enabled: true, swaps: ['o=v'] });
@@ -282,29 +284,31 @@ test('the Italic panel shows a form per upright, and its fields become the same 
   const p = session.files.derive({ action: 'preview', target: 'm-bold', glyph: 'n' });
   assert.match(p.svg.upright, /^<svg[^>]*><path[^>]*fill="currentColor"[^>]*d="M/);
   assert.notEqual(p.svg.upright, p.svg.derived, 'the derived drawing is slanted');
-  assert.match(italicHtml({ ...session.files.derive({ action: 'list' }), preview: p }), /n from Bold at 12°/);
+  assert.equal(p.glyph, 'n');
+  assert.equal(p.from, 'Bold');
+  assert.equal(p.angle, 12);
 });
 
 test('the Italic panel turns a recipe off and on again, and escapes what the person typed', async () => {
-  const { italicHtml, recipeInput } = await import('../src/ui/panels/italic.js');
+  const { italicModel, recipeInput } = await import('../src/ui/panels/italic.js');
   const { setup } = await import('./support/files.js');
   const { session } = setup();
   const f = session.files;
   f.derive(recipeInput('m-light', { angle: '9', styleName: 'Lean <i> & co' }));
-  let html = italicHtml(f.derive({ action: 'list' }));
-  assert.match(html, /Off: the recipe is kept/, 'an unchecked Build it box keeps the recipe and builds nothing');
-  assert.match(html, /<input name="enabled" type="checkbox" >/);
-  assert.match(html, /value="Lean &lt;i&gt; &amp; co"/);
-  assert.doesNotMatch(html, /<i>/);
+  let [light] = italicModel(f.derive({ action: 'list' })).rows;
+  assert.deepEqual(light.status, { kind: 'off' }, 'an unchecked Build it box keeps the recipe and builds nothing');
+  assert.equal(light.enabled, false);
+  assert.equal(light.recipeStyleName, 'Lean <i> & co', 'the model keeps the text as typed; the template sets it as a value, never as markup');
   f.derive(recipeInput('m-light', { angle: '9', styleName: 'Light Italic', enabled: 'on' }));
-  html = italicHtml(f.derive({ action: 'list' }));
-  assert.match(html, /Builds <strong>Light Italic<\/strong>/, 'checking the box builds it again');
-  assert.match(html, /<input name="enabled" type="checkbox" checked>/);
+  [light] = italicModel(f.derive({ action: 'list' })).rows;
+  assert.equal(light.status.kind, 'builds', 'checking the box builds it again');
+  assert.equal(light.status.styleName, 'Light Italic');
+  assert.equal(light.enabled, true);
 });
 
 test('the Recipes panel classifies each line and draws a ready one on its anchors, without changing the font', async () => {
   const { setup } = await import('./support/files.js');
-  const { recipesHtml, recipePreview } = await import('../src/ui/panels/recipes.js');
+  const { recipesModel, recipePreview } = await import('../src/ui/panels/recipes.js');
   const { planRecipes } = await import('../src/agent/recipes.js');
   const { session: s } = setup();
   s.tools.edit([
@@ -327,17 +331,18 @@ test('the Recipes panel classifies each line and draws a ready one on its anchor
   assert.match(view.d, /M240 740/);
   assert.match(view.d, /280 840/);
   assert.equal(view.box[3], 920);
-  const html = recipesHtml(font, 'U+dieresiscomb+acutecomb=Udieresisacute\nU+ringcomb=Uring', 'm-light');
-  assert.match(html, /class="recipe ready".*Ready/);
-  assert.match(html, /class="recipe blocked".*Missing glyph/);
-  assert.match(html, /1 of 2 ready/);
-  assert.equal((html.match(/<svg/g) ?? []).length, 1, 'only the ready recipe is drawn');
+  const model = recipesModel(font, 'U+dieresiscomb+acutecomb=Udieresisacute\nU+ringcomb=Uring', 'm-light');
+  assert.deepEqual(model?.items.map((i) => [i.ready, i.status]), [[true, 'Ready'], [false, 'Missing glyph']]);
+  assert.equal(model?.ready, 1);
+  assert.equal(model?.total, 2);
+  assert.deepEqual(model?.items.map((i) => !!i.drawing), [true, false], 'only the ready recipe is drawn');
+  assert.match(model?.items[0].drawing?.d ?? '', /M240 740/);
   assert.equal(s.font, font, 'previewing changes nothing');
   assert.equal(s.font.glyphs.Udieresisacute, undefined);
-  assert.match(recipesHtml(font, '', 'm-light'), /One recipe per line/);
-  const twice = recipesHtml(font, 'U+dieresiscomb=Q\nU+acutecomb=Q', 'm-light');
-  assert.equal((twice.match(/Built twice/g) ?? []).length, 2, 'two lines building one glyph are both blocked');
-  assert.match(twice, /Build 0 ready/);
+  assert.equal(recipesModel(font, '', 'm-light'), null, 'no lines: the pane shows how to write one');
+  const twice = recipesModel(font, 'U+dieresiscomb=Q\nU+acutecomb=Q', 'm-light');
+  assert.deepEqual(twice?.items.map((i) => i.status), ['Built twice', 'Built twice'], 'two lines building one glyph are both blocked');
+  assert.equal(twice?.ready, 0);
 });
 
 // ---------------------------------------------------------------- Zones (#78)

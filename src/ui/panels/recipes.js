@@ -4,11 +4,14 @@
 // is built. Build makes the ready ones as one edit through the recipes tool
 // (src/agent/recipes.js), so it has an undo step and a CLI spelling.
 
-import { escapeHtml } from '../../core/html.js';
+import { createMemo, createSignal } from '../../vendor/solid/solid-js/solid.js';
 import { componentPaths, masterOfTarget } from '../../core/model.js';
 import { pathToD } from '../../core/svgpath.js';
 import { resolveLayerBindings } from '../../core/bindings.js';
 import { planRecipes } from '../../agent/recipes.js';
+import { solidPanel, tpl } from './solid.js';
+
+/** @import { Font } from '../../core/types.js' */
 
 /**
  * A ready plan drawn in one master, without changing the font: the components
@@ -34,26 +37,40 @@ const STATUS_TEXT = {
   dotless: 'Needs a dotless base', missingAnchor: 'Missing anchor', ambiguous: 'Ambiguous anchor', custom: 'Has its own drawing', duplicate: 'Built twice',
 };
 
-/** The pane's list for some recipe lines in one master. Pure, so tests can read it without a DOM. */
-export function recipesHtml(font, text, masterId) {
-  const lines = String(text).split(/\n|,/).map((l) => l.trim()).filter(Boolean);
-  if (!lines.length) return '<p class="muted small">One recipe per line, ingredients then the glyph to build: <code>U+dieresiscomb=Udieresis</code>. Name an anchor with @, as in <code>c+cedillacomb@bottom=ccedilla</code>.</p>';
+/**
+ * The pane's list for some recipe lines in one master, as plain data: null when no line is typed.
+ * Each item: the recipe, whether it is ready, the status in words, the build's problems, and for a
+ * ready one its drawing (path data and a viewBox with the baseline). Pure, so tests read it without a DOM.
+ * @param {Font} font
+ * @param {string} text
+ * @param {string} masterId
+ */
+export function recipesModel(font, text, masterId) {
+  const lines = recipeLines(text);
+  if (!lines.length) return null;
   const plans = planRecipes(font, lines);
   const items = plans.map((p) => {
     const view = recipePreview(font, p, masterId);
-    let svg = '';
-    if (view) {
-      const [x0, y0, x1, y1] = view.box, pad = 40;
-      svg = `<svg class="recipe-preview" viewBox="${x0 - pad} ${-(y1 + pad)} ${x1 - x0 + 2 * pad} ${y1 - y0 + 2 * pad}" role="img" aria-label="${escapeHtml(p.target)} preview"><g transform="scale(1 -1)">` +
-        `<line class="recipe-baseline" x1="${x0 - pad}" y1="0" x2="${x1 + pad}" y2="0"/><path d="${view.d}"/></g></svg>`;
-    }
-    const why = p.problems.map((q) => `<li>${escapeHtml(q.detail)}</li>`).join('');
-    return `<li class="recipe ${p.status === 'ready' ? 'ready' : 'blocked'}"><div><code>${escapeHtml(p.recipe)}</code> <span class="recipe-status">${escapeHtml(STATUS_TEXT[p.status] ?? p.status)}</span></div>${svg}${why ? `<ul class="plain small muted">${why}</ul>` : ''}</li>`;
-  }).join('');
-  const ready = plans.filter((p) => p.status === 'ready').length;
-  return `<ul class="plain small recipes">${items}</ul><p class="small muted">${ready} of ${plans.length} ready.</p>` +
-    `<button type="button" data-build${ready ? '' : ' disabled'}>Build ${ready} ready</button>`;
+    const pad = 40;
+    const drawing = view && {
+      d: view.d,
+      viewBox: `${view.box[0] - pad} ${-(view.box[3] + pad)} ${view.box[2] - view.box[0] + 2 * pad} ${view.box[3] - view.box[1] + 2 * pad}`,
+      baseline: { x1: view.box[0] - pad, x2: view.box[2] + pad },
+      label: `${p.target} preview`,
+    };
+    return {
+      recipe: p.recipe, ready: p.status === 'ready',
+      status: STATUS_TEXT[/** @type {keyof typeof STATUS_TEXT} */ (p.status)] ?? p.status,
+      problems: p.problems.map((/** @type {{ detail: string }} */ q) => q.detail),
+      drawing,
+    };
+  });
+  const ready = items.filter((i) => i.ready).length;
+  return { items, ready, total: items.length };
 }
+
+/** @param {string} text */
+const recipeLines = (text) => String(text).split(/\n|,/).map((l) => l.trim()).filter(Boolean);
 
 let draft = ''; // what was typed survives closing the pane
 
@@ -63,21 +80,49 @@ export default {
   label: 'Recipes',
   icon: '⊕',
   title: 'Recipes: preview accented letters built from components on anchors',
-  mount(el, { session, ui }) {
-    el.innerHTML = '<textarea class="recipe-input" rows="4" spellcheck="false" aria-label="Recipes, one per line" placeholder="U+dieresiscomb=Udieresis"></textarea><div class="recipe-list"></div>';
-    const input = el.querySelector('textarea'), list = /** @type {HTMLElement} */ (el.querySelector('.recipe-list'));
-    input.value = draft;
-    let current = null;
-    const draw = () => {
-      list.innerHTML = recipesHtml(current.font, input.value, current.master);
-      const b = /** @type {HTMLButtonElement | null} */ (list.querySelector('[data-build]'));
-      if (b) b.onclick = () => {
-        try { session.act('recipes', { recipes: input.value.split(/\n|,/).map((l) => l.trim()).filter(Boolean), build: true }); } catch (err) {
-          list.insertAdjacentHTML('beforeend', `<p class="small recipe-error">${escapeHtml(err?.message ?? String(err))}</p>`);
-        }
-      };
-    };
-    input.oninput = () => { draft = input.value; draw(); };
-    return ui.effect(() => ({ font: ui.font(), master: masterOfTarget(ui.master()) }), (v) => { current = v; draw(); }); // recipes build in masters
-  },
+  mount: solidPanel(Pane),
 };
+
+/**
+ * The pane, a Solid component.
+ * @param {import('./index.js').PanelContext} ctx
+ */
+function Pane({ session, ui }) {
+  const [text, setText] = createSignal(draft);
+  // A Build error belongs to the font and master it failed in: an edit or a master switch hides it.
+  const [failed, setFailed] = createSignal(/** @type {{ message: string, font: any, master: string } | null} */ (null));
+  const setError = (/** @type {string | null} */ message) => setFailed(message == null ? null : { message, font: ui.font(), master: ui.master() });
+  const error = () => { const f = failed(); return f && f.font === ui.font() && f.master === ui.master() ? f.message : null; };
+  const model = createMemo(() => recipesModel(ui.font(), text(), masterOfTarget(ui.master())) /* recipes build in masters */);
+  /** @param {InputEvent} e */
+  const typed = (e) => { draft = /** @type {HTMLTextAreaElement} */ (e.currentTarget).value; setText(draft); setError(null); };
+  const build = () => {
+    setError(null);
+    try { session.act('recipes', { recipes: recipeLines(text()), build: true }); } catch (err) { setError(err instanceof Error ? err.message : String(err)); }
+  };
+  /** @template T @param {T | (() => T)} x @returns {T} */
+  const item = (x) => (typeof x === 'function' ? /** @type {() => T} */ (x)() : x);
+  return tpl`
+    <textarea class="recipe-input" rows="4" spellcheck="false" aria-label="Recipes, one per line" placeholder="U+dieresiscomb=Udieresis" value=${text} onInput=${typed}></textarea>
+    <div class="recipe-list">
+      <Show when=${model} fallback=${tpl`<p class="muted small">One recipe per line, ingredients then the glyph to build: <code>U+dieresiscomb=Udieresis</code>. Name an anchor with @, as in <code>c+cedillacomb@bottom=ccedilla</code>.</p>`}>
+        <ul class="plain small recipes">
+          <For each=${() => model()?.items ?? []}>${(x) => {
+            const r = item(x);
+            return tpl`<li class=${r.ready ? 'recipe ready' : 'recipe blocked'}>
+              <div><code>${r.recipe}</code> <span class="recipe-status">${r.status}</span></div>
+              <Show when=${!!r.drawing}>
+                <svg class="recipe-preview" viewBox=${r.drawing?.viewBox} role="img" aria-label=${r.drawing?.label}><g transform="scale(1 -1)">
+                  <line class="recipe-baseline" x1=${r.drawing?.baseline.x1} y1="0" x2=${r.drawing?.baseline.x2} y2="0" /><path d=${r.drawing?.d} />
+                </g></svg>
+              </Show>
+              <Show when=${r.problems.length > 0}><ul class="plain small muted"><For each=${r.problems}>${(q) => tpl`<li>${item(q)}</li>`}</For></ul></Show>
+            </li>`;
+          }}</For>
+        </ul>
+        <p class="small muted">${() => `${model()?.ready ?? 0} of ${model()?.total ?? 0} ready.`}</p>
+        <button type="button" data-build disabled=${() => !model()?.ready} onClick=${build}>${() => `Build ${model()?.ready ?? 0} ready`}</button>
+      </Show>
+      <Show when=${error}><p class="small recipe-error">${error}</p></Show>
+    </div>`;
+}
