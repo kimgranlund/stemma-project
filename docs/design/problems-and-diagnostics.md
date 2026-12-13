@@ -60,6 +60,7 @@ The chat is kept as the person saw it: each turn's message, then each call as it
 
 ## Decisions
 
+- **2026-12-13.** The two buttons have command lines, `report` (opens the form) and `diagnostics export`, and the agent can offer either as a button in the chat (`view` with `offer`). Both are browser steps: they leave the font alone and are comments in the session script, so a replay does not repeat them. See [the agent tool API](agent-tool-api.md#what-only-the-person-does).
 - **2026-12-11.** Problems get a dedicated place, a fourth tab on the right, with the bell and the notice leading to it. The report form opens over the window with a live preview. (Kim, rounds 1 and 2 of the exploration.)
 - **2026-12-11.** Outline coordinates in edit inputs are reduced to counts by default; an off-by-default "Include outlines (for exact replay)" box keeps them in the JSON and Export all, and the GitHub issue text and link never hold them. (Coordinator, after review of PR 37.)
 - **2026-12-11.** Redaction runs at capture and again when a report is built, because the chat transcript, the script and the session log reach the report without passing through the buffer.
