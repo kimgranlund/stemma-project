@@ -43,6 +43,11 @@ const masterRecord = {
   additionalProperties: false,
 };
 
+/** The file name Glyphs and glyphsLib give a variable font setting: the family, "-" and its name unless Regular, and VF, without spaces. */
+const glyphsVFName = (/** @type {string} */ family, /** @type {string} */ vfName) => `${family}${vfName !== 'Regular' ? `-${vfName}` : ''}VF`.replace(/ /g, '');
+const xmlText = (/** @type {string} */ s) => s.replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+const xmlAttr = (/** @type {string} */ s) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+
 /** @param {Registry} registry */
 export function register(registry) {
   registry.define({
@@ -71,6 +76,21 @@ export function register(registry) {
           return { ...rest, familyName: name };
         }) };
       }
+      // A variable font whose file name is the one Glyphs makes from the family (a .glyphs variable font setting,
+      // RubikVF) follows the rename, so a .glyphs export does not pin the old name as a fileName parameter (#252).
+      let variableFonts = 0;
+      if (old !== name && font.designspace?.extra?.some((/** @type {string} */ x) => /^\s*<variable-fonts[\s>]/.test(x))) {
+        font.designspace = { ...font.designspace, extra: font.designspace.extra.map((/** @type {string} */ x) => {
+          if (!/^\s*<variable-fonts[\s>]/.test(x)) return x;
+          return x.replace(/<variable-font\b[^>]*>/g, (tag) => {
+            const attr = (/** @type {string} */ k) => { const m = new RegExp(`\\s${k}="([^"]*)"`).exec(tag); return m ? xmlText(m[1] ?? '') : null; };
+            const vfName = attr('name') ?? 'Regular', file = attr('filename');
+            if (file !== glyphsVFName(String(old), vfName)) return tag;
+            variableFonts++;
+            return tag.replace(/\sfilename="[^"]*"/, ` filename="${xmlAttr(glyphsVFName(name, vfName))}"`);
+          });
+        }) };
+      }
       // A master from another family (its UFO's own familyName, issue #252) keeps it, as such an instance does;
       // one whose own name is the new family needs no name of its own any more.
       let keptMasters = 0;
@@ -83,7 +103,7 @@ export function register(registry) {
           return { ...m, ufo: { ...m.ufo, fontinfo } };
         });
       }
-      return { familyName: name, ...(instances ? { instances } : {}), ...(keptMasters ? { mastersInOtherFamilies: keptMasters } : {}) };
+      return { familyName: name, ...(instances ? { instances } : {}), ...(keptMasters ? { mastersInOtherFamilies: keptMasters } : {}), ...(variableFonts ? { variableFonts } : {}) };
     },
   });
 

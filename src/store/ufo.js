@@ -320,6 +320,7 @@ export function readSources(tree, designspacePath) {
   for (const a of axes) for (const s of [...sources, ...layerSources]) if (s.location[a.tag] == null) s.location[a.tag] = a.designDefault;
 
   const font = { familyName: null, unitsPerEm: 1000, masters: [], glyphs: {}, rev: 0 };
+  const sourceFamilies = new Map(); // master id -> its UFO's familyName
   const perMaster = [];
   let defaultId = null;
   const usedIds = new Set();
@@ -335,10 +336,7 @@ export function readSources(tree, designspacePath) {
     for (const k of METRIC_KEYS) { if (infoRest[k] != null) metrics[k] = num(infoRest[k]); delete infoRest[k]; }
     const zones = bluesToZones(infoRest, metrics);
     if (zones) { delete infoRest.postscriptBlueValues; delete infoRest.postscriptOtherBlues; }
-    font.familyName ??= familyName ?? null;
-    // A source in another family keeps its own name (Mutator Slab's masters in Mutator Sans and Slab), since
-    // fontmake names its fonts from the default source's UFO (issue #252); the same family is the font's.
-    if (familyName != null && familyName !== font.familyName) infoRest.familyName = familyName;
+    if (familyName != null) sourceFamilies.set(id, familyName);
     if (unitsPerEm != null) font.unitsPerEm = num(unitsPerEm);
     const master = {
       id, name: s.styleName ?? styleName ?? s.name ?? id, location: s.location, metrics, ...(zones ? { zones } : {}),
@@ -351,7 +349,13 @@ export function readSources(tree, designspacePath) {
     if (axes.every((a) => s.location[a.tag] === a.designDefault)) defaultId ??= id;
   }
   font.defaultMaster = defaultId ?? font.masters[0].id;
-  font.familyName ??= basename(designspacePath).replace(/\.designspace$/, '');
+  // The family is the default source's, as fontmake names a font after it (issue #252); a source in another
+  // family keeps its own name in its font info (Mutator Slab's masters in Mutator Sans and Slab).
+  font.familyName = sourceFamilies.get(font.defaultMaster) ?? [...sourceFamilies.values()][0] ?? basename(designspacePath).replace(/\.designspace$/, '');
+  for (const m of font.masters) {
+    const own = sourceFamilies.get(m.id);
+    if (own != null && own !== font.familyName) m.ufo.fontinfo.familyName = own;
+  }
   // Intermediates: each sparse layer source whose UFO is a master's; one in any other UFO is kept as written.
   const intermediates = [];
   const intermediateGlyphs = new Map();

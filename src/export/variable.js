@@ -405,7 +405,10 @@ export async function compileVariable(font, { tree = null, srcDir = '', omitSkip
   // merged, as ufo2ft's InfoCompiler applies it: MVAR keeps the masters' deltas and only the default values change.
   const own = fontInfo === undefined ? variableFontInfo(font).info : fontInfo;
   if (own && Object.keys(own).length) {
-    const { openTypeOS2WeightClass, openTypeOS2WidthClass, ...rest } = own;
+    const { openTypeOS2WeightClass, openTypeOS2WidthClass, ...all } = own;
+    // The derived italic is Stemma's own, not the font the info was written for: it keeps the family-wide
+    // values and takes its style names from its recipe, so the upright's style names stay the upright's.
+    const rest = slant ? Object.fromEntries(Object.entries(all).filter(([k]) => !STYLE_INFO.includes(k))) : all;
     const pick = (keys) => Object.fromEntries(keys.filter((k) => rest[k] != null).map((k) => [k, rest[k]]));
     const named = pick(TARGET_INFO);
     const metrics = Object.fromEntries(Object.entries(pick(METRIC_INFO)).map(([k, v]) => [k, num(v)]));
@@ -414,7 +417,8 @@ export async function compileVariable(font, { tree = null, srcDir = '', omitSkip
     const base = slant ? derivedTarget(t, slant.recipe, { styleName: slant.recipe.styleName }) : t;
     const baseInfo = slant ? { ...resolved[defIdx].info, italicAngle: italicAngleOf(slant.recipe) } : resolved[defIdx].info;
     info = { ...resolveInfo(font, { ...base, ...named }, { ...resolved[defIdx], metrics: { ...resolved[defIdx].metrics, ...metrics }, info: { ...baseInfo, ...fields } }), weightClass: info.weightClass, widthClass: info.widthClass };
-    notes.add(`The variable font's own font info (public.fontInfo) is applied over the default master's: ${Object.keys(rest).join(', ') || 'nothing else'}.`);
+    if (Object.keys(rest).length) notes.add(`The variable font's own font info (public.fontInfo) is applied over the default master's: ${Object.keys(rest).join(', ')}.`);
+    if (slant && Object.keys(rest).length < Object.keys(all).length) notes.add(`The variable italic keeps its own style names; the upright's font info sets ${Object.keys(all).filter((k) => STYLE_INFO.includes(k)).join(', ')} for the upright only.`);
     if (openTypeOS2WeightClass != null || openTypeOS2WidthClass != null) notes.add('Its weight and width class stay the default master\'s, as fontmake 3.12.2 keeps them (ufo2ft 3.11.0 postProcessor apply_fontinfo restores both unless the key is openTypeOSWeightClass, a spelling no UFO uses).');
   }
 
@@ -547,6 +551,8 @@ export async function compileVariable(font, { tree = null, srcDir = '', omitSkip
 
 /** public.fontInfo keys that name the target itself rather than a font info field resolveInfo reads. */
 const TARGET_INFO = ['familyName', 'styleName', 'postscriptFontName', 'styleMapFamilyName', 'styleMapStyleName'];
+/** public.fontInfo keys that name one style, which the derived italic does not take from the upright's font info. */
+const STYLE_INFO = ['styleName', 'styleMapStyleName', 'postscriptFontName', 'postscriptFullName', 'openTypeNamePreferredSubfamilyName', 'openTypeNameWWSSubfamilyName', 'openTypeNameCompatibleFullName', 'openTypeNameUniqueID', 'postscriptUniqueID'];
 /** public.fontInfo keys Stemma keeps as master metrics. */
 const METRIC_INFO = ['ascender', 'descender', 'xHeight', 'capHeight'];
 

@@ -100,7 +100,7 @@ export async function buildExportFile(fs, projectId, { format = 'zip', options =
       const notes = [...r.failed.map((f) => `Not built: ${f.font}: ${f.reason}`), ...r.notes];
       const built = r.fonts.map((f) => {
         const m = font.masters.find((x) => x.id === f.defaultMaster);
-        return { ...f, target: { kind: 'master', id: f.defaultMaster, styleName: m?.name ?? f.styleName } };
+        return { ...f, target: f.derived ? { kind: 'derived', id: `derived:${f.defaultMaster}`, styleName: f.styleName } : { kind: 'master', id: f.defaultMaster, styleName: m?.name ?? f.styleName } };
       });
       const builds = await buildsOf(built, 'variable');
       const fonts = built.map((f) => f.fileName);
