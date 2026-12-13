@@ -1,0 +1,90 @@
+// The save state of the files service: which undo steps are already in history/index.jsonl, the
+// session id, the revision last saved, the linked folder, and save itself. Split from files.js, so a
+// CLI "save" and a header Save, which share one file service, never write the same history twice.
+
+import { ensureGlyphIds } from './project.js';
+import { backgroundImageHashes } from '../core/backgroundImage.js';
+
+/**
+ * save, link, dirty and pendingHistory over a file service's store and session. hooks.beforeSave
+ * adds files to each save (saved proposals, proof samples); startOpen and finishOpen reset the
+ * state around loading another font.
+ * @param {{ store: any, session: any, now: () => number, newSessionId: () => string, attachments: any, hooks: { beforeSave: Array<(extra: any) => Promise<void>> } }} parts
+ */
+export function saveState({ store, session, now, newSessionId, attachments, hooks }) {
+  const projectId = () => session.font.project?.manifest?.id ?? null;
+  const savedEntries = new WeakSet(); // undo entries already written to history
+  let sessionId = null;
+  let savedRev = null;
+  /** @type {{ handle: any, name: string } | null} */
+  let linked = null;
+  let freshFamily = false; // the open family was started with newFamily and has not been saved
+
+  /** Changes since the last save or open. */
+  function dirty() {
+    // A new family has nothing on disk yet: it counts as unsaved until its first save.
+    if (freshFamily && !projectId()) return true;
+    return savedRev === null ? session.state.undoStack.length > 0 : session.font.rev !== savedRev;
+  }
+
+  /** Undo entries not yet in history/index.jsonl, as history lines. */
+  function pendingHistory() {
+    const out = [];
+    for (const e of session.state.undoStack) {
+      if (savedEntries.has(e)) continue;
+      const masters = new Set();
+      for (const { before, after } of Object.values(e.glyphs)) {
+        for (const m of Object.keys(after?.layers ?? before?.layers ?? {})) if (before?.layers[m] !== after?.layers[m]) masters.add(m);
+      }
+      // A change to project fields lists the leaf keys, so the history says what changed when no glyph did.
+      out.push({ entry: e, line: { why: e.label, glyphs: Object.keys(e.glyphs), masters: [...masters], ...(e.fields ? { fields: e.fields.map((f) => f.key) } : {}), outcome: 'applied' } });
+    }
+    return out;
+  }
+
+  /** Save to the browser store, then sync the linked folder. extra: { extraFiles, removeFiles } from parts B and C. */
+  async function save({ extraFiles = {}, removeFiles = [] } = {}) {
+    ensureGlyphIds(session.font);
+    // The revision being written: an edit that lands while the save awaits stays unsaved.
+    const rev = session.font.rev;
+    const pending = pendingHistory();
+    sessionId ??= newSessionId();
+    const extra = { extraFiles: { ...extraFiles }, removeFiles: [...removeFiles] };
+    for (const fn of hooks.beforeSave) await fn(extra);
+    const attached = attachments?.pending(backgroundImageHashes(session.font)) ?? {};
+    Object.assign(extra.extraFiles, attached);
+    const words = session.words;
+    const r = await store.save({ font: session.font, history: pending.map((p) => p.line), sessionId, now: now(), ...extra, ...(words ? { unknownWords: words.toJSON(), unknownWordsBase: words.base() } : {}) });
+    words?.markSaved(r.unknownWords);
+    attachments?.saved(Object.keys(attached));
+    for (const p of pending) savedEntries.add(p.entry);
+    session.setProject({ ...(session.font.project ?? {}), dir: r.root, manifest: r.manifest });
+    savedRev = rev;
+    const out = { saved: r.root, projectId: r.projectId, filesChanged: r.written.length, history: pending.length };
+    if (linked) {
+      const s = await store.syncLinked({ projectId: r.projectId, handle: linked.handle });
+      out.linked = linked.name;
+      out.synced = s.written.length;
+      if (s.conflicts.length) out.conflicts = s.conflicts;
+    }
+    if (store.persisted && !(await store.persisted())) out.notice = 'The browser has not agreed to keep this data; download a zip to be safe.';
+    return out;
+  }
+
+  /** Keep a folder on disk in sync on every save (Chromium). */
+  async function link(handle, name = handle.name) {
+    linked = { handle, name };
+    return save();
+  }
+
+  return {
+    dirty, pendingHistory, save, link,
+    /** Before another font loads: a family started with newFamily counts as unsaved until its first save. @param {boolean} fresh */
+    startOpen(fresh) { freshFamily = fresh; },
+    /** After it loaded: its revision is the saved one, a new session id comes with the next save. @param {{ handle: any, name: string } | null} linkedTo */
+    finishOpen(linkedTo) { savedRev = session.font.rev; linked = linkedTo; sessionId = null; },
+    /** Mark the current revision as saved (a font loaded from elsewhere). */
+    markSaved() { savedRev = session.font.rev; },
+    get linked() { return linked; },
+  };
+}
