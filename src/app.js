@@ -218,7 +218,9 @@ function drawFrame() {
   const layer = session.layer;
   const proposal = currentProposal();
   // The ghost shows the proposal's live outline, so an attached treatment shows as its shape.
-  const ghost = proposal ? session.live(layerInView(proposal.after[s.glyph], s.master)).layer : null;
+  // A proposal that takes out the layer in view (or the glyph) has no ghost for it.
+  const ghostLayer = proposal ? layerInView(proposal.after[s.glyph], s.master) : undefined;
+  const ghost = ghostLayer ? session.live(ghostLayer).layer : null;
   const base = layerInView(session.font.glyphs[s.glyph], s.master);
   const master = masterById(session.font, masterOfTarget(s.master)); // metrics and zones stay the master's on an intermediate layer
   const mName = targetSpelling(session.font, s.master);

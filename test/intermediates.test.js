@@ -303,3 +303,29 @@ test('intermediates: the panes read the layer in view', () => {
   assert.equal(ctx.master, 'Light~i1');
   assert.equal(ctx.layer, 'Light {500}');
 });
+
+test('intermediates: review fixes for #254 (primary layer, inspect, find, measure)', async () => {
+  const s = createSession({ font: braceFont(), glyph: 's' });
+  s.canvas.setMaster('Light~i1');
+  // find in the current master: s is read at {500}, o (which has no {500}) in Light, not skipped.
+  const found = await s.tools.find('s,o / @current >> node');
+  assert.equal(found.count, 8, JSON.stringify(found));
+  const ids = s.state.sets.get(found.handle).ids;
+  assert.ok(ids.some((a) => a.startsWith('s/Light~i1/')) && ids.some((a) => a.startsWith('o/Light/')), ids.join(' '));
+  // measure reports every source of the glyph, the intermediate too.
+  const id = s.layer.paths[0].points[0].id;
+  const m = s.tools.measure('x', [id]);
+  assert.deepEqual(Object.keys(m.perMaster), ['Light', 'Bold', 'Light~i1']);
+  // inspect at a layer the glyph lacks is a teaching error, not a TypeError.
+  s.state.sets.set('$bad', { ids: [`o/Light~i1/p1/${id}`] });
+  assert.throws(() => s.tools.inspect('$bad'), /o has no layer at Light~i1/);
+  // With all masters on, insertNode's position resolves in the layer in view (the person clicked there), and that t
+  // is used in every source: nearest x 130 on the bottom edge is t 8/9 in {500} (50 to 140), so Light (50 to 110) gets 103.33, rounded to 103 on commit.
+  s.canvas.setAllMasters(true);
+  const p = s.layer.paths[0];
+  const seg = 's' + p.points[1].id.slice(1);
+  s.canvas.commitSteps([{ op: 'insertNode', args: { segment: seg, at: { nearest: [130, 0] } } }], 'Add a node');
+  const xsAt = (l) => l.paths[0].points.map((q) => Math.round(q.x * 100) / 100);
+  assert.ok(xsAt(s.font.glyphs.s.intermediates.i1).includes(130), `in {500}: ${xsAt(s.font.glyphs.s.intermediates.i1)}`);
+  assert.ok(xsAt(s.font.glyphs.s.layers.Light).includes(103), `in Light: ${xsAt(s.font.glyphs.s.layers.Light)}`);
+});

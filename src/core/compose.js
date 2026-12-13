@@ -141,7 +141,7 @@ export function runOnGlyph(registry, glyph, masterId, step, { allMasters, env } 
   if (def.scope === 'font') throw new Error(`${step.op} works on the font, not one glyph; run it with runStepsOnFont`);
   const [mid, sid] = splitTarget(masterId);
   const all = allMasters ?? (def.masters === 'all' && (Object.keys(glyph.layers).length > 1 || !!glyph.smartLayers || !!glyph.intermediates));
-  if (all) return forAllMasters(registry, step.op)(glyph, step.args, { primary: mid, env, strict: step.scope === 'all' });
+  if (all) return forAllMasters(registry, step.op)(glyph, step.args, { primary: masterId, env, strict: step.scope === 'all' });
   const layer = targetLayer(glyph, masterId);
   if (!layer) throw new Error(sid ? `Glyph ${glyph.name} has no smart layer or intermediate layer ${sid} in master ${mid}` : `Glyph ${glyph.name} has no layer for master ${masterId}`);
   const r = def.fn(layer, localizeArgs(step.args), env);

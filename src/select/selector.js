@@ -12,7 +12,7 @@
 
 import { vocab, normalizeLabel } from '../vocab/index.js';
 import { measureLayer, measures } from '../measure/index.js';
-import { segmentsOf, segmentCubic, segIdFor, masterById, settingsOf, INK_PATH, layerInView, targetSpelling } from '../core/model.js';
+import { segmentsOf, segmentCubic, segIdFor, masterById, settingsOf, INK_PATH, layerOrMaster, targetSpelling } from '../core/model.js';
 import { cubicInflections } from '../core/geometry.js';
 
 export class SelectorError extends Error {
@@ -477,8 +477,9 @@ export function find(font, selector, ctx = {}) {
   const masters = scopeMasters(font, sel.masters, ctx);
   const entries = [];
   for (const g of glyphs) for (const mid of masters) {
-    const layer = layerInView(font.glyphs[g], mid); // the current master may be an intermediate layer in view ('m1~i1')
-    if (layer) entries.push({ glyph: g, master: mid, layer });
+    // The current master may be an intermediate layer in view ('m1~i1'); a glyph without one is read in the master.
+    const hit = layerOrMaster(font.glyphs[g], mid);
+    if (hit) entries.push({ glyph: g, master: hit.target, layer: hit.layer });
   }
   return summarize(font, sel, entries.map((e) => ({ ...e, ids: selectInLayer(sel, e.layer, font.glyphs[e.glyph].anatomy) })));
 }

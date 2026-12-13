@@ -4,7 +4,7 @@
 // Each has a CLI spelling in cli.js.
 
 import { registry } from '../ops/index.js';
-import { parseAddress, masterById, layerMetrics, layerBounds, componentUses, isInkAddress, layerInView, masterOfTarget, resolveTarget, targetLabel } from '../core/model.js';
+import { parseAddress, masterById, layerMetrics, layerBounds, componentUses, isInkAddress, layerInView, masterOfTarget, resolveTarget, targetLabel, sourceTargets } from '../core/model.js';
 import { checkGlyph, checkZones } from '../core/checks.js';
 import { fieldLines } from '../core/projectFields.js';
 import { measureLayer, measures } from '../measure/index.js';
@@ -112,6 +112,7 @@ export function readTools(shared) {
         const g = s.font.glyphs[a.glyph ?? s.glyph];
         const mid = (a.master ? resolveTarget(s.font, a.master) : null) ?? s.master;
         const layer = layerInView(g, mid);
+        if (!layer) throw new Error(`inspect: ${a.glyph ?? s.glyph} has no layer at ${masterName(mid)}. Its layers: ${sourceTargets(g).map(masterName).join(', ')}.`);
         const m = measureLayer(layer);
         let rec = m.nodes.get(a.id) ?? m.handles.get(a.id) ?? m.segments.get(a.id) ?? m.paths.get(a.id);
         // Segments say which white space they face, so "the counter side" is read, not guessed from coordinates.
@@ -156,8 +157,9 @@ export function readTools(shared) {
       if (!g) throw noGlyph(s.font, glyphName);
       const ids = [...new Set(addrs.map((a) => a.id ?? a.path))];
       const per = {};
-      for (const mid of Object.keys(g.layers)) {
-        per[masterName(mid)] = Object.fromEntries(ids.map((id) => [id, round(m.fn(g.layers[mid], id))]));
+      // Every source of the glyph: its masters, then its intermediate layers (Light~i1).
+      for (const t of sourceTargets(g)) {
+        per[masterName(t)] = Object.fromEntries(ids.map((id) => [id, round(m.fn(layerInView(g, t), id))]));
       }
       return { measure: prop, unit: m.unit, glyph: glyphName, perMaster: per };
     },

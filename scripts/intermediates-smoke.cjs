@@ -9,7 +9,8 @@
 // layer named; a real mouse drag of a node there moves the node in that layer
 // only, as one undo step, and Undo takes it back; the Info pane's address names
 // Light~i1; opening a glyph with no {500} layer falls back to Light with one
-// status line; the Masters pane's glyph button opens n at {500} again; there are
+// status line; the Masters pane's glyph button opens n at {500} again; a pending
+// proposal that deletes the layer in view leaves the canvas drawing; there are
 // no page errors; and all visible text keeps 4.5:1 contrast.
 
 const { chromium } = require('playwright');
@@ -102,6 +103,16 @@ async function run(browser, scheme) {
   await page.waitForTimeout(150);
   const back = await page.evaluate(() => ({ glyph: stemma.session.state.glyph, master: stemma.session.state.master }));
   if (back.glyph !== 'n' || back.master !== im.target) fail(`${scheme}: the Masters pane's n should open n at ${im.name}: ${JSON.stringify(back)}`); else ok(`${scheme}: the Masters pane opens n at ${im.name}`);
+
+  // A pending proposal that takes out the layer in view: the canvas keeps drawing (no ghost for it).
+  const drawnBefore = await page.evaluate(() => stemma.frames.length);
+  const prop = await page.evaluate((t) => stemma.session.tools.edit([{ op: 'deleteIntermediate', args: { id: t.split('~')[1], glyph: 'n' } }], { why: 'Drop {500} from n (smoke)', propose: true }), im.target);
+  await page.evaluate(() => stemma.requestRender());
+  await page.waitForTimeout(200);
+  const drawnAfter = await page.evaluate(() => stemma.frames.length);
+  if (!prop?.proposal || drawnAfter <= drawnBefore) fail(`${scheme}: with a proposal deleting the layer in view, the canvas should keep drawing (${JSON.stringify({ proposal: prop?.proposal, frames: [drawnBefore, drawnAfter] })})`);
+  else ok(`${scheme}: a pending proposal deleting the layer in view leaves the canvas drawing`);
+  await page.evaluate((id) => stemma.session.tools.commit(id, { reject: true }), prop.proposal);
 
   await page.click('[data-rail="layers"]');
   await page.waitForTimeout(100);

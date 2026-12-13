@@ -6,7 +6,7 @@ import { encodeLayers } from './snapshot.js';
 import { handleTask } from './tasks.js';
 import { parseSelector, selectorOptions, scopeGlyphs, scopeMasters, summarize } from '../select/selector.js';
 import { treatmentEnv } from '../treatments/index.js';
-import { layerInView } from '../core/model.js';
+import { layerInView, layerOrMaster } from '../core/model.js';
 
 /**
  * Run one task over many layers: split by glyph across the pool's workers, or, with no pool,
@@ -42,9 +42,9 @@ export async function runOverLayers(pool, font, entries, message, { anatomy = fa
 /** The layers a parsed selector scopes: every glyph and master it names. */
 function layersInScope(font, sel, ctx) {
   const masters = scopeMasters(font, sel.masters, ctx);
+  // An intermediate layer in view ('m1~i1') is read where a glyph has one, and its master elsewhere.
   return scopeGlyphs(font, sel.glyphs, ctx).flatMap((g) => masters
-    .filter((mid) => layerInView(font.glyphs[g], mid))
-    .map((mid) => ({ glyph: g, master: mid, layer: layerInView(font.glyphs[g], mid) })));
+    .flatMap((mid) => { const hit = layerOrMaster(font.glyphs[g], mid); return hit ? [{ glyph: g, master: hit.target, layer: hit.layer }] : []; }));
 }
 
 const wire = (sel) => ({ glyphs: sel.glyphs, masters: sel.masters, element: sel.element, preds: sel.preds, not: sel.not });

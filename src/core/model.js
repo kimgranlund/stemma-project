@@ -729,6 +729,22 @@ export function layerInView(glyph, target) {
 }
 
 /**
+ * The layer a target names, or, for a glyph with no drawing there, its master's layer: for
+ * reads over many glyphs (a find in "the current master" while an intermediate layer is in view),
+ * where a glyph without that intermediate is drawn by its master. null when neither exists.
+ * @param {any} glyph
+ * @param {string} target
+ * @returns {{ target: string, layer: Layer } | null}
+ */
+export function layerOrMaster(glyph, target) {
+  const own = layerInView(glyph, target);
+  if (own) return { target, layer: own };
+  const mid = masterOfTarget(target);
+  const layer = glyph?.layers[mid];
+  return layer ? { target: mid, layer } : null;
+}
+
+/**
  * The glyph with the layer a target names replaced.
  * @param {any} glyph @param {string} target @param {Layer} layer
  */
