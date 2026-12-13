@@ -136,7 +136,7 @@ export function register(registry) {
       // A link that closes a loop is refused here, so no refresh ever meets one made in Stemma.
       for (const m of font.masters) {
         const f = resolveSpacing(font, m.id).fields.find((x) => x.glyph === glyph && x.side === side);
-        if (f?.status === 'unresolved' && /cycle|cannot follow itself/.test(f.reason ?? '')) return ctx.fail(`${glyph} ${side} would ${f.reason.replace(/^cycle: /, 'go round in a loop: ')} in ${m.name}`);
+        if (f?.status === 'unresolved' && /cycle|cannot follow itself/.test(f.reason ?? '')) return ctx.fail(`${glyph} ${side} would ${(f.reason ?? '').replace(/^cycle: /, 'go round in a loop: ')} in ${m.name}`);
       }
       return { glyph, side, key: key ?? null, master: master ?? null };
     },

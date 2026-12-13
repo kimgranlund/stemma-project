@@ -23,6 +23,16 @@
 // so they survive a retag or a rename. A master id is the one in its UFO lib (com.stemma.masterId).
 
 import { defaultMasterOf } from './model.js';
+/** @import { Font, Master } from './types.js' */
+
+/**
+ * An axis record, user coordinates; inner keeps its children as written.
+ * @typedef {{ id: string, tag: string, name: string, minimum: number, default: number, maximum: number, hidden?: boolean, inner?: string, values?: number[], [key: string]: any }} AxisRecord
+ */
+/**
+ * An instance record; each coordinate stays in the space it was written in.
+ * @typedef {{ id: string, name?: string, familyName?: string, styleName?: string, location?: Record<string, { user?: number, design?: number }>, linkedMaster?: string, unsupported?: boolean, [key: string]: any }} InstanceRecord
+ */
 
 /** Axes registered in the OpenType axis registry, with their names. */
 /** @type {Record<string, string>} */
@@ -30,13 +40,20 @@ export const REGISTERED_AXES = { wght: 'Weight', wdth: 'Width', opsz: 'Optical s
 
 const EPS = 1e-9;
 
-/** The axis' <map> pairs as [[user, design]], sorted by user value. */
+/**
+ * The axis' <map> pairs as [[user, design]], sorted by user value.
+ * @param {{ inner?: string } | null | undefined} axis
+ * @returns {[number, number][]}
+ */
 export function axisMap(axis) {
   return [...(axis?.inner ?? '').matchAll(/<map\s+input="([^"]+)"\s+output="([^"]+)"\s*\/?>(?:<\/map>)?/g)]
-    .map((m) => [Number(m[1]), Number(m[2])]).sort((p, q) => p[0] - q[0]);
+    .map((m) => /** @type {[number, number]} */ ([Number(m[1]), Number(m[2])])).sort((p, q) => p[0] - q[0]);
 }
 
-/** The axis' inner XML with its <map> elements replaced by `pairs` (empty pairs removes them). */
+/** The axis' inner XML with its <map> elements replaced by `pairs` (empty pairs removes them).
+ * @param {string} [inner]
+ * @param {[number, number][]} [pairs]
+ */
 export function withAxisMap(inner = '', pairs = []) {
   const rest = inner.replace(/\s*<map\s[^>]*?(\/>|>\s*<\/map>)/g, '');
   if (!pairs.length) return rest.trim() ? rest : '';
@@ -45,8 +62,10 @@ export function withAxisMap(inner = '', pairs = []) {
   return `${maps}${trimmed ? trimmed : ''}\n    `;
 }
 
+/** @param {number} v */
 const fmt = (v) => (Number.isInteger(v) ? String(v) : String(Math.round(v * 1e6) / 1e6));
 
+/** @param {[number, number][]} pairs @param {number} value @returns {number} */
 function piecewise(pairs, value) {
   if (!pairs.length) return value;
   if (value <= pairs[0][0]) return pairs[0][1];
@@ -57,30 +76,44 @@ function piecewise(pairs, value) {
   return pairs[pairs.length - 1][1];
 }
 
-/** A user coordinate in design coordinates, through the axis map (piecewise linear). */
+/**
+ * A user coordinate in design coordinates, through the axis map (piecewise linear).
+ * @param {{ inner?: string } | null | undefined} axis
+ * @param {number} value
+ */
 export const userToDesign = (axis, value) => piecewise(axisMap(axis), value);
 
-/** A design coordinate in user coordinates, inverting the axis map. */
-export const designToUser = (axis, value) => piecewise(axisMap(axis).map(([u, d]) => [d, u]).sort((p, q) => p[0] - q[0]), value);
+/**
+ * A design coordinate in user coordinates, inverting the axis map.
+ * @param {{ inner?: string } | null | undefined} axis
+ * @param {number} value
+ */
+export const designToUser = (axis, value) => piecewise(axisMap(axis).map(([u, d]) => /** @type {[number, number]} */ ([d, u])).sort((p, q) => p[0] - q[0]), value);
 
 
 /**
  * Every axis of the font as a record: the designspace's own, then one for each tag
  * a master uses that the designspace does not describe (its range from the masters).
+ * @param {Font} font
+ * @returns {AxisRecord[]}
  */
 export function axesOf(font) {
+  /** @type {AxisRecord[]} */
   const ds = font.designspace?.axes ?? [];
   const def = defaultMasterOf(font);
   const out = ds.map((a, i) => ({ ...a, id: a.id ?? `axis${i + 1}` }));
   for (const tag of new Set(font.masters.flatMap((m) => Object.keys(m.location ?? {})))) {
     if (out.some((a) => a.tag === tag)) continue;
-    const vals = font.masters.map((m) => m.location?.[tag]).filter((v) => v != null);
+    const vals = font.masters.map((m) => m.location?.[tag]).filter((v) => v != null).map(Number);
     out.push({ id: freeId(out.map((a) => a.id), 'axis'), tag, name: REGISTERED_AXES[tag] ?? tag, minimum: Math.min(...vals), maximum: Math.max(...vals), default: def.location?.[tag] ?? vals[0], inner: '' });
   }
   return out;
 }
 
-/** `${prefix}N` past every N in `taken`, so a deleted record's id is never given to a new one in the same list. */
+/** `${prefix}N` past every N in `taken`, so a deleted record's id is never given to a new one in the same list.
+ * @param {Iterable<unknown>} taken
+ * @param {string} prefix
+ */
 export function freeId(taken, prefix) {
   let n = 0;
   for (const id of taken) {
@@ -90,35 +123,56 @@ export function freeId(taken, prefix) {
   return `${prefix}${n + 1}`;
 }
 
-/** An axis by id or tag, or null. */
+/**
+ * An axis by id or tag, or null.
+ * @template {{ id?: string, tag: string }} A
+ * @param {A[]} axes
+ * @param {string} ref
+ * @returns {A | null}
+ */
 export const axisByRef = (axes, ref) => axes.find((a) => a.id === ref) ?? axes.find((a) => a.tag === ref) ?? null;
 
 /** The design default of an axis: its user default through the map. */
+/** @param {AxisRecord} axis */
 const designDefault = (axis) => userToDesign(axis, axis.default);
 
-/** A master's full design location: every axis, missing ones at the axis' design default. */
+/** A master's full design location: every axis, missing ones at the axis' design default.
+ * @param {Font} font
+ * @param {Master} master
+ * @param {AxisRecord[]} [axes]
+ * @returns {Record<string, number>}
+ */
 function masterLocation(font, master, axes = axesOf(font)) {
   return Object.fromEntries(axes.map((a) => [a.tag, master.location?.[a.tag] ?? designDefault(a)]));
 }
 
-/** An instance's design location: its linked master's, else each coordinate in design space. */
+/** An instance's design location: its linked master's, else each coordinate in design space.
+ * @param {Font} font
+ * @param {InstanceRecord} inst
+ * @param {AxisRecord[]} [axes]
+ * @returns {Record<string, number>}
+ */
 export function instanceLocation(font, inst, axes = axesOf(font)) {
   const linked = inst.linkedMaster ? font.masters.find((m) => m.id === inst.linkedMaster) : null;
   if (linked) return masterLocation(font, linked, axes);
   return Object.fromEntries(axes.map((a) => {
     const c = inst.location?.[a.tag];
-    return [a.tag, c == null ? designDefault(a) : c.design != null ? c.design : userToDesign(a, c.user)];
+    return [a.tag, c == null ? designDefault(a) : c.design != null ? c.design : userToDesign(a, c.user ?? 0)];
   }));
 }
 
+/** @param {Record<string, number>} loc @param {AxisRecord[]} axes */
 const locKey = (loc, axes) => axes.map((a) => fmt(loc[a.tag] ?? 0)).join(',');
 
 /**
  * Problems with a font's masters and axes as one list of sentences; empty when the
  * designspace can drive interpolation and be written. Checked on the final state of
  * an edit, so a swap of two masters passes through no false conflict.
+ * @param {Font} font
+ * @returns {string[]}
  */
 export function designspaceProblems(font) {
+  /** @type {string[]} */
   const out = [];
   const axes = axesOf(font);
   const ids = new Set(), tags = new Set();
@@ -160,7 +214,7 @@ export function designspaceProblems(font) {
     if (Math.abs(at - designDefault(a)) > 1e-6) out.push(`the default master ${origin.name} sits at ${a.tag} ${fmt(at)} (design), but the axis default is user ${fmt(a.default)} = design ${fmt(designDefault(a))}; move the master or set the axis default`);
   }
   const iids = new Set();
-  for (const inst of font.designspace?.instances ?? []) {
+  for (const inst of /** @type {InstanceRecord[]} */ (font.designspace?.instances ?? [])) {
     if (iids.has(inst.id)) out.push(`two instances have the id ${inst.id}`);
     iids.add(inst.id);
     if (inst.unsupported) continue;
@@ -174,15 +228,22 @@ export function designspaceProblems(font) {
   return out;
 }
 
-/** Problems that a tag would raise against the axis registry: warnings, not failures. */
+/**
+ * Problems that a tag would raise against the axis registry: warnings, not failures.
+ * @param {string} tag
+ */
 export function tagAdvice(tag) {
   if (REGISTERED_AXES[tag]) return null;
   if (/^[a-z]/.test(tag)) return `${tag} starts with a lowercase letter, which the OpenType axis registry keeps for registered axes (${Object.keys(REGISTERED_AXES).join(', ')}); a custom axis is usually uppercase, such as HGHT`;
   return null;
 }
 
-/** Values outside a registered axis' range (user coordinates), as advice. */
+/**
+ * Values outside a registered axis' range (user coordinates), as advice.
+ * @param {AxisRecord} axis
+ */
 export function rangeAdvice(axis) {
+  /** @param {number} v */
   const bad = (v) => (axis.tag === 'wght' ? v < 1 || v > 1000 : axis.tag === 'wdth' || axis.tag === 'opsz' ? v <= 0 : axis.tag === 'ital' ? v < 0 || v > 1 : axis.tag === 'slnt' ? v <= -90 || v >= 90 : false);
   const vals = [axis.minimum, axis.default, axis.maximum].filter(bad);
   return vals.length ? `${axis.tag} user values ${vals.join(', ')} are outside the registered range` : null;

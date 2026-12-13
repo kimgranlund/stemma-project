@@ -16,14 +16,27 @@
 
 import { VariationModel, normalizeValue } from './variation.js';
 import { reversedPoints } from './geometry.js';
+/** @import { Vec, Layer, Glyph, Font, Component, Path, Transform } from './types.js' */
 
+/** A layer drawn at a placement's values; smartProblem says why it fell back to the master shape. @typedef {Layer & { smartProblem?: string }} SmartLayer */
+/** What smartBase reads of a font. @typedef {{ glyphs: Record<string, Glyph> }} FontGlyphs */
+/** @typedef {{ model: VariationModel, layers: Layer[], triples: Record<string, [number, number, number]> } | { error: string }} ModelEntry */
+
+/** @type {WeakMap<Glyph, Map<string, ModelEntry | null>>} */
 const models = new WeakMap(); // glyph -> Map(masterId -> { model, layers, triples } | null)
 
+/** @param {Glyph | undefined} glyph */
 export const isSmart = (glyph) => !!glyph?.axes?.length;
 
-/** Where a layer sits, every axis filled in. */
+/**
+ * Where a layer sits, every axis filled in.
+ * @param {Glyph} glyph
+ * @param {Layer} layer
+ * @param {Layer} [master]
+ * @returns {Record<string, number>}
+ */
 export function layerLocation(glyph, layer, master = layer) {
-  const out = /** @type {Record<string, any>} */ ({});
+  const out = /** @type {Record<string, number>} */ ({});
   for (const a of glyph.axes ?? []) {
     const own = layer.location?.[a.name];
     out[a.name] = own ?? (layer === master ? a.max : layerLocation(glyph, master)[a.name]);
@@ -31,32 +44,46 @@ export function layerLocation(glyph, layer, master = layer) {
   return out;
 }
 
+/**
+ * @param {FontGlyphs} font
+ * @param {Glyph} glyph
+ * @param {string} masterId
+ * @returns {ModelEntry | null}
+ */
 function modelFor(font, glyph, masterId) {
   let perMaster = models.get(glyph);
   if (!perMaster) models.set(glyph, (perMaster = new Map()));
-  if (perMaster.has(masterId)) return perMaster.get(masterId);
+  if (perMaster.has(masterId)) return perMaster.get(masterId) ?? null;
   const master = glyph.layers[masterId];
   const smart = glyph.smartLayers?.[masterId] ?? [];
+  /** @type {ModelEntry | null} */
   let entry = null;
+  const axes = glyph.axes ?? [];
   if (master && smart.length) {
     const def = layerLocation(glyph, master);
-    const triples = Object.fromEntries(glyph.axes.map((a) => [a.name, [Math.min(a.min, def[a.name]), def[a.name], Math.max(a.max, def[a.name])]]));
+    const triples = /** @type {Record<string, [number, number, number]>} */ (Object.fromEntries(axes.map((a) => [a.name, [Math.min(a.min, def[a.name]), def[a.name], Math.max(a.max, def[a.name])]])));
     const layers = [master, ...smart];
     const locations = layers.map((l) => {
       const loc = layerLocation(glyph, l, master);
-      return Object.fromEntries(glyph.axes.map((a) => [a.name, normalizeValue(loc[a.name], triples[a.name], true)]));
+      return Object.fromEntries(axes.map((a) => [a.name, normalizeValue(loc[a.name], triples[a.name], true)]));
     });
     try {
-      entry = { model: new VariationModel(locations, { axisOrder: glyph.axes.map((a) => a.name), extrapolate: true }), layers, triples };
+      entry = { model: new VariationModel(locations, { axisOrder: axes.map((a) => a.name), extrapolate: true }), layers, triples };
     } catch (err) {
-      entry = { error: err.message };
+      entry = { error: err instanceof Error ? err.message : String(err) };
     }
   }
   perMaster.set(masterId, entry);
   return entry;
 }
 
-/** A layer's outline as one flat list of points, nested smart placements drawn out. */
+/**
+ * A layer's outline as one flat list of points, nested smart placements drawn out.
+ * @param {FontGlyphs} font
+ * @param {Layer} layer
+ * @param {number} depth
+ * @returns {Path[]}
+ */
 function flatPaths(font, layer, depth) {
   const out = layer.paths.map((p) => ({ ...p, points: p.points.map((q) => ({ ...q })) }));
   for (const c of layer.components ?? []) {
@@ -69,6 +96,7 @@ function flatPaths(font, layer, depth) {
   return out;
 }
 
+/** @param {Transform} t @param {Vec} p @returns {Vec} */
 const apply = ([a, b, c, d, e, f], p) => ({ x: a * p.x + c * p.y + e, y: b * p.x + d * p.y + f });
 
 /**
@@ -77,17 +105,25 @@ const apply = ([a, b, c, d, e, f], p) => ({ x: a * p.x + c * p.y + e, y: b * p.x
  * layer itself when the glyph has no axes or no smart layers in that master.
  * Incompatible layers (point counts differ) draw the master layer, with
  * `smartProblem` set.
+ * @param {FontGlyphs} font
+ * @param {string} name
+ * @param {string | undefined} masterId
+ * @param {Record<string, number>} [values]
+ * @param {number} [depth]
+ * @returns {SmartLayer | null}
  */
 export function smartBase(font, name, masterId, values = {}, depth = 0) {
   const glyph = font.glyphs[name];
+  if (masterId === undefined) return null;
   const master = glyph?.layers[masterId];
   if (!master || depth > 16) return master ?? null;
-  if (!isSmart(glyph)) return master;
+  if (!isSmart(glyph) || !glyph.axes) return master;
   const hasNestedSmart = (master.components ?? []).some((c) => isSmart(font.glyphs[c.base]));
   const entry = modelFor(font, glyph, masterId);
   if (!entry) return hasNestedSmart ? { ...master, paths: flatPaths(font, master, depth), components: plain(font, master) } : master;
-  if (entry.error) return { ...master, smartProblem: entry.error };
+  if ('error' in entry) return { ...master, smartProblem: entry.error };
   const flats = entry.layers.map((l) => flatPaths(font, l, depth));
+  /** @param {Path[]} ps */
   const count = (ps) => ps.map((p) => p.points.length).join(',');
   if (flats.some((f) => count(f) !== count(flats[0]))) return { ...master, smartProblem: `the smart layers of ${name} are not compatible with its master layer` };
   const loc = Object.fromEntries(glyph.axes.map((a) => [a.name, normalizeValue(values?.[a.name] ?? entry.triples[a.name][1], entry.triples[a.name], true)]));
@@ -98,9 +134,15 @@ export function smartBase(font, name, masterId, values = {}, depth = 0) {
   return { ...master, width, paths, components: plain(font, master) };
 }
 
+/** @param {FontGlyphs} font @param {Layer} layer @returns {Component[]} */
 const plain = (font, layer) => (layer.components ?? []).filter((c) => !isSmart(font.glyphs[c.base]));
 
-/** Every smart placement in a layer drawn out into paths (for files that other tools read). */
+/**
+ * Every smart placement in a layer drawn out into paths (for files that other tools read).
+ * @param {FontGlyphs} font
+ * @param {Layer} layer
+ * @returns {Layer}
+ */
 export function drawOutSmart(font, layer) {
   const smart = (layer.components ?? []).filter((c) => isSmart(font.glyphs[c.base]));
   if (!smart.length) return layer;
@@ -120,15 +162,20 @@ export function drawOutSmart(font, layer) {
   return { ...layer, paths, components: [...keep, ...nested] };
 }
 
+/** @param {Transform} t @param {Transform} u @returns {Transform} */
 const compose = ([a, b, c, d, e, f], [A, B, C, D, E, F]) => [a * A + c * B, b * A + d * B, a * C + c * D, b * C + d * D, a * E + c * F + e, b * E + d * F + f];
 
-/** Open-check problems: part glyphs whose smart layers cannot be interpolated in some master. */
+/**
+ * Open-check problems: part glyphs whose smart layers cannot be interpolated in some master.
+ * @param {Font} font
+ * @returns {{ glyph: string, problem: string, fix: string }[]}
+ */
 export function smartProblems(font) {
   const out = [];
   for (const g of Object.values(font.glyphs)) {
     if (!isSmart(g)) continue;
     const bad = font.masters.filter((m) => smartBase(font, g.name, m.id)?.smartProblem).map((m) => m.name);
-    if (bad.length) out.push({ glyph: g.name, problem: `${smartBase(font, g.name, font.masters.find((m) => m.name === bad[0]).id).smartProblem} (${bad.join(', ')})`, fix: 'Placements draw the part at its master shape until every smart layer has the same paths and nodes as the master layer.' });
+    if (bad.length) out.push({ glyph: g.name, problem: `${smartBase(font, g.name, font.masters.find((m) => m.name === bad[0])?.id ?? '')?.smartProblem} (${bad.join(', ')})`, fix: 'Placements draw the part at its master shape until every smart layer has the same paths and nodes as the master layer.' });
   }
   return out;
 }

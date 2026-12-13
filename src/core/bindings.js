@@ -14,12 +14,22 @@
 // readers of the UFO see the same positions.
 
 import { componentUsers } from './model.js';
+/** @import { Anchor, Layer, Glyph, Font, Component } from './types.js' */
+
+/** What binding reads of a layer. @typedef {{ components?: Component[], masterId?: string, width: number, anchors?: Anchor[] }} BoundLayer */
+/** What binding reads of a font. @typedef {{ glyphs: Record<string, { name: string, layers: Record<string, BoundLayer> }> }} BindingFont */
+/** Why a live placement stays where it is. @typedef {{ id: string, base: string, reason: string }} BindingProblem */
 
 const IDENTITY = [1, 0, 0, 1];
+/** @param {number[]} t */
 const isTranslation = (t) => IDENTITY.every((v, i) => t[i] === v);
 
-/** A layer's anchors by name; with two of one name, the name maps to null (ambiguous). */
+/** A layer's anchors by name; with two of one name, the name maps to null (ambiguous).
+ * @param {{ anchors?: Anchor[] } | null | undefined} layer
+ * @returns {Map<string, Anchor | null>}
+ */
 export function anchorMap(layer) {
+  /** @type {Map<string, Anchor | null>} */
   const m = new Map();
   for (const a of layer?.anchors ?? []) m.set(a.name, m.has(a.name) ? null : a);
   return m;
@@ -28,22 +38,29 @@ export function anchorMap(layer) {
 /**
  * Resolve one layer's live placements against the font. Returns
  * { layer (a new object when something moved, else the same one), problems: [{ id, base, reason }] }.
+ * @template {BoundLayer} L
+ * @param {L} layer
+ * @param {BindingFont} font
+ * @returns {{ layer: L, problems: BindingProblem[] }}
  */
 export function resolveLayerBindings(layer, font) {
   const comps = layer.components ?? [];
   if (!comps.some((c) => c.bind?.mode === 'live')) return { layer, problems: [] };
+  /** @type {BindingProblem[]} */
   const problems = [];
+  /** @type {{ id: string, anchors: Map<string, [number, number] | null> }[]} */
   const placed = []; // [{ id, anchors: Map name -> [x, y] in host coordinates }]
   let width = layer.width;
   let changed = false;
   const next = comps.map((c) => {
-    const base = font.glyphs[c.base]?.layers[layer.masterId];
+    const base = layer.masterId === undefined ? undefined : font.glyphs[c.base]?.layers[layer.masterId];
     let comp = c;
     if (c.bind?.mode === 'live' && base) {
       if (c.bind.width && base.width !== width) { width = base.width; changed = true; }
       const name = c.bind.anchor;
       if (name) {
         const incoming = anchorMap(base).get('_' + name);
+        /** @type {[number, number] | null | undefined} */
         let target;
         for (let k = placed.length - 1; k >= 0 && target === undefined; k--) if (placed[k].anchors.has(name)) target = placed[k].anchors.get(name);
         if (!isTranslation(c.transform)) problems.push({ id: c.id, base: c.base, reason: `${c.base} is scaled or skewed; only a moved placement can follow an anchor` });
@@ -58,6 +75,7 @@ export function resolveLayerBindings(layer, font) {
       }
     } else if (c.bind?.mode === 'live' && !base) problems.push({ id: c.id, base: c.base, reason: `${c.base} has no layer in this master` });
     const t = comp.transform;
+    /** @type {Map<string, [number, number] | null>} */
     const anchors = new Map();
     for (const [n, a] of anchorMap(base)) {
       if (n.startsWith('_')) continue;
@@ -74,15 +92,24 @@ export function resolveLayerBindings(layer, font) {
  * Re-resolve every glyph with live placements that `names` (the glyphs an
  * edit changed) can reach, through any depth of components, users after the
  * glyphs they use. Returns { font, changed: [names], problems: [{ glyph, master, ... }] }.
+ * @template {BindingFont} F
+ * @param {F} font
+ * @param {Iterable<string>} names
+ * @returns {{ font: F, changed: string[], problems: (BindingProblem & { glyph: string, master: string })[] }}
  */
 export function resolveBindings(font, names) {
+  /** @type {Set<string>} */
   const todo = new Set();
+  /** @param {string} n */
   const visit = (n) => { for (const u of componentUsers(font, n)) if (!todo.has(u)) { todo.add(u); visit(u); } };
   for (const n of names) { if (font.glyphs[n]) todo.add(n); visit(n); }
   // Users after what they use: order by depth of the component tree.
+  /** @type {Map<string, number>} */
   const depth = new Map();
+  /** @param {string} n @param {Set<string>} [seen] @returns {number} */
   const d = (n, seen = new Set()) => {
-    if (depth.has(n)) return depth.get(n);
+    const known = depth.get(n);
+    if (known !== undefined) return known;
     if (seen.has(n)) return 0;
     seen.add(n);
     const g = font.glyphs[n];
@@ -93,10 +120,14 @@ export function resolveBindings(font, names) {
   };
   const order = [...todo].sort((a, b) => d(a) - d(b));
   let current = font;
-  const changed = [], problems = [];
+  /** @type {string[]} */
+  const changed = [];
+  /** @type {(BindingProblem & { glyph: string, master: string })[]} */
+  const problems = [];
   for (const n of order) {
     const g = current.glyphs[n];
     if (!g) continue;
+    /** @type {Record<string, BoundLayer> | null} */
     let layers = null;
     for (const [mid, layer] of Object.entries(g.layers)) {
       const r = resolveLayerBindings(layer, current);
@@ -104,7 +135,7 @@ export function resolveBindings(font, names) {
       if (r.layer !== layer) (layers ??= { ...g.layers })[mid] = r.layer;
     }
     if (layers) {
-      current = { ...current, glyphs: { ...current.glyphs, [n]: { ...g, layers } } };
+      current = /** @type {F} */ ({ ...current, glyphs: { ...current.glyphs, [n]: { ...g, layers } } });
       changed.push(n);
     }
   }
@@ -115,13 +146,16 @@ export function resolveBindings(font, names) {
 // glyph it did not touch, so whether a glyph has a live placement is kept per
 // glyph object, and the set of such glyphs per glyphs object, carried forward
 // from the font before the edit by looking only at what the edit touched.
+/** @type {WeakMap<Glyph, boolean>} */
 const glyphFlag = new WeakMap(); // glyph -> boolean
+/** @type {WeakMap<Font['glyphs'], Set<string>>} */
 const fontSets = new WeakMap(); // font.glyphs -> Set of glyph names
 
+/** @param {Glyph} g */
 function glyphFollows(g) {
   let v = glyphFlag.get(g);
   if (v === undefined) {
-    v = Object.values(g.layers).some((l) => l.components?.some((c) => c.bind?.mode === 'live'));
+    v = Object.values(g.layers).some((l) => !!l.components?.some((c) => c.bind?.mode === 'live'));
     glyphFlag.set(g, v);
   }
   return v;
@@ -131,6 +165,10 @@ function glyphFollows(g) {
  * The names of the glyphs that have a placement bound live. Pass the font before
  * an edit and the names the edit touched to carry its set forward instead of
  * walking every glyph.
+ * @param {Font} font
+ * @param {Font} [prev]
+ * @param {Iterable<string>} [touched]
+ * @returns {Set<string>}
  */
 export function liveGlyphs(font, prev, touched) {
   let set = fontSets.get(font.glyphs);

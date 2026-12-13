@@ -5,6 +5,9 @@
 // any other character gets uniXXXX (or uXXXXX above the BMP). Letters A-Z and
 // a-z are their own names.
 
+/** @import { Font } from './types.js' */
+
+/** @type {Record<number, string>} */
 const AGL = {
   0x20: 'space', 0x21: 'exclam', 0x22: 'quotedbl', 0x23: 'numbersign', 0x24: 'dollar', 0x25: 'percent', 0x26: 'ampersand',
   0x27: 'quotesingle', 0x28: 'parenleft', 0x29: 'parenright', 0x2a: 'asterisk', 0x2b: 'plus', 0x2c: 'comma', 0x2d: 'hyphen',
@@ -28,7 +31,11 @@ const AGL = {
   0xfe: 'thorn', 0xff: 'ydieresis',
 };
 
-/** The glyph name for a code point. */
+/**
+ * The glyph name for a code point.
+ * @param {number} cp
+ * @returns {string}
+ */
 export function glyphNameFor(cp) {
   if ((cp >= 0x41 && cp <= 0x5a) || (cp >= 0x61 && cp <= 0x7a)) return String.fromCodePoint(cp);
   if (AGL[cp]) return AGL[cp];
@@ -36,9 +43,12 @@ export function glyphNameFor(cp) {
   return cp > 0xffff ? `u${hex.padStart(5, '0')}` : `uni${hex.padStart(4, '0')}`;
 }
 
-/** The code point a name stands for, when the name says it (K, zero, uni004B, u1F600); else null. */
+/** The code point a name stands for, when the name says it (K, zero, uni004B, u1F600); else null.
+ * @param {string} name
+ * @returns {number | null}
+ */
 export function codePointForName(name) {
-  if (/^[A-Za-z]$/.test(name)) return name.codePointAt(0);
+  if (/^[A-Za-z]$/.test(name)) return name.codePointAt(0) ?? null;
   for (const [cp, n] of Object.entries(AGL)) if (n === name) return Number(cp);
   let m = /^uni([0-9A-F]{4})$/.exec(name);
   if (m) return parseInt(m[1], 16);
@@ -47,7 +57,10 @@ export function codePointForName(name) {
   return null;
 }
 
-/** Parse a unicode argument: 75, '004B', 'U+004B', '0x4B'. Returns a number or null. */
+/** Parse a unicode argument: 75, '004B', 'U+004B', '0x4B'. Returns a number or null.
+ * @param {unknown} v
+ * @returns {number | null}
+ */
 export function parseCodePoint(v) {
   if (typeof v === 'number') return Number.isInteger(v) && v >= 0 && v <= 0x10ffff ? v : null;
   const m = /^(?:U\+|u\+|0x)?([0-9A-Fa-f]{1,6})$/.exec(String(v).trim());
@@ -56,7 +69,10 @@ export function parseCodePoint(v) {
   return cp <= 0x10ffff ? cp : null;
 }
 
-/** Category and case from the first code point, as Glyphs groups them. */
+/** Category and case from the first code point, as Glyphs groups them.
+ * @param {number[] | null | undefined} unicodes
+ * @returns {{ category?: string, case?: 'upper' | 'lower' }}
+ */
 export function guessCategory(unicodes) {
   const ch = unicodes?.length ? String.fromCodePoint(unicodes[0]) : '';
   if (/\p{Lu}/u.test(ch)) return { category: 'Letter', case: 'upper' };
@@ -69,7 +85,10 @@ export function guessCategory(unicodes) {
   return {};
 }
 
-/** A glyph name UFO accepts: at least one character, no control characters. */
+/** A glyph name UFO accepts: at least one character, no control characters.
+ * @param {unknown} name
+ * @returns {string | null}
+ */
 export function glyphNameProblem(name) {
   if (typeof name !== 'string' || name.length === 0) return 'a glyph name needs at least one character';
   // eslint-disable-next-line no-control-regex
@@ -78,25 +97,31 @@ export function glyphNameProblem(name) {
   return null;
 }
 
+/** @param {string} message @returns {never} */
 const fail = (message) => { throw new Error(message); };
 
 /**
  * The characters of a set spec ("A-Z", "a-z0-9", "ÅÄÖ"; a "-" between two characters is a
  * range, anywhere else it is the hyphen; spaces only separate) as code points, in order,
  * each once, after NFC, so a decomposed é is the one character é.
+ * @param {unknown} spec
+ * @returns {number[]}
  */
 function parseCharSet(spec) {
   const ch = [...String(spec).normalize('NFC')];
+  /** @param {string} c */
+  const cpOf = (c) => /** @type {number} */ (c.codePointAt(0));
+  /** @type {number[]} */
   const out = [];
   for (let i = 0; i < ch.length; i++) {
     if (/\s/.test(ch[i])) continue;
     if (ch[i] !== '-' && ch[i + 1] === '-' && i + 2 < ch.length && ch[i + 2] !== '-' && !/\s/.test(ch[i + 2])) {
-      const a = ch[i].codePointAt(0), b = ch[i + 2].codePointAt(0);
+      const a = cpOf(ch[i]), b = cpOf(ch[i + 2]);
       if (b < a) fail(`${ch[i]}-${ch[i + 2]} runs backwards; write ${ch[i + 2]}-${ch[i]}`);
       if (b - a > 1000) fail(`${ch[i]}-${ch[i + 2]} is ${b - a + 1} characters; give at most 1001 at a time`);
       for (let c = a; c <= b; c++) out.push(c);
       i += 2;
-    } else out.push(ch[i].codePointAt(0));
+    } else out.push(cpOf(ch[i]));
   }
   const lone = out.find((c) => c >= 0xd800 && c <= 0xdfff);
   if (lone !== undefined) fail(`U+${lone.toString(16).toUpperCase()} is half of a surrogate pair, not a character`);
@@ -108,16 +133,26 @@ function parseCharSet(spec) {
  * What creating a set would do, before anything is written: missing (to create), existing
  * (a glyph holds the code point, under this name or another such as A-cy, and is kept as it
  * is) and conflicts (a glyph of the name it would get holds other code points or none).
+ * @param {Font} font
+ * @param {string} spec
  */
 export function planGlyphSet(font, spec) {
+  /** @param {number} cp */
   const hex = (cp) => `U+${cp.toString(16).toUpperCase().padStart(4, '0')}`;
+  /** @type {Map<number, string>} */
   const holder = new Map();
   for (const g of Object.values(font.glyphs)) for (const cp of g.unicodes ?? []) if (!holder.has(cp)) holder.set(cp, g.name);
-  const missing = [], existing = [], conflicts = [];
+  /** @type {{ name: string, cp: number }[]} */
+  const missing = [];
+  /** @type {{ name: string, cp: number }[]} */
+  const existing = [];
+  /** @type {{ name: string, cp: number, message: string }[]} */
+  const conflicts = [];
   for (const cp of parseCharSet(spec)) {
     const name = glyphNameFor(cp);
     const g = font.glyphs[name];
-    if (holder.has(cp)) existing.push({ name: holder.get(cp), cp });
+    const held = holder.get(cp);
+    if (held !== undefined) existing.push({ name: held, cp });
     else if (g) conflicts.push({ name, cp, message: `${name} exists with ${(g.unicodes ?? []).map(hex).join(', ') || 'no code point'}, not ${hex(cp)}` });
     else missing.push({ name, cp });
   }
