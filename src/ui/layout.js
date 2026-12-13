@@ -10,7 +10,20 @@ export const PANES = {
 };
 /** The rail items written into index.html; panels from src/ui/panels/ join them after Glyphs. */
 export const RAIL_ITEMS = ['glyphs', 'selection', 'find'];
+/** What the rail items in index.html show, for the UI manifest the agent reads (src/ui/uiManifest.js); titles match index.html (test/uiContext.test.js). */
+export const RAIL_INFO = {
+  glyphs: { label: 'Glyphs', title: 'Glyphs' },
+  selection: { label: 'Selection', title: 'Selection: how to select and edit' },
+  find: { label: 'Find', title: 'Find: selectors and commands' },
+};
 export const TABS = ['chat', 'decisions', 'changes', 'problems'];
+/** What each right-pane tab shows, for the UI manifest. */
+export const TAB_INFO = {
+  chat: { label: 'Chat', title: 'The conversation with the agent and the command line' },
+  decisions: { label: 'Decisions', title: 'Open edit, export and skill proposals, each with Accept and Reject' },
+  changes: { label: 'Changes', title: 'The undo history, newest first, and the chat\'s tool calls as a script' },
+  problems: { label: 'Problems', title: 'Errors the app and the chat recorded, and the problem report' },
+};
 /** The widest window that floats the panes: 48 + 240 + 360 + 400 px of canvas is 1048. */
 export const NARROW_MAX = 1047;
 const KEY = 'stemma.layout.v1';

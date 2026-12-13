@@ -48,6 +48,7 @@ import { canvasSide } from './canvasSide.js';
 import { changeHelpers } from './changes.js';
 import { createState } from './sessionState.js';
 import { viewHelpers } from './sessionView.js';
+import { screenHelpers } from './screenView.js';
 import { sessionApi } from './sessionApi.js';
 
 /**
@@ -59,6 +60,7 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
   const emit = (why) => { dropStaleProofGap(); for (const fn of listeners) fn(why); };
   const masterName = (id) => masterById(s.font, id)?.name ?? id;
   const view = viewHelpers(s, { masterName });
+  const { screenNow, screenManifest, screenNote } = screenHelpers(s);
   const { currentGlyph, glyphsInView, occurrenceInView, referents, proofRuns, proofGapNow, dropStaleProofGap, keepMasterInView, designspaceContext, ensureView, liveOf, inkOf, inferredEndings, viewIdEpoch, pruneSelection } = view;
 
   // ---------------------------------------------------------------- helpers
@@ -136,6 +138,7 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
   // What the tool families and the canvas side share. tools and api are set below.
   const shared = {
     whileCurrent, occurrenceInView, applyGlyphChanges, componentRefusal, currentGlyph, designspaceContext, diffGlyphs, emit, ensureView, finish, glyphsInView, viewIdEpoch, highlightSet, proofRuns, proofGapNow, inferredEndings, inkOf, keepMasterInView, kerningPreview, liveOf, masterName, metaDiff, metaStale, staleReads, fieldRecord, newlyBrokenComponents, normalizeSteps, parseQueued, pruneSelection, referents, replaceGlyph, resolveIds, s, stepMasters, summarizeWarnings,
+    screenNow, screenManifest, screenNote,
     nextId, tools: null, api: null,
   };
   const families = { ...readTools(shared), ...outlineTools(shared), ...textTools(shared), ...editTools(shared), ...commitTools(shared), ...tuneTools(shared), ...projectTools(shared), ...questionTools(shared) };
