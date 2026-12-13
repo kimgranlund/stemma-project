@@ -23,7 +23,8 @@ const unicodeList = {
   items: { type: ['integer', 'string'] },
   description: 'Code points, as numbers (75) or hex strings ("004B", "U+004B")',
 };
-const glyphName = { type: 'string', description: 'A glyph name, such as K, zero or Aacute' };
+// format: 'glyph-name' marks an argument that names a glyph, so a proposal made before a rename follows it (I2).
+const glyphName = { type: 'string', format: 'glyph-name', description: 'A glyph name, such as K, zero or Aacute' };
 
 export function parseUnicodes(list, ctx) {
   return list.map((v) => {

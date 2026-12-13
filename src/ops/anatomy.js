@@ -28,7 +28,7 @@ export function register(registry) {
     args: {
       type: 'object',
       properties: {
-        glyph: { type: 'string', description: 'The glyph, such as n' },
+        glyph: { type: 'string', format: 'glyph-name', description: 'The glyph, such as n' },
         endings: {
           type: 'array',
           description: 'Every ending of the glyph: { segment: "s3" } and optionally part: terminal (no serif, the default), serifPart (it already has a drawn serif) or ending',

@@ -61,7 +61,7 @@ test('a font-wide find in workers matches the main-thread find and transfers coo
 });
 
 // W1: font-wide work goes to the pool when there is one, and says so.
-test('font-wide find, apply, measure and check each run in the pool', async () => {
+test('font-wide find, apply, measure, check and metrics each run in the pool', async () => {
   const { createSession } = await import('../src/agent/session.js');
   const runs = [];
   const real = createWorkerPool({ size: 2, factory: fakeWorkerFactory() });
@@ -71,10 +71,11 @@ test('font-wide find, apply, measure and check each run in the pool', async () =
   assert.equal(found.ranIn, 'workers');
   await s.tools.measure('turnAngle', found.handle);
   assert.equal((await s.tools.check('all')).ranIn, 'workers');
+  assert.equal((await s.tools.metrics('all')).ranIn, 'workers');
   const applied = await s.tools.apply('inkTrap', 'glyphs(all) / masters(all) >> corner[concave][turnAngle>=80]', { depth: '0.5stem' });
   assert.equal(applied.ranIn, 'workers');
   assert.equal(applied.dryRunIn, 'workers');
-  assert.deepEqual([...new Set(runs)].sort(), ['checkGlyphs', 'find', 'inkTargets', 'measureIds', 'treatmentDryRun']);
+  assert.deepEqual([...new Set(runs)].sort(), ['checkGlyphs', 'find', 'inkTargets', 'measureIds', 'outlineBounds', 'treatmentDryRun']);
 });
 
 // W2: workers send back ids, numbers, warnings and targets, never a model.
@@ -223,4 +224,21 @@ test('every pooled tool drops an answer an edit has overtaken', async () => {
     assert.equal(s.state.undoStack.length, edits + jobs, `${name}: the only edits are the ones made during its jobs`);
     real.terminate?.();
   }
+});
+
+// W1: metrics in the pool adds components on the main thread, so a composite reads the same as in view.
+test('metrics of a composite glyph is the same in the pool and in view', async () => {
+  const { createSession } = await import('../src/agent/session.js');
+  const { runCommand } = await import('../src/agent/cli.js');
+  const pool = createWorkerPool({ size: 2, factory: fakeWorkerFactory() });
+  const s = createSession({ font: createSampleFont(), pool, glyph: 'n' });
+  await runCommand(s, `edit ${JSON.stringify([
+    { op: 'createGlyph', args: { name: 'o.shift' } },
+    { op: 'addComponent', args: { base: 'o', x: 30 } },
+  ])} -- Shift o`);
+  const pooled = await s.tools.metrics(['o.shift', 'n']);
+  assert.equal(pooled.ranIn, 'workers');
+  assert.equal(pooled.glyphs['o.shift'].Light.bounds.xMin, (await s.tools.metrics(['o'])).glyphs.o.Light.bounds.xMin + 30);
+  const inView = createSession({ font: s.font, glyph: 'o.shift' }).tools.metrics();
+  assert.deepEqual(pooled.glyphs['o.shift'], inView.glyphs['o.shift']);
 });

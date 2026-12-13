@@ -4,13 +4,13 @@
 // Each has a CLI spelling in cli.js.
 
 import { registry } from '../ops/index.js';
-import { parseAddress, masterById, layerMetrics, componentUses, isInkAddress } from '../core/model.js';
+import { parseAddress, masterById, layerMetrics, layerBounds, componentUses, isInkAddress } from '../core/model.js';
 import { checkGlyph, checkZones } from '../core/checks.js';
 import { fieldLines } from '../core/projectFields.js';
 import { measureLayer, measures } from '../measure/index.js';
 import { layerToSVG } from '../core/svgpath.js';
 import { vocab } from '../vocab/index.js';
-import { findInPool, checkInPool, measureInPool } from '../workers/jobs.js';
+import { findInPool, checkInPool, measureInPool, boundsInPool } from '../workers/jobs.js';
 import { treatments, treatmentDefaults } from '../treatments/index.js';
 import { SKELETONS, SKELETON_FORMAT } from '../draw/index.js';
 import { createModelTools } from '../tools/modelTools.js';
@@ -179,37 +179,56 @@ export function readTools(shared) {
     /**
      * Spacing metrics of any glyphs, per master (read-only): advance width, left and right
      * sidebearings and the outline's bounds. glyphs: names, "all", or none for the glyph in view.
+     * Named glyphs are measured in the worker pool (W1) and the answer is a promise; the glyph in
+     * view is measured here.
      * @param {string | string[]} [glyphs]
      * @param {{ master?: string }} [opts]
      */
     metrics(glyphs, { master } = {}) {
       let names = typeof glyphs === 'string' ? glyphs.split(',').map((x) => x.trim()).filter(Boolean) : glyphs ?? [];
-      if (!names.length) names = [s.glyph];
+      const inView = !names.length;
+      if (inView) names = [s.glyph];
       if (names.includes('all')) names = Object.keys(s.font.glyphs);
       const missing = names.filter((n) => !s.font.glyphs[n]);
       if (missing.length) throw noGlyph(s.font, missing);
       let mids = s.font.masters.map((mm) => mm.id);
       if (master) {
         const mm = masterById(s.font, master);
-        if (!mm) throw new Error(`No master ${master ?? s.master}. Masters: ${s.font.masters.map((x) => x.name).join(', ')}`);
+        if (!mm) throw new Error(`No master ${master}. Masters: ${s.font.masters.map((x) => x.name).join(', ')}`);
         mids = [mm.id];
       }
-      const out = {};
-      for (const name of names) {
-        const g = s.font.glyphs[name];
-        out[name] = {};
-        for (const mid of mids) {
-          const layer = g.layers[mid];
+      const note = 'width is the advance width (what "how wide" means in Glyphs); left and right are the sidebearings; bounds is the outline box.';
+      /** @param {string} name @param {string} mid @param {any} bounds */
+      const row = (name, mid, bounds) => {
+        const layer = s.font.glyphs[name].layers[mid];
+        const mm = layerMetrics(layer, s.font, bounds);
+        const b = mm.bounds;
+        return {
+          width: mm.width, left: round(mm.left), right: round(mm.right),
+          bounds: b ? { xMin: round(b.xMin), xMax: round(b.xMax), yMin: round(b.yMin), yMax: round(b.yMax), outlineWidth: round(b.xMax - b.xMin) } : null,
+        };
+      };
+      /** @param {{ glyph: string, master: string, bounds: any }[]} results */
+      const answer = (results) => {
+        const out = Object.fromEntries(names.filter((n) => s.font.glyphs[n]).map((n) => [n, {}]));
+        for (const r of results) {
+          const g = s.font.glyphs[r.glyph];
+          const layer = g?.layers[r.master];
           if (!layer) continue;
-          const mm = layerMetrics(layer, s.font);
-          const b = mm.bounds;
-          out[name][masterName(mid)] = {
-            width: mm.width, left: round(mm.left), right: round(mm.right),
-            bounds: b ? { xMin: round(b.xMin), xMax: round(b.xMax), yMin: round(b.yMin), yMax: round(b.yMax), outlineWidth: round(b.xMax - b.xMin) } : null,
-          };
+          // A worker sees only the layer's own paths: components are added here, from the font.
+          const bounds = layer.components?.length ? layerBounds(layer, s.font) : r.bounds;
+          out[r.glyph][masterName(r.master)] = row(r.glyph, r.master, bounds);
         }
+        return out;
+      };
+      if (inView) {
+        const g = s.font.glyphs[names[0]];
+        const results = mids.filter((mid) => g.layers[mid]).map((mid) => ({ glyph: names[0], master: mid, bounds: layerBounds(g.layers[mid], s.font) }));
+        return { unit: 'fontUnit', note, glyphs: answer(results) };
       }
-      return { unit: 'fontUnit', note: 'width is the advance width (what "how wide" means in Glyphs); left and right are the sidebearings; bounds is the outline box.', glyphs: out };
+      return whileCurrent(() => boundsInPool(s.pool, s.font, names, mids), 'metrics').then(({ results }) => ({
+        unit: 'fontUnit', note, glyphs: answer(results), ranIn: s.pool ? 'workers' : 'main thread',
+      }));
     },
     /** SVG of the current glyph or a proposal's after state, for the model to look at. Read-only. */
     render(ref) {

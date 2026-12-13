@@ -86,6 +86,20 @@ export async function checkInPool(pool, font, glyphs) {
   return runOverLayers(pool, font, entries, { type: 'checkGlyphs' });
 }
 
+/**
+ * Bounds of each named glyph's own paths in the given masters: { rev, results: [{ glyph, master, bounds }] }.
+ * @param {any} pool
+ * @param {any} font
+ * @param {string[]} glyphs
+ * @param {string[]} masterIds
+ */
+export async function boundsInPool(pool, font, glyphs, masterIds) {
+  const entries = glyphs.filter((g) => font.glyphs[g]).flatMap((g) => masterIds
+    .filter((mid) => font.glyphs[g].layers[mid])
+    .map((mid) => ({ glyph: g, master: mid, layer: font.glyphs[g].layers[mid] })));
+  return runOverLayers(pool, font, entries, { type: 'outlineBounds' });
+}
+
 /** One measure at given ids per glyph, every master: { rev, results: [{ glyph, master, values }] }. */
 export async function measureInPool(pool, font, measure, idsByGlyph) {
   const entries = Object.keys(idsByGlyph).filter((g) => font.glyphs[g]).flatMap((g) => Object.entries(font.glyphs[g].layers).map(([master, layer]) => ({ glyph: g, master, layer })));

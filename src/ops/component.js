@@ -50,7 +50,7 @@ export function register(registry) {
     args: {
       type: 'object',
       properties: {
-        base: { type: 'string', description: 'The glyph to place, such as A or acutecomb' },
+        base: { type: 'string', format: 'glyph-name', description: 'The glyph to place, such as A or acutecomb' },
         x: perMasterNumber,
         y: perMasterNumber,
         scale: { type: 'number', description: 'Uniform scale, default 1' },
@@ -225,7 +225,7 @@ export function register(registry) {
     args: {
       type: 'object',
       properties: {
-        glyph: { type: 'string', description: 'The glyph the paths are in, such as A' },
+        glyph: { type: 'string', format: 'glyph-name', description: 'The glyph the paths are in, such as A' },
         paths: { type: 'array', items: { type: 'string' }, minItems: 1, description: 'Path ids, such as ["p1", "p2"]' },
         name: { type: 'string', description: 'The new glyph\'s name, such as _part.A.stems' },
         unicodes: { type: 'array', items: { type: ['integer', 'string'] }, description: 'Unicode values for the new glyph; default none' },
