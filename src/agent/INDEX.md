@@ -16,7 +16,7 @@ The session and everything that talks to the model: the session tools, the CLI a
 | `designspacePreview.js` | The preview an edit to the designspace carries (#88): each axis's tag and name, each master's and named instance's place before and after (in user coordinates, as the Masters pane … |
 | `editTools.js` | The session's tools that change the font: edit, apply, draw and script. |
 | `images.js` | Images in the chat: a picture pasted, dropped or picked in the composer goes with the next message as a Messages API image block (docs/design/chat-images.md). |
-| `markdown.js` | A small, safe reader for the Markdown the model writes in chat replies: **bold**, __bold__, `code` and *italic*. |
+| `markdown.js` | A small, safe reader for the Markdown the model writes in chat replies: the GitHub-flavoured subset a reply uses. |
 | `module.json` | The folder's manifest: layer L4, may import core, ops, measure, select, treatments, draw, workers, store, vocab, skills, pathops, diag, tools; runs in page, node; touches the DOM. |
 | `outlineTools.js` | The session's read-only tools about one glyph's outline across its masters: anatomy (its stems, endings and sides; the tag option goes through edit), cuts (what a cut through it … |
 | `projectTools.js` | The session's project and skill tools: project, derive, skill and writeSkill. |
