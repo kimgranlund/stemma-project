@@ -169,3 +169,10 @@ test('#233: a variable anchor is format 3, its device table after it', async () 
   assert.deepEqual([...anchorTable({ x: { value: 10, device: { outer: 0, inner: 2 } }, y: 5 })], [0, 3, 0, 10, 0, 5, 0, 10, 0, 0, 0, 0, 0, 2, 0x80, 0]);
   assert.deepEqual([...anchorTable({ x: 10, y: 5 })], [0, 1, 0, 10, 0, 5]);
 });
+
+test('#233: an axis map that goes back down is refused for the variable font, as fontmake refuses it (Mona Sans)', async () => {
+  const { font, tree } = fixture('');
+  const inner = '<map input="400" output="400"/><map input="500" output="650"/><map input="700" output="600"/>';
+  const bent = { ...font, designspace: { ...(font.designspace ?? {}), axes: [{ tag: 'wght', name: 'Weight', minimum: 400, maximum: 700, default: 400, inner }] } };
+  await assert.rejects(compileVariable(bent, { tree, srcDir: 'src', now: NOW }), /Weight axis map goes back down \(user 500 is design 650, user 700 is design 600\)/);
+});

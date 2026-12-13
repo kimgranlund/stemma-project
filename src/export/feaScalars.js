@@ -80,7 +80,7 @@ export function variableScalars(axes) {
     if (new Set(list.map((e) => e.value)).size < 2) return def.value;
     let model;
     try { model = new VariationModel(list.map((e) => e.norm), { axisOrder: inside.map((a) => a.tag) }); } catch (err) {
-      throw new FeaError(`A variable value names one location twice (${/** @type {Error} */ (err).message})`, scalar.loc);
+      throw new FeaError(`A variable value names one location twice, or two user locations the axis map sends to one design location (${/** @type {Error} */ (err).message})`, scalar.loc);
     }
     const deltas = model.getDeltas(list.map((e) => e.value), { round: roundHalfEven });
     const key = JSON.stringify([model.supports, deltas]);
@@ -107,7 +107,7 @@ export function staticScalars(axes, userLocation) {
     if (new Set(list.map((e) => e.value)).size < 2) return list[0].value;
     let model;
     try { model = new VariationModel(list.map((e) => e.norm), { axisOrder: inside.map((a) => a.tag) }); } catch (err) {
-      throw new FeaError(`A variable value cannot be interpolated (${/** @type {Error} */ (err).message})`, scalar.loc);
+      throw new FeaError(`A variable value cannot be interpolated: it names one location twice, or two user locations the axis map sends to one design location (${/** @type {Error} */ (err).message})`, scalar.loc);
     }
     return otRound(model.interpolateFromMasters(at, list.map((e) => e.value)));
   };
