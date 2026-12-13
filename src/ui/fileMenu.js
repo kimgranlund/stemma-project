@@ -32,6 +32,11 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
   const picker = /** @type {Window & { showDirectoryPicker?: (options: { id: string, mode: string }) => Promise<FileSystemDirectoryHandle> }} */ (window);
   const canLink = typeof picker.showDirectoryPicker === 'function';
   const files = createFileService({ store, session, download, attachments });
+  // Every menu item that has a CLI spelling goes through the one file method the CLI and the agent use
+  // (session.tools.project, rubric S4), as the person. The file pickers (open a folder, a zip or a
+  // .glyphs file, link a folder) carry bytes only a click can give, so they call the service.
+  /** @param {any} req */
+  const project = (req) => session.tools.project(req, { by: 'person' });
 
   el.innerHTML = `
     <details class="menu app-menu" data-menu="app">
@@ -81,7 +86,7 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
 
   function fillFormats() {
     q('formats').innerHTML = Object.entries(files.formats).map(([k, f]) => `<button type="button" role="menuitem" data-format="${k}" title="${escapeHtml(f.summary)}">${escapeHtml(f.label)}</button>`).join('');
-    for (const b of q('formats').querySelectorAll('[data-format]')) b.onclick = () => run(() => noted(files.export({ format: b.dataset.format, direct: true }), (r) => `# exported ${/** @type {any} */ (r).exported} from the File menu (not replayed)`), (r) => `Exported ${r.exported}${r.notes.length ? ` · ${r.notes.join(' ')}` : ''}`);
+    for (const b of q('formats').querySelectorAll('[data-format]')) b.onclick = () => run(() => noted(project({ action: 'export', format: b.dataset.format, direct: true }), (r) => `# exported ${/** @type {any} */ (r).exported} from the File menu (not replayed)`), (r) => `Exported ${r.exported}${r.notes.length ? ` · ${r.notes.join(' ')}` : ''}`);
   }
 
   async function refreshProjects() {
@@ -90,14 +95,14 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
       q('projects').innerHTML = list.length
         ? list.map((p) => `<button type="button" role="menuitem" data-project="${p.id}"${p.current ? ' aria-current="true"' : ''}>${escapeHtml(p.name)}${p.current ? ' (open)' : ''}</button>`).join('')
         : '<span class="muted small">None yet</span>';
-      for (const b of q('projects').querySelectorAll('[data-project]')) b.onclick = () => { if (b.dataset.project !== files.projectId && confirmDiscard()) run(() => noted(files.open({ project: b.dataset.project, discard: true }), () => `# open ${b.dataset.project} --discard (drops unsaved changes; not replayed)`), openedMsg); };
+      for (const b of q('projects').querySelectorAll('[data-project]')) b.onclick = () => { if (b.dataset.project !== files.projectId && confirmDiscard()) run(() => noted(project({ action: 'open', project: b.dataset.project, discard: true }), () => `# open ${b.dataset.project} --discard (drops unsaved changes; not replayed)`), openedMsg); };
       // Every project but the open one can be deleted: a click moves it to the trash, Shift-click deletes it for good.
       const others = list.filter((p) => !p.current);
       q('delete-projects').innerHTML = others.map((p) => `<button type="button" role="menuitem" data-delete="${p.id}" data-name="${escapeHtml(p.name)}" title="Move to the trash; Shift-click deletes it for good and frees its room now">Delete ${escapeHtml(p.name)}…</button>`).join('');
       for (const b of q('delete-projects').querySelectorAll('[data-delete]')) b.onclick = (e) => {
         const permanently = e.shiftKey;
         if (!window.confirm(permanently ? `Delete ${b.dataset.name} for good? This cannot be undone.` : `Move ${b.dataset.name} to the trash? Free storage empties the trash.`)) return;
-        run(() => noted(files.remove({ project: b.dataset.delete, permanently }), () => `# deleted project ${b.dataset.name}${permanently ? ' for good' : ''} (not replayed)`), deletedMsg);
+        run(() => noted(project({ action: 'delete', project: b.dataset.delete, permanently }), () => `# deleted project ${b.dataset.name}${permanently ? ' for good' : ''} (not replayed)`), deletedMsg);
       };
     } catch (err) { status(`Browser storage is unavailable: ${err.message}`); }
   }
@@ -146,16 +151,16 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
     r.removed.length && `removed ${r.removed.length} unfinished cop${r.removed.length === 1 ? 'y' : 'ies'}`,
     r.kept.length && `kept ${r.kept.map((k) => `${k.id} (${k.why})`).join(', ')}`,
   ].filter(Boolean).join(' · ');
-  q('free-storage').onclick = () => run(() => noted(files.freeStorage(), () => '# freed storage (not replayed)'), freedMsg);
+  q('free-storage').onclick = () => run(() => noted(project({ action: 'free' }), () => '# freed storage (not replayed)'), freedMsg);
 
   for (const it of extraItems) /** @type {HTMLElement} */ (el.querySelector(`[data-extra="${CSS.escape(it.act)}"]`)).onclick = () => { closeMenus(); it.run(); };
 
-  const save = () => run(() => session.recorded('save', () => files.save()), savedMsg);
+  const save = () => run(() => session.recorded('save', () => project({ action: 'save' })), savedMsg);
   q('save').onclick = save;
   q('save-as').onsubmit = (e) => {
     e.preventDefault();
     const input = q('save-as').elements.family;
-    run(() => session.recorded(`save --as "${input.value.replace(/"/g, '')}"`, () => files.saveAs({ familyName: input.value })), (r) => { input.value = ''; return `Saved a copy as ${r.familyName} (${r.saved}); ${r.copiedFrom ? 'the original is unchanged' : 'it is a new project'}`; });
+    run(() => session.recorded(`save --as "${input.value.replace(/"/g, '')}"`, () => project({ action: 'copy', name: input.value })), (r) => { input.value = ''; return `Saved a copy as ${r.familyName} (${r.saved}); ${r.copiedFrom ? 'the original is unchanged' : 'it is a new project'}`; });
   };
   el.querySelector('[data-menu="app"]').addEventListener('toggle', (e) => { if (/** @type {HTMLDetailsElement} */ (e.target).open) refreshProjects(); }, { signal });
   // The save state stays on show beside the menu.
