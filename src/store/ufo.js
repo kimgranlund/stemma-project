@@ -6,7 +6,11 @@
 //
 // Model fields this module adds, all plain data and all optional:
 //   font.defaultMaster   id of the master at the designspace default
-//   font.designspace     { file, axes: [{ id, tag, name, minimum, maximum, default, values? (a discrete axis), hidden?, inner }], instances: [Instance], extra: [xml] }
+//   font.designspace     { file, axes: [{ id, tag, name, minimum, maximum, default, values? (a discrete axis), hidden?, inner }], instances: [Instance], extra: [xml],
+//                          intermediates?: [Intermediate], extraSources: [xml] }
+//   Intermediate         { id, name, master, location, layer, sourceName?, extra? } a sparse layer source (a Glyphs brace
+//                        layer): a UFO layer named `name` in its master's UFO at `layer` (its folder), placed at a full
+//                        design `location`; glyph.intermediates[id] holds a glyph's drawing there (docs/design/masters-and-axes.md)
 //   master.ufo           { dir, fontinfo, lib, layers: [[name, dir]], contents: { glyph: file }, sourceExtra: [xml], copyFrom? }
 //   master.zones         { metric: overshoot } signed alignment-zone sizes at the metrics, from and to
 //                        postscriptBlueValues / postscriptOtherBlues when every zone sits on a metric
@@ -79,8 +83,28 @@ export function writeSources(font, dir) {
     // Smart layers of part glyphs (src/core/smart.js): the k-th smart layer of every glyph in UFO layer com.stemma.smart.k.
     const smartCount = Math.max(0, ...order.map((n) => font.glyphs[n].smartLayers?.[m.id]?.length ?? 0));
     const smartLayers = Array.from({ length: smartCount }, (_, i) => [`${SMART_LAYER}${i + 1}`, `glyphs.${SMART_LAYER}${i + 1}`]);
-    const layers = [['public.default', 'glyphs'], ...smartLayers, ...(m.ufo?.layers ?? [])];
+    const ims = (font.designspace?.intermediates ?? []).filter((im) => im.master === m.id);
+    const usedFolders = new Set([...smartLayers, ...(m.ufo?.layers ?? [])].map(([, f]) => f.toLowerCase()));
+    const imLayers = ims.map((im) => {
+      let folder = im.layer ?? `glyphs.${glyphFileName(im.name, new Set()).replace(/\.glif$/, '')}`;
+      while (usedFolders.has(folder.toLowerCase())) folder += '_';
+      usedFolders.add(folder.toLowerCase());
+      return [im.name, folder];
+    });
+    const layers = [['public.default', 'glyphs'], ...smartLayers, ...imLayers, ...(m.ufo?.layers ?? [])];
     files.set(join(ufo, 'layercontents.plist'), writePlist(layers));
+    ims.forEach((im, i) => {
+      const folder = imLayers[i][1];
+      const used = new Set();
+      const c = {};
+      for (const name of order) {
+        const l = font.glyphs[name].intermediates?.[im.id];
+        if (!l) continue;
+        c[name] = glyphFileName(name, used);
+        files.set(join(ufo, folder, c[name]), writeGlif(font.glyphs[name], l, { isDefault: false }));
+      }
+      files.set(join(ufo, folder, 'contents.plist'), writePlist(sortKeys(c)));
+    });
     smartLayers.forEach(([, folder], i) => {
       const used = new Set();
       const c = {};
@@ -157,6 +181,14 @@ function writeDesignspace(font, ufoDirs) {
     for (const raw of m.ufo?.sourceExtra ?? []) out.push('      ' + raw);
     out.push('    </source>');
   }
+  for (const im of font.designspace?.intermediates ?? []) {
+    out.push(`    <source${attrString({ filename: ufoDirs.get(im.master), layer: im.name, name: im.sourceName })}>`);
+    out.push('      <location>');
+    for (const a of axes) out.push(`        <dimension${attrString({ name: a.name, xvalue: formatNumber(im.location?.[a.tag] ?? userToDesign(a, a.default)) })}/>`);
+    out.push('      </location>');
+    for (const raw of im.extra ?? []) out.push('      ' + raw);
+    out.push('    </source>');
+  }
   for (const raw of font.designspace?.extraSources ?? []) out.push('    ' + raw);
   out.push('  </sources>');
   const instances = font.designspace?.instances ?? [];
@@ -166,9 +198,11 @@ function writeDesignspace(font, ufoDirs) {
     const lib = extra.findIndex((x) => /^\s*<lib[\s>]/.test(x));
     extra.splice(lib < 0 ? extra.length : lib, 0, INSTANCES_SLOT);
   }
-  const ids = { axisIds: axes.map((a) => a.id), instanceIds: instances.map((i) => i.id), links: Object.fromEntries(instances.filter((i) => i.linkedMaster).map((i) => [i.id, i.linkedMaster])) };
-  // Ids are written only when they differ from what a reader would assign (axis1.., inst1..), so an untouched file stays as it was.
-  const plain = ids.axisIds.every((id, i) => id === `axis${i + 1}`) && ids.instanceIds.every((id, i) => id === `inst${i + 1}`) && !Object.keys(ids.links).length;
+  const intermediateIds = (font.designspace?.intermediates ?? []).map((im) => im.id);
+  const ids = { axisIds: axes.map((a) => a.id), instanceIds: instances.map((i) => i.id), links: Object.fromEntries(instances.filter((i) => i.linkedMaster).map((i) => [i.id, i.linkedMaster])), intermediateIds };
+  // Ids are written only when they differ from what a reader would assign (axis1.., inst1.., i1..), so an untouched file stays as it was.
+  const plainIntermediates = intermediateIds.every((id, i) => id === `i${i + 1}`);
+  const plain = ids.axisIds.every((id, i) => id === `axis${i + 1}`) && ids.instanceIds.every((id, i) => id === `inst${i + 1}`) && !Object.keys(ids.links).length && plainIntermediates;
   const hasLib = extra.some((x) => /^\s*<lib[\s>]/.test(x));
   const hadIds = extra.some((x) => /^\s*<lib[\s>]/.test(x) && x.includes(DESIGNSPACE_LIB_KEY));
   if (!hasLib && !plain) extra.push('<lib><dict/></lib>');
@@ -184,7 +218,8 @@ function writeDesignspace(font, ufoDirs) {
 function withStemmaLib(raw, ids) {
   const dictEl = firstElement(parseXML(raw), 'dict');
   const dict = dictEl ? fromElement(dictEl) : {};
-  const value = { axisIds: ids.axisIds, instanceIds: ids.instanceIds, ...(Object.keys(ids.links).length ? { links: ids.links } : {}) };
+  const plainIntermediates = ids.intermediateIds.every((id, i) => id === `i${i + 1}`);
+  const value = { axisIds: ids.axisIds, instanceIds: ids.instanceIds, ...(Object.keys(ids.links).length ? { links: ids.links } : {}), ...(plainIntermediates ? {} : { intermediateIds: ids.intermediateIds }) };
   const lines = toPlistLines({ ...dict, [DESIGNSPACE_LIB_KEY]: value }, 0).map((l) => '    ' + l.replace(/\t/g, '  '));
   return ['<lib>', ...lines, '  </lib>'].join('\n');
 }
@@ -271,18 +306,18 @@ export function readSources(tree, designspacePath) {
   });
   const extraSources = [];
 
-  const sources = [];
+  const sources = [], layerSources = [];
   for (const el of elements(firstElement(root, 'sources') ?? { children: [] }, 'source')) {
-    if (el.attrs.layer) { extraSources.push(sourceOf(text, el)); continue; } // sparse layer sources: kept, not edited yet
     const location = {};
     const loc = firstElement(el, 'location');
     for (const d of loc ? elements(loc, 'dimension') : []) location[tagOf.get(d.attrs.name) ?? d.attrs.name] = Number(d.attrs.xvalue ?? d.attrs.uservalue ?? 0);
     // Other children (familyname, and the deprecated lib, info, features, kerning, glyph) are kept as written.
     const extra = elements(el).filter((c) => c.name !== 'location').map((c) => sourceOf(text, c));
-    sources.push({ filename: el.attrs.filename, name: el.attrs.name, styleName: el.attrs.stylename, location, extra });
+    // A sparse layer source (a Glyphs brace layer as glyphsLib writes it) becomes an intermediate below.
+    (el.attrs.layer ? layerSources : sources).push({ filename: el.attrs.filename, name: el.attrs.name, styleName: el.attrs.stylename, layer: el.attrs.layer, location, extra, raw: sourceOf(text, el) });
   }
   if (!sources.length) throw new Error(`${designspacePath} names no sources.`);
-  for (const a of axes) for (const s of sources) if (s.location[a.tag] == null) s.location[a.tag] = a.designDefault;
+  for (const a of axes) for (const s of [...sources, ...layerSources]) if (s.location[a.tag] == null) s.location[a.tag] = a.designDefault;
 
   const font = { familyName: null, unitsPerEm: 1000, masters: [], glyphs: {}, rev: 0 };
   const perMaster = [];
@@ -309,12 +344,24 @@ export function readSources(tree, designspacePath) {
       ...(r.kerning ? { kerning: r.kerning } : {}),
     };
     font.masters.push(master);
-    perMaster.push({ master, order: order ?? [], glyphs: r.glyphs, smart: r.smart });
+    perMaster.push({ master, order: order ?? [], glyphs: r.glyphs, smart: r.smart, filename: s.filename, ufo });
     if (axes.every((a) => s.location[a.tag] === a.designDefault)) defaultId ??= id;
   }
   font.defaultMaster = defaultId ?? font.masters[0].id;
   font.familyName ??= basename(designspacePath).replace(/\.designspace$/, '');
-  font.designspace = { file: basename(designspacePath), axes: axes.map(({ designDefault, ...a }) => a), instances, extra, extraSources };
+  // Intermediates: each sparse layer source whose UFO is a master's; one in any other UFO is kept as written.
+  const intermediates = [];
+  const intermediateGlyphs = new Map();
+  for (const s of layerSources) {
+    const p = perMaster.find((x) => x.filename === s.filename);
+    const entry = p && p.master.ufo.layers.find(([n]) => n === s.layer);
+    if (!entry) { extraSources.push(s.raw); continue; }
+    const id = ids.intermediateIds?.[intermediates.length] ?? `i${intermediates.length + 1}`;
+    p.master.ufo.layers = p.master.ufo.layers.filter((l) => l !== entry);
+    intermediates.push({ id, name: s.layer, master: p.master.id, location: s.location, layer: entry[1], ...(s.name ? { sourceName: s.name } : {}), ...(s.extra.length ? { extra: s.extra } : {}) });
+    intermediateGlyphs.set(id, readLayerGlyphs(tree, p.ufo, entry[1], report));
+  }
+  font.designspace = { file: basename(designspacePath), axes: axes.map(({ designDefault, ...a }) => a), instances, extra, extraSources, ...(intermediates.length ? { intermediates } : {}) };
   for (const inst of instances) if (inst.linkedMaster && !font.masters.some((m) => m.id === inst.linkedMaster)) delete inst.linkedMaster;
 
   // Glyph order: the default master's public.glyphOrder, then any other glyphs.
@@ -331,10 +378,27 @@ export function readSources(tree, designspacePath) {
       const smart = p.smart.get(name);
       if (smart?.length) (glyph.smartLayers ??= {})[p.master.id] = smart.map((l, k) => ({ ...l, smartId: l.smartId ?? `s${k + 1}`, masterId: p.master.id }));
     }
+    for (const im of intermediates) {
+      const l = intermediateGlyphs.get(im.id).get(name);
+      // An intermediate layer draws with its master's treatments and metrics, so it carries that master's id.
+      if (l) (glyph.intermediates ??= {})[im.id] = { ...l.layer, masterId: im.master };
+    }
     font.glyphs[name] = glyph;
   }
   reportIncompatibleLayers(font, report);
   return { font, report };
+}
+
+/** The glyphs of one UFO layer folder: name -> readGlif result. */
+function readLayerGlyphs(tree, ufo, dir, report) {
+  const t = toText(tree.get(join(ufo, dir, 'contents.plist')));
+  const glyphs = new Map();
+  for (const [name, file] of Object.entries(t == null ? {} : parsePlist(t))) {
+    const g = toText(tree.get(join(ufo, dir, file)));
+    if (g == null) { report.problems.push({ file: join(ufo, dir, file), problem: `layer ${dir} lists ${name} but the file is missing`, fix: 'Restore the file or remove it from that layer\'s contents.plist.' }); continue; }
+    glyphs.set(name, readGlif(g, null));
+  }
+  return glyphs;
 }
 
 function readUFO(tree, ufo, report) {
