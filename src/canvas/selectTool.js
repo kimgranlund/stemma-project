@@ -16,9 +16,11 @@ import { canvasKey } from './keymap.js';
 
 /**
  * isActive: false while another tool (Pen, Measure) has the pointer; panning,
- * zooming and undo work whatever the tool.
+ * zooming and undo work whatever the tool. hasKeys: false while this stage's
+ * half of a split is not the focused one, so one key press acts once, in the
+ * focused half (two stages each hold a Select tool).
  */
-export function createSelectTool({ session, view, input, requestRender, onStatus, onEmptyClick, isActive = () => true }) {
+export function createSelectTool({ session, view, input, requestRender, onStatus, onEmptyClick, isActive = () => true, hasKeys = () => true }) {
   let drag = null; // { kind, start, startGlyph, hit, step, moved, ... }
   let spaceDown = false;
   let lastClick = { time: 0, id: null };
@@ -241,7 +243,9 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
 
   function onKeyDown(e) {
     if (e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
+    // Space is tracked in both halves, so Space-drag pans whichever half the press lands in.
     if (e.key === ' ') { spaceDown = true; e.preventDefault(); return; }
+    if (!hasKeys()) return;
     const k = canvasKey(e);
     if (!k) return;
     // Undo and the master in view work whatever the tool.

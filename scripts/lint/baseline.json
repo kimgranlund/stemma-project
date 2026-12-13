@@ -36,7 +36,7 @@
     "src/ui/decisionCards.js": 2,
     "src/ui/fileMenu.js": 6,
     "src/ui/layout.js": 13,
-    "src/ui/sceneViews.js": 12,
+    "src/ui/sceneViews.js": 6,
     "src/vocab/index.js": 3,
     "src/workers/pool.js": 1
   },
@@ -94,7 +94,6 @@
     "src/core/scenes.js TS7006": 43,
     "src/core/scenes.js TS2339": 4,
     "src/core/scenes.js TS7031": 1,
-    "src/core/scenes.js TS2531": 3,
     "src/core/schema.js TS7006": 15,
     "src/core/schema.js TS7023": 1,
     "src/core/schema.js TS7024": 1,

@@ -129,7 +129,7 @@ select { border: 1px solid var(--line); background: var(--panel); border-radius:
 .spacing-row button { padding: 1px 5px; font-variant-numeric: tabular-nums; }
 .spacing-row input { width: 5em; text-align: right; font-variant-numeric: tabular-nums; }
 .link-btn[aria-pressed="true"] { font-weight: 600; text-decoration: none; color: var(--ink); }
-#stage { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: default; }
+.stage { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: default; }
 .muted { color: var(--muted); margin: 0; }
 .small { font-size: 12px; }
 .out { background: var(--bg); border-radius: 6px; padding: 8px; margin: 6px 0 0; max-height: 220px; overflow: auto; white-space: pre-wrap; word-break: break-word; font: 11.5px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; }
@@ -458,11 +458,16 @@ svg.proof { display: block; margin: 10px 16px 24px; overflow: visible; }
 .split-half { position: relative; flex: 45 1 0; min-width: 0; overflow: hidden; border-left: 1px solid var(--line); }
 .split-half[hidden] { display: none; }
 .split-half > .scene-view { position: absolute; inset: 0; }
+/* The split half's own stage shows only while it holds an editing scene (Letter, Line or Masters). The tool
+   bar comes here only when the main half shows Proof, Grid or Table; the half is narrower, so the bar wraps
+   and the scene label moves up out of its way. */
+.split-half > .axis-bar { max-width: calc(100% - 16px); flex-wrap: wrap; justify-content: center; row-gap: 6px; }
+.split-half:has(> .axis-bar) > .split-label { bottom: auto; top: 30px; }
+.split-half:not([data-scene="letter"]):not([data-scene="line"]):not([data-scene="masters"]) > .stage { display: none; }
 .scene-area.split[data-focus="main"] > .canvas-wrap::after,
 .scene-area.split[data-focus="split"] > .split-half::after { content: ""; position: absolute; inset: 0; box-shadow: inset 0 0 0 2px var(--accent); pointer-events: none; z-index: 4; }
 .split-label { position: absolute; left: 10px; bottom: 10px; z-index: 3; padding: 2px 8px; font-size: 11.5px; color: var(--muted); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; pointer-events: none; }
 .split-toggle[aria-pressed="true"] { background: var(--accent); color: #fff; border-color: var(--accent); }
-.scenes button:disabled { color: var(--muted); cursor: not-allowed; }
 
 /* ⌘K (docs/design/screen-layout.md): small in the header, a dialog when open. */
 .cmdk-open { display: inline-flex; gap: 6px; align-items: center; color: var(--muted); }
@@ -511,17 +516,17 @@ body:has(.layout.narrow) .project-name, body:has(.layout.narrow) .cmdk-open-labe
 [data-pane="masters"] .scrub-compare .scrub-shape { height: 72px; width: auto; }
 
 /* Tool overlays (src/canvas/overlay.js), in the screen layer. */
-#selection .pen-draft { fill: none; stroke: var(--accent); stroke-width: 1.5; }
-#selection .pen-handle-line { stroke: var(--accent); stroke-width: 1; opacity: 0.6; }
-#selection .pen-handle { fill: var(--panel); stroke: var(--accent); stroke-width: 1; }
-#selection .pen-node { fill: var(--accent); }
-#selection .pen-close { fill: none; stroke: var(--accent); stroke-width: 1.5; stroke-dasharray: 2 2; }
-#selection .probe-line { stroke: var(--warn); stroke-width: 1; stroke-dasharray: 4 3; opacity: 0.7; }
-#selection .probe-run { stroke: var(--warn); stroke-width: 2.5; }
-#selection .probe-end { fill: var(--warn); }
-#selection .probe-label { fill: var(--warn); font-size: 11px; font-variant-numeric: tabular-nums; paint-order: stroke; stroke: var(--bg); stroke-width: 3px; }
-#selection .probe-label.gap { fill: var(--muted); }
-.canvas-wrap[data-tool="pen"] #input, .canvas-wrap[data-tool="measure"] #input { cursor: crosshair; }
+[data-layer="selection"] .pen-draft { fill: none; stroke: var(--accent); stroke-width: 1.5; }
+[data-layer="selection"] .pen-handle-line { stroke: var(--accent); stroke-width: 1; opacity: 0.6; }
+[data-layer="selection"] .pen-handle { fill: var(--panel); stroke: var(--accent); stroke-width: 1; }
+[data-layer="selection"] .pen-node { fill: var(--accent); }
+[data-layer="selection"] .pen-close { fill: none; stroke: var(--accent); stroke-width: 1.5; stroke-dasharray: 2 2; }
+[data-layer="selection"] .probe-line { stroke: var(--warn); stroke-width: 1; stroke-dasharray: 4 3; opacity: 0.7; }
+[data-layer="selection"] .probe-run { stroke: var(--warn); stroke-width: 2.5; }
+[data-layer="selection"] .probe-end { fill: var(--warn); }
+[data-layer="selection"] .probe-label { fill: var(--warn); font-size: 11px; font-variant-numeric: tabular-nums; paint-order: stroke; stroke: var(--bg); stroke-width: 3px; }
+[data-layer="selection"] .probe-label.gap { fill: var(--muted); }
+.scene-area[data-tool="pen"] [data-layer="input"], .scene-area[data-tool="measure"] [data-layer="input"] { cursor: crosshair; }
 .canvas-controls { position: absolute; top: 12px; right: 12px; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
 .tension-control { display: flex; gap: 8px; align-items: center; padding: 4px 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.12); font-size: 12px; color: var(--muted); }
 .tension-control[hidden] { display: none; }
@@ -530,8 +535,8 @@ body:has(.layout.narrow) .project-name, body:has(.layout.narrow) .cmdk-open-labe
 .tension-control output { min-width: 7ch; font-variant-numeric: tabular-nums; color: var(--ink); }
 .bounds-control input { width: 6ch; font-variant-numeric: tabular-nums; }
 .bounds-control select { font-size: 12px; }
-#selection .bounds-points { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 3 3; }
-#selection .bounds-ink { stroke: var(--accent); stroke-width: 1; opacity: 0.7; }
+[data-layer="selection"] .bounds-points { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 3 3; }
+[data-layer="selection"] .bounds-ink { stroke: var(--accent); stroke-width: 1; opacity: 0.7; }
 /* The Cuts pane (src/ui/panels/treatments.js). */
 .cut-row.picked { font-weight: 600; }
 .cut-row.failed .link-btn { color: var(--warn); }

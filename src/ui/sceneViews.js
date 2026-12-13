@@ -1,7 +1,8 @@
 // The scene buttons in the header and the three scenes that are views of the
 // font rather than the editing stage: Proof, Grid and Table
-// (docs/design/screen-layout.md). Letter, Line and Masters draw on the SVG
-// stage in app.js; this module shows and hides the parts each scene needs.
+// (docs/design/screen-layout.md). Letter, Line and Masters draw on an SVG
+// stage in app.js, one per half when the split half edits too; this module
+// shows and hides the parts each half's scene needs.
 //
 // Every switch goes through session.canvas.setScene, the same call the
 // "scene" command makes, so a transcript that changes scenes replays.
@@ -18,9 +19,9 @@ import { createGridBar } from './gridPrepare.js';
 
 
 /**
- * Wire the scenes. openGlyph(name) opens a glyph in the Letter scene (a
- * double-click in Proof, Grid or Table); onShow(scene) runs after the visible
- * scene changes, so the app can fit and redraw the stage.
+ * Wire the scenes. onShow(half, { resized }) runs after a half's scene changes
+ * ('main' or 'split'), or with resized when opening or closing the split
+ * changed the main half's width, so the app can fit and redraw that half's stage.
  */
 export function mountScenes({ session, root = document, storage = globalThis.localStorage, onShow = () => {} }) {
   const $ = (id) => root.getElementById(id);
@@ -39,6 +40,8 @@ export function mountScenes({ session, root = document, storage = globalThis.loc
   buttons.innerHTML = SCENES.map((s) => `<button type="button" data-scene="${s.id}" aria-pressed="false" title="${escapeHtml(s.title)}">${escapeHtml(s.label)}</button>`).join('');
   for (const b of buttons.querySelectorAll('[data-scene]')) b.onclick = () => session.canvas.setScene(b.dataset.scene);
   splitButton.onclick = () => session.canvas.setSplit(session.state.split ? null : 'proof');
+  /** @type {(half: 'main' | 'split', o?: { resized?: boolean }) => void} */
+  const show = onShow;
   // A press anywhere in a half focuses it: the scene buttons then change that half.
   $('canvas-wrap').addEventListener('pointerdown', () => session.canvas.setFocus('main'), true);
   $('split-half').addEventListener('pointerdown', () => session.canvas.setFocus('split'), true);
@@ -71,14 +74,9 @@ export function mountScenes({ session, root = document, storage = globalThis.loc
     const s = session.state;
     const sc = sceneById(s.scene);
     const inSplit = Boolean(s.split) && s.focus === 'split';
-    // The buttons show the focused half's scene. In the split half the editing scenes are off: they belong to the main half.
+    // The buttons show the focused half's scene; every scene, editing ones included, can show in either half.
     const pressed = inSplit ? s.split : sc.id;
-    for (const b of buttons.querySelectorAll('[data-scene]')) {
-      b.setAttribute('aria-pressed', String(b.dataset.scene === pressed));
-      const off = inSplit && sceneById(b.dataset.scene).canvas;
-      b.disabled = off;
-      b.title = off ? `${sceneById(b.dataset.scene).label} edits, so it shows in the main half: click the main half first` : sceneById(b.dataset.scene).title;
-    }
+    for (const b of buttons.querySelectorAll('[data-scene]')) b.setAttribute('aria-pressed', String(b.dataset.scene === pressed));
     buttons.setAttribute('aria-label', s.split ? `Scene of the ${inSplit ? 'split' : 'main'} half` : 'Scene');
     splitButton.setAttribute('aria-pressed', String(Boolean(s.split)));
     area.classList.toggle('split', Boolean(s.split));
@@ -88,21 +86,28 @@ export function mountScenes({ session, root = document, storage = globalThis.loc
       shown = sc.id;
       root.getElementById('canvas-wrap').dataset.scene = sc.id;
       panes.main.el.hidden = sc.canvas;
-      lineBar.hidden = sc.id !== 'line';
-      if (sc.id === 'line' && root.activeElement !== lineInput) lineInput.value = lineText ?? textForNames(session.font, session.glyphsInView());
       panes.main.key = '';
     }
     const splitChanged = shownSplit !== s.split;
+    const opened = splitChanged && (shownSplit == null) !== (s.split == null);
     if (splitChanged) {
       shownSplit = s.split;
       $('split-half').hidden = !s.split;
       $('split-half').dataset.scene = s.split ?? '';
       $('split-label').textContent = s.split ? sceneById(s.split).label : '';
+      panes.split.el.hidden = !s.split || Boolean(sceneById(s.split).canvas);
       panes.split.key = '';
+    }
+    if (changed || splitChanged) {
+      // The Line scene's text shows while either half shows Line (app.js places it in that half).
+      const line = sc.id === 'line' || s.split === 'line';
+      if (line && lineBar.hidden && root.activeElement !== lineInput) lineInput.value = lineText ?? textForNames(session.font, session.glyphsInView());
+      lineBar.hidden = !line;
     }
     save();
     render();
-    if (changed || splitChanged) onShow(sc.id, { splitChanged });
+    if (changed || opened) show('main', { resized: !changed });
+    if (splitChanged) show('split');
   }
 
   /** Draw Proof, Grid or Table when one shows. Only the pressed cell changes when just the glyph does. */
@@ -295,11 +300,13 @@ export function mountScenes({ session, root = document, storage = globalThis.loc
   }
   function open(name) {
     session.canvas.setGlyph(name);
-    // From the split half, the glyph opens in the main half, which keeps its editing scene if it has one.
-    if (session.state.split && session.state.focus === 'split') {
-      session.canvas.setFocus('main');
-      if (sceneById(session.state.scene).canvas) return;
-    }
+    const s = session.state;
+    const inSplit = Boolean(s.split) && s.focus === 'split';
+    // The glyph opens in the other half when that half edits, which keeps its scene and this view.
+    const other = inSplit ? s.scene : s.split;
+    if (other && sceneById(other).canvas) { session.canvas.setFocus(inSplit ? 'main' : 'split'); return; }
+    // Otherwise from the split half it opens in the main half's Letter, and in the main half it becomes Letter.
+    if (inSplit) session.canvas.setFocus('main');
     session.canvas.setScene('letter');
   }
 
