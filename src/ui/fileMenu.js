@@ -22,10 +22,13 @@ import { escapeHtml } from '../core/html.js';
 /**
  * extraItems: [{ label, act, run }] added at the foot of the menu (the Problems commands); run is called on click.
  * attachments: files the chat holds for the project (createFileService's attachments; the chat's images).
+ * @param {{ session: any, el: HTMLElement, storageScope?: string | null, onStatus?: (message: string) => void, onOpened?: (font: any) => void, extraItems?: Array<{ label: string, act: string, run: () => unknown }>, attachments?: any }} options
  */
 export function mountFileControls({ session, el, storageScope = null, onStatus = () => {}, onOpened = () => {}, extraItems = [], attachments = null }) {
   const store = createStoreClient({ scope: storageScope });
-  const canLink = typeof window.showDirectoryPicker === 'function';
+  /** The File System Access folder picker, where the browser has one (Chromium). */
+  const picker = /** @type {Window & { showDirectoryPicker?: (options: { id: string, mode: string }) => Promise<FileSystemDirectoryHandle> }} */ (window);
+  const canLink = typeof picker.showDirectoryPicker === 'function';
   const files = createFileService({ store, session, download, attachments });
 
   el.innerHTML = `
@@ -58,8 +61,13 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
     <input type="file" data-act="zip-input" accept=".zip,application/zip" hidden>
     <input type="file" data-act="glyphs-input" accept=".glyphs,.zip" hidden>
     <input type="file" data-act="dir-input" webkitdirectory multiple hidden>`;
+  /**
+   * A control in the menu by its data-act: a button, an input, a form or a list.
+   * @param {string} act
+   * @returns {any}
+   */
   const q = (act) => el.querySelector(`[data-act="${act}"]`);
-  const closeMenus = () => { for (const d of el.querySelectorAll('details.menu')) d.open = false; };
+  const closeMenus = () => { for (const d of /** @type {NodeListOf<HTMLDetailsElement>} */ (el.querySelectorAll('details.menu'))) d.open = false; };
   const status = (msg) => onStatus(msg);
 
   function download(bytes, fileName) {
@@ -127,7 +135,7 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
   ].filter(Boolean).join(' · ');
   q('free-storage').onclick = () => run(() => files.freeStorage(), freedMsg);
 
-  for (const it of extraItems) el.querySelector(`[data-extra="${CSS.escape(it.act)}"]`).onclick = () => { closeMenus(); it.run(); };
+  for (const it of extraItems) /** @type {HTMLElement} */ (el.querySelector(`[data-extra="${CSS.escape(it.act)}"]`)).onclick = () => { closeMenus(); it.run(); };
 
   const save = () => run(() => files.save(), savedMsg);
   q('save').onclick = save;
@@ -136,7 +144,7 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
     const input = q('save-as').elements.family;
     run(() => files.saveAs({ familyName: input.value }), (r) => { input.value = ''; return `Saved a copy as ${r.familyName} (${r.saved}); ${r.copiedFrom ? 'the original is unchanged' : 'it is a new project'}`; });
   };
-  el.querySelector('[data-menu="app"]').addEventListener('toggle', (e) => { if (e.target.open) refreshProjects(); });
+  el.querySelector('[data-menu="app"]').addEventListener('toggle', (e) => { if (/** @type {HTMLDetailsElement} */ (e.target).open) refreshProjects(); });
   // The save state stays on show beside the menu.
   const showState = () => {
     const where = files.linked ? ` · linked to ${files.linked.name}` : '';
@@ -149,7 +157,7 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
     if (!confirmDiscard()) return;
     if (!canLink) { closeMenus(); q('dir-input').click(); return; }
     await run(async () => {
-      const handle = await window.showDirectoryPicker({ id: 'stemma', mode: 'readwrite' });
+      const handle = await picker.showDirectoryPicker({ id: 'stemma', mode: 'readwrite' });
       // A .stemma folder stays linked: saves go back to it. A plain UFO folder is copied, never written.
       return files.openFiles({ files: await readDirectoryHandle(handle), handle, discard: true });
     }, openedMsg);
@@ -172,12 +180,12 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
     if (f) await run(async () => open({ bytes: new Uint8Array(await f.arrayBuffer()), name: f.name, discard: true }), openedMsg);
     e.target.value = '';
   };
-  if (canLink) q('link').onclick = () => run(async () => files.link(await window.showDirectoryPicker({ id: 'stemma', mode: 'readwrite' })), savedMsg);
+  if (canLink) q('link').onclick = () => run(async () => files.link(await picker.showDirectoryPicker({ id: 'stemma', mode: 'readwrite' })), savedMsg);
 
   window.addEventListener('keydown', (e) => {
     if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === 's') { e.preventDefault(); save(); }
   }, { capture: true });
-  document.addEventListener('click', (e) => { if (!el.contains(e.target)) closeMenus(); });
+  document.addEventListener('click', (e) => { if (!el.contains(/** @type {Node} */ (e.target))) closeMenus(); });
 
   function confirmDiscard() {
     return !files.dirty() || window.confirm('Open another font? Changes since the last save will be lost.');

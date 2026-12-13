@@ -143,8 +143,10 @@ export function strokePlan(skeleton, { cap = ['butt', 'butt'], join = 'miter' } 
  * Expand a skeleton. widths: one width per skeleton node. Returns { paths, plan }
  * where each path is an addPath spec { closed: true, points: [[x, y, type], ...] },
  * outer contours counterclockwise and inner ones clockwise.
+ * @param {{ points: any[], closed?: boolean }} skeleton
+ * @param {{ widths: number[], cap?: string[], join?: string, plan?: any }} options
  */
-export function expandStroke(skeleton, { widths, cap = ['butt', 'butt'], join = 'miter', plan } = {}) {
+export function expandStroke(skeleton, { widths, cap = ['butt', 'butt'], join = 'miter', plan }) {
   const { nodes, segs } = skeletonSegments(skeleton.points, skeleton.closed);
   if (widths.length !== nodes.length) throw new Error(`widths has ${widths.length} values for ${nodes.length} skeleton nodes`);
   if (widths.some((w) => !(w > 0))) throw new Error('every stroke width must be above 0');

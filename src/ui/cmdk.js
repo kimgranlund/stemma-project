@@ -12,8 +12,17 @@ import { escapeHtml as esc } from '../core/html.js';
 const MAX_GLYPHS = 8;
 
 /**
+ * Canvas actions with no key of their own, so they are one ⌘K choice away. Their Glyphs keys mean something else
+ * (Kim, 13 December 2026): Cmd-Option-P opens the Palette and Cmd-Option-Shift-O is Remove Overlap in all masters.
+ */
+const CANVAS_ACTIONS = [
+  { id: 'balanceHandles', label: 'Balance handles' },
+  { id: 'unionThisMaster', label: 'Union in this master only' },
+];
+
+/**
  * The choices for a query, best first: [{ kind, label, hint, value }].
- * kind is glyph, scene, run or ask. A query that starts with a command name
+ * kind is glyph, scene, action (a canvas action on the selection), run or ask. A query that starts with a command name
  * runs first; an exact glyph name or character goes first otherwise; asking
  * the agent is always there for anything that is not a bare name.
  * scenes is the list from src/core/scenes.js, passed in.
@@ -42,6 +51,11 @@ export function cmdkItems(query, { font, scenes = [], commands = COMMANDS } = {}
       const u = font.glyphs[name].unicodes?.[0];
       out.push({ kind: 'glyph', label: `Go to ${name}`, hint: u != null ? `U+${u.toString(16).toUpperCase().padStart(4, '0')}` : 'glyph', value: name });
     }
+    for (const a of CANVAS_ACTIONS) {
+      const words = a.label.toLowerCase().split(' ');
+      // Three letters at least, so a one-letter glyph name such as o is not taken for "only".
+      if (lower.length >= 3 && lower.split(/\s+/).every((w) => words.some((x) => x.startsWith(w)))) out.push({ kind: 'action', label: a.label, hint: 'canvas', value: a.id });
+    }
     for (const s of scenes) {
       if (s.label.toLowerCase().startsWith(lower) || `scene ${s.label.toLowerCase()}`.startsWith(lower)) out.push({ kind: 'scene', label: `Show ${s.label}`, hint: 'scene', value: s.id });
     }
@@ -52,7 +66,8 @@ export function cmdkItems(query, { font, scenes = [], commands = COMMANDS } = {}
   if (q && !isCommand) {
     // A single word that names a glyph or scene is a place to go; anything longer is probably a question.
     const ask = { kind: 'ask', label: `Ask the agent: ${q}`, hint: 'chat', value: q };
-    if (out.length && !/\s/.test(q)) out.push(ask); else out.unshift(ask);
+    // A canvas action it matches word by word goes first, before asking.
+    if (out.length && (!/\s/.test(q) || out.some((i) => i.kind === 'action'))) out.push(ask); else out.unshift(ask);
   }
   return out;
 }

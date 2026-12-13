@@ -164,9 +164,9 @@ import { runCommand } from '../src/agent/cli.js';
 async function usesSession() {
   const s = createSession({ font: createSampleFont() });
   const edit = (steps) => runCommand(s, `edit ${JSON.stringify(steps)} -- build`);
-  await edit([{ op: 'createGlyph', args: { name: 'linked' } }, { op: 'addComponent', args: { base: 'o' } }]);
-  await edit([{ op: 'createGlyph', args: { name: 'nested' } }, { op: 'addComponent', args: { base: 'linked', x: 20 } }]);
-  await edit([{ op: 'createGlyph', args: { name: 'twice' } }, { op: 'addComponent', args: { base: 'o' } }, { op: 'addComponent', args: { base: 'o', x: 650 } }]);
+  await edit([{ op: 'createGlyph', args: { glyph: 'linked' } }, { op: 'addComponent', args: { base: 'o' } }]);
+  await edit([{ op: 'createGlyph', args: { glyph: 'nested' } }, { op: 'addComponent', args: { base: 'linked', x: 20 } }]);
+  await edit([{ op: 'createGlyph', args: { glyph: 'twice' } }, { op: 'addComponent', args: { base: 'o' } }, { op: 'addComponent', args: { base: 'o', x: 650 } }]);
   return s;
 }
 
@@ -215,7 +215,7 @@ test('Components: the way back survives a rename, drops deleted points and dead 
   const ids = s.font.glyphs.o.layers['m-light'].paths[0].points.slice(0, 2).map((p) => p.id);
   s.canvas.setSelection([...ids, 'n999']);
   const trail = goToGlyph(s, [], 'twice');
-  await runCommand(s, `edit ${JSON.stringify([{ op: 'renameGlyph', args: { name: 'o', to: 'o.round' } }])} -- rename`);
+  await runCommand(s, `edit ${JSON.stringify([{ op: 'renameGlyph', args: { glyph: 'o', to: 'o.round' } }])} -- rename`);
   const { stop } = resolveTrail(s.font, trail);
   assert.equal(stop.glyph, 'o.round', 'the stop holds the glyph id, so a rename keeps the way back');
   assert.deepEqual(stop.selection.sort(), [...ids].sort(), 'a point that is gone is not selected again');
@@ -227,7 +227,7 @@ test('Components: the way back survives a rename, drops deleted points and dead 
 
 test('Components: the list follows an edit and its undo', async () => {
   const s = await usesSession();
-  await runCommand(s, `edit ${JSON.stringify([{ op: 'createGlyph', args: { name: 'thrice' } }, { op: 'addComponent', args: { base: 'o', x: 5 } }])} -- more`);
+  await runCommand(s, `edit ${JSON.stringify([{ op: 'createGlyph', args: { glyph: 'thrice' } }, { op: 'addComponent', args: { base: 'o', x: 5 } }])} -- more`);
   assert.equal(usesModel(s.font, 'o', 'm-light').rows.length, 5);
   await runCommand(s, 'undo');
   assert.equal(usesModel(s.font, 'o', 'm-light').rows.length, 4);
@@ -309,11 +309,11 @@ test('the Recipes panel classifies each line and draws a ready one on its anchor
     { op: 'createGlyph', args: { char: 'U' } },
     { op: 'addRectangle', args: { x: 60, y: 0, width: 480, height: 700 } },
     { op: 'addAnchor', args: { name: 'top', x: 300, y: 700 } },
-    { op: 'createGlyph', args: { name: 'dieresiscomb', unicodes: ['U+0308'], category: 'Mark', width: 0 } },
+    { op: 'createGlyph', args: { glyph: 'dieresiscomb', unicodes: ['U+0308'], category: 'Mark', width: 0 } },
     { op: 'addRectangle', args: { x: 40, y: 40, width: 40, height: 40 } },
     { op: 'addAnchor', args: { name: '_top', x: 100, y: 0 } },
     { op: 'addAnchor', args: { name: 'top', x: 100, y: 120 } },
-    { op: 'createGlyph', args: { name: 'acutecomb', unicodes: ['U+0301'], category: 'Mark', width: 0 } },
+    { op: 'createGlyph', args: { glyph: 'acutecomb', unicodes: ['U+0301'], category: 'Mark', width: 0 } },
     { op: 'addRectangle', args: { x: 20, y: 20, width: 40, height: 80 } },
     { op: 'addAnchor', args: { name: '_top', x: 40, y: 0 } },
   ], { why: 'Fixture' });
@@ -452,7 +452,7 @@ test('Spacing: the occurrence, its neighbours and pairs, and a left nudge that m
 
 test('Spacing: an empty glyph takes a width but no bearings, and keys nudge by 1 or 10', async () => {
   const s = createSession({ font: createSampleFont() });
-  await runCommand(s, `edit ${JSON.stringify([{ op: 'createGlyph', args: { name: 'space.alt', width: 200 } }])} -- empty`);
+  await runCommand(s, `edit ${JSON.stringify([{ op: 'createGlyph', args: { glyph: 'space.alt', width: 200 } }])} -- empty`);
   s.canvas.setGlyph('space.alt');
   const m = spacingModel(s.font, s.occurrence(), s.state.master, s.glyphsInView());
   assert.equal(m.empty, true);

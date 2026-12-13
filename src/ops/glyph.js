@@ -56,11 +56,11 @@ export function register(registry) {
     inverse: 'deleteGlyph',
     namespace: 'glyph',
     scope: 'font',
-    summary: 'Create a glyph with an empty layer in every master. Give char (such as "K") to fill in the name, unicode, category and case, or give name and unicodes.',
+    summary: 'Create a glyph with an empty layer in every master. Give char (such as "K") for its name, unicode, category and case, or give glyph and unicodes.',
     args: {
       type: 'object',
       properties: {
-        name: glyphName,
+        glyph: glyphName,
         char: { type: 'string', description: 'One character; the glyph name, unicode, category and case follow from it' },
         unicodes: unicodeList,
         category: { type: 'string', description: 'Letter, Number, Punctuation, Symbol, Mark, Separator ...' },
@@ -72,8 +72,9 @@ export function register(registry) {
     effects: { structural: true },
     masters: 'all',
     example: { char: 'K' },
+    formerArgs: { name: 'glyph' },
     run(font, args, ctx) {
-      let { name, unicodes } = args;
+      let { glyph: name, unicodes } = args;
       if (args.char !== undefined) {
         const chars = [...args.char];
         if (chars.length !== 1) return ctx.fail(`char must be one character, got ${JSON.stringify(args.char)}`);
@@ -81,7 +82,7 @@ export function register(registry) {
         name ??= glyphNameFor(cp);
         unicodes ??= [cp];
       }
-      if (name === undefined) return ctx.fail('give char (such as "K") or a name');
+      if (name === undefined) return ctx.fail('give char (such as "K") or glyph (a name such as "K.alt")');
       const problem = glyphNameProblem(name);
       if (problem) return ctx.fail(problem);
       if (font.glyphs[name]) return ctx.fail(`${name} already exists. Draw in it, or delete it first with deleteGlyph`);
@@ -140,11 +141,12 @@ export function register(registry) {
     namespace: 'glyph',
     scope: 'font',
     summary: 'Delete a glyph and its layers in every master. A glyph other glyphs use as a component cannot be deleted until they are decomposed.',
-    args: { type: 'object', properties: { name: glyphName }, required: ['name'], additionalProperties: false },
+    args: { type: 'object', properties: { glyph: glyphName }, required: ['glyph'], additionalProperties: false },
     effects: { structural: true, destructive: true },
     masters: 'all',
-    example: { name: 'K' },
-    run(font, { name }, ctx) {
+    example: { glyph: 'K' },
+    formerArgs: { name: 'glyph' },
+    run(font, { glyph: name }, ctx) {
       mustGlyph(font, name, ctx);
       if (Object.keys(font.glyphs).length === 1) return ctx.fail('a font keeps at least one glyph');
       const users = componentUsers(font, name).filter((u) => u !== name);
@@ -161,11 +163,12 @@ export function register(registry) {
     namespace: 'glyph',
     scope: 'font',
     summary: 'Rename a glyph, keeping its place in the glyph order. Its unicodes stay as they are; components that place it follow the new name.',
-    args: { type: 'object', properties: { name: glyphName, to: glyphName }, required: ['name', 'to'], additionalProperties: false },
+    args: { type: 'object', properties: { glyph: glyphName, to: glyphName }, required: ['glyph', 'to'], additionalProperties: false },
     effects: { structural: true },
     masters: 'all',
-    example: { name: 'K', to: 'K.alt' },
-    run(font, { name, to }, ctx) {
+    example: { glyph: 'K', to: 'K.alt' },
+    formerArgs: { name: 'glyph' },
+    run(font, { glyph: name, to }, ctx) {
       const g = mustGlyph(font, name, ctx);
       const problem = glyphNameProblem(to);
       if (problem) return ctx.fail(problem);
@@ -243,11 +246,12 @@ export function register(registry) {
     namespace: 'glyph',
     scope: 'font',
     summary: 'Set the code points of a glyph. The first is its primary unicode; an empty list removes them.',
-    args: { type: 'object', properties: { name: glyphName, unicodes: unicodeList }, required: ['name', 'unicodes'], additionalProperties: false },
+    args: { type: 'object', properties: { glyph: glyphName, unicodes: unicodeList }, required: ['glyph', 'unicodes'], additionalProperties: false },
     effects: { idempotent: true },
     masters: 'all',
-    example: { name: 'K', unicodes: ['004B'] },
-    run(font, { name, unicodes }, ctx) {
+    example: { glyph: 'K', unicodes: ['004B'] },
+    formerArgs: { name: 'glyph' },
+    run(font, { glyph: name, unicodes }, ctx) {
       const g = mustGlyph(font, name, ctx);
       const cps = parseUnicodes(unicodes, ctx);
       warnTaken(font, name, cps, ctx);

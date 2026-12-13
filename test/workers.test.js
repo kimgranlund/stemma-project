@@ -179,7 +179,7 @@ test("apply's dry run reruns on the new font when an edit lands while it runs", 
     if (task.type === 'treatmentDryRun' && once) {
       once = false;
       s.tools.edit([{ op: 'attachTreatment', args: { id: 't1', type: 'inkTrap', target: { node: 'n19' }, params: {} }, allMasters: true }], { why: 'Trap meanwhile', glyph: 'n' });
-      s.tools.edit([{ op: 'deleteGlyph', args: { name: 'o' } }], { why: 'Delete o meanwhile' });
+      s.tools.edit([{ op: 'deleteGlyph', args: { glyph: 'o' } }], { why: 'Delete o meanwhile' });
     }
     return real.run(task, transfer);
   } };
@@ -233,7 +233,7 @@ test('metrics of a composite glyph is the same in the pool and in view', async (
   const pool = createWorkerPool({ size: 2, factory: fakeWorkerFactory() });
   const s = createSession({ font: createSampleFont(), pool, glyph: 'n' });
   await runCommand(s, `edit ${JSON.stringify([
-    { op: 'createGlyph', args: { name: 'o.shift' } },
+    { op: 'createGlyph', args: { glyph: 'o.shift' } },
     { op: 'addComponent', args: { base: 'o', x: 30 } },
   ])} -- Shift o`);
   const pooled = await s.tools.metrics(['o.shift', 'n']);

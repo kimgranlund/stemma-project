@@ -89,9 +89,13 @@ function addPanels(root, panels) {
  * Wire the chrome. onPane(name|null) and onTab(name) let the app render a
  * pane only while it shows; onResize() runs after a width changes. panels
  * (src/ui/panels/) get a rail button and a pane each, mounted while open.
+ * @param {{ root?: Document | HTMLElement, storage?: Storage, panels?: any[], panelContext?: object, onPane?: (name: string | null) => void, onTab?: (name: string) => void, onResize?: () => void }} [options]
  */
 export function mountLayout({ root = document, storage = globalThis.localStorage, panels = [], panelContext = {}, onPane = () => {}, onTab = () => {}, onResize = () => {} } = {}) {
-  const $ = (sel) => root.querySelector(sel);
+  /** @param {string} sel */
+  const $ = (sel) => /** @type {HTMLElement} */ (root.querySelector(sel));
+  /** @param {string} sel */
+  const $$ = (sel) => /** @type {NodeListOf<HTMLElement>} */ (root.querySelectorAll(sel));
   const layout = $('#layout');
   const left = $('#left-pane');
   const bodies = addPanels(root, panels);
@@ -173,8 +177,8 @@ export function mountLayout({ root = document, storage = globalThis.localStorage
   // ---------------------------------------------------------------- rail
   function openPane(name) {
     state.rail = name;
-    for (const b of root.querySelectorAll('[data-rail]')) b.setAttribute('aria-expanded', String(b.dataset.rail === name));
-    for (const p of root.querySelectorAll('[data-pane]')) p.hidden = p.dataset.pane !== name;
+    for (const b of $$('[data-rail]')) b.setAttribute('aria-expanded', String(b.dataset.rail === name));
+    for (const p of $$('[data-pane]')) p.hidden = p.dataset.pane !== name;
     left.hidden = !name;
     layout.classList.toggle('rail-open', Boolean(name));
     save();
@@ -182,13 +186,13 @@ export function mountLayout({ root = document, storage = globalThis.localStorage
     onPane(name);
     onResize();
   }
-  for (const b of root.querySelectorAll('[data-rail]')) {
+  for (const b of $$('[data-rail]')) {
     // Clicking an item opens its pane; clicking it again closes the pane.
     b.addEventListener('click', () => openPane(state.rail === b.dataset.rail ? null : b.dataset.rail));
   }
 
   // ---------------------------------------------------------------- tabs
-  const tabs = [...root.querySelectorAll('.tabs [role="tab"]')];
+  const tabs = [...$$('.tabs [role="tab"]')];
   function selectTab(name, { focus = false } = {}) {
     state.tab = name;
     for (const t of tabs) {
@@ -205,7 +209,7 @@ export function mountLayout({ root = document, storage = globalThis.localStorage
   for (const t of tabs) {
     t.addEventListener('click', () => selectTab(t.dataset.tab));
     // Arrow keys move between tabs (WAI-ARIA tabs pattern, automatic activation).
-    t.addEventListener('keydown', (e) => {
+    t.addEventListener('keydown', (/** @type {KeyboardEvent} */ e) => {
       const i = tabs.indexOf(t);
       const next = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: tabs.length - 1 }[e.key];
       if (next == null) return;

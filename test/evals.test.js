@@ -25,7 +25,7 @@ test('eval assertions fail when the calls do the wrong thing', async () => {
     { ...byId['error-unknown-op'], calls: ['edit nudge ids=n2 dx=1 dy=0'] },
     { ...byId['model-edit-middle'], calls: [{ tool: 'edit', input: { steps: [{ op: 'insertNode', args: { segment: 's7', at: { t: 0.5 } } }], why: 'Add a point' } }] },
     { ...byId['glyph-create-letter'], calls: ['edit createGlyph char=k -- Create the letter K'] },
-    { ...byId['glyph-rename-keeps-order'], calls: ['edit [{"op":"deleteGlyph","args":{"name":"o"}},{"op":"createGlyph","args":{"name":"o.alt","unicodes":[111]}}] -- Rename o'] },
+    { ...byId['glyph-rename-keeps-order'], calls: ['edit [{"op":"deleteGlyph","args":{"glyph":"o"}},{"op":"createGlyph","args":{"glyph":"o.alt","unicodes":[111]}}] -- Rename o'] },
     { ...byId['metrics-set-both-sidebearings'], calls: ['edit setSidebearings left=60 -- Space n'] },
     { ...byId['glyph-create-and-draw'], calls: [byId['glyph-create-and-draw'].calls[0].replace('"master":"Bold",', '"master":"Light",')] },
     { ...byId['stroke-diagonal-sits-on-baseline'], calls: [byId['stroke-diagonal-sits-on-baseline'].calls[0].replace('"cap":"horizontal"', '"cap":"butt"')] },

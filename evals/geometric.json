@@ -1248,7 +1248,7 @@
    "category": "autonomy",
    "request": "Propose a shared part that n places, then accept only n.",
    "calls": [
-    "propose [{\"op\":\"createGlyph\",\"args\":{\"name\":\"part\"}},{\"op\":\"addComponent\",\"glyph\":\"part\",\"args\":{\"base\":\"o\"}},{\"op\":\"addComponent\",\"glyph\":\"n\",\"args\":{\"base\":\"part\"}}]",
+    "propose [{\"op\":\"createGlyph\",\"args\":{\"glyph\":\"part\"}},{\"op\":\"addComponent\",\"glyph\":\"part\",\"args\":{\"base\":\"o\"}},{\"op\":\"addComponent\",\"glyph\":\"n\",\"args\":{\"base\":\"part\"}}]",
     "accept --glyphs n"
    ],
    "expect": [
@@ -1928,7 +1928,7 @@
    "request": "Round the outside corners of the n with the _corner.round profile, then make the profile taller: every corner that uses it follows.",
    "glyph": "n",
    "calls": [
-    "edit createGlyph name=_corner.round -- New corner profile",
+    "edit createGlyph glyph=_corner.round -- New corner profile",
     "edit [{\"op\":\"addPath\",\"glyph\":\"_corner.round\",\"args\":{\"points\":[[0,20],[0,9,\"o\"],[9,0,\"o\"],[20,0]],\"closed\":false},\"allMasters\":true}] -- Draw the profile",
     "apply cornerComponent 'n / all >> corner[convex]' --source _corner.round",
     "edit [{\"op\":\"moveNodes\",\"glyph\":\"_corner.round\",\"args\":{\"ids\":[\"n2\"],\"dx\":0,\"dy\":10},\"allMasters\":true}] -- Taller profile"
@@ -1980,7 +1980,7 @@
    "request": "Put the _corner.round profile in the v's crotch.",
    "glyph": "v",
    "calls": [
-    "edit createGlyph name=_corner.round -- New corner profile",
+    "edit createGlyph glyph=_corner.round -- New corner profile",
     "edit [{\"op\":\"addPath\",\"glyph\":\"_corner.round\",\"args\":{\"points\":[[0,20],[0,9,\"o\"],[9,0,\"o\"],[20,0]],\"closed\":false},\"allMasters\":true}] -- Draw the profile",
     "apply cornerComponent 'v / all >> corner[concave]' --source _corner.round"
    ],
@@ -2025,7 +2025,7 @@
    "request": "Trap the crotch where the bowl meets the stem, then pull the bowl's lower end out of the stem.",
    "glyph": "b",
    "calls": [
-    "edit createGlyph name=b -- New b",
+    "edit createGlyph glyph=b -- New b",
     "edit [{\"op\":\"addPath\",\"glyph\":\"b\",\"args\":{\"points\":[[0,0],[100,0],[100,500],[0,500]],\"closed\":true},\"allMasters\":true},{\"op\":\"addPath\",\"glyph\":\"b\",\"args\":{\"points\":[[60,150],[400,150],[400,350],[150,350],[40,350,\"o\"],[40,150,\"o\"]],\"closed\":true},\"allMasters\":true}] -- Draw a stem and a bowl",
     "edit [{\"op\":\"attachTreatment\",\"glyph\":\"b\",\"args\":{\"type\":\"inkTrap\",\"target\":{\"junction\":\"nx4x7\"},\"params\":{\"depth\":20,\"aperture\":16}}}] -- Trap the crotch",
     "edit [{\"op\":\"moveNodes\",\"glyph\":\"b\",\"args\":{\"ids\":[\"n7\"],\"dx\":90,\"dy\":0}}] -- Pull the bowl out of the stem",
@@ -2069,7 +2069,7 @@
    "request": "This n is one path whose arm runs back into the stem. Find its sharp inside corners, then put ink traps on what you found.",
    "glyph": "selfn",
    "calls": [
-    "edit createGlyph name=selfn -- New selfn",
+    "edit createGlyph glyph=selfn -- New selfn",
     "edit [{\"op\":\"addPath\",\"glyph\":\"selfn\",\"args\":{\"points\":[[0,0],[100,0],[100,700],[0,700],[0,410],[300,400],[300,460],[40,460],[20,380]],\"closed\":true},\"allMasters\":true}] -- Draw one path that overlaps itself",
     "find selfn / Light >> corner[concave][sharp]",
     "apply inkTrap $c1 --depth 20"
@@ -2273,7 +2273,7 @@
       "name": "$trap"
      }
     },
-    "edit renameGlyph name=n to=n.alt -- Rename n",
+    "edit renameGlyph glyph=n to=n.alt -- Rename n",
     {
      "tool": "apply",
      "input": {
@@ -2419,7 +2419,7 @@
    "category": "glyph",
    "request": "Rename o to o.alt.",
    "calls": [
-    "edit renameGlyph name=o to=o.alt -- Rename o"
+    "edit renameGlyph glyph=o to=o.alt -- Rename o"
    ],
    "expect": [
     {
@@ -2444,7 +2444,7 @@
    "category": "glyph",
    "request": "Delete the v.",
    "calls": [
-    "edit deleteGlyph name=v -- Delete v"
+    "edit deleteGlyph glyph=v -- Delete v"
    ],
    "expect": [
     {
@@ -2461,7 +2461,7 @@
    "category": "glyph",
    "request": "Delete the v, then undo.",
    "calls": [
-    "edit deleteGlyph name=v -- Delete v",
+    "edit deleteGlyph glyph=v -- Delete v",
     "undo"
    ],
    "expect": [
@@ -2503,7 +2503,7 @@
    "category": "glyph",
    "request": "Give the n the code points U+006E and U+0272.",
    "calls": [
-    "edit setUnicodes name=n unicodes=U+006E,U+0272 -- Unicodes for n"
+    "edit setUnicodes glyph=n unicodes=U+006E,U+0272 -- Unicodes for n"
    ],
    "expect": [
     {
@@ -2742,7 +2742,7 @@
    "category": "shape",
    "request": "A diagonal stroke from the baseline to the cap height, cut flat at both ends.",
    "calls": [
-    "edit [{\"op\":\"createGlyph\",\"args\":{\"name\":\"diag\"}},{\"op\":\"addStroke\",\"args\":{\"points\":[[100,0],[400,700]],\"width\":{\"Light\":40,\"Bold\":100},\"cap\":\"horizontal\"}}] -- Diagonal"
+    "edit [{\"op\":\"createGlyph\",\"args\":{\"glyph\":\"diag\"}},{\"op\":\"addStroke\",\"args\":{\"points\":[[100,0],[400,700]],\"width\":{\"Light\":40,\"Bold\":100},\"cap\":\"horizontal\"}}] -- Diagonal"
    ],
    "expect": [
     {
@@ -2769,7 +2769,7 @@
    "category": "shape",
    "request": "The same diagonal with butt caps ends square to the stroke, so it reaches below the baseline.",
    "calls": [
-    "edit [{\"op\":\"createGlyph\",\"args\":{\"name\":\"diag\"}},{\"op\":\"addStroke\",\"args\":{\"points\":[[100,0],[400,700]],\"width\":40,\"cap\":\"butt\"}}] -- Diagonal"
+    "edit [{\"op\":\"createGlyph\",\"args\":{\"glyph\":\"diag\"}},{\"op\":\"addStroke\",\"args\":{\"points\":[[100,0],[400,700]],\"width\":40,\"cap\":\"butt\"}}] -- Diagonal"
    ],
    "expect": [
     {
@@ -2817,7 +2817,7 @@
    "category": "shape",
    "request": "A zigzag stroke whose turns differ between masters keeps the same structure in both.",
    "calls": [
-    "edit [{\"op\":\"createGlyph\",\"args\":{\"name\":\"zigzag\"}},{\"op\":\"addStroke\",\"args\":{\"points\":[[50,100],[{\"Light\":150,\"Bold\":130},600],[250,100],[{\"Light\":350,\"Bold\":400},600]],\"width\":{\"Light\":30,\"Bold\":90},\"cap\":\"round\"}}] -- Zigzag"
+    "edit [{\"op\":\"createGlyph\",\"args\":{\"glyph\":\"zigzag\"}},{\"op\":\"addStroke\",\"args\":{\"points\":[[50,100],[{\"Light\":150,\"Bold\":130},600],[250,100],[{\"Light\":350,\"Bold\":400},600]],\"width\":{\"Light\":30,\"Bold\":90},\"cap\":\"round\"}}] -- Zigzag"
    ],
    "expect": [
     {
@@ -2903,8 +2903,8 @@
    "category": "component",
    "request": "Build \u0144 from the n and an acute accent placed over its middle.",
    "calls": [
-    "edit [{\"op\":\"createGlyph\",\"args\":{\"name\":\"acutecomb\",\"unicodes\":[\"U+0301\"],\"width\":0}},{\"op\":\"addStroke\",\"args\":{\"points\":[[-40,560],[40,680]],\"width\":{\"Light\":30,\"Bold\":80},\"cap\":\"round\"}}] -- Acute accent",
-    "edit [{\"op\":\"createGlyph\",\"args\":{\"name\":\"nacute\",\"unicodes\":[\"U+0144\"]}},{\"op\":\"addComponent\",\"args\":{\"base\":\"n\",\"useWidth\":true}},{\"op\":\"addComponent\",\"args\":{\"base\":\"acutecomb\",\"x\":{\"Light\":280,\"Bold\":300}}}] -- Build nacute"
+    "edit [{\"op\":\"createGlyph\",\"args\":{\"glyph\":\"acutecomb\",\"unicodes\":[\"U+0301\"],\"width\":0}},{\"op\":\"addStroke\",\"args\":{\"points\":[[-40,560],[40,680]],\"width\":{\"Light\":30,\"Bold\":80},\"cap\":\"round\"}}] -- Acute accent",
+    "edit [{\"op\":\"createGlyph\",\"args\":{\"glyph\":\"nacute\",\"unicodes\":[\"U+0144\"]}},{\"op\":\"addComponent\",\"args\":{\"base\":\"n\",\"useWidth\":true}},{\"op\":\"addComponent\",\"args\":{\"base\":\"acutecomb\",\"x\":{\"Light\":280,\"Bold\":300}}}] -- Build nacute"
    ],
    "expect": [
     {
@@ -2944,7 +2944,7 @@
    "category": "component",
    "request": "A glyph that places o changes when the o is respaced.",
    "calls": [
-    "edit [{\"op\":\"createGlyph\",\"args\":{\"name\":\"o.copy\"}},{\"op\":\"addComponent\",\"args\":{\"base\":\"o\",\"useWidth\":true}}] -- o by reference",
+    "edit [{\"op\":\"createGlyph\",\"args\":{\"glyph\":\"o.copy\"}},{\"op\":\"addComponent\",\"args\":{\"base\":\"o\",\"useWidth\":true}}] -- o by reference",
     "edit setSidebearings left=100 --glyph o -- Respace o"
    ],
    "expect": [
@@ -2977,8 +2977,8 @@
    "category": "teaching",
    "request": "Delete the n while \u0144 uses it.",
    "calls": [
-    "edit [{\"op\":\"createGlyph\",\"args\":{\"name\":\"nacute\"}},{\"op\":\"addComponent\",\"args\":{\"base\":\"n\"}}] -- nacute",
-    "edit deleteGlyph name=n"
+    "edit [{\"op\":\"createGlyph\",\"args\":{\"glyph\":\"nacute\"}},{\"op\":\"addComponent\",\"args\":{\"base\":\"n\"}}] -- nacute",
+    "edit deleteGlyph glyph=n"
    ],
    "expect": [
     {
@@ -2991,8 +2991,8 @@
    "category": "component",
    "request": "Rename the o to o.ss01; the glyph that places it follows.",
    "calls": [
-    "edit [{\"op\":\"createGlyph\",\"args\":{\"name\":\"o.copy\"}},{\"op\":\"addComponent\",\"args\":{\"base\":\"o\",\"useWidth\":true}}] -- o by reference",
-    "edit renameGlyph name=o to=o.ss01 -- Rename o"
+    "edit [{\"op\":\"createGlyph\",\"args\":{\"glyph\":\"o.copy\"}},{\"op\":\"addComponent\",\"args\":{\"base\":\"o\",\"useWidth\":true}}] -- o by reference",
+    "edit renameGlyph glyph=o to=o.ss01 -- Rename o"
    ],
    "expect": [
     {
@@ -3014,7 +3014,7 @@
    "category": "component",
    "request": "Decompose the components of a glyph that places o.",
    "calls": [
-    "edit [{\"op\":\"createGlyph\",\"args\":{\"name\":\"o.copy\"}},{\"op\":\"addComponent\",\"args\":{\"base\":\"o\",\"x\":20,\"useWidth\":true}}] -- o by reference",
+    "edit [{\"op\":\"createGlyph\",\"args\":{\"glyph\":\"o.copy\"}},{\"op\":\"addComponent\",\"args\":{\"base\":\"o\",\"x\":20,\"useWidth\":true}}] -- o by reference",
     "edit decomposeComponents -- Decompose"
    ],
    "expect": [
@@ -3040,8 +3040,8 @@
    "category": "component",
    "request": "Which glyphs change if I change the o?",
    "calls": [
-    "edit [{\"op\":\"createGlyph\",\"args\":{\"name\":\"o.copy\"}},{\"op\":\"addComponent\",\"args\":{\"base\":\"o\",\"useWidth\":true}}] -- o by reference",
-    "edit [{\"op\":\"createGlyph\",\"args\":{\"name\":\"oo\"}},{\"op\":\"addComponent\",\"args\":{\"base\":\"o.copy\",\"x\":40}},{\"op\":\"addComponent\",\"args\":{\"base\":\"o\",\"x\":560}}] -- Two o",
+    "edit [{\"op\":\"createGlyph\",\"args\":{\"glyph\":\"o.copy\"}},{\"op\":\"addComponent\",\"args\":{\"base\":\"o\",\"useWidth\":true}}] -- o by reference",
+    "edit [{\"op\":\"createGlyph\",\"args\":{\"glyph\":\"oo\"}},{\"op\":\"addComponent\",\"args\":{\"base\":\"o.copy\",\"x\":40}},{\"op\":\"addComponent\",\"args\":{\"base\":\"o\",\"x\":560}}] -- Two o",
     "uses o"
    ],
    "expect": [
@@ -3132,7 +3132,7 @@
        {
         "op": "createGlyph",
         "args": {
-         "name": "v.shift"
+         "glyph": "v.shift"
         }
        },
        {
@@ -3669,7 +3669,7 @@
    "category": "smart",
    "request": "Make _part.bar a smart component: give it a Height axis from 0 to 100, where the drawing as it is sits at 100, and a smart layer at 0 whose top is 100 units lower in both masters.",
    "calls": [
-    "edit [{\"op\":\"createGlyph\",\"args\":{\"name\":\"_part.bar\"}},{\"op\":\"addRectangle\",\"args\":{\"x\":0,\"y\":0,\"width\":40,\"height\":500}}] -- Bar part",
+    "edit [{\"op\":\"createGlyph\",\"args\":{\"glyph\":\"_part.bar\"}},{\"op\":\"addRectangle\",\"args\":{\"x\":0,\"y\":0,\"width\":40,\"height\":500}}] -- Bar part",
     "edit [{\"op\":\"addGlyphAxis\",\"args\":{\"glyph\":\"_part.bar\",\"name\":\"Height\",\"min\":0,\"max\":100}},{\"op\":\"addSmartLayer\",\"args\":{\"glyph\":\"_part.bar\",\"location\":{\"Height\":0}}}] -- Height axis and a short layer",
     "edit [{\"op\":\"moveNodes\",\"args\":{\"ids\":[\"_part.bar/Light~s1/p1/n4\",\"_part.bar/Light~s1/p1/n5\"],\"dx\":0,\"dy\":-100}},{\"op\":\"moveNodes\",\"args\":{\"ids\":[\"_part.bar/Bold~s1/p1/n4\",\"_part.bar/Bold~s1/p1/n5\"],\"dx\":0,\"dy\":-100}}] -- Lower the short layer's top by 100"
    ],
@@ -3695,9 +3695,9 @@
    "category": "smart",
    "request": "Place _part.bar in a new glyph bar at x 100, and set its Height to 50 in every master.",
    "calls": [
-    "edit [{\"op\":\"createGlyph\",\"args\":{\"name\":\"_part.bar\"}},{\"op\":\"addRectangle\",\"args\":{\"x\":0,\"y\":0,\"width\":40,\"height\":500}},{\"op\":\"addGlyphAxis\",\"args\":{\"glyph\":\"_part.bar\",\"name\":\"Height\",\"min\":0,\"max\":100}},{\"op\":\"addSmartLayer\",\"args\":{\"glyph\":\"_part.bar\",\"location\":{\"Height\":0}}}] -- Smart bar part",
+    "edit [{\"op\":\"createGlyph\",\"args\":{\"glyph\":\"_part.bar\"}},{\"op\":\"addRectangle\",\"args\":{\"x\":0,\"y\":0,\"width\":40,\"height\":500}},{\"op\":\"addGlyphAxis\",\"args\":{\"glyph\":\"_part.bar\",\"name\":\"Height\",\"min\":0,\"max\":100}},{\"op\":\"addSmartLayer\",\"args\":{\"glyph\":\"_part.bar\",\"location\":{\"Height\":0}}}] -- Smart bar part",
     "edit [{\"op\":\"moveNodes\",\"args\":{\"ids\":[\"_part.bar/Light~s1/p1/n4\",\"_part.bar/Light~s1/p1/n5\"],\"dx\":0,\"dy\":-100}},{\"op\":\"moveNodes\",\"args\":{\"ids\":[\"_part.bar/Bold~s1/p1/n4\",\"_part.bar/Bold~s1/p1/n5\"],\"dx\":0,\"dy\":-100}}] -- Short layer",
-    "edit [{\"op\":\"createGlyph\",\"args\":{\"name\":\"bar\"}},{\"op\":\"addComponent\",\"args\":{\"base\":\"_part.bar\",\"x\":100}}] -- Place the bar",
+    "edit [{\"op\":\"createGlyph\",\"args\":{\"glyph\":\"bar\"}},{\"op\":\"addComponent\",\"args\":{\"base\":\"_part.bar\",\"x\":100}}] -- Place the bar",
     "edit [{\"op\":\"setComponentValues\",\"args\":{\"id\":\"c1\",\"values\":{\"Height\":50}},\"allMasters\":true}] -- Height 50"
    ],
    "expect": [
@@ -3725,9 +3725,9 @@
    "category": "smart",
    "request": "In the Bold master only, set the bar's Height to 0.",
    "calls": [
-    "edit [{\"op\":\"createGlyph\",\"args\":{\"name\":\"_part.bar\"}},{\"op\":\"addRectangle\",\"args\":{\"x\":0,\"y\":0,\"width\":40,\"height\":500}},{\"op\":\"addGlyphAxis\",\"args\":{\"glyph\":\"_part.bar\",\"name\":\"Height\",\"min\":0,\"max\":100}},{\"op\":\"addSmartLayer\",\"args\":{\"glyph\":\"_part.bar\",\"location\":{\"Height\":0}}}] -- Smart bar part",
+    "edit [{\"op\":\"createGlyph\",\"args\":{\"glyph\":\"_part.bar\"}},{\"op\":\"addRectangle\",\"args\":{\"x\":0,\"y\":0,\"width\":40,\"height\":500}},{\"op\":\"addGlyphAxis\",\"args\":{\"glyph\":\"_part.bar\",\"name\":\"Height\",\"min\":0,\"max\":100}},{\"op\":\"addSmartLayer\",\"args\":{\"glyph\":\"_part.bar\",\"location\":{\"Height\":0}}}] -- Smart bar part",
     "edit [{\"op\":\"moveNodes\",\"args\":{\"ids\":[\"_part.bar/Light~s1/p1/n4\",\"_part.bar/Light~s1/p1/n5\"],\"dx\":0,\"dy\":-100}},{\"op\":\"moveNodes\",\"args\":{\"ids\":[\"_part.bar/Bold~s1/p1/n4\",\"_part.bar/Bold~s1/p1/n5\"],\"dx\":0,\"dy\":-100}}] -- Short layer",
-    "edit [{\"op\":\"createGlyph\",\"args\":{\"name\":\"bar\"}},{\"op\":\"addComponent\",\"args\":{\"base\":\"_part.bar\",\"x\":100}}] -- Place the bar",
+    "edit [{\"op\":\"createGlyph\",\"args\":{\"glyph\":\"bar\"}},{\"op\":\"addComponent\",\"args\":{\"base\":\"_part.bar\",\"x\":100}}] -- Place the bar",
     "edit [{\"op\":\"setComponentValues\",\"args\":{\"id\":\"c1\",\"values\":{\"Height\":0}},\"master\":\"Bold\"}] -- Bold bar short"
    ],
    "expect": [
@@ -4635,7 +4635,7 @@
    "category": "alternates",
    "request": "When two o's come in a row, give the second one an alternate drawing, 20 units wider.",
    "calls": [
-    "edit createGlyph name=o.ss01 width=580 -- An alternate o",
+    "edit createGlyph glyph=o.ss01 width=580 -- An alternate o",
     "edit addRectangle x=60 y=0 width=460 height=500 --glyph o.ss01 -- Draw the alternate o",
     "edit setAlternates defaults=o alternates=o.ss01 mode=repeat -- The second o of a pair takes o.ss01"
    ],
@@ -4684,7 +4684,7 @@
    "category": "alternates",
    "request": "With the repeat rule on o, which o in noon changes, and where does the last n land?",
    "calls": [
-    "edit createGlyph name=o.ss01 width=580 -- An alternate o",
+    "edit createGlyph glyph=o.ss01 width=580 -- An alternate o",
     "edit addRectangle x=60 y=0 width=460 height=500 --glyph o.ss01 -- Draw the alternate o",
     "edit setAlternates defaults=o alternates=o.ss01 mode=repeat -- The second o of a pair takes o.ss01",
     {
@@ -4730,7 +4730,7 @@
    "category": "alternates",
    "request": "Pair n and o with one alternate.",
    "calls": [
-    "edit createGlyph name=o.ss01 -- An alternate o",
+    "edit createGlyph glyph=o.ss01 -- An alternate o",
     "edit addRectangle x=60 y=0 width=400 height=500 --glyph o.ss01 -- Draw it",
     "edit setAlternates defaults=n,o alternates=o.ss01 -- Pair them"
    ],
@@ -4799,7 +4799,7 @@
    "category": "anchor",
    "request": "Build U-dieresis-acute from U and its marks, then move the dieresis's top anchor 12 to the right in Light; the acute follows.",
    "calls": [
-    "edit [{\"op\":\"createGlyph\",\"args\":{\"char\":\"U\"}},{\"op\":\"addRectangle\",\"args\":{\"x\":60,\"y\":0,\"width\":480,\"height\":700}},{\"op\":\"addAnchor\",\"args\":{\"name\":\"top\",\"x\":300,\"y\":700}},{\"op\":\"createGlyph\",\"args\":{\"name\":\"dieresiscomb\",\"unicodes\":[\"U+0308\"],\"category\":\"Mark\",\"width\":0}},{\"op\":\"addRectangle\",\"args\":{\"x\":40,\"y\":40,\"width\":120,\"height\":40}},{\"op\":\"addAnchor\",\"args\":{\"name\":\"_top\",\"x\":100,\"y\":0}},{\"op\":\"addAnchor\",\"args\":{\"name\":\"top\",\"x\":100,\"y\":120}},{\"op\":\"createGlyph\",\"args\":{\"name\":\"acutecomb\",\"unicodes\":[\"U+0301\"],\"category\":\"Mark\",\"width\":0}},{\"op\":\"addRectangle\",\"args\":{\"x\":20,\"y\":20,\"width\":40,\"height\":80}},{\"op\":\"addAnchor\",\"args\":{\"name\":\"_top\",\"x\":40,\"y\":0}}] -- Parts",
+    "edit [{\"op\":\"createGlyph\",\"args\":{\"char\":\"U\"}},{\"op\":\"addRectangle\",\"args\":{\"x\":60,\"y\":0,\"width\":480,\"height\":700}},{\"op\":\"addAnchor\",\"args\":{\"name\":\"top\",\"x\":300,\"y\":700}},{\"op\":\"createGlyph\",\"args\":{\"glyph\":\"dieresiscomb\",\"unicodes\":[\"U+0308\"],\"category\":\"Mark\",\"width\":0}},{\"op\":\"addRectangle\",\"args\":{\"x\":40,\"y\":40,\"width\":120,\"height\":40}},{\"op\":\"addAnchor\",\"args\":{\"name\":\"_top\",\"x\":100,\"y\":0}},{\"op\":\"addAnchor\",\"args\":{\"name\":\"top\",\"x\":100,\"y\":120}},{\"op\":\"createGlyph\",\"args\":{\"glyph\":\"acutecomb\",\"unicodes\":[\"U+0301\"],\"category\":\"Mark\",\"width\":0}},{\"op\":\"addRectangle\",\"args\":{\"x\":20,\"y\":20,\"width\":40,\"height\":80}},{\"op\":\"addAnchor\",\"args\":{\"name\":\"_top\",\"x\":40,\"y\":0}}] -- Parts",
     "recipes U+dieresiscomb+acutecomb=Udieresisacute --build -- Build Udieresisacute",
     "edit moveAnchor id=a7 dx=12 --glyph dieresiscomb -- Nudge top"
    ],
@@ -5119,7 +5119,7 @@
    "request": "Why does the stem vanish halfway between Light and Bold? Show me in Masters.",
    "glyph": "n",
    "calls": [
-    "edit createGlyph name=stem -- Stem",
+    "edit createGlyph glyph=stem -- Stem",
     "edit addRectangle x=50 y=0 width=100 height=500 -- The stem",
     "edit [{\"op\":\"setStartNode\",\"glyph\":\"stem\",\"master\":\"Bold\",\"scope\":\"this\",\"args\":{\"id\":\"n4\"}}] -- Bold starts two corners later",
     "accept",
@@ -5259,7 +5259,7 @@
    "category": "drawing",
    "request": "Continue the open stroke in D from its end and close it back onto its start, as the Pen does when you click an end node.",
    "calls": [
-    "edit createGlyph name=D -- New glyph",
+    "edit createGlyph glyph=D -- New glyph",
     "edit [{\"op\":\"addPath\",\"glyph\":\"D\",\"args\":{\"points\":[[0,0],[300,0]],\"closed\":false}}] -- Draw",
     "edit [{\"op\":\"addPathPoints\",\"glyph\":\"D\",\"args\":{\"id\":\"n3\",\"points\":[[300,500],[0,500]],\"closed\":true}}] -- Continue the path"
    ],
@@ -5294,7 +5294,7 @@
    "category": "drawing",
    "request": "Separate the inside corner of the L so its stem and foot can move on their own, without changing the letter.",
    "calls": [
-    "edit createGlyph name=L -- New glyph",
+    "edit createGlyph glyph=L -- New glyph",
     "edit [{\"op\":\"addPath\",\"glyph\":\"L\",\"args\":{\"points\":[[0,0],[300,0],[300,100],[100,100],[100,500],[0,500]],\"closed\":true}}] -- Draw",
     "edit [{\"op\":\"splitCorner\",\"glyph\":\"L\",\"args\":{\"id\":\"n5\",\"distance\":20}}] -- Separate the inside corner"
    ],
@@ -5349,7 +5349,7 @@
    "category": "drawing",
    "request": "Separate the L's inside corner, move the stem 20 units right, then join the corner again.",
    "calls": [
-    "edit createGlyph name=L -- New glyph",
+    "edit createGlyph glyph=L -- New glyph",
     "edit [{\"op\":\"addPath\",\"glyph\":\"L\",\"args\":{\"points\":[[0,0],[300,0],[300,100],[100,100],[100,500],[0,500]],\"closed\":true}}] -- Draw",
     "edit [{\"op\":\"splitCorner\",\"glyph\":\"L\",\"args\":{\"id\":\"n5\",\"distance\":20}}] -- Separate the inside corner",
     "edit [{\"op\":\"moveNodes\",\"glyph\":\"L\",\"args\":{\"ids\":[\"n8\",\"n6\"],\"dx\":20,\"dy\":0},\"allMasters\":true}] -- Move the stem",
@@ -5384,7 +5384,7 @@
    "category": "drawing",
    "request": "Separate the outside corner at the L's toe.",
    "calls": [
-    "edit createGlyph name=L -- New glyph",
+    "edit createGlyph glyph=L -- New glyph",
     "edit [{\"op\":\"addPath\",\"glyph\":\"L\",\"args\":{\"points\":[[0,0],[300,0],[300,100],[100,100],[100,500],[0,500]],\"closed\":true}}] -- Draw",
     "edit [{\"op\":\"splitCorner\",\"glyph\":\"L\",\"args\":{\"id\":\"n3\",\"distance\":20}}] -- Separate"
    ],
@@ -5399,7 +5399,7 @@
    "category": "drawing",
    "request": "In the H built from three rectangles, join only the bar and the right stem; keep the left stem a separate path.",
    "calls": [
-    "edit createGlyph name=H width=450 -- New glyph",
+    "edit createGlyph glyph=H width=450 -- New glyph",
     "edit [{\"op\":\"addPath\",\"glyph\":\"H\",\"args\":{\"points\":[[0,0],[160,0],[160,700],[0,700]]}},{\"op\":\"addPath\",\"glyph\":\"H\",\"args\":{\"points\":[[290,0],[450,0],[450,700],[290,700]]}},{\"op\":\"addPath\",\"glyph\":\"H\",\"args\":{\"points\":[[70,250],[370,250],[370,400],[70,400]]}}] -- Three rectangles",
     "edit [{\"op\":\"removeOverlap\",\"glyph\":\"H\",\"args\":{\"paths\":[\"p6\",\"p11\"]}}] -- Join the bar and right stem",
     "accept $p3"
@@ -5443,7 +5443,7 @@
    "request": "Join the H's bar to its right stem in Light only; leave Bold as three pieces.",
    "glyph": "H",
    "calls": [
-    "edit createGlyph name=H -- New H",
+    "edit createGlyph glyph=H -- New H",
     "edit [{\"op\":\"addPath\",\"glyph\":\"H\",\"args\":{\"points\":[[0,0],[160,0],[160,700],[0,700]],\"closed\":true},\"allMasters\":true},{\"op\":\"addPath\",\"glyph\":\"H\",\"args\":{\"points\":[[290,0],[450,0],[450,700],[290,700]],\"closed\":true},\"allMasters\":true},{\"op\":\"addPath\",\"glyph\":\"H\",\"args\":{\"points\":[[70,250],[370,250],[370,400],[70,400]],\"closed\":true},\"allMasters\":true}] -- Draw an H in three pieces",
     "edit [{\"op\":\"removeOverlap\",\"glyph\":\"H\",\"args\":{\"paths\":[\"p6\",\"p11\"]},\"scope\":\"this\"}] -- Join the bar and right stem in Light"
    ],
@@ -5474,7 +5474,7 @@
    "request": "Join the H's bar to its right stem in Light only, and accept it.",
    "glyph": "H",
    "calls": [
-    "edit createGlyph name=H -- New H",
+    "edit createGlyph glyph=H -- New H",
     "edit [{\"op\":\"addPath\",\"glyph\":\"H\",\"args\":{\"points\":[[0,0],[160,0],[160,700],[0,700]],\"closed\":true},\"allMasters\":true},{\"op\":\"addPath\",\"glyph\":\"H\",\"args\":{\"points\":[[290,0],[450,0],[450,700],[290,700]],\"closed\":true},\"allMasters\":true},{\"op\":\"addPath\",\"glyph\":\"H\",\"args\":{\"points\":[[70,250],[370,250],[370,400],[70,400]],\"closed\":true},\"allMasters\":true}] -- Draw an H in three pieces",
     "edit [{\"op\":\"removeOverlap\",\"glyph\":\"H\",\"args\":{\"paths\":[\"p6\",\"p11\"]},\"scope\":\"this\"}] -- Join the bar and right stem in Light",
     "accept"
@@ -5639,7 +5639,7 @@
    "category": "glyph",
    "request": "Add the lowercase a to z.",
    "calls": [
-    "edit [{\"op\":\"createGlyph\",\"args\":{\"name\":\"b\",\"unicodes\":[]}}] -- a b with no code point yet",
+    "edit [{\"op\":\"createGlyph\",\"args\":{\"glyph\":\"b\",\"unicodes\":[]}}] -- a b with no code point yet",
     "edit [{\"op\":\"createGlyphs\",\"args\":{\"chars\":\"a-z\"}}] -- lowercase"
    ],
    "expect": [
@@ -5654,7 +5654,7 @@
    "request": "Copy Light's i drawing into Bold, paths only.",
    "glyph": "i",
    "calls": [
-    "edit createGlyph name=i -- New i",
+    "edit createGlyph glyph=i -- New i",
     "edit [{\"op\":\"addPath\",\"glyph\":\"i\",\"args\":{\"points\":[[100,0],[500,0],[500,500],[100,500]],\"closed\":true},\"allMasters\":true},{\"op\":\"setWidth\",\"glyph\":\"i\",\"args\":{\"width\":600},\"allMasters\":true}] -- A wide i in both masters",
     "edit [{\"op\":\"transformPoints\",\"glyph\":\"i\",\"master\":\"Light\",\"args\":{\"ids\":[\"n2\",\"n5\"],\"matrix\":[1,0,0,1,-74,0]}},{\"op\":\"transformPoints\",\"glyph\":\"i\",\"master\":\"Light\",\"args\":{\"ids\":[\"n3\",\"n4\"],\"matrix\":[1,0,0,1,-368,0]}},{\"op\":\"setWidth\",\"glyph\":\"i\",\"master\":\"Light\",\"args\":{\"width\":156}}] -- Narrow Light's i to ink 26 to 132 on 156",
     "edit [{\"op\":\"setLayerFrom\",\"glyph\":\"i\",\"master\":\"Bold\",\"scope\":\"this\",\"args\":{\"from\":\"Light\",\"to\":\"Bold\",\"take\":\"outlines\"}}] -- Bring Light's i into Bold",
@@ -5689,7 +5689,7 @@
    "request": "Copy Light's i into Bold with its sidebearings.",
    "glyph": "i",
    "calls": [
-    "edit createGlyph name=i -- New i",
+    "edit createGlyph glyph=i -- New i",
     "edit [{\"op\":\"addPath\",\"glyph\":\"i\",\"args\":{\"points\":[[100,0],[500,0],[500,500],[100,500]],\"closed\":true},\"allMasters\":true},{\"op\":\"setWidth\",\"glyph\":\"i\",\"args\":{\"width\":600},\"allMasters\":true}] -- A wide i in both masters",
     "edit [{\"op\":\"transformPoints\",\"glyph\":\"i\",\"master\":\"Light\",\"args\":{\"ids\":[\"n2\",\"n5\"],\"matrix\":[1,0,0,1,-74,0]}},{\"op\":\"transformPoints\",\"glyph\":\"i\",\"master\":\"Light\",\"args\":{\"ids\":[\"n3\",\"n4\"],\"matrix\":[1,0,0,1,-368,0]}},{\"op\":\"setWidth\",\"glyph\":\"i\",\"master\":\"Light\",\"args\":{\"width\":156}}] -- Narrow Light's i to ink 26 to 132 on 156",
     "edit [{\"op\":\"setLayerFrom\",\"glyph\":\"i\",\"master\":\"Bold\",\"scope\":\"this\",\"args\":{\"from\":\"Light\",\"to\":\"Bold\",\"take\":\"bearings\"}}] -- Bring Light's i into Bold",

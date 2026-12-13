@@ -1,0 +1,197 @@
+// Export in the files service: what an export would write (exportSummary), the export tool, which
+// holds a proposal when alwaysPropose lists export, and accept, which writes an accepted export or
+// saves an accepted skill. Split from files.js.
+
+import { settingsOf, defaultMasterOf } from '../core/model.js';
+import { isSmart } from '../core/smart.js';
+import { exportTargets, selectTargets, fileNameClashes } from '../export/sources.js';
+import { plannedFiles, clashMessage } from '../export/compile.js';
+import { derivedTargets } from '../export/derive.js';
+import { EXPORT_FORMATS } from '../export/formats.js';
+import { variableFontPlan, plannedVariableFiles } from '../export/variableFonts.js';
+import { textHash } from '../core/digest.js';
+
+/** @param {any} font @param {{ only?: string | null, masters?: boolean }} options */
+function fontNames(font, { only = null, masters = false }) {
+  return chosenTargets(font, { only, masters }).map((t) => t.styleName);
+}
+
+/** @param {any} font @param {{ only?: string | null, masters?: boolean }} options */
+function chosenTargets(font, { only = null, masters = false }) {
+  const { targets: own } = exportTargets(font);
+  return selectTargets([...own, ...derivedTargets(font, own).targets], { only, masters });
+}
+
+/**
+ * The files an otf or ttf export would write, and the fonts that would share one or whose filename is
+ * refused, so the proposal names them before it is accepted (#237).
+ * @param {any} font @param {string} format @param {{ only?: string | null, masters?: boolean }} options
+ */
+export function plannedExportFiles(font, format, options = {}) {
+  const planned = plannedFiles(font, chosenTargets(font, options), format);
+  const clashes = fileNameClashes(planned.filter((p) => p.fileName));
+  const refused = planned.filter((p) => p.problem).map((p) => `${p.target.styleName}: ${p.problem}`);
+  return { files: planned.filter((p) => p.fileName).map((p) => p.fileName), clashes, refused };
+}
+
+
+/**
+ * export and accept over a file service's store and session. download(bytes, fileName) hands a file
+ * to the person.
+ * @param {{ store: any, session: any, download: (bytes: Uint8Array, fileName: string) => unknown, now: () => number, saved: ReturnType<typeof import('./fileSave.js').saveState>, proof: ReturnType<typeof import('./proofSamples.js').proofSamples>, projectId: () => string | null }} parts
+ */
+export function exportTools({ store, session, download, now, saved, proof, projectId }) {
+  const { dirty, save } = saved;
+
+  const formats = { ...EXPORT_FORMATS };
+
+  function exportSummary(format, options = {}) {
+    const f = formats[format];
+    if (!f) throw new Error(`export: unknown format "${format}". Formats: ${Object.keys(formats).join(', ')}.`);
+    const font = session.font;
+    const notes = [];
+    const live = Object.values(font.glyphs).filter((g) => Object.values(g.layers).some((l) => l.treatments?.length)).length;
+    if (live && format === 'ufo') notes.push(`${live} glyph${live === 1 ? ' has' : 's have'} live treatments; the UFOs keep the base outline and the treatment stack in com.stemma.treatments, so other tools do not draw them. Bake them first to export the treated outline.`);
+    const smart = Object.values(font.glyphs).filter((g) => Object.values(g.layers).some((l) => l.components?.some((c) => isSmart(font.glyphs[c.base])))).length;
+    if (smart && format === 'ufo') notes.push(`${smart} glyph${smart === 1 ? ' uses' : 's use'} smart components; the UFOs get them drawn out into outlines, while the project keeps them live.`);
+    const traced = Object.values(font.glyphs).filter((g) => Object.values(g.layers).some((l) => l.backgroundImage)).length;
+    if (traced && format === 'ufo') notes.push(`${traced} glyph${traced === 1 ? ' traces' : 's trace'} over an image; the UFOs keep its placement in com.stemma.backgroundImage, but not the image, which stays in the project's attachments folder.`);
+    if (traced && (format === 'glyphs' || format === 'glyphspackage')) notes.push(`${traced} glyph${traced === 1 ? ' traces' : 's trace'} over an image; the Glyphs export leaves the images behind.`);
+    if (f.notes) notes.push(...f.notes(font));
+    const out = { format, label: f.label, contents: f.summary, glyphs: Object.keys(font.glyphs).length, masters: font.masters.map((m) => m.name), notes };
+    if (f.fonts) {
+      out.fonts = fontNames(font, options);
+      const plan = plannedExportFiles(font, format, options);
+      out.files = plan.files;
+      if (plan.clashes.length) {
+        out.clashes = plan.clashes;
+        out.notes.push(`${clashMessage(plan.clashes).replace(/^export: /, '')} Accepting as it is builds nothing.`);
+      }
+      out.notes.push(...plan.refused);
+      if (options.keepOverlaps) out.keepOverlaps = true;
+    }
+    if (f.variable) {
+      if (font.masters.length < 2) throw new Error('export variable: a variable font needs at least two masters; this font has one. Export otf or ttf instead.');
+      const plan = variableFontPlan(font);
+      out.notes.push(...plan.problems);
+      if (!plan.single) {
+        // Several variable fonts (issue #236): each file with the axes it varies along and where the rest are pinned.
+        const p = plannedVariableFiles(plan, options.only ?? null);
+        out.files = p.files;
+        out.variableFonts = p.lines;
+        out.notes.push(`The designspace describes ${plan.fonts.length} variable font${plan.fonts.length === 1 ? '' : 's'}${options.only ? `; ${p.lines.length} is built` : ''}: ${p.lines.join('; ')}.${p.files.length > 1 ? ' They come in one zip.' : ''}`);
+        if (p.clashes.length) {
+          out.clashes = p.clashes;
+          out.notes.push(`${p.clashes.map((c) => `${c.targets.join(' and ')} would both be written as ${c.fileName}`).join('; ')}. Accepting as it is builds nothing.`);
+        }
+        out.notes.push(...p.refused.map((r) => `Not built: ${r}`));
+        if (font.settings?.font?.derivedStyles?.[defaultMasterOf(font).id]) out.notes.push('The default master has a derived italic, but no variable italic is built, since the designspace names the variable fonts itself.');
+        return out;
+      }
+      const { axes, targets } = exportTargets(font);
+      out.axes = axes.map((a) => a.tag);
+      out.namedInstances = targets.filter((t) => t.kind === 'instance').map((t) => t.styleName);
+      const italic = font.settings?.font?.derivedStyles?.[defaultMasterOf(font).id];
+      if (italic && italic.enabled !== false) out.notes.push(`The default master has a derived italic, so a variable italic is built too, every master slanted by ${italic.angle}°; the two fonts come in one zip.`);
+    }
+    return out;
+  }
+
+  /** Save if needed, build the file, hand it to the person. */
+  async function writeExport(format, options = {}) {
+    if (!projectId() || dirty()) await save();
+    const { bytes, fileName, files, notes, fonts, failed, builds } = await store.exportFile({ projectId: projectId(), format, options });
+    await download(bytes, fileName);
+    session.record({ tool: 'export', format, fileName });
+    let receipts = null;
+    if (builds?.length) {
+      // The digest of each font handed over, and its bytes until the next build replaces them.
+      receipts = proof.addBuilds(builds, { rev: session.font.rev, at: new Date(now()).toISOString() });
+      await save();
+    }
+    return {
+      exported: fileName, format, bytes: bytes.length, ...(files != null ? { files } : {}), ...(fonts ? { fonts } : {}),
+      ...(receipts ? { builds: receipts.map((r) => ({ fileName: r.fileName, digest: r.digest })) } : {}),
+      ...(failed?.length ? { failed } : {}), ...(notes?.length ? { written: notes } : {}),
+    };
+  }
+
+  /**
+   * Export the font. When the font's alwaysPropose lists export (the default),
+   * or propose is set, nothing is written: an export proposal is held for the
+   * person to accept. direct: true is the person's own click in the header.
+   * omitSkipped builds a font binary or a .glyphs file without live treatments whose target is gone or ambiguous, naming each.
+   * @param {{ format?: string, propose?: boolean, direct?: boolean, only?: string | null, masters?: boolean, keepOverlaps?: boolean, omitSkipped?: boolean }} [req]
+   */
+  async function exportFont({ format = 'zip', propose = false, direct = false, only = null, masters = false, keepOverlaps = false, omitSkipped = false } = {}) {
+    if (formats[format]?.variable && (masters || keepOverlaps)) throw new Error('export variable builds its fonts from every master, with overlaps kept; --masters and --keep-overlaps are for otf and ttf.');
+    if (formats[format]?.variable && only && variableFontPlan(session.font).single) throw new Error('export variable --only picks one of the variable fonts a designspace describes (<variable-fonts>, or one per discrete axis value); this one describes a single variable font, so export variable without --only.');
+    const binary = formats[format]?.fonts || formats[format]?.variable;
+    const drawsTreatments = binary || format === 'glyphs' || format === 'glyphspackage';
+    const options = binary ? { ...(only ? { only } : {}), ...(masters ? { masters: true } : {}), ...(keepOverlaps ? { keepOverlaps: true } : {}), ...(omitSkipped ? { omitSkipped: true } : {}) } : drawsTreatments && omitSkipped ? { omitSkipped: true } : {};
+    const summary = exportSummary(format, options);
+    const always = settingsOf(session.font).agent.alwaysPropose.includes('export');
+    if (!direct && (propose || always)) {
+      // The options travel with the proposal, so accepting it builds what was proposed.
+      const id = session.holdExport({ format, options, summary, basis: exportBasis(), why: `Export ${summary.label}${summary.fonts ? `: ${summary.fonts.join(', ')}` : ''}` });
+      return { proposal: id, reason: always ? 'export always asks for review' : 'asked to propose', ...summary, accept: `The person accepts it: accept ${id}` };
+    }
+    return { ...summary, ...(await writeExport(format, options)) };
+  }
+
+  /**
+   * The person accepts a skill proposal: the skill file is written to the project's
+   * skills/ folder (or removed) in the same journaled save as the font, and the
+   * session's skill set is rebuilt. Refused when the file changed since the proposal.
+   * The proposal stays open if the save fails.
+   */
+  async function acceptSkill(p) {
+    const files = session.state.projectSkills;
+    const current = files.find((f) => f.path.replace(/^.*\//, '') === `${p.name}.md`) ?? null;
+    if (textHash(current?.text ?? null) !== p.baseHash) {
+      throw new Error(`${p.id} is stale: the skill ${p.name} ${current ? 'changed' : 'was removed'} since it was proposed. Reject it and ask for it again.`);
+    }
+    if (session.font.project?.readOnly) throw new Error('This project is open read-only, so its skills cannot be saved.');
+    const r = await save(p.text == null ? { removeFiles: [p.path] } : { extraFiles: { [p.path]: p.text } });
+    const next = files.filter((f) => f !== current);
+    if (p.text != null) next.push({ path: current?.path ?? p.path, text: p.text });
+    session.setProjectSkills(next.sort((a, b) => a.path.localeCompare(b.path)));
+    session.settleExport(p.id, { tool: 'commit', proposal: p.id, accepted: [p.path] });
+    const conflicts = (r.conflicts ?? []).filter((c) => c === p.path || c.endsWith(`/${p.path}`));
+    return {
+      accepted: p.id, skill: p.name, action: p.action, file: p.path, saved: r.saved,
+      ...(r.linked ? { linked: r.linked } : {}),
+      ...(conflicts.length ? { conflicts, note: `${p.path} changed in the linked folder since the last sync, so it was not written there. The browser copy has the new text.` } : {}),
+      ...(p.action === 'delete' && session.skills.get(p.name)?.source === 'built-in' ? { note: `The built-in ${p.name} is back.` } : {}),
+    };
+  }
+
+  /**
+   * What an export proposal was reviewed against: the font's revision and a hash of
+   * the font-wide data that names and places the fonts (masters, designspace, info).
+   */
+  function exportBasis() {
+    const f = session.font;
+    return { rev: f.rev ?? 0, hash: textHash(JSON.stringify([f.familyName, f.unitsPerEm, f.masters, f.designspace, f.info ?? null])) };
+  }
+
+  /**
+   * The person accepts an export proposal (the file is written) or a skill proposal (the skill is saved).
+   * An export is refused when the font changed since it was proposed, and stays open when writing fails.
+   */
+  async function accept(id) {
+    const p = session.state.exports.get(id);
+    if (!p) throw new Error(`No open export or skill proposal ${id}`);
+    if (p.kind === 'skill') return acceptSkill(p);
+    if (p.basis) {
+      const now = exportBasis();
+      const what = [now.rev !== p.basis.rev ? 'the outlines' : null, now.hash !== p.basis.hash ? 'the masters, instances or font info' : null].filter(Boolean);
+      if (what.length) throw new Error(`${id} is stale: ${what.join(' and ')} changed since it was proposed, so it would not build what was reviewed. Reject it and export again to review the new fonts.`);
+    }
+    const r = await writeExport(p.format, p.options ?? {});
+    session.settleExport(id, { tool: 'commit', proposal: id, accepted: [r.exported] });
+    return { accepted: id, ...r };
+  }
+
+  return { formats, exportFont, accept };
+}

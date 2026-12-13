@@ -10,7 +10,7 @@ import { designspacePreview, designspaceLines } from './designspacePreview.js';
 
 /**
  * The glyph names in a step's arguments: each argument whose schema has format 'glyph-name' (a
- * component's base, setUnicodes' name, a kerning side), as [key, names] with names a list.
+ * component's base, setUnicodes' glyph, a kerning side), as [key, names] with names a list.
  * @param {any} st
  * @returns {[string, string[]][]}
  */

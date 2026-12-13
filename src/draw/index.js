@@ -47,6 +47,9 @@ function perMaster(byMaster) {
 /**
  * Compile a skeleton to edit steps for a glyph that exists (or is created by an
  * earlier step). Returns { steps, report } where report holds the numbers used per master.
+ * @param {any} font
+ * @param {any} sk
+ * @param {{ glyph?: string }} [options]
  */
 export function compileSkeleton(font, sk, { glyph } = {}) {
   const problem = skeletonProblem(sk);
