@@ -85,7 +85,7 @@ function followOrigin(font) {
  * The axes in design coordinates as the variation model takes them, ranges reaching every master, as
  * designAxes in src/formats/designspace.js reads them for export (ops may not import formats).
  * @param {any} font @returns {{ tag: string, min: number, max: number, default: number }[]} */
-function designAxesOf(font) {
+export function designAxesOf(font) {
   const def = defaultMasterOf(font);
   return axesOf(font).map((/** @type {any} */ a) => {
     const vals = font.masters.map((/** @type {any} */ m) => m.location?.[a.tag]).filter((/** @type {any} */ v) => v != null);

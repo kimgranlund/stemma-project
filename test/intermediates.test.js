@@ -121,3 +121,51 @@ test('intermediates: .glyphs brace layers come in as intermediates and go back o
   assert.equal(w(again).width, w(font).width);
   assert.deepEqual(w(again).paths.map((p) => p.points.map((q) => [q.x, q.y])), w(font).paths.map((p) => p.points.map((q) => [q.x, q.y])));
 });
+
+test('intermediates: addIntermediate draws the glyph as it blends there, and its points are edited by address', () => {
+  const s = createSession({ font: braceFont() });
+  const r = s.tools.edit([{ op: 'addIntermediate', args: { glyph: 'o', master: 'Light', location: { wght: 400 } } }], { why: 'Brace o' });
+  assert.equal(r.applied, true, JSON.stringify(r));
+  const im = s.font.designspace.intermediates.find((x) => x.name === '{400}');
+  assert.deepEqual({ id: im.id, master: im.master, location: im.location }, { id: 'i2', master: 'Light', location: { wght: 400 } });
+  const o = s.font.glyphs.o.intermediates.i2;
+  assert.equal(o.width, 550, 'o blends halfway from Light (500) to its midpoint at 500 (600)');
+  assert.deepEqual(xs(o), [40, 510, 510, 40]);
+  assert.deepEqual(o.paths[0].points.map((p) => p.id), s.font.glyphs.o.layers.Light.paths[0].points.map((p) => p.id), 'the master\'s point ids');
+  // s at 500 joins the existing {500} rather than making a second one; s already has one there.
+  assert.throws(() => s.tools.edit([{ op: 'addIntermediate', args: { glyph: 's', master: 'Light', location: { wght: 500 } } }], { why: 'again' }), /already has the intermediate layer \{500\} \(i1\) there/);
+  // o's right side at {400} moves 20 by address; the masters stay.
+  const p = o.paths[0];
+  const right = p.points.filter((q) => q.x === 510).map((q) => `o/Light~i2/${p.id}/${q.id}`);
+  assert.equal(s.tools.edit([{ op: 'moveNodes', args: { ids: right, dx: 20, dy: 0 } }], { why: 'widen o at 400' }).applied, true);
+  assert.deepEqual(xs(s.font.glyphs.o.intermediates.i2), [40, 530, 530, 40]);
+  assert.deepEqual(xs(s.font.glyphs.o.layers.Light), [40, 460, 460, 40]);
+  // Static instance at 400 draws o's intermediate.
+  assert.equal(resolveExportTarget(s.font, { kind: 'instance', location: { wght: 400 } }).layers.o.paths[0].points[1].x, 530);
+});
+
+test('intermediates: a structural edit runs in the intermediate layers too, so they stay compatible', () => {
+  const s = createSession({ font: braceFont() });
+  const p = s.font.glyphs.s.layers.Light.paths[0];
+  const seg = 's' + p.points[1].id.slice(1);
+  const r = s.tools.edit([{ op: 'insertNode', args: { segment: seg, at: { t: 0.5 } } }], { why: 'Add a node', glyph: 's' });
+  assert.equal(r.applied, true, JSON.stringify(r));
+  const counts = (l) => l.paths[0].points.length;
+  assert.equal(counts(s.font.glyphs.s.intermediates.i1), counts(s.font.glyphs.s.layers.Light));
+  assert.equal(counts(s.font.glyphs.s.intermediates.i1), counts(s.font.glyphs.s.layers.Bold));
+  assert.equal(counts(s.font.glyphs.s.intermediates.i1), 5);
+});
+
+test('intermediates: setIntermediate moves one in every glyph and renames a brace name with it; deleteIntermediate takes it out and undo brings it back', () => {
+  const s = createSession({ font: braceFont() });
+  assert.equal(s.tools.edit([{ op: 'setIntermediate', args: { id: 'i1', location: { wght: 450 } } }], { why: 'Move' }).applied, true);
+  assert.deepEqual(s.font.designspace.intermediates.map(({ id, name, location }) => ({ id, name, location })), [{ id: 'i1', name: '{450}', location: { wght: 450 } }]);
+  assert.throws(() => s.tools.edit([{ op: 'setIntermediate', args: { id: 'i1', location: { wght: 700 } } }], { why: 'Onto Bold' }), /where the master Bold sits/);
+  assert.equal(s.tools.edit([{ op: 'deleteIntermediate', args: { id: '{450}' } }], { why: 'Drop it' }).applied, true);
+  assert.deepEqual(s.font.designspace.intermediates, []);
+  assert.equal(s.font.glyphs.s.intermediates, undefined);
+  assert.equal(glyphAt(s.font, 's', { wght: 500 }, { axes: designAxes(s.font) }).layer.width, 500, 's blends between its masters again');
+  s.tools.history('undo');
+  assert.equal(s.font.glyphs.s.intermediates.i1.width, 450);
+  assert.equal(s.font.designspace.intermediates[0].name, '{450}');
+});
