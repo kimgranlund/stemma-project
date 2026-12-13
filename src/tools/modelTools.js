@@ -255,17 +255,20 @@ function specs(registry) {
     {
       name: 'project',
       effect: 'changes the font',
-      description: 'The project and its files. save: save to the browser (and the linked folder). copy: save the open font as a new project named name (its own family, folder and exports; the copy stays open, the original is unchanged). list: projects saved in this browser. open: open one by name or id (refused when there are unsaved changes: save first, or the person runs open NAME --discard). export: a .stemma.zip, a UFO zip, a .glyphs file, a zipped .glyphspackage, or font binaries (otf, ttf: one font per master and instance; variable: one variable TrueType font from every master, the instances as named instances); this is always a proposal the person accepts, never written by you. checkpoint: save and snapshot every glyph under a name. checkpoints: list them. restore: put the glyphs back as they were at a checkpoint, as one undo step (a proposal over the review threshold).',
+      description: 'The project and its files. save: save to the browser (and the linked folder). copy: save the open font as a new project named name (its own family, folder and exports; the copy stays open, the original is unchanged). list: projects saved in this browser. open: open one by name or id (refused when there are unsaved changes: save first, or the person runs open NAME --discard). new: start a blank family named name (master, unitsPerEm, chars optional; refused over unsaved changes, like open). storage: what takes room in this browser (read-only; freeing room is the person\'s step, storage free). export: a .stemma.zip, a UFO zip, a .glyphs file, a zipped .glyphspackage, or font binaries (otf, ttf: one font per master and instance; variable: one variable TrueType font from every master, the instances as named instances); this is always a proposal the person accepts, never written by you. checkpoint: save and snapshot every glyph under a name. checkpoints: list them. restore: put the glyphs back as they were at a checkpoint, as one undo step (a proposal over the review threshold).',
       input_schema: {
         type: 'object',
         properties: {
-          action: { enum: ['save', 'copy', 'list', 'open', 'export', 'checkpoint', 'checkpoints', 'restore'] },
+          action: { enum: ['save', 'copy', 'list', 'open', 'new', 'storage', 'export', 'checkpoint', 'checkpoints', 'restore'] },
           project: str('open: the project name or id.'),
           format: { enum: Object.keys(EXPORT_FORMATS), description: 'export: zip (.stemma.zip, default), ufo (designspace and UFOs), glyphs (Glyphs 3 file), glyphspackage (Glyphs 3 package folder, zipped), otf (CFF fonts), ttf (TrueType fonts) or variable (one variable TrueType font).' },
           only: str('export otf or ttf: build only this master or instance, by its style name (e.g. "Bold").'),
           keepOverlaps: { type: 'boolean', description: 'export otf or ttf: keep overlapping paths instead of merging them (default false).' },
           omitSkipped: { type: 'boolean', description: 'export otf, ttf, variable, glyphs or glyphspackage: build without live treatments whose target is gone or ambiguous, naming each in the result (default false: such a font is not built). Only when the person asked for it.' },
-          name: str('copy: the new family name. checkpoint: a name for it. restore: the checkpoint name or id.'),
+          name: str('copy, new: the new family name. checkpoint: a name for it. restore: the checkpoint name or id.'),
+          master: str('new: the first master\'s name (default Regular).'),
+          unitsPerEm: { type: 'integer', description: 'new: units per em (default 1000).' },
+          chars: str('new: the characters to start with (default A-Z).'),
           why: str('checkpoint: what it marks.'),
         },
         required: ['action'],
@@ -277,6 +280,7 @@ function specs(registry) {
           case 'copy': return `save --as ${quote(i.name ?? '')}`;
           case 'list': return 'projects';
           case 'open': return `open ${quote(i.project ?? '')}`.trim();
+          case 'new': return `new ${quote(i.name ?? '')}${i.master ? ` --master ${quote(i.master)}` : ''}${i.unitsPerEm ? ` --upm ${i.unitsPerEm}` : ''}${i.chars ? ` --chars ${quote(i.chars)}` : ''}`;
           case 'export': return `export ${i.format ?? 'zip'}${i.only ? ` --only ${quote(i.only)}` : ''}${i.keepOverlaps ? ' --keep-overlaps' : ''}${i.omitSkipped ? ' --omit-skipped' : ''} --propose`;
           case 'checkpoint': return `checkpoint${i.name ? ` ${quote(i.name)}` : ''}${i.why ? ` -- ${i.why}` : ''}`;
           case 'restore': return `restore ${quote(i.name ?? '')}`.trim();
@@ -552,6 +556,15 @@ function specs(registry) {
       },
       run: (/** @type {any} */ s, /** @type {any} */ i) => s.tools.view(i),
       cli: (/** @type {any} */ i) => viewLine(i),
+    },
+    {
+      // Last, so the earlier tool definitions keep their cache prefix.
+      name: 'words',
+      effect: 'read-only',
+      description: 'The words you could not resolve, queued for the designer to teach or dismiss (never guess one). Open words by default; all: every word, taught and dismissed too.',
+      input_schema: { type: 'object', properties: { all: { type: 'boolean' } }, additionalProperties: false },
+      run: (/** @type {any} */ s, /** @type {{ all?: boolean }} */ i) => s.tools.words(i),
+      cli: (/** @type {{ all?: boolean }} */ i) => (i.all ? 'words all' : 'words'),
     },
   ];
 }

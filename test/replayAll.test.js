@@ -42,7 +42,7 @@ const CASES = {
   ],
   history: [{ input: { action: 'undo' } }, { input: { action: 'redo' } }, { input: { action: 'list' } }],
   describe: [{ input: { name: 'insertNode' } }, { input: { name: 'ui' } }],
-  project: [{ input: { action: 'save' }, same: 'font' }, { input: { action: 'checkpoint', name: 'before', why: 'Mark' }, same: 'font' }, { input: { action: 'checkpoints' }, same: 'font' }],
+  project: [{ input: { action: 'save' }, same: 'font' }, { input: { action: 'checkpoint', name: 'before', why: 'Mark' }, same: 'font' }, { input: { action: 'checkpoints' }, same: 'font' }, { input: { action: 'storage' }, same: 'font' }],
   skill: [{ input: { query: 'ink traps' } }, { input: { name: 'ink-traps' } }],
   writeSkill: [{ input: { action: 'draft', name: 'tight-spacing' } }],
   ask: [{ input: { question: 'Which corner?', choices: ['n4', 'n19'] } }],
@@ -54,6 +54,7 @@ const CASES = {
   landmarks: [{ input: { glyph: 'o', reference: 'Light' } }],
   derive: [{ input: { action: 'set', target: 'Light', angle: 9 } }, { input: { action: 'list' } }],
   view: [{ input: { scene: 'proof', proofText: 'nov', glyph: 'o', master: 'Bold', select: ['n2'], kerning: false } }],
+  words: [{ input: {} }, { input: { all: true } }],
 };
 
 test('every model tool has a replay case', () => {
@@ -86,4 +87,18 @@ test('the session script of a whole run replays on a third session to the same f
   }
   assert.equal(glyphsJSON(c.session.font), glyphsJSON(a.session.font));
   assert.deepEqual(c.session.tools.history(), a.session.tools.history());
+});
+
+test('the agent starts a new family only over saved work, and the line replays', async () => {
+  const a = setup(), b = setup();
+  await tools.dispatch(a.session, 'edit', { steps: [{ op: 'nudgeNodes', args: { ids: ['n2'], dx: 4, dy: 0 } }], why: 'Nudge' });
+  const refused = await tools.dispatch(a.session, 'project', { action: 'new', name: 'Brisa' });
+  assert.ok(refused.isError, 'unsaved changes block a new family; dropping them is the person\'s step');
+  await tools.dispatch(a.session, 'project', { action: 'save' });
+  const r = await tools.dispatch(a.session, 'project', { action: 'new', name: 'Brisa', chars: 'H n o', unitsPerEm: 2048 });
+  assert.ok(!r.isError, r.content);
+  assert.equal(r.cli, 'new Brisa --upm 2048 --chars "H n o"');
+  await runCommand(b.session, r.cli);
+  assert.equal(glyphsJSON(b.session.font), glyphsJSON(a.session.font));
+  assert.equal(a.session.font.familyName, 'Brisa');
 });

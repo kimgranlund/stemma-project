@@ -228,6 +228,23 @@ The designer works in a scene (Letter, Line, Masters, Proof, Grid, Table, perhap
 
 Outside the page (the CLI, tests) there is no manifest: `context.view` has the scene and modes only, and no note is sent.
 
+### What only the person does
+
+Every model tool has a CLI line, but not every CLI line has a model tool. A few steps cannot be undone, or speak for the designer, so only the person takes them; the agent names the command and the person runs it or clicks. Each is refused with a teaching error when the agent tries, and in a replayed script each is a comment (`# ... (not replayed)`) or the person's own line.
+
+| Step | Person's command | Why it stays theirs |
+|---|---|---|
+| Delete a project | `delete NAME [--permanently]` | Removes saved work; the agent's `project` has no delete. |
+| Free storage | `storage free` | Empties the trash and unfinished copies for good. The agent reads `project` with `storage` only. |
+| Drop unsaved changes | `open NAME --discard`, `new NAME --discard` | Loses edits that were never saved. The agent's `open` and `new` are refused over unsaved changes. |
+| Answer a question card | `answer $q1 2 Depth=40 -- comment` | The answer is the designer's choice; the agent asks and ends its turn. |
+| Accept an export | the export card's Accept | Writes files out of the editor. The agent's export is always a proposal. |
+| Save a project skill | the skill proposal's Accept | `writeSkill` only proposes; `commit` refuses skill proposals. |
+| Confirm anatomy tags | `accept $p` on an `anatomy --tag` proposal | Kim confirms tags once per glyph; the model's `commit` cannot confirm them. |
+| Open files from disk | File menu (open folder, zip, .glyphs; link a folder) | Needs the browser's file picker, which only a person's click can open. |
+
+`render` stays a CLI and canvas command with no model tool: the agent reads geometry through `inspect`, `measure` and `check`, and sees the canvas through the images the chat attaches, so an SVG string would cost tokens and show it nothing new.
+
 ### Worked example: ink traps on sharp corners
 
 Request: "add ink-bleed wells to all sharp corners 80 deg or more". The font and every count below are illustrative.

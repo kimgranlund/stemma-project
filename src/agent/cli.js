@@ -447,10 +447,11 @@ export const COMMAND_TABLE = {
     const format = toks.find((x, i) => !x.startsWith('--') && (at < 0 || i !== at + 1)) ?? 'zip';
     return files(session).export({ format, propose, only, masters: toks.includes('--masters'), keepOverlaps: toks.includes('--keep-overlaps'), omitSkipped: toks.includes('--omit-skipped') });
   },
-  words({ session, rest }) {
+  words({ t, rest }) {
     // The unknown-word queue: open words by default, every word with "words all".
-    const list = rest.trim() === 'all' ? session.words.all() : session.words.open();
-    return { count: list.length, words: list.map(({ term, count, status, requests }) => ({ term, count, status, lastRequest: requests.at(-1) ?? null })) };
+    const arg = rest.trim();
+    if (arg && arg !== 'all') throw new Error(`words: say words for the open words, or words all, not ${arg}`);
+    return t.words({ all: arg === 'all' });
   },
   skill({ t, rest }) {
     // skill NAME: the skill's text. The chat also makes it active for the request; the CLI only prints it.
