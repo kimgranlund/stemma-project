@@ -65,6 +65,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `questions.test.js` | Questions with choices and canvas threads (tools.ask / tools.answer), against a real session: no DOM. |
 | `real-fonts-round2.test.js` | What the second hands-on test with real families found (13 December 2026: Fraunces, Plus Jakarta Sans, Rubik, Atkinson Hyperlegible Next and Figtree, each built by Stemma and by … |
 | `recipes.test.js` | Anchored composites: recipes classified before building, and marks bound to anchors that follow a moved anchor live (src/agent/recipes.js, src/core/bindings.js). |
+| `redraw.test.js` | Tests `src/ui/redraw.js`. |
 | `referents.test.js` | "This", "these" and "it" with and without a selection, and the selection as chat context. |
 | `registries.test.js` | The generated registries (scripts/build-registries.mjs): each list is read from where its items are declared, and the committed modules match what the builder would write now. |
 | `registry.test.js` | Tests `src/ops/index.js`, `src/core/registry.js`, `src/core/compose.js`. |

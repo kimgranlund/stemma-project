@@ -25,6 +25,8 @@ import { escapeHtml } from '../core/html.js';
  * @param {{ session: any, el: HTMLElement, storageScope?: string | null, onStatus?: (message: string) => void, onOpened?: (font: any) => void, extraItems?: Array<{ label: string, act: string, run: () => unknown }>, attachments?: any }} options
  */
 export function mountFileControls({ session, el, storageScope = null, onStatus = () => {}, onOpened = () => {}, extraItems = [], attachments = null }) {
+  const ac = new AbortController(); // P7: dispose() takes every listener and subscription with it
+  const { signal } = ac;
   const store = createStoreClient({ scope: storageScope });
   /** The File System Access folder picker, where the browser has one (Chromium). */
   const picker = /** @type {Window & { showDirectoryPicker?: (options: { id: string, mode: string }) => Promise<FileSystemDirectoryHandle> }} */ (window);
@@ -155,7 +157,7 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
     const input = q('save-as').elements.family;
     run(() => session.recorded(`save --as "${input.value.replace(/"/g, '')}"`, () => files.saveAs({ familyName: input.value })), (r) => { input.value = ''; return `Saved a copy as ${r.familyName} (${r.saved}); ${r.copiedFrom ? 'the original is unchanged' : 'it is a new project'}`; });
   };
-  el.querySelector('[data-menu="app"]').addEventListener('toggle', (e) => { if (/** @type {HTMLDetailsElement} */ (e.target).open) refreshProjects(); });
+  el.querySelector('[data-menu="app"]').addEventListener('toggle', (e) => { if (/** @type {HTMLDetailsElement} */ (e.target).open) refreshProjects(); }, { signal });
   // The save state stays on show beside the menu.
   const showState = () => {
     const where = files.linked ? ` · linked to ${files.linked.name}` : '';
@@ -163,7 +165,8 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
     // The dot beside the word: saved, unsaved or never saved (styled in app.css).
     q('save-state').dataset.state = files.projectId ? (files.dirty() ? 'unsaved' : 'saved') : (files.dirty() ? 'new' : 'none');
   };
-  session.subscribe((why) => { if (why !== 'preview') showState(); });
+  const unsubscribe = session.subscribe((why) => { if (why !== 'preview') showState(); });
+  signal.addEventListener('abort', unsubscribe);
   q('open-folder').onclick = async () => {
     if (!confirmDiscard()) return;
     if (!canLink) { closeMenus(); q('dir-input').click(); return; }
@@ -195,8 +198,8 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
 
   window.addEventListener('keydown', (e) => {
     if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === 's') { e.preventDefault(); save(); }
-  }, { capture: true });
-  document.addEventListener('click', (e) => { if (!el.contains(/** @type {Node} */ (e.target))) closeMenus(); });
+  }, { capture: true, signal });
+  document.addEventListener('click', (e) => { if (!el.contains(/** @type {Node} */ (e.target))) closeMenus(); }, { signal });
 
   function confirmDiscard() {
     return !files.dirty() || window.confirm('Open another font? Changes since the last save will be lost.');
@@ -205,6 +208,6 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
   fillFormats();
   refreshProjects();
   showState();
-  return { store, files, save, download, refreshFormats: fillFormats, get linked() { return files.linked; } };
+  return { store, files, save, download, refreshFormats: fillFormats, get linked() { return files.linked; }, dispose: () => ac.abort() };
 }
 
