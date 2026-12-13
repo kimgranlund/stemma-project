@@ -42,6 +42,17 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
   const settings = createChatSettings({ ...(storage !== undefined ? { storage } : {}), onChange: () => showMode(settings.status) });
   let turnPick = {};
 
+  // Lines in the log stay until the log is emptied, so they take no listener of their own: one
+  // listener on the log runs the handler of the nearest line or button that has one.
+  /** @type {WeakMap<Node, () => void>} */
+  const onClick = new WeakMap();
+  log.addEventListener('click', (e) => {
+    for (let n = /** @type {Node | null} */ (e.target); n && n !== log; n = n.parentNode) {
+      const run = onClick.get(n);
+      if (run) { run(); return; }
+    }
+  }, { signal });
+
   function line(cls, text) {
     const el = document.createElement('div');
     el.className = `msg ${cls}`;
@@ -63,10 +74,10 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
     if (short !== cli) {
       el.classList.add('cut');
       el.title = 'Click to show the whole command';
-      el.addEventListener('click', () => {
+      onClick.set(el, () => {
         const open = el.classList.toggle('open');
         el.textContent = (open ? cli : short) + tail;
-      }, { signal });
+      });
     }
   }
 
@@ -130,14 +141,14 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
       img.title = `${att.name ? `${att.name}, ` : ''}${att.width}×${att.height}, ${att.ref.slice(0, 19)}…`;
       img.src = URL.createObjectURL(new Blob([att.bytes], { type: att.mediaType }));
       // Once drawn the picture stays; the URL can go.
-      img.addEventListener('load', () => URL.revokeObjectURL(img.src), { once: true, signal });
+      img.decode().catch(() => {}).finally(() => URL.revokeObjectURL(img.src));
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'link-btn image-trace';
       btn.textContent = 'Trace';
       btn.title = 'Place this image behind the glyph in view, in this master, to trace over';
       btn.setAttribute('aria-label', `Trace over ${att.name || 'this image'}`);
-      btn.addEventListener('click', () => trace(att), { signal });
+      onClick.set(btn, () => trace(att));
       fig.append(img, btn);
       el.append(fig);
     }
@@ -237,8 +248,9 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
     mode.textContent = s.label ? `${s.label} · ${text}` : text;
   }
   function useStatus(s) {
+    if (signal.aborted) return; // the status came back after dispose
     settings.useStatus(s);
-    mountPickers({ root, settings, status: s });
+    mountPickers({ root, settings, status: s, signal });
     showMode(s);
   }
   if (status) useStatus(status);
@@ -247,5 +259,6 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
     diagnostics?.record({ source: 'gateway', level: 'warn', message: `The model gateway is not reachable (${err?.message ?? err}): the chat runs commands only.` });
   });
 
-  return Object.assign(chat, { dispose: () => ac.abort() });
+  // Dispose also stops a request still in flight, so no reply lands in a panel that has gone.
+  return Object.assign(chat, { dispose: () => { ac.abort(); chat.stop(); } });
 }

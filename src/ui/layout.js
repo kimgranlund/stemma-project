@@ -4,6 +4,8 @@
 //
 // The pure helpers (clampWidth, readLayout, writeLayout) run in Node tests.
 
+import { childController } from './redraw.js';
+
 export const PANES = {
   left: { min: 160, max: 360, start: 240 },
   right: { min: 280, max: 480, start: 360 },
@@ -153,15 +155,17 @@ export function mountLayout({ root = document, storage = globalThis.localStorage
       sep.setPointerCapture(e.pointerId);
       const x0 = e.clientX, w0 = state[side];
       layout.classList.add('resizing');
+      // One drag's listeners share a signal: whichever of up and cancel comes first removes all three.
+      const drag = childController(signal);
       const move = (ev) => { setWidth(side, w0 + sign * (ev.clientX - x0)); onResize(); };
       const up = () => {
-        sep.removeEventListener('pointermove', move);
+        drag.abort();
         layout.classList.remove('resizing');
         save();
       };
-      sep.addEventListener('pointermove', move, { signal });
-      sep.addEventListener('pointerup', up, { once: true, signal });
-      sep.addEventListener('pointercancel', up, { once: true, signal });
+      sep.addEventListener('pointermove', move, { signal: drag.signal });
+      sep.addEventListener('pointerup', up, { signal: drag.signal });
+      sep.addEventListener('pointercancel', up, { signal: drag.signal });
     }, { signal });
     sep.addEventListener('keydown', (e) => {
       const step = e.shiftKey ? 40 : 8;
@@ -256,7 +260,9 @@ export function mountLayout({ root = document, storage = globalThis.localStorage
   right?.addEventListener('keydown', (e) => { if (e.key === 'Escape' && state.narrow && agentOpen) { setAgentOpen(false); agentBtn.focus(); } }, { signal });
   // With the right pane folded away, a new chat line marks the Agent button.
   if (log && typeof MutationObserver === 'function') {
-    new MutationObserver(() => { if (state.narrow && !agentOpen) badge('agent', true); }).observe(log, { childList: true });
+    const lines = new MutationObserver(() => { if (state.narrow && !agentOpen) badge('agent', true); });
+    lines.observe(log, { childList: true });
+    signal.addEventListener('abort', () => lines.disconnect(), { once: true });
   }
   const mq = typeof matchMedia === 'function' ? matchMedia(`(max-width: ${NARROW_MAX}px)`) : null;
   if (mq) { setNarrow(mq.matches); mq.addEventListener('change', (e) => setNarrow(e.matches), { signal }); }

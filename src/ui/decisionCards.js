@@ -16,6 +16,8 @@ export function mountDecisionCards({ session, chatRoot, accept, reject, showInDe
   const chips = chatRoot.querySelector('[data-open-chips]');
   const els = new Map();
   let queued = false;
+  const ac = new AbortController(); // P7: dispose() stops following the session, and a queued refresh
+  const { signal } = ac;
 
   tracker.seed();
 
@@ -24,8 +26,10 @@ export function mountDecisionCards({ session, chatRoot, accept, reject, showInDe
   const unsubscribe = session.subscribe((why) => {
     if (why === 'preview' || queued) return;
     queued = true;
-    queueMicrotask(() => { queued = false; refresh(); });
+    queueMicrotask(() => { queued = false; if (!signal.aborted) refresh(); });
   });
+  // A session whose subscribe hands back nothing has nothing to undo.
+  signal.addEventListener('abort', () => { if (typeof unsubscribe === 'function') unsubscribe(); }, { once: true });
 
   function refresh() {
     for (const id of tracker.sync()) {
@@ -106,8 +110,8 @@ export function mountDecisionCards({ session, chatRoot, accept, reject, showInDe
 
   return {
     tracker,
-    /** P7: stop following the session. */
-    dispose: unsubscribe,
+    /** P7: stop following the session; a refresh already queued does not run. */
+    dispose: () => ac.abort(),
     /** The person sent a message: open cards shrink to links. */
     userSent() { tracker.userSent(); for (const id of els.keys()) draw(id); drawChips(); },
     refresh,

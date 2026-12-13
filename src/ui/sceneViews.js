@@ -16,6 +16,7 @@ import { masterById, unitsPerEmOf } from '../core/model.js';
 import { escapeHtml } from '../core/html.js';
 import { flush } from './viewState.js';
 import { createGridBar } from './gridPrepare.js';
+import { redrawScope } from './redraw.js';
 
 
 /**
@@ -26,6 +27,8 @@ import { createGridBar } from './gridPrepare.js';
 export function mountScenes({ session, root = document, storage = globalThis.localStorage, onShow = () => {} }) {
   const ac = new AbortController(); // P7: dispose() takes every listener and subscription with it
   const { signal } = ac;
+  // Proof, Grid and Table are drawn from scratch: their listeners go with the markup they sit on.
+  const viewSignal = redrawScope(signal);
   const $ = (id) => root.getElementById(id);
   const saved = readScenes(storage);
   const buttons = $('scenes');
@@ -143,6 +146,7 @@ export function mountScenes({ session, root = document, storage = globalThis.loc
   }
 
   function renderProof(view, w, h) {
+    const sig = viewSignal(view);
     const font = session.font;
     const text = proofText();
     const runs = textToGlyphs(font, text, cmapOf(font)).map((run, index) => ({ ...run, index }));
@@ -216,7 +220,7 @@ export function mountScenes({ session, root = document, storage = globalThis.loc
       ${gap != null ? `<p class="proof-gap-readout small" data-proof-readout>${proofGapReadout(font, shown[gap].glyph, shown[gap + 1].glyph, s.master)}</p>` : ''}
       <svg class="proof" width="${Math.round(width)}" height="${Math.ceil(y + 8)}" role="group" aria-label="Proof of ${escapeHtml(text)}">${svg}${gaps}</svg>`;
     const input = view.querySelector('[data-proof-text]');
-    view.querySelector('[data-proof-form]').addEventListener('submit', (e) => e.preventDefault(), { signal });
+    view.querySelector('[data-proof-form]').addEventListener('submit', (e) => e.preventDefault(), { signal: sig });
     input.addEventListener('input', () => {
       const pos = input.selectionStart;
       session.canvas.setProofText(input.value);
@@ -224,11 +228,11 @@ export function mountScenes({ session, root = document, storage = globalThis.loc
       // The proof redraws from scratch: keep typing where it was.
       const again = view.querySelector('[data-proof-text]');
       again.focus(); again.setSelectionRange(pos, pos);
-    }, { signal });
+    }, { signal: sig });
     if (!session.state.proofText) input.placeholder = text;
     const calt = view.querySelector('[data-proof-calt]');
-    if (calt) calt.addEventListener('change', () => session.canvas.setProofFeature('calt', calt.checked), { signal });
-    bindOpen(view.querySelectorAll('.proof-glyph'));
+    if (calt) calt.addEventListener('change', () => session.canvas.setProofFeature('calt', calt.checked), { signal: sig });
+    bindOpen(view.querySelectorAll('.proof-glyph'), sig);
     // Picking redraws the proof from scratch: put the focus back on what was used.
     const refocus = (sel) => { flush(); view.querySelector(sel)?.focus(); };
     view.querySelector('[data-proof-kerning]').onclick = () => { session.canvas.setProofKerning(!session.state.proofKerning); refocus('[data-proof-kerning]'); };
@@ -239,7 +243,7 @@ export function mountScenes({ session, root = document, storage = globalThis.loc
         // The sample can be gone under the bar (deleted elsewhere): then the bar goes too.
         try { session.files?.sample({ action: 'step', by }); } catch { session.canvas.setProofOccurrence(null); return; }
         refocus(`[data-proof-step="${by}"]`);
-      }, { signal });
+      }, { signal: sig });
     }
     for (const el of view.querySelectorAll('.proof-gap')) {
       const pick = () => {
@@ -250,8 +254,8 @@ export function mountScenes({ session, root = document, storage = globalThis.loc
         session.canvas.setProofGap(same ? null : i);
         refocus(`.proof-gap[data-gap="${i}"][data-master="${CSS.escape(m)}"][tabindex]`);
       };
-      el.addEventListener('click', pick, { signal });
-      el.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); } }, { signal });
+      el.addEventListener('click', pick, { signal: sig });
+      el.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); } }, { signal: sig });
     }
   }
 
@@ -260,6 +264,7 @@ export function mountScenes({ session, root = document, storage = globalThis.loc
   // half and one in the split each keep their own field and preview.
   const gridBars = new WeakMap();
   function renderGrid(view) {
+    const sig = viewSignal(view);
     const s = session.state;
     const m = masterById(session.font, s.master);
     view.innerHTML = `<div class="grid-bar" data-grid-bar></div><div class="scene-grid" role="list" aria-label="Glyphs in ${escapeHtml(m.name)}">${Object.entries(session.font.glyphs).map(([name, g]) => {
@@ -268,13 +273,14 @@ export function mountScenes({ session, root = document, storage = globalThis.loc
       const u = g.unicodes?.[0] != null ? `U+${g.unicodes[0].toString(16).toUpperCase().padStart(4, '0')}` : '';
       return `<button type="button" role="listitem" class="grid-cell" data-glyph="${escapeHtml(name)}" aria-pressed="${name === s.glyph}" title="${escapeHtml(name)}: click to select, double-click or Enter to open">${svg}<span class="grid-name">${escapeHtml(name)}</span><span class="grid-code">${u}</span></button>`;
     }).join('')}</div>`;
-    bindOpen(view.querySelectorAll('.grid-cell'));
-    if (!gridBars.has(view)) gridBars.set(view, createGridBar({ session }));
+    bindOpen(view.querySelectorAll('.grid-cell'), sig);
+    if (!gridBars.has(view)) gridBars.set(view, createGridBar({ session, signal }));
     gridBars.get(view)(view.querySelector('[data-grid-bar]'));
   }
 
   // ------------------------------------------------------------ Table
   function renderTable(view) {
+    const sig = viewSignal(view);
     const masters = session.font.masters;
     const rows = tableRows(session.font);
     const head = `<tr><th scope="col">Glyph</th><th scope="col">Unicode</th><th scope="col">Width ${masters.map((m) => escapeHtml(m.name)).join(' / ')}</th><th scope="col">Nodes</th><th scope="col">Compatible</th><th scope="col">Components</th><th scope="col">Live treatments</th></tr>`;
@@ -286,18 +292,22 @@ export function mountScenes({ session, root = document, storage = globalThis.loc
       <td>${escapeHtml(r.components.join(', ')) || '<span class="muted">none</span>'}</td>
       <td>${escapeHtml(r.treatments.join(', ')) || '<span class="muted">none</span>'}</td></tr>`).join('');
     view.innerHTML = `<div class="scene-table-wrap"><table class="scene-table" aria-label="Glyphs: click a row to select, double-click or Enter to open"><thead>${head}</thead><tbody>${body}</tbody></table></div>`;
-    bindOpen(view.querySelectorAll('tr[data-glyph]'));
+    bindOpen(view.querySelectorAll('tr[data-glyph]'), sig);
   }
 
-  /** Click selects the glyph; double-click or Enter opens it in the Letter scene. */
-  function bindOpen(els) {
+  /**
+   * Click selects the glyph; double-click or Enter opens it in the Letter scene.
+   * @param {Iterable<HTMLElement>} els
+   * @param {AbortSignal} sig  the signal of the view the elements were drawn in
+   */
+  function bindOpen(els, sig) {
     for (const el of els) {
       el.addEventListener('click', () => {
         if (el.dataset.master && el.dataset.master !== session.state.master) session.canvas.setMaster(el.dataset.master);
         session.canvas.setGlyph(el.dataset.glyph);
-      }, { signal });
-      el.addEventListener('dblclick', () => open(el.dataset.glyph), { signal });
-      el.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); open(el.dataset.glyph); } }, { signal });
+      }, { signal: sig });
+      el.addEventListener('dblclick', () => open(el.dataset.glyph), { signal: sig });
+      el.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); open(el.dataset.glyph); } }, { signal: sig });
     }
   }
   function open(name) {

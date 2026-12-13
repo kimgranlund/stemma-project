@@ -7,6 +7,7 @@
 
 import { escapeHtml as esc } from '../core/html.js';
 import { layerToD } from '../core/svgpath.js';
+import { redrawScope } from './redraw.js';
 
 const LETTERS = 'ABCD';
 /** The close-up's size in font units, centred on the question's first point. */
@@ -19,6 +20,8 @@ const CLOSE = { w: 180, h: 120 };
 export function mountQuestionCards({ session, chatRoot, pin, send, tag, onShow = () => {} }) {
   const ac = new AbortController(); // P7: dispose() takes every listener and subscription with it
   const { signal } = ac;
+  // Cards and the pin are drawn from scratch: each drawing's listeners go with it.
+  const cardSignal = redrawScope(signal);
   const log = chatRoot.querySelector('[data-chat-log]');
   /** @type {Map<string, HTMLElement>} */
   const els = new Map();
@@ -112,6 +115,7 @@ export function mountQuestionCards({ session, chatRoot, pin, send, tag, onShow =
     const d = drafts.get(id);
     if (q.status !== 'open') {
       el.className = 'decision question link answered';
+      cardSignal(el); // its last drawing's listeners go with that markup
       el.innerHTML = `<span class="decision-line">${esc(q.id)} answered: ${q.answer.choice}. ${esc(q.choices[q.answer.choice - 1])}</span>`;
       return;
     }
@@ -141,7 +145,7 @@ export function mountQuestionCards({ session, chatRoot, pin, send, tag, onShow =
   function drawPin() {
     const s = session.state;
     const q = [...s.questions.values()].reverse().find((x) => x.status === 'open' && x.variants.length && x.glyph === s.glyph);
-    if (!q) { pin.hidden = true; pin.innerHTML = ''; pin.dataset.question = ''; return; }
+    if (!q) { cardSignal(pin); pin.hidden = true; pin.innerHTML = ''; pin.dataset.question = ''; return; }
     const d = drafts.get(q.id);
     pin.hidden = false;
     pin.dataset.question = q.id;
@@ -158,6 +162,7 @@ export function mountQuestionCards({ session, chatRoot, pin, send, tag, onShow =
   }
 
   function wire(root, id) {
+    const signal = cardSignal(root);
     const d = drafts.get(id);
     for (const b of root.querySelectorAll('[data-variant]')) b.addEventListener('click', () => choose(id, Number(b.getAttribute('data-variant'))), { signal });
     for (const r of root.querySelectorAll('input[type=radio]')) r.addEventListener('change', () => choose(id, Number(/** @type {HTMLInputElement} */ (r).value)), { signal });

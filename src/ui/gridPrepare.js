@@ -8,6 +8,7 @@
 import { planGlyphSet } from '../core/unicode.js';
 import { escapeHtml } from '../core/html.js';
 import { unitsPerEmOf } from '../core/model.js';
+import { redrawScope, childController } from './redraw.js';
 
 const hex = (cp) => `U+${cp.toString(16).toUpperCase().padStart(4, '0')}`;
 
@@ -32,11 +33,14 @@ function glyphSetPreview(font, chars) {
 /**
  * The bar's drawing function. New family uses the session's files service (newFamily, dirty,
  * save), read on use, since the app attaches it after the scenes; with none it is not offered.
+ * @param {{ session: any, signal?: AbortSignal }} opts  signal: the mount's, whose abort disposes the bar
  * @returns {(el: HTMLElement) => void}
  */
-export function createGridBar({ session }) {
-  const ac = new AbortController(); // P7: dispose() takes every listener and subscription with it
-  const { signal } = ac;
+export function createGridBar({ session, signal: parent }) {
+  // P7: dispose(), or the mount's signal, takes every listener with it. The bar is drawn from
+  // scratch, so each drawing's listeners get their own signal, aborted by the next drawing.
+  const ac = childController(parent);
+  const drawSignal = redrawScope(ac.signal);
   const service = () => session.files ?? null;
   // The bar's own view state, kept across redraws of the Grid.
   const st = { chars: 'A-Z', preview: null, previewRev: null, message: '', form: null, busy: false };
@@ -78,6 +82,7 @@ export function createGridBar({ session }) {
   }
 
   function bind(el) {
+    const signal = drawSignal(el);
     const add = el.querySelector('[data-grid-add]');
     // Typed text outlives a redraw of the Grid.
     add.elements.namedItem('chars').addEventListener('input', (e) => { st.chars = e.currentTarget.value; }, { signal });

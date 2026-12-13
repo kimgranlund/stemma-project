@@ -8,6 +8,7 @@ import { buildReport, issueText, issueUrl, exportFileName, noticeText, GROUPS } 
 import { escapeHtml } from '../core/html.js';
 import { prepareImage, toBase64 } from '../agent/images.js';
 import { imageFiles } from './chatImages.js';
+import { redrawScope } from './redraw.js';
 
 const NOTICE_MS = 6000;
 
@@ -99,6 +100,7 @@ export function mountProblems({ diagnostics, layout, inputs, download, status = 
   }, { signal });
 
   // ---------------------------------------------------------------- updates
+  let retryTimer = 0; // the redraw held while a drag preview runs
   const unsubscribe = diagnostics.subscribe(() => {
     const errs = diagnostics.unseen();
     const grew = errs - lastErrorCount;
@@ -107,7 +109,16 @@ export function mountProblems({ diagnostics, layout, inputs, download, status = 
     else if (grew > 0) { const v = diagnostics.view(); showNotice(grew, [...v].reverse().find((e) => e.level === 'error')?.message); }
     counts();
     // No list redraw during a drag preview: the frame budget comes first.
-    if (isDragging()) { if (!pendingRender) { pendingRender = true; setTimeout(function again() { if (isDragging()) return setTimeout(again, 100); pendingRender = false; renderList(); }, 100); } }
+    if (isDragging()) {
+      if (!pendingRender) {
+        pendingRender = true;
+        retryTimer = setTimeout(function again() {
+          if (signal.aborted) return;
+          if (isDragging()) { retryTimer = setTimeout(again, 100); return; }
+          pendingRender = false; renderList();
+        }, 100);
+      }
+    }
     else renderList();
     if (dialog.open) renderPreview();
   });
@@ -138,7 +149,10 @@ export function mountProblems({ diagnostics, layout, inputs, download, status = 
       outlines: form.elements['inc-outlines'].checked, images: reportImages(kind, chatImages()) });
   }
   const shotRow = dialog.querySelector('[data-report-shots]');
+  // The chips are drawn from scratch: each drawing's listeners go with it.
+  const shotSignal = redrawScope(signal);
   function renderShots() {
+    const signal = shotSignal(shotRow);
     shotRow.replaceChildren(...shots.map((att) => {
       const chip = document.createElement('span');
       chip.className = 'context-chip image-chip';
@@ -276,7 +290,7 @@ export function mountProblems({ diagnostics, layout, inputs, download, status = 
 
   counts();
   if (tabShowing()) onTab('problems');
-  signal.addEventListener('abort', () => { unsubscribe(); clearTimeout(noticeTimer); clearTimeout(previewTimer); });
+  signal.addEventListener('abort', () => { unsubscribe(); clearTimeout(noticeTimer); clearTimeout(previewTimer); clearTimeout(retryTimer); });
   return { dispose: () => ac.abort(), openForm, exportAll, showTab, onTab, renderList, menuItems: [
     { label: 'Report a problem…', act: 'report-problem', run: () => openForm({ from: bell }) },
     { label: 'Export diagnostics…', act: 'export-diagnostics', run: () => exportAll() },
