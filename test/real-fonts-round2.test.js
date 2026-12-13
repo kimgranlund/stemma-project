@@ -167,12 +167,15 @@ test('real fonts 2: nonspacing marks get no width, as Glyphs exports them, and t
   const r = readGlyphs(glyphsFile({ glyphs: [
     glyph('acutecomb', { unicode: 769, width: 300 }), glyph('acutecomb.case', { width: 310 }), glyph('acutecomb-cy', { width: 320 }),
     glyph('dieresiscomb', { unicode: 776, width: 300 }), glyph('dieresiscomb_acutecomb', { width: 330 }),
-    glyph('acute', { unicode: 180, width: 300 }), glyph('dotabove-ar', { width: 400 }), glyph('ring', { width: 250, category: 'Mark', subCategory: 'Nonspacing' }),
+    glyph('acute', { unicode: 180, width: 300 }), glyph('dotabove-ar', { width: 400 }), glyph('dotabove-ar.ss01', { width: 400 }),
+    glyph('dieresiscmb', { width: 300 }), glyph('dotabove-ar_dotabove-ar', { width: 500 }), glyph('dot-xx', { width: 200 }), glyph('ring', { width: 250, category: 'Mark', subCategory: 'Nonspacing' }),
   ] }));
   const width = (n) => Number(/<advance width="([\d.]+)"/.exec(ufoText(r, `/${n.replace(/[A-Z]/g, (c) => `${c}_`)}.glif`))[1]);
   for (const n of ['acutecomb', 'acutecomb.case', 'acutecomb-cy', 'dieresiscomb_acutecomb', 'ring']) assert.equal(width(n), 0, `${n} has no width`);
   assert.equal(width('acute'), 300, 'a spacing accent keeps its width');
-  assert.equal(width('dotabove-ar'), 400, 'a mark with no code point anywhere keeps its width (no glyph data in Stemma)');
+  // #235: Glyphs' glyph data names these marks, by name, alternative name, base name or first ligature part.
+  for (const n of ['dotabove-ar', 'dotabove-ar.ss01', 'dieresiscmb', 'dotabove-ar_dotabove-ar']) assert.equal(width(n), 0, `${n} is a mark by its name`);
+  assert.equal(width('dot-xx'), 200, 'a name the glyph data does not know keeps its width');
   assert.match(ufoText(r, '/acutecomb.case.glif'), /com\.schriftgestaltung\.Glyphs\.originalWidth<\/key>\s*<integer>310</);
   const font = readSources(r.tree, r.designspace).font;
   const back = parseGlyphsWidths(writeGlyphs(font, r.tree, ''));

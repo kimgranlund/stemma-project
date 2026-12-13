@@ -9,6 +9,7 @@
   ],
   "dom": false,
   "public": [
+    "glyphdata/nonspacing-marks.json",
     "opentype/opentype.min.mjs",
     "solid/html/html.js",
     "solid/solid-js/solid.js",
