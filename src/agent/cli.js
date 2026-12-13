@@ -135,10 +135,8 @@ export function parseApply(rest) {
   return [treatment, ids ?? (target.length ? target.join(' ') : undefined), params, options];
 }
 
-function files(session) {
-  if (!session.files) throw new Error('Saving and opening are not available here: no project store is attached to this session.');
-  return session.files;
-}
+/** A typed line is the person's: the one file method, tools.project (rubric S4), lets them do what the agent may not. */
+const PERSON = /** @type {const} */ ({ by: 'person' });
 
 /**
  * What a command's handler gets: the session, its tools (t), the text after the command word
@@ -304,7 +302,7 @@ export const COMMAND_TABLE = {
     const id = tokens[0]?.startsWith('$') ? tokens.shift() : undefined;
     // An export is accepted by the person, here ("accept", never the model's "commit" spelling) or with the
     // Accept button: the file is written. "commit $p3" on an export is refused, so a replayed transcript never exports.
-    if (cmd === 'accept' && id && session.state.exports.has(id)) return files(session).accept(id);
+    if (cmd === 'accept' && id && session.state.exports.has(id)) return session.tools.project({ action: 'accept', id }, PERSON);
     const flags = tokens;
     const opts = {};
     for (let i = 0; i < flags.length; i++) if (flags[i] === '--glyphs') opts.glyphs = flags[++i].split(',');
@@ -390,20 +388,20 @@ export const COMMAND_TABLE = {
     if (!ACTIONS[action]) throw new Error(`project: give one of ${Object.keys(ACTIONS).join(', ')}, such as project save`);
     return runCommand(session, `${ACTIONS[action]}${sp2 < 0 ? '' : rest.slice(sp2)}`, { record: false });
   },
-  save({ session, rest }) {
+  save({ t, rest }) {
     // save | save --as "New family": a copy as a new project, which stays open (#88)
     const toks = tokenize(rest);
     const usage = 'save takes no arguments, or --as "Family" to save a copy as a new project';
     if (toks[0] === '--as') {
       const name = toks.slice(1);
       if (name.some((t) => t.startsWith('--'))) throw new Error(`${usage}; ${name.find((t) => t.startsWith('--'))} is not an option of save --as`);
-      return files(session).saveAs({ familyName: name.join(' ') });
+      return t.project({ action: 'copy', name: name.join(' ') }, PERSON);
     }
     if (toks.length) throw new Error(usage);
-    return files(session).save();
+    return t.project({ action: 'save' }, PERSON);
   },
-  projects: ({ session }) => files(session).list(),
-  new({ session, rest }) {
+  projects: ({ t }) => t.project({ action: 'list' }, PERSON),
+  new({ t, rest }) {
     // new "Brisa" [--master Regular] [--upm 1000] [--chars A-Z] [--discard]
     const toks = tokenize(rest);
     const opts = { discard: false }, words = [];
@@ -414,41 +412,41 @@ export const COMMAND_TABLE = {
       else if (toks[i].startsWith('--')) throw new Error(`new: unknown option ${toks[i]}; use --master, --upm, --chars or --discard`);
       else words.push(toks[i]);
     }
-    return files(session).newFamily({ familyName: words.join(' '), ...opts });
+    return t.project({ action: 'new', name: words.join(' '), ...opts }, PERSON);
   },
-  open({ session, rest }) {
+  open({ t, rest }) {
     const toks = tokenize(rest);
     const discard = toks.includes('--discard');
-    return files(session).open({ project: toks.filter((x) => x !== '--discard').join(' ') || undefined, discard });
+    return t.project({ action: 'open', project: toks.filter((x) => x !== '--discard').join(' ') || undefined, discard }, PERSON);
   },
-  delete({ session, rest }) {
+  delete({ t, rest }) {
     // delete Atlas [--permanently]: the person's step; the agent's project tool has no delete
     const toks = tokenize(rest);
     const bad = toks.find((t) => t.startsWith('--') && t !== '--permanently');
     if (bad) throw new Error(`delete: unknown option ${bad}; use --permanently to free its room now instead of moving it to the trash`);
-    return files(session).remove({ project: toks.filter((x) => x !== '--permanently').join(' ') || undefined, permanently: toks.includes('--permanently') });
+    return t.project({ action: 'delete', project: toks.filter((x) => x !== '--permanently').join(' ') || undefined, permanently: toks.includes('--permanently') }, PERSON);
   },
-  storage({ session, rest }) {
+  storage({ t, rest }) {
     // storage: what takes room; storage free: empty the trash and remove unfinished copies no tab is writing
     const arg = rest.trim();
-    if (arg === 'free') return files(session).freeStorage();
+    if (arg === 'free') return t.project({ action: 'free' }, PERSON);
     if (arg) throw new Error(`storage: say storage to see what takes room, or storage free to empty the trash and remove unfinished copies, not ${arg}`);
-    return files(session).storage();
+    return t.project({ action: 'storage' }, PERSON);
   },
-  checkpoint({ session, rest }) {
+  checkpoint({ t, rest }) {
     const [name, why] = rest.split(/\s+--\s+|^--\s+/);
-    return files(session).checkpoint({ name: tokenize(name ?? '').join(' ') || undefined, why });
+    return t.project({ action: 'checkpoint', name: tokenize(name ?? '').join(' ') || undefined, why }, PERSON);
   },
-  checkpoints: ({ session }) => files(session).checkpoints(),
-  restore: ({ session, rest }) => files(session).restore({ checkpoint: tokenize(rest).join(' ') || undefined }),
-  export({ session, rest }) {
+  checkpoints: ({ t }) => t.project({ action: 'checkpoints' }, PERSON),
+  restore: ({ t, rest }) => t.project({ action: 'restore', name: tokenize(rest).join(' ') || undefined }, PERSON),
+  export({ t, rest }) {
     const toks = tokenize(rest);
     const propose = toks.includes('--propose');
     const at = toks.indexOf('--only');
     const only = at >= 0 ? toks[at + 1] : null;
     if (at >= 0 && (!only || only.startsWith('--'))) throw new Error('export: --only needs a master or instance name, as in: export otf --only Bold (or, for export variable, a variable font name)');
     const format = toks.find((x, i) => !x.startsWith('--') && (at < 0 || i !== at + 1)) ?? 'zip';
-    return files(session).export({ format, propose, only, masters: toks.includes('--masters'), keepOverlaps: toks.includes('--keep-overlaps'), omitSkipped: toks.includes('--omit-skipped') });
+    return t.project({ action: 'export', format, propose, only, masters: toks.includes('--masters'), keepOverlaps: toks.includes('--keep-overlaps'), omitSkipped: toks.includes('--omit-skipped') }, PERSON);
   },
   words({ t, rest }) {
     // The unknown-word queue: open words by default, every word with "words all".

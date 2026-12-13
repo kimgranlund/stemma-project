@@ -770,3 +770,44 @@ test('save --as: sources kept beside the .stemma folder land beside the copy, un
   const loaded = await store.load({ projectId: c.projectId });
   assert.deepEqual([Object.keys(loaded.font.glyphs).length, loaded.report.problems], [3, []]);
 });
+
+test('every file act, from the CLI, the model tool or the File menu, goes through one session method (S4)', async () => {
+  const session = createSession({ font: createSampleFont() });
+  /** @type {string[]} */
+  const served = [];
+  // A files service that only says which of its methods ran.
+  session.files = new Proxy({}, { get: (_, k) => (typeof k === 'string' && k !== 'then' ? (/** @type {any} */ a) => { served.push(`${k}${a?.propose ? ' propose' : ''}`); return { ok: k }; } : undefined) });
+  /** @type {{ action: string, by: string }[]} */
+  const calls = [];
+  const one = session.tools.project;
+  session.tools.project = (req, who) => { calls.push({ action: req.action, by: who?.by ?? 'agent' }); return one(req, who); };
+  session.state.exports.set('$p9', { id: '$p9' });
+  const cli = [
+    ['save', 'save', 'save'], ['save --as "Brisa Copy"', 'copy', 'saveAs'], ['projects', 'list', 'list'],
+    ['open Atlas', 'open', 'open'], ['open Atlas --discard', 'open', 'open'], ['new Brisa', 'new', 'newFamily'],
+    ['delete Atlas', 'delete', 'remove'], ['storage', 'storage', 'storage'], ['storage free', 'free', 'freeStorage'],
+    ['checkpoint before -- why', 'checkpoint', 'checkpoint'], ['checkpoints', 'checkpoints', 'checkpoints'], ['restore before', 'restore', 'restore'],
+    ['export otf', 'export', 'export'], ['export zip --propose', 'export', 'export propose'], ['accept $p9', 'accept', 'accept'],
+    ['project save', 'save', 'save'],
+  ];
+  for (const [line, action, method] of cli) {
+    calls.length = 0; served.length = 0;
+    await runCommand(session, line, { record: false });
+    assert.deepEqual(calls, [{ action, by: 'person' }], `${line} runs tools.project once, as the person`);
+    assert.deepEqual(served, [method], `${line} reaches files.${method}`);
+  }
+  // The model tool is the same method, as the agent: its export is a proposal, and the person's steps are refused.
+  const tools = createModelTools(registry);
+  calls.length = 0; served.length = 0;
+  await tools.dispatch(session, 'project', { action: 'export', format: 'otf' });
+  assert.deepEqual(calls, [{ action: 'export', by: 'agent' }]);
+  assert.deepEqual(served, ['export propose']);
+  for (const req of [{ action: 'delete', project: 'Atlas' }, { action: 'free' }, { action: 'accept', id: '$p9' }, { action: 'new', name: 'X', discard: true }]) {
+    await assert.rejects(one(req), /person/, `the agent cannot ${req.action}`);
+  }
+  // The model's empty fields mean "the default", as before S4 (review of #263).
+  let asked = null;
+  session.files = { newFamily: (/** @type {any} */ a) => { asked = a; return { ok: true }; } };
+  await one({ action: 'new', name: 'Brisa', chars: '', master: '', unitsPerEm: 0 });
+  assert.deepEqual(asked, { familyName: 'Brisa' });
+});
