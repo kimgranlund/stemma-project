@@ -209,14 +209,15 @@ export function editTools(shared) {
       const defaultGlyph = glyph ?? s.glyph;
       if (!s.font.glyphs[defaultGlyph] && !normalized.some((st) => registry.get(st.op).scope === 'font')) throw noGlyph(s.font, defaultGlyph);
       const m = master ? resolveTarget(s.font, master) ?? master : s.master;
-      const r = runStepsOnFont(registry, s.font, m, normalized, { allMasters, defaultGlyph });
+      const viewDefault = !master; // no master named: the layer in view, or the master for glyphs without it
+      const r = runStepsOnFont(registry, s.font, m, normalized, { allMasters, defaultGlyph, viewDefault });
       const { before, after } = diffGlyphs(s.font, r.font);
       // Compatibility is judged on the result, not between steps: a glyph drawn one master at a time is incompatible halfway.
       const warnings = [...renames, ...r.warnings.filter((w) => w.code !== 'incompatible').map((w) => ({ ...w, glyph: w.glyph ?? null }))];
       for (const [name, g] of Object.entries(after)) if (g) warnings.push(...checkGlyph(g).filter((w) => w.code === 'incompatible').map((w) => ({ ...w, glyph: name })));
       const id = shared.nextId('$p');
       const proposal = {
-        id, why: why || describeSteps(steps), steps: normalized, master: m, allMasters, defaultGlyph,
+        id, why: why || describeSteps(steps), steps: normalized, master: m, viewDefault, allMasters, defaultGlyph,
         hasFontOps: normalized.some((st) => registry.get(st.op).scope === 'font'),
         // A restore puts back stored coordinates as they were, and a duplicated master copies them: rounding would change them.
         exact: normalized.every((st) => st.op === 'restoreGlyphs' || EXACT_NAMESPACES.includes(registry.get(st.op).namespace)),

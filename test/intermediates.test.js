@@ -13,6 +13,8 @@ import { glyphAt, glyphSources } from '../src/core/interpolate.js';
 import { readSources, writeSources, designAxes } from '../src/store/ufo.js';
 import { resolveExportTarget } from '../src/export/sources.js';
 import { createSession } from '../src/agent/session.js';
+import { forAllMasters } from '../src/core/compose.js';
+import { registry } from '../src/ops/index.js';
 
 const metrics = { ascender: 750, capHeight: 700, xHeight: 500, baseline: 0, descender: -250 };
 const rect = (x, y, w, h) => ({ closed: true, points: [[x, y], [x + w, y], [x + w, y + h], [x, y + h]] });
@@ -328,4 +330,27 @@ test('intermediates: review fixes for #254 (primary layer, inspect, find, measur
   const xsAt = (l) => l.paths[0].points.map((q) => Math.round(q.x * 100) / 100);
   assert.ok(xsAt(s.font.glyphs.s.intermediates.i1).includes(130), `in {500}: ${xsAt(s.font.glyphs.s.intermediates.i1)}`);
   assert.ok(xsAt(s.font.glyphs.s.layers.Light).includes(103), `in Light: ${xsAt(s.font.glyphs.s.layers.Light)}`);
+});
+
+test('intermediates: re-review fixes for #254 (rename in view, edits on other glyphs, primary fallback)', () => {
+  // Renaming the glyph in view keeps its intermediate layer in view.
+  const s = createSession({ font: braceFont(), glyph: 's' });
+  s.canvas.setMaster('Light~i1');
+  s.tools.edit([{ op: 'renameGlyph', args: { glyph: 's', to: 's.alt' } }], { why: 'Rename' });
+  assert.equal(s.state.glyph, 's.alt');
+  assert.equal(s.state.master, 'Light~i1');
+  assert.equal(s.state.viewNote, null);
+  // An edit on a glyph with no {500} layer, with no master named, runs in the master.
+  const r = s.tools.edit([{ op: 'setWidth', glyph: 'o', args: { width: 520 } }], { why: 'Widen o' });
+  assert.equal(r.applied, true, JSON.stringify(r));
+  assert.equal(s.font.glyphs.o.layers.Light.width, 520);
+  assert.equal(s.font.glyphs.o.layers.Bold.width, 700);
+  // ...but a master named outright is not quietly changed.
+  assert.throws(() => s.tools.edit([{ op: 'setWidth', glyph: 'o', args: { width: 530 } }], { why: 'Widen o', master: 'Light~i1' }), /no smart layer or intermediate layer i1/);
+  // A primary layer the glyph lacks resolves in its parent master, not the first master.
+  const o = s.font.glyphs.o;
+  const seg = 's' + o.layers.Bold.paths[0].points[1].id.slice(1); // bottom edge: 40 to 460 in Light, 40 to 660 in Bold
+  const out = forAllMasters(registry, 'insertNode')(o, { segment: seg, at: { nearest: [350, 0] } }, { primary: 'Bold~i1' });
+  const xsAt = (l) => l.paths[0].points.map((q) => Math.round(q.x));
+  assert.ok(xsAt(out.glyph.layers.Bold).includes(350), `t resolved in Bold: ${xsAt(out.glyph.layers.Bold)}`);
 });

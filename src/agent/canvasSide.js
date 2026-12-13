@@ -206,7 +206,7 @@ export function canvasSide(shared) {
       const target = sid ? `${m.id}~${sid}` : m.id;
       if (sid && !(s.font.designspace?.intermediates ?? []).some((/** @type {any} */ im) => im.id === sid && im.master === m.id)) throw new Error(`No intermediate layer ${sid} in master ${m.name}. Intermediates: ${(s.font.designspace?.intermediates ?? []).filter((/** @type {any} */ im) => im.master === m.id).map((/** @type {any} */ im) => `${m.name}~${im.id} ${im.name}`).join(', ') || 'none'}.`);
       if (sid && !layerInView(currentGlyph(), target)) throw new Error(`${s.glyph} has no layer at ${m.name}~${sid}; open a glyph that has one, or add it with addIntermediate.`);
-      s.master = target; s.selection.clear(); emit('master');
+      s.master = target; s.viewNote = null; s.selection.clear(); emit('master'); // a fallback note from a glyph opened just before is stale now
     },
     clearHighlight() { s.highlight = null; s.lastFind = null; emit('highlight'); },
     /**

@@ -6,7 +6,7 @@
 // restarting the drag. On Windows and Linux, Cmd is Ctrl.
 
 import { runOnGlyph } from '../core/compose.js';
-import { findPoint, segmentsOf, segmentById, segmentCubic, segIdFor, layerInView, targetSpelling } from '../core/model.js';
+import { findPoint, segmentsOf, segmentById, segmentCubic, segIdFor, layerInView, targetSpelling, sourceTargets, targetLabel } from '../core/model.js';
 import { handleOwner } from '../ops/util.js';
 import { hitTest, pointsInRect, hitTreatment, hitAnchor } from './hittest.js';
 import { runsAsSteps } from '../core/runs.js';
@@ -318,7 +318,8 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
     const r = selectedClosedPaths(layer(), sel());
     if ('error' in r) { onStatus?.({ error: `Union: ${r.error}` }); return; }
     const inView = targetSpelling(session.font, session.state.master);
-    const masters = scope === 'this' ? [inView] : session.font.masters.filter((m) => session.glyph.layers[m.id]).map((m) => m.name);
+    // Every source of the glyph: a join runs in its intermediate layers too (#251).
+    const masters = scope === 'this' ? [inView] : sourceTargets(session.glyph).map((t) => targetLabel(session.font, t));
     try {
       const step = { op: 'removeOverlap', args: { paths: r.paths }, ...(scope ? { scope } : {}) };
       const p = session.tools.edit([step], { why: `Join ${r.paths.join(', ')} (only these paths${scope === 'this' ? `, ${inView} only` : ''})`, propose: true });

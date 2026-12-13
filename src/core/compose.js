@@ -8,7 +8,7 @@
 //   runStepsOnFont(registry, font, masterId, steps, opts)        steps that may create, rename or delete glyphs
 
 import { checkCompatibility } from './checks.js';
-import { localId, masterById, resolveTarget, splitTarget, layerInView as targetLayer, withLayerInView as withTargetLayer } from './model.js';
+import { localId, masterById, resolveTarget, splitTarget, masterOfTarget, layerInView as targetLayer, withLayerInView as withTargetLayer } from './model.js';
 import { resolveBindings, liveGlyphs } from './bindings.js';
 
 /**
@@ -66,7 +66,7 @@ export function forAllMasters(registry, opName) {
     const ids = masters ?? Object.keys(glyph.layers);
     // Some operations resolve their arguments once, in the master being edited
     // (insertNode turns an arc-length position into t), then run that same t everywhere.
-    const primaryLayer = (primary != null ? targetLayer(glyph, primary) : undefined) ?? glyph.layers[ids[0]];
+    const primaryLayer = (primary != null ? targetLayer(glyph, primary) ?? glyph.layers[masterOfTarget(primary)] : undefined) ?? glyph.layers[ids[0]];
     if (def.resolveArgs && primaryLayer) args = def.resolveArgs(primaryLayer, localizeArgs(args), env);
     for (const mid of ids) {
       const layer = glyph.layers[mid];
@@ -170,6 +170,11 @@ export function runStepsOnGlyph(registry, glyph, masterId, steps, opts = {}) {
  * most recently, else on opts.defaultGlyph. Layer operations get { font } in
  * their env, so they can read other glyphs. Returns the new font, the warnings
  * (each with its glyph) and the names created and renamed.
+ * @param {any} registry
+ * @param {any} font
+ * @param {string} masterId the default layer target
+ * @param {any[]} steps
+ * @param {{ allMasters?: boolean, defaultGlyph?: string, viewDefault?: boolean }} [opts] viewDefault: masterId is only the layer in view, so a glyph without that layer runs in its master
  */
 export function runStepsOnFont(registry, font, masterId, steps, opts = {}) {
   let current = font;
@@ -198,7 +203,9 @@ export function runStepsOnFont(registry, font, masterId, steps, opts = {}) {
     if (!g) throw new Error(`No glyph ${name}. Create it first with createGlyph, or name an existing glyph.`);
     // A master this run added is named by its name or id only once it exists.
     const target = step.master != null && !g.layers[step.master] ? resolveTarget(current, step.master) ?? step.master : step.master;
-    const r = runOnGlyph(registry, g, target ?? masterId, step, { allMasters: step.allMasters ?? opts.allMasters, env: { font: current, masterId } });
+    // A default that is only the layer in view ('m1~i1', opts.viewDefault) runs in the master for a glyph with no drawing there (#251).
+    const fallback = opts.viewDefault && target == null && !targetLayer(g, masterId) ? masterOfTarget(masterId) : masterId;
+    const r = runOnGlyph(registry, g, target ?? fallback, step, { allMasters: step.allMasters ?? opts.allMasters, env: { font: current, masterId } });
     current = { ...current, glyphs: { ...current.glyphs, [name]: r.glyph } };
     warnings.push(...r.warnings.map((w) => ({ ...w, glyph: name })));
   }

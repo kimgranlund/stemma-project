@@ -110,6 +110,7 @@ export function readTools(shared) {
       const items = addrs ? addrs.map(parseAddress) : resolveIds(ref).map((id) => ({ glyph: s.glyph, master: masterName(s.master), id }));
       for (const a of items.slice(0, full ? 500 : 20)) {
         const g = s.font.glyphs[a.glyph ?? s.glyph];
+        if (!g) throw noGlyph(s.font, a.glyph ?? s.glyph);
         const mid = (a.master ? resolveTarget(s.font, a.master) : null) ?? s.master;
         const layer = layerInView(g, mid);
         if (!layer) throw new Error(`inspect: ${a.glyph ?? s.glyph} has no layer at ${masterName(mid)}. Its layers: ${sourceTargets(g).map(masterName).join(', ')}.`);
