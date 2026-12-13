@@ -242,7 +242,7 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
       // Text selected on the page (the chat, the log) copies as text, not as outline.
       case 'copy': if (sel().size && !String(window.getSelection?.() ?? '')) { e.preventDefault(); copy(); } return;
       case 'paste': if (clipboard) { e.preventDefault(); paste(); } return;
-      case 'union': e.preventDefault(); unionSelected(k.scope); return;
+      case 'union': e.preventDefault(); unionSelected(); return;
       case 'splitCorner': if (!cutMode) { e.preventDefault(); splitOrJoin(); } return;
       case 'cutMode':
         session.canvas.setCutMode(!cutMode);
@@ -261,12 +261,6 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
       case 'selectAll': e.preventDefault(); session.canvas.setSelection(layer().paths.flatMap((p) => p.points.map((q) => q.id))); return;
       case 'correctDirection': e.preventDefault(); session.canvas.commitSteps([{ op: 'correctDirection', args: {} }], 'Correct path direction'); return;
       case 'tidyPaths': e.preventDefault(); session.canvas.commitSteps([{ op: 'tidyPaths', args: {} }], 'Tidy up paths'); return;
-      case 'balanceHandles': {
-        e.preventDefault();
-        const segs = selectedCurveSegments();
-        if (segs.length) session.canvas.commitSteps([{ op: 'balanceHandles', args: { segments: segs } }], 'Balance handles');
-        return;
-      }
       case 'nodeType': {
         if (!sel().size) return;
         const ids = [...sel()].filter((id) => findPoint(layer(), id)?.point.kind === 'node');
@@ -372,7 +366,20 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
   window.addEventListener('keydown', onKeyDown);
   window.addEventListener('keyup', onKeyUp);
 
-  return { ui, get dragging() { return !!drag; }, /** Space held or a pan under way: other tools leave the pointer alone. */ get panning() { return spaceDown || drag?.kind === 'pan'; } };
+  /** Balance handles of the selected curves, as one undo step: ⌘K's "Balance handles". */
+  function balanceSelected() {
+    const segs = selectedCurveSegments();
+    if (!segs.length) { onStatus?.({ error: 'Balance handles: select a curve, or both nodes of one' }); return; }
+    session.canvas.commitSteps([{ op: 'balanceHandles', args: { segments: segs } }], 'Balance handles');
+  }
+
+  /** The canvas actions ⌘K lists, by id (src/ui/cmdk.js CANVAS_ACTIONS). @param {string} id */
+  function action(id) {
+    if (id === 'balanceHandles') balanceSelected();
+    else if (id === 'unionThisMaster') unionSelected('this');
+  }
+
+  return { ui, action, get dragging() { return !!drag; }, /** Space held or a pan under way: other tools leave the pointer alone. */ get panning() { return spaceDown || drag?.kind === 'pan'; } };
 }
 
 function toggle(set, ids) {

@@ -39,8 +39,9 @@ export function canvasKey(e, { mac = IS_MAC } = {}) {
   if (cmd && digit && !alt && !shift) return { cmd: 'master', index: Number(digit[1]) - 1 };
   if (cmd && !shift && !alt && k === 'c') return { cmd: 'copy' };
   if (cmd && !shift && !alt && k === 'v') return { cmd: 'paste' };
-  if (cmd && shift && alt && code === 'KeyO') return { cmd: 'union', scope: 'this' };
-  if (cmd && shift && !alt && k === 'o') return { cmd: 'union' };
+  // Remove Overlap in Glyphs; Option there means all masters, which Stemma's union always is (Kim, 13 December 2026).
+  // The one-master union is in ⌘K ("Union in this master only").
+  if (cmd && shift && code === 'KeyO') return { cmd: 'union' };
   if (alt && !cmd && !ctrl && code === 'KeyJ') return { cmd: 'splitCorner' };
   if (k === 'j' && !cmd && !alt) return { cmd: 'cutMode' };
   if (k === 'Escape') return { cmd: 'escape' };
@@ -59,7 +60,7 @@ export function canvasKey(e, { mac = IS_MAC } = {}) {
   // master either way, and Cmd-Option-Shift-T is the one that reaches the page in a Chrome tab, which keeps Cmd-Shift-T.
   if (cmd && shift && code === 'KeyR') return { cmd: 'correctDirection' };
   if (cmd && shift && code === 'KeyT') return { cmd: 'tidyPaths' };
-  if (cmd && alt && !shift && code === 'KeyP') return { cmd: 'balanceHandles' };
+  // Cmd-Option-P is Window > Palette in Glyphs, so it is left free; balance handles is in ⌘K.
   if (k === 'Enter') return { cmd: 'nodeType', type: shift && alt ? 'g2' : 'toggle' };
   if (k === 'Backspace' || k === 'Delete') return { cmd: 'delete', breakPath: shift, handlesOnly: cmd };
   return null;

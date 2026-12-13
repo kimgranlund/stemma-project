@@ -13,9 +13,11 @@ const key = (k, code, mods = {}) => ({ key: k, code, ...mods });
 
 test('Option shortcuts match by key code on a Mac, where Option changes the character', () => {
   // Cmd-Option-P arrives as "π" on a US Mac layout: matching e.key missed it.
-  assert.deepEqual(mac(key('π', 'KeyP', { metaKey: true, altKey: true })), { cmd: 'balanceHandles' });
-  assert.deepEqual(pc(key('p', 'KeyP', { ctrlKey: true, altKey: true })), { cmd: 'balanceHandles' });
-  assert.deepEqual(mac(key('Ø', 'KeyO', { metaKey: true, altKey: true, shiftKey: true })), { cmd: 'union', scope: 'this' });
+  // Cmd-Option-Shift-O is Glyphs' Remove Overlap in all masters: Stemma's union, which always runs in every master.
+  assert.deepEqual(mac(key('Ø', 'KeyO', { metaKey: true, altKey: true, shiftKey: true })), { cmd: 'union' });
+  // Cmd-Option-P is Glyphs' Palette: left free (Option-P types "π").
+  assert.equal(mac(key('π', 'KeyP', { metaKey: true, altKey: true })), null);
+  assert.equal(pc(key('p', 'KeyP', { ctrlKey: true, altKey: true })), null);
   assert.deepEqual(mac(key('∆', 'KeyJ', { altKey: true })), { cmd: 'splitCorner' });
 });
 
