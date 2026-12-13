@@ -71,39 +71,87 @@ export function classDefTable(classes) {
   return w.toBytes();
 }
 
-/** @type {['xPlacement' | 'yPlacement' | 'xAdvance' | 'yAdvance', number][]} */
-const VALUE_FIELDS = [['xPlacement', 1], ['yPlacement', 2], ['xAdvance', 4], ['yAdvance', 8]];
+/** @type {['xPlacement' | 'yPlacement' | 'xAdvance' | 'yAdvance', number, number][]} field, its ValueFormat bit and its device bit */
+const VALUE_FIELDS = [['xPlacement', 1, 0x10], ['yPlacement', 2, 0x20], ['xAdvance', 4, 0x40], ['yAdvance', 8, 0x80]];
 
 /**
- * The ValueFormat that holds every non-zero field of these value records (null ones skipped).
+ * A coordinate of a value record or anchor: a number, or a variable one from features.fea
+ * ({ value, device, key }: the default value, the VariationIndex it fills once the GDEF item
+ * variation store is built, and a key that is the same for equal scalars; feaScalars.js).
+ * @typedef {number | { value: number, device: { outer: number, inner: number }, key?: string }} Coordinate
+ */
+
+/** The default value of a coordinate. @param {Coordinate | null | undefined} c */
+export const coordinateValue = (c) => (c && typeof c === 'object' ? c.value : c ?? 0);
+/** A coordinate as a comparable string. @param {Coordinate | null | undefined} c */
+export const coordinateKey = (c) => (c && typeof c === 'object' ? `${c.value}|${c.key ?? ''}` : String(c ?? 0));
+const deviceOf = (c) => (c && typeof c === 'object' ? c.device : null);
+
+/**
+ * The ValueFormat that holds every non-zero field of these value records (null ones skipped), and
+ * the device bit of each variable field.
  * @param {Iterable<Value | null | undefined>} values
  */
 export function valueFormat(values) {
   let f = 0;
-  for (const v of values) if (v) for (const [k, bit] of VALUE_FIELDS) if (v[k]) f |= bit;
+  for (const v of values) if (v) for (const [k, bit, dbit] of VALUE_FIELDS) if (v[k]) { f |= bit; if (deviceOf(v[k])) f |= dbit; }
   return f;
 }
 
-/** @typedef {{ xPlacement?: number, yPlacement?: number, xAdvance?: number, yAdvance?: number }} Value */
+/** @typedef {{ xPlacement?: Coordinate, yPlacement?: Coordinate, xAdvance?: Coordinate, yAdvance?: Coordinate }} Value */
 
 /**
- * A ValueRecord in the given format.
- * @param {BinWriter} w
- * @param {Value | null | undefined} v
- * @param {number} format
+ * Offsets to VariationIndex device tables, written once the table they count from is complete:
+ * note() leaves a 16-bit placeholder, flush() appends each distinct device and fills the
+ * placeholders with its offset from `base` (where that table starts in the writer).
  */
-export function writeValue(w, v, format) {
-  for (const [k, bit] of VALUE_FIELDS) if (format & bit) w.i16(v?.[k] ?? 0);
+export class DeviceSink {
+  constructor(base = 0) { this.base = base; /** @type {[number, { outer: number, inner: number }][]} */ this.at = []; }
+  /** @param {BinWriter} w @param {{ outer: number, inner: number }} device */
+  note(w, device) { this.at.push([w.length, device]); w.u16(0); }
+  /** @param {BinWriter} w */
+  flush(w) {
+    const seen = new Map();
+    for (const [pos, d] of this.at) {
+      const k = `${d.outer} ${d.inner}`;
+      if (!seen.has(k)) { seen.set(k, w.length - this.base); w.u16(d.outer).u16(d.inner).u16(0x8000); }
+      w.setU16(pos, seen.get(k));
+    }
+    this.at = [];
+  }
 }
 
 /**
- * An Anchor table: format 1, or 2 with a contour point.
- * @param {{ x: number, y: number, point?: number | null }} a
+ * A ValueRecord in the given format. A device field needs a sink for its offset.
+ * @param {BinWriter} w
+ * @param {Value | null | undefined} v
+ * @param {number} format
+ * @param {DeviceSink | null} [devices]
+ */
+export function writeValue(w, v, format, devices = null) {
+  for (const [k, bit] of VALUE_FIELDS) if (format & bit) w.i16(coordinateValue(v?.[k]));
+  for (const [k, , dbit] of VALUE_FIELDS) {
+    if (!(format & dbit)) continue;
+    const d = deviceOf(v?.[k]);
+    if (d && devices) devices.note(w, d); else w.u16(0);
+  }
+}
+
+/**
+ * An Anchor table: format 1, 2 with a contour point, or 3 when a coordinate is variable (its device
+ * tables follow, offsets from the anchor's start).
+ * @param {{ x: Coordinate, y: Coordinate, point?: number | null }} a
  */
 export function anchorTable(a) {
   const w = new BinWriter(8);
-  if (a.point != null) w.u16(2).i16(a.x).i16(a.y).u16(a.point);
-  else w.u16(1).i16(a.x).i16(a.y);
+  const dx = deviceOf(a.x), dy = deviceOf(a.y);
+  if (dx || dy) {
+    const sink = new DeviceSink(0);
+    w.u16(3).i16(coordinateValue(a.x)).i16(coordinateValue(a.y));
+    for (const d of [dx, dy]) if (d) sink.note(w, d); else w.u16(0);
+    sink.flush(w);
+  } else if (a.point != null) w.u16(2).i16(coordinateValue(a.x)).i16(coordinateValue(a.y)).u16(a.point);
+  else w.u16(1).i16(coordinateValue(a.x)).i16(coordinateValue(a.y));
   return w.toBytes();
 }
 
@@ -135,11 +183,11 @@ const EXTENSION = { GSUB: 7, GPOS: 9 };
  * is an extension and the subtables sit after all of them, reached by 32-bit offsets.
  * @param {Lookup[]} lookups
  * @param {FeatureEntry[]} features
- * variations: FeatureVariations (GSUB 1.1), as fontTools varLib addFeatureVariationsRaw writes them
- * (featureVars.py, 4.69.1, read 12 December 2026): { tags, processLast, records: [{ conditions:
- * [{ axisIndex, min, max }], lookups }] }; each record swaps every feature record whose tag is in tags
- * for one with the record's lookups before its own (after them when processLast).
- * @param {{ params?: Map<string, Uint8Array>, keepEmpty?: Set<string>, variations?: { tags: string[], processLast: boolean, records: { conditions: { axisIndex: number, min: number, max: number }[], lookups: Lookup[] }[] } | null }} [opts]
+ * variations: FeatureVariations (version 1.1 of the table), as fontTools varLib addFeatureVariationsRaw
+ * writes them (featureVars.py, 4.69.1, read 12 December 2026): [{ conditions: [{ axisIndex, min, max }],
+ * swaps: [{ tags, processLast, lookups }] }]; each swap replaces every feature record whose tag is in
+ * its tags with one holding the swap's lookups before the record's own (after them when processLast).
+ * @param {{ params?: Map<string, Uint8Array>, keepEmpty?: Set<string>, variations?: FeatureVariation[] | null }} [opts]
  * @returns {Uint8Array | null}
  */
 export function assembleLayout(lookups, features, { params = new Map(), keepEmpty = new Set(), variations = null } = {}) {
@@ -205,7 +253,7 @@ export function assembleLayout(lookups, features, { params = new Map(), keepEmpt
   let llb = lookupList(built, false, tableTag);
   if (!llb) llb = lookupList(built, true, tableTag);
   if (!llb) throw new RangeError(`${tableTag}: ${lookups.length} lookups do not fit 16-bit offsets even as extension lookups; split the features across fewer lookups`);
-  const fvb = variations?.records.length ? featureVariationsTable(variations, records, (l) => ctx.index(l)) : null;
+  const fvb = variations?.length ? featureVariationsTable(variations, records, (l) => ctx.index(l)) : null;
   const head = fvb ? 14 : 10;
   if (head + slb.length + flb.length > 0xffff) throw new RangeError(`${tableTag}: the script and feature lists pass 64 KB`);
   const w = new BinWriter();
@@ -216,22 +264,31 @@ export function assembleLayout(lookups, features, { params = new Map(), keepEmpt
   return w.toBytes();
 }
 
+/** @typedef {{ conditions: { axisIndex: number, min: number, max: number }[], swaps: { tags: string[], processLast: boolean, lookups: Lookup[] }[] }} FeatureVariation */
+
 /**
  * The FeatureVariations table, version 1.0: per record a ConditionSet of format 1 conditions
- * (axis index, F2Dot14 range) and a FeatureTableSubstitution naming, for each feature record whose
- * tag the variations cover (by increasing index), the lookups that replace its own.
+ * (axis index, F2Dot14 range) and a FeatureTableSubstitution naming, for each feature record a swap
+ * covers (by increasing index), the lookups that replace its own.
+ * @param {FeatureVariation[]} recs
  */
-function featureVariationsTable({ tags, processLast, records: recs }, featureRecords, index) {
-  const varied = featureRecords.map((r, i) => ({ r, i })).filter(({ r }) => tags.includes(r.tag));
-  const parts = recs.map(({ conditions, lookups }) => {
+function featureVariationsTable(recs, featureRecords, index) {
+  const parts = recs.map(({ conditions, swaps }) => {
     const cs = new BinWriter();
     cs.u16(conditions.length);
     let off = 2 + conditions.length * 4;
     for (let k = 0; k < conditions.length; k++) { cs.u32(off); off += 8; }
     for (const c of conditions) cs.u16(1).u16(c.axisIndex).f2dot14(c.min).f2dot14(c.max);
-    const own = lookups.map(index);
-    const feats = varied.map(({ r }) => {
-      const ids = processLast ? [...r.ids, ...own] : [...own, ...r.ids];
+    const subs = new Map();
+    for (const { tags, processLast, lookups } of swaps) {
+      const own = lookups.map(index);
+      featureRecords.forEach((r, i) => {
+        if (!tags.includes(r.tag) || subs.has(i)) return;
+        subs.set(i, processLast ? [...r.ids, ...own] : [...own, ...r.ids]);
+      });
+    }
+    const varied = [...subs].sort((a, b) => a[0] - b[0]);
+    const feats = varied.map(([, ids]) => {
       const f = new BinWriter();
       f.u16(0).u16(ids.length);
       for (const i of ids) f.u16(i);
@@ -240,7 +297,7 @@ function featureVariationsTable({ tags, processLast, records: recs }, featureRec
     const fts = new BinWriter();
     fts.u16(1).u16(0).u16(varied.length);
     let foff = 6 + varied.length * 6;
-    varied.forEach(({ i }, k) => { fts.u16(i).u32(foff); foff += feats[k].length; });
+    varied.forEach(([i], k) => { fts.u16(i).u32(foff); foff += feats[k].length; });
     for (const f of feats) fts.bytes(f);
     return [cs.toBytes(), fts.toBytes()];
   });
