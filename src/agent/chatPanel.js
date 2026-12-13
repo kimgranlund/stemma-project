@@ -119,7 +119,7 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
     const b = document.createElement('button');
     b.type = 'button';
     b.textContent = label;
-    b.addEventListener('click', () => { b.disabled = true; run(); });
+    onClick.set(b, () => { if (b.disabled) return; b.disabled = true; run(); });
     el.append(b);
     return el;
   }
