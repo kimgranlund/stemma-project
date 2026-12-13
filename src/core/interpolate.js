@@ -4,7 +4,9 @@
 // and place names come from src/formats/designspace.js.
 //
 //   mastersAt(font, location, axes)       -> [{ m, w }] the masters a location draws from
-//   glyphAt(font, glyph, location, opts)  -> { layer, weights } or { problem }
+//   glyphSources(font, glyph)            -> the masters and intermediate layers a glyph is drawn from
+//   weightedSources(font, g, loc, axes, used) -> those a glyph at a location draws from, with weights
+//   glyphAt(font, glyph, location, opts)  -> { layer, weights, sources } or { problem }
 //   glyphAtPlaces(font, glyph, places)    -> one read-only report per place
 //   blendLayers(layers, weights, glyph)   -> { layer } or { reason }: compatible layers mixed by weight
 
@@ -55,19 +57,55 @@ export function mastersAt(font, location, axes) {
 }
 
 /**
+ * The places a glyph is drawn from: every master, then each intermediate (a Glyphs brace layer,
+ * font.designspace.intermediates) this glyph has a layer for. Each { layer, masterId, label, location };
+ * masterId is the master whose treatments draw the layer (an intermediate's own master).
+ * @param {any} font
+ * @param {any} g
+ * @returns {{ layer: any, masterId: string, label: string, location: Record<string, number> }[]}
+ */
+export function glyphSources(font, g) {
+  const out = font.masters.map((/** @type {any} */ m) => ({ layer: g.layers[m.id], masterId: m.id, label: m.name, location: m.location ?? {} }));
+  for (const im of font.designspace?.intermediates ?? []) {
+    const layer = g.intermediates?.[im.id];
+    if (layer) out.push({ layer, masterId: im.master, label: im.name, location: im.location ?? {} });
+  }
+  return out;
+}
+
+/**
+ * The sources a glyph at `location` draws from, with their weights: the masters `used` gives, or,
+ * for a glyph with intermediate layers, a variation model of the masters and those intermediates,
+ * as fontmake treats a sparse source (one model per glyph over the sources that have it).
+ * @param {any} font
+ * @param {any} g
+ * @param {Record<string, number>} location
+ * @param {any} axes
+ * @param {{ m: any, w: number }[]} used
+ */
+export function weightedSources(font, g, location, axes, used) {
+  if (!g.intermediates || !Object.keys(g.intermediates).length) return used.map(({ m, w }) => ({ layer: g.layers[m.id], masterId: m.id, label: m.name, w }));
+  const all = glyphSources(font, g);
+  const ws = designModel(all.map((s) => s.location), axes).weights(location);
+  return all.map((s, i) => ({ ...s, w: ws[i] })).filter(({ w }) => Math.abs(w) > 1e-12);
+}
+
+/**
  * One glyph blended at a design location. draw(layer, masterId) turns a master layer into what the
  * binary draws (export and the session pass one that draws live treatments in); by default smart
  * placements are drawn out and nothing else. The layer carries masterId 'export'; ids are the
  * first master's, so a point id names the same landmark in every master and in the blend.
+ * A glyph with intermediate layers blends through them too; `sources` lists, in draw order, the
+ * weight of each layer drawn.
  */
 export function glyphAt(font, glyph, location, { axes = /** @type {any} */ (null), used = mastersAt(font, location, axes), draw = (l, mid) => drawOutSmart(font, { ...l, masterId: mid }) } = {}) {
   const g = font.glyphs[glyph];
   if (!g) return { problem: `no glyph ${glyph}` };
-  const src = used.map(({ m }) => g.layers[m.id]);
-  if (src.some((l) => !l)) return { problem: 'missing in a master this location needs' };
-  const r = blendLayers(used.map(({ m }, k) => draw(src[k], m.id)), used.map((u) => u.w), glyph);
+  const src = weightedSources(font, g, location, axes, used);
+  if (src.some((s) => !s.layer)) return { problem: 'missing in a master this location needs' };
+  const r = blendLayers(src.map((s) => draw(s.layer, s.masterId)), src.map((s) => s.w), glyph);
   if (r.reason) return { problem: r.reason };
-  return { layer: r.layer, weights: Object.fromEntries(used.map(({ m, w }) => [m.name, w])) };
+  return { layer: r.layer, weights: Object.fromEntries(src.map((s) => [s.label, s.w])), sources: src.map((s) => ({ label: s.label, w: s.w })) };
 }
 
 /**
@@ -81,19 +119,21 @@ export function glyphAtPlaces(font, glyph, places, { axes, draw = null }) {
   const g = font.glyphs[glyph];
   if (!g) throw new Error(`No glyph ${glyph}.`);
   const drawnBy = new Map();
-  const masterLayer = (m) => {
-    if (!drawnBy.has(m.id)) drawnBy.set(m.id, g.layers[m.id] && (draw ? draw(g.layers[m.id], m.id) : drawOutSmart(font, { ...g.layers[m.id], masterId: m.id })));
-    return drawnBy.get(m.id);
+  const drawnLayer = (l, mid) => {
+    if (!drawnBy.has(l)) drawnBy.set(l, draw ? draw(l, mid) : drawOutSmart(font, { ...l, masterId: mid }));
+    return drawnBy.get(l);
   };
   return places.map((place) => {
     const head = { label: place.label, kind: place.kind, location: place.location, userLocation: place.userLocation };
     const used = mastersAt(font, place.location, axes);
-    const r = glyphAt(font, glyph, place.location, { axes, used, draw: (_, mid) => masterLayer(font.masters.find((m) => m.id === mid)) });
+    /** @type {any[]} */
+    const drawnHere = [];
+    const r = glyphAt(font, glyph, place.location, { axes, used, draw: (l, mid) => { const d = drawnLayer(l, mid); drawnHere.push(d); return d; } });
     if (r.problem) return { ...head, problem: r.problem };
     const contours = r.layer.paths.map((p, i) => {
       if (!p.closed) return { path: p.id, area: null, areaRatio: null, direction: 'open' };
       const area = pathArea(p);
-      const least = Math.min(...used.map(({ m }) => Math.abs(pathArea(masterLayer(m).paths[i]))));
+      const least = Math.min(...drawnHere.map((d) => Math.abs(pathArea(d.paths[i]))));
       return { path: p.id, area, areaRatio: least > ZERO_AREA ? Math.abs(area) / least : null, direction: pathDirection(p) };
     });
     return { ...head, weights: r.weights, width: r.layer.width, bounds: layerBounds(r.layer), contours, layer: r.layer };
