@@ -89,7 +89,10 @@ export default {
  */
 function Pane({ session, ui }) {
   const [text, setText] = createSignal(draft);
-  const [error, setError] = createSignal(/** @type {string | null} */ (null));
+  // A Build error belongs to the font and master it failed in: an edit or a master switch hides it.
+  const [failed, setFailed] = createSignal(/** @type {{ message: string, font: any, master: string } | null} */ (null));
+  const setError = (/** @type {string | null} */ message) => setFailed(message == null ? null : { message, font: ui.font(), master: ui.master() });
+  const error = () => { const f = failed(); return f && f.font === ui.font() && f.master === ui.master() ? f.message : null; };
   const model = createMemo(() => recipesModel(ui.font(), text(), masterOfTarget(ui.master())) /* recipes build in masters */);
   /** @param {InputEvent} e */
   const typed = (e) => { draft = /** @type {HTMLTextAreaElement} */ (e.currentTarget).value; setText(draft); setError(null); };

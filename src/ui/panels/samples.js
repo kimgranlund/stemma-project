@@ -110,12 +110,17 @@ function Pane({ session, ui }) {
   /** @param {SubmitEvent} e */
   const save = (e) => {
     e.preventDefault();
-    const data = new FormData(/** @type {HTMLFormElement} */ (e.currentTarget));
-    act(() => files.sample({ action: 'save', name: String(data.get('name') ?? ''), text: session.state.proofText ?? '', occurrence: String(data.get('occurrence') ?? '') || null }));
+    const form = /** @type {HTMLFormElement} */ (e.currentTarget);
+    const data = new FormData(form);
+    // The form stays mounted, so empty it once the save went through (a failed save keeps the typing).
+    act(async () => { await files.sample({ action: 'save', name: String(data.get('name') ?? ''), text: session.state.proofText ?? '', occurrence: String(data.get('occurrence') ?? '') || null }); form.reset(); });
   };
   /** @param {Event} e */
   const pick = (e) => {
-    const file = /** @type {HTMLInputElement} */ (e.currentTarget).files?.[0];
+    const input = /** @type {HTMLInputElement} */ (e.currentTarget);
+    const file = input.files?.[0];
+    // Cleared so picking the same file again (a rebuilt download) fires change once more.
+    input.value = '';
     if (!file) return;
     act(async () => {
       const bytes = new Uint8Array(await file.arrayBuffer());
