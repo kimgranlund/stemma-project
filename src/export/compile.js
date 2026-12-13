@@ -7,7 +7,7 @@
 // Every table but CFF is written by src/export/tables.js. The CFF table is
 // built by opentype.js (src/vendor/opentype), loaded on first use.
 
-import { exportTargets, resolveExportTarget, skipExportGlyphs, selectTargets, instanceTwins, fileNameClashes, skippedTreatments, featuresSource } from './sources.js';
+import { exportTargets, resolveExportTarget, skipExportGlyphs, selectTargets, instanceTwins, fileNameClashes, skippedTreatments, featuresSource, featureSyntaxProblem } from './sources.js';
 import { staticScalars } from './feaScalars.js';
 import { fontLayout } from './features.js';
 import { designAxes } from '../formats/designspace.js';
@@ -383,7 +383,10 @@ export async function compileFonts(font, { format, tree = null, srcDir = '', onl
     const names = targets.filter((t) => twins.has(t.id)).map((t) => t.styleName);
     notes.add(`${names.join(', ')}: built once, from the instance${names.length === 1 ? '' : 's'} with the same name as the master${names.length === 1 ? '' : 's'}, as fontmake -i and Glyphs do (--masters builds the masters).`);
   }
+  // A mistake in features.fea would fail every target alike: report it once, before any is built.
+  const feaProblem = featureSyntaxProblem(font, tree, srcDir);
   for (const t of chosen) {
+    if (feaProblem) { failed.push({ font: t.styleName, reason: feaProblem }); continue; }
     try {
       const f = await compileTarget(font, t, { format, tree, srcDir, keepOverlaps, omitSkipped, now, axes });
       f.notes.forEach((n) => notes.add(n));

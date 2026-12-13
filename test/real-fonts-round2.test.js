@@ -108,6 +108,24 @@ test('real fonts 2: a master named after an instance elsewhere gives way to it (
   assert.ok(m.fonts.some((f) => f.target.kind === 'master' && f.target.styleName === 'Bold'), '--masters still builds the master');
 });
 
+test('#239: a mistake in features.fea is reported for every font before any is built (Mona Sans took 170 s to report one)', async () => {
+  const { tree } = family(`<?xml version='1.0' encoding='UTF-8'?>
+<designspace format="4.1">
+  <axes><axis tag="wght" name="Weight" minimum="300" maximum="700" default="300"/></axes>
+  ${sources}
+  <instances><instance familyname="Probe" stylename="Regular"><location><dimension name="Weight" xvalue="400"/></location></instance></instances>
+</designspace>`);
+  tree.set('src/Light.ufo/features.fea', enc('feature liga {\n  sub A by A\n} liga;\n'));
+  // Bold's A has three points against Light's four: building any instance would fail on that instead.
+  tree.set('src/Bold.ufo/glyphs/A.glif', enc('<?xml version="1.0" encoding="UTF-8"?>\n<glyph name="A" format="2"><advance width="500"/><unicode hex="0041"/><outline><contour><point x="0" y="0" type="line"/><point x="100" y="0" type="line"/><point x="0" y="100" type="line"/></contour></outline></glyph>'));
+  const font = readSources(tree, 'src/Probe.designspace').font;
+  const r = await compileFonts(font, { format: 'ttf', tree, srcDir: 'src' });
+  assert.deepEqual(r.fonts, []);
+  assert.ok(r.failed.length >= 3);
+  for (const f of r.failed) assert.match(f.reason, /^src\/Light\.ufo\/features\.fea line 3: /, `${f.font}: the features error, not the incompatible A`);
+  await assert.rejects(compileVariable(font, { tree, srcDir: 'src' }), /^Error: export variable: src\/Light\.ufo\/features\.fea line 3/);
+});
+
 // ---------------------------------------------------------------- .glyphs
 
 const glyph = (name, { unicode, width = 500, category, subCategory } = {}) => `{
@@ -161,6 +179,24 @@ test('real fonts 2: Glyphs vertical metric parameters and Use Typo Metrics reach
   assert.deepEqual(info.openTypeOS2Selection, [7]);
   assert.deepEqual([info.openTypeOS2Type, info.postscriptUnderlinePosition, info.postscriptUnderlineThickness], [[3], -100, 50], 'Glyphs\' defaults where ufo2ft\'s differ');
   assert.ok(!r.report.notImported['master custom parameter typoAscender'] && !r.report.notImported['font custom parameter Use Typo Metrics'], 'no longer listed as not imported');
+});
+
+test('#238: .glyphs export writes vertical metrics back as custom parameters, so a round trip keeps them', () => {
+  const r = readGlyphs(glyphsFile({
+    fontParams: '{ name = "Use Typo Metrics"; value = 1; }',
+    masterParams: '{ name = typoAscender; value = 950; }, { name = typoDescender; value = -250; }, { name = typoLineGap; value = 0; }, { name = winAscent; value = 979; }, { name = winDescent; value = 222; }, { name = hheaAscender; value = 950; }, { name = panose; value = (2,11,5,2,4,5,4,2,2,4); }',
+    glyphs: [glyph('a', { unicode: 97 })],
+  }));
+  const font = readSources(r.tree, r.designspace).font;
+  const out = writeGlyphs(font, r.tree, '');
+  const again = readGlyphs(out.text);
+  const before = parsePlist(ufoText(r, 'fontinfo.plist')), after = parsePlist(ufoText(again, 'fontinfo.plist'));
+  for (const k of ['openTypeOS2TypoAscender', 'openTypeOS2TypoDescender', 'openTypeOS2TypoLineGap', 'openTypeOS2WinAscent', 'openTypeOS2WinDescent', 'openTypeHheaAscender', 'openTypeOS2Panose', 'openTypeOS2Selection', 'openTypeOS2Type', 'postscriptUnderlinePosition']) {
+    assert.deepEqual(after[k], before[k], k);
+  }
+  assert.equal(after.openTypeOS2TypoAscender, 950);
+  assert.ok(!/fsType|underlinePosition/.test(out.text), "Glyphs' own defaults are not written out");
+  assert.match(out.text, /name = "Use Typo Metrics";\nvalue = 1;/);
 });
 
 test('real fonts 2: nonspacing marks get no width, as Glyphs exports them, and their width comes back in .glyphs (Figtree acutecomb)', async () => {

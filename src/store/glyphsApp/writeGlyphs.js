@@ -7,6 +7,8 @@
 //   kerning.plist -> kerningLTR per master; public.kern1. -> @MMK_L_, public.kern2. -> @MMK_R_
 //   features.fea -> one feature prefix, written as it is
 //   default master -> the Variable Font Origin custom parameter (its id)
+//   vertical metrics and other font info with a Glyphs parameter -> master custom parameters (customParams.js),
+//                   fsSelection bits 7 and 8 -> Use Typo Metrics and Has WWS Names on the font
 //   axis maps    -> the Axis Mappings custom parameter (user -> design per axis tag), when any axis has one or there are instances
 //   bracket glyphs -> <glyph>.BRACKET.varAltNN glyphs made from bracket layers on import (glyph lib
 //                   com.stemma.bracketLayer) go back as bracket layers of their glyph, with their axis rules;
@@ -27,6 +29,7 @@ import { readInstances, designAxes, readRules } from '../../formats/designspace.
 import { axisMap } from '../../core/designspace.js';
 import { BRACKET_LAYER_KEY } from './brackets.js';
 import { ORIGINAL_WIDTH_KEY } from './readGlyphs.js';
+import { paramsFromInfo, selectionParams } from './customParams.js';
 
 const r5 = (v) => Math.round(v * 1e5) / 1e5;
 /** A layer's width in Glyphs: a nonspacing mark read with no width gets its width from Glyphs back (glyphsLib builder/glyph.py, to_glyphs). */
@@ -75,8 +78,10 @@ export function writeGlyphs(font, tree, sourcesDir, { now = Date.now(), omitSkip
 
   const fontMaster = font.masters.map((m) => {
     const mm = m.metrics ?? {};
+    const params = paramsFromInfo(m.ufo?.fontinfo ?? {});
     return {
       axesValues: axes.length ? axes.map((a) => r5(m.location?.[a.tag] ?? 0)) : undefined,
+      customParameters: params.length ? params : undefined,
       id: m.id,
       metricValues: [{ pos: mm.ascender ?? 800 }, { pos: mm.capHeight ?? 700 }, { pos: mm.xHeight ?? 500 }, {}, { pos: mm.descender ?? -200 }],
       name: m.name,
@@ -146,6 +151,7 @@ export function writeGlyphs(font, tree, sourcesDir, { now = Date.now(), omitSkip
   single('manufacturerURL', info.openTypeNameManufacturerURL);
 
   const { customParameters, instances } = axesAndInstances(font, axes, def, notes);
+  customParameters.push(...selectionParams(info));
 
   const d = new Date(now);
   const date = `${d.toISOString().slice(0, 10)} ${d.toISOString().slice(11, 19)} +0000`;
