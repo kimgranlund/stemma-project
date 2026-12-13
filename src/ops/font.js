@@ -71,7 +71,19 @@ export function register(registry) {
           return { ...rest, familyName: name };
         }) };
       }
-      return { familyName: name, ...(instances ? { instances } : {}) };
+      // A master from another family (its UFO's own familyName, issue #252) keeps it, as such an instance does;
+      // one whose own name is the new family needs no name of its own any more.
+      let keptMasters = 0;
+      if (font.masters.some((/** @type {any} */ m) => m.ufo?.fontinfo?.familyName != null)) {
+        font.masters = font.masters.map((/** @type {any} */ m) => {
+          const own = m.ufo?.fontinfo?.familyName;
+          if (own == null) return m;
+          if (own !== name) { keptMasters++; return m; }
+          const { familyName: _same, ...fontinfo } = m.ufo.fontinfo;
+          return { ...m, ufo: { ...m.ufo, fontinfo } };
+        });
+      }
+      return { familyName: name, ...(instances ? { instances } : {}), ...(keptMasters ? { mastersInOtherFamilies: keptMasters } : {}) };
     },
   });
 

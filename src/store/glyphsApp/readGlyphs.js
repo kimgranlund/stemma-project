@@ -20,6 +20,7 @@
 //                            to_designspace_axes and to_designspace_instances give them (axes.js, 6.17.2,
 //                            read 12 December 2026): Axis Mappings, else Axis Location on every master,
 //                            else the active instances' weight and width classes
+//   variable font settings -> <variable-fonts> (type = variable instances; axes.js variableFontSettings, #252)
 //   bracket layers        -> <glyph>.BRACKET.varAltNN glyphs and designspace <rules> (brackets.js, glyphsLib
 //                            6.17.2 builder/bracket_layers.py and its preflight transformations, read 12 December 2026);
 //                            the "Feature for Feature Variations" parameter -> processing="last" (rclt) or the
@@ -31,7 +32,7 @@
 // .glyphspackage folders through package.js, both as Glyphs 3-shaped data.
 
 import { parseOpenStep } from './openstep.js';
-import { designspaceAxes, designspaceInstances } from './axes.js';
+import { designspaceAxes, designspaceInstances, variableFontSettings } from './axes.js';
 import { preflightBrackets, bracketGlyphs, expandKerning, BRACKET_LAYER_KEY } from './brackets.js';
 import { isGlyphs2, upgradeGlyphs2, numberOr } from './glyphs2.js';
 import { infoFromParams, GLYPHS_DEFAULT_INFO } from './customParams.js';
@@ -110,7 +111,15 @@ export function readGlyphsData(doc, { fileName = 'Font.glyphs' } = {}) {
   const srcMasters = src.fontMaster.map((m) => ({ ...m, id: String(m.id) }));
   const { axes: dsAxes, unmapped } = designspaceAxes(src, axes, srcMasters, srcMasters.find((m) => m.id === defaultMaster.id));
   const dsInstances = designspaceInstances(src, axes, dsAxes, unmapped, family);
-  for (const inst of src.instances ?? []) for (const p of inst.customParameters ?? []) if (!['Axis Location', 'familyName', 'postscriptFontName', 'weightClass', 'widthClass'].includes(p.name)) skip(`instance custom parameter ${p.name}`);
+  // Variable font settings (Glyphs 3 instances with type = variable) -> <variable-fonts> (#252).
+  const varFonts = variableFontSettings(src, dsAxes, family);
+  for (const inst of src.instances ?? []) {
+    const vf = inst.type === 'variable' ? varFonts.find((v) => v.name === String(inst.name ?? 'Regular')) : null;
+    for (const p of inst.customParameters ?? []) {
+      if (vf ? vf.mapped.has(p.name) : ['Axis Location', 'familyName', 'postscriptFontName', 'weightClass', 'widthClass'].includes(p.name)) continue;
+      skip(`${inst.type === 'variable' ? 'variable font setting' : 'instance'} custom parameter ${p.name}`);
+    }
+  }
 
   // Glyphs, kerning groups and the glyph order.
   const order = [];
@@ -231,7 +240,7 @@ export function readGlyphsData(doc, { fileName = 'Font.glyphs' } = {}) {
     const location = Object.fromEntries(axes.map((a, k) => [a.name, k < b.coordinates.length ? b.coordinates[k] : m.location[a.name]]));
     return { ...b, dir: m.dir, sourceName: `${family} ${m.name} ${b.name}`, location, folder: `glyphs.${glyphFileName(b.name, new Set()).replace(/\.glif$/, '')}` };
   });
-  tree.set(dsPath, designspace(dsAxes, masters, dsInstances, dsRules, braceSources));
+  tree.set(dsPath, designspace(dsAxes, masters, dsInstances, dsRules, braceSources, variableFontsXML(varFonts)));
   for (const m of masters) {
     const ufo = m.dir;
     tree.set(`${ufo}/metainfo.plist`, writePlist({ creator: 'app.stemma', formatVersion: 3 }));
@@ -329,7 +338,7 @@ function convertKerning(k) {
   return out;
 }
 
-function designspace(axes, masters, instances, { rules = [], last = false, tag = null } = {}, braceSources = []) {
+function designspace(axes, masters, instances, { rules = [], last = false, tag = null } = {}, braceSources = [], variableFonts = null) {
   const lines = ['<?xml version="1.0" encoding="UTF-8"?>', '<designspace format="5.0">'];
   const n = formatNumber;
   if (axes.length) {
@@ -359,6 +368,7 @@ function designspace(axes, masters, instances, { rules = [], last = false, tag =
     for (const b of mine) lines.push(`    <source filename="${escapeAttr(b.dir)}" name="${escapeAttr(b.sourceName)}" layer="${escapeAttr(b.name)}">`, ...loc(b.location), '    </source>');
   }
   lines.push('  </sources>');
+  if (variableFonts) lines.push(variableFonts);
   if (instances.length) {
     lines.push('  <instances>');
     for (const i of instances) {
@@ -370,6 +380,19 @@ function designspace(axes, masters, instances, { rules = [], last = false, tag =
   }
   if (tag) lines.push('  <lib>', '    <dict>', '      <key>com.github.fonttools.varLib.featureVarsFeatureTag</key>', `      <string>${escapeAttr(tag)}</string>`, '    </dict>', '  </lib>');
   lines.push('</designspace>', '');
+  return lines.join('\n');
+}
+
+/** The variable font settings as a designspace <variable-fonts> element (designspaceLib's layout), or null when there are none. */
+function variableFontsXML(settings) {
+  if (!settings.length) return null;
+  const lines = ['  <variable-fonts>'];
+  for (const vf of settings) {
+    lines.push(`    <variable-font name="${escapeAttr(vf.name)}" filename="${escapeAttr(vf.filename)}">`, '      <axis-subsets>', ...vf.axes.map((a) => `        <axis-subset name="${escapeAttr(a)}"/>`), '      </axis-subsets>');
+    if (Object.keys(vf.info).length) lines.push('      <lib>', ...toPlistLines({ 'public.fontInfo': vf.info }, 4).map((l) => (l.startsWith('\t') ? l.replace(/^\t+/, (t) => '  '.repeat(t.length)) : l)), '      </lib>');
+    lines.push('    </variable-font>');
+  }
+  lines.push('  </variable-fonts>');
   return lines.join('\n');
 }
 

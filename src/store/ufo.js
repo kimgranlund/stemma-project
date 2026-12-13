@@ -71,7 +71,7 @@ export function writeSources(font, dir) {
   for (const m of font.masters) {
     const ufo = join(dir, ufoDirs.get(m.id));
     files.set(join(ufo, 'metainfo.plist'), writePlist({ creator: 'app.stemma', formatVersion: 3 }));
-    const info = { ...(m.ufo?.fontinfo ?? {}), familyName: font.familyName, styleName: m.name, unitsPerEm: font.unitsPerEm };
+    const info = { ...(m.ufo?.fontinfo ?? {}), familyName: m.ufo?.fontinfo?.familyName ?? font.familyName, styleName: m.name, unitsPerEm: font.unitsPerEm };
     for (const k of METRIC_KEYS) if (m.metrics?.[k] != null) info[k] = m.metrics[k];
     if (m.zones) Object.assign(info, zonesToBlues(m));
     files.set(join(ufo, 'fontinfo.plist'), writePlist(sortKeys(info)));
@@ -174,7 +174,7 @@ function writeDesignspace(font, ufoDirs) {
   }
   out.push('  <sources>');
   for (const m of font.masters) {
-    out.push(`    <source${attrString({ filename: ufoDirs.get(m.id), name: m.name, familyname: font.familyName, stylename: m.name })}>`);
+    out.push(`    <source${attrString({ filename: ufoDirs.get(m.id), name: m.name, familyname: m.ufo?.fontinfo?.familyName ?? font.familyName, stylename: m.name })}>`);
     out.push('      <location>');
     for (const a of axes) out.push(`        <dimension${attrString({ name: a.name, xvalue: formatNumber(m.location?.[a.tag] ?? userToDesign(a, a.default)) })}/>`);
     out.push('      </location>');
@@ -336,6 +336,9 @@ export function readSources(tree, designspacePath) {
     const zones = bluesToZones(infoRest, metrics);
     if (zones) { delete infoRest.postscriptBlueValues; delete infoRest.postscriptOtherBlues; }
     font.familyName ??= familyName ?? null;
+    // A source in another family keeps its own name (Mutator Slab's masters in Mutator Sans and Slab), since
+    // fontmake names its fonts from the default source's UFO (issue #252); the same family is the font's.
+    if (familyName != null && familyName !== font.familyName) infoRest.familyName = familyName;
     if (unitsPerEm != null) font.unitsPerEm = num(unitsPerEm);
     const master = {
       id, name: s.styleName ?? styleName ?? s.name ?? id, location: s.location, metrics, ...(zones ? { zones } : {}),

@@ -30,7 +30,9 @@ import { readInstances, designAxes, readRules } from '../../formats/designspace.
 import { axisMap } from '../../core/designspace.js';
 import { BRACKET_LAYER_KEY } from './brackets.js';
 import { ORIGINAL_WIDTH_KEY } from './readGlyphs.js';
-import { paramsFromInfo, selectionParams } from './customParams.js';
+import { paramsFromInfo, selectionParams, variableSettingFromInfo } from './customParams.js';
+import { libFontInfo } from '../../export/variable.js';
+import { firstElement, sourceOf } from '../../formats/xml.js';
 
 const r5 = (v) => Math.round(v * 1e5) / 1e5;
 /** A layer's width in Glyphs: a nonspacing mark read with no width gets its width from Glyphs back (glyphsLib builder/glyph.py, to_glyphs). */
@@ -163,6 +165,8 @@ export function writeGlyphs(font, tree, sourcesDir, { now = Date.now(), omitSkip
   customParameters.push(...selectionParams(info));
 
   const d = new Date(now);
+  const otherFamilies = font.masters.filter((m) => m.ufo?.fontinfo?.familyName != null && m.ufo.fontinfo.familyName !== font.familyName);
+  if (otherFamilies.length) notes.add(`A .glyphs file has one family name, so ${otherFamilies.map((m) => `${m.name} (${m.ufo.fontinfo.familyName})`).join(', ')} ${otherFamilies.length === 1 ? 'is' : 'are'} written in ${font.familyName}.`);
   const date = `${d.toISOString().slice(0, 10)} ${d.toISOString().slice(11, 19)} +0000`;
   const doc = {
     '.appVersion': '3260',
@@ -307,5 +311,33 @@ function axesAndInstances(font, axes, def, notes) {
       properties: prop.length ? prop : undefined,
     };
   });
+  instances.push(...variableSettings(font, axes, notes));
   return { customParameters, instances: instances.length ? instances : undefined };
+}
+
+/**
+ * The designspace's <variable-font>s as Glyphs 3 variable font settings (type = variable), the reverse of
+ * readGlyphs (#252): one that spans every axis in full, with its name, a fileName parameter when its file
+ * name is not the one Glyphs makes from the family and the name, and its public.fontInfo as properties and
+ * parameters. A font over part of the axes has no Glyphs form and is named in the notes.
+ * @param {any} font @param {any[]} axes @param {Set<string>} notes
+ */
+function variableSettings(font, axes, notes) {
+  const xml = (font.designspace?.extra ?? []).find((x) => /^\s*<variable-fonts[\s>]/.test(x));
+  if (!xml) return [];
+  const out = [];
+  for (const vf of elements(parseXML(xml), 'variable-font')) {
+    const name = vf.attrs.name ?? 'Regular';
+    const subsets = elements(firstElement(vf, 'axis-subsets') ?? { children: [] }, 'axis-subset');
+    const full = subsets.length === axes.length && axes.every((a) => subsets.some((s) => s.attrs.name === a.name && Object.keys(s.attrs).length === 1));
+    if (!full) { notes.add(`The variable font ${name} spans part of the axes, which a Glyphs variable font setting cannot say, so it is left out.`); continue; }
+    const lib = firstElement(vf, 'lib');
+    const { info } = libFontInfo(lib ? sourceOf(xml, lib) : null);
+    const { properties, customParameters, left } = variableSettingFromInfo(info ?? {});
+    if (left.length) notes.add(`The variable font ${name} loses font info Glyphs has no field for: ${left.join(', ')}.`);
+    const glyphsName = `${font.familyName}${name !== 'Regular' ? `-${name}` : ''}VF`.replace(/ /g, '');
+    if (vf.attrs.filename != null && vf.attrs.filename !== glyphsName) customParameters.unshift({ name: 'fileName', value: vf.attrs.filename });
+    out.push({ customParameters: customParameters.length ? customParameters : undefined, name, properties: properties.length ? properties : undefined, type: 'variable' });
+  }
+  return out;
 }

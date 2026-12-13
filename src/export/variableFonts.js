@@ -14,7 +14,11 @@
 // only the masters, intermediate layers and named instances whose user location falls inside the
 // region kept. Its default master is the one at the region's default.
 //
-//   variableFontPlan(font)            -> { single, fonts: [{ name, fileName, ranges, pinned, implicit, problem? }], problems }
+//   variableFontPlan(font)            -> { single, fontInfo, fonts: [{ name, fileName, ranges, pinned, implicit, fontInfo, problem? }], problems }
+//
+// Each font's own font info (fontInfo, public.fontInfo) is the designspace root <lib>'s with the
+// <variable-font>'s <lib> over it (split.py splitVariableFonts); compileVariable applies it over the
+// default master's info. The single font takes the root's.
 //   chooseVariableFonts(plan, only)   -> the fonts to build (one by name or file name, or all)
 //   plannedVariableFiles(plan, only)  -> { files, clashes, refused, lines } for the export summary
 //   subsetFont(font, vf)              -> { font, dropped } or { problem }
@@ -23,11 +27,11 @@
 import { designAxes, mapToDesign, mapToUser, readInstances } from '../formats/designspace.js';
 import { parseXML, elements, firstElement, sourceOf } from '../formats/xml.js';
 import { fileNameClashes } from './sources.js';
-import { compileVariable } from './variable.js';
+import { compileVariable, libFontInfo, variableFontInfo } from './variable.js';
 
 /** @typedef {{ tag: string, name: string, min: number, max: number, default: number }} RangeAxis */
 /** @typedef {{ tag: string, name: string, value: number }} PinnedAxis */
-/** @typedef {{ name: string, fileName: string | null, problem?: string, ranges: RangeAxis[], pinned: PinnedAxis[], implicit: boolean, fontInfo?: boolean }} VariableFontPlan */
+/** @typedef {{ name: string, fileName: string | null, problem?: string, ranges: RangeAxis[], pinned: PinnedAxis[], implicit: boolean, fontInfo: Record<string, any> | null }} VariableFontPlan */
 
 /** A number as Python prints a float (fontTools names discrete values that way: ital0.0, wdth87.5). */
 function pyFloat(v) {
@@ -55,11 +59,14 @@ function safeStem(stem, what) {
 /**
  * The variable fonts the designspace describes.
  * @param {any} font
- * @returns {{ single: boolean, fonts: VariableFontPlan[], problems: string[] }}
+ * @returns {{ single: boolean, fontInfo: Record<string, any> | null, fonts: VariableFontPlan[], problems: string[] }}
  */
 export function variableFontPlan(font) {
   const userAxes = font.designspace?.axes ?? [];
   const problems = [];
+  const root = variableFontInfo(font);
+  if (root.problem) problems.push(`The designspace's root <lib> is not used for the variable fonts: ${root.problem}.`);
+  const rootInfo = root.info;
   const fonts = [];
   const xml = (font.designspace?.extra ?? []).find((x) => /^\s*<variable-fonts[\s>]/.test(x));
   if (xml) {
@@ -91,14 +98,16 @@ export function variableFontPlan(font) {
       }
       const named = safeStem(stem, fileAttr != null ? `its filename "${fileAttr}"` : `its name "${name}"`);
       const lib = firstElement(vf, 'lib');
-      const fontInfo = !!lib && /<key>public\.fontInfo<\/key>/.test(sourceOf(xml, lib));
-      fonts.push({ name, fileName: named.fileName ?? null, ...(problem || named.problem ? { problem: problem ?? named.problem } : {}), ranges, pinned, implicit: false, ...(fontInfo ? { fontInfo: true } : {}) });
+      const own = libFontInfo(lib ? sourceOf(xml, lib) : null);
+      if (own.problem) problem ??= own.problem;
+      const fontInfo = rootInfo || own.info ? { ...rootInfo, ...own.info } : null;
+      fonts.push({ name, fileName: named.fileName ?? null, ...(problem || named.problem ? { problem: problem ?? named.problem } : {}), ranges, pinned, implicit: false, fontInfo });
     }
     if (!fonts.length) problems.push('The designspace has a <variable-fonts> element with no <variable-font> in it, so the one variable font of every axis is built.');
-    else return { single: false, fonts, problems };
+    else return { single: false, fontInfo: rootInfo, fonts, problems };
   }
   const discrete = userAxes.filter((a) => a.values);
-  if (!discrete.length) return { single: true, fonts: [], problems };
+  if (!discrete.length) return { single: true, fontInfo: rootInfo, fonts: [], problems };
   const continuous = userAxes.filter((a) => !a.values).map((a) => ({ tag: a.tag, name: a.name, min: a.minimum, max: a.maximum, default: a.default }));
   /** @type {number[][]} */
   let combos = [[]];
@@ -107,9 +116,9 @@ export function variableFontPlan(font) {
   for (const values of combos) {
     const name = base + discrete.map((a, i) => `-${a.tag}${pyFloat(values[i])}`).join('');
     const named = safeStem(name, `the designspace's file name`);
-    fonts.push({ name, fileName: named.fileName ?? null, ...(named.problem ? { problem: named.problem } : {}), ranges: continuous, pinned: discrete.map((a, i) => ({ tag: a.tag, name: a.name, value: values[i] })), implicit: true });
+    fonts.push({ name, fileName: named.fileName ?? null, ...(named.problem ? { problem: named.problem } : {}), ranges: continuous, pinned: discrete.map((a, i) => ({ tag: a.tag, name: a.name, value: values[i] })), implicit: true, fontInfo: rootInfo });
   }
-  return { single: false, fonts, problems };
+  return { single: false, fontInfo: rootInfo, fonts, problems };
 }
 
 /** One line per planned font: its file, the axes it varies along and where the others are pinned. */
@@ -259,11 +268,10 @@ export async function compileVariableFonts(font, { tree = null, srcDir = '', omi
   const fonts = [], failed = [], notes = new Set(plan.problems);
   for (const vf of chosen) {
     if (vf.problem) { failed.push({ font: vf.name, reason: vf.problem }); continue; }
-    if (vf.fontInfo) notes.add(`${vf.name}: its own font info (public.fontInfo in its <lib>) is not applied yet; its names come from its default master.`);
     const sub = subsetFont(font, vf);
     if (!sub.font) { failed.push({ font: vf.name, reason: sub.problem }); continue; }
     try {
-      const r = await compileVariable(sub.font, { tree, srcDir, omitSkipped });
+      const r = await compileVariable(sub.font, { tree, srcDir, omitSkipped, fontInfo: vf.fontInfo });
       if (!r) throw new Error('nothing was built');
       fonts.push({ ...r.font, fileName: /** @type {string} */ (vf.fileName), vf, defaultMaster: sub.font.defaultMaster });
       for (const n of r.notes) notes.add(chosen.length > 1 ? `${vf.fileName}: ${n}` : n);

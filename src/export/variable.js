@@ -18,6 +18,8 @@
 import { exportTargets, resolveExportTarget, skipExportGlyphs, skippedTreatments, featuresSource, featureSyntaxProblem } from './sources.js';
 import { fontLayout } from './features.js';
 import { designAxes, mapToUser, readRules } from '../formats/designspace.js';
+import { parseXML, firstElement } from '../formats/xml.js';
+import { fromElement, num } from '../formats/plist.js';
 import { featureVariations, variationLookups } from './featureVars.js';
 import { flatPaths, directionFlips, reversed, segmentList, compositeOK, asF2Dot14 } from './outlines.js';
 import { curvesToQuadratic } from './cu2qu.js';
@@ -155,11 +157,13 @@ const MVAR_TAGS = {
  */
 /**
  * @param {any} font
- * @param {{ tree?: any, srcDir?: string, omitSkipped?: boolean, now?: number, italic?: boolean, linkItalic?: boolean }} [opts]
+ * @param {{ tree?: any, srcDir?: string, omitSkipped?: boolean, now?: number, italic?: boolean, linkItalic?: boolean, fontInfo?: Record<string, any> | null }} [opts]
  *   italic: build the variable italic (issue #85) instead of the upright; null comes back when the default master has no enabled recipe
  *   linkItalic: the upright's variable italic is built beside it, so its STAT names it Roman, linked to Italic
+ *   fontInfo: the variable font's own font info (public.fontInfo), applied over the default master's; left out,
+ *     the designspace's root <lib> gives it (variableFontInfo), and null applies none
  */
-export async function compileVariable(font, { tree = null, srcDir = '', omitSkipped = false, now = Date.now(), italic = false, linkItalic = false } = {}) {
+export async function compileVariable(font, { tree = null, srcDir = '', omitSkipped = false, now = Date.now(), italic = false, linkItalic = false, fontInfo = undefined } = {}) {
   if (font.masters.length < 2) throw new Error('export variable: a variable font needs at least two masters; this font has one. Export otf or ttf instead.');
   const feaProblem = featureSyntaxProblem(font, tree, srcDir);
   if (feaProblem) throw new Error(`export variable: ${feaProblem}`);
@@ -389,12 +393,29 @@ export async function compileVariable(font, { tree = null, srcDir = '', omitSkip
   const infos = masterTargets.map((t, i) => (slant
     ? resolveInfo(font, derivedTarget(t, slant.recipe, { styleName: t.id === def.id ? slant.recipe.styleName : italicName(t.styleName) }), { ...resolved[i], info: { ...resolved[i].info, italicAngle: italicAngleOf(slant.recipe) } })
     : resolveInfo(font, t, resolved[i])));
-  const info = infos[defIdx];
+  let info = infos[defIdx];
+  const before = info;
   const mvarRecords = [];
   for (const [tag, key] of Object.entries(MVAR_TAGS)) {
     const vals = infos.map((x) => otRound(x[key]));
     if (vals.every((v) => v === vals[0])) continue;
     mvarRecords.push({ tag, row: pad(rowOver(model.supports, model.deltas(vals, otRound))) });
+  }
+  // The variable font's own font info (public.fontInfo), over the default master's once the masters are
+  // merged, as ufo2ft's InfoCompiler applies it: MVAR keeps the masters' deltas and only the default values change.
+  const own = fontInfo === undefined ? variableFontInfo(font).info : fontInfo;
+  if (own && Object.keys(own).length) {
+    const { openTypeOS2WeightClass, openTypeOS2WidthClass, ...rest } = own;
+    const pick = (keys) => Object.fromEntries(keys.filter((k) => rest[k] != null).map((k) => [k, rest[k]]));
+    const named = pick(TARGET_INFO);
+    const metrics = Object.fromEntries(Object.entries(pick(METRIC_INFO)).map(([k, v]) => [k, num(v)]));
+    const fields = Object.fromEntries(Object.entries(rest).filter(([k]) => !TARGET_INFO.includes(k) && !METRIC_INFO.includes(k)));
+    const t = masterTargets[defIdx];
+    const base = slant ? derivedTarget(t, slant.recipe, { styleName: slant.recipe.styleName }) : t;
+    const baseInfo = slant ? { ...resolved[defIdx].info, italicAngle: italicAngleOf(slant.recipe) } : resolved[defIdx].info;
+    info = { ...resolveInfo(font, { ...base, ...named }, { ...resolved[defIdx], metrics: { ...resolved[defIdx].metrics, ...metrics }, info: { ...baseInfo, ...fields } }), weightClass: info.weightClass, widthClass: info.widthClass };
+    notes.add(`The variable font's own font info (public.fontInfo) is applied over the default master's: ${Object.keys(rest).join(', ') || 'nothing else'}.`);
+    if (openTypeOS2WeightClass != null || openTypeOS2WidthClass != null) notes.add('Its weight and width class stay the default master\'s, as fontmake 3.12.2 keeps them (ufo2ft 3.11.0 postProcessor apply_fontinfo restores both unless the key is openTypeOSWeightClass, a spelling no UFO uses).');
   }
 
   // Names: the default master's, then axis names and instance names from 256, each string once.
@@ -405,12 +426,19 @@ export async function compileVariable(font, { tree = null, srcDir = '', omitSkip
     return extra.get(s);
   };
   const fAxes = fvarAxes.map((a) => ({ tag: a.tag, ...a.user, nameID: nameID(a.name ?? a.tag) }));
-  const instances = targets.filter((t) => t.kind === 'instance').map((t) => ({ t, styleName: slant ? italicName(t.styleName) : t.styleName })).map(({ t, styleName }) => ({
-    styleName,
-    upright: t.styleName,
-    nameID: nameID(styleName),
-    coords: fvarAxes.map((a) => Math.max(a.user.min, Math.min(a.user.max, t.userLocation[a.tag]))),
-  }));
+  // fontTools varLib names an instance at the default location by name ID 2 or 17 when that record already says its
+  // style name (varLib/__init__.py _add_fvar, 4.69.1), so a variable font's own font info that renames that record
+  // renames the instance too, as fontmake's fonts show it (ufo2ft InfoCompiler moves 17 to 2 when 17 goes).
+  const atDefaultName = (/** @type {string} */ s) => {
+    if (info === before) return s;
+    const id = before.names[2] === s ? 2 : before.names[17] === s ? 17 : null;
+    return id == null ? s : (info.names[id] ?? info.names[2] ?? s);
+  };
+  const instances = targets.filter((t) => t.kind === 'instance').map((t) => ({ t, styleName: slant ? italicName(t.styleName) : t.styleName })).map(({ t, styleName }) => {
+    const coords = fvarAxes.map((a) => Math.max(a.user.min, Math.min(a.user.max, t.userLocation[a.tag])));
+    const shown = coords.every((c, k) => c === fvarAxes[k].user.default) ? atDefaultName(styleName) : styleName;
+    return { styleName, upright: t.styleName, nameID: nameID(shown), coords };
+  });
   // STAT axis values for the design axes, named from the upright named instances (see statValuesFromInstances).
   // The default master names the default too, when no instance sits there (a Light default with no instances is Light, not Regular).
   const atDefault = instances.some((i) => i.coords.every((c, k) => c === fAxes[k].default));
@@ -515,6 +543,38 @@ export async function compileVariable(font, { tree = null, srcDir = '', omitSkip
     },
     notes: [...notes],
   };
+}
+
+/** public.fontInfo keys that name the target itself rather than a font info field resolveInfo reads. */
+const TARGET_INFO = ['familyName', 'styleName', 'postscriptFontName', 'styleMapFamilyName', 'styleMapStyleName'];
+/** public.fontInfo keys Stemma keeps as master metrics. */
+const METRIC_INFO = ['ascender', 'descender', 'xHeight', 'capHeight'];
+
+/**
+ * The public.fontInfo dictionary in a <lib> element's text (a designspace's root <lib>, or a <variable-font>'s),
+ * as fontTools 4.69.1 designspaceLib reads it: { info } (null when there is none), or { problem } when the lib is not a plist dict.
+ * @param {string | null | undefined} libXML
+ * @returns {{ info: Record<string, any> | null, problem?: string }}
+ */
+export function libFontInfo(libXML) {
+  if (!libXML) return { info: null };
+  try {
+    const lib = parseXML(libXML);
+    const dict = firstElement(lib, 'dict');
+    const v = dict ? fromElement(dict) : {};
+    const info = v['public.fontInfo'];
+    if (info == null) return { info: null };
+    if (typeof info !== 'object' || Array.isArray(info)) return { info: null, problem: 'its public.fontInfo is not a dictionary' };
+    return { info };
+  } catch (err) {
+    return { info: null, problem: `its <lib> could not be read (${String(/** @type {any} */ (err)?.message ?? err)})` };
+  }
+}
+
+/** The designspace root <lib>'s public.fontInfo, which every variable font the designspace describes starts from (fontTools split.py splitVariableFonts). */
+export function variableFontInfo(font) {
+  const raw = (font.designspace?.extra ?? []).find((x) => /^\s*<lib[\s>]/.test(x));
+  return libFontInfo(raw);
 }
 
 const ELIDABLE = new Set(['regular', 'normal']);
