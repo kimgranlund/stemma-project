@@ -181,9 +181,9 @@ export function applyCalt(font, runs, { master = font.masters?.[0]?.id, enabled 
  * @param {string | undefined} master
  */
 function advanceOf(font, run, master) {
-  if (master === undefined) return 0;
-  if (run.glyph) return font.glyphs[run.glyph]?.layers[master]?.width ?? 0;
-  if (run.space) return font.glyphs.space?.layers[master]?.width ?? 250;
+  const layerOf = (/** @type {string} */ name) => (master === undefined ? undefined : font.glyphs[name]?.layers[master]);
+  if (run.glyph) return layerOf(run.glyph)?.width ?? 0;
+  if (run.space) return layerOf('space')?.width ?? 250;
   if (run.missing) return 560;
   return 0;
 }

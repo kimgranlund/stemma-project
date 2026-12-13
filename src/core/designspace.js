@@ -157,7 +157,7 @@ export function instanceLocation(font, inst, axes = axesOf(font)) {
   if (linked) return masterLocation(font, linked, axes);
   return Object.fromEntries(axes.map((a) => {
     const c = inst.location?.[a.tag];
-    return [a.tag, c == null ? designDefault(a) : c.design != null ? c.design : userToDesign(a, c.user ?? 0)];
+    return [a.tag, c?.design != null ? c.design : c?.user != null ? userToDesign(a, c.user) : designDefault(a)];
   }));
 }
 
