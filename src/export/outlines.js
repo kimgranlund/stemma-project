@@ -12,12 +12,10 @@
 // glyph name, all with masterId 'export', so componentPaths can find bases.
 
 import { segmentsOf, componentPaths, pathRoles, pathArea } from '../core/model.js';
-import { cubicBBox } from '../core/geometry.js';
+import { cubicBBox, lerp } from '../core/geometry.js';
 import { pathOps } from '../pathops/index.js';
 import { cubicToQuadratic } from './cu2qu.js';
-import { otRound } from './tables.js';
-
-const lerp = (a, b, t) => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+import { otRound, otRoundPoint } from './tables.js';
 
 /**
  * A path whose segments are all lines or cubics. A segment ending at a node read
@@ -100,8 +98,6 @@ export function segmentList(path) {
   return segmentsOf(path).map((s) => ({ type: s.handles.length ? 'cubic' : 'line', pts: [P[s.start], ...s.handles.map((i) => P[i]), P[s.end]] }));
 }
 
-const rnd = (p) => ({ x: otRound(p.x), y: otRound(p.y) });
-
 /**
  * A component's 2×2 as the glyf table stores it (F2Dot14, 1/16384), so bounds and maxp are
  * figured from the numbers the font holds, as fontTools does when it reads them back (a 0.85
@@ -152,7 +148,7 @@ export function glyphOutline(font, name, { flavor, keepOverlaps = false, exporte
   const decomposed = !!layer.components?.length;
 
   if (flavor === 'cff') {
-    const cubic = paths.map((p) => segmentList(p).map((s) => ({ type: s.type, pts: s.pts.map(rnd) })));
+    const cubic = paths.map((p) => segmentList(p).map((s) => ({ type: s.type, pts: s.pts.map(otRoundPoint) })));
     return { cubic, bounds: boundsOfCubic(cubic), openPaths: open, decomposed };
   }
   // TrueType: quadratics from the unrounded cubics, then round, then reverse to clockwise-outer.
@@ -160,7 +156,7 @@ export function glyphOutline(font, name, { flavor, keepOverlaps = false, exporte
     const segs = segmentList(p);
     const out = [];
     for (const s of segs) {
-      if (s.type === 'line') { out.push({ ...rnd(s.pts[1]), on: true }); continue; }
+      if (s.type === 'line') { out.push({ ...otRoundPoint(s.pts[1]), on: true }); continue; }
       const q = cubicToQuadratic(s.pts.map((pt) => [pt.x, pt.y]), maxErr);
       for (let i = 1; i < q.length; i++) out.push({ x: otRound(q[i][0]), y: otRound(q[i][1]), on: i === q.length - 1 });
     }

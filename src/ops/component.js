@@ -11,7 +11,7 @@ import { valueFor } from './shape.js';
 import { resolveLayerBindings } from '../core/bindings.js';
 import { isSmart } from '../core/smart.js';
 import { glyphNameProblem } from '../core/unicode.js';
-import { mustGlyph } from './util.js';
+import { mustGlyph, perMasterNumber } from './util.js';
 import { parseUnicodes, warnTaken } from './glyph.js';
 /** @import { Registry } from '../core/registry.js' */
 
@@ -24,11 +24,6 @@ const idsIn = (v) => (typeof v === 'string'
   : v && typeof v === 'object' ? Object.values(v).flatMap(idsIn) : []);
 
 const transformSchema = { type: 'array', items: { type: 'number' }, minItems: 6, description: '[xScale, xyScale, yxScale, yScale, xOffset, yOffset], as UFO writes it' };
-const perMasterNumber = {
-  description: 'A number, or one per master keyed by master name',
-  anyOf: [{ type: 'number' }, { type: 'object' }],
-};
-
 /** A placement that follows an anchor is moved by its anchors; moving it by hand needs it set to manual first. */
 function mustBeMovable(c, ctx) {
   if (c.bind?.mode === 'live' && c.bind.anchor) return ctx.fail(`${c.id} (${c.base}) follows the ${c.bind.anchor} anchor, so it moves with it; set it to manual first (setComponentBinding id=${c.id} mode=manual) or move the anchor`);

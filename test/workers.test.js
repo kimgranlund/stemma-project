@@ -242,3 +242,15 @@ test('metrics of a composite glyph is the same in the pool and in view', async (
   const inView = createSession({ font: s.font, glyph: 'o.shift' }).tools.metrics();
   assert.deepEqual(pooled.glyphs['o.shift'], inView.glyphs['o.shift']);
 });
+
+// W5: every node type the vocabulary names survives a snapshot, so the encoding cannot fall behind it.
+test('a snapshot keeps every node type in the nodeType scheme', async () => {
+  const { readFileSync } = await import('node:fs');
+  const scheme = JSON.parse(readFileSync(new URL('../src/vocab/schemes/nodeType.json', import.meta.url), 'utf8'));
+  const types = scheme.concepts.map((c) => c.notation);
+  assert.ok(types.length >= 4);
+  const points = types.map((t, i) => ({ id: `n${i + 1}`, kind: 'node', nodeType: t, x: i * 10, y: 0 }));
+  const layer = { width: 500, paths: [{ id: 'p1', closed: true, points }], components: [] };
+  const { data } = encodeLayers([{ glyph: 'x', master: 'm', layer }]);
+  assert.deepEqual(decodeLayer(data[0]).paths[0].points.map((p) => p.nodeType), types);
+});

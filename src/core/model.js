@@ -64,6 +64,14 @@ export function newId(layer, prefix) {
 }
 
 /**
+ * The font's units per em, or 1000 (the UFO default) when the font does not say. Takes a font or
+ * anything that carries its unitsPerEm, such as a treatment env.
+ * @param {{ unitsPerEm?: number } | null | undefined} font
+ * @returns {number}
+ */
+export const unitsPerEmOf = (font) => font?.unitsPerEm ?? 1000;
+
+/**
  * @param {string} nodeId
  * @returns {string}
  */

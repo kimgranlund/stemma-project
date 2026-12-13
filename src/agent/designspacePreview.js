@@ -9,6 +9,7 @@ import { designAxes, readInstances, mapToUser } from '../store/ufo.js';
 import { glyphAt } from '../core/interpolate.js';
 import { layerBounds, defaultMasterOf, componentPaths } from '../core/model.js';
 import { drawOutSmart } from '../core/smart.js';
+import { round2 } from '../core/geometry.js';
 
 /**
  * Words that rank a style by height, smallest first, compared only between places that differ on
@@ -26,7 +27,6 @@ export function heightRank(name) {
 /** Glyphs tried for the proof after the one in view, when that one is missing or has no ink. */
 const PROOF_GLYPHS = ['n', 'x', 'H', 'o', 'i'];
 
-const round = (v) => Math.round(v * 100) / 100;
 
 /**
  * Every master and named instance: { kind, id, name, location (design), user (user) }.
@@ -34,7 +34,7 @@ const round = (v) => Math.round(v * 100) / 100;
  */
 function placesOf(font) {
   const axes = designAxes(font);
-  const userOf = (loc) => Object.fromEntries(axes.map((a) => [a.tag, round(mapToUser(a, loc[a.tag]))]));
+  const userOf = (loc) => Object.fromEntries(axes.map((a) => [a.tag, round2(mapToUser(a, loc[a.tag]))]));
   const masters = font.masters.map((m) => {
     const location = Object.fromEntries(axes.map((a) => [a.tag, m.location?.[a.tag] ?? a.default]));
     return { kind: 'master', id: m.id, name: m.name, location, user: userOf(location) };
@@ -55,7 +55,7 @@ function measure(font, glyph, location, axes) {
   const r = glyphAt(font, glyph, location, { axes, draw: (l, mid) => drawnOut(font, l, mid) });
   if (!r.layer) return { problem: r.problem };
   const box = layerBounds(r.layer, font);
-  return box ? { height: round(box.yMax), baseline: round(box.yMin), advance: round(r.layer.width) } : { problem: 'no ink' };
+  return box ? { height: round2(box.yMax), baseline: round2(box.yMin), advance: round2(r.layer.width) } : { problem: 'no ink' };
 }
 
 /** The glyph to proof: the one in view when it has ink at the default master, else a usual reference glyph. */

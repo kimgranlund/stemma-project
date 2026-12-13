@@ -21,6 +21,8 @@ import { UNICODE_RANGES, MAC_GLYPH_NAMES } from './data.js';
 import { coverageTable, assembleLayout, buildGDEF, GeneratedLookup } from './layout.js';
 
 export const otRound = (v) => Math.floor(v + 0.5);
+/** A point with both coordinates rounded as OpenType rounds. */
+export const otRoundPoint = (p) => ({ x: otRound(p.x), y: otRound(p.y) });
 
 // ---------------------------------------------------------------- head
 

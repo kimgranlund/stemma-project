@@ -92,7 +92,10 @@ export function commitTools(shared) {
         return { rejected: id };
       }
       const p = s.proposals.get(id ?? [...s.proposals.keys()].pop());
-      if (!p) throw new Error(`No open proposal ${id ?? ''}`.trim());
+      if (!p) {
+        const open = [...s.proposals.keys()];
+        throw new Error(`No open proposal ${id ?? ''}`.trim() + (open.length ? `. Open proposals: ${open.join(', ')}.` : '. Nothing is open: make one with edit or apply and propose: true.'));
+      }
       const masterSetChanged = !!p.masters && p.masters.before.map((m) => m.id).join('\n') !== p.masters.after.map((m) => m.id).join('\n');
       const group = (p.groups ?? []).find((x) => x.whole);
       if ((group || masterSetChanged) && !reject && (glyphs || exceptGlyphs)) {
