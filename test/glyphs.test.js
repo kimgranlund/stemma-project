@@ -250,3 +250,14 @@ test('planGlyphSet, the plan the Grid previews: missing, existing (under any nam
   assert.equal(Object.keys(font.glyphs).length, 5, 'planning writes nothing');
   assert.throws(() => planGlyphSet(font, ''), /give characters/);
 });
+
+test('a step that gives both the old and the new argument name is refused, not silently merged', () => {
+  // From the review of #256: name and glyph together used to collapse to whichever came last,
+  // so deleteGlyph { glyph: 'o', name: 'v' } deleted v.
+  const font = createSampleFont();
+  for (const step of [{ op: 'deleteGlyph', args: { glyph: 'o', name: 'v' } }, { op: 'renameGlyph', args: { glyph: 'n', name: 'o', to: 'x' } }]) {
+    assert.throws(() => registry.apply(font, step), /name and glyph name the same argument/);
+    assert.throws(() => runStepsOnFont(registry, font, 'm-light', [step]), /name and glyph name the same argument/);
+  }
+  assert.ok(registry.apply(font, { op: 'deleteGlyph', args: { name: 'o' } }).font, 'the old name alone still works');
+});

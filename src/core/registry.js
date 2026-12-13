@@ -112,6 +112,8 @@ export function createRegistry() {
     const upgrade = (args, warnings) => {
       const moved = former.filter(([k]) => k in args);
       if (!moved.length) return args;
+      const both = moved.filter(([k, v]) => k !== v && v in args);
+      if (both.length) throw new OperationError(full.name, both.map(([k, v]) => `${k} and ${v} name the same argument; give only ${v}`), full.example);
       warnings.push({ code: 'renamed', message: `${full.name}: ${moved.map(([k, v]) => `${k} is now ${v}`).join(', ')}; the old argument name works until the next release`, ids: [], op: full.name });
       return Object.fromEntries(Object.entries(args).map(([k, v]) => [full.formerArgs[k] ?? k, v]));
     };
@@ -174,6 +176,8 @@ export function createRegistry() {
     const moved = Object.entries(map).filter(([k]) => k in given);
     if (!a && !moved.length) return null;
     const to = a?.to ?? step.op;
+    const both = moved.filter(([k, v]) => k !== v && v in given);
+    if (both.length) throw new OperationError(to, both.map(([k, v]) => `${k} and ${v} name the same argument; give only ${v}`));
     const args = Object.fromEntries(Object.entries(given).map(([k, v]) => [map[k] ?? k, v]));
     const what = moved.map(([k, v]) => `${k} is now ${v}`).join(', ');
     const message = a
