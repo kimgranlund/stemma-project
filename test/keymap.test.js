@@ -4,7 +4,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { canvasKey } from '../src/canvas/keymap.js';
-import { nextPoint } from '../src/canvas/selectionActions.js';
+import { nextPoint, fitCurveSegments, fitCurveTension, invertSelection } from '../src/canvas/selectionActions.js';
+import { pointsInPolygon } from '../src/canvas/hittest.js';
+import { zoomBox } from '../src/canvas/navTool.js';
+import { TOOLS, uiManifest } from '../src/ui/uiManifest.js';
 import { makeLayer } from '../src/core/model.js';
 
 const mac = (e) => canvasKey(e, { mac: true });
@@ -33,7 +36,8 @@ test('Cmd-1 to Cmd-9 pick a master; Cmd is Ctrl off the Mac', () => {
   assert.deepEqual(mac(key('1', 'Digit1', { metaKey: true })), { cmd: 'master', index: 0 });
   assert.deepEqual(pc(key('9', 'Digit9', { ctrlKey: true })), { cmd: 'master', index: 8 });
   assert.equal(mac(key('1', 'Digit1', { ctrlKey: true })), null);
-  assert.equal(mac(key('0', 'Digit0', { metaKey: true })), null);
+  // Cmd-0 is Zoom to Active Layer, as in Glyphs, not a tenth master.
+  assert.deepEqual(mac(key('0', 'Digit0', { metaKey: true })), { cmd: 'zoom', to: 'fit' });
 });
 
 test('arrow keys nudge 1, 10 with Shift, 100 with Cmd; Ctrl-Option keeps curvature; Cmd-Option arrows stay with the browser on a Mac', () => {
@@ -94,4 +98,69 @@ test('Cmd-Shift-O and Cmd-Option-A follow the letter without Option, so other la
   assert.notDeepEqual(mac(key('R', 'KeyO', { metaKey: true, shiftKey: true })), { cmd: 'union' });
   // US Mac: Option-A types å, so the key code still finds it.
   assert.deepEqual(mac(key('å', 'KeyA', { metaKey: true, altKey: true })), { cmd: 'deselectAll' });
+});
+
+test("The zoom keys follow Glyphs: Cmd-Plus, Cmd-Minus, Cmd-0 the whole layer, Cmd-Option-0 actual size", () => {
+  assert.deepEqual(mac(key('=', 'Equal', { metaKey: true })), { cmd: 'zoom', to: 'in' });
+  assert.deepEqual(mac(key('+', 'Equal', { metaKey: true, shiftKey: true })), { cmd: 'zoom', to: 'in' });
+  // A layout with + on its own key (the numeric keypad, many European layouts) still zooms in.
+  assert.deepEqual(pc(key('+', 'NumpadAdd', { ctrlKey: true })), { cmd: 'zoom', to: 'in' });
+  assert.deepEqual(mac(key('-', 'Minus', { metaKey: true })), { cmd: 'zoom', to: 'out' });
+  assert.deepEqual(mac(key('0', 'Digit0', { metaKey: true })), { cmd: 'zoom', to: 'fit' });
+  assert.deepEqual(mac(key('º', 'Digit0', { metaKey: true, altKey: true })), { cmd: 'zoom', to: 'actual' });
+  assert.deepEqual(pc(key('0', 'Digit0', { ctrlKey: true })), { cmd: 'zoom', to: 'fit' });
+  // Without Cmd these are plain characters.
+  assert.equal(mac(key('0', 'Digit0')), null);
+  assert.equal(mac(key('-', 'Minus')), null);
+});
+
+test('Invert Selection is Cmd-Option-Shift-I and Fit Curve is Option-Ctrl-1 to 8', () => {
+  assert.deepEqual(mac(key('ˆ', 'KeyI', { metaKey: true, altKey: true, shiftKey: true })), { cmd: 'invertSelection' });
+  assert.deepEqual(pc(key('I', 'KeyI', { ctrlKey: true, altKey: true, shiftKey: true })), { cmd: 'invertSelection' });
+  assert.deepEqual(mac(key('¡', 'Digit1', { ctrlKey: true, altKey: true })), { cmd: 'fitCurve', index: 0 });
+  assert.deepEqual(mac(key('•', 'Digit8', { ctrlKey: true, altKey: true })), { cmd: 'fitCurve', index: 7 });
+  assert.equal(mac(key('ª', 'Digit9', { ctrlKey: true, altKey: true })), null);
+  // Off the Mac Ctrl is Cmd, so Ctrl-Alt-1 is still Fit Curve and not the master key.
+  assert.deepEqual(pc(key('1', 'Digit1', { ctrlKey: true, altKey: true })), { cmd: 'fitCurve', index: 0 });
+  assert.deepEqual(pc(key('1', 'Digit1', { ctrlKey: true })), { cmd: 'master', index: 0 });
+});
+
+test("Fit Curve's eight steps run evenly from 20% to 100%, on the curves a handle or both nodes are selected for", () => {
+  assert.deepEqual([0, 1, 7].map(fitCurveTension), [0.2, 0.314, 1]);
+  const layer = makeLayer('n', 'm1', 300, [{ closed: true, points: [[0, 0], [0, 50, 'o'], [50, 100, 'o'], [100, 100], [100, 0]] }]);
+  const ids = layer.paths[0].points.map((q) => q.id);
+  const curve = fitCurveSegments(layer, new Set([ids[1]]));
+  assert.equal(curve.length, 1);
+  assert.deepEqual(fitCurveSegments(layer, new Set([ids[0], ids[3]])), curve);
+  // One node alone, or a line, gives nothing to fit.
+  assert.deepEqual(fitCurveSegments(layer, new Set([ids[0]])), []);
+  assert.deepEqual(fitCurveSegments(layer, new Set([ids[3], ids[4]])), []);
+});
+
+test('Invert Selection selects every point and anchor that was not selected', () => {
+  const layer = makeLayer('n', 'm1', 300, [{ closed: true, points: [[0, 0], [0, 100], [100, 100], [100, 0]] }]);
+  const ids = layer.paths[0].points.map((q) => q.id);
+  assert.deepEqual(invertSelection(layer, new Set([ids[0], ids[2]])), [ids[1], ids[3]]);
+  assert.deepEqual(invertSelection(layer, new Set()), ids);
+});
+
+test('The Lasso selects the points inside a free-form outline, not those in its bounding box', () => {
+  const layer = makeLayer('n', 'm1', 300, [{ closed: true, points: [[0, 0], [0, 100], [100, 100], [100, 0]] }]);
+  const ids = layer.paths[0].points.map((q) => q.id);
+  // A triangle around (0,0), (0,100) and (100,0): its box holds (100,100) too, the outline does not.
+  const tri = [{ x: -10, y: -10 }, { x: -10, y: 130 }, { x: 130, y: -10 }];
+  assert.deepEqual(pointsInPolygon(layer, tri), [ids[0], ids[1], ids[3]]);
+  assert.deepEqual(pointsInPolygon(layer, tri.slice(0, 2)), []);
+});
+
+test('A Zoom-tool drag asks for the box it drew; a click asks for none', () => {
+  assert.equal(zoomBox({ x: 0, y: 0 }, { x: 2, y: 1 }, 5), null);
+  assert.deepEqual(zoomBox({ x: 100, y: 0 }, { x: 0, y: 50 }, 5), { xMin: 0, xMax: 100, yMin: 0, yMax: 50 });
+  // A thin horizontal drag still gives a box with height.
+  assert.deepEqual(zoomBox({ x: 0, y: 0 }, { x: 100, y: 0 }, 10), { xMin: 0, xMax: 100, yMin: -5, yMax: 5 });
+});
+
+test("The tool keys are Glyphs': V Select, Shift-V Lasso, P Pen, L Measure, H Hand, Z Zoom", () => {
+  assert.deepEqual(uiManifest([]).tools.map((t) => `${t.key} ${t.id}`), ['V select', 'Shift-V lasso', 'P pen', 'L measure', 'H hand', 'Z zoom']);
+  assert.equal(new Set(TOOLS.map((t) => `${t.shift ? 'S' : ''}${t.key}`)).size, TOOLS.length);
 });
