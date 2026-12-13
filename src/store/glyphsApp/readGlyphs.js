@@ -35,6 +35,7 @@ import { preflightBrackets, bracketGlyphs, expandKerning, BRACKET_LAYER_KEY } fr
 import { isGlyphs2, upgradeGlyphs2, numberOr } from './glyphs2.js';
 import { infoFromParams, GLYPHS_DEFAULT_INFO } from './customParams.js';
 import { convertVariableFeatures } from './variableFeatures.js';
+import glyphData from '../../vendor/glyphdata/nonspacing-marks.json' with { type: 'json' };
 import { writePlist, toPlistLines } from '../../formats/plist.js';
 import { escapeAttr, formatNumber } from '../../formats/xml.js';
 import { glyphFileName } from '../glif.js';
@@ -332,9 +333,16 @@ export const ORIGINAL_WIDTH_KEY = 'com.schriftgestaltung.Glyphs.originalWidth';
  * @param {{ category?: string, subCategory?: string, unicode?: any }} g
  * @param {Map<string, number[]>} codePoints glyph name -> its code points, for the whole font
  */
+/** Names Glyphs' glyph data files as nonspacing marks (src/vendor/glyphdata), looked up as glyphsLib's glyphdata does: name, then alternative name. */
+const MARK_NAMES = new Set([...glyphData.names, ...glyphData.altNames]);
+
 function nonspacingMark(name, g, codePoints) {
   if (g.category != null && String(g.category) !== 'Mark') return false;
   if (g.subCategory != null) return String(g.subCategory) === 'Nonspacing';
+  // glyphsLib looks the name up first, without its suffix (dotabove-ar.ss01 reads dotabove-ar);
+  // a ligature whose first part is a mark is a mark (Glyphs 2.6, glyphsLib _construct_category).
+  const base = name.split('.')[0];
+  if (MARK_NAMES.has(base) || (base.includes('_') && MARK_NAMES.has(base.split('_')[0]))) return true;
   const isMn = (cp) => /\p{Mn}/u.test(String.fromCodePoint(cp));
   const own = codePoints.get(name);
   if (own?.length) return own.every(isMn);
