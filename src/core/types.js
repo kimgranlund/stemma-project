@@ -103,6 +103,7 @@
  * @property {'upper' | 'lower' | 'smallCaps' | 'minor' | 'other'} [case]
  * @property {{ name: string, min: number, max: number }[]} [axes] glyph axes, for a smart component's base
  * @property {Record<string, Layer[]>} [smartLayers] a part glyph's layers at other places on its axes, by master id
+ * @property {Record<string, Layer>} [intermediates] intermediate (Glyphs brace) layers, by intermediate id (font.designspace.intermediates)
  * @property {Record<string, { glyph: string, mode: string }>} [alternates] by feature tag (calt)
  * @property {{ left?: string, right?: string, width?: string }} [metricsKeys]
  */

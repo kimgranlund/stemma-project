@@ -32,9 +32,11 @@ import { writeSources } from './ufo.js';
 import { runStepsOnFont } from '../core/compose.js';
 import { join, dirname } from '../formats/filePaths.js';
 import { isSmart } from '../core/smart.js';
-import { exportTargets, selectTargets } from '../export/sources.js';
+import { exportTargets, selectTargets, fileNameClashes } from '../export/sources.js';
+import { plannedFiles, clashMessage } from '../export/compile.js';
 import { derivedTargets } from '../export/derive.js';
 import { EXPORT_FORMATS } from '../export/formats.js';
+import { variableFontPlan, plannedVariableFiles } from '../export/variableFonts.js';
 import { textHash } from '../core/digest.js';
 import { createSampleBook, occurrenceIndex, SAMPLES_FILE, BUILDS_FILE } from './samples.js';
 import { textCharacters } from '../core/text.js';
@@ -45,9 +47,27 @@ import { checkpointTools } from './checkpointFiles.js';
 import { backgroundImageHashes, attachmentCandidates } from '../core/backgroundImage.js';
 
 /** The font binaries an otf or ttf export builds, by style name. Refuses a style name two targets share. */
-function fontNames(font, { only, masters }) {
+/** @param {any} font @param {{ only?: string | null, masters?: boolean }} options */
+function fontNames(font, { only = null, masters = false }) {
+  return chosenTargets(font, { only, masters }).map((t) => t.styleName);
+}
+
+/** @param {any} font @param {{ only?: string | null, masters?: boolean }} options */
+function chosenTargets(font, { only = null, masters = false }) {
   const { targets: own } = exportTargets(font);
-  return selectTargets([...own, ...derivedTargets(font, own).targets], { only, masters }).map((t) => t.styleName);
+  return selectTargets([...own, ...derivedTargets(font, own).targets], { only, masters });
+}
+
+/**
+ * The files an otf or ttf export would write, and the fonts that would share one or whose filename is
+ * refused, so the proposal names them before it is accepted (#237).
+ * @param {any} font @param {string} format @param {{ only?: string | null, masters?: boolean }} options
+ */
+export function plannedExportFiles(font, format, options = {}) {
+  const planned = plannedFiles(font, chosenTargets(font, options), format);
+  const clashes = fileNameClashes(planned.filter((p) => p.fileName));
+  const refused = planned.filter((p) => p.problem).map((p) => `${p.target.styleName}: ${p.problem}`);
+  return { files: planned.filter((p) => p.fileName).map((p) => p.fileName), clashes, refused };
 }
 
 /**
@@ -328,10 +348,33 @@ export function createFileService({ store, session, download = () => {}, now = (
     const out = { format, label: f.label, contents: f.summary, glyphs: Object.keys(font.glyphs).length, masters: font.masters.map((m) => m.name), notes };
     if (f.fonts) {
       out.fonts = fontNames(font, options);
+      const plan = plannedExportFiles(font, format, options);
+      out.files = plan.files;
+      if (plan.clashes.length) {
+        out.clashes = plan.clashes;
+        out.notes.push(`${clashMessage(plan.clashes).replace(/^export: /, '')} Accepting as it is builds nothing.`);
+      }
+      out.notes.push(...plan.refused);
       if (options.keepOverlaps) out.keepOverlaps = true;
     }
     if (f.variable) {
       if (font.masters.length < 2) throw new Error('export variable: a variable font needs at least two masters; this font has one. Export otf or ttf instead.');
+      const plan = variableFontPlan(font);
+      out.notes.push(...plan.problems);
+      if (!plan.single) {
+        // Several variable fonts (issue #236): each file with the axes it varies along and where the rest are pinned.
+        const p = plannedVariableFiles(plan, options.only ?? null);
+        out.files = p.files;
+        out.variableFonts = p.lines;
+        out.notes.push(`The designspace describes ${plan.fonts.length} variable font${plan.fonts.length === 1 ? '' : 's'}${options.only ? `; ${p.lines.length} is built` : ''}: ${p.lines.join('; ')}.${p.files.length > 1 ? ' They come in one zip.' : ''}`);
+        if (p.clashes.length) {
+          out.clashes = p.clashes;
+          out.notes.push(`${p.clashes.map((c) => `${c.targets.join(' and ')} would both be written as ${c.fileName}`).join('; ')}. Accepting as it is builds nothing.`);
+        }
+        out.notes.push(...p.refused.map((r) => `Not built: ${r}`));
+        if (font.settings?.font?.derivedStyles?.[defaultMasterOf(font).id]) out.notes.push('The default master has a derived italic, but no variable italic is built, since the designspace names the variable fonts itself.');
+        return out;
+      }
       const { axes, targets } = exportTargets(font);
       out.axes = axes.map((a) => a.tag);
       out.namedInstances = targets.filter((t) => t.kind === 'instance').map((t) => t.styleName);
@@ -369,7 +412,8 @@ export function createFileService({ store, session, download = () => {}, now = (
    * @param {{ format?: string, propose?: boolean, direct?: boolean, only?: string | null, masters?: boolean, keepOverlaps?: boolean, omitSkipped?: boolean }} [req]
    */
   async function exportFont({ format = 'zip', propose = false, direct = false, only = null, masters = false, keepOverlaps = false, omitSkipped = false } = {}) {
-    if (formats[format]?.variable && (only || masters || keepOverlaps)) throw new Error('export variable builds one font from every master, with overlaps kept; --only, --masters and --keep-overlaps are for otf and ttf.');
+    if (formats[format]?.variable && (masters || keepOverlaps)) throw new Error('export variable builds its fonts from every master, with overlaps kept; --masters and --keep-overlaps are for otf and ttf.');
+    if (formats[format]?.variable && only && variableFontPlan(session.font).single) throw new Error('export variable --only picks one of the variable fonts a designspace describes (<variable-fonts>, or one per discrete axis value); this one describes a single variable font, so export variable without --only.');
     const binary = formats[format]?.fonts || formats[format]?.variable;
     const drawsTreatments = binary || format === 'glyphs' || format === 'glyphspackage';
     const options = binary ? { ...(only ? { only } : {}), ...(masters ? { masters: true } : {}), ...(keepOverlaps ? { keepOverlaps: true } : {}), ...(omitSkipped ? { omitSkipped: true } : {}) } : drawsTreatments && omitSkipped ? { omitSkipped: true } : {};

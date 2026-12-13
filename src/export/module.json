@@ -22,6 +22,7 @@
     "formats.js",
     "proof.js",
     "sources.js",
-    "variable.js"
+    "variable.js",
+    "variableFonts.js"
   ]
 }

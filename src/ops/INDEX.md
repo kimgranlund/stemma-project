@@ -16,6 +16,7 @@ The L0 operations: the only code that changes geometry. Each file registers one 
 | `handle.js` | handle namespace: moveHandle, balanceHandles, setTension, deleteHandles, addHandle |
 | `image.js` | image namespace: addImage, setImage, deleteImage. |
 | `index.js` | Registers every L0 operation on the shared registry. |
+| `intermediate.js` | master namespace, intermediate layers (a Glyphs brace layer, a designspace sparse layer source): addIntermediate, setIntermediate, deleteIntermediate. |
 | `kerning.js` | kerning namespace: setKerningPair, deleteKerningPair, setKerningGroup. |
 | `master.js` | master namespace: addMaster, deleteMaster, setMaster, setDefaultMaster, setLocations. |
 | `metrics.js` | metrics namespace: setWidth, setSidebearings, setMetricsKey. |
