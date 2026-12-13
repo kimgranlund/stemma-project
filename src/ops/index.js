@@ -21,12 +21,16 @@ import { register as intermediate } from './intermediate.js';
 import { register as designspace } from './designspace.js';
 import { register as font } from './font.js';
 
-/** @param {import('../core/registry.js').Registry} reg */
-export function registerAll(reg) {
+/**
+ * @param {import('../core/registry.js').Registry} reg
+ * @param {{ treatment?: (reg: import('../core/registry.js').Registry) => void }} [more] namespaces registered from above L0, called in their place in the order (src/kernel/index.js passes the treatment ops)
+ */
+export function registerAll(reg, more = {}) {
   node(reg);
   handle(reg);
   segment(reg);
   path(reg);
+  more.treatment?.(reg);
   glyph(reg);
   metrics(reg);
   shape(reg);

@@ -3,7 +3,6 @@
   "layer": "L4",
   "mayImport": [
     "core",
-    "ops",
     "measure",
     "select",
     "treatments",

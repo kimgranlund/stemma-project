@@ -81,7 +81,7 @@ export function readModules(root) {
 /** The cycles in the mayImport graph, each as a list of folders starting at its alphabetically first one. */
 function importCycles(mods) {
   const out = new Map();
-  const next = (n) => (Array.isArray(mods[n]?.mayImport) ? mods[n].mayImport.filter((m) => Object.hasOwn(mods, m)) : []);
+  const next = (n) => (Array.isArray(mods[n]?.mayImport) ? mods[n].mayImport.filter((m) => m !== n && Object.hasOwn(mods, m)) : []); // a self-listing is reported on its own
   const walkFrom = (start, n, path) => {
     for (const m of next(n)) {
       if (m === start) {
@@ -652,5 +652,120 @@ function dedupe(list) {
   return list.filter((v) => { const k = `${v.key}|${v.message}`; if (seen.has(k)) return false; seen.add(k); return true; });
 }
 
+// ------------------------------------------------------------ A6, P2, T2, X4, C7, F5 (decision of 13 December 2026)
+
+// A6: a session tool produces L0 steps and runs them through edit. Only the commit path
+// (changes.js), the gesture commit (canvasSide.js), loading (sessionApi.js) and the
+// session itself (session.js) replace the font; a tool family file (src/agent/*Tools.js) never does.
+const fontWriters = {
+  name: 'font-writers',
+  criteria: 'A6',
+  input: (root) => readSources(root, ['src/agent']),
+  scan: (files) => files.filter(({ file }) => /^src\/agent\/[A-Za-z]+Tools\.js$/.test(file)).flatMap(({ file, text }) =>
+    [...text.matchAll(/\b(?:s|session|state|this)\.font\s*=(?!=)|\b(?:s|session|state)\.font\.(?:glyphs|masters)\s*(?:\[[^\]]*\])?\s*=(?!=)|Object\.assign\(\s*(?:s|session|state)\.font\b|\breplaceGlyph\s*\(|\.layers\s*(?:\[[^\]]*\])?\s*=(?!=)/g)]
+      .map((m) => ({ key: `${file} writes the font`, message: `${file}: ${m[0].trim()} writes the font from a session tool. Build L0 steps and run them through edit (rule A6), so they get one undo step, proposals and rounding.` }))),
+  bad: [{ file: 'src/agent/editTools.js', text: 's.font = next;\nreplaceGlyph(name, g);\nsession.font.glyphs[n] = g;\nObject.assign(s.font, x);\n' }],
+};
+
+// P2: derived state is a memo, not a copy kept in sync by a switch on event names. A render edge
+// that subscribes to the session and tests the reason (why === 'preview') is that switch; read
+// the view state's signals (src/ui/viewState.js) instead.
+const eventSwitch = {
+  name: 'event-switch',
+  criteria: 'P2',
+  input: (root) => readSources(root, ['src']),
+  scan: (files) => files.filter(({ file }) => file !== 'src/ui/viewState.js').flatMap(({ file, text }) =>
+    [...text.matchAll(/\bsubscribe\s*\(\s*(?:async\s*)?(?:function\s*\w*\s*)?\(?\s*(\w+)[^)=]*\)?\s*(?:=>)?\s*\{?[\s\S]{0,300}?(?:\b\1\s*[!=]==?\s*['"`]|['"`]\w[\w-]*['"`]\s*[!=]==?\s*\1\b|\[[^\]]*\]\.includes\(\s*\1\s*\)|switch\s*\(\s*\1\s*\))|\bswitch\s*\(\s*why\s*\)/g)]
+      .map(() => ({ key: `${file} event switch`, message: `${file}: a session subscriber tests the event name. Derived state is a memo over the view state's roots (src/ui/viewState.js, ui.effect), not a switch on why (rule P2).` }))),
+  bad: [
+    { file: 'src/ui/a.js', text: "session.subscribe((why) => { if (why === 'preview') return; draw(); });\n" },
+    { file: 'src/ui/b.js', text: "session.subscribe(function (reason) { if (['gesture', 'commit'].includes(reason)) draw(); });\n" },
+    { file: 'src/ui/c.js', text: "session.subscribe((e) => { switch (e) { case 'x': draw(); } });\n" },
+  ],
+};
+
+// T2: the model's shapes are typed once, in src/core/types.js, and imported.
+const MODEL_TYPES = ['Vec', 'Cubic', 'Point', 'Path', 'Layer', 'Glyph', 'Master', 'Font'];
+const modelTypedefs = {
+  name: 'model-typedefs',
+  criteria: 'T2',
+  input: (root) => readSources(root, ['src']),
+  scan: (files) => files.filter(({ file }) => file !== 'src/core/types.js' && !file.startsWith('src/vendor/')).flatMap(({ file, text }) =>
+    [...text.matchAll(new RegExp(`@(?:typedef|callback)\\s+(?:\\{[\\s\\S]*?\\}\\s+)?(${MODEL_TYPES.join('|')})\\b`, 'g'))]
+      .map((m) => ({ key: `${file} ${m[1]}`, message: `${file}: types ${m[1]} again; import it with /** @import { ${m[1]} } from '../core/types.js' */ (rule T2)` }))),
+  bad: [{ file: 'src/ops/a.js', text: '/** @typedef {{ x: number, y: number }} Vec */\n' }],
+};
+
+// X4: the agent's prompt stays names and one-line summaries; arguments, examples and recipes load
+// on demand. The budgets sit a little above today's sizes (13 December 2026, after PR 240: system.md 1,348
+// words, the longest tool description 1,114 characters, all tool text 34,992 characters); raising one is
+// a visible change to this file, made on purpose in review.
+const PROMPT_BUDGET = { systemWords: 1500, descriptionChars: 1200, toolChars: 38000 };
+const promptBudget = {
+  name: 'prompt-budget',
+  criteria: 'X4',
+  input: async (root) => {
+    const { registry } = await import('../../src/kernel/index.js');
+    const { createModelTools } = await import('../../src/tools/modelTools.js');
+    return { system: readFileSync(join(root, 'gateway', 'system.md'), 'utf8'), tools: createModelTools(registry).definitions() };
+  },
+  scan({ system, tools }) {
+    const out = [];
+    const words = system.split(/\s+/).filter(Boolean).length;
+    if (words > PROMPT_BUDGET.systemWords) out.push({ key: 'system.md words', message: `gateway/system.md is ${words} words, over its budget of ${PROMPT_BUDGET.systemWords}. Move recipes and examples to a skill or to describe, and keep the prompt to names and one-line summaries (rule X4).` });
+    let total = 0;
+    for (const t of tools) {
+      total += t.description.length + JSON.stringify(t.input_schema).length;
+      if (t.description.length > PROMPT_BUDGET.descriptionChars) out.push({ key: `tool ${t.name} description`, message: `the ${t.name} tool's description is ${t.description.length} characters, over ${PROMPT_BUDGET.descriptionChars}. Say what it does in a line or two; arguments and examples load through describe (rule X4).` });
+      if (/```|\bExample:/.test(t.description)) out.push({ key: `tool ${t.name} example`, message: `the ${t.name} tool's description holds an example; examples load on demand through describe (rule X4)` });
+    }
+    if (total > PROMPT_BUDGET.toolChars) out.push({ key: 'tool text', message: `the tool list is ${total} characters of descriptions and schemas, over its budget of ${PROMPT_BUDGET.toolChars} (rule X4)` });
+    return out;
+  },
+  bad: { system: 'word '.repeat(2000), tools: [{ name: 'x', description: 'd'.repeat(1200) + ' Example: x', input_schema: { s: 's'.repeat(40000) } }] },
+  expect: ['system.md words', 'tool x description', 'tool x example', 'tool text'],
+};
+
+// C7: code that follows a source cites it with a version or the date checked. A comment that names
+// a web address has a year within its comment block (the address's line or the three around it).
+const citations = {
+  name: 'citations',
+  criteria: 'C7',
+  input: (root) => readSources(root, ['src']),
+  scan: (files) => files.filter(({ file }) => !file.startsWith('src/vendor/')).flatMap(({ file, text }) => {
+    const lines = text.split('\n');
+    const out = [];
+    lines.forEach((line, i) => {
+      if (!/^\s*(\/\/|\*|\/\*)/.test(line) || !/https?:\/\/[^\s)…]+\.[a-z]/i.test(line)) return;
+      const near = lines.slice(Math.max(0, i - 3), i + 4).filter((l) => /^\s*(\/\/|\*|\/\*)/.test(l)).join(' ').replace(/https?:\/\/\S+/g, ''); // a year inside an address is not a date checked
+      if (!/\b(19|20)\d\d\b/.test(near)) out.push({ key: `${file} citation`, message: `${file}:${i + 1}: a source cited with no version or date; add the date you checked it ("checked 13 December 2026") or the spec version (rule C7)` });
+    });
+    return out;
+  }),
+  bad: [
+    { file: 'src/export/a.js', text: '// Spec: https://example.org/spec/table.html\nexport const a = 1;\n' },
+    { file: 'src/export/b.js', text: '// Spec: https://example.org/2024/spec.html\nexport const b = 1;\n' },
+  ],
+};
+
+// F5: a decision has one home, dated, in its design doc's Decisions section.
+const DATED = /\b\d{4}-\d{2}-\d{2}\b|\b\d{1,2} (January|February|March|April|May|June|July|August|September|October|November|December) \d{4}\b/;
+const decisions = {
+  name: 'decisions',
+  criteria: 'F5',
+  input: (root) => readdirSync(join(root, 'docs', 'design')).filter((n) => n.endsWith('.md')).map((n) => ({ file: `docs/design/${n}`, text: readFileSync(join(root, 'docs', 'design', n), 'utf8') })),
+  scan: (files) => files.flatMap(({ file, text }) => {
+    // Every section whose heading starts "## Decisions" (a doc may have more than one, such as
+    // "## Decisions on the open questions" beside "## Decisions").
+    const sections = [...text.matchAll(/^## Decisions[^\n]*\n([\s\S]*?)(?=^## |(?![\s\S]))/gm)].map((m) => m[1]);
+    if (!sections.length) return [{ key: `${file} no decisions`, message: `${file} has no "## Decisions" section; add one, and record each decision there, dated (rule F5)` }];
+    return sections.flatMap((body) => body.split('\n')).filter((l) => /^- /.test(l) && !DATED.test(l.slice(0, 160)))
+      .map((l) => ({ key: `${file} undated decision`, message: `${file}: a decision with no date near its start ("${l.slice(2, 60)}…"); start it with the date, such as **2026-12-13.** (rule F5)` }));
+  }),
+  bad: [{ file: 'docs/design/a.md', text: '# A\n\n## Decisions on the open questions\n\n- **2026-12-12. Use W.** Because.\n\n## Decisions\n\n- **Use X.** Because.\n- **2026-12-13. Use Y.** Because.\n' }, { file: 'docs/design/b.md', text: '# B\n' }],
+  expect: ['docs/design/a.md undated decision', 'docs/design/b.md no decisions'],
+};
+
 export const CHECKS = [layers, modules, opNames, argNames, opEffects, opPairs, cliParity, uniqueExports, duplicates,
-  unusedExports, deps, silentCatch, noIndexAddress, noDirectGeometry, signalWrites, listenerSignal, glossary];
+  unusedExports, deps, silentCatch, noIndexAddress, noDirectGeometry, signalWrites, listenerSignal, glossary,
+  fontWriters, eventSwitch, modelTypedefs, promptBudget, citations, decisions];

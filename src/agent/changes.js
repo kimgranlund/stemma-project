@@ -4,7 +4,7 @@
 // applyGlyphChanges replaces s.font.
 
 import { registry } from '../kernel/index.js';
-import { localizeArgs } from '../core/compose.js';
+import { localizeArgs, checkStep } from '../core/compose.js';
 import { parseAddress, masterById, resolveTarget, brokenComponents } from '../core/model.js';
 import { ensureGlyphIds } from '../core/ids.js';
 import { kerningChanges } from '../core/kerning.js';
@@ -25,6 +25,7 @@ export function changeHelpers(s, { masterName }) {
    */
   function normalizeSteps(steps) {
     return steps.map((step) => {
+      checkStep(step);
       const args = step.args ?? {};
       const first = [args.ids?.[0], args.segments?.[0], args.id, args.segment, args.path]
         .find((x) => typeof x === 'string' && x.includes('/'));

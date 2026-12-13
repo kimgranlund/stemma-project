@@ -4,7 +4,7 @@
 // tuneTools.js holds recipes, spacing and tune.
 
 import { registry } from '../kernel/index.js';
-import { runStepsOnFont } from '../core/compose.js';
+import { runStepsOnFont, checkStep } from '../core/compose.js';
 import { parseAddress, masterById, resolveTarget, findPoint, settingsOf, layerInView, masterOfTarget } from '../core/model.js';
 import { inkTargetsInPool, dryRunInPool } from '../workers/jobs.js';
 import { checkGlyph } from '../core/checks.js';
@@ -194,6 +194,7 @@ export function editTools(shared) {
      */
     edit(steps, { why = '', glyph, master, allMasters, propose = false, proposeReason } = {}) {
       if (!Array.isArray(steps)) steps = [steps];
+      for (const st of steps) checkStep(st); // one envelope (A2), before anything reads a step
       // Baking needs the font's units per em, treatment defaults and master names.
       steps = steps.map((st) => (st.op === 'bakeTreatments' && !st.args?.env ? { ...st, args: { ...st.args, env: bakeEnv() } } : st));
       for (const st of steps) registry.get(st.op); // an unknown operation fails before anything runs

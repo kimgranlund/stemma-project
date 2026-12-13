@@ -177,6 +177,7 @@ export function forAllMasters(registry, opName) {
  * @returns {{ glyph: Glyph, undo: { op: string, args?: Record<string, any>, before: Glyph }, warnings: StepWarning[], info: Record<string, any> }}
  */
 export function runOnGlyph(registry, glyph, masterId, step, { allMasters, env } = {}) {
+  checkStep(step);
   const def = registry.get(step.op);
   if (def.scope === 'font') throw new Error(`${step.op} works on the font, not one glyph; run it with runStepsOnFont`);
   const [mid, sid] = splitTarget(masterId);
@@ -190,6 +191,24 @@ export function runOnGlyph(registry, glyph, masterId, step, { allMasters, env } 
   const warnings = r.warnings.map((/** @type {StepWarning} */ w) => ({ ...w, master: masterId }));
   if (def.effects.structural) warnings.push(...checkCompatibility(withIntermediates(next)));
   return { glyph: next, undo: { op: step.op, args: step.args, before: glyph }, warnings, info: { [masterId]: r.info } };
+}
+
+/**
+ * The one step envelope (rule A2): an edit is { op, args }, routed by glyph, master,
+ * scope ('this' | 'all') and allMasters, the same from the canvas, the CLI, the agent
+ * and a worker. Everything an operation needs goes in args.
+ */
+export const STEP_KEYS = Object.freeze(['op', 'args', 'glyph', 'master', 'scope', 'allMasters']);
+
+/**
+ * Refuse a step with a routing field beside args, so an argument put at the top level is
+ * never dropped in silence.
+ * @param {any} step
+ */
+export function checkStep(step) {
+  if (!step || typeof step !== 'object' || typeof step.op !== 'string') throw new Error(`A step is { op, args }, such as { op: 'moveNodes', args: { ids: ['n3'], dx: 10, dy: 0 } }; got ${JSON.stringify(step)}`);
+  const extra = Object.keys(step).filter((k) => !STEP_KEYS.includes(k));
+  if (extra.length) throw new Error(`${step.op}: ${extra.join(', ')} ${extra.length > 1 ? 'are' : 'is'} not part of a step. A step holds only ${STEP_KEYS.join(', ')}; put the operation's own arguments in args, such as { op: '${step.op}', args: { ${extra[0]}: … } } (rule A2).`);
 }
 
 /**
@@ -237,6 +256,7 @@ export function runStepsOnFont(registry, font, masterId, steps, opts = {}) {
   /** @type {string | null} */
   let lastCreated = null;
   for (const step of steps) {
+    checkStep(step);
     const def = registry.get(step.op);
     if (def.scope === 'font') {
       const r = def.fn(current, step.args ?? {}, { font: current, masterId });
