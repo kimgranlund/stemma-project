@@ -19,7 +19,8 @@ export function createState(opts) {
     font,
     pool,
     glyph: glyph ?? Object.keys(font.glyphs)[0],
-    master: master ?? font.masters[0].id,
+    master: master ?? font.masters[0].id, // the layer in view: a master id, or 'm1~i1' for an intermediate layer of that master (#251)
+    viewNote: null, // one status line when the view fell back from an intermediate layer the glyph in view has no drawing for
     selection: new Set(),
     showZones: false, // draw the master's overshoot zones on the canvas (the Zones pane's switch)
     inspect: null, // the Masters scene's inspector (#65): { compare: master id | null, segments, landmarks }, or null when off

@@ -1,7 +1,7 @@
 // The session's question tools: ask and answer. The agent asks the person, with
 // choices or variants, and only the person answers.
 
-import { parseAddress, masterById, findPoint } from '../core/model.js';
+import { parseAddress, masterById, findPoint, resolveTarget, layerInView } from '../core/model.js';
 
 /** shared: the session's state and helpers, built by createSession in session.js. */
 export function questionTools(shared) {
@@ -34,9 +34,9 @@ export function questionTools(shared) {
       for (const a of points) {
         const r = parseAddress(a);
         const g = s.font.glyphs[r.glyph ?? s.glyph];
-        const m = r.master ? masterById(s.font, r.master)?.id : s.master;
+        const m = r.master ? resolveTarget(s.font, r.master) : s.master;
         const id = r.id ?? r.path;
-        if (!g || !m || !findPoint(g.layers[m], id)) throw new Error(`ask: ${a} is not a point; use an address such as ${s.glyph}/${masterName(s.master)}/n4.`);
+        if (!g || !m || !findPoint(layerInView(g, m), id)) throw new Error(`ask: ${a} is not a point; use an address such as ${s.glyph}/${masterName(s.master)}/n4.`);
       }
       const fs = fields && typeof fields === 'object' ? Object.fromEntries(Object.entries(fields).map(([k, v]) => [k, String(v)])) : {};
       const id = shared.nextId('$q');

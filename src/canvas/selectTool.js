@@ -6,7 +6,7 @@
 // restarting the drag. On Windows and Linux, Cmd is Ctrl.
 
 import { runOnGlyph } from '../core/compose.js';
-import { findPoint, segmentsOf, segmentById, segmentCubic, segIdFor } from '../core/model.js';
+import { findPoint, segmentsOf, segmentById, segmentCubic, segIdFor, layerInView, targetSpelling, sourceTargets, targetLabel } from '../core/model.js';
 import { handleOwner } from '../ops/util.js';
 import { hitTest, pointsInRect, hitTreatment, hitAnchor } from './hittest.js';
 import { runsAsSteps } from '../core/runs.js';
@@ -162,7 +162,7 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
       const r = runOnGlyph(session.registry, drag.startGlyph, session.state.master, drag.step, { allMasters: session.state.allMasters || undefined });
       session.canvas.preview(r.glyph);
       if (drag.kind === 'handle' && drag.segId) {
-        const s = segmentById(r.glyph.layers[session.state.master], drag.segId);
+        const s = segmentById(layerInView(r.glyph, session.state.master), drag.segId);
         ui.triangle = s && s.seg.type === 'cubic' ? segmentCubic(s.path, s.seg) : null;
       }
     } catch (err) {
@@ -237,7 +237,7 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
     if (k.cmd === 'undo' || k.cmd === 'redo') { e.preventDefault(); session.tools.history(k.cmd); return; }
     if (k.cmd === 'master') {
       const m = session.font.masters[k.index];
-      if (m) { e.preventDefault(); if (m.id !== session.state.master) session.canvas.setMaster(m.id); }
+      if (m) { e.preventDefault(); if (m.id !== session.state.master) session.canvas.setMaster(m.id); } // from an intermediate layer, its master's key goes back to the master
       return;
     }
     if (!isActive()) return;
@@ -317,8 +317,9 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
   function unionSelected(scope) {
     const r = selectedClosedPaths(layer(), sel());
     if ('error' in r) { onStatus?.({ error: `Union: ${r.error}` }); return; }
-    const inView = session.font.masters.find((m) => m.id === session.state.master)?.name;
-    const masters = scope === 'this' ? [inView] : session.font.masters.filter((m) => session.glyph.layers[m.id]).map((m) => m.name);
+    const inView = targetSpelling(session.font, session.state.master);
+    // Every source of the glyph: a join runs in its intermediate layers too (#251).
+    const masters = scope === 'this' ? [inView] : sourceTargets(session.glyph).map((t) => targetLabel(session.font, t));
     try {
       const step = { op: 'removeOverlap', args: { paths: r.paths }, ...(scope ? { scope } : {}) };
       const p = session.tools.edit([step], { why: `Join ${r.paths.join(', ')} (only these paths${scope === 'this' ? `, ${inView} only` : ''})`, propose: true });
