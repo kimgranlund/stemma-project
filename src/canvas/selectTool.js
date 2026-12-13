@@ -6,7 +6,7 @@
 // restarting the drag. On Windows and Linux, Cmd is Ctrl.
 
 import { runOnGlyph } from '../core/compose.js';
-import { findPoint, segmentsOf, segmentById, segmentCubic, nodeIndices } from '../core/model.js';
+import { findPoint, segmentsOf, segmentById, segmentCubic, nodeIndices, segIdFor } from '../core/model.js';
 import { handleOwner } from '../ops/util.js';
 import { hitTest, pointsInRect, hitTreatment, hitAnchor } from './hittest.js';
 import { runsAsSteps } from '../core/runs.js';
@@ -125,7 +125,7 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
     if (kind === 'handle') {
       const f = findPoint(layer(), hit.id);
       const own = handleOwner(f.path, f.index);
-      drag.segId = own ? 's' + f.path.points[own.seg.end].id.slice(1) : null;
+      drag.segId = own ? segIdFor(f.path.points[own.seg.end].id) : null;
     }
   }
 
@@ -369,7 +369,7 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
     const l = layer();
     const out = [];
     for (const path of l.paths) for (const seg of segmentsOf(path)) {
-      if (seg.type === 'cubic' && sel().has(path.points[seg.start].id) && sel().has(path.points[seg.end].id)) out.push('s' + path.points[seg.end].id.slice(1));
+      if (seg.type === 'cubic' && sel().has(path.points[seg.start].id) && sel().has(path.points[seg.end].id)) out.push(segIdFor(path.points[seg.end].id));
     }
     return out;
   }

@@ -23,6 +23,7 @@ import { replayTransport } from './agent/chat.js';
 import { previewConfig, loadPreview } from './preview.js';
 import { mountLayout } from './ui/layout.js';
 import { PANELS } from './ui/panels/index.js';
+import { TOOLS, uiManifest } from './ui/uiManifest.js';
 import { mountDecisionCards } from './ui/decisionCards.js';
 import { mountQuestionCards } from './ui/questionCards.js';
 import { layerToSVG } from './core/svgpath.js';
@@ -76,7 +77,6 @@ function onStatus({ pointer: p, warnings, error }) {
 
 // The tool palette: Select (V), Pen (P) and Measure (L). The tool in hand is canvas
 // state, not font state; every tool edits through the same operations.
-const TOOLS = [{ id: 'select', key: 'v', label: 'Select' }, { id: 'pen', key: 'p', label: 'Pen' }, { id: 'measure', key: 'l', label: 'Measure' }];
 let activeTool = 'select';
 
 // Two editing halves (docs/design/screen-layout.md, "Split"): the main half shows session.state.scene,
@@ -112,6 +112,7 @@ function setTool(id) {
   // Treatment editing mode belongs to the Select tool's clicks.
   if (id !== 'select' && session.state.cutMode) session.canvas.setCutMode(false);
   activeTool = id;
+  session.canvas.setUi({ tool: id });
   $('scene-area').dataset.tool = id;
   for (const b of $('tool-palette').querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.tool === id));
   statusMsg = id === 'pen' ? halves.main.pen.hint() : id === 'measure' ? 'Measure: move over the glyph for a horizontal slice, Option for vertical; click pins it' : '';
@@ -119,6 +120,8 @@ function setTool(id) {
   requestRender();
 }
 
+// The agent reads the screen from the same lists that build it (src/ui/uiManifest.js); the pane and tab follow below.
+session.canvas.setUi({ manifest: uiManifest(PANELS), tool: activeTool });
 $('tool-palette').innerHTML = TOOLS.map((t) => `<button type="button" data-tool="${t.id}" aria-pressed="${t.id === activeTool}" title="${t.label} (${t.key.toUpperCase()})">${t.label}</button>`).join('');
 for (const b of $('tool-palette').querySelectorAll('button')) b.onclick = () => setTool(b.dataset.tool);
 window.addEventListener('keydown', (e) => {
@@ -391,8 +394,8 @@ layout = mountLayout({
   panels: PANELS,
   // A panel that navigates (Components' Back) puts the viewport back as the designer left it.
   panelContext: { session, ui, viewport: { get: () => { const v = workHalf().view; return { zoom: v.zoom, tx: v.tx, ty: v.ty }; }, set: (v) => { workHalf().view.set(v); requestRender(); }, fit: () => fit() } },
-  onPane(name) { if (name === 'glyphs') { glyphListKey = ''; renderGlyphList(); } },
-  onTab(name) { logPanel?.show(name === 'changes'); problems?.onTab(name); },
+  onPane(name) { session.canvas.setUi({ pane: name }); if (name === 'glyphs') { glyphListKey = ''; renderGlyphList(); } },
+  onTab(name) { session.canvas.setUi({ tab: name }); logPanel?.show(name === 'changes'); problems?.onTab(name); },
   onResize: requestRender,
 });
 // Each half keeps each editing scene's own zoom and pan while the glyph and master stay the same.

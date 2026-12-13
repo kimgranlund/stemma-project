@@ -14,10 +14,10 @@ import { glyphOutline } from './outlines.js';
 import { makeHead, makeHhea, makeHmtx, makeMaxp, makeOS2, makeCmap, makeName, makePost, makeGlyfLoca, otRound } from './tables.js';
 import { caltRule, caltFeatureText, feaDefinesCalt } from '../core/alternates.js';
 import { markAttachment } from './marks.js';
-import { derivedTargets, shearLayers, swapLayers, italicAngleOf } from './derive.js';
+import { derivedTargets, shearLayers, swapLayers, italicAngleOf, STYLE_MAP, titleCase } from './derive.js';
 import { writeSfnt, readSfnt } from './sfnt.js';
 import { num } from '../formats/plist.js';
-import { defaultMasterOf } from '../core/model.js';
+import { defaultMasterOf, unitsPerEmOf } from '../core/model.js';
 
 let opentype = null;
 /** The vendored opentype.js, loaded on first use. */
@@ -76,8 +76,6 @@ export function weightRule(axes, masterValues = []) {
   return { kind: 'names', note: `OS/2 weight class comes from each style name (Thin 100, Light 300, Regular 400, Bold 700, Black 900 and so on): the wght axis has no map, and its values (${a.min} to ${a.max}) are not weight classes. Add an axis map, or set the weight class in font info, to choose it.` };
 }
 
-const STYLE_MAP = ['regular', 'bold', 'italic', 'bold italic'];
-const titleCase = (s) => s.replace(/\b\w/g, (c) => c.toUpperCase());
 
 /** PostScript name: printable ASCII without spaces or []{}()<>/%, at most 63 characters. */
 export function postscriptName(s) {
@@ -88,7 +86,7 @@ export function postscriptName(s) {
 export function resolveInfo(font, target, resolved) {
   const info = resolved.info;
   const v = (k, fallback) => { const x = num(info[k]); return x == null ? fallback : x; };
-  const upm = font.unitsPerEm ?? 1000;
+  const upm = unitsPerEmOf(font);
   const m = resolved.metrics;
   const ascender = m.ascender ?? otRound(upm * 0.8);
   const descender = m.descender ?? -otRound(upm * 0.2);
@@ -182,7 +180,7 @@ function buildGlyphs(font, resolved, flavor, { keepOverlaps, maxErr }, notes) {
   const flat = { glyphs: Object.fromEntries(Object.entries(resolved.layers).map(([n, l]) => [n, { layers: { export: l } }])) };
   // A derived italic brings its own slanted box (a .notdef layer the font's glyphs lack).
   if (!order.includes('.notdef') && !resolved.notdefAdded) {
-    const m = resolved.metrics, upm = font.unitsPerEm ?? 1000;
+    const m = resolved.metrics, upm = unitsPerEmOf(font);
     flat.glyphs['.notdef'] = { layers: { export: notdefLayer(upm, otRound(m.ascender ?? upm * 0.8), otRound(m.descender ?? -upm * 0.2)) } };
     notes.add('A .notdef glyph (an empty box) was added, as fontmake does for a UFO without one.');
   }
@@ -313,7 +311,7 @@ export async function compileTarget(font, target, { format, tree = null, srcDir 
     if (recipe.swaps?.length) derivedNotes.push(`${target.styleName}: ${recipe.swaps.map((p) => p.join(' and ')).join(', ')} swapped drawings, advances and anchors; Unicode, export and kerning stay with the names.`);
     // The .notdef box is slanted with the rest when the font has none of its own.
     if (!layers['.notdef'] || skipExportGlyphs(font).has('.notdef')) {
-      const m = resolved.metrics, upm = font.unitsPerEm ?? 1000;
+      const m = resolved.metrics, upm = unitsPerEmOf(font);
       layers = { ...layers, '.notdef': notdefLayer(upm, otRound(m.ascender ?? upm * 0.8), otRound(m.descender ?? -upm * 0.2)) };
       notdefAdded = true;
       derivedNotes.push('A .notdef glyph (an empty box) was added, as fontmake does for a UFO without one.');
@@ -329,7 +327,7 @@ export async function compileTarget(font, target, { format, tree = null, srcDir 
   const rule = weightRule(axes, font.masters.map((m) => m.location?.wght).filter((v) => v != null));
   const info = resolveInfo(font, target, { ...resolved, weightRule: rule });
   if (rule.note && !((target.kind === 'master' || target.source?.kind === 'master') && resolved.info.openTypeOS2WeightClass != null)) notes.add(rule.note);
-  const maxErr = (font.unitsPerEm ?? 1000) / 1000;
+  const maxErr = unitsPerEmOf(font) / 1000;
   const keep = target.kind === 'derived' ? target.recipe.overlap === 'keep' : keepOverlaps;
   const { glyphs, gidOf } = buildGlyphs(font, resolved, flavor, { keepOverlaps: keep || overlapsDone, maxErr }, notes);
   const { pairs, n: kernPairs } = kerningPairs(resolved.kerning, gidOf);

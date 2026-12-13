@@ -1,7 +1,7 @@
 // node namespace: insertNode, insertNodeAtExtremum, deleteNodes, moveNodes, nudgeNodes, setNodeType, alignPoints
 
 import { S } from '../core/schema.js';
-import { segmentsOf, segmentsAtNode, segmentCubic, findPoint, pointIndex } from '../core/model.js';
+import { segmentsOf, segmentsAtNode, segmentCubic, findPoint, pointIndex, segIdFor } from '../core/model.js';
 import { sub, add, scale, len, norm, dist, cubicAt, cubicExtrema, fitTwoCubics, angleOf, signedTurn } from '../core/geometry.js';
 import {
   mustPoint, mustPoints, mustSegment, nodeSides, nodeSidesTable, enforceNode, resolveT, solveG2,
@@ -262,7 +262,7 @@ export function register(registry) {
 
 function segmentLookup(layer, segId) {
   for (const path of layer.paths) {
-    const seg = segmentsOf(path).find((s) => 's' + path.points[s.end].id.slice(1) === segId);
+    const seg = segmentsOf(path).find((s) => segIdFor(path.points[s.end].id) === segId);
     if (seg) return { path, seg };
   }
   return {};

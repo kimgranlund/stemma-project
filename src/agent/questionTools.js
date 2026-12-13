@@ -55,7 +55,10 @@ export function questionTools(shared) {
      */
     answer(id, { choice, fields = {}, comment } = {}) {
       const q = s.questions.get(id ?? [...s.questions.keys()].pop());
-      if (!q) throw new Error(`No question ${id ?? ''}`.trim());
+      if (!q) {
+        const open = [...s.questions.values()].filter((x) => x.status === 'open').map((x) => x.id);
+        throw new Error(`No question ${id ?? ''}`.trim() + (open.length ? `. Open questions: ${open.join(', ')}.` : '. No question is open: ask makes one.'));
+      }
       if (q.status !== 'open') throw new Error(`${q.id} is already answered: ${q.answer.text}`);
       let i = typeof choice === 'number' || /^\d+$/.test(String(choice)) ? Number(choice) - 1 : q.choices.findIndex((c) => c.toLowerCase().startsWith(String(choice).toLowerCase()));
       if (!(i >= 0 && i < q.choices.length)) throw new Error(`${q.id}: choose 1 to ${q.choices.length} (${q.choices.join(' | ')})`);

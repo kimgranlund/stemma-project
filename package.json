@@ -21,6 +21,7 @@
     "indexes": "node scripts/build-indexes.mjs"
   },
   "devDependencies": {
+    "harfbuzzjs": "1.6.4",
     "typescript": "7.0.2"
   }
 }

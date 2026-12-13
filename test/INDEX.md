@@ -7,7 +7,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | File | What it is |
 |---|---|
 | `agent-evals.test.js` | Tests `src/agent/session.js`, `src/agent/cli.js`, `src/vocab/queue.js`. |
-| `alternates.test.js` | Contextual alternates (calt): the rule on the glyphs, the editor's evaluator and trace, and the GSUB that export writes, checked against HarfBuzz through … |
+| `alternates.test.js` | Contextual alternates (calt): the rule on the glyphs, the editor's evaluator and trace, and the GSUB that export writes, shaped live by HarfBuzz (harfbuzzjs, … |
 | `anatomy.test.js` | The counter and stem detectors (src/measure/anatomy.js) against the prototype's geom.counters and geom.stems, through test/fixtures/prototype/detectors.json: the prototype's test … |
 | `anchors.test.js` | Anchors: named attachment points per layer (src/ops/anchor.js), read from and written to .glif (src/store/glif.js), moved with the outline by the left sidebearing … |
 | `backgroundImage.test.js` | Tracing over an image (docs/design/chat-images.md): the image ops, the placement in the glyph's lib, the bytes in the project's attachments/ folder, and the stage's markup. |
@@ -79,6 +79,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `stroke.test.js` | Tests `src/core/stroke.js`, `src/ops/index.js`, `src/core/model.js`. |
 | `toolFamilies.test.js` | The session's tools come from one file per family (src/agent/*Tools.js), and every tool has a CLI spelling, so a chat transcript replays as a script. |
 | `treatments.test.js` | Tests `src/agent/session.js`, `src/agent/cli.js`, `src/core/checks.js`. |
+| `uiContext.test.js` | What the chat agent sees of the screen: the UI manifest (src/ui/uiManifest.js), context.view, describe("ui") and the view note the chat sends when the view changed … |
 | `uiPanels.test.js` | The Info, Log and Changes panels' pure models (src/ui/infoModel.js, src/ui/logModel.js), read on a deep-frozen font: a panel only reads. |
 | `variation.test.js` | The VariationModel port against fontTools 4.69.1's own results (test/fixtures/variation, made by running fontTools). |
 | `viewState.test.js` | The view state bridge (src/ui/viewState.js): the session stays synchronous and the source of truth; signals follow it one way, and effects rerun only for the roots they read. |
@@ -90,12 +91,13 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 
 | File | What it is |
 |---|---|
-| `alternates.js` | The contextual-alternates fixture fonts, built the same way by the tests and by scripts/make-alternates-fixture.py (which shapes them with HarfBuzz). |
+| `alternates.js` | The contextual-alternates fixture fonts, built the same way by the tests (which shape them live with HarfBuzz) and by scripts/make-alternates-fixture.mjs (which records what it … |
 | `contracts.js` | Checkers for the invariant and effect kinds of the prototype's operation contracts (kimgranlund/stemma-prototype ontology/schemes/operation.json; the kinds are listed in its … |
 | `features.js` | The feature-compiler fixture fonts, built the same way by the tests and by scripts/make-features-fixture.py (which builds the same UFOs with fontmake and shapes both with … |
 | `files.js` | A session with a files service on a project store in memory, for the files and .glyphs tests. |
 | `freeze.js` | Deep-freeze a font (or any record) for tests, so a test fails the moment code writes to a committed record (.claude/rules/state.md, P4). |
 | `gpos.js` | A small reader for the GPOS and GDEF tables the static writer emits, kept apart from src/export/tables.js so the tests do not read the bytes through the code that wrote them. |
+| `harfbuzz.js` | HarfBuzz in the tests: harfbuzzjs (dev dependency only, never shipped in src/), shaping the fonts Stemma exports so a test holds them to a real shaper rather than to Stemma's own … |
 | `prototype.js` | Reads the prototype snapshots in test/fixtures/prototype (written by scripts/export-prototype-fixtures.py) and turns their contours into our layers. |
 | `random.js` | Seeded random layers for property tests. |
 | `sse.js` | Build Messages API event streams by hand for tests: blocks in, SSE text or event objects out. |

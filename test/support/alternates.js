@@ -1,5 +1,5 @@
-// The contextual-alternates fixture fonts, built the same way by the tests and by
-// scripts/make-alternates-fixture.py (which shapes them with HarfBuzz).
+// The contextual-alternates fixture fonts, built the same way by the tests (which shape them
+// live with HarfBuzz) and by scripts/make-alternates-fixture.mjs (which records what it shaped).
 //
 //   classFont   calt in class mode over B C Ccedilla; C.ss01 is 20 units wider than C
 //   repeatFont  calt in repeat mode over B C O K E

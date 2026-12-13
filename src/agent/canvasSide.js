@@ -188,6 +188,26 @@ export function canvasSide(shared) {
     setGlyph(name) { if (s.font.glyphs[name]) { s.glyph = name; s.occurrence = null; s.selection.clear(); s.highlight = null; s.cutPick = null; emit('glyph'); } },
     setMaster(id) { if (masterById(s.font, id)) { s.master = masterById(s.font, id).id; s.selection.clear(); emit('master'); } },
     clearHighlight() { s.highlight = null; s.lastFind = null; emit('highlight'); },
+    /**
+     * What the page shows around the canvas, for the agent's context (docs/design/agent-tool-api.md,
+     * "What the agent sees of the screen"). The page sets the manifest once and then the pane, tab or
+     * tool as each changes; fields left out keep their value, and pane null means the left pane is
+     * closed. A view record only: no op, no undo step, no emit, since nothing on screen redraws from it.
+     * @param {{ manifest?: any, pane?: string | null, tab?: string, tool?: string }} next
+     */
+    setUi(next) {
+      const ui = { ...s.ui, ...(next.manifest !== undefined ? { manifest: next.manifest } : {}) };
+      const known = (kind, list, value) => {
+        if (value == null || !ui.manifest) return value ?? null;
+        if (!ui.manifest[list].some((x) => x.id === value)) throw new Error(`setUi: no ${kind} "${value}". ${kind[0].toUpperCase()}${kind.slice(1)}s: ${ui.manifest[list].map((x) => x.id).join(', ')}.`);
+        return value;
+      };
+      if (next.pane !== undefined) ui.pane = known('pane', 'panes', next.pane);
+      if (next.tab !== undefined) ui.tab = known('tab', 'tabs', next.tab);
+      if (next.tool !== undefined) ui.tool = known('tool', 'tools', next.tool);
+      s.ui = ui;
+      return ui;
+    },
     /** The opt-in "move in all masters" mode for gestures. */
     setAllMasters(on) { s.allMasters = !!on; emit('mode'); },
   };

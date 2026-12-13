@@ -5,6 +5,7 @@ import { decodeLayer } from './snapshot.js';
 import { selectInLayer } from '../select/selector.js';
 import { measures } from '../measure/index.js';
 import { checkGlyph } from '../core/checks.js';
+import { layerBounds } from '../core/model.js';
 import { inkOutline } from '../pathops/index.js';
 import { glyphAtPlaces } from '../core/interpolate.js';
 import { liveLayer, targetId } from '../treatments/index.js';
@@ -38,6 +39,9 @@ export function handleTask(task) {
       }
       return [...byGlyph.values()].map((g) => ({ glyph: g.name, warnings: checkGlyph(g).map((w) => ({ master: w.master, code: w.code, message: w.message })) }));
     }
+    case 'outlineBounds':
+      // Bounds of each layer's own paths; the main thread adds components, which need the font.
+      return task.layers.map((/** @type {any} */ rec) => ({ glyph: rec.glyph, master: rec.master, bounds: layerBounds(decodeLayer(rec)) }));
     case 'measureIds':
       // One measure at the ids each glyph names: numbers only, keyed by id.
       return task.layers.map((rec) => {

@@ -138,9 +138,9 @@ test('anatomy lists the counter side and the outer side; inspect shows faces', (
 
 test('metrics reads any glyph and master, not only the one in view', async () => {
   const s = fresh('n');
-  const r = s.tools.metrics(['o'], { master: 'Bold' });
+  const r = await s.tools.metrics(['o'], { master: 'Bold' });
   assert.deepEqual(r.glyphs.o.Bold, { width: 600, left: 40, right: 40, bounds: { xMin: 40, xMax: 560, yMin: -12, yMax: 512, outlineWidth: 520 } });
-  assert.deepEqual(Object.keys(s.tools.metrics('all').glyphs), ['n', 'o', 'v']);
+  assert.deepEqual(Object.keys((await s.tools.metrics('all')).glyphs), ['n', 'o', 'v']);
   assert.deepEqual(Object.keys(s.tools.metrics().glyphs.n), ['Light', 'Bold']);
   assert.throws(() => s.tools.metrics(['q']), /No glyph q/);
   assert.throws(() => s.tools.metrics(['o'], { master: 'Black' }), /No master Black/);

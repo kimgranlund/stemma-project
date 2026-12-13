@@ -4,7 +4,7 @@
 // src/core/model.js), the placements it holds itself, and the return trail that
 // takes the designer back after they go to a host or a source.
 
-import { componentUses, findPath, findPoint } from '../../core/model.js';
+import { componentUses, findPath, findPoint, isSegId, nodeIdForSeg } from '../../core/model.js';
 import { glyphIdOf, glyphNameOf } from '../../core/ids.js';
 
 const fmt = (n) => String(Math.round(n * 100) / 100);
@@ -167,7 +167,7 @@ export function selectedPaths(layer, selection) {
   for (const raw of selection) {
     const id = String(raw);
     if (id[0] === 'p' && findPath(layer, id)) { hit.add(id); continue; }
-    const at = findPoint(layer, id[0] === 's' ? 'n' + id.slice(1) : id);
+    const at = findPoint(layer, isSegId(id) ? nodeIdForSeg(id) : id);
     if (at) hit.add(layer.paths[at.pathIndex].id);
   }
   const paths = [], open = [];

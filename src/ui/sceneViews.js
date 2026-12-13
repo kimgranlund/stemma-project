@@ -12,7 +12,7 @@ import { runKerning, explainPair, groupName } from '../core/kerning.js';
 import { textToGlyphs, textForNames, cmapOf, textCharacters } from '../core/text.js';
 import { applyCalt, caltRule } from '../core/alternates.js';
 import { layerToSVG, layerToD } from '../core/svgpath.js';
-import { masterById } from '../core/model.js';
+import { masterById, unitsPerEmOf } from '../core/model.js';
 import { escapeHtml } from '../core/html.js';
 import { flush } from './viewState.js';
 import { createGridBar } from './gridPrepare.js';
@@ -160,7 +160,7 @@ export function mountScenes({ session, root = document, storage = globalThis.loc
     const big = Math.max(28, Math.min(120, (h - 60) / masters.length * 0.42));
     const sizes = [big, Math.max(18, Math.round(big * 0.45)), 14];
     const width = Math.max(120, w - 32);
-    const upm = font.unitsPerEm ?? 1000;
+    const upm = unitsPerEmOf(font);
     let y = 0, svg = '', gaps = '';
     for (const m of masters) {
       const live = (name) => { try { return session.live(font.glyphs[name].layers[m.id], m.id).layer; } catch { return font.glyphs[name].layers[m.id]; } };
