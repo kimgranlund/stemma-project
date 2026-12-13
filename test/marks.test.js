@@ -17,14 +17,14 @@ function fixture() {
     { op: 'addRectangle', args: { x: 60, y: 0, width: 480, height: 700 } },
     { op: 'addAnchor', args: { name: 'top', x: 300, y: 700 } },
     { op: 'addAnchor', args: { name: 'bottom', x: 300, y: 0 } },
-    { op: 'createGlyph', args: { name: 'dieresiscomb', unicodes: ['U+0308'], category: 'Mark', width: 0 } },
+    { op: 'createGlyph', args: { glyph: 'dieresiscomb', unicodes: ['U+0308'], category: 'Mark', width: 0 } },
     { op: 'addRectangle', args: { x: 40, y: 40, width: 120, height: 40 } },
     { op: 'addAnchor', args: { name: '_top', x: 100, y: 0 } },
     { op: 'addAnchor', args: { name: 'top', x: 100, y: 120 } },
-    { op: 'createGlyph', args: { name: 'acutecomb', unicodes: ['U+0301'], category: 'Mark', width: 0 } },
+    { op: 'createGlyph', args: { glyph: 'acutecomb', unicodes: ['U+0301'], category: 'Mark', width: 0 } },
     { op: 'addRectangle', args: { x: 20, y: 20, width: 40, height: 80 } },
     { op: 'addAnchor', args: { name: '_top', x: 40, y: 0 } },
-    { op: 'createGlyph', args: { name: 'cedillacomb', unicodes: ['U+0327'], category: 'Mark', width: 0 } },
+    { op: 'createGlyph', args: { glyph: 'cedillacomb', unicodes: ['U+0327'], category: 'Mark', width: 0 } },
     { op: 'addRectangle', args: { x: 0, y: -100, width: 40, height: 80 } },
     { op: 'addAnchor', args: { name: '_bottom', x: 20, y: 10 } },
   ], { why: 'Fixture' });
@@ -96,7 +96,7 @@ test('kerning stays the first lookup beside the mark lookups; a font without anc
 test('a mark with no matching base anchor, and ligature anchors, are reported', async () => {
   const s = fixture();
   s.tools.edit([
-    { op: 'createGlyph', args: { name: 'hookcomb', category: 'Mark', width: 0 } },
+    { op: 'createGlyph', args: { glyph: 'hookcomb', category: 'Mark', width: 0 } },
     { op: 'addRectangle', args: { x: 0, y: 0, width: 10, height: 10 } },
     { op: 'addAnchor', args: { name: '_topright', x: 0, y: 0 } },
     { op: 'addAnchor', args: { name: '_top_1', x: 0, y: 0 } },

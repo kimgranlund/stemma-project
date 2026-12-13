@@ -82,7 +82,7 @@ export function register(registry) {
     args: {
       type: 'object',
       properties: {
-        glyph: { type: 'string', description: 'The glyph whose sidebearing follows, such as O' },
+        glyph: { type: 'string', format: 'glyph-name', description: 'The glyph whose sidebearing follows, such as O' },
         side: { type: 'string', enum: SPACING_SIDES },
         key: {
           anyOf: [

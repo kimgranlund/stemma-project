@@ -10,7 +10,20 @@ export const PANES = {
 };
 /** The rail items written into index.html; panels from src/ui/panels/ join them after Glyphs. */
 export const RAIL_ITEMS = ['glyphs', 'selection', 'find'];
+/** What the rail items in index.html show, for the UI manifest the agent reads (src/ui/uiManifest.js); titles match index.html (test/uiContext.test.js). */
+export const RAIL_INFO = {
+  glyphs: { label: 'Glyphs', title: 'Glyphs' },
+  selection: { label: 'Selection', title: 'Selection: how to select and edit' },
+  find: { label: 'Find', title: 'Find: selectors and commands' },
+};
 export const TABS = ['chat', 'decisions', 'changes', 'problems'];
+/** What each right-pane tab shows, for the UI manifest. */
+export const TAB_INFO = {
+  chat: { label: 'Chat', title: 'The conversation with the agent and the command line' },
+  decisions: { label: 'Decisions', title: 'Open edit, export and skill proposals, each with Accept and Reject' },
+  changes: { label: 'Changes', title: 'The undo history, newest first, and the chat\'s tool calls as a script' },
+  problems: { label: 'Problems', title: 'Errors the app and the chat recorded, and the problem report' },
+};
 /** The widest window that floats the panes: 48 + 240 + 360 + 400 px of canvas is 1048. */
 export const NARROW_MAX = 1047;
 const KEY = 'stemma.layout.v1';
@@ -76,9 +89,13 @@ function addPanels(root, panels) {
  * Wire the chrome. onPane(name|null) and onTab(name) let the app render a
  * pane only while it shows; onResize() runs after a width changes. panels
  * (src/ui/panels/) get a rail button and a pane each, mounted while open.
+ * @param {{ root?: Document | HTMLElement, storage?: Storage, panels?: any[], panelContext?: object, onPane?: (name: string | null) => void, onTab?: (name: string) => void, onResize?: () => void }} [options]
  */
 export function mountLayout({ root = document, storage = globalThis.localStorage, panels = [], panelContext = {}, onPane = () => {}, onTab = () => {}, onResize = () => {} } = {}) {
-  const $ = (sel) => root.querySelector(sel);
+  /** @param {string} sel */
+  const $ = (sel) => /** @type {HTMLElement} */ (root.querySelector(sel));
+  /** @param {string} sel */
+  const $$ = (sel) => /** @type {NodeListOf<HTMLElement>} */ (root.querySelectorAll(sel));
   const layout = $('#layout');
   const left = $('#left-pane');
   const bodies = addPanels(root, panels);
@@ -160,8 +177,8 @@ export function mountLayout({ root = document, storage = globalThis.localStorage
   // ---------------------------------------------------------------- rail
   function openPane(name) {
     state.rail = name;
-    for (const b of root.querySelectorAll('[data-rail]')) b.setAttribute('aria-expanded', String(b.dataset.rail === name));
-    for (const p of root.querySelectorAll('[data-pane]')) p.hidden = p.dataset.pane !== name;
+    for (const b of $$('[data-rail]')) b.setAttribute('aria-expanded', String(b.dataset.rail === name));
+    for (const p of $$('[data-pane]')) p.hidden = p.dataset.pane !== name;
     left.hidden = !name;
     layout.classList.toggle('rail-open', Boolean(name));
     save();
@@ -169,13 +186,13 @@ export function mountLayout({ root = document, storage = globalThis.localStorage
     onPane(name);
     onResize();
   }
-  for (const b of root.querySelectorAll('[data-rail]')) {
+  for (const b of $$('[data-rail]')) {
     // Clicking an item opens its pane; clicking it again closes the pane.
     b.addEventListener('click', () => openPane(state.rail === b.dataset.rail ? null : b.dataset.rail));
   }
 
   // ---------------------------------------------------------------- tabs
-  const tabs = [...root.querySelectorAll('.tabs [role="tab"]')];
+  const tabs = [...$$('.tabs [role="tab"]')];
   function selectTab(name, { focus = false } = {}) {
     state.tab = name;
     for (const t of tabs) {
@@ -192,7 +209,7 @@ export function mountLayout({ root = document, storage = globalThis.localStorage
   for (const t of tabs) {
     t.addEventListener('click', () => selectTab(t.dataset.tab));
     // Arrow keys move between tabs (WAI-ARIA tabs pattern, automatic activation).
-    t.addEventListener('keydown', (e) => {
+    t.addEventListener('keydown', (/** @type {KeyboardEvent} */ e) => {
       const i = tabs.indexOf(t);
       const next = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: tabs.length - 1 }[e.key];
       if (next == null) return;

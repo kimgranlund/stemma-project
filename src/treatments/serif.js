@@ -20,7 +20,7 @@
 // layer in place. Both are pure geometry, so the live outline, baking and a worker run the
 // same code.
 
-import { segmentById, segmentsOf, segmentCubic, findPoint, segmentsAtNode, newId } from '../core/model.js';
+import { segmentById, segmentsOf, segmentCubic, findPoint, segmentsAtNode, newId, unitsPerEmOf } from '../core/model.js';
 import { sub, add, scale, norm, len, dot, cross, dist, cubicAt, cubicDerivative, unitTangentIn, unitTangentOut } from '../core/geometry.js';
 import { splitSegmentAt } from '../core/pathEdit.js';
 import { resolveLength, rayCast, dropHandlesBetween } from './inkTrap.js';
@@ -111,7 +111,7 @@ const round = (x) => (Number.isFinite(x) ? Math.round(x * 10) / 10 : x);
 function plan(layer, segId, params = {}, env = {}) {
   const g = endingGeometry(layer, segId);
   if (g.reason) return { ok: false, reason: g.reason };
-  const ctx = { stem: g.stem, unitsPerEm: env.unitsPerEm ?? 1000, master: env.master };
+  const ctx = { stem: g.stem, unitsPerEm: unitsPerEmOf(env), master: env.master };
   let extend, thickness, bracket;
   try {
     extend = resolveLength(params.extend, ctx);
@@ -170,6 +170,7 @@ function apply(draft, segId, r) {
     const Q2 = splitSegmentAt(draft, path, g.out, uStart);
     Q2.nodeType = r.bracket > 0 ? (g.out.type === 'line' ? 'tangent' : 'smooth') : 'corner';
     dropHandlesBetween(path, B.id, Q2.id);
+    /** @type {Array<ReturnType<typeof node> | ReturnType<typeof handle>>} */
     const pts = [node(P5)];
     if (r.bracket > 0) {
       const along = Math.min(r.bracket, 0.8 * dist(P5, corner));

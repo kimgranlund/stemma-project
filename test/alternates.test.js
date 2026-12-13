@@ -156,7 +156,7 @@ test('the rule is saved on the glyphs and read back in order; reordering both li
   assert.deepEqual(caltRule(again).pairs, [{ default: 'B', alternate: 'B.ss01' }, { default: 'C', alternate: 'C.ss01' }]);
   assert.deepEqual(caltRule(withRule(baseFont('T'), ['B', 'C'], 'class')).pairs, caltRule(font).pairs);
   // A rename of the alternate keeps the pairing: the rule holds its id.
-  const r = runStepsOnFont(registry, again, 'm1', [{ op: 'renameGlyph', args: { name: 'C.ss01', to: 'C.alt' } }], {});
+  const r = runStepsOnFont(registry, again, 'm1', [{ op: 'renameGlyph', args: { glyph: 'C.ss01', to: 'C.alt' } }], {});
   assert.deepEqual(caltRule(r.font).pairs.find((p) => p.default === 'C'), { default: 'C', alternate: 'C.alt' });
 });
 

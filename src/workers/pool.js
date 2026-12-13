@@ -9,7 +9,10 @@ export function defaultPoolSize() {
 
 const defaultFactory = () => new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
 
-/** onError({ message, name, stack, task, worker }): a task that failed in a worker, or a worker that crashed. */
+/**
+ * onError({ message, name, stack, task, worker }): a task that failed in a worker, or a worker that crashed.
+ * @param {{ size?: number, factory?: () => Worker, onError?: (info: { message: string, name?: string, stack?: string, task?: string, worker: number }) => void }} [options]
+ */
 export function createWorkerPool({ size = defaultPoolSize(), factory = defaultFactory, onError = () => {} } = {}) {
   const report = (info) => { try { onError(info); } catch { /* a reporter must not break the pool */ } };
   const workers = [];

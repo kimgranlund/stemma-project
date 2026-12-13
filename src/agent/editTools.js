@@ -17,7 +17,7 @@ import { glyphNameFor, codePointForName } from '../core/unicode.js';
 import { labelledFields } from '../core/projectFields.js';
 import { EXAMPLES, fmtLength, kerningSummary, describeSteps, noGlyph } from './toolOutput.js';
 import { pathOps } from '../pathops/index.js';
-import { idEpochsOf } from './commitTools.js';
+import { idEpochsOf, argGlyphIdsOf } from './commitTools.js';
 import { designspacePreview } from './designspacePreview.js';
 
 /** Namespaces whose ops put stored values back or copy them: committed exactly, never rounded. */
@@ -227,6 +227,8 @@ export function editTools(shared) {
         warnings: summarizeWarnings(warnings), fontRev: s.font.rev,
         // Which renaming of point ids each glyph's layers were at (#65): ids the steps name mean other points after one.
         idEpochs: idEpochsOf(s.font, Object.keys(after)),
+        // The glyphs its arguments name, by id, so commit follows a rename made meanwhile (I2).
+        argGlyphIds: argGlyphIdsOf(s.font, normalized),
         // Kerning groups and pairs live on the masters: the edit carries the masters before and after.
         masters: r.font.masters !== s.font.masters ? { before: s.font.masters, after: r.font.masters } : null,
         kerning: kerningPreview(s.font.masters, r.font.masters),
@@ -432,7 +434,7 @@ export function editTools(shared) {
       const g = s.font.glyphs[name];
       if (!g) {
         const cp = chars.length === 1 ? chars[0].codePointAt(0) : codePointForName(name);
-        steps.push({ op: 'createGlyph', args: { name, ...(cp != null ? { unicodes: [cp] } : {}) } });
+        steps.push({ op: 'createGlyph', args: { glyph: name, ...(cp != null ? { unicodes: [cp] } : {}) } });
       } else {
         const ink = Object.values(g.layers).some((l) => l.paths.length || l.components?.length);
         if (ink && !replace) throw new Error(`draw: ${name} already has an outline. Draw over it with replace: true (CLI: draw ${target} --replace), or edit it instead.`);

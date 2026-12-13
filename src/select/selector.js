@@ -279,11 +279,14 @@ export function selectorOptions(font) {
   return { sharpCornerTurn: settingsOf(font).font.sharpCornerTurn };
 }
 
+/** @typedef {{ current?: boolean, all?: boolean, names?: string[], filter?: Record<string, unknown> }} Scope */
+
 function parseSelectorText(src) {
   // Lexicon spelling: glyphs(...).masters(...).corners(a, b)
   if (/^glyphs\(/i.test(src) && !src.includes('>>')) {
     const parts = splitTop(src, '.');
     const glyphs = parseGlyphScope(parts[0]);
+    /** @type {Scope} */
     let masters = { current: true };
     let elementPart = parts[1];
     if (/^masters\(/i.test(parts[1] ?? '')) { masters = parseMasterScope(parts[1]); elementPart = parts[2]; }
@@ -294,7 +297,10 @@ function parseSelectorText(src) {
     return { source: src, glyphs, masters, ...parseElementExpr(base + args) };
   }
   const [scope, expr] = src.includes('>>') ? splitTop(src, '>>') : [null, src];
-  let glyphs = { current: true }, masters = { current: true };
+  /** @type {Scope} */
+  let glyphs = { current: true };
+  /** @type {Scope} */
+  let masters = { current: true };
   if (scope) {
     const [g, m] = splitTop(scope, '/');
     glyphs = parseGlyphScope(g);
@@ -517,7 +523,7 @@ function idToPath(layer) {
     m.set(path.id, path.id);
     for (const p of path.points) {
       m.set(p.id, path.id);
-      if (p.kind === 'node') m.set('s' + p.id.slice(1), path.id);
+      if (p.kind === 'node') m.set(segIdFor(p.id), path.id);
     }
   }
   return m;

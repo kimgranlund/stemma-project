@@ -34,7 +34,7 @@ function specs(registry) {
     {
       name: 'context',
       effect: 'read-only',
-      description: 'The current font, its masters and glyphs, the glyph and master in view (with its metrics), the glyphs in view (inView: the text line the canvas shows), the occurrence in that line the canvas edits (occurrence: index from 0, nth of its glyph, and left and right neighbours, null at a space, line break or missing character), the selection, named result sets and open proposals. referents says what "these" and "this"/"it" point at now: the selection, else the highlighted find result, else the glyphs in view (these) or the glyph in view (this). Call it first to ground words like "these", "this curve" or "here".',
+      description: 'The current font, its masters and glyphs, the glyph and master in view (with its metrics), the glyphs in view (inView: the text line the canvas shows), the occurrence in that line the canvas edits (occurrence: index from 0, nth of its glyph, and left and right neighbours, null at a space, line break or missing character), the selection, named result sets and open proposals. view: the screen around the canvas (scene, split, open left pane, right tab, canvas tool, modes on); describe("ui") says what each part shows. referents says what "these" and "this"/"it" point at now: the selection, else the highlighted find result, else the glyphs in view (these) or the glyph in view (this). Call it first to ground words like "these", "this curve" or "here".',
       input_schema: { type: 'object', properties: {}, additionalProperties: false },
       run: (s) => s.tools.context(),
       cli: () => 'status',
@@ -245,7 +245,7 @@ function specs(registry) {
     {
       name: 'describe',
       effect: 'read-only',
-      description: "Look up an operation (its arguments, effects and an example), a treatment, or a word in Stemma's vocabulary (definition and synonyms). With no name, lists every operation by family, one line each; name one to get the rest. Words the vocabulary does not know are reported, never guessed.",
+      description: "Look up an operation (its arguments, effects and an example), a treatment, or a word in Stemma's vocabulary (definition and synonyms). describe(\"ui\") lists the screen's scenes, panes, tabs, tools and modes, what each shows and which tool reads it. With no name, lists every operation by family, one line each; name one to get the rest. Words the vocabulary does not know are reported, never guessed.",
       input_schema: { type: 'object', properties: { name: str('An operation, treatment or word.') }, additionalProperties: false },
       run: (s, i) => s.tools.describe(i.name || undefined),
       cli: (i) => `help${i.name ? ` ${i.name}` : ''}`,
@@ -260,7 +260,7 @@ function specs(registry) {
           action: { enum: ['save', 'copy', 'list', 'open', 'export', 'checkpoint', 'checkpoints', 'restore'] },
           project: str('open: the project name or id.'),
           format: { enum: Object.keys(EXPORT_FORMATS), description: 'export: zip (.stemma.zip, default), ufo (designspace and UFOs), glyphs (Glyphs 3 file), glyphspackage (Glyphs 3 package folder, zipped), otf (CFF fonts), ttf (TrueType fonts) or variable (one variable TrueType font).' },
-          only: str('export otf or ttf: build only this master or instance, by its style name (e.g. "Bold").'),
+          only: str('export otf or ttf: build only this master or instance, by its style name (e.g. "Bold"). export variable: build only this one of the variable fonts the designspace describes, by name.'),
           keepOverlaps: { type: 'boolean', description: 'export otf or ttf: keep overlapping paths instead of merging them (default false).' },
           omitSkipped: { type: 'boolean', description: 'export otf, ttf, variable, glyphs or glyphspackage: build without live treatments whose target is gone or ambiguous, naming each in the result (default false: such a font is not built). Only when the person asked for it.' },
           name: str('copy: the new family name. checkpoint: a name for it. restore: the checkpoint name or id.'),

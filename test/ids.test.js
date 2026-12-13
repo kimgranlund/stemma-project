@@ -6,7 +6,7 @@ import { createSession } from '../src/agent/session.js';
 import { ensureGlyphIds, glyphIdOf, glyphNameOf, ulid } from '../src/core/ids.js';
 
 const session = () => createSession({ font: createSampleFont(), glyph: 'n' });
-const rename = (t, name, to) => t.edit([{ op: 'renameGlyph', args: { name, to } }], { why: `Rename ${name}` });
+const rename = (t, name, to) => t.edit([{ op: 'renameGlyph', args: { glyph: name, to } }], { why: `Rename ${name}` });
 
 test('ulid: 26 Crockford characters, sorted by time', () => {
   const a = ulid(1000), b = ulid(2000);
@@ -78,7 +78,7 @@ test('a set drops matches whose glyph was deleted, and says how many', async () 
   const t = s.tools;
   const f = await t.find('n,o / Light >> node', { name: '$all' });
   const inO = s.state.sets.get('$all').ids.filter((a) => a.startsWith('o/')).length;
-  t.edit([{ op: 'deleteGlyph', args: { name: 'o' } }], { why: 'Delete o' });
+  t.edit([{ op: 'deleteGlyph', args: { glyph: 'o' } }], { why: 'Delete o' });
   const set = s.state.sets.get('$all');
   assert.equal(set.ids.length, f.count - inO);
   assert.equal(set.missing, inO);
@@ -135,4 +135,22 @@ test('after a glyph rename and a master rename, sets, proposals and history step
   assert.equal(s.font.masters[0].name, 'Thin');
   assert.equal(x0(), before);
   assert.equal(t.inspect('$k').count, f.count);
+});
+
+// I2: a proposal whose arguments name a glyph (a component's base, setUnicodes' glyph) follows a
+// rename made while it was open, as renameGlyph itself rewrites component bases.
+test('a proposal that names a glyph in its arguments follows a rename made while it is open', async () => {
+  const s = session();
+  const t = s.tools;
+  const light = s.font.masters[0].id;
+  const placed = t.edit([{ op: 'addComponent', args: { base: 'n', x: 0 } }], { why: 'Place n in o', glyph: 'o', propose: true });
+  const coded = t.edit([{ op: 'setUnicodes', args: { glyph: 'n', unicodes: ['E000'] } }], { why: 'Give n a private code point', propose: true });
+  rename(t, 'n', 'n.alt');
+  const c1 = t.commit(placed.proposal);
+  assert.deepEqual(c1.accepted, ['o']);
+  assert.deepEqual(s.font.glyphs.o.layers[light].components.map((k) => k.base), ['n.alt']);
+  const c2 = t.commit(coded.proposal);
+  assert.deepEqual(c2.stale, []);
+  assert.deepEqual(s.font.glyphs['n.alt'].unicodes, [0xE000]);
+  assert.equal(s.font.glyphs.n, undefined, 'the old name is not brought back');
 });

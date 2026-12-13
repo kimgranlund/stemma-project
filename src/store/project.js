@@ -24,6 +24,7 @@
 
 import { readSources, writeSources } from './ufo.js';
 import { smartProblems } from '../core/smart.js';
+import { exportNameProblems } from '../export/compile.js';
 import { mergeQueues } from '../vocab/queue.js';
 import { settingsOf } from '../core/model.js';
 import { join, dirname, basename, normalize, relative, safeName, toText, toBytes } from '../formats/filePaths.js';
@@ -107,7 +108,7 @@ export async function loadProject(fs) {
   const tree = await readTree(fs, paths.filter((p) => p === dsPath || p.startsWith(dirname(dsPath) ? dirname(dsPath) + '/' : '')));
   const { font, report: r } = readSources(tree, dsPath);
   report.assignedIds = r.assignedIds;
-  report.problems.push(...r.problems, ...smartProblems(font));
+  report.problems.push(...r.problems, ...smartProblems(font), ...exportNameProblems(font));
   if (dsPath === '__stemma__.designspace') delete font.designspace.file;
 
   if (root != null) {

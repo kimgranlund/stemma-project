@@ -21,15 +21,15 @@ function fixture() {
     { op: 'addRectangle', args: { x: 60, y: 0, width: 480, height: 700 } },
     { op: 'addAnchor', args: { name: 'top', x: 300, y: 700 } },
     { op: 'addAnchor', args: { name: 'bottom', x: { Light: 287, Bold: 291 }, y: -5 } },
-    { op: 'createGlyph', args: { name: 'dieresiscomb', unicodes: ['U+0308'], category: 'Mark', width: 0 } },
+    { op: 'createGlyph', args: { glyph: 'dieresiscomb', unicodes: ['U+0308'], category: 'Mark', width: 0 } },
     { op: 'addRectangle', args: { x: 40, y: 40, width: 40, height: 40 } },
     { op: 'addRectangle', args: { x: 120, y: 40, width: 40, height: 40 } },
     { op: 'addAnchor', args: { name: '_top', x: 100, y: 0 } },
     { op: 'addAnchor', args: { name: 'top', x: 100, y: 120 } },
-    { op: 'createGlyph', args: { name: 'acutecomb', unicodes: ['U+0301'], category: 'Mark', width: 0 } },
+    { op: 'createGlyph', args: { glyph: 'acutecomb', unicodes: ['U+0301'], category: 'Mark', width: 0 } },
     { op: 'addRectangle', args: { x: 20, y: 20, width: 40, height: 80 } },
     { op: 'addAnchor', args: { name: '_top', x: 40, y: 0 } },
-    { op: 'createGlyph', args: { name: 'ringcomb', unicodes: ['U+030A'], category: 'Mark', width: 0 } },
+    { op: 'createGlyph', args: { glyph: 'ringcomb', unicodes: ['U+030A'], category: 'Mark', width: 0 } },
   ], { why: 'Fixture' });
   return c;
 }
@@ -45,7 +45,7 @@ test('the plan classifies ready, empty, missing, cycle, custom and dotless recip
   assert.equal(s.font, font, 'planning changes nothing');
   assert.deepEqual(r.recipes[1].ingredients, [{ glyph: 'U' }, { glyph: 'dieresiscomb', anchor: 'top' }, { glyph: 'acutecomb', anchor: 'top' }]);
   // Custom artwork is kept unless replace is asked for.
-  s.tools.edit([{ op: 'createGlyph', args: { name: 'Udieresis' } }, { op: 'addRectangle', args: { x: 0, y: 0, width: 10, height: 10 } }], { why: 'Own drawing' });
+  s.tools.edit([{ op: 'createGlyph', args: { glyph: 'Udieresis' } }, { op: 'addRectangle', args: { x: 0, y: 0, width: 10, height: 10 } }], { why: 'Own drawing' });
   assert.equal(s.tools.recipes(['U+dieresiscomb=Udieresis']).recipes[0].status, 'custom');
   assert.equal(s.tools.recipes(['U+dieresiscomb=Udieresis'], { replace: true }).recipes[0].status, 'ready');
 });
@@ -122,7 +122,7 @@ test('without the dieresis top, the acute falls to the next anchor down the stac
 
 test('old placements without a binding are never moved by anchors', () => {
   const { session: s } = fixture();
-  s.tools.edit([{ op: 'createGlyph', args: { name: 'Uold' } }, { op: 'addComponent', args: { base: 'U', useWidth: true } }, { op: 'addComponent', args: { base: 'dieresiscomb', x: 150, y: 650 } }], { why: 'Old' });
+  s.tools.edit([{ op: 'createGlyph', args: { glyph: 'Uold' } }, { op: 'addComponent', args: { base: 'U', useWidth: true } }, { op: 'addComponent', args: { base: 'dieresiscomb', x: 150, y: 650 } }], { why: 'Old' });
   s.tools.recipes(RECIPES, { build: true });
   s.tools.edit([{ op: 'moveAnchor', glyph: 'U', master: 'Light', args: { id: anchorId(s, 'U', 'top'), dx: 20, dy: 0 } }], { why: 'Top right' });
   assert.deepEqual(comps(s, 'Uold'), [['U', 0, 0], ['dieresiscomb', 150, 650]]);
@@ -158,7 +158,7 @@ test('the follows-anchor flag is cached per font and carried across edits, so it
   const ids = s.font.glyphs.Udieresis.layers[L].components.map((c) => c.id);
   s.tools.edit(ids.map((id) => ({ op: 'setComponentBinding', glyph: 'Udieresis', args: { id, mode: 'manual' } })), { why: 'Freeze' });
   assert.deepEqual([...liveGlyphs(s.font)], ['Udieresisacute']);
-  s.tools.edit([{ op: 'deleteGlyph', args: { name: 'Udieresisacute' } }], { why: 'Drop' });
+  s.tools.edit([{ op: 'deleteGlyph', args: { glyph: 'Udieresisacute' } }], { why: 'Drop' });
   assert.equal(liveGlyphs(s.font).size, 0);
   // With nothing live, a moved anchor changes only its own glyph.
   const before = s.font.glyphs.Udieresis;

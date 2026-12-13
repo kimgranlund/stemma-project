@@ -39,6 +39,8 @@ const DEFAULT_LIMITS = { maxRounds: 20, warnRounds: 2, maxMessageChars: 20000, m
 // earlier message would break the thinking blocks bound to it (prefix_mismatch_behavior: error).
 // It says "for this request", so a later request doesn't read it as its own budget.
 const BUDGET_TAG = '[Stemma budget]';
+// How the view note (session.viewContext(), src/agent/screenView.js) starts, so the chat finds the newest one sent.
+const VIEW_TAG = '[View when this message was sent]';
 const budgetNote = (left) => ({
   type: 'text',
   text: left > 1
@@ -87,6 +89,7 @@ async function* readEvents(res) {
  * against its allow-list); an undefined value leaves the gateway's default.
  */
 export function httpTransport(url = '/api/messages', fetchImpl = globalThis.fetch, pick = () => ({})) {
+  /** @param {unknown[]} messages @param {{ signal?: AbortSignal }} [options] */
   return async function* transport(messages, { signal } = {}) {
     let res;
     try {
@@ -117,6 +120,7 @@ export function httpTransport(url = '/api/messages', fetchImpl = globalThis.fetc
  */
 export function replayTransport(urls, fetchImpl = globalThis.fetch) {
   let next = 0;
+  /** @param {unknown[]} messages @param {{ signal?: AbortSignal }} [options] */
   const transport = async function* (messages, { signal } = {}) {
     if (next >= urls.length) throw new StreamError('The recording has no more turns. Reload the page to replay it again.', { status: 409 });
     const url = urls[next++];
@@ -132,6 +136,9 @@ export function replayTransport(urls, fetchImpl = globalThis.fetch) {
   return transport;
 }
 
+/**
+ * @param {{ session?: any, transport?: (messages: unknown[], options?: { signal?: AbortSignal }) => AsyncIterable<any>, limits?: object, onEvent?: (event: any) => void, tools?: ReturnType<typeof createModelTools> }} [options]
+ */
 export function createChat({ session, transport = httpTransport(), limits = {}, onEvent = () => {}, tools = createModelTools(registry) } = {}) {
   const lim = { ...DEFAULT_LIMITS, ...limits };
   const chat = {
@@ -230,6 +237,21 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
     return last?.startsWith(tag) ? [] : [{ type: 'text', text: text.replace('<skills>', tag) }];
   }
 
+  /**
+   * The view note for a request, or nothing when the newest one in the conversation says the same:
+   * the view holds until a newer note, so an unchanged view costs no tokens (docs/design/agent-tool-api.md).
+   * @param {string | null} note
+   */
+  function viewBlocks(note) {
+    if (typeof note !== 'string' || !note.trim()) return [];
+    let last = null;
+    for (const m of chat.messages) {
+      if (m.role !== 'user' || !Array.isArray(m.content)) continue;
+      for (const c of m.content) if (c.type === 'text' && c.text.startsWith(VIEW_TAG)) last = c.text;
+    }
+    return last === note ? [] : [{ type: 'text', text: note }];
+  }
+
   /** null if these images may go with the next message, else why not. */
   function imageProblem(images) {
     if (!images.length) return null;
@@ -250,10 +272,11 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
    * context: a note sent just ahead of the request in the same user message, such as the canvas
    * selection when the message was sent (session.selectionContext()). It stays in the history.
    * images: attachments from src/agent/images.js (makeAttachment, prepareImage), sent ahead of the text.
+   * view: the screen when the message was sent (session.viewContext().note); sent only when it changed.
    * @param {string} text
-   * @param {{ context?: string | null, images?: ReadonlyArray<import('./images.js').Attachment> }} [opts]
+   * @param {{ context?: string | null, view?: string | null, images?: ReadonlyArray<import('./images.js').Attachment> }} [opts]
    */
-  async function send(text, { context = null, images = [] } = {}) {
+  async function send(text, { context = null, view = null, images = [] } = {}) {
     if (typeof text !== 'string') throw new Error('The message must be text.');
     if (!text.trim() && !images.length) throw new Error('The message is empty.');
     const imgWhy = imageProblem(images);
@@ -282,6 +305,7 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
     const keepImages = () => { if (imageLines.length) chat.transcript.splice(imageAt, 0, ...imageLines); };
     // Each is followed by its name, so a step can place it to trace over (addImage).
     for (const img of images) blocks.push(imageBlock(img), { type: 'text', text: imageLabel(img) });
+    blocks.push(...viewBlocks(view));
     if (typeof context === 'string' && context.trim()) blocks.push({ type: 'text', text: context });
     if (request) blocks.push({ type: 'text', text: request });
     else if (slash) blocks.push({ type: 'text', text: `Use the ${slash.skill.name} skill on what is in view.` });

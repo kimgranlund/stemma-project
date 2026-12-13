@@ -23,7 +23,7 @@
 //   treatmentEnv(font, master) the env for a font and master
 
 import { inkOutline } from '../pathops/index.js';
-import { clone, settingsOf, masterById } from '../core/model.js';
+import { clone, settingsOf, masterById, unitsPerEmOf } from '../core/model.js';
 import { vocab } from '../vocab/index.js';
 import { treatments } from './registry.generated.js';
 
@@ -54,7 +54,7 @@ export function treatmentEnv(font, masterId) {
   if (byMaster.has(masterId)) { const e = byMaster.get(masterId); e.glyphs = font.glyphs; return e; }
   const m = masterById(font, masterId);
   const env = {
-    unitsPerEm: font.unitsPerEm ?? 1000,
+    unitsPerEm: unitsPerEmOf(font),
     master: m ? { id: m.id, name: m.name } : { id: masterId, name: masterId },
     defaults: Object.fromEntries(Object.keys(treatments).map((t) => [t, treatmentDefaults(font, t)])),
     glyphs: font.glyphs,
@@ -104,6 +104,11 @@ const liveCache = new WeakMap();
  * The layer with its treatments applied.
  * Returns { layer, applied: [{ id, target, added }], skipped: [{ id, target, reason }], inked }.
  * The returned layer carries no treatments. Same layer and env give the same object.
+ */
+/**
+ * @param {any} layer
+ * @param {object} [env]
+ * @param {{ only?: string[] }} [options]
  */
 export function liveLayer(layer, env = {}, { only } = {}) {
   const list = (layer.treatments ?? []).filter((t) => !only || only.includes(t.id));

@@ -25,7 +25,10 @@ export function createDiagnostics({ max = DEFAULTS.max, mergeMs = DEFAULTS.merge
     queueMicrotask(() => { notifyQueued = false; for (const fn of listeners) fn(change); });
   }
 
-  /** Record one problem. Returns the entry it went into. */
+  /**
+   * Record one problem. Returns the entry it went into.
+   * @param {{ source?: string, level?: string, message?: unknown, stack?: string, detail?: string, turn?: number, call?: string, cli?: string }} [problem]
+   */
   function record({ source = 'page', level = 'error', message, stack, detail, turn, call, cli } = {}) {
     const t = now();
     const msg = redactResult(String(message ?? 'Unknown error')).slice(0, 2000);

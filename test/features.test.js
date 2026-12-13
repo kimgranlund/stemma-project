@@ -126,7 +126,9 @@ test('parser: ranges, hyphenated glyph names, classes, comments and errors', () 
   assert.deepEqual(lookup.mapping.map(([f]) => f), ['a', 'b', 'c', 'A.sc', 'B.sc', 'one01', 'one02', 'one03', 'a-cy']);
   assert.throws(() => parseFea('feature liga { sub a by b } liga;', { glyphs }), (e) => e instanceof FeaError && /line 1/.test(e.message));
   assert.throws(() => parseFea('feature liga {\n sub @Y by a;\n} liga;', { glyphs }), /line 2: Unknown glyph class @Y/);
-  assert.throws(() => parseFea('lookup L { pos a (wght=400:10 wght=700:20); } L;', { glyphs }), /not compiled yet/);
+  const varied = parseFea('lookup L { pos a (wght=400:10 wght=700:-20); } L;', { glyphs }).statements[0].statements[0];
+  assert.deepEqual(varied.pos[0][1].xAdvance.values, [{ location: { wght: 400 }, value: 10 }, { location: { wght: 700 }, value: -20 }]);
+  assert.throws(() => parseFea('lookupflag (wght=400:1);', { glyphs }), FeaError);
 });
 
 test('class kerning: overlapping classes take the first rule that covers a pair, as fontTools does', () => {

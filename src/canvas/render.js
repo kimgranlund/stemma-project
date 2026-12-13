@@ -33,28 +33,37 @@ const NS = 'http://www.w3.org/2000/svg';
 const LAYERS = ['background', 'metrics', 'context', 'outline'];
 const SCREEN = ['handles', 'nodes', 'selection', 'agent'];
 
-export function createStage(svg) {
+/**
+ * Build the stage's groups in an empty SVG. idPrefix keeps ids unique when the page holds a
+ * second stage (the split half's, docs/design/screen-layout.md): the main stage keeps the bare
+ * ids, and every group also carries data-layer, which the stylesheet styles by.
+ * @param {SVGSVGElement} svg @param {{ idPrefix?: string }} [opts]
+ */
+export function createStage(svg, { idPrefix = '' } = {}) {
   svg.innerHTML = '';
   const fontSpace = document.createElementNS(NS, 'g');
-  fontSpace.setAttribute('id', 'font-space');
+  fontSpace.setAttribute('id', `${idPrefix}font-space`);
   svg.appendChild(fontSpace);
   const groups = {};
   for (const id of LAYERS) {
     const g = document.createElementNS(NS, 'g');
-    g.setAttribute('id', id);
+    g.setAttribute('id', `${idPrefix}${id}`);
+    g.dataset.layer = id;
     fontSpace.appendChild(g);
     groups[id] = g;
   }
   for (const id of SCREEN) {
     const g = document.createElementNS(NS, 'g');
-    g.setAttribute('id', id);
+    g.setAttribute('id', `${idPrefix}${id}`);
+    g.dataset.layer = id;
     g.setAttribute('pointer-events', 'none');
     svg.appendChild(g);
     groups[id] = g;
   }
   fontSpace.setAttribute('pointer-events', 'none');
   const input = document.createElementNS(NS, 'rect');
-  input.setAttribute('id', 'input');
+  input.setAttribute('id', `${idPrefix}input`);
+  input.dataset.layer = 'input';
   input.setAttribute('width', '100%');
   input.setAttribute('height', '100%');
   input.setAttribute('fill', 'transparent');
@@ -192,7 +201,8 @@ export function renderFrame(stage, st) {
   // treatments, the treated outline is filled and the editable source outline is
   // drawn over it as a thin line.
   const live = st.live && st.live !== layer ? st.live : null;
-  const dOf = (stage.dOf ??= pathDataCache());
+  // Shared by every stage: two editing halves draw the same path objects, so each d is built once a frame.
+  const dOf = (stage.dOf ??= sharedPathData);
   // The fill is one compound path of every closed contour, nonzero, so a contour
   // running the wrong way shows (no hole where a counter should be) and an
   // unfinished open path never fills. Strokes stay one element per contour.
@@ -367,7 +377,12 @@ export function drawOutline(KL, KO, layer, live, dOf) {
   const f = KL.get(':fill', 'path');
   KL.set(f, 'class', live ? 'outline live' : 'outline-fill');
   KL.set(f, 'fill-rule', 'nonzero');
-  if (!sameRefs(f.src, filled)) { f.src = filled; KL.set(f, 'd', compoundFillD(filled, dOf)); }
+  if (!sameRefs(f.src, filled)) {
+    f.src = filled;
+    let d = fillData.get(filled);
+    if (d === undefined) { d = compoundFillD(filled, dOf); fillData.set(filled, d); }
+    KL.set(f, 'd', d);
+  }
   let writes = KL.end();
   KO.begin();
   for (const p of layer.paths) {
@@ -386,6 +401,9 @@ function pathDataCache() {
   const cache = new WeakMap();
   return (p) => { let d = cache.get(p); if (d === undefined) { d = pathToD(p); cache.set(p, d); } return d; };
 }
+const sharedPathData = pathDataCache();
+/** The compound fill's d per paths array, so the second stage of a split reuses the first's. */
+const fillData = new WeakMap();
 
 /** Whether two arrays hold the same items in the same order (a layer's paths between frames). */
 const sameRefs = (a, b) => !!a && a.length === b.length && a.every((x, i) => x === b[i]);

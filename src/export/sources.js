@@ -13,6 +13,7 @@ import { parseXML, firstElement } from '../formats/xml.js';
 import { parsePlist, num } from '../formats/plist.js';
 import { join, dirname, toText } from '../formats/filePaths.js';
 import { defaultMasterOf } from '../core/model.js';
+import { parseFea, FeaError } from '../formats/fea.js';
 import { designAxes, readInstances, mapToUser, readRules, ruleSwapsAt } from '../formats/designspace.js';
 import { glyphAt, mastersAt } from '../core/interpolate.js';
 import { liveLayer, treatmentEnv } from '../treatments/index.js';
@@ -91,6 +92,26 @@ export function featuresSource(font, tree, srcDir = '') {
 }
 
 /**
+ * features.fea read once for syntax before any font is built (issue #239): a mistake in it fails
+ * every target the same way, so the export reports it at once instead of after building each
+ * outline. Returns the error message, or null when the file parses (or there is none). Problems
+ * that depend on the glyphs of one target (a glyph left out of it) still come from the build.
+ * @param {any} font @param {any} tree @param {string} [srcDir]
+ * @returns {string | null}
+ */
+export function featureSyntaxProblem(font, tree, srcDir = '') {
+  const source = featuresSource(font, tree, srcDir);
+  if (!source) return null;
+  try {
+    parseFea(source.text, { glyphs: new Set(Object.keys(font.glyphs ?? {})), file: source.file, include: source.include });
+    return null;
+  } catch (err) {
+    if (err instanceof FeaError) return err.message;
+    throw err;
+  }
+}
+
+/**
  * Glyphs left out of binaries: public.skipExportGlyphs from the designspace
  * <lib>, as fontmake reads it when it builds from a designspace, else from the
  * default master's UFO lib. Profile glyphs of corner components are always left out.
@@ -117,6 +138,8 @@ function listedSkips(font) {
 
 const INFO_NUMBERS = ['italicAngle', 'postscriptUnderlinePosition', 'postscriptUnderlineThickness', 'openTypeOS2TypoAscender', 'openTypeOS2TypoDescender', 'openTypeOS2TypoLineGap', 'openTypeOS2WinAscent', 'openTypeOS2WinDescent', 'openTypeHheaAscender', 'openTypeHheaDescender', 'openTypeHheaLineGap', 'openTypeOS2StrikeoutPosition', 'openTypeOS2StrikeoutSize'];
 const METRICS = ['ascender', 'descender', 'xHeight', 'capHeight'];
+/** The font info ufo2ft's instantiator copies from the default source to an instance (UFO_INFO_ATTRIBUTES_TO_COPY_TO_INSTANCES, ufo2ft 3.11.0, read 13 December 2026). */
+const COPIED_INFO = new Set(['copyright', 'familyName', 'note', 'openTypeGaspRangeRecords', 'openTypeHeadCreated', 'openTypeHeadFlags', 'openTypeNameDescription', 'openTypeNameDesigner', 'openTypeNameDesignerURL', 'openTypeNameLicense', 'openTypeNameLicenseURL', 'openTypeNameManufacturer', 'openTypeNameManufacturerURL', 'openTypeNameRecords', 'openTypeNameSampleText', 'openTypeNameVersion', 'openTypeOS2CodePageRanges', 'openTypeOS2FamilyClass', 'openTypeOS2Panose', 'openTypeOS2Selection', 'openTypeOS2Type', 'openTypeOS2UnicodeRanges', 'openTypeOS2VendorID', 'postscriptDefaultCharacter', 'postscriptForceBold', 'postscriptIsFixedPitch', 'postscriptWindowsCharacterSet', 'trademark', 'versionMajor', 'versionMinor', 'woffMajorVersion', 'woffMetadataCopyright', 'woffMetadataCredits', 'woffMetadataDescription', 'woffMetadataExtensions', 'woffMetadataLicense', 'woffMetadataLicensee', 'woffMetadataTrademark', 'woffMetadataVendor', 'woffMinorVersion']);
 
 /**
  * A layer with its live treatments drawn in, as every export target draws it (the binary, and .glyphs).
@@ -175,6 +198,46 @@ function collapsedContours(sources, blended, weights, hints, glyph) {
 }
 
 /**
+ * The font info a target's names come from, without building it: a master's own over the default
+ * master's; an instance's, only what ufo2ft's instantiator copies from the default master (names are its
+ * own, see resolveExportTarget); a derived italic's, its source's.
+ * @param {any} font @param {any} target
+ * @returns {Record<string, any>}
+ */
+export function targetNameInfo(font, target) {
+  if (target.kind === 'derived') return targetNameInfo(font, target.source);
+  const def = defaultMasterOf(font);
+  if (target.kind === 'master') {
+    const m = font.masters.find((x) => x.id === target.id);
+    return { ...(def.ufo?.fontinfo ?? {}), ...(m?.ufo?.fontinfo ?? {}) };
+  }
+  return Object.fromEntries(Object.entries(def.ufo?.fontinfo ?? {}).filter(([k]) => COPIED_INFO.has(k)));
+}
+
+/**
+ * The file name stem fontmake gives a static instance: the stem of its designspace `filename`
+ * (fontmake 3.12.2 font_project._output_path, `Path(filename).stem`, read 13 December 2026), so
+ * `instances/Fraunces-Thin.ufo` names `Fraunces-Thin.ttf`. Only the last path part counts, split at
+ * / or \\, so the value never picks a folder. A stem with characters a file name cannot carry on
+ * macOS or Windows is refused rather than rewritten. null when the target has no filename (or it
+ * leaves nothing): the file is then named after the PostScript name.
+ * @param {any} target
+ * @returns {{ stem: string } | { problem: string } | null}
+ */
+export function fileStemOf(target) {
+  if (target.kind !== 'instance' || target.fileName == null) return null;
+  const base = String(target.fileName).split(/[\\/]/).pop() ?? '';
+  const dot = base.lastIndexOf('.');
+  const stem = dot > 0 ? base.slice(0, dot) : base;
+  if (!stem.trim()) return null;
+  // eslint-disable-next-line no-control-regex
+  if (/[\x00-\x1f:*?"<>|]/.test(stem) || /[. ]$/.test(stem) || /^(con|prn|aux|nul|com\d|lpt\d)$/i.test(stem)) {
+    return { problem: `its designspace filename "${target.fileName}" gives the file name "${stem}", which macOS or Windows cannot store; change the instance's filename` };
+  }
+  return { stem };
+}
+
+/**
  * The layers, metrics, info and kerning of one target. Layers carry no
  * treatments (they are drawn in) and masterId 'export'.
  */
@@ -188,7 +251,7 @@ export function resolveExportTarget(font, target, { tree = null, srcDir = '', ax
       const l = g.layers[m.id];
       if (l) layers[name] = { ...drawn(font, l, m.id, skipped, name), masterId: 'export' };
     }
-    const info = { ...(def.ufo?.fontinfo ?? {}), ...(m.ufo?.fontinfo ?? {}) };
+    const info = targetNameInfo(font, target);
     return { layers, metrics: { ...m.metrics }, info, kerning: masterKerning(m, tree, srcDir), problems, skipped };
   }
 
@@ -199,7 +262,7 @@ export function resolveExportTarget(font, target, { tree = null, srcDir = '', ax
     const sources = [];
     const r = glyphAt(font, name, target.location, { axes, used, draw: (l, mid) => { const d = drawn(font, l, mid, skipped, name); sources.push(d); return d; } });
     if (r.problem) { problems.push({ glyph: name, problem: r.problem }); continue; }
-    const collapsed = collapsedContours(sources, r.layer, weights, hints, name);
+    const collapsed = collapsedContours(sources, r.layer, r.sources.map((x) => x.w), hints, name);
     if (collapsed.length) problems.push({ glyph: name, problem: collapsed.join('; '), collapse: true });
     else layers[name] = r.layer;
   }
@@ -208,12 +271,14 @@ export function resolveExportTarget(font, target, { tree = null, srcDir = '', ax
     const vals = used.map(({ m }) => m.metrics?.[k]);
     if (vals.every((v) => v != null)) metrics[k] = vals.reduce((s, v, i) => s + weights[i] * v, 0);
   }
-  const info = { ...(def.ufo?.fontinfo ?? {}) };
+  // An instance takes from the default master only the info ufo2ft's instantiator copies, and numbers
+  // (interpolated below, or kept as the closest guess); names such as the default master's preferred
+  // subfamily or full name are its own, so they would name every instance after the default master.
+  const info = Object.fromEntries(Object.entries(def.ufo?.fontinfo ?? {}).filter(([k, v]) => COPIED_INFO.has(k) || typeof v === 'number' || (Array.isArray(v) && v.every((x) => typeof x === 'number'))));
   for (const k of INFO_NUMBERS) {
     const vals = used.map(({ m }) => num(m.ufo?.fontinfo?.[k] ?? def.ufo?.fontinfo?.[k]));
     if (vals.every((v) => typeof v === 'number')) info[k] = vals.reduce((s, v, i) => s + weights[i] * v, 0);
   }
-  for (const k of ['styleMapFamilyName', 'styleMapStyleName', 'postscriptFontName']) delete info[k];
   const kerning = new Map();
   used.forEach(({ m }, i) => {
     for (const [k, v] of masterKerning(m, tree, srcDir)) kerning.set(k, (kerning.get(k) ?? 0) + weights[i] * v);
@@ -326,20 +391,22 @@ export function selectTargets(targets, { only = null, masters = false } = {}) {
 }
 
 /**
- * Masters that an instance repeats: same file name (family and style, or PostScript name; any case) at the same design location, so
- * both would build the same font under one file name (a designspace that lists an instance on
- * each master, as Intel One Mono's does). Map of master id -> that instance's id. A build of
- * every target builds the instance only, as fontmake -i does; --masters or --only <master id> still reach the master.
+ * Masters whose font an instance would overwrite: the same file name (family and style, or PostScript
+ * name; any case). Map of master id -> that instance's id. Usually the instance sits on the master (a
+ * designspace that lists an instance on each master, as Intel One Mono's does); in a Glyphs family the
+ * master is often named after the instance near it but sits elsewhere (Atkinson Hyperlegible Next's
+ * "Bold" master is at 158, its Bold instance at 146). Either way a build of every target builds the
+ * instance only, as fontmake -i and Glyphs' own export do; --masters or --only <master id> still reach the master.
  */
 export function instanceTwins(targets) {
   // The name the font file takes: an instance with a family or PostScript name of its own is a different font.
   const psKey = (t) => String(t.postscriptFontName ?? `${t.familyName ?? ''}-${t.styleName}`).replace(/\s/g, '').toLowerCase();
+  // An instance's file may be named by its designspace filename instead (fileStemOf).
+  const fileKey = (t) => { const f = fileStemOf(t); return f && 'stem' in f ? f.stem.toLowerCase() : psKey(t); };
   const twins = new Map();
   const instances = targets.filter((t) => t.kind === 'instance');
   for (const m of targets.filter((t) => t.kind === 'master')) {
-    const keys = Object.keys(m.location ?? {});
-    const twin = instances.find((i) => psKey(i) === psKey(m)
-      && keys.every((k) => Math.abs((i.location?.[k] ?? NaN) - m.location[k]) < 1e-6));
+    const twin = instances.find((i) => psKey(i) === psKey(m) || fileKey(i) === psKey(m));
     if (twin) twins.set(m.id, twin.id);
   }
   return twins;

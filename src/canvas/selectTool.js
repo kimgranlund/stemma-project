@@ -6,7 +6,7 @@
 // restarting the drag. On Windows and Linux, Cmd is Ctrl.
 
 import { runOnGlyph } from '../core/compose.js';
-import { findPoint, segmentsOf, segmentById, segmentCubic } from '../core/model.js';
+import { findPoint, segmentsOf, segmentById, segmentCubic, segIdFor } from '../core/model.js';
 import { handleOwner } from '../ops/util.js';
 import { hitTest, pointsInRect, hitTreatment, hitAnchor } from './hittest.js';
 import { runsAsSteps } from '../core/runs.js';
@@ -16,9 +16,11 @@ import { canvasKey } from './keymap.js';
 
 /**
  * isActive: false while another tool (Pen, Measure) has the pointer; panning,
- * zooming and undo work whatever the tool.
+ * zooming and undo work whatever the tool. hasKeys: false while this stage's
+ * half of a split is not the focused one, so one key press acts once, in the
+ * focused half (two stages each hold a Select tool).
  */
-export function createSelectTool({ session, view, input, requestRender, onStatus, onEmptyClick, isActive = () => true }) {
+export function createSelectTool({ session, view, input, requestRender, onStatus, onEmptyClick, isActive = () => true, hasKeys = () => true }) {
   let drag = null; // { kind, start, startGlyph, hit, step, moved, ... }
   let spaceDown = false;
   let lastClick = { time: 0, id: null };
@@ -123,7 +125,7 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
     if (kind === 'handle') {
       const f = findPoint(layer(), hit.id);
       const own = handleOwner(f.path, f.index);
-      drag.segId = own ? 's' + f.path.points[own.seg.end].id.slice(1) : null;
+      drag.segId = own ? segIdFor(f.path.points[own.seg.end].id) : null;
     }
   }
 
@@ -226,7 +228,9 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
 
   function onKeyDown(e) {
     if (e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
+    // Space is tracked in both halves, so Space-drag pans whichever half the press lands in.
     if (e.key === ' ') { spaceDown = true; e.preventDefault(); return; }
+    if (!hasKeys()) return;
     const k = canvasKey(e);
     if (!k) return;
     // Undo and the master in view work whatever the tool.
@@ -345,7 +349,7 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
     const l = layer();
     const out = [];
     for (const path of l.paths) for (const seg of segmentsOf(path)) {
-      if (seg.type === 'cubic' && sel().has(path.points[seg.start].id) && sel().has(path.points[seg.end].id)) out.push('s' + path.points[seg.end].id.slice(1));
+      if (seg.type === 'cubic' && sel().has(path.points[seg.start].id) && sel().has(path.points[seg.end].id)) out.push(segIdFor(path.points[seg.end].id));
     }
     return out;
   }

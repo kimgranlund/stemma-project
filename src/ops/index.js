@@ -18,6 +18,7 @@ import { register as kerning } from './kerning.js';
 import { register as alternates } from './alternates.js';
 import { register as image } from './image.js';
 import { register as master } from './master.js';
+import { register as intermediate } from './intermediate.js';
 import { register as designspace } from './designspace.js';
 import { register as font } from './font.js';
 
@@ -39,6 +40,7 @@ export function registerAll(reg) {
   alternates(reg);
   image(reg);
   master(reg);
+  intermediate(reg);
   designspace(reg);
   font(reg);
   return reg;

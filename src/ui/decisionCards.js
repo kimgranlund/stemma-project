@@ -7,6 +7,9 @@ import { createDecisionTracker } from './decisions.js';
 import { skillProposalHtml, skillButtonLabel } from './skillProposal.js';
 import { escapeHtml } from '../core/html.js';
 
+/**
+ * @param {{ session: any, chatRoot: HTMLElement, accept: (id: string) => unknown, reject: (id: string) => unknown, showInDecisions?: (id: string) => void, onChange?: (open: number) => void }} options
+ */
 export function mountDecisionCards({ session, chatRoot, accept, reject, showInDecisions = () => {}, onChange = () => {} }) {
   const tracker = createDecisionTracker(session);
   const log = chatRoot.querySelector('[data-chat-log]');

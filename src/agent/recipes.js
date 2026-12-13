@@ -88,7 +88,7 @@ function planRecipe(font, line, { replace = false } = {}) {
     const steps = [];
     if (!existing) {
       const cp = codePointForName(r.target);
-      steps.push({ op: 'createGlyph', args: { name: r.target, ...(cp != null ? { unicodes: [cp] } : {}) } });
+      steps.push({ op: 'createGlyph', args: { glyph: r.target, ...(cp != null ? { unicodes: [cp] } : {}) } });
     } else {
       // Paths and components run in every master, so one master's ids name them all.
       const first = Object.values(existing.layers)[0];
