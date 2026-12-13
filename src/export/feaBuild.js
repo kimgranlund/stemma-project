@@ -23,6 +23,8 @@ import { assembleLayout, buildGDEF, maxContext } from './layout.js';
 /** @import { GeneratedLookup } from './layout.js' */
 /** @import { Lookup } from './layout.js' */
 import { RuleBuilder, keyOf } from './feaRules.js';
+import { normalizeValue } from '../core/variation.js';
+import { mapToDesign } from '../formats/designspace.js';
 import { LookupB, SubstB, AlternateB } from './feaLookups.js';
 
 // ---------------------------------------------------------------- the builder
@@ -38,6 +40,8 @@ class Builder extends RuleBuilder {
     switch (s.type) {
       case 'languagesystem': return this.languagesystem(s);
       case 'feature': return this.featureBlock(s);
+      case 'conditionset': return this.conditionset(s);
+      case 'variation': return this.variationBlock(s);
       case 'lookup': return this.lookupBlock(s);
       case 'gdef': return this.gdefTable(s);
       case 'nameTable': for (const r of s.records) this.nameRecords.push({ ...r }); return;
@@ -78,7 +82,42 @@ class Builder extends RuleBuilder {
     });
   }
 
-  inBlock(s, body) {
+  /** A conditionset: feaLib refuses one in a font with no variation; a static instance tests it against its location. */
+  conditionset(s) {
+    if (!this.variation) throw new FeaError("Cannot add feature variations to a font without an 'fvar' table", s.loc);
+    if (this.conditionsets.has(s.name)) throw new FeaError(`Condition set '${s.name}' has the same name as a previous condition set`, s.loc);
+    for (const tag of Object.keys(s.conditions)) {
+      if (!this.variation.axes.some((a) => a.tag === tag)) throw new FeaError(`Condition set '${s.name}' names the axis ${tag}, which the font does not vary along (its axes: ${this.variation.axes.map((a) => a.tag).join(', ') || 'none'})`, s.loc);
+    }
+    this.conditionsets.set(s.name, s.conditions);
+  }
+
+  /**
+   * A variation block, as feaLib 4.69.1 VariationBlock.build: a feature block whose registrations go
+   * under its conditionset instead of the feature (which gets a record, empty if need be). A static
+   * instance builds the block as part of the feature when its location meets every condition, and
+   * leaves it out otherwise.
+   */
+  variationBlock(s) {
+    if (s.conditionset !== 'NULL' && !this.conditionsets.has(s.conditionset)) throw new FeaError(`variation block used undefined conditionset ${s.conditionset}`, s.loc);
+    const conds = this.conditionsets.get(s.conditionset) ?? {};
+    if (this.variation.location) {
+      const at = this.variation.location;
+      if (Object.entries(conds).every(([tag, [lo, hi]]) => lo <= at[tag] && at[tag] <= hi)) this.featureBlock({ ...s, type: 'feature' });
+      return;
+    }
+    const tag = s.tag.trim();
+    this.inBlock(s, () => { for (const x of s.statements) this.statement(x); }, (k, f, outer) => {
+      if (!outer.has(k)) outer.set(k, { ...f, lookups: [] });
+      if (!this.featureVariations.has(k)) this.featureVariations.set(k, { tag: s.tag, sets: new Map() });
+      const sets = this.featureVariations.get(k).sets;
+      if (!sets.has(s.conditionset)) sets.set(s.conditionset, []);
+      sets.get(s.conditionset).push(...f.lookups);
+    });
+    this.variationTags.add(tag);
+  }
+
+  inBlock(s, body, merge = null) {
     this.feature = s.tag;
     this.langSystems = this.defaults();
     [this.script, this.language] = [...this.langSystems].sort((a, b) => (a[0] + a[1] < b[0] + b[1] ? -1 : 1))[0];
@@ -87,8 +126,12 @@ class Builder extends RuleBuilder {
     this.features = new Map();
     body();
     for (const [k, f] of this.features) {
+      if (merge) { merge(k, f, outer); continue; }
       if (!outer.has(k)) outer.set(k, { ...f, lookups: [] });
-      outer.get(k).lookups.push(...f.lookups);
+      // A static instance's matching variation block: its lookups come after the feature's own, or
+      // before them for rvrn, as varLib addFeatureVariationsRaw orders them (featureVars.py, 4.69.1).
+      if (s.conditionset && f.tag === 'rvrn') outer.get(k).lookups.unshift(...f.lookups);
+      else outer.get(k).lookups.push(...f.lookups);
     }
     this.features = outer;
     this.reset();
@@ -263,6 +306,68 @@ class Builder extends RuleBuilder {
 }
 
 /**
+ * Variable scalars in the syntax tree replaced, in place, by what resolve makes of them (a number, or
+ * { value, device, key } for the GDEF store). Without resolve a scalar is refused, as feaLib refuses it
+ * in a font with no fvar.
+ * @param {any} ast @param {((scalar: any) => any) | null} resolve
+ */
+function resolveScalars(ast, resolve) {
+  const seen = new Set();
+  const visit = (node) => {
+    if (!node || typeof node !== 'object' || seen.has(node)) return;
+    seen.add(node);
+    const entries = Array.isArray(node) ? node.map((v, i) => [i, v]) : node instanceof Map ? [...node.values()].map((v) => [null, v]) : Object.entries(node);
+    for (const [k, v] of entries) {
+      if (v && typeof v === 'object' && v.type === 'scalar') {
+        if (!resolve) throw new FeaError("Can't define a variable scalar in a non-variable font", v.loc);
+        if (k != null) node[k] = resolve(v);
+      } else visit(v);
+    }
+  };
+  visit(ast.statements);
+  visit(ast.markClasses);
+}
+
+/**
+ * The feature variations of features.fea's variation blocks for one table, as feaLib 4.69.1
+ * makeFeatureVariations and varLib addFeatureVariationsRaw build them: per feature tag (the last
+ * language system's blocks, as feaLib keeps them), one record per conditionset with lookups in
+ * this table, its conditions normalised (user value through the axis map, then against the design
+ * range, the mapping avar holds). The rules come after the feature's own lookups, except for rvrn.
+ */
+function feaVariationRecords(b, table) {
+  const byTag = new Map();
+  for (const { tag, sets } of b.featureVariations.values()) byTag.set(tag, sets);
+  const records = [];
+  for (const [tag, sets] of byTag) for (const [name, lookups] of sets) {
+    const own = lookups.filter((l) => l.table === table && (!(l instanceof SubstB) || l.mapping.size));
+    if (!own.length) continue;
+    const conds = Object.entries(b.conditionsets.get(name) ?? {}).sort(([x], [y]) => (x < y ? -1 : x > y ? 1 : 0));
+    const conditions = conds.map(([t, [lo, hi]]) => {
+      if (lo > hi) throw new FeaError(`Condition set ${name}: the minimum of ${t} is above its maximum`, null);
+      const axisIndex = b.variation.axes.findIndex((a) => a.tag === t);
+      const a = b.variation.axes[axisIndex];
+      const n = (v) => normalizeValue(mapToDesign(a, v), [a.min, a.default, a.max]);
+      return { axisIndex, min: n(lo), max: n(hi) };
+    });
+    records.push({ conditions, swaps: [{ tags: [tag], processLast: tag.trim() !== 'rvrn', lookups: own }] });
+  }
+  return records;
+}
+
+/** Records with the same conditions share one FeatureVariationRecord, as findFeatureVariationRecord merges them. */
+function mergeRecords(records) {
+  const out = [], byKey = new Map();
+  const key = (c) => c.map((x) => `${x.axisIndex}:${Math.round(x.min * 16384)}:${Math.round(x.max * 16384)}`).join('|');
+  for (const r of records) {
+    const k = key(r.conditions);
+    if (byKey.has(k)) byKey.get(k).swaps.push(...r.swaps);
+    else { const copy = { conditions: r.conditions, swaps: [...r.swaps] }; byKey.set(k, copy); out.push(copy); }
+  }
+  return out;
+}
+
+/**
  * Compile features.fea and Stemma's generated features into GSUB, GPOS and GDEF.
  * generated: [{ tag, lookups: [GeneratedLookup], inFeature (those the feature lists, default all), skipNote }] in the order ufo2ft writes them (kern,
  * mark, mkmk, then calt), each carrying the GDEF classes it implies; gdef: the item variation store Stemma derived.
@@ -270,14 +375,21 @@ class Builder extends RuleBuilder {
  * first for rvrn alone and last otherwise, and each tag gets a feature, empty unless features.fea
  * defines it, in every script and language the GSUB has (DFLT alone when it has none), as fontTools
  * varLib addFeatureVariationsRaw adds it (featureVars.py, 4.69.1, read 12 December 2026).
- * @param {{ fea?: string | null, file?: string, include?: ((path: string, from: string) => { text: string, file: string } | null) | null, gidOf: Map<string, number>, generated?: { tag: string, lookups: GeneratedLookup[], inFeature?: GeneratedLookup[], skipNote?: string, exclusive?: boolean }[], gdef?: { store?: Uint8Array | null }, firstNameID?: number, variations?: { tags: string[], processLast: boolean, lookups: GeneratedLookup[], records: { conditions: { axisIndex: number, min: number, max: number }[], lookups: GeneratedLookup[] }[] } | null }} opts
+ * axes and location: the design axes the font varies along and, for a static instance, its user
+ * location; they decide conditionset and variation blocks (feaBuild variationBlock). scalars: what a
+ * variable value becomes (feaScalars.js); its finish() builds the GDEF item variation store once every
+ * scalar is known and returns its bytes (in place of gdef.store).
+ * @param {{ fea?: string | null, file?: string, include?: ((path: string, from: string) => { text: string, file: string } | null) | null, gidOf: Map<string, number>, generated?: { tag: string, lookups: GeneratedLookup[], inFeature?: GeneratedLookup[], skipNote?: string, exclusive?: boolean }[], gdef?: { store?: Uint8Array | null }, firstNameID?: number, variations?: { tags: string[], processLast: boolean, lookups: GeneratedLookup[], records: { conditions: { axisIndex: number, min: number, max: number }[], lookups: GeneratedLookup[] }[] } | null, axes?: { tag: string, min: number, max: number, default: number, inner?: string }[] | null, location?: Record<string, number> | null, scalars?: { resolve: (scalar: any) => any, finish?: () => Uint8Array | null } | null }} opts
  * @returns {{ GSUB: Uint8Array | null, GPOS: Uint8Array | null, GDEF: Uint8Array | null, names: { nameID: number, platformID: number, encodingID: number, languageID: number, string: string }[], maxContext: number, notes: string[], ast: any }}
  */
-export function compileFeatures({ fea = null, file = 'features.fea', include = null, gidOf, generated = [], gdef = {}, firstNameID = 256, variations = null }) {
+export function compileFeatures({ fea = null, file = 'features.fea', include = null, gidOf, generated = [], gdef = {}, firstNameID = 256, variations = null, axes = null, location = null, scalars = null }) {
   const ast = fea ? parseFea(fea, { glyphs: new Set(gidOf.keys()), file, include }) : { statements: [], markClasses: new Map() };
+  resolveScalars(ast, scalars?.resolve ?? null);
   const b = new Builder(ast, gidOf, generated);
   b.nextName = firstNameID;
+  b.variation = axes?.length ? { axes, location } : null;
   b.run();
+  const store = scalars?.finish ? scalars.finish() : gdef.store ?? null;
   const out = { GSUB: null, GPOS: null, GDEF: null, names: b.nameRecords, maxContext: 0, notes: b.notes, ast };
   const params = new Map(b.params);
   if (b.size) {
@@ -289,7 +401,9 @@ export function compileFeatures({ fea = null, file = 'features.fea', include = n
   for (const table of /** @type {const} */ (['GSUB', 'GPOS'])) {
     let lookups = b.lookups.filter((l) => l.table === table && (!(l instanceof SubstB) || l.mapping.size));
     const set = new Set(lookups);
-    let feats = entries.map((f) => ({ ...f, lookups: f.lookups.filter((l) => set.has(l)) })).filter((f) => f.lookups.length || (table === 'GPOS' && f.tag === 'size'));
+    const feaRecords = feaVariationRecords(b, table);
+    const keep = new Set(feaRecords.flatMap((r) => r.swaps.flatMap((x) => x.tags)));
+    let feats = entries.map((f) => ({ ...f, lookups: f.lookups.filter((l) => set.has(l)) })).filter((f) => f.lookups.length || (table === 'GPOS' && f.tag === 'size') || keep.has(f.tag));
     const vars = table === 'GSUB' && variations?.records.length ? variations : null;
     if (vars) {
       lookups = vars.processLast ? [...lookups, ...vars.lookups] : [...vars.lookups, ...lookups];
@@ -299,8 +413,11 @@ export function compileFeatures({ fea = null, file = 'features.fea', include = n
       for (const tag of vars.tags) for (const { script, lang } of systems.values()) {
         if (!feats.some((f) => f.tag === tag && f.script === script && f.lang === lang)) feats.push({ script, lang, tag, lookups: [], required: false });
       }
+      for (const t of vars.tags) keep.add(t);
     }
-    out[table] = assembleLayout(lookups, feats, { params, keepEmpty: table === 'GPOS' ? new Set(['size']) : new Set(vars?.tags ?? []), variations: vars });
+    // features.fea's records first (feaLib builds them as it compiles), then the designspace rules (varLib adds them after).
+    const records = mergeRecords([...feaRecords, ...(vars ? vars.records.map((r) => ({ conditions: r.conditions, swaps: [{ tags: vars.tags, processLast: vars.processLast, lookups: r.lookups }] })) : [])]);
+    out[table] = assembleLayout(lookups, feats, { params, keepEmpty: table === 'GPOS' ? new Set(['size', ...keep]) : keep, variations: records.length ? records : null });
     out.maxContext = Math.max(out.maxContext, maxContext(lookups));
   }
   const glyphClasses = b.glyphClasses();
@@ -311,7 +428,7 @@ export function compileFeatures({ fea = null, file = 'features.fea', include = n
     ligCarets: byGid(b.ligCarets),
     markAttach: byGid(b.markAttach),
     markSets: [...b.markSets.values()].sort((x, y) => x.id - y.id).map((s) => s.gids),
-    store: gdef.store ?? null,
+    store,
   });
   return out;
 }

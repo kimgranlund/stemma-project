@@ -28,6 +28,7 @@ import { variableMarkAttachment } from './marks.js';
 import { makeFvar, makeAvar, makeSTAT, makeGvar, makeHvar, makeMvar, makeVarStore } from './vartables.js';
 import { writeSfnt } from './sfnt.js';
 import { defaultMasterOf, unitsPerEmOf } from '../core/model.js';
+import { variableScalars } from './feaScalars.js';
 import { variableItalicRecipe, derivedTarget, italicStyleName, italicSuffix, swapLayers, shearLayers, italicAngleOf } from './derive.js';
 
 /** The axis <map> pairs, [user, design], sorted by user value. */
@@ -392,9 +393,30 @@ export async function compileVariable(font, { tree = null, srcDir = '', omitSkip
 
   // One item variation store in GDEF for kerning and anchors.
   const varRows = [...kern.rows, ...attach.refs.map((r) => r.row)];
-  const gdefStore = varRows.length ? makeVarStore(regions, varRows.map(pad)) : null;
-  kern.refs.forEach((v, i) => { v.device = gdefStore.index[i]; });
-  attach.refs.forEach((v, i) => { v.device = gdefStore.index[kern.rows.length + i]; });
+  // features.fea's variable values join the store too; their own models may need regions of their own,
+  // which only GDEF's region list gets (gvar, HVAR and MVAR keep the shared one).
+  const featureScalars = variableScalars(axes);
+  // The kerning and anchor lookups see that they carry devices now; the indices come when the store is built.
+  for (const v of [...kern.refs, ...attach.refs]) v.device = { outer: 0, inner: 0 };
+  const finishStore = () => {
+    const gRegions = regions.slice(), gIds = new Map(regionIds);
+    const gIndex = (support) => {
+      const r = regionOf(support, axes), k = regionKey(r);
+      if (!gIds.has(k)) { gIds.set(k, gRegions.length); gRegions.push(r); }
+      return gIds.get(k);
+    };
+    const scalarRows = featureScalars.items.map(({ supports, deltas }) => {
+      const at = supports.map((sp, k) => (k ? gIndex(sp) : -1));
+      return { at, deltas };
+    }).map(({ at, deltas }) => { const row = new Array(gRegions.length).fill(0); at.forEach((i, k) => { if (k) row[i] += deltas[k]; }); return row; });
+    const rows = [...varRows, ...scalarRows].map((r) => [...r, ...new Array(gRegions.length - r.length).fill(0)]);
+    if (!rows.length) return null;
+    const store = makeVarStore(gRegions, rows);
+    kern.refs.forEach((v, i) => Object.assign(v.device, store.index[i]));
+    attach.refs.forEach((v, i) => Object.assign(v.device, store.index[kern.rows.length + i]));
+    featureScalars.items.forEach((item, i) => Object.assign(item.device, store.index[varRows.length + i]));
+    return store.bytes;
+  };
   const calt = caltForExport(font, gidOf, source?.text ?? null);
   // Designspace rules: glyph swaps by location, as GSUB feature variations (rvrn), the way varLib builds them.
   const { rules, featureTags, problems: ruleProblems } = readRules(font, axes);
@@ -402,7 +424,7 @@ export async function compileVariable(font, { tree = null, srcDir = '', omitSkip
   const fvars = rules.length ? featureVariations(rules, fvarAxes, gidOf) : null;
   if (fvars?.skipped.length) notes.add(`Rule substitutions left out, naming glyphs the font does not have: ${fvars.skipped.slice(0, 5).join('; ')}${fvars.skipped.length > 5 ? ' ...' : ''}`);
   if (fvars?.records.length) notes.add(`${rules.length} designspace rule${rules.length === 1 ? '' : 's'} became glyph swaps by location (${featureTags.join(', ')} feature variations).`);
-  const layout = fontLayout({ source, gidOf, pairs: kern.pairs, marks: attach.count ? attach : null, calt, store: gdefStore?.bytes ?? null, firstNameID: 256 + extra.size, variations: variationLookups(fvars, featureTags) });
+  const layout = fontLayout({ source, gidOf, pairs: kern.pairs, marks: attach.count ? attach : null, calt, firstNameID: 256 + extra.size, variations: variationLookups(fvars, featureTags), axes, scalars: { resolve: featureScalars.resolve, finish: finishStore } });
   layout.notes.forEach((n) => notes.add(n));
   const { GPOS: gpos, GSUB: gsub, GDEF: gdef } = layout;
   const avar = makeAvar(fvarAxes.map((a) => a.segment));
@@ -437,7 +459,7 @@ export async function compileVariable(font, { tree = null, srcDir = '', omitSkip
   if (skip.size) notes.add(`${[...skip].filter((n) => font.glyphs[n]).length} glyph${skip.size === 1 ? ' is' : 's are'} left out as public.skipExportGlyphs asks.`);
   notes.add('Overlapping paths are kept, as fontmake does for variable fonts: each master is interpolated as drawn.');
   notes.add('Curves are converted to quadratics within 0.001 em with the same number of points in every master, and the font carries no hinting.');
-  if (source) notes.add('features.fea comes from the default master, as fontmake takes it; its positions do not vary between masters.');
+  if (source) notes.add('features.fea comes from the default master, as fontmake takes it; its positions vary only where it writes variable values, (wght=400:10 wght=700:20).');
 
   const bytes = writeSfnt(tables, 'ttf');
   const familyName = font.familyName ?? info.familyName;
