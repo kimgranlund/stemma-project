@@ -8,40 +8,8 @@
 //   runStepsOnFont(registry, font, masterId, steps, opts)        steps that may create, rename or delete glyphs
 
 import { checkCompatibility } from './checks.js';
-import { localId, masterById, resolveTarget } from './model.js';
+import { localId, masterById, resolveTarget, splitTarget, layerInView as targetLayer, withLayerInView as withTargetLayer } from './model.js';
 import { resolveBindings, liveGlyphs } from './bindings.js';
-
-/**
- * A layer target: a master id, or `${masterId}~${smartId}` for one of a part
- * glyph's smart layers in that master (addressed as glyph/Bold~s2/p1/n4), or
- * `${masterId}~${intermediateId}` for the glyph's intermediate layer (glyph/Light~i1/p1/n4).
- */
-function splitTarget(target) {
-  const i = String(target).indexOf('~');
-  return i < 0 ? [target, null] : [target.slice(0, i), target.slice(i + 1)];
-}
-
-/**
- * An intermediate layer of this master, by id (a smart layer of the same id wins).
- * @param {any} glyph @param {string} mid @param {string} sid
- */
-const intermediateOf = (glyph, mid, sid) => {
-  const l = glyph.intermediates?.[sid];
-  return l && (l.masterId == null || l.masterId === mid) && !glyph.smartLayers?.[mid]?.some((/** @type {any} */ x) => x.smartId === sid) ? l : null;
-};
-
-function targetLayer(glyph, target) {
-  const [mid, sid] = splitTarget(target);
-  if (!sid) return glyph.layers[mid];
-  return glyph.smartLayers?.[mid]?.find((l) => l.smartId === sid) ?? intermediateOf(glyph, mid, sid);
-}
-
-function withTargetLayer(glyph, target, layer) {
-  const [mid, sid] = splitTarget(target);
-  if (!sid) return { ...glyph, layers: { ...glyph.layers, [mid]: layer } };
-  if (intermediateOf(glyph, mid, sid)) return { ...glyph, intermediates: { ...glyph.intermediates, [sid]: layer } };
-  return { ...glyph, smartLayers: { ...glyph.smartLayers, [mid]: glyph.smartLayers[mid].map((l) => (l.smartId === sid ? layer : l)) } };
-}
 
 /**
  * The master layers and intermediate layers of a glyph, keyed as layer targets, for one compatibility check.
@@ -98,7 +66,7 @@ export function forAllMasters(registry, opName) {
     const ids = masters ?? Object.keys(glyph.layers);
     // Some operations resolve their arguments once, in the master being edited
     // (insertNode turns an arc-length position into t), then run that same t everywhere.
-    const primaryLayer = glyph.layers[primary] ?? glyph.layers[ids[0]];
+    const primaryLayer = (primary != null ? targetLayer(glyph, primary) : undefined) ?? glyph.layers[ids[0]];
     if (def.resolveArgs && primaryLayer) args = def.resolveArgs(primaryLayer, localizeArgs(args), env);
     for (const mid of ids) {
       const layer = glyph.layers[mid];
@@ -130,16 +98,21 @@ export function forAllMasters(registry, opName) {
         });
       }
     }
-    // ...and in its intermediate layers, which interpolate with the masters.
-    if (def.effects.structural && glyph.intermediates && !masters) {
-      next.intermediates = {};
+    // ...and in its intermediate layers, which interpolate with the masters: a structural edit so they
+    // stay compatible, and a geometry edit too, so "move in all masters" moves every source of the glyph,
+    // the intermediate layer in view among them (decided 13 December 2026, #251).
+    if (glyph.intermediates && !masters) {
+      next.intermediates = { ...glyph.intermediates };
       for (const [iid, /** @type {any} */ l] of Object.entries(glyph.intermediates)) {
+        const where = `intermediate layer ${iid} of master ${env?.font ? masterById(env.font, l.masterId)?.name ?? l.masterId : l.masterId}`;
         try {
           const r = def.fn(l, localizeArgs(args), env);
           warnings.push(...r.warnings.map((/** @type {any} */ w) => ({ ...w, master: `${l.masterId}~${iid}` })));
           next.intermediates[iid] = r.layer;
+          infos[`${l.masterId}~${iid}`] = r.info;
         } catch (/** @type {any} */ err) {
-          throw new Error(`${err.message} (in intermediate layer ${iid} of master ${env?.font ? masterById(env.font, l.masterId)?.name ?? l.masterId : l.masterId})`);
+          if (def.effects.structural || def.strictMasters || strict) throw new Error(`${err.message} (in ${where})`);
+          warnings.push({ code: 'skippedMaster', message: `${opName} did not run in ${where}: ${err.message}`, ids: [], master: `${l.masterId}~${iid}` });
         }
       }
     }

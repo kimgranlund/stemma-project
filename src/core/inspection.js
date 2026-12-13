@@ -14,7 +14,7 @@
 //     { glyph, reference, compare, others, findings, sources, displaced, midpoint, node }
 
 import { correspondence } from './correspondence.js';
-import { defaultMasterOf, formatAddress, pathArea, segmentsOf, findPoint } from './model.js';
+import { defaultMasterOf, formatAddress, pathArea, segmentsOf, findPoint, masterOfTarget } from './model.js';
 
 /** Below this share of the smaller source's area, the midpoint contour has collapsed. */
 const COLLAPSE = 0.01;
@@ -167,5 +167,5 @@ export function inspectionInView(font, st) {
   const c = st.inspect?.compare ?? null;
   const fits = c != null && c !== defaultMasterOf(font).id && !!font.glyphs[st.glyph]?.layers[c] && font.masters.some((m) => m.id === c);
   const [select = null] = [...st.selection];
-  return inspection(font, st.glyph, { compare: fits ? c : null, current: st.master, select });
+  return inspection(font, st.glyph, { compare: fits ? c : null, current: masterOfTarget(st.master), select });
 }

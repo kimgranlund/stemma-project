@@ -6,6 +6,7 @@ import { encodeLayers } from './snapshot.js';
 import { handleTask } from './tasks.js';
 import { parseSelector, selectorOptions, scopeGlyphs, scopeMasters, summarize } from '../select/selector.js';
 import { treatmentEnv } from '../treatments/index.js';
+import { layerInView } from '../core/model.js';
 
 /**
  * Run one task over many layers: split by glyph across the pool's workers, or, with no pool,
@@ -42,8 +43,8 @@ export async function runOverLayers(pool, font, entries, message, { anatomy = fa
 function layersInScope(font, sel, ctx) {
   const masters = scopeMasters(font, sel.masters, ctx);
   return scopeGlyphs(font, sel.glyphs, ctx).flatMap((g) => masters
-    .filter((mid) => font.glyphs[g].layers[mid])
-    .map((mid) => ({ glyph: g, master: mid, layer: font.glyphs[g].layers[mid] })));
+    .filter((mid) => layerInView(font.glyphs[g], mid))
+    .map((mid) => ({ glyph: g, master: mid, layer: layerInView(font.glyphs[g], mid) })));
 }
 
 const wire = (sel) => ({ glyphs: sel.glyphs, masters: sel.masters, element: sel.element, preds: sel.preds, not: sel.not });
@@ -52,7 +53,7 @@ const wire = (sel) => ({ glyphs: sel.glyphs, masters: sel.masters, element: sel.
 export async function findInPool(pool, font, selector, ctx = {}) {
   const sel = typeof selector === 'string' ? parseSelector(selector, selectorOptions(font)) : selector;
   const { rev, results } = await runOverLayers(pool, font, layersInScope(font, sel, ctx), { type: 'find', selector: wire(sel) }, { anatomy: true });
-  const perLayer = results.map((r) => ({ ...r, layer: font.glyphs[r.glyph].layers[r.master] }));
+  const perLayer = results.map((r) => ({ ...r, layer: layerInView(font.glyphs[r.glyph], r.master) }));
   return { ...summarize(font, { ...sel }, perLayer), rev };
 }
 

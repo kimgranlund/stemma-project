@@ -12,7 +12,7 @@
 
 import { vocab, normalizeLabel } from '../vocab/index.js';
 import { measureLayer, measures } from '../measure/index.js';
-import { segmentsOf, segmentCubic, segIdFor, masterById, settingsOf, INK_PATH } from '../core/model.js';
+import { segmentsOf, segmentCubic, segIdFor, masterById, settingsOf, INK_PATH, layerInView, targetSpelling } from '../core/model.js';
 import { cubicInflections } from '../core/geometry.js';
 
 export class SelectorError extends Error {
@@ -471,7 +471,7 @@ export function find(font, selector, ctx = {}) {
   const masters = scopeMasters(font, sel.masters, ctx);
   const entries = [];
   for (const g of glyphs) for (const mid of masters) {
-    const layer = font.glyphs[g].layers[mid];
+    const layer = layerInView(font.glyphs[g], mid); // the current master may be an intermediate layer in view ('m1~i1')
     if (layer) entries.push({ glyph: g, master: mid, layer });
   }
   return summarize(font, sel, entries.map((e) => ({ ...e, ids: selectInLayer(sel, e.layer, font.glyphs[e.glyph].anatomy) })));
@@ -484,7 +484,7 @@ export function summarize(font, sel, perLayer) {
   const sets = /** @type {Record<string, any>} */ ({});
   let junctionCount = 0;
   for (const { glyph, master, ids: drawn, junctions = [], layer } of perLayer) {
-    const mName = masterById(font, master)?.name ?? master;
+    const mName = targetSpelling(font, master);
     const pathOf = layer ? idToPath(layer) : new Map();
     for (const id of drawn) ids.push(`${glyph}/${mName}/${pathOf.get(id) ?? '?'}/${id}`);
     // A junction is a corner of the ink outline (the union of the paths), not a drawn node: its
