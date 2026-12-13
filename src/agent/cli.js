@@ -626,6 +626,10 @@ const BROWSER_ONLY = new Set(['report', 'diagnostics']);
 export async function runCommand(session, line, { record = true } = {}) {
   const text = line.trim().replace(/^[/>]\s*/, '').replace(/^stemma\s+/, '');
   // "# …" is a comment: a script's notes, such as the image a request carried ("# image sha256:…").
+  // "# request: …" and "# end of request" bracket a chat turn: unknown words queue only from the request's words.
+  const req = text.match(/^#\s*request:\s*(.*)$/);
+  if (req) { session.words?.note(req[1]); return null; }
+  if (/^#\s*end of request$/.test(text)) { session.words?.note(null); return null; }
   if (!text || text.startsWith('#')) return null;
   const sp = text.indexOf(' ');
   const cmd = (sp < 0 ? text : text.slice(0, sp)).toLowerCase();

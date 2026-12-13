@@ -334,6 +334,24 @@ export function assertOne(a, ctx) {
     }
     return null;
   }
+  if ('screen' in a) {
+    // { screen: { scene: 'proof', glyph: 'n', master: 'Bold', kerning: false, proofText: 'nov', pane: 'zones', ... } }:
+    // what the session shows after a view request. Session state, never the font.
+    const st = session.state;
+    const now = {
+      scene: st.scene, split: st.split ?? 'off', glyph: st.glyph, master: masterById(font, st.master)?.name ?? st.master,
+      proofText: st.proofText, kerning: st.proofKerning, calt: st.proofFeatures?.calt !== false, zones: !!st.showZones,
+      allMasters: !!st.allMasters, inspect: !!st.inspect, selection: [...st.selection].sort(),
+      pane: st.ui?.pane ?? null, tab: st.ui?.tab ?? null, tool: st.ui?.tool ?? null,
+    };
+    for (const [k, want] of Object.entries(a.screen)) {
+      const got = k === 'selection' ? JSON.stringify(now.selection) : now[k];
+      const exp = k === 'selection' ? JSON.stringify([...want].sort()) : want;
+      if (!(k in now)) return `screen has no field ${k}; fields: ${Object.keys(now).join(', ')}`;
+      if (got !== exp) return `screen ${k} is ${JSON.stringify(got)}, expected ${JSON.stringify(exp)}`;
+    }
+    return null;
+  }
   if ('family' in a) {
     // { family: 'Stemma Sans' }: the font's family name (a project field, issue #60)
     return font.familyName === a.family ? null : `family name is ${JSON.stringify(font.familyName)}, expected ${JSON.stringify(a.family)}`;

@@ -118,3 +118,14 @@ test('a gesture line replays through the same method, with its scope', async () 
   assert.deepEqual(glyphsJSON(b.font), glyphsJSON(a.font));
   assert.deepEqual(b.tools.history(), a.tools.history());
 });
+
+test('a "# request:" line brings back the request, so a replay queues the same unknown words', async () => {
+  const s = createSession({ font: createSampleFont(), glyph: 'n' });
+  await runCommand(s, '# request: make the spur longer', { record: false });
+  await assert.rejects(runCommand(s, 'help spur', { record: false }));
+  await assert.rejects(runCommand(s, 'help zorbit', { record: false }));
+  assert.deepEqual(s.words.open().map((w) => w.term), ['spur'], 'only words from the request are queued');
+  await runCommand(s, '# end of request', { record: false });
+  await assert.rejects(runCommand(s, 'help zorbit', { record: false }));
+  assert.deepEqual(s.words.open().map((w) => w.term), ['spur', 'zorbit'], 'outside a request, a typed word is queued');
+});

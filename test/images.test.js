@@ -135,7 +135,7 @@ test('images go ahead of the words as base64 image blocks, and the script names 
   // The script: a comment line for the image, then the tool calls; it replays, and the comment runs nothing.
   const script = chat.script().split('\n');
   // The view lines name the glyph and master the next act reads.
-  assert.deepEqual(script, [imageLine(a), 'glyph n', 'master Light', 'status']);
+  assert.deepEqual(script, ['# request: match this terminal', imageLine(a), 'glyph n', 'master Light', 'status', '# end of request']);
   for (const line of script) await runCommand(session, line);
   assert.equal(await runCommand(session, imageLine(a)), null);
 });

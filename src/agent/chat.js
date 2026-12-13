@@ -286,6 +286,9 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
     chat.active.clear();
     // Words the vocabulary doesn't know are queued with the request they came from (the designer's words, not the skill's).
     session.words?.note(request || null);
+    // In the script too, so a replay queues the same words (runCommand reads "# request:" lines);
+    // written at the end, and only around a turn that left lines in the script.
+    const requestAt = session.scriptLength?.() ?? 0;
     /** @type {any[]} */
     const blocks = catalogBlocks();
     if (slash) {
@@ -382,6 +385,10 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
       return false;
     } finally {
       session.words?.note(null);
+      if (request && (session.scriptLength?.() ?? 0) > requestAt) {
+        session.noteLine?.(`# request: ${request.replace(/\s+/g, ' ').trim()}`, requestAt);
+        session.noteLine?.('# end of request');
+      }
       chat.active.clear();
       chat.busy = false;
       chat.controller = null;
