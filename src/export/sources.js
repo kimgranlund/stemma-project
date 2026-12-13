@@ -198,6 +198,46 @@ function collapsedContours(sources, blended, weights, hints, glyph) {
 }
 
 /**
+ * The font info a target's names come from, without building it: a master's own over the default
+ * master's; an instance's, only what ufo2ft's instantiator copies from the default master (names are its
+ * own, see resolveExportTarget); a derived italic's, its source's.
+ * @param {any} font @param {any} target
+ * @returns {Record<string, any>}
+ */
+export function targetNameInfo(font, target) {
+  if (target.kind === 'derived') return targetNameInfo(font, target.source);
+  const def = defaultMasterOf(font);
+  if (target.kind === 'master') {
+    const m = font.masters.find((x) => x.id === target.id);
+    return { ...(def.ufo?.fontinfo ?? {}), ...(m?.ufo?.fontinfo ?? {}) };
+  }
+  return Object.fromEntries(Object.entries(def.ufo?.fontinfo ?? {}).filter(([k]) => COPIED_INFO.has(k)));
+}
+
+/**
+ * The file name stem fontmake gives a static instance: the stem of its designspace `filename`
+ * (fontmake 3.12.2 font_project._output_path, `Path(filename).stem`, read 13 December 2026), so
+ * `instances/Fraunces-Thin.ufo` names `Fraunces-Thin.ttf`. Only the last path part counts, split at
+ * / or \\, so the value never picks a folder. A stem with characters a file name cannot carry on
+ * macOS or Windows is refused rather than rewritten. null when the target has no filename (or it
+ * leaves nothing): the file is then named after the PostScript name.
+ * @param {any} target
+ * @returns {{ stem: string } | { problem: string } | null}
+ */
+export function fileStemOf(target) {
+  if (target.kind !== 'instance' || target.fileName == null) return null;
+  const base = String(target.fileName).split(/[\\/]/).pop() ?? '';
+  const dot = base.lastIndexOf('.');
+  const stem = dot > 0 ? base.slice(0, dot) : base;
+  if (!stem.trim()) return null;
+  // eslint-disable-next-line no-control-regex
+  if (/[\x00-\x1f:*?"<>|]/.test(stem) || /[. ]$/.test(stem) || /^(con|prn|aux|nul|com\d|lpt\d)$/i.test(stem)) {
+    return { problem: `its designspace filename "${target.fileName}" gives the file name "${stem}", which macOS or Windows cannot store; change the instance's filename` };
+  }
+  return { stem };
+}
+
+/**
  * The layers, metrics, info and kerning of one target. Layers carry no
  * treatments (they are drawn in) and masterId 'export'.
  */
@@ -211,7 +251,7 @@ export function resolveExportTarget(font, target, { tree = null, srcDir = '', ax
       const l = g.layers[m.id];
       if (l) layers[name] = { ...drawn(font, l, m.id, skipped, name), masterId: 'export' };
     }
-    const info = { ...(def.ufo?.fontinfo ?? {}), ...(m.ufo?.fontinfo ?? {}) };
+    const info = targetNameInfo(font, target);
     return { layers, metrics: { ...m.metrics }, info, kerning: masterKerning(m, tree, srcDir), problems, skipped };
   }
 
@@ -361,10 +401,12 @@ export function selectTargets(targets, { only = null, masters = false } = {}) {
 export function instanceTwins(targets) {
   // The name the font file takes: an instance with a family or PostScript name of its own is a different font.
   const psKey = (t) => String(t.postscriptFontName ?? `${t.familyName ?? ''}-${t.styleName}`).replace(/\s/g, '').toLowerCase();
+  // An instance's file may be named by its designspace filename instead (fileStemOf).
+  const fileKey = (t) => { const f = fileStemOf(t); return f && 'stem' in f ? f.stem.toLowerCase() : psKey(t); };
   const twins = new Map();
   const instances = targets.filter((t) => t.kind === 'instance');
   for (const m of targets.filter((t) => t.kind === 'master')) {
-    const twin = instances.find((i) => psKey(i) === psKey(m));
+    const twin = instances.find((i) => psKey(i) === psKey(m) || fileKey(i) === psKey(m));
     if (twin) twins.set(m.id, twin.id);
   }
   return twins;

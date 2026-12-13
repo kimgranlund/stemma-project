@@ -32,7 +32,8 @@ import { writeSources } from './ufo.js';
 import { runStepsOnFont } from '../core/compose.js';
 import { join, dirname } from '../formats/filePaths.js';
 import { isSmart } from '../core/smart.js';
-import { exportTargets, selectTargets } from '../export/sources.js';
+import { exportTargets, selectTargets, fileNameClashes } from '../export/sources.js';
+import { plannedFiles, clashMessage } from '../export/compile.js';
 import { derivedTargets } from '../export/derive.js';
 import { EXPORT_FORMATS } from '../export/formats.js';
 import { textHash } from '../core/digest.js';
@@ -45,9 +46,27 @@ import { checkpointTools } from './checkpointFiles.js';
 import { backgroundImageHashes, attachmentCandidates } from '../core/backgroundImage.js';
 
 /** The font binaries an otf or ttf export builds, by style name. Refuses a style name two targets share. */
-function fontNames(font, { only, masters }) {
+/** @param {any} font @param {{ only?: string | null, masters?: boolean }} options */
+function fontNames(font, { only = null, masters = false }) {
+  return chosenTargets(font, { only, masters }).map((t) => t.styleName);
+}
+
+/** @param {any} font @param {{ only?: string | null, masters?: boolean }} options */
+function chosenTargets(font, { only = null, masters = false }) {
   const { targets: own } = exportTargets(font);
-  return selectTargets([...own, ...derivedTargets(font, own).targets], { only, masters }).map((t) => t.styleName);
+  return selectTargets([...own, ...derivedTargets(font, own).targets], { only, masters });
+}
+
+/**
+ * The files an otf or ttf export would write, and the fonts that would share one or whose filename is
+ * refused, so the proposal names them before it is accepted (#237).
+ * @param {any} font @param {string} format @param {{ only?: string | null, masters?: boolean }} options
+ */
+export function plannedExportFiles(font, format, options = {}) {
+  const planned = plannedFiles(font, chosenTargets(font, options), format);
+  const clashes = fileNameClashes(planned.filter((p) => p.fileName));
+  const refused = planned.filter((p) => p.problem).map((p) => `${p.target.styleName}: ${p.problem}`);
+  return { files: planned.filter((p) => p.fileName).map((p) => p.fileName), clashes, refused };
 }
 
 /**
@@ -328,6 +347,13 @@ export function createFileService({ store, session, download = () => {}, now = (
     const out = { format, label: f.label, contents: f.summary, glyphs: Object.keys(font.glyphs).length, masters: font.masters.map((m) => m.name), notes };
     if (f.fonts) {
       out.fonts = fontNames(font, options);
+      const plan = plannedExportFiles(font, format, options);
+      out.files = plan.files;
+      if (plan.clashes.length) {
+        out.clashes = plan.clashes;
+        out.notes.push(`${clashMessage(plan.clashes).replace(/^export: /, '')} Accepting as it is builds nothing.`);
+      }
+      out.notes.push(...plan.refused);
       if (options.keepOverlaps) out.keepOverlaps = true;
     }
     if (f.variable) {
