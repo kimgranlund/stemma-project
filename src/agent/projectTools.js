@@ -124,7 +124,11 @@ export function projectTools(shared) {
         case 'copy': return f.saveAs({ familyName: name });
         case 'list': return f.list();
         case 'open': return f.open({ project, ...(discard ? { discard } : {}) });
-        case 'new': return f.newFamily({ familyName: name, ...(master != null ? { master } : {}), ...(unitsPerEm != null ? { unitsPerEm } : {}), ...(chars != null ? { chars } : {}), ...(discard ? { discard } : {}) });
+        case 'new': {
+          // The model often sends empty fields for "use the default"; a person's typed empty value is passed on, so newFamily can say what is wrong.
+          const given = (/** @type {unknown} */ v) => (person ? v != null : !!v);
+          return f.newFamily({ familyName: name, ...(given(master) ? { master } : {}), ...(given(unitsPerEm) ? { unitsPerEm } : {}), ...(given(chars) ? { chars } : {}), ...(discard ? { discard } : {}) });
+        }
         case 'delete': return f.remove({ project, permanently: !!permanently });
         case 'storage': return f.storage();
         case 'free': return f.freeStorage();
@@ -138,7 +142,7 @@ export function projectTools(shared) {
         case 'checkpoint': return f.checkpoint({ name, why });
         case 'checkpoints': return f.checkpoints();
         case 'restore': return f.restore({ checkpoint: name });
-        default: throw new Error(`project: action is save, copy, list, open, new, storage, export, checkpoint, checkpoints or restore, not ${action}`);
+        default: throw new Error(`project: action is save, copy, list, open, new, delete, storage, free, export, accept, checkpoint, checkpoints or restore, not ${action}`);
       }
     },
     /**

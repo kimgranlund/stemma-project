@@ -805,4 +805,9 @@ test('every file act, from the CLI, the model tool or the File menu, goes throug
   for (const req of [{ action: 'delete', project: 'Atlas' }, { action: 'free' }, { action: 'accept', id: '$p9' }, { action: 'new', name: 'X', discard: true }]) {
     await assert.rejects(one(req), /person/, `the agent cannot ${req.action}`);
   }
+  // The model's empty fields mean "the default", as before S4 (review of #263).
+  let asked = null;
+  session.files = { newFamily: (/** @type {any} */ a) => { asked = a; return { ok: true }; } };
+  await one({ action: 'new', name: 'Brisa', chars: '', master: '', unitsPerEm: 0 });
+  assert.deepEqual(asked, { familyName: 'Brisa' });
 });
