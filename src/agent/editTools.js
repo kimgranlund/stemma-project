@@ -5,7 +5,7 @@
 
 import { registry } from '../ops/index.js';
 import { runStepsOnFont } from '../core/compose.js';
-import { parseAddress, masterById, resolveTarget, findPoint, settingsOf } from '../core/model.js';
+import { parseAddress, masterById, resolveTarget, findPoint, settingsOf, layerInView, masterOfTarget } from '../core/model.js';
 import { inkTargetsInPool, dryRunInPool } from '../workers/jobs.js';
 import { checkGlyph } from '../core/checks.js';
 import { find as findSync, scopeGlyphs } from '../select/selector.js';
@@ -84,7 +84,7 @@ export function editTools(shared) {
   }
 
   function bakeEnv() {
-    const e = treatmentEnv(s.font, s.master);
+    const e = treatmentEnv(s.font, masterOfTarget(s.master));
     // Corner components bake from their profile glyphs: only those travel with the step.
     const used = new Set(Object.values(s.font.glyphs).flatMap((g) => Object.values(g.layers).flatMap((l) => (l.treatments ?? []).filter((t) => t.type === 'cornerComponent').map((t) => t.params?.source))));
     const glyphs = Object.fromEntries(Object.values(s.font.glyphs).filter((g) => used.has(g.id) || used.has(g.name)).map((g) => [g.name, g]));
@@ -155,7 +155,7 @@ export function editTools(shared) {
       if (!set) throw new Error(`No result set ${target}. Sets: ${[...s.sets.keys()].join(', ') || 'none yet'}`);
       for (const a of set.ids.map(parseAddress)) {
         const g = a.glyph ?? s.glyph;
-        const layer = s.font.glyphs[g]?.layers[masterById(s.font, a.master)?.id ?? s.master];
+        const layer = layerInView(s.font.glyphs[g], (a.master ? resolveTarget(s.font, a.master) : null) ?? s.master);
         const id = a.id ?? a.path;
         add(g, id.startsWith('nx') && layer && !findPoint(layer, id) ? { junction: id } : { node: id });
       }
@@ -209,14 +209,15 @@ export function editTools(shared) {
       const defaultGlyph = glyph ?? s.glyph;
       if (!s.font.glyphs[defaultGlyph] && !normalized.some((st) => registry.get(st.op).scope === 'font')) throw noGlyph(s.font, defaultGlyph);
       const m = master ? resolveTarget(s.font, master) ?? master : s.master;
-      const r = runStepsOnFont(registry, s.font, m, normalized, { allMasters, defaultGlyph });
+      const viewDefault = !master; // no master named: the layer in view, or the master for glyphs without it
+      const r = runStepsOnFont(registry, s.font, m, normalized, { allMasters, defaultGlyph, viewDefault });
       const { before, after } = diffGlyphs(s.font, r.font);
       // Compatibility is judged on the result, not between steps: a glyph drawn one master at a time is incompatible halfway.
       const warnings = [...renames, ...r.warnings.filter((w) => w.code !== 'incompatible').map((w) => ({ ...w, glyph: w.glyph ?? null }))];
       for (const [name, g] of Object.entries(after)) if (g) warnings.push(...checkGlyph(g).filter((w) => w.code === 'incompatible').map((w) => ({ ...w, glyph: name })));
       const id = shared.nextId('$p');
       const proposal = {
-        id, why: why || describeSteps(steps), steps: normalized, master: m, allMasters, defaultGlyph,
+        id, why: why || describeSteps(steps), steps: normalized, master: m, viewDefault, allMasters, defaultGlyph,
         hasFontOps: normalized.some((st) => registry.get(st.op).scope === 'font'),
         // A restore puts back stored coordinates as they were, and a duplicated master copies them: rounding would change them.
         exact: normalized.every((st) => st.op === 'restoreGlyphs' || EXACT_NAMESPACES.includes(registry.get(st.op).namespace)),
@@ -438,7 +439,7 @@ export function editTools(shared) {
       } else {
         const ink = Object.values(g.layers).some((l) => l.paths.length || l.components?.length);
         if (ink && !replace) throw new Error(`draw: ${name} already has an outline. Draw over it with replace: true (CLI: draw ${target} --replace), or edit it instead.`);
-        const first = g.layers[s.master] ?? Object.values(g.layers)[0];
+        const first = g.layers[masterOfTarget(s.master)] ?? Object.values(g.layers)[0];
         for (const p of first.paths) steps.push({ op: 'deletePath', glyph: name, args: { path: p.id }, allMasters: true });
         for (const c of first.components ?? []) steps.push({ op: 'deleteComponent', glyph: name, args: { id: c.id } });
       }

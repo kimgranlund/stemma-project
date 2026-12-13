@@ -5,7 +5,7 @@
 // families, the canvas side and the API share one copy (passed on in `shared`).
 
 import { lineOccurrence } from '../core/text.js';
-import { masterById, findPoint, componentPaths, defaultMasterOf, unitsPerEmOf } from '../core/model.js';
+import { masterById, findPoint, componentPaths, defaultMasterOf, unitsPerEmOf, layerInView, masterOfTarget, splitTarget, targetLabel } from '../core/model.js';
 import { anatomyOf } from '../measure/anatomy.js';
 import { liveLayer, treatmentEnv } from '../treatments/index.js';
 import { glyphIdOf, glyphNameOf } from '../core/ids.js';
@@ -112,13 +112,31 @@ export function viewHelpers(s, { masterName }) {
     const c = selectionCounts();
     const n = (k, one, many) => (c[k] ? [`${c[k]} ${c[k] === 1 ? one : many}`] : []);
     const parts = [...n('points', 'point', 'points'), ...n('segments', 'segment', 'segments'), ...n('components', 'component', 'components'), ...n('paths', 'path', 'paths'), ...n('other', 'item', 'items')];
-    return `${parts.join(', ')} selected · ${s.glyph} / ${masterName(s.master)}`;
+    return `${parts.join(', ')} selected · ${s.glyph} / ${targetLabel(s.font, s.master)}`;
   }
 
 
-  /** After masters change (a master added, deleted, undone), keep the view on a master that exists. */
+  /**
+   * After masters or the glyph in view change (a master or an intermediate added, deleted, undone; another
+   * glyph opened), keep the view on a layer that exists. An intermediate layer in view that the glyph in view
+   * has no drawing for falls back to its master (#251), and s.viewNote says so once ("A has no {500} layer;
+   * showing Light."), for the status line. Returns true when the layer in view changed.
+   */
   function keepMasterInView() {
-    if (!masterById(s.font, s.master)) s.master = s.font.masters.find((m) => m.id === s.font.defaultMaster)?.id ?? s.font.masters[0].id;
+    const before = s.master;
+    const [mid, sid] = splitTarget(s.master);
+    if (!masterById(s.font, mid)) s.master = s.font.masters.find((m) => m.id === s.font.defaultMaster)?.id ?? s.font.masters[0].id;
+    // A glyph that is gone (renamed, deleted) is checked once ensureView has followed it, not here.
+    else if (sid && currentGlyph() && !layerInView(currentGlyph(), s.master)) {
+      const known = (s.font.designspace?.intermediates ?? []).find((/** @type {any} */ im) => im.id === sid && im.master === mid);
+      s.viewNote = known
+        ? `${s.glyph} has no ${known.name} layer; showing ${masterById(s.font, mid)?.name ?? mid}.`
+        : `The ${targetLabel(s.font, s.master)} layer is gone; showing ${masterById(s.font, mid)?.name ?? mid}.`;
+      s.master = mid;
+    }
+    if (s.master === before) return false;
+    s.selection.clear();
+    return true;
   }
 
   /**
@@ -147,6 +165,7 @@ export function viewHelpers(s, { masterName }) {
     if (prefer && s.font.glyphs[prefer]) s.glyph = prefer;
     if (!s.font.glyphs[s.glyph]) s.glyph = Object.keys(s.font.glyphs)[0];
     if (s.glyph === before) return false;
+    keepMasterInView();
     // The same glyph under a new name (a rename, or undoing one) keeps its selection and highlight.
     if (!beforeId || glyphIdOf(s.font, s.glyph) !== beforeId) { s.selection.clear(); s.highlight = null; }
     return true;
@@ -154,7 +173,8 @@ export function viewHelpers(s, { masterName }) {
 
   /** The live outline of a layer: its treatments applied. Cached per layer. */
   function liveOf(layer, masterId = s.master) {
-    return liveLayer(layer, treatmentEnv(s.font, masterId));
+    // An intermediate layer is drawn with its master's treatment defaults.
+    return liveLayer(layer, treatmentEnv(s.font, masterOfTarget(masterId)));
   }
 
   /** What a layer draws: its live outline plus its components, flattened (ids prefixed c3:...). */
@@ -182,7 +202,7 @@ export function viewHelpers(s, { masterName }) {
 
 
   /** The point-id renaming the layer in view is at (renamePoints marks it), for pruneSelection. */
-  function viewIdEpoch() { return currentGlyph()?.layers[s.master]?.idEpoch ?? 0; }
+  function viewIdEpoch() { return layerInView(currentGlyph(), s.master)?.idEpoch ?? 0; }
 
   /**
    * Drop selected ids that no longer exist. epochBefore: the view's viewIdEpoch() before the change;
@@ -190,7 +210,8 @@ export function viewHelpers(s, { masterName }) {
    * selection, highlight and picked cut are dropped whole (#65).
    */
   function pruneSelection(epochBefore) {
-    const layer = currentGlyph().layers[s.master];
+    const layer = layerInView(currentGlyph(), s.master);
+    if (!layer) return;
     if (epochBefore !== undefined && epochBefore !== (layer.idEpoch ?? 0)) { s.selection.clear(); s.highlight = null; s.cutPick = null; }
     // A selected anchor stays selected while it exists, like a point.
     const anchors = new Set((layer.anchors ?? []).map((a) => a.id));

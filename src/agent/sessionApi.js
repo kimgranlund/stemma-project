@@ -2,7 +2,7 @@
 // tools. Split from session.js; it reads the state and helpers the tool families share.
 
 import { registry } from '../ops/index.js';
-import { parseAddress, masterById, findPoint, settingsOf } from '../core/model.js';
+import { parseAddress, masterById, findPoint, settingsOf, layerInView } from '../core/model.js';
 import { vocab } from '../vocab/index.js';
 import { createWordQueue } from '../vocab/queue.js';
 import { ensureGlyphIds } from '../core/ids.js';
@@ -23,9 +23,10 @@ export function sessionApi(shared, { listeners, canvas, selectionSummary, select
     vocab,
     get font() { return s.font; },
     get glyph() { return s.preview?.data ?? currentGlyph(); },
-    get layer() { return (s.preview?.data ?? currentGlyph()).layers[s.master]; },
+    /** The layer in view: a master layer, or the intermediate layer s.master names ('m1~i1'). */
+    get layer() { return layerInView(s.preview?.data ?? currentGlyph(), s.master); },
     /** The live outline (treatments applied) of a layer, the current one by default. */
-    live(layer = (s.preview?.data ?? currentGlyph()).layers[s.master], masterId = s.master) { return inkOf(layer, masterId); },
+    live(layer = layerInView(s.preview?.data ?? currentGlyph(), s.master), masterId = s.master) { return inkOf(layer, masterId); },
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     /**
      * Where the images a layer can trace over are found: { get(hash) } (the chat's image shelf,

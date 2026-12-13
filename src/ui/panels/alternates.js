@@ -20,7 +20,7 @@ import { render } from '../../vendor/solid/web/web.js';
 import { For, Show, createSignal, createMemo } from '../../vendor/solid/solid-js/solid.js';
 import { caltRule, checkPairs, proofTrace, MODES } from '../../core/alternates.js';
 import { defaultProofText } from '../../core/text.js';
-import { defaultMasterOf } from '../../core/model.js';
+import { defaultMasterOf, masterOfTarget } from '../../core/model.js';
 
 // Solid's html templates build a <template> when they load, so they load only where there is a
 // document; Node tests import this file for its pure functions.
@@ -113,7 +113,7 @@ export default {
       const waiting = createMemo(() => { ui.decisions(); return [...session.state.proposals.values()].some((p) => p.steps.some((st) => st.op === 'setAlternates')); });
       const shownNote = createMemo(() => { const n = note(); return n && n.font === ui.font() ? n.text : ''; });
       const traceText = createMemo(() => { ui.glyph(); return typed() || ui.proofText() || defaultProofText(ui.font(), session.glyphsInView()); });
-      const trace = createMemo(() => proofTrace(ui.font(), traceText(), { master: ui.master(), enabled: ui.proofFeatures()?.calt !== false }));
+      const trace = createMemo(() => proofTrace(ui.font(), traceText(), { master: masterOfTarget(ui.master()), enabled: ui.proofFeatures()?.calt !== false }));
 
       const cancel = () => { setEdits(null); setNote(null); };
       /** Send steps as one edit; the note says what happened. Returns true when it applied. */

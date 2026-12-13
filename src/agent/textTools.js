@@ -2,7 +2,7 @@
 // it has) and sample (saved proof samples, their text and the fonts built for them). Split from
 // readTools.js. Each has a CLI spelling in cli.js.
 
-import { masterById } from '../core/model.js';
+import { masterById, masterOfTarget } from '../core/model.js';
 import { explainPair, groupName, groupProblems, kerningMembership } from '../core/kerning.js';
 import { noGlyph } from './toolOutput.js';
 import { proofTrace } from '../core/alternates.js';
@@ -77,7 +77,7 @@ export function textTools(shared) {
     async sample({ action = 'list', name, text, size, group, at, build } = {}) {
       if (action === 'trace') {
         const t = text || (s.proofText ?? defaultProofText(s.font, glyphsInView()));
-        return proofTrace(s.font, t, { master: s.master, enabled: s.proofFeatures.calt !== false });
+        return proofTrace(s.font, t, { master: masterOfTarget(s.master), enabled: s.proofFeatures.calt !== false });
       }
       const f = shared.api.files;
       if (!f) throw new Error('sample: no project store is attached to this session.');

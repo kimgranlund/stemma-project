@@ -7,6 +7,7 @@
 
 import { selectionBounds, resizeSteps, PIVOT_NAMES } from './selectionActions.js';
 import { editingInView } from '../core/scenes.js';
+import { sourceTargets } from '../core/model.js';
 
 const fmt = (n) => String(Math.round(n * 10) / 10);
 const LABELS = { center: 'Center', bottomLeft: 'Bottom left', bottom: 'Bottom', bottomRight: 'Bottom right', left: 'Left', right: 'Right', topLeft: 'Top left', top: 'Top', topRight: 'Top right' };
@@ -33,7 +34,8 @@ export function mountBoundsControl({ session, root, onStatus, signal }) {
     const span = b ? (axis === 'width' ? b.points.xMax - b.points.xMin : b.points.yMax - b.points.yMin) : null;
     if (span != null && fmt(span) === fmt(v)) return; // the shown value: nothing to do
     const s = session.state;
-    const masters = s.allMasters ? [s.master, ...session.font.masters.map((m) => m.id).filter((id) => id !== s.master && session.glyph.layers[id])] : [s.master];
+    // All masters means every source of the glyph, its intermediate layers too, the layer in view first (#251).
+    const masters = s.allMasters ? [s.master, ...sourceTargets(session.glyph).filter((id) => id !== s.master)] : [s.master];
     const r = resizeSteps(session.font, session.glyph, s.selection, { [axis]: v, pivot: pivot.value }, masters);
     if ('error' in r) { onStatus?.({ error: `Resize: ${r.error}` }); update(); return; }
     try {

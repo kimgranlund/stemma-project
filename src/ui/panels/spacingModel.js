@@ -4,7 +4,7 @@
 // the master in view. Editing goes through setSidebearings and setWidth, so every occurrence
 // of the glyph in that master follows, and one undo takes a nudge back.
 
-import { layerMetrics, masterById, settingsOf } from '../../core/model.js';
+import { layerMetrics, masterById, settingsOf, layerInView, masterOfTarget } from '../../core/model.js';
 import { explainPair, groupName } from '../../core/kerning.js';
 import { round2 } from '../../core/geometry.js';
 
@@ -26,8 +26,9 @@ function pairOf(master, first, second) {
  */
 export function spacingModel(font, occ, masterId, names = []) {
   if (!occ) return null;
-  const layer = font.glyphs[occ.glyph]?.layers[masterId];
-  const master = masterById(font, masterId);
+  // An intermediate layer in view (#251) has its own advance; kerning stays its master's.
+  const layer = layerInView(font.glyphs[occ.glyph], masterId);
+  const master = masterById(font, masterOfTarget(masterId));
   if (!layer || !master) return null;
   const m = layerMetrics(layer, font);
   const empty = !m.bounds;
@@ -61,7 +62,7 @@ export function spacingSteps(font, glyph, masterIds, side, { value, delta = 0 })
   const grid = rounding.enabled ? rounding.grid : 0;
   const out = [];
   for (const mid of masterIds) {
-    const layer = font.glyphs[glyph]?.layers[mid];
+    const layer = layerInView(font.glyphs[glyph], mid);
     if (!layer) continue;
     const m = layerMetrics(layer, font);
     if (side !== 'width' && !m.bounds) continue;

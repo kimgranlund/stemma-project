@@ -54,7 +54,7 @@ import { SCENES, sceneById } from '../core/scenes.js';
 import { namesForText, defaultProofText } from '../core/text.js';
 import { proofTrace } from '../core/alternates.js';
 import { inspectionInView } from '../core/inspection.js';
-import { isInkAddress } from '../core/model.js';
+import { isInkAddress, masterOfTarget } from '../core/model.js';
 
 export { COMMANDS };
 
@@ -481,7 +481,7 @@ export const COMMAND_TABLE = {
     if (name === 'trace') {
       // With no text, the Proof's own: its typed text, or the glyphs in view and then the font.
       const text = sp2 < 0 ? session.state.proofText ?? defaultProofText(session.font, session.glyphsInView()) : rest.slice(sp2 + 1).trim().replace(/^(["'])(.*)\1$/s, '$2');
-      return proofTrace(session.font, text, { master: session.state.master, enabled: session.state.proofFeatures.calt });
+      return proofTrace(session.font, text, { master: masterOfTarget(session.state.master), enabled: session.state.proofFeatures.calt });
     }
     if (name === 'split' || name === 'focus') {
       const arg = rest.slice(sp2 + 1).trim();
@@ -612,7 +612,8 @@ function runDerive(session, rest) {
 
 /** The name of the master in view, for commands that answer for one master. */
 function masterNameOf(session) {
-  return session.font.masters.find((m) => m.id === session.state.master)?.name;
+  // Kerning is kept per master, so an intermediate layer in view reads its master's.
+  return session.font.masters.find((m) => m.id === masterOfTarget(session.state.master))?.name;
 }
 
 /**

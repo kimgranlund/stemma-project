@@ -5,7 +5,7 @@
 // (src/agent/recipes.js), so it has an undo step and a CLI spelling.
 
 import { escapeHtml } from '../../core/html.js';
-import { componentPaths } from '../../core/model.js';
+import { componentPaths, masterOfTarget } from '../../core/model.js';
 import { pathToD } from '../../core/svgpath.js';
 import { resolveLayerBindings } from '../../core/bindings.js';
 import { planRecipes } from '../../agent/recipes.js';
@@ -78,6 +78,6 @@ export default {
       };
     };
     input.oninput = () => { draft = input.value; draw(); };
-    return ui.effect(() => ({ font: ui.font(), master: ui.master() }), (v) => { current = v; draw(); });
+    return ui.effect(() => ({ font: ui.font(), master: masterOfTarget(ui.master()) }), (v) => { current = v; draw(); }); // recipes build in masters
   },
 };
