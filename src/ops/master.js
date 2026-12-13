@@ -315,14 +315,21 @@ export function register(registry) {
       if (defaultMasterOf(font).id === m.id) return ctx.fail(`${m.name} is the default master; make another master the default first (setDefaultMaster)`);
       const followers = (font.designspace?.instances ?? []).filter((i) => i.linkedMaster === m.id);
       if (followers.length) return ctx.fail(`instance${followers.length === 1 ? '' : 's'} ${followers.map((i) => i.styleName).join(', ')} follow${followers.length === 1 ? 's' : ''} ${m.name}; unlink ${followers.length === 1 ? 'it' : 'them'} first (setInstance linkedMaster null)`);
+      const goneIntermediates = new Set((font.designspace?.intermediates ?? []).filter((/** @type {any} */ im) => im.master === m.id).map((/** @type {any} */ im) => im.id));
       const glyphs = /** @type {Record<string, any>} */ ({});
       for (const [name, g] of Object.entries(font.glyphs)) {
         const { [m.id]: _gone, ...layers } = g.layers;
         const next = { ...g, layers };
         if (g.smartLayers?.[m.id]) { const { [m.id]: _s, ...sl } = g.smartLayers; next.smartLayers = sl; }
+        if (g.intermediates && goneIntermediates.size) {
+          const kept = Object.fromEntries(Object.entries(g.intermediates).filter(([id]) => !goneIntermediates.has(id)));
+          if (Object.keys(kept).length) next.intermediates = kept; else delete next.intermediates;
+        }
         glyphs[name] = next;
       }
       font.glyphs = glyphs;
+      // Its intermediate layers live in its UFO, so they go with it.
+      if (goneIntermediates.size) font.designspace = { ...font.designspace, intermediates: (font.designspace?.intermediates ?? []).filter((/** @type {any} */ im) => im.master !== m.id) };
       font.masters = font.masters.filter((x) => x.id !== m.id);
       mustBeValid(font, ctx);
       return { deleted: [], master: { id: m.id, name: m.name } };

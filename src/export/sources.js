@@ -222,7 +222,7 @@ export function resolveExportTarget(font, target, { tree = null, srcDir = '', ax
     const sources = [];
     const r = glyphAt(font, name, target.location, { axes, used, draw: (l, mid) => { const d = drawn(font, l, mid, skipped, name); sources.push(d); return d; } });
     if (r.problem) { problems.push({ glyph: name, problem: r.problem }); continue; }
-    const collapsed = collapsedContours(sources, r.layer, weights, hints, name);
+    const collapsed = collapsedContours(sources, r.layer, r.sources.map((x) => x.w), hints, name);
     if (collapsed.length) problems.push({ glyph: name, problem: collapsed.join('; '), collapse: true });
     else layers[name] = r.layer;
   }
