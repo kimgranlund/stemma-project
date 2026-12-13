@@ -415,6 +415,19 @@ layout = mountLayout({
   onTab(name) { session.canvas.setUi({ tab: name }); logPanel?.show(name === 'changes'); problems?.onTab(name); },
   onResize: requestRender,
 });
+// The view tool asks the page for what only the page holds (src/agent/canvasSide.js requestUi): the
+// open pane, the right tab, the canvas tool and the zoom. Each goes through the same call a click makes.
+session.canvas.handleUiRequests((req) => {
+  if (req.pane !== undefined) layout.openPane(req.pane);
+  if (req.tab !== undefined) layout.selectTab(req.tab);
+  if (req.tool !== undefined) setTool(req.tool);
+  if (req.zoom === 'fit') fit();
+  else if (typeof req.zoom === 'number') {
+    const r = $('canvas-wrap').getBoundingClientRect();
+    view.zoomAt(req.zoom / view.zoom, r.width / 2, r.height / 2);
+    requestRender();
+  }
+});
 // Each canvas scene keeps its own zoom and pan while the glyph and master stay the same.
 const sceneViews = new Map();
 let lastScene = session.state.scene;

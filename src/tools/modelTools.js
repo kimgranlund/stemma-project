@@ -517,6 +517,42 @@ function specs(registry) {
         return `derive ${i.action}${t}`.trimEnd();
       },
     },
+    {
+      // Last, so the earlier tool definitions keep their cache prefix.
+      name: 'view',
+      effect: 'changes the view',
+      description: 'Change what the canvas and the page show, as the person would by clicking: the scene (letter, line, masters, proof, grid, table) and split, the text line and which occurrence is edited, the Proof text, the gap picked in Proof, Proof kerning and calt on or off, the glyph and master in view, the selection (ids in the glyph in view; [] clears it), the all-masters mode, the zones overlay, the Masters inspector and its comparison master, cut mode and a picked cut (t1), and in the page the left pane (closed closes it), the right tab, the canvas tool and the zoom. describe("ui") lists the ids. Use it when the person asks to see something ("show me the Bold n in Proof"), or to point at what you are talking about; a tool that takes a glyph or master never needs the view changed first. Never an undo step; the font does not change. Returns the view afterwards.',
+      input_schema: {
+        type: 'object',
+        properties: {
+          scene: { type: 'string', enum: ['letter', 'line', 'masters', 'proof', 'grid', 'table'] },
+          split: { type: 'string', enum: ['proof', 'grid', 'table', 'off'], description: 'The scene beside the canvas, or off.' },
+          focus: { type: 'string', enum: ['main', 'split'], description: 'Which half the scene field changes.' },
+          line: str('The text line the Line scene shows ("/name" spells a glyph by name); empty goes back to the glyph and its neighbours.'),
+          at: { type: 'integer', minimum: 0, description: 'Which occurrence of the line is edited, counted from 0 (the second V of AVAV is 3).' },
+          proofText: str('The Proof text; empty goes back to the glyphs in view.'),
+          glyph: str('The glyph in view, by name.'),
+          master: str('The master in view, by name.'),
+          select: strList('Ids of points or anchors in the glyph in view to select; [] clears the selection.'),
+          allMasters: { type: 'boolean', description: 'Canvas gestures move every master (on) or the master in view (off).' },
+          gap: { description: 'The gap picked in Proof: the index after a run of the Proof text, counted from 0; "off" clears it.', anyOf: [{ type: 'integer', minimum: 0 }, { type: 'string', enum: ['off'] }] },
+          kerning: { type: 'boolean', description: 'Proof draws with kerning.' },
+          calt: { type: 'boolean', description: 'Proof simulates the calt feature.' },
+          zones: { type: 'boolean', description: 'Draw the master\'s overshoot zones on the canvas.' },
+          inspect: { type: 'boolean', description: 'The Masters scene\'s inspector.' },
+          compare: str('The inspector\'s comparison master, by name, or auto.'),
+          cutMode: { type: 'boolean', description: 'Treatment editing mode: the canvas marks the cuts and a click picks one.' },
+          cut: str('Pick a placed treatment by id (t1, as cuts lists them); turns cut mode on.'),
+          pane: str('The left pane to open, by id (describe("ui") lists them), or closed.'),
+          tab: str('The right tab to show, by id.'),
+          tool: { type: 'string', enum: ['select', 'pen', 'measure'] },
+          zoom: { description: '"fit", or a scale (1 is 100%).', anyOf: [{ type: 'string', enum: ['fit'] }, { type: 'number', minimum: 0.01 }] },
+        },
+        additionalProperties: false,
+      },
+      run: (/** @type {any} */ s, /** @type {any} */ i) => s.tools.view(i),
+      cli: (/** @type {any} */ i) => viewLine(i),
+    },
   ];
 }
 
@@ -551,7 +587,7 @@ export function createModelTools(registry) {
    */
   function cliLine(name, input, view = null) {
     const t = byName.get(name);
-    return t ? t.cli(input ?? {}, view ?? undefined) : null;
+    return t ? /** @type {any} */ (t).cli(input ?? {}, view ?? undefined) : null;
   }
 
   /**
@@ -598,6 +634,33 @@ export function createModelTools(registry) {
 
   return { names: () => [...byName.keys()], definitions, checkInput, cliLine, dispatch, act, effect: (n) => byName.get(n)?.effect };
 }
+
+/**
+ * The view tool's input as a command line, its flags in VIEW_FLAGS order: view --scene proof --glyph n --kerning off.
+ * @param {Record<string, any>} i @returns {string}
+ */
+export function viewLine(i) {
+  const parts = ['view'];
+  for (const [key, flag] of VIEW_FLAGS) {
+    const v = i[key];
+    if (v === undefined) continue;
+    const text = typeof v === 'boolean' ? (v ? 'on' : 'off') : Array.isArray(v) ? (v.length ? v.join(',') : 'none') : String(v);
+    parts.push(`--${flag}`, text === '' ? '""' : quote(text));
+  }
+  return parts.join(' ');
+}
+
+/**
+ * The view tool's fields and their CLI flags, in the order view() applies them. cli.js reads the
+ * same table, so the flags have one spelling. A boolean field takes on or off; a list takes a,b or none.
+ * @type {[string, string][]}
+ */
+export const VIEW_FLAGS = [
+  ['split', 'split'], ['focus', 'focus'], ['scene', 'scene'], ['line', 'line'], ['at', 'at'], ['proofText', 'proof'],
+  ['glyph', 'glyph'], ['master', 'master'], ['select', 'select'], ['allMasters', 'all-masters'],
+  ['gap', 'gap'], ['kerning', 'kerning'], ['calt', 'calt'], ['zones', 'zones'], ['inspect', 'inspect'], ['compare', 'compare'],
+  ['cutMode', 'cut-mode'], ['cut', 'cut'], ['pane', 'pane'], ['tab', 'tab'], ['tool', 'tool'], ['zoom', 'zoom'],
+];
 
 /**
  * The glyph and master in view, by name, for pinning a line; null for a session without a font (a stub in a test).

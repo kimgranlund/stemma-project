@@ -12,6 +12,7 @@
 //   accept            reject            accept $p2 --glyphs n,o
 //   masters all       masters current   (gestures move every master, or only the current one)
 //   glyph o           master Bold       (the glyph and master in view)
+//   view --scene proof --proof HOH --kerning off --glyph o --master Bold --pane zones --zoom fit   (the model's view tool)
 //   select --ids n2,n4    select --none     (the selection by id, as the session script writes it)
 //   gesture [{"op":"moveNodes","args":{"ids":["n4"],"dx":0,"dy":8}}] -- Drag   (a canvas gesture, as the script writes it)
 //   metrics o,n --master Bold      (advance width, sidebearings and bounds of any glyph)
@@ -53,6 +54,7 @@
 import { registry } from '../ops/index.js';
 import { vocab } from '../vocab/index.js';
 import { COMMANDS } from '../tools/commands.js';
+import { VIEW_FLAGS } from '../tools/modelTools.js';
 import { SCENES, sceneById } from '../core/scenes.js';
 import { namesForText, defaultProofText } from '../core/text.js';
 import { proofTrace } from '../core/alternates.js';
@@ -501,6 +503,27 @@ export const COMMAND_TABLE = {
     const g = session.canvas.proofGap();
     if (!g) return { proofGap: null, note: 'No gap picked. Click between two letters in Proof, or run "gap <n>"; "gap 99" lists the gaps.' };
     return { proofGap: g, proofKerning: session.state.proofKerning, ...t.kerning(g.pair, { master: masterNameOf(session) }) };
+  },
+  view({ t, rest }) {
+    // view --scene proof --glyph n --master Bold --kerning off ...: the model's view tool, flag for field (VIEW_FLAGS).
+    const toks = tokenize(rest);
+    const byFlag = new Map(VIEW_FLAGS.map(([key, flag]) => [flag, key]));
+    const BOOL = new Set(['allMasters', 'kerning', 'calt', 'zones', 'inspect', 'cutMode']);
+    /** @type {Record<string, any>} */
+    const req = {};
+    for (let i = 0; i < toks.length; i++) {
+      const key = toks[i].startsWith('--') ? byFlag.get(toks[i].slice(2)) : undefined;
+      if (!key) throw new Error(`view: unknown ${toks[i].startsWith('--') ? 'flag' : 'word'} ${toks[i]}. Flags: ${VIEW_FLAGS.map(([, f]) => `--${f}`).join(' ')}`);
+      const v = toks[++i];
+      if (v === undefined) throw new Error(`view: ${toks[i - 1]} needs a value`);
+      if (BOOL.has(key)) { if (v !== 'on' && v !== 'off') throw new Error(`view: ${toks[i - 1]} takes on or off, not ${v}`); req[key] = v === 'on'; }
+      else if (key === 'select') req[key] = v === 'none' ? [] : v.split(',');
+      else if (key === 'at') req[key] = Number(v);
+      else if (key === 'gap') req[key] = v === 'off' ? 'off' : Number(v);
+      else if (key === 'zoom') req[key] = v === 'fit' ? 'fit' : Number(v);
+      else req[key] = v;
+    }
+    return t.view(req);
   },
   scene({ session, rest }) {
     // scene                     the scene the canvas shows

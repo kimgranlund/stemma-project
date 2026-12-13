@@ -13,7 +13,10 @@ import { kerningGaps } from '../core/kerning.js';
 export function canvasSide(shared) {
   const { s, emit, currentGlyph, finish, replaceGlyph, summarizeWarnings, pruneSelection, proofRuns, proofGapNow: currentGap } = shared;
 
-  return {
+  /** The page's handler for requestUi, or null outside the page. */
+  let pageHandler = null;
+
+  const side = {
     /** Show a transient glyph during a drag; nothing reaches history. */
     preview(glyphData) {
       s.preview = glyphData ? { glyph: s.glyph, data: glyphData } : null;
@@ -211,9 +214,32 @@ export function canvasSide(shared) {
       s.ui = ui;
       return ui;
     },
+    /**
+     * Ask the page to open a pane, show a tab, take a tool or zoom (the view tool; docs/design/agent-tool-api.md).
+     * In the page a handler (src/app.js) carries it out and reports back through setUi; with no page
+     * (a test, the command line) pane, tab and tool are recorded as they are and zoom has nothing to do.
+     * Ids are checked against the UI manifest when there is one. Returns { ui, note? }.
+     * @param {{ pane?: string | null, tab?: string, tool?: string, zoom?: 'fit' | number }} next
+     */
+    requestUi(next) {
+      const { zoom, ...parts } = next;
+      if (parts.pane === 'closed') parts.pane = null;
+      if (zoom !== undefined && zoom !== 'fit' && !(typeof zoom === 'number' && zoom > 0)) throw new Error(`zoom is "fit" or a scale above 0 (1 is 100%), not ${zoom}`);
+      // Checked first, so a bad id changes nothing on the page either.
+      side.setUi(parts);
+      if (!pageHandler) { return { ui: s.ui, ...(zoom !== undefined ? { note: 'No page is attached, so there is no zoom to set.' } : {}) }; }
+      pageHandler({ ...parts, ...(zoom !== undefined ? { zoom } : {}) });
+      return { ui: s.ui };
+    },
+    /**
+     * The page's handler for requestUi: it opens the pane, selects the tab, takes the tool and zooms.
+     * @param {((req: { pane?: string | null, tab?: string, tool?: string, zoom?: 'fit' | number }) => void) | null} fn
+     */
+    handleUiRequests(fn) { pageHandler = fn; },
     /** The opt-in "move in all masters" mode for gestures. */
     setAllMasters(on) { s.allMasters = !!on; emit('mode'); },
   };
+  return side;
 }
 
 /** The gaps a person can pick, for an error message: "Gaps: 0 (T o), 2 (o n)" or "No gaps". */
