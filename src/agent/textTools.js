@@ -23,7 +23,7 @@ export function textTools(shared) {
       const parts = Array.isArray(query) ? query : String(query ?? '').trim().split(/\s+/).filter(Boolean);
       let ms = s.font.masters;
       if (master) {
-        const mm = masterById(s.font, master);
+        const mm = masterById(s.font, masterOfTarget(master)); // kerning is per master: Light~i1 reads Light's
         if (!mm) throw new Error(`No master ${master ?? s.master}. Masters: ${s.font.masters.map((x) => x.name).join(', ')}`);
         ms = [mm];
       }

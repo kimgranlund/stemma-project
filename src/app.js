@@ -346,9 +346,10 @@ function renderGlyphList() {
   const m = masterById(session.font, masterOfTarget(s.master));
   $('glyph-list').innerHTML = Object.entries(session.font.glyphs).map(([name, g]) => {
     // The glyph in view shows the layer in view; the others stay on its master (#251).
-    const layer = (name === s.glyph ? layerInView(g, s.master) : null) ?? g.layers[m.id];
+    const own = name === s.glyph ? layerInView(g, s.master) : null;
+    const layer = own ?? g.layers[m.id];
     let svg = '';
-    try { svg = layerToSVG(session.live(layer, m.id).layer, { metrics: m.metrics, pad: 40, fill: 'currentColor' }); } catch { svg = ''; }
+    try { svg = layerToSVG(session.live(layer, own ? s.master : m.id).layer, { metrics: m.metrics, pad: 40, fill: 'currentColor' }); } catch { svg = ''; }
     return `<button type="button" class="glyph-cell" data-glyph="${escapeHtml(name)}" aria-pressed="${name === s.glyph}" title="${escapeHtml(name)}">${svg}<span>${escapeHtml(name)}</span></button>`;
   }).join('');
   for (const b of /** @type {NodeListOf<HTMLElement>} */ ($('glyph-list').querySelectorAll('[data-glyph]'))) b.onclick = () => { session.canvas.setGlyph(b.dataset.glyph); fitAll(); };

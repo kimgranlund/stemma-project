@@ -3,7 +3,7 @@
 // goes through edit, as one undo step or a proposal.
 
 import { planRecipes } from './recipes.js';
-import { masterById, layerMetrics, layerInView } from '../core/model.js';
+import { masterById, layerMetrics, layerInView, masterOfTarget } from '../core/model.js';
 import { validate } from '../core/schema.js';
 import { treatments, liveLayer, treatmentEnv, treatmentDefaults, targetId, effectiveParams } from '../treatments/index.js';
 import { resolveSpacing, refreshSteps } from '../core/spacing.js';
@@ -43,7 +43,7 @@ export function tuneTools(shared) {
       if (missing.length) throw noGlyph(s.font, missing);
       let mids = s.font.masters.map((m) => m.id);
       if (master) {
-        const mm = masterById(s.font, master);
+        const mm = masterById(s.font, masterOfTarget(master)); // spacing links are per master: Light~i1 reads Light's
         if (!mm) throw new Error(`No master ${master}. Masters: ${s.font.masters.map((x) => x.name).join(', ')}`);
         mids = [mm.id];
       }

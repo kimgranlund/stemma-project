@@ -5,7 +5,10 @@
 // families, the canvas side and the API share one copy (passed on in `shared`).
 
 import { lineOccurrence } from '../core/text.js';
-import { masterById, findPoint, componentPaths, defaultMasterOf, unitsPerEmOf, layerInView, masterOfTarget, splitTarget, targetLabel } from '../core/model.js';
+import { masterById, findPoint, componentPaths, componentClosure, defaultMasterOf, unitsPerEmOf, layerInView, masterOfTarget, splitTarget, targetLabel } from '../core/model.js';
+import { glyphAt } from '../core/interpolate.js';
+import { isSmart } from '../core/smart.js';
+import { designAxes } from '../store/ufo.js';
 import { anatomyOf } from '../measure/anatomy.js';
 import { liveLayer, treatmentEnv } from '../treatments/index.js';
 import { glyphIdOf, glyphNameOf } from '../core/ids.js';
@@ -181,7 +184,35 @@ export function viewHelpers(s, { masterName }) {
   function inkOf(layer, masterId = s.master) {
     const live = liveOf(layer, masterId);
     if (!layer.components?.length) return live;
-    return { ...live, layer: { ...live.layer, paths: [...live.layer.paths, ...componentPaths(layer, s.font)] } };
+    return { ...live, layer: { ...live.layer, paths: [...live.layer.paths, ...componentPaths(layer, componentFont(layer, masterId))] } };
+  }
+
+  // On an intermediate layer ('m1~i1') a component draws its base as the font draws it at that location:
+  // the base's own intermediate drawing when it has one there, else the base blended there. That is what
+  // export does with a composite at a brace layer (slice 3), so the canvas matches the font (#251 follow-up).
+  /** @type {{ font: any, key: string, view: any } | null} */
+  let componentCache = null;
+  /** @param {any} layer @param {string} target */
+  function componentFont(layer, target) {
+    const [mid, sid] = splitTarget(target);
+    const im = sid ? (s.font.designspace?.intermediates ?? []).find((/** @type {any} */ x) => x.id === sid && x.master === mid) : null;
+    if (!im) return s.font;
+    const names = new Set();
+    for (const c of layer.components) { names.add(c.base); componentClosure(s.font, c.base, names); }
+    const key = `${target}|${[...names].sort().join(',')}`;
+    if (componentCache?.font === s.font && componentCache.key === key) return componentCache.view;
+    const axes = designAxes(s.font);
+    const location = { ...Object.fromEntries(axes.map((/** @type {any} */ a) => [a.tag, a.default])), ...masterById(s.font, mid)?.location, ...im.location };
+    const glyphs = { ...s.font.glyphs };
+    for (const name of names) {
+      const g = s.font.glyphs[name];
+      if (!g || isSmart(g)) continue; // a smart part keeps its own drawing at the placement's values
+      const r = glyphAt(s.font, name, location, { axes });
+      if (r.layer) glyphs[name] = { ...g, layers: { ...g.layers, [mid]: { ...r.layer, masterId: mid } } };
+    }
+    const view = { ...s.font, glyphs };
+    componentCache = { font: s.font, key, view };
+    return view;
   }
 
   /**

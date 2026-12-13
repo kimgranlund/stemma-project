@@ -354,3 +354,44 @@ test('intermediates: re-review fixes for #254 (rename in view, edits on other gl
   const xsAt = (l) => l.paths[0].points.map((q) => Math.round(q.x));
   assert.ok(xsAt(out.glyph.layers.Bold).includes(350), `t resolved in Bold: ${xsAt(out.glyph.layers.Bold)}`);
 });
+
+/** braceFont plus a composite: 'ss' places s twice; s has {500}, so ss at {500} draws s's {500} drawing. */
+function compositeFont() {
+  const font = braceFont();
+  const comp = (m) => ({ ...makeLayer('ss', m, 0, []), width: 900, components: [{ id: 'c1', base: 's', transform: [1, 0, 0, 1, 0, 0] }, { id: 'c2', base: 's', transform: [1, 0, 0, 1, 450, 0] }], masterId: m });
+  font.glyphs.ss = { name: 'ss', layers: { Light: comp('Light'), Bold: comp('Bold') }, intermediates: { i1: comp('Light') } };
+  font.glyphs.os = { name: 'os', layers: { Light: { ...comp('Light'), components: [{ id: 'c1', base: 'o', transform: [1, 0, 0, 1, 0, 0] }] }, Bold: { ...comp('Bold'), components: [{ id: 'c1', base: 'o', transform: [1, 0, 0, 1, 0, 0] }] } }, intermediates: { i1: { ...comp('Light'), components: [{ id: 'c1', base: 'o', transform: [1, 0, 0, 1, 0, 0] }] } } };
+  return font;
+}
+
+test('intermediates: on an intermediate layer a component draws its base as the font draws it there, as export does', () => {
+  const s = createSession({ font: compositeFont(), glyph: 'ss' });
+  const xsOf = (layer) => layer.paths.map((p) => p.points.map((q) => Math.round(q.x)).join(','));
+  // In Light the components draw s's Light drawing (stem 60).
+  assert.deepEqual(xsOf(s.live().layer), ['50,110,110,50', '500,560,560,500']);
+  // At {500} they draw s's own {500} drawing (stem 90), not Light's.
+  s.canvas.setMaster('Light~i1');
+  assert.deepEqual(xsOf(s.live().layer), ['50,140,140,50', '500,590,590,500']);
+  // A base without a {500} layer (o) is drawn blended there, as an instance at 500 draws it (width 600, so 40 to 560).
+  s.canvas.setGlyph('os');
+  assert.equal(s.state.master, 'Light~i1');
+  assert.deepEqual(xsOf(s.live().layer), ['40,560,560,40']);
+  // The same as the static instance at 500 draws o, which os places.
+  const inst = resolveExportTarget(s.font, { kind: 'instance', location: { wght: 500 } });
+  assert.equal(inst.layers.o.paths[0].points[1].x, 560);
+});
+
+test('intermediates: per-master read tools take Light~i1', async () => {
+  const s = createSession({ font: compositeFont(), glyph: 's' });
+  const m = s.tools.metrics(undefined, { master: 'Light~i1' });
+  assert.deepEqual(Object.keys(m.glyphs.s), ['Light~i1']);
+  assert.equal(m.glyphs.s['Light~i1'].width, 450);
+  const all = s.tools.metrics();
+  assert.deepEqual(Object.keys(all.glyphs.s), ['Light', 'Bold', 'Light~i1'], 'with no master, every source of the glyph');
+  const pooled = await s.tools.metrics('s,o', { master: 'Light~i1' });
+  assert.deepEqual(Object.keys(pooled.glyphs.s), ['Light~i1']);
+  assert.deepEqual(Object.keys(pooled.glyphs.o), [], 'o has no {500} layer');
+  assert.equal(s.tools.uses('s', { master: 'Light~i1' }).master, 'Light', 'placements are per master');
+  assert.ok(s.tools.kerning('s o', { master: 'Light~i1' }));
+  assert.ok(s.tools.spacing({ master: 'Light~i1' }));
+});
