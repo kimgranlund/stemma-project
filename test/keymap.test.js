@@ -77,3 +77,21 @@ test('Tab steps through every point of the path, handles included, as the Handbo
   assert.equal(nextPoint(layer, new Set(), 1), ids[0]);
   assert.equal(nextPoint(layer, new Set(ids.slice(0, 2)), -1), ids.at(-1));
 });
+
+test('Tab with several points selected steps along their own path, not the first path (review of #230)', () => {
+  const layer = makeLayer('o', 'm1', 300, [
+    { closed: true, points: [[0, 0], [0, 100], [100, 100]] },
+    { closed: true, points: [[10, 10], [10, 50, 'o'], [50, 90, 'o'], [90, 90]] },
+  ]);
+  const ids = layer.paths[1].points.map((q) => q.id);
+  assert.equal(nextPoint(layer, new Set([ids[0], ids[1]]), 1), ids[1]);
+  assert.equal(nextPoint(layer, new Set([ids[2], ids[3]]), 1), ids[3]);
+});
+
+test('Cmd-Shift-O and Cmd-Option-A follow the letter without Option, so other layouts keep them (review of #230)', () => {
+  // Dvorak: the key that types o sends KeyS, and the key at KeyO types r.
+  assert.deepEqual(mac(key('O', 'KeyS', { metaKey: true, shiftKey: true })), { cmd: 'union' });
+  assert.notDeepEqual(mac(key('R', 'KeyO', { metaKey: true, shiftKey: true })), { cmd: 'union' });
+  // US Mac: Option-A types å, so the key code still finds it.
+  assert.deepEqual(mac(key('å', 'KeyA', { metaKey: true, altKey: true })), { cmd: 'deselectAll' });
+});

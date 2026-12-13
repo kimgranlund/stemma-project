@@ -205,12 +205,12 @@ export function cornerAction(layer, selection, distance = 20) {
 export function nextPoint(layer, selection, dir) {
   const paths = layer.paths.filter((/** @type {any} */ p) => p.points.length);
   if (!paths.length) return null;
-  const picked = [...selection].filter((id) => findPoint(layer, id));
-  if (picked.length === 1) {
-    const { path } = findPoint(layer, picked[0]);
+  // Step from the first selected point in path order, on its own path, so a node and its handle
+  // selected together still move along the path being worked on.
+  for (const path of paths) {
     const ids = path.points.map((/** @type {any} */ q) => q.id);
-    const k = ids.indexOf(picked[0]);
-    return ids[(k + dir + ids.length) % ids.length];
+    const k = ids.findIndex((/** @type {string} */ id) => selection.has(id));
+    if (k >= 0) return ids[(k + dir + ids.length) % ids.length];
   }
   const nodes = paths[0].points.filter((/** @type {any} */ q) => q.kind === 'node');
   return (dir > 0 ? nodes.at(0) : nodes.at(-1))?.id ?? null;
