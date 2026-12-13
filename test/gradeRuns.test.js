@@ -1,0 +1,90 @@
+// The independent grader for recorded agent runs (evals/grade-runs.mjs, rule X10): it replays a
+// record's script and scores it, and a recorded verdict that the replay does not reproduce fails.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { casesById, gradeRun, changedCases, driftOf } from '../evals/grade-runs.mjs';
+
+const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
+const cases = casesById(read('evals/agent.json'));
+const run = JSON.parse(read('evals/runs/2026-12-13-ui-context-main-medium.json')); // three recorded fails
+const passRun = JSON.parse(read('evals/runs/2026-12-12-image-medium.json')); // three recorded passes
+
+test('a recorded run is reproduced by replaying its scripts, passes and fails alike', async () => {
+  for (const r of [run, passRun]) {
+    const g = await gradeRun(r, cases);
+    assert.ok(g.graded >= 3, 'records were graded');
+    assert.deepEqual(g.mismatches, []);
+  }
+  assert.equal((await gradeRun(passRun, cases)).passed, 3);
+});
+
+test('negative control: a record that claims a pass its script does not earn is caught', async () => {
+  const forged = structuredClone(run);
+  const rec = forged.repeats[0].records[0];
+  rec.script = ['status'];
+  rec.pass = true;
+  const g = await gradeRun(forged, cases);
+  assert.equal(g.mismatches.length, 1);
+  assert.match(g.mismatches[0], /recorded pass, replayed fail/);
+});
+
+test('edited and deleted cases are listed against the base', () => {
+  const base = new Map([['a', { id: 'a', expect: [1] }], ['b', { id: 'b' }], ['c', { id: 'c' }]]);
+  const head = new Map([['a', { id: 'a', expect: [2] }], ['c', { id: 'c' }], ['d', { id: 'd' }]]);
+  assert.deepEqual(changedCases(base, head), ['a: changed', 'b: deleted']);
+});
+
+/** The first record that passed, with its repeat. */
+const passing = (r) => r.repeats.flatMap((rep) => rep.records.map((rec) => ({ rep, rec }))).find(({ rec }) => rec.pass);
+
+test('a chat that stopped is a fail on replay too, as it was live', async () => {
+  const stopped = structuredClone(passRun);
+  const { rec } = passing(stopped);
+  rec.pass = false;
+  rec.failures = ['the chat stopped: no answer'];
+  const g = await gradeRun(stopped, cases, new Map(), { only: (r) => r === rec });
+  assert.equal(g.graded, 1);
+  assert.deepEqual(g.mismatches, []);
+});
+
+test('a record that claims a pass nothing can grade fails: no script, an infrastructure error, or an unknown case', async () => {
+  for (const forge of [(r) => { delete r.script; }, (r) => { r.infra = true; }, (r) => { r.id = 'no-such-case'; }]) {
+    const forged = structuredClone(passRun);
+    const { rec } = passing(forged);
+    forge(rec);
+    const g = await gradeRun(forged, cases, new Map(), { only: (r) => r === rec });
+    assert.equal(g.mismatches.length, 1, JSON.stringify(g));
+    assert.match(g.mismatches[0], /recorded pass, but it cannot be graded/);
+  }
+  // A failed record for an unknown case is listed, not an error.
+  const unknown = structuredClone(passRun);
+  const { rec } = passing(unknown);
+  rec.id = 'no-such-case';
+  rec.pass = false;
+  const g = await gradeRun(unknown, cases, new Map(), { only: (r) => r === rec });
+  assert.deepEqual([g.mismatches, g.unknown], [[], ['no-such-case']]);
+});
+
+test('records listed in replay-drift.json are skipped, and only the records a change touches are graded', async () => {
+  const forged = structuredClone(passRun);
+  const { rec } = passing(forged);
+  rec.script = ['status'];
+  const drift = driftOf(JSON.stringify({ drift: [{ run: 'x.json', id: rec.id, reason: 'on purpose' }] }));
+  const g = await gradeRun(forged, cases, new Map(), { drift, file: 'x.json' });
+  assert.ok(g.drift >= 1);
+  assert.deepEqual(g.mismatches, []);
+  const h = await gradeRun(forged, cases, new Map(), { only: (r) => r !== rec });
+  assert.deepEqual(h.mismatches, []);
+});
+
+test('the reply is scored on every turn joined, as the live run scored it', async () => {
+  const parity = JSON.parse(read('evals/runs/2026-12-13-cli-parity-medium.json'));
+  const rep = parity.repeats.find((r) => r.records.some((x) => x.id === 'read-width'));
+  const rec = structuredClone(rep.records.find((x) => x.id === 'read-width'));
+  // The answer came in the first turn and a short follow-up closed the chat.
+  rec.replies = [...rec.replies, 'Anything else?'];
+  const g = await gradeRun({ repeats: [{ repeat: 1, records: [rec] }] }, cases);
+  assert.equal(g.graded, 1);
+  assert.deepEqual(g.mismatches, []);
+});

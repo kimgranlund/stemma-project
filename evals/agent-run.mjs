@@ -87,7 +87,7 @@ export function checkCases(cases) {
 }
 
 /** A fresh session for a case: sample font, glyph and master in view, selection, setup lines run. */
-async function startCase(c) {
+export async function startCase(c) {
   const session = createSession({ font: createSampleFont(), glyph: c.glyph ?? 'n' });
   // A project store in memory, as the page has, so derive, sample and project run as they do there.
   createFileService({ store: createProjectStore(createMemoryFS()), session, download: () => {} });
@@ -205,6 +205,31 @@ async function runLive(c, { url }) {
 }
 
 /**
+ * Replay one recorded record's script on a fresh case: failed calls must fail again and the rest
+ * must run. Returns the session, its start font and what did not replay. runReplays compares the
+ * undo steps and words; evals/grade-runs.mjs scores the case on the result.
+ * @param {any} c the case
+ * @param {any} r the record
+ */
+export async function replayRecord(c, r) {
+  const { session, startFont } = await startCase(c);
+  const failures = [];
+  // A script recorded before "# request:" lines: the case's turns stand in for the requests.
+  if (!r.script.some((l) => l.startsWith('# request:'))) session.words.note([...c.turns, c.followUp ?? ''].join(' '));
+  for (const raw of r.script) {
+    const failed = raw.match(/^(?:✗ |# failed \([^)]*\): )(.*)$/);
+    // Comments run nothing, except the request brackets, which set the word queue's request.
+    if (!failed && raw.startsWith('#') && !/^#\s*(request:|end of request)/.test(raw)) continue;
+    const line = failed ? failed[1] : raw;
+    let err = null;
+    try { await runCommand(session, line, { record: false }); } catch (x) { err = x; }
+    if (err && !failed) { failures.push(`${line} failed on replay: ${err.message}`); break; }
+    if (!err && failed) failures.push(`${line} failed live but ran on replay`);
+  }
+  return { session, startFont, failures };
+}
+
+/**
  * Replay the recorded runs: each record's script, line by line on a fresh start of its case, must
  * leave the same undo steps and the same unknown words the live run left, and every line the live
  * run ran must run again (a line a call failed on, "✗ " in older runs and "# failed" now, must fail
@@ -222,20 +247,7 @@ export async function runReplays(dir, casesByFile) {
         const c = cases?.find((x) => x.id === r.id);
         if (!Array.isArray(r.script) || !Array.isArray(r.undo) || r.infra) continue;
         if (!c) { out.skipped++; continue; }
-        const { session } = await startCase(c);
-        const failures = [];
-        // A script recorded before "# request:" lines: the case's turns stand in for the requests.
-        if (!r.script.some((l) => l.startsWith('# request:'))) session.words.note([...c.turns, c.followUp ?? ''].join(' '));
-        for (const raw of r.script) {
-          const failed = raw.match(/^(?:✗ |# failed \([^)]*\): )(.*)$/);
-          // Comments run nothing, except the request brackets, which set the word queue's request.
-          if (!failed && raw.startsWith('#') && !/^#\s*(request:|end of request)/.test(raw)) continue;
-          const line = failed ? failed[1] : raw;
-          let err = null;
-          try { await runCommand(session, line, { record: false }); } catch (x) { err = x; }
-          if (err && !failed) { failures.push(`${line} failed on replay: ${err.message}`); break; }
-          if (!err && failed) failures.push(`${line} failed live but ran on replay`);
-        }
+        const { session, failures } = await replayRecord(c, r);
         const undo = session.state.undoStack.map((e) => e.label);
         if (!failures.length && JSON.stringify(undo) !== JSON.stringify(r.undo)) failures.push(`undo steps ${JSON.stringify(undo)}, live ${JSON.stringify(r.undo)}`);
         const words = session.words.open().map((e) => e.term);

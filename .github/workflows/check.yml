@@ -46,6 +46,12 @@ jobs:
       - name: npm run check
         run: npm run check
 
+      - name: Grade the agent runs this change records (X10)
+        if: github.event_name == 'pull_request'
+        # Replays each added run's scripts and scores them against the base branch's cases;
+        # a recorded pass the replay does not reproduce fails (docs/design/agent-evals.md).
+        run: node evals/grade-runs.mjs --base HEAD^1
+
       - name: Shared contracts changed with other code (X9, report only)
         if: github.event_name == 'pull_request'
         # HEAD is the merge commit GitHub made; its first parent is the base it merged onto.
