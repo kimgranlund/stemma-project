@@ -228,10 +228,14 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
     remove.setAttribute('aria-label', `Remove "${c.label}" from the message`);
     remove.title = 'Leave the selection out of the message';
     remove.textContent = '×';
-    remove.addEventListener('click', () => { session.canvas.setSelectionInChat(false); input.focus(); }, { signal });
     chip.append(label, remove);
     contextRow.append(chip);
   }
+  // One delegated listener: the chip is drawn again on every selection change (P7).
+  contextRow?.addEventListener('click', (e) => {
+    if (!(/** @type {Element} */ (e.target)).closest?.('.context-remove')) return;
+    session.canvas.setSelectionInChat(false); input.focus();
+  }, { signal });
   if (session.subscribe) signal.addEventListener('abort', session.subscribe((why) => { if (why !== 'preview') showContext(); }));
   showContext();
 

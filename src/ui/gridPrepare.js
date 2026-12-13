@@ -82,7 +82,8 @@ export function createGridBar({ session, signal: parent }) {
   }
 
   function bind(el) {
-    const signal = drawSignal(el);
+    // Keyed by the bar's state, not its element: renderGrid makes a new element on every redraw.
+    const signal = drawSignal(st);
     const add = el.querySelector('[data-grid-add]');
     // Typed text outlives a redraw of the Grid.
     add.elements.namedItem('chars').addEventListener('input', (e) => { st.chars = e.currentTarget.value; }, { signal });
