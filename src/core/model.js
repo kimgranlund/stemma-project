@@ -512,7 +512,7 @@ export function componentUses(font, name, masterId) {
 
 /**
  * Glyphs that use `name` as a component directly.
- * @param {Font} font
+ * @param {{ glyphs: Record<string, { name: string, layers: Record<string, { components?: Component[] }> }> }} font
  * @param {string} name
  * @returns {string[]}
  */

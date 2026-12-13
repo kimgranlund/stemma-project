@@ -32,7 +32,18 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-/** The weight of a master with `support` ({ axis: [lower, peak, upper] }) at `location`. */
+/** A location: a value per axis tag (normalised -1..1, or design coordinates). @typedef {Record<string, number>} Location */
+/** A master's region: [lower, peak, upper] per axis. @typedef {Record<string, [number, number, number]>} Support */
+/** What a model interpolates: a number, or numbers of one length. @typedef {number | number[]} Value */
+/** The range of each axis, [min, max], normalised. @typedef {Record<string, [number, number]>} AxisRanges */
+
+/**
+ * The weight of a master with `support` ({ axis: [lower, peak, upper] }) at `location`.
+ * @param {Location} location
+ * @param {Support} support
+ * @param {{ ot?: boolean, extrapolate?: boolean, axisRanges?: AxisRanges | null }} [options]
+ * @returns {number}
+ */
 export function supportScalar(location, support, { ot = true, extrapolate = false, axisRanges = null } = {}) {
   let scalar = 1;
   for (const [axis, [lower, peak, upper]] of Object.entries(support)) {
@@ -45,7 +56,7 @@ export function supportScalar(location, support, { ot = true, extrapolate = fals
     } else v = location[axis];
     if (v === peak) continue;
     if (extrapolate) {
-      const [axisMin, axisMax] = axisRanges[axis];
+      const [axisMin, axisMax] = /** @type {AxisRanges} */ (axisRanges)[axis];
       if (v < axisMin && lower <= axisMin) {
         if (peak <= axisMin && peak < upper) { scalar *= (v - upper) / (peak - upper); continue; }
         if (axisMin < peak) { scalar *= (v - lower) / (peak - lower); continue; }
@@ -60,15 +71,26 @@ export function supportScalar(location, support, { ot = true, extrapolate = fals
   return scalar;
 }
 
+/** @param {Location} loc @returns {Location} */
 const strip = (loc) => Object.fromEntries(Object.entries(loc).filter(([, v]) => v !== 0));
+/** @param {Location} loc */
 const keyOf = (loc) => JSON.stringify(Object.entries(loc).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
+/** fontTools' tuple order. @param {any} a @param {any} b @returns {number} */
 const cmp = (a, b) => {
   if (Array.isArray(a)) { for (let i = 0; i < Math.min(a.length, b.length); i++) { const c = cmp(a[i], b[i]); if (c) return c; } return a.length - b.length; }
   return a < b ? -1 : a > b ? 1 : 0;
 };
 
 export class VariationModel {
-  /** locations: one per master, in the caller's order. */
+  /** @type {AxisRanges} */ axisRanges;
+  /** @type {Support[]} */ supports = [];
+  /** @type {Map<number, number>[]} */ deltaWeights = [];
+
+  /**
+   * locations: one per master, in the caller's order.
+   * @param {Location[]} locations
+   * @param {{ axisOrder?: string[], extrapolate?: boolean, axisRanges?: AxisRanges | null }} [options]
+   */
   constructor(locations, { axisOrder = [], extrapolate = false, axisRanges = null } = {}) {
     locations = locations.map(strip);
     if (new Set(locations.map(keyOf)).size !== locations.length) throw new Error('VariationModel: locations must be unique');
@@ -76,16 +98,19 @@ export class VariationModel {
     this.extrapolate = extrapolate;
     if (!axisRanges) {
       const axes = new Set(locations.flatMap((l) => Object.keys(l)));
-      axisRanges = {};
+      /** @type {AxisRanges} */
+      const ranges = {};
+      axisRanges = ranges;
       for (const axis of axes) {
-        if (!extrapolate) { axisRanges[axis] = [-1, 1]; continue; }
+        if (!extrapolate) { ranges[axis] = [-1, 1]; continue; }
         const vals = locations.map((l) => l[axis] ?? 0);
-        axisRanges[axis] = [Math.min(...vals), Math.max(...vals)];
+        ranges[axis] = [Math.min(...vals), Math.max(...vals)];
       }
     }
     this.axisRanges = axisRanges;
     const key = sortKey(locations, axisOrder);
-    this.locations = locations.map((l, i) => [key(l), i, l]).sort((a, b) => cmp(a[0], b[0]) || a[1] - b[1]).map(([, , l]) => l);
+    /** @type {Location[]} */
+    this.locations = locations.map((l, i) => /** @type {[any[], number, Location]} */ ([key(l), i, l])).sort((a, b) => cmp(a[0], b[0]) || a[1] - b[1]).map(([, , l]) => l);
     const keys = this.locations.map(keyOf);
     this.mapping = locations.map((l) => keys.indexOf(keyOf(l)));
     this.reverseMapping = this.locations.map((l) => locations.findIndex((x) => keyOf(x) === keyOf(l)));
@@ -93,7 +118,7 @@ export class VariationModel {
   }
 
   #computeSupports() {
-    const regions = this.locations.map((loc) => Object.fromEntries(Object.entries(loc).map(([axis, v]) => [axis, v > 0 ? [0, v, this.axisRanges[axis][1]] : [this.axisRanges[axis][0], v, 0]])));
+    const regions = this.locations.map((loc) => /** @type {Support} */ (Object.fromEntries(Object.entries(loc).map(([axis, v]) => [axis, v > 0 ? [0, v, this.axisRanges[axis][1]] : [this.axisRanges[axis][0], v, 0]]))));
     this.supports = [];
     regions.forEach((region, i) => {
       const axes = Object.keys(region).sort().join('\u0000');
@@ -105,6 +130,7 @@ export class VariationModel {
           if (!(p === peak || (lower < p && p < upper))) { relevant = false; break; }
         }
         if (!relevant) continue;
+        /** @type {Support} */
         let best = {};
         let bestRatio = -1;
         for (const axis of Object.keys(prev)) {
@@ -128,10 +154,16 @@ export class VariationModel {
     });
   }
 
-  /** Deltas, in the model's order, from master values (numbers, or arrays of numbers of one length) in the caller's order. */
+  /**
+   * Deltas, in the model's order, from master values (numbers, or arrays of numbers of one length) in the caller's order.
+   * @param {Value[]} masterValues
+   * @param {{ round?: ((v: Value) => Value) | null }} [options]
+   * @returns {Value[]}
+   */
   getDeltas(masterValues, { round = null } = {}) {
     // With round, each delta is rounded before later ones are computed from it (fontTools getDeltas(round=...)),
     // so rounded deltas add up to the rounded master values exactly.
+    /** @type {Value[]} */
     const out = [];
     this.deltaWeights.forEach((weights, i) => {
       let delta = masterValues[this.reverseMapping[i]];
@@ -141,10 +173,15 @@ export class VariationModel {
     return out;
   }
 
-  /** One weight per master, in the caller's order, at a normalised location: the value there is sum(weight * master). */
+  /**
+   * One weight per master, in the caller's order, at a normalised location: the value there is sum(weight * master).
+   * @param {Location} location
+   * @returns {number[]}
+   */
   weights(location) {
     const scalars = this.getScalars(location);
     const n = this.locations.length;
+    /** @type {number[][]} */
     const combos = [];
     const out = new Array(n).fill(0);
     this.deltaWeights.forEach((weights, k) => {
@@ -158,29 +195,43 @@ export class VariationModel {
     return out;
   }
 
+  /** @param {Location} location @returns {number[]} */
   getScalars(location) {
     return this.supports.map((s) => supportScalar(location, s, { extrapolate: this.extrapolate, axisRanges: this.axisRanges }));
   }
 
-  /** The value at a normalised location, from master values in the caller's order. */
+  /**
+   * The value at a normalised location, from master values in the caller's order.
+   * @template {Value} V a number in, a number out; a list in, a list out
+   * @param {Location} location
+   * @param {V[]} masterValues
+   * @returns {V}
+   */
   interpolateFromMasters(location, masterValues) {
     const deltas = this.getDeltas(masterValues);
     const scalars = this.getScalars(location);
+    /** @type {Value | null} */
     let v = null;
     deltas.forEach((d, i) => { if (!scalars[i]) return; const t = scale(d, scalars[i]); v = v === null ? t : add(v, t); });
-    return v ?? scale(deltas[0], 0);
+    return /** @type {V} */ (v ?? scale(deltas[0], 0));
   }
 }
 
+/**
+ * fontTools' master sort key.
+ * @param {Location[]} locations
+ * @param {string[]} axisOrder
+ * @returns {(loc: Location) => any[]}
+ */
 function sortKey(locations, axisOrder) {
   if (!locations.some((l) => Object.keys(l).length === 0)) throw new Error('VariationModel: base master not found');
-  const axisPoints = /** @type {Record<string, any>} */ ({});
+  const axisPoints = /** @type {Record<string, Set<number>>} */ ({});
   for (const loc of locations) {
     const ks = Object.keys(loc);
     if (ks.length !== 1) continue;
     (axisPoints[ks[0]] ??= new Set([0])).add(loc[ks[0]]);
   }
-  const sign = (v) => (v < 0 ? -1 : v > 0 ? 1 : 0);
+  const sign = (/** @type {number} */ v) => (v < 0 ? -1 : v > 0 ? 1 : 0);
   return (loc) => {
     const ks = Object.keys(loc);
     const onPoint = ks.filter((a) => axisPoints[a]?.has(loc[a]));
@@ -189,11 +240,20 @@ function sortKey(locations, axisOrder) {
   };
 }
 
+/** @type {(v: Value, k: number) => Value} */
 const scale = (v, k) => (Array.isArray(v) ? v.map((x) => x * k) : v * k);
-const add = (a, b) => (Array.isArray(a) ? a.map((x, i) => x + b[i]) : a + b);
-const sub = (a, b) => (Array.isArray(a) ? a.map((x, i) => x - b[i]) : a - b);
+/** @type {(a: Value, b: Value) => Value} */
+const add = (a, b) => (Array.isArray(a) ? a.map((x, i) => x + /** @type {number[]} */ (b)[i]) : a + /** @type {number} */ (b));
+/** @type {(a: Value, b: Value) => Value} */
+const sub = (a, b) => (Array.isArray(a) ? a.map((x, i) => x - /** @type {number[]} */ (b)[i]) : a - /** @type {number} */ (b));
 
-/** fontTools' normalizeValue: v in (lower, default, upper) -> -1..1, unclamped when extrapolate is true. */
+/**
+ * fontTools' normalizeValue: v in (lower, default, upper) -> -1..1, unclamped when extrapolate is true.
+ * @param {number} v
+ * @param {[number, number, number]} triple
+ * @param {boolean} [extrapolate]
+ * @returns {number}
+ */
 export function normalizeValue(v, [lower, def, upper], extrapolate = false) {
   if (!extrapolate) v = Math.max(Math.min(v, upper), lower);
   if (v === def || lower === upper) return 0;
@@ -201,7 +261,14 @@ export function normalizeValue(v, [lower, def, upper], extrapolate = false) {
   return (v - def) / (upper - def);
 }
 
-/** A design-space location normalised to -1..0..1 per axis, clamped (fontTools normalizeLocation, no avar). axes: [{ tag, min, default, max }]. */
+/** @typedef {{ tag: string, min: number, default: number, max: number }} DesignAxis */
+
+/**
+ * A design-space location normalised to -1..0..1 per axis, clamped (fontTools normalizeLocation, no avar).
+ * @param {Location} loc
+ * @param {DesignAxis[]} axes
+ * @returns {Location}
+ */
 function normalizeLocation(loc, axes) {
   return Object.fromEntries(axes.map((a) => [a.tag, normalizeValue(loc[a.tag] ?? a.default, [a.min, a.default, a.max])]));
 }
@@ -213,20 +280,23 @@ function normalizeLocation(loc, axes) {
  *   supports              one region per master, in the model's order; the first (the base master) is empty
  *   deltas(values, round) one delta per support, for gvar and item variation stores
  *   weights(designLoc)    one weight per master, in the order given, summing to 1
+ * @param {Location[]} locations
+ * @param {DesignAxis[]} axes
  */
 export function designModel(locations, axes) {
   const norm = locations.map((l) => strip(normalizeLocation(l, axes)));
-  const axisRanges = /** @type {Record<string, any>} */ ({});
+  const axisRanges = /** @type {AxisRanges} */ ({});
   for (const l of norm) for (const [k, v] of Object.entries(l)) axisRanges[k] = [Math.min(v, axisRanges[k]?.[0] ?? v), Math.max(v, axisRanges[k]?.[1] ?? v)];
   let model;
   try { model = new VariationModel(norm, { axisOrder: axes.map((a) => a.tag), axisRanges }); } catch (err) {
-    if (/unique/.test(err.message)) throw new Error('Two masters sit at the same location.');
-    if (/base master/.test(err.message)) throw new Error('No master at the default location of every axis (the base master).');
+    const message = err instanceof Error ? err.message : String(err);
+    if (/unique/.test(message)) throw new Error('Two masters sit at the same location.');
+    if (/base master/.test(message)) throw new Error('No master at the default location of every axis (the base master).');
     throw err;
   }
   return {
     supports: model.supports,
-    deltas: (values, round = null) => model.getDeltas(values, { round }),
-    weights: (designLoc) => model.weights(normalizeLocation(designLoc, axes)),
+    deltas: (/** @type {Value[]} */ values, /** @type {((v: Value) => Value) | null} */ round = null) => model.getDeltas(values, { round }),
+    weights: (/** @type {Location} */ designLoc) => model.weights(normalizeLocation(designLoc, axes)),
   };
 }

@@ -12,13 +12,25 @@
 // copy never guesses what was meant.
 
 import { segmentsOf, nodeIndices } from './model.js';
+/** @import { Point, Layer, Glyph, Font, Master } from './types.js' */
 
+/** A point as addPath takes it: x, y and its type ('o' for a handle). @typedef {[number, number, string]} RunPoint */
+/** @typedef {{ path: string, closed: boolean, points: RunPoint[] }} Run */
+
+/** @param {Point} p */
 const typeOf = (p) => (p.kind === 'handle' ? 'o' : p.nodeType ?? 'corner');
+/** @param {Point} p @returns {RunPoint} */
 const row = (p) => [p.x, p.y, typeOf(p)];
 
-/** The runs one layer's selection makes, in traversal order. */
+/**
+ * The runs one layer's selection makes, in traversal order.
+ * @param {Layer} layer
+ * @param {Set<string> | string[]} selection
+ * @returns {{ runs: Run[], error?: undefined } | { error: string, runs?: undefined }}
+ */
 function extractRuns(layer, selection) {
   const sel = selection instanceof Set ? selection : new Set(selection);
+  /** @type {Run[]} */
   const runs = [];
   const covered = new Set();
   for (const path of layer.paths) {
@@ -67,13 +79,18 @@ function extractRuns(layer, selection) {
  * The selection as addPath steps that paste it into any glyph of the same font:
  * the same runs read in every master, x and y given per master (by master id, so a rename between copy and paste is harmless), so the paste
  * keeps the masters compatible. dx and dy move the paste (font units).
+ * @param {Font} font
+ * @param {Glyph} glyph
+ * @param {Set<string> | string[]} selection
+ * @param {{ dx?: number, dy?: number }} [offset]
  */
 export function runsAsSteps(font, glyph, selection, { dx = 0, dy = 0 } = {}) {
   const masters = font.masters.filter((m) => glyph.layers[m.id]);
+  /** @type {{ m: Master, runs: Run[] }[]} */
   const per = [];
   for (const m of masters) {
     const r = extractRuns(glyph.layers[m.id], selection);
-    if (r.error) return { error: `${r.error} (in ${m.name})` };
+    if (r.error !== undefined) return { error: `${r.error} (in ${m.name})` };
     per.push({ m, runs: r.runs });
   }
   const [first] = per;
@@ -87,8 +104,12 @@ export function runsAsSteps(font, glyph, selection, { dx = 0, dy = 0 } = {}) {
     args: {
       closed: run.closed,
       points: run.points.map((p, j) => {
-        const xs = {}, ys = {};
+        /** @type {Record<string, number>} */
+        const xs = {};
+        /** @type {Record<string, number>} */
+        const ys = {};
         for (const { m, runs } of per) { xs[m.id] = runs[i].points[j][0] + dx; ys[m.id] = runs[i].points[j][1] + dy; }
+        /** @param {Record<string, number>} v @returns {number | Record<string, number>} */
         const one = (v) => { const vals = Object.values(v); return vals.every((x) => x === vals[0]) ? vals[0] : v; };
         return [one(xs), one(ys), p[2]];
       }),

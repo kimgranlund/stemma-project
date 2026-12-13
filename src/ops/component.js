@@ -93,7 +93,7 @@ export function register(registry) {
         const r = resolveLayerBindings(probe, font);
         const problem = r.problems.find((p) => p.id === comp.id);
         if (problem) return ctx.fail(`can't attach ${args.base} by its _${args.anchor} anchor: ${problem.reason}`);
-        comp.transform = r.layer.components.find((c) => c.id === comp.id).transform.slice();
+        comp.transform = (r.layer.components?.find((c) => c.id === comp.id)?.transform ?? comp.transform).slice();
       }
       return { created: [comp.id] };
     },

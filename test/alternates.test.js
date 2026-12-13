@@ -273,3 +273,10 @@ test('#69: the agent traces from chat through the sample tool, and its CLI line 
   assert.deepEqual([off.enabled, off.changed], [false, 0]);
   assert.equal(tools.cliLine('sample', { action: 'trace' }), 'scene trace');
 });
+
+test('with no master, a space still advances 250 and a missing glyph 560 (review of #260)', () => {
+  const font = { glyphs: {}, masters: [] };
+  const out = applyCalt(font, [{ space: true }, { missing: true, char: '?' }], { master: undefined, enabled: false, rule: null });
+  const adv = (out.runs ?? out).map((r) => r.advance);
+  assert.deepEqual(adv, [250, 560]);
+});

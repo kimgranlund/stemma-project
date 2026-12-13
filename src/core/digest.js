@@ -1,6 +1,11 @@
 // Digests of bytes and text: the SHA-256 of some bytes, as 'sha256:<64 hex>', through Web Crypto, so it runs
 // in the page, a worker and Node 22 (names a built font, issue #86), and a short FNV-1a hash of text.
 
+/**
+ * The SHA-256 of some bytes, as 'sha256:<64 hex>'.
+ * @param {BufferSource} bytes
+ * @returns {Promise<string>}
+ */
 export async function digestOf(bytes) {
   const d = new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', bytes));
   return `sha256:${[...d].map((b) => b.toString(16).padStart(2, '0')).join('')}`;

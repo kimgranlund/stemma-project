@@ -179,6 +179,7 @@ export function mountScenes({ session, root = document, storage = globalThis.loc
       svg += `<text class="proof-master" x="0" y="${y + 14}">${escapeHtml(here ? targetLabel(font, s.master) : m.name)}</text>`;
       y += 22;
       // Contextual alternates first (one glyph for one, so a run keeps its index), then kerning on what is drawn.
+      /** @type {(typeof runs[number] & { input?: string })[]} */
       const drawn = rule ? applyCalt(font, runs, { master: m.id, enabled: caltOn, rule }).runs : runs;
       if (m.id === parent) shown = drawn; // the gap readout names the pair as drawn, after calt
       if (m === masters[0]) swapped = drawn.filter((r) => r.input).length; // the label counts the first master; the rule is the same in every master

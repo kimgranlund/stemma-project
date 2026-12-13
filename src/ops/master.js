@@ -161,12 +161,12 @@ function blendAt(font, location, from, id, ctx) {
     const { idEpoch: _e, seq: _s, ...rest } = clone(base ?? makeLayer(name, id, b.width));
     const layer = {
       ...rest, masterId: id, width: round3(b.width), seq, ...(idSource.idEpoch ? { idEpoch: idSource.idEpoch } : {}),
-      ...(heights.every((h) => Number.isFinite(h)) ? { height: round3(src.reduce((sum, l, n) => sum + gws[n] * l.height, 0)) } : {}),
+      ...(heights.every((h) => Number.isFinite(h)) ? { height: round3(src.reduce((sum, l, n) => sum + gws[n] * (l.height ?? 0), 0)) } : {}),
       paths: b.paths.map((/** @type {any} */ p) => ({ ...p, points: p.points.map((/** @type {any} */ q) => ({ ...q, x: round3(q.x), y: round3(q.y) })) })),
       anchors,
       components: (b.components ?? []).map((/** @type {any} */ c, /** @type {number} */ k) => {
         // Smart values blend key by key where every master sets them; otherwise the first master's.
-        const vals = src.map((l) => l.components[k].values ?? {});
+        const vals = src.map((l) => l.components?.[k]?.values ?? {});
         const keys = Object.keys(vals[0]).filter((key) => vals.every((v) => Number.isFinite(v[key])));
         return { ...c, transform: c.transform.map(round3), ...(keys.length ? { values: { ...vals[0], ...Object.fromEntries(keys.map((key) => [key, round3(vals.reduce((s, v, n) => s + gws[n] * v[key], 0))])) } } : {}) };
       }),

@@ -14,6 +14,7 @@
 
 import { validate } from '../core/schema.js';
 import { EXPORT_FORMATS } from '../export/formats.js';
+/** @import { Schema } from '../core/schema.js' */
 
 export const MAX_RESULT_CHARS = 16000;
 
@@ -601,7 +602,7 @@ export function createModelTools(registry) {
     const t = byName.get(name);
     if (!t) return `Unknown tool ${JSON.stringify(name)}. Tools: ${[...byName.keys()].join(', ')}.`;
     if (input === null || typeof input !== 'object' || Array.isArray(input)) return `${name}: input must be a JSON object.`;
-    const problems = validate(t.input_schema, input, 'input');
+    const problems = validate(/** @type {Schema} */ (t.input_schema), input, 'input');
     return problems.length ? `${name}: ${problems.join('; ')}` : null;
   }
 

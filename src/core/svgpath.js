@@ -3,9 +3,15 @@
 // Smooth and G2 are editor constraints and leave no trace in SVG.
 
 import { segmentsOf, segmentCubic } from './model.js';
+/** @import { Path } from './types.js' */
 
+/** @param {number} v */
 const n = (v) => String(Math.round(v * 100) / 100);
 
+/**
+ * One path as SVG path data.
+ * @param {Path} path
+ */
 export function pathToD(path) {
   const segs = segmentsOf(path);
   const P = path.points;
@@ -29,6 +35,10 @@ export function pathToD(path) {
   return d;
 }
 
+/**
+ * A layer's paths as SVG path data.
+ * @param {{ paths: Path[] }} layer
+ */
 export function layerToD(layer) {
   return layer.paths.map(pathToD).join('');
 }
