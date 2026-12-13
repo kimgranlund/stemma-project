@@ -4,6 +4,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { canvasKey } from '../src/canvas/keymap.js';
+import { nextPoint } from '../src/canvas/selectionActions.js';
+import { makeLayer } from '../src/core/model.js';
 
 const mac = (e) => canvasKey(e, { mac: true });
 const pc = (e) => canvasKey(e, { mac: false });
@@ -56,9 +58,20 @@ test('the rest of the map: undo, redo, copy, paste, union, select all, Tab, Esca
   assert.deepEqual(mac(key('v', 'KeyV', { metaKey: true })), { cmd: 'paste' });
   assert.deepEqual(mac(key('O', 'KeyO', { metaKey: true, shiftKey: true })), { cmd: 'union' });
   assert.deepEqual(mac(key('a', 'KeyA', { metaKey: true })), { cmd: 'selectAll' });
-  assert.deepEqual(mac(key('Tab', 'Tab', { shiftKey: true })), { cmd: 'nextNode', dir: -1 });
+  assert.deepEqual(mac(key('Tab', 'Tab', { shiftKey: true })), { cmd: 'nextPoint', dir: -1 });
+  assert.deepEqual(mac(key('å', 'KeyA', { metaKey: true, altKey: true })), { cmd: 'deselectAll' });
   assert.deepEqual(mac(key('Escape', 'Escape')), { cmd: 'escape' });
   assert.deepEqual(mac(key('j', 'KeyJ')), { cmd: 'cutMode' });
   // Plain letters are tool keys (V, P, L), read by the page, not by this map.
   assert.equal(mac(key('v', 'KeyV')), null);
+});
+
+test('Tab steps through every point of the path, handles included, as the Handbook says; Shift-Tab goes back', () => {
+  const layer = makeLayer('n', 'm1', 300, [{ closed: true, points: [[0, 0], [0, 50, 'o'], [50, 100, 'o'], [100, 100], [100, 0]] }]);
+  const ids = layer.paths[0].points.map((q) => q.id);
+  assert.equal(nextPoint(layer, new Set([ids[0]]), 1), ids[1]);
+  assert.equal(nextPoint(layer, new Set([ids[1]]), 1), ids[2]);
+  assert.equal(nextPoint(layer, new Set([ids[0]]), -1), ids.at(-1));
+  assert.equal(nextPoint(layer, new Set(), 1), ids[0]);
+  assert.equal(nextPoint(layer, new Set(ids.slice(0, 2)), -1), ids.at(-1));
 });

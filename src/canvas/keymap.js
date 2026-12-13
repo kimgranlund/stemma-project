@@ -51,8 +51,10 @@ export function canvasKey(e, { mac = IS_MAC } = {}) {
     const [x, y] = ARROWS[k];
     return { cmd: 'nudge', dx: x * step, dy: y * step, keepCurvature: ctrl && alt };
   }
-  if (k === 'Tab') return { cmd: 'nextNode', dir: shift ? -1 : 1 };
+  if (k === 'Tab') return { cmd: 'nextPoint', dir: shift ? -1 : 1 };
   if (cmd && !alt && k === 'a') return { cmd: 'selectAll' };
+  // Edit > Deselect All in Glyphs. By key code: Option-A types "å" on a Mac.
+  if (cmd && alt && !shift && code === 'KeyA') return { cmd: 'deselectAll' };
   // Correct Path Direction and Tidy Up Paths, and Glyphs' all-masters spellings with Option. Stemma runs both in every
   // master either way, and Cmd-Option-Shift-T is the one that reaches the page in a Chrome tab, which keeps Cmd-Shift-T.
   if (cmd && shift && code === 'KeyR') return { cmd: 'correctDirection' };
