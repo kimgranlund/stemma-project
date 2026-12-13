@@ -170,6 +170,7 @@ function apply(draft, segId, r) {
     const Q2 = splitSegmentAt(draft, path, g.out, uStart);
     Q2.nodeType = r.bracket > 0 ? (g.out.type === 'line' ? 'tangent' : 'smooth') : 'corner';
     dropHandlesBetween(path, B.id, Q2.id);
+    /** @type {Array<ReturnType<typeof node> | ReturnType<typeof handle>>} */
     const pts = [node(P5)];
     if (r.bracket > 0) {
       const along = Math.min(r.bracket, 0.8 * dist(P5, corner));

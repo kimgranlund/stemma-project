@@ -37,8 +37,14 @@ export function modelLabel(status, id) {
 
 export const effortLabel = (e) => (e ? e[0].toUpperCase() + e.slice(1) : '');
 
+/** @typedef {{ model?: string, effort?: string }} ChatPick */
+
+/**
+ * @param {{ storage?: Storage | null, onChange?: (pick: ChatPick) => void }} [options]
+ */
 export function createChatSettings({ storage = pageStorage(), onChange = () => {} } = {}) {
   let status = null;
+  /** @type {ChatPick} */
   let current = {};
   return {
     /** Take the gateway's status; returns the pick now in force. */

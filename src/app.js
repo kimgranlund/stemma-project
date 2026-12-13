@@ -40,6 +40,10 @@ import { SCENES, sceneById } from './core/scenes.js';
 import { escapeHtml } from './core/html.js';
 
 const $ = (id) => document.getElementById(id);
+/** A form field by id. @param {string} id */
+const $field = (id) => /** @type {HTMLInputElement} */ (document.getElementById(id));
+/** The page's window, with the agent surface it exposes for the console and tests. */
+const page = /** @type {Window & { stemma?: any }} */ (window);
 const preview = previewConfig(document); // null unless this is a static preview
 
 // The problems buffer comes first, so the worker pool and anything that fails while booting reports into it.
@@ -315,7 +319,7 @@ function placeChrome() {
 function fillPickers() {
   // The master axis: one button per master, Light to Bold.
   $('master-axis').innerHTML = session.font.masters.map((m) => `<button type="button" data-master="${escapeHtml(m.id)}" aria-pressed="${m.id === session.state.master}">${escapeHtml(m.name)}</button>`).join('');
-  for (const b of $('master-axis').querySelectorAll('[data-master]')) b.onclick = () => session.canvas.setMaster(b.dataset.master);
+  for (const b of /** @type {NodeListOf<HTMLElement>} */ ($('master-axis').querySelectorAll('[data-master]'))) b.onclick = () => session.canvas.setMaster(b.dataset.master);
   $('project-name').textContent = session.font.familyName ?? '';
   renderGlyphList();
 }
@@ -337,7 +341,7 @@ function renderGlyphList() {
     try { svg = layerToSVG(session.live(layer, s.master).layer, { metrics: m.metrics, pad: 40, fill: 'currentColor' }); } catch { svg = ''; }
     return `<button type="button" class="glyph-cell" data-glyph="${escapeHtml(name)}" aria-pressed="${name === s.glyph}" title="${escapeHtml(name)}">${svg}<span>${escapeHtml(name)}</span></button>`;
   }).join('');
-  for (const b of $('glyph-list').querySelectorAll('[data-glyph]')) b.onclick = () => { session.canvas.setGlyph(b.dataset.glyph); fitAll(); };
+  for (const b of /** @type {NodeListOf<HTMLElement>} */ ($('glyph-list').querySelectorAll('[data-glyph]'))) b.onclick = () => { session.canvas.setGlyph(b.dataset.glyph); fitAll(); };
 }
 
 
@@ -374,10 +378,10 @@ const EXAMPLES = [
 
 function setupCli() {
   $('examples').innerHTML = EXAMPLES.map((x) => `<button type="button" title="${escapeHtml(x)}">${escapeHtml(x.split(' ').slice(0, 3).join(' '))}…</button>`).join('');
-  [...$('examples').children].forEach((b, i) => { b.onclick = () => { $('cli-input').value = EXAMPLES[i]; $('cli-input').focus(); }; });
+  [.../** @type {HTMLCollectionOf<HTMLElement>} */ ($('examples').children)].forEach((b, i) => { b.onclick = () => { $field('cli-input').value = EXAMPLES[i]; $field('cli-input').focus(); }; });
   $('cli').addEventListener('submit', async (e) => {
     e.preventDefault();
-    const line = $('cli-input').value;
+    const line = $field('cli-input').value;
     try {
       const r = await runCommand(session, line);
       $('cli-out').textContent = `> ${line}\n${typeof r === 'string' ? r : JSON.stringify(r, null, 2)}`;
@@ -438,10 +442,10 @@ ui.effect(() => [ui.scene(), ui.split(), ui.focus()], () => placeChrome());
 ui.effect(() => [ui.glyph(), ui.scene(), ui.split(), ui.focus()], () => questions?.drawPin());
 ui.effect(() => [ui.scene(), ui.split(), ui.focus(), ui.proofText(), ui.proofGap(), ui.proofKerning(), ui.proofFeatures(), ui.proofOccurrence()], () => scenes?.update());
 ui.effect(() => [ui.font(), ui.glyph(), ui.master(), ui.line(), ui.selection(), ui.highlight()], () => scenes?.render());
-ui.effect(() => ui.allMasters(), (on) => { $('all-masters').checked = on; });
+ui.effect(() => ui.allMasters(), (on) => { $field('all-masters').checked = on; });
 // The Info pane follows a drag only when one point is selected (its coordinates move).
 mountInfo({ ui, session, root: $('info'), measure: measureLayer });
-logPanel = mountLog({ ui, session, logRoot: $('log'), undoRoot: $('undo-list'), scriptRoot: $('script'), script: () => window.stemma?.chat?.script() ?? '' });
+logPanel = mountLog({ ui, session, logRoot: $('log'), undoRoot: $('undo-list'), scriptRoot: $('script'), script: () => page.stemma?.chat?.script() ?? '' });
 logPanel.show(layout?.state.tab === 'changes');
 // The tension slider follows the selection (and a pinned Measure slice re-reads after an edit).
 ui.effect(() => [ui.font(), ui.glyph(), ui.master(), ui.selection(), ui.scene(), ui.split(), ui.preview()], () => { tension.update(); bounds.update(); if (activeTool === 'measure') { const t = workHalf().measure.status(); if (t) { statusMsg = t; updateStatus(); } } });
@@ -449,7 +453,7 @@ ui.effect(() => [ui.font(), ui.glyph(), ui.master(), ui.selection(), ui.scene(),
 ui.effect(() => Object.keys(ui).filter((k) => !['sync', 'dispose', 'effect'].includes(k)).map((k) => ui[k]()), () => requestRender());
 
 $('fit').onclick = () => fit();
-$('all-masters').onchange = (e) => session.canvas.setAllMasters(e.target.checked);
+$field('all-masters').onchange = (e) => session.canvas.setAllMasters(/** @type {HTMLInputElement} */ (e.target).checked);
 $('undo').onclick = () => session.tools.history('undo');
 $('redo').onclick = () => session.tools.history('redo');
 window.addEventListener('resize', requestRender);
@@ -535,7 +539,7 @@ function sendToChat(text) {
   /** @type {HTMLTextAreaElement} */ (form.querySelector('textarea')).value = text;
   form.requestSubmit();
 }
-window.stemma = { ui, requestRender, cmdk, questions, session, tools: session.tools, run: (line) => runCommand(session, line), chat, view: halves.main.view, halves, pool, frames, files, layout, decisions, diagnostics, problems };
+page.stemma = { ui, requestRender, cmdk, questions, session, tools: session.tools, run: (line) => runCommand(session, line), chat, view: halves.main.view, halves, pool, frames, files, layout, decisions, diagnostics, problems };
 
 /** What a problem report needs from the page: the chat as seen, the script, the session log, where and what this is. */
 function reportInputs(chatMode) {

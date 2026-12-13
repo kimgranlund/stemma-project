@@ -28,7 +28,7 @@ export function mountScenes({ session, root = document, storage = globalThis.loc
   const saved = readScenes(storage);
   const buttons = $('scenes');
   const lineBar = $('line-bar');
-  const lineInput = $('line-text');
+  const lineInput = /** @type {HTMLInputElement} */ ($('line-text'));
   const splitButton = $('split-toggle');
   const area = $('scene-area');
   let lineText = saved.lineText;
@@ -38,7 +38,7 @@ export function mountScenes({ session, root = document, storage = globalThis.loc
   const panes = { main: { el: $('scene-view'), key: '', font: null }, split: { el: $('split-view'), key: '', font: null } };
 
   buttons.innerHTML = SCENES.map((s) => `<button type="button" data-scene="${s.id}" aria-pressed="false" title="${escapeHtml(s.title)}">${escapeHtml(s.label)}</button>`).join('');
-  for (const b of buttons.querySelectorAll('[data-scene]')) b.onclick = () => session.canvas.setScene(b.dataset.scene);
+  for (const b of /** @type {NodeListOf<HTMLElement>} */ (buttons.querySelectorAll('[data-scene]'))) b.onclick = () => session.canvas.setScene(b.dataset.scene);
   splitButton.onclick = () => session.canvas.setSplit(session.state.split ? null : 'proof');
   /** @type {(half: 'main' | 'split', o?: { resized?: boolean }) => void} */
   const show = onShow;
@@ -76,7 +76,7 @@ export function mountScenes({ session, root = document, storage = globalThis.loc
     const inSplit = Boolean(s.split) && s.focus === 'split';
     // The buttons show the focused half's scene; every scene, editing ones included, can show in either half.
     const pressed = inSplit ? s.split : sc.id;
-    for (const b of buttons.querySelectorAll('[data-scene]')) b.setAttribute('aria-pressed', String(b.dataset.scene === pressed));
+    for (const b of /** @type {NodeListOf<HTMLElement>} */ (buttons.querySelectorAll('[data-scene]'))) b.setAttribute('aria-pressed', String(b.dataset.scene === pressed));
     buttons.setAttribute('aria-label', s.split ? `Scene of the ${inSplit ? 'split' : 'main'} half` : 'Scene');
     splitButton.setAttribute('aria-pressed', String(Boolean(s.split)));
     area.classList.toggle('split', Boolean(s.split));
