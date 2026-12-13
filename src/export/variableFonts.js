@@ -14,20 +14,27 @@
 // only the masters, intermediate layers and named instances whose user location falls inside the
 // region kept. Its default master is the one at the region's default.
 //
-//   variableFontPlan(font)            -> { single, fonts: [{ name, fileName, ranges, pinned, implicit, problem? }], problems }
+//   variableFontPlan(font)            -> { single, fontInfo, fonts: [{ name, fileName, ranges, pinned, implicit, fontInfo, problem? }], problems }
+//
+// Each font's own font info (fontInfo, public.fontInfo) is the designspace root <lib>'s with the
+// <variable-font>'s <lib> over it (split.py splitVariableFonts); compileVariable applies it over the
+// default master's info. The single font takes the root's.
 //   chooseVariableFonts(plan, only)   -> the fonts to build (one by name or file name, or all)
-//   plannedVariableFiles(plan, only)  -> { files, clashes, refused, lines } for the export summary
+//   plannedVariableFiles(plan, only)  -> { files, clashes, refused, lines } for the export summary, the planned
+//                                        derived italic (plan.italic, beside the one whole font) among the files
 //   subsetFont(font, vf)              -> { font, dropped } or { problem }
 //   compileVariableFonts(font, opts)  -> { fonts: [{ ...compileVariable font, vf }], failed, notes }
 
 import { designAxes, mapToDesign, mapToUser, readInstances } from '../formats/designspace.js';
 import { parseXML, elements, firstElement, sourceOf } from '../formats/xml.js';
 import { fileNameClashes } from './sources.js';
-import { compileVariable } from './variable.js';
+import { compileVariable, libFontInfo, variableFontInfo } from './variable.js';
+import { normalizeDerived, italicSuffix } from './derive.js';
+import { postscriptName } from './compile.js';
 
 /** @typedef {{ tag: string, name: string, min: number, max: number, default: number }} RangeAxis */
 /** @typedef {{ tag: string, name: string, value: number }} PinnedAxis */
-/** @typedef {{ name: string, fileName: string | null, problem?: string, ranges: RangeAxis[], pinned: PinnedAxis[], implicit: boolean, fontInfo?: boolean }} VariableFontPlan */
+/** @typedef {{ name: string, fileName: string | null, problem?: string, ranges: RangeAxis[], pinned: PinnedAxis[], implicit: boolean, fontInfo: Record<string, any> | null, whole?: boolean }} VariableFontPlan */
 
 /** A number as Python prints a float (fontTools names discrete values that way: ital0.0, wdth87.5). */
 function pyFloat(v) {
@@ -55,11 +62,14 @@ function safeStem(stem, what) {
 /**
  * The variable fonts the designspace describes.
  * @param {any} font
- * @returns {{ single: boolean, fonts: VariableFontPlan[], problems: string[] }}
+ * @returns {{ single: boolean, fontInfo: Record<string, any> | null, fonts: VariableFontPlan[], problems: string[], italic?: { fileName: string } }}
  */
 export function variableFontPlan(font) {
   const userAxes = font.designspace?.axes ?? [];
   const problems = [];
+  const root = variableFontInfo(font);
+  if (root.problem) problems.push(`The designspace's root <lib> is not used for the variable fonts: ${root.problem}.`);
+  const rootInfo = root.info;
   const fonts = [];
   const xml = (font.designspace?.extra ?? []).find((x) => /^\s*<variable-fonts[\s>]/.test(x));
   if (xml) {
@@ -85,20 +95,27 @@ export function variableFontPlan(font) {
       const fileAttr = vf.attrs.filename;
       let stem = name;
       if (fileAttr != null) {
+        // Only a font file extension comes off: glyphsLib writes the name with none (St.MarieVF), where
+        // fontmake's Path.stem would cut it at the dot and write St.ttf (issue #252).
         const base = String(fileAttr).split(/[\\/]/).pop() ?? '';
-        const dot = base.lastIndexOf('.');
-        stem = dot > 0 ? base.slice(0, dot) : base;
+        stem = base.replace(/\.(ttf|otf|woff2?|ttc|otc)$/i, '');
       }
       const named = safeStem(stem, fileAttr != null ? `its filename "${fileAttr}"` : `its name "${name}"`);
       const lib = firstElement(vf, 'lib');
-      const fontInfo = !!lib && /<key>public\.fontInfo<\/key>/.test(sourceOf(xml, lib));
-      fonts.push({ name, fileName: named.fileName ?? null, ...(problem || named.problem ? { problem: problem ?? named.problem } : {}), ranges, pinned, implicit: false, ...(fontInfo ? { fontInfo: true } : {}) });
+      const own = libFontInfo(lib ? sourceOf(xml, lib) : null);
+      if (own.problem) problem ??= own.problem;
+      const fontInfo = rootInfo || own.info ? { ...rootInfo, ...own.info } : null;
+      const whole = !pinned.length && ranges.every((r) => { const a = userAxes.find((x) => x.tag === r.tag); return a && r.min === a.minimum && r.max === a.maximum && r.default === a.default; });
+      fonts.push({ name, fileName: named.fileName ?? null, ...(problem || named.problem ? { problem: problem ?? named.problem } : {}), ranges, pinned, implicit: false, fontInfo, ...(whole ? { whole: true } : {}) });
     }
     if (!fonts.length) problems.push('The designspace has a <variable-fonts> element with no <variable-font> in it, so the one variable font of every axis is built.');
-    else return { single: false, fonts, problems };
+    else {
+      const italic = fonts.length === 1 && fonts[0].whole && fonts[0].fileName ? italicPlan(font, fonts[0].fileName) : null;
+      return { single: false, fontInfo: rootInfo, fonts, problems, ...(italic ? { italic } : {}) };
+    }
   }
   const discrete = userAxes.filter((a) => a.values);
-  if (!discrete.length) return { single: true, fonts: [], problems };
+  if (!discrete.length) return { single: true, fontInfo: rootInfo, fonts: [], problems };
   const continuous = userAxes.filter((a) => !a.values).map((a) => ({ tag: a.tag, name: a.name, min: a.minimum, max: a.maximum, default: a.default }));
   /** @type {number[][]} */
   let combos = [[]];
@@ -107,9 +124,9 @@ export function variableFontPlan(font) {
   for (const values of combos) {
     const name = base + discrete.map((a, i) => `-${a.tag}${pyFloat(values[i])}`).join('');
     const named = safeStem(name, `the designspace's file name`);
-    fonts.push({ name, fileName: named.fileName ?? null, ...(named.problem ? { problem: named.problem } : {}), ranges: continuous, pinned: discrete.map((a, i) => ({ tag: a.tag, name: a.name, value: values[i] })), implicit: true });
+    fonts.push({ name, fileName: named.fileName ?? null, ...(named.problem ? { problem: named.problem } : {}), ranges: continuous, pinned: discrete.map((a, i) => ({ tag: a.tag, name: a.name, value: values[i] })), implicit: true, fontInfo: rootInfo });
   }
-  return { single: false, fonts, problems };
+  return { single: false, fontInfo: rootInfo, fonts, problems };
 }
 
 /** One line per planned font: its file, the axes it varies along and where the others are pinned. */
@@ -217,6 +234,46 @@ function subsetFont(font, vf) {
 }
 
 /**
+ * Is this the designspace's only variable font, over every axis in full? Then it is the font Stemma would
+ * build anyway, under the designspace's name, and the derived variable italic is built beside it.
+ * @param {{ fonts: VariableFontPlan[] }} plan @param {VariableFontPlan} vf
+ */
+export function wholeFont(plan, vf) {
+  return plan.fonts.length === 1 && !!vf.whole;
+}
+
+/**
+ * The derived variable italic planned beside the designspace's one whole font, when the default master has an
+ * enabled recipe: { fileName }, named from that font's file the Glyphs way (italicFileName). A recipe that
+ * can't be read plans none; the build then says why.
+ * @param {any} font @param {string} upright
+ * @returns {{ fileName: string } | null}
+ */
+function italicPlan(font, upright) {
+  const def = font.masters.find((/** @type {any} */ m) => m.id === font.defaultMaster) ?? font.masters[0];
+  const raw = def && font.settings?.font?.derivedStyles?.[def.id];
+  if (!raw) return null;
+  try {
+    const recipe = normalizeDerived(raw, { styleName: def.name });
+    if (!recipe.enabled) return null;
+    return { fileName: italicFileName(upright, `x-${postscriptName(italicSuffix(def.name, recipe.styleName))}-VF.ttf`) };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The derived italic's file name beside a variable font's: Glyphs' pattern where the name has it
+ * (RubikVF.ttf -> Rubik-ItalicVF.ttf, as Glyphs names an Italic setting), else the italic's suffix added.
+ * @param {string} upright the variable font's file name @param {string} built the italic's own (Family-Italic-VF.ttf)
+ */
+function italicFileName(upright, built) {
+  const suffix = /-([^-]+)-VF\.ttf$/.exec(built)?.[1] ?? 'Italic';
+  const stem = upright.replace(/\.ttf$/i, '');
+  return /VF$/.test(stem) && stem.length > 2 ? `${stem.slice(0, -2).replace(/-$/, '')}-${suffix}VF.ttf` : `${stem}-${suffix}.ttf`;
+}
+
+/**
  * The planned fonts to build: every one, or the one `only` names (by name or file name).
  * @param {{ fonts: VariableFontPlan[] }} plan
  * @param {string | null} [only]
@@ -232,12 +289,14 @@ function chooseVariableFonts(plan, only = null) {
 /**
  * What an export of the planned fonts would write, for the summary and proposal: file names, the
  * clashes that refuse the export (two fonts with one file name), fonts that can't be named, and a line per font.
- * @param {{ fonts: VariableFontPlan[] }} plan
+ * @param {{ fonts: VariableFontPlan[], italic?: { fileName: string } }} plan
  * @param {string | null} [only]
  */
 export function plannedVariableFiles(plan, only = null) {
   const chosen = chooseVariableFonts(plan, only);
   const named = chosen.filter((vf) => vf.fileName).map((vf) => ({ fileName: /** @type {string} */ (vf.fileName), target: { id: vf.name } }));
+  // The derived italic beside the one whole font is a file of the export too, so the proposal lists it and the clash check sees it.
+  if (plan.italic && chosen.length === 1) named.unshift({ fileName: plan.italic.fileName, target: { id: `${chosen[0].name} (variable italic)` } });
   return {
     files: named.map((n) => n.fileName),
     clashes: fileNameClashes(named),
@@ -259,12 +318,26 @@ export async function compileVariableFonts(font, { tree = null, srcDir = '', omi
   const fonts = [], failed = [], notes = new Set(plan.problems);
   for (const vf of chosen) {
     if (vf.problem) { failed.push({ font: vf.name, reason: vf.problem }); continue; }
-    if (vf.fontInfo) notes.add(`${vf.name}: its own font info (public.fontInfo in its <lib>) is not applied yet; its names come from its default master.`);
     const sub = subsetFont(font, vf);
     if (!sub.font) { failed.push({ font: vf.name, reason: sub.problem }); continue; }
+    // The one font of every axis (a Glyphs variable font setting, say) gets the derived variable italic beside it,
+    // as the single font does (issue #85); it is built first, so the upright's STAT links to it only when it was built.
+    let it = null;
+    if (plan.italic && wholeFont(plan, vf)) {
+      try {
+        const ri = await compileVariable(sub.font, { tree, srcDir, omitSkipped, fontInfo: vf.fontInfo, italic: true });
+        if (ri) {
+          it = { ...ri.font, fileName: plan.italic.fileName, vf, defaultMaster: sub.font.defaultMaster, derived: true };
+          for (const n of ri.notes) notes.add(`${it.fileName}: ${n}`);
+        }
+      } catch (err) {
+        failed.push({ font: 'the variable italic', reason: String(/** @type {any} */ (err)?.message ?? err).replace(/^export variable: /, '') });
+      }
+    }
     try {
-      const r = await compileVariable(sub.font, { tree, srcDir, omitSkipped });
+      const r = await compileVariable(sub.font, { tree, srcDir, omitSkipped, fontInfo: vf.fontInfo, linkItalic: !!it });
       if (!r) throw new Error('nothing was built');
+      if (it) fonts.push(it);
       fonts.push({ ...r.font, fileName: /** @type {string} */ (vf.fileName), vf, defaultMaster: sub.font.defaultMaster });
       for (const n of r.notes) notes.add(chosen.length > 1 ? `${vf.fileName}: ${n}` : n);
     } catch (err) {

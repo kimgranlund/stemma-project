@@ -10,7 +10,7 @@
 export function logLines(log, last = 12) {
   return log.slice(-last).map((e) => {
     if (e.tool === 'gesture') return `gesture "${e.label}": ${JSON.stringify(e.steps)}`;
-    if (e.tool === 'edit') return `agent ${e.direct ? 'edit' : e.proposal}: ${JSON.stringify(e.steps)}`;
+    if (e.tool === 'edit') return `${e.by ?? 'agent'} ${e.direct ? 'edit' : e.proposal}: ${JSON.stringify(e.steps)}`;
     if (e.tool === 'find') return `find ${e.handle} (${e.count}): ${e.selector}`;
     if (e.tool === 'writeSkill') return `skill ${e.action} ${e.name} proposed as ${e.proposal}`;
     if (e.tool === 'derive') return e.line;

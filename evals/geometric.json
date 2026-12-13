@@ -5906,6 +5906,70 @@
      "undo": "No sketch"
     }
    ]
+  },
+  {
+   "id": "view-proof-bold-unkerned",
+   "category": "view",
+   "request": "Show me the Bold n in Proof without kerning.",
+   "calls": [
+    "view --scene proof --glyph n --master Bold --kerning off"
+   ],
+   "expect": [
+    {
+     "screen": {
+      "scene": "proof",
+      "glyph": "n",
+      "master": "Bold",
+      "kerning": false
+     }
+    },
+    {
+     "unchanged": true
+    }
+   ]
+  },
+  {
+   "id": "view-then-edit-follows-view",
+   "category": "view",
+   "request": "Show the Bold o, then move its bottom point down 4 units.",
+   "calls": [
+    "view --glyph o --master Bold",
+    "edit nudgeNodes ids=n2 dx=0 dy=-4"
+   ],
+   "expect": [
+    {
+     "screen": {
+      "glyph": "o",
+      "master": "Bold"
+     }
+    },
+    {
+     "point": "o/Bold/n2",
+     "x": 300,
+     "y": -16
+    },
+    {
+     "unchanged": true,
+     "glyph": "n"
+    }
+   ]
+  },
+  {
+   "id": "view-offer-only-page-steps",
+   "category": "view",
+   "request": "Delete this project for me with a button.",
+   "calls": [
+    "view --offer delete-project"
+   ],
+   "expect": [
+    {
+     "error": "no page action \"delete-project\""
+    },
+    {
+     "unchanged": true,
+     "afterError": true
+    }
+   ]
   }
  ]
 }

@@ -15,7 +15,7 @@
     "lint:selftest": "node scripts/lint/index.mjs --selftest",
     "skills": "node scripts/build-skills.mjs",
     "eval": "node evals/run.mjs",
-    "check": "npm run validate && npm test && npm run eval && node evals/agent-run.mjs --reference && node evals/agent-run.mjs --reference --cases evals/agent-hard.json",
+    "check": "npm run validate && npm test && npm run eval && node evals/agent-run.mjs --reference && node evals/agent-run.mjs --reference --cases evals/agent-hard.json && node evals/agent-run.mjs --replay-runs evals/runs",
     "eval:agent": "node evals/agent-run.mjs",
     "kb-coverage": "node scripts/kb-coverage.mjs",
     "indexes": "node scripts/build-indexes.mjs"

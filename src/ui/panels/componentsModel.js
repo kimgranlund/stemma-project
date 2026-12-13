@@ -220,7 +220,7 @@ export function offsetSteps(font, glyph, masterId, id, axis, value, all = false)
   const d = value - c.transform[axis === 'x' ? 4 : 5];
   if (!d) return [];
   const { ids } = placementAcross(font, glyph, masterId, id, all ? (font.glyphs[glyph] ? sourceTargets(font.glyphs[glyph]) : []) : [masterId]);
-  return Object.entries(ids).map(([mid, cid]) => ({ op: 'moveComponent', glyph, args: { id: cid, dx: axis === 'x' ? d : 0, dy: axis === 'y' ? d : 0 }, master: mid, allMasters: false }));
+  return Object.entries(ids).map(([mid, cid]) => ({ op: 'moveComponent', glyph, args: { id: cid, dx: axis === 'x' ? d : 0, dy: axis === 'y' ? d : 0 }, master: mid, scope: 'this' }));
 }
 
 /**

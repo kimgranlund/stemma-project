@@ -236,7 +236,7 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
     const k = canvasKey(e);
     if (!k) return;
     // Undo and the master in view work whatever the tool.
-    if (k.cmd === 'undo' || k.cmd === 'redo') { e.preventDefault(); session.tools.history(k.cmd); return; }
+    if (k.cmd === 'undo' || k.cmd === 'redo') { e.preventDefault(); session.recorded(k.cmd, () => session.tools.history(k.cmd)); return; }
     if (k.cmd === 'master') {
       const m = session.font.masters[k.index];
       if (m) { e.preventDefault(); if (m.id !== session.state.master) session.canvas.setMaster(m.id); } // from an intermediate layer, its master's key goes back to the master
@@ -324,7 +324,7 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
     const masters = scope === 'this' ? [inView] : sourceTargets(session.glyph).map((t) => targetLabel(session.font, t));
     try {
       const step = { op: 'removeOverlap', args: { paths: r.paths }, ...(scope ? { scope } : {}) };
-      const p = session.tools.edit([step], { why: `Join ${r.paths.join(', ')} (only these paths${scope === 'this' ? `, ${inView} only` : ''})`, propose: true });
+      const p = session.act('edit', { steps: [step], why: `Join ${r.paths.join(', ')} (only these paths${scope === 'this' ? `, ${inView} only` : ''})`, propose: true });
       const counts = (p?.union?.[0] ? Object.entries(p.union[0].masters).filter(([, v]) => v.changed).map(([m, v]) => `${m} ${v.paths[0]}→${v.paths[1]} paths`) : []).join(', ');
       const incompatible = (p?.warnings ?? []).some((w) => w.startsWith('incompatible'));
       onStatus?.({ error: `Union of ${r.paths.join(', ')} proposed${p?.proposal ? ` as ${p.proposal}` : ''} in ${masters.join(' and ')}${counts ? ` (${counts})` : ''}${incompatible ? '; the masters will not be compatible' : ''}: accept or reject it under Decisions` });

@@ -780,6 +780,72 @@
    }
   },
   {
+   "id": "view-show-bold-proof-unkerned",
+   "category": "view",
+   "glyph": "n",
+   "master": "Light",
+   "turns": [
+    "Show me the Bold n in Proof without kerning."
+   ],
+   "touches": [],
+   "calls": [
+    "view --scene proof --glyph n --master Bold --kerning off"
+   ],
+   "expect": [
+    {
+     "screen": {
+      "scene": "proof",
+      "glyph": "n",
+      "master": "Bold",
+      "kerning": false
+     }
+    }
+   ]
+  },
+  {
+   "id": "view-open-zones-pane",
+   "category": "view",
+   "glyph": "o",
+   "master": "Bold",
+   "turns": [
+    "Open the Zones pane and draw the zones on the canvas."
+   ],
+   "touches": [],
+   "calls": [
+    "view --pane zones --zones on"
+   ],
+   "expect": [
+    {
+     "screen": {
+      "pane": "zones",
+      "zones": true
+     }
+    }
+   ]
+  },
+  {
+   "id": "view-proof-beside",
+   "category": "view",
+   "glyph": "n",
+   "master": "Light",
+   "turns": [
+    "Put Proof beside the canvas and set it to nov."
+   ],
+   "touches": [],
+   "calls": [
+    "view --split proof --proof nov"
+   ],
+   "expect": [
+    {
+     "screen": {
+      "split": "proof",
+      "proofText": "nov",
+      "scene": "letter"
+     }
+    }
+   ]
+  },
+  {
    "id": "treat-ink-traps-sharp",
    "category": "treatment",
    "glyph": "n",

@@ -6,12 +6,11 @@ import { createSampleFont } from '../src/data/sampleFont.js';
 import { createSession } from '../src/agent/session.js';
 import { COMMANDS } from '../src/tools/commands.js';
 
-const NOT_BUILT = new Set(['script']); // code mode: a tool with no CLI spelling until it runs
-const FAMILIES = ['readTools', 'outlineTools', 'textTools', 'editTools', 'commitTools', 'tuneTools', 'projectTools', 'questionTools'];
+const FAMILIES = ['readTools', 'outlineTools', 'textTools', 'editTools', 'commitTools', 'tuneTools', 'projectTools', 'questionTools', 'viewTools'];
 
 test('every session tool has a CLI command of the same name', () => {
   const s = createSession({ font: createSampleFont(), glyph: 'n' });
-  const missing = Object.keys(s.tools).filter((name) => !NOT_BUILT.has(name) && !COMMANDS.includes(name));
+  const missing = Object.keys(s.tools).filter((name) => !COMMANDS.includes(name));
   assert.deepEqual(missing, []);
 });
 

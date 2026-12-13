@@ -10,6 +10,7 @@ Eval cases. `geometric.json` holds requests with reference calls and assertions 
 | `agent-run.mjs` | Score the live chat agent on plain-language requests (evals/agent.json). |
 | `agent.json` | Plain-language requests that score the live chat agent. |
 | `geometric.json` | Geometric eval set for the Stemma prototype. |
+| `replay-drift.json` | Recorded runs (evals/runs) whose transcripts no longer replay because the code changed on purpose after they were recorded. |
 | `run.mjs` | Geometric eval runner. |
 
 ### `images/`

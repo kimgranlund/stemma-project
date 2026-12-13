@@ -69,7 +69,10 @@ export function mountQuestionCards({ session, chatRoot, pin, send, tag, onShow =
     const d = drafts.get(id);
     if (d.choice < 0) return;
     try {
-      const r = session.tools.answer(id, { choice: d.choice + 1, fields: d.fields, comment: d.comment.trim() || undefined });
+      const comment = d.comment.trim() || undefined;
+      const q = (v) => (/[\s"]/.test(v) ? `"${String(v).replace(/"/g, "'")}"` : v);
+      const line = [`answer ${id} ${d.choice + 1}`, ...Object.entries(d.fields ?? {}).map(([k, v]) => `${q(k)}=${q(String(v))}`), ...(comment ? [`-- ${comment}`] : [])].join(' ');
+      const r = session.recorded(line, () => session.tools.answer(id, { choice: d.choice + 1, fields: d.fields, comment }));
       if (shown === id) show(null, -1);
       send(r.text);
     } catch (err) {

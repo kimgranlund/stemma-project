@@ -133,7 +133,7 @@ export default {
       const tell = (n) => { if (!stopped) setNote(n && { glyph: ui.glyph(), ...n }); };
       const dropPreview = () => {
         const p = preview();
-        if (p) t.commit(p.proposal, { reject: true });
+        if (p) session.act('commit', { proposal: p.proposal, reject: true });
       };
       const pick = (row, add) => {
         dropPreview();
@@ -159,32 +159,32 @@ export default {
         delete pending.set[name];
         if (raw === null || String(raw).trim() === '') pending.clear.push(name);
         else pending.set[name] = parseParam(raw);
-        const r = t.tune(ids(), { glyph: ui.glyph(), ...pending, preview: true });
+        const r = session.act('tune', { targets: ids(), glyph: ui.glyph(), set: pending.set, clear: pending.clear, preview: true });
         if (r.rejected) {
           // The open preview, if any, stays as it was.
           tell({ ...(open ?? {}), text: `Not changed: ${r.skippedMasters.map((k) => `${k.id} in ${k.master}: ${k.reason}${k.invalidated ? ' (already not drawn)' : ''}`).join('; ')}`, warn: true });
           return false;
         }
-        if (open) t.commit(open.proposal, { reject: true });
+        if (open) session.act('commit', { proposal: open.proposal, reject: true });
         tell({ text: `Preview: ${r.why}. Changes ${r.affected.length ? r.affected.join(', ') : 'nothing drawn'}.`, proposal: r.proposal, report: r, pending });
         return true;
       }, field, value);
       const settle = (reject) => run(() => {
         const p = preview();
-        if (p) t.commit(p.proposal, { reject });
+        if (p) session.act('commit', { proposal: p.proposal, ...(reject ? { reject: true } : {}) });
         tell(reject ? { text: 'Rejected; nothing changed.' } : null);
       });
       // Bake keeps the shape as ordinary nodes; Remove drops the treatment and the outline goes back.
       const finish = (op, done) => run(() => {
         dropPreview();
         const list = ids();
-        const r = t.edit([{ op, args: { ids: list } }], { glyph: ui.glyph(), allMasters: true, why: `${op === 'bakeTreatments' ? 'Bake' : 'Remove'} ${list.join(', ')} in ${ui.glyph()}` });
+        const r = session.act('edit', { steps: [{ op, glyph: ui.glyph(), args: { ids: list }, scope: 'all' }], why: `${op === 'bakeTreatments' ? 'Bake' : 'Remove'} ${list.join(', ')} in ${ui.glyph()}` });
         setChosen(null);
         tell(r?.proposal ? { text: `Proposed (${r.proposal}); accept it in Decisions.`, proposal: r.proposal, glyph: ui.glyph() } : { text: done });
       });
       const addTrap = (where) => {
         dropPreview();
-        t.apply('inkTrap', [where]).then(
+        Promise.resolve(session.act('apply', { treatment: 'inkTrap', ids: [where] })).then(
           (r) => tell(r.proposal ? { text: `Proposed an ink trap at ${where}; accept it in Decisions.` } : r.traps ? { text: `Ink trap added at ${where}.` } : { text: r.skipped?.[0]?.reason ?? 'Not added.', warn: true }),
           (err) => tell({ text: err.message, warn: true }));
       };

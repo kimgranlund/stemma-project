@@ -110,6 +110,21 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
   });
 
   /**
+   * A button in the chat for a step only the person's click can start (a file picker opens only
+   * on one): the agent offers it with view offer, and nothing happens until they click.
+   * @param {{ label: string, why?: string, run: () => void }} o
+   */
+  function offer({ label, why, run }) {
+    const el = line('offer', why ? `${why} ` : '');
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = label;
+    onClick.set(b, () => { if (b.disabled) return; b.disabled = true; run(); });
+    el.append(b);
+    return el;
+  }
+
+  /**
    * Place an image behind the glyph in view, in this master, to trace over: the same edit the
    * agent or a script makes (edit addImage image=sha256:…), so it is one undo step and replays.
    */
@@ -264,5 +279,5 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
   });
 
   // Dispose also stops a request still in flight, so no reply lands in a panel that has gone.
-  return Object.assign(chat, { dispose: () => { ac.abort(); chat.stop(); } });
+  return Object.assign(chat, { offer, dispose: () => { ac.abort(); chat.stop(); } });
 }

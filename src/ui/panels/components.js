@@ -50,7 +50,7 @@ function Pane(ctx) {
     const s = { ...session.state }, { paths, open } = selectedPaths(layerNow(), s.selection);
     if (!paths.length) return open.length ? 'Only closed paths can become a component.' : 'Select a path first.';
     const name = input.value.trim() || partName(s.font, s.glyph);
-    const r = session.tools.edit([{ op: 'convertPathsToComponent', args: { glyph: s.glyph, paths, name } }], { why: `Extract ${paths.length} path${paths.length > 1 ? 's' : ''} of ${s.glyph} as ${name}` });
+    const r = session.act('edit', { steps: [{ op: 'convertPathsToComponent', args: { glyph: s.glyph, paths, name } }], why: `Extract ${paths.length} path${paths.length > 1 ? 's' : ''} of ${s.glyph} as ${name}` });
     input.value = '';
     // An edit that makes a glyph shows it; here the designer stays on the host, and the part is
     // one click away in the list above. The moved paths are gone, so the selection empties.
@@ -66,12 +66,12 @@ function Pane(ctx) {
     if (!text.trim()) return '';
     const steps = offsetSteps(s.font, s.glyph, s.master, id, axis, v, s.allMasters);
     if (!steps.length) return '';
-    return editWords(session.tools.edit(steps, { why: `Move ${id} ${axis} to ${v}${steps.length > 1 ? ' (all masters)' : ''}` }));
+    return editWords(session.act('edit', { steps, why: `Move ${id} ${axis} to ${v}${steps.length > 1 ? ' (all masters)' : ''}` }));
   });
   const decompose = (id) => run(() => {
     const s = session.state, d = decomposeStep(s.font, s.glyph, s.master, id);
     if ('problem' in d) return d.problem;
-    return editWords(session.tools.edit([d.step], { why: `Decompose ${id}` }));
+    return editWords(session.act('edit', { steps: [d.step], why: `Decompose ${id}` }));
   });
   const uses = createMemo(() => usesModel(ui.font(), ui.glyph(), ui.master()));
   const placements = createMemo(() => placementsModel(ui.font(), ui.glyph(), ui.master()));

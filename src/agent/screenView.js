@@ -52,7 +52,7 @@ export function screenHelpers(s) {
         note: 'No page is attached (the command line or a test), so there are no panes, tabs or tools to report.',
       };
     }
-    return { ...m, now: screenNow(), more: 'A pane\'s reads names the tools that give what it shows. The designer opens panes, tabs and tools; you can name them ("open the Zones pane").' };
+    return { ...m, now: screenNow(), more: 'A pane\'s reads names the tools that give what it shows. view opens a pane, shows a tab, takes a tool or zooms, by these ids, as a click would.' };
   }
 
   /** @param {keyof UiManifest} list @param {string | null | undefined} id */

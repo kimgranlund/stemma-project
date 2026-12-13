@@ -26,6 +26,16 @@ function target(t) {
   return t === undefined || t === null || t === '' ? '@selection' : String(t);
 }
 
+/**
+ * Steps in the browser that need the person's click (a file picker opens only on one) or that
+ * leave the font alone (reporting a problem). The agent offers one as a button in the chat
+ * (view offer); the person runs one with the CLI (report, diagnostics export) or the menu.
+ */
+export const PAGE_ACTIONS = Object.freeze({
+  'open-folder': 'Open folder…', 'open-zip': 'Open .stemma.zip…', 'open-glyphs': 'Import Glyphs file…', 'link-folder': 'Link a folder for saving…',
+  'report-problem': 'Report a problem…', 'export-diagnostics': 'Export diagnostics…',
+});
+
 function quote(s) {
   return /\s/.test(s) ? `"${s}"` : s;
 }
@@ -150,7 +160,8 @@ function specs(registry) {
         additionalProperties: false,
       },
       run: (s, i) => s.tools.edit(i.steps, { why: i.why, propose: !!i.propose }),
-      cli: (i) => `edit ${JSON.stringify(i.steps)}${i.propose ? ' --propose' : ''} -- ${i.why}`,
+      // Pinned to the glyph and master in view when the call ran (view), so the line replays alone on any session.
+      cli: (i, view) => `edit ${JSON.stringify(i.steps)}${view ? ` --glyph ${quote(view.glyph)} --master ${quote(view.master)}` : ''}${i.propose ? ' --propose' : ''} -- ${i.why}`,
     },
     {
       name: 'draw',
@@ -185,6 +196,7 @@ function specs(registry) {
         properties: {
           treatment: str('The treatment name or a lexicon word for it, such as inkTrap, "ink-bleed well" or serif.'),
           target: str('A $set handle or a selector.'),
+          ids: strList('Instead of target: stable ids or addresses of the corners or endings (n4, nx4x7, n/Light/n4); a bare id means the glyph in view.'),
           params: { type: 'object', description: "The treatment's parameters, as describe(treatment) shows them." },
           mode: { type: 'string', enum: ['live', 'bake'], description: 'live (default) stays attached and re-applies on edits; bake makes ordinary nodes.' },
           why: str('One line for the undo label.'),
@@ -193,11 +205,11 @@ function specs(registry) {
         required: ['treatment'],
         additionalProperties: false,
       },
-      run: (s, i) => s.tools.apply(i.treatment, i.target, i.params ?? {}, {
+      run: (s, i) => s.tools.apply(i.treatment, i.ids ?? i.target, i.params ?? {}, {
         ...(i.mode ? { mode: i.mode } : {}), ...(i.why ? { why: i.why } : {}), ...(i.propose ? { propose: true } : {}),
       }),
       cli: (i) => [
-        'apply', quote(i.treatment), i.target ?? '',
+        'apply', quote(i.treatment), i.ids ? `--ids ${i.ids.join(',')}` : i.target ?? '',
         ...Object.entries(i.params ?? {}).map(([k, v]) => `--${k} ${quote(typeof v === 'string' ? v : JSON.stringify(v))}`),
         i.mode ? `--${i.mode}` : '', i.propose ? '--propose' : '', i.why ? `--why ${JSON.stringify(i.why)}` : '',
       ].filter(Boolean).join(' '),
@@ -254,17 +266,20 @@ function specs(registry) {
     {
       name: 'project',
       effect: 'changes the font',
-      description: 'The project and its files. save: save to the browser (and the linked folder). copy: save the open font as a new project named name (its own family, folder and exports; the copy stays open, the original is unchanged). list: projects saved in this browser. open: open one by name or id (refused when there are unsaved changes: save first, or the person runs open NAME --discard). export: a .stemma.zip, a UFO zip, a .glyphs file, a zipped .glyphspackage, or font binaries (otf, ttf: one font per master and instance; variable: one variable TrueType font from every master, the instances as named instances); this is always a proposal the person accepts, never written by you. checkpoint: save and snapshot every glyph under a name. checkpoints: list them. restore: put the glyphs back as they were at a checkpoint, as one undo step (a proposal over the review threshold).',
+      description: 'The project and its files. save: save to the browser (and the linked folder). copy: save the open font as a new project named name (its own family, folder and exports; the copy stays open, the original is unchanged). list: projects saved in this browser. open: open one by name or id (refused when there are unsaved changes: save first, or the person runs open NAME --discard). new: start a blank family named name (master, unitsPerEm, chars optional; refused over unsaved changes, like open). storage: what takes room in this browser (read-only; freeing room is the person\'s step, storage free). export: a .stemma.zip, a UFO zip, a .glyphs file, a zipped .glyphspackage, or font binaries (otf, ttf: one font per master and instance; variable: one variable TrueType font from every master, the instances as named instances); this is always a proposal the person accepts, never written by you. checkpoint: save and snapshot every glyph under a name. checkpoints: list them. restore: put the glyphs back as they were at a checkpoint, as one undo step (a proposal over the review threshold).',
       input_schema: {
         type: 'object',
         properties: {
-          action: { enum: ['save', 'copy', 'list', 'open', 'export', 'checkpoint', 'checkpoints', 'restore'] },
+          action: { enum: ['save', 'copy', 'list', 'open', 'new', 'storage', 'export', 'checkpoint', 'checkpoints', 'restore'] },
           project: str('open: the project name or id.'),
           format: { enum: Object.keys(EXPORT_FORMATS), description: 'export: zip (.stemma.zip, default), ufo (designspace and UFOs), glyphs (Glyphs 3 file), glyphspackage (Glyphs 3 package folder, zipped), otf (CFF fonts), ttf (TrueType fonts) or variable (one variable TrueType font).' },
           only: str('export otf or ttf: build only this master or instance, by its style name (e.g. "Bold"). export variable: build only this one of the variable fonts the designspace describes, by name.'),
           keepOverlaps: { type: 'boolean', description: 'export otf or ttf: keep overlapping paths instead of merging them (default false).' },
           omitSkipped: { type: 'boolean', description: 'export otf, ttf, variable, glyphs or glyphspackage: build without live treatments whose target is gone or ambiguous, naming each in the result (default false: such a font is not built). Only when the person asked for it.' },
-          name: str('copy: the new family name. checkpoint: a name for it. restore: the checkpoint name or id.'),
+          name: str('copy, new: the new family name. checkpoint: a name for it. restore: the checkpoint name or id.'),
+          master: str('new: the first master\'s name (default Regular).'),
+          unitsPerEm: { type: 'integer', description: 'new: units per em (default 1000).' },
+          chars: str('new: the characters to start with (default A-Z).'),
           why: str('checkpoint: what it marks.'),
         },
         required: ['action'],
@@ -276,6 +291,7 @@ function specs(registry) {
           case 'copy': return `save --as ${quote(i.name ?? '')}`;
           case 'list': return 'projects';
           case 'open': return `open ${quote(i.project ?? '')}`.trim();
+          case 'new': return `new ${quote(i.name ?? '')}${i.master ? ` --master ${quote(i.master)}` : ''}${i.unitsPerEm ? ` --upm ${i.unitsPerEm}` : ''}${i.chars ? ` --chars ${quote(i.chars)}` : ''}`;
           case 'export': return `export ${i.format ?? 'zip'}${i.only ? ` --only ${quote(i.only)}` : ''}${i.keepOverlaps ? ' --keep-overlaps' : ''}${i.omitSkipped ? ' --omit-skipped' : ''} --propose`;
           case 'checkpoint': return `checkpoint${i.name ? ` ${quote(i.name)}` : ''}${i.why ? ` -- ${i.why}` : ''}`;
           case 'restore': return `restore ${quote(i.name ?? '')}`.trim();
@@ -488,7 +504,7 @@ function specs(registry) {
     {
       name: 'derive',
       effect: 'changes the font',
-      description: 'Derived italics: a slanted sibling of a master or instance, built at export from a private copy (the masters stay upright, nothing is drawn). list: every master and instance (uprights) with its recipe, and the italics each export builds. set: a recipe for one upright, by style name or id: angle in degrees (9 leans right by 9°, -45 to 45, not 0), styleName (default "Italic" or "<style> Italic"), swaps as "a=a.italic" pairs whose drawings, advances and anchors trade places while Unicode values, export flags and kerning stay with the names, overlap (remove, the default, or keep), enabled false to keep a recipe without building it. Fields not given keep their saved value. clear: take the recipe out. preview: one glyph (the one in view by default) slanted with the recipe or the angle given; nothing is kept. Recipes have no undo yet: set and clear answer with restore, the command that puts the recipe back; tell the designer.',
+      description: 'Derived italics: a slanted sibling of a master or instance, built at export from a private copy (the masters stay upright, nothing is drawn). list: every master and instance (uprights) with its recipe, and the italics each export builds. set: a recipe for one upright, by style name or id: angle in degrees (9 leans right by 9°, -45 to 45, not 0), styleName (default "Italic" or "<style> Italic"), swaps as "a=a.italic" pairs whose drawings, advances and anchors trade places while Unicode values, export flags and kerning stay with the names, overlap (remove, the default, or keep), enabled false to keep a recipe without building it. Fields not given keep their saved value. clear: take the recipe out. preview: one glyph (the one in view by default) slanted with the recipe or the angle given; nothing is kept. set and clear are one undo step each (undo takes the change back), and also answer with restore, the command that puts the old recipe back.',
       input_schema: {
         type: 'object',
         properties: {
@@ -515,6 +531,53 @@ function specs(registry) {
         }
         return `derive ${i.action}${t}`.trimEnd();
       },
+    },
+    {
+      // Last, so the earlier tool definitions keep their cache prefix.
+      name: 'view',
+      effect: 'changes the view',
+      description: 'Change what the canvas and the page show, as the person would by clicking: the scene (letter, line, masters, proof, grid, table) and split, the text line and which occurrence is edited, the Proof text, the gap picked in Proof, Proof kerning and calt on or off, the glyph and master in view, the selection (ids in the glyph in view; [] clears it), the all-masters mode, the zones overlay, the Masters inspector and its comparison master, cut mode and a picked cut (t1), and in the page the left pane (closed closes it), the right tab, the canvas tool and the zoom, and a button for a step only the person can start (offer). describe("ui") lists the ids. Use it when the person asks to see something ("show me the Bold n in Proof"), or to point at what you are talking about; a tool that takes a glyph or master never needs the view changed first. Never an undo step; the font does not change. Returns the view afterwards.',
+      input_schema: {
+        type: 'object',
+        properties: {
+          scene: { type: 'string', enum: ['letter', 'line', 'masters', 'proof', 'grid', 'table'] },
+          split: { type: 'string', enum: ['letter', 'line', 'masters', 'proof', 'grid', 'table', 'off'], description: 'The scene beside the canvas (letter, line or masters makes a second editing canvas on the same glyph), or off.' },
+          focus: { type: 'string', enum: ['main', 'split'], description: 'Which half the scene field changes.' },
+          line: str('The text line the Line scene shows ("/name" spells a glyph by name); empty goes back to the glyph and its neighbours.'),
+          at: { type: 'integer', minimum: 0, description: 'Which occurrence of the line is edited, counted from 0 (the second V of AVAV is 3).' },
+          proofText: str('The Proof text; empty goes back to the glyphs in view.'),
+          glyph: str('The glyph in view, by name.'),
+          master: str('The master in view, by name.'),
+          select: strList('Ids of points or anchors in the glyph in view to select; [] clears the selection.'),
+          allMasters: { type: 'boolean', description: 'Canvas gestures move every master (on) or the master in view (off).' },
+          gap: { description: 'The gap picked in Proof: the index after a run of the Proof text, counted from 0; "off" clears it.', anyOf: [{ type: 'integer', minimum: 0 }, { type: 'string', enum: ['off'] }] },
+          kerning: { type: 'boolean', description: 'Proof draws with kerning.' },
+          calt: { type: 'boolean', description: 'Proof simulates the calt feature.' },
+          zones: { type: 'boolean', description: 'Draw the master\'s overshoot zones on the canvas.' },
+          inspect: { type: 'boolean', description: 'The Masters scene\'s inspector.' },
+          compare: str('The inspector\'s comparison master, by name, or auto.'),
+          cutMode: { type: 'boolean', description: 'Treatment editing mode: the canvas marks the cuts and a click picks one.' },
+          cut: str('Pick a placed treatment by id (t1, as cuts lists them); turns cut mode on.'),
+          pane: str('The left pane to open, by id (describe("ui") lists them), or closed.'),
+          tab: str('The right tab to show, by id.'),
+          tool: { type: 'string', enum: ['select', 'pen', 'measure'] },
+          zoom: { description: '"fit", or a scale (1 is 100%).', anyOf: [{ type: 'string', enum: ['fit'] }, { type: 'number', minimum: 0.01 }] },
+          offer: { type: 'string', enum: Object.keys(PAGE_ACTIONS), description: 'Put a button in the chat for a step only the person\'s click can start: a file picker (open-folder, open-zip, open-glyphs, link-folder) or reporting a problem (report-problem, export-diagnostics). Nothing happens until they click.' },
+          why: str('offer: one line on the button, saying why.'),
+        },
+        additionalProperties: false,
+      },
+      run: (/** @type {any} */ s, /** @type {any} */ i) => s.tools.view(i),
+      cli: (/** @type {any} */ i) => viewLine(i),
+    },
+    {
+      // Last, so the earlier tool definitions keep their cache prefix.
+      name: 'words',
+      effect: 'read-only',
+      description: 'The words you could not resolve, queued for the designer to teach or dismiss (never guess one). Open words by default; all: every word, taught and dismissed too.',
+      input_schema: { type: 'object', properties: { all: { type: 'boolean' } }, additionalProperties: false },
+      run: (/** @type {any} */ s, /** @type {{ all?: boolean }} */ i) => s.tools.words(i),
+      cli: (/** @type {{ all?: boolean }} */ i) => (i.all ? 'words all' : 'words'),
     },
   ];
 }
@@ -543,29 +606,97 @@ export function createModelTools(registry) {
     return problems.length ? `${name}: ${problems.join('; ')}` : null;
   }
 
-  /** The CLI line for a call, or null for a tool with no spelling. */
-  function cliLine(name, input) {
+  /**
+   * The CLI line for a call, or null for a tool with no spelling. view: the glyph and master in view
+   * (names) when the call runs; a line that would otherwise default to them names them, so it replays alone.
+   * @param {string} name @param {any} input @param {{ glyph: string, master: string } | null} [view]
+   */
+  function cliLine(name, input, view = null) {
     const t = byName.get(name);
-    return t ? t.cli(input ?? {}) : null;
+    return t ? /** @type {any} */ (t).cli(input ?? {}, view ?? undefined) : null;
   }
 
   /**
    * Run one tool call. Never throws: a bad input or a failing tool comes back as
    * { isError: true, content } so the model reads the teaching error and retries.
    */
-  async function dispatch(session, name, input) {
+  async function dispatch(session, name, input, { by = 'agent' } = {}) {
     const problem = checkInput(name, input);
     if (problem) return { isError: true, content: problem, cli: null };
-    const cli = cliLine(name, input);
+    const cli = cliLine(name, input, viewOf(session));
+    const before = session.scriptBegin?.();
     try {
-      const result = await byName.get(name).run(session, input);
+      const tool = /** @type {any} */ (byName.get(name));
+      const run = () => tool.run(session, input);
+      const result = await (by === 'agent' && session.asAgent ? session.asAgent(run) : run());
+      session.recordLine?.(cli, { by, before });
       return { isError: false, content: serialize(result), cli };
     } catch (err) {
-      return { isError: true, content: String(err?.message ?? err), cli };
+      const content = String(err?.message ?? err);
+      session.recordLine?.(cli, { by, before, error: content });
+      return { isError: true, content, cli };
     }
   }
 
-  return { names: () => [...byName.keys()], definitions, checkInput, cliLine, dispatch, effect: (n) => byName.get(n)?.effect };
+  /**
+   * Run one call for the person (a pane's button): the same input, run and script line as the
+   * agent's, logged as the person's. Returns the tool's result (a promise only for a tool that is
+   * asynchronous) and throws its error.
+   * @param {any} session @param {string} name @param {any} input
+   */
+  function act(session, name, input) {
+    const problem = checkInput(name, input);
+    if (problem) throw new Error(problem);
+    const cli = cliLine(name, input, viewOf(session));
+    const before = session.scriptBegin?.();
+    const failed = (/** @type {any} */ err) => { session.recordLine?.(cli, { by: 'person', before, error: String(err?.message ?? err) }); throw err; };
+    let result;
+    try { result = /** @type {any} */ (byName.get(name)).run(session, input); } catch (err) { return failed(err); }
+    // A synchronous tool (edit, commit) answers at once, so a pane keeps its synchronous code.
+    if (result && typeof result.then === 'function') return result.then((r) => { session.recordLine?.(cli, { by: 'person', before }); return r; }, failed);
+    session.recordLine?.(cli, { by: 'person', before });
+    return result;
+  }
+
+  return { names: () => [...byName.keys()], definitions, checkInput, cliLine, dispatch, act, effect: (n) => byName.get(n)?.effect };
+}
+
+/**
+ * The view tool's input as a command line, its flags in VIEW_FLAGS order: view --scene proof --glyph n --kerning off.
+ * @param {Record<string, any>} i @returns {string}
+ */
+export function viewLine(i) {
+  const parts = ['view'];
+  for (const [key, flag] of VIEW_FLAGS) {
+    const v = i[key];
+    if (v === undefined) continue;
+    const text = typeof v === 'boolean' ? (v ? 'on' : 'off') : Array.isArray(v) ? (v.length ? v.join(',') : 'none') : String(v);
+    parts.push(`--${flag}`, text === '' ? '""' : quote(text));
+  }
+  return parts.join(' ');
+}
+
+/**
+ * The view tool's fields and their CLI flags, in the order view() applies them. cli.js reads the
+ * same table, so the flags have one spelling. A boolean field takes on or off; a list takes a,b or none.
+ * @type {[string, string][]}
+ */
+export const VIEW_FLAGS = [
+  ['split', 'split'], ['focus', 'focus'], ['scene', 'scene'], ['line', 'line'], ['at', 'at'], ['proofText', 'proof'],
+  ['glyph', 'glyph'], ['master', 'master'], ['select', 'select'], ['allMasters', 'all-masters'],
+  ['gap', 'gap'], ['kerning', 'kerning'], ['calt', 'calt'], ['zones', 'zones'], ['inspect', 'inspect'], ['compare', 'compare'],
+  ['cutMode', 'cut-mode'], ['cut', 'cut'], ['pane', 'pane'], ['tab', 'tab'], ['tool', 'tool'], ['zoom', 'zoom'], ['offer', 'offer'], ['why', 'why'],
+];
+
+/**
+ * The glyph and master in view, by name, for pinning a line; null for a session without a font (a stub in a test).
+ * @param {any} session @returns {{ glyph: string, master: string } | null}
+ */
+function viewOf(session) {
+  const st = session?.state;
+  if (!st?.glyph || !session.font?.masters) return null;
+  const m = session.font.masters.find((/** @type {any} */ x) => x.id === st.master);
+  return { glyph: st.glyph, master: m?.name ?? st.master };
 }
 
 function serialize(result) {
