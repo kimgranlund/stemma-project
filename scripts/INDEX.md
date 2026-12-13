@@ -23,6 +23,7 @@ Everything you run that is not the app: the dev server, validators, the lint che
 | `export-prototype-fixtures.py` | Regenerates test/fixtures/prototype: JSON snapshots of the knowledge in kimgranlund/stemma-prototype that this repo tests against. |
 | `export-smoke.cjs` | Browser check of OTF and TTF export. |
 | `inspector-smoke.cjs` | Masters scene inspector smoke test (GitHub issue #65, docs/design/masters-and-axes.md). |
+| `intermediates-smoke.cjs` | Intermediate layers on the canvas smoke test (GitHub issue #251, docs/design/masters-and-axes.md). |
 | `kb-coverage.mjs` | Which of our operations link to an operation concept in the prototype's sourced ontology (kimgranlund/stemma-prototype), and which prototype operations nothing here implements yet. |
 | `layout-smoke.cjs` | Screen layout smoke test (docs/design/screen-layout.md). |
 | `make-alternates-fixture.mjs` | Regenerates test/fixtures/alternates/expected.json: what HarfBuzz makes of the contextual-alternates fixture fonts (test/support/alternates.js), as Stemma exports them. |

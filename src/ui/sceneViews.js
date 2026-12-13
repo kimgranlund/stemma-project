@@ -12,7 +12,7 @@ import { runKerning, explainPair, groupName } from '../core/kerning.js';
 import { textToGlyphs, textForNames, cmapOf, textCharacters } from '../core/text.js';
 import { applyCalt, caltRule } from '../core/alternates.js';
 import { layerToSVG, layerToD } from '../core/svgpath.js';
-import { masterById, unitsPerEmOf } from '../core/model.js';
+import { masterById, unitsPerEmOf, layerInView, masterOfTarget, targetLabel } from '../core/model.js';
 import { escapeHtml } from '../core/html.js';
 import { flush } from './viewState.js';
 import { createGridBar } from './gridPrepare.js';
@@ -122,7 +122,7 @@ export function mountScenes({ session, root = document, storage = globalThis.loc
     const view = pane.el;
     const r = view.getBoundingClientRect();
     if (pane.font !== session.font) { pane.font = session.font; pane.key = ''; } // every edit makes a new font object
-    const key = `${sc}|${s.master}|${sc === 'proof' ? `${s.proofText}|${s.glyph}|${s.proofGap?.index ?? ''}|${s.proofKerning}|${s.proofFeatures?.calt !== false}|${JSON.stringify(s.proofOccurrence)}|${Math.round(r.width)}x${Math.round(r.height)}` : ''}`;
+    const key = `${sc}|${s.master}|${s.master.includes('~') ? s.glyph : ''}|${sc === 'proof' ? `${s.proofText}|${s.glyph}|${s.proofGap?.index ?? ''}|${s.proofKerning}|${s.proofFeatures?.calt !== false}|${JSON.stringify(s.proofOccurrence)}|${Math.round(r.width)}x${Math.round(r.height)}` : ''}`;
     if (key !== pane.key) {
       pane.key = key;
       if (sc === 'proof') renderProof(view, r.width, r.height);
@@ -162,13 +162,19 @@ export function mountScenes({ session, root = document, storage = globalThis.loc
     const width = Math.max(120, w - 32);
     const upm = unitsPerEmOf(font);
     let y = 0, svg = '', gaps = '';
+    // An intermediate layer in view (#251) draws the glyph in view, with its own advance, in its master's
+    // row, labelled with the layer; every other glyph stays on the master, as kerning does.
+    const parent = masterOfTarget(s.master);
+    const sub = s.master !== parent ? { glyph: s.glyph, layer: layerInView(font.glyphs[s.glyph], s.master) } : null;
     for (const m of masters) {
-      const live = (name) => { try { return session.live(font.glyphs[name].layers[m.id], m.id).layer; } catch { return font.glyphs[name].layers[m.id]; } };
-      svg += `<text class="proof-master" x="0" y="${y + 14}">${escapeHtml(m.name)}</text>`;
+      const here = sub?.layer && m.id === parent ? sub : null;
+      const layerOf = (name) => (here && name === here.glyph ? here.layer : font.glyphs[name].layers[m.id]);
+      const live = (name) => { try { return session.live(layerOf(name), m.id).layer; } catch { return layerOf(name); } };
+      svg += `<text class="proof-master" x="0" y="${y + 14}">${escapeHtml(here ? targetLabel(font, s.master) : m.name)}</text>`;
       y += 22;
       // Contextual alternates first (one glyph for one, so a run keeps its index), then kerning on what is drawn.
       const drawn = rule ? applyCalt(font, runs, { master: m.id, enabled: caltOn, rule }).runs : runs;
-      if (m.id === s.master) shown = drawn; // the gap readout names the pair as drawn, after calt
+      if (m.id === parent) shown = drawn; // the gap readout names the pair as drawn, after calt
       if (m === masters[0]) swapped = drawn.filter((r) => r.input).length; // the label counts the first master; the rule is the same in every master
       // Kerning by the same resolver as the export, added once between neighbours on one line.
       const kern = s.proofKerning ? runKerning(m, drawn) : drawn.map(() => 0);
@@ -177,7 +183,7 @@ export function mountScenes({ session, root = document, storage = globalThis.loc
         // Gap targets at the two larger sizes; only the largest takes Tab, so a long text is not
         // hundreds of tab stops. The smallest size is too small to aim at between letters.
         const targets = size !== sizes[2], tab = size === sizes[0];
-        for (const line of proofLines(font, drawn, m.id, kern, k, width)) {
+        for (const line of proofLines(font, drawn, m.id, kern, k, width, here)) {
           y += size * 0.82; // about the cap height above the baseline
           for (const { run, x, adv, gapX, next } of line) {
             if (run.index === active) svg += `<rect class="proof-occurrence" x="${r1(x)}" y="${r1(y + Math.max(2, size * 0.06))}" width="${r1(adv)}" height="${r1(Math.max(2, size * 0.04))}"/>`;
@@ -193,7 +199,7 @@ export function mountScenes({ session, root = document, storage = globalThis.loc
             if (gapX != null) {
               const gx = r1(gapX), top = r1(y - size * 0.82), h = r1(size * 1.02), tw = r1(Math.max(8, Math.min(14, size * 0.12)));
               const label = `Gap between ${run.glyph} and ${next} · ${m.name}`;
-              const picked = run.index === gap && m.id === s.master;
+              const picked = run.index === gap && m.id === parent;
               if (run.index === gap) gaps += `<line class="proof-gap-caret${picked ? '' : ' other'}" x1="${gx}" y1="${top}" x2="${gx}" y2="${r1(top + h)}"/>`;
               if (targets) gaps += `<rect class="proof-gap" data-gap="${run.index}" data-master="${escapeHtml(m.id)}" x="${r1(gx - tw / 2)}" y="${top}" width="${tw}" height="${h}" ${tab ? `tabindex="0" role="button" aria-pressed="${picked}" aria-label="${escapeHtml(label)}"` : 'aria-hidden="true"'}><title>${escapeHtml(label)}</title></rect>`;
             }
@@ -211,7 +217,7 @@ export function mountScenes({ session, root = document, storage = globalThis.loc
         ${rule ? `<label class="small" title="Simulates the font's contextual alternates rule as export writes it; the font is not changed"><input type="checkbox" data-proof-calt${caltOn ? ' checked' : ''}> calt (simulated${caltOn ? `, ${swapped} swapped` : ''})</label>` : ''}
       </form>
       ${occ ? occurrenceBarHtml(occ) : ''}
-      ${gap != null ? `<p class="proof-gap-readout small" data-proof-readout>${proofGapReadout(font, shown[gap].glyph, shown[gap + 1].glyph, s.master)}</p>` : ''}
+      ${gap != null ? `<p class="proof-gap-readout small" data-proof-readout>${proofGapReadout(font, shown[gap].glyph, shown[gap + 1].glyph, parent)}</p>` : ''}
       <svg class="proof" width="${Math.round(width)}" height="${Math.ceil(y + 8)}" role="group" aria-label="Proof of ${escapeHtml(text)}">${svg}${gaps}</svg>`;
     const input = view.querySelector('[data-proof-text]');
     view.querySelector('[data-proof-form]').addEventListener('submit', (e) => e.preventDefault());
@@ -243,8 +249,9 @@ export function mountScenes({ session, root = document, storage = globalThis.loc
       const pick = () => {
         const i = Number(el.dataset.gap), m = el.dataset.master;
         // The same gap in the same master again clears it; in another master it moves there.
-        const same = session.canvas.proofGap()?.index === i && m === session.state.master;
-        if (m !== session.state.master) session.canvas.setMaster(m);
+        // Kerning is kept per master: a gap in the row of the intermediate layer in view keeps that layer in view.
+        const same = session.canvas.proofGap()?.index === i && m === masterOfTarget(session.state.master);
+        if (m !== masterOfTarget(session.state.master)) session.canvas.setMaster(m);
         session.canvas.setProofGap(same ? null : i);
         refocus(`.proof-gap[data-gap="${i}"][data-master="${CSS.escape(m)}"][tabindex]`);
       };
@@ -259,10 +266,12 @@ export function mountScenes({ session, root = document, storage = globalThis.loc
   const gridBars = new WeakMap();
   function renderGrid(view) {
     const s = session.state;
-    const m = masterById(session.font, s.master);
+    const m = masterById(session.font, masterOfTarget(s.master));
     view.innerHTML = `<div class="grid-bar" data-grid-bar></div><div class="scene-grid" role="list" aria-label="Glyphs in ${escapeHtml(m.name)}">${Object.entries(session.font.glyphs).map(([name, g]) => {
       let svg = '';
-      try { svg = layerToSVG(session.live(g.layers[s.master], s.master).layer, { metrics: m.metrics, pad: 40, fill: 'currentColor' }); } catch { svg = ''; }
+      // The glyph in view shows the layer in view; the others stay on its master (#251).
+      const layer = (name === s.glyph ? layerInView(g, s.master) : null) ?? g.layers[m.id];
+      try { svg = layerToSVG(session.live(layer, m.id).layer, { metrics: m.metrics, pad: 40, fill: 'currentColor' }); } catch { svg = ''; }
       const u = g.unicodes?.[0] != null ? `U+${g.unicodes[0].toString(16).toUpperCase().padStart(4, '0')}` : '';
       return `<button type="button" role="listitem" class="grid-cell" data-glyph="${escapeHtml(name)}" aria-pressed="${name === s.glyph}" title="${escapeHtml(name)}: click to select, double-click or Enter to open">${svg}<span class="grid-name">${escapeHtml(name)}</span><span class="grid-code">${u}</span></button>`;
     }).join('')}</div>`;
@@ -291,7 +300,7 @@ export function mountScenes({ session, root = document, storage = globalThis.loc
   function bindOpen(els) {
     for (const el of els) {
       el.addEventListener('click', () => {
-        if (el.dataset.master && el.dataset.master !== session.state.master) session.canvas.setMaster(el.dataset.master);
+        if (el.dataset.master && el.dataset.master !== masterOfTarget(session.state.master)) session.canvas.setMaster(el.dataset.master);
         session.canvas.setGlyph(el.dataset.glyph);
       });
       el.addEventListener('dblclick', () => open(el.dataset.glyph));
@@ -329,7 +338,8 @@ export function proofGapReadout(font, left, right, masterId) {
 const fmtKern = (v) => (v < 0 ? `−${Math.abs(v)}` : String(v));
 
 /** A run's advance in font units: a glyph's width, a space's (the font's space glyph, or 250), a missing box. */
-function advance(font, run, master) {
+function advance(font, run, master, inView = null) {
+  if (run.glyph && inView && run.glyph === inView.glyph) return inView.layer.width ?? 0;
   if (run.glyph) return font.glyphs[run.glyph].layers[master]?.width ?? 0;
   if (run.space) return font.glyphs.space?.layers[master]?.width ?? 250;
   if (run.missing) return 560;
@@ -367,13 +377,13 @@ export function occurrenceBarHtml(occ) {
  * next glyph's origin, the gap target (gapX, between two glyphs) and wrapping all use one position.
  * Pure: the Proof scene draws from it and tests read it.
  */
-export function proofLines(font, runs, master, kern, k, width) {
-  return wrapRuns(runs, (run) => (advance(font, run, master) + kern[run.index]) * k, width).map((line) => {
+export function proofLines(font, runs, master, kern, k, width, inView = null) {
+  return wrapRuns(runs, (run) => (advance(font, run, master, inView) + kern[run.index]) * k, width).map((line) => {
     let x = 0;
     return line.map((run, j) => {
       const nextRun = line[j + 1];
       const joined = nextRun && nextRun.index === run.index + 1;
-      const adv = (advance(font, run, master) + (joined ? kern[run.index] : 0)) * k;
+      const adv = (advance(font, run, master, inView) + (joined ? kern[run.index] : 0)) * k;
       const out = { run, x, adv, gapX: joined && run.glyph && nextRun.glyph ? x + adv : null, next: nextRun?.glyph ?? null };
       x += adv;
       return out;

@@ -14,7 +14,7 @@ import { createStageHalf, drawHalf, fitHalf } from './canvas/stageHalf.js';
 import { sceneEntryAt } from './canvas/sceneContext.js';
 import { mountTensionControl } from './canvas/tensionControl.js';
 import { mountBoundsControl } from './canvas/boundsControl.js';
-import { masterById } from './core/model.js';
+import { masterById, layerInView, masterOfTarget, targetLabel, targetSpelling } from './core/model.js';
 import { imageHash } from './core/backgroundImage.js';
 import { measureLayer } from './measure/index.js';
 import { treatmentTargets } from './treatments/targets.js';
@@ -191,7 +191,7 @@ function draw() {
   try { drawFrame(); } catch (err) {
     // A frame that throws may leave a stage half written: forget what they cached, so the next frame redraws it all.
     for (const h of [halves.main, halves.split]) { h.stage.cache = {}; h.stage.staticKey = null; }
-    diagnostics.record({ source: 'render', message: `${err?.name ?? 'Error'}: ${err?.message ?? err}`, stack: err?.stack, detail: `glyph ${session.state.glyph}, master ${masterById(session.font, session.state.master)?.name ?? session.state.master}` });
+    diagnostics.record({ source: 'render', message: `${err?.name ?? 'Error'}: ${err?.message ?? err}`, stack: err?.stack, detail: `glyph ${session.state.glyph}, master ${targetLabel(session.font, session.state.master)}` });
   }
 }
 
@@ -214,16 +214,17 @@ function drawFrame() {
   const layer = session.layer;
   const proposal = currentProposal();
   // The ghost shows the proposal's live outline, so an attached treatment shows as its shape.
-  const ghost = proposal ? session.live(proposal.after[s.glyph].layers[s.master]).layer : null;
-  const base = session.font.glyphs[s.glyph].layers[s.master];
-  const mName = masterById(session.font, s.master).name;
+  const ghost = proposal ? session.live(layerInView(proposal.after[s.glyph], s.master)).layer : null;
+  const base = layerInView(session.font.glyphs[s.glyph], s.master);
+  const master = masterById(session.font, masterOfTarget(s.master)); // metrics and zones stay the master's on an intermediate layer
+  const mName = targetSpelling(session.font, s.master);
   const highlight = new Set((s.highlight ?? [])
     .filter((a) => a.startsWith(`${s.glyph}/${mName}/`))
     .map((a) => a.split('/').pop()));
   const shared = {
     layer,
     live: session.live(layer).layer,
-    metrics: masterById(session.font, s.master).metrics,
+    metrics: master.metrics,
     selection: s.selection,
     agentSelection: s.agentSelection,
     highlight,
@@ -233,7 +234,7 @@ function drawFrame() {
     contextKey: `${s.glyph}|${s.master}|${session.occurrence()?.index ?? -1}|${session.font.rev}|${session.glyphsInView().join(',')}|${shown.some((h) => h.scene() === 'masters') ? `${[...s.selection].join(',')}|${JSON.stringify(s.inspect)}` : ''}`,
     tool: activeTool,
     cuts: s.cutMode ? { targets: treatmentTargets(layer), pick: s.cutPick } : null,
-    zones: s.showZones ? masterById(session.font, s.master) : null,
+    zones: s.showZones ? master : null,
     background: backgroundOf(layer),
   };
   let inspectError = null, drawn = 0, waiting = false;
@@ -314,7 +315,13 @@ function placeChrome() {
 
 function fillPickers() {
   // The master axis: one button per master, Light to Bold.
-  $('master-axis').innerHTML = session.font.masters.map((m) => `<button type="button" data-master="${escapeHtml(m.id)}" aria-pressed="${m.id === session.state.master}">${escapeHtml(m.name)}</button>`).join('');
+  // With an intermediate layer in view, its master's button stays pressed and says which layer (#251);
+  // a click on it goes back to the master layer.
+  const inView = session.state.master, parent = masterOfTarget(inView);
+  $('master-axis').innerHTML = session.font.masters.map((m) => {
+    const sub = m.id === parent && inView !== parent ? targetLabel(session.font, inView).slice(m.name.length + 1) : '';
+    return `<button type="button" data-master="${escapeHtml(m.id)}" aria-pressed="${m.id === parent}"${sub ? ` title="${escapeHtml(`${m.name} ${sub} in view; click for ${m.name}`)}"` : ''}>${escapeHtml(m.name)}${sub ? ` <small data-intermediate>${escapeHtml(sub)}</small>` : ''}</button>`;
+  }).join('');
   for (const b of $('master-axis').querySelectorAll('[data-master]')) b.onclick = () => session.canvas.setMaster(b.dataset.master);
   $('project-name').textContent = session.font.familyName ?? '';
   renderGlyphList();
@@ -330,11 +337,12 @@ function renderGlyphList() {
   const key = `${session.font.rev}|${s.master}|${s.glyph}|${Object.keys(session.font.glyphs).join(',')}`;
   if (key === glyphListKey) return;
   glyphListKey = key;
-  const m = masterById(session.font, s.master);
+  const m = masterById(session.font, masterOfTarget(s.master));
   $('glyph-list').innerHTML = Object.entries(session.font.glyphs).map(([name, g]) => {
-    const layer = g.layers[s.master];
+    // The glyph in view shows the layer in view; the others stay on its master (#251).
+    const layer = (name === s.glyph ? layerInView(g, s.master) : null) ?? g.layers[m.id];
     let svg = '';
-    try { svg = layerToSVG(session.live(layer, s.master).layer, { metrics: m.metrics, pad: 40, fill: 'currentColor' }); } catch { svg = ''; }
+    try { svg = layerToSVG(session.live(layer, m.id).layer, { metrics: m.metrics, pad: 40, fill: 'currentColor' }); } catch { svg = ''; }
     return `<button type="button" class="glyph-cell" data-glyph="${escapeHtml(name)}" aria-pressed="${name === s.glyph}" title="${escapeHtml(name)}">${svg}<span>${escapeHtml(name)}</span></button>`;
   }).join('');
   for (const b of $('glyph-list').querySelectorAll('[data-glyph]')) b.onclick = () => { session.canvas.setGlyph(b.dataset.glyph); fitAll(); };
@@ -425,6 +433,8 @@ resized.observe($('split-half'));
 // Each panel redraws when the roots it reads change, and only then (.claude/rules/state.md).
 // Effects run after Solid flushes, once per batch of session changes.
 ui.effect(() => [ui.font(), ui.glyph(), ui.master()], () => { fillPickers(); });
+// The view fell back from an intermediate layer the glyph has no drawing for: say so once, on the status line (#251).
+ui.effect(() => [ui.glyph(), ui.master()], () => { const s = session.state; if (s.viewNote) { statusMsg = s.viewNote; s.viewNote = null; updateStatus(); } });
 // Turning the inspector on, or picking another comparison source, adds or moves the midpoint: fit it in view.
 ui.effect(() => { const i = ui.inspect(); return i ? `on|${i.compare ?? ''}` : 'off'; }, () => requestAnimationFrame(() => { for (const h of editingHalves()) if (h.scene() === 'masters') fit(h); }));
 ui.effect(() => ui.glyph(), () => {
@@ -551,7 +561,7 @@ function reportInputs(chatMode) {
     log: s.log,
     app: { name: 'Stemma prototype', version: '0.1.0', page: location.origin + location.pathname },
     env: { browser: `${browser || 'unknown browser'}, ${os}`, theme: dark ? 'dark' : 'light', window: `${innerWidth}×${innerHeight}`, workers: pool?.size ?? 0, gateway: chatMode ?? $('chat').querySelector('[data-chat-mode]')?.textContent ?? 'unknown' },
-    context: { project: session.font.familyName ?? '', scene: `${sceneById(s.scene)?.label ?? s.scene}${s.split ? ` + ${sceneById(s.split)?.label} (split, ${s.focus} half focused)` : ''}`, glyph: s.glyph, master: masterById(session.font, s.master)?.name ?? s.master },
+    context: { project: session.font.familyName ?? '', scene: `${sceneById(s.scene)?.label ?? s.scene}${s.split ? ` + ${sceneById(s.split)?.label} (split, ${s.focus} half focused)` : ''}`, glyph: s.glyph, master: targetLabel(session.font, s.master) },
   };
 }
 

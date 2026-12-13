@@ -5,7 +5,7 @@
 
 import { registry } from '../ops/index.js';
 import { runStepsOnFont } from '../core/compose.js';
-import { parseAddress, masterById, resolveTarget, findPoint, settingsOf } from '../core/model.js';
+import { parseAddress, masterById, resolveTarget, findPoint, settingsOf, layerInView, masterOfTarget } from '../core/model.js';
 import { inkTargetsInPool, dryRunInPool } from '../workers/jobs.js';
 import { checkGlyph } from '../core/checks.js';
 import { find as findSync, scopeGlyphs } from '../select/selector.js';
@@ -84,7 +84,7 @@ export function editTools(shared) {
   }
 
   function bakeEnv() {
-    const e = treatmentEnv(s.font, s.master);
+    const e = treatmentEnv(s.font, masterOfTarget(s.master));
     // Corner components bake from their profile glyphs: only those travel with the step.
     const used = new Set(Object.values(s.font.glyphs).flatMap((g) => Object.values(g.layers).flatMap((l) => (l.treatments ?? []).filter((t) => t.type === 'cornerComponent').map((t) => t.params?.source))));
     const glyphs = Object.fromEntries(Object.values(s.font.glyphs).filter((g) => used.has(g.id) || used.has(g.name)).map((g) => [g.name, g]));
@@ -155,7 +155,7 @@ export function editTools(shared) {
       if (!set) throw new Error(`No result set ${target}. Sets: ${[...s.sets.keys()].join(', ') || 'none yet'}`);
       for (const a of set.ids.map(parseAddress)) {
         const g = a.glyph ?? s.glyph;
-        const layer = s.font.glyphs[g]?.layers[masterById(s.font, a.master)?.id ?? s.master];
+        const layer = layerInView(s.font.glyphs[g], (a.master ? resolveTarget(s.font, a.master) : null) ?? s.master);
         const id = a.id ?? a.path;
         add(g, id.startsWith('nx') && layer && !findPoint(layer, id) ? { junction: id } : { node: id });
       }
@@ -438,7 +438,7 @@ export function editTools(shared) {
       } else {
         const ink = Object.values(g.layers).some((l) => l.paths.length || l.components?.length);
         if (ink && !replace) throw new Error(`draw: ${name} already has an outline. Draw over it with replace: true (CLI: draw ${target} --replace), or edit it instead.`);
-        const first = g.layers[s.master] ?? Object.values(g.layers)[0];
+        const first = g.layers[masterOfTarget(s.master)] ?? Object.values(g.layers)[0];
         for (const p of first.paths) steps.push({ op: 'deletePath', glyph: name, args: { path: p.id }, allMasters: true });
         for (const c of first.components ?? []) steps.push({ op: 'deleteComponent', glyph: name, args: { id: c.id } });
       }

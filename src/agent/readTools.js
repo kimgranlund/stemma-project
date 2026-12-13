@@ -4,7 +4,7 @@
 // Each has a CLI spelling in cli.js.
 
 import { registry } from '../ops/index.js';
-import { parseAddress, masterById, layerMetrics, layerBounds, componentUses, isInkAddress } from '../core/model.js';
+import { parseAddress, masterById, layerMetrics, layerBounds, componentUses, isInkAddress, layerInView, masterOfTarget, resolveTarget, targetLabel } from '../core/model.js';
 import { checkGlyph, checkZones } from '../core/checks.js';
 import { fieldLines } from '../core/projectFields.js';
 import { measureLayer, measures } from '../measure/index.js';
@@ -55,9 +55,11 @@ export function readTools(shared) {
           const mm = layerMetrics(layer, s.font);
           return [masterName(mid), { width: mm.width, left: round(mm.left), right: round(mm.right) }];
         })),
-        components: (currentGlyph().layers[s.master].components ?? []).map((c) => ({ id: c.id, base: c.base, transform: c.transform })),
-        anchors: (currentGlyph().layers[s.master].anchors ?? []).map((a) => ({ id: a.id, name: a.name, x: a.x, y: a.y })),
+        components: (layerInView(currentGlyph(), s.master)?.components ?? []).map((c) => ({ id: c.id, base: c.base, transform: c.transform })),
+        anchors: (layerInView(currentGlyph(), s.master)?.anchors ?? []).map((a) => ({ id: a.id, name: a.name, x: a.x, y: a.y })),
         master: masterName(s.master),
+        // An intermediate layer in view (#251): master holds the address spelling (Light~i1), layer its name.
+        ...(s.master.includes('~') ? { layer: targetLabel(s.font, s.master) } : {}),
         ...designspaceContext(),
         inView: glyphsInView(),
         ...(gap ? { proofGap: { pair: gap.pair, index: gap.index, kerningShown: s.proofKerning, explain: `kerning ${gap.pair.join(' ')}` } } : {}),
@@ -108,8 +110,8 @@ export function readTools(shared) {
       const items = addrs ? addrs.map(parseAddress) : resolveIds(ref).map((id) => ({ glyph: s.glyph, master: masterName(s.master), id }));
       for (const a of items.slice(0, full ? 500 : 20)) {
         const g = s.font.glyphs[a.glyph ?? s.glyph];
-        const mid = masterById(s.font, a.master)?.id ?? s.master;
-        const layer = g.layers[mid];
+        const mid = (a.master ? resolveTarget(s.font, a.master) : null) ?? s.master;
+        const layer = layerInView(g, mid);
         const m = measureLayer(layer);
         let rec = m.nodes.get(a.id) ?? m.handles.get(a.id) ?? m.segments.get(a.id) ?? m.paths.get(a.id);
         // Segments say which white space they face, so "the counter side" is read, not guessed from coordinates.
@@ -168,7 +170,7 @@ export function readTools(shared) {
      */
     uses(glyph = s.glyph, { master } = {}) {
       if (!s.font.glyphs[glyph]) throw noGlyph(s.font, glyph);
-      const mm = master ? masterById(s.font, master) : masterById(s.font, s.master);
+      const mm = master ? masterById(s.font, master) : masterById(s.font, masterOfTarget(s.master));
       if (!mm) throw new Error(`No master ${master ?? s.master}. Masters: ${s.font.masters.map((x) => x.name).join(', ')}`);
       const r = componentUses(s.font, glyph, mm.id);
       const reading = r.occurrences.total
@@ -236,8 +238,8 @@ export function readTools(shared) {
     render(ref) {
       const p = typeof ref === 'string' && s.proposals.get(ref);
       const g = p ? Object.values(p.after).find(Boolean) ?? currentGlyph() : currentGlyph();
-      const m = masterById(s.font, s.master);
-      return layerToSVG(inkOf(g.layers[s.master], s.master).layer, { metrics: m.metrics });
+      const m = masterById(s.font, masterOfTarget(s.master));
+      return layerToSVG(inkOf(layerInView(g, s.master) ?? g.layers[m.id], s.master).layer, { metrics: m.metrics });
     },
     /** Checks on the current glyph or a proposal. Read-only. */
     /**

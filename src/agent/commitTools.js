@@ -212,7 +212,7 @@ export function commitTools(shared) {
         if (meta) entry.meta = meta;
         const fields = fieldChanges(fontBefore, s.font);
         if (fields.length) entry.fields = fields;
-        keepMasterInView();
+        if (keepMasterInView()) emit('master');
         const orderAfter = Object.keys(s.font.glyphs);
         if (orderBefore.join('\n') !== orderAfter.join('\n')) entry.order = { before: orderBefore, after: orderAfter };
         s.undoStack.push(entry); s.redoStack = [];
@@ -238,13 +238,14 @@ export function commitTools(shared) {
         const viewId = glyphIdOf(s.font, s.glyph);
         const viewEpoch = viewIdEpoch();
         applyGlyphChanges(changes, entry.order?.[action === 'undo' ? 'before' : 'after'], entry.masters?.[action === 'undo' ? 'before' : 'after'], entry.meta?.[action === 'undo' ? 'before' : 'after']);
-        keepMasterInView();
+        const fell = keepMasterInView();
         to.push(entry);
         // A glyph that reappears (undoing a rename or a delete, redoing a create) comes into view.
         const appeared = Object.keys(changes).filter((n) => changes[n] && !had.has(n));
         const viewChanged = ensureView(appeared.length === 1 && (!s.font.glyphs[s.glyph] || action === 'redo') ? appeared[0] : undefined, { beforeId: viewId });
         pruneSelection(glyphIdOf(s.font, s.glyph) === viewId ? viewEpoch : undefined);
         emit('history');
+        if (fell) emit('master');
         if (viewChanged || entry.order || entry.meta) emit('glyph');
         return { [action]: entry.label };
       }

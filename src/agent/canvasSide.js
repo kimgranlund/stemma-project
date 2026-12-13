@@ -4,14 +4,14 @@
 
 import { registry } from '../ops/index.js';
 import { runStepsOnGlyph } from '../core/compose.js';
-import { masterById, defaultMasterOf } from '../core/model.js';
+import { masterById, defaultMasterOf, splitTarget, layerInView } from '../core/model.js';
 import { SCENES, sceneById } from '../core/scenes.js';
 import { glyphIdOf } from '../core/ids.js';
 import { kerningGaps } from '../core/kerning.js';
 
 /** shared: the session's state and helpers, built by createSession in session.js. */
 export function canvasSide(shared) {
-  const { s, emit, currentGlyph, finish, replaceGlyph, summarizeWarnings, pruneSelection, proofRuns, proofGapNow: currentGap } = shared;
+  const { s, emit, currentGlyph, keepMasterInView, finish, replaceGlyph, summarizeWarnings, pruneSelection, proofRuns, proofGapNow: currentGap } = shared;
 
   return {
     /** Show a transient glyph during a drag; nothing reaches history. */
@@ -102,9 +102,11 @@ export function canvasSide(shared) {
     setOccurrence(index) {
       const names = shared.glyphsInView();
       if (!Number.isInteger(index) || !names[index]) throw new Error(`No occurrence ${index}: the line has ${names.length} glyphs (${names.join(' ')}), counted from 0.`);
-      if (names[index] !== s.glyph) { s.glyph = names[index]; s.selection.clear(); s.highlight = null; }
+      let fell = false;
+      if (names[index] !== s.glyph) { s.glyph = names[index]; s.selection.clear(); s.highlight = null; fell = keepMasterInView(); }
       s.occurrence = { index, glyphId: glyphIdOf(s.font, s.glyph) };
       emit('glyph');
+      if (fell) emit('master');
       return index;
     },
     /**
@@ -185,8 +187,27 @@ export function canvasSide(shared) {
       if (s.proofFeatures[tag] !== !!on) { s.proofFeatures = { ...s.proofFeatures, [tag]: !!on }; emit('scene'); }
       return s.proofFeatures;
     },
-    setGlyph(name) { if (s.font.glyphs[name]) { s.glyph = name; s.occurrence = null; s.selection.clear(); s.highlight = null; s.cutPick = null; emit('glyph'); } },
-    setMaster(id) { if (masterById(s.font, id)) { s.master = masterById(s.font, id).id; s.selection.clear(); emit('master'); } },
+    setGlyph(name) {
+      if (!s.font.glyphs[name]) return;
+      s.glyph = name; s.occurrence = null; s.selection.clear(); s.highlight = null; s.cutPick = null;
+      const fell = keepMasterInView(); // an intermediate layer this glyph has no drawing for falls back to its master
+      emit('glyph');
+      if (fell) emit('master');
+    },
+    /**
+     * Put a layer in view: a master (by id or name), or one of the glyph in view's intermediate layers as a layer
+     * target, 'm1~i1' or 'Light~i1' (#251). An intermediate the glyph has no drawing for is refused, with the reason.
+     * @param {string} id
+     */
+    setMaster(id) {
+      const [mid, sid] = splitTarget(id);
+      const m = masterById(s.font, mid);
+      if (!m) return;
+      const target = sid ? `${m.id}~${sid}` : m.id;
+      if (sid && !(s.font.designspace?.intermediates ?? []).some((/** @type {any} */ im) => im.id === sid && im.master === m.id)) throw new Error(`No intermediate layer ${sid} in master ${m.name}. Intermediates: ${(s.font.designspace?.intermediates ?? []).filter((/** @type {any} */ im) => im.master === m.id).map((/** @type {any} */ im) => `${m.name}~${im.id} ${im.name}`).join(', ') || 'none'}.`);
+      if (sid && !layerInView(currentGlyph(), target)) throw new Error(`${s.glyph} has no layer at ${m.name}~${sid}; open a glyph that has one, or add it with addIntermediate.`);
+      s.master = target; s.selection.clear(); emit('master');
+    },
     clearHighlight() { s.highlight = null; s.lastFind = null; emit('highlight'); },
     /**
      * What the page shows around the canvas, for the agent's context (docs/design/agent-tool-api.md,

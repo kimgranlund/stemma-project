@@ -8,6 +8,7 @@
 import { createMemo, createSignal } from '../../vendor/solid/solid-js/solid.js';
 import { solidPanel, tpl } from './solid.js';
 import { spacingModel, spacingSteps, keyNudge } from './spacingModel.js';
+import { sourceTargets } from '../../core/model.js';
 
 /** @type {import('./index.js').Panel} */
 export default {
@@ -36,7 +37,8 @@ function Pane({ session, ui }) {
   // Handlers read the session, not the memo, so two keys before a redraw both count.
   const change = (side, how) => {
     const s = session.state;
-    const masters = s.allMasters ? s.font.masters.map((m) => m.id) : [s.master];
+    // All masters means every source of the glyph, its intermediate layers too (#251).
+    const masters = s.allMasters ? sourceTargets(s.font.glyphs[s.glyph]) : [s.master];
     const steps = spacingSteps(s.font, s.glyph, masters, side, how);
     if (!steps.length) { setStatus(''); return; }
     const words = side === 'width' ? 'Width' : `${side === 'left' ? 'Left' : 'Right'} sidebearing`;

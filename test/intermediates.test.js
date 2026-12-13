@@ -2,7 +2,13 @@
 // the model and store round trip, blending through them, static instances, deleting their master.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { makeLayer } from '../src/core/model.js';
+import { makeLayer, layerInView, masterOfTarget, targetLabel, targetSpelling, sourceTargets } from '../src/core/model.js';
+import { layersModel } from '../src/ui/panels/layers.js';
+import { spacingModel, spacingSteps } from '../src/ui/panels/spacingModel.js';
+import { infoModel } from '../src/ui/infoModel.js';
+import { proofLines } from '../src/ui/sceneViews.js';
+import { lineEntries, masterEntries } from '../src/core/scenes.js';
+import { measureLayer } from '../src/measure/index.js';
 import { glyphAt, glyphSources } from '../src/core/interpolate.js';
 import { readSources, writeSources, designAxes } from '../src/store/ufo.js';
 import { resolveExportTarget } from '../src/export/sources.js';
@@ -193,4 +199,107 @@ test('intermediates: setIntermediate moves one in every glyph and renames a brac
   s.tools.history('undo');
   assert.equal(s.font.glyphs.s.intermediates.i1.width, 450);
   assert.equal(s.font.designspace.intermediates[0].name, '{450}');
+});
+
+// ---- slice 5 (#251): the intermediate layer in view on the canvas
+
+test('intermediates: a layer target resolves to its layer, its master and its name', () => {
+  const font = braceFont();
+  assert.equal(layerInView(font.glyphs.s, 'Light~i1'), font.glyphs.s.intermediates.i1);
+  assert.equal(layerInView(font.glyphs.s, 'Bold'), font.glyphs.s.layers.Bold);
+  assert.equal(layerInView(font.glyphs.o, 'Light~i1'), undefined, 'o has no drawing at {500}');
+  assert.equal(masterOfTarget('Light~i1'), 'Light');
+  assert.equal(masterOfTarget('Bold'), 'Bold');
+  assert.equal(targetLabel(font, 'Light~i1'), 'Light {500}');
+  assert.equal(targetSpelling(font, 'Light~i1'), 'Light~i1');
+  assert.deepEqual(sourceTargets(font.glyphs.s), ['Light', 'Bold', 'Light~i1']);
+});
+
+test('intermediates: with {500} in view, a canvas drag changes only that layer, as one undo step', () => {
+  const s = createSession({ font: braceFont(), glyph: 's' });
+  s.canvas.setMaster('Light~i1');
+  assert.equal(s.state.master, 'Light~i1');
+  assert.equal(s.layer, s.font.glyphs.s.intermediates.i1, 'session.layer is the layer in view');
+  const p = s.layer.paths[0];
+  const right = p.points.filter((q) => q.x === 140).map((q) => q.id);
+  const undoBefore = s.state.undoStack.length;
+  s.canvas.commitSteps([{ op: 'moveNodes', args: { ids: right, dx: 10, dy: 0 } }], 'Drag');
+  assert.deepEqual(xs(s.font.glyphs.s.intermediates.i1), [50, 150, 150, 50]);
+  assert.deepEqual(xs(s.font.glyphs.s.layers.Light), [50, 110, 110, 50], 'Light stays');
+  assert.deepEqual(xs(s.font.glyphs.s.layers.Bold), [50, 210, 210, 50], 'Bold stays');
+  assert.equal(s.state.undoStack.length, undoBefore + 1);
+  s.tools.history('undo');
+  assert.deepEqual(xs(s.font.glyphs.s.intermediates.i1), [50, 140, 140, 50]);
+  assert.equal(s.state.master, 'Light~i1', 'undo keeps the layer in view');
+  // The sidebearing and width edits of the Sidebearings pane change the intermediate's own advance.
+  s.canvas.commitSteps(spacingSteps(s.font, 's', [s.state.master], 'width', { value: 470 }), 'Width');
+  assert.equal(s.font.glyphs.s.intermediates.i1.width, 470);
+  assert.equal(s.font.glyphs.s.layers.Light.width, 400);
+});
+
+test('intermediates: move in all masters, from an intermediate layer, moves every source of the glyph', () => {
+  const s = createSession({ font: braceFont(), glyph: 's' });
+  s.canvas.setMaster('Light~i1');
+  s.canvas.setAllMasters(true);
+  const right = s.layer.paths[0].points.filter((q) => q.x === 140).map((q) => q.id);
+  s.canvas.commitSteps([{ op: 'moveNodes', args: { ids: right, dx: 10, dy: 0 } }], 'Drag');
+  assert.deepEqual(xs(s.font.glyphs.s.intermediates.i1), [50, 150, 150, 50]);
+  assert.deepEqual(xs(s.font.glyphs.s.layers.Light), [50, 120, 120, 50]);
+  assert.deepEqual(xs(s.font.glyphs.s.layers.Bold), [50, 220, 220, 50]);
+  // ...and from a master too, so the result does not depend on the layer you stood on.
+  s.canvas.setMaster('Bold');
+  s.canvas.commitSteps([{ op: 'moveNodes', args: { ids: right, dx: -10, dy: 0 } }], 'Drag back');
+  assert.deepEqual(xs(s.font.glyphs.s.intermediates.i1), [50, 140, 140, 50]);
+});
+
+test('intermediates: opening a glyph with no layer there falls back to the master, with one note; setMaster refuses it', () => {
+  const s = createSession({ font: braceFont(), glyph: 's' });
+  s.canvas.setMaster('Light~i1');
+  s.canvas.setGlyph('o');
+  assert.equal(s.state.master, 'Light');
+  assert.equal(s.state.viewNote, 'o has no {500} layer; showing Light.');
+  assert.equal(s.layer, s.font.glyphs.o.layers.Light);
+  assert.throws(() => s.canvas.setMaster('Light~i1'), /o has no layer at Light~i1/);
+  assert.throws(() => s.canvas.setMaster('Bold~i1'), /No intermediate layer i1 in master Bold/);
+  // Deleting the layer in view falls back too; undo brings the layer back and the view stays on the master.
+  s.canvas.setGlyph('s');
+  s.canvas.setMaster('Light~i1');
+  s.tools.edit([{ op: 'deleteIntermediate', args: { id: 'i1' } }], { why: 'Drop it' });
+  assert.equal(s.state.master, 'Light');
+  s.tools.history('undo');
+  assert.equal(s.state.master, 'Light');
+  assert.ok(s.font.glyphs.s.intermediates.i1);
+});
+
+test('intermediates: the panes read the layer in view', () => {
+  const s = createSession({ font: braceFont(), glyph: 's' });
+  s.canvas.setMaster('Light~i1');
+  const font = s.font;
+  // Layers nests the glyph's intermediates under their master.
+  const m = layersModel(font, 's', 'Light~i1');
+  assert.deepEqual(m.masters.map((x) => [x.id, x.current, x.parent, x.intermediates.map((i) => [i.id, i.name, i.current])]),
+    [['Light', false, true, [['Light~i1', '{500}', true]]], ['Bold', false, false, []]]);
+  assert.deepEqual(layersModel(font, 'o', 'Light').masters[0].intermediates, [], 'o has none');
+  // Sidebearings: the intermediate's own width.
+  const occ = s.occurrence();
+  assert.equal(spacingModel(font, occ, 'Light~i1', s.glyphsInView()).metrics.width, 450);
+  // Info: the point's address names the layer, and every master is another.
+  const id = s.layer.paths[0].points[1].id;
+  const info = infoModel({ font, glyph: 's', master: 'Light~i1', layer: s.layer, selection: [id], measure: measureLayer });
+  assert.match(info.address, /^s\/Light~i1\//);
+  assert.deepEqual(info.others.map((o) => o[0]), ['Light', 'Bold']);
+  // Line and Masters scenes: the edited glyph has the intermediate's advance; Masters puts it after Light.
+  const line = lineEntries(font, ['s', 'o'], 0, 'Light~i1');
+  assert.equal(line[0].offset, 450);
+  const ms = masterEntries(font, 's', 'Light~i1');
+  assert.deepEqual(ms.map((e) => e.master), ['Light', 'Bold']);
+  assert.ok(ms[0].offset < 0 && ms[1].offset > 450);
+  // Proof: in Light's row the glyph in view takes the intermediate's advance; others stay on Light.
+  const runs = [{ glyph: 's', index: 0 }, { glyph: 'o', index: 1 }];
+  const [row] = proofLines(font, runs, 'Light', [0, 0], 1, 10000, { glyph: 's', layer: font.glyphs.s.intermediates.i1 });
+  assert.deepEqual(row.map((r) => r.adv), [450, 500]);
+  // The agent's context names the layer both ways.
+  const ctx = s.tools.context();
+  assert.equal(ctx.master, 'Light~i1');
+  assert.equal(ctx.layer, 'Light {500}');
 });
