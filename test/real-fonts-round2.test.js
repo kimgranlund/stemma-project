@@ -163,6 +163,24 @@ test('real fonts 2: Glyphs vertical metric parameters and Use Typo Metrics reach
   assert.ok(!r.report.notImported['master custom parameter typoAscender'] && !r.report.notImported['font custom parameter Use Typo Metrics'], 'no longer listed as not imported');
 });
 
+test('#238: .glyphs export writes vertical metrics back as custom parameters, so a round trip keeps them', () => {
+  const r = readGlyphs(glyphsFile({
+    fontParams: '{ name = "Use Typo Metrics"; value = 1; }',
+    masterParams: '{ name = typoAscender; value = 950; }, { name = typoDescender; value = -250; }, { name = typoLineGap; value = 0; }, { name = winAscent; value = 979; }, { name = winDescent; value = 222; }, { name = hheaAscender; value = 950; }, { name = panose; value = (2,11,5,2,4,5,4,2,2,4); }',
+    glyphs: [glyph('a', { unicode: 97 })],
+  }));
+  const font = readSources(r.tree, r.designspace).font;
+  const out = writeGlyphs(font, r.tree, '');
+  const again = readGlyphs(out.text);
+  const before = parsePlist(ufoText(r, 'fontinfo.plist')), after = parsePlist(ufoText(again, 'fontinfo.plist'));
+  for (const k of ['openTypeOS2TypoAscender', 'openTypeOS2TypoDescender', 'openTypeOS2TypoLineGap', 'openTypeOS2WinAscent', 'openTypeOS2WinDescent', 'openTypeHheaAscender', 'openTypeOS2Panose', 'openTypeOS2Selection', 'openTypeOS2Type', 'postscriptUnderlinePosition']) {
+    assert.deepEqual(after[k], before[k], k);
+  }
+  assert.equal(after.openTypeOS2TypoAscender, 950);
+  assert.ok(!/fsType|underlinePosition/.test(out.text), "Glyphs' own defaults are not written out");
+  assert.match(out.text, /name = "Use Typo Metrics";\nvalue = 1;/);
+});
+
 test('real fonts 2: nonspacing marks get no width, as Glyphs exports them, and their width comes back in .glyphs (Figtree acutecomb)', async () => {
   const r = readGlyphs(glyphsFile({ glyphs: [
     glyph('acutecomb', { unicode: 769, width: 300 }), glyph('acutecomb.case', { width: 310 }), glyph('acutecomb-cy', { width: 320 }),
