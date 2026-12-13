@@ -436,3 +436,30 @@ test('#252 review: a dot in a family name stays in the variable font\'s file nam
   assert.equal(plan('Probe.ttf'), 'Probe.ttf');
   assert.equal(plan('fonts/Probe-VF.otf'), 'Probe-VF.ttf');
 });
+
+test('#252 review 2: the italic keeps its recipe\'s slant over font info, is in the planned files, and only a whole font gets one', async () => {
+  const r = readGlyphs(await withVariableSettings(), { fileName: 'U.glyphs' });
+  const { font } = readSources(r.tree, r.designspace);
+  font.designspace = { ...font.designspace, extra: [
+    ...font.designspace.extra.map((x) => x.replace(/<variable-font name="Second One"[\s\S]*?<\/variable-font>\s*/, '')),
+    '<lib><dict><key>public.fontInfo</key><dict><key>italicAngle</key><integer>0</integer><key>openTypeHheaCaretSlopeRun</key><integer>0</integer></dict></dict></lib>',
+  ] };
+  font.settings = { font: { derivedStyles: { [font.defaultMaster]: { angle: 9 } } }, agent: {} };
+  const plan = variableFontPlan(font);
+  assert.deepEqual(plannedVariableFiles(plan).files, ['GlyphsUnitTestSans-ItalicVF.ttf', 'GlyphsUnitTestSansVF.ttf'], 'the proposal lists the italic');
+  const out = await compileVariableFonts(font, { tree: r.tree, srcDir: '', plan });
+  const post = (bytes) => { const t = readSfnt(bytes).tables.get('post'); return new DataView(t.buffer, t.byteOffset, t.byteLength).getInt32(4) / 65536; };
+  const [italic, upright] = out.fonts;
+  assert.equal(italic.fileName, 'GlyphsUnitTestSans-ItalicVF.ttf');
+  assert.equal(post(italic.bytes), -9, 'the recipe\'s angle, not the font info\'s 0');
+  assert.equal(post(upright.bytes), 0);
+  // A <variable-font> with a narrowed range is not the whole font: no italic.
+  const narrow = mutatorLike('  <variable-fonts><variable-font name="A" filename="A.ttf"><axis-subsets><axis-subset name="weight" usermaximum="500"/><axis-subset name="width"/></axis-subsets></variable-font></variable-fonts>');
+  narrow.font.settings = { font: { derivedStyles: { [narrow.font.defaultMaster]: { angle: 9 } } }, agent: {} };
+  const np = variableFontPlan(narrow.font);
+  assert.equal(np.italic, undefined);
+  assert.deepEqual(plannedVariableFiles(np).files, ['A.ttf']);
+  const whole = mutatorLike('  <variable-fonts><variable-font name="A" filename="A.ttf"><axis-subsets><axis-subset name="weight"/><axis-subset name="width"/></axis-subsets></variable-font></variable-fonts>');
+  whole.font.settings = narrow.font.settings;
+  assert.deepEqual(variableFontPlan(whole.font).italic, { fileName: 'A-Italic.ttf' });
+});

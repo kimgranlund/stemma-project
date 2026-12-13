@@ -87,9 +87,9 @@ export function exportTools({ store, session, download, now, saved, proof, proje
         out.notes.push(...p.refused.map((r) => `Not built: ${r}`));
         const recipe = font.settings?.font?.derivedStyles?.[defaultMasterOf(font).id];
         if (recipe && recipe.enabled !== false) {
-          out.notes.push(plan.fonts.length === 1 && wholeFont(plan, plan.fonts[0])
+          out.notes.push(plan.italic && !plan.fonts[0].problem
             ? `The default master has a derived italic, so a variable italic is built beside ${plan.fonts[0].fileName}, every master slanted by ${recipe.angle}°; the two fonts come in one zip.`
-            : 'The default master has a derived italic, but no variable italic is built, since the designspace names several variable fonts itself.');
+            : 'The default master has a derived italic, but no variable italic is built: the designspace names its variable fonts itself, and only one font over every axis in full gets an italic beside it.');
         }
         return out;
       }

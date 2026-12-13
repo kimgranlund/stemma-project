@@ -551,8 +551,8 @@ export async function compileVariable(font, { tree = null, srcDir = '', omitSkip
 
 /** public.fontInfo keys that name the target itself rather than a font info field resolveInfo reads. */
 const TARGET_INFO = ['familyName', 'styleName', 'postscriptFontName', 'styleMapFamilyName', 'styleMapStyleName'];
-/** public.fontInfo keys that name one style, which the derived italic does not take from the upright's font info. */
-const STYLE_INFO = ['styleName', 'styleMapStyleName', 'postscriptFontName', 'postscriptFullName', 'openTypeNamePreferredSubfamilyName', 'openTypeNameWWSSubfamilyName', 'openTypeNameCompatibleFullName', 'openTypeNameUniqueID', 'postscriptUniqueID'];
+/** public.fontInfo keys that name one style or set its slant, which the derived italic does not take from the upright's font info (its slant is its recipe's). */
+const STYLE_INFO = ['italicAngle', 'postscriptSlantAngle', 'openTypeHheaCaretSlopeRise', 'openTypeHheaCaretSlopeRun', 'openTypeHheaCaretOffset', 'styleName', 'styleMapStyleName', 'postscriptFontName', 'postscriptFullName', 'openTypeNamePreferredSubfamilyName', 'openTypeNameWWSSubfamilyName', 'openTypeNameCompatibleFullName', 'openTypeNameUniqueID', 'postscriptUniqueID'];
 /** public.fontInfo keys Stemma keeps as master metrics. */
 const METRIC_INFO = ['ascender', 'descender', 'xHeight', 'capHeight'];
 
