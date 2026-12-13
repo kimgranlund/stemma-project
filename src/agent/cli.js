@@ -615,15 +615,29 @@ export const COMMAND_TABLE = {
   },
 };
 
+/** Commands that act in the browser and leave the font and the view alone. */
+const BROWSER_ONLY = new Set(['report', 'diagnostics']);
+
+/**
+ * Why a typed line must not run again on replay, or null: it deletes or drops work for good, or
+ * writes outside the editor. Read before the line runs (an accepted export is gone after).
+ * @param {any} session @param {string} cmd @param {string} rest @returns {string | null}
+ */
+function notReplayed(session, cmd, rest) {
+  const toks = tokenize(rest);
+  if (cmd === 'delete') return 'deletes a project';
+  if (cmd === 'storage' && toks[0] === 'free') return 'frees storage for good';
+  if ((cmd === 'open' || cmd === 'new') && toks.includes('--discard')) return 'drops unsaved changes';
+  if (cmd === 'accept' && toks[0]?.startsWith('$') && session.state?.exports?.has(toks[0])) return 'writes outside the editor';
+  return null;
+}
+
 /**
  * Run one command line against a session. Returns a result object. The line goes in the session
  * script (src/agent/script.js) as the person's, after the view lines it reads; record: false runs it
  * unwritten (a command that runs another, such as project).
  * @param {any} session @param {string} line @param {{ record?: boolean }} [opts]
  */
-/** Commands that act in the browser and leave the font and the view alone. */
-const BROWSER_ONLY = new Set(['report', 'diagnostics']);
-
 export async function runCommand(session, line, { record = true } = {}) {
   const text = line.trim().replace(/^[/>]\s*/, '').replace(/^stemma\s+/, '');
   // "# …" is a comment: a script's notes, such as the image a request carried ("# image sha256:…").
@@ -640,6 +654,13 @@ export async function runCommand(session, line, { record = true } = {}) {
     if (BROWSER_ONLY.has(cmd)) {
       const r = await COMMAND_TABLE[cmd]({ session, t: session.tools, rest, cmd });
       if (record) session.noteLine?.(`# ${text} (a browser step, not replayed)`);
+      return r;
+    }
+    // A step that cannot be undone, or that writes outside the editor, is a note too: a replay never repeats it.
+    const once = notReplayed(session, cmd, rest);
+    if (once) {
+      const r = await COMMAND_TABLE[cmd]({ session, t: session.tools, rest, cmd });
+      if (record) session.noteLine?.(`# ${text} (${once}; not replayed)`);
       return r;
     }
     const before = record ? session.scriptBegin?.() : undefined;

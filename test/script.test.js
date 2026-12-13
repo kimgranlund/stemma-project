@@ -129,3 +129,48 @@ test('a "# request:" line brings back the request, so a replay queues the same u
   await assert.rejects(runCommand(s, 'help zorbit', { record: false }));
   assert.deepEqual(s.words.open().map((w) => w.term), ['spur', 'zorbit'], 'outside a request, a typed word is queued');
 });
+
+test('the Cuts pane\'s Add ink trap: a bare corner id goes as ids, adds one trap, and its line replays', async () => {
+  const s = fresh();
+  const r = await s.act('apply', { treatment: 'inkTrap', ids: ['n4'] });
+  assert.equal(r.traps, 1, 'one trap on the free corner n4');
+  const c = fresh();
+  for (const line of s.scriptText().split('\n')) await runCommand(c, line, { record: false });
+  assert.equal(glyphsJSON(c.font), glyphsJSON(s.font));
+});
+
+test('a typed delete, storage free, open --discard or export accept is a note, never a replayable line', async () => {
+  const { setup } = await import('./support/files.js');
+  const { session, run } = setup();
+  await run('save');
+  await run('save --as "Spare"');
+  const spare = (await run('projects')).find((p) => p.name === 'Spare' || p.familyName === 'Spare' || p.current);
+  await run('edit nudgeNodes ids=n2 dx=4 dy=0');
+  await run(`open ${(await run('projects')).find((p) => !p.current).id} --discard`);
+  await run(`delete ${spare.id} --permanently`);
+  await run('storage free');
+  const exp = await run('export zip --propose');
+  await run(`accept ${exp.proposal ?? [...session.state.exports.keys()][0]}`);
+  const lines = session.scriptText().split('\n');
+  const live = lines.filter((l) => !l.startsWith('#'));
+  for (const bad of [/^open .*--discard/, /^delete /, /^storage free/, /^accept \$/]) assert.ok(!live.some((l) => bad.test(l)), `${bad} must not replay: ${live.join(' | ')}`);
+  assert.ok(lines.some((l) => /^# delete .* --permanently \(deletes a project; not replayed\)$/.test(l)));
+  assert.ok(lines.some((l) => /^# storage free \(frees storage for good; not replayed\)$/.test(l)));
+  assert.ok(lines.some((l) => /^# open .* --discard \(drops unsaved changes; not replayed\)$/.test(l)));
+  assert.ok(lines.some((l) => /^# accept \$\S+ \(writes outside the editor; not replayed\)$/.test(l)));
+});
+
+test('a change from one split scene to another keeps the focus on the split half, and the script replays it so', async () => {
+  const s = fresh();
+  await runCommand(s, 'scene split proof');
+  await runCommand(s, 'scene focus split');
+  await runCommand(s, 'edit nudgeNodes ids=n2 dx=1 dy=0');
+  s.canvas.setSplit('grid'); // another split scene: the focus stays on the split half
+  s.canvas.setFocus('main');
+  s.canvas.setScene('line'); // the main half changes; the split stays grid
+  await runCommand(s, 'edit nudgeNodes ids=n2 dx=1 dy=0');
+  const c = fresh();
+  for (const line of s.scriptText().split('\n')) await runCommand(c, line, { record: false });
+  assert.deepEqual([c.state.scene, c.state.split, c.state.focus], [s.state.scene, s.state.split, s.state.focus]);
+  assert.deepEqual([s.state.scene, s.state.split, s.state.focus], ['line', 'grid', 'main']);
+});

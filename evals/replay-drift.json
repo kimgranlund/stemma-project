@@ -25,6 +25,11 @@
    "run": "2026-12-11-skills-draw-medium.json",
    "id": "glyph-draw-I",
    "reason": "describe(\"draw\") failed then; describe now documents the model's own tools, draw among them."
+  },
+  {
+   "run": "2026-12-11-medium.json",
+   "id": "glyph-delete",
+   "reason": "Called deleteGlyph with glyph, which failed then and the agent retried with name. Since PR 256 (13 December 2026) every op takes glyph, so the first call deletes v and the retry finds no v."
   }
  ]
 }

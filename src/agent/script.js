@@ -49,7 +49,8 @@ export function scriptRecorder(s, { masterName }) {
     // A fresh session shows the letter scene, no split and nothing selected, so the first line only names the glyph and master.
     from ??= { scene: 'letter', split: null, focus: 'main', glyph: null, master: null, allMasters: defaultAllMasters(), selection: '' };
     if (from.split !== to.split) out.push(to.split ? `scene split ${to.split}` : 'scene split off');
-    const focus = from.split !== to.split ? 'main' : from.focus; // opening or closing a split puts the focus back on main
+    // Closing a split puts the focus back on main; changing the split's scene keeps the focus where it was.
+    const focus = to.split ? from.focus : 'main';
     if (from.scene !== to.scene) {
       if (focus !== 'main') out.push('scene focus main');
       out.push(`scene ${to.scene}`);

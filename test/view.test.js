@@ -117,3 +117,20 @@ test('the agent offers a page step as a button, and the person runs report and d
   assert.match(s.scriptText(), /^# report \(a browser step, not replayed\)$/m);
   assert.match(s.scriptText(), /^# diagnostics export \(a browser step, not replayed\)$/m);
 });
+
+test('a refused view call changes nothing: a bad pane id is caught before the scene and glyph move', async () => {
+  const { uiManifest } = await import('../src/ui/uiManifest.js');
+  const { PANELS } = await import('../src/ui/panels/index.js');
+  const s = fresh();
+  s.canvas.setUi({ manifest: uiManifest(PANELS), pane: 'glyphs', tab: 'chat', tool: 'select' });
+  const r = await tools.dispatch(s, 'view', { scene: 'proof', glyph: 'o', master: 'Bold', pane: 'nope' });
+  assert.ok(r.isError);
+  assert.match(r.content, /no pane "nope"/);
+  assert.equal(s.state.scene, 'letter');
+  assert.equal(s.state.glyph, 'n');
+  assert.equal(s.state.ui.pane, 'glyphs');
+  const late = await tools.dispatch(s, 'view', { scene: 'line', line: 'nov', at: 99 });
+  assert.ok(late.isError, 'occurrence 99 is out of range');
+  assert.equal(s.state.scene, 'letter', 'a failure the checks miss puts the view back');
+  assert.equal(s.state.line, null);
+});

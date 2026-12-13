@@ -184,7 +184,7 @@ export default {
       });
       const addTrap = (where) => {
         dropPreview();
-        Promise.resolve(session.act('apply', { treatment: 'inkTrap', target: where })).then(
+        Promise.resolve(session.act('apply', { treatment: 'inkTrap', ids: [where] })).then(
           (r) => tell(r.proposal ? { text: `Proposed an ink trap at ${where}; accept it in Decisions.` } : r.traps ? { text: `Ink trap added at ${where}.` } : { text: r.skipped?.[0]?.reason ?? 'Not added.', warn: true }),
           (err) => tell({ text: err.message, warn: true }));
       };
