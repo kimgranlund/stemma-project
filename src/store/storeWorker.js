@@ -30,7 +30,7 @@ self.onmessage = (event) => {
       // deleting and freeing storage still run (RUNS_WHILE_COPY_FAILS), so the person can make room.
       const result = await s.request(method, args);
       const transfer = result?.bytes instanceof Uint8Array ? [result.bytes.buffer] : [];
-      self.postMessage({ id, ok: true, result }, transfer);
+      self.postMessage({ id, ok: true, result }, { transfer });
     } catch (err) {
       self.postMessage({ id, ok: false, error: { message: err.message, name: err.name } });
     }

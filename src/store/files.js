@@ -78,6 +78,9 @@ export function plannedExportFiles(font, format, options = {}) {
  * gets the images the opened project's layers trace over and returns the hashes it took. The chat's
  * images use it (src/agent/images.js, createImageShelf).
  */
+/**
+ * @param {{ store: any, session: any, download?: (bytes: Uint8Array, fileName: string) => unknown, now?: () => number, newSessionId?: () => string, attachments?: any }} services
+ */
 export function createFileService({ store, session, download = () => {}, now = () => Date.now(), newSessionId = () => globalThis.crypto.randomUUID().slice(0, 8), attachments = null }) {
   const savedEntries = new WeakSet(); // undo entries already written to history
   let sessionId = null;
@@ -265,7 +268,10 @@ export function createFileService({ store, session, download = () => {}, now = (
     return out;
   }
 
-  /** Open a project saved in this browser, by id or name. */
+  /**
+   * Open a project saved in this browser, by id or name.
+   * @param {{ project?: string, discard?: boolean }} [options]
+   */
   async function open({ project, discard = false } = {}) {
     const hit = await findProject(project, 'open');
     refuseUnsaved(discard, `open ${project}`);

@@ -192,7 +192,7 @@ export function buildVocabulary(rawSchemes) {
      * null and is recorded in `ambiguous`, and `senses()` lists the candidates.
      * opts.expect picks the sense: resolve('serif', { expect: 'anatomy' }).
      * @param {string} term
-     * @param {{ log?: boolean, expect?: string }} [opts]
+     * @param {{ log?: boolean, expect?: string | string[] }} [opts]
      */
     resolve(term, { log = true, expect } = {}) {
       const ranked = rankSenses(term, expect);
@@ -208,7 +208,11 @@ export function buildVocabulary(rawSchemes) {
       return best.id;
     },
 
-    /** Every sense of a word, best first: [{ id, scheme, via, prefLabel }]. */
+    /**
+     * Every sense of a word, best first: [{ id, scheme, via, prefLabel }].
+     * @param {string} term
+     * @param {{ expect?: string | string[] }} [opts]
+     */
     senses(term, { expect } = {}) {
       return rankSenses(term, expect).map(({ id, scheme, via, prefLabel }) => ({ id, scheme, via, prefLabel }));
     },
@@ -217,6 +221,8 @@ export function buildVocabulary(rawSchemes) {
      * Find the known terms in a sentence, longest phrase first: "add ink-bleed wells
      * to sharp inside corners" -> inkTrap, sharp, concaveCorner. Words that match
      * nothing come back in `leftover` (common function words are dropped).
+     * @param {string} text
+     * @param {{ expect?: string | string[], maxWords?: number }} [opts]
      */
     scan(text, { expect, maxWords = 5 } = {}) {
       const words = String(text).split(/\s+/).map(normalizeLabel).filter(Boolean);
@@ -280,7 +286,10 @@ export function buildVocabulary(rawSchemes) {
       return s?.concepts.find((c) => (c.notation ?? c.id) === value) ?? null;
     },
 
-    /** Compact glossary for the agent's context: one line per concept. */
+    /**
+     * Compact glossary for the agent's context: one line per concept.
+     * @param {{ schemes?: string[] }} [opts]
+     */
     glossary({ schemes: only } = {}) {
       const lines = [];
       for (const s of schemeList) {
