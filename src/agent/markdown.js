@@ -1,46 +1,286 @@
-// A small, safe reader for the Markdown the model writes in chat replies:
-// **bold**, __bold__, `code` and *italic*. Everything else stays plain text,
-// line breaks included (the chat log keeps white space). Nothing is ever parsed
-// as HTML: tokens become DOM nodes through createElement and textContent.
+// A small, safe reader for the Markdown the model writes in chat replies: the
+// GitHub-flavoured subset a reply uses. Blocks: paragraphs, headings, fenced
+// code, block quotes, bullet and numbered lists (nested by indent), tables
+// (with column alignment) and rules. Inline: **bold**, *italic*, ~~struck~~,
+// `code`, [links](https://…), <https://…> and bare https:// addresses, and
+// backslash escapes. A single line break inside a paragraph stays a line break.
 //
-// Replies stream in pieces, so an opening ** or ` with no closing one yet is
-// shown as plain text until its partner arrives.
+// Nothing is ever parsed as HTML: the parser builds a plain tree of
+// { tag, children } and { text } nodes, and renderInto turns it into DOM nodes
+// through createElement and textContent, from a fixed list of tags. Raw HTML in
+// a reply shows as text. A link becomes an anchor only for http, https and
+// mailto addresses; any other scheme (javascript:, data:, a relative path)
+// leaves its text as plain text.
+//
+// Replies stream in pieces and are parsed again on each piece, so an opening
+// ** or ` with no closing one yet shows as plain text until its partner
+// arrives, and a code fence with no closing fence yet runs to the end.
 
-/** Split text into tokens: { type: 'text' | 'strong' | 'em' | 'code', text }. */
-export function tokenize(text) {
+/**
+ * @typedef {{ text: string }} MdText
+ * @typedef {{ tag: string, children?: MdNode[], href?: string, start?: number, align?: string, lang?: string }} MdElement
+ * @typedef {MdText | MdElement} MdNode
+ */
+
+const FENCE = /^( {0,3})(`{3,}|~{3,})[ \t]*([^`\s]*)[^`]*$/;
+const HEADING = /^ {0,3}(#{1,6})(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*$/;
+const RULE = /^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/;
+const QUOTE = /^ {0,3}> ?/;
+const ITEM = /^( {0,12})([-*+]|\d{1,9}[.)])([ \t]+|$)(.*)$/;
+const DELIMITER_CELL = /^:?-+:?$/;
+
+/** Parse a reply into block nodes. */
+export function parseMarkdown(text) {
+  return blocks(String(text).replace(/\r\n?/g, '\n').split('\n'));
+}
+
+/** True if a line starts a block that ends a paragraph. */
+function startsBlock(lines, i) {
+  const s = lines[i];
+  return FENCE.test(s) || HEADING.test(s) || RULE.test(s) || QUOTE.test(s) || ITEM.test(s) || isTableStart(lines, i);
+}
+
+/** The cells of a table row, split on pipes outside code spans and escapes. */
+function cells(line) {
+  let s = line.trim();
+  if (s.startsWith('|')) s = s.slice(1);
+  if (s.endsWith('|') && !s.endsWith('\\|')) s = s.slice(0, -1);
   const out = [];
-  const push = (type, t) => {
+  let cur = '', tick = 0;
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (c === '\\' && s[i + 1] === '|') { cur += tick ? '\\|' : '|'; i++; continue; }
+    if (c === '`') {
+      let n = 1;
+      while (s[i + n] === '`') n++;
+      if (!tick) tick = n; else if (tick === n) tick = 0;
+      cur += '`'.repeat(n); i += n - 1; continue;
+    }
+    if (c === '|' && !tick) { out.push(cur.trim()); cur = ''; continue; }
+    cur += c;
+  }
+  out.push(cur.trim());
+  return out;
+}
+
+function isTableStart(lines, i) {
+  if (!lines[i]?.includes('|') || lines[i + 1] === undefined || !lines[i + 1].includes('-')) return false;
+  const delim = cells(lines[i + 1]);
+  return delim.every((c) => DELIMITER_CELL.test(c)) && delim.length === cells(lines[i]).length;
+}
+
+/** @returns {MdNode[]} */
+function blocks(lines) {
+  /** @type {MdNode[]} */
+  const out = [];
+  let i = 0;
+  while (i < lines.length) {
+    const line = lines[i];
+    let m;
+    if (!line.trim()) { i++; continue; }
+    if ((m = FENCE.exec(line))) {
+      const [, indent, fence, lang] = m;
+      const body = [];
+      i++;
+      while (i < lines.length && !new RegExp(`^ {0,3}${fence[0] === '`' ? '`' : '~'}{${fence.length},}[ \\t]*$`).test(lines[i])) {
+        body.push(lines[i].replace(new RegExp(`^ {0,${indent.length}}`), ''));
+        i++;
+      }
+      i++;
+      /** @type {MdElement} */
+      const code = { tag: 'code', children: [{ text: body.join('\n') }] };
+      if (lang) code.lang = lang;
+      out.push({ tag: 'pre', children: [code] });
+      continue;
+    }
+    if ((m = HEADING.exec(line))) { out.push({ tag: `h${m[1].length}`, children: parseInline(m[2] ?? '') }); i++; continue; }
+    if (RULE.test(line)) { out.push({ tag: 'hr' }); i++; continue; }
+    if (QUOTE.test(line)) {
+      const body = [];
+      while (i < lines.length && lines[i].trim() && (QUOTE.test(lines[i]) || !startsBlock(lines, i))) body.push(lines[i++].replace(QUOTE, ''));
+      out.push({ tag: 'blockquote', children: blocks(body) });
+      continue;
+    }
+    if (isTableStart(lines, i)) { i = table(lines, i, out); continue; }
+    if (ITEM.test(line)) { i = list(lines, i, out); continue; }
+    const para = [line.trim()];
+    i++;
+    while (i < lines.length && lines[i].trim() && !startsBlock(lines, i)) para.push(lines[i++].trim());
+    out.push({ tag: 'p', children: parseInline(para.join('\n')) });
+  }
+  return out;
+}
+
+/** A table from its header row at lines[i]; returns the index after it. */
+function table(lines, i, out) {
+  const head = cells(lines[i]);
+  const align = cells(lines[i + 1]).map((c) => (c.startsWith(':') && c.endsWith(':') ? 'center' : c.endsWith(':') ? 'right' : c.startsWith(':') ? 'left' : ''));
+  const row = (list, tag) => ({
+    tag: 'tr',
+    children: head.map((_, k) => {
+      /** @type {MdElement} */
+      const cell = { tag, children: parseInline(list[k] ?? '') };
+      if (align[k]) cell.align = align[k];
+      return cell;
+    }),
+  });
+  const body = [];
+  i += 2;
+  while (i < lines.length && lines[i].trim() && lines[i].includes('|') && !FENCE.test(lines[i])) body.push(row(cells(lines[i++]), 'td'));
+  /** @type {MdNode[]} */
+  const parts = [{ tag: 'thead', children: [row(head, 'th')] }];
+  if (body.length) parts.push({ tag: 'tbody', children: body });
+  out.push({ tag: 'table', children: parts });
+  return i;
+}
+
+/** A list from its first item at lines[i]; returns the index after it. */
+function list(lines, i, out) {
+  const first = ITEM.exec(lines[i]);
+  const ordered = /\d/.test(first[2]);
+  const indent = first[1].length;
+  const items = [];
+  while (i < lines.length) {
+    const m = ITEM.exec(lines[i]);
+    if (!m || m[1].length !== indent || /\d/.test(m[2]) !== ordered || RULE.test(lines[i])) break;
+    // Continuation lines belong to the item when indented past its marker.
+    const width = indent + m[2].length + Math.min(m[3].length || 1, 4);
+    const body = [m[4]];
+    i++;
+    while (i < lines.length) {
+      const s = lines[i];
+      const lead = s.length - s.trimStart().length;
+      if (!s.trim()) {
+        // A blank line ends the item unless the next line is indented into it.
+        const next = lines[i + 1];
+        if (next !== undefined && next.trim() && next.length - next.trimStart().length >= width) { body.push(''); i++; continue; }
+        break;
+      }
+      if (lead >= width) { body.push(s.slice(width)); i++; continue; }
+      // A lazy line continues the item's paragraph, unless it starts a block.
+      if (lead > indent || !startsBlock(lines, i)) {
+        if (ITEM.test(s)) break;
+        body.push(s.trim()); i++; continue;
+      }
+      break;
+    }
+    let kids = blocks(body);
+    // A tight item holds its text directly, not in a paragraph.
+    if (kids[0] && 'tag' in kids[0] && kids[0].tag === 'p') kids = [...(kids[0].children ?? []), ...kids.slice(1)];
+    items.push({ tag: 'li', children: kids });
+    // A blank line between items keeps the list going.
+    if (!lines[i]?.trim() && ITEM.exec(lines[i + 1] ?? '')?.[1].length === indent) i++;
+  }
+  /** @type {MdElement} */
+  const node = { tag: ordered ? 'ol' : 'ul', children: items };
+  const start = parseInt(first[2], 10);
+  if (ordered && start !== 1) node.start = start;
+  out.push(node);
+  return i;
+}
+
+const PUNCT = /[!"#$%&'()*+,\-./:;<=>?@[\\\]^_`{|}~]/;
+const BARE_URL = /^https?:\/\/[^\s<>]*[^\s<>.,:;"'!?)\]]/;
+
+/** Parse inline text into nodes. */
+export function parseInline(text) {
+  /** @type {MdNode[]} */
+  const out = [];
+  const push = (t) => {
     if (!t) return;
     const last = out.at(-1);
-    if (type === 'text' && last?.type === 'text') last.text += t;
-    else out.push({ type, text: t });
+    if (last && !('tag' in last)) last.text += t; else out.push({ text: t });
   };
   let i = 0;
   while (i < text.length) {
+    const c = text[i];
     const rest = text.slice(i);
     let m;
-    if ((m = /^`([^`\n]+)`/.exec(rest))) { push('code', m[1]); i += m[0].length; continue; }
-    if ((m = /^\*\*(?=\S)([\s\S]*?\S)\*\*/.exec(rest)) || (m = /^__(?=\S)([\s\S]*?\S)__/.exec(rest))) { push('strong', m[1]); i += m[0].length; continue; }
-    // *italic* needs a non-space after the opening star and no star inside, so
-    // "2 * 3 * 4" and list bullets ("* item") stay text.
-    if ((m = /^\*(?=[^\s*])([^*\n]*?[^\s*])\*(?!\*)/.exec(rest))) { push('em', m[1]); i += m[0].length; continue; }
+    if (c === '\\' && PUNCT.test(text[i + 1] ?? '')) { push(text[i + 1]); i += 2; continue; }
+    if (c === '\n') { out.push({ tag: 'br' }); i++; continue; }
+    if (c === '`') {
+      const run = /^`+/.exec(rest)[0];
+      const close = new RegExp(`(?<!\`)${run}(?!\`)`).exec(rest.slice(run.length));
+      if (close) {
+        let code = rest.slice(run.length, run.length + close.index).replace(/\n/g, ' ');
+        if (/^ .*[^ ].* $/.test(code)) code = code.slice(1, -1);
+        out.push({ tag: 'code', children: [{ text: code }] });
+        i += run.length * 2 + close.index;
+        continue;
+      }
+      push(run); i += run.length; continue;
+    }
+    if (c === '[' && (m = link(rest))) {
+      if (m.href) out.push({ tag: 'a', href: m.href, children: parseInline(m.label) });
+      else out.push(...parseInline(m.label));
+      i += m.length; continue;
+    }
+    if (c === '<' && (m = /^<((?:https?:\/\/|mailto:)[^\s<>]+)>/.exec(rest))) {
+      out.push({ tag: 'a', href: m[1], children: [{ text: m[1].replace(/^mailto:/, '') }] }); i += m[0].length; continue;
+    }
+    if (c === 'h' && !/\w/.test(text[i - 1] ?? '') && (m = BARE_URL.exec(rest))) {
+      out.push({ tag: 'a', href: m[0], children: [{ text: m[0] }] }); i += m[0].length; continue;
+    }
+    if ((m = /^\*\*\*(?=\S)([\s\S]*?\S)\*\*\*/.exec(rest))) { out.push({ tag: 'strong', children: [{ tag: 'em', children: parseInline(m[1]) }] }); i += m[0].length; continue; }
+    if ((m = /^\*\*(?=\S)([\s\S]*?\S)\*\*/.exec(rest))) { out.push({ tag: 'strong', children: parseInline(m[1]) }); i += m[0].length; continue; }
+    if (!/\w/.test(text[i - 1] ?? '') && (m = /^__(?=\S)([\s\S]*?\S)__(?!\w)/.exec(rest))) { out.push({ tag: 'strong', children: parseInline(m[1]) }); i += m[0].length; continue; }
+    if ((m = /^~~(?=\S)([\s\S]*?\S)~~/.exec(rest))) { out.push({ tag: 'del', children: parseInline(m[1]) }); i += m[0].length; continue; }
+    // *italic* needs a non-space after the opening star and before the closing
+    // one, so "2 * 3 * 4" stays text; _italic_ also needs word edges, so
+    // m_light and n_alt stay text.
+    if ((m = /^\*(?=[^\s*])((?:\*\*[^*]+\*\*|[^*])*?[^\s*])\*(?!\*)/.exec(rest))) { out.push({ tag: 'em', children: parseInline(m[1]) }); i += m[0].length; continue; }
+    if (!/\w/.test(text[i - 1] ?? '') && (m = /^_(?=[^\s_])([^_]*?[^\s_])_(?!\w)/.exec(rest))) { out.push({ tag: 'em', children: parseInline(m[1]) }); i += m[0].length; continue; }
     // Plain text up to the next character that could open a token.
-    m = /^[\s\S][^*_`]*/.exec(rest);
-    push('text', m[0]);
+    m = /^[\s\S][^\\\n`[<h*_~]*/.exec(rest);
+    push(m[0]);
     i += m[0].length;
   }
   return out;
 }
 
-const TAGS = { strong: 'strong', em: 'em', code: 'code' };
+/** A [label](url "title") link at the start of s, or null. href is null when the address is not allowed. */
+function link(s) {
+  let depth = 0, end = -1;
+  for (let k = 0; k < s.length; k++) {
+    if (s[k] === '\\') { k++; continue; }
+    if (s[k] === '[') depth++;
+    else if (s[k] === ']' && --depth === 0) { end = k; break; }
+  }
+  if (end < 0) return null;
+  const m = /^\(\s*(<[^<>\n]*>|[^\s()]*(?:\([^\s()]*\)[^\s()]*)*)(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)/.exec(s.slice(end + 1));
+  if (!m) return null;
+  const url = m[1].replace(/^<|>$/g, '');
+  return { label: s.slice(1, end), href: safeLinkHref(url), length: end + 1 + m[0].length };
+}
+
+/** The address if a link may point there (http, https, mailto), else null. */
+export function safeLinkHref(url) {
+  return /^(https?:\/\/[^\s]+|mailto:[^\s]+)$/i.test(url) ? url : null;
+}
+
+const TAGS = new Set(['p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'pre', 'code', 'blockquote', 'ul', 'ol', 'li',
+  'table', 'thead', 'tbody', 'tr', 'th', 'td', 'hr', 'br', 'strong', 'em', 'del', 'a']);
+
+/** Build DOM nodes for parsed nodes. */
+function build(nodes, doc) {
+  return nodes.map((n) => {
+    if (!('tag' in n)) return doc.createTextNode(n.text);
+    if (!TAGS.has(n.tag)) return doc.createTextNode('');
+    const el = doc.createElement(n.tag);
+    if (n.tag === 'a') {
+      el.setAttribute('href', n.href);
+      el.setAttribute('target', '_blank');
+      el.setAttribute('rel', 'noopener noreferrer');
+    }
+    if (n.start !== undefined) el.setAttribute('start', String(n.start));
+    if (n.align) el.className = `md-${n.align}`;
+    if (n.lang) el.setAttribute('data-lang', n.lang);
+    if (n.children?.length) el.append(...build(n.children, doc));
+    return el;
+  });
+}
 
 /** Replace an element's content with the rendered text. `doc` is the document to build nodes in. */
 export function renderInto(el, text, doc = el.ownerDocument) {
-  const nodes = tokenize(text).map((t) => {
-    if (t.type === 'text') return doc.createTextNode(t.text);
-    const n = doc.createElement(TAGS[t.type]);
-    n.textContent = t.text;
-    return n;
-  });
-  el.replaceChildren(...nodes);
+  el.replaceChildren(...build(parseMarkdown(text), doc));
 }
