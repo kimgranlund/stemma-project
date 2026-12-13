@@ -1,0 +1,19 @@
+{
+  "id": "kernel",
+  "layer": "L2",
+  "mayImport": [
+    "core",
+    "ops",
+    "treatments"
+  ],
+  "runsIn": [
+    "page",
+    "worker",
+    "node"
+  ],
+  "dom": false,
+  "public": [
+    "index.js"
+  ],
+  "note": "Composes the shared registry from the L0 ops and the treatment ops, so ops/ imports nothing above L0."
+}

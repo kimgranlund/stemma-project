@@ -18,7 +18,8 @@
     "src/skills/**/*.js",
     "src/tools/**/*.js",
     "src/diag/**/*.js",
-    "src/data/**/*.js"
+    "src/data/**/*.js",
+    "src/kernel/**/*.js"
   ],
   "exclude": [
     "src/vendor/**"

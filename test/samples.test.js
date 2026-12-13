@@ -147,7 +147,7 @@ test('samples: saved with the project and read back on open; cancel restores the
 test('samples: the agent sample tool and its CLI line reach the same result', async () => {
   const { session, run } = setup();
   const { createModelTools } = await import('../src/tools/modelTools.js');
-  const { registry } = await import('../src/ops/index.js');
+  const { registry } = await import('../src/kernel/index.js');
   const tools = createModelTools(registry);
   const input = { action: 'save', name: 'nov', text: 'nov', at: 'last n', size: 48 };
   const r = JSON.parse((await tools.dispatch(session, 'sample', input)).content);

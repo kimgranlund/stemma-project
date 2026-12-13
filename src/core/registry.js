@@ -228,5 +228,3 @@ export function createRegistry() {
   };
 }
 
-/** The shared registry. src/ops/index.js registers the L0 operations on it. */
-export const registry = createRegistry();

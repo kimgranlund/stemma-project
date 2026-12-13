@@ -11,7 +11,7 @@ import { createMemoryFS } from '../src/store/fs.js';
 import { createProjectStore } from '../src/store/store.js';
 import { createFileService } from '../src/store/files.js';
 import { readGlif, writeGlif } from '../src/store/glif.js';
-import { registry } from '../src/ops/index.js';
+import { registry } from '../src/kernel/index.js';
 import { imageHash, backgroundImageHashes, attachmentCandidates } from '../src/core/backgroundImage.js';
 import { backgroundMarkup } from '../src/canvas/render.js';
 

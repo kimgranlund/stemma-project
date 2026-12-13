@@ -3,7 +3,7 @@
 // proposal ($pN); script is not built yet. commitTools.js settles proposals and history;
 // tuneTools.js holds recipes, spacing and tune.
 
-import { registry } from '../ops/index.js';
+import { registry } from '../kernel/index.js';
 import { runStepsOnFont } from '../core/compose.js';
 import { parseAddress, masterById, resolveTarget, findPoint, settingsOf, layerInView, masterOfTarget } from '../core/model.js';
 import { inkTargetsInPool, dryRunInPool } from '../workers/jobs.js';

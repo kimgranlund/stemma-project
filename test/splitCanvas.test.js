@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { createSampleFont } from '../src/data/sampleFont.js';
 import { createSession } from '../src/agent/session.js';
 import { runCommand } from '../src/agent/cli.js';
-import { registry } from '../src/ops/index.js';
+import { registry } from '../src/kernel/index.js';
 import { createView } from '../src/canvas/view.js';
 import { createStage } from '../src/canvas/render.js';
 import { drawHalf } from '../src/canvas/stageHalf.js';

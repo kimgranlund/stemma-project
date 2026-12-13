@@ -4,6 +4,7 @@
   "mayImport": [
     "core",
     "ops",
+    "kernel",
     "select",
     "vocab",
     "tools"

@@ -1,12 +1,11 @@
-// Registers every L0 operation on the shared registry. Import this module once
-// (the app, the agent and the workers all do) and the registry is complete.
+// Registers every L0 operation on a registry. The shared registry, with the
+// treatment operations too, is composed in src/kernel/index.js: import it from
+// there. This folder imports nothing above L0 (rule A3).
 
-import { registry } from '../core/registry.js';
 import { register as node } from './node.js';
 import { register as handle } from './handle.js';
 import { register as segment } from './segment.js';
 import { register as path } from './path.js';
-import { register as treatment } from '../treatments/ops.js';
 import { register as glyph } from './glyph.js';
 import { register as metrics } from './metrics.js';
 import { register as shape } from './shape.js';
@@ -28,7 +27,6 @@ export function registerAll(reg) {
   handle(reg);
   segment(reg);
   path(reg);
-  treatment(reg);
   glyph(reg);
   metrics(reg);
   shape(reg);
@@ -45,7 +43,3 @@ export function registerAll(reg) {
   font(reg);
   return reg;
 }
-
-if (!registry.has('moveNodes')) registerAll(registry);
-
-export { registry };

@@ -3,7 +3,7 @@
 // the project fields it read and wrote. Split from session.js; each helper reads the session state s, and
 // applyGlyphChanges replaces s.font.
 
-import { registry } from '../ops/index.js';
+import { registry } from '../kernel/index.js';
 import { localizeArgs } from '../core/compose.js';
 import { parseAddress, masterById, resolveTarget, brokenComponents } from '../core/model.js';
 import { ensureGlyphIds } from '../core/ids.js';

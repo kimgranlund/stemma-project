@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { registry } from '../src/ops/index.js';
+import { registry } from '../src/kernel/index.js';
 import { segmentsOf, segmentCubic, pathDirection, findPoint } from '../src/core/model.js';
 import { cubicAt, cubicNearest, dist, signedTurn, sub } from '../src/core/geometry.js';
 import { ovalLayer, squareLayer, pt, near } from './helpers.js';

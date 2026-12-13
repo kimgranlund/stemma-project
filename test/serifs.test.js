@@ -5,7 +5,7 @@ import { createSession } from '../src/agent/session.js';
 import { runCommand } from '../src/agent/cli.js';
 import { checkCompatibility } from '../src/core/checks.js';
 import { findPoint } from '../src/core/model.js';
-import { registry } from '../src/ops/index.js';
+import { registry } from '../src/kernel/index.js';
 import { serif, endingGeometry } from '../src/treatments/serif.js';
 import { liveLayer, treatmentEnv } from '../src/treatments/index.js';
 import { inkRuns } from '../src/measure/ink.js';

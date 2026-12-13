@@ -2,7 +2,7 @@
 // (preview, commitSteps, selection, scenes, glyph and master in view). Drags go
 // through the same operations as the agent's edits.
 
-import { registry } from '../ops/index.js';
+import { registry } from '../kernel/index.js';
 import { runStepsOnGlyph } from '../core/compose.js';
 import { masterById, defaultMasterOf, splitTarget, layerInView } from '../core/model.js';
 import { SCENES, sceneById } from '../core/scenes.js';

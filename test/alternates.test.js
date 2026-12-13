@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { caltRule, applyCalt, caltFeatureText, checkPairs } from '../src/core/alternates.js';
 import { textToGlyphs, defaultProofText } from '../src/core/text.js';
-import { registry } from '../src/ops/index.js';
+import { registry } from '../src/kernel/index.js';
 import { runStepsOnFont } from '../src/core/compose.js';
 import { createSession } from '../src/agent/session.js';
 import { runCommand } from '../src/agent/cli.js';

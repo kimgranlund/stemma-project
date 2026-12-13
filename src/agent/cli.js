@@ -47,7 +47,7 @@
 //   draw K            draw K --replace          draw Q --skeleton '{"case":"upper",...}' -- Draw Q
 //   recipes U+dieresiscomb+acutecomb=Udieresisacute --build -- Stacked accents
 
-import { registry } from '../ops/index.js';
+import { registry } from '../kernel/index.js';
 import { vocab } from '../vocab/index.js';
 import { COMMANDS } from '../tools/commands.js';
 import { SCENES, sceneById } from '../core/scenes.js';

@@ -15,12 +15,12 @@ The L0 operations: the only code that changes geometry. Each file registers one 
 | `glyph.js` | glyph namespace: createGlyph, deleteGlyph, renameGlyph, setUnicodes, restoreGlyphs. |
 | `handle.js` | handle namespace: moveHandle, balanceHandles, setTension, deleteHandles, addHandle |
 | `image.js` | image namespace: addImage, setImage, deleteImage. |
-| `index.js` | Registers every L0 operation on the shared registry. |
+| `index.js` | Registers every L0 operation on a registry. |
 | `intermediate.js` | master namespace, intermediate layers (a Glyphs brace layer, a designspace sparse layer source): addIntermediate, setIntermediate, deleteIntermediate. |
 | `kerning.js` | kerning namespace: setKerningPair, deleteKerningPair, setKerningGroup. |
 | `master.js` | master namespace: addMaster, deleteMaster, setMaster, setDefaultMaster, setLocations. |
 | `metrics.js` | metrics namespace: setWidth, setSidebearings, setMetricsKey. |
-| `module.json` | The folder's manifest: layer L0, may import core, pathops, vocab, treatments; runs in page, worker, node. |
+| `module.json` | The folder's manifest: layer L0, may import core, pathops, vocab; runs in page, worker, node. |
 | `node.js` | node namespace: insertNode, insertNodeAtExtremum, deleteNodes, moveNodes, nudgeNodes, setNodeType, alignPoints |
 | `path.js` | path namespace: openPathAtNode, connectEnds, closePath, setStartNode, reversePath, correctDirection, addExtremes, tidyPaths, addPath, addPathPoints, deletePath, transformPoints, … |
 | `segment.js` | segment namespace: lineToCurve, curveToLine, reshapeSegment, splitPath |

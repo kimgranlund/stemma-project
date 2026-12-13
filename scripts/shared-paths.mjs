@@ -10,7 +10,7 @@ import { realpathSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
 /** The shared contracts: the core model, the vocabulary, the op registry and folder manifests. */
-export const SHARED = [/^src\/core\//, /^src\/vocab\/schemes\//, /^src\/ops\/index\.js$/, /^src\/[^/]+\/module\.json$/, /^src\/skills\/registry\.json$/];
+export const SHARED = [/^src\/core\//, /^src\/vocab\/schemes\//, /^src\/ops\/index\.js$/, /^src\/kernel\/index\.js$/, /^src\/[^/]+\/module\.json$/, /^src\/skills\/registry\.json$/];
 /** What may change alongside a contract. */
 const ALONGSIDE = [/^test\//, /^docs\//, /^evals\//, /(^|\/)(INDEX|INSTRUCTIONS|README)\.md$/, /^CLAUDE\.md$/, /^\.claude\//, /^scripts\/lint\/baseline\.json$/];
 

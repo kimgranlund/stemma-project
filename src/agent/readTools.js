@@ -3,7 +3,7 @@
 // glyph's outline are in outlineTools.js, and about text in textTools.js.
 // Each has a CLI spelling in cli.js.
 
-import { registry } from '../ops/index.js';
+import { registry } from '../kernel/index.js';
 import { parseAddress, masterById, layerMetrics, layerBounds, componentUses, isInkAddress, layerInView, masterOfTarget, resolveTarget, targetLabel, sourceTargets } from '../core/model.js';
 import { checkGlyph, checkZones } from '../core/checks.js';
 import { fieldLines } from '../core/projectFields.js';

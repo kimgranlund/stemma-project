@@ -1,7 +1,7 @@
 // The session's API: what the page, the CLI, the chat and the file service call, beside the
 // tools. Split from session.js; it reads the state and helpers the tool families share.
 
-import { registry } from '../ops/index.js';
+import { registry } from '../kernel/index.js';
 import { parseAddress, masterById, findPoint, settingsOf, layerInView } from '../core/model.js';
 import { vocab } from '../vocab/index.js';
 import { createWordQueue } from '../vocab/queue.js';

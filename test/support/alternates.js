@@ -9,7 +9,7 @@
 
 import { makeLayer } from '../../src/core/model.js';
 import { ensureGlyphIds } from '../../src/core/ids.js';
-import { registry } from '../../src/ops/index.js';
+import { registry } from '../../src/kernel/index.js';
 import { runStepsOnFont } from '../../src/core/compose.js';
 import { writeSources, readSources } from '../../src/store/ufo.js';
 import { writePlist } from '../../src/formats/plist.js';

@@ -20,7 +20,7 @@
 import { readFileSync, readdirSync, createWriteStream, mkdirSync, existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { registry } from '../src/ops/index.js';
+import { registry } from '../src/kernel/index.js';
 import { createModelTools } from '../src/tools/modelTools.js';
 import * as upstream from './upstream.mjs';
 

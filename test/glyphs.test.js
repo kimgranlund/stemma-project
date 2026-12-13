@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { registry } from '../src/ops/index.js';
+import { registry } from '../src/kernel/index.js';
 import { runStepsOnFont } from '../src/core/compose.js';
 import { layerBounds, layerMetrics } from '../src/core/model.js';
 import { glyphNameFor, codePointForName, parseCodePoint, guessCategory } from '../src/core/unicode.js';

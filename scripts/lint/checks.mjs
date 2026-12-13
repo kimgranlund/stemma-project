@@ -54,6 +54,11 @@ const folderOf = (file) => file.split('/')[1] && file.startsWith('src/') ? (file
 
 const MODULE_KEYS = { id: 'string', layer: 'string', mayImport: 'array', runsIn: 'array', dom: 'boolean', public: 'array', note: 'string' };
 const LAYERS = ['foundation', 'L0', 'L1', 'L2', 'L3', 'L4', 'io', 'app', 'ui', 'vendor'];
+// A3: the stack, bottom first. A folder may import only folders of its own rank or lower;
+// same-rank imports are allowed when listed and acyclic. io sits above L2 (export bakes
+// treatments) and below L4 (the agent and the tools save and export). Decision of
+// 13 December 2026, docs/design/code-rubric.md.
+const LAYER_RANK = { foundation: 0, vendor: 0, L0: 1, L1: 2, L2: 3, L3: 4, io: 5, L4: 6, ui: 7, app: 8 };
 const RUNS_IN = ['page', 'worker', 'node'];
 // The files a Web Worker starts from: everything they reach must run in a worker.
 const WORKER_ENTRIES = ['src/workers/worker.js', 'src/store/storeWorker.js'];
@@ -73,10 +78,28 @@ export function readModules(root) {
   return out;
 }
 
-/** R3: every src folder has a well-formed module.json, and its mayImport names real folders and its public list names real files. */
+/** The cycles in the mayImport graph, each as a list of folders starting at its alphabetically first one. */
+function importCycles(mods) {
+  const out = new Map();
+  const next = (n) => (Array.isArray(mods[n]?.mayImport) ? mods[n].mayImport.filter((m) => Object.hasOwn(mods, m)) : []);
+  const walkFrom = (start, n, path) => {
+    for (const m of next(n)) {
+      if (m === start) {
+        const cyc = [...path];
+        const i = cyc.indexOf([...cyc].sort()[0]);
+        const rot = [...cyc.slice(i), ...cyc.slice(0, i)];
+        out.set(rot.join(' -> '), rot);
+      } else if (!path.includes(m) && m > start) walkFrom(start, m, [...path, m]);
+    }
+  };
+  for (const n of Object.keys(mods).sort()) walkFrom(n, n, [n]);
+  return [...out.values()];
+}
+
+/** R3: every src folder has a well-formed module.json, and its mayImport names real folders and its public list names real files. A3: no folder lists one of a higher layer, and the lists hold no cycle. */
 const modules = {
   name: 'modules',
-  criteria: 'R3',
+  criteria: 'R3 A3',
   input: (root) => ({ mods: readModules(root), files: new Set(walk(join(root, 'src'), { ext: /./, skip: /\/node_modules\// }).map((p) => relative(join(root, 'src'), p).split('\\').join('/'))) }),
   scan({ mods, files }) {
     const out = [];
@@ -94,6 +117,7 @@ const modules = {
       for (const r of Array.isArray(rec.runsIn) ? rec.runsIn : []) if (!RUNS_IN.includes(r)) out.push({ key: `${name}.runsIn`, message: `${at}: runsIn ${r} is not one of ${RUNS_IN.join(', ')}` });
       for (const m of Array.isArray(rec.mayImport) ? rec.mayImport : []) if (m === name) out.push({ key: `${name}.mayImport.${m}`, message: `${at}: a folder does not list itself in mayImport` });
       else if (!Object.hasOwn(mods, m)) out.push({ key: `${name}.mayImport.${m}`, message: `${at}: mayImport names ${m}, which is not a folder in src/` });
+      else if (LAYER_RANK[mods[m]?.layer] > LAYER_RANK[rec.layer]) out.push({ key: `${name}.mayImport.${m}.up`, message: `${at}: ${name} (${rec.layer}) lists ${m} (${mods[m].layer}), a higher layer. Imports point down the stack (${Object.entries(LAYER_RANK).map(([k, v]) => `${k} ${v}`).join(', ')}): move the shared code down, or compose both from a folder above them, as src/kernel/ composes ops and treatments. Rule A3, .claude/rules/layering.md.` });
       const pub = Array.isArray(rec.public) ? rec.public : [];
       for (const f of pub) {
         if (typeof f !== 'string' || f.startsWith('/') || f.split('/').includes('..')) out.push({ key: `${name}.public.${f}`, message: `${at}: public entry ${JSON.stringify(f)} must be a path inside src/${name}/, such as index.js` });
@@ -102,6 +126,7 @@ const modules = {
       if (new Set(pub).size !== pub.length) out.push({ key: `${name}.public.duplicate`, message: `${at}: public lists a file twice` });
       if (rec.dom && rec.runsIn?.includes('worker')) out.push({ key: `${name}.dom`, message: `${at}: a folder that runs in a worker cannot touch the DOM` });
     }
+    for (const cyc of importCycles(mods)) out.push({ key: `cycle ${cyc.join(' -> ')}`, message: `src/*/module.json: the mayImport lists form a cycle, ${[...cyc, cyc[0]].join(' -> ')}. Break it by moving the shared code to the lowest folder (rule A3).` });
     return out;
   },
   bad: {
@@ -110,10 +135,13 @@ const modules = {
       ops: null,
       pathops: { id: 'path', layer: 'L0', mayImport: 'core', runsIn: ['worker'], dom: true },
       draw: { error: 'Unexpected token' },
+      measure: { id: 'measure', layer: 'L1', mayImport: ['treatments'], runsIn: ['page'], dom: false, public: [] },
+      treatments: { id: 'treatments', layer: 'L2', mayImport: ['select'], runsIn: ['page'], dom: false, public: [] },
+      select: { id: 'select', layer: 'L1', mayImport: ['measure'], runsIn: ['page'], dom: false, public: [] },
     },
     files: new Set(['core/model.js', 'core/data.json']),
   },
-  expect: ['missing ops', 'json draw', 'core.layer', 'core.runsIn', 'core.extra', 'core.mayImport.nowhere', 'core.mayImport.core', 'core.public.gone.js', 'core.public.../ops/index.js', 'core.public.duplicate', 'core.public.3', 'core.public./abs.js', 'pathops.id', 'pathops.mayImport', 'pathops.public', 'pathops.dom'],
+  expect: ['measure.mayImport.treatments.up', 'cycle measure -> treatments -> select', 'missing ops', 'json draw', 'core.layer', 'core.runsIn', 'core.extra', 'core.mayImport.nowhere', 'core.mayImport.core', 'core.public.gone.js', 'core.public.../ops/index.js', 'core.public.duplicate', 'core.public.3', 'core.public./abs.js', 'pathops.id', 'pathops.mayImport', 'pathops.public', 'pathops.dom'],
 };
 
 const layers = {
@@ -185,7 +213,7 @@ const VERBS = ['add', 'insert', 'delete', 'move', 'set', 'convert', 'split', 'jo
 const opNames = {
   name: 'op-names',
   criteria: 'N2 N3',
-  input: async () => (await import('../../src/ops/index.js')).registry.list(),
+  input: async () => (await import('../../src/kernel/index.js')).registry.list(),
   scan(ops) {
     const out = [];
     for (const o of ops) {
@@ -202,7 +230,7 @@ const opNames = {
 const argNames = {
   name: 'arg-names',
   criteria: 'N4',
-  input: async () => { const { registry } = await import('../../src/ops/index.js'); return registry.names().map((n) => registry.describe(n)); },
+  input: async () => { const { registry } = await import('../../src/kernel/index.js'); return registry.names().map((n) => registry.describe(n)); },
   scan(ops) {
     const out = [];
     for (const o of ops) {
@@ -221,7 +249,7 @@ const argNames = {
 const opEffects = {
   name: 'op-effects',
   criteria: 'S1',
-  input: async () => (await import('../../src/ops/index.js')).registry.list(),
+  input: async () => (await import('../../src/kernel/index.js')).registry.list(),
   scan: (ops) => ops.filter((o) => o.effects.structural && o.masters !== 'all')
     .map((o) => ({ key: o.name, message: `${o.name} is structural but runs in one master; structural edits run in every master` })),
   bad: [{ name: 'addPath', effects: { structural: true }, masters: 'local' }],
@@ -230,7 +258,7 @@ const opEffects = {
 const opPairs = {
   name: 'op-pairs',
   criteria: 'S2',
-  input: async () => { const { registry } = await import('../../src/ops/index.js'); return registry.names().map((n) => registry.get(n)); },
+  input: async () => { const { registry } = await import('../../src/kernel/index.js'); return registry.names().map((n) => registry.get(n)); },
   scan(ops) {
     const names = new Set(ops.map((o) => o.name));
     return ops.filter((o) => /^(add|insert|create|attach)[A-Z]/.test(o.name)).filter((o) => !(o.inverse && names.has(o.inverse)))
@@ -245,7 +273,7 @@ const cliParity = {
   name: 'cli-parity',
   criteria: 'N5',
   input: async () => {
-    const { registry } = await import('../../src/ops/index.js');
+    const { registry } = await import('../../src/kernel/index.js');
     const { createModelTools } = await import('../../src/tools/modelTools.js');
     const { COMMANDS } = await import('../../src/tools/commands.js');
     return { tools: createModelTools(registry).names(), commands: COMMANDS };
@@ -524,7 +552,7 @@ const glossary = {
   name: 'glossary',
   criteria: 'N1',
   input: async (root) => {
-    const { registry } = await import('../../src/ops/index.js');
+    const { registry } = await import('../../src/kernel/index.js');
     const { schemes } = await import('../../src/vocab/index.js');
     return {
       ops: registry.list().map((o) => ({ key: `op ${o.name}`, text: o.summary })),
