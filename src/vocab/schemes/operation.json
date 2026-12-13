@@ -163,7 +163,7 @@
     {
       "id": "operation:balance-handles", "code": "balanceHandles",
       "prefLabel": "balance handles",
-      "definition": "Set both handle tensions of each curve segment to their mean, without moving nodes (⌘K: Balance handles).",
+      "definition": "Set both handle tensions of each curve segment to their mean, without moving nodes (in ⌘K).",
       "namespace": "handle",
       "effects": {
         "structural": false,

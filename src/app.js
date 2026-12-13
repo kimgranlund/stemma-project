@@ -511,7 +511,7 @@ const cmdk = mountCmdk({
   async run(it) {
     if (it.kind === 'glyph') { session.canvas.setGlyph(it.value); return null; }
     if (it.kind === 'scene') { session.canvas.setScene(it.value); return null; }
-    if (it.kind === 'action') { tool.action(it.value); requestRender(); return null; }
+    if (it.kind === 'action') { workHalf().select.action(it.value); requestRender(); return null; }
     if (it.kind === 'run') {
       const r = await runCommand(session, it.value);
       return `> ${it.value}\n${typeof r === 'string' ? r : JSON.stringify(r, null, 2)}`;
