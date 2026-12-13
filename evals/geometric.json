@@ -4948,6 +4948,40 @@
    ]
   },
   {
+   "id": "add-intermediate-layer",
+   "category": "masters",
+   "request": "Give the n its own drawing at weight 500, between Light and Bold, starting from how it blends there, then move its shoulder node 10 units right there only.",
+   "glyph": "n",
+   "calls": [
+    "edit addIntermediate glyph=n master=Light location.wght=500 -- Brace layer for n at 500",
+    "edit [{\"op\":\"moveNodes\",\"args\":{\"ids\":[\"n/Light~i1/n4\"],\"dx\":10,\"dy\":0}}] -- Nudge n's shoulder at 500"
+   ],
+   "expect": [
+    {
+     "metrics": "n/Light~i1",
+     "width": 580
+    },
+    {
+     "point": "n/Light~i1/n4",
+     "x": 150,
+     "y": 375
+    },
+    {
+     "point": "n/Light/n4",
+     "x": 120,
+     "y": 390
+    },
+    {
+     "compatible": true
+    },
+    {
+     "onlyChanged": [
+      "n"
+     ]
+    }
+   ]
+  },
+  {
    "id": "add-master-interpolated-outside",
    "category": "masters",
    "request": "Add a Black master at weight 900, blended from the others.",

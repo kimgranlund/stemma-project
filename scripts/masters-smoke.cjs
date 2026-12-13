@@ -10,7 +10,8 @@
 // with one; a rename keeps the Edit form open and Undo takes it back; Delete is
 // off on the default master; an instance is added and deleted, and while it
 // exists the scrubber's slider redraws the preview, an instance button jumps to
-// it and Compare draws a row; there are no page
+// it and Compare draws a row; an intermediate layer is added to the glyph in
+// view at the scrub position, listed, and deleted from it; there are no page
 // errors; and all visible text in the pane keeps 4.5:1 contrast.
 
 const { chromium } = require('playwright');
@@ -106,6 +107,25 @@ async function run(browser, scheme) {
   await inst.first().locator('button[aria-label^="Delete instance"]').click();
   await page.waitForTimeout(150);
   if (await inst.count() !== 0) fail(`${scheme}: Delete instance left a row`); else ok(`${scheme}: an instance is added and deleted`);
+
+  // Intermediate layers (#234): add one to the glyph in view at the scrub position, then delete it.
+  const imRows = page.locator(`${P} [data-intermediate-row]`);
+  const imBefore = await imRows.count();
+  // Halfway along the first axis, where no master sits.
+  await slider.evaluate((el) => { el.value = String((Number(el.min) + Number(el.max)) / 2); el.dispatchEvent(new Event('input', { bubbles: true })); });
+  await page.locator(`${P} summary`, { hasText: 'Add an intermediate layer to' }).click();
+  await page.click(`${P} [data-add-intermediate] button:has-text("Use the scrub position")`);
+  await page.click(`${P} [data-add-intermediate] button:has-text("Add intermediate layer")`);
+  await page.waitForTimeout(150);
+  if (await imRows.count() !== imBefore + 1) fail(`${scheme}: Add intermediate layer gave ${await imRows.count()} rows: ${await status()}`);
+  else {
+    const added = imRows.last();
+    ok(`${scheme}: an intermediate layer is added at the scrub position (${(await added.textContent()).trim().slice(0, 40)})`);
+    await added.locator('summary').click();
+    await added.locator('button[aria-label$="intermediate layer"], button:has-text("Delete from")').first().click();
+    await page.waitForTimeout(150);
+    if (await imRows.count() !== imBefore) fail(`${scheme}: deleting the intermediate layer left a row: ${await status()}`); else ok(`${scheme}: the intermediate layer is deleted from the glyph`);
+  }
 
   const low = (await page.evaluate(contrastReport)).filter((r) => r.ratio < 4.5);
   if (low.length) fail(`${scheme}: text under 4.5:1: ${low.map((r) => `${r.sel} "${r.text}" ${r.ratio}:1`).join('; ')}`); else ok(`${scheme}: contrast`);

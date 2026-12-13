@@ -1407,6 +1407,45 @@
       ]
     },
     {
+      "id": "operation:add-intermediate", "code": "addIntermediate",
+      "prefLabel": "add intermediate layer",
+      "definition": "A glyph's drawing between masters, at g/Master~i1/n4.",
+      "namespace": "master",
+      "effects": {
+        "structural": true,
+        "readOnly": false,
+        "destructive": false,
+        "idempotent": false
+      },
+      "masters": "all"
+    },
+    {
+      "id": "operation:set-intermediate", "code": "setIntermediate",
+      "prefLabel": "set intermediate layer",
+      "definition": "Move or rename.",
+      "namespace": "master",
+      "effects": {
+        "structural": true,
+        "readOnly": false,
+        "destructive": false,
+        "idempotent": true
+      },
+      "masters": "all"
+    },
+    {
+      "id": "operation:delete-intermediate", "code": "deleteIntermediate",
+      "prefLabel": "delete intermediate layer",
+      "definition": "From one glyph or all.",
+      "namespace": "master",
+      "effects": {
+        "structural": true,
+        "readOnly": false,
+        "destructive": true,
+        "idempotent": false
+      },
+      "masters": "all"
+    },
+    {
       "id": "operation:set-master", "code": "setMaster",
       "prefLabel": "set master",
       "definition": "Change a master's name, location (design coordinates), vertical metrics or overshoot zones. Metrics and zones move reference lines only: no outline moves. Values not given stay as they are.",

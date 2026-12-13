@@ -81,6 +81,23 @@ test('the Alternates pane checks a draft as typed: pairs, review flags, refusals
   assert.equal(feaCaltPath(font, [{ ufo: dir, path: 'x', definesCalt: false }]), null);
 });
 
+test('the Masters panel lists intermediate layers with their master, location and glyphs', async () => {
+  const font = createSampleFont();
+  const [light] = font.masters;
+  const tag = Object.keys(light.location)[0];
+  const n = font.glyphs.n;
+  const withIm = {
+    ...font,
+    designspace: { ...font.designspace, intermediates: [{ id: 'i1', name: '{450}', master: light.id, location: { ...light.location, [tag]: 450 } }] },
+    glyphs: { ...font.glyphs, n: { ...n, intermediates: { i1: { ...n.layers[light.id] } } } },
+  };
+  const m = mastersModel(withIm);
+  assert.equal(m.intermediates.length, 1);
+  assert.deepEqual({ ...m.intermediates[0], location: undefined }, { id: 'i1', name: '{450}', master: { id: light.id, name: light.name }, location: undefined, glyphs: ['n'] });
+  assert.equal(m.intermediates[0].location.find((c) => c.tag === tag).design, 450);
+  assert.deepEqual(mastersModel(font).intermediates, []);
+});
+
 test('the Masters panel lists masters, axes and instances, and the glyphs out of step', async () => {
   const font = createSampleFont();
   const m = mastersModel(font);
