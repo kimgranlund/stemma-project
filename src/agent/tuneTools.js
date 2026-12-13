@@ -7,7 +7,7 @@ import { masterById, layerMetrics } from '../core/model.js';
 import { validate } from '../core/schema.js';
 import { treatments, liveLayer, treatmentEnv, treatmentDefaults, targetId, effectiveParams } from '../treatments/index.js';
 import { resolveSpacing, refreshSteps } from '../core/spacing.js';
-import { fmtLength, round } from './toolOutput.js';
+import { fmtLength, round, noGlyph } from './toolOutput.js';
 
 /** shared: the session's state and helpers, built by createSession in session.js. */
 export function tuneTools(shared) {
@@ -40,7 +40,7 @@ export function tuneTools(shared) {
       let names = typeof glyphs === 'string' ? glyphs.split(',').map((x) => x.trim()).filter(Boolean) : glyphs ?? null;
       if (names && !names.length) names = null;
       const missing = (names ?? []).filter((n) => !s.font.glyphs[n]);
-      if (missing.length) throw new Error(`No glyph ${missing.join(', ')}.`);
+      if (missing.length) throw noGlyph(s.font, missing);
       let mids = s.font.masters.map((m) => m.id);
       if (master) {
         const mm = masterById(s.font, master);

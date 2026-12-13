@@ -23,11 +23,11 @@ import { flatPaths, directionFlips, reversed, segmentList, compositeOK, asF2Dot1
 import { curvesToQuadratic } from './cu2qu.js';
 import { designModel, normalizeValue } from '../core/variation.js';
 import { resolveInfo, postscriptName, notdefLayer, caltForExport, weightValuesAreClasses } from './compile.js';
-import { makeHead, makeHhea, makeHmtx, makeMaxp, makeOS2, makeCmap, makeName, makePost, makeGlyfLoca, otRound } from './tables.js';
+import { makeHead, makeHhea, makeHmtx, makeMaxp, makeOS2, makeCmap, makeName, makePost, makeGlyfLoca, otRound, otRoundPoint } from './tables.js';
 import { variableMarkAttachment } from './marks.js';
 import { makeFvar, makeAvar, makeSTAT, makeGvar, makeHvar, makeMvar, makeVarStore } from './vartables.js';
 import { writeSfnt } from './sfnt.js';
-import { defaultMasterOf } from '../core/model.js';
+import { defaultMasterOf, unitsPerEmOf } from '../core/model.js';
 import { variableItalicRecipe, derivedTarget, italicStyleName, italicSuffix, swapLayers, shearLayers, italicAngleOf } from './derive.js';
 
 /** The axis <map> pairs, [user, design], sorted by user value. */
@@ -90,7 +90,7 @@ function compatibleGlyph(name, layers, flats, exported, maxErr) {
   for (let i = 0; i < n; i++) {
     const outs = layers.map(() => []);
     segs[0][i].forEach((s, j) => {
-      if (s.type === 'line') { segs.forEach((m, k) => outs[k].push({ ...rnd(m[i][j].pts[1]), on: true })); return; }
+      if (s.type === 'line') { segs.forEach((m, k) => outs[k].push({ ...otRoundPoint(m[i][j].pts[1]), on: true })); return; }
       const qs = curvesToQuadratic(segs.map((m) => m[i][j].pts.map((pt) => [pt.x, pt.y])), maxErr);
       qs.forEach((q, k) => { for (let t = 1; t < q.length; t++) outs[k].push({ x: otRound(q[t][0]), y: otRound(q[t][1]), on: t === q.length - 1 }); });
     });
@@ -103,8 +103,6 @@ function compatibleGlyph(name, layers, flats, exported, maxErr) {
   }
   return { kind: 'simple', contours };
 }
-
-const rnd = (p) => ({ x: otRound(p.x), y: otRound(p.y) });
 
 function boundsOfPoints(pts) {
   if (!pts.length) return null;
@@ -196,7 +194,7 @@ export async function compileVariable(font, { tree = null, srcDir = '', omitSkip
   if (collapses.length) throw new Error(`export variable: ${collapses.length} path${collapses.length === 1 ? '' : 's'} collapse between the masters (sampled ${samples.length} locations: the named instances and the midpoint of each pair of masters): ${collapses.slice(0, 5).join(', ')}${collapses.length > 5 ? ' ...' : ''}`);
   const locations = font.masters.map((m) => m.location ?? {});
   const model = designModel(locations, axes);
-  const upm = font.unitsPerEm ?? 1000;
+  const upm = unitsPerEmOf(font);
   const maxErr = upm / 1000;
 
   // Regions, shared by gvar, HVAR, MVAR and GDEF; a sparse glyph's own model may add some.

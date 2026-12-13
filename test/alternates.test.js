@@ -1,49 +1,85 @@
 // Contextual alternates (calt): the rule on the glyphs, the editor's evaluator and trace, and the
-// GSUB that export writes, checked against HarfBuzz through test/fixtures/alternates/expected.json
-// (python3 scripts/make-alternates-fixture.py).
+// GSUB that export writes, shaped live by HarfBuzz (harfbuzzjs, test/support/harfbuzz.js) and held
+// to the approved results in test/fixtures/alternates/expected.json
+// (node scripts/make-alternates-fixture.mjs).
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { createHash } from 'node:crypto';
 import { caltRule, applyCalt, caltFeatureText, checkPairs } from '../src/core/alternates.js';
 import { textToGlyphs, defaultProofText } from '../src/core/text.js';
 import { registry } from '../src/ops/index.js';
 import { runStepsOnFont } from '../src/core/compose.js';
 import { createSession } from '../src/agent/session.js';
 import { runCommand } from '../src/agent/cli.js';
-import { readSfnt } from '../src/export/sfnt.js';
 import { compileFonts } from '../src/export/compile.js';
 import { compileVariable } from '../src/export/variable.js';
 import { buildAlternatesFonts, baseFont, withRule, roundTrip, FIXTURES, TEXTS, NOW } from './support/alternates.js';
+import { shaper } from './support/harfbuzz.js';
 
 const expected = JSON.parse(await readFile(new URL('./fixtures/alternates/expected.json', import.meta.url), 'utf8'));
 const built = await buildAlternatesFonts();
+const FORMATS = ['otf', 'ttf'];
+const KEYS = ['calt=1 kern=1', 'calt=1 kern=0', 'calt=0 kern=1', 'calt=0 kern=0'];
+const flags = (k) => ({ calt: k.startsWith('calt=1'), kern: k.endsWith('kern=1') });
+const live = (f, text, k) => f.shape(text, flags(k)).map(({ glyph, cluster, xAdvance }) => ({ glyph, cluster, xAdvance }));
 
 const shape = (font, text, opts) => applyCalt(font, textToGlyphs(font, text, undefined, { spans: true }), { master: font.masters[0].id, ...opts });
 const names = (font, text, opts) => shape(font, text, opts).runs.map((r) => r.glyph ?? (r.space ? 'space' : '?'));
 
-test('the GSUB built today is the table HarfBuzz shaped for the fixture, and the font order is the same', () => {
+// The sfnt checksums, summed here rather than with src/export/sfnt.js, so the check is not the writer's own.
+function checksumsHold(bytes) {
+  const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const sum = (at, len) => {
+    const byte = (i) => (i < at + len ? bytes[i] : 0); // a table is summed as if padded with zeros
+    let s = 0;
+    for (let i = at; i < at + len; i += 4) s = (s + ((byte(i) << 24) | (byte(i + 1) << 16) | (byte(i + 2) << 8) | byte(i + 3))) >>> 0;
+    return s;
+  };
+  const bad = [];
+  for (let i = 0, n = v.getUint16(4); i < n; i++) {
+    const rec = 12 + i * 16;
+    const tag = String.fromCharCode(...bytes.subarray(rec, rec + 4));
+    const [want, at, len] = [v.getUint32(rec + 4), v.getUint32(rec + 8), v.getUint32(rec + 12)];
+    let got = sum(at, len);
+    if (tag === 'head') got = (got - v.getUint32(at + 8)) >>> 0; // checkSumAdjustment counts as zero
+    if (got !== want) bad.push(tag);
+  }
+  if (sum(0, bytes.length) !== 0xb1b0afba) bad.push('whole font');
+  return bad;
+}
+
+test('HarfBuzz shapes the exported fonts live as approved: every text, calt and kern on and off, OTF and TTF', () => {
+  let compared = 0;
   for (const key of Object.keys(FIXTURES)) {
-    for (const format of ['otf', 'ttf']) {
-      const exp = expected.fonts[`${key}.${format}`];
-      const gsub = readSfnt(built[key][format]).tables.get('GSUB');
-      assert.ok(gsub, `${key}.${format} has a GSUB table`);
-      assert.equal(createHash('sha256').update(gsub).digest('hex'), exp.gsubSha256, `${key}.${format}: GSUB changed since the fixture was shaped; rerun scripts/make-alternates-fixture.py and check the results`);
+    for (const format of FORMATS) {
+      const name = `${key}.${format}`;
+      const exp = expected.fonts[name];
+      const bytes = built[key][format];
+      assert.deepEqual(checksumsHold(bytes), [], `${name}: table and whole-font checksums`);
+      const f = shaper(bytes);
+      assert.deepEqual(f.glyphOrder, exp.glyphOrder, `${name}: the final glyph order, unencoded alternates included`);
+      for (const text of TEXTS) {
+        for (const k of KEYS) {
+          assert.deepEqual(live(f, text, k), exp.cases[text][k], `${name} "${text}" ${k}: HarfBuzz now differs from the approved result; if the change is meant, rerun node scripts/make-alternates-fixture.mjs and review the diff`);
+          compared++;
+        }
+      }
     }
   }
+  assert.equal(compared, 2 * 2 * TEXTS.length * 4);
 });
 
-test('the editor evaluator gives the glyphs and advances HarfBuzz gives, calt on and off, in OTF and TTF', () => {
+test('the editor evaluator gives the glyphs, clusters and advances HarfBuzz gives live, calt on and off, in OTF and TTF', () => {
   let compared = 0;
   for (const key of Object.keys(FIXTURES)) {
     const { font } = built[key];
-    for (const format of ['otf', 'ttf']) {
-      const exp = expected.fonts[`${key}.${format}`];
+    for (const format of FORMATS) {
+      const f = shaper(built[key][format]);
       for (const text of TEXTS) {
         for (const calt of [true, false]) {
-          const hbNoKern = exp.cases[text][`calt=${+calt} kern=0`];
-          const hbKern = exp.cases[text][`calt=${+calt} kern=1`];
+          const hbNoKern = f.shape(text, { calt, kern: false });
+          const hbKern = f.shape(text, { calt, kern: true });
           const ours = shape(font, text, { enabled: calt });
           const where = `${key}.${format} "${text}" calt=${calt}`;
           assert.deepEqual(ours.runs.map((r) => r.glyph ?? 'space'), hbNoKern.map((g) => g.glyph), where);
@@ -58,6 +94,23 @@ test('the editor evaluator gives the glyphs and advances HarfBuzz gives, calt on
   assert.equal(compared, 2 * 2 * TEXTS.length * 2);
 });
 
+test('negative controls: a permuted pairing that compiles, and a corrupted table, are both caught', async () => {
+  // C and Ccedilla swapped in the alternates list: the binary builds, and HarfBuzz shows C taking Ç's place.
+  const permuted = runStepsOnFont(registry, baseFont('AltClass'), 'm1', [{ op: 'setAlternates', args: { defaults: ['B', 'C', 'Ccedilla'], alternates: ['B.ss01', 'Ccedilla.ss01', 'C.ss01'], mode: 'class' } }], {}).font;
+  const { font, tree } = roundTrip(permuted);
+  const r = await compileFonts(font, { format: 'ttf', tree, srcDir: 'src', now: NOW });
+  assert.deepEqual(r.failed, [], 'it compiles');
+  const f = shaper(r.fonts[0].bytes);
+  assert.notDeepEqual(live(f, 'BÇ', 'calt=1 kern=0'), expected.fonts['class.ttf'].cases['BÇ']['calt=1 kern=0'], 'the live check catches Ç losing its cedilla');
+  assert.equal(f.shape('BÇ', { calt: true })[1].glyph, 'C.ss01');
+  // One flipped byte in GSUB: the checksum check names the table.
+  const bytes = built.class.ttf.slice();
+  const v = new DataView(bytes.buffer);
+  const rec = [...Array(v.getUint16(4)).keys()].map((i) => 12 + i * 16).find((at) => String.fromCharCode(...bytes.subarray(at, at + 4)) === 'GSUB');
+  bytes[v.getUint32(rec + 8) + 1] ^= 1;
+  assert.ok(checksumsHold(bytes).includes('GSUB'));
+});
+
 test('the approved cases: class mode, repeat mode, a breaking period, BOOKKEEPER, the cedilla', () => {
   const cls = built.class.font, rep = built.repeat.font;
   assert.deepEqual(names(cls, 'BC'), ['B', 'C.ss01']);
@@ -66,8 +119,10 @@ test('the approved cases: class mode, repeat mode, a breaking period, BOOKKEEPER
   assert.deepEqual(names(cls, 'BÇ'), ['B', 'Ccedilla.ss01'], 'Ç keeps its cedilla');
   assert.deepEqual(names(rep, 'BC'), ['B', 'C'], 'repeat mode needs the same letter');
   assert.deepEqual(names(rep, 'BOOKKEEPER'), ['B', 'O', 'O.ss01', 'K', 'K.ss01', 'E', 'E.ss01', 'P', 'E', 'R']);
-  // Kerning still applies with calt: HarfBuzz with kern on moves B by -40 before the period.
-  assert.deepEqual(expected.fonts['class.ttf'].cases['B.']['calt=1 kern=1'].map((g) => g.xAdvance), [520, 240]);
+  // Kerning still applies with calt: HarfBuzz with kern on moves B by -40 before the period, in both formats.
+  for (const format of FORMATS) assert.deepEqual(shaper(built.class[format]).shape('B.', { calt: true, kern: true }).map((g) => g.xAdvance), [520, 240], format);
+  // A context-breaking space keeps the default.
+  assert.deepEqual(shaper(built.class.otf).shape('B C', { calt: true }).map((g) => g.glyph), ['B', 'space', 'C']);
 });
 
 test('an alternate 20 units wider moves every following origin by 20, before kerning, and the text stays the same', () => {
@@ -162,11 +217,17 @@ test('export refuses a rule it cannot build as shown', async () => {
   assert.match(await fail(gone, ok.tree), /no longer in the font/);
 });
 
-test('the variable font carries the same calt lookup', async () => {
+test('the variable font shapes as the static TTF at both ends of its axis', async () => {
   const { font, tree } = roundTrip(withRule(baseFont('AltClass', { twoMasters: true }), FIXTURES.class.defaults, 'class'));
   const v = await compileVariable(font, { tree, srcDir: 'src', now: NOW });
-  const gsub = readSfnt(v.font.bytes).tables.get('GSUB');
-  assert.equal(createHash('sha256').update(gsub).digest('hex'), expected.fonts['class.ttf'].gsubSha256);
+  assert.deepEqual(checksumsHold(v.font.bytes), []);
+  // Only the Regular master has the kerning pair here, so at wght 700 kern on gives the same glyphs, unkerned.
+  const unkerned = (k) => k.replace('kern=1', 'kern=0');
+  for (const wght of [400, 700]) {
+    const f = shaper(v.font.bytes, { wght });
+    for (const text of TEXTS) for (const k of KEYS) assert.deepEqual(live(f, text, k), expected.fonts['class.ttf'].cases[text][wght === 400 ? k : unkerned(k)], `wght ${wght} "${text}" ${k}`);
+  }
+  assert.deepEqual(shaper(v.font.bytes, { wght: 400 }).shape('B.').map((g) => g.xAdvance), [520, 240], 'kerned at wght 400');
   assert.match(v.notes.join('\n'), /contextual alternates \(calt\) from the rule set in Stemma/);
 });
 

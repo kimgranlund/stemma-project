@@ -32,6 +32,8 @@ import { makeAttachment, sniffType, createImageShelf } from '../src/agent/images
 import { createMemoryFS } from '../src/store/fs.js';
 import { createProjectStore } from '../src/store/store.js';
 import { createFileService } from '../src/store/files.js';
+import { PANELS } from '../src/ui/panels/index.js';
+import { uiManifest } from '../src/ui/uiManifest.js';
 
 const here = (p) => fileURLToPath(new URL(p, import.meta.url));
 
@@ -40,7 +42,7 @@ const here = (p) => fileURLToPath(new URL(p, import.meta.url));
 // input $4, output $20, cache reads $0.20; cache writes (5-minute) at 1.25x input.
 export const PRICES = { 'claude-opus-5-5': { input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5 } };
 
-const CASE_KEYS = new Set(['id', 'category', 'glyph', 'master', 'turns', 'followUp', 'shouldAsk', 'changesNothing', 'touches', 'fontTouches', 'selection', 'setup', 'calls', 'expect', 'images']);
+const CASE_KEYS = new Set(['id', 'category', 'glyph', 'master', 'turns', 'followUp', 'shouldAsk', 'changesNothing', 'touches', 'fontTouches', 'selection', 'setup', 'calls', 'expect', 'images', 'view']);
 
 /**
  * A case's image (images: PNG paths relative to evals/), as the chat sends it with the first turn.
@@ -93,6 +95,8 @@ async function startCase(c) {
   for (const att of await Promise.all((c.images ?? []).map(loadCaseImage))) shelf.keep(att);
   session.useImages(shelf);
   if (c.master) session.canvas.setMaster(masterById(session.font, c.master).id);
+  // The screen the page has (src/app.js): the manifest, the Glyphs pane, the Chat tab and the Select tool, unless the case says otherwise.
+  session.canvas.setUi({ manifest: uiManifest(PANELS), pane: 'glyphs', tab: 'chat', tool: 'select', ...(c.view ?? {}) });
   for (const line of c.setup ?? []) await runCall(session, line);
   if (c.selection) session.canvas.setSelection(c.selection);
   // Setup is not the agent's work: its undo steps are dropped and the start state is after it.
@@ -166,7 +170,7 @@ async function runLive(c, { url }) {
     reply = '';
     rec.turnsSent++;
     // The selection goes with the message as the composer's chip sends it.
-    const ok = await chat.send(text, { context: session.selectionContext()?.note ?? null, images });
+    const ok = await chat.send(text, { context: session.selectionContext()?.note ?? null, view: session.viewContext()?.note ?? null, images });
     images = [];
     rec.replies.push(reply.trim());
     return ok;

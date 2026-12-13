@@ -177,7 +177,7 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
     if (thread) line('attached', `about ${thread.label}`);
     const context = [thread?.note, attached?.note].filter(Boolean).join('\n') || null;
     let kept = false;
-    try { kept = await chat.send(text, { context, images: sent }); }
+    try { kept = await chat.send(text, { context, view: session.viewContext?.()?.note ?? null, images: sent }); }
     catch (err) { line('error', err.message); }
     finally { root.classList.remove('busy'); reply = null; }
     // A kept turn's images are in the chat, so the next save writes them; otherwise (refused,

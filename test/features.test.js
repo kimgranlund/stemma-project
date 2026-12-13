@@ -3,6 +3,8 @@
 // calt. Checked against fontmake through test/fixtures/features/expected.json, which
 // scripts/make-features-fixture.py writes only when HarfBuzz shapes every case the same in
 // Stemma's fonts and fontmake's, and fontTools reads the same GDEF classes, names and parameters.
+// HarfBuzz also shapes today's fonts live (harfbuzzjs, test/support/harfbuzz.js), every case,
+// and must give the recorded results that fontmake's fonts gave.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -17,6 +19,7 @@ import { kernLookup } from '../src/export/tables.js';
 import { fontLayout } from '../src/export/features.js';
 import { buildFeatureFonts, fixtureSources, FIXTURES, CASES, NOW } from './support/features.js';
 import { readKernPairs, readGDEFClasses } from './support/gpos.js';
+import { shaper } from './support/harfbuzz.js';
 
 const expected = JSON.parse(await readFile(new URL('./fixtures/features/expected.json', import.meta.url), 'utf8'));
 const built = await buildFeatureFonts();
@@ -37,6 +40,21 @@ test('GSUB, GPOS and GDEF are byte for byte the tables HarfBuzz shaped the same 
     }
   }
   assert.equal(n, Object.keys(FIXTURES).length * 6);
+});
+
+test('HarfBuzz shapes today\'s fonts live as it shaped fontmake\'s: every case, OTF and TTF', () => {
+  let n = 0;
+  for (const family of Object.keys(FIXTURES)) {
+    for (const format of ['otf', 'ttf']) {
+      const f = shaper(built[family][format]);
+      for (const c of expected.fonts[`${family}.${format}`].cases) {
+        const got = f.shape(c.text, c.features, c.lang).map((g) => [g.glyph, g.cluster, g.xAdvance, g.xOffset, g.yOffset]);
+        assert.deepEqual(got, c.glyphs, `${family}.${format} ${JSON.stringify(c.text)} ${JSON.stringify(c.features)} ${c.lang}`);
+        n++;
+      }
+    }
+  }
+  assert.equal(n, Object.keys(FIXTURES).length * 2 * CASES.length);
 });
 
 test('the shaped cases cover each rule kind (the fixture is not vacuous)', () => {

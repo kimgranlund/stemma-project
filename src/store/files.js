@@ -35,7 +35,7 @@ import { isSmart } from '../core/smart.js';
 import { exportTargets, selectTargets } from '../export/sources.js';
 import { derivedTargets } from '../export/derive.js';
 import { EXPORT_FORMATS } from '../export/formats.js';
-import { textHash } from '../skills/hash.js';
+import { textHash } from '../core/digest.js';
 import { createSampleBook, occurrenceIndex, SAMPLES_FILE, BUILDS_FILE } from './samples.js';
 import { textCharacters } from '../core/text.js';
 import { digestOf } from '../core/digest.js';

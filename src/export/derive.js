@@ -22,8 +22,10 @@ import { isSmart } from '../core/smart.js';
 import { resolveBindings } from '../core/bindings.js';
 import { componentPaths } from '../core/model.js';
 
-const STYLE_MAP = ['regular', 'bold', 'italic', 'bold italic'];
-const titleCase = (s) => s.replace(/\b\w/g, (c) => c.toUpperCase());
+/** The four style-map names of a family's RIBBI styles, as the name table and fontinfo spell them. */
+export const STYLE_MAP = ['regular', 'bold', 'italic', 'bold italic'];
+/** @param {string} s */
+export const titleCase = (s) => s.replace(/\b\w/g, (c) => c.toUpperCase());
 
 /**
  * Swap pairs as stored: [['zero', 'zero.slash'], ...]. Accepts "zero=zero.slash" strings too.

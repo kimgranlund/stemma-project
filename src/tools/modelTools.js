@@ -34,7 +34,7 @@ function specs(registry) {
     {
       name: 'context',
       effect: 'read-only',
-      description: 'The current font, its masters and glyphs, the glyph and master in view (with its metrics), the glyphs in view (inView: the text line the canvas shows), the occurrence in that line the canvas edits (occurrence: index from 0, nth of its glyph, and left and right neighbours, null at a space, line break or missing character), the selection, named result sets and open proposals. referents says what "these" and "this"/"it" point at now: the selection, else the highlighted find result, else the glyphs in view (these) or the glyph in view (this). Call it first to ground words like "these", "this curve" or "here".',
+      description: 'The current font, its masters and glyphs, the glyph and master in view (with its metrics), the glyphs in view (inView: the text line the canvas shows), the occurrence in that line the canvas edits (occurrence: index from 0, nth of its glyph, and left and right neighbours, null at a space, line break or missing character), the selection, named result sets and open proposals. view: the screen around the canvas (scene, split, open left pane, right tab, canvas tool, modes on); describe("ui") says what each part shows. referents says what "these" and "this"/"it" point at now: the selection, else the highlighted find result, else the glyphs in view (these) or the glyph in view (this). Call it first to ground words like "these", "this curve" or "here".',
       input_schema: { type: 'object', properties: {}, additionalProperties: false },
       run: (s) => s.tools.context(),
       cli: () => 'status',
@@ -245,7 +245,7 @@ function specs(registry) {
     {
       name: 'describe',
       effect: 'read-only',
-      description: "Look up an operation (its arguments, effects and an example), a treatment, or a word in Stemma's vocabulary (definition and synonyms). With no name, lists every operation by family, one line each; name one to get the rest. Words the vocabulary does not know are reported, never guessed.",
+      description: "Look up an operation (its arguments, effects and an example), a treatment, or a word in Stemma's vocabulary (definition and synonyms). describe(\"ui\") lists the screen's scenes, panes, tabs, tools and modes, what each shows and which tool reads it. With no name, lists every operation by family, one line each; name one to get the rest. Words the vocabulary does not know are reported, never guessed.",
       input_schema: { type: 'object', properties: { name: str('An operation, treatment or word.') }, additionalProperties: false },
       run: (s, i) => s.tools.describe(i.name || undefined),
       cli: (i) => `help${i.name ? ` ${i.name}` : ''}`,

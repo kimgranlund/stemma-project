@@ -46,6 +46,9 @@ export function createState(opts) {
     proofOccurrence: null, // the active occurrence of the sample showing in Proof, { sample, index, text } (#86)
     split: null, // the scene in the split half beside the canvas (proof, grid or table), or null with no split
     focus: 'main', // which half the scene buttons change: 'main' or 'split'
+    // The screen around the canvas, as the page reports it (canvas.setUi): the UI manifest (src/ui/uiManifest.js),
+    // the open left pane (null: closed), the right tab and the canvas tool. All null outside the page.
+    ui: { manifest: null, pane: null, tab: null, tool: null },
     selectionInChat: true, // false after the person removes the selection chip from the composer, until the selection changes
     allMasters: settingsOf(font).font.moveInAllMasters, // opt-in mode: canvas gestures edit every master at once
     // Words the vocabulary did not know, with the request each came from. Kept in .stemma/vocab/unknown.json.

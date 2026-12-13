@@ -7,12 +7,8 @@
 
 import { makePath, normalizeStart, masterById } from '../core/model.js';
 import { expandStroke, strokePlan } from '../core/stroke.js';
+import { perMasterNumber } from './util.js';
 /** @import { Registry } from '../core/registry.js' */
-
-const perMasterNumber = {
-  description: 'A number, or one per master keyed by master name: { "Light": 40, "Bold": 110 }',
-  anyOf: [{ type: 'number' }, { type: 'object' }],
-};
 
 /** The value of a number-or-per-master argument for one layer. */
 export function valueFor(v, layer, env, name, ctx) {

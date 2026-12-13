@@ -4,7 +4,6 @@
   "mayImport": [
     "core",
     "vocab",
-    "skills",
     "export",
     "formats"
   ],

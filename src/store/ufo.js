@@ -20,7 +20,7 @@
 
 import { parseXML, elements, firstElement, sourceOf, attrString, formatNumber } from '../formats/xml.js';
 import { parsePlist, writePlist, num } from '../formats/plist.js';
-import { readGlif, writeGlif, glyphFileName } from './glif.js';
+import { readGlif, writeGlif, glyphFileName, sortKeys } from './glif.js';
 import { join, dirname, basename, safeName, toText } from '../formats/filePaths.js';
 import { mapToDesign } from '../formats/designspace.js';
 
@@ -387,4 +387,3 @@ function reportIncompatibleLayers(font, report) {
 
 
 const pick = (o, keys) => Object.fromEntries(keys.filter((k) => o[k] != null).map((k) => [k, o[k]]));
-const sortKeys = (o) => Object.fromEntries(Object.keys(o).sort().map((k) => [k, o[k]]));

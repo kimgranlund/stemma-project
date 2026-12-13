@@ -234,7 +234,8 @@ function rotateToNode(path) {
   if (i > 0) path.points = path.points.slice(i).concat(path.points.slice(0, i));
 }
 
-function sortKeys(o) {
+/** A copy of an object with its keys in sorted order, so written plists are stable. */
+export function sortKeys(o) {
   return Object.fromEntries(Object.keys(o).sort().map((k) => [k, o[k]]));
 }
 
