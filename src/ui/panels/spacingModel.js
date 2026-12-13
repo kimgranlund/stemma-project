@@ -6,8 +6,8 @@
 
 import { layerMetrics, masterById, settingsOf } from '../../core/model.js';
 import { explainPair, groupName } from '../../core/kerning.js';
+import { round2 } from '../../core/geometry.js';
 
-const round = (v) => Math.round(v * 100) / 100;
 
 /** One pair's kerning in a master, in words, with the record that sets it ("exact", "group-glyph" ...). */
 function pairOf(master, first, second) {
@@ -34,7 +34,7 @@ export function spacingModel(font, occ, masterId, names = []) {
   const where = occ.appended ? `${occ.glyph}, shown after the line` : occ.of > 1 ? `${occ.glyph}, ${occ.nth} of ${occ.of} in the line` : occ.glyph;
   return {
     glyph: occ.glyph, where, left: occ.left, right: occ.right,
-    metrics: { lsb: empty ? null : round(m.left), rsb: empty ? null : round(m.right), width: m.width },
+    metrics: { lsb: empty ? null : round2(m.left), rsb: empty ? null : round2(m.right), width: m.width },
     empty,
     pairs: { left: pairOf(master, occ.left, occ.glyph), right: pairOf(master, occ.glyph, occ.right) },
     // The other occurrences of the same glyph, for stepping between them.

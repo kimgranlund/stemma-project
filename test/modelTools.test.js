@@ -189,9 +189,17 @@ test('describe() lists every operation in well under the result cap; describe(op
 
 test('a glyph the font lacks gets one teaching error: the glyphs it has, capped in a large family, and where to see them all (C2)', () => {
   const s = createSession({ font: createSampleFont(), glyph: 'n' });
-  for (const call of [() => s.tools.cuts('zz'), () => s.tools.anatomy('zz'), () => s.tools.metrics(['zz'])]) {
+  for (const call of [() => s.tools.cuts('zz'), () => s.tools.anatomy('zz'), () => s.tools.metrics(['zz']), () => s.tools.spacing({ glyphs: 'zz' })]) {
     assert.throws(call, /^Error: No glyph zz\. Glyphs: n, o, v$/);
   }
   const big = { glyphs: Object.fromEntries(Array.from({ length: 45 }, (_, i) => [`g${i}`, {}])) };
   assert.match(noGlyph(big, 'zz').message, /Glyphs: g0, .*g39 and 5 more; context lists them all$/);
+});
+
+test('a missing proposal or question names the open ones, or how to make one (C2)', () => {
+  const s = createSession({ font: createSampleFont(), glyph: 'n' });
+  assert.throws(() => s.tools.commit('$p9'), /^Error: No open proposal \$p9\. Nothing is open: make one with edit or apply and propose: true\.$/);
+  const p = s.tools.edit([{ op: 'moveNodes', args: { ids: ['n2'], dx: 5, dy: 0 } }], { why: 'Nudge', propose: true });
+  assert.throws(() => s.tools.commit('$p9'), new RegExp(`Open proposals: \\${p.proposal}\\.$`));
+  assert.throws(() => s.tools.answer('$q9'), /No question is open: ask makes one\.$/);
 });

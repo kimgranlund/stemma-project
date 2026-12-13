@@ -10,12 +10,8 @@
 
 import { newId, layerBounds } from '../core/model.js';
 import { valueFor } from './shape.js';
+import { perMasterNumber } from './util.js';
 /** @import { Registry } from '../core/registry.js' */
-
-const perMasterNumber = {
-  description: 'A number, or one per master keyed by master name',
-  anyOf: [{ type: 'number' }, { type: 'object' }],
-};
 
 function mustAnchor(layer, id, ctx) {
   const a = (layer.anchors ?? []).find((x) => x.id === id);

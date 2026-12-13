@@ -15,7 +15,7 @@
 // edits a draft layer in place. Both are pure geometry, so the live outline,
 // the bake operation and a worker all run the same code.
 
-import { findPoint, segmentsAtNode, segmentCubic, flattenPath, newId } from '../core/model.js';
+import { findPoint, segmentsAtNode, segmentCubic, flattenPath, newId, unitsPerEmOf } from '../core/model.js';
 import {
   sub, add, scale, norm, len, dot, cross, dist, cubicTAtArc, cubicLength, signedTurn, unitTangentIn, unitTangentOut,
 } from '../core/geometry.js';
@@ -145,7 +145,7 @@ function plan(layer, nodeId, params = {}, env = {}) {
   const sides = [strokeAcross(layer, g, 'in'), strokeAcross(layer, g, 'out')].filter(Number.isFinite);
   const stem = sides.length ? Math.min(...sides) : crotch;
   if (!Number.isFinite(stem)) return { ok: false, reason: `no ink found behind ${nodeId}; is the path direction right?` };
-  const ctx = { stem, unitsPerEm: env.unitsPerEm ?? 1000, master: env.master };
+  const ctx = { stem, unitsPerEm: unitsPerEmOf(env), master: env.master };
   let depth, aperture;
   try {
     depth = resolveLength(params.depth, ctx);

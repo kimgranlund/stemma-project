@@ -517,7 +517,7 @@ function idToPath(layer) {
     m.set(path.id, path.id);
     for (const p of path.points) {
       m.set(p.id, path.id);
-      if (p.kind === 'node') m.set('s' + p.id.slice(1), path.id);
+      if (p.kind === 'node') m.set(segIdFor(p.id), path.id);
     }
   }
   return m;
