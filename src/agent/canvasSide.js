@@ -34,6 +34,7 @@ export function canvasSide(shared) {
       const given = label;
       const g = currentGlyph();
       const r = runStepsOnGlyph(registry, g, s.master, steps, { allMasters, env: { font: s.font } });
+      shared.script.useOps(steps.map((step) => step.op));
       const next = finish(g, r.glyph);
       s.preview = null;
       replaceGlyph(s.glyph, next);

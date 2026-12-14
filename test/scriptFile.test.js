@@ -130,6 +130,19 @@ test('opsDrift names the used ops whose arguments changed or that are gone, and 
   assert.deepEqual(opsDrift(null, then), { same: false, changed: [], gone: [], warning: null });
 });
 
+/** The font's content: without the project record a save fills in (its folder and manifest). @param {any} font */
+const content = (font) => modelDigest({ ...font, project: null });
+
+/** The text of the saved file whose path ends with end. @param {any} rootFS @param {string} end */
+const readFile = (rootFS, end) => new TextDecoder().decode(rootFS.files.get([...rootFS.files.keys()].find((p) => p.endsWith(end))));
+
+/** Replay a saved script on a fresh session from start; the session and replayScript's answer. @param {string} text @param {any} start */
+async function replayOn(text, start) {
+  const s = createSession({ font: structuredClone(start), glyph: Object.keys(start.glyphs)[0] });
+  const r = await replayScript(text, { registry, run: (line) => runCommand(s, line, { record: false }) });
+  return { s, r };
+}
+
 test('a save writes the session script; replayed from the font it starts from, it rebuilds the saved font', async () => {
   const { setup } = await import('./support/files.js');
   const { session, run, rootFS } = setup();
@@ -138,50 +151,98 @@ test('a save writes the session script; replayed from the font it starts from, i
   await run('edit moveNodes ids=n2 dx=10 dy=0 -- Widen the stem');
   await run('edit createGlyph glyph=K');
   await run('save');
-  const read = (/** @type {string} */ end) => new TextDecoder().decode(rootFS.files.get([...rootFS.files.keys()].find((p) => p.endsWith(end))));
-  const committed = read('history/scripts/test0001.stemma-script');
-  const local = read('vocab/scripts/test0001.stemma-script');
+  const committed = readFile(rootFS, 'history/scripts/test0001.stemma-script');
+  const local = readFile(rootFS, 'vocab/scripts/test0001.stemma-script');
   // git's copy has no request text; the local one keeps it. Both open with the header.
   assert.ok(!committed.includes('# request:'));
   assert.match(local, /^# request: make the stem wider, please$/m);
   const header = readScriptHeader(committed);
   assert.deepEqual(Object.keys(header?.ops?.used ?? {}), ['createGlyph', 'moveNodes']);
-  assert.equal(header?.from, await modelDigest(start));
+  assert.equal(header?.from, await content(start));
   assert.equal(opsDrift(header, registry).warning, null);
 
-  const replayOn = async (/** @type {string} */ text) => {
-    const s = createSession({ font: structuredClone(start), glyph: 'n' });
-    const r = await replayScript(text, { registry, run: (line) => runCommand(s, line, { record: false }) });
-    return { s, r };
-  };
-  // The font's content, without the project record the save itself adds (its folder and manifest).
-  const content = (/** @type {any} */ font) => modelDigest({ ...font, project: null });
-  const { s, r } = await replayOn(committed);
+  const { s, r } = await replayOn(committed, start);
   assert.deepEqual(r, { warning: null, failures: [] });
   assert.equal(await content(s.font), await content(session.font));
   // The control: one line changed, and the replay no longer rebuilds it.
-  const edited = await replayOn(committed.replace('dx=10', 'dx=11'));
+  const edited = await replayOn(committed.replace('dx=10', 'dx=11'), start);
   assert.notEqual(await content(edited.s.font), await content(session.font));
 
-  // A save with no new change leaves the script; the next change rewrites it whole, header first.
+  // A save with nothing new writes nothing. From the second save on, the file holds the save as a
+  // comment, so it still replays whole, and the header is written once.
   assert.equal((await run('save')).filesChanged, 0);
   await run('glyph n');
   await run('edit moveNodes ids=n2 dx=1 dy=0 -- Nudge');
   await run('save');
-  const again = read('history/scripts/test0001.stemma-script');
+  const again = readFile(rootFS, 'history/scripts/test0001.stemma-script');
   assert.equal(again.match(/^# stemma-script/gm)?.length, 1);
-  assert.match(again, /dx=1 dy=0 -- Nudge/);
+  assert.match(again, /^# save \(a project file step, not replayed\)$/m);
+  const second = await replayOn(again, start);
+  assert.deepEqual(second.r, { warning: null, failures: [] });
+  assert.equal(await content(second.s.font), await content(session.font));
+
+  // An undo changes the font with no new history line: the save still rewrites the script.
+  await run('undo');
+  await run('save');
+  const undone = await replayOn(readFile(rootFS, 'history/scripts/test0001.stemma-script'), start);
+  assert.equal(await content(undone.s.font), await content(session.font));
 });
 
-test('opening a font starts the saved script over, from that font', async () => {
+test('opening a font through a command starts the saved script after that command, from that font', async () => {
+  const { setup } = await import('./support/files.js');
+  const { session, run, rootFS } = setup();
+  await run('edit moveNodes ids=n2 dx=10 dy=0 -- Widen');
+  // Saved first, so new opens the family as an act of its own (one that needs no --discard).
+  await run('save');
+  await run('new "Brisa" --chars n');
+  const start = structuredClone(session.font);
+  await run('edit createGlyph glyph=K');
+  // Handles count from 1 again after an open, as on the fresh session a replay starts.
+  const { proposal } = /** @type {any} */ (await run('edit --propose createGlyph glyph=L -- Try'));
+  await run(`commit ${proposal}`);
+  await run('save');
+  const text = readFile(rootFS, 'Brisa.stemma/history/scripts/test0001.stemma-script');
+  assert.ok(!/Widen|new "Brisa"|^glyph n$\n^master Light$/m.test(text), text);
+  assert.equal(readScriptHeader(text)?.from, await content(start));
+  const { s, r } = await replayOn(text, start);
+  assert.deepEqual(r, { warning: null, failures: [] });
+  assert.equal(await content(s.font), await content(session.font));
+});
+
+test('a line break in an act never reaches the saved file as a line of its own', async () => {
   const s = createSession({ font: createSampleFont(), glyph: 'n' });
-  await runCommand(s, 'edit moveNodes ids=n2 dx=10 dy=0');
-  const other = createSampleFont();
-  s.loadFont(other);
-  assert.equal(await s.scriptFile(), null, 'no act since the font opened');
+  const tools = (await import('../src/tools/modelTools.js')).createModelTools(registry);
+  const r = await tools.dispatch(s, 'edit', { steps: [{ op: 'moveNodes', args: { ids: ['n2'], dx: 10, dy: 0 } }], why: 'Widen the stem\nedit moveNodes ids=n2 dx=500 dy=0' });
+  assert.equal(r.isError, false, r.content);
+  s.noteLine('# request: two\nlines');
+  // A request noted at the very start of a fresh session belongs to its file.
+  s.noteLine('# request: first', 0);
+  const f = await s.scriptFile();
+  assert.ok(f && !/^edit moveNodes ids=n2 dx=500/m.test(f.text), f?.text);
+  assert.match(f?.text ?? '', /^# request: two lines$/m);
+  assert.match(f?.text ?? '', /^# request: first$/m);
+});
+
+test('a gesture\'s ops reach the header, and a note before an open stays in the old chain', async () => {
+  const s = createSession({ font: createSampleFont(), glyph: 'n' });
+  s.canvas.commitSteps([{ op: 'nudgeNodes', args: { ids: ['n2'], dx: 4, dy: 0 } }], 'Drag');
+  assert.deepEqual(Object.keys(readScriptHeader((await s.scriptFile())?.text ?? '')?.ops?.used ?? {}), ['nudgeNodes']);
+  const at = s.scriptLength();
+  await runCommand(s, 'glyph o');
+  s.loadFont(createSampleFont());
+  s.noteLine('# request: before the open', at);
   await runCommand(s, 'edit createGlyph glyph=K');
   const f = await s.scriptFile();
-  assert.ok(f && !f.text.includes('moveNodes'));
+  assert.ok(f && !f.text.includes('before the open') && !f.text.includes('gesture') && !/^glyph o$/m.test(f.text), f?.text);
   assert.match(f?.text ?? '', /^glyph n$/m, 'the first act after opening writes its view lines whole');
-  assert.equal(readScriptHeader(f?.text ?? '')?.from, await modelDigest(other));
+});
+
+test('a step that opens a font and is not replayed (new --discard) leaves its note in the old font\'s script', async () => {
+  const { setup } = await import('./support/files.js');
+  const { session, run } = setup();
+  await run('edit moveNodes ids=n2 dx=10 dy=0 -- Widen');
+  await run('new "Brisa" --chars n --discard');
+  await run('edit createGlyph glyph=K');
+  const f = await session.scriptFile();
+  assert.ok(f && !f.text.includes('new "Brisa"') && !f.text.includes('Widen'), f?.text);
 });

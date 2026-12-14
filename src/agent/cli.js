@@ -773,14 +773,18 @@ async function runOne(session, text, cmd, rest, record) {
   // A step that cannot be undone, or that writes outside the editor, is a note too: a replay never repeats it.
   const once = notReplayed(session, cmd, rest);
   if (once) {
+    // The note goes where the act began, so a step that opens a font (new --discard) stays in the old font's script.
+    const at = session.scriptLength?.();
+    const before = record ? session.scriptBegin?.() : undefined;
     const r = await COMMAND_TABLE[cmd]({ session, t: session.tools, rest, cmd });
-    if (record) session.noteLine?.(`# ${text} (${once}; not replayed)`);
+    if (record) session.noteLine?.(`# ${text} (${once}; not replayed)`, at, before);
     return r;
   }
   const before = record ? session.scriptBegin?.() : undefined;
   try {
     const r = await COMMAND_TABLE[cmd]({ session, t: session.tools, rest, cmd });
-    if (record) session.recordLine?.(text, { by: 'person', before });
+    // An act on the project store is a comment in the saved file: a replay has no store to act on.
+    if (record) session.recordLine?.(text, { by: 'person', before, ...(commandSpec(cmd).effect === 'file' ? { step: 'file' } : {}) });
     return r;
   } catch (err) {
     if (record) session.recordLine?.(text, { by: 'person', before, error: String(/** @type {any} */ (err)?.message ?? err) });
