@@ -4,7 +4,8 @@
 // Each has a CLI spelling in cli.js.
 
 import { registry } from '../kernel/index.js';
-import { parseAddress, masterById, layerMetrics, layerBounds, componentUses, isInkAddress, layerInView, masterOfTarget, resolveTarget, targetLabel, sourceTargets } from '../core/model.js';
+import { parseAddress, masterById, layerMetrics, layerBounds, componentUses, isInkAddress, layerInView, masterOfTarget, resolveTarget, resolveLayerTarget, targetLabel, sourceTargets } from '../core/model.js';
+import { componentsAt } from '../core/interpolate.js';
 import { checkGlyph, checkZones } from '../core/checks.js';
 import { fieldLines } from '../core/projectFields.js';
 import { measureLayer, measures } from '../measure/index.js';
@@ -173,7 +174,8 @@ export function readTools(shared) {
      */
     uses(glyph = s.glyph, { master } = {}) {
       if (!s.font.glyphs[glyph]) throw noGlyph(s.font, glyph);
-      const mm = master ? masterById(s.font, master) : masterById(s.font, masterOfTarget(s.master));
+      // Where a glyph is placed is per master: Light~i1 reads as Light.
+      const mm = masterById(s.font, masterOfTarget(resolveLayerTarget(s.font, master) ?? s.master));
       if (!mm) throw new Error(`No master ${master ?? s.master}. Masters: ${s.font.masters.map((x) => x.name).join(', ')}`);
       const r = componentUses(s.font, glyph, mm.id);
       const reading = r.occurrences.total
@@ -198,16 +200,24 @@ export function readTools(shared) {
       if (names.includes('all')) names = Object.keys(s.font.glyphs);
       const missing = names.filter((n) => !s.font.glyphs[n]);
       if (missing.length) throw noGlyph(s.font, missing);
-      let mids = s.font.masters.map((mm) => mm.id);
-      if (master) {
-        const mm = masterById(s.font, master);
-        if (!mm) throw new Error(`No master ${master}. Masters: ${s.font.masters.map((x) => x.name).join(', ')}`);
-        mids = [mm.id];
-      }
+      // Every source of each glyph (its masters, then its intermediate layers), or the one layer named:
+      // a master, or an intermediate layer of one (Light~i1).
+      /** @type {string[] | null} */
+      let mids = null;
+      if (master) mids = [/** @type {string} */ (resolveLayerTarget(s.font, master))];
+      // A base that cannot be blended at an intermediate layer is measured as in its master, and named here.
+      /** @type {Set<string>} */
+      const problems = new Set();
+      /** @param {any} layer @param {string} mid */
+      const boundsOf = (layer, mid) => {
+        const v = componentsAt(s.font, mid, layer);
+        for (const p of v.problems) problems.add(`${masterName(mid)}: ${p}`);
+        return layerBounds(layer, v.font);
+      };
       const note = 'width is the advance width (what "how wide" means in Glyphs); left and right are the sidebearings; bounds is the outline box.';
       /** @param {string} name @param {string} mid @param {any} bounds */
       const row = (name, mid, bounds) => {
-        const layer = s.font.glyphs[name].layers[mid];
+        const layer = layerInView(s.font.glyphs[name], mid);
         const mm = layerMetrics(layer, s.font, bounds);
         const b = mm.bounds;
         return {
@@ -220,29 +230,33 @@ export function readTools(shared) {
         const out = Object.fromEntries(names.filter((n) => s.font.glyphs[n]).map((n) => [n, {}]));
         for (const r of results) {
           const g = s.font.glyphs[r.glyph];
-          const layer = g?.layers[r.master];
+          const layer = layerInView(g, r.master);
           if (!layer) continue;
-          // A worker sees only the layer's own paths: components are added here, from the font.
-          const bounds = layer.components?.length ? layerBounds(layer, s.font) : r.bounds;
+          // A worker sees only the layer's own paths: components are added here, as the font draws them there.
+          const bounds = layer.components?.length ? boundsOf(layer, r.master) : r.bounds;
           out[r.glyph][masterName(r.master)] = row(r.glyph, r.master, bounds);
         }
         return out;
       };
       if (inView) {
         const g = s.font.glyphs[names[0]];
-        const results = mids.filter((mid) => g.layers[mid]).map((mid) => ({ glyph: names[0], master: mid, bounds: layerBounds(g.layers[mid], s.font) }));
-        return { unit: 'fontUnit', note, glyphs: answer(results) };
+        const results = (mids ?? sourceTargets(g)).filter((mid) => layerInView(g, mid)).map((mid) => ({ glyph: names[0], master: mid, bounds: boundsOf(layerInView(g, mid), mid) }));
+        const glyphsOut = answer(results);
+        return { unit: 'fontUnit', note, glyphs: glyphsOut, ...(problems.size ? { problems: [...problems] } : {}) };
       }
-      return whileCurrent(() => boundsInPool(s.pool, s.font, names, mids), 'metrics').then(({ results }) => ({
-        unit: 'fontUnit', note, glyphs: answer(results), ranIn: s.pool ? 'workers' : 'main thread',
-      }));
+      return whileCurrent(() => boundsInPool(s.pool, s.font, names, mids), 'metrics').then(({ results }) => {
+        const glyphsOut = answer(results);
+        return { unit: 'fontUnit', note, glyphs: glyphsOut, ...(problems.size ? { problems: [...problems] } : {}), ranIn: s.pool ? 'workers' : 'main thread' };
+      });
     },
     /** SVG of the current glyph or a proposal's after state, for the model to look at. Read-only. */
     render(ref) {
       const p = typeof ref === 'string' && s.proposals.get(ref);
       const g = p ? Object.values(p.after).find(Boolean) ?? currentGlyph() : currentGlyph();
       const m = masterById(s.font, masterOfTarget(s.master));
-      return layerToSVG(inkOf(layerInView(g, s.master) ?? g.layers[m.id], s.master).layer, { metrics: m.metrics });
+      // A glyph with no drawing at the intermediate in view is drawn in its master, components included (#251).
+      const own = layerInView(g, s.master);
+      return layerToSVG(own ? inkOf(own, s.master).layer : inkOf(g.layers[m.id], m.id).layer, { metrics: m.metrics });
     },
     /** Checks on the current glyph or a proposal. Read-only. */
     /**

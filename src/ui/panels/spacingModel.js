@@ -7,6 +7,7 @@
 import { layerMetrics, masterById, settingsOf, layerInView, masterOfTarget } from '../../core/model.js';
 import { explainPair, groupName } from '../../core/kerning.js';
 import { round2 } from '../../core/geometry.js';
+import { componentsAt } from '../../core/interpolate.js';
 
 
 /** One pair's kerning in a master, in words, with the record that sets it ("exact", "group-glyph" ...). */
@@ -30,7 +31,8 @@ export function spacingModel(font, occ, masterId, names = []) {
   const layer = layerInView(font.glyphs[occ.glyph], masterId);
   const master = masterById(font, masterOfTarget(masterId));
   if (!layer || !master) return null;
-  const m = layerMetrics(layer, font);
+  // Components on an intermediate layer count as the font draws them there (#251 follow-up).
+  const m = layerMetrics(layer, componentsAt(font, masterId, layer).font);
   const empty = !m.bounds;
   const where = occ.appended ? `${occ.glyph}, shown after the line` : occ.of > 1 ? `${occ.glyph}, ${occ.nth} of ${occ.of} in the line` : occ.glyph;
   return {
@@ -64,7 +66,7 @@ export function spacingSteps(font, glyph, masterIds, side, { value, delta = 0 })
   for (const mid of masterIds) {
     const layer = layerInView(font.glyphs[glyph], mid);
     if (!layer) continue;
-    const m = layerMetrics(layer, font);
+    const m = layerMetrics(layer, componentsAt(font, mid, layer).font);
     if (side !== 'width' && !m.bounds) continue;
     const now = side === 'left' ? m.left : side === 'right' ? m.right : m.width;
     let next = value ?? now + delta;

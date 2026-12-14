@@ -175,7 +175,8 @@ export function mountScenes({ session, root = document, storage = globalThis.loc
     for (const m of masters) {
       const here = sub?.layer && m.id === parent ? sub : null;
       const layerOf = (name) => (here && name === here.glyph ? here.layer : font.glyphs[name].layers[m.id]);
-      const live = (name) => { try { return session.live(layerOf(name), m.id).layer; } catch { return layerOf(name); } };
+      // The glyph in view on its intermediate layer is drawn as that layer (its components as the font draws them there).
+      const live = (name) => { try { return session.live(layerOf(name), here && name === here.glyph ? s.master : m.id).layer; } catch { return layerOf(name); } };
       svg += `<text class="proof-master" x="0" y="${y + 14}">${escapeHtml(here ? targetLabel(font, s.master) : m.name)}</text>`;
       y += 22;
       // Contextual alternates first (one glyph for one, so a run keeps its index), then kerning on what is drawn.
@@ -278,8 +279,9 @@ export function mountScenes({ session, root = document, storage = globalThis.loc
     view.innerHTML = `<div class="grid-bar" data-grid-bar></div><div class="scene-grid" role="list" aria-label="Glyphs in ${escapeHtml(m.name)}">${Object.entries(session.font.glyphs).map(([name, g]) => {
       let svg = '';
       // The glyph in view shows the layer in view; the others stay on its master (#251).
-      const layer = (name === s.glyph ? layerInView(g, s.master) : null) ?? g.layers[m.id];
-      try { svg = layerToSVG(session.live(layer, m.id).layer, { metrics: m.metrics, pad: 40, fill: 'currentColor' }); } catch { svg = ''; }
+      const own = name === s.glyph ? layerInView(g, s.master) : null;
+      const layer = own ?? g.layers[m.id];
+      try { svg = layerToSVG(session.live(layer, own ? s.master : m.id).layer, { metrics: m.metrics, pad: 40, fill: 'currentColor' }); } catch { svg = ''; }
       const u = g.unicodes?.[0] != null ? `U+${g.unicodes[0].toString(16).toUpperCase().padStart(4, '0')}` : '';
       return `<button type="button" role="listitem" class="grid-cell" data-glyph="${escapeHtml(name)}" aria-pressed="${name === s.glyph}" title="${escapeHtml(name)}: click to select, double-click or Enter to open">${svg}<span class="grid-name">${escapeHtml(name)}</span><span class="grid-code">${u}</span></button>`;
     }).join('')}</div>`;

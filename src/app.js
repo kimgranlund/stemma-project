@@ -15,6 +15,7 @@ import { sceneEntryAt } from './canvas/sceneContext.js';
 import { mountTensionControl } from './canvas/tensionControl.js';
 import { mountBoundsControl } from './canvas/boundsControl.js';
 import { masterById, layerInView, masterOfTarget, targetLabel, targetSpelling } from './core/model.js';
+import { componentsAt } from './core/interpolate.js';
 import { imageHash } from './core/backgroundImage.js';
 import { measureLayer } from './measure/index.js';
 import { treatmentTargets } from './treatments/targets.js';
@@ -355,9 +356,10 @@ function renderGlyphList() {
   const m = masterById(session.font, masterOfTarget(s.master));
   $('glyph-list').innerHTML = Object.entries(session.font.glyphs).map(([name, g]) => {
     // The glyph in view shows the layer in view; the others stay on its master (#251).
-    const layer = (name === s.glyph ? layerInView(g, s.master) : null) ?? g.layers[m.id];
+    const own = name === s.glyph ? layerInView(g, s.master) : null;
+    const layer = own ?? g.layers[m.id];
     let svg = '';
-    try { svg = layerToSVG(session.live(layer, m.id).layer, { metrics: m.metrics, pad: 40, fill: 'currentColor' }); } catch { svg = ''; }
+    try { svg = layerToSVG(session.live(layer, own ? s.master : m.id).layer, { metrics: m.metrics, pad: 40, fill: 'currentColor' }); } catch { svg = ''; }
     return `<button type="button" class="glyph-cell" data-glyph="${escapeHtml(name)}" aria-pressed="${name === s.glyph}" title="${escapeHtml(name)}">${svg}<span>${escapeHtml(name)}</span></button>`;
   }).join('');
   for (const b of /** @type {NodeListOf<HTMLElement>} */ ($('glyph-list').querySelectorAll('[data-glyph]'))) b.onclick = () => { session.canvas.setGlyph(b.dataset.glyph); fitAll(); };
@@ -474,7 +476,14 @@ resized.observe($('split-half'));
 // Effects run after Solid flushes, once per batch of session changes.
 ui.effect(() => [ui.font(), ui.glyph(), ui.master()], () => { fillPickers(); });
 // The view fell back from an intermediate layer the glyph has no drawing for: say so once, on the status line (#251).
-ui.effect(() => [ui.glyph(), ui.master()], () => { const s = session.state; if (s.viewNote) { statusMsg = s.viewNote; s.viewNote = null; updateStatus(); } });
+// A component base that cannot be blended at the intermediate layer in view is drawn as in its master: say that too.
+ui.effect(() => [ui.font(), ui.glyph(), ui.master()], () => {
+  const s = session.state;
+  const layer = layerInView(s.font.glyphs[s.glyph], s.master);
+  const blend = componentsAt(s.font, s.master, layer).problems;
+  const notes = [s.viewNote, blend.length ? `${blend.join('; ')}.` : null].filter(Boolean);
+  if (notes.length) { statusMsg = notes.join(' '); s.viewNote = null; updateStatus(); }
+});
 // Turning the inspector on, or picking another comparison source, adds or moves the midpoint: fit it in view.
 ui.effect(() => { const i = ui.inspect(); return i ? `on|${i.compare ?? ''}` : 'off'; }, () => requestAnimationFrame(() => { for (const h of editingHalves()) if (h.scene() === 'masters') fit(h); }));
 ui.effect(() => ui.glyph(), () => {
