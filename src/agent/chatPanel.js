@@ -35,7 +35,7 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
   const log = /** @type {HTMLElement} */ (root.querySelector('[data-chat-log]'));
   const form = root.querySelector('form');
   const input = root.querySelector('textarea');
-  const stopBtn = /** @type {HTMLElement} */ (root.querySelector('[data-chat-stop]'));
+  const sendBtn = /** @type {HTMLButtonElement} */ (root.querySelector('[data-chat-send]'));
   const mode = /** @type {HTMLElement} */ (root.querySelector('[data-chat-mode]'));
   const contextRow = /** @type {HTMLElement} */ (root.querySelector('[data-chat-context]'));
   let reply = null;
@@ -226,7 +226,7 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
       return;
     }
     turnPick = settings.pick();
-    root.classList.add('busy');
+    showBusy(true);
     const attached = session.selectionContext?.() ?? null;
     // The log says what went with the message, under it.
     if (attached) line('attached', `with ${attached.label}`);
@@ -238,7 +238,7 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
     let kept = false;
     try { kept = await chat.send(text, { context, view: session.viewContext?.()?.note ?? null, images: sent }); }
     catch (err) { line('error', err.message); }
-    finally { root.classList.remove('busy'); reply = null; }
+    finally { showBusy(false); reply = null; }
     // A kept turn's images are in the chat, so the next save writes them; otherwise (refused,
     // failed, stopped) the chat kept nothing, and they wait in the composer again. An image a
     // layer now traces over stays either way, so the canvas can draw it and a save writes it.
@@ -314,7 +314,31 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
 
   form.addEventListener('submit', (e) => { e.preventDefault(); submit(); }, { signal });
   input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); } }, { signal });
-  stopBtn.addEventListener('click', () => chat.stop(), { signal });
+  // Send and Stop are one button (type="button", so no click submits the form by itself): while
+  // a turn runs a click stops it, and the CSS draws the stop mark. The second click of a
+  // double-click is ignored, so a double-click on Send does not stop its own turn and one on Stop
+  // does not send the draft (or the images and answers a stopped turn puts back). A click that
+  // lands just after a turn ends was meant as Stop, so it is ignored too. The cost: a Stop clicked
+  // within the double-click interval of its Send is dropped until the person pauses, and a held
+  // key's repeat is dropped. Space never reaches a button here: the canvas takes it for panning.
+  const SETTLE_MS = 300;
+  let idleSince = -Infinity;
+  sendBtn.addEventListener('click', (e) => {
+    if (e.detail > 1) return; // keyboard clicks have detail 0, a single pointer click 1
+    if (chat.busy) { chat.stop(); return; }
+    if (performance.now() - idleSince < SETTLE_MS) return;
+    submit();
+  }, { signal });
+  sendBtn.addEventListener('keydown', (e) => { if (e.repeat && e.key === 'Enter') e.preventDefault(); }, { signal });
+  const busyStatus = /** @type {HTMLElement | null} */ (root.querySelector('[data-chat-busy-status]'));
+  function showBusy(on) {
+    root.classList.toggle('busy', on);
+    if (on) sendBtn.setAttribute('aria-label', 'Stop the agent');
+    else { sendBtn.removeAttribute('aria-label'); idleSince = performance.now(); }
+    sendBtn.title = on ? 'Stop the agent' : 'Send (Enter)';
+    // The visible word goes, so a screen reader hears the change from a polite status instead.
+    if (busyStatus) busyStatus.textContent = on ? 'Send now stops the agent' : 'Send';
+  }
 
   // The header names the model the next message goes to, and its effort.
   function showMode(s) {

@@ -15,6 +15,7 @@ Everything you run that is not the app: the dev server, validators, the lint che
 | `build-preview.mjs` | Build one static preview of the app from a source tree: the page, its modules and the recorded model run, with no gateway and never a key. |
 | `build-registries.mjs` | Builds the generated registry modules (rule R1, R2): each list of things that code looks up is read from where its items are declared, so no hand-typed second list can fall out of … |
 | `build-skills.mjs` | Builds the built-in skills registry: reads src/skills/builtin/*.md, checks each strictly (tags are vocabulary concept ids, tools and ops exist, names don't clash with commands or … |
+| `chat-composer-smoke.cjs` | The chat composer's buttons, in the browser (docs/design/screen-layout.md, "The composer"). |
 | `chat-images-smoke.cjs` | Images in the chat, in the browser (docs/design/chat-images.md). |
 | `chat-run.mjs` | Run chat requests headlessly through the real gateway and the real chat loop, against the sample font, and print what happened: the model's progress notes, every tool call with … |
 | `check-fonts.py` | Check exported fonts with the tools browsers and font builders use: - OTS (opentype-sanitizer), the sanitiser Chrome and Firefox run on every web font; - fontTools: every table … |
