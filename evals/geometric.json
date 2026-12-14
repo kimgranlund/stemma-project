@@ -6880,6 +6880,13 @@
    ],
    "expect": [
     {
+     "edgeOffset": "M.alt",
+     "from": "Light",
+     "to": "Bold",
+     "horizontal": 15,
+     "vertical": 15
+    },
+    {
      "point": "M.alt/Light/n2",
      "x": 50,
      "y": 0
@@ -6915,6 +6922,13 @@
     "edit [{\"op\": \"offsetPaths\", \"glyph\": \"M.alt\", \"master\": \"Bold\", \"args\": {\"horizontal\": 15, \"vertical\": 0}}] -- Stems 15 units heavier, height kept"
    ],
    "expect": [
+    {
+     "edgeOffset": "M.alt",
+     "from": "Light",
+     "to": "Bold",
+     "horizontal": 15,
+     "vertical": 0
+    },
     {
      "point": "M.alt/Bold/n2",
      "x": 35,

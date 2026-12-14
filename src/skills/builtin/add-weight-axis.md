@@ -4,7 +4,7 @@ description: Turn a one-master font into a weight family - a wght axis, a second
 tags: [model:axis, model:master, model:instance, design-quality:weight]
 triggers: ["add a weight axis", "make it variable", "light to bold", "set up masters", "a bold master"]
 tools: [context, metrics, anatomy, edit, check, interpolate]
-ops: [addAxis, setAxis, setMaster, setLocations, addMaster, addInstance, offsetPaths, transformPoints]
+ops: [addAxis, setAxis, setMaster, setLocations, addMaster, addInstance, offsetPaths, transformPoints, setSidebearings]
 ---
 # Add a weight axis
 
@@ -29,7 +29,9 @@ lighter.
    `offsetPaths {distance: d}` in the new master only (each step's `master` set to it), with d = (target stem - stem) / 2.
    An offset also raises tops and lowers bottoms by d; put each glyph's height back with `transformPoints` on the
    whole layer, `matrix: [1, 0, 0, k, 0, f]` with k = h / (h + 2d) and f = yMin - k (yMin - d), where yMin and h are
-   the glyph's bounds and height in that master from `metrics` before the offset. More than 20 glyphs comes back as a
+   the glyph's bounds and height in that master from `metrics` before the offset. The offset also cuts each
+   sidebearing by d: end each glyph's steps with `setSidebearings {left: L, right: R}`, its sidebearings read from
+   `metrics` before the offset, unless the designer wants the Bold looser. More than 20 glyphs comes back as a
    proposal: say so.
 5. `check` with `glyphs: "all"` for compatibility, then `interpolate` n and o at the instances; report the stem at each
    and any glyph that will not interpolate or whose counter collapses (`collapsed`, areaRatio near 0).

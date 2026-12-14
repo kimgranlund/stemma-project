@@ -235,14 +235,14 @@ automatic feature code: `.sc` gives `smcp` (from the lower case) and `c2sc` (fro
 three-lookup `frac`, `.sups`, `.sinf` and the figure superior and inferior names give `sups` and `sinf`, `.ss01` to `.ss20`
 give the stylistic sets, `f_i.liga` (and the legacy `fi`, `fl`) gives `liga`, and `f_i` without a suffix gives `dlig`
 (`src/core/nameFeatures.js`). `["all"]` means every feature, `add: true` adds to those already on, and `null` turns them
-off. The list is kept in each master's UFO lib under `com.stemma.featuresFromNames` and read from the default master.
+off. The list is kept in each master's UFO lib under `com.stemma.featuresFromNames`, read from the default master or, when a later master lacks it, any master that has it. Small caps pair a capital with its lower case by code point (AE with ae, IJ with ij), and by name when a glyph has none.
 The generated code is compiled as an included file named "features from glyph names", after `features.fea`, so an
-error names it; a feature `features.fea` defines itself is left to the file, and the export notes list what was
+error names it; a feature `features.fea` or a file it includes defines is left to the file, and the export notes list what was
 written and what was skipped. `test/nameFeatures.test.js` exports an OTF and shapes every feature with HarfBuzz.
 
 `setLineMetrics` writes the typo, hhea and win ascender, descender and line gap and the Use Typo Metrics flag
 (`openTypeOS2Selection` bit 7) into every master's font info, which the export already reads; `null` removes a value
-so the export's default applies. It moves no outline and is one undo step.
+so the export's default applies. It moves no outline and is one undo step. A proposal or commit of either operation lists each changed font-info value or lib setting per master as a field (`masters/<id>/fontinfo/<key>`, `masters/<id>/lib/<key>`), and is not reported as a kerning change.
 
 ### Derived italics
 

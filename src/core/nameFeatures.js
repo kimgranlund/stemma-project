@@ -24,10 +24,20 @@ const FIGURES = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 
 
 /** The font's setting: the tags to write, ['all'], or null when off. @param {any} font @returns {string[] | null} */
 export function featuresFromNamesOf(font) {
+  // setFeaturesFromNames writes every master; a master added later (copy "empty") may lack the key, so the default
+  // master is read first and then any master that has it, and a new default master does not drop the setting.
   const masters = font?.masters ?? [];
-  const def = masters.find((/** @type {any} */ m) => m.id === font?.defaultMaster) ?? masters[0];
-  const v = def?.ufo?.lib?.[FEATURES_FROM_NAMES_KEY];
-  return Array.isArray(v) && v.length ? v.map(String) : null;
+  const def = masters.find((/** @type {any} */ m) => m.id === font?.defaultMaster);
+  for (const m of [def, ...masters]) {
+    const v = m?.ufo?.lib?.[FEATURES_FROM_NAMES_KEY];
+    if (Array.isArray(v) && v.length) return v.map(String);
+  }
+  return null;
+}
+
+/** Each glyph's code points by name, for nameFeatureCode. @param {any} font @returns {Map<string, number[]>} */
+export function unicodesByName(font) {
+  return new Map(Object.entries(font?.glyphs ?? {}).map(([n, g]) => [n, /** @type {any} */ (g).unicodes ?? []]));
 }
 
 /** True when features.fea has a block for tag (comments ignored). @param {string | null | undefined} fea @param {string} tag */
@@ -44,13 +54,31 @@ const cls = (list) => `[${list.map(g).join(' ')}]`;
 /**
  * The feature code for the glyph names a font exports.
  * @param {Iterable<string>} glyphNames
- * @param {{ tags: string[] | null, defined?: (tag: string) => boolean }} opts
- *   tags: the setting (['all'] for every feature); defined: true for a tag features.fea defines itself
+ * @param {{ tags: string[] | null, defined?: (tag: string) => boolean, unicodes?: Map<string, number[]> | null }} opts
+ *   tags: the setting (['all'] for every feature); defined: true for a tag features.fea defines itself;
+ *   unicodes: each glyph's code points, so small caps pair AE with ae by code point
  * @returns {{ text: string, features: { tag: string, rules: number }[], skipped: { tag: string, why: string }[] }}
  */
-export function nameFeatureCode(glyphNames, { tags, defined = () => false }) {
+export function nameFeatureCode(glyphNames, { tags, defined = () => false, unicodes = null }) {
   const names = new Set(glyphNames);
   const has = (/** @type {string} */ n) => names.has(n);
+  // The other case of a glyph, by code point when the font gives one (AE and ae, IJ and ij), else by name.
+  /** @type {Map<number, string>} */
+  const byCode = new Map();
+  for (const [n, cps] of unicodes ?? []) if (has(n)) for (const cp of cps ?? []) if (!byCode.has(cp)) byCode.set(cp, n);
+  const otherCase = (/** @type {string} */ s, /** @type {'upper' | 'lower'} */ to) => {
+    const cp = unicodes?.get(s)?.[0];
+    if (cp != null) {
+      const ch = String.fromCodePoint(cp);
+      const o = to === 'upper' ? ch.toUpperCase() : ch.toLowerCase();
+      const ocp = [...o].length === 1 ? o.codePointAt(0) : undefined;
+      if (ocp != null && ocp !== cp && byCode.has(ocp)) return /** @type {string} */ (byCode.get(ocp));
+    }
+    const first = (to === 'upper' ? s[0].toUpperCase() : s[0].toLowerCase()) + s.slice(1);
+    if (has(first)) return first;
+    const whole = to === 'upper' ? s.toUpperCase() : s.toLowerCase(); // AE, OE and IJ change case as a whole
+    return has(whole) ? whole : first;
+  };
   const want = (/** @type {string} */ t) => !!tags && (tags.includes('all') || tags.includes(t));
   /** @type {Map<string, [string, string][]>} single substitutions by feature */
   const single = new Map();
@@ -62,8 +90,8 @@ export function nameFeatureCode(glyphNames, { tags, defined = () => false }) {
   };
   const sorted = [...names].sort();
   const suffixed = (/** @type {string} */ suffix) => sorted.filter((n) => n.endsWith(suffix) && n.length > suffix.length).map((n) => [n.slice(0, -suffix.length), n]);
-  const upperFirst = (/** @type {string} */ s) => s[0].toUpperCase() + s.slice(1);
-  const lowerFirst = (/** @type {string} */ s) => s[0].toLowerCase() + s.slice(1);
+  const upperFirst = (/** @type {string} */ s) => otherCase(s, 'upper');
+  const lowerFirst = (/** @type {string} */ s) => otherCase(s, 'lower');
 
   // Small caps: a.sc (Glyphs' spelling) and A.sc are both read.
   for (const [base, sc] of suffixed('.sc')) {

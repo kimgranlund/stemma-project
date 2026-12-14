@@ -7,7 +7,8 @@
 //   fields  the exact leaves an edit changes, for review and for stale checks:
 //           familyName, defaultMaster, designspace, derivedStyles/<targetId>,
 //           masters/<id> (a master added or deleted), masters/<id>/name,
-//           masters/<id>/metrics/<key>, masters/<id>/zones/<key>, masters/<id>/location/<tag>.
+//           masters/<id>/metrics/<key>, masters/<id>/zones/<key>, masters/<id>/location/<tag>,
+//           masters/<id>/fontinfo/<UFO key> and masters/<id>/lib/<com.stemma.* key>.
 //           A missing before or after means absent, so absent, null, [] and 0 stay apart in JSON.
 //
 // Keys are made here from the font, never taken from a caller: there are no raw property paths.
@@ -68,6 +69,16 @@ export function applyFields(font, values) {
   return out;
 }
 
+/** Labels for the UFO font info keys an operation sets (setLineMetrics), and for Stemma's lib keys. */
+/** @type {Record<string, string>} */
+const FONTINFO_WORDS = {
+  openTypeOS2TypoAscender: 'typo ascender', openTypeOS2TypoDescender: 'typo descender', openTypeOS2TypoLineGap: 'typo line gap',
+  openTypeHheaAscender: 'hhea ascender', openTypeHheaDescender: 'hhea descender', openTypeHheaLineGap: 'hhea line gap',
+  openTypeOS2WinAscent: 'win ascent', openTypeOS2WinDescent: 'win descent', openTypeOS2Selection: 'OS/2 selection flags (bit 7: Use Typo Metrics)',
+};
+/** @type {Record<string, string>} */
+const LIB_WORDS = { 'com.stemma.featuresFromNames': 'features from glyph names' };
+
 /** @type {('metrics' | 'zones' | 'location')[]} */
 const MASTER_PARTS = ['metrics', 'zones', 'location'];
 /** Glyphs' words for the master metrics, for labels. */
@@ -105,6 +116,13 @@ export function fieldChanges(a, b) {
         if (p === q) continue;
         for (const k of new Set([...Object.keys(p), ...Object.keys(q)])) push(`masters/${id}/${part}/${k}`, p[k], q[k]);
       }
+      // UFO font info (line metrics and the rest) and Stemma's own keys in the master lib.
+      /** @type {Record<string, any>} */
+      const fi = x.ufo?.fontinfo ?? {}, fj = y.ufo?.fontinfo ?? {};
+      if (fi !== fj) for (const k of new Set([...Object.keys(fi), ...Object.keys(fj)])) push(`masters/${id}/fontinfo/${k}`, fi[k], fj[k]);
+      /** @type {Record<string, any>} */
+      const li = x.ufo?.lib ?? {}, lj = y.ufo?.lib ?? {};
+      if (li !== lj) for (const k of new Set([...Object.keys(li), ...Object.keys(lj)])) if (k.startsWith('com.stemma.')) push(`masters/${id}/lib/${k}`, li[k], lj[k]);
     }
   }
   push('defaultMaster', a.defaultMaster, b.defaultMaster);
@@ -135,6 +153,8 @@ export function fieldLabel(font, key) {
   if (head === 'masters' && part === 'metrics') return `${masterName(id)} ${METRIC_WORDS[k] ?? k}`;
   if (head === 'masters' && part === 'zones') return `${masterName(id)} ${METRIC_WORDS[k] ?? k} zone`;
   if (head === 'masters' && part === 'location') return `${masterName(id)} position on ${k}`;
+  if (head === 'masters' && part === 'fontinfo') return `${masterName(id)} ${FONTINFO_WORDS[k] ?? k}`;
+  if (head === 'masters' && part === 'lib') return `${masterName(id)} ${LIB_WORDS[k] ?? k}`;
   return key;
 }
 
@@ -161,6 +181,8 @@ export function readField(font, key) {
     if (parts.length === 2 || (parts.length === 3 && parts[2] === 'name')) return m?.name;
     const part = MASTER_PARTS.find((x) => x === parts[2]);
     if (parts.length === 4 && part) return m?.[part]?.[parts[3]];
+    if (parts.length === 4 && parts[2] === 'fontinfo') return m?.ufo?.fontinfo?.[parts[3]];
+    if (parts.length === 4 && parts[2] === 'lib' && parts[3].startsWith('com.stemma.')) return m?.ufo?.lib?.[parts[3]];
   }
   throw new Error(`not a project field key: ${key}. Keys look like familyName, defaultMaster, designspace, derivedStyles/<id> or masters/<id>/metrics/xHeight`);
 }
@@ -171,7 +193,7 @@ export function readField(font, key) {
  * @param {string} key
  */
 export function isScalarLeaf(key) {
-  return key === 'familyName' || key === 'defaultMaster' || /^derivedStyles\/[^/]+$/.test(key) || /^masters\/[^/]+\/(name|metrics\/[^/]+|zones\/[^/]+|location\/[^/]+)$/.test(key);
+  return key === 'familyName' || key === 'defaultMaster' || /^derivedStyles\/[^/]+$/.test(key) || /^masters\/[^/]+\/(name|metrics\/[^/]+|zones\/[^/]+|location\/[^/]+|fontinfo\/[^/]+|lib\/com\.stemma\.[^/]+)$/.test(key);
 }
 
 /** The algorithm fieldHash uses, recorded next to the hashes. */

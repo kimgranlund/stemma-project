@@ -380,12 +380,23 @@ export function register(registry) {
           };
           const tin = norm(sub(p, neighbour(-1))), tout = norm(sub(neighbour(1), p));
           const nin = { x: tin.y, y: -tin.x }, nout = { x: tout.y, y: -tout.x }; // right of travel
-          let bis = add(nin, nout);
-          const b = Math.hypot(bis.x, bis.y);
-          bis = b < 1e-9 ? nin : scale(bis, 1 / b);
-          const cos = bis.x * nin.x + bis.y * nin.y;
-          const len = d / Math.max(cos, 0.25); // a mitre, limited to four times the distance at a spike
-          shifts[i] = { x: bis.x * len * hx, y: bis.y * len * vy };
+          // Each edge moves along its own normal by its own distance: horizontal for the x part of the normal,
+          // vertical for the y part (h nx² + v ny²), so a stem moves by h, a horizontal by v and a diagonal by a blend.
+          // The node goes where the two offset edges meet, so straight edges stay straight and parallel.
+          const ein = d * (hx * nin.x * nin.x + vy * nin.y * nin.y), eout = d * (hx * nout.x * nout.x + vy * nout.y * nout.y);
+          const det = nin.x * nout.y - nin.y * nout.x;
+          let sh;
+          if (Math.abs(det) < 1e-6) {
+            // Tangent (or a reversal): one normal, one distance.
+            sh = scale(nin, (ein + eout) / 2);
+          } else {
+            sh = { x: (ein * nout.y - eout * nin.y) / det, y: (nin.x * eout - nout.x * ein) / det };
+          }
+          // A mitre, limited to four times the larger edge distance at a spike.
+          const lim = 4 * Math.max(Math.abs(ein), Math.abs(eout));
+          const sl = Math.hypot(sh.x, sh.y);
+          if (sl > lim && sl > 0) sh = scale(sh, lim / sl);
+          shifts[i] = sh;
           // A node's handles move with it.
           for (const step of [-1, 1]) {
             const h = (i + step + n) % n;

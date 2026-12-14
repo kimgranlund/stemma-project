@@ -4,7 +4,7 @@ description: Thin the horizontals or thicken the stems without touching the othe
 tags: [design-quality:contrast, design-quality:thin-stroke, anatomy:hairline, anatomy:stem]
 triggers: ["more contrast", "thinner hairlines", "less contrast", "monoline", "thicker horizontals"]
 tools: [context, metrics, anatomy, edit, check, interpolate]
-ops: [offsetPaths, transformPoints]
+ops: [offsetPaths, transformPoints, setSidebearings]
 ---
 # Change the stroke contrast
 
@@ -19,12 +19,15 @@ Contrast is the ratio between the thick (usually vertical) strokes and the thin 
    number in the request is the target. The master is the one in view unless the designer says "in all masters".
 3. Work out the offset per side: thinner horizontals use `vertical: (target - current) / 2` with `horizontal: 0`
    (negative thins); thicker stems use `horizontal: (target - current) / 2` with `vertical: 0`.
-4. Read every glyph's bounds in that master with `metrics` (`glyphs: ["all"]`) before changing anything.
+4. Read every glyph's bounds and sidebearings in that master with `metrics` (`glyphs: ["all"]`) before changing
+   anything.
 5. One `edit`, steps per glyph with `master` set:
    - `offsetPaths {horizontal, vertical}`;
    - with a vertical offset v, heights move too (tops drop by v when thinning). Put them back with `transformPoints`
      on the whole layer, `matrix: [1, 0, 0, k, 0, f]` with k = h / (h + 2v) and f = yMin - k (yMin - v), from the
      glyph's yMin and height h read in step 4.
+   - with a horizontal offset h, each sidebearing shrinks by h: put them back with `setSidebearings {left: L, right:
+     R}` from step 4.
    More than 20 glyphs comes back as a proposal: say so.
 6. Measure again with `anatomy`; `check` the glyphs for paths that turned inside out, and `interpolate` o to see that
    no counter collapsed. If a hairline is more than one unit off, say so rather than repeating the edit.

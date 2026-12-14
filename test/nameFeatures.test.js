@@ -114,3 +114,49 @@ test('setLineMetrics writes every master\'s font info and the export uses it', a
   assert.throws(() => registry.apply(font, { op: 'setLineMetrics', args: { winDescent: -280 } }), /never negative/);
   assert.throws(() => registry.apply(font, { op: 'setLineMetrics', args: {} }), /give at least one/);
 });
+
+test('a feature an included file defines is left to it, with a note, not written twice', async () => {
+  const { fontLayout } = await import('../src/export/features.js');
+  const names = ['.notdef', 'n', 'o', 'n.sc', 'o.case'];
+  const gidOf = new Map(names.map((n, i) => [n, i]));
+  const source = {
+    text: 'languagesystem DFLT dflt;\ninclude(smallcaps.fea);\n',
+    file: 'features.fea',
+    include: (path) => (path === 'smallcaps.fea' ? { text: 'feature smcp { sub n by n.sc; } smcp;\n', file: 'smallcaps.fea' } : null),
+  };
+  const out = fontLayout({ source, gidOf, pairs: new Map(), marks: null, calt: null, fromNames: ['smcp', 'case'] });
+  assert.ok(out.notes.some((n) => /smcp/.test(n) && /features\.fea|defines/.test(n) && !/^Features written/.test(n)), out.notes.join(' | '));
+  assert.ok(out.notes.some((n) => /^Features written from glyph names: case/.test(n)), out.notes.join(' | '));
+});
+
+test('a proposal lists line metrics and the name-feature setting as fields, and accepting it is not a kerning change', async () => {
+  const { createSession } = await import('../src/agent/session.js');
+  const { runCommand } = await import('../src/agent/cli.js');
+  const s = createSession({ font: createSampleFont(), glyph: 'n' });
+  const p = await runCommand(s, 'edit setLineMetrics typoAscender=960 useTypoMetrics=true --propose -- Line metrics');
+  assert.deepEqual(p.fields.map((f) => f.label), ['Light typo ascender', 'Light OS/2 selection flags (bit 7: Use Typo Metrics)', 'Bold typo ascender', 'Bold OS/2 selection flags (bit 7: Use Typo Metrics)']);
+  const a = await runCommand(s, 'accept');
+  assert.equal(a.kerningChanged, false);
+  const q = await runCommand(s, 'edit setFeaturesFromNames tags=["smcp"] --propose -- Small caps');
+  assert.deepEqual(q.fields.map((f) => [f.key, f.after]), [['masters/m-light/lib/com.stemma.featuresFromNames', ['smcp']], ['masters/m-bold/lib/com.stemma.featuresFromNames', ['smcp']]]);
+});
+
+test('small caps pair AE, OE and IJ with ae, oe and ij by code point, and by whole name without one', () => {
+  const names = ['AE', 'ae', 'ae.sc', 'OE', 'oe', 'oe.sc', 'IJ', 'ij', 'IJ.sc', 'Lslash', 'lslash', 'lslash.sc'];
+  const unicodes = new Map([['AE', [0xc6]], ['ae', [0xe6]], ['OE', [0x152]], ['oe', [0x153]], ['IJ', [0x132]], ['ij', [0x133]], ['Lslash', [0x141]], ['lslash', [0x142]]]);
+  const rules = (u) => nameFeatureCode(names, { tags: ['smcp', 'c2sc'], unicodes: u }).text;
+  for (const text of [rules(unicodes), rules(null)]) {
+    assert.match(text, /sub \\AE by \\ae\.sc;/);
+    assert.match(text, /sub \\OE by \\oe\.sc;/);
+    assert.match(text, /sub \\ij by \\IJ\.sc;/);
+    assert.match(text, /sub \\Lslash by \\lslash\.sc;/);
+    assert.doesNotMatch(text, /\\aE|\\Ae|\\iJ/);
+  }
+});
+
+test('the setting survives an empty master made the default', () => {
+  let font = turnOn(namedFont(), ['smcp']);
+  font = registry.apply(font, { op: 'addMaster', args: { name: 'Black', location: { wght: 900 }, copy: 'empty' } }).font;
+  font = registry.apply(font, { op: 'setDefaultMaster', args: { master: 'Black' } }).font ?? font;
+  assert.deepEqual(featuresFromNamesOf(font), ['smcp']);
+});

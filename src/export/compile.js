@@ -14,7 +14,7 @@ import { designAxes } from '../formats/designspace.js';
 import { glyphOutline } from './outlines.js';
 import { makeHead, makeHhea, makeHmtx, makeMaxp, makeOS2, makeCmap, makeName, makePost, makeGlyfLoca, otRound } from './tables.js';
 import { caltRule, caltFeatureText, feaDefinesCalt } from '../core/alternates.js';
-import { featuresFromNamesOf } from '../core/nameFeatures.js';
+import { featuresFromNamesOf, unicodesByName } from '../core/nameFeatures.js';
 import { markAttachment } from './marks.js';
 import { derivedTargets, shearLayers, swapLayers, italicAngleOf, STYLE_MAP, titleCase } from './derive.js';
 import { writeSfnt, readSfnt } from './sfnt.js';
@@ -368,7 +368,7 @@ export async function compileTarget(font, target, { format, tree = null, srcDir 
   const calt = caltForExport(font, gidOf, source?.text ?? null);
   // features.fea's variation blocks and variable values, at this instance's location.
   const userLocation = (target.kind === 'derived' ? target.source : target).userLocation ?? {};
-  const layout = fontLayout({ source, gidOf, pairs, marks: attach.count ? attach : null, calt, fromNames: featuresFromNamesOf(font), axes, location: userLocation, scalars: staticScalars(axes, userLocation) });
+  const layout = fontLayout({ source, gidOf, pairs, marks: attach.count ? attach : null, calt, fromNames: featuresFromNamesOf(font), unicodes: unicodesByName(font), axes, location: userLocation, scalars: staticScalars(axes, userLocation) });
   layout.notes.forEach((n) => notes.add(n));
   const { GPOS: gpos, GSUB: gsub, GDEF: gdef } = layout;
   const headInfo = { ...info, created: info.created ?? now, modified: now };
