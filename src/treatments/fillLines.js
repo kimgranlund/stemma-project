@@ -1,0 +1,527 @@
+// Fill with lines (a line-fill): a shape drawn as thin lines instead of solid ink, as in
+// engraved or op-art display type (GitHub #295). The concentric pattern, built here, draws count
+// closed lines across the stroke, each a ribbon weight wide:
+//
+//     outline ┌──────────────┐        a part with one counter (o, 0, D): line j runs where the
+//             │ ┌──────────┐ │        share of the way from the outline to the counter is
+//     line 1  │ │ ┌──────┐ │ │        (j - ½) / count, measured by exact distances to both, so
+//     line 2  │ │ │      │ │ │        the lines spread where the stroke swells and close up
+//     counter │ │ │      │ │ │        where it thins. A part with no counter (a ball, I) gets
+//             └─┴─┴──────┴─┴─┘        rings at that share of its deepest point's depth.
+//
+// Each line is found along POINTS spokes: straight runs from the outline to the counter (or to
+// the deepest point), paired by length along each from the point below the part's centre,
+// counterclockwise. On each spoke the point where the share is the line's is solved for. So
+// every master gives the same contours with the same point counts in the same order, starting
+// at the same place, and they interpolate by id. A part with two counters, a spoke that leaves
+// the shape (a waist, or a shape that is not round enough to see from its deepest point) or a
+// line that folds is not drawn, and says why: a guess would give masters different contours.
+// The flow pattern (strands along the skeleton) is a later slice. The parameter is pattern, not
+// mode, because apply's --mode already says live or bake.
+
+import { newId, unitsPerEmOf, flattenPath } from '../core/model.js';
+import { polygonArea, pointInPolygon, lineIntersection } from '../core/geometry.js';
+import { inkOutline } from '../pathops/index.js';
+import { resolveLength } from './inkTrap.js';
+
+/** @import { Vec } from '../core/types.js' */
+
+const PATTERNS = ['concentric', 'flow'];
+const POINTS = 64; // points per line edge, the same in every master
+const STEPS = 12; // line pieces per curve when measuring distances
+const SAMPLES = 9; // exact distance samples along each spoke
+const LOOP_REACH = 12; // edges ahead each edge of a line is checked against for a small loop
+
+export const fillLines = {
+  id: 'fillLines',
+  label: 'Fill with lines',
+  summary: 'Draw a shape as thin lines instead of solid ink: concentric lines across the stroke.',
+  appliesTo: 'shapes (the whole glyph or one path)',
+  targetKind: 'shape',
+  params: {
+    type: 'object',
+    properties: {
+      pattern: { type: 'string', enum: PATTERNS, description: 'concentric (closed lines across the stroke); flow (along the skeleton) comes later' },
+      count: { type: 'integer', minimum: 1, maximum: 40, description: 'Lines across the stroke; one number for every master' },
+      weight: { description: "Line weight: 6, '0.08stem', '0.6%em', or { Light: 5, Bold: 8 }" },
+      inset: { description: "Gap left at the outline and the counter: 0, '0.05stem', or per master" },
+    },
+    additionalProperties: false,
+  },
+  plan,
+  apply,
+};
+
+/** The shape a target id names: '*' or a path id. */
+const shapeOf = (/** @type {string} */ target) => (target.startsWith('shape:') ? target.slice(6) : target);
+
+/**
+ * Measure the shape and place its lines; nothing is changed.
+ * @param {any} layer @param {string} target @param {any} params @param {any} [env]
+ */
+function plan(layer, target, params, env = {}) {
+  const shape = shapeOf(target);
+  const pattern = params.pattern ?? 'concentric';
+  if (pattern === 'flow') return { ok: false, reason: 'the flow pattern is not built yet (GitHub #295); use pattern concentric' };
+  if (!PATTERNS.includes(pattern)) return { ok: false, reason: `pattern is concentric or flow, not ${pattern}` };
+  const count = params.count ?? 8;
+  if (!Number.isInteger(count) || count < 1 || count > 40) return { ok: false, reason: `count is a whole number of lines from 1 to 40, not ${count}` };
+  const covered = shapePaths(layer, shape);
+  if ('reason' in covered) return { ok: false, reason: covered.reason };
+  /** @type {any[]} */
+  const paths = covered.paths;
+  // The whole glyph is its ink outline, so overlapping paths are one shape with one boundary.
+  // Overlapping paths are one shape, so their boundary is the ink outline; paths that do not
+  // cross (an o's outer path and counter) are their own boundary, which skips the union.
+  const flat = paths.map((/** @type {any} */ p) => flattenPath(p, STEPS));
+  const overlap = flat.some((/** @type {Vec[]} */ a, /** @type {number} */ i) => flat.some((/** @type {Vec[]} */ b, /** @type {number} */ j) => j > i && polygonsCross(a, b)));
+  const polys = overlap ? inkOutline({ ...layer, paths }).layer.paths.filter((/** @type {any} */ p) => p.closed).map((/** @type {any} */ p) => flattenPath(p, STEPS)) : flat;
+  const parts = partsOfShape(polys);
+  if (!parts.length) return { ok: false, reason: 'the shape draws nothing' };
+  const where = shape === '*' ? 'the glyph' : shape;
+  for (const part of parts) {
+    if (part.counters.length > 1) return { ok: false, reason: `a part of ${where} has ${part.counters.length} counters; concentric lines go round a part with at most one (the flow pattern, for shapes like 8 and B, comes later)` };
+  }
+
+  // Spokes, and the stem: the thickest stroke, twice the greatest depth half way along a spoke.
+  const spoked = parts.map(spokesOf);
+  const bad = spoked.find((x) => 'reason' in x);
+  if (bad) return { ok: false, reason: `${/** @type {any} */ (bad).reason} in ${where}; use the flow pattern when it comes, or fill one path` };
+  const ready = /** @type {{ spokes: Spoke[], stem: number, depth: number }[]} */ (spoked);
+  const stem = Math.max(...ready.map((x) => x.stem));
+  const scale = { stem, unitsPerEm: unitsPerEmOf(env), master: env.master };
+  /** @type {number | null} */
+  let weight = null;
+  /** @type {number | null} */
+  let inset = null;
+  try {
+    weight = resolveLength(params.weight ?? '0.08stem', scale);
+    inset = resolveLength(params.inset ?? 0, scale);
+  } catch (err) {
+    return { ok: false, reason: /** @type {Error} */ (err).message };
+  }
+  if (weight == null || !(weight > 0)) return { ok: false, reason: `weight must be a length more than 0, such as 6 or '0.08stem' (it is ${weight})` };
+  if (inset == null || !(inset >= 0)) return { ok: false, reason: `inset must be a length of 0 or more, such as 4 or '0.05stem' (it is ${inset})` };
+  const w = weight, gap = inset;
+  // An inset of half the thinnest stroke (or the whole depth of a part with no counter) leaves no
+  // room: every line would collapse onto one.
+  for (const x of ready) {
+    const room = x.depth ? x.depth : Math.min(...x.spokes.map((sp) => sp.a[SAMPLES >> 1] + sp.b[SAMPLES >> 1])) / 2;
+    if (gap >= room) return { ok: false, reason: `an inset of ${round(gap)} leaves no room in ${where}: it must be under ${round(room)}, ${x.depth ? 'the depth of its deepest point' : 'half its thinnest stroke'}` };
+  }
+
+  /** @type {Vec[][][]} */
+  const lines = [];
+  for (const [k, part] of parts.entries()) {
+    const { spokes, depth } = ready[k];
+    const centres = Array.from({ length: count }, () => /** @type {Vec[]} */ ([]));
+    for (const spoke of spokes) {
+      const along = shares(spoke, gap, depth);
+      for (let j = 0; j < count; j++) centres[j].push(lerp(spoke.o, spoke.c, crossing(along, (j + 0.5) / count)));
+    }
+    for (const [j, centre] of centres.entries()) {
+      if (folds(centre)) return { ok: false, reason: `line ${j + 1} of ${count} folds back on itself in ${where}; use fewer lines` };
+      const edges = ribbon(centre, w / 2, part.sign);
+      if (!edges || edges.some(selfCrosses)) return { ok: false, reason: `line ${j + 1} of ${count} is too tight for a weight of ${round(w)} in ${where} (its edges would cross); use a lighter weight or fewer lines` };
+      lines.push(edges);
+    }
+  }
+  return { ok: true, pattern, count, weight: round(w), inset: round(gap), stem: round(stem), contours: lines.length * 2, lines, replace: paths.map((/** @type {any} */ p) => p.id) };
+}
+
+/**
+ * The paths a shape covers, which the lines replace: every closed path for '*'; for an outer
+ * path, that path and the counters directly inside it, so an o's outer path is filled round its
+ * counter and the counter goes with it. A counter on its own is refused: it is not a shape.
+ * @param {any} layer @param {string} shape a path id or '*'
+ * @returns {{ paths: any[] } | { reason: string }}
+ */
+export function shapePaths(layer, shape) {
+  /** @type {any[]} */
+  const closed = layer.paths.filter((/** @type {any} */ p) => p.closed);
+  if (shape === '*') return closed.length ? { paths: closed } : { reason: 'this layer has no closed path to fill' };
+  const own = closed.find((p) => p.id === shape);
+  if (!own) return { reason: `no closed path ${shape} on this layer` };
+  const polys = new Map(closed.map((p) => [p.id, flattenPath(p, STEPS)]));
+  const area = new Map(closed.map((p) => [p.id, polygonArea(/** @type {Vec[]} */ (polys.get(p.id)))]));
+  const biggest = closed.reduce((a, b) => (Math.abs(/** @type {number} */ (area.get(b.id))) > Math.abs(/** @type {number} */ (area.get(a.id))) ? b : a));
+  const sign = Math.sign(/** @type {number} */ (area.get(biggest.id)));
+  const inside = (/** @type {any} */ p, /** @type {any} */ q) => pointInPolygon(/** @type {Vec[]} */ (polys.get(p.id))[0], /** @type {Vec[]} */ (polys.get(q.id)));
+  if (Math.sign(/** @type {number} */ (area.get(shape))) !== sign) return { reason: `${shape} is a counter (it runs the other way); fill the path round it, or the whole glyph with *` };
+  // Counters inside this path and not inside a smaller outer path that is itself inside it.
+  const outers = closed.filter((p) => p !== own && Math.sign(/** @type {number} */ (area.get(p.id))) === sign && inside(p, own));
+  const counters = closed.filter((p) => Math.sign(/** @type {number} */ (area.get(p.id))) !== sign && inside(p, own) && !outers.some((o) => inside(p, o)));
+  return { paths: [own, ...counters] };
+}
+
+/** @param {Vec} a @param {Vec} b @param {number} t */
+const lerp = (a, b, t) => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+
+/**
+ * The shape's parts: each outer polygon with the counters directly inside it. Outer polygons run
+ * the way the largest one does; a counter belongs to the smallest outer that holds it.
+ * @param {Vec[][]} polys
+ */
+function partsOfShape(polys) {
+  const withArea = polys.map((poly) => ({ poly, area: polygonArea(poly) })).filter((p) => Math.abs(p.area) > 1e-6);
+  if (!withArea.length) return [];
+  const sign = Math.sign(withArea.reduce((a, b) => (Math.abs(b.area) > Math.abs(a.area) ? b : a)).area);
+  const outers = withArea.filter((p) => Math.sign(p.area) === sign).sort((a, b) => Math.abs(a.area) - Math.abs(b.area));
+  const parts = outers.map((o) => ({ outer: o.poly, counters: /** @type {Vec[][]} */ ([]), sign }));
+  for (const c of withArea.filter((p) => Math.sign(p.area) !== sign)) {
+    const k = outers.findIndex((o) => pointInPolygon(c.poly[0], o.poly));
+    if (k >= 0) parts[k].counters.push(c.poly);
+  }
+  return parts;
+}
+
+/**
+ * POINTS spokes across a part, each from a point on its outline to the matching point on its
+ * counter, or to its deepest point when it has none; refused when a spoke leaves the part. Each
+ * spoke carries the exact distances to the outline (a) and the counter (b) at SAMPLES even steps
+ * along it, which is all the lines are placed from.
+ * @param {{ outer: Vec[], counters: Vec[][] }} part
+ * @returns {{ spokes: Spoke[], stem: number, depth: number } | { reason: string }}
+ */
+function spokesOf(part) {
+  const outer = resample(part.outer, POINTS);
+  const counter = part.counters[0];
+  const deep = counter ? null : deepestPoint(part.outer);
+  const inner = counter ? resample(counter, POINTS) : null;
+  const walls = counter ? [part.outer, counter] : [part.outer];
+  const toOuter = edgesOf(part.outer), toCounter = counter ? edgesOf(counter) : null;
+  /** @type {Spoke[]} */
+  const spokes = [];
+  let stem = deep ? 2 * deep.depth : 0;
+  for (const [i, o] of outer.entries()) {
+    const c = inner ? inner[i] : /** @type {{ at: Vec }} */ (deep).at;
+    // A spoke may touch the outline only at its own ends.
+    if (walls.some((w) => crosses(lerp(o, c, 1e-3), lerp(o, c, counter ? 1 - 1e-3 : 1), w))) {
+      return { reason: counter ? 'the counter is too far off centre for straight lines across the stroke' : 'the shape has a waist or a hollow, so rings cannot go round its deepest point' };
+    }
+    const a = new Float64Array(SAMPLES), b = new Float64Array(SAMPLES);
+    for (let k = 0; k < SAMPLES; k++) {
+      const p = lerp(o, c, k / (SAMPLES - 1));
+      a[k] = k === 0 ? 0 : toOuter(p);
+      b[k] = toCounter ? (k === SAMPLES - 1 ? 0 : toCounter(p)) : 0;
+    }
+    if (toCounter) stem = Math.max(stem, 2 * Math.min(a[SAMPLES >> 1], b[SAMPLES >> 1]));
+    spokes.push({ o, c, a, b, counter: !!counter });
+  }
+  return { spokes, stem, depth: deep ? deep.depth : 0 };
+}
+
+/** @typedef {{ o: Vec, c: Vec, a: Float64Array, b: Float64Array, counter: boolean }} Spoke */
+
+/**
+ * The share of the way across the stroke at each sample of a spoke: 0 at the outline (or inset
+ * from it), 1 at the counter or at the deepest point's depth. Never falls back along the spoke,
+ * so each line crosses it once.
+ * @param {Spoke} spoke @param {number} inset @param {number} depth
+ */
+function shares({ a, b, counter }, inset, depth) {
+  const out = new Float64Array(a.length);
+  let top = 0;
+  for (let k = 0; k < a.length; k++) {
+    const x = Math.max(0, a[k] - inset);
+    let v;
+    if (counter) { const y = Math.max(0, b[k] - inset); v = x + y > 0 ? x / (x + y) : 0.5; } else v = x / Math.max(1e-9, depth - inset);
+    if (k === a.length - 1) v = Math.max(v, 1);
+    top = Math.max(top, v);
+    out[k] = top;
+  }
+  return out;
+}
+
+/**
+ * Where along a spoke the share reaches v, between the samples either side (a cubic through
+ * the four samples round the crossing, kept inside the bracket), as a fraction of the spoke.
+ * @param {Float64Array} s @param {number} v
+ */
+function crossing(s, v) {
+  const n = s.length;
+  let k = 0;
+  while (k < n - 2 && s[k + 1] < v) k++;
+  const lo = s[k], hi = s[k + 1];
+  let u = hi > lo ? (v - lo) / (hi - lo) : 0.5;
+  // Refine with the Catmull-Rom curve through the neighbouring samples; the share bends gently.
+  const p0 = s[Math.max(0, k - 1)], p3 = s[Math.min(n - 1, k + 2)];
+  /** @param {number} t */
+  const f = (t) => 0.5 * (2 * lo + (-p0 + hi) * t + (2 * p0 - 5 * lo + 4 * hi - p3) * t * t + (-p0 + 3 * lo - 3 * hi + p3) * t * t * t) - v;
+  for (let it = 0; it < 4; it++) {
+    const d = (f(u + 1e-4) - f(u - 1e-4)) / 2e-4;
+    if (!(Math.abs(d) > 1e-9)) break;
+    u = Math.min(1, Math.max(0, u - f(u) / d));
+  }
+  return (k + u) / (n - 1);
+}
+
+/**
+ * The point inside a polygon farthest from its edges, and that distance: the best of a 24 by 24
+ * grid, then climbed to within a hundredth of a unit.
+ * @param {Vec[]} poly
+ */
+function deepestPoint(poly) {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const p of poly) { if (p.x < x0) x0 = p.x; if (p.x > x1) x1 = p.x; if (p.y < y0) y0 = p.y; if (p.y > y1) y1 = p.y; }
+  const n = 24;
+  const distance = edgesOf(poly);
+  let at = { x: (x0 + x1) / 2, y: (y0 + y1) / 2 }, depth = -1;
+  for (let i = 0; i <= n; i++) for (let j = 0; j <= n; j++) {
+    const p = { x: x0 + ((x1 - x0) * i) / n, y: y0 + ((y1 - y0) * j) / n };
+    if (!pointInPolygon(p, poly)) continue;
+    const d = distance(p);
+    if (d > depth) { depth = d; at = p; }
+  }
+  let step = Math.max(x1 - x0, y1 - y0) / n;
+  while (step > 0.01) {
+    let moved = false;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const p = { x: at.x + dx * step, y: at.y + dy * step };
+      if (!pointInPolygon(p, poly)) continue;
+      const d = distance(p);
+      if (d > depth) { depth = d; at = p; moved = true; }
+    }
+    if (!moved) step /= 2;
+  }
+  return { at, depth };
+}
+
+/**
+ * An offset edge with its backward runs trimmed. Inside a sharp corner whose samples sit closer
+ * than half the weight, a few offset segments run backwards past the corner. Each such run,
+ * widened until the edge either side runs forwards into it, collapses to the point where those
+ * two sides meet: the corner the edge should have. The point count stays the same in every
+ * master. An edge that would lose more than a quarter of its points bends tighter than half the
+ * weight everywhere (a ring offset past its own centre): null.
+ * @param {Vec[]} edge @param {Vec[]} c the centre line
+ */
+function trimmed(edge, c) {
+  const n = edge.length, at = (/** @type {number} */ i) => ((i % n) + n) % n;
+  const dot = (/** @type {Vec} */ p, /** @type {Vec} */ q, /** @type {number} */ i) => (q.x - p.x) * (c[at(i + 1)].x - c[at(i)].x) + (q.y - p.y) * (c[at(i + 1)].y - c[at(i)].y);
+  const out = [...edge], done = new Uint8Array(n);
+  let lost = 0;
+  for (let i = 0; i < n; i++) {
+    if (done[i] || dot(edge[i], edge[at(i + 1)], i) > 0) continue;
+    // Points lo..hi (counted on from i, so hi may pass n) collapse to one meeting point.
+    let lo = i, hi = i + 1;
+    for (;;) {
+      if (hi - lo + 1 > n / 4) return null;
+      const a0 = edge[at(lo - 2)], a1 = edge[at(lo - 1)], b0 = edge[at(hi + 1)], b1 = edge[at(hi + 2)];
+      const hit = lineIntersection(a1, { x: a1.x - a0.x, y: a1.y - a0.y }, b0, { x: b1.x - b0.x, y: b1.y - b0.y });
+      if (!hit) return null;
+      const m = hit.point;
+      // The kept point before the run must still run forwards into the corner, and the corner
+      // forwards into the kept point after it; otherwise the run takes one more point that side.
+      if (dot(a1, m, lo - 1) <= 0 || dot(a0, a1, lo - 2) <= 0) { lo--; continue; }
+      if (dot(m, b0, hi) <= 0 || dot(b0, b1, hi + 1) <= 0) { hi++; continue; }
+      for (let k = lo; k <= hi; k++) { out[at(k)] = { x: round(m.x), y: round(m.y) }; done[at(k)] = 1; }
+      lost += hi - lo;
+      break;
+    }
+  }
+  return lost > n / 4 ? null : out;
+}
+
+/**
+ * Whether an edge of a line loops back over itself: an offset edge does that where the line bends
+ * tighter than half its weight, in a small loop, so each edge is checked against its next
+ * LOOP_REACH edges. (Lines heavier than their spacing overlap their neighbours instead, which
+ * the nonzero fill draws as one band.)
+ * @param {Vec[]} poly
+ */
+function selfCrosses(poly) {
+  const n = poly.length;
+  for (let i = 0; i < n; i++) {
+    const a = poly[i], b = poly[(i + 1) % n];
+    // The next edge shares a point with this one, so the search starts one further on.
+    for (let k = 2; k <= LOOP_REACH && k < n - 1; k++) {
+      const j = (i + k) % n;
+      if (segmentsCross(a, b, poly[j], poly[(j + 1) % n])) return true;
+    }
+  }
+  return false;
+}
+
+/** Whether segments a-b and c-d cross at a point inside both. @param {Vec} a @param {Vec} b @param {Vec} c @param {Vec} d */
+function segmentsCross(a, b, c, d) {
+  const side = (/** @type {Vec} */ p, /** @type {Vec} */ q, /** @type {Vec} */ r) => (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x);
+  return side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0;
+}
+
+/** Whether any edge of one closed polygon crosses an edge of another. @param {Vec[]} a @param {Vec[]} b */
+function polygonsCross(a, b) {
+  let ax0 = Infinity, ay0 = Infinity, ax1 = -Infinity, ay1 = -Infinity;
+  for (const p of a) { if (p.x < ax0) ax0 = p.x; if (p.x > ax1) ax1 = p.x; if (p.y < ay0) ay0 = p.y; if (p.y > ay1) ay1 = p.y; }
+  for (let j = 0, m = b.length; j < m; j++) {
+    const c = b[j], d = b[(j + 1) % m];
+    // An edge of b wholly beside a's box cannot cross a.
+    if (Math.max(c.x, d.x) < ax0 || Math.min(c.x, d.x) > ax1 || Math.max(c.y, d.y) < ay0 || Math.min(c.y, d.y) > ay1) continue;
+    if (crosses(c, d, a)) return true;
+  }
+  return false;
+}
+
+/** Whether segment a-b crosses an edge of a closed polygon. @param {Vec} a @param {Vec} b @param {Vec[]} poly */
+function crosses(a, b, poly) {
+  for (let i = 0, n = poly.length; i < n; i++) if (segmentsCross(a, b, poly[i], poly[(i + 1) % n])) return true;
+  return false;
+}
+
+/** Whether a closed line turns back on itself anywhere (two steps more than 120° apart). @param {Vec[]} c */
+function folds(c) {
+  for (let i = 0, n = c.length; i < n; i++) {
+    const a = c[i], b = c[(i + 1) % n], d = c[(i + 2) % n];
+    const ux = b.x - a.x, uy = b.y - a.y, vx = d.x - b.x, vy = d.y - b.y;
+    const l = Math.hypot(ux, uy) * Math.hypot(vx, vy);
+    if (l > 1e-12 && (ux * vx + uy * vy) / l < -0.5) return true;
+  }
+  return false;
+}
+
+/**
+ * A closed polygon prepared for many distance queries: its edges in flat arrays and bucketed on
+ * an 8 by 8 grid over its bounds, so a query looks at the cells nearest the point first and
+ * stops once no unvisited cell can hold a nearer edge.
+ * @param {Vec[]} poly
+ */
+function edgesOf(poly) {
+  const n = poly.length, G = 8;
+  const e = new Float64Array(n * 4);
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const p of poly) { if (p.x < x0) x0 = p.x; if (p.x > x1) x1 = p.x; if (p.y < y0) y0 = p.y; if (p.y > y1) y1 = p.y; }
+  const size = Math.max(x1 - x0, y1 - y0, 1e-6) / G;
+  /** @type {number[][]} */
+  const cells = Array.from({ length: G * G }, () => []);
+  const cellX = (/** @type {number} */ x) => Math.min(G - 1, Math.max(0, Math.floor((x - x0) / size)));
+  const cellY = (/** @type {number} */ y) => Math.min(G - 1, Math.max(0, Math.floor((y - y0) / size)));
+  // An edge's cells are those its box covers; a long diagonal edge sits in a few cells too many, which costs a little time and nothing else.
+  for (let i = 0; i < n; i++) {
+    const a = poly[i], b = poly[(i + 1) % n];
+    e[i * 4] = a.x; e[i * 4 + 1] = a.y; e[i * 4 + 2] = b.x - a.x; e[i * 4 + 3] = b.y - a.y;
+    for (let cx = cellX(Math.min(a.x, b.x)); cx <= cellX(Math.max(a.x, b.x)); cx++) for (let cy = cellY(Math.min(a.y, b.y)); cy <= cellY(Math.max(a.y, b.y)); cy++) cells[cy * G + cx].push(i);
+  }
+  const seen = new Int32Array(n);
+  let stamp = 0, best = Infinity, qx = 0, qy = 0;
+  /** The nearest edge in one cell, against the query point qx, qy. @param {number} cx @param {number} cy */
+  const visit = (cx, cy) => {
+    if (cx < 0 || cy < 0 || cx >= G || cy >= G) return;
+    const list = cells[cy * G + cx];
+    for (let m = 0; m < list.length; m++) {
+      const i = list[m];
+      if (seen[i] === stamp) continue;
+      seen[i] = stamp;
+      const k = i * 4, dx = e[k + 2], dy = e[k + 3], l2 = dx * dx + dy * dy;
+      const t = l2 ? Math.max(0, Math.min(1, ((qx - e[k]) * dx + (qy - e[k + 1]) * dy) / l2)) : 0;
+      const ex = e[k] + dx * t - qx, ey = e[k + 1] + dy * t - qy;
+      const d = ex * ex + ey * ey;
+      if (d < best) best = d;
+    }
+  };
+  /** Distance from a point to the polygon's edges. @param {Vec} p */
+  return (p) => {
+    stamp++;
+    best = Infinity; qx = p.x; qy = p.y;
+    const px = cellX(p.x), py = cellY(p.y);
+    // Ring r holds the cells r steps from the point's cell; every cell beyond it is at least
+    // r cell widths away, so once the best edge is nearer than that the search is done.
+    for (let r = 0; r < G; r++) {
+      if (r > 0 && best <= ((r - 1) * size) ** 2) break;
+      if (r === 0) { visit(px, py); continue; }
+      for (let d = -r; d <= r; d++) { visit(px + d, py - r); visit(px + d, py + r); }
+      for (let d = -r + 1; d <= r - 1; d++) { visit(px - r, py + d); visit(px + r, py + d); }
+    }
+    return Math.sqrt(best);
+  };
+}
+
+/** Put the lines in place of the shape's paths, on a draft layer. */
+function apply(/** @type {any} */ draft, /** @type {string} */ target, /** @type {any} */ r) {
+  const gone = new Set(r.replace);
+  // The lines take the place of the first path they replace, so every master, whose paths
+  // match, has them at the same index; their ids come from newId, as every treatment's do.
+  const at = draft.paths.findIndex((/** @type {any} */ p) => gone.has(p.id));
+  const kept = draft.paths.filter((/** @type {any} */ p) => !gone.has(p.id));
+  const before = draft.paths.slice(0, Math.max(0, at)).filter((/** @type {any} */ p) => !gone.has(p.id)).length;
+  /** @type {any[]} */
+  const made = [];
+  let added = 0;
+  for (const edges of r.lines) {
+    for (const edge of edges) {
+      const path = { id: newId(draft, 'p'), closed: true, points: /** @type {any[]} */ ([]) };
+      made.push(path);
+      for (const p of edge) path.points.push({ id: newId(draft, 'n'), x: p.x, y: p.y, kind: 'node', nodeType: 'corner' });
+      added += edge.length;
+    }
+  }
+  draft.paths = [...kept.slice(0, before), ...made, ...kept.slice(before)];
+  return { ok: true, added };
+}
+
+const round = (/** @type {number} */ v) => Math.round(v * 100) / 100;
+
+/**
+ * n points evenly along a closed loop, counterclockwise, from the point straight below the
+ * centre of its bounds (the lowest crossing of that vertical), so the start is the same place in
+ * every master and does not jump along a flat bottom.
+ * @param {Vec[]} loop @param {number} n
+ */
+function resample(loop, n) {
+  const pts = polygonArea(loop) < 0 ? [...loop].reverse() : [...loop];
+  let x0 = Infinity, x1 = -Infinity;
+  for (const p of pts) { if (p.x < x0) x0 = p.x; if (p.x > x1) x1 = p.x; }
+  const cx = (x0 + x1) / 2;
+  let at = null, k0 = 0;
+  for (let i = 0; i < pts.length; i++) {
+    const a = pts[i], b = pts[(i + 1) % pts.length];
+    if ((a.x - cx) * (b.x - cx) > 0 || a.x === b.x) continue;
+    const y = a.y + ((cx - a.x) / (b.x - a.x)) * (b.y - a.y);
+    if (!at || y < at.y) { at = { x: cx, y }; k0 = i; }
+  }
+  if (!at) { at = pts[0]; k0 = pts.length - 1; }
+  const ring = [at, ...pts.slice(k0 + 1), ...pts.slice(0, k0 + 1), at];
+  const cum = [0];
+  for (let i = 1; i < ring.length; i++) cum.push(cum[i - 1] + Math.hypot(ring[i].x - ring[i - 1].x, ring[i].y - ring[i - 1].y));
+  const total = cum[cum.length - 1];
+  const out = [];
+  let k = 0;
+  for (let i = 0; i < n; i++) {
+    const d = (i / n) * total;
+    while (k < cum.length - 2 && cum[k + 1] < d) k++;
+    const t = (d - cum[k]) / (cum[k + 1] - cum[k] || 1);
+    out.push({ x: ring[k].x + (ring[k + 1].x - ring[k].x) * t, y: ring[k].y + (ring[k + 1].y - ring[k].y) * t });
+  }
+  return out;
+}
+
+/**
+ * The two edges of a line weight 2·half wide around a counterclockwise centre line: the outer
+ * edge runs the glyph's outer way (sign), the inner one the other way. Null when the inner
+ * edge turns inside out (a ring smaller than its weight) or either edge runs backwards anywhere.
+ * @param {Vec[]} c @param {number} half @param {number} sign
+ */
+function ribbon(c, half, sign) {
+  const n = c.length;
+  const outer = [], inner = [];
+  // Each edge segment runs parallel to its centre segment, half the weight out: a vertex sits
+  // where its two offset segments meet (a mitre), so a sharp corner, as in the rings of an I,
+  // stays sharp on both edges instead of bulging or folding.
+  /** Outward normal of the segment from c[i] to c[i + 1], for a counterclockwise loop. @param {number} i */
+  const normal = (i) => {
+    const a = c[i], b = c[(i + 1) % n], tx = b.x - a.x, ty = b.y - a.y, l = Math.hypot(tx, ty) || 1;
+    return { x: ty / l, y: -tx / l };
+  };
+  for (let i = 0; i < n; i++) {
+    const n1 = normal((i - 1 + n) % n), n2 = normal(i);
+    const k = 1 + n1.x * n2.x + n1.y * n2.y;
+    if (k < 0.1) return null; // a turn of more than about 150°: no mitre reaches it
+    const mx = (n1.x + n2.x) / k, my = (n1.y + n2.y) / k;
+    outer.push({ x: round(c[i].x + mx * half), y: round(c[i].y + my * half) });
+    inner.push({ x: round(c[i].x - mx * half), y: round(c[i].y - my * half) });
+  }
+  const area = polygonArea(c), innerArea = polygonArea(inner);
+  if (innerArea <= 0 || innerArea > area) return null;
+  const a = trimmed(outer, c), b = trimmed(inner, c);
+  if (!a || !b) return null;
+  return sign > 0 ? [a, [...b].reverse()] : [[...a].reverse(), b];
+}

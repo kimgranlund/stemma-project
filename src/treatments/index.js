@@ -150,6 +150,7 @@ export function liveLayer(layer, env = {}, { only } = {}) {
 function appliedFacts(type, r) {
   if (type === 'serif') return { stem: r.stem, extend: r.extend, thickness: r.thickness, bracket: r.bracket };
   if (type === 'cornerComponent') return { source: r.source, entry: r.entry, exit: r.exit, angle: r.angle };
+  if (type === 'fillLines') return { pattern: r.pattern, count: r.count, weight: r.weight, inset: r.inset, stem: r.stem, contours: r.contours };
   return { stem: r.stem, depth: r.depth, aperture: r.aperture };
 }
 

@@ -9,6 +9,7 @@ import { S } from '../core/schema.js';
 import { localId, findPoint, findPath, segmentById } from '../core/model.js';
 import { pathOps, inkOutline } from '../pathops/index.js';
 import { treatments, bakeLayer, targetId, junctionCrossings } from './index.js';
+import { shapePaths } from './fillLines.js';
 
 const target = {
   description: "What the treatment is attached to: { node: 'n18' } for a corner node, { junction: 'nx7x22' } for the corner where two overlapping outlines cross, { ending: 's3' } for a stroke ending (a serif), or { shape: '*' } / { shape: 'p2' } for the whole glyph or one path (a line-fill)",
@@ -29,6 +30,22 @@ function localTarget(t) {
   if (t.shape != null) return { shape: t.shape === '*' ? '*' : localId(t.shape) };
   if (t.ending != null) return { ending: localId(t.ending) };
   return t.node != null ? { node: localId(t.node) } : { junction: localId(t.junction) };
+}
+
+/**
+ * The ids of the paths a treatment target sits on or, for a shape, replaces. A junction is
+ * where two paths cross, so it counts as on every closed path.
+ * @param {any} layer @param {any} target
+ * @returns {Set<string>}
+ */
+function coveredPaths(layer, target) {
+  if (target?.shape != null) {
+    const r = shapePaths(layer, target.shape);
+    return new Set('paths' in r ? r.paths.map((/** @type {any} */ p) => p.id) : []);
+  }
+  if (target?.node != null) { const hit = findPoint(layer, target.node); return new Set(hit ? [hit.path.id] : []); }
+  if (target?.ending != null) { const hit = segmentById(layer, target.ending); return new Set(hit ? [hit.path.id] : []); }
+  return new Set(layer.paths.filter((/** @type {any} */ p) => p.closed).map((/** @type {any} */ p) => p.id));
 }
 
 export function register(registry) {
@@ -86,6 +103,11 @@ export function register(registry) {
       if (tgt.ending != null && !segmentById(layer, tgt.ending)) ctx.fail(`no segment ${tgt.ending} on this layer; a stroke ending is named by its segment, such as s3`);
       // After removeOverlap a junction id names an ordinary node, and the trap goes on that node.
       if (tgt.junction != null && crossings == null && findPoint(layer, tgt.junction)?.point.kind !== 'node') ctx.fail(`no junction ${tgt.junction} where this layer's outlines cross; cuts lists the junctions there are`);
+      // A shape treatment replaces the paths it covers, so it and another treatment on those
+      // paths cannot both be drawn: the one drawn first would be thrown away (#295).
+      const mine = coveredPaths(layer, tgt);
+      const clash = list.find((/** @type {any} */ t) => (t.target?.shape != null || tgt.shape != null) && [...coveredPaths(layer, t.target)].some((pid) => mine.has(pid)));
+      if (clash) ctx.fail(`${clash.id} (${clash.type}) already sits on ${[...coveredPaths(layer, clash.target)].filter((pid) => mine.has(pid)).join(', ')}, which ${tgt.shape != null ? `this ${type}` : `its line-fill`} replaces; detach or bake ${clash.id} first`);
       if (!id) {
         const used = new Set(list.map((t) => t.id));
         let k = list.length + 1;
