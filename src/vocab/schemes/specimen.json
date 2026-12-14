@@ -1,0 +1,328 @@
+{
+ "id": "specimen",
+ "prefLabel": "specimen",
+ "definition": "Words for ingesting a type specimen: its panels and their kinds, the traits that set a design apart, and the rubric it is scored on (docs/design/specimen-ingestion.md).",
+ "kind": "thesaurus",
+ "concepts": [
+  {
+   "id": "specimen:reference-record",
+   "code": "referenceRecord",
+   "prefLabel": "reference record",
+   "altLabel": [
+    "specimen record"
+   ],
+   "definition": "Everything Stemma knows about one reference: its source and licence notes, its panels and glyphs with their measures, its distinctive traits and its rubric scores, each marked measured, judged or stated."
+  },
+  {
+   "id": "specimen:panel",
+   "code": "panel",
+   "prefLabel": "specimen panel",
+   "altLabel": [
+    "card"
+   ],
+   "definition": "A rectangle of a specimen page on its own flat colour that shows one thing, such as a character set or a close-up."
+  },
+  {
+   "id": "specimen:panel-kind",
+   "code": "panelKind",
+   "prefLabel": "panel kind",
+   "definition": "What a specimen panel shows, from a closed set with an explicit unclassified answer."
+  },
+  {
+   "id": "specimen:character-set",
+   "code": "characterSet",
+   "prefLabel": "character set panel",
+   "altLabel": [
+    "character set sheet"
+   ],
+   "definition": "A panel that lists a style's glyphs in lines of similar height.",
+   "broader": [
+    "specimen:panel-kind"
+   ]
+  },
+  {
+   "id": "specimen:style-comparison",
+   "code": "styleComparison",
+   "prefLabel": "style comparison panel",
+   "altLabel": [
+    "style grid"
+   ],
+   "definition": "A panel that shows the same glyphs in several styles, side by side or in a grid.",
+   "broader": [
+    "specimen:panel-kind"
+   ]
+  },
+  {
+   "id": "specimen:setting",
+   "code": "setting",
+   "prefLabel": "setting panel",
+   "altLabel": [
+    "in-use sample"
+   ],
+   "definition": "A panel that shows glyphs in use: numbers, dates or words set as they would be.",
+   "broader": [
+    "specimen:panel-kind"
+   ]
+  },
+  {
+   "id": "specimen:detail",
+   "code": "detail",
+   "prefLabel": "detail panel",
+   "altLabel": [
+    "close-up"
+   ],
+   "definition": "A panel that shows a few glyphs large, often cropped, to show their details.",
+   "broader": [
+    "specimen:panel-kind"
+   ]
+  },
+  {
+   "id": "specimen:text-panel",
+   "code": "textPanel",
+   "prefLabel": "text panel",
+   "definition": "A panel of running text or labels, not a specimen of the design.",
+   "broader": [
+    "specimen:panel-kind"
+   ]
+  },
+  {
+   "id": "specimen:unclassified-panel",
+   "code": "unclassifiedPanel",
+   "prefLabel": "unclassified panel",
+   "definition": "A panel whose measures fit no kind; the model or the designer names it.",
+   "broader": [
+    "specimen:panel-kind"
+   ]
+  },
+  {
+   "id": "specimen:trait",
+   "code": "trait",
+   "prefLabel": "distinctive trait",
+   "definition": "A characteristic that sets a design apart, measured or judged, with the glyphs it rests on as evidence."
+  },
+  {
+   "id": "specimen:detached-mark",
+   "code": "detachedMark",
+   "prefLabel": "detached mark",
+   "altLabel": [
+    "dot",
+    "tittle"
+   ],
+   "definition": "A part of a glyph that does not touch its main body, such as the dot of i and j or the parts of a colon.",
+   "broader": [
+    "specimen:trait"
+   ]
+  },
+  {
+   "id": "specimen:mark-shape",
+   "code": "markShape",
+   "prefLabel": "mark shape",
+   "definition": "The shape of a detached mark, read from how much of its box it fills and its proportions."
+  },
+  {
+   "id": "specimen:round-mark",
+   "code": "roundMark",
+   "prefLabel": "round mark",
+   "definition": "A mark that fills about π/4 of its box with equal sides: a circle.",
+   "broader": [
+    "specimen:mark-shape"
+   ]
+  },
+  {
+   "id": "specimen:square-mark",
+   "code": "squareMark",
+   "prefLabel": "square mark",
+   "definition": "A mark that fills nearly all of its box: a square or a rectangle.",
+   "broader": [
+    "specimen:mark-shape"
+   ]
+  },
+  {
+   "id": "specimen:diamond-mark",
+   "code": "diamondMark",
+   "prefLabel": "diamond mark",
+   "definition": "A mark that fills about half of its box, its points at the middle of each side.",
+   "broader": [
+    "specimen:mark-shape"
+   ]
+  },
+  {
+   "id": "specimen:oval-mark",
+   "code": "ovalMark",
+   "prefLabel": "oval mark",
+   "definition": "A rounded mark at least half as long again one way as the other.",
+   "broader": [
+    "specimen:mark-shape"
+   ]
+  },
+  {
+   "id": "specimen:irregular-mark",
+   "code": "irregularMark",
+   "prefLabel": "irregular mark",
+   "definition": "A mark that fits none of the other shapes, such as a teardrop or a star.",
+   "broader": [
+    "specimen:mark-shape"
+   ]
+  },
+  {
+   "id": "specimen:terminal-shape",
+   "code": "terminalShape",
+   "prefLabel": "terminal shape",
+   "definition": "How the free end of a stroke is finished.",
+   "related": [
+    "anatomy:terminal"
+   ]
+  },
+  {
+   "id": "specimen:ball-terminal",
+   "code": "ballTerminal",
+   "prefLabel": "ball terminal",
+   "altLabel": [
+    "ball"
+   ],
+   "definition": "A terminal that ends in a round blob wider than the stroke.",
+   "broader": [
+    "specimen:terminal-shape"
+   ]
+  },
+  {
+   "id": "specimen:teardrop-terminal",
+   "code": "teardropTerminal",
+   "prefLabel": "teardrop terminal",
+   "definition": "A terminal that swells into a drop, round at its end and tapering into the stroke.",
+   "broader": [
+    "specimen:terminal-shape"
+   ]
+  },
+  {
+   "id": "specimen:flat-terminal",
+   "code": "flatTerminal",
+   "prefLabel": "flat terminal",
+   "definition": "A terminal cut straight across the stroke.",
+   "broader": [
+    "specimen:terminal-shape"
+   ]
+  },
+  {
+   "id": "specimen:wedge-terminal",
+   "code": "wedgeTerminal",
+   "prefLabel": "wedge terminal",
+   "definition": "A terminal that ends in a sharp wedge.",
+   "broader": [
+    "specimen:terminal-shape"
+   ]
+  },
+  {
+   "id": "specimen:flared-terminal",
+   "code": "flaredTerminal",
+   "prefLabel": "flared terminal",
+   "definition": "A terminal that widens gradually towards its end.",
+   "broader": [
+    "specimen:terminal-shape"
+   ]
+  },
+  {
+   "id": "specimen:hook-terminal",
+   "code": "hookTerminal",
+   "prefLabel": "hook terminal",
+   "altLabel": [
+    "curl"
+   ],
+   "definition": "A terminal that curls back on itself.",
+   "broader": [
+    "specimen:terminal-shape"
+   ]
+  },
+  {
+   "id": "specimen:swash-terminal",
+   "code": "swashTerminal",
+   "prefLabel": "swash terminal",
+   "definition": "A terminal drawn out into a flourish.",
+   "broader": [
+    "specimen:terminal-shape"
+   ]
+  },
+  {
+   "id": "specimen:line-fill",
+   "code": "lineFill",
+   "prefLabel": "line-fill",
+   "altLabel": [
+    "hatching",
+    "engraved lines"
+   ],
+   "definition": "A letterform drawn as lines that fill its shape, measured as an envelope plus a fill.",
+   "broader": [
+    "specimen:trait"
+   ]
+  },
+  {
+   "id": "specimen:envelope",
+   "code": "envelope",
+   "prefLabel": "envelope",
+   "definition": "The solid letterform the lines of a line-fill glyph fill, found by closing the gaps between the lines.",
+   "related": [
+    "specimen:line-fill"
+   ]
+  },
+  {
+   "id": "specimen:line-pitch",
+   "code": "linePitch",
+   "prefLabel": "line pitch",
+   "definition": "The distance from one line of a fill to the next: the line's weight plus the gap.",
+   "related": [
+    "specimen:line-fill"
+   ]
+  },
+  {
+   "id": "specimen:rubric-category",
+   "code": "rubricCategory",
+   "prefLabel": "rubric category",
+   "definition": "One of the categories a reference is scored on, each with a position and a quality grade."
+  },
+  {
+   "id": "specimen:position",
+   "code": "position",
+   "prefLabel": "position",
+   "definition": "Where a design sits on a category's scale, such as a PANOSE band.",
+   "related": [
+    "specimen:rubric-category"
+   ]
+  },
+  {
+   "id": "specimen:quality-grade",
+   "code": "qualityGrade",
+   "prefLabel": "quality grade",
+   "definition": "How well a category is carried out: 0 absent or broken, 1 inconsistent, 2 serviceable, 3 consistent, 4 exemplary.",
+   "related": [
+    "specimen:rubric-category"
+   ]
+  },
+  {
+   "id": "specimen:fill-and-lining",
+   "code": "fillAndLining",
+   "prefLabel": "fill and lining",
+   "definition": "How the inside of the letters is filled and their outlines drawn: solid, line-fill, outline, inline or engraved.",
+   "broader": [
+    "specimen:rubric-category"
+   ]
+  },
+  {
+   "id": "specimen:character-set-coverage",
+   "code": "characterSetCoverage",
+   "prefLabel": "character set coverage",
+   "definition": "Which kinds of characters a design covers: figures, punctuation, currency, maths, symbols and letters.",
+   "broader": [
+    "specimen:rubric-category"
+   ]
+  },
+  {
+   "id": "specimen:family-structure",
+   "code": "familyStructure",
+   "prefLabel": "family structure",
+   "definition": "The styles of a family and what changes from one to the next.",
+   "broader": [
+    "specimen:rubric-category"
+   ]
+  }
+ ]
+}
