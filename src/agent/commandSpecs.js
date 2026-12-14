@@ -104,6 +104,7 @@ export const COMMAND_SPECS = {
   reference: { effect: 'edit' },
   gap: { effect: 'view' },
   report: { effect: 'browser' },
+  ticket: { effect: 'view' },
   diagnostics: { effect: 'browser' },
   view: { effect: 'view', freeText: true, params: true },
   scene: { effect: 'view', freeText: true, flags: { at: 'value' } },

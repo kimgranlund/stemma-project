@@ -126,6 +126,32 @@ async function run(browser, scheme, schemaCheck) {
   const back = await page.waitForFunction(() => document.activeElement?.matches('[data-menu="app"] summary'), null, { timeout: 2000 }).then(() => true, () => false);
   if (!back) fail(`${scheme}: focus did not return to the Stemma menu`); else ok(`${scheme}: the Stemma menu opens the form`);
 
+  // A ticket the agent drafted: its card opens the form filled in, focus on the title, nothing opened.
+  const draft = { kind: 'feature', title: 'Line-fill treatment', fields: { problem: 'Strands are drawn by hand.', proposal: 'A live lineFill treatment.' }, labels: ['area:treatments'] };
+  await page.evaluate(() => { window.__opened = 0; window.__open = window.open; window.open = () => { window.__opened++; return null; }; });
+  await page.evaluate((d) => stemma.run(`ticket ${JSON.stringify(d)}`), draft);
+  await page.evaluate(() => stemma.layout.selectTab('chat'));
+  await page.locator('#chat button', { hasText: 'Review and file…' }).last().click();
+  await page.waitForSelector('#report-dialog[open]');
+  const filled = await page.evaluate(() => {
+    const f = document.querySelector('#report-dialog form');
+    return { type: f.elements.type.value, title: f.elements.title.value, details: f.elements.details.value, labels: f.elements.labels.value,
+      chat: f.elements['inc-chat'].checked, expectedHidden: document.querySelector('[data-expected]').hidden, expectedShown: getComputedStyle(document.querySelector('[data-expected]')).display !== 'none',
+      focus: document.activeElement === f.elements.title, opened: window.__opened };
+  });
+  if (filled.type !== 'feature' || filled.title !== draft.title || !filled.details.startsWith('### Problem') || filled.labels !== 'enhancement, area:treatments' || filled.chat || filled.expectedShown || !filled.focus || filled.opened) fail(`${scheme}: the draft's form: ${JSON.stringify(filled)}`);
+  else ok(`${scheme}: a drafted ticket opens the form filled in, focus on the title, nothing sent`);
+  await page.evaluate(() => { window.open = window.__open; });
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => !document.querySelector('#report-dialog').open);
+  // The next plain report gets the person's boxes back.
+  await page.evaluate(() => stemma.problems.openForm({}));
+  const restored = await page.evaluate(() => document.querySelector('#report-dialog form').elements['inc-chat'].checked);
+  if (!restored) fail(`${scheme}: after a draft, a plain report lost the chat box`); else ok(`${scheme}: after a draft, a plain report has the person's boxes back`);
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => !document.querySelector('#report-dialog').open);
+  await page.evaluate(() => stemma.layout.selectTab('problems'));
+
   // Clear list, then Export all still has everything.
   const all = await page.evaluate(() => stemma.diagnostics.all().length);
   await page.click('.problems-foot [data-act="clear"]');

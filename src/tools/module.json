@@ -3,6 +3,7 @@
   "layer": "L4",
   "mayImport": [
     "core",
+    "diag",
     "export"
   ],
   "runsIn": [

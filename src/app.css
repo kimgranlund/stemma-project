@@ -399,7 +399,8 @@ select { border: 1px solid var(--line); background: var(--panel); border-radius:
 .report-body { display: grid; grid-template-columns: minmax(0, 300px) minmax(0, 1fr); min-height: 0; overflow: hidden; }
 .report-fields { padding: 12px 14px; display: grid; gap: 10px; align-content: start; border-right: 1px solid var(--line); overflow: auto; }
 .report-fields > label { display: grid; gap: 3px; color: var(--muted); }
-.report-fields input:not([type]), .report-fields textarea { width: 100%; border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; background: var(--bg); color: var(--ink); resize: vertical; }
+.report-fields > label[hidden] { display: none; } /* the Type menu hides "What did you expect?" for a kind that is not a bug */
+.report-fields input:not([type]), .report-fields select, .report-fields textarea { width: 100%; border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; background: var(--bg); color: var(--ink); resize: vertical; }
 .report-fields fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: 4px; }
 .report-fields legend { color: var(--muted); padding: 0; margin-bottom: 2px; }
 .report-fields fieldset label { display: flex; gap: 8px; align-items: center; }

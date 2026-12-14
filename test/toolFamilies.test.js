@@ -6,7 +6,7 @@ import { createSampleFont } from '../src/data/sampleFont.js';
 import { createSession } from '../src/agent/session.js';
 import { COMMANDS } from '../src/tools/commands.js';
 
-const FAMILIES = ['readTools', 'outlineTools', 'textTools', 'editTools', 'commitTools', 'tuneTools', 'projectTools', 'questionTools', 'viewTools', 'referenceTools'];
+const FAMILIES = ['readTools', 'outlineTools', 'textTools', 'editTools', 'commitTools', 'tuneTools', 'projectTools', 'questionTools', 'ticketTools', 'viewTools', 'referenceTools'];
 
 test('every session tool has a CLI command of the same name', () => {
   const s = createSession({ font: createSampleFont(), glyph: 'n' });

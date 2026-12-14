@@ -3,6 +3,8 @@
 // minimum, minItems). test/diagnostics.test.js refuses any other keyword here,
 // so nothing in this schema is silently ignored.
 
+import { TICKET_KINDS } from './tickets.js';
+
 const str = { type: 'string' };
 const entry = {
   type: 'object',
@@ -38,7 +40,10 @@ export const reportSchema = {
     kind: { enum: ['report', 'export'] },
     createdAt: str,
     title: str,
+    type: { enum: TICKET_KINDS.map((k) => k.id) },
+    labels: { type: 'array', items: str },
     expected: str,
+    details: str,
     app: { type: 'object', properties: { name: str, version: str, page: str } },
     env: { type: 'object', properties: { browser: str, theme: { enum: ['dark', 'light'] }, window: str, workers: { type: 'integer', minimum: 0 }, gateway: str } },
     context: { type: 'object', properties: { project: str, scene: str, glyph: str, master: str } },
