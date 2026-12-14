@@ -9,6 +9,7 @@ import { createWordQueue } from '../vocab/queue.js';
 import { ensureGlyphIds } from '../core/ids.js';
 import { skillsFor } from '../skills/index.js';
 import { createModelTools } from '../tools/modelTools.js';
+import { checkRecord } from '../reference/index.js';
 
 const modelTools = createModelTools(registry);
 
@@ -224,6 +225,31 @@ export function sessionApi(shared, { listeners, canvas, selectionSummary, select
       s.log.push(entry);
       emit('commit');
     },
+    /**
+     * Put the reference records read from an opened project in place, as [file name, parsed JSON]
+     * pairs; they count as saved (P1: the store calls this instead of writing the state). A record
+     * is taken only if checkRecord passes and its id is its file name, so no id names a path outside
+     * references/. Returns the ones refused, each with why.
+     * @param {Array<[string, any]>} entries
+     * @returns {{ name: string, problem: string }[]}
+     */
+    loadReferences(entries) {
+      const records = new Map();
+      const refused = [];
+      for (const [name, rec] of entries) {
+        let bad;
+        try { bad = checkRecord(rec); } catch (err) { bad = [String(/** @type {any} */ (err)?.message ?? err)]; }
+        if (bad.length) refused.push({ name, problem: `not a sound reference record: ${bad.slice(0, 3).join('; ')}` });
+        else if (rec.id !== name) refused.push({ name, problem: `its id is ${JSON.stringify(rec.id)}, not the file's name ${JSON.stringify(name)}` });
+        else records.set(name, rec);
+      }
+      s.references = records;
+      s.referencesRev = 0;
+      s.referencesSavedRev = 0;
+      return refused;
+    },
+    /** The reference records as of revision rev are on disk. @param {number} rev */
+    referencesSaved(rev) { s.referencesSavedRev = rev; },
     /** The files service (save, open, export), attached by the page or a test. */
     files: null,
     /** Record where the font is saved (project id and folder) without touching history. */

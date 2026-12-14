@@ -5,6 +5,7 @@
 
 import { RUBRIC } from './rubric.js';
 import { quantile } from './brief.js';
+import { PANEL_KINDS } from './kinds.js';
 /** @import { GlyphMeasures } from './traits.js' */
 
 export const RECORD_SCHEMA = 'specimen-record/1';
@@ -15,7 +16,7 @@ const BASES = ['measured', 'judged', 'stated'];
  *   captured: string, how: string, licence: string, note?: string }} RecordSource
  * @typedef {{ concept: string, statement: string, value?: number | string | null, unit?: string | null, basis: 'measured' | 'judged' | 'stated', evidence: string[] }} Trait
  * @typedef {{ id: string, image: number, box: number[], background: number[], kind: string, rule: string, tags: string[],
- *   glyphs: string[], captions?: string[], rules?: string[], basis: 'measured' | 'judged' }} RecordPanel
+ *   glyphs: string[], captions?: string[], rules?: string[], basis: 'measured' | 'judged', measuredKind?: string }} RecordPanel
  * @typedef {{ id: string, panel: string, line: number, box: number[], parts?: { box: number[], pixels: number, role: 'main' | 'detached' }[],
  *   character?: string | null, style?: string | null, judged?: string[], measures?: Omit<GlyphMeasures, 'id'>, basis?: 'measured' | 'judged' }} RecordGlyph
  * @typedef {{ schema: string, id: string, source: RecordSource, images: { hash: string | null, width: number, height: number, background: number[], basis: 'measured' }[],
@@ -79,6 +80,17 @@ export function checkRecord(rec) {
   for (const k of ['title', 'captured', 'how', 'licence']) if (!s[k]) bad.push(`source.${k} is missing`);
   if (!s.url && !s.note) bad.push('source.url is missing; give it, or say in source.note why it is not known');
   if (s.captured && !/^\d{4}-\d{2}-\d{2}$/.test(s.captured)) bad.push(`source.captured ${JSON.stringify(s.captured)} is not a date like 2026-12-14`);
+  // The shape first: a record read from a file may be anything, and the checks below iterate it.
+  const before = bad.length;
+  const objects = (/** @type {any} */ xs) => Array.isArray(xs) && xs.every((x) => x && typeof x === 'object' && !Array.isArray(x));
+  for (const k of ['images', 'panels', 'glyphs', 'traits', 'scores']) if (!objects(rec[k])) bad.push(`${k} is not a list of objects`);
+  const strings = (/** @type {any} */ xs) => xs === undefined || (Array.isArray(xs) && xs.every((x) => typeof x === 'string'));
+  for (const k of ['traits', 'scores']) if (objects(rec[k])) rec[k].forEach((/** @type {any} */ x, /** @type {number} */ i) => {
+    if (!Array.isArray(x.evidence) || !strings(x.evidence)) bad.push(`${k}[${i}].evidence is not a list of glyph ids`);
+    if (!strings(x.judged)) bad.push(`${k}[${i}].judged is not a list of field names`);
+  });
+  for (const k of ['panels', 'glyphs']) if (objects(rec[k])) rec[k].forEach((/** @type {any} */ x, /** @type {number} */ i) => { if (typeof x.id !== 'string') bad.push(`${k}[${i}].id is not text`); });
+  if (bad.length > before) return bad;
   const glyphs = new Set((rec.glyphs ?? []).map((/** @type {any} */ g) => g.id));
   const panels = new Set((rec.panels ?? []).map((/** @type {any} */ p) => p.id));
   for (const g of rec.glyphs ?? []) {
@@ -87,6 +99,7 @@ export function checkRecord(rec) {
   }
   (rec.images ?? []).forEach((/** @type {any} */ im, /** @type {number} */ i) => { if (im.basis !== undefined && !BASES.includes(im.basis)) bad.push(`images[${i}].basis is ${JSON.stringify(im.basis)}; one of ${BASES.join(', ')}`); });
   for (const p of rec.panels ?? []) if (p.basis !== undefined && !BASES.includes(p.basis)) bad.push(`panel ${p.id} basis is ${JSON.stringify(p.basis)}; one of ${BASES.join(', ')}`);
+  for (const p of rec.panels ?? []) for (const k of ['kind', 'measuredKind']) if (p[k] !== undefined && !PANEL_KINDS.includes(p[k])) bad.push(`panel ${p.id} ${k} is ${JSON.stringify(p[k])}; one of ${PANEL_KINDS.join(', ')}`);
   const evidence = (/** @type {string} */ where, /** @type {string[]} */ ids) => { for (const id of ids ?? []) if (!glyphs.has(id)) bad.push(`${where} cites glyph ${id}, which the record does not have`); };
   (rec.traits ?? []).forEach((/** @type {any} */ t, /** @type {number} */ i) => {
     if (!BASES.includes(t.basis)) bad.push(`traits[${i}].basis is ${JSON.stringify(t.basis)}; one of ${BASES.join(', ')}`);
@@ -97,6 +110,7 @@ export function checkRecord(rec) {
     if (!BASES.includes(c.basis)) bad.push(`scores[${i}].basis is ${JSON.stringify(c.basis)}; one of ${BASES.join(', ')}`);
     if (c.grade != null && !(Number.isInteger(c.grade) && c.grade >= 0 && c.grade <= 4)) bad.push(`scores[${i}].grade is ${c.grade}; a whole number from 0 to 4, or null when not yet judged`);
     if (c.confidence != null && !(c.confidence >= 0 && c.confidence <= 1)) bad.push(`scores[${i}].confidence is ${c.confidence}; from 0 to 1`);
+    if (c.set !== 'all' && !panels.has(c.set)) bad.push(`scores[${i}].set ${JSON.stringify(c.set)} is not a panel of the record, nor "all"`);
     evidence(`scores[${i}]`, c.evidence);
   });
   return bad;

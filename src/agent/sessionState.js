@@ -26,6 +26,9 @@ export function createState(opts) {
     inspect: null, // the Masters scene's inspector (#65): { compare: master id | null, segments, landmarks }, or null when off
     agentSelection: false,
     images: null, // { get(hash) }: the images an addImage step may place (api.useImages)
+    references: new Map(), // reference records by id (referenceTools.js specimen and label), saved as references/<id>.json
+    referencesRev: 0, // bumped by each change to a record
+    referencesSavedRev: 0, // the revision last written to references/ or read from it
     sets: null, // named result sets ($c1), held by glyph and master id; see resultSets.js
     proposals: new Map(),
     tickets: new Map(), // $dN: tickets drafted for the person to review and file (see tools.ticket); kept across fonts

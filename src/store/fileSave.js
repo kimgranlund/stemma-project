@@ -9,7 +9,7 @@ import { backgroundImageHashes } from '../core/backgroundImage.js';
  * save, link, dirty and pendingHistory over a file service's store and session. hooks.beforeSave
  * adds files to each save (saved proposals, proof samples); startOpen and finishOpen reset the
  * state around loading another font.
- * @param {{ store: any, session: any, now: () => number, newSessionId: () => string, attachments: any, hooks: { beforeSave: Array<(extra: any) => Promise<void>> } }} parts
+ * @param {{ store: any, session: any, now: () => number, newSessionId: () => string, attachments: any, hooks: { beforeSave: Array<(extra: any) => Promise<void>>, afterSave?: Array<(extra: any) => void>, dirty?: Array<() => boolean> } }} parts
  */
 export function saveState({ store, session, now, newSessionId, attachments, hooks }) {
   const projectId = () => session.font.project?.manifest?.id ?? null;
@@ -20,11 +20,16 @@ export function saveState({ store, session, now, newSessionId, attachments, hook
   let linked = null;
   let freshFamily = false; // the open family was started with newFamily and has not been saved
 
-  /** Changes since the last save or open. */
-  function dirty() {
+  /** Changes to the font since the last save or open. */
+  function fontDirty() {
     // A new family has nothing on disk yet: it counts as unsaved until its first save.
     if (freshFamily && !projectId()) return true;
     return savedRev === null ? session.state.undoStack.length > 0 : session.font.rev !== savedRev;
+  }
+
+  /** Changes since the last save or open: to the font, or to what a part keeps beside it (reference records). */
+  function dirty() {
+    return fontDirty() || (hooks.dirty ?? []).some((fn) => fn());
   }
 
   /** Undo entries not yet in history/index.jsonl, as history lines. */
@@ -45,7 +50,7 @@ export function saveState({ store, session, now, newSessionId, attachments, hook
   /** Save to the browser store, then sync the linked folder. extra: { extraFiles, removeFiles } from parts B and C. */
   async function save({ extraFiles = {}, removeFiles = [] } = {}) {
     // A save that changes the font (an edit, an undo) rewrites the script; a save with nothing new does not.
-    const changed = dirty();
+    const changed = fontDirty();
     ensureGlyphIds(session.font);
     // The revision being written: an edit that lands while the save awaits stays unsaved.
     const rev = session.font.rev;
@@ -65,8 +70,9 @@ export function saveState({ store, session, now, newSessionId, attachments, hook
     const attached = attachments?.pending(backgroundImageHashes(session.font)) ?? {};
     Object.assign(extra.extraFiles, attached);
     const words = session.words;
-    const r = await store.save({ font: session.font, history: pending.map((p) => p.line), sessionId, now: now(), ...extra, ...(words ? { unknownWords: words.toJSON(), unknownWordsBase: words.base() } : {}) });
+    const r = await store.save({ font: session.font, history: pending.map((p) => p.line), sessionId, now: now(), extraFiles: extra.extraFiles, removeFiles: extra.removeFiles, ...(words ? { unknownWords: words.toJSON(), unknownWordsBase: words.base() } : {}) });
     words?.markSaved(r.unknownWords);
+    for (const fn of hooks.afterSave ?? []) fn(extra);
     attachments?.saved(Object.keys(attached));
     for (const p of pending) savedEntries.add(p.entry);
     session.setProject({ ...(session.font.project ?? {}), dir: r.root, manifest: r.manifest });

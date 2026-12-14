@@ -10,7 +10,7 @@ import { quantile } from './brief.js';
 /** @import { GlyphMeasures } from './traits.js' */
 
 /** The panel kinds, as codes of the specimen scheme. */
-const PANEL_KINDS = /** @type {const} */ (['characterSetPanel', 'styleComparisonPanel', 'settingPanel', 'detailPanel', 'textPanel', 'unclassifiedPanel']);
+export const PANEL_KINDS = /** @type {const} */ (['characterSetPanel', 'styleComparisonPanel', 'settingPanel', 'detailPanel', 'textPanel', 'unclassifiedPanel']);
 /** @typedef {typeof PANEL_KINDS[number]} PanelKind */
 
 /**

@@ -26,6 +26,7 @@
 // the person: a browser download in the page, a callback in tests.
 
 import { keepProposals } from './savedProposals.js';
+import { keepReferences } from './savedReferences.js';
 import { createDerive } from './derivedStyles.js';
 import { checkpointTools } from './checkpointFiles.js';
 import { saveState } from './fileSave.js';
@@ -45,13 +46,14 @@ export { plannedExportFiles } from './fileExport.js';
  * @param {{ store: any, session: any, download?: (bytes: Uint8Array, fileName: string) => unknown, now?: () => number, newSessionId?: () => string, attachments?: any }} services
  */
 export function createFileService({ store, session, download = () => {}, now = () => Date.now(), newSessionId = () => globalThis.crypto.randomUUID().slice(0, 8), attachments = null }) {
-  const hooks = { beforeSave: [], afterOpen: [] }; // the parts below extend save and open, in this order
+  const hooks = { beforeSave: [], afterSave: [], afterOpen: [], dirty: [] }; // the parts below extend save, open and dirty, in this order
   const projectId = () => session.font.project?.manifest?.id ?? null;
   const saved = saveState({ store, session, now, newSessionId, attachments, hooks });
   const { save, dirty } = saved;
   const proof = proofSamples({ session, store, projectId, dirty });
   // Hook order matters: saved proposals, then feature code and traced images, then proof samples.
   keepProposals({ session, store, now, hooks });
+  keepReferences({ session, store, hooks });
   const opening = openingTools({ store, session, now, newSessionId, attachments, hooks, saved, proof, projectId });
   proof.register(hooks);
   const exporting = exportTools({ store, session, download, now, saved, proof, projectId });
