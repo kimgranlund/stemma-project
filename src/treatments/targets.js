@@ -3,9 +3,13 @@
 // The canvas's treatment editing mode and the agent's cuts tool read the same
 // list, so a click and a command name the same thing:
 //
-//   { target: { junction: 'nx4x7' } | { node: 'n6' } | { ending: 's3' }, x, y,
+//   { target: { junction: 'nx4x7' } | { node: 'n6' } | { ending: 's3' } | { shape: '*' | 'p2' }, x, y,
 //     eligible: true|false, placed: [{ id: 't1', type: 'inkTrap' }] }
 //
+// A shape target (the whole glyph, '*', or one path) is for a treatment that draws from
+// the whole outline, such as a line-fill (#295). Its position is the centre of its bounds.
+// Placed shape treatments are always listed; eligible shapes only with { shapes: true },
+// so the corner picking mode does not gain a target in every counter.
 // Eligible targets are the inside corners of the ink outline (the union of the
 // layer's paths), so the corner where two overlapping strokes cross is a
 // junction target and the strokes themselves stay editable. A placed treatment
@@ -24,10 +28,21 @@ import { findPoint, segmentById } from '../core/model.js';
 import { measureLayer } from '../measure/index.js';
 import { targetId, ambiguousJunction } from './index.js';
 
-/** Pickable targets of one layer: eligible inside corners and every placed treatment. */
-export function treatmentTargets(layer) {
+/**
+ * Pickable targets of one layer: eligible inside corners, eligible shapes when asked, and every placed treatment.
+ * @param {any} layer
+ * @param {{ shapes?: boolean }} [options]
+ */
+export function treatmentTargets(layer, { shapes = false } = {}) {
   const ink = inkOutline(layer);
   const byId = new Map();
+  if (shapes) {
+    const ids = /** @type {{ id: string }[]} */ (layer.paths).map((p) => p.id);
+    for (const target of [{ shape: '*' }, ...ids.map((id) => ({ shape: id }))]) {
+      const at = positionOf(layer, ink.layer, target);
+      if (at) byId.set(targetId(target), { target, ...at, eligible: true, placed: [] });
+    }
+  }
   for (const rec of measureLayer(ink.layer).nodes.values()) {
     if (!rec.isCorner || rec.side !== 'concave') continue;
     const src = ink.source.get(rec.id);
@@ -53,8 +68,21 @@ export function treatmentTargets(layer) {
   return [...byId.values()];
 }
 
-/** Model-space position of a target, or null when it is gone from the outline. */
+/**
+ * Model-space position of a target, or null when it is gone from the outline.
+ * @param {any} layer
+ * @param {any} inkLayer
+ * @param {any} target
+ */
 function positionOf(layer, inkLayer, target) {
+  if (target.shape != null) {
+    /** @type {{ id: string, points: { x: number, y: number }[] }[]} */
+    const all = layer.paths;
+    const pts = (target.shape === '*' ? all : all.filter((p) => p.id === target.shape)).flatMap((p) => p.points);
+    if (!pts.length) return null;
+    const xs = pts.map((p) => p.x), ys = pts.map((p) => p.y);
+    return { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 };
+  }
   if (target.ending != null) {
     const hit = segmentById(layer, target.ending);
     if (!hit) return null;

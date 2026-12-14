@@ -64,7 +64,7 @@ export function treatmentEnv(font, masterId) {
 }
 
 const isJunction = (target) => typeof target?.junction === 'string';
-export const targetId = (target) => target?.node ?? target?.junction ?? target?.ending ?? null;
+export const targetId = (target) => target?.node ?? target?.junction ?? target?.ending ?? target?.shape ?? null;
 
 /**
  * How many times the two segments a junction joins cross on an ink outline, or null when the

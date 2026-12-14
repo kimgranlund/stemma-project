@@ -426,3 +426,32 @@ test('bakeTreatments by id bakes the masters of a glyph that has smart layers, w
   // An id no master has is still refused.
   assert.throws(() => s.tools.edit([{ op: 'bakeTreatments', args: { ids: ['t999'] } }], { why: 'bake' }), /no treatment t999/);
 });
+
+test('#295 slice 0: a shape target names the whole glyph or one path, and only a shape treatment takes it', () => {
+  const s = createSession({ font: createSampleFont(), glyph: 'o' });
+  const edit = (op, args) => s.tools.edit([{ op, args }], { why: 'probe' });
+  const before = s.font;
+  // A corner or ending treatment refuses a shape, whole or by path.
+  assert.throws(() => edit('attachTreatment', { type: 'inkTrap', target: { shape: '*' } }), /inkTrap goes on a corner, not a shape/);
+  assert.throws(() => edit('attachTreatment', { type: 'serif', target: { shape: 'p1' } }), /serif goes on a stroke ending, not a shape/);
+  // The schema refuses a shape with anything beside it.
+  assert.throws(() => edit('attachTreatment', { type: 'inkTrap', target: { shape: '*', node: 'n1' } }), /attachTreatment/);
+  assert.equal(s.font, before);
+  assert.equal(s.tools.history().undo.length, 0);
+
+  const layer = s.font.glyphs.o.layers['m-light'];
+  // Eligible shapes are listed only when asked: the corner picking mode is unchanged.
+  const corners = treatmentTargets(layer);
+  assert.equal(corners.some((t) => t.target.shape != null), false);
+  const shapes = treatmentTargets(layer, { shapes: true }).filter((t) => t.target.shape != null);
+  assert.deepEqual(shapes.map((t) => t.target.shape), ['*', ...layer.paths.map((p) => p.id)]);
+  const xs = layer.paths.flatMap((p) => p.points.map((q) => q.x));
+  assert.equal(shapes[0].x, (Math.min(...xs) + Math.max(...xs)) / 2);
+  assert.ok(shapes.every((t) => t.eligible && t.placed.length === 0));
+  // A placed shape treatment is listed at its shape, and one on a path that is gone is stale.
+  const placed = treatmentTargets({ ...layer, treatments: [{ id: 't1', type: 'lineFill', target: { shape: layer.paths[0].id } }, { id: 't2', type: 'lineFill', target: { shape: 'p999' } }] });
+  const on = placed.find((t) => t.target.shape === layer.paths[0].id);
+  assert.deepEqual(on.placed, [{ id: 't1', type: 'lineFill' }]);
+  assert.equal(on.eligible, false);
+  assert.equal(placed.find((t) => t.target.shape === 'p999').stale, true);
+});
