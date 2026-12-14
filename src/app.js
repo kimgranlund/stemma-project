@@ -603,7 +603,7 @@ questions = mountQuestionCards({
     const input = /** @type {HTMLTextAreaElement} */ ($('chat').querySelector('form.composer textarea'));
     // The words typed in the card come along, ahead of any draft already in the composer.
     const rest = input.value.replace(/^\/\$?q\d+\s*/i, '');
-    input.value = `/${id} ${[rest.startsWith(words) ? '' : words, rest].filter(Boolean).join(' ')}`;
+    input.value = `/${id} ${[rest.includes(words) ? '' : words, rest].filter(Boolean).join(' ')}`;
     input.focus();
   },
   onShow(id) { shownVariant = id; requestRender(); },

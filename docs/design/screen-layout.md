@@ -70,7 +70,7 @@ A small **⌘K Go, do or ask** button sits at the header's right, before the bel
 
 - **A command** (the first word is one of the CLI's commands, with or without a leading `/`) runs first, and its result shows in the dialog, which stays open for the next one.
 - **A glyph** whose name, character or name start matches goes next (`o`, `n`), then a **scene** whose name starts with what is typed (`pro`). Enter on a glyph or scene goes there and closes the dialog.
-- **Ask the agent** is always offered. It goes first when the field holds more than one word, and last for a single word. It sends the text through the chat's own send path (`deliver`, as a question card does), so the message counts as sent (a decision card shrinks), the Chat tab shows, the composer's draft stays, and while the agent is answering it waits for the turn to end.
+- **Ask the agent** is always offered. It goes first when the field holds more than one word, and last for a single word. It sends the text through the chat's own send path (`deliver`, as a question card does), so the message counts as sent (a decision card shrinks), the Chat tab shows, the composer's draft stays, and while the agent is answering it waits for the turn to end (a waiting message goes without shrinking the cards, since the agent may have made one in that turn).
 
 Arrow keys choose, Enter runs, Escape or a click outside closes. Nothing here edits the font: going is `session.canvas`, doing is `runCommand`, asking is the chat.
 

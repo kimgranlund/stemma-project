@@ -173,7 +173,7 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
   }
 
   // Messages from the cards (an answer to a question, a decision taken) that came while the agent
-  // was answering: they go together as the next message the moment its turn ends.
+  // was answering: they go one at a time, each as its own message, from the moment its turn ends.
   /** @type {string[]} */
   const waiting = [];
   let waitingLine = null;
