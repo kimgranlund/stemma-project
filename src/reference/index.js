@@ -1,0 +1,172 @@
+// Reference images: measure a picture, trace it in font units, and compare an outline with it
+// (docs/design/reference-images.md, issue #270). Pure functions over decoded pixels and the
+// layer's background image placement, which is the calibration: they run in the page, a worker
+// or Node. Nothing here changes the font; the session turns a trace into addPath steps.
+//
+//   const ref = readReference(await decodeImage(bytes));
+//   const cal = calibrate(ref, { topUnits: 700 });            // a placement for addImage / setImage
+//   const t = traceReference(ref, cal.placement, { mode: 'curves' });  // addPath points, landmarks
+//   const c = await compareReference(ref, cal.placement, layer.paths); // IoU, edge gap, diff PNG
+//   const b = briefReference(ref, cal.placement, { capHeight: 700 });  // style measurements
+
+import { decodePNG, isPNG } from './png.js';
+import { toGrey, inkOf, maskOf, maskBounds, partsOf } from './bitmap.js';
+import { traceLoops, orient, cornersOf, extremesOf, polygonOf, curvesOf, depths } from './contours.js';
+import { transformOf, detectLines, placementFor } from './calibrate.js';
+import { polygonsOf, fillPolygons } from './raster.js';
+import { compareMasks, diffImage, DIFF_LEGEND, PASS_IOU } from './compare.js';
+import { styleBrief } from './brief.js';
+import { polygonArea, bboxOf } from '../core/geometry.js';
+/** @import { RGBAImage } from './png.js' */
+/** @import { PixelBox } from './bitmap.js' */
+/** @import { Placement } from './calibrate.js' */
+/** @typedef {{ width: number, height: number, ink: Uint8Array, threshold: number, inverted: boolean, mask: Uint8Array }} Reference */
+
+export { PASS_IOU, DIFF_LEGEND, transformOf };
+
+/**
+ * Decode image bytes to RGBA: PNG in plain JS anywhere; JPEG, GIF and WebP through the
+ * platform's image decoder where there is one (createImageBitmap and OffscreenCanvas: pages and workers).
+ * @param {Uint8Array} bytes
+ * @returns {Promise<RGBAImage>}
+ */
+export async function decodeImage(bytes) {
+  if (isPNG(bytes)) return decodePNG(bytes);
+  const g = /** @type {any} */ (globalThis);
+  if (typeof g.createImageBitmap !== 'function' || typeof g.OffscreenCanvas !== 'function') throw new Error('only PNG images can be read here; JPEG, GIF and WebP need the page');
+  const bmp = await g.createImageBitmap(new Blob([/** @type {BlobPart} */ (bytes)]));
+  const c = new g.OffscreenCanvas(bmp.width, bmp.height);
+  const ctx = c.getContext('2d');
+  ctx.drawImage(bmp, 0, 0);
+  const d = ctx.getImageData(0, 0, bmp.width, bmp.height);
+  return { width: d.width, height: d.height, rgba: d.data };
+}
+
+/**
+ * The reference's ink, ready to measure.
+ * @param {RGBAImage} img @param {{ invert?: boolean | null, threshold?: number | null }} [opts]
+ * @returns {Reference}
+ */
+export function readReference(img, opts = {}) {
+  const ink = inkOf(toGrey(img), opts);
+  return { ...ink, mask: maskOf(ink) };
+}
+
+const whole = (/** @type {Reference} */ r) => ({ x0: 0, y0: 0, x1: r.width, y1: r.height });
+
+/** A region as a pixel box: [x0, y0, x1, y1] in font units with a placement, or in pixels (y down) without. */
+function regionBox(/** @type {Reference} */ r, /** @type {number[] | null | undefined} */ region, /** @type {Placement | null} */ place) {
+  if (!region) return whole(r);
+  if (region.length !== 4 || !region.every(Number.isFinite)) throw new Error('region is [x0, y0, x1, y1]');
+  const box = place ? transformOf(place, r).boxToPixels(region)
+    : { x0: Math.max(0, Math.floor(Math.min(region[0], region[2]))), y0: Math.max(0, Math.floor(Math.min(region[1], region[3]))), x1: Math.min(r.width, Math.ceil(Math.max(region[0], region[2]))), y1: Math.min(r.height, Math.ceil(Math.max(region[1], region[3]))) };
+  if (box.x1 - box.x0 < 2 || box.y1 - box.y0 < 2) throw new Error(`region ${JSON.stringify(region)} holds no part of the image`);
+  return box;
+}
+
+/**
+ * Calibrate: the placement that maps the reference's pixels to font units. Rows default to the
+ * ink in the region: its lowest row is the baseline and its highest the top, which stands for
+ * topUnits (the cap height for capitals). left puts the ink's left edge at that x.
+ * @param {Reference} r
+ * @param {{ region?: number[] | null, baseline?: number | null, top?: number | null, topUnits: number, left?: number }} c
+ *   region, baseline and top in pixels (y down), as the image is seen before it is placed
+ */
+export function calibrate(r, { region = null, baseline = null, top = null, topUnits, left = 50 }) {
+  const box = regionBox(r, region, null);
+  const ink = maskBounds(r.mask, r.width, box);
+  if (!ink) throw new Error('no ink in the region; check the region, or pass invert when the marks are light on dark');
+  const lines = detectLines(r.mask, r.width, ink);
+  const assumed = [];
+  if (baseline === null) assumed.push(`baseline at the lowest ink, pixel row ${lines.bottom}; a round letter overshoots it, so give baseline for O, S or a line of mixed letters`);
+  if (top === null) assumed.push(`top at the highest ink, pixel row ${lines.top}, taken as ${topUnits} units`);
+  const placement = placementFor(r, { baseline: baseline ?? lines.bottom, top: top ?? lines.top, topUnits, inkLeft: ink.x0, left });
+  const tf = transformOf(placement, r);
+  return {
+    placement: { x: placement.x, y: placement.y, height: placement.height },
+    unitsPerPixel: Math.round(placement.scale * 1000) / 1000,
+    ink: tf.boxToUnits(ink),
+    lines: { baseline: baseline ?? lines.bottom, top: top ?? lines.top, xHeightCandidate: lines.shoulder === null ? null : Math.round(tf.toUnits({ x: 0, y: lines.shoulder }).y) },
+    inverted: r.inverted,
+    assumed,
+  };
+}
+
+/** Loops of the ink in a box, in font units, outer counterclockwise. */
+function loopsIn(/** @type {Reference} */ r, /** @type {PixelBox} */ box, /** @type {ReturnType<typeof transformOf>} */ tf, /** @type {number} */ minArea) {
+  return orient(traceLoops(r, box, { minArea }).map((l) => l.map(tf.toUnits)));
+}
+
+/**
+ * Trace the ink in a region to addPath points in font units, with its landmarks.
+ * @param {Reference} r @param {Placement} place
+ * @param {{ region?: number[] | null, mode?: 'curves' | 'polygon', tolerance?: number, maxPoints?: number, minArea?: number, minTurn?: number }} [opts]
+ *   region in font units; tolerance in font units; maxPoints per contour (polygon); minArea in square units
+ */
+export function traceReference(r, place, { region = null, mode = 'curves', tolerance, maxPoints = Infinity, minArea, minTurn = 40 } = {}) {
+  const tf = transformOf(place, r);
+  const box = regionBox(r, region, place);
+  const s = tf.scale;
+  const loops = loopsIn(r, box, tf, (minArea ?? 400) / (s * s));
+  if (!loops.length) throw new Error('no ink to trace in the region; check the region, the placement, or invert');
+  const reach = Math.max(3 * s, 8);
+  const tol = tolerance ?? Math.max(2, s);
+  const d = depths(loops);
+  const paths = loops.map((l) => ({ closed: true, points: mode === 'polygon' ? polygonOf(l, { tolerance: tol, maxPoints, reach, minTurn }) : curvesOf(l, { tolerance: tol, reach, minTurn }) }));
+  const landmarks = loops.map((l, i) => {
+    const b = bboxOf(l);
+    const e = extremesOf(l);
+    const pt = (/** @type {number} */ k) => [Math.round(l[k].x), Math.round(l[k].y)];
+    return {
+      role: d[i] % 2 ? 'counter' : 'outer',
+      bounds: [Math.round(b.xMin), Math.round(b.yMin), Math.round(b.xMax), Math.round(b.yMax)],
+      area: Math.round(Math.abs(polygonArea(l))),
+      corners: cornersOf(l, { reach, minTurn }).map((c) => ({ at: pt(c.index), turn: c.turn })),
+      extremes: { top: pt(e.top), bottom: pt(e.bottom), left: pt(e.left), right: pt(e.right) },
+      nodes: paths[i].points.filter((p) => p[2] !== 'o').length,
+    };
+  });
+  return { paths, landmarks, window: tf.boxToUnits(box), tolerance: tol, mode };
+}
+
+/**
+ * Compare an outline (a layer's paths, in font units) with the reference's ink. The window is the
+ * region, else the outline's bounds widened to every part of the reference ink it touches.
+ * @param {Reference} r @param {Placement} place @param {any[]} paths
+ * @param {{ region?: number[] | null, image?: boolean }} [opts]
+ */
+export async function compareReference(r, place, paths, { region = null, image = true } = {}) {
+  const tf = transformOf(place, r);
+  const polys = polygonsOf(paths).map((p) => p.map(tf.toPixels));
+  const drawn = fillPolygons(polys, r.width, r.height);
+  let win;
+  if (region) win = regionBox(r, region, place);
+  else {
+    const db = maskBounds(drawn, r.width, whole(r));
+    if (!db) throw new Error('the outline is empty, or lies outside the image; draw first, or check the placement');
+    win = { ...db };
+    const { labels, parts } = partsOf(r.mask, r.width, r.height);
+    const touched = new Set();
+    for (let y = db.y0; y < db.y1; y++) for (let x = db.x0; x < db.x1; x++) { const p = y * r.width + x; if (drawn[p] && labels[p]) touched.add(labels[p]); }
+    for (const p of parts) if (touched.has(p.label)) win = { x0: Math.min(win.x0, p.box.x0), y0: Math.min(win.y0, p.box.y0), x1: Math.max(win.x1, p.box.x1), y1: Math.max(win.y1, p.box.y1) };
+    const pad = Math.round(0.04 * Math.max(win.x1 - win.x0, win.y1 - win.y0)) + 2;
+    win = { x0: Math.max(0, win.x0 - pad), y0: Math.max(0, win.y0 - pad), x1: Math.min(r.width, win.x1 + pad), y1: Math.min(r.height, win.y1 + pad) };
+  }
+  const result = compareMasks(r.mask, drawn, r.width, r.height, win, tf);
+  const baselineRow = Math.round(tf.toPixels({ x: 0, y: 0 }).y);
+  const diff = image ? await diffImage(r.mask, drawn, r.width, win, { baselineRow }) : null;
+  return { ...result, passAt: PASS_IOU, diff };
+}
+
+/**
+ * The style brief of the ink in a region: stroke widths, contrast, slant, corners, weight, letters and spacing.
+ * @param {Reference} r @param {Placement} place @param {{ region?: number[] | null, capHeight?: number }} [opts]
+ */
+export function briefReference(r, place, { region = null, capHeight } = {}) {
+  const tf = transformOf(place, r);
+  const box0 = regionBox(r, region, place);
+  const box = maskBounds(r.mask, r.width, box0);
+  if (!box) throw new Error('no ink in the region');
+  const loops = loopsIn(r, box0, tf, 400 / (tf.scale * tf.scale));
+  return { window: tf.boxToUnits(box), ...styleBrief({ mask: r.mask, width: r.width, height: r.height, box, scale: tf.scale, loops, capHeight }) };
+}

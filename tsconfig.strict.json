@@ -19,7 +19,8 @@
     "src/tools/**/*.js",
     "src/diag/**/*.js",
     "src/data/**/*.js",
-    "src/kernel/**/*.js"
+    "src/kernel/**/*.js",
+    "src/reference/**/*.js"
   ],
   "exclude": [
     "src/vendor/**"

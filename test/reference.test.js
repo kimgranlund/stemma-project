@@ -1,0 +1,143 @@
+// Reference images (src/reference/, docs/design/reference-images.md, issue #270): PNG read and
+// write, the ink and its threshold, calibration, tracing to polygons and cubics, compare with
+// its diff image, and the style brief, on shapes rendered the way a logo export looks.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { decodeImage, readReference, calibrate, traceReference, compareReference, briefReference, transformOf, PASS_IOU } from '../src/reference/index.js';
+import { decodePNG, encodePalettePNG } from '../src/reference/png.js';
+import { otsu, distanceTo } from '../src/reference/bitmap.js';
+import { polygonArea } from '../src/core/geometry.js';
+import { BOLT_M, ring, renderPNG } from './fixtures/referenceShapes.js';
+
+// The bolt M at 0.8 px per unit, its left edge at x 50 once calibrated with left 50.
+const VIEW = { width: 520, height: 700, k: 0.8, ox: 50, oy: 640 };
+const asPaths = (/** @type {any[][][]} */ list) => list.map((pts) => ({ closed: true, points: pts.map(([x, y, t]) => ({ x, y, kind: t === 'o' ? 'handle' : 'node' })) }));
+const shifted = (/** @type {number[][]} */ c, dx = 50) => c.map(([x, y]) => [x + dx, y]);
+
+async function boltRef(opts = {}) {
+  return readReference(await decodeImage(await renderPNG([BOLT_M], { ...VIEW, ...opts })));
+}
+
+test('a palette PNG reads back pixel for pixel, and a real PNG from the evals decodes', async () => {
+  const idx = Uint8Array.from({ length: 6 * 4 }, (_, i) => i % 3);
+  const png = await encodePalettePNG(6, 4, idx, [[255, 0, 0], [0, 255, 0], [0, 0, 255]]);
+  const img = await decodePNG(png);
+  assert.equal(img.width, 6);
+  assert.deepEqual([...img.rgba.slice(4, 8)], [0, 255, 0, 255]);
+  const sketch = await decodeImage(new Uint8Array(readFileSync(new URL('../evals/images/n-sketch.png', import.meta.url))));
+  assert.deepEqual([sketch.width, sketch.height], [480, 640]);
+  await assert.rejects(() => decodeImage(new Uint8Array([0xff, 0xd8, 0xff, 0])), /only PNG/);
+});
+
+test('Otsu splits a two-level image in the middle, and the distance transform is Euclidean', () => {
+  assert.equal(otsu(Uint8Array.from([0, 0, 0, 255, 255])), 127.5);
+  const seed = new Uint8Array(10 * 10);
+  seed[0] = 1;
+  assert.equal(distanceTo(seed, 10, 10)[4 * 10 + 3], 5);
+});
+
+test('calibrate maps the ink to font units: lowest ink on the baseline, highest at the cap height', async () => {
+  const r = await boltRef();
+  const cal = calibrate(r, { topUnits: 700, left: 50 });
+  assert.deepEqual(cal.ink, [50, 0, 550, 700]);
+  assert.equal(cal.unitsPerPixel, 1.25);
+  assert.equal(cal.assumed.length, 2, 'both rows were read from the ink, and the result says so');
+  const tf = transformOf(cal.placement, r);
+  assert.deepEqual(tf.toUnits({ x: 50, y: 640 }), { x: 50, y: 0 });
+  // Rows the designer names win over the ink.
+  const told = calibrate(r, { topUnits: 700, baseline: 640, top: 80 });
+  assert.equal(told.assumed.length, 0);
+  assert.throws(() => calibrate(r, { topUnits: 700, baseline: 80, top: 640 }), /below the top/);
+});
+
+test('a polygon trace finds every corner of the bolt M within 2 units and matches its ink', async () => {
+  const r = await boltRef();
+  const { placement } = calibrate(r, { topUnits: 700, left: 50 });
+  const t = traceReference(r, placement, { mode: 'polygon' });
+  assert.equal(t.paths.length, 1);
+  const pts = t.paths[0].points;
+  assert.equal(pts.length, BOLT_M.length);
+  for (const [x, y] of shifted(BOLT_M)) assert.ok(pts.some(([px, py]) => Math.hypot(px - x, py - y) <= 2), `a node near (${x}, ${y})`);
+  assert.ok(polygonArea(pts.map(([x, y]) => ({ x, y }))) > 0, 'the outer contour runs counterclockwise');
+  assert.equal(t.landmarks[0].role, 'outer');
+  assert.equal(t.landmarks[0].corners.length, BOLT_M.length);
+  const c = await compareReference(r, placement, asPaths([pts]));
+  assert.ok(c.iou >= 0.98, `IoU ${c.iou}`);
+  assert.ok(c.pass);
+  assert.ok(c.edgeGap.worst <= 3);
+  // maxPoints keeps the corners that matter most.
+  const fewer = traceReference(r, placement, { mode: 'polygon', maxPoints: 10 });
+  assert.equal(fewer.paths[0].points.length, 10);
+});
+
+test('a curve trace of an O gives an outer and a counter, nodes at the extremes, and a close match', async () => {
+  const [outer, inner] = ring();
+  const r = readReference(await decodeImage(await renderPNG([outer, inner], { width: 600, height: 760, k: 0.8, ox: 100, oy: 660 })));
+  const { placement } = calibrate(r, { topUnits: 680, baseline: 660, top: 116, left: -80 });
+  const t = traceReference(r, placement, { mode: 'curves' });
+  assert.equal(t.paths.length, 2);
+  const roles = t.landmarks.map((l) => l.role).sort();
+  assert.deepEqual(roles, ['counter', 'outer']);
+  for (const [i, path] of t.paths.entries()) {
+    const nodes = path.points.filter((p) => p[2] !== 'o');
+    assert.equal(nodes.length, 4, 'one node per extreme');
+    assert.ok(nodes.every((p) => p[2] === 'smooth'));
+    const area = polygonArea(nodes.map(([x, y]) => ({ x, y })));
+    assert.equal(area > 0, t.landmarks[i].role === 'outer', 'outer counterclockwise, counter clockwise');
+  }
+  const c = await compareReference(r, placement, asPaths(t.paths.map((p) => p.points)));
+  assert.ok(c.iou >= 0.97, `IoU ${c.iou}`);
+});
+
+test('compare scores a blob below the pass, names what is missing and extra, and draws the diff', async () => {
+  const r = await boltRef();
+  const { placement } = calibrate(r, { topUnits: 700, left: 50 });
+  // The failure from the session: the bolt drawn as a blob and the right stem nearly missing.
+  const blob = [[50, 0], [480, 0], [480, 700], [380, 700], [300, 500], [150, 700], [50, 700]];
+  const c = await compareReference(r, placement, asPaths([blob]));
+  assert.ok(c.iou < PASS_IOU, `IoU ${c.iou}`);
+  assert.equal(c.pass, false);
+  assert.ok(c.differences.some((d) => d.kind === 'missing' && d.box[2] >= 540), 'the right stem is reported missing');
+  assert.ok(c.differences.some((d) => d.kind === 'extra'));
+  const diff = await decodePNG(/** @type {any} */ (c.diff).png);
+  assert.equal(Math.max(diff.width, diff.height), 512);
+  const colours = new Set();
+  for (let p = 0; p < diff.rgba.length; p += 4) colours.add(diff.rgba.slice(p, p + 3).join());
+  for (const want of ['64,64,64', '47,111,255', '229,56,59']) assert.ok(colours.has(want), `the diff shows ${want}`);
+});
+
+test('light marks on dark paper are read as ink, and a region picks one letter', async () => {
+  const r = await boltRef({ reversed: true });
+  assert.equal(r.inverted, true);
+  const { placement } = calibrate(r, { topUnits: 700, left: 50 });
+  assert.equal(traceReference(r, placement, { mode: 'polygon' }).paths[0].points.length, BOLT_M.length);
+  // Two letters side by side; the region keeps the right one.
+  const two = readReference(await decodeImage(await renderPNG([BOLT_M, shifted(BOLT_M, 650)], { width: 1100, height: 700, k: 0.8, ox: 30, oy: 640 })));
+  const cal = calibrate(two, { topUnits: 700, left: 0 });
+  const right = traceReference(two, cal.placement, { region: [600, -20, 1200, 720], mode: 'polygon' });
+  assert.equal(right.paths.length, 1);
+  assert.ok(right.landmarks[0].bounds[0] >= 640);
+  assert.throws(() => traceReference(two, cal.placement, { region: [5000, 0, 5100, 10] }), /holds no part/);
+});
+
+test('the style brief measures stroke, contrast, slant, corners and spacing from the pixels', async () => {
+  const r = await boltRef();
+  const { placement } = calibrate(r, { topUnits: 700, left: 50 });
+  const b = briefReference(r, placement, { capHeight: 700 });
+  assert.ok(Math.abs(b.stroke.median - 100) <= 12, `stem ${b.stroke.median}`);
+  assert.ok(/** @type {number} */ (b.corners.sharpShare) >= 0.5);
+  assert.ok(Math.abs(b.slant) < 2);
+  // A slanted bar leans about 12 degrees; an H with thick stems and a thin bar has contrast.
+  const lean = Math.tan((12 * Math.PI) / 180) * 700;
+  const bar = [[0, 0], [100, 0], [100 + lean, 700], [lean, 700]];
+  const rb = readReference(await decodeImage(await renderPNG([bar], { width: 400, height: 700, k: 0.8, ox: 40, oy: 640 })));
+  const sb = briefReference(rb, calibrate(rb, { topUnits: 700 }).placement);
+  assert.ok(Math.abs(sb.slant - 12) <= 1.5, `slant ${sb.slant}`);
+  const H = [[0, 0], [120, 0], [120, 320], [380, 320], [380, 0], [500, 0], [500, 700], [380, 700], [380, 350], [120, 350], [120, 700], [0, 700]];
+  const rh = readReference(await decodeImage(await renderPNG([H, shifted(H, 600)], { width: 950, height: 700, k: 0.8, ox: 20, oy: 640 })));
+  const bh = briefReference(rh, calibrate(rh, { topUnits: 700 }).placement);
+  assert.ok(/** @type {number} */ (bh.contrast) >= 3, `contrast ${bh.contrast}`);
+  assert.equal(bh.letters.length, 2);
+  assert.ok(bh.spacing && Math.abs(bh.spacing.gap - 100) <= 4, `gap ${bh.spacing?.gap}`);
+});
