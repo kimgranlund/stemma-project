@@ -515,6 +515,7 @@ export async function runCase(c, { beforeCalls } = {}) {
   // The layer in view: a master's name, or an intermediate layer of one ('Light~i1', #251).
   if (c.master) session.canvas.setMaster(resolveTarget(session.font, c.master) ?? c.master);
   const startFont = session.font;
+  const startUndo = session.tools.history().undo.length;
   beforeCalls?.();
   let last = null, error = null;
   for (const line of c.calls) {
@@ -528,8 +529,9 @@ export async function runCase(c, { beforeCalls } = {}) {
     catch (err) { msg = `assertion threw: ${err.message}`; }
     if (msg) failures.push(msg);
   }
-  // refused and changed let a caller tell a case that checks an edit from one that checks a refusal or a proposal (op-evals).
-  return { id: c.id, category: c.category, pass: failures.length === 0, failures, refused: error !== null, changed: session.font !== startFont && JSON.stringify(session.font) !== JSON.stringify(startFont) };
+  // refused and committed let a caller tell a case that checks an edit from one that checks a refusal, an open
+  // proposal or an undo (op-evals): committed means the scored calls left at least one step on the undo stack.
+  return { id: c.id, category: c.category, pass: failures.length === 0, failures, refused: error !== null, committed: session.tools.history().undo.length > startUndo };
 }
 
 async function main() {
