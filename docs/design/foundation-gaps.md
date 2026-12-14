@@ -1,0 +1,96 @@
+# Stemma foundation gaps: ids, scripts, policy, surfaces
+
+> Exported from the live design doc: https://claude.ai/artifact/PRpDWpQ4Ku8AYwpxE5B22K
+
+2026-12-14 · Kim Granlund
+
+## Summary
+
+Four gaps in the [Stemma Atlas](https://claude.ai/artifact/VRptPCMJH61DjJFQ8NLg1G) block the CLI-first plan: glyph ids are random, the session script is never saved, the permission policy guards only the agent, and no manifest says what each deployment can do. Each can be closed as data that every surface reads, with no new kernel. This doc is grounded in kimgranlund/stemma-project main at da0ba06, read on 14 December 2026.
+
+Order of work, each step its own PR (shared contracts go first, rule X9):
+
+1. **Deterministic ids** (S, touches `core/`). A replay must reproduce the ids a live run minted.
+2. **Saved, versioned scripts** (M, depends on 1). The script is saved beside each history entry, stamped with the op set's version.
+3. **Caller policy table** (M, independent). One table in the kernel says which caller may run which effects directly.
+4. **Surface manifest** (M, independent; needed before the `stemma` binary, MCP or WebMCP). Each deployment declares what it has, and the kernel refuses cleanly.
+
+Steps 3 and 4 can run beside 1 and 2. Step 2 is the first visible payoff: a saved project can replay and explain its own history.
+
+## Deterministic ids
+
+Record every id a line mints, and make replay reuse it. Ops already stay deterministic: a created glyph gets its ULID after the edit commits, in `ensureGlyphIds` (`src/agent/changes.js:119`, `src/core/ids.js:35`), from 48 bits of time and 80 random bits. Point and path ids are per-layer counters (`newId`, `src/core/model.js:61`), so they already replay the same.
+
+**Design.**
+
+- `ensureGlyphIds(font, mint = ulid)` takes the minting function. The session passes one that asks the script first.
+- After an act that minted ids, the script writes a comment line, `# ids K=01JF…, L=01JF…`, beside the act's line. It is a comment, so older readers skip it.
+- On replay, `runCommand` reads `# ids` lines into a queue, and the session's mint function takes from it by glyph name before calling `ulid()`.
+- A script with no `# ids` lines replays as today, with fresh ids.
+
+**Check.** A test records `createGlyph K`, replays the script on a fresh session and compares glyph ids and the model digest (`src/core/digest.js`). A negative control without the `# ids` line must differ.
+
+**Rejected.** Seeding ULIDs from the session id and a counter: it would make ids guessable and clash across merged branches. Moving id minting into the op: it breaks the rule that ops are pure (C3).
+
+## Saved, versioned scripts
+
+Save the session script with the project, one file per session, stamped with the op set's version, so a project can replay and explain its own changes. Today the script lives only in memory (`src/agent/script.js`). The project folder already keeps `history/index.jsonl` and per-session detail in `history/sessions/*.jsonl`, dropped after 90 days (`src/store/project.js:10, 44`).
+
+**Design.**
+
+- **Where.** `history/scripts/<session id>.stemma-script`, one CLI line per line, appended on each save. It sits beside the session detail and follows the same commit setting.
+- **Header.** The first lines are comments: `# stemma-script 1`, `# ops <hash of the registry's names, schemas and versions>`, `# font <project id>` and `# from <digest of the model at the session's start>`.
+- **Version.** The registry exposes `registry.version()`, a hash of each op's name and argument schema. A replay whose `# ops` hash differs warns and names the ops whose schema changed, so it fails on the line that no longer parses rather than silently.
+- **Request text.** `# request:` lines are kept in the saved file but removed when the file is committed to git, as Kim decided on 14 December (mini-specs, spec 1).
+- **What it is not.** It does not replace UFO as the source of truth. A change with no script (a linked-folder sync, a git merge) starts a new chain from a checkpoint.
+
+**Check.** Save, reopen, replay the saved script from the session's start checkpoint, and compare digests. A negative control edits one line and must fail.
+
+**Size.** M: the registry version and header (one PR), saving and reading (one PR), then `log` and `blame` over the saved scripts (mini-spec 1, stage A).
+
+## Caller policy table
+
+Move the permission policy into one table in the kernel, keyed by caller kind and by an op's declared effects, so every surface is governed the same way. Today the rules are per-font settings (`settings.agent`: `autonomy`, `reviewThreshold.glyphs: 20`, `alwaysPropose: [removeOverlap, export]`), applied in `editTools.edit` only when the actor is the agent (`src/agent/editTools.js:240-248`, `sessionApi.js:179`).
+
+**Design.** Every call carries a caller kind, set by the surface, never by the caller itself. `registry.apply` asks `policy.decide(caller, op, scope)` and gets back `direct`, `propose` or `refuse` with a reason. The font's `settings.agent` keeps its values and becomes the agent's row, so existing projects behave the same.
+
+Defaults, approved by Kim on 14 December 2026:
+
+| Caller | Read | Edit, 20 glyphs or fewer | Edit, more than 20 | Ops in alwaysPropose | Export |
+| --- | --- | --- | --- | --- | --- |
+| Person (canvas, pane, typed line) | direct | direct | direct | direct | direct |
+| Agent (chat) | direct | direct | propose | propose | propose |
+| Shell (`stemma` binary) | direct | direct | direct | direct | direct |
+| MCP client | direct | propose | propose | propose | propose |
+| Web page (WebMCP) | direct | propose | propose | refuse | refuse |
+
+**Check.** One eval per row and column, by geometry (the font is unchanged, or a proposal exists). A lint check refuses any other code path that reads `alwaysPropose` or `reviewThreshold`.
+
+**Size.** M. The table and `decide` (one PR, a shared contract), then moving `editTools` onto it.
+
+## Surface manifest
+
+Give each deployment one JSON file saying what it has, and let each op and tool declare what it needs, so the kernel refuses an unsupported call before it starts. Today each folder's `module.json` names `runsIn` (page, worker, node) and `dom`, and `src/ui/uiManifest.js` lists the screen's parts. But a headless caller learns that a capability is missing only when a call fails partway (`decodeImage` refuses JPEG without the page, `src/reference/index.js:39`).
+
+**Design.**
+
+- **Manifests.** `src/surfaces/<name>.json` for `web`, `node` (CI and headless), `claude-code` (the binary on a file adapter), `mcp` and `webmcp`. Each lists capabilities from a small vocabulary: `storage: opfs | files | memory`, `render: svg | none`, `images: all | png`, `workers`, `export`, `gateway`.
+- **Needs.** An op or model tool declares `needs: [...]` beside its effects (most declare none). `build-registries` checks that every need is a known capability.
+- **Refusal.** Before running, the kernel compares needs with the active surface and refuses with a teaching error (C2): what is missing, and which surfaces have it.
+- **Agent view.** `describe("surface")` returns the active manifest, so the model doesn't offer what the surface can't do.
+
+**Check.** A test runs every op's example on the `node` surface and requires that it either succeeds or is refused up front, never failing midway. The lint check refuses a need that no manifest knows.
+
+**Size.** M: the manifests and needs (one PR), the refusal and `describe` (one PR). It is needed before the binary, MCP or WebMCP ship.
+
+## Decisions
+
+Kim approved the recommended answer to each open question on 14 December 2026.
+
+- **2026-12-14. Policy defaults as in the table.** The shell binary edits directly, like a person. A web page (WebMCP) proposes edits and is refused ops in alwaysPropose and export.
+- **2026-12-14. Scripts are committed to git.** `history/scripts/` is committed with `# request:` lines stripped, following the 14 December decision on request text.
+- **2026-12-14. Scripts are kept as long as the history index.** They outlive the 90 days kept for session detail, so `bisect` reaches the whole history.
+- **2026-12-14. Minted ids are `# ids` comment lines.** Older readers skip them; an argument on the line would make them reject it.
+- **2026-12-14. Order: ids, then scripts; the policy table and surfaces in parallel.** Each step is its own PR, shared contracts first (X9).
+
+This doc lands in `docs/design/` through a PR, with each decision dated in the Decisions section (project rule).

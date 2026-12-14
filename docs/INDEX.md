@@ -22,6 +22,7 @@ Design docs. Each covers one area, says why, cites its sources with dates, and e
 | `chat-images.md` | 12 December 2026 · Kim Granlund |
 | `cli-ideas.md` | > Exported from the live design doc: https://claude.ai/artifact/7xLPuLSvgvRD5xGZinGpyZ |
 | `code-rubric.md` | > Exported from the live design doc: https://claude.ai/artifact/776jwKuDJ5cdP2HFfRPsxG |
+| `foundation-gaps.md` | > Exported from the live design doc: https://claude.ai/artifact/PRpDWpQ4Ku8AYwpxE5B22K |
 | `glyph-creation.md` | > Exported from the live design doc: https://claude.ai/artifact/RWg36e4gxe1kxRWULLiw81 |
 | `glyphs-study.md` | > Exported from the live design doc: https://claude.ai/artifact/6V18yvyABXMcUy8xxdH4er |
 | `lexicon-taxonomy-ontology.md` | > Exported from the live design doc: https://claude.ai/artifact/NkyTa6VNcfjKBbiSDQLD4S |
