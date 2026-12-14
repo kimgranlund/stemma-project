@@ -4316,18 +4316,28 @@
   {
    "id": "teaching-explain-treatment-on-copy",
    "category": "teaching",
-   "request": "Show me what a 20-unit ink trap would do to n, without changing it.",
+   "request": "Show me what a 20-unit ink trap would do to v, without changing anything.",
    "calls": [
-    "explain inkTrap --depth 20 --on n"
+    "explain inkTrap 'all / all >> corner[concave][sharp]' --depth 20 --on v"
    ],
    "expect": [
     {
-     "result": "diff.glyphs.0.masters.0.treatments.added.0.target",
-     "equals": "n19"
+     "result": "on",
+     "equals": "v"
     },
     {
-     "result": "after",
-     "matches": "^<svg"
+     "result": "diff.glyphs.1.glyph",
+     "equals": "v"
+    },
+    {
+     "result": "diff.glyphs.1.masters.0.treatments.added.0.target",
+     "equals": "n6"
+    },
+    {
+     "result": "alsoChanges",
+     "equals": [
+      "n"
+     ]
     },
     {
      "openProposals": 0
@@ -4377,6 +4387,10 @@
      "equals": [
       "nudge"
      ]
+    },
+    {
+     "result": "masters",
+     "equals": "local"
     },
     {
      "unchanged": true

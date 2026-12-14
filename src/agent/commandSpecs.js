@@ -184,3 +184,23 @@ export function unknownFlagError(cmd, bad) {
   }
   return new Error(`${cmd}: unknown option${bad.length === 1 ? '' : 's'} ${bad.join(', ')}; ${bad.length === 1 ? 'it is' : 'they are'} not an option of ${cmd}. ${takes}.`);
 }
+
+/**
+ * A command's page from the command table: its effect, flags, where it reads a piped set, and the
+ * command it spells another way.
+ * @param {string} name
+ * @returns {Record<string, any>}
+ */
+export function commandPage(name) {
+  const cmd = name.toLowerCase();
+  if (!Object.hasOwn(COMMAND_SPECS, cmd)) return {};
+  const spec = commandSpec(cmd);
+  const flags = Object.entries(spec.flags ?? {}).map(([f, kind]) => (kind === 'value' ? `--${f} <value>` : `--${f}`));
+  return {
+    effect: spec.effect,
+    ...(flags.length ? { flags } : {}),
+    ...(spec.params ? { params: 'other --name value pairs are its own parameters' } : {}),
+    ...(spec.takesSet ? { takesSet: spec.takesSet === 'first' ? 'a piped set ($_) is its first word' : 'a piped set ($_) is its last word before the why' } : {}),
+    ...(spec.name !== cmd ? { aliasOf: spec.name } : {}),
+  };
+}
