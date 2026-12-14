@@ -12,6 +12,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `anchors.test.js` | Anchors: named attachment points per layer (src/ops/anchor.js), read from and written to .glif (src/store/glif.js), moved with the outline by the left sidebearing … |
 | `backgroundImage.test.js` | Tracing over an image (docs/design/chat-images.md): the image ops, the placement in the glyph's lib, the bytes in the project's attachments/ folder, and the stage's markup. |
 | `budget.test.js` | W6: interactive work on the glyph in view fits the 4 ms frame budget. |
+| `caller.test.js` | The caller kind goes with each call (issue #300): the agent's call holds its caller only while it starts, so a line the person types while an agent's tool waits is the person's, … |
 | `canvas.test.js` | Tests `src/canvas/hittest.js`, `src/canvas/view.js`, `src/core/svgpath.js`. |
 | `chat.test.js` | Tests `src/agent/session.js`, `src/agent/chat.js`, `src/agent/stream.js`. |
 | `chatSettings.test.js` | Tests `src/agent/chatSettings.js`, `src/agent/chat.js`. |

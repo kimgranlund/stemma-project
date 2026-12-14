@@ -160,6 +160,8 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
     whileCurrent, occurrenceInView, applyGlyphChanges, componentRefusal, currentGlyph, designspaceContext, diffGlyphs, emit, ensureView, finish, glyphsInView, viewIdEpoch, highlightSet, proofRuns, proofGapNow, inferredEndings, inkOf, keepMasterInView, kerningPreview, liveOf, masterName, metaDiff, metaStale, staleReads, fieldRecord, newlyBrokenComponents, normalizeSteps, parseQueued, pruneSelection, referents, replaceGlyph, resolveIds, s, stepMasters, summarizeWarnings,
     screenNow, screenManifest, screenNote,
     script,
+    // The caller whose call is running now (sessionApi asCaller), else the person.
+    callerNow: () => (s.actor === 'agent' ? 'agent' : 'person'),
     nextId, resetIds, tools: null, api: null, toolRefusal: /** @type {any} */ (null), toolNeeds: /** @type {Record<string, string[]>} */ ({}),
   };
   const families = { ...readTools(shared), ...outlineTools(shared), ...textTools(shared), ...editTools(shared), ...commitTools(shared), ...tuneTools(shared), ...projectTools(shared), ...questionTools(shared), ...ticketTools(shared), ...viewTools(shared), ...referenceTools(shared) };

@@ -141,7 +141,8 @@ export function projectTools(shared) {
         case 'accept': return f.accept(id);
         case 'checkpoint': return f.checkpoint({ name, why });
         case 'checkpoints': return f.checkpoints();
-        case 'restore': return f.restore({ checkpoint: name });
+        // The agent's restore is judged as the agent's after the store's reads; the person's follows the running caller.
+        case 'restore': return f.restore({ checkpoint: name, ...(person ? {} : { caller: 'agent' }) });
         default: throw new Error(`project: action is save, copy, list, open, new, delete, storage, free, export, accept, checkpoint, checkpoints or restore, not ${action}`);
       }
     },
@@ -255,7 +256,7 @@ export function projectTools(shared) {
         ],
       };
       s.exports.set(id, p);
-      s.log.push({ tool: 'writeSkill', proposal: id, action, name: skillName, by: s.actor ?? 'person' });
+      s.log.push({ tool: 'writeSkill', proposal: id, action, name: skillName, by: shared.callerNow() });
       emit('proposal');
       return {
         proposal: id, action, name: skillName, why: p.why, replaces, ...(p.record ?? {}), lines: p.lines,

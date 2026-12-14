@@ -196,9 +196,12 @@ export function editTools(shared) {
      * With plan: true it runs the steps, returns the diff (diffFormat.js) and drops the result: no
      * $p number, no history, no checkpoint, nothing changed; propose then only says the real run would propose.
      * impliedOps: ops the steps amount to without naming them (a bake at a junction removes overlap), judged by the caller policy as if they ran.
-     * @param {{ why?: string, glyph?: string, master?: string, allMasters?: boolean, propose?: boolean, proposeReason?: string, impliedOps?: string[], plan?: boolean, skipped?: any[] }} [opts]
+     * @param {{ why?: string, glyph?: string, master?: string, allMasters?: boolean, propose?: boolean, proposeReason?: string, impliedOps?: string[], plan?: boolean, skipped?: any[], caller?: 'agent' | 'person' }} [opts]
      */
-    edit(steps, { why = '', glyph, master, allMasters, propose = false, proposeReason, impliedOps = [], plan = false, skipped } = {}) {
+    edit(steps, { why = '', glyph, master, allMasters, propose = false, proposeReason, impliedOps = [], plan = false, skipped, caller: given } = {}) {
+      // Who asks: the caller a tool passes (one that waits on workers takes it before it waits), else the
+      // caller whose call is running now (asCaller), else the person.
+      const caller = given ?? shared.callerNow();
       if (!Array.isArray(steps)) steps = [steps];
       for (const st of steps) checkStep(st); // one envelope (A2), before anything reads a step
       // Baking needs the font's units per em, treatment defaults and master names.
@@ -254,9 +257,6 @@ export function editTools(shared) {
       // Who may make this edit directly is the caller policy's to say (decide judges the whole edit: its
       // glyph and pair counts and its ops by their current names). The reasons below are about the edit
       // itself and hold for every caller.
-      // Known limit: s.actor stays 'agent' until the agent's asynchronous tool settles, so a line the
-      // person types during that wait is judged as the agent's and held (fails closed; foundation-gaps.md).
-      const caller = s.actor === 'agent' ? 'agent' : 'person';
       const policy = decide(caller, { glyphs: glyphCount, pairs: pairCount, ops: [...normalized.map((st) => st.op), ...impliedOps] }, agent);
       if (policy.verdict === 'refuse') throw new Error(`edit: ${policy.reason}`);
       const held = policy.verdict === 'propose' ? policy.reason : null;
@@ -304,12 +304,12 @@ export function editTools(shared) {
       }
       if (!propose && !held) {
         s.proposals.set(id, proposal);
-        s.log.push({ tool: 'edit', proposal: id, steps, why: proposal.why, direct: true, by: s.actor ?? 'person' });
+        s.log.push({ tool: 'edit', proposal: id, steps, why: proposal.why, direct: true, by: caller });
         const c = shared.tools.commit(id);
         return { applied: true, why: proposal.why, glyphs: c.accepted, ...extra, masters, stale: c.stale, steps: steps.length, undoLabel: c.undoLabel, glyphInView: s.glyph, warnings: warningText };
       }
       s.proposals.set(id, proposal);
-      s.log.push({ tool: 'edit', proposal: id, steps, why: proposal.why, by: s.actor ?? 'person' });
+      s.log.push({ tool: 'edit', proposal: id, steps, why: proposal.why, by: caller });
       emit('proposal');
       return {
         proposal: id, reason, why: proposal.why, glyphs: Object.keys(after), ...extra, masters, steps: steps.length, warnings: warningText,
@@ -330,6 +330,8 @@ export function editTools(shared) {
      * @param {{ masters?: string | string[], mode?: string, why?: string, propose?: boolean, plan?: boolean }} [opts]
      */
     async apply(treatment, target, params = {}, { masters = 'all', mode = 'live', why, propose = false, plan = false } = {}) {
+      // Taken before the first wait: by the time the edit runs, another caller's line may be running.
+      const caller = shared.callerNow();
       const type = vocab.resolve(treatment) ?? treatment;
       const T = treatments[type];
       if (!T) {
@@ -435,7 +437,7 @@ export function editTools(shared) {
         propose,
         // Baking at a junction removes overlap, so the caller policy judges it as removeOverlap too.
         ...(bakeJunctions ? { impliedOps: ['removeOverlap'] } : {}),
-        plan, skipped,
+        plan, skipped, caller,
       });
       // Re-applying to a corner that already has a trap replaces its params; say so once.
       const replaced = r.warnings.filter((w) => w.startsWith('treatmentReplaced')).length;

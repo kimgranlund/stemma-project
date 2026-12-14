@@ -65,6 +65,8 @@ export function referenceTools(shared) {
   }
 
   async function reference(input) {
+    // Taken before the image is decoded: by the time an edit runs, another caller's line may be running.
+    const caller = shared.callerNow();
     const { action } = input;
     if (action === 'specimen') return specimen(input);
     if (action === 'label') return label(input);
@@ -82,7 +84,7 @@ export function referenceTools(shared) {
       steps.push(placed
         ? { op: 'setImage', glyph, master: master.name, args: { ...cal.placement } }
         : { op: 'addImage', glyph, master: master.name, args: { image: `sha256:${hash}`, ...cal.placement, opacity: 0.5 } });
-      const applied = summary(shared.tools.edit(steps, { why: input.why ?? `Calibrate the reference behind ${glyph}`, glyph }));
+      const applied = summary(shared.tools.edit(steps, { why: input.why ?? `Calibrate the reference behind ${glyph}`, glyph, caller }));
       // An edit can come back as a proposal (the person's review settings); then nothing is placed yet,
       // and trace would only say to calibrate again.
       const waiting = applied?.proposal ? { next: `the placement is proposal ${applied.proposal}, waiting for the person to accept it; trace once it is accepted, and do not calibrate again` } : {};
@@ -105,7 +107,7 @@ export function referenceTools(shared) {
         for (const p of drawn[0].l.paths) steps.push({ op: 'deletePath', glyph, args: { path: p.id } });
       }
       for (const p of t.paths) steps.push({ op: 'addPath', glyph, args: { points: p.points, closed: true } });
-      const applied = shared.tools.edit(steps, { why: input.why ?? `Trace the reference into ${glyph}`, glyph });
+      const applied = shared.tools.edit(steps, { why: input.why ?? `Trace the reference into ${glyph}`, glyph, caller });
       return { ...result, applied: summary(applied), next: 'compare it now; the paths are in every master, so derive the others (offsetPaths in that master) once it passes' };
     }
 
