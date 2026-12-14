@@ -61,6 +61,7 @@ export function compileSkeleton(font, sk, { glyph } = {}) {
     try { return [m.name, evaluate(expr, vars[m.name])]; }
     catch (err) { throw new Error(`draw: ${what}: ${err.message}`); }
   })));
+  /** @type {any[]} */
   const steps = [];
   sk.strokes.forEach((st, i) => {
     if (st.ellipse) {
@@ -77,14 +78,30 @@ export function compileSkeleton(font, sk, { glyph } = {}) {
     };
     if (st.widths) args.widths = st.widths.map((w, k) => each(w, `strokes[${i}].widths[${k}]`));
     else args.width = each(st.width, `strokes[${i}].width`);
-    // The system's terminal replaces every cap a skeleton names: one kind of ending across the font.
-    const terminal = meas[masters[0].name].terminal;
-    if (terminal && !st.closed) args.cap = terminal;
-    else if (st.cap) args.cap = st.cap;
+    if (st.cap) args.cap = st.cap;
     if (st.join) args.join = st.join;
     if (st.closed) args.closed = true;
     steps.push({ op: 'addStroke', glyph, args });
   });
+  // The system's terminal replaces the cap at every free end: one kind of ending across the font. An
+  // end that meets another stroke's end (the apex of a V or an A) keeps the skeleton's own cut.
+  const terminal = meas[masters[0].name].terminal;
+  if (terminal) {
+    const first = (/** @type {any} */ v) => (typeof v === 'number' ? v : Object.values(v)[0]);
+    /** @type {any[]} */
+    const strokes = steps.filter((/** @type {any} */ st) => st.op === 'addStroke' && !st.args.closed);
+    const endOf = (/** @type {any} */ st, /** @type {number} */ i) => ({ st, x: first(st.args.points[i][0]), y: first(st.args.points[i][1]) });
+    const ends = strokes.flatMap((st) => [endOf(st, 0), endOf(st, st.args.points.length - 1)]);
+    for (const st of strokes) {
+      const own = Array.isArray(st.args.cap) ? st.args.cap : [st.args.cap ?? 'butt', st.args.cap ?? 'butt'];
+      const cap = [0, 1].map((e) => {
+        const at = endOf(st, e ? st.args.points.length - 1 : 0);
+        const met = ends.some((q) => q.st !== st && Math.hypot(q.x - at.x, q.y - at.y) < 1);
+        return met ? own[e] : terminal;
+      });
+      st.args.cap = cap[0] === cap[1] ? cap[0] : cap;
+    }
+  }
   const sb = (kind, m) => meas[m.name][sk.case][{ straight: 'sbStraight', round: 'sbRound', diagonal: 'sbDiagonal' }[kind]];
   for (const m of masters) {
     steps.push({ op: 'setSidebearings', glyph, master: m.name, args: { left: Math.round(sb(sk.sides[0], m)), right: Math.round(sb(sk.sides[1], m)) } });
