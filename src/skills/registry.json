@@ -32,7 +32,11 @@
         "draw",
         "anatomy",
         "ask",
-        "view"
+        "view",
+        "find",
+        "inspect",
+        "measure",
+        "history"
       ],
       "ops": [],
       "scope": null,
@@ -57,7 +61,8 @@
         "context",
         "draw",
         "anatomy",
-        "check"
+        "check",
+        "edit"
       ],
       "ops": [],
       "scope": null,

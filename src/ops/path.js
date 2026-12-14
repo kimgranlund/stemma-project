@@ -361,9 +361,15 @@ export function register(registry) {
         const d = inkLeft ? distance : -distance;
         const pts = path.points;
         const n = pts.length;
-        const shifts = pts.map(() => ({ x: 0, y: 0 }));
+        /** @type {({ x: number, y: number } | null)[]} */
+        const shifts = pts.map(() => null);
+        // A handle beside a node moves with it. Any other handle (the inner off-curves of a qcurve run) offsets
+        // as a corner of the control polygon, like a node. A path of handles only has no direction to read
+        // (pathDirection is undefined), so it was skipped above and is not listed in moved.
+        const node = (/** @type {number} */ i) => pts[i].kind !== 'handle';
+        const isNode = (/** @type {number} */ i) => node(i) || !(node((i + n - 1) % n) || node((i + 1) % n));
         pts.forEach((p, i) => {
-          if (p.kind === 'handle') return;
+          if (!isNode(i)) return;
           // The tangent in and out, from the neighbouring points (handles first), skipping any at the same place.
           const neighbour = (/** @type {number} */ step) => {
             for (let k = 1; k < n; k++) { const q = pts[(i + step * k + n * k) % n]; if (dist(q, p) > 1e-9) return q; }
@@ -380,10 +386,10 @@ export function register(registry) {
           // A node's handles move with it.
           for (const step of [-1, 1]) {
             const h = (i + step + n) % n;
-            if (pts[h].kind === 'handle') shifts[h] = shifts[i];
+            if (!node(h) && node(i)) shifts[h] = shifts[i];
           }
         });
-        pts.forEach((p, i) => { p.x += shifts[i].x; p.y += shifts[i].y; });
+        pts.forEach((p, i) => { const sh = /** @type {{ x: number, y: number }} */ (shifts[i]); p.x += sh.x; p.y += sh.y; });
         moved.push(path.id);
       });
       return { moved, distance };

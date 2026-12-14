@@ -51,8 +51,9 @@ async function runCall(session, call) {
   if (typeof call === 'string') return runCommand(session, call);
   const r = await modelTools.dispatch(session, call.tool, call.input ?? {});
   if (r.isError) throw new Error(r.content);
-  // Most tools return JSON; the skill tool returns its text as is.
-  try { return JSON.parse(r.content); } catch { return { text: r.content }; }
+  // Most tools return JSON; the skill tool returns its text as is; reference compare returns text and image blocks.
+  const text = Array.isArray(r.content) ? r.content.filter((b) => b.type === 'text').map((b) => b.text).join('\n') : r.content;
+  try { return JSON.parse(text); } catch { return { text }; }
 }
 
 export { locate, runCall };

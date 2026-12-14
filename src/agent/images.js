@@ -38,6 +38,10 @@ export const IMAGE_LIMITS = {
   // the API applies a stricter per-image limit, so a chat stops at 20.
   perMessage: 4,
   perChat: 20,
+  // Images tools returned (reference compare's diff images, 512 px at most) the chat holds at once,
+  // counted apart from the person's: past this, the oldest are dropped down to two. 24 images in all
+  // stay under the stricter per-image limit above 20 (2,000 px), since the page sends at most 1,568 px.
+  toolImagesPerChat: 4,
   // base64 characters of images per chat: the gateway takes 32 MB a request, and the words need room too.
   perChatChars: 24 * 1024 * 1024,
   // JPEG quality when the page re-encodes. Heavy compression blurs letterforms (the guide warns of it).
@@ -140,13 +144,15 @@ export function countImages(messages) {
 export const DROPPED_TOOL_IMAGE = '(An earlier diff image, dropped to keep the chat small; the numbers above still hold. Compare again to see a new one.)';
 
 /**
- * The conversation with every image a tool returned, but the newest keep, replaced by a line of
- * text. Every image is sent again on every call and the chat holds at most IMAGE_LIMITS.perChat,
- * so a fix-and-compare loop keeps only its latest pictures (docs/design/reference-images.md).
- * Images the person sent are never dropped. Returns the same array when nothing changes.
- * @param {any[]} messages @param {number} [keep]
+ * The conversation with older images a tool returned replaced by a line of text. Every image is
+ * sent again on every call, so a fix-and-compare loop keeps only its latest pictures
+ * (docs/design/reference-images.md). It drops only when the chat holds more than max of them, and
+ * then down to keep, so earlier messages change once every few compares rather than on every one,
+ * which keeps the prompt cache's prefix most of the time. Images the person sent are never dropped.
+ * Returns the same array when nothing changes.
+ * @param {any[]} messages @param {{ keep?: number, max?: number }} [opts]
  */
-export function dropOldToolImages(messages, keep = 2) {
+export function dropOldToolImages(messages, { keep = 2, max = IMAGE_LIMITS.toolImagesPerChat } = {}) {
   /** @type {[number, number, number][]} message, block and part of each tool image, oldest first */
   const at = [];
   messages.forEach((m, i) => {
@@ -155,8 +161,8 @@ export function dropOldToolImages(messages, keep = 2) {
       if (b?.type === 'tool_result' && Array.isArray(b.content)) b.content.forEach((/** @type {any} */ c, k) => { if (c?.type === 'image') at.push([i, j, k]); });
     });
   });
-  const drop = at.slice(0, Math.max(0, at.length - keep));
-  if (!drop.length) return messages;
+  if (at.length <= max) return messages;
+  const drop = at.slice(0, at.length - keep);
   const out = messages.map((m) => (Array.isArray(m?.content) ? { ...m, content: m.content.map((/** @type {any} */ b) => (b?.type === 'tool_result' && Array.isArray(b.content) ? { ...b, content: [...b.content] } : b)) } : m));
   for (const [i, j, k] of drop) out[i].content[j].content[k] = { type: 'text', text: DROPPED_TOOL_IMAGE };
   return out;

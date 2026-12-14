@@ -70,8 +70,11 @@ export function referenceTools(shared) {
       steps.push(placed
         ? { op: 'setImage', glyph, master: master.name, args: { ...cal.placement } }
         : { op: 'addImage', glyph, master: master.name, args: { image: `sha256:${hash}`, ...cal.placement, opacity: 0.5 } });
-      const applied = shared.tools.edit(steps, { why: input.why ?? `Calibrate the reference behind ${glyph}`, glyph });
-      return { ...where, action, ...cal, topUnits, applied: summary(applied) };
+      const applied = summary(shared.tools.edit(steps, { why: input.why ?? `Calibrate the reference behind ${glyph}`, glyph }));
+      // An edit can come back as a proposal (the person's review settings); then nothing is placed yet,
+      // and trace would only say to calibrate again.
+      const waiting = applied?.proposal ? { next: `the placement is proposal ${applied.proposal}, waiting for the person to accept it; trace once it is accepted, and do not calibrate again` } : {};
+      return { ...where, action, ...cal, topUnits, applied, ...waiting };
     }
 
     if (action === 'trace') {
@@ -80,16 +83,23 @@ export function referenceTools(shared) {
       const result = { ...where, action, mode: t.mode, tolerance: t.tolerance, window: t.window, outlines: t.landmarks };
       if (input.apply === false) return { ...result, points: t.paths.map((p) => p.points), applied: null };
       const steps = [];
-      if (input.replace) for (const p of layer?.paths ?? []) steps.push({ op: 'deletePath', glyph, args: { path: p.id } });
-      else if (layer?.paths?.length) throw new Error(`reference trace: ${glyph} already has ${layer.paths.length} path${layer.paths.length === 1 ? '' : 's'}; pass replace: true to trace over them (undo brings them back), or apply: false to read the points only.`);
+      // addPath and deletePath run in every master, so every master's paths count, not only this one's.
+      const layers = s.font.masters.map((m) => ({ name: m.name, l: g?.layers[m.id] })).filter((x) => x.l);
+      const drawn = layers.filter((x) => x.l.paths?.length);
+      if (drawn.length) {
+        if (!input.replace) throw new Error(`reference trace: ${glyph} already has paths (in ${drawn.map((x) => x.name).join(', ')}); pass replace: true to trace over them (undo brings them back), or apply: false to read the points only.`);
+        const ids = (/** @type {any} */ l) => (l.paths ?? []).map((/** @type {any} */ p) => p.id).sort().join(' ');
+        if (new Set(layers.map((x) => ids(x.l))).size > 1) throw new Error(`reference trace: ${glyph}'s masters hold different paths (${layers.map((x) => `${x.name}: ${ids(x.l) || 'none'}`).join('; ')}), so replace cannot clear them in one step; delete them in each master first, or make the masters compatible.`);
+        for (const p of drawn[0].l.paths) steps.push({ op: 'deletePath', glyph, args: { path: p.id } });
+      }
       for (const p of t.paths) steps.push({ op: 'addPath', glyph, args: { points: p.points, closed: true } });
       const applied = shared.tools.edit(steps, { why: input.why ?? `Trace the reference into ${glyph}`, glyph });
       return { ...result, applied: summary(applied), next: 'compare it now; the paths are in every master, so derive the others (offsetPaths in that master) once it passes' };
     }
 
     if (action === 'compare') {
-      const place = placementOf(layer, hash, 'compare');
       if (!layer) throw new Error(`reference compare: no glyph ${glyph}`);
+      const place = placementOf(layer, hash, 'compare');
       const ink = inkOf(layer, master.id).layer;
       const c = await compareReference(r, place, ink.paths, { region: input.region ?? null });
       const { diff, ...numbers } = c;

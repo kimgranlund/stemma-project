@@ -79,18 +79,42 @@ test('reference refuses what it cannot do, and says what to do instead', async (
   await err({ action: 'calibrate', image: 'cat.png' }, /must be sha256:/);
 });
 
-test('older diff images are dropped from the conversation; the newest two and the person\'s images stay', () => {
+test('trace counts every master\'s paths, since addPath and deletePath run in all of them', async () => {
+  const { session, att, tools } = await setup();
+  await tools.dispatch(session, 'reference', { action: 'calibrate', image: att.ref, glyph: 'M.alt' });
+  // A path in the Bold only, as an imported file can have (addPath itself always runs in every master).
+  const bold = session.font.glyphs['M.alt'].layers['m-bold'];
+  bold.paths.push({ id: 'p9', closed: true, points: [{ id: 'n1', kind: 'node', x: 0, y: 0 }, { id: 'n2', kind: 'node', x: 10, y: 0 }, { id: 'n3', kind: 'node', x: 10, y: 10 }] });
+  assert.equal(session.font.glyphs['M.alt'].layers['m-light'].paths.length, 0);
+  let r = await tools.dispatch(session, 'reference', { action: 'trace', glyph: 'M.alt' });
+  assert.equal(r.isError, true);
+  assert.match(String(r.content), /already has paths \(in Bold\)/);
+  r = await tools.dispatch(session, 'reference', { action: 'trace', glyph: 'M.alt', replace: true });
+  assert.equal(r.isError, true);
+  assert.match(String(r.content), /masters hold different paths \(Light: none; Bold: p9\)/);
+});
+
+test('a calibration that comes back as a proposal says it waits on the person', async () => {
+  const { session, att, tools } = await setup();
+  session.font.settings.agent.alwaysPropose.push('addImage');
+  const r = await tools.dispatch(session, 'reference', { action: 'calibrate', image: att.ref, glyph: 'n' });
+  assert.equal(r.isError, false, String(r.content));
+  const out = JSON.parse(/** @type {string} */ (r.content));
+  assert.ok(out.applied.proposal, JSON.stringify(out.applied));
+  assert.match(out.next, /waiting for the person to accept it/);
+});
+
+test('older diff images are dropped past four, down to the newest two; the person\'s images stay', () => {
   const img = { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'AAAA' } };
   const result = (id) => ({ role: 'user', content: [{ type: 'tool_result', tool_use_id: id, content: [{ type: 'text', text: 'IoU' }, img] }] });
-  const messages = [{ role: 'user', content: [img, { type: 'text', text: 'trace this' }] }, result('a'), result('b'), result('c')];
+  const four = [{ role: 'user', content: [img, { type: 'text', text: 'trace this' }] }, result('a'), result('b'), result('c'), result('d')];
+  assert.equal(dropOldToolImages(four), four, 'four or fewer: the same array back, so the cached prefix holds');
+  const messages = [...four, result('e')];
   const out = dropOldToolImages(messages);
   assert.deepEqual(out[0], messages[0], 'the person\'s image stays');
-  assert.equal(out[1].content[0].content[1].text, DROPPED_TOOL_IMAGE);
-  assert.equal(out[2].content[0].content[1].type, 'image');
-  assert.equal(out[3].content[0].content[1].type, 'image');
+  for (const i of [1, 2, 3]) assert.equal(out[i].content[0].content[1].text, DROPPED_TOOL_IMAGE);
+  for (const i of [4, 5]) assert.equal(out[i].content[0].content[1].type, 'image');
   assert.equal(messages[1].content[0].content[1].type, 'image', 'the input is not changed');
-  const two = messages.slice(0, 3);
-  assert.equal(dropOldToolImages(two), two, 'nothing to drop: the same array back');
 });
 
 test('the eval image is the fixture bolt M, and matchesImage fails an outline that does not cover it', async () => {

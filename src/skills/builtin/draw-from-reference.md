@@ -3,7 +3,7 @@ name: draw-from-reference
 description: Draw glyphs from a reference image (a logo, lettering, a specimen) - exact trace or style - calibrated, traced, compared until IoU passes 0.90, then derived to every master and reported.
 tags: [model:glyph, model:master, geometric-detail:corner, geometric-detail:extremum, operation:add-path, operation:offset-paths, check:incompatible]
 triggers: ["like this", "from this image", "trace this", "match this logo", "draw it like", "in this style", "from the reference", "copy this lettering"]
-tools: [context, reference, edit, check, interpolate, draw, anatomy, ask, view]
+tools: [context, reference, edit, check, interpolate, draw, anatomy, ask, view, find, inspect, measure, history]
 ---
 # Draw from a reference
 

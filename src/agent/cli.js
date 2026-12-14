@@ -492,7 +492,10 @@ export const COMMAND_TABLE = {
     // reference {json}: the model tool's input, as edit takes its steps.
     let input;
     try { input = JSON.parse(rest); } catch { throw new Error('reference: give the input as JSON, such as reference {"action":"compare"}'); }
-    return t.reference(input);
+    // compare's diff image goes to the model, not the command line: print its size, not its base64.
+    return Promise.resolve(t.reference(input)).then((r) => (r?.toolImages
+      ? { ...r.toolContent, image: r.toolImages.map((/** @type {any} */ i) => `${i.media_type}, ${i.data.length} base64 characters (shown to the agent)`).join('; ') }
+      : r));
   },
   gap({ session, t, rest }) {
     // gap 3 | gap off | gap kerning on|off: pick the gap after the proof text's run 3 (from 0) and explain its kerning;
