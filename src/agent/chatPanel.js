@@ -225,8 +225,16 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
   // The selection as a chip in the composer: it goes with the next message, updates as the
   // selection changes, and its remove button leaves it out until the selection changes again.
   let chipKey = null;
+  // What the chip's label is computed from, compared by identity first: a drag preview emits every
+  // frame and changes none of these, so it costs a few comparisons, not a selection summary. The
+  // size is there because some paths prune the selection in place.
+  let inputs = [];
   function showContext() {
     if (!contextRow) return;
+    const st = session.state;
+    const now = st ? [st.selection, st.selection.size, st.font, st.glyph, st.master, st.selectionInChat] : [];
+    if (st && now.length === inputs.length && now.every((v, i) => v === inputs[i])) return;
+    inputs = now;
     const c = session.selectionContext?.() ?? null;
     const key = c?.label ?? '';
     if (key === chipKey) return;

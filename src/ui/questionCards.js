@@ -31,7 +31,8 @@ export function mountQuestionCards({ session, chatRoot, pin, send, tag, onShow =
   const drafts = new Map();
   let shown = null; // the question whose variant is shown as the ghost
 
-  // A question asked, answered or cleared changes the view state's questions root (P2).
+  // A question asked, answered or cleared changes the view state's questions root (P2). The effect's first
+  // run draws the cards there are at mount.
   const stop = ui.effect(() => ui.questions(), () => refresh());
   signal.addEventListener('abort', stop);
 
@@ -50,7 +51,8 @@ export function mountQuestionCards({ session, chatRoot, pin, send, tag, onShow =
       }
       draw(id);
     }
-    for (const id of [...els.keys()]) if (!qs.has(id)) { els.get(id).remove(); els.delete(id); drafts.delete(id); }
+    // Questions go when another project opens: a variant of one shown as the ghost goes with it.
+    for (const id of [...els.keys()]) if (!qs.has(id)) { if (shown === id) show(null, -1); els.get(id).remove(); els.delete(id); drafts.delete(id); }
     drawPin();
   }
 
@@ -70,7 +72,8 @@ export function mountQuestionCards({ session, chatRoot, pin, send, tag, onShow =
 
   function answer(id) {
     const d = drafts.get(id);
-    if (d.choice < 0) return;
+    // A second click before the cards redraw finds the question answered already.
+    if (d.choice < 0 || session.state.questions.get(id)?.status !== 'open') return;
     try {
       const comment = d.comment.trim() || undefined;
       const q = (v) => (/[\s"]/.test(v) ? `"${String(v).replace(/"/g, "'")}"` : v);
@@ -185,7 +188,6 @@ export function mountQuestionCards({ session, chatRoot, pin, send, tag, onShow =
     root.querySelector('[data-act="tag"]')?.addEventListener('click', () => tag(id), { signal });
   }
 
-  refresh();
   return {
     dispose: () => ac.abort(),
     refresh,
