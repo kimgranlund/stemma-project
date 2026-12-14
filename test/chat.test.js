@@ -5,6 +5,8 @@ import { createSession } from '../src/agent/session.js';
 import { createChat, httpTransport } from '../src/agent/chat.js';
 import { SSEParser, StreamError, Turn, echo } from '../src/agent/stream.js';
 import { turnEvents, toSSE } from './support/sse.js';
+import { boundBlock, stripThinkingFrom } from '../src/agent/history.js';
+import { TOOL_IMAGE_LEFT_OUT } from '../src/agent/images.js';
 
 const fresh = () => createSession({ font: createSampleFont(), glyph: 'n' });
 const middle = { steps: [{ op: 'insertNode', args: { segment: 's7', at: { arc: 0.5 } } }], why: 'Add a point in the middle of the shoulder' };
@@ -277,4 +279,48 @@ test('a refused signature is retried only once, and a tampered one not at all', 
   await second.chat.send('hi');
   assert.equal(await second.chat.send('again'), false);
   assert.equal(second.requests.length, 2, 'no retry for a tampered signature');
+});
+
+test('one long request holds at most 12 diff images; the rest are left out before they are sent', async () => {
+  const { transport, requests } = boundApi({ comparesPerRequest: 15 });
+  const events = [];
+  const chat = createChat({ session: fresh(), transport, tools: diffTools, onEvent: (e) => events.push(e) });
+  assert.equal(await chat.send('compare until it matches'), true, JSON.stringify(events.filter((e) => e.type === 'error')));
+  assert.equal(toolImageCount(requests.at(-1)), 12);
+  const results = requests.at(-1).flatMap((m) => (Array.isArray(m.content) ? m.content : [])).filter((b) => b.type === 'tool_result');
+  assert.equal(results.length, 15);
+  assert.equal(results.filter((r) => r.content.some((c) => c.type === 'text' && c.text === TOOL_IMAGE_LEFT_OUT)).length, 3);
+  for (let i = 1; i < requests.length; i++) assert.deepEqual(requests[i].slice(0, requests[i - 1].length), requests[i - 1], `call ${i} extends call ${i - 1}`);
+});
+
+test('the stripped history is kept even when the retry itself fails', async () => {
+  const api = boundApi({ comparesPerRequest: 1 });
+  let calls = 0;
+  const transport = async function* (messages, opts) {
+    // Calls 1 to 4 are the first two requests; call 5 is refused below, and call 6, the retry, fails for another reason.
+    if (++calls === 6) throw new StreamError('The API answered 529: overloaded_error: Overloaded', { status: 502 });
+    yield* api.transport(messages, opts);
+  };
+  const events = [];
+  const chat = createChat({ session: fresh(), transport, tools: diffTools, onEvent: (e) => events.push(e) });
+  assert.equal(await chat.send('compare the n'), true);
+  assert.equal(await chat.send('again'), true);
+  chat.messages[0].content = 'compare the n, please';
+  assert.equal(await chat.send('once more'), false);
+  assert.equal(events.filter((e) => e.status === 'failed').length, 1);
+  assert.ok(chat.messages.every((m) => m.role !== 'assistant' || m.content.every((b) => b.type !== 'thinking')), 'the stripped history stays after the failed retry');
+  assert.equal(await chat.send('once more'), true);
+  assert.equal(events.filter((e) => e.status === 'failed').length, 1, 'the next request needs no second recovery');
+});
+
+test('boundBlock reads the refused block by its sentence; a turn\'s run of thinking goes together', () => {
+  assert.deepEqual(boundBlock(new Error('400: messages.4.content.1: something reworded. The block is bound to a different conversation. Remove it.')), { index: 4, block: 1 });
+  assert.deepEqual(boundBlock(new Error('400: The block is bound to a different conversation.')), { index: 0, block: 0 }, 'no path: strip every thinking block');
+  assert.equal(boundBlock(new Error('400: messages.4.content.1: Invalid `signature` in `thinking` block.')), null, 'a tampered signature is not retried');
+  const t = (s) => ({ type: 'thinking', thinking: '', signature: s });
+  const messages = [{ role: 'user', content: 'hi' }, { role: 'assistant', content: [t('a'), t('b'), { type: 'text', text: 'x' }, t('c'), { type: 'text', text: 'y' }] }];
+  assert.deepEqual(stripThinkingFrom(messages, 1, 1)[1].content.map((b) => b.signature ?? b.text), ['x', 'y'], 'b is in a run with a, so both go, and c after them');
+  assert.deepEqual(stripThinkingFrom(messages, 1, 3)[1].content.map((b) => b.signature ?? b.text), ['a', 'b', 'x', 'y']);
+  const plain = [{ role: 'user', content: 'hi' }];
+  assert.equal(stripThinkingFrom(plain, 0), plain, 'nothing to strip: the same array back');
 });

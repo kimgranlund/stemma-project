@@ -21,11 +21,15 @@ const THINKING = new Set(['thinking', 'redacted_thinking']);
 /**
  * The messages with every thinking and redacted_thinking block at or after message `index`, block
  * `block`, removed. Messages before that point, and messages with nothing to remove, are the same
- * objects. An assistant message left with no blocks keeps a line of text, since the API refuses an
- * empty one. Returns the same array when nothing is removed.
+ * objects. Thinking blocks with nothing between them in one turn are checked together, so a start
+ * inside such a run moves back to its first block. An assistant message left with no blocks keeps a
+ * line of text, since the API refuses an empty one. Returns the same array when nothing is removed.
  * @param {any[]} messages @param {number} index @param {number} [block]
+ * @returns {any[]}
  */
 export function stripThinkingFrom(messages, index, block = 0) {
+  const at = messages[index]?.content;
+  if (Array.isArray(at)) while (block > 0 && THINKING.has(at[block - 1]?.type)) block--;
   let changed = false;
   const out = messages.map((m, i) => {
     if (i < index || m?.role !== 'assistant' || !Array.isArray(m.content)) return m;
@@ -37,16 +41,23 @@ export function stripThinkingFrom(messages, index, block = 0) {
   return changed ? out : messages;
 }
 
-const BOUND = /messages\.(\d+)\.content\.(\d+): Invalid `signature` in `thinking` block\. The block is bound to a different conversation/;
+// The docs say to match only this sentence, since the rest of the message can change.
+const BOUND = 'The block is bound to a different conversation';
+const PATH = /messages\.(\d+)\.content\.(\d+)/;
 
 /**
  * { index, block } of the thinking block the API refused because the history before it changed,
- * read from the error the gateway passes on; null for any other error. A signature that was
- * tampered with gets the same first clause without "bound to a different conversation", and is
- * not something stripping can fix, so it is null too.
+ * read from the error the gateway passes on; null for any other error. When the error names no
+ * block, { index: 0, block: 0 }, so every thinking block goes. The named index can also be lower
+ * than the page's (the API joins two messages of the same role in a row, as after pause_turn),
+ * which only strips more. A tampered signature gets a 400 without that sentence, and is not
+ * something stripping can fix, so it is null too.
  * @param {unknown} err
+ * @returns {{ index: number, block: number } | null}
  */
 export function boundBlock(err) {
-  const m = String(/** @type {any} */ (err)?.message ?? err ?? '').match(BOUND);
-  return m ? { index: Number(m[1]), block: Number(m[2]) } : null;
+  const text = String(/** @type {any} */ (err)?.message ?? err ?? '');
+  if (!text.includes(BOUND)) return null;
+  const m = text.match(PATH);
+  return m ? { index: Number(m[1]), block: Number(m[2]) } : { index: 0, block: 0 };
 }

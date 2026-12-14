@@ -355,9 +355,11 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
           if (!at) throw err;
           // The API refused a thinking block because the history before it changed. Drop it and
           // every thinking block after it, keep that as the history, and ask once more.
+          const stripped = stripThinkingFrom(pending, at.index, at.block);
+          if (stripped === pending) throw err;
           rebound = true;
           rounds--;
-          pending = stripThinkingFrom(pending, at.index, at.block);
+          pending = stripped;
           chat.messages = pending.slice(0, chat.messages.length);
           emit({ type: 'step', status: 'failed', label: 'The API refused earlier reasoning because the history before it changed; dropped that reasoning and asked again' });
           continue;
