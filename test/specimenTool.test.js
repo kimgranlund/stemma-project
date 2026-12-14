@@ -205,3 +205,35 @@ test('a fused glyph is named in the specimen output and takes a label of every l
   const no = await call({ action: 'label', id: 'lockup', labels: { [other.id]: 'Lubalin' } });
   assert.equal(no.isError, true, 'a single glyph still takes one to four characters');
 });
+
+test('a lettering composition is shown to the model, with each shape\'s box in the crop', async () => {
+  const { encodePalettePNG } = await import('../src/reference/index.js');
+  // Seven diagonal words of three monoline strokes, side by side, black on white: each one's box
+  // holds most of the others, and none touches another.
+  const W = 400, H = 400, R = Math.SQRT1_2, idx = new Uint8Array(W * H).fill(1);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const px = x + 0.5 - W / 2, py = y + 0.5 - H / 2, t = (px + py) * R;
+    for (let k = 0; k < 7; k++) {
+      const s = (px - py) * R - (k - 3) * 50;
+      if (Math.abs(s) >= 17 || t < -100 || t >= 100) continue;
+      if (t < -94 || Math.abs(s) < 3 || Math.abs(s - 14) < 3 || Math.abs(s + 14) < 3) idx[y * W + x] = 0;
+    }
+  }
+  const bytes = await encodePalettePNG(W, H, idx, [[0, 0, 0], [255, 255, 255]]);
+  const session = createSession({ font: createSampleFont(), glyph: 'n' });
+  const shelf = createImageShelf();
+  session.useImages(shelf);
+  const att = await makeAttachment({ bytes, width: W, height: H, name: 'lettering.png' });
+  shelf.keep(att);
+  const r = await tools.dispatch(session, 'reference', { action: 'specimen', image: att.ref, id: 'lettering', source: { title: 'Lettering', licence: 'test' } });
+  assert.equal(r.isError, false, String(r.content));
+  const blocks = /** @type {any[]} */ (r.content);
+  const text = JSON.parse(blocks.find((b) => b.type === 'text').text);
+  assert.equal(text.panels[0].kind, 'settingPanel');
+  assert.ok(text.panels[0].tags.includes('lettering'));
+  assert.equal(blocks.filter((b) => b.type === 'image').length, 1, 'shown, though a setting');
+  assert.equal(text.fused.length, 7);
+  const boxes = text.images[0].boxes;
+  assert.equal(Object.keys(boxes).length, 7);
+  for (const b of Object.values(boxes)) assert.ok(b[0] >= 0 && b[2] <= W && b[0] < b[2] && b[1] < b[3]);
+});

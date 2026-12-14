@@ -6704,6 +6704,57 @@
    ]
   },
   {
+   "id": "specimen-read-lettering",
+   "category": "image",
+   "request": "This is a hand-lettered poster I love. Read it and label the words you can make out.",
+   "images": [
+    "images/lettering-bands.png"
+   ],
+   "calls": [
+    {
+     "tool": "reference",
+     "input": {
+      "action": "specimen",
+      "image": "sha256:886b8aece79923c10299de564e52406033336fa4567f2c1e325cbf325a8756f7",
+      "id": "lettering",
+      "source": {
+       "title": "Synthetic lettering",
+       "licence": "test fixture",
+       "note": "seven interlocking diagonal words, drawn as test/specimenTool.test.js draws them"
+      }
+     }
+    },
+    {
+     "tool": "reference",
+     "input": {
+      "action": "label",
+      "id": "lettering",
+      "labels": {
+       "panel-1/g1": "CREATE SOMETHING"
+      }
+     }
+    }
+   ],
+   "expect": [
+    {
+     "reference": "lettering",
+     "kinds": [
+      "settingPanel"
+     ],
+     "tags": {
+      "panel-1": [
+       "lettering"
+      ]
+     },
+     "fused": 7,
+     "labelled": 1,
+     "labels": {
+      "panel-1/g1": "CREATE SOMETHING"
+     }
+    }
+   ]
+  },
+  {
    "id": "specimen-label-keeps-measured",
    "category": "image",
    "request": "Read this specimen page and call its weight Black.",

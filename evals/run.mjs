@@ -464,14 +464,21 @@ export function assertOne(a, ctx) {
     return null;
   }
   if ('reference' in a) {
-    // { reference: 'id', kinds: [...], labelled: n, labels: { 'panel-2/g2': 'i', 'panel-2/g1': ['O', '0'] },
+    // { reference: 'id', kinds: [...], tags: { 'panel-1': ['lettering'] }, fused: n, labelled: n, labels: { 'panel-2/g2': 'i', 'panel-2/g1': ['O', '0'] },
     //   traits: ['specimen:round-part'], judgedTraits: n, judged: ['classification:genre'] }:
-    // a reference record the reference tool made: its panel kinds in order, how many glyphs carry a
+    // a reference record the reference tool made: its panel kinds in order, tags a panel carries,
+    // how many glyphs are fused (shapes that hold several letters), how many glyphs carry a
     // character, the character given to named glyphs (one of a list), the trait concepts it holds,
     // how many traits the model added, and the categories the model judged with a position or a grade.
     const rec = session.state.references?.get(a.reference);
     if (!rec) return `no reference record ${a.reference} (records: ${[...(session.state.references?.keys() ?? [])].join(', ') || 'none'})`;
     if (a.kinds && JSON.stringify(rec.panels.map((p) => p.kind)) !== JSON.stringify(a.kinds)) return `${a.reference} panels are ${rec.panels.map((p) => p.kind).join(', ')}, expected ${a.kinds.join(', ')}`;
+    for (const [pid, want] of Object.entries(a.tags ?? {})) {
+      const got = rec.panels.find((p) => p.id === pid)?.tags ?? [];
+      for (const tag of /** @type {string[]} */ (want)) if (!got.includes(tag)) return `${a.reference}: ${pid} is not tagged ${tag} (tags: ${got.join(', ') || 'none'})`;
+    }
+    const fused = rec.glyphs.filter((g) => g.fused).length;
+    if ('fused' in a && fused !== a.fused) return `${a.reference}: ${fused} fused glyphs, expected ${a.fused}`;
     const labelled = rec.glyphs.filter((g) => g.character != null).length;
     if ('labelled' in a && labelled < a.labelled) return `${a.reference}: ${labelled} glyphs labelled, expected at least ${a.labelled}`;
     for (const [id, want] of Object.entries(a.labels ?? {})) {

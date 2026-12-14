@@ -12,7 +12,9 @@ import { closeMask } from './linefill.js';
 /** @typedef {[number, number, number]} RGB */
 /**
  * A part of a glyph: a connected piece of ink, in the panel's pixels.
- * @typedef {{ box: PixelBox, pixels: number, label?: number }} Part
+ * label: its label in the partition it was read from; members: the labels of the strands a
+ * hatched glyph's part joins.
+ * @typedef {{ box: PixelBox, pixels: number, label?: number, members?: number[] }} Part
  */
 /**
  * An isolated glyph: its parts, the largest first, and its box.
@@ -250,11 +252,72 @@ export function panelInk(img, box, background) {
     }
   }
   const hueBins = [...hues.entries()].filter(([, n]) => chromatic && n >= 0.1 * chromatic).map(([k]) => k * 30 + 15);
+  // Inks of several colours (a lettering piece with a colour per word, ribbons that cross): each
+  // ink pixel's colour class, 1 for grey and 2 on for the panel's hues, so parts of different
+  // colours stay apart where they touch. Only when the panel has two inks or more. A hue is
+  // the mean of its 30° bin's pixels, and hues under 20° apart are one (a red either side of
+  // 0°, a blue across a bin edge); a pixel takes the nearest. A word's pale anti-aliased rim
+  // reads as grey: grey pixels next to a coloured one take its class, twice over, so the rim
+  // stays with its word.
+  let classes = null;
+  const greyShare = ink ? 1 - chromatic / ink : 0;
+  if (hueBins.length + (greyShare >= 0.1 ? 1 : 0) >= 2 && chromatic >= 0.1 * ink) {
+    const hueAt = new Float32Array(W * H).fill(-1);
+    const sums = Array.from({ length: 12 }, () => ({ c: 0, s: 0 }));
+    for (let p = 0; p < mask.length; p++) {
+      if (!mask[p]) continue;
+      const x = p % W, y = (p - x) / W;
+      const i = ((y + box.y0) * width + x + box.x0) * 4;
+      const r = rgba[i], g = rgba[i + 1], b = rgba[i + 2];
+      const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+      if (mx - mn <= 48) continue;
+      let h = mx === r ? ((g - b) / (mx - mn)) % 6 : mx === g ? (b - r) / (mx - mn) + 2 : (r - g) / (mx - mn) + 4;
+      h = (h * 60 + 360) % 360;
+      hueAt[p] = h;
+      const k = Math.floor(h / 30) % 12;
+      sums[k].c += Math.cos((h * Math.PI) / 180); sums[k].s += Math.sin((h * Math.PI) / 180);
+    }
+    const gap = (/** @type {number} */ a, /** @type {number} */ b) => { const d = Math.abs(a - b) % 360; return Math.min(d, 360 - d); };
+    /** @type {{ c: number, s: number, h: number }[]} */
+    let seeds = hueBins.map((centre) => { const k = Math.floor(centre / 30) % 12; return { ...sums[k], h: ((Math.atan2(sums[k].s, sums[k].c) * 180) / Math.PI + 360) % 360 }; });
+    for (let merged = true; merged;) {
+      merged = false;
+      for (let a = 0; a < seeds.length && !merged; a++) for (let b = a + 1; b < seeds.length; b++) {
+        if (gap(seeds[a].h, seeds[b].h) >= 20) continue;
+        const c = seeds[a].c + seeds[b].c, s = seeds[a].s + seeds[b].s;
+        seeds = [...seeds.filter((_, k) => k !== a && k !== b), { c, s, h: ((Math.atan2(s, c) * 180) / Math.PI + 360) % 360 }];
+        merged = true; break;
+      }
+    }
+    classes = new Uint8Array(W * H);
+    for (let p = 0; p < mask.length; p++) {
+      if (!mask[p]) continue;
+      const h = hueAt[p];
+      if (h < 0) { classes[p] = 1; continue; }
+      let best = 0, far = Infinity;
+      seeds.forEach((sd, k) => { const d = gap(h, sd.h); if (d < far) { far = d; best = k; } });
+      classes[p] = 2 + best;
+    }
+    for (let pass = 0; pass < 2; pass++) {
+      const before = classes.slice();
+      for (let p = 0; p < before.length; p++) {
+        if (before[p] !== 1) continue;
+        const x = p % W, y = (p - x) / W;
+        let take = 0;
+        for (let dy = -1; dy <= 1 && !take; dy++) for (let dx = -1; dx <= 1; dx++) {
+          const xx = x + dx, yy = y + dy;
+          if (xx < 0 || yy < 0 || xx >= W || yy >= H) continue;
+          if (before[yy * W + xx] >= 2) { take = before[yy * W + xx]; break; }
+        }
+        if (take) classes[p] = take;
+      }
+    }
+  }
   // Rules between cells are often hairlines in a light grey that Otsu's threshold, set between
   // the card and the glyphs' black, reads as paper: a faint mask at a quarter of it keeps them.
   const faint = new Uint8Array(W * H);
   for (let p = 0; p < faint.length; p++) faint[p] = dark[p] >= Math.max(16, t / 4) ? 1 : 0;
-  return { width: W, height: H, mask, faint, threshold: t, inkShare: ink / (W * H || 1), colour: { chromaticShare: ink ? chromatic / ink : 0, hues: hueBins } };
+  return { width: W, height: H, mask, faint, classes, threshold: t, inkShare: ink / (W * H || 1), colour: { chromaticShare: ink ? chromatic / ink : 0, hues: hueBins } };
 }
 
 
@@ -292,7 +355,8 @@ function hatchedTogether(mask, width, height, labels, parts) {
     let g = 0;
     for (let y = p.box.y0; y < p.box.y1 && !g; y++) for (let x = p.box.x0; x < p.box.x1; x++) if (labels[y * width + x] === p.label) { g = joined.labels[y * width + x]; break; }
     const had = groups.get(g);
-    groups.set(g, had ? { box: { x0: Math.min(had.box.x0, p.box.x0), y0: Math.min(had.box.y0, p.box.y0), x1: Math.max(had.box.x1, p.box.x1), y1: Math.max(had.box.y1, p.box.y1) }, pixels: had.pixels + p.pixels } : { box: p.box, pixels: p.pixels });
+    const label = /** @type {number} */ (p.label);
+    groups.set(g, had ? { box: { x0: Math.min(had.box.x0, p.box.x0), y0: Math.min(had.box.y0, p.box.y0), x1: Math.max(had.box.x1, p.box.x1), y1: Math.max(had.box.y1, p.box.y1) }, pixels: had.pixels + p.pixels, members: [...(had.members ?? []), label] } : { box: p.box, pixels: p.pixels, members: [label] });
   }
   return [...plain, ...groups.values()].sort((a, b) => b.pixels - a.pixels);
 }
@@ -334,6 +398,114 @@ function isSpanning(p, all, median, labels, width) {
   return rows.length >= 2;
 }
 
+/** The labels of a part's ink: its own, or a hatched part's strands'. */
+const membersOf = (/** @type {Part} */ p) => p.members ?? (p.label ? [p.label] : []);
+
+/**
+ * Whether a part is a straight strand: the spread of its pixels across their main axis is
+ * under a tenth of their spread along it (second moments of the pixels of its label).
+ * @param {Part} p @param {Int32Array | Uint32Array | number[]} labels @param {number} width
+ */
+function isStrand(p, labels, width) {
+  const own = new Set(membersOf(p));
+  let n = 0, sx = 0, sy = 0, sxx = 0, syy = 0, sxy = 0;
+  for (let y = p.box.y0; y < p.box.y1; y++) for (let x = p.box.x0; x < p.box.x1; x++) {
+    if (!own.has(labels[y * width + x])) continue;
+    n++; sx += x; sy += y; sxx += x * x; syy += y * y; sxy += x * y;
+  }
+  if (n < 2) return false;
+  const cxx = sxx / n - (sx / n) ** 2, cyy = syy / n - (sy / n) ** 2, cxy = sxy / n - (sx / n) * (sy / n);
+  const mid = (cxx + cyy) / 2, d = Math.sqrt(((cxx - cyy) / 2) ** 2 + cxy * cxy);
+  return Math.sqrt(Math.max(0, mid - d)) < 0.1 * Math.sqrt(mid + d);
+}
+
+/**
+ * A lettering composition (a hand-lettered quote, a poster): words drawn as connected shapes
+ * that interlock, overlap in height and do not sit on lines. Gathered by lines, nearly every
+ * shape is merged with another, and the page comes back as one glyph. When 60% or more of the
+ * substantial parts (5% of the largest's pixels or more, 6 of them at least, straight strands
+ * not counted) were merged with another, each substantial part stands as a glyph of its own, marked fused (a shape that may
+ * hold several letters, labelled with all of them), and measured on its own ink. A smaller part
+ * joins the substantial part with the most ink within 4 pixels of its own ink (a flourish's broken end, a
+ * speck on a brush stroke's edge); one that touches none stands alone when it has 1% of the
+ * largest's pixels or more (a quote mark, a dot, a piece of a letter cut by a shadow), and a
+ * speck smaller than that joins the substantial part whose box holds its centre (the smallest
+ * such box), or stands alone outside every box (a caption's letter). Rows group shapes whose heights overlap by half. Returns null when the
+ * lines read the page well, which is the case for specimen sheets.
+ * @param {Part[]} kept @param {SpecimenGlyph[]} glyphs as gathered by lines
+ * @param {Int32Array | Uint32Array | number[]} labels @param {number} width @param {number} height
+ * @returns {SpecimenGlyph[] | null}
+ */
+function composition(kept, glyphs, labels, width, height) {
+  const most = Math.max(0, ...kept.map((p) => p.pixels));
+  const big = kept.filter((p) => p.pixels >= 0.05 * most);
+  // Straight strands (the diagonal hatching of one letter, which hatchedTogether, reading only
+  // rows and columns, leaves apart) are merged by the lines as they should be: they are not
+  // shapes that interlock. A strand's ink lies along one line: across it, its spread is under a
+  // tenth of its spread along it.
+  const shapes = big.filter((p) => !isStrand(p, labels, width));
+  if (shapes.length < 6) return null;
+  const set = new Set(shapes);
+  const holding = glyphs.filter((g) => g.parts.some((p) => set.has(p))).length;
+  if (1 - holding / shapes.length < 0.6) return null;
+  /** @type {{ box: PixelBox, parts: Part[], fused: boolean }[]} */
+  const units = shapes.map((p) => ({ box: { ...p.box }, parts: [p], fused: true }));
+  const inside = (/** @type {PixelBox} */ b, /** @type {number} */ x, /** @type {number} */ y) => x >= b.x0 && x < b.x1 && y >= b.y0 && y < b.y1;
+  /** @type {Map<number, typeof units[number]>} */
+  const unitOf = new Map();
+  shapes.forEach((p, i) => { for (const l of membersOf(p)) unitOf.set(l, units[i]); });
+  /**
+   * The substantial part with the most ink within 4 pixels of p's own ink, if any: a window of
+   * 9 × 9 pixels round each of p's pixels.
+   */
+  const touching = (/** @type {Part} */ p) => {
+    const own = new Set(membersOf(p));
+    if (!own.size) return null;
+    /** @type {Map<any, number>} */
+    const hits = new Map();
+      const { x0, y0, x1, y1 } = p.box;
+    const X0 = Math.max(0, x0 - 4), Y0 = Math.max(0, y0 - 4), X1 = Math.min(width, x1 + 4), Y1 = Math.min(height, y1 + 4);
+    const near = new Uint8Array((X1 - X0) * (Y1 - Y0));
+    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+      if (!own.has(labels[y * width + x])) continue;
+      for (let yy = Math.max(Y0, y - 4); yy < Math.min(Y1, y + 5); yy++) for (let xx = Math.max(X0, x - 4); xx < Math.min(X1, x + 5); xx++) near[(yy - Y0) * (X1 - X0) + xx - X0] = 1;
+    }
+    for (let y = Y0; y < Y1; y++) for (let x = X0; x < X1; x++) {
+      if (!near[(y - Y0) * (X1 - X0) + x - X0]) continue;
+      const u = unitOf.get(labels[y * width + x]);
+      if (u) hits.set(u, (hits.get(u) ?? 0) + 1);
+    }
+    return [...hits].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
+  };
+  // Strands that touch no shape (a letter hatched with diagonal strands, beside the lettering)
+  // keep the glyph the lines gathered them into.
+  /** @type {Map<SpecimenGlyph, typeof units[number]>} */
+  const strandGlyph = new Map();
+  for (const p of kept) {
+    if (set.has(p)) continue;
+    const cx = (p.box.x0 + p.box.x1) / 2, cy = (p.box.y0 + p.box.y1) / 2;
+    const near = touching(p);
+    const lined = near ? null : big.includes(p) ? glyphs.find((g) => g.parts.includes(p)) : null;
+    const holder = near ?? (lined ? strandGlyph.get(lined) : null) ?? (p.pixels >= 0.01 * most || lined ? null : units.filter((u) => u.fused && inside(u.parts[0].box, cx, cy)).sort((a, b) => area(a.parts[0].box) - area(b.parts[0].box))[0]);
+    if (holder) { holder.parts.push(p); holder.box = union(holder.box, p.box); continue; }
+    const unit = { box: { ...p.box }, parts: [p], fused: false };
+    units.push(unit);
+    if (lined) strandGlyph.set(lined, unit);
+  }
+  /** @type {{ y0: number, y1: number }[]} */
+  const rows = [];
+  const rowOf = (/** @type {PixelBox} */ b) => {
+    const h = b.y1 - b.y0;
+    let r = rows.findIndex((r) => overlap(b.y0, b.y1, r.y0, r.y1) >= 0.5 * Math.min(h, r.y1 - r.y0));
+    if (r < 0) { rows.push({ y0: b.y0, y1: b.y1 }); r = rows.length - 1; }
+    return r;
+  };
+  const ordered = [...units].sort((a, b) => a.box.y0 - b.box.y0 || a.box.x0 - b.box.x0);
+  const rowIdx = ordered.map((u) => rowOf(u.box));
+  const byTop = rows.map((r, i) => [r.y0, i]).sort((a, b) => a[0] - b[0]).map(([, i]) => i);
+  return ordered.map((u, k) => ({ id: '', line: byTop.indexOf(rowIdx[k]) + 1, box: u.box, parts: [...u.parts].sort((a, b) => b.pixels - a.pixels), pixels: u.parts.reduce((s, p) => s + p.pixels, 0), ...(u.fused ? { fused: true } : {}) }));
+}
+
 /**
  * Isolate the glyphs in a mask: connected parts, less specks, gathered into lines by how their
  * heights overlap, then into glyphs: within a line, parts whose spans overlap by half the
@@ -341,13 +513,41 @@ function isSpanning(p, all, median, labels, width) {
  * pieces of a stencil or a broken ball terminal). Glyphs run left to right in lines top to bottom;
  * rules follow them, marked rule, in line 0.
  * @param {Uint8Array} mask @param {number} width @param {number} height
- * @param {{ minPart?: number, prefix?: string, faint?: Uint8Array | null }} [o] minPart: the smallest part kept, as a share of
- *   the largest's pixels; faint: a lighter mask (panelInk's) in which to look for hairline rules
+ * @param {{ minPart?: number, prefix?: string, faint?: Uint8Array | null, classes?: Uint8Array | null }} [o] minPart: the smallest part kept, as a share of
+ *   the largest's pixels; faint: a lighter mask (panelInk's) in which to look for hairline rules;
+ *   classes: panelInk's colour classes, so inks of different colours are separate parts
  * @returns {SpecimenGlyph[]}
  */
-export function glyphsOf(mask, width, height, { minPart = 0.002, prefix = 'g', faint = null } = {}) {
-  const { parts, labels } = partsOf(mask, width, height);
-  if (!parts.length) return [];
+export function glyphsOf(mask, width, height, o = {}) {
+  return readPanelGlyphs(mask, width, height, o).glyphs;
+}
+
+/**
+ * glyphsOf with what the reading rests on: the part labels the glyphs' parts refer to (so a
+ * glyph can be measured on its own ink), and whether the panel was read as a lettering
+ * composition.
+ * @param {Uint8Array} mask @param {number} width @param {number} height
+ * @param {{ minPart?: number, prefix?: string, faint?: Uint8Array | null, classes?: Uint8Array | null }} [o]
+ * @returns {{ glyphs: SpecimenGlyph[], labels: Int32Array, lettering: boolean }}
+ */
+export function readPanelGlyphs(mask, width, height, { minPart = 0.002, prefix = 'g', faint = null, classes = null } = {}) {
+  const plain = gather(mask, width, height, { minPart, prefix, faint }, mask);
+  // Colour keeps touching inks apart only in a lettering composition (a colour per word,
+  // ribbons that cross); elsewhere a letter's own shading or a gradient would cut it in slivers.
+  if (!classes || !plain.lettering) return plain;
+  const coloured = gather(mask, width, height, { minPart, prefix, faint }, classes);
+  return coloured.lettering ? coloured : plain;
+}
+
+/**
+ * glyphsOf over the parts of one partition of the ink: the mask itself, or its colour classes.
+ * @param {Uint8Array} mask @param {number} width @param {number} height
+ * @param {{ minPart: number, prefix: string, faint: Uint8Array | null }} o @param {Uint8Array} partition
+ * @returns {{ glyphs: SpecimenGlyph[], labels: Int32Array, lettering: boolean }}
+ */
+function gather(mask, width, height, { minPart, prefix, faint }, partition) {
+  const { parts, labels } = partsOf(partition, width, height);
+  if (!parts.length) return { glyphs: [], labels, lettering: false };
   const floor = Math.max(4, parts[0].pixels * minPart);
   const all = hatchedTogether(mask, width, height, labels, parts).filter((p) => p.pixels >= floor);
   // Rules (thin straight lines that divide a panel) are no glyph's part and set no line: at
@@ -436,8 +636,10 @@ export function glyphsOf(mask, width, height, { minPart = 0.002, prefix = 'g', f
       }
     }
   }
+  const read = composition(kept, glyphs, labels, width, height);
+  if (read) glyphs.splice(0, glyphs.length, ...read);
   glyphs.sort((a, b) => a.line - b.line || a.box.x0 - b.box.x0);
   glyphs.forEach((g, i) => { g.id = `${prefix}${i + 1}`; });
   for (const r of rules.sort((a, b) => a.box.y0 - b.box.y0 || a.box.x0 - b.box.x0)) glyphs.push({ id: `${prefix}${glyphs.length + 1}`, line: 0, box: r.box, parts: [r], pixels: r.pixels, rule: true });
-  return glyphs;
+  return { glyphs, labels, lettering: !!read };
 }

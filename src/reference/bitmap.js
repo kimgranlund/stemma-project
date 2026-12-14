@@ -99,6 +99,8 @@ export function maskBounds(mask, width, box) {
 
 /**
  * Connected parts of a mask (8-connected), each with its pixel count and box, largest first.
+ * Pixels connect when their mask values are equal and not 0, so a mask of colour classes keeps
+ * inks of different colours apart; a mask of 0 and 1 is read as usual.
  * @param {Uint8Array} mask @param {number} width @param {number} height
  * @returns {{ labels: Int32Array, parts: { label: number, pixels: number, box: PixelBox }[] }}
  */
@@ -109,7 +111,7 @@ export function partsOf(mask, width, height) {
   let next = 0;
   for (let start = 0; start < mask.length; start++) {
     if (!mask[start] || labels[start]) continue;
-    const label = ++next;
+    const label = ++next, v = mask[start];
     let top = 0, pixels = 0;
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     stack[top++] = start;
@@ -127,7 +129,7 @@ export function partsOf(mask, width, height) {
           const xx = x + dx;
           if (xx < 0 || xx >= width) continue;
           const q = yy * width + xx;
-          if (mask[q] && !labels[q]) { labels[q] = label; stack[top++] = q; }
+          if (mask[q] === v && !labels[q]) { labels[q] = label; stack[top++] = q; }
         }
       }
     }

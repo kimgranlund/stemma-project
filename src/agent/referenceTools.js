@@ -168,21 +168,24 @@ export function referenceTools(shared) {
     const rec = ingestSpecimen(img, { id, source, hash: `sha256:${hash}` });
     records().set(id, rec);
     changed();
-    const eligible = rec.panels.filter((p) => SHOWN_KINDS.includes(p.kind)).sort((a, b) => SHOWN_KINDS.indexOf(a.kind) - SHOWN_KINDS.indexOf(b.kind));
+    // A lettering composition is a setting, but its shapes are what there is to label: shown too, after detail panels.
+    const rank = (/** @type {any} */ p) => (p.tags.includes('lettering') ? 1.5 : SHOWN_KINDS.indexOf(p.kind));
+    const eligible = rec.panels.filter((p) => SHOWN_KINDS.includes(p.kind) || p.tags.includes('lettering')).sort((a, b) => rank(a) - rank(b));
     const shown = eligible.slice(0, MAX_CROPS);
     const byId = new Map(rec.glyphs.map((g) => [g.id, g]));
     const panels = rec.panels.map((p) => ({ id: p.id, kind: p.kind, tags: p.tags, glyphs: p.glyphs.length }));
     const crops = [];
-    for (const p of shown) crops.push({ panel: p.id, kind: p.kind, ...(await cropOf(img, p.box, p.glyphs.map((g) => byId.get(g)))) });
+    for (const p of shown) crops.push({ panel: p.id, kind: p.kind, lettering: p.tags.includes('lettering'), ...(await cropOf(img, p.box, p.glyphs.map((g) => byId.get(g)))) });
     const text = {
       action: 'specimen', id, panels, traits: rec.traits.map((t) => t.statement),
       scores: rec.scores.filter((c) => c.position || c.grade != null).map((c) => ({ set: c.set, category: c.category, position: c.position?.label ?? c.position?.value ?? null, grade: c.grade, confidence: c.confidence, basis: c.basis })),
       toJudge: [...new Set(rec.scores.filter((c) => c.basis === 'judged').map((c) => c.category))],
       sets: [...new Set(rec.scores.map((c) => c.set))],
-      images: crops.map((c) => ({ panel: c.panel, kind: c.kind, size: `${c.width}×${c.height} px`, lines: c.lines })),
+      // A lettering composition's shapes overlap and do not sit on lines: each one's box, in the crop's pixels, finds it.
+      images: crops.map((c) => ({ panel: c.panel, kind: c.kind, size: `${c.width}×${c.height} px`, lines: c.lines, ...(c.lettering ? { boxes: c.boxes } : {}) })),
       ...(eligible.length > shown.length ? { notShown: eligible.slice(MAX_CROPS).map((p) => p.id) } : {}),
       // Letters joined by swashes into one shape (issue #313): label each with every character it holds.
-      ...(rec.glyphs.some((g) => g.fused) ? { fused: rec.glyphs.filter((g) => g.fused).map((g) => g.id), fusedLabels: 'a fused glyph is several letters joined by swashes: label it with every character it holds, in reading order (up to 16)' } : {}),
+      ...(rec.glyphs.some((g) => g.fused) ? { fused: rec.glyphs.filter((g) => g.fused).map((g) => g.id), fusedLabels: 'a fused glyph is one connected shape that may hold several letters (joined by swashes, or a word drawn in one stroke): label it with every character it holds, in reading order (up to 32)' } : {}),
       next: 'label: name each glyph shown (labels, by id; the lines list ids left to right), confirm or correct panel kinds, and give the judged scores (with their set) and any trait code cannot measure',
     };
     return { toolContent: text, toolImages: crops.map((c) => ({ media_type: 'image/png', data: toBase64(c.png) })) };
@@ -202,7 +205,10 @@ export function referenceTools(shared) {
     /** @type {Map<number, string[]>} */
     const lines = new Map();
     for (const g of [...glyphs].sort((a, b) => a.line - b.line || a.box[0] - b.box[0])) lines.set(g.line, [...(lines.get(g.line) ?? []), g.id]);
-    return { png, width: w, height: h, lines: [...lines.values()] };
+    /** @type {Record<string, number[]>} */
+    const boxes = {};
+    for (const g of glyphs) boxes[g.id] = [g.box[0] - x0, g.box[1] - y0, g.box[2] - x0, g.box[3] - y0].map((v) => Math.round(v * k));
+    return { png, width: w, height: h, lines: [...lines.values()], boxes };
   }
 
   /**
@@ -223,7 +229,7 @@ export function referenceTools(shared) {
     for (const [g, ch] of Object.entries(input.labels ?? {})) {
       const glyph = glyphs.get(g);
       if (!glyph) fail(`no glyph ${g} in ${id}; use the ids the specimen action listed`);
-      const most = glyph.fused ? 16 : 4;
+      const most = glyph.fused ? 32 : 4;
       if (typeof ch !== 'string' || !ch.trim() || [...ch].length > most) fail(`the label for ${g} is ${JSON.stringify(ch)}; give the character it shows, as text (one to ${most === 4 ? 'four' : `${most}, the letters a fused glyph holds`} characters)`);
       Object.assign(glyph, { character: ch, judged: ['character', 'style'] });
     }
