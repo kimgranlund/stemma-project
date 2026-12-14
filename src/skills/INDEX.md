@@ -20,7 +20,7 @@ Chat skills: the built-in Markdown files in `builtin/`, their generated `registr
 | `case-punctuation.md` | Make case-sensitive punctuation (.case) - brackets, hyphens, dashes, guillemets raised to centre on the capitals - and turn on the case feature written from those names. |
 | `change-contrast.md` | Thin the horizontals or thicken the stems without touching the other direction, toward high contrast or toward monoline, in one master or every master if asked. |
 | `compare-masters.md` | A read-only scrub of the designspace - every glyph checked for compatibility and at each instance and axis end, flagging collapsing counters and paths that flip. |
-| `draw-from-reference.md` | Draw glyphs from a reference image (a logo, lettering, a specimen) - exact trace or style - calibrated, traced, compared until IoU passes 0.90, then derived to every master and … |
+| `draw-from-reference.md` | Draw glyphs from a reference image (logo, lettering, sketch, specimen) as type - read the letters, rebuild them from strokes and shared rules with clean nodes, check the drawing, … |
 | `draw-letter.md` | Create a whole letter from the font's own measurements in every master, and report what was measured or assumed. |
 | `figure-sets.md` | Add tabular figures (.tf) and, if asked, oldstyle figures (.osf), and turn on the tnum, pnum, onum and lnum features the export writes from those names. |
 | `fix-overshoots.md` | Make round and pointed letters reach past the baseline and x-height or cap height into the master's overshoot zones, so they look as tall as the flat letters. |

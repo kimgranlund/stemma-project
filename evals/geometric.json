@@ -6779,6 +6779,179 @@
    ]
   },
   {
+   "id": "image-rebuild-sketch-n",
+   "category": "image",
+   "request": "Draw this n from my sketch.",
+   "images": [
+    "images/n-sketch.png"
+   ],
+   "calls": [
+    {
+     "tool": "reference",
+     "input": {
+      "action": "calibrate",
+      "image": "sha256:5a1a855f10163b3cd6b89333a482721a90a34aed9e2f59ee5038baa592522d77",
+      "glyph": "n.sketch",
+      "region": [
+       112,
+       252,
+       372,
+       528
+      ],
+      "baseline": 520,
+      "top": 260,
+      "height": 500
+     }
+    },
+    {
+     "tool": "draw",
+     "input": {
+      "glyph": "n.sketch",
+      "skeleton": {
+       "case": "lower",
+       "width": "465",
+       "sides": [
+        "straight",
+        "straight"
+       ],
+       "strokes": [
+        {
+         "points": [
+          [
+           41.5,
+           0
+          ],
+          [
+           41.5,
+           500
+          ]
+         ],
+         "width": 83,
+         "cap": [
+          "horizontal",
+          "horizontal"
+         ]
+        },
+        {
+         "points": [
+          [
+           41.5,
+           300
+          ],
+          [
+           62,
+           400,
+           "o"
+          ],
+          [
+           140,
+           462.5,
+           "o"
+          ],
+          [
+           256,
+           462.5,
+           "smooth"
+          ],
+          [
+           380,
+           462.5,
+           "o"
+          ],
+          [
+           423.5,
+           400,
+           "o"
+          ],
+          [
+           423.5,
+           300,
+           "smooth"
+          ],
+          [
+           423.5,
+           0
+          ]
+         ],
+         "widths": [
+          56,
+          80,
+          83,
+          83
+         ],
+         "cap": [
+          "butt",
+          "horizontal"
+         ]
+        }
+       ]
+      },
+      "why": "Rebuild the sketched n: stems 83, x-height 500, monoline arch"
+     }
+    },
+    {
+     "tool": "reference",
+     "input": {
+      "action": "calibrate",
+      "image": "sha256:5a1a855f10163b3cd6b89333a482721a90a34aed9e2f59ee5038baa592522d77",
+      "glyph": "n.sketch",
+      "region": [
+       112,
+       252,
+       372,
+       528
+      ],
+      "baseline": 520,
+      "top": 260,
+      "height": 500,
+      "left": 80
+     }
+    }
+   ],
+   "expect": [
+    {
+     "pathCount": "n.sketch/Light",
+     "equals": 2
+    },
+    {
+     "nodeCount": "n.sketch/Light",
+     "atMost": 14
+    },
+    {
+     "checks": "n.sketch",
+     "none": [
+      "missingExtremum",
+      "handleTriangle",
+      "zeroHandle",
+      "wrongDirection",
+      "zeroArea",
+      "openPath"
+     ]
+    },
+    {
+     "ink": "n.sketch/Light",
+     "y": 200,
+     "runs": 2,
+     "widths": [
+      83,
+      83
+     ],
+     "tolerance": 6
+    },
+    {
+     "metrics": "n.sketch/Light",
+     "xMin": 80,
+     "xMax": 545,
+     "yMin": 0,
+     "tolerance": 8
+    },
+    {
+     "backgroundImage": "n.sketch/Light",
+     "exists": true
+    }
+   ]
+  },
+  {
    "id": "specimen-read-page",
    "category": "image",
    "request": "Here's a specimen page for a typeface I like. Read it: what's on it, and what makes it distinctive?",
