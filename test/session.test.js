@@ -341,7 +341,7 @@ test('hand-edited review settings are read, never thrown on: a number in a strin
   assert.deepEqual(settingsOf(s.font).agent.alwaysPropose, ['removeOverlap', 'export']);
   assert.match(s.asAgent(() => s.tools.edit(nudge(s), { why: 'Three' })).reason, /3 glyphs, more than 2/);
   assert.equal(s.tools.edit(nudge(s), { why: 'Three again' }).applied, true, 'the person\'s edit runs');
-  for (const glyphs of [null, 'many', -1, '']) {
+  for (const glyphs of [null, 'many', -1, '', true, false, [], '  ', [5], '0x10']) {
     const f = createSampleFont();
     f.settings.agent.reviewThreshold = { glyphs };
     assert.equal(settingsOf(f).agent.reviewThreshold.glyphs, 20, String(glyphs));

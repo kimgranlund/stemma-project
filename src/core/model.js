@@ -843,12 +843,13 @@ export function settingsOf(font) {
   // The caller policy (src/core/policy.js) refuses a threshold that is not a count and a list that is
   // not a list, so a hand-edited settings file ("50", null) is read here: a number in a string is
   // taken, and anything else falls back to the default, rather than every edit throwing.
-  const given = Number(a.reviewThreshold?.glyphs ?? NaN);
-  const glyphs = a.reviewThreshold?.glyphs !== null && a.reviewThreshold?.glyphs !== '' && Number.isFinite(given) && given >= 0 ? given : DEFAULT_SETTINGS.agent.reviewThreshold.glyphs;
+  const raw = a.reviewThreshold?.glyphs;
+  const given = typeof raw === 'number' ? raw : typeof raw === 'string' && /^\s*\d+(\.\d+)?\s*$/.test(raw) ? Number(raw) : NaN;
+  const glyphs = Number.isFinite(given) && given >= 0 ? given : DEFAULT_SETTINGS.agent.reviewThreshold.glyphs;
   const alwaysPropose = Array.isArray(a.alwaysPropose) ? a.alwaysPropose.filter((/** @type {unknown} */ x) => typeof x === 'string') : DEFAULT_SETTINGS.agent.alwaysPropose;
   return {
     font: { ...DEFAULT_SETTINGS.font, ...f, rounding: { ...DEFAULT_SETTINGS.font.rounding, ...(f.rounding ?? {}) } },
-    agent: { ...DEFAULT_SETTINGS.agent, ...a, reviewThreshold: { ...DEFAULT_SETTINGS.agent.reviewThreshold, ...(a.reviewThreshold ?? {}), glyphs }, alwaysPropose },
+    agent: { ...DEFAULT_SETTINGS.agent, ...a, reviewThreshold: { ...DEFAULT_SETTINGS.agent.reviewThreshold, ...(a.reviewThreshold && typeof a.reviewThreshold === 'object' ? a.reviewThreshold : {}), glyphs }, alwaysPropose },
   };
 }
 
