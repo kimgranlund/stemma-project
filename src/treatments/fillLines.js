@@ -23,7 +23,7 @@ import { newId, unitsPerEmOf, flattenPath } from '../core/model.js';
 import { polygonArea, pointInPolygon, lineIntersection } from '../core/geometry.js';
 import { inkOutline } from '../pathops/index.js';
 import { resolveLength } from './inkTrap.js';
-import { flowStrands, strandOutline } from './flowLines.js';
+import { strokeOf, capsOf, strokeStem, flowStrands, strandOutline } from './flowLines.js';
 
 /** @import { Vec } from '../core/types.js' */
 
@@ -36,7 +36,7 @@ const LOOP_REACH = 12; // edges ahead each edge of a line is checked against for
 export const fillLines = {
   id: 'fillLines',
   label: 'Fill with lines',
-  summary: 'Draw a shape as thin lines instead of solid ink: concentric lines across the stroke.',
+  summary: 'Draw a shape as thin lines instead of solid ink: concentric lines round it, or strands along a stroke.',
   appliesTo: 'shapes (the whole glyph or one path)',
   targetKind: 'shape',
   params: {
@@ -79,15 +79,15 @@ function plan(layer, target, params, env = {}) {
   const parts = partsOfShape(polys);
   if (!parts.length) return { ok: false, reason: 'the shape draws nothing' };
   const where = shape === '*' ? 'the glyph' : shape;
-  if (pattern === 'flow') return planFlow(parts, { count, params, env, where, paths });
+  if (pattern === 'flow') return planFlow(layer, parts, { count, params, env, where, paths, flat, overlap });
   for (const part of parts) {
-    if (part.counters.length > 1) return { ok: false, reason: `a part of ${where} has ${part.counters.length} counters; concentric lines go round a part with at most one (the flow pattern, for shapes like 8 and B, comes later)` };
+    if (part.counters.length > 1) return { ok: false, reason: `a part of ${where} has ${part.counters.length} counters; concentric lines go round a part with at most one (flow through shapes like 8 and B comes with junctions)` };
   }
 
   // Spokes, and the stem: the thickest stroke, twice the greatest depth half way along a spoke.
   const spoked = parts.map(spokesOf);
   const bad = spoked.find((x) => 'reason' in x);
-  if (bad) return { ok: false, reason: `${/** @type {any} */ (bad).reason} in ${where}; use the flow pattern when it comes, or fill one path` };
+  if (bad) return { ok: false, reason: `${/** @type {any} */ (bad).reason} in ${where}; try pattern flow for a single stroke, or fill one path` };
   const ready = /** @type {{ spokes: Spoke[], stem: number, depth: number }[]} */ (spoked);
   const stem = Math.max(...ready.map((x) => x.stem));
   const scale = { stem, unitsPerEm: unitsPerEmOf(env), master: env.master };
@@ -122,28 +122,44 @@ function plan(layer, target, params, env = {}) {
 
 /**
  * The flow pattern: count strands along each part, which must be one stroke with no counter.
+ * The ends of each stroke are chosen in the glyph's first master and named by node id, so every
+ * master runs its strands between the same nodes, the same way.
+ * @param {any} layer
  * @param {{ outer: Vec[], counters: Vec[][], sign: number }[]} parts
- * @param {{ count: number, params: any, env: any, where: string, paths: any[] }} o
+ * @param {{ count: number, params: any, env: any, where: string, paths: any[], flat: Vec[][], overlap: boolean }} o
  */
-function planFlow(parts, { count, params, env, where, paths }) {
+function planFlow(layer, parts, { count, params, env, where, paths, flat, overlap }) {
+  if (overlap) return { ok: false, reason: `the paths of ${where} overlap; flow strands follow one path at a time for now (strands through junctions come later), so remove overlap first or fill one path` };
   for (const part of parts) {
     if (part.counters.length) return { ok: false, reason: `a part of ${where} has a counter; flow strands run between two ends, so use pattern concentric for a closed stroke such as o` };
   }
+  const upm = unitsPerEmOf(env);
+  const layers = env.glyphs?.[layer.glyph]?.layers;
+  const firstMaster = layers ? Object.keys(layers)[0] : null;
+  const strokes = [];
+  for (const part of parts) {
+    const path = paths[flat.indexOf(part.outer)];
+    const stroke = strokeOf(path);
+    // The reference: the same path in the first master, or this one when it is the first.
+    const ref = firstMaster && firstMaster !== layer.masterId ? layers[firstMaster].paths.find((/** @type {any} */ p) => p.id === path.id) : null;
+    const caps = capsOf(ref ? strokeOf(ref) : stroke, upm / 100);
+    if ('reason' in caps) return { ok: false, reason: `${caps.reason} in ${where}` };
+    const stem = strokeStem(stroke, caps);
+    if ('reason' in stem) return { ok: false, reason: `${stem.reason} in ${where}` };
+    strokes.push({ stroke, caps, stem: stem.stem, sign: part.sign });
+  }
   // The stem is the widest cross-line of any part; the default weight and inset scale with it.
-  const first = parts.map((part) => flowStrands(part.outer, count, 0));
-  const bad = first.find((x) => 'reason' in x);
-  if (bad) return { ok: false, reason: `${/** @type {{ reason: string }} */ (bad).reason} in ${where}` };
-  const stem = Math.max(...first.map((x) => /** @type {{ stem: number }} */ (x).stem));
-  const lengths = resolveWeightInset(params, { stem, unitsPerEm: unitsPerEmOf(env), master: env.master });
+  const stem = Math.max(...strokes.map((x) => x.stem));
+  const lengths = resolveWeightInset(params, { stem, unitsPerEm: upm, master: env.master });
   if ('reason' in lengths) return { ok: false, reason: lengths.reason };
   const { w, gap } = lengths;
   /** @type {Vec[][][]} */
   const lines = [];
-  for (const part of parts) {
-    const r = flowStrands(part.outer, count, gap);
+  for (const { stroke, caps, sign } of strokes) {
+    const r = flowStrands(stroke, caps, { count, inset: gap, weight: w });
     if ('reason' in r) return { ok: false, reason: `${r.reason} in ${where}` };
     for (const [k, strand] of r.strands.entries()) {
-      const edge = strandOutline(strand, w / 2, part.sign);
+      const edge = strandOutline(strand, w / 2, sign, r.ends);
       if (!edge || selfCrosses(edge)) return { ok: false, reason: `strand ${k + 1} of ${count} is too tight for a weight of ${round(w)} in ${where} (its edges would cross); use a lighter weight or fewer strands` };
       lines.push([edge]);
     }

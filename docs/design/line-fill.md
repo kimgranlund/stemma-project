@@ -25,7 +25,7 @@ The treatment attaches the way `inkTrap` and `serif` do: one entry in `layer.tre
 | `pattern` | `concentric` (closed lines across the stroke) or `flow` (along the skeleton) | `concentric` (open question: switch the default to `flow` once junctions are built) |
 | `count` | Lines across a stroke, 1 to 40 | 8 |
 | `weight` | Line weight: units, `'0.05stem'`, `'0.5%em'` or per master | `'0.08stem'` |
-| `inset` | Gap left at the outline and the counter; flow also takes `{ start, end }` along a stroke | 0 |
+| `inset` | Gap left at the outline and the counter (concentric) or at both walls (flow) | 0 |
 
 `count` is one number for every master, so every master draws the same strands. `spacing` is not a parameter in v1, because a fixed spacing would give different counts in different masters.
 
@@ -57,10 +57,11 @@ Branches are ordered by where they start (bottom to top, then left to right), so
 
 **Built in slice 2: one stroke.** A stroke with no counter and no junction is one branch, so slice 2 needs no skeleton yet: it splits the outline at its two ends into two walls and runs the strands between them.
 
-1. **Ends.** The ends are the two runs between corners (a turn of 40° or more) that do not touch and whose lengths add up least: an I's top and bottom, a c's two cut ends. A stroke with fewer than four corners (round ends) ends at the two points farthest apart. The lower end comes first, then the left one, so every master runs the same way.
-2. **Walls.** Both walls are walked from the first end to the second and cut into 48 points of equal length. Cross-line `i` joins point `i` of each wall.
-3. **Strands.** Strand `k` sits `(k + ½) / count` of the way along each cross-line, after `inset` is taken off both walls. So the strands end on both caps and fan with the walls, and the outer strands sit inside the outline, as concentric lines do.
-4. **Outline.** Each strand is one closed contour `weight` wide, with mitred bends and square ends, turning the outline's way.
+1. **Ends.** A corner is where the outline turns 40° or more, measured between chords 1% of an em long either side, so a slightly rounded corner or a repeated node still counts. The ends are the two runs between corners that do not touch and whose lengths add up least: an I's top and bottom, a c's two cut ends. A stroke with no corners has round ends at the two points farthest apart; one with one to three corners is refused, since it has no clear pair of ends. The lower end comes first, then the left one.
+2. **The same ends in every master.** The ends are chosen once, in the glyph's first master, and named by the ids of their corner nodes. Every master runs its strands between those nodes, the same way, so a bar that leans the other way in Bold, or a stroke that is taller in one master and wider in another, still interpolates strand by strand.
+3. **Walls.** Both walls are walked from the first end to the second and cut into 48 points of equal length. Cross-line `i` joins point `i` of each wall.
+4. **Strands.** Strand `k` sits `(k + ½) / count` of the way along each cross-line, after `inset` is taken off both walls. So the strands end on both caps and fan with the walls, and the outer strands sit inside the outline, as concentric lines do. `count × weight + 2 × inset` must fit across the thinnest cross-line, or the request is refused (lighter weight or fewer strands). At a round end the strands stop together where the stroke is still that wide, rather than meeting in a point.
+5. **Outline.** Each strand is one closed contour `weight` wide, with mitred bends, turning the outline's way. Its ends lie along the end cross-lines, so a strand stops on a slanted cap instead of poking past it.
 
 A cross-line that leaves the shape (a junction, as in n, or a bowl) is refused with its reason, as is a part with a counter; slice 3 brings the skeleton for those. On the I a frame redraws in well under the 4 ms budget (budget test).
 
@@ -96,4 +97,5 @@ Registering the treatment leaves what the model sees unchanged: `node evals/mode
 - **2026-12-14. A path target brings its counters, and a line-fill refuses to share paths with another treatment (review of PR 322).** Filling an o's outer path round its counter but leaving the counter as a stray contour drew a filled disc; and a line-fill drawn after an ink trap silently threw the trap away.
 - **2026-12-14. Lines keep their place in the path list; ids stay fresh (review of PR 322).** The earlier promise of ids such as `lf1/s3/n12` is dropped: every treatment makes its new paths with fresh ids, and order plus point count already make the masters compatible.
 - **2026-12-14. Flow on one stroke runs between its two walls; the skeleton waits for junctions (slice 2).** A single stroke has one branch, so its walls give the strands directly, exactly and fast. Strands sit at `(k + ½) / count` across, not evenly from −1 to 1 as first planned, so the outer strands stay inside the outline and both patterns space lines the same way.
+- **2026-12-14. Flow's ends come from the first master, by node id; strands must fit; round ends stop short (review of PR 323).** Choosing the ends in each master let a leaning or stretched master run its strands the other way while still passing as compatible. A weight wider than the stroke allows overlapped the strands and pushed them past the outline, and round ends gathered every strand into one solid point.
 - **2026-12-14. The treatment is `fillLines`, and its first parameter is `pattern`.** The vocabulary already has `lineFill` as the specimen trait (#299), and `apply --mode` already means live or bake. The default pattern is `concentric` until flow is built.

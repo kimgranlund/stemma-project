@@ -637,3 +637,40 @@ test('#295 slice 2: flow strands run end to end along one stroke, fan with it an
   assert.match(fillLines.plan(font.glyphs.n.layers['m-light'], 'shape:*', { pattern: 'flow' }, {}).reason, /leaves the shape/);
   assert.match(fillLines.plan(light, 'shape:*', { pattern: 'flow', inset: 90 }, {}).reason, /leaves no room/);
 });
+
+test('#295 slice 2 review: flow finds rounded corners, runs the same way in every master, fits its weight and stops short of a round end', () => {
+  const plan = (/** @type {any} */ l, /** @type {any} */ p, env = {}) => fillLines.plan(l, 'shape:*', { pattern: 'flow', ...p }, env);
+  // A corner rounded with a radius of 4, and a repeated node, still give four corners and two cut ends.
+  const r = 4, k = 0.552 * r;
+  const rounded = makeLayer('R', 'm', 300, [{ points: [[r, 0], [100 - r, 0], [100 - r + k, 0, 'o'], [100, r - k, 'o'], [100, r], [100, 500 - r], [100, 500 - r + k, 'o'], [100 - r + k, 500, 'o'], [100 - r, 500], [r, 500], [r - k, 500, 'o'], [0, 500 - r + k, 'o'], [0, 500 - r], [0, r], [0, r - k, 'o'], [r - k, 0, 'o']] }]);
+  const rp = plan(rounded, { count: 4, weight: 6 });
+  assert.equal(rp.ok, true, rp.reason);
+  for (const [e] of rp.lines) assert.ok(Math.max(...e.map((/** @type {any} */ p) => p.y)) - Math.min(...e.map((/** @type {any} */ p) => p.y)) > 490, 'strands run the length of the stem, not across it');
+  assert.equal(plan(makeLayer('D', 'm', 300, [{ points: [[0, 0], [100, 0], [100, 0], [100, 500], [0, 500]] }]), { count: 4, weight: 6 }).ok, true);
+  assert.match(plan(makeLayer('H', 'm', 300, [{ points: [[0, 0], [200, 0], [200, 110, 'o'], [110, 200, 'o'], [0, 200]] }]), { count: 3, weight: 4 }).reason, /has 3 corners/);
+  // The ends come from the first master, so masters that lean or stretch differently still run alike.
+  const both = (/** @type {any[][]} */ light, /** @type {any[][]} */ bold) => {
+    const L = makeLayer('bar', 'm-light', 600, [{ points: light }]), B = makeLayer('bar', 'm-bold', 600, [{ points: bold }]);
+    const env = { glyphs: { bar: { layers: { 'm-light': L, 'm-bold': B } } } };
+    return [plan(L, { count: 3, weight: 6 }, env), plan(B, { count: 3, weight: 6 }, env)];
+  };
+  const [sl, sb] = both([[0, 0], [400, 1], [400, 101], [0, 100]], [[0, 1], [400, 0], [400, 100], [0, 101]]);
+  assert.ok(sl.lines[0][0][0].x < 1 && sb.lines[0][0][0].x < 1, 'a bar sloped either way runs from the same end in both masters');
+  const [tl, tb] = both([[0, 0], [100, 0], [100, 300], [0, 300]], [[0, 0], [400, 0], [400, 100], [0, 100]]);
+  assert.ok(tl.ok && tb.ok, tb.reason);
+  const ys = (/** @type {any} */ e) => Math.max(...e.map((/** @type {any} */ p) => p.y)) - Math.min(...e.map((/** @type {any} */ p) => p.y));
+  assert.ok(ys(tl.lines[0][0]) > 290 && ys(tb.lines[0][0]) > 90, 'a stroke taller in one master and wider in the other runs bottom to top in both');
+  // Strands that would not fit across the thinnest part are refused, and slanted ends stay on the cap.
+  const I = makeLayer('I', 'm', 300, [{ points: [[50, 0], [250, 0], [190, 700], [110, 700]] }]);
+  assert.match(plan(I, { count: 8, weight: 16 }).reason, /need 128, but the stroke is 80 wide at an end/);
+  const sp = plan(makeLayer('S', 'm', 300, [{ points: [[0, 0], [100, 60], [100, 560], [0, 500]] }]), { count: 4, weight: 10 });
+  for (const [e] of sp.lines) for (const p of e) assert.ok(p.y >= 0.6 * p.x - 0.01 && p.y <= 0.6 * p.x + 500.01, `${p.x},${p.y} pokes past a slanted cap`);
+  // A round end narrows to a point: the strands stop where the stroke still holds all of them.
+  const st = [];
+  for (let i = 0; i <= 8; i++) { const t = -Math.PI / 2 + (Math.PI * i) / 8; st.push([300 + 50 * Math.cos(t), 50 + 50 * Math.sin(t)]); }
+  for (let i = 0; i <= 8; i++) { const t = Math.PI / 2 + (Math.PI * i) / 8; st.push([50 * Math.cos(t), 50 + 50 * Math.sin(t)]); }
+  const rd = plan(makeLayer('st', 'm', 400, [{ points: st }]), { count: 4, weight: 8 });
+  assert.equal(rd.ok, true, rd.reason);
+  const tips = rd.lines.map(([e]) => Math.min(...e.map((/** @type {any} */ p) => p.x)));
+  assert.ok(tips.every((x) => Math.abs(x - tips[0]) < 0.5 && x > -50 + 2), 'the strands stop together, short of the tip');
+});

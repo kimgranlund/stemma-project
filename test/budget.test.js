@@ -74,7 +74,7 @@ test('a drag frame under live flow strands (#295) redraws them inside the budget
   const s = createSession({ font: createSampleFont(), glyph: 'n' });
   await runCommand(s, 'edit createGlyph glyph=I width=300 -- New I');
   await runCommand(s, 'edit [{"op":"addPath","glyph":"I","args":{"points":[[50,0],[250,0],[190,700],[110,700]],"closed":true},"allMasters":true}] -- Stem');
-  await runCommand(s, 'apply fillLines I --pattern flow --count 8');
+  await runCommand(s, 'apply fillLines I --pattern flow --count 8 --weight 6');
   const master = s.state.master;
   const layer = s.font.glyphs.I.layers[master];
   assert.ok(layer.treatments?.some((t) => t.type === 'fillLines'), 'the I carries live strands');
