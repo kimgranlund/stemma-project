@@ -14,12 +14,9 @@
    "definition": "Everything Stemma knows about one reference: its source and licence notes, its panels and glyphs with their measures, its distinctive traits and its rubric scores, each marked measured, judged or stated."
   },
   {
-   "id": "specimen:panel",
-   "code": "panel",
+   "id": "specimen:specimen-panel",
+   "code": "specimenPanel",
    "prefLabel": "specimen panel",
-   "altLabel": [
-    "card"
-   ],
    "definition": "A rectangle of a specimen page on its own flat colour that shows one thing, such as a character set or a close-up."
   },
   {
@@ -29,8 +26,8 @@
    "definition": "What a specimen panel shows, from a closed set with an explicit unclassified answer."
   },
   {
-   "id": "specimen:character-set",
-   "code": "characterSet",
+   "id": "specimen:character-set-panel",
+   "code": "characterSetPanel",
    "prefLabel": "character set panel",
    "altLabel": [
     "character set sheet"
@@ -41,8 +38,8 @@
    ]
   },
   {
-   "id": "specimen:style-comparison",
-   "code": "styleComparison",
+   "id": "specimen:style-comparison-panel",
+   "code": "styleComparisonPanel",
    "prefLabel": "style comparison panel",
    "altLabel": [
     "style grid"
@@ -53,8 +50,8 @@
    ]
   },
   {
-   "id": "specimen:setting",
-   "code": "setting",
+   "id": "specimen:setting-panel",
+   "code": "settingPanel",
    "prefLabel": "setting panel",
    "altLabel": [
     "in-use sample"
@@ -65,8 +62,8 @@
    ]
   },
   {
-   "id": "specimen:detail",
-   "code": "detail",
+   "id": "specimen:detail-panel",
+   "code": "detailPanel",
    "prefLabel": "detail panel",
    "altLabel": [
     "close-up"
@@ -101,67 +98,78 @@
    "definition": "A characteristic that sets a design apart, measured or judged, with the glyphs it rests on as evidence."
   },
   {
-   "id": "specimen:detached-mark",
-   "code": "detachedMark",
-   "prefLabel": "detached mark",
-   "altLabel": [
-    "dot",
-    "tittle"
-   ],
-   "definition": "A part of a glyph that does not touch its main body, such as the dot of i and j or the parts of a colon.",
-   "broader": [
+   "id": "specimen:detached-part",
+   "code": "detachedPart",
+   "prefLabel": "detached part",
+   "definition": "A part of a glyph that does not touch its main body, such as the dot of i and j, the dots of a colon or a broken-off terminal.",
+   "related": [
     "specimen:trait"
    ]
   },
   {
-   "id": "specimen:mark-shape",
-   "code": "markShape",
-   "prefLabel": "mark shape",
-   "definition": "The shape of a detached mark, read from how much of its box it fills and its proportions."
-  },
-  {
-   "id": "specimen:round-mark",
-   "code": "roundMark",
-   "prefLabel": "round mark",
-   "definition": "A mark that fills about π/4 of its box with equal sides: a circle.",
+   "id": "specimen:dot",
+   "code": "dot",
+   "prefLabel": "dot",
+   "altLabel": [
+    "tittle"
+   ],
+   "definition": "The detached part above the stem of i and j.",
    "broader": [
-    "specimen:mark-shape"
+    "specimen:detached-part"
    ]
   },
   {
-   "id": "specimen:square-mark",
-   "code": "squareMark",
-   "prefLabel": "square mark",
-   "definition": "A mark that fills nearly all of its box: a square or a rectangle.",
-   "broader": [
-    "specimen:mark-shape"
+   "id": "specimen:part-shape",
+   "code": "partShape",
+   "prefLabel": "part shape",
+   "definition": "The shape of a detached part, read from how much of its box it fills and its proportions.",
+   "related": [
+    "specimen:detached-part"
    ]
   },
   {
-   "id": "specimen:diamond-mark",
-   "code": "diamondMark",
-   "prefLabel": "diamond mark",
-   "definition": "A mark that fills about half of its box, its points at the middle of each side.",
+   "id": "specimen:round-part",
+   "code": "roundPart",
+   "prefLabel": "round part",
+   "definition": "A detached part that fills about π/4 of its box with equal sides: a circle.",
    "broader": [
-    "specimen:mark-shape"
+    "specimen:part-shape"
    ]
   },
   {
-   "id": "specimen:oval-mark",
-   "code": "ovalMark",
-   "prefLabel": "oval mark",
-   "definition": "A rounded mark at least half as long again one way as the other.",
+   "id": "specimen:square-part",
+   "code": "squarePart",
+   "prefLabel": "square part",
+   "definition": "A detached part with roughly equal sides that fills nearly all of its box: a square.",
    "broader": [
-    "specimen:mark-shape"
+    "specimen:part-shape"
    ]
   },
   {
-   "id": "specimen:irregular-mark",
-   "code": "irregularMark",
-   "prefLabel": "irregular mark",
-   "definition": "A mark that fits none of the other shapes, such as a teardrop or a star.",
+   "id": "specimen:diamond-part",
+   "code": "diamondPart",
+   "prefLabel": "diamond part",
+   "definition": "A detached part that fills about half of its box, its points at the middle of each side.",
    "broader": [
-    "specimen:mark-shape"
+    "specimen:part-shape"
+   ]
+  },
+  {
+   "id": "specimen:oval-part",
+   "code": "ovalPart",
+   "prefLabel": "oval part",
+   "definition": "A rounded detached part at least half as long again one way as the other.",
+   "broader": [
+    "specimen:part-shape"
+   ]
+  },
+  {
+   "id": "specimen:irregular-part",
+   "code": "irregularPart",
+   "prefLabel": "irregular part",
+   "definition": "A detached part that fits none of the other shapes, such as a teardrop, a star or a long bar.",
+   "broader": [
+    "specimen:part-shape"
    ]
   },
   {
@@ -170,7 +178,8 @@
    "prefLabel": "terminal shape",
    "definition": "How the free end of a stroke is finished.",
    "related": [
-    "anatomy:terminal"
+    "anatomy:terminal",
+    "specimen:trait"
    ]
   },
   {
@@ -226,7 +235,7 @@
    "code": "hookTerminal",
    "prefLabel": "hook terminal",
    "altLabel": [
-    "curl"
+    "hooked terminal"
    ],
    "definition": "A terminal that curls back on itself.",
    "broader": [
@@ -247,11 +256,10 @@
    "code": "lineFill",
    "prefLabel": "line-fill",
    "altLabel": [
-    "hatching",
-    "engraved lines"
+    "hatching"
    ],
    "definition": "A letterform drawn as lines that fill its shape, measured as an envelope plus a fill.",
-   "broader": [
+   "related": [
     "specimen:trait"
    ]
   },
@@ -277,12 +285,21 @@
    "id": "specimen:rubric-category",
    "code": "rubricCategory",
    "prefLabel": "rubric category",
-   "definition": "One of the categories a reference is scored on, each with a position and a quality grade."
+   "definition": "One of the categories a reference is scored on, each with a position and a quality grade.",
+   "related": [
+    "design-quality:weight",
+    "design-quality:contrast",
+    "design-quality:proportion",
+    "design-quality:slant",
+    "specimen:terminal-shape",
+    "specimen:detached-part",
+    "classification:genre"
+   ]
   },
   {
-   "id": "specimen:position",
-   "code": "position",
-   "prefLabel": "position",
+   "id": "specimen:rubric-position",
+   "code": "rubricPosition",
+   "prefLabel": "rubric position",
    "definition": "Where a design sits on a category's scale, such as a PANOSE band.",
    "related": [
     "specimen:rubric-category"
@@ -322,6 +339,18 @@
    "definition": "The styles of a family and what changes from one to the next.",
    "broader": [
     "specimen:rubric-category"
+   ]
+  },
+  {
+   "id": "specimen:rhythm",
+   "code": "rhythm",
+   "prefLabel": "rhythm",
+   "definition": "How evenly the glyphs of a set line are spaced: the gap between neighbours over the stem width.",
+   "broader": [
+    "specimen:rubric-category"
+   ],
+   "related": [
+    "property:spacing"
    ]
   }
  ]
