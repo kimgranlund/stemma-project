@@ -1,0 +1,111 @@
+// The header of a saved session script (docs/design/foundation-gaps.md, "Saved, versioned scripts"):
+// comment lines ahead of the acts that say which format the file is, which op set wrote it, which
+// project it belongs to and which model it starts from. They are comments, so runCommand skips them
+// and a script with a header replays as one without.
+//
+//   # stemma-script 1
+//   # ops cf473449 createGlyph=a5842bf0 moveNodes=73aa3528
+//   # font 01JF…
+//   # from sha256:…
+//
+// "# ops" carries the op set's version (registry.version()) and the version of each op the script
+// used (registry.opVersions(names)), so a replay on a newer op set can name the ops whose arguments
+// changed instead of failing on a line that no longer parses.
+//
+//   scriptHeader({ registry, used, project, from })   the header lines, joined
+//   readScriptHeader(text)                             what a script's header says, or null
+//   opsDrift(header, registry)                         the used ops whose version changed or that are gone
+
+/** @typedef {{ format: number, ops: { version: string, used: Record<string, string> } | null, font: string | null, from: string | null }} ScriptHeader */
+
+/** The format this module writes. A reader refuses a newer one. */
+export const SCRIPT_FORMAT = 1;
+
+/**
+ * The header lines of a saved script. A newline in project or from is taken out, so neither can add
+ * a line of its own.
+ * @param {{ registry: { version: () => string, opVersions: (names?: string[]) => Record<string, string> }, used?: string[], project?: string | null, from?: string | null }} opts
+ *   used: the ops the script ran; project: the project's id; from: modelDigest of the font the script starts from
+ * @returns {string}
+ */
+export function scriptHeader({ registry, used = [], project = null, from = null }) {
+  const ops = Object.entries(registry.opVersions(used)).map(([n, v]) => ` ${n}=${v}`).join('');
+  const one = (/** @type {string} */ x) => x.replace(/\s+/g, ' ').trim();
+  return [
+    `# stemma-script ${SCRIPT_FORMAT}`,
+    `# ops ${registry.version()}${ops}`,
+    ...(project ? [`# font ${one(project)}`] : []),
+    ...(from ? [`# from ${one(from)}`] : []),
+  ].join('\n');
+}
+
+/**
+ * What a script's header says. The header is the "# stemma-script" line, which must be the first
+ * line that is not blank, and the "# ops", "# font" and "# from" lines right after it; it ends at
+ * the first line that is none of these, so a later comment ("# from Kim: bolder") is never read as
+ * a header field. Each field is read once: a second "# ops" line is not part of the header. Null
+ * when the script opens with anything else (a transcript, an older script).
+ * @param {string} text
+ * @returns {ScriptHeader | null}
+ */
+export function readScriptHeader(text) {
+  const lines = text.split('\n').map((l) => l.trim()).filter(Boolean);
+  const first = lines[0]?.match(/^#\s*stemma-script\s+(.*)$/);
+  if (!first) return null;
+  const given = first[1].trim();
+  if (!/^\d+$/.test(given) || Number(given) < 1) throw new Error(`"# stemma-script ${given}" names no format: the first line of a saved script is "# stemma-script ${SCRIPT_FORMAT}"`);
+  const format = Number(given);
+  if (format > SCRIPT_FORMAT) throw new Error(`This script is format ${format}; this Stemma reads format ${SCRIPT_FORMAT} and older. Update Stemma to replay it.`);
+  /** @type {ScriptHeader} */
+  const header = { format, ops: null, font: null, from: null };
+  for (const line of lines.slice(1)) {
+    const m = line.match(/^#\s*(ops|font|from)\s+(.*)$/);
+    if (!m) break;
+    const [, key, rest] = m;
+    if (header[/** @type {'ops' | 'font' | 'from'} */ (key)] !== null) break;
+    if (key === 'ops') {
+      const [version = '', ...pairs] = rest.trim().split(/\s+/);
+      /** @type {Record<string, string>} */
+      const used = {};
+      for (const p of pairs) {
+        // The name runs up to the last "=", so a name that holds one keeps it. No op is called __proto__.
+        const eq = p.lastIndexOf('=');
+        if (eq > 0 && p.slice(0, eq) !== '__proto__') used[p.slice(0, eq)] = p.slice(eq + 1);
+      }
+      header.ops = { version, used };
+    } else header[/** @type {'font' | 'from'} */ (key)] = rest.trim();
+  }
+  return header;
+}
+
+/**
+ * The ops a script used whose version is not the registry's now (changed: their arguments or the
+ * old spellings they take) or that the registry no longer has under that name or an old one (gone),
+ * and a warning naming them; same: the whole op set is the one that wrote the script. A header whose
+ * "# ops" line names no ops warns when the op set differs at all, since it cannot say which. A header
+ * with no "# ops" line can tell nothing.
+ * @param {ScriptHeader | null} header
+ * @param {{ version: () => string, opVersions: (names?: string[]) => Record<string, string>, has: (name: string) => boolean }} registry
+ * @returns {{ same: boolean, changed: string[], gone: string[], warning: string | null }}
+ */
+export function opsDrift(header, registry) {
+  if (!header?.ops) return { same: false, changed: [], gone: [], warning: null };
+  const used = header.ops.used;
+  const same = header.ops.version === registry.version();
+  const names = Object.keys(used);
+  const gone = names.filter((n) => !registry.has(n));
+  // A name saved then that is an old name now is compared as the operation it names.
+  const changed = names.filter((n) => registry.has(n) && Object.values(registry.opVersions([n]))[0] !== used[n]);
+  /** @type {string | null} */
+  let warning = null;
+  if (changed.length || gone.length) {
+    const parts = [];
+    if (changed.length) parts.push(`${changed.join(', ')} ${changed.length === 1 ? 'takes' : 'take'} different arguments now`);
+    if (gone.length) parts.push(`${gone.join(', ')} no longer ${gone.length === 1 ? 'exists' : 'exist'}`);
+    const help = changed.length ? ` Run "describe ${changed[0]}" for its current arguments.` : '';
+    warning = `This script was saved by another version of Stemma: ${parts.join('; ')}. Lines that use ${changed.length + gone.length === 1 ? 'it' : 'them'} may fail: replay, then fix the line it stops on.${help}`;
+  } else if (!same && !names.length) {
+    warning = 'This script was saved by another version of Stemma, and its header does not say which operations it used. A line may fail: replay, then fix the line it stops on.';
+  }
+  return { same, changed, gone, warning };
+}

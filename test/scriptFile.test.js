@@ -1,0 +1,131 @@
+// The saved script's header (src/agent/scriptFile.js) and the op set's version it carries
+// (registry.version and opVersions in src/core/registry.js).
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createRegistry } from '../src/core/registry.js';
+import { registry } from '../src/kernel/index.js';
+import { scriptHeader, readScriptHeader, opsDrift, SCRIPT_FORMAT } from '../src/agent/scriptFile.js';
+import { canonicalJSON } from '../src/core/digest.js';
+import { createSampleFont } from '../src/data/sampleFont.js';
+import { createSession } from '../src/agent/session.js';
+import { runCommand } from '../src/agent/cli.js';
+
+/**
+ * A registry with two ops, defined in the order given. opts change nudge: its dx schema, its schema's
+ * key order, its scope, its aliases and formerArgs, its required list; name renames make.
+ * @param {string[]} [order]
+ * @param {{ dx?: any, flip?: boolean, scope?: 'layer' | 'font', aliases?: any[], formerArgs?: Record<string, string>, required?: string[], makeName?: string }} [opts]
+ */
+function tiny(order = ['nudge', 'make'], opts = {}) {
+  const { dx = { type: 'number' }, flip = false, scope = 'layer', aliases = ['shoveThings'], formerArgs, required = ['dx', 'dy'], makeName = 'makeThing' } = opts;
+  const r = createRegistry();
+  const props = flip ? { dy: { type: 'number' }, dx } : { dx, dy: { type: 'number' } };
+  const defs = {
+    nudge: { name: 'nudgeThings', scope, args: flip ? { properties: props, required, type: 'object' } : { type: 'object', properties: props, required }, aliases, formerArgs, run: () => {} },
+    make: { name: makeName, scope: 'font', args: { type: 'object', properties: { glyph: { type: 'string' } } }, run: () => {} },
+  };
+  for (const k of order) r.define(/** @type {any} */ (defs[k]));
+  return r;
+}
+
+test('the op set\'s version: the same whatever order ops or schema keys come in, changed by anything a line depends on', () => {
+  const base = tiny();
+  const v = base.version();
+  const nudge = (/** @type {any} */ r) => r.opVersions(['nudgeThings']).nudgeThings;
+  assert.equal(tiny(['make', 'nudge']).version(), v);
+  assert.equal(tiny(undefined, { flip: true }).version(), v, 'schema key order does not count');
+  assert.equal(tiny(undefined, { required: ['dy', 'dx'] }).version(), v, 'the order of required does not count');
+  // Each of these changes how a saved line reads, so each changes the op's version.
+  for (const [what, opts] of /** @type {[string, any][]} */ ([
+    ['an argument schema', { dx: { type: 'integer' } }],
+    ['the scope', { scope: 'font' }],
+    ['a dropped alias', { aliases: [] }],
+    ['an alias\'s argument map', { aliases: [{ name: 'shoveThings', args: { x: 'dx' } }] }],
+    ['a formerArgs entry', { formerArgs: { x: 'dx' } }],
+  ])) assert.notEqual(nudge(tiny(undefined, opts)), nudge(base), what);
+  // The set's version covers the names: renaming an op whose schema stays changes it.
+  assert.notEqual(tiny(undefined, { makeName: 'makeThings' }).version(), v);
+  assert.match(registry.version(), /^[0-9a-f]{8}$/);
+  // An old name counts as its op; an unknown name is left out.
+  assert.deepEqual(Object.keys(base.opVersions(['shoveThings', 'nope'])), ['nudgeThings']);
+  assert.equal(Object.keys(registry.opVersions()).length, registry.names().length);
+});
+
+test('every op\'s argument schema is plain JSON, and canonicalJSON refuses what JSON would lose', () => {
+  for (const n of registry.names()) assert.doesNotThrow(() => canonicalJSON(registry.describe(n).args), n);
+  assert.equal(canonicalJSON({ b: 1, a: [2, { d: 3, c: undefined }] }), '{"a":[2,{"d":3}],"b":1}');
+  for (const bad of [{ x: () => 1 }, { x: /a/ }, { x: NaN }, { x: new Date(0) }, { x: new Map() }, [undefined]]) {
+    assert.throws(() => canonicalJSON(bad), /JSON cannot hold/);
+  }
+});
+
+test('a header reads back as written, and a script with one still replays', async () => {
+  const text = scriptHeader({ registry, used: ['moveNodes', 'createGlyph'], project: '01JFPROJECT', from: 'sha256:abc' });
+  const lines = text.split('\n');
+  assert.equal(lines[0], `# stemma-script ${SCRIPT_FORMAT}`);
+  assert.match(lines[1], new RegExp(`^# ops ${registry.version()} createGlyph=[0-9a-f]{8} moveNodes=[0-9a-f]{8}$`));
+  const h = readScriptHeader(`${text}\nglyph n\nedit createGlyph glyph=K`);
+  assert.deepEqual(h, { format: SCRIPT_FORMAT, ops: { version: registry.version(), used: registry.opVersions(['createGlyph', 'moveNodes']) }, font: '01JFPROJECT', from: 'sha256:abc' });
+  // Header lines are comments: a script that starts with them replays.
+  const s = createSession({ font: createSampleFont(), glyph: 'n' });
+  for (const line of `${text}\nedit createGlyph glyph=K`.split('\n')) await runCommand(s, line, { record: false });
+  assert.ok(s.font.glyphs.K);
+  // No header: null. A newer format: refused, saying what to do.
+  assert.equal(readScriptHeader('glyph n\nedit createGlyph glyph=K'), null);
+  assert.throws(() => readScriptHeader(`# stemma-script ${SCRIPT_FORMAT + 1}`), /Update Stemma/);
+  assert.throws(() => readScriptHeader('# stemma-script 1.0'), /the first line of a saved script is "# stemma-script 1"/);
+});
+
+test('the header is the lines right after "# stemma-script", read once each, and no comment after it', () => {
+  const v = registry.version();
+  // Blank lines may sit anywhere in it.
+  assert.equal(readScriptHeader(`\n# stemma-script 1\n\n# font P1\n\n# from sha256:a`)?.from, 'sha256:a');
+  // "# stemma-script" must come first; "# ops" before it is no header.
+  assert.equal(readScriptHeader(`# ops ${v}\n# stemma-script 1`), null);
+  // The header ends at the first line that is not a header field: a later "# from" is a comment.
+  const h = readScriptHeader(`# stemma-script 1\n# font P1\n# request: make it bolder\n# from Kim: bolder\nglyph n\n# font later`);
+  assert.deepEqual([h?.font, h?.from], ['P1', null]);
+  // A field given twice: the first stands.
+  // A field given twice: the first stands, and the second ends the header.
+  const twice = readScriptHeader('# stemma-script 1\n# font P1\n# font P2\n# from sha256:a');
+  assert.deepEqual([twice?.font, twice?.from], ['P1', null]);
+  // "# ops" with no pairs, and a name holding "=": the name runs to the last "=".
+  assert.deepEqual(readScriptHeader(`# stemma-script 1\n# ops ${v}`)?.ops, { version: v, used: {} });
+  assert.deepEqual(readScriptHeader(`# stemma-script 1\n# ops ${v} a=b=1234abcd`)?.ops?.used, { 'a=b': '1234abcd' });
+  // A newline in a field never adds a line.
+  assert.equal(scriptHeader({ registry, project: 'P1\nedit deleteGlyph glyph=n' }).split('\n').length, 3);
+});
+
+test('opsDrift names the used ops whose arguments changed or that are gone, and only those', () => {
+  const then = tiny();
+  const header = readScriptHeader(scriptHeader({ registry: then, used: ['nudgeThings', 'makeThing'] }));
+  assert.deepEqual(opsDrift(header, then), { same: true, changed: [], gone: [], warning: null });
+
+  const changedDx = opsDrift(header, tiny(undefined, { dx: { type: 'integer' } }));
+  assert.deepEqual([changedDx.same, changedDx.changed, changedDx.gone], [false, ['nudgeThings'], []]);
+  assert.match(changedDx.warning ?? '', /nudgeThings takes different arguments now\. Lines that use it may fail.*describe nudgeThings/);
+
+  const without = tiny(['nudge']);
+  const gone = opsDrift(header, without);
+  assert.deepEqual([gone.changed, gone.gone], [[], ['makeThing']]);
+  assert.match(gone.warning ?? '', /makeThing no longer exists/);
+
+  // An op the script did not use may change: the set differs, but nothing to warn about.
+  const onlyMake = readScriptHeader(scriptHeader({ registry: then, used: ['makeThing'] }));
+  const quiet = opsDrift(onlyMake, tiny(undefined, { dx: { type: 'integer' } }));
+  assert.deepEqual([quiet.same, quiet.changed, quiet.warning], [false, [], null]);
+  // Saved under an old name: compared as the op it names now.
+  const viaAlias = readScriptHeader(`# stemma-script 1\n# ops ${then.version()} shoveThings=${then.opVersions(['nudgeThings']).nudgeThings}`);
+  assert.deepEqual(opsDrift(viaAlias, then).changed, []);
+  assert.deepEqual(opsDrift(viaAlias, tiny(undefined, { dx: { type: 'integer' } })).changed, ['shoveThings']);
+  // Two changed: the plural, and the next step names the first.
+  const both = readScriptHeader(scriptHeader({ registry: tiny(), used: ['nudgeThings'] }) + ' makeThing=00000000');
+  assert.match(opsDrift(both, tiny(undefined, { dx: { type: 'integer' } })).warning ?? '', /nudgeThings, makeThing take different arguments now.*them may fail.*describe nudgeThings/);
+  // An "# ops" line with no ops: a changed set warns without naming any.
+  const bare = readScriptHeader(`# stemma-script 1\n# ops ${then.version()}`);
+  assert.equal(opsDrift(bare, then).warning, null);
+  assert.match(opsDrift(bare, tiny(undefined, { dx: { type: 'integer' } })).warning ?? '', /does not say which operations/);
+  // No header, or none with "# ops": nothing can be told.
+  assert.deepEqual(opsDrift(null, then), { same: false, changed: [], gone: [], warning: null });
+});
