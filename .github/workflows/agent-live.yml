@@ -6,7 +6,7 @@
 # Decision of 14 December 2026, docs/design/agent-evals.md.
 #
 # Needs ANTHROPIC_API_KEY as a secret of the agent-live environment (Settings > Environments >
-# agent-live), with Kim as a required reviewer and deployment branches left unrestricted (pull
+# agent-live), and ANTHROPIC_WORKSPACE_ID beside it when the key is not scoped to a workspace, with Kim as a required reviewer and deployment branches left unrestricted (pull
 # request runs come from refs/pull/N/merge). Not as a repository secret: any workflow on any branch
 # pushed here can read a repository secret, so the approval would guard nothing. Without the key
 # the job says so and passes (after an approval that then runs nothing). It is not a required check
@@ -100,6 +100,8 @@ jobs:
       - name: Run the change's agent cases live (X10)
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          # Sent as anthropic-workspace-id (gateway/upstream.mjs); empty when the secret is not set.
+          ANTHROPIC_WORKSPACE_ID: ${{ secrets.ANTHROPIC_WORKSPACE_ID }}
           BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || inputs.base }}
           # On a pull request the checkout is GitHub's merge commit and the branch is its second parent.
           HEAD_REF: ${{ github.event_name == 'pull_request' && 'HEAD^2' || 'HEAD' }}
