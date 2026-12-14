@@ -172,19 +172,41 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
     log.scrollTop = log.scrollHeight;
   }
 
-  async function submit() {
-    const text = input.value.trim();
+  // Messages from the cards (an answer to a question, a decision taken) that came while the agent
+  // was answering: they go one at a time, each as its own message, from the moment its turn ends.
+  /** @type {string[]} */
+  const waiting = [];
+  let waitingLine = null;
+
+  /**
+   * A message from a card rather than the composer: an answer to a question, or a decision the
+   * person took on the agent's proposal. It goes to the agent at once, starting its next turn, or
+   * waits for the turn that is running; the words being typed in the composer stay where they are.
+   * @param {string} text
+   */
+  function deliver(text) {
+    if (!text?.trim()) return;
+    if (!chat.busy) { submit(text.trim()); return; }
+    waiting.push(text.trim());
+    waitingLine ??= line('attached waiting', '');
+    waitingLine.textContent = `Sends when the agent finishes: ${waiting.join(' ')}`;
+  }
+
+  /** quiet: a queued message flushed at a turn's end, which must not shrink a card the agent just made. */
+  async function submit(fromCard = null, { quiet = false } = {}) {
+    const text = fromCard ?? input.value.trim();
     if ((!text && !images?.draft.size) || chat.busy) return;
     // A message tagged /$q1 (or /q1) is about that question: its thread goes with it as context.
     const tag = text.match(/^\/\$?(q\d+)\b\s*/i);
     const thread = tag ? session.questionContext?.(`$${tag[1].toLowerCase()}`) ?? null : null;
     const word = thread ? null : text.match(/^\/([A-Za-z][\w-]*)/)?.[1]?.toLowerCase();
     const command = !thread && (text.startsWith('>') || (text.startsWith('/') && (!word || isCommand(word))));
-    // Commands run on their own; waiting images stay for the next message to the agent.
-    const sent = command ? [] : images?.draft.take() ?? [];
+    // Commands run on their own; waiting images stay for the next message to the agent, and so
+    // does the composer's draft when a card sends.
+    const sent = command || fromCard ? [] : images?.draft.take() ?? [];
     if (!text && !sent.length) return;
-    input.value = '';
-    onSubmit(text);
+    if (!fromCard) input.value = '';
+    if (!quiet) onSubmit(text);
     if (text) line('user', text);
     if (sent.length) imageLine(sent);
     diagnostics?.chat.user(text, sent.map(imageInfo));
@@ -199,6 +221,7 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
         const at = diagnostics?.chat.tool({ cli, isError: true, result: err.message });
         diagnostics?.record({ source: 'tool', message: err.message, cli, ...at });
       }
+      sendWaiting(true);
       return;
     }
     turnPick = settings.pick();
@@ -220,6 +243,28 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
     // layer now traces over stays either way, so the canvas can draw it and a save writes it.
     images?.shelf.settle(sent, { kept, used: backgroundImageHashes(session.font) });
     if (!kept) for (const att of sent) { try { images?.draft.add(att); } catch { /* the draft filled up meanwhile; the person sees the error above */ } }
+    sendWaiting(kept);
+  }
+
+  /**
+   * The turn ended: what the cards sent meanwhile goes now, one message at a time, so a queued
+   * command or /$q tag keeps its own first line. After a stopped or failed turn nothing starts on
+   * its own: the waiting words move into the composer, after any draft, for the person to send.
+   */
+  function sendWaiting(kept) {
+    if (!waiting.length || chat.busy || signal.aborted) return;
+    if (!kept) {
+      input.value = [input.value.trim(), ...waiting.splice(0)].filter(Boolean).join('\n');
+      waitingLine?.remove();
+      waitingLine = null;
+      return;
+    }
+    const text = waiting.shift();
+    if (waitingLine) {
+      if (waiting.length) waitingLine.textContent = `Sends when the agent finishes: ${waiting.join(' ')}`;
+      else { waitingLine.remove(); waitingLine = null; }
+    }
+    submit(text, { quiet: true });
   }
 
   // The selection as a chip in the composer: it goes with the next message, updates as the
@@ -291,5 +336,5 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
   });
 
   // Dispose also stops a request still in flight, so no reply lands in a panel that has gone.
-  return Object.assign(chat, { offer, dispose: () => { ac.abort(); chat.stop(); } });
+  return Object.assign(chat, { offer, deliver, dispose: () => { ac.abort(); chat.stop(); } });
 }

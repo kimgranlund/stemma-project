@@ -336,7 +336,7 @@ function specs(registry) {
       // After writeSkill, so the earlier definitions keep their cache prefix.
       name: 'ask',
       effect: 'read-only',
-      description: 'Ask the designer a question with 2 to 6 choices when the request leaves a real choice open (which corner, which of several ways), instead of guessing. at: the points it is about (addresses such as n/Bold/n19), numbered on the canvas; one per choice to mark each choice. fields: values they can change before answering, such as {"Depth":"0.6stem"}. variants: 2 to 4 open proposals made first with propose: true; the question then shows as a thread on the canvas with the variants side by side, and their answer accepts the chosen one and rejects the rest. After asking, end your turn: the answer comes as their next message.',
+      description: 'Ask the designer a question with 2 to 6 choices when the request leaves a real choice open (which corner, which of several ways), instead of guessing. at: the points it is about, as glyph/master/point addresses (A/Bold/n19; the first part is the glyph name) or point ids alone for the glyph in view, numbered on the canvas; one per choice to mark each choice. fields: values they can change before answering, such as {"Depth":"0.6stem"}. variants: 2 to 4 open proposals made first with propose: true; the question then shows as a thread on the canvas with the variants side by side, and their answer accepts the chosen one and rejects the rest. After asking, end your turn: the answer comes as their next message, a choice or their own words.',
       input_schema: {
         type: 'object',
         properties: {

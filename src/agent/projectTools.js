@@ -255,7 +255,7 @@ export function projectTools(shared) {
         ],
       };
       s.exports.set(id, p);
-      s.log.push({ tool: 'writeSkill', proposal: id, action, name: skillName });
+      s.log.push({ tool: 'writeSkill', proposal: id, action, name: skillName, by: s.actor ?? 'person' });
       emit('proposal');
       return {
         proposal: id, action, name: skillName, why: p.why, replaces, ...(p.record ?? {}), lines: p.lines,

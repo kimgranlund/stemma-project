@@ -150,3 +150,40 @@ export function createDecisionTracker(session) {
     get open() { return [...cards.values()].filter((c) => c.status === 'open').map((c) => c.id); },
   };
 }
+
+/**
+ * The agent's own proposal (an edit, an export or a skill file) that the person is about to settle
+ * from a card or the Decisions tab: { id, why, kind, confirm }, read before the click changes
+ * anything, or null when the person proposed it themselves (a script, the CLI, a pane).
+ * @param {any} session
+ * @param {string} id
+ */
+export function agentProposal(session, id) {
+  const s = session.state;
+  const byAgent = s.log.some((e) => e.proposal === id && e.tool !== 'commit' && e.by === 'agent');
+  if (!byAgent) return null;
+  const p = s.proposals.get(id);
+  if (p) return { id, why: p.why, kind: 'edit', confirm: !!p.personOnly };
+  const x = s.exports.get(id);
+  return x ? { id, why: x.why, kind: x.kind === 'skill' ? 'skill' : 'export', confirm: false } : null;
+}
+
+/**
+ * What the agent is told when the person settles its proposal, as the person's next message:
+ * the click starts its next turn, so it carries on without anything typed (Kim, 14 December 2026).
+ * @param {{ id: string, why: string, kind: string, confirm: boolean }} p   from agentProposal
+ * @param {'accept' | 'reject'} action
+ * @param {any} [result]   the commit's or the export's result
+ * @param {string} [error] why the accept failed, if it did
+ */
+export function decisionReply(p, action, result = null, error = null) {
+  const what = `${p.id} (${p.why})`;
+  if (error) return `I tried to ${action} ${what}, but it failed: ${error}`;
+  if (action === 'reject') return `I rejected ${what}.`;
+  if (p.kind === 'skill') return `I accepted ${what}: ${result?.action === 'delete' ? 'deleted' : 'saved'} the skill ${result?.skill ?? ''}.`.replace(' .', '.');
+  if (p.kind === 'export') return `I accepted ${what}: exported ${result?.exported ?? 'the file'}.`;
+  const verb = p.confirm ? 'confirmed' : 'accepted';
+  const done = result?.accepted?.length ? `: applied to ${result.accepted.join(', ')}` : (result?.fields?.length || result?.kerningChanged || result?.changed?.length) ? ': applied' : ': nothing applied';
+  const stale = result?.stale?.length ? `; left out ${result.stale.join(', ')}, which changed after the proposal` : '';
+  return `I ${verb} ${what}${done}${stale}.`;
+}
