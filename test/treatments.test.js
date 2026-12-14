@@ -7,6 +7,7 @@ import { checkCompatibility } from '../src/core/checks.js';
 import { findPoint, makeLayer, layerBounds, flattenPath } from '../src/core/model.js';
 import { polygonArea } from '../src/core/geometry.js';
 import { fillLines } from '../src/treatments/fillLines.js';
+import { skeletonOf } from '../src/treatments/skeleton.js';
 import { measureLayer } from '../src/measure/index.js';
 import { registry } from '../src/kernel/index.js';
 import { inkTrap, resolveLength } from '../src/treatments/inkTrap.js';
@@ -548,7 +549,8 @@ test('#295: bake and OTF export keep the lines; a glyph the pattern cannot fill 
     { points: [[100, 350], [100, 500], [500, 500], [500, 350]] },
   ]);
   assert.match(plan(two).reason, /has 2 counters/);
-  assert.match(plan(two, 'shape:*', { count: 5, pattern: 'flow' }).reason, /has a counter/);
+  // Flow reads the B as a skeleton instead: three bars between two junctions, five strands each.
+  assert.equal(plan(two, 'shape:*', { count: 5, pattern: 'flow' }).contours, 15);
   assert.match(plan(two, 'shape:p99').reason, /no closed path p99/);
   // A glyph with only components has no shape of its own: the op refuses '*' there.
   const c = createSession({ font: createSampleFont(), glyph: 'o' });
@@ -631,10 +633,7 @@ test('#295 slice 2: flow strands run end to end along one stroke, fan with it an
     const low = e.filter((p) => p.y < 1);
     assert.ok(low.some((p) => p.x < 80) && low.some((p) => p.x > 520), 'a strand ends on both cut ends of the arch');
   }
-  // What flow does not draw yet says why.
-  const font = createSampleFont();
-  assert.match(fillLines.plan(font.glyphs.o.layers['m-light'], 'shape:*', { pattern: 'flow' }, {}).reason, /has a counter/);
-  assert.match(fillLines.plan(font.glyphs.n.layers['m-light'], 'shape:*', { pattern: 'flow' }, {}).reason, /leaves the shape/);
+  // What flow cannot draw says why.
   assert.match(fillLines.plan(light, 'shape:*', { pattern: 'flow', inset: 90 }, {}).reason, /leaves no room/);
 });
 
@@ -647,7 +646,7 @@ test('#295 slice 2 review: flow finds rounded corners, runs the same way in ever
   assert.equal(rp.ok, true, rp.reason);
   for (const [e] of rp.lines) assert.ok(Math.max(...e.map((/** @type {any} */ p) => p.y)) - Math.min(...e.map((/** @type {any} */ p) => p.y)) > 490, 'strands run the length of the stem, not across it');
   assert.equal(plan(makeLayer('D', 'm', 300, [{ points: [[0, 0], [100, 0], [100, 0], [100, 500], [0, 500]] }]), { count: 4, weight: 6 }).ok, true);
-  assert.match(plan(makeLayer('H', 'm', 300, [{ points: [[0, 0], [200, 0], [200, 110, 'o'], [110, 200, 'o'], [0, 200]] }]), { count: 3, weight: 4 }).reason, /has 3 corners/);
+  assert.match(plan(makeLayer('H', 'm', 300, [{ points: [[0, 0], [200, 0], [200, 110, 'o'], [110, 200, 'o'], [0, 200]] }]), { count: 3, weight: 4 }).reason, /no two walls/);
   // The ends come from the first master, so masters that lean or stretch differently still run alike.
   const both = (/** @type {any[][]} */ light, /** @type {any[][]} */ bold) => {
     const L = makeLayer('bar', 'm-light', 600, [{ points: light }]), B = makeLayer('bar', 'm-bold', 600, [{ points: bold }]);
@@ -673,4 +672,69 @@ test('#295 slice 2 review: flow finds rounded corners, runs the same way in ever
   assert.equal(rd.ok, true, rd.reason);
   const tips = rd.lines.map(([e]) => Math.min(...e.map((/** @type {any} */ p) => p.x)));
   assert.ok(tips.every((x) => Math.abs(x - tips[0]) < 0.5 && x > -50 + 2), 'the strands stop together, short of the tip');
+});
+
+/** A 2 in sans style: a bowl and a spine that turn a sharp corner into a flat foot; w is its stroke. */
+const twoLayer = (/** @type {string} */ master, /** @type {number} */ w) => makeLayer('two', master, 600, [{ points: [[60, 0], [520, 0], [520, w], [60 + 2.2 * w, w], [60 + 2.2 * w, w + 5, 'o'], [420, 260, 'o'], [440, 380], [460, 520, 'o'], [360, 640, 'o'], [260, 640], [150, 640, 'o'], [80, 560, 'o'], [70, 470], [70 + w, 470], [80 + w, 560 - w * 0.6, 'o'], [150, 640 - w, 'o'], [260, 640 - w], [340, 640 - w, 'o'], [440 - w, 520, 'o'], [440 - w, 400], [420 - w, 280, 'o'], [60, 40 + w * 0.3, 'o']] }]);
+
+test('#295 slice 3: flow strands run through junctions and terminals on n and 2, round an o, and a master whose skeleton differs is not drawn', () => {
+  const font = createSampleFont();
+  const env = (/** @type {string} */ name) => ({ glyphs: font.glyphs, master: { id: name, name } });
+  const flow = (/** @type {any} */ layer, /** @type {any} */ e = {}, count = 5) => fillLines.plan(layer, 'shape:*', { pattern: 'flow', count, weight: 6 }, e);
+  // The n: a stem, a nub above the shoulder and the arch, five strands each, alike in both masters.
+  const [nl, nb] = [flow(font.glyphs.n.layers['m-light'], env('Light')), flow(font.glyphs.n.layers['m-bold'], env('Bold'))];
+  for (const r of [nl, nb]) {
+    assert.equal(r.ok, true, r.reason);
+    assert.equal(r.contours, 15);
+  }
+  assert.deepEqual(nl.lines.map((/** @type {any} */ l) => l.map((/** @type {any} */ e) => e.length)), nb.lines.map((/** @type {any} */ l) => l.map((/** @type {any} */ e) => e.length)));
+  const pts = (/** @type {any} */ r) => r.lines.flat(2);
+  // The strands reach the outline at all three terminals: both feet and the top of the nub.
+  const light = pts(nl);
+  assert.ok(light.some((/** @type {any} */ p) => p.y < 0.01 && p.x < 120) && light.some((/** @type {any} */ p) => p.y < 0.01 && p.x > 440), 'strands reach both feet');
+  assert.ok(light.some((/** @type {any} */ p) => p.y > 499.99 && p.x < 120), 'strands reach the top of the stem');
+  // They stop at the junction: nothing is drawn in the middle of its widest inscribed circle.
+  const sk = skeletonOf(font.glyphs.n.layers['m-light'].paths, { spacing: 8, reach: 10 });
+  assert.ok(!('reason' in sk));
+  assert.equal(sk.junctions.length, 1);
+  const [J] = sk.junctions;
+  assert.ok(J.at.x > 80 && J.at.x < 125 && J.at.y > 390 && J.at.y < 450, `the junction is at the shoulder, not ${J.at.x},${J.at.y}`);
+  assert.ok(light.every((/** @type {any} */ p) => Math.hypot(p.x - J.at.x, p.y - J.at.y) > J.r / 2), 'no strand runs through the junction');
+  // The 2: one stroke that turns a sharp corner into its foot, its strands bending round it from
+  // the cut end at the top left to the foot's end, in a light and a heavy master alike.
+  const two = { glyphs: { two: { layers: { 'm-light': twoLayer('m-light', 40), 'm-bold': twoLayer('m-bold', 90) } } } };
+  const [tl, tb] = ['m-light', 'm-bold'].map((m) => flow(two.glyphs.two.layers[m], { ...two, master: { id: m, name: m } }));
+  for (const r of [tl, tb]) {
+    assert.equal(r.ok, true, r.reason);
+    assert.equal(r.contours, 5);
+    for (const [e] of r.lines) {
+      assert.ok(e.some((/** @type {any} */ p) => p.x > 519.99 && p.y < 91), 'a strand ends on the foot\'s cut end');
+      assert.ok(e.some((/** @type {any} */ p) => p.y > 469.99 && p.y < 470.01 && p.x < 161), 'a strand ends on the cut end at the top');
+    }
+  }
+  assert.deepEqual(tl.lines.map((/** @type {any} */ l) => l[0].length), tb.lines.map((/** @type {any} */ l) => l[0].length));
+  // The o: flow round a counter is closed strands, two edges each, as concentric lines are.
+  const ring = flow(font.glyphs.o.layers['m-bold'], env('Bold'), 4);
+  assert.equal(ring.ok, true, ring.reason);
+  assert.equal(ring.contours, 8);
+  assert.ok(ring.lines.every((/** @type {any} */ l) => l.length === 2 && l[0].length === 64));
+  // A Bold n with no nub has a different skeleton from Light's: not drawn there, with the reason.
+  const stub = structuredClone(font.glyphs.n.layers['m-bold']);
+  for (const p of stub.paths[0].points) if (p.y === 500) p.y = 452;
+  const mixed = { glyphs: { n: { layers: { 'm-light': font.glyphs.n.layers['m-light'], 'm-bold': stub } } }, master: { id: 'm-bold', name: 'Bold' } };
+  assert.match(flow(stub, mixed).reason, /the skeleton of the glyph has 1 branch in Bold but 3 branches in the first master/);
+  assert.equal(flow(stub, {}).ok, true, 'on its own the stub n draws');
+});
+
+test('#295 slice 3: live flow strands through the n interpolate, bake and export', async () => {
+  const s = createSession({ font: createSampleFont(), glyph: 'n' });
+  await runCommand(s, 'apply fillLines n --pattern flow --count 5 --weight 6');
+  const lives = s.font.masters.map((m) => liveLayer(s.font.glyphs.n.layers[m.id], treatmentEnv(s.font, m.id)));
+  for (const l of lives) assert.equal(l.layer.paths.length, 15);
+  assert.deepEqual(checkCompatibility(Object.fromEntries(s.font.masters.map((m, i) => [m.id, lives[i].layer]))), []);
+  const { compileFonts } = await import('../src/export/compile.js');
+  const otf = await compileFonts(s.font, { format: 'otf' });
+  assert.equal(otf.failed.length, 0);
+  s.tools.edit([{ op: 'bakeTreatments', glyph: 'n', args: {} }], { why: 'Bake' });
+  for (const m of s.font.masters) assert.equal(s.font.glyphs.n.layers[m.id].paths.length, 15);
 });

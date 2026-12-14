@@ -16,10 +16,11 @@
 // and the strands interpolate. A cut end is the run between two corners (a turn of CORNER° or
 // more, measured over a short length so a slightly rounded corner still counts); a stroke with
 // no corners has round ends at its two farthest points, where the strands stop once the stroke
-// is too narrow to hold them all. A stroke with a counter or a junction is refused with its
-// reason: strands through junctions are slice 3.
+// is too narrow to hold them all. A stroke with a counter or a junction is read as a skeleton
+// instead (skeleton.js), and branchStrands spreads strands along each of its branches the same
+// way, from that branch's lines across (slice 3).
 
-import { polygonArea, pointInPolygon, cubicAt } from '../core/geometry.js';
+import { polygonArea, pointInPolygon, cubicAt, lineIntersection } from '../core/geometry.js';
 import { segmentsOf, segmentCubic } from '../core/model.js';
 
 /** @import { Vec } from '../core/types.js' */
@@ -38,6 +39,7 @@ const STRAND_POINTS = 48; // points along each strand, the same in every master
 const STEPS = 12; // line pieces per curve
 const CORNER = 40; // a turn of this many degrees or more is a corner
 const FINE = 4; // cross-lines sampled per strand point when finding where round ends narrow
+const RING_POINTS = 64; // points round a closed strand (a ring), as concentric lines have
 
 /**
  * A closed path as a Stroke: flattened, repeated points dropped, turned counterclockwise.
@@ -124,6 +126,84 @@ export function strokeStem(stroke, caps) {
   if ('reason' in walls) return walls;
   const a = along(walls.a, STRAND_POINTS), b = along(walls.b, STRAND_POINTS);
   return { stem: Math.max(...a.map((p, i) => Math.hypot(b[i].x - p.x, b[i].y - p.y))) };
+}
+
+/**
+ * Whether some line across the stroke between its walls leaves the shape: then it is not one
+ * stroke (a junction or a bowl), and its skeleton is read instead.
+ * @param {Stroke} stroke @param {Caps} caps
+ */
+export function crossesOut(stroke, caps) {
+  const walls = wallsOf(stroke, caps);
+  if ('reason' in walls) return false;
+  const a = along(walls.a, STRAND_POINTS), b = along(walls.b, STRAND_POINTS);
+  for (let i = 1; i < STRAND_POINTS - 1; i++) if (leaves(a[i], b[i], stroke.pts)) return true;
+  return false;
+}
+
+/**
+ * Strands along one branch of a skeleton (skeleton.js), from its lines across in order: count
+ * strands at (k + ½) / count of the way across each line, after inset off both walls, each
+ * STRAND_POINTS long (RING_POINTS round a ring, closed). At a round end the strands stop where
+ * the branch is too narrow to hold them all, as on one stroke.
+ * @param {{ a: Vec[], b: Vec[], closed: boolean, ends: string[] }} branch
+ * @param {{ count: number, inset: number, weight: number }} o
+ * @returns {{ strands: Vec[][], ends: [Vec, Vec], closed: boolean } | { reason: string }}
+ */
+export function branchStrands(branch, { count, inset, weight }) {
+  const need = count * weight + 2 * inset;
+  let t0 = 0, t1 = 1;
+  if (!branch.closed && branch.ends.includes('round')) {
+    const N = STRAND_POINTS * FINE;
+    const { a, b } = acrossEvenly(branch, N, 0, 1);
+    const wide = a.map((p, i) => Math.hypot(b[i].x - p.x, b[i].y - p.y) >= need);
+    const first = branch.ends[0] === 'round' ? wide.indexOf(true) : 0, last = branch.ends[1] === 'round' ? wide.lastIndexOf(true) : N - 1;
+    if (first < 0 || last - first < FINE) return { reason: `a stroke is nowhere ${round(need)} wide, which ${count} strands ${round(weight)} wide need; use a lighter weight or fewer strands` };
+    t0 = first / (N - 1); t1 = last / (N - 1);
+  }
+  const n = branch.closed ? RING_POINTS : STRAND_POINTS;
+  const { a, b } = acrossEvenly(branch, n, t0, t1);
+  let thin = Infinity;
+  for (let i = 0; i < n; i++) thin = Math.min(thin, Math.hypot(b[i].x - a[i].x, b[i].y - a[i].y));
+  if (2 * inset >= thin) return { reason: `an inset of ${round(inset)} leaves no room: it must be under ${round(thin / 2)}, half the thinnest part of a stroke` };
+  if (need > thin + 1e-6) return { reason: `${count} strands ${round(weight)} wide need ${round(need)}, but a stroke is ${round(thin)} wide at its thinnest; use a lighter weight or fewer strands` };
+  /** @type {Vec[][]} */
+  const strands = Array.from({ length: count }, () => []);
+  for (let i = 0; i < n; i++) {
+    const g = inset / Math.hypot(b[i].x - a[i].x, b[i].y - a[i].y);
+    for (let k = 0; k < count; k++) {
+      const t = g + ((k + 0.5) / count) * (1 - 2 * g);
+      strands[k].push({ x: a[i].x + (b[i].x - a[i].x) * t, y: a[i].y + (b[i].y - a[i].y) * t });
+    }
+  }
+  const dir = (/** @type {number} */ i) => {
+    const dx = b[i].x - a[i].x, dy = b[i].y - a[i].y, l = Math.hypot(dx, dy) || 1;
+    return { x: dx / l, y: dy / l };
+  };
+  return { strands, ends: [dir(0), dir(n - 1)], closed: branch.closed };
+}
+
+/**
+ * n lines across a branch, evenly by the length of its middle line, between the fractions t0
+ * and t1 of it; round a ring, n lines from the first on, not repeating it.
+ * @param {{ a: Vec[], b: Vec[], closed: boolean }} branch @param {number} n @param {number} t0 @param {number} t1
+ */
+function acrossEvenly({ a, b, closed }, n, t0, t1) {
+  const m = a.length, mid = a.map((p, i) => ({ x: (p.x + b[i].x) / 2, y: (p.y + b[i].y) / 2 }));
+  const cum = [0];
+  for (let i = 1; i < m + (closed ? 1 : 0); i++) cum.push(cum[i - 1] + Math.hypot(mid[i % m].x - mid[i - 1].x, mid[i % m].y - mid[i - 1].y));
+  const total = cum[cum.length - 1];
+  /** @type {Vec[]} */ const oa = [];
+  /** @type {Vec[]} */ const ob = [];
+  let k = 0;
+  for (let i = 0; i < n; i++) {
+    const d = closed ? (i / n) * total : (t0 + (i / (n - 1)) * (t1 - t0)) * total;
+    while (k < cum.length - 2 && cum[k + 1] < d) k++;
+    const t = (d - cum[k]) / (cum[k + 1] - cum[k] || 1), j = (k + 1) % m;
+    oa.push({ x: a[k].x + (a[j].x - a[k].x) * t, y: a[k].y + (a[j].y - a[k].y) * t });
+    ob.push({ x: b[k].x + (b[j].x - b[k].x) * t, y: b[k].y + (b[j].y - b[k].y) * t });
+  }
+  return { a: oa, b: ob };
 }
 
 /**
@@ -293,6 +373,44 @@ function leaves(a, b, poly) {
 }
 
 /**
+ * An offset edge with its backward runs trimmed. Inside a sharp corner whose samples sit closer
+ * than half the weight, a few offset segments run backwards past the corner. Each such run,
+ * widened until the edge either side runs forwards into it, collapses to the point where those
+ * two sides meet: the corner the edge should have. The point count stays the same in every
+ * master. An edge that would lose more than a quarter of its points bends tighter than half the
+ * weight everywhere (a ring offset past its own centre): null. An open edge (a strand's) keeps
+ * its two end points, so a run that reaches one is null too.
+ * @param {Vec[]} edge @param {Vec[]} c the centre line @param {boolean} [closed]
+ */
+export function trimmed(edge, c, closed = true) {
+  const n = edge.length, at = (/** @type {number} */ i) => ((i % n) + n) % n;
+  const dot = (/** @type {Vec} */ p, /** @type {Vec} */ q, /** @type {number} */ i) => (q.x - p.x) * (c[at(i + 1)].x - c[at(i)].x) + (q.y - p.y) * (c[at(i + 1)].y - c[at(i)].y);
+  const out = [...edge], done = new Uint8Array(n);
+  let lost = 0;
+  for (let i = 0; i < (closed ? n : n - 1); i++) {
+    if (done[i] || dot(edge[i], edge[at(i + 1)], i) > 0) continue;
+    // Points lo..hi (counted on from i, so hi may pass n) collapse to one meeting point.
+    let lo = i, hi = i + 1;
+    for (;;) {
+      if (hi - lo + 1 > n / 4) return null;
+      if (!closed && (lo < 2 || hi > n - 3)) return null;
+      const a0 = edge[at(lo - 2)], a1 = edge[at(lo - 1)], b0 = edge[at(hi + 1)], b1 = edge[at(hi + 2)];
+      const hit = lineIntersection(a1, { x: a1.x - a0.x, y: a1.y - a0.y }, b0, { x: b1.x - b0.x, y: b1.y - b0.y });
+      if (!hit) return null;
+      const m = hit.point;
+      // The kept point before the run must still run forwards into the corner, and the corner
+      // forwards into the kept point after it; otherwise the run takes one more point that side.
+      if (dot(a1, m, lo - 1) <= 0 || dot(a0, a1, lo - 2) <= 0) { lo--; continue; }
+      if (dot(m, b0, hi) <= 0 || dot(b0, b1, hi + 1) <= 0) { hi++; continue; }
+      for (let k = lo; k <= hi; k++) { out[at(k)] = { x: round(m.x), y: round(m.y) }; done[at(k)] = 1; }
+      lost += hi - lo;
+      break;
+    }
+  }
+  return lost > n / 4 ? null : out;
+}
+
+/**
  * The outline of an open strand weight 2·half wide: its right edge forward, then its left edge
  * back, with mitred bends, one closed contour turning the outline's way (sign). Its two ends lie
  * along the end cross-lines (ends, unit directions), so a strand stops on a slanted cap instead
@@ -325,8 +443,12 @@ export function strandOutline(c, half, sign, ends) {
     left.push({ x: round(c[i].x + mx * half), y: round(c[i].y + my * half) });
     right.push({ x: round(c[i].x - mx * half), y: round(c[i].y - my * half) });
   }
+  // Where the strand bends tighter than half its weight, the inner edge's backward run collapses
+  // to its corner, as a concentric line's does.
+  const r = trimmed(right, c, false), l = trimmed(left, c, false);
+  if (!r || !l) return null;
   // Right edge forward then left edge back runs counterclockwise round the strand.
-  const loop = [...right, ...left.reverse()];
+  const loop = [...r, ...l.reverse()];
   return sign > 0 ? loop : loop.reverse();
 }
 

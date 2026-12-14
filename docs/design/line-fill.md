@@ -2,7 +2,7 @@
 
 > Exported from the live design doc: https://claude.ai/artifact/Kpg78B2ZseaDyQ3fENS7GU
 
-14 December 2026 · Kim Granlund. Built in slices: slice 0 (the shape target kind) is PR 321; slice 1 (the concentric pattern) is `src/treatments/fillLines.js`.
+14 December 2026 · Kim Granlund. Built in slices: slice 0 (the shape target kind) is PR 321; slice 1 (the concentric pattern) is `src/treatments/fillLines.js`; slice 2 (flow along one stroke) is `src/treatments/flowLines.js`; slice 3 (the skeleton: junctions, terminals and counters) is `src/treatments/skeleton.js`.
 
 ## Goal and scope
 
@@ -10,7 +10,7 @@ A live treatment, `fillLines`, draws a glyph's shape as thin lines instead of so
 
 In scope: attach, tune, bake and export the treatment, with the same strand count in every master so the result interpolates.
 
-Out of scope for now: a colour-font output (outline layer plus line layer), guide strokes drawn by the designer, splitting a figure into regions (ball, bowl, spine, tail) with a rule each, which moved here from #299 and comes after slice 4, and merging strands across a junction.
+Out of scope for now: a colour-font output (outline layer plus line layer), guide strokes drawn by the designer, splitting a figure into regions (ball, bowl, spine, tail) with a rule each, which moved here from #299 and comes after slice 4, merging strands across a junction, and flow over overlapping paths (remove overlap first).
 
 ## Model
 
@@ -63,13 +63,25 @@ Branches are ordered by where they start (bottom to top, then left to right), so
 4. **Strands.** Strand `k` sits `(k + ½) / count` of the way along each cross-line, after `inset` is taken off both walls. So the strands end on both caps and fan with the walls, and the outer strands sit inside the outline, as concentric lines do. `count × weight + 2 × inset` must fit across the thinnest cross-line, or the request is refused (lighter weight or fewer strands). At a round end the strands stop together where the stroke is still that wide, rather than meeting in a point.
 5. **Outline.** Each strand is one closed contour `weight` wide, with mitred bends, turning the outline's way. Its ends lie along the end cross-lines, so a strand stops on a slanted cap instead of poking past it.
 
-A cross-line that leaves the shape (a junction, as in n, or a bowl) is refused with its reason, as is a part with a counter; slice 3 brings the skeleton for those. On the I a frame redraws in well under the 4 ms budget (budget test).
+A stroke whose cross-lines would leave the shape (a junction, as in n, or a bowl), or that has a counter or one to three corners, is read as a skeleton instead. On the I a frame redraws in well under the 4 ms budget (budget test).
+
+**Built in slice 3: junctions, terminals and counters** (`src/treatments/skeleton.js`). The skeleton is read from the outline itself, not a raster, by the shrinking-ball method (Ma, Bae and Choi, 2012):
+
+1. **Samples.** Each loop (outer path counterclockwise, counters clockwise, so the inside is on the left) is sampled every em / 125 units from its first node. A corner sharper than 30° is a sample of its own, and a concave one (a crotch) gets a fan of samples whose normals turn from one side's to the other's, so the balls sweep round it.
+2. **Balls.** From each sample a ball tangent to the outline there shrinks until no other sample lies inside it. The sample it last shrank to is the partner, and the point where the ball touches the other wall (on the outline between samples) is one end of a line across.
+3. **Walls.** A pair whose contacts are less than 145° apart round the ball, or fewer than four radii apart along the outline, is a corner's spur or a cap, not two walls; those samples belong to no wall. That prunes the spurs a skeleton grows into every convex corner. A run is a stretch of wall samples whose partners move steadily along another stretch; where they jump, the outline has passed a junction, and where they come back along the run itself, it has turned round a terminal. Two runs that are each other's partners are the two walls of a branch.
+4. **Lines across.** Each wall's samples give a line to their contact on the other wall; samples on a corner inside a wall take their partner from the samples either side, so the lines fan round a sharp bend (the 2's foot) instead of cutting it. The lines are kept in a steady order along both walls.
+5. **Ends.** Between a branch's two walls lies a terminal: with two corners it is a cut end and the walls run on to them; otherwise it is a round end and they run to its tip, where the strands stop together once the stroke is too narrow to hold them all, as on one stroke. Where a branch's walls meet other branches' walls is a junction: the lines whose middle is inside the junction's widest inscribed circle are dropped, leaving a small open joint.
+6. **Rings.** A branch whose walls run all the way round two loops (an o, or a 0 with no junction) is a ring: its strands are closed, 64 points each, drawn with two edges as concentric lines are.
+7. **Strands.** Along each branch, the lines are spaced evenly by the length of their middle, 48 per strand, and strand `k` sits `(k + ½) / count` of the way across each, after `inset` off both walls, exactly as on one stroke. Where a strand bends tighter than half its weight, its inner edge's backward run collapses to its corner, as a concentric line's does.
+
+On the sample n the skeleton is three branches (stem, the nub above the shoulder, and the arch with the right stem) and one junction, in Light and in Bold; a frame redraws in about 2 ms (budget test). Branches are ordered by where their first wall sits along the paths (segment and fraction), and wall A is the one that comes first, so they correspond in every compatible master.
 
 ## Masters and compatibility
 
 Every master draws the same strands with the same point counts, or the treatment is not drawn there. The lines take the place, in the path list, of the first path they replace, and get fresh ids as every other treatment's new paths do. Masters correspond by path order and point count, which are the same in every master by construction, so instances blend the lines like any other compatible paths.
 
-- The skeleton graph is compared across masters: the same number of branches and the same end points and junctions, in the same order. A master whose graph differs gets `drawn: false` with a reason such as "the skeleton of n has 3 branches in Light and 4 in Bold", and the other masters still draw. That is the rule other treatments already follow.
+- The skeleton graph is compared across masters: the same number of branches, with the same kind of ends (cut, round, junction) and the same loops for their walls, in the same order. A master whose graph differs gets `drawn: false` with a reason such as "the skeleton of n has 1 branch in Bold but 3 branches in the first master", and the other masters still draw. That is the rule other treatments already follow. The first master's signature is cached against its paths, so a frame in another master does not read its skeleton again.
 - `weight` and `inset` may differ per master (`{ Light: 4, Bold: 7 }`). `count` and `mode` may not.
 - Interpolated instances blend the strands point by point, since the masters' strands correspond by id.
 - `tune` changes `count`, `weight` and `inset` live, and cut mode draws the strands over the outline, as for other placed treatments.
@@ -98,4 +110,8 @@ Registering the treatment leaves what the model sees unchanged: `node evals/mode
 - **2026-12-14. Lines keep their place in the path list; ids stay fresh (review of PR 322).** The earlier promise of ids such as `lf1/s3/n12` is dropped: every treatment makes its new paths with fresh ids, and order plus point count already make the masters compatible.
 - **2026-12-14. Flow on one stroke runs between its two walls; the skeleton waits for junctions (slice 2).** A single stroke has one branch, so its walls give the strands directly, exactly and fast. Strands sit at `(k + ½) / count` across, not evenly from −1 to 1 as first planned, so the outer strands stay inside the outline and both patterns space lines the same way.
 - **2026-12-14. Flow's ends come from the first master, by node id; strands must fit; round ends stop short (review of PR 323).** Choosing the ends in each master let a leaning or stretched master run its strands the other way while still passing as compatible. A weight wider than the stroke allows overlapped the strands and pushed them past the outline, and round ends gathered every strand into one solid point.
+- **2026-12-14. The skeleton comes from shrinking balls on the outline's samples, not a distance field (slice 3).** A ball per sample gives both the medial axis and, directly, the line across to the other wall, which is what the strands need; it reads the sample n in about 1.5 ms. A raster distance field had already cost about 12 ms a frame for concentric lines. Source: J. Ma, S. W. Bae, S. Choi, "3D medial axis point approximation using nearest neighbors and the normal field", The Visual Computer 28 (2012), checked 14 December 2026.
+- **2026-12-14. Spurs are pruned by the angle at the ball, not by length (slice 3).** A pair whose contacts are under 145° apart round its ball is a corner's spur. Pruning by a branch's length against its width gave the sample n's short nub a branch in Light and none in Bold, so the masters disagreed; the angle test keeps the nub in both and still drops the spur into the 2's sharp outer corner, so its strands bend round the corner into the foot.
+- **2026-12-14. A single stroke keeps the walls method of slice 2; everything else is read as a skeleton (slice 3).** Which one a part gets is decided in the first master. The walls method is exact and its results (and their evals) stay the same; the skeleton takes the shapes it refused: junctions, counters, bends that turn a corner.
+- **2026-12-14. Flow round a counter with no junction draws rings (slice 3).** An o in flow mode gets closed strands spaced by the skeleton's lines across, drawn with two edges as concentric lines are, rather than being refused; `pattern concentric` stays the default.
 - **2026-12-14. The treatment is `fillLines`, and its first parameter is `pattern`.** The vocabulary already has `lineFill` as the specimen trait (#299), and `apply --mode` already means live or bake. The default pattern is `concentric` until flow is built.

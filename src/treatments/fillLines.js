@@ -20,10 +20,11 @@
 // mode, because apply's --mode already says live or bake.
 
 import { newId, unitsPerEmOf, flattenPath } from '../core/model.js';
-import { polygonArea, pointInPolygon, lineIntersection } from '../core/geometry.js';
+import { polygonArea, pointInPolygon } from '../core/geometry.js';
 import { inkOutline } from '../pathops/index.js';
 import { resolveLength } from './inkTrap.js';
-import { strokeOf, capsOf, strokeStem, flowStrands, strandOutline } from './flowLines.js';
+import { strokeOf, capsOf, strokeStem, flowStrands, strandOutline, crossesOut, branchStrands, trimmed } from './flowLines.js';
+import { skeletonOf, signature } from './skeleton.js';
 
 /** @import { Vec } from '../core/types.js' */
 
@@ -31,7 +32,8 @@ const PATTERNS = ['concentric', 'flow'];
 const POINTS = 64; // points per line edge, the same in every master
 const STEPS = 12; // line pieces per curve when measuring distances
 const SAMPLES = 9; // exact distance samples along each spoke
-const LOOP_REACH = 12; // edges ahead each edge of a line is checked against for a small loop
+const LOOP_REACH = 12;
+const SKELETON_SPACING = 125; // a skeleton samples the outline every em / this many units // edges ahead each edge of a line is checked against for a small loop
 
 export const fillLines = {
   id: 'fillLines',
@@ -81,7 +83,7 @@ function plan(layer, target, params, env = {}) {
   const where = shape === '*' ? 'the glyph' : shape;
   if (pattern === 'flow') return planFlow(layer, parts, { count, params, env, where, paths, flat, overlap });
   for (const part of parts) {
-    if (part.counters.length > 1) return { ok: false, reason: `a part of ${where} has ${part.counters.length} counters; concentric lines go round a part with at most one (flow through shapes like 8 and B comes with junctions)` };
+    if (part.counters.length > 1) return { ok: false, reason: `a part of ${where} has ${part.counters.length} counters; concentric lines go round a part with at most one; use pattern flow for shapes like 8 and B` };
   }
 
   // Spokes, and the stem: the thickest stroke, twice the greatest depth half way along a spoke.
@@ -121,50 +123,110 @@ function plan(layer, target, params, env = {}) {
 }
 
 /**
- * The flow pattern: count strands along each part, which must be one stroke with no counter.
- * The ends of each stroke are chosen in the glyph's first master and named by node id, so every
- * master runs its strands between the same nodes, the same way.
+ * The flow pattern: count strands along each stroke. A part that is one stroke with two ends
+ * runs its strands between its walls (flowLines.js); any other part (a junction, a bowl, a
+ * counter, a bend that turns a corner) is read as a skeleton and its strands run along each
+ * branch (skeleton.js). Which way a part is read, and a single stroke's ends, come from the
+ * glyph's first master, so every master draws the same strands; a master whose skeleton differs
+ * from the first master's is not drawn, and says why.
  * @param {any} layer
  * @param {{ outer: Vec[], counters: Vec[][], sign: number }[]} parts
  * @param {{ count: number, params: any, env: any, where: string, paths: any[], flat: Vec[][], overlap: boolean }} o
  */
 function planFlow(layer, parts, { count, params, env, where, paths, flat, overlap }) {
-  if (overlap) return { ok: false, reason: `the paths of ${where} overlap; flow strands follow one path at a time for now (strands through junctions come later), so remove overlap first or fill one path` };
-  for (const part of parts) {
-    if (part.counters.length) return { ok: false, reason: `a part of ${where} has a counter; flow strands run between two ends, so use pattern concentric for a closed stroke such as o` };
-  }
+  if (overlap) return { ok: false, reason: `the paths of ${where} overlap; flow strands follow one outline at a time, so remove overlap first or fill one path` };
   const upm = unitsPerEmOf(env);
   const layers = env.glyphs?.[layer.glyph]?.layers;
   const firstMaster = layers ? Object.keys(layers)[0] : null;
-  const strokes = [];
+  const refLayer = firstMaster && firstMaster !== layer.masterId ? layers[firstMaster] : null;
+  const shape = { spacing: upm / SKELETON_SPACING, reach: upm / 100 };
+  /** @type {any[]} */
+  const pieces = [];
   for (const part of parts) {
-    const path = paths[flat.indexOf(part.outer)];
-    const stroke = strokeOf(path);
-    // The reference: the same path in the first master, or this one when it is the first.
-    const ref = firstMaster && firstMaster !== layer.masterId ? layers[firstMaster].paths.find((/** @type {any} */ p) => p.id === path.id) : null;
-    const caps = capsOf(ref ? strokeOf(ref) : stroke, upm / 100);
-    if ('reason' in caps) return { ok: false, reason: `${caps.reason} in ${where}` };
-    const stem = strokeStem(stroke, caps);
-    if ('reason' in stem) return { ok: false, reason: `${stem.reason} in ${where}` };
-    strokes.push({ stroke, caps, stem: stem.stem, sign: part.sign });
+    const own = [part.outer, ...part.counters].map((poly) => paths[flat.indexOf(poly)]);
+    // The same paths in the first master, or this one when it is the first.
+    const ref = refLayer ? own.map((p) => refLayer.paths.find((/** @type {any} */ q) => q.id === p.id)) : own;
+    if (ref.some((p) => !p)) return { ok: false, reason: `the paths of ${where} are not the same in every master; make the masters compatible first` };
+    const one = part.counters.length ? null : singleStroke(ref[0], upm);
+    if (one) {
+      const stroke = strokeOf(own[0]);
+      const stem = strokeStem(stroke, one);
+      if ('reason' in stem) return { ok: false, reason: `${stem.reason} in ${where}` };
+      pieces.push({ stroke, caps: one, stem: stem.stem, sign: part.sign });
+      continue;
+    }
+    const sk = skeletonOf(own, shape);
+    if ('reason' in sk) return { ok: false, reason: `${sk.reason} in ${where}` };
+    if (refLayer) {
+      const want = refSignature(refLayer, ref, shape);
+      const have = signature(sk);
+      if (want !== have) return { ok: false, reason: `the skeleton of ${where} has ${branchCount(have)} in ${env.master?.name ?? layer.masterId} but ${branchCount(want)} in the first master, so their strands would not match; make the strokes meet the same way in every master` };
+    }
+    // A branch is as wide as its widest line across; the default weight scales with the widest.
+    let stem = 0;
+    for (const b of sk.branches) for (let i = 0; i < b.a.length; i++) stem = Math.max(stem, Math.hypot(b.b[i].x - b.a[i].x, b.b[i].y - b.a[i].y));
+    pieces.push({ branches: sk.branches, stem, sign: part.sign });
   }
-  // The stem is the widest cross-line of any part; the default weight and inset scale with it.
-  const stem = Math.max(...strokes.map((x) => x.stem));
+  const stem = Math.max(...pieces.map((x) => x.stem));
   const lengths = resolveWeightInset(params, { stem, unitsPerEm: upm, master: env.master });
   if ('reason' in lengths) return { ok: false, reason: lengths.reason };
   const { w, gap } = lengths;
   /** @type {Vec[][][]} */
   const lines = [];
-  for (const { stroke, caps, sign } of strokes) {
-    const r = flowStrands(stroke, caps, { count, inset: gap, weight: w });
-    if ('reason' in r) return { ok: false, reason: `${r.reason} in ${where}` };
-    for (const [k, strand] of r.strands.entries()) {
-      const edge = strandOutline(strand, w / 2, sign, r.ends);
-      if (!edge || selfCrosses(edge)) return { ok: false, reason: `strand ${k + 1} of ${count} is too tight for a weight of ${round(w)} in ${where} (its edges would cross); use a lighter weight or fewer strands` };
-      lines.push([edge]);
+  const tight = (/** @type {number} */ k) => ({ ok: false, reason: `strand ${k + 1} of ${count} is too tight for a weight of ${round(w)} in ${where} (its edges would cross); use a lighter weight or fewer strands` });
+  for (const piece of pieces) {
+    if (!piece.branches) {
+      const r = flowStrands(piece.stroke, piece.caps, { count, inset: gap, weight: w });
+      if ('reason' in r) return { ok: false, reason: `${r.reason} in ${where}` };
+      for (const [k, strand] of r.strands.entries()) {
+        const edge = strandOutline(strand, w / 2, piece.sign, r.ends);
+        if (!edge || selfCrosses(edge)) return tight(k);
+        lines.push([edge]);
+      }
+      continue;
+    }
+    for (const branch of piece.branches) {
+      const r = branchStrands(branch, { count, inset: gap, weight: w });
+      if ('reason' in r) return { ok: false, reason: `${r.reason} in ${where}` };
+      for (const [k, strand] of r.strands.entries()) {
+        // A ring is drawn as concentric lines are: two edges, the outer one the glyph's way.
+        const edges = r.closed ? ribbon(strand, w / 2, piece.sign) : [strandOutline(strand, w / 2, piece.sign, r.ends)];
+        if (!edges || edges.some((e) => !e || selfCrosses(e))) return tight(k);
+        lines.push(/** @type {Vec[][]} */ (edges));
+      }
     }
   }
-  return { ok: true, pattern: 'flow', count, weight: round(w), inset: round(gap), stem: round(stem), contours: lines.length, lines, replace: paths.map((/** @type {any} */ p) => p.id) };
+  const contours = lines.reduce((n, l) => n + l.length, 0);
+  return { ok: true, pattern: 'flow', count, weight: round(w), inset: round(gap), stem: round(stem), contours, lines, replace: paths.map((/** @type {any} */ p) => p.id) };
+}
+
+/** "3 branches" from a signature. @param {string} sig */
+const branchCount = (sig) => { const n = sig ? sig.split(', ').length : 0; return `${n} branch${n === 1 ? '' : 'es'}`; };
+
+/**
+ * A part's two ends when it is one stroke whose lines across stay inside it, else null.
+ * @param {any} path @param {number} upm
+ */
+function singleStroke(path, upm) {
+  const stroke = strokeOf(path);
+  const caps = capsOf(stroke, upm / 100);
+  if ('reason' in caps || crossesOut(stroke, caps)) return null;
+  return caps;
+}
+
+/** The first master's skeleton signatures, per layer and paths, so other masters compare without reading it every frame. */
+const refSignatures = new WeakMap();
+
+/**
+ * The signature of the first master's skeleton for these paths, cached on its layer.
+ * @param {any} refLayer @param {any[]} ref @param {{ spacing: number, reach: number }} shape
+ */
+function refSignature(refLayer, ref, shape) {
+  let byKey = refSignatures.get(refLayer.paths);
+  if (!byKey) { byKey = new Map(); refSignatures.set(refLayer.paths, byKey); }
+  const key = `${ref.map((p) => p.id).join(' ')} ${shape.spacing}`;
+  if (!byKey.has(key)) { const sk = skeletonOf(ref, shape); byKey.set(key, 'reason' in sk ? '' : signature(sk)); }
+  return byKey.get(key);
 }
 
 /**
@@ -344,42 +406,6 @@ function deepestPoint(poly) {
     if (!moved) step /= 2;
   }
   return { at, depth };
-}
-
-/**
- * An offset edge with its backward runs trimmed. Inside a sharp corner whose samples sit closer
- * than half the weight, a few offset segments run backwards past the corner. Each such run,
- * widened until the edge either side runs forwards into it, collapses to the point where those
- * two sides meet: the corner the edge should have. The point count stays the same in every
- * master. An edge that would lose more than a quarter of its points bends tighter than half the
- * weight everywhere (a ring offset past its own centre): null.
- * @param {Vec[]} edge @param {Vec[]} c the centre line
- */
-function trimmed(edge, c) {
-  const n = edge.length, at = (/** @type {number} */ i) => ((i % n) + n) % n;
-  const dot = (/** @type {Vec} */ p, /** @type {Vec} */ q, /** @type {number} */ i) => (q.x - p.x) * (c[at(i + 1)].x - c[at(i)].x) + (q.y - p.y) * (c[at(i + 1)].y - c[at(i)].y);
-  const out = [...edge], done = new Uint8Array(n);
-  let lost = 0;
-  for (let i = 0; i < n; i++) {
-    if (done[i] || dot(edge[i], edge[at(i + 1)], i) > 0) continue;
-    // Points lo..hi (counted on from i, so hi may pass n) collapse to one meeting point.
-    let lo = i, hi = i + 1;
-    for (;;) {
-      if (hi - lo + 1 > n / 4) return null;
-      const a0 = edge[at(lo - 2)], a1 = edge[at(lo - 1)], b0 = edge[at(hi + 1)], b1 = edge[at(hi + 2)];
-      const hit = lineIntersection(a1, { x: a1.x - a0.x, y: a1.y - a0.y }, b0, { x: b1.x - b0.x, y: b1.y - b0.y });
-      if (!hit) return null;
-      const m = hit.point;
-      // The kept point before the run must still run forwards into the corner, and the corner
-      // forwards into the kept point after it; otherwise the run takes one more point that side.
-      if (dot(a1, m, lo - 1) <= 0 || dot(a0, a1, lo - 2) <= 0) { lo--; continue; }
-      if (dot(m, b0, hi) <= 0 || dot(b0, b1, hi + 1) <= 0) { hi++; continue; }
-      for (let k = lo; k <= hi; k++) { out[at(k)] = { x: round(m.x), y: round(m.y) }; done[at(k)] = 1; }
-      lost += hi - lo;
-      break;
-    }
-  }
-  return lost > n / 4 ? null : out;
 }
 
 /**
