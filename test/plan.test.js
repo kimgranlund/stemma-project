@@ -41,10 +41,12 @@ test('--plan --json returns the diff as data, keyed by stable id', async () => {
 
 test('a plan says when the real run would become a proposal, and why', async () => {
   const s = fresh();
-  const r = await runCommand(s, 'edit removeOverlap --plan --json');
+  const r = await s.asAgent(() => runCommand(s, 'edit removeOverlap --plan --json'));
   assert.equal(r.planned, true);
   assert.match(r.wouldPropose, /removeOverlap always asks for review/);
   assert.equal(s.state.proposals.size, 0);
+  // The person's line would apply: the caller policy holds no edit of theirs.
+  assert.equal((await runCommand(s, 'edit removeOverlap --plan --json')).wouldPropose, undefined);
 });
 
 test('--plan and --propose do not mix; --json alone is refused', async () => {

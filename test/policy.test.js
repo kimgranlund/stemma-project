@@ -42,11 +42,11 @@ test('every caller gets what the approved table says, in every column, with a re
 test('the font\'s settings set where the columns split', () => {
   // Exactly the threshold is still an ordinary edit; one more is large.
   assert.equal(decide('agent', { glyphs: 20 }, settings).verdict, 'direct');
-  assert.deepEqual(decide('agent', { glyphs: 21 }, settings), { verdict: 'propose', column: 'large', reason: 'it changes 21 glyphs; more than 20 are reviewed first (reviewThreshold)' });
+  assert.deepEqual(decide('agent', { glyphs: 21 }, settings), { verdict: 'propose', column: 'large', reason: 'touches 21 glyphs, more than 20' });
   assert.equal(decide('agent', { glyphs: 21 }, { ...settings, reviewThreshold: { glyphs: 50 } }).verdict, 'direct');
   // Kerning pairs count against the same threshold, and the reason says which.
-  assert.match(decide('agent', { glyphs: 2, pairs: 30 }, settings).reason ?? '', /it changes 30 kerning pairs/);
-  assert.match(decide('agent', { glyphs: 1, pairs: 0 }, { ...settings, reviewThreshold: { glyphs: 0 } }).reason ?? '', /it changes 1 glyph;/);
+  assert.match(decide('agent', { glyphs: 2, pairs: 30 }, settings).reason ?? '', /^changes 30 kerning pairs, more than 20$/);
+  assert.match(decide('agent', { glyphs: 1, pairs: 0 }, { ...settings, reviewThreshold: { glyphs: 0 } }).reason ?? '', /^touches 1 glyph, more than 0$/);
   assert.equal(decide('agent', { glyphs: 1, ops: ['removeOverlap'] }, { ...settings, alwaysPropose: [] }).verdict, 'direct');
   // An export is reviewed while alwaysPropose lists it, as before the table; "export" in ops is the same act.
   assert.equal(decide('agent', { export: true }, { ...settings, alwaysPropose: [] }).verdict, 'direct');
@@ -67,7 +67,7 @@ test('the strictest column wins; on a tie the first names it, with words for a r
   // An edit column that holds back gives its own reason.
   assert.deepEqual(decide('mcp', { glyphs: 3, ops: [] }, settings), { verdict: 'propose', column: 'edit', reason: 'edits by an MCP client are reviewed first' });
   // Repeated ops are named once; a designer is never held back.
-  assert.equal(decide('agent', { glyphs: 1, ops: ['removeOverlap', 'removeOverlap'] }, settings).reason, 'removeOverlap is always reviewed first (alwaysPropose)');
+  assert.equal(decide('agent', { glyphs: 1, ops: ['removeOverlap', 'removeOverlap'] }, settings).reason, 'removeOverlap always asks for review');
   assert.equal(decide('person', { glyphs: 500, ops: ['removeOverlap'], export: true }, settings).reason, null);
   assert.equal(stricter('direct', 'propose'), 'propose');
   assert.equal(stricter('refuse', 'propose'), 'refuse');

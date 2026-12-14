@@ -1,0 +1,366 @@
+{
+ "run": "2026-12-14T05:30:53.227Z",
+ "model": "claude-opus-5-5",
+ "git": "f52558b",
+ "dirty": false,
+ "config": "31d9576fbce6",
+ "system": "7d23bcad169b",
+ "tools": "f969e2f9b8a7",
+ "skills": "0d498b069ae0",
+ "casesFile": "evals/agent.json",
+ "cases": "784821360a40",
+ "effort": "medium",
+ "repeats": [
+  {
+   "repeat": 1,
+   "summary": {
+    "cases": 8,
+    "scored": 8,
+    "infraErrors": 0,
+    "passed": 8,
+    "byCategory": {
+     "view": [
+      4,
+      4
+     ],
+     "deictic": [
+      2,
+      2
+     ],
+     "ticket": [
+      2,
+      2
+     ]
+    },
+    "askedWhenVague": "0/0",
+    "askedWhenClear": 0,
+    "fallbacks": 0,
+    "toolCalls": 22,
+    "toolErrors": 2,
+    "modelCalls": 28,
+    "medianSeconds": 6.5305,
+    "medianCost": 0.11770330000000001,
+    "totalCost": 0.9508736,
+    "outputTokens": 4729
+   },
+   "records": [
+    {
+     "id": "view-zones-pane-flag",
+     "category": "view",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 6,
+     "toolErrors": 1,
+     "modelCalls": 6,
+     "usage": {
+      "input_tokens": 14,
+      "cache_creation_input_tokens": 20017,
+      "cache_read_input_tokens": 96507,
+      "output_tokens": 755
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "I fixed the one thing the Zones pane flagged. In the Light n, the corner n20 at the top of the arch sat at y 514. That's 2 units above the x-height overshoot zone, which runs from 500 to 512. I moved it down 2 units to y 512. A new check shows nothing left outside a zone.\n\nThe Bold master has no overshoot zones set, so this check can't flag anything there.\n\nThe check found one more problem that isn't a zone issue: the n's outer path p1 runs clockwise in both masters, which is the wrong direction for an outer path. Should I fix that too?"
+     ],
+     "ms": 8691,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 1,
+     "undo": [
+      "Bring n20 into the Light x-height zone"
+     ],
+     "script": [
+      "# request: Fix what this pane flags.",
+      "glyph n",
+      "master Light",
+      "status",
+      "check",
+      "inspect n20",
+      "# failed (agent): edit [{\"op\":\"nudgeNodes\",\"args\":{\"ids\":[\"n20\"],\"dy\":-2},\"master\":\"Light\"}] --glyph n --master Light -- Bring n20 into the Light x-height zone",
+      "edit [{\"op\":\"nudgeNodes\",\"args\":{\"ids\":[\"n20\"],\"dx\":0,\"dy\":-2},\"master\":\"Light\"}] --glyph n --master Light -- Bring n20 into the Light x-height zone",
+      "check",
+      "# end of request"
+     ],
+     "unknownWords": []
+    },
+    {
+     "id": "view-show-bold-proof-unkerned",
+     "category": "view",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 2,
+     "toolErrors": 0,
+     "modelCalls": 3,
+     "usage": {
+      "input_tokens": 8,
+      "cache_creation_input_tokens": 18760,
+      "cache_read_input_tokens": 36798,
+      "output_tokens": 319
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "Proof is now showing the Bold n on its own, with kerning off. To see it beside its neighbours again (v n o), clear the Proof text and it goes back to the glyphs in view."
+     ],
+     "ms": 5641,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 0,
+     "undo": [],
+     "script": [
+      "# request: Show me the Bold n in Proof without kerning.",
+      "glyph n",
+      "master Light",
+      "view --scene proof --glyph n --master Bold --kerning off",
+      "view --proof n",
+      "# end of request"
+     ],
+     "unknownWords": []
+    },
+    {
+     "id": "view-open-zones-pane",
+     "category": "view",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 2,
+     "toolErrors": 0,
+     "modelCalls": 3,
+     "usage": {
+      "input_tokens": 8,
+      "cache_creation_input_tokens": 20351,
+      "cache_read_input_tokens": 38478,
+      "output_tokens": 220
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "I need the pane id for Zones; describe(\"ui\") lists them.I opened the Zones pane on the left. The canvas now draws the overshoot zones for the Bold o and marks each node as inside or outside them. The font itself is unchanged. If you want, I can run a check to list any nodes that fall outside a zone."
+     ],
+     "ms": 5843,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 0,
+     "undo": [],
+     "script": [
+      "# request: Open the Zones pane and draw the zones on the canvas.",
+      "glyph o",
+      "master Bold",
+      "help ui",
+      "view --zones on --pane zones",
+      "# end of request"
+     ],
+     "unknownWords": []
+    },
+    {
+     "id": "view-proof-beside",
+     "category": "view",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 1,
+     "toolErrors": 0,
+     "modelCalls": 2,
+     "usage": {
+      "input_tokens": 6,
+      "cache_creation_input_tokens": 18487,
+      "cache_read_input_tokens": 18290,
+      "output_tokens": 104
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "Proof is now open beside the canvas and shows \"nov\". The canvas still has the Light n in view."
+     ],
+     "ms": 1850,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 0,
+     "undo": [],
+     "script": [
+      "# request: Put Proof beside the canvas and set it to nov.",
+      "glyph n",
+      "master Light",
+      "view --split proof --proof nov",
+      "# end of request"
+     ],
+     "unknownWords": []
+    },
+    {
+     "id": "deictic-these-glyphs-in-view",
+     "category": "deictic",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 3,
+     "toolErrors": 0,
+     "modelCalls": 4,
+     "usage": {
+      "input_tokens": 10,
+      "cache_creation_input_tokens": 19767,
+      "cache_read_input_tokens": 56596,
+      "output_tokens": 636
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "Taking \"these\" as v, n and o in Light, the master in view.I'll add 10 units to each side so the outlines stay centred.I made v, n and o 20 units wider in Light by adding 10 units to each sidebearing, so the outlines stay centred:\n\n| Glyph | Width | Sidebearings (left / right) |\n|---|---|---|\n| v | 500 → 520 | 0 → 10 |\n| n | 560 → 580 | 80 → 90 |\n| o | 560 → 580 | 50 → 60 |\n\nBold isn't changed yet. Should I add 20 units to Bold too, or put all 20 on one side instead of splitting it?"
+     ],
+     "ms": 7218,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 1,
+     "undo": [
+      "Make v, n, o 20 units wider"
+     ],
+     "script": [
+      "# request: Make these 20 units wider.",
+      "glyph n",
+      "master Light",
+      "status",
+      "metrics v,n,o --master Light",
+      "edit [{\"op\":\"setSidebearings\",\"glyph\":\"v\",\"master\":\"Light\",\"args\":{\"left\":10,\"right\":10}},{\"op\":\"setSidebearings\",\"glyph\":\"n\",\"master\":\"Light\",\"args\":{\"left\":90,\"right\":90}},{\"op\":\"setSidebearings\",\"glyph\":\"o\",\"master\":\"Light\",\"args\":{\"left\":60,\"right\":60}}] --glyph n --master Light -- Make v, n, o 20 units wider",
+      "# end of request"
+     ],
+     "unknownWords": []
+    },
+    {
+     "id": "deictic-this-glyph-in-view",
+     "category": "deictic",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 3,
+     "toolErrors": 0,
+     "modelCalls": 4,
+     "usage": {
+      "input_tokens": 10,
+      "cache_creation_input_tokens": 19490,
+      "cache_read_input_tokens": 56438,
+      "output_tokens": 424
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "I read \"this\" as the n in the Light master, since nothing was selected. I made it 20 units wider: the advance width went from 560 to 580. All 20 units went onto the right sidebearing, so it's now left 80 and right 100.\n\nThe Bold master is unchanged at 600. I can add 20 there too, or split the 20 evenly between the two sides instead (90 / 90 in Light)."
+     ],
+     "ms": 4667,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 1,
+     "undo": [
+      "Make n 20 units wider"
+     ],
+     "script": [
+      "# request: Make this 20 units wider.",
+      "glyph n",
+      "master Light",
+      "status",
+      "edit [{\"op\":\"setWidth\",\"args\":{\"width\":580},\"glyph\":\"n\",\"master\":\"Light\"}] --glyph n --master Light -- Make n 20 units wider",
+      "metrics n",
+      "# end of request"
+     ],
+     "unknownWords": []
+    },
+    {
+     "id": "ticket-feature-request",
+     "category": "ticket",
+     "turnsSent": 1,
+     "asked": true,
+     "calls": 1,
+     "toolErrors": 0,
+     "modelCalls": 2,
+     "usage": {
+      "input_tokens": 6,
+      "cache_creation_input_tokens": 19024,
+      "cache_read_input_tokens": 18325,
+      "output_tokens": 967
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "I wrote a feature request called **\"Engraved fill: hatch a glyph with thin lines that follow the stroke\"** with the labels enhancement and area:treatments. No page is attached right now, so the form didn't open. The draft is saved in this session, and you can open it from the app, check it and file it on GitHub.\n\nWhat it covers:\n- **Problem:** there's no way to fill a glyph with thin lines that follow the stroke. The only option is drawing each line by hand in every master, and those lines don't update when the outline changes.\n- **Proposal:** a new effect that redraws itself when the outline changes, or can be turned into plain outlines. It would fill a glyph with parallel lines that follow the stroke, with settings for line count or spacing, line thickness and distance from the outline. It would work in every master so the masters still blend into each other.\n- **Workaround:** drawing the lines by hand, or offsetting the outline over and over to build inlines.\n- **Open questions:** whether the lines should follow the centre of the stroke or run parallel to the outline, how to handle joins and crossings (A, K, X), and whether line thickness should change between masters.\n\nYou can still edit any of this before you file it."
+     ],
+     "ms": 9932,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 0,
+     "undo": [],
+     "script": [
+      "# request: Stemma can't fill a glyph with thin lines that follow the stroke, like engraved display type. Write a ticket for that feature so I can file it on GitHub.",
+      "glyph n",
+      "master Light",
+      "ticket {\"kind\":\"feature\",\"title\":\"Engraved fill: hatch a glyph with thin lines that follow the stroke\",\"fields\":{\"problem\":\"Stemma has no way to fill a glyph with thin lines that follow the stroke, as in engraved or inline display type. The designer has to draw every line by hand in every master, and the lines don't follow later edits to the outline.\",\"proposal\":\"Add an engraving treatment that fills each glyph's ink with thin parallel lines running along the stroke direction (following the skeleton/contour, not a fixed angle). Parameters could include line count or spacing, line thickness, and inset from the outline. Like other treatments it would be live (re-applies on edits) or baked, and run in every master so the result stays compatible for interpolation.\",\"touches\":\"Treatments (apply/tune/cuts), outline generation, master compatibility, export (baking before otf/ttf/variable).\",\"reference\":\"Engraved display faces, such as hatched or multi-line inline titling types.\",\"workaround\":\"Draw the lines by hand as paths, or use offsetPaths repeatedly to build concentric inlines. This is slow, has to be done in every master, and doesn't follow later edits.\",\"open-questions\":\"Should lines follow the stroke's centre line or run parallel to the contour (concentric)? How should joins and crossings (e.g. in A, K, X) be handled? Should the line thickness change across masters?\"},\"labels\":[\"area:treatments\"]}",
+      "# end of request"
+     ],
+     "unknownWords": []
+    },
+    {
+     "id": "ticket-bug-report",
+     "category": "ticket",
+     "turnsSent": 1,
+     "asked": true,
+     "calls": 4,
+     "toolErrors": 1,
+     "modelCalls": 4,
+     "usage": {
+      "input_tokens": 10,
+      "cache_creation_input_tokens": 20165,
+      "cache_read_input_tokens": 57071,
+      "output_tokens": 1304
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "I drafted the bug report: **\"Undo after a nudge in Bold also moves the Light master\"** (labels: bug, area:integrity, area:variation). You can open it from the app and file it from the Report form.\n\nWhat's in it:\n- **What happened:** you nudged points in the Bold n, then Undo also moved the Light n.\n- **Steps:** open n in Light/Bold, switch to Bold with all-masters mode off, nudge, undo, then check Light.\n- **Expected:** Undo reverts only the Bold nudge.\n- **Environment:** Stemma Test font, masters Light (wght 300, the default) and Bold (wght 700), Letter scene, Select tool.\n\nPlease check two things before you file it:\n- **All-masters mode:** it's off now, but I can't tell if it was off when you nudged. I wrote \"off when this was reported\", so correct that if it was on.\n- **No record of the nudge:** the undo history is empty now, so the report is based only on your description. If you can reproduce it, add how far the points moved or a screenshot."
+     ],
+     "ms": 13230,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 0,
+     "undo": [],
+     "script": [
+      "# request: Undo after a nudge in Bold moved the Light n too. Please write that up as a bug report for me to file.",
+      "glyph n",
+      "master Light",
+      "status",
+      "history",
+      "# failed (agent): ticket {\"kind\":\"bug\",\"title\":\"Undo after a nudge in Bold also moves the Light master\",\"fields\":{\"what-happened\":\"After nudging points in the Bold master of n, Undo also moved the Light n. The undo reached a master the nudge was not made in.\",\"steps\":\"1. Open a two-master font (Light and Bold); open n.\\n2. Switch to the Bold master, with all-masters mode off.\\n3. Select points and nudge them.\\n4. Undo.\\n5. Look at the Light master of n.\",\"expected\":\"Undo reverts only the nudge in Bold. The Light n stays as it was.\",\"environment\":\"Stemma. Font: Stemma Test, masters Light (wght 300, default) and Bold (wght 700). Glyph: n. Scene: Letter. Tool: Select. All-masters mode was off when this was reported.\"},\"labels\":[\"area:undo\"]}",
+      "ticket {\"kind\":\"bug\",\"title\":\"Undo after a nudge in Bold also moves the Light master\",\"fields\":{\"what-happened\":\"After nudging points in the Bold master of n, Undo also moved the Light n. The undo reached a master the nudge was not made in.\",\"steps\":\"1. Open a two-master font (Light and Bold); open n.\\n2. Switch to the Bold master, with all-masters mode off.\\n3. Select points and nudge them.\\n4. Undo.\\n5. Look at the Light master of n.\",\"expected\":\"Undo reverts only the nudge in Bold. The Light n stays as it was.\",\"environment\":\"Stemma. Font: Stemma Test, masters Light (wght 300, default) and Bold (wght 700). Glyph: n. Scene: Letter. Tool: Select. All-masters mode was off when this was reported.\"},\"labels\":[\"area:integrity\",\"area:variation\"]}",
+      "# end of request"
+     ],
+     "unknownWords": []
+    }
+   ]
+  }
+ ]
+}

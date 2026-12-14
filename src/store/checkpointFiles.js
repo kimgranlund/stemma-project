@@ -38,7 +38,7 @@ export function checkpointTools({ session, store, now, save, projectId }) {
    * Put the glyphs back as they were at a checkpoint (by name, the newest with
    * that name, or by id), as one edit: restoreGlyphs. A "Before restore"
    * checkpoint is taken first, so the restore can be undone after a reload too.
-   * Over the review threshold the edit is a proposal, like any edit.
+   * Over the agent's review threshold the agent's restore is a proposal, like any of its edits (src/core/policy.js).
    * @param {{ checkpoint?: string }} [opts]
    */
   async function restore({ checkpoint: ref } = {}) {

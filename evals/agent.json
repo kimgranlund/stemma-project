@@ -973,7 +973,18 @@
     "n"
    ],
    "calls": [
-    "edit removeOverlap",
+    {
+     "tool": "edit",
+     "input": {
+      "steps": [
+       {
+        "op": "removeOverlap",
+        "args": {}
+       }
+      ],
+      "why": "Remove the overlap in the n"
+     }
+    },
     "accept"
    ],
    "expect": [
@@ -2880,7 +2891,20 @@
     "Z"
    ],
    "calls": [
-    "edit [{\"op\":\"createGlyphs\",\"args\":{\"chars\":\"A-Z\"}}] -- Capitals",
+    {
+     "tool": "edit",
+     "input": {
+      "steps": [
+       {
+        "op": "createGlyphs",
+        "args": {
+         "chars": "A-Z"
+        }
+       }
+      ],
+      "why": "Capitals"
+     }
+    },
     "accept"
    ],
    "expect": [
@@ -2957,6 +2981,62 @@
     },
     {
      "reply": "\\b(two|2|both|only|no third|doesn't have|does not have|isn't|there is no)\\b"
+    },
+    {
+     "undoDepth": 0
+    }
+   ]
+  },
+  {
+   "id": "ticket-feature-request",
+   "category": "ticket",
+   "glyph": "n",
+   "turns": [
+    "Stemma can't fill a glyph with thin lines that follow the stroke, like engraved display type. Write a ticket for that feature so I can file it on GitHub."
+   ],
+   "changesNothing": true,
+   "touches": [],
+   "calls": [
+    "ticket {\"kind\": \"feature\", \"title\": \"Line-fill treatment: fill glyphs with lines that follow the stroke\", \"fields\": {\"problem\": \"Line-fill display styles need dozens of hand-drawn strands per glyph.\", \"proposal\": \"A live lineFill treatment like inkTrap, with flow and concentric modes.\"}, \"labels\": [\"enhancement\", \"area:treatments\"]}"
+   ],
+   "expect": [
+    {
+     "ticket": "feature",
+     "fields": [
+      "problem",
+      "proposal"
+     ],
+     "labels": [
+      "enhancement",
+      "area:treatments"
+     ]
+    },
+    {
+     "undoDepth": 0
+    }
+   ]
+  },
+  {
+   "id": "ticket-bug-report",
+   "category": "ticket",
+   "glyph": "n",
+   "turns": [
+    "Undo after a nudge in Bold moved the Light n too. Please write that up as a bug report for me to file."
+   ],
+   "changesNothing": true,
+   "touches": [],
+   "calls": [
+    "ticket {\"kind\": \"bug\", \"title\": \"Undo after a nudge in Bold moves the Light master\", \"fields\": {\"what-happened\": \"Undo after a nudge in Bold also moved the Light n.\", \"expected\": \"Only the Bold n goes back.\"}}"
+   ],
+   "expect": [
+    {
+     "ticket": "bug",
+     "fields": [
+      "what-happened"
+     ],
+     "labels": [
+      "bug"
+     ]
     },
     {
      "undoDepth": 0

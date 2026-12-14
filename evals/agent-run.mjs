@@ -60,7 +60,7 @@ export async function loadCaseImage(path) {
 // Ids and selector syntax have no place in a designer's words.
 const NOT_PLAIN = /\b[nhsp]\d+\b|>>|\$c\d|\[[a-zA-Z]+[<>=]/;
 // Assertions that read state the agent's words or calls can't fake.
-const STATE_ONLY = ['anyOf', 'ink', 'point', 'nodeNear', 'same', 'handleCount', 'nodeCount', 'pathCount', 'path', 'measure', 'metrics', 'backgroundImage', 'matchesImage', 'glyph', 'compatible', 'treatment', 'queued', 'onlyChanged', 'undoDepth', 'openProposals', 'reply', 'skillProposal', 'skill',
+const STATE_ONLY = ['anyOf', 'ink', 'point', 'nodeNear', 'same', 'handleCount', 'nodeCount', 'pathCount', 'path', 'measure', 'metrics', 'backgroundImage', 'matchesImage', 'glyph', 'compatible', 'treatment', 'queued', 'ticket', 'onlyChanged', 'undoDepth', 'openProposals', 'reply', 'skillProposal', 'skill',
   'kerning', 'metricsKey', 'designAxis', 'derived', 'redoDepth', 'fontOnlyChanged', 'anchor', 'component', 'master', 'instance', 'family', 'shape', 'screen'];
 
 export function loadAgentCases(file = here('./agent.json')) {
@@ -227,7 +227,10 @@ export async function replayRecord(c, r) {
     if (!failed && raw.startsWith('#') && !/^#\s*(request:|end of request|ids\s)/.test(raw)) continue;
     const line = failed ? failed[1] : raw;
     let err = null;
-    try { await runCommand(session, line, { record: false }); } catch (x) { err = x; }
+    // Every act in a recorded run is the agent's, so each line replays under the agent's row of the
+    // caller policy (src/core/policy.js): a script recorded before held calls were written with
+    // --propose still holds them, as the live run did.
+    try { await session.asAgent(() => runCommand(session, line, { record: false })); } catch (x) { err = x; }
     if (err && !failed) { failures.push(`${line} failed on replay: ${err.message}`); break; }
     if (!err && failed) failures.push(`${line} failed live but ran on replay`);
   }

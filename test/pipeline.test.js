@@ -37,10 +37,10 @@ test('find | apply | check commits one undo step labelled with the why, and $_ i
   assert.equal(layers(t), layers(s));
 });
 
-test('a pipeline over the review threshold leaves its proposal open, however clean the check', async () => {
+test('the agent\'s pipeline over the review threshold leaves its proposal open, however clean the check', async () => {
   const font = createSampleFont();
   const s = fresh({ ...font, settings: { ...font.settings, agent: { reviewThreshold: { glyphs: 1 } } } });
-  const r = await runCommand(s, 'find all / all >> corner[concave][sharp] | apply inkTrap --depth 20 | check -- Traps everywhere');
+  const r = await s.asAgent(() => runCommand(s, 'find all / all >> corner[concave][sharp] | apply inkTrap --depth 20 | check -- Traps everywhere'));
   assert.equal(r.committed, false);
   assert.equal(r.open, true);
   assert.match(r.reason, /touches 2 glyphs, more than 1/);

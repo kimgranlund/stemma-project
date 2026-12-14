@@ -38,6 +38,7 @@ The session and everything that talks to the model: the session tools, the CLI a
 | `sessionView.js` | What the session shows and points at: the glyphs in view and the occurrence being edited, what "this" and "these" mean, the selection's summary, the Proof text's runs and its … |
 | `stream.js` | The Messages API event stream, read without an SDK: an incremental parser for server-sent events and a Turn that rebuilds each content block from its events, so the assistant … |
 | `textTools.js` | The session's read-only tools about text: kerning (pairs, groups and why a pair has the value it has) and sample (saved proof samples, their text and the fonts built for them). |
+| `ticketTools.js` | The session's ticket tool (docs/design/problems-and-diagnostics.md, "Tickets the agent drafts"): the agent drafts a ticket of one of the kinds in src/diag/ticketKinds.json (bug, … |
 | `toolOutput.js` | Shared text and number formatting for the session's tools: examples the teaching errors quote, and how numbers and step lists print. |
 | `tuneTools.js` | The session's tools that adjust what is already drawn: recipes (accented letters built from components), spacing (metrics-key links) and tune (a treatment placement's parameters). |
 | `viewTools.js` | The session's view tool: what the canvas and the page show, set by the agent, the CLI or a script (docs/design/agent-tool-api.md, "The agent changes the view"). |

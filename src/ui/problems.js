@@ -5,6 +5,8 @@
 // src/diag/report.js; nothing here holds data of its own.
 
 import { buildReport, issueText, issueUrl, exportFileName, noticeText, GROUPS } from '../diag/report.js';
+import { TICKET_KINDS, ticketKind } from '../diag/tickets.js';
+/** @import { TicketCard } from '../diag/tickets.js' */
 import { escapeHtml } from '../core/html.js';
 import { prepareImage, toBase64 } from '../agent/images.js';
 import { imageFiles } from './chatImages.js';
@@ -136,18 +138,35 @@ export function mountProblems({ diagnostics, layout, inputs, download, status = 
   // Screenshots pasted or dropped into the form, for this report only.
   let shots = [];
   const asImage = (att, source) => ({ ref: att.ref, type: att.mediaType, width: att.width, height: att.height, source, data: toBase64(att.bytes) });
+  /** @type {boolean[] | null} */
+  let personBoxes = null; // the chat, ops and errors boxes as the person left them, while a draft has set them
+  let draftImages = []; // the chat images a drafted ticket names (sha256 refs): they go in whether or not the box is ticked
   function reportImages(kind, chatImages) {
-    // Export all is the whole session, so it carries the chat's images; a report carries them when ticked.
-    const fromChat = kind === 'export' || form.elements['inc-images'].checked ? chatImages.map((a) => asImage(a, 'chat')) : [];
+    // Export all is the whole session, so it carries the chat's images; a report carries them when ticked, or those its draft names.
+    const all = kind === 'export' || form.elements['inc-images'].checked;
+    const fromChat = chatImages.filter((a) => all || draftImages.includes(a.ref)).map((a) => asImage(a, 'chat'));
     return kind === 'export' ? fromChat : [...fromChat, ...shots.map((a) => asImage(a, 'report'))];
   }
+  const labelList = () => form.elements.labels.value.split(',').map((/** @type {string} */ l) => l.trim()).filter(Boolean);
   function currentReport(kind = 'report') {
     const { chatImages = () => [], ...i } = inputs();
-    return buildReport({ ...i, entries: kind === 'export' ? diagnostics.all() : diagnostics.view(), include: kind === 'export' ? {} : included(),
+    const ticket = kind === 'export' ? {} : { type: form.elements.type.value, details: form.elements.details.value.trim(), labels: labelList() };
+    const notBug = ticket.type !== undefined && ticket.type !== 'bug';
+    return buildReport({ ...i, ...ticket, entries: kind === 'export' ? diagnostics.all() : diagnostics.view(), include: kind === 'export' ? {} : included(),
       only: kind === 'export' ? null : only, title: kind === 'export' ? 'Diagnostics export: the whole session' : form.elements.title.value.trim(),
-      expected: kind === 'export' ? '' : form.elements.expected.value.trim(), kind,
+      expected: kind === 'export' || notBug ? '' : form.elements.expected.value.trim(), kind,
       outlines: form.elements['inc-outlines'].checked, images: reportImages(kind, chatImages()) });
   }
+  // The Type menu lists the ticket kinds (src/diag/ticketKinds.json), so a new kind needs no change here.
+  form.elements.type.replaceChildren(...TICKET_KINDS.map((k) => Object.assign(document.createElement('option'), { value: k.id, textContent: k.label })));
+  /** The form as its kind reads: only a bug asks what was expected; the heading and default labels are the kind's. */
+  function showType() {
+    const k = ticketKind(form.elements.type.value) ?? TICKET_KINDS[0];
+    dialog.querySelector('[data-expected]').hidden = k.id !== 'bug';
+    dialog.querySelector('[data-report-heading]').textContent = k.id === 'bug' ? 'Report a problem' : k.label;
+    form.elements.labels.placeholder = k.labels.join(', ');
+  }
+  form.elements.type.addEventListener('change', showType, { signal });
   const shotRow = dialog.querySelector('[data-report-shots]');
   // The chips are drawn from scratch: each drawing's listeners go with it.
   const shotSignal = redrawScope(signal);
@@ -206,17 +225,41 @@ export function mountProblems({ diagnostics, layout, inputs, download, status = 
       dialog.querySelector('[data-errors-count]').textContent = only ? `${n} picked` : `${n}`;
     }, 60);
   }
-  function openForm({ only: ids = null, from = null } = {}) {
+  /**
+   * Open the form. only: the problem ids to report (Report just this). draft: a ticket the agent
+   * drafted (session tools.ticket), which fills the type, title, details and labels; a draft that
+   * is not a bug leaves out the chat, the operations and the errors, which the person can tick back.
+   * @param {{ only?: string[] | null, from?: Element | null, draft?: TicketCard | null }} [opts]
+   */
+  function openForm({ only: ids = null, from = null, draft = null } = {}) {
     only = ids;
     opener = from ?? root.activeElement;
     const entries = ids ? diagnostics.all().filter((e) => ids.includes(e.id)) : diagnostics.view();
-    form.elements.title.value = buildReport({ entries, include: { chat: false, ops: false, env: false } }).title;
+    form.elements.title.value = draft ? draft.title : buildReport({ entries, include: { chat: false, ops: false, env: false } }).title;
+    form.elements.type.value = draft?.kind ?? 'bug';
+    form.elements.details.value = draft?.body ?? '';
+    form.elements.labels.value = draft?.labels.join(', ') ?? '';
+    draftImages = draft?.images ?? [];
+    // The boxes stay as the person left them. A draft sets three by its kind, and the next form without a
+    // draft gets the person's back, since the draft changed them, not the person.
+    const boxes = ['chat', 'ops', 'errors'].map((g) => form.elements[`inc-${g}`]);
+    if (draft) {
+      personBoxes ??= boxes.map((b) => b.checked);
+      form.elements.expected.value = '';
+      for (const b of boxes) b.checked = draft.kind === 'bug';
+    } else if (personBoxes) {
+      boxes.forEach((b, i) => { b.checked = /** @type {boolean[]} */ (personBoxes)[i]; });
+      personBoxes = null;
+    }
+    showType();
     shots = [];
     renderShots();
     dialog.querySelector('[data-only-note]').hidden = !ids;
     dialog.showModal();
     renderPreview();
-    form.elements.expected.focus();
+    // A draft is there to review, so focus starts on its title, never on Open GitHub issue: a held Enter
+    // from the card's button would otherwise file it unread. A blank report starts with what was expected.
+    (draft ? form.elements.title : form.elements.expected).focus();
   }
   function setView(v) {
     view = v;

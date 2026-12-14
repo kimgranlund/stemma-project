@@ -12,5 +12,7 @@ The problems buffer and the problem report. Design: `docs/design/problems-and-di
 | `redact.js` | Redaction for problem reports (docs/design/problems-and-diagnostics.md). |
 | `report.js` | The problem report, stemma.report/1 (docs/design/problems-and-diagnostics.md): what the report form previews and copies, what Export all saves, and what the GitHub link carries. |
 | `reportSchema.js` | The JSON Schema of stemma.report/1, in the subset src/core/schema.js checks (type, enum, const, required, properties, additionalProperties, items, minimum, minItems). |
+| `ticketKinds.json` |  |
+| `tickets.js` | Ticket kinds (docs/design/problems-and-diagnostics.md, "Ticket kinds"): bug, feature and question, each with its fields and labels, read from ticketKinds.json, their one home. |
 
 <!-- end of generated part -->

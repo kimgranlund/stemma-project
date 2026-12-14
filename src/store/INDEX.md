@@ -10,7 +10,7 @@ Saving and opening: UFO 3 and the designspace, the .stemma project folder, zip, 
 | `checkpoints.js` | Checkpoints and saved proposals in the .stemma folder. |
 | `client.js` | The page's handle on the project store. |
 | `derivedStyles.js` | The derive tool, split from files.js; the file service exposes it as derive. |
-| `fileExport.js` | Export in the files service: what an export would write (exportSummary), the export tool, which holds a proposal when alwaysPropose lists export, and accept, which writes an … |
+| `fileExport.js` | Export in the files service: what an export would write (exportSummary), the export tool, which holds a proposal when the caller policy says so (src/core/policy.js) or the caller … |
 | `fileOpen.js` | Opening in the files service: the projects saved in this browser (list, open, delete, storage), picked folders, .glyphs files and zips, a new family, save as, and loading an … |
 | `fileSave.js` | The save state of the files service: which undo steps are already in history/index.jsonl, the session id, the revision last saved, the linked folder, and save itself. |
 | `files.js` | The files service: save, open and export, shared by the header, the CLI and the agent. |

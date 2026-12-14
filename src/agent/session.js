@@ -12,6 +12,7 @@
 //   tuneTools.js      recipes, spacing and tune: adjust what is drawn, through edit
 //   projectTools.js   project, skill, writeSkill
 //   questionTools.js  ask, answer
+//   ticketTools.js    ticket
 //   viewTools.js      view: what the canvas and the page show (scene, glyph and master in view, selection, modes, panes)
 //   canvasSide.js     what the canvas calls while the person edits
 //   changes.js        what an edit changes: step addresses, diffs, undo entries, broken components
@@ -25,9 +26,10 @@
 // are found on the ink outline (the union of the paths), so corners where
 // overlapping strokes cross can carry a trap too.
 //
-// edit applies directly as one undo step labelled with its why, unless it touches
-// more glyphs than the agent's reviewThreshold (20), uses an operation listed in
-// alwaysPropose, or the caller asks to propose. An edit that tags anatomy (tagEndings)
+// edit applies directly as one undo step labelled with its why, unless the caller
+// policy holds it (src/core/policy.js: the agent's edit past its reviewThreshold of 20
+// glyphs, or with an operation listed in alwaysPropose; the person's never), or the
+// caller asks to propose. An edit that tags anatomy (tagEndings)
 // is always a proposal that only the person accepts: the agent infers tags and the
 // designer confirms them once per glyph. A proposal shows on the canvas
 // as a ghost until commit accepts it. Committed coordinates are rounded to the
@@ -46,6 +48,7 @@ import { commitTools } from './commitTools.js';
 import { tuneTools } from './tuneTools.js';
 import { projectTools } from './projectTools.js';
 import { questionTools } from './questionTools.js';
+import { ticketTools } from './ticketTools.js';
 import { viewTools } from './viewTools.js';
 import { referenceTools } from './referenceTools.js';
 import { canvasSide } from './canvasSide.js';
@@ -151,8 +154,8 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
     script,
     nextId, resetIds, tools: null, api: null,
   };
-  const families = { ...readTools(shared), ...outlineTools(shared), ...textTools(shared), ...editTools(shared), ...commitTools(shared), ...tuneTools(shared), ...projectTools(shared), ...questionTools(shared), ...viewTools(shared), ...referenceTools(shared) };
-  const tools = Object.fromEntries(['context', 'find', 'inspect', 'measure', 'metrics', 'uses', 'spacing', 'kerning', 'interpolate', 'landmarks', 'anatomy', 'edit', 'apply', 'cuts', 'tune', 'recipes', 'draw', 'render', 'check', 'commit', 'history', 'project', 'derive', 'sample', 'skill', 'writeSkill', 'ask', 'answer', 'describe', 'view', 'words', 'reference'].map((name) => [name, families[name]]));
+  const families = { ...readTools(shared), ...outlineTools(shared), ...textTools(shared), ...editTools(shared), ...commitTools(shared), ...tuneTools(shared), ...projectTools(shared), ...questionTools(shared), ...ticketTools(shared), ...viewTools(shared), ...referenceTools(shared) };
+  const tools = Object.fromEntries(['context', 'find', 'inspect', 'measure', 'metrics', 'uses', 'spacing', 'kerning', 'interpolate', 'landmarks', 'anatomy', 'edit', 'apply', 'cuts', 'tune', 'recipes', 'draw', 'render', 'check', 'commit', 'history', 'project', 'derive', 'sample', 'skill', 'writeSkill', 'ask', 'answer', 'describe', 'view', 'words', 'reference', 'ticket'].map((name) => [name, families[name]]));
   shared.tools = tools;
 
 

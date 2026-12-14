@@ -14,6 +14,7 @@
 
 import { validate } from '../core/schema.js';
 import { EXPORT_FORMATS } from '../export/formats.js';
+import { TICKET_KINDS } from '../diag/tickets.js';
 /** @import { Schema } from '../core/schema.js' */
 
 export const MAX_RESULT_CHARS = 16000;
@@ -35,6 +36,9 @@ export const PAGE_ACTIONS = Object.freeze({
   'open-folder': 'Open folder…', 'open-zip': 'Open .stemma.zip…', 'open-glyphs': 'Import Glyphs file…', 'link-folder': 'Link a folder for saving…',
   'report-problem': 'Report a problem…', 'export-diagnostics': 'Export diagnostics…',
 });
+
+/** Each ticket kind's field ids, required ones starred, from src/diag/ticketKinds.json: "bug what-happened*, steps; feature …". */
+const TICKET_FIELDS = TICKET_KINDS.map((k) => `${k.id} ${k.fields.filter((f) => !f.person).map((f) => `${f.id}${f.required ? '*' : ''}`).join(', ')}`).join('; ');
 
 function quote(s) {
   return /\s/.test(s) ? `"${s}"` : s;
@@ -593,7 +597,7 @@ function specs(registry) {
           // The ids of TOOLS in src/ui/uiManifest.js, which tools/ may not import; test/keymap.test.js keeps the two equal.
           tool: { type: 'string', enum: ['select', 'lasso', 'pen', 'measure', 'hand', 'zoom'] },
           zoom: { description: '"fit", or a scale (1 is 100%).', anyOf: [{ type: 'string', enum: ['fit'] }, { type: 'number', minimum: 0.01 }] },
-          offer: { type: 'string', enum: Object.keys(PAGE_ACTIONS), description: 'Put a button in the chat for a step only the person\'s click can start: a file picker (open-folder, open-zip, open-glyphs, link-folder) or reporting a problem (report-problem, export-diagnostics). Nothing happens until they click.' },
+          offer: { type: 'string', enum: Object.keys(PAGE_ACTIONS), description: 'A button for a step only the person\'s click starts (a file picker, the blank Report form; a written ticket goes through ticket).' },
           why: str('offer: one line on the button, saying why.'),
         },
         additionalProperties: false,
@@ -609,6 +613,26 @@ function specs(registry) {
       input_schema: { type: 'object', properties: { all: { type: 'boolean' } }, additionalProperties: false },
       run: (/** @type {any} */ s, /** @type {{ all?: boolean }} */ i) => s.tools.words(i),
       cli: (/** @type {{ all?: boolean }} */ i) => (i.all ? 'words all' : 'words'),
+    },
+    {
+      // Last, so the earlier tool definitions keep their cache prefix.
+      name: 'ticket',
+      effect: 'sends nothing',
+      description: `Draft a ticket or issue: a chat card opens it in the Report form for the person to file (never ask for a paste). fields, * required: ${TICKET_FIELDS}.`,
+      input_schema: {
+        type: 'object',
+        properties: {
+          kind: { type: 'string', enum: TICKET_KINDS.map((k) => k.id) },
+          title: { type: 'string' },
+          fields: { type: 'object', additionalProperties: { type: 'string' } },
+          labels: strList('Area labels, such as area:treatments; the kind\'s own are added.'),
+          images: strList('Chat image sha256 refs.'),
+        },
+        required: ['kind', 'title', 'fields'],
+        additionalProperties: false,
+      },
+      run: (/** @type {any} */ s, /** @type {any} */ i) => s.tools.ticket(i),
+      cli: (/** @type {any} */ i) => `ticket ${JSON.stringify(i)}`,
     },
   ];
 }
@@ -656,11 +680,16 @@ export function createModelTools(registry) {
     if (problem) return { isError: true, content: problem, cli: null };
     const cli = cliLine(name, input, viewOf(session));
     const before = session.scriptBegin?.();
+    const open = new Set(session.state?.proposals?.keys?.() ?? []);
     try {
       const tool = /** @type {any} */ (byName.get(name));
       const run = () => tool.run(session, input);
       const result = await (by === 'agent' && session.asAgent ? session.asAgent(run) : run());
-      session.recordLine?.(cli, { by, before });
+      // A proposal the agent's call opened without asking to propose was held by the caller policy, which
+      // lets the person's line through (src/core/policy.js). Any tool can reach edit (tune, spacing,
+      // restore…), so the mark is on the script line, "# by agent", and a replay holds the act again.
+      const held = by === 'agent' && !input?.propose && [...(session.state?.proposals?.keys?.() ?? [])].some((id) => !open.has(id));
+      session.recordLine?.(cli, { by, before, held });
       return { isError: false, content: serialize(result), cli };
     } catch (err) {
       const content = String(err?.message ?? err);

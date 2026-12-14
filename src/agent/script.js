@@ -13,6 +13,8 @@
 //   rec.text()                             // the script, one line each, view lines included
 //   rec.mint(name, taken)                  // a created glyph's id: a queued one, else a new ULID
 //   rec.queueIds('K=01JF…, L=01JF…')       // replay: the ids the next act reuses
+//   rec.record(line, { by: 'agent', held: true })  // an agent act the caller policy held: "# by agent" goes before it
+//   rec.queueHeld(); rec.takeHeld()        // replay: the next act runs under the agent's row
 //   rec.useOps(['moveNodes'])              // ops an act ran, for the saved file's "# ops" line
 //   rec.restart()                          // another font opened: the saved file starts here
 //   await rec.file({ registry, project })  // the saved file: header and the acts since restart
@@ -51,6 +53,8 @@ export function scriptRecorder(s, { masterName }) {
   let minted = [];
   /** On replay, the ids a "# ids" line named, by glyph name, for the act after it. */
   const queued = new Map();
+  /** On replay, a "# by agent" line was read: the next act runs under the agent's row of the caller policy. */
+  let heldNext = false;
   /** Where the saved file starts: the script's length when the session began or last opened a font. */
   let startAt = s.script.length;
   /** The digest of the font it starts from, taken when it starts (later id fills mutate shared glyph records). */
@@ -115,9 +119,12 @@ export function scriptRecorder(s, { masterName }) {
      * @param {string | null | undefined} line
      * step: 'file' for an act on the project store (save, checkpoint, restore…), which the saved file
      * writes as a comment, since a replay has no store to act on.
-     * @param {{ by?: 'agent' | 'person', before?: ReturnType<typeof viewNow>, error?: string, step?: 'file' }} [opts]
+     * held: an agent act the caller policy held without being asked to propose. A "# by agent" line goes
+     * right before it, so a replay, which runs as the person, runs it under the agent's row and holds it
+     * again for the accept the script goes on to (src/core/policy.js).
+     * @param {{ by?: 'agent' | 'person', before?: ReturnType<typeof viewNow>, error?: string, step?: 'file', held?: boolean }} [opts]
      */
-    record(line, { by = 'person', before = viewNow(), error, step } = {}) {
+    record(line, { by = 'person', before = viewNow(), error, step, held = false } = {}) {
       // The ids belong to this act; whatever a replay queued for it is spent either way, even when
       // the act has no line (a tool that writes none).
       const ids = minted;
@@ -130,6 +137,7 @@ export function scriptRecorder(s, { masterName }) {
       if (error) { if (idsLine) s.script.push(idsLine); s.script.push({ line, by, error }); return; }
       for (const v of viewLines(seen, before)) s.script.push({ line: v, by: 'view' });
       if (idsLine) s.script.push(idsLine);
+      if (held) s.script.push({ line: '# by agent', by });
       s.script.push({ line, by, ...(step ? { step } : {}) });
       // An act that opened a font (open, new, save --as) belongs to the chain it began in: the new one starts after it.
       if (before.epoch !== epoch) { startAt = s.script.length; seen = null; return; }
@@ -185,7 +193,11 @@ export function scriptRecorder(s, { masterName }) {
      * Another font opened: the saved file starts at the next line, from that font, and the next act
      * writes its view lines whole, as on a fresh session.
      */
-    restart() { startAt = s.script.length; from = digestOf(s.font); used = new Set(); seen = null; minted = []; queued.clear(); epoch++; },
+    restart() { startAt = s.script.length; from = digestOf(s.font); used = new Set(); seen = null; minted = []; queued.clear(); heldNext = false; epoch++; },
+    /** Replay: a "# by agent" line was read, so the next act runs under the agent's row. */
+    queueHeld() { heldNext = true; },
+    /** Replay: whether the act about to run follows a "# by agent" line; asking spends it. @returns {boolean} */
+    takeHeld() { const h = heldNext; heldNext = false; return h; },
     /**
      * The saved file (docs/design/foundation-gaps.md, "Saved, versioned scripts"): the header, then
      * every line since the session began or last opened a font. committed: the same with the
