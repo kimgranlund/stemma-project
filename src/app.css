@@ -256,8 +256,23 @@ select { border: 1px solid var(--line); background: var(--panel); border-radius:
 .pickers [data-chat-model] { color: var(--ink); }
 .pickers [data-chat-effort] { color: var(--muted); }
 .pickers option { color: var(--ink); background: var(--panel); }
-.chat [data-chat-stop] { display: none; }
-#chat.busy [data-chat-stop] { display: inline-block; }
+/* Image is a ghost icon button: no face until hovered, the picture icon in the muted ink. */
+.ghost-btn { display: inline-grid; place-items: center; inline-size: 30px; block-size: 30px; padding: 0; border-color: transparent; background: transparent; color: var(--muted); }
+.ghost-btn:hover { border-color: transparent; background: var(--panel); color: var(--ink); }
+.ghost-btn:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 0; }
+/* Send and Stop are one button in one place: "Send" while the agent is idle, and while it
+   works a stop square inside a turning ring, the same width so nothing beside it moves. */
+.send-stop { display: inline-grid; place-items: center; min-inline-size: 64px; block-size: 30px; }
+.send-stop .stop-mark { display: none; }
+#chat.busy .send-stop .send-label { display: none; }
+#chat.busy .send-stop .stop-mark { display: block; }
+.stop-track { opacity: 0.35; }
+.stop-ring { transform-origin: 10px 10px; animation: stop-spin 0.9s linear infinite; }
+@keyframes stop-spin { to { transform: rotate(360deg); } }
+/* Without motion the ring stands still as a full ring: the square still says Stop. */
+@media (prefers-reduced-motion: reduce) {
+  .stop-ring { animation: none; stroke-dasharray: none; opacity: 0.6; }
+}
 
 /* SVG render layers */
 .metric { stroke: var(--metric); stroke-width: 1; }
