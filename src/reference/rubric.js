@@ -24,23 +24,34 @@ export const RUBRIC = /** @type {const} */ ([
 /** Grade anchors, 0 to 4. */
 export const GRADE_ANCHORS = ['absent or broken', 'inconsistent', 'serviceable', 'consistent', 'exemplary'];
 
+/** A quantile by linear interpolation between ranks, so the quartiles of a small set are symmetric. */
+function quartile(/** @type {number[]} */ sorted, /** @type {number} */ q) {
+  const at = q * (sorted.length - 1), lo = Math.floor(at), hi = Math.ceil(at);
+  return sorted[lo] + (sorted[hi] - sorted[lo]) * (at - lo);
+}
+
 /**
  * A measured grade from the spread of values that should agree: a robust coefficient of
- * variation, 0.05 or less is 4, up to 0.10 is 3, up to 0.20 is 2, up to 0.35 is 1, above that 0.
+ * variation (the interquartile range over 1.349 for the standard deviation, the median for the
+ * mean), 0.05 or less is 4, up to 0.10 is 3, up to 0.20 is 2, up to 0.35 is 1, above that 0.
+ * Robust so the bulk of the set decides the band; but a value more than three robust deviations
+ * out (or 15% out of a set that otherwise agrees) is a lapse the grade must show, so it caps the
+ * grade at 2 and is named. Fewer than 5 values get no grade.
  * @param {number[]} values
- * @returns {{ grade: number | null, cv: number | null, n: number }}
+ * @returns {{ grade: number | null, cv: number | null, n: number, outliers: number[] }} outliers: indexes into values
  */
 export function gradeOf(values) {
   const v = values.filter((x) => Number.isFinite(x));
-  if (v.length < 2) return { grade: null, cv: null, n: v.length };
-  // Robust: the interquartile range over 1.349 stands for the standard deviation and the median
-  // for the mean, so one glyph that is meant to differ (a 1 among figures) does not sink the set.
-  const mid = quantile(v, 0.5);
-  if (!mid) return { grade: null, cv: null, n: v.length };
-  const sd = (quantile(v, 0.75) - quantile(v, 0.25)) / 1.349;
+  if (v.length < 5) return { grade: null, cv: null, n: v.length, outliers: [] };
+  const sorted = [...v].sort((a, b) => a - b);
+  const mid = quartile(sorted, 0.5);
+  if (!mid) return { grade: null, cv: null, n: v.length, outliers: [] };
+  const sd = (quartile(sorted, 0.75) - quartile(sorted, 0.25)) / 1.349;
   const cv = Math.round((sd / Math.abs(mid)) * 1000) / 1000;
-  const grade = cv <= 0.05 ? 4 : cv <= 0.1 ? 3 : cv <= 0.2 ? 2 : cv <= 0.35 ? 1 : 0;
-  return { grade, cv, n: v.length };
+  const reach = Math.max(3 * sd, 0.15 * Math.abs(mid));
+  const outliers = values.map((x, i) => (Number.isFinite(x) && Math.abs(x - mid) > reach ? i : -1)).filter((i) => i >= 0);
+  const band = cv <= 0.05 ? 4 : cv <= 0.1 ? 3 : cv <= 0.2 ? 2 : cv <= 0.35 ? 1 : 0;
+  return { grade: outliers.length ? Math.min(band, 2) : band, cv, n: v.length, outliers };
 }
 
 /** Confidence of a measured score: 1 on 5 or more glyphs, less with fewer. */
@@ -64,8 +75,9 @@ export function weightBand(ratio) {
  * @param {number} ratio
  */
 export function contrastBand(ratio) {
+  const r = Math.round(ratio * 100) / 100;
   const bands = /** @type {const} */ ([[0.8, 2, 'None'], [0.65, 3, 'Very Low'], [0.48, 4, 'Low'], [0.3, 5, 'Medium Low'], [0.2, 6, 'Medium'], [0.15, 7, 'Medium High'], [0.08, 8, 'High']]);
-  for (const [lo, digit, label] of bands) if (ratio > lo) return { digit, label };
+  for (const [lo, digit, label] of bands) if (r > lo) return { digit, label };
   return { digit: 9, label: 'Very High' };
 }
 
@@ -104,30 +116,47 @@ export function scoreSet(set, glyphs, measures) {
   const sub = 'figure height stands for cap height (no H, E or O in a figures set)';
 
   // The stem is each glyph's thick stroke (its 90th percentile width), as PANOSE reads E's stem.
-  // A glyph drawn mostly in hairlines (a 7, a slash) shows no stem, so glyphs whose thick stroke
-  // is under 0.6 of the set's are left out of both the position and the grade.
+  // A glyph drawn mostly in hairlines (a 7, a slash) shows no stem, so position and grade read the
+  // glyphs whose thick stroke is 0.6 of the set's or more. The ones left out are named, and when
+  // they are more than a third of the set the grade is capped at 2: so many stemless glyphs may
+  // be stems drawn too thin.
   const stemOf = median(fm.map((x) => x.stroke.thick)) ?? 0;
   const stems = fm.filter((x) => x.stroke.thick >= 0.6 * stemOf);
   const w = median(stems.map((x) => x.height / x.stroke.thick));
-  out.push({ category: 'design-quality:weight', set, position: w == null ? null : { value: round(w), ...withLabel(weightBand(w)), scale: 'PANOSE Weight (2.3, 4.3): height over stem' }, ...graded(stems.map((x) => x.stroke.thick / x.height)), basis: 'measured', evidence: stems.map((x) => x.id), note: `${sub}; over the ${stems.length} glyphs with a stem` });
+  const left = fm.filter((x) => !stems.includes(x));
+  const wg0 = graded(stems.map((x) => x.stroke.thick / x.height), stems);
+  const wg = { ...wg0, grade: wg0.grade != null && left.length > fm.length / 3 ? Math.min(wg0.grade, 2) : wg0.grade };
+  out.push({ category: 'design-quality:weight', set, position: w == null ? null : { value: round(w), ...withLabel(weightBand(w)), scale: 'PANOSE Weight (2.3, 4.3): height over stem' }, ...wg, basis: 'measured', evidence: ids, note: `${sub}; over the ${stems.length} of ${fm.length} glyphs with a stem${left.length ? ` (no stem: ${left.map((x) => x.id).join(', ')})` : ''}${wg.note ? `; ${wg.note}` : ''}` });
 
   // Contrast reads the glyphs that have a thin stroke at all: a 1 or a 7 may have none, which is
   // the design, not a lapse. The grade is how alike their hairlines are.
   const thick = fm.filter((x) => x.stroke.thick > 0);
   const lined = thick.filter((x) => x.stroke.thin <= 0.6 * x.stroke.thick);
   const cs = lined.length >= 2 ? lined : thick;
-  const c = median(cs.map((x) => x.stroke.thin / x.stroke.thick));
-  // A hairline a pixel or two wide is mostly rounding, so contrast measured at that scale is less sure.
+  const ratios = cs.map((x) => x.stroke.thin / x.stroke.thick);
+  const c = median(ratios);
+  // A hairline one to three pixels wide is mostly rounding: one pixel either way moves the
+  // ratio by a band or more. At that scale the position stands, with low confidence, and the
+  // grade is withheld rather than read from pixel steps.
   const thin = median(cs.map((x) => x.stroke.thin)) ?? 0;
-  const cg = graded(cs.map((x) => x.stroke.thin));
-  out.push({ category: 'design-quality:contrast', set, position: c == null ? null : { value: round(c), ...withLabel(contrastBand(c)), scale: 'PANOSE Contrast (2.5, 4.5): thinnest over thickest stroke' }, ...cg, confidence: cg.confidence == null ? null : round(cg.confidence * Math.min(1, thin / 3)), basis: 'measured', evidence: cs.map((x) => x.id), note: `over the ${cs.length} glyphs with a thin stroke, not on O alone; hairlines about ${round(thin, 10)} px, and confidence falls below 3 px; Horizontal and Broken are judged` });
+  const floor = thin <= 3;
+  const cg = graded(ratios, cs);
+  out.push({ category: 'design-quality:contrast', set, position: c == null ? null : { value: round(c), ...withLabel(contrastBand(c)), scale: 'PANOSE Contrast (2.5, 4.5): thinnest over thickest stroke' },
+    ...(floor ? { grade: null, cv: cg.cv, confidence: round(Math.min(1, thin / 6) * (cg.confidence ?? 0)) } : cg),
+    basis: 'measured', evidence: cs.map((x) => x.id),
+    note: `thin over thick over the ${cs.length} glyphs with a thin stroke, not on O alone; hairlines about ${round(thin, 10)} px${floor ? ', at the resolution floor, so no grade and low confidence; a larger image would decide it' : ''}; Horizontal and Broken are judged${cg.note ? `; ${cg.note}` : ''}` });
 
   const pr = median(fm.map((x) => x.proportion));
+  // Alignment reads the glyphs within 30% of the main height, not only the 12% band the other
+  // measures use, so a figure drawn a little short or tall shows in the grade and is named;
+  // brackets and slashes, which rise further by design, stay out.
   const lines = new Map();
-  for (const g of glyphs) if (isFull(g)) lines.set(g.line, [...(lines.get(g.line) ?? []), g.box.y1 - g.box.y0]);
-  const heights = [...lines.values()].filter((h) => h.length >= 2).map((h) => gradeOf(h)).filter((g) => g.grade != null);
-  const hg = heights.length ? Math.min(...heights.map((g) => /** @type {number} */ (g.grade))) : null;
-  out.push({ category: 'design-quality:proportion', set, position: pr == null ? null : { value: round(pr), label: proportionBand(pr), scale: "width over height (Stemma's bands)" }, grade: hg, cv: heights.length ? Math.max(...heights.map((g) => /** @type {number} */ (g.cv))) : null, confidence: confidenceOf(fm.length), basis: 'measured', evidence: ids, note: 'grade: height alignment along each line, the worst line' });
+  const mainH = median(glyphs.filter(isFull).map((g) => g.box.y1 - g.box.y0)) ?? 0;
+  for (const g of glyphs) if (Math.abs(g.box.y1 - g.box.y0 - mainH) <= 0.3 * mainH) lines.set(g.line, [...(lines.get(g.line) ?? []), g]);
+  const heights = [...lines.values()].map((gs) => ({ gs, g: gradeOf(gs.map((/** @type {SpecimenGlyph} */ x) => x.box.y1 - x.box.y0)) })).filter((l) => l.g.grade != null);
+  const worst = heights.sort((a, b) => /** @type {number} */ (a.g.grade) - /** @type {number} */ (b.g.grade))[0];
+  const off = worst ? worst.g.outliers.map((i) => worst.gs[i].id) : [];
+  out.push({ category: 'design-quality:proportion', set, position: pr == null ? null : { value: round(pr), label: proportionBand(pr), scale: "width over height (Stemma's bands)" }, grade: worst?.g.grade ?? null, cv: worst?.g.cv ?? null, confidence: confidenceOf(fm.length), basis: 'measured', evidence: ids, note: `grade: height alignment along each line, the worst line${off.length ? `; off the line's height: ${off.join(', ')}` : ''}` });
 
   out.push(open('design-quality:slant', set, 'not measured from specimen crops yet'));
 
@@ -144,7 +173,7 @@ export function scoreSet(set, glyphs, measures) {
   const lfShare = measures.length ? lf.length / measures.length : 0;
   const patterned = lfShare >= 0.5;
   out.push({ category: 'specimen:fill-and-lining', set,
-    position: { value: patterned ? 4 : 2, label: patterned ? 'Patterned Fill (line-fill)' : 'None (solid fill)', scale: 'PANOSE Decorative Treatment (4.7)' },
+    position: !measures.length ? null : { value: patterned ? 4 : 2, label: patterned ? 'Patterned Fill (line-fill)' : 'None (solid fill)', scale: 'PANOSE Decorative Treatment (4.7)' },
     ...(patterned ? graded(lf.map((x) => /** @type {NonNullable<GlyphMeasures['lineFill']>} */ (x.lineFill).pitch ?? 0)) : { grade: null, cv: null, confidence: confidenceOf(measures.length) }),
     basis: 'measured', evidence: lf.map((x) => x.id), note: patterned ? 'grade: spread of the line pitch across glyphs; Lining (4.8) is judged' : 'solid; Lining (4.8) is judged' });
 
@@ -184,7 +213,12 @@ export function fullHeight(glyphs) {
 }
 
 function withLabel(/** @type {{ digit: number, label: string }} */ b) { return { label: `${b.digit} ${b.label}` }; }
-function graded(/** @type {number[]} */ v) { const g = gradeOf(v); return { grade: g.grade, cv: g.cv, confidence: confidenceOf(g.n) }; }
+/** A measured grade with its confidence, naming the glyphs outside the bulk when ms are given. */
+function graded(/** @type {number[]} */ v, /** @type {GlyphMeasures[] | null} */ ms = null) {
+  const g = gradeOf(v);
+  const note = ms && g.outliers.length ? `outside the set: ${g.outliers.map((i) => ms[i].id).join(', ')}` : undefined;
+  return { grade: g.grade, cv: g.cv, confidence: confidenceOf(g.n), ...(note ? { note } : {}) };
+}
 /** @returns {Score} */
 function open(/** @type {RubricCategory} */ category, /** @type {string} */ set, /** @type {string} */ note) {
   return { category, set, position: null, grade: null, confidence: null, basis: 'judged', evidence: [], note };

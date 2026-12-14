@@ -121,7 +121,8 @@ export function measureGlyph(mask, width, g) {
   const fill = lineFillOf(crop.mask, crop.width, crop.height);
   const solid = fill.lineFill && fill.envelope ? { ...crop, mask: fill.envelope } : crop;
   const whole = { x0: 0, y0: 0, x1: solid.width, y1: solid.height };
-  const widths = strokeWidths(solid.mask, solid.width, solid.height, whole, 1);
+  // Floor 1: a specimen's hairlines can be a pixel wide, and contrast is read from them.
+  const widths = strokeWidths(solid.mask, solid.width, solid.height, whole, 1, { floor: 1 });
   const thin = quantile(widths, 0.1), thick = quantile(widths, 0.9), median = quantile(widths, 0.5);
   // Detached parts, read on the solid shape so a line-fill's strands do not count as parts.
   const { parts } = partsOf(solid.mask, solid.width, solid.height);
@@ -149,7 +150,8 @@ export function measureGlyph(mask, width, g) {
     width: w, height: h,
     proportion: Math.round((w / h) * 100) / 100,
     stroke: { median, thin, thick },
-    contrast: thin > 0 ? Math.round((thick / thin) * 10) / 10 : null,
+    // Thin over thick, as PANOSE's ConRat (Latin Text 2.5): 1 is no contrast, near 0 is hairlines.
+    contrast: thick > 0 ? Math.round((thin / thick) * 100) / 100 : null,
     detached,
     balls,
     lineFill: fill.lineFill ? { weight: fill.weight, gap: fill.gap, pitch: fill.pitch, strands: fill.strands, inkShare: fill.inkShare, regularity: fill.regularity, direction: fill.direction } : null,

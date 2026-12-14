@@ -14,6 +14,12 @@ const BASES = ['measured', 'judged', 'stated'];
  * @typedef {{ url: string | null, title: string, designer?: string | null, foundry?: string | null, publisher?: string | null,
  *   captured: string, how: string, licence: string, note?: string }} RecordSource
  * @typedef {{ concept: string, statement: string, value?: number | string | null, unit?: string | null, basis: 'measured' | 'judged' | 'stated', evidence: string[] }} Trait
+ * @typedef {{ id: string, image: number, box: number[], background: number[], kind: string, rule: string, tags: string[],
+ *   glyphs: string[], captions?: string[], rules?: string[], basis: 'measured' | 'judged' }} RecordPanel
+ * @typedef {{ id: string, panel: string, line: number, box: number[], parts?: { box: number[], pixels: number, role: 'main' | 'detached' }[],
+ *   character?: string | null, style?: string | null, judged?: string[], measures?: Omit<GlyphMeasures, 'id'>, basis?: 'measured' | 'judged' }} RecordGlyph
+ * @typedef {{ schema: string, id: string, source: RecordSource, images: { hash: string | null, width: number, height: number, background: number[], basis: 'measured' }[],
+ *   family: object | null, panels: RecordPanel[], glyphs: RecordGlyph[], traits: Trait[], scores: import('./rubric.js').Score[] }} SpecimenRecord
  */
 
 /**
@@ -41,8 +47,9 @@ export function traitsOf(ms, { outliers = [], sets = null } = {}) {
   }
   const balled = shown.filter((m) => m.balls.length);
   if (balled.length) {
-    const ratio = quantile(balled.flatMap((m) => m.balls.map((b) => b.toStroke ?? 0)).filter((v) => v > 0), 0.5);
-    out.push({ concept: 'specimen:ball-terminal', statement: `ball terminals on ${balled.length} glyphs, about ${Math.round(ratio * 10) / 10} times the stem across`, value: Math.round(ratio * 100) / 100, unit: 'ball over stem', basis: 'measured', evidence: balled.map((m) => m.id) });
+    const sizes = balled.flatMap((m) => m.balls.map((b) => b.toStroke ?? 0)).filter((v) => v > 0);
+    const ratio = sizes.length ? quantile(sizes, 0.5) : null;
+    out.push({ concept: 'specimen:ball-terminal', statement: `ball terminals on ${balled.length} glyphs${ratio == null ? '' : `, about ${Math.round(ratio * 10) / 10} times the stem across`}`, value: ratio == null ? null : Math.round(ratio * 100) / 100, unit: 'ball over stem', basis: 'measured', evidence: balled.map((m) => m.id) });
   }
   const lf = ms.filter((m) => m.lineFill);
   if (lf.length) {
@@ -51,9 +58,9 @@ export function traitsOf(ms, { outliers = [], sets = null } = {}) {
     const modes = new Map();
     for (const f of fills) if (f.direction) modes.set(f.direction.mode, (modes.get(f.direction.mode) ?? 0) + 1);
     const mode = [...modes].sort((a, b) => b[1] - a[1])[0]?.[0];
-    out.push({ concept: 'specimen:line-fill', statement: `${lf.length} glyphs drawn as lines filling an envelope, pitch ${Math.round(pitch * 10) / 10} px${mode ? `, lines ${String(mode).replace(/-/g, ' ')}` : ''}`, value: Math.round(pitch * 100) / 100, unit: 'line pitch, pixels', basis: 'measured', evidence: lf.map((m) => m.id) });
+    out.push({ concept: 'specimen:line-fill', statement: `${lf.length} glyphs drawn as lines filling an envelope, pitch ${Math.round(pitch * 10) / 10} px${mode ? `, ${mode === 'parallel' ? 'the lines parallel' : 'the lines following the form'}` : ''}`, value: Math.round(pitch * 100) / 100, unit: 'line pitch, pixels', basis: 'measured', evidence: lf.map((m) => m.id) });
   }
-  for (const o of outliers) out.push({ concept: o.measure === 'contrast' ? 'design-quality:contrast' : 'design-quality:proportion', statement: `${o.id} stands out: ${o.measure} ${o.value} against ${Math.round(o.median * 100) / 100} for the set`, value: o.value, unit: o.measure, basis: 'measured', evidence: [o.id] });
+  for (const o of outliers) out.push({ concept: o.measure === 'contrast' ? 'design-quality:contrast' : 'design-quality:proportion', statement: `${o.id} stands out: ${o.measure === 'contrast' ? 'thin over thick' : 'width over height'} ${o.value} against ${Math.round(o.median * 100) / 100} for the set`, value: o.value, unit: o.measure, basis: 'measured', evidence: [o.id] });
   return out;
 }
 
@@ -74,7 +81,11 @@ export function checkRecord(rec) {
   if (s.captured && !/^\d{4}-\d{2}-\d{2}$/.test(s.captured)) bad.push(`source.captured ${JSON.stringify(s.captured)} is not a date like 2026-12-14`);
   const glyphs = new Set((rec.glyphs ?? []).map((/** @type {any} */ g) => g.id));
   const panels = new Set((rec.panels ?? []).map((/** @type {any} */ p) => p.id));
-  for (const g of rec.glyphs ?? []) if (!panels.has(g.panel)) bad.push(`glyph ${g.id} names panel ${g.panel}, which the record does not have`);
+  for (const g of rec.glyphs ?? []) {
+    if (!panels.has(g.panel)) bad.push(`glyph ${g.id} names panel ${g.panel}, which the record does not have`);
+    if (g.basis !== undefined && !BASES.includes(g.basis)) bad.push(`glyph ${g.id} basis is ${JSON.stringify(g.basis)}; one of ${BASES.join(', ')}`);
+  }
+  for (const p of rec.panels ?? []) if (p.basis !== undefined && !BASES.includes(p.basis)) bad.push(`panel ${p.id} basis is ${JSON.stringify(p.basis)}; one of ${BASES.join(', ')}`);
   const evidence = (/** @type {string} */ where, /** @type {string[]} */ ids) => { for (const id of ids ?? []) if (!glyphs.has(id)) bad.push(`${where} cites glyph ${id}, which the record does not have`); };
   (rec.traits ?? []).forEach((/** @type {any} */ t, /** @type {number} */ i) => {
     if (!BASES.includes(t.basis)) bad.push(`traits[${i}].basis is ${JSON.stringify(t.basis)}; one of ${BASES.join(', ')}`);

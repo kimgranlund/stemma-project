@@ -243,11 +243,16 @@ const boxOf = (/** @type {PixelBox} */ b, /** @type {PixelBox} */ at) => [b.x0 +
  * @param {RGBAImage} img the decoded page
  * @param {{ id: string, source: import('./record.js').RecordSource, family?: object | null, hash?: string | null }} o
  *   id: kebab-case; source: where the page came from and its licence notes; hash: the attachment's, if stored
+ * @returns {import('./record.js').SpecimenRecord}
  */
 export function ingestSpecimen(img, { id, source, family = null, hash = null }) {
   const { page, panels } = splitPanels(img);
-  /** @type {any[]} */
-  const outPanels = [], outGlyphs = [], scores = [];
+  /** @type {import('./record.js').RecordPanel[]} */
+  const outPanels = [];
+  /** @type {import('./record.js').RecordGlyph[]} */
+  const outGlyphs = [];
+  /** @type {import('./rubric.js').Score[]} */
+  const scores = [];
   /** @type {import('./traits.js').GlyphMeasures[]} */
   const all = [];
   /** @type {import('./traits.js').GlyphMeasures[]} */
@@ -270,7 +275,7 @@ export function ingestSpecimen(img, { id, source, family = null, hash = null }) 
     for (const g of glyphs) {
       if (!spec.has(g.id)) continue;
       const { id: gid, ...measures } = /** @type {import('./traits.js').GlyphMeasures} */ (m.get(g.id));
-      outGlyphs.push({ id: g.id, panel: p.id, line: g.line, box: boxOf(g.box, p.box), parts: g.parts.map((q, i) => ({ box: boxOf(q.box, p.box), pixels: q.pixels, role: i ? 'detached' : 'main' })), character: null, style: null, measures, basis: 'measured; character and style judged' });
+      outGlyphs.push({ id: g.id, panel: p.id, line: g.line, box: boxOf(g.box, p.box), parts: g.parts.map((q, i) => ({ box: boxOf(q.box, p.box), pixels: q.pixels, role: i ? 'detached' : 'main' })), character: null, style: null, judged: ['character', 'style'], measures, basis: 'measured' });
     }
     const sms = ms.filter((x) => spec.has(x.id));
     all.push(...sms);
@@ -284,6 +289,7 @@ export function ingestSpecimen(img, { id, source, family = null, hash = null }) 
       outliers.push(...outliersOf(sms.filter((x) => full.has(x.id))).filter((o) => o.measure === 'contrast'));
     }
   }
+  /** @type {import('./record.js').SpecimenRecord} */
   const rec = {
     schema: RECORD_SCHEMA, id, source,
     images: [{ hash, width: img.width, height: img.height, background: page, basis: 'measured' }],

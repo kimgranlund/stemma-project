@@ -20,7 +20,6 @@ const PANEL_KINDS = /** @type {const} */ (['characterSetPanel', 'styleComparison
  */
 function sortGlyphs(glyphs) {
   /** @type {SpecimenGlyph[]} */
-  /** @type {SpecimenGlyph[]} */
   const rules = [];
   /** @type {SpecimenGlyph[]} */
   const rest = [];

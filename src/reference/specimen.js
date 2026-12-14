@@ -81,7 +81,6 @@ const union = (/** @type {PixelBox} */ a, /** @type {PixelBox} */ b) => ({ x0: M
 function edgesOf(U, V, at, same, colourAt, { tolerance, minLength, bridge }) {
   const FLAT = 4;
   /** @type {Edge[]} */
-  /** @type {Edge[]} */
   const leading = [];
   /** @type {Edge[]} */
   const trailing = [];
@@ -283,8 +282,9 @@ function hatchedTogether(mask, width, height, labels, parts) {
   if (inHatch.size < 6) return parts.map((p) => ({ box: p.box, pixels: p.pixels }));
   const only = new Uint8Array(width * height);
   for (let i = 0; i < only.length; i++) if (labels[i] && inHatch.has(labels[i])) only[i] = 1;
-  const pitch = Math.max(...strands.filter((p) => inHatch.has(p.label)).map((p) => Math.min(p.box.x1 - p.box.x0, p.box.y1 - p.box.y0)));
-  const joined = partsOf(closeMask(only, width, height, pitch + 2), width, height);
+  const thickest = Math.max(...strands.filter((p) => inHatch.has(p.label)).map((p) => Math.min(p.box.x1 - p.box.x0, p.box.y1 - p.box.y0)));
+  // Strands lie at most 4 thicknesses + 4 apart (near), so closing by the thickness + 2 joins one glyph's strands.
+  const joined = partsOf(closeMask(only, width, height, thickest + 2), width, height);
   /** @type {Map<number, Part>} */
   const groups = new Map();
   for (const p of parts) {

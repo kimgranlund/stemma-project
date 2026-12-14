@@ -299,8 +299,8 @@
    "image": 0,
    "box": [770, 7305, 1089, 7363],
    "background": [254, 252, 252],
-   "kind": "unclassifiedPanel",
-   "rule": "no rule fits",
+   "kind": "styleComparisonPanel",
+   "rule": "3 of 6 repeated shapes differ in style",
    "tags": ["cropped"],
    "glyphs": ["panel-22/g1", "panel-22/g2", "panel-22/g3", "panel-22/g4", "panel-22/g5", "panel-22/g6", "panel-22/g7", "panel-22/g8", "panel-22/g9", "panel-22/g10", "panel-22/g11", "panel-22/g12", "panel-22/g13", "panel-22/g14", "panel-22/g15", "panel-22/g16"],
    "captions": [],
@@ -3084,7 +3084,7 @@
   },
   {
    "concept": "specimen:line-fill",
-   "statement": "11 glyphs drawn as lines filling an envelope, pitch 11 px, lines follows form",
+   "statement": "11 glyphs drawn as lines filling an envelope, pitch 11 px, the lines following the form",
    "value": 11,
    "unit": "line pitch, pixels",
    "basis": "measured",
@@ -3092,120 +3092,40 @@
   },
   {
    "concept": "design-quality:contrast",
-   "statement": "panel-4/g38 stands out: contrast 1 against 5 for the set",
-   "value": 1,
+   "statement": "panel-4/g60 stands out: thin over thick 0.33 against 0.1 for the set",
+   "value": 0.33,
    "unit": "contrast",
    "basis": "measured",
-   "evidence": ["panel-4/g38"]
+   "evidence": ["panel-4/g60"]
   },
   {
    "concept": "design-quality:contrast",
-   "statement": "panel-4/g41 stands out: contrast 1.7 against 5 for the set",
-   "value": 1.7,
-   "unit": "contrast",
-   "basis": "measured",
-   "evidence": ["panel-4/g41"]
-  },
-  {
-   "concept": "design-quality:contrast",
-   "statement": "panel-4/g45 stands out: contrast 2.4 against 5 for the set",
-   "value": 2.4,
-   "unit": "contrast",
-   "basis": "measured",
-   "evidence": ["panel-4/g45"]
-  },
-  {
-   "concept": "design-quality:contrast",
-   "statement": "panel-4/g47 stands out: contrast 1.3 against 5 for the set",
-   "value": 1.3,
-   "unit": "contrast",
-   "basis": "measured",
-   "evidence": ["panel-4/g47"]
-  },
-  {
-   "concept": "design-quality:contrast",
-   "statement": "panel-4/g63 stands out: contrast 1 against 5 for the set",
-   "value": 1,
-   "unit": "contrast",
-   "basis": "measured",
-   "evidence": ["panel-4/g63"]
-  },
-  {
-   "concept": "design-quality:contrast",
-   "statement": "panel-5/g39 stands out: contrast 2.1 against 4.9 for the set",
-   "value": 2.1,
-   "unit": "contrast",
-   "basis": "measured",
-   "evidence": ["panel-5/g39"]
-  },
-  {
-   "concept": "design-quality:contrast",
-   "statement": "panel-5/g56 stands out: contrast 1.8 against 4.9 for the set",
-   "value": 1.8,
-   "unit": "contrast",
-   "basis": "measured",
-   "evidence": ["panel-5/g56"]
-  },
-  {
-   "concept": "design-quality:contrast",
-   "statement": "panel-5/g59 stands out: contrast 1.9 against 4.9 for the set",
-   "value": 1.9,
-   "unit": "contrast",
-   "basis": "measured",
-   "evidence": ["panel-5/g59"]
-  },
-  {
-   "concept": "design-quality:contrast",
-   "statement": "panel-5/g62 stands out: contrast 1.1 against 4.9 for the set",
-   "value": 1.1,
-   "unit": "contrast",
-   "basis": "measured",
-   "evidence": ["panel-5/g62"]
-  },
-  {
-   "concept": "design-quality:contrast",
-   "statement": "panel-6/g45 stands out: contrast 1.2 against 4.3 for the set",
-   "value": 1.2,
+   "statement": "panel-6/g45 stands out: thin over thick 0.85 against 0.2 for the set",
+   "value": 0.85,
    "unit": "contrast",
    "basis": "measured",
    "evidence": ["panel-6/g45"]
   },
   {
    "concept": "design-quality:contrast",
-   "statement": "panel-6/g58 stands out: contrast 1.8 against 4.3 for the set",
-   "value": 1.8,
+   "statement": "panel-7/g33 stands out: thin over thick 0.6 against 0.27 for the set",
+   "value": 0.6,
    "unit": "contrast",
    "basis": "measured",
-   "evidence": ["panel-6/g58"]
+   "evidence": ["panel-7/g33"]
   },
   {
    "concept": "design-quality:contrast",
-   "statement": "panel-6/g61 stands out: contrast 3 against 4.3 for the set",
-   "value": 3,
+   "statement": "panel-7/g38 stands out: thin over thick 0.64 against 0.27 for the set",
+   "value": 0.64,
    "unit": "contrast",
    "basis": "measured",
-   "evidence": ["panel-6/g61"]
+   "evidence": ["panel-7/g38"]
   },
   {
    "concept": "design-quality:contrast",
-   "statement": "panel-7/g34 stands out: contrast 1.2 against 3.7 for the set",
-   "value": 1.2,
-   "unit": "contrast",
-   "basis": "measured",
-   "evidence": ["panel-7/g34"]
-  },
-  {
-   "concept": "design-quality:contrast",
-   "statement": "panel-7/g36 stands out: contrast 1.2 against 3.7 for the set",
-   "value": 1.2,
-   "unit": "contrast",
-   "basis": "measured",
-   "evidence": ["panel-7/g36"]
-  },
-  {
-   "concept": "design-quality:contrast",
-   "statement": "panel-7/g51 stands out: contrast 1.2 against 3.7 for the set",
-   "value": 1.2,
+   "statement": "panel-7/g51 stands out: thin over thick 1 against 0.27 for the set",
+   "value": 1,
    "unit": "contrast",
    "basis": "measured",
    "evidence": ["panel-7/g51"]
@@ -3216,31 +3136,31 @@
    "category": "design-quality:weight",
    "set": "panel-4",
    "position": {
-    "value": 3.27,
+    "value": 3.33,
     "label": "9 Heavy",
     "scale": "PANOSE Weight (2.3, 4.3): height over stem"
    },
-   "grade": 2,
-   "cv": 0.105,
+   "grade": 1,
+   "cv": 0.209,
    "confidence": 1,
    "basis": "measured",
-   "evidence": ["panel-4/g38", "panel-4/g39", "panel-4/g40", "panel-4/g41", "panel-4/g42", "panel-4/g43", "panel-4/g44", "panel-4/g45", "panel-4/g46", "panel-4/g47", "panel-4/g57", "panel-4/g58", "panel-4/g60"],
-   "note": "figure height stands for cap height (no H, E or O in a figures set); over the 13 glyphs with a stem"
+   "evidence": ["panel-4/g38", "panel-4/g39", "panel-4/g40", "panel-4/g41", "panel-4/g42", "panel-4/g43", "panel-4/g44", "panel-4/g45", "panel-4/g46", "panel-4/g47", "panel-4/g57", "panel-4/g58", "panel-4/g60", "panel-4/g63"],
+   "note": "figure height stands for cap height (no H, E or O in a figures set); over the 10 of 14 glyphs with a stem (no stem: panel-4/g42, panel-4/g44, panel-4/g57, panel-4/g60)"
   },
   {
    "category": "design-quality:contrast",
    "set": "panel-4",
    "position": {
-    "value": 0.2,
-    "label": "7 Medium High",
+    "value": 0.1,
+    "label": "8 High",
     "scale": "PANOSE Contrast (2.5, 4.5): thinnest over thickest stroke"
    },
-   "grade": 4,
-   "cv": 0,
-   "confidence": 1,
+   "grade": null,
+   "cv": 0.567,
+   "confidence": 0.17,
    "basis": "measured",
-   "evidence": ["panel-4/g39", "panel-4/g40", "panel-4/g41", "panel-4/g42", "panel-4/g43", "panel-4/g44", "panel-4/g45", "panel-4/g46", "panel-4/g57", "panel-4/g58", "panel-4/g60"],
-   "note": "over the 11 glyphs with a thin stroke, not on O alone; hairlines about 3 px, and confidence falls below 3 px; Horizontal and Broken are judged"
+   "evidence": ["panel-4/g38", "panel-4/g39", "panel-4/g40", "panel-4/g41", "panel-4/g42", "panel-4/g43", "panel-4/g44", "panel-4/g45", "panel-4/g46", "panel-4/g47", "panel-4/g57", "panel-4/g58", "panel-4/g60", "panel-4/g63"],
+   "note": "thin over thick over the 14 glyphs with a thin stroke, not on O alone; hairlines about 1 px, at the resolution floor, so no grade and low confidence; a larger image would decide it; Horizontal and Broken are judged; outside the set: panel-4/g60"
   },
   {
    "category": "design-quality:proportion",
@@ -3250,8 +3170,8 @@
     "label": "wide",
     "scale": "width over height (Stemma's bands)"
    },
-   "grade": 3,
-   "cv": 0.086,
+   "grade": 1,
+   "cv": 0.254,
    "confidence": 1,
    "basis": "measured",
    "evidence": ["panel-4/g38", "panel-4/g39", "panel-4/g40", "panel-4/g41", "panel-4/g42", "panel-4/g43", "panel-4/g44", "panel-4/g45", "panel-4/g46", "panel-4/g47", "panel-4/g57", "panel-4/g58", "panel-4/g60", "panel-4/g63"],
@@ -3310,11 +3230,11 @@
    "category": "specimen:spacing-rhythm",
    "set": "panel-4",
    "position": {
-    "value": 0.38,
+    "value": 5,
     "scale": "gap over stem (Stemma's scale)"
    },
    "grade": null,
-   "cv": 0.148,
+   "cv": 0.185,
    "confidence": 0.5,
    "basis": "measured",
    "evidence": ["panel-4/g38", "panel-4/g39", "panel-4/g40", "panel-4/g41", "panel-4/g42", "panel-4/g43", "panel-4/g44", "panel-4/g45", "panel-4/g46", "panel-4/g47", "panel-4/g48", "panel-4/g49", "panel-4/g50", "panel-4/g51", "panel-4/g52", "panel-4/g53", "panel-4/g54", "panel-4/g55", "panel-4/g56", "panel-4/g57", "panel-4/g58", "panel-4/g59", "panel-4/g60", "panel-4/g61", "panel-4/g62", "panel-4/g63", "panel-4/g64", "panel-4/g65", "panel-4/g66", "panel-4/g67", "panel-4/g68", "panel-4/g69", "panel-4/g70", "panel-4/g71", "panel-4/g72", "panel-4/g73", "panel-4/g74"],
@@ -3357,31 +3277,31 @@
    "category": "design-quality:weight",
    "set": "panel-5",
    "position": {
-    "value": 3.4,
-    "label": "9 Heavy",
+    "value": 5.12,
+    "label": "7 Demi",
     "scale": "PANOSE Weight (2.3, 4.3): height over stem"
    },
    "grade": 2,
-   "cv": 0.135,
+   "cv": 0.193,
    "confidence": 1,
+   "note": "figure height stands for cap height (no H, E or O in a figures set); over the 8 of 14 glyphs with a stem (no stem: panel-5/g38, panel-5/g39, panel-5/g41, panel-5/g43, panel-5/g56, panel-5/g57); outside the set: panel-5/g46",
    "basis": "measured",
-   "evidence": ["panel-5/g37", "panel-5/g38", "panel-5/g40", "panel-5/g41", "panel-5/g42", "panel-5/g43", "panel-5/g44", "panel-5/g45", "panel-5/g46", "panel-5/g57", "panel-5/g59", "panel-5/g62"],
-   "note": "figure height stands for cap height (no H, E or O in a figures set); over the 12 glyphs with a stem"
+   "evidence": ["panel-5/g37", "panel-5/g38", "panel-5/g39", "panel-5/g40", "panel-5/g41", "panel-5/g42", "panel-5/g43", "panel-5/g44", "panel-5/g45", "panel-5/g46", "panel-5/g56", "panel-5/g57", "panel-5/g59", "panel-5/g62"]
   },
   {
    "category": "design-quality:contrast",
    "set": "panel-5",
    "position": {
-    "value": 0.2,
-    "label": "6 Medium",
+    "value": 0.16,
+    "label": "7 Medium High",
     "scale": "PANOSE Contrast (2.5, 4.5): thinnest over thickest stroke"
    },
-   "grade": 4,
-   "cv": 0,
-   "confidence": 1,
+   "grade": null,
+   "cv": 1.258,
+   "confidence": 0.17,
    "basis": "measured",
-   "evidence": ["panel-5/g37", "panel-5/g38", "panel-5/g39", "panel-5/g40", "panel-5/g41", "panel-5/g42", "panel-5/g43", "panel-5/g44", "panel-5/g45", "panel-5/g46", "panel-5/g56", "panel-5/g57", "panel-5/g59"],
-   "note": "over the 13 glyphs with a thin stroke, not on O alone; hairlines about 3 px, and confidence falls below 3 px; Horizontal and Broken are judged"
+   "evidence": ["panel-5/g37", "panel-5/g38", "panel-5/g39", "panel-5/g40", "panel-5/g41", "panel-5/g42", "panel-5/g43", "panel-5/g44", "panel-5/g45", "panel-5/g46", "panel-5/g56", "panel-5/g57", "panel-5/g59", "panel-5/g62"],
+   "note": "thin over thick over the 14 glyphs with a thin stroke, not on O alone; hairlines about 1 px, at the resolution floor, so no grade and low confidence; a larger image would decide it; Horizontal and Broken are judged"
   },
   {
    "category": "design-quality:proportion",
@@ -3391,8 +3311,8 @@
     "label": "wide",
     "scale": "width over height (Stemma's bands)"
    },
-   "grade": 3,
-   "cv": 0.086,
+   "grade": 2,
+   "cv": 0.111,
    "confidence": 1,
    "basis": "measured",
    "evidence": ["panel-5/g37", "panel-5/g38", "panel-5/g39", "panel-5/g40", "panel-5/g41", "panel-5/g42", "panel-5/g43", "panel-5/g44", "panel-5/g45", "panel-5/g46", "panel-5/g56", "panel-5/g57", "panel-5/g59", "panel-5/g62"],
@@ -3451,7 +3371,7 @@
    "category": "specimen:spacing-rhythm",
    "set": "panel-5",
    "position": {
-    "value": 0.94,
+    "value": 5,
     "scale": "gap over stem (Stemma's scale)"
    },
    "grade": null,
@@ -3502,27 +3422,27 @@
     "label": "8 Bold",
     "scale": "PANOSE Weight (2.3, 4.3): height over stem"
    },
-   "grade": 4,
-   "cv": 0.015,
+   "grade": 2,
+   "cv": 0.11,
    "confidence": 1,
+   "note": "figure height stands for cap height (no H, E or O in a figures set); over the 16 of 17 glyphs with a stem (no stem: panel-6/g58); outside the set: panel-6/g61",
    "basis": "measured",
-   "evidence": ["panel-6/g36", "panel-6/g37", "panel-6/g38", "panel-6/g39", "panel-6/g40", "panel-6/g41", "panel-6/g42", "panel-6/g43", "panel-6/g44", "panel-6/g45", "panel-6/g48", "panel-6/g49", "panel-6/g50", "panel-6/g55", "panel-6/g56", "panel-6/g61"],
-   "note": "figure height stands for cap height (no H, E or O in a figures set); over the 16 glyphs with a stem"
+   "evidence": ["panel-6/g36", "panel-6/g37", "panel-6/g38", "panel-6/g39", "panel-6/g40", "panel-6/g41", "panel-6/g42", "panel-6/g43", "panel-6/g44", "panel-6/g45", "panel-6/g48", "panel-6/g49", "panel-6/g50", "panel-6/g55", "panel-6/g56", "panel-6/g58", "panel-6/g61"]
   },
   {
    "category": "design-quality:contrast",
    "set": "panel-6",
    "position": {
-    "value": 0.23,
-    "label": "6 Medium",
+    "value": 0.2,
+    "label": "7 Medium High",
     "scale": "PANOSE Contrast (2.5, 4.5): thinnest over thickest stroke"
    },
-   "grade": 4,
-   "cv": 0,
-   "confidence": 1,
+   "grade": null,
+   "cv": 0.362,
+   "confidence": 0.3,
    "basis": "measured",
    "evidence": ["panel-6/g36", "panel-6/g37", "panel-6/g38", "panel-6/g39", "panel-6/g40", "panel-6/g41", "panel-6/g42", "panel-6/g43", "panel-6/g44", "panel-6/g48", "panel-6/g49", "panel-6/g50", "panel-6/g55", "panel-6/g56", "panel-6/g58", "panel-6/g61"],
-   "note": "over the 16 glyphs with a thin stroke, not on O alone; hairlines about 3 px, and confidence falls below 3 px; Horizontal and Broken are judged"
+   "note": "thin over thick over the 16 glyphs with a thin stroke, not on O alone; hairlines about 1.8 px, at the resolution floor, so no grade and low confidence; a larger image would decide it; Horizontal and Broken are judged"
   },
   {
    "category": "design-quality:proportion",
@@ -3532,8 +3452,8 @@
     "label": "wide",
     "scale": "width over height (Stemma's bands)"
    },
-   "grade": 3,
-   "cv": 0.07,
+   "grade": 2,
+   "cv": 0.145,
    "confidence": 1,
    "basis": "measured",
    "evidence": ["panel-6/g36", "panel-6/g37", "panel-6/g38", "panel-6/g39", "panel-6/g40", "panel-6/g41", "panel-6/g42", "panel-6/g43", "panel-6/g44", "panel-6/g45", "panel-6/g48", "panel-6/g49", "panel-6/g50", "panel-6/g55", "panel-6/g56", "panel-6/g58", "panel-6/g61"],
@@ -3592,7 +3512,7 @@
    "category": "specimen:spacing-rhythm",
    "set": "panel-6",
    "position": {
-    "value": 1.29,
+    "value": 2,
     "scale": "gap over stem (Stemma's scale)"
    },
    "grade": null,
@@ -3639,31 +3559,31 @@
    "category": "design-quality:weight",
    "set": "panel-7",
    "position": {
-    "value": 4.36,
+    "value": 4.45,
     "label": "8 Bold",
     "scale": "PANOSE Weight (2.3, 4.3): height over stem"
    },
    "grade": 2,
-   "cv": 0.147,
+   "cv": 0.114,
    "confidence": 1,
    "basis": "measured",
-   "evidence": ["panel-7/g32", "panel-7/g35", "panel-7/g37", "panel-7/g39", "panel-7/g40", "panel-7/g41", "panel-7/g44", "panel-7/g45", "panel-7/g46", "panel-7/g52", "panel-7/g57"],
-   "note": "figure height stands for cap height (no H, E or O in a figures set); over the 11 glyphs with a stem"
+   "evidence": ["panel-7/g32", "panel-7/g33", "panel-7/g34", "panel-7/g35", "panel-7/g36", "panel-7/g37", "panel-7/g38", "panel-7/g39", "panel-7/g40", "panel-7/g41", "panel-7/g44", "panel-7/g45", "panel-7/g46", "panel-7/g51", "panel-7/g52", "panel-7/g54", "panel-7/g57"],
+   "note": "figure height stands for cap height (no H, E or O in a figures set); over the 10 of 17 glyphs with a stem (no stem: panel-7/g33, panel-7/g34, panel-7/g36, panel-7/g38, panel-7/g51, panel-7/g52, panel-7/g54)"
   },
   {
    "category": "design-quality:contrast",
    "set": "panel-7",
    "position": {
-    "value": 0.27,
+    "value": 0.23,
     "label": "6 Medium",
     "scale": "PANOSE Contrast (2.5, 4.5): thinnest over thickest stroke"
    },
-   "grade": 4,
-   "cv": 0,
-   "confidence": 1,
+   "grade": null,
+   "cv": 0.499,
+   "confidence": 0.5,
    "basis": "measured",
-   "evidence": ["panel-7/g32", "panel-7/g33", "panel-7/g35", "panel-7/g37", "panel-7/g38", "panel-7/g39", "panel-7/g40", "panel-7/g41", "panel-7/g44", "panel-7/g45", "panel-7/g46", "panel-7/g52", "panel-7/g54", "panel-7/g57"],
-   "note": "over the 14 glyphs with a thin stroke, not on O alone; hairlines about 3 px, and confidence falls below 3 px; Horizontal and Broken are judged"
+   "evidence": ["panel-7/g32", "panel-7/g33", "panel-7/g34", "panel-7/g35", "panel-7/g36", "panel-7/g37", "panel-7/g39", "panel-7/g40", "panel-7/g41", "panel-7/g44", "panel-7/g45", "panel-7/g46", "panel-7/g52", "panel-7/g54", "panel-7/g57"],
+   "note": "thin over thick over the 15 glyphs with a thin stroke, not on O alone; hairlines about 3 px, at the resolution floor, so no grade and low confidence; a larger image would decide it; Horizontal and Broken are judged; outside the set: panel-7/g33"
   },
   {
    "category": "design-quality:proportion",
@@ -3673,8 +3593,8 @@
     "label": "normal",
     "scale": "width over height (Stemma's bands)"
    },
-   "grade": 3,
-   "cv": 0.057,
+   "grade": 2,
+   "cv": 0.142,
    "confidence": 1,
    "basis": "measured",
    "evidence": ["panel-7/g32", "panel-7/g33", "panel-7/g34", "panel-7/g35", "panel-7/g36", "panel-7/g37", "panel-7/g38", "panel-7/g39", "panel-7/g40", "panel-7/g41", "panel-7/g44", "panel-7/g45", "panel-7/g46", "panel-7/g51", "panel-7/g52", "panel-7/g54", "panel-7/g57"],

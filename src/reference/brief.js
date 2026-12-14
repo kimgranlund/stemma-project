@@ -21,8 +21,10 @@ const r1 = (/** @type {number} */ n) => Math.round(n * 10) / 10;
  * Stroke widths: twice the distance from the ink's ridge (the pixels farther from paper than
  * every neighbour) to the paper, in font units.
  * @param {Uint8Array} mask @param {number} width @param {number} height @param {PixelBox} box @param {number} scale
+ * @param {{ floor?: number }} [o] floor: the least ridge distance kept; 1.5 (the default) skips strokes a pixel wide,
+ *   which in a traced reference are mostly staircase; 1 keeps them, for hairlines in a screenshot
  */
-export function strokeWidths(mask, width, height, box, scale) {
+export function strokeWidths(mask, width, height, box, scale, { floor = 1.5 } = {}) {
   const W = box.x1 - box.x0, H = box.y1 - box.y0;
   const paper = new Uint8Array(W * H);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) paper[y * W + x] = mask[(y + box.y0) * width + x + box.x0] ? 0 : 1;
@@ -35,7 +37,7 @@ export function strokeWidths(mask, width, height, box, scale) {
   for (let y = 1; y <= H; y++) {
     for (let x = 1; x <= W; x++) {
       const v = d[y * PW + x];
-      if (v < 1.5) continue;
+      if (v < floor) continue;
       let ridge = true;
       for (let dy = -1; dy <= 1 && ridge; dy++) for (let dx = -1; dx <= 1; dx++) if ((dx || dy) && d[(y + dy) * PW + x + dx] > v) { ridge = false; break; }
       // The ridge pixel's centre is half a pixel inside the stroke's middle: a stroke w pixels wide has v = (w + 1) / 2.

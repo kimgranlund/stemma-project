@@ -8,8 +8,9 @@ import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
 import { ingestSpecimen, decodeImage, checkRecord, RUBRIC, RECORD_SCHEMA } from '../src/reference/index.js';
 import { glyphsOf } from '../src/reference/specimen.js';
-import { gradeOf, weightBand, contrastBand } from '../src/reference/rubric.js';
-import { specimenPage } from './fixtures/specimenPage.js';
+import { gradeOf, weightBand, contrastBand, scoreSet } from '../src/reference/rubric.js';
+import { measureGlyph } from '../src/reference/traits.js';
+import { specimenPage, zero, hatched } from './fixtures/specimenPage.js';
 
 const SOURCE = { url: null, title: 'synthetic specimen page', captured: '2026-12-14', how: 'drawn by test/fixtures/specimenPage.js', licence: 'test fixture', note: 'synthetic: no URL' };
 const rec = ingestSpecimen(specimenPage(), { id: 'synthetic-page', source: SOURCE });
@@ -69,7 +70,11 @@ test('the character set scores a position and a grade on the measured categories
   assert.equal(by['design-quality:weight'].position.label, '6 Medium');
   assert.equal(by['design-quality:contrast'].position.label, '5 Medium Low');
   assert.equal(by['design-quality:proportion'].position.label, 'normal');
-  for (const c of ['design-quality:weight', 'design-quality:contrast', 'design-quality:proportion']) assert.equal(by[c].grade, 4, `${c}: drawn alike, so graded exemplary`);
+  for (const c of ['design-quality:contrast', 'design-quality:proportion']) assert.equal(by[c].grade, 4, `${c}: drawn alike, so graded exemplary`);
+  // The ball glyphs' thick stroke is the ball: they stand outside the set, are named, and cap the grade.
+  assert.equal(by['design-quality:weight'].grade, 2);
+  const balls = rec.glyphs.filter((g) => g.measures.balls.length).map((g) => g.id);
+  assert.match(by['design-quality:weight'].note, new RegExp(`outside the set: ${balls.join(', ')}`));
   assert.equal(by['specimen:detached-part'].position.value, 'specimen:round-part');
   assert.match(by['specimen:terminal-shape'].position.label, /ball terminals on 3 of 18/);
   for (const c of ['design-quality:slant', 'classification:genre', 'specimen:family-structure']) {
@@ -92,15 +97,57 @@ test('the record is sound, and checkRecord names what is wrong with a broken one
   assert.match(bad.join('\n'), /kebab-case[\s\S]*source\.url[\s\S]*cites glyph panel-9\/g1[\s\S]*whole number from 0 to 4[\s\S]*not a rubric category/);
 });
 
-test('grades and PANOSE bands follow their tables', () => {
-  assert.equal(gradeOf([10, 10, 10, 10]).grade, 4);
-  assert.equal(gradeOf([10]).grade, null, 'one value is no spread');
-  assert.equal(gradeOf([8, 9, 10, 11, 12]).grade, 2);
-  assert.equal(gradeOf([2, 6, 10, 14, 30]).grade, 0);
-  // PANOSE Weight 2.3: bands include their lower bound.
-  assert.deepEqual([35, 34.99, 7.5, 2, 1.99].map((r) => weightBand(r).digit), [2, 3, 5, 10, 11]);
-  // PANOSE Contrast 2.5: bands include their upper bound.
-  assert.deepEqual([0.81, 0.8, 0.3, 0.08, 0.05].map((r) => contrastBand(r).digit), [2, 3, 6, 9, 9]);
+test('grades follow their bands, and a lapse in a set that agrees caps the grade', () => {
+  assert.equal(gradeOf([10, 10, 10, 10]).grade, null, 'under 5 values: no grade');
+  assert.equal(gradeOf([10, 10, 10, 10, 10]).grade, 4);
+  // Robust cv = IQR / 1.349 / median; each band includes its upper bound.
+  const at = (/** @type {number} */ cv) => { const d = cv * 1.349 * 100 / 2; return gradeOf([100 - 2 * d, 100 - d, 100, 100 + d, 100 + 2 * d]).grade; };
+  assert.deepEqual([0.05, 0.051, 0.1, 0.101, 0.2, 0.201, 0.35, 0.351].map(at), [4, 3, 3, 2, 2, 1, 1, 0]);
+  const lapse = gradeOf([10, 10, 10, 10, 10, 10, 10, 10, 20, 20]);
+  assert.equal(lapse.grade, 2, 'two glyphs at twice the stem are a lapse');
+  assert.deepEqual(lapse.outliers, [8, 9]);
+  assert.equal(gradeOf([1, 10, 10, 10, 100]).grade, 2);
+  // Symmetric: a low value and a high one the same way out grade the same.
+  assert.equal(gradeOf([1, 10, 10, 10, 10]).grade, gradeOf([19, 10, 10, 10, 10]).grade);
+});
+
+test('PANOSE Weight (2.3) and Contrast (2.5) bands, every bound', () => {
+  // Weight: height over stem, rounded to two decimals; each band includes its lower bound.
+  const w = [[35, 2, 'Very Light'], [18, 3, 'Light'], [10, 4, 'Thin'], [7.5, 5, 'Book'], [5.5, 6, 'Medium'], [4.5, 7, 'Demi'], [3.5, 8, 'Bold'], [2.5, 9, 'Heavy'], [2, 10, 'Black']];
+  for (const [lo, digit, label] of w) {
+    assert.deepEqual(weightBand(/** @type {number} */ (lo)), { digit, label }, `${lo} is ${label}`);
+    assert.equal(weightBand(/** @type {number} */ (lo) - 0.01).digit, /** @type {number} */ (digit) + 1, `just under ${lo}`);
+  }
+  assert.deepEqual(weightBand(1.99), { digit: 11, label: 'Extra Black' });
+  // Contrast: thin over thick, rounded to two decimals; each band includes its upper bound.
+  const c = [[0.8, 3, 'Very Low'], [0.65, 4, 'Low'], [0.48, 5, 'Medium Low'], [0.3, 6, 'Medium'], [0.2, 7, 'Medium High'], [0.15, 8, 'High'], [0.08, 9, 'Very High']];
+  for (const [hi, digit, label] of c) {
+    assert.deepEqual(contrastBand(/** @type {number} */ (hi)), { digit, label }, `${hi} is ${label}`);
+    assert.equal(contrastBand(/** @type {number} */ (hi) + 0.01).digit, /** @type {number} */ (digit) - 1, `just over ${hi}`);
+  }
+  assert.equal(contrastBand(0.204).digit, contrastBand(0.2).digit, 'rounded before banding, so 0.2 reads the same however it was reached');
+});
+
+test('a set with lapses grades low and names the glyphs', () => {
+  const glyphs = Array.from({ length: 10 }, (_, i) => ({ id: `g${i + 1}`, line: 1, box: { x0: i * 40, y0: i === 9 ? 10 : 0, x1: i * 40 + 30, y1: 50 }, parts: [], pixels: 1 }));
+  const measures = glyphs.map((g, i) => ({ id: g.id, width: 30, height: g.box.y1 - g.box.y0, proportion: 30 / (g.box.y1 - g.box.y0), stroke: { median: 8, thin: 4, thick: i >= 7 ? 16 : 8 }, contrast: 0.5, detached: [], balls: [], lineFill: null }));
+  const by = Object.fromEntries(scoreSet('set', glyphs, measures).map((s) => [s.category, s]));
+  assert.ok(by['design-quality:weight'].grade <= 2);
+  assert.match(by['design-quality:weight'].note, /outside the set: g8, g9/);
+  assert.ok(by['design-quality:proportion'].grade <= 2, 'a figure drawn short');
+  assert.match(by['design-quality:proportion'].note, /off the line's height: g10/);
+});
+
+test("a hatched glyph's envelope measures within 10% of the solid glyph it fills", () => {
+  const W = 160, H = 220;
+  const draw = (/** @type {{ inside: (x: number, y: number) => boolean }} */ sh) => { const m = new Uint8Array(W * H); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) m[y * W + x] = sh.inside(x + 0.5, y + 0.5) ? 1 : 0; return m; };
+  const box = { x0: 0, y0: 0, x1: W, y1: H };
+  const g = { id: 'g', line: 1, box, parts: [], pixels: 1 };
+  const solid = measureGlyph(draw(zero(80, 110, 200, 0.3, 0.15)), W, g);
+  const lined = measureGlyph(draw(hatched(zero(80, 110, 200, 0.3, 0.15))), W, g);
+  assert.equal(solid.lineFill, null);
+  assert.ok(lined.lineFill);
+  assert.ok(Math.abs(lined.stroke.thick - solid.stroke.thick) <= 0.1 * solid.stroke.thick, `${lined.stroke.thick} against ${solid.stroke.thick}`);
 });
 
 test('rules apart are rules; parallel lines close together are a hatched glyph', () => {
