@@ -9,7 +9,9 @@ import { anatomyOf } from '../measure/anatomy.js';
 import { layerToD } from '../core/svgpath.js';
 import { glyphAtInPool } from '../workers/jobs.js';
 import { designAxes, readInstances, resolveLocation, mapToUser } from '../store/ufo.js';
-import { glyphAtPlaces } from '../core/interpolate.js';
+import { glyphAtPlaces, mastersAt } from '../core/interpolate.js';
+import { flattenKerning } from '../core/kerning.js';
+import { textToGlyphs } from '../core/text.js';
 import { drawOutSmart } from '../core/smart.js';
 import { correspondence } from '../core/correspondence.js';
 import { treatments, targetId } from '../treatments/index.js';
@@ -30,6 +32,76 @@ export function outlineTools(shared) {
     return out;
   }
 
+  /**
+   * A line of text at each place (#68): every glyph the text spells, drawn there, set side by side
+   * by its advance, with the masters' kerning blended there when kern is true. Raw, not shaped: no
+   * OpenType features run. A glyph that cannot be drawn at a place is failed there, never left out,
+   * so the line's advance names what it is missing. outline: one SVG path for the whole line.
+   */
+  async function lineAt(text, named, { design, draw, axesOut, outline, kern }) {
+    // One font for the whole line: every glyph, the places and the kerning are read from the same
+    // revision, and the read starts over if an edit lands while the workers draw (whileCurrent).
+    const read = await whileCurrent(async () => {
+      const font = s.font;
+      const axes = designAxes(font);
+      const { instances } = readInstances(font, axes);
+      const places = named.map((x) => resolveLocation(font, x, { axes, instances, design }));
+      const runs = textToGlyphs(font, text);
+      const names = [...new Set(runs.flatMap((r) => (r.glyph ? [r.glyph] : [])))];
+      if (!names.length) throw new Error(`The text ${JSON.stringify(text)} spells no glyph of this font. Spell a glyph by name with a slash, such as /n/o.`);
+      const by = new Map();
+      for (const g of names) by.set(g, s.pool ? (await glyphAtInPool(s.pool, font, g, places, { axes, draw })).reports : glyphAtPlaces(font, g, places, { axes, draw }));
+      const kerns = places.map((place) => (kern ? kerningAt(font, place.location, axes) : new Map()));
+      return { rev: font.rev ?? 0, places, runs, by, kerns };
+    }, 'interpolate');
+    const { places, runs, by, kerns } = read;
+    // What the line leaves out, in order: characters the font lacks, and spaces and line breaks it
+    // has no glyph for (a word space is not invented, so the advance is the glyphs' alone).
+    const missing = runs.flatMap((r) => (r.missing ? [r.missing] : r.space ? ['space'] : r.newline ? ['line break'] : []));
+    const out = places.map((place, i) => {
+      const flat = kerns[i];
+      const glyphs = [], kerning = [], failed = [];
+      let x = 0, raw = 0, prev = null;
+      let box = /** @type {{ xMin: number, yMin: number, xMax: number, yMax: number } | null} */ (null);
+      /** @type {string[]} */
+      const ds = [];
+      for (const r of runs) {
+        if (!r.glyph) { prev = null; continue; }
+        const rep = by.get(r.glyph)[i];
+        if (rep.problem) { glyphs.push({ glyph: r.glyph, x: round(x), problem: rep.problem }); failed.push(r.glyph); prev = null; continue; }
+        const k = prev ? flat.get(`${prev} ${r.glyph}`) ?? 0 : 0;
+        if (k) { kerning.push({ pair: `${prev} ${r.glyph}`, value: round(k) }); x += k; }
+        glyphs.push({ glyph: r.glyph, x: round(x), width: round(rep.width) });
+        if (outline) ds.push(layerToD(shifted(rep.layer, x)));
+        const b = rep.bounds;
+        if (b) box = box ? { xMin: Math.min(box.xMin, b.xMin + x), yMin: Math.min(box.yMin, b.yMin), xMax: Math.max(box.xMax, b.xMax + x), yMax: Math.max(box.yMax, b.yMax) } : { xMin: b.xMin + x, yMin: b.yMin, xMax: b.xMax + x, yMax: b.yMax };
+        x += rep.width; raw += rep.width; prev = r.glyph;
+      }
+      const pl = /** @type {{ id?: string, outside?: string }} */ (place);
+      return {
+        place: place.label, kind: place.kind, ...(pl.id ? { id: pl.id } : {}), location: round(place.userLocation), ...(pl.outside ? { outside: pl.outside } : {}),
+        advance: round(raw), kerned: round(x), bounds: box ? round(box) : null, kerning, glyphs, failed: [...new Set(failed)],
+        ...(outline ? { d: ds.join(' ') } : {}),
+      };
+    });
+    return {
+      text, axes: axesOut, places: out, missing, shaped: false, kern,
+      ranIn: s.pool ? 'workers' : 'main thread',
+      note: 'advance sums the glyphs\' advance widths; kerned adds the masters\' kerning blended at the place (kern: false leaves it out). Raw, not shaped: no OpenType features run. failed names glyphs that cannot be drawn there, which take no room, so the next glyph starts where a failed one would; missing lists what the line leaves out: characters the font lacks, and spaces or line breaks it has no glyph for.',
+    };
+  }
+
+  /** A layer moved right by dx, for drawing a line as one path. */
+  const shifted = (layer, dx) => (dx ? { ...layer, paths: layer.paths.map((p) => ({ ...p, points: p.points.map((pt) => ({ ...pt, x: pt.x + dx })) })) } : layer);
+
+  /** The masters' kerning blended at a design location, as glyph pairs ('a b' -> value). */
+  function kerningAt(font, location, axes) {
+    const out = new Map();
+    for (const { m, w } of mastersAt(font, location, axes)) {
+      for (const [k, v] of flattenKerning(m.kerning ?? {}, m.groups ?? {})) out.set(k, (out.get(k) ?? 0) + w * v);
+    }
+    return out;
+  }
 
   return {
     /**
@@ -124,14 +196,14 @@ export function outlineTools(shared) {
      * master and every instance. outline: true adds each place's SVG path data.
      * Runs in the worker pool when there is one; nothing is stored or changed.
      */
-    async interpolate(glyphName = s.glyph, { at = /** @type {any} */ (undefined), design = false, outline = false } = {}) {
-      if (!s.font.glyphs[glyphName]) throw noGlyph(s.font, glyphName);
+    async interpolate(glyphName = s.glyph, { at = /** @type {any} */ (undefined), design = false, outline = false, text = /** @type {string | undefined} */ (undefined), kern = true } = {}) {
+      if (text == null && !s.font.glyphs[glyphName]) throw noGlyph(s.font, glyphName);
       const axes = designAxes(s.font);
       if (!axes.length) throw new Error('The font has no axes: it has one master, so there is nothing to interpolate.');
       const { instances } = readInstances(s.font, axes);
       // Every master and instance is looked up by its id, never its name (two may share one).
       const instanceIds = instances.map((i) => i.instanceId ?? i.id);
-      const named = at === undefined || at === null || at === '' ? [...s.font.masters.map((m) => m.id), ...instanceIds]
+      const named = at === undefined || at === null || at === '' ? (text != null ? [s.font.masters.find((m) => m.id === s.font.defaultMaster)?.id ?? s.font.masters[0].id] : [...s.font.masters.map((m) => m.id), ...instanceIds])
         : at === 'instances' ? instanceIds
         : Array.isArray(at) ? at : [at];
       if (!named.length) throw new Error('The designspace names no instances. Give axis values instead, such as wght=550.');
@@ -141,26 +213,31 @@ export function outlineTools(shared) {
         const d = drawOutSmart(s.font, { ...liveOf(layer, mid).layer, masterId: mid });
         return d.components?.length ? { ...d, paths: [...d.paths, ...componentPaths(d, s.font)], components: [] } : d;
       };
-      const reports = s.pool
-        ? (await whileCurrent(() => glyphAtInPool(s.pool, s.font, glyphName, places, { axes, draw }), 'interpolate')).reports
-        : glyphAtPlaces(s.font, glyphName, places, { axes, draw });
+      const reportsOf = async (glyph) => (s.pool
+        ? (await whileCurrent(() => glyphAtInPool(s.pool, s.font, glyph, places, { axes, draw }), 'interpolate')).reports
+        : glyphAtPlaces(s.font, glyph, places, { axes, draw }));
+      const axesOut = axes.map((a) => ({ tag: a.tag, min: round(mapToUser(a, a.min)), default: round(mapToUser(a, a.default)), max: round(mapToUser(a, a.max)) }));
+      if (text != null) return lineAt(String(text), named, { design, draw, axesOut, outline, kern });
+      const reports = await reportsOf(glyphName);
       const collapsed = [];
-      const out = reports.map((r) => {
-        if (r.problem) return { place: r.label, kind: r.kind, location: round(r.userLocation), problem: r.problem };
+      const out = reports.map((r, i) => {
+        const pl = /** @type {{ id?: string, outside?: string }} */ (places[i]);
+        const outside = { ...(pl.id ? { id: pl.id } : {}), ...(pl.outside ? { outside: pl.outside } : {}) };
+        if (r.problem) return { place: r.label, kind: r.kind, location: round(r.userLocation), problem: r.problem, ...outside };
         for (const c of r.contours) if (c.areaRatio !== null && c.areaRatio < 0.01) collapsed.push(`${c.path} at ${r.label}`);
         const b = r.bounds;
         return {
-          place: r.label, kind: r.kind, location: round(r.userLocation), weights: round(r.weights), width: round(r.width),
+          place: r.label, kind: r.kind, location: round(r.userLocation), ...outside, weights: round(r.weights), width: round(r.width),
           bounds: b ? round({ xMin: b.xMin, xMax: b.xMax, yMin: b.yMin, yMax: b.yMax }) : null,
           paths: r.contours.map((c) => ({ path: c.path, direction: c.direction, area: round(c.area), areaRatio: round(c.areaRatio) })),
           ...(outline ? { d: layerToD(r.layer) } : {}),
         };
       });
       return {
-        glyph: glyphName, axes: axes.map((a) => ({ tag: a.tag, min: round(mapToUser(a, a.min)), default: round(mapToUser(a, a.default)), max: round(mapToUser(a, a.max)) })),
+        glyph: glyphName, axes: axesOut,
         places: out, collapsed,
         ranIn: s.pool ? 'workers' : 'main thread',
-        note: 'Locations are user coordinates. areaRatio is a path\'s area over its smallest master area: near 0 means it collapses there although every master draws it.',
+        note: 'Locations are user coordinates. areaRatio is a path\'s area over its smallest master area: near 0 means it collapses there although every master draws it. outside: an instance past an axis end, drawn at that end.',
       };
     },
     /**

@@ -53,7 +53,7 @@ export const COMMAND_SPECS = {
   metrics: { tools: ['metrics'], effect: 'read', flags: MASTER },
   kerning: { tools: ['kerning'], effect: 'read', flags: MASTER },
   spacing: { tools: ['spacing'], effect: 'edit', flags: MASTER },
-  interpolate: { tools: ['interpolate'], effect: 'read', flags: { design: 'bool', outline: 'bool' } },
+  interpolate: { tools: ['interpolate'], effect: 'read', flags: { design: 'bool', outline: 'bool', text: 'value', 'no-kern': 'bool' } },
   landmarks: { tools: ['landmarks'], effect: 'read', flags: { reference: 'value' } },
   anatomy: { tools: ['anatomy'], effect: 'read', flags: { horizontal: 'bool', tag: 'bool' } },
   edit: { tools: ['edit'], effect: 'edit', flags: { ...PLAN_FLAGS, propose: 'bool', 'all-masters': 'bool', 'this-master': 'bool', 'every-master': 'bool', glyph: 'value', master: 'value' } },
