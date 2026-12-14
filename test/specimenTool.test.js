@@ -99,6 +99,14 @@ test('label records the judgement as judged, and refuses to overwrite a measured
   await refused({ traits: [{ concept: 'nonsense:thing', statement: 'x' }] }, /not in the vocabulary/);
   await refused({ traits: [{ concept: 'specimen:i-dot' }] }, /needs a statement/);
 
+  const withheld = session.state.references.get('synthetic-page').scores.find((/** @type {any} */ c) => c.basis === 'measured' && c.grade == null && c.set === 'panel-2');
+  assert.ok(withheld, 'the page has a measured score with its grade withheld'); {
+    r = await call({ action: 'label', id: 'synthetic-page', judged: [{ category: withheld.category, set: 'panel-2', grade: 3 }] });
+    assert.equal(r.isError, false, String(r.content));
+    r = await call({ action: 'label', id: 'synthetic-page', judged: [{ category: withheld.category, set: 'panel-2', grade: 2 }] });
+    assert.equal(r.isError, false, 'the model may change a grade it gave itself');
+    assert.equal(session.state.references.get('synthetic-page').scores.find((/** @type {any} */ c) => c.category === withheld.category && c.set === 'panel-2').grade, 2);
+  }
   r = await call({ action: 'label', id: 'synthetic-page', kinds: { 'panel-5': 'textPanel' } });
   r = await call({ action: 'label', id: 'synthetic-page', kinds: { 'panel-5': 'settingPanel' } });
   const back = session.state.references.get('synthetic-page').panels.find((/** @type {any} */ p) => p.id === 'panel-5');
@@ -132,6 +140,14 @@ test('a record is saved with the project as references/<id>.json and comes back 
   assert.equal(other.state.references.get('synthetic-page').glyphs.find((/** @type {any} */ g) => g.id === 'panel-2/g1').character, '0');
 
   assert.equal(files2.dirty(), false, 'records read on open count as saved');
+  let emitted = 0;
+  other.subscribe(() => { emitted++; });
+  const empty = await tools.dispatch(other, 'reference', { action: 'label', id: 'synthetic-page' });
+  assert.match(String(empty.content), /had none/);
+  assert.equal(files2.dirty(), false, 'an empty label changes nothing');
+  await tools.dispatch(other, 'reference', { action: 'label', id: 'synthetic-page', labels: { 'panel-2/g2': 'i' } });
+  assert.equal(files2.dirty(), true);
+  assert.ok(emitted > 0, 'the session tells listeners, so the save indicator updates');
 });
 
 test('open refuses a reference file that is not a sound record or whose id is not its name', async () => {
@@ -147,11 +163,14 @@ test('open refuses a reference file that is not a sound record or whose id is no
   await rootFS.write(`${dir}evil.json`, JSON.stringify({ ...rec, id: '../../../evil' }));
   await rootFS.write(`${dir}other.json`, JSON.stringify(rec));
   await rootFS.write(`${dir}junk.json`, '[1,2]');
+  await rootFS.write(`${dir}crash.json`, JSON.stringify({ ...rec, id: 'crash', glyphs: 5 }));
+  await rootFS.write(`${dir}empty.json`, JSON.stringify({ schema: rec.schema, id: 'empty', source: rec.source }));
+  await rootFS.write(`${dir}nullglyph.json`, JSON.stringify({ ...rec, id: 'nullglyph', glyphs: [null] }));
 
   const other = createSession({ font: createSampleFont(), glyph: 'n' });
   const files2 = createFileService({ store, session: other, now: () => 1765465200000, newSessionId: () => 'test0002' });
   const out = await files2.open({ project: saved.projectId });
   assert.deepEqual([...other.state.references.keys()], ['synthetic-page']);
-  assert.deepEqual(out.problems.map((/** @type {any} */ p) => p.file.split('/').pop()).sort(), ['evil.json', 'junk.json', 'other.json']);
+  assert.deepEqual(out.problems.map((/** @type {any} */ p) => p.file.split('/').pop()).sort(), ['crash.json', 'empty.json', 'evil.json', 'junk.json', 'nullglyph.json', 'other.json']);
   assert.ok((await rootFS.list('')).every((p) => !p.endsWith('/evil.json') || p.startsWith(dir)), 'nothing is written outside references/');
 });

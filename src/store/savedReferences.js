@@ -8,7 +8,7 @@
 const DIR = 'references/';
 const ID = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
-/** @typedef {{ beforeSave: Array<(extra: any) => Promise<void>>, afterSave: Array<() => void>, afterOpen: Array<(out: any, opened: any) => Promise<void>>, dirty: Array<() => boolean> }} SaveHooks */
+/** @typedef {{ beforeSave: Array<(extra: any) => Promise<void>>, afterSave: Array<(extra: any) => void>, afterOpen: Array<(out: any, opened: any) => Promise<void>>, dirty: Array<() => boolean> }} SaveHooks */
 
 /**
  * Register the save and open hooks that keep reference records on disk, over the file service's
@@ -19,10 +19,7 @@ const ID = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 export function keepReferences({ session, store, hooks }) {
   const unsaved = () => (session.state.referencesRev ?? 0) !== (session.state.referencesSavedRev ?? 0);
   hooks.dirty.push(unsaved);
-  /** @type {number | null} */
-  let writing = null;
   hooks.beforeSave.push(async (extra) => {
-    writing = null;
     const records = session.state.references;
     if (!unsaved() || !records) return;
     for (const [id, rec] of records) {
@@ -30,11 +27,11 @@ export function keepReferences({ session, store, hooks }) {
       if (!ID.test(id) || rec?.id !== id) continue;
       extra.extraFiles[`${DIR}${id}.json`] = `${JSON.stringify(rec, null, 1)}\n`;
     }
-    writing = session.state.referencesRev;
+    // The revision rides on this save's own extra, so overlapping saves each mark only what they wrote.
+    extra.referencesRev = session.state.referencesRev;
   });
-  hooks.afterSave.push(() => {
-    if (writing != null) session.referencesSaved(writing);
-    writing = null;
+  hooks.afterSave.push((extra) => {
+    if (extra.referencesRev != null) session.referencesSaved(extra.referencesRev);
   });
 
   hooks.afterOpen.push(async (out, { projectId: id }) => {
@@ -43,6 +40,7 @@ export function keepReferences({ session, store, hooks }) {
     const problem = (/** @type {string} */ name, /** @type {string} */ why) => out.problems.push({ file: `${DIR}${name}.json`, problem: why, fix: 'Fix or delete the file; the reference record is not loaded.' });
     if (id && store.readFiles) {
       const saved = await store.readFiles({ projectId: id, prefix: DIR });
+      if ((session.font.project?.manifest?.id ?? null) !== id) return; // another project opened meanwhile
       for (const [path, text] of saved.filter(([p]) => p.endsWith('.json')).sort()) {
         const name = path.slice(DIR.length, -'.json'.length);
         try { entries.push([name, JSON.parse(text)]); } catch { problem(name, 'not valid JSON'); }

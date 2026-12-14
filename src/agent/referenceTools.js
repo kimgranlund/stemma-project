@@ -143,7 +143,7 @@ export function referenceTools(shared) {
   }
 
   /** A record changed: the next save writes the records (src/store/savedReferences.js). */
-  function changed() { s.referencesRev = (s.referencesRev ?? 0) + 1; }
+  function changed() { s.referencesRev = (s.referencesRev ?? 0) + 1; shared.emit('references'); }
 
   /**
    * Read a specimen page into a record: panels, every example glyph, traits and measured scores;
@@ -211,6 +211,7 @@ export function referenceTools(shared) {
     const id = String(input.id ?? '');
     const rec = records().get(id);
     if (!rec) throw new Error(`reference label: no record ${id}; records: ${[...records().keys()].join(', ') || 'none (run reference specimen first)'}`);
+    if (!['labels', 'kinds', 'judged', 'traits'].some((k) => input[k] && Object.keys(input[k]).length)) throw new Error('reference label: give labels, kinds, judged or traits; the call had none');
     /** @type {SpecimenRecord} */
     const next = structuredClone(rec);
     const fail = (/** @type {string} */ why) => { throw new Error(`reference label: ${why}`); };
@@ -239,8 +240,9 @@ export function referenceTools(shared) {
       const at = next.scores.findIndex((c) => c.category === j.category && c.set === set);
       const old = at >= 0 ? next.scores[at] : null;
       const measured = old?.basis === 'measured';
-      if (measured && old.position != null && j.position != null) fail(`${j.category} in ${set} is measured (${old.position.label ?? old.position.value}); give a note, not a new position`);
-      if (measured && old.grade != null && j.grade != null) fail(`${j.category} in ${set} is measured with grade ${old.grade}; give a note, not a new grade`);
+      const mine2 = new Set(old?.judged ?? []); // what the model set itself, which it may set again
+      if (measured && old.position != null && !mine2.has('position') && j.position != null) fail(`${j.category} in ${set} is measured (${old.position.label ?? old.position.value}); give a note, not a new position`);
+      if (measured && old.grade != null && !mine2.has('grade') && j.grade != null) fail(`${j.category} in ${set} is measured with grade ${old.grade}; give a note, not a new grade`);
       /** @type {SpecimenRecord['scores'][number]} */
       const score = old ? { ...old, evidence: [...old.evidence] } : { category: j.category, set, position: null, grade: null, confidence: null, basis: 'judged', evidence: [] };
       const judged = new Set(score.judged ?? []);

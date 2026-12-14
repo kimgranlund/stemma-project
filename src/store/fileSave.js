@@ -9,7 +9,7 @@ import { backgroundImageHashes } from '../core/backgroundImage.js';
  * save, link, dirty and pendingHistory over a file service's store and session. hooks.beforeSave
  * adds files to each save (saved proposals, proof samples); startOpen and finishOpen reset the
  * state around loading another font.
- * @param {{ store: any, session: any, now: () => number, newSessionId: () => string, attachments: any, hooks: { beforeSave: Array<(extra: any) => Promise<void>>, afterSave?: Array<() => void>, dirty?: Array<() => boolean> } }} parts
+ * @param {{ store: any, session: any, now: () => number, newSessionId: () => string, attachments: any, hooks: { beforeSave: Array<(extra: any) => Promise<void>>, afterSave?: Array<(extra: any) => void>, dirty?: Array<() => boolean> } }} parts
  */
 export function saveState({ store, session, now, newSessionId, attachments, hooks }) {
   const projectId = () => session.font.project?.manifest?.id ?? null;
@@ -70,9 +70,9 @@ export function saveState({ store, session, now, newSessionId, attachments, hook
     const attached = attachments?.pending(backgroundImageHashes(session.font)) ?? {};
     Object.assign(extra.extraFiles, attached);
     const words = session.words;
-    const r = await store.save({ font: session.font, history: pending.map((p) => p.line), sessionId, now: now(), ...extra, ...(words ? { unknownWords: words.toJSON(), unknownWordsBase: words.base() } : {}) });
+    const r = await store.save({ font: session.font, history: pending.map((p) => p.line), sessionId, now: now(), extraFiles: extra.extraFiles, removeFiles: extra.removeFiles, ...(words ? { unknownWords: words.toJSON(), unknownWordsBase: words.base() } : {}) });
     words?.markSaved(r.unknownWords);
-    for (const fn of hooks.afterSave ?? []) fn();
+    for (const fn of hooks.afterSave ?? []) fn(extra);
     attachments?.saved(Object.keys(attached));
     for (const p of pending) savedEntries.add(p.entry);
     session.setProject({ ...(session.font.project ?? {}), dir: r.root, manifest: r.manifest });

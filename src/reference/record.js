@@ -80,6 +80,14 @@ export function checkRecord(rec) {
   for (const k of ['title', 'captured', 'how', 'licence']) if (!s[k]) bad.push(`source.${k} is missing`);
   if (!s.url && !s.note) bad.push('source.url is missing; give it, or say in source.note why it is not known');
   if (s.captured && !/^\d{4}-\d{2}-\d{2}$/.test(s.captured)) bad.push(`source.captured ${JSON.stringify(s.captured)} is not a date like 2026-12-14`);
+  // The shape first: a record read from a file may be anything, and the checks below iterate it.
+  const before = bad.length;
+  const objects = (/** @type {any} */ xs) => Array.isArray(xs) && xs.every((x) => x && typeof x === 'object' && !Array.isArray(x));
+  for (const k of ['images', 'panels', 'glyphs', 'traits', 'scores']) if (!objects(rec[k])) bad.push(`${k} is not a list of objects`);
+  const strings = (/** @type {any} */ xs) => xs === undefined || (Array.isArray(xs) && xs.every((x) => typeof x === 'string'));
+  for (const k of ['traits', 'scores']) if (objects(rec[k])) rec[k].forEach((/** @type {any} */ x, /** @type {number} */ i) => { if (!strings(x.evidence)) bad.push(`${k}[${i}].evidence is not a list of glyph ids`); });
+  for (const k of ['panels', 'glyphs']) if (objects(rec[k])) rec[k].forEach((/** @type {any} */ x, /** @type {number} */ i) => { if (typeof x.id !== 'string') bad.push(`${k}[${i}].id is not text`); });
+  if (bad.length > before) return bad;
   const glyphs = new Set((rec.glyphs ?? []).map((/** @type {any} */ g) => g.id));
   const panels = new Set((rec.panels ?? []).map((/** @type {any} */ p) => p.id));
   for (const g of rec.glyphs ?? []) {

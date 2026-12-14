@@ -237,7 +237,8 @@ export function sessionApi(shared, { listeners, canvas, selectionSummary, select
       const records = new Map();
       const refused = [];
       for (const [name, rec] of entries) {
-        const bad = checkRecord(rec);
+        let bad;
+        try { bad = checkRecord(rec); } catch (err) { bad = [String(/** @type {any} */ (err)?.message ?? err)]; }
         if (bad.length) refused.push({ name, problem: `not a sound reference record: ${bad.slice(0, 3).join('; ')}` });
         else if (rec.id !== name) refused.push({ name, problem: `its id is ${JSON.stringify(rec.id)}, not the file's name ${JSON.stringify(name)}` });
         else records.set(name, rec);
