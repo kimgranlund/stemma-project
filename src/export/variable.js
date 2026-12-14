@@ -30,6 +30,7 @@ import { variableMarkAttachment } from './marks.js';
 import { makeFvar, makeAvar, makeSTAT, makeGvar, makeHvar, makeMvar, makeVarStore } from './vartables.js';
 import { writeSfnt } from './sfnt.js';
 import { defaultMasterOf, unitsPerEmOf } from '../core/model.js';
+import { featuresFromNamesOf } from '../core/nameFeatures.js';
 import { variableScalars } from './feaScalars.js';
 import { variableItalicRecipe, derivedTarget, italicStyleName, italicSuffix, swapLayers, shearLayers, italicAngleOf } from './derive.js';
 
@@ -500,7 +501,7 @@ export async function compileVariable(font, { tree = null, srcDir = '', omitSkip
   const fvars = rules.length ? featureVariations(rules, fvarAxes, gidOf) : null;
   if (fvars?.skipped.length) notes.add(`Rule substitutions left out, naming glyphs the font does not have: ${fvars.skipped.slice(0, 5).join('; ')}${fvars.skipped.length > 5 ? ' ...' : ''}`);
   if (fvars?.records.length) notes.add(`${rules.length} designspace rule${rules.length === 1 ? '' : 's'} became glyph swaps by location (${featureTags.join(', ')} feature variations).`);
-  const layout = fontLayout({ source, gidOf, pairs: kern.pairs, marks: attach.count ? attach : null, calt, firstNameID: 256 + extra.size, variations: variationLookups(fvars, featureTags), axes, scalars: { resolve: featureScalars.resolve, finish: finishStore } });
+  const layout = fontLayout({ source, gidOf, pairs: kern.pairs, marks: attach.count ? attach : null, calt, fromNames: featuresFromNamesOf(font), firstNameID: 256 + extra.size, variations: variationLookups(fvars, featureTags), axes, scalars: { resolve: featureScalars.resolve, finish: finishStore } });
   layout.notes.forEach((n) => notes.add(n));
   const { GPOS: gpos, GSUB: gsub, GDEF: gdef } = layout;
   const avar = makeAvar(fvarAxes.map((a) => a.segment));

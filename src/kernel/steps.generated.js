@@ -56,7 +56,7 @@
 /** @typedef {{ id: string, x?: number, y?: number, dx?: number, dy?: number, keepAngle?: boolean, mirror?: boolean, snap?: boolean }} MoveHandleArgs */
 /** @typedef {{ ids: Array<string>, dx: number, dy: number, keepHandles?: boolean, preserveCurvature?: boolean }} MoveNodesArgs */
 /** @typedef {{ ids: Array<string>, dx: number, dy: number, preserveCurvature?: boolean }} NudgeNodesArgs */
-/** @typedef {{ distance: number, paths?: Array<string> }} OffsetPathsArgs */
+/** @typedef {{ distance?: number, horizontal?: number, vertical?: number, paths?: Array<string> }} OffsetPathsArgs */
 /** @typedef {{ id: string }} OpenPathAtNodeArgs */
 /** @typedef {{ paths?: Array<string> }} RemoveOverlapArgs */
 /** @typedef {{ id: string, name: string }} RenameAnchorArgs */
@@ -75,6 +75,7 @@
 /** @typedef {{ master: string }} SetDefaultMasterArgs */
 /** @typedef {{ target: string, recipe: { enabled?: boolean, angle: number, overlap?: "remove" | "keep", styleName?: string, styleMapStyleName?: "italic" | "bold italic", postscriptFontName?: string, swaps?: Array<Array<string>> } | null }} SetDerivedStyleArgs */
 /** @typedef {{ familyName: string }} SetFamilyNameArgs */
+/** @typedef {{ tags: Array<string> | null }} SetFeaturesFromNamesArgs */
 /** @typedef {{ glyph: string, name: string, rename?: string, min?: number, max?: number }} SetGlyphAxisArgs */
 /** @typedef {{ x?: number, y?: number, height?: number, opacity?: number }} SetImageArgs */
 /** @typedef {{ instance: string, styleName?: string, familyName?: string, location?: Record<string, any>, space?: "user" | "design", linkedMaster?: string | null }} SetInstanceArgs */
@@ -82,6 +83,7 @@
 /** @typedef {{ glyphs: Array<string>, side: "left" | "right", group: string | null }} SetKerningGroupArgs */
 /** @typedef {{ first: string, second: string, value: number, masters?: "all" | Array<string> }} SetKerningPairArgs */
 /** @typedef {{ from: string, to: string, take?: "outlines" | "bearings" | "layer", mode?: "replace" | "append" }} SetLayerFromArgs */
+/** @typedef {{ typoAscender?: number | null, typoDescender?: number | null, typoLineGap?: number | null, hheaAscender?: number | null, hheaDescender?: number | null, hheaLineGap?: number | null, winAscent?: number | null, winDescent?: number | null, useTypoMetrics?: boolean }} SetLineMetricsArgs */
 /** @typedef {{ masters: Record<string, any>, defaultMaster?: string }} SetLocationsArgs */
 /** @typedef {{ master: string, name?: string, location?: Record<string, any>, metrics?: { ascender?: number, capHeight?: number, xHeight?: number, baseline?: number, descender?: number }, zones?: { ascender?: number | null, capHeight?: number | null, xHeight?: number | null, baseline?: number | null, descender?: number | null } }} SetMasterArgs */
 /** @typedef {{ glyph: string, side: "left" | "right", key: { glyph: string, side?: "left" | "right", factor?: number, offset?: number } | { value: number } | null, master?: string }} SetMetricsKeyArgs */
@@ -176,6 +178,7 @@
  *   | { op: "setDefaultMaster", args: SetDefaultMasterArgs }
  *   | { op: "setDerivedStyle", args: SetDerivedStyleArgs }
  *   | { op: "setFamilyName", args: SetFamilyNameArgs }
+ *   | { op: "setFeaturesFromNames", args: SetFeaturesFromNamesArgs }
  *   | { op: "setGlyphAxis", args: SetGlyphAxisArgs }
  *   | { op: "setImage", args: SetImageArgs }
  *   | { op: "setInstance", args: SetInstanceArgs }
@@ -183,6 +186,7 @@
  *   | { op: "setKerningGroup", args: SetKerningGroupArgs }
  *   | { op: "setKerningPair", args: SetKerningPairArgs }
  *   | { op: "setLayerFrom", args: SetLayerFromArgs }
+ *   | { op: "setLineMetrics", args: SetLineMetricsArgs }
  *   | { op: "setLocations", args: SetLocationsArgs }
  *   | { op: "setMaster", args: SetMasterArgs }
  *   | { op: "setMetricsKey", args: SetMetricsKeyArgs }

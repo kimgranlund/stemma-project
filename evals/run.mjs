@@ -29,6 +29,7 @@ import { checkContract } from '../test/support/contracts.js';
 import { applyCalt } from '../src/core/alternates.js';
 import { textToGlyphs } from '../src/core/text.js';
 import { exportTargets } from '../src/export/sources.js';
+import { featuresFromNamesOf, nameFeatureCode } from '../src/core/nameFeatures.js';
 import { explainPair } from '../src/core/kerning.js';
 import { axesOf } from '../src/core/designspace.js';
 import { inflateSync } from 'node:zlib';
@@ -371,6 +372,19 @@ export function assertOne(a, ctx) {
       if (got !== exp) return `screen ${k} is ${JSON.stringify(got)}, expected ${JSON.stringify(exp)}`;
     }
     return null;
+  }
+  if ('fontInfo' in a) {
+    // { fontInfo: { openTypeOS2TypoAscender: 960 } }: every master's UFO font info holds these values (line metrics, setLineMetrics)
+    for (const m of font.masters) for (const [k, v] of Object.entries(a.fontInfo)) {
+      if (JSON.stringify(m.ufo?.fontinfo?.[k] ?? null) !== JSON.stringify(v)) return `${m.name}'s font info ${k} is ${JSON.stringify(m.ufo?.fontinfo?.[k] ?? null)}, expected ${JSON.stringify(v)}`;
+    }
+    return null;
+  }
+  if ('featuresFromNames' in a) {
+    // { featuresFromNames: ['smcp', 'liga'] }: the features the export writes from the glyph names, in order ([] when off)
+    const tags = featuresFromNamesOf(font);
+    const got = tags ? nameFeatureCode(Object.keys(font.glyphs), { tags }).features.map((f) => f.tag) : [];
+    return JSON.stringify(got) === JSON.stringify(a.featuresFromNames) ? null : `the export writes ${got.length ? got.join(', ') : 'no features'} from glyph names, expected ${a.featuresFromNames.join(', ') || 'none'}`;
   }
   if ('family' in a) {
     // { family: 'Stemma Sans' }: the font's family name (a project field, issue #60)

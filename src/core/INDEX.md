@@ -22,6 +22,7 @@ The model and the machinery every other folder builds on: plain-data font model,
 | `kerning.js` | Kerning in the font model: each master's groups and pairs, as UFO 3 holds them. |
 | `model.js` | The font model is plain data: JSON-shaped objects with no classes, methods or DOM references, so any part of it can be structured-cloned to a worker. |
 | `module.json` | The folder's manifest: layer foundation, may import nothing in src; runs in page, worker, node. |
+| `nameFeatures.js` | OpenType features written from glyph names, as Glyphs writes its automatic feature code: a.sc gives smcp and c2sc, .case gives case, .tf .osf .lf .tosf give tnum onum lnum pnum, … |
 | `pathEdit.js` | Structural edits on a path, shared by the L0 operations (src/ops/) and the treatments that rebuild an outline (src/treatments/): split a segment at t, and replace the points … |
 | `policy.js` | Who may change the font directly: one table, keyed by the kind of caller and by what an act does, so every surface (the canvas, the chat, the shell, an MCP client, a web page) is … |
 | `projectFields.js` | Typed project fields: the font-level data an edit can change besides glyphs (issue #60). |

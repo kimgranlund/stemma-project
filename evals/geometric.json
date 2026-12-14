@@ -5528,6 +5528,48 @@
    ]
   },
   {
+   "id": "line-metrics-typo",
+   "category": "masters",
+   "request": "Set typo ascender 960, descender -250, line gap 0, and turn on Use Typo Metrics.",
+   "glyph": "n",
+   "calls": [
+    "edit setLineMetrics typoAscender=960 typoDescender=-250 typoLineGap=0 useTypoMetrics=true -- Typo line metrics"
+   ],
+   "expect": [
+    {
+     "fontInfo": {
+      "openTypeOS2TypoAscender": 960,
+      "openTypeOS2TypoDescender": -250,
+      "openTypeOS2TypoLineGap": 0,
+      "openTypeOS2Selection": [
+       7
+      ]
+     }
+    },
+    {
+     "onlyChanged": []
+    }
+   ]
+  },
+  {
+   "id": "features-from-names-smcp",
+   "category": "masters",
+   "request": "Make n.sc a small cap and write smcp from the glyph names.",
+   "glyph": "n",
+   "calls": [
+    "edit createGlyph glyph=n.sc -- New small-cap n",
+    "edit [{\"op\":\"addComponent\",\"glyph\":\"n.sc\",\"args\":{\"base\":\"n\"}}] -- Start from n",
+    "edit setFeaturesFromNames tags=[\"smcp\"] -- Write smcp from names"
+   ],
+   "expect": [
+    {
+     "featuresFromNames": [
+      "smcp"
+     ]
+    }
+   ]
+  },
+  {
    "id": "family-and-xheight-one-step",
    "category": "masters",
    "request": "Call the family Stemma Sans and raise Bold's x-height to 520, in one step.",
@@ -6806,6 +6848,42 @@
     {
      "point": "M.alt/Light/n3",
      "x": 150,
+     "y": 0
+    },
+    {
+     "compatible": true
+    }
+   ]
+  },
+  {
+   "id": "variation-offset-horizontal-only",
+   "category": "variation",
+   "request": "Make the Bold bolt M 15 units heavier in its stems only, keeping its height.",
+   "glyph": "M.alt",
+   "calls": [
+    "edit createGlyph glyph=M.alt -- New M.alt",
+    "edit [{\"op\": \"addPath\", \"glyph\": \"M.alt\", \"args\": {\"points\": [[50, 0], [150, 0], [150, 440], [260, 200], [300, 330], [380, 90], [450, 440], [450, 0], [550, 0], [550, 700], [450, 700], [370, 380], [320, 520], [270, 380], [150, 700], [50, 700]], \"closed\": true}}] -- The traced bolt M in every master",
+    "edit [{\"op\": \"offsetPaths\", \"glyph\": \"M.alt\", \"master\": \"Bold\", \"args\": {\"horizontal\": 15, \"vertical\": 0}}] -- Stems 15 units heavier, height kept"
+   ],
+   "expect": [
+    {
+     "point": "M.alt/Bold/n2",
+     "x": 35,
+     "y": 0
+    },
+    {
+     "point": "M.alt/Bold/n3",
+     "x": 165,
+     "y": 0
+    },
+    {
+     "point": "M.alt/Bold/n11",
+     "x": 565,
+     "y": 700
+    },
+    {
+     "point": "M.alt/Light/n2",
+     "x": 50,
      "y": 0
     },
     {
