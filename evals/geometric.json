@@ -6412,6 +6412,47 @@
    ]
   },
   {
+   "id": "image-trace-line-fill",
+   "category": "image",
+   "request": "This zero is drawn in hairlines. Trace its shape for the zero, not the lines.",
+   "images": [
+    "images/hatched-zero.png"
+   ],
+   "calls": [
+    {
+     "tool": "reference",
+     "input": {
+      "action": "calibrate",
+      "image": "sha256:8943c5022c807fde040d727c130393fafa16e378fa190f6cd96fcf8d9974bb07",
+      "glyph": "zero",
+      "left": 50
+     }
+    },
+    {
+     "tool": "reference",
+     "input": {
+      "action": "trace",
+      "glyph": "zero"
+     }
+    }
+   ],
+   "expect": [
+    {
+     "result": "mode",
+     "equals": "silhouette"
+    },
+    {
+     "pathCount": "zero/Light",
+     "equals": 2
+    },
+    {
+     "matchesImage": "zero/Light",
+     "image": "images/hatched-zero.png",
+     "minIou": 0.85
+    }
+   ]
+  },
+  {
    "id": "specimen-read-page",
    "category": "image",
    "request": "Here's a specimen page for a typeface I like. Read it: what's on it, and what makes it distinctive?",
