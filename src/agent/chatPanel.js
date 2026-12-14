@@ -207,6 +207,9 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
     if (attached) line('attached', `with ${attached.label}`);
     if (thread) line('attached', `about ${thread.label}`);
     const context = [thread?.note, attached?.note].filter(Boolean).join('\n') || null;
+    // The images are the agent's to use while the turn runs (reference calibrate, addImage);
+    // they are written to the project only if the turn is kept, below (issue #276).
+    for (const att of sent) images?.shelf.hold(att);
     let kept = false;
     try { kept = await chat.send(text, { context, view: session.viewContext?.()?.note ?? null, images: sent }); }
     catch (err) { line('error', err.message); }

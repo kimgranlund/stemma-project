@@ -186,3 +186,26 @@ test('score: a facet measurable on one side only is off, ink share is over the s
   const om = await ocall({ action: 'score', glyph: 'O.alt' });
   assert.deepEqual(om.off, [], JSON.stringify(om.rows));
 });
+
+test('an image the chat is sending is the tools\' to use during its own turn (issue #276)', async () => {
+  const session = createSession({ font: createSampleFont(), glyph: 'n' });
+  const shelf = createImageShelf();
+  session.useImages(shelf);
+  const bytes = await renderPNG([BOLT_M], { width: 520, height: 700, k: 0.8, ox: 50, oy: 640 });
+  const att = await makeAttachment({ bytes, width: 520, height: 700, name: 'bolt.png' });
+  const tools = createModelTools(registry);
+  // Before the composer hands it over, the tools cannot see it, as the issue reported.
+  const before = await tools.dispatch(session, 'reference', { action: 'calibrate', image: att.ref, glyph: 'M' });
+  assert.equal(before.isError, true);
+  assert.match(String(before.content), /no image sha256:/);
+  // The composer holds the images of the message it sends, so calibrate finds one in that turn.
+  shelf.hold(att);
+  assert.deepEqual(shelf.pending(), {}, 'held, not yet the project\'s');
+  const r = await tools.dispatch(session, 'reference', { action: 'calibrate', image: att.ref, glyph: 'M' });
+  assert.equal(r.isError, false, String(r.content));
+  assert.equal(session.font.glyphs.M.layers[session.state.master].backgroundImage.image, att.ref);
+  // Placed behind a layer, a save writes it even if the turn is not kept; kept, it is written either way.
+  assert.equal(Object.keys(shelf.pending([att.hash])).length, 1);
+  shelf.keep(att);
+  assert.equal(Object.keys(shelf.pending()).length, 1);
+});

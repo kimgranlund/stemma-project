@@ -250,6 +250,9 @@ export function createImageDraft({ perMessage = IMAGE_LIMITS.perMessage } = {}) 
  * and are written to it only once one of its layers traces over them. loaded([[path, bytes]]) takes
  * the opened project's own images and returns their hashes: a file whose bytes do not hash to its
  * name is left out. get(hash) finds either kind; all() lists the chat's only.
+ * hold(att) makes an image being sent findable by get while its turn runs, so the agent's tools
+ * (reference, addImage) can use it in the same turn (issue #276); it is written only once a layer
+ * traces over it, or once keep(att) says the chat kept the turn.
  */
 export function createImageShelf() {
   const byHash = new Map();
@@ -260,6 +263,7 @@ export function createImageShelf() {
   const notify = () => { for (const fn of listeners) fn(); };
   return {
     keep(att) { byHash.set(att.hash, att); forProject.add(att.hash); notify(); },
+    hold(att) { if (!byHash.has(att.hash)) { byHash.set(att.hash, att); notify(); } },
     get: (hash) => { const h = String(hash).replace(/^sha256:/, ''); return byHash.get(h) ?? onDisk.get(h) ?? null; },
     all: () => [...byHash.values()],
     pending(hashes = []) {
