@@ -1,0 +1,11 @@
+{
+  "description": "The capability vocabulary a surface manifest and a need are written in (docs/design/foundation-gaps.md, \"Surface manifest\"). A valued capability lists its values; a flag is true or false.",
+  "capabilities": {
+    "storage": { "values": ["opfs", "files", "memory"], "label": "Where projects are kept: the browser's Origin Private File System, a folder of files, or memory only (gone when the process ends)." },
+    "render": { "values": ["svg", "none"], "label": "Whether there is a screen that draws the canvas and the panes as SVG." },
+    "images": { "values": ["all", "png"], "label": "Which pictures can be read: PNG anywhere in plain JS, or every format the platform's image decoder reads (JPEG, GIF, WebP)." },
+    "workers": { "flag": true, "label": "Web Workers for font-wide work." },
+    "export": { "flag": true, "label": "Writing font files (UFO, .glyphs, OTF, TTF, variable)." },
+    "gateway": { "flag": true, "label": "A model gateway the chat can call." }
+  }
+}

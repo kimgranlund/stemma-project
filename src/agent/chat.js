@@ -12,7 +12,12 @@
 // 'usage' comes once per model call: { model, stopReason, usage }.
 // The history is append-only and changes only when a turn completes: a turn that
 // fails, is refused or is stopped keeps nothing, so the next request is the last
-// good history plus the new message. Edits the tools already made stay in the
+// good history plus the new message. Append-only matters beyond the prompt cache:
+// each thinking block is signed against everything before it, and the API refuses
+// one whose history changed (src/agent/history.js). The two places the chat does
+// change sent messages remove the thinking after the change on purpose: dropping
+// old diff images at the start of a request (trimToolImages), and, if the API still
+// refuses a block, stripping from that block and asking once more. Edits the tools already made stay in the
 // font and in undo, labelled with their why. The one exception is a turn that
 // reaches the model-call limit: it is kept, closed with a note naming the edits it
 // made, because those edits are already in the font.
@@ -29,7 +34,8 @@ import { createModelTools } from '../tools/modelTools.js';
 import { SSEParser, StreamError, Turn, echo } from './stream.js';
 import { isCommand } from '../tools/commands.js';
 import { ALWAYS_ALLOWED, skillText } from '../skills/skill.js';
-import { IMAGE_LIMITS, countImages, imageChars, imageBlock, imageInfo, imageLabel, imageLine, dropOldToolImages, toolResultText } from './images.js';
+import { IMAGE_LIMITS, countImages, imageChars, imageBlock, imageInfo, imageLabel, imageLine, trimToolImages, capToolImages, toolResultText } from './images.js';
+import { boundBlock, stripThinkingFrom } from './history.js';
 
 // maxRounds: model calls per request. warnRounds: how many calls before that limit the model is
 // told how many it has left, so a long request ends with an answer instead of being cut off.
@@ -316,8 +322,10 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
     else if (slash) blocks.push({ type: 'text', text: `Use the ${slash.skill.name} skill on what is in view.` });
     // A plain request with no blocks stays a string, as before skills.
     const content = blocks.length === 1 && !slash && !images.length ? request : blocks;
+    // Old diff images go only here, between requests, so no tool call is waiting on its thinking.
+    chat.messages = trimToolImages(chat.messages);
     let pending = [...chat.messages, { role: 'user', content }];
-    let rounds = 0, repairs = 0, refusals = 0;
+    let rounds = 0, repairs = 0, refusals = 0, rebound = false;
     const undoAtStart = session.state?.undoStack?.length ?? 0;
     try {
       for (;;) {
@@ -341,7 +349,21 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
           return false;
         }
         rounds++;
-        const turn = await callModel(pending);
+        let turn;
+        try { turn = await callModel(pending); } catch (err) {
+          const at = rebound || chat.controller?.signal.aborted ? null : boundBlock(err);
+          if (!at) throw err;
+          // The API refused a thinking block because the history before it changed. Drop it and
+          // every thinking block after it, keep that as the history, and ask once more.
+          const stripped = stripThinkingFrom(pending, at.index, at.block);
+          if (stripped === pending) throw err;
+          rebound = true;
+          rounds--;
+          pending = stripped;
+          chat.messages = pending.slice(0, chat.messages.length);
+          emit({ type: 'step', status: 'failed', label: 'The API refused earlier reasoning because the history before it changed; dropped that reasoning and asked again' });
+          continue;
+        }
         const content = echo(turn.content());
         const calls = content.filter((b) => b.type === 'tool_use');
 
@@ -372,10 +394,10 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
           const real = results.filter((r) => !r.refused);
           refusals = real.length ? 0 : refusals + 1;
           repairs = real.length && real.every((r) => r.is_error) ? repairs + 1 : (real.length ? 0 : repairs);
-          const sent = results.map(({ refused, ...r }) => r);
+          const sent = capToolImages(results.map(({ refused, ...r }) => r), pending);
           const left = lim.maxRounds - rounds;
           const userContent = left > 0 && left <= lim.warnRounds ? [...sent, budgetNote(left)] : sent;
-          pending = dropOldToolImages([...pending, { role: 'assistant', content }, { role: 'user', content: userContent }]);
+          pending = [...pending, { role: 'assistant', content }, { role: 'user', content: userContent }];
           continue;
         }
         pending = [...pending, { role: 'assistant', content }];

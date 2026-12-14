@@ -23,6 +23,7 @@ import { canonicalJSON, textHash } from './digest.js';
  * @property {string} [summary]
  * @property {Record<string, any>} [args]
  * @property {{ structural?: boolean, readOnly?: boolean, destructive?: boolean, idempotent?: boolean }} [effects]
+ * @property {string[]} [needs] the surface capabilities the op cannot run without, as "workers" or "images:all" (src/surfaces/); most need none
  * @property {'all' | 'local'} [masters]
  * @property {boolean} [strictMasters] a master where it cannot run fails the whole step, instead of being skipped
  * @property {Record<string, any>} [example]
@@ -61,7 +62,7 @@ import { canonicalJSON, textHash } from './digest.js';
 /**
  * A definition as the registry keeps it, every default filled in.
  * @typedef {OpDefBase & {
- *   namespace: string, summary: string, args: Record<string, any>, masters: 'all' | 'local',
+ *   namespace: string, summary: string, args: Record<string, any>, masters: 'all' | 'local', needs: string[],
  *   effects: { structural: boolean, readOnly: boolean, destructive: boolean, idempotent: boolean },
  * }} RegisteredBase
  */
@@ -107,6 +108,7 @@ export class OperationError extends Error {
  *     name, namespace, summary,
  *     args: JSON Schema,
  *     effects: { structural, readOnly, destructive, idempotent },
+ *     needs: ['images:all']          // surface capabilities it cannot run without (src/surfaces/); default none
  *     masters: 'all' | 'local'      // default master scope when masters exist
  *     scope: 'layer' | 'font'        // a font operation adds, renames or removes glyphs
 
@@ -134,6 +136,7 @@ export function createRegistry() {
   function define(def) {
     if (!def.name || typeof def.run !== 'function') throw new Error('An operation needs a name and a run function');
     if (defs.has(def.name)) throw new Error(`Operation ${def.name} is already defined`);
+    if (def.needs !== undefined && (!Array.isArray(def.needs) || !def.needs.every((n) => typeof n === 'string'))) throw new Error(`Operation ${def.name}: needs is a list of surface capabilities, as ["images:all"], not ${JSON.stringify(def.needs)}`);
     const formerArgs = def.formerArgs ?? {};
     const full = {
       namespace: 'node',
@@ -142,6 +145,7 @@ export function createRegistry() {
       masters: /** @type {'all' | 'local'} */ ('local'),
       scope: /** @type {'layer' | 'font'} */ ('layer'),
       ...def,
+      needs: [...(def.needs ?? [])],
       effects: { structural: false, readOnly: false, destructive: false, idempotent: false, ...def.effects },
     };
     /** @param {Record<string, any>} args */
@@ -288,7 +292,7 @@ export function createRegistry() {
    */
   function describe(name) {
     const d = get(name);
-    return { name: d.name, namespace: d.namespace, scope: d.scope, summary: d.summary, args: d.args, effects: d.effects, masters: d.masters, example: d.example, ...(d.inverse ? { inverse: d.inverse } : {}) };
+    return { name: d.name, namespace: d.namespace, scope: d.scope, summary: d.summary, args: d.args, effects: d.effects, masters: d.masters, example: d.example, ...(d.inverse ? { inverse: d.inverse } : {}), ...(d.needs.length ? { needs: d.needs } : {}) };
   }
 
   /**

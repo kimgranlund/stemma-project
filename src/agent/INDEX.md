@@ -18,6 +18,7 @@ The session and everything that talks to the model: the session tools, the CLI a
 | `diffFormat.js` | One diff format for what an edit changes (docs/design/cli-ideas.md, section 3): per glyph and master, the nodes moved (dx, dy in font units, keyed by stable id), the points, … |
 | `editTools.js` | The session's tools that change the font: edit, apply and draw. |
 | `explain.js` | explain: an op, a treatment or a selector shown on a copy of a glyph, before and after, with the diff --plan prints (docs/design/cli-ideas.md, section 7). |
+| `history.js` | Keeping the chat's history valid for the thinking blocks in it. |
 | `images.js` | Images in the chat: a picture pasted, dropped or picked in the composer goes with the next message as a Messages API image block (docs/design/chat-images.md). |
 | `markdown.js` | A small, safe reader for the Markdown the model writes in chat replies: the GitHub-flavoured subset a reply uses. |
 | `module.json` | The folder's manifest: layer L4, may import core, measure, select, treatments, kernel, draw, workers, store, vocab, skills, pathops, diag, tools, reference; runs in page, node; touches the DOM. |
