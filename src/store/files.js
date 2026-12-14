@@ -68,6 +68,31 @@ export function createFileService({ store, session, download = () => {}, now = (
     /** Mark the current revision as saved (a font loaded from elsewhere). */
     markSaved: saved.markSaved,
   };
+  // Each method that does a model tool's work asks the surface what that tool needs before it runs, so a
+  // pane, the File menu and the command line reach the same refusal as the tool (src/surfaces/).
+  for (const [method, tool] of Object.entries(TOOL_OF_METHOD)) {
+    const fn = /** @type {any} */ (api)[method];
+    /** @type {any} */ (api)[method] = (/** @type {any[]} */ ...args) => {
+      const no = session.toolRefusal?.(tool);
+      if (no) throw no;
+      return fn(...args);
+    };
+  }
   session.files = api;
   return api;
 }
+
+/**
+ * The model tool whose work each method of the file service does, for the surface's refusal. The other
+ * methods (dirty, pendingHistory, markSaved) only read or mark the session's own state; a test checks
+ * that every method is in one list or the other.
+ */
+export const TOOL_OF_METHOD = /** @type {const} */ ({
+  saveAs: 'project', list: 'project', remove: 'project', storage: 'project', freeStorage: 'project', open: 'project',
+  openFiles: 'project', openGlyphs: 'project', openZip: 'project', newFamily: 'project', save: 'project', link: 'project',
+  checkpoint: 'project', checkpoints: 'project', restore: 'project', export: 'project', accept: 'project',
+  sample: 'sample', compare: 'sample', derive: 'derive',
+});
+
+/** The file service's methods that do no tool's work. */
+export const UNGATED_METHODS = /** @type {const} */ (['dirty', 'pendingHistory', 'markSaved']);

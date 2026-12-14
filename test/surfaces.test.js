@@ -175,7 +175,7 @@ test('a session tool that needs what the surface lacks is refused under every sp
   for (const line of ['help edit', 'man edit', 'define stem', 'describe surface']) await assert.rejects(runCommand(s, line), /describe: needs render:svg/, line);
   // A pipeline stage and a --plan are refused the same way.
   await assert.rejects(runCommand(s, 'find all / all >> corner | inspect'), /find: needs workers/);
-  assert.throws(() => s.tools.find({ selector: 'n' }), SurfaceRefusal, 'refused before the tool starts, so synchronously');
+  await assert.rejects(s.tools.find({ selector: 'n' }), SurfaceRefusal, 'an asynchronous tool answers a refusal as a rejected promise');
   assert.equal(s.scriptText(), '', 'a refused line writes no line, not even a failed one');
   // A tool with no stand-in runs as before.
   assert.equal(typeof (await runCommand(s, 'status')), 'object');

@@ -660,6 +660,11 @@ export function createModelTools(registry, { needs: standIn = {} } = {}) {
     }));
   }
 
+  /** Whether the surface refuses this tool outright, whatever its input. @param {string} name */
+  function surfaceRefused(name) {
+    try { return !!refusal(needs(name)); } catch { return false; }
+  }
+
   /** null if the input is well formed for the tool, else a message that says what is wrong. */
   function checkInput(name, input) {
     const t = byName.get(name);
@@ -690,7 +695,8 @@ export function createModelTools(registry, { needs: standIn = {} } = {}) {
     let problem;
     // checkInput throws only on a malformed need, which the lint check surface-needs refuses; a call still answers.
     try { problem = checkInput(name, input); } catch (err) { problem = String(/** @type {any} */ (err)?.message ?? err); }
-    if (problem) return { isError: true, content: problem, cli: null };
+    // surface: the surface refused it (src/surfaces/), so the chat counts it apart from a malformed call.
+    if (problem) return { isError: true, content: problem, cli: null, ...(surfaceRefused(name) ? { surface: true } : {}) };
     const cli = cliLine(name, input, viewOf(session));
     const before = session.scriptBegin?.();
     const open = new Set(session.state?.proposals?.keys?.() ?? []);
@@ -707,7 +713,8 @@ export function createModelTools(registry, { needs: standIn = {} } = {}) {
     } catch (err) {
       const content = String(err?.message ?? err);
       // A surface refusal ran nothing, so it writes no line (src/surfaces/).
-      if (!(err instanceof SurfaceRefusal)) session.recordLine?.(cli, { by, before, error: content });
+      if (err instanceof SurfaceRefusal) return { isError: true, content, cli: null, surface: true };
+      session.recordLine?.(cli, { by, before, error: content });
       return { isError: true, content, cli };
     }
   }

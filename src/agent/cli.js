@@ -69,8 +69,7 @@ import { explainLine } from './explain.js';
 import { VIEW_FLAGS } from '../tools/modelTools.js';
 import { SurfaceRefusal } from '../core/registry.js';
 import { SCENES, sceneById } from '../core/scenes.js';
-import { namesForText, defaultProofText } from '../core/text.js';
-import { proofTrace } from '../core/alternates.js';
+import { namesForText } from '../core/text.js';
 import { inspectionInView } from '../core/inspection.js';
 import { isInkAddress, masterOfTarget } from '../core/model.js';
 
@@ -602,9 +601,10 @@ export const COMMAND_TABLE = {
     }
     if (name === 'inspect') return sceneInspect(session, sp2 < 0 ? '' : rest.slice(sp2 + 1).trim());
     if (name === 'trace') {
-      // With no text, the Proof's own: its typed text, or the glyphs in view and then the font.
-      const text = sp2 < 0 ? session.state.proofText ?? defaultProofText(session.font, session.glyphsInView()) : rest.slice(sp2 + 1).trim().replace(/^(["'])(.*)\1$/s, '$2');
-      return proofTrace(session.font, text, { master: masterOfTarget(session.state.master), enabled: session.state.proofFeatures.calt });
+      // The sample tool's trace, which this line spells: with no text, the Proof's own (its typed text,
+      // or the glyphs in view and then the font). Through the tool, so the surface asks what it needs.
+      const text = sp2 < 0 ? undefined : rest.slice(sp2 + 1).trim().replace(/^(["'])(.*)\1$/s, '$2');
+      return session.tools.sample({ action: 'trace', ...(text ? { text } : {}) });
     }
     if (name === 'split' || name === 'focus') {
       const arg = rest.slice(sp2 + 1).trim();
