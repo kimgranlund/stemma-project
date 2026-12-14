@@ -45,8 +45,11 @@ terminals, and freeform parts (swashes, bolts, ornaments).
 its axis, slant, terminal shape, corner rule, joins. `brief` measures them on filled ink; on an outline sketch
 read them from the landmarks (the distance between a stem's two edges).
 
-The check: every part is built from a rule. A part no rule builds (a swash, a bolt) is drawn as its own stroke
-with a width profile, or as a few nodes at its corners and extremes, never as a trace.
+The check: every part is built from a rule. A part no rule builds (a swash, an ornament) is drawn as its own
+stroke with a width profile, or as a few nodes at its corners and extremes. A shape made only of straight edges
+(a bolt, a stencil, a pixel letter) is the exception: `reference trace` with `mode: polygon` puts one corner node
+at each corner and nothing else, which is how a designer would draw it; keep it when `check` is clean and the
+node count is the corner count, and make edges that should match match.
 
 ## 3. Rebuild
 
