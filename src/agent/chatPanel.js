@@ -314,18 +314,20 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
   form.addEventListener('submit', (e) => { e.preventDefault(); submit(); }, { signal });
   input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); } }, { signal });
   // Send and Stop are one button (type="button", so no click submits the form by itself): while
-  // a turn runs a click stops it, and the CSS draws the stop mark. A click that lands just after a
-  // turn ends, the second click of a double-click on Stop, or a held key's repeat would otherwise
-  // send the draft (and the images and answers a stopped turn puts back), so the button ignores
-  // presses for a moment after the turn ends.
-  const SETTLE_MS = 500;
+  // a turn runs a click stops it, and the CSS draws the stop mark. The second click of a
+  // double-click is ignored, so a double-click on Send does not stop its own turn and one on Stop
+  // does not send the draft (or the images and answers a stopped turn puts back). A click that
+  // lands just after a turn ends on its own was meant as Stop, so it is ignored too, and a held
+  // key's repeat is dropped. Space never reaches a button here: the canvas takes it for panning.
+  const SETTLE_MS = 300;
   let idleSince = -Infinity;
-  sendBtn.addEventListener('click', () => {
+  sendBtn.addEventListener('click', (e) => {
+    if (e.detail > 1) return; // keyboard clicks have detail 0, a single pointer click 1
     if (chat.busy) { chat.stop(); return; }
     if (performance.now() - idleSince < SETTLE_MS) return;
     submit();
   }, { signal });
-  sendBtn.addEventListener('keydown', (e) => { if (e.repeat && (e.key === 'Enter' || e.key === ' ')) e.preventDefault(); }, { signal });
+  sendBtn.addEventListener('keydown', (e) => { if (e.repeat && e.key === 'Enter') e.preventDefault(); }, { signal });
   const busyStatus = /** @type {HTMLElement | null} */ (root.querySelector('[data-chat-busy-status]'));
   function showBusy(on) {
     root.classList.toggle('busy', on);
@@ -333,7 +335,7 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
     else { sendBtn.removeAttribute('aria-label'); idleSince = performance.now(); }
     sendBtn.title = on ? 'Stop the agent' : 'Send (Enter)';
     // The visible word goes, so a screen reader hears the change from a polite status instead.
-    if (busyStatus) busyStatus.textContent = on ? 'The agent is working. The Send button now stops it.' : 'The agent has finished.';
+    if (busyStatus) busyStatus.textContent = on ? 'Send now stops the agent' : 'Send';
   }
 
   // The header names the model the next message goes to, and its effort.

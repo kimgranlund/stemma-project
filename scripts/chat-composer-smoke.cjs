@@ -8,7 +8,8 @@
 // answer is held) the same button, in the same place and size, is named "Stop the agent" and
 // shows the stop mark with a turning ring; Enter does not send a second message then; a
 // double-click stops the turn without sending the draft, and the button is Send again; a click
-// sends when idle and Enter on the button stops; with reduced motion the ring does not turn.
+// sends when idle and Enter on the button stops; a double-click on Send sends once and keeps
+// the turn; with reduced motion the ring does not turn.
 
 const { chromium } = require('playwright');
 
@@ -64,13 +65,22 @@ async function run(browser, scheme, reducedMotion) {
   check(!(await page.evaluate(() => document.getElementById('chat').classList.contains('busy'))) && !(await send.getAttribute('aria-label')), `${tag}: a click stops the turn and the button is Send again`);
   check(await page.locator('#chat .msg.user').count() === users && await page.inputValue('#chat textarea') === 'again', `${tag}: the double-click's second click does not send the draft`);
   // From the keyboard: Enter on the focused button stops a turn too.
-  await page.waitForTimeout(600);
+  await page.waitForTimeout(400); // past the button's settle window after a turn ends (SETTLE_MS in chatPanel.js)
   await send.click();
   await page.waitForFunction(() => document.getElementById('chat').classList.contains('busy'), null, { timeout: 5000 }).catch(() => {}); // checked below
   await send.focus();
   await page.keyboard.press('Enter');
   await page.waitForFunction(() => !document.getElementById('chat').classList.contains('busy'), null, { timeout: 5000 }).catch(() => {}); // checked below
   check(!(await page.evaluate(() => document.getElementById('chat').classList.contains('busy'))) && await page.locator('#chat .msg.user').count() === users + 1, `${tag}: a click sends when idle, and Enter on the button stops the turn`);
+  // A double-click on Send sends once and does not stop its own turn.
+  await page.waitForTimeout(400);
+  await page.fill('#chat textarea', 'once');
+  await send.dblclick();
+  await page.waitForTimeout(200);
+  check(await page.evaluate(() => document.getElementById('chat').classList.contains('busy')) && await page.locator('#chat .msg.user').count() === users + 2, `${tag}: a double-click on Send sends once and the turn keeps running`);
+  await send.click();
+  await page.waitForFunction(() => !document.getElementById('chat').classList.contains('busy'), null, { timeout: 5000 }).catch(() => {}); // nothing left to check
+  check(await page.locator('#chat [data-chat-busy-status]').textContent() === 'Send', `${tag}: the status names the button's job`);
   // A held request the stop already cancelled can't be aborted again; nothing is left to do then.
   for (const r of held) await r.abort().catch(() => {});
   if (shots && reducedMotion !== 'reduce') { await image.hover(); await form.screenshot({ path: `${shots}/${scheme}-image-hover.png` }); }
