@@ -2138,23 +2138,8 @@
    ],
    "setup": [
     "edit [{\"op\":\"createGlyph\",\"args\":{\"glyph\":\"M.alt\"}}] -- start",
-    {
-     "tool": "reference",
-     "input": {
-      "action": "calibrate",
-      "image": "sha256:2c9356ab479432a6efc6bbd1884f19d56013913ed6ab021587c3fd74af86e767",
-      "glyph": "M.alt",
-      "left": 50
-     }
-    },
-    {
-     "tool": "reference",
-     "input": {
-      "action": "trace",
-      "glyph": "M.alt",
-      "mode": "polygon"
-     }
-    },
+    "reference {\"action\":\"calibrate\",\"image\":\"sha256:2c9356ab479432a6efc6bbd1884f19d56013913ed6ab021587c3fd74af86e767\",\"glyph\":\"M.alt\",\"left\":50}",
+    "reference {\"action\":\"trace\",\"glyph\":\"M.alt\",\"mode\":\"polygon\"}",
     "edit [{\"op\":\"offsetPaths\",\"glyph\":\"M.alt\",\"master\":\"Light\",\"args\":{\"distance\":15}}] -- drawn too heavy"
    ],
    "turns": [
