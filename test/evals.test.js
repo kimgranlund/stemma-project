@@ -53,3 +53,15 @@ test('an auto-trace of a sketch fails the drawing checks a rebuild passes (#339)
   assert.match(traced.failures.join(' '), /missingExtremum/);
   assert.match(traced.failures.join(' '), /nodes, expected at most 14/);
 });
+
+test('nodeCount checks both bounds, and a checks assertion with no codes fails instead of throwing', async () => {
+  const byId = Object.fromEntries(loadCases().map((c) => [c.id, c]));
+  const c = byId['image-rebuild-sketch-n'];
+  const traced = { ...c, calls: [c.calls[0], { tool: 'reference', input: { action: 'trace', glyph: 'n.sketch' } }] };
+  const both = await runCase({ ...traced, expect: [{ nodeCount: 'n.sketch/Light', atLeast: 8, atMost: 14 }] });
+  assert.equal(both.pass, false);
+  assert.match(both.failures.join(' '), /expected at most 14/);
+  const bare = await runCase({ ...c, expect: [{ checks: 'n.sketch' }] });
+  assert.equal(bare.pass, false);
+  assert.match(bare.failures.join(' '), /needs none/);
+});
