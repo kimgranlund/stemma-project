@@ -13,6 +13,7 @@
 
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative, dirname, posix } from 'node:path';
+import { needProblem, manifestProblems } from '../../src/surfaces/index.js';
 
 // ------------------------------------------------------------ files
 
@@ -694,6 +695,44 @@ const policyReaders = {
   expect: ['src/agent/editTools.js:alwaysPropose', 'src/agent/editTools.js:reviewThreshold', 'src/agent/sessionApi.js:alwaysPropose', 'src/agent/cli.js:reviewThreshold'],
 };
 
+// R5: what a surface has and what an op or a model tool needs are written in one vocabulary
+// (src/surfaces/capabilities.json). Every need must be a known capability with known values, every
+// manifest must say something valid about every capability, and a manifest's name is its file name,
+// so a refusal can name the surfaces that would serve (docs/design/foundation-gaps.md, "Surface manifest").
+const surfaceNeeds = {
+  name: 'surface-needs',
+  criteria: 'R5',
+  input: async (root) => {
+    const { registry } = await import('../../src/kernel/index.js');
+    const { createModelTools } = await import('../../src/tools/modelTools.js');
+    const tools = createModelTools(registry);
+    const dir = join(root, 'src', 'surfaces', 'manifests');
+    return {
+      needs: [
+        ...registry.list().flatMap(({ name }) => registry.get(name).needs.map((need) => ({ where: `op ${name}`, need }))),
+        ...tools.names().flatMap((name) => tools.needs(name).map((need) => ({ where: `tool ${name}`, need }))),
+      ],
+      manifests: readdirSync(dir).filter((n) => n.endsWith('.json')).map((file) => ({ file, manifest: JSON.parse(readFileSync(join(dir, file), 'utf8')) })),
+    };
+  },
+  scan: ({ needs, manifests }) => [
+      ...needs.flatMap(({ where, need }) => { const p = needProblem(need); return p ? [{ key: `${where} needs ${need}`, message: `${where}: ${p} (rule R5)` }] : []; }),
+      ...manifests.flatMap(({ file, manifest }) => [
+        ...manifestProblems(manifest).map((p) => ({ key: `manifest ${file}`, message: `src/surfaces/manifests/${file}: ${p} (rule R5)` })),
+        ...(manifest?.name === file.slice(0, -5) ? [] : [{ key: `manifest ${file} name`, message: `src/surfaces/manifests/${file}: its name is ${JSON.stringify(manifest?.name)}; name it "${file.slice(0, -5)}", as its file is called (rule R5)` }]),
+      ]),
+  ],
+  bad: {
+    needs: [{ where: 'op traceImage', need: 'images:jpeg' }, { where: 'tool reference', need: 'pixels' }, { where: 'op decodeImage', need: 'images:all' }],
+    manifests: [
+      { file: 'tv.json', manifest: { name: 'television', capabilities: { storage: 'tape', render: 'svg', images: 'all', workers: 'yes', export: true, gateway: false, smell: true } } },
+      { file: 'node.json', manifest: { name: 'node', capabilities: { storage: 'memory', render: 'none', images: 'png', workers: false, export: true, gateway: false } } },
+    ],
+  },
+  exact: true,
+  expect: ['op traceImage needs images:jpeg', 'tool reference needs pixels', 'manifest tv.json', 'manifest tv.json name'],
+};
+
 // P2: derived state is a memo, not a copy kept in sync by a switch on event names. A render edge
 // that subscribes to the session and tests the reason (why === 'preview') is that switch; read
 // the view state's signals (src/ui/viewState.js) instead.
@@ -880,4 +919,4 @@ const opEvals = {
 
 export const CHECKS = [layers, modules, opNames, argNames, opEffects, opPairs, cliParity, uniqueExports, duplicates,
   unusedExports, deps, silentCatch, noIndexAddress, noDirectGeometry, signalWrites, listenerSignal, glossary,
-  fontWriters, policyReaders, eventSwitch, modelTypedefs, promptBudget, citations, decisions, opEvals];
+  fontWriters, policyReaders, surfaceNeeds, eventSwitch, modelTypedefs, promptBudget, citations, decisions, opEvals];

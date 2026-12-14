@@ -5,6 +5,7 @@
 //   src/treatments/registry.generated.js  every file in src/treatments/ that exports a const named
 //                                          like the file (inkTrap.js exports inkTrap)
 //   src/vocab/schemes.generated.js        every scheme in src/vocab/schemes/, by file name
+//   src/surfaces/manifests.generated.js   every surface manifest in src/surfaces/manifests/, by file name
 //   src/tools/commands.generated.js       every command cli.js answers (the keys of its COMMAND_TABLE,
 //                                          in order), spelled as the model tool of that name
 //
@@ -67,6 +68,16 @@ export function schemesModule(names) {
     `export const files = [${ids.map(v).join(', ')}];`, ''].join('\n');
 }
 
+/** The surface manifests, by file name. A manifest's import name is its file name in camelCase (claude-code.json is claudeCode). */
+export function surfacesModule(names) {
+  const ids = names.filter((n) => n.endsWith('.json')).map((n) => n.slice(0, -5)).sort();
+  const v = (id) => id.replace(/-([a-z])/g, (_, c) => c.toUpperCase());
+  return [HEAD, '// Each surface is one JSON file in manifests/; src/surfaces/INDEX.md says what a manifest holds.', '',
+    ...ids.map((id) => `import ${v(id)} from './manifests/${id}.json' with { type: 'json' };`), '',
+    '/** The surface manifests as stored. */',
+    `export const manifests = [${ids.map(v).join(', ')}];`, ''].join('\n');
+}
+
 /**
  * The CLI's commands: the keys of COMMAND_TABLE in src/agent/cli.js, in order, spelled as the model
  * tool when one matches (the table is keyed by the lowercased word the CLI reads).
@@ -91,6 +102,7 @@ function buildData() {
   return [
     ['src/treatments/registry.generated.js', treatmentsModule(tFiles)],
     ['src/vocab/schemes.generated.js', schemesModule(readdirSync(join(root, 'src', 'vocab', 'schemes')))],
+    ['src/surfaces/manifests.generated.js', surfacesModule(readdirSync(join(root, 'src', 'surfaces', 'manifests')))],
   ];
 }
 
@@ -171,5 +183,5 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     console.error(`registries: stale ${stale.join(', ')}; run node scripts/build-registries.mjs`);
     process.exit(1);
   }
-  console.log(check ? 'registries: 4 generated registries up to date' : 'registries: written');
+  console.log(check ? 'registries: 5 generated registries up to date' : 'registries: written');
 }

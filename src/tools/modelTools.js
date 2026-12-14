@@ -718,7 +718,14 @@ export function createModelTools(registry) {
     return result;
   }
 
-  return { names: () => [...byName.keys()], definitions, checkInput, cliLine, dispatch, act, effect: (n) => byName.get(n)?.effect };
+  /**
+   * The surface capabilities a tool cannot run without (src/surfaces/), declared as needs: [...] beside
+   * its effect; most declare none. Not in definitions(), so the model's tool list is unchanged.
+   * @param {string} n @returns {string[]}
+   */
+  const needs = (n) => [.../** @type {any} */ (byName.get(n))?.needs ?? []];
+
+  return { names: () => [...byName.keys()], definitions, checkInput, cliLine, dispatch, act, effect: (n) => byName.get(n)?.effect, needs };
 }
 
 /**

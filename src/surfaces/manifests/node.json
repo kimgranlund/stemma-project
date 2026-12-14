@@ -1,0 +1,5 @@
+{
+  "name": "node",
+  "description": "Node with no screen: CI, the tests and headless scripts.",
+  "capabilities": { "storage": "memory", "render": "none", "images": "png", "workers": false, "export": true, "gateway": false }
+}
