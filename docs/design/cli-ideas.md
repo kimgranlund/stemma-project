@@ -1,0 +1,283 @@
+# CLI ideas: seven mini-specs
+
+> Exported from the live design doc: https://claude.ai/artifact/7xLPuLSvgvRD5xGZinGpyZ
+
+14 December 2026 · Kim Granlund
+
+## Summary
+
+All seven ideas are extensions of two things already on main: every act is one CLI line on one operation registry, and one session script records those lines for every caller. None of them needs a new kernel. Pipes, dry runs, and man and explain work in the page with no binary; the other four need one shared piece first: a `stemma` binary on a Node file adapter, the first item in the [Stemma as a CLI](https://claude.ai/artifact/SNcQL4JDbx2KDVSQVFHxqQ) explainer's to-build list.
+
+Grounded in `kimgranlund/stemma-project` main at `399e65a`, read 14 December 2026. Sizes: S is a slice of a day or less, M is two or three PRs, L is a design doc of its own.
+
+### What every spec builds on
+
+| Piece | Where | What it gives |
+| --- | --- | --- |
+| Operation registry | `src/core/registry.js`, `src/kernel/index.js` | Each op declared once: a function, a JSON Schema, effect hints, an example, an inverse |
+| Composition | `src/core/compose.js` | `pipe`, `runStepsOnFont`: many steps as one undo record |
+| CLI | `src/agent/cli.js` | `runCommand(session, line)`, 59 commands, a leading `stemma` accepted |
+| Model tools | `src/tools/modelTools.js` | 29 tools, each with a `cli()` spelling; `dispatch()` never throws |
+| Session script | `src/agent/script.js` | One CLI line per act from any caller, view lines included; replays on a fresh session |
+| Selectors | `src/select/selector.js` | `glyphs / masters >> element[predicates]`, `:not`, `:at`, `:within`, words through the vocabulary |
+| Result sets | `src/agent/resultSets.js` | `$c1`, `--as $traps`, held by stable id |
+| Proposals and diffs | `src/agent/changes.js`, `commitTools.js` | Glyph, kerning and font-field diffs; partial accept; stale reads |
+| History and checkpoints | `.stemma/history/`, `docs/design/stemma-project-folder.md` | Append-only JSONL with a why per entry, committed to git |
+| Headless runs | `session.js` (runs in Node), `scripts/chat-run.mjs`, `evals/run.mjs` | The whole session with no DOM |
+
+## 1. Scripts as source
+
+**Problem.** The UFO files say what a glyph is, not how it got there. A designer can't ask which request bent this curve, review a design change as lines of intent, or find the edit that broke a glyph across a hundred saves.
+
+**Proposal.** Keep UFO 3 as the source of truth (a settled decision) and make saved scripts its provenance, in two stages.
+
+- **Stage A, from what is saved today.** `log` and `blame` read the history index (`history/index.jsonl`: time, why, glyph ids per entry). Blame is per glyph and per field, not per node, because node ids are per-layer counters, not global ids.
+- **Stage B, replayable provenance.** Each save writes the session's script beside its history entry. Replay from a checkpoint must reproduce the saved model's digest (`src/core/digest.js`), not its bytes. That needs three changes first: a line that mints an id (`createGlyph`, a new node) records the id and replay reuses it; scripts carry the op set's version; and any change that has no script (a linked-folder sync, a git merge, a destructive act recorded as a comment) takes a checkpoint, which starts a new chain.
+
+```
+stemma log n --since "before serifs"           # stage A
+stemma blame n                                 # stage A: the requests that last changed n, per master
+stemma replay --from "before serifs" --check   # stage B: fails if the digest differs
+stemma bisect --good "before serifs" --bad HEAD --test 'check n'   # stage B
+```
+
+**Fits the kernel.** Only L0 steps change geometry, so a script accounts for every change it covers. Gestures are recorded as literal steps (`gesture [...]`), so canvas work replays too.
+
+**Exists today.** The session script and its replay on a fresh session (`src/agent/script.js`, `test/script.test.js`). It lives in memory only: nothing in `src/store/` saves it. History JSONL with a why and glyph ids per entry, committed to git; session detail is pruned after 90 days (`src/store/project.js`). Checkpoints (`checkpoint`, `restore`). CI replay of recorded agent runs (`evals/agent-run.mjs --replay-runs`), with `evals/replay-drift.json` listing runs that no longer replay.
+
+**Hard problems the review found.** Glyph ids are time-plus-random ULIDs (`src/core/ids.js`), so two replays of `createGlyph` mint different ids. Destructive acts are recorded as comments and never replayed (`src/agent/cli.js`). Scripts carry `# request:` lines in the designer's own words, and the folder doc keeps those words out of git (`vocab/` is git-ignored, decision of 11 December 2026).
+
+**Open questions.**
+
+- Decided by Kim, 14 December 2026: scripts are committed to git with the request text stripped, unlike `vocab/`, which stays local.
+- The 90-day pruning of session detail limits how far `bisect` reaches. Keep scripts longer than detail?
+
+**Size.** Stage A is S. Stage B is L: deterministic ids, saved scripts and op versioning are each a PR, and the id change touches `core/` (rule X9).
+
+## 2. Pipes and selectors
+
+**Problem.** A font job today takes several lines and a hand-named set: find, name the result, apply, check. Selectors can't combine two finds, and the glyph scope can't say "glyphs that have a sharp corner". Worse, some of what looks like it should work fails silently: `glyphs(case=lower, has(corner[sharp]))` is accepted as an unknown filter and matches nothing, and `[on=outer or counter]` (in the design doc) is read as one opaque value and matches nothing.
+
+**Proposal.** Four changes to the language, none to the kernel, in this order.
+
+1. **Strict errors first.** An unknown glyph filter, enum value or set expression is a teaching error, not zero matches. Its own small PR, since later syntax depends on it.
+2. **A pipe.** `|` passes the previous command's result set to the next as `$_`. What flows is a handle of stable ids, never text. The tokenizer splits on `|` and `;` only outside quotes and brackets and before a `--` why, so whys, proof text and JSON keep their pipes. `--as $name` may stand before a pipe.
+3. **Set algebra on handles and selectors.** `&` (both), `+` (either), `-` (minus), each with spaces around it, so `a-z` ranges and hyphenated words still parse: `$traps - $done`.
+4. **Glyph predicates.** `glyphs(has(corner[sharp]))` and `glyphs(uses(o))` choose glyphs by what is in them.
+
+A pipeline is one transaction, staged the way a proposal already is: the edit stages build one proposal, a `check` stage checks that proposal (`check $p1` works today), and only a clean check commits it as one undo step labelled with the line's why. A failing check leaves the proposal open and names what failed. The 20-glyph threshold applies to the whole line. After `apply`, `$_` is the set of targets that were changed, so `| check` reads only those.
+
+```
+find 'glyphs(case=lower, has(corner[concave][sharp])) / all >> corner[concave][sharp]' | apply inkTrap --depth 0.5stem | check
+find a-z / all >> corner[sharp] --as $sharp ; find a-z / all >> corner[convex] --as $outer ; inspect $sharp & $outer
+find glyphs(uses(o)) / all >> component | inspect
+```
+
+In the binary the whole line is one quoted argument, so the shell never sees the pipe.
+
+**Fits the kernel.** Selectors are L1, `apply` is L2, and the pipeline is an L3 font job that compiles to L0 steps. Font-wide finds already go to the worker pool, which returns ids and steps. The pipe is parsed by `runCommand`, so the chat box, ⌘K and the binary get it at once. The model sees the pipe as one more way to call `find` and `apply`, so it needs a geometric eval (rule X10) and a check that the tool descriptions stay in budget (X4).
+
+**Exists today.** The selector grammar with `:not`, `:at` and `:within` (`src/select/selector.js`). Named sets with `--as`, which today must end the line (`src/agent/cli.js`). `apply` takes a selector or a set. `uses` lists the glyphs that draw a glyph through components. `check` on a proposal (`readTools.js`). Quoted selectors (`find '…'`) are passed with their quotes and error today, so quoting needs fixing with the tokenizer.
+
+**Open questions.** None for Kim. The implementer settles the lifetime of `$_` (recommend: the line only) and whether `+` or `,` spells "either".
+
+**Size.** M. Strict errors and the tokenizer are S each; set algebra is S; glyph predicates are M because `has()` runs a find per glyph and must go to workers on a full font.
+
+## 3. Dry runs and diffs everywhere
+
+**Problem.** Only some commands can be previewed. `edit`, `apply`, `draw`, `recipes` and `export` take `--propose`, but a proposal is state: it stays open and takes a `$p` number until someone accepts or rejects it. A headless caller or a CI job wants to see what a line would do and throw it away. `save`, `delete` and `storage free` have no preview.
+
+**Proposal.** One flag, `--plan`, on every command that changes anything. It builds the proposal object, as `edit` already does before it commits, prints its diff and drops it. A plan:
+
+- consumes no `$p` or `$c` number, so later handles keep their numbers on replay;
+- mints no ids a real run would not reproduce, and shows created glyphs by name;
+- never takes a checkpoint or touches history;
+- is written to the script as a comment, not an act.
+
+`--propose` stays as it is: a plan you can accept later.
+
+**One diff format** for `--plan`, proposals, `explain` (section 7) and CI comments (section 5). It is new work: `diffGlyphs` today is a before-and-after map of whole glyphs, with no per-node moves. The format lists:
+
+- touched glyphs and masters, with counts;
+- per node, the move as dx, dy in font units, keyed by stable id;
+- nodes, paths and components added or removed;
+- font fields, kerning pairs and designspace places, before and after;
+- files written, replaced or removed, for file acts;
+- warnings from `check`, and targets skipped with a reason.
+
+It prints as text by default and as JSON with `--json`.
+
+```
+apply inkTrap $traps --depth 0.5stem --plan
+save --plan                 # which .glif and plist files would change
+spacing refresh --plan --json
+find a-z / all >> corner[sharp] | apply roundCorner --radius 12 --plan
+```
+
+**Fits the kernel.** Every write goes through the registry, and ops never mutate their input (`(layer, args) => { layer, undo, warnings }`), so a plan is a run whose result is diffed instead of committed. Font-wide plans use the same worker path as font-wide edits.
+
+**Exists today.** `--propose` on `edit`, `apply`, `draw`, `recipes` and `export`; `writeSkill` always proposes. Glyph, kerning and font-field diffs in `src/agent/changes.js` and the designspace preview (`designspacePreview.js`). Export already lists the files it would write (`plannedExportFiles`, `src/store/files.js`). `apply` reads unknown flags as treatment parameters (`cli.js`), so `--plan` needs a command-level flag table first (see Cross-cutting).
+
+**Open questions.** For Kim: should the agent keep using proposals while people and scripts use `--plan`? Recommended, since it keeps one review path for the agent. The diff format is a shared contract (rule X9), so it lands as its own small PR.
+
+**Size.** M: the diff format is one PR, the flag on edit commands another, and file acts a third.
+
+## 4. Macros from transcripts
+
+**Problem.** A chat that went well is lost once it scrolls away. Skills teach the model how to do a kind of work, but running one still costs a model call and can take a different path each time. A designer who found the right ink-trap recipe for the lowercase wants to run exactly that again on the uppercase, with no model.
+
+**Proposal.** A macro is a parameterised script that runs without the model. `macro make` takes the lines of one chat request from the session script and turns them into a macro in three steps.
+
+1. **Make every line stand alone.** Typed lines default to the glyph and master in view, so each line is rewritten with its scope spelled out, and `$c1` or `$p2` handles become named sets. A line that can't be rewritten (a `gesture` or `select --ids`, whose point ids mean nothing in another glyph) is refused and named, unless a selector matches the same ids.
+2. **Lift parameters.** Glyph scopes, masters and numbers with units become named parameters. The proposal lists each lifted value and the designer can untick any of them.
+3. **Propose.** It comes back as a proposal, as `writeSkill` does, and only the designer can save it. An `accept` that came after the request bracket is included if it accepted that request's proposal.
+
+A macro runs with `run <name>`, never as a bare command name, so it can't collide with the generated command list or with skills. A run is one pipeline (section 2): one proposal or one undo step, labelled with the macro's name and the run's why. Placeholders use `${name}`, which can't be read as JSON.
+
+```
+macro make soft-traps --from last-request
+run soft-traps scope=A-Z depth=0.4stem -- Same traps on the caps
+run soft-traps scope=A-Z --plan
+macro list        macro show soft-traps
+```
+
+A saved macro reads as plain CLI lines:
+
+```
+# macro soft-traps (scope=a-z, depth=0.5stem): soft ink traps on sharp inside corners
+find ${scope} / all >> corner[concave][sharp] | apply inkTrap --depth ${depth} --shape round | check
+```
+
+**Fits the kernel.** A macro is CLI lines that compile to L0 steps, so it adds no new path into the model. Because the model can call `run`, it needs a geometric eval (rule X10).
+
+**Exists today.** Skills, and a `writeSkill` that drafts from the session record and always proposes (`src/agent/projectTools.js`, `docs/design/skills.md`). The request brackets in the session script. The project folder already reserves `recipes/` for "saved treatment + params + selector, re-runnable" (`docs/design/stemma-project-folder.md`), not built yet. The `recipes` command already means accented-letter recipes (`src/agent/recipes.js`), so the folder and the command share a word.
+
+**Open questions.** Decided by Kim, 14 December 2026: macros live in the reserved `recipes/` folder, with a skill able to name a macro it runs. That keeps one home for each macro (rule F5) and uses a place the folder design already set aside. The name clash with the accent `recipes` command is the implementer's to settle.
+
+**Size.** M. Running a saved macro is S; `macro make` with the rewrite and lifting steps is M.
+
+## 5. Headless CI for fonts
+
+**Problem.** A font kept in git has no gate. Nothing stops a commit that breaks master compatibility, leaves a live treatment without its target, or changes a kerning pair by accident, and a reviewer can't see the letters a PR changed without opening the app.
+
+**Proposal.** A workflow file that `stemma init --ci` writes into a font repo (the designer's, not Stemma's own), running the binary on every push and pull request. The designer can read and change it, and no new repo is needed.
+
+1. `stemma check --strict` fails on compatibility errors, broken components, stale treatments and problems the font's checks raise.
+2. `stemma eval` runs the project's own eval cases from the folder's `eval/cases/`, with geometric assertions such as "every stem of n is within 2 units of 88".
+3. `stemma export otf ttf variable --out dist/` builds the fonts; `scripts/check-fonts.py` (OTS, fontTools) checks them where Python is there.
+4. `stemma proof --against base/ --text "HOH nnoo"` renders the glyphs that differ from a second checkout of the base branch, before and after, and the job posts them in one PR comment with the section 3 diff. The binary never reads git itself; the workflow checks out both trees.
+
+```
+stemma check Brisa.stemma --strict --json
+stemma eval Brisa.stemma
+stemma export Brisa.stemma variable --out dist/
+stemma proof Brisa.stemma --against base/Brisa.stemma --text "HOH nnoo" --out proof/
+```
+
+**Who CI is.** A third caller, `ci`, beside `agent` and `person`, with a fixed allow-list: read tools, check, eval, proof and export. Export to a directory is allowed for `ci` without a proposal, because the output is a build artifact, not a change to the font; anything that writes the font is refused. The script records `by: ci`, so "the person accepted" keeps meaning a human did. Export stays in `alwaysPropose` for the agent.
+
+**Fits the kernel.** The session runs in Node with no DOM, and export, check and render are commands on it. CI is a caller like any other, so its acts go into its run's script.
+
+**Exists today.** Export from a designspace in Node (`scripts/export-fonts.mjs`, which reads the files directly, with no session). The person's direct export (`src/store/fileExport.js`). The OTS and fontTools check (`scripts/check-fonts.py`). Stemma's own CI shape (`.github/workflows/check.yml`). The `render` command, which gives SVG, and the geometric eval runner (`evals/run.mjs`). The folder doc already names `eval/cases/` and `eval/runs/`. Missing: the Node file adapter, the binary, a `--strict` flag (`check --strict` reads `--strict` as a glyph name today) and a PNG path.
+
+**Left out of v1.** `stemma replay --check` (section 1, stage B) joins CI once replay is deterministic.
+
+**Open questions.** For Kim: (1) Decided by Kim, 14 December 2026: a separate `ci` caller, so a human's accept stays a human's. (2) Decided by Kim, 14 December 2026: SVG by default and an opt-in PNG step using Playwright in the font repo's CI, so Stemma gains no dependency.
+
+**Size.** M after the binary: the workflow file and `check --strict` are S, project evals are S, `proof --against` is M.
+
+## 6. Many agents on one font
+
+**Problem.** One agent works through a 400-glyph job one glyph set at a time. Much of the work is independent (lowercase spacing, figures, accent recipes) and could run side by side, but two writers on one font clobber each other through shared data: components, spacing links, kerning, glyph order and font info.
+
+**Proposal.** Parallel work in lanes on git branches, with leases to prevent most conflicts and git to merge the rest.
+
+1. **Leases on the base branch.** A lane claims a glyph set by an atomic push of a lease file to the base branch, so every other lane sees it. The lease grows to everything the set reaches: glyphs that use it as a component (`uses`), spacing-link sources and targets, smart-component parts. Overlapping leases are refused. Renames and font-wide jobs (spacing refresh, kerning by class) need a whole-font lease.
+2. **Lanes are branches.** Each lane works on its own branch of the `.stemma` folder with its own session. UFO keeps one `.glif` file per glyph, so disjoint glyph sets merge in git with no help.
+3. **Ids that can't collide.** Node ids are per-layer counters, so two lanes adding points to one glyph would both mint `n14`. A lease covers whole glyphs, which avoids that; a lane that creates glyphs mints ULIDs, which are already unique.
+4. **A merge driver for shared files**, merging by key: `kerning.plist` and `groups.plist` (pair, group), `fontinfo.plist` and `lib.plist` (field, glyph order), `glyphs/contents.plist`, the designspace and the history JSONL (entry id). The same key changed both ways is a conflict naming the key and both values. `features.fea` stays a text merge.
+5. **Check after merge.** `stemma check` on compatibility and components runs after every merge, because two clean merges can still break interpolation.
+
+```
+stemma lease take a-z --lane spacing        # prints what the lease reaches
+stemma lane open spacing                    # a branch and a session
+stemma lane status
+stemma merge spacing --plan                 # the diff and every conflict, keeping nothing
+stemma merge spacing
+```
+
+**Fits the kernel.** Steps are data keyed by stable id, and workers already return steps rather than models. The main thread still owns the one model per session. Structural edits run in every master, so a lease covers all masters of its glyphs.
+
+**Exists today.** Glyph ULIDs (`src/core/ids.js`); node ids are per-layer counters recomputed on load. Proposals that rebase by id (`changes.js`). `uses` for component dependents. History JSONL with glyph ids per entry. The session script names `agent` or `person`, not which agent.
+
+**Left out of v1.** Merging by replaying a lane's script. It depends on section 1, stage B.
+
+**Open questions.** Decided by Kim, 14 December 2026: git lanes with leases come first, before in-app agents, since the merge story is simpler and the binary needs it anyway.
+
+**Size.** L, with its own design doc. The merge driver is M; leases and lanes are M.
+
+## 7. REPL, man pages and explain
+
+**Problem.** The CLI has 59 commands and dozens of ops, and the way to learn them today is `help`, the errors, or asking the agent. A designer can't see what an op does to a curve before trusting it, and nothing completes a half-typed selector.
+
+**Proposal.** Teach the CLI the way a language is taught, from declared data so nothing drifts.
+
+1. **A command table first.** Ops are declared in the registry, but command flags are parsed by hand in each handler of `cli.js`, and `commands.generated.js` lists names only. Each command declares its flags, effect class, whether it replays and whether it returns a set. Completion, `man`, `--plan` (section 3) and the pipe tokenizer (section 2) all read it.
+2. **REPL.** `stemma repl Brisa.stemma` holds one session, with tab completion from the command table, the registry (ops, argument names), the vocabulary (element words, predicates, alt labels), the font (glyph and master names) and the session (`$` sets, open proposals). The chat's CLI box gets the same completion.
+3. **man is describe.** `man <op>` is an alias of `describe` (which `help` already is), extended with the argument ranges from the JSON Schema, effects, master scope, inverse, aliases and the vocabulary terms that resolve to the op. One function, three spellings.
+4. **explain.** `explain <op> [args] [--on glyph]` runs the op on a scratch copy of a sample glyph (or the named one) and shows before and after as SVG with the section 3 diff. `explain --selector '…' --on n` highlights matches and reads the selector in English. Neither touches the font.
+
+```
+man inkTrap
+explain insertNode at.arc=0.5 --on n
+explain inkTrap --depth 0.5stem --on n --master Bold
+explain --selector 'corner[concave][sharp]' --on n
+```
+
+**Fits the kernel.** A man page is a view of the registry and the command table. `explain` is `--plan` on a clone, plus a picture. Rule X4 keeps arguments and examples out of the model's prompt and loads them on demand; man pages are that on-demand text, so the agent reads them too, and `explain` gets a geometric eval (X10).
+
+**Exists today.** `help` and `describe`, already one function (`cli.js`). `define <word>` for the vocabulary. The selector's plain-English reading. Errors that teach with a corrected example (`toolOutput.js`). ⌘K. `render` for SVG. The sample font (`src/data/sampleFont.js`). `VIEW_FLAGS` in `modelTools.js`, the one flag table today.
+
+**Open questions.** None for Kim. The implementer decides whether each op declares a sample glyph for `explain` (an ink trap needs a sharp inside corner) next to its `example`. Man pages are generated at run time only, never written to `docs/` (rule X7).
+
+**Size.** M. The command table is M and a shared contract (rule X9); `man` is S; `explain` is S once `--plan` exists; the REPL is S on top of the table.
+
+## Cross-cutting pieces
+
+Three pieces sit under several specs and should land first, each as its own small PR because each is a shared contract (rule X9).
+
+| Piece | Used by | Why first |
+| --- | --- | --- |
+| Strict selector and filter errors | 2, 4, 7 | Unknown filters and values match nothing silently today; new syntax on top would hide more mistakes |
+| A declarative command table (flags, effect class, replays, returns a set) | 2, 3, 4, 7 | Flags are parsed by hand per command; the pipe tokenizer, `--plan`, completion and `man` all need one table |
+| One diff format | 3, 5, 6, 7 | `--plan`, proposals, CI comments, `explain` and `merge --plan` print the same thing |
+
+Every new agent-facing piece (pipes, `--plan`, `run`, `explain`) needs a geometric eval (X10) and must keep the tool list inside the prompt budget (X4).
+
+## Build order
+
+The three in-page ideas don't need the binary, so they come first. Replay determinism blocks more than it looks, so it comes late.
+
+1. Strict selector errors and the command table. (S, M)
+2. The diff format, then `--plan` (section 3). (M)
+3. Pipes and set algebra, staged on proposals (section 2). (M)
+4. `man` and `explain` (section 7). (S)
+5. The Node file adapter and the `stemma` binary, from the explainer's to-build list. (S)
+6. The CI workflow without `replay --check` (section 5). (M)
+7. Macros (section 4). (M)
+8. `log` and `blame` from history (section 1, stage A). (S)
+9. Deterministic ids, saved scripts and op versioning, then `replay --check` and `bisect` (section 1, stage B). (L)
+10. Lanes, leases and the merge driver, with their own design doc (section 6). (L)
+
+## How this was reviewed
+
+A Fable advisor read the first draft against main at `399e65a` and probed a sample-font session. It found claims that were wrong or overstated (the session script is never saved; node ids are per-layer counters, not global; `writeSkill` has no `--propose` flag; `help` and `describe` are one function). It also found syntax that would collide with what parses today (`--as` must end a line, `|` and `;` appear in whys and JSON, `-` in `a-z`), and that byte-for-byte replay can't work while glyph ids are random. Each section above was revised for those findings, and the build order was changed from binary-first to in-page-first.
+
+## Decisions
+
+- **2026-12-14. Session scripts are committed to git with the request text stripped** (Kim, decision card). Blame and bisect work from the repository, and the designer's own words stay local, as `vocab/` already does.
+- **2026-12-14. CI is a third caller, `ci`, beside `agent` and `person`** (Kim, decision card). It has a fixed allow-list (read tools, check, eval, proof, export to a folder); the script records `by: ci`, so a person's accept still means a human accepted, and export stays in `alwaysPropose` for the agent.
+- **2026-12-14. Macros live in the project folder's reserved `recipes/`** (Kim, decision card), with skills able to name a macro they run. One home per macro.
+- **2026-12-14. Many agents on one font start with git lanes and leases** (Kim, decision card), before several agents in one open session.
+- **2026-12-14. CI specimens are SVG by default, PNG opt-in** (Kim, decision card), with the PNG step using Playwright in the font repo's own CI, so Stemma gains no dependency.
+- **2026-12-14. Build order: strict selector errors and the command table, then the diff format and `--plan`, then pipes, then `man` and `explain`** (Kim: "proceed with recommendations"). The binary and the rest follow in the order above.
