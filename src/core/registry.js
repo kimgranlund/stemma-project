@@ -10,6 +10,7 @@
 
 import { clone } from './model.js';
 import { validate } from './schema.js';
+import { canonicalJSON, textHash } from './digest.js';
 
 /** @import { Font, Layer, OpContext } from './types.js' */
 
@@ -290,8 +291,32 @@ export function createRegistry() {
     return { name: d.name, namespace: d.namespace, scope: d.scope, summary: d.summary, args: d.args, effects: d.effects, masters: d.masters, example: d.example, ...(d.inverse ? { inverse: d.inverse } : {}) };
   }
 
+  /**
+   * Each op's version: a short hash of its scope, its argument schema and the old spellings it still
+   * takes (its aliases with their argument maps, its formerArgs), so a saved script can tell which of
+   * the ops it used read its lines differently now, including when an old spelling is dropped. The
+   * order of `required` does not count. names: only these ops (an old name counts as its op);
+   * default every op.
+   * @param {string[]} [names]
+   * @returns {Record<string, string>}
+   */
+  function opVersions(names) {
+    const pick = names ? [...new Set(names.filter((n) => defs.has(n) || aliases.has(n)).map((n) => aliases.get(n)?.to ?? n))].sort() : [...defs.keys()].sort();
+    return Object.fromEntries(pick.map((n) => {
+      const d = /** @type {RegisteredOp} */ (defs.get(n));
+      const spellings = [...aliases].filter(([, a]) => a.to === n).map(([old, a]) => [old, a.args]).sort(([x], [y]) => (x < y ? -1 : x > y ? 1 : 0));
+      const shape = { scope: d.scope, args: sortRequired(d.args), formerArgs: d.formerArgs ?? {}, aliases: spellings };
+      return [n, /** @type {string} */ (textHash(canonicalJSON(shape)))];
+    }));
+  }
+
+  /** The op set's version: a short hash of every op's name with its version, whatever order they were defined in. */
+  function version() {
+    return /** @type {string} */ (textHash(Object.entries(opVersions()).map(([n, v]) => `${n}=${v}`).join('\n')));
+  }
+
   return {
-    define, apply, list, describe, get, renamed,
+    define, apply, list, describe, get, renamed, opVersions, version,
     has: (/** @type {string} */ n) => defs.has(n) || aliases.has(n),
     names: () => [...defs.keys()],
     /** The current name for an op name, old or new. */
@@ -302,3 +327,13 @@ export function createRegistry() {
   };
 }
 
+/**
+ * A schema with every `required` list sorted, at any depth: the order names are listed in changes nothing.
+ * @param {any} schema
+ * @returns {any}
+ */
+function sortRequired(schema) {
+  if (Array.isArray(schema)) return schema.map(sortRequired);
+  if (!schema || typeof schema !== 'object') return schema;
+  return Object.fromEntries(Object.entries(schema).map(([k, v]) => [k, k === 'required' && Array.isArray(v) ? [...v].sort() : sortRequired(v)]));
+}
