@@ -7,7 +7,7 @@ import { readFileSync, writeFileSync, readdirSync, mkdtempSync, cpSync, mkdirSyn
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { treatmentNames, undeclaredTreatments, treatmentsModule, schemesModule, commandsModule, treatmentsWithoutConcept, schemaType, stepsModule } from '../scripts/build-registries.mjs';
+import { treatmentNames, undeclaredTreatments, treatmentsModule, schemesModule, surfacesModule, commandsModule, treatmentsWithoutConcept, schemaType, stepsModule } from '../scripts/build-registries.mjs';
 import { treatments } from '../src/treatments/index.js';
 import { files } from '../src/vocab/index.js';
 import { COMMANDS } from '../src/tools/commands.js';
@@ -35,6 +35,17 @@ test('a scheme named like a keyword imports under another name', () => {
   const text = schemesModule(['case.json', 'unit.json', 'notes.txt']);
   assert.match(text, /import caseScheme from '\.\/schemes\/case\.json'/);
   assert.match(text, /export const files = \[caseScheme, unit\];/);
+});
+
+test('surface manifests are listed by file name in camelCase, and a name that cannot be an import is refused', async () => {
+  const text = surfacesModule(['web.json', 'claude-code.json', 'README.txt']);
+  assert.match(text, /import claudeCode from '\.\/manifests\/claude-code\.json' with \{ type: 'json' \};/);
+  assert.match(text, /export const manifests = \[claudeCode, web\];/);
+  for (const bad of ['web-2.json', 'a.b.json', 'default.json', 'Web.json']) assert.throws(() => surfacesModule([bad]), /lowercase words joined by hyphens/, bad);
+  // The generated list is the folder's files, so a manifest added or removed shows at once.
+  const { readdirSync } = await import('node:fs');
+  const { manifests } = await import('../src/surfaces/manifests.generated.js');
+  assert.deepEqual(manifests.map((m) => m.name).sort(), readdirSync(new URL('../src/surfaces/manifests/', import.meta.url)).map((n) => n.slice(0, -5)).sort());
 });
 
 test('commands are the command table\'s keys, in order, spelled as the model tool', () => {

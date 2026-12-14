@@ -25,6 +25,7 @@ The app's code, one folder per layer or job. Lower folders never import higher o
 | [`select/`](select/INDEX.md) | The selector language: where words meet geometry. |
 | [`skills/`](skills/INDEX.md) | Chat skills: the built-in Markdown files in `builtin/`, their generated `registry.json`, and the parser and checker. |
 | [`store/`](store/INDEX.md) | Saving and opening: UFO 3 and the designspace, the .stemma project folder, zip, .glyphs import and export, and the OPFS store worker. |
+| [`surfaces/`](surfaces/INDEX.md) | The surfaces Stemma runs on: one JSON manifest per deployment in `manifests/` (`web`, `node`, `claude-code`, `mcp`, `webmcp`), each saying what it has in the vocabulary of … |
 | [`tools/`](tools/INDEX.md) | The tool surface every caller shares: the tool list the model sees (`modelTools.js`) and the CLI command table (`commands.js`). |
 | [`treatments/`](treatments/INDEX.md) | L2 treatments: named, parametric design moves (ink trap, serif) that stay live until baked. |
 | [`ui/`](ui/INDEX.md) | Page chrome outside the canvas: layout, the File menu, decision cards, problems, ⌘K, scene views. |

@@ -1,0 +1,14 @@
+{
+  "id": "surfaces",
+  "layer": "foundation",
+  "mayImport": [],
+  "runsIn": [
+    "page",
+    "worker",
+    "node"
+  ],
+  "dom": false,
+  "public": [
+    "index.js"
+  ]
+}

@@ -1,0 +1,6 @@
+{
+  "name": "webmcp",
+  "description": "The app's tools offered to a web page's agent through WebMCP, in the browser tab.",
+  "note": "Intended: WebMCP is not wired yet. The caller policy refuses this caller's exports (src/core/policy.js); the capability is still there.",
+  "capabilities": { "storage": "opfs", "render": "svg", "images": "all", "workers": true, "export": true, "gateway": false }
+}

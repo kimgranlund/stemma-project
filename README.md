@@ -56,6 +56,7 @@ In the page, `window.stemma` exposes the agent surface: `await stemma.tools.find
 ```
 src/
   core/        model (plain data), geometry, registry, schema checks, compose, checks, SVG path data
+  surfaces/    one manifest per surface (web, node, claude-code, mcp, webmcp) of what it has, and the needs an op or a tool declares against them
   ops/         60 L0 operations in twelve namespaces: node, handle, segment, path, treatment, glyph, metrics, shape, component, smart, anatomy, anchor
   pathops/     path booleans and curve fitting behind one interface (pure JS backend), and the ink outline
   treatments/  L2 treatments (inkTrap), their ops, live outlines and baking
