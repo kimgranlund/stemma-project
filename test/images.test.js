@@ -207,7 +207,7 @@ test('the gateway takes base64 images of the four types and refuses everything e
 test('the gateway limits hold the page\'s own limits: 20 images, each within the base64 cap', () => {
   const lim = loadConfig().limits;
   assert.equal(lim.maxImages, IMAGE_LIMITS.perChat);
-  assert.equal(lim.maxToolImages, IMAGE_LIMITS.toolImagesPerChat, 'the page never sends more tool images than the gateway takes');
+  assert.equal(lim.maxToolImages, IMAGE_LIMITS.toolImagesPerRequest, 'the page never sends more tool images than the gateway takes');
   assert.ok(Math.ceil(IMAGE_LIMITS.maxBytes / 3) * 4 <= lim.maxImageBase64Chars, 'the largest image the page makes passes the gateway');
   assert.ok(IMAGE_LIMITS.perChatChars + lim.maxTextBytes <= lim.maxRequestBytes, 'a chat at the page\'s image limit, with its words, fits in one request');
   assert.ok(lim.maxImageBase64Chars <= 10 * 1024 * 1024, 'under the API\'s 10 MB per image');
