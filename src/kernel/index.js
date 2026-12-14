@@ -17,6 +17,6 @@ import { register as registerTreatmentOps } from '../treatments/ops.js';
 import { refusal } from '../surfaces/index.js';
 
 /** The shared registry, complete: every L0 and treatment operation, each refused up front where the surface lacks its needs. */
-export const registry = createRegistry({ gate: refusal });
+export const registry = createRegistry({ gate: (_op, needs) => refusal(needs) });
 // The treatment ops go where they always stood, after the path ops, so describe and the tool list keep their order.
 registerAll(registry, { treatment: registerTreatmentOps });

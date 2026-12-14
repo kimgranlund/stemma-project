@@ -10,7 +10,7 @@
 //   needProblem('images:jpeg')               'images has no value jpeg; its values are all, png'
 //   missingNeeds('node', ['images:all'])     ['images:all']
 //   surfacesWith('images:all')               ['web', 'webmcp']
-//   refusal('reference', ['images:all'])     on node: 'reference needs images:all, which the node surface does not have (its images is png); it runs on web, webmcp. describe("surface") says what this one has.'
+//   refusal(['images:all'])                  on node, problem: 'needs images:all, which the node surface does not have (its images is png); it runs on web, webmcp. describe("surface") says what this one has.'
 
 import capabilities from './capabilities.json' with { type: 'json' };
 import { manifests } from './manifests.generated.js';
@@ -168,17 +168,18 @@ function hasPhrase(surface, need) {
  * Why the active surface cannot run something, or null when it meets every need: what is missing, what
  * this surface has instead, and which surfaces meet them all (C2). The kernel and the tool list ask
  * before a call starts, so a call is refused whole rather than failing partway.
- * @param {string} what the op or tool, for the message
+ * The message starts at "needs …"; the caller puts the op or tool's name before it.
  * @param {readonly string[]} [needs]
  * @returns {{ problem: string, missing: string[] } | null}
  */
-export function refusal(what, needs = []) {
+export function refusal(needs = []) {
   if (!needs.length) return null;
   const missing = missingNeeds(active, needs);
   if (!missing.length) return null;
   const surface = SURFACES[active];
-  const where = Object.keys(SURFACES).filter((n) => missingNeeds(n, missing).length === 0);
+  // Where the call would run: a surface that meets every need, not only the ones this one lacks.
+  const where = Object.keys(SURFACES).filter((n) => missingNeeds(n, needs).length === 0);
   const runs = where.length ? `it runs on ${where.join(', ')}` : 'no surface has that yet';
-  const problem = `${what} needs ${missing.join(' and ')}, which the ${active} surface does not have (${missing.map((n) => hasPhrase(surface, n)).join('; ')}); ${runs}. describe("surface") says what this one has.`;
+  const problem = `needs ${missing.join(' and ')}, which the ${active} surface does not have (${missing.map((n) => hasPhrase(surface, n)).join('; ')}); ${runs}. describe("surface") says what this one has.`;
   return { problem, missing };
 }

@@ -8,6 +8,8 @@ import { createModelTools } from '../src/tools/modelTools.js';
 import { createRegistry, OperationError, SurfaceRefusal } from '../src/core/registry.js';
 import { createSampleFont } from '../src/data/sampleFont.js';
 import { createSession } from '../src/agent/session.js';
+import { forAllMasters, runStepsOnFont } from '../src/core/compose.js';
+import { runCommand, commandRefusal } from '../src/agent/cli.js';
 
 test('every surface the design names has a manifest that says something valid about every capability', () => {
   assert.deepEqual(Object.keys(SURFACES).sort(), ['claude-code', 'mcp', 'node', 'web', 'webmcp']);
@@ -87,13 +89,20 @@ test('the tests run on the node surface, and only an entry point names another',
   assert.equal(activeSurface().name, 'node', 'a refused name leaves the surface as it was');
   const was = useSurface('web');
   try { assert.equal(was, 'node'); assert.equal(activeSurface().name, 'web'); } finally { useSurface(was); }
-  assert.equal(refusal('plainOp', []), null);
-  assert.equal(refusal('exporter', ['export']), null);
+  assert.equal(refusal([]), null);
+  assert.equal(refusal(['export']), null);
+  // Where it runs means every need met, not only the ones this surface lacks: no surface has both a
+  // gateway and files.
+  const back = useSurface('web');
+  try {
+    assert.equal(refusal(['gateway', 'storage:files'])?.problem, 'needs storage:files, which the web surface does not have (its storage is opfs); no surface has that yet. describe("surface") says what this one has.');
+    assert.match(refusal(['export', 'storage:files'])?.problem ?? '', /; it runs on claude-code, mcp\./);
+  } finally { useSurface(back); }
 });
 
 test('an op the surface cannot serve is refused before it runs, saying what is missing and where it runs', () => {
   let ran = 0;
-  const r = createRegistry({ gate: refusal });
+  const r = createRegistry({ gate: (_op, needs) => refusal(needs) });
   r.define({ name: 'readPicture', args: { type: 'object', properties: { n: { type: 'number' } }, required: ['n'] }, run: () => { ran += 1; return { ok: true }; }, needs: ['images:all', 'export'] });
   const layer = { paths: [], components: [], anchors: [], width: 500 };
   assert.throws(() => r.apply(layer, { op: 'readPicture', args: { n: 1 } }), SurfaceRefusal);
@@ -103,10 +112,16 @@ test('an op the surface cannot serve is refused before it runs, saying what is m
   // Refused whole: the surface is asked before the arguments, and the op never ran.
   assert.ok(caught instanceof SurfaceRefusal && caught instanceof OperationError);
   assert.deepEqual(caught.missing, ['images:all']);
-  assert.equal(caught.message, 'readPicture: readPicture needs images:all, which the node surface does not have (its images is png); it runs on web, webmcp. describe("surface") says what this one has.');
+  assert.equal(caught.message, 'readPicture: needs images:all, which the node surface does not have (its images is png); it runs on web, webmcp. describe("surface") says what this one has.');
   assert.equal(ran, 0);
   const was = useSurface('web');
   try { assert.equal(r.apply(layer, { op: 'readPicture', args: { n: 1 } }).info.ok, true); } finally { useSurface(was); }
+  assert.equal(ran, 1);
+  // A font op is asked the same way, before its arguments.
+  r.define({ name: 'fontPicture', scope: 'font', run: () => { ran += 1; return {}; }, needs: ['render:svg'] });
+  assert.throws(() => r.apply(/** @type {any} */ ({ glyphs: {} }), { op: 'fontPicture', args: { bogus: 1 } }), (e) => e instanceof SurfaceRefusal && /fontPicture: needs render:svg/.test(e.message));
+  assert.throws(() => r.admit('fontPicture'), SurfaceRefusal);
+  assert.throws(() => r.admit('noSuchOp'), /unknown operation/);
   assert.equal(ran, 1);
   assert.doesNotThrow(() => createRegistry().define({ name: 'ungated', run: () => ({}), needs: ['workers'] })(/** @type {any} */ ({ paths: [] })), 'a registry with no gate refuses nothing');
 });
@@ -138,13 +153,20 @@ test('every op\'s example on the node surface either runs or is refused up front
 test('a tool the surface cannot serve is refused before it runs, and nothing is recorded', async () => {
   const s = createSession({ font: createSampleFont() });
   const tools = createModelTools(registry, { needs: { metrics: ['workers'] } });
-  assert.equal(tools.checkInput('metrics', {}), 'metrics needs workers, which the node surface does not have (no workers); it runs on web, webmcp. describe("surface") says what this one has.');
+  assert.equal(tools.checkInput('metrics', {}), 'metrics: needs workers, which the node surface does not have (no workers); it runs on web, webmcp. describe("surface") says what this one has.');
   // The surface comes before the input: a refused tool is not asked to fix its arguments.
   assert.match(tools.checkInput('metrics', /** @type {any} */ ('x')) ?? '', /needs workers/);
+  // A malformed need answers as a tool error; dispatch never throws.
+  const broken = createModelTools(registry, { needs: { metrics: ['pixels'] } });
+  assert.match((await broken.dispatch(s, 'metrics', {})).content, /"pixels" is not a capability/);
+  // The command line asks the same: a line spelled as a tool needs what the tool needs.
+  assert.equal(commandRefusal('metrics', tools), 'metrics: needs workers, which the node surface does not have (no workers); it runs on web, webmcp. describe("surface") says what this one has.');
+  assert.equal(commandRefusal('metrics'), null);
+  assert.equal(commandRefusal('gesture', tools), null, 'a command that is no tool has no needs');
   const out = await tools.dispatch(s, 'metrics', {});
   assert.equal(out.isError, true);
   assert.equal(out.cli, null);
-  assert.throws(() => tools.act(s, 'metrics', {}), /metrics needs workers/);
+  assert.throws(() => tools.act(s, 'metrics', {}), /metrics: needs workers/);
   assert.equal(s.scriptText(), '', 'a refused call writes no line, not even a failed one');
   const was = useSurface('web');
   try { assert.equal(tools.checkInput('metrics', {}), null); } finally { useSurface(was); }
@@ -163,8 +185,22 @@ test('describe("surface") gives the agent the manifest of the surface it runs on
   try { assert.equal(s.tools.describe('surfaces').surface, 'web'); } finally { useSurface(was); }
 });
 
-// Last, because it adds an op to the shared registry for the rest of this file.
-test('the shared kernel asks the surface before an op with needs runs', () => {
-  registry.define({ name: 'surfaceProbe', run: () => ({ ok: true }), needs: ['render:svg'] });
-  assert.throws(() => registry.apply({ paths: [], components: [], anchors: [], width: 0 }, { op: 'surfaceProbe', args: {} }), /surfaceProbe needs render:svg, which the node surface does not have \(its render is none\); it runs on web, webmcp/);
+// Last, because it adds ops to the shared registry for the rest of this file.
+test('the shared kernel asks the surface before an op with needs runs, on every path, and refuses it whole', async () => {
+  let resolved = 0;
+  registry.define({ name: 'surfaceProbe', masters: 'all', effects: { structural: true }, run: () => ({ ok: true }), resolveArgs: (_l, a) => { resolved += 1; return a; }, needs: ['render:svg'] });
+  registry.define({ name: 'surfaceFontProbe', scope: 'font', run: () => ({}), needs: ['render:svg'] });
+  const message = /surfaceProbe: needs render:svg, which the node surface does not have \(its render is none\); it runs on web, webmcp/;
+  assert.throws(() => registry.apply({ paths: [], components: [], anchors: [], width: 0 }, { op: 'surfaceProbe', args: {} }), message);
+  const font = createSampleFont();
+  // Every master: refused before resolveArgs, and as the refusal itself, never "(in master …)" or a skipped master.
+  for (const strict of [false, true]) {
+    assert.throws(() => forAllMasters(registry, 'surfaceProbe')(font.glyphs.n, {}, { strict }), (e) => e instanceof SurfaceRefusal && message.test(e.message) && !/in master/.test(e.message));
+  }
+  assert.equal(resolved, 0);
+  assert.throws(() => runStepsOnFont(registry, font, font.masters[0].id, [{ op: 'surfaceFontProbe', args: {} }]), (e) => e instanceof SurfaceRefusal);
+  // A typed line reaches the same refusal and writes nothing in the script.
+  const s = createSession({ font: createSampleFont() });
+  await assert.rejects(runCommand(s, 'edit surfaceProbe'), message);
+  assert.equal(s.scriptText(), '');
 });

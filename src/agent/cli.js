@@ -66,7 +66,9 @@ import { COMMANDS } from '../tools/commands.js';
 import { commandSpec, unknownFlags, unknownFlagError, takeFlags } from './commandSpecs.js';
 import { commandParts, runPipeline, expandSetAlgebra, splitWhy } from './pipeline.js';
 import { explainLine } from './explain.js';
-import { VIEW_FLAGS } from '../tools/modelTools.js';
+import { VIEW_FLAGS, createModelTools } from '../tools/modelTools.js';
+import { refusal } from '../surfaces/index.js';
+import { SurfaceRefusal } from '../core/registry.js';
 import { SCENES, sceneById } from '../core/scenes.js';
 import { namesForText, defaultProofText } from '../core/text.js';
 import { proofTrace } from '../core/alternates.js';
@@ -743,11 +745,30 @@ async function runAct(session, text, record) {
 /** A counter for the sets set algebra makes, so two in one line never share a name. */
 let lineSets = 0;
 
+/** The model tools, for the needs a command that is a tool's spelling declares (src/surfaces/). */
+const TOOLS = createModelTools(registry);
+
+/**
+ * Why the surface cannot run a command, or null: a command spelled as a model tool needs what the tool
+ * needs. Asked before the line runs, so a typed line, a pipeline stage or a replay is refused whole.
+ * @param {string} cmd @param {{ names(): string[], needs(n: string): string[] }} [tools] the tool table; a test passes one with needs
+ */
+export function commandRefusal(cmd, tools = TOOLS) {
+  const name = commandSpec(cmd).name;
+  if (!tools.names().includes(name)) return null;
+  const no = refusal(tools.needs(name));
+  return no ? `${cmd}: ${no.problem}` : null;
+}
+
 /**
  * One command, known to the table, with its words as typed (text) and after set algebra (rest).
  * @param {any} session @param {string} text @param {string} cmd @param {string} rest @param {boolean} record
  */
 async function runOne(session, text, cmd, rest, record) {
+  // The surface first: a line it cannot run is refused before anything runs, and writes no line, so a
+  // replay on a surface that has what it needs runs it.
+  const no = commandRefusal(cmd);
+  if (no) throw new Error(no);
   // A flag the command doesn't take is refused before anything runs, never read as a glyph name or a parameter.
   const bad = unknownFlags(cmd, rest);
   if (bad.length) {
@@ -804,7 +825,8 @@ async function runOne(session, text, cmd, rest, record) {
     if (record) session.recordLine?.(text, { by: 'person', before, ...(commandSpec(cmd).effect === 'file' ? { step: 'file' } : {}) });
     return r;
   } catch (err) {
-    if (record) session.recordLine?.(text, { by: 'person', before, error: String(/** @type {any} */ (err)?.message ?? err) });
+    // A surface refusal ran nothing, so it writes no line: a replay where the surface serves it runs it.
+    if (record && !(err instanceof SurfaceRefusal)) session.recordLine?.(text, { by: 'person', before, error: String(/** @type {any} */ (err)?.message ?? err) });
     throw err;
   }
 }

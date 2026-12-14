@@ -136,6 +136,8 @@ export class SurfaceRefusal extends OperationError {
   constructor(op, problem, missing) {
     super(op, [problem]);
     this.missing = missing;
+    // Kept as OperationError, so every caller that tells a refusal from a crash by name still does.
+    this.name = 'OperationError';
   }
 }
 
@@ -150,6 +152,17 @@ export class SurfaceRefusal extends OperationError {
 export function createRegistry({ gate } = {}) {
   /** @type {Map<string, RegisteredOp>} */
   const defs = new Map();
+
+  /**
+   * Ask the surface whether an op may run; throws SurfaceRefusal when it may not. An op with no needs
+   * (most) costs nothing.
+   * @param {{ name: string, needs: string[] }} def
+   */
+  const admitOp = (def) => {
+    if (!def.needs.length || !gate) return;
+    const no = gate(def.name, def.needs);
+    if (no) throw new SurfaceRefusal(def.name, no.problem, no.missing);
+  };
   /** @type {Map<string, { to: string, args: Record<string, string> }>} */
   const aliases = new Map(); // old name -> { to, args: { oldArg: newArg } }
 
@@ -197,11 +210,7 @@ export function createRegistry({ gate } = {}) {
     });
     // The surface is asked before anything else, so an op it cannot run is refused whole, never midway.
     // An op with no needs (most) costs nothing here.
-    const admit = () => {
-      if (!full.needs.length || !gate) return;
-      const no = gate(full.name, full.needs);
-      if (no) throw new SurfaceRefusal(full.name, no.problem, no.missing);
-    };
+    const admit = () => admitOp(full);
     /** @type {RegisteredOp} */
     let registered;
     if (full.scope === 'font') {
@@ -354,6 +363,8 @@ export function createRegistry({ gate } = {}) {
 
   return {
     define, apply, list, describe, get, renamed, opVersions, version,
+    /** Refuse an op, by any of its names, that the surface cannot serve, before a caller resolves its arguments or loops over masters. */
+    admit: (/** @type {string} */ n) => admitOp(get(n)),
     has: (/** @type {string} */ n) => defs.has(n) || aliases.has(n),
     names: () => [...defs.keys()],
     /** The current name for an op name, old or new. */
