@@ -5,13 +5,17 @@
 # job's replay grader leaves: replay shows a script passes, not that a model wrote it.
 # Decision of 14 December 2026, docs/design/agent-evals.md.
 #
-# Needs the ANTHROPIC_API_KEY repository secret (Settings > Secrets and variables > Actions >
-# Secrets). Without it the job says so and passes. It is not a required check until Kim says so.
+# Needs the ANTHROPIC_API_KEY secret (Settings > Secrets and variables > Actions > Secrets, or
+# as a secret of the agent-live environment). Without it the job says so and passes. It is not a
+# required check until Kim says so.
 #
 # Safety: pull_request, never pull_request_target, so GitHub gives no secrets to a pull request
-# from a fork; the job also skips forks outright. A branch in this repository does get the key,
-# so anyone who can push a branch here can reach it: use a key with a spending limit. The key is
-# passed only to the step that calls the model, and agent-run.mjs never prints it.
+# from a fork; the job also skips forks outright. The job runs the pull request's own code next to
+# the key, so a branch pushed to this repository could print it or make the job pass. That is
+# inherent: the change's src/ is what is being tested. Two guards: the job runs in the agent-live
+# environment, so with a required reviewer set on it (Settings > Environments > agent-live) no
+# keyed run starts until Kim has looked at the diff and approved; and the key should carry a
+# spending limit. npm ci skips lifecycle scripts, and only the step that calls the model gets the key.
 
 name: Agent live
 
@@ -21,6 +25,7 @@ on:
       - 'src/**'
       - 'gateway/**'
       - 'evals/**'
+      - '.github/workflows/agent-live.yml'
   workflow_dispatch:
     inputs:
       base:
@@ -36,8 +41,42 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  live:
+  plan:
+    # No key and no environment: works out whether a live run is needed, so a pull request that
+    # leaves what the model sees alone never waits for an approval.
     if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      needed: ${{ steps.plan.outputs.needed }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dev dependencies
+        run: npm ci --ignore-scripts
+
+      - name: Which cases need a live run
+        id: plan
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || inputs.base }}
+          HEAD_REF: ${{ github.event_name == 'pull_request' && 'HEAD^2' || 'HEAD' }}
+        # Fails when what the model sees changed and no run record claims a passing case.
+        run: node evals/live-ci.mjs --base "$BASE" --head "$HEAD_REF" --dry-run
+
+  live:
+    needs: plan
+    if: needs.plan.outputs.needed == 'true'
+    environment: agent-live
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -54,14 +93,16 @@ jobs:
           cache: npm
 
       - name: Install dev dependencies
-        run: npm ci
+        run: npm ci --ignore-scripts
 
       - name: Run the change's agent cases live (X10)
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || inputs.base }}
-        # Skips (and passes) when what the model sees did not change, or when no key is set.
-        run: node evals/live-ci.mjs --base "$BASE" --out live-runs
+          # On a pull request the checkout is GitHub's merge commit and the branch is its second parent.
+          HEAD_REF: ${{ github.event_name == 'pull_request' && 'HEAD^2' || 'HEAD' }}
+        # Passes when what the model sees did not change, or when no key is set.
+        run: node evals/live-ci.mjs --base "$BASE" --head "$HEAD_REF" --out live-runs
 
       - name: Keep the run files
         if: always()

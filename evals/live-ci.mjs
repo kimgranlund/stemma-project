@@ -3,15 +3,19 @@
 //
 // grade-runs.mjs replays a recorded run's scripts, so it can show the script passes the base
 // branch's cases, but not that a model wrote it. This job closes that gap: when a pull request
-// changes what the model sees (evals/modelView.mjs), it sends the same cases the change's run
-// records cover through the real chat loop and the model, with the key held by GitHub, and scores
-// them against the base branch's case definitions (the change's own for cases new in it). A case
-// that fails live is run once more; a case that fails twice fails the job.
+// changes what the model sees (evals/modelView.mjs), it sends the cases the change's run records
+// claim as passes through the real chat loop and the model, with the key held by GitHub, and scores
+// them against the base branch's case definitions (the change's own for cases new in it), at the
+// effort the run recorded. A case that fails live is run once more; a case that fails twice fails
+// the job. The runner and assertion code are still the change's own, so this shows a model passes
+// the cases with this code, not that the code is honest: review the diff before approving the run.
 //
 //   node evals/live-ci.mjs --base HEAD^1            CI (the Agent live workflow)
-//   node evals/live-ci.mjs --base origin/main --dry-run    print the cases it would run, no key needed
+//   node evals/live-ci.mjs --base origin/main --dry-run    print the cases it would run, no key needed;
+//                                                    in CI it writes needed=true|false to GITHUB_OUTPUT
 //
-// Flags: --head REF (default HEAD^2 on a merge commit, else HEAD), --out DIR (run files, default
+// Flags: --head REF (the workflow passes HEAD^2 on a pull request and HEAD on a dispatch; default
+// HEAD^2 on a merge commit, else HEAD), --out DIR (run files, default
 // a temporary folder), --max-cases N (default 30), --max-calls N (default 300, across both tries).
 // With no key (ANTHROPIC_API_KEY or STEMMA_ANTHROPIC_API_KEY) it says so and exits 0.
 
@@ -30,9 +34,9 @@ const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8'
 const gitShow = (ref, path) => { try { return git('show', `${ref}:${path}`); } catch { return null; } };
 
 /**
- * The case ids to run live, by case file, from the run files a change adds or edits: every record of
- * an added file, and in an edited one only the records that differ from the base. Records of an
- * infrastructure error are left out (they claim nothing).
+ * The case ids to run live, by case file, from the run files a change adds or edits: every record
+ * that claims a pass in an added file, and in an edited one only such records that differ from the
+ * base. A recorded fail or an infrastructure error claims nothing, so it is not run.
  * @param {{ status: string, run: any, before: any }[]} runs
  * @returns {Map<string, string[]>}
  */
@@ -43,7 +47,7 @@ export function casesToRun(runs) {
     const old = new Set((before?.repeats ?? []).flatMap((rep) => (rep.records ?? []).map((r) => `${rep.repeat ?? 1}|${JSON.stringify(r)}`)));
     const ids = out.get(file) ?? [];
     for (const rep of run?.repeats ?? []) for (const rec of rep.records ?? []) {
-      if (rec.infra || old.has(`${rep.repeat ?? 1}|${JSON.stringify(rec)}`)) continue;
+      if (rec.infra || !rec.pass || old.has(`${rep.repeat ?? 1}|${JSON.stringify(rec)}`)) continue;
       if (!ids.includes(rec.id)) ids.push(rec.id);
     }
     if (ids.length) out.set(file, ids);
@@ -70,9 +74,20 @@ export function liveCases(ids, base, head) {
   return { cases, missing, fresh };
 }
 
+/** The effort the change's runs for a case file were recorded at, when they agree; else the config's. */
+export function effortOf(runs, file) {
+  const efforts = new Set(runs.filter(({ run }) => (run?.casesFile ?? 'evals/agent.json') === file).map(({ run }) => run?.effort).filter(Boolean));
+  return efforts.size === 1 ? [...efforts][0] : null;
+}
+
+/** Text from a model or a failure, made safe to print in a workflow log: one line, no workflow commands. */
+export const plain = (text) => String(text).replace(/\s+/g, ' ').replace(/::/g, ': :').slice(0, 300);
+
 /** Run agent-run.mjs live on a case file and return its run file, parsed. */
-function runLive(casesPath, jsonPath, maxCalls) {
-  execFileSync(process.execPath, [AGENT_RUN, '--cases', casesPath, '--json', jsonPath, '--max-calls', String(maxCalls)], { cwd: root, stdio: 'inherit' });
+function runLive(casesPath, jsonPath, maxCalls, effort) {
+  const args = [AGENT_RUN, '--cases', casesPath, '--json', jsonPath, '--max-calls', String(Math.max(0, maxCalls))];
+  if (effort) args.push('--effort', effort);
+  execFileSync(process.execPath, args, { cwd: root, stdio: 'inherit' });
   return JSON.parse(readFileSync(jsonPath, 'utf8'));
 }
 
@@ -85,7 +100,10 @@ async function main() {
   if (!values.base) { console.error('usage: node evals/live-ci.mjs --base REF [--head REF] [--out DIR] [--dry-run]'); process.exitCode = 2; return; }
   const summary = [];
   const say = (line) => { console.log(line); summary.push(line); };
+  let needed = false;
   const finish = (code) => {
+    // The workflow's first job runs --dry-run without the key and starts the keyed job only when needed.
+    if (values['dry-run'] && process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `needed=${needed}\n`);
     if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `## Agent runs, recorded live in CI\n\n${summary.join('\n\n')}\n`);
     process.exitCode = code;
   };
@@ -99,11 +117,11 @@ async function main() {
   const keys = baseView ? VIEW_KEYS.filter((k) => baseView[k] !== view[k]) : VIEW_KEYS;
   if (!keys.length) { say('What the model sees did not change, so there is nothing to record live.'); finish(0); return; }
 
-  const changed = git('diff', '--name-status', '--no-renames', base, head).trim().split('\n').filter(Boolean).map((l) => l.split('\t'));
+  const changed = git('diff', '--name-status', '--no-renames', `${base}...${head}`).trim().split('\n').filter(Boolean).map((l) => l.split('\t'));
   const runs = changed.filter(([st, p]) => st !== 'D' && /^evals\/runs\/[^/]+\.json$/.test(p))
     .map(([st, p]) => ({ status: st, run: JSON.parse(gitShow(head, p) ?? '{}'), before: st === 'M' ? JSON.parse(gitShow(base, p) ?? '{}') : null }));
   const byFile = casesToRun(runs);
-  if (!byFile.size) { say(`What the model sees changed (${keys.join(', ')}), but the change records no run, so there are no cases to run again. The Check job fails it for that.`); finish(0); return; }
+  if (!byFile.size) { say(`::error::What the model sees changed (${keys.join(', ')}), but no run record in this change claims a pass, so there is nothing to run again live. Record a clean run with at least one passing case.`); finish(1); return; }
 
   const baseCases = casesByFile((f) => gitShow(base, f));
   const headCases = casesByFile((f) => gitShow(head, f));
@@ -113,15 +131,16 @@ async function main() {
   let total = 0;
   for (const [file, ids] of byFile) {
     const { cases, missing, fresh } = liveCases(ids, baseCases.get(file) ?? new Map(), headCases.get(file) ?? new Map());
-    if (missing.length) console.log(`::warning::${file}: no case for ${missing.join(', ')}; grade-runs.mjs reports these.`);
+    if (missing.length) say(`::warning::${file}: no case for ${missing.map(plain).join(', ')}; grade-runs.mjs reports these.`);
     const take = cases.slice(0, Math.max(0, maxCases - total));
-    if (take.length < cases.length) console.log(`::warning::${file}: ${cases.length - take.length} cases left out to stay within --max-cases ${maxCases}.`);
+    if (take.length < cases.length) say(`::warning::${file}: ${cases.length - take.length} claimed cases NOT run live, to stay within --max-cases ${maxCases}: ${cases.slice(take.length).map((c) => plain(c.id)).join(', ')}.`);
     total += take.length;
-    if (take.length) plan.push({ file, cases: take, fresh });
+    if (take.length) plan.push({ file, cases: take, fresh, effort: effortOf(runs, file) });
   }
-  say(`What the model sees changed (${keys.join(', ')}). Running ${total} case${total === 1 ? '' : 's'} the change's runs cover, live, against the base branch's definitions: ${plan.map((p) => `${p.file} (${p.cases.map((c) => c.id).join(', ')})`).join('; ')}.`);
+  if (!plan.length) { say('::error::What the model sees changed, but none of the claimed cases exists in a case file, so nothing can run live.'); finish(1); return; }
+  say(`What the model sees changed (${keys.join(', ')}). Running ${total} case${total === 1 ? '' : 's'} the change's runs cover, live, against the base branch's definitions: ${plan.map((p) => `${p.file}${p.effort ? ` at effort ${p.effort}` : ''} (${p.cases.map((c) => plain(c.id)).join(', ')})`).join('; ')}.`);
   for (const p of plan) if (p.fresh.length) say(`New in this change, scored against its own definition: ${p.fresh.join(', ')}.`);
-  if (values['dry-run']) { finish(0); return; }
+  if (values['dry-run']) { needed = true; finish(0); return; }
   if (!process.env.ANTHROPIC_API_KEY && !process.env.STEMMA_ANTHROPIC_API_KEY) {
     say('::notice::No ANTHROPIC_API_KEY secret is set for this repository, so nothing ran. Add it under Settings > Secrets and variables > Actions > Secrets.');
     finish(0); return;
@@ -133,13 +152,17 @@ async function main() {
   for (const p of plan) {
     const name = p.file.replace(/^evals\//, '').replace(/\.json$/, '');
     const write = (cases, tag) => { const path = join(out, `${name}-${tag}.cases.json`); writeFileSync(path, JSON.stringify({ cases }, null, 1)); return path; };
-    const first = runLive(write(p.cases, 'try1'), join(out, `${name}-try1.json`), budget);
+    let first, second = null;
+    try {
+      first = runLive(write(p.cases, 'try1'), join(out, `${name}-try1.json`), budget, p.effort);
+    } catch (err) { say(`::error::${p.file}: the live run stopped: ${plain(err.message)}`); failed = true; continue; }
     budget -= calls(first); spent += cost(first);
     const again = records(first).filter((r) => !r.pass).map((r) => r.id);
-    let second = null;
     if (again.length && budget > 0) {
-      second = runLive(write(p.cases.filter((c) => again.includes(c.id)), 'try2'), join(out, `${name}-try2.json`), budget);
-      budget -= calls(second); spent += cost(second);
+      try {
+        second = runLive(write(p.cases.filter((c) => again.includes(c.id)), 'try2'), join(out, `${name}-try2.json`), budget, p.effort);
+        budget -= calls(second); spent += cost(second);
+      } catch (err) { say(`::warning::${p.file}: the second try stopped: ${plain(err.message)}`); }
     }
     const passedLater = new Set(second ? records(second).filter((r) => r.pass).map((r) => r.id) : []);
     const failing = records(first).filter((r) => !r.pass && !passedLater.has(r.id));
@@ -147,7 +170,7 @@ async function main() {
     say(`${p.file}: ${passed}/${records(first).length} pass live${again.length ? ` (${again.length} run twice)` : ''}.`);
     for (const r of failing) {
       const why = (second ? records(second).find((x) => x.id === r.id) : r) ?? r;
-      say(`::error::${p.file}: ${r.id} fails live${second ? ' twice' : ''}: ${(why.failures ?? why.errors ?? ['no reason recorded'])[0]}${why.skipped ? ' (skipped: the call budget ran out)' : ''}`);
+      say(`::error::${p.file}: ${plain(r.id)} fails live${second ? ' twice' : ''}: ${plain((why.failures ?? why.errors ?? ['no reason recorded'])[0])}${why.skipped ? ' (skipped: the call budget ran out)' : ''}`);
     }
     if (failing.length) failed = true;
   }
