@@ -6,7 +6,7 @@
 
 ## Summary
 
-Four gaps in the [Stemma Atlas](https://claude.ai/artifact/VRptPCMJH61DjJFQ8NLg1G) block the CLI-first plan: glyph ids are random, the session script is never saved, the permission policy guards only the agent, and no manifest says what each deployment can do. Each can be closed as data that every surface reads, with no new kernel. This doc is grounded in kimgranlund/stemma-project main at da0ba06, read on 14 December 2026.
+Four gaps in the [Stemma Atlas](https://claude.ai/artifact/VRptPCMJH61DjJFQ8NLg1G) block the CLI-first plan: glyph ids are random, the session script is never saved, the permission policy knows no callers, and no manifest says what each deployment can do. Each can be closed as data that every surface reads, with no new kernel. This doc is grounded in kimgranlund/stemma-project main at da0ba06, read on 14 December 2026.
 
 Order of work, each step its own PR (shared contracts go first, rule X9):
 
@@ -28,7 +28,7 @@ Record every id a line mints, and make replay reuse it. Ops already stay determi
 - On replay, `runCommand` reads `# ids` lines into a queue, and the session's mint function takes from it by glyph name before calling `ulid()`.
 - A script with no `# ids` lines replays as today, with fresh ids.
 
-**Check.** A test records `createGlyph K`, replays the script on a fresh session and compares glyph ids and the model digest (`src/core/digest.js`). A negative control without the `# ids` line must differ.
+**Check.** A test records `createGlyph K`, replays the script on a fresh session and compares glyph ids and a digest of the model (a new helper beside `src/core/digest.js`). A negative control without the `# ids` line must differ.
 
 **Rejected.** Seeding ULIDs from the session id and a counter: it would make ids guessable and clash across merged branches. Moving id minting into the op: it breaks the rule that ops are pure (C3).
 
@@ -50,9 +50,9 @@ Save the session script with the project, one file per session, stamped with the
 
 ## Caller policy table
 
-Move the permission policy into one table in the kernel, keyed by caller kind and by an op's declared effects, so every surface is governed the same way. Today the rules are per-font settings (`settings.agent`: `autonomy`, `reviewThreshold.glyphs: 20`, `alwaysPropose: [removeOverlap, export]`), applied in `editTools.edit` only when the actor is the agent (`src/agent/editTools.js:240-248`, `sessionApi.js:179`).
+Move the permission policy into one table in the kernel, keyed by caller kind and by an op's declared effects, so every surface is governed the same way. Today the rules are per-font settings (`settings.agent`: `autonomy`, `reviewThreshold.glyphs: 20`, `alwaysPropose: [removeOverlap, export]`), applied in `editTools.edit` to every caller of edit, the agent and a person's typed line alike; the actor only labels the log, and autonomy is never read (`src/agent/editTools.js:243-256`, `src/agent/sessionApi.js:179`).
 
-**Design.** Every call carries a caller kind, set by the surface, never by the caller itself. `registry.apply` asks `policy.decide(caller, op, scope)` and gets back `direct`, `propose` or `refuse` with a reason. The font's `settings.agent` keeps its values and becomes the agent's row, so existing projects behave the same.
+**Design.** Every call carries a caller kind, set by the surface, never by the caller itself. `registry.apply` asks `policy.decide(caller, op, scope)` and gets back `direct`, `propose` or `refuse` with a reason. The font's `settings.agent` keeps its values and becomes the agent's row, so the agent behaves as it does today. The person's row is a change: a typed line that touches more than 20 glyphs, or runs an op in alwaysPropose, now applies directly instead of becoming a proposal.
 
 Defaults, approved by Kim on 14 December 2026:
 
@@ -87,7 +87,7 @@ Give each deployment one JSON file saying what it has, and let each op and tool 
 
 Kim approved the recommended answer to each open question on 14 December 2026.
 
-- **2026-12-14. Policy defaults as in the table.** The shell binary edits directly, like a person. A web page (WebMCP) proposes edits and is refused ops in alwaysPropose and export.
+- **2026-12-14. Policy defaults as in the table.** The shell binary edits directly, like a person. A web page (WebMCP) proposes edits and is refused ops in alwaysPropose and export. A person's typed line now applies directly where today it becomes a proposal (more than 20 glyphs, or an op in alwaysPropose).
 - **2026-12-14. Scripts are committed to git.** `history/scripts/` is committed with `# request:` lines stripped, following the 14 December decision on request text.
 - **2026-12-14. Scripts are kept as long as the history index.** They outlive the 90 days kept for session detail, so `bisect` reaches the whole history.
 - **2026-12-14. Minted ids are `# ids` comment lines.** Older readers skip them; an argument on the line would make them reject it.
