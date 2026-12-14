@@ -20,13 +20,15 @@ curvature on each side differs (G1). Harmonizing slides the node along its handl
 3. Uneven handles before harmonizing, since balancing changes curvature: `find` `... >> segment` and `measure tension`
    on the set. Where a segment's two tensions differ by more than 0.1, `balanceHandles {segments}`. If the designer
    said "rounder" or "flatter", use `setTension` toward 0.75 or 0.55 instead.
-4. Curvature jumps last: `find` `... >> node[smooth][continuity=G1]` and report the count per glyph. Harmonize them
+4. Curvature jumps last: `find` `... >> node[continuity=G1]` (only smooth joins can be G1) and report the count per glyph. Harmonize them
    with `setNodeType {ids, type: "g2"}`, after any balancing in the same edit. This moves each node a little along
    its tangent; say so.
 5. Node types and harmonizing are structural, so they run in every master; balancing and tension are per master.
    Batch the steps into one `edit` with the why. More than 20 glyphs comes back as a proposal.
-6. `find` the G0 and G1 nodes again (a G1 node left after harmonizing means a later step undid it) and `check` the glyphs. Report nodes lined up, nodes harmonized, segments balanced,
-   and anything left (a node between a line and a curve stays G1 by design).
+6. `find` the G0 and G1 nodes again with `node[continuity=G1]`: a harmonized node is typed g2, so `node[smooth]` no
+   longer matches it. A g2 node that still measures G1 is off by the rounding to whole units on commit; do not repeat
+   the edit for it. `check` the glyphs. Report nodes lined up, nodes harmonized, segments balanced, and anything left
+   (a node between a line and a curve stays G1 by design).
 
 ## Rules
 

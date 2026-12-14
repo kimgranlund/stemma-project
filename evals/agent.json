@@ -3183,14 +3183,18 @@
    ],
    "expect": [
     {
-     "measure": "continuity",
-     "at": "o/Light/n2",
-     "equals": "G2"
+     "point": "o/Light/n2",
+     "type": "g2",
+     "y": -10
     },
     {
-     "measure": "continuity",
-     "at": "o/Light/n5",
-     "equals": "G2"
+     "point": "o/Light/n5",
+     "type": "g2",
+     "x": 510
+    },
+    {
+     "point": "o/Bold/n2",
+     "type": "g2"
     },
     {
      "compatible": true
