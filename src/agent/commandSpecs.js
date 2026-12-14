@@ -55,7 +55,7 @@ export const COMMAND_SPECS = {
   spacing: { tools: ['spacing'], effect: 'edit', flags: MASTER },
   interpolate: { tools: ['interpolate'], effect: 'read', flags: { design: 'bool', outline: 'bool', text: 'value', 'no-kern': 'bool' } },
   landmarks: { tools: ['landmarks'], effect: 'read', flags: { reference: 'value' } },
-  anatomy: { tools: ['anatomy'], effect: 'read', flags: { horizontal: 'bool', tag: 'bool' } },
+  anatomy: { tools: ['anatomy'], effect: 'read', flags: { horizontal: 'bool', tag: 'bool', taper: 'value', 'flat-tol': 'value' } },
   edit: { tools: ['edit'], effect: 'edit', flags: { ...PLAN_FLAGS, propose: 'bool', 'all-masters': 'bool', 'this-master': 'bool', 'every-master': 'bool', glyph: 'value', master: 'value' } },
   propose: { alias: 'edit' },
   glyph: { effect: 'view' },

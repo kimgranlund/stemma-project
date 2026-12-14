@@ -5055,6 +5055,151 @@
    ]
   },
   {
+   "id": "anatomy-tapered-stem-needs-taper",
+   "category": "anatomy",
+   "request": "The I's stem tapers toward the top. Find it.",
+   "calls": [
+    "edit createGlyph glyph=I width=300 -- New I",
+    "edit [{\"op\":\"addPath\",\"glyph\":\"I\",\"args\":{\"points\":[[90,0],[190,0],[155,700],[125,700]],\"closed\":true},\"allMasters\":true}] -- Draw a stem that tapers toward the top",
+    "anatomy I"
+   ],
+   "expect": [
+    {
+     "result": "perMaster.Light.stems.length",
+     "equals": 0
+    }
+   ]
+  },
+  {
+   "id": "anatomy-tapered-stem",
+   "category": "anatomy",
+   "request": "The I's stem tapers toward the top by about 6 degrees. Find it and say how wide it is.",
+   "calls": [
+    "edit createGlyph glyph=I width=300 -- New I",
+    "edit [{\"op\":\"addPath\",\"glyph\":\"I\",\"args\":{\"points\":[[90,0],[190,0],[155,700],[125,700]],\"closed\":true},\"allMasters\":true}] -- Draw a stem that tapers toward the top",
+    "anatomy I --taper 6"
+   ],
+   "expect": [
+    {
+     "result": "perMaster.Light.stems.length",
+     "equals": 1
+    },
+    {
+     "result": "perMaster.Light.stems.0.direction",
+     "equals": "vertical"
+    },
+    {
+     "result": "perMaster.Light.stems.0.width",
+     "equals": 65
+    },
+    {
+     "result": "perMaster.Light.stems.0.taper",
+     "equals": 5.7
+    },
+    {
+     "result": "perMaster.Bold.stems.length",
+     "equals": 1
+    }
+   ]
+  },
+  {
+   "id": "anatomy-taper-model-call",
+   "category": "anatomy",
+   "request": "Find the I's tapered stem.",
+   "calls": [
+    "edit createGlyph glyph=I width=300 -- New I",
+    "edit [{\"op\":\"addPath\",\"glyph\":\"I\",\"args\":{\"points\":[[90,0],[190,0],[155,700],[125,700]],\"closed\":true},\"allMasters\":true}] -- Draw a stem that tapers toward the top",
+    {
+     "tool": "anatomy",
+     "input": {
+      "glyph": "I",
+      "taper": 6
+     }
+    }
+   ],
+   "expect": [
+    {
+     "result": "perMaster.Light.stems.0.width",
+     "equals": 65
+    },
+    {
+     "result": "perMaster.Light.stems.0.overlap",
+     "equals": 700
+    }
+   ]
+  },
+  {
+   "id": "anatomy-taper-too-narrow",
+   "category": "anatomy",
+   "request": "Find the I's stem, allowing 3 degrees of taper.",
+   "calls": [
+    "edit createGlyph glyph=I width=300 -- New I",
+    "edit [{\"op\":\"addPath\",\"glyph\":\"I\",\"args\":{\"points\":[[90,0],[190,0],[155,700],[125,700]],\"closed\":true},\"allMasters\":true}] -- Draw a stem that tapers toward the top",
+    "anatomy I --taper 3"
+   ],
+   "expect": [
+    {
+     "result": "perMaster.Light.stems.length",
+     "equals": 0
+    }
+   ]
+  },
+  {
+   "id": "anatomy-traced-stem-flat-tol",
+   "category": "anatomy",
+   "request": "The l was traced from a scan, so its sides bend a little. Find its stem.",
+   "calls": [
+    "edit createGlyph glyph=l width=400 -- New l",
+    "edit [{\"op\":\"addPath\",\"glyph\":\"l\",\"args\":{\"points\":[[100,0],[200,0],[205,233,\"o\"],[205,467,\"o\"],[200,700],[100,700],[95,467,\"o\"],[95,233,\"o\"]],\"closed\":true},\"allMasters\":true}] -- Draw a traced stem whose sides bend about 4 units",
+    "anatomy l --flat-tol 6"
+   ],
+   "expect": [
+    {
+     "result": "perMaster.Light.stems.length",
+     "equals": 1
+    },
+    {
+     "result": "perMaster.Light.stems.0.width",
+     "equals": 100
+    },
+    {
+     "result": "perMaster.Light.stems.0.taper",
+     "exists": false
+    }
+   ]
+  },
+  {
+   "id": "anatomy-traced-stem-default-misses",
+   "category": "anatomy",
+   "request": "Find the l's stem with the default tolerance.",
+   "calls": [
+    "edit createGlyph glyph=l width=400 -- New l",
+    "edit [{\"op\":\"addPath\",\"glyph\":\"l\",\"args\":{\"points\":[[100,0],[200,0],[205,233,\"o\"],[205,467,\"o\"],[200,700],[100,700],[95,467,\"o\"],[95,233,\"o\"]],\"closed\":true},\"allMasters\":true}] -- Draw a traced stem whose sides bend about 4 units",
+    "anatomy l"
+   ],
+   "expect": [
+    {
+     "result": "perMaster.Light.stems.length",
+     "equals": 0
+    }
+   ]
+  },
+  {
+   "id": "anatomy-taper-refuses-negative",
+   "category": "anatomy",
+   "request": "Find the I's stem with a taper of -2 degrees.",
+   "calls": [
+    "edit createGlyph glyph=I width=300 -- New I",
+    "edit [{\"op\":\"addPath\",\"glyph\":\"I\",\"args\":{\"points\":[[90,0],[190,0],[155,700],[125,700]],\"closed\":true},\"allMasters\":true}] -- Draw a stem that tapers toward the top",
+    "anatomy I --taper -2"
+   ],
+   "expect": [
+    {
+     "error": "taper is a number from 0 to 45"
+    }
+   ]
+  },
+  {
    "id": "anchor-follows-left-sidebearing",
    "category": "anchor",
    "request": "Give U a top anchor at (300, 700), then loosen its left side by 12 in Light; the anchor moves with the ink.",

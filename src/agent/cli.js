@@ -249,13 +249,15 @@ export const COMMAND_TABLE = {
     return t.landmarks(glyph ?? undefined, m ? { reference: m[2] } : {});
   },
   anatomy({ t, rest }) {
-    // anatomy [glyph] [--horizontal]: counters, stems and endings in every master
+    // anatomy [glyph] [--horizontal] [--taper 6] [--flat-tol 6]: counters, stems and endings in every master
     // anatomy [glyph] --tag [-- why]: propose the inferred endings as the glyph's tags (the designer accepts)
     let [body, why] = rest.split(/\s+--\s+/);
     const flag = (f) => { const on = new RegExp(`(^|\\s)--${f}(\\s|$)`).test(body); body = body.replace(new RegExp(`(^|\\s)--${f}(?=\\s|$)`), ''); return on; };
     const horizontal = flag('horizontal'), tag = flag('tag');
+    const value = (f) => { const m = body.match(new RegExp(`(^|\\s)--${f}\\s+(\\S+)`)); if (!m) return undefined; body = body.replace(m[0], ''); return Number(m[2]); };
+    const taper = value('taper'), flatTol = value('flat-tol');
     const [glyph] = tokenize(body.trim());
-    return t.anatomy(glyph ?? undefined, { horizontal, tag, ...(why ? { why } : {}) });
+    return t.anatomy(glyph ?? undefined, { horizontal, tag, ...(taper === undefined ? {} : { taper }), ...(flatTol === undefined ? {} : { flatTol }), ...(why ? { why } : {}) });
   },
   edit({ session, t, rest, cmd, plan }) {
     let [body, why] = rest.split(/\s+--\s+/);
