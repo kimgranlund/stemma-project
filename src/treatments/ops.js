@@ -75,7 +75,13 @@ export function register(registry) {
         return { id: same.id, replaced: true };
       }
       // A new treatment needs its target on this layer: one stored on nothing draws nothing and reports success.
-      if (tgt.shape != null && tgt.shape !== '*' && !findPath(layer, tgt.shape)) ctx.fail(`no path ${tgt.shape} on this layer; a shape is '*' for the whole glyph or a path id such as p2`);
+      // A shape is the layer's own closed paths ('*') or one of them; components are not part of it.
+      if (tgt.shape === '*' && !layer.paths.some((/** @type {any} */ p) => p.closed)) ctx.fail(`this layer has no closed path of its own for a shape treatment to draw from${layer.components?.length ? '; its outline comes from components, so decompose it first' : ''}`);
+      if (tgt.shape != null && tgt.shape !== '*') {
+        const hit = findPath(layer, tgt.shape);
+        if (!hit) ctx.fail(`no path ${tgt.shape} on this layer; a shape is '*' for the whole glyph or a path id such as p2`);
+        else if (!hit.path.closed) ctx.fail(`${tgt.shape} is an open path; a shape treatment draws from a closed one`);
+      }
       if (tgt.node != null && findPoint(layer, tgt.node)?.point.kind !== 'node') ctx.fail(`no node ${tgt.node} on this layer; cuts lists the corners a treatment can go on`);
       if (tgt.ending != null && !segmentById(layer, tgt.ending)) ctx.fail(`no segment ${tgt.ending} on this layer; a stroke ending is named by its segment, such as s3`);
       // After removeOverlap a junction id names an ordinary node, and the trap goes on that node.

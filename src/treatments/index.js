@@ -64,7 +64,8 @@ export function treatmentEnv(font, masterId) {
 }
 
 const isJunction = (target) => typeof target?.junction === 'string';
-export const targetId = (target) => target?.node ?? target?.junction ?? target?.ending ?? target?.shape ?? null;
+// A shape target's id is marked (shape:p2, shape:*), so an address such as o/Light/shape:p2 never reads as the path itself.
+export const targetId = (target) => target?.node ?? target?.junction ?? target?.ending ?? (target?.shape != null ? `shape:${target.shape}` : null);
 
 /**
  * How many times the two segments a junction joins cross on an ink outline, or null when the
