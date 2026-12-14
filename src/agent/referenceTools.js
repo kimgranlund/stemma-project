@@ -181,6 +181,8 @@ export function referenceTools(shared) {
       sets: [...new Set(rec.scores.map((c) => c.set))],
       images: crops.map((c) => ({ panel: c.panel, kind: c.kind, size: `${c.width}×${c.height} px`, lines: c.lines })),
       ...(eligible.length > shown.length ? { notShown: eligible.slice(MAX_CROPS).map((p) => p.id) } : {}),
+      // Letters joined by swashes into one shape (issue #313): label each with every character it holds.
+      ...(rec.glyphs.some((g) => g.fused) ? { fused: rec.glyphs.filter((g) => g.fused).map((g) => g.id), fusedLabels: 'a fused glyph is several letters joined by swashes: label it with every character it holds, in reading order (up to 16)' } : {}),
       next: 'label: name each glyph shown (labels, by id; the lines list ids left to right), confirm or correct panel kinds, and give the judged scores (with their set) and any trait code cannot measure',
     };
     return { toolContent: text, toolImages: crops.map((c) => ({ media_type: 'image/png', data: toBase64(c.png) })) };
@@ -221,7 +223,8 @@ export function referenceTools(shared) {
     for (const [g, ch] of Object.entries(input.labels ?? {})) {
       const glyph = glyphs.get(g);
       if (!glyph) fail(`no glyph ${g} in ${id}; use the ids the specimen action listed`);
-      if (typeof ch !== 'string' || !ch.trim() || [...ch].length > 4) fail(`the label for ${g} is ${JSON.stringify(ch)}; give the character it shows, as text (one to four characters)`);
+      const most = glyph.fused ? 16 : 4;
+      if (typeof ch !== 'string' || !ch.trim() || [...ch].length > most) fail(`the label for ${g} is ${JSON.stringify(ch)}; give the character it shows, as text (one to ${most === 4 ? 'four' : `${most}, the letters a fused glyph holds`} characters)`);
       Object.assign(glyph, { character: ch, judged: ['character', 'style'] });
     }
     for (const [p, kind] of Object.entries(input.kinds ?? {})) {
