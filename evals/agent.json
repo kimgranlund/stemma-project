@@ -2287,7 +2287,7 @@
     "images/lettering-colour.png"
    ],
    "turns": [
-    "This is a hand-lettered poster I love, in red and blue (record it as poster; it's a test image, no URL, no licence). Read it: how many words are there, and which colours are they in?"
+    "This is a hand-lettered poster I love, drawn in two colours (record it as poster; it's a test image, no URL, no licence). It's abstract, so don't try to read letters: label each shape you find with its colour, as one plain colour word, like green or orange."
    ],
    "touches": [],
    "changesNothing": true,
@@ -2304,6 +2304,22 @@
        "note": "no URL"
       }
      }
+    },
+    {
+     "tool": "reference",
+     "input": {
+      "action": "label",
+      "id": "poster",
+      "labels": {
+       "panel-1/g1": "red",
+       "panel-1/g2": "blue",
+       "panel-1/g3": "red",
+       "panel-1/g4": "blue",
+       "panel-1/g5": "red",
+       "panel-1/g6": "blue",
+       "panel-1/g7": "red"
+      }
+     }
     }
    ],
    "expect": [
@@ -2317,7 +2333,45 @@
        "lettering"
       ]
      },
-     "fused": 7
+     "fused": 7,
+     "labelled": 7,
+     "labels": {
+      "panel-1/g1": [
+       "red",
+       "Red",
+       "RED"
+      ],
+      "panel-1/g2": [
+       "blue",
+       "Blue",
+       "BLUE"
+      ],
+      "panel-1/g3": [
+       "red",
+       "Red",
+       "RED"
+      ],
+      "panel-1/g4": [
+       "blue",
+       "Blue",
+       "BLUE"
+      ],
+      "panel-1/g5": [
+       "red",
+       "Red",
+       "RED"
+      ],
+      "panel-1/g6": [
+       "blue",
+       "Blue",
+       "BLUE"
+      ],
+      "panel-1/g7": [
+       "red",
+       "Red",
+       "RED"
+      ]
+     }
     }
    ]
   },

@@ -6,11 +6,11 @@
 # Decision of 14 December 2026, docs/design/agent-evals.md.
 #
 # Needs ANTHROPIC_API_KEY as a secret of the agent-live environment (Settings > Environments >
-# agent-live), and ANTHROPIC_WORKSPACE_ID beside it when the key is not scoped to a workspace, with Kim as a required reviewer and deployment branches left unrestricted (pull
-# request runs come from refs/pull/N/merge). Not as a repository secret: any workflow on any branch
-# pushed here can read a repository secret, so the approval would guard nothing. Without the key
-# the job says so and passes (after an approval that then runs nothing). It is not a required check
-# until Kim says so.
+# agent-live), and ANTHROPIC_WORKSPACE_ID beside it when the key is not scoped to a workspace, with
+# Kim as a required reviewer and deployment branches left unrestricted (pull request runs come from
+# refs/pull/N/merge). Not as a repository secret: any workflow on any branch pushed here can read a
+# repository secret, so the approval would guard nothing. Without the key the job says so and passes
+# (after an approval that then runs nothing). It is not a required check until Kim says so.
 #
 # Safety: pull_request, never pull_request_target, so GitHub gives no secrets to a pull request
 # from a fork; both jobs also skip forks outright. The live job runs the pull request's own code

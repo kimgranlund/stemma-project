@@ -1,5 +1,5 @@
-// Writes evals/images/lettering-colour.png: seven interlocking diagonal words of three monoline
-// strokes, red and blue in turn on white, drawn as test/specimenTool.test.js draws them, for the
+// Writes evals/images/lettering-colour.png: seven diagonal words of three monoline strokes, side
+// by side, red and blue in turn on white, drawn as test/specimenTool.test.js draws them, for the
 // image-read-lettering agent case (a lettering crop reaches the model in colour, issue #335,
 // docs/design/specimen-ingestion.md). Run it after changing the drawing, then update the case's
 // sha256 (it prints it).
