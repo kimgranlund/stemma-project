@@ -217,11 +217,13 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
     for (const b of blocks) {
       const why = refusal(b);
       // A refused call has no CLI line: it changed nothing, and a replayed script must not run it.
+      /** @type {{ isError: boolean, content: any, cli: string | null, refused?: boolean, surface?: boolean }} */
       const r = why ? { isError: true, content: why, cli: null, refused: true } : await tools.dispatch(session, b.name, b.input);
       chat.transcript.push({ tool: b.name, input: b.input, cli: r.cli, isError: r.isError, ...(r.refused ? { refused: true } : {}) });
       emit({ type: 'tool', name: b.name, input: b.input, cli: r.cli, isError: r.isError, result: toolResultText(r.content), ...(r.refused ? { refused: true } : {}) });
       if (b.name === 'skill' && b.input?.name && !r.isError) activate(session.skills.get(b.input.name));
-      results.push({ type: 'tool_result', tool_use_id: b.id, content: r.content, ...(r.isError ? { is_error: true } : {}), ...(r.refused ? { refused: true } : {}) });
+      // surface: the surface lacks what the tool needs (src/surfaces/); counted neither as malformed nor as a skill refusal.
+      results.push({ type: 'tool_result', tool_use_id: b.id, content: r.content, ...(r.isError ? { is_error: true } : {}), ...(r.refused ? { refused: true } : {}), ...(r.surface ? { surface: true } : {}) });
     }
     return results;
   }
@@ -325,7 +327,7 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
     // Old diff images go only here, between requests, so no tool call is waiting on its thinking.
     chat.messages = trimToolImages(chat.messages);
     let pending = [...chat.messages, { role: 'user', content }];
-    let rounds = 0, repairs = 0, refusals = 0, rebound = false;
+    let rounds = 0, repairs = 0, refusals = 0, surfaceRounds = 0, rebound = false;
     const undoAtStart = session.state?.undoStack?.length ?? 0;
     try {
       for (;;) {
@@ -343,6 +345,9 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
         if (rounds >= lim.maxRounds) return stopWith(`Stopped after ${lim.maxRounds} model calls without a final answer.`);
         if (refusals > lim.maxRefusals) {
           return stopWith(`Stopped: the model asked ${refusals} times in a row for tools the skill ${[...chat.active.keys()].join(' and ')} does not allow.`);
+        }
+        if (surfaceRounds > lim.maxRefusals) {
+          return stopWith(`Stopped: the model asked ${surfaceRounds} times in a row for tools this surface cannot run (describe("surface") says what it has).`);
         }
         if (repairs > lim.maxRepairs) {
           emit({ type: 'error', code: 'malformed', message: `Stopped after ${repairs} malformed tool calls in a row. Nothing was kept in the chat.` });
@@ -391,10 +396,14 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
           }
           const results = await runTools(calls);
           // Skill refusals are counted apart from malformed calls, with their own limit and message.
-          const real = results.filter((r) => !r.refused);
-          refusals = real.length ? 0 : refusals + 1;
+          // A surface refusal is the surface's, not the skill's: it leaves the skill count where it was
+          // and has its own, so a model that keeps asking for what the surface lacks is stopped too.
+          const real = results.filter((r) => !r.refused && !r.surface);
+          const skillRefused = results.some((r) => r.refused);
+          refusals = real.length ? 0 : skillRefused ? refusals + 1 : refusals;
+          surfaceRounds = real.length || skillRefused ? 0 : surfaceRounds + 1;
           repairs = real.length && real.every((r) => r.is_error) ? repairs + 1 : (real.length ? 0 : repairs);
-          const sent = capToolImages(results.map(({ refused, ...r }) => r), pending);
+          const sent = capToolImages(results.map(({ refused, surface, ...r }) => r), pending);
           const left = lim.maxRounds - rounds;
           const userContent = left > 0 && left <= lim.warnRounds ? [...sent, budgetNote(left)] : sent;
           pending = [...pending, { role: 'assistant', content }, { role: 'user', content: userContent }];

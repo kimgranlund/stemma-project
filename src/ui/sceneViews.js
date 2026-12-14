@@ -248,6 +248,9 @@ export function mountScenes({ session, root = document, storage = globalThis.loc
     for (const b of view.querySelectorAll('[data-proof-step]')) {
       b.addEventListener('click', () => {
         const by = Number(b.getAttribute('data-proof-step'));
+        // A surface that cannot run the sample tool refuses the step and the bar stays, saying why (src/surfaces/).
+        const refused = session.toolRefusal?.('sample');
+        if (refused) { b.title = refused.message; return; }
         // The sample can be gone under the bar (deleted elsewhere): then the bar goes too.
         try { session.files?.sample({ action: 'step', by }); } catch { session.canvas.setProofOccurrence(null); return; }
         refocus(`[data-proof-step="${by}"]`);

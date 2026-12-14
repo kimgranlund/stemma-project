@@ -184,7 +184,8 @@ export default {
       });
       const addTrap = (where) => {
         dropPreview();
-        Promise.resolve(session.act('apply', { treatment: 'inkTrap', ids: [where] })).then(
+        // act throws a surface refusal at once, so the promise wraps the call to catch it with the rest.
+        new Promise((ok) => ok(session.act('apply', { treatment: 'inkTrap', ids: [where] }))).then(
           (r) => tell(r.proposal ? { text: `Proposed an ink trap at ${where}; accept it in Decisions.` } : r.traps ? { text: `Ink trap added at ${where}.` } : { text: r.skipped?.[0]?.reason ?? 'Not added.', warn: true }),
           (err) => tell({ text: err.message, warn: true }));
       };

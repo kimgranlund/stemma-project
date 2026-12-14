@@ -160,26 +160,46 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
     whileCurrent, occurrenceInView, applyGlyphChanges, componentRefusal, currentGlyph, designspaceContext, diffGlyphs, emit, ensureView, finish, glyphsInView, viewIdEpoch, highlightSet, proofRuns, proofGapNow, inferredEndings, inkOf, keepMasterInView, kerningPreview, liveOf, masterName, metaDiff, metaStale, staleReads, fieldRecord, newlyBrokenComponents, normalizeSteps, parseQueued, pruneSelection, referents, replaceGlyph, resolveIds, s, stepMasters, summarizeWarnings,
     screenNow, screenManifest, screenNote,
     script,
-    nextId, resetIds, tools: null, api: null,
+    nextId, resetIds, tools: null, api: null, toolRefusal: /** @type {any} */ (null), toolNeeds: /** @type {Record<string, string[]>} */ ({}),
   };
   const families = { ...readTools(shared), ...outlineTools(shared), ...textTools(shared), ...editTools(shared), ...commitTools(shared), ...tuneTools(shared), ...projectTools(shared), ...questionTools(shared), ...ticketTools(shared), ...viewTools(shared), ...referenceTools(shared) };
   // A tool that declares needs asks the surface each time it is called, whoever calls it (a command line
   // under any spelling, a pane, the agent, a replay), and is refused before it runs (src/surfaces/).
-  const gated = (/** @type {string} */ name, /** @type {any} */ fn) => {
+  // toolRefusal(names) asks the same question up front, so an act that runs several tools (a pipeline,
+  // a pane through the files service) is refused whole before any of them runs.
+  /** @param {string} name @returns {string[] | Error} */
+  const needsOf = (name) => {
     // A malformed need (which the lint check surface-needs refuses) fails each call of that tool, not the session's start.
-    /** @type {string[] | Error} */
-    let needs;
-    try { needs = Object.hasOwn(toolNeeds, name) ? toolNeeds[name] : MODEL_TOOLS.needs(name); } catch (err) { needs = /** @type {Error} */ (err); }
-    if (Array.isArray(needs) && !needs.length || typeof fn !== 'function') return fn;
-    return (/** @type {any[]} */ ...args) => {
+    try { return Object.hasOwn(toolNeeds, name) ? toolNeeds[name] : MODEL_TOOLS.needs(name); } catch (err) { return /** @type {Error} */ (err); }
+  };
+  /**
+   * Why the surface cannot run any of these tools, or null: the first that it cannot serve.
+   * @param {string | readonly string[]} names @returns {SurfaceRefusal | null}
+   */
+  const toolRefusal = (names) => {
+    for (const name of typeof names === 'string' ? [names] : names) {
+      const needs = needsOf(name);
       if (!Array.isArray(needs)) throw needs;
       const no = refusal(needs);
-      if (no) throw new SurfaceRefusal(name, no.problem, no.missing);
+      if (no) return new SurfaceRefusal(name, no.problem, no.missing);
+    }
+    return null;
+  };
+  const gated = (/** @type {string} */ name, /** @type {any} */ fn) => {
+    const needs = needsOf(name);
+    if (Array.isArray(needs) && !needs.length || typeof fn !== 'function') return fn;
+    // An asynchronous tool answers a refusal as a rejected promise, as it answers any other failure.
+    const async = fn.constructor?.name === 'AsyncFunction';
+    return (/** @type {any[]} */ ...args) => {
+      const no = toolRefusal(name);
+      if (no) { if (async) return Promise.reject(no); throw no; }
       return fn(...args);
     };
   };
   const tools = Object.fromEntries(['context', 'find', 'inspect', 'measure', 'metrics', 'uses', 'spacing', 'kerning', 'interpolate', 'landmarks', 'anatomy', 'edit', 'apply', 'cuts', 'tune', 'recipes', 'draw', 'render', 'check', 'commit', 'history', 'project', 'derive', 'sample', 'skill', 'writeSkill', 'ask', 'answer', 'describe', 'view', 'words', 'reference', 'ticket'].map((name) => [name, gated(name, families[name])]));
   shared.tools = tools;
+  shared.toolRefusal = toolRefusal;
+  shared.toolNeeds = toolNeeds;
 
 
 

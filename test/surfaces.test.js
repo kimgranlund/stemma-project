@@ -159,7 +159,7 @@ test('a tool the surface cannot serve is refused before it runs, and nothing is 
   // A malformed need answers as a tool error; dispatch never throws.
   const broken = createModelTools(registry, { needs: { metrics: ['pixels'] } });
   assert.match((await broken.dispatch(s, 'metrics', {})).content, /"pixels" is not a capability/);
-  assert.throws(() => tools.act(s, 'metrics', {}), /metrics: needs workers/);
+  assert.throws(() => tools.act(s, 'metrics', {}), (e) => e instanceof SurfaceRefusal && /metrics: needs workers/.test(e.message));
   assert.equal(s.scriptText(), '', 'a refused call writes no line, not even a failed one');
   const was = useSurface('web');
   try { assert.equal(tools.checkInput('metrics', {}), null); } finally { useSurface(was); }
@@ -175,7 +175,7 @@ test('a session tool that needs what the surface lacks is refused under every sp
   for (const line of ['help edit', 'man edit', 'define stem', 'describe surface']) await assert.rejects(runCommand(s, line), /describe: needs render:svg/, line);
   // A pipeline stage and a --plan are refused the same way.
   await assert.rejects(runCommand(s, 'find all / all >> corner | inspect'), /find: needs workers/);
-  assert.throws(() => s.tools.find({ selector: 'n' }), SurfaceRefusal, 'refused before the tool starts, so synchronously');
+  await assert.rejects(s.tools.find({ selector: 'n' }), SurfaceRefusal, 'an asynchronous tool answers a refusal as a rejected promise');
   assert.equal(s.scriptText(), '', 'a refused line writes no line, not even a failed one');
   // A tool with no stand-in runs as before.
   assert.equal(typeof (await runCommand(s, 'status')), 'object');

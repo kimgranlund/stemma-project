@@ -23,6 +23,10 @@ export function sessionApi(shared, { listeners, canvas, selectionSummary, select
   const api = {
     state: s,
     tools,
+    /** Why the surface cannot run these tools, or null; asked before an act that runs several (src/surfaces/). */
+    toolRefusal: shared.toolRefusal,
+    /** The test's stand-in needs this session was made with, so a scratch session (explain) asks the same. */
+    toolNeeds: shared.toolNeeds,
     canvas,
     registry,
     vocab,
