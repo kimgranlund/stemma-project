@@ -18,6 +18,7 @@ import { registry } from '../src/kernel/index.js';
 import { createModelTools } from '../src/tools/modelTools.js';
 import { checkGlyph } from '../src/core/checks.js';
 import { findPoint, findPath, masterById, pathDirection, layerMetrics, resolveTarget } from '../src/core/model.js';
+import { componentsAt } from '../src/core/interpolate.js';
 import { measures } from '../src/measure/index.js';
 import { createMemoryFS } from '../src/store/fs.js';
 import { createProjectStore } from '../src/store/store.js';
@@ -69,10 +70,10 @@ function locate(font, address) {
   if (!g) throw new Error(`no glyph ${glyph}`);
   const m = masterById(font, master);
   if (!m) throw new Error(`no master ${master}`);
-  if (!sub) return { layer: g.layers[m.id], id, glyph: g };
+  if (!sub) return { layer: g.layers[m.id], id, glyph: g, target: m.id };
   const layer = g.smartLayers?.[m.id]?.find((l) => l.smartId === sub) ?? g.intermediates?.[sub];
   if (!layer) throw new Error(`${glyph} has no layer ${sub} in ${master}`);
-  return { layer, id, glyph: g };
+  return { layer, id, glyph: g, target: `${m.id}~${sub}` };
 }
 
 const close = (a, b, tol) => Math.abs(a - b) <= tol;
@@ -390,8 +391,9 @@ export function assertOne(a, ctx) {
   }
   if ('metrics' in a) {
     // { metrics: 'K/Light', width, left, right, xMin, yMin, xMax, yMax }: advance width, sidebearings and bounds of one layer
-    const { layer } = locate(font, a.metrics + '/');
-    const m = layerMetrics(layer, font);
+    const { layer, target } = locate(font, a.metrics + '/');
+    // On an intermediate layer, components count as the font draws them there (#251 follow-up).
+    const m = layerMetrics(layer, componentsAt(font, target, layer).font);
     for (const k of ['width', 'left', 'right']) {
       if (!(k in a)) continue;
       if (a[k] === null ? m[k] !== null : !(m[k] !== null && close(m[k], a[k], tol))) return `${a.metrics} ${k} is ${m[k]}, expected ${a[k]}`;

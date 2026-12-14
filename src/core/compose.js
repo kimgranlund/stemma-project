@@ -109,7 +109,7 @@ export function forAllMasters(registry, opName) {
       const layer = glyph.layers[mid];
       if (!layer) continue;
       try {
-        const r = def.fn(layer, localizeArgs(args), env);
+        const r = def.fn(layer, localizeArgs(args), atTarget(env, mid));
         next.layers[mid] = r.layer;
         infos[mid] = r.info;
         warnings.push(...r.warnings.map((/** @type {StepWarning} */ w) => ({ ...w, master: mid })));
@@ -128,7 +128,7 @@ export function forAllMasters(registry, opName) {
       for (const [mid, ls] of Object.entries(glyph.smartLayers)) {
         smartLayers[mid] = ls.map((l) => {
           try {
-            const r = def.fn(l, localizeArgs(args), env);
+            const r = def.fn(l, localizeArgs(args), atTarget(env, `${mid}~${l.smartId}`));
             warnings.push(...r.warnings.map((/** @type {StepWarning} */ w) => ({ ...w, master: `${mid}~${l.smartId}` })));
             return r.layer;
           } catch (/** @type {any} */ err) {
@@ -145,7 +145,7 @@ export function forAllMasters(registry, opName) {
       for (const [iid, /** @type {any} */ l] of Object.entries(glyph.intermediates)) {
         const where = `intermediate layer ${iid} of master ${env?.font ? masterById(env.font, l.masterId)?.name ?? l.masterId : l.masterId}`;
         try {
-          const r = def.fn(l, localizeArgs(args), env);
+          const r = def.fn(l, localizeArgs(args), atTarget(env, `${l.masterId}~${iid}`));
           warnings.push(...r.warnings.map((/** @type {any} */ w) => ({ ...w, master: `${l.masterId}~${iid}` })));
           next.intermediates[iid] = r.layer;
           infos[`${l.masterId}~${iid}`] = r.info;
@@ -164,6 +164,14 @@ export function forAllMasters(registry, opName) {
   };
   return run;
 }
+
+/**
+ * The env an operation gets for one layer: env plus target, the layer target it runs on ('m1',
+ * 'm1~i1', 'm1~s2'), so an op that reads components can draw them as the font does there
+ * (componentsAt in core/interpolate.js). No env stays no env.
+ * @param {any} env @param {string} target
+ */
+const atTarget = (env, target) => (env ? { ...env, target } : env);
 
 /**
  * Run one step on a glyph with the right master scope. Structural operations
@@ -185,7 +193,7 @@ export function runOnGlyph(registry, glyph, masterId, step, { allMasters, env } 
   if (all) return forAllMasters(registry, step.op)(glyph, step.args, { primary: masterId, env, strict: step.scope === 'all' });
   const layer = targetLayer(glyph, masterId);
   if (!layer) throw new Error(sid ? `Glyph ${glyph.name} has no smart layer or intermediate layer ${sid} in master ${mid}` : `Glyph ${glyph.name} has no layer for master ${masterId}`);
-  const r = def.fn(layer, localizeArgs(step.args), env);
+  const r = def.fn(layer, localizeArgs(step.args), atTarget(env, masterId));
   const next = withTargetLayer(glyph, masterId, r.layer);
   /** @type {StepWarning[]} */
   const warnings = r.warnings.map((/** @type {StepWarning} */ w) => ({ ...w, master: masterId }));

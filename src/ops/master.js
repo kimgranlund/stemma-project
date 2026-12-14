@@ -10,7 +10,7 @@
 // (src/core/designspace.js) and fails with no change when it is invalid.
 
 import { clone, makeLayer, defaultMasterOf } from '../core/model.js';
-import { axesOf, designspaceProblems, designToUser, userToDesign, freeId } from '../core/designspace.js';
+import { axesOf, designspaceProblems, designToUser, freeId, designAxesOf } from '../core/designspace.js';
 import { mastersAt, blendLayers, weightedSources } from '../core/interpolate.js';
 import { kerningMembership, isGroupKey } from '../core/kerning.js';
 /** @import { Registry } from '../core/registry.js' */
@@ -81,17 +81,8 @@ function followOrigin(font) {
 }
 
 
-/**
- * The axes in design coordinates as the variation model takes them, ranges reaching every master, as
- * designAxes in src/formats/designspace.js reads them for export (ops may not import formats).
- * @param {any} font @returns {{ tag: string, min: number, max: number, default: number }[]} */
-export function designAxesOf(font) {
-  const def = defaultMasterOf(font);
-  return axesOf(font).map((/** @type {any} */ a) => {
-    const vals = font.masters.map((/** @type {any} */ m) => m.location?.[a.tag]).filter((/** @type {any} */ v) => v != null);
-    return { tag: a.tag, min: Math.min(userToDesign(a, a.minimum), ...vals), max: Math.max(userToDesign(a, a.maximum), ...vals), default: def.location?.[a.tag] ?? userToDesign(a, a.default) };
-  });
-}
+// designAxesOf moved to core/designspace.js so core can blend a layer's components (#251 follow-up).
+export { designAxesOf };
 
 const round3 = (/** @type {number} */ x) => Math.round(x * 1000) / 1000;
 /** Round half away from zero, so -2.5 and 2.5 both move out to -3 and 3. */

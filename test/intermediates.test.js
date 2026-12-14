@@ -395,3 +395,48 @@ test('intermediates: per-master read tools take Light~i1', async () => {
   assert.ok(s.tools.kerning('s o', { master: 'Light~i1' }));
   assert.ok(s.tools.spacing({ master: 'Light~i1' }));
 });
+
+test('intermediates: metrics, the Sidebearings pane and setSidebearings measure a composite at {500} as the canvas draws it', () => {
+  const s = createSession({ font: compositeFont(), glyph: 'ss' });
+  // ss at {500} places s's {500} drawing (stem 90) at 0 and 450: ink 50 to 590 in a width of 900.
+  const m = s.tools.metrics(undefined, { master: 'Light~i1' }).glyphs.ss['Light~i1'];
+  assert.deepEqual([m.left, m.right, m.bounds.xMax], [50, 310, 590], 'not 340, which the Light drawing of s gives');
+  s.canvas.setMaster('Light~i1');
+  const xMax = Math.max(...s.live().layer.paths.flatMap((p) => p.points.map((q) => q.x)));
+  assert.equal(xMax, m.bounds.xMax, 'metrics agree with the canvas');
+  const occ = { index: 0, glyph: 'ss', nth: 1, of: 1, left: null, right: null };
+  assert.equal(spacingModel(s.font, occ, 'Light~i1', ['ss']).metrics.rsb, 310, 'the pane reads the same');
+  assert.deepEqual(spacingSteps(s.font, 'ss', ['Light~i1'], 'right', { value: 200 }).map((x) => x.args), [{ right: 200 }]);
+  // Setting the right sidebearing lands at the value asked for, measured the same way.
+  s.tools.edit([{ op: 'setSidebearings', glyph: 'ss', master: 'Light~i1', args: { right: 200 } }], { why: 'Tighter' });
+  assert.equal(s.font.glyphs.ss.intermediates.i1.width, 790);
+  assert.equal(s.tools.metrics(undefined, { master: 'Light~i1' }).glyphs.ss['Light~i1'].right, 200);
+  assert.equal(s.font.glyphs.ss.layers.Light.width, 900, 'Light is untouched');
+});
+
+test('intermediates: render draws a fallback master with its own components; unknown layers are refused; blend problems are named', async () => {
+  const font = compositeFont();
+  font.glyphs.sx = { name: 'sx', layers: { Light: { ...font.glyphs.ss.layers.Light, glyph: 'sx', components: [{ id: 'c1', base: 's', transform: [1, 0, 0, 1, 0, 0] }] }, Bold: { ...font.glyphs.ss.layers.Bold, glyph: 'sx', components: [{ id: 'c1', base: 's', transform: [1, 0, 0, 1, 0, 0] }] } } };
+  const s = createSession({ font, glyph: 'sx' });
+  const light = s.tools.render();
+  s.state.master = 'Light~i1'; // sx has no {500} layer: render draws Light, with Light's s
+  assert.equal(s.tools.render(), light);
+  assert.doesNotMatch(light, /\b140\b/);
+  // A sub-layer id that is not one of that master's intermediate layers is refused, not read as the master.
+  s.state.master = 'Light';
+  for (const bad of ['Light~bogus', 'Bold~i1']) {
+    assert.throws(() => s.tools.metrics(undefined, { master: bad }), /has no intermediate layer/);
+    assert.throws(() => s.tools.uses('s', { master: bad }), /has no intermediate layer/);
+    assert.throws(() => s.tools.kerning('s o', { master: bad }), /has no intermediate layer/);
+    assert.throws(() => s.tools.spacing({ master: bad }), /has no intermediate layer/);
+  }
+  // A base that cannot be blended at {500} (x has no Bold drawing) is drawn as in Light, and metrics say so.
+  const f2 = compositeFont();
+  f2.glyphs.x = { name: 'x', layers: { Light: makeLayer('x', 'Light', 300, [rect(20, 0, 30, 500)]) } };
+  f2.glyphs.ss.intermediates.i1 = { ...f2.glyphs.ss.intermediates.i1, components: [{ id: 'c1', base: 'x', transform: [1, 0, 0, 1, 0, 0] }] };
+  const s2 = createSession({ font: f2, glyph: 'ss' });
+  const r = s2.tools.metrics(undefined, { master: 'Light~i1' });
+  assert.equal(r.glyphs.ss['Light~i1'].bounds.xMax, 50);
+  assert.match(r.problems.join(), /Light~i1: x cannot be blended at \{500\}/);
+  assert.equal((await s2.tools.metrics('ss,s', { master: 'Light~i1' })).problems.length, 1, 'the pooled path reports it too');
+});

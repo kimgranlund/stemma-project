@@ -681,6 +681,29 @@ export function resolveTarget(font, spec) {
   return m ? (smart ? `${m.id}~${smart}` : m.id) : null;
 }
 
+/**
+ * resolveTarget for a reader that takes a master or one of its intermediate layers (metrics, uses,
+ * kerning, spacing): a sub-layer id must name an intermediate layer of that master, or a smart layer
+ * some glyph has in it, so Light~bogus or Light~i2 (an intermediate of Bold) is refused, not read as Light.
+ * Throws a teaching error; null spec gives null.
+ * @param {Font} font
+ * @param {unknown} spec
+ * @returns {string | null}
+ */
+export function resolveLayerTarget(font, spec) {
+  if (spec == null || spec === '') return null;
+  const t = resolveTarget(font, spec);
+  const names = font.masters.map((m) => m.name).join(', ');
+  if (!t) throw new Error(`No master ${spec}. Masters: ${names}; an intermediate layer is Master~id, such as Light~i1.`);
+  const [mid, sid] = splitTarget(t);
+  if (!sid) return t;
+  const own = (/** @type {any} */ (font).designspace?.intermediates ?? []).filter((/** @type {any} */ x) => x.master === mid);
+  if (own.some((/** @type {any} */ x) => x.id === sid)) return t;
+  if (Object.values(font.glyphs).some((g) => /** @type {any} */ (g).smartLayers?.[mid]?.some((/** @type {any} */ x) => x.smartId === sid))) return t;
+  const m = masterById(font, mid);
+  throw new Error(`${m?.name ?? mid} has no intermediate layer ${sid}. ${own.length ? `Its intermediate layers: ${own.map((/** @type {any} */ x) => `${m?.name}~${x.id} (${x.name})`).join(', ')}.` : 'It has no intermediate layers.'}`);
+}
+
 // ------------------------------------------------------------ layer targets
 
 /**

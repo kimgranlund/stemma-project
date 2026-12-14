@@ -2,7 +2,7 @@
 // it has) and sample (saved proof samples, their text and the fonts built for them). Split from
 // readTools.js. Each has a CLI spelling in cli.js.
 
-import { masterById, masterOfTarget } from '../core/model.js';
+import { masterById, masterOfTarget, resolveLayerTarget } from '../core/model.js';
 import { explainPair, groupName, groupProblems, kerningMembership } from '../core/kerning.js';
 import { noGlyph } from './toolOutput.js';
 import { proofTrace } from '../core/alternates.js';
@@ -23,7 +23,7 @@ export function textTools(shared) {
       const parts = Array.isArray(query) ? query : String(query ?? '').trim().split(/\s+/).filter(Boolean);
       let ms = s.font.masters;
       if (master) {
-        const mm = masterById(s.font, masterOfTarget(master)); // kerning is per master: Light~i1 reads Light's
+        const mm = masterById(s.font, masterOfTarget(/** @type {string} */ (resolveLayerTarget(s.font, master)))); // kerning is per master: Light~i1 reads Light's
         if (!mm) throw new Error(`No master ${master ?? s.master}. Masters: ${s.font.masters.map((x) => x.name).join(', ')}`);
         ms = [mm];
       }
