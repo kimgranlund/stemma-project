@@ -215,11 +215,25 @@ test('line-fill (#299): brief, trace and compare read the envelope, and asDrawn 
   assert.equal(drawn.contrast, 1);
   assert.equal(drawn.stroke.thin, drawn.stroke.thick);
   const t = traceReference(lines, place);
-  assert.equal(t.mode, 'silhouette');
+  assert.equal(t.mode, 'curves');
+  assert.equal(t.silhouette, true);
   assert.deepEqual(t.landmarks.map((l) => l.role), ['outer', 'counter']);
   assert.ok(traceReference(lines, place, { asDrawn: true }).paths.length > 20, 'as drawn, every strand is a path');
   const paths = t.paths.map((p) => ({ closed: true, points: p.points.map(([x, y, k]) => ({ x, y, kind: k === 'o' ? 'offcurve' : 'node' })) }));
   const c = await compareReference(lines, place, paths, { image: false });
   assert.ok(c.pass && c.lineFill, `IoU ${c.iou} against the envelope`);
   assert.ok(!(await compareReference(lines, place, paths, { image: false, asDrawn: true })).pass, 'against the strands it cannot pass');
+  // Half the 0 drawn: the strands it misses still count, since the window grows by the envelope.
+  const left = paths.map((p) => ({ ...p, points: p.points.map((q) => ({ ...q, x: Math.min(q.x, 350) })) }));
+  const half = await compareReference(lines, place, left, { image: false });
+  assert.ok(!half.pass, `half a 0 must not pass, IoU ${half.iou}`);
+});
+
+test('line-fill (#299, review): text and solid sketches are read as drawn', async () => {
+  for (const f of ['n-width-spec.png', 'n-sketch.png', 'bolt-m.png']) {
+    const r = readReference(await decodeImage(new Uint8Array(readFileSync(new URL(`../evals/images/${f}`, import.meta.url)))));
+    const place = calibrate(r, { topUnits: 700 }).placement;
+    assert.equal(briefReference(r, place, { capHeight: 700 }).lineFill, undefined, `${f} is no line-fill`);
+    assert.equal(traceReference(r, place).silhouette, undefined, `${f} traces as drawn`);
+  }
 });

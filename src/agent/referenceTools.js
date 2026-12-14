@@ -94,7 +94,7 @@ export function referenceTools(shared) {
     if (action === 'trace') {
       const place = placementOf(layer, hash, 'trace');
       const t = traceReference(r, place, { region: input.region ?? null, mode: input.mode ?? 'curves', tolerance: input.tolerance, maxPoints: input.points ?? Infinity, minArea: input.minArea, asDrawn: !!input.asDrawn });
-      const result = { ...where, action, mode: t.mode, tolerance: t.tolerance, window: t.window, outlines: t.landmarks, ...(t.lineFill ? { lineFill: t.lineFill } : {}) };
+      const result = { ...where, action, mode: t.mode, tolerance: t.tolerance, window: t.window, outlines: t.landmarks, ...(t.lineFill ? { silhouette: true, lineFill: t.lineFill } : {}) };
       if (input.apply === false) return { ...result, points: t.paths.map((p) => p.points), applied: null };
       const steps = [];
       // addPath and deletePath run in every master, so every master's paths count, not only this one's.
