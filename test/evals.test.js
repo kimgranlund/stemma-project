@@ -39,6 +39,17 @@ test('eval assertions fail when the calls do the wrong thing', async () => {
     { ...byId['draw-replace-existing'], calls: ['draw o'] },
     { ...byId['model-draw-letter'], calls: [{ tool: 'draw', input: { glyph: 'l', why: 'Create the letter k' } }] },
     { ...byId['model-bad-call-teaches'], calls: [{ tool: 'edit', input: { steps: [{ op: 'insertNode', args: { segment: 's7', at: { t: 0.9 } } }], why: 'Add a point' } }] },
+    // Auto-tracing the sketch instead of rebuilding it: the trace overlaps the pencil lines but is not a drawing (#339).
+    { ...byId['image-rebuild-sketch-n'], calls: [byId['image-rebuild-sketch-n'].calls[0], { tool: 'reference', input: { action: 'trace', glyph: 'n.sketch' } }] },
   ];
   for (const c of wrong) assert.equal((await runCase(c)).pass, false, `${c.id} should fail with the wrong calls`);
+});
+
+test('an auto-trace of a sketch fails the drawing checks a rebuild passes (#339)', async () => {
+  const byId = Object.fromEntries(loadCases().map((c) => [c.id, c]));
+  const c = byId['image-rebuild-sketch-n'];
+  const traced = await runCase({ ...c, calls: [c.calls[0], { tool: 'reference', input: { action: 'trace', glyph: 'n.sketch' } }], expect: c.expect.filter((a) => 'checks' in a || 'nodeCount' in a) });
+  assert.equal(traced.pass, false);
+  assert.match(traced.failures.join(' '), /missingExtremum/);
+  assert.match(traced.failures.join(' '), /nodes, expected at most 14/);
 });

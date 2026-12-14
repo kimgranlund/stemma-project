@@ -306,6 +306,7 @@ export function assertOne(a, ctx) {
     const { layer } = locate(font, a.nodeCount + '/');
     const n = layer.paths.reduce((k, p) => k + p.points.filter((q) => q.kind === 'node').length, 0);
     if ('atLeast' in a) return n >= a.atLeast ? null : `${a.nodeCount} has ${n} nodes, expected at least ${a.atLeast}`;
+    if ('atMost' in a) return n <= a.atMost ? null : `${a.nodeCount} has ${n} nodes, expected at most ${a.atMost}`;
     return n === a.equals ? null : `${a.nodeCount} has ${n} nodes, expected ${a.equals}`;
   }
   if ('component' in a) {
@@ -545,6 +546,17 @@ export function assertOne(a, ctx) {
     }
     if ('first' in a && !(runs[0] && close(runs[0][0], a.first[0], tol) && close(runs[0][1], a.first[1], tol))) return `${a.ink} at ${at}: first run is ${shown}, expected ${JSON.stringify(a.first)}`;
     return null;
+  }
+  if ('checks' in a) {
+    // { checks: 'n.sketch', none: ['missingExtremum', 'handleTriangle'] }: the glyph's outline checks
+    // (src/core/checks.js) find none of these in any master, as a type designer's drawing would not:
+    // a rebuild from a reference is graded on its drawing, not only on its overlap with the image.
+    const g = font.glyphs[a.checks];
+    if (!g) return `${a.checks} does not exist`;
+    const bad = checkGlyph(g).filter((w) => a.none.includes(w.code));
+    if (!bad.length) return null;
+    const count = bad.reduce((m, w) => (m[w.code] = (m[w.code] ?? 0) + 1, m), /** @type {Record<string, number>} */ ({}));
+    return `${a.checks} has ${Object.entries(count).map(([k, n]) => `${n} ${k}`).join(', ')}`;
   }
   if ('compatible' in a) {
     const bad = Object.values(font.glyphs).flatMap((g) => checkGlyph(g).filter((w) => w.code === 'incompatible').map((w) => `${g.name}: ${w.message}`));
