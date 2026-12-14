@@ -496,8 +496,12 @@ export function assertOne(a, ctx) {
   return `unknown assertion ${JSON.stringify(a)}`;
 }
 
-/** @param {any} c @param {{ beforeCalls?: () => void }} [hooks] beforeCalls runs after the setup, just before the scored calls. */
-export async function runCase(c, { beforeCalls } = {}) {
+/**
+ * @param {any} c
+ * @param {{ beforeCall?: (session: any) => void, afterCall?: (session: any) => void, afterCase?: (session: any) => void }} [hooks]
+ *   beforeCall and afterCall run around each scored call (not the setup); afterCase once the calls are done
+ */
+export async function runCase(c, { beforeCall, afterCall, afterCase } = {}) {
   const font = createSampleFont();
   if (c.settings) font.settings = { ...font.settings, ...c.settings };
   // offGrid: { glyph, by } moves every point of a glyph off the grid in every
@@ -515,12 +519,14 @@ export async function runCase(c, { beforeCalls } = {}) {
   // The layer in view: a master's name, or an intermediate layer of one ('Light~i1', #251).
   if (c.master) session.canvas.setMaster(resolveTarget(session.font, c.master) ?? c.master);
   const startFont = session.font;
-  beforeCalls?.();
   let last = null, error = null;
   for (const line of c.calls) {
+    beforeCall?.(session);
     try { last = await runCall(session, line); }
     catch (err) { error = err; break; }
+    finally { afterCall?.(session); }
   }
+  afterCase?.(session);
   const failures = [];
   for (const a of c.expect) {
     let msg;
@@ -528,8 +534,8 @@ export async function runCase(c, { beforeCalls } = {}) {
     catch (err) { msg = `assertion threw: ${err.message}`; }
     if (msg) failures.push(msg);
   }
-  // refused and changed let a caller tell a case that checks an edit from one that checks a refusal or a proposal (op-evals).
-  return { id: c.id, category: c.category, pass: failures.length === 0, failures, refused: error !== null, changed: session.font !== startFont && JSON.stringify(session.font) !== JSON.stringify(startFont) };
+  // refused lets a caller tell a case that checks an edit from one that checks a refusal (op-evals).
+  return { id: c.id, category: c.category, pass: failures.length === 0, failures, refused: error !== null };
 }
 
 async function main() {

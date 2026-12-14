@@ -8,9 +8,12 @@ import { skillProposalHtml, skillButtonLabel } from './skillProposal.js';
 import { escapeHtml } from '../core/html.js';
 
 /**
- * @param {{ session: any, chatRoot: HTMLElement, accept: (id: string) => unknown, reject: (id: string) => unknown, showInDecisions?: (id: string) => void, onChange?: (open: number) => void }} options
+ * @param {{ session: any, chatRoot: HTMLElement, accept: (id: string) => unknown, reject: (id: string) => unknown, showInDecisions?: (id: string) => void, onChange?: (open: number) => void,
+ *   ui: { decisions: () => string, log: () => number, font: () => any, effect: (compute: () => any, apply: (v: any) => void) => () => void } }} options
+ *   ui is the view state (src/ui/viewState.js); the tracker reads proposals, exports, the log and the undo
+ *   stacks, and every change to those changes its decisions, log or font root.
  */
-export function mountDecisionCards({ session, chatRoot, accept, reject, showInDecisions = () => {}, onChange = () => {} }) {
+export function mountDecisionCards({ session, chatRoot, accept, reject, showInDecisions = () => {}, onChange = () => {}, ui }) {
   const tracker = createDecisionTracker(session);
   const log = chatRoot.querySelector('[data-chat-log]');
   const chips = chatRoot.querySelector('[data-open-chips]');
@@ -23,13 +26,12 @@ export function mountDecisionCards({ session, chatRoot, accept, reject, showInDe
 
   // Sync after the current task: a proposal reopened from a saved project gets
   // its file id right after it is made, and is then known not to be news.
-  const unsubscribe = session.subscribe((why) => {
-    if (why === 'preview' || queued) return;
+  const stop = ui.effect(() => [ui.decisions(), ui.log(), ui.font()], () => {
+    if (queued) return;
     queued = true;
     queueMicrotask(() => { queued = false; if (!signal.aborted) refresh(); });
   });
-  // A session whose subscribe hands back nothing has nothing to undo.
-  signal.addEventListener('abort', () => { if (typeof unsubscribe === 'function') unsubscribe(); }, { once: true });
+  signal.addEventListener('abort', stop, { once: true });
 
   function refresh() {
     for (const id of tracker.sync()) {

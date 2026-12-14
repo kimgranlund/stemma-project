@@ -62,3 +62,19 @@ test('after dispose the bridge stops following the session', () => {
   flush();
   assert.equal(ui.glyph(), 'n');
 });
+
+test('the questions root changes when a question is asked and when it is answered', async () => {
+  const s = fresh();
+  const ui = createViewState(s);
+  const seen = [];
+  const stop = ui.effect(() => ui.questions(), (k) => seen.push(k));
+  flush();
+  s.tools.ask({ question: 'Which?', choices: ['A', 'B'] });
+  flush();
+  s.tools.answer(undefined, { choice: 1 });
+  flush();
+  assert.equal(seen.length, 3, seen.join(' / '));
+  assert.notEqual(seen[1], seen[2]);
+  stop();
+  ui.dispose();
+});

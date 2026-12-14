@@ -110,9 +110,9 @@ Words the vocabulary doesn't know are now queued with the request they came from
 
 Made on 11 December 2026, open to Kim's review in the pull request.
 
-- **Scores read the font, not the calls.** A case passes on the font afterwards, plus "nothing else changed"; the agent's tool calls are kept for diagnosis only.
-- **Asking first is reported, not punished.** A case with a follow-up passes whether the agent acts or asks, and the asking rate is its own number.
-- **Effort is a gateway setting.** The runner sets it in-process with `--effort`. The runner's requests carry no pick, so `--effort` decides; the chat's effort picker only affects the page.
+- **2026-12-11. Scores read the font, not the calls.** A case passes on the font afterwards, plus "nothing else changed"; the agent's tool calls are kept for diagnosis only.
+- **2026-12-11. Asking first is reported, not punished.** A case with a follow-up passes whether the agent acts or asks, and the asking rate is its own number.
+- **2026-12-11. Effort is a gateway setting.** The runner sets it in-process with `--effort`. The runner's requests carry no pick, so `--effort` decides; the chat's effort picker only affects the page.
 - **The unknown-word queue lives in `vocab/unknown.json`.** It holds the designer's own requests, so Kim chose on 11 December 2026 to keep it out of git: Stemma lists vocab/ in the project's .gitignore.
 - **The effort stays `medium` (Kim, 11 December 2026).** Both sets scored `medium` and `high` level, so `gateway/config.json` is unchanged.
 - **A second, multi-step set (11 December 2026).** Kim chose to decide effort after harder evals, so `evals/agent-hard.json` holds 12 multi-step requests, run with `--cases`. It is kept apart from the 52 so earlier scores stay comparable.

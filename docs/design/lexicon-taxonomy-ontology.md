@@ -386,6 +386,10 @@ Added 14 December 2026, for drawing from a reference image (`reference-images.md
 1. ~~Persist the unknown-word queue with the request it came from.~~ Done (11 December 2026): each session keeps a queue (`src/vocab/queue.js`) fed by `describe`, `find` and `apply` misses, holding only words that occur in the designer's request, and it is saved in the project as `vocab/unknown.json`. The CLI lists it with `words`. The agent eval set found the first real gap: "super-smooth" (Glyphs' plain word for a G2 node) is not a label of `g2`.
 1. Add `script`, `glyphSubcategory` and `gdefClass`, generated from Glyphs glyph data, and replace match strings with structured targets when the UFO importer starts.
 
+## Decisions
+
+- **2026-12-14. The decisions this doc shaped are recorded where they are enforced.** The vocabulary's shape and governance ("Files, governance and next steps" above) is decided in code and checks: `npm run validate` runs `scripts/validate-vocab.mjs`, and unknown words are queued, never guessed. New decisions about the vocabulary go here, dated.
+
 ## Sources
 
 Checked on 11 December 2026.
