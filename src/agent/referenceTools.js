@@ -7,7 +7,7 @@
 // ingestion.md): code measures, the model names (characters, genre, terminals), and the record says
 // which is which. Records are the project's (s.references), saved as references/<id>.json.
 
-import { decodeImage, readReference, calibrate, traceReference, compareReference, briefReference, scoreReference, DIFF_LEGEND, ingestSpecimen, checkRecord, RUBRIC, PANEL_KINDS, encodePalettePNG } from '../reference/index.js';
+import { decodeImage, readReference, calibrate, traceReference, compareReference, briefReference, scoreReference, DIFF_LEGEND, ingestSpecimen, checkRecord, RUBRIC, PANEL_KINDS, encodePalettePNG, encodeRGBPNG } from '../reference/index.js';
 import { vocab } from '../vocab/index.js';
 import { masterById, masterOfTarget, resolveTarget } from '../core/model.js';
 import { imageHash } from '../core/backgroundImage.js';
@@ -175,7 +175,7 @@ export function referenceTools(shared) {
     const byId = new Map(rec.glyphs.map((g) => [g.id, g]));
     const panels = rec.panels.map((p) => ({ id: p.id, kind: p.kind, tags: p.tags, glyphs: p.glyphs.length }));
     const crops = [];
-    for (const p of shown) crops.push({ panel: p.id, kind: p.kind, lettering: p.tags.includes('lettering'), ...(await cropOf(img, p.box, p.glyphs.map((g) => byId.get(g)))) });
+    for (const p of shown) crops.push({ panel: p.id, kind: p.kind, lettering: p.tags.includes('lettering'), ...(await cropOf(img, p.box, p.glyphs.map((g) => byId.get(g)), p.tags.includes('lettering'))) });
     const text = {
       action: 'specimen', id, panels, traits: rec.traits.map((t) => t.statement),
       scores: rec.scores.filter((c) => c.position || c.grade != null).map((c) => ({ set: c.set, category: c.category, position: c.position?.label ?? c.position?.value ?? null, grade: c.grade, confidence: c.confidence, basis: c.basis })),
@@ -191,17 +191,24 @@ export function referenceTools(shared) {
     return { toolContent: text, toolImages: crops.map((c) => ({ media_type: 'image/png', data: toBase64(c.png) })) };
   }
 
-  /** A panel's crop, grey, at most 768 px wide, and its glyph ids by line, left to right. */
-  async function cropOf(/** @type {any} */ img, /** @type {number[]} */ box, /** @type {any[]} */ glyphs) {
+  /**
+   * A panel's crop, at most 768 px wide and 1,568 px tall (the chat's own cap on an image's long edge), and its glyph ids by line, left to right. Grey, except a lettering
+   * panel, which keeps its colour: there a colour can be what tells one word from the next.
+   */
+  async function cropOf(/** @type {any} */ img, /** @type {number[]} */ box, /** @type {any[]} */ glyphs, colour = false) {
     const [x0, y0, x1, y1] = box;
-    const k = Math.min(1, 768 / (x1 - x0));
+    const k = Math.min(1, 768 / (x1 - x0), 1568 / (y1 - y0));
     const w = Math.max(1, Math.round((x1 - x0) * k)), h = Math.max(1, Math.round((y1 - y0) * k));
-    const idx = new Uint8Array(w * h);
+    const rgb = new Uint8Array(w * h * 3), idx = new Uint8Array(w * h);
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-      const o = ((y0 + Math.floor(y / k)) * img.width + x0 + Math.floor(x / k)) * 4;
-      idx[y * w + x] = Math.round(0.299 * img.rgba[o] + 0.587 * img.rgba[o + 1] + 0.114 * img.rgba[o + 2]);
+      const o = ((y0 + Math.floor(y / k)) * img.width + x0 + Math.floor(x / k)) * 4, i = y * w + x;
+      // Composited onto white: a transparent PNG's clear pixels are often stored black.
+      const a = img.rgba[o + 3] / 255, r = img.rgba[o] * a + 255 * (1 - a), g = img.rgba[o + 1] * a + 255 * (1 - a), b = img.rgba[o + 2] * a + 255 * (1 - a);
+      rgb[3 * i] = Math.round(r); rgb[3 * i + 1] = Math.round(g); rgb[3 * i + 2] = Math.round(b);
+      idx[i] = Math.round(0.299 * r + 0.587 * g + 0.114 * b);
     }
-    const png = await encodePalettePNG(w, h, idx, Array.from({ length: 256 }, (_, i) => [i, i, i]));
+    // A lettering crop is sent in full colour: a palette bands soft edges and tinted paper.
+    const png = colour ? await encodeRGBPNG(w, h, rgb) : await encodePalettePNG(w, h, idx, Array.from({ length: 256 }, (_, i) => [i, i, i]));
     /** @type {Map<number, string[]>} */
     const lines = new Map();
     for (const g of [...glyphs].sort((a, b) => a.line - b.line || a.box[0] - b.box[0])) lines.set(g.line, [...(lines.get(g.line) ?? []), g.id]);
@@ -289,3 +296,4 @@ export function referenceTools(shared) {
 
   return { reference };
 }
+
