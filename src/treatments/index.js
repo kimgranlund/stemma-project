@@ -114,8 +114,9 @@ const liveCache = new WeakMap();
 export function liveLayer(layer, env = {}, { only } = {}) {
   const list = (layer.treatments ?? []).filter((t) => !only || only.includes(t.id));
   if (!list.length) return { layer, applied: [], skipped: [], inked: false };
-  // What the outline depends on besides this layer (a corner component's profile layer).
-  const deps = list.flatMap((t) => getTreatment(t.type).deps?.(effectiveParams(t, env), env) ?? []);
+  // What the outline depends on besides this layer (a corner component's profile layer, the
+  // first master's layer for flow strands).
+  const deps = list.flatMap((t) => getTreatment(t.type).deps?.(effectiveParams(t, env), env, layer) ?? []);
   let hit = !only && liveCache.get(layer);
   if (hit && hit.env === env && hit.deps.length === deps.length && hit.deps.every((d, i) => d === deps[i])) return hit.result;
   const inked = list.some((t) => isJunction(t.target));

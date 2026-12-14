@@ -83,6 +83,17 @@ test('a drag frame under live flow strands (#295) redraws them inside the budget
   assert.ok(ms < BUDGET_MS, `live strands took ${ms.toFixed(2)} ms a frame (median), over the ${BUDGET_MS} ms budget`);
 });
 
+test('a drag frame under live flow strands through the n\'s junction (#295, slice 3) redraws them inside the budget', async () => {
+  const s = createSession({ font: createSampleFont(), glyph: 'n' });
+  await runCommand(s, 'apply fillLines n --pattern flow --count 6 --weight 4');
+  const master = s.state.master;
+  const layer = s.font.glyphs.n.layers[master];
+  assert.equal(s.live(layer, master).applied.length, 1, 'the n carries live strands');
+  const node = layer.paths[0].points.find((p) => p.kind === 'node').id;
+  const ms = frameMedian(layer, (i) => ({ op: 'moveNodes', args: { ids: [node], dx: i % 2 ? -1 : 1, dy: 0 } }), (l) => assert.equal(s.live(l, master).applied.length, 1));
+  assert.ok(ms < BUDGET_MS, `live strands through a junction took ${ms.toFixed(2)} ms a frame (median), over the ${BUDGET_MS} ms budget`);
+});
+
 test('a drag frame on a glyph with a live corner component redraws the fitted profile inside the budget', async () => {
   const s = createSession({ font: profileFont(), glyph: 'F' });
   const r = await s.tools.apply('cornerComponent', ['F/Light/p1/n2'], { source: '_corner.round', scaleX: 1.5, scaleY: 1 });

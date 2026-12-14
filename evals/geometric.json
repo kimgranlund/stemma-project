@@ -7355,25 +7355,98 @@
    ]
   },
   {
-   "id": "treat-fill-lines-flow-junction-skipped",
+   "id": "treat-fill-lines-flow-junction-live",
    "category": "treatment",
-   "request": "Fill the n with strands along its strokes.",
+   "request": "Fill the n with five strands along its strokes, 6 units thick.",
    "glyph": "n",
    "calls": [
-    "apply fillLines n --pattern flow --count 5"
+    "apply fillLines n --pattern flow --count 5 --weight 6"
    ],
    "expect": [
     {
      "result": "applied",
-     "equals": false
+     "equals": true
     },
     {
-     "result": "skippedCount",
-     "equals": 1
+     "ink": "n/Light",
+     "y": 200,
+     "live": true,
+     "runs": 10,
+     "widths": [6, 6, 6, 6, 6, 6, 6, 6, 6, 6],
+     "first": [81, 87],
+     "tolerance": 0.5
+    },
+    {
+     "ink": "n/Bold",
+     "y": 200,
+     "live": true,
+     "runs": 10,
+     "widths": [6, 6, 6, 6, 6, 6, 6, 6, 6, 6],
+     "tolerance": 0.5
     },
     {
      "pathCount": "n/Light",
      "equals": 1
+    }
+   ]
+  },
+  {
+   "id": "treat-fill-lines-flow-junction-bake",
+   "category": "treatment",
+   "request": "Turn the n into five strands along each stroke, stopping at the shoulder, and make them real paths.",
+   "glyph": "n",
+   "calls": [
+    "apply fillLines n --pattern flow --count 5 --weight 6 --bake"
+   ],
+   "expect": [
+    {
+     "result": "applied",
+     "equals": true
+    },
+    {
+     "pathCount": "n/Light",
+     "equals": 15
+    },
+    {
+     "pathCount": "n/Bold",
+     "equals": 15
+    },
+    {
+     "nodeCount": "n/Bold",
+     "equals": 1440
+    },
+    {
+     "compatible": true
+    }
+   ]
+  },
+  {
+   "id": "treat-fill-lines-flow-ring-bake",
+   "category": "treatment",
+   "request": "Run four strands round the o along its stroke and make them real paths.",
+   "glyph": "o",
+   "calls": [
+    "apply fillLines o --pattern flow --count 4 --bake"
+   ],
+   "expect": [
+    {
+     "result": "applied",
+     "equals": true
+    },
+    {
+     "pathCount": "o/Light",
+     "equals": 8
+    },
+    {
+     "pathCount": "o/Bold",
+     "equals": 8
+    },
+    {
+     "nodeCount": "o/Light",
+     "equals": 512
+    },
+    {
+     "compatible": true
     }
    ]
   }

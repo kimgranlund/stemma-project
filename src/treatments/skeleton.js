@@ -1,0 +1,578 @@
+// The skeleton of a shape, for the flow pattern of fill with lines (GitHub #295, slice 3): the
+// shape read as branches (strokes) between terminals and junctions, each with the lines across
+// it from one wall to the other, which the strands are spread along.
+//
+//      terminal ┌─┐                    The outline is sampled densely. From each sample a ball
+//               │ │  ┌────┐            grows inward until it touches the outline again (the
+//               │ │╱      ╲           shrinking ball of Ma, Bae and Choi, 2012), so each sample
+//               │ ●  junction│         gets a partner on the opposite wall. Along a stroke the
+//               │ │        │ │         partners move steadily along the other wall; where they
+//               │ │        │ │         jump, the outline has passed a junction or turned round
+//               └─┘        └─┘         a terminal. A stretch of samples with steady partners is
+//            terminal    terminal      a run; two runs that are each other's partners are the
+//                                      two walls of one branch.
+//
+// A pair whose contacts lie close together along the outline (fewer than LOCAL radii apart) is a
+// corner or a cap, not two walls: such samples belong to no wall, which prunes the spurs a
+// skeleton grows into every convex corner. A terminal is the stretch between a branch's two
+// walls: the walls run on to its two corners (a cut end) or to its tip (a round end). A junction
+// is where several branches' walls end; the lines across each branch stop at the edge of the
+// junction's widest inscribed circle, leaving a small open joint. A branch whose walls run all
+// the way round two loops (an o) is a closed ring.
+//
+// Every master reads its own skeleton. Branches are ordered by where their walls sit along the
+// paths (segment and fraction, the same in every compatible master) and run from that wall
+// forward, so masters with the same skeleton give the same strands in the same order;
+// signature() says what to compare.
+//
+// Source: J. Ma, S. W. Bae, S. Choi, "3D medial axis point approximation using nearest neighbors
+// and the normal field", The Visual Computer 28 (2012), checked 14 December 2026; here in 2D, on
+// outline samples.
+
+import { segmentsOf, segmentCubic } from '../core/model.js';
+import { cubicAt, polygonArea } from '../core/geometry.js';
+
+/** @import { Vec } from '../core/types.js' */
+
+/**
+ * A branch: its lines across, from wall a to wall b, in order from one end to the other, and
+ * what each end is. A closed branch (a ring) has no ends and its first line is not repeated.
+ * @typedef {{ a: Vec[], b: Vec[], closed: boolean, ends: [EndKind, EndKind], walls: [number, number] }} Branch
+ * @typedef {'cut' | 'round' | 'junction' | 'none'} EndKind
+ */
+
+const STEPS = 12; // line pieces per curve when flattening
+const SHARP = 30; // degrees: a flattened point that turns more is a corner, sampled on its own
+const FAN = 10; // degrees between the samples fanned round a concave corner
+const LOCAL = 4; // a pair whose contacts are fewer than this many radii apart along the outline is a corner or a cap
+const FACING = Math.cos((145 * Math.PI) / 180); // contacts less than 145° apart round the ball are a corner, not two walls
+const JUMP = 4; // wall samples a partner may move between neighbours and still be the same wall
+const MIN_RUN = 2; // a run of fewer wall samples is noise at a junction
+const CORNER = 40; // degrees: a cap's corners turn this much, measured over reach (as flowLines.js does)
+
+/**
+ * The skeleton of one part: an outer path and the counters inside it.
+ * @param {any[]} paths the outer path first, then its counters
+ * @param {{ spacing: number, reach: number }} o sample spacing and the length a corner's turn is measured over
+ * @returns {{ branches: Branch[], junctions: { at: Vec, r: number }[] } | { reason: string }}
+ */
+export function skeletonOf(paths, { spacing, reach }) {
+  const S = sampleLoops(paths, spacing);
+  if (S.n < 8) return { reason: 'the shape is too small to follow' };
+  const B = balls(S);
+  const local = localPairs(S, B);
+  const runs = runsOf(S, B, local);
+  if (!runs.length) return { reason: 'the shape has no two walls to run strands between' };
+  const runOf = new Int32Array(S.n).fill(-1);
+  for (const [k, r] of runs.entries()) for (const i of r.all) runOf[i] = k;
+  // Each run's partner run is the one most of its samples' partners fall in.
+  const mate = runs.map((r) => {
+    const votes = new Map();
+    for (const i of r.core) { const m = runOf[B.partner[i]]; if (m >= 0) votes.set(m, (votes.get(m) ?? 0) + 1); }
+    let best = -1, most = 0;
+    for (const [m, v] of votes) if (v > most) { most = v; best = m; }
+    return best;
+  });
+  /** @type {[number, number][]} */
+  const pairs = [];
+  for (let k = 0; k < runs.length; k++) {
+    const m = mate[k];
+    if (m > k && mate[m] === k) pairs.push([k, m]);
+  }
+  if (!pairs.length) return { reason: 'the shape has no two walls to run strands between' };
+  const paired = new Set(pairs.flat());
+  // Wall A is the run that comes first along the paths; the branch runs forward along it.
+  const ordered = pairs.map(([p, q]) => (before(runs[p], runs[q]) ? [p, q] : [q, p])).sort((x, y) => (before(runs[x[0]], runs[y[0]]) ? -1 : 1));
+  const raw = ordered.map(([p, q]) => branchOf(S, B, runs, runOf, paired, p, q, reach));
+  // Ends that meet at a junction: their end lines lie within each other's balls.
+  const ends = raw.flatMap((b, k) => b.endBalls.map((ball, side) => ({ k, side, ball }))).filter((e) => e.ball);
+  /** @type {number[]} */
+  const group = ends.map((_, i) => i);
+  const find = (/** @type {number} */ i) => { while (group[i] !== i) i = group[i] = group[group[i]]; return i; };
+  for (let i = 0; i < ends.length; i++) for (let j = i + 1; j < ends.length; j++) {
+    const a = /** @type {{ x: number, y: number, r: number }} */ (ends[i].ball), b = /** @type {{ x: number, y: number, r: number }} */ (ends[j].ball);
+    if (Math.hypot(a.x - b.x, a.y - b.y) < 1.5 * (a.r + b.r)) group[find(i)] = find(j);
+  }
+  /** @type {Map<number, { x: number, y: number, r: number }>} */
+  const widest = new Map();
+  for (const [i, e] of ends.entries()) {
+    const g = find(i);
+    // The junction's widest inscribed circle: the biggest ball centred near its ends.
+    const near = /** @type {{ x: number, y: number, r: number }} */ (e.ball);
+    let best = widest.get(g) ?? near;
+    for (let s = 0; s < S.n; s++) {
+      const d = Math.hypot(B.cx[s] - near.x, B.cy[s] - near.y);
+      if (d < near.r && B.r[s] > best.r) best = { x: B.cx[s], y: B.cy[s], r: B.r[s] };
+    }
+    widest.set(g, best);
+  }
+  /** @type {Branch[]} */
+  const branches = [];
+  for (const [k, b] of raw.entries()) {
+    let { a, b: bb } = b.cross;
+    // Lines whose middle is inside a junction's circle are dropped, from that end inward.
+    for (const side of [0, 1]) {
+      if (b.ends[side] !== 'junction') continue;
+      const i = ends.findIndex((e) => e.k === k && e.side === side);
+      const J = /** @type {{ x: number, y: number, r: number }} */ (widest.get(find(i)));
+      const inside = (/** @type {number} */ m) => Math.hypot((a[m].x + bb[m].x) / 2 - J.x, (a[m].y + bb[m].y) / 2 - J.y) < J.r;
+      if (side === 0) { let m = 0; while (m < a.length && inside(m)) m++; a = a.slice(m); bb = bb.slice(m); } else { let m = a.length; while (m > 0 && inside(m - 1)) m--; a = a.slice(0, m); bb = bb.slice(0, m); }
+    }
+    if (a.length < 2) return { reason: 'a stroke is shorter than the junction it meets is wide' };
+    branches.push({ a, b: bb, closed: b.closed, ends: b.ends, walls: [runs[ordered[k][0]].loop, runs[ordered[k][1]].loop] });
+  }
+  return { branches, junctions: [...new Set(ends.map((_, i) => find(i)))].map((g) => { const J = /** @type {{ x: number, y: number, r: number }} */ (widest.get(g)); return { at: { x: J.x, y: J.y }, r: J.r }; }) };
+}
+
+/**
+ * What must match between masters for their strands to correspond: each branch's ends and the
+ * loops its walls run along, in order.
+ * @param {{ branches: Branch[] }} sk
+ */
+export function signature(sk) {
+  return sk.branches.map((b) => (b.closed ? `ring ${b.walls.join('/')}` : `${b.ends.join('-')} ${b.walls.join('/')}`)).join(', ');
+}
+
+/**
+ * The outline sampled every spacing units, each sample with its inward normal: outer loop
+ * counterclockwise and counters clockwise, so the inside is always on the left. A corner sharper
+ * than SHARP° is a sample of its own; a concave one gets a fan of samples whose normals turn
+ * from one side's to the other's, so the balls sweep round it. Sampling starts at each path's
+ * first node.
+ * @param {any[]} paths @param {number} spacing
+ */
+function sampleLoops(paths, spacing) {
+  /** @type {number[]} */ const x = [], y = [], nx = [], ny = [], loop = [], s = [], u = [];
+  /** @type {number[]} */ const first = [], count = [], total = [];
+  for (const [L, path] of paths.entries()) {
+    /** @type {Vec[]} */ let pts = [];
+    /** @type {number[]} */ let us = [];
+    const segs = segmentsOf(path);
+    for (const [k, seg] of segs.entries()) {
+      const c = segmentCubic(path, seg);
+      const steps = seg.type === 'line' ? 1 : STEPS;
+      for (let i = 0; i < steps; i++) {
+        const p = i ? cubicAt(c, i / steps) : { x: c[0].x, y: c[0].y };
+        const last = pts[pts.length - 1];
+        if (last && Math.hypot(p.x - last.x, p.y - last.y) < 1e-6) continue;
+        pts.push(p); us.push(k + i / steps);
+      }
+    }
+    while (pts.length > 1 && Math.hypot(pts[0].x - pts[pts.length - 1].x, pts[0].y - pts[pts.length - 1].y) < 1e-6) { pts.pop(); us.pop(); }
+    if (pts.length < 3) continue;
+    const want = L === 0 ? 1 : -1;
+    // Positions along the path run from 0 at its first node round to segs.length back at it;
+    // reversed, they run down from segs.length, so they still change steadily along the loop.
+    let wrap = segs.length;
+    if (Math.sign(polygonArea(pts)) !== want) {
+      pts = [pts[0], ...pts.slice(1).reverse()];
+      us = [segs.length, ...us.slice(1).reverse()];
+      wrap = 0;
+    }
+    const m = pts.length;
+    const left = (/** @type {number} */ i) => {
+      const a = pts[i], b = pts[(i + 1) % m], l = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+      return { x: -(b.y - a.y) / l, y: (b.x - a.x) / l };
+    };
+    const turn = pts.map((_, i) => {
+      const a = pts[(i - 1 + m) % m], p = pts[i], b = pts[(i + 1) % m];
+      const ux = p.x - a.x, uy = p.y - a.y, vx = b.x - p.x, vy = b.y - p.y;
+      return Math.atan2(ux * vy - uy * vx, ux * vx + uy * vy) * (180 / Math.PI);
+    });
+    const anchors = pts.map((_, i) => i).filter((i) => i === 0 || Math.abs(turn[i]) > SHARP);
+    first.push(x.length);
+    let arc = 0;
+    for (const [ai, i] of anchors.entries()) {
+      const j = anchors[(ai + 1) % anchors.length] === 0 && ai === anchors.length - 1 ? m : anchors[ai + 1] ?? m;
+      // The anchor itself: one sample, or a fan round a concave corner.
+      const n1 = left((i - 1 + m) % m), n2 = left(i);
+      if (turn[i] < -SHARP) {
+        const k = Math.ceil(-turn[i] / FAN) + 1, a = (turn[i] * Math.PI) / 180;
+        for (let f = 0; f < k; f++) {
+          const t = (a * f) / (k - 1), c = Math.cos(t), sn = Math.sin(t);
+          x.push(pts[i].x); y.push(pts[i].y); nx.push(n1.x * c - n1.y * sn); ny.push(n1.x * sn + n1.y * c); loop.push(L); s.push(arc); u.push(us[i]);
+        }
+      } else {
+        const bx = n1.x + n2.x, by = n1.y + n2.y, l = Math.hypot(bx, by) || 1;
+        x.push(pts[i].x); y.push(pts[i].y); nx.push(bx / l); ny.push(by / l); loop.push(L); s.push(arc); u.push(us[i]);
+      }
+      // Evenly along the polyline to the next anchor.
+      /** @type {number[]} */ const cum = [0];
+      for (let q = i; q < j; q++) { const a = pts[q % m], b = pts[(q + 1) % m]; cum.push(cum[cum.length - 1] + Math.hypot(b.x - a.x, b.y - a.y)); }
+      const len = cum[cum.length - 1];
+      const pieces = Math.max(1, Math.round(len / spacing));
+      let q = 0;
+      for (let k = 1; k < pieces; k++) {
+        const d = (k / pieces) * len;
+        while (q < cum.length - 2 && cum[q + 1] < d) q++;
+        const a = pts[(i + q) % m], b = pts[(i + q + 1) % m], t = (d - cum[q]) / (cum[q + 1] - cum[q] || 1);
+        // Each piece of the polyline is straight, so its samples share its normal.
+        const na = left((i + q) % m);
+        const ua = us[(i + q) % m], ub = (i + q + 1) % m === 0 ? wrap : us[(i + q + 1) % m];
+        x.push(a.x + (b.x - a.x) * t); y.push(a.y + (b.y - a.y) * t); nx.push(na.x); ny.push(na.y); loop.push(L); s.push(arc + d); u.push(ua + (ub - ua) * t);
+      }
+      arc += len;
+    }
+    count.push(x.length - first[first.length - 1]);
+    total.push(arc);
+  }
+  return { x: Float64Array.from(x), y: Float64Array.from(y), nx: Float64Array.from(nx), ny: Float64Array.from(ny), loop: Int32Array.from(loop), s: Float64Array.from(s), u: Float64Array.from(u), first, count, total, n: x.length };
+}
+
+/** @typedef {ReturnType<typeof sampleLoops>} Samples */
+/** @typedef {ReturnType<typeof balls>} Balls */
+
+/**
+ * The shrinking ball at every sample: start with a ball bigger than the shape, tangent at the
+ * sample; while another sample lies inside it, shrink it to the ball through that sample. The
+ * last sample it shrank to is the partner. Nearest samples come from a grid over the shape.
+ * @param {Samples} S
+ */
+function balls(S) {
+  const { n, x, y, nx, ny } = S;
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (let i = 0; i < n; i++) { if (x[i] < x0) x0 = x[i]; if (x[i] > x1) x1 = x[i]; if (y[i] < y0) y0 = y[i]; if (y[i] > y1) y1 = y[i]; }
+  const size = Math.max(x1 - x0, y1 - y0, 1e-6) / 24;
+  const W = Math.floor((x1 - x0) / size) + 1, H = Math.floor((y1 - y0) / size) + 1;
+  const head = new Int32Array(W * H).fill(-1), next = new Int32Array(n);
+  const cx = (/** @type {number} */ v) => Math.min(W - 1, Math.max(0, Math.floor((v - x0) / size)));
+  const cy = (/** @type {number} */ v) => Math.min(H - 1, Math.max(0, Math.floor((v - y0) / size)));
+  for (let i = 0; i < n; i++) { const c = cy(y[i]) * W + cx(x[i]); next[i] = head[c]; head[c] = i; }
+  /** The sample nearest (qx, qy), other than any at (px, py). */
+  const nearest = (/** @type {number} */ qx, /** @type {number} */ qy, /** @type {number} */ px, /** @type {number} */ py) => {
+    let best = Infinity, at = -1;
+    const gx = cx(qx), gy = cy(qy);
+    // Cells r rings out are at least (r - 1) cells away; stop once nothing there can be nearer.
+    for (let r = 0; r < Math.max(W, H); r++) {
+      if (r > 0 && best <= ((r - 1) * size) ** 2) break;
+      for (let i = gx - r; i <= gx + r; i++) for (let j = gy - r; j <= gy + r; j++) {
+        if (i < 0 || j < 0 || i >= W || j >= H || (Math.abs(i - gx) !== r && Math.abs(j - gy) !== r)) continue;
+        for (let k = head[j * W + i]; k >= 0; k = next[k]) {
+          if (Math.abs(x[k] - px) < 1e-9 && Math.abs(y[k] - py) < 1e-9) continue;
+          const d = (x[k] - qx) ** 2 + (y[k] - qy) ** 2;
+          if (d < best) { best = d; at = k; }
+        }
+      }
+    }
+    return { at, d: Math.sqrt(best) };
+  };
+  const R = new Float64Array(n), CX = new Float64Array(n), CY = new Float64Array(n), partner = new Int32Array(n).fill(-1);
+  const TX = new Float64Array(n), TY = new Float64Array(n), TS = new Float64Array(n);
+  const big = Math.hypot(x1 - x0, y1 - y0);
+  let guess = big;
+  for (let i = 0; i < n; i++) {
+    // Start from a ball a little bigger than the last one, and double it while it is empty: a
+    // ball that holds no sample cannot shrink, so it would stop too small.
+    let r = Math.min(big, 2 * guess), mate = -1;
+    while (r < big) {
+      const q = nearest(x[i] + nx[i] * r, y[i] + ny[i] * r, x[i], y[i]);
+      if (q.at >= 0 && q.d < r) break;
+      r = Math.min(big, 2 * r);
+    }
+    for (let it = 0; it < 60; it++) {
+      const qx = x[i] + nx[i] * r, qy = y[i] + ny[i] * r;
+      const q = nearest(qx, qy, x[i], y[i]);
+      if (q.at < 0 || q.d >= r * (1 - 1e-9)) break;
+      const dx = x[q.at] - x[i], dy = y[q.at] - y[i], dn = dx * nx[i] + dy * ny[i];
+      if (!(dn > 1e-12)) break;
+      const r2 = (dx * dx + dy * dy) / (2 * dn);
+      if (!(r2 < r)) break;
+      r = r2; mate = q.at;
+    }
+    // At a fanned corner every sample sits on one point: the partner is the one facing the ball.
+    if (mate >= 0) {
+      const ox = x[mate], oy = y[mate], bx = x[i] + nx[i] * r - ox, by = y[i] + ny[i] * r - oy;
+      let lo = mate, hi = mate;
+      while (lo > 0 && x[lo - 1] === ox && y[lo - 1] === oy) lo--;
+      while (hi < n - 1 && x[hi + 1] === ox && y[hi + 1] === oy) hi++;
+      for (let k = lo; k <= hi; k++) if (nx[k] * bx + ny[k] * by > nx[mate] * bx + ny[mate] * by) mate = k;
+    }
+    guess = Math.max(r, size / 4);
+    R[i] = r; CX[i] = x[i] + nx[i] * r; CY[i] = y[i] + ny[i] * r; partner[i] = mate;
+    // Where the ball touches the other wall: the nearest point to its centre on the outline
+    // either side of the partner sample, not the sample itself, so lines across do not zigzag.
+    if (mate >= 0) {
+      const L = S.loop[mate], f = S.first[L], c = S.count[L], t = S.total[L];
+      let best = Infinity;
+      for (const step of [-1, 1]) {
+        // The neighbour that side, past any samples on the same point (a fan).
+        let k = mate;
+        for (let g = 0; g < c && x[k] === x[mate] && y[k] === y[mate]; g++) k = f + ((k - f + step + c) % c);
+        const ax = x[mate], ay = y[mate], dx = x[k] - ax, dy = y[k] - ay, l2 = dx * dx + dy * dy;
+        const w = l2 ? Math.max(0, Math.min(1, ((CX[i] - ax) * dx + (CY[i] - ay) * dy) / l2)) : 0;
+        const px = ax + dx * w, py = ay + dy * w, d = (px - CX[i]) ** 2 + (py - CY[i]) ** 2;
+        if (d < best) { best = d; TX[i] = px; TY[i] = py; TS[i] = (((S.s[mate] + step * w * Math.sqrt(l2)) % t) + t) % t; }
+      }
+    }
+  }
+  return { r: R, cx: CX, cy: CY, partner, tx: TX, ty: TY, ts: TS };
+}
+
+/**
+ * Which samples pair with a point near them along the same loop, or with one that does not face
+ * them across the ball: a convex corner's spur or a cap. They belong to no wall.
+ * @param {Samples} S @param {Balls} B
+ */
+function localPairs(S, B) {
+  const out = new Uint8Array(S.n);
+  for (let i = 0; i < S.n; i++) {
+    const j = B.partner[i];
+    if (j < 0) { out[i] = 1; continue; }
+    // Two walls touch the ball on opposite sides; a corner's two sides touch it at an angle.
+    const ax = S.x[i] - B.cx[i], ay = S.y[i] - B.cy[i], bx = S.x[j] - B.cx[i], by = S.y[j] - B.cy[i];
+    if ((ax * bx + ay * by) / ((Math.hypot(ax, ay) * Math.hypot(bx, by)) || 1) > FACING) { out[i] = 1; continue; }
+    if (S.loop[j] !== S.loop[i]) continue;
+    const t = S.total[S.loop[i]], d = Math.abs(S.s[j] - S.s[i]);
+    if (Math.min(d, t - d) < LOCAL * B.r[i]) out[i] = 1;
+  }
+  return out;
+}
+
+/**
+ * A run: a stretch of one loop whose wall samples (core) have partners moving steadily along
+ * another stretch. all holds every sample from its first wall sample to its last, cap and corner
+ * samples between them included.
+ * @typedef {{ loop: number, start: number, end: number, core: number[], all: number[], cyclic: boolean, key: number }} Run
+ */
+
+/**
+ * The runs of every loop.
+ * @param {Samples} S @param {Balls} B @param {Uint8Array} local
+ * @returns {Run[]}
+ */
+function runsOf(S, B, local) {
+  // Wall samples counted along each loop, so a partner's move skips corners and caps between.
+  const wallIndex = new Int32Array(S.n), walls = S.first.map(() => 0);
+  // The samples fanned round one corner count once.
+  for (let i = 0; i < S.n; i++) {
+    const same = i > 0 && S.loop[i - 1] === S.loop[i] && S.x[i - 1] === S.x[i] && S.y[i - 1] === S.y[i];
+    if (!local[i] && !same) walls[S.loop[i]]++;
+    wallIndex[i] = walls[S.loop[i]];
+  }
+  const offset = (/** @type {number} */ L, /** @type {number} */ a, /** @type {number} */ b) => (((b - a) % S.count[L]) + S.count[L]) % S.count[L];
+  /** Whether sample i carries on the run from prev to start. */
+  const carries = (/** @type {number} */ start, /** @type {number} */ prev, /** @type {number} */ i) => {
+    const p = B.partner[prev], q = B.partner[i];
+    if (p < 0 || q < 0 || S.loop[p] !== S.loop[q]) return false;
+    const L = S.loop[q], d = Math.abs(wallIndex[p] - wallIndex[q]);
+    if (Math.min(d, walls[L] - d) > JUMP) return false;
+    // Turning round a terminal, the partners come back along the run itself.
+    if (L === S.loop[i] && offset(L, start - S.first[L], q - S.first[L]) <= offset(L, start - S.first[L], i - S.first[L])) return false;
+    return true;
+  };
+  /** @type {Run[]} */
+  const runs = [];
+  for (let L = 0; L < S.first.length; L++) {
+    const f = S.first[L], c = S.count[L];
+    /** @type {Run[]} */
+    const mine = [];
+    /** @type {Run | null} */
+    let cur = null;
+    for (let k = 0; k < c; k++) {
+      const i = f + k;
+      if (local[i]) continue;
+      if (cur && carries(cur.start, cur.end, i)) { cur.end = i; cur.core.push(i); continue; }
+      cur = { loop: L, start: i, end: i, core: [i], all: [], cyclic: false, key: 0 };
+      mine.push(cur);
+    }
+    // The run that ends the loop may carry on into the one that starts it.
+    if (mine.length > 1) {
+      const last = /** @type {Run} */ (mine[mine.length - 1]), head = mine[0];
+      if (carries(last.start, last.end, head.start)) {
+        head.core = [...last.core, ...head.core]; head.start = last.start; mine.pop();
+      }
+    } else if (mine.length === 1) {
+      const r = mine[0];
+      if (r.core.length === S.count[L] - local.slice(f, f + c).reduce((a, b) => a + b, 0) && carries(r.start, r.end, r.start)) r.cyclic = true;
+    }
+    for (const r of mine) {
+      if (r.core.length < MIN_RUN) continue;
+      for (let k = 0, len = r.cyclic ? c : offset(L, r.start, r.end) + 1; k < len; k++) r.all.push(f + ((r.start - f + k) % c));
+      r.key = L * 1e6 + S.u[r.core[r.core.length >> 1]];
+      runs.push(r);
+    }
+  }
+  return runs;
+}
+
+/** Whether run p comes before run q along the paths. @param {Run} p @param {Run} q */
+const before = (p, q) => p.key < q.key;
+
+/**
+ * One branch from its two walls: the lines across it, the kind of each end, and the ball at each
+ * end that is a junction.
+ * @param {Samples} S @param {Balls} B @param {Run[]} runs @param {Int32Array} runOf @param {Set<number>} paired
+ * @param {number} pa @param {number} pb @param {number} reach
+ */
+function branchOf(S, B, runs, runOf, paired, pa, pb, reach) {
+  const A = runs[pa], Bw = runs[pb];
+  const pos = (/** @type {number} */ i) => ({ x: S.x[i], y: S.y[i] });
+  const closed = A.cyclic && Bw.cyclic;
+  // Fractions along each wall: A forward from its start, B backward from its end.
+  const arc = (/** @type {number} */ L, /** @type {number} */ from, /** @type {number} */ to) => { const t = S.total[L], d = S.s[to] - S.s[from]; return ((d % t) + t) % t; };
+  const lenA = closed ? S.total[A.loop] : arc(A.loop, A.start, A.end), lenB = closed ? S.total[Bw.loop] : arc(Bw.loop, Bw.start, Bw.end);
+  const originB = closed ? B.partner[A.start] : Bw.end;
+  // The same, from a length along the loop (where a ball touches between samples).
+  const along = (/** @type {number} */ L, /** @type {number} */ from, /** @type {number} */ to) => { const t = S.total[L], d = to - from; return ((d % t) + t) % t; };
+  const tAs = (/** @type {number} */ sv) => along(A.loop, S.s[A.start], sv) / (lenA || 1);
+  const tBs = (/** @type {number} */ sv) => along(Bw.loop, sv, S.s[originB]) / (lenB || 1);
+  const tA = (/** @type {number} */ i) => tAs(S.s[i]);
+  const tB = (/** @type {number} */ j) => tBs(S.s[j]);
+  /** @type {{ a: Vec, b: Vec, ta: number, tb: number }[]} */
+  let lines = [];
+  // From each wall's samples to their partners on the other, filling corners and caps inside a
+  // wall by interpolating the partners either side.
+  const side = (/** @type {Run} */ own, /** @type {number} */ other, /** @type {boolean} */ isA) => {
+    const core = new Set(own.core);
+    /** @type {({ p: Vec, q: Vec, t: number } | null)[]} */
+    const found = own.all.map((i) => {
+      const j = B.partner[i];
+      if (j < 0 || runOf[j] !== other || !core.has(i)) return null;
+      const q = { x: B.tx[i], y: B.ty[i] };
+      return { p: pos(i), q, t: isA ? tBs(B.ts[i]) : tAs(B.ts[i]) };
+    });
+    const ts = own.all.map((i) => (isA ? tA(i) : tB(i)));
+    let prev = -1;
+    for (let k = 0; k < found.length; k++) {
+      if (!found[k]) continue;
+      if (prev >= 0 && k - prev > 1) {
+        const f0 = /** @type {{ p: Vec, q: Vec, t: number }} */ (found[prev]), f1 = /** @type {{ p: Vec, q: Vec, t: number }} */ (found[k]);
+        for (let m = prev + 1; m < k; m++) {
+          const w = (ts[m] - ts[prev]) / (ts[k] - ts[prev] || 1);
+          found[m] = { p: pos(own.all[m]), q: { x: f0.q.x + (f1.q.x - f0.q.x) * w, y: f0.q.y + (f1.q.y - f0.q.y) * w }, t: f0.t + (f1.t - f0.t) * w };
+        }
+      }
+      prev = k;
+    }
+    for (const [k, f] of found.entries()) if (f) lines.push(isA ? { a: f.p, b: f.q, ta: ts[k], tb: f.t } : { a: f.q, b: f.p, ta: f.t, tb: ts[k] });
+  };
+  side(A, pb, true);
+  if (!closed) side(Bw, pa, false);
+  if (closed) {
+    // Round a ring, the partners' fractions wrap: keep each within half a turn of the last.
+    let last = lines.length ? lines[0].tb : 0;
+    for (const l of lines) { while (l.tb < last - 0.5) l.tb += 1; while (l.tb > last + 0.5) l.tb -= 1; last = l.tb; }
+    lines.sort((p, q) => p.ta - q.ta);
+  } else lines.sort((p, q) => p.ta + p.tb - (q.ta + q.tb));
+  // Lines that run back along either wall would cross their neighbours: keep a steady chain.
+  /** @type {typeof lines} */
+  const steady = [];
+  for (const l of lines) {
+    const p = steady[steady.length - 1];
+    if (p && (l.ta < p.ta - 1e-9 || l.tb < p.tb - 1e-9)) continue;
+    if (p && Math.hypot(l.a.x - p.a.x, l.a.y - p.a.y) + Math.hypot(l.b.x - p.b.x, l.b.y - p.b.y) < 1e-6) continue;
+    steady.push(l);
+  }
+  lines = steady;
+  /** @type {[EndKind, EndKind]} */
+  const ends = ['none', 'none'];
+  /** @type {({ x: number, y: number, r: number } | null)[]} */
+  const endBalls = [null, null];
+  let a = lines.map((l) => l.a), b = lines.map((l) => l.b);
+  if (!closed && lines.length) {
+    // End 0 lies between B's end and A's start; end 1 between A's end and B's start.
+    for (const e of /** @type {const} */ ([0, 1])) {
+      const from = e === 0 ? Bw.end : A.end, to = e === 0 ? A.start : Bw.start;
+      const terminal = S.loop[from] === S.loop[to] && between(S, from, to).every((i) => runOf[i] < 0 || !paired.has(runOf[i]));
+      if (!terminal) {
+        ends[e] = 'junction';
+        const i = e === 0 ? A.start : A.end, j = e === 0 ? Bw.end : Bw.start;
+        endBalls[e] = B.r[i] > B.r[j] ? { x: B.cx[i], y: B.cy[i], r: B.r[i] } : { x: B.cx[j], y: B.cy[j], r: B.r[j] };
+        continue;
+      }
+      // A terminal: the walls run on through the cap to its corners, or to its tip.
+      const cap = [from, ...between(S, from, to), to];
+      const corners = capCorners(S, cap, reach);
+      let ca, cb;
+      if (corners.length >= 2) { ca = corners[0]; cb = corners[corners.length - 1]; ends[e] = 'cut'; } else {
+        const m = e === 0 ? { x: (a[0].x + b[0].x) / 2, y: (a[0].y + b[0].y) / 2 } : { x: (a[a.length - 1].x + b[b.length - 1].x) / 2, y: (a[a.length - 1].y + b[b.length - 1].y) / 2 };
+        let far = -1, tip = cap.length >> 1;
+        if (corners.length === 1) tip = corners[0]; else for (const [k, i] of cap.entries()) { const d = Math.hypot(S.x[i] - m.x, S.y[i] - m.y); if (d > far) { far = d; tip = k; } }
+        ca = tip; cb = tip; ends[e] = 'round';
+      }
+      // e = 1: A runs on from its end to ca, B back from its start to cb (cap order is A to B).
+      const wallA = cap.slice(0, ca + 1).map(pos), wallB = cap.slice(cb).reverse().map(pos);
+      const ext = pairUp(wallA, wallB, reach / 2);
+      if (e === 1) { a = [...a, ...ext.a.slice(1)]; b = [...b, ...ext.b.slice(1)]; } else {
+        // e = 0: the cap runs from B's end to A's start, so B's side comes first.
+        // Both walls are walked from the cap's edge inward, so the lines come out in order.
+        const x = pairUp(cap.slice(cb).map(pos), cap.slice(0, ca + 1).reverse().map(pos), reach / 2);
+        a = [...x.a.slice(0, -1), ...a]; b = [...x.b.slice(0, -1), ...b];
+      }
+    }
+  }
+  return { cross: { a, b }, closed, ends, endBalls };
+}
+
+/** The samples strictly between i and j going forward along their loop. @param {Samples} S @param {number} i @param {number} j */
+function between(S, i, j) {
+  const L = S.loop[i], f = S.first[L], c = S.count[L], out = [];
+  for (let k = (i - f + 1) % c; (k + f) !== j && out.length < c; k = (k + 1) % c) out.push(f + k);
+  return out;
+}
+
+/**
+ * Positions in a cap (a list of samples) where the outline turns CORNER° or more outward over reach,
+ * as indices into the cap; of corners closer than reach, the sharper one.
+ * @param {Samples} S @param {number[]} cap @param {number} reach
+ */
+function capCorners(S, cap, reach) {
+  const L = S.loop[cap[0]], f = S.first[L], c = S.count[L], t = S.total[L];
+  const at = (/** @type {number} */ d) => {
+    d = ((d % t) + t) % t;
+    // The last sample at or before d along the loop, and the next.
+    let lo = 0, hi = c - 1;
+    while (lo < hi) { const m = (lo + hi + 1) >> 1; if (S.s[f + m] <= d) lo = m; else hi = m - 1; }
+    const p = f + lo, q = f + ((lo + 1) % c), span = (((S.s[q] - S.s[p]) % t) + t) % t || 1, w = (d - S.s[p]) / span;
+    return { x: S.x[p] + (S.x[q] - S.x[p]) * w, y: S.y[p] + (S.y[q] - S.y[p]) * w };
+  };
+  const turns = cap.map((i) => {
+    const p = { x: S.x[i], y: S.y[i] }, q = at(S.s[i] - reach), r = at(S.s[i] + reach);
+    const ux = p.x - q.x, uy = p.y - q.y, vx = r.x - p.x, vy = r.y - p.y, l = Math.hypot(ux, uy) * Math.hypot(vx, vy);
+    // Only a convex turn (to the left, the inside) is a corner of the cap; a concave one is where the cap meets another stroke.
+    return l < 1e-12 || ux * vy - uy * vx <= 0 ? 0 : Math.acos(Math.max(-1, Math.min(1, (ux * vx + uy * vy) / l))) * (180 / Math.PI);
+  });
+  /** @type {number[]} */
+  const out = [];
+  for (let k = 0; k < cap.length; k++) {
+    if (turns[k] < CORNER) continue;
+    let peak = true;
+    for (let m = 0; m < cap.length && peak; m++) {
+      if (m === k) continue;
+      const d = Math.abs(S.s[cap[m]] - S.s[cap[k]]), gap = Math.min(d, t - d);
+      if (gap <= reach && (turns[m] > turns[k] + 1e-9 || (Math.abs(turns[m] - turns[k]) <= 1e-9 && m < k))) peak = false;
+    }
+    if (peak) out.push(k);
+  }
+  return out;
+}
+
+/**
+ * Lines across between two walls walked the same way, paired by the same fraction of each's
+ * length, about every step units of the longer.
+ * @param {Vec[]} wa @param {Vec[]} wb @param {number} step
+ */
+function pairUp(wa, wb, step) {
+  const len = (/** @type {Vec[]} */ w) => w.reduce((s, p, i) => (i ? s + Math.hypot(p.x - w[i - 1].x, p.y - w[i - 1].y) : 0), 0);
+  const n = Math.max(2, Math.ceil(Math.max(len(wa), len(wb)) / step) + 1);
+  return { a: evenly(wa, n), b: evenly(wb, n) };
+}
+
+/**
+ * n points evenly by length along an open polyline, its ends included.
+ * @param {Vec[]} line @param {number} n
+ */
+function evenly(line, n) {
+  if (line.length === 1) return Array.from({ length: n }, () => ({ ...line[0] }));
+  const cum = [0];
+  for (let i = 1; i < line.length; i++) cum.push(cum[i - 1] + Math.hypot(line[i].x - line[i - 1].x, line[i].y - line[i - 1].y));
+  const total = cum[cum.length - 1], out = [];
+  let k = 0;
+  for (let i = 0; i < n; i++) {
+    const d = (i / (n - 1)) * total;
+    while (k < cum.length - 2 && cum[k + 1] < d) k++;
+    const t = (d - cum[k]) / (cum[k + 1] - cum[k] || 1);
+    out.push({ x: line[k].x + (line[k + 1].x - line[k].x) * t, y: line[k].y + (line[k + 1].y - line[k].y) * t });
+  }
+  return out;
+}
