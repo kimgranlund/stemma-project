@@ -13,7 +13,12 @@
 
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative, dirname, posix } from 'node:path';
-import { needProblem, manifestProblems } from '../../src/surfaces/index.js';
+// The surfaces module loads every manifest as it is imported, so a broken manifest must become a
+// finding of surface-needs, never a crash of the whole lint run.
+/** @type {any} */
+let surfaces = null;
+let surfacesError = '';
+try { surfaces = await import('../../src/surfaces/index.js'); } catch (err) { surfacesError = String(/** @type {any} */ (err)?.message ?? err); }
 
 // ------------------------------------------------------------ files
 
@@ -708,29 +713,40 @@ const surfaceNeeds = {
     const tools = createModelTools(registry);
     const dir = join(root, 'src', 'surfaces', 'manifests');
     return {
+      vocabulary: JSON.parse(readFileSync(join(root, 'src', 'surfaces', 'capabilities.json'), 'utf8')).capabilities,
       needs: [
         ...registry.list().flatMap(({ name }) => registry.get(name).needs.map((need) => ({ where: `op ${name}`, need }))),
         ...tools.names().flatMap((name) => tools.needs(name).map((need) => ({ where: `tool ${name}`, need }))),
       ],
-      manifests: readdirSync(dir).filter((n) => n.endsWith('.json')).map((file) => ({ file, manifest: JSON.parse(readFileSync(join(dir, file), 'utf8')) })),
+      manifests: readdirSync(dir).filter((n) => n.endsWith('.json')).map((file) => {
+        try { return { file, manifest: JSON.parse(readFileSync(join(dir, file), 'utf8')) }; } catch (err) { return { file, manifest: null, unreadable: String(/** @type {any} */ (err)?.message ?? err) }; }
+      }),
+      loadError: surfacesError,
     };
   },
-  scan: ({ needs, manifests }) => [
-      ...needs.flatMap(({ where, need }) => { const p = needProblem(need); return p ? [{ key: `${where} needs ${need}`, message: `${where}: ${p} (rule R5)` }] : []; }),
-      ...manifests.flatMap(({ file, manifest }) => [
-        ...manifestProblems(manifest).map((p) => ({ key: `manifest ${file}`, message: `src/surfaces/manifests/${file}: ${p} (rule R5)` })),
-        ...(manifest?.name === file.slice(0, -5) ? [] : [{ key: `manifest ${file} name`, message: `src/surfaces/manifests/${file}: its name is ${JSON.stringify(manifest?.name)}; name it "${file.slice(0, -5)}", as its file is called (rule R5)` }]),
-      ]),
+  scan: ({ vocabulary, needs, manifests, loadError = '' }) => loadError || !surfaces ? [{ key: 'surfaces unreadable', message: `src/surfaces/index.js could not load (${loadError || 'not loaded'}): fix the manifest or capabilities.json it names, then run node scripts/build-registries.mjs (rule R5)` }] : [
+    ...surfaces.vocabularyProblems(vocabulary).map((p) => ({ key: `vocabulary ${p.split(':')[0]}`, message: `src/surfaces/capabilities.json: ${p} (rule R5)` })),
+    ...needs.flatMap(({ where, need }) => { const p = surfaces.needProblem(need); return p ? [{ key: `${where} needs ${need}`, message: `${where}: ${p} (rule R5)` }] : []; }),
+    ...manifests.flatMap(({ file, manifest, unreadable }) => unreadable ? [{ key: `manifest ${file} unreadable`, message: `src/surfaces/manifests/${file}: not JSON (${unreadable}) (rule R5)` }] : [
+      ...surfaces.manifestProblems(manifest).map(({ capability, problem }) => ({ key: `manifest ${file}${capability ? ` ${capability}` : ''}`, message: `src/surfaces/manifests/${file}: ${problem} (rule R5)` })),
+      ...(manifest?.name === file.slice(0, -5) ? [] : [{ key: `manifest ${file} file name`, message: `src/surfaces/manifests/${file}: its name is ${JSON.stringify(manifest?.name)}; name it "${file.slice(0, -5)}", as its file is called (rule R5)` }]),
+    ]),
   ],
   bad: {
-    needs: [{ where: 'op traceImage', need: 'images:jpeg' }, { where: 'tool reference', need: 'pixels' }, { where: 'op decodeImage', need: 'images:all' }],
+    vocabulary: { storage: { values: ['opfs', 'memory'], label: 'Where' }, smell: { flag: true, values: ['rose'], label: 'Both' }, colour: { label: 'Neither' } },
+    needs: [{ where: 'op traceImage', need: 'images:jpeg' }, { where: 'tool reference', need: 'pixels' }, { where: 'op readPicture', need: 'images:all:png' }, { where: 'op decodeImage', need: 'images:all|png' }],
     manifests: [
-      { file: 'tv.json', manifest: { name: 'television', capabilities: { storage: 'tape', render: 'svg', images: 'all', workers: 'yes', export: true, gateway: false, smell: true } } },
-      { file: 'node.json', manifest: { name: 'node', capabilities: { storage: 'memory', render: 'none', images: 'png', workers: false, export: true, gateway: false } } },
+      // One broken rule per capability, each its own key, so every rule is proven: a bad value, a bad
+      // flag, one left out (gateway), one the vocabulary lacks, and a name that is not the file's.
+      { file: 'tv.json', manifest: { name: 'television', description: 'A TV.', capabilities: { storage: 'tape', render: 'svg', images: 'all', workers: 'yes', export: true, smell: true } } },
+      { file: 'bare.json', manifest: { name: 'bare', capabilities: [] } },
+      { file: 'node.json', manifest: { name: 'node', description: 'Node.', capabilities: { storage: 'memory', render: 'none', images: 'png', workers: false, export: true, gateway: false } } },
+      { file: 'broken.json', manifest: null, unreadable: 'Unexpected token' },
     ],
   },
   exact: true,
-  expect: ['op traceImage needs images:jpeg', 'tool reference needs pixels', 'manifest tv.json', 'manifest tv.json name'],
+  expect: ['vocabulary capability smell', 'vocabulary capability colour', 'op traceImage needs images:jpeg', 'tool reference needs pixels', 'op readPicture needs images:all:png',
+    'manifest tv.json storage', 'manifest tv.json workers', 'manifest tv.json gateway', 'manifest tv.json smell', 'manifest tv.json file name', 'manifest bare.json', 'manifest broken.json unreadable'],
 };
 
 // P2: derived state is a memo, not a copy kept in sync by a switch on event names. A render edge

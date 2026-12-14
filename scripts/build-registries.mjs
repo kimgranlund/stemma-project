@@ -72,6 +72,11 @@ export function schemesModule(names) {
 export function surfacesModule(names) {
   const ids = names.filter((n) => n.endsWith('.json')).map((n) => n.slice(0, -5)).sort();
   const v = (id) => id.replace(/-([a-z])/g, (_, c) => c.toUpperCase());
+  // A surface's name is its file's, and becomes an import name: lowercase words joined by hyphens.
+  const RESERVED = new Set(['case', 'default', 'class', 'function', 'import', 'export', 'new', 'delete', 'in', 'for', 'switch', 'manifests']);
+  for (const id of ids) {
+    if (!/^[a-z][a-z0-9]*(-[a-z][a-z0-9]*)*$/.test(id) || RESERVED.has(v(id)) || ids.filter((o) => v(o) === v(id)).length > 1) throw new Error(`registries: src/surfaces/manifests/${id}.json: name a surface in lowercase words joined by hyphens, as claude-code.json, and not a JavaScript keyword`);
+  }
   return [HEAD, '// Each surface is one JSON file in manifests/; src/surfaces/INDEX.md says what a manifest holds.', '',
     ...ids.map((id) => `import ${v(id)} from './manifests/${id}.json' with { type: 'json' };`), '',
     '/** The surface manifests as stored. */',

@@ -136,6 +136,7 @@ export function createRegistry() {
   function define(def) {
     if (!def.name || typeof def.run !== 'function') throw new Error('An operation needs a name and a run function');
     if (defs.has(def.name)) throw new Error(`Operation ${def.name} is already defined`);
+    if (def.needs !== undefined && (!Array.isArray(def.needs) || !def.needs.every((n) => typeof n === 'string'))) throw new Error(`Operation ${def.name}: needs is a list of surface capabilities, as ["images:all"], not ${JSON.stringify(def.needs)}`);
     const formerArgs = def.formerArgs ?? {};
     const full = {
       namespace: 'node',

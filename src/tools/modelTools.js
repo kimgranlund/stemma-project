@@ -723,7 +723,13 @@ export function createModelTools(registry) {
    * its effect; most declare none. Not in definitions(), so the model's tool list is unchanged.
    * @param {string} n @returns {string[]}
    */
-  const needs = (n) => [.../** @type {any} */ (byName.get(n))?.needs ?? []];
+  const needs = (n) => {
+    // A tool spec declares needs beside its effect when it has any; read through unknown, since most specs have none.
+    const list = /** @type {{ needs?: unknown } | undefined} */ (/** @type {unknown} */ (byName.get(n)))?.needs;
+    if (list === undefined) return [];
+    if (!Array.isArray(list) || !list.every((x) => typeof x === 'string')) throw new Error(`tool ${n}: needs is a list of surface capabilities, as ["images:all"], not ${JSON.stringify(list)}`);
+    return [...list];
+  };
 
   return { names: () => [...byName.keys()], definitions, checkInput, cliLine, dispatch, act, effect: (n) => byName.get(n)?.effect, needs };
 }
