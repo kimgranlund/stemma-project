@@ -292,3 +292,26 @@ test('modelDigest sorts keys inside objects but keeps the glyph order', async ()
   assert.equal(await modelDigest(font), await modelDigest(same));
   assert.notEqual(await modelDigest(font), await modelDigest(reordered));
 });
+
+test('a pipeline that creates a glyph keeps its ids with the pipeline line, and a tool with no line spends its ids', async () => {
+  const saved = createSampleFont();
+  ensureGlyphIds(saved);
+  const a = createSession({ font: structuredClone(saved), glyph: 'n' });
+  await runCommand(a, 'edit createGlyph glyph=K | check');
+  const lines = a.scriptText().split('\n');
+  const at = lines.indexOf(`# ids K=${a.font.glyphs.K.id}`);
+  assert.ok(at >= 0, a.scriptText());
+  assert.equal(lines[at + 1], 'edit createGlyph glyph=K | check');
+  const b = createSession({ font: structuredClone(saved), glyph: 'n' });
+  await replay(b, a.scriptText());
+  assert.equal(b.font.glyphs.K.id, a.font.glyphs.K.id);
+
+  // The recorder drains on a record with no line, so those ids never reach the next line.
+  const { scriptRecorder } = await import('../src/agent/script.js');
+  const state = { ...a.state, script: [], selection: new Set(), font: a.font };
+  const rec = scriptRecorder(state, { masterName: () => 'Light' });
+  rec.mint('Q', new Set());
+  rec.record(null);
+  rec.record('glyph n');
+  assert.ok(!state.script.some((e) => e.line.startsWith('# ids')));
+});
