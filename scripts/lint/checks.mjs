@@ -766,6 +766,26 @@ const decisions = {
   expect: ['docs/design/a.md undated decision', 'docs/design/b.md no decisions'],
 };
 
+// X10: every op is exercised by at least one geometric eval case. An op counts as named when a case's
+// calls spell it as a step (`"op": "name"`, also inside a CLI line's JSON) or as the CLI `edit name`.
+// Today's gaps are in the baseline; a new op must arrive with a case (rule X10).
+const opEvals = {
+  name: 'op-evals',
+  criteria: 'X10',
+  input: async (root) => ({
+    ops: (await import('../../src/kernel/index.js')).registry.list().map((o) => o.name),
+    calls: JSON.parse(readFileSync(join(root, 'evals', 'geometric.json'), 'utf8')).cases.map((c) => JSON.stringify(c.calls ?? [])).join('\n'),
+  }),
+  scan({ ops, calls }) {
+    const named = new Set();
+    for (const m of calls.matchAll(/op\\*"\s*:\s*\\*"([A-Za-z]+)/g)) named.add(m[1]);
+    for (const m of calls.matchAll(/\bedit ([a-z][A-Za-z]+)\b/g)) named.add(m[1]);
+    return ops.filter((o) => !named.has(o)).map((o) => ({ key: o, message: `${o}: no case in evals/geometric.json calls this op; add one that checks its geometry (rule X10)` }));
+  },
+  bad: { ops: ['insertNode', 'moveNodes', 'addPath', 'closePath'], calls: JSON.stringify([{ tool: 'edit', input: { steps: [{ op: 'insertNode' }] } }, 'edit [{"op":"moveNodes"}]', 'edit addPath x']) + ' closePath' },
+  expect: ['closePath'],
+};
+
 export const CHECKS = [layers, modules, opNames, argNames, opEffects, opPairs, cliParity, uniqueExports, duplicates,
   unusedExports, deps, silentCatch, noIndexAddress, noDirectGeometry, signalWrites, listenerSignal, glossary,
-  fontWriters, eventSwitch, modelTypedefs, promptBudget, citations, decisions];
+  fontWriters, eventSwitch, modelTypedefs, promptBudget, citations, decisions, opEvals];
