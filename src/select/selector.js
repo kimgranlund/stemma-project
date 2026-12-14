@@ -74,19 +74,31 @@ export function parsePredicate(body, element) {
     if (i > 0) {
       const name = text.slice(0, i).trim();
       const value = parseValue(text.slice(i + op.length));
-      return resolvePredicate({ name, op, value });
+      return resolvePredicate({ name, op, value, element });
     }
   }
   return resolveBareWord(text, element);
 }
 
-function resolvePredicate({ name, op, value }) {
-  const id = vocab.resolve(name, { log: false, expect: 'property' }) ?? (measures[name] ? name : null);
-  if (!id || !measures[id]) {
+/** @param {{ name: string, op: string, value: any, element?: string }} p @returns {{ prop: string, op: string, value: any }} */
+function resolvePredicate({ name, op, value, element }) {
+  const M = /** @type {Record<string, any>} */ (measures);
+  const id = vocab.resolve(name, { log: false, expect: 'property' }) ?? (M[name] ? name : null);
+  if (!id || !M[id]) {
     throw new SelectorError(`Unknown property "${name}".`, `Properties you can select by: ${Object.keys(measures).join(', ')}.`);
   }
   // Enumerated values resolve through the vocabulary too: [side=inside] -> concave.
   if (typeof value === 'string') value = normalizeEnumValue(id, value);
+  // A node's type and a segment's type are different lists; a corner or an extremum is a node.
+  const kind = element === 'corner' || element === 'extremum' ? 'node' : element === 'inflection' ? 'segment' : element;
+  const values = /** @type {string[] | undefined} */ ((kind && M[id].valuesOf?.[kind]) ?? M[id].values);
+  if (values && (op === '=' || op === '!=')) {
+    const word = String(value).toLowerCase();
+    const known = values.find((v) => v.toLowerCase() === word) ?? M[id].aliases?.[word];
+    // A value no element can have would match nothing (or everything, with !=) without a word: refuse it instead.
+    if (!known) throw new SelectorError(`[${name}${op}${value}]: ${id} is one of ${values.join(', ')}, as in [${id}=${values[0]}].`, /\sor\s|\||,/.test(String(value)) ? `One value per predicate; for either of two, run two finds and combine them.` : '');
+    value = known;
+  }
   return { prop: id, op, value };
 }
 
@@ -226,6 +238,46 @@ function parseElementExpr(text) {
   return { element, preds, not };
 }
 
+/** The glyph fields a glyph scope may filter on, and the vocabulary scheme each value resolves in (null: any value). */
+/** @type {Record<string, string | null>} */
+const GLYPH_FILTERS = { case: 'case', category: 'glyphCategory', subCategory: null };
+
+/**
+ * A filter's key, spelled as GLYPH_FILTERS has it, or a teaching error.
+ * @param {string} key @param {string} part the whole filter as typed
+ * @returns {string}
+ */
+function glyphFilterKey(key, part) {
+  const k = Object.keys(GLYPH_FILTERS).find((x) => x.toLowerCase() === key.toLowerCase());
+  if (k) return k;
+  const hint = /\(/.test(part)
+    ? 'Glyph predicates such as has(...) or uses(...) are not supported yet; find the elements over all glyphs instead, as in all / all >> corner[sharp].'
+    : `Filter glyphs by ${Object.keys(GLYPH_FILTERS).join(', ')}, as in glyphs(case=lower) or glyphs(category=Letter), or list names: a,b,c or a-z.`;
+  return glyphError(`Unknown glyph filter "${part}".`, hint);
+}
+
+/** @param {string} message @param {string} hint @returns {never} */
+function glyphError(message, hint) { throw new SelectorError(message, hint); }
+
+/**
+ * A filter value checked against its scheme: a label the vocabulary resolves, or one of the scheme's notations.
+ * @param {string} key @param {string} value @returns {string}
+ */
+function glyphFilterValue(key, value) {
+  const scheme = GLYPH_FILTERS[key];
+  if (!scheme) return value;
+  // The canonical notation, so case=Lower matches the glyphs case=lower does.
+  const notations = vocab.enumOf(scheme);
+  const exact = notations.find((/** @type {string} */ n) => n.toLowerCase() === value.toLowerCase());
+  if (exact) return exact;
+  const c = vocab.resolve(value, { log: false, expect: scheme });
+  if (c && vocab.get(c).scheme === scheme) return vocab.get(c).notation ?? value;
+  // category also matches a glyph's subCategory (Uppercase, Lowercase), which has no scheme: only the font knows
+  // its values, so scopeGlyphs checks it there.
+  if (key === 'category') return value;
+  return glyphError(`glyphs(${key}=${value}): ${key} is one of ${notations.join(', ')}.`, '');
+}
+
 function parseGlyphScope(text) {
   let t = text.trim();
   const m = t.match(/^glyphs\((.*)\)$/i);
@@ -233,17 +285,27 @@ function parseGlyphScope(text) {
   if (!t || t === 'all' || t === '*') return { all: true };
   if (t === '@current' || t === '@selection') return { current: true };
   if (t === 'letters') return { filter: { category: 'Letter' } };
-  const kv = t.match(/^(\w+)\s*=\s*(.+)$/);
-  if (kv) {
+  const parts = splitTop(t, ',');
+  // Filters (case=lower) and names (a,b,c) don't mix; a part that is neither is refused, never read as a glyph name.
+  if (parts.some((part) => part.includes('=') || part.includes('('))) {
     const filter = /** @type {Record<string, any>} */ ({});
-    for (const part of splitTop(t, ',')) {
-      const [k, v] = part.split('=').map((x) => x.trim());
-      filter[k] = v;
+    for (const part of parts) {
+      if (part === 'letters') { filter.category = 'Letter'; continue; }
+      const eq = part.indexOf('=');
+      if (part.includes('(')) glyphFilterKey(eq < 0 ? part : part.slice(0, eq).trim(), part);
+      if (eq < 0) {
+        const k = glyphFilterKey(part, part);
+        glyphError(`glyphs(${part}): give ${k} a value, as in glyphs(${k}=${k === 'case' ? 'lower' : 'Letter'}).`, '');
+      }
+      const key = glyphFilterKey(part.slice(0, eq).trim(), part);
+      const value = part.slice(eq + 1).trim();
+      if (!value) glyphError(`glyphs(${part}): give a value, as in glyphs(${key}=${key === 'case' ? 'lower' : 'Letter'}).`, '');
+      filter[key] = glyphFilterValue(key, value);
     }
     return { filter };
   }
   const names = [];
-  for (const part of splitTop(t, ',')) {
+  for (const part of parts) {
     const r = part.match(/^([A-Za-z])-([A-Za-z])$/);
     if (r) for (let c = r[1].charCodeAt(0); c <= r[2].charCodeAt(0); c++) names.push(String.fromCharCode(c));
     else names.push(part);
@@ -438,6 +500,16 @@ export function scopeGlyphs(font, scope, ctx = {}) {
     const missing = scope.names.filter((n) => !font.glyphs[n]);
     if (missing.length === scope.names.length) throw new SelectorError(`No glyphs named ${missing.join(', ')} in this font.`);
     return scope.names.filter((n) => font.glyphs[n]);
+  }
+  const cat = scope.filter.category;
+  if (cat != null && !vocab.enumOf('glyphCategory').includes(cat)) {
+    const subs = [...new Set(all.map((n) => font.glyphs[n].subCategory).filter(Boolean))].sort();
+    const sub = subs.find((x) => x.toLowerCase() === String(cat).toLowerCase());
+    if (!sub) {
+      throw new SelectorError(`glyphs(category=${cat}): category is one of ${vocab.enumOf('glyphCategory').join(', ')}, and no glyph in this font has the subcategory ${cat} either.`,
+        subs.length ? `Subcategories in this font: ${subs.join(', ')}, as in glyphs(category=${subs[0]}).` : 'No glyph in this font has a subcategory.');
+    }
+    scope = { ...scope, filter: { ...scope.filter, category: sub } };
   }
   return all.filter((name) => {
     const g = font.glyphs[name];

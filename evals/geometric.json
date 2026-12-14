@@ -1383,6 +1383,53 @@
    ]
   },
   {
+   "id": "error-unknown-glyph-filter",
+   "category": "teaching",
+   "request": "Add ink traps to the sharp inside corners of every glyph that has one.",
+   "calls": [
+    "apply inkTrap 'glyphs(has(corner[concave][sharp])) / all >> corner[concave][sharp]' --depth 30"
+   ],
+   "expect": [
+    {
+     "error": "Unknown glyph filter[\\s\\S]*not supported yet"
+    },
+    {
+     "unchanged": true,
+     "afterError": true
+    }
+   ]
+  },
+  {
+   "id": "error-unknown-enum-value",
+   "category": "teaching",
+   "request": "Round the wobbly nodes of n.",
+   "calls": [
+    "find n / all >> node[type=wobbly]"
+   ],
+   "expect": [
+    {
+     "error": "type is one of corner, smooth"
+    }
+   ]
+  },
+  {
+   "id": "error-unknown-flag",
+   "category": "teaching",
+   "request": "Nudge n's node n4 up 10 units, but just show me first.",
+   "calls": [
+    "edit moveNodes ids=n4 dx=0 dy=10 --propse -- Nudge up"
+   ],
+   "expect": [
+    {
+     "error": "unknown option --propse[\\s\\S]*--propose"
+    },
+    {
+     "unchanged": true,
+     "afterError": true
+    }
+   ]
+  },
+  {
    "id": "error-t-out-of-range",
    "category": "teaching",
    "request": "Insert at t=1.2.",
