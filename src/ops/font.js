@@ -1,4 +1,4 @@
-// font namespace: setFamilyName, setDerivedStyle, setLineMetrics, setFeaturesFromNames, restoreProject.
+// font namespace: setFamilyName, setDerivedStyle, setSystem, setLineMetrics, setFeaturesFromNames, restoreProject.
 //
 // Font operations (scope 'font') on typed project fields (src/core/projectFields.js, issue #60):
 // no outline moves, so they are reviewed, undone, saved and checkpointed like any edit even when
@@ -48,6 +48,14 @@ const masterRecord = {
 const glyphsVFName = (/** @type {string} */ family, /** @type {string} */ vfName) => `${family}${vfName !== 'Regular' ? `-${vfName}` : ''}VF`.replace(/ /g, '');
 const xmlText = (/** @type {string} */ s) => s.replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
 const xmlAttr = (/** @type {string} */ s) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+
+/** The system spec's values: what draw reads instead of measuring (src/draw/measure.js). */
+const SYSTEM_KEYS = /** @type {[string, string][]} */ ([
+  ['stem', 'straight stem width'], ['thin', 'thin stroke: bars and the top and bottom of rounds'], ['roundStem', 'the side of a round letter'],
+  ['diag', 'diagonal stroke, measured square to the stroke'], ['os', 'overshoot of rounds past the baseline and height'],
+  ['factor', 'width factor: 1 is regular, 0.8 condensed'], ['sbStraight', 'sidebearing of a straight side'],
+  ['sbRound', 'sidebearing of a round side'], ['sbDiagonal', 'sidebearing of a diagonal side'],
+]);
 
 /** setLineMetrics' arguments: the UFO font info key each writes and what it is. */
 const LINE_METRICS = /** @type {Record<string, [string, string]>} */ ({
@@ -149,6 +157,56 @@ export function register(registry) {
   });
 
   registry.define({
+    name: 'setSystem',
+    namespace: 'font',
+    scope: 'font',
+    // CLI and API only until a keyed run adds it to the model's tool list (rule X10).
+    agent: false,
+    summary: 'Set the system spec that draw builds letters from: stem, thin, round stem, diagonal, overshoot, width factor and sidebearings per case and master, plus curve fullness and terminal. null clears a value, so draw measures it again. No outline moves.',
+    args: {
+      type: 'object',
+      properties: {
+        case: { enum: ['upper', 'lower', 'both'], description: 'Which letters the values are for; both by default' },
+        master: { type: 'string', description: 'One master by name or id; every master by default' },
+        values: {
+          type: 'object',
+          properties: Object.fromEntries(SYSTEM_KEYS.map(([k, d]) => [k, { type: ['number', 'null'], description: d }])),
+          additionalProperties: false,
+        },
+        curve: { type: ['number', 'null'], description: 'How full round strokes are: the handle length as a share of the radius, 0.45 to 0.75 (0.552 is a circle)' },
+        terminal: { enum: ['round', 'butt', 'square', null], description: 'The cap draw puts on every stroke end, or null for each skeleton\'s own caps' },
+      },
+      additionalProperties: false,
+    },
+    effects: { idempotent: true },
+    masters: 'all',
+    example: { case: 'upper', values: { stem: 120, thin: 120, roundStem: 120, diag: 120 }, terminal: 'butt' },
+    run(font, { case: kase = 'both', master, values = {}, curve, terminal }, ctx) {
+      const masters = master === undefined ? font.masters : font.masters.filter((m) => m.id === master || String(m.name).toLowerCase() === String(master).toLowerCase());
+      if (!masters.length) return ctx.fail(`setSystem: no master ${master}. Masters: ${font.masters.map((m) => m.name).join(', ')}`);
+      for (const [k, v] of Object.entries(values)) if (v !== null && !(Number.isFinite(v) && v >= 0)) return ctx.fail(`setSystem: ${k} is a length in font units, 0 or more, or null to clear it; got ${v}`);
+      if (values.factor != null && !(values.factor > 0)) return ctx.fail(`setSystem: factor is a width factor more than 0 (1 is regular, 0.8 condensed), or null to clear it; got ${values.factor}`);
+      if (curve != null && !(curve >= 0.45 && curve <= 0.75)) return ctx.fail(`setSystem: curve is the handle length as a share of the radius, from 0.45 to 0.75 (0.552 is a circle); got ${curve}`);
+      /** @type {any} */
+      const now = structuredClone(font.settings?.font?.system ?? {});
+      now.masters ??= {};
+      const cases = kase === 'both' ? ['upper', 'lower'] : [kase];
+      for (const m of masters) for (const c of cases) {
+        const cur = { ...(now.masters[m.id]?.[c] ?? {}) };
+        for (const [k, v] of Object.entries(values)) { if (v === null) delete cur[k]; else cur[k] = v; }
+        now.masters[m.id] = { ...(now.masters[m.id] ?? {}), [c]: cur };
+        if (!Object.keys(cur).length) delete now.masters[m.id][c];
+        if (!Object.keys(now.masters[m.id]).length) delete now.masters[m.id];
+      }
+      if (curve !== undefined) { if (curve === null) delete now.curve; else now.curve = curve; }
+      if (terminal !== undefined) { if (terminal === null) delete now.terminal; else now.terminal = terminal; }
+      if (!Object.keys(now.masters).length) delete now.masters;
+      Object.assign(font, applyFields(font, { system: Object.keys(now).length ? now : undefined }));
+      return { system: font.settings?.font?.system ?? null };
+    },
+  });
+
+  registry.define({
     name: 'setLineMetrics',
     namespace: 'font',
     scope: 'font',
@@ -225,7 +283,7 @@ export function register(registry) {
     name: 'restoreProject',
     namespace: 'font',
     scope: 'font',
-    summary: 'Put the masters (metrics, zones, locations, kerning), family name, default master, axes, instances and derived italics back as a checkpoint holds them. The restore command makes this step before restoreGlyphs.',
+    summary: 'Put the masters (metrics, zones, locations, kerning), family name, default master, axes, instances, derived italics and system spec back as a checkpoint holds them. The restore command makes this step before restoreGlyphs.',
     args: {
       type: 'object',
       properties: {
@@ -234,6 +292,7 @@ export function register(registry) {
         defaultMaster: { type: ['string', 'null'] },
         designspace: { type: ['object', 'null'], properties: { axes: { type: 'array' }, instances: { type: 'array' } }, description: 'The axes and instances, as a checkpoint holds them; null when the font had none' },
         derivedStyles: { type: ['object', 'null'], additionalProperties: recipe, description: 'Derived italic recipes by upright id; null for none' },
+        system: { type: ['object', 'null'], description: 'The system spec draw builds from (setSystem); null for none' },
       },
       required: ['masters'],
       additionalProperties: false,
@@ -261,7 +320,7 @@ export function register(registry) {
       font.masters = args.masters;
       // null in a saved checkpoint means the field was absent then.
       const fields = /** @type {Record<string, any>} */ ({});
-      for (const k of ['familyName', 'defaultMaster', 'designspace', 'derivedStyles']) if (k in args) fields[k] = args[k] ?? undefined;
+      for (const k of ['familyName', 'defaultMaster', 'designspace', 'derivedStyles', 'system']) if (k in args) fields[k] = args[k] ?? undefined;
       Object.assign(font, applyFields(font, fields));
       for (const k of Object.keys(fields)) if (fields[k] === undefined) delete /** @type {Record<string, any>} */ (font)[k];
       mustBeValid(font, ctx);

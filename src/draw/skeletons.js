@@ -11,8 +11,8 @@
 // thin, diag, os, xh, cap and asc, with + - * / and parentheses. The box runs
 // from x = 0 to W; sidebearings are set after drawing, from the font.
 
-/** A closed oval stroke: four smooth nodes (bottom, right, top, left), thin at top and bottom. */
-function oval(k = 0.56) {
+/** A closed oval stroke (handles k of the radius: 0.56, or the system spec's curve): four smooth nodes (bottom, right, top, left), thin at top and bottom. */
+function oval(k = 'k') {
   const cx = 'W/2', cy = 'H/2';
   const rx = '(W/2 - roundStem/2)', ry = `(H/2 + os - thin/2)`;
   return {
@@ -151,7 +151,7 @@ export const SKELETONS = {
   x: { case: 'lower', width: 0.92, sides: ['diagonal', 'diagonal'], strokes: X() },
   z: { case: 'lower', width: 0.82, sides: ['diagonal', 'diagonal'], strokes: Z() },
   k: { case: 'lower', top: 'asc', width: 0.9, sides: ['straight', 'diagonal'], strokes: kay('asc', 'H*0.3') },
-  o: { case: 'lower', width: 0.92, sides: ['round', 'round'], strokes: [oval(0.56)] },
+  o: { case: 'lower', width: 0.92, sides: ['round', 'round'], strokes: [oval()] },
   n: { case: 'lower', width: 0.82, sides: ['straight', 'straight'], strokes: arch('H') },
   h: { case: 'lower', top: 'asc', width: 0.82, sides: ['straight', 'straight'], strokes: arch('asc') },
   m: { case: 'lower', width: 1.3, sides: ['straight', 'straight'], strokes: [stemAt('stem/2'), archSpan('stem/2', 'W/2'), archSpan('W/2', 'W - stem/2')] },

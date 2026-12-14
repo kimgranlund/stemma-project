@@ -64,7 +64,7 @@
 /** @typedef {{ path: string, map: Record<string, any> }} RenamePointsArgs */
 /** @typedef {{ segment: string, dx: number, dy: number, keepAngles?: boolean }} ReshapeSegmentArgs */
 /** @typedef {{ glyphs: Record<string, any>, order?: Array<string> }} RestoreGlyphsArgs */
-/** @typedef {{ masters: Array<{ id: string, name: string, location: Record<string, any>, metrics: Record<string, any>, zones?: Record<string, any>, groups?: Record<string, any>, kerning?: Record<string, any>, ufo?: Record<string, any> }>, familyName?: string | null, defaultMaster?: string | null, designspace?: { axes?: Array<any>, instances?: Array<any> } | null, derivedStyles?: Record<string, any> | null }} RestoreProjectArgs */
+/** @typedef {{ masters: Array<{ id: string, name: string, location: Record<string, any>, metrics: Record<string, any>, zones?: Record<string, any>, groups?: Record<string, any>, kerning?: Record<string, any>, ufo?: Record<string, any> }>, familyName?: string | null, defaultMaster?: string | null, designspace?: { axes?: Array<any>, instances?: Array<any> } | null, derivedStyles?: Record<string, any> | null, system?: Record<string, any> | null }} RestoreProjectArgs */
 /** @typedef {{ path: string }} ReversePathArgs */
 /** @typedef {{ defaults: Array<string>, alternates: Array<string>, mode?: "class" | "repeat" }} SetAlternatesArgs */
 /** @typedef {{ id: string, x?: number, y?: number }} SetAnchorArgs */
@@ -91,6 +91,7 @@
 /** @typedef {{ left?: number, right?: number }} SetSidebearingsArgs */
 /** @typedef {{ glyph: string, id: string, location: Record<string, any> }} SetSmartLayerLocationArgs */
 /** @typedef {{ id: string }} SetStartNodeArgs */
+/** @typedef {{ case?: "upper" | "lower" | "both", master?: string, values?: { stem?: number | null, thin?: number | null, roundStem?: number | null, diag?: number | null, os?: number | null, factor?: number | null, sbStraight?: number | null, sbRound?: number | null, sbDiagonal?: number | null }, curve?: number | null, terminal?: "round" | "butt" | "square" | null }} SetSystemArgs */
 /** @typedef {{ segments: Array<string>, tension: number }} SetTensionArgs */
 /** @typedef {{ id: string, set?: Record<string, any>, clear?: Array<string> }} SetTreatmentParamsArgs */
 /** @typedef {{ glyph: string, unicodes: Array<number | string> }} SetUnicodesArgs */
@@ -195,6 +196,7 @@
  *   | { op: "setSidebearings", args: SetSidebearingsArgs }
  *   | { op: "setSmartLayerLocation", args: SetSmartLayerLocationArgs }
  *   | { op: "setStartNode", args: SetStartNodeArgs }
+ *   | { op: "setSystem", args: SetSystemArgs }
  *   | { op: "setTension", args: SetTensionArgs }
  *   | { op: "setTreatmentParams", args: SetTreatmentParamsArgs }
  *   | { op: "setUnicodes", args: SetUnicodesArgs }

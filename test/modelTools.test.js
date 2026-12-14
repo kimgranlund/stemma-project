@@ -23,7 +23,10 @@ test('the tool list comes from the session tools and the registry', () => {
     assert.match(d.description, /Effect: (read-only|edits|changes the font|changes the view|proposes a project change|sends nothing)\.$/);
   }
   const edit = defs.find((d) => d.name === 'edit');
-  assert.deepEqual(edit.input_schema.properties.steps.items.properties.op.enum, registry.names());
+  // An op marked agent: false stays out of the model's list until a keyed run adds it (rule X10).
+  const hidden = registry.names().filter((n) => registry.get(n)?.agent === false);
+  assert.deepEqual(hidden, ['setSystem']);
+  assert.deepEqual(edit.input_schema.properties.steps.items.properties.op.enum, registry.names().filter((n) => !hidden.includes(n)));
   // A fixed order and fixed text keep the prompt-cache prefix stable.
   assert.equal(JSON.stringify(tools.definitions()), JSON.stringify(defs));
 });

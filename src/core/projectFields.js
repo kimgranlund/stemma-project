@@ -2,10 +2,11 @@
 //
 // Two kinds of record go with a proposal and an undo entry:
 //   meta    whole-value fields, before and after, applied as they are:
-//           familyName, defaultMaster, designspace and derivedStyles (font.settings.font.derivedStyles).
+//           familyName, defaultMaster, designspace, system (font.settings.font.system, the system
+//           spec that draw reads) and derivedStyles (font.settings.font.derivedStyles).
 //           font.masters travels in the entry's own masters record (with kerning and metrics).
 //   fields  the exact leaves an edit changes, for review and for stale checks:
-//           familyName, defaultMaster, designspace, derivedStyles/<targetId>,
+//           familyName, defaultMaster, designspace, system, derivedStyles/<targetId>,
 //           masters/<id> (a master added or deleted), masters/<id>/name,
 //           masters/<id>/metrics/<key>, masters/<id>/zones/<key>, masters/<id>/location/<tag>,
 //           masters/<id>/fontinfo/<UFO key> and masters/<id>/lib/<com.stemma.* key>.
@@ -26,6 +27,14 @@ export const PROJECT_FIELDS = {
   familyName: { get: (f) => f.familyName, set: (f, v) => setKey(f, 'familyName', v) },
   defaultMaster: { get: (f) => f.defaultMaster, set: (f, v) => setKey(f, 'defaultMaster', v) },
   designspace: { get: (f) => f.designspace, set: (f, v) => setKey(f, 'designspace', v) },
+  system: {
+    get: (f) => f.settings?.font?.system,
+    set: (f, v) => {
+      const font = { ...(f.settings?.font ?? {}) };
+      if (v === undefined) delete font.system; else font.system = v;
+      return { ...f, settings: { ...(f.settings ?? {}), font } };
+    },
+  },
   derivedStyles: {
     get: (f) => f.settings?.font?.derivedStyles,
     set: (f, v) => {
@@ -127,6 +136,8 @@ export function fieldChanges(a, b) {
   }
   push('defaultMaster', a.defaultMaster, b.defaultMaster);
   if (a.designspace !== b.designspace && !same(a.designspace, b.designspace)) out.push({ key: 'designspace' });
+  const sys = PROJECT_FIELDS.system;
+  if (sys.get(a) !== sys.get(b)) push('system', sys.get(a), sys.get(b));
   const ds = PROJECT_FIELDS.derivedStyles;
   if (ds.get(a) !== ds.get(b)) {
     const p = ds.get(a) ?? {}, q = ds.get(b) ?? {};
@@ -147,6 +158,7 @@ export function fieldLabel(font, key) {
   if (head === 'familyName') return 'family name';
   if (head === 'defaultMaster') return 'default master';
   if (head === 'designspace') return 'axes and instances';
+  if (head === 'system') return 'system spec';
   if (head === 'derivedStyles') return `${font.masters.find((m) => m.id === id)?.name ?? (font.designspace?.instances ?? []).find((/** @type {{ id?: string, styleName?: string }} */ i) => i.id === id)?.styleName ?? id} italic`;
   if (head === 'masters' && !part) return `master ${masterName(id)}`;
   if (head === 'masters' && part === 'name') return `${masterName(id)} master name`;
@@ -184,7 +196,7 @@ export function readField(font, key) {
     if (parts.length === 4 && parts[2] === 'fontinfo') return m?.ufo?.fontinfo?.[parts[3]];
     if (parts.length === 4 && parts[2] === 'lib' && parts[3].startsWith('com.stemma.')) return m?.ufo?.lib?.[parts[3]];
   }
-  throw new Error(`not a project field key: ${key}. Keys look like familyName, defaultMaster, designspace, derivedStyles/<id> or masters/<id>/metrics/xHeight`);
+  throw new Error(`not a project field key: ${key}. Keys look like familyName, defaultMaster, designspace, system, derivedStyles/<id> or masters/<id>/metrics/xHeight`);
 }
 
 /**

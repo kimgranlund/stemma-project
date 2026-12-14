@@ -33,7 +33,7 @@ function skeletonProblem(sk) {
 /** The numbers a skeleton's expressions can use, in one master. */
 function variables(sk, meas) {
   const c = meas[sk.case];
-  const v = { H: c.H, stem: c.stem, roundStem: c.roundStem, thin: c.thin, diag: c.diag, os: c.os, xh: meas.xh, cap: meas.cap, asc: meas.asc };
+  const v = { H: c.H, stem: c.stem, roundStem: c.roundStem, thin: c.thin, diag: c.diag, os: c.os, xh: meas.xh, cap: meas.cap, asc: meas.asc, k: meas.curve ?? 0.56 };
   v.W = typeof sk.width === 'number' ? sk.width * c.H * c.factor : evaluate(sk.width, v);
   return v;
 }
@@ -61,6 +61,7 @@ export function compileSkeleton(font, sk, { glyph } = {}) {
     try { return [m.name, evaluate(expr, vars[m.name])]; }
     catch (err) { throw new Error(`draw: ${what}: ${err.message}`); }
   })));
+  /** @type {any[]} */
   const steps = [];
   sk.strokes.forEach((st, i) => {
     if (st.ellipse) {
@@ -68,6 +69,7 @@ export function compileSkeleton(font, sk, { glyph } = {}) {
       steps.push({ op: 'addEllipse', glyph, args: { cx: each(e.cx, `strokes[${i}].cx`), cy: each(e.cy, `strokes[${i}].cy`), rx: each(e.rx, `strokes[${i}].rx`), ry: each(e.ry, `strokes[${i}].ry`), ...(e.squareness ? { squareness: e.squareness } : {}) } });
       return;
     }
+    /** @type {any} */
     const args = {
       points: st.points.map(([x, y, t], k) => {
         const p = [each(x, `strokes[${i}].points[${k}] x`), each(y, `strokes[${i}].points[${k}] y`)];
@@ -81,6 +83,39 @@ export function compileSkeleton(font, sk, { glyph } = {}) {
     if (st.closed) args.closed = true;
     steps.push({ op: 'addStroke', glyph, args });
   });
+  // The system's terminal replaces the cap at every free end: one kind of ending across the font.
+  // Two kinds of end keep the skeleton's own cut: a level cut ('horizontal', a stem standing on the
+  // baseline or reaching a zone), and an end that lies inside another stroke's ink (the apex of a V,
+  // the top of E's stem under its bar).
+  const terminal = meas[masters[0].name].terminal;
+  if (terminal) {
+    const first = (/** @type {any} */ v) => (typeof v === 'number' ? v : Object.values(v)[0]);
+    /** @type {any[]} */
+    const strokes = steps.filter((/** @type {any} */ st) => st.op === 'addStroke');
+    const pts = (/** @type {any} */ st) => st.args.points.map((/** @type {any[]} */ p) => [first(p[0]), first(p[1])]);
+    const half = (/** @type {any} */ st) => Math.max(...(st.args.widths ?? [st.args.width]).map(first)) / 2;
+    const toSeg = (/** @type {number[]} */ p, /** @type {number[]} */ a, /** @type {number[]} */ b) => {
+      const dx = b[0] - a[0], dy = b[1] - a[1], len = dx * dx + dy * dy;
+      const t = len ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / len)) : 0;
+      return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy);
+    };
+    const inInk = (/** @type {any} */ st, /** @type {number[]} */ p) => strokes.some((o) => {
+      if (o === st) return false;
+      /** @type {number[][]} */
+      const q = pts(o);
+      /** @type {number[][][]} */
+      const segs = q.slice(1).map((b, i) => [q[i], b]);
+      if (o.args.closed && q.length > 2) segs.push([q[q.length - 1], q[0]]);
+      return segs.some(([a, b]) => toSeg(p, a, b) <= half(o) + 1);
+    });
+    for (const st of strokes) {
+      if (st.args.closed) continue;
+      const own = Array.isArray(st.args.cap) ? st.args.cap : [st.args.cap ?? 'butt', st.args.cap ?? 'butt'];
+      const p = pts(st);
+      const cap = [0, 1].map((e) => (own[e] === 'horizontal' || inInk(st, e ? p[p.length - 1] : p[0]) ? own[e] : terminal));
+      st.args.cap = cap[0] === cap[1] ? cap[0] : cap;
+    }
+  }
   const sb = (kind, m) => meas[m.name][sk.case][{ straight: 'sbStraight', round: 'sbRound', diagonal: 'sbDiagonal' }[kind]];
   for (const m of masters) {
     steps.push({ op: 'setSidebearings', glyph, master: m.name, args: { left: Math.round(sb(sk.sides[0], m)), right: Math.round(sb(sk.sides[1], m)) } });
@@ -91,6 +126,13 @@ export function compileSkeleton(font, sk, { glyph } = {}) {
     return [m.name, { height: r1(v.H), bodyWidth: r1(v.W), stem: r1(v.stem), roundStem: r1(v.roundStem), thin: r1(v.thin), diagonal: r1(v.diag), overshoot: r1(v.os), sidebearings: [Math.round(sb(sk.sides[0], m)), Math.round(sb(sk.sides[1], m))] }];
   }));
   const assumed = [...new Set(masters.flatMap((m) => meas[m.name].assumed))];
-  const from = meas[masters[0].name].from;
+  // Where each value came from; a value the spec sets in only some masters names them.
+  /** @type {Record<string, string>} */
+  const from = { ...meas[masters[0].name].from };
+  for (const k of new Set(masters.flatMap((/** @type {any} */ m) => Object.keys(meas[m.name].from ?? {})))) {
+    const bySpec = masters.filter((/** @type {any} */ m) => meas[m.name].from?.[k] === 'system spec').map((/** @type {any} */ m) => m.name);
+    if (bySpec.length && bySpec.length < masters.length) from[k] = `system spec in ${bySpec.join(', ')}; measured in the rest`;
+    else if (bySpec.length) from[k] = 'system spec';
+  }
   return { steps, report, assumed, from };
 }

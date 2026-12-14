@@ -157,6 +157,21 @@ test('a checkpoint recorded before format 2.0 still matches an unchanged glyph',
   assert.deepEqual((await planRestore(font, checkpoint, read)).changed, ['n'], 'a hash that matches neither spelling still counts as changed');
 });
 
+test('restoring a checkpoint brings the system spec back, and clears one set since', async () => {
+  const font = createSampleFont();
+  ensureGlyphIds(font);
+  const before = await makeCheckpoint(font, { name: 'before' });
+  const objects = { ...before.files };
+  const read = async (/** @type {string[]} */ paths) => new Map(paths.map((p) => [p, objects[p]]));
+  font.settings = { ...font.settings, font: { ...(font.settings?.font ?? {}), system: { terminal: 'round' } } };
+  const plan = await planRestore(font, before.checkpoint, read);
+  assert.ok(plan.project && 'system' in plan.project && plan.project.system === null, 'a checkpoint with no spec clears the spec');
+  const withSpec = await makeCheckpoint(font, { name: 'with spec' });
+  Object.assign(objects, withSpec.files);
+  font.settings.font.system = { terminal: 'butt' };
+  assert.deepEqual((await planRestore(font, withSpec.checkpoint, read)).project.system, { terminal: 'round' });
+});
+
 // ---------------------------------------------------------------- project
 
 test('save then load gives back the same font; a second save writes nothing', async () => {
