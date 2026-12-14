@@ -156,18 +156,18 @@ Claude Code's skills were the model (Claude Code docs, "Extend Claude with skill
 
 Made on 11 December 2026, open to Kim's review in the pull request.
 
-- **The catalog goes in the first user message, not the system prompt.** The gateway still sets the system prompt and
+- **2026-12-11. The catalog goes in the first user message, not the system prompt.** The gateway still sets the system prompt and
   the tool list on its own, so the prompt-cache prefix is the same in every project, the page still sends only
   messages, and text from a project folder never sits at system-prompt authority.
-- **Limits are strict for the whole request.** There is no way for the model to end a skill early; the designer's next
+- **2026-12-11. Limits are strict for the whole request.** There is no way for the model to end a skill early; the designer's next
   message starts clean.
-- **`scope` is advice in v1.** There is no single place every tool's targets pass through to enforce it.
-- **Tags are vocabulary concept ids only**, with no separate "kind" facet: the effect from the tools covers read-only
+- **2026-12-11. `scope` is advice in v1.** There is no single place every tool's targets pass through to enforce it.
+- **2026-12-11. Tags are vocabulary concept ids only**, with no separate "kind" facet: the effect from the tools covers read-only
   versus editing.
-- **A committed generated file is allowed under "no build step".** `src/skills/registry.json` is generated and
+- **2026-12-11. A committed generated file is allowed under "no build step".** `src/skills/registry.json` is generated and
   committed, the app runs from it as it is, and `npm run validate` fails when it is stale. This is the repo's first
   generated file with a freshness check.
-- **Skill names may not be command or tool names**, so `/name` is never ambiguous; commands win.
+- **2026-12-11. Skill names may not be command or tool names**, so `/name` is never ambiguous; commands win.
 
 - **The agent writes skills only as proposals the person saves (11 December 2026).** Not tied to `alwaysPropose`:
   a skill is future instructions, so this is a fixed rule like the safety line. The model cannot `commit` one.
@@ -180,7 +180,7 @@ Made on 11 December 2026, open to Kim's review in the pull request.
   set that changes and changes back is listed again.
 - **A `skill` concept joins the model scheme (11 December 2026)** so `make-skill` has a tag of its own; the nearest
   existing concepts (`proposal`, `check`) would have offered it for unrelated requests.
-- **A skill's effect can be `proposes`**: its tools only hold proposals (as `make-skill`'s do).
+- **2026-12-11. A skill's effect can be `proposes`**: its tools only hold proposals (as `make-skill`'s do).
 - **spacing-from-sides reads other glyphs with `metrics`; draw-letter is not for setting up empty glyphs (12 December 2026).** Both from the agent evals on the new tools: details in `agent-evals.md`.
 
 
