@@ -1,0 +1,73 @@
+# Agent live: when a pull request changes what the model sees (system prompt, gateway config,
+# tool list or built-in skills; evals/modelView.mjs), this job sends the cases the change's
+# recorded runs cover through the real chat loop and the model, with the repository's key, and
+# scores them against the base branch's cases (evals/live-ci.mjs). It closes the gap the Check
+# job's replay grader leaves: replay shows a script passes, not that a model wrote it.
+# Decision of 14 December 2026, docs/design/agent-evals.md.
+#
+# Needs the ANTHROPIC_API_KEY repository secret (Settings > Secrets and variables > Actions >
+# Secrets). Without it the job says so and passes. It is not a required check until Kim says so.
+#
+# Safety: pull_request, never pull_request_target, so GitHub gives no secrets to a pull request
+# from a fork; the job also skips forks outright. A branch in this repository does get the key,
+# so anyone who can push a branch here can reach it: use a key with a spending limit. The key is
+# passed only to the step that calls the model, and agent-run.mjs never prints it.
+
+name: Agent live
+
+on:
+  pull_request:
+    paths:
+      - 'src/**'
+      - 'gateway/**'
+      - 'evals/**'
+  workflow_dispatch:
+    inputs:
+      base:
+        description: 'Base ref to compare with (what the model saw before)'
+        required: true
+        default: 'origin/main'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: agent-live-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  live:
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # the base, the merge commit and the branch head, for the model view and the run files
+
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dev dependencies
+        run: npm ci
+
+      - name: Run the change's agent cases live (X10)
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || inputs.base }}
+        # Skips (and passes) when what the model sees did not change, or when no key is set.
+        run: node evals/live-ci.mjs --base "$BASE" --out live-runs
+
+      - name: Keep the run files
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: agent-live-runs
+          path: live-runs/
+          if-no-files-found: ignore
+          retention-days: 30

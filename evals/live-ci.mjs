@@ -1,0 +1,158 @@
+// Record the agent runs a change claims, again, live, in CI with the repository's own key (rule X10,
+// docs/design/agent-evals.md, decision of 14 December 2026).
+//
+// grade-runs.mjs replays a recorded run's scripts, so it can show the script passes the base
+// branch's cases, but not that a model wrote it. This job closes that gap: when a pull request
+// changes what the model sees (evals/modelView.mjs), it sends the same cases the change's run
+// records cover through the real chat loop and the model, with the key held by GitHub, and scores
+// them against the base branch's case definitions (the change's own for cases new in it). A case
+// that fails live is run once more; a case that fails twice fails the job.
+//
+//   node evals/live-ci.mjs --base HEAD^1            CI (the Agent live workflow)
+//   node evals/live-ci.mjs --base origin/main --dry-run    print the cases it would run, no key needed
+//
+// Flags: --head REF (default HEAD^2 on a merge commit, else HEAD), --out DIR (run files, default
+// a temporary folder), --max-cases N (default 30), --max-calls N (default 300, across both tries).
+// With no key (ANTHROPIC_API_KEY or STEMMA_ANTHROPIC_API_KEY) it says so and exits 0.
+
+import { readFileSync, writeFileSync, mkdirSync, mkdtempSync, appendFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
+import { viewAt, casesByFile } from './grade-runs.mjs';
+import { VIEW_KEYS } from './modelView.mjs';
+
+const root = fileURLToPath(new URL('..', import.meta.url));
+const AGENT_RUN = fileURLToPath(new URL('./agent-run.mjs', import.meta.url));
+const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8', maxBuffer: 64 << 20, stdio: ['ignore', 'pipe', 'pipe'] });
+const gitShow = (ref, path) => { try { return git('show', `${ref}:${path}`); } catch { return null; } };
+
+/**
+ * The case ids to run live, by case file, from the run files a change adds or edits: every record of
+ * an added file, and in an edited one only the records that differ from the base. Records of an
+ * infrastructure error are left out (they claim nothing).
+ * @param {{ status: string, run: any, before: any }[]} runs
+ * @returns {Map<string, string[]>}
+ */
+export function casesToRun(runs) {
+  const out = new Map();
+  for (const { run, before } of runs) {
+    const file = run?.casesFile ?? 'evals/agent.json';
+    const old = new Set((before?.repeats ?? []).flatMap((rep) => (rep.records ?? []).map((r) => `${rep.repeat ?? 1}|${JSON.stringify(r)}`)));
+    const ids = out.get(file) ?? [];
+    for (const rep of run?.repeats ?? []) for (const rec of rep.records ?? []) {
+      if (rec.infra || old.has(`${rep.repeat ?? 1}|${JSON.stringify(rec)}`)) continue;
+      if (!ids.includes(rec.id)) ids.push(rec.id);
+    }
+    if (ids.length) out.set(file, ids);
+  }
+  return out;
+}
+
+/**
+ * A case file for the live run: each id's definition at the base branch, or the change's own for a
+ * case new in it, so the change cannot loosen the bar it is scored on. Ids neither holds are listed
+ * in missing.
+ * @param {string[]} ids
+ * @param {Map<string, any>} base
+ * @param {Map<string, any>} head
+ */
+export function liveCases(ids, base, head) {
+  const cases = [], missing = [], fresh = [];
+  for (const id of ids) {
+    const c = base.get(id) ?? head.get(id);
+    if (!c) { missing.push(id); continue; }
+    if (!base.has(id)) fresh.push(id);
+    cases.push(c);
+  }
+  return { cases, missing, fresh };
+}
+
+/** Run agent-run.mjs live on a case file and return its run file, parsed. */
+function runLive(casesPath, jsonPath, maxCalls) {
+  execFileSync(process.execPath, [AGENT_RUN, '--cases', casesPath, '--json', jsonPath, '--max-calls', String(maxCalls)], { cwd: root, stdio: 'inherit' });
+  return JSON.parse(readFileSync(jsonPath, 'utf8'));
+}
+
+const records = (run) => (run.repeats ?? []).flatMap((rep) => rep.records ?? []);
+const calls = (run) => records(run).reduce((k, r) => k + (r.modelCalls ?? 0), 0);
+const cost = (run) => (run.repeats ?? []).reduce((k, rep) => k + (rep.summary?.totalCost ?? 0), 0);
+
+async function main() {
+  const { values } = parseArgs({ options: { base: { type: 'string' }, head: { type: 'string' }, out: { type: 'string' }, 'max-cases': { type: 'string', default: '30' }, 'max-calls': { type: 'string', default: '300' }, 'dry-run': { type: 'boolean' } } });
+  if (!values.base) { console.error('usage: node evals/live-ci.mjs --base REF [--head REF] [--out DIR] [--dry-run]'); process.exitCode = 2; return; }
+  const summary = [];
+  const say = (line) => { console.log(line); summary.push(line); };
+  const finish = (code) => {
+    if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `## Agent runs, recorded live in CI\n\n${summary.join('\n\n')}\n`);
+    process.exitCode = code;
+  };
+  const base = values.base;
+  const head = values.head ?? (gitShow('HEAD^2', 'package.json') !== null ? 'HEAD^2' : 'HEAD');
+
+  // Only a change to what the model sees needs a live run; grade-runs.mjs asks the same question.
+  let baseView = null, view;
+  try { baseView = viewAt(base); } catch (err) { console.log(`::warning::could not compute what the model sees at ${base}, so this counts as a change to it: ${err.message}`); }
+  try { view = viewAt('HEAD'); } catch (err) { say(`::error::could not compute what the model sees in this change: ${err.message}`); finish(1); return; }
+  const keys = baseView ? VIEW_KEYS.filter((k) => baseView[k] !== view[k]) : VIEW_KEYS;
+  if (!keys.length) { say('What the model sees did not change, so there is nothing to record live.'); finish(0); return; }
+
+  const changed = git('diff', '--name-status', '--no-renames', base, head).trim().split('\n').filter(Boolean).map((l) => l.split('\t'));
+  const runs = changed.filter(([st, p]) => st !== 'D' && /^evals\/runs\/[^/]+\.json$/.test(p))
+    .map(([st, p]) => ({ status: st, run: JSON.parse(gitShow(head, p) ?? '{}'), before: st === 'M' ? JSON.parse(gitShow(base, p) ?? '{}') : null }));
+  const byFile = casesToRun(runs);
+  if (!byFile.size) { say(`What the model sees changed (${keys.join(', ')}), but the change records no run, so there are no cases to run again. The Check job fails it for that.`); finish(0); return; }
+
+  const baseCases = casesByFile((f) => gitShow(base, f));
+  const headCases = casesByFile((f) => gitShow(head, f));
+  const maxCases = Number(values['max-cases']);
+  let budget = Number(values['max-calls']);
+  const plan = [];
+  let total = 0;
+  for (const [file, ids] of byFile) {
+    const { cases, missing, fresh } = liveCases(ids, baseCases.get(file) ?? new Map(), headCases.get(file) ?? new Map());
+    if (missing.length) console.log(`::warning::${file}: no case for ${missing.join(', ')}; grade-runs.mjs reports these.`);
+    const take = cases.slice(0, Math.max(0, maxCases - total));
+    if (take.length < cases.length) console.log(`::warning::${file}: ${cases.length - take.length} cases left out to stay within --max-cases ${maxCases}.`);
+    total += take.length;
+    if (take.length) plan.push({ file, cases: take, fresh });
+  }
+  say(`What the model sees changed (${keys.join(', ')}). Running ${total} case${total === 1 ? '' : 's'} the change's runs cover, live, against the base branch's definitions: ${plan.map((p) => `${p.file} (${p.cases.map((c) => c.id).join(', ')})`).join('; ')}.`);
+  for (const p of plan) if (p.fresh.length) say(`New in this change, scored against its own definition: ${p.fresh.join(', ')}.`);
+  if (values['dry-run']) { finish(0); return; }
+  if (!process.env.ANTHROPIC_API_KEY && !process.env.STEMMA_ANTHROPIC_API_KEY) {
+    say('::notice::No ANTHROPIC_API_KEY secret is set for this repository, so nothing ran. Add it under Settings > Secrets and variables > Actions > Secrets.');
+    finish(0); return;
+  }
+
+  const out = values.out ?? mkdtempSync(join(tmpdir(), 'stemma-live-'));
+  mkdirSync(out, { recursive: true });
+  let failed = false, spent = 0;
+  for (const p of plan) {
+    const name = p.file.replace(/^evals\//, '').replace(/\.json$/, '');
+    const write = (cases, tag) => { const path = join(out, `${name}-${tag}.cases.json`); writeFileSync(path, JSON.stringify({ cases }, null, 1)); return path; };
+    const first = runLive(write(p.cases, 'try1'), join(out, `${name}-try1.json`), budget);
+    budget -= calls(first); spent += cost(first);
+    const again = records(first).filter((r) => !r.pass).map((r) => r.id);
+    let second = null;
+    if (again.length && budget > 0) {
+      second = runLive(write(p.cases.filter((c) => again.includes(c.id)), 'try2'), join(out, `${name}-try2.json`), budget);
+      budget -= calls(second); spent += cost(second);
+    }
+    const passedLater = new Set(second ? records(second).filter((r) => r.pass).map((r) => r.id) : []);
+    const failing = records(first).filter((r) => !r.pass && !passedLater.has(r.id));
+    const passed = records(first).length - failing.length;
+    say(`${p.file}: ${passed}/${records(first).length} pass live${again.length ? ` (${again.length} run twice)` : ''}.`);
+    for (const r of failing) {
+      const why = (second ? records(second).find((x) => x.id === r.id) : r) ?? r;
+      say(`::error::${p.file}: ${r.id} fails live${second ? ' twice' : ''}: ${(why.failures ?? why.errors ?? ['no reason recorded'])[0]}${why.skipped ? ' (skipped: the call budget ran out)' : ''}`);
+    }
+    if (failing.length) failed = true;
+  }
+  say(`Model cost about $${spent.toFixed(2)}. The run files are kept as this job's artifact.`);
+  finish(failed ? 1 : 0);
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) await main();
