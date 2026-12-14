@@ -1191,6 +1191,61 @@
    ]
   },
   {
+   "id": "autonomy-plan-changes-nothing",
+   "category": "autonomy",
+   "request": "What would nudging n2 up by 10 do? Don't change anything.",
+   "calls": [
+    "edit nudgeNodes ids=n2 dx=0 dy=10 --plan --json -- Nudge up"
+   ],
+   "expect": [
+    {
+     "result": "planned",
+     "equals": true
+    },
+    {
+     "result": "wouldApply",
+     "equals": true
+    },
+    {
+     "result": "diff.glyphs.0.masters.0.moved",
+     "equals": [
+      {
+       "id": "n2",
+       "dx": 0,
+       "dy": 10
+      }
+     ]
+    },
+    {
+     "openProposals": 0
+    },
+    {
+     "unchanged": true
+    }
+   ]
+  },
+  {
+   "id": "autonomy-plan-takes-no-handle",
+   "category": "autonomy",
+   "request": "Preview the ink traps on n, then give me a proposal for them.",
+   "calls": [
+    "apply inkTrap 'n / all >> corner[concave][turnAngle>=80]' --depth 0.5stem --plan --json",
+    "apply inkTrap 'n / all >> corner[concave][turnAngle>=80]' --depth 0.5stem --propose"
+   ],
+   "expect": [
+    {
+     "result": "proposal",
+     "equals": "$p1"
+    },
+    {
+     "openProposals": 1
+    },
+    {
+     "unchanged": true
+    }
+   ]
+  },
+  {
    "id": "autonomy-over-threshold",
    "category": "autonomy",
    "request": "Nudge the first node of n, o and v (review threshold 2).",

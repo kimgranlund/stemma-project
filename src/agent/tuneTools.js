@@ -18,15 +18,19 @@ export function tuneTools(shared) {
      * Plan accented letters from recipes ("U+dieresiscomb+acutecomb=Udieresisacute"),
      * classifying each as ready or by what blocks it (src/agent/recipes.js). With
      * build: true, the ready ones are built as one edit, their marks bound live to
-     * the anchors they attach by; blocked ones are reported and never built.
+     * the anchors they attach by; blocked ones are reported and never built. With plan: true
+     * the build is a dry run: its diff, nothing changed.
+     * @param {any} lines
+     * @param {{ build?: boolean, replace?: boolean, why?: string, propose?: boolean, plan?: boolean }} [opts]
      */
-    recipes(lines, { build = false, replace = false, why = '', propose = false } = {}) {
+    recipes(lines, { build = false, replace = false, why = '', propose = false, plan = false } = {}) {
       const plans = planRecipes(s.font, lines, { replace });
       const shown = plans.map(({ steps, ...p }) => p);
       const ready = plans.filter((p) => p.status === 'ready');
       if (!build) return { recipes: shown, ready: ready.length, blocked: plans.length - ready.length };
       if (!ready.length) return { recipes: shown, ready: 0, blocked: plans.length, built: [] };
-      const r = shared.tools.edit(ready.flatMap((p) => p.steps), { why: why || `Build ${ready.map((p) => p.target).join(', ')} from components`, propose });
+      const r = shared.tools.edit(ready.flatMap((p) => p.steps), { why: why || `Build ${ready.map((p) => p.target).join(', ')} from components`, propose, plan });
+      if (plan) return { recipes: shown, ready: ready.length, blocked: plans.length - ready.length, ...r };
       return { recipes: shown, ready: ready.length, blocked: plans.length - ready.length, built: ready.map((p) => p.target), ...r };
     },
     /**
