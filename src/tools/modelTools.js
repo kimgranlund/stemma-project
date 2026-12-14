@@ -38,7 +38,7 @@ export const PAGE_ACTIONS = Object.freeze({
 });
 
 /** Each ticket kind's field ids, required ones starred, from src/diag/ticketKinds.json: "bug what-happened*, steps; feature …". */
-const TICKET_FIELDS = TICKET_KINDS.map((k) => `${k.id} ${k.fields.map((f) => `${f.id}${f.required ? '*' : ''}`).join(', ')}`).join('; ');
+const TICKET_FIELDS = TICKET_KINDS.map((k) => `${k.id} ${k.fields.filter((f) => !f.person).map((f) => `${f.id}${f.required ? '*' : ''}`).join(', ')}`).join('; ');
 
 function quote(s) {
   return /\s/.test(s) ? `"${s}"` : s;
@@ -625,7 +625,7 @@ function specs(registry) {
           kind: { type: 'string', enum: TICKET_KINDS.map((k) => k.id) },
           title: { type: 'string' },
           fields: { type: 'object', additionalProperties: { type: 'string' } },
-          labels: { type: 'array', items: { type: 'string' } },
+          labels: strList('Area labels, such as area:treatments; the kind\'s own are added.'),
           images: strList('Chat image sha256 refs.'),
         },
         required: ['kind', 'title', 'fields'],

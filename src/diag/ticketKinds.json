@@ -1,44 +1,136 @@
 {
- "$comment": "The ticket kinds (docs/design/problems-and-diagnostics.md, \"Ticket kinds\"): the one home of each kind's fields and labels. The agent's ticket tool and the Report form fill these fields; scripts/build-issue-forms.mjs writes .github/ISSUE_TEMPLATE/<kind>.yml from them, so a ticket filed by hand on GitHub has the same fields.",
+ "$comment": "The ticket kinds (docs/design/problems-and-diagnostics.md, \"Ticket kinds\"): the one home of each kind's fields and labels. The agent's ticket tool and the Report form fill these fields; scripts/build-issue-forms.mjs writes .github/ISSUE_TEMPLATE/<kind>.yml from them, so a ticket filed by hand on GitHub has the same fields. labels: the repository's labels a ticket may carry besides its kind's own (kimgranlund/stemma-project, read 14 December 2026); a field with person: true is the person's to fill (the agent may not).",
  "schema": "stemma.ticketKinds/1",
+ "labels": [
+  "area:components",
+  "area:diacritics",
+  "area:drawing",
+  "area:export",
+  "area:integrity",
+  "area:kerning",
+  "area:opentype",
+  "area:spacing",
+  "area:treatments",
+  "area:variation",
+  "accessibility",
+  "documentation",
+  "workflow",
+  "P0",
+  "P1",
+  "P2",
+  "P3"
+ ],
  "kinds": [
   {
    "id": "bug",
    "label": "Bug report",
    "description": "Something in Stemma does not work as it should.",
-   "labels": ["bug"],
+   "labels": [
+    "bug"
+   ],
    "fields": [
-    { "id": "what-happened", "label": "What happened", "description": "One or two sentences.", "required": true },
-    { "id": "steps", "label": "Steps", "description": "The chat's tool calls or CLI lines that show it, one per line.", "render": "shell" },
-    { "id": "expected", "label": "Expected", "description": "What should have happened instead." },
-    { "id": "errors", "label": "Errors", "description": "From the Problems tab." },
-    { "id": "environment", "label": "Environment", "description": "Stemma version, browser, theme, glyph and master in view." },
-    { "id": "report", "label": "stemma.report JSON", "description": "Paste the JSON that Copy JSON or Export all gives.", "render": "json" }
+    {
+     "id": "what-happened",
+     "label": "What happened",
+     "description": "One or two sentences.",
+     "required": true
+    },
+    {
+     "id": "steps",
+     "label": "Steps",
+     "description": "The chat's tool calls or CLI lines that show it, one per line.",
+     "render": "shell"
+    },
+    {
+     "id": "expected",
+     "label": "Expected",
+     "description": "What should have happened instead."
+    },
+    {
+     "id": "errors",
+     "label": "Errors",
+     "description": "From the Problems tab."
+    },
+    {
+     "id": "environment",
+     "label": "Environment",
+     "description": "Stemma version, browser, theme, glyph and master in view."
+    },
+    {
+     "id": "report",
+     "label": "stemma.report JSON",
+     "description": "Paste the JSON that Copy JSON or Export all gives.",
+     "render": "json",
+     "person": true
+    }
    ]
   },
   {
    "id": "feature",
    "label": "Feature request",
    "description": "Something Stemma should do that it does not do yet.",
-   "labels": ["enhancement"],
+   "labels": [
+    "enhancement"
+   ],
    "fields": [
-    { "id": "problem", "label": "Problem", "description": "What you are trying to do, and what is missing or hard today.", "required": true },
-    { "id": "proposal", "label": "Proposed behaviour", "description": "What it should do: parameters, modes, how it works in every master, how it exports.", "required": true },
-    { "id": "touches", "label": "Ops or treatments it touches", "description": "Such as inkTrap, offsetPaths, export." },
-    { "id": "reference", "label": "Reference images", "description": "The sha256 of each image the chat sent, with its size." },
-    { "id": "workaround", "label": "Workaround today", "description": "How it can be done now, if at all." },
-    { "id": "open-questions", "label": "Open questions", "description": "What is still undecided." }
+    {
+     "id": "problem",
+     "label": "Problem",
+     "description": "What you are trying to do, and what is missing or hard today.",
+     "required": true
+    },
+    {
+     "id": "proposal",
+     "label": "Proposed behaviour",
+     "description": "What it should do: parameters, modes, how it works in every master, how it exports.",
+     "required": true
+    },
+    {
+     "id": "touches",
+     "label": "Ops or treatments it touches",
+     "description": "Such as inkTrap, offsetPaths, export."
+    },
+    {
+     "id": "reference",
+     "label": "Reference images",
+     "description": "The sha256 of each image the chat sent, with its size."
+    },
+    {
+     "id": "workaround",
+     "label": "Workaround today",
+     "description": "How it can be done now, if at all."
+    },
+    {
+     "id": "open-questions",
+     "label": "Open questions",
+     "description": "What is still undecided."
+    }
    ]
   },
   {
    "id": "question",
    "label": "Question",
    "description": "Ask how something in Stemma works or why it behaves as it does.",
-   "labels": ["question"],
+   "labels": [
+    "question"
+   ],
    "fields": [
-    { "id": "question", "label": "Question", "description": "One or two sentences.", "required": true },
-    { "id": "context", "label": "Context", "description": "What you were doing: the glyph, the master, the request." },
-    { "id": "tried", "label": "What you tried", "description": "Docs read, commands run." }
+    {
+     "id": "question",
+     "label": "Question",
+     "description": "One or two sentences.",
+     "required": true
+    },
+    {
+     "id": "context",
+     "label": "Context",
+     "description": "What you were doing: the glyph, the master, the request."
+    },
+    {
+     "id": "tried",
+     "label": "What you tried",
+     "description": "Docs read, commands run."
+    }
    ]
   }
  ]

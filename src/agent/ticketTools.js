@@ -17,13 +17,13 @@ export function ticketTools(shared) {
      *   kind     bug | feature | question (src/diag/ticketKinds.json)
      *   title    one line
      *   fields   the kind's fields by id, each Markdown text; a required one must be there
-     *   labels   label names the issue should carry; default the kind's
+     *   labels   more of the repository's labels (area:treatments); the kind's own always come along
      *   images   refs (sha256:…) of chat images to attach to the report JSON
      * The page shows a card in the chat with one button that opens the Report form filled in.
      * @param {{ kind?: string, title?: string, fields?: Record<string, unknown>, labels?: string[] | string, images?: string[] | string }} [input]
      */
     ticket(input = {}) {
-      const d = checkTicket(input);
+      const d = checkTicket(input, { by: s.actor === 'agent' ? 'agent' : 'person' });
       // With the chat's image shelf attached, a ref it does not hold is named, so the agent can say so.
       const missing = s.images ? d.images.filter((i) => !s.images.get(i)) : [];
       const id = `$d${++count}`;

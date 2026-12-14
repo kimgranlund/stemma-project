@@ -34,15 +34,18 @@ test('a draft is refused with what to fix: kind, title, a missing or unknown fie
   assert.throws(() => checkTicket({ ...lineFill, title: ' ' }), /title/);
   assert.throws(() => checkTicket({ ...lineFill, fields: { problem: 'x' } }), /needs proposal .*Its fields: problem \(required\), proposal \(required\)/);
   assert.throws(() => checkTicket({ ...lineFill, fields: { ...lineFill.fields, summary: 'x' } }), /no field summary/);
-  assert.throws(() => checkTicket({ ...lineFill, labels: ['bad,label?'] }), /not a label name/);
+  assert.throws(() => checkTicket({ ...lineFill, labels: ['feature', 'treatments'] }), /has no label feature, treatments\. A feature always gets enhancement; add only these: area:components/);
+  assert.throws(() => checkTicket({ kind: 'bug', title: 'x', fields: { 'what-happened': 'x', report: '{}' } }), /the person's to fill/);
+  assert.equal(checkTicket({ kind: 'bug', title: 'x', fields: { 'what-happened': 'x', report: '{}' } }, { by: 'person' }).fields.report, '{}');
   assert.throws(() => checkTicket({ ...lineFill, images: ['sha256:d315492c…8371'] }), /not shortened/);
   // Negative control: the same draft, well formed, passes.
   assert.equal(checkTicket(lineFill).kind, 'feature');
 });
 
-test('a draft with no labels takes its kind\'s, and empty optional fields are left out', () => {
+test('a draft always carries its kind\'s labels, and empty optional fields are left out', () => {
   const d = checkTicket({ kind: 'question', title: 'Why does Bold move?', fields: { question: 'Why?', context: '  ' } });
   assert.deepEqual(d.labels, ticketKind('question').labels);
+  assert.deepEqual(checkTicket({ ...lineFill, labels: ['area:export'] }).labels, ['enhancement', 'area:export']);
   assert.deepEqual(Object.keys(d.fields), ['question']);
 });
 

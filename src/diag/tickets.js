@@ -7,18 +7,19 @@
 import file from './ticketKinds.json' with { type: 'json' };
 
 /**
- * @typedef {{ id: string, label: string, description?: string, required?: boolean, render?: string }} TicketField
+ * @typedef {{ id: string, label: string, description?: string, required?: boolean, render?: string, person?: boolean }} TicketField
  * @typedef {{ id: string, label: string, description: string, labels: string[], fields: TicketField[] }} TicketKind
  * @typedef {{ kind: string, title: string, fields: Record<string, string>, labels: string[], images: string[] }} TicketDraft
  */
 
 /** @type {readonly TicketKind[]} */
 export const TICKET_KINDS = Object.freeze(file.kinds.map((k) => Object.freeze(k)));
+/** The repository's labels a ticket may carry besides its kind's own. */
+const EXTRA_LABELS = new Set(file.labels);
 
 const MAX_TITLE = 200;
 const MAX_FIELD = 10000;
 const MAX_LABELS = 10;
-const LABEL = /^[\w .:/-]{1,50}$/; // label names as the repository spells them: enhancement, area:treatments, P2
 const IMAGE = /^sha256:[0-9a-f]{64}$/;
 
 /**
@@ -36,10 +37,13 @@ function fieldList(/** @type {TicketKind} */ k) {
 
 /**
  * A draft checked against its kind and normalized, or an error that says what to fix.
+ * The kind's labels always come along; others must be the repository's (ticketKinds.json labels).
+ * A field marked person (the bug's stemma.report JSON) is refused from the agent.
  * @param {{ kind?: string, title?: string, fields?: Record<string, unknown>, labels?: string[] | string, images?: string[] | string }} input
+ * @param {{ by?: 'agent' | 'person' }} [opts]
  * @returns {TicketDraft}
  */
-export function checkTicket({ kind, title, fields, labels, images } = {}) {
+export function checkTicket({ kind, title, fields, labels, images } = {}, { by = 'agent' } = {}) {
   const k = ticketKind(String(kind));
   if (!k) throw new Error(`ticket: kind is ${TICKET_KINDS.map((x) => x.id).join(', ')}, not ${JSON.stringify(kind ?? null)}.`);
   if (typeof title !== 'string' || !title.trim()) throw new Error('ticket: give title, one line.');
@@ -54,16 +58,19 @@ export function checkTicket({ kind, title, fields, labels, images } = {}) {
     const v = given[f.id];
     if (v != null && typeof v !== 'string') throw new Error(`ticket: ${f.id} is Markdown text, not ${typeof v}.`);
     const text = typeof v === 'string' ? v.trim() : '';
+    if (text && f.person && by === 'agent') throw new Error(`ticket: ${f.id} (${f.label}) is the person's to fill in the Report form; leave it out.`);
     if (f.required && !text) throw new Error(`ticket: a ${k.id} needs ${f.id} (${f.label}). Its fields: ${fieldList(k)}.`);
     if (text.length > MAX_FIELD) throw new Error(`ticket: ${f.id} is ${text.length} characters; keep it under ${MAX_FIELD}.`);
     if (text) out[f.id] = text;
   }
   const ls = [...new Set((labels == null ? [] : Array.isArray(labels) ? labels : String(labels).split(',')).map((l) => String(l).trim()).filter(Boolean))];
-  if (ls.length > MAX_LABELS) throw new Error(`ticket: ${ls.length} labels; give ${MAX_LABELS} at most.`);
-  for (const l of ls) if (!LABEL.test(l)) throw new Error(`ticket: "${l}" is not a label name (letters, digits, spaces and . : / - _, 50 at most).`);
+  const extra = ls.filter((l) => !k.labels.includes(l));
+  if (extra.length > MAX_LABELS) throw new Error(`ticket: ${extra.length} labels; give ${MAX_LABELS} at most.`);
+  const unknownLabels = extra.filter((l) => !EXTRA_LABELS.has(l));
+  if (unknownLabels.length) throw new Error(`ticket: the repository has no label ${unknownLabels.join(', ')}. A ${k.id} always gets ${k.labels.join(', ')}; add only these: ${[...EXTRA_LABELS].join(', ')}.`);
   const is = [...new Set((images == null ? [] : Array.isArray(images) ? images : [images]).map(String))];
   for (const i of is) if (!IMAGE.test(i)) throw new Error(`ticket: "${i}" is not an image ref; give the full sha256:… of an image the chat sent (64 hex digits, not shortened).`);
-  return { kind: k.id, title: t, fields: out, labels: ls.length ? ls : [...k.labels], images: is };
+  return { kind: k.id, title: t, fields: out, labels: [...k.labels, ...extra], images: is };
 }
 
 /**
