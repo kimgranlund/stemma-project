@@ -973,7 +973,18 @@
     "n"
    ],
    "calls": [
-    "edit removeOverlap",
+    {
+     "tool": "edit",
+     "input": {
+      "steps": [
+       {
+        "op": "removeOverlap",
+        "args": {}
+       }
+      ],
+      "why": "Remove the overlap in the n"
+     }
+    },
     "accept"
    ],
    "expect": [
@@ -2880,7 +2891,20 @@
     "Z"
    ],
    "calls": [
-    "edit [{\"op\":\"createGlyphs\",\"args\":{\"chars\":\"A-Z\"}}] -- Capitals",
+    {
+     "tool": "edit",
+     "input": {
+      "steps": [
+       {
+        "op": "createGlyphs",
+        "args": {
+         "chars": "A-Z"
+        }
+       }
+      ],
+      "why": "Capitals"
+     }
+    },
     "accept"
    ],
    "expect": [

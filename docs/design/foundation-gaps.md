@@ -66,7 +66,7 @@ Defaults, approved by Kim on 14 December 2026:
 
 **Check.** One eval per row and column, by geometry (the font is unchanged, or a proposal exists). A lint check refuses any other code path that reads `alwaysPropose` or `reviewThreshold`.
 
-**Size.** M. The table and `decide` (one PR, a shared contract), then moving `editTools` onto it. The table and `decide` are built: `src/core/policy.js`.
+**Size.** M. The table and `decide` (one PR, a shared contract), then moving `editTools` onto it. Both are built: `src/core/policy.js`, asked by `edit` (`src/agent/editTools.js`) and by export (`src/store/fileExport.js`), and the lint check `policy-readers` (rule A9).
 
 ## Surface manifest
 
@@ -88,6 +88,7 @@ Give each deployment one JSON file saying what it has, and let each op and tool 
 Kim approved the recommended answer to each open question on 14 December 2026.
 
 - **2026-12-14. Policy defaults as in the table.** The shell binary edits directly, like a person. A web page (WebMCP) proposes edits and is refused ops in alwaysPropose and export. A person's typed line now applies directly where today it becomes a proposal (more than 20 glyphs, or an op in alwaysPropose).
+- **2026-12-14. Edit and export ask the caller policy.** `edit` asks `decide` with the caller kind from the session (`agent` inside a model call, else `person`) and export with the caller its surface passes (the agent's project tool passes `agent` and still always proposes, as its description tells the model). The held reasons keep the wording the edit tool gave before the table (`touches 21 glyphs, more than 20`, `removeOverlap always asks for review`, `export always asks for review`), so the model and the evals read what they read before. An agent call the policy held, without asking to propose, is written to the session script with `--propose`: a replay runs as the person, whose line applies directly, and the script's `accept $p1` must still find the proposal. Only `src/core/policy.js` reads `alwaysPropose` and `reviewThreshold`; the lint check `policy-readers` refuses any other reader outside comments, the defaults in `src/core/model.js` and the sample font.
 - **2026-12-14. Scripts are committed to git.** `history/scripts/` is committed with `# request:` lines stripped, following the 14 December decision on request text.
 - **2026-12-14. Scripts are kept as long as the history index.** They outlive the 90 days kept for session detail, so `bisect` reaches the whole history.
 - **2026-12-14. Minted ids are `# ids` comment lines.** Older readers skip them; an argument on the line would make them reject it.

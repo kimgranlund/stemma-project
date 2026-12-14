@@ -1,5 +1,5 @@
 // Export in the files service: what an export would write (exportSummary), the export tool, which
-// holds a proposal when alwaysPropose lists export, and accept, which writes an accepted export or
+// holds a proposal when the caller policy says so (src/core/policy.js) or the caller asks, and accept, which writes an accepted export or
 // saves an accepted skill. Split from files.js.
 
 import { settingsOf, defaultMasterOf } from '../core/model.js';
@@ -10,6 +10,7 @@ import { derivedTargets } from '../export/derive.js';
 import { EXPORT_FORMATS } from '../export/formats.js';
 import { variableFontPlan, plannedVariableFiles, wholeFont } from '../export/variableFonts.js';
 import { textHash } from '../core/digest.js';
+import { decide } from '../core/policy.js';
 
 /** @param {any} font @param {{ only?: string | null, masters?: boolean }} options */
 function fontNames(font, { only = null, masters = false }) {
@@ -122,24 +123,27 @@ export function exportTools({ store, session, download, now, saved, proof, proje
   }
 
   /**
-   * Export the font. When the font's alwaysPropose lists export (the default),
-   * or propose is set, nothing is written: an export proposal is held for the
-   * person to accept. direct: true is the person's own click in the header.
+   * Export the font. When the caller policy holds an export for this caller (src/core/policy.js:
+   * the agent's export is held while the font's alwaysPropose lists export, the default; the person's
+   * never is), or propose is set, nothing is written: an export proposal is held for the person to
+   * accept. direct: true is the person's own click in the header, whoever the caller is.
    * omitSkipped builds a font binary or a .glyphs file without live treatments whose target is gone or ambiguous, naming each.
-   * @param {{ format?: string, propose?: boolean, direct?: boolean, only?: string | null, masters?: boolean, keepOverlaps?: boolean, omitSkipped?: boolean }} [req]
+   * @param {{ format?: string, propose?: boolean, direct?: boolean, caller?: import('../core/policy.js').CallerKind, only?: string | null, masters?: boolean, keepOverlaps?: boolean, omitSkipped?: boolean }} [req]
    */
-  async function exportFont({ format = 'zip', propose = false, direct = false, only = null, masters = false, keepOverlaps = false, omitSkipped = false } = {}) {
+  async function exportFont({ format = 'zip', propose = false, direct = false, caller = 'person', only = null, masters = false, keepOverlaps = false, omitSkipped = false } = {}) {
     if (formats[format]?.variable && (masters || keepOverlaps)) throw new Error('export variable builds its fonts from every master, with overlaps kept; --masters and --keep-overlaps are for otf and ttf.');
     if (formats[format]?.variable && only && variableFontPlan(session.font).single) throw new Error('export variable --only picks one of the variable fonts a designspace describes (<variable-fonts>, or one per discrete axis value); this one describes a single variable font, so export variable without --only.');
     const binary = formats[format]?.fonts || formats[format]?.variable;
     const drawsTreatments = binary || format === 'glyphs' || format === 'glyphspackage';
     const options = binary ? { ...(only ? { only } : {}), ...(masters ? { masters: true } : {}), ...(keepOverlaps ? { keepOverlaps: true } : {}), ...(omitSkipped ? { omitSkipped: true } : {}) } : drawsTreatments && omitSkipped ? { omitSkipped: true } : {};
     const summary = exportSummary(format, options);
-    const always = settingsOf(session.font).agent.alwaysPropose.includes('export');
-    if (!direct && (propose || always)) {
+    const policy = decide(caller, { export: true }, settingsOf(session.font).agent);
+    if (policy.verdict === 'refuse' && !direct) throw new Error(`export: ${policy.reason}`);
+    const held = !direct && policy.verdict === 'propose';
+    if (!direct && (propose || held)) {
       // The options travel with the proposal, so accepting it builds what was proposed.
       const id = session.holdExport({ format, options, summary, basis: exportBasis(), why: `Export ${summary.label}${summary.fonts ? `: ${summary.fonts.join(', ')}` : ''}` });
-      return { proposal: id, reason: always ? 'export always asks for review' : 'asked to propose', ...summary, accept: `The person accepts it: accept ${id}` };
+      return { proposal: id, reason: held ? policy.reason : 'asked to propose', ...summary, accept: `The person accepts it: accept ${id}` };
     }
     return { ...summary, ...(await writeExport(format, options)) };
   }

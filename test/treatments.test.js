@@ -167,7 +167,7 @@ test('baking a junction trap removes overlap, so it is proposed first', async ()
 
 test('removeOverlap is an operation that always asks for review', () => {
   const s = createSession({ font: overlapFont(), glyph: 'h' });
-  const r = s.tools.edit([{ op: 'removeOverlap', args: {} }], { why: 'Remove overlap' });
+  const r = s.asAgent(() => s.tools.edit([{ op: 'removeOverlap', args: {} }], { why: 'Remove overlap' }));
   assert.match(r.reason, /removeOverlap always asks for review/);
   const c = s.tools.commit(r.proposal);
   assert.deepEqual(c.accepted, ['h']);
@@ -400,8 +400,7 @@ test('attachTreatment refuses a target the layer does not have; bakeTreatments r
 
 test('a junction id that removeOverlap turned into a node still takes a trap, by id', async () => {
   const s = createSession({ font: overlapFont(), glyph: 'h' });
-  const p = s.tools.edit([{ op: 'removeOverlap', args: {} }], { why: 'Remove overlap' });
-  s.tools.commit(p.proposal);
+  assert.equal(s.tools.edit([{ op: 'removeOverlap', args: {} }], { why: 'Remove overlap' }).applied, true, 'the person removes overlap directly');
   const id = s.font.glyphs.h.layers['m-light'].paths.flatMap((q) => q.points).find((q) => q.kind === 'node' && /^nx/.test(q.id)).id;
   const r = await s.tools.apply('inkTrap', [id], { depth: 20 });
   assert.equal(r.applied, true);

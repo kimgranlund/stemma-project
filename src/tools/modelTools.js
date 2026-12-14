@@ -654,14 +654,18 @@ export function createModelTools(registry) {
   async function dispatch(session, name, input, { by = 'agent' } = {}) {
     const problem = checkInput(name, input);
     if (problem) return { isError: true, content: problem, cli: null };
-    const cli = cliLine(name, input, viewOf(session));
+    const view = viewOf(session);
+    const cli = cliLine(name, input, view);
     const before = session.scriptBegin?.();
     try {
       const tool = /** @type {any} */ (byName.get(name));
       const run = () => tool.run(session, input);
       const result = await (by === 'agent' && session.asAgent ? session.asAgent(run) : run());
-      session.recordLine?.(cli, { by, before });
-      return { isError: false, content: serialize(result), cli };
+      // The caller policy held the agent's call as a proposal it did not ask for; the person's line
+      // applies directly (src/core/policy.js), so the script spells --propose and a replay holds it too.
+      const held = by === 'agent' && !input?.propose && result?.proposal && tool.input_schema?.properties?.propose ? cliLine(name, { ...input, propose: true }, view) : null;
+      session.recordLine?.(held ?? cli, { by, before });
+      return { isError: false, content: serialize(result), cli: held ?? cli };
     } catch (err) {
       const content = String(err?.message ?? err);
       session.recordLine?.(cli, { by, before, error: content });

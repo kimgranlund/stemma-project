@@ -25,6 +25,7 @@
     "kerning.js",
     "model.js",
     "pathEdit.js",
+    "policy.js",
     "projectFields.js",
     "registry.js",
     "runs.js",

@@ -159,11 +159,11 @@ test('a created glyph saves to UFO and opens again with its unicode and widths',
 
 // ---------------------------------------------------------------- Glyph sets (#78a)
 
-test('createGlyphs A-Z: 26 encoded empty letters, proposed for review first; accepting is one undo step; a second run creates none', async () => {
+test('createGlyphs A-Z by the agent: 26 encoded empty letters, proposed for review first; accepting is one undo step; a second run creates none', async () => {
   const s = createSession({ font: createSampleFont() });
   const before = Object.keys(s.font.glyphs).length;
-  const r = s.tools.edit([{ op: 'createGlyphs', args: { chars: 'A-Z' } }], { why: 'capitals' });
-  // 26 glyphs is past the review threshold of 20, so the set is shown before anything is written.
+  const r = s.asAgent(() => s.tools.edit([{ op: 'createGlyphs', args: { chars: 'A-Z' } }], { why: 'capitals' }));
+  // 26 glyphs is past the agent's review threshold of 20, so the set is shown before anything is written.
   assert.ok(r.proposal, JSON.stringify(r));
   assert.equal(r.glyphs.length, 26);
   assert.equal(Object.keys(s.font.glyphs).length, before, 'nothing written yet');
@@ -215,7 +215,7 @@ test('createGlyphs reads ranges, single characters, a literal hyphen and compose
 
 test('createGlyphs: a proposal accepted after another glyph took one of its code points is run again on the font as it is', async () => {
   const s = createSession({ font: createSampleFont() });
-  const p = s.tools.edit([{ op: 'createGlyphs', args: { chars: 'a-z' } }], { why: 'lowercase' });
+  const p = s.asAgent(() => s.tools.edit([{ op: 'createGlyphs', args: { chars: 'a-z' } }], { why: 'lowercase' }));
   assert.ok(p.proposal);
   s.tools.edit([{ op: 'createGlyph', args: { glyph: 'b.alt', unicodes: [0x62] } }], { why: 'an alternate' });
   await runCommand(s, `accept ${p.proposal}`);
@@ -227,7 +227,7 @@ test('createGlyphs: a prepared set saves and reopens with its code points, and t
   const { createMemoryFS } = await import('../src/store/fs.js');
   const { saveProject, loadProject } = await import('../src/store/project.js');
   const s = createSession({ font: createSampleFont() });
-  const p = s.tools.edit([{ op: 'createGlyphs', args: { chars: 'A-Za-z' } }], { why: 'letters' });
+  const p = s.asAgent(() => s.tools.edit([{ op: 'createGlyphs', args: { chars: 'A-Za-z' } }], { why: 'letters' }));
   await runCommand(s, `accept ${p.proposal}`);
   const fs = createMemoryFS();
   await saveProject(fs, s.font);

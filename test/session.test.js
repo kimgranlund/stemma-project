@@ -92,16 +92,21 @@ test('an agent edit applies directly as one undo step', () => {
   assert.equal(s.font.glyphs.n, before);
 });
 
-test('an edit over more glyphs than the review threshold becomes a proposal', () => {
+test('the agent\'s edit over more glyphs than the review threshold becomes a proposal; the person\'s applies', () => {
   const font = createSampleFont();
   font.settings.agent.reviewThreshold = { glyphs: 2 };
   const s = createSession({ font, glyph: 'n' });
   const steps = ['n', 'o', 'v'].map((g) => ({ op: 'nudgeNodes', args: { ids: [`${g}/Light/p1/n2`], dx: 1, dy: 0 } }));
-  const r = s.tools.edit(steps, { why: 'Nudge three glyphs' });
+  const r = s.asAgent(() => s.tools.edit(steps, { why: 'Nudge three glyphs' }));
   assert.ok(r.proposal);
   assert.match(r.reason, /3 glyphs, more than 2/);
   assert.equal(s.tools.history().undo.length, 0);
   assert.deepEqual(s.tools.commit(r.proposal).accepted, ['n', 'o', 'v']);
+  // The person's row in the caller policy is direct at any size (src/core/policy.js).
+  const d = s.tools.edit(steps, { why: 'Nudge three glyphs again' });
+  assert.equal(d.applied, true);
+  assert.equal(d.proposal, undefined);
+  assert.equal(s.tools.history().undo.at(-1), 'Nudge three glyphs again');
 });
 
 test('committed coordinates are rounded when rounding is on, and kept when off', () => {
@@ -142,9 +147,11 @@ test('operations listed in alwaysPropose become proposals at any size', () => {
   const font = createSampleFont();
   font.settings.agent.alwaysPropose = ['deleteNodes'];
   const s = createSession({ font, glyph: 'o' });
-  const r = s.tools.edit([{ op: 'deleteNodes', args: { ids: ['n5'] } }]);
+  const r = s.asAgent(() => s.tools.edit([{ op: 'deleteNodes', args: { ids: ['n5'] } }]));
   assert.ok(r.proposal);
   assert.match(r.reason, /deleteNodes always asks for review/);
+  // The person's typed line runs it directly.
+  assert.equal(s.tools.edit([{ op: 'deleteNodes', args: { ids: ['n5'] } }]).applied, true);
 });
 
 test('rounding snaps to the font grid', () => {

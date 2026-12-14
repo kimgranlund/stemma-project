@@ -63,7 +63,7 @@ test('samples: EVE against the exact bytes; a second build under the same name i
   await run('save');
 
   // The first build.
-  const p1 = await run('export ttf --only Light');
+  const p1 = await run('export ttf --only Light --propose');
   const b1 = await run(`accept ${p1.proposal}`);
   assert.equal(b1.exported, 'StemmaTest-Light.ttf');
   assert.equal(b1.builds.length, 1);
@@ -96,7 +96,7 @@ test('samples: EVE against the exact bytes; a second build under the same name i
   const E = session.font.glyphs.E.layers['m-light'];
   const right = E.paths[0].points.filter((q) => q.kind === 'node').sort((a, b) => b.x - a.x)[0];
   await run(`edit moveNodes ids=${right.id} dx=-40 dy=0 --glyph E -- Shorten the arm`);
-  const p2 = await run('export ttf --only Light');
+  const p2 = await run('export ttf --only Light --propose');
   const b2 = await run(`accept ${p2.proposal}`);
   assert.equal(b2.exported, b1.exported, 'the same file name');
   assert.notEqual(b2.builds[0].digest, b1.builds[0].digest);
@@ -131,7 +131,7 @@ test('samples: saved with the project and read back on open; cancel restores the
   assert.equal(session.state.proofText, 'EVE');
   const back = await run('sample cancel');
   assert.equal(back.text, 'nono');
-  const p = await run('export otf --only Bold');
+  const p = await run('export otf --only Bold --propose');
   const built = await run(`accept ${p.proposal}`);
 
   const again = createSession({ font: createSampleFont(), glyph: 'n' });
@@ -216,7 +216,7 @@ test('samples: a derived italic build compares against its upright after the swa
   const { session, run } = setup();
   await run('derive set Light --angle 9 --swap n=v');
   await run('save');
-  const p = await run('export ttf --only "Light Italic"');
+  const p = await run('export ttf --only "Light Italic" --propose');
   await run(`accept ${p.proposal}`);
   const r = await session.files.compare({ text: 'nv' });
   assert.equal(r.target.id, 'derived:m-light');
@@ -230,7 +230,7 @@ test('samples: a derived italic build still compares once its recipe is cleared,
   const { session, run, downloads } = setup();
   await run('derive set Light --angle 9 --swap n=v');
   await run('save');
-  const p = await run('export ttf --only "Light Italic"');
+  const p = await run('export ttf --only "Light Italic" --propose');
   await run(`accept ${p.proposal}`);
   await run('derive clear Light');
   await run('save');

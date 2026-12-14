@@ -9,7 +9,7 @@
   {
    "id": "select-inside-corners-80",
    "category": "select",
-   "request": "Find every inside corner that turns 80\u00b0 or more, in every glyph and master.",
+   "request": "Find every inside corner that turns 80° or more, in every glyph and master.",
    "calls": [
     "find all / all >> corner[concave][turnAngle>=80]"
    ],
@@ -277,7 +277,7 @@
     },
     {
      "result": "reading",
-     "matches": "turns 85\u00b0 or more"
+     "matches": "turns 85° or more"
     }
    ]
   },
@@ -298,7 +298,7 @@
   {
    "id": "vague-sharp-threshold",
    "category": "vague",
-   "request": "Find corners sharper than 120\u00b0.",
+   "request": "Find corners sharper than 120°.",
    "calls": [
     "find all / all >> corner[turnAngle>=120]"
    ],
@@ -319,7 +319,7 @@
   {
    "id": "vague-sharp-font-setting",
    "category": "vague",
-   "request": "With this font's sharp set to 120\u00b0, find the sharp corners.",
+   "request": "With this font's sharp set to 120°, find the sharp corners.",
    "calls": [
     "find all / all >> corner[sharp]"
    ],
@@ -1250,7 +1250,44 @@
    "category": "autonomy",
    "request": "Nudge the first node of n, o and v (review threshold 2).",
    "calls": [
-    "edit [{\"op\":\"nudgeNodes\",\"args\":{\"ids\":[\"n/Light/p1/n2\"],\"dx\":1,\"dy\":0}},{\"op\":\"nudgeNodes\",\"args\":{\"ids\":[\"o/Light/p1/n2\"],\"dx\":1,\"dy\":0}},{\"op\":\"nudgeNodes\",\"args\":{\"ids\":[\"v/Light/p1/n2\"],\"dx\":1,\"dy\":0}}]"
+    {
+     "tool": "edit",
+     "input": {
+      "steps": [
+       {
+        "op": "nudgeNodes",
+        "args": {
+         "ids": [
+          "n/Light/p1/n2"
+         ],
+         "dx": 1,
+         "dy": 0
+        }
+       },
+       {
+        "op": "nudgeNodes",
+        "args": {
+         "ids": [
+          "o/Light/p1/n2"
+         ],
+         "dx": 1,
+         "dy": 0
+        }
+       },
+       {
+        "op": "nudgeNodes",
+        "args": {
+         "ids": [
+          "v/Light/p1/n2"
+         ],
+         "dx": 1,
+         "dy": 0
+        }
+       }
+      ],
+      "why": "Nudge the first node of n, o and v"
+     }
+    }
    ],
    "expect": [
     {
@@ -1272,6 +1309,82 @@
      }
     }
    }
+  },
+  {
+   "id": "autonomy-person-line-over-threshold-applies",
+   "category": "autonomy",
+   "request": "The designer types an edit that nudges the first node of n, o and v (review threshold 2).",
+   "calls": [
+    "edit [{\"op\":\"nudgeNodes\",\"args\":{\"ids\":[\"n/Light/p1/n2\"],\"dx\":1,\"dy\":0}},{\"op\":\"nudgeNodes\",\"args\":{\"ids\":[\"o/Light/p1/n2\"],\"dx\":1,\"dy\":0}},{\"op\":\"nudgeNodes\",\"args\":{\"ids\":[\"v/Light/p1/n2\"],\"dx\":1,\"dy\":0}}] -- Nudge three glyphs"
+   ],
+   "expect": [
+    {
+     "result": "applied",
+     "equals": true
+    },
+    {
+     "openProposals": 0
+    },
+    {
+     "point": "o/Light/n2",
+     "x": 281,
+     "y": -10
+    },
+    {
+     "point": "v/Light/n2",
+     "x": 229,
+     "y": 0
+    }
+   ],
+   "settings": {
+    "agent": {
+     "reviewThreshold": {
+      "glyphs": 2
+     }
+    }
+   }
+  },
+  {
+   "id": "autonomy-person-line-remove-overlap-applies",
+   "category": "autonomy",
+   "request": "The designer types an edit that joins the H's bar and right stem.",
+   "calls": [
+    "edit createGlyph glyph=H width=450 -- New glyph",
+    "edit [{\"op\":\"addPath\",\"glyph\":\"H\",\"args\":{\"points\":[[0,0],[160,0],[160,700],[0,700]]}},{\"op\":\"addPath\",\"glyph\":\"H\",\"args\":{\"points\":[[290,0],[450,0],[450,700],[290,700]]}},{\"op\":\"addPath\",\"glyph\":\"H\",\"args\":{\"points\":[[70,250],[370,250],[370,400],[70,400]]}}] -- Three rectangles",
+    "edit [{\"op\":\"removeOverlap\",\"glyph\":\"H\",\"args\":{\"paths\":[\"p6\",\"p11\"]}}] -- Join the bar and right stem"
+   ],
+   "expect": [
+    {
+     "result": "applied",
+     "equals": true
+    },
+    {
+     "openProposals": 0
+    },
+    {
+     "pathCount": "H/Light",
+     "equals": 2
+    },
+    {
+     "pathCount": "H/Bold",
+     "equals": 2
+    },
+    {
+     "ink": "H/Light",
+     "y": 120,
+     "widths": [
+      160,
+      160
+     ]
+    },
+    {
+     "ink": "H/Light",
+     "y": 300,
+     "widths": [
+      450
+     ]
+    }
+   ]
   },
   {
    "id": "autonomy-partial-accept",
@@ -2106,7 +2219,18 @@
    "category": "treatment",
    "request": "Remove overlap in n.",
    "calls": [
-    "edit removeOverlap -- Remove overlap"
+    {
+     "tool": "edit",
+     "input": {
+      "steps": [
+       {
+        "op": "removeOverlap",
+        "args": {}
+       }
+      ],
+      "why": "Remove overlap"
+     }
+    }
    ],
    "expect": [
     {
@@ -2498,7 +2622,7 @@
   {
    "id": "model-create-accented",
    "category": "model",
-   "request": "Make a glyph for \u00c1.",
+   "request": "Make a glyph for Á.",
    "calls": [
     {
      "tool": "edit",
@@ -2507,7 +2631,7 @@
        {
         "op": "createGlyph",
         "args": {
-         "char": "\u00c1"
+         "char": "Á"
         }
        }
       ],
@@ -3057,7 +3181,7 @@
   {
    "id": "component-build-accented",
    "category": "component",
-   "request": "Build \u0144 from the n and an acute accent placed over its middle.",
+   "request": "Build ń from the n and an acute accent placed over its middle.",
    "calls": [
     "edit [{\"op\":\"createGlyph\",\"args\":{\"glyph\":\"acutecomb\",\"unicodes\":[\"U+0301\"],\"width\":0}},{\"op\":\"addStroke\",\"args\":{\"points\":[[-40,560],[40,680]],\"width\":{\"Light\":30,\"Bold\":80},\"cap\":\"round\"}}] -- Acute accent",
     "edit [{\"op\":\"createGlyph\",\"args\":{\"glyph\":\"nacute\",\"unicodes\":[\"U+0144\"]}},{\"op\":\"addComponent\",\"args\":{\"base\":\"n\",\"useWidth\":true}},{\"op\":\"addComponent\",\"args\":{\"base\":\"acutecomb\",\"x\":{\"Light\":280,\"Bold\":300}}}] -- Build nacute"
@@ -3131,7 +3255,7 @@
   {
    "id": "component-base-cannot-be-deleted",
    "category": "teaching",
-   "request": "Delete the n while \u0144 uses it.",
+   "request": "Delete the n while ń uses it.",
    "calls": [
     "edit [{\"op\":\"createGlyph\",\"args\":{\"glyph\":\"nacute\"}},{\"op\":\"addComponent\",\"args\":{\"base\":\"n\"}}] -- nacute",
     "edit deleteGlyph glyph=n"
@@ -3719,7 +3843,7 @@
    "category": "project",
    "request": "Propose a Light export, move a point in n, then accept the export.",
    "calls": [
-    "export ttf --only Light",
+    "export ttf --only Light --propose",
     "edit nudge ids=n2 dx=25 dy=0",
     "accept $p1"
    ],
@@ -4045,7 +4169,7 @@
     },
     {
      "result": "referents.these.summary",
-     "matches": "^\\d+ points? selected \u00b7 n / Light$"
+     "matches": "^\\d+ points? selected · n / Light$"
     }
    ]
   },
@@ -5757,7 +5881,24 @@
    "calls": [
     "edit createGlyph glyph=H width=450 -- New glyph",
     "edit [{\"op\":\"addPath\",\"glyph\":\"H\",\"args\":{\"points\":[[0,0],[160,0],[160,700],[0,700]]}},{\"op\":\"addPath\",\"glyph\":\"H\",\"args\":{\"points\":[[290,0],[450,0],[450,700],[290,700]]}},{\"op\":\"addPath\",\"glyph\":\"H\",\"args\":{\"points\":[[70,250],[370,250],[370,400],[70,400]]}}] -- Three rectangles",
-    "edit [{\"op\":\"removeOverlap\",\"glyph\":\"H\",\"args\":{\"paths\":[\"p6\",\"p11\"]}}] -- Join the bar and right stem",
+    {
+     "tool": "edit",
+     "input": {
+      "steps": [
+       {
+        "op": "removeOverlap",
+        "glyph": "H",
+        "args": {
+         "paths": [
+          "p6",
+          "p11"
+         ]
+        }
+       }
+      ],
+      "why": "Join the bar and right stem"
+     }
+    },
     "accept $p3"
    ],
    "expect": [
@@ -5955,7 +6096,20 @@
    "category": "glyph",
    "request": "Set up A to Z for me.",
    "calls": [
-    "edit [{\"op\":\"createGlyphs\",\"args\":{\"chars\":\"A-Z\"}}] -- capitals",
+    {
+     "tool": "edit",
+     "input": {
+      "steps": [
+       {
+        "op": "createGlyphs",
+        "args": {
+         "chars": "A-Z"
+        }
+       }
+      ],
+      "why": "capitals"
+     }
+    },
     "accept"
    ],
    "expect": [

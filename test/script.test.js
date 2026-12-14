@@ -36,6 +36,25 @@ test('a model edit line names the glyph and master in view, so it replays alone 
   assert.deepEqual(glyphsJSON(b.font), glyphsJSON(a.font));
 });
 
+test('an agent edit the caller policy held is written with --propose, so its replay holds it for the same accept', async () => {
+  const a = fresh();
+  const steps = [{ op: 'removeOverlap', args: {} }];
+  const r = await tools.dispatch(a, 'edit', { steps, why: 'Remove overlap' });
+  assert.match(JSON.parse(r.content).proposal, /^\$p1$/);
+  assert.match(r.cli, / --propose -- Remove overlap$/);
+  await runCommand(a, 'accept $p1');
+  const script = a.scriptText();
+  assert.match(script, /^edit .* --propose -- Remove overlap$/m);
+  // Replayed by the person, whose own line would apply directly, the edit is still the proposal the accept names.
+  const b = fresh();
+  await replay(b, script);
+  assert.deepEqual(glyphsJSON(b.font), glyphsJSON(a.font));
+  assert.equal(b.state.proposals.size, 0);
+  // An edit the agent's row lets through keeps its plain line.
+  const c = await tools.dispatch(fresh(), 'edit', { steps: [{ op: 'nudgeNodes', args: { ids: ['n2'], dx: 1, dy: 0 } }], why: 'Nudge' });
+  assert.doesNotMatch(c.cli, /--propose/);
+});
+
 test('the script holds every caller: the agent, typed commands, gestures, with the view lines each act reads', async () => {
   const a = fresh();
   // The person looks at o in Bold, selects two points and drags them.

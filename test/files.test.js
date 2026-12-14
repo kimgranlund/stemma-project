@@ -62,9 +62,9 @@ test('delete and storage are commands: the open project is refused, the trash ke
   await assert.rejects(run('storage now'), /storage free/);
 });
 
-test('export is a proposal while alwaysPropose lists it; accept writes the file', async () => {
-  const { session, run, downloads } = setup();
-  const p = await run('export ufo');
+test('the agent\'s export is a proposal while alwaysPropose lists it; accept writes the file', async () => {
+  const { session, files, run, downloads } = setup();
+  const p = await files.export({ format: 'ufo', caller: 'agent' });
   assert.match(p.proposal, /^\$p\d+$/);
   assert.equal(p.reason, 'export always asks for review');
   assert.equal(downloads.length, 0, 'nothing is written by proposing');
@@ -81,7 +81,7 @@ test('export is a proposal while alwaysPropose lists it; accept writes the file'
   assert.ok(!names.some((n) => n.includes('stemma.json') || n.includes('history/')), 'only the sources');
   assert.equal(session.state.exports.size, 0);
 
-  const z = await run('export zip');
+  const z = await run('export zip --propose');
   await run(`reject ${z.proposal}`);
   assert.equal(session.state.exports.size, 0);
   assert.equal(downloads.length, 1);
@@ -90,7 +90,7 @@ test('export is a proposal while alwaysPropose lists it; accept writes the file'
 
 test('font binaries: export otf and ttf propose the fonts they will build; accept writes them, with the options proposed', async () => {
   const { session, run, downloads } = setup();
-  const p = await run('export otf');
+  const p = await run('export otf --propose');
   assert.match(p.proposal, /^\$p\d+$/);
   assert.deepEqual(p.fonts, ['Light', 'Bold']);
   assert.equal(downloads.length, 0, 'nothing is written by proposing');
@@ -104,7 +104,7 @@ test('font binaries: export otf and ttf propose the fonts they will build; accep
   for (const [, bytes] of tree) assert.equal(new DataView(bytes.buffer, bytes.byteOffset).getUint32(0), 0x4f54544f, 'OTTO');
 
   // --only travels with the proposal: accepting it builds the one font, unzipped.
-  const q = await run('export ttf --only bold --keep-overlaps');
+  const q = await run('export ttf --only bold --keep-overlaps --propose');
   assert.deepEqual(q.fonts, ['Bold']);
   assert.equal(q.keepOverlaps, true);
   const b = await run(`accept ${q.proposal}`);
@@ -131,16 +131,22 @@ test('font binaries: the agent project tool proposes an otf export and its CLI l
   assert.deepEqual(again.fonts, r.fonts);
 });
 
-test('export writes directly when export is taken off alwaysPropose, or from the header', async () => {
+test('export writes directly from the header and from the person\'s typed line; the agent\'s waits while alwaysPropose lists export', async () => {
   const { session, files, run, downloads } = setup();
   const r = await files.export({ format: 'zip', direct: true });
   assert.match(r.exported, /\.stemma\.zip$/);
-  session.state.font = { ...session.font, settings: { ...session.font.settings, agent: { ...session.font.settings.agent, alwaysPropose: ['removeOverlap'] } } };
+  // The person's row of the caller policy writes a font file directly (src/core/policy.js); --propose still holds it.
   const d = await run('export zip');
   assert.ok(d.exported && !d.proposal);
   const p = await run('export zip --propose');
   assert.ok(p.proposal);
-  assert.equal(downloads.length, 2);
+  assert.equal(p.reason, 'asked to propose');
+  // The agent's caller kind is held while alwaysPropose lists export, and written once it does not.
+  const held = await files.export({ format: 'zip', caller: 'agent' });
+  assert.equal(held.reason, 'export always asks for review');
+  session.state.font = { ...session.font, settings: { ...session.font.settings, agent: { ...session.font.settings.agent, alwaysPropose: ['removeOverlap'] } } };
+  assert.ok((await files.export({ format: 'zip', caller: 'agent' })).exported);
+  assert.equal(downloads.length, 3);
 });
 
 test('the model tool spells every project action as a CLI line', async () => {
@@ -248,11 +254,11 @@ test('checkpoint, edit, restore: every glyph comes back exactly, as one undo ste
   await assert.rejects(run('restore nothing'), /no checkpoint "nothing"/);
 });
 
-test('restore over the review threshold is a proposal', async () => {
+test('restore over the agent\'s review threshold is a proposal', async () => {
   const { session, run } = setup();
   await run('checkpoint base');
   for (let i = 0; i < 21; i++) await run(`edit createGlyph glyph=g${i} unicodes=${(0xE000 + i).toString(16)}`);
-  const r = await run('restore base');
+  const r = await session.asAgent(() => run('restore base'));
   assert.ok(r.proposal, 'deleting 21 glyphs waits for review');
   assert.equal(Object.keys(session.font.glyphs).length, 24);
   await run(`accept ${r.proposal}`);
@@ -331,7 +337,7 @@ test('export: a style name two fonts share is refused with their ids, and either
   await assert.rejects(run('export ttf --only bold --propose'), /names 2 fonts/);
   // Every font at once: the master and the instance would both be StemmaTest-Bold.ttf, so the instance is
   // built, as fontmake -i and Glyphs do, even though it sits elsewhere (wght 400, the master 700).
-  const all = await run('export ttf');
+  const all = await run('export ttf --propose');
   const built = await run(`accept ${all.proposal}`);
   assert.deepEqual(all.fonts, ['Light', 'Bold'], 'one Bold, not two');
   assert.equal(built.fonts.length, 2);
@@ -340,7 +346,7 @@ test('export: a style name two fonts share is refused with their ids, and either
   assert.equal(bold.length, 1);
   assert.equal(weightOf(bold[0][1]), 400, 'the instance is the font built');
   for (const [id, weight] of [['m-bold', 700], ['instance:Bold', 400]]) {
-    const p = await run(`export ttf --only ${id}`);
+    const p = await run(`export ttf --only ${id} --propose`);
     assert.deepEqual(p.fonts, ['Bold']);
     await run(`accept ${p.proposal}`);
     assert.equal(weightOf(downloads.at(-1).bytes), weight, `${id} is the font built`);
@@ -350,7 +356,7 @@ test('export: a style name two fonts share is refused with their ids, and either
 test('export: distinct names build every font, and the zip holds exactly the planned files', async () => {
   const { session, run, downloads } = setup();
   session.font.designspace = { extra: [`<instances>${boldInstance('Book')}</instances>`] };
-  const p = await run('export ttf');
+  const p = await run('export ttf --propose');
   assert.deepEqual(p.fonts, ['Light', 'Bold', 'Book']);
   const a = await run(`accept ${p.proposal}`);
   const tree = await unzipTree(downloads[0].bytes);
@@ -363,7 +369,7 @@ test('export: distinct names build every font, and the zip holds exactly the pla
 test('export: names that differ only in case clash', async () => {
   const { session, run, downloads } = setup();
   session.font.designspace = { extra: [`<instances>${boldInstance('Book', ' postscriptfontname="StemmaTest-Book"')}${boldInstance('Text', ' postscriptfontname="StemmaTest-BOOK"')}</instances>`] };
-  const p = await run('export otf');
+  const p = await run('export otf --propose');
   await assert.rejects(run(`accept ${p.proposal}`), /instance:Book and instance:Text would both be written as StemmaTest-Book\.otf/);
   assert.equal(downloads.length, 0, 'nothing is downloaded');
   assert.ok(session.state.exports.has(p.proposal), 'the proposal stays open after a refused build');
@@ -371,7 +377,7 @@ test('export: names that differ only in case clash', async () => {
 
 test('export: a proposal is refused after the font changes, and stays open when the write fails', async () => {
   const { session, run, downloads } = setup();
-  const p = await run('export ttf --only Light');
+  const p = await run('export ttf --only Light --propose');
   session.tools.edit([{ op: 'nudge', args: { ids: ['n/Light/p1/n2'], dx: 25, dy: 0 } }], { why: 'Move n2' });
   await assert.rejects(run(`accept ${p.proposal}`), /stale: the outlines changed since it was proposed/);
   assert.equal(downloads.length, 0, 'nothing written');
@@ -379,7 +385,7 @@ test('export: a proposal is refused after the font changes, and stays open when 
   assert.equal(session.font.glyphs.n.layers['m-light'].paths[0].points.find((pt) => pt.id === 'n2').x > 0, true, 'the edit stays');
   await run(`reject ${p.proposal}`);
   // A fresh proposal; the first write fails, the proposal stays, and one retry writes once.
-  const q = await run('export ttf --only Light');
+  const q = await run('export ttf --only Light --propose');
   let fail = true;
   const realDownload = downloads.push.bind(downloads);
   downloads.push = (x) => { if (fail) { fail = false; throw new Error('disk full'); } return realDownload(x); };
@@ -674,10 +680,10 @@ test('a .glyphs export with a treatment whose target is gone is refused on accep
   const { session, run, downloads } = setup();
   for (const l of Object.values(session.font.glyphs.n.layers)) l.treatments = [{ id: 't9', type: 'inkTrap', target: { node: 'n999' }, params: { depth: 20, aperture: 16 } }];
   await run('save');
-  const p = await run('export glyphspackage');
+  const p = await run('export glyphspackage --propose');
   await assert.rejects(run(`accept ${p.proposal}`), /export glyphspackage: 2 live treatments cannot be drawn because the target is gone: n t9 at n999 in Light.*--omit-skipped/);
   assert.equal(downloads.length, 0, 'nothing is written');
-  const o = await run('export glyphs --omit-skipped');
+  const o = await run('export glyphs --omit-skipped --propose');
   const a = await run(`accept ${o.proposal}`);
   assert.equal(downloads.length, 1);
   assert.ok(JSON.stringify(a).includes('Omitted live treatment (its target is gone): n t9 at n999 in Bold'), JSON.stringify(a));
