@@ -449,7 +449,7 @@
         "generate fonts",
         "export fonts"
       ],
-      "definition": "Write the font as a file for another tool. Built as the project command export (not an L0 operation) for .stemma.zip, UFO zip and Glyphs 3 .glyphs; font binaries (OTF, TTF) are planned. Always proposed first (alwaysPropose).",
+      "definition": "Write the font as a file for another tool. Built as the project command export (not an L0 operation) for .stemma.zip, UFO zip and Glyphs 3 .glyphs; font binaries (OTF, TTF) are planned. The agent's export is always proposed first (alwaysPropose); the person's writes at once.",
       "status": "planned",
       "namespace": "font",
       "effects": {
@@ -669,7 +669,7 @@
     {
       "id": "operation:remove-overlap", "code": "removeOverlap",
       "prefLabel": "remove overlap",
-      "definition": "Merge overlapping closed paths into one outline (path union under nonzero winding). Always proposed first.",
+      "definition": "Merge overlapping closed paths into one outline (path union under nonzero winding). Proposed first when the agent runs it (alwaysPropose).",
       "namespace": "path",
       "effects": {
         "structural": true,

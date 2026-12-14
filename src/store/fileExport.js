@@ -126,11 +126,13 @@ export function exportTools({ store, session, download, now, saved, proof, proje
    * Export the font. When the caller policy holds an export for this caller (src/core/policy.js:
    * the agent's export is held while the font's alwaysPropose lists export, the default; the person's
    * never is), or propose is set, nothing is written: an export proposal is held for the person to
-   * accept. direct: true is the person's own click in the header, whoever the caller is.
+   * accept. caller is the surface's to set and defaults to the agent, so a caller that names none is
+   * held, never let through. direct: true is the person's own click in the header; it counts only
+   * for the person, and a refusal stands whatever the flags.
    * omitSkipped builds a font binary or a .glyphs file without live treatments whose target is gone or ambiguous, naming each.
    * @param {{ format?: string, propose?: boolean, direct?: boolean, caller?: import('../core/policy.js').CallerKind, only?: string | null, masters?: boolean, keepOverlaps?: boolean, omitSkipped?: boolean }} [req]
    */
-  async function exportFont({ format = 'zip', propose = false, direct = false, caller = 'person', only = null, masters = false, keepOverlaps = false, omitSkipped = false } = {}) {
+  async function exportFont({ format = 'zip', propose = false, direct = false, caller = 'agent', only = null, masters = false, keepOverlaps = false, omitSkipped = false } = {}) {
     if (formats[format]?.variable && (masters || keepOverlaps)) throw new Error('export variable builds its fonts from every master, with overlaps kept; --masters and --keep-overlaps are for otf and ttf.');
     if (formats[format]?.variable && only && variableFontPlan(session.font).single) throw new Error('export variable --only picks one of the variable fonts a designspace describes (<variable-fonts>, or one per discrete axis value); this one describes a single variable font, so export variable without --only.');
     const binary = formats[format]?.fonts || formats[format]?.variable;
@@ -138,9 +140,10 @@ export function exportTools({ store, session, download, now, saved, proof, proje
     const options = binary ? { ...(only ? { only } : {}), ...(masters ? { masters: true } : {}), ...(keepOverlaps ? { keepOverlaps: true } : {}), ...(omitSkipped ? { omitSkipped: true } : {}) } : drawsTreatments && omitSkipped ? { omitSkipped: true } : {};
     const summary = exportSummary(format, options);
     const policy = decide(caller, { export: true }, settingsOf(session.font).agent);
-    if (policy.verdict === 'refuse' && !direct) throw new Error(`export: ${policy.reason}`);
-    const held = !direct && policy.verdict === 'propose';
-    if (!direct && (propose || held)) {
+    if (policy.verdict === 'refuse') throw new Error(`export: ${policy.reason}`);
+    const click = direct && caller === 'person';
+    const held = !click && policy.verdict === 'propose';
+    if (!click && (propose || held)) {
       // The options travel with the proposal, so accepting it builds what was proposed.
       const id = session.holdExport({ format, options, summary, basis: exportBasis(), why: `Export ${summary.label}${summary.fonts ? `: ${summary.fonts.join(', ')}` : ''}` });
       return { proposal: id, reason: held ? policy.reason : 'asked to propose', ...summary, accept: `The person accepts it: accept ${id}` };

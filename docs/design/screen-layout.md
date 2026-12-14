@@ -86,7 +86,7 @@ Measured in Chromium at 800 px high: the canvas is 672 px wide at 720 and 976 px
 
 ## Decision cards
 
-A decision is anything that waits for the person: a proposal (an edit over the review threshold, an operation in `agent.alwaysPropose` such as overlap removal or export, or an edit made with `--propose`) or an export. In the chat:
+A decision is anything that waits for the person: a proposal (an agent edit over the review threshold, an operation in `agent.alwaysPropose` such as overlap removal or export run by the agent, or an edit made with `--propose`; `src/core/policy.js`) or an export. In the chat:
 
 1. **Arrives.** A full card shows the why, the glyphs or file, warnings, Apply (Accept and download for an export), Reject and a link to it in Decisions.
 2. **The talk moves on.** As soon as the person sends anything else, the card shrinks to a one-line link ("Decision: Widen the stem · Open"), and a chip above the input ("1 open") brings the newest one back in full.

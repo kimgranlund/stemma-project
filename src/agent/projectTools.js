@@ -136,7 +136,7 @@ export function projectTools(shared) {
           format, only, keepOverlaps, omitSkipped,
           ...(masters ? { masters } : {}),
           // The agent's export waits for the person; the person's can be direct (the File menu) or a proposal (--propose).
-          ...(person ? { propose: !!propose, ...(direct ? { direct } : {}) } : { propose: true, caller: 'agent' }),
+          ...(person ? { caller: 'person', propose: !!propose, ...(direct ? { direct } : {}) } : { caller: 'agent', propose: true }),
         });
         case 'accept': return f.accept(id);
         case 'checkpoint': return f.checkpoint({ name, why });

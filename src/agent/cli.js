@@ -670,9 +670,15 @@ export async function runCommand(session, line, { record = true, inner = false }
   // "# ids K=…" names the glyph ids the next act minted live, so a replay reuses them (script.js).
   const ids = text.match(/^#\s*ids\s+(.*)$/);
   if (ids) { session.queueIds?.(ids[1]); return null; }
-  if (!text || text.startsWith('#')) return null;
+  // "# by agent": the next act is the agent's and the caller policy held it live, so it runs under the
+  // agent's row and is held again; the person's own line would apply directly (src/core/policy.js).
+  if (/^#\s*by agent$/.test(text)) { session.queueHeld?.(); return null; }
+  if (!text) return null;
+  // Any other comment stands between the mark and an act (a project file step written as a comment), so it ends the mark.
+  if (text.startsWith('#')) { session.takeHeld?.(); return null; }
+  const held = !inner && !!session.takeHeld?.() && typeof session.asAgent === 'function';
   try {
-    return await runAct(session, text, record);
+    return await (held ? session.asAgent(() => runAct(session, text, record)) : runAct(session, text, record));
   } finally {
     if (!inner) session.spendIds?.();
   }

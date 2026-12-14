@@ -149,12 +149,16 @@ test('junctions of overlapping strokes get traps through the ink outline', async
   assert.deepEqual(s.tools.check().filter((w) => w.code === 'treatmentSkipped'), []);
 });
 
-test('baking a junction trap removes overlap, so it is proposed first', async () => {
+test('baking a junction trap removes overlap, so the agent\'s bake is proposed first and the person\'s applies', async () => {
+  const p = createSession({ font: overlapFont(), glyph: 'h' });
+  const direct = await p.tools.apply('inkTrap', SHARP, { depth: '0.4stem' }, { mode: 'bake' });
+  assert.equal(direct.applied, true, 'the caller policy lets the person remove overlap');
+  for (const layer of Object.values(p.font.glyphs.h.layers)) assert.equal(layer.paths.length, 1);
   const s = createSession({ font: overlapFont(), glyph: 'h' });
   const before = s.font.glyphs.h;
-  const r = await s.tools.apply('inkTrap', SHARP, { depth: '0.4stem' }, { mode: 'bake' });
+  const r = await s.asAgent(() => s.tools.apply('inkTrap', SHARP, { depth: '0.4stem' }, { mode: 'bake' }));
   assert.ok(r.proposal);
-  assert.match(r.reason, /removes overlap/);
+  assert.match(r.reason, /removeOverlap always asks for review/);
   assert.equal(s.font.glyphs.h, before);
   s.tools.commit(r.proposal);
   const h = s.font.glyphs.h;

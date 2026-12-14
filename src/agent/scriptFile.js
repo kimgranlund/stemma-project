@@ -3,7 +3,7 @@
 // project it belongs to and which model it starts from. They are comments, so runCommand skips them
 // and a script with a header replays as one without.
 //
-//   # stemma-script 1
+//   # stemma-script 2
 //   # ops cf473449 createGlyph=a5842bf0 moveNodes=73aa3528
 //   # font 01JF…
 //   # from sha256:…
@@ -19,8 +19,12 @@
 
 /** @typedef {{ format: number, ops: { version: string, used: Record<string, string> } | null, font: string | null, from: string | null }} ScriptHeader */
 
-/** The format this module writes. A reader refuses a newer one. */
-export const SCRIPT_FORMAT = 1;
+/**
+ * The format this module writes. A reader refuses a newer one. Format 2 marks an agent act the caller
+ * policy held with a "# by agent" line before it. Format 1 was written while every caller was judged
+ * as the agent is now, so replayScript runs each of its acts under the agent's row.
+ */
+export const SCRIPT_FORMAT = 2;
 
 /**
  * The header lines of a saved script. A newline in project or from is taken out, so neither can add
@@ -121,7 +125,8 @@ export function opsDrift(header, registry) {
  * @returns {Promise<{ warning: string | null, failures: string[] }>}
  */
 export async function replayScript(text, { registry, run }) {
-  const { warning } = opsDrift(readScriptHeader(text), registry);
+  const header = readScriptHeader(text);
+  const { warning } = opsDrift(header, registry);
   /** @type {string[]} */
   const failures = [];
   for (const raw of text.split('\n')) {
@@ -129,6 +134,8 @@ export async function replayScript(text, { registry, run }) {
     const line = failed ? failed[1] : raw;
     /** @type {any} */
     let err = null;
+    // Format 1: every act ran under what is now the agent's row, so each replays under it (SCRIPT_FORMAT).
+    if (header?.format === 1 && line.trim() && !line.trim().startsWith('#')) await run('# by agent');
     try { await run(line); } catch (x) { err = x; }
     if (err && !failed) { failures.push(`${line} failed on replay: ${err?.message ?? err}`); break; }
     if (!err && failed) failures.push(`${line} failed when it was saved but ran on replay`);

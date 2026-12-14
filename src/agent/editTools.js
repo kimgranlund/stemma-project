@@ -195,9 +195,10 @@ export function editTools(shared) {
      * @param {{ op: string, args?: Record<string, any>, glyph?: string, master?: string, allMasters?: boolean, scope?: 'this' | 'all' }[]} steps
      * With plan: true it runs the steps, returns the diff (diffFormat.js) and drops the result: no
      * $p number, no history, no checkpoint, nothing changed; propose then only says the real run would propose.
-     * @param {{ why?: string, glyph?: string, master?: string, allMasters?: boolean, propose?: boolean, proposeReason?: string, plan?: boolean, skipped?: any[] }} [opts]
+     * impliedOps: ops the steps amount to without naming them (a bake at a junction removes overlap), judged by the caller policy as if they ran.
+     * @param {{ why?: string, glyph?: string, master?: string, allMasters?: boolean, propose?: boolean, proposeReason?: string, impliedOps?: string[], plan?: boolean, skipped?: any[] }} [opts]
      */
-    edit(steps, { why = '', glyph, master, allMasters, propose = false, proposeReason, plan = false, skipped } = {}) {
+    edit(steps, { why = '', glyph, master, allMasters, propose = false, proposeReason, impliedOps = [], plan = false, skipped } = {}) {
       if (!Array.isArray(steps)) steps = [steps];
       for (const st of steps) checkStep(st); // one envelope (A2), before anything reads a step
       // Baking needs the font's units per em, treatment defaults and master names.
@@ -253,8 +254,10 @@ export function editTools(shared) {
       // Who may make this edit directly is the caller policy's to say (decide judges the whole edit: its
       // glyph and pair counts and its ops by their current names). The reasons below are about the edit
       // itself and hold for every caller.
+      // Known limit: s.actor stays 'agent' until the agent's asynchronous tool settles, so a line the
+      // person types during that wait is judged as the agent's and held (fails closed; foundation-gaps.md).
       const caller = s.actor === 'agent' ? 'agent' : 'person';
-      const policy = decide(caller, { glyphs: glyphCount, pairs: pairCount, ops: normalized.map((st) => st.op) }, agent);
+      const policy = decide(caller, { glyphs: glyphCount, pairs: pairCount, ops: [...normalized.map((st) => st.op), ...impliedOps] }, agent);
       if (policy.verdict === 'refuse') throw new Error(`edit: ${policy.reason}`);
       const held = policy.verdict === 'propose' ? policy.reason : null;
       // An op that asks for review (a calt pairing whose names do not match) becomes a proposal.
@@ -319,8 +322,8 @@ export function editTools(shared) {
      * glyph; default 'sharp inside corners in this glyph'. params override the
      * font's defaults. mode 'live' (default) attaches the treatment; 'bake' also
      * turns it into nodes. Targets that fail in any master are skipped with a reason.
-     * Goes through edit, so it applies directly with undo up to the review
-     * threshold and becomes a proposal above it.
+     * Goes through edit, so the caller policy decides: the agent's applies directly
+     * with undo up to the review threshold and becomes a proposal above it.
      * @param {string} treatment
      * @param {any} target
      * @param {Record<string, any>} [params]
@@ -429,8 +432,9 @@ export function editTools(shared) {
       const bakeJunctions = mode === 'bake' && inkedAny;
       const r = shared.tools.edit(steps, {
         why: label,
-        propose: propose || bakeJunctions,
-        proposeReason: bakeJunctions ? 'baking traps at junctions removes overlap, which always asks for review' : undefined,
+        propose,
+        // Baking at a junction removes overlap, so the caller policy judges it as removeOverlap too.
+        ...(bakeJunctions ? { impliedOps: ['removeOverlap'] } : {}),
         plan, skipped,
       });
       // Re-applying to a corner that already has a trap replaces its params; say so once.

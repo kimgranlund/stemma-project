@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createSampleFont } from '../src/data/sampleFont.js';
+import { settingsOf } from '../src/core/model.js';
 import { createSession } from '../src/agent/session.js';
 import { runCommand, parseArgs } from '../src/agent/cli.js';
 
@@ -330,4 +331,19 @@ test('a family name is never empty, and the field list keeps absent, null, [] an
   assert.equal(new Set(befores).size, 4);
   assert.ok(!('before' in JSON.parse(befores[0])[0]), 'absent has no before');
   assert.deepEqual(new Set([fieldHash(undefined), fieldHash(null), fieldHash([]), fieldHash(0), fieldHash('')]).size, 5);
+});
+
+test('hand-edited review settings are read, never thrown on: a number in a string is taken, anything else is the default', () => {
+  const nudge = (s) => ['n', 'o', 'v'].map((g) => ({ op: 'nudgeNodes', args: { ids: [`${g}/Light/p1/n2`], dx: 1, dy: 0 } }));
+  const font = createSampleFont();
+  font.settings.agent = { ...font.settings.agent, reviewThreshold: { glyphs: '2' }, alwaysPropose: null };
+  const s = createSession({ font, glyph: 'n' });
+  assert.deepEqual(settingsOf(s.font).agent.alwaysPropose, ['removeOverlap', 'export']);
+  assert.match(s.asAgent(() => s.tools.edit(nudge(s), { why: 'Three' })).reason, /3 glyphs, more than 2/);
+  assert.equal(s.tools.edit(nudge(s), { why: 'Three again' }).applied, true, 'the person\'s edit runs');
+  for (const glyphs of [null, 'many', -1, '']) {
+    const f = createSampleFont();
+    f.settings.agent.reviewThreshold = { glyphs };
+    assert.equal(settingsOf(f).agent.reviewThreshold.glyphs, 20, String(glyphs));
+  }
 });

@@ -133,8 +133,11 @@ test('font binaries: the agent project tool proposes an otf export and its CLI l
 
 test('export writes directly from the header and from the person\'s typed line; the agent\'s waits while alwaysPropose lists export', async () => {
   const { session, files, run, downloads } = setup();
-  const r = await files.export({ format: 'zip', direct: true });
+  const r = await files.export({ format: 'zip', caller: 'person', direct: true });
   assert.match(r.exported, /\.stemma\.zip$/);
+  // A caller that names no kind is held, never let through, and direct counts only for the person.
+  assert.ok((await files.export({ format: 'zip' })).proposal);
+  assert.ok((await files.export({ format: 'zip', direct: true })).proposal);
   // The person's row of the caller policy writes a font file directly (src/core/policy.js); --propose still holds it.
   const d = await run('export zip');
   assert.ok(d.exported && !d.proposal);
@@ -147,6 +150,8 @@ test('export writes directly from the header and from the person\'s typed line; 
   session.state.font = { ...session.font, settings: { ...session.font.settings, agent: { ...session.font.settings.agent, alwaysPropose: ['removeOverlap'] } } };
   assert.ok((await files.export({ format: 'zip', caller: 'agent' })).exported);
   assert.equal(downloads.length, 3);
+  // A refusal stands even for a click: a web page's row refuses export.
+  await assert.rejects(files.export({ format: 'zip', caller: 'web', direct: true }), /a web page may not write a font file/);
 });
 
 test('the model tool spells every project action as a CLI line', async () => {

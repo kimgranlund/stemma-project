@@ -9,7 +9,7 @@
   {
    "id": "select-inside-corners-80",
    "category": "select",
-   "request": "Find every inside corner that turns 80° or more, in every glyph and master.",
+   "request": "Find every inside corner that turns 80\u00b0 or more, in every glyph and master.",
    "calls": [
     "find all / all >> corner[concave][turnAngle>=80]"
    ],
@@ -277,7 +277,7 @@
     },
     {
      "result": "reading",
-     "matches": "turns 85° or more"
+     "matches": "turns 85\u00b0 or more"
     }
    ]
   },
@@ -298,7 +298,7 @@
   {
    "id": "vague-sharp-threshold",
    "category": "vague",
-   "request": "Find corners sharper than 120°.",
+   "request": "Find corners sharper than 120\u00b0.",
    "calls": [
     "find all / all >> corner[turnAngle>=120]"
    ],
@@ -319,7 +319,7 @@
   {
    "id": "vague-sharp-font-setting",
    "category": "vague",
-   "request": "With this font's sharp set to 120°, find the sharp corners.",
+   "request": "With this font's sharp set to 120\u00b0, find the sharp corners.",
    "calls": [
     "find all / all >> corner[sharp]"
    ],
@@ -2622,7 +2622,7 @@
   {
    "id": "model-create-accented",
    "category": "model",
-   "request": "Make a glyph for Á.",
+   "request": "Make a glyph for \u00c1.",
    "calls": [
     {
      "tool": "edit",
@@ -2631,7 +2631,7 @@
        {
         "op": "createGlyph",
         "args": {
-         "char": "Á"
+         "char": "\u00c1"
         }
        }
       ],
@@ -3181,7 +3181,7 @@
   {
    "id": "component-build-accented",
    "category": "component",
-   "request": "Build ń from the n and an acute accent placed over its middle.",
+   "request": "Build \u0144 from the n and an acute accent placed over its middle.",
    "calls": [
     "edit [{\"op\":\"createGlyph\",\"args\":{\"glyph\":\"acutecomb\",\"unicodes\":[\"U+0301\"],\"width\":0}},{\"op\":\"addStroke\",\"args\":{\"points\":[[-40,560],[40,680]],\"width\":{\"Light\":30,\"Bold\":80},\"cap\":\"round\"}}] -- Acute accent",
     "edit [{\"op\":\"createGlyph\",\"args\":{\"glyph\":\"nacute\",\"unicodes\":[\"U+0144\"]}},{\"op\":\"addComponent\",\"args\":{\"base\":\"n\",\"useWidth\":true}},{\"op\":\"addComponent\",\"args\":{\"base\":\"acutecomb\",\"x\":{\"Light\":280,\"Bold\":300}}}] -- Build nacute"
@@ -3255,7 +3255,7 @@
   {
    "id": "component-base-cannot-be-deleted",
    "category": "teaching",
-   "request": "Delete the n while ń uses it.",
+   "request": "Delete the n while \u0144 uses it.",
    "calls": [
     "edit [{\"op\":\"createGlyph\",\"args\":{\"glyph\":\"nacute\"}},{\"op\":\"addComponent\",\"args\":{\"base\":\"n\"}}] -- nacute",
     "edit deleteGlyph glyph=n"
@@ -4169,7 +4169,7 @@
     },
     {
      "result": "referents.these.summary",
-     "matches": "^\\d+ points? selected · n / Light$"
+     "matches": "^\\d+ points? selected \u00b7 n / Light$"
     }
    ]
   },

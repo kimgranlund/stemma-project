@@ -36,23 +36,37 @@ test('a model edit line names the glyph and master in view, so it replays alone 
   assert.deepEqual(glyphsJSON(b.font), glyphsJSON(a.font));
 });
 
-test('an agent edit the caller policy held is written with --propose, so its replay holds it for the same accept', async () => {
-  const a = fresh();
-  const steps = [{ op: 'removeOverlap', args: {} }];
-  const r = await tools.dispatch(a, 'edit', { steps, why: 'Remove overlap' });
+test('an agent call the caller policy held is marked "# by agent", so the person\'s replay holds it for the same accept', async () => {
+  // A threshold of 0 holds every agent edit past nothing, as a large font's would past 20.
+  const strict = () => { const font = createSampleFont(); font.settings.agent.reviewThreshold = { glyphs: 0 }; return createSession({ font, glyph: 'n' }); };
+  const a = strict();
+  const r = await tools.dispatch(a, 'edit', { steps: [{ op: 'removeOverlap', args: {} }], why: 'Remove overlap' });
   assert.match(JSON.parse(r.content).proposal, /^\$p1$/);
-  assert.match(r.cli, / --propose -- Remove overlap$/);
   await runCommand(a, 'accept $p1');
+  // A tool with no propose of its own that reaches edit (spacing refresh) is held past the threshold too.
+  await runCommand(a, 'edit setMetricsKey glyph=o side=left key.glyph=n key.offset=7 -- o follows n');
+  const sp = JSON.parse((await tools.dispatch(a, 'spacing', { action: 'refresh', why: 'Refresh' })).content);
+  assert.match(sp.proposal ?? '', /^\$p\d+$/, JSON.stringify(sp));
+  await runCommand(a, `accept ${sp.proposal}`);
   const script = a.scriptText();
-  assert.match(script, /^edit .* --propose -- Remove overlap$/m);
-  // Replayed by the person, whose own line would apply directly, the edit is still the proposal the accept names.
-  const b = fresh();
+  assert.match(script, /^# by agent\nedit .* -- Remove overlap$/m);
+  assert.match(script, /^# by agent\nspacing refresh -- Refresh$/m);
+  assert.doesNotMatch(script, /# by agent\nedit setMetricsKey/, 'the person\'s own line is not marked');
+  // Replayed by the person, whose own lines would apply directly, each held act is still the proposal its accept names.
+  const b = strict();
   await replay(b, script);
-  assert.deepEqual(glyphsJSON(b.font), glyphsJSON(a.font));
+  // Each fresh sample font mints its own glyph ids, which a spacing link names.
+  const same = (s) => glyphsJSON(s.font).replace(/[0-9A-HJKMNP-TV-Z]{26}/g, 'ID');
+  assert.equal(same(b), same(a));
+  assert.equal(b.font.glyphs.o.layers['m-light'].paths[0].points.find((q) => q.id === 'n11').x, 87, 'the refresh ran: o follows n plus 7');
   assert.equal(b.state.proposals.size, 0);
-  // An edit the agent's row lets through keeps its plain line.
-  const c = await tools.dispatch(fresh(), 'edit', { steps: [{ op: 'nudgeNodes', args: { ids: ['n2'], dx: 1, dy: 0 } }], why: 'Nudge' });
-  assert.doesNotMatch(c.cli, /--propose/);
+  // An agent call its row lets through is not marked, and a mark ends at the next comment, never reaching a later act.
+  const c = fresh();
+  await tools.dispatch(c, 'edit', { steps: [{ op: 'nudgeNodes', args: { ids: ['n2'], dx: 1, dy: 0 } }], why: 'Nudge' });
+  assert.doesNotMatch(c.scriptText(), /# by agent/);
+  const d = fresh();
+  await replay(d, '# by agent\n# a note\nedit removeOverlap -- Remove overlap');
+  assert.equal(d.state.proposals.size, 0, 'the note ended the mark, so the person\'s line applied');
 });
 
 test('the script holds every caller: the agent, typed commands, gestures, with the view lines each act reads', async () => {
