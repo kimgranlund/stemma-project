@@ -30,6 +30,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `draw.test.js` | Tests `src/draw/expr.js`, `src/draw/measure.js`, `src/measure/ink.js`. |
 | `drawing.test.js` | Drawing on the canvas (#74 to #77, #64a to c): the Pen's draft and the ops it commits, copy and paste of runs, a union of the selected paths only, the split corner pair, the … |
 | `evals.test.js` |  |
+| `explain.test.js` | man and explain (src/agent/explain.js, readTools.js describe; docs/design/cli-ideas.md section 7). |
 | `export-real-fonts.test.js` | Export cases that real families hit and the fixtures did not (GitHub #182 to #185, from the hands-on test of 12 December 2026 with Work Sans, Intel One Mono and Playfair 2): a … |
 | `export-rules.test.js` | Designspace rules (#189): GSUB feature variations in variable fonts and glyph swaps in static instances, checked against fontmake 3.12.2 (fontTools 4.69.1, ufo2ft 3.11.0) on the … |
 | `export-variable.test.js` | Variable font export. |

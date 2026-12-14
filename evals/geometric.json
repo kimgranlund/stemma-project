@@ -4314,6 +4314,111 @@
    ]
   },
   {
+   "id": "teaching-explain-treatment-on-copy",
+   "category": "teaching",
+   "request": "Show me what a 20-unit ink trap would do to v, without changing anything.",
+   "calls": [
+    "explain inkTrap 'all / all >> corner[concave][sharp]' --depth 20 --on v"
+   ],
+   "expect": [
+    {
+     "result": "on",
+     "equals": "v"
+    },
+    {
+     "result": "diff.glyphs.1.glyph",
+     "equals": "v"
+    },
+    {
+     "result": "diff.glyphs.1.masters.0.treatments.added.0.target",
+     "equals": "n6"
+    },
+    {
+     "result": "alsoChanges",
+     "equals": [
+      "n"
+     ]
+    },
+    {
+     "openProposals": 0
+    },
+    {
+     "unchanged": true
+    }
+   ]
+  },
+  {
+   "id": "teaching-explain-treatment-in-words",
+   "category": "teaching",
+   "request": "What would ink traps do to n? Don't change it.",
+   "calls": [
+    "explain ink traps --on n"
+   ],
+   "expect": [
+    {
+     "result": "diff.glyphs.0.masters.0.treatments.added.0.target",
+     "equals": "n19"
+    },
+    {
+     "result": "diff.glyphs.0.masters.0.treatments.added.0.type",
+     "equals": "inkTrap"
+    },
+    {
+     "unchanged": true
+    }
+   ]
+  },
+  {
+   "id": "teaching-explain-selector",
+   "category": "teaching",
+   "request": "Which points of n count as sharp inside corners?",
+   "calls": [
+    "explain --selector 'corner[concave][sharp]' --on n"
+   ],
+   "expect": [
+    {
+     "result": "matches",
+     "equals": [
+      "n/Light/p1/n19"
+     ]
+    },
+    {
+     "result": "reading",
+     "matches": "inside corners"
+    },
+    {
+     "unchanged": true
+    }
+   ]
+  },
+  {
+   "id": "teaching-man-former-name",
+   "category": "teaching",
+   "request": "What does nudge do?",
+   "calls": [
+    "man nudge"
+   ],
+   "expect": [
+    {
+     "result": "name",
+     "equals": "nudgeNodes"
+    },
+    {
+     "result": "formerNames",
+     "equals": [
+      "nudge"
+     ]
+    },
+    {
+     "result": "masters",
+     "equals": "local"
+    },
+    {
+     "unchanged": true
+    }
+   ]
+  },
+  {
    "id": "serif-untagged-proposes",
    "category": "serif",
    "request": "Add serifs to the n.",

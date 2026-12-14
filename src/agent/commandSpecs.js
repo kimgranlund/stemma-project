@@ -74,6 +74,8 @@ export const COMMAND_SPECS = {
   render: { effect: 'read' },
   help: { effect: 'help' },
   describe: { alias: 'help' },
+  man: { alias: 'help' },
+  explain: { effect: 'read', flags: { on: 'value', master: 'value', selector: 'value' }, params: true },
   define: { effect: 'help', freeText: true },
   apply: { effect: 'edit', flags: { ...PLAN_FLAGS, ids: 'value', bake: 'bool', live: 'bool', propose: 'bool', mode: 'value', why: 'value' }, params: true, takesSet: 'last' },
   cuts: { effect: 'read', flags: { master: 'value', at: 'value', r: 'value' } },
@@ -181,4 +183,24 @@ export function unknownFlagError(cmd, bad) {
       : `${cmd}: write ${spelled[0]} as --${spelled[1]} ${spelled[2]}, with a space. ${takes}.`);
   }
   return new Error(`${cmd}: unknown option${bad.length === 1 ? '' : 's'} ${bad.join(', ')}; ${bad.length === 1 ? 'it is' : 'they are'} not an option of ${cmd}. ${takes}.`);
+}
+
+/**
+ * A command's page from the command table: its effect, flags, where it reads a piped set, and the
+ * command it spells another way.
+ * @param {string} name
+ * @returns {Record<string, any>}
+ */
+export function commandPage(name) {
+  const cmd = name.toLowerCase();
+  if (!Object.hasOwn(COMMAND_SPECS, cmd)) return {};
+  const spec = commandSpec(cmd);
+  const flags = Object.entries(spec.flags ?? {}).map(([f, kind]) => (kind === 'value' ? `--${f} <value>` : `--${f}`));
+  return {
+    effect: spec.effect,
+    ...(flags.length ? { flags } : {}),
+    ...(spec.params ? { params: 'other --name value pairs are its own parameters' } : {}),
+    ...(spec.takesSet ? { takesSet: spec.takesSet === 'first' ? 'a piped set ($_) is its first word' : 'a piped set ($_) is its last word before the why' } : {}),
+    ...(spec.name !== cmd ? { aliasOf: spec.name } : {}),
+  };
 }
