@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createSampleFont } from '../src/data/sampleFont.js';
 import { createSession } from '../src/agent/session.js';
 import { createChat, httpTransport } from '../src/agent/chat.js';
-import { SSEParser, Turn, echo } from '../src/agent/stream.js';
+import { SSEParser, StreamError, Turn, echo } from '../src/agent/stream.js';
 import { turnEvents, toSSE } from './support/sse.js';
 
 const fresh = () => createSession({ font: createSampleFont(), glyph: 'n' });
@@ -180,4 +180,101 @@ test('httpTransport reads the stream and turns gateway errors into messages', as
   assert.deepEqual(got, events);
   const errFetch = async () => new Response(JSON.stringify({ error: 'No API key.' }), { status: 503 });
   await assert.rejects(async () => { for await (const _ of httpTransport('/api/messages', errFetch)([])); }, /No API key/);
+});
+
+// A stand-in for the Messages API's prefix check on thinking blocks (preserved thinking; see
+// src/agent/history.js for the source): each thinking block's signature records everything before
+// it and the thinking block before it, and a request that sends a block whose history changed gets
+// the API's 400. The model asks for a reference compare twice per request, then answers.
+function boundApi({ comparesPerRequest = 2 } = {}) {
+  const requests = [];
+  const prefixOf = (messages, i, j) => JSON.stringify([
+    ...messages.slice(0, i).map((m) => ({ role: m.role, content: typeof m.content === 'string' ? m.content : m.content.filter((b) => b.type !== 'thinking') })),
+    ...(i < messages.length ? messages[i].content.slice(0, j).filter((b) => b.type !== 'thinking') : []),
+  ]);
+  const sign = (prefix, prev) => Buffer.from(JSON.stringify({ prefix, prev })).toString('base64');
+  let n = 0;
+  const transport = async function* (messages) {
+    requests.push(structuredClone(messages));
+    let prev = null;
+    let first = true;
+    messages.forEach((m, i) => {
+      if (m.role !== 'assistant' || !Array.isArray(m.content)) return;
+      m.content.forEach((b, j) => {
+        if (b.type !== 'thinking') return;
+        const rec = JSON.parse(Buffer.from(b.signature, 'base64').toString());
+        if (rec.prefix !== prefixOf(messages, i, j) || (!first && rec.prev !== prev)) {
+          throw new StreamError(`The API answered 400: invalid_request_error: messages.${i}.content.${j}: Invalid \`signature\` in \`thinking\` block. The block is bound to a different conversation. Remove the block, or set \`thinking.block_binding.prefix_mismatch_behavior\` to "drop_block".`, { status: 502 });
+        }
+        prev = b.signature;
+        first = false;
+      });
+    });
+    let since = 0;
+    for (let i = messages.length - 1; i >= 0 && !(messages[i].role === 'user' && (typeof messages[i].content === 'string' || messages[i].content.some((b) => b.type === 'text'))); i--) if (messages[i].role === 'user') since++;
+    const blocks = [{ type: 'thinking', thinking: '' }, since < comparesPerRequest ? { type: 'tool_use', id: `tu${++n}`, name: 'reference', input: { action: 'compare' } } : { type: 'text', text: 'Closer.' }];
+    const signature = sign(prefixOf(messages, messages.length, 0), prev);
+    for (const ev of turnEvents(blocks, { stopReason: since < comparesPerRequest ? 'tool_use' : 'end_turn' })) {
+      yield ev.delta?.type === 'signature_delta' ? { ...ev, delta: { ...ev.delta, signature } } : ev;
+    }
+  };
+  return { transport, requests };
+}
+
+/** Model tools whose only tool returns a diff image, as reference compare does. */
+const diffTools = {
+  async dispatch() {
+    return { content: [{ type: 'text', text: '{"iou":0.9}' }, { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'AAAA' } }], cli: 'reference compare', isError: false };
+  },
+};
+
+const toolImageCount = (messages) => messages.flatMap((m) => (Array.isArray(m.content) ? m.content : [])).filter((b) => b.type === 'tool_result' && Array.isArray(b.content)).flatMap((b) => b.content).filter((c) => c.type === 'image').length;
+
+test('a fix-and-compare loop past four diff images keeps every thinking block valid (issue #303)', async () => {
+  const { transport, requests } = boundApi();
+  const events = [];
+  const chat = createChat({ session: fresh(), transport, tools: diffTools, onEvent: (e) => events.push(e) });
+  for (const ask of ['compare the n', 'again', 'again', 'again', 'again']) assert.equal(await chat.send(ask), true, JSON.stringify(events.filter((e) => e.type === 'error')));
+  assert.deepEqual(events.filter((e) => e.type === 'error' || e.status === 'failed'), [], 'no 400 and no recovery was needed');
+  // Within a request nothing sent changes: each call extends the one before.
+  for (let i = 1; i < requests.length; i++) {
+    const prev = requests[i - 1], cur = requests[i];
+    const sameRequest = cur.length > prev.length && cur[prev.length - 1].role === 'user' && typeof cur.at(-1).content !== 'string' && cur.at(-1).content.every((b) => b.type === 'tool_result');
+    if (sameRequest) assert.deepEqual(cur.slice(0, prev.length), prev, `call ${i} extends call ${i - 1}`);
+  }
+  // Images went only between requests, down to two, and the request after that holds no more than the cap.
+  assert.ok(requests.every((r) => toolImageCount(r) <= 12));
+  assert.ok(toolImageCount(chat.messages) <= 6);
+});
+
+test('a history change the API still refuses is stripped from the refused block and asked once more', async () => {
+  const { transport, requests } = boundApi({ comparesPerRequest: 1 });
+  const events = [];
+  const chat = createChat({ session: fresh(), transport, tools: diffTools, onEvent: (e) => events.push(e) });
+  assert.equal(await chat.send('compare the n'), true);
+  assert.equal(await chat.send('again'), true);
+  // Something rewrites an earlier message, as the old image dropping did.
+  chat.messages[0].content = 'compare the n, please';
+  assert.equal(await chat.send('once more'), true);
+  const step = events.find((e) => e.status === 'failed');
+  assert.match(step.label, /history before it changed/);
+  const retry = requests.at(-2);
+  assert.ok(retry.slice(1).every((m) => m.role !== 'assistant' || m.content.every((b) => b.type !== 'thinking')), 'every thinking block from the refused one on is gone');
+  assert.ok(chat.messages.slice(0, 7).every((m) => m.role !== 'assistant' || m.content.every((b) => b.type !== 'thinking')), 'the stripped history is kept');
+  assert.equal(await chat.send('and again'), true, 'the next request goes through without a retry');
+  assert.equal(events.filter((e) => e.status === 'failed').length, 1);
+});
+
+test('a refused signature is retried only once, and a tampered one not at all', async () => {
+  const bound = new StreamError('The API answered 400: invalid_request_error: messages.1.content.0: Invalid `signature` in `thinking` block. The block is bound to a different conversation.', { status: 502 });
+  const tampered = new StreamError('The API answered 400: invalid_request_error: messages.1.content.0: Invalid `signature` in `thinking` block.', { status: 502 });
+  const first = run([turnEvents([{ type: 'thinking', thinking: 'x' }, { type: 'text', text: 'Hi.' }]), bound, bound]);
+  await first.chat.send('hi');
+  assert.equal(await first.chat.send('again'), false);
+  assert.equal(first.requests.length, 3, 'one retry, then the error');
+  assert.equal(first.events.at(-1).code, 'stream');
+  const second = run([turnEvents([{ type: 'thinking', thinking: 'x' }, { type: 'text', text: 'Hi.' }]), tampered]);
+  await second.chat.send('hi');
+  assert.equal(await second.chat.send('again'), false);
+  assert.equal(second.requests.length, 2, 'no retry for a tampered signature');
 });

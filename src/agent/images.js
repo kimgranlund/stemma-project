@@ -16,6 +16,8 @@
 // models (every model in gateway/config.json) read up to 2,576 px on the long edge and 4,784
 // visual tokens, and an image costs ⌈width / 28⌉ × ⌈height / 28⌉ visual tokens.
 
+import { stripThinkingFrom } from './history.js';
+
 /**
  * An image ready to send: the bytes the page sends, named by their SHA-256.
  * @typedef {{ readonly hash: string, readonly ref: string, readonly mediaType: string, readonly bytes: Uint8Array,
@@ -38,10 +40,13 @@ export const IMAGE_LIMITS = {
   // the API applies a stricter per-image limit, so a chat stops at 20.
   perMessage: 4,
   perChat: 20,
-  // Images tools returned (reference compare's diff images, 512 px at most) the chat holds at once,
-  // counted apart from the person's: past this, the oldest are dropped down to two. 24 images in all
-  // stay under the stricter per-image limit above 20 (2,000 px), since the page sends at most 1,568 px.
+  // Images tools returned (reference compare's diff images, 512 px at most), counted apart from the
+  // person's. A request that starts with more than toolImagesPerChat drops the oldest down to two
+  // (trimToolImages); within one request they only accumulate, up to toolImagesPerRequest, since a
+  // message already sent must not change (src/agent/history.js). 32 images in all stay under the
+  // stricter per-image limit above 20 (2,000 px), since the page sends at most 1,568 px.
   toolImagesPerChat: 4,
+  toolImagesPerRequest: 12,
   // base64 characters of images per chat: the gateway takes 32 MB a request, and the words need room too.
   perChatChars: 24 * 1024 * 1024,
   // JPEG quality when the page re-encodes. Heavy compression blurs letterforms (the guide warns of it).
@@ -143,17 +148,12 @@ export function countImages(messages) {
 /** The words a dropped tool image leaves behind. */
 export const DROPPED_TOOL_IMAGE = '(An earlier diff image, dropped to keep the chat small; the numbers above still hold. Compare again to see a new one.)';
 
-/**
- * The conversation with older images a tool returned replaced by a line of text. Every image is
- * sent again on every call, so a fix-and-compare loop keeps only its latest pictures
- * (docs/design/reference-images.md). It drops only when the chat holds more than max of them, and
- * then down to keep, so earlier messages change once every few compares rather than on every one,
- * which keeps the prompt cache's prefix most of the time. Images the person sent are never dropped.
- * Returns the same array when nothing changes.
- * @param {any[]} messages @param {{ keep?: number, max?: number }} [opts]
- */
-export function dropOldToolImages(messages, { keep = 2, max = IMAGE_LIMITS.toolImagesPerChat } = {}) {
-  /** @type {[number, number, number][]} message, block and part of each tool image, oldest first */
+/** The words left where a new tool image would go past the request's cap. */
+export const TOOL_IMAGE_LEFT_OUT = `(The diff image is left out: this request already holds ${IMAGE_LIMITS.toolImagesPerRequest} images from tools. The numbers above hold; the next message can show new ones.)`;
+
+/** Where each image inside a tool result sits, oldest first: [message, block, part]. @param {any[]} messages */
+function toolImagesAt(messages) {
+  /** @type {[number, number, number][]} */
   const at = [];
   messages.forEach((m, i) => {
     if (m?.role !== 'user' || !Array.isArray(m.content)) return;
@@ -161,11 +161,45 @@ export function dropOldToolImages(messages, { keep = 2, max = IMAGE_LIMITS.toolI
       if (b?.type === 'tool_result' && Array.isArray(b.content)) b.content.forEach((/** @type {any} */ c, k) => { if (c?.type === 'image') at.push([i, j, k]); });
     });
   });
+  return at;
+}
+
+/**
+ * The conversation with older images a tool returned replaced by a line of text, for the start of a
+ * request. Every image is sent again on every call, so a fix-and-compare loop keeps only its latest
+ * pictures (docs/design/reference-images.md). Replacing an image changes a message already sent, and
+ * every thinking block after it is signed against the old one, so the thinking after the first
+ * changed message is removed with it (src/agent/history.js); the caller keeps the result as the
+ * history, so later requests extend it unchanged. It drops only when the chat holds more than max
+ * images, and then down to keep, so this happens once every few compares, and only between
+ * requests, never while a tool call waits for its result. Images the person sent are never dropped.
+ * Returns the same array when nothing changes.
+ * @param {any[]} messages @param {{ keep?: number, max?: number }} [opts]
+ * @returns {any[]}
+ */
+export function trimToolImages(messages, { keep = 2, max = IMAGE_LIMITS.toolImagesPerChat } = {}) {
+  const at = toolImagesAt(messages);
   if (at.length <= max) return messages;
   const drop = at.slice(0, at.length - keep);
-  const out = messages.map((m) => (Array.isArray(m?.content) ? { ...m, content: m.content.map((/** @type {any} */ b) => (b?.type === 'tool_result' && Array.isArray(b.content) ? { ...b, content: [...b.content] } : b)) } : m));
+  const edited = new Set(drop.map(([i]) => i));
+  const out = messages.map((m, i) => (edited.has(i) ? { ...m, content: m.content.map((/** @type {any} */ b) => (b?.type === 'tool_result' && Array.isArray(b.content) ? { ...b, content: [...b.content] } : b)) } : m));
   for (const [i, j, k] of drop) out[i].content[j].content[k] = { type: 'text', text: DROPPED_TOOL_IMAGE };
-  return out;
+  return stripThinkingFrom(out, drop[0][0]);
+}
+
+/**
+ * New tool results with any image that would take the request past max tool images replaced by a
+ * line of text, before they are first sent: within a request nothing already sent changes.
+ * @param {any[]} results tool_result blocks about to be sent @param {any[]} messages the request so far
+ * @param {{ max?: number }} [opts]
+ * @returns {any[]}
+ */
+export function capToolImages(results, messages, { max = IMAGE_LIMITS.toolImagesPerRequest } = {}) {
+  let n = toolImagesAt(messages).length;
+  return results.map((r) => {
+    if (r?.type !== 'tool_result' || !Array.isArray(r.content) || !r.content.some((/** @type {any} */ c) => c?.type === 'image')) return r;
+    return { ...r, content: r.content.map((/** @type {any} */ c) => (c?.type !== 'image' ? c : ++n > max ? { type: 'text', text: TOOL_IMAGE_LEFT_OUT } : c)) };
+  });
 }
 
 /** A tool result's content as text, for the transcript and the chat log: images named, not sent. @param {unknown} content */

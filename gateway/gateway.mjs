@@ -152,7 +152,7 @@ export function checkMessages(messages, limits) {
           const bad = checkImage(c, limits);
           if (bad) return `messages[${i}]: ${bad}`;
           // Counted apart from the person's images: the chat keeps only the newest diff images
-          // (src/agent/images.js dropOldToolImages), so a chat at the person's 20 still has room for them.
+          // (src/agent/images.js trimToolImages and capToolImages), so a chat at the person's 20 still has room for them.
           if (++toolImages > limits.maxToolImages) return `A request holds more than ${limits.maxToolImages} images from tools; the page keeps only the newest.`;
           imageChars += c.source.data.length;
         }

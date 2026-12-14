@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { createSession } from '../src/agent/session.js';
 import { runCommand } from '../src/agent/cli.js';
 import { createSampleFont } from '../src/data/sampleFont.js';
-import { createImageShelf, makeAttachment, dropOldToolImages, toolResultText, DROPPED_TOOL_IMAGE } from '../src/agent/images.js';
+import { createImageShelf, makeAttachment, trimToolImages, capToolImages, toolResultText, DROPPED_TOOL_IMAGE, TOOL_IMAGE_LEFT_OUT } from '../src/agent/images.js';
 import { createModelTools } from '../src/tools/modelTools.js';
 import { registry } from '../src/kernel/index.js';
 import { pathDirection } from '../src/core/model.js';
@@ -104,17 +104,34 @@ test('a calibration that comes back as a proposal says it waits on the person', 
   assert.match(out.next, /waiting for the person to accept it/);
 });
 
-test('older diff images are dropped past four, down to the newest two; the person\'s images stay', () => {
+test('older diff images are dropped past four, down to the newest two; the person\'s images stay, and the thinking after the first change goes', () => {
   const img = { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'AAAA' } };
   const result = (id) => ({ role: 'user', content: [{ type: 'tool_result', tool_use_id: id, content: [{ type: 'text', text: 'IoU' }, img] }] });
-  const four = [{ role: 'user', content: [img, { type: 'text', text: 'trace this' }] }, result('a'), result('b'), result('c'), result('d')];
-  assert.equal(dropOldToolImages(four), four, 'four or fewer: the same array back, so the cached prefix holds');
-  const messages = [...four, result('e')];
-  const out = dropOldToolImages(messages);
+  const call = (id) => ({ role: 'assistant', content: [{ type: 'thinking', thinking: '', signature: `s${id}` }, { type: 'tool_use', id, name: 'reference', input: {} }] });
+  const four = [{ role: 'user', content: [img, { type: 'text', text: 'trace this' }] }, call('a'), result('a'), call('b'), result('b'), call('c'), result('c'), call('d'), result('d')];
+  assert.equal(trimToolImages(four), four, 'four or fewer: the same array back, so the history holds');
+  const messages = [...four, call('e'), result('e'), { role: 'assistant', content: [{ type: 'thinking', thinking: '', signature: 'sz' }, { type: 'text', text: 'Closer.' }] }];
+  const out = trimToolImages(messages);
   assert.deepEqual(out[0], messages[0], 'the person\'s image stays');
-  for (const i of [1, 2, 3]) assert.equal(out[i].content[0].content[1].text, DROPPED_TOOL_IMAGE);
-  for (const i of [4, 5]) assert.equal(out[i].content[0].content[1].type, 'image');
-  assert.equal(messages[1].content[0].content[1].type, 'image', 'the input is not changed');
+  for (const i of [2, 4, 6]) assert.equal(out[i].content[0].content[1].text, DROPPED_TOOL_IMAGE);
+  for (const i of [8, 10]) assert.equal(out[i].content[0].content[1].type, 'image');
+  assert.equal(out[1], messages[1], 'thinking before the first change stays, the same message');
+  for (const m of out.slice(3)) if (m.role === 'assistant') assert.ok(m.content.every((b) => b.type !== 'thinking'), 'no thinking after the first change');
+  assert.equal(out.at(-1).content[0].text, 'Closer.');
+  assert.equal(messages[2].content[0].content[1].type, 'image', 'the input is not changed');
+  assert.equal(messages[3].content[0].type, 'thinking', 'the input is not changed');
+});
+
+test('within a request, a tool image past the cap is left out before it is sent; nothing sent changes', () => {
+  const img = { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'AAAA' } };
+  const sent = [{ role: 'user', content: [{ type: 'tool_result', tool_use_id: 'a', content: [img, img] }] }];
+  const fresh = [{ type: 'tool_result', tool_use_id: 'b', content: [{ type: 'text', text: 'IoU' }, img, img] }];
+  const out = capToolImages(fresh, sent, { max: 3 });
+  assert.equal(out[0].content[1].type, 'image');
+  assert.equal(out[0].content[2].text, TOOL_IMAGE_LEFT_OUT);
+  assert.equal(fresh[0].content[2].type, 'image', 'the input is not changed');
+  const text = [{ type: 'tool_result', tool_use_id: 'c', content: 'no image' }];
+  assert.equal(capToolImages(text, sent, { max: 0 })[0], text[0]);
 });
 
 test('the eval image is the fixture bolt M, and matchesImage fails an outline that does not cover it', async () => {
