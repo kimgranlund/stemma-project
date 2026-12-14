@@ -1,5 +1,6 @@
 // Digests of bytes and text: the SHA-256 of some bytes, as 'sha256:<64 hex>', through Web Crypto, so it runs
-// in the page, a worker and Node 22 (names a built font, issue #86), and a short FNV-1a hash of text.
+// in the page, a worker and Node 22 (names a built font, issue #86), a short FNV-1a hash of text, and
+// the digest of a whole model, so a test can tell a replay rebuilt the font a live run left.
 
 /**
  * The SHA-256 of some bytes, as 'sha256:<64 hex>'.
@@ -23,4 +24,27 @@ export function textHash(text) {
   const t = String(text);
   for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 0x01000193); }
   return (h >>> 0).toString(16).padStart(8, '0');
+}
+
+/**
+ * The digest of a model (a font, or any JSON value): the SHA-256 of its JSON with every object's keys
+ * sorted, so two fonts with the same content digest the same however their objects were built. A
+ * font's glyphs map is written as [name, glyph] pairs in its own order, since that order is the glyph
+ * order. Not for security.
+ * @param {unknown} model
+ * @returns {Promise<string>}
+ */
+export function modelDigest(model) {
+  /** @param {any} v @returns {any} */
+  const canon = (v) => {
+    if (Array.isArray(v)) return v.map(canon);
+    if (!v || typeof v !== 'object') return v;
+    return Object.fromEntries(Object.keys(v).sort().map((k) => [k, canon(v[k])]));
+  };
+  /** @type {any} */
+  const m = model;
+  const top = m && typeof m === 'object' && !Array.isArray(m) && m.glyphs && typeof m.glyphs === 'object'
+    ? { ...canon({ ...m, glyphs: null }), glyphs: Object.entries(m.glyphs).map(([name, g]) => [name, canon(g)]) }
+    : canon(m);
+  return digestOf(new TextEncoder().encode(JSON.stringify(top)));
 }

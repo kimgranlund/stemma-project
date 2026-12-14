@@ -45,7 +45,7 @@ stemma bisect --good "before serifs" --bad HEAD --test 'check n'   # stage B
 
 **Exists today.** The session script and its replay on a fresh session (`src/agent/script.js`, `test/script.test.js`). It lives in memory only: nothing in `src/store/` saves it. History JSONL with a why and glyph ids per entry, committed to git; session detail is pruned after 90 days (`src/store/project.js`). Checkpoints (`checkpoint`, `restore`). CI replay of recorded agent runs (`evals/agent-run.mjs --replay-runs`), with `evals/replay-drift.json` listing runs that no longer replay.
 
-**Hard problems the review found.** Glyph ids are time-plus-random ULIDs (`src/core/ids.js`), so two replays of `createGlyph` mint different ids. Destructive acts are recorded as comments and never replayed (`src/agent/cli.js`). Scripts carry `# request:` lines in the designer's own words, and the folder doc keeps those words out of git (`vocab/` is git-ignored, decision of 11 December 2026).
+**Hard problems the review found.** Glyph ids are time-plus-random ULIDs (`src/core/ids.js`), so two replays of `createGlyph` mint different ids. (Closed on 14 December 2026: the script records the ids an act minted in a `# ids` line and a replay reuses them; see `foundation-gaps.md`.) Destructive acts are recorded as comments and never replayed (`src/agent/cli.js`). Scripts carry `# request:` lines in the designer's own words, and the folder doc keeps those words out of git (`vocab/` is git-ignored, decision of 11 December 2026).
 
 **Open questions.**
 

@@ -6,7 +6,7 @@
 import { registry } from '../kernel/index.js';
 import { localizeArgs, checkStep } from '../core/compose.js';
 import { parseAddress, masterById, resolveTarget, brokenComponents } from '../core/model.js';
-import { ensureGlyphIds } from '../core/ids.js';
+import { ensureGlyphIds, ulid } from '../core/ids.js';
 import { kerningChanges } from '../core/kerning.js';
 import { PROJECT_FIELDS, fieldsDiff, applyFields, fieldChanges, readField, fieldHash, isScalarLeaf, fieldLabel } from '../core/projectFields.js';
 
@@ -15,9 +15,10 @@ const LOCAL_REPAIR = new Set(['node', 'handle', 'segment', 'path']);
 
 /**
  * @param {any} s the session state
- * @param {{ masterName: (id: string) => string }} helpers
+ * @param {{ masterName: (id: string) => string, mintId?: (name: string, taken: Set<string>) => string }} helpers
+ *   mintId: makes a created glyph's id (the session script's, which reuses an id a replayed script recorded)
  */
-export function changeHelpers(s, { masterName }) {
+export function changeHelpers(s, { masterName, mintId = () => ulid() }) {
   /**
    * Normalize edit steps: local ids in the arguments, and the glyph and master a
    * full address names (n/Bold/p1/n4). A step with no glyph keeps none: it runs
@@ -116,7 +117,11 @@ export function changeHelpers(s, { masterName }) {
       for (const name of Object.keys(glyphs)) if (!(name in ordered)) ordered[name] = glyphs[name];
     }
     s.font = { ...(meta ? applyFields(s.font, meta) : s.font), glyphs: ordered, ...(masters ? { masters } : {}), rev: (s.font.rev ?? 0) + 1 };
-    ensureGlyphIds(s.font); // a glyph an edit created gets its id here, not in the op, so ops stay deterministic
+    // A glyph an edit created gets its id here, not in the op, so ops stay deterministic. The script
+    // records the id it minted and a replay reuses it, unless another glyph already holds it.
+    const taken = new Set();
+    for (const g of Object.values(s.font.glyphs)) if (g.id) taken.add(g.id);
+    ensureGlyphIds(s.font, (name) => { const id = mintId(name, taken); taken.add(id); return id; });
   }
 
   /**
