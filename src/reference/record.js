@@ -18,7 +18,8 @@ const BASES = ['measured', 'judged', 'stated'];
  * @typedef {{ id: string, image: number, box: number[], background: number[], kind: string, rule: string, tags: string[],
  *   glyphs: string[], captions?: string[], rules?: string[], basis: 'measured' | 'judged', measuredKind?: string }} RecordPanel
  * @typedef {{ id: string, panel: string, line: number, box: number[], parts?: { box: number[], pixels: number, role: 'main' | 'detached' }[],
- *   character?: string | null, style?: string | null, judged?: string[], measures?: Omit<GlyphMeasures, 'id'>, basis?: 'measured' | 'judged' }} RecordGlyph
+ *   character?: string | null, style?: string | null, judged?: string[], measures?: Omit<GlyphMeasures, 'id'>, basis?: 'measured' | 'judged',
+ *   fused?: boolean }} RecordGlyph
  * @typedef {{ schema: string, id: string, source: RecordSource, images: { hash: string | null, width: number, height: number, background: number[], basis: 'measured' }[],
  *   family: object | null, panels: RecordPanel[], glyphs: RecordGlyph[], traits: Trait[], scores: import('./rubric.js').Score[] }} SpecimenRecord
  */
