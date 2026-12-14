@@ -9,6 +9,7 @@ import { SCENES, sceneById } from '../core/scenes.js';
 import { glyphIdOf } from '../core/ids.js';
 import { kerningGaps } from '../core/kerning.js';
 import { PAGE_ACTIONS } from '../tools/modelTools.js';
+/** @import { TicketCard } from '../diag/tickets.js' */
 
 /** shared: the session's state and helpers, built by createSession in session.js. */
 
@@ -269,13 +270,13 @@ export function canvasSide(shared) {
     },
     /**
      * The page's handler for requestUi: it opens the pane, selects the tab, takes the tool and zooms.
-     * @param {((req: { pane?: string | null, tab?: string, tool?: string, zoom?: 'fit' | number, offer?: { id: string, label: string, why?: string }, run?: string, draft?: any }) => void) | null} fn
+     * @param {((req: { pane?: string | null, tab?: string, tool?: string, zoom?: 'fit' | number, offer?: { id: string, label: string, why?: string }, run?: string, draft?: TicketCard }) => void) | null} fn
      */
     handleUiRequests(fn) { pageHandler = fn; },
     /**
      * Show a ticket draft (tools.ticket) as a card in the chat whose button opens the Report form
      * filled in. False with no page attached: the draft stays in the session.
-     * @param {{ id: string, kind: string, title: string, body: string, labels: string[], images: string[] }} draft
+     * @param {TicketCard} draft
      */
     offerDraft(draft) {
       if (!pageHandler) return false;

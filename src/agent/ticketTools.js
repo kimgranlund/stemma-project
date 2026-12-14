@@ -5,6 +5,7 @@
 // the GitHub issue themselves.
 
 import { checkTicket, ticketBody, ticketKind } from '../diag/tickets.js';
+/** @import { TicketCard } from '../diag/tickets.js' */
 
 /** shared: the session's state and helpers, built by createSession in session.js. */
 export function ticketTools(shared) {
@@ -27,6 +28,7 @@ export function ticketTools(shared) {
       // With the chat's image shelf attached, a ref it does not hold is named, so the agent can say so.
       const missing = s.images ? d.images.filter((i) => !s.images.get(i)) : [];
       const id = `$d${++count}`;
+      /** @type {TicketCard} */
       const draft = { id, ...d, kindLabel: ticketKind(d.kind)?.label ?? d.kind, body: ticketBody(d.kind, d.fields), by: s.actor === 'agent' ? 'agent' : 'person', at: Date.now() };
       s.tickets.set(id, draft);
       s.log.push({ tool: 'ticket', ticket: id });

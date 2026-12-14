@@ -6,6 +6,7 @@
 
 import { buildReport, issueText, issueUrl, exportFileName, noticeText, GROUPS } from '../diag/report.js';
 import { TICKET_KINDS, ticketKind } from '../diag/tickets.js';
+/** @import { TicketCard } from '../diag/tickets.js' */
 import { escapeHtml } from '../core/html.js';
 import { prepareImage, toBase64 } from '../agent/images.js';
 import { imageFiles } from './chatImages.js';
@@ -137,6 +138,8 @@ export function mountProblems({ diagnostics, layout, inputs, download, status = 
   // Screenshots pasted or dropped into the form, for this report only.
   let shots = [];
   const asImage = (att, source) => ({ ref: att.ref, type: att.mediaType, width: att.width, height: att.height, source, data: toBase64(att.bytes) });
+  /** @type {boolean[] | null} */
+  let personBoxes = null; // the chat, ops and errors boxes as the person left them, while a draft has set them
   let draftImages = []; // the chat images a drafted ticket names (sha256 refs): they go in whether or not the box is ticked
   function reportImages(kind, chatImages) {
     // Export all is the whole session, so it carries the chat's images; a report carries them when ticked, or those its draft names.
@@ -226,7 +229,7 @@ export function mountProblems({ diagnostics, layout, inputs, download, status = 
    * Open the form. only: the problem ids to report (Report just this). draft: a ticket the agent
    * drafted (session tools.ticket), which fills the type, title, details and labels; a draft that
    * is not a bug leaves out the chat, the operations and the errors, which the person can tick back.
-   * @param {{ only?: string[] | null, from?: Element | null, draft?: { kind: string, title: string, body: string, labels: string[], images: string[] } | null }} [opts]
+   * @param {{ only?: string[] | null, from?: Element | null, draft?: TicketCard | null }} [opts]
    */
   function openForm({ only: ids = null, from = null, draft = null } = {}) {
     only = ids;
@@ -237,10 +240,16 @@ export function mountProblems({ diagnostics, layout, inputs, download, status = 
     form.elements.details.value = draft?.body ?? '';
     form.elements.labels.value = draft?.labels.join(', ') ?? '';
     draftImages = draft?.images ?? [];
-    // The boxes stay as the person left them, except for a draft, which sets them by its type.
+    // The boxes stay as the person left them. A draft sets three by its kind, and the next form without a
+    // draft gets the person's back, since the draft changed them, not the person.
+    const boxes = ['chat', 'ops', 'errors'].map((g) => form.elements[`inc-${g}`]);
     if (draft) {
+      personBoxes ??= boxes.map((b) => b.checked);
       form.elements.expected.value = '';
-      for (const g of ['chat', 'ops', 'errors']) form.elements[`inc-${g}`].checked = draft.kind === 'bug';
+      for (const b of boxes) b.checked = draft.kind === 'bug';
+    } else if (personBoxes) {
+      boxes.forEach((b, i) => { b.checked = /** @type {boolean[]} */ (personBoxes)[i]; });
+      personBoxes = null;
     }
     showType();
     shots = [];
@@ -248,8 +257,9 @@ export function mountProblems({ diagnostics, layout, inputs, download, status = 
     dialog.querySelector('[data-only-note]').hidden = !ids;
     dialog.showModal();
     renderPreview();
-    // A draft is there to review: the primary button is the next step. A blank report starts with what was expected.
-    (draft ? dialog.querySelector('[data-act="issue"]') : form.elements.expected).focus();
+    // A draft is there to review, so focus starts on its title, never on Open GitHub issue: a held Enter
+    // from the card's button would otherwise file it unread. A blank report starts with what was expected.
+    (draft ? form.elements.title : form.elements.expected).focus();
   }
   function setView(v) {
     view = v;

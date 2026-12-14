@@ -21,6 +21,6 @@ body:
     id: tried
     attributes:
       label: What you tried
-      description: Docs read, commands run.
+      description: "Docs read, commands run."
     validations:
       required: false

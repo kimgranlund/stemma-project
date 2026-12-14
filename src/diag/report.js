@@ -41,22 +41,21 @@ export function logLine(e) {
 }
 
 /**
- * Build a report. include: which groups ({ chat, ops, errors, env }, all on by
- * default); only: entry ids to keep (Report just this). Every group is redacted
- * here as well as at capture: the chat and the ops never pass through record().
- * outlines: keep point data in edit inputs (the chat's calls, the script, the
- * ops) so the script replays exactly; off by default. Never in the issue text.
- */
-/**
- * images: pictures for the JSON, each { ref, type, width, height, data } with data in base64:
- * the chat's images when "Include images" is ticked, and screenshots pasted into the form.
- * They go in Copy JSON and Export all only, never in the issue text or link.
- */
-/**
- * type: a ticket kind of src/diag/ticketKinds.json: 'bug' (a problem report, the default),
- * 'feature' or 'question'. details: the ticket's fields as Markdown, as the agent drafted it
- * (tools.ticket) and the person edited it. labels: the GitHub labels the issue link asks for;
- * none means the kind's own (issueLabels).
+ * Build a report. Every group is redacted here as well as at capture: the chat and the ops never
+ * pass through record().
+ * @param {{ entries?: any[], turns?: any[], script?: string, log?: any[], env?: any, context?: any, app?: any,
+ *   include?: Partial<Record<string, boolean>>, only?: string[] | null, title?: string, expected?: string, now?: number,
+ *   kind?: 'report' | 'export', outlines?: boolean, images?: any[], type?: string, details?: string, labels?: string[] }} [opts]
+ *   include: which groups ({ chat, ops, errors, env }, all on by default); only: entry ids to keep (Report just this).
+ *   outlines: keep point data in edit inputs (the chat's calls, the script, the ops, a draft's details) so the
+ *   script replays exactly; off by default, and never in the issue text.
+ *   images: pictures for the JSON, each { ref, type, width, height, data } with data in base64: the chat's images
+ *   when "Include images" is ticked or a draft names them, and screenshots pasted into the form. They go in Copy
+ *   JSON and Export all only, never in the issue text or link.
+ *   type: a ticket kind of src/diag/ticketKinds.json: 'bug' (a problem report, the default), 'feature' or
+ *   'question'. details: the ticket's fields as Markdown, as the agent drafted it (tools.ticket) and the person
+ *   edited it. labels: the GitHub labels the issue link asks for; none means the kind's own (issueLabels).
+ * @returns {Record<string, any>}
  */
 export function buildReport({ entries = [], turns = [], script = '', log = [], env = null, context = null, app = null,
   include = {}, only = null, title = '', expected = '', now = Date.now(), kind = 'report', outlines = false, images = [],
@@ -67,9 +66,9 @@ export function buildReport({ entries = [], turns = [], script = '', log = [], e
   /** @type {Record<string, any>} */
   const r = { schema: SCHEMA_ID, kind, createdAt: iso(now), title: redactText(title || defaultTitle(picked)) };
   if (kind === 'report' && type !== 'bug' && ticketKind(type)) r.type = type; // a problem report keeps its shape: no type means bug
-  if (labels.length) r.labels = labels.map(String);
+  if (labels.length) r.labels = labels.map((l) => redactText(String(l)));
   if (expected) r.expected = redactText(expected);
-  if (details) r.details = redactText(details);
+  if (details) r.details = cmd(details); // a bug's steps are edit inputs: their points go as the script's do
   if (inc.env) {
     if (app) r.app = redactValue(app);
     if (env) r.env = redactValue(env);
@@ -100,17 +99,21 @@ export function buildReport({ entries = [], turns = [], script = '', log = [], e
 export function issueText(r, { maxErrors = Infinity, withScript = true, maxExpected = Infinity, maxDetails = Infinity } = {}) {
   const L = [];
   const cut = (/** @type {string} */ s, /** @type {number} */ n) => (s.length > n ? `${s.slice(0, n)}…` : s);
-  // A feature request or a question is its details: what happened and the steps belong to a problem.
-  if (r.type && r.type !== 'bug') {
-    L.push(redactOutline(r.details ? cut(r.details, maxDetails) : r.title), '');
+  // A cut that stops inside a code fence would swallow what follows: close it.
+  const cutDetails = (/** @type {string} */ s) => { const c = cut(s, maxDetails); return (c.match(/^```/gm)?.length ?? 0) % 2 ? `${c}\n\`\`\`` : c; };
+  // A ticket drafted from its kind's fields ("### Label" sections) is the issue body as it stands, as a
+  // GitHub issue form writes it; so is any feature request or question. A plain problem report keeps its headings.
+  const drafted = !!r.details && /^### /.test(r.details);
+  if (drafted || (r.type && r.type !== 'bug')) {
+    L.push(redactOutline(r.details ? cutDetails(r.details) : r.title), '');
   } else {
     L.push('### What happened', redactOutline(r.title), '');
-    if (r.details) L.push('### Details', redactOutline(cut(r.details, maxDetails)), '');
+    if (r.details) L.push('### Details', redactOutline(cutDetails(r.details)), '');
   }
   if (r.expected) L.push('### Expected', redactOutline(cut(r.expected, maxExpected)), '');
-  if (withScript && r.script) L.push('### Steps (the chat\'s tool calls; points reduced to counts)', '```', redactOutline(r.script), '```', '');
+  if (withScript && r.script && !drafted) L.push('### Steps (the chat\'s tool calls; points reduced to counts)', '```', redactOutline(r.script), '```', '');
   if (r.errors?.length) {
-    const shown = r.errors.slice(-maxErrors);
+    const shown = maxErrors > 0 ? r.errors.slice(-maxErrors) : []; // slice(-0) would keep them all
     L.push('### Errors', ...shown.map((e) => `- ${e.at.slice(11, 19)} \`${e.source}\` ${redactOutline(e.message.split('\n')[0])}${e.repeats ? ` (×${e.repeats})` : ''}`));
     if (shown.length < r.errors.length) L.push(`- …and ${r.errors.length - shown.length} earlier`);
     L.push('');

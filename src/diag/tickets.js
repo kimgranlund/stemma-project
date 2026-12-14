@@ -10,6 +10,8 @@ import file from './ticketKinds.json' with { type: 'json' };
  * @typedef {{ id: string, label: string, description?: string, required?: boolean, render?: string, person?: boolean }} TicketField
  * @typedef {{ id: string, label: string, description: string, labels: string[], fields: TicketField[] }} TicketKind
  * @typedef {{ kind: string, title: string, fields: Record<string, string>, labels: string[], images: string[] }} TicketDraft
+ * @typedef {TicketDraft & { id: string, kindLabel: string, body: string, by: 'agent' | 'person', at: number }} TicketCard
+ *   a draft as the session keeps it and the chat card and the Report form show it: its handle ($d1), its kind's label and its body
  */
 
 /** @type {readonly TicketKind[]} */
@@ -48,7 +50,7 @@ export function checkTicket({ kind, title, fields, labels, images } = {}, { by =
   if (!k) throw new Error(`ticket: kind is ${TICKET_KINDS.map((x) => x.id).join(', ')}, not ${JSON.stringify(kind ?? null)}.`);
   if (typeof title !== 'string' || !title.trim()) throw new Error('ticket: give title, one line.');
   const t = title.trim().replace(/\s*\n\s*/g, ' ');
-  if (t.length > MAX_TITLE) throw new Error(`ticket: the title is ${t.length} characters; keep it under ${MAX_TITLE}.`);
+  if (t.length > MAX_TITLE) throw new Error(`ticket: the title is ${t.length} characters; keep it to ${MAX_TITLE} at most.`);
   const given = fields && typeof fields === 'object' && !Array.isArray(fields) ? fields : {};
   const unknown = Object.keys(given).filter((id) => !k.fields.some((f) => f.id === id));
   if (unknown.length) throw new Error(`ticket: a ${k.id} has no field ${unknown.join(', ')}. Its fields: ${fieldList(k)}.`);
@@ -60,7 +62,7 @@ export function checkTicket({ kind, title, fields, labels, images } = {}, { by =
     const text = typeof v === 'string' ? v.trim() : '';
     if (text && f.person && by === 'agent') throw new Error(`ticket: ${f.id} (${f.label}) is the person's to fill in the Report form; leave it out.`);
     if (f.required && !text) throw new Error(`ticket: a ${k.id} needs ${f.id} (${f.label}). Its fields: ${fieldList(k)}.`);
-    if (text.length > MAX_FIELD) throw new Error(`ticket: ${f.id} is ${text.length} characters; keep it under ${MAX_FIELD}.`);
+    if (text.length > MAX_FIELD) throw new Error(`ticket: ${f.id} is ${text.length} characters; keep it to ${MAX_FIELD} at most.`);
     if (text) out[f.id] = text;
   }
   const ls = [...new Set((labels == null ? [] : Array.isArray(labels) ? labels : String(labels).split(',')).map((l) => String(l).trim()).filter(Boolean))];
@@ -82,12 +84,21 @@ export function ticketBody(kind, fields) {
   const k = ticketKind(kind);
   if (!k) return '';
   // A field the form renders as code (render: shell) is fenced here too, as GitHub does on submit.
-  const text = (/** @type {TicketField} */ f) => (f.render && !fields[f.id].startsWith('```') ? `\`\`\`${f.render}\n${fields[f.id]}\n\`\`\`` : fields[f.id]);
+  // The fence is longer than any run of backticks inside, so a ``` in the text cannot close it.
+  const fence = (/** @type {string} */ s) => '`'.repeat(Math.max(3, ...(s.match(/`+/g) ?? []).map((m) => m.length + 1)));
+  const text = (/** @type {TicketField} */ f) => {
+    const v = fields[f.id];
+    if (!f.render || v.startsWith('```')) return v;
+    const F = fence(v);
+    return `${F}${f.render}\n${v}\n${F}`;
+  };
   return k.fields.filter((f) => fields[f.id]).map((f) => `### ${f.label}\n\n${text(f)}`).join('\n\n');
 }
 
 /** A YAML scalar: plain when safe, else double-quoted with JSON's escapes, which YAML reads the same. */
-const yamlString = (/** @type {string} */ s) => (/^[A-Za-z][\w .,()/-]*$/.test(s) && !/: |\s$/.test(s) ? s : JSON.stringify(s));
+// No comma (it splits a flow list) and no word YAML reads as a boolean or null (No, on, null, ~).
+const RESERVED = /^(true|false|yes|no|on|off|y|n|null|~)$/i;
+const yamlString = (/** @type {string} */ s) => (/^[A-Za-z][\w .()/-]*$/.test(s) && !/: |\s$/.test(s) && !RESERVED.test(s) ? s : JSON.stringify(s));
 
 /**
  * The GitHub issue form of a kind, as YAML text for .github/ISSUE_TEMPLATE/<kind>.yml: its name,

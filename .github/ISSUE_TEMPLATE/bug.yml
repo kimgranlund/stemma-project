@@ -36,7 +36,7 @@ body:
     id: environment
     attributes:
       label: Environment
-      description: Stemma version, browser, theme, glyph and master in view.
+      description: "Stemma version, browser, theme, glyph and master in view."
     validations:
       required: false
   - type: textarea

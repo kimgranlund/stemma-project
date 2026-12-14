@@ -62,6 +62,20 @@ test('each kind\'s GitHub issue form is generated from it and committed fresh', 
   }
 });
 
+test('the form\'s YAML quotes what YAML would read otherwise: a reserved word, ": ", a comma in a label', () => {
+  const k = { id: 'x', label: 'No', description: 'Steps: what you did', labels: ['area:a,b', 'null', 'plain'], fields: [{ id: 'f', label: 'On', description: 'Simple text', required: true }] };
+  const y = issueForm(k, '# head');
+  assert.match(y, /^name: "No"$/m);
+  assert.match(y, /^description: "Steps: what you did"$/m);
+  assert.match(y, /^labels: \["area:a,b", "null", plain\]$/m);
+  assert.match(y, /^      label: "On"$/m);
+  assert.match(y, /^      description: Simple text$/m, 'a safe string stays plain');
+});
+
+test('a code field with ``` inside gets a longer fence', () => {
+  assert.equal(ticketBody('bug', { 'what-happened': 'x', steps: 'a ``` b' }), '### What happened\n\nx\n\n### Steps\n\n````shell\na ``` b\n````');
+});
+
 test('ticket keeps the draft, offers it to the page once, and leaves the font and the undo stack alone', () => {
   const s = fresh();
   const offered = [];
@@ -116,10 +130,38 @@ test('a drafted feature request becomes a report that passes the schema, an issu
   assert.equal(new URL(issueUrl(plain)).searchParams.get('labels'), 'bug');
 });
 
-test('a very long draft still fits the link: the details are cut last', () => {
-  const d = checkTicket({ ...lineFill, fields: { ...lineFill.fields, proposal: 'x'.repeat(9000) } });
-  const r = buildReport({ title: d.title, type: d.kind, details: ticketBody(d.kind, d.fields), labels: d.labels });
-  const url = issueUrl(r);
-  assert.ok(url.length <= 8000, `${url.length} characters`);
-  assert.match(new URL(url).searchParams.get('body'), /### Problem/);
+test('a long bug draft still fits the link: errors and what was expected go first, the details last', () => {
+  const steps = Array.from({ length: 300 }, (_, i) => `edit nudgeNodes ids=n${i} dx=1`).join('\n');
+  const d = checkTicket({ kind: 'bug', title: 'Undo moves Light', fields: { 'what-happened': 'Undo moved Light.', steps } });
+  const errors = Array.from({ length: 30 }, (_, i) => ({ id: `d${i}`, first: 0, last: 0, count: 1, source: 'tool', level: 'error', message: `failed ${i} ${'x'.repeat(100)}` }));
+  const r = buildReport({ title: d.title, type: d.kind, details: ticketBody(d.kind, d.fields), labels: d.labels, entries: errors, expected: 'y'.repeat(3000) });
+  const full = issueText(r);
+  assert.ok(full.length > 8000, 'the case is long enough to need cutting');
+  const body = new URL(issueUrl(r)).searchParams.get('body');
+  assert.ok(issueUrl(r).length <= 8000);
+  assert.ok(!body.includes('failed 0') && !body.includes('yyyy'), 'the errors and what was expected are gone'); assert.match(body, /…and 30 earlier/);
+  assert.ok(body.startsWith('### What happened\n\nUndo moved Light.\n\n### Steps\n\n```shell\nedit nudgeNodes ids=n0'), 'the draft stays, cut');
+  assert.equal((body.match(/^```/gm) ?? []).length % 2, 0, 'a cut inside the fence closes it');
+});
+
+test('a bug draft is the issue body as it stands: one "What happened", no wrapper headings', () => {
+  const d = checkTicket({ kind: 'bug', title: 'Undo moves Light', fields: { 'what-happened': 'Undo moved Light.', expected: 'Only Bold.' } });
+  const text = issueText(buildReport({ title: d.title, details: ticketBody(d.kind, d.fields), script: 'edit nudgeNodes ids=n2 dx=1' }));
+  assert.equal(text.match(/### What happened/g).length, 1);
+  assert.ok(!text.includes('### Details') && !text.includes('### Steps (the chat'), text);
+  // Negative control: a plain report with free text in Details keeps its headings.
+  assert.match(issueText(buildReport({ title: 'It broke', details: 'more words' })), /### What happened\nIt broke\n\n### Details\nmore words/);
+});
+
+test('a draft\'s details and labels are redacted like the rest: no key, no disk path, and points only with outlines', () => {
+  const d = checkTicket({ kind: 'bug', title: 'x', fields: { 'what-happened': 'sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123 at /Users/kim/font.ufo', steps: 'edit [{"op":"addPath","args":{"points":[[0,0],[10,10],[20,20]]}}]' } });
+  const details = ticketBody(d.kind, d.fields);
+  const r = buildReport({ title: d.title, details, labels: ['sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123'] });
+  const json = JSON.stringify(r);
+  assert.ok(!json.includes('abcdefghijklmnop'), 'no key');
+  assert.ok(!json.includes('/Users/kim'), 'no disk path');
+  assert.ok(!json.includes('[10,10]'), 'no points with outlines off');
+  assert.ok(!issueUrl(r).includes('abcdefghijklmnop'), 'no key in the link');
+  // Negative control: with outlines on, the points stay in the JSON.
+  assert.ok(JSON.stringify(buildReport({ title: d.title, details, outlines: true })).includes('[10,10]'));
 });

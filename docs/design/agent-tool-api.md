@@ -107,7 +107,7 @@ Ink traps go where strokes meet, and in an overlapping-stroke design those junct
 
 ## Tool catalog
 
-The model sees 29 tools (`src/tools/modelTools.js`); the table lists the main ones, and `describe` documents each. `test/replayAll.test.js` holds one replay case per tool and fails when a tool has none. Operation and treatment names are arguments, listed by `describe` and loaded on demand.
+The model sees 31 tools (`src/tools/modelTools.js`); the table lists the main ones, and `describe` documents each. `test/replayAll.test.js` holds one replay case per tool and fails when a tool has none. Operation and treatment names are arguments, listed by `describe` and loaded on demand.
 
 | Tool | Does | Effect | CLI spelling |
 |---|---|---|---|
@@ -316,7 +316,6 @@ Each source was opened again on 11 December 2026. "Checked" means the page loade
 
 ## Decisions
 
-- **2026-12-14. The agent drafts tickets; the person files them.** `ticket` checks a draft against its kind (`src/diag/ticketKinds.json`) and shows it as a card in the chat that opens the Report form filled in. Filing it on GitHub stays the person's click. See [problems and diagnostics](problems-and-diagnostics.md#tickets-the-agent-drafts).
 Kim Granlund decided these on 11 December 2026.
 
 - **2026-12-11. Path booleans:** they sit behind one interface. Start with a pure JS library, then benchmark WebAssembly on the 200-glyph ink-outline pass.
@@ -394,3 +393,4 @@ Added on 12 December 2026, after the operation list outgrew the tool result cap:
 - **2026-12-13. One method behind every file act (rubric S4).** `tools.project` now takes a second argument, `{ by: 'agent' | 'person' }`, and the CLI's file commands, the File menu and the Accept button call it as the person. The model tool's schema does not change: it still has no delete, no free, no accept and no discard. Those are refused when `by` is the agent, so the line between the agent's steps and the person's sits in one place.
 - **2026-12-14. A selector part that would match nothing silently is refused (docs/design/cli-ideas.md, cross-cutting).** An unknown glyph filter (`glyphs(colour=red)`, `glyphs(has(...))`), a filter value its scheme doesn't know (`case=tiny`), and an enum predicate value no element can have (`[type=wobbly]`, `[on=outer or counter]`) are teaching errors naming what is valid. Enum measures list their `values` in `src/measure/index.js` (a node's `type` and a segment's `type` from their vocabulary schemes, so `node[type=line]` is refused too), with `aliases` for words people use (`[faces=outer]` reads as outside, which seven recorded runs had typed and got nothing from; `cw` and `ccw`). A filter value is stored as its scheme's notation, so `case=Lower` and `case=lowercase` match what `case=lower` does, and `letters` combines with other filters. Filters are `case`, `category` and `subCategory`; `category` also matches a glyph's subcategory (`category=Uppercase`), checked against the subcategories the font's glyphs carry, since no scheme lists them. The `script=latin` this table used to list never worked and is gone.
 - **2026-12-14. Each CLI command is declared in `src/agent/commandSpecs.js`.** Its effect (read, view, edit, file, browser, help), its flags (bool or value), whether other flags are its own parameters (`apply`, `tune`, `view`, `project`), what makes a line not replay (`once`), and whether it returns a set. `runCommand` refuses an undeclared flag before anything runs (`check --strict` used to read `--strict` as a glyph name), reading words as typed so a quoted `"--x"` or a JSON body is never a flag, teaches `--master=Bold` as `--master Bold`, and records the refused line as a failed act; the browser-only list and the not-replayed rules now come from the declarations. `find` takes its selector in quotes too. The pipe tokenizer, `--plan`, completion and `man` will read the same table.
+- **2026-12-14. The agent drafts tickets; the person files them.** `ticket` checks a draft against its kind (`src/diag/ticketKinds.json`) and shows it as a card in the chat that opens the Report form filled in. Filing it on GitHub stays the person's click. See [problems and diagnostics](problems-and-diagnostics.md#tickets-the-agent-drafts).

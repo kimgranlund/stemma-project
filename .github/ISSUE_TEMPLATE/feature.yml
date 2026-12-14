@@ -7,7 +7,7 @@ body:
     id: problem
     attributes:
       label: Problem
-      description: What you are trying to do, and what is missing or hard today.
+      description: "What you are trying to do, and what is missing or hard today."
     validations:
       required: true
   - type: textarea
@@ -21,21 +21,21 @@ body:
     id: touches
     attributes:
       label: Ops or treatments it touches
-      description: Such as inkTrap, offsetPaths, export.
+      description: "Such as inkTrap, offsetPaths, export."
     validations:
       required: false
   - type: textarea
     id: reference
     attributes:
       label: Reference images
-      description: The sha256 of each image the chat sent, with its size.
+      description: "The sha256 of each image the chat sent, with its size."
     validations:
       required: false
   - type: textarea
     id: workaround
     attributes:
       label: Workaround today
-      description: How it can be done now, if at all.
+      description: "How it can be done now, if at all."
     validations:
       required: false
   - type: textarea
