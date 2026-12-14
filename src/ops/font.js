@@ -56,6 +56,7 @@ const SYSTEM_KEYS = /** @type {[string, string][]} */ ([
   ['factor', 'width factor: 1 is regular, 0.8 condensed'], ['sbStraight', 'sidebearing of a straight side'],
   ['sbRound', 'sidebearing of a round side'], ['sbDiagonal', 'sidebearing of a diagonal side'],
   ['spur', 'how far a bar runs past the stem it crosses, the spur of a lettering bar; 0 by default'],
+  ['counter', 'the width of a straight letter\'s counter, the white between two stems; 1.8 stems by default'],
 ]);
 
 /** setLineMetrics' arguments: the UFO font info key each writes and what it is. */
