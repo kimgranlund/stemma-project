@@ -5250,6 +5250,36 @@
    ]
   },
   {
+   "id": "variation-scrub-line",
+   "category": "variation",
+   "request": "Set nnoo at weight 500 and tell me how long the line is. Don't change anything.",
+   "calls": [
+    "interpolate --text nnoo wght=500"
+   ],
+   "expect": [
+    {
+     "result": "places.0.glyphs.length",
+     "equals": 4
+    },
+    {
+     "result": "places.0.glyphs.1.x",
+     "equals": 580
+    },
+    {
+     "result": "places.0.failed",
+     "equals": []
+    },
+    {
+     "result": "shaped",
+     "equals": false
+    },
+    {
+     "metrics": "n/Light",
+     "width": 560
+    }
+   ]
+  },
+  {
    "id": "recipe-stacked-marks-follow",
    "category": "anchor",
    "request": "Build U-dieresis-acute from U and its marks, then move the dieresis's top anchor 12 to the right in Light; the acute follows.",

@@ -83,10 +83,20 @@ export function mastersModel(font) {
     const linked = inst.linkedMaster ? font.masters.find((m) => m.id === inst.linkedMaster) : null;
     if (inst.unsupported) return { id: inst.id, styleName: inst.styleName, unsupported: true, linkedMaster: null, location: [] };
     const loc = instanceLocation(font, inst, axes);
+    const location = axes.map((a) => ({ tag: a.tag, user: designToUser(a, loc[a.tag]) }));
+    // An instance past an axis end is drawn at that end; say so rather than draw it silently (#68).
+    // Tested on the coordinate as written: a user value before the axis map, which would clamp it.
+    const outside = linked ? [] : axes.flatMap((a) => {
+      const c = inst.location?.[a.tag];
+      if (c == null) return [];
+      const u = c.design != null ? designToUser(a, c.design) : c.user;
+      const off = c.design != null ? c.design < userToDesign(a, a.minimum) - 1e-9 || c.design > userToDesign(a, a.maximum) + 1e-9 : u < a.minimum - 1e-9 || u > a.maximum + 1e-9;
+      return off ? [`${a.tag} ${fmt(u)} is outside the axis (${fmt(a.minimum)} to ${fmt(a.maximum)})`] : [];
+    });
     return {
       id: inst.id, styleName: inst.styleName, familyName: inst.familyName ?? null, unsupported: false,
       linkedMaster: linked ? { id: linked.id, name: linked.name } : null,
-      location: axes.map((a) => ({ tag: a.tag, user: designToUser(a, loc[a.tag]) })),
+      location, ...(outside.length ? { outside: `${outside.join('; ')}; drawn at the axis end` } : {}),
     };
   });
   const holders = new Map();
@@ -174,9 +184,24 @@ export function previewBox(font, place) {
 /** One line under a preview: its masters' weights, the advance width, and paths that collapse there. */
 export function scrubText(place, collapsed = []) {
   if (place.problem) return place.problem;
+  if (place.glyphs) return lineText(place);
   const w = Object.entries(place.weights ?? {}).map(([n, v]) => `${n} ${fmt(v)}`).join(' + ');
-  const gone = collapsed.filter((c) => c.endsWith(` at ${place.place}`)).map((c) => c.split(' at ')[0]);
-  return `${w}; width ${fmt(place.width)}${gone.length ? `; ${gone.join(', ')} collapse${gone.length === 1 ? 's' : ''} here` : ''}`;
+  const gone = (collapsed ?? []).filter((c) => c.endsWith(` at ${place.place}`)).map((c) => c.split(' at ')[0]);
+  return `${w}; width ${fmt(place.width)}${gone.length ? `; ${gone.join(', ')} collapse${gone.length === 1 ? 's' : ''} here` : ''}${place.outside ? `; ${place.outside}` : ''}`;
+}
+
+/** One line under a line preview: its advance, kerned advance, and the glyphs that fail or sit outside. */
+export function lineText(place) {
+  const kern = place.kerned !== place.advance ? `; kerned ${fmt(place.kerned)}` : '';
+  const failed = place.failed?.length ? `; ${place.failed.join(', ')} cannot be drawn here` : '';
+  return `${place.glyphs.length} glyphs; advance ${fmt(place.advance)}${kern}${failed}${place.outside ? `; ${place.outside}` : ''}`;
+}
+
+/** A slot of the instance row: hidden by the person, failed (cannot be drawn), outside its axis, or drawn. */
+export function slotState(place, hidden) {
+  if (hidden) return 'hidden';
+  if (place.problem) return 'failed';
+  return place.outside ? 'outside' : 'drawn';
 }
 
 /** "stem/Bold/p1/n3 (50, 0)": a point the inspector names, by address and coordinates. */
@@ -335,6 +360,7 @@ function mountPanel(html, el, { session, ui }) {
       return tpl`<li data-instance-row=${() => get().id}>
         <div>${() => get().styleName}</div>
         <div class="muted small">${where}</div>
+        <Show when=${() => get().outside}><div class="warn small" data-instance-outside>${() => get().outside}</div></Show>
         <div class="actions small">
           <Show when=${() => get().linkedMaster}>
             <button type="button" aria-label=${() => `Unlink instance ${get().styleName}`} onClick=${() => run([{ op: 'setInstance', args: { instance: get().id, linkedMaster: null } }], `Unlink instance ${get().styleName}`)}>Unlink</button>
@@ -424,13 +450,21 @@ function mountPanel(html, el, { session, ui }) {
     const [values, setValues] = createSignal(/** @type {Record<string, number> | null} */ (null));
     const [preview, setPreview] = createSignal(/** @type {any} */ (null));
     const [compare, setCompare] = createSignal(/** @type {any} */ (null));
+    // Two views (#68): the line of text at one place, or the glyph in view at every named instance.
+    // Switching keeps the slider and the glyph; the row stays open and is redrawn after every edit,
+    // so a glyph broken by an edit fails in its slot and recovers on undo. Hidden slots are the
+    // person's own choice: kept across edits and undo, never part of the history.
+    const [line, setLine] = createSignal('');
+    const [comparing, setComparing] = createSignal(false);
+    const [hidden, setHidden] = createSignal(/** @type {Set<string>} */ (new Set()));
+    const toggleHidden = (id) => setHidden((h) => { const n = new Set(h); if (n.has(id)) n.delete(id); else n.add(id); return n; });
     const at = () => scrubStart(model().axes, values());
     // One reply counter per target, so a Compare and a slider move never drop each other.
     const asker = (set) => {
       let asked = 0;
-      const ask = (glyph, place) => {
+      const ask = (glyph, place, text = '') => {
         const n = ++asked;
-        Promise.resolve().then(() => session.tools.interpolate(glyph, { at: place, outline: true }))
+        Promise.resolve().then(() => session.tools.interpolate(glyph, { at: place, outline: true, ...(text ? { text } : {}) }))
           .then((r) => { if (n === asked) set({ glyph, r }); })
           .catch((err) => { if (n === asked) set({ glyph, error: shortError(err.message) }); });
       };
@@ -439,12 +473,17 @@ function mountPanel(html, el, { session, ui }) {
     };
     const askPreview = asker(setPreview);
     const askCompare = asker(setCompare);
-    createEffect(() => ({ glyph: ui.glyph(), font: ui.font(), place: model().axes.length ? scrubPlace(at()) : null }),
-      ({ glyph, place }) => { askCompare.drop(); if (place) askPreview(glyph, place); else askPreview.drop(); });
+    createEffect(() => ({ glyph: ui.glyph(), font: ui.font(), text: line().trim(), place: model().axes.length ? scrubPlace(at()) : null }),
+      ({ glyph, text, place }) => { if (place) askPreview(glyph, place, text); else askPreview.drop(); });
+    createEffect(() => ({ glyph: ui.glyph(), font: ui.font(), on: comparing() && model().axes.length > 0 }),
+      ({ glyph, on }) => { if (compare()?.glyph !== glyph) askCompare.drop(); if (on) askCompare(glyph, 'instances'); });
     const slide = (tag, v) => setValues({ ...at(), [tag]: Number(v) });
     const goTo = (i) => setValues(Object.fromEntries(i.location.map((c) => [c.tag, c.user])));
-    const compareInstances = () => askCompare(ui.glyph(), 'instances');
-    const shape = (p) => tpl`<svg class="scrub-shape" viewBox=${previewBox(ui.font(), p)} role="img" aria-label=${`${p.place}: ${scrubText(p)}`}><path transform="scale(1 -1)" d=${p.d ?? ''} /></svg>`;
+    const compareInstances = () => setComparing((on) => !on);
+    const shape = (p) => {
+      if (!p.glyphs) return tpl`<svg class="scrub-shape" viewBox=${previewBox(ui.font(), p)} role="img" aria-label=${`${p.place}: ${scrubText(p)}`}><path transform="scale(1 -1)" d=${p.d ?? ''} /></svg>`;
+      return tpl`<svg class="scrub-shape scrub-line" viewBox=${previewBox(ui.font(), { width: p.kerned, bounds: p.bounds })} role="img" aria-label=${`${p.place}: ${scrubText(p)}`}><path transform="scale(1 -1)" d=${p.d ?? ''} /></svg>`;
+    };
 
     function Scrub() {
       const shown = () => preview()?.r?.places?.[0];
@@ -462,19 +501,30 @@ function mountPanel(html, el, { session, ui }) {
             <For each=${() => model().instances.filter((i) => !i.unsupported)} keyed=${byId}>${(i) => tpl`<button type="button" data-scrub-instance=${() => i().id} aria-label=${() => `Scrub to instance ${i().styleName}`} onClick=${() => goTo(i())}>${() => i().styleName}</button>`}</For>
           </div>
         </Show>
+        <label class="scrub-axis small"><span>Line</span>
+          <input type="text" name="scrub-line" placeholder=${() => `${ui.glyph()} alone, or text such as nnoo`} value=${line} aria-label="Text to set at this place" onInput=${(e) => setLine(e.currentTarget.value)} />
+        </label>
         <Show when=${shown} fallback=${tpl`<p class="muted small">${() => preview()?.error ?? ''}</p>`}>
           <figure class="scrub-preview" data-scrub-preview>
             ${() => shape(shown())}
-            <figcaption aria-live="polite" class=${() => (preview().r.collapsed.length || shown().problem ? 'warn small' : 'muted small')}>${() => scrubText(shown(), preview().r.collapsed)}</figcaption>
+            <figcaption aria-live="polite" class=${() => (preview().r.collapsed?.length || shown().problem || shown().failed?.length || shown().outside ? 'warn small' : 'muted small')}>${() => scrubText(shown(), preview().r.collapsed)}</figcaption>
           </figure>
         </Show>
         <Show when=${() => model().instances.some((i) => !i.unsupported)}>
-          <div class="actions small"><button type="button" onClick=${compareInstances}>Compare the instances</button></div>
+          <div class="actions small"><button type="button" aria-pressed=${() => String(comparing())} onClick=${compareInstances}>${() => (comparing() ? 'Stop comparing' : 'Compare the instances')}</button></div>
         </Show>
-        <Show when=${() => compare()?.error}><p class="warn small" role="status">${() => compare()?.error}</p></Show>
-        <Show when=${() => compare()?.r?.places?.length}>
+        <Show when=${() => comparing() && compare()?.error}><p class="warn small" role="status">${() => compare()?.error}</p></Show>
+        <Show when=${() => comparing() && compare()?.r?.places?.length}>
           <div class="scrub-compare" data-scrub-compare>
-            <For each=${() => compare().r.places}>${(p) => tpl`<figure>${shape(p)}<figcaption class=${p.problem ? 'warn small' : 'small'}>${p.problem ? `${p.place}: ${p.problem}` : p.place}</figcaption></figure>`}</For>
+            <For each=${() => compare().r.places.map((p) => ({ p, id: p.id ?? p.place }))}>${({ p, id }) => {
+              const state = () => slotState(p, hidden().has(id));
+              const where = `${p.place} (${Object.entries(p.location ?? {}).map(([t, v]) => `${t} ${fmt(v)}`).join(', ')})`;
+              return tpl`<figure data-slot=${state}>
+                <Show when=${() => state() !== 'hidden' && state() !== 'failed'} fallback=${tpl`<div class="scrub-shape scrub-empty" aria-hidden="true"></div>`}>${shape(p)}</Show>
+                <figcaption class=${() => (state() === 'failed' || state() === 'outside' ? 'warn small' : 'small')}>${() => ({ hidden: `${where}: hidden`, failed: `${where}: ${p.problem}`, outside: `${where}: ${p.outside}`, drawn: `${where}; width ${fmt(p.width)}` })[state()]}</figcaption>
+                <button type="button" class="small" aria-label=${() => `${state() === 'hidden' ? 'Show' : 'Hide'} ${p.place}`} onClick=${() => toggleHidden(id)}>${() => (state() === 'hidden' ? 'Show' : 'Hide')}</button>
+              </figure>`;
+            }}</For>
           </div>
         </Show>
       </section>`;

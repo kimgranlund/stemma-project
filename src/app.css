@@ -540,6 +540,8 @@ body:has(.layout.narrow) .project-name, body:has(.layout.narrow) .cmdk-open-labe
 [data-pane="masters"] .scrub-compare { display: flex; flex-wrap: wrap; gap: 8px; }
 [data-pane="masters"] .scrub-compare figure { margin: 0; text-align: center; }
 [data-pane="masters"] .scrub-compare .scrub-shape { height: 72px; width: auto; }
+[data-pane="masters"] .scrub-compare .scrub-empty { width: 48px; margin: 0 auto; border: 1px dashed var(--muted, currentColor); }
+[data-pane="masters"] .scrub-compare [data-slot="failed"] .scrub-empty { border-style: solid; border-color: var(--warn, currentColor); }
 
 /* Tool overlays (src/canvas/overlay.js), in the screen layer. */
 [data-layer="selection"] .pen-draft { fill: none; stroke: var(--accent); stroke-width: 1.5; }

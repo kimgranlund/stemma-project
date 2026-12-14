@@ -15,7 +15,7 @@ export const PANEL_KINDS = /** @type {const} */ (['characterSetPanel', 'styleCom
 
 /**
  * Split a panel's glyphs into rules (glyphsOf marks them), captions (lines of glyphs under 35% of the height of
- * the panel's tallest line) and the specimen glyphs themselves.
+ * the panel's tallest line, not counting fused glyphs) and the specimen glyphs themselves.
  * @param {SpecimenGlyph[]} glyphs
  */
 function sortGlyphs(glyphs) {
@@ -28,9 +28,12 @@ function sortGlyphs(glyphs) {
   const byLine = new Map();
   for (const g of rest) byLine.set(g.line, [...(byLine.get(g.line) ?? []), g.box.y1 - g.box.y0]);
   const lineHeight = new Map([...byLine].map(([l, hs]) => [l, quantile(hs, 0.5)]));
-  const tallest = Math.max(0, ...lineHeight.values());
-  const captions = rest.filter((g) => (lineHeight.get(g.line) ?? 0) < 0.35 * tallest);
-  const specimen = rest.filter((g) => (lineHeight.get(g.line) ?? 0) >= 0.35 * tallest);
+  // A fused glyph (letters joined by swashes) stands on a line of its own and is as tall as the
+  // lines it swashes round: it is a specimen glyph, and it does not make those lines captions.
+  const fusedLines = new Set(rest.filter((g) => g.fused).map((g) => g.line));
+  const tallest = Math.max(0, ...[...lineHeight].filter(([l]) => !fusedLines.has(l)).map(([, h]) => h));
+  const captions = rest.filter((g) => !g.fused && (lineHeight.get(g.line) ?? 0) < 0.35 * tallest);
+  const specimen = rest.filter((g) => g.fused || (lineHeight.get(g.line) ?? 0) >= 0.35 * tallest);
   return { rules, captions, specimen };
 }
 

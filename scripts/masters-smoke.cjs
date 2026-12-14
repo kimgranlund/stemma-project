@@ -10,7 +10,8 @@
 // with one; a rename keeps the Edit form open and Undo takes it back; Delete is
 // off on the default master; an instance is added and deleted, and while it
 // exists the scrubber's slider redraws the preview, an instance button jumps to
-// it and Compare draws a row; an intermediate layer is added to the glyph in
+// it, Compare draws a row whose slots can be hidden, and a line of text at the
+// scrub place reports its advance (#68); an intermediate layer is added to the glyph in
 // view at the scrub position, listed, and deleted from it; there are no page
 // errors; and all visible text in the pane keeps 4.5:1 contrast.
 
@@ -104,6 +105,16 @@ async function run(browser, scheme) {
   await page.click(`${S} button:has-text("Compare the instances")`);
   await page.waitForTimeout(300);
   if (!(await page.locator(`${S} [data-scrub-compare] svg`).count())) fail(`${scheme}: Compare the instances drew nothing`); else ok(`${scheme}: Compare the instances draws a row`);
+  // #68: a hidden slot stays hidden; a line of text at the scrub place reports its advance.
+  const slot = page.locator(`${S} [data-scrub-compare] figure`).first();
+  await slot.locator('button').click();
+  await page.waitForTimeout(150);
+  if (await slot.getAttribute('data-slot') !== 'hidden') fail(`${scheme}: Hide should mark the slot hidden`); else ok(`${scheme}: a slot of the instance row can be hidden`);
+  await page.fill(`${S} input[name="scrub-line"]`, 'nnnn');
+  await page.waitForTimeout(300);
+  if (!/4 glyphs; advance \d/.test(await cap() ?? '')) fail(`${scheme}: a line at the scrub place should report its advance: ${await cap()}`); else ok(`${scheme}: a line of text is set at the scrub place`);
+  await page.fill(`${S} input[name="scrub-line"]`, '');
+  await page.click(`${S} button:has-text("Stop comparing")`);
   await inst.first().locator('button[aria-label^="Delete instance"]').click();
   await page.waitForTimeout(150);
   if (await inst.count() !== 0) fail(`${scheme}: Delete instance left a row`); else ok(`${scheme}: an instance is added and deleted`);
