@@ -4,15 +4,26 @@
 // caller never names its own.
 //
 //   decide('agent', { glyphs: 42, ops: ['moveNodes'] }, settingsOf(font).agent)
-//     -> { verdict: 'propose', reason: 'it changes 42 glyphs; more than 20 are reviewed first', column: 'large' }
+//     -> { verdict: 'propose', column: 'large', reason: 'it changes 42 glyphs; more than 20 are reviewed first (reviewThreshold)' }
+//   stricter('direct', 'propose') -> 'propose'
 //
 // The font's settings.agent (reviewThreshold.glyphs, alwaysPropose) sets where the columns split;
 // the table says what each caller gets in each column. The verdict is the strictest of the columns an
-// act falls in: refuse over propose over direct.
+// act falls in: refuse over propose over direct. Every check fails closed: an act it cannot read is
+// refused with an error, never let through.
 
 /** The kinds of caller, as the surface names them. @typedef {'person' | 'agent' | 'shell' | 'mcp' | 'web'} CallerKind */
 /** What a caller gets: run it, make it a proposal the person accepts, or refuse it. @typedef {'direct' | 'propose' | 'refuse'} Verdict */
 /** The columns of the table. @typedef {'read' | 'edit' | 'large' | 'listed' | 'export'} PolicyColumn */
+/**
+ * An act as decide reads it. read: it only reads (nothing else may be set). export: it writes a font
+ * file. glyphs: how many glyphs an edit changes, created and deleted ones included (required unless
+ * the act is a read or an export). pairs: how many kerning pairs it changes. ops: the ops it runs, by
+ * their current names (an old name could dodge alwaysPropose).
+ * @typedef {{ read?: boolean, export?: boolean, glyphs?: number, pairs?: number, ops?: string[] }} PolicyAct
+ */
+/** The settings that split the columns: the font's settings.agent. @typedef {{ reviewThreshold: { glyphs: number }, alwaysPropose: readonly string[] }} PolicySettings */
+/** What decide returns: the verdict, the column that set it, and why when it is not direct. @typedef {{ verdict: Verdict, column: PolicyColumn, reason: string | null }} PolicyDecision */
 
 /** Every caller kind, in the table's order. @type {readonly CallerKind[]} */
 export const CALLER_KINDS = Object.freeze(['person', 'agent', 'shell', 'mcp', 'web']);
@@ -30,35 +41,70 @@ export const POLICY = Object.freeze({
   web: Object.freeze({ read: 'direct', edit: 'propose', large: 'propose', listed: 'refuse', export: 'refuse' }),
 });
 
-const RANK = /** @type {const} */ ({ direct: 0, propose: 1, refuse: 2 });
+/** Each caller kind as a person reads it in a reason. */
+const WHO = Object.freeze({ person: 'the designer', agent: 'the agent', shell: 'the shell', mcp: 'an MCP client', web: 'a web page' });
+
+const RANK = Object.freeze({ direct: 0, propose: 1, refuse: 2 });
+
+/**
+ * The stricter of two verdicts, so a caller with reasons of its own (a structural edit in one
+ * master, anatomy tags) can combine them with decide's.
+ * @param {Verdict} a @param {Verdict} b @returns {Verdict}
+ */
+export function stricter(a, b) {
+  return RANK[b] > RANK[a] ? b : a;
+}
+
+/** A count decide was given, or an error that names it. @param {string} what @param {unknown} n @param {string} example @returns {number} */
+function count(what, n, example) {
+  if (typeof n !== 'number' || !Number.isFinite(n) || n < 0) throw new Error(`decide: ${what} must be a number of 0 or more, such as ${example}; got ${JSON.stringify(n) ?? 'nothing'}`);
+  return n;
+}
 
 /**
  * What a caller gets for an act.
- * act.read: the act only reads. act.export: it writes a font file. act.glyphs: how many glyphs an
- * edit changes (a kerning edit counts the pairs it changes). act.ops: the ops it runs.
- * settings: the font's settings.agent; reviewThreshold.glyphs and alwaysPropose are read from it.
  * @param {CallerKind} caller
- * @param {{ read?: boolean, export?: boolean, glyphs?: number, ops?: string[] }} act
- * @param {{ reviewThreshold: { glyphs: number }, alwaysPropose: readonly string[] }} settings
- * @returns {{ verdict: Verdict, column: PolicyColumn, reason: string | null }}
+ * @param {PolicyAct} act
+ * @param {PolicySettings} settings the font's settings.agent: reviewThreshold.glyphs and alwaysPropose split the columns
+ * @returns {PolicyDecision}
  */
 export function decide(caller, act, settings) {
+  if (!Object.hasOwn(POLICY, caller)) throw new Error(`decide: no caller kind ${JSON.stringify(caller)}; give one of ${CALLER_KINDS.join(', ')}`);
+  if (!act || typeof act !== 'object') throw new Error('decide: give the act, such as { glyphs: 3, ops: ["moveNodes"] } or { read: true }');
+  if (!settings?.reviewThreshold || !Array.isArray(settings.alwaysPropose)) throw new Error("decide: give the font's settings.agent, with reviewThreshold.glyphs and alwaysPropose");
   const row = POLICY[caller];
-  if (!row) throw new Error(`decide: no caller kind "${caller}"; give one of ${CALLER_KINDS.join(', ')}`);
-  if (act.read) return { verdict: row.read, column: 'read', reason: null };
-  const limit = settings.reviewThreshold.glyphs;
-  /** @type {{ column: PolicyColumn, reason: string }[]} */
+  if (act.read) {
+    if (act.export || act.ops?.length || act.glyphs || act.pairs) throw new Error('decide: a read changes nothing, so it takes no export, ops, glyphs or pairs; give those as an edit or an export');
+    return { verdict: row.read, column: 'read', reason: null };
+  }
+  const limit = count('reviewThreshold.glyphs', settings.reviewThreshold.glyphs, '20');
+  const ops = [...new Set(act.ops ?? [])];
+  // "export" in ops is the same act as export: true.
+  const exporting = !!act.export || ops.includes('export');
+  const glyphs = act.glyphs === undefined && exporting ? 0 : count('glyphs', act.glyphs, '3');
+  const pairs = act.pairs === undefined ? 0 : count('pairs', act.pairs, '12');
+  const who = WHO[caller];
+
+  /** @type {{ column: PolicyColumn, held: string, refused: string }[]} */
   const falls = [];
-  if (act.export) falls.push({ column: 'export', reason: 'it writes a font file' });
-  const listed = (act.ops ?? []).filter((op) => settings.alwaysPropose.includes(op));
-  if (listed.length) falls.push({ column: 'listed', reason: `${listed.join(', ')} ${listed.length === 1 ? 'is' : 'are'} always reviewed first (alwaysPropose)` });
-  const n = act.glyphs ?? 0;
-  if (n > limit) falls.push({ column: 'large', reason: `it changes ${n} glyphs; more than ${limit} are reviewed first (reviewThreshold)` });
-  if (!falls.length) return { verdict: row.edit, column: 'edit', reason: null };
-  // The column with the strictest verdict; on a tie, the first (export, then listed, then large) names it.
+  // An export is a column of its own while alwaysPropose lists it; without it, an export is judged as
+  // an ordinary edit, as the setting worked before the table. A refusal stands either way.
+  if (exporting && (settings.alwaysPropose.includes('export') || row.export === 'refuse')) {
+    falls.push({ column: 'export', held: 'it writes a font file, which is reviewed first (alwaysPropose)', refused: `${who} may not write a font file; export it in the app` });
+  }
+  const listed = ops.filter((op) => op !== 'export' && settings.alwaysPropose.includes(op));
+  if (listed.length) {
+    const names = listed.join(', ');
+    falls.push({ column: 'listed', held: `${names} ${listed.length === 1 ? 'is' : 'are'} always reviewed first (alwaysPropose)`, refused: `${who} may not run ${names}; run ${listed.length === 1 ? 'it' : 'them'} in the app` });
+  }
+  if (glyphs > limit || pairs > limit) {
+    const what = glyphs > limit ? `${glyphs} ${glyphs === 1 ? 'glyph' : 'glyphs'}` : `${pairs} kerning ${pairs === 1 ? 'pair' : 'pairs'}`;
+    falls.push({ column: 'large', held: `it changes ${what}; more than ${limit} are reviewed first (reviewThreshold)`, refused: `${who} may not change ${what} at once; make the change in the app` });
+  }
+  falls.push({ column: 'edit', held: `edits by ${who} are reviewed first`, refused: `${who} may not edit the font` });
+  // The column with the strictest verdict; on a tie, the first (export, then listed, then large, then edit) names it.
   let worst = falls[0];
   for (const f of falls) if (RANK[row[f.column]] > RANK[row[worst.column]]) worst = f;
-  const verdict = RANK[row.edit] > RANK[row[worst.column]] ? row.edit : row[worst.column];
-  // A verdict of direct needs no reason: nothing is held back.
-  return { verdict, column: worst.column, reason: verdict === 'direct' ? null : worst.reason };
+  const verdict = row[worst.column];
+  return { verdict, column: worst.column, reason: verdict === 'direct' ? null : verdict === 'refuse' ? worst.refused : worst.held };
 }
