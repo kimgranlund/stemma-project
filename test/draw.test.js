@@ -160,6 +160,38 @@ test('setSystem: draw reads the system spec before measuring, null clears a valu
   assert.equal(session.font.settings.font.system, undefined, 'clearing the last value clears the spec');
   await assert.rejects(runCommand(session, 'edit [{"op":"setSystem","args":{"values":{"stem":-4}}}]'), /0 or more/);
   await assert.rejects(runCommand(session, 'edit [{"op":"setSystem","args":{"curve":0.9}}]'), /0.45 to 0.75/);
+  await assert.rejects(runCommand(session, 'edit [{"op":"setSystem","args":{"values":{"factor":0}}}]'), /more than 0/);
   await runCommand(session, 'undo');
   assert.equal(session.font.settings.font.system?.masters?.['m-bold']?.lower?.stem, 90, 'undo brings the spec back');
+});
+
+test('setSystem: a terminal caps free ends only; level cuts and ends inside another stroke keep their own cut', async () => {
+  const session = createSession({ font: createSampleFont(), glyph: 'n' });
+  const bounds = (/** @type {string} */ g) => {
+    const pts = session.font.glyphs[g].layers['m-light'].paths.flatMap((/** @type {any} */ p) => p.points);
+    return { xMax: Math.max(...pts.map((/** @type {any} */ q) => q.x)), yMin: Math.min(...pts.map((/** @type {any} */ q) => q.y)), yMax: Math.max(...pts.map((/** @type {any} */ q) => q.y)), n: pts.length };
+  };
+  const drawAll = async (/** @type {string} */ t) => {
+    await runCommand(session, `edit [{"op":"setSystem","args":{"case":"upper","values":{"stem":60,"thin":60,"diag":60},"terminal":"${t}"}}] -- ${t} ends`);
+    for (const g of ['H', 'L', 'E', 'V']) await runCommand(session, `draw ${g}${session.font.glyphs[g] ? ' --replace' : ''}`);
+    return Object.fromEntries(['H', 'L', 'E', 'V'].map((g) => [g, bounds(g)]));
+  };
+  const butt = await drawAll('butt');
+  const round = await drawAll('round');
+  for (const g of ['H', 'L', 'E', 'V']) assert.deepEqual([round[g].yMin, round[g].yMax], [0, 700], `${g} stands on the baseline and reaches the cap height`);
+  assert.equal(round.V.n, butt.V.n, 'the apex and the feet keep their cuts');
+  assert.equal(round.L.xMax, butt.L.xMax + 30, "L's free bar end takes the round terminal");
+  assert.equal(round.E.n, butt.E.n + 3 * 5, "each of E's three arms rounds its free end only, not the end inside the stem");
+});
+
+test('the system spec follows the masters: a new master takes its donor\'s, a deleted master\'s goes with it', async () => {
+  const session = createSession({ font: createSampleFont(), glyph: 'n' });
+  await runCommand(session, 'edit [{"op":"setSystem","args":{"case":"upper","master":"Bold","values":{"stem":150}}}] -- Bold spec');
+  session.tools.edit([{ op: 'addMaster', args: { name: 'Black', location: { wght: 900 }, from: 'Bold' } }], { why: 'Black' });
+  const sys = () => /** @type {any} */ (session.font.settings?.font?.system);
+  const black = session.font.masters.find((m) => m.name === 'Black');
+  assert.equal(sys().masters[black.id].upper.stem, 150);
+  session.tools.edit([{ op: 'deleteMaster', args: { master: 'Bold' } }], { why: 'Drop Bold' });
+  assert.equal(sys().masters['m-bold'], undefined);
+  assert.equal(sys().masters[black.id].upper.stem, 150);
 });

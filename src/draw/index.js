@@ -83,22 +83,36 @@ export function compileSkeleton(font, sk, { glyph } = {}) {
     if (st.closed) args.closed = true;
     steps.push({ op: 'addStroke', glyph, args });
   });
-  // The system's terminal replaces the cap at every free end: one kind of ending across the font. An
-  // end that meets another stroke's end (the apex of a V or an A) keeps the skeleton's own cut.
+  // The system's terminal replaces the cap at every free end: one kind of ending across the font.
+  // Two kinds of end keep the skeleton's own cut: a level cut ('horizontal', a stem standing on the
+  // baseline or reaching a zone), and an end that lies inside another stroke's ink (the apex of a V,
+  // the top of E's stem under its bar).
   const terminal = meas[masters[0].name].terminal;
   if (terminal) {
     const first = (/** @type {any} */ v) => (typeof v === 'number' ? v : Object.values(v)[0]);
     /** @type {any[]} */
-    const strokes = steps.filter((/** @type {any} */ st) => st.op === 'addStroke' && !st.args.closed);
-    const endOf = (/** @type {any} */ st, /** @type {number} */ i) => ({ st, x: first(st.args.points[i][0]), y: first(st.args.points[i][1]) });
-    const ends = strokes.flatMap((st) => [endOf(st, 0), endOf(st, st.args.points.length - 1)]);
+    const strokes = steps.filter((/** @type {any} */ st) => st.op === 'addStroke');
+    const pts = (/** @type {any} */ st) => st.args.points.map((/** @type {any[]} */ p) => [first(p[0]), first(p[1])]);
+    const half = (/** @type {any} */ st) => Math.max(...(st.args.widths ?? [st.args.width]).map(first)) / 2;
+    const toSeg = (/** @type {number[]} */ p, /** @type {number[]} */ a, /** @type {number[]} */ b) => {
+      const dx = b[0] - a[0], dy = b[1] - a[1], len = dx * dx + dy * dy;
+      const t = len ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / len)) : 0;
+      return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy);
+    };
+    const inInk = (/** @type {any} */ st, /** @type {number[]} */ p) => strokes.some((o) => {
+      if (o === st) return false;
+      /** @type {number[][]} */
+      const q = pts(o);
+      /** @type {number[][][]} */
+      const segs = q.slice(1).map((b, i) => [q[i], b]);
+      if (o.args.closed && q.length > 2) segs.push([q[q.length - 1], q[0]]);
+      return segs.some(([a, b]) => toSeg(p, a, b) <= half(o) + 1);
+    });
     for (const st of strokes) {
+      if (st.args.closed) continue;
       const own = Array.isArray(st.args.cap) ? st.args.cap : [st.args.cap ?? 'butt', st.args.cap ?? 'butt'];
-      const cap = [0, 1].map((e) => {
-        const at = endOf(st, e ? st.args.points.length - 1 : 0);
-        const met = ends.some((q) => q.st !== st && Math.hypot(q.x - at.x, q.y - at.y) < 1);
-        return met ? own[e] : terminal;
-      });
+      const p = pts(st);
+      const cap = [0, 1].map((e) => (own[e] === 'horizontal' || inInk(st, e ? p[p.length - 1] : p[0]) ? own[e] : terminal));
       st.args.cap = cap[0] === cap[1] ? cap[0] : cap;
     }
   }
@@ -112,6 +126,13 @@ export function compileSkeleton(font, sk, { glyph } = {}) {
     return [m.name, { height: r1(v.H), bodyWidth: r1(v.W), stem: r1(v.stem), roundStem: r1(v.roundStem), thin: r1(v.thin), diagonal: r1(v.diag), overshoot: r1(v.os), sidebearings: [Math.round(sb(sk.sides[0], m)), Math.round(sb(sk.sides[1], m))] }];
   }));
   const assumed = [...new Set(masters.flatMap((m) => meas[m.name].assumed))];
-  const from = meas[masters[0].name].from;
+  // Where each value came from; a value the spec sets in only some masters names them.
+  /** @type {Record<string, string>} */
+  const from = { ...meas[masters[0].name].from };
+  for (const k of new Set(masters.flatMap((/** @type {any} */ m) => Object.keys(meas[m.name].from ?? {})))) {
+    const bySpec = masters.filter((/** @type {any} */ m) => meas[m.name].from?.[k] === 'system spec').map((/** @type {any} */ m) => m.name);
+    if (bySpec.length && bySpec.length < masters.length) from[k] = `system spec in ${bySpec.join(', ')}; measured in the rest`;
+    else if (bySpec.length) from[k] = 'system spec';
+  }
   return { steps, report, assumed, from };
 }

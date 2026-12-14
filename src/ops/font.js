@@ -185,6 +185,7 @@ export function register(registry) {
       const masters = master === undefined ? font.masters : font.masters.filter((m) => m.id === master || String(m.name).toLowerCase() === String(master).toLowerCase());
       if (!masters.length) return ctx.fail(`setSystem: no master ${master}. Masters: ${font.masters.map((m) => m.name).join(', ')}`);
       for (const [k, v] of Object.entries(values)) if (v !== null && !(Number.isFinite(v) && v >= 0)) return ctx.fail(`setSystem: ${k} is a length in font units, 0 or more, or null to clear it; got ${v}`);
+      if (values.factor != null && !(values.factor > 0)) return ctx.fail(`setSystem: factor is a width factor more than 0 (1 is regular, 0.8 condensed), or null to clear it; got ${values.factor}`);
       if (curve != null && !(curve >= 0.45 && curve <= 0.75)) return ctx.fail(`setSystem: curve is the handle length as a share of the radius, from 0.45 to 0.75 (0.552 is a circle); got ${curve}`);
       /** @type {any} */
       const now = structuredClone(font.settings?.font?.system ?? {});
@@ -282,7 +283,7 @@ export function register(registry) {
     name: 'restoreProject',
     namespace: 'font',
     scope: 'font',
-    summary: 'Put the masters (metrics, zones, locations, kerning), family name, default master, axes, instances and derived italics back as a checkpoint holds them. The restore command makes this step before restoreGlyphs.',
+    summary: 'Put the masters (metrics, zones, locations, kerning), family name, default master, axes, instances, derived italics and system spec back as a checkpoint holds them. The restore command makes this step before restoreGlyphs.',
     args: {
       type: 'object',
       properties: {
@@ -291,6 +292,7 @@ export function register(registry) {
         defaultMaster: { type: ['string', 'null'] },
         designspace: { type: ['object', 'null'], properties: { axes: { type: 'array' }, instances: { type: 'array' } }, description: 'The axes and instances, as a checkpoint holds them; null when the font had none' },
         derivedStyles: { type: ['object', 'null'], additionalProperties: recipe, description: 'Derived italic recipes by upright id; null for none' },
+        system: { type: ['object', 'null'], description: 'The system spec draw builds from (setSystem); null for none' },
       },
       required: ['masters'],
       additionalProperties: false,
@@ -318,7 +320,7 @@ export function register(registry) {
       font.masters = args.masters;
       // null in a saved checkpoint means the field was absent then.
       const fields = /** @type {Record<string, any>} */ ({});
-      for (const k of ['familyName', 'defaultMaster', 'designspace', 'derivedStyles']) if (k in args) fields[k] = args[k] ?? undefined;
+      for (const k of ['familyName', 'defaultMaster', 'designspace', 'derivedStyles', 'system']) if (k in args) fields[k] = args[k] ?? undefined;
       Object.assign(font, applyFields(font, fields));
       for (const k of Object.keys(fields)) if (fields[k] === undefined) delete /** @type {Record<string, any>} */ (font)[k];
       mustBeValid(font, ctx);

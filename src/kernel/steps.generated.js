@@ -64,7 +64,7 @@
 /** @typedef {{ path: string, map: Record<string, any> }} RenamePointsArgs */
 /** @typedef {{ segment: string, dx: number, dy: number, keepAngles?: boolean }} ReshapeSegmentArgs */
 /** @typedef {{ glyphs: Record<string, any>, order?: Array<string> }} RestoreGlyphsArgs */
-/** @typedef {{ masters: Array<{ id: string, name: string, location: Record<string, any>, metrics: Record<string, any>, zones?: Record<string, any>, groups?: Record<string, any>, kerning?: Record<string, any>, ufo?: Record<string, any> }>, familyName?: string | null, defaultMaster?: string | null, designspace?: { axes?: Array<any>, instances?: Array<any> } | null, derivedStyles?: Record<string, any> | null }} RestoreProjectArgs */
+/** @typedef {{ masters: Array<{ id: string, name: string, location: Record<string, any>, metrics: Record<string, any>, zones?: Record<string, any>, groups?: Record<string, any>, kerning?: Record<string, any>, ufo?: Record<string, any> }>, familyName?: string | null, defaultMaster?: string | null, designspace?: { axes?: Array<any>, instances?: Array<any> } | null, derivedStyles?: Record<string, any> | null, system?: Record<string, any> | null }} RestoreProjectArgs */
 /** @typedef {{ path: string }} ReversePathArgs */
 /** @typedef {{ defaults: Array<string>, alternates: Array<string>, mode?: "class" | "repeat" }} SetAlternatesArgs */
 /** @typedef {{ id: string, x?: number, y?: number }} SetAnchorArgs */
