@@ -161,9 +161,13 @@ function sampleLoops(paths, spacing) {
     while (pts.length > 1 && Math.hypot(pts[0].x - pts[pts.length - 1].x, pts[0].y - pts[pts.length - 1].y) < 1e-6) { pts.pop(); us.pop(); }
     if (pts.length < 3) continue;
     const want = L === 0 ? 1 : -1;
+    // Positions along the path run from 0 at its first node round to segs.length back at it;
+    // reversed, they run down from segs.length, so they still change steadily along the loop.
+    let wrap = segs.length;
     if (Math.sign(polygonArea(pts)) !== want) {
       pts = [pts[0], ...pts.slice(1).reverse()];
-      us = [us[0], ...us.slice(1).reverse()];
+      us = [segs.length, ...us.slice(1).reverse()];
+      wrap = 0;
     }
     const m = pts.length;
     const left = (/** @type {number} */ i) => {
@@ -204,7 +208,7 @@ function sampleLoops(paths, spacing) {
         const a = pts[(i + q) % m], b = pts[(i + q + 1) % m], t = (d - cum[q]) / (cum[q + 1] - cum[q] || 1);
         // Each piece of the polyline is straight, so its samples share its normal.
         const na = left((i + q) % m);
-        const ua = us[(i + q) % m], ub = (i + q + 1) % m === 0 ? segs.length : us[(i + q + 1) % m];
+        const ua = us[(i + q) % m], ub = (i + q + 1) % m === 0 ? wrap : us[(i + q + 1) % m];
         x.push(a.x + (b.x - a.x) * t); y.push(a.y + (b.y - a.y) * t); nx.push(na.x); ny.push(na.y); loop.push(L); s.push(arc + d); u.push(ua + (ub - ua) * t);
       }
       arc += len;

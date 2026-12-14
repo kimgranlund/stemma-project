@@ -646,7 +646,7 @@ test('#295 slice 2 review: flow finds rounded corners, runs the same way in ever
   assert.equal(rp.ok, true, rp.reason);
   for (const [e] of rp.lines) assert.ok(Math.max(...e.map((/** @type {any} */ p) => p.y)) - Math.min(...e.map((/** @type {any} */ p) => p.y)) > 490, 'strands run the length of the stem, not across it');
   assert.equal(plan(makeLayer('D', 'm', 300, [{ points: [[0, 0], [100, 0], [100, 0], [100, 500], [0, 500]] }]), { count: 4, weight: 6 }).ok, true);
-  assert.match(plan(makeLayer('H', 'm', 300, [{ points: [[0, 0], [200, 0], [200, 110, 'o'], [110, 200, 'o'], [0, 200]] }]), { count: 3, weight: 4 }).reason, /no two walls/);
+  assert.match(plan(makeLayer('H', 'm', 300, [{ points: [[0, 0], [200, 0], [200, 110, 'o'], [110, 200, 'o'], [0, 200]] }]), { count: 3, weight: 4 }).reason, /has 3 corners/);
   // The ends come from the first master, so masters that lean or stretch differently still run alike.
   const both = (/** @type {any[][]} */ light, /** @type {any[][]} */ bold) => {
     const L = makeLayer('bar', 'm-light', 600, [{ points: light }]), B = makeLayer('bar', 'm-bold', 600, [{ points: bold }]);
@@ -724,6 +724,23 @@ test('#295 slice 3: flow strands run through junctions and terminals on n and 2,
   const mixed = { glyphs: { n: { layers: { 'm-light': font.glyphs.n.layers['m-light'], 'm-bold': stub } } }, master: { id: 'm-bold', name: 'Bold' } };
   assert.match(flow(stub, mixed).reason, /the skeleton of the glyph has 1 branch in Bold but 3 branches in the first master/);
   assert.equal(flow(stub, {}).ok, true, 'on its own the stub n draws');
+});
+
+test('#295 slice 3 review: an edit to the first master redraws the other masters\' strands, and a kink by a cap still draws', async () => {
+  // Flow reads its skeleton from the first master, so a cached Bold must not outlive a Light edit.
+  const s = createSession({ font: createSampleFont(), glyph: 'n' });
+  await runCommand(s, 'apply fillLines n --pattern flow --count 5 --weight 6');
+  const live = (/** @type {string} */ m) => liveLayer(s.font.glyphs.n.layers[m], treatmentEnv(s.font, m));
+  assert.equal(live('m-bold').layer.paths.length, 15);
+  s.tools.edit([{ op: 'moveNodes', glyph: 'n', master: 'm-light', args: { ids: ['n20', 'n21'], dx: 0, dy: -48 } }], { why: 'Lower the stem top to the shoulder' });
+  const light = live('m-light'), bold = live('m-bold');
+  assert.notEqual(light.layer.paths.length, 15, 'Light lost its nub');
+  assert.equal(bold.applied.length, 0, 'Bold no longer matches Light, so it is not drawn');
+  assert.match(bold.skipped[0].reason, /in the first master/);
+  // A strand bending tightly right by its cap (a kink just above the foot) is drawn as before, not refused.
+  const kink = makeLayer('k', 'm', 300, [{ points: [[0, 0], [30.26, 0], [30.26, 5.96], [23.42, 14.04], [23.42, 300], [-3.98, 300], [-4.89, 12.79]] }]);
+  const r = fillLines.plan(kink, 'shape:*', { pattern: 'flow', count: 1, weight: 6.94 }, {});
+  assert.equal(r.ok, true, r.reason);
 });
 
 test('#295 slice 3: live flow strands through the n interpolate, bake and export', async () => {

@@ -32,8 +32,8 @@ const PATTERNS = ['concentric', 'flow'];
 const POINTS = 64; // points per line edge, the same in every master
 const STEPS = 12; // line pieces per curve when measuring distances
 const SAMPLES = 9; // exact distance samples along each spoke
-const LOOP_REACH = 12;
-const SKELETON_SPACING = 125; // a skeleton samples the outline every em / this many units // edges ahead each edge of a line is checked against for a small loop
+const LOOP_REACH = 12; // edges ahead each edge of a line is checked against for a small loop
+const SKELETON_SPACING = 125; // a skeleton samples the outline every em / this many units
 
 export const fillLines = {
   id: 'fillLines',
@@ -53,7 +53,21 @@ export const fillLines = {
   },
   plan,
   apply,
+  deps,
 };
+
+/**
+ * What a glyph's live strands depend on besides its own layer: flow reads its ends and its
+ * skeleton from the glyph's first master, so an edit there redraws every master's strands
+ * (layers are immutable, so identity is the revision).
+ * @param {any} params @param {any} env @param {any} layer
+ */
+function deps(params, env, layer) {
+  if ((params.pattern ?? 'concentric') !== 'flow' || !layer) return [];
+  const layers = env?.glyphs?.[layer.glyph]?.layers;
+  const first = layers ? Object.keys(layers)[0] : null;
+  return first && first !== layer.masterId ? [layers[first]] : [];
+}
 
 /** The shape a target id names: '*' or a path id. */
 const shapeOf = (/** @type {string} */ target) => (target.startsWith('shape:') ? target.slice(6) : target);
@@ -148,19 +162,21 @@ function planFlow(layer, parts, { count, params, env, where, paths, flat, overla
     const ref = refLayer ? own.map((p) => refLayer.paths.find((/** @type {any} */ q) => q.id === p.id)) : own;
     if (ref.some((p) => !p)) return { ok: false, reason: `the paths of ${where} are not the same in every master; make the masters compatible first` };
     const one = part.counters.length ? null : singleStroke(ref[0], upm);
-    if (one) {
+    if (one && 'caps' in one) {
       const stroke = strokeOf(own[0]);
-      const stem = strokeStem(stroke, one);
+      const stem = strokeStem(stroke, one.caps);
       if ('reason' in stem) return { ok: false, reason: `${stem.reason} in ${where}` };
-      pieces.push({ stroke, caps: one, stem: stem.stem, sign: part.sign });
+      pieces.push({ stroke, caps: one.caps, stem: stem.stem, sign: part.sign });
       continue;
     }
     const sk = skeletonOf(own, shape);
-    if ('reason' in sk) return { ok: false, reason: `${sk.reason} in ${where}` };
+    // A stroke with no counter that is neither one stroke nor a skeleton: its ends say more.
+    if ('reason' in sk) return { ok: false, reason: `${one && 'reason' in one ? one.reason : sk.reason} in ${where}` };
     if (refLayer) {
       const want = refSignature(refLayer, ref, shape);
+      if (want.reason) return { ok: false, reason: `the first master's skeleton of ${where} cannot be read (${want.reason}), so this master's strands have nothing to match` };
       const have = signature(sk);
-      if (want !== have) return { ok: false, reason: `the skeleton of ${where} has ${branchCount(have)} in ${env.master?.name ?? layer.masterId} but ${branchCount(want)} in the first master, so their strands would not match; make the strokes meet the same way in every master` };
+      if (want.sig !== have) return { ok: false, reason: `the skeleton of ${where} has ${branchCount(have)} in ${env.master?.name ?? layer.masterId} but ${branchCount(want.sig)} in the first master, so their strands would not match; make the strokes meet the same way in every master` };
     }
     // A branch is as wide as its widest line across; the default weight scales with the widest.
     let stem = 0;
@@ -204,28 +220,31 @@ function planFlow(layer, parts, { count, params, env, where, paths, flat, overla
 const branchCount = (sig) => { const n = sig ? sig.split(', ').length : 0; return `${n} branch${n === 1 ? '' : 'es'}`; };
 
 /**
- * A part's two ends when it is one stroke whose lines across stay inside it, else null.
+ * A part's two ends when it is one stroke whose lines across stay inside it; else why its ends
+ * could not be found, or null when it has them but its lines across leave it.
  * @param {any} path @param {number} upm
+ * @returns {{ caps: any } | { reason: string } | null}
  */
 function singleStroke(path, upm) {
   const stroke = strokeOf(path);
   const caps = capsOf(stroke, upm / 100);
-  if ('reason' in caps || crossesOut(stroke, caps)) return null;
-  return caps;
+  if ('reason' in caps) return caps;
+  return crossesOut(stroke, caps) ? null : { caps };
 }
 
 /** The first master's skeleton signatures, per layer and paths, so other masters compare without reading it every frame. */
 const refSignatures = new WeakMap();
 
 /**
- * The signature of the first master's skeleton for these paths, cached on its layer.
+ * The signature of the first master's skeleton for these paths, or why it cannot be read,
+ * cached on its layer.
  * @param {any} refLayer @param {any[]} ref @param {{ spacing: number, reach: number }} shape
  */
 function refSignature(refLayer, ref, shape) {
   let byKey = refSignatures.get(refLayer.paths);
   if (!byKey) { byKey = new Map(); refSignatures.set(refLayer.paths, byKey); }
   const key = `${ref.map((p) => p.id).join(' ')} ${shape.spacing}`;
-  if (!byKey.has(key)) { const sk = skeletonOf(ref, shape); byKey.set(key, 'reason' in sk ? '' : signature(sk)); }
+  if (!byKey.has(key)) { const sk = skeletonOf(ref, shape); byKey.set(key, 'reason' in sk ? { sig: '', reason: sk.reason } : { sig: signature(sk), reason: '' }); }
   return byKey.get(key);
 }
 

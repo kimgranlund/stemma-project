@@ -379,7 +379,7 @@ function leaves(a, b, poly) {
  * two sides meet: the corner the edge should have. The point count stays the same in every
  * master. An edge that would lose more than a quarter of its points bends tighter than half the
  * weight everywhere (a ring offset past its own centre): null. An open edge (a strand's) keeps
- * its two end points, so a run that reaches one is null too.
+ * its two end points, so a run that reaches one is left as it is.
  * @param {Vec[]} edge @param {Vec[]} c the centre line @param {boolean} [closed]
  */
 export function trimmed(edge, c, closed = true) {
@@ -393,7 +393,9 @@ export function trimmed(edge, c, closed = true) {
     let lo = i, hi = i + 1;
     for (;;) {
       if (hi - lo + 1 > n / 4) return null;
-      if (!closed && (lo < 2 || hi > n - 3)) return null;
+      // An open edge keeps its end points on the cap: a run that reaches one stays as drawn,
+      // as a strand's edges were before they were trimmed, and selfCrosses judges it.
+      if (!closed && (lo < 2 || hi > n - 3)) break;
       const a0 = edge[at(lo - 2)], a1 = edge[at(lo - 1)], b0 = edge[at(hi + 1)], b1 = edge[at(hi + 2)];
       const hit = lineIntersection(a1, { x: a1.x - a0.x, y: a1.y - a0.y }, b0, { x: b1.x - b0.x, y: b1.y - b0.y });
       if (!hit) return null;
