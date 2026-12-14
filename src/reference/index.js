@@ -19,7 +19,7 @@ import { compareMasks, diffImage, DIFF_LEGEND, PASS_IOU } from './compare.js';
 import { styleBrief } from './brief.js';
 import { lineFillOf } from './linefill.js';
 import { scoringMatrix } from './matrix.js';
-import { splitPanels, panelInk, glyphsOf } from './specimen.js';
+import { splitPanels, panelInk, readPanelGlyphs } from './specimen.js';
 import { measureGlyph, outliersOf } from './traits.js';
 import { panelKind } from './kinds.js';
 import { scoreSet, fullHeight, hairlinesOf } from './rubric.js';
@@ -328,14 +328,14 @@ export function ingestSpecimen(img, { id, source, family = null, hash = null }) 
   const outliers = [];
   for (const p of panels) {
     const ink = panelInk(img, p.box, p.background);
-    const glyphs = glyphsOf(ink.mask, ink.width, ink.height, { faint: ink.faint, classes: ink.classes, prefix: `${p.id}/g` });
+    const { glyphs, labels, lettering } = readPanelGlyphs(ink.mask, ink.width, ink.height, { faint: ink.faint, classes: ink.classes, prefix: `${p.id}/g` });
     const base = { id: p.id, image: 0, box: boxOf({ x0: 0, y0: 0, x1: ink.width, y1: ink.height }, p.box), background: p.background };
     if (glyphs.length > TEXT_GLYPHS) {
       outPanels.push({ ...base, kind: 'textPanel', rule: `over ${TEXT_GLYPHS} glyphs: running text`, tags: [], glyphs: [], basis: 'measured' });
       continue;
     }
-    const ms = glyphs.map((g) => measureGlyph(ink.mask, ink.width, g));
-    const k = panelKind({ width: ink.width, height: ink.height, glyphs, measures: ms, mask: ink.mask });
+    const ms = glyphs.map((g) => measureGlyph(ink.mask, ink.width, g, { labels }));
+    const k = panelKind({ width: ink.width, height: ink.height, glyphs, measures: ms, mask: ink.mask, lettering });
     const spec = new Set(k.specimen);
     outPanels.push({ ...base, kind: k.kind, rule: k.rule, tags: k.tags, glyphs: k.specimen, captions: k.captions, rules: k.rules, basis: 'measured' });
     const m = new Map(ms.map((x) => [x.id, x]));

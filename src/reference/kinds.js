@@ -16,9 +16,9 @@ export const PANEL_KINDS = /** @type {const} */ (['characterSetPanel', 'styleCom
 /**
  * Split a panel's glyphs into rules (glyphsOf marks them), captions (lines of glyphs under 35% of the height of
  * the panel's tallest line, not counting fused glyphs) and the specimen glyphs themselves.
- * @param {SpecimenGlyph[]} glyphs
+ * @param {SpecimenGlyph[]} glyphs @param {boolean} lettering whether glyphsOf read a lettering composition
  */
-function sortGlyphs(glyphs) {
+function sortGlyphs(glyphs, lettering) {
   /** @type {SpecimenGlyph[]} */
   const rules = [];
   /** @type {SpecimenGlyph[]} */
@@ -31,22 +31,32 @@ function sortGlyphs(glyphs) {
   // A fused glyph (letters joined by swashes) stands on a line of its own and is as tall as the
   // lines it swashes round: it is a specimen glyph, and it does not make those lines captions.
   const fusedLines = new Set(rest.filter((g) => g.fused).map((g) => g.line));
-  // A lettering composition (four fused glyphs or more): its shapes are the specimen, and so are
-  // marks among them (quote marks); only a line of three small glyphs or more, apart from every
-  // shape, is a caption (a header or a signature set in type).
-  const fused = rest.filter((g) => g.fused);
-  if (fused.length >= 4) {
+  // A lettering composition (glyphsOf read the panel by its shapes): its shapes are the
+  // specimen, and so are marks among them (quote marks). Captions are small glyphs (under 35% of
+  // the shapes' median height) outside every shape's box, three or more in a row of their own
+  // (a header or a signature set in type), wherever the shapes' rows fall.
+  if (lettering) {
+    const fused = rest.filter((g) => g.fused);
     const big = quantile(fused.map((g) => g.box.y1 - g.box.y0), 0.5);
-    /** @type {Map<number, SpecimenGlyph[]>} */
-    const small = new Map();
-    for (const g of rest) if (!g.fused && !fusedLines.has(g.line)) small.set(g.line, [...(small.get(g.line) ?? []), g]);
-    const caption = new Set([...small.values()].filter((gs) => gs.length >= 3 && gs.every((g) => g.box.y1 - g.box.y0 < 0.35 * big)).flat());
-    return { rules, captions: rest.filter((g) => caption.has(g)), specimen: rest.filter((g) => !caption.has(g)), lettering: true };
+    const within = (/** @type {SpecimenGlyph} */ g) => {
+      const cx = (g.box.x0 + g.box.x1) / 2, cy = (g.box.y0 + g.box.y1) / 2;
+      return fused.some((f) => cx >= f.box.x0 && cx < f.box.x1 && cy >= f.box.y0 && cy < f.box.y1);
+    };
+    const small = rest.filter((g) => !g.fused && g.box.y1 - g.box.y0 < 0.35 * big && !within(g));
+    /** @type {{ y0: number, y1: number, gs: SpecimenGlyph[] }[]} */
+    const rows = [];
+    for (const g of [...small].sort((a, b) => a.box.y0 - b.box.y0)) {
+      const h = g.box.y1 - g.box.y0;
+      const row = rows.find((r) => Math.min(r.y1, g.box.y1) - Math.max(r.y0, g.box.y0) >= 0.5 * Math.min(h, r.y1 - r.y0));
+      if (row) { row.gs.push(g); row.y0 = Math.min(row.y0, g.box.y0); row.y1 = Math.max(row.y1, g.box.y1); } else rows.push({ y0: g.box.y0, y1: g.box.y1, gs: [g] });
+    }
+    const caption = new Set(rows.filter((r) => r.gs.length >= 3).flatMap((r) => r.gs));
+    return { rules, captions: rest.filter((g) => caption.has(g)), specimen: rest.filter((g) => !caption.has(g)) };
   }
   const tallest = Math.max(0, ...[...lineHeight].filter(([l]) => !fusedLines.has(l)).map(([, h]) => h));
   const captions = rest.filter((g) => !g.fused && (lineHeight.get(g.line) ?? 0) < 0.35 * tallest);
   const specimen = rest.filter((g) => g.fused || (lineHeight.get(g.line) ?? 0) >= 0.35 * tallest);
-  return { rules, captions, specimen, lettering: false };
+  return { rules, captions, specimen };
 }
 
 /**
@@ -107,7 +117,7 @@ function repetitionOf(mask, width, glyphs, ms) {
 /**
  * Name a panel's kind from its measures, first rule that fits:
  * 1. no specimen glyphs: text if it has captions, else unclassified;
- *    then a lettering composition (four fused glyphs or more) is a setting, tagged lettering;
+ *    then a lettering composition (as glyphsOf read it) is a setting, tagged lettering;
  * 2. text: every line under 24 pixels tall and 20 glyphs or more;
  * 3. detail: 6 glyphs or fewer, cropped by the panel's edge, or 4 or fewer at 45% of its height;
  * 4. style comparison: 30 glyphs or fewer, with two or more repeated pairs that differ in style
@@ -115,11 +125,11 @@ function repetitionOf(mask, width, glyphs, ms) {
  * 5. setting: two or more rules dividing it into cells;
  * 6. character set: 10 glyphs or more over two lines or more;
  * 7. otherwise unclassified.
- * @param {{ width: number, height: number, glyphs: SpecimenGlyph[], measures: GlyphMeasures[], mask: Uint8Array }} p
+ * @param {{ width: number, height: number, glyphs: SpecimenGlyph[], measures: GlyphMeasures[], mask: Uint8Array, lettering?: boolean }} p
  * @returns {{ kind: PanelKind, rule: string, tags: string[], captions: string[], rules: string[], specimen: string[] }}
  */
-export function panelKind({ width, height, glyphs, measures, mask }) {
-  const { rules, captions, specimen, lettering } = sortGlyphs(glyphs);
+export function panelKind({ width, height, glyphs, measures, mask, lettering = false }) {
+  const { rules, captions, specimen } = sortGlyphs(glyphs, lettering);
   const ids = { captions: captions.map((g) => g.id), rules: rules.map((g) => g.id), specimen: specimen.map((g) => g.id) };
   const ms = measures.filter((m) => ids.specimen.includes(m.id));
   /** @type {string[]} */

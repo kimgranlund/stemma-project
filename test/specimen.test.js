@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
 import { ingestSpecimen, decodeImage, checkRecord, RUBRIC, RECORD_SCHEMA } from '../src/reference/index.js';
-import { glyphsOf } from '../src/reference/specimen.js';
+import { glyphsOf, readPanelGlyphs, panelInk } from '../src/reference/specimen.js';
 import { gradeOf, weightBand, contrastBand, scoreSet } from '../src/reference/rubric.js';
 import { measureGlyph } from '../src/reference/traits.js';
 import { specimenPage, zero, hatched } from './fixtures/specimenPage.js';
@@ -332,10 +332,11 @@ test('a lettering composition reads as its shapes, each one fused, and as a sett
   const { partsOf } = await import('../src/reference/bitmap.js');
   const { mask, W, H } = bands(3, 6, 14);
   assert.equal(partsOf(mask, W, H).parts.length, 7, 'seven shapes that do not touch');
-  const gs = glyphsOf(mask, W, H);
+  const { glyphs: gs, lettering } = readPanelGlyphs(mask, W, H);
+  assert.ok(lettering);
   assert.equal(gs.length, 7, 'not one glyph: each shape is its own');
   assert.ok(gs.every((g) => g.fused), 'each may hold several letters');
-  const k = panelKind({ width: W, height: H, glyphs: gs, measures: gs.map((g) => measureGlyph(mask, W, g)), mask });
+  const k = panelKind({ width: W, height: H, glyphs: gs, measures: gs.map((g) => measureGlyph(mask, W, g)), mask, lettering });
   assert.equal(k.kind, 'settingPanel');
   assert.ok(k.tags.includes('lettering'));
   assert.equal(k.specimen.length, 7);
@@ -360,26 +361,31 @@ test('a fused shape is a line-fill only when its lines are fine against it: mono
   assert.ok(measureGlyph(fine.mask, fine.w, fine.g).lineFill);
 });
 
-test('in a lettering composition, words of different colours that touch stay apart; a two-tone letter stays whole', async () => {
-  const { panelInk } = await import('../src/reference/specimen.js');
-  /** An RGBA image, white, with each shape painted its colour. */
-  const paint = (/** @type {number} */ W, /** @type {number} */ H, /** @type {[(x: number, y: number) => boolean, number[]][]} */ shapes) => {
-    const rgba = new Uint8ClampedArray(W * H * 4).fill(255);
-    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) for (const [s, c] of shapes) if (s(x + 0.5, y + 0.5)) { rgba.set([...c, 255], (y * W + x) * 4); break; }
-    return { width: W, height: H, rgba };
-  };
-  const RED = [220, 40, 40], BLUE = [40, 80, 220];
-  // Nine diagonal words, red and blue in turn; two pairs touch where a red word's stroke runs on.
+/** An RGBA image, white, with each shape painted its colour. */
+function paint(/** @type {number} */ W, /** @type {number} */ H, /** @type {[(x: number, y: number) => boolean, number[]][]} */ shapes) {
+  const rgba = new Uint8ClampedArray(W * H * 4).fill(255);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) for (const [s, c] of shapes) if (s(x + 0.5, y + 0.5)) { rgba.set([...c, 255], (y * W + x) * 4); break; }
+  return { width: W, height: H, rgba };
+}
+const RED = [220, 40, 40], BLUE = [40, 80, 220];
+/** Nine diagonal words, red and blue in turn; two pairs touch where a red word's stroke runs on. */
+const LETTERING = (() => {
   const W = 480, H = 480, R = Math.SQRT1_2;
   const word = (/** @type {number} */ k) => (/** @type {number} */ x, /** @type {number} */ y) => {
     const px = x - W / 2, py = y - H / 2, t = (px + py) * R, s = (px - py) * R - (k - 4) * 50;
     if (t < -90 || t >= 90) return false;
-    if ((k === 2 || k === 6) && Math.abs(t) < 5 && s >= 0 && s < 34) return true; // the stroke that runs on into the next word
-    if (Math.abs(s) >= 17) return false;
-    return t < -84 || Math.abs(s) < 3 || Math.abs(s - 14) < 3 || Math.abs(s + 14) < 3;
+    if ((k === 2 || k === 6) && Math.abs(t) < 3 && s >= 0 && s < 34) return true; // the stroke that runs on into the next word
+    // Red words' strokes are 6 px, blue words' 10 px.
+    const half = k % 2 ? 5 : 3;
+    if (Math.abs(s) >= 14 + half) return false;
+    return t < -84 || Math.abs(s) < half || Math.abs(s - 14) < half || Math.abs(s + 14) < half;
   };
-  const img = paint(W, H, Array.from({ length: 9 }, (_, k) => [word(k), k % 2 ? BLUE : RED]));
-  const ink = panelInk(img, { x0: 0, y0: 0, x1: W, y1: H }, [255, 255, 255]);
+  const img = paint(W, H, Array.from({ length: 9 }, (_, k) => /** @type {[(x: number, y: number) => boolean, number[]]} */ ([word(k), k % 2 ? BLUE : RED])));
+  return { W, H, img, ink: panelInk(img, { x0: 0, y0: 0, x1: W, y1: H }, [255, 255, 255]) };
+})();
+
+test('in a lettering composition, words of different colours that touch stay apart; a two-tone letter stays whole', async () => {
+  const { W, H, ink } = LETTERING;
   assert.ok(ink.classes, 'two inks');
   assert.equal(glyphsOf(ink.mask, W, H).length, 7, 'by ink alone, the touching pairs are one shape each');
   const gs = glyphsOf(ink.mask, W, H, { classes: ink.classes });
@@ -391,4 +397,62 @@ test('in a lettering composition, words of different colours that touch stay apa
   const two = paint(330, 100, letters);
   const ink2 = panelInk(two, { x0: 0, y0: 0, x1: 330, y1: 100 }, [255, 255, 255]);
   assert.equal(glyphsOf(ink2.mask, 330, 100, { classes: ink2.classes }).length, 6);
+});
+
+test('a letter hatched with diagonal strands is one glyph, not a lettering composition (review of PR 324)', () => {
+  // Eight straight diagonal strands, 3 px thick and 8 px apart, filling a square: rows and columns
+  // do not join them (hatchedTogether), the lines do, and they do not interlock.
+  const strands = [];
+  for (let k = -4; k < 4; k++) strands.push((/** @type {number} */ x, /** @type {number} */ y) => x >= 40 && x < 160 && y >= 40 && y < 160 && Math.abs((x - 100) - (y - 100) - k * 11 * Math.SQRT2) < 1.5 * Math.SQRT2);
+  const mask = maskOf(200, 200, strands);
+  const r = readPanelGlyphs(mask, 200, 200);
+  assert.equal(r.lettering, false);
+  assert.equal(r.glyphs.filter((g) => !g.rule).length, 1);
+});
+
+test('in a lettering composition, a shape is measured on its own ink: not a touching word in another colour (review of PR 324)', () => {
+  const { glyphs, labels } = readPanelGlyphs(LETTERING.ink.mask, LETTERING.W, LETTERING.H, { classes: LETTERING.ink.classes });
+  // The red words that run on into a blue one: their own strokes are 6 px; the blue word's
+  // 10 px ink inside the box is not theirs.
+  const colourOf = (/** @type {any} */ g) => { const q = g.parts[0]; for (let y = q.box.y0; y < q.box.y1; y++) for (let x = q.box.x0; x < q.box.x1; x++) if (labels[y * LETTERING.W + x] === q.label) { const i = (y * LETTERING.W + x) * 4; return LETTERING.img.rgba[i] > 128 ? 'red' : 'blue'; } return null; };
+  const red = glyphs.filter((g) => g.fused && colourOf(g) === 'red');
+  assert.equal(red.length, 5);
+  for (const g of red) {
+    const m = measureGlyph(LETTERING.ink.mask, LETTERING.W, g, { labels });
+    assert.ok(m.stroke.thick <= 8, `${g.id}: ${m.stroke.thick}`);
+  }
+});
+
+test("a coloured word's pale rim stays with it, and one hue across a bin edge stays one class (review of PR 324)", async () => {
+  const { panelInk } = await import('../src/reference/specimen.js');
+  // A red word with hues both sides of 0° (350° and 8°), a navy word, each with a 1 px pale rim.
+  const W = 200, H = 80;
+  const rgba = new Uint8ClampedArray(W * H * 4).fill(255);
+  const put = (/** @type {number} */ x, /** @type {number} */ y, /** @type {number[]} */ c) => rgba.set([...c, 255], (y * W + x) * 4);
+  for (let y = 10; y < 70; y++) for (let x = 10; x < 190; x++) {
+    const inA = x < 95, x0 = inA ? 10 : 105, x1 = inA ? 95 : 190;
+    if (!inA && x < 105) continue;
+    const rim = x === x0 || x === x1 - 1 || y === 10 || y === 69;
+    if (rim) put(x, y, inA ? [150, 120, 125] : [90, 95, 110]);
+    else if (inA) put(x, y, y % 2 ? [220, 30, 60] : [220, 60, 30]);
+    else put(x, y, [20, 30, 110]);
+  }
+  const ink = panelInk({ width: W, height: H, rgba }, { x0: 0, y0: 0, x1: W, y1: H }, [255, 255, 255]);
+  assert.ok(ink.classes);
+  const cls = (/** @type {number} */ x0, /** @type {number} */ x1) => { const s = new Set(); for (let y = 10; y < 70; y++) for (let x = x0; x < x1; x++) if (ink.mask[y * W + x]) s.add(ink.classes?.[y * W + x]); return s; };
+  assert.equal(cls(10, 95).size, 1, 'the red word, rim and both hues, is one class');
+  assert.equal(cls(105, 190).size, 1, 'the navy word and its rim are one class');
+  assert.notDeepEqual([...cls(10, 95)], [...cls(105, 190)]);
+});
+
+test('a lettering composition finds a line of small captions beside a tall shape (review of PR 324)', async () => {
+  const { panelKind } = await import('../src/reference/kinds.js');
+  const { mask, W, H } = bands(3, 6, 14);
+  // Four small marks in a row beside the shapes, at the height of the middle ones: a caption line.
+  const cap = maskOf(W + 80, H, [(x, y) => x < W && mask[Math.floor(y) * W + Math.floor(x)] === 1, ...[0, 1, 2, 3].map((i) => box(W + 10 + i * 15, 190, W + 20 + i * 15, 205))]);
+  const r = readPanelGlyphs(cap, W + 80, H);
+  assert.ok(r.lettering);
+  const k = panelKind({ width: W + 80, height: H, glyphs: r.glyphs, measures: r.glyphs.map((g) => measureGlyph(cap, W + 80, g)), mask: cap, lettering: r.lettering });
+  assert.equal(k.captions.length, 4);
+  assert.equal(k.specimen.length, 7);
 });
