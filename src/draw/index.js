@@ -33,7 +33,7 @@ function skeletonProblem(sk) {
 /** The numbers a skeleton's expressions can use, in one master. */
 function variables(sk, meas) {
   const c = meas[sk.case];
-  const v = { H: c.H, stem: c.stem, roundStem: c.roundStem, thin: c.thin, diag: c.diag, os: c.os, xh: meas.xh, cap: meas.cap, asc: meas.asc, k: meas.curve ?? 0.56 };
+  const v = { H: c.H, stem: c.stem, roundStem: c.roundStem, thin: c.thin, diag: c.diag, os: c.os, xh: meas.xh, cap: meas.cap, asc: meas.asc, k: meas.curve ?? 0.56, spur: c.spur ?? 0 };
   v.W = typeof sk.width === 'number' ? sk.width * c.H * c.factor : evaluate(sk.width, v);
   return v;
 }

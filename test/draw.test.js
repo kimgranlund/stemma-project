@@ -195,3 +195,17 @@ test('the system spec follows the masters: a new master takes its donor\'s, a de
   assert.equal(sys().masters['m-bold'], undefined);
   assert.equal(sys().masters[black.id].upper.stem, 150);
 });
+
+test('setSystem spur: a skeleton can run a bar past its stem by the spec\'s spur, 0 when the spec sets none', async () => {
+  const sk = { case: 'upper', width: 0.41, sides: ['straight', 'straight'], strokes: [{ points: [['stem/2', 0], ['stem/2', 'H']], width: 'stem', cap: 'horizontal' }, { points: [['W - stem/2', 0], ['W - stem/2', 'H']], width: 'stem', cap: 'horizontal' }, { points: [['0 - spur', 'H*0.47'], ['W - stem/2', 'H*0.47']], width: 'thin', cap: 'butt' }] };
+  const inkWidth = async (/** @type {string} */ edit) => {
+    const session = createSession({ font: createSampleFont(), glyph: 'n' });
+    if (edit) await runCommand(session, edit);
+    await runCommand(session, `draw H --skeleton '${JSON.stringify(sk)}'`);
+    const xs = session.font.glyphs.H.layers['m-light'].paths.flatMap((/** @type {any} */ p) => p.points.map((/** @type {any} */ q) => q.x));
+    return Math.max(...xs) - Math.min(...xs);
+  };
+  const none = await inkWidth('');
+  const spur = await inkWidth('edit [{"op":"setSystem","args":{"case":"upper","values":{"spur":60}}}] -- Bars run 60 past their stem');
+  assert.equal(spur - none, 60);
+});
