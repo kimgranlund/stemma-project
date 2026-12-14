@@ -7449,6 +7449,120 @@
      "compatible": true
     }
    ]
+  },
+  {
+   "id": "treat-fill-lines-set-one-undo",
+   "category": "treatment",
+   "request": "Find every path in the font and fill those glyphs with three flow strands, 4 units thick, as one change.",
+   "glyph": "n",
+   "calls": [
+    "find all / all >> path",
+    "apply fillLines $c1 --pattern flow --count 3 --weight 4"
+   ],
+   "expect": [
+    {
+     "result": "applied",
+     "equals": true
+    },
+    {
+     "result": "shapes",
+     "equals": 3
+    },
+    {
+     "undoDepth": 1
+    },
+    {
+     "ink": "n/Light",
+     "y": 200,
+     "live": true,
+     "runs": 6,
+     "widths": [4, 4, 4, 4, 4, 4],
+     "tolerance": 0.5
+    },
+    {
+     "ink": "v/Bold",
+     "y": 200,
+     "live": true,
+     "runs": 6,
+     "widths": [4, 4, 4, 4, 4, 4],
+     "tolerance": 0.5
+    },
+    {
+     "ink": "o/Light",
+     "y": 350,
+     "live": true,
+     "runs": 6,
+     "widths": [4, 4, 4, 4, 4, 4],
+     "tolerance": 0.5
+    }
+   ]
+  },
+  {
+   "id": "treat-fill-lines-tune-count-weight",
+   "category": "treatment",
+   "request": "Fill the n with five strands along its strokes, 6 units thick; then make it three strands, 5 units thick in Light and 9 in Bold.",
+   "glyph": "n",
+   "calls": [
+    "apply fillLines n --pattern flow --count 5 --weight 6",
+    "tune t1 --count 3",
+    "tune t1 --weight {\"Light\":5,\"Bold\":9}"
+   ],
+   "expect": [
+    {
+     "result": "applied",
+     "equals": true
+    },
+    {
+     "undoDepth": 3
+    },
+    {
+     "ink": "n/Light",
+     "y": 200,
+     "live": true,
+     "runs": 6,
+     "widths": [5, 5, 5, 5, 5, 5],
+     "tolerance": 0.5
+    },
+    {
+     "ink": "n/Bold",
+     "y": 200,
+     "live": true,
+     "runs": 6,
+     "widths": [9, 9, 9, 9, 9, 9],
+     "tolerance": 0.5
+    },
+    {
+     "pathCount": "n/Light",
+     "equals": 1
+    }
+   ]
+  },
+  {
+   "id": "treat-fill-lines-tune-refused",
+   "category": "treatment",
+   "request": "Fill the n with five strands along its strokes, 6 units thick, then try seven strands.",
+   "glyph": "n",
+   "calls": [
+    "apply fillLines n --pattern flow --count 5 --weight 6",
+    "tune t1 --count 7"
+   ],
+   "expect": [
+    {
+     "result": "rejected",
+     "equals": true
+    },
+    {
+     "undoDepth": 1
+    },
+    {
+     "ink": "n/Light",
+     "y": 200,
+     "live": true,
+     "runs": 10,
+     "widths": [6, 6, 6, 6, 6, 6, 6, 6, 6, 6],
+     "tolerance": 0.5
+    }
+   ]
   }
  ]
 }
