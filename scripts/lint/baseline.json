@@ -15,12 +15,7 @@
   },
   "deps": {},
   "duplicates": {},
-  "event-switch": {
-    "src/agent/chatPanel.js event switch": 1,
-    "src/ui/decisionCards.js event switch": 1,
-    "src/ui/fileMenu.js event switch": 1,
-    "src/ui/questionCards.js event switch": 1
-  },
+  "event-switch": {},
   "font-writers": {},
   "glossary": {},
   "layers": {},

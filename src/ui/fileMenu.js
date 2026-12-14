@@ -164,13 +164,19 @@ export function mountFileControls({ session, el, storageScope = null, onStatus =
   };
   el.querySelector('[data-menu="app"]').addEventListener('toggle', (e) => { if (/** @type {HTMLDetailsElement} */ (e.target).open) refreshProjects(); }, { signal });
   // The save state stays on show beside the menu.
+  // It is derived from the files' state, which no view-state root carries, so it runs on every emit and
+  // touches the DOM only when the text or the dot changes (P2).
   const showState = () => {
     const where = files.linked ? ` · linked to ${files.linked.name}` : '';
-    q('save-state').textContent = files.projectId ? (files.dirty() ? `Unsaved changes${where}` : `Saved${where}`) : (files.dirty() ? 'Not saved yet' : '');
+    const dirty = files.dirty();
+    const text = files.projectId ? (dirty ? `Unsaved changes${where}` : `Saved${where}`) : (dirty ? 'Not saved yet' : '');
     // The dot beside the word: saved, unsaved or never saved (styled in app.css).
-    q('save-state').dataset.state = files.projectId ? (files.dirty() ? 'unsaved' : 'saved') : (files.dirty() ? 'new' : 'none');
+    const state = files.projectId ? (dirty ? 'unsaved' : 'saved') : (dirty ? 'new' : 'none');
+    const node = q('save-state');
+    if (node.textContent !== text) node.textContent = text;
+    if (node.dataset.state !== state) node.dataset.state = state;
   };
-  const unsubscribe = session.subscribe((why) => { if (why !== 'preview') showState(); });
+  const unsubscribe = session.subscribe(() => showState());
   signal.addEventListener('abort', unsubscribe);
   q('open-folder').onclick = async () => {
     if (!confirmDiscard()) return;
