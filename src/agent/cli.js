@@ -58,6 +58,7 @@
 import { registry } from '../kernel/index.js';
 import { vocab } from '../vocab/index.js';
 import { COMMANDS } from '../tools/commands.js';
+import { commandSpec, unknownFlags, unknownFlagError } from './commandSpecs.js';
 import { VIEW_FLAGS } from '../tools/modelTools.js';
 import { SCENES, sceneById } from '../core/scenes.js';
 import { namesForText, defaultProofText } from '../core/text.js';
@@ -157,7 +158,9 @@ export const COMMAND_TABLE = {
   find({ t, rest }) {
     // find <selector> --as $name stores the set under that name, as the model's find({ name }) does.
     const m = rest.match(/^(.*?)\s+--as\s+(\S+)$/);
-    return m ? t.find(m[1], { name: m[2] }) : t.find(rest);
+    // A selector typed in quotes, as a shell would want it, is the selector inside them.
+    const unquote = (/** @type {string} */ x) => x.trim().replace(/^(["'])([^]*)\1$/, '$2');
+    return m ? t.find(unquote(m[1]), { name: m[2] }) : t.find(unquote(rest));
   },
   async select({ session, t, rest }) {
     // select --ids n2,n4 | select --none: the selection by id, as the script writes it before an act that reads it.
@@ -410,7 +413,6 @@ export const COMMAND_TABLE = {
     for (let i = 0; i < toks.length; i++) {
       if (toks[i] === '--discard') opts.discard = true;
       else if (FLAGS[toks[i]]) { if (toks[i + 1] === undefined) throw new Error(`new: ${toks[i]} needs a value`); opts[FLAGS[toks[i]]] = toks[++i]; }
-      else if (toks[i].startsWith('--')) throw new Error(`new: unknown option ${toks[i]}; use --master, --upm, --chars or --discard`);
       else words.push(toks[i]);
     }
     return t.project({ action: 'new', name: words.join(' '), ...opts }, PERSON);
@@ -423,8 +425,6 @@ export const COMMAND_TABLE = {
   delete({ t, rest }) {
     // delete Atlas [--permanently]: the person's step; the agent's project tool has no delete
     const toks = tokenize(rest);
-    const bad = toks.find((t) => t.startsWith('--') && t !== '--permanently');
-    if (bad) throw new Error(`delete: unknown option ${bad}; use --permanently to free its room now instead of moving it to the trash`);
     return t.project({ action: 'delete', project: toks.filter((x) => x !== '--permanently').join(' ') || undefined, permanently: toks.includes('--permanently') }, PERSON);
   },
   storage({ t, rest }) {
@@ -623,21 +623,14 @@ export const COMMAND_TABLE = {
   },
 };
 
-/** Commands that act in the browser and leave the font and the view alone. */
-const BROWSER_ONLY = new Set(['report', 'diagnostics']);
-
 /**
  * Why a typed line must not run again on replay, or null: it deletes or drops work for good, or
- * writes outside the editor. Read before the line runs (an accepted export is gone after).
+ * writes outside the editor (each command's `once` in commandSpecs.js). Read before the line runs
+ * (an accepted export is gone after).
  * @param {any} session @param {string} cmd @param {string} rest @returns {string | null}
  */
 function notReplayed(session, cmd, rest) {
-  const toks = tokenize(rest);
-  if (cmd === 'delete') return 'deletes a project';
-  if (cmd === 'storage' && toks[0] === 'free') return 'frees storage for good';
-  if ((cmd === 'open' || cmd === 'new') && toks.includes('--discard')) return 'drops unsaved changes';
-  if (cmd === 'accept' && toks[0]?.startsWith('$') && session.state?.exports?.has(toks[0])) return 'writes outside the editor';
-  return null;
+  return commandSpec(cmd).once?.(tokenize(rest), session, cmd) ?? null;
 }
 
 /**
@@ -658,8 +651,15 @@ export async function runCommand(session, line, { record = true } = {}) {
   const cmd = (sp < 0 ? text : text.slice(0, sp)).toLowerCase();
   const rest = sp < 0 ? '' : text.slice(sp + 1).trim();
   if (Object.hasOwn(COMMAND_TABLE, cmd)) {
+    // A flag the command doesn't take is refused before anything runs, never read as a glyph name or a parameter.
+    const bad = unknownFlags(cmd, rest);
+    if (bad.length) {
+      const err = unknownFlagError(cmd, bad);
+      if (record) session.recordLine?.(text, { by: 'person', before: session.scriptBegin?.(), error: err.message });
+      throw err;
+    }
     // A browser step (a form, a download) is a note in the script, so a replay does not repeat it.
-    if (BROWSER_ONLY.has(cmd)) {
+    if (commandSpec(cmd).effect === 'browser') {
       const r = await COMMAND_TABLE[cmd]({ session, t: session.tools, rest, cmd });
       if (record) session.noteLine?.(`# ${text} (a browser step, not replayed)`);
       return r;
