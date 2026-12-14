@@ -43,7 +43,7 @@ One JSON record per reference, `specimen-record/1`, stored in the project folder
 | `traits[]` | Concept, statement, value with unit, glyph ids as evidence | measured or judged |
 | `scores[]` | Rubric category, position on its scale, quality grade 0 to 4, confidence, evidence | per criterion |
 
-The source of the first record: *Fab Figures Typeface* by Fabian Widmer, a Behance project page (its exact URL is not in the screenshot and is still to confirm), sold through Letterwerk.ch at 10 USD per style, captured 14 December 2026 as a full-page screenshot because Behance answered HTTP 403. Licence notes: a commercial typeface, and the specimen images are the designer's, so the screenshot stays out of the public repository (Kim's decision).
+The source of the first record: *Fab Figures Typeface* by Fabian Widmer, a Behance project page (https://www.behance.net/gallery/44142975/Fab-Figures-Typeface, given by Kim on 14 December 2026; Behance answers fetches with HTTP 403, so the URL is recorded unverified by fetch), sold through Letterwerk.ch at 10 USD per style, captured 14 December 2026 as a full-page screenshot because Behance answered HTTP 403. Licence notes: a commercial typeface, and the specimen images are the designer's, so the screenshot stays out of the public repository (Kim's decision).
 
 ## Rubric categories
 
@@ -89,7 +89,6 @@ Kim chose a synthetic page in the repository and the real screenshot kept local.
 ## Open questions
 
 - Where records live: the project folder (recommended) or one library for all projects. Waiting on Kim's card.
-- The exact Behance URL of the Fab Figures page, for the record's source.
 
 ## Decisions
 

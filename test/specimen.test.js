@@ -209,7 +209,8 @@ test('the kept Fab Figures record is sound and shows what the page shows', () =>
   assert.equal(kinds.filter((k) => k === 'characterSetPanel').length, 4, 'one per style shown');
   assert.deepEqual(kinds.slice(1, 12), ['detailPanel', 'styleComparisonPanel', 'characterSetPanel', 'characterSetPanel', 'characterSetPanel', 'characterSetPanel', 'settingPanel', 'settingPanel', 'detailPanel', 'detailPanel', 'detailPanel']);
   assert.ok(kept.traits.some((t) => t.concept === 'specimen:line-fill'));
-  assert.equal(kept.source.url, null);
+  assert.equal(kept.source.url, 'https://www.behance.net/gallery/44142975/Fab-Figures-Typeface');
+  assert.match(kept.source.note, /not fetched/);
   assert.ok(!JSON.stringify(kept).includes('rgba'), 'no pixels');
   // Its hairlines are about 3 px, the resolution floor: no contrast grade, and no contrast outliers.
   assert.ok(kept.scores.filter((s) => s.category === 'design-quality:contrast').every((s) => s.grade === null && /resolution floor/.test(s.note)));
