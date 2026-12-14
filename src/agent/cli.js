@@ -661,6 +661,9 @@ export async function runCommand(session, line, { record = true } = {}) {
   const req = text.match(/^#\s*request:\s*(.*)$/);
   if (req) { session.words?.note(req[1]); return null; }
   if (/^#\s*end of request$/.test(text)) { session.words?.note(null); return null; }
+  // "# ids K=…" names the glyph ids the next act minted live, so a replay reuses them (script.js).
+  const ids = text.match(/^#\s*ids\s+(.*)$/);
+  if (ids) { session.queueIds?.(ids[1]); return null; }
   if (!text || text.startsWith('#')) return null;
   // a ; b runs each part as its own line; a | b is one pipeline, recorded as one act (pipeline.js).
   const sequence = commandParts(text, ';');

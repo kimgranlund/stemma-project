@@ -7,7 +7,9 @@
 // (font.masters[].id); their names are labels too.
 //
 //   ulid()                    a new id
-//   ensureGlyphIds(font)      give every glyph an id; mutates the glyph records, returns how many
+//   ensureGlyphIds(font, mint) give every glyph an id; mutates the glyph records, returns how many.
+//                             mint(name) makes each id (default ulid()); a session passes one that
+//                             reuses the ids a replayed script recorded (src/agent/script.js)
 //   glyphIdOf(font, name)     the id of the glyph called name, or null
 //   glyphNameOf(font, id)     the current name of the glyph with that id, or null
 /** @import { Font } from './types.js' */
@@ -31,10 +33,11 @@ export function ulid(now = Date.now()) {
  * the record keeps its identity: undo entries and proposals that hold the same
  * record see the id too. Returns the number of ids assigned.
  * @param {{ glyphs: Font['glyphs'] }} font
+ * @param {(name: string) => string} [mint] makes the id for the glyph called name
  */
-export function ensureGlyphIds(font) {
+export function ensureGlyphIds(font, mint = () => ulid()) {
   let n = 0;
-  for (const g of Object.values(font.glyphs)) if (!g.id) { g.id = ulid(); n++; }
+  for (const [name, g] of Object.entries(font.glyphs)) if (!g.id) { g.id = mint(name); n++; }
   return n;
 }
 

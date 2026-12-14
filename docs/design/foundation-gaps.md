@@ -92,5 +92,6 @@ Kim approved the recommended answer to each open question on 14 December 2026.
 - **2026-12-14. Scripts are kept as long as the history index.** They outlive the 90 days kept for session detail, so `bisect` reaches the whole history.
 - **2026-12-14. Minted ids are `# ids` comment lines.** Older readers skip them; an argument on the line would make them reject it.
 - **2026-12-14. Order: ids, then scripts; the policy table and surfaces in parallel.** Each step is its own PR, shared contracts first (X9).
+- **2026-12-14. Deterministic ids are built.** `ensureGlyphIds(font, mint)` takes the minting function, the session's comes from the script recorder (`src/agent/script.js`), and `runCommand` queues a `# ids` line for the act after it. The `# ids` line goes before its act, so a replay has the ids before it needs them. A queued id that another glyph already holds is not reused, and a `# ids` line is spent by the next act whether or not it creates the glyph. The model digest is `modelDigest` in `src/core/digest.js`; a replay must start from the same saved font, since a fresh sample font mints its own ids.
 
 This doc lands in `docs/design/` through a PR, with each decision dated in the Decisions section (project rule).
