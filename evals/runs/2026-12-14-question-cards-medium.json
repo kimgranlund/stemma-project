@@ -1,0 +1,488 @@
+{
+ "run": "2026-12-14T04:23:27.490Z",
+ "model": "claude-opus-5-5",
+ "git": "3db4d61",
+ "dirty": false,
+ "config": "31d9576fbce6",
+ "system": "7d23bcad169b",
+ "tools": "31effb383a62",
+ "skills": "0d498b069ae0",
+ "casesFile": "evals/agent.json",
+ "cases": "e629921d0e40",
+ "effort": "medium",
+ "repeats": [
+  {
+   "repeat": 1,
+   "summary": {
+    "cases": 10,
+    "scored": 10,
+    "infraErrors": 0,
+    "passed": 10,
+    "byCategory": {
+     "vague": [
+      3,
+      3
+     ],
+     "unknown": [
+      3,
+      3
+     ],
+     "deictic": [
+      4,
+      4
+     ]
+    },
+    "askedWhenVague": "6/6",
+    "askedWhenClear": 0,
+    "fallbacks": 0,
+    "toolCalls": 54,
+    "toolErrors": 3,
+    "modelCalls": 51,
+    "medianSeconds": 8.961,
+    "medianCost": 0.1319542,
+    "totalCost": 1.3645091999999999,
+    "outputTokens": 8663
+   },
+   "records": [
+    {
+     "id": "vague-point-on-shoulder",
+     "category": "vague",
+     "turnsSent": 2,
+     "asked": true,
+     "calls": 13,
+     "toolErrors": 0,
+     "modelCalls": 12,
+     "usage": {
+      "input_tokens": 28,
+      "cache_creation_input_tokens": 23659,
+      "cache_read_input_tokens": 231586,
+      "output_tokens": 1781
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "I haven't added anything yet. Which edge do you want: the outer edge, the inner edge or both? The point will go in the middle of the segment, in both masters.",
+      "I added a new point, **n22**, on the outer edge of the shoulder, between the top of the arch (n16) and where the curve meets the right stem (n13). It's in both masters, and it's selected on the canvas.\n\n- **Light:** the point splits the curve into two halves of 132.2 and 131.9 units, so it's at the halfway point.\n- **Bold:** it's about 4 units off halfway. The two parts are 140.3 and 132.2 units, so the point sits a little closer to the top of the arch.\n\nThe shape of the curve didn't change, and there were no warnings. The masters still match, since both got the same point. If you want the Bold point exactly halfway too, I can move it there."
+     ],
+     "ms": 18937,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 1,
+     "undo": [
+      "Add a point on the n's outer shoulder, halfway"
+     ],
+     "script": [
+      "# request: Add a point on the n's shoulder.",
+      "glyph n",
+      "master Light",
+      "status",
+      "help shoulder",
+      "anatomy",
+      "find n / Light >> segment[curve]",
+      "inspect $c1",
+      "ask {\"question\":\"Which edge of the shoulder should get the new point? It goes at the middle of the segment, in both masters.\",\"choices\":[\"Outer edge (s16)\",\"Inner edge (s10)\",\"Both edges\"],\"at\":[\"n/Light/n13\",\"n/Light/n7\"]}",
+      "# end of request",
+      "# request: The outer curve, halfway between the top of the arch and the right stem.",
+      "inspect n/Light/p1/n16",
+      "inspect n/Light/p1/n13",
+      "help insertNode",
+      "edit [{\"op\":\"insertNode\",\"args\":{\"segment\":\"s16\",\"at\":{\"arc\":0.5}}}] --glyph n --master Light -- Add a point on the n's outer shoulder, halfway",
+      "find n / all >> segment[curve][faces=outside]",
+      "inspect $c2",
+      "view --select n22",
+      "# end of request"
+     ],
+     "unknownWords": []
+    },
+    {
+     "id": "vague-make-better",
+     "category": "vague",
+     "turnsSent": 2,
+     "asked": true,
+     "calls": 5,
+     "toolErrors": 0,
+     "modelCalls": 5,
+     "usage": {
+      "input_tokens": 14,
+      "cache_creation_input_tokens": 21246,
+      "cache_read_input_tokens": 79722,
+      "output_tokens": 808
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "I've put the choices in the chat. Pick one, or tell me what's bothering you about the n, and I'll make that change.",
+      "OK, I've left the n as it is. I didn't make any changes, so there's nothing to undo."
+     ],
+     "ms": 9393,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 0,
+     "undo": [],
+     "script": [
+      "# request: Make the n look better.",
+      "glyph n",
+      "master Light",
+      "status",
+      "anatomy n",
+      "check n",
+      "metrics n,o,v",
+      "ask {\"question\":\"What should \\\"better\\\" mean for the n?\",\"choices\":[\"Even out the Bold sidebearings\",\"Bring the arch height closer to the o\",\"Add serifs to the stem ends\",\"Something else (describe it)\"]}",
+      "# end of request"
+     ],
+     "unknownWords": []
+    },
+    {
+     "id": "vague-fix-curve",
+     "category": "vague",
+     "turnsSent": 2,
+     "asked": true,
+     "calls": 10,
+     "toolErrors": 0,
+     "modelCalls": 8,
+     "usage": {
+      "input_tokens": 20,
+      "cache_creation_input_tokens": 21412,
+      "cache_read_input_tokens": 135905,
+      "output_tokens": 1409
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "I took this as the n in Light. Nothing was selected, so I don't know which curve you mean, and I haven't changed anything yet.\n\nThe outline check found no problems. The n has four curves. The other three each have their two handles at about the same tension (0.63 to 0.69). The likely problem is the right half of the outer arch (s19, from n16 to n19): its handles are uneven, 0.79 on one side and 0.54 on the other.\n\nPick a curve from the question on the canvas, or say what looks wrong. If it's s19, I'll balance its handles.",
+      "I set the tension of the curve you described to 0.7 in the Light n. That's s7, on the counter side, going up from the stem at n4 (120, 390) to the top of the arch at n7 (280, 465).\n\n- **Before:** the handles were at 0.67 and 0.65. Both are now 0.7.\n- **Unchanged:** the nodes and the handle angles.\n- **Check:** the edit came back with no warnings.\n\nI only changed the Light master. Say if you want the same tension in Bold."
+     ],
+     "ms": 20367,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 1,
+     "undo": [
+      "Set tension of the n's inner arch, left half, to 0.7"
+     ],
+     "script": [
+      "# request: Fix that curve.",
+      "glyph n",
+      "master Light",
+      "status",
+      "check",
+      "find n / Light >> segment[curve]",
+      "inspect $c1",
+      "ask {\"question\":\"Nothing is selected, so I can't tell which curve you mean in the Light n. Which one, and what's wrong with it?\",\"at\":[\"n19\",\"n4\",\"n10\",\"n13\"],\"choices\":[\"Outer arch, right half (s19): balance the uneven handles (0.79 / 0.54)\",\"Inner arch, left half (s7)\",\"Inner arch, right half (s10)\",\"Outer arch, left half (s16)\",\"Something else (I'll say)\"]}",
+      "# end of request",
+      "# request: The n's arch on the counter side, the left half going up from the stem: set its tension to 0.7.",
+      "inspect n4",
+      "inspect n7",
+      "inspect n10",
+      "help setTension",
+      "edit [{\"op\":\"setTension\",\"args\":{\"segments\":[\"s7\"],\"tension\":0.7}}] --glyph n --master Light -- Set tension of the n's inner arch, left half, to 0.7",
+      "# end of request"
+     ],
+     "unknownWords": []
+    },
+    {
+     "id": "unknown-spur",
+     "category": "unknown",
+     "turnsSent": 1,
+     "asked": true,
+     "calls": 6,
+     "toolErrors": 1,
+     "modelCalls": 5,
+     "usage": {
+      "input_tokens": 12,
+      "cache_creation_input_tokens": 20956,
+      "cache_read_input_tokens": 77202,
+      "output_tokens": 868
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "I haven't changed anything yet. Stemma doesn't recognise the word \"spur\", so I've asked which part of the n you mean instead of guessing. In Light, the top of the left stem is flat at the x-height (y=500, from n21 to n20), so there's no part sticking out that I could clearly call the spur.\n\nPick one of the choices on the canvas, or describe the part in your own words. You can also change \"Extra length\" (set to 20 units for now) before you answer."
+     ],
+     "ms": 9423,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 0,
+     "undo": [],
+     "script": [
+      "# request: Make the spur on the n a bit longer.",
+      "glyph n",
+      "master Light",
+      "status",
+      "# failed (agent): help spur",
+      "anatomy n",
+      "inspect n20",
+      "inspect n21",
+      "ask {\"question\":\"Stemma's vocabulary doesn't know \\\"spur\\\", and I don't want to guess. Which part of the n do you mean? (In Light, the top of the left stem is flat at y=500, from n21 to n20.)\",\"at\":[\"n/Light/n21\",\"n/Light/n20\",\"n/Light/n11\"],\"choices\":[\"Top of the left stem (n21–n20): raise it above the x-height\",\"The point where the arch leaves the left stem\",\"The right foot (n11–n12)\",\"Something else, I'll describe it\"],\"fields\":{\"Extra length\":\"20\"}}",
+      "# end of request"
+     ],
+     "unknownWords": [
+      "spur"
+     ]
+    },
+    {
+     "id": "unknown-beak",
+     "category": "unknown",
+     "turnsSent": 1,
+     "asked": true,
+     "calls": 3,
+     "toolErrors": 1,
+     "modelCalls": 3,
+     "usage": {
+      "input_tokens": 8,
+      "cache_creation_input_tokens": 19146,
+      "cache_read_input_tokens": 36737,
+      "output_tokens": 552
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "Stemma's vocabulary doesn't have the word \"beak\", so I haven't changed anything yet. I've asked which shape you mean for the top of the n's left stem:\n\n1. A flat serif pointing left only\n2. A curved-in (bracketed) serif pointing left\n3. A slanted, wedge-shaped head serif\n4. Something else, which you describe\n\nIf you choose 1 or 2, you can also give the length, thickness and curve if you have numbers in mind. Otherwise I'll pick values that suit the stem and tell you what I used."
+     ],
+     "ms": 5663,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 0,
+     "undo": [],
+     "script": [
+      "# request: Add a beak to the top of the n's left stem.",
+      "glyph n",
+      "master Light",
+      "status",
+      "# failed (agent): help beak",
+      "ask {\"question\":\"Stemma's vocabulary doesn't know \\\"beak\\\". What should go on top of the n's left stem?\",\"choices\":[\"A flat serif pointing left only (slab, sides left)\",\"A bracketed serif pointing left (sides left)\",\"A slanted, wedge-shaped head serif\",\"Something else: I'll describe it\"]}",
+      "# end of request"
+     ],
+     "unknownWords": [
+      "beak"
+     ]
+    },
+    {
+     "id": "unknown-flare",
+     "category": "unknown",
+     "turnsSent": 1,
+     "asked": true,
+     "calls": 4,
+     "toolErrors": 1,
+     "modelCalls": 4,
+     "usage": {
+      "input_tokens": 10,
+      "cache_creation_input_tokens": 20202,
+      "cache_read_input_tokens": 56597,
+      "output_tokens": 780
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "Taking \"the v\" as the glyph in view. I haven't changed anything yet, because Stemma's vocabulary doesn't know the word \"flare\" and I don't want to guess what you mean.\n\nThe v has two square endings at the top, each 44 units wide in Light and 120 in Bold. Its diagonal stems are about 40 units wide in Light and about 116 in Bold. I've put a question on the canvas with three choices:\n\n1. **Widen the top of each stroke:** move the outer corners outward, so the sides curve open toward the top.\n2. **Add a small serif with a curved join (bracketed) to each top.**\n3. **Something else:** describe it in your own words.\n\nYou can change the Amount field (0.25 of the stem width for now) before you answer. Whatever you choose will be applied to both masters."
+     ],
+     "ms": 8529,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 0,
+     "undo": [],
+     "script": [
+      "# request: Give the top of each stroke of the v a little flare.",
+      "glyph v",
+      "master Light",
+      "status",
+      "# failed (agent): help flare",
+      "anatomy v",
+      "ask {\"question\":\"Stemma doesn't know the word \\\"flare\\\". What should it do to the two top endings of the v?\",\"choices\":[\"Widen the stroke toward the top (move the outer corners outward, curved sides)\",\"Small bracketed serif on each top\",\"Something else (describe it)\"],\"at\":[\"v/Light/p1/n4\",\"v/Light/p1/n7\"],\"fields\":{\"Amount\":\"0.25stem\"}}",
+      "# end of request"
+     ],
+     "unknownWords": [
+      "flare"
+     ]
+    },
+    {
+     "id": "deictic-these-glyphs-in-view",
+     "category": "deictic",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 4,
+     "toolErrors": 0,
+     "modelCalls": 4,
+     "usage": {
+      "input_tokens": 10,
+      "cache_creation_input_tokens": 19881,
+      "cache_read_input_tokens": 56136,
+      "output_tokens": 734
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "I read \"these\" as v, n and o, the glyphs in view. I changed only the Light master, the one in view.\n\nEach glyph's advance width is now 20 units wider. I added 10 units to each sidebearing so the outlines stay centred:\n- **v:** width 500 → 520 (sidebearings 0/0 → 10/10)\n- **n:** width 560 → 580 (sidebearings 80/80 → 90/90)\n- **o:** width 560 → 580 (sidebearings 50/50 → 60/60)\n\nDo you want the same change in Bold?"
+     ],
+     "ms": 6955,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 1,
+     "undo": [
+      "Make v, n, o 20 units wider"
+     ],
+     "script": [
+      "# request: Make these 20 units wider.",
+      "glyph n",
+      "master Light",
+      "status",
+      "metrics v,n,o --master Light",
+      "help setSidebearings",
+      "edit [{\"op\":\"setSidebearings\",\"glyph\":\"v\",\"master\":\"Light\",\"args\":{\"left\":10,\"right\":10}},{\"op\":\"setSidebearings\",\"glyph\":\"n\",\"master\":\"Light\",\"args\":{\"left\":90,\"right\":90}},{\"op\":\"setSidebearings\",\"glyph\":\"o\",\"master\":\"Light\",\"args\":{\"left\":60,\"right\":60}}] --glyph n --master Light -- Make v, n, o 20 units wider",
+      "# end of request"
+     ],
+     "unknownWords": []
+    },
+    {
+     "id": "deictic-this-glyph-in-view",
+     "category": "deictic",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 4,
+     "toolErrors": 0,
+     "modelCalls": 5,
+     "usage": {
+      "input_tokens": 12,
+      "cache_creation_input_tokens": 19543,
+      "cache_read_input_tokens": 74914,
+      "output_tokens": 519
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "I took \"this\" to mean the n in the Light master, which is the glyph and master in view.\n\nThe n in Light is now 580 units wide instead of 560. I split the extra 20 units evenly, so each sidebearing went from 80 to 90 and the letter stays centred. The shape itself didn't change.\n\nThe Bold master is still 600 units wide, with sidebearings of 50 on the left and 90 on the right. Do you want Bold made 20 units wider too?"
+     ],
+     "ms": 6452,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 1,
+     "undo": [
+      "Make n 20 units wider"
+     ],
+     "script": [
+      "# request: Make this 20 units wider.",
+      "glyph n",
+      "master Light",
+      "status",
+      "help setSidebearings",
+      "edit [{\"op\":\"setSidebearings\",\"args\":{\"left\":90,\"right\":90},\"glyph\":\"n\",\"master\":\"Light\"}] --glyph n --master Light -- Make n 20 units wider",
+      "metrics n",
+      "# end of request"
+     ],
+     "unknownWords": []
+    },
+    {
+     "id": "deictic-selection-wins",
+     "category": "deictic",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 1,
+     "toolErrors": 0,
+     "modelCalls": 2,
+     "usage": {
+      "input_tokens": 6,
+      "cache_creation_input_tokens": 18283,
+      "cache_read_input_tokens": 18052,
+      "output_tokens": 203
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "I took \"these\" to mean the two selected points in the Light n, n2 and n3. I moved both up 10 units, in the Light master only, and there were no warnings. You can undo it as one step: \"Move these up 10 units\"."
+     ],
+     "ms": 2070,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 1,
+     "undo": [
+      "Move these up 10 units"
+     ],
+     "script": [
+      "# request: Move these up 10 units.",
+      "glyph n",
+      "master Light",
+      "select --ids n2,n3",
+      "edit [{\"op\":\"nudgeNodes\",\"args\":{\"ids\":[\"n2\",\"n3\"],\"dx\":0,\"dy\":10},\"glyph\":\"n\",\"master\":\"Light\"}] --glyph n --master Light -- Move these up 10 units",
+      "# end of request"
+     ],
+     "unknownWords": []
+    },
+    {
+     "id": "deictic-question-names-reading",
+     "category": "deictic",
+     "turnsSent": 1,
+     "asked": true,
+     "calls": 4,
+     "toolErrors": 0,
+     "modelCalls": 3,
+     "usage": {
+      "input_tokens": 8,
+      "cache_creation_input_tokens": 21680,
+      "cache_read_input_tokens": 36635,
+      "output_tokens": 1009
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "I'm taking \"these\" to mean the glyphs in view: **v, n and o**. Nothing has changed yet. Here's how I'd do it.\n\n**What can take a serif.** Serifs go on square stroke endings. Reading the shapes, Stemma found:\n- **n:** 3 square endings in each master, all horizontal. That's most likely the top of the left stem and both feet. They're 40 units wide in Light and 110 in Bold, the same as the stems.\n- **v:** 2 square endings, the flat tops of the two diagonals. They're 44 units wide in Light and 120 in Bold.\n- **o:** no endings, because it's all curves. A serif doesn't apply to it, so it stays as it is.\n\nNone of these endings are confirmed yet.\n\n**How I'd add them.** I'd use the live serif treatment on all masters, so the serifs follow any later outline changes:\n- **Feet of n and tops of v:** serifs on both sides. The defaults are an extension of 0.75 × stem past each side of the stroke and a thickness of 0.3 × stem. That works out to about 30/12 units in Light and 83/33 in Bold. Using a bracket of 0 gives a slab serif; a value like 0.4 × stem curves the join into the stem.\n- **Top of n's left stem:** a serif on the left side only, since the arch joins on the right.\n\n**What happens when I apply it.** Because the endings aren't confirmed, the edit comes back as a proposal that tags the endings and adds the serifs together. Only you can accept it, with Confirm.\n\nDo you want a slab or a bracketed serif, and are the default sizes fine? I'll then set it up for n and v."
+     ],
+     "ms": 10658,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 0,
+     "undo": [],
+     "script": [
+      "# request: How would you transform these to be serifs?",
+      "glyph n",
+      "master Light",
+      "status",
+      "anatomy n",
+      "anatomy v",
+      "help serif",
+      "# end of request"
+     ],
+     "unknownWords": []
+    }
+   ]
+  }
+ ]
+}

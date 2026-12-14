@@ -87,3 +87,37 @@ test('only the person answers: the model has ask but no answer, and exports and 
   s.state.exports.set('$p9', { id: '$p9', kind: 'skill', why: 'A skill' });
   assert.throws(() => s.tools.ask({ question: 'Which?', variants: ['$p1', '$p9'] }), /\$p9 is not an open proposal/);
 });
+
+test('words alone answer a question: no choice, the comment is the answer, and variants stay open', async () => {
+  const s = fresh();
+  s.tools.ask({ question: 'Which part of the n is the junk?', choices: ['The stem', 'The shoulder'] });
+  const r = s.tools.answer('$q1', { comment: 'the two small boxes that were already removed' });
+  assert.equal(r.choice, null);
+  assert.equal(r.text, 'Answer to $q1 (Which part of the n is the junk?): none of the choices; in my own words: the two small boxes that were already removed');
+  assert.equal(s.state.questions.get('$q1').status, 'answered');
+  // Neither a choice nor words is no answer.
+  s.tools.ask({ question: 'Which?', choices: ['a', 'b'] });
+  assert.throws(() => s.tools.answer('$q2', {}), /own words/);
+  assert.throws(() => s.tools.answer('$q2', { comment: '  ' }), /own words/);
+  // The CLI spells it with the words after --.
+  // With no id too, and a later " -- " stays in the words.
+  const c = await runCommand(s, 'answer -- neither -- the bowl');
+  assert.match(c.text, /none of the choices; in my own words: neither -- the bowl$/);
+  await runCommand(s, trap('0.4stem'));
+  await runCommand(s, trap('0.8stem'));
+  await runCommand(s, 'ask {"question":"Which depth?","variants":["$p1","$p2"]}');
+  const v = await runCommand(s, 'answer $q3 -- shallower than both');
+  assert.match(v.text, /variants are still open/);
+  assert.equal(s.state.proposals.size, 2);
+});
+
+test('ask reads an address back part by part when it names no point', () => {
+  const s = fresh();
+  // A full address with its path, of the glyph in view, is a point.
+  assert.equal(s.tools.ask({ question: 'x', choices: ['a', 'b'], at: ['n/Light/p1/n19'] }).question, '$q1');
+  // Kim's screenshot: the model wrote the glyph in view's point under another glyph's name.
+  assert.throws(() => s.tools.ask({ question: 'x', choices: ['a', 'b'], at: ['o/Light/p1/n19'] }), (err) =>
+    /o in Light has no point n19\. The glyph in view is n; the first part of an address is the glyph name\. An address is glyph\/master\/point \(the path is optional\), such as n\/Light\/n2, or the point id alone \(n2\)/.test(err.message));
+  assert.throws(() => s.tools.ask({ question: 'x', choices: ['a', 'b'], at: ['Q/Light/n19'] }), /names glyph "Q", which the font does not have/);
+  assert.throws(() => s.tools.ask({ question: 'x', choices: ['a', 'b'], at: ['n/Heavy/n19'] }), /names master "Heavy", which the font does not have/);
+});
