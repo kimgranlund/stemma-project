@@ -3202,7 +3202,7 @@
    ]
   },
   {
-   "id": "skill-make-condensed",
+   "id": "skill-make-condensed-wdth",
    "category": "skill",
    "glyph": "n",
    "master": "Light",
@@ -3266,7 +3266,7 @@
    ]
   },
   {
-   "id": "skill-vertical-metrics",
+   "id": "skill-vertical-metrics-line-height",
    "category": "skill",
    "glyph": "n",
    "master": "Light",
