@@ -154,3 +154,35 @@ test('score sets the reference style beside the outline facet by facet, and name
   const thick = m.rows.find((r) => r.facet === 'design-quality:stroke-width');
   assert.ok(thick.difference >= 25 && thick.difference <= 35, JSON.stringify(thick));
 });
+
+test('score: a facet measurable on one side only is off, ink share is over the shared window, and curves add no corners', async () => {
+  const { scoringMatrix } = await import('../src/reference/matrix.js');
+  const brief = (gap) => ({ weight: { inkShare: 0.5 }, stroke: { median: 100, thick: 100, thin: 100 }, contrast: 1, slant: 0, letters: [{ width: 50, height: 70 }], corners: { sharpShare: null }, spacing: gap === null ? null : { gapToStem: gap } });
+  const m = scoringMatrix(brief(1), brief(null));
+  assert.deepEqual(m.off, ['property:spacing'], 'a lost second letter is a difference, not a skipped row');
+  assert.match(String(m.rows.find((r) => r.facet === 'design-quality:corner-sharpness').match), /null/, 'unmeasurable on both sides stays out');
+
+  // A heavier drawing: its extra ink shows in the weight row, measured over one window for both.
+  const { session, att, tools } = await setup();
+  const call = async (input) => { const r = await tools.dispatch(session, 'reference', input); assert.equal(r.isError, false, String(r.content)); return JSON.parse(/** @type {string} */ (r.content)); };
+  await call({ action: 'calibrate', image: att.ref, glyph: 'M.alt' });
+  await call({ action: 'trace', glyph: 'M.alt', mode: 'polygon' });
+  await runCommand(session, 'edit [{"op":"offsetPaths","glyph":"M.alt","master":"Light","args":{"distance":15}}] -- Too bold');
+  const heavy = await call({ action: 'score', glyph: 'M.alt' });
+  const w = heavy.rows.find((r) => r.facet === 'design-quality:weight');
+  assert.equal(w.match, false, JSON.stringify(w));
+
+  // An O traced as curves scores clean: the drawing's corners and slant come from its vector outline.
+  const ringSession = createSession({ font: createSampleFont(), glyph: 'n' });
+  const shelf = createImageShelf();
+  ringSession.useImages(shelf);
+  const { ring } = await import('./fixtures/referenceShapes.js');
+  const bytes = await renderPNG(ring(), { width: 600, height: 700, k: 0.8, ox: 100, oy: 630 });
+  const o = await makeAttachment({ bytes, width: 600, height: 700, name: 'o.png' });
+  shelf.keep(o);
+  const ocall = async (input) => { const r = await tools.dispatch(ringSession, 'reference', input); assert.equal(r.isError, false, String(r.content)); return JSON.parse(/** @type {string} */ (r.content)); };
+  await ocall({ action: 'calibrate', image: o.ref, glyph: 'O.alt' });
+  await ocall({ action: 'trace', glyph: 'O.alt' });
+  const om = await ocall({ action: 'score', glyph: 'O.alt' });
+  assert.deepEqual(om.off, [], JSON.stringify(om.rows));
+});

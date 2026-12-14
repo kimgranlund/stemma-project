@@ -73,6 +73,10 @@ function slantOf(loops) {
   if (!bins[peak]) return 0;
   let w = 0, sum = 0;
   for (let k = Math.max(0, peak - 2); k <= Math.min(bins.length - 1, peak + 2); k++) { w += bins[k]; sum += sums[k]; }
+  // A round letter's edges lean every way about equally, so its peak is noise: with no lean standing out
+  // (the peak's five degrees holding under twice their even share), it reads as upright.
+  const total = bins.reduce((a, b) => a + b, 0);
+  if (w < 2 * total * (5 / bins.length)) return 0;
   return sum / w;
 }
 

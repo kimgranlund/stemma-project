@@ -114,8 +114,8 @@ export function referenceTools(shared) {
     }
 
     if (action === 'score') {
-      const place = placementOf(layer, hash, 'score');
       if (!layer) throw new Error(`reference score: no glyph ${glyph}`);
+      const place = placementOf(layer, hash, 'score');
       const ink = inkOf(layer, master.id).layer;
       const m = scoreReference(r, place, ink.paths, { region: input.region ?? null, capHeight: master.metrics?.capHeight });
       return { ...where, action, ...m, verdict: m.off.length ? `${m.matched} of ${m.scored} facets match; off: ${m.off.join(', ')}` : `all ${m.scored} measured facets match` };

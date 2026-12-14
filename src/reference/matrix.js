@@ -32,7 +32,9 @@ export const MATRIX_FACETS = FACETS.map((f) => f.facet);
 export function scoringMatrix(reference, drawing) {
   const rows = FACETS.map(({ facet, read, unit, rel = 0, abs = 0 }) => {
     const ref = read(reference), drawn = read(drawing);
-    if (ref === null || drawn === null || ref === undefined || drawn === undefined) return { facet, reference: ref ?? null, drawing: drawn ?? null, unit, match: null };
+    if (ref == null && drawn == null) return { facet, reference: null, drawing: null, unit, match: null };
+    // Measurable on one side only (a second letter or a thin stroke lost, or gained): that is a difference, so it counts as off.
+    if (ref == null || drawn == null) return { facet, reference: ref ?? null, drawing: drawn ?? null, unit, match: false };
     const diff = Math.round((drawn - ref) * 100) / 100;
     const allowed = Math.max(Math.abs(ref) * rel, abs);
     return { facet, reference: ref, drawing: drawn, difference: diff, unit, match: Math.abs(drawn - ref) <= allowed + 1e-9 };

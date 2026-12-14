@@ -33,9 +33,7 @@
     "anatomy:stem"
    ],
    "unit": "fontUnit",
-   "kb": [
-    "quality:thick-stroke"
-   ]
+   "scopeNote": "Stemma's measure; the prototype's thick and thin stroke qualities are its 90th and 10th percentiles."
   },
   {
    "id": "design-quality:thick-stroke",
@@ -156,7 +154,8 @@
    "definition": "The share of corners that turn 85° or more, the editor's meaning of sharp.",
    "related": [
     "geometric-detail:corner"
-   ]
+   ],
+   "scopeNote": "Stemma's measure, after the editor's meaning of sharp; the prototype's corner-rounding quality is newer than the kb snapshot, so it is not linked yet."
   }
  ]
 }
