@@ -7064,6 +7064,123 @@
      "compatible": true
     }
    ]
+  },
+  {
+   "id": "treat-fill-lines-concentric-live",
+   "category": "treatment",
+   "request": "Fill the o with five concentric lines, 6 units thick.",
+   "glyph": "o",
+   "calls": [
+    "apply fillLines * --pattern concentric --count 5 --weight 6"
+   ],
+   "expect": [
+    {
+     "result": "applied",
+     "equals": true
+    },
+    {
+     "result": "shapes",
+     "equals": 1
+    },
+    {
+     "ink": "o/Light",
+     "y": 250,
+     "live": true,
+     "runs": 10,
+     "widths": [
+      6,
+      6,
+      6,
+      6,
+      6,
+      6,
+      6,
+      6,
+      6,
+      6
+     ],
+     "tolerance": 0.3
+    },
+    {
+     "ink": "o/Bold",
+     "y": 250,
+     "live": true,
+     "runs": 10,
+     "widths": [
+      6,
+      6,
+      6,
+      6,
+      6,
+      6,
+      6,
+      6,
+      6,
+      6
+     ],
+     "tolerance": 0.3
+    },
+    {
+     "pathCount": "o/Light",
+     "equals": 2
+    },
+    {
+     "compatible": true
+    }
+   ]
+  },
+  {
+   "id": "treat-fill-lines-concentric-bake",
+   "category": "treatment",
+   "request": "Turn the o into five concentric lines and make them real paths.",
+   "glyph": "o",
+   "calls": [
+    "apply fillLines o --count 5 --bake"
+   ],
+   "expect": [
+    {
+     "result": "applied",
+     "equals": true
+    },
+    {
+     "pathCount": "o/Light",
+     "equals": 10
+    },
+    {
+     "pathCount": "o/Bold",
+     "equals": 10
+    },
+    {
+     "compatible": true
+    },
+    {
+     "nodeCount": "o/Bold",
+     "equals": 640
+    }
+   ]
+  },
+  {
+   "id": "treat-fill-lines-waist-skipped",
+   "category": "treatment",
+   "request": "Fill the n with concentric lines.",
+   "glyph": "n",
+   "calls": [
+    "apply fillLines n --count 5"
+   ],
+   "expect": [
+    {
+     "result": "applied",
+     "equals": false
+    },
+    {
+     "result": "skippedCount",
+     "equals": 1
+    },
+    {
+     "pathCount": "n/Light",
+     "equals": 1
+    }
+   ]
   }
  ]
 }

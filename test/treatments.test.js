@@ -4,7 +4,9 @@ import { createSampleFont } from '../src/data/sampleFont.js';
 import { createSession } from '../src/agent/session.js';
 import { parseApply, runCommand } from '../src/agent/cli.js';
 import { checkCompatibility } from '../src/core/checks.js';
-import { findPoint, makeLayer, layerBounds } from '../src/core/model.js';
+import { findPoint, makeLayer, layerBounds, flattenPath } from '../src/core/model.js';
+import { polygonArea } from '../src/core/geometry.js';
+import { fillLines } from '../src/treatments/fillLines.js';
 import { measureLayer } from '../src/measure/index.js';
 import { registry } from '../src/kernel/index.js';
 import { inkTrap, resolveLength } from '../src/treatments/inkTrap.js';
@@ -469,4 +471,88 @@ test('#295 slice 0: a shape target names the whole glyph or one path, and only a
   assert.deepEqual(on.placed, [{ id: 't1', type: 'lineFill' }]);
   assert.equal(on.eligible, false);
   assert.equal(placed.find((t) => t.target.shape === 'p999').stale, true);
+});
+
+// #295 slice 1: fillLines, concentric pattern.
+test('#295: apply fillLines * --pattern concentric --count 5 on o draws 10 compatible contours in Light and Bold', async () => {
+  const s = createSession({ font: createSampleFont(), glyph: 'o' });
+  const r = await runCommand(s, 'apply fillLines * --pattern concentric --count 5');
+  assert.equal(r.applied, true);
+  assert.equal(r.shapes, 1);
+  const lines = {};
+  for (const m of s.font.masters) {
+    const layer = s.font.glyphs.o.layers[m.id];
+    const live = liveLayer(layer, treatmentEnv(s.font, m.id));
+    assert.deepEqual(live.skipped, [], m.name);
+    assert.equal(live.applied[0].contours, 10);
+    // The lines replace the outline: ten closed contours of the same point count, nothing else.
+    assert.equal(live.layer.paths.length, 10, m.name);
+    assert.ok(live.layer.paths.every((p) => p.closed && p.points.length === live.layer.paths[0].points.length && p.points.every((q) => q.kind === 'node')));
+    lines[m.name] = { live, layer };
+  }
+  // Same ids and point counts in both masters, so they interpolate by id.
+  const drawn = Object.fromEntries(s.font.masters.map((m) => [m.id, lines[m.name].live.layer]));
+  assert.deepEqual(checkCompatibility(drawn), []);
+  // The instance half way draws the same ten contours.
+  const mid = await s.tools.interpolate('o', { at: ['wght=500'] });
+  assert.equal(mid.places[0].paths.length, 10);
+  assert.ok(!mid.places[0].problem);
+});
+
+test('#295: each line sits where its share of the way across the stroke says, and is weight wide', () => {
+  const font = createSampleFont();
+  for (const m of font.masters) {
+    const layer = font.glyphs.o.layers[m.id];
+    const count = 4;
+    const r = fillLines.plan(layer, 'shape:*', { count, weight: 6 }, { unitsPerEm: 1000 });
+    assert.equal(r.ok, true, r.reason);
+    const [outer, counter] = layer.paths.map((p) => flattenPath(p, 64)).sort((a, b) => Math.abs(polygonArea(b)) - Math.abs(polygonArea(a)));
+    const dist = (p, poly) => Math.min(...poly.map((a, i) => { const b = poly[(i + 1) % poly.length]; const dx = b.x - a.x, dy = b.y - a.y; const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy))); return Math.hypot(a.x + dx * t - p.x, a.y + dy * t - p.y); }));
+    for (const [j, [o, i]] of r.lines.entries()) {
+      // Pair each point of one edge with its partner on the other (the inner edge runs backwards).
+      const inner = [...i].reverse();
+      for (let k = 0; k < o.length; k += 8) {
+        const mid = { x: (o[k].x + inner[k].x) / 2, y: (o[k].y + inner[k].y) / 2 };
+        assert.ok(Math.abs(Math.hypot(o[k].x - inner[k].x, o[k].y - inner[k].y) - 6) < 0.05, `${m.name} line ${j + 1}: weight`);
+        const a = dist(mid, outer), b = dist(mid, counter);
+        assert.ok(Math.abs(a / (a + b) - (j + 0.5) / count) < 0.01, `${m.name} line ${j + 1} point ${k}: share ${(a / (a + b)).toFixed(3)}`);
+      }
+      // The outer edge runs the way the glyph's outer contour does; the inner one the other way.
+      assert.equal(Math.sign(polygonArea(o)), Math.sign(polygonArea(outer)));
+      assert.equal(Math.sign(polygonArea(i)), -Math.sign(polygonArea(outer)));
+    }
+  }
+});
+
+test('#295: bake and OTF export keep the lines; a glyph the pattern cannot fill is skipped with its reason', async () => {
+  const { compileFonts } = await import('../src/export/compile.js');
+  const s = createSession({ font: createSampleFont(), glyph: 'o' });
+  await runCommand(s, 'apply fillLines o n --count 5');
+  const n = s.font.glyphs.n.layers['m-light'];
+  assert.equal(n.treatments, undefined, 'n was skipped in every master, so it carries nothing');
+  const otf = await compileFonts(s.font, { format: 'otf' });
+  assert.equal(otf.failed.length, 0);
+  assert.equal(otf.fonts.length, 2);
+  s.tools.edit([{ op: 'bakeTreatments', glyph: 'o', args: {} }], { why: 'Bake' });
+  for (const m of s.font.masters) {
+    const layer = s.font.glyphs.o.layers[m.id];
+    assert.equal(layer.treatments, undefined);
+    assert.equal(layer.paths.length, 10);
+  }
+  // The refusals say why.
+  const plan = (layer, target = 'shape:*', params = { count: 5 }) => fillLines.plan(layer, target, params, {});
+  assert.match(plan(createSampleFont().glyphs.n.layers['m-light']).reason, /waist or a hollow/);
+  const two = makeLayer('B', 'm', 600, [
+    { points: [[0, 0], [600, 0], [600, 600], [0, 600]] },
+    { points: [[100, 100], [100, 250], [500, 250], [500, 100]] },
+    { points: [[100, 350], [100, 500], [500, 500], [500, 350]] },
+  ]);
+  assert.match(plan(two).reason, /has 2 counters/);
+  assert.match(plan(two, 'shape:*', { count: 5, pattern: 'flow' }).reason, /flow pattern is not built yet/);
+  assert.match(plan(two, 'shape:p99').reason, /no closed path p99/);
+  // A glyph with only components has no shape of its own: the op refuses '*' there.
+  const c = createSession({ font: createSampleFont(), glyph: 'o' });
+  const empty = { ...c.font.glyphs.o.layers['m-light'], paths: [] };
+  assert.throws(() => registry.apply(empty, { op: 'attachTreatment', args: { type: 'fillLines', target: { shape: '*' } } }), /no closed path of its own/);
+  assert.throws(() => registry.apply(c.font.glyphs.o.layers['m-light'], { op: 'attachTreatment', args: { type: 'fillLines', target: { node: 'n1' } } }), /fillLines goes on a shape/);
 });

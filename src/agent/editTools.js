@@ -100,6 +100,39 @@ export function editTools(shared) {
    * endings of the glyph in view), a $set, or ids in the glyph in view (segments, or nodes of
    * an ending).
    */
+  /**
+   * Shapes for a shape treatment (fillLines): '*' or nothing for the whole glyph in view, a path
+   * id (p2, shape:p2) in it, glyph names or glyph/shape addresses (o, o/*, o/p2), or a result set
+   * ($s1), whose glyphs are taken whole. Several are separated by spaces or commas.
+   * @param {any} target
+   */
+  function collectShapes(target) {
+    const byGlyph = new Map();
+    const skipped = [];
+    /** @param {string} gname @param {string} shape */
+    const add = (gname, shape) => {
+      if (!s.font.glyphs[gname]) { skipped.push({ glyph: gname, target: shape, reason: `there is no glyph ${gname}` }); return; }
+      if (!byGlyph.has(gname)) byGlyph.set(gname, new Map());
+      byGlyph.get(gname).set(shape, { shape });
+    };
+    const bare = (/** @type {string} */ x) => (x.startsWith('shape:') ? x.slice(6) : x);
+    const tokens = target === undefined ? ['*'] : Array.isArray(target) ? target.map(String) : String(target).split(/[\s,]+/).filter(Boolean);
+    let selector = null;
+    for (const tok of tokens) {
+      if (tok.startsWith('$')) {
+        const set = s.sets.get(tok);
+        if (!set) throw new Error(`No result set ${tok}. Sets: ${[...s.sets.keys()].join(', ') || 'none yet'}`);
+        for (const a of set.ids.map(parseAddress)) add(a.glyph ?? s.glyph, '*');
+        selector = set.selector ?? null;
+      } else if (tok.includes('/')) {
+        const cut = tok.lastIndexOf('/');
+        add(tok.slice(0, cut), bare(tok.slice(cut + 1)));
+      } else if (tok === '*' || tok.startsWith('shape:') || (/^p\d+$/.test(tok) && !s.font.glyphs[tok])) add(s.glyph, bare(tok));
+      else add(tok, '*');
+    }
+    return { byGlyph, skipped, selector };
+  }
+
   function collectEndings(target) {
     const byGlyph = new Map();
     const tags = new Map();
@@ -348,10 +381,9 @@ export function editTools(shared) {
       if (profile) params = { ...params, source: profile.id };
       if (profile && target === undefined) throw new Error(`apply cornerComponent: name the corners, such as apply cornerComponent 'L / all >> corner[convex]' --source ${profile.name}`);
 
-      // A treatment on a whole shape is attached with edit until apply learns shape targets (#295).
-      if (T.targetKind === 'shape') throw new Error(`apply: ${type} goes on a shape, which apply cannot target yet; use edit with attachTreatment and target { shape: '*' } or { shape: 'p2' }`);
       const ending = T.targetKind === 'ending';
-      const collected = ending ? collectEndings(target) : await collectTargets(target);
+      const shaped = T.targetKind === 'shape';
+      const collected = shaped ? collectShapes(target) : ending ? collectEndings(target) : await collectTargets(target);
       const { byGlyph, selector } = collected;
       const skipped = [...(collected.skipped ?? [])];
       const steps = [];
@@ -407,13 +439,13 @@ export function editTools(shared) {
         treatment: type,
         mode,
         selector,
-        ...(ending ? { serifs: count } : profile ? { corners: count, source: profile.name } : { traps: count }),
+        ...(ending ? { serifs: count } : profile ? { corners: count, source: profile.name } : shaped ? { shapes: count } : { traps: count }),
         glyphs: [...new Set(steps.map((st) => st.glyph).filter(Boolean))],
         params: profile ? { ...effective, source: profile.name } : effective,
         fromFontDefaults: Object.keys(defaults).filter((k) => !(k in params)),
         ...(ending
           ? { tagged: [...(collected.tags?.keys() ?? [])].filter((g) => steps.some((st) => st.glyph === g)) }
-          : profile ? {} : { nodesPerTrap: { notch: 2, round: 2, slot: 3 }[effective.shape] ?? 2 }),
+          : profile || shaped ? {} : { nodesPerTrap: { notch: 2, round: 2, slot: 3 }[effective.shape] ?? 2 }),
         skipped: skipped.slice(0, 20),
         skippedCount: skipped.length,
         // Where the selector's targets were found and where the dry run ran (W1).
@@ -430,7 +462,7 @@ export function editTools(shared) {
         s.log.push({ tool: 'apply', treatment: type, placed: 0, skipped: skipped.length });
         return { ...summary, applied: false, note: skipped.length ? 'every target was skipped; see skipped for the reasons' : 'no targets matched' };
       }
-      const label = why ?? (profile ? `Corner component ${profile.name} on ${count} corner${count === 1 ? '' : 's'}` : ending
+      const label = why ?? (shaped ? `${effective.count} ${effective.pattern} lines on ${count} shape${count === 1 ? '' : 's'}` : profile ? `Corner component ${profile.name} on ${count} corner${count === 1 ? '' : 's'}` : ending
         ? `Serifs ${fmtLength(effective.thickness)} thick reaching ${fmtLength(effective.extend)}${effective.bracket ? `, bracket ${fmtLength(effective.bracket)}` : ''} on ${count} ending${count === 1 ? '' : 's'}`
         : `${T.label ?? 'Ink traps'} at ${fmtLength(effective.depth)} deep on ${count} inside corner${count === 1 ? '' : 's'}`);
       const bakeJunctions = mode === 'bake' && inkedAny;

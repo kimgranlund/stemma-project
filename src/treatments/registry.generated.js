@@ -2,7 +2,8 @@
 // Each treatment is declared once, in its own file; src/treatments/INSTRUCTIONS.md says how to add one.
 
 import { cornerComponent } from './cornerComponent.js';
+import { fillLines } from './fillLines.js';
 import { inkTrap } from './inkTrap.js';
 import { serif } from './serif.js';
 
-export const treatments = { cornerComponent, inkTrap, serif };
+export const treatments = { cornerComponent, fillLines, inkTrap, serif };

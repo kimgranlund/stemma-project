@@ -20,7 +20,7 @@
 /** @typedef {{ glyph: string, location: Record<string, any> }} AddSmartLayerArgs */
 /** @typedef {{ points: Array<Array<any>>, closed?: boolean, width?: number | Record<string, any>, widths?: Array<number | Record<string, any>>, cap?: "butt" | "square" | "round" | "horizontal" | "vertical" | Array<"butt" | "square" | "round" | "horizontal" | "vertical">, join?: "miter" | "bevel" | "round", plan?: Record<string, any> }} AddStrokeArgs */
 /** @typedef {{ ids: Array<string>, axis: "x" | "y" }} AlignPointsArgs */
-/** @typedef {{ id?: string, type: "cornerComponent" | "inkTrap" | "serif", target: { shape: string } | { ending: string } | { node: string } | { junction: string }, params?: Record<string, any> }} AttachTreatmentArgs */
+/** @typedef {{ id?: string, type: "cornerComponent" | "fillLines" | "inkTrap" | "serif", target: { shape: string } | { ending: string } | { node: string } | { junction: string }, params?: Record<string, any> }} AttachTreatmentArgs */
 /** @typedef {{ ids?: Array<string>, env?: Record<string, any> }} BakeTreatmentsArgs */
 /** @typedef {{ segments: Array<string> }} BalanceHandlesArgs */
 /** @typedef {{ path: string }} ClosePathArgs */
