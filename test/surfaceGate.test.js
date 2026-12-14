@@ -67,6 +67,9 @@ test('a tool that declares a need is an async function, so its refusal always ar
   const src = readdirSync(dir).filter((x) => x.endsWith('Tools.js')).map((f) => readFileSync(new URL(f, dir), 'utf8')).join('\n');
   for (const n of NAMES) if (TOOLS.needs(n).length) assert.match(src, new RegExp(`\\basync ${n}\\(`), `${n} declares a need; declare it async`);
   assert.match(src, /\basync sample\(/, 'the scan finds async tools');
+  // Negative control: measure returns a value without being declared async, and the scan must tell it apart.
+  assert.match(src, /\bmeasure\(/);
+  assert.doesNotMatch(src, /\basync measure\(/, 'the scan flags a tool that is not declared async');
 });
 
 const light = (/** @type {any} */ s) => s.font.masters[0].id;
@@ -122,6 +125,13 @@ test('the sample line and scene trace reach the sample tool\'s refusal; other sc
   assert.equal(s.scriptText(), '');
   await runCommand(s, 'scene proof');
   assert.equal(s.state.scene, 'proof');
+  // gap <n> asks for kerning before it moves the picked gap.
+  const k = createSession({ font: createSampleFont(), toolNeeds: { kerning: ['workers'] } });
+  await runCommand(k, 'scene proof non');
+  const gapBefore = k.canvas.proofGap(), scriptBefore = k.scriptText();
+  await assert.rejects(runCommand(k, 'gap 0'), /kerning: needs workers/);
+  assert.deepEqual(k.canvas.proofGap(), gapBefore);
+  assert.equal(k.scriptText(), scriptBefore);
   // Without the stand-in, scene trace answers through the tool as it did directly.
   const plain = createSession({ font: createSampleFont() });
   const r = await runCommand(plain, 'scene trace "nov"');

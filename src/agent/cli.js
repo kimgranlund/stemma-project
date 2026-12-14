@@ -530,6 +530,9 @@ export const COMMAND_TABLE = {
     if (words[0] === 'off') { session.canvas.setProofGap(null); return { proofGap: null }; }
     if (words.length) {
       if (!/^\d+$/.test(words[0])) throw new Error(usage);
+      // Ask before the view moves, so a refused line leaves the picked gap where it was.
+      const no = session.toolRefusal?.('kerning');
+      if (no) throw no;
       session.canvas.setProofGap(Number(words[0]));
     }
     const g = session.canvas.proofGap();
