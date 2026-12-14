@@ -405,7 +405,7 @@ export const COMMAND_TABLE = {
     const action = (sp2 < 0 ? rest : rest.slice(0, sp2)).toLowerCase();
     const ACTIONS = { save: 'save', copy: 'save --as', list: 'projects', open: 'open', export: 'export', checkpoint: 'checkpoint', checkpoints: 'checkpoints', restore: 'restore' };
     if (!ACTIONS[action]) throw new Error(`project: give one of ${Object.keys(ACTIONS).join(', ')}, such as project save`);
-    return runCommand(session, `${ACTIONS[action]}${sp2 < 0 ? '' : rest.slice(sp2)}`, { record: false });
+    return runCommand(session, `${ACTIONS[action]}${sp2 < 0 ? '' : rest.slice(sp2)}`, { record: false, inner: true });
   },
   save({ t, rest }) {
     // save | save --as "New family": a copy as a new project, which stays open (#88)
@@ -651,10 +651,12 @@ function notReplayed(session, cmd, rest) {
 /**
  * Run one command line against a session. Returns a result object. The line goes in the session
  * script (src/agent/script.js) as the person's, after the view lines it reads; record: false runs it
- * unwritten (a command that runs another, such as project).
- * @param {any} session @param {string} line @param {{ record?: boolean }} [opts]
+ * unwritten (a command that runs another, such as project, or a replay). inner: the line is part of
+ * another act (a pipeline stage, project's command), so the glyph ids it mints and the ids a "# ids"
+ * line queued stay for that act; any other line spends them when it ends, recorded or not.
+ * @param {any} session @param {string} line @param {{ record?: boolean, inner?: boolean }} [opts]
  */
-export async function runCommand(session, line, { record = true } = {}) {
+export async function runCommand(session, line, { record = true, inner = false } = {}) {
   const text = line.trim().replace(/^[/>]\s*/, '').replace(/^stemma\s+/, '');
   // "# …" is a comment: a script's notes, such as the image a request carried ("# image sha256:…").
   // "# request: …" and "# end of request" bracket a chat turn: unknown words queue only from the request's words.
@@ -665,6 +667,18 @@ export async function runCommand(session, line, { record = true } = {}) {
   const ids = text.match(/^#\s*ids\s+(.*)$/);
   if (ids) { session.queueIds?.(ids[1]); return null; }
   if (!text || text.startsWith('#')) return null;
+  try {
+    return await runAct(session, text, record);
+  } finally {
+    if (!inner) session.spendIds?.();
+  }
+}
+
+/**
+ * One act line, comments already handled: a sequence, a pipeline or one command.
+ * @param {any} session @param {string} text @param {boolean} record
+ */
+async function runAct(session, text, record) {
   // a ; b runs each part as its own line; a | b is one pipeline, recorded as one act (pipeline.js).
   const sequence = commandParts(text, ';');
   if (sequence) {
@@ -676,7 +690,7 @@ export async function runCommand(session, line, { record = true } = {}) {
   if (stages) {
     const before = record ? session.scriptBegin?.() : undefined;
     try {
-      const r = await runPipeline(session, stages, (stage) => runCommand(session, stage, { record: false }));
+      const r = await runPipeline(session, stages, (stage) => runCommand(session, stage, { record: false, inner: true }));
       if (record) session.recordLine?.(text, { by: 'person', before });
       return r;
     } catch (err) {

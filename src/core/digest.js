@@ -27,19 +27,24 @@ export function textHash(text) {
 }
 
 /**
- * The digest of a model (a font, or any JSON value): the SHA-256 of its JSON with object keys
- * sorted, so two fonts with the same content, glyph ids and order digest the same however their
- * objects were built. Glyph order is the glyphs map's key order, so it is kept: only keys inside
- * each object are sorted, never the order of the font's glyph list. Not for security.
+ * The digest of a model (a font, or any JSON value): the SHA-256 of its JSON with every object's keys
+ * sorted, so two fonts with the same content digest the same however their objects were built. A
+ * font's glyphs map is written as [name, glyph] pairs in its own order, since that order is the glyph
+ * order. Not for security.
  * @param {unknown} model
  * @returns {Promise<string>}
  */
 export function modelDigest(model) {
-  const json = JSON.stringify(model, (key, v) => {
-    if (!v || typeof v !== 'object' || Array.isArray(v)) return v;
-    // The glyphs map keeps its order (it is the glyph order); every other object is sorted.
-    const keys = key === 'glyphs' ? Object.keys(v) : Object.keys(v).sort();
-    return Object.fromEntries(keys.map((k) => [k, v[k]]));
-  });
-  return digestOf(new TextEncoder().encode(json));
+  /** @param {any} v @returns {any} */
+  const canon = (v) => {
+    if (Array.isArray(v)) return v.map(canon);
+    if (!v || typeof v !== 'object') return v;
+    return Object.fromEntries(Object.keys(v).sort().map((k) => [k, canon(v[k])]));
+  };
+  /** @type {any} */
+  const m = model;
+  const top = m && typeof m === 'object' && !Array.isArray(m) && m.glyphs && typeof m.glyphs === 'object'
+    ? { ...canon({ ...m, glyphs: null }), glyphs: Object.entries(m.glyphs).map(([name, g]) => [name, canon(g)]) }
+    : canon(m);
+  return digestOf(new TextEncoder().encode(JSON.stringify(top)));
 }

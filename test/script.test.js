@@ -252,3 +252,43 @@ test('a queued id another glyph already holds is not reused, and a "# ids" line 
   await runCommand(a, 'edit createGlyph glyph=L');
   assert.notEqual(a.font.glyphs.L.id, spare);
 });
+
+test('a replay that does not record spends each "# ids" line and each minted id with its act', async () => {
+  const saved = createSampleFont();
+  ensureGlyphIds(saved);
+  const s = createSession({ font: structuredClone(saved), glyph: 'n' });
+  // Unrecorded, as evals replay recorded runs: the queued L is spent by "glyph o", the act after it.
+  const spare = '01JF0000000000000000000000';
+  await replay(s, `# ids L=${spare}\nglyph o\nedit createGlyph glyph=L`);
+  assert.notEqual(s.font.glyphs.L.id, spare);
+  // The ids that unrecorded replay minted never reach the next recorded act's line.
+  await replay(s, 'edit createGlyph glyph=K');
+  await runCommand(s, 'glyph n');
+  assert.ok(!s.scriptText().includes('# ids'), s.scriptText());
+});
+
+test('the recorder keeps a failed act\'s ids ahead of its "# failed" line, and reads "# ids" pairs one by one', async () => {
+  const { scriptRecorder } = await import('../src/agent/script.js');
+  const s = createSession({ font: createSampleFont(), glyph: 'n' });
+  const state = { ...s.state, script: [], selection: new Set(), font: s.font };
+  const rec = scriptRecorder(state, { masterName: () => 'Light' });
+  const id = rec.mint('K', new Set());
+  rec.record('edit createGlyph glyph=K | stage', { error: 'stage failed' });
+  assert.deepEqual(state.script.map((e) => e.line), [`# ids K=${id}`, 'edit createGlyph glyph=K | stage']);
+  assert.equal(state.script[1].error, 'stage failed');
+
+  // Pairs: a malformed one drops only itself; a name may hold "=" or ","; ids read in any case.
+  const A = '01JF00000000000000000000AA', B = '01JF00000000000000000000BB';
+  rec.queueIds(`K=nope, L=${A}, a=b=${B.toLowerCase()}, x,y=${A}`);
+  const got = ['K', 'L', 'a=b', 'x,y'].map((n) => rec.mint(n, new Set()));
+  assert.notEqual(got[0], 'nope');
+  assert.deepEqual(got.slice(1), [A, B, A]);
+});
+
+test('modelDigest sorts keys inside objects but keeps the glyph order', async () => {
+  const font = { glyphs: { b: { id: 1, name: 'b' }, a: { name: 'a', id: 2 } }, meta: { x: { glyphs: { q: 1, p: 2 } } } };
+  const same = { meta: { x: { glyphs: { p: 2, q: 1 } } }, glyphs: { b: { name: 'b', id: 1 }, a: { id: 2, name: 'a' } } };
+  const reordered = { ...font, glyphs: { a: font.glyphs.a, b: font.glyphs.b } };
+  assert.equal(await modelDigest(font), await modelDigest(same));
+  assert.notEqual(await modelDigest(font), await modelDigest(reordered));
+});

@@ -17,8 +17,8 @@
 import { settingsOf } from '../core/model.js';
 import { ulid } from '../core/ids.js';
 
-/** One "name=ULID" pair of a "# ids" line; the name runs up to the last "=" before a ULID. */
-const ID_PAIR = /\s*(.+?)=([0-9A-HJKMNP-TV-Z]{26})\s*(?:,|$)/gy;
+/** One "name=ULID" piece of a "# ids" line: the name runs up to the last "=", and the ULID is Crockford base 32. */
+const ID_PAIR = /^\s*(.+)=\s*([0-9A-HJKMNP-TV-Z]{26})\s*$/i;
 
 /** @typedef {{ line: string, by: 'agent' | 'person' | 'view', error?: string }} ScriptEntry */
 
@@ -89,14 +89,17 @@ export function scriptRecorder(s, { masterName }) {
      * @param {{ by?: 'agent' | 'person', before?: ReturnType<typeof viewNow>, error?: string }} [opts]
      */
     record(line, { by = 'person', before = viewNow(), error } = {}) {
-      if (!line) return;
-      // The ids belong to this act; whatever a replay queued for it is spent either way.
+      // The ids belong to this act; whatever a replay queued for it is spent either way, even when
+      // the act has no line (a tool that writes none).
       const ids = minted;
       minted = [];
       queued.clear();
-      if (error) { s.script.push({ line, by, error }); return; }
+      if (!line) return;
+      const idsLine = ids.length ? { line: `# ids ${ids.map(([name, id]) => `${name}=${id}`).join(', ')}`, by } : null;
+      // A failed act that still created a glyph keeps its ids, so the replayed failure mints the same.
+      if (error) { if (idsLine) s.script.push(idsLine); s.script.push({ line, by, error }); return; }
       for (const v of viewLines(seen, before)) s.script.push({ line: v, by: 'view' });
-      if (ids.length) s.script.push({ line: `# ids ${ids.map(([name, id]) => `${name}=${id}`).join(', ')}`, by });
+      if (idsLine) s.script.push(idsLine);
       s.script.push({ line, by });
       // Replaying the act leaves the replaying session where this one is now.
       seen = viewNow();
@@ -126,9 +129,18 @@ export function scriptRecorder(s, { masterName }) {
      */
     queueIds(pairs) {
       queued.clear();
-      ID_PAIR.lastIndex = 0;
-      for (let m; (m = ID_PAIR.exec(pairs)); ) queued.set(m[1], m[2]);
+      // Pairs are split on commas; a piece with no "=ULID" is part of a name that holds a comma, and a
+      // piece whose id is no ULID is dropped without taking its neighbours with it.
+      let name = '';
+      for (const piece of pairs.split(',')) {
+        const m = piece.match(ID_PAIR);
+        if (m) { queued.set((name + m[1]).trim(), m[2].toUpperCase()); name = ''; }
+        else if (piece.includes('=')) name = '';
+        else name += `${piece},`;
+      }
     },
+    /** After an act that recorded no line (a replay, a step that is not replayed): its ids are spent. */
+    spendIds() { minted = []; queued.clear(); },
     /** How many entries the script holds: a place to put a note later. */
     get length() { return s.script.length; },
     /**
