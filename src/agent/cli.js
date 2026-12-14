@@ -62,7 +62,7 @@ import { registry } from '../kernel/index.js';
 import { vocab } from '../vocab/index.js';
 import { COMMANDS } from '../tools/commands.js';
 import { commandSpec, unknownFlags, unknownFlagError, takeFlags } from './commandSpecs.js';
-import { commandParts, runPipeline, expandSetAlgebra } from './pipeline.js';
+import { commandParts, runPipeline, expandSetAlgebra, splitWhy } from './pipeline.js';
 import { VIEW_FLAGS } from '../tools/modelTools.js';
 import { SCENES, sceneById } from '../core/scenes.js';
 import { namesForText, defaultProofText } from '../core/text.js';
@@ -112,9 +112,8 @@ const APPLY_OPTIONS = new Set(['mode', 'why']);
 
 /** "inkTrap $c1 --depth 0.5stem --bake" -> [treatment, target, params, options] */
 export function parseApply(rest) {
-  // The words after a lone -- are the why, as for edit: never a parameter.
-  const [body, ...whyParts] = rest.split(/\s+--(?:\s+|$)/);
-  const why = whyParts.join(' -- ').trim();
+  // The words after a lone -- (outside quotes) are the why, as for edit: never a parameter.
+  const { body, why } = splitWhy(rest);
   const toks = tokenize(body);
   if (!toks.length) throw new Error("apply: name a treatment, such as apply inkTrap $c1 --depth 0.5stem");
   // The treatment may be several words ("ink traps"): take the longest run of leading words the lexicon knows.
@@ -168,6 +167,7 @@ export const COMMAND_TABLE = {
     const m = rest.match(/^(.*?)\s+--as\s+(\S+)$/);
     // A selector typed in quotes, as a shell would want it, is the selector inside them.
     const unquote = (/** @type {string} */ x) => x.trim().replace(/^(["'])([^]*)\1$/, '$2');
+    if (m && /^\$_/.test(m[2])) throw new Error(`find: ${m[2]} starts with $_, which a pipeline keeps for its own sets for the line; name the set another way, as in --as $sharp.`);
     return m ? t.find(unquote(m[1]), { name: m[2] }) : t.find(unquote(rest));
   },
   async select({ session, t, rest }) {
@@ -683,7 +683,13 @@ export async function runCommand(session, line, { record = true } = {}) {
   if (Object.hasOwn(COMMAND_TABLE, cmd)) {
     // $a & $b, $a + $b, $a - $b: a set for this line only, gone when it ends.
     const sets = session.state?.sets;
-    const algebra = sets ? expandSetAlgebra(sets, rest, () => `$_${++lineSets}`) : { rest, made: [] };
+    let algebra;
+    try {
+      algebra = sets ? expandSetAlgebra(sets, rest, () => `$_${++lineSets}`) : { rest, made: [] };
+    } catch (err) {
+      if (record) session.recordLine?.(text, { by: 'person', before: session.scriptBegin?.(), error: String(/** @type {any} */ (err)?.message ?? err) });
+      throw err;
+    }
     rest = algebra.rest;
     try {
       return await runOne(session, text, cmd, rest, record);

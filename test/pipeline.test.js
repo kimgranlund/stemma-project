@@ -87,3 +87,40 @@ test('apply takes a why after a lone --, as edit does', async () => {
   assert.equal(r.why, 'Open the joins');
   assert.equal(r.params.depth, 20);
 });
+
+const F = "find 'n / all >> corner[concave][sharp]'";
+
+test('a stage that fails after the edit takes the edit back; static mistakes are refused before anything runs', async () => {
+  const s = fresh();
+  const before = JSON.stringify(s.font.glyphs);
+  await assert.rejects(runCommand(s, `${F} | apply inkTrap --depth 20 | measure nonsense`));
+  assert.equal(JSON.stringify(s.font.glyphs), before, 'the edit was undone');
+  assert.match(s.scriptText(), /# failed \(person\): find .* \| measure nonsense/);
+  await assert.rejects(runCommand(s, `${F} | apply inkTrap --depth 20 | status`), /status: takes no set/);
+  await assert.rejects(runCommand(s, `${F} | apply inkTrap --depth 20 | check n -- x`), /check: in a pipeline it checks the edit before it; give it no words/);
+  await assert.rejects(runCommand(s, `${F} | apply inkTrap --depth 20 --propose | check`), /leave out --plan and --propose/);
+  assert.equal(JSON.stringify(s.font.glyphs), before);
+  assert.equal(s.state.proposals.size, 0, 'no proposal stranded');
+  const p = await runCommand(s, `${F} | apply inkTrap --depth 20 --propose`);
+  assert.match(p.proposal, /^\$p\d+$/, 'with no check, --propose is the edit\'s own');
+});
+
+test('a stage that names a set reads that set, and a find stage keeps its handle and highlight', async () => {
+  const s = fresh();
+  await runCommand(s, "find 'v / all >> corner' --as $v");
+  const r = await runCommand(s, `${F} | inspect $v --full`);
+  assert.ok(r.items.every((x) => x.address.startsWith('v/')), 'inspect read $v, not $_');
+  const q = await runCommand(s, `${F} | inspect`);
+  assert.match(q.stages[0].result.handle, /^\$c\d+$/);
+  assert.ok(s.state.sets.has(q.stages[0].result.handle));
+  await assert.rejects(runCommand(s, "find 'n / all >> corner' --as $_mine"), /starts with \$_, which a pipeline keeps/);
+});
+
+test('ordinary lines are untouched: spacing, quoted --, unspaced | and ; in prose', async () => {
+  const s = fresh();
+  const r = await runCommand(s, "apply inkTrap 'n / all >> corner[concave][sharp]' --why \"a -- b\"");
+  assert.equal(r.why, 'a -- b');
+  assert.equal(commandParts('answer q1 yes; check it later', ';'), null, 'a ; with no space before it is prose');
+  assert.equal(commandParts('view --proof find|check', '|'), null);
+  assert.deepEqual(splitTop('find n / all >> corner ; inspect $c1', ';'), ['find n / all >> corner', 'inspect $c1']);
+});
