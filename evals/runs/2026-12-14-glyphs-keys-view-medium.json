@@ -1,0 +1,199 @@
+{
+ "run": "2026-12-14T00:06:17.683Z",
+ "model": "claude-opus-5-5",
+ "git": "c4ccd9b",
+ "dirty": false,
+ "config": "c0033655b1f7",
+ "system": "7d23bcad169b",
+ "tools": "dbe9ad799d2d",
+ "skills": "75dbae6b9a63",
+ "casesFile": "evals/agent.json",
+ "cases": "2f4ca53e1789",
+ "effort": "medium",
+ "repeats": [
+  {
+   "repeat": 1,
+   "summary": {
+    "cases": 4,
+    "scored": 4,
+    "infraErrors": 0,
+    "passed": 4,
+    "byCategory": {
+     "view": [
+      4,
+      4
+     ]
+    },
+    "askedWhenVague": "0/0",
+    "askedWhenClear": 0,
+    "fallbacks": 0,
+    "toolCalls": 11,
+    "toolErrors": 1,
+    "modelCalls": 15,
+    "medianSeconds": 3.0695,
+    "medianCost": 0.10003870000000001,
+    "totalCost": 0.4352436,
+    "outputTokens": 1776
+   },
+   "records": [
+    {
+     "id": "view-zones-pane-flag",
+     "category": "view",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 7,
+     "toolErrors": 1,
+     "modelCalls": 8,
+     "usage": {
+      "input_tokens": 18,
+      "cache_creation_input_tokens": 18986,
+      "cache_read_input_tokens": 126008,
+      "output_tokens": 1199
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "I fixed the one problem the Zones pane flagged.\n\n- **What it flagged:** in the Light n, the corner point n20 (x 120) sat at y 514. That's 2 units above the top of the x-height zone, which runs from 500 to 512.\n- **The fix:** I moved n20 down 2 units to y 512, the top edge of the zone. It's one undo step, labelled \"Bring n20 back inside the x-height zone\". I picked the smallest move that clears the warning. If this point should sit on the x-height line itself (y 500) instead, say so and I'll move it there.\n- **Result:** a new check of n shows nothing outside a zone. The v and o had no zone problems.\n\nThe full check also found something the Zones pane doesn't cover: path p1 in n runs the wrong way in both Light and Bold. It's an outer path but runs clockwise. Do you want me to fix that too?"
+     ],
+     "ms": 12878,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 1,
+     "undo": [
+      "Bring n20 back inside the x-height zone"
+     ],
+     "script": [
+      "# request: Fix what this pane flags.",
+      "glyph n",
+      "master Light",
+      "status",
+      "check all",
+      "inspect n/Light/p1/n20",
+      "inspect n/Bold/p1/n20",
+      "# failed (agent): edit [{\"op\":\"nudgeNodes\",\"args\":{\"ids\":[\"n20\"],\"dy\":-2},\"glyph\":\"n\",\"master\":\"Light\"}] --glyph n --master Light -- Bring n20 back inside the x-height zone",
+      "edit [{\"op\":\"nudgeNodes\",\"args\":{\"ids\":[\"n20\"],\"dx\":0,\"dy\":-2},\"glyph\":\"n\",\"master\":\"Light\"}] --glyph n --master Light -- Bring n20 back inside the x-height zone",
+      "check n",
+      "# end of request"
+     ],
+     "unknownWords": []
+    },
+    {
+     "id": "view-show-bold-proof-unkerned",
+     "category": "view",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 1,
+     "toolErrors": 0,
+     "modelCalls": 2,
+     "usage": {
+      "input_tokens": 6,
+      "cache_creation_input_tokens": 17087,
+      "cache_read_input_tokens": 16867,
+      "output_tokens": 187
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "I've switched to the Proof scene with the Bold n in view and kerning off. The Proof shows the line v n o, the glyphs that were in view. If you want the n by itself, I can set the Proof text to just \"n\"."
+     ],
+     "ms": 2414,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 0,
+     "undo": [],
+     "script": [
+      "# request: Show me the Bold n in Proof without kerning.",
+      "glyph n",
+      "master Light",
+      "view --scene proof --glyph n --master Bold --kerning off",
+      "# end of request"
+     ],
+     "unknownWords": []
+    },
+    {
+     "id": "view-open-zones-pane",
+     "category": "view",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 2,
+     "toolErrors": 0,
+     "modelCalls": 3,
+     "usage": {
+      "input_tokens": 8,
+      "cache_creation_input_tokens": 18960,
+      "cache_read_input_tokens": 35665,
+      "output_tokens": 277
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "The Zones pane is open in place of the Glyphs pane. The canvas now draws the Bold master's overshoot zones on **o**, with each node marked as inside or outside a zone. This only changes the view, so the font is the same.\n\nIf you'd like, I can check which nodes fall outside their zones in o, or in n, o and v together."
+     ],
+     "ms": 3725,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 0,
+     "undo": [],
+     "script": [
+      "# request: Open the Zones pane and draw the zones on the canvas.",
+      "glyph o",
+      "master Bold",
+      "help ui",
+      "view --zones on --pane zones",
+      "# end of request"
+     ],
+     "unknownWords": []
+    },
+    {
+     "id": "view-proof-beside",
+     "category": "view",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 1,
+     "toolErrors": 0,
+     "modelCalls": 2,
+     "usage": {
+      "input_tokens": 6,
+      "cache_creation_input_tokens": 17065,
+      "cache_read_input_tokens": 16868,
+      "output_tokens": 113
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "I've opened Proof beside the canvas and set its text to \"nov\". The canvas still shows the Light n in the Letter scene."
+     ],
+     "ms": 1804,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 0,
+     "undo": [],
+     "script": [
+      "# request: Put Proof beside the canvas and set it to nov.",
+      "glyph n",
+      "master Light",
+      "view --split proof --proof nov",
+      "# end of request"
+     ],
+     "unknownWords": []
+    }
+   ]
+  }
+ ]
+}
