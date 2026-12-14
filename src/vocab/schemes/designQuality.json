@@ -1,0 +1,161 @@
+{
+ "id": "designQuality",
+ "prefLabel": "design quality",
+ "definition": "Measurable qualities of a design, the facets the reference tool's scoring matrix compares; each links to the sourced quality concept in the prototype (kb).",
+ "kind": "thesaurus",
+ "concepts": [
+  {
+   "id": "design-quality:weight",
+   "code": "weight",
+   "prefLabel": "weight",
+   "altLabel": [
+    "boldness",
+    "heaviness"
+   ],
+   "definition": "The overall thickness of a typeface's strokes, from very light to very heavy.",
+   "scopeNote": "Measured from an image as ink share: the share of the window that is ink.",
+   "kb": [
+    "quality:weight"
+   ]
+  },
+  {
+   "id": "design-quality:stroke-width",
+   "code": "strokeWidth",
+   "prefLabel": "stroke width",
+   "altLabel": [
+    "stroke weight"
+   ],
+   "definition": "The typical thickness of a stroke: the median of twice the distance from the ridge of the ink to the paper.",
+   "broader": [
+    "design-quality:weight"
+   ],
+   "related": [
+    "anatomy:stem"
+   ],
+   "unit": "fontUnit",
+   "scopeNote": "Stemma's measure; the prototype's thick and thin stroke qualities are its 90th and 10th percentiles."
+  },
+  {
+   "id": "design-quality:thick-stroke",
+   "code": "thickStroke",
+   "prefLabel": "thick stroke",
+   "definition": "The weight of the thick strokes, such as stems: the 90th percentile of stroke width.",
+   "broader": [
+    "design-quality:stroke-width"
+   ],
+   "unit": "fontUnit",
+   "kb": [
+    "quality:thick-stroke"
+   ]
+  },
+  {
+   "id": "design-quality:thin-stroke",
+   "code": "thinStroke",
+   "prefLabel": "thin stroke",
+   "definition": "The weight of the thin strokes, such as bars and hairlines: the 10th percentile of stroke width.",
+   "broader": [
+    "design-quality:stroke-width"
+   ],
+   "unit": "fontUnit",
+   "kb": [
+    "quality:thin-stroke"
+   ]
+  },
+  {
+   "id": "design-quality:contrast",
+   "code": "contrast",
+   "prefLabel": "contrast",
+   "altLabel": [
+    "stroke contrast"
+   ],
+   "definition": "The difference between the thick and thin parts of the strokes, read as thick stroke over thin stroke.",
+   "related": [
+    "design-quality:stress"
+   ],
+   "kb": [
+    "quality:contrast"
+   ]
+  },
+  {
+   "id": "design-quality:monolinear",
+   "code": "monolinear",
+   "prefLabel": "monolinear",
+   "altLabel": [
+    "monoline"
+   ],
+   "definition": "Strokes of one thickness, with little or no contrast (contrast near 1).",
+   "broader": [
+    "design-quality:contrast"
+   ],
+   "kb": [
+    "quality:monolinear"
+   ]
+  },
+  {
+   "id": "design-quality:stress",
+   "code": "stress",
+   "prefLabel": "stress",
+   "altLabel": [
+    "axis of stress"
+   ],
+   "definition": "The direction of thickening in a curved stroke; ties to contrast.",
+   "related": [
+    "design-quality:contrast"
+   ],
+   "status": "planned",
+   "kb": [
+    "quality:stress"
+   ]
+  },
+  {
+   "id": "design-quality:slant",
+   "code": "slant",
+   "prefLabel": "slant",
+   "altLabel": [
+    "lean",
+    "oblique angle"
+   ],
+   "definition": "The lean of the near-vertical strokes from upright, in degrees; positive leans right.",
+   "unit": "degree",
+   "kb": [
+    "quality:slant"
+   ]
+  },
+  {
+   "id": "design-quality:proportion",
+   "code": "proportion",
+   "prefLabel": "proportion",
+   "altLabel": [
+    "letter width",
+    "condensed or wide"
+   ],
+   "definition": "How wide a letter is for its height: width over height.",
+   "kb": [
+    "quality:width"
+   ]
+  },
+  {
+   "id": "design-quality:x-height-ratio",
+   "code": "xHeightRatio",
+   "prefLabel": "x-height ratio",
+   "definition": "How tall the lowercase is relative to the capitals.",
+   "status": "planned",
+   "kb": [
+    "quality:x-height-ratio"
+   ]
+  },
+  {
+   "id": "design-quality:corner-sharpness",
+   "code": "cornerSharpness",
+   "prefLabel": "corner sharpness",
+   "altLabel": [
+    "sharp corners"
+   ],
+   "definition": "The share of corners that turn 85° or more, the editor's meaning of sharp.",
+   "related": [
+    "geometric-detail:corner"
+   ],
+   "scopeNote": "Stemma's measure, after the editor's meaning of sharp; the prototype's corner-rounding quality is newer than the kb snapshot, so it is not linked yet."
+  }
+ ]
+}

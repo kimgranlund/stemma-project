@@ -76,8 +76,11 @@ is missing, red is extra, and the grey line is the baseline. Look at the image a
   with `inspect`). A missing region next to an edge usually means moving nodes outward. An extra region means
   moving them in. A whole stem missing means the trace region was too small: trace again with a wider region.
 - Compare again after every fix. Stop when it passes (IoU of 0.90 or more), or after 4 rounds, and say which.
-- For style requests, IoU against the image does not apply. Compare the new letter's `brief` with the
-  reference's instead: stem, contrast, slant and corners within about 10%.
+- For style requests, IoU against the image does not apply. Run `reference score` instead: the scoring matrix
+  sets the reference's style beside the outline's, one row per facet (weight, stroke widths, contrast, slant,
+  proportion, corner sharpness, spacing), each with both values and whether it matches. Fix the facets listed
+  as off, starting with stroke width, and score again. Proportion compares the first letter's width, so it only
+  applies when the letter is the same one.
 
 ## 6. Derive the other masters
 
@@ -90,7 +93,10 @@ Point count and order stay the same, so the masters stay compatible. Then run `c
 ## 7. Report
 
 In a few sentences:
-- the final IoU and worst edge gap per glyph, and how many rounds it took;
+- the final IoU and worst edge gap per glyph, and how many rounds it took; for a style request, the scoring
+  matrix rows that match and the ones that do not;
+- the closest classes, judged from the image and named from the vocabulary (`describe genre`,
+  `describe historical class`, `describe IBM family class`): say they are judged, not measured;
 - what was traced, what was drawn from rules, and what was assumed (calibration rows, heights, the region);
 - which masters were derived, and by what offset;
 - anything that did not pass, and why.

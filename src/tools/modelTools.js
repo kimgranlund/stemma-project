@@ -535,11 +535,11 @@ function specs(registry) {
     {
       name: 'reference',
       effect: 'changes the font',
-      description: 'Draw from a reference image the chat holds, in four actions. calibrate: place it behind the glyph so its pixels map to font units (lowest ink on the baseline, highest at height, default the cap height; baseline and top override as pixel rows; region a pixel box to pick one letter). trace: its outlines as paths in every master, as one undo step (polygon for freeform shapes, curves otherwise; points caps nodes per path), with corners and extremes. compare: the outline against the image: IoU (passes at 0.90), the worst edge gap, the regions missing or extra, and a diff image. brief: its style measured (stroke, contrast, slant, corners, spacing). Load the draw-from-reference skill first.',
+      description: 'Draw from a reference image the chat holds, in five actions. calibrate: place it behind the glyph so its pixels map to font units (lowest ink on the baseline, highest at height, default the cap height; baseline and top override as pixel rows; region a pixel box to pick one letter). trace: its outlines as paths in every master, as one undo step (polygon for freeform shapes, curves otherwise; points caps nodes per path), with corners and extremes. compare: the outline against the image: IoU (passes at 0.90), the worst edge gap, the regions missing or extra, and a diff image. brief: its style measured (stroke, contrast, slant, corners, spacing). score: the scoring matrix, its style beside the outline style, facet by facet. Load the draw-from-reference skill first.',
       input_schema: {
         type: 'object',
         properties: {
-          action: { type: 'string', enum: ['calibrate', 'trace', 'compare', 'brief'] },
+          action: { type: 'string', enum: ['calibrate', 'trace', 'compare', 'brief', 'score'] },
           image: str('sha256:… as the chat names it. Default: the image behind the layer.'),
           glyph: str('Default: the glyph in view.'),
           master: str('Default: the master in view.'),

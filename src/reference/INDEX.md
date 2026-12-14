@@ -12,6 +12,7 @@ Reference images: read a picture, calibrate it to font units, trace it to polygo
 | `compare.js` | Render and compare: the reference's ink against an outline filled on the same pixel grid. |
 | `contours.js` | Contours of a reference image: marching squares over ink darkness, with the crossing placed between pixel centres by linear interpolation, so an anti-aliased edge is read to a … |
 | `index.js` | Reference images: measure a picture, trace it in font units, and compare an outline with it (docs/design/reference-images.md, issue #270). |
+| `matrix.js` | The scoring matrix (docs/design/reference-images.md): the reference's style brief beside the drawing's, one row per measurable facet, each named by its concept in the … |
 | `module.json` | The folder's manifest: layer L1, may import core, pathops; runs in page, worker, node. |
 | `png.js` | PNG read and write in plain JS, for reference images (docs/design/reference-images.md). |
 | `raster.js` | Rasterizing an outline onto a reference image's pixel grid, so the two can be compared pixel for pixel. |

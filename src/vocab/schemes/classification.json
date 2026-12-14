@@ -1,0 +1,385 @@
+{
+ "id": "classification",
+ "prefLabel": "typeface classification",
+ "definition": "Faceted classes for naming the closest kind of a design: Google Fonts genres and historical classes, and the IBM family classes of OS/2 sFamilyClass; a design is judged into them, not measured. Each links to the sourced concept in the prototype (kb), where PANOSE and the IBM subclasses also live.",
+ "kind": "taxonomy",
+ "concepts": [
+  {
+   "id": "classification:genre",
+   "code": "genre",
+   "prefLabel": "genre",
+   "altLabel": [
+    "typeface genre"
+   ],
+   "definition": "Loose, overlapping groupings used to browse and filter Latin typefaces; a typeface can belong to more than one (Google Fonts).",
+   "kb": [
+    "classification:google-genre"
+   ]
+  },
+  {
+   "id": "classification:genre-serif",
+   "code": "genreSerif",
+   "prefLabel": "serif typeface",
+   "altLabel": [
+    "serif face"
+   ],
+   "definition": "A typeface whose design uses serifs.",
+   "broader": [
+    "classification:genre"
+   ],
+   "related": [
+    "anatomy:serif-part"
+   ],
+   "kb": [
+    "classification:google-serif"
+   ]
+  },
+  {
+   "id": "classification:genre-sans-serif",
+   "code": "genreSansSerif",
+   "prefLabel": "sans serif",
+   "altLabel": [
+    "sans",
+    "sans-serif typeface"
+   ],
+   "definition": "A typeface designed without serifs, judged on letters that would normally carry them.",
+   "broader": [
+    "classification:genre"
+   ],
+   "kb": [
+    "classification:google-sans-serif"
+   ]
+  },
+  {
+   "id": "classification:genre-slab-serif",
+   "code": "genreSlabSerif",
+   "prefLabel": "slab serif typeface",
+   "altLabel": [
+    "egyptian"
+   ],
+   "definition": "Built like a sans serif, usually near monolinear, with serifs matching the stroke.",
+   "broader": [
+    "classification:genre"
+   ],
+   "related": [
+    "design-quality:monolinear"
+   ],
+   "kb": [
+    "classification:google-slab-serif"
+   ]
+  },
+  {
+   "id": "classification:genre-monospaced",
+   "code": "genreMonospaced",
+   "prefLabel": "monospaced",
+   "altLabel": [
+    "monospace",
+    "fixed width"
+   ],
+   "definition": "All or most characters take the same horizontal space.",
+   "broader": [
+    "classification:genre"
+   ],
+   "kb": [
+    "classification:google-monospaced"
+   ]
+  },
+  {
+   "id": "classification:genre-script",
+   "code": "genreScript",
+   "prefLabel": "script typeface",
+   "definition": "Takes direct influence from handwriting and calligraphy, usually formal and often with swashes.",
+   "broader": [
+    "classification:genre"
+   ],
+   "kb": [
+    "classification:google-script"
+   ]
+  },
+  {
+   "id": "classification:genre-handwriting",
+   "code": "genreHandwriting",
+   "prefLabel": "handwriting typeface",
+   "definition": "Resembles casual handwriting.",
+   "broader": [
+    "classification:genre"
+   ],
+   "kb": [
+    "classification:google-handwriting"
+   ]
+  },
+  {
+   "id": "classification:genre-display",
+   "code": "genreDisplay",
+   "prefLabel": "display typeface",
+   "altLabel": [
+    "decorative typeface",
+    "headline typeface"
+   ],
+   "definition": "Decorative typefaces intended only for large sizes.",
+   "broader": [
+    "classification:genre"
+   ],
+   "kb": [
+    "classification:google-display"
+   ]
+  },
+  {
+   "id": "classification:historical-class",
+   "code": "historicalClass",
+   "prefLabel": "historical class",
+   "definition": "Groupings tied to a period of European type history; a typeface can follow a style without coming from that period (Google Fonts).",
+   "kb": [
+    "classification:google-historical"
+   ]
+  },
+  {
+   "id": "classification:historical-humanist",
+   "code": "historicalHumanist",
+   "prefLabel": "humanist",
+   "altLabel": [
+    "old style",
+    "oldstyle"
+   ],
+   "definition": "Draws on Roman lettering and Carolingian minuscule, with forms that reference a pen stroke.",
+   "broader": [
+    "classification:historical-class"
+   ],
+   "kb": [
+    "classification:google-humanist-old-style"
+   ]
+  },
+  {
+   "id": "classification:historical-transitional",
+   "code": "historicalTransitional",
+   "prefLabel": "transitional",
+   "altLabel": [
+    "neoclassical"
+   ],
+   "definition": "Penmanship in a more ordered form: higher contrast, a more upright axis and more symmetry than humanist.",
+   "broader": [
+    "classification:historical-class"
+   ],
+   "related": [
+    "design-quality:contrast"
+   ],
+   "kb": [
+    "classification:google-transitional"
+   ]
+  },
+  {
+   "id": "classification:historical-geometric",
+   "code": "historicalGeometric",
+   "prefLabel": "geometric sans",
+   "altLabel": [
+    "geometric typeface"
+   ],
+   "definition": "Built on circles, triangles and straight lines, still with optical corrections; almost always sans serif.",
+   "broader": [
+    "classification:historical-class"
+   ],
+   "kb": [
+    "classification:google-geometric"
+   ]
+  },
+  {
+   "id": "classification:historical-grotesque",
+   "code": "historicalGrotesque",
+   "prefLabel": "grotesque",
+   "altLabel": [
+    "grotesk",
+    "neo-grotesque"
+   ],
+   "definition": "The first sans serifs, from the early 19th century, and their refined mid-20th-century neo-grotesque form.",
+   "broader": [
+    "classification:historical-class"
+   ],
+   "kb": [
+    "classification:google-grotesque"
+   ]
+  },
+  {
+   "id": "classification:historical-blackletter",
+   "code": "historicalBlackletter",
+   "prefLabel": "blackletter",
+   "altLabel": [
+    "fraktur",
+    "textura"
+   ],
+   "definition": "Typefaces that arose or became popular in medieval Europe, such as Fraktur and Textura.",
+   "broader": [
+    "classification:historical-class"
+   ],
+   "kb": [
+    "classification:google-blackletter"
+   ]
+  },
+  {
+   "id": "classification:ibm-class",
+   "code": "ibmClass",
+   "prefLabel": "IBM family class",
+   "altLabel": [
+    "sFamilyClass"
+   ],
+   "definition": "The two-level class in the OpenType OS/2 sFamilyClass field, for choosing a substitute of similar appearance.",
+   "kb": [
+    "classification:ibm-family-class"
+   ]
+  },
+  {
+   "id": "classification:ibm-oldstyle-serifs",
+   "code": "ibmOldstyleSerifs",
+   "notation": "1",
+   "prefLabel": "IBM Oldstyle Serifs",
+   "definition": "Latin printing of the 15th to 17th centuries: mild diagonal stress, bracketed serifs.",
+   "broader": [
+    "classification:ibm-class"
+   ],
+   "related": [
+    "classification:historical-humanist"
+   ],
+   "kb": [
+    "classification:ibm-oldstyle-serifs"
+   ]
+  },
+  {
+   "id": "classification:ibm-transitional-serifs",
+   "code": "ibmTransitionalSerifs",
+   "notation": "2",
+   "prefLabel": "IBM Transitional Serifs",
+   "definition": "Latin printing of the 18th to 19th centuries: pronounced vertical stress, bracketed serifs.",
+   "broader": [
+    "classification:ibm-class"
+   ],
+   "related": [
+    "classification:historical-transitional"
+   ],
+   "kb": [
+    "classification:ibm-transitional-serifs"
+   ]
+  },
+  {
+   "id": "classification:ibm-modern-serifs",
+   "code": "ibmModernSerifs",
+   "notation": "3",
+   "prefLabel": "IBM Modern Serifs",
+   "definition": "Extreme contrast between thick and thin strokes.",
+   "broader": [
+    "classification:ibm-class"
+   ],
+   "related": [
+    "design-quality:contrast"
+   ],
+   "kb": [
+    "classification:ibm-modern-serifs"
+   ]
+  },
+  {
+   "id": "classification:ibm-clarendon-serifs",
+   "code": "ibmClarendonSerifs",
+   "notation": "4",
+   "prefLabel": "IBM Clarendon Serifs",
+   "definition": "Mild vertical contrast and bracketed serifs.",
+   "broader": [
+    "classification:ibm-class"
+   ],
+   "related": [
+    "classification:genre-slab-serif"
+   ],
+   "kb": [
+    "classification:ibm-clarendon-serifs"
+   ]
+  },
+  {
+   "id": "classification:ibm-slab-serifs",
+   "code": "ibmSlabSerifs",
+   "notation": "5",
+   "prefLabel": "IBM Slab Serifs",
+   "definition": "Serifs join the strokes with a square transition and no bracket.",
+   "broader": [
+    "classification:ibm-class"
+   ],
+   "related": [
+    "classification:genre-slab-serif"
+   ],
+   "kb": [
+    "classification:ibm-slab-serifs"
+   ]
+  },
+  {
+   "id": "classification:ibm-freeform-serifs",
+   "code": "ibmFreeformSerifs",
+   "notation": "7",
+   "prefLabel": "IBM Freeform Serifs",
+   "definition": "Serifs with a freedom that fits no other serif class.",
+   "broader": [
+    "classification:ibm-class"
+   ],
+   "kb": [
+    "classification:ibm-freeform-serifs"
+   ]
+  },
+  {
+   "id": "classification:ibm-sans-serif",
+   "code": "ibmSansSerif",
+   "notation": "8",
+   "prefLabel": "IBM Sans Serif",
+   "definition": "Letterforms without serifs, excluding scripts and ornamentals.",
+   "broader": [
+    "classification:ibm-class"
+   ],
+   "related": [
+    "classification:genre-sans-serif"
+   ],
+   "kb": [
+    "classification:ibm-sans-serif"
+   ]
+  },
+  {
+   "id": "classification:ibm-ornamentals",
+   "code": "ibmOrnamentals",
+   "notation": "9",
+   "prefLabel": "IBM Ornamentals",
+   "definition": "Highly decorated or stylised letterforms, typically for headlines.",
+   "broader": [
+    "classification:ibm-class"
+   ],
+   "related": [
+    "classification:genre-display"
+   ],
+   "kb": [
+    "classification:ibm-ornamentals"
+   ]
+  },
+  {
+   "id": "classification:ibm-scripts",
+   "code": "ibmScripts",
+   "notation": "10",
+   "prefLabel": "IBM Scripts",
+   "definition": "Simulate handwriting, joined or unjoined, including uncials.",
+   "broader": [
+    "classification:ibm-class"
+   ],
+   "related": [
+    "classification:genre-script",
+    "classification:genre-handwriting"
+   ],
+   "kb": [
+    "classification:ibm-scripts"
+   ]
+  },
+  {
+   "id": "classification:ibm-symbolic",
+   "code": "ibmSymbolic",
+   "notation": "12",
+   "prefLabel": "IBM Symbolic",
+   "definition": "Design-independent pi and special characters usable with any font.",
+   "broader": [
+    "classification:ibm-class"
+   ],
+   "kb": [
+    "classification:ibm-symbolic"
+   ]
+  }
+ ]
+}

@@ -18,7 +18,9 @@ The vocabulary as runtime data: SKOS-style JSON schemes in `schemes/`, the term 
 | `anatomy.json` | letterform anatomy: Roles of points and segments in a letterform. |
 | `case.json` | case: The case facet of glyph classification. |
 | `check.json` | check: Rules that return warnings. |
+| `classification.json` | typeface classification: Faceted classes for naming the closest kind of a design: Google Fonts genres and historical classes, and the IBM family classes of OS/2 sFamilyClass; a design is judged into them, … |
 | `contour.json` | path kind: Kinds of path by closure and role. |
+| `designQuality.json` | design quality: Measurable qualities of a design, the facets the reference tool's scoring matrix compares; each links to the sourced quality concept in the prototype (kb). |
 | `geometricDetail.json` | geometric detail: Details derived from points by measurement. |
 | `glyphCategory.json` | glyph category: The category and subcategory facets of glyph classification, after Glyphs glyph data. |
 | `layerKind.json` | layer kind: What a glyph layer is for. |

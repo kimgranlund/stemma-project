@@ -16,13 +16,16 @@ import { transformOf, detectLines, placementFor } from './calibrate.js';
 import { polygonsOf, fillPolygons } from './raster.js';
 import { compareMasks, diffImage, DIFF_LEGEND, PASS_IOU } from './compare.js';
 import { styleBrief } from './brief.js';
+import { scoringMatrix } from './matrix.js';
 import { polygonArea, bboxOf } from '../core/geometry.js';
 /** @import { RGBAImage } from './png.js' */
 /** @import { PixelBox } from './bitmap.js' */
 /** @import { Placement } from './calibrate.js' */
+/** @import { Vec } from '../core/types.js' */
 /** @typedef {{ width: number, height: number, ink: Uint8Array, threshold: number, inverted: boolean, mask: Uint8Array }} Reference */
 
 export { PASS_IOU, DIFF_LEGEND, transformOf };
+export { MATRIX_FACETS } from './matrix.js';
 
 /**
  * Decode image bytes to RGBA: PNG in plain JS anywhere; JPEG, GIF and WebP through the
@@ -170,14 +173,52 @@ export async function compareReference(r, place, paths, { region = null, image =
 }
 
 /**
- * The style brief of the ink in a region: stroke widths, contrast, slant, corners, weight, letters and spacing.
- * @param {Reference} r @param {Placement} place @param {{ region?: number[] | null, capHeight?: number }} [opts]
+ * The scoring matrix: the reference's style brief beside the drawing's, over the window compare
+ * uses, one row per measurable facet (matrix.js).
+ * @param {Reference} r @param {Placement} place @param {Parameters<typeof polygonsOf>[0]} paths
+ * @param {{ region?: number[] | null, capHeight?: number }} [opts]
  */
-export function briefReference(r, place, { region = null, capHeight } = {}) {
+export function scoreReference(r, place, paths, { region = null, capHeight } = {}) {
+  const { win, drawn, tf } = matchReference(r, place, paths, { region });
+  const window = tf.boxToUnits(win);
+  /** @type {Reference} */
+  const outline = { ...r, mask: drawn, ink: drawn.map((v) => (v ? 255 : 0)), threshold: 127.5, inverted: false };
+  // Both sides are measured over the same window, so a heavier drawing's extra ink counts, and the
+  // drawing's corners and slant come from its own vector outline, resampled at about one pixel, not
+  // from a re-trace of its binary raster, whose staircase would add corners on curves and diagonals.
+  const minArea = 400 * tf.scale * tf.scale;
+  // Flattened finely: at 16 steps a quarter circle's near-vertical chords lean about 3°, which would read as slant.
+  const loops = orient(polygonsOf(paths, 64).filter((p) => Math.abs(polygonArea(p)) >= minArea).map((p) => resample(p, tf.scale)));
+  const reference = briefReference(r, place, { region: window, capHeight, fixed: true, side: 'the reference' });
+  const drawing = briefReference(outline, place, { region: window, capHeight, fixed: true, loops, side: 'the outline' });
+  return { window, ...scoringMatrix(reference, drawing) };
+}
+
+/** A closed polygon with a point at least every step units along it, its corners kept. */
+function resample(/** @type {Vec[]} */ poly, /** @type {number} */ step) {
+  /** @type {Vec[]} */
+  const out = [];
+  poly.forEach((a, i) => {
+    const b = poly[(i + 1) % poly.length];
+    const n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / step));
+    for (let k = 0; k < n; k++) out.push({ x: a.x + ((b.x - a.x) * k) / n, y: a.y + ((b.y - a.y) * k) / n });
+  });
+  return out;
+}
+
+/**
+ * The style brief of the ink in a region: stroke widths, contrast, slant, corners, weight, letters and spacing.
+ * @param {Reference} r @param {Placement} place
+ * @param {{ region?: number[] | null, capHeight?: number, fixed?: boolean, loops?: Vec[][] | null, side?: string | null }} [opts]
+ *   fixed measures over the region, not the ink's bounds; loops (font units) replace the traced ones; side names the ink in errors
+ */
+export function briefReference(r, place, { region = null, capHeight, fixed = false, loops: given = null, side = null } = {}) {
   const tf = transformOf(place, r);
   const box0 = regionBox(r, region, place);
-  const box = maskBounds(r.mask, r.width, box0);
-  if (!box) throw new Error('no ink in the region');
-  const loops = loopsIn(r, box0, tf, 400 / (tf.scale * tf.scale));
+  const inked = maskBounds(r.mask, r.width, box0);
+  if (!inked) throw new Error(`no ink in the region${side ? ` for ${side}` : ''}`);
+  // fixed: measure over the region itself rather than the ink's own bounds, so two briefs compare.
+  const box = fixed ? box0 : inked;
+  const loops = given ?? loopsIn(r, box0, tf, 400 / (tf.scale * tf.scale));
   return { window: tf.boxToUnits(box), ...styleBrief({ mask: r.mask, width: r.width, height: r.height, box, scale: tf.scale, loops, capHeight }) };
 }
