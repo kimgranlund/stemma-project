@@ -63,6 +63,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `ops.test.js` | Tests `src/kernel/index.js`, `src/core/model.js`, `src/core/geometry.js`. |
 | `panels.test.js` | The panel host (src/ui/panels/): every panel is a well-formed module, the saved layout accepts panel ids, and the Layers panel's markup is pure. |
 | `pathops.test.js` | Tests `src/core/model.js`, `src/core/geometry.js`, `src/core/checks.js`. |
+| `pipeline.test.js` | Pipes, sequences and set algebra on the command line (src/agent/pipeline.js, docs/design/cli-ideas.md section 2). |
 | `plan.test.js` | --plan and the diff format (docs/design/cli-ideas.md, section 3): a plan runs the line, prints what it would change by stable id and keeps nothing: no $p number, no undo step, no … |
 | `preview.test.js` | Tests `src/agent/session.js`, `src/agent/chat.js`, `src/preview.js`. |
 | `questions.test.js` | Questions with choices and canvas threads (tools.ask / tools.answer), against a real session: no DOM. |
