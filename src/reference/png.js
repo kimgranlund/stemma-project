@@ -188,14 +188,40 @@ function chunk(type, data) {
  */
 export async function encodePalettePNG(width, height, indices, palette) {
   if (indices.length !== width * height) throw new Error('encodePalettePNG: one index per pixel');
+  return encode(width, height, 3, indices, 1, [chunk('PLTE', new Uint8Array(palette.flat()))]);
+}
+
+/**
+ * Encode an 8-bit truecolour PNG, with alpha when given four bytes a pixel.
+ * @param {number} width @param {number} height
+ * @param {Uint8Array} rgb three bytes a pixel (RGB) or four (RGBA), row by row from the top
+ * @returns {Promise<Uint8Array>}
+ */
+export async function encodeRGBPNG(width, height, rgb) {
+  const bpp = rgb.length / (width * height);
+  if (bpp !== 3 && bpp !== 4) throw new Error('encodeRGBPNG: three or four bytes per pixel');
+  return encode(width, height, bpp === 4 ? 6 : 2, rgb, bpp, []);
+}
+
+/** A PNG of one IDAT: colour type and bytes a pixel as given, extra chunks before the data. */
+async function encode(/** @type {number} */ width, /** @type {number} */ height, /** @type {number} */ type, /** @type {Uint8Array} */ data, /** @type {number} */ bpp, /** @type {Uint8Array[]} */ extra) {
   const ihdr = new Uint8Array(13);
   const v = new DataView(ihdr.buffer);
   v.setUint32(0, width); v.setUint32(4, height);
-  ihdr[8] = 8; ihdr[9] = 3; // 8-bit, palette
-  const plte = new Uint8Array(palette.flat());
-  const raw = new Uint8Array(height * (width + 1));
-  for (let y = 0; y < height; y++) raw.set(indices.subarray(y * width, (y + 1) * width), y * (width + 1) + 1);
-  const parts = [new Uint8Array(SIGNATURE), chunk('IHDR', ihdr), chunk('PLTE', plte), chunk('IDAT', await deflate(raw)), chunk('IEND', new Uint8Array(0))];
+  ihdr[8] = 8; ihdr[9] = type;
+  const row = width * bpp;
+  const raw = new Uint8Array(height * (row + 1));
+  // Truecolour rows are written with the Sub filter (each byte less the one a pixel to its left),
+  // which turns smooth paper and soft edges into runs of small numbers that deflate well; palette
+  // indices are written as they are.
+  const sub = bpp > 1;
+  for (let y = 0; y < height; y++) {
+    const o = y * (row + 1);
+    if (!sub) { raw.set(data.subarray(y * row, (y + 1) * row), o + 1); continue; }
+    raw[o] = 1;
+    for (let i = 0; i < row; i++) raw[o + 1 + i] = (data[y * row + i] - (i >= bpp ? data[y * row + i - bpp] : 0)) & 255;
+  }
+  const parts = [new Uint8Array(SIGNATURE), chunk('IHDR', ihdr), ...extra, chunk('IDAT', await deflate(raw)), chunk('IEND', new Uint8Array(0))];
   const out = new Uint8Array(parts.reduce((s, p) => s + p.length, 0));
   let o = 0;
   for (const p of parts) { out.set(p, o); o += p.length; }
