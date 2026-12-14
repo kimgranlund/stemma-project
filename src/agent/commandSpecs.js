@@ -153,9 +153,11 @@ export function takeFlags(rest, names) {
     if (name === null || !names.includes(name)) continue;
     found.add(name);
     out += rest.slice(at, m.index);
+    // The flag and the spaces after it go; every other space stays as typed, quoted values included.
     at = /** @type {number} */ (m.index) + m[0].length;
+    while (at < rest.length && /[ \t]/.test(rest[at])) at++;
   }
-  return { rest: (out + rest.slice(at)).replace(/\s{2,}/g, ' ').trim(), found };
+  return { rest: (out + rest.slice(at)).trim(), found };
 }
 
 /**

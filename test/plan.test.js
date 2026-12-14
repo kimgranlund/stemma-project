@@ -50,7 +50,7 @@ test('a plan says when the real run would become a proposal, and why', async () 
 test('--plan and --propose do not mix; --json alone is refused', async () => {
   const s = fresh();
   const [a] = nodes(s);
-  await assert.rejects(runCommand(s, `edit moveNodes ids=${a.id} dx=1 dy=0 --plan --propose`), /--plan shows what an edit would do and keeps nothing; --propose keeps it/);
+  await assert.rejects(runCommand(s, `edit moveNodes ids=${a.id} dx=1 dy=0 --plan --propose`), /edit: --plan shows what the line would do and keeps nothing; --propose keeps it/);
   await assert.rejects(runCommand(s, `edit moveNodes ids=${a.id} dx=1 dy=0 --json`), /--json prints a plan as data; give it with --plan/);
   await assert.rejects(runCommand(s, 'find all / all >> corner --plan'), /unknown option --plan/, 'a read takes no --plan');
 });
@@ -142,4 +142,28 @@ test('apply --plan with nothing to place answers as a plan, with every skipped t
   assert.equal(r.wouldApply, false);
   assert.ok(r.diff.skipped.length > 0);
   assert.equal(s.state.log.length, 0);
+});
+
+test('review fixes: apply --bake --plan at a junction plans the forced proposal, quoted spacing survives, renames stay apart', async () => {
+  const s = fresh();
+  // A typed --plan with --propose is refused under the command's own name; a proposal the edit forces is only reported.
+  await assert.rejects(runCommand(s, `apply inkTrap 'n / all >> corner[concave][sharp]' --plan --propose`), /apply: --plan shows what the line would do and keeps nothing; --propose keeps it/);
+  const forced = s.tools.edit([{ op: 'removeOverlap', args: {} }], { plan: true, propose: true });
+  assert.equal(forced.planned, true);
+  assert.match(forced.wouldPropose, /removeOverlap always asks for review|asked to propose/);
+  assert.deepEqual(takeFlags('edit x --plan -- a  b', ['plan']).rest, 'edit x -- a  b', 'spaces inside a why are kept');
+  assert.equal(takeFlags('draw K --skeleton \'{"a":  1}\' --plan', ['plan']).rest, 'draw K --skeleton \'{"a":  1}\'');
+  // Renamed away and made again: the new glyph is created, not an edit of the old one.
+  const d = editDiff({
+    before: { o: { name: 'o', layers: { m: { width: 500, paths: [] } } } },
+    after: { o: { name: 'o', layers: { m: { width: 400, paths: [] } } }, oo: { name: 'oo', layers: { m: { width: 500, paths: [] } } } },
+    renamed: { o: 'oo' }, masterName: () => 'Regular',
+  });
+  assert.deepEqual(d.glyphs.map((g) => [g.glyph, g.change]), [['o', 'created'], ['oo', 'renamed']]);
+  // A path whose points moved and which was closed is reported both ways; key order is not a change.
+  const a = { width: 1, paths: [{ id: 'p1', closed: false, points: [{ id: 'n1', x: 0, y: 0, kind: 'node' }] }] };
+  const b = { width: 1, paths: [{ closed: true, id: 'p1', points: [{ y: 5, x: 0, id: 'n1', kind: 'node' }] }] };
+  assert.deepEqual(layerDiff(a, b), { moved: [{ id: 'n1', dx: 0, dy: 5 }], paths: { changed: ['p1'] } });
+  const c = { width: 1, paths: [{ closed: false, id: 'p1', points: [{ kind: 'node', id: 'n1', x: 0, y: 0 }] }] };
+  assert.deepEqual(layerDiff(a, c), {}, 'the same path with its keys in another order is no change');
 });

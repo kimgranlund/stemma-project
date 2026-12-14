@@ -34,7 +34,7 @@
  * @property {'created' | 'deleted' | 'edited' | 'renamed'} change
  * @property {string} [from] for a renamed glyph, its name before
  * @property {MasterDiff[]} [masters] the masters whose layer changed; for a created glyph, what each master's layer holds
- * @property {string[]} [fields] glyph fields that changed (unicodes, category, anatomy, intermediates, …)
+ * @property {string[]} [fields] glyph fields that changed (unicodes, category, anatomy, intermediates, …); for a created glyph, the fields it is made with
  */
 /**
  * @typedef {object} EditDiff
@@ -49,7 +49,9 @@
 
 const r3 = (/** @type {number} */ v) => Math.round(v * 1000) / 1000;
 const ids = (/** @type {any[] | undefined} */ list, key = 'id') => new Map((list ?? []).map((x, i) => [x[key] ?? `#${i}`, x]));
-const same = (/** @type {any} */ a, /** @type {any} */ b) => a === b || JSON.stringify(a) === JSON.stringify(b);
+/** JSON with keys sorted, so two records that differ only in key order read as the same. @param {any} v @returns {string} */
+const stable = (v) => (v && typeof v === 'object' ? (Array.isArray(v) ? `[${v.map(stable).join(',')}]` : `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${stable(v[k])}`).join(',')}}`) : JSON.stringify(v) ?? 'null');
+const same = (/** @type {any} */ a, /** @type {any} */ b) => a === b || stable(a) === stable(b);
 /** The object without its empty lists, empty objects and nulls. @template {Record<string, any>} T @param {T} o @returns {T} */
 const nonEmpty = (o) => { for (const k of Object.keys(o)) if (o[k] == null || (Array.isArray(o[k]) && !o[k].length) || (typeof o[k] === 'object' && !Array.isArray(o[k]) && !Object.keys(o[k]).length)) delete o[k]; return o; };
 
@@ -85,7 +87,8 @@ export function layerDiff(a, b) {
     const order = kept(was.points, now) !== kept(path.points, old);
     if (order) reordered.push(pid);
     const listed = order || moved.length + added.length + removed.length + retyped.length > before;
-    if (!listed && !same(was, path)) pathChanged.push(pid);
+    // Fields of the path itself (closed, a name) are listed even when its points changed too.
+    if (!same({ ...was, points: null }, { ...path, points: null }) || (!listed && !same(was, path))) pathChanged.push(pid);
   }
   const ca = ids(a.components), cb = ids(b.components);
   const cMoved = [], cChanged = [];
@@ -140,15 +143,18 @@ export function editDiff({ before, after, masterName, renamed = {}, kerning, fie
   for (const name of Object.keys(after)) {
     if (renamedTo.has(name) && !after[name]) continue;
     const from = renamedFrom.get(name);
-    const a = from ? before[from] : before[name], b = after[name];
+    // A name renamed away and made again is a new glyph, not an edit of the old one.
+    const a = from ? before[from] : renamedTo.has(name) ? undefined : before[name], b = after[name];
     if (!a && !b) continue;
     if (!a) {
       // A created glyph lists what each master's layer holds, as additions to an empty layer of the same width.
       const masters = Object.entries(b.layers ?? {}).map(([mid, l]) => {
-        touched.add(mid);
-        return { master: masterName(mid), ...layerDiff({ paths: [], components: [], anchors: [], treatments: [], width: l.width }, { ...l, lib: undefined, ufoExtra: undefined }) };
-      }).filter((m) => Object.keys(m).length > 1);
-      glyphs.push(nonEmpty(/** @type {GlyphDiff} */ ({ glyph: name, change: 'created', masters })));
+        const { other, ...d } = layerDiff({ paths: [], components: [], anchors: [], treatments: [], width: l.width }, l);
+        return { master: masterName(mid), mid, ...d };
+      }).filter((m) => Object.keys(m).length > 2);
+      for (const m of masters) touched.add(m.mid);
+      const fields = Object.keys(b).filter((k) => !GLYPH_SKIP.has(k) && b[k] != null).sort();
+      glyphs.push(nonEmpty(/** @type {GlyphDiff} */ ({ glyph: name, change: 'created', masters: masters.map(({ mid, ...m }) => m), fields })));
       continue;
     }
     if (!b) { glyphs.push({ glyph: name, change: 'deleted' }); continue; }
@@ -198,10 +204,10 @@ function moveText(/** @type {Move[]} */ moves) {
 export function diffText(d) {
   const lines = [`${plural(d.counts.glyphs, 'glyph')}, ${plural(d.counts.masters, 'master')}, ${plural(d.counts.moved, 'point')} moved`];
   for (const g of d.glyphs) {
-    if (g.change === 'deleted' || (g.change === 'created' && !g.masters?.length)) { lines.push(`${g.glyph}: ${g.change}`); continue; }
-    if (g.change === 'created') lines.push(`${g.glyph}: created`);
+    if (g.change === 'deleted') { lines.push(`${g.glyph}: deleted`); continue; }
+    if (g.change === 'created') lines.push(`${g.glyph}: created${g.fields?.length ? ` with ${g.fields.join(', ')}` : ''}`);
     if (g.change === 'renamed') lines.push(`${g.glyph}: renamed from ${g.from}`);
-    if (g.fields?.length) lines.push(`${g.glyph}: changed ${g.fields.join(', ')}`);
+    if (g.change !== 'created' && g.fields?.length) lines.push(`${g.glyph}: changed ${g.fields.join(', ')}`);
     for (const m of g.masters ?? []) {
       const parts = [];
       if (m.moved?.length) parts.push(`moved ${moveText(m.moved)}`);

@@ -673,6 +673,9 @@ export async function runCommand(session, line, { record = true } = {}) {
       const late = rest.split(/\s+--\s+/).slice(1).join(' -- ').match(/(?:^|\s)--(plan|json)(?=\s|$)/);
       if (late) refuse(`${cmd}: --${late[1]} goes before the -- why, as in ${cmd} … --${late[1]} -- why; after it, it would be part of the why and the edit would run.`);
       if (taken.found.has('json') && !taken.found.has('plan')) refuse(`${cmd}: --json prints a plan as data; give it with --plan, as in ${cmd} … --plan --json`);
+      if (taken.found.has('plan') && (cmd === 'propose' || takeFlags(taken.rest, ['propose']).found.has('propose'))) {
+        refuse(`${cmd}: --plan shows what the line would do and keeps nothing; ${cmd === 'propose' ? 'propose' : '--propose'} keeps it to accept later. Give one.`);
+      }
       if (taken.found.has('plan')) {
         let r;
         try {

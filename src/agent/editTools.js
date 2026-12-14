@@ -192,11 +192,10 @@ export function editTools(shared) {
      * proposal and nothing changes until commit.
      * @param {{ op: string, args?: Record<string, any>, glyph?: string, master?: string, allMasters?: boolean, scope?: 'this' | 'all' }[]} steps
      * With plan: true it runs the steps, returns the diff (diffFormat.js) and drops the result: no
-     * $p number, no history, no checkpoint, nothing changed.
+     * $p number, no history, no checkpoint, nothing changed; propose then only says the real run would propose.
      * @param {{ why?: string, glyph?: string, master?: string, allMasters?: boolean, propose?: boolean, proposeReason?: string, plan?: boolean, skipped?: any[] }} [opts]
      */
     edit(steps, { why = '', glyph, master, allMasters, propose = false, proposeReason, plan = false, skipped } = {}) {
-      if (plan && propose) throw new Error('edit: --plan shows what an edit would do and keeps nothing; --propose keeps it to accept later. Give one.');
       if (!Array.isArray(steps)) steps = [steps];
       for (const st of steps) checkStep(st); // one envelope (A2), before anything reads a step
       // Baking needs the font's units per em, treatment defaults and master names.
@@ -326,7 +325,7 @@ export function editTools(shared) {
       const T = treatments[type];
       if (!T) {
         const c = vocab.get(type);
-        if (!c) s.words.add(treatment, { source: 'apply' });
+        if (!c && !plan) s.words.add(treatment, { source: 'apply' }); // a plan keeps nothing, the queue included
         throw new Error(`apply: ${c ? `${c.prefLabel} (${type})` : treatment} is not built yet. Treatments: ${Object.keys(treatments).join(', ')}. Use find and edit with L0 steps meanwhile.`);
       }
       if (masters !== 'all') throw new Error(`apply: ${type} adds nodes, so it runs in every master to keep them compatible. Leave masters as 'all'.`);
@@ -428,11 +427,12 @@ export function editTools(shared) {
         proposeReason: bakeJunctions ? 'baking traps at junctions removes overlap, which always asks for review' : undefined,
         plan, skipped,
       });
-      if (plan) return { ...summary, ...r };
-      s.log.push({ tool: 'apply', treatment: type, selector: typeof selector === 'string' ? selector : (typeof target === 'string' ? target : undefined), params: effective, placed: count, mode, result: r.proposal ?? 'applied' });
       // Re-applying to a corner that already has a trap replaces its params; say so once.
       const replaced = r.warnings.filter((w) => w.startsWith('treatmentReplaced')).length;
-      return { ...summary, ...r, replaced, warnings: r.warnings.filter((w) => !w.startsWith('treatmentReplaced')) };
+      const folded = { ...summary, ...r, replaced, warnings: r.warnings.filter((w) => !w.startsWith('treatmentReplaced')) };
+      if (plan) return folded;
+      s.log.push({ tool: 'apply', treatment: type, selector: typeof selector === 'string' ? selector : (typeof target === 'string' ? target : undefined), params: effective, placed: count, mode, result: r.proposal ?? 'applied' });
+      return folded;
     },
     /**
      * Draw a letter from a skeleton and the font's own measurements, in every master,
