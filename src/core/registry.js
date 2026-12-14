@@ -10,6 +10,7 @@
 
 import { clone } from './model.js';
 import { validate } from './schema.js';
+import { canonicalJSON, textHash } from './digest.js';
 
 /** @import { Font, Layer, OpContext } from './types.js' */
 
@@ -290,8 +291,28 @@ export function createRegistry() {
     return { name: d.name, namespace: d.namespace, scope: d.scope, summary: d.summary, args: d.args, effects: d.effects, masters: d.masters, example: d.example, ...(d.inverse ? { inverse: d.inverse } : {}) };
   }
 
+  /**
+   * Each op's version: a short hash of its scope and argument schema, so a saved script can tell
+   * which of the ops it used read their arguments differently now. names: only these ops (an old
+   * name counts as its op); default every op.
+   * @param {string[]} [names]
+   * @returns {Record<string, string>}
+   */
+  function opVersions(names) {
+    const pick = names ? [...new Set(names.filter((n) => defs.has(n) || aliases.has(n)).map((n) => aliases.get(n)?.to ?? n))].sort() : [...defs.keys()].sort();
+    return Object.fromEntries(pick.map((n) => {
+      const d = /** @type {RegisteredOp} */ (defs.get(n));
+      return [n, /** @type {string} */ (textHash(canonicalJSON({ scope: d.scope, args: d.args })))];
+    }));
+  }
+
+  /** The op set's version: a short hash of every op's name and version, whatever order they were defined in. */
+  function version() {
+    return /** @type {string} */ (textHash(Object.entries(opVersions()).map(([n, v]) => `${n}=${v}`).join('\n')));
+  }
+
   return {
-    define, apply, list, describe, get, renamed,
+    define, apply, list, describe, get, renamed, opVersions, version,
     has: (/** @type {string} */ n) => defs.has(n) || aliases.has(n),
     names: () => [...defs.keys()],
     /** The current name for an op name, old or new. */
