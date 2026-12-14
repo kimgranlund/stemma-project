@@ -31,6 +31,7 @@ import { masterById } from '../src/core/model.js';
 import { assertOne, runCall } from './run.mjs';
 import { modelView } from './modelView.mjs';
 import { makeAttachment, sniffType, createImageShelf } from '../src/agent/images.js';
+import { backgroundImageHashes } from '../src/core/backgroundImage.js';
 import { createMemoryFS } from '../src/store/fs.js';
 import { createProjectStore } from '../src/store/store.js';
 import { createFileService } from '../src/store/files.js';
@@ -92,9 +93,10 @@ export async function startCase(c) {
   const session = createSession({ font: createSampleFont(), glyph: c.glyph ?? 'n' });
   // A project store in memory, as the page has, so derive, sample and project run as they do there.
   createFileService({ store: createProjectStore(createMemoryFS()), session, download: () => {} });
-  // The case's images are the ones the chat holds, so a step can place only those (addImage).
+  // The case's images are held as the composer holds a message's images while its first turn runs
+  // (issue #276), so a step can place only those (addImage) and the same-turn case is exercised.
   const shelf = createImageShelf();
-  for (const att of await Promise.all((c.images ?? []).map(loadCaseImage))) shelf.keep(att);
+  for (const att of await Promise.all((c.images ?? []).map(loadCaseImage))) shelf.hold(att);
   session.useImages(shelf);
   if (c.master) session.canvas.setMaster(masterById(session.font, c.master).id);
   // The screen the page has (src/app.js): the manifest, the Glyphs pane, the Chat tab and the Select tool, unless the case says otherwise.
@@ -104,7 +106,7 @@ export async function startCase(c) {
   if (c.selection) session.canvas.setSelection(c.selection);
   // Setup is not the agent's work: its undo steps are dropped and the start state is after it.
   session.state.undoStack = [];
-  return { session, startFont: session.font };
+  return { session, startFont: session.font, shelf };
 }
 
 /** Score a finished case: every expect assertion plus "nothing outside touches changed". */
@@ -155,7 +157,7 @@ function viewKey(session) {
 }
 
 async function runLive(c, { url }) {
-  const { session, startFont } = await startCase(c);
+  const { session, startFont, shelf } = await startCase(c);
   const rec = { id: c.id, category: c.category, turnsSent: 0, asked: null, calls: 0, toolErrors: 0, modelCalls: 0, usage: {}, models: [], fallback: false, errors: [], replies: [] };
   let reply = '';
   const chat = createChat({
@@ -181,6 +183,7 @@ async function runLive(c, { url }) {
     rec.turnsSent++;
     // The selection goes with the message as the composer's chip sends it.
     const ok = await chat.send(text, { context: session.selectionContext()?.note ?? null, view: session.viewContext()?.note ?? null, images });
+    shelf.settle(images, { kept: ok, used: backgroundImageHashes(session.font) });
     images = [];
     rec.replies.push(reply.trim());
     return ok;
