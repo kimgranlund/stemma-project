@@ -2129,6 +2129,71 @@
    ]
   },
   {
+   "id": "image-score-weight-bolt-m",
+   "category": "image",
+   "glyph": "M.alt",
+   "master": "Light",
+   "images": [
+    "images/bolt-m.png"
+   ],
+   "setup": [
+    "edit [{\"op\":\"createGlyph\",\"args\":{\"glyph\":\"M.alt\"}}] -- start",
+    {
+     "tool": "reference",
+     "input": {
+      "action": "calibrate",
+      "image": "sha256:2c9356ab479432a6efc6bbd1884f19d56013913ed6ab021587c3fd74af86e767",
+      "glyph": "M.alt",
+      "left": 50
+     }
+    },
+    {
+     "tool": "reference",
+     "input": {
+      "action": "trace",
+      "glyph": "M.alt",
+      "mode": "polygon"
+     }
+    },
+    "edit [{\"op\":\"offsetPaths\",\"glyph\":\"M.alt\",\"master\":\"Light\",\"args\":{\"distance\":15}}] -- drawn too heavy"
+   ],
+   "turns": [
+    "The Light M.alt looks heavier than the logo it came from. Measure its style against the image and fix the stroke weight so it matches, keeping the shape."
+   ],
+   "touches": [
+    "M.alt/Light"
+   ],
+   "calls": [
+    {
+     "tool": "reference",
+     "input": {
+      "action": "score",
+      "glyph": "M.alt"
+     }
+    },
+    "edit [{\"op\":\"offsetPaths\",\"glyph\":\"M.alt\",\"master\":\"Light\",\"args\":{\"distance\":-15}}] -- Strokes 30 units too thick: back to the logo's weight"
+   ],
+   "expect": [
+    {
+     "ink": "M.alt/Light",
+     "y": 20,
+     "widths": [
+      100,
+      100
+     ],
+     "tolerance": 6
+    },
+    {
+     "matchesImage": "M.alt/Light",
+     "image": "images/bolt-m.png",
+     "minIou": 0.95
+    },
+    {
+     "compatible": true
+    }
+   ]
+  },
+  {
    "id": "kern-pair-light",
    "category": "kerning",
    "turns": [

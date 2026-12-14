@@ -4,7 +4,7 @@
 // image the model reads; brief measures its style. The measuring is src/reference/; every change
 // to the font goes through edit as ordinary steps (addImage, setImage, deletePath, addPath).
 
-import { decodeImage, readReference, calibrate, traceReference, compareReference, briefReference, DIFF_LEGEND } from '../reference/index.js';
+import { decodeImage, readReference, calibrate, traceReference, compareReference, briefReference, scoreReference, DIFF_LEGEND } from '../reference/index.js';
 import { masterById, masterOfTarget, resolveTarget } from '../core/model.js';
 import { imageHash } from '../core/backgroundImage.js';
 import { toBase64 } from './images.js';
@@ -113,7 +113,15 @@ export function referenceTools(shared) {
       return { ...where, action, ...b };
     }
 
-    throw new Error(`reference: action is calibrate, trace, compare or brief, not ${action}`);
+    if (action === 'score') {
+      const place = placementOf(layer, hash, 'score');
+      if (!layer) throw new Error(`reference score: no glyph ${glyph}`);
+      const ink = inkOf(layer, master.id).layer;
+      const m = scoreReference(r, place, ink.paths, { region: input.region ?? null, capHeight: master.metrics?.capHeight });
+      return { ...where, action, ...m, verdict: m.off.length ? `${m.matched} of ${m.scored} facets match; off: ${m.off.join(', ')}` : `all ${m.scored} measured facets match` };
+    }
+
+    throw new Error(`reference: action is calibrate, trace, compare, brief or score, not ${action}`);
   }
 
   /** What an edit did, in a line the model can use. */

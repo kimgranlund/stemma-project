@@ -4,7 +4,9 @@
 import anatomy from './schemes/anatomy.json' with { type: 'json' };
 import caseScheme from './schemes/case.json' with { type: 'json' };
 import check from './schemes/check.json' with { type: 'json' };
+import classification from './schemes/classification.json' with { type: 'json' };
 import contour from './schemes/contour.json' with { type: 'json' };
+import designQuality from './schemes/designQuality.json' with { type: 'json' };
 import geometricDetail from './schemes/geometricDetail.json' with { type: 'json' };
 import glyphCategory from './schemes/glyphCategory.json' with { type: 'json' };
 import layerKind from './schemes/layerKind.json' with { type: 'json' };
@@ -18,4 +20,4 @@ import unit from './schemes/unit.json' with { type: 'json' };
 import vague from './schemes/vague.json' with { type: 'json' };
 
 /** The scheme files as stored: concept ids are `scheme:kebab-id`, with a camelCase `code`. */
-export const files = [anatomy, caseScheme, check, contour, geometricDetail, glyphCategory, layerKind, model, nodeType, operation, property, segmentType, treatment, unit, vague];
+export const files = [anatomy, caseScheme, check, classification, contour, designQuality, geometricDetail, glyphCategory, layerKind, model, nodeType, operation, property, segmentType, treatment, unit, vague];

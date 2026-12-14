@@ -374,6 +374,10 @@ Added 11 December 2026, bringing in the prototype's knowledge:
 - **kb on an operation means the same job or a narrower one.** The linked concept's contract then applies to the operation and is tested. A loose resemblance is not a kb link: `connectEnds`, `correctDirection`, `attachTreatment` and `addStroke` have none. The two component links (`addComponent`, `decomposeComponents`) are not contract-tested yet, because the checkers read paths only. `transform` links both `operation:move-points` and `operation:transform-points`, since it does both. On other schemes `kb` keeps its looser meaning, a related sourced concept.
 - **kb ids are checked against a snapshot.** `test/fixtures/prototype/kb-ids.json` lists every concept id at one prototype commit; `npm run validate` fails on a kb id it does not hold, and `npm run kb-coverage` reports coverage both ways.
 
+Added 14 December 2026, for drawing from a reference image (`reference-images.md`):
+
+- **Two new schemes: `designQuality` and `classification`.** `designQuality` is a thesaurus of the measurable facets the reference tool's scoring matrix compares. `classification` is a taxonomy of Google Fonts genres, historical classes and the ten IBM family classes, judged and never measured. Every concept links by `kb` to the prototype's sourced concept. A label that would add a sense to an existing word gets a fuller form instead ("serif typeface", "slab serif typeface"), so "add serifs" still resolves to the treatment.
+
 ### Next steps
 
 1. Agree the operation names with the tool API thread so the `operation` scheme and the API share ids.

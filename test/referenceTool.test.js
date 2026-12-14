@@ -132,3 +132,25 @@ test('the eval image is the fixture bolt M, and matchesImage fails an outline th
   font.glyphs.n.layers['m-light'] = bolt;
   assert.equal(assertOne(at, { font }), null);
 });
+
+test('score sets the reference style beside the outline facet by facet, and names the facets that are off', async () => {
+  const { session, att, tools } = await setup();
+  const { vocab } = await import('../src/vocab/index.js');
+  const { MATRIX_FACETS } = await import('../src/reference/index.js');
+  assert.deepEqual(MATRIX_FACETS.filter((f) => !vocab.get(f)), [], 'every row names a vocabulary concept');
+  const call = async (input) => { const r = await tools.dispatch(session, 'reference', input); assert.equal(r.isError, false, String(r.content)); return JSON.parse(/** @type {string} */ (r.content)); };
+  await call({ action: 'calibrate', image: att.ref, glyph: 'M.alt' });
+  await call({ action: 'trace', glyph: 'M.alt', mode: 'polygon' });
+  let m = await call({ action: 'score', glyph: 'M.alt' });
+  assert.deepEqual(m.off, [], JSON.stringify(m.rows));
+  assert.equal(m.matched, m.scored);
+  const stroke = m.rows.find((r) => r.facet === 'design-quality:stroke-width');
+  assert.ok(Math.abs(stroke.reference - 100) <= 3 && stroke.match, JSON.stringify(stroke));
+  // 15 units bolder all round: the strokes are 30 units thicker, and the matrix says so.
+  await runCommand(session, 'edit [{"op":"offsetPaths","glyph":"M.alt","master":"Light","args":{"distance":15}}] -- Too bold');
+  m = await call({ action: 'score', glyph: 'M.alt' });
+  assert.ok(m.off.includes('design-quality:stroke-width'), JSON.stringify(m.off));
+  assert.match(m.verdict, /facets match; off: .*stroke-width/);
+  const thick = m.rows.find((r) => r.facet === 'design-quality:stroke-width');
+  assert.ok(thick.difference >= 25 && thick.difference <= 35, JSON.stringify(thick));
+});

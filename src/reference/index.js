@@ -16,6 +16,7 @@ import { transformOf, detectLines, placementFor } from './calibrate.js';
 import { polygonsOf, fillPolygons } from './raster.js';
 import { compareMasks, diffImage, DIFF_LEGEND, PASS_IOU } from './compare.js';
 import { styleBrief } from './brief.js';
+import { scoringMatrix } from './matrix.js';
 import { polygonArea, bboxOf } from '../core/geometry.js';
 /** @import { RGBAImage } from './png.js' */
 /** @import { PixelBox } from './bitmap.js' */
@@ -23,6 +24,7 @@ import { polygonArea, bboxOf } from '../core/geometry.js';
 /** @typedef {{ width: number, height: number, ink: Uint8Array, threshold: number, inverted: boolean, mask: Uint8Array }} Reference */
 
 export { PASS_IOU, DIFF_LEGEND, transformOf };
+export { MATRIX_FACETS } from './matrix.js';
 
 /**
  * Decode image bytes to RGBA: PNG in plain JS anywhere; JPEG, GIF and WebP through the
@@ -167,6 +169,22 @@ export async function compareReference(r, place, paths, { region = null, image =
   const baselineRow = Math.round(tf.toPixels({ x: 0, y: 0 }).y);
   const diff = image ? await diffImage(r.mask, drawn, r.width, win, { baselineRow }) : null;
   return { ...result, diff };
+}
+
+/**
+ * The scoring matrix: the reference's style brief beside the drawing's, over the window compare
+ * uses, one row per measurable facet (matrix.js).
+ * @param {Reference} r @param {Placement} place @param {Parameters<typeof polygonsOf>[0]} paths
+ * @param {{ region?: number[] | null, capHeight?: number }} [opts]
+ */
+export function scoreReference(r, place, paths, { region = null, capHeight } = {}) {
+  const { win, drawn, tf } = matchReference(r, place, paths, { region });
+  const window = tf.boxToUnits(win);
+  /** @type {Reference} */
+  const outline = { ...r, mask: drawn, ink: drawn.map((v) => (v ? 255 : 0)), threshold: 127.5, inverted: false };
+  const reference = briefReference(r, place, { region: window, capHeight });
+  const drawing = briefReference(outline, place, { region: window, capHeight });
+  return { window, ...scoringMatrix(reference, drawing) };
 }
 
 /**
