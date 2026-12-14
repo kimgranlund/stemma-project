@@ -766,23 +766,40 @@ const decisions = {
   expect: ['docs/design/a.md undated decision', 'docs/design/b.md no decisions'],
 };
 
-// X10: every op is exercised by at least one geometric eval case. An op counts as named when a case's
-// calls spell it as a step (`"op": "name"`, also inside a CLI line's JSON) or as the CLI `edit name`.
-// Today's gaps are in the baseline; a new op must arrive with a case (rule X10).
+// X10: every op is exercised by at least one geometric eval case. The cases run with each op's
+// function wrapped, so an op counts however a case reaches it (edit, propose then commit, tune, derive,
+// anatomy --tag, a restore). Only cases that pass, end without a refusal and change the font count:
+// a case that checks a refusal, or a proposal left open, pins no geometry. Today's gaps are in the
+// baseline; a new op must arrive with a case (rule X10).
 const opEvals = {
   name: 'op-evals',
   criteria: 'X10',
-  input: async (root) => ({
-    ops: (await import('../../src/kernel/index.js')).registry.list().map((o) => o.name),
-    calls: JSON.parse(readFileSync(join(root, 'evals', 'geometric.json'), 'utf8')).cases.map((c) => JSON.stringify(c.calls ?? [])).join('\n'),
-  }),
-  scan({ ops, calls }) {
-    const named = new Set();
-    for (const m of calls.matchAll(/op\\*"\s*:\s*\\*"([A-Za-z]+)/g)) named.add(m[1]);
-    for (const m of calls.matchAll(/\bedit ([a-z][A-Za-z]+)\b/g)) named.add(m[1]);
-    return ops.filter((o) => !named.has(o)).map((o) => ({ key: o, message: `${o}: no case in evals/geometric.json calls this op; add one that checks its geometry (rule X10)` }));
+  input: async () => {
+    const { registry } = await import('../../src/kernel/index.js');
+    const { loadCases, runCase } = await import('../../evals/run.mjs');
+    const ops = registry.list().map((o) => o.name);
+    /** @type {Set<string> | null} */
+    let seen = null;
+    const restore = [];
+    for (const name of ops) {
+      const d = registry.get(name);
+      const fn = d.fn;
+      d.fn = (...a) => { const r = fn(...a); seen?.add(name); return r; };
+      restore.push(() => { d.fn = fn; });
+    }
+    const covered = new Set();
+    try {
+      for (const c of loadCases()) {
+        seen = new Set();
+        const r = await runCase(c);
+        if (r.pass && !r.refused && r.changed) for (const o of seen) covered.add(o);
+      }
+    } finally { seen = null; for (const f of restore) f(); }
+    return { ops, covered };
   },
-  bad: { ops: ['insertNode', 'moveNodes', 'addPath', 'closePath'], calls: JSON.stringify([{ tool: 'edit', input: { steps: [{ op: 'insertNode' }] } }, 'edit [{"op":"moveNodes"}]', 'edit addPath x']) + ' closePath' },
+  scan: ({ ops, covered }) => ops.filter((o) => !covered.has(o))
+    .map((o) => ({ key: o, message: `${o}: no passing case in evals/geometric.json runs this op and changes the font; add one that checks its geometry (rule X10)` })),
+  bad: { ops: ['insertNode', 'closePath'], covered: new Set(['insertNode']) },
   expect: ['closePath'],
 };
 

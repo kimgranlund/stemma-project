@@ -175,8 +175,8 @@ test('a change from one split scene to another keeps the focus on the split half
   assert.deepEqual([s.state.scene, s.state.split, s.state.focus], ['line', 'grid', 'main']);
 });
 
-// S4 (one kernel): a canvas gesture and the agent's edit with the same steps reach the same font, and
-// each one's script line replays to that font on a fresh session.
+// S4 (one kernel): a canvas gesture and the agent's edit with the same steps reach the same font and the
+// same one-step undo history, and each one's script line replays to that font on a fresh session.
 test('a gesture and an agent edit with the same steps give the same font, and both lines replay to it', async () => {
   const cases = [
     [{ op: 'moveNodes', args: { ids: ['n2', 'h3'], dx: 7, dy: -3 } }],
@@ -193,6 +193,8 @@ test('a gesture and an agent edit with the same steps give the same font, and bo
     assert.equal(r.isError, false, r.content);
     assert.notDeepEqual(glyphsJSON(viaCanvas.font), glyphsJSON(fresh('o').font), `${steps[0].op} changed nothing`);
     assert.deepEqual(glyphsJSON(viaCanvas.font), glyphsJSON(viaAgent.font), `${steps[0].op}: the two surfaces disagree`);
+    assert.deepEqual(viaCanvas.tools.history(), viaAgent.tools.history(), `${steps[0].op}: the two undo histories differ`);
+    assert.equal(viaCanvas.tools.history().undo.length, 1);
     for (const source of [viaCanvas, viaAgent]) {
       const b = fresh();
       await replay(b, source.scriptText());

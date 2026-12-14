@@ -526,7 +526,8 @@ export async function runCase(c) {
     catch (err) { msg = `assertion threw: ${err.message}`; }
     if (msg) failures.push(msg);
   }
-  return { id: c.id, category: c.category, pass: failures.length === 0, failures };
+  // refused and changed let a caller tell a case that checks an edit from one that checks a refusal or a proposal (op-evals).
+  return { id: c.id, category: c.category, pass: failures.length === 0, failures, refused: error !== null, changed: session.font !== startFont };
 }
 
 async function main() {
