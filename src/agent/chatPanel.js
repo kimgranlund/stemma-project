@@ -9,6 +9,7 @@ import { runCommand } from './cli.js';
 import { isCommand } from '../tools/commands.js';
 import { renderInto } from './markdown.js';
 import { imageInfo } from './images.js';
+import { backgroundImageHashes } from '../core/backgroundImage.js';
 
 // Tool lines longer than this show their start only, until clicked.
 const TOOL_LINE_CHARS = 140;
@@ -207,16 +208,18 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
     if (attached) line('attached', `with ${attached.label}`);
     if (thread) line('attached', `about ${thread.label}`);
     const context = [thread?.note, attached?.note].filter(Boolean).join('\n') || null;
+    // The images are the agent's to use while the turn runs (reference calibrate, addImage);
+    // they are written to the project only if the turn is kept, below (issue #276).
+    for (const att of sent) images?.shelf.hold(att);
     let kept = false;
     try { kept = await chat.send(text, { context, view: session.viewContext?.()?.note ?? null, images: sent }); }
     catch (err) { line('error', err.message); }
     finally { root.classList.remove('busy'); reply = null; }
     // A kept turn's images are in the chat, so the next save writes them; otherwise (refused,
-    // failed, stopped) the chat kept nothing, and they wait in the composer again.
-    for (const att of sent) {
-      if (kept) images?.shelf.keep(att);
-      else { try { images?.draft.add(att); } catch { /* the draft filled up meanwhile; the person sees the error above */ } }
-    }
+    // failed, stopped) the chat kept nothing, and they wait in the composer again. An image a
+    // layer now traces over stays either way, so the canvas can draw it and a save writes it.
+    images?.shelf.settle(sent, { kept, used: backgroundImageHashes(session.font) });
+    if (!kept) for (const att of sent) { try { images?.draft.add(att); } catch { /* the draft filled up meanwhile; the person sees the error above */ } }
   }
 
   // The selection as a chip in the composer: it goes with the next message, updates as the

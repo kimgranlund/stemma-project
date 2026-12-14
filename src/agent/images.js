@@ -249,23 +249,37 @@ export function createImageDraft({ perMessage = IMAGE_LIMITS.perMessage } = {}) 
  * opened() starts over for another project: images sent before it stay for reports and for tracing,
  * and are written to it only once one of its layers traces over them. loaded([[path, bytes]]) takes
  * the opened project's own images and returns their hashes: a file whose bytes do not hash to its
- * name is left out. get(hash) finds either kind; all() lists the chat's only.
+ * name is left out. hold(att) makes an image being sent findable while its turn runs, so the
+ * agent's tools (reference, addImage) can use it in that turn (issue #276); settle(atts, { kept, used })
+ * ends the turn: an image is kept if the chat kept the turn or a layer now traces over it (used: its
+ * hashes), and let go otherwise, so a dropped turn leaves nothing behind. get(hash) finds any of
+ * the three kinds; all() lists the images the chat kept, not held or on-disk ones.
  */
 export function createImageShelf() {
   const byHash = new Map();
+  const held = new Map(); // images of the turn being sent, until settle
   const onDisk = new Map(); // the open project's own images, read from its attachments/ folder
   let forProject = new Set(); // hashes sent while this project was open
   let written = new Set();
   const listeners = new Set();
   const notify = () => { for (const fn of listeners) fn(); };
-  return {
-    keep(att) { byHash.set(att.hash, att); forProject.add(att.hash); notify(); },
-    get: (hash) => { const h = String(hash).replace(/^sha256:/, ''); return byHash.get(h) ?? onDisk.get(h) ?? null; },
+  const shelf = {
+    keep(att) { byHash.set(att.hash, att); held.delete(att.hash); forProject.add(att.hash); notify(); },
+    hold(att) { if (!byHash.has(att.hash) && !onDisk.has(att.hash)) held.set(att.hash, att); },
+    settle(atts, { kept = false, used = [] } = {}) {
+      const inUse = new Set(used);
+      for (const att of atts) {
+        if (kept || inUse.has(att.hash)) shelf.keep(att);
+        else held.delete(att.hash);
+      }
+    },
+    get: (hash) => { const h = String(hash).replace(/^sha256:/, ''); return byHash.get(h) ?? held.get(h) ?? onDisk.get(h) ?? null; },
     all: () => [...byHash.values()],
     pending(hashes = []) {
       const out = {};
       for (const hash of new Set([...forProject, ...hashes])) {
-        const att = byHash.get(hash);
+        // A held image counts only through hashes: placed behind a layer while its turn runs.
+        const att = byHash.get(hash) ?? held.get(hash);
         if (!att) continue;
         const p = attachmentPath(att);
         if (!written.has(p)) out[p] = att.bytes;
@@ -289,4 +303,5 @@ export function createImageShelf() {
     },
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
   };
+  return shelf;
 }
