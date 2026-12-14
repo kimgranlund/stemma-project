@@ -254,7 +254,8 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
     if (!(/** @type {Element} */ (e.target)).closest?.('.context-remove')) return;
     session.canvas.setSelectionInChat(false); input.focus();
   }, { signal });
-  if (session.subscribe) signal.addEventListener('abort', session.subscribe((why) => { if (why !== 'preview') showContext(); }));
+  // showContext keys on the chip's label and draws only when it changes, so it can run on every emit (P2).
+  if (session.subscribe) signal.addEventListener('abort', session.subscribe(() => showContext()));
   showContext();
 
   form.addEventListener('submit', (e) => { e.preventDefault(); submit(); }, { signal });

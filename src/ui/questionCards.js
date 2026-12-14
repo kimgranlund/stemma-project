@@ -15,9 +15,11 @@ const CLOSE = { w: 180, h: 120 };
 
 /**
  * @param {{ session: any, chatRoot: HTMLElement, pin: HTMLElement, send: (text: string) => void,
- *   tag: (id: string) => void, onShow?: (proposalId: string | null) => void }} opts
+ *   tag: (id: string) => void, onShow?: (proposalId: string | null) => void,
+ *   ui: { questions: () => string, effect: (compute: () => any, apply: (v: any) => void) => () => void } }} opts
+ *   ui is the view state (src/ui/viewState.js): the cards redraw when its questions root changes.
  */
-export function mountQuestionCards({ session, chatRoot, pin, send, tag, onShow = () => {} }) {
+export function mountQuestionCards({ session, chatRoot, pin, send, tag, onShow = () => {}, ui }) {
   const ac = new AbortController(); // P7: dispose() takes every listener and subscription with it
   const { signal } = ac;
   // Cards and the pin are drawn from scratch: each drawing's listeners go with it.
@@ -29,8 +31,9 @@ export function mountQuestionCards({ session, chatRoot, pin, send, tag, onShow =
   const drafts = new Map();
   let shown = null; // the question whose variant is shown as the ghost
 
-  const unsubscribe = session.subscribe((why) => { if (why === 'question') refresh(); });
-  signal.addEventListener('abort', unsubscribe);
+  // A question asked, answered or cleared changes the view state's questions root (P2).
+  const stop = ui.effect(() => ui.questions(), () => refresh());
+  signal.addEventListener('abort', stop);
 
   function refresh() {
     const qs = session.state.questions;

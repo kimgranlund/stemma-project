@@ -514,7 +514,7 @@ $('redo').onclick = () => session.recorded('redo', () => session.tools.history('
 window.addEventListener('resize', requestRender);
 
 const decisions = mountDecisionCards({
-  session, chatRoot: $('chat'),
+  session, ui, chatRoot: $('chat'),
   accept: acceptDecision, reject: rejectDecision,
   showInDecisions(id) {
     layout.selectTab('decisions');
@@ -580,7 +580,7 @@ const cmdk = mountCmdk({
   },
 });
 questions = mountQuestionCards({
-  session, chatRoot: $('chat'), pin: $('thread-pin'),
+  session, ui, chatRoot: $('chat'), pin: $('thread-pin'),
   send: sendToChat,
   tag(id) {
     layout.selectTab('chat');
