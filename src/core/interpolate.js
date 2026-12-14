@@ -9,10 +9,12 @@
 //   glyphAt(font, glyph, location, opts)  -> { layer, weights, sources } or { problem }
 //   glyphAtPlaces(font, glyph, places)    -> one read-only report per place
 //   blendLayers(layers, weights, glyph)   -> { layer } or { reason }: compatible layers mixed by weight
+//   componentsAt(font, target, layer)     -> { font, problems }: the font a layer's components draw from there
 
 import { designModel } from './variation.js';
-import { drawOutSmart } from './smart.js';
-import { pathArea, pathDirection, layerBounds, ZERO_AREA } from './model.js';
+import { drawOutSmart, isSmart } from './smart.js';
+import { pathArea, pathDirection, layerBounds, ZERO_AREA, splitTarget, masterById, componentClosure } from './model.js';
+import { designAxesOf } from './designspace.js';
 /** @import { Layer, Glyph, Master, Font } from './types.js' */
 /** @import { DesignAxis } from './variation.js' */
 
@@ -170,4 +172,62 @@ export function glyphAtPlaces(font, glyph, places, { axes, draw = null }) {
     });
     return { ...head, weights: r.weights, width: r.layer.width, bounds: layerBounds(r.layer), contours, layer: r.layer };
   });
+}
+
+/** Per font, the component views componentsAt built, by target and the layer's direct bases. @type {WeakMap<object, Map<string, { font: any, problems: string[] }>>} */
+const componentViews = new WeakMap();
+
+/**
+ * The font a layer's components draw from when the layer is the one `target` names. On an
+ * intermediate layer ('m1~i1') a component draws its base as the font draws it at that location:
+ * the base's own intermediate drawing when it has one there, else the base blended there. That is
+ * what export does with a composite at a brace layer, so the canvas, the metrics, the Sidebearings
+ * pane and the metric ops agree with the font (#251 follow-up, decided 13 December 2026). The view
+ * replaces, in every base the layer reaches, the layer of the intermediate's master; any other target
+ * gets the font itself. A base that cannot be blended there keeps its master drawing and is named in
+ * problems, so a caller can say so. Cached per font, target and direct bases.
+ * @param {any} font
+ * @param {string | null | undefined} target
+ * @param {{ components?: { base: string }[] } | null | undefined} layer
+ * @returns {{ font: any, problems: string[] }}
+ */
+export function componentsAt(font, target, layer) {
+  const same = { font, problems: [] };
+  if (!font || !layer?.components?.length || target == null) return same;
+  const [mid, sid] = splitTarget(target);
+  if (!sid) return same;
+  const im = (font.designspace?.intermediates ?? []).find((/** @type {any} */ x) => x.id === sid && x.master === mid);
+  if (!im) return same;
+  const key = `${target}|${[...new Set(layer.components.map((c) => c.base))].sort().join(',')}`;
+  let views = componentViews.get(font);
+  if (!views) { views = new Map(); componentViews.set(font, views); }
+  const hit = views.get(key);
+  if (hit) return hit;
+  const names = new Set();
+  for (const c of layer.components) { names.add(c.base); componentClosure(font, c.base, names); }
+  const axes = designAxesOf(font);
+  const location = { ...Object.fromEntries(axes.map((a) => [a.tag, a.default])), ...masterById(font, mid)?.location, ...im.location };
+  const glyphs = { ...font.glyphs };
+  /** @type {string[]} */
+  const problems = [];
+  // A worklist, not the closure alone: componentClosure walks master layers, and a base's drawing at this
+  // location (its own intermediate) can place a glyph no master places (a at {500} placing ogonek).
+  const queue = [...names];
+  /** @param {string} base */
+  const reach = (base) => {
+    for (const n of [base, ...componentClosure(font, base)]) if (!names.has(n)) { names.add(n); queue.push(n); }
+  };
+  while (queue.length) {
+    const name = /** @type {string} */ (queue.shift());
+    const g = font.glyphs[name];
+    if (!g || isSmart(g)) continue; // a smart part keeps its own drawing at the placement's values
+    const r = glyphAt(font, name, location, { axes });
+    if (r.layer) {
+      glyphs[name] = { ...g, layers: { ...g.layers, [mid]: { ...r.layer, masterId: mid } } };
+      for (const c of r.layer.components ?? []) reach(c.base);
+    } else problems.push(`${name} cannot be blended at ${im.name ?? sid} (${r.problem}), so it is drawn as in its master`);
+  }
+  const view = { font: { ...font, glyphs }, problems };
+  views.set(key, view);
+  return view;
 }

@@ -53,10 +53,10 @@ function specs(registry) {
     {
       name: 'metrics',
       effect: 'read-only',
-      description: 'Spacing metrics of any glyphs, not only the one in view: advance width (what "width" means), left and right sidebearings, and the outline bounds, per master. Use it for "How wide is the Bold o?" or to match one glyph\'s spacing to another\'s.',
+      description: 'Spacing metrics of any glyphs, not only the one in view: advance width (what "width" means), left and right sidebearings, and the outline bounds, per master and per intermediate (brace) layer. Use it for "How wide is the Bold o?" or to match one glyph\'s spacing to another\'s.',
       input_schema: {
         type: 'object',
-        properties: { glyphs: strList('Glyph names, or ["all"]. Default: the glyph in view.'), master: str('One master by name. Default: every master.') },
+        properties: { glyphs: strList('Glyph names, or ["all"]. Default: the glyph in view.'), master: str('One layer: a master by name, or an intermediate layer as Light~i1. Default: every master and intermediate layer.') },
         additionalProperties: false,
       },
       run: (s, i) => s.tools.metrics(i.glyphs, i.master ? { master: i.master } : {}),
@@ -560,7 +560,8 @@ function specs(registry) {
           cut: str('Pick a placed treatment by id (t1, as cuts lists them); turns cut mode on.'),
           pane: str('The left pane to open, by id (describe("ui") lists them), or closed.'),
           tab: str('The right tab to show, by id.'),
-          tool: { type: 'string', enum: ['select', 'pen', 'measure'] },
+          // The ids of TOOLS in src/ui/uiManifest.js, which tools/ may not import; test/keymap.test.js keeps the two equal.
+          tool: { type: 'string', enum: ['select', 'lasso', 'pen', 'measure', 'hand', 'zoom'] },
           zoom: { description: '"fit", or a scale (1 is 100%).', anyOf: [{ type: 'string', enum: ['fit'] }, { type: 'number', minimum: 0.01 }] },
           offer: { type: 'string', enum: Object.keys(PAGE_ACTIONS), description: 'Put a button in the chat for a step only the person\'s click can start: a file picker (open-folder, open-zip, open-glyphs, link-folder) or reporting a problem (report-problem, export-diagnostics). Nothing happens until they click.' },
           why: str('offer: one line on the button, saying why.'),

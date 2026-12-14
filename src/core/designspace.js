@@ -110,6 +110,18 @@ export function axesOf(font) {
   return out;
 }
 
+/**
+ * The axes in design coordinates as the variation model takes them, ranges reaching every master, as
+ * designAxes in src/formats/designspace.js reads them for export (core and ops may not import formats).
+ * @param {any} font @returns {{ tag: string, min: number, max: number, default: number }[]} */
+export function designAxesOf(font) {
+  const def = defaultMasterOf(font);
+  return axesOf(font).map((/** @type {any} */ a) => {
+    const vals = font.masters.map((/** @type {any} */ m) => m.location?.[a.tag]).filter((/** @type {any} */ v) => v != null);
+    return { tag: a.tag, min: Math.min(userToDesign(a, a.minimum), ...vals), max: Math.max(userToDesign(a, a.maximum), ...vals), default: def.location?.[a.tag] ?? userToDesign(a, a.default) };
+  });
+}
+
 /** `${prefix}N` past every N in `taken`, so a deleted record's id is never given to a new one in the same list.
  * @param {Iterable<unknown>} taken
  * @param {string} prefix

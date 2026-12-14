@@ -5018,6 +5018,44 @@
    ]
   },
   {
+   "id": "space-composite-at-intermediate",
+   "category": "masters",
+   "request": "With o.copy's {500} layer open, set its right sidebearing to 50.",
+   "glyph": "o.copy",
+   "setup": [
+    "edit [{\"op\":\"createGlyph\",\"args\":{\"glyph\":\"o.copy\"}},{\"op\":\"addComponent\",\"args\":{\"base\":\"o\",\"useWidth\":true}}] -- o by reference (setup)",
+    "edit addIntermediate glyph=o master=Light location.wght=500 -- Brace layer for o at 500 (setup)",
+    "edit addIntermediate glyph=o.copy master=Light location.wght=500 -- Brace layer for o.copy at 500 (setup)"
+   ],
+   "master": "Light~i1",
+   "calls": [
+    "edit setSidebearings right=50 -- Tighten o.copy at 500"
+   ],
+   "expect": [
+    {
+     "metrics": "o.copy/Light~i1",
+     "right": 50,
+     "xMax": 535,
+     "width": 585
+    },
+    {
+     "metrics": "o.copy/Light",
+     "width": 560
+    },
+    {
+     "compatible": true
+    },
+    {
+     "onlyChanged": [
+      "o.copy"
+     ]
+    },
+    {
+     "undoDepth": 4
+    }
+   ]
+  },
+  {
    "id": "add-master-interpolated-outside",
    "category": "masters",
    "request": "Add a Black master at weight 900, blended from the others.",

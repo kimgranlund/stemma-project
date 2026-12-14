@@ -530,6 +530,8 @@ body:has(.layout.narrow) .project-name, body:has(.layout.narrow) .cmdk-open-labe
 [data-layer="selection"] .probe-label { fill: var(--warn); font-size: 11px; font-variant-numeric: tabular-nums; paint-order: stroke; stroke: var(--bg); stroke-width: 3px; }
 [data-layer="selection"] .probe-label.gap { fill: var(--muted); }
 .scene-area[data-tool="pen"] [data-layer="input"], .scene-area[data-tool="measure"] [data-layer="input"] { cursor: crosshair; }
+.scene-area[data-tool="hand"] [data-layer="input"] { cursor: grab; }
+.scene-area[data-tool="zoom"] [data-layer="input"] { cursor: zoom-in; }
 .canvas-controls { position: absolute; top: 12px; right: 12px; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
 .tension-control { display: flex; gap: 8px; align-items: center; padding: 4px 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.12); font-size: 12px; color: var(--muted); }
 .tension-control[hidden] { display: none; }

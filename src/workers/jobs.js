@@ -6,7 +6,7 @@ import { encodeLayers } from './snapshot.js';
 import { handleTask } from './tasks.js';
 import { parseSelector, selectorOptions, scopeGlyphs, scopeMasters, summarize } from '../select/selector.js';
 import { treatmentEnv } from '../treatments/index.js';
-import { layerInView, layerOrMaster } from '../core/model.js';
+import { layerInView, layerOrMaster, sourceTargets } from '../core/model.js';
 
 /**
  * Run one task over many layers: split by glyph across the pool's workers, or, with no pool,
@@ -92,12 +92,12 @@ export async function checkInPool(pool, font, glyphs) {
  * @param {any} pool
  * @param {any} font
  * @param {string[]} glyphs
- * @param {string[]} masterIds
+ * @param {string[] | null} masterIds layer targets (Light's id, or 'm1~i1' for an intermediate layer); null for every source of each glyph, its intermediate layers too
  */
 export async function boundsInPool(pool, font, glyphs, masterIds) {
-  const entries = glyphs.filter((g) => font.glyphs[g]).flatMap((g) => masterIds
-    .filter((mid) => font.glyphs[g].layers[mid])
-    .map((mid) => ({ glyph: g, master: mid, layer: font.glyphs[g].layers[mid] })));
+  const entries = glyphs.filter((g) => font.glyphs[g]).flatMap((g) => (masterIds ?? sourceTargets(font.glyphs[g]))
+    .filter((mid) => layerInView(font.glyphs[g], mid))
+    .map((mid) => ({ glyph: g, master: mid, layer: layerInView(font.glyphs[g], mid) })));
   return runOverLayers(pool, font, entries, { type: 'outlineBounds' });
 }
 

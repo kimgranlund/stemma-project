@@ -6,6 +6,7 @@
 
 import { lineOccurrence } from '../core/text.js';
 import { masterById, findPoint, componentPaths, defaultMasterOf, unitsPerEmOf, layerInView, masterOfTarget, splitTarget, targetLabel } from '../core/model.js';
+import { componentsAt } from '../core/interpolate.js';
 import { anatomyOf } from '../measure/anatomy.js';
 import { liveLayer, treatmentEnv } from '../treatments/index.js';
 import { glyphIdOf, glyphNameOf } from '../core/ids.js';
@@ -177,11 +178,14 @@ export function viewHelpers(s, { masterName }) {
     return liveLayer(layer, treatmentEnv(s.font, masterOfTarget(masterId)));
   }
 
-  /** What a layer draws: its live outline plus its components, flattened (ids prefixed c3:...). */
+  /**
+   * What a layer draws: its live outline plus its components, flattened (ids prefixed c3:...). On an
+   * intermediate layer the components draw their bases as the font draws them there (componentsAt).
+   */
   function inkOf(layer, masterId = s.master) {
     const live = liveOf(layer, masterId);
     if (!layer.components?.length) return live;
-    return { ...live, layer: { ...live.layer, paths: [...live.layer.paths, ...componentPaths(layer, s.font)] } };
+    return { ...live, layer: { ...live.layer, paths: [...live.layer.paths, ...componentPaths(layer, componentsAt(s.font, masterId, layer).font)] } };
   }
 
   /**

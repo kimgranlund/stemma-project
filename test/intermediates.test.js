@@ -354,3 +354,114 @@ test('intermediates: re-review fixes for #254 (rename in view, edits on other gl
   const xsAt = (l) => l.paths[0].points.map((q) => Math.round(q.x));
   assert.ok(xsAt(out.glyph.layers.Bold).includes(350), `t resolved in Bold: ${xsAt(out.glyph.layers.Bold)}`);
 });
+
+/** braceFont plus a composite: 'ss' places s twice; s has {500}, so ss at {500} draws s's {500} drawing. */
+function compositeFont() {
+  const font = braceFont();
+  const comp = (m) => ({ ...makeLayer('ss', m, 0, []), width: 900, components: [{ id: 'c1', base: 's', transform: [1, 0, 0, 1, 0, 0] }, { id: 'c2', base: 's', transform: [1, 0, 0, 1, 450, 0] }], masterId: m });
+  font.glyphs.ss = { name: 'ss', layers: { Light: comp('Light'), Bold: comp('Bold') }, intermediates: { i1: comp('Light') } };
+  font.glyphs.os = { name: 'os', layers: { Light: { ...comp('Light'), components: [{ id: 'c1', base: 'o', transform: [1, 0, 0, 1, 0, 0] }] }, Bold: { ...comp('Bold'), components: [{ id: 'c1', base: 'o', transform: [1, 0, 0, 1, 0, 0] }] } }, intermediates: { i1: { ...comp('Light'), components: [{ id: 'c1', base: 'o', transform: [1, 0, 0, 1, 0, 0] }] } } };
+  return font;
+}
+
+test('intermediates: on an intermediate layer a component draws its base as the font draws it there, as export does', () => {
+  const s = createSession({ font: compositeFont(), glyph: 'ss' });
+  const xsOf = (layer) => layer.paths.map((p) => p.points.map((q) => Math.round(q.x)).join(','));
+  // In Light the components draw s's Light drawing (stem 60).
+  assert.deepEqual(xsOf(s.live().layer), ['50,110,110,50', '500,560,560,500']);
+  // At {500} they draw s's own {500} drawing (stem 90), not Light's.
+  s.canvas.setMaster('Light~i1');
+  assert.deepEqual(xsOf(s.live().layer), ['50,140,140,50', '500,590,590,500']);
+  // A base without a {500} layer (o) is drawn blended there, as an instance at 500 draws it (width 600, so 40 to 560).
+  s.canvas.setGlyph('os');
+  assert.equal(s.state.master, 'Light~i1');
+  assert.deepEqual(xsOf(s.live().layer), ['40,560,560,40']);
+  // The same as the static instance at 500 draws o, which os places.
+  const inst = resolveExportTarget(s.font, { kind: 'instance', location: { wght: 500 } });
+  assert.equal(inst.layers.o.paths[0].points[1].x, 560);
+});
+
+test('intermediates: per-master read tools take Light~i1', async () => {
+  const s = createSession({ font: compositeFont(), glyph: 's' });
+  const m = s.tools.metrics(undefined, { master: 'Light~i1' });
+  assert.deepEqual(Object.keys(m.glyphs.s), ['Light~i1']);
+  assert.equal(m.glyphs.s['Light~i1'].width, 450);
+  const all = s.tools.metrics();
+  assert.deepEqual(Object.keys(all.glyphs.s), ['Light', 'Bold', 'Light~i1'], 'with no master, every source of the glyph');
+  const pooled = await s.tools.metrics('s,o', { master: 'Light~i1' });
+  assert.deepEqual(Object.keys(pooled.glyphs.s), ['Light~i1']);
+  assert.deepEqual(Object.keys(pooled.glyphs.o), [], 'o has no {500} layer');
+  assert.equal(s.tools.uses('s', { master: 'Light~i1' }).master, 'Light', 'placements are per master');
+  assert.ok(s.tools.kerning('s o', { master: 'Light~i1' }));
+  assert.ok(s.tools.spacing({ master: 'Light~i1' }));
+});
+
+test('intermediates: metrics, the Sidebearings pane and setSidebearings measure a composite at {500} as the canvas draws it', () => {
+  const s = createSession({ font: compositeFont(), glyph: 'ss' });
+  // ss at {500} places s's {500} drawing (stem 90) at 0 and 450: ink 50 to 590 in a width of 900.
+  const m = s.tools.metrics(undefined, { master: 'Light~i1' }).glyphs.ss['Light~i1'];
+  assert.deepEqual([m.left, m.right, m.bounds.xMax], [50, 310, 590], 'not 340, which the Light drawing of s gives');
+  s.canvas.setMaster('Light~i1');
+  const xMax = Math.max(...s.live().layer.paths.flatMap((p) => p.points.map((q) => q.x)));
+  assert.equal(xMax, m.bounds.xMax, 'metrics agree with the canvas');
+  const occ = { index: 0, glyph: 'ss', nth: 1, of: 1, left: null, right: null };
+  assert.equal(spacingModel(s.font, occ, 'Light~i1', ['ss']).metrics.rsb, 310, 'the pane reads the same');
+  assert.deepEqual(spacingSteps(s.font, 'ss', ['Light~i1'], 'right', { value: 200 }).map((x) => x.args), [{ right: 200 }]);
+  // Setting the right sidebearing lands at the value asked for, measured the same way.
+  s.tools.edit([{ op: 'setSidebearings', glyph: 'ss', master: 'Light~i1', args: { right: 200 } }], { why: 'Tighter' });
+  assert.equal(s.font.glyphs.ss.intermediates.i1.width, 790);
+  assert.equal(s.tools.metrics(undefined, { master: 'Light~i1' }).glyphs.ss['Light~i1'].right, 200);
+  assert.equal(s.font.glyphs.ss.layers.Light.width, 900, 'Light is untouched');
+});
+
+test('intermediates: render draws a fallback master with its own components; unknown layers are refused; blend problems are named', async () => {
+  const font = compositeFont();
+  font.glyphs.sx = { name: 'sx', layers: { Light: { ...font.glyphs.ss.layers.Light, glyph: 'sx', components: [{ id: 'c1', base: 's', transform: [1, 0, 0, 1, 0, 0] }] }, Bold: { ...font.glyphs.ss.layers.Bold, glyph: 'sx', components: [{ id: 'c1', base: 's', transform: [1, 0, 0, 1, 0, 0] }] } } };
+  const s = createSession({ font, glyph: 'sx' });
+  const light = s.tools.render();
+  s.state.master = 'Light~i1'; // sx has no {500} layer: render draws Light, with Light's s
+  assert.equal(s.tools.render(), light);
+  assert.doesNotMatch(light, /\b140\b/);
+  // A sub-layer id that is not one of that master's intermediate layers is refused, not read as the master.
+  s.state.master = 'Light';
+  for (const bad of ['Light~bogus', 'Bold~i1']) {
+    assert.throws(() => s.tools.metrics(undefined, { master: bad }), /has no intermediate layer/);
+    assert.throws(() => s.tools.uses('s', { master: bad }), /has no intermediate layer/);
+    assert.throws(() => s.tools.kerning('s o', { master: bad }), /has no intermediate layer/);
+    assert.throws(() => s.tools.spacing({ master: bad }), /has no intermediate layer/);
+  }
+  // A base that cannot be blended at {500} (x has no Bold drawing) is drawn as in Light, and metrics say so.
+  const f2 = compositeFont();
+  f2.glyphs.x = { name: 'x', layers: { Light: makeLayer('x', 'Light', 300, [rect(20, 0, 30, 500)]) } };
+  f2.glyphs.ss.intermediates.i1 = { ...f2.glyphs.ss.intermediates.i1, components: [{ id: 'c1', base: 'x', transform: [1, 0, 0, 1, 0, 0] }] };
+  const s2 = createSession({ font: f2, glyph: 'ss' });
+  const r = s2.tools.metrics(undefined, { master: 'Light~i1' });
+  assert.equal(r.glyphs.ss['Light~i1'].bounds.xMax, 50);
+  assert.match(r.problems.join(), /Light~i1: x cannot be blended at \{500\}/);
+  assert.equal((await s2.tools.metrics('ss,s', { master: 'Light~i1' })).problems.length, 1, 'the pooled path reports it too');
+});
+
+test('intermediates: decompose, useWidth and default anchors at {500} use the bases as drawn there; a component only a base intermediate places is drawn', () => {
+  const s = createSession({ font: compositeFont(), glyph: 'ss' });
+  const xsOf = (layer) => layer.paths.map((p) => p.points.map((q) => Math.round(q.x)).join(','));
+  // Decomposing keeps what the canvas showed in each layer: s's {500} drawing at {500}, Light's in Light.
+  s.tools.edit([{ op: 'decomposeComponents', glyph: 'ss', args: {} }], { why: 'Flatten' });
+  assert.deepEqual(xsOf(s.font.glyphs.ss.intermediates.i1), ['50,140,140,50', '500,590,590,500']);
+  assert.deepEqual(xsOf(s.font.glyphs.ss.layers.Light), ['50,110,110,50', '500,560,560,500']);
+  // useWidth at {500} takes the base's width there (s is 450 at {500}, 400 in Light).
+  const s2 = createSession({ font: compositeFont(), glyph: 'os' });
+  s2.tools.edit([{ op: 'addComponent', glyph: 'os', master: 'Light~i1', args: { base: 's', useWidth: true } }], { why: 'Take s' });
+  assert.equal(s2.font.glyphs.os.intermediates.i1.width, 450);
+  // Default anchors at {500} centre on the ink as drawn there: ss ink 50 to 590, so top at 320.
+  const s3 = createSession({ font: compositeFont(), glyph: 'ss' });
+  s3.tools.edit([{ op: 'addMissingAnchors', glyph: 'ss', args: {} }], { why: 'Anchors' });
+  assert.equal(s3.font.glyphs.ss.intermediates.i1.anchors.find((a) => a.name === 'top').x, 320);
+  assert.equal(s3.font.glyphs.ss.layers.Light.anchors.find((a) => a.name === 'top').x, 305);
+  // s's {500} drawing places dot, which no master of s places: ss at {500} draws it too, as dot is drawn there (blended to 750).
+  const f4 = compositeFont();
+  f4.glyphs.dot = { name: 'dot', layers: { Light: makeLayer('dot', 'Light', 100, [rect(700, 0, 20, 20)]), Bold: makeLayer('dot', 'Bold', 100, [rect(800, 0, 20, 20)]) } };
+  f4.glyphs.s.intermediates.i1 = { ...f4.glyphs.s.intermediates.i1, components: [{ id: 'c1', base: 'dot', transform: [1, 0, 0, 1, 0, 0] }] };
+  const s4 = createSession({ font: f4, glyph: 'ss' });
+  s4.canvas.setMaster('Light~i1');
+  assert.deepEqual(xsOf(s4.live().layer), ['50,140,140,50', '750,770,770,750', '500,590,590,500', '1200,1220,1220,1200']);
+});

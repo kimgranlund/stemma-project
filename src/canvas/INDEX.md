@@ -13,6 +13,7 @@ The SVG editing surface: viewport, rendering, hit testing, the Select tool and t
 | `keymap.js` | The canvas keyboard map: which key press means which canvas command. |
 | `measureTool.js` | The Measure tool (L): a slice across the ink at the pointer, horizontal by default and vertical with Option held. |
 | `module.json` | The folder's manifest: layer ui, may import core, ops, measure, treatments, pathops, vocab, vendor; runs in page, node; touches the DOM. |
+| `navTool.js` | The Hand tool (H) and the Zoom tool (Z), as in Glyphs (Glyphs 4 Handbook, "Panning" and "Zooming", read 2026-12-13): with the Hand, a drag moves the view; with the Zoom tool, a … |
 | `overlay.js` | Tool overlays: what a tool draws over the glyph while it works (the Pen's draft, the Measure tool's slice). |
 | `penDraft.js` | The Pen's draft: the path being drawn, in font units, before it exists. |
 | `penTool.js` | The Pen tool (P). |
@@ -20,7 +21,7 @@ The SVG editing surface: viewport, rendering, hit testing, the Select tool and t
 | `sceneContext.js` | What an editing stage draws around the glyph being edited, by scene. |
 | `selectTool.js` | The Select tool. |
 | `selectionActions.js` | What a canvas selection resolves to for the actions that need whole things: the closed paths a union takes, the curve a tension preview tunes. |
-| `stageHalf.js` | One editing half of the scene area (docs/design/screen-layout.md, "Split"): its own SVG stage, viewport, Select, Pen and Measure tools, and the zoom it keeps per scene. |
+| `stageHalf.js` | One editing half of the scene area (docs/design/screen-layout.md, "Split"): its own SVG stage, viewport, Select (and Lasso), Pen, Measure, Hand and Zoom tools, and the zoom it … |
 | `tensionControl.js` | The tension slider: when the selection is one curve (one of its handles, or its two nodes), a slider over the canvas sets both handle tensions of that segment. |
 | `view.js` | The viewport: zoom and pan. |
 

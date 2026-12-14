@@ -238,6 +238,64 @@ const check = (cond, msg) => (cond ? ok(msg) : fail(msg));
   check(penIn[3] === -150 && penEnd[2] - penIn[2] > 40 && penEnd[2] > 215, `Option keeps only the outgoing handle and Space moves the node during a Pen drag (${JSON.stringify(penPath)})`);
   await page.keyboard.press('v');
 
+  // ---- The Glyphs keys added after the first pass: Invert Selection, Fit Curve, the Lasso, zoom and the Hand and Zoom tools
+  const total = await page.evaluate(() => { const s = window.stemma.session; const L = s.layer; const one = L.paths.at(0).points[0].id; s.canvas.setSelection([one]); return L.paths.reduce((n, p) => n + p.points.length, 0) + (L.anchors ?? []).length; });
+  await page.keyboard.press(`${mod}+Alt+Shift+KeyI`);
+  check(await page.evaluate(() => window.stemma.session.state.selection.size) === total - 1, `Cmd-Option-Shift-I inverts the selection (${total - 1} of ${total})`);
+  const fitTarget = await page.evaluate(() => {
+    const s = window.stemma.session;
+    const path = s.layer.paths.find((p) => p.points.some((q) => q.kind === 'handle'));
+    const h = path.points.find((q) => q.kind === 'handle');
+    s.canvas.setSelection([h.id]);
+    return { id: h.id, x: h.x, y: h.y };
+  });
+  const dFit = await undoDepth();
+  await page.keyboard.press('Control+Alt+Digit8');
+  const fitMoved = await page.evaluate((id) => { const s = window.stemma.session; for (const p of s.layer.paths) for (const q of p.points) if (q.id === id) return { x: q.x, y: q.y }; return null; }, fitTarget.id);
+  check(await undoDepth() === dFit + 1 && fitMoved && (fitMoved.x !== fitTarget.x || fitMoved.y !== fitTarget.y), `Option-Ctrl-8 fits the curve at 100% as one undo step (${JSON.stringify(fitTarget)} -> ${JSON.stringify(fitMoved)})`);
+  await page.keyboard.press('Shift+KeyV');
+  check(await page.evaluate(() => document.querySelector('#tool-palette [data-tool="lasso"]').getAttribute('aria-pressed') === 'true'), 'Shift-V picks the Lasso');
+  // Bring the L drawn above into view: it sits right of the n.
+  await page.evaluate(() => { const r = document.getElementById('stage').getBoundingClientRect(); window.stemma.view.fit({ xMin: 900, xMax: 1450, yMin: -100, yMax: 650 }, r.width, r.height); window.stemma.session.canvas.setSelection([]); window.stemma.requestRender(); });
+  const lassoPts = [[950, -50], [950, 600], [1400, -50]];
+  const l0 = await screen(...lassoPts[0]);
+  await page.mouse.move(l0.x, l0.y); await page.mouse.down();
+  for (const [x, y] of [...lassoPts.slice(1), lassoPts[0]]) { const q = await screen(x, y); await page.mouse.move(q.x, q.y, { steps: 8 }); }
+  await page.mouse.up();
+  const lassoed = await page.evaluate(() => { const s = window.stemma.session; const L = s.layer.paths.find((p) => p.points.some((q) => q.x === 1300 && q.y === 0)); return L.points.filter((q) => s.state.selection.has(q.id)).map((q) => [Math.round(q.x), Math.round(q.y)]); });
+  check(JSON.stringify(lassoed) === '[[1000,0],[1300,0],[1100,100],[1000,500]]', `the Lasso selects the points inside its outline, not its box (${JSON.stringify(lassoed)})`);
+  await page.keyboard.press('Shift+KeyV');
+  check(await page.evaluate(() => document.querySelector('#tool-palette [data-tool="select"]').getAttribute('aria-pressed') === 'true'), 'Shift-V again goes back to Select');
+  const zoom = () => page.evaluate(() => window.stemma.view.zoom);
+  const z0 = await zoom();
+  await page.keyboard.press(`${mod}+Equal`);
+  check(Math.abs(await zoom() - z0 * 2) < 1e-9, 'Cmd-Plus zooms in');
+  await page.keyboard.press(`${mod}+Minus`);
+  check(Math.abs(await zoom() - z0) < 1e-9, 'Cmd-Minus zooms out');
+  await page.keyboard.press(`${mod}+Alt+Digit0`);
+  check(Math.abs(await zoom() - 1) < 1e-9, 'Cmd-Option-0 shows actual size, one unit to one pixel');
+  await page.keyboard.press(`${mod}+Digit0`);
+  const zFit = await zoom();
+  check(Math.abs(zFit - 1) > 1e-6 && await page.evaluate(() => window.stemma.session.state.master) === mastersIds[0], `Cmd-0 fits the layer and picks no master (zoom ${zFit.toFixed(3)})`);
+  const shapes = JSON.stringify(await counts('n'));
+  await page.keyboard.press('h');
+  const tx1 = await page.evaluate(() => window.stemma.view.tx);
+  const c = await screen(250, 250);
+  await page.mouse.move(c.x, c.y); await page.mouse.down(); await page.mouse.move(c.x + 60, c.y + 10, { steps: 4 }); await page.mouse.up();
+  check(Math.abs(await page.evaluate(() => window.stemma.view.tx) - tx1 - 60) < 1 && JSON.stringify(await counts('n')) === shapes, 'H picks the Hand, and its drag moves the view and nothing else');
+  await page.keyboard.press('z');
+  const zz = await zoom();
+  const cz = await screen(250, 250);
+  await page.mouse.click(cz.x, cz.y);
+  check(Math.abs(await zoom() - zz * 2) < 1e-9, 'Z picks the Zoom tool, and a click zooms in');
+  await page.keyboard.down('Alt'); await page.mouse.click(cz.x, cz.y); await page.keyboard.up('Alt');
+  check(Math.abs(await zoom() - zz) < 1e-9, 'Option-click with the Zoom tool zooms out');
+  const za = await screen(0, 0), zb = await screen(500, 500);
+  await page.mouse.move(za.x, za.y); await page.mouse.down(); await page.mouse.move(zb.x, zb.y, { steps: 5 }); await page.mouse.up();
+  const zbox = await page.evaluate(() => { const r = document.getElementById('stage').getBoundingClientRect(); const v = window.stemma.view; return { w: r.width, h: r.height, z: v.zoom }; });
+  check(Math.abs(zbox.z - Math.min(zbox.w, zbox.h) / 500) < 1e-6 && JSON.stringify(await counts('n')) === shapes, `a Zoom-tool drag fills the view with its rectangle (zoom ${zbox.z.toFixed(3)})`);
+  await page.keyboard.press('v');
+
   check(!errors.length, `no page errors${errors.length ? `: ${errors.join(' | ')}` : ''}`);
   await browser.close();
 })();
