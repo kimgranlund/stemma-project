@@ -35,7 +35,9 @@ function writesOf(plan, layer, params, env) {
   const segs = frozen.paths.flatMap((p) => p.points.filter((pt) => pt.kind === 'node').map((pt) => `s${pt.id.slice(1)}`));
   const writes = [];
   let ok = 0;
-  for (const id of [...ids, ...segs]) {
+  // A shape treatment (fillLines) is planned on the whole glyph and on each path.
+  const shapes = ['shape:*', ...frozen.paths.map((p) => `shape:${p.id}`)];
+  for (const id of [...ids, ...segs, ...shapes]) {
     try { if (plan(frozen, id, params, env)?.ok) ok++; } catch (err) { if (err instanceof TypeError && /read only|read-only|not extensible|Cannot (assign|add|delete|define)/.test(err.message)) writes.push(`${id}: ${err.message}`); }
   }
   return { writes, ok };
@@ -51,8 +53,10 @@ test('A5: every treatment plan() only reads, and every treatment bakes through t
   for (const [type, t] of Object.entries(treatments)) {
     const params = { ...env.defaults?.[type], ...extra[type] };
     let ok = 0;
-    for (const g of ['F', 'L']) {
-      const r = writesOf(t.plan, font.glyphs[g].layers[master.id], params, env);
+    // F and L have the straight corners and endings; o is a round shape with a counter, for a shape treatment.
+    const round = createSampleFont().glyphs.o.layers[createSampleFont().masters[0].id];
+    for (const [g, layer] of [['F', font.glyphs.F.layers[master.id]], ['L', font.glyphs.L.layers[master.id]], ['o', round]]) {
+      const r = writesOf(t.plan, layer, params, env);
       assert.deepEqual(r.writes, [], `${type}.plan wrote to its layer in ${g}`);
       ok += r.ok;
     }

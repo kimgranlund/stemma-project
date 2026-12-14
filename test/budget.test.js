@@ -1,5 +1,5 @@
 // W6: interactive work on the glyph in view fits the 4 ms frame budget. Each live
-// feature adds its budget case here (ink traps, serifs, corner components, smart
+// feature adds its budget case here (ink traps, serifs, line-fills, corner components, smart
 // components); the browser smoke measures the full frame.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -36,16 +36,19 @@ test('a drag frame on a glyph with live ink traps redraws the treated outline in
   assert.ok(ms < BUDGET_MS, `live ink traps took ${ms.toFixed(2)} ms a frame (median), over the ${BUDGET_MS} ms budget`);
 });
 
-/** The median of a frame's work over 40 frames, after five to warm up: one op on the layer (or op(frame)), then what redraws. */
+/**
+ * The median of a frame's work over 60 frames, after 20 to warm up (a real drag runs hundreds,
+ * so the first, unoptimised ones say little): one op on the layer (or op(frame)), then what redraws.
+ */
 function frameMedian(layer, op, redraw) {
   const times = [];
-  for (let i = 0; i < 40; i++) {
+  for (let i = 0; i < 80; i++) {
     layer = registry.apply(layer, typeof op === 'function' ? op(i) : op).layer;
     const t0 = performance.now();
     redraw(layer);
     times.push(performance.now() - t0);
   }
-  return median(times.slice(5));
+  return median(times.slice(20));
 }
 
 test('a drag frame on a glyph with live serifs redraws the treated outline inside the budget', async () => {
@@ -60,13 +63,36 @@ test('a drag frame on a glyph with live serifs redraws the treated outline insid
   assert.ok(ms < BUDGET_MS, `live serifs took ${ms.toFixed(2)} ms a frame (median), over the ${BUDGET_MS} ms budget`);
 });
 
+test('a drag frame on an o filled with live lines redraws the lines inside the budget', async () => {
+  const s = createSession({ font: createSampleFont(), glyph: 'o' });
+  await runCommand(s, 'apply fillLines * --count 8');
+  const master = s.state.master;
+  assert.ok(s.layer.treatments?.some((t) => t.type === 'fillLines'), 'the o carries live lines');
+  const node = s.layer.paths[0].points.find((p) => p.kind === 'node').id;
+  const ms = frameMedian(s.layer, (i) => ({ op: 'moveNodes', args: { ids: [node], dx: i % 2 ? -1 : 1, dy: 0 } }), (layer) => assert.equal(s.live(layer, master).applied.length, 1));
+  assert.ok(ms < BUDGET_MS, `live lines took ${ms.toFixed(2)} ms a frame (median), over the ${BUDGET_MS} ms budget`);
+});
+
+test('a drag frame under live flow strands (#295) redraws them inside the budget', async () => {
+  const s = createSession({ font: createSampleFont(), glyph: 'n' });
+  await runCommand(s, 'edit createGlyph glyph=I width=300 -- New I');
+  await runCommand(s, 'edit [{"op":"addPath","glyph":"I","args":{"points":[[50,0],[250,0],[190,700],[110,700]],"closed":true},"allMasters":true}] -- Stem');
+  await runCommand(s, 'apply fillLines I --pattern flow --count 8 --weight 6');
+  const master = s.state.master;
+  const layer = s.font.glyphs.I.layers[master];
+  assert.ok(layer.treatments?.some((t) => t.type === 'fillLines'), 'the I carries live strands');
+  const node = layer.paths[0].points.find((p) => p.kind === 'node').id;
+  const ms = frameMedian(layer, (i) => ({ op: 'moveNodes', args: { ids: [node], dx: i % 2 ? -1 : 1, dy: 0 } }), (l) => assert.equal(s.live(l, master).applied.length, 1));
+  assert.ok(ms < BUDGET_MS, `live strands took ${ms.toFixed(2)} ms a frame (median), over the ${BUDGET_MS} ms budget`);
+});
+
 test('a drag frame on a glyph with a live corner component redraws the fitted profile inside the budget', async () => {
   const s = createSession({ font: profileFont(), glyph: 'F' });
   const r = await s.tools.apply('cornerComponent', ['F/Light/p1/n2'], { source: '_corner.round', scaleX: 1.5, scaleY: 1 });
   assert.equal(r.corners, 1);
   const master = 'm-light';
   const layer = s.font.glyphs.F.layers[master];
-  const ms = frameMedian(layer, { op: 'moveNodes', args: { ids: ['n2'], dx: 1, dy: 0 } }, (l) => assert.equal(s.live(l, master).applied.length, 1));
+  const ms = frameMedian(layer, (i) => ({ op: 'moveNodes', args: { ids: ['n2'], dx: i % 2 ? -1 : 1, dy: 0 } }), (l) => assert.equal(s.live(l, master).applied.length, 1));
   assert.ok(ms < BUDGET_MS, `a live corner component took ${ms.toFixed(2)} ms a frame (median), over the ${BUDGET_MS} ms budget`);
 });
 

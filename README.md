@@ -153,6 +153,8 @@ The result reports the measurements used in each master and anything assumed. In
 
 CLI: `apply inkTrap $c1 --depth 0.5stem --shape round`, `apply ink traps`, `apply inkTrap 'all / all >> corner[concave][turnAngle>=80]' --bake`, `cuts T --master Bold`, `tune t1,t2 --depth 30 --preview`.
 
+**Fill with lines.** `apply fillLines` draws a shape as thin lines instead of solid ink (GitHub #295; design in [docs/design/line-fill.md](docs/design/line-fill.md)). The concentric pattern draws `--count` closed lines across the stroke, `--weight` wide, where the share of the way from the outline to the counter is even, so they spread where the stroke swells; the lines replace the outline while live, and bake and export as ordinary paths. It goes on the whole glyph (`*`, the default), one path (`p2`), glyph names (`o 0`) or a result set; a part with two counters, a waist (as in n) or a line that would fold is skipped with its reason. The flow pattern (`--pattern flow`) runs `--count` strands along a stroke from one end to the other, spread evenly across it, so they fan where it widens; for now it fills strokes with no counter and no junction (I, a c, an arch), and skips the rest with its reason. CLI: `apply fillLines * --pattern concentric --count 5 --weight 6`, `apply fillLines o --count 5 --bake`, `apply fillLines I --pattern flow --count 6`.
+
 ## Saving and opening
 
 A project is a `.stemma` folder with the UFO masters inside it, laid out as [the .stemma project folder](docs/design/stemma-project-folder.md) design describes:

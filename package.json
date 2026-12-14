@@ -9,7 +9,7 @@
   },
   "scripts": {
     "start": "node scripts/serve.mjs",
-    "test": "node --test \"test/**/*.test.js\"",
+    "test": "node --test \"test/**/!(budget).test.js\" && node --test test/budget.test.js",
     "validate": "node scripts/validate-vocab.mjs && node scripts/vendor-solid.mjs --check && node scripts/build-skills.mjs --check && node scripts/build-registries.mjs --check && node scripts/build-issue-forms.mjs --check && node scripts/build-indexes.mjs --check && node scripts/lint/index.mjs --selftest > /dev/null && node scripts/lint/index.mjs",
     "lint": "node scripts/lint/index.mjs",
     "lint:selftest": "node scripts/lint/index.mjs --selftest",
