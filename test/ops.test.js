@@ -254,6 +254,19 @@ test('an op that names a point or path the layer does not have is refused, and n
   }
 });
 
+test('offsetPaths with horizontal and vertical: stems and horizontals move by their own distance', () => {
+  // A square from 0 to 100: horizontal 15 widens it by 15 a side and leaves its height alone.
+  const wide = apply(squareLayer(), 'offsetPaths', { horizontal: 15, vertical: 0 });
+  assert.deepEqual(wide.layer.paths[0].points.map((p) => [Math.round(p.x), Math.round(p.y)]), [[-15, 0], [115, 0], [115, 100], [-15, 100]]);
+  assert.deepEqual([wide.info.horizontal, wide.info.vertical], [15, 0]);
+  // vertical alone thins or thickens the horizontals; distance is the default for the axis not given.
+  const tall = apply(squareLayer(), 'offsetPaths', { distance: 5, vertical: -10 }).layer;
+  assert.deepEqual(tall.paths[0].points.map((p) => [Math.round(p.x), Math.round(p.y)]), [[-5, 10], [105, 10], [105, 90], [-5, 90]]);
+  // The point count and ids stay, so masters stay compatible.
+  assert.deepEqual(tall.paths[0].points.map((p) => p.id), squareLayer().paths[0].points.map((p) => p.id));
+  assert.throws(() => apply(squareLayer(), 'offsetPaths', { horizontal: 10 }), /give distance, or both horizontal and vertical/);
+});
+
 test('known ids still work: a point named twice moves once, and deleteNodes takes a repeated id', () => {
   const L = ovalLayer();
   const x = pt(L, 'n5').x;

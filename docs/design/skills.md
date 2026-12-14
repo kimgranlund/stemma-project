@@ -89,6 +89,18 @@ tools directly and are not limited.
 | `spacing-from-sides` | Sets sidebearings from straight and round control glyphs, one master at a time. | context, anatomy, inspect, measure, edit (setSidebearings, setWidth), check |
 | `outline-review` | A read-only review: direction, compatibility, open paths, handles, extremes. | context, check, find, inspect, measure |
 | `make-skill` | Writes, changes or deletes a project skill, from what was just done or from a description, as a proposal. | writeSkill, find, inspect |
+| `add-weight-axis` | Adds a wght axis, a second master copied with the same point ids, named instances, and checks compatibility. | context, metrics, anatomy, edit, check, interpolate |
+| `make-condensed` | Starts a Condensed or Extended master: a horizontal-only offset that the x scale cancels, so stems keep their weight. | context, metrics, anatomy, edit, check, interpolate |
+| `change-contrast` | Thins horizontals or thickens stems with a one-direction offset, putting heights back with a y scale. | context, metrics, anatomy, edit, check, interpolate |
+| `fix-overshoots` | Sets overshoot zones if missing and moves rounds that stop on a line into their zone, per master. | context, metrics, find, inspect, edit, check |
+| `harmonize-curves` | Lines up kinked smooth nodes, harmonizes G1 nodes to G2 (`setNodeType g2`), balances uneven handles. | context, find, measure, inspect, edit, check |
+| `figure-sets` | Tabular figures as centred components (.tf), oldstyle placeholders (.osf) if asked, and tnum, pnum, onum, lnum from names. | context, metrics, edit, check |
+| `case-punctuation` | .case punctuation as components raised to the cap-height middle, and case from names. | context, metrics, edit, check |
+| `add-ligatures` | Ligatures from components (f_i.liga, f_l.liga), and liga and dlig from names. | context, metrics, edit, check |
+| `stylistic-set` | Renames alternates to .ssNN and turns that set on from names. | context, find, edit, check |
+| `vertical-metrics` | Sets typo, hhea and win metrics from the font's extremes with Use Typo Metrics on (`setLineMetrics`). | context, metrics, edit |
+| `kern-audit` | Read-only: group conflicts, redundant exceptions, master gaps and missing classic pairs. | context, kerning |
+| `compare-masters` | Read-only: compatibility, landmarks on failures, and collapsing counters at every instance and axis end. | context, check, landmarks, interpolate |
 
 ## Skills the chat writes
 
@@ -182,6 +194,7 @@ Made on 11 December 2026, open to Kim's review in the pull request.
   existing concepts (`proposal`, `check`) would have offered it for unrelated requests.
 - **2026-12-11. A skill's effect can be `proposes`**: its tools only hold proposals (as `make-skill`'s do).
 - **spacing-from-sides reads other glyphs with `metrics`; draw-letter is not for setting up empty glyphs (12 December 2026).** Both from the agent evals on the new tools: details in `agent-evals.md`.
+- **2026-12-14. Twelve chat commands become built-in skills.** Kim asked for a library of chat commands (font transformations and design workflows) and then for the second twelve to be built: add-weight-axis, make-condensed, change-contrast, fix-overshoots, harmonize-curves, figure-sets, case-punctuation, add-ligatures, stylistic-set, vertical-metrics, kern-audit and compare-masters. A command is a skill, so `/make-condensed` works in the chat with no new mechanism, and each one's steps name real tools and operations, which `npm run validate` checks. Three new pieces came with them: `offsetPaths` horizontal and vertical (reference-images.md), `setFeaturesFromNames` and `setLineMetrics` (stemma-project-folder.md). Each skill has a reference case in `evals/agent.json` (or `evals/geometric.json`) that checks the font, not the calls. The first twelve commands on the commands page are not skills yet.
 
 
 ## Not built yet

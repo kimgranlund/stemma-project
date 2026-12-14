@@ -15,12 +15,24 @@ Chat skills: the built-in Markdown files in `builtin/`, their generated `registr
 
 | File | What it is |
 |---|---|
+| `add-ligatures.md` | Add ligatures such as fi and fl from components, named so the export writes standard ones into liga and the rest into dlig. |
+| `add-weight-axis.md` | Turn a one-master font into a weight family - a wght axis, a second master at the far end with the same point ids, named instances between, and a compatibility check. |
+| `case-punctuation.md` | Make case-sensitive punctuation (.case) - brackets, hyphens, dashes, guillemets raised to centre on the capitals - and turn on the case feature written from those names. |
+| `change-contrast.md` | Thin the horizontals or thicken the stems without touching the other direction, toward high contrast or toward monoline, in one master or every master if asked. |
+| `compare-masters.md` | A read-only scrub of the designspace - every glyph checked for compatibility and at each instance and axis end, flagging collapsing counters and paths that flip. |
 | `draw-from-reference.md` | Draw glyphs from a reference image (a logo, lettering, a specimen) - exact trace or style - calibrated, traced, compared until IoU passes 0.90, then derived to every master and … |
 | `draw-letter.md` | Create a whole letter from the font's own measurements in every master, and report what was measured or assumed. |
+| `figure-sets.md` | Add tabular figures (.tf) and, if asked, oldstyle figures (.osf), and turn on the tnum, pnum, onum and lnum features the export writes from those names. |
+| `fix-overshoots.md` | Make round and pointed letters reach past the baseline and x-height or cap height into the master's overshoot zones, so they look as tall as the flat letters. |
+| `harmonize-curves.md` | Find kinked smooth nodes and curves whose curvature jumps or whose handles are uneven, and fix them so curvature runs on through each node. |
 | `ink-traps.md` | Add ink traps to the sharp inside corners of a glyph, live, so the joins stay open at small sizes. |
+| `kern-audit.md` | A read-only review of the kerning - group conflicts, exceptions that repeat their group value, pairs kerned in one master but not another, and classic pairs with no value. |
+| `make-condensed.md` | Start a Condensed or Extended master by scaling glyphs horizontally while the vertical stems keep the Regular's weight, then list the rounds and diagonals that need the eye. |
 | `make-skill.md` | Write, change or delete a project skill, from what was just done or from a description; it is saved only when the designer accepts the proposal. |
 | `outline-review.md` | Review a glyph's outlines without changing them - direction, compatibility, open paths, handles and missing extremes. |
 | `read-specimen.md` | Read a type specimen page (a Behance or foundry page, a long screenshot) into a reference record - panels, every example glyph, traits and rubric scores - then label the glyphs … |
 | `spacing-from-sides.md` | Set a glyph's sidebearings from the font's straight and round sides, one master at a time. |
+| `stylistic-set.md` | Collect alternate glyphs into a numbered stylistic set (ss01 to ss20) by renaming them with the .ssNN suffix, and turn on the feature the export writes from those names. |
+| `vertical-metrics.md` | Set the line metrics (typo, hhea and win) from the font's own tallest and deepest glyphs, with Use Typo Metrics on, so lines space the same in every app and nothing is clipped. |
 
 <!-- end of generated part -->

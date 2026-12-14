@@ -10,6 +10,19 @@ import { layerInView, masterOfTarget } from '../core/model.js';
 
 
 /**
+ * True when any master's kerning or groups differ: a commit that changed only master font info is not a kerning change.
+ * @param {any[]} before @param {any[]} after
+ */
+function kerningDiffers(before, after) {
+  const by = new Map(before.map((m) => [m.id, m]));
+  if (before.length !== after.length) return true;
+  return after.some((m) => {
+    const o = by.get(m.id);
+    return !o || JSON.stringify(o.kerning ?? null) !== JSON.stringify(m.kerning ?? null) || JSON.stringify(o.groups ?? null) !== JSON.stringify(m.groups ?? null);
+  });
+}
+
+/**
  * The glyph names in a step's arguments: each argument whose schema has format 'glyph-name' (a
  * component's base, setUnicodes' glyph, a kerning side), as [key, names] with names a list.
  * @param {any} st
@@ -227,7 +240,7 @@ export function commitTools(shared) {
       s.log.push({ tool: 'commit', proposal: p.id, accepted, ...(entry.fields ? { fields: entry.fields.map((f) => f.key) } : {}) });
       emit('commit');
       if (viewChanged || entry.order || entry.meta || entry.masters) emit('glyph');
-      return { accepted, stale, undoLabel: p.why, kerningChanged: !!entry.masters, changed: [...(entry.masters && entry.meta ? ['masters'] : []), ...(entry.meta?.keys ?? [])], ...(entry.fields ? { fields: labelledFields(s.font, entry.fields) } : {}) };
+      return { accepted, stale, undoLabel: p.why, kerningChanged: !!entry.masters && kerningDiffers(entry.masters.before, entry.masters.after), changed: [...(entry.masters && entry.meta ? ['masters'] : []), ...(entry.meta?.keys ?? [])], ...(entry.fields ? { fields: labelledFields(s.font, entry.fields) } : {}) };
     },
     /** Undo, redo, list. Changes the font. */
     history(action = 'list') {

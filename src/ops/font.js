@@ -1,4 +1,4 @@
-// font namespace: setFamilyName, setDerivedStyle, restoreProject.
+// font namespace: setFamilyName, setDerivedStyle, setLineMetrics, setFeaturesFromNames, restoreProject.
 //
 // Font operations (scope 'font') on typed project fields (src/core/projectFields.js, issue #60):
 // no outline moves, so they are reviewed, undone, saved and checkpointed like any edit even when
@@ -7,6 +7,7 @@
 import { makeLayer } from '../core/model.js';
 import { applyFields } from '../core/projectFields.js';
 import { mustBeValid } from './master.js';
+import { FEATURES_FROM_NAMES_KEY, NAME_FEATURES, NAME_FEATURE_TAG, featuresFromNamesOf } from '../core/nameFeatures.js';
 /** @import { Registry } from '../core/registry.js' */
 /** @import { Master } from '../core/types.js' */
 
@@ -47,6 +48,18 @@ const masterRecord = {
 const glyphsVFName = (/** @type {string} */ family, /** @type {string} */ vfName) => `${family}${vfName !== 'Regular' ? `-${vfName}` : ''}VF`.replace(/ /g, '');
 const xmlText = (/** @type {string} */ s) => s.replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
 const xmlAttr = (/** @type {string} */ s) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+
+/** setLineMetrics' arguments: the UFO font info key each writes and what it is. */
+const LINE_METRICS = /** @type {Record<string, [string, string]>} */ ({
+  typoAscender: ['openTypeOS2TypoAscender', 'OS/2 sTypoAscender, font units'],
+  typoDescender: ['openTypeOS2TypoDescender', 'OS/2 sTypoDescender, 0 or negative'],
+  typoLineGap: ['openTypeOS2TypoLineGap', 'OS/2 sTypoLineGap'],
+  hheaAscender: ['openTypeHheaAscender', 'hhea ascender'],
+  hheaDescender: ['openTypeHheaDescender', 'hhea descender, 0 or negative'],
+  hheaLineGap: ['openTypeHheaLineGap', 'hhea lineGap'],
+  winAscent: ['openTypeOS2WinAscent', 'OS/2 usWinAscent, positive'],
+  winDescent: ['openTypeOS2WinDescent', 'OS/2 usWinDescent, positive (a distance below the baseline)'],
+});
 
 /** @param {Registry} registry */
 export function register(registry) {
@@ -132,6 +145,79 @@ export function register(registry) {
       const next = r ? { ...now, [target]: r } : rest;
       Object.assign(font, applyFields(font, { derivedStyles: Object.keys(next).length ? next : undefined }));
       return { target, cleared: r === null };
+    },
+  });
+
+  registry.define({
+    name: 'setLineMetrics',
+    namespace: 'font',
+    scope: 'font',
+    summary: 'Set the typo, hhea and win line metrics and the Use Typo Metrics flag in every master\'s font info; null goes back to the export\'s default. No outline moves.',
+    args: {
+      type: 'object',
+      properties: {
+        ...Object.fromEntries(Object.keys(LINE_METRICS).map((k) => [k, { type: ['number', 'null'], description: LINE_METRICS[k][1] }])),
+        useTypoMetrics: { type: 'boolean', description: 'fsSelection bit 7: apps use the typo values for line spacing' },
+      },
+      additionalProperties: false,
+    },
+    effects: { idempotent: true },
+    masters: 'all',
+    example: { typoAscender: 960, typoDescender: -250, typoLineGap: 0, hheaAscender: 960, hheaDescender: -250, hheaLineGap: 0, winAscent: 980, winDescent: 260, useTypoMetrics: true },
+    run(font, args, ctx) {
+      const given = Object.keys(args);
+      if (!given.length) return ctx.fail(`setLineMetrics: give at least one of ${[...Object.keys(LINE_METRICS), 'useTypoMetrics'].join(', ')}`);
+      for (const k of ['winAscent', 'winDescent']) if (args[k] != null && args[k] < 0) return ctx.fail(`setLineMetrics: ${k} is a distance from the baseline and never negative (winDescent 260 reaches 260 below it); got ${args[k]}`);
+      for (const k of ['typoDescender', 'hheaDescender']) if (args[k] != null && args[k] > 0) return ctx.fail(`setLineMetrics: ${k} is below the baseline, so 0 or negative (-250); got ${args[k]}`);
+      font.masters = font.masters.map((/** @type {any} */ m) => {
+        const fontinfo = { ...(m.ufo?.fontinfo ?? {}) };
+        for (const [k, [ufoKey]] of Object.entries(LINE_METRICS)) {
+          if (!(k in args)) continue;
+          if (args[k] == null) delete fontinfo[ufoKey]; else fontinfo[ufoKey] = Math.round(args[k]);
+        }
+        if ('useTypoMetrics' in args) {
+          const bits = new Set((fontinfo.openTypeOS2Selection ?? []).map(Number));
+          if (args.useTypoMetrics) bits.add(7); else bits.delete(7);
+          if (bits.size) fontinfo.openTypeOS2Selection = [...bits].sort((a, b) => a - b); else delete fontinfo.openTypeOS2Selection;
+        }
+        return { ...m, ufo: { ...(m.ufo ?? {}), fontinfo } };
+      });
+      return { masters: font.masters.length, set: given };
+    },
+  });
+
+  registry.define({
+    name: 'setFeaturesFromNames',
+    namespace: 'font',
+    scope: 'font',
+    summary: 'Turn on (tags, or ["all"]) or off (null) the OpenType features the export writes from glyph-name suffixes (.sc, .case, .tf, .osf, .numr, .sups, .ss01, f_i), as Glyphs does; features.fea wins where it defines one. No outline moves.',
+    args: {
+      type: 'object',
+      properties: {
+        tags: { type: ['array', 'null'], items: { type: 'string' }, description: 'Feature tags such as ["smcp", "c2sc", "liga"], ["all"], or null for none' },
+        add: { type: 'boolean', description: 'Add the tags to those already on instead of replacing them' },
+      },
+      required: ['tags'],
+      additionalProperties: false,
+    },
+    effects: { idempotent: true },
+    masters: 'all',
+    example: { tags: ['all'] },
+    run(font, { tags, add = false }, ctx) {
+      if (add && tags != null) {
+        const on = featuresFromNamesOf(font) ?? [];
+        tags = on.includes('all') ? on : [...on, ...tags];
+      }
+      if (tags != null) {
+        const bad = tags.filter((/** @type {string} */ t) => t !== 'all' && !NAME_FEATURE_TAG.test(t));
+        if (bad.length) return ctx.fail(`setFeaturesFromNames: ${bad.join(', ')} ${bad.length === 1 ? 'is' : 'are'} not a feature Stemma writes from names. Tags: ${NAME_FEATURES.join(', ')}, ss01 to ss20, or "all"`);
+      }
+      const value = tags == null || !tags.length ? null : tags.includes('all') ? ['all'] : [...new Set(/** @type {string[]} */ (tags))];
+      font.masters = font.masters.map((/** @type {any} */ m) => {
+        const { [FEATURES_FROM_NAMES_KEY]: _old, ...lib } = m.ufo?.lib ?? {};
+        return { ...m, ufo: { ...(m.ufo ?? {}), lib: value ? { ...lib, [FEATURES_FROM_NAMES_KEY]: value } : lib } };
+      });
+      return { tags: value };
     },
   });
 
