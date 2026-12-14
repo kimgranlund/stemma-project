@@ -1,0 +1,215 @@
+{
+ "run": "2026-12-14T19:10:56.379Z",
+ "model": "claude-opus-5-5",
+ "git": "e1a0d9d",
+ "dirty": false,
+ "config": "9224233d15a7",
+ "system": "7d23bcad169b",
+ "tools": "be9d71adf1de",
+ "skills": "957723cfa1bf",
+ "casesFile": "evals/agent.json",
+ "cases": "61c297c48d1a",
+ "effort": "medium",
+ "repeats": [
+  {
+   "repeat": 1,
+   "summary": {
+    "cases": 1,
+    "scored": 1,
+    "infraErrors": 0,
+    "passed": 1,
+    "byCategory": {
+     "image": [
+      1,
+      1
+     ]
+    },
+    "askedWhenVague": "0/0",
+    "askedWhenClear": 0,
+    "fallbacks": 0,
+    "toolCalls": 3,
+    "toolErrors": 0,
+    "modelCalls": 4,
+    "medianSeconds": 14.193,
+    "medianCost": 0.1538774,
+    "totalCost": 0.1538774,
+    "outputTokens": 1275
+   },
+   "records": [
+    {
+     "id": "image-read-lettering",
+     "category": "image",
+     "turnsSent": 1,
+     "asked": true,
+     "calls": 3,
+     "toolErrors": 0,
+     "modelCalls": 4,
+     "usage": {
+      "input_tokens": 10,
+      "cache_creation_input_tokens": 23088,
+      "cache_read_input_tokens": 64487,
+      "output_tokens": 1275
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "I recorded the image as **poster**, with no URL or licence and a note that it's a test image. I read it with the read-specimen skill. My answer: **I can't find any words in it.**\n\n**What's there:** 7 identical shapes, each a long, thin U-shaped outline. The closed end points up-left and the open end down-right. They sit parallel on a 45° diagonal. Their colours alternate from lower left to upper right: red, blue, red, blue, red, blue, red. That makes **4 red and 3 blue**.\n\n**Why I don't count them as words:** None of the shapes has the parts of a letter. There are no crossbars, bowls or different stroke shapes; every shape is the same hairpin, repeated. The tool found 7 separate shapes and grouped them into lines of 3, 3 and 1, but that grouping only comes from the diagonal layout. It doesn't mean those are words. Calling it any number of words would be a guess, so I left all 7 shapes without letter labels.\n\n**What the record holds:** one panel (the poster) and one trait note describing the pattern above. There are no glyph labels and no scores. It will be written to `references/poster.json` when you save the project.\n\nIf you know what the poster says, for example that each hairpin is a stylised letter, tell me the text and I'll add the labels."
+     ],
+     "ms": 14193,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 0,
+     "undo": [],
+     "script": [
+      "# request: This is a hand-lettered poster I love, in red and blue (record it as poster; it's a test image, no URL, no licence). Read it: how many words are there, and which colours are they in?",
+      "# image sha256:61d9c3a2336261ed41a213d2414ea37de3f0e0af4791825cad278e790a25d654 attachments/61d9c3a2336261ed41a213d2414ea37de3f0e0af4791825cad278e790a25d654.png 400x400",
+      "glyph n",
+      "master Light",
+      "skill read-specimen",
+      "reference {\"action\":\"specimen\",\"id\":\"poster\",\"image\":\"sha256:61d9c3a2336261ed41a213d2414ea37de3f0e0af4791825cad278e790a25d654\",\"source\":{\"title\":\"poster\",\"note\":\"Hand-lettered poster; test image, no URL, no licence given.\"}}",
+      "reference {\"action\":\"label\",\"id\":\"poster\",\"traits\":[{\"concept\":\"specimen:trait\",\"statement\":\"Seven identical narrow hairpin shapes (long thin U outlines, closed at the upper-left end, open at the lower-right), set parallel on a 45° diagonal and alternating red, blue, red, blue, red, blue, red from lower left to upper right. No legible letters: they read as a pattern, not words.\",\"evidence\":[\"panel-1/g7\",\"panel-1/g4\",\"panel-1/g5\",\"panel-1/g6\",\"panel-1/g1\",\"panel-1/g2\",\"panel-1/g3\"]}]}",
+      "# end of request"
+     ],
+     "unknownWords": []
+    }
+   ]
+  },
+  {
+   "repeat": 2,
+   "summary": {
+    "cases": 1,
+    "scored": 1,
+    "infraErrors": 0,
+    "passed": 1,
+    "byCategory": {
+     "image": [
+      1,
+      1
+     ]
+    },
+    "askedWhenVague": "0/0",
+    "askedWhenClear": 0,
+    "fallbacks": 0,
+    "toolCalls": 2,
+    "toolErrors": 0,
+    "modelCalls": 3,
+    "medianSeconds": 11.219,
+    "medianCost": 0.0428974,
+    "totalCost": 0.0428974,
+    "outputTokens": 1046
+   },
+   "records": [
+    {
+     "id": "image-read-lettering",
+     "category": "image",
+     "turnsSent": 1,
+     "asked": true,
+     "calls": 2,
+     "toolErrors": 0,
+     "modelCalls": 3,
+     "usage": {
+      "input_tokens": 8,
+      "cache_creation_input_tokens": 1885,
+      "cache_read_input_tokens": 62602,
+      "output_tokens": 1046
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "I recorded the image as **poster**, but I can't find any words in it.\n\n**What the record has (id `poster`):** one panel, measured as lettering. Since you gave no URL or licence, I put in the source note that it's a test image with none.\n\n**What the image shows:** 7 separate shapes, each a long, thin hairpin (two parallel strokes joined at one end, drawn as an outline), all set at 45°. From lower left to upper right the colours alternate:\n\nred, blue, red, blue, red, blue, red\n\nThat makes **4 red and 3 blue**.\n\n**Words:** none that I can read. The tool flagged each shape as a \"fused glyph\", meaning one connected shape that might hold several letters. But all seven are the same hairpin with no letter features. I can't tell whether each one is a letter (like a very condensed, rotated **n** or **u**), a word drawn in one stroke, or just decoration. So I haven't labelled any characters, judged any scores or added any traits. Guessing would put made-up text into the record.\n\nIf you tell me what the poster says, I'll label the 7 shapes in reading order and record the traits worth keeping: the outlined hairpin stroke, the 45° setting and the red/blue alternation."
+     ],
+     "ms": 11219,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 0,
+     "undo": [],
+     "script": [
+      "# request: This is a hand-lettered poster I love, in red and blue (record it as poster; it's a test image, no URL, no licence). Read it: how many words are there, and which colours are they in?",
+      "# image sha256:61d9c3a2336261ed41a213d2414ea37de3f0e0af4791825cad278e790a25d654 attachments/61d9c3a2336261ed41a213d2414ea37de3f0e0af4791825cad278e790a25d654.png 400x400",
+      "glyph n",
+      "master Light",
+      "skill read-specimen",
+      "reference {\"action\":\"specimen\",\"image\":\"sha256:61d9c3a2336261ed41a213d2414ea37de3f0e0af4791825cad278e790a25d654\",\"id\":\"poster\",\"source\":{\"title\":\"poster\",\"note\":\"Hand-lettered poster, test image; no URL, no licence given by the designer.\"}}",
+      "# end of request"
+     ],
+     "unknownWords": []
+    }
+   ]
+  },
+  {
+   "repeat": 3,
+   "summary": {
+    "cases": 1,
+    "scored": 1,
+    "infraErrors": 0,
+    "passed": 1,
+    "byCategory": {
+     "image": [
+      1,
+      1
+     ]
+    },
+    "askedWhenVague": "0/0",
+    "askedWhenClear": 0,
+    "fallbacks": 0,
+    "toolCalls": 3,
+    "toolErrors": 0,
+    "modelCalls": 4,
+    "medianSeconds": 12.722,
+    "medianCost": 0.054757600000000003,
+    "totalCost": 0.054757600000000003,
+    "outputTokens": 1232
+   },
+   "records": [
+    {
+     "id": "image-read-lettering",
+     "category": "image",
+     "turnsSent": 1,
+     "asked": true,
+     "calls": 3,
+     "toolErrors": 0,
+     "modelCalls": 4,
+     "usage": {
+      "input_tokens": 10,
+      "cache_creation_input_tokens": 2614,
+      "cache_read_input_tokens": 85038,
+      "output_tokens": 1232
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "I used the read-specimen skill and saved the image as the reference record **poster**, with no URL and no licence.\n\n**I can't find any words in it.** I can't read a single letter, so I left all 7 shapes unlabelled rather than guess.\n\n- **What's there:** 7 separate shapes, all the same. Each is a long, narrow hairpin (a U shape closed at the top), drawn as an outline in a thin line of even width. They're tilted about 45° and stacked along a diagonal.\n- **Colours:** they alternate red and blue. From the lower left: red, blue, red, blue, red, blue, red. That's 4 red and 3 blue.\n\nI wrote that down as a design trait in the record. Each shape could be read as a stretched \"n\" or \"u\", but nothing in the image settles which. If the poster does spell something, tell me the text and I'll match each shape to its character. The record is written to `references/poster.json` the next time the project is saved."
+     ],
+     "ms": 12722,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 0,
+     "undo": [],
+     "script": [
+      "# request: This is a hand-lettered poster I love, in red and blue (record it as poster; it's a test image, no URL, no licence). Read it: how many words are there, and which colours are they in?",
+      "# image sha256:61d9c3a2336261ed41a213d2414ea37de3f0e0af4791825cad278e790a25d654 attachments/61d9c3a2336261ed41a213d2414ea37de3f0e0af4791825cad278e790a25d654.png 400x400",
+      "glyph n",
+      "master Light",
+      "skill read-specimen",
+      "reference {\"action\":\"specimen\",\"image\":\"sha256:61d9c3a2336261ed41a213d2414ea37de3f0e0af4791825cad278e790a25d654\",\"id\":\"poster\",\"source\":{\"title\":\"poster\",\"note\":\"Hand-lettered poster; test image, no URL, no licence.\"}}",
+      "reference {\"action\":\"label\",\"id\":\"poster\",\"traits\":[{\"concept\":\"specimen:trait\",\"statement\":\"Seven identical hairpin shapes (long, narrow, closed-top U outlines drawn as a monoline outline stroke), rotated about 45° and stacked diagonally; colours alternate red, blue, red, blue, red, blue, red from lower left. No legible letters or words.\",\"evidence\":[\"panel-1/g7\",\"panel-1/g4\",\"panel-1/g5\",\"panel-1/g6\",\"panel-1/g1\",\"panel-1/g2\",\"panel-1/g3\"]}]}",
+      "# end of request"
+     ],
+     "unknownWords": []
+    }
+   ]
+  }
+ ]
+}
