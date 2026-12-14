@@ -17,7 +17,7 @@ The L0 operations: the only code that changes geometry. Each file registers one 
 | `image.js` | image namespace: addImage, setImage, deleteImage. |
 | `index.js` | Registers every L0 operation on a registry. |
 | `intermediate.js` | master namespace, intermediate layers (a Glyphs brace layer, a designspace sparse layer source): addIntermediate, setIntermediate, deleteIntermediate. |
-| `kerning.js` | kerning namespace: setKerningPair, deleteKerningPair, setKerningGroup. |
+| `kerning.js` | kerning namespace: setKerningPair, deleteKerningPair, transformKerning, setKerningGroup. |
 | `master.js` | master namespace: addMaster, deleteMaster, setMaster, setDefaultMaster, setLocations. |
 | `metrics.js` | metrics namespace: setWidth, setSidebearings, setMetricsKey. |
 | `module.json` | The folder's manifest: layer L0, may import core, pathops, vocab; runs in page, worker, node. |

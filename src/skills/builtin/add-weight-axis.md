@@ -27,9 +27,12 @@ lighter.
      Light 300, Regular 400, Medium 500, SemiBold 600, Bold 700, ExtraBold 800, Black 900.
 4. The new master is a copy. Offer to make it heavier: measure the stem with `anatomy` on n and H, then
    `offsetPaths {distance: d}` in the new master only (each step's `master` set to it), with d = (target stem - stem) / 2.
-   An offset also raises tops and lowers bottoms by d; put each glyph's height back with `transformPoints` on the
-   whole layer, `matrix: [1, 0, 0, k, 0, f]` with k = h / (h + 2d) and f = yMin - k (yMin - d), where yMin and h are
-   the glyph's bounds and height in that master from `metrics` before the offset. The offset also cuts each
+   An offset also raises tops and lowers bottoms by d. Put heights back only in glyphs that span one band, bottom
+   on the baseline and top on the x-height or cap height with no other line inside (n, o, x, H, O): `transformPoints`
+   on the whole layer, `matrix: [1, 0, 0, k, 0, f]` with k = h / (h + 2d) and f = yMin - k (yMin - d), where yMin
+   and h are the glyph's bounds and height in that master from `metrics` before the offset. Do not scale glyphs
+   that cross a second line (h, b, d, p, g, accented letters): one scale cannot keep both the x-height and the
+   ascender, and the shoulder would drift. Leave them and list them with how far each line moved (d). The offset also cuts each
    sidebearing by d: end each glyph's steps with `setSidebearings {left: L, right: R}`, its sidebearings read from
    `metrics` before the offset, unless the designer wants the Bold looser. More than 20 glyphs comes back as a
    proposal: say so.
@@ -40,4 +43,5 @@ lighter.
 
 - Axes, masters and instances are structural: they apply to the whole font in one step.
 - Outline changes go in the new master only. Never offset the master the designer drew.
-- Report the axis range, the masters and their locations, the instances, and what still needs drawing.
+- Report the axis range, the masters and their locations, the instances, the glyphs whose heights moved by d, and
+  what still needs drawing.

@@ -99,6 +99,7 @@
 /** @typedef {{ segment: string, at?: { t: number } | { arc: number } | { extremum: "x" | "y" } | { nearest: Array<number> } }} SplitPathArgs */
 /** @typedef {{ glyph: string, endings: Array<{ segment: string, part?: "ending" | "terminal" | "serifPart" }> }} TagEndingsArgs */
 /** @typedef {{ paths?: Array<string> }} TidyPathsArgs */
+/** @typedef {{ factor: number, masters?: "all" | Array<string> }} TransformKerningArgs */
 /** @typedef {{ ids?: Array<string>, matrix: Array<number> }} TransformPointsArgs */
 
 /** @typedef {{ glyph?: string, master?: string, scope?: 'this' | 'all', allMasters?: boolean }} StepRouting */
@@ -202,6 +203,7 @@
  *   | { op: "splitPath", args: SplitPathArgs }
  *   | { op: "tagEndings", args: TagEndingsArgs }
  *   | { op: "tidyPaths", args: TidyPathsArgs }
+ *   | { op: "transformKerning", args: TransformKerningArgs }
  *   | { op: "transformPoints", args: TransformPointsArgs }
  * )} OpStep
  */

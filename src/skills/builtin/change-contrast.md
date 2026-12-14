@@ -23,15 +23,18 @@ Contrast is the ratio between the thick (usually vertical) strokes and the thin 
    anything.
 5. One `edit`, steps per glyph with `master` set:
    - `offsetPaths {horizontal, vertical}`;
-   - with a vertical offset v, heights move too (tops drop by v when thinning). Put them back with `transformPoints`
-     on the whole layer, `matrix: [1, 0, 0, k, 0, f]` with k = h / (h + 2v) and f = yMin - k (yMin - v), from the
-     glyph's yMin and height h read in step 4.
+   - with a vertical offset v, heights move too (tops drop by v when thinning). Put them back only in glyphs that
+     span one band, bottom on the baseline and top on the x-height or cap height with no other line inside (n, o,
+     x, H, O): `transformPoints` on the whole layer, `matrix: [1, 0, 0, k, 0, f]` with k = h / (h + 2v) and
+     f = yMin - k (yMin - v), from the glyph's yMin and height h read in step 4. Do not scale glyphs that cross a
+     second line (h, b, d, p, g, accented letters): one scale cannot hold the x-height and the ascender together.
+     List them with how far each line moved (v).
    - with a horizontal offset h, each sidebearing shrinks by h: put them back with `setSidebearings {left: L, right:
      R}` from step 4.
    More than 20 glyphs comes back as a proposal: say so.
 6. Measure again with `anatomy`; `check` the glyphs for paths that turned inside out, and `interpolate` o to see that
    no counter collapsed. If a hairline is more than one unit off, say so rather than repeating the edit.
-7. Report the ratio before and after, per master.
+7. Report the ratio before and after, per master, and the glyphs left with heights moved by v.
 
 ## Rules
 

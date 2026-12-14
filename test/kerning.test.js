@@ -51,6 +51,20 @@ test('kerning: exceptions follow UFO precedence; an explicit zero suppresses inh
   }
 });
 
+test('kerning: transformKerning scales every record in the masters named, rounded, and leaves the groups and other masters', async () => {
+  const s = createSession({ font: kernFont() });
+  const groups = JSON.stringify(s.font.masters[0].groups);
+  const r = s.tools.edit({ op: 'transformKerning', args: { factor: 0.8, masters: ['Light'] } }, { why: 'Condensed kerning' });
+  assert.equal(r.applied, true);
+  assert.equal(value(s, 'T', 'o'), -48);
+  assert.equal(value(s, 'A', 'W'), -32);
+  assert.equal(value(s, 'W', 'A'), -40);
+  assert.equal(value(s, 'T', 'o', 'Bold'), -60, 'Bold keeps its values');
+  assert.equal(JSON.stringify(s.font.masters[0].groups), groups);
+  await runCommand(s, 'edit transformKerning factor=1.25');
+  assert.equal(value(s, 'T', 'o'), -60, 'the master being edited by default');
+});
+
 test('kerning: W leaves the V group with a preview of every master, then A W is tightened alone', async () => {
   const s = createSession({ font: kernFont() });
   assert.equal(value(s, 'A', 'W'), -40);

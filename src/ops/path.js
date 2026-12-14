@@ -305,7 +305,7 @@ export function register(registry) {
     name: 'transformPoints',
     aliases: ['transform'],
     namespace: 'path',
-    summary: 'Apply an affine matrix [a, b, c, d, e, f] (x\' = a x + c y + e, y\' = b x + d y + f) to points, or to the whole layer.',
+    summary: 'Apply an affine matrix [a, b, c, d, e, f] (x\' = a x + c y + e, y\' = b x + d y + f) to points, or to the whole layer: then anchors and component offsets move with it.',
     args: {
       type: 'object',
       properties: { ids: S.ids, matrix: { type: 'array', items: { type: 'number' }, minItems: 6 } },
@@ -326,6 +326,19 @@ export function register(registry) {
           p.x = a * x + c * y + e;
           p.y = b * x + d * y + f;
         }
+      }
+      if (set) return;
+      // The whole layer: anchors and component offsets follow it.
+      // A component's own scale is left alone: the glyph it uses is transformed in its own layer.
+      for (const anc of layer.anchors ?? []) {
+        const { x, y } = anc;
+        anc.x = matrix[0] * x + matrix[2] * y + matrix[4];
+        anc.y = matrix[1] * x + matrix[3] * y + matrix[5];
+      }
+      for (const comp of layer.components ?? []) {
+        if (comp.bind?.mode === 'live' && comp.bind.anchor) continue; // it follows its anchor
+        const [x, y] = [comp.transform[4], comp.transform[5]];
+        comp.transform = [...comp.transform.slice(0, 4), a * x + c * y + e, b * x + d * y + f];
       }
     },
   });
