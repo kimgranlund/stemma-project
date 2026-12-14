@@ -1,0 +1,5 @@
+{
+  "name": "web",
+  "description": "The app in a browser tab, installed or not.",
+  "capabilities": { "storage": "opfs", "render": "svg", "images": "all", "workers": true, "export": true, "gateway": true }
+}
