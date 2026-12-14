@@ -186,8 +186,11 @@ test('the gateway takes base64 images of the four types and refuses everything e
   assert.match(bad({ type: 'base64', media_type: 'image/png', data: 'A'.repeat(lim.maxImageBase64Chars + 4) }), /the limit is/);
   assert.match(bad(imageBlock(a).source, { cache_control: { type: 'ephemeral' } }), /may only have type and source/);
   assert.match(checkMessages(msg([imageBlock(a)], 'assistant'), lim), /may not hold a image block/);
-  assert.match(checkMessages(msg([{ type: 'tool_result', tool_use_id: 't', content: [imageBlock(a)] }]), lim), /tool result holds text only/);
-  assert.match(checkMessages(msg([{ type: 'tool_result', tool_use_id: 't', content: [{ type: 'document', source: { type: 'url', url: 'https://example.com/a.pdf' } }] }]), lim), /tool result holds text only/);
+  // A tool result may carry a checked image (reference compare's diff), counted with the chat's images.
+  assert.equal(checkMessages(msg([{ type: 'tool_result', tool_use_id: 't', content: [{ type: 'text', text: 'IoU 0.95' }, imageBlock(a)] }]), lim), null);
+  assert.match(checkMessages(msg([{ type: 'tool_result', tool_use_id: 't', content: [{ type: 'image', source: { type: 'url', url: 'https://example.com/a.png' } }] }]), lim), /must be sent as base64/);
+  assert.match(checkMessages(msg([{ type: 'tool_result', tool_use_id: 't', content: Array.from({ length: lim.maxImages + 1 }, () => imageBlock(a)) }]), lim), /more than \d+ images/);
+  assert.match(checkMessages(msg([{ type: 'tool_result', tool_use_id: 't', content: [{ type: 'document', source: { type: 'url', url: 'https://example.com/a.pdf' } }] }]), lim), /tool result holds text and images only/);
   assert.equal(checkMessages(msg([{ type: 'tool_result', tool_use_id: 't', content: [{ type: 'text', text: 'ok' }] }]), lim), null);
   assert.match(bad({ ...imageBlock(a).source, url: 'https://example.com/a.png' }), /source may only have type, media_type and data/);
   // Words keep the 2 MB budget they had before images: 32 MB of tool results is refused.

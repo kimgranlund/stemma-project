@@ -1,0 +1,110 @@
+// The session's reference tool (src/agent/referenceTools.js, docs/design/reference-images.md):
+// calibrate places the image, trace adds compatible paths in every master, compare answers with
+// numbers and a diff image, offsetPaths derives the Bold, and the CLI line replays it all.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createSession } from '../src/agent/session.js';
+import { runCommand } from '../src/agent/cli.js';
+import { createSampleFont } from '../src/data/sampleFont.js';
+import { createImageShelf, makeAttachment, dropOldToolImages, toolResultText, DROPPED_TOOL_IMAGE } from '../src/agent/images.js';
+import { createModelTools } from '../src/tools/modelTools.js';
+import { registry } from '../src/kernel/index.js';
+import { pathDirection } from '../src/core/model.js';
+import { BOLT_M, renderPNG } from './fixtures/referenceShapes.js';
+
+async function setup() {
+  const session = createSession({ font: createSampleFont(), glyph: 'n' });
+  const shelf = createImageShelf();
+  session.useImages(shelf);
+  const bytes = await renderPNG([BOLT_M], { width: 520, height: 700, k: 0.8, ox: 50, oy: 640 });
+  const att = await makeAttachment({ bytes, width: 520, height: 700, name: 'bolt.png' });
+  shelf.keep(att);
+  return { session, att, tools: createModelTools(registry) };
+}
+
+test('calibrate, trace and compare the bolt M through the model tool, then derive the Bold', async () => {
+  const { session, att, tools } = await setup();
+  const call = async (input) => {
+    const r = await tools.dispatch(session, 'reference', input);
+    assert.equal(r.isError, false, String(r.content));
+    return r;
+  };
+  let r = await call({ action: 'calibrate', image: att.ref, glyph: 'M.alt', left: 50 });
+  const cal = JSON.parse(/** @type {string} */ (r.content));
+  assert.deepEqual(cal.ink, [50, 0, 550, 700]);
+  assert.match(r.cli, /^reference \{"action":"calibrate"/);
+  const light = () => session.font.glyphs['M.alt'].layers['m-light'];
+  assert.equal(light().backgroundImage.image, att.ref);
+  assert.equal(session.font.glyphs['M.alt'].layers['m-bold'].backgroundImage, undefined, 'placed in this master only');
+
+  r = await call({ action: 'trace', glyph: 'M.alt', mode: 'polygon' });
+  const traced = JSON.parse(/** @type {string} */ (r.content));
+  assert.equal(traced.outlines.length, 1);
+  assert.equal(light().paths[0].points.length, BOLT_M.length);
+  assert.equal(pathDirection(light().paths[0]), 'counterclockwise');
+  const bold = () => session.font.glyphs['M.alt'].layers['m-bold'];
+  assert.deepEqual(bold().paths[0].points.map((p) => p.id), light().paths[0].points.map((p) => p.id), 'the same points in every master');
+  // Tracing again over the paths needs replace.
+  assert.equal((await tools.dispatch(session, 'reference', { action: 'trace', glyph: 'M.alt' })).isError, true);
+
+  r = await call({ action: 'compare', glyph: 'M.alt' });
+  assert.ok(Array.isArray(r.content));
+  const [text, image] = /** @type {any[]} */ (r.content);
+  const score = JSON.parse(text.text);
+  assert.ok(score.iou >= 0.98 && score.pass, `IoU ${score.iou}`);
+  assert.equal(image.type, 'image');
+  assert.equal(image.source.media_type, 'image/png');
+  assert.match(toolResultText(r.content), /\[image\]$/);
+
+  // The Bold: 15 units bolder all round, same points; the Light is unchanged.
+  await runCommand(session, 'edit [{"op":"offsetPaths","glyph":"M.alt","master":"Bold","args":{"distance":15}}] -- Bold is 15 units bolder');
+  assert.equal(bold().paths[0].points.length, light().paths[0].points.length);
+  assert.notDeepEqual(bold().paths[0].points.map((p) => [p.x, p.y]), light().paths[0].points.map((p) => [p.x, p.y]));
+  const check = session.tools.check('M.alt');
+  const resolved = typeof check?.then === 'function' ? await check : check;
+  assert.ok(!JSON.stringify(resolved).includes('incompatible'), JSON.stringify(resolved).slice(0, 400));
+
+  // The CLI line replays the trace on a fresh session that holds the same image.
+  const again = await setup();
+  await runCommand(again.session, `reference ${JSON.stringify({ action: 'calibrate', image: att.ref, glyph: 'M.alt', left: 50 })}`);
+  await runCommand(again.session, 'reference {"action":"trace","glyph":"M.alt","mode":"polygon"}');
+  assert.deepEqual(again.session.font.glyphs['M.alt'].layers['m-light'].paths[0].points.map((p) => [p.x, p.y]), light().paths[0].points.map((p) => [p.x, p.y]));
+});
+
+test('reference refuses what it cannot do, and says what to do instead', async () => {
+  const { session, tools } = await setup();
+  const err = async (input, re) => { const r = await tools.dispatch(session, 'reference', input); assert.equal(r.isError, true); assert.match(String(r.content), re); };
+  await err({ action: 'compare', glyph: 'n' }, /name the image|calibrate first/);
+  await err({ action: 'calibrate', image: `sha256:${'1'.repeat(64)}` }, /no image sha256:1+ in this chat/);
+  await err({ action: 'calibrate', image: 'cat.png' }, /must be sha256:/);
+});
+
+test('older diff images are dropped from the conversation; the newest two and the person\'s images stay', () => {
+  const img = { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'AAAA' } };
+  const result = (id) => ({ role: 'user', content: [{ type: 'tool_result', tool_use_id: id, content: [{ type: 'text', text: 'IoU' }, img] }] });
+  const messages = [{ role: 'user', content: [img, { type: 'text', text: 'trace this' }] }, result('a'), result('b'), result('c')];
+  const out = dropOldToolImages(messages);
+  assert.deepEqual(out[0], messages[0], 'the person\'s image stays');
+  assert.equal(out[1].content[0].content[1].text, DROPPED_TOOL_IMAGE);
+  assert.equal(out[2].content[0].content[1].type, 'image');
+  assert.equal(out[3].content[0].content[1].type, 'image');
+  assert.equal(messages[1].content[0].content[1].type, 'image', 'the input is not changed');
+  const two = messages.slice(0, 3);
+  assert.equal(dropOldToolImages(two), two, 'nothing to drop: the same array back');
+});
+
+test('the eval image is the fixture bolt M, and matchesImage fails an outline that does not cover it', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { assertOne } = await import('../evals/run.mjs');
+  const file = new Uint8Array(readFileSync(new URL('../evals/images/bolt-m.png', import.meta.url)));
+  assert.deepEqual(file, await renderPNG([BOLT_M], { width: 520, height: 700, k: 0.8, ox: 60, oy: 640 }), 'evals/images/bolt-m.png is rendered from BOLT_M');
+  const font = createSampleFont();
+  const layer = font.glyphs.n.layers['m-light'];
+  const place = { x: -75, y: -75, height: 875 };
+  const at = { matchesImage: 'n/Light', image: 'images/bolt-m.png', ...place, minIou: 0.9 };
+  assert.match(String(assertOne(at, { font })), /matches images\/bolt-m.png at IoU 0\.\d+, expected at least 0.9/);
+  // The fixture's own outline, placed the same way, passes.
+  const bolt = { ...layer, paths: [{ id: 'p1', closed: true, points: BOLT_M.map(([x, y], i) => ({ id: `n${i}`, x, y, type: 'line' })) }] };
+  font.glyphs.n.layers['m-light'] = bolt;
+  assert.equal(assertOne(at, { font }), null);
+});

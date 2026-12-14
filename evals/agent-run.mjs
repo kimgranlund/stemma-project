@@ -59,7 +59,7 @@ export async function loadCaseImage(path) {
 // Ids and selector syntax have no place in a designer's words.
 const NOT_PLAIN = /\b[nhsp]\d+\b|>>|\$c\d|\[[a-zA-Z]+[<>=]/;
 // Assertions that read state the agent's words or calls can't fake.
-const STATE_ONLY = ['anyOf', 'ink', 'point', 'nodeNear', 'same', 'handleCount', 'nodeCount', 'pathCount', 'path', 'measure', 'metrics', 'backgroundImage', 'glyph', 'compatible', 'treatment', 'queued', 'onlyChanged', 'undoDepth', 'openProposals', 'reply', 'skillProposal', 'skill',
+const STATE_ONLY = ['anyOf', 'ink', 'point', 'nodeNear', 'same', 'handleCount', 'nodeCount', 'pathCount', 'path', 'measure', 'metrics', 'backgroundImage', 'matchesImage', 'glyph', 'compatible', 'treatment', 'queued', 'onlyChanged', 'undoDepth', 'openProposals', 'reply', 'skillProposal', 'skill',
   'kerning', 'metricsKey', 'designAxis', 'derived', 'redoDepth', 'fontOnlyChanged', 'anchor', 'component', 'master', 'instance', 'family', 'shape', 'screen'];
 
 export function loadAgentCases(file = here('./agent.json')) {

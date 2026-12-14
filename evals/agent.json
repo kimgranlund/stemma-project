@@ -2052,6 +2052,83 @@
    ]
   },
   {
+   "id": "image-draw-bolt-m",
+   "category": "image",
+   "glyph": "n",
+   "master": "Light",
+   "images": [
+    "images/bolt-m.png"
+   ],
+   "turns": [
+    "Here's the lightning-bolt M from our logo. Draw it as M.alt, cap height tall on the baseline, matching the image closely, and make the Bold 15 units bolder all round."
+   ],
+   "touches": [
+    "M.alt"
+   ],
+   "calls": [
+    {
+     "tool": "reference",
+     "input": {
+      "action": "calibrate",
+      "image": "sha256:2c9356ab479432a6efc6bbd1884f19d56013913ed6ab021587c3fd74af86e767",
+      "glyph": "M.alt",
+      "left": 50
+     }
+    },
+    {
+     "tool": "reference",
+     "input": {
+      "action": "trace",
+      "glyph": "M.alt"
+     }
+    },
+    {
+     "tool": "reference",
+     "input": {
+      "action": "compare",
+      "glyph": "M.alt"
+     }
+    },
+    "edit [{\"op\":\"offsetPaths\",\"glyph\":\"M.alt\",\"master\":\"Bold\",\"args\":{\"distance\":15}}] -- Bold is 15 units bolder all round"
+   ],
+   "expect": [
+    {
+     "backgroundImage": "M.alt/Light",
+     "image": "sha256:2c9356ab479432a6efc6bbd1884f19d56013913ed6ab021587c3fd74af86e767",
+     "y": -75,
+     "height": 875,
+     "tolerance": 5
+    },
+    {
+     "matchesImage": "M.alt/Light",
+     "image": "images/bolt-m.png",
+     "minIou": 0.9,
+     "maxEdgeGap": 20
+    },
+    {
+     "ink": "M.alt/Light",
+     "y": 20,
+     "widths": [
+      100,
+      100
+     ],
+     "tolerance": 6
+    },
+    {
+     "ink": "M.alt/Bold",
+     "y": 20,
+     "widths": [
+      130,
+      130
+     ],
+     "tolerance": 6
+    },
+    {
+     "compatible": true
+    }
+   ]
+  },
+  {
    "id": "kern-pair-light",
    "category": "kerning",
    "turns": [

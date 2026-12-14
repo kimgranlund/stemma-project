@@ -266,3 +266,25 @@ test('known ids still work: a point named twice moves once, and deleteNodes take
 test('tidyPaths refuses a path the layer does not have', () => {
   assert.throws(() => apply(squareLayer(), 'tidyPaths', { paths: ['p99'] }), /no path p99 on this layer/);
 });
+
+test('offsetPaths moves nodes away from the ink with mitred corners, counters inward, and keeps the points', async () => {
+  const { makeLayer } = await import('../src/core/model.js');
+  const sq = apply(squareLayer(), 'offsetPaths', { distance: 10 }).layer;
+  assert.deepEqual(sq.paths[0].points.map((p) => [Math.round(p.x), Math.round(p.y)]), [[-10, -10], [110, -10], [110, 110], [-10, 110]]);
+  // A ring drawn the wrong way round still grows away from its ink: the outer path runs clockwise here.
+  const ring = makeLayer('o', 'm1', 400, [
+    { closed: true, points: [[0, 0], [0, 300], [300, 300], [300, 0]] },
+    { closed: true, points: [[100, 100], [200, 100], [200, 200], [100, 200]] },
+  ]);
+  const out = apply(ring, 'offsetPaths', { distance: 10 }).layer;
+  assert.deepEqual([out.paths[0].points[0].x, out.paths[0].points[0].y], [-10, -10]);
+  assert.deepEqual([out.paths[1].points[0].x, out.paths[1].points[0].y], [110, 110], 'the counter shrinks');
+  // Handles move with their node, and the point count and order do not change.
+  const oval = ovalLayer();
+  const before = oval.paths[0].points.map((p) => p.id);
+  const thin = apply(oval, 'offsetPaths', { distance: -20 }).layer;
+  assert.deepEqual(thin.paths[0].points.map((p) => p.id), before);
+  assert.equal(pt(thin, 'n2').y, 20);
+  assert.equal(thin.paths[0].points[1].y, 20, 'the handle after the bottom node moved up with it');
+  assert.throws(() => apply(squareLayer(), 'offsetPaths', { distance: 5, paths: ['p9'] }), /no path p9/);
+});

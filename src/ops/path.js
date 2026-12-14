@@ -1,6 +1,6 @@
 // path namespace: openPathAtNode, connectEnds, closePath, setStartNode, reversePath,
 // correctDirection, addExtremes, tidyPaths, addPath, addPathPoints, deletePath,
-// transformPoints, splitCorner, joinCorner, renamePoints, setLayerFrom
+// transformPoints, offsetPaths, splitCorner, joinCorner, renamePoints, setLayerFrom
 
 import { S } from '../core/schema.js';
 import {
@@ -327,6 +327,66 @@ export function register(registry) {
           p.y = b * x + d * y + f;
         }
       }
+    },
+  });
+
+  registry.define({
+    name: 'offsetPaths',
+    namespace: 'path',
+    summary: 'Move every node of closed paths away from the ink by distance units along the outline\'s normal (negative moves into the ink), handles with their node, corners mitred: bolder or lighter with the same points, so masters stay compatible. Derive a Bold from a traced Regular by running it in the Bold master only.',
+    args: {
+      type: 'object',
+      properties: {
+        distance: { type: 'number', description: 'Units to move away from the ink; negative thins' },
+        paths: { type: 'array', items: S.pathId, description: 'Paths to offset; default every closed path' },
+      },
+      required: ['distance'],
+      additionalProperties: false,
+    },
+    effects: {},
+    masters: 'local',
+    example: { distance: 20 },
+    run(layer, { distance, paths }, ctx) {
+      if (paths) mustPaths(layer, paths, ctx);
+      const roles = pathRoles(layer);
+      const only = paths ? new Set(paths) : null;
+      /** @type {string[]} */
+      const moved = [];
+      layer.paths.forEach((path, pi) => {
+        if (!path.closed || (only && !only.has(path.id)) || path.points.length < 3) return;
+        const dir = pathDirection(path);
+        if (dir === 'undefined') return;
+        // Ink is on the left of travel when the path runs the font's way (outer counterclockwise).
+        const inkLeft = (roles[pi] === 'outer') === (dir === 'counterclockwise');
+        const d = inkLeft ? distance : -distance;
+        const pts = path.points;
+        const n = pts.length;
+        const shifts = pts.map(() => ({ x: 0, y: 0 }));
+        pts.forEach((p, i) => {
+          if (p.kind === 'handle') return;
+          // The tangent in and out, from the neighbouring points (handles first), skipping any at the same place.
+          const neighbour = (/** @type {number} */ step) => {
+            for (let k = 1; k < n; k++) { const q = pts[(i + step * k + n * k) % n]; if (dist(q, p) > 1e-9) return q; }
+            return p;
+          };
+          const tin = norm(sub(p, neighbour(-1))), tout = norm(sub(neighbour(1), p));
+          const nin = { x: tin.y, y: -tin.x }, nout = { x: tout.y, y: -tout.x }; // right of travel
+          let bis = add(nin, nout);
+          const b = Math.hypot(bis.x, bis.y);
+          bis = b < 1e-9 ? nin : scale(bis, 1 / b);
+          const cos = bis.x * nin.x + bis.y * nin.y;
+          const len = d / Math.max(cos, 0.25); // a mitre, limited to four times the distance at a spike
+          shifts[i] = scale(bis, len);
+          // A node's handles move with it.
+          for (const step of [-1, 1]) {
+            const h = (i + step + n) % n;
+            if (pts[h].kind === 'handle') shifts[h] = shifts[i];
+          }
+        });
+        pts.forEach((p, i) => { p.x += shifts[i].x; p.y += shifts[i].y; });
+        moved.push(path.id);
+      });
+      return { moved, distance };
     },
   });
 

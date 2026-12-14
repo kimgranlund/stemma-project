@@ -143,9 +143,17 @@ export function checkMessages(messages, limits) {
         if (++images > limits.maxImages) return `This chat holds more than ${limits.maxImages} images. Start a new one.`;
       }
       if (b.type === 'image') imageChars += b.source.data.length;
-      // The page's tools answer in text: anything else in a result (an image, a document with a url) is refused.
-      if (b.type === 'tool_result' && b.content !== undefined && typeof b.content !== 'string' && !(Array.isArray(b.content) && b.content.every((c) => c?.type === 'text' && typeof c.text === 'string'))) {
-        return `messages[${i}]: a tool result holds text only.`;
+      // The page's tools answer in text, and reference compare adds a diff image (base64 PNG,
+      // checked and counted like any other); anything else in a result (a document with a url) is refused.
+      if (b.type === 'tool_result' && b.content !== undefined && typeof b.content !== 'string') {
+        if (!Array.isArray(b.content) || !b.content.every((c) => (c?.type === 'text' && typeof c.text === 'string') || c?.type === 'image')) return `messages[${i}]: a tool result holds text and images only.`;
+        for (const c of b.content) {
+          if (c.type !== 'image') continue;
+          const bad = checkImage(c, limits);
+          if (bad) return `messages[${i}]: ${bad}`;
+          if (++images > limits.maxImages) return `This chat holds more than ${limits.maxImages} images. Start a new one.`;
+          imageChars += c.source.data.length;
+        }
       }
     }
   }

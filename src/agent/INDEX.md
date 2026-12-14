@@ -17,12 +17,13 @@ The session and everything that talks to the model: the session tools, the CLI a
 | `editTools.js` | The session's tools that change the font: edit, apply and draw. |
 | `images.js` | Images in the chat: a picture pasted, dropped or picked in the composer goes with the next message as a Messages API image block (docs/design/chat-images.md). |
 | `markdown.js` | A small, safe reader for the Markdown the model writes in chat replies: the GitHub-flavoured subset a reply uses. |
-| `module.json` | The folder's manifest: layer L4, may import core, measure, select, treatments, kernel, draw, workers, store, vocab, skills, pathops, diag, tools; runs in page, node; touches the DOM. |
+| `module.json` | The folder's manifest: layer L4, may import core, measure, select, treatments, kernel, draw, workers, store, vocab, skills, pathops, diag, tools, reference; runs in page, node; touches the DOM. |
 | `outlineTools.js` | The session's read-only tools about one glyph's outline across its masters: anatomy (its stems, endings and sides; the tag option goes through edit), cuts (what a cut through it … |
 | `projectTools.js` | The session's project and skill tools: project, derive, skill and writeSkill. |
 | `questionTools.js` | The session's question tools: ask and answer. |
 | `readTools.js` | The session's read-only and view tools: context, find, inspect, measure, uses, metrics, render, check and describe. |
 | `recipes.js` | Recipes: accented letters built from components bound to anchors (issue #81). |
+| `referenceTools.js` | The session's reference tool: draw from a reference image (docs/design/reference-images.md, issue #270). |
 | `resultSets.js` | Named result sets ($c1, $c2...) from find, held by stable id. |
 | `screenView.js` | What the agent sees of the screen around the canvas (docs/design/agent-tool-api.md, "What the agent sees of the screen"): the scene and split, the open left pane, the right tab, … |
 | `script.js` | The session script: one CLI line per act, whoever made it (the agent's tool calls, a command typed in the chat, the CLI box or ⌘K, a pane's button, a canvas gesture), so a session … |

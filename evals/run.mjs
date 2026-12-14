@@ -31,6 +31,9 @@ import { textToGlyphs } from '../src/core/text.js';
 import { exportTargets } from '../src/export/sources.js';
 import { explainPair } from '../src/core/kerning.js';
 import { axesOf } from '../src/core/designspace.js';
+import { inflateSync } from 'node:zlib';
+import { decodePNGSync } from '../src/reference/png.js';
+import { readReference, matchReference } from '../src/reference/index.js';
 
 // Operation contracts from the prototype's sourced ontology, as snapshotted in
 // test/fixtures/prototype/operations.json (scripts/export-prototype-fixtures.py).
@@ -387,6 +390,20 @@ export function assertOne(a, ctx) {
     if (!bg) return `${a.backgroundImage} has no background image`;
     if ('image' in a && bg.image !== a.image) return `${a.backgroundImage} traces over ${bg.image}, expected ${a.image}`;
     for (const k of ['x', 'y', 'height', 'opacity']) if (k in a && !close(bg[k], a[k], k === 'opacity' ? 0.005 : tol)) return `${a.backgroundImage} image ${k} is ${bg[k]}, expected ${a[k]}`;
+    return null;
+  }
+  if ('matchesImage' in a) {
+    // { matchesImage: 'M.alt/Light', image: 'images/bolt-m.png', minIou: 0.9, maxEdgeGap: 20 }: the layer's
+    // outline covers the reference's ink (IoU in the reference tool's window). The image sits where the
+    // layer's background image puts it, unless x, y and height in the assertion place it.
+    const { layer } = locate(font, a.matchesImage + '/');
+    const place = 'height' in a ? { x: a.x ?? 0, y: a.y ?? 0, height: a.height } : layer.backgroundImage;
+    if (!place) return `${a.matchesImage} has no background image to compare with, and the assertion places none`;
+    if (!layer.paths.length) return `${a.matchesImage} has no paths`;
+    const img = decodePNGSync(new Uint8Array(readFileSync(here(`./${a.image}`))), (d, limit) => inflateSync(d, { maxOutputLength: limit }));
+    const { result } = matchReference(readReference(img), place, layer.paths);
+    if (result.iou < (a.minIou ?? 0.9)) return `${a.matchesImage} matches ${a.image} at IoU ${result.iou}, expected at least ${a.minIou ?? 0.9}`;
+    if ('maxEdgeGap' in a && !(result.edgeGap && result.edgeGap.worst <= a.maxEdgeGap)) return `${a.matchesImage} worst edge gap to ${a.image} is ${result.edgeGap?.worst} units, expected at most ${a.maxEdgeGap}`;
     return null;
   }
   if ('metrics' in a) {

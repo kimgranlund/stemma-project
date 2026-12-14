@@ -208,7 +208,7 @@ const layers = {
 // ------------------------------------------------------------ N2, N3, S1, S2: ops
 
 const VERBS = ['add', 'insert', 'delete', 'move', 'set', 'convert', 'split', 'join', 'close', 'open', 'reverse', 'align',
-  'balance', 'round', 'attach', 'detach', 'bake', 'create', 'rename', 'restore', 'decompose', 'remove', 'correct', 'connect', 'reshape', 'line', 'curve', 'tag', 'nudge', 'tidy', 'transform'];
+  'balance', 'round', 'attach', 'detach', 'bake', 'create', 'rename', 'restore', 'decompose', 'remove', 'correct', 'connect', 'reshape', 'line', 'curve', 'tag', 'nudge', 'tidy', 'transform', 'offset'];
 
 const opNames = {
   name: 'op-names',

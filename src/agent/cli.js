@@ -25,6 +25,7 @@
 //   edit setMetricsKey glyph=O side=left key.glyph=H key.factor=0.5 -- O borrows half of H
 //   interpolate n wght=550         interpolate n instances --outline      (a glyph at designspace places, read-only)
 //   landmarks n --reference Light   (which point pairs with which across masters, and one-master repairs; read-only)
+//   reference {"action":"trace","mode":"polygon"}   (a reference image: calibrate, trace, compare, brief; the model tool's input as JSON)
 //   uses o --master Light          (the glyphs that draw o through components, direct and nested)
 //   undo  redo  history  status  check  help [name]  define <word>  select <selector>
 //   words             words all         (the unknown-word queue)
@@ -487,6 +488,12 @@ export const COMMAND_TABLE = {
   },
   sample: ({ session, rest }) => runSample(session, rest),
   derive: ({ session, rest }) => runDerive(session, rest),
+  reference({ t, rest }) {
+    // reference {json}: the model tool's input, as edit takes its steps.
+    let input;
+    try { input = JSON.parse(rest); } catch { throw new Error('reference: give the input as JSON, such as reference {"action":"compare"}'); }
+    return t.reference(input);
+  },
   gap({ session, t, rest }) {
     // gap 3 | gap off | gap kerning on|off: pick the gap after the proof text's run 3 (from 0) and explain its kerning;
     // "gap kerning off" draws Proof without kerning (a view switch: the data stays).
