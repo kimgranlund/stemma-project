@@ -33,6 +33,7 @@ Design docs. Each covers one area, says why, cites its sources with dates, and e
 | `screen-layout.md` | Stemma's editor window has five parts. |
 | `skills.md` | A skill is a short how-to guide for a common request, written as one Markdown file. |
 | `smart-components.md` | 11 December 2026 · Kim Granlund. |
+| `specimen-ingestion.md` | Ingesting a type specimen page: panels, isolated glyphs, distinctive traits and rubric scores with provenance. |
 | `stemma-project-folder.md` | > Exported from the live design doc: https://claude.ai/artifact/Bm7v8ruX6dDvjnJbAg417f |
 
 <!-- end of generated part -->
