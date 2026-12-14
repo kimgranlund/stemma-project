@@ -67,6 +67,7 @@ import { commandSpec, unknownFlags, unknownFlagError, takeFlags } from './comman
 import { commandParts, runPipeline, expandSetAlgebra, splitWhy } from './pipeline.js';
 import { explainLine } from './explain.js';
 import { VIEW_FLAGS } from '../tools/modelTools.js';
+import { SurfaceRefusal } from '../core/registry.js';
 import { SCENES, sceneById } from '../core/scenes.js';
 import { namesForText, defaultProofText } from '../core/text.js';
 import { proofTrace } from '../core/alternates.js';
@@ -711,7 +712,8 @@ async function runAct(session, text, record) {
       if (record) session.recordLine?.(text, { by: 'person', before });
       return r;
     } catch (err) {
-      if (record) session.recordLine?.(text, { by: 'person', before, error: String(/** @type {any} */ (err)?.message ?? err) });
+      // A stage the surface refused ran nothing, so the pipeline writes no line.
+      if (record && !(err instanceof SurfaceRefusal)) session.recordLine?.(text, { by: 'person', before, error: String(/** @type {any} */ (err)?.message ?? err) });
       throw err;
     }
   }
@@ -774,6 +776,7 @@ async function runOne(session, text, cmd, rest, record) {
       try {
         r = await COMMAND_TABLE[cmd]({ session, t: session.tools, rest: taken.rest, cmd, plan: true });
       } catch (err) {
+        if (err instanceof SurfaceRefusal) throw err; // ran nothing, so no line
         refuse(String(/** @type {any} */ (err)?.message ?? err));
       }
       // One comment line, so a body written over several lines stays commented.
@@ -804,7 +807,8 @@ async function runOne(session, text, cmd, rest, record) {
     if (record) session.recordLine?.(text, { by: 'person', before, ...(commandSpec(cmd).effect === 'file' ? { step: 'file' } : {}) });
     return r;
   } catch (err) {
-    if (record) session.recordLine?.(text, { by: 'person', before, error: String(/** @type {any} */ (err)?.message ?? err) });
+    // A surface refusal ran nothing, so it writes no line: a replay where the surface serves it runs it.
+    if (record && !(err instanceof SurfaceRefusal)) session.recordLine?.(text, { by: 'person', before, error: String(/** @type {any} */ (err)?.message ?? err) });
     throw err;
   }
 }

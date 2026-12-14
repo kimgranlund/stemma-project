@@ -58,11 +58,19 @@ import { viewHelpers } from './sessionView.js';
 import { screenHelpers } from './screenView.js';
 import { sessionApi } from './sessionApi.js';
 import { scriptRecorder } from './script.js';
+import { createModelTools } from '../tools/modelTools.js';
+import { registry } from '../kernel/index.js';
+import { refusal } from '../surfaces/index.js';
+import { SurfaceRefusal } from '../core/registry.js';
+
+/** The model tools, for the needs each session tool declares (src/surfaces/). */
+const MODEL_TOOLS = createModelTools(registry);
 
 /**
- * @param {{ font?: any, pool?: any, glyph?: string, master?: string, unknownWords?: any, skills?: { path: string, text: string }[] }} [opts]
+ * @param {{ font?: any, pool?: any, glyph?: string, master?: string, unknownWords?: any, skills?: { path: string, text: string }[], toolNeeds?: Record<string, string[]> }} [opts]
+ *   toolNeeds: needs that stand in for what the tools declare, so a test can show a refusal while no tool declares one
  */
-export function createSession({ font, pool = null, glyph, master, unknownWords = null, skills = [] } = {}) {
+export function createSession({ font, pool = null, glyph, master, unknownWords = null, skills = [], toolNeeds = {} } = {}) {
   const { s, highlightSet } = createState({ font, pool, glyph, master, unknownWords, skills });
   const listeners = new Set();
   const emit = (why) => { dropStaleProofGap(); for (const fn of listeners) fn(why); };
@@ -155,7 +163,22 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
     nextId, resetIds, tools: null, api: null,
   };
   const families = { ...readTools(shared), ...outlineTools(shared), ...textTools(shared), ...editTools(shared), ...commitTools(shared), ...tuneTools(shared), ...projectTools(shared), ...questionTools(shared), ...ticketTools(shared), ...viewTools(shared), ...referenceTools(shared) };
-  const tools = Object.fromEntries(['context', 'find', 'inspect', 'measure', 'metrics', 'uses', 'spacing', 'kerning', 'interpolate', 'landmarks', 'anatomy', 'edit', 'apply', 'cuts', 'tune', 'recipes', 'draw', 'render', 'check', 'commit', 'history', 'project', 'derive', 'sample', 'skill', 'writeSkill', 'ask', 'answer', 'describe', 'view', 'words', 'reference', 'ticket'].map((name) => [name, families[name]]));
+  // A tool that declares needs asks the surface each time it is called, whoever calls it (a command line
+  // under any spelling, a pane, the agent, a replay), and is refused before it runs (src/surfaces/).
+  const gated = (/** @type {string} */ name, /** @type {any} */ fn) => {
+    // A malformed need (which the lint check surface-needs refuses) fails each call of that tool, not the session's start.
+    /** @type {string[] | Error} */
+    let needs;
+    try { needs = Object.hasOwn(toolNeeds, name) ? toolNeeds[name] : MODEL_TOOLS.needs(name); } catch (err) { needs = /** @type {Error} */ (err); }
+    if (Array.isArray(needs) && !needs.length || typeof fn !== 'function') return fn;
+    return (/** @type {any[]} */ ...args) => {
+      if (!Array.isArray(needs)) throw needs;
+      const no = refusal(needs);
+      if (no) throw new SurfaceRefusal(name, no.problem, no.missing);
+      return fn(...args);
+    };
+  };
+  const tools = Object.fromEntries(['context', 'find', 'inspect', 'measure', 'metrics', 'uses', 'spacing', 'kerning', 'interpolate', 'landmarks', 'anatomy', 'edit', 'apply', 'cuts', 'tune', 'recipes', 'draw', 'render', 'check', 'commit', 'history', 'project', 'derive', 'sample', 'skill', 'writeSkill', 'ask', 'answer', 'describe', 'view', 'words', 'reference', 'ticket'].map((name) => [name, gated(name, families[name])]));
   shared.tools = tools;
 
 

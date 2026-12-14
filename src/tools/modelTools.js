@@ -15,7 +15,10 @@
 import { validate } from '../core/schema.js';
 import { EXPORT_FORMATS } from '../export/formats.js';
 import { TICKET_KINDS } from '../diag/tickets.js';
+import { refusal } from '../surfaces/index.js';
+import { SurfaceRefusal } from '../core/registry.js';
 /** @import { Schema } from '../core/schema.js' */
+/** @import { Registry } from '../core/registry.js' */
 
 export const MAX_RESULT_CHARS = 16000;
 
@@ -637,8 +640,13 @@ function specs(registry) {
   ];
 }
 
-/** The tool table for a registry: definitions, runners and CLI spellings, by name. */
-export function createModelTools(registry) {
+/**
+ * The tool table for a registry: definitions, runners and CLI spellings, by name.
+ * @param {Registry} registry
+ * @param {{ needs?: Record<string, string[]> }} [options] needs: needs that stand in for what a tool's spec
+ *   declares, so a test can show a refusal while no tool declares one
+ */
+export function createModelTools(registry, { needs: standIn = {} } = {}) {
   const list = specs(registry);
   const byName = new Map(list.map((t) => [t.name, t]));
 
@@ -656,6 +664,9 @@ export function createModelTools(registry) {
   function checkInput(name, input) {
     const t = byName.get(name);
     if (!t) return `Unknown tool ${JSON.stringify(name)}. Tools: ${[...byName.keys()].join(', ')}.`;
+    // The surface first: a tool it cannot run is refused before it starts, whatever the input (src/surfaces/).
+    const no = refusal(needs(name));
+    if (no) return `${name}: ${no.problem}`;
     if (input === null || typeof input !== 'object' || Array.isArray(input)) return `${name}: input must be a JSON object.`;
     const problems = validate(/** @type {Schema} */ (t.input_schema), input, 'input');
     return problems.length ? `${name}: ${problems.join('; ')}` : null;
@@ -676,7 +687,9 @@ export function createModelTools(registry) {
    * { isError: true, content } so the model reads the teaching error and retries.
    */
   async function dispatch(session, name, input, { by = 'agent' } = {}) {
-    const problem = checkInput(name, input);
+    let problem;
+    // checkInput throws only on a malformed need, which the lint check surface-needs refuses; a call still answers.
+    try { problem = checkInput(name, input); } catch (err) { problem = String(/** @type {any} */ (err)?.message ?? err); }
     if (problem) return { isError: true, content: problem, cli: null };
     const cli = cliLine(name, input, viewOf(session));
     const before = session.scriptBegin?.();
@@ -693,7 +706,8 @@ export function createModelTools(registry) {
       return { isError: false, content: serialize(result), cli };
     } catch (err) {
       const content = String(err?.message ?? err);
-      session.recordLine?.(cli, { by, before, error: content });
+      // A surface refusal ran nothing, so it writes no line (src/surfaces/).
+      if (!(err instanceof SurfaceRefusal)) session.recordLine?.(cli, { by, before, error: content });
       return { isError: true, content, cli };
     }
   }
@@ -709,7 +723,7 @@ export function createModelTools(registry) {
     if (problem) throw new Error(problem);
     const cli = cliLine(name, input, viewOf(session));
     const before = session.scriptBegin?.();
-    const failed = (/** @type {any} */ err) => { session.recordLine?.(cli, { by: 'person', before, error: String(err?.message ?? err) }); throw err; };
+    const failed = (/** @type {any} */ err) => { if (!(err instanceof SurfaceRefusal)) session.recordLine?.(cli, { by: 'person', before, error: String(err?.message ?? err) }); throw err; };
     let result;
     try { result = /** @type {any} */ (byName.get(name)).run(session, input); } catch (err) { return failed(err); }
     // A synchronous tool (edit, commit) answers at once, so a pane keeps its synchronous code.
@@ -725,7 +739,7 @@ export function createModelTools(registry) {
    */
   const needs = (n) => {
     // A tool spec declares needs beside its effect when it has any; read through unknown, since most specs have none.
-    const list = /** @type {{ needs?: unknown } | undefined} */ (/** @type {unknown} */ (byName.get(n)))?.needs;
+    const list = Object.hasOwn(standIn, n) ? standIn[n] : /** @type {{ needs?: unknown } | undefined} */ (/** @type {unknown} */ (byName.get(n)))?.needs;
     if (list === undefined) return [];
     if (!Array.isArray(list) || !list.every((x) => typeof x === 'string')) throw new Error(`tool ${n}: needs is a list of surface capabilities, as ["images:all"], not ${JSON.stringify(list)}`);
     return [...list];

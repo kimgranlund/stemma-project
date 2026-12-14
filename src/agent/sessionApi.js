@@ -1,6 +1,7 @@
 // The session's API: what the page, the CLI, the chat and the file service call, beside the
 // tools. Split from session.js; it reads the state and helpers the tool families share.
 
+import { SurfaceRefusal } from '../core/registry.js';
 import { registry } from '../kernel/index.js';
 import { parseAddress, masterById, findPoint, settingsOf, layerInView } from '../core/model.js';
 import { vocab } from '../vocab/index.js';
@@ -181,9 +182,11 @@ export function sessionApi(shared, { listeners, canvas, selectionSummary, select
     recorded(line, fn) {
       const before = script.begin();
       let r;
-      try { r = fn(); } catch (err) { script.record(line, { by: 'person', before, error: String(/** @type {any} */ (err)?.message ?? err) }); throw err; }
+      // A surface refusal ran nothing, so it writes no line (src/surfaces/).
+      const failed = (/** @type {any} */ err) => { if (!(err instanceof SurfaceRefusal)) script.record(line, { by: 'person', before, error: String(err?.message ?? err) }); throw err; };
+      try { r = fn(); } catch (err) { return failed(err); }
       if (r && typeof (/** @type {any} */ (r)).then === 'function') {
-        return /** @type {any} */ (r).then((/** @type {any} */ v) => { script.record(line, { by: 'person', before }); return v; }, (/** @type {any} */ err) => { script.record(line, { by: 'person', before, error: String(err?.message ?? err) }); throw err; });
+        return /** @type {any} */ (r).then((/** @type {any} */ v) => { script.record(line, { by: 'person', before }); return v; }, failed);
       }
       script.record(line, { by: 'person', before });
       return r;

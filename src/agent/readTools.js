@@ -15,6 +15,7 @@ import { findInPool, checkInPool, measureInPool, boundsInPool } from '../workers
 import { treatments, treatmentDefaults } from '../treatments/index.js';
 import { SKELETONS, SKELETON_FORMAT } from '../draw/index.js';
 import { createModelTools } from '../tools/modelTools.js';
+import { activeSurface, SURFACES } from '../surfaces/index.js';
 import { glyphIdOf } from '../core/ids.js';
 import { EXAMPLES, SERIF_TARGETS, round, noGlyph } from './toolOutput.js';
 import { COMMAND_SPECS, commandPage } from './commandSpecs.js';
@@ -32,7 +33,16 @@ export function readTools(shared) {
   function describeAll() {
     const operations = {};
     for (const o of registry.list()) (operations[o.namespace] ??= []).push(`${o.name}: ${firstSentence(o.summary)}`);
-    return { operations, tools: modelToolDocs().map((d) => d.name), more: 'describe(<operation>) gives its whole summary, arguments and an example; describe(<tool>) explains a tool; describe("skeleton") the format draw takes; describe("ui") every scene, pane, tab, tool and mode of the screen.' };
+    return { operations, tools: modelToolDocs().map((d) => d.name), more: 'describe(<operation>) gives its whole summary, arguments and an example; describe(<tool>) explains a tool; describe("skeleton") the format draw takes; describe("ui") every scene, pane, tab, tool and mode of the screen; describe("surface") what the surface Stemma runs on can do.' };
+  }
+
+  /**
+   * describe("surface"): the manifest of the surface Stemma runs on, so the agent offers only what it
+   * can do; an op or tool that needs more is refused before it starts (src/surfaces/).
+   */
+  function surfacePage() {
+    const { name, description, note, capabilities } = activeSurface();
+    return { surface: name, description, ...(note ? { note } : {}), capabilities, others: Object.keys(SURFACES).filter((n) => n !== name), refuses: 'An operation or tool that needs a capability this surface lacks is refused before it starts; the refusal names what is missing and the surfaces that have it.' };
   }
 
   /** The model's tool definitions, for describe(<tool>). */
@@ -315,6 +325,7 @@ export function readTools(shared) {
       const tool = modelToolDocs().find((d) => d.name === name || (name === 'help' && d.name === 'describe') || (name === 'status' && d.name === 'context'));
       if (tool) return { tool: tool.name, description: tool.description, input: tool.input_schema.properties ?? {}, ...(tool.name === 'draw' ? { skeletons: Object.keys(SKELETONS), skeletonFormat: SKELETON_FORMAT } : {}) };
       if (/^(ui|screen|view)$/i.test(name)) return screenManifest();
+      if (/^surfaces?$/i.test(name)) return surfacePage();
       if (/^skeletons?$/i.test(name)) return { skeletonFormat: SKELETON_FORMAT, builtIn: Object.keys(SKELETONS), example: { glyph: 'n', skeleton: SKELETONS.n } };
       const id = vocab.resolve(name);
       if (id) {

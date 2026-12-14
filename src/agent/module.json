@@ -15,7 +15,8 @@
     "pathops",
     "diag",
     "tools",
-    "reference"
+    "reference",
+    "surfaces"
   ],
   "runsIn": [
     "page",

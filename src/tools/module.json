@@ -4,7 +4,8 @@
   "mayImport": [
     "core",
     "diag",
-    "export"
+    "export",
+    "surfaces"
   ],
   "runsIn": [
     "page",

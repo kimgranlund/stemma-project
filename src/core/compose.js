@@ -10,6 +10,7 @@
 import { checkCompatibility } from './checks.js';
 import { localId, masterById, resolveTarget, splitTarget, masterOfTarget, layerInView as targetLayer, withLayerInView as withTargetLayer } from './model.js';
 import { resolveBindings, liveGlyphs } from './bindings.js';
+import { SurfaceRefusal } from './registry.js';
 /** @import { Layer, Glyph, Font } from './types.js' */
 /** @import { Registry } from './registry.js' */
 
@@ -97,6 +98,8 @@ export function forAllMasters(registry, opName) {
    * @param {boolean} strict
    */
   const runIn = (glyph, args, masters, primary, env, strict) => {
+    // The surface first, before resolveArgs or any master runs: a refusal is whole, never per master.
+    registry.admit(opName);
     /** @type {Glyph} */
     const next = { ...glyph, layers: { ...glyph.layers } };
     /** @type {StepWarning[]} */
@@ -116,6 +119,7 @@ export function forAllMasters(registry, opName) {
         infos[mid] = r.info;
         warnings.push(...r.warnings.map((/** @type {StepWarning} */ w) => ({ ...w, master: mid })));
       } catch (/** @type {any} */ err) {
+        if (err instanceof SurfaceRefusal) throw err;
         // A shape that cannot be drawn in one master is not drawn at all, so the masters stay compatible.
         // A step that asked for every master (scope "all") fails whole too: a skipped master is not success.
         if (def.strictMasters || strict) throw new Error(`${err.message} (in master ${env?.font ? masterById(env.font, mid)?.name ?? mid : mid})`);
@@ -134,6 +138,7 @@ export function forAllMasters(registry, opName) {
             warnings.push(...r.warnings.map((/** @type {StepWarning} */ w) => ({ ...w, master: `${mid}~${l.smartId}` })));
             return r.layer;
           } catch (/** @type {any} */ err) {
+            if (err instanceof SurfaceRefusal) throw err;
             throw new Error(`${err.message} (in smart layer ${l.smartId} of master ${env?.font ? masterById(env.font, mid)?.name ?? mid : mid})`);
           }
         });
@@ -152,6 +157,7 @@ export function forAllMasters(registry, opName) {
           next.intermediates[iid] = r.layer;
           infos[`${l.masterId}~${iid}`] = r.info;
         } catch (/** @type {any} */ err) {
+          if (err instanceof SurfaceRefusal) throw err;
           if (def.effects.structural || def.strictMasters || strict) throw new Error(`${err.message} (in ${where})`);
           warnings.push({ code: 'skippedMaster', message: `${opName} did not run in ${where}: ${err.message}`, ids: [], master: `${l.masterId}~${iid}` });
         }
@@ -190,6 +196,7 @@ export function runOnGlyph(registry, glyph, masterId, step, { allMasters, env } 
   checkStep(step);
   const def = registry.get(step.op);
   if (def.scope === 'font') throw new Error(`${step.op} works on the font, not one glyph; run it with runStepsOnFont`);
+  registry.admit(step.op);
   const [mid, sid] = splitTarget(masterId);
   const all = allMasters ?? (def.masters === 'all' && (Object.keys(glyph.layers).length > 1 || !!glyph.smartLayers || !!glyph.intermediates));
   if (all) return forAllMasters(registry, step.op)(glyph, step.args, { primary: masterId, env, strict: step.scope === 'all' });
@@ -268,6 +275,7 @@ export function runStepsOnFont(registry, font, masterId, steps, opts = {}) {
   for (const step of steps) {
     checkStep(step);
     const def = registry.get(step.op);
+    registry.admit(step.op);
     if (def.scope === 'font') {
       const r = def.fn(current, step.args ?? {}, { font: current, masterId });
       current = r.font;
