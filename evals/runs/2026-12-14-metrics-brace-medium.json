@@ -1,0 +1,371 @@
+{
+ "run": "2026-12-14T00:16:46.239Z",
+ "model": "claude-opus-5-5",
+ "git": "33d4d97",
+ "dirty": false,
+ "config": "c0033655b1f7",
+ "system": "7d23bcad169b",
+ "tools": "fde754bef9a0",
+ "skills": "75dbae6b9a63",
+ "casesFile": "evals/agent.json",
+ "cases": "2f4ca53e1789",
+ "effort": "medium",
+ "repeats": [
+  {
+   "repeat": 1,
+   "summary": {
+    "cases": 8,
+    "scored": 8,
+    "infraErrors": 0,
+    "passed": 8,
+    "byCategory": {
+     "metrics": [
+      5,
+      5
+     ],
+     "question": [
+      2,
+      2
+     ],
+     "designspace": [
+      1,
+      1
+     ]
+    },
+    "askedWhenVague": "0/0",
+    "askedWhenClear": 0,
+    "fallbacks": 0,
+    "toolCalls": 23,
+    "toolErrors": 0,
+    "modelCalls": 27,
+    "medianSeconds": 5.091,
+    "medianCost": 0.1065729,
+    "totalCost": 0.8445878,
+    "outputTokens": 3086
+   },
+   "records": [
+    {
+     "id": "metrics-width",
+     "category": "metrics",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 3,
+     "toolErrors": 0,
+     "modelCalls": 3,
+     "usage": {
+      "input_tokens": 8,
+      "cache_creation_input_tokens": 17811,
+      "cache_read_input_tokens": 34347,
+      "output_tokens": 541
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "The Light n is now 620 units wide, up from 560. The outline didn't move, so the left sidebearing is still 80 and the right one went from 80 to 140. No other master changed.\n\nIf you'd rather keep it centred, I can set both sidebearings to 110 instead. That also comes to 620."
+     ],
+     "ms": 8296,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 1,
+     "undo": [
+      "Make the n 620 units wide in Light"
+     ],
+     "script": [
+      "# request: Make the n 620 units wide in Light.",
+      "glyph n",
+      "master Light",
+      "metrics n --master Light",
+      "help setWidth",
+      "edit [{\"op\":\"setWidth\",\"glyph\":\"n\",\"master\":\"Light\",\"args\":{\"width\":620}}] --glyph n --master Light -- Make the n 620 units wide in Light",
+      "# end of request"
+     ],
+     "unknownWords": []
+    },
+    {
+     "id": "metrics-sidebearings",
+     "category": "metrics",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 4,
+     "toolErrors": 0,
+     "modelCalls": 5,
+     "usage": {
+      "input_tokens": 12,
+      "cache_creation_input_tokens": 18437,
+      "cache_read_input_tokens": 70595,
+      "output_tokens": 481
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "I changed the n in Light, the master you're viewing. Its sidebearings were 80 on both sides and are now 60 on the left and 70 on the right, which narrows the width from 560 to 530.\n\nI didn't change Bold. It still has 50 on the left and 90 on the right, with a width of 600. Do you want Bold set to 60 and 70 as well?"
+     ],
+     "ms": 5662,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 1,
+     "undo": [
+      "Set n sidebearings to 60 left, 70 right"
+     ],
+     "script": [
+      "# request: Set the n's sidebearings to 60 on the left and 70 on the right.",
+      "glyph n",
+      "master Light",
+      "status",
+      "help setSidebearings",
+      "edit [{\"op\":\"setSidebearings\",\"glyph\":\"n\",\"master\":\"Light\",\"args\":{\"left\":60,\"right\":70}}] --glyph n --master Light -- Set n sidebearings to 60 left, 70 right",
+      "metrics n",
+      "# end of request"
+     ],
+     "unknownWords": []
+    },
+    {
+     "id": "metrics-left-only",
+     "category": "metrics",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 4,
+     "toolErrors": 0,
+     "modelCalls": 4,
+     "usage": {
+      "input_tokens": 10,
+      "cache_creation_input_tokens": 18370,
+      "cache_read_input_tokens": 52933,
+      "output_tokens": 460
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "I changed the o in the Light master, the one in view. Its left sidebearing went from 50 to 70 and the right one is still 50. The outline moved 20 units to the right, so the advance width grew from 560 to 580.\n\nThe Bold o hasn't changed: its sidebearings are still 40 on both sides. Tell me if you want its left sidebearing set to 70 too."
+     ],
+     "ms": 4854,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 1,
+     "undo": [
+      "o left sidebearing 70, keep right"
+     ],
+     "script": [
+      "# request: Give the o a left sidebearing of 70 and keep the right one as it is.",
+      "glyph o",
+      "master Light",
+      "status",
+      "metrics o",
+      "edit [{\"op\":\"setSidebearings\",\"args\":{\"left\":70,\"right\":50},\"master\":\"Light\"}] --glyph o --master Light -- o left sidebearing 70, keep right",
+      "metrics o --master Light",
+      "# end of request"
+     ],
+     "unknownWords": []
+    },
+    {
+     "id": "metrics-v-both-masters",
+     "category": "metrics",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 4,
+     "toolErrors": 0,
+     "modelCalls": 5,
+     "usage": {
+      "input_tokens": 12,
+      "cache_creation_input_tokens": 18373,
+      "cache_read_input_tokens": 70351,
+      "output_tokens": 431
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "The v now has sidebearings of 20 on each side in both masters. Both were 0 before.\n\n- **Light:** the width went from 500 to 540.\n- **Bold:** the width went from 540 to 580.\n\nThe outline itself didn't change. The extra room on the left moved it right by 20, and the extra room on the right made the advance width bigger. You can undo it in one step: \"Set v sidebearings to 20 in both masters\"."
+     ],
+     "ms": 5328,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 1,
+     "undo": [
+      "Set v sidebearings to 20 in both masters"
+     ],
+     "script": [
+      "# request: Set the v's sidebearings to 20 on each side in both masters.",
+      "glyph v",
+      "master Light",
+      "status",
+      "help setSidebearings",
+      "edit [{\"op\":\"setSidebearings\",\"args\":{\"left\":20,\"right\":20},\"glyph\":\"v\",\"master\":\"Light\"},{\"op\":\"setSidebearings\",\"args\":{\"left\":20,\"right\":20},\"glyph\":\"v\",\"master\":\"Bold\"}] --glyph v --master Light -- Set v sidebearings to 20 in both masters",
+      "metrics v",
+      "# end of request"
+     ],
+     "unknownWords": []
+    },
+    {
+     "id": "metrics-bold-advance",
+     "category": "metrics",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 2,
+     "toolErrors": 0,
+     "modelCalls": 3,
+     "usage": {
+      "input_tokens": 8,
+      "cache_creation_input_tokens": 17347,
+      "cache_read_input_tokens": 34021,
+      "output_tokens": 351
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "The Bold v's advance width is now 560. No other master changed.\n\nThe outline didn't move, so all the extra width went on the right. The sidebearings are now 0 on the left and 20 on the right, and the outline itself is 540 wide. A left sidebearing of 0 looks off. I can spread the space evenly or set both sides from the font's spacing if you want."
+     ],
+     "ms": 7091,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 1,
+     "undo": [
+      "Set Bold v width to 560"
+     ],
+     "script": [
+      "# request: Set the advance width of the Bold v to 560.",
+      "glyph v",
+      "master Light",
+      "edit [{\"op\":\"setWidth\",\"glyph\":\"v\",\"master\":\"Bold\",\"args\":{\"width\":560}}] --glyph v --master Light -- Set Bold v width to 560",
+      "metrics v --master Bold",
+      "# end of request"
+     ],
+     "unknownWords": []
+    },
+    {
+     "id": "read-width",
+     "category": "question",
+     "turnsSent": 1,
+     "asked": true,
+     "calls": 1,
+     "toolErrors": 0,
+     "modelCalls": 2,
+     "usage": {
+      "input_tokens": 6,
+      "cache_creation_input_tokens": 17131,
+      "cache_read_input_tokens": 16898,
+      "output_tokens": 138
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "The Bold **o** has an advance width of **600** units. Its sidebearings are 40 on each side, so the outline itself is 520 wide (x 40 to 560)."
+     ],
+     "ms": 2813,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 0,
+     "undo": [],
+     "script": [
+      "# request: How wide is the Bold o?",
+      "glyph n",
+      "master Light",
+      "metrics o --master Bold",
+      "# end of request"
+     ],
+     "unknownWords": []
+    },
+    {
+     "id": "read-width-two-glyphs",
+     "category": "question",
+     "turnsSent": 1,
+     "asked": true,
+     "calls": 2,
+     "toolErrors": 0,
+     "modelCalls": 2,
+     "usage": {
+      "input_tokens": 6,
+      "cache_creation_input_tokens": 17411,
+      "cache_read_input_tokens": 16907,
+      "output_tokens": 316
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "The **Light o** is **560** units wide and the **Bold v** is **540** units wide.\n\n- **Light o:** the sidebearings are 50 on the left and 50 on the right, and the outline is 460 units across.\n- **Bold v:** the sidebearings are 0 on both sides, so the outline fills the whole advance width. If that isn't intentional, the v will sit right against its neighbours. I can set its spacing if you want."
+     ],
+     "ms": 3323,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 0,
+     "undo": [],
+     "script": [
+      "# request: What are the advance widths of the Light o and the Bold v?",
+      "glyph n",
+      "master Light",
+      "metrics o --master Light",
+      "metrics v --master Bold",
+      "# end of request"
+     ],
+     "unknownWords": []
+    },
+    {
+     "id": "interpolate-read-width",
+     "category": "designspace",
+     "turnsSent": 1,
+     "asked": true,
+     "calls": 3,
+     "toolErrors": 0,
+     "modelCalls": 3,
+     "usage": {
+      "input_tokens": 8,
+      "cache_creation_input_tokens": 18396,
+      "cache_read_input_tokens": 34987,
+      "output_tokens": 368
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "The n would be **580 units wide** halfway between Light and Bold, at wght 500, where each master counts for half. That's between Light's 560 and Bold's 600.\n\nAt that point its outline runs from x 65 to 495 and from y 0 to 510. That gives a left sidebearing of 65 and a right sidebearing of 85. I didn't change anything."
+     ],
+     "ms": 3808,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 0,
+     "undo": [],
+     "script": [
+      "# request: How wide would the n be halfway between Light and Bold? Don't change anything.",
+      "glyph n",
+      "master Light",
+      "status",
+      "interpolate n",
+      "interpolate n wght=500",
+      "# end of request"
+     ],
+     "unknownWords": []
+    }
+   ]
+  }
+ ]
+}
