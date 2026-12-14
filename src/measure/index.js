@@ -90,18 +90,20 @@ export function measureLayer(layer) {
 const nodeMeasure = (key) => (layer, id) => measureLayer(layer).nodes.get(id)?.[key] ?? null;
 
 /**
- * The measure registry: property id -> { of, unit, fn(layer, id) }.
- * `of` lists the element kinds the measure applies to.
+ * The measure registry: property id -> { of, unit, values?, aliases?, fn(layer, id) }.
+ * `of` lists the element kinds the measure applies to; `values` lists an enum measure's values, so a
+ * selector naming any other value is refused rather than matching nothing; `aliases` maps a word people
+ * use for a value to it (a segment that faces "outer" faces the outside).
  */
 export const measures = {
   x: { of: ['point'], unit: 'fontUnit', fn: (layer, id) => lookupPoint(layer, id)?.x ?? null },
   y: { of: ['point'], unit: 'fontUnit', fn: (layer, id) => lookupPoint(layer, id)?.y ?? null },
-  type: { of: ['node', 'segment'], unit: 'enum', fn: (layer, id) => (id[0] === 's' ? measureLayer(layer).segments.get(id)?.type : measureLayer(layer).nodes.get(id)?.type) ?? null },
+  type: { of: ['node', 'segment'], unit: 'enum', values: ['corner', 'smooth', 'tangent', 'g2', 'line', 'cubic', 'quadratic'], fn: (layer, id) => (id[0] === 's' ? measureLayer(layer).segments.get(id)?.type : measureLayer(layer).nodes.get(id)?.type) ?? null },
   turnAngle: { of: ['corner'], unit: 'degree', fn: nodeMeasure('turnAngle') },
   signedTurn: { of: ['corner'], unit: 'degree', fn: nodeMeasure('signedTurn') },
   cornerAngle: { of: ['corner'], unit: 'degree', fn: nodeMeasure('cornerAngle') },
-  side: { of: ['corner'], unit: 'enum', fn: nodeMeasure('side') },
-  continuity: { of: ['node'], unit: 'enum', fn: nodeMeasure('continuity') },
+  side: { of: ['corner'], unit: 'enum', values: ['concave', 'convex'], fn: nodeMeasure('side') },
+  continuity: { of: ['node'], unit: 'enum', values: ['G0', 'G1', 'G2'], fn: nodeMeasure('continuity') },
   isExtremum: { of: ['node'], unit: 'boolean', fn: nodeMeasure('isExtremum') },
   tension: {
     of: ['handle', 'segment'], unit: 'ratio',
@@ -111,11 +113,11 @@ export const measures = {
     of: ['segment', 'handle'], unit: 'fontUnit',
     fn: (layer, id) => { const m = measureLayer(layer); return (id[0] === 's' ? m.segments.get(id)?.length : m.handles.get(id)?.length) ?? null; },
   },
-  direction: { of: ['path'], unit: 'enum', fn: (layer, id) => measureLayer(layer).paths.get(id)?.direction ?? null },
-  role: { of: ['path', 'point', 'corner'], unit: 'enum', fn: (layer, id) => { const m = measureLayer(layer); return (m.paths.get(id) ?? m.nodes.get(id) ?? m.handles.get(id))?.role ?? null; } },
+  direction: { of: ['path'], unit: 'enum', values: ['clockwise', 'counterclockwise'], fn: (layer, id) => measureLayer(layer).paths.get(id)?.direction ?? null },
+  role: { of: ['path', 'point', 'corner'], unit: 'enum', values: ['outer', 'counter', 'open'], fn: (layer, id) => { const m = measureLayer(layer); return (m.paths.get(id) ?? m.nodes.get(id) ?? m.handles.get(id))?.role ?? null; } },
   area: { of: ['path'], unit: 'squareFontUnit', fn: (layer, id) => measureLayer(layer).paths.get(id)?.area ?? null },
   // Lazy: computed on first use and cached per layer, never on every edit.
-  faces: { of: ['segment'], unit: 'enum', fn: (layer, id) => facesOf(layer, id) },
+  faces: { of: ['segment'], unit: 'enum', values: ['counter', 'outside'], aliases: { outer: 'outside' }, fn: (layer, id) => facesOf(layer, id) },
   nodeCount: { of: ['path'], unit: 'count', fn: (layer, id) => measureLayer(layer).paths.get(id)?.nodeCount ?? null },
 };
 
