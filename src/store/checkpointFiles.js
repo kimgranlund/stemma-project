@@ -1,6 +1,7 @@
 // Checkpoints: a named snapshot of every glyph, saved with the project in history/checkpoints/,
 // and restore, which puts the glyphs back as one edit. Split from files.js.
 
+import { CALLER_KINDS } from '../core/policy.js';
 import { ensureGlyphIds } from './project.js';
 import { makeCheckpoint, planRestore, checkpointScope } from './checkpoints.js';
 import { ulid } from '../core/ids.js';
@@ -39,11 +40,11 @@ export function checkpointTools({ session, store, now, save, projectId }) {
    * that name, or by id), as one edit: restoreGlyphs. A "Before restore"
    * checkpoint is taken first, so the restore can be undone after a reload too.
    * Over the agent's review threshold the agent's restore is a proposal, like any of its edits (src/core/policy.js).
-   * @param {{ checkpoint?: string, caller?: 'agent' | 'person' }} [opts] caller: who asks, taken before the store's reads.
+   * @param {{ checkpoint?: string, caller?: import('../core/policy.js').CallerKind }} [opts] caller: who asks, taken before the store's reads.
    */
   async function restore({ checkpoint: ref, caller } = {}) {
     // Who asks is taken by the caller before the store's reads, so the edit after them is judged right.
-    if (caller !== 'agent' && caller !== 'person') throw new Error(`restore: say who asks (caller "agent" or "person"), not ${JSON.stringify(caller)}`);
+    if (!CALLER_KINDS.includes(/** @type {any} */ (caller))) throw new Error(`restore: say who asks (caller ${CALLER_KINDS.join(', ')}), not ${JSON.stringify(caller)}`);
     const all = await readCheckpoints();
     if (!ref) throw new Error(`restore: name a checkpoint. Checkpoints: ${all.map((c) => c.name).join(', ') || 'none yet'}`);
     const c = all.find((x) => x.id === ref) ?? all.filter((x) => x.name.toLowerCase() === String(ref).toLowerCase()).pop();

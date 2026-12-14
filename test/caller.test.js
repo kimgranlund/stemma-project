@@ -55,6 +55,15 @@ test('asAgent keeps the agent\'s row until its promise settles, for a replay', a
   assert.ok(r.proposal, 'removeOverlap always asks for review from the agent');
 });
 
+test('a caller kind the policy does not know is read as the agent, and asAgent works taken off the session', async () => {
+  const s = createSession({ font: createSampleFont() });
+  const odd = s.asCaller(/** @type {any} */ ('nobody'), () => s.tools.edit([{ op: 'removeOverlap', args: {} }], { why: 'odd' }));
+  assert.ok(odd.proposal, 'an unknown kind gets the agent\'s row');
+  const { asAgent } = s;
+  const r = await asAgent(() => runCommand(s, 'edit removeOverlap -- theirs'));
+  assert.ok(r.proposal);
+});
+
 /** Every async function in src/ whose body calls a session tool's edit after its first await. */
 function editsAfterAwait() {
   const walk = (/** @type {string} */ d) => readdirSync(d).flatMap((/** @type {string} */ f) => { const p = join(d, f); return statSync(p).isDirectory() ? walk(p) : p.endsWith('.js') ? [p] : []; });

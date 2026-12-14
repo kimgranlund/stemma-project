@@ -203,9 +203,8 @@ export function sessionApi(shared, { listeners, canvas, selectionSummary, select
      * on (apply, restore). untilSettled keeps it until fn's promise settles, for a replay, where nothing
      * else runs meanwhile. The model's tool dispatch runs each call in it.
      * Two calls with untilSettled must not overlap: the later one's restore would undo the earlier one's
-     * caller out of order. Replays run one act at a time, so they never do. callerNow() reads every kind
-     * but the agent as the person; the web and MCP surfaces will need their own kinds here (issue #300).
-     * @template T @param {'agent' | 'person'} caller @param {() => T} fn @param {{ untilSettled?: boolean }} [opts] @returns {T}
+     * caller out of order. Replays run one act at a time, so they never do.
+     * @template T @param {import('../core/policy.js').CallerKind} caller @param {() => T} fn @param {{ untilSettled?: boolean }} [opts] @returns {T}
      */
     asCaller(caller, fn, { untilSettled = false } = {}) {
       const was = s.actor;
@@ -221,7 +220,7 @@ export function sessionApi(shared, { listeners, canvas, selectionSummary, select
      * Run fn as the agent until it settles: a replay of the agent's acts, where nothing else runs meanwhile.
      * @template T @param {() => T} fn @returns {T}
      */
-    asAgent(fn) { return this.asCaller('agent', fn, { untilSettled: true }); },
+    asAgent(fn) { return api.asCaller('agent', fn, { untilSettled: true }); },
     /** Tell listeners something changed outside the tools (an export was written). */
     notify(why) { emit(why); },
     /**

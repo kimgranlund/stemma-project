@@ -37,6 +37,7 @@
 // are rounded, so off-grid points it did not touch stay where they were.
 // Canvas drags go through the same operations via preview() and commitSteps().
 
+import { CALLER_KINDS } from '../core/policy.js';
 import { parseAddress, masterById, targetSpelling, settingsOf, roundChangedLayers, isInkAddress } from '../core/model.js';
 import { parseSelector, selectorOptions } from '../select/selector.js';
 import { vocab } from '../vocab/index.js';
@@ -160,8 +161,9 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
     whileCurrent, occurrenceInView, applyGlyphChanges, componentRefusal, currentGlyph, designspaceContext, diffGlyphs, emit, ensureView, finish, glyphsInView, viewIdEpoch, highlightSet, proofRuns, proofGapNow, inferredEndings, inkOf, keepMasterInView, kerningPreview, liveOf, masterName, metaDiff, metaStale, staleReads, fieldRecord, newlyBrokenComponents, normalizeSteps, parseQueued, pruneSelection, referents, replaceGlyph, resolveIds, s, stepMasters, summarizeWarnings,
     screenNow, screenManifest, screenNote,
     script,
-    // The caller whose call is running now (sessionApi asCaller), else the person.
-    callerNow: () => (s.actor === 'agent' ? 'agent' : 'person'),
+    // The caller whose call is running now (sessionApi asCaller), else the person. A value that is no
+    // caller kind is read as the agent, the stricter row, so a mistake fails closed.
+    callerNow: () => (s.actor == null ? 'person' : CALLER_KINDS.includes(s.actor) ? s.actor : 'agent'),
     nextId, resetIds, tools: null, api: null, toolRefusal: /** @type {any} */ (null), toolNeeds: /** @type {Record<string, string[]>} */ ({}),
   };
   const families = { ...readTools(shared), ...outlineTools(shared), ...textTools(shared), ...editTools(shared), ...commitTools(shared), ...tuneTools(shared), ...projectTools(shared), ...questionTools(shared), ...ticketTools(shared), ...viewTools(shared), ...referenceTools(shared) };
