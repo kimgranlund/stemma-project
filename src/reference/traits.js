@@ -177,20 +177,16 @@ function swellingBall(p, ink, d, width) {
 }
 
 /**
- * Measure one isolated glyph: its size and proportion, its strokes and contrast, its detached
- * parts with their shapes and places, its ball terminals, and whether it is a line-fill (then
- * the strokes are the envelope's, and the fill is reported beside them). A fused glyph is
- * measured on its own ink only: its parts' pixels when the labels they were read with are
- * given, else its connected part that fills its box. Pixels throughout.
+ * A glyph's own ink, cropped to its box. A fused glyph's box holds other letters' ink, so it keeps
+ * only its own (issue #313): with the labels, its parts' pixels, whatever touches them in another
+ * colour and however far its box was widened to take in a small piece; without, its connected
+ * part that fills the box. Any other glyph keeps all the ink in its box.
  * @param {Uint8Array} mask the panel's ink @param {number} width the panel's width @param {SpecimenGlyph} g
- * @param {{ labels?: Int32Array | null }} [o] labels: the part labels the glyph's parts refer to (readPanelGlyphs')
+ * @param {{ labels?: Int32Array | null }} [o] labels: the part labels the glyph's parts refer to
+ * @returns {Crop}
  */
-export function measureGlyph(mask, width, g, { labels = null } = {}) {
+export function ownInk(mask, width, g, { labels = null } = {}) {
   const crop = cropMask(mask, width, g.box);
-  // A fused glyph's box holds other letters' ink: measure its own ink only (issue #313). With
-  // the labels, that is its parts' pixels, whatever touches them in another colour and however
-  // far its box was widened to take in a small piece. Without, its own part spans the whole
-  // crop, as its box is that part's box; a letter inside does not.
   const own = new Set(g.parts.flatMap((q) => q.members ?? (q.label ? [q.label] : [])));
   if (g.fused && labels && own.size) {
     for (let y = 0; y < crop.height; y++) for (let x = 0; x < crop.width; x++) {
@@ -202,6 +198,20 @@ export function measureGlyph(mask, width, g, { labels = null } = {}) {
     const own = (parts.find((q) => q.box.x0 === 0 && q.box.y0 === 0 && q.box.x1 === crop.width && q.box.y1 === crop.height) ?? parts[0])?.label;
     for (let i = 0; i < crop.mask.length; i++) crop.mask[i] = labels[i] === own ? crop.mask[i] : 0;
   }
+  return crop;
+}
+
+/**
+ * Measure one isolated glyph: its size and proportion, its strokes and contrast, its detached
+ * parts with their shapes and places, its ball terminals, and whether it is a line-fill (then
+ * the strokes are the envelope's, and the fill is reported beside them). A fused glyph is
+ * measured on its own ink only: its parts' pixels when the labels they were read with are
+ * given, else its connected part that fills its box. Pixels throughout.
+ * @param {Uint8Array} mask the panel's ink @param {number} width the panel's width @param {SpecimenGlyph} g
+ * @param {{ labels?: Int32Array | null }} [o] labels: the part labels the glyph's parts refer to (readPanelGlyphs')
+ */
+export function measureGlyph(mask, width, g, { labels = null } = {}) {
+  const crop = ownInk(mask, width, g, { labels });
   const read = lineFillOf(crop.mask, crop.width, crop.height);
   // A fused glyph holds whole words, and a word drawn in monoline or brush strokes packs its
   // strokes as closely as a fill packs its lines. A fill's lines are fine against the shape
