@@ -138,8 +138,10 @@ window.addEventListener('keydown', (e) => {
   const el = /** @type {HTMLElement | null} */ (e.target instanceof HTMLElement ? e.target : null);
   if (e.metaKey || e.ctrlKey || e.altKey || (el && (/INPUT|TEXTAREA|SELECT/.test(el.tagName) || el.isContentEditable))) return;
   if (!workHalf().scene() || halves.main.pen.drawing || halves.split.pen.drawing) return;
-  const t = TOOLS.find((x) => x.key === e.key.toLowerCase() && !!x.shift === e.shiftKey);
-  // Shift-V again goes back from the Lasso to Select, as Glyphs cycles the two (Handbook, "Free-form Selections").
+  // A tool key with Shift picks the Shift tool when there is one (Shift-V, the Lasso), else the plain tool.
+  const letter = e.key.toLowerCase();
+  const t = (e.shiftKey && TOOLS.find((x) => x.key === letter && x.shift)) || TOOLS.find((x) => x.key === letter && !x.shift);
+  // Shift-V again goes back from the Lasso to Select, as Glyphs cycles the two (Glyphs 4 Handbook, "Free-form Selections", read 2026-12-13).
   if (t) { e.preventDefault(); setTool(t.id === 'lasso' && activeTool === 'lasso' ? 'select' : t.id); }
 });
 

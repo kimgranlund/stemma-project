@@ -2,7 +2,7 @@
 // "Panning" and "Zooming", read 2026-12-13): with the Hand, a drag moves the
 // view; with the Zoom tool, a click zooms in, an Option-click zooms out, and a
 // drag draws a rectangle that the view then fills. Neither changes the font, so
-// both work on the viewport alone. Space held with any tool already pans
+// both work on the viewport alone. The view keeps the zoom within 0.05 to 20. Space held with any tool already pans
 // (selectTool.js), which is the Hand tool held for a moment.
 
 /** One click of the Zoom tool doubles or halves the zoom. */
@@ -76,7 +76,8 @@ export function createNavTool(o) {
   input.addEventListener('pointerdown', onPointerDown, { signal });
   input.addEventListener('pointermove', onPointerMove, { signal });
   input.addEventListener('pointerup', onPointerUp, { signal });
-  input.addEventListener('pointercancel', onPointerUp, { signal });
+  // A cancelled press (the browser took the pointer) only drops the drag: no zoom at an arbitrary point.
+  input.addEventListener('pointercancel', () => { drag = null; ui.marquee = null; requestRender(); }, { signal });
 
   return { ui, dispose: () => ac.abort(), get dragging() { return !!drag; } };
 }

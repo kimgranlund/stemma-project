@@ -8,6 +8,9 @@ import { nextPoint, fitCurveSegments, fitCurveTension, invertSelection } from '.
 import { pointsInPolygon } from '../src/canvas/hittest.js';
 import { zoomBox } from '../src/canvas/navTool.js';
 import { TOOLS, uiManifest } from '../src/ui/uiManifest.js';
+import { createView } from '../src/canvas/view.js';
+import { createModelTools } from '../src/tools/modelTools.js';
+import { registry } from '../src/kernel/index.js';
 import { makeLayer } from '../src/core/model.js';
 
 const mac = (e) => canvasKey(e, { mac: true });
@@ -109,6 +112,8 @@ test("The zoom keys follow Glyphs: Cmd-Plus, Cmd-Minus, Cmd-0 the whole layer, C
   assert.deepEqual(mac(key('0', 'Digit0', { metaKey: true })), { cmd: 'zoom', to: 'fit' });
   assert.deepEqual(mac(key('º', 'Digit0', { metaKey: true, altKey: true })), { cmd: 'zoom', to: 'actual' });
   assert.deepEqual(pc(key('0', 'Digit0', { ctrlKey: true })), { cmd: 'zoom', to: 'fit' });
+  // On AZERTY "-" is on the 6 key: Cmd with it zooms out rather than picking master 6.
+  assert.deepEqual(mac(key('-', 'Digit6', { metaKey: true })), { cmd: 'zoom', to: 'out' });
   // Without Cmd these are plain characters.
   assert.equal(mac(key('0', 'Digit0')), null);
   assert.equal(mac(key('-', 'Minus')), null);
@@ -153,6 +158,14 @@ test('The Lasso selects the points inside a free-form outline, not those in its 
   assert.deepEqual(pointsInPolygon(layer, tri.slice(0, 2)), []);
 });
 
+test('A fit to a tiny box stays inside the zoom range, so the next click still zooms in', () => {
+  const v = createView();
+  v.fit({ xMin: 0, xMax: 1, yMin: 0, yMax: 1 }, 600, 600, 0);
+  assert.equal(v.zoom, 20);
+  v.zoomAt(2, 300, 300);
+  assert.equal(v.zoom, 20);
+});
+
 test('A Zoom-tool drag asks for the box it drew; a click asks for none', () => {
   assert.equal(zoomBox({ x: 0, y: 0 }, { x: 2, y: 1 }, 5), null);
   assert.deepEqual(zoomBox({ x: 100, y: 0 }, { x: 0, y: 50 }, 5), { xMin: 0, xMax: 100, yMin: 0, yMax: 50 });
@@ -163,4 +176,9 @@ test('A Zoom-tool drag asks for the box it drew; a click asks for none', () => {
 test("The tool keys are Glyphs': V Select, Shift-V Lasso, P Pen, L Measure, H Hand, Z Zoom", () => {
   assert.deepEqual(uiManifest([]).tools.map((t) => `${t.key} ${t.id}`), ['V select', 'Shift-V lasso', 'P pen', 'L measure', 'H hand', 'Z zoom']);
   assert.equal(new Set(TOOLS.map((t) => `${t.shift ? 'S' : ''}${t.key}`)).size, TOOLS.length);
+});
+
+test("The agent's view tool can pick every tool in the palette", () => {
+  const view = createModelTools(registry).definitions().find((t) => t.name === 'view');
+  assert.deepEqual(view.input_schema.properties.tool.enum, TOOLS.map((t) => t.id));
 });

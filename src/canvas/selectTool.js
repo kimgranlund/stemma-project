@@ -156,7 +156,9 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
     if (drag.kind === 'marquee' && drag.poly) {
       // The Lasso: a point every 2 screen pixels is enough to follow the hand.
       const last = drag.poly[drag.poly.length - 1];
-      if (Math.hypot(p.x - last.x, p.y - last.y) >= view.units(2)) drag.poly.push(p);
+      if (Math.hypot(p.x - last.x, p.y - last.y) < view.units(2)) return;
+      // The polygon is tested again only when it gains a point.
+      drag.poly.push(p);
       ui.marquee = { poly: drag.poly };
       const ids = pointsInPolygon(layer(), drag.poly, { onlyNodes: e.altKey });
       session.canvas.setSelection([...new Set([...drag.base, ...ids])]);
@@ -284,7 +286,8 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
         const segments = fitCurveSegments(layer(), sel());
         const tension = fitCurveTension(k.index);
         if (!segments.length) { onStatus?.({ error: 'Fit Curve: select a handle of a curve, or both its nodes' }); return; }
-        session.canvas.commitSteps([{ op: 'setTension', args: { segments, tension } }], `Fit curve ${Math.round(tension * 100)}%`);
+        const r = session.canvas.commitSteps([{ op: 'setTension', args: { segments, tension } }], `Fit curve ${Math.round(tension * 100)}%`);
+        onStatus?.({ warnings: r.warnings });
         return;
       }
       case 'selectAll': e.preventDefault(); session.canvas.setSelection(layer().paths.flatMap((p) => p.points.map((q) => q.id))); return;
@@ -383,9 +386,9 @@ export function createSelectTool({ session, view, input, requestRender, onStatus
   function onWheel(e) {
     e.preventDefault();
     const r = input.ownerSVGElement.getBoundingClientRect();
-    // Option with the scroll wheel zooms in Glyphs (Handbook, Zooming); Ctrl is what a trackpad pinch sends.
+    // Option with the scroll wheel zooms in Glyphs (Glyphs 4 Handbook, Zooming, read 2026-12-13); Ctrl is what a trackpad pinch sends.
     if (e.ctrlKey || e.metaKey || e.altKey) view.zoomAt(Math.exp(-e.deltaY * 0.01), e.clientX - r.left, e.clientY - r.top);
-    // Shift with the wheel scrolls sideways (Handbook, Panning); macOS turns it into deltaX itself.
+    // Shift with the wheel scrolls sideways (Handbook, Panning, read 2026-12-13); macOS turns it into deltaX itself.
     else if (e.shiftKey && !e.deltaX) view.pan(-e.deltaY, 0);
     else view.pan(-e.deltaX, -e.deltaY);
     requestRender();
