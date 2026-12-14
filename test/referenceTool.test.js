@@ -194,18 +194,43 @@ test('an image the chat is sending is the tools\' to use during its own turn (is
   const bytes = await renderPNG([BOLT_M], { width: 520, height: 700, k: 0.8, ox: 50, oy: 640 });
   const att = await makeAttachment({ bytes, width: 520, height: 700, name: 'bolt.png' });
   const tools = createModelTools(registry);
+  const calibrate = () => tools.dispatch(session, 'reference', { action: 'calibrate', image: att.ref, glyph: 'M' });
   // Before the composer hands it over, the tools cannot see it, as the issue reported.
-  const before = await tools.dispatch(session, 'reference', { action: 'calibrate', image: att.ref, glyph: 'M' });
+  const before = await calibrate();
   assert.equal(before.isError, true);
   assert.match(String(before.content), /no image sha256:/);
   // The composer holds the images of the message it sends, so calibrate finds one in that turn.
   shelf.hold(att);
   assert.deepEqual(shelf.pending(), {}, 'held, not yet the project\'s');
-  const r = await tools.dispatch(session, 'reference', { action: 'calibrate', image: att.ref, glyph: 'M' });
+  assert.deepEqual(shelf.all(), [], 'held, not yet the chat\'s');
+  const r = await calibrate();
   assert.equal(r.isError, false, String(r.content));
   assert.equal(session.font.glyphs.M.layers[session.state.master].backgroundImage.image, att.ref);
-  // Placed behind a layer, a save writes it even if the turn is not kept; kept, it is written either way.
-  assert.equal(Object.keys(shelf.pending([att.hash])).length, 1);
-  shelf.keep(att);
+  assert.equal(Object.keys(shelf.pending([att.hash])).length, 1, 'placed mid-turn, a save writes it');
+  // A dropped turn whose image a layer now traces over keeps it, so the canvas draws it and a save writes it.
+  shelf.settle([att], { kept: false, used: [att.hash] });
+  assert.equal(shelf.get(att.ref), att);
   assert.equal(Object.keys(shelf.pending()).length, 1);
+});
+
+test('a dropped turn lets its held images go; a kept one keeps them (issue #276)', async () => {
+  const bytes = await renderPNG([BOLT_M], { width: 52, height: 70, k: 0.08, ox: 5, oy: 64 });
+  const att = await makeAttachment({ bytes, width: 52, height: 70, name: 'bolt.png' });
+  const shelf = createImageShelf();
+  shelf.hold(att);
+  assert.equal(shelf.get(att.ref), att);
+  shelf.settle([att], { kept: false, used: [] });
+  assert.equal(shelf.get(att.ref), null, 'nothing a later turn or a replayed script could place');
+  assert.deepEqual(shelf.all(), []);
+  assert.deepEqual(shelf.pending([att.hash]), {});
+  shelf.hold(att);
+  shelf.settle([att], { kept: true });
+  assert.deepEqual(shelf.all(), [att]);
+  assert.equal(Object.keys(shelf.pending()).length, 1);
+  // An image the open project already has on disk is not held again.
+  const disk = createImageShelf();
+  await disk.loaded([[`attachments/${att.hash}.png`, bytes]]);
+  disk.hold(att);
+  disk.settle([att], { kept: false });
+  assert.equal(disk.get(att.ref).name, `attachments/${att.hash}.png`, 'still the project\'s own copy');
 });

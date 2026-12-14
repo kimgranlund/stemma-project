@@ -9,6 +9,7 @@ import { runCommand } from './cli.js';
 import { isCommand } from '../tools/commands.js';
 import { renderInto } from './markdown.js';
 import { imageInfo } from './images.js';
+import { backgroundImageHashes } from '../core/backgroundImage.js';
 
 // Tool lines longer than this show their start only, until clicked.
 const TOOL_LINE_CHARS = 140;
@@ -215,11 +216,10 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
     catch (err) { line('error', err.message); }
     finally { root.classList.remove('busy'); reply = null; }
     // A kept turn's images are in the chat, so the next save writes them; otherwise (refused,
-    // failed, stopped) the chat kept nothing, and they wait in the composer again.
-    for (const att of sent) {
-      if (kept) images?.shelf.keep(att);
-      else { try { images?.draft.add(att); } catch { /* the draft filled up meanwhile; the person sees the error above */ } }
-    }
+    // failed, stopped) the chat kept nothing, and they wait in the composer again. An image a
+    // layer now traces over stays either way, so the canvas can draw it and a save writes it.
+    images?.shelf.settle(sent, { kept, used: backgroundImageHashes(session.font) });
+    if (!kept) for (const att of sent) { try { images?.draft.add(att); } catch { /* the draft filled up meanwhile; the person sees the error above */ } }
   }
 
   // The selection as a chip in the composer: it goes with the next message, updates as the
