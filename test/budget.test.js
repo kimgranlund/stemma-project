@@ -36,16 +36,19 @@ test('a drag frame on a glyph with live ink traps redraws the treated outline in
   assert.ok(ms < BUDGET_MS, `live ink traps took ${ms.toFixed(2)} ms a frame (median), over the ${BUDGET_MS} ms budget`);
 });
 
-/** The median of a frame's work over 40 frames, after five to warm up: one op on the layer (or op(frame)), then what redraws. */
+/**
+ * The median of a frame's work over 60 frames, after 20 to warm up (a real drag runs hundreds,
+ * so the first, unoptimised ones say little): one op on the layer (or op(frame)), then what redraws.
+ */
 function frameMedian(layer, op, redraw) {
   const times = [];
-  for (let i = 0; i < 40; i++) {
+  for (let i = 0; i < 80; i++) {
     layer = registry.apply(layer, typeof op === 'function' ? op(i) : op).layer;
     const t0 = performance.now();
     redraw(layer);
     times.push(performance.now() - t0);
   }
-  return median(times.slice(5));
+  return median(times.slice(20));
 }
 
 test('a drag frame on a glyph with live serifs redraws the treated outline inside the budget', async () => {
@@ -89,7 +92,7 @@ test('a drag frame on a glyph with a live corner component redraws the fitted pr
   assert.equal(r.corners, 1);
   const master = 'm-light';
   const layer = s.font.glyphs.F.layers[master];
-  const ms = frameMedian(layer, { op: 'moveNodes', args: { ids: ['n2'], dx: 1, dy: 0 } }, (l) => assert.equal(s.live(l, master).applied.length, 1));
+  const ms = frameMedian(layer, (i) => ({ op: 'moveNodes', args: { ids: ['n2'], dx: i % 2 ? -1 : 1, dy: 0 } }), (l) => assert.equal(s.live(l, master).applied.length, 1));
   assert.ok(ms < BUDGET_MS, `a live corner component took ${ms.toFixed(2)} ms a frame (median), over the ${BUDGET_MS} ms budget`);
 });
 
