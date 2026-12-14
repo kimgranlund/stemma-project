@@ -787,20 +787,32 @@ const opEvals = {
       d.fn = (...a) => { const r = fn(...a); seen?.add(name); return r; };
       restore.push(() => { d.fn = fn; });
     }
-    const covered = new Set();
+    const cases = [];
     try {
       for (const c of loadCases()) {
-        seen = new Set();
-        const r = await runCase(c);
-        if (r.pass && !r.refused && r.changed) for (const o of seen) covered.add(o);
+        const ran = new Set();
+        seen = null;
+        const r = await runCase(c, { beforeCalls: () => { seen = ran; } });
+        cases.push({ id: c.id, pass: r.pass, refused: r.refused, changed: r.changed, ops: [...ran] });
       }
     } finally { seen = null; for (const f of restore) f(); }
-    return { ops, covered };
+    return { ops, cases };
   },
-  scan: ({ ops, covered }) => ops.filter((o) => !covered.has(o))
-    .map((o) => ({ key: o, message: `${o}: no passing case in evals/geometric.json runs this op and changes the font; add one that checks its geometry (rule X10)` })),
-  bad: { ops: ['insertNode', 'closePath'], covered: new Set(['insertNode']) },
-  expect: ['closePath'],
+  scan({ ops, cases }) {
+    const covered = new Set(cases.filter((c) => c.pass && !c.refused && c.changed).flatMap((c) => c.ops));
+    return ops.filter((o) => !covered.has(o))
+      .map((o) => ({ key: o, message: `${o}: no passing case in evals/geometric.json runs this op and changes the font; add one that checks its geometry (rule X10)` }));
+  },
+  bad: {
+    ops: ['insertNode', 'closePath', 'deleteNodes', 'moveNodes', 'setWidth'],
+    cases: [
+      { id: 'good', pass: true, refused: false, changed: true, ops: ['insertNode'] },
+      { id: 'fails', pass: false, refused: false, changed: true, ops: ['closePath'] },
+      { id: 'checks-a-refusal', pass: true, refused: true, changed: false, ops: ['deleteNodes'] },
+      { id: 'open-proposal', pass: true, refused: false, changed: false, ops: ['moveNodes'] },
+    ],
+  },
+  expect: ['closePath', 'deleteNodes', 'moveNodes', 'setWidth'],
 };
 
 export const CHECKS = [layers, modules, opNames, argNames, opEffects, opPairs, cliParity, uniqueExports, duplicates,
