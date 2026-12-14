@@ -136,7 +136,7 @@ function setHTML(stage, id, html) {
  * so a pan rewrites four transforms and nothing else.
  *
  * st: { view, layer, live: treated layer|null, metrics, selection:Set, agentSelection, highlight:Set, ghost: layer|null, notes: [{ question, n, x, y }] (numbered marks),
- *       ghostMoved:Set, context: [{ layer, offset }], drag: { segment points for the triangle } | null,
+ *       ghostMoved: [{ x, y }] (markers), context: [{ layer, offset }], drag: { segment points for the triangle } | null,
  *       marquee: { a, b } | { poly } | null, overlay: tool overlay items (overlay.js) | null, width, anchors: false hides the layer's anchors,
  *       zones: the master in view ({ zones, metrics }) to draw its overshoot zones and mark nodes against them | null,
  *       guides: the Masters scene inspector's guides (inspectGuides.js), drawn with #context, never hit,
@@ -331,8 +331,7 @@ export function renderFrame(stage, st) {
   const al = [];
   if (st.ghost) {
     al.push(`<path class="ghost" transform="matrix(${z}, 0, 0, ${-z}, 0, 0)" vector-effect="non-scaling-stroke" d="${st.ghost.paths.map(pathToD).join('')}"/>`);
-    for (const path of st.ghost.paths) for (const p of path.points) {
-      if (!st.ghostMoved?.has(p.id)) continue;
+    for (const p of st.ghostMoved ?? []) {
       const s = local(p.x, p.y);
       al.push(`<circle class="ghost-point" cx="${f1(s.x)}" cy="${f1(s.y)}" r="4"/>`);
     }
@@ -437,24 +436,21 @@ function startArrow(path, local) {
 }
 
 /**
- * Ids whose position differs between two layers (for ghost markers): moved points, and points
- * added to a path that was there before. A path with no point of the layer before (a drawn
- * path, the strands of a line-fill, #295) is shown by the ghost's outline alone, so a preview
- * that draws hundreds of new points is not buried under a marker on each one.
+ * The ghost's markers: points of the proposal's stored outline that moved or are new, compared
+ * by id with the stored layer before. Both sides are the source outline, not the live one: the
+ * strands of a live line-fill (#295) get fresh ids on every redraw and would all read as new, and
+ * a source point moved under a live treatment would never be marked.
  * @param {{ paths: { points: { id: string, x: number, y: number }[] }[] }} before
  * @param {{ paths: { points: { id: string, x: number, y: number }[] }[] }} after
- * @returns {Set<string>}
+ * @returns {{ x: number, y: number }[]}
  */
-export function movedIds(before, after) {
+export function movedPoints(before, after) {
   const pos = new Map();
   for (const path of before.paths) for (const p of path.points) pos.set(p.id, p);
-  const out = new Set();
-  for (const path of after.paths) {
-    if (!path.points.some((p) => pos.has(p.id))) continue;
-    for (const p of path.points) {
-      const q = pos.get(p.id);
-      if (!q || Math.abs(q.x - p.x) > 0.01 || Math.abs(q.y - p.y) > 0.01) out.add(p.id);
-    }
+  const out = [];
+  for (const path of after.paths) for (const p of path.points) {
+    const q = pos.get(p.id);
+    if (!q || Math.abs(q.x - p.x) > 0.01 || Math.abs(q.y - p.y) > 0.01) out.push({ x: p.x, y: p.y });
   }
   return out;
 }

@@ -9,7 +9,7 @@ import { mountChat } from './agent/chatPanel.js';
 import { createImageDraft, createImageShelf } from './agent/images.js';
 import { mountChatImages } from './ui/chatImages.js';
 import { createWorkerPool } from './workers/pool.js';
-import { movedIds } from './canvas/render.js';
+import { movedPoints } from './canvas/render.js';
 import { createStageHalf, drawHalf, fitHalf } from './canvas/stageHalf.js';
 import { sceneEntryAt } from './canvas/sceneContext.js';
 import { mountTensionControl } from './canvas/tensionControl.js';
@@ -246,7 +246,7 @@ function drawFrame() {
     agentSelection: s.agentSelection,
     highlight,
     ghost,
-    ghostMoved: ghost ? movedIds(base, ghost) : null,
+    ghostMoved: ghost && ghostLayer ? movedPoints(base, ghostLayer) : null,
     notes: session.questionMarks(),
     contextKey: `${s.glyph}|${s.master}|${session.occurrence()?.index ?? -1}|${session.font.rev}|${session.glyphsInView().join(',')}|${shown.some((h) => h.scene() === 'masters') ? `${[...s.selection].join(',')}|${JSON.stringify(s.inspect)}` : ''}`,
     tool: activeTool,

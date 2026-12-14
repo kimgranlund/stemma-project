@@ -140,7 +140,11 @@ export function tuneTools(shared) {
             const wasDrawn = before.applied.some((a) => a.id === id);
             if (!inspect && JSON.stringify(after.layer.paths) !== JSON.stringify(before.layer.paths)) affected.add(`${gname}/${m.name}`);
             if (done) {
-              const resolved = Object.fromEntries(['depth', 'aperture', 'extend', 'thickness', 'bracket', 'count', 'weight', 'inset', 'contours', 'stem'].filter((k) => typeof done[k] === 'number').map((k) => [k, round(done[k])]));
+              // A line-fill's pattern is a word, not a number, but it says what the master drew.
+              const resolved = Object.fromEntries([
+                ...(typeof done.pattern === 'string' ? [['pattern', done.pattern]] : []),
+                ...['depth', 'aperture', 'extend', 'thickness', 'bracket', 'count', 'weight', 'inset', 'contours', 'stem'].filter((k) => typeof done[k] === 'number').map((k) => [k, round(done[k])]),
+              ]);
               perMaster[m.name] = { drawn: true, ...resolved };
             } else {
               rejected = true;
@@ -173,7 +177,7 @@ export function tuneTools(shared) {
         return { applied: false, rejected: true, ...report, note: 'Nothing changed: every placement must still be drawn in every master. Change the value for the masters named (a length can be per master, such as { Light: 20, Bold: 40 }) or pick other targets.' };
       }
       // A count, a pattern or a switch is not a length: only lengths read as units.
-      const plain = (/** @type {string} */ k, /** @type {any} */ v) => typeof v === 'boolean' || placements.some((p) => { const sc = treatments[p.type].params.properties?.[k]; return sc?.type === 'integer' || sc?.enum; });
+      const plain = (/** @type {string} */ k, /** @type {any} */ v) => typeof v === 'boolean' || placements.every((p) => { const sc = treatments[p.type].params.properties?.[k]; return sc?.type === 'integer' || sc?.enum; });
       const what = [...Object.entries(set).map(([k, v]) => `${k} ${plain(k, v) ? v : fmtLength(v)}`), ...clear.map((k) => `${k} back to the default`)].join(', ');
       const label = why ?? `Tune ${placements.map((p) => `${p.glyph} ${p.id}`).join(', ')}: ${what}`;
       const opts = { why: label, propose: preview, proposeReason: preview ? 'a preview: accept it to keep the change, reject it to leave everything as it was' : undefined };
