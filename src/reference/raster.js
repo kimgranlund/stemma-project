@@ -6,10 +6,21 @@ import { cubicAt } from '../core/geometry.js';
 /** @import { PixelBox } from './bitmap.js' */
 /** @import { Vec } from '../core/types.js' */
 
+/** @param {Vec} a @param {Vec} b */
+const mid = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+
+/** Push a quadratic from a through control q to b, as steps line pieces (without a). @param {Vec[]} out @param {Vec} a @param {Vec} q @param {Vec} b @param {number} steps */
+function pushQuad(out, a, q, b, steps) {
+  const c = [a, { x: a.x + (2 / 3) * (q.x - a.x), y: a.y + (2 / 3) * (q.y - a.y) }, { x: b.x + (2 / 3) * (q.x - b.x), y: b.y + (2 / 3) * (q.y - b.y) }, b];
+  for (let k = 1; k <= steps; k++) out.push(cubicAt(c, k / steps));
+}
+
 /**
- * The closed paths of a layer as polygons, curves flattened to steps of at most tol units.
- * A segment with two handles is a cubic, with one a quadratic.
- * @param {{ closed: boolean, points: { x: number, y: number, kind: string }[] }[]} paths
+ * The closed paths of a layer as polygons, curves flattened. Between two nodes, two handles are
+ * a cubic; one handle, or any number before a qcurve node (UFO's quadratic B-spline, as TrueType
+ * outlines are), is a run of quadratics with an on-curve point implied midway between each pair
+ * of handles. A closed path of handles only is that spline all the way round.
+ * @param {{ closed: boolean, points: { x: number, y: number, kind: string, ufoType?: string }[] }[]} paths
  * @param {number} [steps] line pieces per curve
  * @returns {Vec[][]}
  */
@@ -18,26 +29,36 @@ export function polygonsOf(paths, steps = 16) {
   for (const path of paths) {
     if (!path.closed || path.points.length < 2) continue;
     const pts = path.points;
-    const start = pts.findIndex((p) => p.kind !== 'handle');
-    if (start < 0) continue;
     const n = pts.length;
     /** @type {Vec[]} */
     const poly = [];
+    const start = pts.findIndex((p) => p.kind !== 'handle');
+    if (start < 0) {
+      // Handles only: every on-curve point is implied.
+      for (let i = 0; i < n; i++) pushQuad(poly, mid(pts[(i - 1 + n) % n], pts[i]), pts[i], mid(pts[i], pts[(i + 1) % n]), steps);
+      if (poly.length >= 3) out.push(poly);
+      continue;
+    }
     let i = start;
     do {
       const a = pts[i];
+      /** @type {Vec[]} */
       const hs = [];
       let j = (i + 1) % n;
       while (pts[j].kind === 'handle' && j !== i) { hs.push(pts[j]); j = (j + 1) % n; }
       const b = pts[j];
       poly.push({ x: a.x, y: a.y });
-      if (hs.length >= 2) {
-        const c = [a, hs[0], hs[hs.length - 1], b];
+      if (hs.length === 2 && b.ufoType !== 'qcurve') {
+        const c = [a, hs[0], hs[1], b];
         for (let k = 1; k < steps; k++) poly.push(cubicAt(c, k / steps));
-      } else if (hs.length === 1) {
-        const h = hs[0];
-        const c = [a, { x: a.x + (2 / 3) * (h.x - a.x), y: a.y + (2 / 3) * (h.y - a.y) }, { x: b.x + (2 / 3) * (h.x - b.x), y: b.y + (2 / 3) * (h.y - b.y) }, b];
-        for (let k = 1; k < steps; k++) poly.push(cubicAt(c, k / steps));
+      } else if (hs.length) {
+        let from = /** @type {Vec} */ (a);
+        hs.forEach((q, k) => {
+          const to = k === hs.length - 1 ? b : mid(q, hs[k + 1]);
+          pushQuad(poly, from, q, to, steps);
+          if (k === hs.length - 1) poly.pop(); // b is pushed as the next run's start
+          from = to;
+        });
       }
       i = j;
     } while (i !== start);

@@ -37,8 +37,10 @@ export function compareMasks(ref, drawn, width, height, win, tf, { maxDifference
   const s = tf.scale, px2 = s * s;
   // Edge gap: how far each edge pixel is from the other shape's edge (the boundary Hausdorff distance).
   const ea = edgeOf(a, W, H), eb = edgeOf(b, W, H);
+  // With either shape empty there is no edge to measure from: null, never a perfect 0.
   let worst = 0, sum = 0, n = 0;
-  if (ea.some(Boolean) && eb.some(Boolean)) {
+  const measurable = ea.some(Boolean) && eb.some(Boolean);
+  if (measurable) {
     const da = distanceTo(ea, W, H), db = distanceTo(eb, W, H);
     for (let q = 0; q < W * H; q++) {
       if (ea[q]) { worst = Math.max(worst, db[q]); sum += db[q]; n++; }
@@ -58,7 +60,7 @@ export function compareMasks(ref, drawn, width, height, win, tf, { maxDifference
   return {
     iou: Math.round(iou * 1000) / 1000,
     pass: iou >= PASS_IOU,
-    edgeGap: { worst: Math.round(worst * s), mean: n ? Math.round((sum / n) * s * 10) / 10 : 0 },
+    edgeGap: measurable ? { worst: Math.round(worst * s), mean: Math.round((sum / n) * s * 10) / 10 } : null,
     area: { reference: Math.round((both + onlyRef) * px2), drawn: Math.round((both + onlyDrawn) * px2), shared: Math.round(both * px2), missing: Math.round(onlyRef * px2), extra: Math.round(onlyDrawn * px2) },
     differences,
     window: tf.boxToUnits(win),

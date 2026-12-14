@@ -141,3 +141,52 @@ test('the style brief measures stroke, contrast, slant, corners and spacing from
   assert.equal(bh.letters.length, 2);
   assert.ok(bh.spacing && Math.abs(bh.spacing.gap - 100) <= 4, `gap ${bh.spacing?.gap}`);
 });
+
+test('review fixes: quadratic splines fill, an upright N has no slant, an empty side has no edge gap', async () => {
+  const { polygonsOf, fillPolygons } = await import('../src/reference/raster.js');
+  // A TrueType-style diamond-ish blob: four handles before a qcurve node, and a path of handles only.
+  const q = (x, y, kind = 'handle', ufoType) => ({ x, y, kind, ...(ufoType ? { ufoType } : {}) });
+  const spline = { closed: true, points: [q(0, 10, 'node', 'qcurve'), q(0, 0), q(10, 0), q(20, 0), q(20, 10), q(20, 20), q(10, 20), q(0, 20)] };
+  const ring = { closed: true, points: [q(0, 0), q(20, 0), q(20, 20), q(0, 20)] };
+  for (const path of [spline, ring]) {
+    const [poly] = polygonsOf([path]);
+    const xs = poly.map((p) => p.x), ys = poly.map((p) => p.y);
+    assert.ok(Math.min(...xs) >= -1e-9 && Math.max(...xs) <= 20 + 1e-9 && Math.min(...ys) >= -1e-9 && Math.max(...ys) <= 20 + 1e-9, 'stays inside its handles');
+    const m = fillPolygons([poly], 24, 24);
+    assert.equal(m[10 * 24 + 10], 1, 'the middle is filled');
+  }
+  // An upright N: two stems and a steep diagonal; its slant is the stems', 0.
+  const N = [[0, 0], [90, 0], [90, 480], [330, 0], [420, 0], [420, 700], [330, 700], [330, 220], [90, 700], [0, 700]];
+  const rn = readReference(await decodeImage(await renderPNG([N], { width: 420, height: 700, k: 0.8, ox: 40, oy: 640 })));
+  const bn = briefReference(rn, calibrate(rn, { topUnits: 700 }).placement);
+  assert.ok(Math.abs(bn.slant) <= 1, `slant ${bn.slant}`);
+  // An outline drawn wholly outside the reference's ink: no edges meet, so no gap is claimed.
+  const r = await boltRef();
+  const { placement } = calibrate(r, { topUnits: 700, left: 50 });
+  const c = await compareReference(r, placement, asPaths([[[50, 0], [550, 0], [550, 700], [50, 700]]]), { region: [-10, -10, 20, 20], image: false });
+  assert.equal(c.edgeGap, null);
+});
+
+test('review fixes: a tRNS key colour is transparent, a deflate bomb stops at the image size, a bowl gets an extreme node', async () => {
+  const { deflateSync } = await import('node:zlib');
+  const png = (/** @type {number} */ colour, /** @type {number} */ w, /** @type {number} */ h, /** @type {Uint8Array} */ raw, /** @type {Uint8Array | null} */ trns) => {
+    const crcT = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
+    const crc = (/** @type {Uint8Array} */ b) => { let c = 0xffffffff; for (const v of b) c = crcT[(c ^ v) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+    const chunk = (/** @type {string} */ t, /** @type {Uint8Array} */ d) => { const o = Buffer.alloc(12 + d.length); o.writeUInt32BE(d.length, 0); o.write(t, 4, 'ascii'); Buffer.from(d).copy(o, 8); o.writeUInt32BE(crc(o.subarray(4, 8 + d.length)), 8 + d.length); return o; };
+    const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(h, 4); ihdr[8] = 8; ihdr[9] = colour;
+    return new Uint8Array(Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', ihdr), ...(trns ? [chunk('tRNS', trns)] : []), chunk('IDAT', deflateSync(raw)), chunk('IEND', new Uint8Array(0))]));
+  };
+  // 2 × 1 RGB: a black pixel and a white one keyed transparent.
+  const keyed = await decodePNG(png(2, 2, 1, Uint8Array.from([0, 0, 0, 0, 255, 255, 255]), Uint8Array.from([0, 255, 0, 255, 0, 255])));
+  assert.deepEqual([keyed.rgba[3], keyed.rgba[7]], [255, 0]);
+  // The header says 4 × 4 grey, the data inflates to 64 MB: only the 20 bytes the image needs are read.
+  const bomb = await decodePNG(png(0, 4, 4, new Uint8Array(64 * 1024 * 1024), null));
+  assert.deepEqual([bomb.width, bomb.height, bomb.rgba.length], [4, 4, 64]);
+  // A D: a straight stem and a bowl between two corners; the bowl gets a node on its rightmost point.
+  const D = [[0, 0], [250, 0], ...Array.from({ length: 31 }, (_, i) => { const a = -Math.PI / 2 + (Math.PI * i) / 30; return [250 + 350 * Math.cos(a), 350 + 350 * Math.sin(a)]; }), [250, 700], [0, 700]].map(([x, y]) => [Math.round(x), Math.round(y)]);
+  const rd = readReference(await decodeImage(await renderPNG([D], { width: 560, height: 700, k: 0.8, ox: 40, oy: 640 })));
+  const { placement } = calibrate(rd, { topUnits: 700, left: 0 });
+  const t = traceReference(rd, placement, { mode: 'curves' });
+  const nodes = t.paths[0].points.filter((p) => p[2] !== 'o');
+  assert.ok(nodes.some(([x, y, type]) => x >= 595 && Math.abs(y - 350) <= 6 && type === 'smooth'), `a smooth node at the bowl's right extreme: ${JSON.stringify(nodes)}`);
+});

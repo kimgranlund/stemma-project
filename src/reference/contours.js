@@ -311,28 +311,62 @@ function straight([a, h1, h2, b], tol) {
 }
 
 /**
- * A loop (font units, y up) fitted with cubics: nodes at its corners (or at its extremes when it
- * has none), straight runs as lines, curves within tolerance. Returns addPath points: nodes
- * [x, y, type] and handles [x, y, 'o'], rounded.
+ * The extremes inside a run between two cuts: a point past both ends of the run by more than tol
+ * in y (a horizontal tangent, 'h') or in x ('v'), as a bowl between two corners has. Loop indices.
+ * @param {Vec[]} l @param {number} from @param {number} to @param {number} tol
+ * @returns {{ index: number, axis: 'h' | 'v' }[]}
+ */
+function innerExtremes(l, from, to, tol) {
+  const n = l.length;
+  const idx = [];
+  for (let i = (from + 1) % n; i !== to; i = (i + 1) % n) idx.push(i);
+  if (idx.length < 4) return [];
+  const out = [];
+  for (const [axis, key] of /** @type {const} */ ([['h', 'y'], ['v', 'x']])) {
+    const ends = [l[from][key], l[to][key]];
+    let hi = idx[0], lo = idx[0];
+    for (const i of idx) { if (l[i][key] > l[hi][key]) hi = i; if (l[i][key] < l[lo][key]) lo = i; }
+    if (l[hi][key] > Math.max(...ends) + tol) out.push({ index: hi, axis });
+    if (l[lo][key] < Math.min(...ends) - tol) out.push({ index: lo, axis });
+  }
+  return out;
+}
+
+/** An addPath point: [x, y, node type] or [x, y, 'o'] for a handle. @typedef {[number, number, string]} PathPoint */
+
+/**
+ * A loop (font units, y up) fitted with cubics: nodes at its corners and at its extremes (all
+ * four for a loop with no corners; between corners, where a bowl bulges past both), straight runs
+ * as lines, curves within tolerance. Returns addPath points, rounded.
  * @param {Vec[]} l0
  * @param {{ tolerance?: number, reach?: number, minTurn?: number }} [opts]
+ * @returns {PathPoint[]}
  */
 export function curvesOf(l0, { tolerance = 3, reach = 12, minTurn = 40 } = {}) {
   const l = [...l0];
-  const { cuts, smoothAt } = cutsOf(l, { reach, minTurn });
+  const { cuts: first, smoothAt } = cutsOf(l, { reach, minTurn });
   const e = extremesOf(l);
+  /** @type {Map<number, 'h' | 'v'>} the axis a smooth cut's tangent lies on */
+  const axisAt = new Map();
+  if (smoothAt.size) for (const i of first) axisAt.set(i, i === e.top || i === e.bottom ? 'h' : 'v');
+  else {
+    first.forEach((c, k) => {
+      for (const x of innerExtremes(l, c, first[(k + 1) % first.length], Math.max(tolerance, reach / 2))) axisAt.set(x.index, x.axis);
+    });
+  }
+  const cuts = [...new Set([...first, ...axisAt.keys()])].sort((a, b) => a - b);
   // At an extreme the tangent is the axis, so the node sits on the extreme and the join is smooth.
   /** @param {number} i @param {Vec} fallback */
   const axis = (i, fallback) => {
-    if (!smoothAt.has(i)) return fallback;
-    const horizontal = i === e.top || i === e.bottom;
-    return horizontal ? { x: Math.sign(fallback.x) || 1, y: 0 } : { x: 0, y: Math.sign(fallback.y) || 1 };
+    const ax = axisAt.get(i);
+    if (!ax) return fallback;
+    return ax === 'h' ? { x: Math.sign(fallback.x) || 1, y: 0 } : { x: 0, y: Math.sign(fallback.y) || 1 };
   };
-  /** @type {any[][]} */
+  /** @type {PathPoint[]} */
   const out = [];
   const runs = runsBetween(l, cuts);
   runs.forEach((run, k) => {
-    out.push([run[0].x, run[0].y, smoothAt.has(cuts[k]) ? 'smooth' : 'corner']);
+    out.push([run[0].x, run[0].y, axisAt.has(cuts[k]) ? 'smooth' : 'corner']);
     if (dp(run, tolerance).length === 2) return; // a line
     const t0 = axis(cuts[k], norm(sub(runAt(run, 0, 1, reach), run[0])));
     const t1 = axis(cuts[(k + 1) % cuts.length], norm(sub(runAt(run, run.length - 1, -1, reach), run[run.length - 1])));

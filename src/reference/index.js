@@ -132,7 +132,7 @@ export function traceReference(r, place, { region = null, mode = 'curves', toler
 /**
  * Compare an outline (a layer's paths, in font units) with the reference's ink. The window is the
  * region, else the outline's bounds widened to every part of the reference ink it touches.
- * @param {Reference} r @param {Placement} place @param {any[]} paths
+ * @param {Reference} r @param {Placement} place @param {Parameters<typeof polygonsOf>[0]} paths
  * @param {{ region?: number[] | null, image?: boolean }} [opts]
  */
 export async function compareReference(r, place, paths, { region = null, image = true } = {}) {

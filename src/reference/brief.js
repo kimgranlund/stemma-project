@@ -38,19 +38,23 @@ function strokeWidths(mask, width, height, box, scale) {
       if (v < 1.5) continue;
       let ridge = true;
       for (let dy = -1; dy <= 1 && ridge; dy++) for (let dx = -1; dx <= 1; dx++) if ((dx || dy) && d[(y + dy) * PW + x + dx] > v) { ridge = false; break; }
-      if (ridge) widths.push(2 * v * scale);
+      // The ridge pixel's centre is half a pixel inside the stroke's middle: a stroke w pixels wide has v = (w + 1) / 2.
+      if (ridge) widths.push((2 * v - 1) * scale);
     }
   }
   return widths;
 }
 
 /**
- * The slant of the near-vertical edges of loops in font units: the length-weighted mean lean
- * from vertical of edge pieces within 30 degrees of it, positive leaning right.
+ * The slant of loops in font units: the dominant lean from vertical of their edge pieces within
+ * 30 degrees of it, positive leaning right. Dominant, not mean: the length-weighted histogram's
+ * peak, in 1-degree bins, refined by the mean of the bins beside it, so the stems of an upright
+ * N decide its slant and its diagonal does not.
  * @param {Vec[][]} loops
  */
 function slantOf(loops) {
-  let sum = 0, weight = 0;
+  const bins = new Float64Array(61); // -30 to 30 degrees
+  const sums = new Float64Array(61);
   for (const l of loops) {
     for (let i = 0; i < l.length; i++) {
       const a = l[i], b = l[(i + 3) % l.length];
@@ -60,10 +64,16 @@ function slantOf(loops) {
       const up = dy >= 0 ? { dx, dy } : { dx: -dx, dy: -dy };
       const lean = (Math.atan2(up.dx, up.dy) * 180) / Math.PI;
       if (Math.abs(lean) > 30) continue;
-      sum += lean * len; weight += len;
+      const k = Math.round(lean) + 30;
+      bins[k] += len; sums[k] += lean * len;
     }
   }
-  return weight ? sum / weight : 0;
+  let peak = 0;
+  for (let k = 1; k < bins.length; k++) if (bins[k] > bins[peak]) peak = k;
+  if (!bins[peak]) return 0;
+  let w = 0, sum = 0;
+  for (let k = Math.max(0, peak - 2); k <= Math.min(bins.length - 1, peak + 2); k++) { w += bins[k]; sum += sums[k]; }
+  return sum / w;
 }
 
 /**

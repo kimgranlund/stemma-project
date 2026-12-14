@@ -14,10 +14,30 @@ const MAX_PIXELS = 4096 * 4096;
 /** Whether the bytes start with the PNG signature. @param {Uint8Array} b */
 export const isPNG = (b) => b.length >= 8 && SIGNATURE.every((v, i) => b[i] === v);
 
-/** @param {Uint8Array} bytes @param {'deflate'} format @param {boolean} inflate */
-async function zlib(bytes, format, inflate) {
-  const stream = new Blob([/** @type {BlobPart} */ (bytes)]).stream().pipeThrough(inflate ? new DecompressionStream(format) : new CompressionStream(format));
+/** @param {Uint8Array} bytes */
+async function deflate(bytes) {
+  const stream = new Blob([/** @type {BlobPart} */ (bytes)]).stream().pipeThrough(new CompressionStream('deflate'));
   return new Uint8Array(await new Response(stream).arrayBuffer());
+}
+
+/**
+ * Inflate a zlib stream, reading no more than limit bytes: a file that says it is small but
+ * inflates to more (a deflate bomb) stops there instead of filling memory.
+ * @param {Uint8Array} bytes @param {number} limit
+ */
+async function inflate(bytes, limit) {
+  const reader = new Blob([/** @type {BlobPart} */ (bytes)]).stream().pipeThrough(new DecompressionStream('deflate')).getReader();
+  const out = new Uint8Array(limit);
+  let n = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    const take = Math.min(value.length, limit - n);
+    out.set(value.subarray(0, take), n);
+    n += take;
+    if (n >= limit) { await reader.cancel(); break; }
+  }
+  return out.subarray(0, n);
 }
 
 const u32 = (/** @type {Uint8Array} */ b, /** @type {number} */ i) => ((b[i] << 24) | (b[i + 1] << 16) | (b[i + 2] << 8) | b[i + 3]) >>> 0;
@@ -55,9 +75,9 @@ export async function decodePNG(bytes) {
   const joined = new Uint8Array(idat.reduce((s, d) => s + d.length, 0));
   let o = 0;
   for (const d of idat) { joined.set(d, o); o += d.length; }
-  const raw = await zlib(joined, 'deflate', true);
   const bpp = Math.max(1, (channels * depth) >> 3); // bytes per pixel for the filters
   const stride = Math.ceil((width * channels * depth) / 8);
+  const raw = await inflate(joined, height * (stride + 1));
   if (raw.length < height * (stride + 1)) throw new Error('PNG image data is cut short');
   const rows = new Uint8Array(height * stride);
   for (let y = 0; y < height; y++) {
@@ -92,7 +112,11 @@ export async function decodePNG(bytes) {
       let r, g, b, al = 255;
       if (colour === 0) { r = g = b = sample(y, x, false); if (trns && trns.length >= 2 && sample(y, x, true) === ((trns[0] << 8) | trns[1])) al = 0; }
       else if (colour === 4) { r = g = b = sample(y, x * 2, false); al = sample(y, x * 2 + 1, false); }
-      else if (colour === 2) { r = sample(y, x * 3, false); g = sample(y, x * 3 + 1, false); b = sample(y, x * 3 + 2, false); }
+      else if (colour === 2) {
+        r = sample(y, x * 3, false); g = sample(y, x * 3 + 1, false); b = sample(y, x * 3 + 2, false);
+        // tRNS names one colour as transparent, each sample in two bytes.
+        if (trns && trns.length >= 6 && sample(y, x * 3, true) === ((trns[0] << 8) | trns[1]) && sample(y, x * 3 + 1, true) === ((trns[2] << 8) | trns[3]) && sample(y, x * 3 + 2, true) === ((trns[4] << 8) | trns[5])) al = 0;
+      }
       else if (colour === 6) { r = sample(y, x * 4, false); g = sample(y, x * 4 + 1, false); b = sample(y, x * 4 + 2, false); al = sample(y, x * 4 + 3, false); }
       else {
         const k = sample(y, x, true);
@@ -143,7 +167,7 @@ export async function encodePalettePNG(width, height, indices, palette) {
   const plte = new Uint8Array(palette.flat());
   const raw = new Uint8Array(height * (width + 1));
   for (let y = 0; y < height; y++) raw.set(indices.subarray(y * width, (y + 1) * width), y * (width + 1) + 1);
-  const parts = [new Uint8Array(SIGNATURE), chunk('IHDR', ihdr), chunk('PLTE', plte), chunk('IDAT', await zlib(raw, 'deflate', false)), chunk('IEND', new Uint8Array(0))];
+  const parts = [new Uint8Array(SIGNATURE), chunk('IHDR', ihdr), chunk('PLTE', plte), chunk('IDAT', await deflate(raw)), chunk('IEND', new Uint8Array(0))];
   const out = new Uint8Array(parts.reduce((s, p) => s + p.length, 0));
   let o = 0;
   for (const p of parts) { out.set(p, o); o += p.length; }
