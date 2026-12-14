@@ -65,9 +65,6 @@
    "id": "specimen:detail-panel",
    "code": "detailPanel",
    "prefLabel": "detail panel",
-   "altLabel": [
-    "close-up"
-   ],
    "definition": "A panel that shows a few glyphs large, often cropped, to show their details.",
    "broader": [
     "specimen:panel-kind"
@@ -107,9 +104,9 @@
    ]
   },
   {
-   "id": "specimen:dot",
-   "code": "dot",
-   "prefLabel": "dot",
+   "id": "specimen:i-dot",
+   "code": "iDot",
+   "prefLabel": "i dot",
    "altLabel": [
     "tittle"
    ],
@@ -131,7 +128,7 @@
    "id": "specimen:round-part",
    "code": "roundPart",
    "prefLabel": "round part",
-   "definition": "A detached part that fills about π/4 of its box with equal sides: a circle.",
+   "definition": "A detached part with roughly equal sides that fills about π/4 of its box: a circle.",
    "broader": [
     "specimen:part-shape"
    ]
@@ -186,9 +183,6 @@
    "id": "specimen:ball-terminal",
    "code": "ballTerminal",
    "prefLabel": "ball terminal",
-   "altLabel": [
-    "ball"
-   ],
    "definition": "A terminal that ends in a round blob wider than the stroke.",
    "broader": [
     "specimen:terminal-shape"
@@ -321,6 +315,9 @@
    "definition": "How the inside of the letters is filled and their outlines drawn: solid, line-fill, outline, inline or engraved.",
    "broader": [
     "specimen:rubric-category"
+   ],
+   "related": [
+    "specimen:line-fill"
    ]
   },
   {
@@ -342,16 +339,17 @@
    ]
   },
   {
-   "id": "specimen:rhythm",
-   "code": "rhythm",
-   "prefLabel": "rhythm",
+   "id": "specimen:spacing-rhythm",
+   "code": "spacingRhythm",
+   "prefLabel": "spacing rhythm",
    "definition": "How evenly the glyphs of a set line are spaced: the gap between neighbours over the stem width.",
    "broader": [
     "specimen:rubric-category"
    ],
    "related": [
     "property:spacing"
-   ]
+   ],
+   "scopeNote": "Narrower than the prototype's rhythm (quality:rhythm), the regularity of text or stems: here only the gaps between glyphs of a set line, as a share of the stem."
   }
  ]
 }
