@@ -749,15 +749,40 @@ let lineSets = 0;
 const TOOLS = createModelTools(registry);
 
 /**
- * Why the surface cannot run a command, or null: a command spelled as a model tool needs what the tool
+ * The model tool a command is a spelling of, where its name is not the tool's: the lines cliLine writes
+ * for those tools (status, help x, commit $p1, undo, save, export ufo --propose), so a replay of a
+ * tool's call asks what the call asked.
+ */
+const TOOL_OF_COMMAND = {
+  status: 'context', help: 'describe', man: 'describe', accept: 'commit', reject: 'commit',
+  undo: 'history', redo: 'history', save: 'project', projects: 'project', open: 'project',
+  export: 'project', checkpoint: 'project', checkpoints: 'project', restore: 'project', skills: 'skill',
+};
+
+/**
+ * The model tool a command spells, or null: the table above, else the tool of the same name in any case
+ * (writeskill is writeSkill).
+ * @param {string} cmd @param {string[]} names the tool names
+ */
+export function toolOfCommand(cmd, names) {
+  const lower = cmd.toLowerCase();
+  const canonical = commandSpec(lower).name.toLowerCase();
+  const mapped = /** @type {Record<string, string>} */ (TOOL_OF_COMMAND)[lower] ?? /** @type {Record<string, string>} */ (TOOL_OF_COMMAND)[canonical];
+  if (mapped && names.includes(mapped)) return mapped;
+  return names.find((n) => n.toLowerCase() === lower || n.toLowerCase() === canonical) ?? null;
+}
+
+/**
+ * Why the surface cannot run a command, or null: a command that spells a model tool needs what the tool
  * needs. Asked before the line runs, so a typed line, a pipeline stage or a replay is refused whole.
  * @param {string} cmd @param {{ names(): string[], needs(n: string): string[] }} [tools] the tool table; a test passes one with needs
+ * @returns {SurfaceRefusal | null}
  */
 export function commandRefusal(cmd, tools = TOOLS) {
-  const name = commandSpec(cmd).name;
-  if (!tools.names().includes(name)) return null;
+  const name = toolOfCommand(cmd, tools.names());
+  if (!name) return null;
   const no = refusal(tools.needs(name));
-  return no ? `${cmd}: ${no.problem}` : null;
+  return no ? new SurfaceRefusal(cmd, no.problem, no.missing) : null;
 }
 
 /**
@@ -768,7 +793,7 @@ async function runOne(session, text, cmd, rest, record) {
   // The surface first: a line it cannot run is refused before anything runs, and writes no line, so a
   // replay on a surface that has what it needs runs it.
   const no = commandRefusal(cmd);
-  if (no) throw new Error(no);
+  if (no) throw no;
   // A flag the command doesn't take is refused before anything runs, never read as a glyph name or a parameter.
   const bad = unknownFlags(cmd, rest);
   if (bad.length) {
@@ -795,6 +820,7 @@ async function runOne(session, text, cmd, rest, record) {
       try {
         r = await COMMAND_TABLE[cmd]({ session, t: session.tools, rest: taken.rest, cmd, plan: true });
       } catch (err) {
+        if (err instanceof SurfaceRefusal) throw err; // ran nothing, so no line
         refuse(String(/** @type {any} */ (err)?.message ?? err));
       }
       // One comment line, so a body written over several lines stays commented.

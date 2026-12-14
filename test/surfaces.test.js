@@ -9,7 +9,8 @@ import { createRegistry, OperationError, SurfaceRefusal } from '../src/core/regi
 import { createSampleFont } from '../src/data/sampleFont.js';
 import { createSession } from '../src/agent/session.js';
 import { forAllMasters, runStepsOnFont } from '../src/core/compose.js';
-import { runCommand, commandRefusal } from '../src/agent/cli.js';
+import { runCommand, commandRefusal, toolOfCommand } from '../src/agent/cli.js';
+import { COMMANDS } from '../src/tools/commands.js';
 
 test('every surface the design names has a manifest that says something valid about every capability', () => {
   assert.deepEqual(Object.keys(SURFACES).sort(), ['claude-code', 'mcp', 'node', 'web', 'webmcp']);
@@ -160,9 +161,20 @@ test('a tool the surface cannot serve is refused before it runs, and nothing is 
   const broken = createModelTools(registry, { needs: { metrics: ['pixels'] } });
   assert.match((await broken.dispatch(s, 'metrics', {})).content, /"pixels" is not a capability/);
   // The command line asks the same: a line spelled as a tool needs what the tool needs.
-  assert.equal(commandRefusal('metrics', tools), 'metrics: needs workers, which the node surface does not have (no workers); it runs on web, webmcp. describe("surface") says what this one has.');
+  assert.equal(commandRefusal('metrics', tools)?.message, 'metrics: needs workers, which the node surface does not have (no workers); it runs on web, webmcp. describe("surface") says what this one has.');
+  assert.ok(commandRefusal('metrics', tools) instanceof SurfaceRefusal);
   assert.equal(commandRefusal('metrics'), null);
   assert.equal(commandRefusal('gesture', tools), null, 'a command that is no tool has no needs');
+  // Every tool is reached by its own spelling on the command line, including the lines cliLine writes
+  // for it, so a replay of a gated call is gated too.
+  const names = tools.names();
+  const reached = new Set(COMMANDS.map((c) => toolOfCommand(c, names)).filter(Boolean));
+  assert.deepEqual(names.filter((n) => !reached.has(n)), [], 'every tool has a command that spells it');
+  for (const [cmd, tool] of [['status', 'context'], ['help', 'describe'], ['man', 'describe'], ['accept', 'commit'], ['commit', 'commit'], ['reject', 'commit'], ['undo', 'history'], ['redo', 'history'], ['save', 'project'], ['export', 'project'], ['restore', 'project'], ['writeskill', 'writeSkill'], ['skills', 'skill'], ['find', 'find']]) {
+    assert.equal(toolOfCommand(cmd, names), tool, cmd);
+  }
+  const all = createModelTools(registry, { needs: Object.fromEntries(names.map((n) => [n, ['workers']])) });
+  for (const c of COMMANDS) if (toolOfCommand(c, names)) assert.ok(commandRefusal(c, all), `${c} is refused when its tool needs workers`);
   const out = await tools.dispatch(s, 'metrics', {});
   assert.equal(out.isError, true);
   assert.equal(out.cli, null);
