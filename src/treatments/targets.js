@@ -3,9 +3,14 @@
 // The canvas's treatment editing mode and the agent's cuts tool read the same
 // list, so a click and a command name the same thing:
 //
-//   { target: { junction: 'nx4x7' } | { node: 'n6' } | { ending: 's3' }, x, y,
+//   { target: { junction: 'nx4x7' } | { node: 'n6' } | { ending: 's3' } | { shape: '*' | 'p2' }, x, y,
 //     eligible: true|false, placed: [{ id: 't1', type: 'inkTrap' }] }
 //
+// A shape target (the whole glyph, '*', or one path) is for a treatment that draws from
+// the whole outline, such as a line-fill (#295); its id is marked, shape:* or shape:p2. The
+// whole glyph sits at the centre of its outline's bounds (curve extrema, not handles) and a
+// path at its top node. Placed shape treatments are always listed; eligible shapes only with
+// { shapes: true }, so the corner picking mode does not gain a target in every counter.
 // Eligible targets are the inside corners of the ink outline (the union of the
 // layer's paths), so the corner where two overlapping strokes cross is a
 // junction target and the strokes themselves stay editable. A placed treatment
@@ -20,14 +25,30 @@
 // guessed between; the pick is ambiguous and lists them.
 
 import { inkOutline } from '../pathops/index.js';
-import { findPoint, segmentById } from '../core/model.js';
+import { findPoint, findPath, segmentById, layerBounds } from '../core/model.js';
 import { measureLayer } from '../measure/index.js';
 import { targetId, ambiguousJunction } from './index.js';
 
-/** Pickable targets of one layer: eligible inside corners and every placed treatment. */
-export function treatmentTargets(layer) {
+/**
+ * Pickable targets of one layer: eligible inside corners, eligible shapes when asked, and every placed treatment.
+ * @param {any} layer
+ * @param {{ shapes?: boolean }} [options]
+ */
+export function treatmentTargets(layer, { shapes = false } = {}) {
   const ink = inkOutline(layer);
   const byId = new Map();
+  if (shapes) {
+    // '*' sits at the centre of the outline's bounds and each path at its top node, so an o's
+    // outer path, its counter and the whole glyph are three markers, not one. A lone closed path
+    // is the whole glyph and is listed once, as '*'.
+    /** @type {{ id: string, closed: boolean }[]} */
+    const closed = layer.paths.filter((/** @type {any} */ p) => p.closed);
+    const list = closed.length ? [{ shape: '*' }, ...(closed.length > 1 ? closed.map((p) => ({ shape: p.id })) : [])] : [];
+    for (const target of list) {
+      const at = positionOf(layer, ink.layer, target);
+      if (at) byId.set(targetId(target), { target, ...at, eligible: true, placed: [] });
+    }
+  }
   for (const rec of measureLayer(ink.layer).nodes.values()) {
     if (!rec.isCorner || rec.side !== 'concave') continue;
     const src = ink.source.get(rec.id);
@@ -53,8 +74,25 @@ export function treatmentTargets(layer) {
   return [...byId.values()];
 }
 
-/** Model-space position of a target, or null when it is gone from the outline. */
+/**
+ * Model-space position of a target, or null when it is gone from the outline.
+ * @param {any} layer
+ * @param {any} inkLayer
+ * @param {any} target
+ */
 function positionOf(layer, inkLayer, target) {
+  if (target.shape != null) {
+    if (target.shape === '*') {
+      const b = layerBounds({ paths: layer.paths.filter((/** @type {any} */ p) => p.closed) });
+      return b ? { x: (b.xMin + b.xMax) / 2, y: (b.yMin + b.yMax) / 2 } : null;
+    }
+    const hit = findPath(layer, target.shape);
+    if (!hit || !hit.path.closed) return null;
+    /** @type {{ x: number, y: number } | null} */
+    let top = null;
+    for (const p of hit.path.points) if (p.kind === 'node' && (!top || p.y > top.y || (p.y === top.y && p.x < top.x))) top = p;
+    return top ? { x: top.x, y: top.y } : null;
+  }
   if (target.ending != null) {
     const hit = segmentById(layer, target.ending);
     if (!hit) return null;

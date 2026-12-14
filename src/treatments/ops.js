@@ -6,13 +6,14 @@
 // union; the agent's removeOverlap becomes a proposal (settings.agent.alwaysPropose, src/core/policy.js).
 
 import { S } from '../core/schema.js';
-import { localId, findPoint, segmentById } from '../core/model.js';
+import { localId, findPoint, findPath, segmentById } from '../core/model.js';
 import { pathOps, inkOutline } from '../pathops/index.js';
 import { treatments, bakeLayer, targetId, junctionCrossings } from './index.js';
 
 const target = {
-  description: "What the treatment is attached to: { node: 'n18' } for a corner node, { junction: 'nx7x22' } for the corner where two overlapping outlines cross, or { ending: 's3' } for a stroke ending (a serif)",
+  description: "What the treatment is attached to: { node: 'n18' } for a corner node, { junction: 'nx7x22' } for the corner where two overlapping outlines cross, { ending: 's3' } for a stroke ending (a serif), or { shape: '*' } / { shape: 'p2' } for the whole glyph or one path (a line-fill)",
   anyOf: [
+    { type: 'object', properties: { shape: { type: 'string' } }, required: ['shape'], additionalProperties: false },
     { type: 'object', properties: { ending: { type: 'string' } }, required: ['ending'], additionalProperties: false },
     { type: 'object', properties: { node: { type: 'string' } }, required: ['node'], additionalProperties: false },
     { type: 'object', properties: { junction: { type: 'string' } }, required: ['junction'], additionalProperties: false },
@@ -25,6 +26,7 @@ const env = {
 };
 
 function localTarget(t) {
+  if (t.shape != null) return { shape: t.shape === '*' ? '*' : localId(t.shape) };
   if (t.ending != null) return { ending: localId(t.ending) };
   return t.node != null ? { node: localId(t.node) } : { junction: localId(t.junction) };
 }
@@ -51,6 +53,12 @@ export function register(registry) {
     example: { type: 'inkTrap', target: { node: 'n19' }, params: { depth: '0.5stem' } },
     run(layer, { id, type, target: tg, params = {} }, ctx) {
       const tgt = localTarget(tg);
+      // A treatment goes on the kind of target it draws from: a shape treatment on a whole glyph or path,
+      // the others on a corner or an ending, never a shape (#295).
+      const kind = /** @type {Record<string, { targetKind?: string }>} */ (treatments)[type]?.targetKind;
+      const wantsShape = kind === 'shape';
+      if (wantsShape && tgt.shape == null) ctx.fail(`${type} goes on a shape: { shape: '*' } for the whole glyph or { shape: 'p2' } for one path`);
+      if (!wantsShape && tgt.shape != null) ctx.fail(`${type} goes on ${kind === 'ending' ? 'a stroke ending' : 'a corner'}, not a shape; cuts lists where it can go`);
       const list = layer.treatments ?? [];
       // A junction records how often its two segments cross now, so a later change in that
       // count makes it ambiguous rather than moving it to another crossing (#98).
@@ -67,6 +75,13 @@ export function register(registry) {
         return { id: same.id, replaced: true };
       }
       // A new treatment needs its target on this layer: one stored on nothing draws nothing and reports success.
+      // A shape is the layer's own closed paths ('*') or one of them; components are not part of it.
+      if (tgt.shape === '*' && !layer.paths.some((/** @type {any} */ p) => p.closed)) ctx.fail(`this layer has no closed path of its own for a shape treatment to draw from${layer.components?.length ? '; its outline comes from components, so decompose it first' : ''}`);
+      if (tgt.shape != null && tgt.shape !== '*') {
+        const hit = findPath(layer, tgt.shape);
+        if (!hit) ctx.fail(`no path ${tgt.shape} on this layer; a shape is '*' for the whole glyph or a path id such as p2`);
+        else if (!hit.path.closed) ctx.fail(`${tgt.shape} is an open path; a shape treatment draws from a closed one`);
+      }
       if (tgt.node != null && findPoint(layer, tgt.node)?.point.kind !== 'node') ctx.fail(`no node ${tgt.node} on this layer; cuts lists the corners a treatment can go on`);
       if (tgt.ending != null && !segmentById(layer, tgt.ending)) ctx.fail(`no segment ${tgt.ending} on this layer; a stroke ending is named by its segment, such as s3`);
       // After removeOverlap a junction id names an ordinary node, and the trap goes on that node.

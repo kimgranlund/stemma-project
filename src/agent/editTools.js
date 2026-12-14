@@ -348,6 +348,8 @@ export function editTools(shared) {
       if (profile) params = { ...params, source: profile.id };
       if (profile && target === undefined) throw new Error(`apply cornerComponent: name the corners, such as apply cornerComponent 'L / all >> corner[convex]' --source ${profile.name}`);
 
+      // A treatment on a whole shape is attached with edit until apply learns shape targets (#295).
+      if (T.targetKind === 'shape') throw new Error(`apply: ${type} goes on a shape, which apply cannot target yet; use edit with attachTreatment and target { shape: '*' } or { shape: 'p2' }`);
       const ending = T.targetKind === 'ending';
       const collected = ending ? collectEndings(target) : await collectTargets(target);
       const { byGlyph, selector } = collected;
