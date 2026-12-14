@@ -147,5 +147,13 @@ test('the anatomy tool passes taper and flatTol from the CLI and the session (#3
   assert.equal(s.tools.anatomy('l').perMaster.Light.stems.length, 0);
   assert.equal((await runCommand(s, 'anatomy l --flat-tol 6')).perMaster.Light.stems[0].width, 100);
   assert.throws(() => s.tools.anatomy('I', { taper: -1 }), /taper is a number from 0 to 45/);
+  // The options change which stems are listed, never which endings are (review of PR 337).
+  const ends = (r) => r.perMaster.Light.endings.map((e) => e.segment);
+  assert.deepEqual(ends(s.tools.anatomy('I', { taper: 6 })), ends(s.tools.anatomy('I')));
+  assert.deepEqual(ends(s.tools.anatomy('I')), ['I/Light/p1/s3', 'I/Light/p1/s5']);
+  assert.throws(() => s.tools.anatomy('I', { tag: true, taper: 6 }), /call anatomy with tag alone/);
+  await assert.rejects(async () => runCommand(s, 'anatomy I --taper'), /--taper takes a number/);
+  await assert.rejects(async () => runCommand(s, 'anatomy --taper I'), /not "I"/);
+  await assert.rejects(async () => runCommand(s, 'anatomy I --flat-tol abc'), /not "abc"/);
   assert.throws(() => s.tools.anatomy('I', { flatTol: Number.NaN }), /flatTol is a number from 0 to 100 \(font units\), not NaN/);
 });

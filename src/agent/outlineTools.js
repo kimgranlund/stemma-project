@@ -126,6 +126,7 @@ export function outlineTools(shared) {
         if (typeof v !== 'number' || !Number.isFinite(v) || v < 0 || v > max) throw new Error(`anatomy: ${k} is a number from 0 to ${max}${k === 'taper' ? ' (degrees)' : ' (font units)'}, not ${typeof v === "number" ? v : JSON.stringify(v)}`);
         tuning[k] = v;
       }
+      if (tag && Object.keys(tuning).length) throw new Error('anatomy: tag proposes the inferred endings, and taper and flatTol do not change them; call anatomy with tag alone');
       if (tag) {
         const found = inferredEndings(g);
         const r = shared.tools.edit([{ op: 'tagEndings', args: { glyph: g.name, endings: found.map((e) => ({ segment: e.segment })) } }], {
