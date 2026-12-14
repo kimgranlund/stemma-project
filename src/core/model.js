@@ -896,6 +896,18 @@ export function roundLayer(layer, grid = 1, before = null) {
       return { ...pt, x, y };
     });
     if (!pc) return path;
+    // A handle level or plumb with its node stays so: snapped apart, the two would leave an extremum inside the curve.
+    const src = path.points, n = src.length;
+    for (let i = 0; i < n; i++) {
+      if (src[i].kind !== 'handle') continue;
+      for (const j of [(i + n - 1) % n, (i + 1) % n]) {
+        if (src[j].kind === 'handle' || (!path.closed && Math.abs(i - j) !== 1)) continue;
+        const h = points[i], node = points[j];
+        if (Math.abs(src[i].y - src[j].y) < 1e-3 && h.y !== node.y) points[i] = { ...h, y: node.y };
+        if (Math.abs(src[i].x - src[j].x) < 1e-3 && h.x !== node.x) points[i] = { ...points[i], x: node.x };
+        break;
+      }
+    }
     changed = true;
     return { ...path, points };
   });

@@ -5,6 +5,7 @@ import { expandStroke, strokePlan } from '../src/core/stroke.js';
 import { registry } from '../src/kernel/index.js';
 import { makeLayer, pathDirection, layerBounds } from '../src/core/model.js';
 import { cubicAt } from '../src/core/geometry.js';
+import { checkExtremes } from '../src/core/checks.js';
 
 const K = 0.5523;
 const circle = (r) => [[0, -r, 'smooth'], [K * r, -r, 'o'], [r, -K * r, 'o'], [r, 0, 'smooth'], [r, K * r, 'o'], [K * r, r, 'o'], [0, r, 'smooth'], [-K * r, r, 'o'], [-r, K * r, 'o'], [-r, 0, 'smooth'], [-r, -K * r, 'o'], [-K * r, -r, 'o']];
@@ -42,11 +43,26 @@ test('stroke: an open line with butt caps is a rectangle, counterclockwise', () 
   assert.deepEqual(layerBounds(r.layer), { xMin: 80, yMin: 0, xMax: 120, yMax: 500 });
 });
 
-test('stroke: joins of two lines meet in one node on each side; a round cap adds one smooth node', () => {
+test('stroke: joins of two lines meet in one node on each side; a round cap has a node at each of its extremes', () => {
   const { paths } = expandStroke({ points: [[0, 0], [100, 300], [200, 0]] }, { widths: [30, 30, 30], cap: ['round', 'butt'] });
   const nodes = paths[0].points.filter((p) => p[2] !== 'o');
-  assert.equal(nodes.length, 3 + 3 + 1); // right side 3, left side 3, the round tip
-  assert.equal(nodes.filter((p) => p[2] === 'smooth').length, 1);
+  assert.equal(nodes.length, 3 + 3 + 2); // right side 3, left side 3, the slanted round cap's lowest and leftmost points
+  assert.equal(nodes.filter((p) => p[2] === 'smooth').length, 2);
+  const smooth = nodes.filter((p) => p[2] === 'smooth');
+  assert.ok(smooth.some(([x, y]) => Math.abs(y + 15) < 1e-3 && Math.abs(x) < 1e-3), 'the lowest point, under the end node');
+  assert.ok(smooth.some(([x, y]) => Math.abs(x + 15) < 1e-3 && Math.abs(y) < 1e-3), 'the leftmost point, beside it');
+});
+
+test('stroke: a round cap on a slanted end has no extremum inside a curve, and an upright end keeps one tip node', () => {
+  const slanted = expandStroke({ points: [[0, 0], [100, 75]] }, { widths: [40, 40], cap: ['round', 'round'] });
+  const toLayer = (pts) => ({ paths: [{ id: 'p1', closed: true, points: pts.map(([x, y, t], i) => ({ id: `n${i}`, x, y, kind: t === 'o' ? 'offcurve' : 'curve', smooth: t === 'smooth' })) }] });
+  assert.deepEqual(checkExtremes(toLayer(slanted.paths[0].points)), []);
+  assert.equal(slanted.paths[0].points.filter((p) => p[2] === 'smooth').length, 4);
+  const upright = expandStroke({ points: [[0, 0], [0, 100]] }, { widths: [40, 40], cap: ['round', 'round'] });
+  assert.deepEqual(upright.plan.capTurns, [[90], [90]]);
+  // A plan from before capTurns puts one node at the tip, as it did.
+  const old = expandStroke({ points: [[0, 0], [100, 75]] }, { widths: [40, 40], plan: { joins: [], caps: ['round', 'round'] } });
+  assert.equal(old.paths[0].points.filter((p) => p[2] === 'smooth').length, 2);
 });
 
 test('stroke: the plan is decided once and reused, so two masters get the same structure', () => {
@@ -68,4 +84,14 @@ test('stroke: widths must match the skeleton nodes', () => {
   assert.throws(() => expandStroke({ points: [[0, 0], [0, 100]] }, { widths: [10] }), /widths has 1 values for 2 skeleton nodes/);
   const layer = makeLayer('x', 'm1', 600);
   assert.throws(() => registry.apply(layer, { op: 'addStroke', args: { points: [[0, 0], [5, 5, 'o'], [0, 100]], widths: [10, 10, 10] } }), /handles do not count/);
+});
+
+test('stroke: rounding on commit keeps a round cap level at its lowest point, off the grid', async () => {
+  const { createSampleFont } = await import('../src/data/sampleFont.js');
+  const { createSession } = await import('../src/agent/session.js');
+  const { checkGlyph } = await import('../src/core/checks.js');
+  const s = createSession({ font: createSampleFont(), glyph: 'n' });
+  s.tools.edit([{ op: 'createGlyph', args: { glyph: 'slant' } }, { op: 'addStroke', glyph: 'slant', args: { points: [[833.9, 1798.9], [874.8, 1717.1]], width: 71.2, cap: 'round' } }], { why: 'A slanted stroke with round ends' });
+  const found = checkGlyph(s.font.glyphs.slant).filter((w) => w.code === 'missingExtremum' || w.code === 'zeroHandle');
+  assert.deepEqual(found, []);
 });
