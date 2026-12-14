@@ -237,3 +237,19 @@ test('line-fill (#299, review): text and solid sketches are read as drawn', asyn
     assert.equal(traceReference(r, place).silhouette, undefined, `${f} traces as drawn`);
   }
 });
+
+test('encodeRGBPNG writes RGB and RGBA that decode to the same bytes, and Sub-filters smooth rows small', async () => {
+  const { encodeRGBPNG } = await import('../src/reference/png.js');
+  const W = 300, H = 200, rgb = new Uint8Array(W * H * 3), rgba = new Uint8Array(W * H * 4);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    // Paper lit unevenly, as a photographed page is: every pixel a shade off its neighbours.
+    const c = [Math.round(160 + (x * x) / 1000 + y / 4) & 255, Math.round(150 + (x * x) / 1200 + y / 3) & 255, Math.round(120 + (x * x) / 1500 + y / 5) & 255];
+    rgb.set(c, (y * W + x) * 3); rgba.set([...c, (x * 7) & 255], (y * W + x) * 4);
+  }
+  for (const [data, bpp] of [[rgb, 3], [rgba, 4]]) {
+    const png = await encodeRGBPNG(W, H, /** @type {Uint8Array} */ (data));
+    const img = await decodePNG(png);
+    for (let i = 0; i < W * H; i++) for (let c = 0; c < bpp; c++) assert.equal(img.rgba[i * 4 + c], /** @type {Uint8Array} */ (data)[i * bpp + c]);
+    if (bpp === 3) assert.ok(png.length < 0.1 * rgb.length, `${png.length} bytes for ${rgb.length} of RGB`);
+  }
+});

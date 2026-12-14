@@ -7,7 +7,7 @@
 // ingestion.md): code measures, the model names (characters, genre, terminals), and the record says
 // which is which. Records are the project's (s.references), saved as references/<id>.json.
 
-import { decodeImage, readReference, calibrate, traceReference, compareReference, briefReference, scoreReference, DIFF_LEGEND, ingestSpecimen, checkRecord, RUBRIC, PANEL_KINDS, encodePalettePNG } from '../reference/index.js';
+import { decodeImage, readReference, calibrate, traceReference, compareReference, briefReference, scoreReference, DIFF_LEGEND, ingestSpecimen, checkRecord, RUBRIC, PANEL_KINDS, encodePalettePNG, encodeRGBPNG } from '../reference/index.js';
 import { vocab } from '../vocab/index.js';
 import { masterById, masterOfTarget, resolveTarget } from '../core/model.js';
 import { imageHash } from '../core/backgroundImage.js';
@@ -192,19 +192,23 @@ export function referenceTools(shared) {
   }
 
   /**
-   * A panel's crop, at most 768 px wide, and its glyph ids by line, left to right. Grey, except a lettering
+   * A panel's crop, at most 768 px wide and 1,568 px tall (the chat's own cap on an image's long edge), and its glyph ids by line, left to right. Grey, except a lettering
    * panel, which keeps its colour: there a colour can be what tells one word from the next.
    */
   async function cropOf(/** @type {any} */ img, /** @type {number[]} */ box, /** @type {any[]} */ glyphs, colour = false) {
     const [x0, y0, x1, y1] = box;
-    const k = Math.min(1, 768 / (x1 - x0));
+    const k = Math.min(1, 768 / (x1 - x0), 1568 / (y1 - y0));
     const w = Math.max(1, Math.round((x1 - x0) * k)), h = Math.max(1, Math.round((y1 - y0) * k));
-    const idx = new Uint8Array(w * h);
+    const rgb = new Uint8Array(w * h * 3), idx = new Uint8Array(w * h);
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-      const o = ((y0 + Math.floor(y / k)) * img.width + x0 + Math.floor(x / k)) * 4;
-      idx[y * w + x] = colour ? colourIndex(img.rgba[o], img.rgba[o + 1], img.rgba[o + 2]) : Math.round(0.299 * img.rgba[o] + 0.587 * img.rgba[o + 1] + 0.114 * img.rgba[o + 2]);
+      const o = ((y0 + Math.floor(y / k)) * img.width + x0 + Math.floor(x / k)) * 4, i = y * w + x;
+      // Composited onto white: a transparent PNG's clear pixels are often stored black.
+      const a = img.rgba[o + 3] / 255, r = img.rgba[o] * a + 255 * (1 - a), g = img.rgba[o + 1] * a + 255 * (1 - a), b = img.rgba[o + 2] * a + 255 * (1 - a);
+      rgb[3 * i] = Math.round(r); rgb[3 * i + 1] = Math.round(g); rgb[3 * i + 2] = Math.round(b);
+      idx[i] = Math.round(0.299 * r + 0.587 * g + 0.114 * b);
     }
-    const png = await encodePalettePNG(w, h, idx, colour ? COLOUR_PALETTE : Array.from({ length: 256 }, (_, i) => [i, i, i]));
+    // A lettering crop is sent in full colour: a palette bands soft edges and tinted paper.
+    const png = colour ? await encodeRGBPNG(w, h, rgb) : await encodePalettePNG(w, h, idx, Array.from({ length: 256 }, (_, i) => [i, i, i]));
     /** @type {Map<number, string[]>} */
     const lines = new Map();
     for (const g of [...glyphs].sort((a, b) => a.line - b.line || a.box[0] - b.box[0])) lines.set(g.line, [...(lines.get(g.line) ?? []), g.id]);
@@ -293,17 +297,3 @@ export function referenceTools(shared) {
   return { reference };
 }
 
-/** 216 colours of a 6-level cube, then 40 greys: enough colour to tell words apart in one byte a pixel. */
-const CUBE = [0, 51, 102, 153, 204, 255];
-/** @type {[number, number, number][]} */
-export const COLOUR_PALETTE = [
-  ...Array.from({ length: 216 }, (_, i) => /** @type {[number, number, number]} */ ([CUBE[Math.floor(i / 36)], CUBE[Math.floor(i / 6) % 6], CUBE[i % 6]])),
-  ...Array.from({ length: 40 }, (_, i) => { const v = Math.round((i * 255) / 39); return /** @type {[number, number, number]} */ ([v, v, v]); }),
-];
-
-/** The palette index nearest a pixel: one of the 40 greys when it has little chroma, else the cube's nearest. */
-export function colourIndex(/** @type {number} */ r, /** @type {number} */ g, /** @type {number} */ b) {
-  if (Math.max(r, g, b) - Math.min(r, g, b) < 24) return 216 + Math.round(((r + g + b) / 3) * 39 / 255);
-  const q = (/** @type {number} */ v) => Math.round(v / 51);
-  return q(r) * 36 + q(g) * 6 + q(b);
-}
