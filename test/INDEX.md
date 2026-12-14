@@ -76,6 +76,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `recipes.test.js` | Anchored composites: recipes classified before building, and marks bound to anchors that follow a moved anchor live (src/agent/recipes.js, src/core/bindings.js). |
 | `redraw.test.js` | Tests `src/ui/redraw.js`. |
 | `reference.test.js` | Reference images (src/reference/, docs/design/reference-images.md, issue #270): PNG read and write, the ink and its threshold, calibration, tracing to polygons and cubics, compare … |
+| `referenceStrokes.test.js` | reference strokes (src/reference/strokes.js, src/agent/referenceTools.js, issue #339): the reader rebuilds lettering as the strokes a letterer drew, one addStroke per stroke, with … |
 | `referenceTool.test.js` | The session's reference tool (src/agent/referenceTools.js, docs/design/reference-images.md): calibrate places the image, trace adds compatible paths in every master, compare … |
 | `referents.test.js` | "This", "these" and "it" with and without a selection, and the selection as chat context. |
 | `registries.test.js` | The generated registries (scripts/build-registries.mjs): each list is read from where its items are declared, and the committed modules match what the builder would write now. |

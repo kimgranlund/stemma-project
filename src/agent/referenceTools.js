@@ -1,13 +1,14 @@
 // The session's reference tool: draw from a reference image (docs/design/reference-images.md,
 // issue #270). calibrate places the image behind the glyph so its pixels map to font units;
-// trace adds its outlines as paths; compare scores the outline against it and returns a diff
+// trace adds its outlines as paths; strokes reads the strokes a letterer drew and draws them with
+// addStroke, nodes at extremes and one width per rule (issue #339); compare scores the outline against it and returns a diff
 // image the model reads; brief measures its style. The measuring is src/reference/; every change
 // to the font goes through edit as ordinary steps (addImage, setImage, deletePath, addPath).
 // specimen and label read a whole specimen page into a reference record (docs/design/specimen-
 // ingestion.md): code measures, the model names (characters, genre, terminals), and the record says
 // which is which. Records are the project's (s.references), saved as references/<id>.json.
 
-import { decodeImage, readReference, calibrate, traceReference, compareReference, briefReference, scoreReference, DIFF_LEGEND, ingestSpecimen, checkRecord, RUBRIC, PANEL_KINDS, encodePalettePNG, encodeRGBPNG } from '../reference/index.js';
+import { decodeImage, readReference, calibrate, traceReference, strokesReference, compareReference, briefReference, scoreReference, DIFF_LEGEND, ingestSpecimen, checkRecord, RUBRIC, PANEL_KINDS, encodePalettePNG, encodeRGBPNG } from '../reference/index.js';
 import { vocab } from '../vocab/index.js';
 import { masterById, masterOfTarget, resolveTarget } from '../core/model.js';
 import { imageHash } from '../core/backgroundImage.js';
@@ -111,6 +112,25 @@ export function referenceTools(shared) {
       return { ...result, applied: summary(applied), next: 'compare it now; the paths are in every master, so derive the others (offsetPaths in that master) once it passes' };
     }
 
+    if (action === 'strokes') {
+      // CLI and API only for now: the model's schema gains strokes with a keyed run (rule X10).
+      const place = placementOf(layer, hash, 'strokes');
+      const cap = input.cap ?? 'butt';
+      const k = strokesReference(r, place, { region: input.region ?? null, maxHole: input.maxHole, minInk: input.minInk, asDrawn: input.asDrawn ?? true, reach: cap !== 'round' && cap !== 'square' });
+      const strokes = k.strokes.map(({ points, width, widths, closed }) => ({ points, ...(width != null ? { width } : { widths }), ...(closed ? { closed } : { cap }) }));
+      const result = { ...where, action, window: k.window, rules: k.rules, snapped: k.snapped, varying: k.varying, count: strokes.length, ...(k.lineFill ? { silhouette: true, lineFill: k.lineFill } : {}) };
+      if (input.apply === false) return { ...result, strokes, applied: null };
+      const drawn = s.font.masters.filter((m) => g?.layers[m.id]?.paths?.length);
+      if (drawn.length && !input.replace) throw new Error(`reference strokes: ${glyph} already has paths (in ${drawn.map((m) => m.name).join(', ')}); pass replace: true to draw over them (undo brings them back), or apply: false to read the strokes only.`);
+      const steps = [];
+      if (drawn.length) for (const p of g.layers[drawn[0].id].paths) steps.push({ op: 'deletePath', glyph, args: { path: p.id } });
+      for (const st of strokes) steps.push({ op: 'addStroke', glyph, args: st });
+      // A stroke whose width changes along a curve can bow past its nodes; a node goes at each such extreme.
+      steps.push({ op: 'addExtremes', glyph, args: {} });
+      const applied = shared.tools.edit(steps, { why: input.why ?? `Draw ${glyph} from the strokes of the reference`, glyph, caller });
+      return { ...result, applied: summary(applied), next: 'check it, then compare it; each stroke is its own path, so remove overlap only when the designer asks' };
+    }
+
     if (action === 'compare') {
       if (!layer) throw new Error(`reference compare: no glyph ${glyph}`);
       const place = placementOf(layer, hash, 'compare');
@@ -135,7 +155,7 @@ export function referenceTools(shared) {
       return { ...where, action, ...m, verdict: m.off.length ? `${m.matched} of ${m.scored} facets match; off: ${m.off.join(', ')}` : `all ${m.scored} measured facets match` };
     }
 
-    throw new Error(`reference: action is calibrate, trace, compare, brief, score, specimen or label, not ${action}`);
+    throw new Error(`reference: action is calibrate, trace, strokes, compare, brief, score, specimen or label, not ${action}`);
   }
 
   /** The project's reference records, by id. */

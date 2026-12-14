@@ -6952,6 +6952,57 @@
    ]
   },
   {
+   "id": "image-strokes-monoline",
+   "category": "image",
+   "request": "Rebuild this monoline lettering from its strokes, the way it was drawn.",
+   "images": [
+    "images/monoline-ho.png"
+   ],
+   "calls": [
+    "reference {\"action\":\"calibrate\",\"image\":\"sha256:d5287b012d454ef0709e68c1c42ad91dab1093e1217bc75c490e938541540b5f\",\"glyph\":\"HO.strokes\",\"height\":700,\"left\":0}",
+    "reference {\"action\":\"strokes\",\"glyph\":\"HO.strokes\",\"cap\":\"butt\"}"
+   ],
+   "expect": [
+    {
+     "pathCount": "HO.strokes/Light",
+     "equals": 5
+    },
+    {
+     "nodeCount": "HO.strokes/Light",
+     "atMost": 20
+    },
+    {
+     "checks": "HO.strokes",
+     "none": [
+      "missingExtremum",
+      "handleTriangle",
+      "zeroHandle",
+      "wrongDirection",
+      "zeroArea",
+      "openPath"
+     ]
+    },
+    {
+     "ink": "HO.strokes/Light",
+     "y": 350,
+     "runs": 3,
+     "widths": [
+      400,
+      80,
+      80
+     ],
+     "tolerance": 5
+    },
+    {
+     "metrics": "HO.strokes/Light",
+     "xMin": 0,
+     "xMax": 1200,
+     "yMin": 0,
+     "tolerance": 5
+    }
+   ]
+  },
+  {
    "id": "specimen-read-page",
    "category": "image",
    "request": "Here's a specimen page for a typeface I like. Read it: what's on it, and what makes it distinctive?",
