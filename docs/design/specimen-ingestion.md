@@ -53,7 +53,7 @@ Each category gives two answers, as Kim chose: a **position** on its scale (what
 | --- | --- | --- | --- | --- |
 | Weight | `design-quality:weight` | PANOSE Decorative Weight (4.3), banded as Latin Text Weight (2.3) from height over stem: Very Light to Extra Black | Stem consistency across the glyphs with a stem; capped at 2 when more than a third show none | measured |
 | Contrast | `design-quality:contrast` | PANOSE Decorative Contrast (4.5), banded as Latin Text Contrast (2.5) from thin over thick: None to Very High, plus Horizontal and Broken | Consistency of thin over thick across the glyphs with a hairline; withheld when the hairlines are 3 px or less | measured; Broken judged |
-| Proportion | `design-quality:proportion` | Width over height: condensed, normal, wide (Stemma's bands) | Height alignment along each line, the worst line, over glyphs within 30% of the main height | measured |
+| Proportion | `design-quality:proportion` | Width over height: condensed, normal, wide (Stemma's bands) | Height alignment along each line that is mostly main-height glyphs (not a line of symbols), the worst line, over glyphs within 30% of the main height | measured |
 | Slant | `design-quality:slant` | Degrees, upright or sloped | — | not measured from crops yet; judged |
 | Terminals | `specimen:terminal-shape` | Ball, teardrop, flat, wedge, flared, hook, swash, none | Judged finish | measured count, judged class |
 | Detached parts | `specimen:detached-part` | Shape: round, square, diamond, oval, irregular | Judged | measured |

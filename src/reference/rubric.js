@@ -139,7 +139,7 @@ export function scoreSet(set, glyphs, measures) {
   // ratio by a band or more. At that scale the position stands, with low confidence, and the
   // grade is withheld rather than read from pixel steps.
   const thin = median(cs.map((x) => x.stroke.thin)) ?? 0;
-  const floor = thin <= 3;
+  const floor = cs.length > 0 && thin <= 3;
   const cg = graded(ratios, cs);
   out.push({ category: 'design-quality:contrast', set, position: c == null ? null : { value: round(c), ...withLabel(contrastBand(c)), scale: 'PANOSE Contrast (2.5, 4.5): thinnest over thickest stroke' },
     ...(floor ? { grade: null, cv: cg.cv, confidence: round(Math.min(1, thin / 6) * (cg.confidence ?? 0)) } : cg),
@@ -147,16 +147,19 @@ export function scoreSet(set, glyphs, measures) {
     note: `thin over thick over the ${cs.length} glyphs with a thin stroke, not on O alone; hairlines about ${round(thin, 10)} px${floor ? ', at the resolution floor, so no grade and low confidence; a larger image would decide it' : ''}; Horizontal and Broken are judged${cg.note ? `; ${cg.note}` : ''}` });
 
   const pr = median(fm.map((x) => x.proportion));
-  // Alignment reads the glyphs within 30% of the main height, not only the 12% band the other
-  // measures use, so a figure drawn a little short or tall shows in the grade and is named;
-  // brackets and slashes, which rise further by design, stay out.
+  // Alignment reads the lines that are mostly at the main height (a line of figures or capitals),
+  // not a line of symbols, whose brackets and dashes differ in height by design. On those lines it
+  // grades every glyph within 30% of the main height, not only the 12% band the other measures
+  // use, so a figure drawn a little short or tall shows in the grade and is named.
   const lines = new Map();
   const mainH = median(glyphs.filter(isFull).map((g) => g.box.y1 - g.box.y0)) ?? 0;
-  for (const g of glyphs) if (Math.abs(g.box.y1 - g.box.y0 - mainH) <= 0.3 * mainH) lines.set(g.line, [...(lines.get(g.line) ?? []), g]);
-  const heights = [...lines.values()].map((gs) => ({ gs, g: gradeOf(gs.map((/** @type {SpecimenGlyph} */ x) => x.box.y1 - x.box.y0)) })).filter((l) => l.g.grade != null);
+  for (const g of glyphs) lines.set(g.line, [...(lines.get(g.line) ?? []), g]);
+  const aligned = [...lines.values()].filter((gs) => gs.filter(isFull).length > gs.length / 2)
+    .map((gs) => gs.filter((/** @type {SpecimenGlyph} */ g) => Math.abs(g.box.y1 - g.box.y0 - mainH) <= 0.3 * mainH));
+  const heights = aligned.map((gs) => ({ gs, g: gradeOf(gs.map((/** @type {SpecimenGlyph} */ x) => x.box.y1 - x.box.y0)) })).filter((l) => l.g.grade != null);
   const worst = heights.sort((a, b) => /** @type {number} */ (a.g.grade) - /** @type {number} */ (b.g.grade))[0];
   const off = worst ? worst.g.outliers.map((i) => worst.gs[i].id) : [];
-  out.push({ category: 'design-quality:proportion', set, position: pr == null ? null : { value: round(pr), label: proportionBand(pr), scale: "width over height (Stemma's bands)" }, grade: worst?.g.grade ?? null, cv: worst?.g.cv ?? null, confidence: confidenceOf(fm.length), basis: 'measured', evidence: ids, note: `grade: height alignment along each line, the worst line${off.length ? `; off the line's height: ${off.join(', ')}` : ''}` });
+  out.push({ category: 'design-quality:proportion', set, position: pr == null ? null : { value: round(pr), label: proportionBand(pr), scale: "width over height (Stemma's bands)" }, grade: worst?.g.grade ?? null, cv: worst?.g.cv ?? null, confidence: confidenceOf(fm.length), basis: 'measured', evidence: [...new Set([...ids, ...aligned.flat().map((/** @type {SpecimenGlyph} */ g) => g.id)])], note: `grade: height alignment along the lines of main-height glyphs, the worst line${off.length ? `; off the line's height: ${off.join(', ')}` : ''}` });
 
   out.push(open('design-quality:slant', set, 'not measured from specimen crops yet'));
 

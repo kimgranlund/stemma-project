@@ -3089,46 +3089,6 @@
    "unit": "line pitch, pixels",
    "basis": "measured",
    "evidence": ["panel-3/g8", "panel-3/g15", "panel-8/g37", "panel-8/g38", "panel-10/g1", "panel-10/g2", "panel-11/g1", "panel-11/g2", "panel-12/g1", "panel-12/g2", "panel-12/g3"]
-  },
-  {
-   "concept": "design-quality:contrast",
-   "statement": "panel-4/g60 stands out: thin over thick 0.33 against 0.1 for the set",
-   "value": 0.33,
-   "unit": "contrast",
-   "basis": "measured",
-   "evidence": ["panel-4/g60"]
-  },
-  {
-   "concept": "design-quality:contrast",
-   "statement": "panel-6/g45 stands out: thin over thick 0.85 against 0.2 for the set",
-   "value": 0.85,
-   "unit": "contrast",
-   "basis": "measured",
-   "evidence": ["panel-6/g45"]
-  },
-  {
-   "concept": "design-quality:contrast",
-   "statement": "panel-7/g33 stands out: thin over thick 0.6 against 0.27 for the set",
-   "value": 0.6,
-   "unit": "contrast",
-   "basis": "measured",
-   "evidence": ["panel-7/g33"]
-  },
-  {
-   "concept": "design-quality:contrast",
-   "statement": "panel-7/g38 stands out: thin over thick 0.64 against 0.27 for the set",
-   "value": 0.64,
-   "unit": "contrast",
-   "basis": "measured",
-   "evidence": ["panel-7/g38"]
-  },
-  {
-   "concept": "design-quality:contrast",
-   "statement": "panel-7/g51 stands out: thin over thick 1 against 0.27 for the set",
-   "value": 1,
-   "unit": "contrast",
-   "basis": "measured",
-   "evidence": ["panel-7/g51"]
   }
  ],
  "scores": [
@@ -3170,12 +3130,12 @@
     "label": "wide",
     "scale": "width over height (Stemma's bands)"
    },
-   "grade": 1,
-   "cv": 0.254,
+   "grade": 4,
+   "cv": 0.011,
    "confidence": 1,
    "basis": "measured",
    "evidence": ["panel-4/g38", "panel-4/g39", "panel-4/g40", "panel-4/g41", "panel-4/g42", "panel-4/g43", "panel-4/g44", "panel-4/g45", "panel-4/g46", "panel-4/g47", "panel-4/g57", "panel-4/g58", "panel-4/g60", "panel-4/g63"],
-   "note": "grade: height alignment along each line, the worst line"
+   "note": "grade: height alignment along the lines of main-height glyphs, the worst line"
   },
   {
    "category": "design-quality:slant",
@@ -3311,12 +3271,12 @@
     "label": "wide",
     "scale": "width over height (Stemma's bands)"
    },
-   "grade": 2,
-   "cv": 0.111,
+   "grade": 4,
+   "cv": 0,
    "confidence": 1,
    "basis": "measured",
    "evidence": ["panel-5/g37", "panel-5/g38", "panel-5/g39", "panel-5/g40", "panel-5/g41", "panel-5/g42", "panel-5/g43", "panel-5/g44", "panel-5/g45", "panel-5/g46", "panel-5/g56", "panel-5/g57", "panel-5/g59", "panel-5/g62"],
-   "note": "grade: height alignment along each line, the worst line"
+   "note": "grade: height alignment along the lines of main-height glyphs, the worst line"
   },
   {
    "category": "design-quality:slant",
@@ -3452,12 +3412,12 @@
     "label": "wide",
     "scale": "width over height (Stemma's bands)"
    },
-   "grade": 2,
-   "cv": 0.145,
+   "grade": 4,
+   "cv": 0.015,
    "confidence": 1,
    "basis": "measured",
    "evidence": ["panel-6/g36", "panel-6/g37", "panel-6/g38", "panel-6/g39", "panel-6/g40", "panel-6/g41", "panel-6/g42", "panel-6/g43", "panel-6/g44", "panel-6/g45", "panel-6/g48", "panel-6/g49", "panel-6/g50", "panel-6/g55", "panel-6/g56", "panel-6/g58", "panel-6/g61"],
-   "note": "grade: height alignment along each line, the worst line"
+   "note": "grade: height alignment along the lines of main-height glyphs, the worst line"
   },
   {
    "category": "design-quality:slant",
@@ -3593,12 +3553,12 @@
     "label": "normal",
     "scale": "width over height (Stemma's bands)"
    },
-   "grade": 2,
-   "cv": 0.142,
+   "grade": 4,
+   "cv": 0.011,
    "confidence": 1,
    "basis": "measured",
    "evidence": ["panel-7/g32", "panel-7/g33", "panel-7/g34", "panel-7/g35", "panel-7/g36", "panel-7/g37", "panel-7/g38", "panel-7/g39", "panel-7/g40", "panel-7/g41", "panel-7/g44", "panel-7/g45", "panel-7/g46", "panel-7/g51", "panel-7/g52", "panel-7/g54", "panel-7/g57"],
-   "note": "grade: height alignment along each line, the worst line"
+   "note": "grade: height alignment along the lines of main-height glyphs, the worst line"
   },
   {
    "category": "design-quality:slant",

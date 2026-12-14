@@ -71,7 +71,7 @@ test('the character set scores a position and a grade on the measured categories
   assert.equal(by['design-quality:contrast'].position.label, '5 Medium Low');
   assert.equal(by['design-quality:proportion'].position.label, 'normal');
   for (const c of ['design-quality:contrast', 'design-quality:proportion']) assert.equal(by[c].grade, 4, `${c}: drawn alike, so graded exemplary`);
-  // The ball glyphs' thick stroke is the ball: they stand outside the set, are named, and cap the grade.
+  // The ball glyphs' thick stroke reads the ball (twice 0.17 of the height, against stems of 0.17): they stand outside the set, are named, and cap the grade.
   assert.equal(by['design-quality:weight'].grade, 2);
   const balls = rec.glyphs.filter((g) => g.measures.balls.length).map((g) => g.id);
   assert.match(by['design-quality:weight'].note, new RegExp(`outside the set: ${balls.join(', ')}`));
@@ -92,8 +92,12 @@ test('the record is sound, and checkRecord names what is wrong with a broken one
   broken.scores[0].grade = 5;
   broken.scores[1].category = 'design-quality:colour';
   broken.traits[0].evidence = ['panel-9/g1'];
+  broken.glyphs[0].basis = 'guessed';
+  broken.panels[0].basis = 'measured; judged';
+  broken.images[0].basis = 'seen';
   const bad = checkRecord(broken);
-  assert.equal(bad.length, 5, bad.join('\n'));
+  assert.equal(bad.length, 8, bad.join('\n'));
+  assert.match(bad.join('\n'), /glyph \S+ basis is "guessed"[\s\S]*images\[0\]\.basis[\s\S]*panel panel-1 basis/);
   assert.match(bad.join('\n'), /kebab-case[\s\S]*source\.url[\s\S]*cites glyph panel-9\/g1[\s\S]*whole number from 0 to 4[\s\S]*not a rubric category/);
 });
 
@@ -136,6 +140,15 @@ test('a set with lapses grades low and names the glyphs', () => {
   assert.match(by['design-quality:weight'].note, /outside the set: g8, g9/);
   assert.ok(by['design-quality:proportion'].grade <= 2, 'a figure drawn short');
   assert.match(by['design-quality:proportion'].note, /off the line's height: g10/);
+});
+
+test('a line of symbols, whose heights differ by design, does not lower the alignment grade', () => {
+  const box = (/** @type {number} */ i, /** @type {number} */ line, /** @type {number} */ h) => ({ x0: i * 40, y0: line * 100 + 50 - h, x1: i * 40 + 30, y1: line * 100 + 50 });
+  const heights = [[50, 50, 50, 50, 50, 50], [60, 35, 35, 60, 61, 50]];
+  const glyphs = heights.flatMap((hs, line) => hs.map((h, i) => ({ id: `l${line}g${i}`, line: line + 1, box: box(i, line, h), parts: [], pixels: 1 })));
+  const measures = glyphs.map((g) => ({ id: g.id, width: 30, height: g.box.y1 - g.box.y0, proportion: 0.6, stroke: { median: 8, thin: 4, thick: 8 }, contrast: 0.5, detached: [], balls: [], lineFill: null }));
+  const by = Object.fromEntries(scoreSet('set', glyphs, measures).map((s) => [s.category, s]));
+  assert.equal(by['design-quality:proportion'].grade, 4);
 });
 
 test("a hatched glyph's envelope measures within 10% of the solid glyph it fills", () => {

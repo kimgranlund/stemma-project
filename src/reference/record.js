@@ -85,6 +85,7 @@ export function checkRecord(rec) {
     if (!panels.has(g.panel)) bad.push(`glyph ${g.id} names panel ${g.panel}, which the record does not have`);
     if (g.basis !== undefined && !BASES.includes(g.basis)) bad.push(`glyph ${g.id} basis is ${JSON.stringify(g.basis)}; one of ${BASES.join(', ')}`);
   }
+  (rec.images ?? []).forEach((/** @type {any} */ im, /** @type {number} */ i) => { if (im.basis !== undefined && !BASES.includes(im.basis)) bad.push(`images[${i}].basis is ${JSON.stringify(im.basis)}; one of ${BASES.join(', ')}`); });
   for (const p of rec.panels ?? []) if (p.basis !== undefined && !BASES.includes(p.basis)) bad.push(`panel ${p.id} basis is ${JSON.stringify(p.basis)}; one of ${BASES.join(', ')}`);
   const evidence = (/** @type {string} */ where, /** @type {string[]} */ ids) => { for (const id of ids ?? []) if (!glyphs.has(id)) bad.push(`${where} cites glyph ${id}, which the record does not have`); };
   (rec.traits ?? []).forEach((/** @type {any} */ t, /** @type {number} */ i) => {

@@ -283,10 +283,14 @@ export function ingestSpecimen(img, { id, source, family = null, hash = null }) 
       const set = glyphs.filter((g) => spec.has(g.id));
       scores.push(...scoreSet(p.id, set, sms));
       sets.push(...sms);
-      // Contrast only, over the glyphs at the set's main height: a 1 is narrow and a % wide in any face.
+      // Contrast only (a 1 is narrow and a % wide in any face), over the glyphs at the set's main
+      // height that have a hairline (one with none is the design), and not at the resolution floor,
+      // where the rubric withholds the contrast grade for the same reason.
       const isFull = fullHeight(set);
       const full = new Set(set.filter(isFull).map((g) => g.id));
-      outliers.push(...outliersOf(sms.filter((x) => full.has(x.id))).filter((o) => o.measure === 'contrast'));
+      const lined = sms.filter((x) => full.has(x.id) && x.stroke.thick > 0 && x.stroke.thin <= 0.6 * x.stroke.thick);
+      const thin = lined.map((x) => x.stroke.thin).sort((a, b) => a - b)[Math.floor(lined.length / 2)] ?? 0;
+      if (thin > 3) outliers.push(...outliersOf(lined).filter((o) => o.measure === 'contrast'));
     }
   }
   /** @type {import('./record.js').SpecimenRecord} */
