@@ -32,7 +32,7 @@ export function keepProposals({ session, store, now, hooks }) {
       let rec;
       try { rec = JSON.parse(text); } catch { out.problems.push({ file: path, problem: 'not valid JSON', fix: 'Fix or delete the file.' }); continue; }
       try {
-        const r = session.tools.edit(rec.steps, { why: rec.why, propose: true, proposeReason: 'saved proposal', master: rec.master, allMasters: rec.allMasters, glyph: rec.defaultGlyph });
+        const r = session.tools.edit(rec.steps, { why: rec.why, propose: true, proposeReason: 'saved proposal', caller: 'person', master: rec.master, allMasters: rec.allMasters, glyph: rec.defaultGlyph });
         const p = session.state.proposals.get(r.proposal);
         p.fileId = rec.id; p.createdAt = rec.created;
         // The leaves as they were when it was proposed, not as the re-run read them: a field changed

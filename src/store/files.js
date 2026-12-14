@@ -13,7 +13,7 @@
 //   await files.export({ format: 'variable' });  one variable TrueType font from every master
 //   await files.accept('$p3');                   the person accepts an export (the file is written) or a skill (saved to skills/)
 //   await files.checkpoint({ name: 'before serifs' });   save, and snapshot every glyph
-//   await files.checkpoints();  await files.restore({ checkpoint: 'before serifs' });
+//   await files.checkpoints();  await files.restore({ checkpoint: 'before serifs', caller: 'person' });
 //   files.sample({ action: 'save', name: 'EVE', text: 'EVE', occurrence: 'last E' });   saved proof samples (view state)
 //   await files.compare({ sample: 'EVE' });      the sample in the source against the exact bytes of the last build
 //

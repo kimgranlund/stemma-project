@@ -129,10 +129,10 @@ export function sessionApi(shared, { listeners, canvas, selectionSummary, select
     /** The skill set (src/skills/skill.js): list(), get(name), catalog(), match(text), problems. */
     get skills() { return s.skills; },
     /** Hold an export for the person to accept; returns its $p id (shared with edit proposals). */
-    holdExport(data) {
+    holdExport({ caller = 'agent', ...data }) {
       const id = nextId('$p');
       s.exports.set(id, { id, kind: 'export', ...data });
-      s.log.push({ tool: 'export', proposal: id, format: data.format, by: s.actor ?? 'person' });
+      s.log.push({ tool: 'export', proposal: id, format: data.format, by: caller });
       emit('proposal');
       return id;
     },
@@ -197,20 +197,30 @@ export function sessionApi(shared, { listeners, canvas, selectionSummary, select
       return r;
     },
     /**
-     * Run fn as the agent: edits it makes are logged as the agent's. The model's tool dispatch wraps each call in it.
+     * Run fn as this caller: the caller policy judges the edits it starts as the caller's, and logs them so.
+     * The caller holds only while fn runs synchronously, so a line the person types while an agent's tool
+     * waits on workers is the person's; a tool that waits takes the caller before it waits and passes it
+     * on (apply, restore). untilSettled keeps it until fn's promise settles, for a replay, where nothing
+     * else runs meanwhile. The model's tool dispatch runs each call in it.
+     * Two calls with untilSettled must not overlap: the later one's restore would undo the earlier one's
+     * caller out of order. Replays run one act at a time, so they never do.
+     * @template T @param {import('../core/policy.js').CallerKind} caller @param {() => T} fn @param {{ untilSettled?: boolean }} [opts] @returns {T}
+     */
+    asCaller(caller, fn, { untilSettled = false } = {}) {
+      const was = s.actor;
+      s.actor = caller;
+      const done = () => { s.actor = was; };
+      let r;
+      try { r = fn(); } catch (err) { done(); throw err; }
+      if (untilSettled && r && typeof (/** @type {any} */ (r)).then === 'function') return /** @type {any} */ (r).finally(done);
+      done();
+      return r;
+    },
+    /**
+     * Run fn as the agent until it settles: a replay of the agent's acts, where nothing else runs meanwhile.
      * @template T @param {() => T} fn @returns {T}
      */
-    asAgent(fn) {
-      const was = s.actor;
-      s.actor = 'agent';
-      const done = () => { s.actor = was; };
-      try {
-        const r = fn();
-        if (r && typeof (/** @type {any} */ (r)).then === 'function') return /** @type {any} */ (r).finally(done);
-        done();
-        return r;
-      } catch (err) { done(); throw err; }
-    },
+    asAgent(fn) { return api.asCaller('agent', fn, { untilSettled: true }); },
     /** Tell listeners something changed outside the tools (an export was written). */
     notify(why) { emit(why); },
     /**

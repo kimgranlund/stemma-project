@@ -24,12 +24,12 @@ export function ticketTools(shared) {
      * @param {{ kind?: string, title?: string, fields?: Record<string, unknown>, labels?: string[] | string, images?: string[] | string }} [input]
      */
     ticket(input = {}) {
-      const d = checkTicket(input, { by: s.actor === 'agent' ? 'agent' : 'person' });
+      const d = checkTicket(input, { by: (shared.callerNow() === 'person' ? 'person' : 'agent') });
       // With the chat's image shelf attached, a ref it does not hold is named, so the agent can say so.
       const missing = s.images ? d.images.filter((i) => !s.images.get(i)) : [];
       const id = `$d${++count}`;
       /** @type {TicketCard} */
-      const draft = { id, ...d, kindLabel: ticketKind(d.kind)?.label ?? d.kind, body: ticketBody(d.kind, d.fields), by: s.actor === 'agent' ? 'agent' : 'person', at: Date.now() };
+      const draft = { id, ...d, kindLabel: ticketKind(d.kind)?.label ?? d.kind, body: ticketBody(d.kind, d.fields), by: (shared.callerNow() === 'person' ? 'person' : 'agent'), at: Date.now() };
       s.tickets.set(id, draft);
       s.log.push({ tool: 'ticket', ticket: id });
       const shown = shared.api?.canvas.offerDraft(draft) ?? false;

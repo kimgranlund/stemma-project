@@ -268,6 +268,12 @@ test('restore over the agent\'s review threshold is a proposal', async () => {
   assert.equal(Object.keys(session.font.glyphs).length, 24);
   await run(`accept ${r.proposal}`);
   assert.deepEqual(Object.keys(session.font.glyphs), ['n', 'o', 'v']);
+  // The agent's call holds its caller only while it starts; restore takes it before the store's reads,
+  // so its edit is still the agent's once those reads are done (issue #300).
+  await run('checkpoint three');
+  for (let i = 0; i < 21; i++) await run(`edit createGlyph glyph=h${i} unicodes=${(0xE100 + i).toString(16)}`);
+  const held = await session.asCaller('agent', () => session.tools.project({ action: 'restore', name: 'three' }));
+  assert.ok(held.proposal, 'the agent\'s restore is judged as the agent\'s after its waits');
 });
 
 // ---------------------------------------------------------------- saved proposals

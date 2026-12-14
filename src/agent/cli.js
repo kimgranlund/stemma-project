@@ -687,9 +687,10 @@ export async function runCommand(session, line, { record = true, inner = false }
   if (!text) return null;
   // Any other comment stands between the mark and an act (a project file step written as a comment), so it ends the mark.
   if (text.startsWith('#')) { session.takeHeld?.(); return null; }
-  const held = !inner && !!session.takeHeld?.() && typeof session.asAgent === 'function';
+  const held = !inner && !!session.takeHeld?.() && typeof session.asCaller === 'function';
   try {
-    return await (held ? session.asAgent(() => runAct(session, text, record)) : runAct(session, text, record));
+    // A replayed act of the agent's runs under its row until it settles; nothing else runs during a replay.
+    return await (held ? session.asCaller('agent', () => runAct(session, text, record), { untilSettled: true }) : runAct(session, text, record));
   } finally {
     if (!inner) session.spendIds?.();
   }

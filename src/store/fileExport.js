@@ -145,7 +145,7 @@ export function exportTools({ store, session, download, now, saved, proof, proje
     const held = !click && policy.verdict === 'propose';
     if (!click && (propose || held)) {
       // The options travel with the proposal, so accepting it builds what was proposed.
-      const id = session.holdExport({ format, options, summary, basis: exportBasis(), why: `Export ${summary.label}${summary.fonts ? `: ${summary.fonts.join(', ')}` : ''}` });
+      const id = session.holdExport({ caller, format, options, summary, basis: exportBasis(), why: `Export ${summary.label}${summary.fonts ? `: ${summary.fonts.join(', ')}` : ''}` });
       return { proposal: id, reason: held ? policy.reason : 'asked to propose', ...summary, accept: `The person accepts it: accept ${id}` };
     }
     return { ...summary, ...(await writeExport(format, options)) };
