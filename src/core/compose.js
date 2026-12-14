@@ -81,6 +81,8 @@ export function withConstraint(fn, extra) {
  */
 export function forAllMasters(registry, opName) {
   const def = registry.get(opName);
+  // A font op adds or removes glyphs; it has no per-master layer to run on (runStep refuses it the same way).
+  if (def.scope === 'font') throw new Error(`${opName} works on the font, not one glyph; run it with runStepsOnFont`);
   /** @param {Glyph} glyph @param {Record<string, any>} [args] @param {{ masters?: string[], primary?: string, env?: any, strict?: boolean }} [opts] */
   const run = (glyph, args = {}, opts = {}) => {
     const { masters, primary, env, strict = false } = opts;

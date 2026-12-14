@@ -70,6 +70,32 @@ export function pointsInRect(layer, a, b, { onlyNodes = false, selection = new S
 }
 
 /**
+ * The Lasso (Shift-V): the points inside a free-form outline in font units, by the even-odd rule, with the same
+ * handle rules as pointsInRect (Option: nodes only; handles only where they are shown).
+ * @param {any} layer @param {{ x: number, y: number }[]} poly
+ * @param {{ onlyNodes?: boolean, selection?: Set<string> }} [o]
+ * @returns {string[]}
+ */
+export function pointsInPolygon(layer, poly, { onlyNodes = false, selection = new Set() } = {}) {
+  if (poly.length < 3) return [];
+  const handles = activeHandles(layer, selection);
+  const inside = (/** @type {{ x: number, y: number }} */ q) => {
+    let c = false;
+    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+      const a = poly[i], b = poly[j];
+      if ((a.y > q.y) !== (b.y > q.y) && q.x < ((b.x - a.x) * (q.y - a.y)) / (b.y - a.y) + a.x) c = !c;
+    }
+    return c;
+  };
+  const out = [];
+  for (const path of layer.paths) for (const q of path.points) {
+    if (q.kind === 'handle' && (onlyNodes || !handles.has(q.id))) continue;
+    if (inside(q)) out.push(q.id);
+  }
+  return out;
+}
+
+/**
  * Treatment editing mode: the treatment target under a model point (r in font units), from
  * the same list the agent's cuts tool reads. { hit } | { ambiguous: [candidates] } | null.
  */

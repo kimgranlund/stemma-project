@@ -1,7 +1,9 @@
 # The gate: every pull request and every push to main runs `npm run check`
 # (validate, unit tests, geometric evals and the reference agent evals), the
-# same command a thread runs before it pushes. No key and no network beyond
-# npm: the agent evals run against their recorded reference answers.
+# same command a thread runs before it pushes. No key: the agent evals run
+# against their recorded reference answers. A second job, timing, runs the
+# browser timing smokes; it needs npm and Playwright's Chromium download, and it
+# is not a required check until it has proven stable (code-rubric.md).
 #
 # It runs the pull request's own code with read-only permissions and no
 # secrets (pull_request, not pull_request_target), so a fork can't reach
@@ -50,9 +52,42 @@ jobs:
         if: github.event_name == 'pull_request'
         # Replays each added run's scripts and scores them against the base branch's cases;
         # a recorded pass the replay does not reproduce fails (docs/design/agent-evals.md).
+        # A change to what the model sees fails without a fresh clean run; fetch-depth 2
+        # gives the merge commit's parents for the base view and the branch head.
         run: node evals/grade-runs.mjs --base HEAD^1
 
       - name: Shared contracts changed with other code (X9, report only)
         if: github.event_name == 'pull_request'
         # HEAD is the merge commit GitHub made; its first parent is the base it merged onto.
         run: node scripts/shared-paths.mjs HEAD^1 HEAD
+
+  timing:
+    # The browser timing smokes: the 4 ms frame budget and the open and export limits
+    # (docs/design/code-rubric.md, decisions of 13 December 2026). A job of its own, so a slow
+    # shared runner cannot turn the required check red; Kim decides when it becomes required.
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dev dependencies
+        run: npm ci
+
+      - name: Install Chromium
+        # Playwright is a pinned dev dependency (Kim, 13 December 2026); this fetches its own
+        # Chromium build and the system libraries it needs.
+        run: npx playwright install --with-deps chromium
+
+      - name: Browser timing smokes (4 ms frame budget, open and export limits)
+        # Starts the dev server (replaying, no key), runs scripts/browser-smoke.cjs and
+        # scripts/perf-smoke.cjs, and fails if any frame, open or export is over budget.
+        run: npm run smoke:timing

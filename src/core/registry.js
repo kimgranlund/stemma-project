@@ -50,7 +50,45 @@ import { validate } from './schema.js';
 
 /** What createRegistry returns; an op module's register takes it. @typedef {ReturnType<typeof createRegistry>} Registry */
 
+/** A warning an op gives through ctx.warn, or the registry gives for an old name. @typedef {{ code: string, message: string, ids: string[], op?: string }} OpWarning */
+
+/** A step as the registry reads it: the op's name, old or new, and its arguments. @typedef {{ op: string, args?: Record<string, any> }} RegistryStep */
+
+/** What a layer op's callable returns: the new layer, how to undo, the warnings and what run returned. @typedef {{ layer: Layer, undo: { op: string, args: Record<string, any>, before: Layer }, warnings: OpWarning[], info: Record<string, any> }} LayerResult */
+/** What a font op's callable returns: the new font, how to undo, the warnings and what run returned. @typedef {{ font: Font, undo: { op: string, args: Record<string, any>, before: Font }, warnings: OpWarning[], info: Record<string, any> }} FontResult */
+
+/**
+ * A definition as the registry keeps it, every default filled in.
+ * @typedef {OpDefBase & {
+ *   namespace: string, summary: string, args: Record<string, any>, masters: 'all' | 'local',
+ *   effects: { structural: boolean, readOnly: boolean, destructive: boolean, idempotent: boolean },
+ * }} RegisteredBase
+ */
+/**
+ * A layer op as kept: fn validates the arguments, runs the op on a copy of the layer and returns a LayerResult.
+ * @typedef {RegisteredBase & {
+ *   scope: 'layer',
+ *   run: (layer: Layer, args: Record<string, any>, ctx: OpContext) => any,
+ *   resolveArgs?: (layer: Layer, args: Record<string, any>, env?: Record<string, any>) => Record<string, any>,
+ *   fn: (layer: Layer, args?: Record<string, any>, env?: Record<string, any>) => LayerResult,
+ * }} RegisteredLayerOp
+ */
+/**
+ * A font op as kept: fn runs on a copy of the font whose glyphs map is new and returns a FontResult.
+ * @typedef {RegisteredBase & {
+ *   scope: 'font',
+ *   run: (font: Font, args: Record<string, any>, ctx: OpContext) => any,
+ *   fn: (font: Font, args?: Record<string, any>, env?: Record<string, any>) => FontResult,
+ * }} RegisteredFontOp
+ */
+/** @typedef {RegisteredLayerOp | RegisteredFontOp} RegisteredOp */
+
 export class OperationError extends Error {
+  /**
+   * @param {string} op
+   * @param {string[]} problems
+   * @param {Record<string, any>} [example]
+   */
   constructor(op, problems, example) {
     const lines = [`${op}: ${problems.join('; ')}`];
     if (example) lines.push(`Example: ${JSON.stringify(example)}`);
@@ -83,79 +121,92 @@ export class OperationError extends Error {
  * so saved transcripts and skills replay while they are updated.
  */
 export function createRegistry() {
+  /** @type {Map<string, RegisteredOp>} */
   const defs = new Map();
+  /** @type {Map<string, { to: string, args: Record<string, string> }>} */
   const aliases = new Map(); // old name -> { to, args: { oldArg: newArg } }
 
-  /** @param {OpDef} def */
+  /**
+   * @param {OpDef} def
+   * @returns {RegisteredOp['fn']}
+   */
   function define(def) {
     if (!def.name || typeof def.run !== 'function') throw new Error('An operation needs a name and a run function');
     if (defs.has(def.name)) throw new Error(`Operation ${def.name} is already defined`);
-    /** @type {any} */
+    const formerArgs = def.formerArgs ?? {};
     const full = {
       namespace: 'node',
       summary: '',
       args: { type: 'object', properties: {} },
-      effects: { structural: false, readOnly: false, destructive: false, idempotent: false },
-      masters: 'local',
-      scope: 'layer',
+      masters: /** @type {'all' | 'local'} */ ('local'),
+      scope: /** @type {'layer' | 'font'} */ ('layer'),
       ...def,
+      effects: { structural: false, readOnly: false, destructive: false, idempotent: false, ...def.effects },
     };
-    full.effects = { structural: false, readOnly: false, destructive: false, idempotent: false, ...def.effects };
+    /** @param {Record<string, any>} args */
     const check = (args) => {
       const problems = validate(full.args, args);
       if (problems.length) throw new OperationError(full.name, problems, full.example);
     };
     // Old argument names (formerArgs) work wherever the op runs, with a 'renamed' warning,
     // so saved history, proposals and recorded runs replay; apply() rewrites them first.
-    const former = Object.entries(full.formerArgs ?? {});
-    /** @type {(args: Record<string, any>, warnings: any[]) => Record<string, any>} */
+    const former = Object.entries(formerArgs);
+    /** @type {(args: Record<string, any>, warnings: OpWarning[]) => Record<string, any>} */
     const upgrade = (args, warnings) => {
       const moved = former.filter(([k]) => k in args);
       if (!moved.length) return args;
       const both = moved.filter(([k, v]) => k !== v && v in args);
       if (both.length) throw new OperationError(full.name, both.map(([k, v]) => `${k} and ${v} name the same argument; give only ${v}`), full.example);
       warnings.push({ code: 'renamed', message: `${full.name}: ${moved.map(([k, v]) => `${k} is now ${v}`).join(', ')}; the old argument name works until the next release`, ids: [], op: full.name });
-      return Object.fromEntries(Object.entries(args).map(([k, v]) => [full.formerArgs[k] ?? k, v]));
+      return Object.fromEntries(Object.entries(args).map(([k, v]) => [formerArgs[k] ?? k, v]));
     };
-    /** @type {(warnings: any[], env: any) => OpContext} */
+    /** @type {(warnings: OpWarning[], env: Record<string, any> | undefined) => OpContext} */
     const makeCtx = (warnings, env) => ({
       env: env ?? {},
       warn(code, message, ids = []) { warnings.push({ code, message, ids, op: full.name }); },
       fail(message) { throw new OperationError(full.name, [message], full.example); },
     });
+    /** @type {RegisteredOp} */
+    let registered;
     if (full.scope === 'font') {
+      const run = /** @type {FontOpDef['run']} */ (full.run);
       // A font operation: (font, args, env) => { font, undo, warnings, info }. It runs on a
       // copy whose glyphs map is new, so it may add, replace or remove glyphs; it must
       // replace a glyph object rather than change it in place.
-      full.fn = (font, args = {}, env) => {
-        /** @type {any[]} */
+      /** @type {RegisteredFontOp['fn']} */
+      const fn = (font, args = {}, env) => {
+        /** @type {OpWarning[]} */
         const warnings = [];
         args = upgrade(args, warnings);
         check(args);
         const draft = { ...font, glyphs: { ...font.glyphs } };
-        const info = full.run(draft, args, makeCtx(warnings, env)) ?? {};
+        const info = run(draft, args, makeCtx(warnings, env)) ?? {};
         return { font: draft, undo: { op: full.name, args, before: font }, warnings, info };
       };
+      registered = { ...full, scope: 'font', run, fn };
     } else {
       // The callable operation: (layer, args, env) => result. env carries read-only
       // context such as the font, for operations that need other glyphs.
-      full.fn = (layer, args = {}, env) => {
-        /** @type {any[]} */
+      const run = /** @type {LayerOpDef['run']} */ (full.run);
+      /** @type {RegisteredLayerOp['fn']} */
+      const fn = (layer, args = {}, env) => {
+        /** @type {OpWarning[]} */
         const warnings = [];
         args = upgrade(args, warnings);
         check(args);
         const draft = clone(layer);
-        const info = full.run(draft, args, makeCtx(warnings, env)) ?? {};
+        const info = run(draft, args, makeCtx(warnings, env)) ?? {};
         return { layer: draft, undo: { op: full.name, args, before: layer }, warnings, info };
       };
+      registered = { ...full, scope: 'layer', run, fn };
     }
-    defs.set(def.name, full);
+    defs.set(def.name, registered);
     for (const a of def.aliases ?? []) {
       const alias = typeof a === 'string' ? { name: a, args: {} } : { args: {}, ...a };
       if (defs.has(alias.name) || aliases.has(alias.name)) throw new Error(`Operation name ${alias.name} is already taken`);
       aliases.set(alias.name, { to: def.name, args: alias.args });
     }
-    return full.fn;
+    return registered.fn;
   }
 
   /**
@@ -168,7 +219,12 @@ export function createRegistry() {
     return a ? { ...defs.get(a.to)?.formerArgs, ...a.args } : defs.get(name)?.formerArgs ?? {};
   }
 
-  /** The step with an old op name or argument names rewritten, and the warning to add; null when nothing is old. */
+  /**
+   * The step with an old op name or argument names rewritten, and the warning to add; null when nothing is old.
+   * @template {RegistryStep} S
+   * @param {S} step
+   * @returns {{ step: S, warning: OpWarning } | null}
+   */
   function renamed(step) {
     const a = aliases.get(step.op);
     const map = argMap(step.op);
@@ -186,31 +242,49 @@ export function createRegistry() {
     return { step: { ...step, op: to, args }, warning: { code: 'renamed', message, ids: [], op: to } };
   }
 
+  /** @param {string} name */
   function unknown(name) {
     const stem = String(name).toLowerCase().slice(0, 4);
     const near = [...defs.keys()].filter((k) => k.toLowerCase().includes(stem));
     return new OperationError(String(name), [`unknown operation${near.length ? `; did you mean ${near.join(', ')}?` : ''}`]);
   }
 
+  /**
+   * @param {string} name an op name, old or new
+   * @returns {RegisteredOp}
+   */
   function get(name) {
-    const def = defs.get(name) ?? defs.get(aliases.get(name)?.to);
+    const to = aliases.get(name)?.to;
+    const def = defs.get(name) ?? (to ? defs.get(to) : undefined);
     if (!def) throw unknown(name);
     return def;
   }
 
-  /** Apply one step { op, args } to a layer (or, for a font operation, to a font). An old name works, with a warning. */
+  /**
+   * Apply one step { op, args } to a layer (or, for a font operation, to a font). An old name works, with a warning.
+   * @template {Layer | Font} T
+   * @param {T} target a layer for a layer op, the font for a font op
+   * @param {RegistryStep} step
+   * @param {Record<string, any>} [env]
+   * @returns {T extends Font ? FontResult : LayerResult}
+   */
   function apply(target, step, env) {
     const r = renamed(step);
-    if (!r) return get(step.op).fn(target, step.args ?? {}, env);
-    const result = get(r.step.op).fn(target, r.step.args ?? {}, env);
-    return { ...result, warnings: [r.warning, ...result.warnings] };
+    const def = get(r ? r.step.op : step.op);
+    const args = (r ? r.step.args : step.args) ?? {};
+    // The scope says which callable this is; the caller passes the matching target.
+    const result = def.scope === 'font' ? def.fn(/** @type {Font} */ (target), args, env) : def.fn(/** @type {Layer} */ (target), args, env);
+    return /** @type {any} */ (r ? { ...result, warnings: [r.warning, ...result.warnings] } : result);
   }
 
   function list() {
     return [...defs.values()].map(({ name, namespace, summary, effects, masters, scope, inverse }) => ({ name, namespace, summary, effects, masters, scope, inverse }));
   }
 
-  /** Tool-style description for the agent: name, summary, JSON Schema, effects, example. */
+  /**
+   * Tool-style description for the agent: name, summary, JSON Schema, effects, example.
+   * @param {string} name
+   */
   function describe(name) {
     const d = get(name);
     return { name: d.name, namespace: d.namespace, scope: d.scope, summary: d.summary, args: d.args, effects: d.effects, masters: d.masters, example: d.example, ...(d.inverse ? { inverse: d.inverse } : {}) };
@@ -218,10 +292,10 @@ export function createRegistry() {
 
   return {
     define, apply, list, describe, get, renamed,
-    has: (n) => defs.has(n) || aliases.has(n),
+    has: (/** @type {string} */ n) => defs.has(n) || aliases.has(n),
     names: () => [...defs.keys()],
     /** The current name for an op name, old or new. */
-    canonical: (n) => (defs.has(n) ? n : aliases.get(n)?.to ?? n),
+    canonical: (/** @type {string} */ n) => (defs.has(n) ? n : aliases.get(n)?.to ?? n),
     aliases: () => Object.fromEntries([...aliases].map(([k, v]) => [k, v.to])),
     /** The current name of argument key when op is called by an old name, or key is an old argument name. */
     argName: (/** @type {string} */ op, /** @type {string} */ key) => argMap(op)[key] ?? key,
