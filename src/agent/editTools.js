@@ -383,6 +383,8 @@ export function editTools(shared) {
       // A corner component names its profile glyph; it is stored by glyph id, so a rename keeps the link.
       const profile = type === 'cornerComponent' ? profileGlyph(params.source) : null;
       if (profile) params = { ...params, source: profile.id };
+      // A line-fill keeps the pattern it was drawn with, so a later change of the default never redraws it.
+      const stored = type === 'fillLines' && !('pattern' in params) ? { ...params, pattern: treatmentDefaults(s.font, type).pattern } : params;
       if (profile && target === undefined) throw new Error(`apply cornerComponent: name the corners, such as apply cornerComponent 'L / all >> corner[convex]' --source ${profile.name}`);
 
       const ending = T.targetKind === 'ending';
@@ -406,7 +408,7 @@ export function editTools(shared) {
           let n = 0;
           const nextId = () => { do n++; while (taken.has(`t${n}`)); taken.add(`t${n}`); return `t${n}`; };
           const reuse = (tg) => existing.find((t) => t.type === type && targetId(t.target) === targetId(tg))?.id;
-          out[gname] = [...wanted.values()].map((tg) => ({ id: reuse(tg) ?? nextId(), type, target: tg, params: { ...params } }));
+          out[gname] = [...wanted.values()].map((tg) => ({ id: reuse(tg) ?? nextId(), type, target: tg, params: { ...stored } }));
         }
         return out;
       };

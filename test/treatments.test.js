@@ -840,4 +840,14 @@ test('#295: flow is the default pattern, from the vocabulary and in the plan', a
   assert.equal(r.params.pattern, 'flow');
   assert.ok(r.fromFontDefaults.includes('pattern'));
   assert.equal(fillLines.plan(s.font.glyphs.n.layers['m-light'], 'shape:*', { count: 5, weight: 6 }, {}).pattern, 'flow');
+  // The pattern used is stored with the placement, so a later change of the default never redraws it.
+  const placed = s.font.glyphs.n.layers['m-light'].treatments[0];
+  assert.equal(placed.params.pattern, 'flow');
+  // A line-fill saved before flow was the default holds no pattern: it reopens as the concentric lines it was.
+  const { readGlif, writeGlif } = await import('../src/store/glif.js');
+  const old = { ...s.font.glyphs.n.layers['m-light'], treatments: [{ ...placed, params: { count: 5 } }] };
+  const back = readGlif(writeGlif(s.font.glyphs.n, old), 'm-light');
+  assert.deepEqual(back.layer.treatments[0].params, { count: 5, pattern: 'concentric' });
+  const again = readGlif(writeGlif(s.font.glyphs.n, s.font.glyphs.n.layers['m-light']), 'm-light');
+  assert.equal(again.layer.treatments[0].params.pattern, 'flow');
 });

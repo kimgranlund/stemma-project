@@ -43,6 +43,18 @@ export function mapTreatments(stack, fn) {
   return stack.map((t) => (t && typeof t === 'object' && 'type' in t ? { ...t, type: fn('treatment', t.type) } : t));
 }
 
+/**
+ * A stored treatment stack as the current code reads it. A line-fill saved before flow became
+ * the default pattern (14 December 2026) holds no pattern, because apply stored only the params
+ * it was given; it was drawn as concentric lines, so it reopens as concentric lines rather than
+ * silently redrawing as flow. Since then apply stores the pattern it used.
+ * @param {any[]} stack
+ * @returns {any[]}
+ */
+export function upgradeTreatments(stack) {
+  return stack.map((t) => (t?.type === 'fillLines' && !(t.params && 'pattern' in t.params) ? { ...t, params: { ...(t.params ?? {}), pattern: 'concentric' } } : t));
+}
+
 /** Treatment defaults keyed by type ({ inkTrap: {...} }) with each key mapped by `fn`. */
 export function mapTreatmentKeys(defaults, fn) {
   if (!defaults || typeof defaults !== 'object' || Array.isArray(defaults)) return defaults;
