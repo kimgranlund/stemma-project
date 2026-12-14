@@ -222,14 +222,22 @@ export function stems(layer, opts = {}) {
 
 const cache = new WeakMap();
 
-/** Counters and stems of a layer, cached per layer object (layers are immutable). */
+/**
+ * Counters and stems of a layer, cached per layer object (layers are immutable). Endings are
+ * read against the stems the default taper and flatTol find, so those two options change which
+ * stems are listed but never which endings are (review of PR 337).
+ * @param {any} layer
+ * @param {{ upm?: number, italicAngle?: number, horizontal?: boolean, taper?: number, flatTol?: number }} [opts]
+ */
 export function anatomyOf(layer, opts = {}) {
   const key = JSON.stringify(opts);
   let per = cache.get(layer);
   if (!per) cache.set(layer, (per = new Map()));
   if (!per.has(key)) {
     const st = stems(layer, opts);
-    per.set(key, { counters: counters(layer), stems: st, endings: endings(layer, { ...opts, stems: st }) });
+    const { taper, flatTol, ...base } = opts;
+    const plain = taper === undefined && flatTol === undefined ? st : stems(layer, base);
+    per.set(key, { counters: counters(layer), stems: st, endings: endings(layer, { ...base, stems: plain }) });
   }
   return per.get(key);
 }

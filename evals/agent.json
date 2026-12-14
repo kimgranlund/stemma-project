@@ -3541,6 +3541,66 @@
      "undoDepth": 0
     }
    ]
+  },
+  {
+   "id": "anatomy-width-from-tapered-stem",
+   "category": "anatomy",
+   "glyph": "I",
+   "setup": [
+    "edit createGlyph glyph=I width=300 -- New I",
+    "edit [{\"op\":\"addPath\",\"glyph\":\"I\",\"args\":{\"points\":[[90,0],[190,0],[155,700],[125,700]],\"closed\":true},\"allMasters\":true}] -- Draw a stem that tapers toward the top"
+   ],
+   "turns": [
+    "The I's stem tapers toward the top. Find how wide it is at the middle of its height and set the I's advance width to four times that, in both masters, keeping the outline where it is."
+   ],
+   "touches": [
+    "I"
+   ],
+   "calls": [
+    "edit [{\"op\":\"setWidth\",\"glyph\":\"I\",\"args\":{\"width\":260},\"allMasters\":true}] -- Four stem widths"
+   ],
+   "expect": [
+    {
+     "metrics": "I/Light",
+     "width": 260,
+     "left": 90
+    },
+    {
+     "metrics": "I/Bold",
+     "width": 260,
+     "left": 90
+    }
+   ]
+  },
+  {
+   "id": "anatomy-width-from-traced-stem",
+   "category": "anatomy",
+   "glyph": "l",
+   "setup": [
+    "edit createGlyph glyph=l width=400 -- New l",
+    "edit [{\"op\":\"addPath\",\"glyph\":\"l\",\"args\":{\"points\":[[100,0],[200,0],[205,233,\"o\"],[205,467,\"o\"],[200,700],[100,700],[95,467,\"o\"],[95,233,\"o\"]],\"closed\":true},\"allMasters\":true}] -- Draw a traced stem whose sides bend about 4 units"
+   ],
+   "turns": [
+    "The l was traced from a scan, so its sides bend a few units. Find its stem width and set the l's advance width to three stem widths in both masters, keeping the outline where it is."
+   ],
+   "touches": [
+    "l"
+   ],
+   "calls": [
+    "edit [{\"op\":\"setWidth\",\"glyph\":\"l\",\"args\":{\"width\":300},\"allMasters\":true}] -- Three stem widths"
+   ],
+   "expect": [
+    {
+     "metrics": "l/Light",
+     "width": 300,
+     "left": 96.25
+    },
+    {
+     "metrics": "l/Bold",
+     "width": 300,
+     "left": 96.25
+    }
+   ]
   }
  ]
 }

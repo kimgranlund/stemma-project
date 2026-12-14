@@ -110,7 +110,7 @@
     "src/formats/xml.js TS2345": 2,
     "src/formats/xml.js TS7005": 2,
     "src/formats/xml.js TS18048": 1,
-    "src/measure/anatomy.js TS7006": 22,
+    "src/measure/anatomy.js TS7006": 21,
     "src/measure/anatomy.js TS2345": 1,
     "src/measure/anatomy.js TS7034": 2,
     "src/measure/anatomy.js TS7005": 2,

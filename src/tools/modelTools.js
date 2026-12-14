@@ -122,7 +122,7 @@ function specs(registry) {
     {
       name: 'anatomy',
       effect: 'read-only',
-      description: 'Counters and stems of a glyph in every master, found from its geometry: each closed counter with the path around it and its area, each straight stem with its direction (vertical, horizontal or diagonal), width, and its two sides as node addresses, and every segment sorted by the white space it faces: counterSide (a counter, open as in n or closed as in o) or outerSide. Also endings: square stroke ends (the short flat segment where the outline turns back, such as the foot of a stem), inferred from geometry, each with confirmed: true when the designer has tagged it; endingTags lists the designer\'s confirmed tags (null until they confirm, an empty list when the glyph has none). find ">> ending" and apply serif read the tags. tag: true proposes the inferred endings as the glyph\'s tags: a proposal only the designer can accept (commit cannot), so show them the endings and ask them to confirm; nothing changes until they do. Curved stems (an o) and round or angled endings are not found. horizontal also returns crossbars.',
+      description: 'Counters and stems of a glyph in every master, found from its geometry: each closed counter (path, enclosing path, area), each straight stem (direction, width, taper, sides as node addresses), and every segment sorted by the white space it faces: counterSide (a counter, open as in n or closed as in o) or outerSide. Also endings: inferred square stroke ends (such as a stem\'s foot), confirmed: true when the designer has tagged one; endingTags lists the designer\'s confirmed tags (null until they confirm, an empty list when the glyph has none). find ">> ending" and apply serif read the tags. tag: true proposes the inferred endings as the glyph\'s tags: a proposal only the designer can accept (commit cannot), so show them the endings and ask them to confirm; nothing changes until they do. Curved stems (an o) and round or angled endings are not found. horizontal also returns crossbars.',
       input_schema: {
         type: 'object',
         properties: {
@@ -130,11 +130,13 @@ function specs(registry) {
           horizontal: { type: 'boolean', description: 'Also return horizontal pairs such as crossbars.' },
           tag: { type: 'boolean', description: 'Propose the inferred endings as the glyph\'s ending tags, for the designer to confirm.' },
           why: str('With tag: one line for the proposal.'),
+          taper: { type: 'number', description: 'Degrees (default 0): also pair sides converging up to this angle as a tapered stem.' },
+          flatTol: { type: 'number', description: 'Font units (default 1) a straight side may bend; 6 for a traced outline.' },
         },
         additionalProperties: false,
       },
-      run: (s, i) => s.tools.anatomy(i.glyph, { horizontal: !!i.horizontal, tag: !!i.tag, ...(i.why ? { why: i.why } : {}) }),
-      cli: (i) => `anatomy${i.glyph ? ` ${quote(i.glyph)}` : ''}${i.horizontal ? ' --horizontal' : ''}${i.tag ? ' --tag' : ''}${i.tag && i.why ? ` -- ${i.why}` : ''}`,
+      run: (s, i) => s.tools.anatomy(i.glyph, { horizontal: !!i.horizontal, tag: !!i.tag, ...(i.taper === undefined ? {} : { taper: i.taper }), ...(i.flatTol === undefined ? {} : { flatTol: i.flatTol }), ...(i.why ? { why: i.why } : {}) }),
+      cli: (i) => `anatomy${i.glyph ? ` ${quote(i.glyph)}` : ''}${i.horizontal ? ' --horizontal' : ''}${i.taper === undefined ? '' : ` --taper ${i.taper}`}${i.flatTol === undefined ? '' : ` --flat-tol ${i.flatTol}`}${i.tag ? ' --tag' : ''}${i.tag && i.why ? ` -- ${i.why}` : ''}`,
     },
     {
       name: 'edit',
