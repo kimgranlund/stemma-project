@@ -4,7 +4,7 @@
 // caller never names its own.
 //
 //   decide('agent', { glyphs: 42, ops: ['moveNodes'] }, settingsOf(font).agent)
-//     -> { verdict: 'propose', column: 'large', reason: 'it changes 42 glyphs; more than 20 are reviewed first (reviewThreshold)' }
+//     -> { verdict: 'propose', column: 'large', reason: 'touches 42 glyphs, more than 20' }
 //   stricter('direct', 'propose') -> 'propose'
 //
 // The font's settings.agent (reviewThreshold.glyphs, alwaysPropose) sets where the columns split;
@@ -90,16 +90,17 @@ export function decide(caller, act, settings) {
   // An export is a column of its own while alwaysPropose lists it; without it, an export is judged as
   // an ordinary edit, as the setting worked before the table. A refusal stands either way.
   if (exporting && (settings.alwaysPropose.includes('export') || row.export === 'refuse')) {
-    falls.push({ column: 'export', held: 'it writes a font file, which is reviewed first (alwaysPropose)', refused: `${who} may not write a font file; export it in the app` });
+    falls.push({ column: 'export', held: 'export always asks for review', refused: `${who} may not write a font file; export it in the app` });
   }
   const listed = ops.filter((op) => op !== 'export' && settings.alwaysPropose.includes(op));
   if (listed.length) {
     const names = listed.join(', ');
-    falls.push({ column: 'listed', held: `${names} ${listed.length === 1 ? 'is' : 'are'} always reviewed first (alwaysPropose)`, refused: `${who} may not run ${names}; run ${listed.length === 1 ? 'it' : 'them'} in the app` });
+    falls.push({ column: 'listed', held: `${names} always ${listed.length === 1 ? 'asks' : 'ask'} for review`, refused: `${who} may not run ${names}; run ${listed.length === 1 ? 'it' : 'them'} in the app` });
   }
   if (glyphs > limit || pairs > limit) {
+    // The held wording is the one the edit tool gave before the table, which the agent and the evals read.
     const what = glyphs > limit ? `${glyphs} ${glyphs === 1 ? 'glyph' : 'glyphs'}` : `${pairs} kerning ${pairs === 1 ? 'pair' : 'pairs'}`;
-    falls.push({ column: 'large', held: `it changes ${what}; more than ${limit} are reviewed first (reviewThreshold)`, refused: `${who} may not change ${what} at once; make the change in the app` });
+    falls.push({ column: 'large', held: `${glyphs > limit ? 'touches' : 'changes'} ${what}, more than ${limit}`, refused: `${who} may not change ${what} at once; make the change in the app` });
   }
   falls.push({ column: 'edit', held: `edits by ${who} are reviewed first`, refused: `${who} may not edit the font` });
   // The column with the strictest verdict; on a tie, the first (export, then listed, then large, then edit) names it.

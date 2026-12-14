@@ -667,6 +667,33 @@ const fontWriters = {
   bad: [{ file: 'src/agent/editTools.js', text: 's.font = next;\nreplaceGlyph(name, g);\nsession.font.glyphs[n] = g;\nObject.assign(s.font, x);\n' }],
 };
 
+// A9: who may act directly is the caller policy's to say. Only src/core/policy.js reads the settings
+// that split its columns; src/core/model.js holds their defaults and src/data/ the sample font's.
+// Only property reads are matched (.alwaysPropose, ['reviewThreshold'], or destructured), after line
+// and trailing // comments are taken off, so a file may still name the settings in a comment or a string.
+const POLICY_HOMES = /^src\/core\/(policy|model)\.js$|^src\/data\//;
+const policyReaders = {
+  name: 'policy-readers',
+  criteria: 'A9',
+  input: (root) => readSources(root, ['src']),
+  scan: (files) => files.filter(({ file }) => !POLICY_HOMES.test(file)).flatMap(({ file, text }) =>
+    text.split('\n').filter((line) => !/^\s*(\/\/|\*|\/\*)/.test(line)).map((line) => line.replace(/(^|[^:'"`])\/\/.*$/, '$1'))
+      .flatMap((line) => [...line.matchAll(/(?:\.|\[\s*['"`])(alwaysPropose|reviewThreshold)\b|\{[^}]*\b(alwaysPropose|reviewThreshold)\b[^}]*\}\s*=[^=]/g)])
+      .map((m) => /** @type {RegExpMatchArray} */ (Object.assign(m, { 1: m[1] ?? m[2] })))
+      .map((m) => ({ key: `${file}:${m[1]}`, message: `${file}: reads ${m[1]}; ask decide(caller, act, settings) in src/core/policy.js whether this caller acts directly (rule A9)` }))),
+  bad: [
+    { file: 'src/agent/editTools.js', text: 'const listed = agent.alwaysPropose.includes(op);\nif (n > agent.reviewThreshold.glyphs) hold();\n' },
+    { file: 'src/agent/sessionApi.js', text: "const { alwaysPropose } = agent;\n" },
+    { file: 'src/agent/cli.js', text: "if (s['reviewThreshold']) hold();\n" },
+    // Good parts, which exact keeps unflagged: comments, a string and a URL, and the homes of the settings.
+    { file: 'src/store/fileExport.js', text: "// held while alwaysPropose lists export\n * past reviewThreshold glyphs\nhold(); // see agent.alwaysPropose\nthrow new Error('alwaysPropose lists export');\nconst u = 'https://x.test/reviewThreshold';\n" },
+    { file: 'src/core/policy.js', text: 'settings.alwaysPropose.includes(op);\n' },
+    { file: 'src/core/model.js', text: 'reviewThreshold: { glyphs: 20 },\n' },
+  ],
+  exact: true,
+  expect: ['src/agent/editTools.js:alwaysPropose', 'src/agent/editTools.js:reviewThreshold', 'src/agent/sessionApi.js:alwaysPropose', 'src/agent/cli.js:reviewThreshold'],
+};
+
 // P2: derived state is a memo, not a copy kept in sync by a switch on event names. A render edge
 // that subscribes to the session and tests the reason (why === 'preview') is that switch; read
 // the view state's signals (src/ui/viewState.js) instead.
@@ -853,4 +880,4 @@ const opEvals = {
 
 export const CHECKS = [layers, modules, opNames, argNames, opEffects, opPairs, cliParity, uniqueExports, duplicates,
   unusedExports, deps, silentCatch, noIndexAddress, noDirectGeometry, signalWrites, listenerSignal, glossary,
-  fontWriters, eventSwitch, modelTypedefs, promptBudget, citations, decisions, opEvals];
+  fontWriters, policyReaders, eventSwitch, modelTypedefs, promptBudget, citations, decisions, opEvals];

@@ -301,7 +301,7 @@ Every key the canvas answers to, compared with Glyphs. The keys are read in one 
 | Pen: Option, Cmd, Space while dragging | Only the next handle; only its length; moves the node | The same (Draw Tool) | Match |
 | Cmd-Shift-R, Cmd-Option-Shift-R | Correct Path Direction | The same; Option for all masters (Controlling Path Direction) | Match |
 | Cmd-Shift-T, Cmd-Option-Shift-T | Tidy Up Paths | The same; Option for all masters (Converting Nodes and Segments) | Match; the Option one is the browser fallback (below) |
-| Cmd-Shift-O, Cmd-Option-Shift-O | Union of the selected paths, in every master, proposed | Path > Remove Overlap, Option for all masters (Batch Commands, Remove Overlap) | Match; Stemma always proposes it and always runs it in every master |
+| Cmd-Shift-O, Cmd-Option-Shift-O | Union of the selected paths, in every master, proposed | Path > Remove Overlap, Option for all masters (Batch Commands, Remove Overlap) | Match; the canvas union always proposes it and always runs it in every master (a typed `edit removeOverlap` by the person applies directly) |
 | ⌘K "Union in this master only" | **Moved:** the union in the master in view only (#76), formerly Cmd-Option-Shift-O | No one-master Remove Overlap key | Stemma's own; moved so the Glyphs key means what it does in Glyphs (Kim, 13 December 2026) |
 | Cmd-Option-P | **Freed:** nothing yet; balance handles is now ⌘K "Balance handles" | Window > Palette (Palette) | Left for a palette, as in Glyphs (Kim, 13 December 2026) |
 | Escape | Clear the selection; cancel a drag; leave treatment editing | Switches between typing text and editing the glyph (Entering Text) | Differs by design: the canvas has no text mode yet |

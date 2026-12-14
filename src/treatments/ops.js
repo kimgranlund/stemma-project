@@ -3,7 +3,7 @@
 // Treatments are stored on the layer and drawn live; these operations add,
 // remove and bake them, so a treatment goes through the same proposals, undo
 // and master scope as every other edit. removeOverlap is the path boolean
-// union; it always becomes a proposal (settings.agent.alwaysPropose).
+// union; the agent's removeOverlap becomes a proposal (settings.agent.alwaysPropose, src/core/policy.js).
 
 import { S } from '../core/schema.js';
 import { localId, findPoint, segmentById } from '../core/model.js';
@@ -161,7 +161,7 @@ export function register(registry) {
   registry.define({
     name: 'removeOverlap',
     namespace: 'path',
-    summary: 'Merge overlapping closed paths into one outline (path union, nonzero). Curves stay exact; new nodes appear where outlines cross. Always proposed first.',
+    summary: 'Merge overlapping closed paths into one outline (path union, nonzero). Curves stay exact; new nodes appear where outlines cross. Proposed first when the agent runs it.',
     args: { type: 'object', properties: { paths: { type: 'array', items: S.pathId, minItems: 1, description: 'Only these paths (default all closed paths)' } }, additionalProperties: false },
     effects: { structural: true, destructive: true },
     masters: 'all',

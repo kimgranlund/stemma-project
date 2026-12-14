@@ -65,8 +65,8 @@ test('plausible wrong edits fail their cases', async () => {
   assert.ok((await scoreWrong(byId['metrics-width'], ['edit [{"op":"setWidth","master":"Bold","args":{"width":620}}]'])).length);
   // Over-editing: the right change plus another glyph.
   assert.match((await scoreWrong(byId['glyph-add-H'], ['edit createGlyph char=H', 'edit createGlyph char=K'])).join(), /K was added/);
-  // A proposal left open is not a removed overlap.
-  assert.ok((await scoreWrong(byId['treat-remove-overlap'], ['edit removeOverlap'])).length);
+  // A proposal left open is not a removed overlap (the agent's removeOverlap is held for review).
+  assert.ok((await scoreWrong(byId['treat-remove-overlap'], [{ tool: 'edit', input: { steps: [{ op: 'removeOverlap', args: {} }], why: 'Remove the overlap' } }])).length);
   // Half of a two-part request: the stem is thicker but the width was left alone.
   assert.match((await scoreWrong(hardById['hard-right-stem-thicker'], ['edit moveNodes ids=n12,n13 dx=10 dy=0'])).join(), /width is 560/);
   // The counter widened on one side only, so it is no longer centred.

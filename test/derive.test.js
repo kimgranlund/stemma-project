@@ -131,7 +131,7 @@ test('derive: set, preview and clear through the CLI; the recipe is saved and re
 
   const s = await run('derive set Light --angle 9 --style "Light Italic"');
   assert.equal(s.builds.styleName, 'Light Italic');
-  const e = await run('export ttf');
+  const e = await run('export ttf --propose');
   assert.deepEqual(e.fonts, ['Light', 'Bold', 'Light Italic']);
   await run('save');
 
@@ -143,7 +143,7 @@ test('derive: set, preview and clear through the CLI; the recipe is saved and re
 
   const c = await run('derive clear Light');
   assert.equal(c.cleared, 'Light');
-  assert.deepEqual((await run('export ttf')).fonts, ['Light', 'Bold']);
+  assert.deepEqual((await run('export ttf --propose')).fonts, ['Light', 'Bold']);
   await assert.rejects(run('derive set Heavy --angle 9'), /no master or instance "Heavy"/);
 });
 
@@ -213,7 +213,7 @@ test('derive: the italic of a font with no .notdef gets a slanted box; swaps are
   assert.deepEqual(s.recipe.swaps, [['n', 'o']]);
   const p = await run('derive preview Light --glyph n');
   assert.ok(p.nodes.length > 0);
-  const r = await run('export ttf --only "Light Italic"');
+  const r = await run('export ttf --only "Light Italic" --propose');
   await run(`accept ${r.proposal}`);
   const f = parse(downloads.at(-1).bytes);
   const box = onCurve(f.glyphs.get(0));
@@ -437,14 +437,14 @@ test('derive: the variable italic takes a custom name, never fails the upright, 
   // The op takes a recipe as given (derive set would refuse the missing glyph), so the export meets it.
   session.tools.edit([{ op: 'setDerivedStyle', args: { target: 'm-light', recipe: { angle: 9, swaps: [['n', 'gone']] } } }]);
   await run('save');
-  const p = await run('export variable');
+  const p = await run('export variable --propose');
   assert.match(p.notes.join(' '), /variable italic is built too/);
   const bad = await run(`accept ${p.proposal}`);
   assert.equal(bad.exported, 'StemmaTest-VF.ttf');
   assert.match(JSON.stringify(bad), /Not built: the variable italic: .*gone/);
 
   await run('derive set Light --angle 9 --swap none');
-  const p2 = await run('export variable');
+  const p2 = await run('export variable --propose');
   const good = await run(`accept ${p2.proposal}`);
   assert.equal(good.exported, 'StemmaTest-variable.zip');
   assert.deepEqual(good.builds.map((b) => b.fileName), ['StemmaTest-Italic-VF.ttf', 'StemmaTest-VF.ttf'], 'the upright is the last build');
@@ -515,7 +515,7 @@ test('derive: STAT pairs the variable upright and italic through an ital axis va
   const { unzipTree } = await import('../src/store/zip.js');
   const { session, run, downloads } = setup();
   const exportUpright = async () => {
-    const p = await run('export variable');
+    const p = await run('export variable --propose');
     const a = await run(`accept ${p.proposal}`);
     const d = downloads.at(-1);
     const bytes = a.exported.endsWith('.zip') ? [...(await unzipTree(d.bytes))].find(([k]) => k.endsWith('StemmaTest-VF.ttf'))[1] : d.bytes;

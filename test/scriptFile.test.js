@@ -74,7 +74,7 @@ test('a header reads back as written, and a script with one still replays', asyn
   // No header: null. A newer format: refused, saying what to do.
   assert.equal(readScriptHeader('glyph n\nedit createGlyph glyph=K'), null);
   assert.throws(() => readScriptHeader(`# stemma-script ${SCRIPT_FORMAT + 1}`), /Update Stemma/);
-  assert.throws(() => readScriptHeader('# stemma-script 1.0'), /the first line of a saved script is "# stemma-script 1"/);
+  assert.throws(() => readScriptHeader('# stemma-script 1.0'), /the first line of a saved script is "# stemma-script 2"/);
 });
 
 test('the header is the lines right after "# stemma-script", read once each, and no comment after it', () => {
@@ -245,4 +245,16 @@ test('a step that opens a font and is not replayed (new --discard) leaves its no
   await run('edit createGlyph glyph=K');
   const f = await session.scriptFile();
   assert.ok(f && !f.text.includes('new "Brisa"') && !f.text.includes('Widen'), f?.text);
+});
+
+test('a format 1 script replays each act under the agent\'s row, as every caller was judged when it was saved', async () => {
+  const start = createSampleFont();
+  const acts = 'glyph n\nedit removeOverlap -- Remove overlap\naccept $p1';
+  // Format 1: the line was held when it was saved, so the replay holds it for the accept that follows.
+  const old = await replayOn(`# stemma-script 1\n${acts}`, start);
+  assert.deepEqual(old.r.failures, []);
+  assert.equal(old.s.state.undoStack.length, 1);
+  // Format 2 marks only held agent acts, so the same unmarked line is the person's and applies at once.
+  const now = await replayOn(`# stemma-script ${SCRIPT_FORMAT}\n${acts}`, start);
+  assert.match(now.r.failures.join(), /accept \$p1 failed on replay: No open proposal/);
 });

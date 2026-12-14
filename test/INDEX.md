@@ -85,7 +85,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `script.test.js` | The session script (src/agent/script.js): every caller's acts as CLI lines, with the view lines they read, so a session replays on a fresh session whatever that one shows. |
 | `scriptFile.test.js` | The saved script's header (src/agent/scriptFile.js) and the op set's version it carries (registry.version and opVersions in src/core/registry.js). |
 | `serifs.test.js` | Tests `src/agent/session.js`, `src/agent/cli.js`, `src/core/checks.js`. |
-| `session.test.js` | Tests `src/agent/session.js`, `src/agent/cli.js`. |
+| `session.test.js` | Tests `src/core/model.js`, `src/agent/session.js`, `src/agent/cli.js`. |
 | `sharedPaths.test.js` | Rule X9's changed-paths report (scripts/shared-paths.mjs). |
 | `skills.test.js` | Tests `src/agent/session.js`, `src/agent/chat.js`, `src/agent/cli.js`. |
 | `smart-ops.test.js` | Editing live smart components: axes, smart layers, placement values and smart-layer addressing. |

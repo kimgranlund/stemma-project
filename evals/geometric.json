@@ -1250,7 +1250,44 @@
    "category": "autonomy",
    "request": "Nudge the first node of n, o and v (review threshold 2).",
    "calls": [
-    "edit [{\"op\":\"nudgeNodes\",\"args\":{\"ids\":[\"n/Light/p1/n2\"],\"dx\":1,\"dy\":0}},{\"op\":\"nudgeNodes\",\"args\":{\"ids\":[\"o/Light/p1/n2\"],\"dx\":1,\"dy\":0}},{\"op\":\"nudgeNodes\",\"args\":{\"ids\":[\"v/Light/p1/n2\"],\"dx\":1,\"dy\":0}}]"
+    {
+     "tool": "edit",
+     "input": {
+      "steps": [
+       {
+        "op": "nudgeNodes",
+        "args": {
+         "ids": [
+          "n/Light/p1/n2"
+         ],
+         "dx": 1,
+         "dy": 0
+        }
+       },
+       {
+        "op": "nudgeNodes",
+        "args": {
+         "ids": [
+          "o/Light/p1/n2"
+         ],
+         "dx": 1,
+         "dy": 0
+        }
+       },
+       {
+        "op": "nudgeNodes",
+        "args": {
+         "ids": [
+          "v/Light/p1/n2"
+         ],
+         "dx": 1,
+         "dy": 0
+        }
+       }
+      ],
+      "why": "Nudge the first node of n, o and v"
+     }
+    }
    ],
    "expect": [
     {
@@ -1272,6 +1309,82 @@
      }
     }
    }
+  },
+  {
+   "id": "autonomy-person-line-over-threshold-applies",
+   "category": "autonomy",
+   "request": "The designer types an edit that nudges the first node of n, o and v (review threshold 2).",
+   "calls": [
+    "edit [{\"op\":\"nudgeNodes\",\"args\":{\"ids\":[\"n/Light/p1/n2\"],\"dx\":1,\"dy\":0}},{\"op\":\"nudgeNodes\",\"args\":{\"ids\":[\"o/Light/p1/n2\"],\"dx\":1,\"dy\":0}},{\"op\":\"nudgeNodes\",\"args\":{\"ids\":[\"v/Light/p1/n2\"],\"dx\":1,\"dy\":0}}] -- Nudge three glyphs"
+   ],
+   "expect": [
+    {
+     "result": "applied",
+     "equals": true
+    },
+    {
+     "openProposals": 0
+    },
+    {
+     "point": "o/Light/n2",
+     "x": 281,
+     "y": -10
+    },
+    {
+     "point": "v/Light/n2",
+     "x": 229,
+     "y": 0
+    }
+   ],
+   "settings": {
+    "agent": {
+     "reviewThreshold": {
+      "glyphs": 2
+     }
+    }
+   }
+  },
+  {
+   "id": "autonomy-person-line-remove-overlap-applies",
+   "category": "autonomy",
+   "request": "The designer types an edit that joins the H's bar and right stem.",
+   "calls": [
+    "edit createGlyph glyph=H width=450 -- New glyph",
+    "edit [{\"op\":\"addPath\",\"glyph\":\"H\",\"args\":{\"points\":[[0,0],[160,0],[160,700],[0,700]]}},{\"op\":\"addPath\",\"glyph\":\"H\",\"args\":{\"points\":[[290,0],[450,0],[450,700],[290,700]]}},{\"op\":\"addPath\",\"glyph\":\"H\",\"args\":{\"points\":[[70,250],[370,250],[370,400],[70,400]]}}] -- Three rectangles",
+    "edit [{\"op\":\"removeOverlap\",\"glyph\":\"H\",\"args\":{\"paths\":[\"p6\",\"p11\"]}}] -- Join the bar and right stem"
+   ],
+   "expect": [
+    {
+     "result": "applied",
+     "equals": true
+    },
+    {
+     "openProposals": 0
+    },
+    {
+     "pathCount": "H/Light",
+     "equals": 2
+    },
+    {
+     "pathCount": "H/Bold",
+     "equals": 2
+    },
+    {
+     "ink": "H/Light",
+     "y": 120,
+     "widths": [
+      160,
+      160
+     ]
+    },
+    {
+     "ink": "H/Light",
+     "y": 300,
+     "widths": [
+      450
+     ]
+    }
+   ]
   },
   {
    "id": "autonomy-partial-accept",
@@ -2106,7 +2219,18 @@
    "category": "treatment",
    "request": "Remove overlap in n.",
    "calls": [
-    "edit removeOverlap -- Remove overlap"
+    {
+     "tool": "edit",
+     "input": {
+      "steps": [
+       {
+        "op": "removeOverlap",
+        "args": {}
+       }
+      ],
+      "why": "Remove overlap"
+     }
+    }
    ],
    "expect": [
     {
@@ -3719,7 +3843,7 @@
    "category": "project",
    "request": "Propose a Light export, move a point in n, then accept the export.",
    "calls": [
-    "export ttf --only Light",
+    "export ttf --only Light --propose",
     "edit nudge ids=n2 dx=25 dy=0",
     "accept $p1"
    ],
@@ -5757,7 +5881,24 @@
    "calls": [
     "edit createGlyph glyph=H width=450 -- New glyph",
     "edit [{\"op\":\"addPath\",\"glyph\":\"H\",\"args\":{\"points\":[[0,0],[160,0],[160,700],[0,700]]}},{\"op\":\"addPath\",\"glyph\":\"H\",\"args\":{\"points\":[[290,0],[450,0],[450,700],[290,700]]}},{\"op\":\"addPath\",\"glyph\":\"H\",\"args\":{\"points\":[[70,250],[370,250],[370,400],[70,400]]}}] -- Three rectangles",
-    "edit [{\"op\":\"removeOverlap\",\"glyph\":\"H\",\"args\":{\"paths\":[\"p6\",\"p11\"]}}] -- Join the bar and right stem",
+    {
+     "tool": "edit",
+     "input": {
+      "steps": [
+       {
+        "op": "removeOverlap",
+        "glyph": "H",
+        "args": {
+         "paths": [
+          "p6",
+          "p11"
+         ]
+        }
+       }
+      ],
+      "why": "Join the bar and right stem"
+     }
+    },
     "accept $p3"
    ],
    "expect": [
@@ -5955,7 +6096,20 @@
    "category": "glyph",
    "request": "Set up A to Z for me.",
    "calls": [
-    "edit [{\"op\":\"createGlyphs\",\"args\":{\"chars\":\"A-Z\"}}] -- capitals",
+    {
+     "tool": "edit",
+     "input": {
+      "steps": [
+       {
+        "op": "createGlyphs",
+        "args": {
+         "chars": "A-Z"
+        }
+       }
+      ],
+      "why": "capitals"
+     }
+    },
     "accept"
    ],
    "expect": [

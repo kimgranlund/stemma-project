@@ -26,9 +26,10 @@
 // are found on the ink outline (the union of the paths), so corners where
 // overlapping strokes cross can carry a trap too.
 //
-// edit applies directly as one undo step labelled with its why, unless it touches
-// more glyphs than the agent's reviewThreshold (20), uses an operation listed in
-// alwaysPropose, or the caller asks to propose. An edit that tags anatomy (tagEndings)
+// edit applies directly as one undo step labelled with its why, unless the caller
+// policy holds it (src/core/policy.js: the agent's edit past its reviewThreshold of 20
+// glyphs, or with an operation listed in alwaysPropose; the person's never), or the
+// caller asks to propose. An edit that tags anatomy (tagEndings)
 // is always a proposal that only the person accepts: the agent infers tags and the
 // designer confirms them once per glyph. A proposal shows on the canvas
 // as a ghost until commit accepts it. Committed coordinates are rounded to the

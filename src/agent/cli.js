@@ -45,7 +45,7 @@
 //   delete Atlas [--permanently]      storage      storage free      (make room: a project to the trash or gone; empty the trash and unfinished copies)
 //   new "Brisa" [--master Regular] [--upm 1000] [--chars A-Z] [--discard]   (a new family: one master, the set empty and encoded)
 //   checkpoint "before serifs" -- why      checkpoints      restore "before serifs"
-//   export zip|ufo|glyphs|glyphspackage|otf|ttf|variable [--propose]   (a proposal while alwaysPropose lists export; accept $p3 writes the file)
+//   export zip|ufo|glyphs|glyphspackage|otf|ttf|variable [--propose]   (writes the file; --propose holds it until accept $p3)
 //     otf and ttf: [--only STYLE|ID] one master or instance, [--masters] no instances, [--keep-overlaps]
 //     variable: [--only NAME] one of the variable fonts the designspace describes (<variable-fonts>, or one per discrete axis value)
 //     otf, ttf, variable, glyphs and glyphspackage: [--omit-skipped] build without live treatments whose target is gone or ambiguous, naming each
@@ -677,9 +677,15 @@ export async function runCommand(session, line, { record = true, inner = false }
   // "# ids K=…" names the glyph ids the next act minted live, so a replay reuses them (script.js).
   const ids = text.match(/^#\s*ids\s+(.*)$/);
   if (ids) { session.queueIds?.(ids[1]); return null; }
-  if (!text || text.startsWith('#')) return null;
+  // "# by agent": the next act is the agent's and the caller policy held it live, so it runs under the
+  // agent's row and is held again; the person's own line would apply directly (src/core/policy.js).
+  if (/^#\s*by agent$/.test(text)) { session.queueHeld?.(); return null; }
+  if (!text) return null;
+  // Any other comment stands between the mark and an act (a project file step written as a comment), so it ends the mark.
+  if (text.startsWith('#')) { session.takeHeld?.(); return null; }
+  const held = !inner && !!session.takeHeld?.() && typeof session.asAgent === 'function';
   try {
-    return await runAct(session, text, record);
+    return await (held ? session.asAgent(() => runAct(session, text, record)) : runAct(session, text, record));
   } finally {
     if (!inner) session.spendIds?.();
   }

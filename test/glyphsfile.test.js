@@ -338,11 +338,11 @@ test('open a .glyphs file and export .glyphs through the files service', async (
   const o = await files.openGlyphs({ bytes: await readFile(FIX('GlyphsUnitTestSans3.glyphs')), name: 'GlyphsUnitTestSans3.glyphs' });
   assert.equal(o.opened, 'Glyphs Unit Test Sans');
   assert.equal(session.font.familyName, 'Glyphs Unit Test Sans');
-  const p = await run('export glyphs');
+  const p = await run('export glyphs --propose');
   const a = await run(`accept ${p.proposal}`);
   assert.equal(a.exported, 'GlyphsUnitTestSans.glyphs');
   assert.equal(downloads.length, 1);
-  const p2 = await run('export glyphspackage');
+  const p2 = await run('export glyphspackage --propose');
   const a2 = await run(`accept ${p2.proposal}`);
   assert.equal(a2.exported, 'GlyphsUnitTestSans.glyphspackage.zip');
   const z = await files.openZip({ bytes: downloads[1].bytes, name: a2.exported, discard: true });
