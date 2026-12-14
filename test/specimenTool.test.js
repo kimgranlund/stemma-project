@@ -237,3 +237,44 @@ test('a lettering composition is shown to the model, with each shape\'s box in t
   assert.equal(Object.keys(boxes).length, 7);
   for (const b of Object.values(boxes)) assert.ok(b[0] >= 0 && b[2] <= W && b[0] < b[2] && b[1] < b[3]);
 });
+
+test('a lettering crop keeps its colour; a type specimen crop stays grey', async () => {
+  const { encodePalettePNG, decodeImage } = await import('../src/reference/index.js');
+  const { colourIndex, COLOUR_PALETTE } = await import('../src/agent/referenceTools.js');
+  assert.equal(COLOUR_PALETTE.length, 256);
+  assert.deepEqual(COLOUR_PALETTE[colourIndex(200, 30, 40)], [204, 51, 51]);
+  assert.deepEqual(COLOUR_PALETTE[colourIndex(120, 122, 118)], [118, 118, 118]);
+  // The seven diagonal words again, red and blue in turn: the crop the model sees shows both.
+  const W = 400, H = 400, R = Math.SQRT1_2, idx = new Uint8Array(W * H).fill(2);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const px = x + 0.5 - W / 2, py = y + 0.5 - H / 2, t = (px + py) * R;
+    for (let k = 0; k < 7; k++) {
+      const s = (px - py) * R - (k - 3) * 50;
+      if (Math.abs(s) >= 17 || t < -100 || t >= 100) continue;
+      if (t < -94 || Math.abs(s) < 3 || Math.abs(s - 14) < 3 || Math.abs(s + 14) < 3) idx[y * W + x] = k % 2;
+    }
+  }
+  const bytes = await encodePalettePNG(W, H, idx, [[200, 20, 30], [20, 40, 190], [255, 255, 255]]);
+  const session = createSession({ font: createSampleFont(), glyph: 'n' });
+  const shelf = createImageShelf();
+  session.useImages(shelf);
+  const att = await makeAttachment({ bytes, width: W, height: H, name: 'lettering.png' });
+  shelf.keep(att);
+  const r = await tools.dispatch(session, 'reference', { action: 'specimen', image: att.ref, id: 'lettering', source: { title: 'Lettering', licence: 'test' } });
+  assert.equal(r.isError, false, String(r.content));
+  const hues = async (/** @type {any} */ block) => {
+    const img = await decodeImage(Uint8Array.from(atob(block.source.data), (c) => c.charCodeAt(0)));
+    let red = 0, blue = 0;
+    for (let i = 0; i < img.rgba.length; i += 4) {
+      if (img.rgba[i] > img.rgba[i + 2] + 80) red++;
+      if (img.rgba[i + 2] > img.rgba[i] + 80) blue++;
+    }
+    return { red, blue };
+  };
+  const shown = await hues(/** @type {any[]} */ (r.content).find((b) => b.type === 'image'));
+  assert.ok(shown.red > 500 && shown.blue > 500, JSON.stringify(shown));
+  // A type specimen page is read in grey, as before.
+  const { call, att: page } = await setup();
+  const s = await call({ action: 'specimen', image: page.ref, id: 'page', source: { title: 'Page', licence: 'test' } });
+  for (const b of /** @type {any[]} */ (s.content).filter((b) => b.type === 'image')) assert.deepEqual(await hues(b), { red: 0, blue: 0 });
+});

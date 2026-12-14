@@ -175,7 +175,7 @@ export function referenceTools(shared) {
     const byId = new Map(rec.glyphs.map((g) => [g.id, g]));
     const panels = rec.panels.map((p) => ({ id: p.id, kind: p.kind, tags: p.tags, glyphs: p.glyphs.length }));
     const crops = [];
-    for (const p of shown) crops.push({ panel: p.id, kind: p.kind, lettering: p.tags.includes('lettering'), ...(await cropOf(img, p.box, p.glyphs.map((g) => byId.get(g)))) });
+    for (const p of shown) crops.push({ panel: p.id, kind: p.kind, lettering: p.tags.includes('lettering'), ...(await cropOf(img, p.box, p.glyphs.map((g) => byId.get(g)), p.tags.includes('lettering'))) });
     const text = {
       action: 'specimen', id, panels, traits: rec.traits.map((t) => t.statement),
       scores: rec.scores.filter((c) => c.position || c.grade != null).map((c) => ({ set: c.set, category: c.category, position: c.position?.label ?? c.position?.value ?? null, grade: c.grade, confidence: c.confidence, basis: c.basis })),
@@ -191,17 +191,20 @@ export function referenceTools(shared) {
     return { toolContent: text, toolImages: crops.map((c) => ({ media_type: 'image/png', data: toBase64(c.png) })) };
   }
 
-  /** A panel's crop, grey, at most 768 px wide, and its glyph ids by line, left to right. */
-  async function cropOf(/** @type {any} */ img, /** @type {number[]} */ box, /** @type {any[]} */ glyphs) {
+  /**
+   * A panel's crop, at most 768 px wide, and its glyph ids by line, left to right. Grey, except a lettering
+   * panel, which keeps its colour: there a colour can be what tells one word from the next.
+   */
+  async function cropOf(/** @type {any} */ img, /** @type {number[]} */ box, /** @type {any[]} */ glyphs, colour = false) {
     const [x0, y0, x1, y1] = box;
     const k = Math.min(1, 768 / (x1 - x0));
     const w = Math.max(1, Math.round((x1 - x0) * k)), h = Math.max(1, Math.round((y1 - y0) * k));
     const idx = new Uint8Array(w * h);
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
       const o = ((y0 + Math.floor(y / k)) * img.width + x0 + Math.floor(x / k)) * 4;
-      idx[y * w + x] = Math.round(0.299 * img.rgba[o] + 0.587 * img.rgba[o + 1] + 0.114 * img.rgba[o + 2]);
+      idx[y * w + x] = colour ? colourIndex(img.rgba[o], img.rgba[o + 1], img.rgba[o + 2]) : Math.round(0.299 * img.rgba[o] + 0.587 * img.rgba[o + 1] + 0.114 * img.rgba[o + 2]);
     }
-    const png = await encodePalettePNG(w, h, idx, Array.from({ length: 256 }, (_, i) => [i, i, i]));
+    const png = await encodePalettePNG(w, h, idx, colour ? COLOUR_PALETTE : Array.from({ length: 256 }, (_, i) => [i, i, i]));
     /** @type {Map<number, string[]>} */
     const lines = new Map();
     for (const g of [...glyphs].sort((a, b) => a.line - b.line || a.box[0] - b.box[0])) lines.set(g.line, [...(lines.get(g.line) ?? []), g.id]);
@@ -288,4 +291,19 @@ export function referenceTools(shared) {
   }
 
   return { reference };
+}
+
+/** 216 colours of a 6-level cube, then 40 greys: enough colour to tell words apart in one byte a pixel. */
+const CUBE = [0, 51, 102, 153, 204, 255];
+/** @type {[number, number, number][]} */
+export const COLOUR_PALETTE = [
+  ...Array.from({ length: 216 }, (_, i) => /** @type {[number, number, number]} */ ([CUBE[Math.floor(i / 36)], CUBE[Math.floor(i / 6) % 6], CUBE[i % 6]])),
+  ...Array.from({ length: 40 }, (_, i) => { const v = Math.round((i * 255) / 39); return /** @type {[number, number, number]} */ ([v, v, v]); }),
+];
+
+/** The palette index nearest a pixel: one of the 40 greys when it has little chroma, else the cube's nearest. */
+export function colourIndex(/** @type {number} */ r, /** @type {number} */ g, /** @type {number} */ b) {
+  if (Math.max(r, g, b) - Math.min(r, g, b) < 24) return 216 + Math.round(((r + g + b) / 3) * 39 / 255);
+  const q = (/** @type {number} */ v) => Math.round(v / 51);
+  return q(r) * 36 + q(g) * 6 + q(b);
 }
