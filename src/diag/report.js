@@ -3,6 +3,7 @@
 // the GitHub link carries. Pure: the page passes in what it knows.
 
 import { redactOutline, redactResult, redactText, redactValue } from './redact.js';
+import { ticketKind } from './tickets.js';
 
 const SCHEMA_ID = 'stemma.report/1';
 const ISSUE_REPO = 'kimgranlund/stemma-project';
@@ -51,13 +52,24 @@ export function logLine(e) {
  * the chat's images when "Include images" is ticked, and screenshots pasted into the form.
  * They go in Copy JSON and Export all only, never in the issue text or link.
  */
+/**
+ * type: a ticket kind of src/diag/ticketKinds.json: 'bug' (a problem report, the default),
+ * 'feature' or 'question'. details: the ticket's fields as Markdown, as the agent drafted it
+ * (tools.ticket) and the person edited it. labels: the GitHub labels the issue link asks for;
+ * none means the kind's own (issueLabels).
+ */
 export function buildReport({ entries = [], turns = [], script = '', log = [], env = null, context = null, app = null,
-  include = {}, only = null, title = '', expected = '', now = Date.now(), kind = 'report', outlines = false, images = [] } = {}) {
+  include = {}, only = null, title = '', expected = '', now = Date.now(), kind = 'report', outlines = false, images = [],
+  type = 'bug', details = '', labels = /** @type {string[]} */ ([]) } = {}) {
   const inc = Object.fromEntries(GROUPS.map((g) => [g, include[g] !== false]));
   const cmd = outlines ? redactText : redactOutline;
   const picked = only ? entries.filter((e) => only.includes(e.id)) : entries;
+  /** @type {Record<string, any>} */
   const r = { schema: SCHEMA_ID, kind, createdAt: iso(now), title: redactText(title || defaultTitle(picked)) };
+  if (kind === 'report' && type !== 'bug' && ticketKind(type)) r.type = type; // a problem report keeps its shape: no type means bug
+  if (labels.length) r.labels = labels.map(String);
   if (expected) r.expected = redactText(expected);
+  if (details) r.details = redactText(details);
   if (inc.env) {
     if (app) r.app = redactValue(app);
     if (env) r.env = redactValue(env);
@@ -85,10 +97,17 @@ export function buildReport({ entries = [], turns = [], script = '', log = [], e
 }
 
 /** The report as the body of a GitHub issue, in Markdown. Outline points are always reduced here: an issue can be public. */
-export function issueText(r, { maxErrors = Infinity, withScript = true, maxExpected = Infinity } = {}) {
+export function issueText(r, { maxErrors = Infinity, withScript = true, maxExpected = Infinity, maxDetails = Infinity } = {}) {
   const L = [];
-  L.push('### What happened', redactOutline(r.title), '');
-  if (r.expected) L.push('### Expected', redactOutline(r.expected.length > maxExpected ? `${r.expected.slice(0, maxExpected)}…` : r.expected), '');
+  const cut = (/** @type {string} */ s, /** @type {number} */ n) => (s.length > n ? `${s.slice(0, n)}…` : s);
+  // A feature request or a question is its details: what happened and the steps belong to a problem.
+  if (r.type && r.type !== 'bug') {
+    L.push(redactOutline(r.details ? cut(r.details, maxDetails) : r.title), '');
+  } else {
+    L.push('### What happened', redactOutline(r.title), '');
+    if (r.details) L.push('### Details', redactOutline(cut(r.details, maxDetails)), '');
+  }
+  if (r.expected) L.push('### Expected', redactOutline(cut(r.expected, maxExpected)), '');
   if (withScript && r.script) L.push('### Steps (the chat\'s tool calls; points reduced to counts)', '```', redactOutline(r.script), '```', '');
   if (r.errors?.length) {
     const shown = r.errors.slice(-maxErrors);
@@ -107,17 +126,28 @@ export function issueText(r, { maxErrors = Infinity, withScript = true, maxExpec
  * (older errors, then the script, then what was expected) until the whole URL
  * fits under max; the full JSON is pasted by hand.
  */
-export function issueUrl(r, { repo = ISSUE_REPO, max = MAX_URL, labels = 'report' } = {}) {
+export function issueUrl(r, { repo = ISSUE_REPO, max = MAX_URL, labels = issueLabels(r).join(',') } = {}) {
   const make = (body) => `https://github.com/${repo}/issues/new?${new URLSearchParams({ title: redactOutline(r.title).slice(0, 200), labels, body })}`;
   const tries = [{}];
   for (const n of [20, 10, 5, 2, 0]) tries.push({ maxErrors: n });
   tries.push({ maxErrors: 0, withScript: false });
   for (const n of [2000, 500, 100, 0]) tries.push({ maxErrors: 0, withScript: false, maxExpected: n });
+  // The details go last: they are the ticket itself.
+  for (const n of [4000, 2000, 500]) tries.push({ maxErrors: 0, withScript: false, maxExpected: 0, maxDetails: n });
   for (const opts of tries) {
     const url = make(issueText(r, opts));
     if (url.length <= max) return url;
   }
   return make('The report is too long for a link. Paste the JSON copied from Stemma here.');
+}
+
+/**
+ * The labels a report's issue link asks for: its own, else its kind's (src/diag/ticketKinds.json),
+ * the same labels the kind's GitHub issue form gives a ticket filed by hand.
+ * @param {{ type?: string, labels?: string[] }} r @returns {string[]}
+ */
+function issueLabels(r) {
+  return r.labels?.length ? r.labels : [...(ticketKind(r.type ?? 'bug') ?? ticketKind('bug'))?.labels ?? []];
 }
 
 /** stemma-diagnostics-YYYY-MM-DD-HHMM.json, in local time. */

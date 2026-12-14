@@ -91,6 +91,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `splitCanvas.test.js` | The split half as a second editing canvas (docs/design/screen-layout.md, "Split"): both halves read one session, so an edit in either shows in both and is one undo step; the … |
 | `store.test.js` | Tests `src/formats/xml.js`, `src/formats/plist.js`, `src/store/glif.js`. |
 | `stroke.test.js` | Tests `src/core/stroke.js`, `src/kernel/index.js`, `src/core/model.js`. |
+| `tickets.test.js` | Tickets the agent drafts (tools.ticket) and the ticket kinds they follow (src/diag/ticketKinds.json): a draft is checked against its kind, kept in the session, offered to the page … |
 | `toolFamilies.test.js` | The session's tools come from one file per family (src/agent/*Tools.js), and every tool has a CLI spelling, so a chat transcript replays as a script. |
 | `treatments.test.js` | Tests `src/agent/session.js`, `src/agent/cli.js`, `src/core/checks.js`. |
 | `uiContext.test.js` | What the chat agent sees of the screen: the UI manifest (src/ui/uiManifest.js), context.view, describe("ui") and the view note the chat sends when the view changed … |

@@ -6,6 +6,6 @@ export const COMMANDS = [
   'anatomy', 'edit', 'propose', 'glyph', 'master', 'gesture', 'masters', 'accept', 'commit', 'reject', 'undo', 'redo',
   'history', 'check', 'render', 'help', 'describe', 'man', 'explain', 'define', 'apply', 'cuts', 'tune', 'recipes',
   'draw', 'project', 'save', 'projects', 'new', 'open', 'delete', 'storage', 'checkpoint', 'checkpoints', 'restore', 'export',
-  'words', 'skill', 'skills', 'writeSkill', 'ask', 'answer', 'sample', 'derive', 'reference', 'gap', 'report', 'diagnostics',
-  'view', 'scene',
+  'words', 'skill', 'skills', 'writeSkill', 'ask', 'answer', 'sample', 'derive', 'reference', 'gap', 'report', 'ticket',
+  'diagnostics', 'view', 'scene',
 ];

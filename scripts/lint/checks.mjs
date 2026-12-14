@@ -700,7 +700,7 @@ const modelTypedefs = {
 // on demand. The budgets sit a little above today's sizes (13 December 2026, after PR 240: system.md 1,348
 // words, the longest tool description 1,114 characters, all tool text 34,992 characters); raising one is
 // a visible change to this file, made on purpose in review.
-const PROMPT_BUDGET = { systemWords: 1500, descriptionChars: 1200, toolChars: 38000 };
+const PROMPT_BUDGET = { systemWords: 1500, descriptionChars: 1200, toolChars: 38400 }; // toolChars from 38000 on 14 December 2026, for ticket's kinds and fields (docs/design/code-rubric.md)
 const promptBudget = {
   name: 'prompt-budget',
   criteria: 'X4',

@@ -269,9 +269,19 @@ export function canvasSide(shared) {
     },
     /**
      * The page's handler for requestUi: it opens the pane, selects the tab, takes the tool and zooms.
-     * @param {((req: { pane?: string | null, tab?: string, tool?: string, zoom?: 'fit' | number, offer?: { id: string, label: string, why?: string }, run?: string }) => void) | null} fn
+     * @param {((req: { pane?: string | null, tab?: string, tool?: string, zoom?: 'fit' | number, offer?: { id: string, label: string, why?: string }, run?: string, draft?: any }) => void) | null} fn
      */
     handleUiRequests(fn) { pageHandler = fn; },
+    /**
+     * Show a ticket draft (tools.ticket) as a card in the chat whose button opens the Report form
+     * filled in. False with no page attached: the draft stays in the session.
+     * @param {{ id: string, kind: string, title: string, body: string, labels: string[], images: string[] }} draft
+     */
+    offerDraft(draft) {
+      if (!pageHandler) return false;
+      pageHandler({ draft });
+      return true;
+    },
     /** The opt-in "move in all masters" mode for gestures. */
     setAllMasters(on) { s.allMasters = !!on; emit('mode'); },
   };

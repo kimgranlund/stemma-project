@@ -224,6 +224,16 @@ export function assertOne(a, ctx) {
     const got = (tags ?? []).map((e) => e.segment);
     return JSON.stringify(got) === JSON.stringify(a.equals) ? null : `${a.endingTags} ending tags are ${JSON.stringify(got)}, expected ${JSON.stringify(a.equals)}`;
   }
+  if ('ticket' in a) {
+    // { ticket: 'feature', fields: ['problem', 'proposal'], labels: ['enhancement'] }: a drafted ticket of that kind
+    // (tools.ticket) holds those fields, filled, and those labels. The draft is what the person files; the font is not touched.
+    const drafts = [...(session.state?.tickets?.values() ?? [])].filter((d) => d.kind === a.ticket);
+    if (!drafts.length) return `no ${a.ticket} ticket was drafted`;
+    const ok = drafts.find((d) => (a.fields ?? []).every((f) => d.fields[f]) && (a.labels ?? []).every((l) => d.labels.includes(l)));
+    if (ok) return null;
+    const d = drafts[drafts.length - 1];
+    return `the ${a.ticket} draft has fields ${Object.keys(d.fields).join(', ')} and labels ${d.labels.join(', ')}; expected fields ${(a.fields ?? []).join(', ')} and labels ${(a.labels ?? []).join(', ')}`;
+  }
   if ('queued' in a) {
     const e = session.words?.get(a.queued);
     return e && e.status === 'open' ? null : `"${a.queued}" is not in the unknown-word queue (${session.words?.open().map((x) => x.term).join(', ') || 'empty'})`;

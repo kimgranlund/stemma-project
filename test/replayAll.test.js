@@ -56,6 +56,7 @@ const CASES = {
   reference: [{ input: { action: 'calibrate', image: `sha256:${'1'.repeat(64)}`, glyph: 'n' } }], // refused: these sessions hold no image; test/referenceTool.test.js replays a real one
   view: [{ input: { scene: 'proof', proofText: 'nov', glyph: 'o', master: 'Bold', select: ['n2'], kerning: false } }],
   words: [{ input: {} }, { input: { all: true } }],
+  ticket: [{ input: { kind: 'feature', title: 'Line-fill treatment', fields: { problem: 'Strands are drawn by hand.', proposal: 'Fill a glyph with lines that follow the stroke.' }, labels: ['enhancement', 'area:treatments'] } }],
 };
 
 test('every model tool has a replay case', () => {

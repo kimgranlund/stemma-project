@@ -113,14 +113,15 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
   /**
    * A button in the chat for a step only the person's click can start (a file picker opens only
    * on one): the agent offers it with view offer, and nothing happens until they click.
-   * @param {{ label: string, why?: string, run: () => void }} o
+   * again: the button stays live after a click (a drafted ticket's form opens as often as needed).
+   * @param {{ label: string, why?: string, run: () => void, again?: boolean }} o
    */
-  function offer({ label, why, run }) {
+  function offer({ label, why, run, again = false }) {
     const el = line('offer', why ? `${why} ` : '');
     const b = document.createElement('button');
     b.type = 'button';
     b.textContent = label;
-    onClick.set(b, () => { if (b.disabled) return; b.disabled = true; run(); });
+    onClick.set(b, () => { if (b.disabled) return; if (!again) b.disabled = true; run(); });
     el.append(b);
     return el;
   }

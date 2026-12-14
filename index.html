@@ -158,11 +158,15 @@
   </dialog>
   <dialog id="report-dialog" class="report-dialog" aria-labelledby="report-title">
     <form method="dialog">
-      <header><h2 id="report-title">Report a problem</h2><button type="button" class="icon-btn" data-act="close" aria-label="Close">✕</button></header>
+      <header><h2 id="report-title" data-report-heading>Report a problem</h2><button type="button" class="icon-btn" data-act="close" aria-label="Close">✕</button></header>
       <div class="report-body">
         <div class="report-fields">
+          <label>Type <select name="type"></select></label>
           <label>Title <input name="title" autocomplete="off"></label>
-          <label>What did you expect? <textarea name="expected" rows="3" placeholder="For example: k, i and m drawn side by side"></textarea></label>
+          <label data-expected>What did you expect? <textarea name="expected" rows="3" placeholder="For example: k, i and m drawn side by side"></textarea></label>
+          <label>Details <span class="muted small">Markdown; the agent's draft goes here</span> <textarea name="details" rows="8"></textarea></label>
+          <label>Labels <input name="labels" autocomplete="off" placeholder="bug" aria-describedby="report-labels-note"></label>
+          <p class="muted small" id="report-labels-note">Comma-separated GitHub labels for the issue.</p>
           <fieldset>
             <legend>Include</legend>
             <label><input type="checkbox" name="inc-chat" checked> Chat transcript and script</label>

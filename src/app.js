@@ -450,6 +450,8 @@ session.canvas.handleUiRequests((req) => {
   if (req.run) pageAction(req.run);
   // The button runs inside the person's click, so a file picker may open.
   if (req.offer) chat.offer({ label: req.offer.label, why: req.offer.why, run: () => pageAction(req.offer.id) });
+  // A drafted ticket: its button opens the Report form filled in, as often as the person likes; only the form sends anything.
+  if (req.draft) chat.offer({ label: 'Review and file…', why: `${req.draft.kindLabel} ${req.draft.id}: ${req.draft.title}`, again: true, run: () => problems?.openForm({ draft: req.draft }) });
   if (req.zoom === 'fit') fit();
   else if (typeof req.zoom === 'number') {
     const half = workHalf();

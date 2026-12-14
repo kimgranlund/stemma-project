@@ -137,6 +137,7 @@ The model sees 29 tools (`src/tools/modelTools.js`); the table lists the main on
 | `project` | Saves, copies, lists and opens projects, starts a new family (`new`, refused over unsaved changes), reads what takes room (`storage`), proposes exports, and keeps checkpoints. Freeing room, deleting and dropping unsaved changes stay the person's (see "What only the person does"). `new` and `storage` added 13 December 2026 | changes the font | `stemma save`, `stemma new Brisa --upm 2048`, `stemma storage` |
 | `view` | Changes what the canvas and the page show, as a click would: scene and split, line and occurrence, Proof text, gap, kerning and calt, glyph and master in view, selection, all-masters mode, zones, inspector, cut mode and a picked cut, and in the page the left pane, right tab, tool and zoom; `offer` puts a button in the chat for a step only the person's click can start (a file picker, a problem report). Never an undo step. Added 13 December 2026 | changes the view | `stemma view --scene proof --glyph n --master Bold --kerning off` |
 | `words` | The unknown-word queue: the words no tool could resolve, waiting for the designer to teach or dismiss. Added 13 December 2026 | read-only | `stemma words`, `stemma words all` |
+| `ticket` | Drafts a ticket of one of the kinds in `src/diag/ticketKinds.json` (bug, feature, question) from the kind's fields; the chat shows a card whose button opens the Report form filled in, and the person files it. Added 14 December 2026 | sends nothing | `stemma ticket {"kind":"feature","title":"…","fields":{…}}` |
 
 `commit` and `history` are the only tools that change the drawings (`derive` changes only export settings), and the harness can require the person's click for `commit` while letting the agent call everything else freely.
 
@@ -248,6 +249,7 @@ Every model tool has a CLI line, but not every CLI line has a model tool. A few 
 | Accept an export | the export card's Accept | Writes files out of the editor. The agent's export is always a proposal. |
 | Save a project skill | the skill proposal's Accept | `writeSkill` only proposes; `commit` refuses skill proposals. |
 | Confirm anatomy tags | `accept $p` on an `anatomy --tag` proposal | Kim confirms tags once per glyph; the model's `commit` cannot confirm them. |
+| File a ticket on GitHub | the Report form's Open GitHub issue | It speaks for the designer outside the editor. The agent's `ticket` only drafts. |
 | Open files from disk | File menu (open folder, zip, .glyphs; link a folder) | Needs the browser's file picker, which only a person's click can open. |
 
 `render` stays a CLI and canvas command with no model tool: the agent reads geometry through `inspect`, `measure` and `check`, and sees the canvas through the images the chat attaches, so an SVG string would cost tokens and show it nothing new.
@@ -314,6 +316,7 @@ Each source was opened again on 11 December 2026. "Checked" means the page loade
 
 ## Decisions
 
+- **2026-12-14. The agent drafts tickets; the person files them.** `ticket` checks a draft against its kind (`src/diag/ticketKinds.json`) and shows it as a card in the chat that opens the Report form filled in. Filing it on GitHub stays the person's click. See [problems and diagnostics](problems-and-diagnostics.md#tickets-the-agent-drafts).
 Kim Granlund decided these on 11 December 2026.
 
 - **2026-12-11. Path booleans:** they sit behind one interface. Start with a pure JS library, then benchmark WebAssembly on the 200-glyph ink-outline pass.
