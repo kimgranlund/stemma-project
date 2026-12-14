@@ -72,9 +72,10 @@ function editsAfterAwait() {
       const body = src.slice(start, close(src, start, '{', '}'));
       const firstAwait = body.search(/\bawait\b/);
       if (firstAwait < 0) continue;
-      for (const call of body.slice(firstAwait).matchAll(/\btools\.edit\(/g)) {
+      // edit names its caller; any other tool that edits, or a read of the running caller, after a wait is flagged.
+      for (const call of body.slice(firstAwait).matchAll(/\b(?:tools|t)\.(edit|tune|recipes|spacing|draw|derive|anatomy|apply|reference|ticket|writeSkill)\(|\bcallerNow\(|\.act\(/g)) {
         const at = firstAwait + /** @type {number} */ (call.index) + call[0].length;
-        out.push({ file, line: src.slice(0, start + at).split('\n').length, args: body.slice(at, close(body, at, '(', ')')) });
+        out.push({ file, line: src.slice(0, start + at).split('\n').length, what: call[0], args: body.slice(at, close(body, at, '(', ')')) });
       }
     }
   }
@@ -85,5 +86,8 @@ test('an edit an async function makes after a wait names its caller, since the c
   const found = editsAfterAwait();
   // The scan finds the known ones (apply, reference, restore, a reopened proposal), so it can fail.
   assert.ok(found.length >= 4, `the scan finds edits after a wait: ${found.length}`);
-  for (const f of found) assert.match(f.args, /\bcaller\b/, `${f.file}:${f.line} edits after a wait without naming its caller`);
+  for (const f of found) {
+    assert.match(f.what, /\.edit\($/, `${f.file}:${f.line} calls ${f.what} after a wait; take the caller before the wait and pass it to edit`);
+    assert.match(f.args, /[,{]\s*caller\b/, `${f.file}:${f.line} edits after a wait without naming its caller`);
+  }
 });

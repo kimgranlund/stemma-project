@@ -202,6 +202,9 @@ export function sessionApi(shared, { listeners, canvas, selectionSummary, select
      * waits on workers is the person's; a tool that waits takes the caller before it waits and passes it
      * on (apply, restore). untilSettled keeps it until fn's promise settles, for a replay, where nothing
      * else runs meanwhile. The model's tool dispatch runs each call in it.
+     * Two calls with untilSettled must not overlap: the later one's restore would undo the earlier one's
+     * caller out of order. Replays run one act at a time, so they never do. callerNow() reads every kind
+     * but the agent as the person; the web and MCP surfaces will need their own kinds here (issue #300).
      * @template T @param {'agent' | 'person'} caller @param {() => T} fn @param {{ untilSettled?: boolean }} [opts] @returns {T}
      */
     asCaller(caller, fn, { untilSettled = false } = {}) {

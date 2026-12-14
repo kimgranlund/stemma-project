@@ -115,6 +115,8 @@ export function projectTools(shared) {
       const f = shared.api.files;
       if (!f) throw new Error(`${action ?? 'project'}: saving and opening are not available here: no project store is attached to this session.`);
       const person = by === 'person';
+      // Taken before any wait: the person's restore follows the running caller (a replayed agent act stays the agent's).
+      const caller = person ? shared.callerNow() : 'agent';
       // Dropping unsaved changes cannot be undone, so it is the person's step, like accepting an export.
       if (discard && !person) throw new Error(`project: the agent cannot drop unsaved changes. Save first (action save), or ask the person to run "${action === 'new' ? `new ${name ?? 'NAME'}` : `open ${project ?? 'NAME'}`} --discard".`);
       if (action === 'accept' && !person) throw new Error('project: accepting an export writes a file outside the editor, so only the person accepts it (the Accept button, or "accept $p3").');
@@ -141,8 +143,7 @@ export function projectTools(shared) {
         case 'accept': return f.accept(id);
         case 'checkpoint': return f.checkpoint({ name, why });
         case 'checkpoints': return f.checkpoints();
-        // The agent's restore is judged as the agent's after the store's reads; the person's follows the running caller.
-        case 'restore': return f.restore({ checkpoint: name, ...(person ? {} : { caller: 'agent' }) });
+        case 'restore': return f.restore({ checkpoint: name, caller });
         default: throw new Error(`project: action is save, copy, list, open, new, delete, storage, free, export, accept, checkpoint, checkpoints or restore, not ${action}`);
       }
     },

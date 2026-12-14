@@ -39,9 +39,11 @@ export function checkpointTools({ session, store, now, save, projectId }) {
    * that name, or by id), as one edit: restoreGlyphs. A "Before restore"
    * checkpoint is taken first, so the restore can be undone after a reload too.
    * Over the agent's review threshold the agent's restore is a proposal, like any of its edits (src/core/policy.js).
-   * @param {{ checkpoint?: string, caller?: 'agent' | 'person' }} [opts] caller: who asks, taken before the store's reads; else the running caller.
+   * @param {{ checkpoint?: string, caller?: 'agent' | 'person' }} [opts] caller: who asks, taken before the store's reads.
    */
   async function restore({ checkpoint: ref, caller } = {}) {
+    // Who asks is taken by the caller before the store's reads, so the edit after them is judged right.
+    if (caller !== 'agent' && caller !== 'person') throw new Error(`restore: say who asks (caller "agent" or "person"), not ${JSON.stringify(caller)}`);
     const all = await readCheckpoints();
     if (!ref) throw new Error(`restore: name a checkpoint. Checkpoints: ${all.map((c) => c.name).join(', ') || 'none yet'}`);
     const c = all.find((x) => x.id === ref) ?? all.filter((x) => x.name.toLowerCase() === String(ref).toLowerCase()).pop();
@@ -53,7 +55,7 @@ export function checkpointTools({ session, store, now, save, projectId }) {
     const before = await checkpoint({ name: `Before restore ${c.name}`, why: `Taken automatically before restoring ${c.name}` });
     // The masters go back first, so restoreGlyphs finds a layer slot for every master it restores.
     const steps = [...(plan.project ? [{ op: 'restoreProject', args: plan.project }] : []), { op: 'restoreGlyphs', args: plan.args }];
-    const r = session.tools.edit(steps, { why: `Restore ${c.name}`, ...(caller ? { caller } : {}) });
+    const r = session.tools.edit(steps, { why: `Restore ${c.name}`, caller });
     return {
       restored: c.name, scope: plan.scope, ...(r.fields ? { fields: r.fields } : {}), ...(r.proposal ? { proposal: r.proposal, reason: r.reason } : { applied: true, undoLabel: r.undoLabel }),
       changed: plan.changed, created: plan.created, deleted: plan.deleted, ...(Object.keys(plan.renamed).length ? { renamed: plan.renamed } : {}),
