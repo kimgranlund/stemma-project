@@ -84,8 +84,11 @@ if (args.includes('--selftest')) {
     const found = c.scan(c.bad);
     // A check with several rules lists the key each rule must produce, so every rule is proven, not just one.
     const missed = (c.expect ?? []).filter((k) => !found.some((v) => v.key === k));
+    // exact: the fixture's good parts must stay unflagged too, so a check that flags too much fails.
+    const extra = c.exact ? [...new Set(found.map((v) => v.key))].filter((k) => !c.expect.includes(k)) : [];
     if (!found.length) { failed++; console.error(`selftest: ${c.name} did not flag its negative control`); }
     else if (missed.length) { failed++; console.error(`selftest: ${c.name} missed ${missed.join(', ')} in its negative control`); }
+    else if (extra.length) { failed++; console.error(`selftest: ${c.name} also flagged ${extra.join(', ')}, which its negative control covers`); }
     else console.log(`selftest: ${c.name} flags its negative control (${found.length})`);
   }
   process.exit(failed ? 1 : 0);

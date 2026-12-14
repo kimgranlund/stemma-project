@@ -7,7 +7,7 @@ These hold everywhere, so this file has no `paths`. The files in `.claude/rules/
 - **F4, minor.** Entry files stay short enough to read in one go.
 - **F5, major.** A fact has one home: a rule in `.claude/rules/`, a decision in `docs/design/` (dated, in its Decisions section), a recipe in an `INSTRUCTIONS.md`. *Check:* `decisions`: each `docs/design/*.md` has a Decisions section whose entries are dated (older undated ones are in the baseline).
 - **X1, X2.** Run `npm run validate` (about two seconds) while working and `npm run check` before pushing. A `Stop` hook runs validate before a session ends, and the Check workflow (`.github/workflows/check.yml`) runs the same `npm run check` on every pull request and push to main.
-- **X3.** Every lint check ships a fixture that must fail; `node scripts/lint/index.mjs --selftest` runs them. A check that never fails proves nothing.
+- **X3.** Every lint check ships a fixture that must fail; `node scripts/lint/index.mjs --selftest` runs them, and a check marked `exact` must also leave its fixture's good parts unflagged. A check that never fails proves nothing.
 - **X7.** Generated files say so and are rebuilt, never edited by hand.
 - **X4.** Keep the agent's prompt to names and one-line summaries; arguments, examples and recipes load on demand (`describe`, skills, folder entry files). *Check:* `prompt-budget` caps `gateway/system.md`, each tool description and the whole tool list, and refuses examples in descriptions.
 - **X8.** A slice starts from its section in a design doc, and a long slice is built in a fresh session with a written definition of done.
