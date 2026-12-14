@@ -112,7 +112,7 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
   }
 
   const script = scriptRecorder(s, { masterName });
-  const { normalizeSteps, stepMasters, diffGlyphs, kerningPreview, applyGlyphChanges, newlyBrokenComponents, componentRefusal, metaDiff, metaStale, staleReads, fieldRecord } = changeHelpers(s, { masterName, mintId: script.mint });
+  const { normalizeSteps, stepMasters, diffGlyphs, kerningPreview, applyGlyphChanges, newlyBrokenComponents, componentRefusal, metaDiff, metaStale, staleReads, fieldRecord } = changeHelpers(s, { masterName, mintId: script.mint, useOps: script.useOps });
 
   /**
    * Run a worker job until its answer is for the font as it is now: a job carries the font

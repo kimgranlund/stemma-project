@@ -39,12 +39,14 @@ Atlas.stemma/
 ├── history/
 │   ├── index.jsonl             one line per request: id, time, why, glyphs touched
 │   ├── sessions/*.jsonl        full log of one agent session
+│   ├── scripts/*.stemma-script the session's script, without request text; kept with the index
 │   └── checkpoints/*.json      checkpoint: glyph list, base revisions, object refs
 ├── proposals/*.json            open propose-then-accept changes
 ├── proof/samples.json          saved proof samples: text, size, direction, language, features, active occurrence
 ├── proof/builds.json           a receipt per built font: file name, SHA-256 of its bytes, revision, target
 ├── objects/                    content-addressed .glif snapshots for checkpoints
 ├── vocab/unknown.json          words the vocabulary did not know, with their requests
+├── vocab/scripts/*.stemma-script the session's script with the request text, kept local
 ├── skills/*.md                 the project's own chat skills; replace built-ins of the same name; the chat proposes, the designer saves
 ├── attachments/<sha256>.<ext>  images sent in the chat or traced over, named by the hash of their bytes (chat-images.md)
 ├── eval/cases/, eval/runs/
@@ -444,3 +446,4 @@ All checked on 11 December 2026.
 Variable fonts (11 December 2026): fontTools 4.69.1, read that day as installed with fontmake 3.12.2: `fontTools/varLib/__init__.py` (what goes in `fvar`, `avar`, `STAT`, `gvar`, `HVAR` and `MVAR`; `_add_stat` names the axes only), `fontTools/varLib/models.py` (`getDeltas` rounds each delta before the next), `fontTools/cu2qu/cu2qu.py` (`curves_to_quadratic`) and `fontTools/ttLib/tables/TupleVariation.py` (packed deltas: `0x80` zero runs, `0x40` word runs, 64 to a run; a point count of 0 means every point). The OpenType chapters on learn.microsoft.com could not be fetched from the build session, so the table layouts rest on fontTools' readers and on OTS and fontTools accepting every font built (`scripts/check-fonts.py`).
 
 Features (12 December 2026): the [OpenType Feature File Specification](https://github.com/adobe-type-tools/afdko/blob/develop/docs/OpenTypeFeatureFileSpecification.md), document version 1.27, read that day; fontTools 4.69.1 `feaLib/parser.py`, `feaLib/builder.py` and `otlLib/builder.py` (ported: lookup grouping, substitution promotion, chained rules, class pair subtables, GDEF inference) and ufo2ft 3.11.0 `featureWriters/` (skip mode and `# Automatic Code`, include directories, the kern and mark lookups' flags and filtering sets), read and run that day with fontmake 3.12.2 and uharfbuzz 0.57.0.
+- **2026-12-14. Session scripts are saved in two copies.** `history/scripts/<session>.stemma-script` is committed and has no `# request:` lines; `vocab/scripts/<session>.stemma-script`, which `.gitignore` already keeps local, has the whole script. Both are rewritten whole by each save that writes history, and neither is dropped after `keepSessionsDays`. See `foundation-gaps.md`.

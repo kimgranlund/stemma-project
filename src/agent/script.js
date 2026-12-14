@@ -13,9 +13,14 @@
 //   rec.text()                             // the script, one line each, view lines included
 //   rec.mint(name, taken)                  // a created glyph's id: a queued one, else a new ULID
 //   rec.queueIds('K=01JF…, L=01JF…')       // replay: the ids the next act reuses
+//   rec.useOps(['moveNodes'])              // ops an act ran, for the saved file's "# ops" line
+//   rec.restart()                          // another font opened: the saved file starts here
+//   await rec.file({ registry, project })  // the saved file: header and the acts since restart
 
 import { settingsOf } from '../core/model.js';
 import { ulid } from '../core/ids.js';
+import { modelDigest } from '../core/digest.js';
+import { scriptHeader } from './scriptFile.js';
 
 /** One "name=ULID" piece of a "# ids" line: the name runs up to the last "=", and the ULID is Crockford base 32. */
 const ID_PAIR = /^\s*(.+)=\s*([0-9A-HJKMNP-TV-Z]{26})\s*$/i;
@@ -33,6 +38,11 @@ export function scriptRecorder(s, { masterName }) {
   let minted = [];
   /** On replay, the ids a "# ids" line named, by glyph name, for the act after it. */
   const queued = new Map();
+  /** Where the saved file starts: the script's length, and the font, when the session began or last opened a font. */
+  let startAt = s.script.length;
+  let startFont = s.font;
+  /** The ops acts ran since then, for the saved file's "# ops" line. */
+  let used = new Set();
 
   /** What a fresh session on this font starts with for the all-masters mode (the font's own setting). */
   const defaultAllMasters = () => !!settingsOf(s.font).font.moveInAllMasters;
@@ -138,6 +148,33 @@ export function scriptRecorder(s, { masterName }) {
         else if (piece.includes('=')) name = '';
         else name += `${piece},`;
       }
+    },
+    /** @param {Iterable<string>} names ops an act ran (an edit's steps), for the saved file's "# ops" line */
+    useOps(names) { for (const n of names) if (n) used.add(n); },
+    /**
+     * Another font opened: the saved file starts at the next line, from that font, and the next act
+     * writes its view lines whole, as on a fresh session.
+     */
+    restart() { startAt = s.script.length; startFont = s.font; used = new Set(); seen = null; minted = []; queued.clear(); },
+    /**
+     * The saved file (docs/design/foundation-gaps.md, "Saved, versioned scripts"): the header, then
+     * every line since the session began or last opened a font. committed: the same with the
+     * "# request:" lines taken out, for the copy git keeps (the designer's own words stay local).
+     * Null when no act has been written since.
+     * @param {{ registry: Parameters<typeof scriptHeader>[0]['registry'], project?: string | null }} opts
+     * @returns {Promise<{ text: string, committed: string } | null>}
+     */
+    async file({ registry, project = null }) {
+      const entries = s.script.slice(startAt);
+      if (!entries.some((e) => e.by !== 'view' && !e.line.startsWith('#'))) return null;
+      // A font that is not plain JSON cannot be digested; the header then says nothing about where it starts.
+      let from = null;
+      try { from = await modelDigest(startFont); } catch { from = null; }
+      const header = scriptHeader({ registry, used: [...used], project, from });
+      const lines = entries.map((e) => (e.error ? `# failed (${e.by}): ${e.line}` : e.line));
+      const text = [header, ...lines].join('\n') + '\n';
+      const committed = [header, ...lines.filter((l) => !/^#\s*request:/.test(l))].join('\n') + '\n';
+      return { text, committed };
     },
     /** After an act that recorded no line (a replay, a step that is not replayed): its ids are spent. */
     spendIds() { minted = []; queued.clear(); },

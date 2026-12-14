@@ -113,6 +113,7 @@ export function sessionApi(shared, { listeners, canvas, selectionSummary, select
       s.selection.clear(); s.sets.clear(); s.proposals.clear(); s.exports.clear(); s.questions.clear();
       s.undoStack = []; s.redoStack = []; s.preview = null; s.highlight = null; s.lastFind = null; s.line = null; s.lineText = null; s.occurrence = null; s.proofText = null; s.proofGap = null; s.proofOccurrence = null; s.proofFeatures = { calt: true }; s.featureCode = null; s.selectionInChat = true;
       s.allMasters = settingsOf(font).font.moveInAllMasters;
+      script.restart(); // the saved script starts from this font
       s.log.push({ tool: 'open', font: font.familyName });
       emit('font');
     },
@@ -150,6 +151,12 @@ export function sessionApi(shared, { listeners, canvas, selectionSummary, select
     scriptLength: () => script.length,
     /** @param {string} pairs the rest of a "# ids K=…, L=…" line: the ids the next act reuses (runCommand) */
     queueIds: (pairs) => script.queueIds(pairs),
+    /**
+     * The saved script for this session since it began or last opened a font: { text, committed }
+     * (committed has no "# request:" lines), or null with no act yet. The store saves it (fileSave.js).
+     * @param {{ project?: string | null }} [opts]
+     */
+    scriptFile: ({ project = null } = {}) => script.file({ registry, project }),
     /** After an act, recorded or not: drop the ids it minted and the ids queued for it (runCommand). */
     spendIds: () => script.spendIds(),
     /** @param {{ by?: 'agent' | 'person' }} [opts] */

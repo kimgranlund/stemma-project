@@ -15,16 +15,18 @@ const LOCAL_REPAIR = new Set(['node', 'handle', 'segment', 'path']);
 
 /**
  * @param {any} s the session state
- * @param {{ masterName: (id: string) => string, mintId?: (name: string, taken: Set<string>) => string }} helpers
+ * @param {{ masterName: (id: string) => string, mintId?: (name: string, taken: Set<string>) => string, useOps?: (names: string[]) => void }} helpers
  *   mintId: makes a created glyph's id (the session script's, which reuses an id a replayed script recorded)
+ *   useOps: told the ops of every edit, for the saved script's "# ops" line
  */
-export function changeHelpers(s, { masterName, mintId = () => ulid() }) {
+export function changeHelpers(s, { masterName, mintId = () => ulid(), useOps = () => {} }) {
   /**
    * Normalize edit steps: local ids in the arguments, and the glyph and master a
    * full address names (n/Bold/p1/n4). A step with no glyph keeps none: it runs
    * on the glyph the edit created last, else the edit's default glyph.
    */
   function normalizeSteps(steps) {
+    useOps(steps.map((step) => step?.op));
     return steps.map((step) => {
       checkStep(step);
       const args = step.args ?? {};

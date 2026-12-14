@@ -5,8 +5,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRegistry } from '../src/core/registry.js';
 import { registry } from '../src/kernel/index.js';
-import { scriptHeader, readScriptHeader, opsDrift, SCRIPT_FORMAT } from '../src/agent/scriptFile.js';
-import { canonicalJSON } from '../src/core/digest.js';
+import { scriptHeader, readScriptHeader, opsDrift, replayScript, SCRIPT_FORMAT } from '../src/agent/scriptFile.js';
+import { canonicalJSON, modelDigest } from '../src/core/digest.js';
 import { createSampleFont } from '../src/data/sampleFont.js';
 import { createSession } from '../src/agent/session.js';
 import { runCommand } from '../src/agent/cli.js';
@@ -128,4 +128,60 @@ test('opsDrift names the used ops whose arguments changed or that are gone, and 
   assert.match(opsDrift(bare, tiny(undefined, { dx: { type: 'integer' } })).warning ?? '', /does not say which operations/);
   // No header, or none with "# ops": nothing can be told.
   assert.deepEqual(opsDrift(null, then), { same: false, changed: [], gone: [], warning: null });
+});
+
+test('a save writes the session script; replayed from the font it starts from, it rebuilds the saved font', async () => {
+  const { setup } = await import('./support/files.js');
+  const { session, run, rootFS } = setup();
+  const start = structuredClone(session.font);
+  session.noteLine('# request: make the stem wider, please');
+  await run('edit moveNodes ids=n2 dx=10 dy=0 -- Widen the stem');
+  await run('edit createGlyph glyph=K');
+  await run('save');
+  const read = (/** @type {string} */ end) => new TextDecoder().decode(rootFS.files.get([...rootFS.files.keys()].find((p) => p.endsWith(end))));
+  const committed = read('history/scripts/test0001.stemma-script');
+  const local = read('vocab/scripts/test0001.stemma-script');
+  // git's copy has no request text; the local one keeps it. Both open with the header.
+  assert.ok(!committed.includes('# request:'));
+  assert.match(local, /^# request: make the stem wider, please$/m);
+  const header = readScriptHeader(committed);
+  assert.deepEqual(Object.keys(header?.ops?.used ?? {}), ['createGlyph', 'moveNodes']);
+  assert.equal(header?.from, await modelDigest(start));
+  assert.equal(opsDrift(header, registry).warning, null);
+
+  const replayOn = async (/** @type {string} */ text) => {
+    const s = createSession({ font: structuredClone(start), glyph: 'n' });
+    const r = await replayScript(text, { registry, run: (line) => runCommand(s, line, { record: false }) });
+    return { s, r };
+  };
+  // The font's content, without the project record the save itself adds (its folder and manifest).
+  const content = (/** @type {any} */ font) => modelDigest({ ...font, project: null });
+  const { s, r } = await replayOn(committed);
+  assert.deepEqual(r, { warning: null, failures: [] });
+  assert.equal(await content(s.font), await content(session.font));
+  // The control: one line changed, and the replay no longer rebuilds it.
+  const edited = await replayOn(committed.replace('dx=10', 'dx=11'));
+  assert.notEqual(await content(edited.s.font), await content(session.font));
+
+  // A save with no new change leaves the script; the next change rewrites it whole, header first.
+  assert.equal((await run('save')).filesChanged, 0);
+  await run('glyph n');
+  await run('edit moveNodes ids=n2 dx=1 dy=0 -- Nudge');
+  await run('save');
+  const again = read('history/scripts/test0001.stemma-script');
+  assert.equal(again.match(/^# stemma-script/gm)?.length, 1);
+  assert.match(again, /dx=1 dy=0 -- Nudge/);
+});
+
+test('opening a font starts the saved script over, from that font', async () => {
+  const s = createSession({ font: createSampleFont(), glyph: 'n' });
+  await runCommand(s, 'edit moveNodes ids=n2 dx=10 dy=0');
+  const other = createSampleFont();
+  s.loadFont(other);
+  assert.equal(await s.scriptFile(), null, 'no act since the font opened');
+  await runCommand(s, 'edit createGlyph glyph=K');
+  const f = await s.scriptFile();
+  assert.ok(f && !f.text.includes('moveNodes'));
+  assert.match(f?.text ?? '', /^glyph n$/m, 'the first act after opening writes its view lines whole');
+  assert.equal(readScriptHeader(f?.text ?? '')?.from, await modelDigest(other));
 });

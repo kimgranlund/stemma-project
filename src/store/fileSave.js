@@ -51,6 +51,15 @@ export function saveState({ store, session, now, newSessionId, attachments, hook
     sessionId ??= newSessionId();
     const extra = { extraFiles: { ...extraFiles }, removeFiles: [...removeFiles] };
     for (const fn of hooks.beforeSave) await fn(extra);
+    // The session script, saved whole with each save that writes history: the copy git keeps, without
+    // the designer's own request text, in history/scripts/, and the full one in vocab/scripts/, which
+    // stays local (docs/design/foundation-gaps.md, "Saved, versioned scripts"). A save with no new
+    // change leaves it, so the lines read or typed since (the save itself) never make a save write.
+    const script = pending.length ? await session.scriptFile?.({ project: projectId() }) : null;
+    if (script) {
+      extra.extraFiles[`history/scripts/${sessionId}.stemma-script`] = script.committed;
+      extra.extraFiles[`vocab/scripts/${sessionId}.stemma-script`] = script.text;
+    }
     const attached = attachments?.pending(backgroundImageHashes(session.font)) ?? {};
     Object.assign(extra.extraFiles, attached);
     const words = session.words;
