@@ -74,7 +74,7 @@ A line-fill glyph is measured as two things: its **envelope** (the solid letterf
 1. **Detect.** Measure the ink's stroke widths and the paper gaps between ink along rows and columns. Many short, regular gaps between thin strokes mean hatching.
 2. **Envelope.** Close the ink (dilate, then erode) by just over half the widest regular gap, so the lines merge into a solid shape and the real counters stay open. The envelope's stroke width, contrast and terminals are measured as for a solid glyph.
 3. **Fill.** Line weight (median stroke of the lines), gap, pitch (weight plus gap), strands across a stroke (the ink runs met per run across the envelope, along rows and columns), and direction: from the structure tensor of the ink in small tiles, the spread of line directions says whether the lines are parallel hatching (one angle) or follow the form (many angles).
-4. **Flag.** Detection reports `line-fill` on the glyph and the panel, and the glyph's strokes, contrast and traits are measured on the envelope. `reference brief` and `score` do not use it yet; that is the rest of #299.
+4. **Flag.** Detection reports `line-fill` on the glyph and the panel, and the glyph's strokes, contrast and traits are measured on the envelope. `reference brief`, `trace`, `compare` and `score` use it too (docs/design/reference-images.md, 14 December 2026).
 
 What this does not do yet: split a figure into regions (ball, bowl, spine, tail) with a fill rule each, or rebuild the strands. Those stay with #299 and the line-fill treatment, #295.
 

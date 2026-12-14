@@ -93,8 +93,8 @@ export function referenceTools(shared) {
 
     if (action === 'trace') {
       const place = placementOf(layer, hash, 'trace');
-      const t = traceReference(r, place, { region: input.region ?? null, mode: input.mode ?? 'curves', tolerance: input.tolerance, maxPoints: input.points ?? Infinity, minArea: input.minArea });
-      const result = { ...where, action, mode: t.mode, tolerance: t.tolerance, window: t.window, outlines: t.landmarks };
+      const t = traceReference(r, place, { region: input.region ?? null, mode: input.mode ?? 'curves', tolerance: input.tolerance, maxPoints: input.points ?? Infinity, minArea: input.minArea, asDrawn: !!input.asDrawn });
+      const result = { ...where, action, mode: t.mode, tolerance: t.tolerance, window: t.window, outlines: t.landmarks, ...(t.lineFill ? { lineFill: t.lineFill } : {}) };
       if (input.apply === false) return { ...result, points: t.paths.map((p) => p.points), applied: null };
       const steps = [];
       // addPath and deletePath run in every master, so every master's paths count, not only this one's.
@@ -115,7 +115,7 @@ export function referenceTools(shared) {
       if (!layer) throw new Error(`reference compare: no glyph ${glyph}`);
       const place = placementOf(layer, hash, 'compare');
       const ink = inkOf(layer, master.id).layer;
-      const c = await compareReference(r, place, ink.paths, { region: input.region ?? null });
+      const c = await compareReference(r, place, ink.paths, { region: input.region ?? null, asDrawn: !!input.asDrawn });
       const { diff, ...numbers } = c;
       const text = { ...where, action, ...numbers, verdict: c.pass ? `passes: IoU ${c.iou} ≥ ${c.passAt}` : `does not pass yet: IoU ${c.iou} < ${c.passAt}; fix the differences and compare again`, image: diff ? `diff image ${diff.width}×${diff.height} px follows: ${DIFF_LEGEND}` : null };
       return diff ? { toolContent: text, toolImages: [{ media_type: 'image/png', data: toBase64(diff.png) }] } : text;
@@ -123,7 +123,7 @@ export function referenceTools(shared) {
 
     if (action === 'brief') {
       const place = placementOf(layer, hash, 'brief');
-      const b = briefReference(r, place, { region: input.region ?? null, capHeight: master.metrics?.capHeight });
+      const b = briefReference(r, place, { region: input.region ?? null, capHeight: master.metrics?.capHeight, asDrawn: !!input.asDrawn });
       return { ...where, action, ...b };
     }
 
@@ -131,7 +131,7 @@ export function referenceTools(shared) {
       if (!layer) throw new Error(`reference score: no glyph ${glyph}`);
       const place = placementOf(layer, hash, 'score');
       const ink = inkOf(layer, master.id).layer;
-      const m = scoreReference(r, place, ink.paths, { region: input.region ?? null, capHeight: master.metrics?.capHeight });
+      const m = scoreReference(r, place, ink.paths, { region: input.region ?? null, capHeight: master.metrics?.capHeight, asDrawn: !!input.asDrawn });
       return { ...where, action, ...m, verdict: m.off.length ? `${m.matched} of ${m.scored} facets match; off: ${m.off.join(', ')}` : `all ${m.scored} measured facets match` };
     }
 
