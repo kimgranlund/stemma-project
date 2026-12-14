@@ -2,17 +2,7 @@
   "arg-names": {},
   "citations": {},
   "cli-parity": {},
-  "decisions": {
-    "docs/design/agent-evals.md undated decision": 3,
-    "docs/design/agent-tool-api.md undated decision": 20,
-    "docs/design/bezier-editor-spec.md undated decision": 26,
-    "docs/design/code-rubric.md undated decision": 7,
-    "docs/design/glyphs-study.md no decisions": 1,
-    "docs/design/lexicon-taxonomy-ontology.md no decisions": 1,
-    "docs/design/model-gateway.md undated decision": 4,
-    "docs/design/skills.md undated decision": 7,
-    "docs/design/stemma-project-folder.md undated decision": 53
-  },
+  "decisions": {},
   "deps": {},
   "duplicates": {},
   "event-switch": {},

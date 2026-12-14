@@ -171,6 +171,10 @@ Kim Granlund decided these on 11 December 2026.
 - **Curves:** v1 is cubic only. Quadratics are read and preserved, and Hobby curves come later.
 - **Order:** smart and corner components come before multiple masters.
 
+## Decisions
+
+- **2026-12-14. This study records what Glyphs does; it decides nothing itself.** Its "Implications for Stemma" became decisions in the docs that act on them (bezier-editor-spec.md, agent-tool-api.md, stemma-project-folder.md), which hold them dated. The section exists so the `decisions` lint check (F5) can tell a study from a doc that lost its decisions.
+
 ## Sources
 
 All checked on 11 December 2026.
