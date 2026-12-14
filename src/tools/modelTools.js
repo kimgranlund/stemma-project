@@ -53,10 +53,10 @@ function specs(registry) {
     {
       name: 'metrics',
       effect: 'read-only',
-      description: 'Spacing metrics of any glyphs, not only the one in view: advance width (what "width" means), left and right sidebearings, and the outline bounds, per master. Use it for "How wide is the Bold o?" or to match one glyph\'s spacing to another\'s.',
+      description: 'Spacing metrics of any glyphs, not only the one in view: advance width (what "width" means), left and right sidebearings, and the outline bounds, per master and per intermediate (brace) layer. Use it for "How wide is the Bold o?" or to match one glyph\'s spacing to another\'s.',
       input_schema: {
         type: 'object',
-        properties: { glyphs: strList('Glyph names, or ["all"]. Default: the glyph in view.'), master: str('One master by name. Default: every master.') },
+        properties: { glyphs: strList('Glyph names, or ["all"]. Default: the glyph in view.'), master: str('One layer: a master by name, or an intermediate layer as Light~i1. Default: every master and intermediate layer.') },
         additionalProperties: false,
       },
       run: (s, i) => s.tools.metrics(i.glyphs, i.master ? { master: i.master } : {}),
