@@ -34,6 +34,7 @@ Everything you run that is not the app: the dev server, validators, the lint che
 | `make-features-fixture.py` | Regenerates test/fixtures/features/expected.json: the feature-compiler fixture (test/support/features.js) built by Stemma and by fontmake from the same UFO sources, shaped by … |
 | `make-glyphs-fixture.py` |  |
 | `make-hatched-zero.mjs` | Writes evals/images/hatched-zero.png: a 0 with contrast drawn as horizontal hairlines filling its shape (a line-fill, issue #299), for the eval case that traces a line-fill as its … |
+| `make-lettering-colour.mjs` | Writes evals/images/lettering-colour.png: seven interlocking diagonal words of three monoline strokes, red and blue in turn on white, drawn as test/specimenTool.test.js draws … |
 | `make-specimen-page.mjs` | Writes evals/images/specimen-page.png: the synthetic specimen page of test/fixtures/specimenPage.js as a palette PNG, for the read-specimen eval cases … |
 | `make-ufo-fixture.py` | Regenerates test/fixtures/external: two UFO 3 masters and a designspace written by fontTools, with components, anchors, guidelines, a qcurve, a background layer, an axis map, an … |
 | `make-variable-fixture.py` | Writes test/fixtures/export/expected-variable.json: what fontmake's variable font of test/fixtures/export (the designspace scripts/make-export-fixture.py writes) holds, for … |

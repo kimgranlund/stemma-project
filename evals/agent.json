@@ -2281,6 +2281,47 @@
    ]
   },
   {
+   "id": "image-read-lettering",
+   "category": "image",
+   "images": [
+    "images/lettering-colour.png"
+   ],
+   "turns": [
+    "This is a hand-lettered poster I love, in red and blue (record it as poster; it's a test image, no URL, no licence). Read it: how many words are there, and which colours are they in?"
+   ],
+   "touches": [],
+   "changesNothing": true,
+   "calls": [
+    {
+     "tool": "reference",
+     "input": {
+      "action": "specimen",
+      "image": "sha256:61d9c3a2336261ed41a213d2414ea37de3f0e0af4791825cad278e790a25d654",
+      "id": "poster",
+      "source": {
+       "title": "Synthetic lettering poster",
+       "licence": "test image",
+       "note": "no URL"
+      }
+     }
+    }
+   ],
+   "expect": [
+    {
+     "reference": "poster",
+     "kinds": [
+      "settingPanel"
+     ],
+     "tags": {
+      "panel-1": [
+       "lettering"
+      ]
+     },
+     "fused": 7
+    }
+   ]
+  },
+  {
    "id": "kern-pair-light",
    "category": "kerning",
    "turns": [
