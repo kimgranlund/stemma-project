@@ -317,7 +317,8 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
   // a turn runs a click stops it, and the CSS draws the stop mark. The second click of a
   // double-click is ignored, so a double-click on Send does not stop its own turn and one on Stop
   // does not send the draft (or the images and answers a stopped turn puts back). A click that
-  // lands just after a turn ends on its own was meant as Stop, so it is ignored too, and a held
+  // lands just after a turn ends was meant as Stop, so it is ignored too. The cost: a Stop clicked
+  // within the double-click interval of its Send is dropped until the person pauses, and a held
   // key's repeat is dropped. Space never reaches a button here: the canvas takes it for panning.
   const SETTLE_MS = 300;
   let idleSince = -Infinity;
