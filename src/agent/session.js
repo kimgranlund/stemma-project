@@ -166,9 +166,13 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
   // A tool that declares needs asks the surface each time it is called, whoever calls it (a command line
   // under any spelling, a pane, the agent, a replay), and is refused before it runs (src/surfaces/).
   const gated = (/** @type {string} */ name, /** @type {any} */ fn) => {
-    const needs = Object.hasOwn(toolNeeds, name) ? toolNeeds[name] : MODEL_TOOLS.needs(name);
-    if (!needs.length || typeof fn !== 'function') return fn;
+    // A malformed need (which the lint check surface-needs refuses) fails each call of that tool, not the session's start.
+    /** @type {string[] | Error} */
+    let needs;
+    try { needs = Object.hasOwn(toolNeeds, name) ? toolNeeds[name] : MODEL_TOOLS.needs(name); } catch (err) { needs = /** @type {Error} */ (err); }
+    if (Array.isArray(needs) && !needs.length || typeof fn !== 'function') return fn;
     return (/** @type {any[]} */ ...args) => {
+      if (!Array.isArray(needs)) throw needs;
       const no = refusal(needs);
       if (no) throw new SurfaceRefusal(name, no.problem, no.missing);
       return fn(...args);
