@@ -33,6 +33,9 @@ const AGENT_RUN = fileURLToPath(new URL('./agent-run.mjs', import.meta.url));
 const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8', maxBuffer: 64 << 20, stdio: ['ignore', 'pipe', 'pipe'] });
 const gitShow = (ref, path) => { try { return git('show', `${ref}:${path}`); } catch { return null; } };
 
+/** Text from a model or a failure, made safe to print in a workflow log: one line, no workflow commands. */
+export const plain = (text) => String(text).replace(/\s+/g, ' ').replace(/::/g, ': :').slice(0, 300);
+
 /**
  * The case ids to run live, by case file, from the run files a change adds or edits: every record
  * that claims a pass in an added file, and in an edited one only such records that differ from the
@@ -43,7 +46,8 @@ const gitShow = (ref, path) => { try { return git('show', `${ref}:${path}`); } c
 export function casesToRun(runs) {
   const out = new Map();
   for (const { run, before } of runs) {
-    const file = run?.casesFile ?? 'evals/agent.json';
+    // The run file is the change's own text, so its case file name is made safe to print.
+    const file = plain(run?.casesFile ?? 'evals/agent.json');
     const old = new Set((before?.repeats ?? []).flatMap((rep) => (rep.records ?? []).map((r) => `${rep.repeat ?? 1}|${JSON.stringify(r)}`)));
     const ids = out.get(file) ?? [];
     for (const rep of run?.repeats ?? []) for (const rec of rep.records ?? []) {
@@ -77,11 +81,10 @@ export function liveCases(ids, base, head) {
 /** The effort the change's runs for a case file were recorded at, when they agree; else the config's. */
 export function effortOf(runs, file) {
   const efforts = new Set(runs.filter(({ run }) => (run?.casesFile ?? 'evals/agent.json') === file).map(({ run }) => run?.effort).filter(Boolean));
-  return efforts.size === 1 ? [...efforts][0] : null;
+  const effort = efforts.size === 1 ? String([...efforts][0]) : null;
+  return effort && /^[a-z]+$/.test(effort) ? effort : null;
 }
 
-/** Text from a model or a failure, made safe to print in a workflow log: one line, no workflow commands. */
-export const plain = (text) => String(text).replace(/\s+/g, ' ').replace(/::/g, ': :').slice(0, 300);
 
 /** Run agent-run.mjs live on a case file and return its run file, parsed. */
 function runLive(casesPath, jsonPath, maxCalls, effort) {
@@ -99,7 +102,7 @@ async function main() {
   const { values } = parseArgs({ options: { base: { type: 'string' }, head: { type: 'string' }, out: { type: 'string' }, 'max-cases': { type: 'string', default: '30' }, 'max-calls': { type: 'string', default: '300' }, 'dry-run': { type: 'boolean' } } });
   if (!values.base) { console.error('usage: node evals/live-ci.mjs --base REF [--head REF] [--out DIR] [--dry-run]'); process.exitCode = 2; return; }
   const summary = [];
-  const say = (line) => { console.log(line); summary.push(line); };
+  const say = (line) => { console.log(line); summary.push(line.replace(/^::(error|warning|notice)::/, (_, k) => `**${k}:** `)); };
   let needed = false;
   const finish = (code) => {
     // The workflow's first job runs --dry-run without the key and starts the keyed job only when needed.
@@ -117,9 +120,10 @@ async function main() {
   const keys = baseView ? VIEW_KEYS.filter((k) => baseView[k] !== view[k]) : VIEW_KEYS;
   if (!keys.length) { say('What the model sees did not change, so there is nothing to record live.'); finish(0); return; }
 
+  const mergeBase = git('merge-base', base, head).trim();
   const changed = git('diff', '--name-status', '--no-renames', `${base}...${head}`).trim().split('\n').filter(Boolean).map((l) => l.split('\t'));
   const runs = changed.filter(([st, p]) => st !== 'D' && /^evals\/runs\/[^/]+\.json$/.test(p))
-    .map(([st, p]) => ({ status: st, run: JSON.parse(gitShow(head, p) ?? '{}'), before: st === 'M' ? JSON.parse(gitShow(base, p) ?? '{}') : null }));
+    .map(([st, p]) => ({ status: st, run: JSON.parse(gitShow(head, p) ?? '{}'), before: st === 'M' ? JSON.parse(gitShow(mergeBase, p) ?? '{}') : null }));
   const byFile = casesToRun(runs);
   if (!byFile.size) { say(`::error::What the model sees changed (${keys.join(', ')}), but no run record in this change claims a pass, so there is nothing to run again live. Record a clean run with at least one passing case.`); finish(1); return; }
 
@@ -139,10 +143,10 @@ async function main() {
   }
   if (!plan.length) { say('::error::What the model sees changed, but none of the claimed cases exists in a case file, so nothing can run live.'); finish(1); return; }
   say(`What the model sees changed (${keys.join(', ')}). Running ${total} case${total === 1 ? '' : 's'} the change's runs cover, live, against the base branch's definitions: ${plan.map((p) => `${p.file}${p.effort ? ` at effort ${p.effort}` : ''} (${p.cases.map((c) => plain(c.id)).join(', ')})`).join('; ')}.`);
-  for (const p of plan) if (p.fresh.length) say(`New in this change, scored against its own definition: ${p.fresh.join(', ')}.`);
+  for (const p of plan) if (p.fresh.length) say(`New in this change, scored against its own definition: ${p.fresh.map(plain).join(', ')}.`);
   if (values['dry-run']) { needed = true; finish(0); return; }
   if (!process.env.ANTHROPIC_API_KEY && !process.env.STEMMA_ANTHROPIC_API_KEY) {
-    say('::notice::No ANTHROPIC_API_KEY secret is set for this repository, so nothing ran. Add it under Settings > Secrets and variables > Actions > Secrets.');
+    say('::notice::No ANTHROPIC_API_KEY secret reached this job, so nothing ran. Add it as a secret of the agent-live environment (Settings > Environments > agent-live), not as a repository secret, which any workflow can read.');
     finish(0); return;
   }
 

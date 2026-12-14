@@ -5,17 +5,19 @@
 # job's replay grader leaves: replay shows a script passes, not that a model wrote it.
 # Decision of 14 December 2026, docs/design/agent-evals.md.
 #
-# Needs the ANTHROPIC_API_KEY secret (Settings > Secrets and variables > Actions > Secrets, or
-# as a secret of the agent-live environment). Without it the job says so and passes. It is not a
-# required check until Kim says so.
+# Needs ANTHROPIC_API_KEY as a secret of the agent-live environment (Settings > Environments >
+# agent-live), with Kim as a required reviewer and deployment branches left unrestricted (pull
+# request runs come from refs/pull/N/merge). Not as a repository secret: any workflow on any branch
+# pushed here can read a repository secret, so the approval would guard nothing. Without the key
+# the job says so and passes (after an approval that then runs nothing). It is not a required check
+# until Kim says so.
 #
 # Safety: pull_request, never pull_request_target, so GitHub gives no secrets to a pull request
-# from a fork; the job also skips forks outright. The job runs the pull request's own code next to
-# the key, so a branch pushed to this repository could print it or make the job pass. That is
-# inherent: the change's src/ is what is being tested. Two guards: the job runs in the agent-live
-# environment, so with a required reviewer set on it (Settings > Environments > agent-live) no
-# keyed run starts until Kim has looked at the diff and approved; and the key should carry a
-# spending limit. npm ci skips lifecycle scripts, and only the step that calls the model gets the key.
+# from a fork; both jobs also skip forks outright. The live job runs the pull request's own code
+# next to the key, which is inherent: the change's src/ is what is being tested. So the guards are
+# the environment's required reviewer (no keyed run starts before Kim has looked at the diff) and a
+# spending limit on the key. The plan job has no key and no environment, so a pull request that
+# leaves what the model sees alone never waits. npm ci skips lifecycle scripts.
 
 name: Agent live
 
