@@ -203,7 +203,7 @@ export async function encodeRGBPNG(width, height, rgb) {
   return encode(width, height, bpp === 4 ? 6 : 2, rgb, bpp, []);
 }
 
-/** A PNG of one IDAT, unfiltered rows: colour type and bytes a pixel as given, extra chunks before the data. */
+/** A PNG of one IDAT: colour type and bytes a pixel as given, extra chunks before the data. */
 async function encode(/** @type {number} */ width, /** @type {number} */ height, /** @type {number} */ type, /** @type {Uint8Array} */ data, /** @type {number} */ bpp, /** @type {Uint8Array[]} */ extra) {
   const ihdr = new Uint8Array(13);
   const v = new DataView(ihdr.buffer);
@@ -211,7 +211,16 @@ async function encode(/** @type {number} */ width, /** @type {number} */ height,
   ihdr[8] = 8; ihdr[9] = type;
   const row = width * bpp;
   const raw = new Uint8Array(height * (row + 1));
-  for (let y = 0; y < height; y++) raw.set(data.subarray(y * row, (y + 1) * row), y * (row + 1) + 1);
+  // Truecolour rows are written with the Sub filter (each byte less the one a pixel to its left),
+  // which turns smooth paper and soft edges into runs of small numbers that deflate well; palette
+  // indices are written as they are.
+  const sub = bpp > 1;
+  for (let y = 0; y < height; y++) {
+    const o = y * (row + 1);
+    if (!sub) { raw.set(data.subarray(y * row, (y + 1) * row), o + 1); continue; }
+    raw[o] = 1;
+    for (let i = 0; i < row; i++) raw[o + 1 + i] = (data[y * row + i] - (i >= bpp ? data[y * row + i - bpp] : 0)) & 255;
+  }
   const parts = [new Uint8Array(SIGNATURE), chunk('IHDR', ihdr), ...extra, chunk('IDAT', await deflate(raw)), chunk('IEND', new Uint8Array(0))];
   const out = new Uint8Array(parts.reduce((s, p) => s + p.length, 0));
   let o = 0;

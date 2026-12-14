@@ -192,12 +192,12 @@ export function referenceTools(shared) {
   }
 
   /**
-   * A panel's crop, at most 768 px wide, and its glyph ids by line, left to right. Grey, except a lettering
+   * A panel's crop, at most 768 px wide and 1,568 px tall (the chat's own cap on an image's long edge), and its glyph ids by line, left to right. Grey, except a lettering
    * panel, which keeps its colour: there a colour can be what tells one word from the next.
    */
   async function cropOf(/** @type {any} */ img, /** @type {number[]} */ box, /** @type {any[]} */ glyphs, colour = false) {
     const [x0, y0, x1, y1] = box;
-    const k = Math.min(1, 768 / (x1 - x0));
+    const k = Math.min(1, 768 / (x1 - x0), 1568 / (y1 - y0));
     const w = Math.max(1, Math.round((x1 - x0) * k)), h = Math.max(1, Math.round((y1 - y0) * k));
     const rgb = new Uint8Array(w * h * 3), idx = new Uint8Array(w * h);
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {

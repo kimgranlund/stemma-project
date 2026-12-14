@@ -304,3 +304,36 @@ test('a transparent image is cropped onto white, not black', async () => {
     assert.equal(crop.rgba[0], 255, 'the corner is paper, white');
   }
 });
+
+test('a transparent lettering image is cropped in colour onto white; a tall panel is capped at 1,568 px', async () => {
+  const { encodeRGBPNG, decodeImage } = await import('../src/reference/index.js');
+  // The seven diagonal words, red and blue in turn, on clear pixels stored as black, in a panel
+  // taller than the chat's long edge.
+  const W = 400, H = 1800, R = Math.SQRT1_2, rgba = new Uint8Array(W * H * 4);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const px = x + 0.5 - W / 2, py = (y % 400) + 0.5 - 200, t = (px + py) * R;
+    for (let k = 0; k < 7; k++) {
+      const s = (px - py) * R - (k - 3) * 50;
+      if (Math.abs(s) >= 17 || t < -100 || t >= 100) continue;
+      if (t < -94 || Math.abs(s) < 3 || Math.abs(s - 14) < 3 || Math.abs(s + 14) < 3) rgba.set(k % 2 ? [20, 40, 190, 255] : [200, 20, 30, 255], (y * W + x) * 4);
+    }
+  }
+  const bytes = await encodeRGBPNG(W, H, rgba);
+  const session = createSession({ font: createSampleFont(), glyph: 'n' });
+  const shelf = createImageShelf();
+  session.useImages(shelf);
+  const att = await makeAttachment({ bytes, width: W, height: H, name: 'clear-lettering.png' });
+  shelf.keep(att);
+  const r = await tools.dispatch(session, 'reference', { action: 'specimen', image: att.ref, id: 'clear-lettering', source: { title: 'Clear', licence: 'test' } });
+  assert.equal(r.isError, false, String(r.content));
+  const text = JSON.parse(/** @type {any[]} */ (r.content).find((b) => b.type === 'text').text);
+  const lettering = text.images.findIndex((/** @type {any} */ i) => text.panels.find((/** @type {any} */ p) => p.id === i.panel)?.tags.includes('lettering'));
+  assert.ok(lettering >= 0, JSON.stringify(text.panels));
+  const block = /** @type {any[]} */ (r.content).filter((b) => b.type === 'image')[lettering];
+  const crop = await decodeImage(Uint8Array.from(atob(block.source.data), (c) => c.charCodeAt(0)));
+  assert.ok(crop.height <= 1568 && crop.width <= 768, `${crop.width}×${crop.height}`);
+  assert.deepEqual([...crop.rgba.slice(0, 3)], [255, 255, 255], 'the corner is paper, white');
+  let red = 0, blue = 0;
+  for (let i = 0; i < crop.rgba.length; i += 4) { if (crop.rgba[i] > crop.rgba[i + 2] + 80) red++; if (crop.rgba[i + 2] > crop.rgba[i] + 80) blue++; }
+  assert.ok(red > 500 && blue > 500, JSON.stringify({ red, blue }));
+});
