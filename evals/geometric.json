@@ -7381,7 +7381,7 @@
    "request": "Turn the o into five concentric lines and make them real paths.",
    "glyph": "o",
    "calls": [
-    "apply fillLines o --count 5 --bake"
+    "apply fillLines o --pattern concentric --count 5 --bake"
    ],
    "expect": [
     {
@@ -7411,7 +7411,7 @@
    "request": "Fill the n with concentric lines.",
    "glyph": "n",
    "calls": [
-    "apply fillLines n --count 5"
+    "apply fillLines n --pattern concentric --count 5"
    ],
    "expect": [
     {
@@ -7701,6 +7701,37 @@
     },
     {
      "ink": "n/Light",
+     "y": 200,
+     "live": true,
+     "runs": 10,
+     "widths": [6, 6, 6, 6, 6, 6, 6, 6, 6, 6],
+     "tolerance": 0.5
+    }
+   ]
+  },
+  {
+   "id": "treat-fill-lines-default-flow",
+   "category": "treatment",
+   "request": "Fill the n with five lines, 6 units thick.",
+   "glyph": "n",
+   "calls": [
+    "apply fillLines n --count 5 --weight 6"
+   ],
+   "expect": [
+    {
+     "result": "applied",
+     "equals": true
+    },
+    {
+     "ink": "n/Light",
+     "y": 200,
+     "live": true,
+     "runs": 10,
+     "widths": [6, 6, 6, 6, 6, 6, 6, 6, 6, 6],
+     "tolerance": 0.5
+    },
+    {
+     "ink": "n/Bold",
      "y": 200,
      "live": true,
      "runs": 10,

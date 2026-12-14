@@ -216,7 +216,7 @@
         "treatment:contour-treatment"
       ],
       "definition": "Draws a shape as thin lines instead of solid ink: concentric lines round it, or strands along a stroke, live like an ink trap.",
-      "scopeNote": "Goes on the whole glyph or one closed path. The concentric pattern takes a part with at most one counter; the flow pattern runs strands along a stroke with no counter and no junction; junctions come later (GitHub #295).",
+      "scopeNote": "Goes on the whole glyph or one closed path. The flow pattern, the default, runs strands along each stroke, through junctions, terminals and round counters; the concentric pattern draws rings round a part with at most one counter (GitHub #295).",
       "appliesTo": [
         "path"
       ],
@@ -226,7 +226,7 @@
             "concentric",
             "flow"
           ],
-          "default": "concentric"
+          "default": "flow"
         },
         "count": {
           "unit": "count",

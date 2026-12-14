@@ -63,7 +63,7 @@ export const fillLines = {
  * @param {any} params @param {any} env @param {any} layer
  */
 function deps(params, env, layer) {
-  if ((params.pattern ?? 'concentric') !== 'flow' || !layer) return [];
+  if ((params.pattern ?? 'flow') !== 'flow' || !layer) return [];
   const layers = env?.glyphs?.[layer.glyph]?.layers;
   const first = layers ? Object.keys(layers)[0] : null;
   return first && first !== layer.masterId ? [layers[first]] : [];
@@ -78,7 +78,7 @@ const shapeOf = (/** @type {string} */ target) => (target.startsWith('shape:') ?
  */
 function plan(layer, target, params, env = {}) {
   const shape = shapeOf(target);
-  const pattern = params.pattern ?? 'concentric';
+  const pattern = params.pattern ?? 'flow';
   if (!PATTERNS.includes(pattern)) return { ok: false, reason: `pattern is concentric or flow, not ${pattern}` };
   const count = params.count ?? 8;
   if (!Number.isInteger(count) || count < 1 || count > 40) return { ok: false, reason: `count is a whole number of lines from 1 to 40, not ${count}` };

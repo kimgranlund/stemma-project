@@ -19,7 +19,7 @@
 import { parseXML, elements, firstElement, sourceOf, attrString, formatNumber } from '../formats/xml.js';
 import { checkedPlacement } from '../core/backgroundImage.js';
 import { fromElement, toPlistLines } from '../formats/plist.js';
-import { storedId, codeName, mapAnatomy, mapTreatments } from './storedIds.js';
+import { storedId, codeName, mapAnatomy, mapTreatments, upgradeTreatments } from './storedIds.js';
 
 /** Glyph lib keys Stemma owns. Glyph-level keys are written to the default master's .glif only. */
 export const LIB = {
@@ -152,7 +152,7 @@ export function readGlif(text, masterId) {
   layer.seq = max;
   for (const path of layer.paths) rotateToNode(path);
 
-  if (Array.isArray(treatmentStack) && treatmentStack.length) layer.treatments = mapTreatments(treatmentStack, codeName);
+  if (Array.isArray(treatmentStack) && treatmentStack.length) layer.treatments = upgradeTreatments(mapTreatments(treatmentStack, codeName));
   Object.assign(layer, layerFields);
   if (componentValues) for (const c of layer.components ?? []) if (componentValues[c.id]) c.values = componentValues[c.id];
   if (componentBindings) for (const c of layer.components ?? []) if (componentBindings[c.id]) c.bind = componentBindings[c.id];
