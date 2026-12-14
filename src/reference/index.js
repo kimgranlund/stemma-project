@@ -208,11 +208,11 @@ export function traceReference(r0, place, { region = null, mode = 'curves', tole
  * parallel monoline strokes looks like a line-fill to lineFillOf, so the silhouette is read only
  * when asDrawn is false. Nothing is drawn; the session turns the strokes into addStroke steps.
  * @param {Reference} r0 @param {Placement} place
- * @param {{ region?: number[] | null, maxHole?: number, minInk?: number, asDrawn?: boolean, reach?: boolean }} [opts]
+ * @param {{ region?: number[] | null, maxHole?: number, minInk?: number, asDrawn?: boolean, reach?: [boolean, boolean] }} [opts]
  *   maxHole and minInk in font units squared: paper holes filled, ink specks dropped; reach carries
- *   free ends out to the ink's edge (for butt caps; a round cap reaches it by itself)
+ *   a free start or end out to the ink's edge (for a cap cut at its node; round and square caps reach past it)
  */
-export function strokesReference(r0, place, { region = null, maxHole, minInk, asDrawn = true, reach = false } = {}) {
+export function strokesReference(r0, place, { region = null, maxHole, minInk, asDrawn = true, reach = [false, false] } = {}) {
   const tf = transformOf(place, r0);
   const box = regionBox(r0, region, place);
   const s = tf.scale;

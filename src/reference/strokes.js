@@ -20,6 +20,8 @@ import { distanceTo } from './bitmap.js';
 /** @typedef {{ width: number, count: number }} StrokeRule */
 
 const N8 = [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1]];
+/** A chain that comes back to where it started: one threshold for finding, smoothing and drawing loops. */
+const isLoop = (/** @type {number[]} */ chain) => chain.length > 8 && chain[0] === chain[chain.length - 1];
 const N4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 const SNAP = Math.tan(6 * Math.PI / 180); // level or plumb within 6 degrees is made exact
 const JOIN_TURN = 50; // degrees: branches turning less than this through a junction are one stroke
@@ -151,7 +153,7 @@ function chainsOf(sk, W, H) {
     const q = nb(p).find((r) => !used.has(key(p, r)));
     if (q === undefined) continue;
     const chain = walk(p, q, true);
-    if (chain.length > 8) out.push(chain);
+    if (isLoop(chain)) out.push(chain);
   }
   return out;
 }
@@ -256,7 +258,7 @@ function joined(chains, W) {
  */
 function smoothed(chain, W, r = 3) {
   const P = chain.map((p) => [p % W, (p / W) | 0]);
-  const loop = chain.length > 8 && chain[0] === chain[chain.length - 1];
+  const loop = isLoop(chain);
   return P.map((_, i) => {
     let sx = 0, sy = 0, n = 0;
     for (let k = -r; k <= r; k++) {
@@ -279,7 +281,10 @@ const turnOf = (ax, ay, bx, by) => Math.abs(Math.atan2(ax * by - ay * bx, ax * b
 function nodePlaces(pts, { minGap, loop = false }) {
   const n = pts.length, reach = 6;
   // A loop starts and ends at its leftmost point, an x extreme, so it has no end.
-  const edge = loop ? 'xext' : 'end';
+  // A loop's seam is a corner if the path turns sharply there, read across the seam.
+  const seamTurn = loop && n > 2 * reach + 1 ? turnOf(pts[0][0] - pts[n - 1 - reach][0], pts[0][1] - pts[n - 1 - reach][1], pts[reach][0] - pts[0][0], pts[reach][1] - pts[0][1]) : 0;
+  /** @type {NodeKind} */
+  const edge = !loop ? 'end' : seamTurn > 55 ? 'corner' : 'xext';
   /** @type {Map<number, NodeKind>} */
   const at = new Map([[0, edge], [n - 1, edge]]);
   const turnAt = (/** @type {number} */ j) => turnOf(pts[j][0] - pts[j - reach][0], pts[j][1] - pts[j - reach][1], pts[j + reach][0] - pts[j][0], pts[j + reach][1] - pts[j][1]);
@@ -436,11 +441,17 @@ function toPoints(pts, fit, widths, U, loop = false) {
     n.p = [x, y];
     for (const h of [n.hin, n.hout]) if (h) { h[0] += dx; h[1] += dy; }
   };
+  // In a loop the first and last node are one point: moving either moves both.
+  const last = N.length - 1;
+  const moveAt = (/** @type {number} */ k, /** @type {number} */ x, /** @type {number} */ y) => {
+    move(N[k], x, y);
+    if (loop && (k === 0 || k === last)) move(N[k === 0 ? last : 0], x, y);
+  };
   fit.segs.forEach((seg, k) => {
     if (!seg.line) return;
     const a = N[k], b = N[k + 1], dx = Math.abs(b.p[0] - a.p[0]), dy = Math.abs(b.p[1] - a.p[1]);
-    if (dx <= dy * SNAP) { const m = (a.p[0] + b.p[0]) / 2; move(a, m, a.p[1]); move(b, m, b.p[1]); }
-    else if (dy <= dx * SNAP) { const m = (a.p[1] + b.p[1]) / 2; move(a, a.p[0], m); move(b, b.p[0], m); }
+    if (dx <= dy * SNAP) { const m = (a.p[0] + b.p[0]) / 2; moveAt(k, m, a.p[1]); moveAt(k + 1, m, b.p[1]); }
+    else if (dy <= dx * SNAP) { const m = (a.p[1] + b.p[1]) / 2; moveAt(k, a.p[0], m); moveAt(k + 1, b.p[0], m); }
   });
   for (const n of N) for (const h of [n.hin, n.hout]) {
     if (!h) continue;
@@ -485,41 +496,56 @@ function toPoints(pts, fit, widths, U, loop = false) {
  * @param {number} W @param {number} H the image's size in pixels
  * @param {PixelBox} box the window to read, in pixels
  * @param {PixelMap} tf pixels to font units
- * @param {{ maxHole?: number, minInk?: number, reach?: boolean }} [opts] paper holes filled and ink specks
- *   dropped, in pixels; reach carries free ends out to the ink's edge, for butt caps
+ * @param {{ maxHole?: number, minInk?: number, reach?: [boolean, boolean] }} [opts] paper holes filled and ink
+ *   specks dropped, in pixels; reach carries a free start or end out to the ink's edge, for a cap cut at its node
  * @returns {{ strokes: ReadStroke[], rules: StrokeRule[], snapped: { count: number, meanMove: number }, varying: number }}
  */
-export function readStrokes(mask, W, H, box, tf, { maxHole = 60, minInk = 80, reach = false } = {}) {
+export function readStrokes(mask, W, H, box, tf, { maxHole = 60, minInk = 80, reach = [false, false] } = {}) {
   const w = box.x1 - box.x0, h = box.y1 - box.y0;
   const crop = new Uint8Array(w * h);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) crop[y * w + x] = mask[(y + box.y0) * W + x + box.x0] ? 1 : 0;
   const ink = cleaned(crop, w, h, { maxHole, minInk });
   const dist = distanceTo(ink.map((v) => (v ? 0 : 1)), w, h);
   const sk = thinned(ink, w, h);
-  const chains = joined(pruned(chainsOf(sk, w, h), dist), w).filter((c) => c.length > 6);
-  /** A free end: a skeleton pixel with one neighbour. */
-  const free = (/** @type {number} */ p) => { let c = 0; for (const [dx, dy] of N8) { const x = (p % w) + dx, y = ((p / w) | 0) + dy; if (x >= 0 && y >= 0 && x < w && y < h && sk[y * w + x]) c++; } return c === 1; };
+  const graph = joined(pruned(chainsOf(sk, w, h), dist), w);
+  const chains = graph.filter((c) => c.length > 6);
+  // A free end: an end of one chain only, and not on another chain. Read from the pruned graph, so an
+  // end whose corner spurs were pruned still counts as free.
+  /** @type {Map<number, number>} */
+  const touches = new Map();
+  for (const c of graph) for (let i = 0; i < c.length; i++) {
+    const p = c[i];
+    if (i > 0 && i < c.length - 1 && p === c[0]) continue;
+    touches.set(p, (touches.get(p) ?? 0) + (i === 0 || i === c.length - 1 ? 1 : 2));
+  }
+  const free = (/** @type {number} */ p) => touches.get(p) === 1;
   /** @param {XY} p */
   const U = (p) => { const u = tf.toUnits({ x: p[0] + box.x0, y: p[1] + box.y0 }); return /** @type {XY} */ ([u.x, u.y]); };
   const read = [];
   for (let chain of chains) {
-    const loop = chain.length > 20 && chain[0] === chain[chain.length - 1];
+    const loop = isLoop(chain);
     if (loop) {
-      // Start a loop at its leftmost pixel, so its seam is a node at an x extreme.
+      // Start a loop in the middle of its leftmost run of pixels, so its seam is a node at an x
+      // extreme and not at a corner where the run ends (the top of a D's stem).
+      const n = chain.length - 1, x = (/** @type {number} */ i) => chain[((i % n) + n) % n] % w;
       let m = 0;
-      for (let i = 1; i < chain.length - 1; i++) if (chain[i] % w < chain[m] % w) m = i;
-      chain = [...chain.slice(m, -1), ...chain.slice(0, m), chain[m]];
+      for (let i = 1; i < n; i++) if (x(i) < x(m)) m = i;
+      let a = m, b = m;
+      while (b - a < n && x(a - 1) === x(m)) a--;
+      while (b - a < n && x(b + 1) === x(m)) b++;
+      const mid = ((Math.round((a + b) / 2) % n) + n) % n;
+      chain = [...chain.slice(mid, -1), ...chain.slice(0, mid), chain[mid]];
     }
     let pts = smoothed(chain, w);
     let along = chain.map((p) => 2 * dist[p]);
     // Thinning stops a free end about half a width short of the ink's edge; a butt cap needs it back.
-    if (reach && !loop) {
+    if ((reach[0] || reach[1]) && !loop) {
       const out = (/** @type {number} */ end) => {
         const n = pts.length, a = end ? pts[n - 1] : pts[0], b = end ? pts[Math.max(0, n - 7)] : pts[Math.min(n - 1, 6)];
         const u = unit([a[0] - b[0], a[1] - b[1]]), d = dist[end ? chain[chain.length - 1] : chain[0]];
         return Array.from({ length: Math.round(d) }, (_, k) => /** @type {XY} */ ([a[0] + u[0] * (k + 1), a[1] + u[1] * (k + 1)]));
       };
-      const head = free(chain[0]) ? out(0).reverse() : [], tail = free(chain[chain.length - 1]) ? out(1) : [];
+      const head = reach[0] && free(chain[0]) ? out(0).reverse() : [], tail = reach[1] && free(chain[chain.length - 1]) ? out(1) : [];
       pts = [...head, ...pts, ...tail];
       along = [...head.map(() => along[0]), ...along, ...tail.map(() => along[along.length - 1])];
     }
@@ -545,12 +571,15 @@ export function readStrokes(mask, W, H, box, tf, { maxHole = 60, minInk = 80, re
   const strokes = [];
   let varying = 0;
   for (const s of read) {
-    const rule = rules.find((r) => s.median >= r.low && s.median <= r.high) ?? (monoline ? rules[0] : null);
+    // A monoline piece takes its rule for a stroke just outside the cluster too, but not for one
+    // well off it (a swash at twice the stem keeps its own width).
+    const rule = rules.find((r) => s.median >= r.low && s.median <= r.high)
+      ?? (monoline && s.median >= rules[0].low / RULE_GAP && s.median <= rules[0].high * RULE_GAP ? rules[0] : null);
     // Each node's width goes to the nearest rule within 18%: what is left varying is contrast, not noise.
     const ruleOf = (/** @type {number} */ v) => rules.reduce((best, r) => (Math.abs(r.width - v) < Math.abs(best - v) ? r.width : best), Infinity);
     s.widths = s.widths.map((v) => { const r = ruleOf(v); return Math.abs(r - v) <= v * (RULE_GAP - 1) ? r : v; });
     // One segment cannot carry a width change cleanly (its offset sides bow past their nodes), so it keeps one width.
-    const varies = !monoline && s.widths.length > 2 && Math.max(...s.widths) / Math.min(...s.widths) > 1.35;
+    const varies = !(monoline && rule) && s.widths.length > 2 && Math.max(...s.widths) / Math.min(...s.widths) > 1.35;
     const { points, widths, closed } = toPoints(s.pts, s.fit, s.widths, U, s.loop);
     const shut = closed ? { closed: true } : {};
     const pixels = s.chain.map((p) => /** @type {XY} */ ([(p % w) + box.x0, ((p / w) | 0) + box.y0]));

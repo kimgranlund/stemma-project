@@ -8,7 +8,7 @@ import { runCommand } from '../src/agent/cli.js';
 import { createSampleFont } from '../src/data/sampleFont.js';
 import { createImageShelf, makeAttachment } from '../src/agent/images.js';
 import { checkGlyph } from '../src/core/checks.js';
-import { ring, renderPNG, MONO_H as H, MONO_HO } from './fixtures/referenceShapes.js';
+import { ring, rect, renderPNG, MONO_H as H, MONO_HO } from './fixtures/referenceShapes.js';
 
 /** @param {number[][][]} shapes @param {string} glyph */
 async function placed(shapes, glyph) {
@@ -89,4 +89,34 @@ test('the strokes eval image is rendered from MONO_HO', async () => {
   const { readFileSync } = await import('node:fs');
   const file = new Uint8Array(readFileSync(new URL('../evals/images/monoline-ho.png', import.meta.url)));
   assert.deepEqual(file, await renderPNG(MONO_HO, { width: 900, height: 560, k: 0.7, ox: 30, oy: 520 }), 'evals/images/monoline-ho.png is rendered from MONO_HO');
+});
+
+test('a square loop keeps its four corners, with its seam in the middle of its left side', async () => {
+  const session = await placed([rect(0, 0, 700, 700), rect(80, 80, 620, 620).reverse()], 'box');
+  const r = /** @type {any} */ (await runCommand(session, 'reference {"action":"strokes","glyph":"box","apply":false}'));
+  assert.equal(r.count, 1);
+  const [o] = r.strokes;
+  assert.equal(o.closed, true);
+  const nodes = o.points.filter((/** @type {any[]} */ p) => p[2] !== 'o');
+  const corners = nodes.filter((/** @type {any[]} */ p) => p[2] !== 'smooth' && Math.abs(p[1] - 350) > 200);
+  assert.equal(corners.length, 4, JSON.stringify(nodes));
+  assert.ok(Math.abs(o.points[0][1] - 350) < 60, `the seam ${o.points[0]} is mid-side, not at a corner`);
+});
+
+test('a monoline piece keeps a swash twice the stem at its own width', async () => {
+  const stems = [0, 180, 360, 540].map((x) => rect(x, 0, x + 80, 500));
+  const session = await placed([...stems, rect(0, 560, 620, 720)], 'swash');
+  const r = /** @type {any} */ (await runCommand(session, 'reference {"action":"strokes","glyph":"swash","apply":false}'));
+  const widths = r.strokes.map((/** @type {any} */ s) => s.width ?? Math.max(...s.widths));
+  const stem = Math.min(...widths);
+  assert.equal(widths.filter((/** @type {number} */ v) => Math.abs(v - stem) <= 3).length, 4, `${widths}`);
+  assert.ok(widths.some((/** @type {number} */ v) => v > 1.6 * stem), `the swash keeps its width: ${widths}`);
+});
+
+test('replace refuses when the masters hold different paths, as trace does', async () => {
+  const session = await placed(H, 'H.r');
+  await runCommand(session, 'reference {"action":"strokes","glyph":"H.r"}');
+  const id = light(session, 'H.r').paths[0].id;
+  session.font.glyphs['H.r'].layers['m-bold'].paths = session.font.glyphs['H.r'].layers['m-bold'].paths.filter((/** @type {any} */ p) => p.id !== id);
+  await assert.rejects(runCommand(session, 'reference {"action":"strokes","glyph":"H.r","replace":true}'), /masters hold different paths/);
 });
