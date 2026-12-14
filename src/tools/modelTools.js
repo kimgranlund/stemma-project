@@ -533,6 +533,36 @@ function specs(registry) {
       },
     },
     {
+      name: 'reference',
+      effect: 'changes the font',
+      description: 'Draw from a reference image the chat holds, in four actions. calibrate: place it behind the glyph so its pixels map to font units (lowest ink on the baseline, highest at height, default the cap height; baseline and top override as pixel rows; region a pixel box to pick one letter). trace: its outlines as paths in every master, as one undo step (polygon for freeform shapes, curves otherwise; points caps nodes per path), with corners and extremes. compare: the outline against the image: IoU (passes at 0.90), the worst edge gap, the regions missing or extra, and a diff image. brief: its style measured (stroke, contrast, slant, corners, spacing). Load the draw-from-reference skill first.',
+      input_schema: {
+        type: 'object',
+        properties: {
+          action: { type: 'string', enum: ['calibrate', 'trace', 'compare', 'brief'] },
+          image: str('sha256:… as the chat names it. Default: the image behind the layer.'),
+          glyph: str('Default: the glyph in view.'),
+          master: str('Default: the master in view.'),
+          region: { type: 'array', items: { type: 'number' }, minItems: 4, maxItems: 4, description: '[x0, y0, x1, y1]: pixels (y down) for calibrate, font units otherwise.' },
+          baseline: { type: 'number', description: 'calibrate: the pixel row of the baseline.' },
+          top: { type: 'number', description: 'calibrate: the pixel row that height stands for.' },
+          height: { type: 'number', description: 'calibrate: font units the top row stands for.' },
+          left: { type: 'number', description: 'calibrate: x of the ink\'s left edge. Default 50.' },
+          mode: { type: 'string', enum: ['curves', 'polygon'] },
+          tolerance: { type: 'number', description: 'trace: font units.' },
+          points: { type: 'integer', minimum: 3, description: 'trace: at most this many nodes per path (polygon).' },
+          replace: { type: 'boolean', description: 'trace: delete the glyph\'s paths first.' },
+          apply: { type: 'boolean', description: 'trace: false returns the points only.' },
+          invert: { type: 'boolean', description: 'Light marks on dark paper (detected when not given).' },
+          why: str('The undo label.'),
+        },
+        required: ['action'],
+        additionalProperties: false,
+      },
+      run: (/** @type {any} */ s, /** @type {any} */ i) => s.tools.reference(i),
+      cli: (/** @type {any} */ i) => `reference ${JSON.stringify(i)}`,
+    },
+    {
       // Last, so the earlier tool definitions keep their cache prefix.
       name: 'view',
       effect: 'changes the view',
@@ -700,7 +730,17 @@ function viewOf(session) {
   return { glyph: st.glyph, master: m?.name ?? st.master };
 }
 
+/**
+ * A tool's result as the content of its tool_result: text, or text and images.
+ * @param {any} result
+ * @returns {string | any[]}
+ */
 function serialize(result) {
+  // A tool that shows the model a picture (reference compare) answers { toolContent, toolImages }:
+  // the text first, then each image as a Messages API image block.
+  if (result && typeof result === 'object' && Array.isArray(result.toolImages)) {
+    return [{ type: 'text', text: serialize(result.toolContent) }, ...result.toolImages.map((/** @type {{ media_type: string, data: string }} */ im) => ({ type: 'image', source: { type: 'base64', media_type: im.media_type, data: im.data } }))];
+  }
   const text = typeof result === 'string' ? result : JSON.stringify(result ?? null);
   if (text.length <= MAX_RESULT_CHARS) return text;
   return `${text.slice(0, MAX_RESULT_CHARS)}\n[cut at ${MAX_RESULT_CHARS} of ${text.length} characters; ask for less, such as a $set handle or inspect without full]`;

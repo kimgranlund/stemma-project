@@ -47,6 +47,7 @@ import { tuneTools } from './tuneTools.js';
 import { projectTools } from './projectTools.js';
 import { questionTools } from './questionTools.js';
 import { viewTools } from './viewTools.js';
+import { referenceTools } from './referenceTools.js';
 import { canvasSide } from './canvasSide.js';
 import { changeHelpers } from './changes.js';
 import { createState } from './sessionState.js';
@@ -147,8 +148,8 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
     script: scriptRecorder(s, { masterName }),
     nextId, tools: null, api: null,
   };
-  const families = { ...readTools(shared), ...outlineTools(shared), ...textTools(shared), ...editTools(shared), ...commitTools(shared), ...tuneTools(shared), ...projectTools(shared), ...questionTools(shared), ...viewTools(shared) };
-  const tools = Object.fromEntries(['context', 'find', 'inspect', 'measure', 'metrics', 'uses', 'spacing', 'kerning', 'interpolate', 'landmarks', 'anatomy', 'edit', 'apply', 'cuts', 'tune', 'recipes', 'draw', 'render', 'check', 'commit', 'history', 'project', 'derive', 'sample', 'skill', 'writeSkill', 'ask', 'answer', 'describe', 'view', 'words'].map((name) => [name, families[name]]));
+  const families = { ...readTools(shared), ...outlineTools(shared), ...textTools(shared), ...editTools(shared), ...commitTools(shared), ...tuneTools(shared), ...projectTools(shared), ...questionTools(shared), ...viewTools(shared), ...referenceTools(shared) };
+  const tools = Object.fromEntries(['context', 'find', 'inspect', 'measure', 'metrics', 'uses', 'spacing', 'kerning', 'interpolate', 'landmarks', 'anatomy', 'edit', 'apply', 'cuts', 'tune', 'recipes', 'draw', 'render', 'check', 'commit', 'history', 'project', 'derive', 'sample', 'skill', 'writeSkill', 'ask', 'answer', 'describe', 'view', 'words', 'reference'].map((name) => [name, families[name]]));
   shared.tools = tools;
 
 

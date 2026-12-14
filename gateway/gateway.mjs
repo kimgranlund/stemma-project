@@ -31,7 +31,7 @@ const BLOCK_TYPES = {
   user: new Set(['text', 'tool_result', 'image']),
   assistant: new Set(['text', 'thinking', 'redacted_thinking', 'tool_use', 'fallback']),
 };
-const LIMIT_KEYS = ['maxRequestBytes', 'maxMessages', 'maxMessageChars', 'maxImages', 'maxImageBase64Chars', 'maxTextBytes', 'connectTimeoutMs', 'idleTimeoutMs', 'totalTimeoutMs', 'retries'];
+const LIMIT_KEYS = ['maxRequestBytes', 'maxMessages', 'maxMessageChars', 'maxImages', 'maxToolImages', 'maxImageBase64Chars', 'maxTextBytes', 'connectTimeoutMs', 'idleTimeoutMs', 'totalTimeoutMs', 'retries'];
 
 /**
  * The image media types the Messages API reads (platform.claude.com/docs/en/build-with-claude/vision,
@@ -123,7 +123,7 @@ export function checkMessages(messages, limits) {
   if (messages.length > limits.maxMessages) return `This chat has reached ${limits.maxMessages} messages. Start a new one.`;
   if (messages[0]?.role !== 'user') return 'The first message must be from the user.';
   if (messages.at(-1)?.role !== 'user') return 'The last message must be from the user.';
-  let images = 0, imageChars = 0;
+  let images = 0, toolImages = 0, imageChars = 0;
   for (const [i, m] of messages.entries()) {
     if (!m || typeof m !== 'object' || !BLOCK_TYPES[m.role]) return `messages[${i}].role must be user or assistant`;
     const extra = Object.keys(m).filter((k) => k !== 'role' && k !== 'content');
@@ -143,9 +143,19 @@ export function checkMessages(messages, limits) {
         if (++images > limits.maxImages) return `This chat holds more than ${limits.maxImages} images. Start a new one.`;
       }
       if (b.type === 'image') imageChars += b.source.data.length;
-      // The page's tools answer in text: anything else in a result (an image, a document with a url) is refused.
-      if (b.type === 'tool_result' && b.content !== undefined && typeof b.content !== 'string' && !(Array.isArray(b.content) && b.content.every((c) => c?.type === 'text' && typeof c.text === 'string'))) {
-        return `messages[${i}]: a tool result holds text only.`;
+      // The page's tools answer in text, and reference compare adds a diff image (base64 PNG,
+      // checked like any other); anything else in a result (a document with a url) is refused.
+      if (b.type === 'tool_result' && b.content !== undefined && typeof b.content !== 'string') {
+        if (!Array.isArray(b.content) || !b.content.every((c) => (c?.type === 'text' && typeof c.text === 'string') || c?.type === 'image')) return `messages[${i}]: a tool result holds text and images only.`;
+        for (const c of b.content) {
+          if (c.type !== 'image') continue;
+          const bad = checkImage(c, limits);
+          if (bad) return `messages[${i}]: ${bad}`;
+          // Counted apart from the person's images: the chat keeps only the newest diff images
+          // (src/agent/images.js dropOldToolImages), so a chat at the person's 20 still has room for them.
+          if (++toolImages > limits.maxToolImages) return `A request holds more than ${limits.maxToolImages} images from tools; the page keeps only the newest.`;
+          imageChars += c.source.data.length;
+        }
       }
     }
   }

@@ -29,7 +29,7 @@ import { createModelTools } from '../tools/modelTools.js';
 import { SSEParser, StreamError, Turn, echo } from './stream.js';
 import { isCommand } from '../tools/commands.js';
 import { ALWAYS_ALLOWED, skillText } from '../skills/skill.js';
-import { IMAGE_LIMITS, countImages, imageChars, imageBlock, imageInfo, imageLabel, imageLine } from './images.js';
+import { IMAGE_LIMITS, countImages, imageChars, imageBlock, imageInfo, imageLabel, imageLine, dropOldToolImages, toolResultText } from './images.js';
 
 // maxRounds: model calls per request. warnRounds: how many calls before that limit the model is
 // told how many it has left, so a long request ends with an answer instead of being cut off.
@@ -213,7 +213,7 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
       // A refused call has no CLI line: it changed nothing, and a replayed script must not run it.
       const r = why ? { isError: true, content: why, cli: null, refused: true } : await tools.dispatch(session, b.name, b.input);
       chat.transcript.push({ tool: b.name, input: b.input, cli: r.cli, isError: r.isError, ...(r.refused ? { refused: true } : {}) });
-      emit({ type: 'tool', name: b.name, input: b.input, cli: r.cli, isError: r.isError, result: r.content, ...(r.refused ? { refused: true } : {}) });
+      emit({ type: 'tool', name: b.name, input: b.input, cli: r.cli, isError: r.isError, result: toolResultText(r.content), ...(r.refused ? { refused: true } : {}) });
       if (b.name === 'skill' && b.input?.name && !r.isError) activate(session.skills.get(b.input.name));
       results.push({ type: 'tool_result', tool_use_id: b.id, content: r.content, ...(r.isError ? { is_error: true } : {}), ...(r.refused ? { refused: true } : {}) });
     }
@@ -375,7 +375,7 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
           const sent = results.map(({ refused, ...r }) => r);
           const left = lim.maxRounds - rounds;
           const userContent = left > 0 && left <= lim.warnRounds ? [...sent, budgetNote(left)] : sent;
-          pending = [...pending, { role: 'assistant', content }, { role: 'user', content: userContent }];
+          pending = dropOldToolImages([...pending, { role: 'assistant', content }, { role: 'user', content: userContent }]);
           continue;
         }
         pending = [...pending, { role: 'assistant', content }];

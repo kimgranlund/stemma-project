@@ -130,12 +130,13 @@ export function traceReference(r, place, { region = null, mode = 'curves', toler
 }
 
 /**
- * Compare an outline (a layer's paths, in font units) with the reference's ink. The window is the
- * region, else the outline's bounds widened to every part of the reference ink it touches.
+ * Measure how an outline (a layer's paths, in font units) matches the reference's ink, with no
+ * image, so the evals grade it synchronously. The window is the region, else the outline's bounds
+ * widened to every part of the reference ink it touches.
  * @param {Reference} r @param {Placement} place @param {Parameters<typeof polygonsOf>[0]} paths
- * @param {{ region?: number[] | null, image?: boolean }} [opts]
+ * @param {{ region?: number[] | null }} [opts]
  */
-export async function compareReference(r, place, paths, { region = null, image = true } = {}) {
+export function matchReference(r, place, paths, { region = null } = {}) {
   const tf = transformOf(place, r);
   const polys = polygonsOf(paths).map((p) => p.map(tf.toPixels));
   const drawn = fillPolygons(polys, r.width, r.height);
@@ -152,10 +153,20 @@ export async function compareReference(r, place, paths, { region = null, image =
     const pad = Math.round(0.04 * Math.max(win.x1 - win.x0, win.y1 - win.y0)) + 2;
     win = { x0: Math.max(0, win.x0 - pad), y0: Math.max(0, win.y0 - pad), x1: Math.min(r.width, win.x1 + pad), y1: Math.min(r.height, win.y1 + pad) };
   }
-  const result = compareMasks(r.mask, drawn, r.width, r.height, win, tf);
+  return { result: { ...compareMasks(r.mask, drawn, r.width, r.height, win, tf), passAt: PASS_IOU }, drawn, win, tf };
+}
+
+/**
+ * Compare an outline with the reference's ink: the numbers of matchReference and, by default,
+ * the diff image the agent reads.
+ * @param {Reference} r @param {Placement} place @param {Parameters<typeof polygonsOf>[0]} paths
+ * @param {{ region?: number[] | null, image?: boolean }} [opts]
+ */
+export async function compareReference(r, place, paths, { region = null, image = true } = {}) {
+  const { result, drawn, win, tf } = matchReference(r, place, paths, { region });
   const baselineRow = Math.round(tf.toPixels({ x: 0, y: 0 }).y);
   const diff = image ? await diffImage(r.mask, drawn, r.width, win, { baselineRow }) : null;
-  return { ...result, passAt: PASS_IOU, diff };
+  return { ...result, diff };
 }
 
 /**

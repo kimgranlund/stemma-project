@@ -53,6 +53,7 @@ const CASES = {
   spacing: [{ input: { action: 'status', glyphs: ['o'] } }],
   landmarks: [{ input: { glyph: 'o', reference: 'Light' } }],
   derive: [{ input: { action: 'set', target: 'Light', angle: 9 } }, { input: { action: 'list' } }],
+  reference: [{ input: { action: 'calibrate', image: `sha256:${'1'.repeat(64)}`, glyph: 'n' } }], // refused: these sessions hold no image; test/referenceTool.test.js replays a real one
   view: [{ input: { scene: 'proof', proofText: 'nov', glyph: 'o', master: 'Bold', select: ['n2'], kerning: false } }],
   words: [{ input: {} }, { input: { all: true } }],
 };

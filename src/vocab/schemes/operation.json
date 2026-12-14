@@ -528,6 +528,23 @@
       ]
     },
     {
+      "id": "operation:offset-paths", "code": "offsetPaths",
+      "prefLabel": "offset paths",
+      "definition": "Move the nodes of closed paths away from the ink by a distance, corners mitred; same points, so masters stay compatible.",
+      "namespace": "path",
+      "effects": {
+        "structural": false,
+        "readOnly": false,
+        "destructive": false,
+        "idempotent": false
+      },
+      "masters": "local",
+      "altLabel": [
+        "offset curve",
+        "embolden"
+      ]
+    },
+    {
       "id": "operation:split-corner", "code": "splitCorner",
       "prefLabel": "split corner",
       "definition": "Separate a concave join of two straight edges into a small crossover inside the ink, so each edge can move alone while the outline and its fill stay the same.",

@@ -14,7 +14,8 @@
     "skills",
     "pathops",
     "diag",
-    "tools"
+    "tools",
+    "reference"
   ],
   "runsIn": [
     "page",

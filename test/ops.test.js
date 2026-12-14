@@ -266,3 +266,38 @@ test('known ids still work: a point named twice moves once, and deleteNodes take
 test('tidyPaths refuses a path the layer does not have', () => {
   assert.throws(() => apply(squareLayer(), 'tidyPaths', { paths: ['p99'] }), /no path p99 on this layer/);
 });
+
+test('offsetPaths moves nodes away from the ink with mitred corners, counters inward, and keeps the points', async () => {
+  const { makeLayer } = await import('../src/core/model.js');
+  const sq = apply(squareLayer(), 'offsetPaths', { distance: 10 }).layer;
+  assert.deepEqual(sq.paths[0].points.map((p) => [Math.round(p.x), Math.round(p.y)]), [[-10, -10], [110, -10], [110, 110], [-10, 110]]);
+  // A ring drawn the wrong way round still grows away from its ink: the outer path runs clockwise here.
+  const ring = makeLayer('o', 'm1', 400, [
+    { closed: true, points: [[0, 0], [0, 300], [300, 300], [300, 0]] },
+    { closed: true, points: [[100, 100], [200, 100], [200, 200], [100, 200]] },
+  ]);
+  const out = apply(ring, 'offsetPaths', { distance: 10 }).layer;
+  assert.deepEqual([out.paths[0].points[0].x, out.paths[0].points[0].y], [-10, -10]);
+  assert.deepEqual([out.paths[1].points[0].x, out.paths[1].points[0].y], [110, 110], 'the counter shrinks');
+  // Handles move with their node, and the point count and order do not change.
+  const oval = ovalLayer();
+  const before = oval.paths[0].points.map((p) => p.id);
+  const thin = apply(oval, 'offsetPaths', { distance: -20 }).layer;
+  assert.deepEqual(thin.paths[0].points.map((p) => p.id), before);
+  assert.equal(pt(thin, 'n2').y, 20);
+  assert.equal(thin.paths[0].points[1].y, 20, 'the handle after the bottom node moved up with it');
+  assert.throws(() => apply(squareLayer(), 'offsetPaths', { distance: 5, paths: ['p9'] }), /no path p9/);
+  // Quadratics: the inner off-curves of a qcurve run move too.
+  const h = (id, x, y, kind = 'handle', ufoType) => ({ id, kind, x, y, ...(ufoType ? { ufoType } : {}) });
+  const quad = makeLayer('q', 'm1', 400, []);
+  quad.paths = [
+    { id: 'p1', closed: true, points: [h('n1', 0, 100, 'node', 'qcurve'), h('h2', 0, 0), h('h3', 100, 0), h('h4', 200, 0), h('n5', 200, 100, 'node', 'qcurve'), h('h6', 200, 200), h('h7', 0, 200)] },
+    { id: 'p2', closed: true, points: [h('s1', 300, 0), h('s2', 400, 0), h('s3', 400, 100), h('s4', 300, 100)] },
+  ];
+  const q = apply(quad, 'offsetPaths', { distance: 10 });
+  const at = (pid, id) => q.layer.paths.find((p) => p.id === pid).points.find((p) => p.id === id);
+  assert.ok(at('p1', 'h3').y < 0, `the middle off-curve h3 moved out of the ink, to y ${at('p1', 'h3').y}`);
+  // A path of handles only has no direction the model can read (no on-curve node), so it is left alone and not listed.
+  assert.deepEqual([at('p2', 's1').x, at('p2', 's1').y], [300, 0]);
+  assert.deepEqual(q.info.moved, ['p1']);
+});

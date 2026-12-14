@@ -56,6 +56,7 @@
 /** @typedef {{ id: string, x?: number, y?: number, dx?: number, dy?: number, keepAngle?: boolean, mirror?: boolean, snap?: boolean }} MoveHandleArgs */
 /** @typedef {{ ids: Array<string>, dx: number, dy: number, keepHandles?: boolean, preserveCurvature?: boolean }} MoveNodesArgs */
 /** @typedef {{ ids: Array<string>, dx: number, dy: number, preserveCurvature?: boolean }} NudgeNodesArgs */
+/** @typedef {{ distance: number, paths?: Array<string> }} OffsetPathsArgs */
 /** @typedef {{ id: string }} OpenPathAtNodeArgs */
 /** @typedef {{ paths?: Array<string> }} RemoveOverlapArgs */
 /** @typedef {{ id: string, name: string }} RenameAnchorArgs */
@@ -156,6 +157,7 @@
  *   | { op: "moveHandle", args: MoveHandleArgs }
  *   | { op: "moveNodes", args: MoveNodesArgs }
  *   | { op: "nudgeNodes", args: NudgeNodesArgs }
+ *   | { op: "offsetPaths", args: OffsetPathsArgs }
  *   | { op: "openPathAtNode", args: OpenPathAtNodeArgs }
  *   | { op: "removeOverlap", args: RemoveOverlapArgs }
  *   | { op: "renameAnchor", args: RenameAnchorArgs }

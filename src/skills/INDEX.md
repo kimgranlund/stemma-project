@@ -15,6 +15,7 @@ Chat skills: the built-in Markdown files in `builtin/`, their generated `registr
 
 | File | What it is |
 |---|---|
+| `draw-from-reference.md` | Draw glyphs from a reference image (a logo, lettering, a specimen) - exact trace or style - calibrated, traced, compared until IoU passes 0.90, then derived to every master and … |
 | `draw-letter.md` | Create a whole letter from the font's own measurements in every master, and report what was measured or assumed. |
 | `ink-traps.md` | Add ink traps to the sharp inside corners of a glyph, live, so the joins stay open at small sizes. |
 | `make-skill.md` | Write, change or delete a project skill, from what was just done or from a description; it is saved only when the designer accepts the proposal. |

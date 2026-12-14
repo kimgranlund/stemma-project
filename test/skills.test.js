@@ -352,3 +352,17 @@ test("a built-in skill's draft writes stored ids, so it reads back with no warni
   const r = readSkill(`${front}\nDo the thing.\n`, 'skills/ink-traps.md', { strict: false });
   assert.deepEqual(r.warnings ?? [], []);
 });
+
+test('a built-in skill lists every tool its steps name, so no step is refused while it is active', async () => {
+  const { createModelTools } = await import('../src/tools/modelTools.js');
+  const { registry } = await import('../src/kernel/index.js');
+  const { ALWAYS_ALLOWED } = await import('../src/skills/skill.js');
+  const tools = new Set(createModelTools(registry).names());
+  // make-skill names edit and check as words in the skill it writes (ops, writeSkill's check action), and refuses edits on purpose.
+  for (const file of readdirSync(repo('src/skills/builtin')).filter((f) => f !== 'make-skill.md')) {
+    const s = parseSkillText(readFileSync(repo(`src/skills/builtin/${file}`), 'utf8'));
+    const allowed = new Set([...s.meta.tools, ...ALWAYS_ALLOWED]);
+    const named = [...s.body.matchAll(/`([a-zA-Z]+)\b[^`]*`/g)].map((m) => m[1]).filter((w) => tools.has(w));
+    assert.deepEqual([...new Set(named.filter((w) => !allowed.has(w)))], [], `${file} names tools it does not list`);
+  }
+});

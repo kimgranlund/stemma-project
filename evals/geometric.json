@@ -6008,6 +6008,42 @@
      "afterError": true
     }
    ]
+  },
+  {
+   "id": "variation-offset-derives-bold",
+   "category": "variation",
+   "request": "Derive the Bold bolt M from the Light one by making it 15 units bolder all round.",
+   "glyph": "M.alt",
+   "calls": [
+    "edit createGlyph glyph=M.alt -- New M.alt",
+    "edit [{\"op\": \"addPath\", \"glyph\": \"M.alt\", \"args\": {\"points\": [[50, 0], [150, 0], [150, 440], [260, 200], [300, 330], [380, 90], [450, 440], [450, 0], [550, 0], [550, 700], [450, 700], [370, 380], [320, 520], [270, 380], [150, 700], [50, 700]], \"closed\": true}}] -- The traced bolt M in every master",
+    "edit [{\"op\": \"offsetPaths\", \"glyph\": \"M.alt\", \"master\": \"Bold\", \"args\": {\"distance\": 15}}] -- Bold is 15 units bolder"
+   ],
+   "expect": [
+    {
+     "point": "M.alt/Light/n2",
+     "x": 50,
+     "y": 0
+    },
+    {
+     "point": "M.alt/Bold/n2",
+     "x": 35,
+     "y": -15
+    },
+    {
+     "point": "M.alt/Bold/n3",
+     "x": 165,
+     "y": -15
+    },
+    {
+     "point": "M.alt/Light/n3",
+     "x": 150,
+     "y": 0
+    },
+    {
+     "compatible": true
+    }
+   ]
   }
  ]
 }

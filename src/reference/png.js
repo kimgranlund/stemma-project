@@ -43,11 +43,10 @@ async function inflate(bytes, limit) {
 const u32 = (/** @type {Uint8Array} */ b, /** @type {number} */ i) => ((b[i] << 24) | (b[i + 1] << 16) | (b[i + 2] << 8) | b[i + 3]) >>> 0;
 
 /**
- * Decode a PNG to RGBA.
+ * A PNG's header and its compressed image data, checked.
  * @param {Uint8Array} bytes
- * @returns {Promise<RGBAImage>}
  */
-export async function decodePNG(bytes) {
+function readChunks(bytes) {
   if (!isPNG(bytes)) throw new Error('not a PNG file');
   let i = 8;
   let width = 0, height = 0, depth = 0, colour = 0, interlace = 0;
@@ -77,7 +76,15 @@ export async function decodePNG(bytes) {
   for (const d of idat) { joined.set(d, o); o += d.length; }
   const bpp = Math.max(1, (channels * depth) >> 3); // bytes per pixel for the filters
   const stride = Math.ceil((width * channels * depth) / 8);
-  const raw = await inflate(joined, height * (stride + 1));
+  return { width, height, depth, colour, channels, palette, trns, joined, bpp, stride, size: height * (stride + 1) };
+}
+
+/**
+ * The image from inflated data: undo the filters and expand to RGBA.
+ * @param {ReturnType<typeof readChunks>} h @param {Uint8Array} raw
+ * @returns {RGBAImage}
+ */
+function unfilter({ width, height, depth, colour, palette, trns, bpp, stride }, raw) {
   if (raw.length < height * (stride + 1)) throw new Error('PNG image data is cut short');
   const rows = new Uint8Array(height * stride);
   for (let y = 0; y < height; y++) {
@@ -128,6 +135,27 @@ export async function decodePNG(bytes) {
     }
   }
   return { width, height, rgba };
+}
+
+/**
+ * Decode a PNG to RGBA.
+ * @param {Uint8Array} bytes
+ * @returns {Promise<RGBAImage>}
+ */
+export async function decodePNG(bytes) {
+  const h = readChunks(bytes);
+  return unfilter(h, await inflate(h.joined, h.size));
+}
+
+/**
+ * Decode a PNG to RGBA with a synchronous inflate (Node's zlib.inflateSync in the evals), which
+ * must return at most limit bytes.
+ * @param {Uint8Array} bytes @param {(data: Uint8Array, limit: number) => Uint8Array} inflateSync
+ * @returns {RGBAImage}
+ */
+export function decodePNGSync(bytes, inflateSync) {
+  const h = readChunks(bytes);
+  return unfilter(h, inflateSync(h.joined, h.size));
 }
 
 /** CRC-32 of the bytes, as PNG chunks carry it (ISO 3309), bit by bit: a diff image is small. @param {Uint8Array} b */
