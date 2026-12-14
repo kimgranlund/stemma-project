@@ -2,7 +2,7 @@
  "schema": "specimen-record/1",
  "id": "fab-figures",
  "source": {
-  "url": null,
+  "url": "https://www.behance.net/gallery/44142975/Fab-Figures-Typeface",
   "title": "Fab Figures Typeface",
   "designer": "Fabian Widmer",
   "foundry": "Letterwerk.ch",
@@ -10,7 +10,7 @@
   "captured": "2026-12-14",
   "how": "full-page screenshot supplied by Kim; Behance answered HTTP 403 to a fetch",
   "licence": "Commercial typeface, sold through Letterwerk.ch; the specimen images are the designer's, so the screenshot stays out of the repository and this record holds no pixels",
-  "note": "The page's exact URL is not in the screenshot; still to confirm"
+  "note": "URL given by Kim on 2026-12-14; not fetched (Behance answered HTTP 403), so the page's text is read from the screenshot"
  },
  "images": [
   {
