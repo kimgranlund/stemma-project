@@ -91,6 +91,7 @@
 /** @typedef {{ left?: number, right?: number }} SetSidebearingsArgs */
 /** @typedef {{ glyph: string, id: string, location: Record<string, any> }} SetSmartLayerLocationArgs */
 /** @typedef {{ id: string }} SetStartNodeArgs */
+/** @typedef {{ case?: "upper" | "lower" | "both", master?: string, values?: { stem?: number | null, thin?: number | null, roundStem?: number | null, diag?: number | null, os?: number | null, factor?: number | null, sbStraight?: number | null, sbRound?: number | null, sbDiagonal?: number | null }, curve?: number | null, terminal?: "round" | "butt" | "square" | null }} SetSystemArgs */
 /** @typedef {{ segments: Array<string>, tension: number }} SetTensionArgs */
 /** @typedef {{ id: string, set?: Record<string, any>, clear?: Array<string> }} SetTreatmentParamsArgs */
 /** @typedef {{ glyph: string, unicodes: Array<number | string> }} SetUnicodesArgs */
@@ -195,6 +196,7 @@
  *   | { op: "setSidebearings", args: SetSidebearingsArgs }
  *   | { op: "setSmartLayerLocation", args: SetSmartLayerLocationArgs }
  *   | { op: "setStartNode", args: SetStartNodeArgs }
+ *   | { op: "setSystem", args: SetSystemArgs }
  *   | { op: "setTension", args: SetTensionArgs }
  *   | { op: "setTreatmentParams", args: SetTreatmentParamsArgs }
  *   | { op: "setUnicodes", args: SetUnicodesArgs }

@@ -33,7 +33,7 @@ function skeletonProblem(sk) {
 /** The numbers a skeleton's expressions can use, in one master. */
 function variables(sk, meas) {
   const c = meas[sk.case];
-  const v = { H: c.H, stem: c.stem, roundStem: c.roundStem, thin: c.thin, diag: c.diag, os: c.os, xh: meas.xh, cap: meas.cap, asc: meas.asc };
+  const v = { H: c.H, stem: c.stem, roundStem: c.roundStem, thin: c.thin, diag: c.diag, os: c.os, xh: meas.xh, cap: meas.cap, asc: meas.asc, k: meas.curve ?? 0.56 };
   v.W = typeof sk.width === 'number' ? sk.width * c.H * c.factor : evaluate(sk.width, v);
   return v;
 }
@@ -68,6 +68,7 @@ export function compileSkeleton(font, sk, { glyph } = {}) {
       steps.push({ op: 'addEllipse', glyph, args: { cx: each(e.cx, `strokes[${i}].cx`), cy: each(e.cy, `strokes[${i}].cy`), rx: each(e.rx, `strokes[${i}].rx`), ry: each(e.ry, `strokes[${i}].ry`), ...(e.squareness ? { squareness: e.squareness } : {}) } });
       return;
     }
+    /** @type {any} */
     const args = {
       points: st.points.map(([x, y, t], k) => {
         const p = [each(x, `strokes[${i}].points[${k}] x`), each(y, `strokes[${i}].points[${k}] y`)];
@@ -76,7 +77,10 @@ export function compileSkeleton(font, sk, { glyph } = {}) {
     };
     if (st.widths) args.widths = st.widths.map((w, k) => each(w, `strokes[${i}].widths[${k}]`));
     else args.width = each(st.width, `strokes[${i}].width`);
-    if (st.cap) args.cap = st.cap;
+    // The system's terminal replaces every cap a skeleton names: one kind of ending across the font.
+    const terminal = meas[masters[0].name].terminal;
+    if (terminal && !st.closed) args.cap = terminal;
+    else if (st.cap) args.cap = st.cap;
     if (st.join) args.join = st.join;
     if (st.closed) args.closed = true;
     steps.push({ op: 'addStroke', glyph, args });

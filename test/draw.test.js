@@ -149,3 +149,17 @@ test('component offsets round on commit like points do', async () => {
   const [c] = layerOf(s.font, 'o.copy', 'Light').components;
   assert.deepEqual(c.transform.slice(4), [100, -21]);
 });
+
+test('setSystem: draw reads the system spec before measuring, null clears a value, and bad values are refused', async () => {
+  const session = createSession({ font: createSampleFont(), glyph: 'n' });
+  await runCommand(session, 'edit [{"op":"setSystem","args":{"case":"lower","master":"Bold","values":{"stem":90}}}] -- Lighter Bold stems');
+  const drawn = /** @type {any} */ (await runCommand(session, 'draw l'));
+  assert.equal(drawn.measurements.Bold.stem, 90, 'Bold reads the spec');
+  assert.notEqual(drawn.measurements.Light.stem, 90, 'Light still measures the font');
+  await runCommand(session, 'edit [{"op":"setSystem","args":{"case":"lower","master":"Bold","values":{"stem":null}}}] -- Measure again');
+  assert.equal(session.font.settings.font.system, undefined, 'clearing the last value clears the spec');
+  await assert.rejects(runCommand(session, 'edit [{"op":"setSystem","args":{"values":{"stem":-4}}}]'), /0 or more/);
+  await assert.rejects(runCommand(session, 'edit [{"op":"setSystem","args":{"curve":0.9}}]'), /0.45 to 0.75/);
+  await runCommand(session, 'undo');
+  assert.equal(session.font.settings.font.system?.masters?.['m-bold']?.lower?.stem, 90, 'undo brings the spec back');
+});

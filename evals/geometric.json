@@ -3677,6 +3677,54 @@
    ]
   },
   {
+   "id": "draw-system-spec-monoline",
+   "category": "draw",
+   "request": "Set the capitals to one monoline weight of 60 with round ends, then draw H and O from it.",
+   "calls": [
+    "edit [{\"op\":\"setSystem\",\"args\":{\"case\":\"upper\",\"values\":{\"stem\":60,\"roundStem\":60,\"thin\":60},\"terminal\":\"round\"}}] -- Monoline capitals with round ends",
+    "draw H",
+    "draw O"
+   ],
+   "expect": [
+    {
+     "ink": "H/Light",
+     "y": 200,
+     "runs": 2,
+     "widths": [
+      60,
+      60
+     ],
+     "tolerance": 1
+    },
+    {
+     "ink": "H/Bold",
+     "y": 200,
+     "runs": 2,
+     "widths": [
+      60,
+      60
+     ],
+     "tolerance": 1
+    },
+    {
+     "ink": "O/Light",
+     "x": 350,
+     "runs": 2,
+     "widths": [
+      60,
+      60
+     ],
+     "tolerance": 2
+    },
+    {
+     "metrics": "H/Light",
+     "yMin": -30,
+     "yMax": 730,
+     "tolerance": 2
+    }
+   ]
+  },
+  {
    "id": "model-draw-letter",
    "category": "model",
    "request": "Create the letter k.",

@@ -152,7 +152,7 @@ function specs(registry) {
             items: {
               type: 'object',
               properties: {
-                op: { type: 'string', enum: registry.names(), description: 'The operation.' },
+                op: { type: 'string', enum: registry.names().filter((/** @type {string} */ n) => registry.get(n)?.agent !== false), description: 'The operation.' },
                 args: { type: 'object', description: "The operation's arguments, as describe(op) shows them." },
                 glyph: { type: 'string', description: 'The glyph the step edits. Default: the glyph this edit created last, else the glyph in view. Glyph operations (createGlyph, renameGlyph ...) name their glyph in args instead.' },
                 master: { type: 'string', description: 'The master this step edits, by name, for operations that edit one master (moves, metrics). Default: the master in view.' },
