@@ -2,6 +2,170 @@
   "generated": "by scripts/build-skills.mjs from src/skills/builtin/*.md; do not edit by hand",
   "skills": [
     {
+      "name": "add-ligatures",
+      "description": "Add ligatures such as fi and fl from components, named so the export writes standard ones into liga and the rest into dlig.",
+      "tags": [
+        "ligatureSub",
+        "openTypeFeature",
+        "component"
+      ],
+      "triggers": [
+        "ligatures",
+        "fi fl",
+        "the f hits the i",
+        "discretionary ligatures",
+        "liga",
+        "dlig"
+      ],
+      "tools": [
+        "context",
+        "metrics",
+        "edit",
+        "check"
+      ],
+      "ops": [
+        "createGlyph",
+        "addComponent",
+        "decomposeComponents",
+        "setWidth",
+        "setFeaturesFromNames"
+      ],
+      "scope": null,
+      "effect": "edits",
+      "body": "# Add ligatures\n\nA ligature joins letters that collide, such as the hook of the f with the dot of the i. Names join the parts with\nunderscores: `f_i.liga` goes into liga (on by default in apps), `f_i` without a suffix into dlig (discretionary,\noff by default). The legacy names fi and fl count as liga too.\n\n## Steps\n\n1. Call `context`. Find collisions with `metrics` on f and the letters after it (i l j b h k t and quotesingle): an f\n   whose right sidebearing is negative overhangs its advance, and an ascender or dot that starts within that\n   overhang collides. Report the pairs.\n2. Propose the list: f_i and f_l always; f_f, f_f_i, f_f_l, f_j, f_t, f_b, f_h, f_k when they collide. Standard ones\n   take `.liga`; ask which, if any, should be discretionary.\n3. One `edit`: `createGlyph {glyph: \"f_i.liga\"}`, then `addComponent` for each part placed at the sum of the advances\n   before it, per master (`x: {<master>: <f width>}`), then `setWidth` to the sum of the advances. Use dotlessi in f_i\n   when the font has it; otherwise say that the i's dot still needs removing.\n4. Where the shapes must merge (the f's hook into the i's stem), say that the glyph needs drawing; decompose only if\n   the designer asks (`decomposeComponents`).\n5. `setFeaturesFromNames {tags: [\"liga\"], add: true}`, with dlig too if any discretionary ligature exists.\n6. `check` the new glyphs and report what was made, the widths, and what needs drawing.\n\n## Rules\n\n- Keep ligatures as components until the designer joins them, so they follow their parts.\n- Never put a ligature into liga that changes the text's meaning or that most readers would not expect."
+    },
+    {
+      "name": "add-weight-axis",
+      "description": "Turn a one-master font into a weight family - a wght axis, a second master at the far end with the same point ids, named instances between, and a compatibility check.",
+      "tags": [
+        "axis",
+        "master",
+        "instance",
+        "weight"
+      ],
+      "triggers": [
+        "add a weight axis",
+        "make it variable",
+        "light to bold",
+        "set up masters",
+        "a bold master"
+      ],
+      "tools": [
+        "context",
+        "metrics",
+        "anatomy",
+        "edit",
+        "check",
+        "interpolate"
+      ],
+      "ops": [
+        "addAxis",
+        "setAxis",
+        "setMaster",
+        "setLocations",
+        "addMaster",
+        "addInstance",
+        "offsetPaths",
+        "transformPoints",
+        "setSidebearings"
+      ],
+      "scope": null,
+      "effect": "edits",
+      "body": "# Add a weight axis\n\nA weight family needs an axis, a master at each end, and named instances between them. Every master must have the\nsame paths, points and point order, so the second master starts as a copy of the first and is then made heavier or\nlighter.\n\n## Steps\n\n1. Call `context`. Its `designspace` lists the axes, masters and instances. If a `wght` axis and two masters already\n   exist, say so and only add what is missing.\n2. Ask for the range and the second master if the request does not say (`ask`). Recommend: the current master as\n   Regular at 400 and a Bold at 700, or a Light at 300 when the current master is already heavy. Say which you assumed.\n3. One `edit`, labelled with the why, in this order:\n   - `addAxis` `{tag: \"wght\", minimum, default: 400, maximum}` (skip if the axis exists; `setAxis` to widen it);\n   - `setMaster` `{master, location: {wght: 400}}` for the current master, if it is not there already;\n   - `addMaster` `{name: \"Bold\", location: {wght: 700}, from: <current>, copy: \"outlines\"}`: same point ids, so the\n     masters start compatible;\n   - `addInstance` `{styleName, location: {wght: N}}` for each named style inside the range: Thin 100, ExtraLight 200,\n     Light 300, Regular 400, Medium 500, SemiBold 600, Bold 700, ExtraBold 800, Black 900.\n4. The new master is a copy. Offer to make it heavier: measure the stem with `anatomy` on n and H, then\n   `offsetPaths {distance: d}` in the new master only (each step's `master` set to it), with d = (target stem - stem) / 2.\n   An offset also raises tops and lowers bottoms by d; put each glyph's height back with `transformPoints` on the\n   whole layer, `matrix: [1, 0, 0, k, 0, f]` with k = h / (h + 2d) and f = yMin - k (yMin - d), where yMin and h are\n   the glyph's bounds and height in that master from `metrics` before the offset. The offset also cuts each\n   sidebearing by d: end each glyph's steps with `setSidebearings {left: L, right: R}`, its sidebearings read from\n   `metrics` before the offset, unless the designer wants the Bold looser. More than 20 glyphs comes back as a\n   proposal: say so.\n5. `check` with `glyphs: \"all\"` for compatibility, then `interpolate` n and o at the instances; report the stem at each\n   and any glyph that will not interpolate or whose counter collapses (`collapsed`, areaRatio near 0).\n\n## Rules\n\n- Axes, masters and instances are structural: they apply to the whole font in one step.\n- Outline changes go in the new master only. Never offset the master the designer drew.\n- Report the axis range, the masters and their locations, the instances, and what still needs drawing."
+    },
+    {
+      "name": "case-punctuation",
+      "description": "Make case-sensitive punctuation (.case) - brackets, hyphens, dashes, guillemets raised to centre on the capitals - and turn on the case feature written from those names.",
+      "tags": [
+        "punctuationCategory",
+        "upperCase",
+        "openTypeFeature"
+      ],
+      "triggers": [
+        "case sensitive",
+        "case-sensitive forms",
+        "brackets for caps",
+        "raise the hyphen",
+        "all caps punctuation",
+        "case feature"
+      ],
+      "tools": [
+        "context",
+        "metrics",
+        "edit",
+        "check"
+      ],
+      "ops": [
+        "createGlyph",
+        "addComponent",
+        "setWidth",
+        "setFeaturesFromNames"
+      ],
+      "scope": null,
+      "effect": "edits",
+      "body": "# Case-sensitive punctuation\n\nPunctuation is drawn to sit with lower case. In all-caps text, brackets, hyphens, dashes and guillemets look low, so\nfonts carry raised copies named `.case` that the `case` feature switches in.\n\n## Steps\n\n1. Call `context`. List which of these the font has: parenleft parenright bracketleft bracketright braceleft\n   braceright hyphen endash emdash guillemetleft guillemetright guilsinglleft guilsinglright at. Say which are missing\n   and leave them out.\n2. Read their bounds per master with `metrics`. The shift for each glyph in each master is capHeight / 2 minus the\n   middle of its ink, (yMin + yMax) / 2, rounded. Cap heights are per master, so the shift is too.\n3. One `edit`: for each glyph `createGlyph {glyph: \"hyphen.case\"}`, then `addComponent {base: \"hyphen\", y:\n   {<master>: shift, ...}, useWidth: true}`. Fourteen glyphs or fewer is a direct edit.\n4. Glyphs that need more than a shift (the at sign, guillemets in some designs) are listed for drawing.\n5. `setFeaturesFromNames {tags: [\"case\"], add: true}`.\n6. `check` the new glyphs. Report each shift per master and what needs drawing.\n\n## Rules\n\n- A component follows its base: a redrawn hyphen updates hyphen.case.\n- Never move the default punctuation."
+    },
+    {
+      "name": "change-contrast",
+      "description": "Thin the horizontals or thicken the stems without touching the other direction, toward high contrast or toward monoline, in one master or every master if asked.",
+      "tags": [
+        "contrast",
+        "thinStroke",
+        "hairline",
+        "stem"
+      ],
+      "triggers": [
+        "more contrast",
+        "thinner hairlines",
+        "less contrast",
+        "monoline",
+        "thicker horizontals"
+      ],
+      "tools": [
+        "context",
+        "metrics",
+        "anatomy",
+        "edit",
+        "check",
+        "interpolate"
+      ],
+      "ops": [
+        "offsetPaths",
+        "transformPoints",
+        "setSidebearings"
+      ],
+      "scope": null,
+      "effect": "edits",
+      "body": "# Change the stroke contrast\n\nContrast is the ratio between the thick (usually vertical) strokes and the thin (usually horizontal) ones.\n`offsetPaths` with separate `horizontal` and `vertical` distances changes one direction and leaves the other alone.\n\n## Steps\n\n1. Call `context`. Measure both directions with `anatomy` (`horizontal: true`) on n, o, H and O in the master in view:\n   the vertical stem and the horizontal stroke (crossbar, top and bottom of the o). Report the ratio.\n2. Ask for the target if the request has none: a hairline in units, or a ratio (\"hairlines at half the stem\"). A\n   number in the request is the target. The master is the one in view unless the designer says \"in all masters\".\n3. Work out the offset per side: thinner horizontals use `vertical: (target - current) / 2` with `horizontal: 0`\n   (negative thins); thicker stems use `horizontal: (target - current) / 2` with `vertical: 0`.\n4. Read every glyph's bounds and sidebearings in that master with `metrics` (`glyphs: [\"all\"]`) before changing\n   anything.\n5. One `edit`, steps per glyph with `master` set:\n   - `offsetPaths {horizontal, vertical}`;\n   - with a vertical offset v, heights move too (tops drop by v when thinning). Put them back with `transformPoints`\n     on the whole layer, `matrix: [1, 0, 0, k, 0, f]` with k = h / (h + 2v) and f = yMin - k (yMin - v), from the\n     glyph's yMin and height h read in step 4.\n   - with a horizontal offset h, each sidebearing shrinks by h: put them back with `setSidebearings {left: L, right:\n     R}` from step 4.\n   More than 20 glyphs comes back as a proposal: say so.\n6. Measure again with `anatomy`; `check` the glyphs for paths that turned inside out, and `interpolate` o to see that\n   no counter collapsed. If a hairline is more than one unit off, say so rather than repeating the edit.\n7. Report the ratio before and after, per master.\n\n## Rules\n\n- Each master is edited on its own unless the designer asks for every master.\n- A hairline thinner than about 10 units can vanish at small sizes: warn before going below it."
+    },
+    {
+      "name": "compare-masters",
+      "description": "A read-only scrub of the designspace - every glyph checked for compatibility and at each instance and axis end, flagging collapsing counters and paths that flip.",
+      "tags": [
+        "master",
+        "instance",
+        "incompatible",
+        "axis"
+      ],
+      "triggers": [
+        "check interpolation",
+        "does it interpolate",
+        "compare masters",
+        "what happens at",
+        "will it export"
+      ],
+      "tools": [
+        "context",
+        "check",
+        "landmarks",
+        "interpolate"
+      ],
+      "ops": [],
+      "scope": null,
+      "effect": "read-only",
+      "body": "# Compare the masters\n\nMasters interpolate only when every glyph has the same paths and points in the same order and direction. Even then a\ncounter can collapse or a path flip between masters, at an instance or past the end of an axis.\n\n## Steps\n\n1. Call `context` for the axes, masters and instances.\n2. `check` with `glyphs: \"all\"`. List incompatible glyphs first: nothing else is meaningful for them.\n3. `landmarks` on each glyph that fails or looks twisted: it names the start node, direction or path order that fits\n   the reference master and the steps that would repair it.\n4. `interpolate` the glyphs with counters (a b d e g o p q and the capitals with bowls) at every instance\n   (`at: [\"instances\"]`) and at the axis ends; collect `collapsed` paths and areaRatio below 0.25.\n5. Report a short table: glyph, where, what. Change nothing; offer the repairs from `landmarks` as one batch for the\n   designer to approve.\n\n## Rules\n\n- This skill cannot edit: it lists only read-only tools."
+    },
+    {
       "name": "draw-from-reference",
       "description": "Draw glyphs from a reference image (a logo, lettering, a specimen) - exact trace or style - calibrated, traced, compared until IoU passes 0.90, then derived to every master and reported.",
       "tags": [
@@ -70,6 +234,104 @@
       "body": "# Draw a letter\n\n`draw` measures the font first (straight, round and diagonal stems, thin strokes, x-height, cap height, ascender,\novershoot and sidebearings, per master), then compiles a skeleton of centre lines into strokes, as one undo step.\n\n## Steps\n\n1. Call `context`: which glyphs exist, which masters, which glyph is in view.\n2. If the letter already has an outline, do not redraw it unless the designer asked for that; then pass\n   `replace: true` and say the old outline was replaced (undo brings it back).\n3. Call `draw` with the letter. Built-in skeletons: H I L T E F K V A X Y Z N O and l i v x z k o n h. For another\n   letter, either explain that it has no built-in skeleton, or pass a skeleton (`describe draw` shows the shape) only\n   when the designer described the construction.\n4. Read the result: the measurements used in each master and every value it had to assume (for example capitals\n   measured on the lowercase because the font has no H, O or V). Report them; never present an assumed value as\n   measured.\n5. Call `anatomy` on the new glyph to confirm the stem widths it ended up with, and `check` for compatibility between\n   masters. Report both in a sentence each.\n\n## Rules\n\n- Use this skill only when the letter should come from the font's measurements. When the designer gives the shape\n  itself (\"a rectangle from x 60 to 120\"), the numbers are parameters: don't load this skill, use `edit` instead.\n- A drawn letter is a starting point built from straight and oval strokes: its joins are plain overlaps and it has no\n  optical corrections. Say so if the designer asks how finished it is.\n- State only numbers the tools returned."
     },
     {
+      "name": "figure-sets",
+      "description": "Add tabular figures (.tf) and, if asked, oldstyle figures (.osf), and turn on the tnum, pnum, onum and lnum features the export writes from those names.",
+      "tags": [
+        "decimalDigitSub",
+        "openTypeFeature",
+        "advanceWidth"
+      ],
+      "triggers": [
+        "tabular figures",
+        "oldstyle numbers",
+        "tnum",
+        "figures for tables",
+        "lining figures",
+        "old-style figures"
+      ],
+      "tools": [
+        "context",
+        "metrics",
+        "edit",
+        "check"
+      ],
+      "ops": [
+        "createGlyph",
+        "addComponent",
+        "setWidth",
+        "setFeaturesFromNames"
+      ],
+      "scope": null,
+      "effect": "edits",
+      "body": "# Figure sets\n\nTypesetters expect two choices: tabular figures (every figure one width, so columns line up) or proportional ones,\nand lining figures (cap height) or oldstyle ones (x-height, with 3 4 5 7 9 descending and 6 8 ascending). Stemma\nnames the variants by suffix, as Glyphs does: `.tf` tabular lining, `.osf` oldstyle, `.tosf` tabular oldstyle, `.lf`\nproportional lining. At export, `setFeaturesFromNames` writes tnum, pnum, onum and lnum from those names.\n\n## Steps\n\n1. Call `context`, then `metrics` for zero to nine (`glyphs: [\"zero\", ..., \"nine\"]`) in every master. Say whether the\n   defaults are tabular already (one width) or proportional.\n2. Tabular: the width W is the widest figure's advance in each master, or one the designer gives. For each figure,\n   one `edit` with `createGlyph {glyph: \"one.tf\"}`, `addComponent {base: \"one\", x: {<master>: (W - w) / 2, ...}}`\n   (w is that figure's width in each master, so the figure sits centred) and `setWidth {width: W}` per master.\n   Ten glyphs is one direct edit.\n3. Oldstyle only if the designer asks: create zero.osf to nine.osf the same way, as components of the lining figures,\n   and say plainly that they are placeholders to draw, since oldstyle figures have their own shapes.\n4. Turn the features on: `setFeaturesFromNames {tags: [\"tnum\", \"pnum\"], add: true}`, with onum and lnum too when\n   .osf or .lf glyphs exist. `add` keeps the features already on. A feature that features.fea already defines is\n   left to it, and the export says so.\n5. `check` the new glyphs. Report the widths per master, which glyphs were made, which need drawing, and the features\n   now written at export.\n\n## Rules\n\n- Components follow their base, so tabular figures update when the defaults change. Decompose only if asked.\n- Never change the default figures' widths here."
+    },
+    {
+      "name": "fix-overshoots",
+      "description": "Make round and pointed letters reach past the baseline and x-height or cap height into the master's overshoot zones, so they look as tall as the flat letters. Sets the zones first if there are none.",
+      "tags": [
+        "overshoot",
+        "extremum",
+        "xHeight",
+        "baseline"
+      ],
+      "triggers": [
+        "overshoots",
+        "the o looks small",
+        "rounds too short",
+        "alignment zones",
+        "overshoot"
+      ],
+      "tools": [
+        "context",
+        "metrics",
+        "find",
+        "inspect",
+        "edit",
+        "check"
+      ],
+      "ops": [
+        "setMaster",
+        "moveNodes"
+      ],
+      "scope": null,
+      "effect": "edits",
+      "body": "# Fix the overshoots\n\nA round letter that stops exactly at the x-height looks smaller than the n beside it, so rounds and points reach a\nlittle past each line: typically 1% to 3% of the height. Each master stores a signed zone per metric line\n(`zones.xHeight: 12` reaches 12 above it, `zones.baseline: -12` 12 below).\n\n## Steps\n\n1. Call `context`. Each master in `designspace` shows its `metrics` and any `zones`. If a master has none, propose\n   them once for the whole batch: about 1.5% of each height, rounded (12 at an x-height of 500, 10 below the baseline\n   is common too); a number in the request wins. Set them with `edit` `setMaster {master, zones: {...}}`.\n2. Find the rounds that stop short, per master, with one `find` per line, for example the x-height of 500:\n   `o,c,e,s,a,g,q,d,b,p / Light >> extremum[y>=495][y<=505]`, and the baseline: `... >> extremum[y>=-5][y<=5]`. Use\n   capitals with the cap height the same way. Pointed letters (A apex, v and w vertices) are corners: use\n   `corner[convex]` with the same y range.\n3. `inspect` the set to read each node's y. The move is dy = line + zone - y for tops and dy = zone - y for bottoms,\n   rounded; never past the zone.\n4. One `edit` per master: `moveNodes {ids, dx: 0, dy}` per glyph, handles following, `master` set. Smaller rounds\n   (c, s) often sit a little inside the o's overshoot on purpose: leave nodes that are already inside the zone.\n   More than 20 glyphs comes back as a proposal: say so.\n5. `check` the glyphs: it flags any node past an overshoot zone of its master.\n6. Report, per master, each glyph and how far it moved, and what was left because it was already in the zone.\n\n## Rules\n\n- Each master is edited on its own; zones are per master.\n- Never move flat letters (n, x, H) into the zone."
+    },
+    {
+      "name": "harmonize-curves",
+      "description": "Find kinked smooth nodes and curves whose curvature jumps or whose handles are uneven, and fix them so curvature runs on through each node.",
+      "tags": [
+        "smoothNode",
+        "superSmoothNode",
+        "continuity",
+        "tension"
+      ],
+      "triggers": [
+        "smooth the curves",
+        "kinks",
+        "harmonize",
+        "even out the tension",
+        "lumpy curves",
+        "bumps"
+      ],
+      "tools": [
+        "context",
+        "find",
+        "measure",
+        "inspect",
+        "edit",
+        "check"
+      ],
+      "ops": [
+        "setNodeType",
+        "balanceHandles",
+        "setTension"
+      ],
+      "scope": null,
+      "effect": "edits",
+      "body": "# Harmonize the curves\n\nA smooth node can still show a bump: its handles are out of line (a kink, continuity G0), or they are in line but the\ncurvature on each side differs (G1). Harmonizing slides the node along its handle line until the curvature matches\n(G2), which `setNodeType` with type `g2` does; the handles do not move.\n\n## Steps\n\n1. Call `context`. The scope is the selection, the glyph in view, or the glyphs the designer named.\n2. Kinks first: `find` `<glyphs> / <master> >> node[smooth][continuity=G0]`. Fix them with `setNodeType {ids, type:\n   \"smooth\"}`, which lines the handles up on their length-weighted mean angle.\n3. Uneven handles before harmonizing, since balancing changes curvature: `find` `... >> segment` and `measure tension`\n   on the set. Where a segment's two tensions differ by more than 0.1, `balanceHandles {segments}`. If the designer\n   said \"rounder\" or \"flatter\", use `setTension` toward 0.75 or 0.55 instead.\n4. Curvature jumps last: `find` `... >> node[continuity=G1]` (only smooth joins can be G1) and report the count per glyph. Harmonize them\n   with `setNodeType {ids, type: \"g2\"}`, after any balancing in the same edit. This moves each node a little along\n   its tangent; say so.\n5. Node types and harmonizing are structural, so they run in every master; balancing and tension are per master.\n   Batch the steps into one `edit` with the why. More than 20 glyphs comes back as a proposal.\n6. `find` the G0 and G1 nodes again with `node[continuity=G1]`: a harmonized node is typed g2, so `node[smooth]` no\n   longer matches it. A g2 node that still measures G1 is off by the rounding to whole units on commit; do not repeat\n   the edit for it. `check` the glyphs. Report nodes lined up, nodes harmonized, segments balanced, and anything left\n   (a node between a line and a curve stays G1 by design).\n\n## Rules\n\n- Never harmonize a node the designer typed as a corner.\n- Run per-master steps in every master only when the designer asks."
+    },
+    {
       "name": "ink-traps",
       "description": "Add ink traps to the sharp inside corners of a glyph, live, so the joins stay open at small sizes.",
       "tags": [
@@ -94,6 +356,67 @@
       "scope": null,
       "effect": "edits",
       "body": "# Ink traps\n\nAn ink trap is a notch cut into an inside corner, so ink that spreads in print or on screen fills the notch instead of\nrounding the corner shut. Stemma draws traps as a live treatment: each one follows its corner while the designer edits,\nand it is only turned into ordinary nodes when someone asks to bake it.\n\n## Steps\n\n1. Call `context` to learn the glyph in view, its masters and the selection. \"These corners\" means the selection;\n   with no selection, work on the glyph in view.\n2. Find the targets before changing anything:\n   `find` with `@current / all >> corner[concave][sharp]` (sharp means a turn of 85 degrees or more, the font's\n   `sharpCornerTurn`). If the designer gave an angle, use it as `turnAngle>=N`. Tell the designer the count and the\n   reading `find` returned. If nothing matches, say so and stop.\n3. In a font drawn with overlapping strokes, the join where a shoulder meets a stem is only a corner of the ink\n   outline. `apply` already looks at the ink outline, so pass the same selector to `apply` rather than a node id.\n4. `apply` with treatment `inkTrap`, the `$c` handle from step 2 as target, and only the parameters the designer\n   named. Depth and aperture take units (`30`), stems (`0.5stem`) or em (`4%em`); shape is `notch` or `round`.\n   Leave the rest to the font's defaults (`describe inkTrap` shows them). Keep the mode `live` unless the designer\n   asked to bake.\n5. Read the result: how many traps were placed per master, and every skipped corner with its reason (outside corner,\n   smooth point, a trap that would cut through the stroke). A target that fails in one master is skipped in all of\n   them, so masters stay compatible.\n6. Call `check` and report anything new it found.\n\n## Rules\n\n- Treatments run in every master; never place traps master by master.\n- Baking a trap at an overlap removes overlap, so it comes back as a proposal: say so and let the designer accept it.\n- Report the count, the depth and aperture used, and the skips in two or three sentences."
+    },
+    {
+      "name": "kern-audit",
+      "description": "A read-only review of the kerning - group conflicts, exceptions that repeat their group value, pairs kerned in one master but not another, and classic pairs with no value.",
+      "tags": [
+        "kerning",
+        "kerningGroup",
+        "check"
+      ],
+      "triggers": [
+        "check the kerning",
+        "kerning problems",
+        "kerning audit",
+        "missing pairs",
+        "review the kerning"
+      ],
+      "tools": [
+        "context",
+        "kerning"
+      ],
+      "ops": [],
+      "scope": null,
+      "effect": "read-only",
+      "body": "# Kerning audit\n\nEach glyph sits in at most one kerning group per side: its right group when it comes first in a pair, its left group\nwhen it comes second. An exact pair beats its groups and is called an exception.\n\n## Steps\n\n1. Call `context` for the masters and glyphs.\n2. `kerning` with no glyphs: every group with its members and any conflicts. Report conflicts first.\n3. Exceptions: for each exact pair, `kerning` with the pair (`glyphs: [\"T\", \"odieresis\"]`) shows the four candidates.\n   An exception equal to the value its groups would give is redundant; one that differs is fine.\n4. Masters: `kerning` with `master` for each master, and list pairs that exist in one master and not another.\n5. Missing: check the classic pairs - T V W Y A L P F r and quotes against o a e period comma, and A against T V W Y -\n   for glyphs the font has, and list those with no record at all.\n6. Report in four short lists: conflicts, redundant exceptions, master gaps, missing pairs. Change nothing. Offer the\n   fixes as one batch for the designer to approve.\n\n## Rules\n\n- This skill cannot edit: it lists only read-only tools."
+    },
+    {
+      "name": "make-condensed",
+      "description": "Start a Condensed or Extended master by scaling glyphs horizontally while the vertical stems keep the Regular's weight, then list the rounds and diagonals that need the eye.",
+      "tags": [
+        "master",
+        "axis",
+        "proportion",
+        "stem"
+      ],
+      "triggers": [
+        "condensed",
+        "narrower version",
+        "extended",
+        "add a width axis",
+        "make it narrower"
+      ],
+      "tools": [
+        "context",
+        "metrics",
+        "anatomy",
+        "edit",
+        "check",
+        "interpolate"
+      ],
+      "ops": [
+        "addAxis",
+        "addMaster",
+        "addInstance",
+        "offsetPaths",
+        "transformPoints",
+        "setWidth",
+        "setSidebearings"
+      ],
+      "scope": null,
+      "effect": "edits",
+      "body": "# Make a condensed (or extended) master\n\nScaling a glyph to 80% of its width also thins its vertical stems to 80%, and the condensed style looks light. The\nfix is to thicken the stems first, horizontally only, by exactly what the scale will take away, so the stems end at\nthe Regular's width and the horizontals stay as they were.\n\n## Steps\n\n1. Call `context` for the masters and axes. Ask for the width factor k if none is given (`ask`): suggest 0.8 for\n   Condensed and 1.2 for Extended, and say which you assumed.\n2. Measure the source master's vertical stem s with `anatomy` on n (and H for capitals). Read every glyph's width and\n   sidebearings in that master with `metrics` (`glyphs: [\"all\"]`, `master`).\n3. If there is no `wdth` axis, one `edit`: `addAxis {tag: \"wdth\", minimum: 75, default: 100, maximum: 100}` (minimum 100\n   and maximum 125 for Extended), then `addMaster {name: \"Condensed\", location: {wdth: 75}, from: <source>}`.\n4. One `edit` for the outlines, every step with `master` set to the new master and `glyph` to each glyph:\n   - `offsetPaths {horizontal: h, vertical: 0}` with h = (s / k - s) / 2: stems grow so the scale brings them back to s;\n   - `transformPoints {matrix: [k, 0, 0, 1, 0, 0]}` with no ids, so the whole layer scales from x = 0;\n   - `setSidebearings {left: k L, right: k R}` with the source's L and R, rounded.\n   A font with more than 20 glyphs comes back as a proposal: say so and let the designer accept it.\n5. `check` all glyphs for compatibility and `interpolate` n and o at wdth halfway, to see that rounds do not wobble.\n6. Report k, h, the stem before and after, and list what needs the eye: rounds (o, e, c, s) whose curves flatten,\n   diagonals (v, w, k, x) whose angles change, and joins that thickened.\n\n## Rules\n\n- Only the new master changes. Structural steps (axis, master) apply to the whole font.\n- h comes from the measured stem, never a guess. Name each number and where it came from."
     },
     {
       "name": "make-skill",
@@ -210,6 +533,65 @@
       "scope": null,
       "effect": "edits",
       "body": "# Spacing from sides\n\nClassic spacing starts from two control glyphs: a straight-sided one (n for lowercase, H for capitals) and a round\none (o, O). A straight side of a new glyph takes the control's straight sidebearing; a round side takes the round one.\n\n## Steps\n\n1. Call `context`. It lists the width and the left and right sidebearings of the glyph in view in every master.\n   Ask which glyph to space if the request does not say and nothing is in view.\n2. Read the control glyphs' sidebearings per master with `metrics` (any glyph, every master, without changing the\n   view). To give one glyph another's sidebearings (\"space the v like the o\"), read the other glyph the same way.\n   If a control glyph does not exist, say so and ask which glyph to take the values from. Never invent a value.\n3. Decide each side of the target from its shape: `anatomy` reports vertical stems; a side whose outermost points sit\n   on a vertical stem is straight, and a side made of a curve's extreme is round. When a side is neither (a diagonal,\n   as in v), say so and ask, or use the value the designer gave.\n4. Apply with one `edit` per master: `setSidebearings` with `left` and `right`, the step's `master` set to that\n   master's name. Sidebearings are measured on the outline's exact bounding box, and setting the left moves the\n   outline and keeps the right.\n5. Report the values per master, which control each came from, and `check` the glyph.\n\n## Rules\n\n- Each master is edited on its own; that is why there is one edit per master.\n- A number in the request is a parameter: \"60 on the left\" means left 60, whatever the controls say.\n- Only setSidebearings and setWidth may change the font while this skill is active."
+    },
+    {
+      "name": "stylistic-set",
+      "description": "Collect alternate glyphs into a numbered stylistic set (ss01 to ss20) by renaming them with the .ssNN suffix, and turn on the feature the export writes from those names.",
+      "tags": [
+        "alternateLayer",
+        "openTypeFeature",
+        "glyph"
+      ],
+      "triggers": [
+        "stylistic set",
+        "ss01",
+        "single-storey a",
+        "alternate forms",
+        "switch alternates on together"
+      ],
+      "tools": [
+        "context",
+        "find",
+        "edit",
+        "check"
+      ],
+      "ops": [
+        "renameGlyph",
+        "createGlyph",
+        "addComponent",
+        "setFeaturesFromNames"
+      ],
+      "scope": null,
+      "effect": "edits",
+      "body": "# Stylistic set\n\nA stylistic set switches a group of alternates on together, for example a single-storey a and g as ss01. The export\nwrites ssNN from glyph names: `a.ss01` replaces `a` when ss01 is on.\n\n## Steps\n\n1. Call `context` and list the glyphs whose names carry a suffix (`a.alt`, `g.ss02`), and which ss numbers are taken.\n2. Agree the set with the designer: which alternates, which number (the next free one unless they say), and a\n   one-line name for it (\"Single-storey a and g\"). Ask once, with `ask`, if the request leaves it open.\n3. One `edit`: `renameGlyph {glyph: \"a.alt\", to: \"a.ss01\"}` for each alternate. Components that place it follow the\n   new name. A default that has no drawn alternate yet can start as `createGlyph` plus `addComponent` of the default,\n   to be redrawn.\n4. `setFeaturesFromNames {tags: [\"ss01\"], add: true}` with the set's tag.\n5. If the same alternates drive the contextual alternates rule (`setAlternates`), say so: renaming changes that rule's\n   glyph names too.\n6. `check` the renamed glyphs. Report the set, its glyphs and its name.\n\n## Rules\n\n- Stemma cannot store the set's name in the font yet (the feature's UI name); say so and report the name for the\n  designer to keep.\n- A set holds at most one alternate per default glyph."
+    },
+    {
+      "name": "vertical-metrics",
+      "description": "Set the line metrics (typo, hhea and win) from the font's own tallest and deepest glyphs, with Use Typo Metrics on, so lines space the same in every app and nothing is clipped.",
+      "tags": [
+        "ascender",
+        "descender",
+        "unitsPerEm",
+        "font"
+      ],
+      "triggers": [
+        "vertical metrics",
+        "line height",
+        "accents get clipped",
+        "line spacing differs between apps",
+        "typo metrics"
+      ],
+      "tools": [
+        "context",
+        "metrics",
+        "edit"
+      ],
+      "ops": [
+        "setLineMetrics"
+      ],
+      "scope": null,
+      "effect": "edits",
+      "body": "# Vertical metrics\n\nA font carries three sets of line metrics: typo (OS/2 sTypo*), hhea (macOS and most browsers) and win (OS/2\nusWinAscent and usWinDescent, which Windows also uses to clip). They should agree, and Use Typo Metrics tells apps to\nuse the typo set.\n\n## Steps\n\n1. Call `context` for the masters and units per em. Read every glyph in every master with `metrics`\n   (`glyphs: [\"all\"]`): the highest yMax (often a stacked accent such as Abreveacute) and the lowest yMin (g, j, a\n   cedilla). Name the glyphs they come from.\n2. Ask whether the designer wants a fixed line height (for example 1.2 em); a number in the request wins. Otherwise:\n   - typo and hhea ascender = the master ascender, descender = the master descender, line gap = the line height\n     minus (ascender - descender), or 0 with no line height given. Split any extra evenly when the ascender and\n     descender are taken from the extremes instead;\n   - win ascent = at least the highest yMax, win descent = at least minus the lowest yMin (a positive number), so\n     nothing is clipped;\n   - Use Typo Metrics on.\n3. One `edit`: `setLineMetrics {typoAscender, typoDescender, typoLineGap, hheaAscender, hheaDescender, hheaLineGap,\n   winAscent, winDescent, useTypoMetrics: true}`. It writes every master and moves no outline.\n4. Report each value and where it came from, and the line height that results (typo ascender - descender + gap,\n   over the units per em).\n\n## Rules\n\n- Descenders are negative except win descent, which is positive.\n- One set of line metrics for the family: the same numbers in every master."
     }
   ]
 }

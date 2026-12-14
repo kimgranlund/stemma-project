@@ -1,0 +1,35 @@
+---
+name: make-condensed
+description: Start a Condensed or Extended master by scaling glyphs horizontally while the vertical stems keep the Regular's weight, then list the rounds and diagonals that need the eye.
+tags: [model:master, model:axis, design-quality:proportion, anatomy:stem]
+triggers: ["condensed", "narrower version", "extended", "add a width axis", "make it narrower"]
+tools: [context, metrics, anatomy, edit, check, interpolate]
+ops: [addAxis, addMaster, addInstance, offsetPaths, transformPoints, setWidth, setSidebearings]
+---
+# Make a condensed (or extended) master
+
+Scaling a glyph to 80% of its width also thins its vertical stems to 80%, and the condensed style looks light. The
+fix is to thicken the stems first, horizontally only, by exactly what the scale will take away, so the stems end at
+the Regular's width and the horizontals stay as they were.
+
+## Steps
+
+1. Call `context` for the masters and axes. Ask for the width factor k if none is given (`ask`): suggest 0.8 for
+   Condensed and 1.2 for Extended, and say which you assumed.
+2. Measure the source master's vertical stem s with `anatomy` on n (and H for capitals). Read every glyph's width and
+   sidebearings in that master with `metrics` (`glyphs: ["all"]`, `master`).
+3. If there is no `wdth` axis, one `edit`: `addAxis {tag: "wdth", minimum: 75, default: 100, maximum: 100}` (minimum 100
+   and maximum 125 for Extended), then `addMaster {name: "Condensed", location: {wdth: 75}, from: <source>}`.
+4. One `edit` for the outlines, every step with `master` set to the new master and `glyph` to each glyph:
+   - `offsetPaths {horizontal: h, vertical: 0}` with h = (s / k - s) / 2: stems grow so the scale brings them back to s;
+   - `transformPoints {matrix: [k, 0, 0, 1, 0, 0]}` with no ids, so the whole layer scales from x = 0;
+   - `setSidebearings {left: k L, right: k R}` with the source's L and R, rounded.
+   A font with more than 20 glyphs comes back as a proposal: say so and let the designer accept it.
+5. `check` all glyphs for compatibility and `interpolate` n and o at wdth halfway, to see that rounds do not wobble.
+6. Report k, h, the stem before and after, and list what needs the eye: rounds (o, e, c, s) whose curves flatten,
+   diagonals (v, w, k, x) whose angles change, and joins that thickened.
+
+## Rules
+
+- Only the new master changes. Structural steps (axis, master) apply to the whole font.
+- h comes from the measured stem, never a guess. Name each number and where it came from.

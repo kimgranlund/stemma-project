@@ -63,6 +63,7 @@ Unit tests for `node --test`, one file per area, named after what they test. Fix
 | `measure-select.test.js` | Tests `src/measure/index.js`, `src/select/selector.js`, `src/kernel/index.js`. |
 | `modelTools.test.js` | Tests `src/agent/session.js`, `src/agent/cli.js`, `src/agent/toolOutput.js`. |
 | `move-speed.test.js` | Tests `src/kernel/index.js`, `src/core/compose.js`, `src/core/model.js`. |
+| `nameFeatures.test.js` | Features written from glyph names (src/core/nameFeatures.js): off by default, turned on with setFeaturesFromNames, compiled into the exported fonts and shaped by HarfBuzz, so each … |
 | `ops.test.js` | Tests `src/kernel/index.js`, `src/core/model.js`, `src/core/geometry.js`. |
 | `panels.test.js` | The panel host (src/ui/panels/): every panel is a well-formed module, the saved layout accepts panel ids, and the Layers panel's markup is pure. |
 | `pathops.test.js` | Tests `src/core/model.js`, `src/core/geometry.js`, `src/core/checks.js`. |

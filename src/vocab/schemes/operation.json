@@ -530,7 +530,7 @@
     {
       "id": "operation:offset-paths", "code": "offsetPaths",
       "prefLabel": "offset paths",
-      "definition": "Move the nodes of closed paths away from the ink by a distance, corners mitred; same points, so masters stay compatible.",
+      "definition": "Move every node of closed paths away from the ink by distance units along the outline's normal (negative moves into the ink), corners mitred, same points so masters stay compatible. horizontal and vertical give stems and horizontals their own distance (horizontal 20 vertical 0 for a condensed master, horizontal 0 vertical -10 for contrast). Derive a Bold by running it in the Bold master only.",
       "namespace": "path",
       "effects": {
         "structural": false,
@@ -1657,6 +1657,40 @@
         "derived italic",
         "italic recipe",
         "clear derived italic"
+      ]
+    },
+    {
+      "id": "operation:set-line-metrics", "code": "setLineMetrics",
+      "prefLabel": "set line metrics",
+      "definition": "Set the typo, hhea and win line metrics and the Use Typo Metrics flag in every master's font info; null goes back to the export's default. No outline moves.",
+      "namespace": "font",
+      "effects": {
+        "structural": false,
+        "readOnly": false,
+        "destructive": false,
+        "idempotent": true
+      },
+      "masters": "all",
+      "altLabel": [
+        "vertical metrics",
+        "typo metrics"
+      ]
+    },
+    {
+      "id": "operation:set-features-from-names", "code": "setFeaturesFromNames",
+      "prefLabel": "set features from glyph names",
+      "definition": "Turn on (tags, or [\"all\"]) or off (null) the OpenType features the export writes from glyph-name suffixes (.sc, .case, .tf, .osf, .numr, .sups, .ss01, f_i), as Glyphs does; features.fea wins where it defines one. No outline moves.",
+      "namespace": "font",
+      "effects": {
+        "structural": false,
+        "readOnly": false,
+        "destructive": false,
+        "idempotent": true
+      },
+      "masters": "all",
+      "altLabel": [
+        "automatic features",
+        "automatic code"
       ]
     },
     {

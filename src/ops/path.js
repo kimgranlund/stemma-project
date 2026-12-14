@@ -333,20 +333,23 @@ export function register(registry) {
   registry.define({
     name: 'offsetPaths',
     namespace: 'path',
-    summary: 'Move every node of closed paths away from the ink by distance units along the outline\'s normal (negative moves into the ink), handles with their node, corners mitred: bolder or lighter with the same points, so masters stay compatible. Derive a Bold from a traced Regular by running it in the Bold master only.',
+    summary: 'Move every node of closed paths away from the ink by distance units along the outline\'s normal (negative moves into the ink), corners mitred, same points so masters stay compatible. horizontal and vertical give stems and horizontals their own distance (horizontal 20 vertical 0 for a condensed master, horizontal 0 vertical -10 for contrast). Derive a Bold by running it in the Bold master only.',
     args: {
       type: 'object',
       properties: {
-        distance: { type: 'number', description: 'Units to move away from the ink; negative thins' },
+        distance: { type: 'number', description: 'Units to move away from the ink; negative thins. The default for horizontal and vertical' },
+        horizontal: { type: 'number', description: 'Units the x part moves (stems); default distance' },
+        vertical: { type: 'number', description: 'Units the y part moves (horizontals, tops and bottoms); default distance' },
         paths: { type: 'array', items: S.pathId, description: 'Paths to offset; default every closed path' },
       },
-      required: ['distance'],
       additionalProperties: false,
     },
     effects: {},
     masters: 'local',
     example: { distance: 20 },
-    run(layer, { distance, paths }, ctx) {
+    run(layer, { distance, horizontal, vertical, paths }, ctx) {
+      const hx = horizontal ?? distance, vy = vertical ?? distance;
+      if (hx == null || vy == null) return ctx.fail('offsetPaths: give distance, or both horizontal and vertical (one of them may be 0), in font units; negative thins');
       if (paths) mustPaths(layer, paths, ctx);
       const roles = pathRoles(layer);
       const only = paths ? new Set(paths) : null;
@@ -358,7 +361,7 @@ export function register(registry) {
         if (dir === 'undefined') return;
         // Ink is on the left of travel when the path runs the font's way (outer counterclockwise).
         const inkLeft = (roles[pi] === 'outer') === (dir === 'counterclockwise');
-        const d = inkLeft ? distance : -distance;
+        const d = inkLeft ? 1 : -1; // a unit offset, scaled per axis below
         const pts = path.points;
         const n = pts.length;
         /** @type {({ x: number, y: number } | null)[]} */
@@ -377,12 +380,23 @@ export function register(registry) {
           };
           const tin = norm(sub(p, neighbour(-1))), tout = norm(sub(neighbour(1), p));
           const nin = { x: tin.y, y: -tin.x }, nout = { x: tout.y, y: -tout.x }; // right of travel
-          let bis = add(nin, nout);
-          const b = Math.hypot(bis.x, bis.y);
-          bis = b < 1e-9 ? nin : scale(bis, 1 / b);
-          const cos = bis.x * nin.x + bis.y * nin.y;
-          const len = d / Math.max(cos, 0.25); // a mitre, limited to four times the distance at a spike
-          shifts[i] = scale(bis, len);
+          // Each edge moves along its own normal by its own distance: horizontal for the x part of the normal,
+          // vertical for the y part (h nx² + v ny²), so a stem moves by h, a horizontal by v and a diagonal by a blend.
+          // The node goes where the two offset edges meet, so straight edges stay straight and parallel.
+          const ein = d * (hx * nin.x * nin.x + vy * nin.y * nin.y), eout = d * (hx * nout.x * nout.x + vy * nout.y * nout.y);
+          const det = nin.x * nout.y - nin.y * nout.x;
+          let sh;
+          if (Math.abs(det) < 1e-6) {
+            // Tangent (or a reversal): one normal, one distance.
+            sh = scale(nin, (ein + eout) / 2);
+          } else {
+            sh = { x: (ein * nout.y - eout * nin.y) / det, y: (nin.x * eout - nout.x * ein) / det };
+          }
+          // A mitre, limited to four times the larger edge distance at a spike.
+          const lim = 4 * Math.max(Math.abs(ein), Math.abs(eout));
+          const sl = Math.hypot(sh.x, sh.y);
+          if (sl > lim && sl > 0) sh = scale(sh, lim / sl);
+          shifts[i] = sh;
           // A node's handles move with it.
           for (const step of [-1, 1]) {
             const h = (i + step + n) % n;
@@ -392,7 +406,7 @@ export function register(registry) {
         pts.forEach((p, i) => { const sh = /** @type {{ x: number, y: number }} */ (shifts[i]); p.x += sh.x; p.y += sh.y; });
         moved.push(path.id);
       });
-      return { moved, distance };
+      return hx === vy ? { moved, distance: hx } : { moved, horizontal: hx, vertical: vy };
     },
   });
 

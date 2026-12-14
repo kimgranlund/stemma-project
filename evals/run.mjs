@@ -29,6 +29,7 @@ import { checkContract } from '../test/support/contracts.js';
 import { applyCalt } from '../src/core/alternates.js';
 import { textToGlyphs } from '../src/core/text.js';
 import { exportTargets } from '../src/export/sources.js';
+import { featuresFromNamesOf, nameFeatureCode, unicodesByName } from '../src/core/nameFeatures.js';
 import { explainPair } from '../src/core/kerning.js';
 import { axesOf } from '../src/core/designspace.js';
 import { inflateSync } from 'node:zlib';
@@ -371,6 +372,74 @@ export function assertOne(a, ctx) {
       if (got !== exp) return `screen ${k} is ${JSON.stringify(got)}, expected ${JSON.stringify(exp)}`;
     }
     return null;
+  }
+  if ('fontInfo' in a) {
+    // { fontInfo: { openTypeOS2TypoAscender: 960 } }: every master's UFO font info holds these values (line metrics, setLineMetrics)
+    for (const m of font.masters) for (const [k, v] of Object.entries(a.fontInfo)) {
+      if (JSON.stringify(m.ufo?.fontinfo?.[k] ?? null) !== JSON.stringify(v)) return `${m.name}'s font info ${k} is ${JSON.stringify(m.ufo?.fontinfo?.[k] ?? null)}, expected ${JSON.stringify(v)}`;
+    }
+    return null;
+  }
+  if ('edgeOffset' in a) {
+    // { edgeOffset: 'M.alt', from: 'Light', to: 'Bold', horizontal: 15, vertical: 0, tolerance }: every straight edge of
+    // the from master moved outward along its own normal by horizontal nx² + vertical ny² in the to master (an
+    // offsetPaths with separate distances). Line-only outlines; outward is read from the from outline's nonzero winding.
+    const A = locate(font, `${a.edgeOffset}/${a.from}/`).layer, B = locate(font, `${a.edgeOffset}/${a.to}/`).layer;
+    const etol = a.tolerance ?? 0.75;
+    const polys = A.paths.filter((p) => p.closed).map((p) => p.points.filter((q) => q.kind !== 'handle'));
+    const wind = (x, y) => {
+      let w = 0;
+      for (const poly of polys) for (let i = 0; i < poly.length; i++) {
+        const p = poly[i], q = poly[(i + 1) % poly.length];
+        if (p.y <= y) { if (q.y > y && (q.x - p.x) * (y - p.y) - (x - p.x) * (q.y - p.y) > 0) w++; }
+        else if (q.y <= y && (q.x - p.x) * (y - p.y) - (x - p.x) * (q.y - p.y) < 0) w--;
+      }
+      return w;
+    };
+    // A node at a spike sharper than about 29 degrees is held to four times the distance (the mitre limit), so its
+    // edges are graded at their other end only.
+    const spike = (pa, k) => {
+      const ps = pa.points.filter((q) => q.kind !== 'handle');
+      const at = ps.indexOf(pa.points[k]);
+      const u = ps[(at + ps.length - 1) % ps.length], c = ps[at], v = ps[(at + 1) % ps.length];
+      const a1 = Math.atan2(u.y - c.y, u.x - c.x), a2 = Math.atan2(v.y - c.y, v.x - c.x);
+      let ang = Math.abs(a1 - a2); if (ang > Math.PI) ang = 2 * Math.PI - ang;
+      return Math.sin(ang / 2) < 0.25;
+    };
+    const bad = [];
+    let edges = 0;
+    A.paths.forEach((pa, pi) => {
+      const pb = B.paths[pi];
+      const pts = pa.points;
+      for (let i = 0; i < pts.length; i++) {
+        const j = (i + 1) % pts.length;
+        if (pts[i].kind === 'handle' || pts[j].kind === 'handle') continue;
+        const p = pts[i], q = pts[j];
+        const L = Math.hypot(q.x - p.x, q.y - p.y);
+        if (L < 1) continue;
+        let nx = (q.y - p.y) / L, ny = -(q.x - p.x) / L;
+        const mx = (p.x + q.x) / 2, my = (p.y + q.y) / 2;
+        if (wind(mx + nx * 0.5, my + ny * 0.5) !== 0) { nx = -nx; ny = -ny; } // point the normal away from the ink
+        const want = a.horizontal * nx * nx + a.vertical * ny * ny;
+        for (const k of [i, j]) {
+          if (spike(pa, k)) continue;
+          const r = pb.points[k];
+          const got = (r.x - p.x) * nx + (r.y - p.y) * ny;
+          if (!close(got, want, etol)) bad.push(`${pts[i].id}-${pts[j].id} moved ${got.toFixed(1)}, expected ${want.toFixed(1)}`);
+        }
+        edges++;
+      }
+    });
+    if (!edges) return `${a.edgeOffset}: no straight edges to grade`;
+    return bad.length ? `${a.edgeOffset} ${a.to}: ${bad.join('; ')}` : null;
+  }
+  if ('featuresFromNames' in a) {
+    // { featuresFromNames: ['smcp', 'liga'] }: the features the export writes from the glyph names, in order ([] when off).
+    // Eval fonts are built in memory with no features.fea (the export reads it from the saved UFO files), so no tag is
+    // left to the file here; test/nameFeatures.test.js covers features.fea and its includes.
+    const tags = featuresFromNamesOf(font);
+    const got = tags ? nameFeatureCode(Object.keys(font.glyphs), { tags, unicodes: unicodesByName(font) }).features.map((f) => f.tag) : [];
+    return JSON.stringify(got) === JSON.stringify(a.featuresFromNames) ? null : `the export writes ${got.length ? got.join(', ') : 'no features'} from glyph names, expected ${a.featuresFromNames.join(', ') || 'none'}`;
   }
   if ('family' in a) {
     // { family: 'Stemma Sans' }: the font's family name (a project field, issue #60)

@@ -1,0 +1,394 @@
+{
+ "run": "2026-12-14T16:03:25.441Z",
+ "model": "claude-opus-5-5",
+ "git": "c81285d",
+ "dirty": false,
+ "config": "9224233d15a7",
+ "system": "7d23bcad169b",
+ "tools": "c86e84d3ad37",
+ "skills": "3d400d1a2c42",
+ "casesFile": "evals/agent.json",
+ "cases": "e6e71c309ecb",
+ "effort": "medium",
+ "repeats": [
+  {
+   "repeat": 1,
+   "summary": {
+    "cases": 8,
+    "scored": 8,
+    "infraErrors": 0,
+    "passed": 8,
+    "byCategory": {
+     "skill": [
+      8,
+      8
+     ]
+    },
+    "askedWhenVague": "0/0",
+    "askedWhenClear": 0,
+    "fallbacks": 0,
+    "toolCalls": 50,
+    "toolErrors": 0,
+    "modelCalls": 38,
+    "medianSeconds": 8.414000000000001,
+    "medianCost": 0.14801419999999998,
+    "totalCost": 1.2374832000000002,
+    "outputTokens": 7589
+   },
+   "records": [
+    {
+     "id": "skill-fix-overshoots-o",
+     "category": "skill",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 7,
+     "toolErrors": 0,
+     "modelCalls": 6,
+     "usage": {
+      "input_tokens": 14,
+      "cache_creation_input_tokens": 22907,
+      "cache_read_input_tokens": 110140,
+      "output_tokens": 695
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "Light has zones: xHeight +10, baseline −10.I fixed the top overshoot on the Light o, using the fix-overshoots skill. The Light master's overshoot zones are +10 above the x-height and −10 below the baseline.\n\n- **Top:** this point (n8) sat exactly on the x-height at 500. I moved it up 10 to 510, and its handles moved with it.\n- **Bottom:** this point (n2) was already at −10, so I left it alone.\n\nThe outline check came back with no warnings. I didn't change the Bold master. It has no overshoot zones yet, so if you want its o fixed too, I'd need to set zones for it first."
+     ],
+     "ms": 7180,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 1,
+     "undo": [
+      "Fix the o's top overshoot in Light"
+     ],
+     "script": [
+      "# request: on the o in Light",
+      "glyph o",
+      "master Light",
+      "skill fix-overshoots",
+      "status",
+      "find o / Light >> extremum[y>=490][y<=515]",
+      "find o / Light >> extremum[y>=-15][y<=10]",
+      "inspect $c1",
+      "inspect $c2",
+      "edit [{\"op\":\"moveNodes\",\"args\":{\"ids\":[\"n8\"],\"dx\":0,\"dy\":10},\"glyph\":\"o\",\"master\":\"Light\"}] --glyph o --master Light -- Fix the o's top overshoot in Light",
+      "check o",
+      "# end of request"
+     ],
+     "unknownWords": []
+    },
+    {
+     "id": "skill-harmonize-o",
+     "category": "skill",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 11,
+     "toolErrors": 0,
+     "modelCalls": 6,
+     "usage": {
+      "input_tokens": 14,
+      "cache_creation_input_tokens": 24139,
+      "cache_read_input_tokens": 111604,
+      "output_tokens": 1313
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "Working on the o, in the Light master (the one in view).Only s5 is uneven in Light (0.78 vs 0.58). I'll balance it, then harmonize the two G1 nodes.I harmonized the curves on the o, using the harmonize-curves skill.\n\n- **Kinks:** there were none. No smooth node had its handles out of line.\n- **Balanced (Light only):** s5's handles were uneven at 0.78 and 0.58. Both are now 0.65. The other Light segments were already within 0.1 of each other.\n- **Harmonized (both masters):** n2 at (280, −10) and n5 at (510, 250) are now G2 nodes. Each one slid a little along its handle line, and the handles stayed where they were.\n- **Result:** Bold now has no curvature jumps. In Light, n2 and n5 still measure G1 after the change. This is most likely because points are rounded to whole units when the edit is saved, so I didn't redo it. The outline check is clean.\n\n**Still to do:** Bold has uneven handles on s18, s21, s24 and s15 (0.46 vs 0.65), and on s5, s8, s11 and s2 (0.57 vs 0.62). I only changed handles in the master in view. Should I balance Bold too?"
+     ],
+     "ms": 12381,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 1,
+     "undo": [
+      "Harmonize the curves on the o"
+     ],
+     "script": [
+      "# request: on the o",
+      "glyph o",
+      "master Light",
+      "skill harmonize-curves",
+      "status",
+      "find o / Light >> node[smooth][continuity=G0] --as $kinks",
+      "find o / Light >> segment --as $segs",
+      "find o / Light >> node[continuity=G1] --as $g1",
+      "measure tension $segs",
+      "inspect $g1",
+      "edit [{\"op\":\"balanceHandles\",\"args\":{\"segments\":[\"s5\"]},\"master\":\"Light\"},{\"op\":\"setNodeType\",\"args\":{\"ids\":[\"n2\",\"n5\"],\"type\":\"g2\"}}] --glyph o --master Light -- Harmonize the curves on the o",
+      "find o / all >> node[continuity=G1]",
+      "find o / all >> node[smooth][continuity=G0]",
+      "measure tension o/Light/p1/s5",
+      "check o",
+      "# end of request"
+     ],
+     "unknownWords": []
+    },
+    {
+     "id": "skill-make-condensed",
+     "category": "skill",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 10,
+     "toolErrors": 0,
+     "modelCalls": 6,
+     "usage": {
+      "input_tokens": 14,
+      "cache_creation_input_tokens": 28164,
+      "cache_read_input_tokens": 115681,
+      "output_tokens": 1843
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "I used the make-condensed skill. The Condensed master is in place at wght 300, wdth 75, on a new Width axis that runs from 75 to 100 with 100 as the default. Light and Bold sit at wdth 100.\n\n**How it was built**\n- **k = 0.8**, as you asked.\n- **Stem s = 40**, measured with anatomy on Light's n.\n- **h = (40 / 0.8 − 40) / 2 = 5.** Every outline was first thickened by 5 units horizontally, then scaled to 0.8 from x = 0. The Light sidebearings were scaled by 0.8 and rounded.\n\n**Result in Condensed**\n- **n stem:** 40 before, 40 after. The horizontals are unchanged.\n- **Widths:** n 456 (was 560), o 456 (was 560), v 408 (was 500).\n- **Sidebearings:** n 64/64, o 40/40, v 0/0.\n- **Checks:** the outline check found no problems in the 3 glyphs. Halfway (wdth 87.5), the o interpolates cleanly with no collapsing paths, and its width there is 508.\n\n**What needs your eye**\n- **o:** its curves are squeezed, so the sides may look flat or the round may look too dark.\n- **v:** its diagonals are steeper now. The 5-unit offset also made the outline 408 wide instead of 400, so the strokes and the apex join are a little heavier.\n- **n:** the arch joins with the stems were thickened along with the stems.\n\nThe only Condensed master is the Light one. The Bold weight has no Condensed master yet, so condensing it would need another master at wght 700, wdth 75."
+     ],
+     "ms": 16947,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 2,
+     "undo": [
+      "Add a width axis and a Condensed master from Light",
+      "Condense to 0.8 width, keeping Light's stems"
+     ],
+     "script": [
+      "# request: /make-condensed: a Condensed master from Light, 0.8 of the width, at wdth 75 on a new width axis from 75 to 100",
+      "glyph n",
+      "master Light",
+      "skill make-condensed",
+      "status",
+      "anatomy n",
+      "metrics all --master Light",
+      "edit [{\"op\":\"addAxis\",\"args\":{\"tag\":\"wdth\",\"minimum\":75,\"default\":100,\"maximum\":100}},{\"op\":\"addMaster\",\"args\":{\"name\":\"Condensed\",\"location\":{\"wdth\":75},\"from\":\"Light\"}}] --glyph n --master Light -- Add a width axis and a Condensed master from Light",
+      "edit [{\"op\":\"offsetPaths\",\"glyph\":\"n\",\"master\":\"Condensed\",\"args\":{\"horizontal\":5,\"vertical\":0}},{\"op\":\"transformPoints\",\"glyph\":\"n\",\"master\":\"Condensed\",\"args\":{\"matrix\":[0.8,0,0,1,0,0]}},{\"op\":\"setSidebearings\",\"glyph\":\"n\",\"master\":\"Condensed\",\"args\":{\"left\":64,\"right\":64}},{\"op\":\"offsetPaths\",\"glyph\":\"o\",\"master\":\"Condensed\",\"args\":{\"horizontal\":5,\"vertical\":0}},{\"op\":\"transformPoints\",\"glyph\":\"o\",\"master\":\"Condensed\",\"args\":{\"matrix\":[0.8,0,0,1,0,0]}},{\"op\":\"setSidebearings\",\"glyph\":\"o\",\"master\":\"Condensed\",\"args\":{\"left\":40,\"right\":40}},{\"op\":\"offsetPaths\",\"glyph\":\"v\",\"master\":\"Condensed\",\"args\":{\"horizontal\":5,\"vertical\":0}},{\"op\":\"transformPoints\",\"glyph\":\"v\",\"master\":\"Condensed\",\"args\":{\"matrix\":[0.8,0,0,1,0,0]}},{\"op\":\"setSidebearings\",\"glyph\":\"v\",\"master\":\"Condensed\",\"args\":{\"left\":0,\"right\":0}}] --glyph n --master Light -- Condense to 0.8 width, keeping Light's stems",
+      "check all",
+      "anatomy n",
+      "metrics all --master Condensed",
+      "interpolate o wght=300,wdth=87.5",
+      "# end of request"
+     ],
+     "unknownWords": []
+    },
+    {
+     "id": "skill-vertical-metrics",
+     "category": "skill",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 3,
+     "toolErrors": 0,
+     "modelCalls": 3,
+     "usage": {
+      "input_tokens": 8,
+      "cache_creation_input_tokens": 23548,
+      "cache_read_input_tokens": 43022,
+      "output_tokens": 708
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "I used the vertical-metrics skill. The line metrics are now set the same in Light and Bold, and Use Typo Metrics is on:\n\n| Metric | Ascender | Descender | Line gap | Where it comes from |\n|---|---|---|---|---|\n| Typo | 750 | −250 | 0 | The master ascender and descender; no line gap, as you asked |\n| hhea | 750 | −250 | 0 | Same as typo |\n| Win | 750 | 250 | — | Chosen to cover the tallest and deepest glyphs |\n\n**What the font reaches:** the highest point is 515 (Bold n) and the lowest is −12 (Bold o). Win ascent 750 and win descent 250 are well past both, so Windows won't clip anything.\n\n**Line height:** (750 + 250 + 0) / 1000 = 1.0 em. That's tight for running text. If you want more room, I can add a line gap, for example 200 for 1.2 em.\n\nNo outlines were moved."
+     ],
+     "ms": 7146,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 1,
+     "undo": [
+      "Set vertical metrics from master ascender and descender, no line gap"
+     ],
+     "script": [
+      "# request: with no line gap, from the master ascender and descender",
+      "glyph n",
+      "master Light",
+      "skill vertical-metrics",
+      "status",
+      "metrics all",
+      "edit [{\"op\":\"setLineMetrics\",\"args\":{\"typoAscender\":750,\"typoDescender\":-250,\"typoLineGap\":0,\"hheaAscender\":750,\"hheaDescender\":-250,\"hheaLineGap\":0,\"winAscent\":750,\"winDescent\":250,\"useTypoMetrics\":true}}] --glyph n --master Light -- Set vertical metrics from master ascender and descender, no line gap",
+      "# end of request"
+     ],
+     "unknownWords": []
+    },
+    {
+     "id": "skill-stylistic-set-v",
+     "category": "skill",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 4,
+     "toolErrors": 0,
+     "modelCalls": 5,
+     "usage": {
+      "input_tokens": 12,
+      "cache_creation_input_tokens": 22139,
+      "cache_read_input_tokens": 84748,
+      "output_tokens": 499
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "I used the stylistic-set skill. v.alt is now **v.ss01**, and ss01 is switched on in both masters (Light and Bold), so the export will write the feature. The renamed glyph passed the outline check with no warnings.\n\n- **The set's name:** Stemma can't store a stylistic set's name in the font yet. Keep \"Alternate v\" somewhere to add to ss01 later.\n- **No visible change yet:** v.ss01 is only a component of v with no offset, so turning ss01 on won't change anything until you redraw it."
+     ],
+     "ms": 6321,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 1,
+     "undo": [
+      "Put v.alt in stylistic set 1 (Alternate v)"
+     ],
+     "script": [
+      "# request: /stylistic-set: put v.alt in stylistic set 1, called Alternate v",
+      "glyph v.alt",
+      "master Light",
+      "skill stylistic-set",
+      "status",
+      "edit [{\"op\":\"renameGlyph\",\"args\":{\"glyph\":\"v.alt\",\"to\":\"v.ss01\"}},{\"op\":\"setFeaturesFromNames\",\"args\":{\"tags\":[\"ss01\"],\"add\":true}}] --glyph v.alt --master Light -- Put v.alt in stylistic set 1 (Alternate v)",
+      "check v.ss01",
+      "# end of request"
+     ],
+     "unknownWords": []
+    },
+    {
+     "id": "skill-case-hyphen",
+     "category": "skill",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 4,
+     "toolErrors": 0,
+     "modelCalls": 5,
+     "usage": {
+      "input_tokens": 12,
+      "cache_creation_input_tokens": 22497,
+      "cache_read_input_tokens": 86582,
+      "output_tokens": 783
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "Taking \"what is in view\" as v, hyphen and n. Of those, only the hyphen is punctuation. The font has none of the other punctuation on the list.I used the case-punctuation skill on what's in view (v, hyphen, n). The hyphen is the only punctuation there, so I made a raised copy of it, called hyphen.case.\n\n- **Raised by +90 in both Light and Bold.** The hyphen's ink runs from 230 to 290, so its middle is at 260. Half the cap height (700) is 350, which gives a shift of 90.\n- **It follows the hyphen.** It's a component of the hyphen with the same width, 280. If you redraw the hyphen, hyphen.case updates with it. The hyphen itself is unchanged.\n- **The `case` feature is on** in both masters, so the export will switch it in.\n- The check on hyphen.case found no problems, and nothing needs drawing by hand.\n\nThe font doesn't have any of the other punctuation the skill covers: parentheses, square brackets, braces, en dash, em dash, guillemets, single guillemets or @. Once you add any of them, I can make their .case versions the same way."
+     ],
+     "ms": 8223,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 1,
+     "undo": [
+      "Case-sensitive hyphen raised to centre on the capitals"
+     ],
+     "script": [
+      "glyph hyphen",
+      "master Light",
+      "skill case-punctuation",
+      "status",
+      "metrics hyphen",
+      "# ids hyphen.case=01M9TMPF661Y4SKWSZPSGV7Y9D",
+      "edit [{\"op\":\"createGlyph\",\"args\":{\"glyph\":\"hyphen.case\"}},{\"op\":\"addComponent\",\"glyph\":\"hyphen.case\",\"args\":{\"base\":\"hyphen\",\"y\":{\"Light\":90,\"Bold\":90},\"useWidth\":true}},{\"op\":\"setFeaturesFromNames\",\"args\":{\"tags\":[\"case\"],\"add\":true}}] --glyph hyphen --master Light -- Case-sensitive hyphen raised to centre on the capitals",
+      "check hyphen.case"
+     ],
+     "unknownWords": []
+    },
+    {
+     "id": "skill-kern-audit",
+     "category": "skill",
+     "turnsSent": 1,
+     "asked": true,
+     "calls": 6,
+     "toolErrors": 0,
+     "modelCalls": 4,
+     "usage": {
+      "input_tokens": 10,
+      "cache_creation_input_tokens": 24111,
+      "cache_read_input_tokens": 63499,
+      "output_tokens": 890
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "I ran the kern-audit skill on v, n and o, the glyphs in view, in both masters. The font only has these three glyphs, and I changed nothing.\n\n**Conflicts:** none. There are no kerning groups in either master, so nothing can conflict.\n\n**Redundant exceptions:** none. The only stored pair is **v o = −20** in Light. With no groups, nothing else could give it a value, so it isn't repeating one.\n\n**Master gaps:** one.\n- **v o** is −20 in Light but has no record in Bold, so it comes out as 0 there. Between the two masters it will fade from −20 to 0 as the weight goes up. That may not be what you want.\n\n**Missing pairs:** of the classic pairs, only v against o applies, because the font has no a, e, period, comma, capitals or quotes. That pair is the Bold gap above. I also checked o v, v n and n o: none of them has a record in either master.\n\n**Possible fixes, as one batch for you to approve:**\n1. Add **v o** in Bold, at a value you choose. −20 would match Light, though a bold v often needs a different value.\n2. Optionally, add **o v**: round against diagonal usually needs a little kerning too.\n3. Optionally, start groups, for example a \"v\" side group, so the pairs carry over when you add w, y and more rounds.\n\nTell me the values and which fixes you want, and I'll make them. I couldn't make them during this audit, because the skill only allows read-only tools."
+     ],
+     "ms": 9740,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 0,
+     "undo": [],
+     "script": [
+      "glyph n",
+      "master Light",
+      "skill kern-audit",
+      "status",
+      "kerning",
+      "kerning v o",
+      "kerning o v",
+      "kerning v n",
+      "kerning n o"
+     ],
+     "unknownWords": []
+    },
+    {
+     "id": "skill-compare-masters",
+     "category": "skill",
+     "turnsSent": 1,
+     "asked": true,
+     "calls": 5,
+     "toolErrors": 0,
+     "modelCalls": 3,
+     "usage": {
+      "input_tokens": 8,
+      "cache_creation_input_tokens": 23273,
+      "cache_read_input_tokens": 41950,
+      "output_tokens": 858
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "Taking \"what is in view\" as n, o and v.I used the compare-masters skill on the glyphs in view, n, o and v. **No problems found.** There's nothing to repair.\n\n- **Compatibility:** the check found no warnings for any of the three glyphs. Paths, point order and direction match between Light and Bold.\n- **Interpolation:** the font has no named instances, so I sampled the weight axis at 300 (Light), 500 (the midpoint) and 700 (Bold).\n\n| Glyph | Where | What |\n|---|---|---|\n| n | 300 / 500 / 700 | One path, counterclockwise everywhere. Area grows smoothly (×1.77 at 500). |\n| o | 300 / 500 / 700 | Outer path p1 is counterclockwise; the counter p14 is clockwise everywhere. The counter shrinks from 135,560 to 68,390 units² in Bold but stays open: its smallest ratio is 1.0, well above the 0.25 flag. |\n| v | 300 / 500 / 700 | One path, counterclockwise everywhere. Area grows smoothly (×1.88 at 500). |\n\nNo paths collapse or flip direction, so I didn't need to run landmarks. The o's counter halves in area from Light to Bold. That's expected for a heavier weight, but it's the one to watch if you ever push Bold heavier."
+     ],
+     "ms": 8605,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 0,
+     "undo": [],
+     "script": [
+      "glyph o",
+      "master Light",
+      "skill compare-masters",
+      "status",
+      "check n o v",
+      "interpolate n wght=300 wght=500 wght=700",
+      "interpolate o wght=300 wght=500 wght=700",
+      "interpolate v wght=300 wght=500 wght=700"
+     ],
+     "unknownWords": []
+    }
+   ]
+  }
+ ]
+}
