@@ -32,7 +32,6 @@
     "setAnchor": 1,
     "renameAnchor": 1,
     "deleteAnchor": 1,
-    "setKerningPair": 1,
     "deleteKerningPair": 1,
     "setKerningGroup": 1,
     "deleteAlternates": 1,

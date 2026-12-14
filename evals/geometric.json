@@ -4442,6 +4442,56 @@
    ]
   },
   {
+   "id": "kerning-transform-condensed",
+   "category": "kerning",
+   "request": "Kern v o -30 and o v -20 in Light, then scale Light's kerning to 0.8 for a condensed start; Bold keeps its values.",
+   "calls": [
+    "edit [{\"op\":\"setKerningPair\",\"args\":{\"first\":\"v\",\"second\":\"o\",\"value\":-30,\"masters\":\"all\"}},{\"op\":\"setKerningPair\",\"args\":{\"first\":\"o\",\"second\":\"v\",\"value\":-20,\"masters\":[\"Light\"]}}] -- Kern v o and o v",
+    "edit [{\"op\":\"transformKerning\",\"args\":{\"factor\":0.8,\"masters\":[\"Light\"]}}] -- Kerning for a condensed width"
+   ],
+   "expect": [
+    {
+     "kerning": "v/o",
+     "master": "Light",
+     "value": -24
+    },
+    {
+     "kerning": "o/v",
+     "master": "Light",
+     "value": -16
+    },
+    {
+     "kerning": "v/o",
+     "master": "Bold",
+     "value": -30
+    }
+   ]
+  },
+  {
+   "id": "transform-layer-moves-anchors",
+   "category": "anchor",
+   "request": "Give U a top anchor at (300, 700) in Light, then scale the whole Light layer to 80% of its width; the anchor scales with the ink.",
+   "calls": [
+    "edit [{\"op\":\"createGlyph\",\"args\":{\"char\":\"U\"}},{\"op\":\"addRectangle\",\"args\":{\"x\":60,\"y\":0,\"width\":480,\"height\":700}},{\"op\":\"addAnchor\",\"args\":{\"name\":\"top\",\"x\":300,\"y\":700}}] -- U with a top anchor",
+    "edit [{\"op\":\"transformPoints\",\"glyph\":\"U\",\"master\":\"Light\",\"args\":{\"matrix\":[0.8,0,0,1,0,0]}}] -- Narrower U"
+   ],
+   "expect": [
+    {
+     "anchor": "U/Light/top",
+     "x": 240,
+     "y": 700
+    },
+    {
+     "anchor": "U/Bold/top",
+     "x": 300,
+     "y": 700
+    },
+    {
+     "compatible": true
+    }
+   ]
+  },
+  {
    "id": "skill-write-commit-refused",
    "category": "teaching",
    "request": "Save the skill yourself.",

@@ -508,7 +508,7 @@
     {
       "id": "operation:transform-points", "code": "transformPoints",
       "prefLabel": "transform",
-      "definition": "Apply an affine matrix [a, b, c, d, e, f] (x' = a x + c y + e, y' = b x + d y + f) to points, or to the whole layer.",
+      "definition": "Apply an affine matrix [a, b, c, d, e, f] (x' = a x + c y + e, y' = b x + d y + f) to points, or to the whole layer with its anchors (component offsets take its linear part).",
       "namespace": "path",
       "effects": {
         "structural": false,
@@ -1345,6 +1345,22 @@
         "readOnly": false,
         "destructive": true,
         "idempotent": true
+      },
+      "masters": "local"
+    },
+    {
+      "id": "operation:transform-kerning", "code": "transformKerning",
+      "prefLabel": "transform kerning",
+      "altLabel": [
+        "scale kerning", "condense the kerning"
+      ],
+      "definition": "Multiply every kerning value in a master by a factor, rounded, as a condensed or extended master needs.",
+      "namespace": "kerning",
+      "effects": {
+        "structural": false,
+        "readOnly": false,
+        "destructive": false,
+        "idempotent": false
       },
       "masters": "local"
     },

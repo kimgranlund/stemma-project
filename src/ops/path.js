@@ -305,7 +305,7 @@ export function register(registry) {
     name: 'transformPoints',
     aliases: ['transform'],
     namespace: 'path',
-    summary: 'Apply an affine matrix [a, b, c, d, e, f] (x\' = a x + c y + e, y\' = b x + d y + f) to points, or to the whole layer.',
+    summary: 'Apply an affine matrix [a, b, c, d, e, f] (x\' = a x + c y + e, y\' = b x + d y + f) to points, or to the whole layer: then anchors move with it and component offsets take its linear part.',
     args: {
       type: 'object',
       properties: { ids: S.ids, matrix: { type: 'array', items: { type: 'number' }, minItems: 6 } },
@@ -326,6 +326,23 @@ export function register(registry) {
           p.x = a * x + c * y + e;
           p.y = b * x + d * y + f;
         }
+      }
+      if (set) return;
+      // The whole layer: anchors follow it. A component's offset takes only the linear part of the
+      // matrix: the glyph it uses is transformed in its own layer, translation included, so adding
+      // e and f here would move the composite twice. Its own scale is left alone for the same reason.
+      for (const anc of layer.anchors ?? []) {
+        const { x, y } = anc;
+        anc.x = matrix[0] * x + matrix[2] * y + matrix[4];
+        anc.y = matrix[1] * x + matrix[3] * y + matrix[5];
+      }
+      for (const comp of layer.components ?? []) {
+        // A moved (pure translation) placement bound live to an anchor follows the anchor; the binder
+        // refuses a scaled one, so that one is moved here.
+        const t = comp.transform;
+        if (comp.bind?.mode === 'live' && comp.bind.anchor && t[0] === 1 && t[1] === 0 && t[2] === 0 && t[3] === 1) continue;
+        const [x, y] = [t[4], t[5]];
+        comp.transform = [...t.slice(0, 4), a * x + c * y, b * x + d * y];
       }
     },
   });

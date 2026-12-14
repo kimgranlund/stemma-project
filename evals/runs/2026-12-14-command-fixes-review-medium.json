@@ -1,0 +1,92 @@
+{
+ "run": "2026-12-14T17:56:44.459Z",
+ "model": "claude-opus-5-5",
+ "git": "23a43bc",
+ "dirty": false,
+ "config": "9224233d15a7",
+ "system": "7d23bcad169b",
+ "tools": "be9d71adf1de",
+ "skills": "957723cfa1bf",
+ "casesFile": "evals/agent.json",
+ "cases": "fff7dd09746a",
+ "effort": "medium",
+ "repeats": [
+  {
+   "repeat": 1,
+   "summary": {
+    "cases": 1,
+    "scored": 1,
+    "infraErrors": 0,
+    "passed": 1,
+    "byCategory": {
+     "skill": [
+      1,
+      1
+     ]
+    },
+    "askedWhenVague": "0/0",
+    "askedWhenClear": 0,
+    "fallbacks": 0,
+    "toolCalls": 11,
+    "toolErrors": 0,
+    "modelCalls": 7,
+    "medianSeconds": 21.6,
+    "medianCost": 0.2135934,
+    "totalCost": 0.2135934,
+    "outputTokens": 2056
+   },
+   "records": [
+    {
+     "id": "skill-make-condensed-wdth",
+     "category": "skill",
+     "turnsSent": 1,
+     "asked": false,
+     "calls": 11,
+     "toolErrors": 0,
+     "modelCalls": 7,
+     "usage": {
+      "input_tokens": 16,
+      "cache_creation_input_tokens": 28957,
+      "cache_read_input_tokens": 138122,
+      "output_tokens": 2056
+     },
+     "models": [
+      "claude-opus-5-5"
+     ],
+     "fallback": false,
+     "errors": [],
+     "replies": [
+      "I used the **make-condensed** skill. The new **Condensed** master is in place.\n\n**Setup**\n- I added a new axis, **wdth**, running from 80 to 100 with 100 as the default. Light and Bold sit at wdth 100.\n- The Condensed master was copied from Light and sits at wght 300, wdth 80.\n- k = 0.8.\n- The Light n's stems measure 40. Before scaling, I widened every outline by h = (40 / 0.8 − 40) / 2 = 5 on each side, horizontally only. After the 0.8 scale, the Condensed n's stems still measure **40**.\n\n**Results in the Condensed master**\n\n| Glyph | Width (Light → Condensed) | Sidebearings |\n|---|---|---|\n| n | 560 → 456 | 64 / 64 |\n| o | 560 → 456 | 40 / 40 |\n| v | 500 → 408 | 0 / 0 |\n\n- The one kerning pair was scaled: **v o** went from −30 to −24.\n- The compatibility check found no problems.\n- Halfway (wdth 90), n and o draw cleanly. Their shapes keep 103% and 111–114% of their smallest master area, so nothing collapses.\n\n**Worth a look**\n- **o:** the curves are flattened sideways.\n- **v:** the diagonals are steeper, and widening it made it 8 units wider than a plain 0.8 scale (408, not 400).\n- **n:** check that the arch joins haven't got heavier.\n- **Bold has no condensed master.** Bold Condensed (wght 700, wdth 80) isn't defined yet. You'd need a Bold Condensed master to get that corner."
+     ],
+     "ms": 21600,
+     "infra": false,
+     "failures": [],
+     "pass": true,
+     "undoDepth": 2,
+     "undo": [
+      "Add a width axis and a Condensed master from Light",
+      "Condense the Condensed master to 0.8 width, stems kept at 40"
+     ],
+     "script": [
+      "# request: /make-condensed: a Condensed master from Light, 0.8 of the width, on a new width axis",
+      "glyph n",
+      "master Light",
+      "skill make-condensed",
+      "status",
+      "anatomy n",
+      "metrics all --master Light",
+      "edit [{\"op\":\"addAxis\",\"args\":{\"tag\":\"wdth\",\"minimum\":80,\"default\":100,\"maximum\":100}},{\"op\":\"addMaster\",\"args\":{\"name\":\"Condensed\",\"location\":{\"wght\":300,\"wdth\":80},\"from\":\"Light\"}}] --glyph n --master Light -- Add a width axis and a Condensed master from Light",
+      "edit [{\"op\":\"offsetPaths\",\"glyph\":\"n\",\"master\":\"Condensed\",\"args\":{\"horizontal\":5,\"vertical\":0}},{\"op\":\"transformPoints\",\"glyph\":\"n\",\"master\":\"Condensed\",\"args\":{\"matrix\":[0.8,0,0,1,0,0]}},{\"op\":\"setSidebearings\",\"glyph\":\"n\",\"master\":\"Condensed\",\"args\":{\"left\":64,\"right\":64}},{\"op\":\"offsetPaths\",\"glyph\":\"o\",\"master\":\"Condensed\",\"args\":{\"horizontal\":5,\"vertical\":0}},{\"op\":\"transformPoints\",\"glyph\":\"o\",\"master\":\"Condensed\",\"args\":{\"matrix\":[0.8,0,0,1,0,0]}},{\"op\":\"setSidebearings\",\"glyph\":\"o\",\"master\":\"Condensed\",\"args\":{\"left\":40,\"right\":40}},{\"op\":\"offsetPaths\",\"glyph\":\"v\",\"master\":\"Condensed\",\"args\":{\"horizontal\":5,\"vertical\":0}},{\"op\":\"transformPoints\",\"glyph\":\"v\",\"master\":\"Condensed\",\"args\":{\"matrix\":[0.8,0,0,1,0,0]}},{\"op\":\"setSidebearings\",\"glyph\":\"v\",\"master\":\"Condensed\",\"args\":{\"left\":0,\"right\":0}},{\"op\":\"transformKerning\",\"args\":{\"factor\":0.8,\"masters\":[\"Condensed\"]}}] --glyph n --master Light -- Condense the Condensed master to 0.8 width, stems kept at 40",
+      "check all",
+      "anatomy n",
+      "metrics all --master Condensed",
+      "interpolate o wght=300,wdth=90",
+      "interpolate n wght=300,wdth=90",
+      "# end of request"
+     ],
+     "unknownWords": []
+    }
+   ]
+  }
+ ]
+}

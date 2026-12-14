@@ -17,14 +17,19 @@ curvature on each side differs (G1). Harmonizing slides the node along its handl
 1. Call `context`. The scope is the selection, the glyph in view, or the glyphs the designer named.
 2. Kinks first: `find` `<glyphs> / <master> >> node[smooth][continuity=G0]`. Fix them with `setNodeType {ids, type:
    "smooth"}`, which lines the handles up on their length-weighted mean angle.
-3. Uneven handles before harmonizing, since balancing changes curvature: `find` `... >> segment` and `measure tension`
-   on the set. Where a segment's two tensions differ by more than 0.1, `balanceHandles {segments}`. If the designer
-   said "rounder" or "flatter", use `setTension` toward 0.75 or 0.55 instead.
+3. Uneven handles: `find` `... >> segment` and `measure tension` on the set, and report segments whose two tensions
+   differ by more than 0.1. Uneven tension is often deliberate (a shoulder, a terminal), so balance only when the
+   designer asks ("even out the tension", "balance the handles"): then `balanceHandles {segments}` before harmonizing,
+   since balancing changes curvature. If the designer said "rounder" or "flatter", use `setTension` toward 0.75 or
+   0.55 instead.
 4. Curvature jumps last: `find` `... >> node[continuity=G1]` (only smooth joins can be G1) and report the count per glyph. Harmonize them
    with `setNodeType {ids, type: "g2"}`, after any balancing in the same edit. This moves each node a little along
    its tangent; say so.
-5. Node types and harmonizing are structural, so they run in every master; balancing and tension are per master.
-   Batch the steps into one `edit` with the why. More than 20 glyphs comes back as a proposal.
+5. Node types and harmonizing are structural: typing a node g2 slides it in every master, not only the one in view.
+   When the font has more than one master, say so before the edit and report how far each node moved in each master;
+   if the designer wants only the master in view, stop and say harmonizing cannot be limited to one master yet.
+   Balancing and tension are per master, in the master in view. Batch the steps into one `edit` with the why. More
+   than 20 glyphs comes back as a proposal.
 6. `find` the G0 and G1 nodes again with `node[continuity=G1]`: a harmonized node is typed g2, so `node[smooth]` no
    longer matches it. A g2 node that still measures G1 is off by the rounding to whole units on commit; do not repeat
    the edit for it. `check` the glyphs. Report nodes lined up, nodes harmonized, segments balanced, and anything left
@@ -34,3 +39,4 @@ curvature on each side differs (G1). Harmonizing slides the node along its handl
 
 - Never harmonize a node the designer typed as a corner.
 - Run per-master steps in every master only when the designer asks.
+- Never balance handles the designer did not ask to balance.

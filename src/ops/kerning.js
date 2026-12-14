@@ -1,4 +1,4 @@
-// kerning namespace: setKerningPair, deleteKerningPair, setKerningGroup.
+// kerning namespace: setKerningPair, deleteKerningPair, transformKerning, setKerningGroup.
 //
 // Font operations on each master's groups and pairs (master.groups, master.kerning;
 // src/core/kerning.js). A pair side is a glyph name, @name for a kerning group (the
@@ -112,6 +112,45 @@ export function register(registry) {
       if (!deleted.length) return ctx.fail(`no kerning record ${l} ${r} in ${ms.map((m) => m.name).join(', ')}`);
       replaceMasters(font, changed);
       return { pair: [l, r], deleted };
+    },
+  });
+
+  registry.define({
+    name: 'transformKerning',
+    namespace: 'kerning',
+    scope: 'font',
+    summary: 'Multiply every kerning value in a master by a factor, rounded to whole units half away from zero, as a condensed or extended master needs. Groups do not change.',
+    args: {
+      type: 'object',
+      properties: { factor: { type: 'number', exclusiveMinimum: 0 }, masters: mastersArg },
+      required: ['factor'],
+      additionalProperties: false,
+    },
+    effects: {},
+    masters: 'local',
+    example: { factor: 0.8, masters: ['Condensed'] },
+    run(font, { factor, masters }, ctx) {
+      const ms = targetMasters(font, masters, ctx);
+      const changed = new Map();
+      const pairs = /** @type {Record<string, number>} */ ({});
+      for (const m of ms) {
+        if (!m.kerning) {
+          // A duplicate whose donor kept its kerning only in its UFO folder copies that file on save,
+          // unscaled: refuse rather than report a scale that never happens.
+          if (m.ufo?.copyFrom) return ctx.fail(`${m.name}'s kerning is not loaded: it is copied from ${m.ufo.copyFrom} when the project is saved. Save and reopen the project, then scale it`);
+          ctx.warn('noKerning', `${m.name} has no kerning to scale`);
+          continue;
+        }
+        const kerning = /** @type {Record<string, Record<string, number>>} */ ({});
+        let n = 0;
+        for (const [l, row] of Object.entries(m.kerning)) {
+          kerning[l] = Object.fromEntries(Object.entries(/** @type {Record<string, number>} */ (row)).map(([r, v]) => { n++; return [r, Math.sign(v) * Math.round(Math.abs(v * factor))]; }));
+        }
+        changed.set(m.id, { ...m, kerning });
+        pairs[m.name] = n;
+      }
+      replaceMasters(font, changed);
+      return { factor, pairs };
     },
   });
 

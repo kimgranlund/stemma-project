@@ -276,6 +276,28 @@ test('known ids still work: a point named twice moves once, and deleteNodes take
   assert.equal(pt(apply(L, 'transformPoints', { matrix: [1, 0, 0, 1, 10, 0] }).layer, 'n5').x, x + 10);
 });
 
+test('transformPoints on the whole layer moves anchors and component offsets; with ids, only those points', () => {
+  const L = squareLayer();
+  L.anchors = [{ id: 'a1', name: 'top', x: 50, y: 100 }];
+  L.components = [
+    { id: 'c1', base: 'acute', transform: [1, 0, 0, 1, 40, 120] },
+    { id: 'c2', base: 'grave', transform: [1, 0, 0, 1, 40, 120], bind: { mode: 'live', anchor: 'top' } },
+    { id: 'c3', base: 'dot', transform: [0.9, 0, 0, 0.9, 40, 120], bind: { mode: 'live', anchor: 'top' } },
+  ];
+  const whole = apply(L, 'transformPoints', { matrix: [0.8, 0, 0, 1, 0, 0] }).layer;
+  assert.deepEqual([whole.anchors[0].x, whole.anchors[0].y], [40, 100]);
+  assert.deepEqual(whole.components[0].transform, [1, 0, 0, 1, 32, 120], 'offset scales, the component\'s own scale does not');
+  assert.deepEqual(whole.components[1].transform, [1, 0, 0, 1, 40, 120], 'a moved placement that follows an anchor is left to it');
+  assert.deepEqual(whole.components[2].transform, [0.9, 0, 0, 0.9, 32, 120], 'a scaled one, which the binder refuses, is moved here');
+  // The translation is not added to offsets: the base glyph gets it in its own layer, so the composite would move twice.
+  const lifted = apply(L, 'transformPoints', { matrix: [1, 0, 0, 0.9, 0, 5] }).layer;
+  assert.deepEqual(lifted.components[0].transform, [1, 0, 0, 1, 40, 108]);
+  assert.deepEqual([lifted.anchors[0].x, lifted.anchors[0].y], [50, 95]);
+  const some = apply(L, 'transformPoints', { ids: [L.paths[0].points[0].id], matrix: [0.8, 0, 0, 1, 0, 0] }).layer;
+  assert.equal(some.anchors[0].x, 50);
+  assert.equal(some.components[0].transform[4], 40);
+});
+
 test('tidyPaths refuses a path the layer does not have', () => {
   assert.throws(() => apply(squareLayer(), 'tidyPaths', { paths: ['p99'] }), /no path p99 on this layer/);
 });
