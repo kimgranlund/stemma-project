@@ -92,7 +92,7 @@ const round = (/** @type {number | null} */ v, k = 100) => (v == null ? null : M
 /**
  * @typedef {{ category: RubricCategory, set: string, position: { value: number | string | null, label?: string, scale: string } | null,
  *   grade: number | null, cv?: number | null, confidence: number | null, basis: 'measured' | 'judged' | 'stated',
- *   evidence: string[], note?: string }} Score
+ *   evidence: string[], note?: string, judged?: string[] }} Score
  */
 
 /**

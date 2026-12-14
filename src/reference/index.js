@@ -35,6 +35,7 @@ export { MATRIX_FACETS } from './matrix.js';
 export { encodePalettePNG } from './png.js';
 export { RUBRIC, GRADE_ANCHORS } from './rubric.js';
 export { checkRecord, RECORD_SCHEMA };
+export { PANEL_KINDS } from './kinds.js';
 
 /**
  * Decode image bytes to RGBA: PNG in plain JS anywhere; JPEG, GIF and WebP through the

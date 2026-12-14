@@ -395,16 +395,24 @@ export function assertOne(a, ctx) {
     return null;
   }
   if ('reference' in a) {
-    // { reference: 'id', kinds: [...], labelled: n, traits: ['specimen:round-part'], judged: ['classification:genre'] }:
+    // { reference: 'id', kinds: [...], labelled: n, labels: { 'panel-2/g2': 'i', 'panel-2/g1': ['O', '0'] },
+    //   traits: ['specimen:round-part'], judgedTraits: n, judged: ['classification:genre'] }:
     // a reference record the reference tool made: its panel kinds in order, how many glyphs carry a
-    // character, the trait concepts it holds and the categories judged with a position or a grade.
+    // character, the character given to named glyphs (one of a list), the trait concepts it holds,
+    // how many traits the model added, and the categories the model judged with a position or a grade.
     const rec = session.state.references?.get(a.reference);
     if (!rec) return `no reference record ${a.reference} (records: ${[...(session.state.references?.keys() ?? [])].join(', ') || 'none'})`;
     if (a.kinds && JSON.stringify(rec.panels.map((p) => p.kind)) !== JSON.stringify(a.kinds)) return `${a.reference} panels are ${rec.panels.map((p) => p.kind).join(', ')}, expected ${a.kinds.join(', ')}`;
     const labelled = rec.glyphs.filter((g) => g.character != null).length;
     if ('labelled' in a && labelled < a.labelled) return `${a.reference}: ${labelled} glyphs labelled, expected at least ${a.labelled}`;
+    for (const [id, want] of Object.entries(a.labels ?? {})) {
+      const got = rec.glyphs.find((g) => g.id === id)?.character ?? null;
+      if (![want].flat().includes(got)) return `${a.reference}: ${id} is labelled ${JSON.stringify(got)}, expected ${[want].flat().join(' or ')}`;
+    }
     for (const t of a.traits ?? []) if (!rec.traits.some((x) => x.concept === t)) return `${a.reference} has no ${t} trait (traits: ${rec.traits.map((x) => x.concept).join(', ')})`;
-    for (const c of a.judged ?? []) if (!rec.scores.some((x) => x.category === c && x.basis === 'judged' && (x.position != null || x.grade != null))) return `${a.reference}: ${c} is not judged yet`;
+    const judgedTraits = rec.traits.filter((x) => x.basis === 'judged').length;
+    if ('judgedTraits' in a && judgedTraits < a.judgedTraits) return `${a.reference}: ${judgedTraits} traits judged, expected at least ${a.judgedTraits}`;
+    for (const c of a.judged ?? []) if (!rec.scores.some((x) => x.category === c && (x.judged ?? []).some((f) => f === 'position' || f === 'grade'))) return `${a.reference}: ${c} is not judged yet`;
     return null;
   }
   if ('backgroundImage' in a) {

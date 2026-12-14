@@ -36,6 +36,7 @@ test('specimen reads the page into a record and shows the model each panel to la
   const text = JSON.parse(blocks.find((b) => b.type === 'text').text);
   assert.deepEqual(text.panels.map((/** @type {any} */ p) => p.kind), ['detailPanel', 'characterSetPanel', 'styleComparisonPanel', 'detailPanel', 'settingPanel']);
   assert.equal(blocks.filter((b) => b.type === 'image').length, 4, 'the detail, character-set and style panels; not the setting');
+  assert.equal(text.images[0].panel, 'panel-2', 'character sets are shown first');
   const cs = text.images.find((/** @type {any} */ i) => i.panel === 'panel-2');
   assert.equal(cs.lines.length, 3);
   assert.deepEqual(cs.lines[0].slice(0, 2), ['panel-2/g1', 'panel-2/g2'], 'left to right');
@@ -44,6 +45,14 @@ test('specimen reads the page into a record and shows the model each panel to la
   assert.equal(rec.source.title, 'Synthetic');
   assert.match(rec.source.note, /ask the person/, 'a missing address is flagged, never invented');
   assert.match(r.cli, /^reference \{"action":"specimen"/);
+
+  const again = await call({ action: 'specimen', image: att.ref, id: 'synthetic-page' });
+  assert.match(String(again.content), /already a record/, 'a second read never drops the first silently');
+  const replaced = await call({ action: 'specimen', image: att.ref, id: 'synthetic-page', replace: true });
+  assert.equal(replaced.isError, false, String(replaced.content));
+  const withUrl = await call({ action: 'specimen', image: att.ref, id: 'with-url', source: { url: 'https://example.com/page' } });
+  assert.equal(withUrl.isError, false, String(withUrl.content));
+  assert.equal(session.state.references.get('with-url').source.note, undefined, 'a given address needs no note asking for one');
 });
 
 test('label records the judgement as judged, and refuses to overwrite a measured position', async () => {
@@ -60,6 +69,8 @@ test('label records the judgement as judged, and refuses to overwrite a measured
   assert.deepEqual([genre.basis, genre.position.value, genre.grade], ['judged', 'display', 3]);
   const weight = rec.scores.find((/** @type {any} */ c) => c.category === 'design-quality:weight' && c.set === 'panel-2');
   assert.equal(weight.basis, 'measured', 'a note on a measured score keeps it measured');
+  assert.equal(weight.confidence, 1, 'and keeps its confidence');
+  assert.deepEqual(weight.judged, ['note']);
   assert.match(weight.note, /even$/);
   assert.equal(rec.traits.at(-1).basis, 'judged');
 
@@ -72,6 +83,28 @@ test('label records the judgement as judged, and refuses to overwrite a measured
   assert.match(String(r.content), /records: synthetic-page/);
   r = await call({ action: 'label', id: 'synthetic-page', judged: [{ category: 'design-quality:colour', grade: 2 }] });
   assert.match(String(r.content), /not a rubric category/);
+
+  const before = JSON.stringify(session.state.references.get('synthetic-page'));
+  const refused = async (/** @type {any} */ input, /** @type {RegExp} */ why) => {
+    const res = await call({ action: 'label', id: 'synthetic-page', ...input });
+    assert.equal(res.isError, true, JSON.stringify(input));
+    assert.match(String(res.content), why);
+    assert.equal(JSON.stringify(session.state.references.get('synthetic-page')), before, 'a refused call changes nothing');
+  };
+  await refused({ labels: { 'panel-2/g2': 'i' }, judged: [{ category: 'design-quality:weight', set: 'panel-2', grade: 0 }] }, /measured with grade/);
+  await refused({ judged: [{ category: 'design-quality:weight', set: 'panel-77', position: 'Black' }] }, /not a set or panel/);
+  await refused({ kinds: { 'panel-5': 'banana' } }, /not a panel kind/);
+  await refused({ labels: { 'panel-2/g2': null } }, /give the character/);
+  await refused({ labels: { 'panel-2/g2': '' } }, /give the character/);
+  await refused({ traits: [{ concept: 'nonsense:thing', statement: 'x' }] }, /not in the vocabulary/);
+  await refused({ traits: [{ concept: 'specimen:i-dot' }] }, /needs a statement/);
+
+  r = await call({ action: 'label', id: 'synthetic-page', kinds: { 'panel-5': 'textPanel' } });
+  r = await call({ action: 'label', id: 'synthetic-page', kinds: { 'panel-5': 'settingPanel' } });
+  const back = session.state.references.get('synthetic-page').panels.find((/** @type {any} */ p) => p.id === 'panel-5');
+  assert.deepEqual([back.kind, back.measuredKind, back.basis], ['settingPanel', undefined, 'measured'], 'the measured kind survives a second correction and comes back');
+  r = await call({ action: 'label', id: 'synthetic-page', traits: [{ concept: 'lineFill', statement: 'drawn in bars' }] });
+  assert.equal(session.state.references.get('synthetic-page').traits.at(-1).concept, 'specimen:line-fill', 'a code name is stored as its concept id');
 });
 
 test('a record is saved with the project as references/<id>.json and comes back on open', async () => {
@@ -81,14 +114,44 @@ test('a record is saved with the project as references/<id>.json and comes back 
   const files = createFileService({ store, session, attachments: shelf, now: () => 1765465200000, newSessionId: () => 'test0001' });
   await call({ action: 'specimen', image: att.ref, id: 'synthetic-page' });
   await call({ action: 'label', id: 'synthetic-page', labels: { 'panel-2/g1': '0' } });
+  assert.equal(files.dirty(), true, 'an unsaved record makes the project unsaved');
+  const realSave = store.save;
+  store.save = async () => { throw new Error('disk full'); };
+  await assert.rejects(files.save(), /disk full/);
+  store.save = realSave;
+  assert.equal(files.dirty(), true, 'a failed save leaves the record unsaved');
   const saved = await files.save();
   const path = (await rootFS.list('')).find((p) => p.endsWith(`/${saved.saved}/references/synthetic-page.json`));
   assert.ok(path, 'references/synthetic-page.json is in the project folder');
-  assert.equal(session.state.referencesDirty, false);
+  assert.equal(files.dirty(), false);
 
   const other = createSession({ font: createSampleFont(), glyph: 'n' });
   const files2 = createFileService({ store, session: other, now: () => 1765465200000, newSessionId: () => 'test0002' });
   const out = await files2.open({ project: saved.projectId });
   assert.ok(out.notes.some((/** @type {string} */ n) => /1 reference record: synthetic-page/.test(n)));
   assert.equal(other.state.references.get('synthetic-page').glyphs.find((/** @type {any} */ g) => g.id === 'panel-2/g1').character, '0');
+
+  assert.equal(files2.dirty(), false, 'records read on open count as saved');
+});
+
+test('open refuses a reference file that is not a sound record or whose id is not its name', async () => {
+  const rootFS = createMemoryFS();
+  const store = createProjectStore(rootFS);
+  const { session, att, shelf, call } = await setup();
+  const files = createFileService({ store, session, attachments: shelf, now: () => 1765465200000, newSessionId: () => 'test0001' });
+  await call({ action: 'specimen', image: att.ref, id: 'synthetic-page' });
+  const saved = await files.save();
+  const good = (await rootFS.list('')).find((p) => p.endsWith('/references/synthetic-page.json'));
+  const dir = good.slice(0, -'synthetic-page.json'.length);
+  const rec = JSON.parse(new TextDecoder().decode(await rootFS.read(good)));
+  await rootFS.write(`${dir}evil.json`, JSON.stringify({ ...rec, id: '../../../evil' }));
+  await rootFS.write(`${dir}other.json`, JSON.stringify(rec));
+  await rootFS.write(`${dir}junk.json`, '[1,2]');
+
+  const other = createSession({ font: createSampleFont(), glyph: 'n' });
+  const files2 = createFileService({ store, session: other, now: () => 1765465200000, newSessionId: () => 'test0002' });
+  const out = await files2.open({ project: saved.projectId });
+  assert.deepEqual([...other.state.references.keys()], ['synthetic-page']);
+  assert.deepEqual(out.problems.map((/** @type {any} */ p) => p.file.split('/').pop()).sort(), ['evil.json', 'junk.json', 'other.json']);
+  assert.ok((await rootFS.list('')).every((p) => !p.endsWith('/evil.json') || p.startsWith(dir)), 'nothing is written outside references/');
 });

@@ -15,7 +15,8 @@ judged. Never overwrite a measured position with a guess; add a note instead.
 Call `reference specimen` with the page image and an id (kebab-case, after the family: `fab-figures`). Give
 `source` from what the person said or the page shows: url, title, designer, foundry, licence. If the person gave
 no address or licence, ask once with `ask`; do not invent one. A page that refused a fetch is still read from the
-image: say so in `source.note`.
+image: say so in `source.note`. Reading the same id again is refused, so labels are not lost; pass `replace: true`
+only when the person asks to start over.
 
 ## 2. Look
 
@@ -28,13 +29,14 @@ Look at every crop before you label.
 One `reference label` call:
 - `labels`: each glyph id to the character it shows, in the crop's line order. Skip a glyph you cannot read.
 - `kinds`: only panels whose measured kind is wrong.
-- `judged`: the open categories (genre, terminal shape, family structure, slant) with a position, a 0 to 4 grade
+- `judged`: name the `set` (the panel the score is for; the result lists them) for each. The open categories (genre, terminal shape, family structure, slant) with a position, a 0 to 4 grade
   (0 absent or broken, 1 inconsistent, 2 serviceable, 3 consistent, 4 exemplary), a confidence and the glyphs as
-  evidence; a grade or a note for a measured category the measures could not grade.
+  evidence; a note for a measured category, or a grade where the measures withheld one.
 - `traits`: what makes the design unique that code cannot measure: a curly ball, a calligraphic stroke, an
-  unusual join, the shape of the dots. Name the glyphs it rests on.
+  unusual join, the shape of the dots. Give each a vocabulary concept (`specimen:i-dot`, `specimen:ball-terminal`;
+  `specimen:trait` when none fits) and a statement in words, and name the glyphs it rests on.
 
 ## 4. Report
 
 Tell the person in a few lines what the record says: the panels, the distinctive traits, the scores worth
-knowing, and what you could not judge. The record is saved with the project as `references/<id>.json`.
+knowing, and what you could not judge. The record is written to `references/<id>.json` when the project is saved.

@@ -2,33 +2,55 @@
 // a specimen page read by the reference tool, its measured values and the model's judgement, one
 // specimen-record/1 per file. Written by a save when a record changed, read back on open. Split
 // from files.js, whose save and open hooks it extends. A record holds no pixels; the page itself
-// is an attachment.
+// is an attachment. The session owns the records (P1): this file reads them and tells the session
+// when they are saved or loaded.
 
 const DIR = 'references/';
+const ID = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
-/** Register the save and open hooks that keep reference records on disk, over the file service's session, store and hooks. */
+/** @typedef {{ beforeSave: Array<(extra: any) => Promise<void>>, afterSave: Array<() => void>, afterOpen: Array<(out: any, opened: any) => Promise<void>>, dirty: Array<() => boolean> }} SaveHooks */
+
+/**
+ * Register the save and open hooks that keep reference records on disk, over the file service's
+ * session, store and hooks. Unsaved records make the project dirty; they count as saved only once
+ * the store has written them.
+ * @param {{ session: any, store: any, hooks: SaveHooks }} parts
+ */
 export function keepReferences({ session, store, hooks }) {
+  const unsaved = () => (session.state.referencesRev ?? 0) !== (session.state.referencesSavedRev ?? 0);
+  hooks.dirty.push(unsaved);
+  /** @type {number | null} */
+  let writing = null;
   hooks.beforeSave.push(async (extra) => {
-    const s = session.state;
-    if (!s.referencesDirty || !s.references) return;
-    for (const [id, rec] of s.references) extra.extraFiles[`${DIR}${id}.json`] = `${JSON.stringify(rec, null, 1)}\n`;
-    s.referencesDirty = false;
+    writing = null;
+    const records = session.state.references;
+    if (!unsaved() || !records) return;
+    for (const [id, rec] of records) {
+      // An id becomes a file name: only a kebab-case one is written, so no record reaches outside references/.
+      if (!ID.test(id) || rec?.id !== id) continue;
+      extra.extraFiles[`${DIR}${id}.json`] = `${JSON.stringify(rec, null, 1)}\n`;
+    }
+    writing = session.state.referencesRev;
+  });
+  hooks.afterSave.push(() => {
+    if (writing != null) session.referencesSaved(writing);
+    writing = null;
   });
 
   hooks.afterOpen.push(async (out, { projectId: id }) => {
-    const s = session.state;
-    s.references = new Map();
-    s.referencesDirty = false;
-    if (!id || !store.readFiles) return;
-    const saved = await store.readFiles({ projectId: id, prefix: DIR });
-    for (const [path, text] of saved.filter(([p]) => p.endsWith('.json')).sort()) {
-      try {
-        const rec = JSON.parse(text);
-        s.references.set(rec.id ?? path.slice(DIR.length, -5), rec);
-      } catch {
-        out.problems.push({ file: path, problem: 'not valid JSON', fix: 'Fix or delete the file; the reference record is not loaded.' });
+    /** @type {Array<[string, any]>} */
+    const entries = [];
+    const problem = (/** @type {string} */ name, /** @type {string} */ why) => out.problems.push({ file: `${DIR}${name}.json`, problem: why, fix: 'Fix or delete the file; the reference record is not loaded.' });
+    if (id && store.readFiles) {
+      const saved = await store.readFiles({ projectId: id, prefix: DIR });
+      for (const [path, text] of saved.filter(([p]) => p.endsWith('.json')).sort()) {
+        const name = path.slice(DIR.length, -'.json'.length);
+        try { entries.push([name, JSON.parse(text)]); } catch { problem(name, 'not valid JSON'); }
       }
     }
-    if (s.references.size) out.notes.push(`${s.references.size} reference record${s.references.size === 1 ? '' : 's'}: ${[...s.references.keys()].join(', ')}`);
+    // The session checks each record and keeps the sound ones (P1).
+    for (const r of session.loadReferences(entries)) problem(r.name, r.problem);
+    const records = session.state.references;
+    if (records.size) out.notes.push(`${records.size} reference record${records.size === 1 ? '' : 's'}: ${[...records.keys()].join(', ')}`);
   });
 }

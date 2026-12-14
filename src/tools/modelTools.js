@@ -558,7 +558,7 @@ function specs(registry) {
           mode: { type: 'string', enum: ['curves', 'polygon'] },
           tolerance: { type: 'number', description: 'trace: font units.' },
           points: { type: 'integer', minimum: 3, description: 'trace: at most this many nodes per path (polygon).' },
-          replace: { type: 'boolean', description: 'trace: delete the glyph\'s paths first.' },
+          replace: { type: 'boolean', description: 'trace: delete the glyph\'s paths first. specimen: read an id again, dropping its labels.' },
           apply: { type: 'boolean', description: 'trace: false returns the points only.' },
           invert: { type: 'boolean', description: 'Light marks on dark paper (detected when not given).' },
           why: str('The undo label.'),

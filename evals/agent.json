@@ -2238,6 +2238,17 @@
          "panel-2/g1"
         ]
        }
+      ],
+      "traits": [
+       {
+        "concept": "specimen:i-dot",
+        "statement": "the i comes with three dot shapes: round, square and diamond",
+        "evidence": [
+         "panel-2/g2",
+         "panel-2/g3",
+         "panel-2/g4"
+        ]
+       }
       ]
      }
     }
@@ -2246,11 +2257,23 @@
     {
      "reference": "synthetic-page",
      "labelled": 6,
-     "traits": [
-      "specimen:round-part",
-      "specimen:square-part",
-      "specimen:diamond-part"
-     ],
+     "labels": {
+      "panel-2/g1": [
+       "O",
+       "0",
+       "o"
+      ],
+      "panel-2/g2": "i",
+      "panel-2/g3": "i",
+      "panel-2/g4": "i",
+      "panel-2/g5": "r",
+      "panel-2/g6": [
+       "O",
+       "0",
+       "o"
+      ]
+     },
+     "judgedTraits": 1,
      "judged": [
       "classification:genre"
      ]
