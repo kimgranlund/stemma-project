@@ -124,3 +124,17 @@ test('ordinary lines are untouched: spacing, quoted --, unspaced | and ; in pros
   assert.equal(commandParts('view --proof find|check', '|'), null);
   assert.deepEqual(splitTop('find n / all >> corner ; inspect $c1', ';'), ['find n / all >> corner', 'inspect $c1']);
 });
+
+test('second review: check is last, only plannable edits are stages, set flow is checked first, free text is never split', async () => {
+  const s = fresh();
+  const before = JSON.stringify(s.font.glyphs);
+  await assert.rejects(runCommand(s, `${F} | apply inkTrap --depth 20 | check | inspect`), /the check is the last stage/);
+  await assert.rejects(runCommand(s, `${F} | tune t1 --depth 30`), /only edit, apply, draw and recipes can be the edit of a pipeline/);
+  await assert.rejects(runCommand(s, 'edit nudgeNodes ids=n2 dx=1 dy=0 | inspect'), /the stage before it passes no set/);
+  await assert.rejects(runCommand(s, 'propose nudgeNodes ids=n2 dx=1 dy=0 | check'), /write edit instead of propose/);
+  await assert.rejects(runCommand(s, `${F} | accept`), /only edit, apply, draw and recipes/);
+  assert.equal(JSON.stringify(s.font.glyphs), before, 'nothing ran');
+  assert.equal(s.state.undoStack.length, 0);
+  assert.equal(commandParts('view --proof HOH | find', '|'), null, 'proof text keeps its |');
+  assert.equal(commandParts('answer $q1 Keep both ; check later', ';'), null, 'an answer keeps its ;');
+});

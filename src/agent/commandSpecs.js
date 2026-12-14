@@ -17,6 +17,7 @@
 // once        (tokens, session, cmd) -> why the line must not run again on replay, or null
 // returnsSet  true when the result is a named set ($c1) a later command can take
 // alias       the command this one spells another way; it shares that command's declaration
+// freeText    true when its words are prose or proof text: a line it starts is never split into stages
 // takesSet    where a piped set ($_) goes when the stage does not name it: 'first' word or 'last' before the why
 
 /** @typedef {'read' | 'view' | 'edit' | 'file' | 'browser' | 'help'} Effect */
@@ -28,6 +29,7 @@
  * @property {(tokens: string[], session: any, cmd: string) => string | null} [once]
  * @property {boolean} [returnsSet]
  * @property {string} [alias]
+ * @property {boolean} [freeText] its words are prose or proof text, so a line it starts is never split on | or ;
  * @property {'first' | 'last'} [takesSet] where the command reads a set it is piped (| passes $_): its first word, or its last before the why
  */
 
@@ -72,7 +74,7 @@ export const COMMAND_SPECS = {
   render: { effect: 'read' },
   help: { effect: 'help' },
   describe: { alias: 'help' },
-  define: { effect: 'help' },
+  define: { effect: 'help', freeText: true },
   apply: { effect: 'edit', flags: { ...PLAN_FLAGS, ids: 'value', bake: 'bool', live: 'bool', propose: 'bool', mode: 'value', why: 'value' }, params: true, takesSet: 'last' },
   cuts: { effect: 'read', flags: { master: 'value', at: 'value', r: 'value' } },
   tune: { effect: 'edit', flags: { glyph: 'value', clear: 'value', preview: 'bool' }, params: true },
@@ -91,18 +93,18 @@ export const COMMAND_SPECS = {
   export: { effect: 'file', flags: { propose: 'bool', only: 'value', masters: 'bool', 'keep-overlaps': 'bool', 'omit-skipped': 'bool' } },
   words: { effect: 'read' },
   skill: { effect: 'help' },
-  skills: { effect: 'help' },
-  writeskill: { effect: 'file' },
-  ask: { effect: 'view' },
-  answer: { effect: 'view' },
-  sample: { effect: 'view', flags: { rtl: 'bool', size: 'value', group: 'value', lang: 'value', features: 'value', build: 'value', target: 'value', at: 'value', text: 'value' } },
+  skills: { effect: 'help', freeText: true },
+  writeskill: { effect: 'file', freeText: true },
+  ask: { effect: 'view', freeText: true },
+  answer: { effect: 'view', freeText: true },
+  sample: { effect: 'view', freeText: true, flags: { rtl: 'bool', size: 'value', group: 'value', lang: 'value', features: 'value', build: 'value', target: 'value', at: 'value', text: 'value' } },
   derive: { effect: 'edit', flags: { on: 'bool', off: 'bool', angle: 'value', style: 'value', styleMapStyleName: 'value', ps: 'value', swap: 'value', overlap: 'value', glyph: 'value' } },
   reference: { effect: 'edit' },
   gap: { effect: 'view' },
   report: { effect: 'browser' },
   diagnostics: { effect: 'browser' },
-  view: { effect: 'view', params: true },
-  scene: { effect: 'view', flags: { at: 'value' } },
+  view: { effect: 'view', freeText: true, params: true },
+  scene: { effect: 'view', freeText: true, flags: { at: 'value' } },
 };
 
 /**

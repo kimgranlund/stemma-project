@@ -23,16 +23,17 @@ import { commandSpec, COMMAND_SPECS } from './commandSpecs.js';
 /**
  * Walk a line outside quotes and brackets, calling visit(i, depth) at each other character until it
  * returns true; the index it stopped at, or the line's length. A quote opens only at the start of a
- * word (Kim's is a word); a quote with no partner is an ordinary character.
+ * word (Kim's is a word); a quote with no partner is an ordinary character. quoted(open, close) is
+ * told of each quoted run it steps over.
  * @param {string} text @param {(i: number, depth: number) => boolean | void} visit
  */
-function walk(text, visit) {
+function walk(text, visit, quoted = (/** @type {number} */ open, /** @type {number} */ close) => {}) {
   let depth = 0;
   for (let i = 0; i < text.length; i++) {
     const c = text[i];
     if ((c === '"' || c === "'") && (i === 0 || /[\s=(,[{]/.test(text[i - 1]))) {
       const end = text.indexOf(c, i + 1);
-      if (end > 0) { i = end; continue; }
+      if (end > 0) { quoted(i, end); i = end; continue; }
     }
     if (c === '[' || c === '{' || c === '(') depth++;
     else if ((c === ']' || c === '}' || c === ')') && depth > 0) depth--;
@@ -88,8 +89,11 @@ const ALGEBRA = new RegExp(`(${HANDLE.source})((?:\\s+[&+-]\\s+${HANDLE.source})
 export function expandSetAlgebra(sets, rest, nextName) {
   const { body } = splitWhy(rest);
   const made = [];
-  // Only outside quoted runs: a quoted word is a value as typed.
-  const pieces = body.split(/("[^"]*"|'[^']*')/);
+  // Only outside quoted runs, found as walk finds them: a quoted word is a value as typed.
+  const pieces = [];
+  let from = 0;
+  walk(body, () => false, (open, close) => { pieces.push(body.slice(from, open), body.slice(open, close + 1)); from = close + 1; });
+  pieces.push(body.slice(from));
   for (let k = 0; k < pieces.length; k += 2) {
     pieces[k] = pieces[k].replace(ALGEBRA, (expr) => {
       const words = expr.trim().split(/\s+/);
@@ -127,6 +131,8 @@ function withFlags(rest, flags) {
  * @returns {string[] | null}
  */
 export function commandParts(text, ch) {
+  const head = (text.split(/\s/)[0] ?? '').toLowerCase();
+  if (Object.hasOwn(COMMAND_SPECS, head) && commandSpec(head).freeText) return null;
   const parts = splitTop(text, ch).filter((x, i, all) => x || i < all.length - 1);
   if (parts.length < 2) return null;
   return parts.every((x) => Object.hasOwn(COMMAND_SPECS, (x.split(/\s/)[0] ?? '').toLowerCase())) ? parts : null;
@@ -155,7 +161,10 @@ export async function runPipeline(session, stages, run) {
     const sp = text.indexOf(' ');
     const cmd = (sp < 0 ? text : text.slice(0, sp)).toLowerCase();
     const spec = commandSpec(cmd);
-    if (spec.effect === 'browser' || spec.once || spec.effect === 'file') throw new Error(`${cmd}: a ${spec.effect === 'browser' ? 'browser step' : 'step on the project store'} cannot be a stage of a pipeline; run it on its own line.`);
+    if (spec.effect === 'browser') throw new Error(`${cmd}: a browser step cannot be a stage of a pipeline; run it on its own line.`);
+    if (spec.effect === 'file') throw new Error(`${cmd}: a step on the project store cannot be a stage of a pipeline; run it on its own line.`);
+    // Only an edit the pipeline can plan, propose and take back is a stage: accept, undo, tune, spacing … run alone.
+    if (spec.effect === 'edit' && !spec.flags?.plan) throw new Error(`${cmd}: only edit, apply, draw and recipes can be the edit of a pipeline, so a failed line can take it back; run ${cmd} on its own line.`);
     return { cmd, spec, rest: sp < 0 ? '' : text.slice(sp + 1).trim() };
   });
   const editAt = parsed.findIndex((p) => p.spec.effect === 'edit');
@@ -163,15 +172,24 @@ export async function runPipeline(session, stages, run) {
   if (edits.length > 1) throw new Error(`One edit per pipeline: this one has ${edits.map((p) => p.cmd).join(' and ')}. Run each edit on its own line, or join the lines with ;.`);
   const checkAt = parsed.findIndex((p, i) => p.cmd === 'check' && editAt >= 0 && i > editAt);
   // Checked before anything runs, so a refused stage never leaves an earlier one done.
+  // Whether a set flows into each stage: only a find makes one; an edit passes on what it read.
+  let flowing = false;
   parsed.forEach((p, i) => {
+    const hasSet = flowing;
+    if (p.cmd === 'find') flowing = true;
     if (i === 0) return;
     if (i === checkAt) {
+      if (i !== parsed.length - 1) throw new Error(`check: in a pipeline the check is the last stage, so nothing after it could fail once the edit is committed.`);
+      if (edits[0].cmd === 'propose') throw new Error(`propose: a pipeline with a check proposes the edit itself; write edit instead of propose.`);
       if (p.rest) throw new Error(`check: in a pipeline it checks the edit before it; give it no words (… | check -- why).`);
       if (!edits[0].spec.flags?.plan) throw new Error(`${edits[0].cmd}: a check stage commits only an edit it can plan first (edit, apply, draw, recipes). Run ${edits[0].cmd} on its own line, then check.`);
       if (/(^|\s)--(plan|propose)(\s|$)/.test(splitWhy(edits[0].rest).body)) throw new Error(`${edits[0].cmd}: a pipeline with a check plans and proposes the edit itself; leave out --plan and --propose.`);
       return;
     }
-    if (namesSet(p.rest) || p.spec.takesSet) return;
+    const named = namesSet(p.rest);
+    const readsPiped = !named || /(^|[\s=,])\$_(?![\w])/.test(splitWhy(p.rest).body);
+    if (readsPiped && !hasSet) throw new Error(`${p.cmd}: the stage before it passes no set. Start the pipeline with find, as in find n / all >> corner | ${p.cmd}.`);
+    if (named || p.spec.takesSet) return;
     throw new Error(`${p.cmd}: takes no set, so it cannot read $_. Pipe into ${Object.entries(COMMAND_SPECS).filter(([, x]) => x.takesSet).map(([k]) => k).join(', ')}, or name $_ in its words.`);
   });
   const out = /** @type {Record<string, any>} */ ({ stages: [] });
@@ -190,6 +208,7 @@ export async function runPipeline(session, stages, run) {
         rest = spec.takesSet === 'first' ? `$_ ${rest}`.trim() : withFlags(rest, '$_');
       }
       if (i === checkAt) {
+        // check is the last stage, so stopping here skips nothing.
         if (!proposal) { out.note = 'the edit changed nothing, so there was nothing to check'; break; }
         rest = proposal;
       }
@@ -211,9 +230,11 @@ export async function runPipeline(session, stages, run) {
         const read = prev ? sets.get(prev) : null;
         const skippedList = plan?.diff?.skipped ?? result?.skipped;
         if (read && skippedList) {
-          const skipped = new Set(skippedList.map((/** @type {any} */ x) => `${x.glyph}|${x.target}`));
-          const ids = read.ids.filter((/** @type {string} */ a) => { const w = a.split('/'); return !skipped.has(`${w[0]}|${w[w.length - 1]}`); });
-          sets.set('$_changed', { ids, count: ids.length, selector: `${read.selector ?? prev}, changed by ${cmd}` });
+          // A skipped target names its master at the start of its reason ("Light: n2 is an outside corner"); one with none is skipped in every master.
+          const key = (/** @type {string} */ g, /** @type {string} */ m, /** @type {string} */ t) => `${g}|${m}|${t}`;
+          const skipped = new Set(skippedList.map((/** @type {any} */ x) => key(x.glyph, String(x.reason ?? '').match(/^([^:]+):/)?.[1] ?? '*', x.target)));
+          const ids = read.ids.filter((/** @type {string} */ a) => { const w = a.split('/'); return !skipped.has(key(w[0], w[1], w[w.length - 1])) && !skipped.has(key(w[0], '*', w[w.length - 1])); });
+          sets.set('$_changed', { ids, count: ids.length, glyphCount: new Set(ids.map((x) => x.split('/')[0])).size, selector: `${read.selector ?? prev}, changed by ${cmd}` });
           prev = '$_changed';
         }
       }
