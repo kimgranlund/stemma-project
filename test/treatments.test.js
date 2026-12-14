@@ -556,3 +556,39 @@ test('#295: bake and OTF export keep the lines; a glyph the pattern cannot fill 
   assert.throws(() => registry.apply(empty, { op: 'attachTreatment', args: { type: 'fillLines', target: { shape: '*' } } }), /no closed path of its own/);
   assert.throws(() => registry.apply(c.font.glyphs.o.layers['m-light'], { op: 'attachTreatment', args: { type: 'fillLines', target: { node: 'n1' } } }), /fillLines goes on a shape/);
 });
+
+test('#295 review: a path target takes its counters, a counter alone is refused, and treatments on the same paths refuse each other', async () => {
+  const font = createSampleFont();
+  const o = font.glyphs.o.layers['m-light'];
+  const [outer, counter] = [...o.paths].sort((a, b) => Math.abs(polygonArea(flattenPath(b, 16))) - Math.abs(polygonArea(flattenPath(a, 16))));
+  // The outer path brings its counter: the lines go round it and the counter is replaced, not left as a stray contour.
+  const r = fillLines.plan(o, `shape:${outer.id}`, { count: 3 }, {});
+  assert.equal(r.ok, true, r.reason);
+  assert.deepEqual([...r.replace].sort(), [outer.id, counter.id].sort());
+  assert.equal(r.contours, 6);
+  assert.match(fillLines.plan(o, `shape:${counter.id}`, { count: 3 }, {}).reason, /is a counter/);
+  // An inset of half the stroke or more leaves no room.
+  assert.match(fillLines.plan(o, 'shape:*', { count: 3, inset: 200 }, {}).reason, /leaves no room/);
+  // A weight past the bend of the line makes its edges cross: refused, not drawn tangled.
+  assert.match(fillLines.plan(o, 'shape:*', { count: 1, weight: 900 }, {}).reason, /too tight|edges would cross/);
+  // The lines take the place of the first path they replace.
+  const s = createSession({ font: createSampleFont(), glyph: 'n' });
+  const sq = makeLayer('sq', 'm-light', 600, [{ points: [[0, 0], [400, 0], [400, 400], [0, 400]] }, { points: [[500, 0], [600, 0], [600, 100], [500, 100]] }]);
+  const plan2 = fillLines.plan(sq, `shape:${sq.paths[0].id}`, { count: 2 }, {});
+  assert.equal(plan2.ok, true, plan2.reason);
+  const draft = structuredClone(sq);
+  fillLines.apply(draft, `shape:${sq.paths[0].id}`, plan2);
+  assert.equal(draft.paths.at(-1).id, sq.paths[1].id, 'the kept path stays after the lines');
+  // An ink trap and a line-fill on the same path refuse each other, in either order.
+  const edit = (args) => s.tools.edit([{ op: 'attachTreatment', args }], { why: 'probe' });
+  edit({ type: 'inkTrap', target: { node: 'n19' }, params: { depth: 20 } });
+  assert.throws(() => edit({ type: 'fillLines', target: { shape: '*' } }), /t1 \(inkTrap\) already sits on p\d+, which this fillLines replaces; detach or bake t1 first/);
+  const t = createSession({ font: createSampleFont(), glyph: 'o' });
+  t.tools.edit([{ op: 'attachTreatment', args: { type: 'fillLines', target: { shape: '*' }, params: { count: 3 } } }], { why: 'lines' });
+  assert.throws(() => t.tools.edit([{ op: 'attachTreatment', args: { type: 'fillLines', target: { shape: outer.id } } }], { why: 'again' }), /already sits on/);
+  // A glyph/master/path address names the glyph and the path.
+  const u = createSession({ font: createSampleFont(), glyph: 'n' });
+  const res = await runCommand(u, `apply fillLines o/Light/${outer.id} --count 3`);
+  assert.equal(res.applied, true);
+  assert.deepEqual(res.glyphs, ['o']);
+});

@@ -94,16 +94,11 @@ export function editTools(shared) {
   }
 
   /**
-   * Targets for an ending treatment (serif). Endings the designer has tagged are used as they
-   * are; a glyph with no tags gets the endings inferred from its outline, and tags lists the
-   * glyphs whose tags must be confirmed with the edit. target: a selector (default: the
-   * endings of the glyph in view), a $set, or ids in the glyph in view (segments, or nodes of
-   * an ending).
-   */
-  /**
    * Shapes for a shape treatment (fillLines): '*' or nothing for the whole glyph in view, a path
-   * id (p2, shape:p2) in it, glyph names or glyph/shape addresses (o, o/*, o/p2), or a result set
-   * ($s1), whose glyphs are taken whole. Several are separated by spaces or commas.
+   * id (p2, shape:p2) in it, glyph names, or addresses whose first part is the glyph and whose
+   * last part, when it is a shape, names it (o/*, o/p2, o/Light/p2: a treatment goes in every
+   * master, so the master is read past), or a result set ($s1), whose glyphs are taken whole.
+   * Several are separated by spaces or commas.
    * @param {any} target
    */
   function collectShapes(target) {
@@ -116,6 +111,7 @@ export function editTools(shared) {
       byGlyph.get(gname).set(shape, { shape });
     };
     const bare = (/** @type {string} */ x) => (x.startsWith('shape:') ? x.slice(6) : x);
+    const isShape = (/** @type {string} */ x) => x === '*' || x.startsWith('shape:') || /^p\d+$/.test(x);
     const tokens = target === undefined ? ['*'] : Array.isArray(target) ? target.map(String) : String(target).split(/[\s,]+/).filter(Boolean);
     let selector = null;
     for (const tok of tokens) {
@@ -125,14 +121,22 @@ export function editTools(shared) {
         for (const a of set.ids.map(parseAddress)) add(a.glyph ?? s.glyph, '*');
         selector = set.selector ?? null;
       } else if (tok.includes('/')) {
-        const cut = tok.lastIndexOf('/');
-        add(tok.slice(0, cut), bare(tok.slice(cut + 1)));
+        const parts = tok.split('/');
+        const last = parts[parts.length - 1];
+        add(parts[0], isShape(last) ? bare(last) : '*');
       } else if (tok === '*' || tok.startsWith('shape:') || (/^p\d+$/.test(tok) && !s.font.glyphs[tok])) add(s.glyph, bare(tok));
       else add(tok, '*');
     }
     return { byGlyph, skipped, selector };
   }
 
+  /**
+   * Targets for an ending treatment (serif). Endings the designer has tagged are used as they
+   * are; a glyph with no tags gets the endings inferred from its outline, and tags lists the
+   * glyphs whose tags must be confirmed with the edit. target: a selector (default: the
+   * endings of the glyph in view), a $set, or ids in the glyph in view (segments, or nodes of
+   * an ending).
+   */
   function collectEndings(target) {
     const byGlyph = new Map();
     const tags = new Map();
