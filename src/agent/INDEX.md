@@ -15,6 +15,7 @@ The session and everything that talks to the model: the session tools, the CLI a
 | `commandSpecs.js` | The command table's declarations: for each CLI command, what kind of act it is, the flags it takes, whether a replay runs it again, and whether it returns a result set. |
 | `commitTools.js` | The session's tools that settle changes: commit (accept or reject a proposal, whole or by glyph) and history (undo, redo, list). |
 | `designspacePreview.js` | The preview an edit to the designspace carries (#88): each axis's tag and name, each master's and named instance's place before and after (in user coordinates, as the Masters pane … |
+| `diffFormat.js` | One diff format for what an edit changes (docs/design/cli-ideas.md, section 3): per glyph and master, the nodes moved (dx, dy in font units, keyed by stable id), the points, … |
 | `editTools.js` | The session's tools that change the font: edit, apply and draw. |
 | `images.js` | Images in the chat: a picture pasted, dropped or picked in the composer goes with the next message as a Messages API image block (docs/design/chat-images.md). |
 | `markdown.js` | A small, safe reader for the Markdown the model writes in chat replies: the GitHub-flavoured subset a reply uses. |

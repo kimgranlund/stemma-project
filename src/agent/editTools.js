@@ -19,6 +19,7 @@ import { EXAMPLES, fmtLength, kerningSummary, describeSteps, noGlyph } from './t
 import { pathOps } from '../pathops/index.js';
 import { idEpochsOf, argGlyphIdsOf } from './commitTools.js';
 import { designspacePreview } from './designspacePreview.js';
+import { editDiff, diffText } from './diffFormat.js';
 
 /** Namespaces whose ops put stored values back or copy them: committed exactly, never rounded. */
 const EXACT_NAMESPACES = ['master', 'designspace', 'font'];
@@ -190,9 +191,11 @@ export function editTools(shared) {
      * reviewThreshold glyphs or fewer; otherwise, or with propose: true, it returns a
      * proposal and nothing changes until commit.
      * @param {{ op: string, args?: Record<string, any>, glyph?: string, master?: string, allMasters?: boolean, scope?: 'this' | 'all' }[]} steps
-     * @param {{ why?: string, glyph?: string, master?: string, allMasters?: boolean, propose?: boolean, proposeReason?: string }} [opts]
+     * With plan: true it runs the steps, returns the diff (diffFormat.js) and drops the result: no
+     * $p number, no history, no checkpoint, nothing changed; propose then only says the real run would propose.
+     * @param {{ why?: string, glyph?: string, master?: string, allMasters?: boolean, propose?: boolean, proposeReason?: string, plan?: boolean, skipped?: any[] }} [opts]
      */
-    edit(steps, { why = '', glyph, master, allMasters, propose = false, proposeReason } = {}) {
+    edit(steps, { why = '', glyph, master, allMasters, propose = false, proposeReason, plan = false, skipped } = {}) {
       if (!Array.isArray(steps)) steps = [steps];
       for (const st of steps) checkStep(st); // one envelope (A2), before anything reads a step
       // Baking needs the font's units per em, treatment defaults and master names.
@@ -216,7 +219,8 @@ export function editTools(shared) {
       // Compatibility is judged on the result, not between steps: a glyph drawn one master at a time is incompatible halfway.
       const warnings = [...renames, ...r.warnings.filter((w) => w.code !== 'incompatible').map((w) => ({ ...w, glyph: w.glyph ?? null }))];
       for (const [name, g] of Object.entries(after)) if (g) warnings.push(...checkGlyph(g).filter((w) => w.code === 'incompatible').map((w) => ({ ...w, glyph: name })));
-      const id = shared.nextId('$p');
+      // A plan takes no $p number, so the handles a later line makes keep their numbers on replay.
+      const id = plan ? '$plan' : shared.nextId('$p');
       const proposal = {
         id, why: why || describeSteps(steps), steps: normalized, master: m, viewDefault, allMasters, defaultGlyph,
         hasFontOps: normalized.some((st) => registry.get(st.op).scope === 'font'),
@@ -279,6 +283,16 @@ export function editTools(shared) {
         warningText.push(...ds.warnings.map((w) => `sizeOrder: ${w}`));
         if (ds.held.length) { propose = true; proposeReason ??= `review: ${ds.held[0]}`; }
       }
+      const reason = tags ? 'anatomy tags are confirmed by the designer, once per glyph'
+        : listed ? `${listed.op} always asks for review`
+          : local ? (local.op === 'renamePoints' ? 'renamePoints changes which point each id names in one master; check the pairs before accepting' : local.op === 'setLayerFrom' ? `setLayerFrom replaces ${local.args?.to ?? 'one master'}'s drawing with ${local.args?.from ?? 'another master'}'s; check the sidebearings and compatibility before accepting` : `${local.op} changes the structure of one master only; check compatibility before accepting`)
+            : proposeReason ?? (propose ? 'asked to propose' : glyphCount > limit ? `touches ${glyphCount} glyphs, more than ${limit}` : pairCount > limit ? `changes ${pairCount} kerning pairs, more than ${limit}` : null);
+      if (plan) {
+        const diff = editDiff({ before, after, masterName, renamed: r.renamed, kerning: proposal.kerning, fields: extra.fields, meta: extra.changes, warnings: warningText, skipped });
+        const direct = !propose && glyphCount <= limit && pairCount <= limit;
+        const head = `Plan (nothing changed): ${proposal.why}. ${direct ? 'Run without --plan, it applies as one undo step.' : `Run without --plan, it becomes a proposal: ${reason}.`}`;
+        return { planned: true, why: proposal.why, ...(direct ? { wouldApply: true } : { wouldPropose: reason }), diff, text: `${head}\n${diffText(diff)}`, ...extra, masters, steps: steps.length, warnings: warningText };
+      }
       if (!propose && glyphCount <= limit && pairCount <= limit) {
         s.proposals.set(id, proposal);
         s.log.push({ tool: 'edit', proposal: id, steps, why: proposal.why, direct: true, by: s.actor ?? 'person' });
@@ -288,10 +302,6 @@ export function editTools(shared) {
       s.proposals.set(id, proposal);
       s.log.push({ tool: 'edit', proposal: id, steps, why: proposal.why, by: s.actor ?? 'person' });
       emit('proposal');
-      const reason = tags ? 'anatomy tags are confirmed by the designer, once per glyph'
-        : listed ? `${listed.op} always asks for review`
-          : local ? (local.op === 'renamePoints' ? 'renamePoints changes which point each id names in one master; check the pairs before accepting' : local.op === 'setLayerFrom' ? `setLayerFrom replaces ${local.args?.to ?? 'one master'}'s drawing with ${local.args?.from ?? 'another master'}'s; check the sidebearings and compatibility before accepting` : `${local.op} changes the structure of one master only; check compatibility before accepting`)
-            : proposeReason ?? (propose ? 'asked to propose' : glyphCount > limit ? `touches ${glyphCount} glyphs, more than ${limit}` : `changes ${pairCount} kerning pairs, more than ${limit}`);
       return {
         proposal: id, reason, why: proposal.why, glyphs: Object.keys(after), ...extra, masters, steps: steps.length, warnings: warningText,
         ...(tags ? { accept: `Only the designer can confirm it: the Confirm button, or accept ${id}. Ask them to check the tagged endings.` } : {}),
@@ -308,14 +318,14 @@ export function editTools(shared) {
      * @param {string} treatment
      * @param {any} target
      * @param {Record<string, any>} [params]
-     * @param {{ masters?: string | string[], mode?: string, why?: string, propose?: boolean }} [opts]
+     * @param {{ masters?: string | string[], mode?: string, why?: string, propose?: boolean, plan?: boolean }} [opts]
      */
-    async apply(treatment, target, params = {}, { masters = 'all', mode = 'live', why, propose = false } = {}) {
+    async apply(treatment, target, params = {}, { masters = 'all', mode = 'live', why, propose = false, plan = false } = {}) {
       const type = vocab.resolve(treatment) ?? treatment;
       const T = treatments[type];
       if (!T) {
         const c = vocab.get(type);
-        if (!c) s.words.add(treatment, { source: 'apply' });
+        if (!c && !plan) s.words.add(treatment, { source: 'apply' }); // a plan keeps nothing, the queue included
         throw new Error(`apply: ${c ? `${c.prefLabel} (${type})` : treatment} is not built yet. Treatments: ${Object.keys(treatments).join(', ')}. Use find and edit with L0 steps meanwhile.`);
       }
       if (masters !== 'all') throw new Error(`apply: ${type} adds nodes, so it runs in every master to keep them compatible. Leave masters as 'all'.`);
@@ -397,6 +407,12 @@ export function editTools(shared) {
         ...(collected.ranIn ? { ranIn: collected.ranIn } : {}),
         dryRunIn: dryRanIn,
       };
+      if (!steps.length && plan) {
+        // A plan with nothing to place still answers in the plan's shape, with every skipped target and its reason.
+        const diff = editDiff({ before: {}, after: {}, masterName, skipped });
+        const head = `Plan (nothing changed): ${skipped.length ? 'every target was skipped' : 'no targets matched'}, so nothing would be placed.`;
+        return { ...summary, planned: true, wouldApply: false, diff, text: `${head}\n${diffText(diff)}` };
+      }
       if (!steps.length) {
         s.log.push({ tool: 'apply', treatment: type, placed: 0, skipped: skipped.length });
         return { ...summary, applied: false, note: skipped.length ? 'every target was skipped; see skipped for the reasons' : 'no targets matched' };
@@ -409,11 +425,14 @@ export function editTools(shared) {
         why: label,
         propose: propose || bakeJunctions,
         proposeReason: bakeJunctions ? 'baking traps at junctions removes overlap, which always asks for review' : undefined,
+        plan, skipped,
       });
-      s.log.push({ tool: 'apply', treatment: type, selector: typeof selector === 'string' ? selector : (typeof target === 'string' ? target : undefined), params: effective, placed: count, mode, result: r.proposal ?? 'applied' });
       // Re-applying to a corner that already has a trap replaces its params; say so once.
       const replaced = r.warnings.filter((w) => w.startsWith('treatmentReplaced')).length;
-      return { ...summary, ...r, replaced, warnings: r.warnings.filter((w) => !w.startsWith('treatmentReplaced')) };
+      const folded = { ...summary, ...r, replaced, warnings: r.warnings.filter((w) => !w.startsWith('treatmentReplaced')) };
+      if (plan) return folded;
+      s.log.push({ tool: 'apply', treatment: type, selector: typeof selector === 'string' ? selector : (typeof target === 'string' ? target : undefined), params: effective, placed: count, mode, result: r.proposal ?? 'applied' });
+      return folded;
     },
     /**
      * Draw a letter from a skeleton and the font's own measurements, in every master,
@@ -421,9 +440,9 @@ export function editTools(shared) {
      * skeleton the built-in one for that letter is used. A glyph that already has an
      * outline is drawn over only with replace: true.
      * @param {any} target
-     * @param {{ skeleton?: object, replace?: boolean, why?: string, propose?: boolean }} [opts]
+     * @param {{ skeleton?: object, replace?: boolean, why?: string, propose?: boolean, plan?: boolean }} [opts]
      */
-    draw(target, { skeleton, replace = false, why, propose = false } = {}) {
+    draw(target, { skeleton, replace = false, why, propose = false, plan = false } = {}) {
       if (!target) return { skeletons: Object.keys(SKELETONS), note: 'draw <letter> uses one of these, or pass your own skeleton' };
       const chars = [...String(target)];
       const name = chars.length === 1 ? glyphNameFor(chars[0].codePointAt(0)) : String(target);
@@ -451,8 +470,8 @@ export function editTools(shared) {
       steps.push(...compiled.steps);
       const list = (k) => s.font.masters.map((m) => compiled.report[m.name][k]).join('/');
       const label = why ?? `Draw ${name} from ${skeleton ? 'a given' : 'its'} skeleton: stem ${list('stem')}, diagonal ${list('diagonal')}, thin ${list('thin')}`;
-      const r = shared.tools.edit(steps, { why: label, glyph: name, propose });
-      s.log.push({ tool: 'draw', glyph: name, skeleton: skeleton ? 'given' : 'built-in' });
+      const r = shared.tools.edit(steps, { why: label, glyph: name, propose, plan });
+      if (!plan) s.log.push({ tool: 'draw', glyph: name, skeleton: skeleton ? 'given' : 'built-in' });
       return { ...r, glyph: name, skeleton: skeleton ? 'given' : 'built-in', measurements: compiled.report, measuredOn: compiled.from, assumed: compiled.assumed };
     },
   };

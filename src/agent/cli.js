@@ -31,6 +31,7 @@
 //   words             words all         (the unknown-word queue)
 //   apply inkTrap $c1 --depth 0.5stem --shape round      apply inkTrap 'all / all >> corner[concave][sharp]'
 //   apply inkTrap $c1 depth=30 aperture=20 --bake --propose
+//   apply inkTrap $c1 --depth 30 --plan [--json]   (edit, apply, draw, recipes: what the line would change, kept nowhere)
 //   apply inkTrap --ids n4,nx4x7      (corners by id; a bare id is in the glyph in view)
 //   apply serif 'n,i / all >> ending' --extend 0.75stem --thickness 0.3stem --bracket 0.4stem --sides left
 //   cuts T --master Bold      cuts T --at 210,600     (treatment targets; the same list the canvas picks from)
@@ -58,7 +59,7 @@
 import { registry } from '../kernel/index.js';
 import { vocab } from '../vocab/index.js';
 import { COMMANDS } from '../tools/commands.js';
-import { commandSpec, unknownFlags, unknownFlagError } from './commandSpecs.js';
+import { commandSpec, unknownFlags, unknownFlagError, takeFlags } from './commandSpecs.js';
 import { VIEW_FLAGS } from '../tools/modelTools.js';
 import { SCENES, sceneById } from '../core/scenes.js';
 import { namesForText, defaultProofText } from '../core/text.js';
@@ -143,7 +144,7 @@ const PERSON = /** @type {const} */ ({ by: 'person' });
 /**
  * What a command's handler gets: the session, its tools (t), the text after the command word
  * (rest) and the command word as typed, lowercased (cmd), which tells aliases apart.
- * @typedef {{ session: any, t: any, rest: string, cmd: string }} CommandInput
+ * @typedef {{ session: any, t: any, rest: string, cmd: string, plan?: boolean }} CommandInput  plan: the line had --plan (runCommand takes it out)
  */
 
 /**
@@ -240,9 +241,9 @@ export const COMMAND_TABLE = {
     const [glyph] = tokenize(body.trim());
     return t.anatomy(glyph ?? undefined, { horizontal, tag, ...(why ? { why } : {}) });
   },
-  edit({ session, t, rest, cmd }) {
+  edit({ session, t, rest, cmd, plan }) {
     let [body, why] = rest.split(/\s+--\s+/);
-    const opts = { why, propose: cmd === 'propose' };
+    const opts = /** @type {Record<string, any>} */ ({ why, propose: cmd === 'propose', ...(plan ? { plan } : {}) });
     body = body.replace(/(^|\s)--propose(?=\s|$)/, () => { opts.propose = true; return ' '; });
     body = body.replace(/(^|\s)--all-masters(?=\s|$)/, () => { opts.allMasters = true; return ' '; });
     // --this-master / --every-master: the step's explicit scope (scope "this" / "all"), as the model's edit tool spells it.
@@ -326,7 +327,10 @@ export const COMMAND_TABLE = {
   help: ({ t, rest }) => t.describe(rest || undefined),
   describe: (c) => COMMAND_TABLE.help(c),
   define: ({ t, rest }) => t.describe(rest),
-  apply: ({ t, rest }) => t.apply(...parseApply(rest)),
+  apply({ t, rest, plan }) {
+    const [treatment, target, params, options] = parseApply(rest);
+    return t.apply(treatment, target, params, plan ? { ...options, plan } : options);
+  },
   cuts({ t, rest }) {
     // cuts [glyph] [--master Bold] [--at 210,600] [--r 12]
     const toks = tokenize(rest);
@@ -357,10 +361,10 @@ export const COMMAND_TABLE = {
     }
     return t.tune(refs, { ...opts, set, clear });
   },
-  recipes({ t, rest }) {
-    // recipes U+dieresiscomb=Udieresis U+dieresiscomb+acutecomb=Udieresisacute [--build] [--replace] [--propose] [-- why]
+  recipes({ t, rest, plan }) {
+    // recipes U+dieresiscomb=Udieresis U+dieresiscomb+acutecomb=Udieresisacute [--build] [--replace] [--propose] [--plan] [-- why]
     const [body, why] = rest.split(/\s+--\s+/);
-    const opts = why ? { why } : {};
+    const opts = /** @type {Record<string, any>} */ ({ ...(why ? { why } : {}), ...(plan ? { plan } : {}) });
     const lines = [];
     for (const tok of tokenize(body ?? '')) {
       if (tok === '--build') opts.build = true;
@@ -370,10 +374,10 @@ export const COMMAND_TABLE = {
     }
     return t.recipes(lines, opts);
   },
-  draw({ t, rest }) {
-    // draw K [--replace] [--propose] [--skeleton '{...}'] [-- why]
+  draw({ t, rest, plan }) {
+    // draw K [--replace] [--propose] [--plan] [--skeleton '{...}'] [-- why]
     let [body, why] = rest.split(/\s+--\s+/);
-    const opts = why ? { why } : {};
+    const opts = /** @type {Record<string, any>} */ ({ ...(why ? { why } : {}), ...(plan ? { plan } : {}) });
     const toks = tokenize(body ?? '');
     let target;
     for (let i = 0; i < toks.length; i++) {
@@ -657,6 +661,32 @@ export async function runCommand(session, line, { record = true } = {}) {
       const err = unknownFlagError(cmd, bad);
       if (record) session.recordLine?.(text, { by: 'person', before: session.scriptBegin?.(), error: err.message });
       throw err;
+    }
+    // --plan runs the line as a dry run: its diff, nothing kept, and a comment in the script, since replaying it changes nothing.
+    if (Object.hasOwn(commandSpec(cmd).flags ?? {}, 'plan')) {
+      const taken = takeFlags(rest, ['plan', 'json']);
+      const refuse = (/** @type {string} */ message) => {
+        if (record) session.recordLine?.(text, { by: 'person', before: session.scriptBegin?.(), error: message });
+        throw new Error(message);
+      };
+      // Words after a lone -- are the why; a --plan there would be read as words and the edit would run for real.
+      const late = rest.split(/\s+--\s+/).slice(1).join(' -- ').match(/(?:^|\s)--(plan|json)(?=\s|$)/);
+      if (late) refuse(`${cmd}: --${late[1]} goes before the -- why, as in ${cmd} … --${late[1]} -- why; after it, it would be part of the why and the edit would run.`);
+      if (taken.found.has('json') && !taken.found.has('plan')) refuse(`${cmd}: --json prints a plan as data; give it with --plan, as in ${cmd} … --plan --json`);
+      if (taken.found.has('plan') && (cmd === 'propose' || takeFlags(taken.rest, ['propose']).found.has('propose'))) {
+        refuse(`${cmd}: --plan shows what the line would do and keeps nothing; ${cmd === 'propose' ? 'propose' : '--propose'} keeps it to accept later. Give one.`);
+      }
+      if (taken.found.has('plan')) {
+        let r;
+        try {
+          r = await COMMAND_TABLE[cmd]({ session, t: session.tools, rest: taken.rest, cmd, plan: true });
+        } catch (err) {
+          refuse(String(/** @type {any} */ (err)?.message ?? err));
+        }
+        // One comment line, so a body written over several lines stays commented.
+        if (record) session.noteLine?.(`# plan: ${text.replace(/\s*\n\s*/g, ' ')}`);
+        return taken.found.has('json') || typeof r?.text !== 'string' ? r : r.text;
+      }
     }
     // A browser step (a form, a download) is a note in the script, so a replay does not repeat it.
     if (commandSpec(cmd).effect === 'browser') {

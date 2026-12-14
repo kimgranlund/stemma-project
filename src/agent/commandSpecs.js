@@ -29,6 +29,9 @@
  * @property {string} [alias]
  */
 
+/** --plan: what the line would do, kept nowhere; --json: that plan as data. runCommand reads both itself. */
+const PLAN_FLAGS = /** @type {const} */ ({ plan: 'bool', json: 'bool' });
+
 const MASTER = /** @type {const} */ ({ master: 'value' });
 
 /** @type {Record<string, CommandSpec>} */
@@ -46,7 +49,7 @@ export const COMMAND_SPECS = {
   interpolate: { effect: 'read', flags: { design: 'bool', outline: 'bool' } },
   landmarks: { effect: 'read', flags: { reference: 'value' } },
   anatomy: { effect: 'read', flags: { horizontal: 'bool', tag: 'bool' } },
-  edit: { effect: 'edit', flags: { propose: 'bool', 'all-masters': 'bool', 'this-master': 'bool', 'every-master': 'bool', glyph: 'value', master: 'value' } },
+  edit: { effect: 'edit', flags: { ...PLAN_FLAGS, propose: 'bool', 'all-masters': 'bool', 'this-master': 'bool', 'every-master': 'bool', glyph: 'value', master: 'value' } },
   propose: { alias: 'edit' },
   glyph: { effect: 'view' },
   master: { effect: 'view' },
@@ -68,11 +71,11 @@ export const COMMAND_SPECS = {
   help: { effect: 'help' },
   describe: { alias: 'help' },
   define: { effect: 'help' },
-  apply: { effect: 'edit', flags: { ids: 'value', bake: 'bool', live: 'bool', propose: 'bool', mode: 'value', why: 'value' }, params: true },
+  apply: { effect: 'edit', flags: { ...PLAN_FLAGS, ids: 'value', bake: 'bool', live: 'bool', propose: 'bool', mode: 'value', why: 'value' }, params: true },
   cuts: { effect: 'read', flags: { master: 'value', at: 'value', r: 'value' } },
   tune: { effect: 'edit', flags: { glyph: 'value', clear: 'value', preview: 'bool' }, params: true },
-  recipes: { effect: 'edit', flags: { build: 'bool', replace: 'bool', propose: 'bool' } },
-  draw: { effect: 'edit', flags: { replace: 'bool', propose: 'bool', skeleton: 'value' } },
+  recipes: { effect: 'edit', flags: { ...PLAN_FLAGS, build: 'bool', replace: 'bool', propose: 'bool' } },
+  draw: { effect: 'edit', flags: { ...PLAN_FLAGS, replace: 'bool', propose: 'bool', skeleton: 'value' } },
   project: { effect: 'file', params: true },
   save: { effect: 'file', flags: { as: 'value' } },
   projects: { effect: 'file' },
@@ -131,6 +134,30 @@ export function unknownFlags(cmd, rest) {
     if (m && (m[2] !== undefined || !Object.hasOwn(flags, m[1]))) out.push(tok);
   }
   return out;
+}
+
+/**
+ * Take bare --name words out of a line before its handler reads it, so a handler that reads other
+ * --name value pairs as parameters (apply) never sees them. Quoted words and words after a lone --
+ * (the why) are left alone; a body in JSON keeps its quoted strings, so "--plan" inside one stays.
+ * @param {string} rest the line after the command word, as typed
+ * @param {readonly string[]} names flag names without the dashes
+ * @returns {{ rest: string, found: Set<string> }}
+ */
+export function takeFlags(rest, names) {
+  const found = new Set();
+  let out = '', at = 0;
+  for (const m of rest.matchAll(/(?:"[^"]*"|'[^']*'|[^\s"']+|["'])+/g)) {
+    if (m[0] === '--') break;
+    const name = m[0].startsWith('--') ? m[0].slice(2) : null;
+    if (name === null || !names.includes(name)) continue;
+    found.add(name);
+    out += rest.slice(at, m.index);
+    // The flag and the spaces after it go; every other space stays as typed, quoted values included.
+    at = /** @type {number} */ (m.index) + m[0].length;
+    while (at < rest.length && /[ \t]/.test(rest[at])) at++;
+  }
+  return { rest: (out + rest.slice(at)).trim(), found };
 }
 
 /**
