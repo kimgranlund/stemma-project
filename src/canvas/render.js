@@ -437,20 +437,36 @@ function startArrow(path, local) {
 
 /**
  * The ghost's markers: points of the proposal's stored outline that moved or are new, compared
- * by id with the stored layer before. Both sides are the source outline, not the live one: the
- * strands of a live line-fill (#295) get fresh ids on every redraw and would all read as new, and
- * a source point moved under a live treatment would never be marked.
- * @param {{ paths: { points: { id: string, x: number, y: number }[] }[] }} before
- * @param {{ paths: { points: { id: string, x: number, y: number }[] }[] }} after
+ * by id with the stored layer before. Both sides are the source outline, not the live one, so
+ * the strands of a live line-fill (#295), whose ids are fresh on every redraw, never count, and
+ * a source point moved under a live treatment does. A path that keeps neither its id nor any
+ * point of the layer before (a baked strand, a drawn path) is shown by the ghost's outline alone,
+ * so a preview that writes hundreds of new paths is not buried under markers; a contour rebuilt
+ * under its old path id (remove overlap) is marked point by point. Each marker sits where the
+ * live ghost draws that point, and at its stored place when the live outline has no such point.
+ * @param {{ paths: { id?: string, points: { id: string, x: number, y: number }[] }[] }} before
+ * @param {{ paths: { id?: string, points: { id: string, x: number, y: number }[] }[] }} after
+ * @param {{ paths: { points: { id: string, x: number, y: number }[] }[] }} [live] the ghost as drawn
  * @returns {{ x: number, y: number }[]}
  */
-export function movedPoints(before, after) {
+export function movedPoints(before, after, live = after) {
   const pos = new Map();
-  for (const path of before.paths) for (const p of path.points) pos.set(p.id, p);
+  const pathIds = new Set();
+  for (const path of before.paths) {
+    if (path.id) pathIds.add(path.id);
+    for (const p of path.points) pos.set(p.id, p);
+  }
+  const drawn = new Map();
+  for (const path of live.paths) for (const p of path.points) drawn.set(p.id, p);
   const out = [];
-  for (const path of after.paths) for (const p of path.points) {
-    const q = pos.get(p.id);
-    if (!q || Math.abs(q.x - p.x) > 0.01 || Math.abs(q.y - p.y) > 0.01) out.push({ x: p.x, y: p.y });
+  for (const path of after.paths) {
+    if (!(path.id && pathIds.has(path.id)) && !path.points.some((p) => pos.has(p.id))) continue;
+    for (const p of path.points) {
+      const q = pos.get(p.id);
+      if (q && Math.abs(q.x - p.x) <= 0.01 && Math.abs(q.y - p.y) <= 0.01) continue;
+      const at = drawn.get(p.id) ?? p;
+      out.push({ x: at.x, y: at.y });
+    }
   }
   return out;
 }

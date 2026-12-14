@@ -246,7 +246,7 @@ function drawFrame() {
     agentSelection: s.agentSelection,
     highlight,
     ghost,
-    ghostMoved: ghost && ghostLayer ? movedPoints(base, ghostLayer) : null,
+    ghostMoved: ghost && ghostLayer ? movedPoints(base, ghostLayer, ghost) : null,
     notes: session.questionMarks(),
     contextKey: `${s.glyph}|${s.master}|${session.occurrence()?.index ?? -1}|${session.font.rev}|${session.glyphsInView().join(',')}|${shown.some((h) => h.scene() === 'masters') ? `${[...s.selection].join(',')}|${JSON.stringify(s.inspect)}` : ''}`,
     tool: activeTool,

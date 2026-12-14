@@ -794,14 +794,42 @@ test('#295 slice 4: a result set takes one undo step; tune changes count and wei
   const at = cuts.targets.find((x) => x.target.shape === '*');
   assert.equal(pickTarget(treatmentTargets(s.font.glyphs.n.layers['m-light']), { x: at.x + 2, y: at.y }, 8)?.hit?.treatment, t);
 
-  // A preview's ghost marks the source points that moved, compared on the stored outlines: none
-  // for a tune that only redraws the strands, and a moved point even under a live line-fill.
+  // A preview's ghost marks the source points that moved or are new, where the live ghost draws them.
+  const ghostOf = (/** @type {any} */ sess, /** @type {string} */ id, /** @type {string} */ g) => {
+    const after = sess.state.proposals.get(id).after[g].layers['m-light'];
+    return { after, live: liveLayer(after, treatmentEnv(sess.font, 'm-light')).layer };
+  };
   const base = s.font.glyphs.n.layers['m-light'];
-  assert.deepEqual(movedPoints(base, { ...base, treatments: [] }), []);
-  const p0 = base.paths[0].points[0];
-  const moved = { ...base, paths: [{ ...base.paths[0], points: base.paths[0].points.map((p, i) => (i === 0 ? { ...p, x: p.x + 5 } : p)) }, ...base.paths.slice(1)] };
-  assert.deepEqual(movedPoints(base, moved), [{ x: p0.x + 5, y: p0.y }]);
-  // A contour rebuilt with fresh ids (remove overlap, decompose) keeps a marker on every point.
-  const fresh = { ...base, paths: base.paths.map((path) => ({ ...path, points: path.points.map((p) => ({ ...p, id: `${p.id}x` })) })) };
-  assert.equal(movedPoints(base, fresh).length, base.paths.reduce((n, path) => n + path.points.length, 0));
+  // A tune preview redraws every strand with fresh ids, and marks nothing.
+  const prev = await runCommand(s, `tune ${t} --count 3 --preview`);
+  let gh = ghostOf(s, prev.proposal, 'n');
+  assert.deepEqual(movedPoints(base, gh.after, gh.live), []);
+  s.tools.commit(prev.proposal, { reject: true });
+  // A bake preview writes the strands as real paths with new ids: the outline shows them, not markers.
+  const bake = s.tools.edit([{ op: 'bakeTreatments', glyph: 'n', args: {} }], { why: 'Bake', propose: true });
+  gh = ghostOf(s, bake.proposal, 'n');
+  assert.ok(gh.after.paths.length > 5);
+  assert.deepEqual(movedPoints(base, gh.after, gh.live), []);
+  s.tools.commit(bake.proposal, { reject: true });
+  // A node moved under the live strands is marked, at its stored place (the live ghost has no such point).
+  const p0 = base.paths[0].points.find((/** @type {any} */ p) => p.kind === 'node');
+  const nudge = s.tools.edit([{ op: 'moveNodes', glyph: 'n', args: { ids: [p0.id], dx: 0, dy: 20 } }], { why: 'Nudge', propose: true });
+  gh = ghostOf(s, nudge.proposal, 'n');
+  assert.ok(movedPoints(base, gh.after, gh.live).some((m) => m.x === p0.x && m.y === p0.y + 20));
+  s.tools.commit(nudge.proposal, { reject: true });
+  // Under an ink trap the marker sits where the live ghost draws the node, on the dashed outline.
+  const trapped = createSession({ font: createSampleFont(), glyph: 'n' });
+  const trap = await trapped.tools.apply('inkTrap', ['n4'], { depth: 20 });
+  assert.equal(trap.traps, 1);
+  const tb = trapped.font.glyphs.n.layers['m-light'];
+  const moved = trapped.tools.edit([{ op: 'moveNodes', glyph: 'n', args: { ids: ['n4'], dx: 0, dy: 10 } }], { why: 'Nudge', propose: true });
+  gh = ghostOf(trapped, moved.proposal, 'n');
+  const drawnAt = findPoint(gh.live, 'n4').point;
+  assert.notEqual(drawnAt.x, findPoint(gh.after, 'n4').point.x, 'the trap moves n4 off its stored place');
+  assert.ok(movedPoints(tb, gh.after, gh.live).some((m) => m.x === drawnAt.x && m.y === drawnAt.y));
+  // Remove overlap rebuilds the contours: they keep markers.
+  const ov = createSession({ font: overlapFont(), glyph: 'h' });
+  const ro = ov.tools.edit([{ op: 'removeOverlap', glyph: 'h', args: {} }], { why: 'Remove overlap', propose: true });
+  gh = ghostOf(ov, ro.proposal, 'h');
+  assert.ok(movedPoints(ov.font.glyphs.h.layers['m-light'], gh.after, gh.live).length > 0, 'a remove-overlap preview is marked');
 });
