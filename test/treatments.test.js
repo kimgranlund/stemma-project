@@ -548,7 +548,7 @@ test('#295: bake and OTF export keep the lines; a glyph the pattern cannot fill 
     { points: [[100, 350], [100, 500], [500, 500], [500, 350]] },
   ]);
   assert.match(plan(two).reason, /has 2 counters/);
-  assert.match(plan(two, 'shape:*', { count: 5, pattern: 'flow' }).reason, /flow pattern is not built yet/);
+  assert.match(plan(two, 'shape:*', { count: 5, pattern: 'flow' }).reason, /has a counter/);
   assert.match(plan(two, 'shape:p99').reason, /no closed path p99/);
   // A glyph with only components has no shape of its own: the op refuses '*' there.
   const c = createSession({ font: createSampleFont(), glyph: 'o' });
@@ -591,4 +591,86 @@ test('#295 review: a path target takes its counters, a counter alone is refused,
   const res = await runCommand(u, `apply fillLines o/Light/${outer.id} --count 3`);
   assert.equal(res.applied, true);
   assert.deepEqual(res.glyphs, ['o']);
+});
+
+test('#295 slice 2: flow strands run end to end along one stroke, fan with it and match across masters', () => {
+  // A stem that flares at the foot, wider in Bold; and an arch with flat cut ends.
+  const light = makeLayer('I', 'm-light', 300, [{ points: [[50, 0], [250, 0], [190, 700], [110, 700]] }]);
+  const bold = makeLayer('I', 'm-bold', 400, [{ points: [[40, 0], [360, 0], [260, 700], [140, 700]] }]);
+  const plans = [light, bold].map((l) => fillLines.plan(l, 'shape:*', { pattern: 'flow', count: 6, weight: 8 }, {}));
+  for (const r of plans) {
+    assert.equal(r.ok, true, r.reason);
+    assert.equal(r.contours, 6);
+    assert.deepEqual([...r.replace], ['p1']);
+  }
+  // The same contours with the same point counts in both masters, so they interpolate.
+  assert.deepEqual(plans[0].lines.map(([e]) => e.length), plans[1].lines.map(([e]) => e.length));
+  // Each strand reaches both caps, and the strands spread where the stem is wide.
+  /** @param {any[]} e @param {number} y */
+  const xsAt = (e, y) => {
+    const xs = [];
+    for (let i = 0; i < e.length; i++) { const a = e[i], b = e[(i + 1) % e.length]; if ((a.y - y) * (b.y - y) < 0) xs.push(a.x + ((y - a.y) / (b.y - a.y)) * (b.x - a.x)); }
+    return xs.sort((p, q) => p - q);
+  };
+  for (const [e] of plans[0].lines) {
+    const ys = e.map((p) => p.y);
+    assert.ok(Math.min(...ys) <= 0.01 && Math.max(...ys) >= 699.99, 'a strand runs from the foot to the top');
+    assert.ok(Math.abs(polygonArea(e)) > 0 && polygonArea(e) * polygonArea(flattenPath(light.paths[0], 4)) > 0, 'a strand turns the outline\'s way');
+  }
+  const centres = (/** @type {number} */ y) => plans[0].lines.map(([e]) => { const xs = xsAt(e, y); return (xs[0] + xs[xs.length - 1]) / 2; }).sort((p, q) => p - q);
+  const gap = (/** @type {number[]} */ c) => (c[c.length - 1] - c[0]) / (c.length - 1);
+  assert.ok(Math.abs(gap(centres(20)) - (200 - 2 * 20 * 60 / 700) / 6) < 0.5, 'at the foot the strands sit a sixth of the width apart');
+  assert.ok(gap(centres(20)) > 2 * gap(centres(680)), 'the strands fan out where the stem widens');
+  // An arch: the strands follow the curve, each ending on both cut ends.
+  const pts = [];
+  for (let i = 0; i <= 16; i++) { const t = (Math.PI * i) / 16; pts.push([300 + 300 * Math.cos(t), 300 * Math.sin(t)]); }
+  for (let i = 16; i >= 0; i--) { const t = (Math.PI * i) / 16; pts.push([300 + 220 * Math.cos(t), 220 * Math.sin(t)]); }
+  const arch = fillLines.plan(makeLayer('c', 'm', 600, [{ points: pts.reverse() }]), 'shape:*', { pattern: 'flow', count: 4, weight: 6 }, {});
+  assert.equal(arch.ok, true, arch.reason);
+  for (const [e] of arch.lines) {
+    const low = e.filter((p) => p.y < 1);
+    assert.ok(low.some((p) => p.x < 80) && low.some((p) => p.x > 520), 'a strand ends on both cut ends of the arch');
+  }
+  // What flow does not draw yet says why.
+  const font = createSampleFont();
+  assert.match(fillLines.plan(font.glyphs.o.layers['m-light'], 'shape:*', { pattern: 'flow' }, {}).reason, /has a counter/);
+  assert.match(fillLines.plan(font.glyphs.n.layers['m-light'], 'shape:*', { pattern: 'flow' }, {}).reason, /leaves the shape/);
+  assert.match(fillLines.plan(light, 'shape:*', { pattern: 'flow', inset: 90 }, {}).reason, /leaves no room/);
+});
+
+test('#295 slice 2 review: flow finds rounded corners, runs the same way in every master, fits its weight and stops short of a round end', () => {
+  const plan = (/** @type {any} */ l, /** @type {any} */ p, env = {}) => fillLines.plan(l, 'shape:*', { pattern: 'flow', ...p }, env);
+  // A corner rounded with a radius of 4, and a repeated node, still give four corners and two cut ends.
+  const r = 4, k = 0.552 * r;
+  const rounded = makeLayer('R', 'm', 300, [{ points: [[r, 0], [100 - r, 0], [100 - r + k, 0, 'o'], [100, r - k, 'o'], [100, r], [100, 500 - r], [100, 500 - r + k, 'o'], [100 - r + k, 500, 'o'], [100 - r, 500], [r, 500], [r - k, 500, 'o'], [0, 500 - r + k, 'o'], [0, 500 - r], [0, r], [0, r - k, 'o'], [r - k, 0, 'o']] }]);
+  const rp = plan(rounded, { count: 4, weight: 6 });
+  assert.equal(rp.ok, true, rp.reason);
+  for (const [e] of rp.lines) assert.ok(Math.max(...e.map((/** @type {any} */ p) => p.y)) - Math.min(...e.map((/** @type {any} */ p) => p.y)) > 490, 'strands run the length of the stem, not across it');
+  assert.equal(plan(makeLayer('D', 'm', 300, [{ points: [[0, 0], [100, 0], [100, 0], [100, 500], [0, 500]] }]), { count: 4, weight: 6 }).ok, true);
+  assert.match(plan(makeLayer('H', 'm', 300, [{ points: [[0, 0], [200, 0], [200, 110, 'o'], [110, 200, 'o'], [0, 200]] }]), { count: 3, weight: 4 }).reason, /has 3 corners/);
+  // The ends come from the first master, so masters that lean or stretch differently still run alike.
+  const both = (/** @type {any[][]} */ light, /** @type {any[][]} */ bold) => {
+    const L = makeLayer('bar', 'm-light', 600, [{ points: light }]), B = makeLayer('bar', 'm-bold', 600, [{ points: bold }]);
+    const env = { glyphs: { bar: { layers: { 'm-light': L, 'm-bold': B } } } };
+    return [plan(L, { count: 3, weight: 6 }, env), plan(B, { count: 3, weight: 6 }, env)];
+  };
+  const [sl, sb] = both([[0, 0], [400, 1], [400, 101], [0, 100]], [[0, 1], [400, 0], [400, 100], [0, 101]]);
+  assert.ok(sl.lines[0][0][0].x < 1 && sb.lines[0][0][0].x < 1, 'a bar sloped either way runs from the same end in both masters');
+  const [tl, tb] = both([[0, 0], [100, 0], [100, 300], [0, 300]], [[0, 0], [400, 0], [400, 100], [0, 100]]);
+  assert.ok(tl.ok && tb.ok, tb.reason);
+  const ys = (/** @type {any} */ e) => Math.max(...e.map((/** @type {any} */ p) => p.y)) - Math.min(...e.map((/** @type {any} */ p) => p.y));
+  assert.ok(ys(tl.lines[0][0]) > 290 && ys(tb.lines[0][0]) > 90, 'a stroke taller in one master and wider in the other runs bottom to top in both');
+  // Strands that would not fit across the thinnest part are refused, and slanted ends stay on the cap.
+  const I = makeLayer('I', 'm', 300, [{ points: [[50, 0], [250, 0], [190, 700], [110, 700]] }]);
+  assert.match(plan(I, { count: 8, weight: 16 }).reason, /need 128, but the stroke is 80 wide at an end/);
+  const sp = plan(makeLayer('S', 'm', 300, [{ points: [[0, 0], [100, 60], [100, 560], [0, 500]] }]), { count: 4, weight: 10 });
+  for (const [e] of sp.lines) for (const p of e) assert.ok(p.y >= 0.6 * p.x - 0.01 && p.y <= 0.6 * p.x + 500.01, `${p.x},${p.y} pokes past a slanted cap`);
+  // A round end narrows to a point: the strands stop where the stroke still holds all of them.
+  const st = [];
+  for (let i = 0; i <= 8; i++) { const t = -Math.PI / 2 + (Math.PI * i) / 8; st.push([300 + 50 * Math.cos(t), 50 + 50 * Math.sin(t)]); }
+  for (let i = 0; i <= 8; i++) { const t = Math.PI / 2 + (Math.PI * i) / 8; st.push([50 * Math.cos(t), 50 + 50 * Math.sin(t)]); }
+  const rd = plan(makeLayer('st', 'm', 400, [{ points: st }]), { count: 4, weight: 8 });
+  assert.equal(rd.ok, true, rd.reason);
+  const tips = rd.lines.map(([e]) => Math.min(...e.map((/** @type {any} */ p) => p.x)));
+  assert.ok(tips.every((x) => Math.abs(x - tips[0]) < 0.5 && x > -50 + 2), 'the strands stop together, short of the tip');
 });

@@ -16,13 +16,14 @@
 // at the same place, and they interpolate by id. A part with two counters, a spoke that leaves
 // the shape (a waist, or a shape that is not round enough to see from its deepest point) or a
 // line that folds is not drawn, and says why: a guess would give masters different contours.
-// The flow pattern (strands along the skeleton) is a later slice. The parameter is pattern, not
+// The flow pattern (strands along a stroke) is in flowLines.js. The parameter is pattern, not
 // mode, because apply's --mode already says live or bake.
 
 import { newId, unitsPerEmOf, flattenPath } from '../core/model.js';
 import { polygonArea, pointInPolygon, lineIntersection } from '../core/geometry.js';
 import { inkOutline } from '../pathops/index.js';
 import { resolveLength } from './inkTrap.js';
+import { strokeOf, capsOf, strokeStem, flowStrands, strandOutline } from './flowLines.js';
 
 /** @import { Vec } from '../core/types.js' */
 
@@ -35,13 +36,13 @@ const LOOP_REACH = 12; // edges ahead each edge of a line is checked against for
 export const fillLines = {
   id: 'fillLines',
   label: 'Fill with lines',
-  summary: 'Draw a shape as thin lines instead of solid ink: concentric lines across the stroke.',
+  summary: 'Draw a shape as thin lines instead of solid ink: concentric lines round it, or strands along a stroke.',
   appliesTo: 'shapes (the whole glyph or one path)',
   targetKind: 'shape',
   params: {
     type: 'object',
     properties: {
-      pattern: { type: 'string', enum: PATTERNS, description: 'concentric (closed lines across the stroke); flow (along the skeleton) comes later' },
+      pattern: { type: 'string', enum: PATTERNS, description: 'concentric (closed lines across the stroke) or flow (strands along a stroke, end to end)' },
       count: { type: 'integer', minimum: 1, maximum: 40, description: 'Lines across the stroke; one number for every master' },
       weight: { description: "Line weight: 6, '0.08stem', '0.6%em', or { Light: 5, Bold: 8 }" },
       inset: { description: "Gap left at the outline and the counter: 0, '0.05stem', or per master" },
@@ -62,7 +63,6 @@ const shapeOf = (/** @type {string} */ target) => (target.startsWith('shape:') ?
 function plan(layer, target, params, env = {}) {
   const shape = shapeOf(target);
   const pattern = params.pattern ?? 'concentric';
-  if (pattern === 'flow') return { ok: false, reason: 'the flow pattern is not built yet (GitHub #295); use pattern concentric' };
   if (!PATTERNS.includes(pattern)) return { ok: false, reason: `pattern is concentric or flow, not ${pattern}` };
   const count = params.count ?? 8;
   if (!Number.isInteger(count) || count < 1 || count > 40) return { ok: false, reason: `count is a whole number of lines from 1 to 40, not ${count}` };
@@ -79,30 +79,21 @@ function plan(layer, target, params, env = {}) {
   const parts = partsOfShape(polys);
   if (!parts.length) return { ok: false, reason: 'the shape draws nothing' };
   const where = shape === '*' ? 'the glyph' : shape;
+  if (pattern === 'flow') return planFlow(layer, parts, { count, params, env, where, paths, flat, overlap });
   for (const part of parts) {
-    if (part.counters.length > 1) return { ok: false, reason: `a part of ${where} has ${part.counters.length} counters; concentric lines go round a part with at most one (the flow pattern, for shapes like 8 and B, comes later)` };
+    if (part.counters.length > 1) return { ok: false, reason: `a part of ${where} has ${part.counters.length} counters; concentric lines go round a part with at most one (flow through shapes like 8 and B comes with junctions)` };
   }
 
   // Spokes, and the stem: the thickest stroke, twice the greatest depth half way along a spoke.
   const spoked = parts.map(spokesOf);
   const bad = spoked.find((x) => 'reason' in x);
-  if (bad) return { ok: false, reason: `${/** @type {any} */ (bad).reason} in ${where}; use the flow pattern when it comes, or fill one path` };
+  if (bad) return { ok: false, reason: `${/** @type {any} */ (bad).reason} in ${where}; try pattern flow for a single stroke, or fill one path` };
   const ready = /** @type {{ spokes: Spoke[], stem: number, depth: number }[]} */ (spoked);
   const stem = Math.max(...ready.map((x) => x.stem));
   const scale = { stem, unitsPerEm: unitsPerEmOf(env), master: env.master };
-  /** @type {number | null} */
-  let weight = null;
-  /** @type {number | null} */
-  let inset = null;
-  try {
-    weight = resolveLength(params.weight ?? '0.08stem', scale);
-    inset = resolveLength(params.inset ?? 0, scale);
-  } catch (err) {
-    return { ok: false, reason: /** @type {Error} */ (err).message };
-  }
-  if (weight == null || !(weight > 0)) return { ok: false, reason: `weight must be a length more than 0, such as 6 or '0.08stem' (it is ${weight})` };
-  if (inset == null || !(inset >= 0)) return { ok: false, reason: `inset must be a length of 0 or more, such as 4 or '0.05stem' (it is ${inset})` };
-  const w = weight, gap = inset;
+  const lengths = resolveWeightInset(params, scale);
+  if ('reason' in lengths) return { ok: false, reason: lengths.reason };
+  const { w, gap } = lengths;
   // An inset of half the thinnest stroke (or the whole depth of a part with no counter) leaves no
   // room: every line would collapse onto one.
   for (const x of ready) {
@@ -127,6 +118,74 @@ function plan(layer, target, params, env = {}) {
     }
   }
   return { ok: true, pattern, count, weight: round(w), inset: round(gap), stem: round(stem), contours: lines.length * 2, lines, replace: paths.map((/** @type {any} */ p) => p.id) };
+}
+
+/**
+ * The flow pattern: count strands along each part, which must be one stroke with no counter.
+ * The ends of each stroke are chosen in the glyph's first master and named by node id, so every
+ * master runs its strands between the same nodes, the same way.
+ * @param {any} layer
+ * @param {{ outer: Vec[], counters: Vec[][], sign: number }[]} parts
+ * @param {{ count: number, params: any, env: any, where: string, paths: any[], flat: Vec[][], overlap: boolean }} o
+ */
+function planFlow(layer, parts, { count, params, env, where, paths, flat, overlap }) {
+  if (overlap) return { ok: false, reason: `the paths of ${where} overlap; flow strands follow one path at a time for now (strands through junctions come later), so remove overlap first or fill one path` };
+  for (const part of parts) {
+    if (part.counters.length) return { ok: false, reason: `a part of ${where} has a counter; flow strands run between two ends, so use pattern concentric for a closed stroke such as o` };
+  }
+  const upm = unitsPerEmOf(env);
+  const layers = env.glyphs?.[layer.glyph]?.layers;
+  const firstMaster = layers ? Object.keys(layers)[0] : null;
+  const strokes = [];
+  for (const part of parts) {
+    const path = paths[flat.indexOf(part.outer)];
+    const stroke = strokeOf(path);
+    // The reference: the same path in the first master, or this one when it is the first.
+    const ref = firstMaster && firstMaster !== layer.masterId ? layers[firstMaster].paths.find((/** @type {any} */ p) => p.id === path.id) : null;
+    const caps = capsOf(ref ? strokeOf(ref) : stroke, upm / 100);
+    if ('reason' in caps) return { ok: false, reason: `${caps.reason} in ${where}` };
+    const stem = strokeStem(stroke, caps);
+    if ('reason' in stem) return { ok: false, reason: `${stem.reason} in ${where}` };
+    strokes.push({ stroke, caps, stem: stem.stem, sign: part.sign });
+  }
+  // The stem is the widest cross-line of any part; the default weight and inset scale with it.
+  const stem = Math.max(...strokes.map((x) => x.stem));
+  const lengths = resolveWeightInset(params, { stem, unitsPerEm: upm, master: env.master });
+  if ('reason' in lengths) return { ok: false, reason: lengths.reason };
+  const { w, gap } = lengths;
+  /** @type {Vec[][][]} */
+  const lines = [];
+  for (const { stroke, caps, sign } of strokes) {
+    const r = flowStrands(stroke, caps, { count, inset: gap, weight: w });
+    if ('reason' in r) return { ok: false, reason: `${r.reason} in ${where}` };
+    for (const [k, strand] of r.strands.entries()) {
+      const edge = strandOutline(strand, w / 2, sign, r.ends);
+      if (!edge || selfCrosses(edge)) return { ok: false, reason: `strand ${k + 1} of ${count} is too tight for a weight of ${round(w)} in ${where} (its edges would cross); use a lighter weight or fewer strands` };
+      lines.push([edge]);
+    }
+  }
+  return { ok: true, pattern: 'flow', count, weight: round(w), inset: round(gap), stem: round(stem), contours: lines.length, lines, replace: paths.map((/** @type {any} */ p) => p.id) };
+}
+
+/**
+ * The line weight and inset a request asks for, resolved against the shape's stem.
+ * @param {any} params @param {{ stem: number, unitsPerEm: number, master?: string }} scale
+ * @returns {{ w: number, gap: number } | { reason: string }}
+ */
+function resolveWeightInset(params, scale) {
+  /** @type {number | null} */
+  let weight = null;
+  /** @type {number | null} */
+  let inset = null;
+  try {
+    weight = resolveLength(params.weight ?? '0.08stem', scale);
+    inset = resolveLength(params.inset ?? 0, scale);
+  } catch (err) {
+    return { reason: /** @type {Error} */ (err).message };
+  }
+  if (weight == null || !(weight > 0)) return { reason: `weight must be a length more than 0, such as 6 or '0.08stem' (it is ${weight})` };
+  if (inset == null || !(inset >= 0)) return { reason: `inset must be a length of 0 or more, such as 4 or '0.05stem' (it is ${inset})` };
+  return { w: weight, gap: inset };
 }
 
 /**
