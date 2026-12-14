@@ -6,8 +6,9 @@
 // In the light and the dark theme it checks: Image is an icon-only button named "Add an image"
 // with a tooltip; Send is named Send while the agent is idle; while a turn runs (the gateway's
 // answer is held) the same button, in the same place and size, is named "Stop the agent" and
-// shows the stop mark with a turning ring; Enter does not send a second message then; a click
-// stops the turn and the button is Send again; with reduced motion the ring does not turn.
+// shows the stop mark with a turning ring; Enter does not send a second message then; a
+// double-click stops the turn without sending the draft, and the button is Send again; a click
+// sends when idle and Enter on the button stops; with reduced motion the ring does not turn.
 
 const { chromium } = require('playwright');
 
@@ -25,6 +26,7 @@ async function run(browser, scheme, reducedMotion) {
   await page.waitForSelector('#chat form.composer');
   await page.evaluate(() => document.querySelector('#tab-chat')?.click());
   const send = page.locator('#chat [data-chat-send]');
+  if (await send.count() !== 1) { fail(`${tag}: no [data-chat-send] button`); await context.close(); return; }
   const image = page.locator('#chat [data-chat-image]');
   const form = page.locator('#chat form.composer');
 
@@ -45,7 +47,7 @@ async function run(browser, scheme, reducedMotion) {
   check(await send.getAttribute('aria-label') === 'Stop the agent', `${tag}: busy, the button is named Stop the agent`);
   check(await page.locator('#chat .send-stop .stop-mark').isVisible() && !(await page.locator('#chat .send-stop .send-label').isVisible()), `${tag}: busy, the stop mark shows in place of Send`);
   const busyBox = await send.boundingBox();
-  check(Math.abs(busyBox.x - idleBox.x) < 0.5 && Math.abs(busyBox.width - idleBox.width) < 0.5, `${tag}: Stop sits where Send was, the same width`);
+  check(Math.abs(busyBox.x - idleBox.x) < 0.5 && Math.abs(busyBox.width - idleBox.width) < 0.5 && Math.abs(busyBox.height - idleBox.height) < 0.5, `${tag}: Stop sits where Send was, the same size`);
   const anim = await page.locator('#chat .stop-ring').evaluate((el) => getComputedStyle(el).animationName);
   check(reducedMotion === 'reduce' ? anim === 'none' : anim === 'stop-spin', `${tag}: the ring ${reducedMotion === 'reduce' ? 'stands still' : 'turns'}`);
   await page.fill('#chat textarea', 'again');
@@ -55,10 +57,20 @@ async function run(browser, scheme, reducedMotion) {
     await page.locator('#chat .stop-ring').evaluate((el) => { el.style.animationPlayState = 'paused'; });
     await form.screenshot({ path: `${shots}/${scheme}${reducedMotion === 'reduce' ? '-reduced' : ''}-busy.png` });
   }
-  await send.click();
-  // A timeout is not the failure itself: the check below reads the state and says what is wrong.
-  await page.waitForFunction(() => !document.getElementById('chat').classList.contains('busy'), null, { timeout: 5000 }).catch(() => {});
+  // A double-click on Stop: the first click stops the turn, the second must not send the draft.
+  await send.dblclick();
+  await page.waitForFunction(() => !document.getElementById('chat').classList.contains('busy'), null, { timeout: 5000 }).catch(() => {}); // the check below says what is wrong
+  await page.waitForTimeout(200);
   check(!(await page.evaluate(() => document.getElementById('chat').classList.contains('busy'))) && !(await send.getAttribute('aria-label')), `${tag}: a click stops the turn and the button is Send again`);
+  check(await page.locator('#chat .msg.user').count() === users && await page.inputValue('#chat textarea') === 'again', `${tag}: the double-click's second click does not send the draft`);
+  // From the keyboard: Enter on the focused button stops a turn too.
+  await page.waitForTimeout(600);
+  await send.click();
+  await page.waitForFunction(() => document.getElementById('chat').classList.contains('busy'), null, { timeout: 5000 }).catch(() => {}); // checked below
+  await send.focus();
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => !document.getElementById('chat').classList.contains('busy'), null, { timeout: 5000 }).catch(() => {}); // checked below
+  check(!(await page.evaluate(() => document.getElementById('chat').classList.contains('busy'))) && await page.locator('#chat .msg.user').count() === users + 1, `${tag}: a click sends when idle, and Enter on the button stops the turn`);
   // A held request the stop already cancelled can't be aborted again; nothing is left to do then.
   for (const r of held) await r.abort().catch(() => {});
   if (shots && reducedMotion !== 'reduce') { await image.hover(); await form.screenshot({ path: `${shots}/${scheme}-image-hover.png` }); }

@@ -313,13 +313,27 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
 
   form.addEventListener('submit', (e) => { e.preventDefault(); submit(); }, { signal });
   input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); } }, { signal });
-  // Send and Stop are one button: while a turn runs a click stops it (the CSS draws the stop mark).
-  sendBtn.addEventListener('click', (e) => { if (chat.busy) { e.preventDefault(); chat.stop(); } }, { signal });
+  // Send and Stop are one button (type="button", so no click submits the form by itself): while
+  // a turn runs a click stops it, and the CSS draws the stop mark. A click that lands just after a
+  // turn ends, the second click of a double-click on Stop, or a held key's repeat would otherwise
+  // send the draft (and the images and answers a stopped turn puts back), so the button ignores
+  // presses for a moment after the turn ends.
+  const SETTLE_MS = 500;
+  let idleSince = -Infinity;
+  sendBtn.addEventListener('click', () => {
+    if (chat.busy) { chat.stop(); return; }
+    if (performance.now() - idleSince < SETTLE_MS) return;
+    submit();
+  }, { signal });
+  sendBtn.addEventListener('keydown', (e) => { if (e.repeat && (e.key === 'Enter' || e.key === ' ')) e.preventDefault(); }, { signal });
+  const busyStatus = /** @type {HTMLElement | null} */ (root.querySelector('[data-chat-busy-status]'));
   function showBusy(on) {
     root.classList.toggle('busy', on);
     if (on) sendBtn.setAttribute('aria-label', 'Stop the agent');
-    else sendBtn.removeAttribute('aria-label');
+    else { sendBtn.removeAttribute('aria-label'); idleSince = performance.now(); }
     sendBtn.title = on ? 'Stop the agent' : 'Send (Enter)';
+    // The visible word goes, so a screen reader hears the change from a polite status instead.
+    if (busyStatus) busyStatus.textContent = on ? 'The agent is working. The Send button now stops it.' : 'The agent has finished.';
   }
 
   // The header names the model the next message goes to, and its effort.

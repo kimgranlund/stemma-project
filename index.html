@@ -119,7 +119,8 @@
                 <select data-chat-model aria-label="Model"></select>
                 <select data-chat-effort aria-label="Effort"></select>
               </span>
-              <button class="primary send-stop" type="submit" data-chat-send title="Send (Enter)"><span class="send-label">Send</span><svg class="stop-mark" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><circle class="stop-track" cx="10" cy="10" r="8" fill="none" stroke="currentColor" stroke-width="2"/><circle class="stop-ring" cx="10" cy="10" r="8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" pathLength="100" stroke-dasharray="28 72"/><rect x="7" y="7" width="6" height="6" rx="1" fill="currentColor"/></svg></button>
+              <span class="visually-hidden" role="status" data-chat-busy-status></span>
+              <button class="primary send-stop" type="button" data-chat-send title="Send (Enter)"><span class="send-label">Send</span><svg class="stop-mark" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><circle class="stop-track" cx="10" cy="10" r="8" fill="none" stroke="currentColor" stroke-width="2"/><circle class="stop-ring" cx="10" cy="10" r="8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" pathLength="100" stroke-dasharray="28 72"/><rect x="7" y="7" width="6" height="6" rx="1" fill="currentColor"/></svg></button>
             </div>
           </form>
         </div>
