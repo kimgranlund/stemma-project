@@ -31,7 +31,7 @@
     "maxMessages": 400,
     "maxMessageChars": 20000,
     "maxImages": 20,
-    "maxToolImages": 4,
+    "maxToolImages": 12,
     "maxImageBase64Chars": 4194304,
     "maxTextBytes": 2097152,
     "connectTimeoutMs": 60000,
