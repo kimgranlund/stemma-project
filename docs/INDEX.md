@@ -26,6 +26,7 @@ Design docs. Each covers one area, says why, cites its sources with dates, and e
 | `masters-and-axes.md` | Issues #66 (create or duplicate a master, edit its metrics) and #67 (author axes, mappings and named instances). |
 | `model-gateway.md` | > Exported from the live design doc: https://claude.ai/artifact/BLybMBWEArfK4Ne4SdkN1x |
 | `problems-and-diagnostics.md` | Stemma collects every error in one Problems tab on the right, after Changes. |
+| `reference-images.md` | > Exported from the live design doc: https://claude.ai/artifact/MMVS11C66iUuHVytxZfLLC |
 | `screen-layout.md` | Stemma's editor window has five parts. |
 | `skills.md` | A skill is a short how-to guide for a common request, written as one Markdown file. |
 | `smart-components.md` | 11 December 2026 · Kim Granlund. |
