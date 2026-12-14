@@ -1,0 +1,352 @@
+{
+ "id": "specimen",
+ "prefLabel": "specimen",
+ "definition": "Words for ingesting a type specimen: its panels and their kinds, the traits that set a design apart, and the rubric it is scored on (docs/design/specimen-ingestion.md).",
+ "kind": "thesaurus",
+ "concepts": [
+  {
+   "id": "specimen:reference-record",
+   "code": "referenceRecord",
+   "prefLabel": "reference record",
+   "altLabel": [
+    "specimen record"
+   ],
+   "definition": "Everything Stemma knows about one reference: its source and licence notes, its panels and glyphs with their measures, its distinctive traits and its rubric scores, each marked measured, judged or stated."
+  },
+  {
+   "id": "specimen:specimen-panel",
+   "code": "specimenPanel",
+   "prefLabel": "specimen panel",
+   "definition": "A rectangle of a specimen page on its own flat colour that shows one thing, such as a character set or a close-up."
+  },
+  {
+   "id": "specimen:panel-kind",
+   "code": "panelKind",
+   "prefLabel": "panel kind",
+   "definition": "What a specimen panel shows, from a closed set with an explicit unclassified answer."
+  },
+  {
+   "id": "specimen:character-set-panel",
+   "code": "characterSetPanel",
+   "prefLabel": "character set panel",
+   "altLabel": [
+    "character set sheet"
+   ],
+   "definition": "A panel that lists a style's glyphs in lines of similar height.",
+   "broader": [
+    "specimen:panel-kind"
+   ]
+  },
+  {
+   "id": "specimen:style-comparison-panel",
+   "code": "styleComparisonPanel",
+   "prefLabel": "style comparison panel",
+   "altLabel": [
+    "style grid"
+   ],
+   "definition": "A panel that shows the same glyphs in several styles, side by side or in a grid.",
+   "broader": [
+    "specimen:panel-kind"
+   ]
+  },
+  {
+   "id": "specimen:setting-panel",
+   "code": "settingPanel",
+   "prefLabel": "setting panel",
+   "altLabel": [
+    "in-use sample"
+   ],
+   "definition": "A panel that shows glyphs in use: numbers, dates or words set as they would be.",
+   "broader": [
+    "specimen:panel-kind"
+   ]
+  },
+  {
+   "id": "specimen:detail-panel",
+   "code": "detailPanel",
+   "prefLabel": "detail panel",
+   "definition": "A panel that shows a few glyphs large, often cropped, to show their details.",
+   "broader": [
+    "specimen:panel-kind"
+   ]
+  },
+  {
+   "id": "specimen:text-panel",
+   "code": "textPanel",
+   "prefLabel": "text panel",
+   "definition": "A panel of running text or labels, not a specimen of the design.",
+   "broader": [
+    "specimen:panel-kind"
+   ]
+  },
+  {
+   "id": "specimen:unclassified-panel",
+   "code": "unclassifiedPanel",
+   "prefLabel": "unclassified panel",
+   "definition": "A panel whose measures fit no kind; the model or the designer names it.",
+   "broader": [
+    "specimen:panel-kind"
+   ]
+  },
+  {
+   "id": "specimen:trait",
+   "code": "trait",
+   "prefLabel": "distinctive trait",
+   "definition": "A characteristic that sets a design apart, measured or judged, with the glyphs it rests on as evidence."
+  },
+  {
+   "id": "specimen:detached-part",
+   "code": "detachedPart",
+   "prefLabel": "detached part",
+   "definition": "A part of a glyph that does not touch its main body, such as the dot of i and j, the dots of a colon or a broken-off terminal.",
+   "related": [
+    "specimen:trait"
+   ]
+  },
+  {
+   "id": "specimen:i-dot",
+   "code": "iDot",
+   "prefLabel": "i dot",
+   "altLabel": [
+    "tittle"
+   ],
+   "definition": "The detached part above the stem of i and j.",
+   "broader": [
+    "specimen:detached-part"
+   ]
+  },
+  {
+   "id": "specimen:part-shape",
+   "code": "partShape",
+   "prefLabel": "part shape",
+   "definition": "The shape of a detached part, read from how much of its box it fills and its proportions.",
+   "related": [
+    "specimen:detached-part"
+   ]
+  },
+  {
+   "id": "specimen:round-part",
+   "code": "roundPart",
+   "prefLabel": "round part",
+   "definition": "A detached part with roughly equal sides that fills about π/4 of its box: a circle.",
+   "broader": [
+    "specimen:part-shape"
+   ]
+  },
+  {
+   "id": "specimen:square-part",
+   "code": "squarePart",
+   "prefLabel": "square part",
+   "definition": "A detached part with roughly equal sides that fills nearly all of its box: a square.",
+   "broader": [
+    "specimen:part-shape"
+   ]
+  },
+  {
+   "id": "specimen:diamond-part",
+   "code": "diamondPart",
+   "prefLabel": "diamond part",
+   "definition": "A detached part that fills about half of its box, its points at the middle of each side.",
+   "broader": [
+    "specimen:part-shape"
+   ]
+  },
+  {
+   "id": "specimen:oval-part",
+   "code": "ovalPart",
+   "prefLabel": "oval part",
+   "definition": "A rounded detached part at least half as long again one way as the other.",
+   "broader": [
+    "specimen:part-shape"
+   ]
+  },
+  {
+   "id": "specimen:irregular-part",
+   "code": "irregularPart",
+   "prefLabel": "irregular part",
+   "definition": "A detached part that fits none of the other shapes, such as a teardrop, a star or a long bar.",
+   "broader": [
+    "specimen:part-shape"
+   ]
+  },
+  {
+   "id": "specimen:terminal-shape",
+   "code": "terminalShape",
+   "prefLabel": "terminal shape",
+   "definition": "How the free end of a stroke is finished.",
+   "related": [
+    "anatomy:terminal",
+    "specimen:trait"
+   ]
+  },
+  {
+   "id": "specimen:ball-terminal",
+   "code": "ballTerminal",
+   "prefLabel": "ball terminal",
+   "definition": "A terminal that ends in a round blob wider than the stroke.",
+   "broader": [
+    "specimen:terminal-shape"
+   ]
+  },
+  {
+   "id": "specimen:teardrop-terminal",
+   "code": "teardropTerminal",
+   "prefLabel": "teardrop terminal",
+   "definition": "A terminal that swells into a drop, round at its end and tapering into the stroke.",
+   "broader": [
+    "specimen:terminal-shape"
+   ]
+  },
+  {
+   "id": "specimen:flat-terminal",
+   "code": "flatTerminal",
+   "prefLabel": "flat terminal",
+   "definition": "A terminal cut straight across the stroke.",
+   "broader": [
+    "specimen:terminal-shape"
+   ]
+  },
+  {
+   "id": "specimen:wedge-terminal",
+   "code": "wedgeTerminal",
+   "prefLabel": "wedge terminal",
+   "definition": "A terminal that ends in a sharp wedge.",
+   "broader": [
+    "specimen:terminal-shape"
+   ]
+  },
+  {
+   "id": "specimen:flared-terminal",
+   "code": "flaredTerminal",
+   "prefLabel": "flared terminal",
+   "definition": "A terminal that widens gradually towards its end.",
+   "broader": [
+    "specimen:terminal-shape"
+   ]
+  },
+  {
+   "id": "specimen:hook-terminal",
+   "code": "hookTerminal",
+   "prefLabel": "hook terminal",
+   "altLabel": [
+    "hooked terminal"
+   ],
+   "definition": "A terminal that curls back on itself.",
+   "broader": [
+    "specimen:terminal-shape"
+   ]
+  },
+  {
+   "id": "specimen:swash-terminal",
+   "code": "swashTerminal",
+   "prefLabel": "swash terminal",
+   "definition": "A terminal drawn out into a flourish.",
+   "broader": [
+    "specimen:terminal-shape"
+   ]
+  },
+  {
+   "id": "specimen:line-fill",
+   "code": "lineFill",
+   "prefLabel": "line-fill",
+   "definition": "A letterform drawn as lines that fill its shape, measured as an envelope plus a fill.",
+   "related": [
+    "specimen:trait"
+   ]
+  },
+  {
+   "id": "specimen:envelope",
+   "code": "envelope",
+   "prefLabel": "envelope",
+   "definition": "The solid letterform the lines of a line-fill glyph fill, found by closing the gaps between the lines.",
+   "related": [
+    "specimen:line-fill"
+   ]
+  },
+  {
+   "id": "specimen:line-pitch",
+   "code": "linePitch",
+   "prefLabel": "line pitch",
+   "definition": "The distance from one line of a fill to the next: the line's weight plus the gap.",
+   "related": [
+    "specimen:line-fill"
+   ]
+  },
+  {
+   "id": "specimen:rubric-category",
+   "code": "rubricCategory",
+   "prefLabel": "rubric category",
+   "definition": "One of the categories a reference is scored on, each with a position and a quality grade.",
+   "related": [
+    "design-quality:weight",
+    "design-quality:contrast",
+    "design-quality:proportion",
+    "design-quality:slant",
+    "specimen:terminal-shape",
+    "specimen:detached-part",
+    "classification:genre"
+   ]
+  },
+  {
+   "id": "specimen:rubric-position",
+   "code": "rubricPosition",
+   "prefLabel": "rubric position",
+   "definition": "Where a design sits on a category's scale, such as a PANOSE band.",
+   "related": [
+    "specimen:rubric-category"
+   ]
+  },
+  {
+   "id": "specimen:quality-grade",
+   "code": "qualityGrade",
+   "prefLabel": "quality grade",
+   "definition": "How well a category is carried out: 0 absent or broken, 1 inconsistent, 2 serviceable, 3 consistent, 4 exemplary.",
+   "related": [
+    "specimen:rubric-category"
+   ]
+  },
+  {
+   "id": "specimen:fill-and-lining",
+   "code": "fillAndLining",
+   "prefLabel": "fill and lining",
+   "definition": "How the inside of the letters is filled and their outlines drawn: solid, line-fill, outline, inline or engraved.",
+   "broader": [
+    "specimen:rubric-category"
+   ],
+   "related": [
+    "specimen:line-fill"
+   ]
+  },
+  {
+   "id": "specimen:character-set-coverage",
+   "code": "characterSetCoverage",
+   "prefLabel": "character set coverage",
+   "definition": "Which kinds of characters a design covers: figures, punctuation, currency, maths, symbols and letters.",
+   "broader": [
+    "specimen:rubric-category"
+   ]
+  },
+  {
+   "id": "specimen:family-structure",
+   "code": "familyStructure",
+   "prefLabel": "family structure",
+   "definition": "The styles of a family and what changes from one to the next.",
+   "broader": [
+    "specimen:rubric-category"
+   ]
+  },
+  {
+   "id": "specimen:spacing-rhythm",
+   "code": "spacingRhythm",
+   "prefLabel": "spacing rhythm",
+   "definition": "How evenly the glyphs of a set line are spaced: the gap between neighbours over the stem width.",
+   "broader": [
+    "specimen:rubric-category"
+   ],
+   "related": [
+    "property:spacing"
+   ],
+   "scopeNote": "Narrower than rhythm in the prototype repository's ontology (stemma-prototype, quality:rhythm), which is the regularity of text or stems: here only the gaps between the glyphs of a set line, as a share of the stem."
+  }
+ ]
+}

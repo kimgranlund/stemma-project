@@ -29,6 +29,7 @@ The vocabulary as runtime data: SKOS-style JSON schemes in `schemes/`, the term 
 | `operation.json` | operation: L0 operations: the only code that changes geometry. |
 | `property.json` | property: Stored and derived properties the agent can read and select by. |
 | `segmentType.json` | segment type: The kind of curve between two consecutive nodes, derived from how many handles lie between them. |
+| `specimen.json` | specimen: Words for ingesting a type specimen: its panels and their kinds, the traits that set a design apart, and the rubric it is scored on (docs/design/specimen-ingestion.md). |
 | `treatment.json` | treatment: Geometry an operation adds: named, parametric design moves. |
 | `unit.json` | unit: Units and conventions for every quantity. |
 | `vague.json` | vague words: Everyday words with a default reading. |

@@ -389,6 +389,7 @@ Added 14 December 2026, for drawing from a reference image (`reference-images.md
 ## Decisions
 
 - **2026-12-14. The decisions this doc shaped are recorded where they are enforced.** The vocabulary's shape and governance ("Files, governance and next steps" above) is decided in code and checks: `npm run validate` runs `scripts/validate-vocab.mjs`, and unknown words are queued, never guessed. New decisions about the vocabulary go here, dated.
+- **2026-12-14. A `specimen` scheme for ingesting type specimens.** Panel kinds, detached parts and their shapes, terminal shapes, line-fill and the rubric's categories; its words take fuller names where a bare word already means something in Stemma (panel, card, position, detail, setting, mark). Reasons and the rest of the design are in `specimen-ingestion.md`.
 
 ## Sources
 

@@ -15,9 +15,10 @@ import nodeType from './schemes/nodeType.json' with { type: 'json' };
 import operation from './schemes/operation.json' with { type: 'json' };
 import property from './schemes/property.json' with { type: 'json' };
 import segmentType from './schemes/segmentType.json' with { type: 'json' };
+import specimen from './schemes/specimen.json' with { type: 'json' };
 import treatment from './schemes/treatment.json' with { type: 'json' };
 import unit from './schemes/unit.json' with { type: 'json' };
 import vague from './schemes/vague.json' with { type: 'json' };
 
 /** The scheme files as stored: concept ids are `scheme:kebab-id`, with a camelCase `code`. */
-export const files = [anatomy, caseScheme, check, classification, contour, designQuality, geometricDetail, glyphCategory, layerKind, model, nodeType, operation, property, segmentType, treatment, unit, vague];
+export const files = [anatomy, caseScheme, check, classification, contour, designQuality, geometricDetail, glyphCategory, layerKind, model, nodeType, operation, property, segmentType, specimen, treatment, unit, vague];
