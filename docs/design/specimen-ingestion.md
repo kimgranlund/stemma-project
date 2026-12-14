@@ -1,5 +1,7 @@
 # Specimen ingestion and rubric scoring
 
+Ingesting a type specimen page: panels, isolated glyphs, distinctive traits and rubric scores with provenance.
+
 > Exported from the live design doc: https://claude.ai/artifact/2LY4VMfNp4qX9DUQ6ouzBv
 
 14 December 2026 · Kim Granlund. Issues #299 (reference analysis can't decompose line-fill lettering) and #295 (the line-fill treatment).
@@ -95,7 +97,7 @@ Kim chose a synthetic page in the repository and the real screenshot kept local.
 - **2026-12-14. Each rubric category gives a position and a quality grade (Kim, on a decision card).** Positions are checkable; grades are measured as consistency where possible and marked judged otherwise.
 - **2026-12-14. Panels are found by paired straight edges, not by gutters.** A gutter cut splits a card at its own blank rows and fails where a page has margins of a second colour; a prototype with paired edges found every card on the Fab Figures screenshot.
 - **2026-12-14. Code measures and the model names.** Code never claims which character a glyph is; the model labels it from the crop and the record marks the label as judged.
-- **2026-12-14. The vocabulary for panel kinds, traits and rubric categories goes in its own small pull request first (rule X9).** A new scheme, `specimen` (36 concepts): panel kinds, detached parts and their shapes with the dot of i and j, terminal shapes, line-fill with its envelope and line pitch, and the rubric's categories, position and quality grade. Bare words that already mean something in Stemma (panel, card, position, detail, setting, mark, close up, ball, dot, rhythm) are not labels: the concepts carry fuller names, such as `detail-panel` and `rubric-position`, and the dot of an i is a detached part, since a mark in Glyphs is a combining accent. The glossary cap rises from 46,000 to 50,000 characters, which leaves under 1,000 for the next scheme. (Review of PR 301.)
+- **2026-12-14. The vocabulary for panel kinds, traits and rubric categories goes in its own small pull request first (rule X9).** A new scheme, `specimen` (36 concepts): panel kinds, detached parts and their shapes with the dot of i and j, terminal shapes, line-fill with its envelope and line pitch, and the rubric's categories, position and quality grade. Bare words that already mean something in Stemma (panel, card, position, detail, setting, mark, close up, ball, dot, rhythm) are not labels: the concepts carry fuller names, such as `detail-panel` and `rubric-position`, and the dot of an i is a detached part, since "mark" already names a glyph category in Stemma's vocabulary (`glyphCategory:mark-category`, combining accents). The glossary cap rises from 46,000 to 50,000 characters, which leaves under 1,000 for the next scheme; slimming the glossary (scope notes out of it, say) is the next step before any further raise. (Review of PR 301.)
 - **2026-12-14. Weight and contrast take PANOSE's Decorative digits.** Specimens like Fab Figures are display faces, so the positions cite Decorative Weight (4.3) and Contrast (4.5), which are banded as the Latin Text digits and add Horizontal and Broken contrast. (Review of PR 301.)
 
 ## Sources
