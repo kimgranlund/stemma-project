@@ -27,6 +27,7 @@
 //   spacing [O,W] [--master Bold]      spacing refresh [--master Bold] [-- why]   (spacing links: status; refresh stale sidebearings as one edit)
 //   edit setMetricsKey glyph=O side=left key.glyph=H key.factor=0.5 -- O borrows half of H
 //   interpolate n wght=550         interpolate n instances --outline      (a glyph at designspace places, read-only)
+//   interpolate --text IIII wdth=62.5 Condensed                           (a line of text at each place, read-only)
 //   landmarks n --reference Light   (which point pairs with which across masters, and one-master repairs; read-only)
 //   reference {"action":"trace","mode":"polygon"}   (a reference image: calibrate, trace, compare, brief; the model tool's input as JSON)
 //   uses o --master Light          (the glyphs that draw o through components, direct and nested)
@@ -229,12 +230,15 @@ export const COMMAND_TABLE = {
     // interpolate [glyph] [place ...] [--design] [--outline]: a glyph at designspace places, read-only.
     // A place is a master or instance name, axis values (wght=550,wdth=90) or "instances"; none means
     // every master and instance. Values are user coordinates unless --design.
+    // --text "IIII" sets a line at each place instead (raw advances plus blended kerning; --no-kern leaves it out).
     const toks = tokenize(rest);
-    const design = toks.includes('--design'), outline = toks.includes('--outline');
-    const words = toks.filter((x) => x !== '--design' && x !== '--outline');
-    const glyph = words.length && session.font.glyphs[words[0]] ? words.shift() : undefined;
+    const ti = toks.indexOf('--text');
+    const text = ti >= 0 ? toks.splice(ti, 2)[1] ?? '' : undefined;
+    const design = toks.includes('--design'), outline = toks.includes('--outline'), kern = !toks.includes('--no-kern');
+    const words = toks.filter((x) => x !== '--design' && x !== '--outline' && x !== '--no-kern');
+    const glyph = text == null && words.length && session.font.glyphs[words[0]] ? words.shift() : undefined;
     const at = !words.length ? undefined : words.length === 1 ? words[0] : words;
-    return t.interpolate(glyph, { at, design, outline });
+    return t.interpolate(glyph, { at, design, outline, ...(text != null ? { text, kern } : {}) });
   },
   landmarks({ t, rest }) {
     // landmarks [glyph] [--reference Bold]: point pairs across masters and one-master repairs, read-only.

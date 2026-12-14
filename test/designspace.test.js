@@ -187,3 +187,67 @@ test('an instance coordinate with neither design nor user sits at the axis defau
   const loc = instanceLocation({ masters: [] }, { location: { wght: {} } }, axes);
   assert.equal(loc.wght, 400);
 });
+
+/**
+ * The fixture of issue #68: a linear Width axis from 25 to 100, with I 156 wide at 25 and 600
+ * wide at 100, a Medium instance at 62.5 and a Wide instance placed outside the axis at 400.
+ */
+function widthFont() {
+  const font = createSampleFont();
+  font.masters[0] = { ...font.masters[0], id: 'm-cond', name: 'Condensed', location: { wdth: 25 } };
+  font.masters[1] = { ...font.masters[1], id: 'm-wide', name: 'Wide', location: { wdth: 100 } };
+  font.defaultMaster = 'm-cond';
+  const bar = (w) => ({ id: 'p1', closed: true, points: [[40, 0], [w - 40, 0], [w - 40, 700], [40, 700]].map(([x, y], i) => ({ id: `n${i + 1}`, x, y, kind: 'node', nodeType: 'corner' })) });
+  const I = (mid, w) => ({ glyph: 'I', masterId: mid, width: w, paths: [bar(w)] });
+  font.glyphs = { I: { name: 'I', unicodes: [0x49], layers: { 'm-cond': I('m-cond', 156), 'm-wide': I('m-wide', 600) } } };
+  font.designspace = {
+    axes: [{ tag: 'wdth', name: 'Width', minimum: 25, default: 25, maximum: 100, inner: '' }],
+    extra: ['<instances><instance stylename="Medium"><location><dimension name="Width" uservalue="62.5"/></location></instance><instance stylename="Too Wide"><location><dimension name="Width" uservalue="400"/></location></instance></instances>'],
+  };
+  return font;
+}
+
+test('interpolate (#68): advances along a linear Width axis, and a line of four at the midpoint', async () => {
+  const s = createSession({ font: widthFont(), glyph: 'I' });
+  const before = JSON.stringify(s.font);
+  const r = await s.tools.interpolate('I', { at: ['wdth=25', 'wdth=50', 'wdth=62.5', 'wdth=75', 'wdth=100'] });
+  assert.deepEqual(r.places.map((p) => p.width), [156, 304, 378, 452, 600]);
+  const line = await runCommand(s, 'interpolate --text IIII wdth=62.5');
+  assert.equal(line.places[0].advance, 1512);
+  assert.deepEqual(line.places[0].glyphs.map((g) => g.x), [0, 378, 756, 1134]);
+  assert.equal(line.shaped, false);
+  // The same line at every named instance: four widths side by side, one per place.
+  const each = await s.tools.interpolate(undefined, { text: 'I', at: 'instances' });
+  assert.deepEqual(each.places.map((p) => [p.place, p.advance]), [['Medium', 378], ['Too Wide', 600]]);
+  assert.equal(JSON.stringify(s.font), before, 'read-only');
+});
+
+test('interpolate (#68): kerning is blended at the place, and a failed glyph is named, not dropped', async () => {
+  const font = widthFont();
+  font.masters[0].kerning = { I: { I: -20 } };
+  font.masters[1].kerning = { I: { I: -60 } };
+  font.glyphs.J = { name: 'J', unicodes: [0x4a], layers: { 'm-cond': { glyph: 'J', masterId: 'm-cond', width: 200, paths: [] } } };
+  const s = createSession({ font, glyph: 'I' });
+  const line = await s.tools.interpolate(undefined, { text: 'IIJI', at: 'wdth=62.5' });
+  const p = line.places[0];
+  assert.deepEqual(p.kerning, [{ pair: 'I I', value: -40 }]);
+  assert.equal(p.kerned, 378 * 3 - 40);
+  assert.equal(p.advance, 378 * 3);
+  assert.deepEqual(p.failed, ['J']);
+  assert.ok(p.glyphs[2].problem, 'J is failed in the line');
+  const raw = await runCommand(s, 'interpolate --text IIJI wdth=62.5 --no-kern');
+  assert.equal(raw.places[0].kerned, raw.places[0].advance);
+});
+
+test('interpolate (#68): an instance outside its axis is flagged and drawn at the axis end', async () => {
+  const font = widthFont();
+  const { instances, problems } = readInstances(font);
+  const wide = instances.find((i) => i.styleName === 'Too Wide');
+  assert.match(wide.outside, /wdth 400 is outside the axis \(25 to 100\)/);
+  assert.match(problems.join('\n'), /Too Wide sits outside its axes/);
+  const r = await createSession({ font, glyph: 'I' }).tools.interpolate('I', { at: 'instances' });
+  const [med, too] = r.places;
+  assert.equal(med.outside, undefined);
+  assert.equal(too.width, 600);
+  assert.match(too.outside, /outside the axis/);
+});
