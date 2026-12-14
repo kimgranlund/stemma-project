@@ -293,7 +293,7 @@ test('modelDigest sorts keys inside objects but keeps the glyph order', async ()
   assert.notEqual(await modelDigest(font), await modelDigest(reordered));
 });
 
-test('a pipeline that creates a glyph keeps its ids with the pipeline line, and a tool with no line spends its ids', async () => {
+test('a pipeline that creates a glyph keeps its ids with the pipeline line, and a record with no line spends its ids', async () => {
   const saved = createSampleFont();
   ensureGlyphIds(saved);
   const a = createSession({ font: structuredClone(saved), glyph: 'n' });
@@ -314,4 +314,9 @@ test('a pipeline that creates a glyph keeps its ids with the pipeline line, and 
   rec.record(null);
   rec.record('glyph n');
   assert.ok(!state.script.some((e) => e.line.startsWith('# ids')));
+  // It spends a queued id too.
+  const queuedId = '01JF00000000000000000000QQ';
+  rec.queueIds(`Q=${queuedId}`);
+  rec.record(null);
+  assert.notEqual(rec.mint('Q', new Set()), queuedId);
 });
