@@ -272,6 +272,9 @@ function glyphFilterValue(key, value) {
   if (exact) return exact;
   const c = vocab.resolve(value, { log: false, expect: scheme });
   if (c && vocab.get(c).scheme === scheme) return vocab.get(c).notation ?? value;
+  // category also matches a glyph's subCategory (Uppercase, Lowercase), which has no scheme: only the font knows
+  // its values, so scopeGlyphs checks it there.
+  if (key === 'category') return value;
   return glyphError(`glyphs(${key}=${value}): ${key} is one of ${notations.join(', ')}.`, '');
 }
 
@@ -289,7 +292,11 @@ function parseGlyphScope(text) {
     for (const part of parts) {
       if (part === 'letters') { filter.category = 'Letter'; continue; }
       const eq = part.indexOf('=');
-      if (eq < 0 || part.includes('(')) glyphFilterKey(eq < 0 ? part : part.slice(0, eq).trim(), part);
+      if (part.includes('(')) glyphFilterKey(eq < 0 ? part : part.slice(0, eq).trim(), part);
+      if (eq < 0) {
+        const k = glyphFilterKey(part, part);
+        glyphError(`glyphs(${part}): give ${k} a value, as in glyphs(${k}=${k === 'case' ? 'lower' : 'Letter'}).`, '');
+      }
       const key = glyphFilterKey(part.slice(0, eq).trim(), part);
       const value = part.slice(eq + 1).trim();
       if (!value) glyphError(`glyphs(${part}): give a value, as in glyphs(${key}=${key === 'case' ? 'lower' : 'Letter'}).`, '');
@@ -493,6 +500,16 @@ export function scopeGlyphs(font, scope, ctx = {}) {
     const missing = scope.names.filter((n) => !font.glyphs[n]);
     if (missing.length === scope.names.length) throw new SelectorError(`No glyphs named ${missing.join(', ')} in this font.`);
     return scope.names.filter((n) => font.glyphs[n]);
+  }
+  const cat = scope.filter.category;
+  if (cat != null && !vocab.enumOf('glyphCategory').includes(cat)) {
+    const subs = [...new Set(all.map((n) => font.glyphs[n].subCategory).filter(Boolean))].sort();
+    const sub = subs.find((x) => x.toLowerCase() === String(cat).toLowerCase());
+    if (!sub) {
+      throw new SelectorError(`glyphs(category=${cat}): category is one of ${vocab.enumOf('glyphCategory').join(', ')}, and no glyph in this font has the subcategory ${cat} either.`,
+        subs.length ? `Subcategories in this font: ${subs.join(', ')}, as in glyphs(category=${subs[0]}).` : 'No glyph in this font has a subcategory.');
+    }
+    scope = { ...scope, filter: { ...scope.filter, category: sub } };
   }
   return all.filter((name) => {
     const g = font.glyphs[name];

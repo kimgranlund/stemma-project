@@ -7,7 +7,7 @@ import { createSampleFont } from '../src/data/sampleFont.js';
 import { createSession } from '../src/agent/session.js';
 import { runCommand, COMMAND_TABLE } from '../src/agent/cli.js';
 import { COMMAND_SPECS, commandSpec, unknownFlags } from '../src/agent/commandSpecs.js';
-import { parseSelector, SelectorError } from '../src/select/selector.js';
+import { parseSelector, SelectorError, scopeGlyphs } from '../src/select/selector.js';
 import { measures } from '../src/measure/index.js';
 
 const fresh = () => createSession({ font: createSampleFont(), glyph: 'n' });
@@ -34,6 +34,7 @@ test('a flag the command does not take is refused before anything changes', asyn
   await assert.rejects(runCommand(s, 'check --strict'), /check: unknown option --strict.*check takes no options/);
   await assert.rejects(runCommand(s, 'metrics n --masters Bold'), /--master <value>/);
   await assert.rejects(runCommand(s, 'metrics n --master=Bold'), /write --master=Bold as --master Bold, with a space/);
+  await assert.rejects(runCommand(s, 'edit moveNodes ids=n4 dx=10 --propose=true'), /--propose takes no value; write --propose alone/);
   assert.equal(JSON.stringify(s.font), before);
   // The refused line is in the script as a failed act, so a replay shows what was tried.
   assert.match(s.scriptText(), /# failed \(person\): .*--propse/);
@@ -44,7 +45,8 @@ test('flags a command declares still work, the why after -- is not read, and par
   assert.deepEqual(unknownFlags('edit', 'moveNodes ids=n4 --propose -- --not-a-flag'), []);
   assert.deepEqual(unknownFlags('apply', 'inkTrap $c1 --depth 0.5stem'), [], 'apply takes treatment parameters as flags');
   assert.deepEqual(unknownFlags('edit', 'moveNodes dx=-10 "--quoted"'), [], 'a negative number or a quoted word is not a flag');
-  assert.deepEqual(unknownFlags('edit', '[{"op":"moveNodes","args":{"ids":["n4"],"dx":0,"dy":8}}, "--x"]'), [], 'a JSON body has no flags');
+  assert.deepEqual(unknownFlags('edit', '[{"op":"moveNodes","args":{"ids":["n4"],"dx":0,"dy":8}}, "--x"]'), [], 'the strings of a JSON body are not flags');
+  assert.deepEqual(unknownFlags('edit', '[{"op":"moveNodes","args":{"ids":["n4"],"dx":0,"dy":8}}] --propse -- Nudge'), ['--propse'], 'a typo after a JSON body is still caught');
   assert.deepEqual(unknownFlags('scene', 'proof "--hello"'), []);
   assert.deepEqual(unknownFlags('metrics', 'n --master=Bold'), ['--master=Bold'], '--name=value is caught, so it is never read as a glyph name');
   const r = await runCommand(s, 'edit moveNodes ids=n4 dx=10 dy=0 --propose -- Nudge');
@@ -67,6 +69,7 @@ test('an unknown glyph filter is a teaching error, never zero matches', () => {
   assert.throws(() => parseSelector('glyphs(case=lower, has(corner[sharp])) / all >> corner'), /has\(\.\.\.\) or uses\(\.\.\.\) are not supported yet/);
   assert.throws(() => parseSelector('glyphs(case=tiny) / all >> corner'), /case is one of upper, lower/);
   assert.throws(() => parseSelector('a,b,case=lower / all >> corner'), /Unknown glyph filter "a"/, 'names and filters do not mix');
+  assert.throws(() => parseSelector('glyphs(case, category=Letter) / all >> corner'), /glyphs\(case\): give case a value, as in glyphs\(case=lower\)/, 'a known filter with no value is told to take one');
   // What worked before still works, spelled as the vocabulary allows.
   assert.deepEqual(parseSelector('glyphs(case=lowercase) / all >> corner').glyphs, { filter: { case: 'lower' } }, 'a label resolves to its notation');
   assert.deepEqual(parseSelector('glyphs(case=Lower) / all >> corner').glyphs, { filter: { case: 'lower' } });
@@ -93,4 +96,51 @@ test('the model spelling "commit" of an export is refused and recorded as a fail
   s.state.exports.set('$p9', { format: 'otf' });
   await assert.rejects(runCommand(s, 'commit $p9'));
   assert.match(s.scriptText(), /# failed \(person\): commit \$p9/);
+});
+
+test('category also matches a subcategory the glyphs of the font carry, as before; one no glyph carries is refused', async () => {
+  const s = fresh();
+  const font = { ...s.font, glyphs: { ...s.font.glyphs, n: { ...s.font.glyphs.n, category: 'Letter', subCategory: 'Lowercase' } } };
+  assert.deepEqual(scopeGlyphs(font, parseSelector('glyphs(category=Lowercase) / all >> corner').glyphs), ['n']);
+  assert.deepEqual(scopeGlyphs(font, parseSelector('glyphs(category=lowercase) / all >> corner').glyphs), ['n'], 'matched without regard to case');
+  assert.throws(() => scopeGlyphs(font, parseSelector('glyphs(category=Uppercase) / all >> corner').glyphs), /category is one of .*no glyph in this font has the subcategory Uppercase[\s\S]*Subcategories in this font: Lowercase/);
+});
+
+test('every CLI line the model tools spell, and every line derive records, uses only flags its command declares', async () => {
+  const { createModelTools } = await import('../src/tools/modelTools.js');
+  const { registry } = await import('../src/kernel/index.js');
+  const mt = createModelTools(registry);
+  // A sample value for every property of a schema, and one input per value of each enum, so every branch of cli() that adds a flag runs.
+  const sample = (/** @type {any} */ sc, depth = 0) => {
+    if (!sc || depth > 3) return 'x';
+    if (sc.enum) return sc.enum[0];
+    const type = Array.isArray(sc.type) ? sc.type.find((t) => t !== 'null') : sc.type;
+    if (type === 'boolean') return true;
+    if (type === 'number' || type === 'integer') return 1;
+    if (type === 'array') return [sample(sc.items, depth + 1)];
+    if (type === 'object') return Object.fromEntries(Object.entries(sc.properties ?? {}).map(([k, v]) => [k, sample(v, depth + 1)]));
+    return 'x';
+  };
+  let checked = 0;
+  for (const def of mt.definitions()) {
+    const props = def.input_schema.properties ?? {};
+    const base = sample(def.input_schema);
+    const inputs = [base, ...Object.entries(props).flatMap(([k, v]) => (/** @type {any} */ (v).enum ?? []).map((e) => ({ ...base, [k]: e })))];
+    for (const input of inputs) {
+      for (const view of [null, { glyph: 'n', master: 'Bold' }]) {
+        let line;
+        try { line = mt.cliLine(def.name, input, view); } catch { continue; } // an input cli() cannot spell is not a line it writes
+        if (!line) continue;
+        const sp = line.indexOf(' ');
+        const cmd = (sp < 0 ? line : line.slice(0, sp)).toLowerCase();
+        if (!Object.hasOwn(COMMAND_SPECS, cmd)) continue;
+        assert.deepEqual(unknownFlags(cmd, sp < 0 ? '' : line.slice(sp + 1)), [], `${def.name} spells ${line}`);
+        checked++;
+      }
+    }
+  }
+  assert.ok(checked > 50, `checked ${checked} lines`);
+  // derive's recorded line and its restore line carry every field of a recipe.
+  const full = 'derive set m-light --angle 9 --style "Light Italic" --swap n=v --overlap keep --off --styleMapStyleName italic --ps Sample-LightItalic';
+  assert.deepEqual(unknownFlags('derive', full.slice('derive '.length)), []);
 });

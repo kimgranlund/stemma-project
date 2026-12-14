@@ -91,7 +91,7 @@ export const COMMAND_SPECS = {
   ask: { effect: 'view' },
   answer: { effect: 'view' },
   sample: { effect: 'view', flags: { rtl: 'bool', size: 'value', group: 'value', lang: 'value', features: 'value', build: 'value', target: 'value', at: 'value', text: 'value' } },
-  derive: { effect: 'edit', flags: { on: 'bool', off: 'bool', angle: 'value', style: 'value', ps: 'value', swap: 'value', overlap: 'value', glyph: 'value' } },
+  derive: { effect: 'edit', flags: { on: 'bool', off: 'bool', angle: 'value', style: 'value', styleMapStyleName: 'value', ps: 'value', swap: 'value', overlap: 'value', glyph: 'value' } },
   reference: { effect: 'edit' },
   gap: { effect: 'view' },
   report: { effect: 'browser' },
@@ -114,7 +114,7 @@ export function commandSpec(cmd) {
 
 /**
  * The --flags of a line that its command does not declare, read before the line runs. Words are read as
- * typed: a quoted word ("--x") is a value, never a flag, and a body in JSON ([...] or {...}) has no flags.
+ * typed: a quoted word ("--x") is a value, never a flag, and a body in JSON keeps its strings quoted, so its words are not flags.
  * Reading stops at a lone -- (the why). --name=value counts as --name, so the error can teach the spelling.
  * @param {string} cmd @param {string} rest the line after the command word, as typed
  * @returns {string[]}
@@ -125,7 +125,8 @@ export function unknownFlags(cmd, rest) {
   const flags = spec.flags ?? {};
   const out = [];
   for (const tok of rest.match(/(?:"[^"]*"|'[^']*'|[^\s"']+|["'])+/g) ?? []) {
-    if (tok === '--' || tok.startsWith('[') || tok.startsWith('{')) break;
+    // A body in JSON keeps its strings quoted, so only a bare word reads as a flag, after the body too.
+    if (tok === '--') break;
     const m = tok.match(/^--([A-Za-z][\w-]*)(=.*)?$/);
     if (m && (m[2] !== undefined || !Object.hasOwn(flags, m[1]))) out.push(tok);
   }
@@ -142,6 +143,11 @@ export function unknownFlagError(cmd, bad) {
   const takes = flags.length ? `${cmd} takes ${flags.join(', ')}` : `${cmd} takes no options`;
   // --master=Bold is a known flag spelled with =; teach the spelling instead of calling it unknown.
   const spelled = bad.map((b) => b.match(/^--([\w-]+)=(.*)$/)).find((m) => m && Object.hasOwn(spec.flags ?? {}, m[1]));
-  if (spelled) return new Error(`${cmd}: write ${spelled[0]} as --${spelled[1]} ${spelled[2]}, with a space. ${takes}.`);
+  if (spelled) {
+    const kind = /** @type {Record<string, string>} */ (spec.flags)[spelled[1]];
+    return new Error(kind === 'bool'
+      ? `${cmd}: --${spelled[1]} takes no value; write --${spelled[1]} alone. ${takes}.`
+      : `${cmd}: write ${spelled[0]} as --${spelled[1]} ${spelled[2]}, with a space. ${takes}.`);
+  }
   return new Error(`${cmd}: unknown option${bad.length === 1 ? '' : 's'} ${bad.join(', ')}; ${bad.length === 1 ? 'it is' : 'they are'} not an option of ${cmd}. ${takes}.`);
 }
