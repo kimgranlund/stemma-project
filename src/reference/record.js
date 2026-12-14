@@ -85,7 +85,10 @@ export function checkRecord(rec) {
   const objects = (/** @type {any} */ xs) => Array.isArray(xs) && xs.every((x) => x && typeof x === 'object' && !Array.isArray(x));
   for (const k of ['images', 'panels', 'glyphs', 'traits', 'scores']) if (!objects(rec[k])) bad.push(`${k} is not a list of objects`);
   const strings = (/** @type {any} */ xs) => xs === undefined || (Array.isArray(xs) && xs.every((x) => typeof x === 'string'));
-  for (const k of ['traits', 'scores']) if (objects(rec[k])) rec[k].forEach((/** @type {any} */ x, /** @type {number} */ i) => { if (!strings(x.evidence)) bad.push(`${k}[${i}].evidence is not a list of glyph ids`); });
+  for (const k of ['traits', 'scores']) if (objects(rec[k])) rec[k].forEach((/** @type {any} */ x, /** @type {number} */ i) => {
+    if (!Array.isArray(x.evidence) || !strings(x.evidence)) bad.push(`${k}[${i}].evidence is not a list of glyph ids`);
+    if (!strings(x.judged)) bad.push(`${k}[${i}].judged is not a list of field names`);
+  });
   for (const k of ['panels', 'glyphs']) if (objects(rec[k])) rec[k].forEach((/** @type {any} */ x, /** @type {number} */ i) => { if (typeof x.id !== 'string') bad.push(`${k}[${i}].id is not text`); });
   if (bad.length > before) return bad;
   const glyphs = new Set((rec.glyphs ?? []).map((/** @type {any} */ g) => g.id));

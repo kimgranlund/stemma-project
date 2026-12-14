@@ -29,9 +29,11 @@ export function keepReferences({ session, store, hooks }) {
     }
     // The revision rides on this save's own extra, so overlapping saves each mark only what they wrote.
     extra.referencesRev = session.state.referencesRev;
+    extra.referencesProject = session.font.project?.manifest?.id ?? null;
   });
   hooks.afterSave.push((extra) => {
-    if (extra.referencesRev != null) session.referencesSaved(extra.referencesRev);
+    // A save that lands after another project opened marks nothing in the new one.
+    if (extra.referencesRev != null && extra.referencesProject === (session.font.project?.manifest?.id ?? null)) session.referencesSaved(extra.referencesRev);
   });
 
   hooks.afterOpen.push(async (out, { projectId: id }) => {
