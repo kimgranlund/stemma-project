@@ -17,6 +17,7 @@
 // once        (tokens, session, cmd) -> why the line must not run again on replay, or null
 // returnsSet  true when the result is a named set ($c1) a later command can take
 // alias       the command this one spells another way; it shares that command's declaration
+// takesSet    where a piped set ($_) goes when the stage does not name it: 'first' word or 'last' before the why
 
 /** @typedef {'read' | 'view' | 'edit' | 'file' | 'browser' | 'help'} Effect */
 /**
@@ -27,6 +28,7 @@
  * @property {(tokens: string[], session: any, cmd: string) => string | null} [once]
  * @property {boolean} [returnsSet]
  * @property {string} [alias]
+ * @property {'first' | 'last'} [takesSet] where the command reads a set it is piped (| passes $_): its first word, or its last before the why
  */
 
 /** --plan: what the line would do, kept nowhere; --json: that plan as data. runCommand reads both itself. */
@@ -40,8 +42,8 @@ export const COMMAND_SPECS = {
   context: { alias: 'status' },
   find: { effect: 'read', flags: { as: 'value' }, returnsSet: true },
   select: { effect: 'view', flags: { ids: 'value', none: 'bool' } },
-  inspect: { effect: 'read', flags: { full: 'bool' } },
-  measure: { effect: 'read' },
+  inspect: { effect: 'read', flags: { full: 'bool' }, takesSet: 'first' },
+  measure: { effect: 'read', takesSet: 'last' },
   uses: { effect: 'read', flags: MASTER },
   metrics: { effect: 'read', flags: MASTER },
   kerning: { effect: 'read', flags: MASTER },
@@ -71,7 +73,7 @@ export const COMMAND_SPECS = {
   help: { effect: 'help' },
   describe: { alias: 'help' },
   define: { effect: 'help' },
-  apply: { effect: 'edit', flags: { ...PLAN_FLAGS, ids: 'value', bake: 'bool', live: 'bool', propose: 'bool', mode: 'value', why: 'value' }, params: true },
+  apply: { effect: 'edit', flags: { ...PLAN_FLAGS, ids: 'value', bake: 'bool', live: 'bool', propose: 'bool', mode: 'value', why: 'value' }, params: true, takesSet: 'last' },
   cuts: { effect: 'read', flags: { master: 'value', at: 'value', r: 'value' } },
   tune: { effect: 'edit', flags: { glyph: 'value', clear: 'value', preview: 'bool' }, params: true },
   recipes: { effect: 'edit', flags: { ...PLAN_FLAGS, build: 'bool', replace: 'bool', propose: 'bool' } },

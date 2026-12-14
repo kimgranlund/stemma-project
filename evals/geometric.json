@@ -2209,6 +2209,60 @@
    ]
   },
   {
+   "id": "treat-pipe-find-apply-check",
+   "category": "treatment",
+   "request": "Put 20-unit ink traps on the sharp inside corners of n and check them, all in one go.",
+   "calls": [
+    "find 'n / all >> corner[concave][sharp]' | apply inkTrap --depth 20 | check -- Traps on n"
+   ],
+   "expect": [
+    {
+     "result": "committed",
+     "equals": true
+    },
+    {
+     "result": "undoLabel",
+     "equals": "Traps on n"
+    },
+    {
+     "treatment": "n/Light",
+     "type": "inkTrap",
+     "count": 1,
+     "target": "n19",
+     "params": {
+      "depth": 20
+     }
+    },
+    {
+     "treatment": "n/Bold",
+     "type": "inkTrap",
+     "count": 1,
+     "target": "n19"
+    },
+    {
+     "openProposals": 0
+    }
+   ]
+  },
+  {
+   "id": "select-set-algebra-minus",
+   "category": "select",
+   "request": "Which sharp corners in n are not inside corners?",
+   "calls": [
+    "find 'n / all >> corner[sharp]' --as $sharp ; find 'n / all >> corner[concave]' --as $in",
+    "inspect $sharp - $in --full"
+   ],
+   "expect": [
+    {
+     "result": "count",
+     "equals": 12
+    },
+    {
+     "unchanged": true
+    }
+   ]
+  },
+  {
    "id": "model-edit-middle",
    "category": "model",
    "request": "Add a point in the middle of n's shoulder (as the chat agent's edit tool call).",

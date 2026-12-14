@@ -4,6 +4,8 @@
 //   find glyphs(all) / masters(all) >> corner[concave][turnAngle>=80]
 //   find n / all >> corner[concave] --as $traps      (names the result set)
 //   inspect $c1
+//   find n / all >> corner[concave][sharp] | apply inkTrap --depth 20 | check -- Traps   (one pipeline, one undo step; pipeline.js)
+//   find … --as $a ; find … --as $b ; inspect $a & $b     (; runs lines in turn; & + - combine sets for the line)
 //   edit insertNode segment=s7 at.arc=0.5 -- Add a point in the middle
 //   edit [{"op":"moveNodes","args":{"ids":["n4"],"dx":0,"dy":8}}]
 //   edit ... --propose        propose ...     (a proposal instead of a direct edit)
@@ -60,6 +62,7 @@ import { registry } from '../kernel/index.js';
 import { vocab } from '../vocab/index.js';
 import { COMMANDS } from '../tools/commands.js';
 import { commandSpec, unknownFlags, unknownFlagError, takeFlags } from './commandSpecs.js';
+import { commandParts, runPipeline, expandSetAlgebra } from './pipeline.js';
 import { VIEW_FLAGS } from '../tools/modelTools.js';
 import { SCENES, sceneById } from '../core/scenes.js';
 import { namesForText, defaultProofText } from '../core/text.js';
@@ -109,7 +112,10 @@ const APPLY_OPTIONS = new Set(['mode', 'why']);
 
 /** "inkTrap $c1 --depth 0.5stem --bake" -> [treatment, target, params, options] */
 export function parseApply(rest) {
-  const toks = tokenize(rest);
+  // The words after a lone -- are the why, as for edit: never a parameter.
+  const [body, ...whyParts] = rest.split(/\s+--(?:\s+|$)/);
+  const why = whyParts.join(' -- ').trim();
+  const toks = tokenize(body);
   if (!toks.length) throw new Error("apply: name a treatment, such as apply inkTrap $c1 --depth 0.5stem");
   // The treatment may be several words ("ink traps"): take the longest run of leading words the lexicon knows.
   let take = 1;
@@ -135,6 +141,7 @@ export function parseApply(rest) {
     if (value === undefined) throw new Error(`apply: --${key} needs a value`);
     (APPLY_OPTIONS.has(key) ? options : params)[key] = coerce(value);
   }
+  if (why && options.why === undefined) options.why = why;
   return [treatment, ids ?? (target.length ? target.join(' ') : undefined), params, options];
 }
 
@@ -651,59 +658,18 @@ export async function runCommand(session, line, { record = true } = {}) {
   if (req) { session.words?.note(req[1]); return null; }
   if (/^#\s*end of request$/.test(text)) { session.words?.note(null); return null; }
   if (!text || text.startsWith('#')) return null;
-  const sp = text.indexOf(' ');
-  const cmd = (sp < 0 ? text : text.slice(0, sp)).toLowerCase();
-  const rest = sp < 0 ? '' : text.slice(sp + 1).trim();
-  if (Object.hasOwn(COMMAND_TABLE, cmd)) {
-    // A flag the command doesn't take is refused before anything runs, never read as a glyph name or a parameter.
-    const bad = unknownFlags(cmd, rest);
-    if (bad.length) {
-      const err = unknownFlagError(cmd, bad);
-      if (record) session.recordLine?.(text, { by: 'person', before: session.scriptBegin?.(), error: err.message });
-      throw err;
-    }
-    // --plan runs the line as a dry run: its diff, nothing kept, and a comment in the script, since replaying it changes nothing.
-    if (Object.hasOwn(commandSpec(cmd).flags ?? {}, 'plan')) {
-      const taken = takeFlags(rest, ['plan', 'json']);
-      const refuse = (/** @type {string} */ message) => {
-        if (record) session.recordLine?.(text, { by: 'person', before: session.scriptBegin?.(), error: message });
-        throw new Error(message);
-      };
-      // Words after a lone -- are the why; a --plan there would be read as words and the edit would run for real.
-      const late = rest.split(/\s+--\s+/).slice(1).join(' -- ').match(/(?:^|\s)--(plan|json)(?=\s|$)/);
-      if (late) refuse(`${cmd}: --${late[1]} goes before the -- why, as in ${cmd} … --${late[1]} -- why; after it, it would be part of the why and the edit would run.`);
-      if (taken.found.has('json') && !taken.found.has('plan')) refuse(`${cmd}: --json prints a plan as data; give it with --plan, as in ${cmd} … --plan --json`);
-      if (taken.found.has('plan') && (cmd === 'propose' || takeFlags(taken.rest, ['propose']).found.has('propose'))) {
-        refuse(`${cmd}: --plan shows what the line would do and keeps nothing; ${cmd === 'propose' ? 'propose' : '--propose'} keeps it to accept later. Give one.`);
-      }
-      if (taken.found.has('plan')) {
-        let r;
-        try {
-          r = await COMMAND_TABLE[cmd]({ session, t: session.tools, rest: taken.rest, cmd, plan: true });
-        } catch (err) {
-          refuse(String(/** @type {any} */ (err)?.message ?? err));
-        }
-        // One comment line, so a body written over several lines stays commented.
-        if (record) session.noteLine?.(`# plan: ${text.replace(/\s*\n\s*/g, ' ')}`);
-        return taken.found.has('json') || typeof r?.text !== 'string' ? r : r.text;
-      }
-    }
-    // A browser step (a form, a download) is a note in the script, so a replay does not repeat it.
-    if (commandSpec(cmd).effect === 'browser') {
-      const r = await COMMAND_TABLE[cmd]({ session, t: session.tools, rest, cmd });
-      if (record) session.noteLine?.(`# ${text} (a browser step, not replayed)`);
-      return r;
-    }
-    // A step that cannot be undone, or that writes outside the editor, is a note too: a replay never repeats it.
-    const once = notReplayed(session, cmd, rest);
-    if (once) {
-      const r = await COMMAND_TABLE[cmd]({ session, t: session.tools, rest, cmd });
-      if (record) session.noteLine?.(`# ${text} (${once}; not replayed)`);
-      return r;
-    }
+  // a ; b runs each part as its own line; a | b is one pipeline, recorded as one act (pipeline.js).
+  const sequence = commandParts(text, ';');
+  if (sequence) {
+    const out = [];
+    for (const part of sequence) out.push(await runCommand(session, part, { record }));
+    return out;
+  }
+  const stages = commandParts(text, '|');
+  if (stages) {
     const before = record ? session.scriptBegin?.() : undefined;
     try {
-      const r = await COMMAND_TABLE[cmd]({ session, t: session.tools, rest, cmd });
+      const r = await runPipeline(session, stages, (stage) => runCommand(session, stage, { record: false }));
       if (record) session.recordLine?.(text, { by: 'person', before });
       return r;
     } catch (err) {
@@ -711,9 +677,88 @@ export async function runCommand(session, line, { record = true } = {}) {
       throw err;
     }
   }
+  const sp = text.indexOf(' ');
+  const cmd = (sp < 0 ? text : text.slice(0, sp)).toLowerCase();
+  let rest = sp < 0 ? '' : text.slice(sp + 1).trim();
+  if (Object.hasOwn(COMMAND_TABLE, cmd)) {
+    // $a & $b, $a + $b, $a - $b: a set for this line only, gone when it ends.
+    const sets = session.state?.sets;
+    const algebra = sets ? expandSetAlgebra(sets, rest, () => `$_${++lineSets}`) : { rest, made: [] };
+    rest = algebra.rest;
+    try {
+      return await runOne(session, text, cmd, rest, record);
+    } finally {
+      for (const h of algebra.made) sets.delete(h);
+    }
+  }
   const k = session.skills?.get(cmd);
   if (k) throw new Error(`"${cmd}" is a skill, not a command. Send /${cmd} in the chat to use it, or run "skill ${cmd}" to read it.`);
   throw new Error(`Unknown command "${cmd}". Commands: ${COMMANDS.join(', ')}.`);
+}
+
+/** A counter for the sets set algebra makes, so two in one line never share a name. */
+let lineSets = 0;
+
+/**
+ * One command, known to the table, with its words as typed (text) and after set algebra (rest).
+ * @param {any} session @param {string} text @param {string} cmd @param {string} rest @param {boolean} record
+ */
+async function runOne(session, text, cmd, rest, record) {
+  // A flag the command doesn't take is refused before anything runs, never read as a glyph name or a parameter.
+  const bad = unknownFlags(cmd, rest);
+  if (bad.length) {
+    const err = unknownFlagError(cmd, bad);
+    if (record) session.recordLine?.(text, { by: 'person', before: session.scriptBegin?.(), error: err.message });
+    throw err;
+  }
+  // --plan runs the line as a dry run: its diff, nothing kept, and a comment in the script, since replaying it changes nothing.
+  if (Object.hasOwn(commandSpec(cmd).flags ?? {}, 'plan')) {
+    const taken = takeFlags(rest, ['plan', 'json']);
+    const refuse = (/** @type {string} */ message) => {
+      if (record) session.recordLine?.(text, { by: 'person', before: session.scriptBegin?.(), error: message });
+      throw new Error(message);
+    };
+    // Words after a lone -- are the why; a --plan there would be read as words and the edit would run for real.
+    const late = rest.split(/\s+--\s+/).slice(1).join(' -- ').match(/(?:^|\s)--(plan|json)(?=\s|$)/);
+    if (late) refuse(`${cmd}: --${late[1]} goes before the -- why, as in ${cmd} … --${late[1]} -- why; after it, it would be part of the why and the edit would run.`);
+    if (taken.found.has('json') && !taken.found.has('plan')) refuse(`${cmd}: --json prints a plan as data; give it with --plan, as in ${cmd} … --plan --json`);
+    if (taken.found.has('plan') && (cmd === 'propose' || takeFlags(taken.rest, ['propose']).found.has('propose'))) {
+      refuse(`${cmd}: --plan shows what the line would do and keeps nothing; ${cmd === 'propose' ? 'propose' : '--propose'} keeps it to accept later. Give one.`);
+    }
+    if (taken.found.has('plan')) {
+      let r;
+      try {
+        r = await COMMAND_TABLE[cmd]({ session, t: session.tools, rest: taken.rest, cmd, plan: true });
+      } catch (err) {
+        refuse(String(/** @type {any} */ (err)?.message ?? err));
+      }
+      // One comment line, so a body written over several lines stays commented.
+      if (record) session.noteLine?.(`# plan: ${text.replace(/\s*\n\s*/g, ' ')}`);
+      return taken.found.has('json') || typeof r?.text !== 'string' ? r : r.text;
+    }
+  }
+  // A browser step (a form, a download) is a note in the script, so a replay does not repeat it.
+  if (commandSpec(cmd).effect === 'browser') {
+    const r = await COMMAND_TABLE[cmd]({ session, t: session.tools, rest, cmd });
+    if (record) session.noteLine?.(`# ${text} (a browser step, not replayed)`);
+    return r;
+  }
+  // A step that cannot be undone, or that writes outside the editor, is a note too: a replay never repeats it.
+  const once = notReplayed(session, cmd, rest);
+  if (once) {
+    const r = await COMMAND_TABLE[cmd]({ session, t: session.tools, rest, cmd });
+    if (record) session.noteLine?.(`# ${text} (${once}; not replayed)`);
+    return r;
+  }
+  const before = record ? session.scriptBegin?.() : undefined;
+  try {
+    const r = await COMMAND_TABLE[cmd]({ session, t: session.tools, rest, cmd });
+    if (record) session.recordLine?.(text, { by: 'person', before });
+    return r;
+  } catch (err) {
+    if (record) session.recordLine?.(text, { by: 'person', before, error: String(/** @type {any} */ (err)?.message ?? err) });
+    throw err;
+  }
 }
 
 /** "sample save EVE EVE --at 'last E' --size 96" and the other sample actions, as files.sample and files.compare take them. */
