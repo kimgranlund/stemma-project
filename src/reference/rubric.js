@@ -130,16 +130,9 @@ export function scoreSet(set, glyphs, measures) {
 
   // Contrast reads the glyphs that have a thin stroke at all: a 1 or a 7 may have none, which is
   // the design, not a lapse. The grade is how alike their hairlines are.
-  const thick = fm.filter((x) => x.stroke.thick > 0);
-  const lined = thick.filter((x) => x.stroke.thin <= 0.6 * x.stroke.thick);
-  const cs = lined.length >= 2 ? lined : thick;
+  const { glyphs: cs, thin, floor } = hairlinesOf(fm);
   const ratios = cs.map((x) => x.stroke.thin / x.stroke.thick);
   const c = median(ratios);
-  // A hairline one to three pixels wide is mostly rounding: one pixel either way moves the
-  // ratio by a band or more. At that scale the position stands, with low confidence, and the
-  // grade is withheld rather than read from pixel steps.
-  const thin = median(cs.map((x) => x.stroke.thin)) ?? 0;
-  const floor = cs.length > 0 && thin <= 3;
   const cg = graded(ratios, cs);
   out.push({ category: 'design-quality:contrast', set, position: c == null ? null : { value: round(c), ...withLabel(contrastBand(c)), scale: 'PANOSE Contrast (2.5, 4.5): thinnest over thickest stroke' },
     ...(floor ? { grade: null, cv: cg.cv, confidence: round(Math.min(1, thin / 6) * (cg.confidence ?? 0)) } : cg),
@@ -199,6 +192,23 @@ export function scoreSet(set, glyphs, measures) {
   out.push({ category: 'specimen:character-set-coverage', set, position: { value: glyphs.length, label: `${glyphs.length} glyphs`, scale: 'count; categories need the judged labels' }, grade: null, confidence: null, basis: 'judged', evidence: glyphs.map((g) => g.id) });
   out.push(open('specimen:family-structure', set, 'stated by the source and judged across panels'));
   return out;
+}
+
+/**
+ * The glyphs contrast is read from: those with a hairline (thin at most 0.6 of thick), or every
+ * glyph with a stroke when fewer than two have one; with their median hairline and whether it is
+ * at the resolution floor. A hairline one to three pixels wide is mostly rounding: one pixel
+ * either way moves the ratio by a band or more, so at the floor the contrast grade and the
+ * contrast outliers are withheld rather than read from pixel steps.
+ * @param {GlyphMeasures[]} ms glyphs at the set's main height
+ * @returns {{ glyphs: GlyphMeasures[], thin: number, floor: boolean, lined: boolean }}
+ */
+export function hairlinesOf(ms) {
+  const thick = ms.filter((x) => x.stroke.thick > 0 && x.stroke.median > 0);
+  const lined = thick.filter((x) => x.stroke.thin <= 0.6 * x.stroke.thick);
+  const glyphs = lined.length >= 2 ? lined : thick;
+  const thin = median(glyphs.map((x) => x.stroke.thin)) ?? 0;
+  return { glyphs, thin, floor: glyphs.length > 0 && thin <= 3, lined: lined.length >= 2 };
 }
 
 /**

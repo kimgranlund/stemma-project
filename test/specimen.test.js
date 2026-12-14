@@ -142,6 +142,16 @@ test('a set with lapses grades low and names the glyphs', () => {
   assert.match(by['design-quality:proportion'].note, /off the line's height: g10/);
 });
 
+test('an empty set gets no floor note, and the graded glyphs are in the evidence', () => {
+  const by = Object.fromEntries(scoreSet('set', [], []).map((s) => [s.category, s]));
+  assert.doesNotMatch(by['design-quality:contrast'].note, /resolution floor/);
+  assert.equal(by['specimen:fill-and-lining'].position, null);
+  const glyphs = Array.from({ length: 6 }, (_, i) => ({ id: `g${i}`, line: 1, box: { x0: i * 40, y0: i === 5 ? 10 : 0, x1: i * 40 + 30, y1: 50 }, parts: [], pixels: 1 }));
+  const measures = glyphs.map((g) => ({ id: g.id, width: 30, height: g.box.y1 - g.box.y0, proportion: 0.6, stroke: { median: 8, thin: 4, thick: 8 }, contrast: 0.5, detached: [], balls: [], lineFill: null }));
+  const p = scoreSet('set', glyphs, measures).find((s) => s.category === 'design-quality:proportion');
+  assert.ok(p.evidence.includes('g5'), 'the short glyph the grade names is in the evidence');
+});
+
 test('a line of symbols, whose heights differ by design, does not lower the alignment grade', () => {
   const box = (/** @type {number} */ i, /** @type {number} */ line, /** @type {number} */ h) => ({ x0: i * 40, y0: line * 100 + 50 - h, x1: i * 40 + 30, y1: line * 100 + 50 });
   const heights = [[50, 50, 50, 50, 50, 50], [60, 35, 35, 60, 61, 50]];
@@ -200,4 +210,7 @@ test('the kept Fab Figures record is sound and shows what the page shows', () =>
   assert.ok(kept.traits.some((t) => t.concept === 'specimen:line-fill'));
   assert.equal(kept.source.url, null);
   assert.ok(!JSON.stringify(kept).includes('rgba'), 'no pixels');
+  // Its hairlines are about 3 px, the resolution floor: no contrast grade, and no contrast outliers.
+  assert.ok(kept.scores.filter((s) => s.category === 'design-quality:contrast').every((s) => s.grade === null && /resolution floor/.test(s.note)));
+  assert.ok(!kept.traits.some((t) => t.concept === 'design-quality:contrast'));
 });

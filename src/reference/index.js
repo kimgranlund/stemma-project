@@ -21,7 +21,7 @@ import { scoringMatrix } from './matrix.js';
 import { splitPanels, panelInk, glyphsOf } from './specimen.js';
 import { measureGlyph, outliersOf } from './traits.js';
 import { panelKind } from './kinds.js';
-import { scoreSet, fullHeight } from './rubric.js';
+import { scoreSet, fullHeight, hairlinesOf } from './rubric.js';
 import { traitsOf, checkRecord, RECORD_SCHEMA } from './record.js';
 import { polygonArea, bboxOf } from '../core/geometry.js';
 /** @import { RGBAImage } from './png.js' */
@@ -288,9 +288,8 @@ export function ingestSpecimen(img, { id, source, family = null, hash = null }) 
       // where the rubric withholds the contrast grade for the same reason.
       const isFull = fullHeight(set);
       const full = new Set(set.filter(isFull).map((g) => g.id));
-      const lined = sms.filter((x) => full.has(x.id) && x.stroke.thick > 0 && x.stroke.thin <= 0.6 * x.stroke.thick);
-      const thin = lined.map((x) => x.stroke.thin).sort((a, b) => a - b)[Math.floor(lined.length / 2)] ?? 0;
-      if (thin > 3) outliers.push(...outliersOf(lined).filter((o) => o.measure === 'contrast'));
+      const h = hairlinesOf(sms.filter((x) => full.has(x.id)));
+      if (h.lined && !h.floor) outliers.push(...outliersOf(h.glyphs).filter((o) => o.measure === 'contrast'));
     }
   }
   /** @type {import('./record.js').SpecimenRecord} */
