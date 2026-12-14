@@ -505,7 +505,7 @@ test('#295: each line sits where its share of the way across the stroke says, an
   for (const m of font.masters) {
     const layer = font.glyphs.o.layers[m.id];
     const count = 4;
-    const r = fillLines.plan(layer, 'shape:*', { count, weight: 6 }, { unitsPerEm: 1000 });
+    const r = fillLines.plan(layer, 'shape:*', { pattern: 'concentric', count, weight: 6 }, { unitsPerEm: 1000 });
     assert.equal(r.ok, true, r.reason);
     const [outer, counter] = layer.paths.map((p) => flattenPath(p, 64)).sort((a, b) => Math.abs(polygonArea(b)) - Math.abs(polygonArea(a)));
     const dist = (p, poly) => Math.min(...poly.map((a, i) => { const b = poly[(i + 1) % poly.length]; const dx = b.x - a.x, dy = b.y - a.y; const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy))); return Math.hypot(a.x + dx * t - p.x, a.y + dy * t - p.y); }));
@@ -528,7 +528,7 @@ test('#295: each line sits where its share of the way across the stroke says, an
 test('#295: bake and OTF export keep the lines; a glyph the pattern cannot fill is skipped with its reason', async () => {
   const { compileFonts } = await import('../src/export/compile.js');
   const s = createSession({ font: createSampleFont(), glyph: 'o' });
-  await runCommand(s, 'apply fillLines o n --count 5');
+  await runCommand(s, 'apply fillLines o n --pattern concentric --count 5');
   const n = s.font.glyphs.n.layers['m-light'];
   assert.equal(n.treatments, undefined, 'n was skipped in every master, so it carries nothing');
   const otf = await compileFonts(s.font, { format: 'otf' });
@@ -541,7 +541,7 @@ test('#295: bake and OTF export keep the lines; a glyph the pattern cannot fill 
     assert.equal(layer.paths.length, 10);
   }
   // The refusals say why.
-  const plan = (layer, target = 'shape:*', params = { count: 5 }) => fillLines.plan(layer, target, params, {});
+  const plan = (layer, target = 'shape:*', params = { pattern: 'concentric', count: 5 }) => fillLines.plan(layer, target, params, {});
   assert.match(plan(createSampleFont().glyphs.n.layers['m-light']).reason, /waist or a hollow/);
   const two = makeLayer('B', 'm', 600, [
     { points: [[0, 0], [600, 0], [600, 600], [0, 600]] },
@@ -564,19 +564,19 @@ test('#295 review: a path target takes its counters, a counter alone is refused,
   const o = font.glyphs.o.layers['m-light'];
   const [outer, counter] = [...o.paths].sort((a, b) => Math.abs(polygonArea(flattenPath(b, 16))) - Math.abs(polygonArea(flattenPath(a, 16))));
   // The outer path brings its counter: the lines go round it and the counter is replaced, not left as a stray contour.
-  const r = fillLines.plan(o, `shape:${outer.id}`, { count: 3 }, {});
+  const r = fillLines.plan(o, `shape:${outer.id}`, { pattern: 'concentric', count: 3 }, {});
   assert.equal(r.ok, true, r.reason);
   assert.deepEqual([...r.replace].sort(), [outer.id, counter.id].sort());
   assert.equal(r.contours, 6);
-  assert.match(fillLines.plan(o, `shape:${counter.id}`, { count: 3 }, {}).reason, /is a counter/);
+  assert.match(fillLines.plan(o, `shape:${counter.id}`, { pattern: 'concentric', count: 3 }, {}).reason, /is a counter/);
   // An inset of half the stroke or more leaves no room.
-  assert.match(fillLines.plan(o, 'shape:*', { count: 3, inset: 200 }, {}).reason, /leaves no room/);
+  assert.match(fillLines.plan(o, 'shape:*', { pattern: 'concentric', count: 3, inset: 200 }, {}).reason, /leaves no room/);
   // A weight past the bend of the line makes its edges cross: refused, not drawn tangled.
-  assert.match(fillLines.plan(o, 'shape:*', { count: 1, weight: 900 }, {}).reason, /too tight|edges would cross/);
+  assert.match(fillLines.plan(o, 'shape:*', { pattern: 'concentric', count: 1, weight: 900 }, {}).reason, /too tight|edges would cross/);
   // The lines take the place of the first path they replace.
   const s = createSession({ font: createSampleFont(), glyph: 'n' });
   const sq = makeLayer('sq', 'm-light', 600, [{ points: [[0, 0], [400, 0], [400, 400], [0, 400]] }, { points: [[500, 0], [600, 0], [600, 100], [500, 100]] }]);
-  const plan2 = fillLines.plan(sq, `shape:${sq.paths[0].id}`, { count: 2 }, {});
+  const plan2 = fillLines.plan(sq, `shape:${sq.paths[0].id}`, { pattern: 'concentric', count: 2 }, {});
   assert.equal(plan2.ok, true, plan2.reason);
   const draft = structuredClone(sq);
   fillLines.apply(draft, `shape:${sq.paths[0].id}`, plan2);
@@ -586,11 +586,11 @@ test('#295 review: a path target takes its counters, a counter alone is refused,
   edit({ type: 'inkTrap', target: { node: 'n19' }, params: { depth: 20 } });
   assert.throws(() => edit({ type: 'fillLines', target: { shape: '*' } }), /t1 \(inkTrap\) already sits on p\d+, which this fillLines replaces; detach or bake t1 first/);
   const t = createSession({ font: createSampleFont(), glyph: 'o' });
-  t.tools.edit([{ op: 'attachTreatment', args: { type: 'fillLines', target: { shape: '*' }, params: { count: 3 } } }], { why: 'lines' });
+  t.tools.edit([{ op: 'attachTreatment', args: { type: 'fillLines', target: { shape: '*' }, params: { pattern: 'concentric', count: 3 } } }], { why: 'lines' });
   assert.throws(() => t.tools.edit([{ op: 'attachTreatment', args: { type: 'fillLines', target: { shape: outer.id } } }], { why: 'again' }), /already sits on/);
   // A glyph/master/path address names the glyph and the path.
   const u = createSession({ font: createSampleFont(), glyph: 'n' });
-  const res = await runCommand(u, `apply fillLines o/Light/${outer.id} --count 3`);
+  const res = await runCommand(u, `apply fillLines o/Light/${outer.id} --pattern concentric --count 3`);
   assert.equal(res.applied, true);
   assert.deepEqual(res.glyphs, ['o']);
 });
@@ -832,4 +832,12 @@ test('#295 slice 4: a result set takes one undo step; tune changes count and wei
   const ro = ov.tools.edit([{ op: 'removeOverlap', glyph: 'h', args: {} }], { why: 'Remove overlap', propose: true });
   gh = ghostOf(ov, ro.proposal, 'h');
   assert.ok(movedPoints(ov.font.glyphs.h.layers['m-light'], gh.after, gh.live).length > 0, 'a remove-overlap preview is marked');
+});
+
+test('#295: flow is the default pattern, from the vocabulary and in the plan', async () => {
+  const s = createSession({ font: createSampleFont(), glyph: 'n' });
+  const r = await runCommand(s, 'apply fillLines n --count 5 --weight 6');
+  assert.equal(r.params.pattern, 'flow');
+  assert.ok(r.fromFontDefaults.includes('pattern'));
+  assert.equal(fillLines.plan(s.font.glyphs.n.layers['m-light'], 'shape:*', { count: 5, weight: 6 }, {}).pattern, 'flow');
 });
