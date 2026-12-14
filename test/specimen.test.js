@@ -216,3 +216,74 @@ test('the kept Fab Figures record is sound and shows what the page shows', () =>
   assert.ok(kept.scores.filter((s) => s.category === 'design-quality:contrast').every((s) => s.grade === null && /resolution floor/.test(s.note)));
   assert.ok(!kept.traits.some((t) => t.concept === 'design-quality:contrast'));
 });
+
+// Swash lettering (issues #313 to #315, found on a Herb Lubalin letterhead that stays local):
+// letters joined by swashes, parallel flourishes with contrast, and balls the stroke swells into.
+/** A mask of the given size with the shapes' pixels set: inside(x, y) at each pixel's centre. */
+function maskOf(/** @type {number} */ w, /** @type {number} */ h, /** @type {((x: number, y: number) => boolean)[]} */ shapes) {
+  const m = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (shapes.some((s) => s(x + 0.5, y + 0.5))) m[y * w + x] = 1;
+  return m;
+}
+const box = (/** @type {number} */ x0, /** @type {number} */ y0, /** @type {number} */ x1, /** @type {number} */ y1) => (/** @type {number} */ x, /** @type {number} */ y) => x >= x0 && x < x1 && y >= y0 && y < y1;
+
+test('a part that swashes round lines of other letters is one fused glyph, and the letters inside stay apart (#313)', () => {
+  // A tall stroke with hairline swashes across the top and bottom, round two rows of four letters.
+  const swash = [box(20, 10, 34, 290), box(20, 10, 280, 13), box(20, 287, 280, 290)];
+  const letters = [];
+  for (const top of [60, 170]) for (let i = 0; i < 4; i++) letters.push(box(60 + i * 50, top, 80 + i * 50, top + 40));
+  const mask = maskOf(300, 300, [...swash, ...letters]);
+  const gs = glyphsOf(mask, 300, 300);
+  assert.equal(gs.length, 9, 'the swash and the eight letters, not one glyph');
+  const fused = gs.filter((g) => g.fused);
+  assert.equal(fused.length, 1);
+  assert.deepEqual(fused[0].box, { x0: 20, y0: 10, x1: 280, y1: 290 });
+  assert.equal(new Set(gs.filter((g) => !g.fused).map((g) => g.line)).size, 2, 'the letters keep their two lines');
+  // Measured on its own ink: the letters inside its box are not its strokes.
+  const m = measureGlyph(mask, 300, fused[0]);
+  assert.ok(m.stroke.thick >= 12 && m.stroke.thick <= 14, `the 14 px stroke, not a 20 px letter: ${m.stroke.thick}`);
+  assert.equal(m.detached.length, 0);
+});
+
+test('a tall glyph with small captions under it is not fused (#313)', () => {
+  const shapes = [box(100, 10, 130, 200)];
+  for (let i = 0; i < 6; i++) shapes.push(box(40 + i * 30, 230, 55 + i * 30, 240));
+  const gs = glyphsOf(maskOf(260, 260, shapes), 260, 260);
+  assert.ok(gs.length >= 7 && !gs.some((g) => g.fused));
+});
+
+test('parallel flourishes with thick and thin strokes are not a line-fill, though they cross an envelope several times (#314)', async () => {
+  const { lineFillOf } = await import('../src/reference/linefill.js');
+  // Bands across a 120 px stroke, thick and thin in turn, 5 px apart: lettering with contrast.
+  const bands = [];
+  let y = 10;
+  for (let i = 0; i < 7; i++) { const t = i % 2 ? 2 : 6; bands.push(box(10, y, 130, y + t)); y += t + 5; }
+  const lf = lineFillOf(maskOf(140, y + 10, bands), 140, y + 10);
+  assert.ok(lf.strands >= 3 && lf.inkShare <= 0.55, `the crossing rule alone would call it a fill (strands ${lf.strands}, share ${lf.inkShare})`);
+  assert.equal(lf.lineFill, false, 'its lines are not of one weight');
+  // The same bands at one weight are a fill.
+  const even = [];
+  for (let i = 0, yy = 10; i < 7; i++, yy += 8) even.push(box(10, yy, 130, yy + 3));
+  assert.equal(lineFillOf(maskOf(140, 76, even), 140, 76).lineFill, true);
+});
+
+test('a ball the stroke swells into, with a spur, is a ball terminal (#315)', async () => {
+  const { ballTerminals } = await import('../src/reference/traits.js');
+  const C = { x: 50, y: 50 }, R = 12;
+  const ball = (/** @type {number} */ x, /** @type {number} */ y) => (x - C.x) ** 2 + (y - C.y) ** 2 <= R * R;
+  // The neck: along the diagonal, 11 px from its middle to its edge at the ball, 3 px 40 px out.
+  const neck = (/** @type {number} */ x, /** @type {number} */ y) => {
+    const s = ((x - C.x) + (y - C.y)) / Math.SQRT2, q = Math.abs((x - C.x) - (y - C.y)) / Math.SQRT2;
+    const hw = s < 12 ? 11 : Math.max(3, 11 - (8 * (s - 12)) / 28);
+    return s >= 0 && s <= 80 && q <= hw;
+  };
+  // A spur to the left, reaching past 1.4R but not to 2.2R.
+  const spur = (/** @type {number} */ x, /** @type {number} */ y) => { const s = C.x - x; return s >= 8 && s <= 20 && Math.abs(y - C.y) <= 4 * (1 - (s - 8) / 12); };
+  const crop = { mask: maskOf(140, 140, [ball, neck, spur]), width: 140, height: 140 };
+  const balls = ballTerminals(crop);
+  assert.equal(balls.length, 1);
+  assert.ok(Math.hypot(balls[0].x - C.x, balls[0].y - C.y) <= 2 && Math.abs(balls[0].r - R) <= 1.5);
+  // A stroke as thick as the ball going on is a stem's end, not a ball.
+  const stem = { mask: maskOf(140, 140, [ball, box(38, 50, 62, 140)]), width: 140, height: 140 };
+  assert.deepEqual(ballTerminals(stem), []);
+});

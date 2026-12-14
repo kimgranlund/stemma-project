@@ -277,7 +277,7 @@ export function ingestSpecimen(img, { id, source, family = null, hash = null }) 
     for (const g of glyphs) {
       if (!spec.has(g.id)) continue;
       const { id: gid, ...measures } = /** @type {import('./traits.js').GlyphMeasures} */ (m.get(g.id));
-      outGlyphs.push({ id: g.id, panel: p.id, line: g.line, box: boxOf(g.box, p.box), parts: g.parts.map((q, i) => ({ box: boxOf(q.box, p.box), pixels: q.pixels, role: i ? 'detached' : 'main' })), character: null, style: null, judged: ['character', 'style'], measures, basis: 'measured' });
+      outGlyphs.push({ id: g.id, panel: p.id, line: g.line, box: boxOf(g.box, p.box), parts: g.parts.map((q, i) => ({ box: boxOf(q.box, p.box), pixels: q.pixels, role: i ? 'detached' : 'main' })), character: null, style: null, judged: ['character', 'style'], measures, basis: 'measured', ...(g.fused ? { fused: true } : {}) });
     }
     const sms = ms.filter((x) => spec.has(x.id));
     all.push(...sms);

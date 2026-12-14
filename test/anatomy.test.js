@@ -103,3 +103,17 @@ test('endings: square stroke ends are inferred from geometry, not from tags', as
   assert.deepEqual(s.tools.anatomy('o').perMaster.Light.endings, []);
   assert.deepEqual(s.tools.anatomy('v').perMaster.Light.endings.map((e) => e.segment), ['v/Light/p1/s5', 'v/Light/p1/s8']);
 });
+
+test('a tapered stem pairs only with taper, read across its axis (#316)', async () => {
+  const { makeLayer } = await import('../src/core/model.js');
+  // Sides converging by about 5.7 degrees: 100 wide at the foot, 30 at the top, 700 tall.
+  const layer = makeLayer('I', 'm', 300, [{ closed: true, points: [[90, 0], [190, 0], [155, 700], [125, 700]] }]);
+  assert.deepEqual(stems(layer), [], 'the prototype detector needs antiparallel sides');
+  const [st, ...more] = stems(layer, { taper: 6 });
+  assert.equal(more.length, 0);
+  assert.equal(st.direction, 'vertical');
+  assert.ok(Math.abs(st.width - 65) < 0.5, `width at the middle, ${st.width}`);
+  assert.ok(Math.abs(st.taper - 5.7) < 0.1, `taper ${st.taper}`);
+  // A taper wider than the option is still refused.
+  assert.deepEqual(stems(layer, { taper: 3 }), []);
+});

@@ -16,7 +16,7 @@ import { closeMask } from './linefill.js';
  */
 /**
  * An isolated glyph: its parts, the largest first, and its box.
- * @typedef {{ id: string, line: number, box: PixelBox, parts: Part[], pixels: number, rule?: boolean }} SpecimenGlyph
+ * @typedef {{ id: string, line: number, box: PixelBox, parts: Part[], pixels: number, rule?: boolean, fused?: boolean }} SpecimenGlyph
  */
 
 const q = (/** @type {number} */ v) => v >> 2; // 64 levels per channel for colour modes
@@ -298,6 +298,29 @@ function hatchedTogether(mask, width, height, labels, parts) {
 }
 
 /**
+ * Whether a part spans several lines of other parts: over 2.5 times as tall as the median part,
+ * on a panel of 6 parts or more, with the centres of other parts inside its box falling in two
+ * or more rows (rows: parts whose heights overlap by half).
+ * @param {Part} p @param {Part[]} all
+ */
+function isSpanning(p, all) {
+  if (all.length < 6) return false;
+  const hs = all.map((q) => q.box.y1 - q.box.y0).sort((a, b) => a - b);
+  const h = p.box.y1 - p.box.y0;
+  if (h < 2.5 * hs[Math.floor(hs.length / 2)]) return false;
+  const inside = all.filter((q) => q !== p && (q.box.x0 + q.box.x1) / 2 > p.box.x0 && (q.box.x0 + q.box.x1) / 2 < p.box.x1
+    && (q.box.y0 + q.box.y1) / 2 > p.box.y0 && (q.box.y0 + q.box.y1) / 2 < p.box.y1);
+  /** @type {{ y0: number, y1: number }[]} */
+  const rows = [];
+  for (const q of inside) {
+    const qh = q.box.y1 - q.box.y0;
+    const row = rows.find((r) => overlap(q.box.y0, q.box.y1, r.y0, r.y1) >= 0.5 * Math.min(qh, r.y1 - r.y0));
+    if (row) { row.y0 = Math.min(row.y0, q.box.y0); row.y1 = Math.max(row.y1, q.box.y1); } else rows.push({ y0: q.box.y0, y1: q.box.y1 });
+  }
+  return rows.length >= 2;
+}
+
+/**
  * Isolate the glyphs in a mask: connected parts, less specks, gathered into lines by how their
  * heights overlap, then into glyphs: within a line, parts whose spans overlap by half the
  * narrower one's width are one glyph (a dot over its stem, an accent over its letter, the
@@ -339,8 +362,14 @@ export function glyphsOf(mask, width, height, { minPart = 0.002, prefix = 'g', f
       if (!inked) rules.push({ box: p.box, pixels: p.pixels });
     }
   }
+  // Fused parts: swashes can join several letters into one connected part (a lettered lockup,
+  // issue #313). Such a part is far taller than the parts around it and holds whole lines of
+  // other parts inside its box; left to seed a line, it takes every part in reach and the page
+  // comes back as one glyph. It stands as a glyph of its own, marked fused, and the rest are
+  // isolated as usual. A big figure beside its small captions holds none of them, so it stays.
+  const spanning = new Set(kept.filter((p) => isSpanning(p, kept)));
   // Lines: seed with the tallest parts, so a dot or a comma joins the line of the letters it sits among.
-  const byHeight = [...kept].sort((a, b) => (b.box.y1 - b.box.y0) - (a.box.y1 - a.box.y0));
+  const byHeight = [...kept].filter((p) => !spanning.has(p)).sort((a, b) => (b.box.y1 - b.box.y0) - (a.box.y1 - a.box.y0));
   /** @type {{ y0: number, y1: number, parts: Part[] }[]} */
   const lines = [];
   for (const p of byHeight) {
@@ -358,6 +387,7 @@ export function glyphsOf(mask, width, height, { minPart = 0.002, prefix = 'g', f
     if (best && (bestO >= 0.5 || bestO === 0.01 || h < 0.5 * (best.y1 - best.y0))) best.parts.push(p);
     else lines.push({ y0: p.box.y0, y1: p.box.y1, parts: [p] });
   }
+  for (const p of spanning) lines.push({ y0: p.box.y0, y1: p.box.y1, parts: [p] });
   lines.sort((a, b) => a.y0 - b.y0);
   /** @type {SpecimenGlyph[]} */
   const glyphs = [];
@@ -370,7 +400,7 @@ export function glyphsOf(mask, width, height, { minPart = 0.002, prefix = 'g', f
       if (g) { g.parts.push(p); g.box = union(g.box, p.box); } else gs.push({ box: { ...p.box }, parts: [p] });
     }
     gs.sort((a, b) => a.box.x0 - b.box.x0);
-    for (const g of gs) glyphs.push({ id: `${prefix}${glyphs.length + 1}`, line: li + 1, box: g.box, parts: g.parts, pixels: g.parts.reduce((s, p) => s + p.pixels, 0) });
+    for (const g of gs) glyphs.push({ id: `${prefix}${glyphs.length + 1}`, line: li + 1, box: g.box, parts: g.parts, pixels: g.parts.reduce((s, p) => s + p.pixels, 0), ...(spanning.has(g.parts[0]) ? { fused: true } : {}) });
   });
   // A glyph cut into pieces that fell into different lines (a ball broken off a tall figure)
   // comes back together: glyphs whose boxes share a third of the smaller one are one glyph.
@@ -378,6 +408,8 @@ export function glyphsOf(mask, width, height, { minPart = 0.002, prefix = 'g', f
     merged = false;
     for (let i = 0; i < glyphs.length && !merged; i++) {
       for (let j = i + 1; j < glyphs.length; j++) {
+        // A fused glyph's box holds other letters, which are not its pieces.
+        if (glyphs[i].fused || glyphs[j].fused) continue;
         const a = glyphs[i].box, b = glyphs[j].box;
         const shared = area({ x0: Math.max(a.x0, b.x0), y0: Math.max(a.y0, b.y0), x1: Math.min(a.x1, b.x1), y1: Math.min(a.y1, b.y1) });
         if (shared < 0.33 * Math.min(area(a), area(b))) continue;

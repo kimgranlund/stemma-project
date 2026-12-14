@@ -66,7 +66,8 @@ function placeOf(part, main) {
  * the distance to paper, radius R; it is a terminal when a ring at 1.4R meets ink in exactly
  * one arc (it is attached on one side) and that arc is under 18% of the ring, so the neck is
  * narrower than three quarters of the ball. A stem's end meets the ring in an arc as wide as
- * the stem (about a quarter of it), and a stroke passing through meets it twice.
+ * the stem (about a quarter of it), and a stroke passing through meets it twice. A ball the
+ * stroke swells into, or one with a spur, is read further out (swellingBall).
  * @param {Crop} c
  * @returns {{ x: number, y: number, r: number }[]} centres and radii in the crop's pixels
  */
@@ -105,19 +106,78 @@ export function ballTerminals({ mask, width, height }) {
     const on = ring.filter(Boolean).length;
     let arcs = 0;
     for (let k = 0; k < N; k++) if (ring[k] && !ring[(k + N - 1) % N]) arcs++;
-    if (arcs === 1 && on > 0 && on < 0.18 * N) balls.push({ x: p.x, y: p.y, r: Math.round(p.r * 10) / 10 });
+    if ((arcs === 1 && on > 0 && on < 0.18 * N) || swellingBall(p, ink, d, width)) balls.push({ x: p.x, y: p.y, r: Math.round(p.r * 10) / 10 });
   }
   return balls;
 }
 
 /**
+ * The arcs where a ring of radius f·R around a disc meets ink, each with the angle at its middle
+ * and the largest distance to paper along it (how thick the stroke it crosses is there).
+ * @param {{ x: number, y: number, r: number }} p @param {number} f @param {number} N
+ * @param {(x: number, y: number) => boolean} ink @param {Float32Array | Float64Array | number[]} d @param {number} width
+ * @returns {{ mid: number, thick: number }[]} mid in steps of 2π/N
+ */
+function arcsOn(p, f, N, ink, d, width) {
+  const at = (/** @type {number} */ k) => { const a = (2 * Math.PI * k) / N; return { x: p.x + f * p.r * Math.cos(a), y: p.y + f * p.r * Math.sin(a) }; };
+  const ring = Array.from({ length: N }, (_, k) => { const q = at(k); return ink(q.x, q.y); });
+  const start = ring.indexOf(false);
+  if (start < 0) return [];
+  /** @type {{ mid: number, thick: number }[]} */
+  const arcs = [];
+  let from = -1, thick = 0;
+  for (let j = 1; j <= N; j++) {
+    const k = (start + j) % N;
+    if (ring[k]) {
+      if (from < 0) { from = j; thick = 0; }
+      const q = at(k);
+      thick = Math.max(thick, d[Math.round(q.y) * width + Math.round(q.x)]);
+    } else if (from >= 0) {
+      arcs.push({ mid: (start + (from + j - 1) / 2) % N, thick });
+      from = -1;
+    }
+  }
+  return arcs;
+}
+
+/**
+ * A ball the stroke swells into (issue #315): the neck right by the ball can be nearly as wide
+ * as the ball, and a ball can carry a small beak or spur, so the ring at 1.4R meets ink in a
+ * wide arc or in two. What still sets it apart is further out: of the arcs at 1.4R, exactly one
+ * goes on to a ring at 2.2R (an arm; a spur stops short of it), and there that arm is thinner
+ * than the ball, at most 0.7R from its middle to paper. A stroke passing through goes on both
+ * ways; a stem's end goes on as thick as the disc.
+ * @param {{ x: number, y: number, r: number }} p @param {(x: number, y: number) => boolean} ink
+ * @param {Float32Array | Float64Array | number[]} d distance to paper @param {number} width
+ */
+function swellingBall(p, ink, d, width) {
+  // The outer ring must lie on the crop: past its edge nothing is known, and paper is not to be assumed.
+  const reach = 2.2 * p.r + 1;
+  if (p.x - reach < 0 || p.y - reach < 0 || p.x + reach > width - 1 || p.y + reach > d.length / width - 1) return false;
+  const N = 72, near = arcsOn(p, 1.4, N, ink, d, width), far = arcsOn(p, 2.2, N, ink, d, width);
+  const apart = (/** @type {number} */ a, /** @type {number} */ b) => { const s = Math.abs(a - b) % N; return Math.min(s, N - s); };
+  // Within 40 degrees: the arm may bend a little between the two rings.
+  const arms = near.filter((a) => far.some((b) => apart(a.mid, b.mid) <= 8));
+  if (arms.length !== 1) return false;
+  const out = far.filter((b) => apart(arms[0].mid, b.mid) <= 8);
+  return Math.max(...out.map((b) => b.thick)) <= 0.7 * p.r;
+}
+
+/**
  * Measure one isolated glyph: its size and proportion, its strokes and contrast, its detached
  * parts with their shapes and places, its ball terminals, and whether it is a line-fill (then
- * the strokes are the envelope's, and the fill is reported beside them). Pixels throughout.
+ * the strokes are the envelope's, and the fill is reported beside them). A fused glyph is
+ * measured on its own connected part only. Pixels throughout.
  * @param {Uint8Array} mask the panel's ink @param {number} width the panel's width @param {SpecimenGlyph} g
  */
 export function measureGlyph(mask, width, g) {
   const crop = cropMask(mask, width, g.box);
+  // A fused glyph's box holds other letters' ink: measure its own part only (issue #313).
+  if (g.fused) {
+    const { labels, parts } = partsOf(crop.mask, crop.width, crop.height);
+    const own = parts[0]?.label;
+    for (let i = 0; i < crop.mask.length; i++) crop.mask[i] = labels[i] === own ? crop.mask[i] : 0;
+  }
   const fill = lineFillOf(crop.mask, crop.width, crop.height);
   const solid = fill.lineFill && fill.envelope ? { ...crop, mask: fill.envelope } : crop;
   const whole = { x0: 0, y0: 0, x1: solid.width, y1: solid.height };
