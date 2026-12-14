@@ -755,3 +755,47 @@ test('#295 slice 3: live flow strands through the n interpolate, bake and export
   s.tools.edit([{ op: 'bakeTreatments', glyph: 'n', args: {} }], { why: 'Bake' });
   for (const m of s.font.masters) assert.equal(s.font.glyphs.n.layers[m.id].paths.length, 15);
 });
+
+// #295 slice 4: tune, cut mode and result sets.
+test('#295 slice 4: a result set takes one undo step; tune changes count and weight live; the Cuts pane and cut mode show the strands', async () => {
+  const { movedIds } = await import('../src/canvas/render.js');
+  const { treatmentsModel } = await import('../src/ui/panels/treatments.js');
+  const s = createSession({ font: createSampleFont(), glyph: 'n' });
+  const found = await runCommand(s, 'find all / all >> path');
+  const r = await runCommand(s, `apply fillLines ${found.handle} --pattern flow --count 3 --weight 4`);
+  assert.equal(r.applied, true);
+  assert.deepEqual(r.glyphs, ['n', 'o', 'v']);
+  assert.equal(s.tools.history().undo.length, 1, 'every glyph of the set in one undo step');
+  const strands = (/** @type {string} */ g) => s.font.masters.map((m) => liveLayer(s.font.glyphs[g].layers[m.id], treatmentEnv(s.font, m.id)).layer.paths.length);
+  assert.deepEqual(strands('n'), [9, 9]);
+
+  // tune: count and weight change live, every master reports what it drew, and the label reads as a count.
+  const t = s.font.glyphs.n.layers['m-light'].treatments[0].id;
+  const tuned = await runCommand(s, `tune ${t} --count 2`);
+  assert.equal(tuned.applied, true);
+  assert.equal(tuned.undoLabel, `Tune n ${t}: count 2`);
+  assert.deepEqual(strands('n'), [6, 6]);
+  assert.deepEqual(tuned.placements[0].perMaster.Bold, { drawn: true, count: 2, weight: 4, inset: 0, contours: 6, stem: tuned.placements[0].perMaster.Bold.stem });
+  const heavy = await runCommand(s, `tune ${t} --weight 30`);
+  assert.equal(heavy.rejected, true, 'two strands 30 wide do not fit the Light stem');
+  assert.match(heavy.skippedMasters[0].reason, /need 60, but a stroke is 40 wide/);
+  assert.deepEqual(strands('n'), [6, 6], 'a refused tune changes nothing');
+
+  // The Cuts pane lists the placement and shows each master's strands.
+  const cuts = s.tools.cuts('n', { master: 'Light' });
+  const model = treatmentsModel(cuts, s.tools.tune([t], { glyph: 'n' }), { fillLines: fillLines.params.properties });
+  assert.deepEqual(model.rows.find((x) => x.id === t)?.where, '*');
+  assert.deepEqual(model.params.map((p) => p.name), ['pattern', 'count', 'weight', 'inset']);
+  assert.deepEqual(model.params[0].choices, ['concentric', 'flow']);
+  assert.match(model.masters[0].facts, /^count 2, weight 4, inset 0, contours 6/);
+  // Cut mode: a click on the glyph's marker picks the line-fill.
+  const at = cuts.targets.find((x) => x.target.shape === '*');
+  assert.equal(pickTarget(treatmentTargets(s.font.glyphs.n.layers['m-light']), { x: at.x + 2, y: at.y }, 8)?.hit?.treatment, t);
+
+  // A preview's ghost marks moved points, not every point of strands it draws anew.
+  const base = s.font.glyphs.n.layers['m-light'];
+  const live = liveLayer(base, treatmentEnv(s.font, 'm-light')).layer;
+  assert.equal(movedIds(base, live).size, 0);
+  const moved = { ...base, paths: [{ ...base.paths[0], points: base.paths[0].points.map((p, i) => (i === 0 ? { ...p, x: p.x + 5 } : p)) }] };
+  assert.deepEqual([...movedIds(base, moved)], [base.paths[0].points[0].id]);
+});

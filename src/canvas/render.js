@@ -436,14 +436,25 @@ function startArrow(path, local) {
   return `M${f1(l.x)} ${f1(l.y)}L${f1(tip.x)} ${f1(tip.y)}L${f1(r.x)} ${f1(r.y)}`;
 }
 
-/** Ids whose position differs between two layers (for ghost markers). */
+/**
+ * Ids whose position differs between two layers (for ghost markers): moved points, and points
+ * added to a path that was there before. A path with no point of the layer before (a drawn
+ * path, the strands of a line-fill, #295) is shown by the ghost's outline alone, so a preview
+ * that draws hundreds of new points is not buried under a marker on each one.
+ * @param {{ paths: { points: { id: string, x: number, y: number }[] }[] }} before
+ * @param {{ paths: { points: { id: string, x: number, y: number }[] }[] }} after
+ * @returns {Set<string>}
+ */
 export function movedIds(before, after) {
   const pos = new Map();
   for (const path of before.paths) for (const p of path.points) pos.set(p.id, p);
   const out = new Set();
-  for (const path of after.paths) for (const p of path.points) {
-    const q = pos.get(p.id);
-    if (!q || Math.abs(q.x - p.x) > 0.01 || Math.abs(q.y - p.y) > 0.01) out.add(p.id);
+  for (const path of after.paths) {
+    if (!path.points.some((p) => pos.has(p.id))) continue;
+    for (const p of path.points) {
+      const q = pos.get(p.id);
+      if (!q || Math.abs(q.x - p.x) > 0.01 || Math.abs(q.y - p.y) > 0.01) out.add(p.id);
+    }
   }
   return out;
 }
