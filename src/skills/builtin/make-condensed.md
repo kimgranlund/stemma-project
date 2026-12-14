@@ -27,7 +27,9 @@ the Regular's width and the horizontals stay as they were.
    - `transformPoints {matrix: [k, 0, 0, 1, 0, 0]}` with no ids, so the whole layer scales from x = 0; its anchors and
      component offsets scale with it (components that follow an anchor stay on it);
    - `setSidebearings {left: k L, right: k R}` with the source's L and R, rounded.
-   End with `transformKerning {factor: k, masters: ["Condensed"]}` so the pairs narrow with the letters.
+   End with `transformKerning {factor: k, masters: [<new master>]}` so the pairs narrow with the letters.
+   Scale a composite (an accented letter) in the same edit as the glyphs it uses: its offsets and anchors scale
+   with the transform, and its ink comes from them.
    A font with more than 20 glyphs comes back as a proposal: say so and let the designer accept it.
 5. `check` all glyphs for compatibility and `interpolate` n and o at wdth halfway, to see that rounds do not wobble.
 6. Report k, the location, h, the stem before and after and the kerning pairs scaled, and list what needs the eye:

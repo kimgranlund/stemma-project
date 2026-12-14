@@ -508,7 +508,7 @@
     {
       "id": "operation:transform-points", "code": "transformPoints",
       "prefLabel": "transform",
-      "definition": "Apply an affine matrix [a, b, c, d, e, f] (x' = a x + c y + e, y' = b x + d y + f) to points, or to the whole layer with its anchors and component offsets.",
+      "definition": "Apply an affine matrix [a, b, c, d, e, f] (x' = a x + c y + e, y' = b x + d y + f) to points, or to the whole layer with its anchors (component offsets take its linear part).",
       "namespace": "path",
       "effects": {
         "structural": false,

@@ -119,7 +119,7 @@ export function register(registry) {
     name: 'transformKerning',
     namespace: 'kerning',
     scope: 'font',
-    summary: 'Multiply every kerning value in a master by a factor, rounded to whole units, as a condensed or extended master needs. Groups do not change.',
+    summary: 'Multiply every kerning value in a master by a factor, rounded to whole units half away from zero, as a condensed or extended master needs. Groups do not change.',
     args: {
       type: 'object',
       properties: { factor: { type: 'number', exclusiveMinimum: 0 }, masters: mastersArg },
@@ -134,11 +134,17 @@ export function register(registry) {
       const changed = new Map();
       const pairs = /** @type {Record<string, number>} */ ({});
       for (const m of ms) {
-        if (!m.kerning) continue;
+        if (!m.kerning) {
+          // A duplicate whose donor kept its kerning only in its UFO folder copies that file on save,
+          // unscaled: refuse rather than report a scale that never happens.
+          if (m.ufo?.copyFrom) return ctx.fail(`${m.name}'s kerning is not loaded: it is copied from ${m.ufo.copyFrom} when the project is saved. Save and reopen the project, then scale it`);
+          ctx.warn('noKerning', `${m.name} has no kerning to scale`);
+          continue;
+        }
         const kerning = /** @type {Record<string, Record<string, number>>} */ ({});
         let n = 0;
         for (const [l, row] of Object.entries(m.kerning)) {
-          kerning[l] = Object.fromEntries(Object.entries(/** @type {Record<string, number>} */ (row)).map(([r, v]) => { n++; return [r, Math.round(v * factor)]; }));
+          kerning[l] = Object.fromEntries(Object.entries(/** @type {Record<string, number>} */ (row)).map(([r, v]) => { n++; return [r, Math.sign(v) * Math.round(Math.abs(v * factor))]; }));
         }
         changed.set(m.id, { ...m, kerning });
         pairs[m.name] = n;
