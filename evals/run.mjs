@@ -305,9 +305,12 @@ export function assertOne(a, ctx) {
   if ('nodeCount' in a) {
     const { layer } = locate(font, a.nodeCount + '/');
     const n = layer.paths.reduce((k, p) => k + p.points.filter((q) => q.kind === 'node').length, 0);
-    if ('atLeast' in a) return n >= a.atLeast ? null : `${a.nodeCount} has ${n} nodes, expected at least ${a.atLeast}`;
-    if ('atMost' in a) return n <= a.atMost ? null : `${a.nodeCount} has ${n} nodes, expected at most ${a.atMost}`;
-    return n === a.equals ? null : `${a.nodeCount} has ${n} nodes, expected ${a.equals}`;
+    // atLeast and atMost bound the count together; equals pins it.
+    if ('atLeast' in a && n < a.atLeast) return `${a.nodeCount} has ${n} nodes, expected at least ${a.atLeast}`;
+    if ('atMost' in a && n > a.atMost) return `${a.nodeCount} has ${n} nodes, expected at most ${a.atMost}`;
+    if ('equals' in a && n !== a.equals) return `${a.nodeCount} has ${n} nodes, expected ${a.equals}`;
+    if (!('atLeast' in a || 'atMost' in a || 'equals' in a)) return `${a.nodeCount}: a nodeCount assertion needs equals, atLeast or atMost`;
+    return null;
   }
   if ('component' in a) {
     // { component: 'Udieresis/Light', base: 'dieresiscomb', x, y, bind }: where a placement of that base sits, and how it is bound
@@ -551,6 +554,7 @@ export function assertOne(a, ctx) {
     // { checks: 'n.sketch', none: ['missingExtremum', 'handleTriangle'] }: the glyph's outline checks
     // (src/core/checks.js) find none of these in any master, as a type designer's drawing would not:
     // a rebuild from a reference is graded on its drawing, not only on its overlap with the image.
+    if (!Array.isArray(a.none) || !a.none.length) return `${a.checks}: a checks assertion needs none, a list of check codes such as ["missingExtremum"]`;
     const g = font.glyphs[a.checks];
     if (!g) return `${a.checks} does not exist`;
     const bad = checkGlyph(g).filter((w) => a.none.includes(w.code));

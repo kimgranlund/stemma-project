@@ -23,7 +23,9 @@ Never estimate coordinates by eye. Every number comes from `reference` (calibrat
   those numbers, and judge them with `reference score`.
 - **Alphabet**: the image shows a few letters and the designer wants the rest. Rebuild the ones you can see,
   then draw the rest from the same rules.
-- **Auto-trace**: only when the designer says "trace", "auto-trace" or "vectorize" for the outline itself.
+- **Auto-trace**: only when the designer asks Stemma to make the outline from the ink: "trace it for me",
+  "auto-trace", "vectorize". "Put this behind the n so I can trace it" means they will draw by hand: place the
+  image with `edit addImage` and draw nothing.
   Section 6. Say that the result is an auto-trace and not a drawing.
 
 If the request fits more than one, ask once with `ask`, and recommend Rebuild.
