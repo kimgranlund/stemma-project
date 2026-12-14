@@ -74,6 +74,8 @@ export const COMMAND_SPECS = {
   render: { effect: 'read' },
   help: { effect: 'help' },
   describe: { alias: 'help' },
+  man: { alias: 'help' },
+  explain: { effect: 'read', flags: { on: 'value', master: 'value', selector: 'value' }, params: true },
   define: { effect: 'help', freeText: true },
   apply: { effect: 'edit', flags: { ...PLAN_FLAGS, ids: 'value', bake: 'bool', live: 'bool', propose: 'bool', mode: 'value', why: 'value' }, params: true, takesSet: 'last' },
   cuts: { effect: 'read', flags: { master: 'value', at: 'value', r: 'value' } },

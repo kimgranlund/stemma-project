@@ -29,7 +29,8 @@
 //   landmarks n --reference Light   (which point pairs with which across masters, and one-master repairs; read-only)
 //   reference {"action":"trace","mode":"polygon"}   (a reference image: calibrate, trace, compare, brief; the model tool's input as JSON)
 //   uses o --master Light          (the glyphs that draw o through components, direct and nested)
-//   undo  redo  history  status  check  help [name]  define <word>  select <selector>
+//   undo  redo  history  status  check  help [name]  man [name]  define <word>  select <selector>
+//   explain insertNode segment=s7 at.arc=0.5 --on n     explain inkTrap --depth 0.5stem --on n --master Bold     explain --selector 'corner[sharp]' --on n
 //   words             words all         (the unknown-word queue)
 //   apply inkTrap $c1 --depth 0.5stem --shape round      apply inkTrap 'all / all >> corner[concave][sharp]'
 //   apply inkTrap $c1 depth=30 aperture=20 --bake --propose
@@ -63,6 +64,7 @@ import { vocab } from '../vocab/index.js';
 import { COMMANDS } from '../tools/commands.js';
 import { commandSpec, unknownFlags, unknownFlagError, takeFlags } from './commandSpecs.js';
 import { commandParts, runPipeline, expandSetAlgebra, splitWhy } from './pipeline.js';
+import { explainLine } from './explain.js';
 import { VIEW_FLAGS } from '../tools/modelTools.js';
 import { SCENES, sceneById } from '../core/scenes.js';
 import { namesForText, defaultProofText } from '../core/text.js';
@@ -333,6 +335,8 @@ export const COMMAND_TABLE = {
   render: ({ t, rest }) => ({ svg: t.render(rest || undefined) }),
   help: ({ t, rest }) => t.describe(rest || undefined),
   describe: (c) => COMMAND_TABLE.help(c),
+  man: (c) => COMMAND_TABLE.help(c),
+  explain: ({ session, rest }) => explainLine(session, rest, (scratch, line) => runCommand(scratch, line, { record: false })),
   define: ({ t, rest }) => t.describe(rest),
   apply({ t, rest, plan }) {
     const [treatment, target, params, options] = parseApply(rest);

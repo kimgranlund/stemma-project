@@ -17,6 +17,7 @@ import { SKELETONS, SKELETON_FORMAT } from '../draw/index.js';
 import { createModelTools } from '../tools/modelTools.js';
 import { glyphIdOf } from '../core/ids.js';
 import { EXAMPLES, SERIF_TARGETS, round, noGlyph } from './toolOutput.js';
+import { COMMAND_SPECS, commandSpec } from './commandSpecs.js';
 
 /** shared: the session's state and helpers, built by createSession in session.js. */
 export function readTools(shared) {
@@ -309,16 +310,18 @@ export function readTools(shared) {
     /** Operations, vocabulary terms and the glossary. Read-only. */
     describe(name) {
       if (!name) return describeAll();
-      if (registry.has(name)) return registry.describe(name);
+      if (registry.has(name)) return opPage(registry.canonical(name));
       // The agent's own tools (draw, find, metrics ...) and the skeleton format that draw takes.
       const tool = modelToolDocs().find((d) => d.name === name || (name === 'help' && d.name === 'describe') || (name === 'status' && d.name === 'context'));
-      if (tool) return { tool: tool.name, description: tool.description, input: tool.input_schema.properties ?? {}, ...(tool.name === 'draw' ? { skeletons: Object.keys(SKELETONS), skeletonFormat: SKELETON_FORMAT } : {}) };
+      if (tool) return { tool: tool.name, description: tool.description, input: tool.input_schema.properties ?? {}, ...commandPage(tool.name), ...(tool.name === 'draw' ? { skeletons: Object.keys(SKELETONS), skeletonFormat: SKELETON_FORMAT } : {}) };
+      // A CLI command with no model tool of its own (gesture, explain, man ...): its declaration.
+      if (Object.hasOwn(COMMAND_SPECS, name.toLowerCase())) return { command: name.toLowerCase(), ...commandPage(name) };
       if (/^(ui|screen|view)$/i.test(name)) return screenManifest();
       if (/^skeletons?$/i.test(name)) return { skeletonFormat: SKELETON_FORMAT, builtIn: Object.keys(SKELETONS), example: { glyph: 'n', skeleton: SKELETONS.n } };
       const id = vocab.resolve(name);
       if (id) {
         const c = vocab.get(id);
-        if (c.scheme === 'operation' && registry.has(id)) return registry.describe(id);
+        if (c.scheme === 'operation' && registry.has(id)) return opPage(id);
         const other = vocab.senses(name).filter((x) => x.id !== id).map((x) => `${x.id} (${x.scheme})`);
         const more = other.length ? { otherSenses: other } : {};
         if (treatments[id]) {
@@ -331,6 +334,41 @@ export function readTools(shared) {
       s.words.add(name, { source: 'describe' });
       throw new Error(`Nothing called "${name}". Try describe() for the list.`);
     },
+  };
+}
+
+/**
+ * An op's man page: what describe always said, plus its old names and the words people use for it,
+ * from the registry and the vocabulary (docs/design/cli-ideas.md, section 7).
+ * @param {string} name a current op name
+ */
+function opPage(name) {
+  const formerNames = Object.entries(registry.aliases()).filter(([, to]) => to === name).map(([from]) => from);
+  const c = vocab.get(name);
+  return {
+    ...registry.describe(name),
+    ...(formerNames.length ? { formerNames } : {}),
+    ...(c ? { label: c.prefLabel, alsoCalled: c.altLabel ?? [] } : {}),
+    cli: `edit ${name} …   explain ${name} … --on <glyph>   (explain shows it on a copy, before and after)`,
+  };
+}
+
+/**
+ * A command's page from the command table: its effect, flags, where it reads a piped set, and the
+ * command it spells another way.
+ * @param {string} name
+ */
+function commandPage(name) {
+  const cmd = name.toLowerCase();
+  if (!Object.hasOwn(COMMAND_SPECS, cmd)) return {};
+  const spec = commandSpec(cmd);
+  const flags = Object.entries(spec.flags ?? {}).map(([f, kind]) => (kind === 'value' ? `--${f} <value>` : `--${f}`));
+  return {
+    effect: spec.effect,
+    ...(flags.length ? { flags } : {}),
+    ...(spec.params ? { params: 'other --name value pairs are its own parameters' } : {}),
+    ...(spec.takesSet ? { takesSet: spec.takesSet === 'first' ? 'a piped set ($_) is its first word' : 'a piped set ($_) is its last word before the why' } : {}),
+    ...(spec.name !== cmd ? { aliasOf: spec.name } : {}),
   };
 }
 

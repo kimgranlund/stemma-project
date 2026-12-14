@@ -4314,6 +4314,76 @@
    ]
   },
   {
+   "id": "teaching-explain-treatment-on-copy",
+   "category": "teaching",
+   "request": "Show me what a 20-unit ink trap would do to n, without changing it.",
+   "calls": [
+    "explain inkTrap --depth 20 --on n"
+   ],
+   "expect": [
+    {
+     "result": "diff.glyphs.0.masters.0.treatments.added.0.target",
+     "equals": "n19"
+    },
+    {
+     "result": "after",
+     "matches": "^<svg"
+    },
+    {
+     "openProposals": 0
+    },
+    {
+     "unchanged": true
+    }
+   ]
+  },
+  {
+   "id": "teaching-explain-selector",
+   "category": "teaching",
+   "request": "Which points of n count as sharp inside corners?",
+   "calls": [
+    "explain --selector 'corner[concave][sharp]' --on n"
+   ],
+   "expect": [
+    {
+     "result": "matches",
+     "equals": [
+      "n/Light/p1/n19"
+     ]
+    },
+    {
+     "result": "reading",
+     "matches": "inside corners"
+    },
+    {
+     "unchanged": true
+    }
+   ]
+  },
+  {
+   "id": "teaching-man-former-name",
+   "category": "teaching",
+   "request": "What does nudge do?",
+   "calls": [
+    "man nudge"
+   ],
+   "expect": [
+    {
+     "result": "name",
+     "equals": "nudgeNodes"
+    },
+    {
+     "result": "formerNames",
+     "equals": [
+      "nudge"
+     ]
+    },
+    {
+     "unchanged": true
+    }
+   ]
+  },
+  {
    "id": "serif-untagged-proposes",
    "category": "serif",
    "request": "Add serifs to the n.",
