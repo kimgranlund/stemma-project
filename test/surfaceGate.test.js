@@ -12,6 +12,8 @@ import { createSession } from '../src/agent/session.js';
 import { runCommand, COMMAND_TABLE } from '../src/agent/cli.js';
 import { COMMAND_SPECS, commandSpec } from '../src/agent/commandSpecs.js';
 import { createFileService, TOOL_OF_METHOD, UNGATED_METHODS } from '../src/store/files.js';
+import { createChat } from '../src/agent/chat.js';
+import { turnEvents } from './support/sse.js';
 
 const TOOLS = createModelTools(registry);
 const NAMES = TOOLS.names();
@@ -28,8 +30,9 @@ function scanned(cmd, seen = new Set()) {
   return out;
 }
 
-// Commands whose tool work goes through a helper or the file service rather than t.X(: the tool they spell.
-const THROUGH_A_HELPER = { sample: ['sample'], derive: ['derive'] };
+// Commands whose tool work goes through a helper, the file service or a line they run rather than t.X(:
+// the tools that work uses. explain plans and proposes on a scratch session (src/agent/explain.js).
+const THROUGH_A_HELPER = { sample: ['sample'], derive: ['derive'], project: ['project'], explain: ['render', 'find', 'edit', 'apply', 'commit'] };
 
 test('each command declares the tools its code runs, and every tool has a command', () => {
   const reached = new Set();
@@ -57,6 +60,15 @@ test('a tool that another tool calls, or a pipeline uses to take its edit back, 
   for (const n of called) assert.deepEqual(TOOLS.needs(n), [], `${n} is called by another tool; it cannot declare a need`);
 });
 
+test('a tool that declares a need is an async function, so its refusal always arrives as a rejection', () => {
+  // The session's gate rejects for an async tool and throws for a synchronous one; a promise-returning
+  // tool that is not declared async (measure, metrics, check, draw) would throw where callers expect a rejection.
+  const dir = new URL('../src/agent/', import.meta.url);
+  const src = readdirSync(dir).filter((x) => x.endsWith('Tools.js')).map((f) => readFileSync(new URL(f, dir), 'utf8')).join('\n');
+  for (const n of NAMES) if (TOOLS.needs(n).length) assert.match(src, new RegExp(`\\basync ${n}\\(`), `${n} declares a need; declare it async`);
+  assert.match(src, /\basync sample\(/, 'the scan finds async tools');
+});
+
 const light = (/** @type {any} */ s) => s.font.masters[0].id;
 const node = (/** @type {any} */ s) => s.font.glyphs.n.layers[light(s)].paths[0].points.find((/** @type {any} */ p) => p.kind === 'node');
 
@@ -73,17 +85,30 @@ test('a pipeline the surface cannot serve is refused before any stage runs', asy
   assert.match(JSON.stringify(p), /\$p1/);
 });
 
-test('the file service asks for the tool whose work each method does, so a pane is refused too', () => {
+test('an explain stage, which runs tools on a scratch session, is asked about before the edit stage runs', async () => {
+  const s = createSession({ font: createSampleFont(), glyph: 'n', toolNeeds: { apply: ['workers'] } });
+  const a = node(s);
+  await runCommand(s, "find 'n / all >> corner[concave][sharp]'");
+  const script = s.scriptText();
+  await assert.rejects(runCommand(s, `edit moveNodes ids=${a.id} dx=10 dy=0 --propose | explain inkTrap --depth 20 --on n $c1 -- x`), (e) => e instanceof SurfaceRefusal && /apply: needs workers/.test(e.message));
+  assert.equal(s.state.proposals.size, 0);
+  assert.equal(s.scriptText(), script);
+  const p = await runCommand(s, `edit moveNodes ids=${a.id} dx=1 dy=0 --propose`);
+  assert.match(JSON.stringify(p), /\$p1/, 'no handle was spent');
+});
+
+test('the file service asks for the tool whose work each method does, so a pane is refused too', async () => {
   const s = createSession({ font: createSampleFont(), toolNeeds: { sample: ['workers'], project: ['storage:opfs|files'], derive: ['render:svg'] } });
   const files = createFileService({ store: /** @type {any} */ ({}), session: s });
   const methods = Object.entries(Object.getOwnPropertyDescriptors(files)).filter(([, d]) => typeof d.value === 'function').map(([k]) => k);
   assert.deepEqual(methods.filter((m) => !Object.hasOwn(TOOL_OF_METHOD, m) && !UNGATED_METHODS.includes(/** @type {any} */ (m))), [], 'every method is gated or listed as doing no tool\'s work');
   assert.deepEqual(Object.keys(TOOL_OF_METHOD).filter((m) => !methods.includes(m)), [], 'every gated method exists');
   assert.throws(() => files.sample({ action: 'list' }), (e) => e instanceof SurfaceRefusal && /sample: needs workers/.test(e.message));
-  assert.throws(() => files.compare({ sample: 'EVE' }), /sample: needs workers/);
+  await assert.rejects(files.compare({ sample: 'EVE' }), /sample: needs workers/);
   assert.throws(() => files.derive({ action: 'list' }), /derive: needs render:svg/);
-  assert.throws(() => files.openFiles([]), /project: needs storage/);
-  assert.throws(() => files.save(), /project: needs storage/);
+  // An asynchronous method rejects, so files.save().catch(show) sees the refusal.
+  await assert.rejects(files.openFiles(/** @type {any} */ ({ files: [] })), /project: needs storage/);
+  await assert.rejects(files.save(), (e) => e instanceof SurfaceRefusal && /project: needs storage/.test(e.message));
   assert.doesNotThrow(() => files.dirty());
   assert.equal(s.scriptText(), '');
 });
@@ -113,6 +138,29 @@ test('the agent\'s refused call is marked as the surface\'s, so the chat counts 
   const malformed = await createModelTools(registry).dispatch(s, 'metrics', /** @type {any} */ ({ glyph: 3 }));
   assert.equal(malformed.isError, true);
   assert.equal(malformed.surface, undefined);
+});
+
+test('the chat stops a model that keeps asking for what the surface lacks, and a surface refusal does not hide a skill refusal', async () => {
+  const call = (/** @type {string} */ id, /** @type {string} */ name, /** @type {any} */ input) => turnEvents([{ type: 'tool_use', id, name, input }], { stopReason: 'tool_use' });
+  const run = async (/** @type {any[]} */ turns) => {
+    const events = /** @type {any[]} */ ([]);
+    const transport = async function* () { const t = turns.shift(); if (!t) throw new Error('no more turns'); yield* t; };
+    const chat = createChat({ session: createSession({ font: createSampleFont(), glyph: 'n' }), transport, tools: createModelTools(registry, { needs: { metrics: ['workers'], inspect: ['workers'] } }), onEvent: (e) => events.push(e) });
+    return { ok: await chat.send('metrics please'), events };
+  };
+  const m = (/** @type {string} */ id) => call(id, 'metrics', {});
+  const surface = await run([m('a'), m('b'), m('c'), m('d'), turnEvents([{ type: 'text', text: 'Done.' }])]);
+  assert.equal(surface.ok, false);
+  assert.match(surface.events.at(-1).message, /asked 4 times in a row for tools this surface cannot run/);
+  // A skill refusal in a round that also has a surface refusal still counts toward the skill's limit.
+  // inspect is one the skill allows, so its refusal is the surface's; edit is the skill's.
+  const both = (/** @type {string} */ id) => turnEvents([
+    { type: 'tool_use', id: `${id}1`, name: 'inspect', input: {} },
+    { type: 'tool_use', id: `${id}2`, name: 'edit', input: { steps: [{ op: 'deleteNodes', args: { ids: ['n7'] } }], why: 'x' } },
+  ], { stopReason: 'tool_use' });
+  const mixed = await run([call('s', 'skill', { name: 'outline-review' }), both('a'), both('b'), both('c'), both('d'), turnEvents([{ type: 'text', text: 'Done.' }])]);
+  assert.equal(mixed.ok, false);
+  assert.match(mixed.events.at(-1).message, /times in a row for tools the skill outline-review does not allow/);
 });
 
 // Last, because it adds an op to the shared registry for the rest of this file.

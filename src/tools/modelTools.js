@@ -726,6 +726,11 @@ export function createModelTools(registry, { needs: standIn = {} } = {}) {
    * @param {any} session @param {string} name @param {any} input
    */
   function act(session, name, input) {
+    // The surface first, as a SurfaceRefusal, so a pane can tell it from a bad input.
+    if (byName.has(name)) {
+      const no = refusal(needs(name));
+      if (no) throw new SurfaceRefusal(name, no.problem, no.missing);
+    }
     const problem = checkInput(name, input);
     if (problem) throw new Error(problem);
     const cli = cliLine(name, input, viewOf(session));

@@ -604,7 +604,7 @@ export const COMMAND_TABLE = {
       // The sample tool's trace, which this line spells: with no text, the Proof's own (its typed text,
       // or the glyphs in view and then the font). Through the tool, so the surface asks what it needs.
       const text = sp2 < 0 ? undefined : rest.slice(sp2 + 1).trim().replace(/^(["'])(.*)\1$/s, '$2');
-      return session.tools.sample({ action: 'trace', ...(text ? { text } : {}) });
+      return session.tools.sample({ action: 'trace', ...(text !== undefined ? { text } : {}) });
     }
     if (name === 'split' || name === 'focus') {
       const arg = rest.slice(sp2 + 1).trim();

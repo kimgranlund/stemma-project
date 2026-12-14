@@ -76,7 +76,7 @@ export function textTools(shared) {
      */
     async sample({ action = 'list', name, text, size, group, at, build } = {}) {
       if (action === 'trace') {
-        const t = text || (s.proofText ?? defaultProofText(s.font, glyphsInView()));
+        const t = text ?? s.proofText ?? defaultProofText(s.font, glyphsInView());
         return proofTrace(s.font, t, { master: masterOfTarget(s.master), enabled: s.proofFeatures.calt !== false });
       }
       const f = shared.api.files;

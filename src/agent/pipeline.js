@@ -167,10 +167,6 @@ export async function runPipeline(session, stages, run) {
     if (spec.effect === 'edit' && !spec.flags?.plan) throw new Error(`${cmd}: only edit, apply, draw and recipes can be the edit of a pipeline, so a failed line can take it back; run ${cmd} on its own line.`);
     return { cmd, spec, rest: sp < 0 ? '' : text.slice(sp + 1).trim() };
   });
-  // The surface is asked about every stage's tools before any stage runs, so a pipeline it cannot
-  // serve is refused whole rather than failing after its edit (src/surfaces/).
-  const refused = session.toolRefusal?.([...new Set(parsed.flatMap((p) => p.spec.tools ?? []))]);
-  if (refused) throw refused;
   const editAt = parsed.findIndex((p) => p.spec.effect === 'edit');
   const edits = parsed.filter((p) => p.spec.effect === 'edit');
   if (edits.length > 1) throw new Error(`One edit per pipeline: this one has ${edits.map((p) => p.cmd).join(' and ')}. Run each edit on its own line, or join the lines with ;.`);
@@ -196,6 +192,10 @@ export async function runPipeline(session, stages, run) {
     if (named || p.spec.takesSet) return;
     throw new Error(`${p.cmd}: takes no set, so it cannot read $_. Pipe into ${Object.entries(COMMAND_SPECS).filter(([, x]) => x.takesSet).map(([k]) => k).join(', ')}, or name $_ in its words.`);
   });
+  // The surface is asked about every stage's tools after the line's shape is checked and before any stage runs, so a pipeline it cannot
+  // serve is refused whole rather than failing after its edit (src/surfaces/).
+  const refused = session.toolRefusal?.([...new Set(parsed.flatMap((p) => p.spec.tools ?? []))]);
+  if (refused) throw refused;
   const out = /** @type {Record<string, any>} */ ({ stages: [] });
   let prev = /** @type {string | null} */ (null); // the handle the next stage reads as $_
   let proposal = /** @type {string | null} */ (null);

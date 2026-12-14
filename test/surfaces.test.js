@@ -159,7 +159,7 @@ test('a tool the surface cannot serve is refused before it runs, and nothing is 
   // A malformed need answers as a tool error; dispatch never throws.
   const broken = createModelTools(registry, { needs: { metrics: ['pixels'] } });
   assert.match((await broken.dispatch(s, 'metrics', {})).content, /"pixels" is not a capability/);
-  assert.throws(() => tools.act(s, 'metrics', {}), /metrics: needs workers/);
+  assert.throws(() => tools.act(s, 'metrics', {}), (e) => e instanceof SurfaceRefusal && /metrics: needs workers/.test(e.message));
   assert.equal(s.scriptText(), '', 'a refused call writes no line, not even a failed one');
   const was = useSurface('web');
   try { assert.equal(tools.checkInput('metrics', {}), null); } finally { useSurface(was); }

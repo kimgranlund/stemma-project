@@ -327,7 +327,7 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
     // Old diff images go only here, between requests, so no tool call is waiting on its thinking.
     chat.messages = trimToolImages(chat.messages);
     let pending = [...chat.messages, { role: 'user', content }];
-    let rounds = 0, repairs = 0, refusals = 0, rebound = false;
+    let rounds = 0, repairs = 0, refusals = 0, surfaceRounds = 0, rebound = false;
     const undoAtStart = session.state?.undoStack?.length ?? 0;
     try {
       for (;;) {
@@ -345,6 +345,9 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
         if (rounds >= lim.maxRounds) return stopWith(`Stopped after ${lim.maxRounds} model calls without a final answer.`);
         if (refusals > lim.maxRefusals) {
           return stopWith(`Stopped: the model asked ${refusals} times in a row for tools the skill ${[...chat.active.keys()].join(' and ')} does not allow.`);
+        }
+        if (surfaceRounds > lim.maxRefusals) {
+          return stopWith(`Stopped: the model asked ${surfaceRounds} times in a row for tools this surface cannot run (describe("surface") says what it has).`);
         }
         if (repairs > lim.maxRepairs) {
           emit({ type: 'error', code: 'malformed', message: `Stopped after ${repairs} malformed tool calls in a row. Nothing was kept in the chat.` });
@@ -393,8 +396,12 @@ export function createChat({ session, transport = httpTransport(), limits = {}, 
           }
           const results = await runTools(calls);
           // Skill refusals are counted apart from malformed calls, with their own limit and message.
+          // A surface refusal is the surface's, not the skill's: it leaves the skill count where it was
+          // and has its own, so a model that keeps asking for what the surface lacks is stopped too.
           const real = results.filter((r) => !r.refused && !r.surface);
-          refusals = real.length || results.some((r) => r.surface) ? 0 : refusals + 1;
+          const skillRefused = results.some((r) => r.refused);
+          refusals = real.length ? 0 : skillRefused ? refusals + 1 : refusals;
+          surfaceRounds = real.length || skillRefused ? 0 : surfaceRounds + 1;
           repairs = real.length && real.every((r) => r.is_error) ? repairs + 1 : (real.length ? 0 : repairs);
           const sent = capToolImages(results.map(({ refused, surface, ...r }) => r), pending);
           const left = lim.maxRounds - rounds;

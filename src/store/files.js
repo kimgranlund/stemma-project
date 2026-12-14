@@ -72,9 +72,11 @@ export function createFileService({ store, session, download = () => {}, now = (
   // pane, the File menu and the command line reach the same refusal as the tool (src/surfaces/).
   for (const [method, tool] of Object.entries(TOOL_OF_METHOD)) {
     const fn = /** @type {any} */ (api)[method];
+    // An asynchronous method answers a refusal as a rejected promise, as it answers any other failure.
+    const async = fn.constructor?.name === 'AsyncFunction';
     /** @type {any} */ (api)[method] = (/** @type {any[]} */ ...args) => {
       const no = session.toolRefusal?.(tool);
-      if (no) throw no;
+      if (no) { if (async) return Promise.reject(no); throw no; }
       return fn(...args);
     };
   }

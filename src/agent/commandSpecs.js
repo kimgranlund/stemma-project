@@ -19,7 +19,7 @@
 // alias       the command this one spells another way; it shares that command's declaration
 // freeText    true when its words are prose or proof text: a line it starts is never split into stages
 // takesSet    where a piped set ($_) goes when the stage does not name it: 'first' word or 'last' before the why
-// tools       the model tools it runs (test/surfaces.test.js checks them against the command's code), so a
+// tools       the session tools it runs (test/surfaceGate.test.js checks them against the command's code), so a
 //             pipeline asks the surface about every stage before any runs (src/surfaces/)
 
 /** @typedef {'read' | 'view' | 'edit' | 'file' | 'browser' | 'help'} Effect */
@@ -79,14 +79,14 @@ export const COMMAND_SPECS = {
   help: { tools: ['describe'], effect: 'help' },
   describe: { alias: 'help' },
   man: { alias: 'help' },
-  explain: { effect: 'read', flags: { on: 'value', master: 'value', selector: 'value' }, params: true },
+  explain: { tools: ['render', 'find', 'edit', 'apply', 'commit'], effect: 'read', flags: { on: 'value', master: 'value', selector: 'value' }, params: true },
   define: { tools: ['describe'], effect: 'help', freeText: true },
   apply: { tools: ['apply'], effect: 'edit', flags: { ...PLAN_FLAGS, ids: 'value', bake: 'bool', live: 'bool', propose: 'bool', mode: 'value', why: 'value' }, params: true, takesSet: 'last' },
   cuts: { tools: ['cuts'], effect: 'read', flags: { master: 'value', at: 'value', r: 'value' } },
   tune: { tools: ['tune'], effect: 'edit', flags: { glyph: 'value', clear: 'value', preview: 'bool' }, params: true },
   recipes: { tools: ['recipes'], effect: 'edit', flags: { ...PLAN_FLAGS, build: 'bool', replace: 'bool', propose: 'bool' } },
   draw: { tools: ['draw'], effect: 'edit', flags: { ...PLAN_FLAGS, replace: 'bool', propose: 'bool', skeleton: 'value' } },
-  project: { effect: 'file', params: true },
+  project: { tools: ['project'], effect: 'file', params: true },
   save: { tools: ['project'], effect: 'file', flags: { as: 'value' } },
   projects: { tools: ['project'], effect: 'file' },
   new: { tools: ['project'], effect: 'file', flags: { master: 'value', upm: 'value', chars: 'value', discard: 'bool' }, once: (toks) => (toks.includes('--discard') ? 'drops unsaved changes' : null) },
