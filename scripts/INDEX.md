@@ -49,6 +49,7 @@ Everything you run that is not the app: the dev server, validators, the lint che
 | `skills-smoke.cjs` | Skills smoke test in a real browser. |
 | `smoke-contrast.cjs` | Shared by the browser smokes: a contrast report run in the page (WCAG ratio of each visible element's own text against the first opaque background behind it). |
 | `stop-hook.mjs` | Claude Code's Stop hook (.claude/settings.json): before an agent ends its turn with code changed, npm run validate must pass. |
+| `test.mjs` | npm test: every test file in parallel, then the frame-budget tests on their own, so the other files' work does not land in their timings (docs/design/code-rubric.md, 2026-12-14). |
 | `timing-smokes.mjs` | The browser timing smokes, run against a dev server this script starts and stops: the 4 ms frame budget (browser-smoke.cjs: a 20-node drag and a pan on a 500-node glyph) and the … |
 | `validate-vocab.mjs` | Validates the vocabulary files. |
 | `vendor-solid.mjs` | Vendor Solid 2.0 into src/vendor/solid/ from the npm registry, so the page, workers and Node tests load it as plain ES modules with no build step. |

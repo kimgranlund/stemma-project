@@ -21,34 +21,31 @@ test('a drag frame on a glyph with live ink traps redraws the treated outline in
   const s = createSession({ font: createSampleFont(), glyph: 'n' });
   await s.tools.apply('inkTrap', 'n / all >> corner[concave][turnAngle>=80]', { depth: '0.5stem' });
   const master = s.state.master;
-  let layer = s.layer;
-  assert.ok(layer.treatments?.length, 'the n carries live traps');
-  const times = [];
-  for (let i = 0; i < 40; i++) {
-    // What a drag does each frame: one op on the layer, then the live outline of the result.
-    layer = registry.apply(layer, { op: 'moveNodes', args: { ids: ['n2'], dx: 1, dy: 0 } }).layer;
-    const t0 = performance.now();
-    const live = s.live(layer, master);
-    times.push(performance.now() - t0);
-    assert.ok(live.layer.paths.length);
-  }
-  const ms = median(times.slice(5));
+  assert.ok(s.layer.treatments?.length, 'the n carries live traps');
+  // What a drag does each frame: one op on the layer, then the live outline of the result.
+  const ms = frameMedian(s.layer, (i) => ({ op: 'moveNodes', args: { ids: ['n2'], dx: i % 2 ? -1 : 1, dy: 0 } }), (layer) => assert.ok(s.live(layer, master).layer.paths.length));
   assert.ok(ms < BUDGET_MS, `live ink traps took ${ms.toFixed(2)} ms a frame (median), over the ${BUDGET_MS} ms budget`);
 });
 
 /**
- * The median of a frame's work over 60 frames, after 20 to warm up (a real drag runs hundreds,
- * so the first, unoptimised ones say little): one op on the layer (or op(frame)), then what redraws.
+ * The median time of measure(prepare(frame)) over 60 frames, after 20 to warm up (a real drag
+ * runs hundreds, so the first, unoptimised ones say little). Only measure is timed.
+ * @template T @param {(frame: number) => T} prepare @param {(x: T) => void} measure
  */
-function frameMedian(layer, op, redraw) {
+function medianFrame(prepare, measure) {
   const times = [];
   for (let i = 0; i < 80; i++) {
-    layer = registry.apply(layer, typeof op === 'function' ? op(i) : op).layer;
+    const x = prepare(i);
     const t0 = performance.now();
-    redraw(layer);
+    measure(x);
     times.push(performance.now() - t0);
   }
   return median(times.slice(20));
+}
+
+/** A drag's frames: one op on the layer (or op(frame)), then what redraws, timed. */
+function frameMedian(layer, op, redraw) {
+  return medianFrame((i) => (layer = registry.apply(layer, typeof op === 'function' ? op(i) : op).layer), redraw);
 }
 
 test('a drag frame on a glyph with live serifs redraws the treated outline inside the budget', async () => {
@@ -102,16 +99,10 @@ test('a frame that slides a smart component\'s value redraws the interpolated pa
   const s = createSession({ font: r.font, glyph: 'h' });
   const master = s.font.masters[0].id;
   const stem = s.font.glyphs.h.layers[master].components.find((c) => c.base === '_part.stem');
-  const times = [];
-  for (let i = 0; i < 40; i++) {
-    // What a slider does each frame: set the value, then draw the placements at it.
-    s.tools.edit([{ op: 'setComponentValues', args: { id: stem.id, values: { height: 40 + i } } }], { glyph: 'h', why: 'slide' });
-    const layer = s.font.glyphs.h.layers[master];
-    const t0 = performance.now();
-    const drawn = componentPaths(layer, s.font);
-    times.push(performance.now() - t0);
-    assert.ok(drawn.length);
-  }
-  const ms = median(times.slice(5));
+  // What a slider does each frame: set the value, then draw the placements at it.
+  const ms = medianFrame((i) => {
+    s.tools.edit([{ op: 'setComponentValues', args: { id: stem.id, values: { height: 40 + (i % 40) } } }], { glyph: 'h', why: 'slide' });
+    return s.font.glyphs.h.layers[master];
+  }, (layer) => assert.ok(componentPaths(layer, s.font).length));
   assert.ok(ms < BUDGET_MS, `a smart component took ${ms.toFixed(2)} ms a frame (median), over the ${BUDGET_MS} ms budget`);
 });
