@@ -15,22 +15,26 @@
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { join, dirname } from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import { CHECKS } from './checks.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const baselinePath = join(root, 'scripts', 'lint', 'baseline.json');
 const args = process.argv.slice(2);
+// tsc runs in a child process, so the two type checks start first and run while the other checks do.
+const run = promisify(execFile);
 const only = args.includes('--only') ? args[args.indexOf('--only') + 1].split(',') : null;
 
 // T1: TypeScript over src/ with checkJs (tsconfig.json). Keys are files; the count is the number of errors.
 const types = {
   name: 'types',
   criteria: 'T1',
-  input: () => {
+  early: true,
+  input: async () => {
     const tsc = join(root, 'node_modules', '.bin', 'tsc');
     if (!existsSync(tsc)) return { missing: true, text: '' };
-    try { return { text: execFileSync(tsc, ['-p', root], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }) }; }
+    try { return { text: (await run(tsc, ['-p', root], { cwd: root, encoding: 'utf8', maxBuffer: 64 << 20 })).stdout }; }
     catch (e) { return { text: String(e.stdout ?? '') }; }
   },
   scan: ({ text }) => [...text.matchAll(/^(\S+?)\(\d+,\d+\): error (TS\d+): ([^\n]*)/gm)]
@@ -45,16 +49,17 @@ const STRICT_FOLDERS = JSON.parse(readFileSync(join(root, 'tsconfig.strict.json'
 const typesStrict = {
   name: 'types-strict',
   criteria: 'T1',
-  input: () => {
+  early: true,
+  input: async () => {
     const tsc = join(root, 'node_modules', '.bin', 'tsc');
     if (!existsSync(tsc)) return { missing: true, text: '' };
     // cwd is the root so tsc prints root-relative paths the scan can anchor on; run from anywhere else
     // and the anchor would match nothing and pass.
-    try { return { text: execFileSync(tsc, ['-p', join(root, 'tsconfig.strict.json')], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }) }; }
+    try { return { text: (await run(tsc, ['-p', join(root, 'tsconfig.strict.json')], { cwd: root, encoding: 'utf8', maxBuffer: 64 << 20 })).stdout }; }
     catch (e) {
       const text = String(e.stdout ?? '');
       // tsc failed but printed no error we can read (a bad config, a crash): fail rather than pass.
-      if (!/: error TS\d+:/.test(text)) return { text: `src/core/(tsc)(1,1): error TS0: tsc exited ${e.status ?? '?'} with no readable errors: ${String(e.stderr || text).split('\n')[0]}\n` };
+      if (!/: error TS\d+:/.test(text)) return { text: `src/core/(tsc)(1,1): error TS0: tsc exited ${e.code ?? '?'} with no readable errors: ${String(e.stderr || text).split('\n')[0]}\n` };
       return { text };
     }
   },
@@ -89,8 +94,9 @@ if (args.includes('--selftest')) {
 const baseline = existsSync(baselinePath) ? JSON.parse(readFileSync(baselinePath, 'utf8')) : {};
 const found = {};
 let failures = 0, fixed = 0;
-for (const c of checks) {
-  const input = await c.input(root);
+const started = new Map(checks.filter((c) => c.early).map((c) => [c, c.input(root)]));
+for (const c of [...checks.filter((c) => !c.early), ...started.keys()]) {
+  const input = await (started.get(c) ?? c.input(root));
   if (input?.missing) { console.error(`lint: ${c.name}: TypeScript is not installed; run npm install`); failures++; continue; }
   const violations = c.scan(input);
   found[c.name] = count(violations);
