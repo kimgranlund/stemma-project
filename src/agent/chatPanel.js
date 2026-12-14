@@ -192,7 +192,7 @@ export function mountChat({ session, root, statusUrl = '/api/status', fetchImpl 
       const cli = text.replace(/^[/>]\s*/, '');
       try {
         const r = await runCommand(session, text);
-        line('tool', JSON.stringify(r, null, 2));
+        line('tool', typeof r === 'string' ? r : JSON.stringify(r, null, 2));
         diagnostics?.chat.tool({ cli, isError: false });
       } catch (err) {
         line('error', err.message);
