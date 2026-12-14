@@ -2281,6 +2281,101 @@
    ]
   },
   {
+   "id": "image-read-lettering",
+   "category": "image",
+   "images": [
+    "images/lettering-colour.png"
+   ],
+   "turns": [
+    "This is a hand-lettered poster I love, drawn in two colours (record it as poster; it's a test image, no URL, no licence). It's abstract, so don't try to read letters: label each shape you find with its colour, as one plain colour word, like green or orange."
+   ],
+   "touches": [],
+   "changesNothing": true,
+   "calls": [
+    {
+     "tool": "reference",
+     "input": {
+      "action": "specimen",
+      "image": "sha256:61d9c3a2336261ed41a213d2414ea37de3f0e0af4791825cad278e790a25d654",
+      "id": "poster",
+      "source": {
+       "title": "Synthetic lettering poster",
+       "licence": "test image",
+       "note": "no URL"
+      }
+     }
+    },
+    {
+     "tool": "reference",
+     "input": {
+      "action": "label",
+      "id": "poster",
+      "labels": {
+       "panel-1/g1": "red",
+       "panel-1/g2": "blue",
+       "panel-1/g3": "red",
+       "panel-1/g4": "blue",
+       "panel-1/g5": "red",
+       "panel-1/g6": "blue",
+       "panel-1/g7": "red"
+      }
+     }
+    }
+   ],
+   "expect": [
+    {
+     "reference": "poster",
+     "kinds": [
+      "settingPanel"
+     ],
+     "tags": {
+      "panel-1": [
+       "lettering"
+      ]
+     },
+     "fused": 7,
+     "labelled": 7,
+     "labels": {
+      "panel-1/g1": [
+       "red",
+       "Red",
+       "RED"
+      ],
+      "panel-1/g2": [
+       "blue",
+       "Blue",
+       "BLUE"
+      ],
+      "panel-1/g3": [
+       "red",
+       "Red",
+       "RED"
+      ],
+      "panel-1/g4": [
+       "blue",
+       "Blue",
+       "BLUE"
+      ],
+      "panel-1/g5": [
+       "red",
+       "Red",
+       "RED"
+      ],
+      "panel-1/g6": [
+       "blue",
+       "Blue",
+       "BLUE"
+      ],
+      "panel-1/g7": [
+       "red",
+       "Red",
+       "RED"
+      ]
+     }
+    }
+   ]
+  },
+  {
    "id": "kern-pair-light",
    "category": "kerning",
    "turns": [
