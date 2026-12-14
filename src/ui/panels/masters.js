@@ -85,9 +85,13 @@ export function mastersModel(font) {
     const loc = instanceLocation(font, inst, axes);
     const location = axes.map((a) => ({ tag: a.tag, user: designToUser(a, loc[a.tag]) }));
     // An instance past an axis end is drawn at that end; say so rather than draw it silently (#68).
-    const outside = axes.flatMap((a, i) => {
-      const u = location[i].user;
-      return u < a.minimum - 1e-9 || u > a.maximum + 1e-9 ? [`${a.tag} ${fmt(u)} is outside the axis (${fmt(a.minimum)} to ${fmt(a.maximum)})`] : [];
+    // Tested on the coordinate as written: a user value before the axis map, which would clamp it.
+    const outside = linked ? [] : axes.flatMap((a) => {
+      const c = inst.location?.[a.tag];
+      if (c == null) return [];
+      const u = c.design != null ? designToUser(a, c.design) : c.user;
+      const off = c.design != null ? c.design < userToDesign(a, a.minimum) - 1e-9 || c.design > userToDesign(a, a.maximum) + 1e-9 : u < a.minimum - 1e-9 || u > a.maximum + 1e-9;
+      return off ? [`${a.tag} ${fmt(u)} is outside the axis (${fmt(a.minimum)} to ${fmt(a.maximum)})`] : [];
     });
     return {
       id: inst.id, styleName: inst.styleName, familyName: inst.familyName ?? null, unsupported: false,
@@ -472,15 +476,13 @@ function mountPanel(html, el, { session, ui }) {
     createEffect(() => ({ glyph: ui.glyph(), font: ui.font(), text: line().trim(), place: model().axes.length ? scrubPlace(at()) : null }),
       ({ glyph, text, place }) => { if (place) askPreview(glyph, place, text); else askPreview.drop(); });
     createEffect(() => ({ glyph: ui.glyph(), font: ui.font(), on: comparing() && model().axes.length > 0 }),
-      ({ glyph, on }) => { if (on) askCompare(glyph, 'instances'); else askCompare.drop(); });
+      ({ glyph, on }) => { if (compare()?.glyph !== glyph) askCompare.drop(); if (on) askCompare(glyph, 'instances'); });
     const slide = (tag, v) => setValues({ ...at(), [tag]: Number(v) });
     const goTo = (i) => setValues(Object.fromEntries(i.location.map((c) => [c.tag, c.user])));
     const compareInstances = () => setComparing((on) => !on);
-    // The instance row's slots, keyed by instance id (the row lists them in the order the model does).
-    const slotIds = () => model().instances.filter((i) => !i.unsupported).map((i) => i.id);
     const shape = (p) => {
       if (!p.glyphs) return tpl`<svg class="scrub-shape" viewBox=${previewBox(ui.font(), p)} role="img" aria-label=${`${p.place}: ${scrubText(p)}`}><path transform="scale(1 -1)" d=${p.d ?? ''} /></svg>`;
-      return tpl`<svg class="scrub-shape scrub-line" viewBox=${previewBox(ui.font(), { width: p.kerned, bounds: null })} role="img" aria-label=${`${p.place}: ${scrubText(p)}`}><path transform="scale(1 -1)" d=${p.d ?? ''} /></svg>`;
+      return tpl`<svg class="scrub-shape scrub-line" viewBox=${previewBox(ui.font(), { width: p.kerned, bounds: p.bounds })} role="img" aria-label=${`${p.place}: ${scrubText(p)}`}><path transform="scale(1 -1)" d=${p.d ?? ''} /></svg>`;
     };
 
     function Scrub() {
@@ -514,7 +516,7 @@ function mountPanel(html, el, { session, ui }) {
         <Show when=${() => comparing() && compare()?.error}><p class="warn small" role="status">${() => compare()?.error}</p></Show>
         <Show when=${() => comparing() && compare()?.r?.places?.length}>
           <div class="scrub-compare" data-scrub-compare>
-            <For each=${() => compare().r.places.map((p, k) => ({ p, id: slotIds()[k] ?? p.place }))}>${({ p, id }) => {
+            <For each=${() => compare().r.places.map((p) => ({ p, id: p.id ?? p.place }))}>${({ p, id }) => {
               const state = () => slotState(p, hidden().has(id));
               const where = `${p.place} (${Object.entries(p.location ?? {}).map(([t, v]) => `${t} ${fmt(v)}`).join(', ')})`;
               return tpl`<figure data-slot=${state}>

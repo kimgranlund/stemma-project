@@ -38,17 +38,31 @@ export function outlineTools(shared) {
    * OpenType features run. A glyph that cannot be drawn at a place is failed there, never left out,
    * so the line's advance names what it is missing. outline: one SVG path for the whole line.
    */
-  async function lineAt(text, places, reportsOf, { axes, axesOut, outline, kern }) {
-    const runs = textToGlyphs(s.font, text);
-    const names = [...new Set(runs.flatMap((r) => (r.glyph ? [r.glyph] : [])))];
-    if (!names.length) throw new Error(`The text ${JSON.stringify(text)} spells no glyph of this font. Spell a glyph by name with a slash, such as /n/o.`);
-    const by = new Map();
-    for (const g of names) by.set(g, await reportsOf(g));
-    const missing = runs.flatMap((r) => (r.missing ? [r.missing] : []));
+  async function lineAt(text, named, { design, draw, axesOut, outline, kern }) {
+    // One font for the whole line: every glyph, the places and the kerning are read from the same
+    // revision, and the read starts over if an edit lands while the workers draw (whileCurrent).
+    const read = await whileCurrent(async () => {
+      const font = s.font;
+      const axes = designAxes(font);
+      const { instances } = readInstances(font, axes);
+      const places = named.map((x) => resolveLocation(font, x, { axes, instances, design }));
+      const runs = textToGlyphs(font, text);
+      const names = [...new Set(runs.flatMap((r) => (r.glyph ? [r.glyph] : [])))];
+      if (!names.length) throw new Error(`The text ${JSON.stringify(text)} spells no glyph of this font. Spell a glyph by name with a slash, such as /n/o.`);
+      const by = new Map();
+      for (const g of names) by.set(g, s.pool ? (await glyphAtInPool(s.pool, font, g, places, { axes, draw })).reports : glyphAtPlaces(font, g, places, { axes, draw }));
+      const kerns = places.map((place) => (kern ? kerningAt(font, place.location, axes) : new Map()));
+      return { rev: font.rev ?? 0, places, runs, by, kerns };
+    }, 'interpolate');
+    const { places, runs, by, kerns } = read;
+    // What the line leaves out, in order: characters the font lacks, and spaces and line breaks it
+    // has no glyph for (a word space is not invented, so the advance is the glyphs' alone).
+    const missing = runs.flatMap((r) => (r.missing ? [r.missing] : r.space ? ['space'] : r.newline ? ['line break'] : []));
     const out = places.map((place, i) => {
-      const flat = kern ? kerningAt(place.location, axes) : new Map();
+      const flat = kerns[i];
       const glyphs = [], kerning = [], failed = [];
       let x = 0, raw = 0, prev = null;
+      let box = /** @type {{ xMin: number, yMin: number, xMax: number, yMax: number } | null} */ (null);
       /** @type {string[]} */
       const ds = [];
       for (const r of runs) {
@@ -59,18 +73,21 @@ export function outlineTools(shared) {
         if (k) { kerning.push({ pair: `${prev} ${r.glyph}`, value: round(k) }); x += k; }
         glyphs.push({ glyph: r.glyph, x: round(x), width: round(rep.width) });
         if (outline) ds.push(layerToD(shifted(rep.layer, x)));
+        const b = rep.bounds;
+        if (b) box = box ? { xMin: Math.min(box.xMin, b.xMin + x), yMin: Math.min(box.yMin, b.yMin), xMax: Math.max(box.xMax, b.xMax + x), yMax: Math.max(box.yMax, b.yMax) } : { xMin: b.xMin + x, yMin: b.yMin, xMax: b.xMax + x, yMax: b.yMax };
         x += rep.width; raw += rep.width; prev = r.glyph;
       }
+      const pl = /** @type {{ id?: string, outside?: string }} */ (place);
       return {
-        place: place.label, kind: place.kind, location: round(place.userLocation), ...(place.outside ? { outside: place.outside } : {}),
-        advance: round(raw), kerned: round(x), kerning, glyphs, failed: [...new Set(failed)],
+        place: place.label, kind: place.kind, ...(pl.id ? { id: pl.id } : {}), location: round(place.userLocation), ...(pl.outside ? { outside: pl.outside } : {}),
+        advance: round(raw), kerned: round(x), bounds: box ? round(box) : null, kerning, glyphs, failed: [...new Set(failed)],
         ...(outline ? { d: ds.join(' ') } : {}),
       };
     });
     return {
       text, axes: axesOut, places: out, missing, shaped: false, kern,
       ranIn: s.pool ? 'workers' : 'main thread',
-      note: 'advance sums the glyphs\' advance widths; kerned adds the masters\' kerning blended at the place (kern: false leaves it out). Raw, not shaped: no OpenType features run. failed names glyphs that cannot be drawn there; missing, characters the font lacks.',
+      note: 'advance sums the glyphs\' advance widths; kerned adds the masters\' kerning blended at the place (kern: false leaves it out). Raw, not shaped: no OpenType features run. failed names glyphs that cannot be drawn there, which take no room, so the next glyph starts where a failed one would; missing lists what the line leaves out: characters the font lacks, and spaces or line breaks it has no glyph for.',
     };
   }
 
@@ -78,9 +95,9 @@ export function outlineTools(shared) {
   const shifted = (layer, dx) => (dx ? { ...layer, paths: layer.paths.map((p) => ({ ...p, points: p.points.map((pt) => ({ ...pt, x: pt.x + dx })) })) } : layer);
 
   /** The masters' kerning blended at a design location, as glyph pairs ('a b' -> value). */
-  function kerningAt(location, axes) {
+  function kerningAt(font, location, axes) {
     const out = new Map();
-    for (const { m, w } of mastersAt(s.font, location, axes)) {
+    for (const { m, w } of mastersAt(font, location, axes)) {
       for (const [k, v] of flattenKerning(m.kerning ?? {}, m.groups ?? {})) out.set(k, (out.get(k) ?? 0) + w * v);
     }
     return out;
@@ -200,11 +217,12 @@ export function outlineTools(shared) {
         ? (await whileCurrent(() => glyphAtInPool(s.pool, s.font, glyph, places, { axes, draw }), 'interpolate')).reports
         : glyphAtPlaces(s.font, glyph, places, { axes, draw }));
       const axesOut = axes.map((a) => ({ tag: a.tag, min: round(mapToUser(a, a.min)), default: round(mapToUser(a, a.default)), max: round(mapToUser(a, a.max)) }));
-      if (text != null) return lineAt(String(text), places, reportsOf, { axes, axesOut, outline, kern });
+      if (text != null) return lineAt(String(text), named, { design, draw, axesOut, outline, kern });
       const reports = await reportsOf(glyphName);
       const collapsed = [];
       const out = reports.map((r, i) => {
-        const outside = places[i].outside ? { outside: places[i].outside } : {};
+        const pl = /** @type {{ id?: string, outside?: string }} */ (places[i]);
+        const outside = { ...(pl.id ? { id: pl.id } : {}), ...(pl.outside ? { outside: pl.outside } : {}) };
         if (r.problem) return { place: r.label, kind: r.kind, location: round(r.userLocation), problem: r.problem, ...outside };
         for (const c of r.contours) if (c.areaRatio !== null && c.areaRatio < 0.01) collapsed.push(`${c.path} at ${r.label}`);
         const b = r.bounds;

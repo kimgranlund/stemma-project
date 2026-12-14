@@ -71,14 +71,19 @@ export function readInstances(font, axes = designAxes(font)) {
     // A place past an axis end is drawn at that end (the model does not extrapolate, and a variable
     // font clamps an out-of-range value: OpenType fvar, "Variation Instance Selection", read
     // 14 December 2026). It is flagged, never drawn silently (#68).
-    const outside = axes.flatMap((a) => {
-      const v = loc[a.tag];
-      if (!(v < a.min - 1e-9 || v > a.max + 1e-9)) return [];
-      const [u, lo, hi] = [mapToUser(a, v), mapToUser(a, a.min), mapToUser(a, a.max)];
-      return [`${a.tag} ${+u.toFixed(2)} is outside the axis (${+lo.toFixed(2)} to ${+hi.toFixed(2)})`];
+    const outside = linked ? [] : axes.flatMap((a) => {
+      // The coordinate as written: a user value is tested against the axis' user range before the
+      // map, which clamps it to the map's ends and would hide it.
+      const c = inst.location?.[a.tag];
+      if (c == null) return [];
+      const [v, lo, hi] = c.design != null ? [c.design, a.min, a.max] : [c.user, mapToUser(a, a.min), mapToUser(a, a.max)];
+      if (!(v < lo - 1e-9 || v > hi + 1e-9)) return [];
+      const u = c.design != null ? mapToUser(a, v) : v;
+      const [ulo, uhi] = [mapToUser(a, a.min), mapToUser(a, a.max)];
+      return [`${a.tag} ${+u.toFixed(2)}${c.design != null ? ` (design ${+v.toFixed(2)})` : ''} is outside the axis (${+ulo.toFixed(2)} to ${+uhi.toFixed(2)})`];
     });
     if (outside.length) {
-      problems.push(`Instance ${styleName} sits outside its axes (${outside.join('; ')}): its static font is drawn at the axis end, and a variable font leaves it out.`);
+      problems.push(`Instance ${styleName} sits outside its axes (${outside.join('; ')}): it is drawn at the axis end.`);
     }
     const attrs = inst.attrs ?? {};
     // Two instances with one style name still get ids of their own, so either can be chosen.
@@ -117,7 +122,7 @@ export function resolveLocation(font, at, { axes = designAxes(font), instances =
       return { label: master.name, kind: 'master', location, userLocation: userOf(location) };
     }
     const named = inst ?? instances.find((x) => x.styleName === at || x.name === at);
-    if (named) return { label: named.styleName, kind: 'instance', location: named.location, userLocation: named.userLocation, ...(named.outside ? { outside: named.outside } : {}) };
+    if (named) return { label: named.styleName, kind: 'instance', id: named.instanceId ?? named.id, location: named.location, userLocation: named.userLocation, ...(named.outside ? { outside: named.outside } : {}) };
     throw new Error(`No master or instance ${at}. Masters: ${font.masters.map((x) => x.name).join(', ')}${instances.length ? `. Instances: ${instances.map((x) => x.styleName).join(', ')}` : ''}. Or give axis values, such as ${axes[0]?.tag ?? 'wght'}=${axes[0]?.default ?? 400}.`);
   }
   const given = typeof at === 'string'

@@ -233,9 +233,11 @@ export const COMMAND_TABLE = {
     // --text "IIII" sets a line at each place instead (raw advances plus blended kerning; --no-kern leaves it out).
     const toks = tokenize(rest);
     const ti = toks.indexOf('--text');
-    const text = ti >= 0 ? toks.splice(ti, 2)[1] ?? '' : undefined;
+    const text = ti >= 0 ? toks.splice(ti, 2)[1] : undefined;
+    if (ti >= 0 && (text == null || text.startsWith('--'))) throw new Error('interpolate: give the text right after --text, such as interpolate --text nnoo wght=500 (quote it if it holds spaces)');
     const design = toks.includes('--design'), outline = toks.includes('--outline'), kern = !toks.includes('--no-kern');
     const words = toks.filter((x) => x !== '--design' && x !== '--outline' && x !== '--no-kern');
+    if (text != null && words.length && session.font.glyphs[words[0]] && !session.font.masters.some((m) => m.name === words[0])) throw new Error(`interpolate: --text sets the line instead of one glyph; drop ${words[0]}, or spell it in the text (/${words[0]})`);
     const glyph = text == null && words.length && session.font.glyphs[words[0]] ? words.shift() : undefined;
     const at = !words.length ? undefined : words.length === 1 ? words[0] : words;
     return t.interpolate(glyph, { at, design, outline, ...(text != null ? { text, kern } : {}) });

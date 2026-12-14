@@ -251,3 +251,21 @@ test('interpolate (#68): an instance outside its axis is flagged and drawn at th
   assert.equal(too.width, 600);
   assert.match(too.outside, /outside the axis/);
 });
+
+test('interpolate (#68, review): a mapped axis still flags a user value past its end, and a line names what it leaves out', async () => {
+  const font = scrubFont(); // wght 300 to 700, mapped to design 20 to 180
+  font.designspace.extra = ['<instances><instance stylename="Ultra"><location><dimension name="Weight" uservalue="950"/></location></instance><instance stylename="Regular"><location><dimension name="Weight" uservalue="400"/></location></instance></instances>'];
+  const { instances, problems } = readInstances(font);
+  assert.match(instances[0].outside, /wght 950 is outside the axis \(300 to 700\)/);
+  assert.equal(instances[1].outside, undefined);
+  assert.match(problems.join('\n'), /Ultra sits outside/);
+  const s = createSession({ font, glyph: 'n' });
+  const r = await s.tools.interpolate('n', { at: 'instances' });
+  assert.deepEqual(r.places.map((p) => p.id), instances.map((i) => i.instanceId), 'each place carries its instance id');
+  const line = await s.tools.interpolate(undefined, { text: 'nn oo', at: 'Light' });
+  assert.deepEqual(line.missing, ['space']);
+  assert.equal(line.places[0].glyphs.length, 4);
+  assert.ok(line.places[0].bounds.xMax > line.places[0].glyphs[3].x, 'the line\'s bounds cover its ink');
+  await assert.rejects(runCommand(s, 'interpolate n --text nn Light'), /drop n/);
+  await assert.rejects(runCommand(s, 'interpolate --text --outline Light'), /right after --text/);
+});
