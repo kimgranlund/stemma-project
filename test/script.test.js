@@ -10,6 +10,8 @@ import { runCommand } from '../src/agent/cli.js';
 import { registry } from '../src/kernel/index.js';
 import { createModelTools } from '../src/tools/modelTools.js';
 import { logLines } from '../src/ui/logModel.js';
+import { ensureGlyphIds } from '../src/core/ids.js';
+import { modelDigest } from '../src/core/digest.js';
 
 const tools = createModelTools(registry);
 const fresh = (glyph = 'n') => createSession({ font: createSampleFont(), glyph });
@@ -201,4 +203,92 @@ test('a gesture and an agent edit with the same steps give the same font, and bo
       assert.deepEqual(glyphsJSON(b.font), glyphsJSON(viaCanvas.font), `${steps[0].op}: a replayed script differs`);
     }
   }
+});
+
+test('a created glyph keeps its id on replay: the script names the id it minted, and replay reuses it', async () => {
+  // Every session starts from the same saved font, ids and all, as a project reopened from disk does.
+  const saved = createSampleFont();
+  ensureGlyphIds(saved);
+  const fromSaved = () => createSession({ font: structuredClone(saved), glyph: 'n' });
+  const a = fromSaved();
+  const r = await tools.dispatch(a, 'edit', { steps: [{ op: 'createGlyph', args: { glyph: 'K' } }], why: 'Add K' });
+  assert.equal(r.isError, false, r.content);
+  await runCommand(a, 'edit createGlyph glyph=L');
+  const live = a.scriptText();
+  const idLines = live.split('\n').filter((l) => l.startsWith('# ids '));
+  assert.deepEqual(idLines, [`# ids K=${a.font.glyphs.K.id}`, `# ids L=${a.font.glyphs.L.id}`]);
+  // Each "# ids" line sits right before the act that minted its ids.
+  const lines = live.split('\n');
+  assert.match(lines[lines.indexOf(idLines[1]) + 1], /^edit createGlyph glyph=L/);
+
+  const b = fromSaved();
+  await replay(b, live);
+  assert.equal(b.font.glyphs.K.id, a.font.glyphs.K.id);
+  assert.equal(b.font.glyphs.L.id, a.font.glyphs.L.id);
+  assert.equal(await modelDigest(b.font), await modelDigest(a.font));
+
+  // Replayed with record on, the replay's own script names the same ids, so it replays again.
+  const c = fromSaved();
+  for (const line of live.split('\n')) await runCommand(c, line);
+  assert.deepEqual(c.scriptText().split('\n').filter((l) => l.startsWith('# ids ')), idLines);
+
+  // The control: without its "# ids" lines the script replays with fresh ids, and the models differ.
+  const d = fromSaved();
+  await replay(d, lines.filter((l) => !l.startsWith('# ids ')).join('\n'));
+  assert.ok(d.font.glyphs.K.id && d.font.glyphs.K.id !== a.font.glyphs.K.id);
+  assert.notEqual(await modelDigest(d.font), await modelDigest(a.font));
+});
+
+test('a queued id another glyph already holds is not reused, and a "# ids" line is spent by the act after it', async () => {
+  const a = fresh();
+  const nId = a.font.glyphs.n.id;
+  await runCommand(a, `# ids K=${nId}`);
+  await runCommand(a, 'edit createGlyph glyph=K');
+  assert.ok(a.font.glyphs.K.id && a.font.glyphs.K.id !== nId, 'n keeps its id and K gets a new one');
+  // A line queued for an act that creates nothing is gone before the next act that does.
+  const spare = '01JF0000000000000000000000';
+  await runCommand(a, `# ids L=${spare}`);
+  await runCommand(a, 'glyph o');
+  await runCommand(a, 'edit createGlyph glyph=L');
+  assert.notEqual(a.font.glyphs.L.id, spare);
+});
+
+test('a replay that does not record spends each "# ids" line and each minted id with its act', async () => {
+  const saved = createSampleFont();
+  ensureGlyphIds(saved);
+  const s = createSession({ font: structuredClone(saved), glyph: 'n' });
+  // Unrecorded, as evals replay recorded runs: the queued L is spent by "glyph o", the act after it.
+  const spare = '01JF0000000000000000000000';
+  await replay(s, `# ids L=${spare}\nglyph o\nedit createGlyph glyph=L`);
+  assert.notEqual(s.font.glyphs.L.id, spare);
+  // The ids that unrecorded replay minted never reach the next recorded act's line.
+  await replay(s, 'edit createGlyph glyph=K');
+  await runCommand(s, 'glyph n');
+  assert.ok(!s.scriptText().includes('# ids'), s.scriptText());
+});
+
+test('the recorder keeps a failed act\'s ids ahead of its "# failed" line, and reads "# ids" pairs one by one', async () => {
+  const { scriptRecorder } = await import('../src/agent/script.js');
+  const s = createSession({ font: createSampleFont(), glyph: 'n' });
+  const state = { ...s.state, script: [], selection: new Set(), font: s.font };
+  const rec = scriptRecorder(state, { masterName: () => 'Light' });
+  const id = rec.mint('K', new Set());
+  rec.record('edit createGlyph glyph=K | stage', { error: 'stage failed' });
+  assert.deepEqual(state.script.map((e) => e.line), [`# ids K=${id}`, 'edit createGlyph glyph=K | stage']);
+  assert.equal(state.script[1].error, 'stage failed');
+
+  // Pairs: a malformed one drops only itself; a name may hold "=" or ","; ids read in any case.
+  const A = '01JF00000000000000000000AA', B = '01JF00000000000000000000BB';
+  rec.queueIds(`K=nope, L=${A}, a=b=${B.toLowerCase()}, x,y=${A}`);
+  const got = ['K', 'L', 'a=b', 'x,y'].map((n) => rec.mint(n, new Set()));
+  assert.notEqual(got[0], 'nope');
+  assert.deepEqual(got.slice(1), [A, B, A]);
+});
+
+test('modelDigest sorts keys inside objects but keeps the glyph order', async () => {
+  const font = { glyphs: { b: { id: 1, name: 'b' }, a: { name: 'a', id: 2 } }, meta: { x: { glyphs: { q: 1, p: 2 } } } };
+  const same = { meta: { x: { glyphs: { p: 2, q: 1 } } }, glyphs: { b: { name: 'b', id: 1 }, a: { id: 2, name: 'a' } } };
+  const reordered = { ...font, glyphs: { a: font.glyphs.a, b: font.glyphs.b } };
+  assert.equal(await modelDigest(font), await modelDigest(same));
+  assert.notEqual(await modelDigest(font), await modelDigest(reordered));
 });

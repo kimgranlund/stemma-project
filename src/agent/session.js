@@ -111,7 +111,8 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
       .map((a) => a.id ?? a.path);
   }
 
-  const { normalizeSteps, stepMasters, diffGlyphs, kerningPreview, applyGlyphChanges, newlyBrokenComponents, componentRefusal, metaDiff, metaStale, staleReads, fieldRecord } = changeHelpers(s, { masterName });
+  const script = scriptRecorder(s, { masterName });
+  const { normalizeSteps, stepMasters, diffGlyphs, kerningPreview, applyGlyphChanges, newlyBrokenComponents, componentRefusal, metaDiff, metaStale, staleReads, fieldRecord } = changeHelpers(s, { masterName, mintId: script.mint });
 
   /**
    * Run a worker job until its answer is for the font as it is now: a job carries the font
@@ -145,7 +146,7 @@ export function createSession({ font, pool = null, glyph, master, unknownWords =
   const shared = {
     whileCurrent, occurrenceInView, applyGlyphChanges, componentRefusal, currentGlyph, designspaceContext, diffGlyphs, emit, ensureView, finish, glyphsInView, viewIdEpoch, highlightSet, proofRuns, proofGapNow, inferredEndings, inkOf, keepMasterInView, kerningPreview, liveOf, masterName, metaDiff, metaStale, staleReads, fieldRecord, newlyBrokenComponents, normalizeSteps, parseQueued, pruneSelection, referents, replaceGlyph, resolveIds, s, stepMasters, summarizeWarnings,
     screenNow, screenManifest, screenNote,
-    script: scriptRecorder(s, { masterName }),
+    script,
     nextId, tools: null, api: null,
   };
   const families = { ...readTools(shared), ...outlineTools(shared), ...textTools(shared), ...editTools(shared), ...commitTools(shared), ...tuneTools(shared), ...projectTools(shared), ...questionTools(shared), ...viewTools(shared), ...referenceTools(shared) };

@@ -148,6 +148,10 @@ export function sessionApi(shared, { listeners, canvas, selectionSummary, select
     /** @param {string | null | undefined} line a comment line (# …) @param {number} [at] where it goes; scriptLength() taken earlier */
     noteLine: (line, at) => script.note(line, at),
     scriptLength: () => script.length,
+    /** @param {string} pairs the rest of a "# ids K=…, L=…" line: the ids the next act reuses (runCommand) */
+    queueIds: (pairs) => script.queueIds(pairs),
+    /** After an act, recorded or not: drop the ids it minted and the ids queued for it (runCommand). */
+    spendIds: () => script.spendIds(),
     /** @param {{ by?: 'agent' | 'person' }} [opts] */
     scriptText: (opts) => script.text(opts),
     /**

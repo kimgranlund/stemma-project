@@ -3,14 +3,22 @@
 // replays through runCommand on a fresh session (docs/design/agent-tool-api.md, "One script for
 // every caller"). Before each act the script writes the view lines that act depends on (scene,
 // split, glyph and master in view, the all-masters mode, the selection), whenever the view
-// changed since the last line: a view change is not an act, but the next act reads it.
+// changed since the last line: a view change is not an act, but the next act reads it. An act that
+// created glyphs is written after a "# ids K=…, L=…" line naming the ids it minted, so a replay
+// gives each glyph the id it had live (docs/design/foundation-gaps.md, "Deterministic ids").
 //
 //   const rec = scriptRecorder(s, { masterName });
 //   const before = rec.begin();            // before the act runs
 //   rec.record('find all / all >> corner', { by: 'agent', before });
 //   rec.text()                             // the script, one line each, view lines included
+//   rec.mint(name, taken)                  // a created glyph's id: a queued one, else a new ULID
+//   rec.queueIds('K=01JF…, L=01JF…')       // replay: the ids the next act reuses
 
 import { settingsOf } from '../core/model.js';
+import { ulid } from '../core/ids.js';
+
+/** One "name=ULID" piece of a "# ids" line: the name runs up to the last "=", and the ULID is Crockford base 32. */
+const ID_PAIR = /^\s*(.+)=\s*([0-9A-HJKMNP-TV-Z]{26})\s*$/i;
 
 /** @typedef {{ line: string, by: 'agent' | 'person' | 'view', error?: string }} ScriptEntry */
 
@@ -21,6 +29,10 @@ import { settingsOf } from '../core/model.js';
 export function scriptRecorder(s, { masterName }) {
   /** The view as the script last left it; null until the first line, so that line writes it whole. */
   let seen = null;
+  /** Ids minted since the last line, [name, id], for that act's "# ids" line. */
+  let minted = [];
+  /** On replay, the ids a "# ids" line named, by glyph name, for the act after it. */
+  const queued = new Map();
 
   /** What a fresh session on this font starts with for the all-masters mode (the font's own setting). */
   const defaultAllMasters = () => !!settingsOf(s.font).font.moveInAllMasters;
@@ -77,9 +89,17 @@ export function scriptRecorder(s, { masterName }) {
      * @param {{ by?: 'agent' | 'person', before?: ReturnType<typeof viewNow>, error?: string }} [opts]
      */
     record(line, { by = 'person', before = viewNow(), error } = {}) {
+      // The ids belong to this act; whatever a replay queued for it is spent either way, even when
+      // the act has no line (a tool that writes none).
+      const ids = minted;
+      minted = [];
+      queued.clear();
       if (!line) return;
-      if (error) { s.script.push({ line, by, error }); return; }
+      const idsLine = ids.length ? { line: `# ids ${ids.map(([name, id]) => `${name}=${id}`).join(', ')}`, by } : null;
+      // A failed act that still created a glyph keeps its ids, so the replayed failure mints the same.
+      if (error) { if (idsLine) s.script.push(idsLine); s.script.push({ line, by, error }); return; }
       for (const v of viewLines(seen, before)) s.script.push({ line: v, by: 'view' });
+      if (idsLine) s.script.push(idsLine);
       s.script.push({ line, by });
       // Replaying the act leaves the replaying session where this one is now.
       seen = viewNow();
@@ -90,6 +110,37 @@ export function scriptRecorder(s, { masterName }) {
      * @param {string | null | undefined} line @param {number} [at]
      */
     note(line, at = s.script.length) { if (line) s.script.splice(at, 0, { line: line.startsWith('#') ? line : `# ${line}`, by: 'person' }); },
+    /**
+     * The id for a glyph an edit created: the one a replayed "# ids" line queued for its name, unless
+     * taken already holds it, else a new ULID. Either way the next line's "# ids" names it.
+     * @param {string} name @param {Set<string>} taken the ids the font's glyphs hold
+     */
+    mint(name, taken) {
+      let id = queued.get(name);
+      queued.delete(name);
+      if (!id || taken.has(id)) id = ulid();
+      minted.push([name, id]);
+      return id;
+    },
+    /**
+     * Replay: the pairs of a "# ids" line (the text after "# ids"), for the act that follows it. A
+     * new line replaces what an earlier one queued.
+     * @param {string} pairs
+     */
+    queueIds(pairs) {
+      queued.clear();
+      // Pairs are split on commas; a piece with no "=ULID" is part of a name that holds a comma, and a
+      // piece whose id is no ULID is dropped without taking its neighbours with it.
+      let name = '';
+      for (const piece of pairs.split(',')) {
+        const m = piece.match(ID_PAIR);
+        if (m) { queued.set((name + m[1]).trim(), m[2].toUpperCase()); name = ''; }
+        else if (piece.includes('=')) name = '';
+        else name += `${piece},`;
+      }
+    },
+    /** After an act that recorded no line (a replay, a step that is not replayed): its ids are spent. */
+    spendIds() { minted = []; queued.clear(); },
     /** How many entries the script holds: a place to put a note later. */
     get length() { return s.script.length; },
     /**
