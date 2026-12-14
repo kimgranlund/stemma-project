@@ -496,7 +496,8 @@ export function assertOne(a, ctx) {
   return `unknown assertion ${JSON.stringify(a)}`;
 }
 
-export async function runCase(c) {
+/** @param {any} c @param {{ beforeCalls?: () => void }} [hooks] beforeCalls runs after the setup, just before the scored calls. */
+export async function runCase(c, { beforeCalls } = {}) {
   const font = createSampleFont();
   if (c.settings) font.settings = { ...font.settings, ...c.settings };
   // offGrid: { glyph, by } moves every point of a glyph off the grid in every
@@ -514,6 +515,7 @@ export async function runCase(c) {
   // The layer in view: a master's name, or an intermediate layer of one ('Light~i1', #251).
   if (c.master) session.canvas.setMaster(resolveTarget(session.font, c.master) ?? c.master);
   const startFont = session.font;
+  beforeCalls?.();
   let last = null, error = null;
   for (const line of c.calls) {
     try { last = await runCall(session, line); }
@@ -526,7 +528,8 @@ export async function runCase(c) {
     catch (err) { msg = `assertion threw: ${err.message}`; }
     if (msg) failures.push(msg);
   }
-  return { id: c.id, category: c.category, pass: failures.length === 0, failures };
+  // refused and changed let a caller tell a case that checks an edit from one that checks a refusal or a proposal (op-evals).
+  return { id: c.id, category: c.category, pass: failures.length === 0, failures, refused: error !== null, changed: session.font !== startFont && JSON.stringify(session.font) !== JSON.stringify(startFont) };
 }
 
 async function main() {

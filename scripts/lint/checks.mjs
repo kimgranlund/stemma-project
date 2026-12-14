@@ -766,6 +766,55 @@ const decisions = {
   expect: ['docs/design/a.md undated decision', 'docs/design/b.md no decisions'],
 };
 
+// X10: every op is exercised by at least one geometric eval case. The cases run with each op's
+// function wrapped, so an op counts however a case reaches it (edit, propose then commit, tune, derive,
+// anatomy --tag, a restore). Only cases that pass, end without a refusal and change the font count:
+// a case that checks a refusal, or a proposal left open, pins no geometry. Today's gaps are in the
+// baseline; a new op must arrive with a case (rule X10).
+const opEvals = {
+  name: 'op-evals',
+  criteria: 'X10',
+  input: async () => {
+    const { registry } = await import('../../src/kernel/index.js');
+    const { loadCases, runCase } = await import('../../evals/run.mjs');
+    const ops = registry.list().map((o) => o.name);
+    /** @type {Set<string> | null} */
+    let seen = null;
+    const restore = [];
+    for (const name of ops) {
+      const d = registry.get(name);
+      const fn = d.fn;
+      d.fn = (...a) => { const r = fn(...a); seen?.add(name); return r; };
+      restore.push(() => { d.fn = fn; });
+    }
+    const cases = [];
+    try {
+      for (const c of loadCases()) {
+        const ran = new Set();
+        seen = null;
+        const r = await runCase(c, { beforeCalls: () => { seen = ran; } });
+        cases.push({ id: c.id, pass: r.pass, refused: r.refused, changed: r.changed, ops: [...ran] });
+      }
+    } finally { seen = null; for (const f of restore) f(); }
+    return { ops, cases };
+  },
+  scan({ ops, cases }) {
+    const covered = new Set(cases.filter((c) => c.pass && !c.refused && c.changed).flatMap((c) => c.ops));
+    return ops.filter((o) => !covered.has(o))
+      .map((o) => ({ key: o, message: `${o}: no passing case in evals/geometric.json runs this op and changes the font; add one that checks its geometry (rule X10)` }));
+  },
+  bad: {
+    ops: ['insertNode', 'closePath', 'deleteNodes', 'moveNodes', 'setWidth'],
+    cases: [
+      { id: 'good', pass: true, refused: false, changed: true, ops: ['insertNode'] },
+      { id: 'fails', pass: false, refused: false, changed: true, ops: ['closePath'] },
+      { id: 'checks-a-refusal', pass: true, refused: true, changed: false, ops: ['deleteNodes'] },
+      { id: 'open-proposal', pass: true, refused: false, changed: false, ops: ['moveNodes'] },
+    ],
+  },
+  expect: ['closePath', 'deleteNodes', 'moveNodes', 'setWidth'],
+};
+
 export const CHECKS = [layers, modules, opNames, argNames, opEffects, opPairs, cliParity, uniqueExports, duplicates,
   unusedExports, deps, silentCatch, noIndexAddress, noDirectGeometry, signalWrites, listenerSignal, glossary,
-  fontWriters, eventSwitch, modelTypedefs, promptBudget, citations, decisions];
+  fontWriters, eventSwitch, modelTypedefs, promptBudget, citations, decisions, opEvals];
