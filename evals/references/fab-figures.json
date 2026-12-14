@@ -1,0 +1,3780 @@
+{
+ "schema": "specimen-record/1",
+ "id": "fab-figures",
+ "source": {
+  "url": null,
+  "title": "Fab Figures Typeface",
+  "designer": "Fabian Widmer",
+  "foundry": "Letterwerk.ch",
+  "publisher": "Behance",
+  "captured": "2026-12-14",
+  "how": "full-page screenshot supplied by Kim; Behance answered HTTP 403 to a fetch",
+  "licence": "Commercial typeface, sold through Letterwerk.ch; the specimen images are the designer's, so the screenshot stays out of the repository and this record holds no pixels",
+  "note": "The page's exact URL is not in the screenshot; still to confirm"
+ },
+ "images": [
+  {
+   "hash": null,
+   "width": 1301,
+   "height": 8000,
+   "background": [255, 255, 255],
+   "basis": "measured"
+  }
+ ],
+ "family": null,
+ "panels": [
+  {
+   "id": "panel-1",
+   "image": 0,
+   "box": [0, 0, 1301, 40],
+   "background": [255, 255, 255],
+   "kind": "unclassifiedPanel",
+   "rule": "no rule fits",
+   "tags": [],
+   "glyphs": ["panel-1/g1", "panel-1/g2", "panel-1/g3", "panel-1/g4", "panel-1/g5", "panel-1/g6", "panel-1/g7", "panel-1/g8", "panel-1/g9", "panel-1/g10", "panel-1/g11", "panel-1/g12", "panel-1/g13", "panel-1/g14", "panel-1/g15", "panel-1/g16", "panel-1/g17", "panel-1/g18", "panel-1/g19", "panel-1/g20", "panel-1/g21", "panel-1/g22", "panel-1/g23", "panel-1/g24", "panel-1/g25", "panel-1/g26", "panel-1/g27", "panel-1/g28", "panel-1/g29", "panel-1/g30", "panel-1/g31", "panel-1/g32", "panel-1/g33", "panel-1/g34", "panel-1/g35", "panel-1/g36", "panel-1/g37", "panel-1/g38", "panel-1/g39", "panel-1/g40", "panel-1/g41", "panel-1/g42", "panel-1/g43", "panel-1/g44"],
+   "captions": [],
+   "rules": [],
+   "basis": "measured"
+  },
+  {
+   "id": "panel-2",
+   "image": 0,
+   "box": [253, 141, 1061, 552],
+   "background": [242, 242, 242],
+   "kind": "detailPanel",
+   "rule": "few glyphs, cropped by the edge",
+   "tags": ["cropped"],
+   "glyphs": ["panel-2/g1", "panel-2/g2", "panel-2/g3", "panel-2/g4"],
+   "captions": [],
+   "rules": [],
+   "basis": "measured"
+  },
+  {
+   "id": "panel-3",
+   "image": 0,
+   "box": [253, 916, 1061, 1327],
+   "background": [242, 242, 242],
+   "kind": "styleComparisonPanel",
+   "rule": "2 of 3 repeated shapes differ in style",
+   "tags": ["lineFill"],
+   "glyphs": ["panel-3/g1", "panel-3/g2", "panel-3/g3", "panel-3/g4", "panel-3/g5", "panel-3/g6", "panel-3/g7", "panel-3/g8", "panel-3/g9", "panel-3/g10", "panel-3/g11", "panel-3/g12", "panel-3/g13", "panel-3/g14", "panel-3/g15"],
+   "captions": ["panel-3/g16", "panel-3/g17", "panel-3/g18", "panel-3/g19", "panel-3/g20"],
+   "rules": ["panel-3/g21", "panel-3/g22", "panel-3/g23", "panel-3/g24", "panel-3/g25", "panel-3/g26", "panel-3/g27", "panel-3/g28", "panel-3/g29"],
+   "basis": "measured"
+  },
+  {
+   "id": "panel-4",
+   "image": 0,
+   "box": [240, 1373, 1061, 1783],
+   "background": [246, 246, 246],
+   "kind": "characterSetPanel",
+   "rule": "37 glyphs over 3 lines",
+   "tags": [],
+   "glyphs": ["panel-4/g38", "panel-4/g39", "panel-4/g40", "panel-4/g41", "panel-4/g42", "panel-4/g43", "panel-4/g44", "panel-4/g45", "panel-4/g46", "panel-4/g47", "panel-4/g48", "panel-4/g49", "panel-4/g50", "panel-4/g51", "panel-4/g52", "panel-4/g53", "panel-4/g54", "panel-4/g55", "panel-4/g56", "panel-4/g57", "panel-4/g58", "panel-4/g59", "panel-4/g60", "panel-4/g61", "panel-4/g62", "panel-4/g63", "panel-4/g64", "panel-4/g65", "panel-4/g66", "panel-4/g67", "panel-4/g68", "panel-4/g69", "panel-4/g70", "panel-4/g71", "panel-4/g72", "panel-4/g73", "panel-4/g74"],
+   "captions": ["panel-4/g1", "panel-4/g2", "panel-4/g3", "panel-4/g4", "panel-4/g5", "panel-4/g6", "panel-4/g7", "panel-4/g8", "panel-4/g9", "panel-4/g10", "panel-4/g11", "panel-4/g12", "panel-4/g13", "panel-4/g14", "panel-4/g15", "panel-4/g16", "panel-4/g17", "panel-4/g18", "panel-4/g19", "panel-4/g20", "panel-4/g21", "panel-4/g22", "panel-4/g23", "panel-4/g24", "panel-4/g25", "panel-4/g26", "panel-4/g27", "panel-4/g28", "panel-4/g29", "panel-4/g30", "panel-4/g31", "panel-4/g32", "panel-4/g33", "panel-4/g34", "panel-4/g35", "panel-4/g36", "panel-4/g37"],
+   "rules": ["panel-4/g75"],
+   "basis": "measured"
+  },
+  {
+   "id": "panel-5",
+   "image": 0,
+   "box": [240, 1829, 1061, 2239],
+   "background": [246, 246, 246],
+   "kind": "characterSetPanel",
+   "rule": "37 glyphs over 3 lines",
+   "tags": [],
+   "glyphs": ["panel-5/g37", "panel-5/g38", "panel-5/g39", "panel-5/g40", "panel-5/g41", "panel-5/g42", "panel-5/g43", "panel-5/g44", "panel-5/g45", "panel-5/g46", "panel-5/g47", "panel-5/g48", "panel-5/g49", "panel-5/g50", "panel-5/g51", "panel-5/g52", "panel-5/g53", "panel-5/g54", "panel-5/g55", "panel-5/g56", "panel-5/g57", "panel-5/g58", "panel-5/g59", "panel-5/g60", "panel-5/g61", "panel-5/g62", "panel-5/g63", "panel-5/g64", "panel-5/g65", "panel-5/g66", "panel-5/g67", "panel-5/g68", "panel-5/g69", "panel-5/g70", "panel-5/g71", "panel-5/g72", "panel-5/g73"],
+   "captions": ["panel-5/g1", "panel-5/g2", "panel-5/g3", "panel-5/g4", "panel-5/g5", "panel-5/g6", "panel-5/g7", "panel-5/g8", "panel-5/g9", "panel-5/g10", "panel-5/g11", "panel-5/g12", "panel-5/g13", "panel-5/g14", "panel-5/g15", "panel-5/g16", "panel-5/g17", "panel-5/g18", "panel-5/g19", "panel-5/g20", "panel-5/g21", "panel-5/g22", "panel-5/g23", "panel-5/g24", "panel-5/g25", "panel-5/g26", "panel-5/g27", "panel-5/g28", "panel-5/g29", "panel-5/g30", "panel-5/g31", "panel-5/g32", "panel-5/g33", "panel-5/g34", "panel-5/g35", "panel-5/g36"],
+   "rules": ["panel-5/g74"],
+   "basis": "measured"
+  },
+  {
+   "id": "panel-6",
+   "image": 0,
+   "box": [240, 2285, 1061, 2695],
+   "background": [246, 246, 246],
+   "kind": "characterSetPanel",
+   "rule": "37 glyphs over 3 lines",
+   "tags": [],
+   "glyphs": ["panel-6/g36", "panel-6/g37", "panel-6/g38", "panel-6/g39", "panel-6/g40", "panel-6/g41", "panel-6/g42", "panel-6/g43", "panel-6/g44", "panel-6/g45", "panel-6/g46", "panel-6/g47", "panel-6/g48", "panel-6/g49", "panel-6/g50", "panel-6/g51", "panel-6/g52", "panel-6/g53", "panel-6/g54", "panel-6/g55", "panel-6/g56", "panel-6/g57", "panel-6/g58", "panel-6/g59", "panel-6/g60", "panel-6/g61", "panel-6/g62", "panel-6/g63", "panel-6/g64", "panel-6/g65", "panel-6/g66", "panel-6/g67", "panel-6/g68", "panel-6/g69", "panel-6/g70", "panel-6/g71", "panel-6/g72"],
+   "captions": ["panel-6/g1", "panel-6/g2", "panel-6/g3", "panel-6/g4", "panel-6/g5", "panel-6/g6", "panel-6/g7", "panel-6/g8", "panel-6/g9", "panel-6/g10", "panel-6/g11", "panel-6/g12", "panel-6/g13", "panel-6/g14", "panel-6/g15", "panel-6/g16", "panel-6/g17", "panel-6/g18", "panel-6/g19", "panel-6/g20", "panel-6/g21", "panel-6/g22", "panel-6/g23", "panel-6/g24", "panel-6/g25", "panel-6/g26", "panel-6/g27", "panel-6/g28", "panel-6/g29", "panel-6/g30", "panel-6/g31", "panel-6/g32", "panel-6/g33", "panel-6/g34", "panel-6/g35"],
+   "rules": ["panel-6/g73"],
+   "basis": "measured"
+  },
+  {
+   "id": "panel-7",
+   "image": 0,
+   "box": [240, 2741, 1061, 3151],
+   "background": [246, 246, 246],
+   "kind": "characterSetPanel",
+   "rule": "37 glyphs over 3 lines",
+   "tags": [],
+   "glyphs": ["panel-7/g32", "panel-7/g33", "panel-7/g34", "panel-7/g35", "panel-7/g36", "panel-7/g37", "panel-7/g38", "panel-7/g39", "panel-7/g40", "panel-7/g41", "panel-7/g42", "panel-7/g43", "panel-7/g44", "panel-7/g45", "panel-7/g46", "panel-7/g47", "panel-7/g48", "panel-7/g49", "panel-7/g50", "panel-7/g51", "panel-7/g52", "panel-7/g53", "panel-7/g54", "panel-7/g55", "panel-7/g56", "panel-7/g57", "panel-7/g58", "panel-7/g59", "panel-7/g60", "panel-7/g61", "panel-7/g62", "panel-7/g63", "panel-7/g64", "panel-7/g65", "panel-7/g66", "panel-7/g67", "panel-7/g68"],
+   "captions": ["panel-7/g1", "panel-7/g2", "panel-7/g3", "panel-7/g4", "panel-7/g5", "panel-7/g6", "panel-7/g7", "panel-7/g8", "panel-7/g9", "panel-7/g10", "panel-7/g11", "panel-7/g12", "panel-7/g13", "panel-7/g14", "panel-7/g15", "panel-7/g16", "panel-7/g17", "panel-7/g18", "panel-7/g19", "panel-7/g20", "panel-7/g21", "panel-7/g22", "panel-7/g23", "panel-7/g24", "panel-7/g25", "panel-7/g26", "panel-7/g27", "panel-7/g28", "panel-7/g29", "panel-7/g30", "panel-7/g31"],
+   "rules": ["panel-7/g69"],
+   "basis": "measured"
+  },
+  {
+   "id": "panel-8",
+   "image": 0,
+   "box": [240, 3197, 1061, 3607],
+   "background": [246, 246, 246],
+   "kind": "settingPanel",
+   "rule": "12 rules dividing it",
+   "tags": ["lineFill"],
+   "glyphs": ["panel-8/g1", "panel-8/g2", "panel-8/g3", "panel-8/g4", "panel-8/g5", "panel-8/g6", "panel-8/g7", "panel-8/g8", "panel-8/g9", "panel-8/g10", "panel-8/g11", "panel-8/g12", "panel-8/g13", "panel-8/g14", "panel-8/g15", "panel-8/g16", "panel-8/g17", "panel-8/g18", "panel-8/g19", "panel-8/g20", "panel-8/g21", "panel-8/g22", "panel-8/g23", "panel-8/g24", "panel-8/g25", "panel-8/g26", "panel-8/g27", "panel-8/g28", "panel-8/g29", "panel-8/g30", "panel-8/g31", "panel-8/g32", "panel-8/g33", "panel-8/g34", "panel-8/g35", "panel-8/g36", "panel-8/g37", "panel-8/g38", "panel-8/g39"],
+   "captions": [],
+   "rules": ["panel-8/g40", "panel-8/g41", "panel-8/g42", "panel-8/g43", "panel-8/g44", "panel-8/g45", "panel-8/g46", "panel-8/g47", "panel-8/g48", "panel-8/g49", "panel-8/g50", "panel-8/g51"],
+   "basis": "measured"
+  },
+  {
+   "id": "panel-9",
+   "image": 0,
+   "box": [240, 3653, 1061, 4064],
+   "background": [246, 246, 246],
+   "kind": "settingPanel",
+   "rule": "12 rules dividing it",
+   "tags": [],
+   "glyphs": ["panel-9/g1", "panel-9/g2", "panel-9/g3", "panel-9/g4", "panel-9/g5", "panel-9/g6", "panel-9/g7", "panel-9/g8", "panel-9/g9", "panel-9/g10", "panel-9/g11", "panel-9/g12", "panel-9/g13", "panel-9/g14", "panel-9/g15", "panel-9/g16", "panel-9/g17", "panel-9/g18", "panel-9/g19", "panel-9/g20", "panel-9/g21", "panel-9/g22", "panel-9/g23", "panel-9/g24", "panel-9/g25", "panel-9/g26", "panel-9/g27", "panel-9/g28", "panel-9/g29", "panel-9/g30", "panel-9/g31", "panel-9/g32", "panel-9/g33", "panel-9/g34", "panel-9/g35", "panel-9/g36", "panel-9/g37", "panel-9/g38", "panel-9/g39", "panel-9/g40", "panel-9/g41", "panel-9/g42"],
+   "captions": [],
+   "rules": ["panel-9/g43", "panel-9/g44", "panel-9/g45", "panel-9/g46", "panel-9/g47", "panel-9/g48", "panel-9/g49", "panel-9/g50", "panel-9/g51", "panel-9/g52", "panel-9/g53", "panel-9/g54"],
+   "basis": "measured"
+  },
+  {
+   "id": "panel-10",
+   "image": 0,
+   "box": [240, 4109, 1061, 4520],
+   "background": [242, 242, 242],
+   "kind": "detailPanel",
+   "rule": "few glyphs, large",
+   "tags": ["lineFill"],
+   "glyphs": ["panel-10/g1", "panel-10/g2"],
+   "captions": [],
+   "rules": [],
+   "basis": "measured"
+  },
+  {
+   "id": "panel-11",
+   "image": 0,
+   "box": [240, 4566, 1061, 4976],
+   "background": [242, 242, 242],
+   "kind": "detailPanel",
+   "rule": "few glyphs, large",
+   "tags": ["lineFill"],
+   "glyphs": ["panel-11/g1", "panel-11/g2"],
+   "captions": [],
+   "rules": [],
+   "basis": "measured"
+  },
+  {
+   "id": "panel-12",
+   "image": 0,
+   "box": [253, 5022, 1061, 5432],
+   "background": [242, 242, 242],
+   "kind": "detailPanel",
+   "rule": "few glyphs, cropped by the edge",
+   "tags": ["lineFill", "cropped"],
+   "glyphs": ["panel-12/g1", "panel-12/g2", "panel-12/g3"],
+   "captions": [],
+   "rules": [],
+   "basis": "measured"
+  },
+  {
+   "id": "panel-13",
+   "image": 0,
+   "box": [137, 5608, 1177, 5824],
+   "background": [0, 0, 0],
+   "kind": "unclassifiedPanel",
+   "rule": "no rule fits",
+   "tags": [],
+   "glyphs": ["panel-13/g1"],
+   "captions": ["panel-13/g2", "panel-13/g3", "panel-13/g4", "panel-13/g5", "panel-13/g6", "panel-13/g7", "panel-13/g8", "panel-13/g9", "panel-13/g10", "panel-13/g11", "panel-13/g12", "panel-13/g13", "panel-13/g14", "panel-13/g15", "panel-13/g16", "panel-13/g17", "panel-13/g18", "panel-13/g19", "panel-13/g20", "panel-13/g21", "panel-13/g22", "panel-13/g23", "panel-13/g24", "panel-13/g25", "panel-13/g26", "panel-13/g27", "panel-13/g28", "panel-13/g29", "panel-13/g30", "panel-13/g31", "panel-13/g32", "panel-13/g33", "panel-13/g34", "panel-13/g35", "panel-13/g36", "panel-13/g37", "panel-13/g38", "panel-13/g39"],
+   "rules": [],
+   "basis": "measured"
+  },
+  {
+   "id": "panel-14",
+   "image": 0,
+   "box": [161, 5825, 1137, 5915],
+   "background": [25, 25, 25],
+   "kind": "detailPanel",
+   "rule": "few glyphs, cropped by the edge",
+   "tags": ["cropped"],
+   "glyphs": ["panel-14/g1", "panel-14/g2", "panel-14/g3", "panel-14/g4", "panel-14/g5", "panel-14/g6"],
+   "captions": [],
+   "rules": [],
+   "basis": "measured"
+  },
+  {
+   "id": "panel-15",
+   "image": 0,
+   "box": [657, 5915, 888, 6098],
+   "background": [252, 42, 94],
+   "kind": "unclassifiedPanel",
+   "rule": "no rule fits",
+   "tags": [],
+   "glyphs": ["panel-15/g1", "panel-15/g2", "panel-15/g3", "panel-15/g4"],
+   "captions": ["panel-15/g5", "panel-15/g6", "panel-15/g7", "panel-15/g8", "panel-15/g9", "panel-15/g10", "panel-15/g11", "panel-15/g12", "panel-15/g13", "panel-15/g14"],
+   "rules": [],
+   "basis": "measured"
+  },
+  {
+   "id": "panel-16",
+   "image": 0,
+   "box": [200, 6209, 796, 7130],
+   "background": [254, 254, 254],
+   "kind": "textPanel",
+   "rule": "over 150 glyphs: running text",
+   "tags": [],
+   "glyphs": [],
+   "basis": "measured"
+  },
+  {
+   "id": "panel-17",
+   "image": 0,
+   "box": [813, 6222, 1101, 6387],
+   "background": [255, 255, 255],
+   "kind": "unclassifiedPanel",
+   "rule": "no rule fits",
+   "tags": [],
+   "glyphs": ["panel-17/g12"],
+   "captions": ["panel-17/g1", "panel-17/g2", "panel-17/g3", "panel-17/g4", "panel-17/g5", "panel-17/g6", "panel-17/g7", "panel-17/g8", "panel-17/g9", "panel-17/g10", "panel-17/g11", "panel-17/g13", "panel-17/g14", "panel-17/g15", "panel-17/g16", "panel-17/g17", "panel-17/g18", "panel-17/g19", "panel-17/g20"],
+   "rules": [],
+   "basis": "measured"
+  },
+  {
+   "id": "panel-18",
+   "image": 0,
+   "box": [826, 6405, 1101, 6548],
+   "background": [255, 255, 255],
+   "kind": "textPanel",
+   "rule": "every line under 24 pixels, 20 glyphs or more",
+   "tags": [],
+   "glyphs": ["panel-18/g1", "panel-18/g2", "panel-18/g3", "panel-18/g4", "panel-18/g5", "panel-18/g6", "panel-18/g7", "panel-18/g8", "panel-18/g9", "panel-18/g10", "panel-18/g11", "panel-18/g12", "panel-18/g13", "panel-18/g14", "panel-18/g15", "panel-18/g16", "panel-18/g17", "panel-18/g18", "panel-18/g19", "panel-18/g20", "panel-18/g21", "panel-18/g22", "panel-18/g23", "panel-18/g24", "panel-18/g25", "panel-18/g26", "panel-18/g27", "panel-18/g28", "panel-18/g29", "panel-18/g30", "panel-18/g31", "panel-18/g32", "panel-18/g33", "panel-18/g34", "panel-18/g35", "panel-18/g36", "panel-18/g37", "panel-18/g38", "panel-18/g39", "panel-18/g40", "panel-18/g41", "panel-18/g42", "panel-18/g43", "panel-18/g44", "panel-18/g45", "panel-18/g46", "panel-18/g47", "panel-18/g48", "panel-18/g49", "panel-18/g50", "panel-18/g51", "panel-18/g52", "panel-18/g53", "panel-18/g54", "panel-18/g55", "panel-18/g56", "panel-18/g57", "panel-18/g58", "panel-18/g59", "panel-18/g60", "panel-18/g61", "panel-18/g62", "panel-18/g63", "panel-18/g64", "panel-18/g65", "panel-18/g66", "panel-18/g67", "panel-18/g68", "panel-18/g69", "panel-18/g70", "panel-18/g71", "panel-18/g72", "panel-18/g73", "panel-18/g74", "panel-18/g75", "panel-18/g76"],
+   "captions": [],
+   "rules": [],
+   "basis": "measured"
+  },
+  {
+   "id": "panel-19",
+   "image": 0,
+   "box": [813, 6578, 1101, 6670],
+   "background": [255, 255, 255],
+   "kind": "unclassifiedPanel",
+   "rule": "no rule fits",
+   "tags": [],
+   "glyphs": ["panel-19/g1"],
+   "captions": [],
+   "rules": [],
+   "basis": "measured"
+  },
+  {
+   "id": "panel-20",
+   "image": 0,
+   "box": [814, 6688, 1100, 6823],
+   "background": [254, 254, 254],
+   "kind": "textPanel",
+   "rule": "every line under 24 pixels, 20 glyphs or more",
+   "tags": [],
+   "glyphs": ["panel-20/g1", "panel-20/g2", "panel-20/g3", "panel-20/g4", "panel-20/g5", "panel-20/g6", "panel-20/g7", "panel-20/g8", "panel-20/g9", "panel-20/g10", "panel-20/g11", "panel-20/g12", "panel-20/g13", "panel-20/g14", "panel-20/g15", "panel-20/g16", "panel-20/g17", "panel-20/g18", "panel-20/g19", "panel-20/g20", "panel-20/g21", "panel-20/g22", "panel-20/g23", "panel-20/g24", "panel-20/g25", "panel-20/g26", "panel-20/g27", "panel-20/g28", "panel-20/g29", "panel-20/g30", "panel-20/g31", "panel-20/g32", "panel-20/g33", "panel-20/g34", "panel-20/g35", "panel-20/g36", "panel-20/g37"],
+   "captions": [],
+   "rules": [],
+   "basis": "measured"
+  },
+  {
+   "id": "panel-21",
+   "image": 0,
+   "box": [15, 7296, 379, 7459],
+   "background": [2, 31, 40],
+   "kind": "styleComparisonPanel",
+   "rule": "4 of 8 repeated shapes differ in style",
+   "tags": [],
+   "glyphs": ["panel-21/g1", "panel-21/g2", "panel-21/g3", "panel-21/g4", "panel-21/g5", "panel-21/g6", "panel-21/g7", "panel-21/g8", "panel-21/g9", "panel-21/g10", "panel-21/g11", "panel-21/g12", "panel-21/g13", "panel-21/g14", "panel-21/g85"],
+   "captions": ["panel-21/g15", "panel-21/g16", "panel-21/g17", "panel-21/g18", "panel-21/g19", "panel-21/g20", "panel-21/g21", "panel-21/g22", "panel-21/g23", "panel-21/g24", "panel-21/g25", "panel-21/g26", "panel-21/g27", "panel-21/g28", "panel-21/g29", "panel-21/g30", "panel-21/g31", "panel-21/g32", "panel-21/g33", "panel-21/g34", "panel-21/g35", "panel-21/g36", "panel-21/g37", "panel-21/g38", "panel-21/g39", "panel-21/g40", "panel-21/g41", "panel-21/g42", "panel-21/g43", "panel-21/g44", "panel-21/g45", "panel-21/g46", "panel-21/g47", "panel-21/g48", "panel-21/g49", "panel-21/g50", "panel-21/g51", "panel-21/g52", "panel-21/g53", "panel-21/g54", "panel-21/g55", "panel-21/g56", "panel-21/g57", "panel-21/g58", "panel-21/g59", "panel-21/g60", "panel-21/g61", "panel-21/g62", "panel-21/g63", "panel-21/g64", "panel-21/g65", "panel-21/g66", "panel-21/g67", "panel-21/g68", "panel-21/g69", "panel-21/g70", "panel-21/g71", "panel-21/g72", "panel-21/g73", "panel-21/g74", "panel-21/g75", "panel-21/g76", "panel-21/g77", "panel-21/g78", "panel-21/g79", "panel-21/g80", "panel-21/g81", "panel-21/g82", "panel-21/g83", "panel-21/g84"],
+   "rules": [],
+   "basis": "measured"
+  },
+  {
+   "id": "panel-22",
+   "image": 0,
+   "box": [770, 7305, 1089, 7363],
+   "background": [254, 252, 252],
+   "kind": "unclassifiedPanel",
+   "rule": "no rule fits",
+   "tags": ["cropped"],
+   "glyphs": ["panel-22/g1", "panel-22/g2", "panel-22/g3", "panel-22/g4", "panel-22/g5", "panel-22/g6", "panel-22/g7", "panel-22/g8", "panel-22/g9", "panel-22/g10", "panel-22/g11", "panel-22/g12", "panel-22/g13", "panel-22/g14", "panel-22/g15", "panel-22/g16"],
+   "captions": [],
+   "rules": [],
+   "basis": "measured"
+  },
+  {
+   "id": "panel-23",
+   "image": 0,
+   "box": [0, 7490, 1301, 8000],
+   "background": [25, 25, 25],
+   "kind": "textPanel",
+   "rule": "over 150 glyphs: running text",
+   "tags": [],
+   "glyphs": [],
+   "basis": "measured"
+  }
+ ],
+ "glyphs": [
+  {
+   "id": "panel-1/g1",
+   "panel": "panel-1",
+   "line": 1,
+   "box": [18, 14, 36, 26]
+  },
+  {
+   "id": "panel-1/g2",
+   "panel": "panel-1",
+   "line": 1,
+   "box": [37, 14, 45, 26]
+  },
+  {
+   "id": "panel-1/g3",
+   "panel": "panel-1",
+   "line": 1,
+   "box": [46, 17, 71, 26]
+  },
+  {
+   "id": "panel-1/g4",
+   "panel": "panel-1",
+   "line": 1,
+   "box": [72, 17, 80, 26]
+  },
+  {
+   "id": "panel-1/g5",
+   "panel": "panel-1",
+   "line": 1,
+   "box": [99, 17, 105, 25]
+  },
+  {
+   "id": "panel-1/g6",
+   "panel": "panel-1",
+   "line": 1,
+   "box": [106, 19, 111, 25]
+  },
+  {
+   "id": "panel-1/g7",
+   "panel": "panel-1",
+   "line": 1,
+   "box": [112, 19, 118, 28]
+  },
+  {
+   "id": "panel-1/g8",
+   "panel": "panel-1",
+   "line": 1,
+   "box": [120, 16, 121, 25]
+  },
+  {
+   "id": "panel-1/g9",
+   "panel": "panel-1",
+   "line": 1,
+   "box": [122, 19, 128, 26]
+  },
+  {
+   "id": "panel-1/g10",
+   "panel": "panel-1",
+   "line": 1,
+   "box": [129, 19, 133, 25]
+  },
+  {
+   "id": "panel-1/g11",
+   "panel": "panel-1",
+   "line": 1,
+   "box": [134, 19, 140, 25]
+  },
+  {
+   "id": "panel-1/g12",
+   "panel": "panel-1",
+   "line": 1,
+   "box": [158, 17, 162, 25]
+  },
+  {
+   "id": "panel-1/g13",
+   "panel": "panel-1",
+   "line": 1,
+   "box": [163, 19, 169, 25]
+  },
+  {
+   "id": "panel-1/g14",
+   "panel": "panel-1",
+   "line": 1,
+   "box": [170, 16, 176, 26]
+  },
+  {
+   "id": "panel-1/g15",
+   "panel": "panel-1",
+   "line": 1,
+   "box": [177, 19, 183, 25]
+  },
+  {
+   "id": "panel-1/g16",
+   "panel": "panel-1",
+   "line": 1,
+   "box": [202, 17, 208, 25]
+  },
+  {
+   "id": "panel-1/g17",
+   "panel": "panel-1",
+   "line": 1,
+   "box": [209, 19, 215, 26]
+  },
+  {
+   "id": "panel-1/g18",
+   "panel": "panel-1",
+   "line": 1,
+   "box": [216, 19, 221, 26]
+  },
+  {
+   "id": "panel-1/g19",
+   "panel": "panel-1",
+   "line": 1,
+   "box": [222, 19, 228, 26]
+  },
+  {
+   "id": "panel-1/g20",
+   "panel": "panel-1",
+   "line": 1,
+   "box": [229, 19, 235, 26]
+  },
+  {
+   "id": "panel-1/g21",
+   "panel": "panel-1",
+   "line": 1,
+   "box": [236, 19, 240, 25]
+  },
+  {
+   "id": "panel-1/g22",
+   "panel": "panel-1",
+   "line": 1,
+   "box": [241, 19, 246, 26]
+  },
+  {
+   "id": "panel-1/g23",
+   "panel": "panel-1",
+   "line": 1,
+   "box": [247, 19, 253, 25]
+  },
+  {
+   "id": "panel-1/g24",
+   "panel": "panel-1",
+   "line": 1,
+   "box": [254, 19, 259, 26]
+  },
+  {
+   "id": "panel-1/g25",
+   "panel": "panel-1",
+   "line": 1,
+   "box": [265, 20, 272, 23]
+  },
+  {
+   "id": "panel-1/g26",
+   "panel": "panel-1",
+   "line": 1,
+   "box": [310, 17, 317, 25]
+  },
+  {
+   "id": "panel-1/g27",
+   "panel": "panel-1",
+   "line": 1,
+   "box": [319, 19, 320, 25]
+  },
+  {
+   "id": "panel-1/g28",
+   "panel": "panel-1",
+   "line": 1,
+   "box": [322, 19, 332, 25]
+  },
+  {
+   "id": "panel-1/g29",
+   "panel": "panel-1",
+   "line": 1,
+   "box": [338, 20, 345, 23]
+  },
+  {
+   "id": "panel-1/g30",
+   "panel": "panel-1",
+   "line": 1,
+   "box": [451, 15, 459, 24]
+  },
+  {
+   "id": "panel-1/g31",
+   "panel": "panel-1",
+   "line": 1,
+   "box": [458, 21, 461, 26]
+  },
+  {
+   "id": "panel-1/g32",
+   "panel": "panel-1",
+   "line": 1,
+   "box": [1052, 9, 1154, 33]
+  },
+  {
+   "id": "panel-1/g33",
+   "panel": "panel-1",
+   "line": 1,
+   "box": [1178, 17, 1183, 25]
+  },
+  {
+   "id": "panel-1/g34",
+   "panel": "panel-1",
+   "line": 1,
+   "box": [1184, 19, 1186, 24]
+  },
+  {
+   "id": "panel-1/g35",
+   "panel": "panel-1",
+   "line": 1,
+   "box": [1187, 19, 1192, 27]
+  },
+  {
+   "id": "panel-1/g36",
+   "panel": "panel-1",
+   "line": 1,
+   "box": [1193, 19, 1198, 24]
+  },
+  {
+   "id": "panel-1/g37",
+   "panel": "panel-1",
+   "line": 1,
+   "box": [1202, 17, 1204, 24]
+  },
+  {
+   "id": "panel-1/g38",
+   "panel": "panel-1",
+   "line": 1,
+   "box": [1205, 19, 1210, 24]
+  },
+  {
+   "id": "panel-1/g39",
+   "panel": "panel-1",
+   "line": 1,
+   "box": [1238, 14, 1242, 25]
+  },
+  {
+   "id": "panel-1/g40",
+   "panel": "panel-1",
+   "line": 1,
+   "box": [1242, 19, 1247, 26]
+  },
+  {
+   "id": "panel-1/g41",
+   "panel": "panel-1",
+   "line": 1,
+   "box": [1246, 14, 1251, 24]
+  },
+  {
+   "id": "panel-1/g42",
+   "panel": "panel-1",
+   "line": 1,
+   "box": [1256, 17, 1261, 24]
+  },
+  {
+   "id": "panel-1/g43",
+   "panel": "panel-1",
+   "line": 1,
+   "box": [1262, 16, 1272, 24]
+  },
+  {
+   "id": "panel-1/g44",
+   "panel": "panel-1",
+   "line": 1,
+   "box": [1273, 16, 1283, 24]
+  },
+  {
+   "id": "panel-2/g1",
+   "panel": "panel-2",
+   "line": 1,
+   "box": [253, 205, 364, 485]
+  },
+  {
+   "id": "panel-2/g2",
+   "panel": "panel-2",
+   "line": 1,
+   "box": [354, 199, 607, 491]
+  },
+  {
+   "id": "panel-2/g3",
+   "panel": "panel-2",
+   "line": 1,
+   "box": [632, 200, 884, 489]
+  },
+  {
+   "id": "panel-2/g4",
+   "panel": "panel-2",
+   "line": 1,
+   "box": [902, 203, 1061, 485]
+  },
+  {
+   "id": "panel-3/g1",
+   "panel": "panel-3",
+   "line": 1,
+   "box": [315, 983, 415, 1099]
+  },
+  {
+   "id": "panel-3/g2",
+   "panel": "panel-3",
+   "line": 1,
+   "box": [473, 983, 552, 1097]
+  },
+  {
+   "id": "panel-3/g3",
+   "panel": "panel-3",
+   "line": 1,
+   "box": [564, 1048, 572, 1079]
+  },
+  {
+   "id": "panel-3/g4",
+   "panel": "panel-3",
+   "line": 1,
+   "box": [591, 933, 593, 941]
+  },
+  {
+   "id": "panel-3/g5",
+   "panel": "panel-3",
+   "line": 1,
+   "box": [604, 932, 606, 941]
+  },
+  {
+   "id": "panel-3/g6",
+   "panel": "panel-3",
+   "line": 1,
+   "box": [615, 932, 617, 941]
+  },
+  {
+   "id": "panel-3/g7",
+   "panel": "panel-3",
+   "line": 1,
+   "box": [625, 936, 630, 943]
+  },
+  {
+   "id": "panel-3/g8",
+   "panel": "panel-3",
+   "line": 1,
+   "box": [630, 933, 730, 1099]
+  },
+  {
+   "id": "panel-3/g9",
+   "panel": "panel-3",
+   "line": 1,
+   "box": [822, 985, 875, 1050]
+  },
+  {
+   "id": "panel-3/g10",
+   "panel": "panel-3",
+   "line": 1,
+   "box": [883, 986, 941, 1050]
+  },
+  {
+   "id": "panel-3/g11",
+   "panel": "panel-3",
+   "line": 2,
+   "box": [826, 1091, 877, 1156]
+  },
+  {
+   "id": "panel-3/g12",
+   "panel": "panel-3",
+   "line": 2,
+   "box": [885, 1092, 937, 1156]
+  },
+  {
+   "id": "panel-3/g13",
+   "panel": "panel-3",
+   "line": 3,
+   "box": [317, 1150, 413, 1266]
+  },
+  {
+   "id": "panel-3/g14",
+   "panel": "panel-3",
+   "line": 3,
+   "box": [503, 1150, 571, 1192]
+  },
+  {
+   "id": "panel-3/g15",
+   "panel": "panel-3",
+   "line": 3,
+   "box": [632, 1150, 728, 1266]
+  },
+  {
+   "id": "panel-4/g38",
+   "panel": "panel-4",
+   "line": 2,
+   "box": [411, 1482, 456, 1531]
+  },
+  {
+   "id": "panel-4/g39",
+   "panel": "panel-4",
+   "line": 2,
+   "box": [457, 1481, 498, 1532]
+  },
+  {
+   "id": "panel-4/g40",
+   "panel": "panel-4",
+   "line": 2,
+   "box": [505, 1481, 546, 1531]
+  },
+  {
+   "id": "panel-4/g41",
+   "panel": "panel-4",
+   "line": 2,
+   "box": [551, 1482, 597, 1531]
+  },
+  {
+   "id": "panel-4/g42",
+   "panel": "panel-4",
+   "line": 2,
+   "box": [599, 1480, 639, 1531]
+  },
+  {
+   "id": "panel-4/g43",
+   "panel": "panel-4",
+   "line": 2,
+   "box": [645, 1481, 689, 1531]
+  },
+  {
+   "id": "panel-4/g44",
+   "panel": "panel-4",
+   "line": 2,
+   "box": [695, 1481, 738, 1532]
+  },
+  {
+   "id": "panel-4/g45",
+   "panel": "panel-4",
+   "line": 2,
+   "box": [743, 1481, 788, 1531]
+  },
+  {
+   "id": "panel-4/g46",
+   "panel": "panel-4",
+   "line": 2,
+   "box": [793, 1481, 837, 1531]
+  },
+  {
+   "id": "panel-4/g47",
+   "panel": "panel-4",
+   "line": 2,
+   "box": [843, 1481, 889, 1531]
+  },
+  {
+   "id": "panel-4/g48",
+   "panel": "panel-4",
+   "line": 3,
+   "box": [457, 1552, 476, 1612]
+  },
+  {
+   "id": "panel-4/g49",
+   "panel": "panel-4",
+   "line": 3,
+   "box": [474, 1563, 508, 1598]
+  },
+  {
+   "id": "panel-4/g50",
+   "panel": "panel-4",
+   "line": 3,
+   "box": [511, 1569, 542, 1594]
+  },
+  {
+   "id": "panel-4/g51",
+   "panel": "panel-4",
+   "line": 3,
+   "box": [542, 1569, 566, 1594]
+  },
+  {
+   "id": "panel-4/g52",
+   "panel": "panel-4",
+   "line": 3,
+   "box": [573, 1569, 627, 1594]
+  },
+  {
+   "id": "panel-4/g53",
+   "panel": "panel-4",
+   "line": 3,
+   "box": [632, 1563, 665, 1598]
+  },
+  {
+   "id": "panel-4/g54",
+   "panel": "panel-4",
+   "line": 3,
+   "box": [664, 1552, 683, 1612]
+  },
+  {
+   "id": "panel-4/g55",
+   "panel": "panel-4",
+   "line": 3,
+   "box": [689, 1575, 703, 1588]
+  },
+  {
+   "id": "panel-4/g56",
+   "panel": "panel-4",
+   "line": 3,
+   "box": [708, 1551, 746, 1612]
+  },
+  {
+   "id": "panel-4/g57",
+   "panel": "panel-4",
+   "line": 3,
+   "box": [749, 1556, 797, 1606]
+  },
+  {
+   "id": "panel-4/g58",
+   "panel": "panel-4",
+   "line": 3,
+   "box": [803, 1556, 843, 1607]
+  },
+  {
+   "id": "panel-4/g59",
+   "panel": "panel-4",
+   "line": 4,
+   "box": [432, 1644, 445, 1677]
+  },
+  {
+   "id": "panel-4/g60",
+   "panel": "panel-4",
+   "line": 4,
+   "box": [451, 1644, 466, 1690]
+  },
+  {
+   "id": "panel-4/g61",
+   "panel": "panel-4",
+   "line": 4,
+   "box": [471, 1664, 484, 1677]
+  },
+  {
+   "id": "panel-4/g62",
+   "panel": "panel-4",
+   "line": 4,
+   "box": [488, 1664, 502, 1690]
+  },
+  {
+   "id": "panel-4/g63",
+   "panel": "panel-4",
+   "line": 4,
+   "box": [499, 1626, 558, 1678]
+  },
+  {
+   "id": "panel-4/g64",
+   "panel": "panel-4",
+   "line": 4,
+   "box": [563, 1646, 594, 1660]
+  },
+  {
+   "id": "panel-4/g65",
+   "panel": "panel-4",
+   "line": 4,
+   "box": [592, 1619, 624, 1686]
+  },
+  {
+   "id": "panel-4/g66",
+   "panel": "panel-4",
+   "line": 4,
+   "box": [618, 1639, 646, 1667]
+  },
+  {
+   "id": "panel-4/g67",
+   "panel": "panel-4",
+   "line": 4,
+   "box": [651, 1652, 679, 1654]
+  },
+  {
+   "id": "panel-4/g68",
+   "panel": "panel-4",
+   "line": 4,
+   "box": [684, 1647, 712, 1658]
+  },
+  {
+   "id": "panel-4/g69",
+   "panel": "panel-4",
+   "line": 4,
+   "box": [716, 1641, 744, 1664]
+  },
+  {
+   "id": "panel-4/g70",
+   "panel": "panel-4",
+   "line": 4,
+   "box": [747, 1633, 776, 1672]
+  },
+  {
+   "id": "panel-4/g71",
+   "panel": "panel-4",
+   "line": 4,
+   "box": [789, 1627, 803, 1653]
+  },
+  {
+   "id": "panel-4/g72",
+   "panel": "panel-4",
+   "line": 4,
+   "box": [809, 1626, 811, 1643]
+  },
+  {
+   "id": "panel-4/g73",
+   "panel": "panel-4",
+   "line": 4,
+   "box": [817, 1628, 839, 1649]
+  },
+  {
+   "id": "panel-4/g74",
+   "panel": "panel-4",
+   "line": 4,
+   "box": [846, 1627, 870, 1653]
+  },
+  {
+   "id": "panel-5/g37",
+   "panel": "panel-5",
+   "line": 2,
+   "box": [421, 1937, 457, 1987]
+  },
+  {
+   "id": "panel-5/g38",
+   "panel": "panel-5",
+   "line": 2,
+   "box": [461, 1937, 501, 1988]
+  },
+  {
+   "id": "panel-5/g39",
+   "panel": "panel-5",
+   "line": 2,
+   "box": [506, 1937, 547, 1988]
+  },
+  {
+   "id": "panel-5/g40",
+   "panel": "panel-5",
+   "line": 2,
+   "box": [552, 1937, 596, 1987]
+  },
+  {
+   "id": "panel-5/g41",
+   "panel": "panel-5",
+   "line": 2,
+   "box": [602, 1936, 641, 1988]
+  },
+  {
+   "id": "panel-5/g42",
+   "panel": "panel-5",
+   "line": 2,
+   "box": [648, 1937, 690, 1988]
+  },
+  {
+   "id": "panel-5/g43",
+   "panel": "panel-5",
+   "line": 2,
+   "box": [695, 1937, 738, 1988]
+  },
+  {
+   "id": "panel-5/g44",
+   "panel": "panel-5",
+   "line": 2,
+   "box": [742, 1937, 784, 1988]
+  },
+  {
+   "id": "panel-5/g45",
+   "panel": "panel-5",
+   "line": 2,
+   "box": [789, 1937, 832, 1988]
+  },
+  {
+   "id": "panel-5/g46",
+   "panel": "panel-5",
+   "line": 2,
+   "box": [838, 1937, 879, 1988]
+  },
+  {
+   "id": "panel-5/g47",
+   "panel": "panel-5",
+   "line": 3,
+   "box": [457, 2008, 474, 2068]
+  },
+  {
+   "id": "panel-5/g48",
+   "panel": "panel-5",
+   "line": 3,
+   "box": [474, 2020, 506, 2054]
+  },
+  {
+   "id": "panel-5/g49",
+   "panel": "panel-5",
+   "line": 3,
+   "box": [510, 2025, 541, 2050]
+  },
+  {
+   "id": "panel-5/g50",
+   "panel": "panel-5",
+   "line": 3,
+   "box": [541, 2025, 565, 2050]
+  },
+  {
+   "id": "panel-5/g51",
+   "panel": "panel-5",
+   "line": 3,
+   "box": [571, 2025, 625, 2050]
+  },
+  {
+   "id": "panel-5/g52",
+   "panel": "panel-5",
+   "line": 3,
+   "box": [630, 2020, 662, 2054]
+  },
+  {
+   "id": "panel-5/g53",
+   "panel": "panel-5",
+   "line": 3,
+   "box": [662, 2008, 678, 2068]
+  },
+  {
+   "id": "panel-5/g54",
+   "panel": "panel-5",
+   "line": 3,
+   "box": [686, 2032, 700, 2045]
+  },
+  {
+   "id": "panel-5/g55",
+   "panel": "panel-5",
+   "line": 3,
+   "box": [707, 2007, 743, 2068]
+  },
+  {
+   "id": "panel-5/g56",
+   "panel": "panel-5",
+   "line": 3,
+   "box": [746, 2013, 793, 2062]
+  },
+  {
+   "id": "panel-5/g57",
+   "panel": "panel-5",
+   "line": 3,
+   "box": [801, 2012, 843, 2063]
+  },
+  {
+   "id": "panel-5/g58",
+   "panel": "panel-5",
+   "line": 4,
+   "box": [429, 2100, 442, 2133]
+  },
+  {
+   "id": "panel-5/g59",
+   "panel": "panel-5",
+   "line": 4,
+   "box": [448, 2100, 463, 2146]
+  },
+  {
+   "id": "panel-5/g60",
+   "panel": "panel-5",
+   "line": 4,
+   "box": [468, 2120, 481, 2133]
+  },
+  {
+   "id": "panel-5/g61",
+   "panel": "panel-5",
+   "line": 4,
+   "box": [485, 2120, 500, 2146]
+  },
+  {
+   "id": "panel-5/g62",
+   "panel": "panel-5",
+   "line": 4,
+   "box": [497, 2082, 556, 2134]
+  },
+  {
+   "id": "panel-5/g63",
+   "panel": "panel-5",
+   "line": 4,
+   "box": [562, 2102, 593, 2116]
+  },
+  {
+   "id": "panel-5/g64",
+   "panel": "panel-5",
+   "line": 4,
+   "box": [591, 2075, 623, 2142]
+  },
+  {
+   "id": "panel-5/g65",
+   "panel": "panel-5",
+   "line": 4,
+   "box": [618, 2095, 646, 2123]
+  },
+  {
+   "id": "panel-5/g66",
+   "panel": "panel-5",
+   "line": 4,
+   "box": [651, 2108, 679, 2110]
+  },
+  {
+   "id": "panel-5/g67",
+   "panel": "panel-5",
+   "line": 4,
+   "box": [684, 2103, 712, 2115]
+  },
+  {
+   "id": "panel-5/g68",
+   "panel": "panel-5",
+   "line": 4,
+   "box": [717, 2098, 745, 2120]
+  },
+  {
+   "id": "panel-5/g69",
+   "panel": "panel-5",
+   "line": 4,
+   "box": [748, 2089, 778, 2128]
+  },
+  {
+   "id": "panel-5/g70",
+   "panel": "panel-5",
+   "line": 4,
+   "box": [791, 2083, 806, 2109]
+  },
+  {
+   "id": "panel-5/g71",
+   "panel": "panel-5",
+   "line": 4,
+   "box": [812, 2083, 814, 2099]
+  },
+  {
+   "id": "panel-5/g72",
+   "panel": "panel-5",
+   "line": 4,
+   "box": [820, 2084, 842, 2106]
+  },
+  {
+   "id": "panel-5/g73",
+   "panel": "panel-5",
+   "line": 4,
+   "box": [849, 2083, 873, 2109]
+  },
+  {
+   "id": "panel-6/g36",
+   "panel": "panel-6",
+   "line": 2,
+   "box": [418, 2394, 459, 2443]
+  },
+  {
+   "id": "panel-6/g37",
+   "panel": "panel-6",
+   "line": 2,
+   "box": [462, 2393, 501, 2444]
+  },
+  {
+   "id": "panel-6/g38",
+   "panel": "panel-6",
+   "line": 2,
+   "box": [508, 2393, 548, 2444]
+  },
+  {
+   "id": "panel-6/g39",
+   "panel": "panel-6",
+   "line": 2,
+   "box": [554, 2395, 596, 2443]
+  },
+  {
+   "id": "panel-6/g40",
+   "panel": "panel-6",
+   "line": 2,
+   "box": [602, 2393, 640, 2444]
+  },
+  {
+   "id": "panel-6/g41",
+   "panel": "panel-6",
+   "line": 2,
+   "box": [648, 2393, 689, 2443]
+  },
+  {
+   "id": "panel-6/g42",
+   "panel": "panel-6",
+   "line": 2,
+   "box": [696, 2393, 737, 2444]
+  },
+  {
+   "id": "panel-6/g43",
+   "panel": "panel-6",
+   "line": 2,
+   "box": [743, 2393, 785, 2443]
+  },
+  {
+   "id": "panel-6/g44",
+   "panel": "panel-6",
+   "line": 2,
+   "box": [791, 2393, 833, 2444]
+  },
+  {
+   "id": "panel-6/g45",
+   "panel": "panel-6",
+   "line": 2,
+   "box": [840, 2394, 882, 2444]
+  },
+  {
+   "id": "panel-6/g46",
+   "panel": "panel-6",
+   "line": 3,
+   "box": [420, 2464, 441, 2524]
+  },
+  {
+   "id": "panel-6/g47",
+   "panel": "panel-6",
+   "line": 3,
+   "box": [438, 2474, 475, 2512]
+  },
+  {
+   "id": "panel-6/g48",
+   "panel": "panel-6",
+   "line": 3,
+   "box": [474, 2470, 527, 2518]
+  },
+  {
+   "id": "panel-6/g49",
+   "panel": "panel-6",
+   "line": 3,
+   "box": [528, 2470, 563, 2518]
+  },
+  {
+   "id": "panel-6/g50",
+   "panel": "panel-6",
+   "line": 3,
+   "box": [570, 2470, 662, 2519]
+  },
+  {
+   "id": "panel-6/g51",
+   "panel": "panel-6",
+   "line": 3,
+   "box": [663, 2474, 700, 2512]
+  },
+  {
+   "id": "panel-6/g52",
+   "panel": "panel-6",
+   "line": 3,
+   "box": [698, 2464, 719, 2524]
+  },
+  {
+   "id": "panel-6/g53",
+   "panel": "panel-6",
+   "line": 3,
+   "box": [727, 2487, 741, 2501]
+  },
+  {
+   "id": "panel-6/g54",
+   "panel": "panel-6",
+   "line": 3,
+   "box": [748, 2462, 784, 2525]
+  },
+  {
+   "id": "panel-6/g55",
+   "panel": "panel-6",
+   "line": 3,
+   "box": [788, 2468, 835, 2519]
+  },
+  {
+   "id": "panel-6/g56",
+   "panel": "panel-6",
+   "line": 3,
+   "box": [843, 2468, 883, 2519]
+  },
+  {
+   "id": "panel-6/g57",
+   "panel": "panel-6",
+   "line": 4,
+   "box": [426, 2556, 439, 2590]
+  },
+  {
+   "id": "panel-6/g58",
+   "panel": "panel-6",
+   "line": 4,
+   "box": [445, 2556, 459, 2604]
+  },
+  {
+   "id": "panel-6/g59",
+   "panel": "panel-6",
+   "line": 4,
+   "box": [464, 2576, 478, 2589]
+  },
+  {
+   "id": "panel-6/g60",
+   "panel": "panel-6",
+   "line": 4,
+   "box": [482, 2577, 496, 2604]
+  },
+  {
+   "id": "panel-6/g61",
+   "panel": "panel-6",
+   "line": 4,
+   "box": [493, 2538, 555, 2591]
+  },
+  {
+   "id": "panel-6/g62",
+   "panel": "panel-6",
+   "line": 4,
+   "box": [559, 2558, 591, 2572]
+  },
+  {
+   "id": "panel-6/g63",
+   "panel": "panel-6",
+   "line": 4,
+   "box": [589, 2531, 622, 2599]
+  },
+  {
+   "id": "panel-6/g64",
+   "panel": "panel-6",
+   "line": 4,
+   "box": [615, 2549, 646, 2580]
+  },
+  {
+   "id": "panel-6/g65",
+   "panel": "panel-6",
+   "line": 4,
+   "box": [650, 2563, 680, 2567]
+  },
+  {
+   "id": "panel-6/g66",
+   "panel": "panel-6",
+   "line": 4,
+   "box": [685, 2558, 714, 2572]
+  },
+  {
+   "id": "panel-6/g67",
+   "panel": "panel-6",
+   "line": 4,
+   "box": [718, 2551, 749, 2579]
+  },
+  {
+   "id": "panel-6/g68",
+   "panel": "panel-6",
+   "line": 4,
+   "box": [750, 2545, 780, 2585]
+  },
+  {
+   "id": "panel-6/g69",
+   "panel": "panel-6",
+   "line": 4,
+   "box": [793, 2539, 808, 2567]
+  },
+  {
+   "id": "panel-6/g70",
+   "panel": "panel-6",
+   "line": 4,
+   "box": [814, 2538, 817, 2558]
+  },
+  {
+   "id": "panel-6/g71",
+   "panel": "panel-6",
+   "line": 4,
+   "box": [822, 2540, 848, 2565]
+  },
+  {
+   "id": "panel-6/g72",
+   "panel": "panel-6",
+   "line": 4,
+   "box": [852, 2539, 876, 2565]
+  },
+  {
+   "id": "panel-7/g32",
+   "panel": "panel-7",
+   "line": 2,
+   "box": [424, 2849, 460, 2899]
+  },
+  {
+   "id": "panel-7/g33",
+   "panel": "panel-7",
+   "line": 2,
+   "box": [465, 2849, 503, 2900]
+  },
+  {
+   "id": "panel-7/g34",
+   "panel": "panel-7",
+   "line": 2,
+   "box": [509, 2849, 547, 2900]
+  },
+  {
+   "id": "panel-7/g35",
+   "panel": "panel-7",
+   "line": 2,
+   "box": [553, 2849, 597, 2899]
+  },
+  {
+   "id": "panel-7/g36",
+   "panel": "panel-7",
+   "line": 2,
+   "box": [603, 2849, 641, 2900]
+  },
+  {
+   "id": "panel-7/g37",
+   "panel": "panel-7",
+   "line": 2,
+   "box": [648, 2849, 688, 2900]
+  },
+  {
+   "id": "panel-7/g38",
+   "panel": "panel-7",
+   "line": 2,
+   "box": [695, 2849, 738, 2900]
+  },
+  {
+   "id": "panel-7/g39",
+   "panel": "panel-7",
+   "line": 2,
+   "box": [742, 2849, 782, 2900]
+  },
+  {
+   "id": "panel-7/g40",
+   "panel": "panel-7",
+   "line": 2,
+   "box": [789, 2849, 829, 2900]
+  },
+  {
+   "id": "panel-7/g41",
+   "panel": "panel-7",
+   "line": 2,
+   "box": [836, 2850, 875, 2900]
+  },
+  {
+   "id": "panel-7/g42",
+   "panel": "panel-7",
+   "line": 3,
+   "box": [415, 2920, 435, 2980]
+  },
+  {
+   "id": "panel-7/g43",
+   "panel": "panel-7",
+   "line": 3,
+   "box": [435, 2930, 472, 2968]
+  },
+  {
+   "id": "panel-7/g44",
+   "panel": "panel-7",
+   "line": 3,
+   "box": [471, 2926, 525, 2975]
+  },
+  {
+   "id": "panel-7/g45",
+   "panel": "panel-7",
+   "line": 3,
+   "box": [526, 2926, 561, 2974]
+  },
+  {
+   "id": "panel-7/g46",
+   "panel": "panel-7",
+   "line": 3,
+   "box": [568, 2926, 663, 2975]
+  },
+  {
+   "id": "panel-7/g47",
+   "panel": "panel-7",
+   "line": 3,
+   "box": [665, 2930, 701, 2968]
+  },
+  {
+   "id": "panel-7/g48",
+   "panel": "panel-7",
+   "line": 3,
+   "box": [702, 2920, 722, 2980]
+  },
+  {
+   "id": "panel-7/g49",
+   "panel": "panel-7",
+   "line": 3,
+   "box": [728, 2943, 743, 2958]
+  },
+  {
+   "id": "panel-7/g50",
+   "panel": "panel-7",
+   "line": 3,
+   "box": [750, 2918, 786, 2981]
+  },
+  {
+   "id": "panel-7/g51",
+   "panel": "panel-7",
+   "line": 3,
+   "box": [790, 2925, 837, 2975]
+  },
+  {
+   "id": "panel-7/g52",
+   "panel": "panel-7",
+   "line": 3,
+   "box": [845, 2924, 885, 2975]
+  },
+  {
+   "id": "panel-7/g53",
+   "panel": "panel-7",
+   "line": 4,
+   "box": [425, 3012, 439, 3046]
+  },
+  {
+   "id": "panel-7/g54",
+   "panel": "panel-7",
+   "line": 4,
+   "box": [444, 3012, 459, 3060]
+  },
+  {
+   "id": "panel-7/g55",
+   "panel": "panel-7",
+   "line": 4,
+   "box": [464, 3032, 478, 3046]
+  },
+  {
+   "id": "panel-7/g56",
+   "panel": "panel-7",
+   "line": 4,
+   "box": [482, 3033, 496, 3060]
+  },
+  {
+   "id": "panel-7/g57",
+   "panel": "panel-7",
+   "line": 4,
+   "box": [493, 2995, 554, 3047]
+  },
+  {
+   "id": "panel-7/g58",
+   "panel": "panel-7",
+   "line": 4,
+   "box": [559, 3015, 590, 3028]
+  },
+  {
+   "id": "panel-7/g59",
+   "panel": "panel-7",
+   "line": 4,
+   "box": [589, 2987, 622, 3055]
+  },
+  {
+   "id": "panel-7/g60",
+   "panel": "panel-7",
+   "line": 4,
+   "box": [615, 3006, 646, 3037]
+  },
+  {
+   "id": "panel-7/g61",
+   "panel": "panel-7",
+   "line": 4,
+   "box": [649, 3019, 680, 3023]
+  },
+  {
+   "id": "panel-7/g62",
+   "panel": "panel-7",
+   "line": 4,
+   "box": [684, 3014, 714, 3029]
+  },
+  {
+   "id": "panel-7/g63",
+   "panel": "panel-7",
+   "line": 4,
+   "box": [717, 3007, 748, 3035]
+  },
+  {
+   "id": "panel-7/g64",
+   "panel": "panel-7",
+   "line": 4,
+   "box": [750, 3001, 780, 3041]
+  },
+  {
+   "id": "panel-7/g65",
+   "panel": "panel-7",
+   "line": 4,
+   "box": [794, 2995, 809, 3023]
+  },
+  {
+   "id": "panel-7/g66",
+   "panel": "panel-7",
+   "line": 4,
+   "box": [814, 2994, 817, 3014]
+  },
+  {
+   "id": "panel-7/g67",
+   "panel": "panel-7",
+   "line": 4,
+   "box": [823, 2996, 849, 3022]
+  },
+  {
+   "id": "panel-7/g68",
+   "panel": "panel-7",
+   "line": 4,
+   "box": [852, 2996, 876, 3021]
+  },
+  {
+   "id": "panel-8/g1",
+   "panel": "panel-8",
+   "line": 1,
+   "box": [386, 3271, 435, 3328]
+  },
+  {
+   "id": "panel-8/g2",
+   "panel": "panel-8",
+   "line": 1,
+   "box": [440, 3272, 495, 3328]
+  },
+  {
+   "id": "panel-8/g3",
+   "panel": "panel-8",
+   "line": 1,
+   "box": [504, 3272, 547, 3328]
+  },
+  {
+   "id": "panel-8/g4",
+   "panel": "panel-8",
+   "line": 1,
+   "box": [615, 3272, 636, 3333]
+  },
+  {
+   "id": "panel-8/g5",
+   "panel": "panel-8",
+   "line": 1,
+   "box": [637, 3271, 661, 3332]
+  },
+  {
+   "id": "panel-8/g6",
+   "panel": "panel-8",
+   "line": 1,
+   "box": [664, 3271, 690, 3332]
+  },
+  {
+   "id": "panel-8/g7",
+   "panel": "panel-8",
+   "line": 1,
+   "box": [757, 3292, 785, 3305]
+  },
+  {
+   "id": "panel-8/g8",
+   "panel": "panel-8",
+   "line": 1,
+   "box": [795, 3275, 830, 3321]
+  },
+  {
+   "id": "panel-8/g9",
+   "panel": "panel-8",
+   "line": 1,
+   "box": [835, 3277, 876, 3320]
+  },
+  {
+   "id": "panel-8/g10",
+   "panel": "panel-8",
+   "line": 1,
+   "box": [879, 3292, 907, 3305]
+  },
+  {
+   "id": "panel-8/g11",
+   "panel": "panel-8",
+   "line": 2,
+   "box": [396, 3368, 410, 3433]
+  },
+  {
+   "id": "panel-8/g12",
+   "panel": "panel-8",
+   "line": 2,
+   "box": [411, 3367, 426, 3433]
+  },
+  {
+   "id": "panel-8/g13",
+   "panel": "panel-8",
+   "line": 2,
+   "box": [427, 3380, 443, 3433]
+  },
+  {
+   "id": "panel-8/g14",
+   "panel": "panel-8",
+   "line": 2,
+   "box": [445, 3416, 458, 3433]
+  },
+  {
+   "id": "panel-8/g15",
+   "panel": "panel-8",
+   "line": 2,
+   "box": [458, 3415, 467, 3423]
+  },
+  {
+   "id": "panel-8/g16",
+   "panel": "panel-8",
+   "line": 2,
+   "box": [537, 3391, 549, 3403]
+  },
+  {
+   "id": "panel-8/g17",
+   "panel": "panel-8",
+   "line": 2,
+   "box": [557, 3374, 595, 3419]
+  },
+  {
+   "id": "panel-8/g18",
+   "panel": "panel-8",
+   "line": 2,
+   "box": [603, 3391, 616, 3403]
+  },
+  {
+   "id": "panel-8/g19",
+   "panel": "panel-8",
+   "line": 2,
+   "box": [705, 3375, 747, 3428]
+  },
+  {
+   "id": "panel-8/g20",
+   "panel": "panel-8",
+   "line": 2,
+   "box": [749, 3372, 796, 3429]
+  },
+  {
+   "id": "panel-8/g21",
+   "panel": "panel-8",
+   "line": 2,
+   "box": [801, 3372, 851, 3428]
+  },
+  {
+   "id": "panel-8/g22",
+   "panel": "panel-8",
+   "line": 2,
+   "box": [859, 3372, 890, 3402]
+  },
+  {
+   "id": "panel-8/g23",
+   "panel": "panel-8",
+   "line": 2,
+   "box": [890, 3399, 921, 3429]
+  },
+  {
+   "id": "panel-8/g24",
+   "panel": "panel-8",
+   "line": 3,
+   "box": [375, 3485, 405, 3515]
+  },
+  {
+   "id": "panel-8/g25",
+   "panel": "panel-8",
+   "line": 3,
+   "box": [411, 3478, 449, 3523]
+  },
+  {
+   "id": "panel-8/g26",
+   "panel": "panel-8",
+   "line": 3,
+   "box": [454, 3478, 491, 3523]
+  },
+  {
+   "id": "panel-8/g27",
+   "panel": "panel-8",
+   "line": 3,
+   "box": [496, 3485, 526, 3515]
+  },
+  {
+   "id": "panel-8/g28",
+   "panel": "panel-8",
+   "line": 3,
+   "box": [601, 3466, 614, 3533]
+  },
+  {
+   "id": "panel-8/g29",
+   "panel": "panel-8",
+   "line": 3,
+   "box": [626, 3494, 637, 3504]
+  },
+  {
+   "id": "panel-8/g30",
+   "panel": "panel-8",
+   "line": 3,
+   "box": [640, 3494, 646, 3501]
+  },
+  {
+   "id": "panel-8/g31",
+   "panel": "panel-8",
+   "line": 3,
+   "box": [646, 3493, 650, 3497]
+  },
+  {
+   "id": "panel-8/g32",
+   "panel": "panel-8",
+   "line": 3,
+   "box": [656, 3471, 705, 3527]
+  },
+  {
+   "id": "panel-8/g33",
+   "panel": "panel-8",
+   "line": 3,
+   "box": [716, 3466, 729, 3533]
+  },
+  {
+   "id": "panel-8/g34",
+   "panel": "panel-8",
+   "line": 3,
+   "box": [814, 3473, 831, 3524]
+  },
+  {
+   "id": "panel-8/g35",
+   "panel": "panel-8",
+   "line": 3,
+   "box": [832, 3473, 850, 3524]
+  },
+  {
+   "id": "panel-8/g36",
+   "panel": "panel-8",
+   "line": 3,
+   "box": [851, 3473, 852, 3480]
+  },
+  {
+   "id": "panel-8/g37",
+   "panel": "panel-8",
+   "line": 3,
+   "box": [852, 3473, 878, 3524]
+  },
+  {
+   "id": "panel-8/g38",
+   "panel": "panel-8",
+   "line": 3,
+   "box": [874, 3473, 899, 3524]
+  },
+  {
+   "id": "panel-8/g39",
+   "panel": "panel-8",
+   "line": 3,
+   "box": [894, 3473, 917, 3524]
+  },
+  {
+   "id": "panel-9/g1",
+   "panel": "panel-9",
+   "line": 1,
+   "box": [394, 3727, 444, 3784]
+  },
+  {
+   "id": "panel-9/g2",
+   "panel": "panel-9",
+   "line": 1,
+   "box": [449, 3730, 490, 3783]
+  },
+  {
+   "id": "panel-9/g3",
+   "panel": "panel-9",
+   "line": 1,
+   "box": [498, 3727, 540, 3785]
+  },
+  {
+   "id": "panel-9/g4",
+   "panel": "panel-9",
+   "line": 1,
+   "box": [615, 3728, 637, 3789]
+  },
+  {
+   "id": "panel-9/g5",
+   "panel": "panel-9",
+   "line": 1,
+   "box": [639, 3727, 664, 3789]
+  },
+  {
+   "id": "panel-9/g6",
+   "panel": "panel-9",
+   "line": 1,
+   "box": [669, 3727, 693, 3788]
+  },
+  {
+   "id": "panel-9/g7",
+   "panel": "panel-9",
+   "line": 1,
+   "box": [756, 3749, 784, 3761]
+  },
+  {
+   "id": "panel-9/g8",
+   "panel": "panel-9",
+   "line": 1,
+   "box": [794, 3732, 829, 3777]
+  },
+  {
+   "id": "panel-9/g9",
+   "panel": "panel-9",
+   "line": 1,
+   "box": [834, 3732, 873, 3776]
+  },
+  {
+   "id": "panel-9/g10",
+   "panel": "panel-9",
+   "line": 1,
+   "box": [881, 3749, 909, 3761]
+  },
+  {
+   "id": "panel-9/g11",
+   "panel": "panel-9",
+   "line": 2,
+   "box": [396, 3824, 410, 3889]
+  },
+  {
+   "id": "panel-9/g12",
+   "panel": "panel-9",
+   "line": 2,
+   "box": [411, 3823, 425, 3889]
+  },
+  {
+   "id": "panel-9/g13",
+   "panel": "panel-9",
+   "line": 2,
+   "box": [426, 3836, 441, 3889]
+  },
+  {
+   "id": "panel-9/g14",
+   "panel": "panel-9",
+   "line": 2,
+   "box": [443, 3872, 456, 3889]
+  },
+  {
+   "id": "panel-9/g15",
+   "panel": "panel-9",
+   "line": 2,
+   "box": [456, 3871, 464, 3880]
+  },
+  {
+   "id": "panel-9/g16",
+   "panel": "panel-9",
+   "line": 2,
+   "box": [536, 3847, 549, 3859]
+  },
+  {
+   "id": "panel-9/g17",
+   "panel": "panel-9",
+   "line": 2,
+   "box": [556, 3830, 597, 3875]
+  },
+  {
+   "id": "panel-9/g18",
+   "panel": "panel-9",
+   "line": 2,
+   "box": [603, 3847, 616, 3859]
+  },
+  {
+   "id": "panel-9/g19",
+   "panel": "panel-9",
+   "line": 2,
+   "box": [698, 3841, 714, 3858]
+  },
+  {
+   "id": "panel-9/g20",
+   "panel": "panel-9",
+   "line": 2,
+   "box": [710, 3830, 749, 3884]
+  },
+  {
+   "id": "panel-9/g21",
+   "panel": "panel-9",
+   "line": 2,
+   "box": [750, 3828, 801, 3885]
+  },
+  {
+   "id": "panel-9/g22",
+   "panel": "panel-9",
+   "line": 2,
+   "box": [806, 3828, 857, 3885]
+  },
+  {
+   "id": "panel-9/g23",
+   "panel": "panel-9",
+   "line": 2,
+   "box": [865, 3828, 880, 3858]
+  },
+  {
+   "id": "panel-9/g24",
+   "panel": "panel-9",
+   "line": 2,
+   "box": [881, 3828, 896, 3858]
+  },
+  {
+   "id": "panel-9/g25",
+   "panel": "panel-9",
+   "line": 2,
+   "box": [896, 3855, 911, 3885]
+  },
+  {
+   "id": "panel-9/g26",
+   "panel": "panel-9",
+   "line": 2,
+   "box": [913, 3855, 928, 3885]
+  },
+  {
+   "id": "panel-9/g27",
+   "panel": "panel-9",
+   "line": 3,
+   "box": [378, 3941, 406, 3971]
+  },
+  {
+   "id": "panel-9/g28",
+   "panel": "panel-9",
+   "line": 3,
+   "box": [412, 3934, 450, 3979]
+  },
+  {
+   "id": "panel-9/g29",
+   "panel": "panel-9",
+   "line": 3,
+   "box": [453, 3934, 490, 3979]
+  },
+  {
+   "id": "panel-9/g30",
+   "panel": "panel-9",
+   "line": 3,
+   "box": [496, 3941, 523, 3971]
+  },
+  {
+   "id": "panel-9/g31",
+   "panel": "panel-9",
+   "line": 3,
+   "box": [604, 3922, 616, 3989]
+  },
+  {
+   "id": "panel-9/g32",
+   "panel": "panel-9",
+   "line": 3,
+   "box": [627, 3957, 630, 3960]
+  },
+  {
+   "id": "panel-9/g33",
+   "panel": "panel-9",
+   "line": 3,
+   "box": [630, 3950, 639, 3960]
+  },
+  {
+   "id": "panel-9/g34",
+   "panel": "panel-9",
+   "line": 3,
+   "box": [642, 3950, 647, 3957]
+  },
+  {
+   "id": "panel-9/g35",
+   "panel": "panel-9",
+   "line": 3,
+   "box": [648, 3950, 652, 3954]
+  },
+  {
+   "id": "panel-9/g36",
+   "panel": "panel-9",
+   "line": 3,
+   "box": [656, 3927, 703, 3983]
+  },
+  {
+   "id": "panel-9/g37",
+   "panel": "panel-9",
+   "line": 3,
+   "box": [714, 3922, 726, 3989]
+  },
+  {
+   "id": "panel-9/g38",
+   "panel": "panel-9",
+   "line": 3,
+   "box": [814, 3930, 832, 3980]
+  },
+  {
+   "id": "panel-9/g39",
+   "panel": "panel-9",
+   "line": 3,
+   "box": [833, 3929, 851, 3980]
+  },
+  {
+   "id": "panel-9/g40",
+   "panel": "panel-9",
+   "line": 3,
+   "box": [853, 3929, 880, 3980]
+  },
+  {
+   "id": "panel-9/g41",
+   "panel": "panel-9",
+   "line": 3,
+   "box": [878, 3929, 901, 3980]
+  },
+  {
+   "id": "panel-9/g42",
+   "panel": "panel-9",
+   "line": 3,
+   "box": [899, 3929, 920, 3980]
+  },
+  {
+   "id": "panel-10/g1",
+   "panel": "panel-10",
+   "line": 1,
+   "box": [409, 4186, 637, 4447]
+  },
+  {
+   "id": "panel-10/g2",
+   "panel": "panel-10",
+   "line": 1,
+   "box": [652, 4185, 891, 4448]
+  },
+  {
+   "id": "panel-11/g1",
+   "panel": "panel-11",
+   "line": 1,
+   "box": [409, 4642, 637, 4903]
+  },
+  {
+   "id": "panel-11/g2",
+   "panel": "panel-11",
+   "line": 1,
+   "box": [651, 4641, 891, 4904]
+  },
+  {
+   "id": "panel-12/g1",
+   "panel": "panel-12",
+   "line": 1,
+   "box": [253, 5096, 365, 5366]
+  },
+  {
+   "id": "panel-12/g2",
+   "panel": "panel-12",
+   "line": 1,
+   "box": [355, 5079, 891, 5371]
+  },
+  {
+   "id": "panel-12/g3",
+   "panel": "panel-12",
+   "line": 1,
+   "box": [903, 5084, 1061, 5366]
+  },
+  {
+   "id": "panel-13/g1",
+   "panel": "panel-13",
+   "line": 1,
+   "box": [622, 5645, 679, 5701]
+  },
+  {
+   "id": "panel-14/g1",
+   "panel": "panel-14",
+   "line": 1,
+   "box": [161, 5862, 198, 5900]
+  },
+  {
+   "id": "panel-14/g2",
+   "panel": "panel-14",
+   "line": 1,
+   "box": [206, 5864, 259, 5899]
+  },
+  {
+   "id": "panel-14/g3",
+   "panel": "panel-14",
+   "line": 1,
+   "box": [260, 5867, 262, 5874]
+  },
+  {
+   "id": "panel-14/g4",
+   "panel": "panel-14",
+   "line": 1,
+   "box": [263, 5864, 269, 5874]
+  },
+  {
+   "id": "panel-14/g5",
+   "panel": "panel-14",
+   "line": 1,
+   "box": [270, 5867, 287, 5874]
+  },
+  {
+   "id": "panel-14/g6",
+   "panel": "panel-14",
+   "line": 1,
+   "box": [288, 5867, 292, 5874]
+  },
+  {
+   "id": "panel-15/g1",
+   "panel": "panel-15",
+   "line": 1,
+   "box": [699, 5962, 735, 6026]
+  },
+  {
+   "id": "panel-15/g2",
+   "panel": "panel-15",
+   "line": 1,
+   "box": [736, 5962, 775, 6026]
+  },
+  {
+   "id": "panel-15/g3",
+   "panel": "panel-15",
+   "line": 1,
+   "box": [774, 5962, 809, 6025]
+  },
+  {
+   "id": "panel-15/g4",
+   "panel": "panel-15",
+   "line": 1,
+   "box": [811, 5962, 845, 6025]
+  },
+  {
+   "id": "panel-17/g12",
+   "panel": "panel-17",
+   "line": 2,
+   "box": [836, 6294, 1079, 6324]
+  },
+  {
+   "id": "panel-18/g1",
+   "panel": "panel-18",
+   "line": 1,
+   "box": [836, 6430, 849, 6440]
+  },
+  {
+   "id": "panel-18/g2",
+   "panel": "panel-18",
+   "line": 1,
+   "box": [850, 6430, 857, 6440]
+  },
+  {
+   "id": "panel-18/g3",
+   "panel": "panel-18",
+   "line": 1,
+   "box": [860, 6430, 877, 6442]
+  },
+  {
+   "id": "panel-18/g4",
+   "panel": "panel-18",
+   "line": 1,
+   "box": [878, 6433, 884, 6440]
+  },
+  {
+   "id": "panel-18/g5",
+   "panel": "panel-18",
+   "line": 1,
+   "box": [885, 6433, 889, 6439]
+  },
+  {
+   "id": "panel-18/g6",
+   "panel": "panel-18",
+   "line": 1,
+   "box": [890, 6433, 902, 6440]
+  },
+  {
+   "id": "panel-18/g7",
+   "panel": "panel-18",
+   "line": 1,
+   "box": [905, 6430, 913, 6439]
+  },
+  {
+   "id": "panel-18/g8",
+   "panel": "panel-18",
+   "line": 1,
+   "box": [912, 6433, 918, 6442]
+  },
+  {
+   "id": "panel-18/g9",
+   "panel": "panel-18",
+   "line": 1,
+   "box": [919, 6433, 925, 6442]
+  },
+  {
+   "id": "panel-18/g10",
+   "panel": "panel-18",
+   "line": 1,
+   "box": [926, 6433, 932, 6440]
+  },
+  {
+   "id": "panel-18/g11",
+   "panel": "panel-18",
+   "line": 1,
+   "box": [933, 6430, 943, 6440]
+  },
+  {
+   "id": "panel-18/g12",
+   "panel": "panel-18",
+   "line": 1,
+   "box": [944, 6433, 957, 6440]
+  },
+  {
+   "id": "panel-18/g13",
+   "panel": "panel-18",
+   "line": 2,
+   "box": [837, 6456, 841, 6463]
+  },
+  {
+   "id": "panel-18/g14",
+   "panel": "panel-18",
+   "line": 2,
+   "box": [842, 6458, 846, 6463]
+  },
+  {
+   "id": "panel-18/g15",
+   "panel": "panel-18",
+   "line": 2,
+   "box": [848, 6456, 853, 6463]
+  },
+  {
+   "id": "panel-18/g16",
+   "panel": "panel-18",
+   "line": 2,
+   "box": [857, 6456, 862, 6463]
+  },
+  {
+   "id": "panel-18/g17",
+   "panel": "panel-18",
+   "line": 2,
+   "box": [863, 6458, 864, 6463]
+  },
+  {
+   "id": "panel-18/g18",
+   "panel": "panel-18",
+   "line": 2,
+   "box": [865, 6458, 870, 6465]
+  },
+  {
+   "id": "panel-18/g19",
+   "panel": "panel-18",
+   "line": 2,
+   "box": [871, 6458, 876, 6463]
+  },
+  {
+   "id": "panel-18/g20",
+   "panel": "panel-18",
+   "line": 2,
+   "box": [877, 6458, 880, 6463]
+  },
+  {
+   "id": "panel-18/g21",
+   "panel": "panel-18",
+   "line": 2,
+   "box": [880, 6458, 885, 6463]
+  },
+  {
+   "id": "panel-18/g22",
+   "panel": "panel-18",
+   "line": 2,
+   "box": [886, 6458, 890, 6463]
+  },
+  {
+   "id": "panel-18/g23",
+   "panel": "panel-18",
+   "line": 2,
+   "box": [894, 6456, 899, 6463]
+  },
+  {
+   "id": "panel-18/g24",
+   "panel": "panel-18",
+   "line": 2,
+   "box": [899, 6458, 904, 6465]
+  },
+  {
+   "id": "panel-18/g25",
+   "panel": "panel-18",
+   "line": 2,
+   "box": [905, 6458, 910, 6465]
+  },
+  {
+   "id": "panel-18/g26",
+   "panel": "panel-18",
+   "line": 2,
+   "box": [911, 6458, 916, 6463]
+  },
+  {
+   "id": "panel-18/g27",
+   "panel": "panel-18",
+   "line": 2,
+   "box": [917, 6455, 919, 6463]
+  },
+  {
+   "id": "panel-18/g28",
+   "panel": "panel-18",
+   "line": 2,
+   "box": [919, 6458, 924, 6463]
+  },
+  {
+   "id": "panel-18/g29",
+   "panel": "panel-18",
+   "line": 2,
+   "box": [925, 6458, 929, 6463]
+  },
+  {
+   "id": "panel-18/g30",
+   "panel": "panel-18",
+   "line": 2,
+   "box": [930, 6458, 935, 6463]
+  },
+  {
+   "id": "panel-18/g31",
+   "panel": "panel-18",
+   "line": 2,
+   "box": [939, 6460, 943, 6461]
+  },
+  {
+   "id": "panel-18/g32",
+   "panel": "panel-18",
+   "line": 2,
+   "box": [947, 6456, 953, 6463]
+  },
+  {
+   "id": "panel-18/g33",
+   "panel": "panel-18",
+   "line": 2,
+   "box": [957, 6458, 962, 6463]
+  },
+  {
+   "id": "panel-18/g34",
+   "panel": "panel-18",
+   "line": 2,
+   "box": [963, 6458, 967, 6463]
+  },
+  {
+   "id": "panel-18/g35",
+   "panel": "panel-18",
+   "line": 2,
+   "box": [969, 6458, 976, 6463]
+  },
+  {
+   "id": "panel-18/g36",
+   "panel": "panel-18",
+   "line": 2,
+   "box": [978, 6455, 983, 6463]
+  },
+  {
+   "id": "panel-18/g37",
+   "panel": "panel-18",
+   "line": 2,
+   "box": [984, 6458, 988, 6463]
+  },
+  {
+   "id": "panel-18/g38",
+   "panel": "panel-18",
+   "line": 2,
+   "box": [989, 6458, 992, 6463]
+  },
+  {
+   "id": "panel-18/g39",
+   "panel": "panel-18",
+   "line": 2,
+   "box": [993, 6458, 997, 6463]
+  },
+  {
+   "id": "panel-18/g40",
+   "panel": "panel-18",
+   "line": 2,
+   "box": [1002, 6458, 1007, 6463]
+  },
+  {
+   "id": "panel-18/g41",
+   "panel": "panel-18",
+   "line": 2,
+   "box": [1008, 6458, 1013, 6463]
+  },
+  {
+   "id": "panel-18/g42",
+   "panel": "panel-18",
+   "line": 2,
+   "box": [1014, 6456, 1021, 6465]
+  },
+  {
+   "id": "panel-18/g43",
+   "panel": "panel-18",
+   "line": 2,
+   "box": [1025, 6456, 1030, 6463]
+  },
+  {
+   "id": "panel-18/g44",
+   "panel": "panel-18",
+   "line": 2,
+   "box": [1031, 6458, 1036, 6463]
+  },
+  {
+   "id": "panel-18/g45",
+   "panel": "panel-18",
+   "line": 2,
+   "box": [1037, 6458, 1041, 6463]
+  },
+  {
+   "id": "panel-18/g46",
+   "panel": "panel-18",
+   "line": 2,
+   "box": [1042, 6456, 1045, 6463]
+  },
+  {
+   "id": "panel-18/g47",
+   "panel": "panel-18",
+   "line": 3,
+   "box": [836, 6488, 838, 6494]
+  },
+  {
+   "id": "panel-18/g48",
+   "panel": "panel-18",
+   "line": 3,
+   "box": [839, 6484, 847, 6494]
+  },
+  {
+   "id": "panel-18/g49",
+   "panel": "panel-18",
+   "line": 3,
+   "box": [850, 6486, 854, 6493]
+  },
+  {
+   "id": "panel-18/g50",
+   "panel": "panel-18",
+   "line": 3,
+   "box": [855, 6486, 860, 6493]
+  },
+  {
+   "id": "panel-18/g51",
+   "panel": "panel-18",
+   "line": 3,
+   "box": [861, 6486, 866, 6493]
+  },
+  {
+   "id": "panel-18/g52",
+   "panel": "panel-18",
+   "line": 3,
+   "box": [874, 6485, 885, 6493]
+  },
+  {
+   "id": "panel-18/g53",
+   "panel": "panel-18",
+   "line": 3,
+   "box": [887, 6486, 891, 6493]
+  },
+  {
+   "id": "panel-18/g54",
+   "panel": "panel-18",
+   "line": 3,
+   "box": [892, 6486, 898, 6493]
+  },
+  {
+   "id": "panel-18/g55",
+   "panel": "panel-18",
+   "line": 3,
+   "box": [906, 6485, 916, 6494]
+  },
+  {
+   "id": "panel-18/g56",
+   "panel": "panel-18",
+   "line": 3,
+   "box": [919, 6486, 924, 6493]
+  },
+  {
+   "id": "panel-18/g57",
+   "panel": "panel-18",
+   "line": 3,
+   "box": [925, 6486, 930, 6493]
+  },
+  {
+   "id": "panel-18/g58",
+   "panel": "panel-18",
+   "line": 4,
+   "box": [836, 6517, 841, 6524]
+  },
+  {
+   "id": "panel-18/g59",
+   "panel": "panel-18",
+   "line": 4,
+   "box": [842, 6519, 846, 6524]
+  },
+  {
+   "id": "panel-18/g60",
+   "panel": "panel-18",
+   "line": 4,
+   "box": [847, 6517, 851, 6524]
+  },
+  {
+   "id": "panel-18/g61",
+   "panel": "panel-18",
+   "line": 4,
+   "box": [852, 6517, 853, 6524]
+  },
+  {
+   "id": "panel-18/g62",
+   "panel": "panel-18",
+   "line": 4,
+   "box": [854, 6519, 855, 6524]
+  },
+  {
+   "id": "panel-18/g63",
+   "panel": "panel-18",
+   "line": 4,
+   "box": [856, 6519, 860, 6524]
+  },
+  {
+   "id": "panel-18/g64",
+   "panel": "panel-18",
+   "line": 4,
+   "box": [861, 6517, 865, 6524]
+  },
+  {
+   "id": "panel-18/g65",
+   "panel": "panel-18",
+   "line": 4,
+   "box": [866, 6517, 875, 6524]
+  },
+  {
+   "id": "panel-18/g66",
+   "panel": "panel-18",
+   "line": 4,
+   "box": [881, 6517, 891, 6524]
+  },
+  {
+   "id": "panel-18/g67",
+   "panel": "panel-18",
+   "line": 4,
+   "box": [892, 6518, 894, 6524]
+  },
+  {
+   "id": "panel-18/g68",
+   "panel": "panel-18",
+   "line": 4,
+   "box": [895, 6519, 899, 6524]
+  },
+  {
+   "id": "panel-18/g69",
+   "panel": "panel-18",
+   "line": 4,
+   "box": [900, 6517, 904, 6524]
+  },
+  {
+   "id": "panel-18/g70",
+   "panel": "panel-18",
+   "line": 4,
+   "box": [905, 6519, 909, 6524]
+  },
+  {
+   "id": "panel-18/g71",
+   "panel": "panel-18",
+   "line": 4,
+   "box": [910, 6519, 913, 6524]
+  },
+  {
+   "id": "panel-18/g72",
+   "panel": "panel-18",
+   "line": 4,
+   "box": [915, 6518, 920, 6524]
+  },
+  {
+   "id": "panel-18/g73",
+   "panel": "panel-18",
+   "line": 4,
+   "box": [920, 6517, 932, 6524]
+  },
+  {
+   "id": "panel-18/g74",
+   "panel": "panel-18",
+   "line": 4,
+   "box": [936, 6518, 945, 6524]
+  },
+  {
+   "id": "panel-18/g75",
+   "panel": "panel-18",
+   "line": 4,
+   "box": [946, 6518, 948, 6524]
+  },
+  {
+   "id": "panel-18/g76",
+   "panel": "panel-18",
+   "line": 4,
+   "box": [949, 6518, 953, 6524]
+  },
+  {
+   "id": "panel-19/g1",
+   "panel": "panel-19",
+   "line": 1,
+   "box": [836, 6607, 1079, 6643]
+  },
+  {
+   "id": "panel-20/g1",
+   "panel": "panel-20",
+   "line": 1,
+   "box": [852, 6720, 870, 6728]
+  },
+  {
+   "id": "panel-20/g2",
+   "panel": "panel-20",
+   "line": 1,
+   "box": [909, 6722, 914, 6727]
+  },
+  {
+   "id": "panel-20/g3",
+   "panel": "panel-20",
+   "line": 1,
+   "box": [915, 6722, 920, 6728]
+  },
+  {
+   "id": "panel-20/g4",
+   "panel": "panel-20",
+   "line": 1,
+   "box": [921, 6722, 929, 6727]
+  },
+  {
+   "id": "panel-20/g5",
+   "panel": "panel-20",
+   "line": 1,
+   "box": [930, 6720, 942, 6728]
+  },
+  {
+   "id": "panel-20/g6",
+   "panel": "panel-20",
+   "line": 1,
+   "box": [943, 6722, 951, 6728]
+  },
+  {
+   "id": "panel-20/g7",
+   "panel": "panel-20",
+   "line": 1,
+   "box": [989, 6720, 992, 6728]
+  },
+  {
+   "id": "panel-20/g8",
+   "panel": "panel-20",
+   "line": 1,
+   "box": [993, 6722, 998, 6730]
+  },
+  {
+   "id": "panel-20/g9",
+   "panel": "panel-20",
+   "line": 1,
+   "box": [999, 6722, 1004, 6730]
+  },
+  {
+   "id": "panel-20/g10",
+   "panel": "panel-20",
+   "line": 1,
+   "box": [1005, 6720, 1016, 6728]
+  },
+  {
+   "id": "panel-20/g11",
+   "panel": "panel-20",
+   "line": 1,
+   "box": [1017, 6722, 1022, 6728]
+  },
+  {
+   "id": "panel-20/g12",
+   "panel": "panel-20",
+   "line": 1,
+   "box": [1023, 6722, 1028, 6728]
+  },
+  {
+   "id": "panel-20/g13",
+   "panel": "panel-20",
+   "line": 1,
+   "box": [1029, 6722, 1030, 6727]
+  },
+  {
+   "id": "panel-20/g14",
+   "panel": "panel-20",
+   "line": 1,
+   "box": [1031, 6722, 1037, 6730]
+  },
+  {
+   "id": "panel-20/g15",
+   "panel": "panel-20",
+   "line": 1,
+   "box": [1038, 6722, 1043, 6727]
+  },
+  {
+   "id": "panel-20/g16",
+   "panel": "panel-20",
+   "line": 2,
+   "box": [852, 6753, 857, 6759]
+  },
+  {
+   "id": "panel-20/g17",
+   "panel": "panel-20",
+   "line": 2,
+   "box": [858, 6753, 863, 6759]
+  },
+  {
+   "id": "panel-20/g18",
+   "panel": "panel-20",
+   "line": 2,
+   "box": [864, 6751, 885, 6759]
+  },
+  {
+   "id": "panel-20/g19",
+   "panel": "panel-20",
+   "line": 2,
+   "box": [886, 6753, 889, 6759]
+  },
+  {
+   "id": "panel-20/g20",
+   "panel": "panel-20",
+   "line": 2,
+   "box": [927, 6753, 932, 6759]
+  },
+  {
+   "id": "panel-20/g21",
+   "panel": "panel-20",
+   "line": 2,
+   "box": [934, 6753, 939, 6759]
+  },
+  {
+   "id": "panel-20/g22",
+   "panel": "panel-20",
+   "line": 2,
+   "box": [940, 6753, 948, 6759]
+  },
+  {
+   "id": "panel-20/g23",
+   "panel": "panel-20",
+   "line": 2,
+   "box": [949, 6753, 954, 6759]
+  },
+  {
+   "id": "panel-20/g24",
+   "panel": "panel-20",
+   "line": 2,
+   "box": [955, 6753, 963, 6759]
+  },
+  {
+   "id": "panel-20/g25",
+   "panel": "panel-20",
+   "line": 2,
+   "box": [964, 6751, 966, 6759]
+  },
+  {
+   "id": "panel-20/g26",
+   "panel": "panel-20",
+   "line": 2,
+   "box": [1005, 6752, 1011, 6759]
+  },
+  {
+   "id": "panel-20/g27",
+   "panel": "panel-20",
+   "line": 2,
+   "box": [1013, 6753, 1017, 6759]
+  },
+  {
+   "id": "panel-20/g28",
+   "panel": "panel-20",
+   "line": 2,
+   "box": [1019, 6753, 1027, 6759]
+  },
+  {
+   "id": "panel-20/g29",
+   "panel": "panel-20",
+   "line": 2,
+   "box": [1028, 6753, 1033, 6759]
+  },
+  {
+   "id": "panel-20/g30",
+   "panel": "panel-20",
+   "line": 2,
+   "box": [1034, 6753, 1042, 6759]
+  },
+  {
+   "id": "panel-20/g31",
+   "panel": "panel-20",
+   "line": 2,
+   "box": [1043, 6751, 1045, 6759]
+  },
+  {
+   "id": "panel-20/g32",
+   "panel": "panel-20",
+   "line": 2,
+   "box": [1046, 6753, 1051, 6759]
+  },
+  {
+   "id": "panel-20/g33",
+   "panel": "panel-20",
+   "line": 3,
+   "box": [852, 6784, 858, 6791]
+  },
+  {
+   "id": "panel-20/g34",
+   "panel": "panel-20",
+   "line": 3,
+   "box": [858, 6783, 878, 6793]
+  },
+  {
+   "id": "panel-20/g35",
+   "panel": "panel-20",
+   "line": 3,
+   "box": [879, 6785, 883, 6791]
+  },
+  {
+   "id": "panel-20/g36",
+   "panel": "panel-20",
+   "line": 3,
+   "box": [884, 6785, 889, 6791]
+  },
+  {
+   "id": "panel-20/g37",
+   "panel": "panel-20",
+   "line": 3,
+   "box": [890, 6785, 895, 6791]
+  },
+  {
+   "id": "panel-21/g1",
+   "panel": "panel-21",
+   "line": 1,
+   "box": [34, 7302, 59, 7315]
+  },
+  {
+   "id": "panel-21/g2",
+   "panel": "panel-21",
+   "line": 2,
+   "box": [34, 7328, 45, 7341]
+  },
+  {
+   "id": "panel-21/g3",
+   "panel": "panel-21",
+   "line": 2,
+   "box": [45, 7331, 51, 7341]
+  },
+  {
+   "id": "panel-21/g4",
+   "panel": "panel-21",
+   "line": 2,
+   "box": [53, 7331, 62, 7345]
+  },
+  {
+   "id": "panel-21/g5",
+   "panel": "panel-21",
+   "line": 2,
+   "box": [68, 7328, 79, 7341]
+  },
+  {
+   "id": "panel-21/g6",
+   "panel": "panel-21",
+   "line": 2,
+   "box": [80, 7331, 89, 7341]
+  },
+  {
+   "id": "panel-21/g7",
+   "panel": "panel-21",
+   "line": 2,
+   "box": [91, 7327, 100, 7341]
+  },
+  {
+   "id": "panel-21/g8",
+   "panel": "panel-21",
+   "line": 2,
+   "box": [102, 7331, 111, 7341]
+  },
+  {
+   "id": "panel-21/g9",
+   "panel": "panel-21",
+   "line": 2,
+   "box": [113, 7331, 122, 7341]
+  },
+  {
+   "id": "panel-21/g10",
+   "panel": "panel-21",
+   "line": 2,
+   "box": [124, 7331, 133, 7341]
+  },
+  {
+   "id": "panel-21/g11",
+   "panel": "panel-21",
+   "line": 2,
+   "box": [134, 7331, 143, 7341]
+  },
+  {
+   "id": "panel-21/g12",
+   "panel": "panel-21",
+   "line": 2,
+   "box": [150, 7328, 160, 7341]
+  },
+  {
+   "id": "panel-21/g13",
+   "panel": "panel-21",
+   "line": 2,
+   "box": [162, 7331, 168, 7341]
+  },
+  {
+   "id": "panel-21/g14",
+   "panel": "panel-21",
+   "line": 2,
+   "box": [169, 7331, 178, 7341]
+  },
+  {
+   "id": "panel-21/g85",
+   "panel": "panel-21",
+   "line": 6,
+   "box": [34, 7418, 183, 7444]
+  },
+  {
+   "id": "panel-22/g1",
+   "panel": "panel-22",
+   "line": 1,
+   "box": [770, 7332, 780, 7341]
+  },
+  {
+   "id": "panel-22/g2",
+   "panel": "panel-22",
+   "line": 1,
+   "box": [781, 7331, 784, 7341]
+  },
+  {
+   "id": "panel-22/g3",
+   "panel": "panel-22",
+   "line": 1,
+   "box": [785, 7334, 792, 7342]
+  },
+  {
+   "id": "panel-22/g4",
+   "panel": "panel-22",
+   "line": 1,
+   "box": [793, 7334, 804, 7341]
+  },
+  {
+   "id": "panel-22/g5",
+   "panel": "panel-22",
+   "line": 1,
+   "box": [805, 7334, 812, 7342]
+  },
+  {
+   "id": "panel-22/g6",
+   "panel": "panel-22",
+   "line": 1,
+   "box": [817, 7331, 825, 7342]
+  },
+  {
+   "id": "panel-22/g7",
+   "panel": "panel-22",
+   "line": 1,
+   "box": [826, 7334, 833, 7345]
+  },
+  {
+   "id": "panel-22/g8",
+   "panel": "panel-22",
+   "line": 1,
+   "box": [838, 7332, 846, 7341]
+  },
+  {
+   "id": "panel-22/g9",
+   "panel": "panel-22",
+   "line": 1,
+   "box": [847, 7334, 863, 7342]
+  },
+  {
+   "id": "panel-22/g10",
+   "panel": "panel-22",
+   "line": 1,
+   "box": [864, 7334, 871, 7342]
+  },
+  {
+   "id": "panel-22/g11",
+   "panel": "panel-22",
+   "line": 1,
+   "box": [872, 7332, 876, 7341]
+  },
+  {
+   "id": "panel-22/g12",
+   "panel": "panel-22",
+   "line": 1,
+   "box": [878, 7331, 880, 7341]
+  },
+  {
+   "id": "panel-22/g13",
+   "panel": "panel-22",
+   "line": 1,
+   "box": [881, 7334, 889, 7342]
+  },
+  {
+   "id": "panel-22/g14",
+   "panel": "panel-22",
+   "line": 1,
+   "box": [890, 7334, 897, 7341]
+  },
+  {
+   "id": "panel-22/g15",
+   "panel": "panel-22",
+   "line": 1,
+   "box": [911, 7335, 920, 7340]
+  },
+  {
+   "id": "panel-22/g16",
+   "panel": "panel-22",
+   "line": 1,
+   "box": [921, 7335, 926, 7340]
+  }
+ ],
+ "traits": [
+  {
+   "concept": "specimen:round-part",
+   "statement": "8 detached parts below the main shape are round",
+   "value": 8,
+   "unit": "parts",
+   "basis": "measured",
+   "evidence": ["panel-4/g59", "panel-4/g69", "panel-5/g58", "panel-5/g68", "panel-6/g57", "panel-6/g67", "panel-7/g53", "panel-7/g63"]
+  },
+  {
+   "concept": "specimen:round-part",
+   "statement": "7 detached parts above the main shape are round",
+   "value": 7,
+   "unit": "parts",
+   "basis": "measured",
+   "evidence": ["panel-4/g60", "panel-4/g69", "panel-5/g59", "panel-6/g58", "panel-6/g67", "panel-7/g54", "panel-7/g63"]
+  },
+  {
+   "concept": "specimen:irregular-part",
+   "statement": "8 detached parts beside the main shape are irregular",
+   "value": 8,
+   "unit": "parts",
+   "basis": "measured",
+   "evidence": ["panel-4/g63", "panel-4/g63", "panel-5/g62", "panel-5/g62", "panel-6/g61", "panel-6/g61", "panel-7/g57", "panel-7/g57"]
+  },
+  {
+   "concept": "specimen:line-fill",
+   "statement": "11 glyphs drawn as lines filling an envelope, pitch 11 px, lines follows form",
+   "value": 11,
+   "unit": "line pitch, pixels",
+   "basis": "measured",
+   "evidence": ["panel-3/g8", "panel-3/g15", "panel-8/g37", "panel-8/g38", "panel-10/g1", "panel-10/g2", "panel-11/g1", "panel-11/g2", "panel-12/g1", "panel-12/g2", "panel-12/g3"]
+  },
+  {
+   "concept": "design-quality:contrast",
+   "statement": "panel-4/g38 stands out: contrast 1 against 5 for the set",
+   "value": 1,
+   "unit": "contrast",
+   "basis": "measured",
+   "evidence": ["panel-4/g38"]
+  },
+  {
+   "concept": "design-quality:contrast",
+   "statement": "panel-4/g41 stands out: contrast 1.7 against 5 for the set",
+   "value": 1.7,
+   "unit": "contrast",
+   "basis": "measured",
+   "evidence": ["panel-4/g41"]
+  },
+  {
+   "concept": "design-quality:contrast",
+   "statement": "panel-4/g45 stands out: contrast 2.4 against 5 for the set",
+   "value": 2.4,
+   "unit": "contrast",
+   "basis": "measured",
+   "evidence": ["panel-4/g45"]
+  },
+  {
+   "concept": "design-quality:contrast",
+   "statement": "panel-4/g47 stands out: contrast 1.3 against 5 for the set",
+   "value": 1.3,
+   "unit": "contrast",
+   "basis": "measured",
+   "evidence": ["panel-4/g47"]
+  },
+  {
+   "concept": "design-quality:contrast",
+   "statement": "panel-4/g63 stands out: contrast 1 against 5 for the set",
+   "value": 1,
+   "unit": "contrast",
+   "basis": "measured",
+   "evidence": ["panel-4/g63"]
+  },
+  {
+   "concept": "design-quality:contrast",
+   "statement": "panel-5/g39 stands out: contrast 2.1 against 4.9 for the set",
+   "value": 2.1,
+   "unit": "contrast",
+   "basis": "measured",
+   "evidence": ["panel-5/g39"]
+  },
+  {
+   "concept": "design-quality:contrast",
+   "statement": "panel-5/g56 stands out: contrast 1.8 against 4.9 for the set",
+   "value": 1.8,
+   "unit": "contrast",
+   "basis": "measured",
+   "evidence": ["panel-5/g56"]
+  },
+  {
+   "concept": "design-quality:contrast",
+   "statement": "panel-5/g59 stands out: contrast 1.9 against 4.9 for the set",
+   "value": 1.9,
+   "unit": "contrast",
+   "basis": "measured",
+   "evidence": ["panel-5/g59"]
+  },
+  {
+   "concept": "design-quality:contrast",
+   "statement": "panel-5/g62 stands out: contrast 1.1 against 4.9 for the set",
+   "value": 1.1,
+   "unit": "contrast",
+   "basis": "measured",
+   "evidence": ["panel-5/g62"]
+  },
+  {
+   "concept": "design-quality:contrast",
+   "statement": "panel-6/g45 stands out: contrast 1.2 against 4.3 for the set",
+   "value": 1.2,
+   "unit": "contrast",
+   "basis": "measured",
+   "evidence": ["panel-6/g45"]
+  },
+  {
+   "concept": "design-quality:contrast",
+   "statement": "panel-6/g58 stands out: contrast 1.8 against 4.3 for the set",
+   "value": 1.8,
+   "unit": "contrast",
+   "basis": "measured",
+   "evidence": ["panel-6/g58"]
+  },
+  {
+   "concept": "design-quality:contrast",
+   "statement": "panel-6/g61 stands out: contrast 3 against 4.3 for the set",
+   "value": 3,
+   "unit": "contrast",
+   "basis": "measured",
+   "evidence": ["panel-6/g61"]
+  },
+  {
+   "concept": "design-quality:contrast",
+   "statement": "panel-7/g34 stands out: contrast 1.2 against 3.7 for the set",
+   "value": 1.2,
+   "unit": "contrast",
+   "basis": "measured",
+   "evidence": ["panel-7/g34"]
+  },
+  {
+   "concept": "design-quality:contrast",
+   "statement": "panel-7/g36 stands out: contrast 1.2 against 3.7 for the set",
+   "value": 1.2,
+   "unit": "contrast",
+   "basis": "measured",
+   "evidence": ["panel-7/g36"]
+  },
+  {
+   "concept": "design-quality:contrast",
+   "statement": "panel-7/g51 stands out: contrast 1.2 against 3.7 for the set",
+   "value": 1.2,
+   "unit": "contrast",
+   "basis": "measured",
+   "evidence": ["panel-7/g51"]
+  }
+ ],
+ "scores": [
+  {
+   "category": "design-quality:weight",
+   "set": "panel-4",
+   "position": {
+    "value": 3.27,
+    "label": "9 Heavy",
+    "scale": "PANOSE Weight (2.3, 4.3): height over stem"
+   },
+   "grade": 2,
+   "cv": 0.105,
+   "confidence": 1,
+   "basis": "measured",
+   "evidence": ["panel-4/g38", "panel-4/g39", "panel-4/g40", "panel-4/g41", "panel-4/g42", "panel-4/g43", "panel-4/g44", "panel-4/g45", "panel-4/g46", "panel-4/g47", "panel-4/g57", "panel-4/g58", "panel-4/g60"],
+   "note": "figure height stands for cap height (no H, E or O in a figures set); over the 13 glyphs with a stem"
+  },
+  {
+   "category": "design-quality:contrast",
+   "set": "panel-4",
+   "position": {
+    "value": 0.2,
+    "label": "7 Medium High",
+    "scale": "PANOSE Contrast (2.5, 4.5): thinnest over thickest stroke"
+   },
+   "grade": 4,
+   "cv": 0,
+   "confidence": 1,
+   "basis": "measured",
+   "evidence": ["panel-4/g39", "panel-4/g40", "panel-4/g41", "panel-4/g42", "panel-4/g43", "panel-4/g44", "panel-4/g45", "panel-4/g46", "panel-4/g57", "panel-4/g58", "panel-4/g60"],
+   "note": "over the 11 glyphs with a thin stroke, not on O alone; hairlines about 3 px, and confidence falls below 3 px; Horizontal and Broken are judged"
+  },
+  {
+   "category": "design-quality:proportion",
+   "set": "panel-4",
+   "position": {
+    "value": 0.88,
+    "label": "wide",
+    "scale": "width over height (Stemma's bands)"
+   },
+   "grade": 3,
+   "cv": 0.086,
+   "confidence": 1,
+   "basis": "measured",
+   "evidence": ["panel-4/g38", "panel-4/g39", "panel-4/g40", "panel-4/g41", "panel-4/g42", "panel-4/g43", "panel-4/g44", "panel-4/g45", "panel-4/g46", "panel-4/g47", "panel-4/g57", "panel-4/g58", "panel-4/g60", "panel-4/g63"],
+   "note": "grade: height alignment along each line, the worst line"
+  },
+  {
+   "category": "design-quality:slant",
+   "set": "panel-4",
+   "position": null,
+   "grade": null,
+   "confidence": null,
+   "basis": "judged",
+   "evidence": [],
+   "note": "not measured from specimen crops yet"
+  },
+  {
+   "category": "specimen:terminal-shape",
+   "set": "panel-4",
+   "position": null,
+   "grade": null,
+   "confidence": null,
+   "basis": "judged",
+   "evidence": [],
+   "note": "balls are counted; the class and the finish are judged from the crops"
+  },
+  {
+   "category": "specimen:detached-part",
+   "set": "panel-4",
+   "position": {
+    "value": "specimen:round-part",
+    "label": "round: 4 of 6 detached parts",
+    "scale": "part shape"
+   },
+   "grade": null,
+   "confidence": 1,
+   "basis": "measured",
+   "evidence": ["panel-4/g59", "panel-4/g60", "panel-4/g63", "panel-4/g69"],
+   "note": "the shape is measured; the grade is judged"
+  },
+  {
+   "category": "specimen:fill-and-lining",
+   "set": "panel-4",
+   "position": {
+    "value": 2,
+    "label": "None (solid fill)",
+    "scale": "PANOSE Decorative Treatment (4.7)"
+   },
+   "grade": null,
+   "cv": null,
+   "confidence": 1,
+   "basis": "measured",
+   "evidence": [],
+   "note": "solid; Lining (4.8) is judged"
+  },
+  {
+   "category": "specimen:spacing-rhythm",
+   "set": "panel-4",
+   "position": {
+    "value": 0.38,
+    "scale": "gap over stem (Stemma's scale)"
+   },
+   "grade": null,
+   "cv": 0.148,
+   "confidence": 0.5,
+   "basis": "measured",
+   "evidence": ["panel-4/g38", "panel-4/g39", "panel-4/g40", "panel-4/g41", "panel-4/g42", "panel-4/g43", "panel-4/g44", "panel-4/g45", "panel-4/g46", "panel-4/g47", "panel-4/g48", "panel-4/g49", "panel-4/g50", "panel-4/g51", "panel-4/g52", "panel-4/g53", "panel-4/g54", "panel-4/g55", "panel-4/g56", "panel-4/g57", "panel-4/g58", "panel-4/g59", "panel-4/g60", "panel-4/g61", "panel-4/g62", "panel-4/g63", "panel-4/g64", "panel-4/g65", "panel-4/g66", "panel-4/g67", "panel-4/g68", "panel-4/g69", "panel-4/g70", "panel-4/g71", "panel-4/g72", "panel-4/g73", "panel-4/g74"],
+   "note": "read from a character-set grid, which is not set as text; the grade needs a set line"
+  },
+  {
+   "category": "classification:genre",
+   "set": "panel-4",
+   "position": null,
+   "grade": null,
+   "confidence": null,
+   "basis": "judged",
+   "evidence": [],
+   "note": "judged from the crops"
+  },
+  {
+   "category": "specimen:character-set-coverage",
+   "set": "panel-4",
+   "position": {
+    "value": 37,
+    "label": "37 glyphs",
+    "scale": "count; categories need the judged labels"
+   },
+   "grade": null,
+   "confidence": null,
+   "basis": "judged",
+   "evidence": ["panel-4/g38", "panel-4/g39", "panel-4/g40", "panel-4/g41", "panel-4/g42", "panel-4/g43", "panel-4/g44", "panel-4/g45", "panel-4/g46", "panel-4/g47", "panel-4/g48", "panel-4/g49", "panel-4/g50", "panel-4/g51", "panel-4/g52", "panel-4/g53", "panel-4/g54", "panel-4/g55", "panel-4/g56", "panel-4/g57", "panel-4/g58", "panel-4/g59", "panel-4/g60", "panel-4/g61", "panel-4/g62", "panel-4/g63", "panel-4/g64", "panel-4/g65", "panel-4/g66", "panel-4/g67", "panel-4/g68", "panel-4/g69", "panel-4/g70", "panel-4/g71", "panel-4/g72", "panel-4/g73", "panel-4/g74"]
+  },
+  {
+   "category": "specimen:family-structure",
+   "set": "panel-4",
+   "position": null,
+   "grade": null,
+   "confidence": null,
+   "basis": "judged",
+   "evidence": [],
+   "note": "stated by the source and judged across panels"
+  },
+  {
+   "category": "design-quality:weight",
+   "set": "panel-5",
+   "position": {
+    "value": 3.4,
+    "label": "9 Heavy",
+    "scale": "PANOSE Weight (2.3, 4.3): height over stem"
+   },
+   "grade": 2,
+   "cv": 0.135,
+   "confidence": 1,
+   "basis": "measured",
+   "evidence": ["panel-5/g37", "panel-5/g38", "panel-5/g40", "panel-5/g41", "panel-5/g42", "panel-5/g43", "panel-5/g44", "panel-5/g45", "panel-5/g46", "panel-5/g57", "panel-5/g59", "panel-5/g62"],
+   "note": "figure height stands for cap height (no H, E or O in a figures set); over the 12 glyphs with a stem"
+  },
+  {
+   "category": "design-quality:contrast",
+   "set": "panel-5",
+   "position": {
+    "value": 0.2,
+    "label": "6 Medium",
+    "scale": "PANOSE Contrast (2.5, 4.5): thinnest over thickest stroke"
+   },
+   "grade": 4,
+   "cv": 0,
+   "confidence": 1,
+   "basis": "measured",
+   "evidence": ["panel-5/g37", "panel-5/g38", "panel-5/g39", "panel-5/g40", "panel-5/g41", "panel-5/g42", "panel-5/g43", "panel-5/g44", "panel-5/g45", "panel-5/g46", "panel-5/g56", "panel-5/g57", "panel-5/g59"],
+   "note": "over the 13 glyphs with a thin stroke, not on O alone; hairlines about 3 px, and confidence falls below 3 px; Horizontal and Broken are judged"
+  },
+  {
+   "category": "design-quality:proportion",
+   "set": "panel-5",
+   "position": {
+    "value": 0.82,
+    "label": "wide",
+    "scale": "width over height (Stemma's bands)"
+   },
+   "grade": 3,
+   "cv": 0.086,
+   "confidence": 1,
+   "basis": "measured",
+   "evidence": ["panel-5/g37", "panel-5/g38", "panel-5/g39", "panel-5/g40", "panel-5/g41", "panel-5/g42", "panel-5/g43", "panel-5/g44", "panel-5/g45", "panel-5/g46", "panel-5/g56", "panel-5/g57", "panel-5/g59", "panel-5/g62"],
+   "note": "grade: height alignment along each line, the worst line"
+  },
+  {
+   "category": "design-quality:slant",
+   "set": "panel-5",
+   "position": null,
+   "grade": null,
+   "confidence": null,
+   "basis": "judged",
+   "evidence": [],
+   "note": "not measured from specimen crops yet"
+  },
+  {
+   "category": "specimen:terminal-shape",
+   "set": "panel-5",
+   "position": null,
+   "grade": null,
+   "confidence": null,
+   "basis": "judged",
+   "evidence": [],
+   "note": "balls are counted; the class and the finish are judged from the crops"
+  },
+  {
+   "category": "specimen:detached-part",
+   "set": "panel-5",
+   "position": {
+    "value": "specimen:round-part",
+    "label": "round: 3 of 5 detached parts",
+    "scale": "part shape"
+   },
+   "grade": null,
+   "confidence": 1,
+   "basis": "measured",
+   "evidence": ["panel-5/g58", "panel-5/g59", "panel-5/g62", "panel-5/g68"],
+   "note": "the shape is measured; the grade is judged"
+  },
+  {
+   "category": "specimen:fill-and-lining",
+   "set": "panel-5",
+   "position": {
+    "value": 2,
+    "label": "None (solid fill)",
+    "scale": "PANOSE Decorative Treatment (4.7)"
+   },
+   "grade": null,
+   "cv": null,
+   "confidence": 1,
+   "basis": "measured",
+   "evidence": [],
+   "note": "solid; Lining (4.8) is judged"
+  },
+  {
+   "category": "specimen:spacing-rhythm",
+   "set": "panel-5",
+   "position": {
+    "value": 0.94,
+    "scale": "gap over stem (Stemma's scale)"
+   },
+   "grade": null,
+   "cv": 0.148,
+   "confidence": 0.5,
+   "basis": "measured",
+   "evidence": ["panel-5/g37", "panel-5/g38", "panel-5/g39", "panel-5/g40", "panel-5/g41", "panel-5/g42", "panel-5/g43", "panel-5/g44", "panel-5/g45", "panel-5/g46", "panel-5/g47", "panel-5/g48", "panel-5/g49", "panel-5/g50", "panel-5/g51", "panel-5/g52", "panel-5/g53", "panel-5/g54", "panel-5/g55", "panel-5/g56", "panel-5/g57", "panel-5/g58", "panel-5/g59", "panel-5/g60", "panel-5/g61", "panel-5/g62", "panel-5/g63", "panel-5/g64", "panel-5/g65", "panel-5/g66", "panel-5/g67", "panel-5/g68", "panel-5/g69", "panel-5/g70", "panel-5/g71", "panel-5/g72", "panel-5/g73"],
+   "note": "read from a character-set grid, which is not set as text; the grade needs a set line"
+  },
+  {
+   "category": "classification:genre",
+   "set": "panel-5",
+   "position": null,
+   "grade": null,
+   "confidence": null,
+   "basis": "judged",
+   "evidence": [],
+   "note": "judged from the crops"
+  },
+  {
+   "category": "specimen:character-set-coverage",
+   "set": "panel-5",
+   "position": {
+    "value": 37,
+    "label": "37 glyphs",
+    "scale": "count; categories need the judged labels"
+   },
+   "grade": null,
+   "confidence": null,
+   "basis": "judged",
+   "evidence": ["panel-5/g37", "panel-5/g38", "panel-5/g39", "panel-5/g40", "panel-5/g41", "panel-5/g42", "panel-5/g43", "panel-5/g44", "panel-5/g45", "panel-5/g46", "panel-5/g47", "panel-5/g48", "panel-5/g49", "panel-5/g50", "panel-5/g51", "panel-5/g52", "panel-5/g53", "panel-5/g54", "panel-5/g55", "panel-5/g56", "panel-5/g57", "panel-5/g58", "panel-5/g59", "panel-5/g60", "panel-5/g61", "panel-5/g62", "panel-5/g63", "panel-5/g64", "panel-5/g65", "panel-5/g66", "panel-5/g67", "panel-5/g68", "panel-5/g69", "panel-5/g70", "panel-5/g71", "panel-5/g72", "panel-5/g73"]
+  },
+  {
+   "category": "specimen:family-structure",
+   "set": "panel-5",
+   "position": null,
+   "grade": null,
+   "confidence": null,
+   "basis": "judged",
+   "evidence": [],
+   "note": "stated by the source and judged across panels"
+  },
+  {
+   "category": "design-quality:weight",
+   "set": "panel-6",
+   "position": {
+    "value": 3.92,
+    "label": "8 Bold",
+    "scale": "PANOSE Weight (2.3, 4.3): height over stem"
+   },
+   "grade": 4,
+   "cv": 0.015,
+   "confidence": 1,
+   "basis": "measured",
+   "evidence": ["panel-6/g36", "panel-6/g37", "panel-6/g38", "panel-6/g39", "panel-6/g40", "panel-6/g41", "panel-6/g42", "panel-6/g43", "panel-6/g44", "panel-6/g45", "panel-6/g48", "panel-6/g49", "panel-6/g50", "panel-6/g55", "panel-6/g56", "panel-6/g61"],
+   "note": "figure height stands for cap height (no H, E or O in a figures set); over the 16 glyphs with a stem"
+  },
+  {
+   "category": "design-quality:contrast",
+   "set": "panel-6",
+   "position": {
+    "value": 0.23,
+    "label": "6 Medium",
+    "scale": "PANOSE Contrast (2.5, 4.5): thinnest over thickest stroke"
+   },
+   "grade": 4,
+   "cv": 0,
+   "confidence": 1,
+   "basis": "measured",
+   "evidence": ["panel-6/g36", "panel-6/g37", "panel-6/g38", "panel-6/g39", "panel-6/g40", "panel-6/g41", "panel-6/g42", "panel-6/g43", "panel-6/g44", "panel-6/g48", "panel-6/g49", "panel-6/g50", "panel-6/g55", "panel-6/g56", "panel-6/g58", "panel-6/g61"],
+   "note": "over the 16 glyphs with a thin stroke, not on O alone; hairlines about 3 px, and confidence falls below 3 px; Horizontal and Broken are judged"
+  },
+  {
+   "category": "design-quality:proportion",
+   "set": "panel-6",
+   "position": {
+    "value": 0.82,
+    "label": "wide",
+    "scale": "width over height (Stemma's bands)"
+   },
+   "grade": 3,
+   "cv": 0.07,
+   "confidence": 1,
+   "basis": "measured",
+   "evidence": ["panel-6/g36", "panel-6/g37", "panel-6/g38", "panel-6/g39", "panel-6/g40", "panel-6/g41", "panel-6/g42", "panel-6/g43", "panel-6/g44", "panel-6/g45", "panel-6/g48", "panel-6/g49", "panel-6/g50", "panel-6/g55", "panel-6/g56", "panel-6/g58", "panel-6/g61"],
+   "note": "grade: height alignment along each line, the worst line"
+  },
+  {
+   "category": "design-quality:slant",
+   "set": "panel-6",
+   "position": null,
+   "grade": null,
+   "confidence": null,
+   "basis": "judged",
+   "evidence": [],
+   "note": "not measured from specimen crops yet"
+  },
+  {
+   "category": "specimen:terminal-shape",
+   "set": "panel-6",
+   "position": null,
+   "grade": null,
+   "confidence": null,
+   "basis": "judged",
+   "evidence": [],
+   "note": "balls are counted; the class and the finish are judged from the crops"
+  },
+  {
+   "category": "specimen:detached-part",
+   "set": "panel-6",
+   "position": {
+    "value": "specimen:round-part",
+    "label": "round: 4 of 6 detached parts",
+    "scale": "part shape"
+   },
+   "grade": null,
+   "confidence": 1,
+   "basis": "measured",
+   "evidence": ["panel-6/g57", "panel-6/g58", "panel-6/g61", "panel-6/g67"],
+   "note": "the shape is measured; the grade is judged"
+  },
+  {
+   "category": "specimen:fill-and-lining",
+   "set": "panel-6",
+   "position": {
+    "value": 2,
+    "label": "None (solid fill)",
+    "scale": "PANOSE Decorative Treatment (4.7)"
+   },
+   "grade": null,
+   "cv": null,
+   "confidence": 1,
+   "basis": "measured",
+   "evidence": [],
+   "note": "solid; Lining (4.8) is judged"
+  },
+  {
+   "category": "specimen:spacing-rhythm",
+   "set": "panel-6",
+   "position": {
+    "value": 1.29,
+    "scale": "gap over stem (Stemma's scale)"
+   },
+   "grade": null,
+   "cv": 0.371,
+   "confidence": 0.5,
+   "basis": "measured",
+   "evidence": ["panel-6/g36", "panel-6/g37", "panel-6/g38", "panel-6/g39", "panel-6/g40", "panel-6/g41", "panel-6/g42", "panel-6/g43", "panel-6/g44", "panel-6/g45", "panel-6/g46", "panel-6/g47", "panel-6/g48", "panel-6/g49", "panel-6/g50", "panel-6/g51", "panel-6/g52", "panel-6/g53", "panel-6/g54", "panel-6/g55", "panel-6/g56", "panel-6/g57", "panel-6/g58", "panel-6/g59", "panel-6/g60", "panel-6/g61", "panel-6/g62", "panel-6/g63", "panel-6/g64", "panel-6/g65", "panel-6/g66", "panel-6/g67", "panel-6/g68", "panel-6/g69", "panel-6/g70", "panel-6/g71", "panel-6/g72"],
+   "note": "read from a character-set grid, which is not set as text; the grade needs a set line"
+  },
+  {
+   "category": "classification:genre",
+   "set": "panel-6",
+   "position": null,
+   "grade": null,
+   "confidence": null,
+   "basis": "judged",
+   "evidence": [],
+   "note": "judged from the crops"
+  },
+  {
+   "category": "specimen:character-set-coverage",
+   "set": "panel-6",
+   "position": {
+    "value": 37,
+    "label": "37 glyphs",
+    "scale": "count; categories need the judged labels"
+   },
+   "grade": null,
+   "confidence": null,
+   "basis": "judged",
+   "evidence": ["panel-6/g36", "panel-6/g37", "panel-6/g38", "panel-6/g39", "panel-6/g40", "panel-6/g41", "panel-6/g42", "panel-6/g43", "panel-6/g44", "panel-6/g45", "panel-6/g46", "panel-6/g47", "panel-6/g48", "panel-6/g49", "panel-6/g50", "panel-6/g51", "panel-6/g52", "panel-6/g53", "panel-6/g54", "panel-6/g55", "panel-6/g56", "panel-6/g57", "panel-6/g58", "panel-6/g59", "panel-6/g60", "panel-6/g61", "panel-6/g62", "panel-6/g63", "panel-6/g64", "panel-6/g65", "panel-6/g66", "panel-6/g67", "panel-6/g68", "panel-6/g69", "panel-6/g70", "panel-6/g71", "panel-6/g72"]
+  },
+  {
+   "category": "specimen:family-structure",
+   "set": "panel-6",
+   "position": null,
+   "grade": null,
+   "confidence": null,
+   "basis": "judged",
+   "evidence": [],
+   "note": "stated by the source and judged across panels"
+  },
+  {
+   "category": "design-quality:weight",
+   "set": "panel-7",
+   "position": {
+    "value": 4.36,
+    "label": "8 Bold",
+    "scale": "PANOSE Weight (2.3, 4.3): height over stem"
+   },
+   "grade": 2,
+   "cv": 0.147,
+   "confidence": 1,
+   "basis": "measured",
+   "evidence": ["panel-7/g32", "panel-7/g35", "panel-7/g37", "panel-7/g39", "panel-7/g40", "panel-7/g41", "panel-7/g44", "panel-7/g45", "panel-7/g46", "panel-7/g52", "panel-7/g57"],
+   "note": "figure height stands for cap height (no H, E or O in a figures set); over the 11 glyphs with a stem"
+  },
+  {
+   "category": "design-quality:contrast",
+   "set": "panel-7",
+   "position": {
+    "value": 0.27,
+    "label": "6 Medium",
+    "scale": "PANOSE Contrast (2.5, 4.5): thinnest over thickest stroke"
+   },
+   "grade": 4,
+   "cv": 0,
+   "confidence": 1,
+   "basis": "measured",
+   "evidence": ["panel-7/g32", "panel-7/g33", "panel-7/g35", "panel-7/g37", "panel-7/g38", "panel-7/g39", "panel-7/g40", "panel-7/g41", "panel-7/g44", "panel-7/g45", "panel-7/g46", "panel-7/g52", "panel-7/g54", "panel-7/g57"],
+   "note": "over the 14 glyphs with a thin stroke, not on O alone; hairlines about 3 px, and confidence falls below 3 px; Horizontal and Broken are judged"
+  },
+  {
+   "category": "design-quality:proportion",
+   "set": "panel-7",
+   "position": {
+    "value": 0.78,
+    "label": "normal",
+    "scale": "width over height (Stemma's bands)"
+   },
+   "grade": 3,
+   "cv": 0.057,
+   "confidence": 1,
+   "basis": "measured",
+   "evidence": ["panel-7/g32", "panel-7/g33", "panel-7/g34", "panel-7/g35", "panel-7/g36", "panel-7/g37", "panel-7/g38", "panel-7/g39", "panel-7/g40", "panel-7/g41", "panel-7/g44", "panel-7/g45", "panel-7/g46", "panel-7/g51", "panel-7/g52", "panel-7/g54", "panel-7/g57"],
+   "note": "grade: height alignment along each line, the worst line"
+  },
+  {
+   "category": "design-quality:slant",
+   "set": "panel-7",
+   "position": null,
+   "grade": null,
+   "confidence": null,
+   "basis": "judged",
+   "evidence": [],
+   "note": "not measured from specimen crops yet"
+  },
+  {
+   "category": "specimen:terminal-shape",
+   "set": "panel-7",
+   "position": null,
+   "grade": null,
+   "confidence": null,
+   "basis": "judged",
+   "evidence": [],
+   "note": "balls are counted; the class and the finish are judged from the crops"
+  },
+  {
+   "category": "specimen:detached-part",
+   "set": "panel-7",
+   "position": {
+    "value": "specimen:round-part",
+    "label": "round: 4 of 6 detached parts",
+    "scale": "part shape"
+   },
+   "grade": null,
+   "confidence": 1,
+   "basis": "measured",
+   "evidence": ["panel-7/g53", "panel-7/g54", "panel-7/g57", "panel-7/g63"],
+   "note": "the shape is measured; the grade is judged"
+  },
+  {
+   "category": "specimen:fill-and-lining",
+   "set": "panel-7",
+   "position": {
+    "value": 2,
+    "label": "None (solid fill)",
+    "scale": "PANOSE Decorative Treatment (4.7)"
+   },
+   "grade": null,
+   "cv": null,
+   "confidence": 1,
+   "basis": "measured",
+   "evidence": [],
+   "note": "solid; Lining (4.8) is judged"
+  },
+  {
+   "category": "specimen:spacing-rhythm",
+   "set": "panel-7",
+   "position": {
+    "value": 1.67,
+    "scale": "gap over stem (Stemma's scale)"
+   },
+   "grade": null,
+   "cv": 0.445,
+   "confidence": 0.5,
+   "basis": "measured",
+   "evidence": ["panel-7/g32", "panel-7/g33", "panel-7/g34", "panel-7/g35", "panel-7/g36", "panel-7/g37", "panel-7/g38", "panel-7/g39", "panel-7/g40", "panel-7/g41", "panel-7/g42", "panel-7/g43", "panel-7/g44", "panel-7/g45", "panel-7/g46", "panel-7/g47", "panel-7/g48", "panel-7/g49", "panel-7/g50", "panel-7/g51", "panel-7/g52", "panel-7/g53", "panel-7/g54", "panel-7/g55", "panel-7/g56", "panel-7/g57", "panel-7/g58", "panel-7/g59", "panel-7/g60", "panel-7/g61", "panel-7/g62", "panel-7/g63", "panel-7/g64", "panel-7/g65", "panel-7/g66", "panel-7/g67", "panel-7/g68"],
+   "note": "read from a character-set grid, which is not set as text; the grade needs a set line"
+  },
+  {
+   "category": "classification:genre",
+   "set": "panel-7",
+   "position": null,
+   "grade": null,
+   "confidence": null,
+   "basis": "judged",
+   "evidence": [],
+   "note": "judged from the crops"
+  },
+  {
+   "category": "specimen:character-set-coverage",
+   "set": "panel-7",
+   "position": {
+    "value": 37,
+    "label": "37 glyphs",
+    "scale": "count; categories need the judged labels"
+   },
+   "grade": null,
+   "confidence": null,
+   "basis": "judged",
+   "evidence": ["panel-7/g32", "panel-7/g33", "panel-7/g34", "panel-7/g35", "panel-7/g36", "panel-7/g37", "panel-7/g38", "panel-7/g39", "panel-7/g40", "panel-7/g41", "panel-7/g42", "panel-7/g43", "panel-7/g44", "panel-7/g45", "panel-7/g46", "panel-7/g47", "panel-7/g48", "panel-7/g49", "panel-7/g50", "panel-7/g51", "panel-7/g52", "panel-7/g53", "panel-7/g54", "panel-7/g55", "panel-7/g56", "panel-7/g57", "panel-7/g58", "panel-7/g59", "panel-7/g60", "panel-7/g61", "panel-7/g62", "panel-7/g63", "panel-7/g64", "panel-7/g65", "panel-7/g66", "panel-7/g67", "panel-7/g68"]
+  },
+  {
+   "category": "specimen:family-structure",
+   "set": "panel-7",
+   "position": null,
+   "grade": null,
+   "confidence": null,
+   "basis": "judged",
+   "evidence": [],
+   "note": "stated by the source and judged across panels"
+  }
+ ]
+}

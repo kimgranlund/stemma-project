@@ -23,4 +23,10 @@ Eval cases. `geometric.json` holds requests with reference calls and assertions 
 | `n-sketch.png` |  |
 | `n-width-spec.png` |  |
 
+### `references/`
+
+| File | What it is |
+|---|---|
+| `fab-figures.json` |  |
+
 <!-- end of generated part -->

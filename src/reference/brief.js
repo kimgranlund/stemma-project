@@ -9,7 +9,7 @@ import { dist } from '../core/geometry.js';
 /** @import { Vec } from '../core/types.js' */
 
 /** @param {number[]} v @param {number} q */
-function quantile(v, q) {
+export function quantile(v, q) {
   if (!v.length) return 0;
   const s = [...v].sort((a, b) => a - b);
   return s[Math.min(s.length - 1, Math.max(0, Math.round(q * (s.length - 1))))];
@@ -22,7 +22,7 @@ const r1 = (/** @type {number} */ n) => Math.round(n * 10) / 10;
  * every neighbour) to the paper, in font units.
  * @param {Uint8Array} mask @param {number} width @param {number} height @param {PixelBox} box @param {number} scale
  */
-function strokeWidths(mask, width, height, box, scale) {
+export function strokeWidths(mask, width, height, box, scale) {
   const W = box.x1 - box.x0, H = box.y1 - box.y0;
   const paper = new Uint8Array(W * H);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) paper[y * W + x] = mask[(y + box.y0) * width + x + box.x0] ? 0 : 1;

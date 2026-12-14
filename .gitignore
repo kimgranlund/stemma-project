@@ -3,3 +3,6 @@ node_modules/
 .env
 .env.*
 gateway/recordings/
+
+# Specimen pages that may not be shared (docs/design/specimen-ingestion.md): kept local, read by test/specimen.test.js when present
+evals/references/local/

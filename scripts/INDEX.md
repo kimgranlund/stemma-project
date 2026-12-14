@@ -24,6 +24,7 @@ Everything you run that is not the app: the dev server, validators, the lint che
 | `export-fonts.mjs` | Build OTF, TTF or variable TTF files from a designspace on disk, for checking by hand: node scripts/export-fonts.mjs path/to/Font.designspace --format otf\|ttf\|variable --out … |
 | `export-prototype-fixtures.py` | Regenerates test/fixtures/prototype: JSON snapshots of the knowledge in kimgranlund/stemma-prototype that this repo tests against. |
 | `export-smoke.cjs` | Browser check of OTF and TTF export. |
+| `ingest-specimen.mjs` | Ingest a specimen page and write its record, specimen-record/1 (docs/design/specimen-ingestion.md): node scripts/ingest-specimen.mjs page.png record.json [--source source.json] … |
 | `inspector-smoke.cjs` | Masters scene inspector smoke test (GitHub issue #65, docs/design/masters-and-axes.md). |
 | `intermediates-smoke.cjs` | Intermediate layers on the canvas smoke test (GitHub issue #251, docs/design/masters-and-axes.md). |
 | `kb-coverage.mjs` | Which of our operations link to an operation concept in the prototype's sourced ontology (kimgranlund/stemma-prototype), and which prototype operations nothing here implements yet. |

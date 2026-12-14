@@ -8,6 +8,7 @@
 //   const t = traceReference(ref, cal.placement, { mode: 'curves' });  // addPath points, landmarks
 //   const c = await compareReference(ref, cal.placement, layer.paths); // IoU, edge gap, diff PNG
 //   const b = briefReference(ref, cal.placement, { capHeight: 700 });  // style measurements
+//   const rec = ingestSpecimen(await decodeImage(bytes), { id, source }); // a specimen page's record
 
 import { decodePNG, isPNG } from './png.js';
 import { toGrey, inkOf, maskOf, maskBounds, partsOf } from './bitmap.js';
@@ -17,6 +18,11 @@ import { polygonsOf, fillPolygons } from './raster.js';
 import { compareMasks, diffImage, DIFF_LEGEND, PASS_IOU } from './compare.js';
 import { styleBrief } from './brief.js';
 import { scoringMatrix } from './matrix.js';
+import { splitPanels, panelInk, glyphsOf } from './specimen.js';
+import { measureGlyph, outliersOf } from './traits.js';
+import { panelKind } from './kinds.js';
+import { scoreSet, fullHeight } from './rubric.js';
+import { traitsOf, checkRecord, RECORD_SCHEMA } from './record.js';
 import { polygonArea, bboxOf } from '../core/geometry.js';
 /** @import { RGBAImage } from './png.js' */
 /** @import { PixelBox } from './bitmap.js' */
@@ -26,6 +32,8 @@ import { polygonArea, bboxOf } from '../core/geometry.js';
 
 export { PASS_IOU, DIFF_LEGEND, transformOf };
 export { MATRIX_FACETS } from './matrix.js';
+export { RUBRIC, GRADE_ANCHORS } from './rubric.js';
+export { checkRecord, RECORD_SCHEMA };
 
 /**
  * Decode image bytes to RGBA: PNG in plain JS anywhere; JPEG, GIF and WebP through the
@@ -221,4 +229,67 @@ export function briefReference(r, place, { region = null, capHeight, fixed = fal
   const box = fixed ? box0 : inked;
   const loops = given ?? loopsIn(r, box0, tf, 400 / (tf.scale * tf.scale));
   return { window: tf.boxToUnits(box), ...styleBrief({ mask: r.mask, width: r.width, height: r.height, box, scale: tf.scale, loops, capHeight }) };
+}
+
+/** A panel with more glyphs than this is running text, and its glyphs are not measured one by one. */
+const TEXT_GLYPHS = 150;
+const boxOf = (/** @type {PixelBox} */ b, /** @type {PixelBox} */ at) => [b.x0 + at.x0, b.y0 + at.y0, b.x1 + at.x0, b.y1 + at.y0];
+
+/**
+ * Ingest a specimen page (docs/design/specimen-ingestion.md): split it into panels, isolate each
+ * example glyph, measure its traits, name each panel's kind and score each character set on the
+ * rubric. The result is a specimen-record/1 with every measured value filled in and the judged
+ * ones (character labels, genre, family) left for the model to fill from the crops.
+ * @param {RGBAImage} img the decoded page
+ * @param {{ id: string, source: import('./record.js').RecordSource, family?: object | null, hash?: string | null }} o
+ *   id: kebab-case; source: where the page came from and its licence notes; hash: the attachment's, if stored
+ */
+export function ingestSpecimen(img, { id, source, family = null, hash = null }) {
+  const { page, panels } = splitPanels(img);
+  /** @type {any[]} */
+  const outPanels = [], outGlyphs = [], scores = [];
+  /** @type {import('./traits.js').GlyphMeasures[]} */
+  const all = [];
+  /** @type {import('./traits.js').GlyphMeasures[]} */
+  const sets = [];
+  /** @type {{ id: string, measure: string, value: number, median: number }[]} */
+  const outliers = [];
+  for (const p of panels) {
+    const ink = panelInk(img, p.box, p.background);
+    const glyphs = glyphsOf(ink.mask, ink.width, ink.height, { faint: ink.faint, prefix: `${p.id}/g` });
+    const base = { id: p.id, image: 0, box: boxOf({ x0: 0, y0: 0, x1: ink.width, y1: ink.height }, p.box), background: p.background };
+    if (glyphs.length > TEXT_GLYPHS) {
+      outPanels.push({ ...base, kind: 'textPanel', rule: `over ${TEXT_GLYPHS} glyphs: running text`, tags: [], glyphs: [], basis: 'measured' });
+      continue;
+    }
+    const ms = glyphs.map((g) => measureGlyph(ink.mask, ink.width, g));
+    const k = panelKind({ width: ink.width, height: ink.height, glyphs, measures: ms, mask: ink.mask });
+    const spec = new Set(k.specimen);
+    outPanels.push({ ...base, kind: k.kind, rule: k.rule, tags: k.tags, glyphs: k.specimen, captions: k.captions, rules: k.rules, basis: 'measured' });
+    const m = new Map(ms.map((x) => [x.id, x]));
+    for (const g of glyphs) {
+      if (!spec.has(g.id)) continue;
+      const { id: gid, ...measures } = /** @type {import('./traits.js').GlyphMeasures} */ (m.get(g.id));
+      outGlyphs.push({ id: g.id, panel: p.id, line: g.line, box: boxOf(g.box, p.box), parts: g.parts.map((q, i) => ({ box: boxOf(q.box, p.box), pixels: q.pixels, role: i ? 'detached' : 'main' })), character: null, style: null, measures, basis: 'measured; character and style judged' });
+    }
+    const sms = ms.filter((x) => spec.has(x.id));
+    all.push(...sms);
+    if (k.kind === 'characterSetPanel') {
+      const set = glyphs.filter((g) => spec.has(g.id));
+      scores.push(...scoreSet(p.id, set, sms));
+      sets.push(...sms);
+      // Contrast only, over the glyphs at the set's main height: a 1 is narrow and a % wide in any face.
+      const isFull = fullHeight(set);
+      const full = new Set(set.filter(isFull).map((g) => g.id));
+      outliers.push(...outliersOf(sms.filter((x) => full.has(x.id))).filter((o) => o.measure === 'contrast'));
+    }
+  }
+  const rec = {
+    schema: RECORD_SCHEMA, id, source,
+    images: [{ hash, width: img.width, height: img.height, background: page, basis: 'measured' }],
+    family, panels: outPanels, glyphs: outGlyphs, traits: traitsOf(all, { outliers, sets }), scores,
+  };
+  const bad = checkRecord(rec);
+  if (bad.length) throw new Error(`the record is not sound: ${bad.join('; ')}`);
+  return rec;
 }
